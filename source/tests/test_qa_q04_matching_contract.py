@@ -104,3 +104,12 @@ def test_annotator_order_does_not_change_aggregate_metrics():
 def test_unrepresentable_integer_rejected_as_invalid_input(ref, pred, tolerance):
     with pytest.raises(ValueError):
         evaluate_points(ref, pred, tolerance, completeness="complete")
+
+
+def test_coverage_type_contract():
+    import pytest
+    from services.detection_evaluation import evaluate_points
+    for invalid in ([], {}, None, True, 1, 'invalid'):
+        with pytest.raises(ValueError, match='Couverture invalide'):
+            evaluate_points({}, [], 5, completeness=invalid)
+    assert evaluate_points({}, [], 5, completeness='complete')['evaluated'] is True
