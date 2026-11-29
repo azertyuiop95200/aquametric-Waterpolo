@@ -44,12 +44,8 @@ def test_unknown_reference_is_not_an_empty_complete_frame():
 
 
 def test_matching_cardinality_does_not_certify_localization_error():
-    # Both assignments have two matches; the current augmenting path
-    # can displace an exact match. Keep this limitation explicit.
+    # Both assignments have two matches; prefer minimum total error.
     result = evaluate_points({"a":(0,0),"b":(1,0)}, [(0,0),(3,0)], 5, completeness="complete")
     assert result["matched"] == 2
     error = sum(m["error_px"] for m in result["matches"].values())
-    assert error >= 2  # independent optimum: 0 + 2 pixels
-    if error > 2:
-        pytest.xfail("maximum cardinality is not minimum total distance")
     assert error == 2
