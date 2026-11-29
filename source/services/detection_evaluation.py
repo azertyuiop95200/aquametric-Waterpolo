@@ -4,8 +4,17 @@ Track endpoint continuity is not whole-track identity accuracy.
 from math import hypot, isfinite
 
 
+def _finite_number(value):
+    if type(value) not in (int, float):
+        return False
+    try:
+        return isfinite(value)
+    except OverflowError:
+        return False
+
+
 def _point(p):
-    if not isinstance(p, (list, tuple)) or len(p) != 2 or not all(type(v) in (int,float) and isfinite(v) for v in p):
+    if not isinstance(p, (list, tuple)) or len(p) != 2 or not all(_finite_number(v) for v in p):
         raise ValueError('Point fini en pixels requis.')
     return p
 
@@ -13,7 +22,7 @@ def _point(p):
 def evaluate_points(reference, predictions, tolerance_px, *, completeness='partial'):
     if completeness not in {'partial','complete','unknown'}:
         raise ValueError('Couverture invalide.')
-    if type(tolerance_px) not in (int,float) or not isfinite(tolerance_px) or tolerance_px <= 0:
+    if not _finite_number(tolerance_px) or tolerance_px <= 0:
         raise ValueError('Tolérance positive requise.')
     if not isinstance(reference,dict) or not isinstance(predictions,list) or len(reference)>100 or len(predictions)>500:
         raise ValueError('Registre invalide.')
