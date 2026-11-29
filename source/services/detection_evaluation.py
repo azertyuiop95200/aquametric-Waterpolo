@@ -24,16 +24,53 @@ def evaluate_points(reference, predictions, tolerance_px, *, completeness='parti
     if completeness=='unknown':
         if reference:raise ValueError('Référence inconnue non vide.')
         return dict(evaluated=False,completeness=completeness,marked=0,predictions=len(predictions),matches={},matched=None,missed=None,unmatched_predictions=None,precision=None,recall=None)
-    # Maximum cardinality matching, deterministic proximity order; not minimum cost.
-    links={i:sorted((hypot(x-p[0],y-p[1]),j) for j,p in enumerate(predictions) if hypot(x-p[0],y-p[1])<=tolerance_px) for i,(x,y) in reference.items()}
-    assigned={}
-    def assign(i,seen):
-        for _,j in links[i]:
-            if j in seen:continue
-            seen.add(j)
-            if j not in assigned or assign(assigned[j],seen):assigned[j]=i;return True
-        return False
-    for i in sorted(reference):assign(i,set())
+    # Successive shortest augmenting paths: maximize cardinality first,
+    # then minimize total Euclidean error over all feasible assignments.
+    from collections import deque
+    keys = sorted(reference)
+    nr, np = len(keys), len(predictions)
+    sink = nr + np + 1
+    graph = [[] for _ in range(sink + 1)]
+    def edge(a, b, cost):
+        graph[a].append([b, len(graph[b]), 1, cost])
+        graph[b].append([a, len(graph[a])-1, 0, -cost])
+    for i, key in enumerate(keys, 1):
+        edge(0, i, 0)
+        x, y = reference[key]
+        for j, p in enumerate(predictions):
+            d = hypot(x-p[0], y-p[1])
+            if d <= tolerance_px:
+                edge(i, nr+1+j, d)
+    for j in range(np):
+        edge(nr+1+j, sink, 0)
+    while True:
+        dist = [float('inf')] * len(graph)
+        prev = [None] * len(graph)
+        dist[0] = 0
+        queue = deque([0])
+        queued = {0}
+        while queue:
+            a = queue.popleft()
+            queued.remove(a)
+            for k, (b, rev, cap, cost) in enumerate(graph[a]):
+                candidate = dist[a] + cost
+                if cap and candidate < dist[b] - 1e-10:
+                    dist[b], prev[b] = candidate, (a, k)
+                    if b not in queued:
+                        queue.append(b)
+                        queued.add(b)
+        if prev[sink] is None:
+            break
+        b = sink
+        while b:
+            a, k = prev[b]
+            e = graph[a][k]
+            e[2] = 0
+            graph[b][e[1]][2] = 1
+            b = a
+    assigned = {b-nr-1: key for i, key in enumerate(keys, 1)
+                for b, _, cap, _ in graph[i]
+                if nr+1 <= b < sink and cap == 0}
     matches={i:dict(prediction_index=j,error_px=round(hypot(reference[i][0]-predictions[j][0],reference[i][1]-predictions[j][1]),4)) for j,i in assigned.items()}
     n=len(matches)
     return dict(evaluated=True,completeness=completeness,marked=len(reference),predictions=len(predictions),matches=matches,matched=n,missed=len(reference)-n,unmatched_predictions=len(predictions)-n,precision=n/len(predictions) if completeness=='complete' and predictions else None,recall=n/len(reference) if reference else None)
