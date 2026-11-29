@@ -49,3 +49,27 @@ def test_matching_cardinality_does_not_certify_localization_error():
     assert result["matched"] == 2
     error = sum(m["error_px"] for m in result["matches"].values())
     assert error == 2
+
+
+def test_minimum_cost_matches_exhaustive_small_fixture():
+    # Independent exhaustive oracle: cardinality first, Euclidean cost second.
+    from itertools import product
+    from math import hypot
+    from random import Random
+    rng = Random(404)
+    for _ in range(80):
+        ref = {str(i): (rng.randrange(10), rng.randrange(10)) for i in range(3)}
+        pred = [(rng.randrange(10), rng.randrange(10)) for _ in range(4)]
+        candidates = []
+        for assignment in product(range(-1, len(pred)), repeat=len(ref)):
+            used = [j for j in assignment if j >= 0]
+            if len(used) != len(set(used)):
+                continue
+            errors = [hypot(ref[k][0]-pred[j][0], ref[k][1]-pred[j][1])
+                      for k,j in zip(ref, assignment) if j >= 0]
+            if all(e <= 5 for e in errors):
+                candidates.append((-len(used), sum(errors)))
+        expected = min(candidates)
+        result = evaluate_points(ref, pred, 5, completeness="complete")
+        assert -result["matched"] == expected[0]
+        assert sum(m["error_px"] for m in result["matches"].values()) == pytest.approx(expected[1], abs=.0002)
