@@ -114,14 +114,14 @@ jobs:
           python -m unittest discover -s tests -p test_ball_motion_http.py -v
           python -m unittest discover -s tests -p test_r7_multireference_http.py -v
 
-  live-release-fourteen:
+  live-release-fifteen:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - name: Verify live release fourteen and isolated guest report
+      - name: Verify live release fifteen and isolated guest report
         env:
           BASE: https://aquametric-ultimate-guest.onrender.com
-          EXPECTED: 9fe9e0eaf95efce21e389843f0380819ab2caf14
+          EXPECTED: b94cee693562fb19836af49746f8f3d94bf9c7c3
         run: |
           set -euo pipefail
           tmp=$(mktemp -d)
