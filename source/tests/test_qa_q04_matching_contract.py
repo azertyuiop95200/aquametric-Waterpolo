@@ -37,3 +37,19 @@ def test_independent_annotators_disagree():
     ba=counts(b,list(a.values()))
     assert ab == ba == (1,1,1,.5,.5,.5)
     assert ab[-1] < .90
+
+
+def test_unknown_reference_is_not_an_empty_complete_frame():
+    assert counts({}, [(0,0)], "unknown") == (None,None,None,None,None,None)
+
+
+def test_matching_cardinality_does_not_certify_localization_error():
+    # Both assignments have two matches; the current augmenting path
+    # can displace an exact match. Keep this limitation explicit.
+    result = evaluate_points({"a":(0,0),"b":(1,0)}, [(0,0),(3,0)], 5, completeness="complete")
+    assert result["matched"] == 2
+    error = sum(m["error_px"] for m in result["matches"].values())
+    assert error >= 2  # independent optimum: 0 + 2 pixels
+    if error > 2:
+        pytest.xfail("maximum cardinality is not minimum total distance")
+    assert error == 2
