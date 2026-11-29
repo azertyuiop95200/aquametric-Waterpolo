@@ -32,3 +32,23 @@ def test_local_segments_preserve_bytes_and_reject_duplicate_retry(monkeypatch, t
             assert response.status_code == 200
             assert hashlib.sha256(response.content).digest() == hashlib.sha256(expected).digest()
         assert len(list(tmp_path.iterdir())) == 2
+
+
+def test_committed_segment_survives_provider_configuration_failure(monkeypatch, tmp_path):
+    monkeypatch.setattr(inputs, "UPLOAD_DIR", tmp_path)
+    def unavailable():
+        raise RuntimeError("synthetic scheduling failure")
+    monkeypatch.setattr(video_action_provider, "provider_configuration", unavailable)
+    payload = b"synthetic committed segment"
+    with TestClient(app, raise_server_exceptions=False) as client:
+        register(client)
+        mid = create_match(client)
+        response = client.post(f"/matches/{mid}/segments", data={"period": "1"},
+            files={"video_file": ("part.mp4", payload, "video/mp4")}, follow_redirects=False)
+        assert response.status_code == 500
+        rows = client.get(f"/api/matches/{mid}/segments").json()["segments"]
+        assert len(rows) == 2
+        playback = client.get(rows[-1]["play_url"])
+        assert playback.status_code == 200
+        assert playback.content == payload
+        assert len(list(tmp_path.iterdir())) == 1
