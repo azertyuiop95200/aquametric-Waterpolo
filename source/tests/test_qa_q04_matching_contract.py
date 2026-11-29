@@ -73,3 +73,16 @@ def test_minimum_cost_matches_exhaustive_small_fixture():
         result = evaluate_points(ref, pred, 5, completeness="complete")
         assert -result["matched"] == expected[0]
         assert sum(m["error_px"] for m in result["matches"].values()) == pytest.approx(expected[1], abs=.0002)
+
+
+@pytest.mark.parametrize("distance,expected", [(5,1),(5.0001,0)])
+def test_frozen_tolerance_boundary(distance, expected):
+    result = evaluate_points({"a":(0,0)}, [(distance,0)], 5, completeness="complete")
+    assert result["matched"] == expected
+    assert result["missed"] == 1-expected
+    assert result["unmatched_predictions"] == 1-expected
+
+@pytest.mark.parametrize("bad", [0,-1,float("nan"),float("inf"),True])
+def test_invalid_tolerance_cannot_certify_detection(bad):
+    with pytest.raises(ValueError):
+        evaluate_points({"a":(0,0)}, [(0,0)], bad, completeness="complete")
