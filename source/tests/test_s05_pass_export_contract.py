@@ -17,8 +17,9 @@ class S05PassExportContract(PassControlHTTPTests):
             with zipfile.ZipFile(build_analysis_zip(db, db.get(Match, 10), Path(tmp))) as z:
                 def read(suffix):
                     return z.read(next(n for n in z.namelist() if n.endswith(suffix))).decode()
+                # JSON object keys are strings; compare the actual wire representation.
                 self.assertEqual(json.loads(read("pass_control.json")),
-                                 {k:v[k] for k in ("pass_ledger","ball_control")})
+                                 json.loads(json.dumps({k:v[k] for k in ("pass_ledger","ball_control")})))
                 edges = list(csv.DictReader(io.StringIO(read("pass_network.csv"))))
                 expected = [dict(side=s, **r) for s,t in v["pass_ledger"]["teams"].items() for r in t["network"]]
                 self.assertEqual(edges, [{k:str(x) for k,x in r.items()} for r in expected])
