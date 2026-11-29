@@ -94,3 +94,13 @@ def test_annotator_order_does_not_change_aggregate_metrics():
     b = [(1, 0), (-4, 0), (40, 0)]
     assert counts(a, b) == counts(dict(reversed(list(a.items()))), list(reversed(b)))
     assert counts(a, b) == (2, 1, 1, 2/3, 2/3, 2/3)
+
+
+@pytest.mark.parametrize("ref,pred,tolerance", [
+    ({"a": (10**400, 0)}, [], 5),
+    ({}, [(10**400, 0)], 5),
+    ({}, [], 10**400),
+])
+def test_unrepresentable_integer_rejected_as_invalid_input(ref, pred, tolerance):
+    with pytest.raises(ValueError):
+        evaluate_points(ref, pred, tolerance, completeness="complete")
