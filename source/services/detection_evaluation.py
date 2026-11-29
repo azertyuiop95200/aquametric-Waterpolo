@@ -20,7 +20,7 @@ def _point(p):
 
 
 def evaluate_points(reference, predictions, tolerance_px, *, completeness='partial'):
-    if completeness not in {'partial','complete','unknown'}:
+    if not isinstance(completeness, str) or completeness not in {'partial','complete','unknown'}:
         raise ValueError('Couverture invalide.')
     if not _finite_number(tolerance_px) or tolerance_px <= 0:
         raise ValueError('Tolérance positive requise.')
