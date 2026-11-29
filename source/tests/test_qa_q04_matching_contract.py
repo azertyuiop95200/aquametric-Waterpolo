@@ -1,0 +1,39 @@
+"""Q04 synthetic contract, not a sporting accuracy benchmark.
+Thresholds frozen in QA_Q04_PROTOCOL.md: head F1 >= .85, agreement >= .90.
+Fixture head diameter 10 px => tolerance 5 px; real frames require measured diameters.
+"""
+import pytest
+from services.detection_evaluation import evaluate_points
+
+def counts(ref, pred, completeness="complete"):
+    result = evaluate_points(ref, pred, 5, completeness=completeness)
+    tp = result["matched"]
+    fp = result["unmatched_predictions"] if completeness == "complete" else None
+    fn = result["missed"]
+    f1 = None if fp is None or tp is None or not (2*tp+fp+fn) else 2*tp/(2*tp+fp+fn)
+    return tp, fp, fn, result["precision"], result["recall"], f1
+
+def test_duplicate_prediction_is_false_positive():
+    assert counts({"a":(0,0),"b":(20,0)}, [(0,0),(1,0),(20,0)]) == (2,1,0,2/3,1,.8)
+
+def test_augmenting_path_avoids_greedy_miss():
+    assert counts({"a":(0,0),"b":(4,0)}, [(1,0),(-4,0)]) == (2,0,0,1,1,1)
+
+@pytest.mark.parametrize("ref,pred,expected", [
+    ({}, [], (0,0,0,None,None,None)),
+    ({"a":(0,0)}, [], (0,0,1,None,0,0)),
+    ({}, [(0,0)], (0,1,0,0,None,0)),
+])
+def test_empty_cases(ref,pred,expected):
+    assert counts(ref,pred) == expected
+
+def test_partial_reference_does_not_certify_false_positives():
+    assert counts({"a":(0,0)}, [(0,0),(20,0)], "partial") == (1,None,0,None,1,None)
+
+def test_independent_annotators_disagree():
+    a={"a":(0,0),"b":(20,0)}
+    b={"x":(1,0),"y":(40,0)}
+    ab=counts(a,list(b.values()))
+    ba=counts(b,list(a.values()))
+    assert ab == ba == (1,1,1,.5,.5,.5)
+    assert ab[-1] < .90
