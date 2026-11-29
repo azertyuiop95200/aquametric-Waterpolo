@@ -1,0 +1,25 @@
+import unittest
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "source"))
+from services.reviewed_fragment_coverage import coverage
+
+class ReviewedFragmentCoverageTest(unittest.TestCase):
+    def setUp(self):
+        self.a = dict(status="reviewed", review_id="a", source_sha256="a"*64,
+                      period=1, identity="home:4", start_second=1, end_second=4)
+        self.b = dict(self.a, review_id="b", start_second=3, end_second=5)
+
+    def test_overlap(self):
+        result = coverage([self.a, self.b, self.a])
+        self.assertEqual(result["observed_seconds"], 4)
+        self.assertEqual(result["observed_intervals"], [[1,5]])
+
+    def test_incompatible(self):
+        for key,value in (("period",2),("source_sha256","b"*64),("identity","away:4"),("status","candidate_only")):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                coverage([self.a, dict(self.b, **{key:value})])
+
+    def test_gap_and_unknown(self):
+        self.assertIsNone(coverage([]))
+        self.assertEqual(coverage([self.a,dict(self.b,start_second=6,end_second=7)])["observed_seconds"],4)
