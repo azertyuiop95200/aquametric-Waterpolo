@@ -86,3 +86,11 @@ def test_frozen_tolerance_boundary(distance, expected):
 def test_invalid_tolerance_cannot_certify_detection(bad):
     with pytest.raises(ValueError):
         evaluate_points({"a":(0,0)}, [(0,0)], bad, completeness="complete")
+
+
+def test_annotator_order_does_not_change_aggregate_metrics():
+    # Ambiguous neighborhood: both annotators have a different insertion order.
+    a = {"a": (0, 0), "b": (4, 0), "c": (20, 0)}
+    b = [(1, 0), (-4, 0), (40, 0)]
+    assert counts(a, b) == counts(dict(reversed(list(a.items()))), list(reversed(b)))
+    assert counts(a, b) == (2, 1, 1, 2/3, 2/3, 2/3)
