@@ -23,3 +23,8 @@ class ReviewedFragmentCoverageTest(unittest.TestCase):
     def test_gap_and_unknown(self):
         self.assertIsNone(coverage([]))
         self.assertEqual(coverage([self.a,dict(self.b,start_second=6,end_second=7)])["observed_seconds"],4)
+
+    def test_conflicting_review_id(self):
+        with self.assertRaises(ValueError):
+            coverage([self.a, dict(self.a, end_second=9)])
+        self.assertEqual(coverage([self.a, self.a])["observed_seconds"], 3)
