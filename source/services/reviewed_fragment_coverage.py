@@ -6,6 +6,7 @@ def coverage(fragments):
         return None
     scope = None
     intervals = []
+    seen = {}
     for row in fragments:
         if row.get("status") != "reviewed" or not row.get("review_id"):
             raise ValueError("explicit review required")
@@ -18,6 +19,10 @@ def coverage(fragments):
         a, b = row["start_second"], row["end_second"]
         if not all(isinstance(v, (int, float)) and isfinite(v) for v in (a,b)) or not 0 <= a < b:
             raise ValueError("invalid interval")
+        review_id = row['review_id']
+        if review_id in seen and seen[review_id] != (a, b):
+            raise ValueError('conflicting review interval')
+        seen[review_id] = (a, b)
         intervals.append((a,b))
     merged = []
     for a,b in sorted(intervals):
