@@ -152,31 +152,32 @@ def add_video_segment(match_id:int, request:Request, background_tasks:Background
         segment=append_segment(db,match,period=period,label=label,source_type=source,
                        video_path=path,video_url=url)
         db.commit()
-        if source in {"upload","youtube"}:
-            from services.video_action_provider import provider_configuration
-            if not guest_session(request) and provider_configuration()["configured"]:
-                if source=="upload":
-                    from video_action_routes import run_segment_actions
-                    background_tasks.add_task(run_segment_actions, match_id, segment.id)
-                elif youtube_duration_minutes>0:
-                    from services.youtube_direct_actions import (
-                        prepare_run, run_direct_youtube_actions,
-                    )
-                    try:
-                        run,scheduled=prepare_run(db,match,round(youtube_duration_minutes*60,3),
-                                                  video_url=url)
-                        if scheduled:
-                            background_tasks.add_task(run_direct_youtube_actions,match_id,run.id)
-                    except ValueError:
-                        # URL saved for manual replay: no false inference if it
-                        # is not a canonical public YouTube video.
-                        pass
     except Exception:
         db.rollback()
         if file_provided:
             from analysis_input_routes_v2 import UPLOAD_DIR
             (UPLOAD_DIR/Path(path).name).unlink(missing_ok=True)
         raise
+    # The committed segment owns its file; scheduling failures must not delete it.
+    if source in {"upload","youtube"}:
+        from services.video_action_provider import provider_configuration
+        if not guest_session(request) and provider_configuration()["configured"]:
+            if source=="upload":
+                from video_action_routes import run_segment_actions
+                background_tasks.add_task(run_segment_actions, match_id, segment.id)
+            elif youtube_duration_minutes>0:
+                from services.youtube_direct_actions import (
+                    prepare_run, run_direct_youtube_actions,
+                )
+                try:
+                    run,scheduled=prepare_run(db,match,round(youtube_duration_minutes*60,3),
+                                              video_url=url)
+                    if scheduled:
+                        background_tasks.add_task(run_direct_youtube_actions,match_id,run.id)
+                except ValueError:
+                    # URL saved for manual replay: no false inference if it
+                    # is not a canonical public YouTube video.
+                    pass
     return RedirectResponse(f"/matches/{match_id}/analysis/result#sources",status_code=303)
 
 
