@@ -146,6 +146,9 @@ def _request_gemini_interaction(body: dict, timeout: float) -> httpx.Response:
                 # A strict local parser still validates enum, timestamps,
                 # confidences, and the entire structured answer after retry.
                 smaller["response_format"]={"type":"text","mime_type":"application/json"}
+                # Sans schéma imposé, rappeler explicitement la forme attendue.
+                from services.video_action_schema import COMPACT_FORMAT
+                smaller["input"]=list(body.get("input",[]))+[{"type":"text","text":COMPACT_FORMAT}]
                 response=client.post("https://generativelanguage.googleapis.com/v1beta/interactions",
                     headers={"x-goog-api-key":os.environ["GEMINI_API_KEY"]},json=smaller)
         return response
@@ -181,8 +184,9 @@ def analyze_video_segment(path: Path, *, team: str, opponent: str, timeout: floa
                          if part.get("type") == "text")
         # Validate locally as well. A malformed/truncated response must not
         # become a successful, empty segment or plausible invented totals.
-        parsed = SegmentObservation.model_validate_json(output)
-        return parsed.model_dump()
+        from services.video_action_schema import parse_segment_observation
+        parsed, _dropped = parse_segment_observation(output)
+        return parsed
     except VideoActionError:
         raise
     except httpx.TimeoutException:

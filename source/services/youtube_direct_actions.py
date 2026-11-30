@@ -136,10 +136,16 @@ def _extract_observation(payload: dict) -> dict:
         if step.get("type")=="model_output"
         for part in step.get("content",[]) if part.get("type")=="text"
     )
+    from services.video_action_schema import parse_segment_observation
     try:
-        return SegmentObservation.model_validate_json(text).model_dump()
+        parsed,dropped=parse_segment_observation(text)
+        if dropped:
+            parsed["summary"]=(parsed.get("summary","")+f" [{dropped} élément(s) non conforme(s) écarté(s)]")[:1400]
+        return parsed
     except (ValueError,TypeError,AttributeError):
-        raise VideoActionError("invalid_response","La réponse du moteur vidéo ne contient pas d'actions validables.") from None
+        excerpt=" ".join((text or "").split())[:160]
+        raise VideoActionError("invalid_response","La réponse du moteur vidéo ne contient pas d'actions validables"
+                               +(f" (début de réponse : {excerpt})" if excerpt else " (réponse vide)")) from None
 
 
 def analyze_public_youtube_segment(url: str, segment: dict, *,team: str, opponent: str,
