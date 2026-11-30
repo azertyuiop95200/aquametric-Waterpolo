@@ -54,3 +54,18 @@ Format CSV : en-tête de `source/analytics/events.py`. Calibration : en-tête de
 Ne plus optimiser la détection de têtes isolément. Priorité : (1) coder un match complet et produire le rapport ;
 (2) calibrer une image clé et lancer le suivi vidéo pour la section « Occupation » ; (3) n'améliorer la détection
 que si la section « Qualité des données » montre un problème mesuré.
+
+## R9 — les 12 familles statistiques
+
+Le rapport ouvre sur un tableau de couverture (Mesuré / Partiel / Non mesuré) des 12 familles de la revue V3.1 :
+buts ; tirs, cadrage, conversion ; passes, réussite, réseau ; possessions, pertes, durée ; gardiennes, arrêts,
+relances ; défense, duels, pression ; fautes, exclusions, penalties ; supériorité, infériorité, transitions ;
+temps de jeu, rotations ; distances, vitesses, charge ; jeu sans ballon, espaces ; choix de tir, alternatives, 3D.
+
+Nouveaux codes : `passe` (reussie / ratee, joueur2 = receveuse), `duel` (gagne / perdu), `relance` (gardienne,
+reussie / ratee), `faute` (faute ordinaire). Page de codage : bonnet de la passeuse, touche A, puis bonnet de la
+receveuse (elle devient la passeuse suivante) ; Z passe ratée, D / X duel, R relance, O faute.
+
+Nouvelles sections : dynamique par période, réseau de passes, choix de tir (buts réels vs taux de réussite du
+match dans les mêmes zones), transitions (buts encaissés juste après une perte, contre-attaques), moment du tir
+en 3D avec partenaires plus proches et libres (nécessite le suivi vidéo calibré et `video_s` sur les tirs).

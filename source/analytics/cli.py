@@ -25,7 +25,10 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
                   physics=spatial.track_physics(tracking['tracks']),
                   heat={T: spatial.heatmap(tracking['frames'], pool, T) for T in 'AB'},
                   tracking_quality=tracking.get('quality'))
-    html = report.build(S, title=title, meta=meta, pool=pool, banner=banner, events=rows, **kw)
+    from analytics import advanced, shot_context
+    snaps = shot_context.snapshots(rows, tracking['frames'], pool, tracking['attack']) if tracking else []
+    cov = advanced.coverage(rows, tracking=bool(tracking), tracked_shots=len(snaps))
+    html = report.build(S, title=title, meta=meta, pool=pool, banner=banner, events=rows, coverage=cov, snaps=snaps, **kw)
     return html, errors
 
 
