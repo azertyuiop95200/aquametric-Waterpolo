@@ -289,3 +289,26 @@ def test_tolerant_parsing_keeps_valid_actions_and_drops_invalid_ones():
     assert parsed["actions"][0]["zone"] == "unknown"
     empty, _ = parse_segment_observation('{"actions":[]}')
     assert empty["scene"] == "unreadable" and empty["actions"] == []
+
+
+def test_per_minute_rate_limit_waits_and_retries(monkeypatch):
+    import services.video_action_provider as vp
+    monkeypatch.setenv("AQUAMETRIC_VIDEO_ACTIONS","1")
+    monkeypatch.setenv("GEMINI_API_KEY","fake-key")
+    slept=[]
+    monkeypatch.setattr("time.sleep",lambda s:slept.append(s))
+    vp._MODEL_STATE["active"]=None; vp._RATE.update(rpm=0, next=0.0)
+    calls=[]
+    def transport(request):
+        calls.append(1)
+        if len(calls)==1:
+            return httpx.Response(429,json={"error":{"message":"Rate limit exceeded for model gemini-3-flash (limit: 5 requests per minute on Free Tier). Please retry in 33s"}})
+        return httpx.Response(200,json={"status":"completed","steps":[{"type":"model_output","content":[{"type":"text",
+            "text":SegmentObservation(scene="water_polo",actions=[],observability=[],summary="Aucune action visible ici").model_dump_json()}]}]})
+    original=httpx.Client
+    with patch("httpx.Client",side_effect=lambda **kwargs:original(transport=httpx.MockTransport(transport),**kwargs)):
+        clip={"index":1,"start":60,"end":120,"clip_start":60,"clip_end":120}
+        yt.analyze_public_youtube_segment("https://youtu.be/f_WzRHjybgU",clip,team="A",opponent="B")
+    assert len(calls)==2 and 34.0 in slept and vp._RATE["rpm"]==5.0
+    assert vp._per_minute_limit("Quota exceeded: requests per day")==(None,0.0)
+    vp._RATE.update(rpm=0, next=0.0)
