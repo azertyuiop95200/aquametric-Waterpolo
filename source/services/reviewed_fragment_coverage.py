@@ -11,6 +11,8 @@ def coverage(fragments):
         if row.get("status") != "reviewed" or not row.get("review_id"):
             raise ValueError("explicit review required")
         key = tuple(row.get(k) for k in ("source_sha256", "period", "identity"))
+        if type(key[1]) is not int or key[1] < 1:
+            raise ValueError("invalid period")
         if any(v is None or v == "" for v in key):
             raise ValueError("missing scope")
         if scope is not None and key != scope:
