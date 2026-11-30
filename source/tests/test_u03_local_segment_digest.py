@@ -45,7 +45,7 @@ def test_committed_segment_survives_provider_configuration_failure(monkeypatch, 
         mid = create_match(client)
         response = client.post(f"/matches/{mid}/segments", data={"period": "1"},
             files={"video_file": ("part.mp4", payload, "video/mp4")}, follow_redirects=False)
-        assert response.status_code == 500
+        assert response.status_code == 303
         rows = client.get(f"/api/matches/{mid}/segments").json()["segments"]
         assert len(rows) == 2
         playback = client.get(rows[-1]["play_url"])
