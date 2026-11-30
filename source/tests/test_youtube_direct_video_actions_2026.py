@@ -277,3 +277,15 @@ def test_schema_too_complex_retries_without_schema(monkeypatch):
         clip={"index":1,"start":60,"end":120,"clip_start":60,"clip_end":120}
         out=yt.analyze_public_youtube_segment("https://youtu.be/f_WzRHjybgU",clip,team="A",opponent="B")
     assert sent==[True,False] and out["scene"]=="water_polo"
+
+
+def test_tolerant_parsing_keeps_valid_actions_and_drops_invalid_ones():
+    from services.video_action_schema import parse_segment_observation
+    text = '```json\n{"scene":"water_polo","actions":[' \
+        '{"second":3,"event_type":"goal","side":"for","confidence":0.9,"evidence":"Ballon lâché vers la cage puis dans le filet","team_evidence":"bonnet blanc attaque à droite","zone":"near_post"},' \
+        '{"second":5,"event_type":"swim","side":"for","confidence":0.5,"evidence":"nage seule","team_evidence":"x"}],"summary":"ok"}\n```'
+    parsed, dropped = parse_segment_observation(text)
+    assert dropped == 1 and [a["event_type"] for a in parsed["actions"]] == ["goal"]
+    assert parsed["actions"][0]["zone"] == "unknown"
+    empty, _ = parse_segment_observation('{"actions":[]}')
+    assert empty["scene"] == "unreadable" and empty["actions"] == []
