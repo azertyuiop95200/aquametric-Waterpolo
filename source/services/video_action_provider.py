@@ -34,7 +34,7 @@ _SECRET = re.compile(r"(AIza|AQ\.)[A-Za-z0-9_\-\.]{10,}|key=[^&\s\"]+", re.I)
 # Constaté en production (30/11/2026) : l'API refuse les bornes numériques et accepte "60s".
 _OFFSET_STYLE = {"value": os.getenv("AQUAMETRIC_VIDEO_OFFSET_STYLE", "string")}
 # Modèle actif : bascule automatique quand le modèle principal est saturé (HTTP 503/500/502/504).
-_MODEL_STATE = {"active": None}
+_MODEL_STATE = {"active": None, "exhausted": {}}  # modèle -> heure (monotonic) de fin d'épuisement
 OVERLOAD = {500, 502, 503, 504}
 
 import threading as _threading
@@ -58,7 +58,7 @@ def _pace() -> None:
 def _per_minute_limit(detail: str) -> tuple[float | None, float]:
     """« limit: 5 requests per minute … retry in 33s » -> (5, 33). Limite journalière -> (None, 0)."""
     low = detail.lower()
-    if "per day" in low or "daily" in low or "per-day" in low:
+    if "per day" in low or "daily" in low or "per-day" in low or "requests per day" in low:
         return None, 0.0
     m = re.search(r"limit:\s*(\d+)\s*requests?\s*per\s*minute", low)
     r = re.search(r"retry in\s*([\d.]+)\s*s", low)
@@ -67,7 +67,7 @@ def _per_minute_limit(detail: str) -> tuple[float | None, float]:
 
 
 def fallback_models() -> list[str]:
-    raw = os.getenv("AQUAMETRIC_VIDEO_MODEL_FALLBACKS", "gemini-3-flash-preview,gemini-2.5-flash")
+    raw = os.getenv("AQUAMETRIC_VIDEO_MODEL_FALLBACKS", "gemini-3-flash-preview,gemini-2.5-flash,gemini-3.1-flash-lite")
     return [m.strip() for m in raw.split(",") if m.strip()]
 
 
@@ -112,7 +112,10 @@ def request_gemini_interaction(body: dict, timeout: float) -> httpx.Response:
     """Modèle saturé : une nouvelle tentative différée, puis les modèles de secours
     (AQUAMETRIC_VIDEO_MODEL_FALLBACKS). Le modèle qui répond devient le modèle actif."""
     import time as _time
+    now = _time.monotonic()
     models = [body.get("model")] + [m for m in fallback_models() if m != body.get("model")]
+    # Quota journalier atteint pour un modèle : passer aux suivants (quotas distincts par modèle).
+    models = [m for m in models if _MODEL_STATE["exhausted"].get(m, 0) <= now] or models
     if _MODEL_STATE["active"] in models:
         models.remove(_MODEL_STATE["active"])
         models.insert(0, _MODEL_STATE["active"])
@@ -134,6 +137,12 @@ def request_gemini_interaction(body: dict, timeout: float) -> httpx.Response:
             _time.sleep(delay)
             _pace()
             response = _request_with_format_fallbacks(attempt, timeout)
+        if response.status_code == 429:
+            rpm, _delay = _per_minute_limit(provider_error_detail(response))
+            if rpm is None:                       # limite journalière : modèle épuisé jusqu'à demain
+                _MODEL_STATE["exhausted"][model] = now + 6 * 3600
+                LOG.warning("Gemini : quota journalier atteint pour %s, modèle suivant", model)
+                continue
         if response.status_code in OVERLOAD and i == 0:
             _time.sleep(3)
             response = _request_with_format_fallbacks(attempt, timeout)

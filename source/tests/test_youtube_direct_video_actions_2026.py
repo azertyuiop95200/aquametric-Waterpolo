@@ -312,3 +312,38 @@ def test_per_minute_rate_limit_waits_and_retries(monkeypatch):
     assert len(calls)==2 and 34.0 in slept and vp._RATE["rpm"]==5.0
     assert vp._per_minute_limit("Quota exceeded: requests per day")==(None,0.0)
     vp._RATE.update(rpm=0, next=0.0)
+
+
+def test_segment_length_is_configurable_for_free_tier(monkeypatch):
+    import importlib
+    monkeypatch.setenv("AQUAMETRIC_VIDEO_SEGMENT_SECONDS","120")
+    mod=importlib.reload(yt)
+    try:
+        plan=mod.action_plan(72.5*60)
+        assert len(plan)==37 and plan[0]["end"]==120
+    finally:
+        monkeypatch.delenv("AQUAMETRIC_VIDEO_SEGMENT_SECONDS")
+        importlib.reload(yt)
+
+
+def test_daily_quota_switches_to_next_model(monkeypatch):
+    import services.video_action_provider as vp
+    monkeypatch.setenv("AQUAMETRIC_VIDEO_ACTIONS","1")
+    monkeypatch.setenv("GEMINI_API_KEY","fake-key")
+    monkeypatch.setenv("AQUAMETRIC_VIDEO_MODEL_FALLBACKS","lite-model")
+    monkeypatch.setattr("time.sleep",lambda s:None)
+    vp._MODEL_STATE.update(active=None, exhausted={}); vp._RATE.update(rpm=0, next=0.0)
+    models=[]
+    def transport(request):
+        body=json.loads(request.content); models.append(body["model"])
+        if body["model"]!="lite-model":
+            return httpx.Response(429,json={"error":{"message":"Rate limit exceeded for model gemini-3-flash (limit: 20 requests per day on Free Tier). Please retry in 9h28m57s"}})
+        return httpx.Response(200,json={"status":"completed","steps":[{"type":"model_output","content":[{"type":"text",
+            "text":SegmentObservation(scene="water_polo",actions=[],observability=[],summary="Aucune action visible ici").model_dump_json()}]}]})
+    original=httpx.Client
+    with patch("httpx.Client",side_effect=lambda **kwargs:original(transport=httpx.MockTransport(transport),**kwargs)):
+        clip={"index":1,"start":60,"end":120,"clip_start":60,"clip_end":120}
+        yt.analyze_public_youtube_segment("https://youtu.be/f_WzRHjybgU",clip,team="A",opponent="B")
+        yt.analyze_public_youtube_segment("https://youtu.be/f_WzRHjybgU",clip,team="A",opponent="B")
+    assert models==["gemini-3.8-flash","lite-model","lite-model"]
+    vp._MODEL_STATE.update(active=None, exhausted={})
