@@ -88,6 +88,8 @@ def evaluate_points(reference, predictions, tolerance_px, *, completeness='parti
 def endpoint_continuity(start_ref,end_ref,start_predictions,end_predictions,tolerance_px):
     """Predictions have point and track_id. IDs must be unique within each frame."""
     def evaluate(ref,preds):
+        if not isinstance(preds, list) or any(not isinstance(p, dict) or not {'track_id', 'point'} <= p.keys() for p in preds):
+            raise ValueError('Enregistrement de piste invalide.')
         ids=[p['track_id'] for p in preds]
         if any(type(i) is not int or i<1 for i in ids) or len(set(ids))!=len(ids):raise ValueError('Identifiants de piste invalides.')
         result=evaluate_points(ref,[p['point'] for p in preds],tolerance_px)
