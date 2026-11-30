@@ -45,3 +45,6 @@ Contrôle: confiance >=0.65 et <=1, preuve non vide, bornes finies, hors replay/
 
 ## Passation
 Test synthétique source/tests/test_s05_pass_export_contract.py : comparaison objets JSON complets et lignes CSV avec snapshot, cas non vide et absent, présence section HTML. CI à consulter sur SHA final; aucune exécution locale revendiquée. Le test HTML ne vérifie pas chaque cellule. I: vérifier endpoint JSON, alias et couverture CSV, corriger workflow live obsolète séparément. Prochaine famille après validation de ce contrat: compositions lot12. Objectif 112, fiches, cartes, tactique, 3D conditionnelle inchangés. Aucun score de jalon ajouté.
+
+## Validation 2026-11-30 — passation I
+HEAD testé 1f22cca9c8c61adc32e146d447ed76cec3f00c4c. CI 46323141729, job 141535677815 : 12 exécutions réussies en 1.493 s (5 tests hérités exécutés deux fois, 2 tests S05 distincts). Cas non vide et manquant OK après normalisation JSON. CI générale 46323141759 : verify et calibrated-http verts; live-release-fourteen rouge, assertion /health attend 9fe9e0eaf95efce21e389843f0380819ab2caf14 mais reçoit b94cee693562fb19836af49746f8f3d94bf9c7c3 avec ok=true. I seul doit corriger le gate partagé. Scope synthétique, aucune précision sportive ni point de jalon. Prochain contrat : compositions lot12, après résolution du gate. Aucun changement de code dans ce commit de preuve.
