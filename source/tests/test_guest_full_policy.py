@@ -18,3 +18,19 @@ class GuestFullPolicy(unittest.TestCase):
             self.assertFalse(full_guest(request))
             self.assertEqual(guest_match_limit(),3)
             self.assertEqual(upload_byte_limit(request,1024**3),30*1024**2)
+
+
+class GuestAiOptIn(unittest.TestCase):
+    def test_opt_in_with_session_budget(self):
+        from services.guest_ultimate import paid_analysis_allowed
+        request=SimpleNamespace(session={"web_demo":True,"user_id":7})
+        with patch.dict("os.environ",{"AQUAMETRIC_GUEST_AI":"1","AQUAMETRIC_GUEST_AI_MINUTES":"30"}):
+            prohibit_paid_analysis(request, 20*60)
+            self.assertTrue(paid_analysis_allowed(request, 9*60))
+            with self.assertRaises(Exception):
+                prohibit_paid_analysis(request, 5*60)
+    def test_off_by_default_and_accounts_unaffected(self):
+        from services.guest_ultimate import paid_analysis_allowed
+        with patch.dict("os.environ",{"AQUAMETRIC_GUEST_AI":"0"}):
+            self.assertFalse(paid_analysis_allowed(SimpleNamespace(session={"web_demo":True}), 60))
+            self.assertTrue(paid_analysis_allowed(SimpleNamespace(session={"user_id":3}), 10**6))

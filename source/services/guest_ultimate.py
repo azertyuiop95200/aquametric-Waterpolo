@@ -52,9 +52,41 @@ def upload_byte_limit(request: Request, regular_limit: int) -> int:
     return min(int(regular_limit), guest_local_mb()*1024*1024) if guest_session(request) else int(regular_limit)
 
 
-def prohibit_paid_analysis(request: Request) -> None:
-    if guest_session(request):
+def guest_ai_enabled() -> bool:
+    """Opt-in explicite du propriétaire du serveur : analyse vidéo IA ouverte aux invités."""
+    return os.getenv("AQUAMETRIC_GUEST_AI", "0") == "1"
+
+
+def guest_ai_budget_seconds() -> float:
+    try:
+        minutes = float(os.getenv("AQUAMETRIC_GUEST_AI_MINUTES", "60"))
+    except ValueError:
+        minutes = 60.0
+    return max(0.0, minutes) * 60
+
+
+def paid_analysis_allowed(request: Request, seconds: float = 0) -> bool:
+    """Comptes : toujours. Invités : seulement si AQUAMETRIC_GUEST_AI=1, dans la limite de
+    AQUAMETRIC_GUEST_AI_MINUTES de vidéo par session (60 par défaut). Consomme le budget."""
+    if not guest_session(request):
+        return True
+    if not guest_ai_enabled():
+        return False
+    used = float(request.session.get("guest_ai_seconds", 0) or 0)
+    if used + max(0.0, float(seconds or 0)) > guest_ai_budget_seconds():
+        return False
+    request.session["guest_ai_seconds"] = used + max(0.0, float(seconds or 0))
+    return True
+
+
+def prohibit_paid_analysis(request: Request, seconds: float = 0) -> None:
+    if guest_session(request) and not guest_ai_enabled():
         raise HTTPException(
             403,
             "L’analyse IA payante est désactivée pour les invités. Utilise le lecteur et le marquage manuel des actions.",
+        )
+    if not paid_analysis_allowed(request, seconds):
+        raise HTTPException(
+            429,
+            "Limite d’analyse IA du mode invité atteinte pour cette session. Crée un compte pour analyser davantage de vidéo.",
         )

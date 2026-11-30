@@ -135,7 +135,9 @@ def add_video_segment(match_id:int, request:Request, background_tasks:Background
         db.commit()
         if source in {"upload","youtube"}:
             from services.video_action_provider import provider_configuration
-            if not guest_session(request) and provider_configuration()["configured"]:
+            from services.guest_ultimate import paid_analysis_allowed
+            if provider_configuration()["configured"] and paid_analysis_allowed(
+                    request, youtube_duration_minutes * 60 if source == "youtube" else 0):
                 if source=="upload":
                     from video_action_routes import run_segment_actions
                     background_tasks.add_task(run_segment_actions, match_id, segment.id)
@@ -198,7 +200,7 @@ def analyze_youtube_quarter(
 ):
     _,match=_owned(match_id,request,db)
     from services.guest_ultimate import prohibit_paid_analysis
-    prohibit_paid_analysis(request)
+    prohibit_paid_analysis(request, duration_minutes*60)
     segment=db.get(MatchVideoSegment,segment_id)
     if not segment or segment.match_id!=match.id or segment.source_type!="youtube":
         raise HTTPException(404,"Extrait YouTube introuvable.")
