@@ -2,10 +2,9 @@
 import pytest
 from services.detection_evaluation import endpoint_continuity
 
-@pytest.mark.parametrize("record", [{}, {"track_id": 1}, {"point": (0, 0)}])
+@pytest.mark.parametrize("record", [{}, {"track_id": 1}, {"point": (0, 0)}, None, [], 42])
 def test_incomplete_endpoint_record_rejected(record):
-    # Existing API rejects malformed records, currently via KeyError.
-    with pytest.raises((KeyError, ValueError)):
+    with pytest.raises(ValueError, match='Enregistrement de piste invalide'):
         endpoint_continuity({"a": (0, 0)}, {"a": (0, 0)}, [record], [], 5)
 
 def test_missing_endpoint_not_identity_confirmation():
