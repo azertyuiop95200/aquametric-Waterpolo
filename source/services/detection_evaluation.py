@@ -63,7 +63,7 @@ def evaluate_points(reference, predictions, tolerance_px, *, completeness='parti
             queued.remove(a)
             for k, (b, rev, cap, cost) in enumerate(graph[a]):
                 candidate = dist[a] + cost
-                if cap and candidate < dist[b] - 1e-10:
+                if cap and candidate < dist[b]:
                     dist[b], prev[b] = candidate, (a, k)
                     if b not in queued:
                         queue.append(b)
