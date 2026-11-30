@@ -34,3 +34,9 @@ class ReviewedFragmentCoverageTest(unittest.TestCase):
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 coverage([dict(self.a, **{key: value}, **({"start_second": 0} if key == "end_second" else {}))])
         self.assertEqual(coverage([dict(self.a, start_second=0, end_second=1)])["observed_seconds"], 1)
+
+    def test_period_type_scope(self):
+        for period in (True, False, 0, -1, 1.0, '1'):
+            with self.subTest(period=period), self.assertRaises(ValueError):
+                coverage([self.a, dict(self.b, period=period)])
+        self.assertEqual(coverage([self.a, self.b])['observed_seconds'], 4)
