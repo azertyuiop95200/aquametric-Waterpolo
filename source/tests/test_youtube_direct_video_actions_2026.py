@@ -258,3 +258,22 @@ def test_overloaded_model_falls_back_to_next_model(monkeypatch):
     assert models==["gemini-3.8-flash","gemini-3.8-flash","backup-model"]
     assert vp._MODEL_STATE["active"]=="backup-model"
     vp._MODEL_STATE["active"]=None
+
+
+def test_schema_too_complex_retries_without_schema(monkeypatch):
+    import services.video_action_provider as vp
+    monkeypatch.setenv("AQUAMETRIC_VIDEO_ACTIONS","1")
+    monkeypatch.setenv("GEMINI_API_KEY","fake-key")
+    vp._MODEL_STATE["active"]=None
+    sent=[]
+    def transport(request):
+        body=json.loads(request.content); sent.append("schema" in body["response_format"])
+        if "schema" in body["response_format"]:
+            return httpx.Response(400,json={"error":{"message":"The specified schema produces a constraint that has too many states for serving."}})
+        return httpx.Response(200,json={"status":"completed","steps":[{"type":"model_output","content":[{"type":"text",
+            "text":SegmentObservation(scene="water_polo",actions=[],observability=[],summary="Aucune action visible ici").model_dump_json()}]}]})
+    original=httpx.Client
+    with patch("httpx.Client",side_effect=lambda **kwargs:original(transport=httpx.MockTransport(transport),**kwargs)):
+        clip={"index":1,"start":60,"end":120,"clip_start":60,"clip_end":120}
+        out=yt.analyze_public_youtube_segment("https://youtu.be/f_WzRHjybgU",clip,team="A",opponent="B")
+    assert sent==[True,False] and out["scene"]=="water_polo"
