@@ -13,8 +13,10 @@ def coverage(fragments):
         key = tuple(row.get(k) for k in ("source_sha256", "period", "identity"))
         if type(key[1]) is not int or key[1] < 1:
             raise ValueError("invalid period")
-        if any(v is None or v == "" for v in key):
-            raise ValueError("missing scope")
+        if not isinstance(key[0], str) or len(key[0]) != 64 or any(c not in "0123456789abcdef" for c in key[0]):
+            raise ValueError("invalid source digest")
+        if any(not isinstance(v, str) or not v.strip() for v in (key[2], row["review_id"])):
+            raise ValueError("invalid identity or review id")
         if scope is not None and key != scope:
             raise ValueError("incompatible scope")
         scope = key
