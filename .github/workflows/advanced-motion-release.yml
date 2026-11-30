@@ -42,7 +42,7 @@ jobs:
         working-directory: source
         env:
           PYTHONPATH: .
-        run: python -m pytest -q tests/test_qa_q04_matching_contract.py
+        run: python -m pytest -q tests/test_qa_q04_matching_contract.py tests/test_qa_q04_endpoint_contract.py
       - name: Original possession specialist tests
         env:
           PYTHONPATH: source:.
