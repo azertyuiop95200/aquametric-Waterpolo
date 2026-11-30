@@ -31,7 +31,16 @@ def provider_configuration() -> dict:
 LOG = logging.getLogger("aquametric.video")
 _SECRET = re.compile(r"(AIza|AQ\.)[A-Za-z0-9_\-\.]{10,}|key=[^&\s\"]+", re.I)
 # Format des bornes d'intervalle accepté par l'API, appris à la première réponse.
-_OFFSET_STYLE = {"value": os.getenv("AQUAMETRIC_VIDEO_OFFSET_STYLE", "number")}
+# Constaté en production (30/11/2026) : l'API refuse les bornes numériques et accepte "60s".
+_OFFSET_STYLE = {"value": os.getenv("AQUAMETRIC_VIDEO_OFFSET_STYLE", "string")}
+# Modèle actif : bascule automatique quand le modèle principal est saturé (HTTP 503/500/502/504).
+_MODEL_STATE = {"active": None}
+OVERLOAD = {500, 502, 503, 504}
+
+
+def fallback_models() -> list[str]:
+    raw = os.getenv("AQUAMETRIC_VIDEO_MODEL_FALLBACKS", "gemini-3-flash-preview,gemini-2.5-flash")
+    return [m.strip() for m in raw.split(",") if m.strip()]
 
 
 def provider_error_detail(response: httpx.Response, limit: int = 240) -> str:
@@ -72,6 +81,30 @@ def _restyle_offsets(body: dict, style: str) -> dict | None:
 
 
 def request_gemini_interaction(body: dict, timeout: float) -> httpx.Response:
+    """Modèle saturé : une nouvelle tentative différée, puis les modèles de secours
+    (AQUAMETRIC_VIDEO_MODEL_FALLBACKS). Le modèle qui répond devient le modèle actif."""
+    import time as _time
+    models = [body.get("model")] + [m for m in fallback_models() if m != body.get("model")]
+    if _MODEL_STATE["active"] in models:
+        models.remove(_MODEL_STATE["active"])
+        models.insert(0, _MODEL_STATE["active"])
+    response = None
+    for i, model in enumerate(models):
+        attempt = dict(body, model=model)
+        response = _request_with_format_fallbacks(attempt, timeout)
+        if response.status_code in OVERLOAD and i == 0:
+            _time.sleep(3)
+            response = _request_with_format_fallbacks(attempt, timeout)
+        if response.status_code not in OVERLOAD and not (response.status_code == 404 and "model" in provider_error_detail(response).lower()):
+            if model != body.get("model") or _MODEL_STATE["active"]:
+                _MODEL_STATE["active"] = model
+                LOG.warning("Gemini : modèle actif %s", model)
+            response.headers["x-aquametric-model"] = model
+            return response
+    return response
+
+
+def _request_with_format_fallbacks(body: dict, timeout: float) -> httpx.Response:
     """Envoi avec reprises ciblées : format des bornes d'intervalle, puis schéma JSON.
     Chaque refus est journalisé (statut + extrait sans secret) pour un diagnostic exact."""
     styled = _restyle_offsets(body, _OFFSET_STYLE["value"])
