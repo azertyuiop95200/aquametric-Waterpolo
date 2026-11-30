@@ -50,7 +50,7 @@
       · <strong>Traitement :</strong> {{match.status|replace('_',' ')}}.</p>
     {% if not snapshot.video_actions.configured %}
       <p><strong>Reconnaissance automatique des buts, tirs et actions indisponible sur ce serveur :</strong>
-      la clé du moteur d'analyse vidéo n'est pas configurée. La réception ou la lecture d'une vidéo ne produit donc pas de statistiques sportives à elle seule.
+      {% if snapshot.video_actions.availability_code == 'disabled' %}le moteur d'analyse vidéo est désactivé (AQUAMETRIC_VIDEO_ACTIONS ≠ 1).{% else %}la clé du moteur d'analyse vidéo n'est pas configurée.{% endif %} La réception ou la lecture d'une vidéo ne produit donc pas de statistiques sportives à elle seule.
       Les colonnes sans actions confirmées restent non mesurées.</p>
       <p class="evidence-note">Tu peux toujours lire la vidéo, pointer les tirs sur le bassin, confirmer des actions observées et télécharger immédiatement le rapport des observations présentes.</p>
     {% else %}

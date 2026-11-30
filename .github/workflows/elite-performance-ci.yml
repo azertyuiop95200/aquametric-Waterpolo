@@ -23,6 +23,15 @@ jobs:
         run: |
           pip install httpx itsdangerous python-multipart
           python -m pytest -q tests/test_match_stats.py
+      - name: Automatic video engine (YouTube direct, provider errors, live stats)
+        working-directory: source
+        env:
+          PYTHONPATH: .
+          DATABASE_URL: sqlite:////tmp/aquametric_video_ci.db
+          SECRET_KEY: ci-only-secret
+        run: |
+          pip install -r requirements.txt
+          python -m pytest -q tests/test_youtube_direct_video_actions_2026.py tests/test_video_action_analysis.py tests/test_live_automatic_stats_2026_11.py tests/test_guest_full_policy.py
       - working-directory: source
         run: |
           python -m unittest discover -s tests -p test_guest_full_policy.py -v

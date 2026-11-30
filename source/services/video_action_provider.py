@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import base64
+import logging
 import os
+import re
 from pathlib import Path
 
 import httpx
@@ -26,7 +28,71 @@ def provider_configuration() -> dict:
                         "L’administrateur doit connecter le moteur vidéo ; le score OCR seul ne mesure pas les actions.")}
 
 
+LOG = logging.getLogger("aquametric.video")
+_SECRET = re.compile(r"(AIza|AQ\.)[A-Za-z0-9_\-\.]{10,}|key=[^&\s\"]+", re.I)
+# Format des bornes d'intervalle accepté par l'API, appris à la première réponse.
+_OFFSET_STYLE = {"value": os.getenv("AQUAMETRIC_VIDEO_OFFSET_STYLE", "number")}
+
+
+def provider_error_detail(response: httpx.Response, limit: int = 240) -> str:
+    """Extrait lisible et sans secret de la réponse d'erreur du fournisseur."""
+    text = ""
+    try:
+        data = response.json()
+        err = data.get("error", data) if isinstance(data, dict) else data
+        text = err.get("message", "") if isinstance(err, dict) else str(err)
+    except Exception:
+        text = response.text or ""
+    text = _SECRET.sub("[masqué]", " ".join(str(text).split()))
+    return text[:limit]
+
+
+def _offset(value, style):
+    return float(f"{value:g}") if style == "number" else f"{value:g}s"
+
+
+def _restyle_offsets(body: dict, style: str) -> dict | None:
+    changed = False
+    new = dict(body)
+    new_input = []
+    for part in body.get("input", []):
+        if isinstance(part, dict) and isinstance(part.get("processing"), dict):
+            proc = dict(part["processing"])
+            for key in ("start_offset", "end_offset"):
+                if key in proc:
+                    raw = proc[key]
+                    seconds = float(str(raw).rstrip("s")) if isinstance(raw, (int, float, str)) else None
+                    if seconds is not None:
+                        proc[key] = _offset(seconds, style)
+                        changed = True
+            part = dict(part, processing=proc)
+        new_input.append(part)
+    new["input"] = new_input
+    return new if changed else None
+
+
 def request_gemini_interaction(body: dict, timeout: float) -> httpx.Response:
+    """Envoi avec reprises ciblées : format des bornes d'intervalle, puis schéma JSON.
+    Chaque refus est journalisé (statut + extrait sans secret) pour un diagnostic exact."""
+    styled = _restyle_offsets(body, _OFFSET_STYLE["value"])
+    body = styled or body
+    response = _request_gemini_interaction(body, timeout)
+    if response.status_code == 400 and styled is not None:
+        detail = provider_error_detail(response).lower()
+        if any(t in detail for t in ("offset", "processing", "duration", "invalid value", "cannot parse", "invalid json")):
+            other = "string" if _OFFSET_STYLE["value"] == "number" else "number"
+            retry = _restyle_offsets(body, other)
+            second = _request_gemini_interaction(retry, timeout)
+            if second.status_code != 400 or "offset" not in provider_error_detail(second).lower():
+                _OFFSET_STYLE["value"] = other
+                LOG.warning("Gemini: format des bornes d'intervalle basculé sur %s", other)
+            response = second
+    if response.status_code != 200:
+        LOG.warning("Gemini HTTP %s : %s", response.status_code, provider_error_detail(response))
+    return response
+
+
+def _request_gemini_interaction(body: dict, timeout: float) -> httpx.Response:
     """One bounded retry for API versions that reject full nested JSON Schema.
 
     Both responses still undergo the exact same local Pydantic validation.
