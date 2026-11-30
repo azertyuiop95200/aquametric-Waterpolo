@@ -38,6 +38,8 @@ jobs:
           python -m unittest discover -s tests -p test_dynamic_calibration.py -v
           python -m unittest discover -s tests -p test_lineup_exposure.py -v
           python -m unittest discover -s tests -p test_lineup_performance.py -v
+      - name: Reviewed fragment contract (synthetic)
+        run: python -m unittest discover -s tests -p test_reviewed_fragment_coverage.py -v
       - name: Original possession specialist tests
         env:
           PYTHONPATH: source:.
