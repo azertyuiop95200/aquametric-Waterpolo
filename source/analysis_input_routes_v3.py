@@ -85,7 +85,8 @@ def create_flexible_url_analysis(
 
     if match.video_source=="youtube":
         from services.video_action_provider import provider_configuration
-        if not guest_session(request) and provider_configuration()["configured"]:
+        from services.guest_ultimate import paid_analysis_allowed
+        if provider_configuration()["configured"] and paid_analysis_allowed(request, youtube_duration_minutes * 60):
             # A public YouTube URL can be analyzed without browser screen
             # capture. The user-supplied full video duration defines exactly
             # the intervals to request. If unknown, the report offers a form.

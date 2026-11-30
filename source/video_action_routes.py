@@ -157,7 +157,7 @@ def start_public_youtube_direct(
     from services.video_action_provider import VideoActionError
     _,match=_owned(match_id,request,db)
     from services.guest_ultimate import prohibit_paid_analysis
-    prohibit_paid_analysis(request)
+    prohibit_paid_analysis(request, duration_minutes * 60)
     if match.video_source!="youtube" or not match.video_url:
         raise HTTPException(400,"Une vidéo YouTube valide est nécessaire.")
     try:

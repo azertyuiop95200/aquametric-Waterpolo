@@ -278,11 +278,13 @@ def complete_large_upload(upload_id: str, request: Request, background_tasks: Ba
     # AI inference. The worker streams small seekable ranges of this private
     # object; it never downloads the 5 GiB body into the Render web process.
     from services.video_action_provider import provider_configuration
-    if not request.session.get("web_demo") and provider_configuration()["configured"]:
+    from services.guest_ultimate import paid_analysis_allowed
+    queued = provider_configuration()["configured"] and paid_analysis_allowed(request)
+    if queued:
         from services.cloud_video_actions import run_cloud_video_actions
         background_tasks.add_task(run_cloud_video_actions,row.match_id,row.object_key)
     return {"status":"complete", "match_url":match_url, "total_bytes":row.total_bytes,
-            "analysis_queued":not request.session.get("web_demo") and provider_configuration()["configured"]}
+            "analysis_queued":queued}
 
 
 @router.delete("/api/large-upload/{upload_id}")

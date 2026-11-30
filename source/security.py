@@ -110,6 +110,9 @@ class AquaMetricSecurityMiddleware(BaseHTTPMiddleware):
 
 def install_security(app):
     app.add_middleware(AquaMetricSecurityMiddleware)
+    from services.guest_ultimate import guest_ai_budget_seconds, guest_ai_enabled
+    app.state.guest_ai = guest_ai_enabled()
+    app.state.guest_ai_minutes = guest_ai_budget_seconds() / 60
 
     # V12.2 product routes are deliberately registered before rapid/legacy
     # compatibility routers. FastAPI resolves the first matching route, so the
