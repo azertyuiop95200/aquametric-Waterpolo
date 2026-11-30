@@ -87,12 +87,15 @@ $('#sync').onclick=()=>{st.sync={video:v.currentTime,per:+$('#per').value,clock:
 v.ontimeupdate=()=>{if(st.sync&&!$('#clock').matches(':focus')&&+$('#per').value===st.sync.per){$('#clock').value=fmt(st.sync.clock-(v.currentTime-st.sync.video))}};
 function setTeam(t){st.team=t;$('#tA').classList.toggle('on',t==='A');$('#tB').classList.toggle('on',t==='B')}
 $('#tA').onclick=()=>setTeam('A');$('#tB').onclick=()=>setTeam('B');
-for(let i=1;i<=14;i++){const b=document.createElement('button');b.textContent=i;b.onclick=()=>{st.cap=st.cap===String(i)?'':String(i);
+for(let i=1;i<=14;i++){const b=document.createElement('button');b.textContent=i;b.onclick=()=>{if(st.pendingPass){finishPass(String(i));return}st.cap=st.cap===String(i)?'':String(i);
  document.querySelectorAll('#caps button').forEach(x=>x.classList.toggle('on',x.textContent===st.cap));$('#capsel').textContent=st.cap||'–'};$('#caps').appendChild(b)}
 const SIT={jeu_place:'Jeu placé',superiorite:'Supériorité 6c5',inferiorite:'Infériorité',contre_attaque:'Contre-attaque',penalty:'Penalty',centre:'Centre',coup_franc:'Coup franc +6 m'};
 for(const[k,l]of Object.entries(SIT)){const b=document.createElement('button');b.textContent=l;b.dataset.k=k;b.onclick=()=>{st.sit=k;document.querySelectorAll('#sits button').forEach(x=>x.classList.toggle('on',x.dataset.k===k))};$('#sits').appendChild(b)}
 document.querySelector('#sits button').classList.add('on');
-const EV=[['Possession','possession','P'],['Tir : but','tir:but','1'],['Tir : arrêt','tir:arret','2'],['Tir : hors cadre','tir:hors_cadre','3'],['Tir : contré','tir:contre','4'],['Tir : poteau','tir:poteau','5'],
+const EV=[['Possession : but','possession:but','P'],['Possession : tir sans but','possession:tir_rate',''],['Possession : perte','possession:perte',''],
+ ['Possession : exclusion obtenue','possession:exclusion_obtenue',''],['Possession : penalty obtenu','possession:penalty_obtenu',''],['Possession : 30 s','possession:fin_30s',''],
+ ['Passe réussie →','passe:reussie','A'],['Passe ratée','passe:ratee','Z'],['Duel gagné','duel:gagne','D'],['Duel perdu','duel:perdu','X'],
+ ['Relance gardienne réussie','relance:reussie','R'],['Relance ratée','relance:ratee',''],['Faute ordinaire','faute','O'],['Tir : but','tir:but','1'],['Tir : arrêt','tir:arret','2'],['Tir : hors cadre','tir:hors_cadre','3'],['Tir : contré','tir:contre','4'],['Tir : poteau','tir:poteau','5'],
  ['Exclusion (fautive)','exclusion','E'],['Penalty concédé','penalty_concede',''],['Perte de balle','perte','L'],['Interception','interception','I'],['Contre (défense)','contre','C'],['Sprint gagné','sprint',''],['Temps mort','temps_mort',''],['Entrée','entree',''],['Sortie','sortie','']];
 const PISS=['but','tir_rate','perte','exclusion_obtenue','penalty_obtenu','fin_30s'];
 for(const[l,k,key]of EV){const b=document.createElement('button');b.innerHTML=l+(key?`<kbd>${key}</kbd>`:'');b.onclick=()=>add(k);$('#evs').appendChild(b);if(key)b.dataset.key=key}
@@ -104,11 +107,15 @@ P.onclick=e=>{const r=P.getBoundingClientRect(),sx=(e.clientX-r.left)*340/r.widt
  st.shot={x:+((sy-10)/S).toFixed(1),y:+(sx/S).toFixed(1)};const m=$('#mk');m.setAttribute('cx',sx);m.setAttribute('cy',sy);m.setAttribute('visibility','visible');
  msg(`Position du tir : ${st.shot.x} m du but, ${st.shot.y} m en largeur. Choisir l'issue du tir.`)};
 function msg(t){$('#msg').textContent=t}
+function selectCap(c){st.cap=c;document.querySelectorAll('#caps button').forEach(x=>x.classList.toggle('on',x.textContent===st.cap));$('#capsel').textContent=st.cap||'–'}
+// Passe : bonnet de la passeuse, bouton « Passe réussie », puis bonnet de la receveuse (qui devient la passeuse suivante).
+function finishPass(rec){const e=st.pendingPass;st.pendingPass=null;e.joueur2=rec;st.ev.push(e);render();save();selectCap(rec);msg('Passe #'+e.joueur+' → #'+rec+' ajoutée. #'+rec+' est sélectionnée.')}
 function add(k){let[type,issue]=k.split(':');issue=issue||'';let x='',y='';
- if(type==='possession'){const r=prompt('Issue de la possession ? '+PISS.join(' / '),'but');if(r===null)return;issue=r.trim()}
+ if(type==='possession'&&!issue){const r=prompt('Issue de la possession ? '+PISS.join(' / '),'but');if(r===null)return;issue=r.trim()}
  if(type==='tir'&&st.shot){x=st.shot.x;y=st.shot.y}
- if(['tir','exclusion','perte','interception','contre','entree','sortie'].includes(type)&&!st.cap&&type!=='tir'){msg('Choisir le numéro de bonnet d\'abord.');return}
+ if(['exclusion','perte','interception','contre','entree','sortie','passe','duel','relance','faute'].includes(type)&&!st.cap){msg('Choisir le numéro de bonnet d\'abord.');return}
  const e={periode:+$('#per').value,chrono:$('#clock').value,equipe:st.team,joueur:st.cap,type,issue,situation:['tir','possession'].includes(type)?st.sit:'',x,y,joueur2:'',video_s:v.currentTime?v.currentTime.toFixed(1):'',note:''};
+ if(type==='passe'&&issue==='reussie'){st.pendingPass=e;msg('Passe de #'+e.joueur+' : cliquer le bonnet de la receveuse (Échap pour annuler).');return}
  if(type==='tir'&&issue==='but'){const a=prompt('Passeuse décisive (n° bonnet, vide si aucune) ?','');if(a)e.joueur2=a.trim()}
  if(type==='exclusion'||type==='penalty_concede'){const a=prompt('Joueuse adverse qui a provoqué (n°, optionnel) ?','');if(a)e.joueur2=a.trim()}
  st.ev.push(e);st.shot=null;$('#mk').setAttribute('visibility','hidden');render();save();msg('Ajouté : '+type+' '+issue)}
@@ -124,6 +131,7 @@ $('#imp').onchange=async e=>{const t=(await e.target.files[0].text()).replace(/^
 $('#undo').onclick=()=>{st.ev.pop();render();save()};
 $('#nA').onchange=$('#nB').onchange=$('#cat').onchange=save;
 document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;
+ if(e.key==='Escape'&&st.pendingPass){st.pendingPass=null;msg('Passe annulée.');return}
  if(e.ctrlKey&&e.key==='z'){$('#undo').click();e.preventDefault();return}
  if(e.key===' '){v.paused?v.play():v.pause();e.preventDefault();return}
  if(e.key==='ArrowLeft'){v.currentTime-=5;return}if(e.key==='ArrowRight'){v.currentTime+=5;return}

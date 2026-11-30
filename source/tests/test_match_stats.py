@@ -179,3 +179,58 @@ def test_ownership_and_validation(client):
     assert client.get("/matches/2/statistiques").status_code == 404
     assert client.post("/api/matches/2/codage", json={"events": []}).status_code == 404
     assert client.post("/api/matches/1/codage", json={"events": "nope"}).status_code == 400
+
+
+# --- R9 : familles complémentaires -----------------------------------------
+
+EXTRA = CSV + """1,7:45,A,4,passe,reussie,,,,1
+1,7:42,A,1,passe,reussie,,,,4
+1,7:40,A,4,passe,ratee,,,,
+1,7:20,B,7,duel,gagne,,,,
+1,7:19,A,3,duel,perdu,,,,
+1,7:00,B,1,relance,reussie,,,,
+1,6:59,A,6,faute,,,,,
+"""
+
+
+def test_passes_duels_relances_and_coverage():
+    from analytics.advanced import coverage
+    rows, err = ev.load_events(EXTRA)
+    assert err == []
+    S = ev.compute(rows, Pool())
+    A, B = S["equipes"]["A"], S["equipes"]["B"]
+    assert (A["passes"]["passes"], A["passes"]["reussies"]) == (3, 2)
+    assert dict(A["passes"]["reseau"]) == {("4", "1"): 1, ("1", "4"): 1}
+    assert B["discipline"]["duels_gagnes"] == 1 and A["discipline"]["pct_duels"] == 0
+    assert B["discipline"]["relances_reussies"] == 1 and A["discipline"]["fautes"] == 1
+    assert S["joueuses"][("A", "1")]["passes_recues"] == 1
+    assert A["par_periode"][1]["buts"] == 2 and B["par_periode"][2]["buts"] == 1
+    cov = {r["famille"]: r["statut"] for r in coverage(rows)}
+    assert cov["Passes, réussite, réseau"] == "Mesuré" and cov["Distances, vitesses, charge"] == "Non mesuré"
+    rows2, err2 = ev.load_events(CSV + "1,1:00,A,4,passe,peut-etre,,,,\n")
+    assert len(err2) == 1
+
+
+def test_transitions_after_turnover():
+    from analytics.advanced import transitions
+    csv = ("periode,chrono,equipe,joueur,type,issue,situation,x,y,joueur2\n"
+           "1,8:00,A,,possession,perte,jeu_place,,,\n1,7:40,B,,possession,but,contre_attaque,,,\n"
+           "1,7:30,B,5,tir,but,contre_attaque,2,10,\n")
+    rows, _ = ev.load_events(csv)
+    t = transitions(rows, "A")
+    assert t["possessions_adverses_apres_perte"] == 1 and t["buts_encaisses_apres_perte"] == 1
+    assert t["buts_encaisses_contre_attaque"] == 1
+
+
+def test_shot_alternatives_and_3d():
+    from analytics.shot_context import iso_svg, snapshots
+    pool = Pool()
+    shot = dict(type="tir", equipe="A", joueur="4", issue="arret", situation="jeu_place", x=7.0, y=10.0,
+                periode=1, chrono=400.0, video_s=10.0)
+    frame = dict(t=10.1, players=[dict(team="A", x=18.0, y=10.0), dict(team="A", x=22.5, y=7.0),
+                                  dict(team="B", x=19.0, y=11.0), dict(team="B", x=24.4, y=10.0, gk=True)])
+    snaps = snapshots([shot], [frame], pool, {"A": "droite", "B": "gauche"})
+    assert len(snaps) == 1 and len(snaps[0]["options"]) == 1
+    assert "<svg" in iso_svg(snaps[0], pool)
+    shot_far = dict(shot, x=15.0)            # codage incohérent avec le suivi -> écarté
+    assert snapshots([shot_far], [frame], pool, {"A": "droite"}) == []

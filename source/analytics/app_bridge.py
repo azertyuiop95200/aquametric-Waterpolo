@@ -19,6 +19,8 @@ APP_MAP = {
     'exclusion_committed': ('exclusion', '', 'same'), 'exclusion': ('exclusion', '', 'same'),
     'exclusion_earned': ('exclusion', '', 'other'),
     'penalty_committed': ('penalty_concede', '', 'same'), 'penalty_earned': ('penalty_concede', '', 'other'),
+    'pass_complete': ('passe', 'reussie', 'same'), 'duel_won': ('duel', 'gagne', 'same'),
+    'duel_lost': ('duel', 'perdu', 'same'), 'foul': ('faute', '', 'same'),
 }
 PHASE_MAP = {'power_play': 'superiorite', 'penalty_kill': 'inferiorite', 'counterattack': 'contre_attaque',
              'centre_play': 'centre'}

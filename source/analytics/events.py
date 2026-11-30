@@ -6,8 +6,11 @@ Format CSV (une ligne par événement, séparateur ',' ou ';') :
   periode  : 1-4 (5+ = prolongations / tirs au but)
   chrono   : temps RESTANT dans la période 'mm:ss' (comme le tableau d'affichage)
   equipe   : A ou B (noms définis dans le rapport)
-  type     : possession | tir | exclusion | penalty_concede | perte | interception |
-             contre | sprint | temps_mort | entree | sortie
+  type     : possession | tir | passe | duel | relance | faute | exclusion | penalty_concede |
+             perte | interception | contre | sprint | temps_mort | entree | sortie
+  passe    : joueur = passeuse, joueur2 = receveuse, issue reussie | ratee
+  duel     : joueur = joueuse de l'équipe codée, issue gagne | perdu
+  relance  : gardienne, issue reussie | ratee
   issue    : tir -> but | arret | hors_cadre | contre | poteau
              possession -> but | tir_rate | perte | exclusion_obtenue | penalty_obtenu | fin_30s | fin_periode
   situation: jeu_place | superiorite | inferiorite | contre_attaque | penalty | centre | coup_franc
@@ -23,11 +26,13 @@ import csv
 import io
 from collections import Counter, defaultdict
 
+from analytics import advanced
 from analytics.pool import Pool, SHOT_ZONES
 
 PERIOD_S = 480  # 4 x 8 min
-TYPES = {'possession', 'tir', 'exclusion', 'penalty_concede', 'perte', 'interception', 'contre',
-         'sprint', 'temps_mort', 'entree', 'sortie'}
+TYPES = {'possession', 'tir', 'passe', 'duel', 'relance', 'faute', 'exclusion', 'penalty_concede', 'perte',
+         'interception', 'contre', 'sprint', 'temps_mort', 'entree', 'sortie'}
+BINARY_ISSUES = {'passe': {'reussie', 'ratee'}, 'duel': {'gagne', 'perdu'}, 'relance': {'reussie', 'ratee'}}
 SHOT_ISSUES = {'but', 'arret', 'hors_cadre', 'contre', 'poteau'}
 SITUATIONS = ['jeu_place', 'superiorite', 'inferiorite', 'contre_attaque', 'penalty', 'centre', 'coup_franc']
 SITUATION_LABEL = {'jeu_place': 'Jeu placé (6c6)', 'superiorite': 'Supériorité (6c5)', 'inferiorite': 'Infériorité (5c6)',
@@ -67,6 +72,8 @@ def load_events(text):
                 raise ValueError("equipe doit être A ou B")
             if e['type'] == 'tir' and e['issue'] not in SHOT_ISSUES:
                 raise ValueError(f"issue de tir inconnue '{e['issue']}'")
+            if e['type'] in BINARY_ISSUES and e['issue'] not in BINARY_ISSUES[e['type']]:
+                raise ValueError(f"issue de {e['type']} : {' ou '.join(sorted(BINARY_ISSUES[e['type']]))}")
             if e['chrono'] is None or not 0 <= e['chrono'] <= PERIOD_S:
                 raise ValueError('chrono invalide')
             e['t'] = elapsed(e['periode'], e['chrono'])
@@ -158,6 +165,11 @@ def compute(events, pool=None, team_names=None):
             passes_decisives=sum(1 for e in tg if e['joueur2']),
         )
 
+    for T in ('A', 'B'):
+        S['equipes'][T].update(passes=advanced.passing(events, T), transitions=advanced.transitions(events, T),
+                               par_periode=advanced.per_period(events, T, periods),
+                               choix_tir=advanced.shot_selection(events, T, pool), discipline=advanced.discipline(events, T))
+
     # Joueuses
     P = defaultdict(lambda: Counter())
     for e in events:
@@ -167,14 +179,27 @@ def compute(events, pool=None, team_names=None):
                 P[k]['tirs'] += 1
                 P[k]['buts'] += e['issue'] == 'but'
                 P[k]['cadres'] += e['issue'] in ('but', 'arret')
-            elif e['type'] in ('exclusion', 'perte', 'interception', 'contre', 'sprint', 'penalty_concede'):
+            elif e['type'] in ('exclusion', 'perte', 'interception', 'contre', 'sprint', 'penalty_concede', 'faute'):
                 P[k][e['type']] += 1
+            elif e['type'] == 'passe':
+                P[k]['passes'] += 1
+                P[k]['passes_ok'] += e['issue'] == 'reussie'
+            elif e['type'] == 'duel':
+                P[k]['duels'] += 1
+                P[k]['duels_gagnes'] += e['issue'] == 'gagne'
+            elif e['type'] == 'relance':
+                P[k]['relances'] += 1
+                P[k]['relances_ok'] += e['issue'] == 'reussie'
+            elif e['type'] == 'entree':
+                P[k]['entrees'] += 1
         if e['joueur2']:
             k2 = (e['equipe'] if e['type'] == 'tir' else other(e['equipe']), e['joueur2'])
             if e['type'] == 'tir' and e['issue'] == 'but':
                 P[k2]['passes_dec'] += 1
             elif e['type'] in ('exclusion', 'penalty_concede'):
                 P[k2]['excl_provoquees'] += 1
+            elif e['type'] == 'passe' and e['issue'] == 'reussie':
+                P[(e['equipe'], e['joueur2'])]['passes_recues'] += 1
     minutes, plusminus, lineups_ok = playing_time(events)
     for k, m in minutes.items():
         P[k]['_sec'] = m
