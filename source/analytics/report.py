@@ -36,7 +36,7 @@ h2{font-size:18px;margin:0 0 4px}h3{font-size:15px;margin:16px 0 6px}.sub{color:
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
 .tile{border:1px solid var(--grid);border-radius:8px;padding:10px 12px}.tile .k{font-size:12px;color:var(--text2)}.tile .v{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums}
 table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}th,td{padding:6px 8px;border-bottom:1px solid var(--grid);text-align:right}
-th:first-child,td:first-child{text-align:left}th{color:var(--text2);font-weight:600;cursor:pointer;user-select:none}
+th:first-child,td:first-child{text-align:left}td:not(:first-child){white-space:nowrap}th{color:var(--text2);font-weight:600;cursor:pointer;user-select:none}
 tr:hover td{background:color-mix(in srgb,var(--accent) 6%,transparent)}
 .insights li{margin:6px 0}.warn{border-left:3px solid #d28e05;padding:8px 12px;background:color-mix(in srgb,#f2a600 10%,transparent);border-radius:4px;font-size:13.5px}
 .cmp{display:grid;grid-template-columns:1fr 170px 1fr;align-items:center;gap:6px;font-size:13.5px;margin:3px 0}
@@ -161,6 +161,17 @@ def insights(S, spatial=None):
             p, g = max(X['buts_periode'].items(), key=lambda kv: kv[1])
             if g:
                 out.append(f"Meilleure période de {E(X['nom'])} : P{p} ({g} buts) ; plus longue série : {S['meilleure_serie'][T]} buts consécutifs.")
+    for T in 'AB':
+        X = S['equipes'][T]
+        pz, c, tr = X.get('passes', {}), X.get('choix_tir', {}), X.get('transitions', {})
+        if pz.get('passes'):
+            out.append(f"{E(X['nom'])} : {pz['reussies']}/{pz['passes']} passes réussies ({p0(pz['pct'])}), jeu articulé autour de la #{E(pz['plaque_tournante'] or '?')}.")
+        if c.get('tirs_localises', 0) >= 5 and c.get('buts_attendus_match') is not None:
+            d = c['buts'] - c['buts_attendus_match']
+            out.append(f"Finition de {E(X['nom'])} : {'+' if d >= 0 else ''}{d:.1f} but(s) par rapport au taux de réussite du match dans les mêmes zones ; "
+                       f"{p0(c['part_tirs_faible_rendement'])} des tirs pris dans des zones à faible rendement.")
+        if tr.get('possessions_adverses_apres_perte'):
+            out.append(f"Après une perte de {E(X['nom'])}, l'adversaire marque sur {tr['buts_encaisses_apres_perte']}/{tr['possessions_adverses_apres_perte']} possessions : indicateur du repli défensif.")
     if spatial:
         for T in 'AB':
             s = spatial.get(T)
@@ -170,21 +181,30 @@ def insights(S, spatial=None):
     return out
 
 
-def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None, heat=None, pool=None, tracking_quality=None, banner=None, events=None):
+def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None, heat=None, pool=None, tracking_quality=None, banner=None, events=None, coverage=None, snaps=None):
     pool = pool or Pool()
     A, B = S['equipes']['A'], S['equipes']['B']
     meta = meta or {}
     secs = []
-    nav = [('cles', 'Points clés'), ('comparatif', 'Comparatif'), ('score', 'Score'), ('tirs', 'Tirs'),
-           ('situations', 'Supériorité / infériorité'), ('possessions', 'Possessions'), ('defense', 'Défense & gardiennes'),
-           ('joueuses', 'Joueuses')]
+    nav = [('cles', 'Points clés'), ('couverture', 'Couverture'), ('comparatif', 'Comparatif'), ('score', 'Score'),
+           ('periodes', 'Par période'), ('tirs', 'Tirs'), ('situations', 'Supériorité / infériorité'), ('possessions', 'Possessions'),
+           ('passes', 'Passes & réseau'), ('defense', 'Défense & gardiennes'), ('joueuses', 'Joueuses')]
     if spatial:
         nav.append(('spatial', 'Occupation & physique'))
+    if snaps:
+        nav.append(('tir3d', 'Tirs en 3D'))
     nav.append(('qualite', 'Qualité des données'))
 
     ins = insights(S, spatial)
     secs.append(f'<section id="cles"><h2>Points clés</h2><p class="sub">Générés automatiquement à partir des données ; à valider par le staff.</p>'
                 f'<ul class="insights">{"".join(f"<li>{i}</li>" for i in ins) or "<li>Pas assez de données codées.</li>"}</ul></section>')
+    if coverage:
+        badge = {'Mesuré': ('var(--good)', '●'), 'Partiel': ('#d28e05', '◐'), 'Non mesuré': ('var(--text2)', '○')}
+        secs.append('<section id="couverture"><h2>Couverture des 12 familles statistiques</h2>'
+                    '<p class="sub">Une valeur non mesurée n\'est jamais remplacée par zéro. Colonne de droite : ce qu\'il faut coder ou mesurer pour la compléter.</p>'
+                    '<table><thead><tr><th>Famille</th><th style="text-align:left">Statut</th><th style="text-align:left">Données nécessaires</th></tr></thead><tbody>'
+                    + ''.join(f'<tr><td>{E(r["famille"])}</td><td style="text-align:left;color:{badge[r["statut"]][0]}">{badge[r["statut"]][1]} {r["statut"]}</td>'
+                              f'<td style="text-align:left">{E(r["prerequis"])}</td></tr>' for r in coverage) + '</tbody></table></section>')
 
     rows = [('Buts', A['buts'], B['buts'], None), ('Tirs', A['tirs'], B['tirs'], None),
             ('Réussite au tir %', A['pct_tir'], B['pct_tir'], lambda v: f'{v:.0f} %'),
@@ -208,11 +228,29 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     secs.append(f'<section id="score"><h2>Évolution du score</h2><p class="sub">Survoler un point pour la buteuse et la situation.</p>'
                 f'{score_timeline_svg(S)}<table><thead><tr><th>Équipe</th>{per}<th>Total</th></tr></thead><tbody>{tr(A)}{tr(B)}</tbody></table></section>')
 
+    def per_table(X):
+        pp = X['par_periode']
+        return ('<table><thead><tr><th>Période</th><th>Buts</th><th>Encaissés</th><th>Tirs</th><th>%</th><th>Possessions</th>'
+                '<th>Excl. obtenues</th><th>Pertes</th></tr></thead><tbody>'
+                + ''.join(f'<tr><td>P{p}</td><td>{r["buts"]}</td><td>{r["encaisses"]}</td><td>{r["tirs"]}</td><td>{p0(r["pct"])}</td>'
+                          f'<td>{r["possessions"]}</td><td>{r["exclusions_obtenues"]}</td><td>{r["pertes"]}</td></tr>' for p, r in pp.items())
+                + '</tbody></table>')
+    secs.append('<section id="periodes"><h2>Dynamique par période</h2><div class="grid2">'
+                + ''.join(f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])}</h3>{per_table(X)}</div>' for T, X in (('A', A), ('B', B)))
+                + '</div></section>')
+
     shots = [e for e in (events or []) if e['type'] == 'tir']
     def zone_table(X):
         body = ''.join(f'<tr><td>{z}</td><td>{X["par_zone"][z]["buts"]}/{X["par_zone"][z]["tirs"]}</td><td>{p0(X["par_zone"][z]["pct"])}{" <span class=sub>(n faible)</span>" if X["par_zone"][z]["tirs"] < 4 else ""}</td></tr>'
                        for z in SHOT_ZONES if z in X['par_zone'])
         return f'<table><thead><tr><th>Zone</th><th>Buts/tirs</th><th>%</th></tr></thead><tbody>{body or "<tr><td colspan=3>Tirs non localisés</td></tr>"}</tbody></table>'
+    def choice(X):
+        c = X['choix_tir']
+        if not c['tirs_localises']:
+            return ''
+        exp = c['buts_attendus_match']
+        return (f'<p class="sub"><b>Choix de tir</b> : {c["buts"]} buts pour {exp:.1f} attendus au taux de réussite du match dans les mêmes zones '
+                f'({"+" if c["buts"] - exp >= 0 else ""}{c["buts"] - exp:.1f}) ; {p0(c["part_tirs_faible_rendement"])} des tirs pris de +8 m ou des ailes à 5-8 m (penalties exclus).</p>')
     LAB = dict(but='buts', arret='arrêtés', hors_cadre='hors cadre', contre='contrés', poteau='poteau')
     def issues(X):
         return ' · '.join(f'{v} {LAB.get(k, k)}' for k, v in X['issues'].most_common())
@@ -220,7 +258,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 '<p class="sub">Vue depuis le but attaqué. ● but · ○ arrêt · ✕ hors cadre / contré / poteau. Survoler pour le détail.</p><div class="grid2">'
                 + ''.join(f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])} — {X["buts"]}/{X["tirs"]} ({p0(X["pct_tir"])})</h3>'
                           f'{half_pool_svg([e for e in shots if e["equipe"]==T], pool, f"var(--{T})")}'
-                          f'<p class="sub">{E(issues(X))} · distance moyenne {f1(X["distance_tir_moy"]," m")}</p>{zone_table(X)}</div>'
+                          f'<p class="sub">{E(issues(X))} · distance moyenne {f1(X["distance_tir_moy"]," m")}</p>{zone_table(X)}{choice(X)}</div>'
                           for T, X in (('A', A), ('B', B))) + '</div></section>')
 
     def sit_table(X):
@@ -246,8 +284,38 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + ''.join(f'<div class="tile"><div class="k">{E(X["nom"])} — possessions</div><div class="v">{X["possessions"]}</div></div>'
                           f'<div class="tile"><div class="k">{E(X["nom"])} — durée moyenne</div><div class="v">{f1(X["duree_possession_moy"]," s")}</div></div>'
                           f'<div class="tile"><div class="k">{E(X["nom"])} — tirs / possession</div><div class="v">{f1(X["tirs_par_possession"],"",2)}</div></div>'
+                          f'<div class="tile"><div class="k">{E(X["nom"])} — contre-attaques converties</div><div class="v">{X["transitions"]["contre_attaques_buts"]}/{X["transitions"]["contre_attaques"]}</div></div>'
+                          f'<div class="tile"><div class="k">{E(X["nom"])} — buts encaissés juste après une perte</div><div class="v">{X["transitions"]["buts_encaisses_apres_perte"]}/{X["transitions"]["possessions_adverses_apres_perte"]}</div></div>'
                           for X in (A, B)) + '</div><div class="grid2">'
                 + ''.join(f'<div><h3>{E(X["nom"])}</h3>{poss_table(X)}</div>' for X in (A, B)) + '</div></section>')
+
+    def network_svg(pz, colour, w=300):
+        import math
+        links = pz['reseau'][:14]
+        nodes = sorted({a for a, _ in [l[0] for l in links]} | {b for _, b in [l[0] for l in links]})
+        if len(nodes) < 2:
+            return ''
+        R, c = w / 2 - 28, w / 2
+        pos = {n: (c + R * math.cos(2 * math.pi * i / len(nodes) - math.pi / 2), c + R * math.sin(2 * math.pi * i / len(nodes) - math.pi / 2)) for i, n in enumerate(nodes)}
+        mx = max(n for _, n in links)
+        out = [f'<svg viewBox="0 0 {w} {w}" width="100%" style="max-width:{w}px">']
+        for (a, b), n in links:
+            (x1, y1), (x2, y2) = pos[a], pos[b]
+            out.append(f'<line x1="{x1:.0f}" y1="{y1:.0f}" x2="{x2:.0f}" y2="{y2:.0f}" stroke="{colour}" stroke-width="{1 + 4 * n / mx:.1f}" opacity=".55"><title>#{E(a)} → #{E(b)} : {n} passe(s)</title></line>')
+        for n_, (x, y) in pos.items():
+            out.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="13" fill="var(--surface)" stroke="{colour}" stroke-width="2"/><text x="{x:.0f}" y="{y+4:.0f}" text-anchor="middle" style="fill:var(--text);font-size:11px">{E(n_)}</text>')
+        out.append('</svg>')
+        return ''.join(out)
+    def pass_block(T, X):
+        pz = X['passes']
+        if not pz['passes']:
+            return f'<div><h3>{E(X["nom"])}</h3><p class="sub">Aucune passe codée.</p></div>'
+        top = ''.join(f'<tr><td>#{E(a)} → #{E(b)}</td><td>{n}</td></tr>' for (a, b), n in pz['reseau'][:8])
+        return (f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])} — {pz["reussies"]}/{pz["passes"]} réussies ({p0(pz["pct"])})</h3>'
+                f'{network_svg(pz, f"var(--{T})")}<p class="sub">Plaque tournante : #{E(pz["plaque_tournante"] or "?")} (passes données + reçues).</p>'
+                f'<table><thead><tr><th>Liaison la plus utilisée</th><th>Passes</th></tr></thead><tbody>{top}</tbody></table></div>')
+    secs.append('<section id="passes"><h2>Passes et réseau de jeu</h2><p class="sub">Épaisseur d\'un trait = nombre de passes réussies entre deux joueuses (numéros de bonnet).</p>'
+                '<div class="grid2">' + ''.join(pass_block(T, X) for T, X in (('A', A), ('B', B))) + '</div></section>')
 
     secs.append('<section id="defense"><h2>Défense et gardiennes</h2><table><thead><tr><th>Indicateur</th>'
                 f'<th>{E(A["nom"])}</th><th>{E(B["nom"])}</th></tr></thead><tbody>'
@@ -256,7 +324,14 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     ('Contres', A['contres'], B['contres']), ('Interceptions', A['interceptions'], B['interceptions']),
                     ('Exclusions commises', A['exclusions_commises'], B['exclusions_commises']),
                     ('Penalties concédés', A['penalties_concedes'], B['penalties_concedes']),
-                    ('Buts encaissés en infériorité', A['inf_buts_encaisses'], B['inf_buts_encaisses'])))
+                    ('Buts encaissés en infériorité', A['inf_buts_encaisses'], B['inf_buts_encaisses']),
+                    ('Duels gagnés', f"{A['discipline']['duels_gagnes']}/{A['discipline']['duels']} ({p0(A['discipline']['pct_duels'])})",
+                     f"{B['discipline']['duels_gagnes']}/{B['discipline']['duels']} ({p0(B['discipline']['pct_duels'])})"),
+                    ('Actions défensives (interc. + contres + duels gagnés)', A['discipline']['actions_defensives'], B['discipline']['actions_defensives']),
+                    ('Fautes ordinaires', A['discipline']['fautes'], B['discipline']['fautes']),
+                    ('Relances de la gardienne réussies', f"{A['discipline']['relances_reussies']}/{A['discipline']['relances']} ({p0(A['discipline']['pct_relances'])})",
+                     f"{B['discipline']['relances_reussies']}/{B['discipline']['relances']} ({p0(B['discipline']['pct_relances'])})"),
+                    ('Buts encaissés en contre-attaque', A['transitions']['buts_encaisses_contre_attaque'], B['transitions']['buts_encaisses_contre_attaque'])))
                 + '</tbody></table></section>')
 
     pl = sorted(S['joueuses'].items(), key=lambda kv: (kv[0][0], -kv[1].get('buts', 0)))
@@ -267,12 +342,15 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         + cell(c.get('minutes'), lambda v: f'{v:.1f}') + cell(c.get('buts', 0)) + cell(c.get('tirs', 0))
         + cell(100 * c['buts'] / c['tirs'] if c.get('tirs') else None, lambda v: f'{v:.0f} %') + cell(c.get('passes_dec', 0))
         + cell(c.get('excl_provoquees', 0)) + cell(c.get('exclusion', 0)) + cell(c.get('interception', 0)) + cell(c.get('perte', 0))
-        + cell(c.get('contre', 0)) + cell(c.get('plus_moins'), lambda v: f'{v:+d}') + '</tr>' for (t, j), c in pl)
+        + cell(c.get('contre', 0)) + cell(100 * c['passes_ok'] / c['passes'] if c.get('passes') else None, lambda v: f'{v:.0f} %')
+        + cell(c.get('passes', 0)) + cell(c.get('passes_recues', 0)) + cell(c.get('duels_gagnes', 0)) + cell(c.get('faute', 0))
+        + cell(c.get('plus_moins'), lambda v: f'{v:+d}') + '</tr>' for (t, j), c in pl)
     note = '' if S.get('temps_de_jeu_disponible') else '<p class="warn">Temps de jeu et +/- indisponibles : coder les lignes « entree » / « sortie » (titulaires = entree à 8:00 en P1).</p>'
-    secs.append('<section id="joueuses"><h2>Statistiques individuelles</h2><p class="sub">Cliquer sur un en-tête pour trier.</p>' + note
-                + '<table class="sortable"><thead><tr><th>Joueuse</th><th>Min</th><th>Buts</th><th>Tirs</th><th>%</th><th>Passes déc.</th>'
-                  '<th>Excl. prov.</th><th>Excl. com.</th><th>Interc.</th><th>Pertes</th><th>Contres</th><th>+/-</th></tr></thead><tbody>'
-                + body + '</tbody></table></section>')
+    secs.append('<section id="joueuses"><h2>Statistiques individuelles</h2><p class="sub">Cliquer sur un en-tête pour trier. Le tableau défile horizontalement sur mobile.</p>' + note
+                + '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th><th>Min</th><th>Buts</th><th>Tirs</th><th>%</th><th>Passes déc.</th>'
+                  '<th>Excl. prov.</th><th>Excl. com.</th><th>Interc.</th><th>Pertes</th><th>Contres</th><th>Passes %</th><th>Passes</th>'
+                  '<th>Reçues</th><th>Duels +</th><th>Fautes</th><th>+/-</th></tr></thead><tbody>'
+                + body + '</tbody></table></div></section>')
 
     if spatial:
         def sp(T):
@@ -303,6 +381,22 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     '<p class="sub">Issu du suivi vidéo (positions converties en mètres). Pistes anonymes : valeurs d\'équipe, pas individuelles.</p>'
                     + (f'<div class="tiles">{phys}</div>' if phys else '') + hm
                     + '<div class="grid2">' + ''.join(f'<div><h3>{E(S["noms"][T])}</h3>{sp(T)}</div>' for T in 'AB') + '</div></section>')
+
+    if snaps:
+        from analytics.shot_context import iso_svg, summary
+        sm = summary(snaps)
+        cards = ''
+        for sn in snaps:
+            e = sn['event']
+            opts = '; '.join(f"partenaire à {o['distance_but']:.1f} m du but, libre de {o['espace']:.1f} m" for o in sn['options']) or 'aucune partenaire plus proche et libre'
+            lab = dict(but='but', arret='arrêté', hors_cadre='hors cadre', contre='contré', poteau='poteau').get(e['issue'], e['issue'])
+            cards += (f'<div><h3>{E(S["noms"][e["equipe"]])} #{E(e["joueur"] or "?")} — {E(lab)} · P{e["periode"]} '
+                      f'{int(e["chrono"]//60)}:{int(e["chrono"]%60):02d}</h3>{iso_svg(sn, pool)}'
+                      f'<p class="sub">Tir à {sn["distance_tir"]:.1f} m, tireuse libre de {sn["espace_tireuse"]:.1f} m. Options : {E(opts)}.</p></div>')
+        secs.append('<section id="tir3d"><h2>Moment du tir en 3D et alternatives</h2>'
+                    f'<p class="sub">{sm["tirs_contextualises"]} tirs replacés dans le suivi vidéo ; {sm["tirs_avec_option"]} avec au moins une partenaire plus proche du but et libre (> 2 m), '
+                    f'dont {sm["tirs_rates_avec_option"]} tirs non marqués. Trait plein : tir ; pointillés : passes possibles. Pistes de relecture, pas un jugement automatique.</p>'
+                    f'<div class="grid2">{cards}</div></section>')
 
     q = S['qualite']
     tq = ''

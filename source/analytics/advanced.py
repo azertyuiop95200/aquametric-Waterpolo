@@ -1,0 +1,132 @@
+"""Indicateurs complémentaires : passes et réseau, duels, relances, fautes, transitions,
+découpage par période, choix de tir, couverture des 12 familles statistiques.
+"""
+from collections import Counter, defaultdict
+
+from analytics.pool import SHOT_ZONES
+
+
+def _pct(a, b):
+    return 100.0 * a / b if b else None
+
+
+def _other(t):
+    return 'B' if t == 'A' else 'A'
+
+
+def passing(events, team):
+    ps = [e for e in events if e['type'] == 'passe' and e['equipe'] == team]
+    ok = [e for e in ps if e['issue'] == 'reussie']
+    net = Counter((e['joueur'], e['joueur2']) for e in ok if e['joueur'] and e['joueur2'])
+    by_player = defaultdict(lambda: Counter())
+    for e in ps:
+        if e['joueur']:
+            by_player[e['joueur']]['passes'] += 1
+            by_player[e['joueur']]['reussies'] += e['issue'] == 'reussie'
+        if e['joueur2'] and e['issue'] == 'reussie':
+            by_player[e['joueur2']]['recues'] += 1
+    hubs = sorted(by_player.items(), key=lambda kv: -(kv[1]['passes'] + kv[1]['recues']))
+    return dict(passes=len(ps), reussies=len(ok), pct=_pct(len(ok), len(ps)), reseau=net.most_common(),
+                joueuses={k: dict(v) for k, v in by_player.items()}, plaque_tournante=hubs[0][0] if hubs else None)
+
+
+def transitions(events, team):
+    """Transition défensive : possession adverse qui suit immédiatement une perte de l'équipe."""
+    poss = [e for e in events if e['type'] == 'possession']
+    after_loss, conceded = 0, 0
+    for i, e in enumerate(poss[:-1]):
+        if e['equipe'] == team and e['issue'] == 'perte':
+            nxt = poss[i + 1]
+            if nxt['equipe'] == _other(team) and nxt['periode'] == e['periode']:
+                after_loss += 1
+                conceded += nxt['issue'] == 'but'
+    opp_ca = [e for e in poss if e['equipe'] == _other(team) and e['situation'] == 'contre_attaque']
+    own_ca = [e for e in poss if e['equipe'] == team and e['situation'] == 'contre_attaque']
+    return dict(possessions_adverses_apres_perte=after_loss, buts_encaisses_apres_perte=conceded,
+                contre_attaques_subies=len(opp_ca), buts_encaisses_contre_attaque=sum(e['issue'] == 'but' for e in opp_ca),
+                contre_attaques=len(own_ca), contre_attaques_buts=sum(e['issue'] == 'but' for e in own_ca),
+                pct_contre_attaque=_pct(sum(e['issue'] == 'but' for e in own_ca), len(own_ca)))
+
+
+def per_period(events, team, periods):
+    rows = {}
+    for p in periods:
+        ev = [e for e in events if e['periode'] == p]
+        sh = [e for e in ev if e['type'] == 'tir' and e['equipe'] == team]
+        g = sum(e['issue'] == 'but' for e in sh)
+        rows[p] = dict(buts=g, tirs=len(sh), pct=_pct(g, len(sh)),
+                       encaisses=sum(e['type'] == 'tir' and e['issue'] == 'but' and e['equipe'] != team for e in ev),
+                       exclusions_obtenues=sum(e['type'] == 'exclusion' and e['equipe'] != team for e in ev),
+                       pertes=sum(e['type'] == 'perte' and e['equipe'] == team for e in ev),
+                       possessions=sum(e['type'] == 'possession' and e['equipe'] == team for e in ev))
+    return rows
+
+
+def shot_selection(events, team, pool):
+    """Taux de réussite de référence = réussite des DEUX équipes dans chaque zone sur ce match.
+    Écart réel - attendu : finition au-dessus / en dessous du niveau du match dans les mêmes zones.
+    """
+    loc = [e for e in events if e['type'] == 'tir' and e['x'] is not None and e['situation'] != 'penalty']
+    ref = {}
+    for z in SHOT_ZONES:
+        a = [e for e in loc if pool.shot_zone(e['x'], e['y'], 'gauche') == z]
+        if a:
+            ref[z] = sum(e['issue'] == 'but' for e in a) / len(a)
+    mine = [e for e in loc if e['equipe'] == team]
+    expected = sum(ref[pool.shot_zone(e['x'], e['y'], 'gauche')] for e in mine)
+    low = [e for e in mine if pool.shot_zone(e['x'], e['y'], 'gauche') in ('+8 m', '5-8 m aile')]
+    return dict(tirs_localises=len(mine), buts=sum(e['issue'] == 'but' for e in mine),
+                buts_attendus_match=expected if mine else None,
+                part_tirs_faible_rendement=_pct(len(low), len(mine)), reference_zones=ref)
+
+
+def discipline(events, team):
+    c = Counter(e['type'] for e in events if e['equipe'] == team)
+    duels = [e for e in events if e['type'] == 'duel' and e['equipe'] == team]
+    rel = [e for e in events if e['type'] == 'relance' and e['equipe'] == team]
+    return dict(fautes=c['faute'], duels=len(duels), duels_gagnes=sum(e['issue'] == 'gagne' for e in duels),
+                pct_duels=_pct(sum(e['issue'] == 'gagne' for e in duels), len(duels)),
+                relances=len(rel), relances_reussies=sum(e['issue'] == 'reussie' for e in rel),
+                pct_relances=_pct(sum(e['issue'] == 'reussie' for e in rel), len(rel)),
+                actions_defensives=c['interception'] + c['contre'] + sum(e['issue'] == 'gagne' for e in duels))
+
+
+FAMILIES = [
+    ('Buts et score', 'tir', 'Tirs avec issue « but »'),
+    ('Tirs, cadrage, conversion', 'tir', 'Tirs et issues'),
+    ('Passes, réussite, réseau', 'passe', 'Passes avec émettrice et receveuse'),
+    ('Possessions, pertes, durée', 'possession', 'Lignes « possession » + chrono'),
+    ('Gardiennes, arrêts, relances', 'arret_or_relance', 'Tirs arrêtés et relances'),
+    ('Défense, duels, pression', 'defense', 'Interceptions, contres, duels'),
+    ('Fautes, exclusions, penalties', 'faute_excl', 'Exclusions, penalties, fautes'),
+    ('Supériorité, infériorité, transitions', 'situations', 'Situation des possessions / tirs'),
+    ('Temps de jeu, rotations', 'entree', 'Entrées / sorties'),
+    ('Distances, vitesses, charge', 'tracking', 'Suivi vidéo calibré'),
+    ('Jeu sans ballon, espaces', 'tracking', 'Suivi vidéo calibré'),
+    ('Choix de tir, alternatives, 3D', 'alternatives', 'Tirs localisés + suivi vidéo synchronisé'),
+]
+
+
+def coverage(events, tracking=False, tracked_shots=0):
+    c = Counter(e['type'] for e in events)
+    loc = sum(1 for e in events if e['type'] == 'tir' and e['x'] is not None)
+    have = {
+        'tir': c['tir'] > 0, 'passe': c['passe'] > 0, 'possession': c['possession'] > 0,
+        'arret_or_relance': c['tir'] > 0, 'defense': c['interception'] + c['contre'] + c['duel'] > 0,
+        'faute_excl': c['exclusion'] + c['penalty_concede'] + c['faute'] > 0,
+        'situations': any(e['type'] in ('tir', 'possession') and e['situation'] != 'jeu_place' for e in events),
+        'entree': c['entree'] > 0, 'tracking': bool(tracking), 'alternatives': bool(tracking and tracked_shots),
+    }
+    partial = {'arret_or_relance': c['relance'] == 0, 'tir': loc < c['tir'], 'alternatives': False}
+    rows = []
+    for name, key, need in FAMILIES:
+        if not have[key]:
+            status = 'Non mesuré'
+        elif partial.get(key):
+            status = 'Partiel'
+        else:
+            status = 'Mesuré'
+        if key == 'alternatives' and not tracking and loc:
+            status = 'Partiel'            # choix de tir par zone sans alternatives spatiales
+        rows.append(dict(famille=name, statut=status, prerequis=need))
+    return rows
