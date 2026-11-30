@@ -34,3 +34,21 @@ class GuestAiOptIn(unittest.TestCase):
         with patch.dict("os.environ",{"AQUAMETRIC_GUEST_AI":"0"}):
             self.assertFalse(paid_analysis_allowed(SimpleNamespace(session={"web_demo":True}), 60))
             self.assertTrue(paid_analysis_allowed(SimpleNamespace(session={"user_id":3}), 10**6))
+
+
+class GuestAiRouteGate(unittest.TestCase):
+    def test_owned_match_gate_follows_guest_ai_option(self):
+        from analysis_product_routes import _owned_match
+        from fastapi import HTTPException
+        def call(path):
+            request=SimpleNamespace(session={"web_demo":True,"user_id":1},method="POST",url=SimpleNamespace(path=path))
+            db=SimpleNamespace(get=lambda model,ident:SimpleNamespace(id=1,owner_id=1))
+            return _owned_match(1,request,db)
+        with patch.dict("os.environ",{"AQUAMETRIC_GUEST_AI":"0"}):
+            with self.assertRaises(HTTPException) as ctx:
+                call("/matches/1/analysis/youtube/direct")
+            self.assertEqual(ctx.exception.status_code,403)
+        with patch.dict("os.environ",{"AQUAMETRIC_GUEST_AI":"1"}):
+            call("/matches/1/analysis/youtube/direct")
+            with self.assertRaises(HTTPException):
+                call("/matches/1/analysis/evidence-pack")

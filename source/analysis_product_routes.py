@@ -64,9 +64,14 @@ def _owned_match(match_id: int, request: Request, db: Session):
             "/url-analysis/start", "/analysis/actions/start",
             "/analysis/youtube/direct", "/analysis/evidence-pack",
         )
-        from services.guest_ultimate import full_guest
+        from services.guest_ultimate import full_guest, guest_ai_enabled
         if full_guest(request):
             blocked_paths = ("/analysis/actions/start", "/analysis/youtube/direct")
+        if guest_ai_enabled():
+            # Option serveur explicite : l'analyse IA est ouverte aux invités ; le plafond de
+            # minutes (AQUAMETRIC_GUEST_AI_MINUTES) est appliqué par prohibit_paid_analysis.
+            blocked_paths = tuple(p for p in blocked_paths
+                                  if p not in ("/analysis/actions/start", "/analysis/youtube/direct"))
         if any(part in request.url.path for part in blocked_paths):
             raise HTTPException(403,"Ce traitement automatique n'est pas disponible en invité. Utilise le marquage manuel.")
     match = db.get(Match, match_id)
