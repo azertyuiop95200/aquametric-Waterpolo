@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import httpx
 import pytest
+from services.video_action_provider import VideoActionError
 from fastapi.testclient import TestClient
 
 from main import app
@@ -83,8 +84,8 @@ def test_gemini_youtube_request_uses_clipped_video_uri_and_validated_events(monk
     assert result["actions"][0]["second"]==68
     sent=observed[0]
     assert sent["input"][0]["uri"]=="https://www.youtube.com/watch?v=f_WzRHjybgU"
-    assert sent["input"][0]["processing"]["start_offset"]=="60s"
-    assert sent["input"][0]["processing"]["end_offset"]=="120s"
+    assert sent["input"][0]["processing"]["start_offset"] in (60, "60s")
+    assert sent["input"][0]["processing"]["end_offset"] in (120, "120s")
     assert sent["model"]=="gemini-3.8-flash"
     assert "fake-for-unit-test" not in json.dumps(sent)
 
@@ -211,3 +212,26 @@ def test_separate_youtube_quarters_preserved_without_double_counting_primary_cap
         assert after["completed"]==2
         assert after["sides"]["for"]["goals"]==2
         assert len(after["sources"])==2
+
+
+def test_offset_format_fallback_and_precise_error(monkeypatch):
+    """400 sur le format des bornes -> nouvel essai avec l'autre format ; autre 400 -> erreur détaillée."""
+    import services.video_action_provider as vp
+    monkeypatch.setenv("AQUAMETRIC_VIDEO_ACTIONS","1")
+    monkeypatch.setenv("GEMINI_API_KEY","AQ.fake-secret-for-unit-test")
+    vp._OFFSET_STYLE["value"]="number"
+    seen=[]
+    def transport(request):
+        body=json.loads(request.content); seen.append(body["input"][0]["processing"]["start_offset"])
+        if isinstance(seen[-1],(int,float)):
+            return httpx.Response(400,json={"error":{"message":"Invalid value at 'input[0].processing.start_offset'"}})
+        return httpx.Response(400,json={"error":{"message":"Model is overloaded key=AQ.fake-secret-for-unit-test"}})
+    original=httpx.Client
+    with patch("httpx.Client",side_effect=lambda **kwargs:original(transport=httpx.MockTransport(transport),**kwargs)):
+        clip={"index":1,"start":60,"end":120,"clip_start":60,"clip_end":120}
+        with pytest.raises(VideoActionError) as info:
+            yt.analyze_public_youtube_segment("https://youtu.be/f_WzRHjybgU",clip,team="A",opponent="B")
+    assert seen==[60.0,"60s"]
+    assert info.value.code=="request_rejected" and "HTTP 400" in str(info.value)
+    assert "fake-secret" not in str(info.value)
+    vp._OFFSET_STYLE["value"]="number"

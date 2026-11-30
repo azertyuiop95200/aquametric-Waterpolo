@@ -149,7 +149,7 @@ def analyze_public_youtube_segment(url: str, segment: dict, *,team: str, opponen
         raise VideoActionError("not_configured",config["message"])
     canonical=canonical_public_youtube(url)
     start,end=segment["clip_start"],segment["clip_end"]
-    processing={"type":"static","start_offset":f"{start:g}s","end_offset":f"{end:g}s","fps":2.0}
+    processing={"type":"static","start_offset":float(f"{start:g}"),"end_offset":float(f"{end:g}"),"fps":2.0}
     prompt=extraction_prompt(team,opponent)+(
         "\nLa vidéo distante n'est analysée que de "+f"{start:g}s à {end:g}s. "
         "Les timestamps de la réponse doivent être LOCAUX à cette sélection (0 à "
@@ -165,15 +165,24 @@ def analyze_public_youtube_segment(url: str, segment: dict, *,team: str, opponen
             "schema":SegmentObservation.model_json_schema()}}
     try:
         response=request_gemini_interaction(body,timeout)
-        if response.status_code in {401,403}:
-            raise VideoActionError("credentials","Le fournisseur vidéo refuse la configuration du compte.")
-        if response.status_code==429:
-            raise VideoActionError("quota","Quota du moteur vidéo dépassé : les minutes déjà traitées sont conservées.")
-        if response.status_code in {400,404,422}:
-            raise VideoActionError("youtube_unavailable",
-                "Le fournisseur ne peut pas accéder à cette vidéo YouTube publique ou à l'intervalle demandé.")
         if response.status_code!=200:
-            raise VideoActionError("provider",f"Le fournisseur vidéo répond HTTP {response.status_code}.")
+            from services.video_action_provider import provider_error_detail
+            detail=provider_error_detail(response)
+            low=detail.lower()
+            suffix=f" (HTTP {response.status_code} : {detail})" if detail else f" (HTTP {response.status_code})"
+            if response.status_code in {401,403} and not any(t in low for t in ("youtube","video","private","unlisted")):
+                raise VideoActionError("credentials","Le fournisseur vidéo refuse la clé ou les droits du compte"+suffix)
+            if response.status_code==429 or "quota" in low or "rate limit" in low:
+                raise VideoActionError("quota","Quota du moteur vidéo dépassé : les minutes déjà traitées sont conservées"+suffix)
+            if response.status_code==404 and "model" in low:
+                raise VideoActionError("model","Modèle vidéo introuvable pour cette clé ; régler AQUAMETRIC_VIDEO_MODEL"+suffix)
+            if response.status_code in {400,403,404,422} and any(t in low for t in (
+                    "youtube","private","unlisted","not accessible","unavailable","permission","access")):
+                raise VideoActionError("youtube_unavailable",
+                    "Le fournisseur ne peut pas lire cette vidéo YouTube publique"+suffix)
+            if response.status_code in {400,404,422}:
+                raise VideoActionError("request_rejected","Requête refusée par le moteur vidéo"+suffix)
+            raise VideoActionError("provider","Le fournisseur vidéo a répondu par une erreur"+suffix)
         return normalize_observations(_extract_observation(response.json()),segment)
     except VideoActionError:
         raise
@@ -233,7 +242,7 @@ def run_direct_youtube_actions(match_id: int, run_id: int):
                         seg=active.pop(future)
                         seg.pop("result",None);seg.pop("error_code",None);seg.pop("error",None)
                         seg.update(future.result())
-                        if seg.get("error_code") in {"credentials","quota","youtube_unavailable","budget"}:
+                        if seg.get("error_code") in {"credentials","quota","youtube_unavailable","budget","model","request_rejected"}:
                             stopped=True
                     run.segments_json=json.dumps(plan,ensure_ascii=False)
                     run.updated_at=time.time()
@@ -241,6 +250,9 @@ def run_direct_youtube_actions(match_id: int, run_id: int):
             completed=sum(s["status"]=="complete" for s in plan)
             run.status="complete" if completed==len(plan) and plan else "partial" if completed else "failed"
             run.message=f"{completed}/{len(plan)} intervalles YouTube traités. Détections provisoires à contrôler."
+            first_error=next((s.get("error") for s in plan if s.get("status")=="failed" and s.get("error")),None)
+            if first_error and completed<len(plan):
+                run.message+=f" Première erreur : {first_error}"
         except Exception:
             db.rollback()
             run.status="partial" if any(s.get("status")=="complete" for s in plan) else "failed"

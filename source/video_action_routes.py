@@ -96,6 +96,28 @@ def actions_status(match_id: int, request: Request, db: Session = Depends(get_db
     return JSONResponse(progress, headers={"Cache-Control": "private, no-store"})
 
 
+@router.post("/matches/{match_id}/analysis/actions/selftest")
+def actions_selftest(match_id: int, request: Request, db: Session = Depends(get_db)):
+    """Diagnostic : un seul intervalle de 10 s de la vidéo YouTube du match, réponse brute classée.
+    Coût minimal ; renvoie le code d'erreur et l'extrait sans secret, jamais la clé."""
+    _, match = _owned(match_id, request, db)
+    from services.guest_ultimate import prohibit_paid_analysis
+    prohibit_paid_analysis(request, 10)
+    from services.video_action_provider import VideoActionError, provider_configuration, _OFFSET_STYLE
+    from services.youtube_direct_actions import analyze_public_youtube_segment
+    config = provider_configuration()
+    if match.video_source != "youtube" or not match.video_url:
+        return JSONResponse({"ok": False, "error_code": "no_youtube", "error": "Ce match n'a pas de lien YouTube."})
+    seg = {"index": 0, "start": 0.0, "end": 10.0, "clip_start": 0.0, "clip_end": 10.0}
+    try:
+        result = analyze_public_youtube_segment(match.video_url, seg, team=match.team.name, opponent=match.opponent, timeout=80)
+        return JSONResponse({"ok": True, "model": config["model"], "offset_style": _OFFSET_STYLE["value"],
+                             "scene": result.get("scene"), "actions": len(result.get("actions", []))})
+    except VideoActionError as exc:
+        return JSONResponse({"ok": False, "model": config["model"], "offset_style": _OFFSET_STYLE["value"],
+                             "error_code": exc.code, "error": str(exc)})
+
+
 @router.get("/matches/{match_id}/analysis/actions/live")
 def live_actions(match_id: int, request: Request, db: Session = Depends(get_db)):
     """Per-sequence automatic provisional counters, without a page reload."""
