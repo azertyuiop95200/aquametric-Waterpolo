@@ -154,7 +154,7 @@ def client():
 
 def test_coding_roundtrip_and_report(client):
     page = client.get("/matches/1/codage")
-    assert page.status_code == 200 and "Granville" in page.text and "/api/matches/1/codage" in page.text
+    assert page.status_code == 200 and "Granville" in page.text and "const MID=1;" in page.text and "/api/matches/" in page.text
     rows, _ = ev.load_events(CSV)
     body = {"events": [dict(r, chrono=f"{int(r['chrono']//60)}:{int(r['chrono']%60):02d}") for r in rows],
             "equipes": ["Granville", "Lille"], "revision": 0}
