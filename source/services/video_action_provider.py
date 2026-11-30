@@ -139,7 +139,8 @@ def _request_gemini_interaction(body: dict, timeout: float) -> httpx.Response:
             detail=(response.text or "")[:1400].lower()
             if any(token in detail for token in (
                 "json schema", "json_schema", "response_format",
-                "schema validation","unsupported schema","invalid schema"
+                "schema validation","unsupported schema","invalid schema",
+                "specified schema", "too many states", "schema produces", "schema is too"
             )):
                 smaller=dict(body)
                 # A strict local parser still validates enum, timestamps,
