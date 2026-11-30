@@ -28,3 +28,9 @@ class ReviewedFragmentCoverageTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             coverage([self.a, dict(self.a, end_second=9)])
         self.assertEqual(coverage([self.a, self.a])["observed_seconds"], 3)
+
+    def test_boolean_bounds_rejected(self):
+        for key, value in (("start_second", False), ("start_second", True), ("end_second", True)):
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                coverage([dict(self.a, **{key: value}, **({"start_second": 0} if key == "end_second" else {}))])
+        self.assertEqual(coverage([dict(self.a, start_second=0, end_second=1)])["observed_seconds"], 1)
