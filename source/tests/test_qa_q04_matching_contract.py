@@ -113,3 +113,8 @@ def test_coverage_type_contract():
         with pytest.raises(ValueError, match='Couverture invalide'):
             evaluate_points({}, [], 5, completeness=invalid)
     assert evaluate_points({}, [], 5, completeness='complete')['evaluated'] is True
+
+
+def test_sub_epsilon_nearest_prediction():
+    result = evaluate_points({'a': (0, 0)}, [(1.0, 0), (1.0 - 5e-11, 0)], 5, completeness='complete')
+    assert result['matches']['a']['prediction_index'] == 1
