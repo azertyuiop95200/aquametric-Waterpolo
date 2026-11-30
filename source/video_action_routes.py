@@ -103,7 +103,7 @@ def actions_selftest(match_id: int, request: Request, db: Session = Depends(get_
     _, match = _owned(match_id, request, db)
     from services.guest_ultimate import prohibit_paid_analysis
     prohibit_paid_analysis(request, 10)
-    from services.video_action_provider import VideoActionError, provider_configuration, _OFFSET_STYLE
+    from services.video_action_provider import VideoActionError, provider_configuration, _OFFSET_STYLE, _MODEL_STATE
     from services.youtube_direct_actions import analyze_public_youtube_segment
     config = provider_configuration()
     if match.video_source != "youtube" or not match.video_url:
@@ -111,10 +111,10 @@ def actions_selftest(match_id: int, request: Request, db: Session = Depends(get_
     seg = {"index": 0, "start": 0.0, "end": 10.0, "clip_start": 0.0, "clip_end": 10.0}
     try:
         result = analyze_public_youtube_segment(match.video_url, seg, team=match.team.name, opponent=match.opponent, timeout=80)
-        return JSONResponse({"ok": True, "model": config["model"], "offset_style": _OFFSET_STYLE["value"],
+        return JSONResponse({"ok": True, "model": _MODEL_STATE["active"] or config["model"], "offset_style": _OFFSET_STYLE["value"],
                              "scene": result.get("scene"), "actions": len(result.get("actions", []))})
     except VideoActionError as exc:
-        return JSONResponse({"ok": False, "model": config["model"], "offset_style": _OFFSET_STYLE["value"],
+        return JSONResponse({"ok": False, "model": _MODEL_STATE["active"] or config["model"], "offset_style": _OFFSET_STYLE["value"],
                              "error_code": exc.code, "error": str(exc)})
 
 

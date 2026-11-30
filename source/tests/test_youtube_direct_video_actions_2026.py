@@ -235,3 +235,26 @@ def test_offset_format_fallback_and_precise_error(monkeypatch):
     assert info.value.code=="request_rejected" and "HTTP 400" in str(info.value)
     assert "fake-secret" not in str(info.value)
     vp._OFFSET_STYLE["value"]="number"
+
+
+def test_overloaded_model_falls_back_to_next_model(monkeypatch):
+    import services.video_action_provider as vp
+    monkeypatch.setenv("AQUAMETRIC_VIDEO_ACTIONS","1")
+    monkeypatch.setenv("GEMINI_API_KEY","fake-key")
+    monkeypatch.setenv("AQUAMETRIC_VIDEO_MODEL_FALLBACKS","backup-model")
+    monkeypatch.setattr("time.sleep",lambda s:None)
+    vp._MODEL_STATE["active"]=None
+    models=[]
+    def transport(request):
+        body=json.loads(request.content); models.append(body["model"])
+        if body["model"]=="gemini-3.8-flash":
+            return httpx.Response(503,json={"error":{"message":"gemini-3.8-flash is currently experiencing high demand"}})
+        return httpx.Response(200,json={"status":"completed","steps":[{"type":"model_output","content":[{"type":"text",
+            "text":SegmentObservation(scene="water_polo",actions=[],observability=[],summary="Aucune action visible ici").model_dump_json()}]}]})
+    original=httpx.Client
+    with patch("httpx.Client",side_effect=lambda **kwargs:original(transport=httpx.MockTransport(transport),**kwargs)):
+        clip={"index":1,"start":60,"end":120,"clip_start":60,"clip_end":120}
+        yt.analyze_public_youtube_segment("https://youtu.be/f_WzRHjybgU",clip,team="A",opponent="B")
+    assert models==["gemini-3.8-flash","gemini-3.8-flash","backup-model"]
+    assert vp._MODEL_STATE["active"]=="backup-model"
+    vp._MODEL_STATE["active"]=None
