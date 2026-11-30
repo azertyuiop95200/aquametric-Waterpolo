@@ -24,7 +24,10 @@ from services.video_action_runner import normalize_observations
 from services.video_action_schema import VERSION, SegmentObservation, extraction_prompt
 
 DURATION_LIMIT = 4 * 60 * 60
-SEGMENT_SECONDS = 60
+# Longueur d'une séquence envoyée au modèle. Offre gratuite : les limites portent sur le
+# NOMBRE de requêtes (par minute et par jour, par projet) ; 120 s divise par deux le nombre
+# de requêtes d'un match. Réglable sans code : AQUAMETRIC_VIDEO_SEGMENT_SECONDS (30 à 300).
+SEGMENT_SECONDS = max(30, min(300, int(float(__import__("os").getenv("AQUAMETRIC_VIDEO_SEGMENT_SECONDS", "60")))))
 import os as _os
 # Durée maximale d'un traitement en arrière-plan. Avec la limite gratuite de 5 requêtes/min,
 # un match de 73 min demande environ 15 à 20 min : l'ancien plafond de 340 s s'arrêtait à mi-course.
@@ -169,7 +172,7 @@ def analyze_public_youtube_segment(url: str, segment: dict, *,team: str, opponen
     body={"model":config["model"],"store":False,
         "input":[{"type":"video","uri":canonical,"processing":processing},
                  {"type":"text","text":prompt}],
-        "generation_config":{"max_output_tokens":16000},
+        "generation_config":{"max_output_tokens":min(64000,int(16000*max(1.0,(end-start)/60)))},
         "response_format":{"type":"text","mime_type":"application/json",
             "schema":SegmentObservation.model_json_schema()}}
     try:

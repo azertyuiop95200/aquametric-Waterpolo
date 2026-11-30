@@ -67,7 +67,7 @@ def _per_minute_limit(detail: str) -> tuple[float | None, float]:
 
 
 def fallback_models() -> list[str]:
-    raw = os.getenv("AQUAMETRIC_VIDEO_MODEL_FALLBACKS", "gemini-3-flash-preview,gemini-2.5-flash")
+    raw = os.getenv("AQUAMETRIC_VIDEO_MODEL_FALLBACKS", "gemini-3-flash-preview,gemini-2.5-flash,gemini-3.1-flash-lite")
     return [m.strip() for m in raw.split(",") if m.strip()]
 
 

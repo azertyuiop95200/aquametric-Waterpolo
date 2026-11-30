@@ -312,3 +312,15 @@ def test_per_minute_rate_limit_waits_and_retries(monkeypatch):
     assert len(calls)==2 and 34.0 in slept and vp._RATE["rpm"]==5.0
     assert vp._per_minute_limit("Quota exceeded: requests per day")==(None,0.0)
     vp._RATE.update(rpm=0, next=0.0)
+
+
+def test_segment_length_is_configurable_for_free_tier(monkeypatch):
+    import importlib
+    monkeypatch.setenv("AQUAMETRIC_VIDEO_SEGMENT_SECONDS","120")
+    mod=importlib.reload(yt)
+    try:
+        plan=mod.action_plan(72.5*60)
+        assert len(plan)==37 and plan[0]["end"]==120
+    finally:
+        monkeypatch.delenv("AQUAMETRIC_VIDEO_SEGMENT_SECONDS")
+        importlib.reload(yt)
