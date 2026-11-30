@@ -37,6 +37,34 @@ _OFFSET_STYLE = {"value": os.getenv("AQUAMETRIC_VIDEO_OFFSET_STYLE", "string")}
 _MODEL_STATE = {"active": None}
 OVERLOAD = {500, 502, 503, 504}
 
+import threading as _threading
+_RATE = {"rpm": float(os.getenv("AQUAMETRIC_VIDEO_RPM", "0") or 0), "next": 0.0}
+_RATE_LOCK = _threading.Lock()
+
+
+def _pace() -> None:
+    """Espace les requêtes selon la limite par minute connue (offre gratuite : 5/min)."""
+    import time as _t
+    with _RATE_LOCK:
+        if _RATE["rpm"] <= 0:
+            return
+        now = _t.monotonic()
+        wait = _RATE["next"] - now
+        _RATE["next"] = max(now, _RATE["next"]) + 60.0 / _RATE["rpm"] + 0.5
+    if wait > 0:
+        _t.sleep(wait)
+
+
+def _per_minute_limit(detail: str) -> tuple[float | None, float]:
+    """« limit: 5 requests per minute … retry in 33s » -> (5, 33). Limite journalière -> (None, 0)."""
+    low = detail.lower()
+    if "per day" in low or "daily" in low or "per-day" in low:
+        return None, 0.0
+    m = re.search(r"limit:\s*(\d+)\s*requests?\s*per\s*minute", low)
+    r = re.search(r"retry in\s*([\d.]+)\s*s", low)
+    rpm = float(m.group(1)) if m else (5.0 if "per minute" in low or "rate limit" in low else None)
+    return rpm, min(65.0, float(r.group(1)) + 1.0) if r else 20.0
+
 
 def fallback_models() -> list[str]:
     raw = os.getenv("AQUAMETRIC_VIDEO_MODEL_FALLBACKS", "gemini-3-flash-preview,gemini-2.5-flash")
@@ -91,7 +119,21 @@ def request_gemini_interaction(body: dict, timeout: float) -> httpx.Response:
     response = None
     for i, model in enumerate(models):
         attempt = dict(body, model=model)
+        _pace()
         response = _request_with_format_fallbacks(attempt, timeout)
+        for _ in range(3):
+            # Limite par minute (offre gratuite) : attendre le délai indiqué, puis réessayer.
+            if response.status_code != 429:
+                break
+            rpm, delay = _per_minute_limit(provider_error_detail(response))
+            if rpm is None:
+                break
+            with _RATE_LOCK:
+                _RATE["rpm"] = rpm if _RATE["rpm"] <= 0 else min(_RATE["rpm"], rpm)
+            LOG.warning("Gemini : limite %.0f requêtes/min, nouvel essai dans %.0f s", rpm, delay)
+            _time.sleep(delay)
+            _pace()
+            response = _request_with_format_fallbacks(attempt, timeout)
         if response.status_code in OVERLOAD and i == 0:
             _time.sleep(3)
             response = _request_with_format_fallbacks(attempt, timeout)

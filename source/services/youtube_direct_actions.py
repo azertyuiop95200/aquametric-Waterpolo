@@ -25,7 +25,10 @@ from services.video_action_schema import VERSION, SegmentObservation, extraction
 
 DURATION_LIMIT = 4 * 60 * 60
 SEGMENT_SECONDS = 60
-AUTO_BUDGET_SECONDS = 340
+import os as _os
+# Durée maximale d'un traitement en arrière-plan. Avec la limite gratuite de 5 requêtes/min,
+# un match de 73 min demande environ 15 à 20 min : l'ancien plafond de 340 s s'arrêtait à mi-course.
+AUTO_BUDGET_SECONDS = float(_os.getenv("AQUAMETRIC_VIDEO_RUN_BUDGET", "5400"))
 _YOUTUBE_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
 
