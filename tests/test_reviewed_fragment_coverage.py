@@ -40,3 +40,9 @@ class ReviewedFragmentCoverageTest(unittest.TestCase):
             with self.subTest(period=period), self.assertRaises(ValueError):
                 coverage([self.a, dict(self.b, period=period)])
         self.assertEqual(coverage([self.a, self.b])['observed_seconds'], 4)
+
+    def test_invalid_review_scope_tokens(self):
+        for key, value in (("review_id", True), ("review_id", " "), ("identity", False), ("identity", " "), ("source_sha256", "not-a-digest"), ("source_sha256", True)):
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                coverage([dict(self.a, **{key: value})])
+        self.assertEqual(coverage([self.a, self.b])["review_ids"], ["a", "b"])
