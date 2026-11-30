@@ -114,19 +114,56 @@ async def coding_save(match_id: int, request: Request, db: Session = Depends(get
     return {"ok": True, "revision": coding.revision, "evenements": len(parsed), "erreurs": errors[:50]}
 
 
+def _auto_events(db: Session, match: Match) -> list[dict]:
+    """Observations retenues par le moteur d'actions vidéo, toutes parties vidéo confondues.
+    Même règle que le tableau de bord en direct : un nouvel essai sur le même fichier remplace l'ancien,
+    une analyse directe YouTube remplace une capture navigateur de la même vidéo.
+    """
+    try:
+        from models import VideoActionAnalysis
+        from services.video_action_report import action_report
+    except Exception:
+        return []
+    runs = list(db.scalars(select(VideoActionAnalysis).where(VideoActionAnalysis.match_id == match.id)
+                           .order_by(VideoActionAnalysis.id.desc())).all())
+    unique = {}
+    for run in runs:
+        unique.setdefault(run.source_path or f"run:{run.id}", run)
+    runs = sorted(unique.values(), key=lambda r: r.id)
+    if any(r.source_kind == "youtube_direct" for r in runs):
+        runs = [r for r in runs if r.source_kind != "browser_capture"] or runs
+    rows = []
+    for part, run in enumerate(runs, start=1):
+        try:
+            payload = action_report(db, match, run=run)
+        except Exception:
+            continue
+        rows.extend(dict(e, video_part=part) for e in payload.get("events", []))
+    return rows
+
+
 @router.get("/matches/{match_id}/statistiques", response_class=HTMLResponse)
-def stats_report(match_id: int, request: Request, db: Session = Depends(get_db)):
+def stats_report(match_id: int, request: Request, source: str = "", db: Session = Depends(get_db)):
     _, match = _owned_match(match_id, request, db)
     coding = _coding(db, match.id)
     a, b = _names(match, coding)
     banner = None
-    if coding and coding.event_count:
+    auto = _auto_events(db, match) if source != "codage" else []
+    if auto and (source == "auto" or not (coding and coding.event_count)):
+        from analytics.auto_bridge import observations_to_rows
+        rows, st = observations_to_rows(auto)
+        text, category = rows_to_csv(rows), (coding.category if coding else "femmes")
+        banner = (f"Statistiques produites automatiquement par l'analyse vidéo : {st.get('retenues', 0)} actions retenues "
+                  f"(confiance ≥ 65 %), {st.get('equipe_inconnue', 0)} non attribuées à une équipe, "
+                  f"{st.get('non_retenues', 0)} écartées. Chrono estimé pour {st.get('chrono_estime', 0)} actions ; "
+                  f"position des tirs déduite de la zone déclarée. Corrigez ou complétez dans « Coder le match ».")
+    elif coding and coding.event_count:
         text, category = coding.csv_text, coding.category
     else:
         from services.event_evidence import verified_events
         rows = app_events_to_rows(verified_events(match.events))
         text, category = rows_to_csv(rows), "femmes"
-        banner = ("Aucun codage statistique pour ce match : rapport construit à partir des événements vérifiés "
+        banner = ("Ni analyse vidéo automatique ni codage pour ce match : rapport construit à partir des événements vérifiés "
                   "de l'appli (chronologie approximée par tranches de 8 min, sans position des tirs). "
                   "Ouvrez « Coder le match » pour un rapport complet.")
     html, errors = generate_report(text, team_names=(a, b), categorie=category,
@@ -134,6 +171,8 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
                                    banner=banner, title=f"{a} – {b} · statistiques")
     nav = (f'<div style="font:14px system-ui;padding:10px 28px;display:flex;gap:16px;flex-wrap:wrap">'
            f'<a href="/matches/{match.id}">← Retour au match</a><a href="/matches/{match.id}/codage">Coder le match</a>'
+           f'<a href="/matches/{match.id}/statistiques?source=auto">Source : analyse vidéo automatique</a>'
+           f'<a href="/matches/{match.id}/statistiques?source=codage">Source : codage manuel</a>'
            f'<a href="/matches/{match.id}/statistiques.csv">Exporter le CSV</a></div>')
     return HTMLResponse(html.replace("<body>", "<body>" + nav, 1))
 

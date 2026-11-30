@@ -171,7 +171,7 @@ def test_coding_roundtrip_and_report(client):
 
 def test_report_without_coding_uses_verified_events(client):
     r = client.get("/matches/1/statistiques")
-    assert r.status_code == 200 and "Aucun codage statistique" in r.text
+    assert r.status_code == 200 and "Ni analyse vidéo automatique" in r.text
 
 
 def test_ownership_and_validation(client):
@@ -234,3 +234,30 @@ def test_shot_alternatives_and_3d():
     assert "<svg" in iso_svg(snaps[0], pool)
     shot_far = dict(shot, x=15.0)            # codage incohérent avec le suivi -> écarté
     assert snapshots([shot_far], [frame], pool, {"A": "droite"}) == []
+
+
+# --- R10 : analyse vidéo automatique sans codage ---------------------------
+
+def test_automatic_video_observations_feed_the_report():
+    from analytics.auto_bridge import observations_to_rows
+    obs = [
+        dict(second=10, event_type="possession_start", side="for", phase="power_play", counted=True, game_clock_seconds=470),
+        dict(second=12, event_type="pass_complete", side="for", cap_number=4, receiver_cap_number=7, counted=True, game_clock_seconds=468),
+        dict(second=15, event_type="goal", side="for", cap_number=7, zone="post_left", phase="power_play", counted=True, game_clock_seconds=465),
+        dict(second=15.5, event_type="possession_end", side="for", possession_outcome="goal", counted=True),
+        dict(second=30, event_type="shot_on_target", side="against", cap_number=9, zone="point", counted=True),
+        dict(second=40, event_type="exclusion_earned", side="for", cap_number=4, counted=True),
+        dict(second=41, event_type="turnover", side="unknown", counted=True),
+        dict(second=42, event_type="goal", side="for", counted=False),
+    ]
+    rows, st = observations_to_rows(obs)
+    assert st["equipe_inconnue"] == 1 and st["non_retenues"] == 1 and st["chrono_estime"] == 2
+    html, err = generate_report(__import__("analytics.app_bridge", fromlist=["x"]).rows_to_csv(rows), team_names=("Granville", "CNM"))
+    assert err == []
+    parsed, _ = ev.load_events(__import__("analytics.app_bridge", fromlist=["x"]).rows_to_csv(rows))
+    S = ev.compute(parsed, Pool())
+    A, B = S["equipes"]["A"], S["equipes"]["B"]
+    assert A["buts"] == 1 and A["sup_buts"] == 1 and A["possessions"] == 1
+    assert A["passes"]["reussies"] == 1 and A["arrets"] == 1
+    assert B["exclusions_commises"] == 1 and S["joueuses"][("A", "4")]["excl_provoquees"] == 1
+    assert "1 – 0" in html
