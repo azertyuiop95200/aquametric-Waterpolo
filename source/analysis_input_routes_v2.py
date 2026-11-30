@@ -129,6 +129,33 @@ def create_flexible_url_analysis(
     return RedirectResponse(f"/matches/{match.id}/analysis/browser-capture?{query}", status_code=303)
 
 
+def _mp4_boxes_complete(path: Path) -> bool:
+    """Check top-level ISO BMFF box boundaries without decoding video."""
+    end = path.stat().st_size
+    with path.open("rb") as stream:
+        while stream.tell() < end:
+            start = stream.tell()
+            header = stream.read(8)
+            if len(header) != 8:
+                return False
+            size = int.from_bytes(header[:4], "big")
+            minimum = 8
+            if size == 1:
+                extended = stream.read(8)
+                if len(extended) != 8:
+                    return False
+                size = int.from_bytes(extended, "big")
+                minimum = 16
+            elif size == 0:
+                size = end - start
+            if header[4:] == b"uuid":
+                minimum += 16
+            if size < minimum or start + size > end:
+                return False
+            stream.seek(start + size)
+    return True
+
+
 def _save_upload(upload: UploadFile, user_id: int, team_id: int, max_bytes: int = MAX_UPLOAD_BYTES) -> str:
     original = Path(upload.filename or "video").name
     suffix = Path(original).suffix.lower()
@@ -160,6 +187,9 @@ def _save_upload(upload: UploadFile, user_id: int, team_id: int, max_bytes: int 
     if total <= 0:
         target.unlink(missing_ok=True)
         raise HTTPException(status_code=400, detail="La vidéo importée est vide.")
+    if suffix in {".mp4", ".mov", ".m4v"} and not _mp4_boxes_complete(target):
+        target.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail="La vidéo importée est tronquée.")
     return safe
 
 
