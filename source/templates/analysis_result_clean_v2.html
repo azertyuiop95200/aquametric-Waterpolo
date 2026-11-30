@@ -23,6 +23,8 @@
       </div>
       <div class="actions">
         {% if match.video_url %}<a class="btn secondary" href="{{match.video_url}}" target="_blank" rel="noopener">Replay</a>{% endif %}
+        <a class="btn" href="/matches/{{match.id}}/statistiques">Rapport statistique complet</a>
+        <a class="btn secondary" href="/matches/{{match.id}}/codage">Coder / corriger</a>
         <a class="btn secondary" href="/matches/{{match.id}}/analysis/report.html">Télécharger le rapport</a>
         <a class="btn secondary" href="/matches/{{match.id}}/analysis/export.zip">ZIP complet</a>
         <a class="btn" href="/analysis-library">Bibliothèque</a>
