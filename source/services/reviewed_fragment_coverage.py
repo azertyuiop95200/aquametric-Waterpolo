@@ -17,7 +17,7 @@ def coverage(fragments):
             raise ValueError("incompatible scope")
         scope = key
         a, b = row["start_second"], row["end_second"]
-        if not all(isinstance(v, (int, float)) and isfinite(v) for v in (a,b)) or not 0 <= a < b:
+        if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and isfinite(v) for v in (a,b)) or not 0 <= a < b:
             raise ValueError("invalid interval")
         review_id = row['review_id']
         if review_id in seen and seen[review_id] != (a, b):
