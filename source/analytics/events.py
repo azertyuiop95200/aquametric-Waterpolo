@@ -1,0 +1,219 @@
+"""Journal d'événements codés -> statistiques de match water-polo.
+
+Format CSV (une ligne par événement, séparateur ',' ou ';') :
+  periode, chrono, equipe, joueur, type, issue, situation, x, y, joueur2, video_s, note
+
+  periode  : 1-4 (5+ = prolongations / tirs au but)
+  chrono   : temps RESTANT dans la période 'mm:ss' (comme le tableau d'affichage)
+  equipe   : A ou B (noms définis dans le rapport)
+  type     : possession | tir | exclusion | penalty_concede | perte | interception |
+             contre | sprint | temps_mort | entree | sortie
+  issue    : tir -> but | arret | hors_cadre | contre | poteau
+             possession -> but | tir_rate | perte | exclusion_obtenue | penalty_obtenu | fin_30s | fin_periode
+  situation: jeu_place | superiorite | inferiorite | contre_attaque | penalty | centre | coup_franc
+  x, y     : position du TIR en mètres, repère du but attaqué (x = distance à la ligne de but,
+             y = 0..20 en largeur, but en y = 10)
+  joueur2  : passeuse décisive (tir) / joueuse ayant provoqué (exclusion, penalty)
+
+Catégories alignées sur les feuilles de stats World Aquatics / LEN (buts, tirs, exclusions,
+penalties, pertes, interceptions, contres, sprints, arrêts) + indicateurs d'analyse
+(possessions, efficacité par situation et par zone, temps de jeu, +/-).
+"""
+import csv
+import io
+from collections import Counter, defaultdict
+
+from analytics.pool import Pool, SHOT_ZONES
+
+PERIOD_S = 480  # 4 x 8 min
+TYPES = {'possession', 'tir', 'exclusion', 'penalty_concede', 'perte', 'interception', 'contre',
+         'sprint', 'temps_mort', 'entree', 'sortie'}
+SHOT_ISSUES = {'but', 'arret', 'hors_cadre', 'contre', 'poteau'}
+SITUATIONS = ['jeu_place', 'superiorite', 'inferiorite', 'contre_attaque', 'penalty', 'centre', 'coup_franc']
+SITUATION_LABEL = {'jeu_place': 'Jeu placé (6c6)', 'superiorite': 'Supériorité (6c5)', 'inferiorite': 'Infériorité (5c6)',
+                   'contre_attaque': 'Contre-attaque', 'penalty': 'Penalty', 'centre': 'Centre (2 m)',
+                   'coup_franc': 'Coup franc direct (+6 m)'}
+
+
+def parse_clock(s):
+    s = str(s).strip()
+    if not s:
+        return None
+    if ':' in s:
+        m, sec = s.split(':', 1)
+        return int(m) * 60 + float(sec)
+    return float(s)
+
+
+def elapsed(period, clock_remaining):
+    return (period - 1) * PERIOD_S + (PERIOD_S - clock_remaining)
+
+
+def load_events(text):
+    text = text.lstrip('﻿')
+    dialect = ';' if text.split('\n', 1)[0].count(';') > text.split('\n', 1)[0].count(',') else ','
+    rows, errors = [], []
+    for n, r in enumerate(csv.DictReader(io.StringIO(text), delimiter=dialect), start=2):
+        r = {k.strip().lower(): (v or '').strip() for k, v in r.items() if k}
+        try:
+            e = dict(periode=int(r['periode']), chrono=parse_clock(r['chrono']), equipe=r['equipe'].upper(),
+                     joueur=r.get('joueur', ''), type=r['type'].lower(), issue=r.get('issue', '').lower(),
+                     situation=r.get('situation', '').lower() or 'jeu_place', joueur2=r.get('joueur2', ''),
+                     x=float(r['x']) if r.get('x') else None, y=float(r['y']) if r.get('y') else None,
+                     video_s=float(r['video_s']) if r.get('video_s') else None, note=r.get('note', ''))
+            if e['type'] not in TYPES:
+                raise ValueError(f"type inconnu '{e['type']}'")
+            if e['equipe'] not in ('A', 'B'):
+                raise ValueError("equipe doit être A ou B")
+            if e['type'] == 'tir' and e['issue'] not in SHOT_ISSUES:
+                raise ValueError(f"issue de tir inconnue '{e['issue']}'")
+            if e['chrono'] is None or not 0 <= e['chrono'] <= PERIOD_S:
+                raise ValueError('chrono invalide')
+            e['t'] = elapsed(e['periode'], e['chrono'])
+            rows.append(e)
+        except (KeyError, ValueError) as exc:
+            errors.append(f'ligne {n} : {exc}')
+    rows.sort(key=lambda e: (e['t'], e['type'] != 'possession'))
+    return rows, errors
+
+
+def pct(a, b):
+    return 100.0 * a / b if b else None
+
+
+def _mean(v):
+    return sum(v) / len(v) if v else None
+
+
+def other(t):
+    return 'B' if t == 'A' else 'A'
+
+
+def compute(events, pool=None, team_names=None):
+    pool = pool or Pool()
+    names = team_names or {'A': 'Équipe A', 'B': 'Équipe B'}
+    shots = [e for e in events if e['type'] == 'tir']
+    goals = [e for e in shots if e['issue'] == 'but']
+    periods = sorted({e['periode'] for e in events}) or [1]
+    S = dict(noms=names, periodes=periods, equipes={}, joueuses={}, timeline=[], qualite={})
+
+    for T in ('A', 'B'):
+        O = other(T)
+        ts = [e for e in shots if e['equipe'] == T]
+        tg = [e for e in ts if e['issue'] == 'but']
+        on_target = [e for e in ts if e['issue'] in ('but', 'arret')]
+        opp_on_target = [e for e in shots if e['equipe'] == O and e['issue'] in ('but', 'arret')]
+        by_sit = {}
+        for s in SITUATIONS:
+            a = [e for e in ts if e['situation'] == s]
+            if a:
+                by_sit[s] = dict(tirs=len(a), buts=sum(e['issue'] == 'but' for e in a), pct=pct(sum(e['issue'] == 'but' for e in a), len(a)))
+        by_zone = {}
+        for z in SHOT_ZONES:
+            a = [e for e in ts if e['x'] is not None and pool.shot_zone(e['x'], e['y'], 'gauche') == z]
+            if a:
+                g = sum(e['issue'] == 'but' for e in a)
+                by_zone[z] = dict(tirs=len(a), buts=g, pct=pct(g, len(a)))
+        poss = [e for e in events if e['type'] == 'possession' and e['equipe'] == T]
+        # Durée de possession = écart au début de la possession suivante (même période)
+        allposs = [e for e in events if e['type'] == 'possession']
+        durs = []
+        for i, e in enumerate(allposs):
+            if e['equipe'] != T:
+                continue
+            nxt = next((f for f in allposs[i + 1:] if f['periode'] == e['periode']), None)
+            end = nxt['t'] if nxt else elapsed(e['periode'], 0)
+            if 0 < end - e['t'] <= 40:
+                durs.append(end - e['t'])
+        excl_against_opp = [e for e in events if e['type'] == 'exclusion' and e['equipe'] == O]
+        excl_committed = [e for e in events if e['type'] == 'exclusion' and e['equipe'] == T]
+        # Supériorité : possessions codées si présentes, sinon exclusions adverses
+        mu_poss = [e for e in poss if e['situation'] == 'superiorite']
+        mu_opps = len(mu_poss) or len(excl_against_opp)
+        mu_goals = sum(e['issue'] == 'but' for e in ts if e['situation'] == 'superiorite')
+        md_poss = [e for e in allposs if e['equipe'] == O and e['situation'] == 'superiorite']
+        md_opps = len(md_poss) or len(excl_committed)
+        md_conc = sum(e['issue'] == 'but' for e in shots if e['equipe'] == O and e['situation'] == 'superiorite')
+        ca = [e for e in poss if e['situation'] == 'contre_attaque']
+        cnt = Counter(e['type'] for e in events if e['equipe'] == T)
+        saves = sum(e['issue'] == 'arret' for e in shots if e['equipe'] == O)
+        S['equipes'][T] = dict(
+            nom=names[T], buts=len(tg), tirs=len(ts), pct_tir=pct(len(tg), len(ts)),
+            cadres=len(on_target), pct_cadre=pct(len(on_target), len(ts)),
+            buts_periode={p: sum(e['periode'] == p for e in tg) for p in periods},
+            issues=Counter(e['issue'] for e in ts), par_situation=by_sit, par_zone=by_zone,
+            distance_tir_moy=_mean([pool.distance_to_goal(e['x'], e['y'], 'gauche') for e in ts if e['x'] is not None]),
+            possessions=len(poss), buts_par_possession=len(tg) / len(poss) if poss else None,
+            tirs_par_possession=len(ts) / len(poss) if poss else None,
+            duree_possession_moy=sum(durs) / len(durs) if durs else None,
+            issues_possession=Counter(e['issue'] for e in poss),
+            pertes=cnt['perte'], pct_pertes=pct(cnt['perte'], len(poss)) if poss else None,
+            interceptions=cnt['interception'], contres=cnt['contre'], sprints=cnt['sprint'], temps_morts=cnt['temps_mort'],
+            exclusions_commises=len(excl_committed), exclusions_obtenues=len(excl_against_opp),
+            penalties_concedes=cnt['penalty_concede'], penalties_obtenus=sum(e['type'] == 'penalty_concede' for e in events if e['equipe'] == O),
+            sup_occasions=mu_opps, sup_buts=mu_goals, sup_pct=pct(mu_goals, mu_opps),
+            inf_occasions=md_opps, inf_buts_encaisses=md_conc, inf_pct_defendu=pct(md_opps - md_conc, md_opps),
+            contre_attaques=len(ca), contre_attaques_buts=sum(e['issue'] == 'but' for e in ca),
+            arrets=saves, pct_arrets=pct(saves, len(opp_on_target)),
+            passes_decisives=sum(1 for e in tg if e['joueur2']),
+        )
+
+    # Joueuses
+    P = defaultdict(lambda: Counter())
+    for e in events:
+        if e['joueur']:
+            k = (e['equipe'], e['joueur'])
+            if e['type'] == 'tir':
+                P[k]['tirs'] += 1
+                P[k]['buts'] += e['issue'] == 'but'
+                P[k]['cadres'] += e['issue'] in ('but', 'arret')
+            elif e['type'] in ('exclusion', 'perte', 'interception', 'contre', 'sprint', 'penalty_concede'):
+                P[k][e['type']] += 1
+        if e['joueur2']:
+            k2 = (e['equipe'] if e['type'] == 'tir' else other(e['equipe']), e['joueur2'])
+            if e['type'] == 'tir' and e['issue'] == 'but':
+                P[k2]['passes_dec'] += 1
+            elif e['type'] in ('exclusion', 'penalty_concede'):
+                P[k2]['excl_provoquees'] += 1
+    minutes, plusminus, lineups_ok = playing_time(events)
+    for k, m in minutes.items():
+        P[k]['_sec'] = m
+    for k, c in P.items():
+        sec = c.pop('_sec', None)
+        S['joueuses'][k] = dict(c, minutes=sec / 60 if sec is not None else None,
+                                plus_moins=plusminus.get(k) if lineups_ok else None)
+    S['temps_de_jeu_disponible'] = lineups_ok
+
+    # Chronologie du score et séries
+    sc = {'A': 0, 'B': 0}
+    for g in goals:
+        sc[g['equipe']] += 1
+        S['timeline'].append(dict(t=g['t'], periode=g['periode'], equipe=g['equipe'], joueur=g['joueur'], A=sc['A'], B=sc['B'], situation=g['situation']))
+    best = {'A': 0, 'B': 0}; run, cur = 0, None
+    for g in goals:
+        run = run + 1 if g['equipe'] == cur else 1; cur = g['equipe']
+        best[cur] = max(best[cur], run)
+    S['meilleure_serie'] = best
+    S['qualite'] = dict(evenements=len(events), tirs=len(shots),
+                        tirs_localises=sum(e['x'] is not None for e in shots),
+                        possessions_codees=sum(e['type'] == 'possession' for e in events),
+                        tirs_avec_tireuse=sum(bool(e['joueur']) for e in shots))
+    return S
+
+
+def playing_time(events):
+    """Temps de jeu et +/- à partir des lignes entree / sortie (titulaires = entree à 8:00 en P1)."""
+    on = {}; total = defaultdict(float); pm = defaultdict(int); seen = False
+    end_t = max((elapsed(p, 0) for p in {e['periode'] for e in events}), default=0)
+    for e in events:
+        k = (e['equipe'], e['joueur'])
+        if e['type'] == 'entree' and e['joueur']:
+            seen = True; on[k] = e['t']
+        elif e['type'] == 'sortie' and k in on:
+            total[k] += e['t'] - on.pop(k)
+        elif e['type'] == 'tir' and e['issue'] == 'but':
+            for (team, j) in on:
+                pm[(team, j)] += 1 if team == e['equipe'] else -1
+    for k, t0 in on.items():
+        total[k] += end_t - t0
+    return dict(total), dict(pm), seen
