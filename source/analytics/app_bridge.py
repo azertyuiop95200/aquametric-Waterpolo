@@ -1,4 +1,4 @@
-"""Pont entre l'appli AquaMetric (Event, EventContext, Player) et le moteur statistique.
+"""Pont entre l'appli Allenwise (Event, EventContext, Player) et le moteur statistique.
 
 Pur Python (aucun import FastAPI/SQLAlchemy) pour rester testable isolément.
 """

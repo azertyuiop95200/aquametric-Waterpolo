@@ -31,5 +31,5 @@ def premium_national_teams(request: Request, db: Session = Depends(get_db)):
     return TEMPLATES.TemplateResponse(
         request,
         "premium_national_teams.html",
-        {"request": request, "user": user, "app_name": "AquaMetric", "dashboard": dashboard},
+        {"request": request, "user": user, "app_name": "Allenwise", "dashboard": dashboard},
     )

@@ -1,7 +1,7 @@
 from collections import Counter
 from services.event_evidence import verified_events
 
-# AquaMetric rating-v3 remains evidence-bound, but reduces volatility from tiny samples.
+# Allenwise rating-v3 remains evidence-bound, but reduces volatility from tiny samples.
 # Scores are shrunk toward neutral (50) when action coverage/confidence is limited.
 # Physical output stays unavailable until calibrated tracking measures speed/distance/effort.
 DIMENSION_DELTAS = {
@@ -156,7 +156,7 @@ def build_detailed_evaluation(events, role: str = "") -> dict:
         improvements.append(f"Review {negatives} negative tagged action(s); the sample is not broad enough for a stronger prescription.")
 
     if not n:
-        summary = "No verified player actions in this match yet; AquaMetric does not invent a performance score."
+        summary = "No verified player actions in this match yet; Allenwise does not invent a performance score."
     else:
         summary = f"Evidence-based evaluation from {n} verified/tagged actions across {distinct} action types and {covered_dimensions}/8 covered dimensions."
         if confidence_score < .62:

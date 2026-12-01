@@ -1,4 +1,4 @@
-"""Match-level statistics for AquaMetric.
+"""Match-level statistics for Allenwise.
 
 This module exposes the complete match/scouting metric catalogue while preserving an
 evidence-first rule: a missing measurement is never converted to zero. Verified/tagged

@@ -514,7 +514,7 @@ def _csv_text(headers, rows):
 
 
 def append_sequence_manifest(zip_buffer: io.BytesIO, cards: list[dict], root: str):
-    """Append the complete sequence catalogue to an already-built AquaMetric ZIP."""
+    """Append the complete sequence catalogue to an already-built Allenwise ZIP."""
     zip_buffer.seek(0, io.SEEK_END)
     rows = []
     for card in cards:

@@ -39,7 +39,7 @@ def test_url_result_contains_minimum_ultimate_contract_and_structured_tagging():
     assert 'action="/matches/{{match.id}}/url-analysis/events"' in html
     for field in ["period", "possession", "zone", "pressure", "decision", "cause", "pass_type", "shot_type", "hand", "distance_m", "shot_speed_kmh", "release_time_s"]:
         assert f'name="{field}"' in html
-    assert "AquaMetric ne copie pas la vidéo tierce" in html
+    assert "Allenwise ne copie pas la vidéo tierce" in html
 
 
 def test_url_template_compiles():

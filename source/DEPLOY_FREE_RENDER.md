@@ -1,4 +1,4 @@
-# AquaMetric — free web demo on Render
+# Allenwise — free web demo on Render
 
 This package is prepared for a **free Render Web Service**. It is a preview environment, not production.
 
@@ -25,4 +25,4 @@ This package is prepared for a **free Render Web Service**. It is a preview envi
 7. Open the generated `*.onrender.com` address on your phone.
 8. Tap **Open free web demo**.
 
-No paid database is attached in this demo package. When AquaMetric is ready for real users, migrate storage to persistent Postgres/object storage before uploading real match videos.
+No paid database is attached in this demo package. When Allenwise is ready for real users, migrate storage to persistent Postgres/object storage before uploading real match videos.

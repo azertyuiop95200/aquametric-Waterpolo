@@ -283,7 +283,7 @@ def premium_analysis_library(
         request,
         "premium_analysis_library.html",
         {
-            "request": request, "user": user, "app_name": "AquaMetric",
+            "request": request, "user": user, "app_name": "Allenwise",
             "workspace_rows": workspace_rows, "public_rows": public_rows,
             "competitions": competitions, "selected_competition": competition, "selected_team": team,
             "film_room": film_room, "video_count": video_count, "strong_count": strong_count,
@@ -301,5 +301,5 @@ def premium_analysis_library_detail(item_id: int, request: Request, db: Session 
     return TEMPLATES.TemplateResponse(
         request,
         "premium_analysis_library_detail.html",
-        {"request": request, "user": user, "app_name": "AquaMetric", "d": dossier, "item": item},
+        {"request": request, "user": user, "app_name": "Allenwise", "d": dossier, "item": item},
     )

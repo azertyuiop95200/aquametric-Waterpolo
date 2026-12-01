@@ -50,7 +50,7 @@ def _resolve_team(db: Session, user: User, team_id: int | None, team_name: str, 
 
     name = _clean(team_name)
     if not name:
-        raise HTTPException(status_code=400, detail="Choose an AquaMetric team or enter a catalogue team name.")
+        raise HTTPException(status_code=400, detail="Choose an Allenwise team or enter a catalogue team name.")
     wanted = requested_category if requested_category in {"Women", "Men", "Mixed/Other"} else ""
     query = select(Team).where(Team.owner_id == user.id, func.lower(Team.name) == name.lower())
     if wanted:
@@ -62,7 +62,7 @@ def _resolve_team(db: Session, user: User, team_id: int | None, team_name: str, 
 
     scouting = db.scalar(select(ScoutingTeam).where(func.lower(ScoutingTeam.name) == name.lower()))
     country = scouting.country if scouting else "International"
-    division = scouting.competition if scouting else "AquaMetric analysis catalogue"
+    division = scouting.competition if scouting else "Allenwise analysis catalogue"
     category = wanted or (scouting.category if scouting and scouting.category else "Women")
     club = db.scalar(select(Club).where(Club.owner_id == user.id, func.lower(Club.name) == name.lower()))
     if not club:
@@ -109,7 +109,7 @@ def _run_owned_video(match_id: int):
         if not match:
             return
         match.status = "analysis_running"; db.commit()
-        # This is the actual import pipeline served by several legacy AquaMetric
+        # This is the actual import pipeline served by several legacy Allenwise
         # routes. Start the model-action checkpoints *before* heavy OCR/clips,
         # otherwise a coach sees an empty table while the match is processed.
         # No provider key => no invented automatic events.

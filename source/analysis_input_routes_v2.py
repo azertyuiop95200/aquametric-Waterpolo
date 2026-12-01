@@ -1,6 +1,6 @@
 """Flexible match creation for analysis.
 
-Analysis must not depend on a pre-seeded AquaMetric team catalogue. A coach can
+Analysis must not depend on a pre-seeded Allenwise team catalogue. A coach can
 enter any two team names, choose men/women/mixed, and optionally restrict a long
 video to one match window. URL and uploaded-video creation share the same rules.
 """

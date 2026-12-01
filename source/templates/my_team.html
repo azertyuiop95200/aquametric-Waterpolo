@@ -14,12 +14,12 @@
 <section data-panel="training" class="tab-panel active">
  <div class="section-title"><div><span class="eyebrow">PUBLISHED 2026–27</span><h2>Elite women weekly plan</h2></div><span class="source-pill">Club · 20 Aug 2026</span></div>
  <div class="schedule-grid seven">{% for s in training %}<article class="schedule-card"><div class="day">{{ s.weekday }}</div><div class="time">{{ s.start_time }}–{{ s.end_time }}</div><b>{{ s.session_type }}</b><small>{{ s.venue }}</small></article>{% endfor %}</div>
- <div class="notice"><b>Strength sessions:</b> the club explicitly says the published visual is incomplete for Elite/N1/CAF strength work. AquaMetric therefore does not invent those slots; they stay “awaiting coach confirmation”.</div>
+ <div class="notice"><b>Strength sessions:</b> the club explicitly says the published visual is incomplete for Elite/N1/CAF strength work. Allenwise therefore does not invent those slots; they stay “awaiting coach confirmation”.</div>
 </section>
 
 <section data-panel="calendar" class="tab-panel">
  <div class="section-title"><div><span class="eyebrow">OFFICIAL FFN</span><h2>Elite Féminine — 18 match regular season</h2></div><span class="source-pill">FFN extraNat</span></div>
- <div class="notice">The user-provided Clupik calendar screenshots match the FFN extraNat 18-match list. FFN remains the authoritative fixture source in AquaMetric; Clupik is stored as corroboration until a direct public integration is available.</div><div class="season-timeline">{% for f in upcoming %}<article class="season-match {% if 'Granville' in f.home_team %}home{% else %}away{% endif %}"><div class="round">J{{ loop.index }}</div><time>{{ f.start_text }}</time><div class="matchline"><b>{{ f.home_team }}</b><span>vs</span><b>{{ f.away_team }}</b></div><span class="venue-chip">{% if 'Granville' in f.home_team %}HOME{% else %}AWAY{% endif %}</span></article>{% endfor %}</div>
+ <div class="notice">The user-provided Clupik calendar screenshots match the FFN extraNat 18-match list. FFN remains the authoritative fixture source in Allenwise; Clupik is stored as corroboration until a direct public integration is available.</div><div class="season-timeline">{% for f in upcoming %}<article class="season-match {% if 'Granville' in f.home_team %}home{% else %}away{% endif %}"><div class="round">J{{ loop.index }}</div><time>{{ f.start_text }}</time><div class="matchline"><b>{{ f.home_team }}</b><span>vs</span><b>{{ f.away_team }}</b></div><span class="venue-chip">{% if 'Granville' in f.home_team %}HOME{% else %}AWAY{% endif %}</span></article>{% endfor %}</div>
 </section>
 
 <section data-panel="opponents" class="tab-panel">

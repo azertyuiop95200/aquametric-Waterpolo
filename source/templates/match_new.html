@@ -40,12 +40,12 @@
     <datalist id="analysis-team-catalog">
       {% for t in (team_catalog or []) %}<option value="{{t.name}}">{% if t.country %}{{t.country}}{% endif %}{% if t.category %} · {{t.category}}{% endif %}{% if t.competition %} · {{t.competition}}{% endif %}</option>{% endfor %}
     </datalist>
-    <small>Tu peux écrire n’importe quel nom d’équipe. Le catalogue AquaMetric sert uniquement de suggestion et ne bloque jamais l’analyse.</small>
+    <small>Tu peux écrire n’importe quel nom d’équipe. Le catalogue Allenwise sert uniquement de suggestion et ne bloque jamais l’analyse.</small>
     <span hidden>Search any club or national team</span>
 
     <section class="scope-box" id="youtubeDirectDuration">
       <h2>Analyse automatique des vidéos YouTube publiques</h2>
-      <p class="mode-note">Si le moteur vidéo est connecté au serveur, AquaMetric peut analyser une vidéo YouTube publique directement à partir de son lien, minute par minute, <strong>sans téléchargement ni partage d'écran</strong>. Les détections alimentent progressivement le rapport, avec des contrôles de qualité. Si le lien n'est pas accessible au moteur, la capture d'onglet reste une solution de secours.</p>
+      <p class="mode-note">Si le moteur vidéo est connecté au serveur, Allenwise peut analyser une vidéo YouTube publique directement à partir de son lien, minute par minute, <strong>sans téléchargement ni partage d'écran</strong>. Les détections alimentent progressivement le rapport, avec des contrôles de qualité. Si le lien n'est pas accessible au moteur, la capture d'onglet reste une solution de secours.</p>
       <label>Durée réelle de la vidéo YouTube en minutes (facultatif, indiquée sous la vidéo)
         <input type="number" id="youtubeDurationMinutes" name="youtube_duration_minutes" min="0" max="240" step="0.1" placeholder="Ex. 82.5">
       </label>
@@ -105,7 +105,7 @@
             <input type="number" min="0" step="0.1" name="scope_end_second" value="0" placeholder="0 = fin de la vidéo">
           </label>
         </div>
-        <small>En mode Auto, AquaMetric utilise le bandeau/scoreboard et les noms d’équipes comme ancrage. Si plusieurs rencontres restent plausibles, l’interface doit demander laquelle analyser au lieu de mélanger les matchs.</small>
+        <small>En mode Auto, Allenwise utilise le bandeau/scoreboard et les noms d’équipes comme ancrage. Si plusieurs rencontres restent plausibles, l’interface doit demander laquelle analyser au lieu de mélanger les matchs.</small>
       </div>
 
       <div class="notice"><b>Analyse depuis URL = minimum Ultimate Analyst.</b> Les métriques non prouvées restent « — » et ne sont jamais transformées en faux zéros.</div>
@@ -124,7 +124,7 @@
         <button class="btn intelligence-cta" type="submit" id="phoneLinkSubmit" formaction="/analysis/url/create" formenctype="application/x-www-form-urlencoded">Enregistrer le lien et ouvrir le dossier</button>
       </div>
       <div id="phoneFilePanel" hidden>
-      <p class="mode-note">Sélectionne le fichier du match ou ton enregistrement d’écran dans Photos/Fichiers. AquaMetric utilisera directement les pixels du fichier pour Vision/OCR.</p>
+      <p class="mode-note">Sélectionne le fichier du match ou ton enregistrement d’écran dans Photos/Fichiers. Allenwise utilisera directement les pixels du fichier pour Vision/OCR.</p>
       <label>Vidéo / enregistrement d’écran
         <input disabled id="phoneVideoFile" type="file" name="video_file" accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v">
       </label>
@@ -138,7 +138,7 @@
     <section class="panel" id="largeVideoPanel" style="margin-top:20px;border:1px solid var(--border,#294754);border-radius:16px;padding:18px">
       <span class="eyebrow">VIDÉO MP4 / MOV · PLUSIEURS GO</span>
       <h2>Fichier volumineux — stockage cloud optionnel</h2>
-      <p>Jusqu'à <strong><span id="largeUploadLimit">5</span> Go</strong> via un stockage cloud privé. Le fichier est envoyé directement par morceaux de 16 Mo : pas de requête de 3 Go vers AquaMetric, reprise possible si la connexion coupe.</p>
+      <p>Jusqu'à <strong><span id="largeUploadLimit">5</span> Go</strong> via un stockage cloud privé. Le fichier est envoyé directement par morceaux de 16 Mo : pas de requête de 3 Go vers Allenwise, reprise possible si la connexion coupe.</p>
       <div id="largeUploadCloudControls">
       <label>Choisir un fichier vidéo local (MP4, MOV, WebM, M4V, MKV)
         <input type="file" id="largeUploadVideo" accept=".mp4,.mov,.webm,.m4v,.mkv,video/mp4,video/quicktime,video/webm">

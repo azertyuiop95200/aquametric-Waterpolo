@@ -53,7 +53,7 @@ def _catalog_entry(name: str, *, category: str = "", country: str = "", competit
 
 
 def analysis_team_catalog(db: Session, user_id: int) -> list[dict]:
-    """Return every team name currently represented in the AquaMetric database.
+    """Return every team name currently represented in the Allenwise database.
 
     The analysis workspace is intentionally broader than "My team": it combines
     the user's local teams with scouting, official-results and match-library data.

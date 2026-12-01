@@ -52,7 +52,7 @@ def test_video_session_is_first_class_v122_route_and_navigation_item():
 def test_evidence_and_physical_truth_contract_stays_visible():
     html = read("templates/video_session_elite.html")
     assert "Temps de jeu et distance ne sont affichés que" in html
-    assert "AquaMetric n’invente ni action, ni timestamp, ni image" in html
+    assert "Allenwise n’invente ni action, ni timestamp, ni image" in html
     service = read("services/player_deep_metrics.py")
     assert "distance_calibrated_m" in service
     assert "playing_time_s" in service

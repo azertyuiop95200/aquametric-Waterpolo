@@ -144,7 +144,7 @@ def video_session_elite(
         request,
         "video_session_elite.html",
         {
-            "app_name": "AquaMetric",
+            "app_name": "Allenwise",
             "request": request,
             "user": user,
             "web_demo_mode": False,

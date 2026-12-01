@@ -60,7 +60,7 @@ def _quality_metrics(image: np.ndarray, segments: int) -> dict:
     A water-polo frame can naturally contain large smooth water areas, so a low
     Laplacian score alone is not enough. The recommendation becomes true only
     after repeated low-detail frames and is ignored for an external tab that
-    AquaMetric cannot pause safely.
+    Allenwise cannot pause safely.
     """
     h, w = image.shape[:2]
     panes = []
@@ -173,7 +173,7 @@ def turbo_progress_frame(
 def _patch_quality_and_async_ui(html: str) -> str:
     html = html.replace(
         "<div class=\"capture-warning\"><b>Rapport prioritaire :</b>",
-        "<div class=\"capture-good\"><b>Qualité adaptative :</b> AquaMetric précharge le replay. Si un lecteur intégré bufferise ou si deux contrôles visuels successifs sont trop dégradés, lecture et enregistrement se mettent en pause ensemble puis reprennent, sans décaler la chronologie.</div><div class=\"capture-warning\"><b>Rapport prioritaire :</b>",
+        "<div class=\"capture-good\"><b>Qualité adaptative :</b> Allenwise précharge le replay. Si un lecteur intégré bufferise ou si deux contrôles visuels successifs sont trop dégradés, lecture et enregistrement se mettent en pause ensemble puis reprennent, sans décaler la chronologie.</div><div class=\"capture-warning\"><b>Rapport prioritaire :</b>",
         1,
     )
     html = html.replace(
@@ -240,7 +240,7 @@ def _patch_quality_and_async_ui(html: str) -> str:
     # improves initial quality without recording duplicate/still frames.
     html = html.replace(
         "preview.srcObject=stream;await preview.play().catch(()=>{});await createSession();",
-        "preview.srcObject=stream;await preview.play().catch(()=>{});await createSession();if(!externalFallback){setStatus('Préchargement vidéo · AquaMetric attend le tampon avant d’enregistrer…');playPlayers();await new Promise(r=>setTimeout(r,1800));pausePlayers();}",
+        "preview.srcObject=stream;await preview.play().catch(()=>{});await createSession();if(!externalFallback){setStatus('Préchargement vidéo · Allenwise attend le tampon avant d’enregistrer…');playPlayers();await new Promise(r=>setTimeout(r,1800));pausePlayers();}",
         1,
     )
     html = html.replace("recorder.start(5000)", "recorder.start(3000)", 1)

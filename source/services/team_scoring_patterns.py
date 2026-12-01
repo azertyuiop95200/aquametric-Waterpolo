@@ -432,7 +432,7 @@ def build_team_scoring_patterns(db, match):
         "team_public_history": _public_history(db, match.team.name),
         "opponent_public_history": _public_history(db, match.opponent),
         "contract": (
-            "Une tendance devient visible quand un comportement se répète. AquaMetric sépare les faits du match, "
+            "Une tendance devient visible quand un comportement se répète. Allenwise sépare les faits du match, "
             "les habitudes observées sur plusieurs matchs et les hypothèses. Aucun score seul n'est converti en cause tactique."
         ),
     }

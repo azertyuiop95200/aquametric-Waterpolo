@@ -1,4 +1,4 @@
-/* AquaMetric reviewed-shot explorer. Original coordinates, not random pixels.
+/* Allenwise reviewed-shot explorer. Original coordinates, not random pixels.
    Pool viewBox x=50..550, y=50..405 represents normalized attack half 0..100.
    The heat layer is merely a density visualization of the exact saved points. */
 (() => {

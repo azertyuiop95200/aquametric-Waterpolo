@@ -153,7 +153,7 @@ def ultimate_analysis_library(
         | {x.competition for x in workspace_matches if x.competition}
     )
     return TEMPLATES.TemplateResponse(request, "analysis_library.html", {
-        "request": request, "user": user, "app_name": "AquaMetric",
+        "request": request, "user": user, "app_name": "Allenwise",
         "workspace_rows": workspace_rows, "items": items, "public_rows": public_rows,
         "competitions": competitions, "selected_competition": competition, "selected_team": team,
     })
@@ -181,7 +181,7 @@ def published_ultimate_detail(item_id: int, request: Request, db: Session = Depe
         teams.setdefault(row.team_name or "Équipe non précisée", []).append(row)
 
     return TEMPLATES.TemplateResponse(request, "analysis_library_ultimate_detail.html", {
-        "request": request, "user": user, "app_name": "AquaMetric",
+        "request": request, "user": user, "app_name": "Allenwise",
         "item": item, "stats": stats, "teams": teams, "quarters": quarters,
         "quarter_review": quarter_review,
         "team_stats": team_stats, "evidence_meta": evidence_meta,

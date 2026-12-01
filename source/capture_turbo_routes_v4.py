@@ -59,7 +59,7 @@ def turbo_browser_capture_page(match_id: int, request: Request, db: Session = De
         {
             "request": request,
             "user": user,
-            "app_name": "AquaMetric",
+            "app_name": "Allenwise",
             "match": match,
             "source_start_second": scope_start_value,
             "scope_end_second": scope_end_value,

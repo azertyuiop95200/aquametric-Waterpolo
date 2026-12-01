@@ -28,7 +28,7 @@ def test_existing_match_page_ignores_embedded_cursor_in_auto_mode():
     html = (
         '<input id="sourceStart" type="number" value="465.0">'
         '<script>let requestedScopeMode="auto",requestedScopeStart=465.000,requestedScopeEnd=0.000;</script>'
-        'Si la vidéo contient plusieurs rencontres, AquaMetric compare les bandeaux OCR et demande une plage avant de mélanger deux matchs.'
+        'Si la vidéo contient plusieurs rencontres, Allenwise compare les bandeaux OCR et demande une plage avant de mélanger deux matchs.'
     )
     patched = _patch_full_match_scope(html, mode="auto", embedded_start=465.0)
     assert 'value="0.0"' in patched

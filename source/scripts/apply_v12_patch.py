@@ -148,7 +148,7 @@ if 'href="/evidence-coverage"' not in b:
         b = b.replace(anchor, anchor + coverage, 1)
 base.write_text(b, encoding="utf-8")
 
-print("Applied AquaMetric V12 server + shell patch")
+print("Applied Allenwise V12 server + shell patch")
 
 # Existing native Render services already invoke this build entry point before
 # pip install. Keep them compatible with the shared headless OCR installation;

@@ -137,7 +137,7 @@ def match_intelligence_page(match_id: int, request: Request, db: Session = Depen
     phase_focus = [p for p in report.get("phases", []) if p.get("sequences")]
 
     return _render(
-        request, "match_intelligence.html", user=user, app_name="AquaMetric",
+        request, "match_intelligence.html", user=user, app_name="Allenwise",
         match=match, report=report, evaluations=evaluations, top_performers=top_performers,
         sequences=sequence_cards, phase_focus=phase_focus, artifacts=artifacts,
     )
@@ -190,7 +190,7 @@ def unified_player_profile(profile_id: int, request: Request, db: Session = Depe
     bio_context = player_biography_context(db, profile, scout_rows)
     public_evidence = public_profile_evaluations(db, profile, role=profile.role)
     return _render(
-        request, "unified_player_profile.html", user=user, app_name="AquaMetric", profile=profile,
+        request, "unified_player_profile.html", user=user, app_name="Allenwise", profile=profile,
         sources=sources, metrics=metrics, library_matches=library_matches, evaluations=evaluations,
         aggregate=aggregate, aggregate_confidence=confidence, scout_rows=scout_rows, shot_map=shot_map,
         public_evidence=public_evidence,
@@ -223,7 +223,7 @@ def analysis_history_page(request: Request, db: Session = Depends(get_db)):
         total_runs += len(runs)
         rows.append({"match": match, "runs": runs, "events_count": events_count, "media_count": media_count})
     return _render(
-        request, "analysis_history.html", user=user, app_name="AquaMetric",
+        request, "analysis_history.html", user=user, app_name="Allenwise",
         rows=rows, total_runs=total_runs,
     )
 
@@ -232,7 +232,7 @@ def analysis_history_page(request: Request, db: Session = Depends(get_db)):
 def coaches_page(request: Request, db: Session = Depends(get_db)):
     user = _user(request, db)
     coaches = db.scalars(select(CoachIntelligenceProfile).order_by(CoachIntelligenceProfile.team_name, CoachIntelligenceProfile.canonical_name)).all()
-    return _render(request, "coaches.html", user=user, app_name="AquaMetric", coaches=coaches)
+    return _render(request, "coaches.html", user=user, app_name="Allenwise", coaches=coaches)
 
 
 @router.get("/coach-intelligence/{coach_id}", response_class=HTMLResponse)
@@ -247,7 +247,7 @@ def coach_profile_page(coach_id: int, request: Request, db: Session = Depends(ge
         ("Special teams", coach.special_teams_score),
         ("Player development", coach.development_score),
     ]
-    return _render(request, "coach_intelligence_detail.html", user=user, app_name="AquaMetric", coach=coach, dimensions=dimensions)
+    return _render(request, "coach_intelligence_detail.html", user=user, app_name="Allenwise", coach=coach, dimensions=dimensions)
 
 
 @router.get("/api/scouting/{team_id}/coaches")

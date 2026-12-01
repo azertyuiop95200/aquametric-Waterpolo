@@ -10,7 +10,7 @@ RESEARCH_REFERENCES = [
         "kind": "research-project", "year": 2026,
         "title": "Door het Water Heen Kijken: Computer Vision voor Waterpolo Analyse",
         "source": "Vrije Universiteit Amsterdam / KNZB / TeamNL", "url": "https://research.vu.nl/en/projects/door-het-water-heen-kijken-computer-vision-voor-waterpolo-analyse/",
-        "implication": "Directly validates AquaMetric's architecture: use ordinary match video to track players, quantify movement and discover recurring tactical patterns, with a coach-facing dashboard."
+        "implication": "Directly validates Allenwise's architecture: use ordinary match video to track players, quantify movement and discover recurring tactical patterns, with a coach-facing dashboard."
     },
     {
         "kind": "science", "year": 2026,
@@ -22,7 +22,7 @@ RESEARCH_REFERENCES = [
         "kind": "science", "year": 2022,
         "title": "Automatic detection of passing and shooting in water polo using machine learning: a feasibility study",
         "source": "Sports Biomechanics / PubMed", "url": "https://pubmed.ncbi.nlm.nih.gov/35225158/",
-        "implication": "Automatic pass/shot classification is feasible with labelled synchronized data; AquaMetric should build a correction/label pipeline now so future models can be evaluated with sensitivity/specificity rather than subjective impressions."
+        "implication": "Automatic pass/shot classification is feasible with labelled synchronized data; Allenwise should build a correction/label pipeline now so future models can be evaluated with sensitivity/specificity rather than subjective impressions."
     },
     {
         "kind": "science", "year": 2021,
@@ -154,7 +154,7 @@ RESEARCH_REFERENCES = [
         "kind": "industry-analysis", "year": 2023,
         "title": "Total Waterpolo Water Polo Efficiency Rating (WER)",
         "source": "Total Waterpolo", "url": "https://total-waterpolo.com/what-is-total-waterpolos-wer/",
-        "implication": "External rating systems can inspire feature design, but AquaMetric should keep its own formula transparent, role-aware and evidence-linked rather than copy an opaque metric."
+        "implication": "External rating systems can inspire feature design, but Allenwise should keep its own formula transparent, role-aware and evidence-linked rather than copy an opaque metric."
     },
     {
         "kind": "coaching", "year": 2020,

@@ -3,7 +3,7 @@
 This layer converts detailed official match reports into low-weight tactical
 signals. It deliberately does NOT pretend that a linked full-match video has
 been frame-tagged. Video links are stored as review material; only existing
-AquaMetric PlayerMatchEvaluation rows count as actual video/tagged evidence.
+Allenwise PlayerMatchEvaluation rows count as actual video/tagged evidence.
 """
 
 DIMENSIONS = ("attack", "defence", "decision", "tactics", "transition", "discipline", "technique", "impact")
@@ -75,7 +75,7 @@ REVIEWS = {
     "Nefeli Krassa": {
         "summary": "Capitaine grecque polyvalente dans les zones de finition: tir profond à droite, lob et transition. Son total de 15 buts est soutenu par une présence régulière dans les séquences qui lancent les runs grecs.",
         "strengths": ["Finition multi-zones", "Transition et contre-attaque", "Leadership", "All-Star U18"],
-        "risks": ["Les responsabilités défensives individuelles sont difficiles à isoler à partir des seules statistiques équipe", "Pas encore de tracking vidéo attribué dans AquaMetric"],
+        "risks": ["Les responsabilités défensives individuelles sont difficiles à isoler à partir des seules statistiques équipe", "Pas encore de tracking vidéo attribué dans Allenwise"],
         "dimensions": {"attack": 84, "decision": 82, "transition": 88, "tactics": 82, "technique": 83, "impact": 88},
         "evidence": [
             _e("U18 Hongrie-Grèce", U18_D3, "Tir profond validé VAR puis lob; contribue au break grec avant la mi-temps."),
@@ -214,7 +214,7 @@ def enrich_with_deep_review(evaluation):
         "report_overall": report_overall,
         "evidence_count": len(review["evidence"]),
         "linked_video_count": len(video_links),
-        "video_status": "official videos linked; no frame-level score unless AquaMetric tagged evaluation exists",
+        "video_status": "official videos linked; no frame-level score unless Allenwise tagged evaluation exists",
     }
     evaluation["evidence_count"] = int(evaluation.get("evidence_count", 0)) + len(review["evidence"])
     return evaluation

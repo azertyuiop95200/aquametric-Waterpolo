@@ -134,7 +134,7 @@ def _match_registry(registry: list[dict], competition: str, country: str = "") -
 
 
 def _ensure_dynamic_registry(db: Session, registry: list[dict]) -> list[dict]:
-    """Add women's domestic competitions already present in AquaMetric data."""
+    """Add women's domestic competitions already present in Allenwise data."""
     seen = {_normalize(item["competition"]) for item in registry}
     candidates: list[tuple[str, str]] = []
     for team in db.scalars(select(ScoutingTeam).where(ScoutingTeam.team_type == "club")).all():

@@ -116,7 +116,7 @@ def match_analysis_workspace(match_id: int, request: Request, db: Session = Depe
     player_evaluations.sort(key=lambda x: (x["rating"] is None, -(x["rating"] or 0), x["player"].name))
 
     return TEMPLATES.TemplateResponse(request, "match_analysis_workspace.html", {
-        "request": request, "user": user, "app_name": "AquaMetric",
+        "request": request, "user": user, "app_name": "Allenwise",
         "match": match, "statistics": statistics, "job": latest_job,
         "vision": latest_vision, "auto": latest_auto, "auto_summary": auto_summary,
         "auto_limitations": auto_limitations, "periods": periods, "candidates": candidates,

@@ -430,4 +430,4 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
 <div class="score"><span class="team"><span class="chip" style="background:var(--A)"></span>{E(A['nom'])}</span><span class="num">{A['buts']} – {B['buts']}</span>
 <span class="team"><span class="chip" style="background:var(--B)"></span>{E(B['nom'])}</span></div>{banner_html}</header>
 <nav>{''.join(f'<a href="#{i}">{l}</a>' for i, l in nav)}</nav><main>{''.join(secs)}</main>
-<footer>AquaMetric · rapport généré le {date.today():%d/%m/%Y}</footer><script>{SORT_JS}</script></body></html>"""
+<footer>Allenwise · rapport généré le {date.today():%d/%m/%Y}</footer><script>{SORT_JS}</script></body></html>"""

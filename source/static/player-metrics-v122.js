@@ -62,7 +62,7 @@ async function render(){
    <div class="aqpm-truth" style="margin-top:14px"><b>Règle scientifique V12.2.</b> Distance, temps de jeu, vitesse de nage, vitesse de tir et temps de release ne deviennent des valeurs que lorsqu’une mesure ou calibration explicite existe. Les signaux de mouvement vidéo seuls ne sont jamais convertis en mètres ou km/h.</div>`;
   const hero=anchor.querySelector('.result-hero');const brief=document.getElementById('aq-premium-brief');(brief||hero)?.insertAdjacentElement('afterend',panel);
   const nav=document.getElementById('aq-result-nav');if(nav){const n=document.createElement('a');n.href='#aq-player-matrix';n.textContent='Joueuses · métriques · médias';nav.insertBefore(n,nav.children[1]||null)}
- }catch(e){console.warn('AquaMetric player matrix unavailable',e)}
+ }catch(e){console.warn('Allenwise player matrix unavailable',e)}
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',render);else render();
 })();

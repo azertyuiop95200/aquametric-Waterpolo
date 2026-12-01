@@ -221,7 +221,7 @@ def url_analysis_result(match_id: int, request: Request, db: Session = Depends(g
 
     return TEMPLATES.TemplateResponse(
         request, "url_analysis.html",
-        {"request": request, "app_name": "AquaMetric", "user": user, "match": match,
+        {"request": request, "app_name": "Allenwise", "user": user, "match": match,
          "embed": youtube_embed(match.video_url), "ultimate": ultimate, "performance": performance,
          "player_rows": player_rows, "minimum_contract": minimum_contract,
          "quick_event_types": QUICK_EVENT_TYPES, "job": job},

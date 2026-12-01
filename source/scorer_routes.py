@@ -57,7 +57,7 @@ def competitions_with_scorers(request: Request, db: Session = Depends(get_db)):
     return TEMPLATES.TemplateResponse(request, "competitions.html", {
         "request": request,
         "user": user,
-        "app_name": "AquaMetric",
+        "app_name": "Allenwise",
         "competitions": competitions,
         "stats_by_competition": stats_by_competition,
         "sources": sources,

@@ -1,7 +1,7 @@
 """Media normalization and verified frame access for analysis videos.
 
 Browser-produced WebM files can expose plausible metadata while still being
-unreliable for random seeks in OpenCV.  AquaMetric's analysis stack samples
+unreliable for random seeks in OpenCV.  Allenwise's analysis stack samples
 frames throughout a match, so metadata alone is not a sufficient readiness
 check.  This module therefore validates actual decoded frames before allowing a
 source to bypass normalization.

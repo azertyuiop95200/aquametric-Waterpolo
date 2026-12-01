@@ -22,7 +22,7 @@ def sign_up(client):
 
 def source_match(client):
     created=client.post("/analysis/url/create",data={
-        "team_name":"Test AquaMetric","opponent":"Adversaire",
+        "team_name":"Test Allenwise","opponent":"Adversaire",
         "video_url":"https://www.youtube.com/watch?v=f_WzRHjybgU",
         "input_device":"desktop"},follow_redirects=False)
     assert created.status_code == 303
@@ -146,7 +146,7 @@ def test_regular_upload_triggers_inference_only_when_configured(monkeypatch):
     with TestClient(app) as client:
         sign_up(client)
         response=client.post("/matches",data={
-            "team_name":"AquaMetric Test","opponent":"Autre",
+            "team_name":"Allenwise Test","opponent":"Autre",
             "category":"Women","competition":"CI",
         },files={"video_file":("short.mp4",b"tiny fake video bytes", "video/mp4")},follow_redirects=False)
         assert response.status_code==303,response.text[:400]

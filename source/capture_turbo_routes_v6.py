@@ -51,10 +51,10 @@ def _patch_full_match_scope(html: str, *, mode: str, embedded_start: float) -> s
     if embedded_start > 0:
         scope_notice += f" Curseur YouTube ignoré pour l’analyse : {embedded_start:.1f} s → départ réel 0.0 s."
     scope_notice += (
-        " Si la vidéo contient plusieurs rencontres, AquaMetric compare les bandeaux OCR avant toute consolidation."
+        " Si la vidéo contient plusieurs rencontres, Allenwise compare les bandeaux OCR avant toute consolidation."
     )
     html = html.replace(
-        "Si la vidéo contient plusieurs rencontres, AquaMetric compare les bandeaux OCR et demande une plage avant de mélanger deux matchs.",
+        "Si la vidéo contient plusieurs rencontres, Allenwise compare les bandeaux OCR et demande une plage avant de mélanger deux matchs.",
         scope_notice,
         1,
     )
@@ -225,7 +225,7 @@ def turbo_finish_capture(
         payload["recapture_selected_range"] = True
         payload["message"] = (
             "Plusieurs matchs plausibles ont été détectés. Choisis la plage : "
-            "AquaMetric relancera une capture ciblée pour ne jamais mélanger les rencontres."
+            "Allenwise relancera une capture ciblée pour ne jamais mélanger les rencontres."
         )
         return JSONResponse(payload)
     return response

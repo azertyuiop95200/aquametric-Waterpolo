@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block content %}
 <div class="panel narrow" style="max-width:480px;margin:auto">
-  <span class="eyebrow">ACCÈS AQUAMETRIC</span>
+  <span class="eyebrow">ACCÈS ALLENWISE</span>
   <h1>Se connecter</h1>
   {% if error %}<p class="error">{{error}}</p>{% endif %}
   {% if request.query_params.get('google_error') %}
@@ -11,7 +11,7 @@
     <a id="googleLoginAction" class="btn primary" style="display:block;text-align:center;margin:16px 0" href="/auth/google?next=/matches/new">
       Continuer avec Google
     </a>
-    <p class="mode-note">Avec la même adresse Gmail vérifiée, retrouve ton compte AquaMetric existant et ses matchs. Pour les autres adresses, une confirmation peut être nécessaire.</p>
+    <p class="mode-note">Avec la même adresse Gmail vérifiée, retrouve ton compte Allenwise existant et ses matchs. Pour les autres adresses, une confirmation peut être nécessaire.</p>
   {% else %}
     <div class="notice">Google n’est pas encore configuré sur ce serveur. La connexion nécessite un identifiant OAuth et un secret fournis par Google Cloud. En attendant, utilise le mode invité si disponible. Un compte enregistré sur une base locale non persistante peut être perdu après un redéploiement.</div>
   {% endif %}

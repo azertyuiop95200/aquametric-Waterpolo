@@ -9,7 +9,7 @@ from starlette.responses import PlainTextResponse
 
 
 class AquaMetricSecurityMiddleware(BaseHTTPMiddleware):
-    """Dependency-light hardening for AquaMetric web deployments.
+    """Dependency-light hardening for Allenwise web deployments.
 
     Authentication throttling records failed attempts only. Successful logins and
     registrations do not consume the quota, which protects real users and keeps
@@ -92,7 +92,7 @@ class AquaMetricSecurityMiddleware(BaseHTTPMiddleware):
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-        # Screen/tab capture is intentionally allowed only for AquaMetric's own
+        # Screen/tab capture is intentionally allowed only for Allenwise's own
         # top-level pages. Camera/microphone access remains disabled; tab audio is
         # part of the display-capture stream and never grants microphone access.
         response.headers.setdefault(

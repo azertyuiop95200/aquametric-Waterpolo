@@ -171,7 +171,7 @@ def _match_habits(item, quarter_rows, team_a_scorers, team_b_scorers, hist_a, hi
 def _video_reference(item):
     if item.video_url:
         return {"url": item.video_url, "embed": youtube_embed(item.video_url) or "", "label": "Replay lié au dossier", "verified": True}
-    # Curated official/high-quality references already used elsewhere in AquaMetric.
+    # Curated official/high-quality references already used elsewhere in Allenwise.
     pairs = {
         frozenset({"Russia", "Spain"}): ("https://www.youtube.com/watch?v=VvuJSTuuUI8", "Russie–Espagne · World Cup 2026"),
         frozenset({"United States", "Spain"}): ("https://www.youtube.com/watch?v=a5Ja269h5G8", "USA–Espagne · World Cup 2026"),

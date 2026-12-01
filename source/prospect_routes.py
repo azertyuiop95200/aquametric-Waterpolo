@@ -70,7 +70,7 @@ def eu_youth_ranking(
         "count": len(rows),
         "players": [_jsonable(row) for row in rows],
         "policy": {
-            "video": "Linked official videos are review material only. They affect the score only when AquaMetric has player-attributed/tagged match evidence.",
+            "video": "Linked official videos are review material only. They affect the score only when Allenwise has player-attributed/tagged match evidence.",
             "play_by_play": "Detailed official match reports may add a low-weight tactical signal (15%) for explicitly described actions.",
             "game_reading": "Game-reading is a separate /100 grade built from evidence-bound decision, tactics, anticipation/transition, impact and role-specific defensive signals; weak samples are shrunk toward neutral.",
             "physical": "Physical output is not scored without calibrated tracking.",
@@ -112,7 +112,7 @@ def prospect_detail(profile_id: int, request: Request, db: Session = Depends(get
         {
             "request": request,
             "user": user,
-            "app_name": "AquaMetric",
+            "app_name": "Allenwise",
             "profile": profile,
             "evaluation": evaluation,
         },

@@ -122,7 +122,7 @@
           </table>
         </div>
         {% else %}
-        <div class="ranking-empty"><b>Classement buteuses en attente</b><p class="muted">Le championnat est suivi, mais aucune publication officielle complète n’est encore enregistrée pour cette saison. AquaMetric n’invente pas de total.</p></div>
+        <div class="ranking-empty"><b>Classement buteuses en attente</b><p class="muted">Le championnat est suivi, mais aucune publication officielle complète n’est encore enregistrée pour cette saison. Allenwise n’invente pas de total.</p></div>
         {% endif %}
       </section>
       {% endfor %}
@@ -294,7 +294,7 @@
     const rows=(fixturesByCompetition.get(competition)||[]).filter(item=>item.date&&item.date>=periodRange.start&&item.date<periodRange.end).sort((a,b)=>b.date-a.date);
     const list=document.createElement('div');list.className='championship-calendar';
     if(rows.length)rows.forEach(item=>list.appendChild(item.row.cloneNode(true)));
-    else{const empty=document.createElement('p');empty.className='muted';empty.textContent=featured&&!(fixturesByCompetition.get(competition)||[]).length?'Calendrier officiel en attente. Ce championnat reste suivi dans AquaMetric.':'Aucun match sur cette période.';list.appendChild(empty);}
+    else{const empty=document.createElement('p');empty.className='muted';empty.textContent=featured&&!(fixturesByCompetition.get(competition)||[]).length?'Calendrier officiel en attente. Ce championnat reste suivi dans Allenwise.':'Aucun match sur cette période.';list.appendChild(empty);}
     panel.append(list);
 
     let teamRanking=null;let scorerRanking=null;
