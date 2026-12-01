@@ -150,7 +150,10 @@ def add_video_segment(match_id:int, request:Request, background_tasks:Background
                                                   video_url=url)
                         if scheduled:
                             background_tasks.add_task(run_direct_youtube_actions,match_id,run.id)
-                    except ValueError:
+                    except Exception as exc:
+                        from services.video_action_provider import VideoActionError
+                        if not isinstance(exc, (ValueError, VideoActionError)):
+                            raise
                         # URL saved for manual replay: no false inference if it
                         # is not a canonical public YouTube video.
                         pass

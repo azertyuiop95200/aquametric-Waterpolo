@@ -107,6 +107,11 @@ def prepare_run(db, match, duration: float, *,start=0.0, end=None, video_url: st
     config=provider_configuration()
     if not config["configured"]:
         raise VideoActionError("not_configured",config["message"])
+    if not os.getenv("GEMINI_API_KEY","").strip():
+        # R22 : seul Gemini lit un lien YouTube. Les moteurs d'images ont besoin des pixels.
+        raise VideoActionError("youtube_needs_gemini",
+            "Sans clé Gemini, un lien YouTube s'analyse par la capture d'onglet (Studio sur ordinateur) "
+            "ou en important le fichier MP4 : les moteurs d'images gratuits prennent alors le relais.")
     actual_end=float(duration if end is None else end)
     plan=action_plan(duration,start,actual_end)
     fingerprint=run_fingerprint(match,url,duration,start,actual_end)

@@ -96,7 +96,13 @@ def create_flexible_url_analysis(
                     run,scheduled=prepare_run(db,match,round(youtube_duration_minutes*60,3))
                     if scheduled:
                         background_tasks.add_task(run_direct_youtube_actions,match.id,run.id)
-                except ValueError:
+                except Exception as exc:
+                    from services.video_action_provider import VideoActionError
+                    if isinstance(exc, VideoActionError):
+                        # Pas de clé Gemini : le dossier est créé, l'analyse passe par capture/import.
+                        return RedirectResponse(f"/matches/{match.id}/analysis/result#directYoutubeAnalysis",status_code=303)
+                    if not isinstance(exc, ValueError):
+                        raise
                     # No guessed duration or fabricated analysis.
                     raise HTTPException(400,"La durée YouTube indiquée n'est pas valide.") from None
             return RedirectResponse(f"/matches/{match.id}/analysis/result#directYoutubeAnalysis",status_code=303)
