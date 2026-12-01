@@ -65,3 +65,11 @@ def test_segment_analysis_uses_frames_without_gemini(tmp_path, monkeypatch):
         200, json={"choices": [{"message": {"content": json.dumps(ANSWER)}}]}))
     result = vp.analyze_video_segment(_clip(tmp_path), team="A", opponent="B", timeout=60)
     assert result["actions"][0]["event_type"] == "goal"
+
+
+def test_alias_key_name_is_accepted(monkeypatch):
+    import services.frame_vision_provider as fv
+    monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
+    monkeypatch.setenv("NVIDIA_KEY", "fake")
+    monkeypatch.setenv("AQUAMETRIC_VISION_PROVIDERS", "nvidia")
+    assert [p["name"] for p in fv.configured_providers()] == ["nvidia"]
