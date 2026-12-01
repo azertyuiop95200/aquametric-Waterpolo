@@ -46,3 +46,10 @@ class ReviewedFragmentCoverageTest(unittest.TestCase):
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 coverage([dict(self.a, **{key: value})])
         self.assertEqual(coverage([self.a, self.b])["review_ids"], ["a", "b"])
+
+    def test_missing_interval_is_validation_error(self):
+        for key in ('start_second', 'end_second'):
+            row = dict(self.a)
+            del row[key]
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                coverage([row])
