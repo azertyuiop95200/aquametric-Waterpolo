@@ -33,11 +33,11 @@ PERIOD_S = 480  # 4 x 8 min
 TYPES = {'possession', 'tir', 'passe', 'duel', 'relance', 'faute', 'exclusion', 'penalty_concede', 'perte',
          'interception', 'contre', 'sprint', 'temps_mort', 'entree', 'sortie'}
 BINARY_ISSUES = {'passe': {'reussie', 'ratee'}, 'duel': {'gagne', 'perdu'}, 'relance': {'reussie', 'ratee'}}
-SHOT_ISSUES = {'but', 'arret', 'hors_cadre', 'contre', 'poteau'}
-SITUATIONS = ['jeu_place', 'superiorite', 'inferiorite', 'contre_attaque', 'penalty', 'centre', 'coup_franc']
+SHOT_ISSUES = {'but', 'arret', 'hors_cadre', 'contre', 'poteau', 'inconnue'}
+SITUATIONS = ['jeu_place', 'superiorite', 'inferiorite', 'contre_attaque', 'penalty', 'centre', 'coup_franc', 'indeterminee']
 SITUATION_LABEL = {'jeu_place': 'Jeu placé (6c6)', 'superiorite': 'Supériorité (6c5)', 'inferiorite': 'Infériorité (5c6)',
                    'contre_attaque': 'Contre-attaque', 'penalty': 'Penalty', 'centre': 'Centre (2 m)',
-                   'coup_franc': 'Coup franc direct (+6 m)'}
+                   'coup_franc': 'Coup franc direct (+6 m)', 'indeterminee': 'Situation non déterminée'}
 
 
 def parse_clock(s):

@@ -22,6 +22,8 @@ Ce résultat annoncé ne prouve ni les tirs, ni les exclusions, ni les statistiq
 <p>La vidéo enregistrée montre un écran de contrôle du lecteur ou une image fixe.
 Les moments d'activité et les lectures OCR de cette capture ne sont pas des faits sportifs et ont été écartés. Importez un fichier vidéo lisible ou annotez manuellement une vidéo accessible.</p></div>
 {% endif %}
+{% set confirmed = review_metrics.verified_count %}
+{% if confirmed %}
 <h2>Analyse réellement annotée · échantillon vérifié</h2>
 <p>{{review_metrics.verified_count}} action(s) confirmée(s) et datée(s). Les statistiques suivantes sont partielles, jamais extrapolées au match complet.</p>
 <table><thead><tr><th>Mesure</th><th>{{match.team.name}}</th><th>{{match.opponent}}</th></tr></thead><tbody>
@@ -29,6 +31,7 @@ Les moments d'activité et les lectures OCR de cette capture ne sont pas des fai
 <tr><td>{{title}}</td><td>{{review_metrics.team[key] if review_metrics.team.tagged_events and review_metrics.team[key] is not none else '—'}}</td><td>{{review_metrics.opponent[key] if review_metrics.opponent.tagged_events and review_metrics.opponent[key] is not none else '—'}}</td></tr>
 {% endfor %}
 </tbody></table>
+{% else %}<p class="evidence-note">Aucune action confirmée à la main pour l’instant : les sections réservées aux actions vérifiées sont masquées.</p>{% endif %}
 {% if review_metrics.players %}
 <h2>Joueuses avec actions réellement attribuées</h2>
 <table><thead><tr><th>Joueuse</th><th>Buts</th><th>Tirs</th><th>Passes décisives</th></tr></thead><tbody>
@@ -38,15 +41,25 @@ Les moments d'activité et les lectures OCR de cette capture ne sont pas des fai
 {% set auto = snapshot.video_actions %}
 {% if not review_metrics.verified_count and auto and auto.event_count %}
 <h2>Synthèse automatique de la vidéo · provisoire</h2>
-<p>Aucune action n'a encore été confirmée à la main : voici les chiffres détectés automatiquement sur {{ auto.coverage_percent }} % de la vidéo ({{ auto.event_count }} actions retenues, dont {{ auto.sides_inferred|default(0) }} équipes déduites des règles du jeu). Ils sont à contrôler ; ils ne remplacent pas une feuille de match officielle.</p>
+<p>Aucune action n'a encore été confirmée à la main : voici les chiffres détectés automatiquement sur {{ auto.coverage_percent }} % de la vidéo ({{ auto.event_count }} actions retenues{% if auto.sides_inferred %}, dont {{ auto.sides_inferred }} équipes déduites des règles du jeu{% endif %}). Ils sont à contrôler ; ils ne remplacent pas une feuille de match officielle.</p>
 <table><thead><tr><th>Mesure automatique</th><th>{{match.team.name}}</th><th>{{match.opponent}}</th><th>Équipe indéterminée</th></tr></thead><tbody>
-{% for title,key,suffix in [("Buts","goals",""),("Tirs (buts inclus)","shots",""),("Tirs cadrés (issues connues)","shot_accuracy_pct"," %"),("Efficacité au tir","scoring_efficiency_pct"," %"),("Arrêts détectés","saves",""),("Arrêts déduits des tirs cadrés adverses","saves_derived",""),("Arrêts déduits (%)","save_pct_derived"," %"),("Passes réussies détectées","passes_completed",""),("Fautes","fouls","")] %}
-<tr><td>{{title}}</td>{% for side in ['team','opponent','unassigned'] %}{% set v = auto[side].basic.get(key) %}<td>{{ (v ~ suffix) if v is not none else '—' }}</td>{% endfor %}</tr>
+{% for title,key,suffix in [("Buts","goals",""),("Tirs (buts inclus)","shots",""),("Tirs cadrés (issues connues)","shot_accuracy_pct"," %"),("Efficacité au tir","scoring_efficiency_pct"," %"),("Arrêts détectés","saves",""),("Arrêts déduits des tirs cadrés adverses","saves_derived",""),("Arrêts déduits (%)","save_pct_derived"," %"),("Passes réussies détectées","passes_completed",""),("Fautes","fouls",""),("Exclusions provoquées","exclusions_earned",""),("Exclusions commises","exclusions_committed",""),("Penalties provoqués","penalties_earned",""),("Penalties commis","penalties_committed",""),("Pertes de balle","turnovers",""),("Interceptions","interceptions","")] %}
+{% set vals = [auto.team.basic.get(key), auto.opponent.basic.get(key), auto.unassigned.basic.get(key)] %}{% set unseen = suffix == "" and (vals|select|list|length == 0) %}
+<tr><td>{{title}}</td>{% for side in ['team','opponent','unassigned'] %}{% set v = auto[side].basic.get(key) %}<td>{{ 'non détecté' if unseen else ((v ~ suffix) if v is not none else '—') }}</td>{% endfor %}</tr>
 {% endfor %}
 </tbody></table>
+{% set cs = auto.consistency or {} %}
+{% if cs %}<p><b>Contrôles de cohérence appliqués :</b>
+{% if cs.score_final_lu %}score lu au tableau en fin de vidéo {{ cs.score_final_lu.get('for','?') }} – {{ cs.score_final_lu.get('against','?') }} ; {% endif %}
+{{ cs.get('buts_ajoutes_score',0) }} but(s) ajouté(s) d'après le tableau de score, {{ cs.get('buts_attribues_score',0) + cs.get('tirs_requalifies_buts',0) }} but(s) attribué(s) ou requalifié(s), {{ cs.get('buts_ecartes_score',0) }} but(s) écarté(s) car non confirmés par le score ;
+{{ cs.get('doublons_tir',0) }} doublon(s) tir/but retiré(s), {{ cs.get('arrets_contredits',0) }} arrêt(s) contredit(s) par un but ;
+{{ cs.get('equipe_par_couleur',0) + cs.get('equipe_corrigee_couleur',0) }} équipe(s) attribuée(s) ou corrigée(s) par la couleur des bonnets ;
+{{ cs.get('penalties_deduits',0) }} penalty(s) et {{ cs.get('exclusions_deduites',0) }} exclusion(s) déduits de la phase de jeu ;
+{{ cs.get('hors_jeu',0) }} action(s) écartée(s) hors temps de jeu ({{ (cs.get('secondes_hors_jeu',0) / 60)|round(1) }} min de pauses) ; {{ cs.get('lectures_score',0) }} lectures du tableau de score.</p>{% endif %}
 <p class="evidence-note">Rapport statistique complet (12 familles, réseau de passes, dynamique) : /matches/{{match.id}}/statistiques. Une valeur à 0 signifie « non détecté », pas forcément absente du match.</p>
 {% endif %}
-{% include "_elite_performance.html" %}
+{% if confirmed %}{% include "_elite_performance.html" %}{% endif %}
+{% if confirmed or spatial_stats.points %}
 <h2>Carte de tirs · positions relevées et confirmées</h2>
 <p><strong>{{spatial_stats.shots_mapped}} tir(s) localisé(s) / {{spatial_stats.shots_reviewed}} tir(s) annoté(s)</strong> · {{video_segments|length}} source(s) vidéo associée(s). Les points sont placés par observation et se rapportent au demi-bassin offensif normalisé ; leur absence ne signifie pas zéro tir.</p>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 440" style="display:block;width:100%;max-width:650px;background:#e9f4f8">
@@ -86,19 +99,21 @@ Les moments d'activité et les lectures OCR de cette capture ne sont pas des fai
 <td>{% if b.shots %}{{b.goals}} / {{b.shots}} · {{b.conversion_pct}} %{% else %}—{% endif %}</td></tr>
 {% endfor %}
 </tbody></table>
+{% endif %}
 <h2>Enregistrements du match</h2>
 {% for s in video_segments %}<p>Q{{s.period}} · {{s.label}} · {{s.source_type}}
 {% if s.video_url %}· <a href="{{s.video_url}}">Lien de la vidéo</a>{% endif %}</p>
 {% else %}<p>Aucune vidéo ajoutée à ce dossier.</p>{% endfor %}
-{% include "analysis_scoreboard_evidence.html" %}
+{% if confirmed or not (auto and auto.event_count) %}{% include "analysis_scoreboard_evidence.html" %}{% endif %}
 {% include "analysis_all_measurements.html" %}
 {% include "analysis_export_media.html" %}
 {% include "_recognition_quality.html" %}
-<h2>Couverture des preuves</h2><p>{{snapshot.verified_events|length}} événements confirmés enregistrés · {{snapshot.automatic.candidates|length}} candidats automatiques à vérifier. Ces nombres décrivent le dossier, pas la totalité des actions du match.</p>
+{% if confirmed %}<h2>Couverture des preuves</h2><p>{{snapshot.verified_events|length}} événements confirmés enregistrés · {{snapshot.automatic.candidates|length}} candidats automatiques à vérifier. Ces nombres décrivent le dossier, pas la totalité des actions du match.</p>
 <h2>Statistiques confirmées dans le dossier</h2><table><thead><tr><th>Mesure</th><th>{{match.team.name}}</th><th>{{match.opponent}}</th></tr></thead><tbody>{% for label,key in [('Buts','goals'),('Tirs (buts inclus)','shots'),('Arrêts','saves'),('Pertes de balle','turnovers'),('Récupérations','recoveries'),('Exclusions provoquées','exclusions_earned'),('Exclusions commises','exclusions_committed'),('Passes décisives','assists'),('Passes clés','key_passes')] %}<tr><td>{{label}}</td><td>{{for_verified[key] if for_verified[key] is not none else 'Non mesuré'}}</td><td>{{against_verified[key] if against_verified[key] is not none else 'Non mesuré'}}</td></tr>{% endfor %}</tbody></table>
 <p>Les tirs incluent les buts. Chaque événement représente une tentative distincte. Aucun score final ou taux d’efficacité global ne peut être déduit sans couverture complète.</p>
 <h2>Chronologie des événements confirmés</h2>{% if snapshot.verified_events %}<table><thead><tr><th>Temps source (s)</th><th>Action / joueuse</th><th>Preuve / note</th></tr></thead><tbody>{% for e in snapshot.verified_events %}<tr><td>{{e.second}}</td><td>{{e.event_type}} · {{e.player or 'Non attribuée'}}</td><td>{{e.source}} · {{e.note}}</td></tr>{% endfor %}</tbody></table>{% else %}<p>Aucune action confirmée enregistrée.</p>{% endif %}
 <h2>Candidats automatiques</h2>{% for e in snapshot.automatic.candidates %}<p>{{e.second}} s · {{e.event_type}} · confiance {{e.confidence}} : {{e.summary}}</p>{% else %}<p>Aucun candidat disponible.</p>{% endfor %}
+{% endif %}
 <h2>Limites et suite de l’analyse</h2><p>Identités, postes, tactiques, transitions, temps de jeu, distances et vitesses doivent être étayés par des observations ou mesures explicites. Les données absentes restent non mesurées. Ce rapport ne remplace pas la sauvegarde des fichiers vidéo.</p>{% for limitation in snapshot.vision.limitations %}<p>{{limitation}}</p>{% endfor %}
 <p>Pour compléter un dossier sans pixels : importer une vidéo accessible, ou reprendre une capture d’onglet sur ordinateur compatible ; vérifier ensuite les candidats et attribuer les actions. Les constats tactiques doivent renvoyer à des séquences précises.</p>
 </html>

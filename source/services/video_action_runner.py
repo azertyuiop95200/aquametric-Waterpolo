@@ -112,6 +112,14 @@ def normalize_observations(payload: dict, segment: dict) -> dict:
     except ValueError as exc:
         raise VideoActionError("invalid_lineup_interval", "Composition ou bornes vidéo incohérentes.") from exc
     payload["actions"] = sorted(events, key=lambda e: e["second"])
+    readings = []
+    for r in payload.get("scoreboard", []) or []:
+        if r.get("second") is None or r["second"] > segment["clip_end"] - segment["clip_start"] + .15:
+            continue
+        absolute = round(r["second"] + segment["clip_start"], 3)
+        if segment["start"] - 1 <= absolute < segment["end"] + 1:
+            readings.append({**r, "second": absolute, "segment_index": segment["index"]})
+    payload["scoreboard"] = sorted(readings, key=lambda r: r["second"])
     payload["ignored"] = ignored
     return payload
 

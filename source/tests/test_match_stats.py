@@ -206,7 +206,7 @@ def test_passes_duels_relances_and_coverage():
     assert S["joueuses"][("A", "1")]["passes_recues"] == 1
     assert A["par_periode"][1]["buts"] == 2 and B["par_periode"][2]["buts"] == 1
     cov = {r["famille"]: r["statut"] for r in coverage(rows)}
-    assert cov["Passes, réussite, réseau"] == "Mesuré" and cov["Distances, vitesses, charge"] == "Non mesuré"
+    assert cov["Passes, réussite, réseau"] == "Partiel" and cov["Distances, vitesses, charge"] == "Non mesuré"
     rows2, err2 = ev.load_events(CSV + "1,1:00,A,4,passe,peut-etre,,,,\n")
     assert len(err2) == 1
 

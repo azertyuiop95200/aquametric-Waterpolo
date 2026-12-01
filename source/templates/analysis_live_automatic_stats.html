@@ -18,7 +18,7 @@
       <thead><tr><th>Mesure détectée par IA</th>
       <th>{{match.team.name}}</th><th>{{match.opponent}}</th><th>Équipe indéterminée</th></tr></thead>
       <tbody>
-      {% for label,key in [("Buts","goals"),("Tirs (buts inclus)","shots"),("Arrêts","saves"),("Pertes de balle","turnovers"),("Passes décisives","assists"),("Exclusions obtenues","exclusions_earned"),("Exclusions commises","exclusions_committed"),("Efficacité au tir (%)","efficiency_pct")] %}
+      {% for label,key in [("Buts","goals"),("Tirs (buts inclus)","shots"),("Arrêts","saves"),("Pertes de balle","turnovers"),("Passes décisives","assists"),("Exclusions obtenues","exclusions_earned"),("Exclusions commises","exclusions_committed"),("Penalties obtenus","penalties_earned"),("Fautes","fouls"),("Efficacité au tir (%)","efficiency_pct")] %}
       <tr><th>{{label}}</th>
         {% for side in ["for","against","unknown"] %}
           <td data-auto-side="{{side}}" data-auto-field="{{key}}" class="unmeasured">—</td>

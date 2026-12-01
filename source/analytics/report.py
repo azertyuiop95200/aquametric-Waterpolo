@@ -168,9 +168,10 @@ def insights(S, spatial=None):
     for T in 'AB':
         X = S['equipes'][T]
         pz, c, tr = X.get('passes', {}), X.get('choix_tir', {}), X.get('transitions', {})
-        if pz.get('passes'):
-            out.append(f"{E(X['nom'])} : {pz['reussies']}/{pz['passes']} passes réussies ({p0(pz['pct'])}), jeu articulé autour de la #{E(pz['plaque_tournante'] or '?')}.")
-        if c.get('tirs_localises', 0) >= 5 and c.get('buts_attendus_match') is not None:
+        if (pz.get('passes') or 0) >= 15:
+            pivot = f", jeu articulé autour de la #{E(pz['plaque_tournante'])}" if pz.get('plaque_tournante') else ''
+            out.append(f"{E(X['nom'])} : {pz['reussies']}/{pz['passes']} passes réussies ({p0(pz['pct'])}){pivot}.")
+        if c.get('tirs_localises', 0) >= 10 and c.get('buts_attendus_match') is not None:
             d = c['buts'] - c['buts_attendus_match']
             out.append(f"Finition de {E(X['nom'])} : {'+' if d >= 0 else ''}{d:.1f} but(s) par rapport au taux de réussite du match dans les mêmes zones ; "
                        f"{p0(c['part_tirs_faible_rendement'])} des tirs pris dans des zones à faible rendement.")
@@ -210,18 +211,22 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     + ''.join(f'<tr><td>{E(r["famille"])}</td><td style="text-align:left;color:{badge[r["statut"]][0]}">{badge[r["statut"]][1]} {r["statut"]}</td>'
                               f'<td style="text-align:left">{E(r["prerequis"])}</td></tr>' for r in coverage) + '</tbody></table></section>')
 
+    def nm(a, b):
+        # 0 des deux côtés = rien de détecté/codé, pas « zéro dans le match » : affiché « – ».
+        return (None, None) if not a and not b else (a, b)
+    bpp = lambda X: X['buts_par_possession'] if (X['possessions'] or 0) >= 10 else None
     rows = [('Buts', A['buts'], B['buts'], None), ('Tirs', A['tirs'], B['tirs'], None),
             ('Réussite au tir %', A['pct_tir'], B['pct_tir'], lambda v: f'{v:.0f} %'),
             ('Tirs cadrés %', A['pct_cadre'], B['pct_cadre'], lambda v: f'{v:.0f} %'),
-            ('Possessions', A['possessions'], B['possessions'], None),
-            ('Buts / possession', A['buts_par_possession'], B['buts_par_possession'], lambda v: f'{v:.2f}'),
-            ('Exclusions obtenues', A['exclusions_obtenues'], B['exclusions_obtenues'], None),
+            ('Possessions', *nm(A['possessions'], B['possessions']), None),
+            ('Buts / possession (≥ 10 possessions)', bpp(A), bpp(B), lambda v: f'{v:.2f}'),
+            ('Exclusions obtenues', *nm(A['exclusions_obtenues'], B['exclusions_obtenues']), None),
             ('Supériorité %', A['sup_pct'], B['sup_pct'], lambda v: f'{v:.0f} %'),
-            ('Contre-attaques', A['contre_attaques'], B['contre_attaques'], None),
-            ('Interceptions', A['interceptions'], B['interceptions'], None),
-            ('Pertes de balle', A['pertes'], B['pertes'], None), ('Contres', A['contres'], B['contres'], None),
+            ('Contre-attaques', *nm(A['contre_attaques'], B['contre_attaques']), None),
+            ('Interceptions', *nm(A['interceptions'], B['interceptions']), None),
+            ('Pertes de balle', *nm(A['pertes'], B['pertes']), None), ('Contres', *nm(A['contres'], B['contres']), None),
             ('Arrêts gardienne', A['arrets'], B['arrets'], None), ('Arrêts %', A['pct_arrets'], B['pct_arrets'], lambda v: f'{v:.0f} %'),
-            ('Sprints gagnés', A['sprints'], B['sprints'], None)]
+            ('Sprints gagnés', *nm(A['sprints'], B['sprints']), None)]
     secs.append('<section id="comparatif"><h2>Comparatif des équipes</h2>'
                 f'<div class="legend"><span><span class="chip" style="background:var(--A)"></span>{E(A["nom"])}</span>'
                 f'<span><span class="chip" style="background:var(--B)"></span>{E(B["nom"])}</span></div>'
@@ -257,7 +262,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         exp = c['buts_attendus_match']
         return (f'<p class="sub"><b>Choix de tir</b> : {c["buts"]} buts pour {exp:.1f} attendus au taux de réussite du match dans les mêmes zones '
                 f'({"+" if c["buts"] - exp >= 0 else ""}{c["buts"] - exp:.1f}) ; {p0(c["part_tirs_faible_rendement"])} des tirs pris de +8 m ou des ailes à 5-8 m (penalties exclus).</p>')
-    LAB = dict(but='buts', arret='arrêtés', hors_cadre='hors cadre', contre='contrés', poteau='poteau')
+    LAB = dict(but='buts', arret='arrêtés', hors_cadre='hors cadre', contre='contrés', poteau='poteau', inconnue='issue inconnue')
     def issues(X):
         return ' · '.join(f'{v} {LAB.get(k, k)}' for k, v in X['issues'].most_common())
     secs.append('<section id="tirs"><h2>Tirs : où, comment, avec quelle réussite</h2>'

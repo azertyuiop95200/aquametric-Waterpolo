@@ -1,6 +1,6 @@
 {% from 'measurement_tables.html' import render %}
 {% if snapshot.video_actions is defined %}{% include 'analysis_video_actions.html' %}{% endif %}
-{% if snapshot.statistics is defined %}
+{% if snapshot.statistics is defined and not (review_metrics is defined and not review_metrics.verified_count and snapshot.video_actions is defined and snapshot.video_actions.event_count) %}
 <section class="report-card section-wide" id="completeMatchStatistics">
 <h2>Toutes les statistiques du match</h2>
 <p>{{ snapshot.statistics.note }}</p>

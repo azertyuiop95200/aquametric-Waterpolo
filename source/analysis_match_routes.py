@@ -160,17 +160,19 @@ def _find_catalog_meta(catalog: list[dict], name: str) -> dict:
     return _catalog_entry(name, source="manual")
 
 
-def _ensure_workspace_team(db: Session, user_id: int, requested_name: str, catalog: list[dict]) -> Team:
+def _ensure_workspace_team(db: Session, user_id: int, requested_name: str, catalog: list[dict],
+                           requested_category: str = "") -> Team:
     name = _canonical_catalog_name(catalog, requested_name)
     if not name:
         raise HTTPException(400, detail="Team is required.")
+    wanted = requested_category if requested_category in {"Women", "Men", "Mixed/Other"} else ""
 
-    existing = db.scalar(
-        select(Team).where(
-            Team.owner_id == user_id,
-            func.lower(Team.name) == name.lower(),
-        )
-    )
+    query = select(Team).where(Team.owner_id == user_id, func.lower(Team.name) == name.lower())
+    if wanted:
+        # La catégorie choisie dans le formulaire prime sur celle du catalogue (R20) :
+        # un match masculin de Granville ne doit pas être rangé chez l'équipe féminine.
+        query = query.where(Team.category == wanted)
+    existing = db.scalar(query)
     if existing:
         return existing
 
@@ -178,7 +180,9 @@ def _ensure_workspace_team(db: Session, user_id: int, requested_name: str, catal
     scouting = db.scalar(
         select(ScoutingTeam).where(func.lower(ScoutingTeam.name) == name.lower()).order_by(ScoutingTeam.id)
     )
-    category = _clean((scouting.category if scouting else meta.get("category")) or "Mixed/Other", 30)
+    category = wanted or _clean((scouting.category if scouting else meta.get("category")) or "Mixed/Other", 30)
+    if scouting and wanted and scouting.category and scouting.category != wanted:
+        scouting = None   # effectif du catalogue d'une autre catégorie : pas importé
     country = _clean((scouting.country if scouting else meta.get("country")) or "International", 80)
     competition = _clean((scouting.competition if scouting else meta.get("competition")) or "", 120)
 
@@ -278,6 +282,7 @@ def universal_create_match(
     match_date: str = Form(""),
     video_url: str = Form(""),
     video_file: UploadFile | None = File(None),
+    category: str = Form(""),
     db: Session = Depends(get_db),
 ):
     user = _user(request, db)
@@ -289,7 +294,7 @@ def universal_create_match(
         if candidate and candidate.owner_id == user.id:
             team = candidate
     if team is None:
-        team = _ensure_workspace_team(db, user.id, team_name, catalog)
+        team = _ensure_workspace_team(db, user.id, team_name, catalog, category)
 
     opponent = _canonical_catalog_name(catalog, _clean(opponent))
     if not opponent:

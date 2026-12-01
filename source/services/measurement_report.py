@@ -10,6 +10,20 @@ from services.ratings import build_detailed_evaluation
 
 
 LABELS = {
+    # R20 : clés techniques encore affichées brutes dans les rapports.
+    "classified": "Classées", "classified_pct": "Classées (%)", "located": "Localisés",
+    "located_pct": "Localisés (%)", "on_target": "Cadrés", "distance_m_avg": "Distance moyenne (m)",
+    "shot_speed_kmh_avg": "Vitesse moyenne du tir (km/h)", "shot_speed_kmh_max": "Vitesse max. du tir (km/h)",
+    "release_time_s_avg": "Temps de déclenchement moyen (s)", "calibrated_speed_samples": "Mesures de vitesse calibrées",
+    "release_samples": "Mesures de déclenchement", "typed": "Typées", "typed_pct": "Typées (%)",
+    "good": "Bonnes", "neutral": "Neutres", "poor": "Mauvaises", "good_pct": "Bonnes (%)", "poor_pct": "Mauvaises (%)",
+    "unknown": "Non renseigné", "confidence": "Fiabilité", "event_count": "Nombre d'événements",
+    "explicit_phase_count": "Phases renseignées", "headline": "Constats", "remarks": "Remarques",
+    "tone": "Tonalité", "title": "Titre", "text": "Texte", "evidence": "Preuve", "sequences": "Séquences",
+    "principles": "Principes", "patterns": "Schémas", "requires_tracking_for": "Nécessite le suivi vidéo pour",
+    "summary": "Synthèse", "label": "Libellé", "key": "Catégorie", "count": "Nombre", "share": "Part (%)",
+    "direct": "Direct", "lob": "Lob", "skip": "Rebond", "backhand": "Revers", "redirect": "Déviation", "penalty": "Penalty",
+    "left": "Gauche", "right": "Droite",
     "basic": "Statistiques", "coverage": "Couverture des annotations",
     "losses": "Pertes de balle", "shots": "Tirs (buts inclus)", "passes": "Passes",
     "decisions": "Décisions", "pressure": "Pression", "periods": "Périodes",
