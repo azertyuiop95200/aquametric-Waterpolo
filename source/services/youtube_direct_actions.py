@@ -21,7 +21,7 @@ from sqlalchemy import select
 from models import VideoActionAnalysis
 from services.video_action_provider import VideoActionError, provider_configuration, request_gemini_interaction
 from services.video_action_runner import normalize_observations
-from services.video_action_schema import VERSION, SegmentObservation, extraction_prompt
+from services.video_action_schema import VERSION, SegmentObservation, extraction_prompt, discipline_prompt, DISCIPLINE_TYPES
 
 DURATION_LIMIT = 4 * 60 * 60
 # Longueur d'une séquence envoyée au modèle. Offre gratuite : les limites portent sur le
@@ -85,6 +85,11 @@ def action_plan(duration: float, start: float = 0.0, end: float | None = None) -
         })
         index+=1
         pos=boundary
+    if _os.getenv("AQUAMETRIC_DISCIPLINE_PASS","0")=="1":
+        # Seconde passe ciblée sur les sanctions (exclusions, penalties, fautes), mêmes intervalles.
+        for main in list(plan):
+            plan.append(dict(main,index=index,status="pending",**{"pass":"discipline"}))
+            index+=1
     return plan
 
 
@@ -162,7 +167,8 @@ def analyze_public_youtube_segment(url: str, segment: dict, *,team: str, opponen
     canonical=canonical_public_youtube(url)
     start,end=segment["clip_start"],segment["clip_end"]
     processing={"type":"static","start_offset":float(f"{start:g}"),"end_offset":float(f"{end:g}"),"fps":2.0}
-    prompt=extraction_prompt(team,opponent)+(
+    discipline=segment.get("pass")=="discipline"
+    prompt=(discipline_prompt(team,opponent) if discipline else extraction_prompt(team,opponent))+(
         "\nLa vidéo distante n'est analysée que de "+f"{start:g}s à {end:g}s. "
         "Les timestamps de la réponse doivent être LOCAUX à cette sélection (0 à "
         +f"{end-start:g} secondes), pas les secondes absolues de YouTube. "
@@ -195,7 +201,14 @@ def analyze_public_youtube_segment(url: str, segment: dict, *,team: str, opponen
             if response.status_code in {400,404,422}:
                 raise VideoActionError("request_rejected","Requête refusée par le moteur vidéo"+suffix)
             raise VideoActionError("provider","Le fournisseur vidéo a répondu par une erreur"+suffix)
-        return normalize_observations(_extract_observation(response.json()),segment)
+        result=normalize_observations(_extract_observation(response.json()),segment)
+        if discipline:
+            # Les tirs ne sont gardés que s'il s'agit d'un penalty : les autres sont déjà dans la passe principale.
+            result["actions"]=[a for a in result["actions"] if a["event_type"] in DISCIPLINE_TYPES and (
+                a["event_type"] not in {"goal","shot_on_target","shot_off_target","shot_blocked","shot_unknown"}
+                or a.get("shot_type")=="penalty" or a.get("zone")=="penalty")]
+            result["pass"]="discipline"
+        return result
     except VideoActionError:
         raise
     except httpx.TimeoutException:

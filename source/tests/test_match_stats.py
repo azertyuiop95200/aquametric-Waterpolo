@@ -300,3 +300,12 @@ def test_save_next_to_a_goal_keeps_unknown_side():
             {'event_type': 'save', 'second': 41, 'side': 'unknown'}]
     rows, n = infer_sides(rows)
     assert n == 0 and rows[1]['side'] == 'unknown'
+
+
+def test_sanction_seen_from_both_sides_is_one_row():
+    from analytics.auto_bridge import observations_to_rows
+    ev = [{'event_type': 'exclusion_committed', 'side': 'for', 'second': 100, 'counted': True},
+          {'event_type': 'exclusion_earned', 'side': 'against', 'second': 100, 'counted': True},
+          {'event_type': 'penalty_earned', 'side': 'for', 'second': 200, 'counted': True}]
+    rows, _ = observations_to_rows(ev)
+    assert [(r['type'], r['equipe']) for r in rows] == [('exclusion', 'A'), ('penalty_concede', 'B')]
