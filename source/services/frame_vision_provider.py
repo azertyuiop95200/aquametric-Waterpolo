@@ -47,12 +47,25 @@ TILE_COLS, TILE_ROWS = 3, 2
 _EXHAUSTED: dict[str, float] = {}       # fournisseur -> fin de pause (monotonic)
 
 
+ALIASES = {"NVIDIA_API_KEY": ("NVIDIA_KEY", "NVIDIA_NIM_API_KEY"), "GROQ_API_KEY": ("GROQ_KEY",),
+           "MISTRAL_API_KEY": ("MISTRAL_KEY",), "OPENROUTER_API_KEY": ("OPENROUTER_KEY",)}
+
+
+def _key_value(name: str) -> str:
+    """Valeur de la clé, sous son nom officiel ou un nom voisin saisi dans Render."""
+    for candidate in (name,) + ALIASES.get(name, ()):
+        value = os.getenv(candidate, "").strip()
+        if value:
+            return value
+    return ""
+
+
 def configured_providers() -> list[dict]:
     order = [p.strip() for p in os.getenv("AQUAMETRIC_VISION_PROVIDERS", "nvidia,groq,mistral,openrouter").split(",") if p.strip()]
     out = []
     for name in order:
         spec = PROVIDERS.get(name)
-        if not spec or not os.getenv(spec["key"], "").strip():
+        if not spec or not _key_value(spec["key"]):
             continue
         out.append({**spec, "name": name, "model": os.getenv(f"AQUAMETRIC_{name.upper()}_MODEL", spec["model"])})
     return out
@@ -95,7 +108,7 @@ def _post(provider: dict, prompt: str, images: list[Path], timeout: float) -> ht
         for p in images]
     body = {"model": provider["model"], "temperature": 0.1, "max_tokens": 6000,
             "messages": [{"role": "user", "content": content}]}
-    headers = {"Authorization": "Bearer " + os.environ[provider["key"]]}
+    headers = {"Authorization": "Bearer " + _key_value(provider["key"])}
     with httpx.Client(timeout=timeout) as client:
         return client.post(provider["url"], headers=headers, json=body)
 
