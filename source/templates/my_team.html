@@ -1,41 +1,55 @@
 {% extends "base.html" %}
 {% block content %}
-<section class="page-head team-hero elite-hero"><div><span class="eyebrow">MY TEAM · ELITE FÉMININE</span><h1>{{ team.name }}</h1><p>2026–27 official calendar, published training grid, opponent scouting and historical roster tracking.</p></div><div class="trust-badge">FFN official · Club schedule · Clupik screenshot cross-check</div></section>
+{% set nxt = season.next if season else None %}
+{% set rec = season.record if season else None %}
+<section class="page-head team-hero elite-hero"><div><span class="eyebrow">MON ÉQUIPE · ÉLITE FÉMININE</span><h1>{{ team.name }}</h1><p>Saison 2026-27 : résultats et classement officiels FFN, prochain match, planning d’entraînement publié, adversaires à venir et effectif suivi.</p></div><div class="trust-badge">Résultats FFN officiels · Planning du club</div></section>
 <div class="kpi-grid four">
-  <article class="kpi"><span>Season</span><b>2026–27</b><small>18 Elite regular-season fixtures ingested from FFN extraNat</small></article>
-  <article class="kpi"><span>Next match</span><b>{{ upcoming[0].start_text[5:10] if upcoming else '—' }}</b><small>{% if upcoming %}{{ upcoming[0].home_team }} vs {{ upcoming[0].away_team }}{% endif %}</small></article>
-  <article class="kpi"><span>Training load</span><b>{{ training|length }} slots</b><small>Monday included · strength work still awaiting coach confirmation</small></article>
-  <article class="kpi"><span>2025–26</span><b>#{{ summary.final_position if summary else '—' }}</b><small>Vice-champion N1 · {{ summary.won if summary else 0 }}–{{ summary.lost if summary else 0 }}</small></article>
+  <article class="kpi"><span>Classement</span><b>{% if standing %}{{ standing.position }}<sup>{{ 'er' if standing.position == 1 else 'e' }}</sup>{% else %}—{% endif %}</b><small>{% if standing %}{{ standing.points }} pts · {{ standing.won }} V – {{ standing.lost }} D · {{ standing.goals_for }} BP / {{ standing.goals_against }} BC{% if standings_count %} · sur {{ standings_count }} équipes{% endif %}{% else %}Classement FFN en cours de récupération{% endif %}</small></article>
+  <article class="kpi"><span>Prochain match</span><b>{{ nxt.fixture.start_text|fr_date(False) if nxt else '—' }}</b><small>{% if nxt %}{{ nxt.fixture.home_team }} – {{ nxt.fixture.away_team }}{% if nxt.fixture.start_text[11:16] and nxt.fixture.start_text[11:16] != '00:00' %} · {{ nxt.fixture.start_text[11:16] }}{% endif %} · {{ 'à domicile' if nxt.home else 'à l’extérieur' }}{% else %}Aucun match à venir connu{% endif %}</small></article>
+  <article class="kpi"><span>Bilan 2026-27</span><b>{% if rec and rec.played %}{{ rec.won }} V – {{ rec.lost }} D{% elif standing %}{{ standing.won }} V – {{ standing.lost }} D{% else %}—{% endif %}</b><small>{% if rec and rec.played %}{{ rec.played }} match{{ 's' if rec.played > 1 }} avec score · {{ rec.goals_for }} buts marqués, {{ rec.goals_against }} encaissés{% else %}Scores des matchs en cours de récupération{% endif %}{% if season and season.pending %} · {{ season.pending|length }} résultat{{ 's' if season.pending|length > 1 }} à récupérer{% endif %}</small></article>
+  <article class="kpi"><span>Saison 2025-26</span><b>{{ summary.final_position ~ 'e' if summary else '—' }}</b><small>Vice-championne de N1 · {{ summary.won if summary else 0 }} V – {{ summary.lost if summary else 0 }} D</small></article>
 </div>
 
 <div class="section-tabs" data-tabs data-drag-scroll>
- <button class="active" data-tab="training">Training</button><button data-tab="calendar">2026–27 Calendar</button><button data-tab="opponents">Next opponents</button><button data-tab="roster">Granville roster</button><button data-tab="history">2025–26</button>
+ <button class="active" data-tab="calendar">Calendrier & résultats</button><button data-tab="opponents">Prochains adversaires</button><button data-tab="scorers">Buteuses</button><button data-tab="training">Entraînements</button><button data-tab="roster">Effectif</button><button data-tab="history">2025-26</button>
 </div>
-<section data-panel="training" class="tab-panel active">
- <div class="section-title"><div><span class="eyebrow">PUBLISHED 2026–27</span><h2>Elite women weekly plan</h2></div><span class="source-pill">Club · 20 Aug 2026</span></div>
- <div class="schedule-grid seven">{% for s in training %}<article class="schedule-card"><div class="day">{{ s.weekday }}</div><div class="time">{{ s.start_time }}–{{ s.end_time }}</div><b>{{ s.session_type }}</b><small>{{ s.venue }}</small></article>{% endfor %}</div>
- <div class="notice"><b>Strength sessions:</b> the club explicitly says the published visual is incomplete for Elite/N1/CAF strength work. Allenwise therefore does not invent those slots; they stay “awaiting coach confirmation”.</div>
-</section>
 
-<section data-panel="calendar" class="tab-panel">
- <div class="section-title"><div><span class="eyebrow">OFFICIAL FFN</span><h2>Elite Féminine — 18 match regular season</h2></div><span class="source-pill">FFN extraNat</span></div>
- <div class="notice">The user-provided Clupik calendar screenshots match the FFN extraNat 18-match list. FFN remains the authoritative fixture source in Allenwise; Clupik is stored as corroboration until a direct public integration is available.</div><div class="season-timeline">{% for f in upcoming %}<article class="season-match {% if 'Granville' in f.home_team %}home{% else %}away{% endif %}"><div class="round">J{{ loop.index }}</div><time>{{ f.start_text }}</time><div class="matchline"><b>{{ f.home_team }}</b><span>vs</span><b>{{ f.away_team }}</b></div><span class="venue-chip">{% if 'Granville' in f.home_team %}HOME{% else %}AWAY{% endif %}</span></article>{% endfor %}</div>
+<section data-panel="calendar" class="tab-panel active">
+ <div class="section-title"><div><span class="eyebrow">FFN OFFICIEL</span><h2>Élite Féminine 2026-27 — matchs de Granville</h2></div><span class="source-pill">waterpolo.ffnatation.fr</span></div>
+ {% if season and season.pending %}<div class="notice"><b>{{ season.pending|length }} match{{ 's' if season.pending|length > 1 }} joué{{ 's' if season.pending|length > 1 }} sans score publié pour l’instant.</b> Le score s’affichera automatiquement dès que la feuille de match FFN sera en ligne.</div>{% endif %}
+ <div class="season-timeline">{% for row in (season.ordered if season else []) %}{% set f = row.fixture %}
+  <article class="season-match {% if row.home %}home{% else %}away{% endif %} status-{{ row.status }}"><div class="round">J{{ row.round }}</div><time>{{ f.start_text|fr_date }}</time>
+   <div class="matchline"><b>{{ f.home_team }}</b><span>{% if row.status == 'finished' %}<strong>{{ f.home_score }} – {{ f.away_score }}</strong>{% else %}–{% endif %}</span><b>{{ f.away_team }}</b></div>
+   <span class="venue-chip">{{ 'DOMICILE' if row.home else 'EXTÉRIEUR' }}</span><span class="pill">{{ row.status|fr_status }}</span></article>
+ {% else %}<div class="notice">Le calendrier officiel est en cours de récupération auprès de la FFN.</div>{% endfor %}</div>
 </section>
 
 <section data-panel="opponents" class="tab-panel">
- <div class="section-title"><div><span class="eyebrow">SCOUTING QUEUE</span><h2>Next opponents</h2></div><a class="btn small secondary" href="/scouting">Open full scouting</a></div>
- <div class="opponent-grid">{% for row in next_opponents %}<a class="opponent-card" href="{% if row.scout %}/scouting/{{ row.scout.id }}{% else %}/scouting{% endif %}"><div class="opponent-date">{{ row.fixture.start_text }}</div><span class="venue-chip">{% if 'Granville' in row.fixture.home_team %}HOME{% else %}AWAY{% endif %}</span><h3>{{ row.opponent }}</h3>{% if row.scout %}<p>{{ row.scout.roster_status|replace('_',' ') }}</p><small>{{ row.scout.source_note }}</small>{% else %}<p>Roster confirmation pending</p>{% endif %}<div class="card-arrow">View scouting →</div></a>{% endfor %}</div>
+ <div class="section-title"><div><span class="eyebrow">À PRÉPARER</span><h2>Prochains adversaires</h2></div><a class="btn small secondary" href="/scouting">Tout le scouting</a></div>
+ <div class="opponent-grid">{% for row in next_opponents %}<a class="opponent-card" href="{% if row.scout %}/scouting/{{ row.scout.id }}{% else %}/scouting{% endif %}"><div class="opponent-date">{{ row.fixture.start_text|fr_date }}</div><span class="venue-chip">{% if 'Granville' in row.fixture.home_team %}DOMICILE{% else %}EXTÉRIEUR{% endif %}</span><h3>{{ row.opponent }}</h3>{% if row.scout %}<p>{{ row.scout.roster_status|replace('_',' ') }}</p><small>{{ row.scout.source_note }}</small>{% else %}<p>Effectif à confirmer</p>{% endif %}<div class="card-arrow">Voir le scouting →</div></a>{% else %}<div class="notice">Aucun adversaire à venir connu.</div>{% endfor %}</div>
+</section>
+
+<section data-panel="scorers" class="tab-panel">
+ <div class="section-title"><div><span class="eyebrow">FEUILLES DE MATCH FFN</span><h2>Buteuses de Granville 2026-27</h2></div><a class="btn small secondary" href="/competitions#women-france-elite">Classement complet</a></div>
+ {% if team_scorers %}<div class="roster-table" data-drag-scroll><div class="roster-head"><span>Rang</span><span>Joueuse</span><span>Buts</span><span>Matchs</span><span>Dont penalties</span></div>{% for s in team_scorers %}<div class="roster-row"><b>{{ s.position }}</b><strong>{{ s.player_name }}</strong><span>{{ s.goals }}</span><span>{{ s.matches_played if s.matches_played is not none else '—' }}</span><small>{{ s.penalties if s.penalties is not none else '—' }}</small></div>{% endfor %}</div>
+ {% else %}<div class="notice">Les buteuses apparaîtront dès que les feuilles de match FFN auront été lues.</div>{% endif %}
+</section>
+
+<section data-panel="training" class="tab-panel">
+ <div class="section-title"><div><span class="eyebrow">PUBLIÉ POUR 2026-27</span><h2>Semaine type de l’équipe Élite</h2></div><span class="source-pill">Club · 20 août 2026</span></div>
+ <div class="schedule-grid seven">{% for s in training %}<article class="schedule-card"><div class="day">{{ s.weekday|fr_day }}</div><div class="time">{{ s.start_time }}–{{ s.end_time }}</div><b>{{ s.session_type|replace('Elite women — water polo / prep','Élite — water-polo / préparation')|replace('Elite women — morning water session','Élite — séance du matin')|replace('Elite women — water polo','Élite — water-polo') }}</b><small>{{ s.venue }}</small></article>{% endfor %}</div>
+ <div class="notice"><b>Musculation :</b> le club précise que le visuel publié ne contient pas encore les séances de musculation Élite/N1/CAF. Allenwise ne les invente pas : elles restent « en attente de confirmation par les entraîneurs ».</div>
 </section>
 
 <section data-panel="roster" class="tab-panel">
- <div class="section-title"><div><span class="eyebrow">ROSTER TRACKER</span><h2>Granville players observed in 2025–26</h2></div>{% if granville_scout %}<span class="source-pill">{{ granville_scout.roster_status|replace('_',' ') }}</span>{% endif %}</div>
- <div class="notice">This is a historical FFN match-sheet roster used to start 2026–27 tracking. A player only becomes “current confirmed” when a new-season official sheet or club announcement supports it.</div>
- <div class="roster-table" data-drag-scroll><div class="roster-head"><span>Cap</span><span>Player</span><span>Year</span><span>Nat.</span><span>Role / status</span></div>{% for p in granville_players %}<a class="roster-row roster-link" href="/intelligence/player?name={{p.name|urlencode}}"><b>#{{ p.cap_number if p.cap_number is not none else '—' }}</b><strong>{{ p.name }} <small>→ profile</small></strong><span>{{ p.birth_year or '—' }}</span><span>{{ p.nationality or '—' }}</span><small>{{ p.role }} · {{ p.current_status|replace('_',' ') }}</small></a>{% endfor %}</div>
+ <div class="section-title"><div><span class="eyebrow">SUIVI DE L’EFFECTIF</span><h2>Joueuses de Granville vues en 2025-26</h2></div>{% if granville_scout %}<span class="source-pill">{{ granville_scout.roster_status|replace('_',' ') }}</span>{% endif %}</div>
+ <div class="notice">Effectif tiré des feuilles de match FFN 2025-26. Une joueuse ne passe « confirmée » que lorsqu’une feuille de match 2026-27 ou une annonce du club le confirme.</div>
+ <div class="roster-table" data-drag-scroll><div class="roster-head"><span>Bonnet</span><span>Joueuse</span><span>Année</span><span>Nat.</span><span>Rôle / statut</span></div>{% for p in granville_players %}<a class="roster-row roster-link" href="/intelligence/player?name={{p.name|urlencode}}"><b>#{{ p.cap_number if p.cap_number is not none else '—' }}</b><strong>{{ p.name }} <small>→ fiche</small></strong><span>{{ p.birth_year or '—' }}</span><span>{{ p.nationality or '—' }}</span><small>{{ p.role }} · {{ p.current_status|replace('_',' ') }}</small></a>{% endfor %}</div>
 </section>
 
 <section data-panel="history" class="tab-panel">
- <div class="section-title"><div><span class="eyebrow">LAST COMPLETE SEASON</span><h2>Nationale 1 Féminine 2025–26</h2></div><span class="source-pill">Club official + FFN</span></div>
- <div class="standing-focus"><span>Final position</span><strong>2nd</strong><b>Vice-champion</b><p>{{ summary.played if summary else 12 }} matches · {{ summary.won if summary else 10 }} wins · {{ summary.lost if summary else 2 }} losses · {{ summary.goals_for if summary else 166 }} GF · {{ summary.goals_against if summary else 119 }} GA.</p></div>
- <div class="fixture-list compact-results">{% for f in results %}<article class="fixture-row"><div><small>{{ f.start_text }}</small><b>{{ f.home_team }}</b><span>vs</span><b>{{ f.away_team }}</b></div><strong>{{ f.home_score }}–{{ f.away_score }}</strong></article>{% endfor %}</div>
+ <div class="section-title"><div><span class="eyebrow">DERNIÈRE SAISON COMPLÈTE</span><h2>Nationale 1 Féminine 2025-26</h2></div><span class="source-pill">Club + FFN</span></div>
+ <div class="standing-focus"><span>Classement final</span><strong>2e</strong><b>Vice-championne</b><p>{{ summary.played if summary else 12 }} matchs · {{ summary.won if summary else 10 }} victoires · {{ summary.lost if summary else 2 }} défaites · {{ summary.goals_for if summary else 166 }} buts marqués · {{ summary.goals_against if summary else 119 }} encaissés.</p></div>
+ <div class="fixture-list compact-results">{% for f in results %}<article class="fixture-row"><div><small>{{ f.start_text|fr_date(False) }}</small><b>{{ f.home_team }}</b><span>–</span><b>{{ f.away_team }}</b></div><strong>{{ f.home_score }}–{{ f.away_score }}</strong></article>{% endfor %}</div>
 </section>
 {% endblock %}

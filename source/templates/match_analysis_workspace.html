@@ -83,7 +83,7 @@
 </section>
 
 <section class="analysis-panel" id="players">
-  <span class="eyebrow">PLAYER MATCH DATA</span><h2>Détail joueuse par joueuse</h2>
+  <span class="eyebrow">DONNÉES JOUEUSES DU MATCH</span><h2>Détail joueuse par joueuse</h2>
   <div class="wide-table"><table>
     <thead><tr><th>#</th><th>Joueuse</th><th>Rôle</th><th>Buts</th><th>Tirs</th><th>% tir</th><th>Assists</th><th>Passes clés</th><th>Touches</th><th>Pointe</th><th>Duels G/P</th><th>Steals</th><th>Contres</th><th>Récup.</th><th>Excl. +/−</th><th>Repli rapide/tardif</th><th>Arrêts</th><th>Événements</th></tr></thead>
     <tbody>
@@ -127,7 +127,7 @@
 </section>
 
 <section class="analysis-panel" id="video">
-  <span class="eyebrow">RAPID LONG-VIDEO PIPELINE</span><h2>Analyse longue sans décoder chaque frame</h2>
+  <span class="eyebrow">TRAITEMENT RAPIDE DES VIDÉOS LONGUES</span><h2>Analyse longue sans décoder chaque frame</h2>
   <p>Le mode rapide répartit environ 180 lectures visuelles sur toute la durée, limite l'OCR scoreboard à 48 observations et ne lance l'audio complet que sur demande. Cela permet de trier rapidement 60–120 minutes de vidéo avant l'analyse fine.</p>
   <div class="analysis-kpis">
     <div class="analysis-kpi"><b>{{ "%.1f"|format(auto_summary.get("duration_minutes",0)) if auto_summary else "—" }}</b><span>minutes vidéo</span></div>

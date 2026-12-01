@@ -43,6 +43,8 @@ from services.advanced_metrics import METRIC_GROUPS, event_metric_summary, shot_
 from services.tactical_chess import DEFENCE_PLAYBOOK, recommend_counter_plan
 from services.simulation import simulate_matchup, SIM_TEAMS, absence_availability
 from models import GoogleIdentity  # register OIDC mapping table before create_all
+import ffn_models  # noqa: F401  register FFN results tables before create_all
+from scorer_models import OfficialScorerStanding
 from google_oauth_routes import router as google_oauth_router, google_ready
 from extensions import install_extensions
 from security import install_security
@@ -74,15 +76,37 @@ PHASE_TAGS = ("auto", "even_attack", "even_defence", "power_play", "penalty_kill
 PERSPECTIVES = ("for", "against", "neutral")
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
+async def ffn_refresh_loop(session_factory):
+    """Real FFN results/standings: first pass shortly after boot, then every 3 h."""
+    from services.ffn_waterpolo import refresh_all_ffn
+
+    def run_once():
+        db = session_factory()
+        try:
+            refresh_all_ffn(db)
+        finally:
+            db.close()
+
+    await asyncio.sleep(float(os.getenv("FFN_FIRST_REFRESH_DELAY", "20")))
+    while True:
+        try:
+            await asyncio.to_thread(run_once)
+        except Exception:
+            pass
+        await asyncio.sleep(float(os.getenv("FFN_REFRESH_MINUTES", "180")) * 60)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    task = None
+    tasks = []
     if AUTO_REFRESH_OFFICIAL_DATA:
-        task = asyncio.create_task(recurring_refresh_loop(SessionLocal, OFFICIAL_REFRESH_LOOP_MINUTES))
+        tasks.append(asyncio.create_task(recurring_refresh_loop(SessionLocal, OFFICIAL_REFRESH_LOOP_MINUTES)))
+    if os.getenv("FFN_AUTO_REFRESH", "1") == "1":
+        tasks.append(asyncio.create_task(ffn_refresh_loop(SessionLocal)))
     try:
         yield
     finally:
-        if task:
+        for task in tasks:
             task.cancel()
 
 app = FastAPI(title=APP_NAME, lifespan=lifespan)
@@ -104,9 +128,19 @@ app.add_middleware(
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 app.include_router(google_oauth_router)
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
+from services.team_season import FR_DAYS, FR_STATUS, fr_date, season_view, effective_status
+templates.env.filters["fr_date"] = fr_date
+templates.env.filters["fr_day"] = lambda value: FR_DAYS.get(value, value)
+templates.env.filters["fr_status"] = lambda value: FR_STATUS.get((value or "").lower(), value)
 
 Base.metadata.create_all(engine)
 install_extensions(app)
+try:
+    from db import harden_postgres
+    Base.metadata.create_all(engine)  # tables registered by extensions
+    harden_postgres(engine)
+except Exception as exc:  # never block boot on a hardening step
+    print(f"[db] Postgres hardening skipped: {exc}")
 
 
 def seed():
@@ -1175,7 +1209,14 @@ def my_team_page(request: Request, db: Session = Depends(get_db)):
     team = ensure_granville_team(db, user.id)
     training = db.scalars(select(TrainingSession).where(TrainingSession.team_id == team.id).order_by(TrainingSession.id)).all()
     summary = db.scalar(select(TeamSeasonSummary).where(TeamSeasonSummary.team_id == team.id, TeamSeasonSummary.season == "2025-2026"))
-    current_fixtures = db.scalars(select(OfficialFixture).where(OfficialFixture.season == "2026-2027", OfficialFixture.competition == "Elite Féminine", ((OfficialFixture.home_team.contains("Granville")) | (OfficialFixture.away_team.contains("Granville")))).order_by(OfficialFixture.start_text.asc())).all()
+    season_rows = db.scalars(select(OfficialFixture).where(OfficialFixture.season == "2026-2027", OfficialFixture.competition == "Elite Féminine", ((OfficialFixture.home_team.contains("Granville")) | (OfficialFixture.away_team.contains("Granville"))))).all()
+    if any((row.external_key or "").startswith("ffn-wp-") for row in season_rows):
+        season_rows = [row for row in season_rows if (row.external_key or "").startswith("ffn-wp-")]
+    season = season_view(season_rows, "granville")
+    current_fixtures = [item["fixture"] for item in season["upcoming"]]
+    standing = db.scalar(select(OfficialStanding).where(OfficialStanding.competition == "Elite Féminine", OfficialStanding.season == "2026-2027", OfficialStanding.team_name.contains("Granville")))
+    standings_count = len(db.scalars(select(OfficialStanding.id).where(OfficialStanding.competition == "Elite Féminine", OfficialStanding.season == "2026-2027")).all())
+    team_scorers = db.scalars(select(OfficialScorerStanding).where(OfficialScorerStanding.competition == "Elite Féminine", OfficialScorerStanding.season == "2026-2027", OfficialScorerStanding.team_name.contains("Granville")).order_by(OfficialScorerStanding.goals.desc()).limit(8)).all()
     results = db.scalars(select(OfficialFixture).where(OfficialFixture.season == "2025-2026", OfficialFixture.status == "finished", ((OfficialFixture.home_team.contains("Granville")) | (OfficialFixture.away_team.contains("Granville")))).order_by(OfficialFixture.start_text.desc())).all()
     scout_teams = db.scalars(select(ScoutingTeam).where(ScoutingTeam.team_type == "club").order_by(ScoutingTeam.priority.desc())).all()
     scout_by_name = {x.name.lower(): x for x in scout_teams}
@@ -1191,7 +1232,7 @@ def my_team_page(request: Request, db: Session = Depends(get_db)):
         next_opponents.append({"fixture":fixture,"opponent":opp,"scout":scout_for(opp)})
     granville_scout = db.scalar(select(ScoutingTeam).where(ScoutingTeam.external_key == "club-fr-granville-w-elite"))
     granville_players = db.scalars(select(ScoutingPlayer).where(ScoutingPlayer.scouting_team_id == granville_scout.id).order_by(ScoutingPlayer.cap_number.nullslast(), ScoutingPlayer.name)).all() if granville_scout else []
-    return render(request, "my_team.html", user=user, team=team, training=training, summary=summary, upcoming=current_fixtures, results=results, next_opponents=next_opponents, granville_scout=granville_scout, granville_players=granville_players)
+    return render(request, "my_team.html", user=user, team=team, training=training, summary=summary, upcoming=current_fixtures, results=results, next_opponents=next_opponents, granville_scout=granville_scout, granville_players=granville_players, season=season, standing=standing, standings_count=standings_count, team_scorers=team_scorers)
 
 @app.get("/scouting", response_class=HTMLResponse)
 def scouting_page(request: Request, kind: str = "club", db: Session = Depends(get_db)):
