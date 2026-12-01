@@ -30,7 +30,7 @@ def _counts(rows: list[dict]) -> dict:
         "exclusions_earned": counter["exclusion_earned"],
         "exclusions_committed": counter["exclusion_committed"],
         "shots_unknown_outcome": counter["shot_unknown"],
-        "efficiency_pct": round(100 * counter["goal"] / shots, 1) if shots and not counter["shot_unknown"] else None,
+        "efficiency_pct": round(100 * counter["goal"] / shots, 1) if shots else None,  # buts / tirs, comme le rapport
         "actions": sum(counter.values()),
     }
 
