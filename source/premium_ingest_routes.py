@@ -36,7 +36,7 @@ def _clean(value: str, length: int = 160):
     return (value or "").strip()[:length]
 
 
-def _resolve_team(db: Session, user: User, team_id: int | None, team_name: str):
+def _resolve_team(db: Session, user: User, team_id: int | None, team_name: str, requested_category: str = ""):
     """Resolve both legacy per-user team ids and the universal catalogue selector.
 
     Catalogue teams are materialised as a private workspace team for the user so
@@ -51,14 +51,19 @@ def _resolve_team(db: Session, user: User, team_id: int | None, team_name: str):
     name = _clean(team_name)
     if not name:
         raise HTTPException(status_code=400, detail="Choose an AquaMetric team or enter a catalogue team name.")
-    existing = db.scalar(select(Team).where(Team.owner_id == user.id, func.lower(Team.name) == name.lower()))
+    wanted = requested_category if requested_category in {"Women", "Men", "Mixed/Other"} else ""
+    query = select(Team).where(Team.owner_id == user.id, func.lower(Team.name) == name.lower())
+    if wanted:
+        # La catégorie choisie dans le formulaire prime (R20) : plus de « Women » par défaut.
+        query = query.where(Team.category == wanted)
+    existing = db.scalar(query)
     if existing:
         return existing
 
     scouting = db.scalar(select(ScoutingTeam).where(func.lower(ScoutingTeam.name) == name.lower()))
     country = scouting.country if scouting else "International"
     division = scouting.competition if scouting else "AquaMetric analysis catalogue"
-    category = scouting.category if scouting and scouting.category else "Women"
+    category = wanted or (scouting.category if scouting and scouting.category else "Women")
     club = db.scalar(select(Club).where(Club.owner_id == user.id, func.lower(Club.name) == name.lower()))
     if not club:
         club = Club(name=name, country=country or "International", division=division or "", category=category, owner_id=user.id)
@@ -161,12 +166,13 @@ def premium_create_match(
     video_url: str = Form(""),
     video_file: UploadFile | None = File(None),
     return_to_report: bool = Form(False),
+    category: str = Form(""),
     db: Session = Depends(get_db),
 ):
     user = _user(request, db)
     from services.guest_ultimate import enforce_new_match_limit, guest_session, upload_byte_limit
     enforce_new_match_limit(request, db, user)
-    team = _resolve_team(db, user, team_id, team_name)
+    team = _resolve_team(db, user, team_id, team_name, category)
     opponent = _clean(opponent)
     if not opponent:
         raise HTTPException(status_code=400, detail="Opponent is required.")
