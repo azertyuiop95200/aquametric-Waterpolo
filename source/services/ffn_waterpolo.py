@@ -624,6 +624,11 @@ def refresh_ffn_source(db: Session, source, fetch: Callable[[str], str] | None =
                                               source_quality="official", **r))
             count += len(scorer_rows)
         db.commit()
+        try:
+            sync_rosters_from_sheets(db, competition, season)
+        except Exception as exc:
+            db.rollback()
+            errors.append(f"effectifs: {str(exc)[:80]}")
     finally:
         if own_fetch and hasattr(fetch, "close"):
             fetch.close()  # type: ignore[attr-defined]
@@ -650,3 +655,87 @@ def refresh_all_ffn(db: Session, force: bool = False) -> list:
     except Exception:
         db.rollback()
     return runs
+
+
+# ---------------------------------------------------------------- rosters from match sheets
+def display_name(raw: str) -> str:
+    """'Veronika LAPINA' → 'Veronika Lapina' (FFN writes surnames in capitals)."""
+    words = []
+    for word in clean_text(raw).split(" "):
+        if word.isupper() and len(word) > 1:
+            word = "-".join(p[:1] + p[1:].lower() for p in word.split("-"))
+        words.append(word)
+    return " ".join(words)
+
+
+def _name_key(raw: str) -> str:
+    return " ".join(sorted(_norm(raw).split()))
+
+
+def sync_rosters_from_sheets(db: Session, competition: str, season: str) -> dict:
+    """Confirm each club's current roster from the official match sheets of the season.
+
+    A player is "confirmed" only when she appears on at least one official sheet of
+    the season. Earlier-season players never seen this season are flagged, not deleted.
+    """
+    from models import ScoutingPlayer, ScoutingTeam
+    from ffn_models import OfficialPlayerMatchStat
+
+    lines = db.scalars(select(OfficialPlayerMatchStat).where(
+        OfficialPlayerMatchStat.competition == competition, OfficialPlayerMatchStat.season == season)).all()
+    by_team: dict[str, dict[str, dict]] = defaultdict(dict)
+    for line in lines:
+        if not line.team_name:
+            continue
+        key = _name_key(line.player_name)
+        p = by_team[line.team_name].setdefault(key, dict(name=line.player_name, caps=defaultdict(int), matches=0,
+                                                         goals=0, pens=0, excl=0))
+        p["matches"] += 1
+        p["goals"] += line.goals
+        p["pens"] += line.penalty_goals
+        p["excl"] += line.exclusions
+        if line.cap_number is not None:
+            p["caps"][line.cap_number] += 1
+    clubs = db.scalars(select(ScoutingTeam).where(ScoutingTeam.team_type == "club")).all()
+    stats = dict(teams=0, confirmed=0, created=0, not_seen=0)
+    level = "N1" if "nationale" in competition.lower() else "Élite"
+    for team_name, players in by_team.items():
+        team = next((t for t in clubs if (t.category or "Women") == "Women" and same_team(t.name, team_name)), None)
+        if not team:
+            team = ScoutingTeam(external_key=f"ffn-wp-team-{_norm(team_name).replace(' ', '-')}"[:250], name=team_name,
+                                team_type="club", category="Women", country="France", competition=competition,
+                                season_label=season, priority=50)
+            db.add(team)
+            db.flush()
+            clubs.append(team)
+        team.roster_status = "current_confirmed_official_sheets"
+        team.season_label = season
+        team.competition = team.competition or competition
+        team.source_note = (f"Effectif {season} confirmé par les feuilles de match officielles FFN ({competition}). "
+                            "Une joueuse n’y figure qu’après être apparue sur au moins une feuille de match.")
+        stats["teams"] += 1
+        existing = db.scalars(select(ScoutingPlayer).where(ScoutingPlayer.scouting_team_id == team.id)).all()
+        index = {_name_key(p.name): p for p in existing}
+        for key, info in players.items():
+            row = index.get(key)
+            if not row:
+                row = ScoutingPlayer(scouting_team_id=team.id, name=display_name(info["name"]), role="Poste à confirmer")
+                db.add(row)
+                stats["created"] += 1
+            cap = max(info["caps"].items(), key=lambda kv: kv[1])[0] if info["caps"] else row.cap_number
+            row.cap_number = cap
+            row.source_season = season
+            row.source_quality = "official_match_sheet"
+            row.current_status = "confirmed_current_season"
+            if cap == 1 or cap == 13:
+                row.role = row.role if row.role and "confirm" not in row.role.lower() else "Gardienne (bonnet n° %d)" % cap
+            row.note = (f"{level} {season} · {info['matches']} feuille{'s' if info['matches'] > 1 else ''} de match · "
+                        f"{info['goals']} but{'s' if info['goals'] > 1 else ''} (dont {info['pens']} sur penalty) · "
+                        f"{info['excl']} exclusion{'s' if info['excl'] > 1 else ''}")
+            stats["confirmed"] += 1
+        for key, row in index.items():
+            if key not in players and row.current_status != "confirmed_current_season":
+                row.current_status = "not_seen_current_season"
+                stats["not_seen"] += 1
+    db.commit()
+    return stats

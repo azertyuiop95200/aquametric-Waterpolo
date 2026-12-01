@@ -21,6 +21,10 @@ def _start(fixture) -> datetime | None:
 
 def fr_date(start_text: str | None, with_time: bool = True) -> str:
     raw = (start_text or "").strip()
+    import re
+    m = re.match(r"(\d{2})/(\d{2})/(\d{4})(?:\s+(\d{2}:\d{2}))?", raw)
+    if m:
+        raw = f"{m.group(3)}-{m.group(2)}-{m.group(1)} {m.group(4) or '00:00'}"
     try:
         dt = datetime.strptime(raw[:16], "%Y-%m-%d %H:%M")
         has_time = dt.hour or dt.minute

@@ -140,3 +140,41 @@ def test_refresh_writes_standings_fixtures_scorers_and_replaces_placeholders():
     metrics = {(t.team_name, t.metric): t.value for t in db.scalars(select(OfficialTeamStat)).all()}
     assert metrics[("Granville Waterpolo", "G")] == 9
     assert metrics[("Granville Waterpolo", "EX20")] == 3
+
+
+def test_rosters_are_confirmed_from_match_sheets():
+    from db import Base
+    import models  # noqa: F401
+    import ffn_models  # noqa: F401
+    import scorer_models  # noqa: F401
+    from models import OfficialDataSource, ScoutingTeam, ScoutingPlayer
+
+    path = Path(tempfile.mkdtemp()) / "roster.db"
+    engine = create_engine(f"sqlite:///{path}", future=True)
+    Base.metadata.create_all(engine)
+    db = sessionmaker(bind=engine, future=True)()
+    old = ScoutingTeam(external_key="club-fr-granville-w-elite", name="Granville Water Polo", category="Women")
+    db.add(old)
+    db.flush()
+    db.add(ScoutingPlayer(scouting_team_id=old.id, name="Veronika Lapina", cap_number=3, current_status="historical"))
+    db.add(ScoutingPlayer(scouting_team_id=old.id, name="Ancienne Joueuse", current_status="historical"))
+    source = OfficialDataSource(**ffn.source_specs()[0])
+    db.add(source)
+    db.commit()
+    pages = {"summary": SUMMARY, "ranking": RANKING, "match/145313700/results": SHEET}
+
+    def fake_fetch(url):
+        for key, html in pages.items():
+            if url.endswith(key):
+                return html
+        raise RuntimeError("404")
+
+    ffn.refresh_ffn_source(db, source, fetch=fake_fetch, now=datetime(2026, 12, 1, 23, 0))
+    players = {p.name: p for p in db.scalars(select(ScoutingPlayer).where(ScoutingPlayer.scouting_team_id == old.id)).all()}
+    assert players["Veronika Lapina"].current_status == "confirmed_current_season"
+    assert players["Veronika Lapina"].cap_number == 7 and "6 buts" in players["Veronika Lapina"].note
+    assert players["Morgane Le Berre"].current_status == "confirmed_current_season"
+    assert players["Ancienne Joueuse"].current_status == "not_seen_current_season"
+    choisy = db.scalar(select(ScoutingTeam).where(ScoutingTeam.name.like("Sporting%")))
+    assert choisy is not None and choisy.roster_status == "current_confirmed_official_sheets"
+    assert ffn.display_name("Morgane LE BERRE") == "Morgane Le Berre"

@@ -57,7 +57,7 @@ EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
 APP_NAME = os.getenv("APP_NAME", "Allenwise")
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "1024"))
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
-AUTO_REFRESH_OFFICIAL_DATA = os.getenv("AUTO_REFRESH_OFFICIAL_DATA", "0") == "1"
+AUTO_REFRESH_OFFICIAL_DATA = os.getenv("AUTO_REFRESH_OFFICIAL_DATA", "1") == "1"
 WEB_DEMO_MODE = os.getenv("WEB_DEMO_MODE", "0") == "1"
 # Guest Ultimate is explicitly opt-in; enabling on validation must NOT make
 # private production accounts or their matches publicly accessible.
@@ -131,6 +131,13 @@ templates = Jinja2Templates(directory=BASE_DIR / "templates")
 from services.team_season import FR_DAYS, FR_STATUS, fr_date, season_view, effective_status
 templates.env.filters["fr_date"] = fr_date
 templates.env.filters["fr_day"] = lambda value: FR_DAYS.get(value, value)
+templates.env.filters["fr_roster"] = lambda value: {
+    "confirmed_current_season": "Confirmée 2026-27", "not_seen_current_season": "Pas encore vue en 2026-27",
+    "current_confirmed_official_sheets": "Effectif confirmé par les feuilles FFN", "historical": "Historique",
+    "historical_pending_refresh": "Historique, à confirmer", "partial_current_event": "Événement en cours, partiel",
+    "match_results_only": "Résultats seulement",
+    "historical_2025_26_pending_2026_27_confirmation": "Effectif 2025-26, en attente de confirmation 2026-27",
+}.get(value or "", (value or "").replace("_", " "))
 templates.env.filters["fr_status"] = lambda value: FR_STATUS.get((value or "").lower(), value)
 
 Base.metadata.create_all(engine)

@@ -42,9 +42,10 @@
 </section>
 
 <section data-panel="roster" class="tab-panel">
- <div class="section-title"><div><span class="eyebrow">SUIVI DE L’EFFECTIF</span><h2>Joueuses de Granville vues en 2025-26</h2></div>{% if granville_scout %}<span class="source-pill">{{ granville_scout.roster_status|replace('_',' ') }}</span>{% endif %}</div>
- <div class="notice">Effectif tiré des feuilles de match FFN 2025-26. Une joueuse ne passe « confirmée » que lorsqu’une feuille de match 2026-27 ou une annonce du club le confirme.</div>
- <div class="roster-table" data-drag-scroll><div class="roster-head"><span>Bonnet</span><span>Joueuse</span><span>Année</span><span>Nat.</span><span>Rôle / statut</span></div>{% for p in granville_players %}<a class="roster-row roster-link" href="/intelligence/player?name={{p.name|urlencode}}"><b>#{{ p.cap_number if p.cap_number is not none else '—' }}</b><strong>{{ p.name }} <small>→ fiche</small></strong><span>{{ p.birth_year or '—' }}</span><span>{{ p.nationality or '—' }}</span><small>{{ p.role }} · {{ p.current_status|replace('_',' ') }}</small></a>{% endfor %}</div>
+ {% set confirmed = granville_players|selectattr('current_status','equalto','confirmed_current_season')|list %}
+ <div class="section-title"><div><span class="eyebrow">EFFECTIF 2026-27</span><h2>{% if confirmed %}{{ confirmed|length }} joueuses confirmées par les feuilles de match{% else %}Joueuses de Granville{% endif %}</h2></div>{% if granville_scout %}<span class="source-pill">{{ granville_scout.roster_status|fr_roster }}</span>{% endif %}</div>
+ <div class="notice">{% if confirmed %}Une joueuse est « confirmée 2026-27 » dès qu’elle figure sur une feuille de match officielle FFN de la saison. Les joueuses de 2025-26 non revues cette saison restent listées à part.{% else %}Effectif tiré des feuilles de match FFN 2025-26, en attente des feuilles 2026-27.{% endif %}</div>
+ <div class="roster-table" data-drag-scroll><div class="roster-head"><span>Bonnet</span><span>Joueuse</span><span>Année</span><span>Nat.</span><span>Saison 2026-27 / statut</span></div>{% for p in (confirmed + (granville_players|rejectattr('current_status','equalto','confirmed_current_season')|list)) %}<a class="roster-row roster-link" href="/intelligence/player?name={{p.name|urlencode}}"><b>#{{ p.cap_number if p.cap_number is not none else '—' }}</b><strong>{{ p.name }} <small>→ fiche</small></strong><span>{{ p.birth_year or '—' }}</span><span>{{ p.nationality or '—' }}</span><small>{% if p.current_status == 'confirmed_current_season' %}{{ p.note }}{% else %}{{ p.role|replace('Role to confirm','Poste à confirmer') }} · {{ p.current_status|fr_roster }}{% endif %}</small></a>{% endfor %}</div>
 </section>
 
 <section data-panel="history" class="tab-panel">
