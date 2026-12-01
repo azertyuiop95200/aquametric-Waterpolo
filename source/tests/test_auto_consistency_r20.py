@@ -1,0 +1,66 @@
+from services.auto_consistency import reconcile
+
+
+def act(second, kind, side, **kw):
+    base = dict(second=second, event_type=kind, side=side, cap_number=None, confidence=.9, counted=True,
+                evidence="geste visible", team_evidence=kw.pop("team_evidence", "bonnet blanc vers la cage"),
+                cap_colour=kw.pop("cap_colour", "unknown"), segment_index=0)
+    base.update(kw)
+    return base
+
+
+SEG = [{"index": i, "start": i * 60.0, "end": (i + 1) * 60.0, "state": "in_play",
+        "team_cap_colour": "white", "opponent_cap_colour": "blue"} for i in range(10)]
+
+
+def counted(rows, kind, side=None):
+    return [a for a in rows if a["counted"] and a["event_type"] == kind and (side is None or a["side"] == side)]
+
+
+def test_scoreboard_adds_missing_goal_attributes_unknown_and_rejects_extra():
+    actions = [act(50, "goal", "for"), act(130, "goal", "unknown"), act(200, "goal", "for")]
+    readings = [{"second": 60, "team_score": 1, "opponent_score": 0},
+                {"second": 140, "team_score": 1, "opponent_score": 1},
+                {"second": 290, "team_score": 1, "opponent_score": 2},
+                {"second": 300, "team_score": 1, "opponent_score": 2}]
+    rows, st = reconcile(actions, SEG, readings)
+    assert len(counted(rows, "goal", "for")) == 1          # but à 200 s non confirmé (score resté à 1)
+    assert len(counted(rows, "goal", "against")) == 2      # 130 s attribué + 1 ajouté
+    assert st["buts_attribues_score"] == 1 and st["buts_ajoutes_score"] == 1 and st["buts_ecartes_score"] == 1
+    assert st["score_final_lu"] == {"for": 1, "against": 2}
+
+
+def test_saved_shot_followed_by_goal_is_one_shot_and_save_is_cancelled():
+    rows, st = reconcile([act(10, "shot_on_target", "against"), act(11, "save", "for"), act(12, "goal", "against")], SEG, [])
+    assert not counted(rows, "shot_on_target") and not counted(rows, "save")
+    assert st["doublons_tir"] == 1 and st["arrets_contredits"] == 1
+
+
+def test_penalty_and_exclusion_inferred_and_dead_time_dropped():
+    seg = [dict(SEG[0], state="pre_match")] + SEG[1:]
+    rows, st = reconcile([act(20, "shot_off_target", "for"), act(70, "goal", "for", shot_type="penalty"),
+                          act(130, "power_play_start", "against")], seg, [])
+    assert not counted(rows, "shot_off_target")
+    assert len(counted(rows, "penalty_earned", "for")) == 1
+    assert len(counted(rows, "exclusion_earned", "against")) == 1
+
+
+def test_colour_assigns_unknown_and_period_from_scoreboard():
+    actions = [act(s, "pass_complete", "for", cap_colour="white") for s in (5, 6, 7)]
+    actions.append(act(70, "turnover", "unknown", cap_colour="blue", team_evidence=""))
+    actions.append(act(80, "turnover", "for", cap_colour="blue", team_evidence="tableau de score"))
+    rows, st = reconcile(actions, SEG, [{"second": 60, "period": 2, "game_clock_seconds": 400}])
+    assert [a["side"] for a in rows if a["event_type"] == "turnover"] == ["against", "against"]
+    assert next(a for a in rows if a["second"] == 80)["period"] == 2
+    assert next(a for a in rows if a["second"] == 80)["game_clock_seconds"] == 380
+
+
+def test_tolerant_parser_keeps_scoreboard_state_and_colours():
+    from services.video_action_schema import parse_segment_observation
+    text = ('{"scene":"water_polo","state":"in_play","team_cap_colour":"white","opponent_cap_colour":"weird",'
+            '"scoreboard":[{"second":3,"team_score":"2","opponent_score":5,"period":1},{"second":"x"}],'
+            '"actions":[{"second":4,"event_type":"goal","side":"for","confidence":0.9,"evidence":"tir au fond des filets",'
+            '"team_evidence":"bonnet blanc","shot_type":"penalty","cap_colour":"white","extra":1}],"summary":"ok"}')
+    obs, dropped = parse_segment_observation(text)
+    assert obs["state"] == "in_play" and obs["team_cap_colour"] == "white" and obs["opponent_cap_colour"] == "unknown"
+    assert obs["scoreboard"][0]["opponent_score"] == 5 and obs["actions"][0]["shot_type"] == "penalty"

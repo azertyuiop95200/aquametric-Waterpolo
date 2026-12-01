@@ -45,7 +45,7 @@ class ActionObservation(ObservationModel):
     event_type: ActionType
     side: Side
     cap_number: int | None = Field(default=None, ge=1, le=30)
-    cap_colour: Literal["white","blue","red","black","other","unknown"] = "unknown"
+    cap_colour: Literal["white","blue","red","black","yellow","green","other","unknown"] = "unknown"
     confidence: float = Field(ge=0, le=1)
     evidence: str = Field(min_length=12, max_length=700)
     cap_colour_evidence: str = Field(default="", max_length=300)
@@ -147,8 +147,26 @@ class Observability(ObservationModel):
     reason: str = Field(min_length=3, max_length=400)
 
 
+class ScoreReading(ObservationModel):
+    """Lecture du tableau de score incrusté ou filmé (R20). Sert à recaler les buts."""
+    second: float = Field(ge=0)
+    team_score: int | None = Field(default=None, ge=0, le=60)
+    opponent_score: int | None = Field(default=None, ge=0, le=60)
+    period: int | None = Field(default=None, ge=1, le=8)
+    game_clock_seconds: float | None = Field(default=None, ge=0, le=600)
+    evidence: str = Field(default="", max_length=300)
+
+
+CapColour = Literal["white", "blue", "red", "black", "yellow", "green", "other", "unknown"]
+
+
 class SegmentObservation(ObservationModel):
     scene: Literal["water_polo", "mixed", "not_water_polo", "unreadable"]
+    state: Literal["in_play", "break", "pre_match", "post_match", "mixed", "unknown"] = "unknown"
+    team_cap_colour: CapColour = "unknown"
+    opponent_cap_colour: CapColour = "unknown"
+    colour_evidence: str = Field(default="", max_length=300)
+    scoreboard: list[ScoreReading] = Field(default_factory=list, max_length=30)
     actions: list[ActionObservation] = Field(max_length=240)
     ball_control: list[BallControlObservation] = Field(default_factory=list, max_length=240)
     lineups: list[LineupObservation] = Field(default_factory=list,max_length=120)
@@ -156,8 +174,36 @@ class SegmentObservation(ObservationModel):
     summary: str = Field(max_length=1400)
 
 
+PRIORITY_CHECKLIST = """LISTE DE CONTRÔLE OBLIGATOIRE (à faire pour CHAQUE séquence, avant tout le reste) :
+1. scoreboard : relis le tableau de score à chaque fois qu'il est lisible (au moins toutes les 15 s
+   et juste après chaque but) : team_score = score de l'équipe suivie, opponent_score = adversaire,
+   period (quart-temps 1-4, 5+ prolongation/tirs au but) et game_clock_seconds (chrono de période
+   en secondes) seulement s'ils sont affichés. Ne confonds pas avec le chrono de possession (30/28 s).
+2. state : in_play si le jeu se déroule, break pour une pause entre quarts, mi-temps, temps mort
+   long ou publicité, pre_match avant le premier engagement, post_match après le coup de sifflet
+   final, mixed si la séquence contient les deux.
+3. team_cap_colour / opponent_cap_colour : couleur des bonnets des joueuses de champ de chaque
+   équipe (pas la gardienne, souvent rouge), justifiée dans colour_evidence par le score, le
+   banc, la présentation ou le sens d'attaque. Pour chaque action, side se justifie par la couleur
+   du bonnet de l'acteur et/ou le but attaqué, JAMAIS par la seule présence du tableau de score.
+4. Penalty 5 m (penalty_earned / penalty_committed puis le tir avec shot_type="penalty" et
+   zone="penalty") : coup de sifflet, arbitre bras tendu vers la ligne des 5 m, UNE tireuse seule
+   face à la gardienne sur la ligne de but, les autres joueuses écartées derrière les 5 m, tir
+   après un second coup de sifflet.
+5. Exclusion (exclusion_committed pour l'équipe sanctionnée, exclusion_earned pour l'autre) :
+   coup de sifflet, geste de l'arbitre (bras vers la zone de rentrée), joueuse qui nage vers le
+   coin de rentrée de son banc, puis jeu à 6 contre 5 (power_play_start / penalty_kill_start).
+6. Faute ordinaire (foul), perte de balle (turnover), interception, contre (block), relance de la
+   gardienne, début de contre-attaque, passes : décris-les dès qu'ils sont visibles, même au
+   milieu du bassin. Une séquence de 60 s de jeu contient en général plusieurs passes et au
+   moins une possession par équipe.
+7. Tous les textes (evidence, team_evidence, summary…) sont rédigés en français.
+
+"""
+
+
 def extraction_prompt(team: str, opponent: str) -> str:
-    return f"""Analyse cette séquence de water-polo en français. Équipe suivie: {team!r}.
+    return PRIORITY_CHECKLIST + f"""Analyse cette séquence de water-polo en français. Équipe suivie: {team!r}.
 Adversaire: {opponent!r}. La vidéo est remise à vitesse normale, commence à 0 et constitue
 une séquence d'un match plus long. Examine toute la séquence chronologiquement, pour les
 deux équipes. Retourne chaque action sportive réellement visible, pas seulement les buts.
@@ -208,7 +254,10 @@ COMPACT_FORMAT = (
     '{"scene":"water_polo|mixed|not_water_polo|unreadable","actions":[{"second":12.5,'
     '"event_type":"goal","side":"for|against|unknown","cap_number":null,"confidence":0.8,'
     '"evidence":"description visible du geste et de l issue","team_evidence":"indice visible de l equipe",'
-    '"phase":"unknown","zone":"unknown","is_replay":false}],"observability":[],"summary":"résumé court"}. '
+    '"phase":"unknown","zone":"unknown","shot_type":"unknown","cap_colour":"unknown","is_replay":false}],'
+    '"state":"in_play|break|pre_match|post_match|mixed|unknown","team_cap_colour":"white","opponent_cap_colour":"blue",'
+    '"colour_evidence":"indice","scoreboard":[{"second":30,"team_score":2,"opponent_score":5,"period":1,'
+    '"game_clock_seconds":312,"evidence":"tableau en haut à gauche"}],"observability":[],"summary":"résumé court"}. '
     "Champs facultatifs autorisés : ceux décrits plus haut. Utilise exactement les valeurs listées."
 )
 
@@ -248,7 +297,7 @@ def _repair(model_cls, item: dict):
                     data[key] = "unknown"; fixed = True
                 elif kind == "string_too_long" and isinstance(data.get(key), str):
                     data[key] = data[key][: int(err["ctx"]["max_length"])]; fixed = True
-                elif kind in ("int_parsing", "int_from_float", "greater_than_equal", "less_than_equal") and key in ("cap_number", "receiver_cap_number", "period"):
+                elif kind in ("int_parsing", "int_from_float", "greater_than_equal", "less_than_equal") and key in ("cap_number", "receiver_cap_number", "period", "team_score", "opponent_score"):
                     data[key] = None; fixed = True
                 elif kind in ("float_parsing",) and key in ("game_clock_seconds", "shot_clock_seconds"):
                     data[key] = None; fixed = True
@@ -289,4 +338,17 @@ def parse_segment_observation(text: str) -> tuple[dict, int]:
         dropped += len(out["actions"]); out["actions"] = []
     out["scene"] = scene
     out["summary"] = str(raw.get("summary") or "")[:1400]
+    readings = []
+    for it in raw.get("scoreboard") or [] if isinstance(raw.get("scoreboard"), list) else []:
+        r = _repair(ScoreReading, it)
+        if r is None and isinstance(it, dict):
+            r = _repair(ScoreReading, {k: (None if k in ("team_score", "opponent_score", "period", "game_clock_seconds") and not isinstance(v, (int, float)) else v) for k, v in it.items()})
+        if r is not None:
+            readings.append(r)
+    out["scoreboard"] = readings[:30]
+    for key, allowed in (("state", ("in_play", "break", "pre_match", "post_match", "mixed")),
+                         ("team_cap_colour", ("white", "blue", "red", "black", "yellow", "green", "other")),
+                         ("opponent_cap_colour", ("white", "blue", "red", "black", "yellow", "green", "other"))):
+        out[key] = raw.get(key) if raw.get(key) in allowed else "unknown"
+    out["colour_evidence"] = str(raw.get("colour_evidence") or "")[:300]
     return SegmentObservation.model_validate(out).model_dump(), dropped

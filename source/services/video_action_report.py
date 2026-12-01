@@ -226,10 +226,18 @@ def action_report(db, match, *, run=None):
     from analytics.auto_bridge import infer_sides
     rows, inferred_sides = infer_sides(rows)
     result["sides_inferred"] = inferred_sides
+    # R20 : recalage sur le tableau de score, temps morts, couleurs, doublons, sanctions.
+    from services.auto_consistency import reconcile
+    seg_info = [{"index": seg["index"], "start": seg["start"], "end": seg["end"],
+                 **{k: (seg.get("result") or {}).get(k, "unknown") for k in ("state", "team_cap_colour", "opponent_cap_colour")}}
+                for seg in segments if seg.get("status") == "complete"]
+    readings = [r for seg in segments if seg.get("status") == "complete"
+                for r in (seg.get("result") or {}).get("scoreboard", []) or []]
+    rows, result["consistency"] = reconcile(rows, seg_info, readings)
     for action in rows:
         identity = [run.id, action["segment_index"], action["second"], action["event_type"], action["side"], action["cap_number"]]
         action["key"] = hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:24]
-        action["label"] = EVENT_LABELS[action["event_type"]]
+        action["label"] = EVENT_LABELS[action["event_type"]] + (" (déduit)" if action.get("derived") else "")
         action["identity"] = f"Bonnet {action['cap_number']}" if action["cap_number"] else "Bonnet indéterminé"
         action["clip_url"] = f"/matches/{match.id}/analysis/actions/{run.id}/{action['key']}/clip"
     counted = [a for a in rows if a["counted"]]

@@ -117,7 +117,11 @@ def coverage(events, tracking=False, tracked_shots=0):
         'situations': any(e['type'] in ('tir', 'possession') and e['situation'] != 'jeu_place' for e in events),
         'entree': c['entree'] > 0, 'tracking': bool(tracking), 'alternatives': bool(tracking and tracked_shots),
     }
-    partial = {'arret_or_relance': c['relance'] == 0, 'tir': loc < c['tir'], 'alternatives': False}
+    # Volume minimal avant d'annoncer une famille « mesurée » (sinon : partiel).
+    partial = {'arret_or_relance': c['relance'] == 0, 'tir': loc < c['tir'], 'alternatives': False,
+               'passe': c['passe'] < 20, 'possession': c['possession'] < 10,
+               'defense': c['interception'] + c['contre'] + c['duel'] < 5,
+               'faute_excl': c['exclusion'] + c['penalty_concede'] + c['faute'] < 3}
     rows = []
     for name, key, need in FAMILIES:
         if not have[key]:

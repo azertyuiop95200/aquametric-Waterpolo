@@ -6,7 +6,8 @@ Les positions de tir proviennent de la zone déclarée (approximation signalée 
 """
 from collections import Counter
 
-SHOT = {'goal': 'but', 'shot_on_target': 'arret', 'shot_off_target': 'hors_cadre', 'shot_blocked': 'contre'}
+SHOT = {'goal': 'but', 'shot_on_target': 'arret', 'shot_off_target': 'hors_cadre', 'shot_blocked': 'contre',
+        'shot_unknown': 'inconnue'}
 SIMPLE = {'turnover': ('perte', ''), 'interception': ('interception', ''), 'block': ('contre', ''),
           'duel_won': ('duel', 'gagne'), 'duel_lost': ('duel', 'perdu'), 'foul': ('faute', ''),
           'exclusion_committed': ('exclusion', ''), 'penalty_committed': ('penalty_concede', ''),
@@ -125,7 +126,7 @@ def observations_to_rows(events):
         base = dict(periode=period, chrono=chrono, equipe=team, joueur=cap, video_s=e.get('second', ''),
                     situation='', note=(e.get('evidence') or '')[:160])
         if kind in SHOT:
-            sit = 'penalty' if e.get('shot_type') == 'penalty' or e.get('zone') == 'penalty' else PHASE.get(e.get('phase'), 'jeu_place')
+            sit = 'penalty' if e.get('shot_type') == 'penalty' or e.get('zone') == 'penalty' else PHASE.get(e.get('phase'), 'indeterminee')
             xy = ZONE_XY.get(e.get('zone'))
             if xy:
                 stats['tirs_zone_estimee'] += 1
@@ -143,7 +144,7 @@ def observations_to_rows(events):
             other = 'B' if team == 'A' else 'A'
             rows.append(dict(base, equipe=other, joueur='', joueur2=cap, type=EARNED[kind], issue=''))
         elif kind == 'possession_start':
-            row = dict(base, type='possession', issue='', situation=PHASE.get(e.get('phase'), 'jeu_place'))
+            row = dict(base, type='possession', issue='', situation=PHASE.get(e.get('phase'), 'indeterminee'))
             rows.append(row)
             open_poss[team] = row
         elif kind == 'possession_end':

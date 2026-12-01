@@ -201,7 +201,7 @@ def loss_context_report(events):
 def _counter_rows(counter, labels, denominator=None):
     denominator = denominator if denominator is not None else sum(counter.values())
     return [
-        {"key": key, "label": labels.get(key, key.replace("_", " ").title()), "count": count, "share": _pct(count, denominator)}
+        {"key": key, "label": labels.get(key, "Non renseigné" if key == "unknown" else key.replace("_", " ").capitalize()), "count": count, "share": _pct(count, denominator)}
         for key, count in counter.most_common()
     ]
 
@@ -233,7 +233,7 @@ def shot_profile(events):
             basic = _basic(seq)
             out.append({
                 "key": key,
-                "label": labels.get(key, key.replace("_", " ").title()),
+                "label": labels.get(key, "Non renseigné" if key == "unknown" else key.replace("_", " ").capitalize()),
                 "shots": basic["shots"],
                 "goals": basic["goals"],
                 "on_target": basic["shots_on_target"],
@@ -278,7 +278,7 @@ def pass_profile(events):
             basic = _basic(seq)
             out.append({
                 "key": key,
-                "label": labels.get(key, key.replace("_", " ").title()),
+                "label": labels.get(key, "Non renseigné" if key == "unknown" else key.replace("_", " ").capitalize()),
                 "attempts": basic["pass_attempts"],
                 "completed": basic["passes_completed"],
                 "failed": basic["passes_failed"],
