@@ -114,8 +114,10 @@ def _basic(events):
         "shots_off_target": c["shot_off_target"],
         "shots_blocked": c["shot_blocked"],
         "shots_unknown_outcome": c["shot_unknown"],
-        "shot_accuracy_pct": _pct(on_target, shots) if not c["shot_unknown"] else None,
-        "scoring_efficiency_pct": _pct(c["goal"], shots) if not c["shot_unknown"] else None,
+        # Cadrage calculé sur les tirs dont l'issue est connue ; un seul tir à issue inconnue ne
+        # doit pas effacer l'indicateur. L'efficacité garde tous les tirs au dénominateur.
+        "shot_accuracy_pct": _pct(on_target, shots - c["shot_unknown"]) if shots - c["shot_unknown"] > 0 else None,
+        "scoring_efficiency_pct": _pct(c["goal"], shots) if shots else None,
         "passes_completed": passes_ok,
         "passes_failed": passes_bad,
         "pass_attempts": pass_attempts,

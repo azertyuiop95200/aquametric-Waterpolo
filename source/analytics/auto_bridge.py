@@ -35,8 +35,76 @@ def _clock(e, part, multi_part):
     return period, f'{int(gc // 60)}:{int(gc % 60):02d}'
 
 
+SHOT_KINDS = {'goal', 'shot_on_target', 'shot_off_target', 'shot_blocked', 'shot_unknown'}
+
+
+def _other_side(side):
+    return {'for': 'against', 'against': 'for'}.get(side)
+
+
+def infer_sides(events):
+    """Équipe déduite des règles du jeu, jamais de la couleur des bonnets (instable d'une
+    séquence à l'autre dans les réponses du modèle) :
+    - un arrêt de l'équipe X à moins de 2 s d'un tir -> le tir est de l'autre équipe (et réciproquement) ;
+    - après un but, l'équipe qui l'a encaissé relance : début de possession de X dans les 20 s
+      -> but de l'autre équipe.
+    Renvoie (événements, nombre d'attributions déduites)."""
+    ev = sorted((dict(e) for e in events), key=lambda e: (e.get('video_part', 1), float(e.get('second', 0) or 0)))
+    inferred = 0
+    for i, e in enumerate(ev):
+        if e.get('side') in ('for', 'against') or not e.get('counted'):
+            continue
+        t, part, kind = float(e.get('second', 0) or 0), e.get('video_part', 1), e.get('event_type')
+        near = [o for o in ev if o is not e and o.get('video_part', 1) == part and o.get('counted')
+                and o.get('side') in ('for', 'against')]
+        guess = None
+        if kind in ('shot_on_target', 'shot_unknown', 'goal'):
+            saves = [o for o in near if o.get('event_type') == 'save' and abs(float(o['second']) - t) <= 2.0]
+            if saves and kind != 'goal':
+                guess = _other_side(saves[0]['side'])
+            if guess is None and kind == 'goal':
+                restarts = [o for o in near if o.get('event_type') == 'possession_start' and 0 < float(o['second']) - t <= 20]
+                if restarts:
+                    guess = _other_side(min(restarts, key=lambda o: float(o['second']))['side'])
+        elif kind == 'save':
+            shots = [o for o in near if o.get('event_type') in SHOT_KINDS and o.get('event_type') != 'goal'
+                     and abs(float(o['second']) - t) <= 2.0]  # un but n'est jamais arrêté
+            if shots:
+                guess = _other_side(shots[0]['side'])
+        if guess:
+            e['side'] = guess
+            e['side_inferred'] = True
+            inferred += 1
+    return ev, inferred
+
+
+def dedupe(events):
+    """Même équipe, même joueuse, à moins de 1,5 s : un but annule le tir cadré/arrêté
+    concurrent ; deux observations identiques n'en font qu'une. Renvoie (événements, retirés)."""
+    ev = sorted(events, key=lambda e: (e.get('video_part', 1), float(e.get('second', 0) or 0)))
+    drop = set()
+    for i, e in enumerate(ev):
+        if not e.get('counted') or id(e) in drop:
+            continue
+        for o in ev[i + 1:]:
+            if o.get('video_part', 1) != e.get('video_part', 1) or float(o['second']) - float(e['second']) > 1.5:
+                break
+            if not o.get('counted') or o.get('side') != e.get('side'):
+                continue
+            same_actor = (o.get('cap_number') or None) == (e.get('cap_number') or None)
+            kinds = {e.get('event_type'), o.get('event_type')}
+            if o.get('event_type') == e.get('event_type') and same_actor:
+                drop.add(id(o))
+            elif 'goal' in kinds and kinds & {'shot_on_target', 'shot_unknown'} and same_actor:
+                drop.add(id(e) if e.get('event_type') != 'goal' else id(o))
+    kept = [e for e in ev if id(e) not in drop]
+    return kept, len(ev) - len(kept)
+
+
 def observations_to_rows(events):
     """events : observations `counted` du moteur d'actions, avec `video_part` (1..n)."""
+    events, removed = dedupe(events)
+    events, inferred = infer_sides(events)
     parts = {e.get('video_part', 1) for e in events}
     multi = len(parts) > 1
     rows, stats = [], Counter()
@@ -89,4 +157,7 @@ def observations_to_rows(events):
             r['issue'] = 'fin_periode'
             stats['possessions_sans_fin'] += 1
     stats['retenues'] = len(rows)
+    stats['doublons_retires'] = removed
+    stats['equipe_deduite'] = inferred
+    stats['periodes_fiables'] = sum(1 for e in events if e.get('period') or e.get('game_clock_seconds') is not None) >= 0.5 * max(1, len(rows))
     return rows, dict(stats)

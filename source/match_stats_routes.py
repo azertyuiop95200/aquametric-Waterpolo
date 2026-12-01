@@ -148,15 +148,20 @@ def stats_report(match_id: int, request: Request, source: str = "", db: Session 
     coding = _coding(db, match.id)
     a, b = _names(match, coding)
     banner = None
+    timeline = "match"
     auto = _auto_events(db, match) if source != "codage" else []
     if auto and (source == "auto" or not (coding and coding.event_count)):
         from analytics.auto_bridge import observations_to_rows
         rows, st = observations_to_rows(auto)
         text, category = rows_to_csv(rows), (coding.category if coding else "femmes")
+        timeline = "match" if st.get("periodes_fiables") else "video"
         banner = (f"Statistiques produites automatiquement par l'analyse vidéo : {st.get('retenues', 0)} actions retenues "
                   f"(confiance ≥ 65 %), {st.get('equipe_inconnue', 0)} non attribuées à une équipe, "
-                  f"{st.get('non_retenues', 0)} écartées. Chrono estimé pour {st.get('chrono_estime', 0)} actions ; "
-                  f"position des tirs déduite de la zone déclarée. Corrigez ou complétez dans « Coder le match ».")
+                  f"{st.get('non_retenues', 0)} écartées, {st.get('doublons_retires', 0)} doublons retirés, "
+                  f"{st.get('equipe_deduite', 0)} équipes déduites des règles du jeu (arrêt/tir, relance après but). "
+                  + ("Chronologie selon le chrono lu. " if timeline == "match" else
+                     "Chrono rarement lisible : chronologie en temps vidéo, dynamique par tranches de 10 min. ")
+                  + "Position des tirs déduite de la zone déclarée. Corrigez ou complétez dans « Coder le match ».")
     elif coding and coding.event_count:
         text, category = coding.csv_text, coding.category
     else:
@@ -168,7 +173,7 @@ def stats_report(match_id: int, request: Request, source: str = "", db: Session 
                   "Ouvrez « Coder le match » pour un rapport complet.")
     html, errors = generate_report(text, team_names=(a, b), categorie=category,
                                    meta={"competition": match.competition or "", "date": match.match_date or ""},
-                                   banner=banner, title=f"{a} – {b} · statistiques")
+                                   banner=banner, title=f"{a} – {b} · statistiques", timeline=timeline)
     nav = (f'<div style="font:14px system-ui;padding:10px 28px;display:flex;gap:16px;flex-wrap:wrap">'
            f'<a href="/matches/{match.id}">← Retour au match</a><a href="/matches/{match.id}/codage">Coder le match</a>'
            f'<a href="/matches/{match.id}/statistiques?source=auto">Source : analyse vidéo automatique</a>'

@@ -14,11 +14,20 @@ from analytics.pool import Pool
 
 
 def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categorie='femmes', meta=None,
-                    tracking=None, banner=None, title='Rapport de match'):
+                    tracking=None, banner=None, title='Rapport de match', timeline='match'):
     """Point d'entrée unique, utilisable depuis la route web (Flask/FastAPI) : renvoie (html, erreurs)."""
     pool = Pool.for_category(categorie)
     rows, errors = ev.load_events(csv_text)
+    if timeline == 'video':
+        # Périodes non lues par le modèle : on n'invente pas de périodes. La chronologie suit le
+        # temps de la vidéo et la dynamique est découpée en tranches de 10 min de vidéo.
+        for e in rows:
+            if e.get('video_s') is not None:
+                e['t'] = float(e['video_s'])
+                e['periode'] = 1 + int(float(e['video_s']) // 600)
+        rows.sort(key=lambda e: (e['t'], e['type'] != 'possession'))
     S = ev.compute(rows, pool, {'A': team_names[0], 'B': team_names[1]})
+    S['mode_temps'] = timeline
     kw = {}
     if tracking:
         kw = dict(spatial=spatial.summarize_frames(tracking['frames'], pool, tracking['attack']),

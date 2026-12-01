@@ -261,3 +261,42 @@ def test_automatic_video_observations_feed_the_report():
     assert A["passes"]["reussies"] == 1 and A["arrets"] == 1
     assert B["exclusions_commises"] == 1 and S["joueuses"][("A", "4")]["excl_provoquees"] == 1
     assert "1 – 0" in html
+
+
+# --- R18 : qualité de l'analyse automatique (cas tirés du match GWP - Marseille) -------
+
+def _obs(t, kind, side="unknown", cap=None, **kw):
+    return dict(second=t, event_type=kind, side=side, cap_number=cap, counted=True, confidence=.9, **kw)
+
+
+def test_side_inferred_from_game_rules_and_duplicates_removed():
+    from analytics.auto_bridge import observations_to_rows
+    obs = [
+        _obs(577.0, "shot_on_target"), _obs(577.5, "save", "for"),                    # arrêt Granville -> tir Marseille
+        _obs(1024.5, "shot_on_target", "against"), _obs(1025.0, "save"),              # tir Marseille -> arrêt Granville
+        _obs(1050.5, "goal"), _obs(1060.0, "possession_start", "for"),                # relance Granville -> but Marseille
+        _obs(2922.4, "shot_on_target", "for"), _obs(2922.8, "goal", "for"),           # tir + but même seconde -> un but
+        _obs(3000.0, "goal", "for"), _obs(3000.5, "goal", "for"),                     # doublon exact
+    ]
+    rows, st = observations_to_rows(obs)
+    assert st["equipe_deduite"] == 3 and st["doublons_retires"] == 2 and st.get("equipe_inconnue", 0) == 0
+    shots = [r for r in rows if r["type"] == "tir"]
+    assert sum(r["issue"] == "but" and r["equipe"] == "A" for r in shots) == 2
+    assert sum(r["issue"] == "but" and r["equipe"] == "B" for r in shots) == 1
+    assert not st["periodes_fiables"]
+
+
+def test_video_timeline_mode_when_periods_unknown():
+    from analytics.app_bridge import rows_to_csv
+    from analytics.auto_bridge import observations_to_rows
+    rows, _ = observations_to_rows([_obs(393.5, "goal", "against"), _obs(1716.8, "goal", "for"), _obs(3755.1, "goal", "against")])
+    html, err = generate_report(rows_to_csv(rows), team_names=("Granville", "Marseille"), timeline="video")
+    assert err == [] and "Dynamique par tranche de 10 min de vidéo" in html and "60-70 min" in html and "1 – 2" in html
+
+
+def test_save_next_to_a_goal_keeps_unknown_side():
+    from analytics.auto_bridge import infer_sides
+    rows = [{'event_type': 'goal', 'second': 40, 'side': 'against'},
+            {'event_type': 'save', 'second': 41, 'side': 'unknown'}]
+    rows, n = infer_sides(rows)
+    assert n == 0 and rows[1]['side'] == 'unknown'
