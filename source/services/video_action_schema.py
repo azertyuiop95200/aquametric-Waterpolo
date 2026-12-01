@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-VERSION = "video-actions-v3-lineups"
+VERSION = "video-actions-v4-score-discipline"
 
 EVENT_LABELS = {
     "goal": "But", "shot_on_target": "Tir cadré arrêté", "shot_off_target": "Tir non cadré",
@@ -199,6 +199,30 @@ PRIORITY_CHECKLIST = """LISTE DE CONTRÔLE OBLIGATOIRE (à faire pour CHAQUE sé
    moins une possession par équipe.
 7. Tous les textes (evidence, team_evidence, summary…) sont rédigés en français.
 
+"""
+
+
+DISCIPLINE_TYPES = {"foul", "exclusion_earned", "exclusion_committed", "penalty_earned", "penalty_committed",
+                    "power_play_start", "penalty_kill_start", "goal", "shot_on_target", "shot_off_target",
+                    "shot_blocked", "shot_unknown"}
+
+
+def discipline_prompt(team: str, opponent: str) -> str:
+    """Seconde passe ciblée (R20) : le modèle léger rate presque toutes les sanctions quand il
+    doit tout décrire à la fois. Ici il ne cherche que les coups de sifflet et leurs suites."""
+    return f"""Tu es l'arbitre vidéo d'un match de water-polo. Équipe suivie : {team!r}. Adversaire : {opponent!r}.
+Regarde TOUTE la séquence et liste UNIQUEMENT les décisions arbitrales et leurs conséquences :
+- exclusion_committed (équipe sanctionnée) ET exclusion_earned (autre équipe) pour chaque exclusion :
+  coup de sifflet, arbitre qui montre le coin de rentrée, joueuse qui nage vers la zone de rentrée
+  près de son banc, puis attaque à 6 contre 5 (ajoute power_play_start pour l'équipe à 6).
+- penalty_committed ET penalty_earned pour chaque penalty 5 m : arbitre bras tendu vers la ligne
+  des 5 m, tireuse seule face à la gardienne, joueuses écartées ; puis le tir avec shot_type="penalty",
+  zone="penalty" (goal, shot_on_target, shot_off_target ou shot_blocked selon l'issue).
+- foul pour chaque faute ordinaire sifflée (coup franc), side = équipe fautive.
+side se justifie dans team_evidence par la couleur du bonnet ou le but attaqué, jamais par le seul
+tableau de score. Renseigne aussi scoreboard (score lu, période, chrono) et state comme d'habitude.
+Ne crée rien sans geste arbitral ou situation visible. Textes en français.
+Types autorisés : {', '.join(sorted(DISCIPLINE_TYPES))}.
 """
 
 

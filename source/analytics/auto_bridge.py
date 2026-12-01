@@ -141,6 +141,11 @@ def observations_to_rows(events):
             t, issue = SIMPLE[kind]
             rows.append(dict(base, type=t, issue=issue))
         elif kind in EARNED:
+            # Même décision déjà enregistrée côté fautif : une seule ligne.
+            committed = kind.replace('earned', 'committed')
+            if any(o.get('counted') and o.get('event_type') == committed and o.get('side') == _other_side(side)
+                   and abs(float(o.get('second', 0)) - float(e.get('second', 0))) <= 8 for o in events):
+                continue
             other = 'B' if team == 'A' else 'A'
             rows.append(dict(base, equipe=other, joueur='', joueur2=cap, type=EARNED[kind], issue=''))
         elif kind == 'possession_start':

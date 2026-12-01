@@ -254,6 +254,8 @@ def action_report(db, match, *, run=None):
         result["unassigned"]["basic"].setdefault(key, None)
     groups = defaultdict(list)
     for action in counted:
+        if action.get("derived"):
+            continue   # déduit (score, sanction miroir) : fait d'équipe, pas action individuelle
         groups[(action["side"], action["cap_number"])].append(action)
     for (side, number), actions in sorted(groups.items(), key=lambda item: (item[0][0], item[0][1] or 0)):
         result["players"].append({"side": side, "cap_number": number,

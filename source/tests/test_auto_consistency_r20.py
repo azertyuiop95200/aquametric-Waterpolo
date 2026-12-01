@@ -64,3 +64,32 @@ def test_tolerant_parser_keeps_scoreboard_state_and_colours():
     obs, dropped = parse_segment_observation(text)
     assert obs["state"] == "in_play" and obs["team_cap_colour"] == "white" and obs["opponent_cap_colour"] == "unknown"
     assert obs["scoreboard"][0]["opponent_score"] == 5 and obs["actions"][0]["shot_type"] == "penalty"
+
+
+def test_swapped_end_screen_reading_does_not_create_phantom_goals():
+    goals = [act(30 * k, "goal", "for") for k in range(1, 10)] + [act(30 * k + 5, "goal", "against") for k in range(1, 26)]
+    readings = [{"second": 30 * k + 2, "team_score": min(k, 9), "opponent_score": k} for k in range(1, 26)]
+    readings += [{"second": 800, "team_score": 25, "opponent_score": 9}, {"second": 820, "team_score": 25, "opponent_score": 9}]
+    rows, st = reconcile(goals, SEG + [dict(SEG[0], index=20, start=600.0, end=900.0)], readings)
+    assert st["score_final_lu"] == {"for": 9, "against": 25}
+    assert st.get("buts_ajoutes_score", 0) == 0 and st["lectures_inversees"] == 2
+    assert len(counted(rows, "goal", "for")) == 9
+
+
+def test_sanction_mirror_and_discipline_duplicates():
+    rows, st = reconcile([act(100, "exclusion_committed", "for"), act(104, "exclusion_committed", "for"),
+                          act(300, "penalty_earned", "against"), act(310, "goal", "against", shot_type="penalty"),
+                          act(311, "goal", "against")], SEG, [])
+    assert len(counted(rows, "exclusion_committed", "for")) == 1 and len(counted(rows, "exclusion_earned", "against")) == 1
+    assert len(counted(rows, "penalty_committed", "for")) == 1
+    assert len(counted(rows, "goal", "against")) == 1
+    assert counted(rows, "goal", "against")[0]["shot_type"] == "penalty"
+
+
+def test_discipline_pass_doubles_plan_when_enabled(monkeypatch):
+    import importlib
+    import services.youtube_direct_actions as yt
+    monkeypatch.setenv("AQUAMETRIC_DISCIPLINE_PASS", "1")
+    plan = yt.action_plan(125)
+    assert len(plan) == 6 and [s.get("pass") for s in plan[3:]] == ["discipline"] * 3
+    assert [s["index"] for s in plan] == list(range(6))
