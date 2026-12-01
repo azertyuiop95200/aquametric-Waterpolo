@@ -67,7 +67,8 @@ def infer_sides(events):
                 if restarts:
                     guess = _other_side(min(restarts, key=lambda o: float(o['second']))['side'])
         elif kind == 'save':
-            shots = [o for o in near if o.get('event_type') in SHOT_KINDS and abs(float(o['second']) - t) <= 2.0]
+            shots = [o for o in near if o.get('event_type') in SHOT_KINDS and o.get('event_type') != 'goal'
+                     and abs(float(o['second']) - t) <= 2.0]  # un but n'est jamais arrêté
             if shots:
                 guess = _other_side(shots[0]['side'])
         if guess:

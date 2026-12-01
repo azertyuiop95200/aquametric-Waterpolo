@@ -292,3 +292,11 @@ def test_video_timeline_mode_when_periods_unknown():
     rows, _ = observations_to_rows([_obs(393.5, "goal", "against"), _obs(1716.8, "goal", "for"), _obs(3755.1, "goal", "against")])
     html, err = generate_report(rows_to_csv(rows), team_names=("Granville", "Marseille"), timeline="video")
     assert err == [] and "Dynamique par tranche de 10 min de vidéo" in html and "60-70 min" in html and "1 – 2" in html
+
+
+def test_save_next_to_a_goal_keeps_unknown_side():
+    from analytics.auto_bridge import infer_sides
+    rows = [{'event_type': 'goal', 'second': 40, 'side': 'against'},
+            {'event_type': 'save', 'second': 41, 'side': 'unknown'}]
+    rows, n = infer_sides(rows)
+    assert n == 0 and rows[1]['side'] == 'unknown'
