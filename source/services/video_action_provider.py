@@ -234,6 +234,7 @@ def analyze_video_segment(path: Path, *, team: str, opponent: str, timeout: floa
 
 
 def _analyze_with_gemini(path: Path, *, team: str, opponent: str, timeout: float = 75) -> dict:
+    config = provider_configuration()
     if not 0 < path.stat().st_size <= 14 * 1024 * 1024:
         raise VideoActionError("media_size", "Séquence absente ou trop volumineuse pour le moteur vidéo.")
     body = {"model": config["model"], "store": False,
