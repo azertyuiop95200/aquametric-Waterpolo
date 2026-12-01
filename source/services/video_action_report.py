@@ -26,6 +26,9 @@ PHYSICAL_LIMITS = {
     "overall_rating": "Aucune note globale fiable sans validation des actions et de leur couverture.",
 }
 AUTO_LABELS = {**LABELS, **EVENT_LABELS, "events": "Actions détectées retenues",
+               "shots_unknown_outcome": "Tirs à issue inconnue",
+               "saves_derived": "Arrêts déduits (tirs cadrés adverses non marqués)",
+               "save_pct_derived": "Arrêts déduits (%)",
                "goalkeeper_restart": "Relances du gardien", "rotation_in": "Entrées", "rotation_out": "Sorties",
                "playing_time_seconds": "Temps de jeu", "fatigue": "Fatigue", "overall_rating": "Note globale",
                "by_period": "Par période", "by_phase": "Par phase", "cage_zones": "Zones de la cage",
@@ -101,6 +104,16 @@ def _event_proxy(action):
                            context_meta=SimpleNamespace(perspective=action["side"], phase_tag=action.get("phase", "unknown"), quality_tag=""))
 
 
+def _derive_goalkeeping(own: dict, opp: dict) -> None:
+    """Arrêts déduits des tirs cadrés adverses non marqués : le modèle détecte moins souvent
+    l'arrêt que le tir lui-même (match test : 5 arrêts détectés pour 12 tirs cadrés adverses
+    non convertis). Valeur déduite, présentée séparément de l'arrêt détecté."""
+    on, goals = opp.get("shots_on_target"), opp.get("goals")
+    if isinstance(on, int) and isinstance(goals, int) and on >= goals:
+        own["saves_derived"] = on - goals
+        own["save_pct_derived"] = round(100 * (on - goals) / on, 1) if on else None
+
+
 def summarize_actions(actions):
     report = descriptive_event_report([_event_proxy(action) for action in actions])
     if not actions:
@@ -112,6 +125,10 @@ def summarize_actions(actions):
     report["tag_breakdowns"] = {key: dict(Counter(str(a[key]) for a in actions if a.get(key) not in {None,"unknown",""}))
                                 for key in ("zone","cage_zone","hand","shot_type","pass_type","cause","pressure","decision")}
     report["observed_possessions"] = bounded_possessions(actions)
+    basic = report.get("basic", {})
+    if actions and basic.get("pass_attempts") and not basic.get("passes_failed"):
+        # Aucune passe ratée détectée : 100 % refléterait la détection, pas le jeu.
+        basic["pass_completion_pct"] = None
     # Remove prose that calls automatically inferred tags 'confirmed' and the
     # annotation-based readiness score, which is not sporting accuracy.
     report.pop("qualitative", None)
@@ -204,6 +221,11 @@ def action_report(db, match, *, run=None):
     from services.sample_coverage import interval_union_seconds
     processed = interval_union_seconds(processed_intervals, run.duration_seconds)
     rows = canonical_actions(rows)
+    # Équipe déduite des règles du jeu (arrêt <-> tir adverse, relance après but encaissé),
+    # jamais de la couleur des bonnets ; chaque attribution déduite est marquée.
+    from analytics.auto_bridge import infer_sides
+    rows, inferred_sides = infer_sides(rows)
+    result["sides_inferred"] = inferred_sides
     for action in rows:
         identity = [run.id, action["segment_index"], action["second"], action["event_type"], action["side"], action["cap_number"]]
         action["key"] = hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:24]
@@ -218,6 +240,10 @@ def action_report(db, match, *, run=None):
                   team=summarize_actions([a for a in counted if a["side"] == "for"]),
                   opponent=summarize_actions([a for a in counted if a["side"] == "against"]),
                   unassigned=summarize_actions([a for a in counted if a["side"] == "unknown"]))
+    _derive_goalkeeping(result["team"]["basic"], result["opponent"]["basic"])
+    _derive_goalkeeping(result["opponent"]["basic"], result["team"]["basic"])
+    for key in ("saves_derived", "save_pct_derived"):
+        result["unassigned"]["basic"].setdefault(key, None)
     groups = defaultdict(list)
     for action in counted:
         groups[(action["side"], action["cap_number"])].append(action)

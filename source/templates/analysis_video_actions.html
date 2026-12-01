@@ -24,8 +24,11 @@
   </details>{% endfor %}
   <h3>Statistiques individuelles automatiques</h3>
   <p>L’équipe et le bonnet proviennent d’indices visuels proposés par le modèle. Un bonnet illisible reste indéterminé ; aucun nom n’est inventé.</p>
-  {% for person in actions.players %}<details><summary>{{ person.name }} · {{ match.team.name if person.side == 'for' else (match.opponent if person.side == 'against' else 'Équipe indéterminée') }}</summary>
-  {{ maps(person.report) }}{{ render(person.report,actions.labels) }}</details>{% endfor %}
+  {# Tableau compact : l'ancien rendu complet par bonnet produisait ~300 Ko de tableaux vides. #}
+  <div style="overflow-x:auto"><table class="metric-table"><thead><tr><th>Bonnet</th><th>Équipe</th><th>Actions</th><th>Buts</th><th>Tirs</th><th>Passes réussies</th><th>Arrêts</th><th>Fautes</th></tr></thead><tbody>
+  {% for person in actions.players %}{% set b = person.report.basic %}<tr><td>{{ person.name }}</td><td>{{ match.team.name if person.side == 'for' else (match.opponent if person.side == 'against' else 'Équipe indéterminée') }}</td>
+  <td>{{ b.events }}</td><td>{{ b.goals }}</td><td>{{ b.shots }}</td><td>{{ b.passes_completed }}</td><td>{{ b.saves if b.saves is not none else '—' }}</td><td>{{ b.fouls if b.fouls is not none else '—' }}</td></tr>{% endfor %}
+  </tbody></table></div>
   <details id="automaticActionTimeline"><summary>Toutes les actions horodatées ({{ actions.events|length }}) et leurs extraits</summary>
   {% for action in actions.events %}<article class="candidate" id="action-{{ action.key }}">
     <strong>{{ '%02d:%02d'|format((action.second//60)|int,(action.second%60)|int) }} · {{ action.label }} · {{ action.identity }}</strong>

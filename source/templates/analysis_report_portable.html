@@ -35,6 +35,17 @@ Les moments d'activité et les lectures OCR de cette capture ne sont pas des fai
 {% for player in review_metrics.players %}<tr><td>{{player.name}}</td><td>{{player.tagged_goals}}</td><td>{{player.tagged_shots}}</td><td>{{player.tagged_assists}}</td></tr>{% endfor %}
 </tbody></table>
 {% endif %}
+{% set auto = snapshot.video_actions %}
+{% if not review_metrics.verified_count and auto and auto.event_count %}
+<h2>Synthèse automatique de la vidéo · provisoire</h2>
+<p>Aucune action n'a encore été confirmée à la main : voici les chiffres détectés automatiquement sur {{ auto.coverage_percent }} % de la vidéo ({{ auto.event_count }} actions retenues, dont {{ auto.sides_inferred|default(0) }} équipes déduites des règles du jeu). Ils sont à contrôler ; ils ne remplacent pas une feuille de match officielle.</p>
+<table><thead><tr><th>Mesure automatique</th><th>{{match.team.name}}</th><th>{{match.opponent}}</th><th>Équipe indéterminée</th></tr></thead><tbody>
+{% for title,key,suffix in [("Buts","goals",""),("Tirs (buts inclus)","shots",""),("Tirs cadrés (issues connues)","shot_accuracy_pct"," %"),("Efficacité au tir","scoring_efficiency_pct"," %"),("Arrêts détectés","saves",""),("Arrêts déduits des tirs cadrés adverses","saves_derived",""),("Arrêts déduits (%)","save_pct_derived"," %"),("Passes réussies détectées","passes_completed",""),("Fautes","fouls","")] %}
+<tr><td>{{title}}</td>{% for side in ['team','opponent','unassigned'] %}{% set v = auto[side].basic.get(key) %}<td>{{ (v ~ suffix) if v is not none else '—' }}</td>{% endfor %}</tr>
+{% endfor %}
+</tbody></table>
+<p class="evidence-note">Rapport statistique complet (12 familles, réseau de passes, dynamique) : /matches/{{match.id}}/statistiques. Une valeur à 0 signifie « non détecté », pas forcément absente du match.</p>
+{% endif %}
 {% include "_elite_performance.html" %}
 <h2>Carte de tirs · positions relevées et confirmées</h2>
 <p><strong>{{spatial_stats.shots_mapped}} tir(s) localisé(s) / {{spatial_stats.shots_reviewed}} tir(s) annoté(s)</strong> · {{video_segments|length}} source(s) vidéo associée(s). Les points sont placés par observation et se rapportent au demi-bassin offensif normalisé ; leur absence ne signifie pas zéro tir.</p>
