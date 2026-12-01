@@ -99,14 +99,17 @@ def heatmap_svg(grid, pool, colour, w=520):
 
 def score_timeline_svg(S, w=720, h=180):
     tl = S['timeline']
-    T = max(480 * max(S['periodes']), 1)
+    video = S.get('mode_temps') == 'video'
+    T = max([1.0] + [g['t'] for g in tl]) * 1.02 if video else max(480 * max(S['periodes']), 1)
     mx = max([1] + [max(g['A'], g['B']) for g in tl])
     px = lambda t: 34 + (w - 44) * t / T
     py = lambda v: h - 22 - (h - 40) * v / mx
     out = [f'<svg viewBox="0 0 {w} {h}" width="100%">']
-    for p in S['periodes']:
-        x = px((p - 1) * 480)
-        out.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="10" y2="{h-22}" stroke="var(--grid)"/><text x="{x+4:.1f}" y="{h-6}">P{p}</text>')
+    marks = [((p - 1) * 600, f'{(p - 1) * 10} min') for p in range(1, int(T // 600) + 2)] if video else \
+        [((p - 1) * 480, f'P{p}') for p in S['periodes']]
+    for at, lab in marks:
+        x = px(at)
+        out.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="10" y2="{h-22}" stroke="var(--grid)"/><text x="{x+4:.1f}" y="{h-6}">{lab}</text>')
     for v in range(0, mx + 1, max(1, mx // 4)):
         out.append(f'<text x="26" y="{py(v)+4:.1f}" text-anchor="end">{v}</text><line x1="32" x2="{w-10}" y1="{py(v):.1f}" y2="{py(v):.1f}" stroke="var(--grid)" stroke-width=".6"/>')
     for team, col in (('A', 'var(--A)'), ('B', 'var(--B)')):
@@ -160,7 +163,8 @@ def insights(S, spatial=None):
         if X['buts_periode']:
             p, g = max(X['buts_periode'].items(), key=lambda kv: kv[1])
             if g:
-                out.append(f"Meilleure période de {E(X['nom'])} : P{p} ({g} buts) ; plus longue série : {S['meilleure_serie'][T]} buts consécutifs.")
+                when = f"la tranche {(p-1)*10}-{p*10} min de vidéo" if S.get('mode_temps') == 'video' else f"P{p}"
+                out.append(f"Meilleur moment de {E(X['nom'])} : {when} ({g} buts) ; plus longue série : {S['meilleure_serie'][T]} buts consécutifs.")
     for T in 'AB':
         X = S['equipes'][T]
         pz, c, tr = X.get('passes', {}), X.get('choix_tir', {}), X.get('transitions', {})
@@ -223,19 +227,21 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 f'<span><span class="chip" style="background:var(--B)"></span>{E(B["nom"])}</span></div>'
                 + ''.join(cmp_row(l, a, b, f or (lambda v: f'{v:g}')) for l, a, b, f in rows) + '</section>')
 
-    per = ''.join(f'<th>P{p}</th>' for p in S['periodes'])
+    per = ''.join((f'<th>{(p-1)*10}-{p*10} min</th>' if S.get('mode_temps') == 'video' else f'<th>P{p}</th>') for p in S['periodes'])
     tr = lambda X: f'<tr><td>{E(X["nom"])}</td>' + ''.join(f'<td>{X["buts_periode"].get(p, 0)}</td>' for p in S['periodes']) + f'<td><b>{X["buts"]}</b></td></tr>'
     secs.append(f'<section id="score"><h2>Évolution du score</h2><p class="sub">Survoler un point pour la buteuse et la situation.</p>'
                 f'{score_timeline_svg(S)}<table><thead><tr><th>Équipe</th>{per}<th>Total</th></tr></thead><tbody>{tr(A)}{tr(B)}</tbody></table></section>')
 
     def per_table(X):
         pp = X['par_periode']
-        return ('<table><thead><tr><th>Période</th><th>Buts</th><th>Encaissés</th><th>Tirs</th><th>%</th><th>Possessions</th>'
+        head = 'Tranche (vidéo)' if S.get('mode_temps') == 'video' else 'Période'
+        lab = (lambda p: f'{(p-1)*10}-{p*10} min') if S.get('mode_temps') == 'video' else (lambda p: f'P{p}')
+        return ('<table><thead><tr><th>' + head + '</th><th>Buts</th><th>Encaissés</th><th>Tirs</th><th>%</th><th>Possessions</th>'
                 '<th>Excl. obtenues</th><th>Pertes</th></tr></thead><tbody>'
-                + ''.join(f'<tr><td>P{p}</td><td>{r["buts"]}</td><td>{r["encaisses"]}</td><td>{r["tirs"]}</td><td>{p0(r["pct"])}</td>'
+                + ''.join(f'<tr><td>{lab(p)}</td><td>{r["buts"]}</td><td>{r["encaisses"]}</td><td>{r["tirs"]}</td><td>{p0(r["pct"])}</td>'
                           f'<td>{r["possessions"]}</td><td>{r["exclusions_obtenues"]}</td><td>{r["pertes"]}</td></tr>' for p, r in pp.items())
                 + '</tbody></table>')
-    secs.append('<section id="periodes"><h2>Dynamique par période</h2><div class="grid2">'
+    secs.append('<section id="periodes"><h2>' + ('Dynamique par tranche de 10 min de vidéo' if S.get('mode_temps') == 'video' else 'Dynamique par période') + '</h2><div class="grid2">'
                 + ''.join(f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])}</h3>{per_table(X)}</div>' for T, X in (('A', A), ('B', B)))
                 + '</div></section>')
 
