@@ -21,7 +21,9 @@ from sqlalchemy import select
 from models import VideoActionAnalysis
 from services.video_action_provider import VideoActionError, provider_configuration, request_gemini_interaction
 from services.video_action_runner import normalize_observations
-from services.video_action_schema import VERSION, SegmentObservation, extraction_prompt, discipline_prompt, DISCIPLINE_TYPES
+from services.video_action_schema import VERSION, SegmentObservation
+from services.specialist_passes import (plan_extra_passes, prompt_for, filter_pass_actions, focus_enabled,
+                                        focus_segments, focus_prompt, parse_focus)
 
 DURATION_LIMIT = 4 * 60 * 60
 # Longueur d'une séquence envoyée au modèle. Offre gratuite : les limites portent sur le
@@ -85,12 +87,8 @@ def action_plan(duration: float, start: float = 0.0, end: float | None = None) -
         })
         index+=1
         pos=boundary
-    if _os.getenv("AQUAMETRIC_DISCIPLINE_PASS","0")=="1":
-        # Seconde passe ciblée sur les sanctions (exclusions, penalties, fautes), mêmes intervalles.
-        for main in list(plan):
-            plan.append(dict(main,index=index,status="pending",**{"pass":"discipline"}))
-            index+=1
-    return plan
+    # Passes spécialisées (sanctions, passes de balle) sur les mêmes intervalles (R20, R25).
+    return plan_extra_passes(plan)
 
 
 def run_fingerprint(match, url: str, duration: float, start: float, end: float) -> str:
@@ -123,12 +121,16 @@ def prepare_run(db, match, duration: float, *,start=0.0, end=None, video_url: st
         if run.status in {"running","queued"} and now-float(run.updated_at or 0)<480:
             return run, False
         old=json.loads(run.segments_json or "[]")
+        # Les extraits ciblés (bonnets) sont ajoutés après coup : ils ne font pas partie du plan fixe.
+        focus_old=[e for e in old if e.get("pass")=="focus"]
+        old=[e for e in old if e.get("pass")!="focus"]
         if len(old)!=len(plan):
             raise VideoActionError("plan_changed","Le plan de traitement existant ne correspond plus aux informations vidéo.")
         for i,entry in enumerate(old):
             if entry.get("status")=="complete":
                 plan[i]=entry
             # Any stale 'running' is reattempted; completed clips are retained.
+        plan+=focus_old
         run.segments_json=json.dumps(plan,ensure_ascii=False)
         run.status="queued"
         run.message="Reprise des séquences YouTube non traitées."
@@ -171,11 +173,14 @@ def analyze_public_youtube_segment(url: str, segment: dict, *,team: str, opponen
         raise VideoActionError("not_configured",config["message"])
     canonical=canonical_public_youtube(url)
     start,end=segment["clip_start"],segment["clip_end"]
-    # Passe sanctions : 1 image/s suffit (gestes arbitraux lents) et divise les jetons par deux.
-    processing={"type":"static","start_offset":float(f"{start:g}"),"end_offset":float(f"{end:g}"),
-                "fps":1.0 if segment.get("pass")=="discipline" else 2.0}
-    discipline=segment.get("pass")=="discipline"
-    prompt=(discipline_prompt(team,opponent) if discipline else extraction_prompt(team,opponent))+(
+    kind=segment.get("pass")
+    # Sanctions : 1 image/s (gestes lents) ; passes : 3 images/s (ballon rapide) ;
+    # lecture de bonnet : 5 images/s sur un extrait de ~9 s.
+    fps={"discipline":1.0,"passing":3.0,"focus":5.0}.get(kind,2.0)
+    processing={"type":"static","start_offset":float(f"{start:g}"),"end_offset":float(f"{end:g}"),"fps":fps}
+    if kind=="focus":
+        return _analyze_focus(canonical,segment,processing,team,opponent,timeout)
+    prompt=prompt_for(kind,team,opponent)+(
         "\nLa vidéo distante n'est analysée que de "+f"{start:g}s à {end:g}s. "
         "Les timestamps de la réponse doivent être LOCAUX à cette sélection (0 à "
         +f"{end-start:g} secondes), pas les secondes absolues de YouTube. "
@@ -209,12 +214,10 @@ def analyze_public_youtube_segment(url: str, segment: dict, *,team: str, opponen
                 raise VideoActionError("request_rejected","Requête refusée par le moteur vidéo"+suffix)
             raise VideoActionError("provider","Le fournisseur vidéo a répondu par une erreur"+suffix)
         result=normalize_observations(_extract_observation(response.json()),segment)
-        if discipline:
-            # Les tirs ne sont gardés que s'il s'agit d'un penalty : les autres sont déjà dans la passe principale.
-            result["actions"]=[a for a in result["actions"] if a["event_type"] in DISCIPLINE_TYPES and (
-                a["event_type"] not in {"goal","shot_on_target","shot_off_target","shot_blocked","shot_unknown"}
-                or a.get("shot_type")=="penalty" or a.get("zone")=="penalty")]
-            result["pass"]="discipline"
+        if kind:
+            # Chaque passe spécialisée ne garde que ce qu'elle est chargée de voir (pas de double comptage).
+            result["actions"]=filter_pass_actions(kind,result["actions"])
+            result["pass"]=kind
         return result
     except VideoActionError:
         raise
@@ -222,6 +225,45 @@ def analyze_public_youtube_segment(url: str, segment: dict, *,team: str, opponen
         raise VideoActionError("timeout","La reconnaissance YouTube a dépassé le délai autorisé.") from None
     except (httpx.HTTPError,ValueError,TypeError):
         raise VideoActionError("connection","Erreur de communication avec le moteur vidéo direct.") from None
+
+
+def _raise_for_status(response):
+    from services.video_action_provider import provider_error_detail
+    detail=provider_error_detail(response)
+    low=detail.lower()
+    suffix=f" (HTTP {response.status_code} : {detail})" if detail else f" (HTTP {response.status_code})"
+    if response.status_code==429 or "quota" in low or "rate limit" in low:
+        raise VideoActionError("quota","Quota du moteur vidéo dépassé : les minutes déjà traitées sont conservées"+suffix)
+    if response.status_code in {401,403}:
+        raise VideoActionError("credentials","Le fournisseur vidéo refuse la clé ou les droits du compte"+suffix)
+    raise VideoActionError("provider","Le fournisseur vidéo a répondu par une erreur"+suffix)
+
+
+def _analyze_focus(canonical, segment, processing, team, opponent, timeout):
+    """Extrait court autour d'un moment clé : lecture du seul numéro de bonnet (R25)."""
+    target=segment.get("target") or {}
+    local=max(0.0,float(target.get("second",segment["clip_start"]))-segment["clip_start"])
+    body={"model":provider_configuration()["model"],"store":False,
+        "input":[{"type":"video","uri":canonical,"processing":processing},
+                 {"type":"text","text":focus_prompt(team,opponent,target,local)}],
+        "generation_config":{"max_output_tokens":1200}}
+    try:
+        response=request_gemini_interaction(body,timeout)
+        if response.status_code!=200:
+            _raise_for_status(response)
+        payload=response.json()
+        text=payload.get("output_text") or "".join(
+            part.get("text","") for step in payload.get("steps",[]) if step.get("type")=="model_output"
+            for part in step.get("content",[]) if part.get("type")=="text")
+        reading=parse_focus(text)
+    except VideoActionError:
+        raise
+    except httpx.TimeoutException:
+        raise VideoActionError("timeout","La lecture ciblée du bonnet a dépassé le délai autorisé.") from None
+    except (httpx.HTTPError,ValueError,TypeError,AttributeError):
+        raise VideoActionError("invalid_response","Lecture ciblée du bonnet non exploitable.") from None
+    return {"scene":"water_polo","pass":"focus","focus":reading,"actions":[],"scoreboard":[],
+            "summary":(f"Bonnet {reading['cap_number']} lu" if reading.get("found") else "Numéro de bonnet illisible")}
 
 
 def _single_interval(url, segment, team, opponent, deadline):
@@ -254,6 +296,14 @@ def run_direct_youtube_actions(match_id: int, run_id: int):
         deadline=time.monotonic()+AUTO_BUDGET_SECONDS
         stopped=False
         try:
+          for phase in ("plan","focus"):
+            if phase=="focus":
+                # R25 : extraits ciblés autour des moments clés pour lire les numéros de bonnet.
+                if stopped or not focus_enabled() or any(s.get("pass")=="focus" for s in plan):
+                    if not any(s.get("pass")=="focus" and s.get("status")!="complete" for s in plan):
+                        break
+                else:
+                    plan.extend(focus_segments(plan,run.duration_seconds))
             # Two independent segments at once; only this orchestrator writes
             # the SQLAlchemy session. Each provider call receives no DB handle.
             with ThreadPoolExecutor(max_workers=2,thread_name_prefix="youtube-direct") as pool:
@@ -279,11 +329,17 @@ def run_direct_youtube_actions(match_id: int, run_id: int):
                     run.segments_json=json.dumps(plan,ensure_ascii=False)
                     run.updated_at=time.time()
                     db.commit()
-            completed=sum(s["status"]=="complete" for s in plan)
-            run.status="complete" if completed==len(plan) and plan else "partial" if completed else "failed"
-            run.message=f"{completed}/{len(plan)} intervalles YouTube traités. Détections provisoires à contrôler."
-            first_error=next((s.get("error") for s in plan if s.get("status")=="failed" and s.get("error")),None)
-            if first_error and completed<len(plan):
+            # Les extraits ciblés (bonnets) sont un complément : leur échec ne rend pas l'analyse partielle.
+            core=[s for s in plan if s.get("pass")!="focus"]
+            completed=sum(s["status"]=="complete" for s in core)
+            run.status="complete" if completed==len(core) and core else "partial" if completed else "failed"
+            run.message=f"{completed}/{len(core)} intervalles YouTube traités. Détections provisoires à contrôler."
+            focus=[s for s in plan if s.get("pass")=="focus"]
+            if focus:
+                read=sum(1 for s in focus if ((s.get("result") or {}).get("focus") or {}).get("found"))
+                run.message+=f" Bonnets : {read}/{len(focus)} extraits ciblés lus."
+            first_error=next((s.get("error") for s in core if s.get("status")=="failed" and s.get("error")),None)
+            if first_error and completed<len(core):
                 run.message+=f" Première erreur : {first_error}"
         except Exception:
             db.rollback()

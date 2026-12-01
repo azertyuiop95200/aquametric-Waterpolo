@@ -87,11 +87,13 @@ def test_overlap_replay_and_invalid_timestamps_do_not_inflate_counts():
     plan, _ = segment_plan(120)
     observed = normalize_observations(payload([action(second=1),action(second=2),action(second=3,is_replay=True)]), plan[1])
     assert len(observed["actions"]) == 1 and observed["actions"][0]["second"] == 60
-    assert observed["ignored"] == {"replays":1,"overlap":1,"duplicates":0}
-    with pytest.raises(VideoActionError, match="horodatage"):
-        normalize_observations(payload([action(second=600)]), plan[0])
-    with pytest.raises(VideoActionError):
-        normalize_observations({**payload(),"scene":"unreadable"}, plan[0])
+    assert observed["ignored"] == {"replays":1,"overlap":1,"duplicates":0,"unreadable_scene":0,"out_of_clip":0}
+    # R25 : une action hors séquence est écartée seule, les autres actions valides restent.
+    mixed = normalize_observations(payload([action(second=600), action(second=2)]), plan[0])
+    assert [a["second"] for a in mixed["actions"]] == [2] and mixed["ignored"]["out_of_clip"] == 1
+    # Scène illisible : aucune action comptée, sans perdre la séquence (lectures, état…).
+    unreadable = normalize_observations({**payload([action(second=2)]),"scene":"unreadable"}, plan[0])
+    assert unreadable["actions"] == [] and unreadable["ignored"]["unreadable_scene"] == 1
 
 
 def test_provider_sends_actual_video_stateless_with_validated_schema(monkeypatch, tmp_path):

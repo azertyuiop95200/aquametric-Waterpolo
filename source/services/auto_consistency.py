@@ -14,7 +14,19 @@ tableau en direct comptent la même chose :
    « déduit »), buts en trop écartés là où le tableau est lu de façon dense ;
 5. sanctions : penalty / exclusion déduits du tir de penalty ou de la supériorité ; une sanction
    vue d'un seul côté est reportée sur l'autre équipe (commise par X = provoquée par Y) ;
-6. périodes et chrono : repris de la lecture du tableau la plus proche.
+6. périodes et chrono : repris de la lecture du tableau la plus proche ; sans période lisible,
+   numérotées à partir des trois plus longues pauses détectées (« estimée »).
+
+R25 :
+* orientation du tableau par les NOMS d'équipes lus (une inversion constante sur tout le match
+  n'était pas détectable par les seuls scores) ;
+* buts déduits d'un écart de score sur une longue plage (ex. seul le score final est lisible) :
+  comptés dans les totaux, heure marquée inconnue, exclus des attaques et des quarts-temps ;
+* un arrêt est retiré avec le tir qu'il prétend arrêter quand ce tir était en fait le but ;
+* tir cadré non marqué sans arrêt détecté : arrêt déduit pour la gardienne adverse (un tir cadré
+  qui n'entre pas est, par définition, arrêté) ;
+* voyants de fautes personnelles du tableau (numéro de bonnet + nombre de fautes) : chaque
+  hausse crée ou confirme une exclusion/penalty commis, avec le numéro de la joueuse.
 
 Chaque correction est marquée sur l'action (``adjusted`` / ``derived``) et comptée dans ``stats``.
 """
@@ -32,6 +44,92 @@ DEAD_STATES = {"break", "pre_match", "post_match"}
 SCOREBOARD_ONLY = re.compile(r"score|tableau|affichage|bandeau|panneau|scoreboard", re.I)
 REAL_CLUE = re.compile(r"bonnet|maillot|couleur|cap|cage|but attaqu|attaque vers|direction|gardien|banc|clair|sombre|fonc", re.I)
 OTHER = {"for": "against", "against": "for"}
+DEAD_REASON = "Action détectée hors temps de jeu (pause, avant ou après match)."
+WIDE_SLOT = 180.0          # écart de score sur plus de 3 min : heure du but non observée
+_STOP = {"wp", "cn", "club", "water", "polo", "waterpolo", "natation", "sn", "us", "as", "ac", "fc", "de", "du", "la", "le", "les", "et"}
+
+
+def _tokens(name):
+    import unicodedata
+    text = unicodedata.normalize("NFKD", str(name or "")).encode("ascii", "ignore").decode().lower()
+    return {w for w in re.split(r"[^a-z0-9]+", text) if len(w) >= 3 and w not in _STOP}
+
+
+def _label_side(label, team, opponent):
+    """'for' / 'against' si le libellé lu au tableau désigne clairement une équipe."""
+    words = _tokens(label)
+    if not words:
+        return None
+    t, o = len(words & _tokens(team)), len(words & _tokens(opponent))
+    if t > o:
+        return "for"
+    if o > t:
+        return "against"
+    return None
+
+
+def orient_by_names(readings, team, opponent):
+    """Le modèle recopie le nom affiché à côté de chaque score (team_label / opponent_label).
+    Si ces noms montrent l'adversaire à la place de l'équipe suivie, la lecture est inversée.
+    Les lectures sans nom suivent la majorité des lectures nommées."""
+    if not (team or opponent):
+        return readings, 0
+    verdicts = []
+    for r in readings:
+        a = _label_side(r.get("team_label"), team, opponent)
+        b = _label_side(r.get("opponent_label"), team, opponent)
+        verdicts.append(True if (a == "against" or b == "for") and not (a == "for" or b == "against")
+                        else False if (a == "for" or b == "against") else None)
+    known = [v for v in verdicts if v is not None]
+    default = bool(known) and sum(known) > len(known) / 2
+    out, swapped = [], 0
+    for r, v in zip(readings, verdicts):
+        flip = default if v is None else v
+        if flip and isinstance(r.get("team_score"), int) and isinstance(r.get("opponent_score"), int):
+            r = dict(r, team_score=r["opponent_score"], opponent_score=r["team_score"],
+                     team_label=r.get("opponent_label"), opponent_label=r.get("team_label"),
+                     team_fouls=r.get("opponent_fouls"), opponent_fouls=r.get("team_fouls"), swapped_by_name=True)
+            swapped += 1
+        out.append(r)
+    return out, swapped
+
+
+def drop_dead_time(actions, segments, stats=None):
+    """Écarte les actions vues pendant l'avant-match, une pause ou l'après-match. Appelée avant
+    toute déduction d'équipe, pour qu'un échauffement ne serve jamais d'indice."""
+    dead = sorted({(s["start"], s["end"]) for s in segments if s.get("state") in DEAD_STATES})
+    n = 0
+    for a in actions:
+        if a.get("counted") and any(st <= a["second"] < en for st, en in dead):
+            a["counted"], a["conflict"] = False, DEAD_REASON
+            n += 1
+    if stats is not None:
+        stats["secondes_hors_jeu"] = round(sum(en - st for st, en in dead))
+    return n
+
+
+def _period_starts_from_breaks(segments):
+    """Débuts des quarts 2, 3 et 4 : reprises après les trois plus longues pauses situées entre
+    le premier et le dernier temps de jeu. Rien si moins de trois pauses : on n'invente pas."""
+    segs = sorted(segments, key=lambda s: s["start"])
+    play = [s for s in segs if s.get("state") in {"in_play", "mixed"}]
+    if not play:
+        return []
+    first, last = play[0]["start"], play[-1]["end"]
+    runs, cur = [], None
+    for sg in segs:
+        if sg.get("state") == "break" and first < sg["start"] < last:
+            if cur and sg["start"] <= cur[1] + 1:
+                cur[1] = sg["end"]
+            else:
+                cur = [sg["start"], sg["end"]]
+                runs.append(cur)
+        elif sg.get("state") in {"in_play", "mixed"}:
+            cur = None
+    if len(runs) < 3:
+        return []
+    longest = sorted(sorted(runs, key=lambda r: r[1] - r[0], reverse=True)[:3])
+    return [r[1] for r in longest]
 
 
 def _side_score(reading, side):
@@ -153,17 +251,14 @@ def _match_slots(slots, goals):
     return pairs, used
 
 
-def reconcile(actions, segments, readings):
+def reconcile(actions, segments, readings, team="", opponent=""):
     stats = Counter()
     segments = sorted(segments, key=lambda s: s["start"])
     actions = [dict(a) for a in actions]
 
     # 1. Temps morts (plages de la passe principale ; la passe discipline couvre les mêmes)
-    dead = sorted({(s["start"], s["end"]) for s in segments if s.get("state") in DEAD_STATES})
-    for a in actions:
-        if any(st <= a["second"] < en for st, en in dead):
-            _drop(a, "Action détectée hors temps de jeu (pause, avant ou après match).", stats, "hors_jeu")
-    stats["secondes_hors_jeu"] = round(sum(en - st for st, en in dead))
+    drop_dead_time(actions, segments, stats)
+    stats["hors_jeu"] = sum(1 for a in actions if a.get("conflict") == DEAD_REASON)
 
     # 2. Couleurs -> équipe
     votes = {"for": Counter(), "against": Counter()}
@@ -201,14 +296,22 @@ def reconcile(actions, segments, readings):
     for i, a in enumerate(ordered):
         if a["event_type"] != "goal" or a["side"] not in OTHER or not a.get("counted"):
             continue
-        for b in ordered[max(0, i - 8):i]:
+        window = ordered[max(0, i - 8):i]
+        merged_from = None
+        for b in window:
             if not b.get("counted") or a["second"] - b["second"] > 3:
                 continue
             if b["side"] == a["side"] and b["event_type"] in {"shot_on_target", "shot_unknown", "goal"}:
                 if b.get("shot_type") == "penalty" or b.get("zone") == "penalty":
                     a["shot_type"], a["zone"] = "penalty", "penalty"
+                if a.get("cap_number") is None and b.get("cap_number") is not None:
+                    a["cap_number"] = b["cap_number"]
                 _drop(b, "Même tir que le but enregistré juste après.", stats, "doublons_tir")
-            elif b["side"] == OTHER[a["side"]] and b["event_type"] == "save" and a["second"] - b["second"] <= 2:
+                merged_from = b["second"] if merged_from is None else min(merged_from, b["second"])
+        # Un arrêt situé entre le tir fusionné et le but (ou 2 s avant le but) contredit le but.
+        lo = (merged_from - .5) if merged_from is not None else a["second"] - 2
+        for b in window:
+            if b.get("counted") and b["side"] == OTHER[a["side"]] and b["event_type"] == "save" and lo <= b["second"] <= a["second"]:
                 _drop(b, "Arrêt contredit par le but qui suit immédiatement.", stats, "arrets_contredits")
 
     # 3b. Passe « discipline »
@@ -233,6 +336,7 @@ def reconcile(actions, segments, readings):
 
     # 4. Recalage sur le score affiché
     readings = sorted((r for r in readings if r.get("second") is not None), key=lambda r: r["second"])
+    readings, stats["lectures_inversees_nom"] = orient_by_names(readings, team, opponent)
     readings, stats["lectures_inversees"] = orient_readings(readings)
     final_score = {}
     for side in ("for", "against"):
@@ -273,11 +377,70 @@ def reconcile(actions, segments, readings):
                 stats["tirs_requalifies_buts"] += 1
                 continue
             seg = _segment_of(segments, t1)
-            actions.append(_synthetic("goal", side, max(t0, t1 - 1), seg.get("index", 0),
-                           f"But déduit du tableau de score : {s0} → {s1} entre {int(t0 // 60)}:{int(t0 % 60):02d} "
-                           f"et {int(t1 // 60)}:{int(t1 % 60):02d} (vidéo)."))
+            goal = _synthetic("goal", side, max(t0, t1 - 1), seg.get("index", 0),
+                              f"But déduit du tableau de score : {s0} → {s1} entre {int(t0 // 60)}:{int(t0 % 60):02d} "
+                              f"et {int(t1 // 60)}:{int(t1 % 60):02d} (vidéo).")
+            if t1 - t0 > WIDE_SLOT:
+                # Heure réelle inconnue : compté au score, pas placé dans le temps.
+                goal["time_unknown"] = True
+                goal["evidence"] += " Heure exacte inconnue : ce but n'est pas placé dans un quart-temps."
+                stats["buts_heure_inconnue"] += 1
+            actions.append(goal)
             stats["buts_ajoutes_score"] += 1
     stats["score_final_lu"] = final_score
+
+    # 4b. Voyants de fautes personnelles du tableau : {numéro de bonnet: nombre de fautes}.
+    for side, key in (("for", "team_fouls"), ("against", "opponent_fouls")):
+        best = {}
+        for r in readings:
+            for light in r.get(key) or []:
+                try:
+                    cap, n = int(light.get("cap_number")), int(light.get("fouls"))
+                except (TypeError, ValueError, AttributeError):
+                    continue
+                if not (1 <= cap <= 30 and 1 <= n <= 3):
+                    continue
+                prev_t, prev_n = best.get(cap, (0.0, 0))
+                if n > prev_n:
+                    for k in range(prev_n, n):
+                        lo, hi = prev_t, r["second"]
+                        cand = next((a for a in sorted(actions, key=lambda a: -a["second"]) if a.get("counted")
+                                     and a["side"] == side and a["event_type"] in {"exclusion_committed", "penalty_committed"}
+                                     and not a.get("foul_light") and lo - 20 <= a["second"] <= hi + 3), None)
+                        if cand is not None:
+                            cand["foul_light"] = True
+                            if cand.get("cap_number") is None:
+                                cand["cap_number"], cand["adjusted"] = cap, "foul_light"
+                                stats["bonnets_par_voyant"] += 1
+                            continue
+                        pen = any(a.get("counted") and a["side"] == OTHER[side] and a["event_type"] in SHOTS
+                                  and (a.get("shot_type") == "penalty" or a.get("zone") == "penalty")
+                                  and lo <= a["second"] <= hi + 20 for a in actions)
+                        seg = _segment_of(segments, hi)
+                        new = _synthetic("penalty_committed" if pen else "exclusion_committed", side, max(lo, hi - 1),
+                                         seg.get("index", 0), f"Faute personnelle n°{k + 1} du bonnet {cap} allumée au tableau "
+                                         f"entre {int(lo // 60)}:{int(lo % 60):02d} et {int(hi // 60)}:{int(hi % 60):02d} (vidéo).")
+                        new.update(cap_number=cap, foul_light=True)
+                        if hi - lo > WIDE_SLOT:
+                            new["time_unknown"] = True
+                        actions.append(new)
+                        stats["sanctions_par_voyant"] += 1
+                    best[cap] = (r["second"], n)
+                elif cap not in best:
+                    best[cap] = (r["second"], n)
+        if best:
+            stats.setdefault("fautes_personnelles_lues", {})[side] = {str(c): v[1] for c, v in sorted(best.items())}
+
+    # 4c. Tir cadré non marqué sans arrêt vu : arrêt déduit pour la gardienne adverse.
+    saves = [a for a in actions if a.get("counted") and a["event_type"] == "save"]
+    for a in [a for a in actions if a.get("counted") and a["event_type"] == "shot_on_target" and a["side"] in OTHER]:
+        if not any(b["side"] in (OTHER[a["side"]], "unknown") and -1 <= b["second"] - a["second"] <= 3 for b in saves):
+            seg = _segment_of(segments, a["second"])
+            sv = _synthetic("save", OTHER[a["side"]], a["second"] + .3, seg.get("index", 0),
+                            "Arrêt déduit : tir cadré adverse non transformé.")
+            sv["period"], sv["game_clock_seconds"] = a.get("period"), a.get("game_clock_seconds")
+            actions.append(sv)
+            stats["arrets_deduits"] += 1
 
     # 5. Sanctions impliquées
     for a in [a for a in actions if a.get("counted") and a["side"] in OTHER]:
@@ -301,14 +464,16 @@ def reconcile(actions, segments, readings):
         if not any(b.get("counted") and b["event_type"] == mirror and b["side"] == other
                    and abs(b["second"] - a["second"]) <= 8 for b in actions):
             seg = _segment_of(segments, a["second"])
-            actions.append(_synthetic(mirror, other, a["second"], seg.get("index", 0),
-                           "Reporté depuis la même décision arbitrale vue côté adverse."))
+            twin = _synthetic(mirror, other, a["second"], seg.get("index", 0),
+                              "Reporté depuis la même décision arbitrale vue côté adverse.")
+            twin["time_unknown"] = bool(a.get("time_unknown"))
+            actions.append(twin)
             stats["sanctions_miroir"] += 1
 
     # 6. Périodes et chrono depuis le tableau
     timed = [r for r in readings if r.get("period")]
     for a in actions:
-        if a.get("period"):
+        if a.get("period") or a.get("time_unknown"):
             continue
         before = [r for r in timed if r["second"] <= a["second"] + 1]
         ref = before[-1] if before else (timed[0] if timed else None)
@@ -320,6 +485,15 @@ def reconcile(actions, segments, readings):
                     a["game_clock_seconds"] = round(gc, 1)
                     a["clock_estimated"] = True
             stats["periodes_du_tableau"] += 1
+    # 6b. Sans période lisible : numérotation par les trois plus longues pauses (estimée).
+    starts = _period_starts_from_breaks(segments)
+    if starts:
+        for a in actions:
+            if a.get("period") or a.get("time_unknown"):
+                continue
+            a["period"] = 1 + sum(a["second"] >= b for b in starts)
+            a["period_estimated"] = True
+            stats["periodes_par_pauses"] += 1
     stats["lectures_score"] = len(readings)
     actions.sort(key=lambda a: a["second"])
     return actions, dict(stats)
