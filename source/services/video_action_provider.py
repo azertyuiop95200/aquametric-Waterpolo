@@ -58,12 +58,14 @@ def _pace() -> None:
 def _per_minute_limit(detail: str) -> tuple[float | None, float]:
     """« limit: 5 requests per minute … retry in 33s » -> (5, 33). Limite journalière -> (None, 0)."""
     low = detail.lower()
-    if "per day" in low or "daily" in low or "per-day" in low or "requests per day" in low:
+    if any(k in low for k in ("per day", "daily", "per-day", "perday", "requests per day")):
         return None, 0.0
+    # R20 : un 429 sans mention explicite de limite journalière est une limite par minute
+    # (requêtes OU jetons par minute) : on attend, on ne déclare pas le modèle épuisé.
     m = re.search(r"limit:\s*(\d+)\s*requests?\s*per\s*minute", low)
     r = re.search(r"retry in\s*([\d.]+)\s*s", low)
-    rpm = float(m.group(1)) if m else (5.0 if "per minute" in low or "rate limit" in low else None)
-    return rpm, min(65.0, float(r.group(1)) + 1.0) if r else 20.0
+    rpm = float(m.group(1)) if m else 5.0
+    return rpm, min(65.0, float(r.group(1)) + 1.0) if r else 30.0
 
 
 def fallback_models() -> list[str]:
@@ -128,7 +130,7 @@ def request_gemini_interaction(body: dict, timeout: float) -> httpx.Response:
             # Limite par minute (offre gratuite) : attendre le délai indiqué, puis réessayer.
             if response.status_code != 429:
                 break
-            rpm, delay = _per_minute_limit(provider_error_detail(response))
+            rpm, delay = _per_minute_limit(provider_error_detail(response, 4000))
             if rpm is None:
                 break
             with _RATE_LOCK:
@@ -138,7 +140,7 @@ def request_gemini_interaction(body: dict, timeout: float) -> httpx.Response:
             _pace()
             response = _request_with_format_fallbacks(attempt, timeout)
         if response.status_code == 429:
-            rpm, _delay = _per_minute_limit(provider_error_detail(response))
+            rpm, _delay = _per_minute_limit(provider_error_detail(response, 4000))
             if rpm is None:                       # limite journalière : modèle épuisé jusqu'à demain
                 _MODEL_STATE["exhausted"][model] = now + 6 * 3600
                 LOG.warning("Gemini : quota journalier atteint pour %s, modèle suivant", model)

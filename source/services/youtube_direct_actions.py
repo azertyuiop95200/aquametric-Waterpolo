@@ -166,7 +166,9 @@ def analyze_public_youtube_segment(url: str, segment: dict, *,team: str, opponen
         raise VideoActionError("not_configured",config["message"])
     canonical=canonical_public_youtube(url)
     start,end=segment["clip_start"],segment["clip_end"]
-    processing={"type":"static","start_offset":float(f"{start:g}"),"end_offset":float(f"{end:g}"),"fps":2.0}
+    # Passe sanctions : 1 image/s suffit (gestes arbitraux lents) et divise les jetons par deux.
+    processing={"type":"static","start_offset":float(f"{start:g}"),"end_offset":float(f"{end:g}"),
+                "fps":1.0 if segment.get("pass")=="discipline" else 2.0}
     discipline=segment.get("pass")=="discipline"
     prompt=(discipline_prompt(team,opponent) if discipline else extraction_prompt(team,opponent))+(
         "\nLa vidéo distante n'est analysée que de "+f"{start:g}s à {end:g}s. "
