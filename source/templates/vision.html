@@ -4,7 +4,7 @@
 
 <section class="vision-hero panel">
   <div><span class="eyebrow">EVIDENCE FIRST</span><h2>Look at the video before claiming to understand it.</h2><p>This baseline samples the actual uploaded frames and measures scene, water/pool colour coverage, visual activity and probable overlay regions. It does <b>not</b> pretend to recognize players, ball, passes, goals or tactics yet.</p></div>
-  {% if match.video_source == 'upload' %}<form method="post" action="/matches/{{match.id}}/vision/scan"><button class="btn">Run visual baseline scan</button></form>{% else %}<div class="notice"><b>Third-party source</b> — AquaMetric will not download this video. Upload an owned/local copy or later connect an authorized provider analysis path.</div>{% endif %}
+  {% if match.video_source == 'upload' %}<form method="post" action="/matches/{{match.id}}/vision/scan"><button class="btn">Run visual baseline scan</button></form>{% else %}<div class="notice"><b>Third-party source</b> — Allenwise will not download this video. Upload an owned/local copy or later connect an authorized provider analysis path.</div>{% endif %}
 </section>
 
 {% if analysis %}

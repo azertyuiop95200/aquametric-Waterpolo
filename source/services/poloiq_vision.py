@@ -4,7 +4,7 @@ Source: https://universe.roboflow.com/ball-tracking-rrxno/poloiq
 License CC BY 4.0 (credit the creator "ball tracking"). Dataset v1,
 five detection classes, 4,865 source images. The public project currently
 has NO hosted trained model; inference requires a separately trained and
-deployed version owned/configured by the AquaMetric administrator.
+deployed version owned/configured by the Allenwise administrator.
 
 Detection boxes are image coordinates. Do not promote them to goals,
 shot positions, confirmed jersey identity, or full-match statistics.

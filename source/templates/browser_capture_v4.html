@@ -18,7 +18,7 @@
     <h1>Lecture + analyse en parallèle</h1>
     <p>Si YouTube demande de confirmer que tu n'es pas un robot, tu peux <a class="btn secondary" href="/matches/{{match.id}}/analysis/result#annotation">ouvrir directement le poste de codage des actions</a> et annoter le replay sans enregistrer un écran de vérification.</p>
     <div class="capture-warning" id="actionEngineReadiness" role="status"><b>Reconnaissance individuelle :</b> vérification de la connexion au moteur IA…</div>
-    <p>Les numéros de bonnet et les identités ne sont plus préchargés depuis une liste manuelle. AquaMetric doit les déterminer à partir des images et conserver « indéterminé » quand la preuve visuelle n’est pas suffisante.</p>
+    <p>Les numéros de bonnet et les identités ne sont plus préchargés depuis une liste manuelle. Allenwise doit les déterminer à partir des images et conserver « indéterminé » quand la preuve visuelle n’est pas suffisante.</p>
     <div class="capture-permission" id="permissionState"><b>Vérification de l’autorisation navigateur…</b></div>
     <div class="capture-warning"><b>Rapport prioritaire :</b> une analyse Vision terminée reste disponible même si un enrichissement secondaire (séquences avancées, galerie) échoue ensuite.</div>
   </section>
@@ -44,7 +44,7 @@
           <a id="openReplay" class="btn secondary" href="{{ match.video_url }}" target="_blank" rel="noopener noreferrer">Ouvrir le replay YouTube</a>
           <a class="btn secondary" href="/matches/{{match.id}}/analysis/result">Voir le dernier rapport</a>
         </div>
-        <p class="capture-status" id="captureStatusStatic">Initialisation du lecteur. Si YouTube ne fournit pas sa durée, AquaMetric basculera automatiquement vers un mode de capture qui ne bloque pas le rapport.</p>
+        <p class="capture-status" id="captureStatusStatic">Initialisation du lecteur. Si YouTube ne fournit pas sa durée, Allenwise basculera automatiquement vers un mode de capture qui ne bloque pas le rapport.</p>
       </div>
 
       <div class="studio-player-grid" id="studioGrid">
@@ -129,7 +129,7 @@
   function prepareTurbo(){sourceStart=Math.max(0,Number(sourceStartInput.value||0));if(!(sourceDuration>sourceStart+30))return false;const span=(sourceDuration-sourceStart)/4;grid.classList.add('turbo');for(let i=0;i<4;i++){segmentStarts[i]=sourceStart+i*span;segmentEnds[i]=i===3?sourceDuration:sourceStart+(i+1)*span;currentTimes[i]=segmentStarts[i];createPlayer(i,segmentStarts[i])}return true}
   function detectDuration(){
     let attempts=0;const timer=setInterval(()=>{attempts++;try{const d=Number(ytPlayers[0]&&ytPlayers[0].getDuration?ytPlayers[0].getDuration():0);if(d>sourceStart+30){sourceDuration=d;durationState.textContent=`durée détectée ${fmt(d)}`;modeTurbo.disabled=false;clearInterval(timer);if(mode==='turbo'&&!stream)prepareTurbo();return}}catch(_){}
-      if(attempts>=30){clearInterval(timer);durationState.textContent='durée non détectée · mode rapide/capture externe disponible';modeTurbo.disabled=true;externalFallback=true;if(mode==='turbo')chooseMode('fast');setStatus('YouTube ne fournit pas sa durée. AquaMetric ne reste pas bloqué : le mode x2 est sélectionné et une capture du replay peut démarrer.')}
+      if(attempts>=30){clearInterval(timer);durationState.textContent='durée non détectée · mode rapide/capture externe disponible';modeTurbo.disabled=true;externalFallback=true;if(mode==='turbo')chooseMode('fast');setStatus('YouTube ne fournit pas sa durée. Allenwise ne reste pas bloqué : le mode x2 est sélectionné et une capture du replay peut démarrer.')}
     },300)
   }
   function pollPlayers(){for(let i=0;i<parallelSegments;i++){try{if(ytReady[i]&&ytPlayers[i]&&ytPlayers[i].getCurrentTime)currentTimes[i]=Number(ytPlayers[i].getCurrentTime())||currentTimes[i]}catch(_){}}}
@@ -155,8 +155,8 @@
     try{
       if(!window.isSecureContext||!window.MediaRecorder||!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia)throw new Error('La capture d’onglet n’est pas disponible dans ce navigateur.');
       sourceStart=Math.max(0,Number(sourceStartInput.value||0));
-      if(mode==='turbo'&&!(sourceDuration>sourceStart+30)){chooseMode('fast');externalFallback=true;setStatus('Turbo indisponible sans durée fiable. AquaMetric démarre en mode x2 au lieu de rester bloqué.')}
-      if(externalFallback&&!ytReady[0]){mode='normal';playbackRate=1;parallelSegments=1;setStatus('Sélectionne l’onglet YouTube du replay dans la fenêtre de partage. AquaMetric analysera le flux réel en x1.')}
+      if(mode==='turbo'&&!(sourceDuration>sourceStart+30)){chooseMode('fast');externalFallback=true;setStatus('Turbo indisponible sans durée fiable. Allenwise démarre en mode x2 au lieu de rester bloqué.')}
+      if(externalFallback&&!ytReady[0]){mode='normal';playbackRate=1;parallelSegments=1;setStatus('Sélectionne l’onglet YouTube du replay dans la fenêtre de partage. Allenwise analysera le flux réel en x1.')}
       else if(mode==='turbo')prepareTurbo();else prepareSingle();
       pausePlayers();captureShell.classList.add('studio-live');
       stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:20,max:30},displaySurface:'browser'},audio:false,preferCurrentTab:!externalFallback,selfBrowserSurface:'include',surfaceSwitching:'include'});
@@ -186,7 +186,7 @@
   function init(){
     if(!videoId){durationState.textContent='source YouTube non reconnue';startBtn.disabled=true;setPermission('Utilise l’import vidéo pour cette URL.',false);return}
     if(!window.isSecureContext||!window.MediaRecorder||!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia){setPermission('Ce navigateur ne permet pas le partage d’onglet. Utilise un navigateur desktop compatible ou l’import vidéo.',false);startBtn.disabled=true;return}
-    setPermission('Prêt. AquaMetric tente le lecteur intégré ; si YouTube ne répond pas, la capture du replay reste disponible.',true);modeTurbo.disabled=true;
+    setPermission('Prêt. Allenwise tente le lecteur intégré ; si YouTube ne répond pas, la capture du replay reste disponible.',true);modeTurbo.disabled=true;
     window.onYouTubeIframeAPIReady=()=>{createPlayer(0,sourceStart);setStatus('Lecteur YouTube connecté. Détection de la durée en cours…')};
     const tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';tag.async=true;tag.onerror=()=>{durationState.textContent='API YouTube indisponible · capture externe disponible';externalFallback=true;modeTurbo.disabled=true;setStatus('Le lecteur intégré ne peut pas être initialisé. Ouvre le replay YouTube puis clique Démarrer et sélectionne son onglet.')};document.head.appendChild(tag);
   }

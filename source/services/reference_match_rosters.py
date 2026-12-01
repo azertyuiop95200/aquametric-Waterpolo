@@ -2,7 +2,7 @@ from __future__ import annotations
 
 """Compatibility shim for historical match-roster calls.
 
-AquaMetric used to preload a user-supplied roster for one reference video. That
+Allenwise used to preload a user-supplied roster for one reference video. That
 is intentionally disabled: player names and cap numbers must now come from the
 video analysis itself. Existing callers can keep importing these helpers while
 they are migrated, but they always receive no identity evidence.

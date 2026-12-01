@@ -1,12 +1,12 @@
 <!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rapport - {{match.team.name}} - {{match.opponent}}</title>
 <style>body{max-width:900px;margin:32px auto;padding:0 20px;font:16px/1.55 system-ui,sans-serif;color:#173044}h1{font-size:28px}h2{margin-top:28px;color:#075985}table{width:100%;border-collapse:collapse}th,td{text-align:left;border-bottom:1px solid #cbd5e1;padding:9px;overflow-wrap:anywhere}.notice{background:#fff7df;padding:16px;border-left:4px solid #b77912}a{overflow-wrap:anywhere}small{color:#526374}@media print{body{margin:0;max-width:none}tr{break-inside:avoid}}</style>
-<header><small>AQUAMETRIC · RAPPORT DU DOSSIER SAUVEGARDÉ</small><h1>{{match.team.name}} - {{match.opponent}}</h1><p>{{match.competition or 'Compétition non renseignée'}} · {{match.match_date or 'Date non renseignée'}} · {{match.team.category}}</p><p>Match n°{{match.id}} · Export du {{generated_at}}</p></header>
+<header><small>ALLENWISE · RAPPORT DU DOSSIER SAUVEGARDÉ</small><h1>{{match.team.name}} - {{match.opponent}}</h1><p>{{match.competition or 'Compétition non renseignée'}} · {{match.match_date or 'Date non renseignée'}} · {{match.team.category}}</p><p>Match n°{{match.id}} · Export du {{generated_at}}</p></header>
 {% if match.video_url %}<p>Source enregistrée : <a href="{{match.video_url}}">{{match.video_url}}</a></p>{% endif %}
 {% if not snapshot.vision.available and not snapshot.video_actions.available %}<div class="notice"><b>Vidéo identifiée mais non analysée</b><p>Aucun rapport Vision n’est enregistré pour ce dossier. Le lien seul ne permet pas d’observer le match. Aucune conclusion visuelle ou note de joueuse n’est produite ici.</p></div>{% elif snapshot.vision.available %}<p>Pré-analyse Vision : {{snapshot.vision.sample_count}} images échantillonnées sur {{snapshot.vision.duration_seconds}} secondes de source décodable. Un échantillonnage ne constitue pas une lecture exhaustive du match.</p>{% endif %}
 {% if match.video_source == "cloud" %}
 <div class="notice"><h2>Vidéo volumineuse sauvegardée dans le cloud</h2>
-<p>Le fichier a été reçu et vérifié dans un stockage privé. Le transfert ne prouve aucun but, tir ou autre événement sportif. L'analyse automatique des fichiers cloud sur cet hébergement n'est pas encore configurée. Le codage manuel du replay est possible sur le site AquaMetric.</p>
+<p>Le fichier a été reçu et vérifié dans un stockage privé. Le transfert ne prouve aucun but, tir ou autre événement sportif. L'analyse automatique des fichiers cloud sur cet hébergement n'est pas encore configurée. Le codage manuel du replay est possible sur le site Allenwise.</p>
 </div>
 {% endif %}
 {% if snapshot.source_facts %}

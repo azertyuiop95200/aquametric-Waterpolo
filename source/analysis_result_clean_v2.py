@@ -63,7 +63,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
         {
             "request": request,
             "user": user,
-            "app_name": "AquaMetric",
+            "app_name": "Allenwise",
             "match": match,
             "snapshot": snapshot,
             "interactive_report": True,

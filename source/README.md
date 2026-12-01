@@ -1,6 +1,6 @@
-# AquaMetric Water-Polo Intelligence — V11.2
+# Allenwise Water-Polo Intelligence — V11.2
 
-AquaMetric is a FastAPI web application for water-polo analysis, scouting, player intelligence, tactical preparation, competition planning, match simulation, and evidence-assisted video review.
+Allenwise is a FastAPI web application for water-polo analysis, scouting, player intelligence, tactical preparation, competition planning, match simulation, and evidence-assisted video review.
 
 ## V11.2 highlights
 
@@ -39,7 +39,7 @@ The service exposes `/health` for deployment health checks.
 
 ## Data integrity
 
-AquaMetric is evidence-first. Historical/provisional rosters must not be silently presented as current confirmed rosters. Synthetic/demo data must remain clearly labelled. Missing information should remain unavailable or provisional rather than being fabricated.
+Allenwise is evidence-first. Historical/provisional rosters must not be silently presented as current confirmed rosters. Synthetic/demo data must remain clearly labelled. Missing information should remain unavailable or provisional rather than being fabricated.
 
 ## Tests
 

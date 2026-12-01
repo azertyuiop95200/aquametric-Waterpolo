@@ -30,7 +30,7 @@ COACH_SEEDS = [
         "tier": "club_official",
         "confidence": .90,
         "identity": "Union Saint-Bruno's official water-polo coach page identifies Tristan Colaço as coach of the Elite women's team and states that he has held the role since September 2023.",
-        "note": "The club page is current public evidence, but AquaMetric still waits for 2026-27 match-sheet or season-specific confirmation before marking the assignment fully season-confirmed.",
+        "note": "The club page is current public evidence, but Allenwise still waits for 2026-27 match-sheet or season-specific confirmation before marking the assignment fully season-confirmed.",
     },
     {
         "name": "Thomas Michaeli",
@@ -44,7 +44,7 @@ COACH_SEEDS = [
         "tier": "club_official",
         "confidence": .98,
         "identity": "Taverny SN95's official Elite women page lists Thomas Michaeli in the sporting staff as coach for the displayed 2024-25 season.",
-        "note": "This remains historical evidence only. AquaMetric does not carry the assignment into 2026-27 without newer club or federation evidence.",
+        "note": "This remains historical evidence only. Allenwise does not carry the assignment into 2026-27 without newer club or federation evidence.",
     },
     {
         "name": "Lorène Derenty",
@@ -100,7 +100,7 @@ COACH_SEEDS = [
         "tier": "federation_official",
         "confidence": .99,
         "identity": "Federazione Italiana Nuoto announced Maurizio Mirarchi as the new senior women's national-team head coach in April 2026 and continued to list him as CT through the July World Cup campaign.",
-        "note": "Current assignment is federation-confirmed. AquaMetric does not inherit results achieved before his appointment into his performance rating.",
+        "note": "Current assignment is federation-confirmed. Allenwise does not inherit results achieved before his appointment into his performance rating.",
     },
 ]
 

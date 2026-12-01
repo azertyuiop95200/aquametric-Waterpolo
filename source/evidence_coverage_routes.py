@@ -35,7 +35,7 @@ def evidence_coverage_page(request: Request, db: Session = Depends(get_db)):
     return TEMPLATES.TemplateResponse(
         request,
         "evidence_coverage.html",
-        {"request": request, "user": user, "app_name": "AquaMetric", "rows": rows, "totals": totals},
+        {"request": request, "user": user, "app_name": "Allenwise", "rows": rows, "totals": totals},
     )
 
 
@@ -100,7 +100,7 @@ def enriched_scouting_detail(team_id: int, request: Request, db: Session = Depen
         {
             "request": request,
             "user": user,
-            "app_name": "AquaMetric",
+            "app_name": "Allenwise",
             "scout_team": team,
             "players": players,
             "resource_summary": resource_summary,

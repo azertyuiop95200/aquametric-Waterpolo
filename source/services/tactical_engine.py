@@ -137,7 +137,7 @@ def analyze_match_tactics(match) -> dict:
         remarks.append({
             "tone": "neutral",
             "title": f"Interpretation lens: {match_context} tagged-score context",
-            "text": "Do not apply the same tactical benchmark to every score state. Close and unbalanced international matches can emphasize different indicators, so AquaMetric keeps score margin as context rather than a player-quality shortcut.",
+            "text": "Do not apply the same tactical benchmark to every score state. Close and unbalanced international matches can emphasize different indicators, so Allenwise keeps score margin as context rather than a player-quality shortcut.",
             "evidence": f"Current tagged goals: {tagged_for_goals}-{tagged_against_goals}; margin {margin}."
         })
     if power:
@@ -159,7 +159,7 @@ def analyze_match_tactics(match) -> dict:
             "evidence": f"{len(kill)} tagged penalty-kill sequences; {conceded} opponent goals in tagged context."
         })
     if not remarks:
-        remarks.append({"tone": "neutral", "title": "Not enough verified tactical evidence yet", "text": "Add phase-start tags, team/opponent perspective and key outcomes. AquaMetric intentionally avoids inventing formation or decision-quality conclusions from sparse data.", "evidence": f"{len(events)} verified events available."})
+        remarks.append({"tone": "neutral", "title": "Not enough verified tactical evidence yet", "text": "Add phase-start tags, team/opponent perspective and key outcomes. Allenwise intentionally avoids inventing formation or decision-quality conclusions from sparse data.", "evidence": f"{len(events)} verified events available."})
 
     phase_cards = []
     for key in ["power_play", "penalty_kill", "counterattack", "defensive_recovery", "even_attack", "even_defence"]:

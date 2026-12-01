@@ -16,7 +16,7 @@ from models import OfficialDataSource, OfficialFixture, OfficialStanding, Offici
 from services.official_fixture_evidence import promote_official_fixtures
 
 REQUEST_TIMEOUT = float(os.getenv("OFFICIAL_DATA_HTTP_TIMEOUT", "10"))
-USER_AGENT = "AquaMetric/0.4 official-water-polo-data (+research/analysis platform)"
+USER_AGENT = "Allenwise/0.4 official-water-polo-data (+research/analysis platform)"
 
 SEED_SOURCES = [
     dict(name="World Aquatics — Water Polo calendar", provider="World Aquatics", region="International", url="https://www.worldaquatics.com/water-polo/calendar", parser_kind="status_only", refresh_interval_hours=12),

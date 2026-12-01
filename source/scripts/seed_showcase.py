@@ -60,7 +60,7 @@ def run():
             print('Showcase already exists.'); return
         user=User(email='showcase@aquametric.local',password_hash=hash_password('demo12345'),name='Performance Staff',country='International')
         db.add(user); db.flush()
-        club=Club(name='AquaMetric Showcase Club',country='International',division='High Performance Demo',category='Women',owner_id=user.id)
+        club=Club(name='Allenwise Showcase Club',country='International',division='High Performance Demo',category='Women',owner_id=user.id)
         db.add(club); db.flush()
         team=Team(name='Spain U20 — Showcase',club_id=club.id,owner_id=user.id,category='Women'); db.add(team); db.flush()
         players=[]

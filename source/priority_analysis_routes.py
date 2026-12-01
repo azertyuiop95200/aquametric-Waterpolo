@@ -234,7 +234,7 @@ def _unavailable_match_page(request: Request, exc: HTTPException):
         raise exc
     from analysis_product_routes import TEMPLATES
     return TEMPLATES.TemplateResponse(request, "analysis_match_unavailable.html",
-        {"request": request, "user": None, "app_name": "AquaMetric"},
+        {"request": request, "user": None, "app_name": "Allenwise"},
         status_code=exc.status_code, headers={"Cache-Control": "private, no-store"})
 
 

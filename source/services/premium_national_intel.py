@@ -72,7 +72,7 @@ PRIORITY_TEAMS = [
         "country": "Israel", "age_group": "U20", "competition": "European U20 Championships 2026",
         "season": "2026", "status": "current_event_reference_roster_refresh_required",
         "source": "https://europeanaquatics.org/oeiras-2026-hungary-u20s-crowned-european-champions-after-edging-epic-shootout-with-spain/",
-        "note": "Israel finished 9th at the 2026 European U20 Championship. This is the priority youth case study for AquaMetric.",
+        "note": "Israel finished 9th at the 2026 European U20 Championship. This is the priority youth case study for Allenwise.",
         "priority": 115,
     },
 ]

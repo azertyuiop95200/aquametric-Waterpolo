@@ -67,7 +67,7 @@ def test_event_identity_uses_perspective_and_optional_visual_track():
 
 
 def test_manual_reference_roster_is_not_used_as_visual_identity_evidence():
-    # The user may give contextual hints, but AquaMetric must infer cap numbers
+    # The user may give contextual hints, but Allenwise must infer cap numbers
     # and identities from the video itself. Historical roster helpers therefore
     # intentionally return no candidates and no preloaded rows.
     assert cap_candidates(REFERENCE_URL, "for", 1) == ()

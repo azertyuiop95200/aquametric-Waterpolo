@@ -112,7 +112,7 @@ def _zip_root(match: Match) -> str:
     def slug(value: str) -> str:
         value = re.sub(r"[^A-Za-z0-9._-]+", "_", value or "").strip("_")
         return value[:80] or "match"
-    return f"AquaMetric_{slug(match.team.name)}_vs_{slug(match.opponent)}_{match.id}"
+    return f"Allenwise_{slug(match.team.name)}_vs_{slug(match.opponent)}_{match.id}"
 
 
 def _is_owned_upload(match: Match) -> bool:
@@ -290,7 +290,7 @@ def browser_capture_page(match_id: int, request: Request, db: Session = Depends(
         {
             "request": request,
             "user": user,
-            "app_name": "AquaMetric",
+            "app_name": "Allenwise",
             "match": match,
             "source_start_second": _source_start_second(match.video_url),
             "roster": roster_payload(match.video_url),
@@ -409,7 +409,7 @@ def analysis_result(match_id: int, request: Request, db: Session = Depends(get_d
         {
             "request": request,
             "user": user,
-            "app_name": "AquaMetric",
+            "app_name": "Allenwise",
             "match": match,
             "snapshot": snapshot,
             "ultimate": snapshot["ultimate"],
@@ -486,7 +486,7 @@ def export_complete_analysis(match_id: int, request: Request, db: Session = Depe
     append_sequence_manifest(archive, cards, root)
     append_research_to_zip(archive, build_research_context(db, match), root)
     append_scoring_patterns_to_zip(archive, build_team_scoring_patterns(db, match), root)
-    filename = f"AquaMetric_match_{match.id}_analysis.zip"
+    filename = f"Allenwise_match_{match.id}_analysis.zip"
     return StreamingResponse(
         archive,
         media_type="application/zip",

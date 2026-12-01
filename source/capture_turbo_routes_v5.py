@@ -1,6 +1,6 @@
 """V5 browser-capture wrappers: truthful pixels, multi-match scope and retry.
 
-AquaMetric only reports AI progress after OpenCV decodes real captured pixels.
+Allenwise only reports AI progress after OpenCV decodes real captured pixels.
 This layer also keeps a best-effort OCR record of title/scoreboard banners so a
 long video containing several matches can be flagged before final consolidation.
 """
@@ -163,13 +163,13 @@ def turbo_browser_capture_page(match_id: int, request: Request, db: Session = De
     html = TEMPLATES.env.get_template("browser_capture_v4.html").render(
         request=request,
         user=user,
-        app_name="AquaMetric",
+        app_name="Allenwise",
         match=match,
         source_start_second=scope_start,
         scope_end_second=scope_end,
         scope_mode=mode,
     )
-    scope_panel = f'''<div class="capture-permission" id="matchScopeState"><b>Match ciblé</b><div>{match.team.name} vs {match.opponent} · {getattr(match.team, 'category', '') or 'catégorie non précisée'}. Portée: {mode}.</div><div style="margin-top:8px">Si la vidéo contient plusieurs rencontres, AquaMetric compare les bandeaux OCR et demande une plage avant de mélanger deux matchs.</div></div>'''
+    scope_panel = f'''<div class="capture-permission" id="matchScopeState"><b>Match ciblé</b><div>{match.team.name} vs {match.opponent} · {getattr(match.team, 'category', '') or 'catégorie non précisée'}. Portée: {mode}.</div><div style="margin-top:8px">Si la vidéo contient plusieurs rencontres, Allenwise compare les bandeaux OCR et demande une plage avant de mélanger deux matchs.</div></div>'''
     html = html.replace(
         '<div class="capture-warning"><b>Rapport prioritaire :</b>',
         '<div class="capture-permission" id="videoProofState"><b>Vidéo réelle</b><div>En attente d’une image vidéo décodée côté serveur.</div></div>\n    ' + scope_panel + '\n    <div class="capture-warning"><b>Rapport prioritaire :</b>',

@@ -68,9 +68,9 @@ def _refine_score_change_focus(db, vision, autonomy) -> int:
 
 
 def run_complete_analysis(db, match, upload_dir: Path, evidence_dir: Path, *, include_audio: bool = True):
-    """Run dense Vision/OCR only on a video file explicitly uploaded to AquaMetric.
+    """Run dense Vision/OCR only on a video file explicitly uploaded to Allenwise.
 
-    Third-party players such as YouTube remain reference-only: AquaMetric embeds the
+    Third-party players such as YouTube remain reference-only: Allenwise embeds the
     source and can keep timestamp/bookmark evidence, but it never downloads/copies
     those pixels on the server. This avoids bot/cookie extraction failures and keeps
     third-party evidence provenance explicit.

@@ -279,7 +279,7 @@ def analysis_library_page_v2(
         {
             "request": request,
             "user": user,
-            "app_name": "AquaMetric",
+            "app_name": "Allenwise",
             "items": items,
             "competitions": competitions,
             "selected_competition": competition,
@@ -321,7 +321,7 @@ def analysis_library_detail_v2(item_id: int, request: Request, db: Session = Dep
         {
             "request": request,
             "user": user,
-            "app_name": "AquaMetric",
+            "app_name": "Allenwise",
             "item": item,
             "quarters": quarters,
             "quarter_review": review,

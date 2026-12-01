@@ -33,7 +33,7 @@ def add_match_performance_ui(text):
 </section>
 
 <section class="panel integrated-media" id="integrated-media">
-  <div class="section-head"><div><span class="eyebrow">INTEGRATED VIDEO + IMAGES</span><h2>Match film, tactical clips and key frames</h2><p class="muted">Uploaded video is played inside AquaMetric. YouTube remains embedded from the provider. Third-party media is not copied.</p></div></div>
+  <div class="section-head"><div><span class="eyebrow">INTEGRATED VIDEO + IMAGES</span><h2>Match film, tactical clips and key frames</h2><p class="muted">Uploaded video is played inside Allenwise. YouTube remains embedded from the provider. Third-party media is not copied.</p></div></div>
   <div id="main-match-media" class="main-match-media"><div class="empty-state"><b>Loading match media…</b></div></div>
   <div id="match-media-gallery" class="integrated-media-grid"></div>
 </section>
@@ -136,4 +136,4 @@ patch("templates/team_detail.html", link_team_players)
 patch("templates/my_team.html", link_my_team_roster)
 patch("templates/player_data.html", link_player_data)
 patch("static/v12.css", append_css)
-print("Applied AquaMetric V12.2 performance/media/UX patch")
+print("Applied Allenwise V12.2 performance/media/UX patch")

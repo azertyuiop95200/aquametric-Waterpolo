@@ -107,7 +107,7 @@ def ensure_granville_team(db, owner_id):
     if not team:
         team=Team(name="Granville Water Polo — Women",club_id=club.id,owner_id=owner_id,category="Women")
         db.add(team); db.flush()
-    # Upgrade older AquaMetric databases as soon as the 2026-27 published grid is known.
+    # Upgrade older Allenwise databases as soon as the 2026-27 published grid is known.
     current_training = db.scalar(select(TrainingSession).where(TrainingSession.team_id==team.id, TrainingSession.source_season=="2026-2027"))
     if not current_training:
         db.execute(delete(TrainingSession).where(TrainingSession.team_id==team.id))

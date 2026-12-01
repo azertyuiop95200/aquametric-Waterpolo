@@ -203,7 +203,7 @@
         if (!teams.length && state.search) return '';
         const teamHtml = teams.map(team => {
           const staff = linkedRecords(team,state.season);
-          const staffHtml = staff.length ? staff.map(personHtml).join('') : '<div class="coach-person-card"><div class="coach-role">Staff public vérifié non encore rattaché pour cette saison.</div><div class="coach-source-line">AquaMetric laisse les noms vides plutôt que de reconduire un staff N-1 sans preuve.</div></div>';
+          const staffHtml = staff.length ? staff.map(personHtml).join('') : '<div class="coach-person-card"><div class="coach-role">Staff public vérifié non encore rattaché pour cette saison.</div><div class="coach-source-line">Allenwise laisse les noms vides plutôt que de reconduire un staff N-1 sans preuve.</div></div>';
           return `<details class="coach-team"><summary><span class="coach-team-name">${esc(team)}</span><span class="coach-team-meta">${staff.length ? `${staff.length} sourcé${staff.length>1?'s':''}` : 'staff à vérifier'} · ouvrir</span></summary><div class="coach-team-body">${staffHtml}${roleGroupsHtml()}</div></details>`;
         }).join('');
         return `<section class="coach-league"><div class="coach-league-head"><div class="coach-league-title"><h3>${esc(l.name)} · ${l.gender==='Women'?'Femmes':'Hommes'} · D${l.level}</h3><small>${teams.length} club${teams.length>1?'s':''} · ${state.season}${l.source ? ` · <a class="coach-source-link" href="${esc(l.source)}" target="_blank" rel="noopener">source fédérale</a>`:''}</small></div>${statusBadge(l.currentStatus,state.season)}</div><div class="coach-teams">${teamHtml}</div></section>`;

@@ -1,4 +1,4 @@
-"""AquaMetric Google SSO account recovery + private bounded Guest Ultimate."""
+"""Allenwise Google SSO account recovery + private bounded Guest Ultimate."""
 import uuid
 from fastapi.testclient import TestClient
 import pytest
@@ -19,7 +19,7 @@ def create_password_account(client, email):
 def google_claim(email,sub):
     return {"iss":"https://accounts.google.com",
             "aud":"test-google-client-id",
-            "sub":sub,"email":email,"email_verified":True,"name":"AquaMetric Verified"}
+            "sub":sub,"email":email,"email_verified":True,"name":"Allenwise Verified"}
 
 
 def test_google_sso_preserves_original_gmail_account_and_matches(monkeypatch):

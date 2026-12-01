@@ -1,4 +1,4 @@
-"""Curated benchmark matches used to validate future AquaMetric video models.
+"""Curated benchmark matches used to validate future Allenwise video models.
 
 Ground-truth values must come from authoritative sources. The benchmark registry
 is intentionally small and explicit: it is for evaluation, not for fabricating

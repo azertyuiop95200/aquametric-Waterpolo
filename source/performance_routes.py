@@ -293,8 +293,8 @@ def match_performance_api(match_id: int, request: Request, db: Session = Depends
         "measurement_matrix": measurement_matrix,
         "policy": {
             "physical_tracking": "Absolute sprint/shot-speed values are shown only when a calibrated measurement is explicitly tagged.",
-            "possession": "Exact possession rates require possession=ID tags; otherwise AquaMetric shows only terminal-action proxies.",
-            "third_party_video": "Third-party video remains embedded/timestamp-linked; AquaMetric does not copy it.",
+            "possession": "Exact possession rates require possession=ID tags; otherwise Allenwise shows only terminal-action proxies.",
+            "third_party_video": "Third-party video remains embedded/timestamp-linked; Allenwise does not copy it.",
             "qualitative": "Coach findings are evidence-linked hypotheses and must be checked against video before being treated as causal conclusions.",
             "automatic_video": "Vision/OCR/audio outputs are shown as automatic measurements or candidates. They are not silently promoted to player-level pass/shot facts.",
         },

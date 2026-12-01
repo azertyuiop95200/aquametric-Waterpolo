@@ -1,4 +1,4 @@
-"""Bounded, isolated no-password AquaMetric Ultimate guest workspace.
+"""Bounded, isolated no-password Allenwise Ultimate guest workspace.
 
 The guest session is a real user_id (so every existing ownership check still
 applies), but an explicit web_demo flag prohibits costly remote inference and

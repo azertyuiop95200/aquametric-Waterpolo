@@ -18,7 +18,7 @@ from services.public_match_ratings import DIMENSIONS, public_profile_evaluations
 
 
 # Players with documented senior exposure in official/high-trust sources already
-# attached to the AquaMetric research set or the 2026 tournament reporting.
+# attached to the Allenwise research set or the 2026 tournament reporting.
 SENIOR_EXPERIENCE = {
     "Kata Hajdu",
     "Carlota Penalver",

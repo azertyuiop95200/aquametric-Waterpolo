@@ -128,7 +128,7 @@ def run_rapid_analysis(
         interesting_moments_json=json.dumps(interesting_moments),
         scoreboard_candidates_json=json.dumps([asdict(c) for c in result.scoreboard_candidates]),
         # Third-party sources may be decoded transiently for derived measurements,
-        # but AquaMetric does not persist or expose their contact-sheet imagery.
+        # but Allenwise does not persist or expose their contact-sheet imagery.
         contact_sheet_file=result.contact_sheet_file if persist_visual_artifacts else "",
         limitations_json=json.dumps(result.limitations, ensure_ascii=False),
     )
@@ -255,7 +255,7 @@ def run_rapid_analysis(
     if source_kind != "upload":
         limitations.append("Third-party source pixels are transient: derived measurements are stored, source frames/clips/contact sheets are not persisted.")
     if time_scale != 1.0:
-        limitations.append("Browser ingest used 2× playback; timestamps and durations shown by AquaMetric are remapped to the original replay timeline.")
+        limitations.append("Browser ingest used 2× playback; timestamps and durations shown by Allenwise are remapped to the original replay timeline.")
     autonomy = AutonomousAnalysis(
         match_id=match.id,
         status="complete",

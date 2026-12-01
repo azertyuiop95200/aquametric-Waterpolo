@@ -20,7 +20,7 @@ def main():
     body=env.get_template("_recognition_quality.html").render(snapshot={"recognition_quality":quality})
     assert "Contrôle qualité" in body and "Concordances temporelles" in body
     (out/"recognition.json").write_text(json.dumps({"synthetic":True,"metrics":result,"quality":quality},indent=2),encoding="utf-8")
-    (out/"recognition.html").write_text("<!doctype html><html lang='fr'><meta charset='utf-8'><title>Test synthétique AquaMetric</title><h1>Rapport QA synthétique — aucun match réel</h1>"+body+"<pre>"+json.dumps(result,indent=2)+"</pre></html>",encoding="utf-8")
+    (out/"recognition.html").write_text("<!doctype html><html lang='fr'><meta charset='utf-8'><title>Test synthétique Allenwise</title><h1>Rapport QA synthétique — aucun match réel</h1>"+body+"<pre>"+json.dumps(result,indent=2)+"</pre></html>",encoding="utf-8")
     print(json.dumps(result))
 if __name__=="__main__":
     main()

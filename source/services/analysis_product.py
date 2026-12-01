@@ -501,7 +501,7 @@ def run_product_analysis(db, match, upload_dir: Path, evidence_dir: Path, *, inc
             status = "url_source_ready_needs_evidence"
             message = (
                 "La source URL est lisible, mais aucune donnée de match correspondante ni événement horodaté n'est encore prouvé. "
-                "AquaMetric n'invente donc ni tirs, ni joueuses, ni images."
+                "Allenwise n'invente donc ni tirs, ni joueuses, ni images."
             )
         job = AnalysisJob(match_id=match.id, stage="url_analysis", progress=100, status=status, message=message)
         match.status = status
@@ -548,7 +548,7 @@ def _html_report(match, snapshot, export_media=None) -> str:
     env = Environment(loader=FileSystemLoader(Path(__file__).resolve().parents[1] / "templates"), autoescape=select_autoescape())
     statistics_html = env.get_template("analysis_all_measurements.html").render(snapshot=snapshot, match=match)
     media_html = env.get_template("analysis_export_media.html").render(export_media=export_media or [])
-    return f"""<!doctype html><html lang='fr'><meta charset='utf-8'><title>AquaMetric analysis</title>
+    return f"""<!doctype html><html lang='fr'><meta charset='utf-8'><title>Allenwise analysis</title>
 <style>body{{font-family:Arial,sans-serif;max-width:1000px;margin:40px auto;padding:0 24px;color:#15202b}}table{{border-collapse:collapse;width:100%}}td,th{{border:1px solid #ccd6dd;padding:8px;text-align:left}}small{{color:#657786}}</style>
 <h1>{html.escape(match.team.name)} vs {html.escape(match.opponent)}</h1>
 <p>{html.escape(match.competition or '')} · {html.escape(match.match_date or '')}</p>
@@ -568,11 +568,11 @@ def _html_report(match, snapshot, export_media=None) -> str:
 
 def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
     snapshot = analysis_snapshot(db, match)
-    root = f"AquaMetric_{_slug(match.team.name)}_vs_{_slug(match.opponent)}_{match.id}"
+    root = f"Allenwise_{_slug(match.team.name)}_vs_{_slug(match.opponent)}_{match.id}"
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         readme = (
-            "AquaMetric — dossier complet d'analyse\n"
+            "Allenwise — dossier complet d'analyse\n"
             "====================================\n\n"
             "01_report : rapport lisible + données JSON complètes\n"
             "02_kpis : KPI équipe/adversaire et différentiels\n"

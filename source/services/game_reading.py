@@ -1,4 +1,4 @@
-"""Game-reading score for AquaMetric prospect dossiers.
+"""Game-reading score for Allenwise prospect dossiers.
 
 This is intentionally separate from the global /100 score so a prolific scorer
 cannot automatically inherit an elite reading-of-the-game grade. The score is

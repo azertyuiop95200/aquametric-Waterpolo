@@ -42,7 +42,7 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description='Rapport statistique AquaMetric')
+    ap = argparse.ArgumentParser(description='Rapport statistique Allenwise')
     ap.add_argument('--evenements', required=True)
     ap.add_argument('--equipes', default='Équipe A,Équipe B')
     ap.add_argument('--categorie', default='femmes', choices=['femmes', 'hommes'])

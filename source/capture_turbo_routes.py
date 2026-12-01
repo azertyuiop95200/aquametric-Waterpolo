@@ -151,7 +151,7 @@ def turbo_browser_capture_page(match_id: int, request: Request, db: Session = De
         {
             "request": request,
             "user": user,
-            "app_name": "AquaMetric",
+            "app_name": "Allenwise",
             "match": match,
             "source_start_second": _source_start_second(match.video_url),
             "roster": roster_payload(match.video_url),

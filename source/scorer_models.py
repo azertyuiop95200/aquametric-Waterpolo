@@ -11,7 +11,7 @@ class OfficialScorerStanding(Base):
 
     This table is deliberately source-agnostic so federation parsers can progressively
     populate France, Spain, Italy, Hungary, Germany, Russia and any additional women's
-    domestic championship AquaMetric follows. Empty/missing statistics are nullable and
+    domestic championship Allenwise follows. Empty/missing statistics are nullable and
     must never be converted to synthetic zeroes by the UI.
     """
 

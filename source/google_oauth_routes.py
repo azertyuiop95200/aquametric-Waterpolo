@@ -1,4 +1,4 @@
-"""Google OpenID Connect sign-in to the SAME AquaMetric account, not a new
+"""Google OpenID Connect sign-in to the SAME Allenwise account, not a new
 password or a temporary guest workspace. Browser consent remains with Google.
 """
 from __future__ import annotations
@@ -77,7 +77,7 @@ def finish_google_signin(request:Request, db:Session, userinfo:dict):
         user=db.scalar(select(User).where(func.lower(User.email)==email))
         if user and not authoritative:
             # Third-party emails with email_verified are not necessarily still
-            # controlled by Google. Ask for the old AquaMetric password once.
+            # controlled by Google. Ask for the old Allenwise password once.
             request.session["google_pending_link"]={"sub":subject,"email":email,"name":name}
             return RedirectResponse("/auth/google/link",status_code=303)
         if not user:
@@ -88,7 +88,7 @@ def finish_google_signin(request:Request, db:Session, userinfo:dict):
         # Reject linking a second unrelated Google identity to one account.
         existing=db.scalar(select(GoogleIdentity).where(GoogleIdentity.user_id==user.id))
         if existing and existing.sub!=subject:
-            raise HTTPException(409,"Ce compte AquaMetric est déjà lié à un autre compte Google.")
+            raise HTTPException(409,"Ce compte Allenwise est déjà lié à un autre compte Google.")
         db.add(GoogleIdentity(sub=subject,user_id=user.id))
         try:
             db.commit()
@@ -146,7 +146,7 @@ def google_link_password(request:Request,password:str=Form(...),
     if not user or not verify_password(password,user.password_hash):
         from main import render
         return render(request,"google_link.html",email=email,
-                      error="Mot de passe AquaMetric incorrect.",status_code=403)
+                      error="Mot de passe Allenwise incorrect.",status_code=403)
     subject=pending["sub"]
     if db.scalar(select(GoogleIdentity).where(GoogleIdentity.user_id==user.id)):
         raise HTTPException(409,"Ce compte est déjà lié à Google.")
