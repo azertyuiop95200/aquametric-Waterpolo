@@ -68,7 +68,9 @@ def audit(automatic, actions):
     shot_rows=[e for e in events if e.get("counted") is True and e.get("event_type") in SHOT]
     counted=[e for e in events if e.get("counted") is True]
     cons=actions.get("consistency") or {}
+    from_readings=False
     if not comparable and actions.get("score_readings"):
+        from_readings=True
         # R21 : buts détectés confirmés par une hausse du score lu au tableau.
         final=sum((cons.get("score_final_lu") or {}).values())
         comparable=True
@@ -76,6 +78,7 @@ def audit(automatic, actions):
         brackets=[0]*final
     return {
         "scope":"candidate_consistency_not_accuracy",
+        "from_readings":from_readings,
         "ocr_frames":len(temporal_score_rows(observations)) or len(actions.get("score_readings") or []),
         "score_windows":len(brackets) or sum((actions.get("consistency") or {}).get("score_final_lu",{}).values() or [0]),
         "ai_goal_candidates":len(goals),
