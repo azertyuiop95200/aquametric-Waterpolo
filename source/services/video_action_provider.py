@@ -19,7 +19,10 @@ class VideoActionError(RuntimeError):
 
 def provider_configuration() -> dict:
     enabled = os.getenv("AQUAMETRIC_VIDEO_ACTIONS", "").lower() in {"1", "true", "on"}
-    key_present = bool(os.getenv("GEMINI_API_KEY", "").strip())
+    gemini = bool(os.getenv("GEMINI_API_KEY", "").strip())
+    from services.frame_vision_provider import frame_engine_ready
+    # R22 : Gemini OU au moins un moteur d'images gratuit (NVIDIA, Groq, Mistral, OpenRouter).
+    key_present = gemini or frame_engine_ready()
     return {"enabled": enabled, "configured": enabled and key_present,
             "availability_code": "ready" if enabled and key_present else ("missing_key" if not key_present else "disabled"),
             "model": os.getenv("AQUAMETRIC_VIDEO_MODEL", "gemini-3.8-flash"),
@@ -207,10 +210,30 @@ def _request_gemini_interaction(body: dict, timeout: float) -> httpx.Response:
         return response
 
 
+def gemini_ready() -> bool:
+    return bool(os.getenv("GEMINI_API_KEY", "").strip())
+
+
 def analyze_video_segment(path: Path, *, team: str, opponent: str, timeout: float = 75) -> dict:
+    """Gemini si disponible ; sinon, ou s'il échoue (quota, clé, erreur), moteur d'images."""
     config = provider_configuration()
     if not config["configured"]:
         raise VideoActionError("not_configured", config["message"])
+    from services.frame_vision_provider import analyze_frames, frame_engine_ready
+    if not gemini_ready():
+        return analyze_frames(path, team=team, opponent=opponent, timeout=timeout)
+    started = __import__("time").monotonic()
+    try:
+        return _analyze_with_gemini(path, team=team, opponent=opponent, timeout=timeout)
+    except VideoActionError as exc:
+        left = timeout - (__import__("time").monotonic() - started)
+        if exc.code in {"quota", "credentials", "provider", "invalid_response", "model"} and frame_engine_ready() and left > 15:
+            LOG.warning("Gemini indisponible (%s) : bascule sur le moteur d'images", exc.code)
+            return analyze_frames(path, team=team, opponent=opponent, timeout=left)
+        raise
+
+
+def _analyze_with_gemini(path: Path, *, team: str, opponent: str, timeout: float = 75) -> dict:
     if not 0 < path.stat().st_size <= 14 * 1024 * 1024:
         raise VideoActionError("media_size", "Séquence absente ou trop volumineuse pour le moteur vidéo.")
     body = {"model": config["model"], "store": False,
