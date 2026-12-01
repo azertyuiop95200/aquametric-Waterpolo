@@ -32,6 +32,14 @@ jobs:
         run: |
           pip install -r requirements.txt
           python -m pytest -q tests/test_youtube_direct_video_actions_2026.py tests/test_video_action_analysis.py tests/test_live_automatic_stats_2026_11.py tests/test_guest_full_policy.py tests/test_auto_consistency_r20.py tests/test_auto_derived_r21.py tests/test_report_logic_r19.py tests/test_frame_vision_r22.py tests/test_elite_performance.py tests/test_elite_extended_metrics.py
+      - name: Official FFN results, standings, scorers and season view
+        working-directory: source
+        env:
+          PYTHONPATH: .
+          DATABASE_URL: sqlite:////tmp/aquametric_ffn_ci.db
+          SECRET_KEY: ci-only-secret
+          FFN_AUTO_REFRESH: "0"
+        run: python -m pytest -q tests/test_ffn_waterpolo_r24.py tests/test_team_season_r24.py tests/test_v6.py tests/test_v7.py
       - working-directory: source
         run: |
           python -m unittest discover -s tests -p test_guest_full_policy.py -v
@@ -68,3 +76,31 @@ jobs:
         with:
           name: synthetic-recognition-report
           path: source/test-output/
+
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: allenwise
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - working-directory: source
+        run: pip install -r requirements.txt
+      - name: Full app boot + key pages on PostgreSQL (Supabase-like)
+        working-directory: source
+        env:
+          PYTHONPATH: .
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/allenwise
+          SECRET_KEY: ci-only-secret
+          FFN_AUTO_REFRESH: "0"
+        run: |
+          python -m pytest -q tests/test_postgres_r24.py tests/test_v6.py tests/test_v7.py tests/test_match_stats.py tests/test_ffn_waterpolo_r24.py

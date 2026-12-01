@@ -21,13 +21,13 @@ GRANVILLE_RESULTS_2025_26 = [
 ]
 
 GRANVILLE_TRAINING = [
-    ("Monday", "18:55", "21:15", "Elite women — water polo / prep", "Centre aquatique L'Hippocampe"),
-    ("Tuesday", "06:40", "08:15", "Elite women — morning water session", "Centre aquatique L'Hippocampe"),
-    ("Tuesday", "18:45", "21:00", "Elite women — water polo / prep", "Centre aquatique L'Hippocampe"),
-    ("Wednesday", "18:50", "21:30", "Elite women — water polo / prep", "Centre aquatique L'Hippocampe"),
-    ("Thursday", "06:40", "08:15", "Elite women — morning water session", "Centre aquatique L'Hippocampe"),
-    ("Friday", "18:50", "21:30", "Elite women — water polo / prep", "Centre aquatique L'Hippocampe"),
-    ("Saturday", "08:00", "10:00", "Elite women — water polo", "Centre aquatique L'Hippocampe"),
+    ("Monday", "18:55", "21:15", "Élite — water-polo / préparation", "Centre aquatique L'Hippocampe"),
+    ("Tuesday", "06:40", "08:15", "Élite — séance du matin", "Centre aquatique L'Hippocampe"),
+    ("Tuesday", "18:45", "21:00", "Élite — water-polo / préparation", "Centre aquatique L'Hippocampe"),
+    ("Wednesday", "18:50", "21:30", "Élite — water-polo / préparation", "Centre aquatique L'Hippocampe"),
+    ("Thursday", "06:40", "08:15", "Élite — séance du matin", "Centre aquatique L'Hippocampe"),
+    ("Friday", "18:50", "21:30", "Élite — water-polo / préparation", "Centre aquatique L'Hippocampe"),
+    ("Saturday", "08:00", "10:00", "Élite — water-polo", "Centre aquatique L'Hippocampe"),
 ]
 
 # Official FFN extraNat Elite Féminine regular-season calendar for Granville, 2026-27.
@@ -132,11 +132,12 @@ def ensure_granville_team(db, owner_id):
     if not ffn:
         ffn=OfficialDataSource(name="FFN extraNat — Granville calendar",provider="FFN extraNat",region="France",url=GRANVILLE_FFN_CALENDAR,parser_kind="ffn_granville_seed",refresh_interval_hours=6,enabled=True)
         db.add(ffn); db.flush()
-    for idx,(date,home,away) in enumerate(GRANVILLE_ELITE_2026_27, start=1):
+    has_official_feed = db.scalar(select(OfficialFixture.id).where(OfficialFixture.external_key.like("ffn-wp-%"), OfficialFixture.competition=="Elite Féminine").limit(1)) is not None
+    for idx,(date,home,away) in enumerate([] if has_official_feed else GRANVILLE_ELITE_2026_27, start=1):
         key=f"ffn-elitef-2627-granville-j{idx}"
         row=db.scalar(select(OfficialFixture).where(OfficialFixture.external_key==key))
         if not row:
-            db.add(OfficialFixture(source_id=ffn.id,external_key=key,competition="Elite Féminine",season="2026-2027",category="Women",start_text=date,home_team=home,away_team=away,status="scheduled",venue="Granville" if home.lower().startswith("granville") else "Away",source_url=GRANVILLE_FFN_CALENDAR))
+            db.add(OfficialFixture(source_id=ffn.id,external_key=key,competition="Elite Féminine",season="2026-2027",category="Women",start_text=date,home_team=home,away_team=away,status="provisional",venue="Granville" if home.lower().startswith("granville") else "Extérieur",source_url=GRANVILLE_FFN_CALENDAR))
     db.commit(); return team
 
 def seed_library(db):

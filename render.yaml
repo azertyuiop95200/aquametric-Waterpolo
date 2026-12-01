@@ -12,7 +12,7 @@ services:
     autoDeployTrigger: commit
     envVars:
       - key: APP_NAME
-        value: AquaMetric
+        value: Allenwise
       - key: WEB_DEMO_MODE
         value: "1"
       - key: DATABASE_URL

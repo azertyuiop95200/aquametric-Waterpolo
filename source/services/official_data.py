@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from models import OfficialDataSource, OfficialFixture, OfficialStanding, OfficialTeamStat, DataRefreshRun
 from services.official_fixture_evidence import promote_official_fixtures
+from services.ffn_waterpolo import PARSER_KIND, refresh_ffn_source, source_specs as ffn_source_specs
 
 REQUEST_TIMEOUT = float(os.getenv("OFFICIAL_DATA_HTTP_TIMEOUT", "10"))
 USER_AGENT = "Allenwise/0.4 official-water-polo-data (+research/analysis platform)"
@@ -37,7 +38,7 @@ def utcnow():
 
 
 def seed_official_sources(db: Session) -> None:
-    for item in SEED_SOURCES:
+    for item in [*ffn_source_specs(), *SEED_SOURCES]:
         found = db.scalar(select(OfficialDataSource).where(OfficialDataSource.name == item["name"]))
         if not found:
             db.add(OfficialDataSource(**item))
@@ -223,6 +224,17 @@ def refresh_source(db: Session, source: OfficialDataSource) -> DataRefreshRun:
     db.add(run); db.commit(); db.refresh(run)
     source.last_checked_at = utcnow()
     try:
+        if source.parser_kind == PARSER_KIND:
+            count = refresh_ffn_source(db, source)
+            partial = source.last_error
+            source.last_success_at = utcnow()
+            source.records_count = count
+            run.status = "success"
+            run.records_count = count
+            run.message = f"FFN : {count} enregistrements officiels mis à jour." + (f" {partial}" if partial else "")
+            run.completed_at = utcnow()
+            db.commit()
+            return run
         with httpx.Client(timeout=REQUEST_TIMEOUT, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as client:
             response = client.get(source.url)
             response.raise_for_status()
@@ -276,6 +288,7 @@ def refresh_source(db: Session, source: OfficialDataSource) -> DataRefreshRun:
             run.records_count = count
             run.message = f"Checked official source successfully; {count} structured records refreshed."
     except Exception as exc:
+        db.rollback()
         source.last_error = str(exc)[:1000]
         run.status = "failed"
         run.message = source.last_error
