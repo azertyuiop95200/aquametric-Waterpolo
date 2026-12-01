@@ -14,7 +14,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install jinja2 fastapi sqlalchemy pytest pydantic 'opencv-python-headless>=4.10,<5' numpy
+      - run: pip install jinja2 fastapi sqlalchemy pytest pydantic 'opencv-python-headless>=4.10,<5' numpy python-multipart
+      - run: python -c "from fastapi import FastAPI, File, UploadFile; app = FastAPI(); app.post('/multipart')(lambda file=File(...): None)"
       - run: python -m compileall -q source
       - working-directory: source
         env:
