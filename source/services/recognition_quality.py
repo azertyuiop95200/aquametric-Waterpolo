@@ -67,10 +67,20 @@ def audit(automatic, actions):
         matched=[(i,js[0]) for i,js in edges.items() if len(js)==1 and reverse[js[0]]==1]
     shot_rows=[e for e in events if e.get("counted") is True and e.get("event_type") in SHOT]
     counted=[e for e in events if e.get("counted") is True]
+    cons=actions.get("consistency") or {}
+    from_readings=False
+    if not comparable and actions.get("score_readings"):
+        from_readings=True
+        # R21 : buts détectés confirmés par une hausse du score lu au tableau.
+        final=sum((cons.get("score_final_lu") or {}).values())
+        comparable=True
+        matched=[0]*max(0,final-int(cons.get("buts_ajoutes_score",0)))
+        brackets=[0]*final
     return {
         "scope":"candidate_consistency_not_accuracy",
-        "ocr_frames":len(temporal_score_rows(observations)),
-        "score_windows":len(brackets),
+        "from_readings":from_readings,
+        "ocr_frames":len(temporal_score_rows(observations)) or len(actions.get("score_readings") or []),
+        "score_windows":len(brackets) or sum((actions.get("consistency") or {}).get("score_final_lu",{}).values() or [0]),
         "ai_goal_candidates":len(goals),
         "time_matches":len(matched) if comparable else None,
         "comparison_enabled":comparable,

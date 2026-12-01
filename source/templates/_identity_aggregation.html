@@ -3,6 +3,9 @@
 <h2>Identités et statistiques consolidées</h2>
 <p>Identifiant unique dans ce match : équipe + numéro de bonnet. La couleur est un attribut vérifié, pas une identité à elle seule. Les mesures de déplacement sont des estimations partielles ; les actions ci-dessous sont confirmées et distinctes des hypothèses IA.</p>
 {% set names={'for':match.team.name,'against':match.opponent} %}
+{% set ae = snapshot.elite_performance if (snapshot.elite_performance and snapshot.elite_performance.scope == 'automatic') else none %}
+{% set auto_stats = {'for': ae.team, 'against': ae.opponent} if ae else {} %}
+{% if ae and not (ir.teams['for'].stats.events or ir.teams['against'].stats.events) %}<p><b>Aucune action confirmée : les compteurs ci-dessous proviennent de la détection automatique (provisoire).</b></p>{% endif %}
 {% macro val(x) %}{{x if x is not none else '—'}}{% endmacro %}
 <div style="overflow:auto"><table class="metric-table"><thead><tr><th>Indicateur</th><th>{{names['for']}}</th><th>{{names['against']}}</th></tr></thead><tbody>
 <tr><td>Distance cumulée des joueuses identifiées (m)</td>{% for s in ['for','against'] %}<td>{{val(ir.teams[s].distance_m)}}</td>{% endfor %}</tr>
@@ -11,7 +14,7 @@
 <tr><td>Temps de jeu effectif cumulé relevé (joueuse-secondes)</td>{% for s in ['for','against'] %}<td>{{val(ir.teams[s].playing_seconds)}}</td>{% endfor %}</tr>
 <tr><td>Actions confirmées sans numéro résolu</td>{% for s in ['for','against'] %}<td>{{ir.teams[s].unassigned_events}}</td>{% endfor %}</tr>
 <tr><td>Origines de tirs localisées et attribuées (indépendantes des compteurs)</td>{% for s in ['for','against'] %}<td>{{ir.teams[s].mapped_shots}}</td>{% endfor %}</tr>
-{% for k,l in ir.metrics %}<tr><td>{{l}}</td>{% for s in ['for','against'] %}<td>{{val(ir.teams[s].stats[k]) if ir.teams[s].stats.events else '—'}}</td>{% endfor %}</tr>{% endfor %}
+{% for k,l in ir.metrics %}<tr><td>{{l}}</td>{% for s in ['for','against'] %}<td>{% if ir.teams[s].stats.events %}{{val(ir.teams[s].stats[k])}}{% elif auto_stats and auto_stats[s].events %}{{val(auto_stats[s][k])}}{% else %}—{% endif %}</td>{% endfor %}</tr>{% endfor %}
 </tbody></table></div>
 <p>{{ir.unassigned_tracks}} piste(s), {{ir.unassigned_shots}} origine(s) de tir sans identité complète ; exclues des distances cumulées et des cartes attribuées. {{ir.unknown_side_events}} action(s) confirmée(s) sans équipe résolue. Les ratios collectifs sont recalculés à partir des numérateurs et dénominateurs collectifs, pas moyennés entre joueuses.</p>
 {% for side in ['for','against'] %}

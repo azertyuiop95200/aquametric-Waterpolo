@@ -234,6 +234,12 @@ def action_report(db, match, *, run=None):
     readings = [r for seg in segments if seg.get("status") == "complete"
                 for r in (seg.get("result") or {}).get("scoreboard", []) or []]
     rows, result["consistency"] = reconcile(rows, seg_info, readings)
+    # R21 : possessions, situations, engagements, encaissés… déduits des règles du jeu.
+    from services.auto_derived import derive
+    result["derived_events"], result["derived"], _poss = derive(rows, seg_info, readings)
+    result["possessions"] = [{"side": p["side"], "start": p["start"], "end": p["end"], "outcome": p["outcome"],
+                              "situation": p["situation"], "actions": len(p["actions"])} for p in _poss]
+    result["score_readings"] = sorted(readings, key=lambda r: r.get("second", 0))
     for action in rows:
         identity = [run.id, action["segment_index"], action["second"], action["event_type"], action["side"], action["cap_number"]]
         action["key"] = hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:24]
@@ -264,11 +270,54 @@ def action_report(db, match, *, run=None):
                                   "report": summarize_actions(actions), "event_keys": [a["key"] for a in actions]})
     from services.tactical_timeline import tactical_timeline
     result["tactical_timeline"] = tactical_timeline(counted)
+    # R21 : équipe en attaque après chaque action, déduite des possessions reconstruites.
+    for row in result["tactical_timeline"]:
+        if row.get("attack_after") is None:
+            nxt = next((p for p in result.get("possessions", []) if p["end"] > row["second"]
+                        and p["start"] - row["second"] <= 35), None)
+            if nxt:
+                row["attack_after"] = nxt["side"]
+                row["defence_after"] = {"for": "against", "against": "for"}[nxt["side"]]
+                row["attack_derived"] = True
+        src = next((a for a in counted if a["second"] == row["second"] and a["event_type"] == row["event_type"]), None)
+        row["clock_estimated"] = bool(src and src.get("clock_estimated"))
     result["pass_ledger"] = pass_ledger(counted)
     result["ball_control"] = control_report(control_rows)
     result["lineup_exposure"] = lineup_report(lineup_rows)
     result["lineup_performance"] = analyze_performance(counted,result["lineup_exposure"])
-    result["families"] = [{"key": key, "label": label, "observations": visibility[key]} for key, label in FAMILIES.items()]
+    # R21 : quand le modèle n'a pas rendu sa grille de visibilité, on résume ce qu'il a
+    # effectivement détecté pour chaque famille (nombre d'actions et séquences concernées).
+    family_types = {
+        "shooting": {"goal", "shot_on_target", "shot_off_target", "shot_blocked", "shot_unknown"},
+        "passing": {"pass_complete", "bad_pass", "pass_unknown", "assist", "key_pass", "action_created"},
+        "ball_control": {"touch", "centre_touch", "turnover"},
+        "defending": {"interception", "recovery", "block", "duel_won", "duel_lost"},
+        "goalkeeping": {"save", "goalkeeper_restart"},
+        "discipline": {"foul", "exclusion_earned", "exclusion_committed", "penalty_earned", "penalty_committed", "timeout"},
+        "transitions": {"counterattack_start", "defensive_recovery_start", "fast_recovery", "late_recovery", "power_play_start", "penalty_kill_start"},
+        "rotations": {"rotation_in", "rotation_out"},
+        "possessions": {"possession_start", "possession_end"},
+    }
+    families = []
+    for key, label in FAMILIES.items():
+        obs = visibility[key]
+        if not obs:
+            if key == "identity":
+                n = sum(1 for a in counted if a.get("cap_number"))
+                teams = sum(1 for a in counted if a.get("side") in ("for", "against"))
+                obs = [{"start": 0, "end": run.duration_seconds, "status": "limited" if n else "not_visible",
+                        "reason": f"{teams}/{len(counted)} actions avec équipe, {n} avec numéro de bonnet lisible."}]
+            else:
+                hits = [a for a in counted if a["event_type"] in family_types.get(key, ())]
+                segs = len({a.get("segment_index") for a in hits})
+                extra = ""
+                if key == "possessions" and result.get("possessions"):
+                    extra = f" ; {len(result['possessions'])} attaques reconstruites à partir de l'enchaînement des actions"
+                obs = [{"start": 0, "end": run.duration_seconds, "status": "visible" if hits else "not_visible",
+                        "reason": (f"{len(hits)} action(s) détectée(s) dans {segs} séquence(s){extra}." if hits
+                                   else "aucune action de cette famille détectée par le moteur" + extra + ".")}]
+        families.append({"key": key, "label": label, "observations": obs})
+    result["families"] = families
     return result
 
 

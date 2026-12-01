@@ -187,8 +187,23 @@ PLAYER_KEYS = ("playing_seconds","distance_m","goals","shots","shot_unknown","sh
                "turnovers","unforced_errors","saves","goals_against","save_pct","possession_ends",
                "playing_intervals","unpaired_markers")
 
-def elite_report(events):
-    confirmed = [e for e in events if str(e.get("confidence") or "").upper() in {"CONFIRMED","VERIFIED"}]
+def _auto_ratios(r):
+    """Portée automatique : même règle que la synthèse (efficacité = buts / tirs, précision sur
+    les tirs à issue connue), sinon un seul tir à issue inconnue masquerait tout."""
+    if r.get("shots"):
+        if r.get("shot_conversion") is None:
+            r["shot_conversion"] = pct(r["goals"], r["shots"])
+        resolved = r["shots"] - (r.get("shot_unknown") or 0)
+        if r.get("shot_accuracy") is None and resolved:
+            r["shot_accuracy"] = pct(r["on_target"], resolved)
+    return r
+
+
+def elite_report(events, scope="confirmed_sample"):
+    if scope == "automatic":
+        confirmed = list(events)     # actions détectées + éléments déduits (auto_derived)
+    else:
+        confirmed = [e for e in events if str(e.get("confidence") or "").upper() in {"CONFIRMED","VERIFIED"}]
     sides = {s:[e for e in confirmed if e.get("perspective")==s] for s in ("for","against")}
     players = defaultdict(list)
     for e in sides["for"]:
@@ -206,9 +221,16 @@ def elite_report(events):
     for h, quarters in [(1,{1,2}),(2,{3,4})]:
         values = {s:reduce_side([e for e in rows if number(tags(e).get("period"),4) in quarters]) for s,rows in sides.items()}
         halves.append({"half":h, **values})
+    if scope == "automatic":
+        for row in phase_rows + periods + halves:
+            for s in ("for", "against"):
+                _auto_ratios(row[s])
+    out_team, out_opp = reduce_side(sides["for"]), reduce_side(sides["against"])
+    if scope == "automatic":
+        _auto_ratios(out_team); _auto_ratios(out_opp)
     return {"rules": RULES, "metrics": METRICS, "player_metrics":[(k,l) for k,l in METRICS if k in PLAYER_KEYS],
-            "team": reduce_side(sides["for"]), "opponent":reduce_side(sides["against"]),
+            "team": out_team, "opponent": out_opp,
             "players":[{"id":pid,"name":name,**reduce_side(rows)} for (pid,name),rows in sorted(players.items(),key=lambda x:x[0][1])],
             "phases":phase_rows, "quarters":periods, "halves":halves,
             "unassigned_period":sum(number(tags(e).get("period"),4) not in {1,2,3,4} for e in confirmed),
-            "scope":"confirmed_sample"}
+            "scope":scope}
