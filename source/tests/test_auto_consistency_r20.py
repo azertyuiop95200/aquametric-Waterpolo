@@ -93,3 +93,14 @@ def test_discipline_pass_doubles_plan_when_enabled(monkeypatch):
     plan = yt.action_plan(125)
     assert len(plan) == 6 and [s.get("pass") for s in plan[3:]] == ["discipline"] * 3
     assert [s["index"] for s in plan] == list(range(6))
+
+
+def test_token_per_minute_429_is_not_taken_for_a_daily_limit():
+    from services.video_action_provider import _per_minute_limit
+    long_msg = ("You exceeded your current quota, please check your plan and billing details. For more information "
+                "on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current "
+                "usage, head to: https://ai.dev/rate-limit. * Quota exceeded for metric: "
+                "generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 250000. "
+                "Please retry in 21.5s.")
+    assert _per_minute_limit(long_msg) == (5.0, 22.5)
+    assert _per_minute_limit("Quota exceeded for quota_id GenerateRequestsPerDayPerProjectPerModel-FreeTier")[0] is None
