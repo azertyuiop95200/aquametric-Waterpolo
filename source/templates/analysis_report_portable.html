@@ -58,7 +58,7 @@ Les moments d'activité et les lectures OCR de cette capture ne sont pas des fai
 {{ cs.get('hors_jeu',0) }} action(s) écartée(s) hors temps de jeu ({{ (cs.get('secondes_hors_jeu',0) / 60)|round(1) }} min de pauses) ; {{ cs.get('lectures_score',0) }} lectures du tableau de score.</p>{% endif %}
 <p class="evidence-note">Rapport statistique complet (12 familles, réseau de passes, dynamique) : /matches/{{match.id}}/statistiques. Une valeur à 0 signifie « non détecté », pas forcément absente du match.</p>
 {% endif %}
-{% if confirmed %}{% include "_elite_performance.html" %}{% endif %}
+{% include "_elite_performance.html" %}
 {% if confirmed or spatial_stats.points %}
 <h2>Carte de tirs · positions relevées et confirmées</h2>
 <p><strong>{{spatial_stats.shots_mapped}} tir(s) localisé(s) / {{spatial_stats.shots_reviewed}} tir(s) annoté(s)</strong> · {{video_segments|length}} source(s) vidéo associée(s). Les points sont placés par observation et se rapportent au demi-bassin offensif normalisé ; leur absence ne signifie pas zéro tir.</p>
@@ -104,7 +104,7 @@ Les moments d'activité et les lectures OCR de cette capture ne sont pas des fai
 {% for s in video_segments %}<p>Q{{s.period}} · {{s.label}} · {{s.source_type}}
 {% if s.video_url %}· <a href="{{s.video_url}}">Lien de la vidéo</a>{% endif %}</p>
 {% else %}<p>Aucune vidéo ajoutée à ce dossier.</p>{% endfor %}
-{% if confirmed or not (auto and auto.event_count) %}{% include "analysis_scoreboard_evidence.html" %}{% endif %}
+{% include "analysis_scoreboard_evidence.html" %}
 {% include "analysis_all_measurements.html" %}
 {% include "analysis_export_media.html" %}
 {% include "_recognition_quality.html" %}

@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-VERSION = "video-actions-v4-score-discipline"
+VERSION = "video-actions-v5-full-families"
 
 EVENT_LABELS = {
     "goal": "But", "shot_on_target": "Tir cadré arrêté", "shot_off_target": "Tir non cadré",
@@ -21,6 +21,7 @@ EVENT_LABELS = {
     "power_play_start": "Début de supériorité", "penalty_kill_start": "Début d’infériorité",
     "rotation_in": "Entrée dans le bassin", "rotation_out": "Sortie du bassin",
     "possession_start": "Début de possession", "possession_end": "Fin de possession",
+    "timeout": "Temps mort",
 }
 ActionType = Literal[tuple(EVENT_LABELS)]
 Side = Literal["for", "against", "unknown"]
@@ -197,12 +198,18 @@ PRIORITY_CHECKLIST = """LISTE DE CONTRÔLE OBLIGATOIRE (à faire pour CHAQUE sé
    gardienne, début de contre-attaque, passes : décris-les dès qu'ils sont visibles, même au
    milieu du bassin. Une séquence de 60 s de jeu contient en général plusieurs passes et au
    moins une possession par équipe.
-7. Tous les textes (evidence, team_evidence, summary…) sont rédigés en français.
+7. Jeu sans tir, à relever aussi : temps mort demandé (timeout, side = équipe qui le
+   demande, entraîneur au bord + jeu arrêté + joueuses regroupées au banc) ; duel gagné/perdu
+   au poste de pointe ou au marquage (duel_won/duel_lost) ; ballon reçu au centre/pointe
+   (centre_touch) ; bras levé qui dévie un tir (block) ; ballon volé sur une passe
+   (interception) ; gardienne qui relance (goalkeeper_restart) ; engagement en début de
+   période (possession_start de l'équipe qui gagne le sprint, phase="restart").
+8. Tous les textes (evidence, team_evidence, summary…) sont rédigés en français.
 
 """
 
 
-DISCIPLINE_TYPES = {"foul", "exclusion_earned", "exclusion_committed", "penalty_earned", "penalty_committed",
+DISCIPLINE_TYPES = {"timeout", "foul", "exclusion_earned", "exclusion_committed", "penalty_earned", "penalty_committed",
                     "power_play_start", "penalty_kill_start", "goal", "shot_on_target", "shot_off_target",
                     "shot_blocked", "shot_unknown"}
 

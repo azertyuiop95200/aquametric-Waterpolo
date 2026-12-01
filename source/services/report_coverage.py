@@ -42,6 +42,10 @@ def report_coverage(confirmed,automatic,roster):
         outcome=e.get("possession_outcome","unknown")
         if outcome not in ("goal","save","off_target","post","blocked","bad_pass","steal","offensive_foul","shot_clock","handling","period_end","unknown"):outcome="unknown"
         tentative.append(dict(e,perspective=e.get("side"),note="outcome="+outcome if e.get("event_type")=="possession_end" else ""))
+    unassigned_candidates=sum(e.get("perspective") not in ("for","against") for e in tentative)
+    if automatic.get("derived_events"):
+        # R21 : détections + éléments déduits (possessions, situations, engagements…).
+        tentative=[dict(e) for e in automatic["derived_events"]]
     teams={}
     for side in ("for","against"):
         teams[side]={"confirmed":metric_table([e for e in verified if e.get("perspective")==side]),"candidate":metric_table([e for e in tentative if e.get("perspective")==side])}
@@ -56,5 +60,5 @@ def report_coverage(confirmed,automatic,roster):
             "labels":METRICS,"video_coverage_percent":automatic.get("coverage_percent") if automatic.get("duration_seconds") else None,
             "duration_seconds":automatic.get("duration_seconds"),"processed_seconds":automatic.get("processed_seconds"),
             "confirmed_unassigned":sum(e.get("perspective") not in ("for","against") for e in verified),
-            "candidate_unassigned":sum(e.get("perspective") not in ("for","against") for e in tentative),
+            "candidate_unassigned":unassigned_candidates,
             "scope":"no_full_match_claim"}

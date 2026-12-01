@@ -21,13 +21,41 @@
 </section>
 {% endif %}
 
-{% include "advanced_motion_rows.html" %}
-
-{% include "collective_review_rows.html" %}
-{% include "recovery_review_rows.html" %}
-{% include "shot_context_rows.html" %}
-{% include "spatial_context_3d_rows.html" %}
-{% include "possession_evidence.html" %}
+{# R21 : chaque section s'affiche si elle a des données ; sinon elle est remplacée par les
+   déductions automatiques quand elles existent, ou listée une seule fois avec ce qu'il faut. #}
+{% set va = snapshot.video_actions if snapshot.video_actions is defined else {} %}
+{% set missing = [] %}
+{% if snapshot.advanced_motion is defined and snapshot.advanced_motion.status == 'experimental_partial' %}{% include "advanced_motion_rows.html" %}{% else %}{% set _ = missing.append(('Déplacements, distances, vitesses, sprints','suivi continu des joueuses sur une vidéo importée (MP4) et calibration du bassin')) %}{% endif %}
+{% if snapshot.collective_review is defined and snapshot.collective_review.reports %}{% include "collective_review_rows.html" %}{% else %}{% set _ = missing.append(('Organisation collective, couloirs de passe, placement de la gardienne','positions simultanées des 14 joueuses (suivi calibré)')) %}{% endif %}
+{% if snapshot.recovery_review is defined and snapshot.recovery_review.reports %}{% include "recovery_review_rows.html" %}
+{% elif va.possessions %}
+<section class="report-card section-wide" id="recoveryReview"><h2>Transitions et repli défensif · déduits</h2>
+<p>Contre-attaque = attaque lancée après un arrêt, une interception, une perte ou un tir manqué et conclue par un tir en moins de 12 s. Repli tardif = contre-attaque adverse conclue par un tir en moins de 10 s.</p>
+{% set ep = snapshot.elite_performance %}
+<table class="metric-table"><thead><tr><th>Indicateur</th><th>{{match.team.name}}</th><th>{{match.opponent}}</th></tr></thead><tbody>
+{% for k,l in [('counterattacks','Contre-attaques lancées'),('fast_recoveries','Replis rapides'),('late_recoveries','Replis tardifs')] %}<tr><td>{{l}}</td><td>{{ep.team[k]}}</td><td>{{ep.opponent[k]}}</td></tr>{% endfor %}
+{% for r in ep.phases if r.label == 'Contre-attaque' %}<tr><td>Buts / tirs en contre-attaque</td><td>{{r['for'].goals}} / {{r['for'].shots}}</td><td>{{r['against'].goals}} / {{r['against'].shots}}</td></tr>{% endfor %}
+</tbody></table></section>
+{% else %}{% set _ = missing.append(('Transitions et replis','enchaînement des possessions')) %}{% endif %}
+{% if snapshot.shot_context is defined and snapshot.shot_context.rows %}{% include "shot_context_rows.html" %}{% else %}{% set _ = missing.append(('Contexte spatial des tirs (défenseures, angle, distance en mètres)','origine des tirs calibrée et positions des défenseures')) %}{% endif %}
+{% if snapshot.spatial_3d is defined and snapshot.spatial_3d.rows %}{% include "spatial_context_3d_rows.html" %}{% else %}{% set _ = missing.append(('Simulation 3D des tirs','tirs contextualisés et défense complète')) %}{% endif %}
+{% if snapshot.possession_evidence is defined and snapshot.possession_evidence.rows %}{% include "possession_evidence.html" %}
+{% elif va.possessions %}
+<section class="report-card section-wide" id="possessionEvidence"><h2>Possessions reconstruites · déduites</h2>
+<p>{{ va.possessions|length }} attaques reconstruites à partir de l'enchaînement des actions détectées (une attaque se termine sur un but, un arrêt, un tir non cadré, une perte, une interception, une fin de période, ou un trou de plus de 35 s sans observation : « non classée »). Durées en temps vidéo.</p>
+{% set labels = {'goal':'But','save':'Arrêt','off_target':'Tir non cadré','blocked':'Tir contré','bad_pass':'Perte / mauvaise passe','steal':'Interception','offensive_foul':'Faute offensive','shot_clock':'Fin du chrono','handling':'Erreur technique','period_end':'Fin de période','unknown':'Non classée'} %}
+{% set sit = {'even_attack':'6 contre 6','power_play':'6 contre 5','counterattack':'Contre-attaque','penalty':'Penalty'} %}
+<table class="metric-table"><thead><tr><th>Équipe</th><th>Attaques</th><th>Buts</th><th>Attaques réussies (%)</th><th>Durée moyenne (s vidéo)</th></tr></thead><tbody>
+{% for side,name in [('for',match.team.name),('against',match.opponent)] %}{% set ps = va.possessions|selectattr('side','equalto',side)|list %}{% set g = ps|selectattr('outcome','equalto','goal')|list|length %}
+<tr><td>{{name}}</td><td>{{ps|length}}</td><td>{{g}}</td><td>{{ ((100*g/ps|length)|round(1)) if ps else '—' }}</td><td>{{ ((ps|sum(attribute='end') - ps|sum(attribute='start'))/ps|length)|round(1) if ps else '—' }}</td></tr>{% endfor %}
+</tbody></table>
+<details><summary>Détail des {{ va.possessions|length }} attaques</summary><table class="metric-table"><thead><tr><th>Vidéo (s)</th><th>Équipe</th><th>Situation</th><th>Fin</th><th>Actions</th></tr></thead><tbody>
+{% for p in va.possessions %}<tr><td>{{p.start|round(1)}}–{{p.end|round(1)}}</td><td>{{ match.team.name if p.side=='for' else match.opponent }}</td><td>{{ sit.get(p.situation,p.situation) }}</td><td>{{ labels.get(p.outcome,p.outcome) }}</td><td>{{p.actions}}</td></tr>{% endfor %}
+</tbody></table></details></section>
+{% else %}{% include "possession_evidence.html" %}{% endif %}
 {% include "pass_control_rows.html" %}
-{% include "lineup_exposure_rows.html" %}
-{% include "r7_vision_rows.html" %}
+{% if va.lineup_exposure is defined and (va.lineup_exposure.teams['for'].observed_game_seconds is not none or va.lineup_exposure.teams['against'].observed_game_seconds is not none) %}{% include "lineup_exposure_rows.html" %}{% else %}{% set _ = missing.append(('Temps de jeu, rotations, situations numériques par joueuse','compositions complètes lues avec le chronomètre général (numéros de bonnets lisibles)')) %}{% endif %}
+{% if snapshot.vision_scan_evidence is defined and snapshot.vision_scan_evidence.rows %}{% include "r7_vision_rows.html" %}{% else %}{% set _ = missing.append(('Suivi des pistes R7 (annexe technique)','scan local d\'une vidéo importée')) %}{% endif %}
+{% if missing %}<section class="report-card section-wide" id="needsTracking"><h2>Mesures qui demandent un suivi vidéo calibré</h2>
+<p>Ces mesures ne peuvent pas être déduites d'un lien YouTube analysé par séquences : elles exigent de suivre chaque joueuse image par image sur une vidéo importée, avec le bassin calibré. Elles ne sont pas inventées.</p>
+<table class="metric-table"><thead><tr><th>Mesure</th><th>Ce qu'il faut</th></tr></thead><tbody>{% for m,need in missing %}<tr><td>{{m}}</td><td>{{need}}</td></tr>{% endfor %}</tbody></table></section>{% endif %}

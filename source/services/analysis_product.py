@@ -389,6 +389,28 @@ def analysis_snapshot(db, match):
     snapshot["elite_performance"] = elite_report(snapshot["verified_events"])
     from services.video_action_report import action_report
     snapshot["video_actions"] = action_report(db, match)
+    if not snapshot["verified_events"] and snapshot["video_actions"].get("derived_events"):
+        # R21 : aucune action confirmée -> tableaux de performance calculés sur les détections
+        # automatiques et leurs déductions (portée « automatic », signalée dans le rapport).
+        snapshot["elite_performance"] = elite_report(snapshot["video_actions"]["derived_events"], scope="automatic")
+    _readings = snapshot["video_actions"].get("score_readings") or []
+    if _readings and not snapshot["diagnostics"].get("observations"):
+        # R21 : lectures du tableau faites par le moteur vidéo (ancienne voie OCR absente).
+        final = (snapshot["video_actions"].get("consistency") or {}).get("score_final_lu") or {}
+        changes = 0
+        prev = None
+        for r in _readings:
+            pair = (r.get("team_score"), r.get("opponent_score"))
+            if None not in pair and prev and pair != prev:
+                changes += 1
+            if None not in pair:
+                prev = pair
+        snapshot["diagnostics"].update(
+            outcome="partial", observations=len(_readings), goal_candidates=changes,
+            message=f"{len(_readings)} lectures du tableau de score par le moteur vidéo ; elles recalent les buts détectés.",
+            latest_repeated_score=({"left": final.get("for"), "right": final.get("against"),
+                                    "second": float(_readings[-1].get("second") or 0)} if final else None),
+            readings=_readings)
     from services.identity_aggregation import build_identity_report
     summary = snapshot["automatic"].get("summary", {})
     snapshot["identity_analysis"] = build_identity_report(summary.get("metric_field_map", {}), snapshot["verified_events"], snapshot["video_actions"], [{"id":p.id,"name":p.name,"cap_number":p.cap_number} for p in match.team.players], summary.get("identity_reviews", {}))

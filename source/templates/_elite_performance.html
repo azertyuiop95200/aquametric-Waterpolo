@@ -1,7 +1,8 @@
-{% set elite=review_metrics.elite %}
+{% set auto_elite = snapshot.elite_performance if (snapshot is defined and snapshot.elite_performance and snapshot.elite_performance.scope == 'automatic') else none %}
+{% set elite = auto_elite if (auto_elite and not review_metrics.verified_count) else review_metrics.elite %}
 {% if elite %}
-<h2>Ultimate · Performance water-polo</h2>
-<p>Échantillon d'actions confirmées seulement. « — » signifie non mesuré ou dénominateur inconnu. Les zéros des compteurs signifient zéro action annotée, pas zéro sur tout le match. Les temps et distances sont des relevés partiels, pas une mesure automatique.</p>
+<h2>Ultimate · Performance water-polo{% if elite.scope == 'automatic' %} · détection automatique{% endif %}</h2>
+{% if elite.scope == 'automatic' %}<p>Calculé sur les actions détectées par le moteur vidéo et sur les éléments qui s'en déduisent par les règles du jeu (possessions, situations 6c5/5c6/contre-attaque, engagements, buts encaissés, fautes subies). Provisoire : à contrôler. « — » = rien détecté ou dénominateur nul.</p>{% else %}<p>Échantillon d'actions confirmées seulement. « — » signifie non mesuré ou dénominateur inconnu. Les zéros des compteurs signifient zéro action annotée, pas zéro sur tout le match. Les temps et distances sont des relevés partiels, pas une mesure automatique.</p>{% endif %}
 <p><strong>Référentiel senior :</strong> {{elite.rules.quarters}} × {{elite.rules.quarter_seconds//60}} min effectives · possession {{elite.rules.shot_clock_seconds}} s · remise à {{elite.rules.reset_seconds}} s dans les cas prévus · exclusion ordinaire {{elite.rules.exclusion_seconds}} s. <a href="{{elite.rules.source}}" target="_blank" rel="noopener">Règles World Aquatics</a> · <a href="{{elite.rules.ffn}}" target="_blank" rel="noopener">FFN</a>. Les formats jeunes et historiques peuvent différer.</p>
 {% macro val(r,k) -%}{% if r.events and r[k] is not none %}{{r[k]}}{% else %}—{% endif %}{%- endmacro %}
 <div style="overflow-x:auto"><table class="metric-table"><thead><tr><th>Indicateur</th><th>{{match.team.name}}</th><th>{{match.opponent}}</th></tr></thead><tbody>

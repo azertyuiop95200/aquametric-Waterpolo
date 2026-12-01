@@ -4,7 +4,13 @@
   <p>{{ snapshot.diagnostics.message }}</p>
   <p>{{ snapshot.diagnostics.observations }} lectures du score · {{ snapshot.diagnostics.goal_candidates }} changements de score candidats à vérifier · {{ snapshot.diagnostics.verified_events }} événements confirmés.</p>
   {% set score = snapshot.diagnostics.latest_repeated_score %}
-  {% if score %}<p><strong>Dernier score relu : {{ score.left }}–{{ score.right }}</strong> à {{ '%.1f'|format(score.second) }} s. Ordre gauche/droite du bandeau, équipes à confirmer. Ce n’est pas nécessairement le score final.</p>{% endif %}
+  {% if score %}<p><strong>Dernier score relu : {{ score.left }}–{{ score.right }}</strong> à {{ '%.1f'|format(score.second) }} s. {% if snapshot.diagnostics.readings %}{{ match.team.name }} – {{ match.opponent }}, après correction des lectures inversées.{% else %}Ordre gauche/droite du bandeau, équipes à confirmer. Ce n’est pas nécessairement le score final.{% endif %}</p>{% endif %}
+  {% if snapshot.diagnostics.readings %}
+  <details><summary>Lectures horodatées du tableau par le moteur vidéo ({{ snapshot.diagnostics.readings|length }})</summary>
+    <table class="metric-table"><thead><tr><th>Temps vidéo</th><th>{{ match.team.name }}</th><th>{{ match.opponent }}</th><th>Période</th><th>Chrono (s)</th></tr></thead>
+    <tbody>{% for r in snapshot.diagnostics.readings %}<tr><td>{{ '%.1f'|format(r.second) }} s</td><td>{{ r.team_score if r.team_score is not none else '—' }}</td><td>{{ r.opponent_score if r.opponent_score is not none else '—' }}</td><td>{{ r.period or '—' }}</td><td>{{ r.game_clock_seconds if r.game_clock_seconds is not none else '—' }}</td></tr>{% endfor %}</tbody></table>
+  </details>
+  {% endif %}
   {% if snapshot.automatic.observations %}
   <details><summary>Consulter les lectures horodatées du tableau de score</summary>
     <table class="metric-table"><thead><tr><th>Temps vidéo</th><th>Lecture OCR</th><th>Confiance</th></tr></thead>
