@@ -295,3 +295,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Lacunes découvertes : aucune nouvelle bloquante.
 - Avancement estimé : fichier unique ~93 % · multi-fichiers ~90 % · YouTube ~85 %.
 - Prochaines priorités : P2-18 (a)+(b) en étapes (agrégation par partie dans `analysis_snapshot`), puis P3-3/P3-1.
+
+### 2026-12-02 ~07:58–08:30 UTC (passage 8)
+- Faits : P2-21 (export complet `.zip` avec rapport statistique, codage CSV et feuille de totaux — un match « stats
+  seules » exportait un dossier vide de ses données), P1-9 (cohérence : penalty sans faute de penalty adverse codée,
+  > 2 temps morts en temps réglementaire), P2-22 (en-têtes d'import anglais/accentués ; « time » refusé car ambigu),
+  P1-10 (« meilleure période » sans choix arbitraire en cas d'égalité), P2-18 (a) capture d'une partie YouTube précise
+  + (b partiel) analyses gardées par partie et candidats recalés sur la chronologie du match + (a3) pas de capture de
+  partie concurrente à un enrichissement.
+- Tests : tests purs locaux 61 OK (+ `test_analytics_import_headers.py`, `test_analytics_insights.py`) ; CI GitHub
+  (v12-ci, suite complète) verte avant chaque avance rapide de main (2 runs rouges sur P2-18 (a) corrigés avant push :
+  le gabarit réel est `browser_capture_v4.html`, `const rawVideoUrl=` sans espaces). La suite complète prend ~10 min.
+- Lacunes découvertes : aucune bloquante. Reste P2-18 (b2) (agrégation des parties dans le rapport principal).
+- Avancement estimé : fichier unique ~94 % · multi-fichiers ~92 % · YouTube ~88 % (chaque partie YouTube peut être
+  capturée et garde ses candidats ; le rapport automatique principal n'agrège pas encore les parties).
+- Prochaines priorités : P2-18 (b2) en étapes (snapshot agrégé derrière un test, d'abord vision + candidats), puis
+  P3-3/P3-1.
