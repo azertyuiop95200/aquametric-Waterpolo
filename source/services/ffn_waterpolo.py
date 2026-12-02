@@ -18,6 +18,7 @@ import time
 import unicodedata
 from collections import defaultdict
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Callable, Iterable
 
 from bs4 import BeautifulSoup
@@ -28,6 +29,7 @@ BASE = "https://waterpolo.ffnatation.fr"
 USER_AGENT = "Allenwise/1.0 (+water-polo statistics; contact via site)"
 REQUEST_TIMEOUT = float(os.getenv("FFN_HTTP_TIMEOUT", "15"))
 MAX_SHEETS_PER_RUN = int(os.getenv("FFN_MAX_SHEETS_PER_RUN", "80"))
+SHEETS_PER_API_RUN = int(os.getenv("FFN_SHEETS_PER_RUN", "4"))
 MAX_CALENDAR_PAGES = int(os.getenv("FFN_MAX_CALENDAR_PAGES", "40"))
 POLITE_DELAY = float(os.getenv("FFN_POLITE_DELAY", "1.0"))
 
@@ -463,13 +465,15 @@ def _default_fetch() -> Callable[[str], str]:
     return fetch
 
 
-def refresh_ffn_source(db: Session, source, fetch: Callable[[str], str] | None = None, now: datetime | None = None) -> int:
-    """Refresh one FFN tournament. Returns the number of structured records written."""
+def _refresh_from_html(db: Session, source, fetch: Callable[[str], str] | None = None, now: datetime | None = None,
+                       spec: tuple[int, str, str] | None = None, api_mode: bool = False) -> int:
+    """HTML reader. In ``api_mode`` the calendar/standings already came from the API:
+    only scorers (summary page) and a few match sheets are read, stopping at the first refusal."""
     from models import OfficialFixture, OfficialStanding, OfficialTeamStat
     from ffn_models import OfficialMatchDetail, OfficialPlayerMatchStat
     from scorer_models import OfficialScorerStanding
 
-    spec = tournament_for_url(source.url)
+    spec = spec or tournament_for_url(source.url)
     if not spec:
         raise ValueError(f"Tournoi FFN inconnu pour {source.url}")
     tid, competition, season = spec
@@ -479,20 +483,35 @@ def refresh_ffn_source(db: Session, source, fetch: Callable[[str], str] | None =
     errors: list[str] = []
     count = 0
     try:
+        refused = {"flag": False}
+
         def get(url: str) -> str | None:
+            if refused["flag"] and api_mode:
+                return None
             try:
                 return fetch(url)
             except Exception as exc:  # one bad page must not stop the run
                 errors.append(f"{url.rsplit('/tournament/', 1)[-1]}: {str(exc)[:80]}")
+                if "429" in str(exc):
+                    refused["flag"] = True
                 return None
 
         summary = get(f"{BASE}/en/tournament/{tid}/summary") or ""
-        ranking = get(f"{BASE}/en/tournament/{tid}/ranking") or ""
-        if not summary and not ranking:
+        ranking = "" if api_mode else (get(f"{BASE}/en/tournament/{tid}/ranking") or "")
+        if not summary and not ranking and not api_mode:
             raise RuntimeError("; ".join(errors) or "FFN injoignable")
+        if api_mode:
+            fixtures = {}
+            for f in db.scalars(select(OfficialFixture).where(OfficialFixture.source_id == source.id)).all():
+                if f.external_key.startswith("ffn-wp-") and f.status == "finished":
+                    fixtures[int(f.external_key[7:])] = dict(match_id=int(f.external_key[7:]), start_text=f.start_text,
+                                                             home_score=f.home_score, away_score=f.away_score,
+                                                             home_team=f.home_team, away_team=f.away_team)
+            match_ids, calendars, ranking = set(), set(), ""
 
-        fixtures = parse_fixture_rows(summary, tid)
-        match_ids, calendars = discover_links(summary, tid)
+        else:
+            fixtures = parse_fixture_rows(summary, tid)
+            match_ids, calendars = discover_links(summary, tid)
         more_ids, more_cal = discover_links(ranking, tid)
         match_ids |= more_ids
         calendars |= more_cal
@@ -541,8 +560,9 @@ def refresh_ffn_source(db: Session, source, fetch: Callable[[str], str] | None =
                 return datetime.strptime(start[:16], "%Y-%m-%d %H:%M") <= now
             except ValueError:
                 return True
+        sheet_cap = SHEETS_PER_API_RUN if api_mode else MAX_SHEETS_PER_RUN
         for mid in sorted(fixtures, key=lambda m: fixtures[m].get("start_text") or "0000"):
-            if sheets_read >= MAX_SHEETS_PER_RUN or not due(mid):
+            if refused["flag"] or sheets_read >= sheet_cap or not due(mid):
                 continue
             url = f"{BASE}/en/tournament/{tid}/match/{mid}/results"
             html = get(url)
@@ -580,8 +600,8 @@ def refresh_ffn_source(db: Session, source, fetch: Callable[[str], str] | None =
                         penalties_conceded=p["penalties_conceded"]))
                 count += len(seen_players)
 
-        # ---- fixtures upsert
-        for mid, item in fixtures.items():
+        # ---- fixtures upsert (the API already did it in api_mode)
+        for mid, item in ({} if api_mode else fixtures).items():
             key = f"ffn-wp-{mid}"
             row = existing.get(key)
             if not row:
@@ -675,15 +695,190 @@ def refresh_ffn_source(db: Session, source, fetch: Callable[[str], str] | None =
     return count
 
 
+def apply_snapshot(db: Session, source, snap: dict, now: datetime | None = None) -> int:
+    """Write an API snapshot (calendar, scores, standings) for one tournament."""
+    from models import OfficialFixture, OfficialStanding
+
+    now = now or datetime.now()
+    competition, season = snap.get("competition") or "", snap.get("season") or ""
+    count = 0
+    existing = {f.external_key: f for f in db.scalars(select(OfficialFixture).where(OfficialFixture.source_id == source.id)).all()}
+    tid = snap["tournament"]["id"]
+    for m in snap.get("matches", []):
+        key = f"ffn-wp-{m['id']}"
+        row = existing.get(key) or db.scalar(select(OfficialFixture).where(OfficialFixture.external_key == key))
+        if not row:
+            row = OfficialFixture(source_id=source.id, external_key=key, competition=competition, season=season, category="Women")
+            db.add(row)
+        row.source_id, row.competition, row.season, row.category = source.id, competition, season, "Women"
+        row.home_team, row.away_team = team_label(m.get("home", "")), team_label(m.get("away", ""))
+        row.start_text = m.get("start") or ""
+        row.home_score, row.away_score = m.get("home_score"), m.get("away_score")
+        if m.get("canceled"):
+            row.status = "cancelled"
+        elif m.get("postponed"):
+            row.status = "postponed"
+        else:
+            row.status = fixture_status(row.home_score, row.away_score, row.start_text, now)
+        group = m.get("group") or ""
+        row.venue = f"{group} · {m.get('round')}" if m.get("round") else group
+        row.source_url = f"{BASE}/en/tournament/{tid}/match/{m['id']}/results"
+        row.updated_at = _utcnow()
+        count += 1
+    standings = snap.get("standings") or {}
+    if standings:
+        db.execute(delete(OfficialStanding).where(OfficialStanding.source_id == source.id))
+        several = len(standings) > 1
+        for group, rows in standings.items():
+            for r in rows:
+                if r.get("position") is None:
+                    continue
+                db.add(OfficialStanding(
+                    source_id=source.id, competition=f"{competition} · {group}" if several else competition,
+                    season=season, category="Women", position=r["position"], team_name=team_label(r.get("team_name", "")),
+                    points=r.get("points") or 0, played=r.get("played") or 0, won=r.get("won") or 0, lost=r.get("lost") or 0,
+                    goals_for=r.get("goals_for") or 0, goals_against=r.get("goals_against") or 0,
+                    goal_diff=r.get("goal_diff") or 0, source_url=f"{BASE}/en/tournament/{tid}/ranking"))
+                count += 1
+    if competition == "Elite Féminine" and snap.get("matches"):
+        db.execute(delete(OfficialFixture).where(OfficialFixture.external_key.like("ffn-elitef-2627-granville-%")))
+    db.commit()
+    return count
+
+
+def refresh_ffn_source(db: Session, source, fetch: Callable[[str], str] | None = None, now: datetime | None = None,
+                       api=None) -> int:
+    """Refresh one FFN tournament: Leverade API first (complete calendar, scores, standings),
+    then a light HTML pass for scorers and a few match sheets. Falls back to HTML only."""
+    from services import leverade_api
+
+    m = re.search(r"/tournament/(\d+)", source.url or "")
+    if not m:
+        raise ValueError(f"Tournoi FFN inconnu pour {source.url}")
+    tid = int(m.group(1))
+    own_api = api is None and fetch is None
+    get_json = api or (leverade_api.default_get_json() if fetch is None else None)
+    api_error = ""
+    snap = None
+    try:
+        if get_json:
+            snap = leverade_api.build_snapshot(get_json, tid)
+    except Exception as exc:
+        api_error = f"API Leverade : {str(exc)[:120]}"
+    finally:
+        if own_api and get_json is not None and hasattr(get_json, "close"):
+            get_json.close()
+    if snap and snap.get("matches"):
+        count = apply_snapshot(db, source, snap, now)
+        if snap["tournament"].get("status") == "finished" or os.getenv("FFN_HTML_ENRICH", "1") != "1":
+            source.last_error = ""
+            return count
+        try:
+            count += _refresh_from_html(db, source, fetch=fetch, now=now,
+                                        spec=(tid, snap["competition"], snap["season"]), api_mode=True)
+            if source.last_error:
+                source.last_error = ("Calendrier, scores et classement : API OK. Buteuses / feuilles : " + source.last_error)[:1000]
+        except Exception as exc:
+            db.rollback()
+            source.last_error = f"Calendrier, scores et classement : API OK. Buteuses : {str(exc)[:200]}"
+        return count
+    spec = tournament_for_url(source.url)
+    if not spec:
+        raise RuntimeError(api_error or "Tournoi FFN sans données")
+    count = _refresh_from_html(db, source, fetch=fetch, now=now, spec=spec)
+    if api_error:
+        source.last_error = (api_error + " | " + (source.last_error or ""))[:1000]
+    return count
+
+
+ARCHIVE_DIR = Path(__file__).resolve().parents[1] / "data" / "ffn_archive"
+
+
+def source_name(competition: str, season: str) -> str:
+    return f"FFN — {competition} {season} (résultats officiels)"
+
+
+def load_archives(db: Session) -> int:
+    """Finished championships are stored in the repository (data/ffn_archive/*.json):
+    they survive every restart and never depend on the federation site again."""
+    import json
+    from models import OfficialDataSource
+
+    loaded = 0
+    if not ARCHIVE_DIR.exists():
+        return 0
+    for path in sorted(ARCHIVE_DIR.glob("*.json")):
+        try:
+            snap = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        tid = snap.get("tournament", {}).get("id")
+        if not tid or not snap.get("matches"):
+            continue
+        url = f"{BASE}/en/tournament/{tid}/summary"
+        source = db.scalar(select(OfficialDataSource).where(OfficialDataSource.url == url))
+        finished = snap["tournament"].get("status") == "finished"
+        if not source:
+            source = OfficialDataSource(name=source_name(snap["competition"], snap["season"]), provider="FFN", region="France",
+                                        url=url, parser_kind=PARSER_KIND, refresh_interval_hours=720 if finished else 3)
+            db.add(source)
+            db.flush()
+        elif source.records_count:
+            continue
+        count = apply_snapshot(db, source, snap)
+        source.records_count = count
+        if finished:
+            source.last_success_at = _utcnow()
+            source.last_error = ""
+        db.commit()
+        loaded += 1
+    return loaded
+
+
+def discover_sources(db: Session, get_json=None) -> int:
+    """Add every FFN women's Elite / N1 tournament found on the Leverade API."""
+    from models import OfficialDataSource
+    from services import leverade_api
+
+    own = get_json is None
+    get_json = get_json or leverade_api.default_get_json()
+    added = 0
+    try:
+        for t in leverade_api.discover_women_tournaments(get_json):
+            url = f"{BASE}/en/tournament/{t['id']}/summary"
+            if db.scalar(select(OfficialDataSource).where(OfficialDataSource.url == url)):
+                continue
+            season = leverade_api.season_label([], t["name"], t["created_at"])
+            name = source_name(t["competition"], season)
+            if db.scalar(select(OfficialDataSource).where(OfficialDataSource.name == name)):
+                name = f"{name[:150]} #{t['id']}"
+            db.add(OfficialDataSource(name=name, provider="FFN", region="France", url=url, parser_kind=PARSER_KIND,
+                                      refresh_interval_hours=720 if t["status"] == "finished" else 3))
+            added += 1
+        db.commit()
+    finally:
+        if own and hasattr(get_json, "close"):
+            get_json.close()
+    return added
+
+
 def refresh_all_ffn(db: Session, force: bool = False) -> list:
-    """Seed + refresh the FFN tournaments only (used at startup and by the loop)."""
+    """Archives first (no network), then discovery + refresh of due FFN tournaments."""
     from models import OfficialDataSource
     from services.official_data import refresh_source, source_is_due
 
     for spec in source_specs():
-        if not db.scalar(select(OfficialDataSource).where(OfficialDataSource.name == spec["name"])):
+        if not db.scalar(select(OfficialDataSource).where(OfficialDataSource.url == spec["url"])):
             db.add(OfficialDataSource(**spec))
     db.commit()
+    try:
+        load_archives(db)
+    except Exception:
+        db.rollback()
+    try:
+        discover_sources(db)
+    except Exception:
+        db.rollback()
     runs = []
     for source in db.scalars(select(OfficialDataSource).where(OfficialDataSource.parser_kind == PARSER_KIND)).all():
         if force or source_is_due(source):
