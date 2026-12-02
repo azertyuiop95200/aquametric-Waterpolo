@@ -197,3 +197,43 @@ def test_running_upload_stays_active_beyond_job_age_window(monkeypatch):
     assert observed == [True]                                    # actif pendant le traitement
     assert routes.workflow_active(stale_db, 4242) is False       # libéré à la fin
     assert match.status == "analysis_ready"
+
+
+def test_youtube_link_match_can_attach_its_video_file_and_analyse(monkeypatch):
+    import services.complete_analysis_runner as complete
+    import services.deep_analysis_sequences as sequences
+    calls = []
+    monkeypatch.setattr(complete, "run_complete_analysis", lambda db, match, *a, **kw: calls.append(match.video_path))
+    monkeypatch.setattr(sequences, "materialize_deep_sequence_pack", lambda *a, **kw: None)
+    client = _client()
+    url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    r = client.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                  "video_url": url, "input_device": "phone"}, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    page = client.get(f"/matches/{match_id}/analysis/result").text
+    assert f'action="/matches/{match_id}/video/attach"' in page and "ne télécharge pas les vidéos YouTube" in page
+    r = client.post(f"/matches/{match_id}/video/attach", files={"video_file": ("match.mp4", b"fake", "video/mp4")},
+                    follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == f"/matches/{match_id}/analysis/result"
+    with SessionLocal() as db:
+        match = db.get(Match, match_id)
+        assert match.video_source == "upload" and match.video_path and match.video_url == url
+        assert calls == [match.video_path] and match.status == "analysis_ready"
+        jobs = db.scalars(select(AnalysisJob).where(AnalysisJob.match_id == match_id)).all()
+        assert len(jobs) == 1 and jobs[0].status == "complete"
+    # Une vidéo déjà importée n'est pas remplacée silencieusement ; le formulaire disparaît.
+    again = client.post(f"/matches/{match_id}/video/attach", files={"video_file": ("b.mp4", b"x", "video/mp4")})
+    assert again.status_code == 409
+    assert f'action="/matches/{match_id}/video/attach"' not in client.get(f"/matches/{match_id}/analysis/result").text
+
+
+def test_attach_video_requires_owner():
+    owner = _client()
+    r = owner.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                 "video_url": "https://www.youtube.com/watch?v=abc", "input_device": "phone"},
+                   follow_redirects=False)
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    other = _client()
+    r = other.post(f"/matches/{match_id}/video/attach", files={"video_file": ("m.mp4", b"x", "video/mp4")})
+    assert r.status_code == 404

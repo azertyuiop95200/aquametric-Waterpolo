@@ -49,6 +49,13 @@
       <button class="btn secondary" type="submit">Importer</button>
     </form>
     <p class="evidence-note">Lignes invalides rejetées et listées ; doublons exacts entre fichiers comptés une seule fois.</p>
+    {% if not (match.video_source == "upload" and match.video_path) and not capture_progress.active %}
+    <form method="post" action="/matches/{{match.id}}/video/attach" enctype="multipart/form-data" class="actions" id="attachMatchVideo" style="margin-top:12px;align-items:center">
+      <label>Fichier(s) vidéo de ce match <input type="file" name="video_file" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v" required></label>
+      <button class="btn" type="submit">Importer la vidéo et lancer l’analyse</button>
+    </form>
+    <p class="evidence-note">{% if match.video_url %}Le lien reste la référence du match, mais AquaMetric ne télécharge pas les vidéos YouTube : sans partage d’onglet depuis un ordinateur, importe le fichier du même match pour obtenir l’analyse Vision/OCR complète.{% else %}Importe la vidéo du match (plusieurs fichiers possibles, une par période : ils sont assemblés dans l’ordre des noms).{% endif %}</p>
+    {% endif %}
     {% if match.video_source == "upload" and match.video_path and not capture_progress.active %}
     <form method="post" action="/matches/{{match.id}}/analysis/start" class="actions" style="margin-top:12px">
       <input type="hidden" name="include_audio" value="1">

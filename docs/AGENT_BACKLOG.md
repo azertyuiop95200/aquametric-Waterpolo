@@ -47,37 +47,40 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P0-1 Import de fichiers de stats (un ou plusieurs CSV) → rapport statistique.**
+- [x] **P0-1 Import de fichiers de stats (un ou plusieurs CSV) → rapport statistique.**
   Aucune route n'importe un CSV d'événements (le codage exporte seulement).
   Fichiers : `match_stats_routes.py`, `analytics/app_bridge.py`, `templates/match_coding.html`.
   Critère : `POST /matches/{id}/codage/import` (multipart, `files` multiples, `,` ou `;`) fusionne les
   lignes valides, signale les lignes rejetées, enregistre le codage, et `/statistiques` affiche les buts importés.
-- [ ] **P0-2 Pipeline d'import vidéo unique et cohérent.** `premium_create_match` lance
+- [x] **P0-2 Pipeline d'import vidéo unique et cohérent.** `premium_create_match` lance
   `_run_owned_video` sans `AnalysisJob` : la page résultat ne voit pas l'analyse en cours, et
   `/analysis/start` peut lancer une 2ᵉ analyse concurrente. La catégorie choisie (Men/Women) est ignorée
   (forcée à Women hors catalogue) → mauvais bassin (30×20 vs 25×20).
   Fichiers : `premium_ingest_routes.py`, `video_action_routes.py`.
   Critère : l'import crée un `AnalysisJob video_workflow`, un 2ᵉ démarrage ne duplique pas, `category=Men` respectée.
-- [ ] **P0-3 Rapport principal relié aux statistiques complètes.** La page `/analysis/result` ne propose
+- [x] **P0-3 Rapport principal relié aux statistiques complètes.** La page `/analysis/result` ne propose
   ni le rapport statistique (`/statistiques`), ni le codage, ni l'import CSV, ni un bouton de lancement/relance
   pour une vidéo importée. Critère : liens + formulaire import + bouton relance présents et testés.
-- [ ] **P0-4 Plusieurs fichiers vidéo pour un même match** (ex. une vidéo par période).
+- [x] **P0-4 Plusieurs fichiers vidéo pour un même match** (ex. une vidéo par période).
   Aucun support : `video_file` unique. Piste : table `MatchVideoPart` (match_id, ordre, chemin, offset_s),
   input `multiple`, analyse partie par partie avec décalage temporel cumulé (offset = somme des durées
   ffprobe), fusion des événements/candidats dans la même chronologie. Découper : (a) stockage + formulaire,
   (b) analyse séquentielle avec offset, (c) rapport/lecture par partie.
-- [ ] **P0-5 Lien YouTube sans partage d'onglet** : la capture exige un ordinateur + partage d'onglet.
-  Le téléchargement côté serveur est volontairement absent (CGU YouTube). À documenter dans l'UI ;
-  alternative : importer le fichier (P0-2/P0-4). Ne pas contourner.
+- [x] **P0-5 Lien YouTube sans partage d'onglet** : la capture exige un ordinateur + partage d'onglet.
+  Le téléchargement côté serveur est volontairement absent (CGU YouTube) — ne pas contourner.
+  Fait : `POST /matches/{id}/video/attach` (premium_ingest_routes) ajoute le(s) fichier(s) vidéo à un match
+  enregistré par lien, garde le lien comme référence, lance le même workflow ; formulaire + explication
+  sur la page résultat ; refus 409 si une vidéo importée existe déjà, 404 si pas propriétaire.
+- [x] **P0-6** Import de fichier(s) vidéo aussi depuis le mode « ordinateur » (`match_new.html`, `analysis-input-mobile.js`).
 
 ### P1 — justesse / sécurité
 
-- [ ] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
+- [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
-- [ ] **P1-2** Deux implémentations d'upload (`premium_ingest_routes._save_upload`,
+- [~] **P1-2** (content-type vérifié dans la version premium ; reste à supprimer les doublons) Deux implémentations d'upload (`premium_ingest_routes._save_upload`,
   `analysis_input_routes_v2._save_upload`, `main.save_video_upload`) : la premium ne vérifie pas le
   `content_type`. Unifier sur une seule fonction validée.
-- [ ] **P1-3** `upload_analysis_background` ne met pas à jour `match.status` (l'API statut premium reste
+- [x] **P1-3** `upload_analysis_background` ne met pas à jour `match.status` (l'API statut premium reste
   sur `analysis_queued`).
 
 ### P2 — exhaustivité

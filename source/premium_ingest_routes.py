@@ -114,6 +114,49 @@ def _save_upload(file: UploadFile, user_id: int, team_id: int):
     return safe
 
 
+def _video_uploads(video_file) -> list:
+    uploads = [f for f in (video_file or []) if f is not None and (f.filename or "")]
+    if len(uploads) > MAX_VIDEO_PARTS:
+        raise HTTPException(status_code=400, detail=f"Trop de fichiers vidéo (max {MAX_VIDEO_PARTS} parties).")
+    return uploads
+
+
+def _store_uploads(uploads: list, user_id: int, team_id: int):
+    """Enregistre un fichier (chemin direct) ou plusieurs parties (assemblées plus tard)."""
+    if len(uploads) == 1:
+        return _save_upload(uploads[0], user_id, team_id), []
+    # Plusieurs parties du même match : l'ordre de sélection d'un navigateur n'est pas fiable,
+    # elles sont donc triées par nom de fichier en ordre naturel (Q1, Q2 … Q10), puis
+    # assemblées en tâche de fond.
+    import re
+    uploads = sorted(uploads, key=lambda f: [int(t) if t.isdigit() else t.lower()
+                                              for t in re.split(r"(\d+)", Path(f.filename or "").name)])
+    parts = []
+    try:
+        for upload in uploads:
+            parts.append((_save_upload(upload, user_id, team_id), Path(upload.filename or "video").name))
+    except Exception:
+        for stored, _ in parts:
+            (UPLOAD_DIR / stored).unlink(missing_ok=True)
+        raise
+    return "", parts
+
+
+def _queue_upload_workflow(db: Session, background_tasks: BackgroundTasks, match: Match, parts: list):
+    # Même chemin que « Lancer l'analyse » : un AnalysisJob visible par la page résultat
+    # (progression) et qui empêche un second lancement concurrent de la même vidéo.
+    from models import AnalysisJob
+    from video_action_routes import upload_analysis_background, upload_parts_background
+    job = AnalysisJob(match_id=match.id, stage="video_workflow", status="queued", progress=0,
+                      message="Analyse en attente : lecture du fichier vidéo.")
+    db.add(job); db.commit()
+    if parts:
+        background_tasks.add_task(upload_parts_background, match.id, job.id,
+                                  [stored for stored, _ in parts], [name for _, name in parts], True)
+    else:
+        background_tasks.add_task(upload_analysis_background, match.id, job.id, True)
+
+
 def _run_remote_reference(match_id: int):
     db = SessionLocal()
     try:
@@ -155,26 +198,10 @@ def premium_create_match(
     if video_url and not is_http_url(video_url):
         raise HTTPException(status_code=400, detail="Only http/https video links are supported.")
 
-    uploads = [f for f in (video_file or []) if f is not None and (f.filename or "")]
-    if len(uploads) > MAX_VIDEO_PARTS:
-        raise HTTPException(status_code=400, detail=f"Trop de fichiers vidéo (max {MAX_VIDEO_PARTS} parties).")
+    uploads = _video_uploads(video_file)
     video_source = "none"; video_path = ""; parts = []
-    if len(uploads) == 1:
-        video_path = _save_upload(uploads[0], user.id, team.id); video_source = "upload"
-    elif uploads:
-        # Plusieurs parties du même match : l'ordre de sélection d'un navigateur n'est pas fiable,
-        # elles sont donc triées par nom de fichier en ordre naturel (Q1, Q2 … Q10), puis
-        # assemblées en tâche de fond.
-        import re
-        uploads.sort(key=lambda f: [int(t) if t.isdigit() else t.lower()
-                                    for t in re.split(r"(\d+)", Path(f.filename or "").name)])
-        try:
-            for upload in uploads:
-                parts.append((_save_upload(upload, user.id, team.id), Path(upload.filename or "video").name))
-        except Exception:
-            for stored, _ in parts:
-                (UPLOAD_DIR / stored).unlink(missing_ok=True)
-            raise
+    if uploads:
+        video_path, parts = _store_uploads(uploads, user.id, team.id)
         video_source = "upload"
     elif video_url:
         video_source = "youtube" if youtube_embed(video_url) else "url"
@@ -188,19 +215,7 @@ def premium_create_match(
     db.add(match); db.commit(); db.refresh(match)
 
     if video_source == "upload":
-        # Même chemin que « Lancer l'analyse » : un AnalysisJob visible par la page résultat
-        # (progression) et qui empêche un second lancement concurrent de la même vidéo.
-        from models import AnalysisJob
-        from video_action_routes import upload_analysis_background
-        job = AnalysisJob(match_id=match.id, stage="video_workflow", status="queued", progress=0,
-                          message="Analyse en attente : lecture du fichier vidéo.")
-        db.add(job); db.commit()
-        if parts:
-            from video_action_routes import upload_parts_background
-            background_tasks.add_task(upload_parts_background, match.id, job.id,
-                                      [stored for stored, _ in parts], [name for _, name in parts], True)
-        else:
-            background_tasks.add_task(upload_analysis_background, match.id, job.id, True)
+        _queue_upload_workflow(db, background_tasks, match, parts)
     elif video_url:
         background_tasks.add_task(_run_remote_reference, match.id)
 
@@ -208,3 +223,33 @@ def premium_create_match(
     # location. The browser then auto-opens the Ultimate result via premium JS
     # whenever analysis is queued/running/ready.
     return RedirectResponse(f"/matches/{match.id}", status_code=303)
+
+
+@router.post("/matches/{match_id}/video/attach")
+def attach_match_video(
+    match_id: int,
+    background_tasks: BackgroundTasks,
+    request: Request,
+    video_file: list[UploadFile] | None = File(None),
+    db: Session = Depends(get_db),
+):
+    """Ajoute le(s) fichier(s) vidéo d'un match enregistré par lien (YouTube) ou sans vidéo.
+
+    Un lien YouTube ne donne aucun pixel au serveur (pas de téléchargement, CGU) : importer le
+    fichier du même match permet l'analyse Vision/OCR complète en gardant le lien comme référence.
+    """
+    from analysis_product_routes import _owned_match
+    from video_action_routes import workflow_active
+    user, match = _owned_match(match_id, request, db)
+    if match.video_source == "upload" and match.video_path:
+        raise HTTPException(status_code=409, detail="Ce match a déjà une vidéo importée : utilise « Lancer / relancer l’analyse ».")
+    if workflow_active(db, match.id):
+        raise HTTPException(status_code=409, detail="Une analyse vidéo est déjà en cours pour ce match.")
+    uploads = _video_uploads(video_file)
+    if not uploads:
+        raise HTTPException(status_code=400, detail="Sélectionne au moins un fichier vidéo.")
+    video_path, parts = _store_uploads(uploads, user.id, match.team_id)
+    match.video_source, match.video_path, match.status = "upload", video_path, "analysis_queued"
+    db.commit()
+    _queue_upload_workflow(db, background_tasks, match, parts)
+    return RedirectResponse(f"/matches/{match.id}/analysis/result", status_code=303)
