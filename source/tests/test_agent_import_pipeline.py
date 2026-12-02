@@ -265,6 +265,14 @@ def test_result_page_summarises_imported_stats_coverage():
     portable = client.get(f"/matches/{match_id}/analysis/report.html")
     assert portable.status_code == 200
     assert 'id="codingSummary"' in portable.text and "1 – 2" in portable.text and "Non mesuré" in portable.text
+    assert 'id="boxScoreSummary"' not in html
+    sheet = "equipe,joueur,buts,tirs\nA,4,1,2\nB,3,2,3\n"
+    r = client.post(f"/matches/{match_id}/codage/import", files={"files": ("feuille.csv", sheet.encode(), "text/csv")},
+                    data={"mode": "remplacer"}, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    html = client.get(f"/matches/{match_id}/analysis/result").text
+    assert 'id="boxScoreSummary"' in html and "2 joueuse(s), buts 1 – 2" in html
+    assert "4 événements" in html  # la feuille de totaux ne remplace pas le codage
 
 
 def test_coded_score_is_checked_against_scoreboard_reading(monkeypatch):

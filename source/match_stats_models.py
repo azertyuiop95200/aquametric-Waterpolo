@@ -24,3 +24,16 @@ class MatchStatCoding(Base):
     event_count: Mapped[int] = mapped_column(Integer, default=0)
     revision: Mapped[int] = mapped_column(Integer, default=0)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class MatchBoxScore(Base):
+    """Feuille de match en totaux par joueuse (importée), sans chronologie. Table nouvelle (create_all)."""
+
+    __tablename__ = "match_box_scores"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), unique=True, index=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    csv_text: Mapped[str] = mapped_column(Text, default="")
+    player_count: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))

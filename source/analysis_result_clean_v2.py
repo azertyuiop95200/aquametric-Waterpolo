@@ -72,6 +72,18 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
     return summary
 
 
+def _box_score_summary(db, match) -> dict | None:
+    """Feuille de totaux importée : nombre de joueuses et buts par équipe tels qu'importés (None sinon)."""
+    from analytics import box_score
+    from match_stats_routes import _box_score
+    box = _box_score(db, match.id)
+    rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
+    if not rows:
+        return None
+    totals = box_score.team_totals(rows)
+    return {"players": len(rows), "goals": {T: totals[T].get("buts") for T in ("A", "B")}}
+
+
 def _unified_timeline(snapshot: dict, stats_summary: dict | None) -> dict:
     """Chronologie unique (codé / vérifié / candidat à vérifier), triée par instant vidéo."""
     from services.unified_timeline import unified_timeline
@@ -115,6 +127,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "video_parts": _video_parts(match),
             "stats_summary": stats_summary,
             "unified_timeline": _unified_timeline(snapshot, stats_summary),
+            "box_score": _box_score_summary(db, match),
         },
     )
 

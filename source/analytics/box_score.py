@@ -1,0 +1,190 @@
+"""Feuille de match en totaux (une ligne par joueuse : buts, tirs, exclusions…), ex. feuille officielle
+ou tableur d'un autre outil, sans chronologie.
+
+Pur Python. Les totaux sont affichés tels qu'importés, jamais transformés en événements datés (aucun
+instant n'est inventé). Comparés au codage événementiel quand il existe : les écarts sont signalés
+« à vérifier », rien n'est corrigé automatiquement.
+"""
+import csv
+import io
+from html import escape as E
+
+# Colonnes reconnues (clé normalisée -> statistique). Valeurs : entiers ≥ 0.
+STATS = ['buts', 'tirs', 'passes_dec', 'exclusions', 'excl_provoquees', 'penalties_concedes', 'penalties_obtenus',
+         'arrets', 'interceptions', 'contres', 'pertes', 'sprints', 'minutes']
+LABELS = {'buts': 'Buts', 'tirs': 'Tirs', 'passes_dec': 'Passes déc.', 'exclusions': 'Excl. com.',
+          'excl_provoquees': 'Excl. prov.', 'penalties_concedes': 'Pen. concédés', 'penalties_obtenus': 'Pen. obtenus',
+          'arrets': 'Arrêts', 'interceptions': 'Interc.', 'contres': 'Contres', 'pertes': 'Pertes',
+          'sprints': 'Sprints', 'minutes': 'Min'}
+SYNONYMS = {
+    'team': 'equipe', 'club': 'equipe', 'pays': 'equipe', 'country': 'equipe',
+    'bonnet': 'joueur', 'cap': 'joueur', 'numero': 'joueur', 'no': 'joueur', 'num': 'joueur', 'n': 'joueur', 'player': 'joueur',
+    'joueuse': 'joueur', 'name': 'nom', 'nom_joueur': 'nom', 'nom_joueuse': 'nom',
+    'goals': 'buts', 'but': 'buts', 'g': 'buts', 'shots': 'tirs', 'tir': 'tirs', 'attempts': 'tirs', 'sh': 'tirs',
+    'assists': 'passes_dec', 'passes_decisives': 'passes_dec', 'as': 'passes_dec',
+    'exclusion': 'exclusions', 'excl': 'exclusions', 'ef': 'exclusions', 'exclusions_commises': 'exclusions',
+    'exclusion_fouls': 'exclusions',
+    'exclusions_provoquees': 'excl_provoquees', 'exclusions_obtenues': 'excl_provoquees', 'ed': 'excl_provoquees',
+    'drawn_exclusions': 'excl_provoquees',
+    'penalty_concede': 'penalties_concedes', 'pf': 'penalties_concedes', 'penalty_fouls': 'penalties_concedes',
+    'penalty_obtenu': 'penalties_obtenus', 'pd': 'penalties_obtenus', 'drawn_penalties': 'penalties_obtenus',
+    'saves': 'arrets', 'arret': 'arrets', 'sv': 'arrets', 'steals': 'interceptions', 'interception': 'interceptions',
+    'st': 'interceptions', 'blocks': 'contres', 'contre': 'contres', 'bl': 'contres', 'turnovers': 'pertes',
+    'perte': 'pertes', 'to': 'pertes', 'sprints_gagnes': 'sprints', 'swim_offs': 'sprints', 'sp': 'sprints',
+    'min': 'minutes', 'mins': 'minutes', 'temps_de_jeu': 'minutes',
+}
+TOTAL_LABELS = {'total', 'totaux', 'equipe', 'team', 'totals', 'team_total'}
+MAX_ROWS = 80
+
+
+def _norm(value):
+    import unicodedata
+    text = unicodedata.normalize('NFKD', str(value or '')).encode('ascii', 'ignore').decode().lower().strip()
+    return '_'.join(text.replace('-', ' ').replace('#', ' ').replace('.', ' ').split())
+
+
+def _column(name):
+    key = _norm(name)
+    return SYNONYMS.get(key, key)
+
+
+def is_box_score(text):
+    """Vrai si l'en-tête décrit une feuille de totaux (buts par joueuse) et non un journal d'événements."""
+    head = (text or '').lstrip('﻿').split('\n', 1)[0]
+    delimiter = ';' if head.count(';') > head.count(',') else ','
+    cols = {_column(c) for c in next(csv.reader([head], delimiter=delimiter), [])}
+    return 'buts' in cols and 'joueur' in cols and not ({'periode', 'chrono', 'type'} & cols)
+
+
+def parse_files(files, aliases=None):
+    """[(nom, texte)] -> (lignes, erreurs). Ligne : {'equipe','joueur','nom', stat: int, ...}.
+
+    Une joueuse présente deux fois (même équipe, même bonnet) est rejetée la 2e fois (pas d'addition
+    devinée) ; les lignes « Total » sont ignorées (les totaux sont recalculés) ; buts > tirs = rejet.
+    """
+    rows, errors, seen = [], [], {}
+    for name, text in files:
+        label = str(name or 'fichier')[:80]
+        text = (text or '').lstrip('﻿')
+        head = text.split('\n', 1)[0]
+        delimiter = ';' if head.count(';') > head.count(',') else ','
+        reader = csv.reader(io.StringIO(text), delimiter=delimiter)
+        header = [_column(c) for c in next(reader, [])]
+        if 'equipe' not in header:
+            errors.append(f'{label} : colonne equipe absente (A/B ou nom exact de l\'équipe).')
+            continue
+        for n, values in enumerate(reader, start=2):
+            raw = {h: (v or '').strip() for h, v in zip(header, values) if h}
+            if not any(raw.values()):
+                continue
+            if any(_norm(raw.get(k)) in TOTAL_LABELS for k in ('joueur', 'nom', 'equipe')):
+                continue
+            team = raw.get('equipe', '').upper()
+            if team not in ('A', 'B'):
+                from analytics.app_bridge import _norm_name
+                team = (aliases or {}).get(_norm_name(raw.get('equipe')), team)
+            if team not in ('A', 'B'):
+                errors.append(f"{label}, ligne {n} : équipe « {raw.get('equipe', '')[:40]} » inconnue (A/B ou nom exact).")
+                continue
+            player = raw.get('joueur', '').lstrip('#').strip()
+            if not player:
+                errors.append(f'{label}, ligne {n} : bonnet / joueuse manquant.')
+                continue
+            row = {'equipe': team, 'joueur': player[:40], 'nom': raw.get('nom', '')[:80]}
+            try:
+                for stat in STATS:
+                    if raw.get(stat, '') != '':
+                        value = float(raw[stat].replace(',', '.'))
+                        if value < 0 or (stat != 'minutes' and value != int(value)):
+                            raise ValueError(stat)
+                        row[stat] = value if stat == 'minutes' else int(value)
+            except ValueError as exc:
+                errors.append(f'{label}, ligne {n} : {exc} doit être un entier ≥ 0.')
+                continue
+            if 'tirs' in row and row.get('buts', 0) > row['tirs']:
+                errors.append(f"{label}, ligne {n} : {row['buts']} buts pour {row['tirs']} tirs (buts ≤ tirs).")
+                continue
+            key = (team, row['joueur'])
+            if key in seen:
+                errors.append(f"{label}, ligne {n} : {team} #{row['joueur']} déjà présente ({seen[key]}) — ligne ignorée.")
+                continue
+            seen[key] = label
+            rows.append(row)
+            if len(rows) > MAX_ROWS:
+                raise ValueError(f'Trop de lignes de joueuses (max {MAX_ROWS}).')
+    return rows, errors
+
+
+def to_csv(rows):
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=['equipe', 'joueur', 'nom'] + STATS, extrasaction='ignore', lineterminator='\n')
+    w.writeheader()
+    for r in rows:
+        w.writerow({k: r.get(k, '') for k in ['equipe', 'joueur', 'nom'] + STATS})
+    return buf.getvalue()
+
+
+def from_csv(text):
+    rows, _ = parse_files([('feuille', text or '')])
+    return rows
+
+
+def team_totals(rows):
+    """{équipe: {stat: total}} pour les seules colonnes renseignées (absent ≠ zéro)."""
+    out = {}
+    for T in ('A', 'B'):
+        mine = [r for r in rows if r['equipe'] == T]
+        out[T] = {s: sum(r[s] for r in mine if s in r) for s in STATS if any(s in r for r in mine)}
+    return out
+
+
+def compare_with_coding(rows, events, names=None):
+    """Écarts buts / exclusions par joueuse entre la feuille de totaux et le codage (hors tirs au but)."""
+    names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
+    if not rows or not events:
+        return []
+    coded = {}
+    for e in events:
+        if not e.get('joueur'):
+            continue
+        c = coded.setdefault((e['equipe'], e['joueur']), {'buts': 0, 'exclusions': 0})
+        if e['type'] == 'tir' and e['issue'] == 'but':
+            c['buts'] += 1
+        elif e['type'] == 'exclusion':
+            c['exclusions'] += 1
+    out = []
+    for T in ('A', 'B'):
+        box_goals = sum(r.get('buts', 0) for r in rows if r['equipe'] == T)
+        coded_goals = sum(1 for e in events if e['equipe'] == T and e['type'] == 'tir' and e['issue'] == 'but')
+        if box_goals != coded_goals:
+            out.append(f"{names[T]} : {box_goals} but(s) sur la feuille importée, {coded_goals} dans le codage.")
+    for r in rows:
+        c = coded.get((r['equipe'], r['joueur']), {'buts': 0, 'exclusions': 0})
+        for stat in ('buts', 'exclusions'):
+            if stat in r and r[stat] != c[stat]:
+                out.append(f"{names[r['equipe']]} #{r['joueur']} : {r[stat]} {stat} sur la feuille, {c[stat]} dans le codage.")
+    return out[:30]
+
+
+def render_html(rows, names, discrepancies=None):
+    """Section HTML « Feuille de match importée » pour le rapport statistique."""
+    if not rows:
+        return ''
+    cols = [s for s in STATS if any(s in r for r in rows)]
+    tot = team_totals(rows)
+    fmt = lambda v: '–' if v is None else (f'{v:g}' if isinstance(v, float) else str(v))
+    body = ''.join(
+        f'<tr><td><span class="chip" style="background:var(--{r["equipe"]})"></span>{E(names[r["equipe"]])} #{E(r["joueur"])}'
+        f'{(" " + E(r["nom"])) if r.get("nom") else ""}</td>' + ''.join(f'<td>{fmt(r.get(s))}</td>' for s in cols) + '</tr>'
+        for r in sorted(rows, key=lambda r: (r['equipe'], -r.get('buts', 0))))
+    foot = ''.join(f'<tr><td><b>Total {E(names[T])}</b></td>' + ''.join(f'<td><b>{fmt(tot[T].get(s))}</b></td>' for s in cols) + '</tr>'
+                   for T in ('A', 'B') if tot[T])
+    disc = ''
+    if discrepancies:
+        disc = ('<p class="warn">Écarts avec le codage, à vérifier (rien n\'est corrigé automatiquement) :</p><ul class="warn">'
+                + ''.join(f'<li>{E(m)}</li>' for m in discrepancies) + '</ul>')
+    return ('<section id="feuilleTotaux"><h2>Feuille de match importée (totaux)</h2>'
+            '<p class="sub">Totaux par joueuse tels qu\'importés (sans chronologie : ils ne sont pas transformés en événements datés). '
+            'Colonne vide = non fournie, jamais remplacée par zéro.</p>' + disc +
+            '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th>'
+            + ''.join(f'<th>{LABELS[s]}</th>' for s in cols) + f'</tr></thead><tbody>{body}{foot}</tbody></table></div></section>')

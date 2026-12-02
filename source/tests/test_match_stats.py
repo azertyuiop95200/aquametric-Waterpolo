@@ -346,3 +346,20 @@ def test_coding_page_uses_youtube_player_for_link_only_match(client):
     assert 'data-youtube-id="abcDEF12345"' in page.text and "iframe_api" in page.text and 'id="ytNote"' in page.text
     plain = client.get("/matches/1/codage")
     assert 'data-youtube-id' not in plain.text and 'const YT_ID="";' in plain.text
+
+
+def test_import_box_score_sheet_is_kept_apart_and_compared(client):
+    sheet = "Team;Cap;Name;Goals;Shots\nGranville;5;Martin;2;4\nNice;4;Petit;1;3\n"
+    r = client.post("/matches/3/codage/import", files=[("files", ("feuille.csv", sheet.encode(), "text/csv"))],
+                    data={"mode": "remplacer"}, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    rep = client.get(r.headers["location"]).text
+    assert 'id="feuilleTotaux"' in rep and "Martin" in rep and "2 joueuse(s) enregistrée(s)" in rep
+    assert client.get("/api/matches/3/codage").json()["events"] == []  # aucun événement daté inventé
+    # Journal d'événements + feuille dans le même envoi : écarts signalés.
+    log = "periode,chrono,equipe,joueur,type,issue\n1,7:00,A,5,tir,but\n"
+    r = client.post("/matches/3/codage/import", headers={"accept": "application/json"},
+                    files=[("files", ("log.csv", log.encode(), "text/csv")), ("files", ("feuille.csv", sheet.encode(), "text/csv"))])
+    assert r.status_code == 200 and r.json()["evenements"] == 1
+    rep = client.get("/matches/3/statistiques").text
+    assert "Écarts avec le codage" in rep and "Granville #5 : 2 buts sur la feuille, 1 dans le codage." in rep

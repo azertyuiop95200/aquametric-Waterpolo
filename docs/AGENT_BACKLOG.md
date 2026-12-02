@@ -132,6 +132,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-13** Rapport statistique : « Liste des buts » (`report.goals_table`, `#listeButs`) — instant, buteuse, passeuse,
   situation, score cumulé et lien ▶ vers l'instant vidéo codé (`meta.video_link` = `/matches/{id}#t=`).
 
+- [x] **P2-14** Import d'une feuille de match en totaux par joueuse (feuille officielle / tableur : Team, Cap, Goals, Shots,
+  EF, Saves… ou equipe, joueur, buts, tirs…) : détectée à l'en-tête dans le même formulaire d'import, enregistrée à part
+  (`MatchBoxScore`, `analytics/box_score.py`), jamais transformée en événements datés ; section `#feuilleTotaux` du rapport
+  statistique (totaux par équipe, colonnes absentes ≠ zéro) + écarts buts/exclusions avec le codage ; `#boxScoreSummary`
+  sur la page résultat. Doublons de joueuse, buts > tirs, équipe inconnue = lignes rejetées et listées.
+
 ### P3 — nettoyage / optimisation
 
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes

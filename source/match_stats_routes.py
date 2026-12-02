@@ -27,9 +27,10 @@ from analytics.app_bridge import (COLS, MAX_IMPORT_BYTES, MAX_IMPORT_FILES, app_
                                   team_aliases,
                                   rows_to_csv, validate_payload)
 from html import escape
+from analytics import box_score
 from analytics.cli import generate_report
 from db import get_db
-from match_stats_models import MatchStatCoding
+from match_stats_models import MatchBoxScore, MatchStatCoding
 from models import Match, User
 
 router = APIRouter()
@@ -166,6 +167,7 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
                        f'{int(summary.get("files", 0))} fichier(s), {int(summary.get("kept", 0))} événement(s) retenu(s), '
                        f'{int(summary.get("error_count", 0))} ligne(s) ou fichier(s) rejeté(s), '
                        f'{int(summary.get("duplicates", 0))} doublon(s) entre fichiers ignoré(s).'
+                       + (f' Feuille de totaux : {int(summary.get("box_players", 0))} joueuse(s) enregistrée(s).' if summary.get("box_players") else '') +
                        f'{"<ul>" + lines + "</ul>" if lines else ""}{f"<p>… et {more} autre(s).</p>" if more > 0 else ""}'
                        f'{conflict_html}</div>')
     else:
@@ -173,6 +175,10 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
     nav = (f'<div style="font:14px system-ui;padding:10px 28px;display:flex;gap:16px;flex-wrap:wrap">'
            f'<a href="/matches/{match.id}">← Retour au match</a><a href="/matches/{match.id}/codage">Coder le match</a>'
            f'<a href="/matches/{match.id}/statistiques.csv">Exporter le CSV</a></div>')
+    box_html = _box_score_html(db, match, (a, b), coding.csv_text if coding and coding.event_count else "")
+    if box_html:
+        html = html.replace("</main>", box_html + "</main>", 1).replace(
+            '<a href="#qualite">', '<a href="#feuilleTotaux">Feuille importée</a><a href="#qualite">', 1)
     return HTMLResponse(html.replace("<body>", "<body>" + nav + import_html, 1))
 
 
@@ -183,6 +189,49 @@ def stats_csv(match_id: int, request: Request, db: Session = Depends(get_db)):
     text = coding.csv_text if coding else rows_to_csv([])
     return Response("﻿" + (text or ",".join(COLS) + "\n"), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="match_{match.id}_evenements.csv"'})
+
+
+def _box_score(db: Session, match_id: int) -> MatchBoxScore | None:
+    return db.scalar(select(MatchBoxScore).where(MatchBoxScore.match_id == match_id))
+
+
+def _split_box_scores(sources: list) -> tuple[list, list]:
+    """Sépare les journaux d'événements des feuilles de totaux par joueuse (détectées à l'en-tête)."""
+    from analytics.app_bridge import _decode
+    from analytics.xlsx_import import is_xlsx, xlsx_to_csv
+    events, boxes = [], []
+    for name, raw in sources:
+        if raw is None:
+            events.append((name, raw))  # rejet signalé par la fusion
+            continue
+        try:
+            text = xlsx_to_csv(raw) if is_xlsx(raw) else _decode(raw)
+        except ValueError:
+            events.append((name, raw))
+            continue
+        (boxes if box_score.is_box_score(text) else events).append((name, text if box_score.is_box_score(text) else raw))
+    return events, boxes
+
+
+def _save_box_score(db: Session, match: Match, user: User, rows: list[dict]) -> None:
+    box = _box_score(db, match.id)
+    if not box:
+        box = MatchBoxScore(match_id=match.id, owner_id=user.id)
+        db.add(box)
+    box.csv_text = box_score.to_csv(rows)
+    box.player_count = len(rows)
+    box.updated_at = datetime.now(timezone.utc)
+
+
+def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_text: str) -> str:
+    box = _box_score(db, match.id)
+    rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
+    if not rows:
+        return ""
+    from analytics.events import load_events, split_shootout
+    events, _ = split_shootout(load_events(coded_text or "")[0])
+    label = {"A": names[0], "B": names[1]}
+    return box_score.render_html(rows, label, box_score.compare_with_coding(rows, events, label))
 
 
 def _part_offsets(match: Match) -> list[float]:
@@ -232,19 +281,48 @@ async def coding_import(
         await upload.close()
         sources.append((name, raw if len(raw) <= MAX_IMPORT_BYTES else None))
     coding = _coding(db, match.id)
+    default_a, default_b = _names(match, coding)
+    aliases = team_aliases(equipe_a.strip() or default_a, equipe_b.strip() or default_b)
+    # Feuilles de totaux par joueuse (buts, tirs… sans chronologie) : enregistrées à part, jamais datées.
+    sources, box_files = _split_box_scores(sources)
+    box_rows, box_errors = [], []
+    if box_files:
+        try:
+            box_rows, box_errors = box_score.parse_files(box_files, aliases)
+        except ValueError as exc:
+            raise HTTPException(400, detail=str(exc))
+        if not sources:
+            if not box_rows:
+                raise HTTPException(400, detail=("Aucune ligne valide dans la feuille de totaux. " + " · ".join(box_errors[:5]))[:1500])
+            _save_box_score(db, match, user, box_rows)
+            if equipe_a.strip() or equipe_b.strip():
+                if not coding:
+                    coding = MatchStatCoding(match_id=match.id, owner_id=user.id, csv_text="", event_count=0,
+                                             category=_default_category(match, None))
+                    db.add(coding)
+                coding.team_a = equipe_a.strip()[:80] or coding.team_a
+                coding.team_b = equipe_b.strip()[:80] or coding.team_b
+            db.commit()
+            request.session["stats_import"] = {"files": len(uploads), "kept": 0, "duplicates": 0,
+                                               "box_players": len(box_rows), "error_count": len(box_errors),
+                                               "errors": [e[:160] for e in box_errors[:20]], "conflict_count": 0, "conflicts": []}
+            if "application/json" in (request.headers.get("accept") or ""):
+                return {"ok": True, "evenements": 0, "feuille_joueuses": len(box_rows), "erreurs": box_errors[:50]}
+            return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)
     if mode == "ajouter" and coding and coding.csv_text:
         sources.insert(0, ("codage existant", coding.csv_text))
     conflicts: list[str] = []
     try:
-        default_a, default_b = _names(match, coding)
-        aliases = team_aliases(equipe_a.strip() or default_a, equipe_b.strip() or default_b)
         text, parsed, errors, duplicates = merge_csv_files(sources, conflicts=conflicts, aliases=aliases,
                                                            part_offsets=_part_offsets(match))
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
+    errors = box_errors + errors
     if not parsed:
         detail = "Aucun événement valide dans le(s) fichier(s). " + " · ".join(errors[:5])
         raise HTTPException(400, detail=detail[:1500])
+    if box_rows:
+        _save_box_score(db, match, user, box_rows)
     if not coding:
         coding = MatchStatCoding(match_id=match.id, owner_id=user.id)
         db.add(coding)
@@ -259,6 +337,7 @@ async def coding_import(
     coding.updated_at = datetime.now(timezone.utc)
     db.commit()
     request.session["stats_import"] = {"files": len(uploads), "kept": len(parsed), "duplicates": duplicates,
+                                       "box_players": len(box_rows),
                                        "error_count": len(errors), "errors": [e[:160] for e in errors[:20]],
                                        "conflict_count": len(conflicts), "conflicts": [c[:200] for c in conflicts[:20]]}
     if "application/json" in (request.headers.get("accept") or ""):

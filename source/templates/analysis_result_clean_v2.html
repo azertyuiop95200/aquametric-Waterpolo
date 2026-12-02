@@ -67,6 +67,7 @@
       <p class="evidence-note">Triée par instant vidéo ; {{ut.untimed}} ligne(s) sans instant vidéo à la fin. Les sources ne sont jamais fusionnées automatiquement : un candidat proche d’un événement codé reste une ligne séparée, à confirmer. Les candidats (détections automatiques) ne sont pas des statistiques validées.</p>
     </details>
     {% endif %}
+    {% if box_score %}<p id="boxScoreSummary" class="evidence-note">Feuille de totaux importée : {{box_score.players}} joueuse(s){% if box_score.goals.A is not none and box_score.goals.B is not none %}, buts {{box_score.goals.A}} – {{box_score.goals.B}}{% endif %} (totaux sans chronologie, détail et écarts avec le codage dans le rapport statistique).</p>{% endif %}
     <div class="actions">
       <a class="btn" href="/matches/{{match.id}}/statistiques">Rapport statistique</a>
       <a class="btn secondary" href="/matches/{{match.id}}/codage">Coder le match</a>
@@ -78,7 +79,7 @@
       <select name="mode" aria-label="Mode d’import"><option value="remplacer">Remplacer le codage</option><option value="ajouter">Ajouter au codage</option></select>
       <button class="btn secondary" type="submit">Importer</button>
     </form>
-    <p class="evidence-note">Lignes invalides rejetées et listées ; doublons exacts entre fichiers comptés une seule fois.</p>
+    <p class="evidence-note">Lignes invalides rejetées et listées ; doublons exacts entre fichiers comptés une seule fois. Une feuille de totaux par joueuse (colonnes équipe, bonnet, buts, tirs…) est reconnue et enregistrée à part.</p>
     {% if not (match.video_source == "upload" and match.video_path) and not capture_progress.active %}
     <form method="post" action="/matches/{{match.id}}/video/attach" enctype="multipart/form-data" class="actions" id="attachMatchVideo" style="margin-top:12px;align-items:center">
       <label>Fichier(s) vidéo de ce match <input type="file" name="video_file" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v" required></label>
