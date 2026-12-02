@@ -215,6 +215,9 @@ def test_youtube_link_match_can_attach_its_video_file_and_analyse(monkeypatch):
     match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
     page = client.get(f"/matches/{match_id}/analysis/result").text
     assert f'action="/matches/{match_id}/video/attach"' in page and "ne télécharge pas les vidéos YouTube" in page
+    # Sans fichier, le codage se fait sur le lecteur YouTube du lien.
+    assert 'id="youtubeCodingHint"' in page
+    assert 'data-youtube-id="dQw4w9WgXcQ"' in client.get(f"/matches/{match_id}/codage").text
     r = client.post(f"/matches/{match_id}/video/attach", files={"video_file": ("match.mp4", b"fake", "video/mp4")},
                     follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == f"/matches/{match_id}/analysis/result"
@@ -228,6 +231,8 @@ def test_youtube_link_match_can_attach_its_video_file_and_analyse(monkeypatch):
     again = client.post(f"/matches/{match_id}/video/attach", files={"video_file": ("b.mp4", b"x", "video/mp4")})
     assert again.status_code == 409
     assert f'action="/matches/{match_id}/video/attach"' not in client.get(f"/matches/{match_id}/analysis/result").text
+    # Avec le fichier importé, le codage utilise la vidéo importée (plus le lecteur YouTube).
+    assert 'data-youtube-id' not in client.get(f"/matches/{match_id}/codage").text
 
 
 def test_attach_video_requires_owner():
