@@ -152,17 +152,16 @@ def station_revoke_token(token_id: int, request: Request, db: Session = Depends(
 # --------------------------------------------------------------------------- réception (site en ligne)
 
 
-def _token_user(request: Request, db: Session) -> User:
+def _token_user(request: Request, db: Session) -> User | None:
+    """Compte de la clé « Bearer » (None si absente, inconnue ou révoquée). Pas d'exception 401 : le site
+    redirige les 401 vers la page de connexion, ce qui n'a pas de sens pour un logiciel."""
     header = request.headers.get("authorization", "")
     token = header[7:].strip() if header.lower().startswith("bearer ") else ""
     row = db.scalar(select(StationToken).where(StationToken.token_hash == _hash(token))) if token else None
     if not row or row.revoked:
-        raise HTTPException(status_code=401, detail="Clé de station invalide ou révoquée.")
+        return None
     row.last_used_at = datetime.now(timezone.utc)
-    user = db.get(User, row.owner_id)
-    if not user:
-        raise HTTPException(status_code=401, detail="Compte introuvable.")
-    return user
+    return db.get(User, row.owner_id)
 
 
 def validate_payload(payload: dict) -> dict:
@@ -209,6 +208,8 @@ def validate_payload(payload: dict) -> dict:
 @router.post("/api/station/import")
 async def station_import(request: Request, db: Session = Depends(get_db)):
     user = _token_user(request, db)
+    if user is None:
+        return JSONResponse({"detail": "Clé de station invalide ou révoquée."}, status_code=401)
     body = await request.body()
     if len(body) > MAX_IMPORT_BYTES:
         raise HTTPException(status_code=413, detail="Résultats trop volumineux (la vidéo ne doit pas être envoyée).")

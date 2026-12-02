@@ -84,8 +84,7 @@ def test_local_software_sends_results_to_online_account(tmp_path, monkeypatch):
         resp = TestClient(app).post("/api/station/import", json=json, headers=headers)
         return httpx.Response(resp.status_code, json=resp.json(), headers={"content-type": "application/json"})
     monkeypatch.setattr(httpx, "post", fake_post)
-    local.post(f"/matches/{match_id}/station/send")
-    page = local.get("/station").text
+    page = local.post(f"/matches/{match_id}/station/send").text     # redirection suivie : message sur /station
     assert sent["url"] == "https://site.example/api/station/import" and "coding" in sent["keys"]
     assert "video" not in " ".join(k for k in sent["keys"] if k != "video_url")
     assert "Envoyé : 3 événement(s) codé(s)" in page
