@@ -110,9 +110,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-5** Score codé vs dernier score relu au tableau (OCR) : `analytics/app_bridge.score_check` (paire non
   ordonnée, statut concordant / partiel / écart, jamais de correction automatique), `#scoreCheck` page résultat + portable.
 
+- [ ] **P2-11** Import : accepter `video_s` au format « mm:ss » ou « h:mm:ss » (aujourd'hui seulement des secondes),
+  dans `analytics/events.load_events` ou à l'import (`_file_rows`), avec test.
+
 ### P3 — nettoyage / optimisation
 
-- [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` (vérifier les imports croisés : v16 importe v5/v13…),
+- [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes
+  importées (et par des tests + `live-browser-capture-e2e.yml`) : pas supprimables sans aplatir la chaîne (gros chantier).
   `analysis_input_routes_v2.create_flexible_uploaded_match`/`create_flexible_url_analysis` masquées,
   `templates/analysis_result.html`, `browser_capture_v4.html`. Supprimer seulement après preuve d'absence d'usage.
 - [ ] **P3-3** Uploads : `main.save_video_upload` et `analysis_input_routes_v2._save_upload` (routes masquées)
@@ -135,3 +139,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~82 % · multi-fichiers (vidéos + CSV) ~78 % · YouTube ~67 % (capture onglet
   sur ordinateur, ou lien + fichier importé ; pas de téléchargement serveur, volontaire).
 - Prochaines priorités : P2-6, puis P3-1/P3-3.
+
+### 2026-12-02 ~03:00–03:45 UTC (passage 3)
+- Faits : P2-6 (chronologie unifiée codé/vérifié/candidat, page résultat), P2-7 (import Excel .xlsx sans dépendance),
+  P2-8 (chronologie unifiée dans le rapport portable), P1-4b (liens YouTube /live/ et nocookie), P2-9 (noms d'équipe
+  dans la colonne equipe), P2-10 (vocabulaire d'autres outils), aide du formulaire d'import mise à jour.
+- Tests : tests purs locaux 18 OK (+ nouveaux `test_analytics_unified_timeline/xlsx_import/youtube_links`) ; CI GitHub
+  (v12-ci) verte sur chaque branche avant avance rapide de main.
+- Lacunes découvertes : aucune bloquante. Pistes P2 : import d'un PDF/feuille officielle World Aquatics (non structuré,
+  à étudier) ; `video_s` saisi « mm:ss » dans un CSV est rejeté (seules les secondes sont acceptées) → P2-11.
+- Avancement estimé : fichier unique ~85 % · multi-fichiers ~83 % · YouTube ~70 %.
+- Prochaines priorités : P2-11, puis P3-3 (uploads masqués), P3-2.
