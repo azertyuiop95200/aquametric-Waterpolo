@@ -21,3 +21,12 @@ def test_single_best_period_and_equal_periods():
     assert 'Meilleure période de Équipe A : P2 (2 buts)' in _ins('1,7:00,A,4,tir,but\n2,6:00,A,4,tir,but\n2,5:00,A,4,tir,but\n')
     assert 'marque autant dans chaque période (1 but)' in _ins('1,7:00,A,4,tir,but\n2,6:00,A,4,tir,but\n')
     assert 'Meilleure période de Équipe A' not in _ins('1,7:00,A,4,tir,but\n')
+
+
+def test_close_goals_share_uses_located_goals_only():
+    rows, errors = ev.load_events('periode,chrono,equipe,joueur,type,issue,x,y\n'
+                                  '1,7:00,A,4,tir,but,1.5,10\n1,6:00,A,4,tir,but,,\n1,5:00,A,4,tir,arret,10,10\n')
+    assert not errors, errors
+    text = ' '.join(insights(ev.compute(rows)))
+    assert '1/1 buts localisés marqués à moins de 5 m (1 but(s) non localisé(s))' in text
+    assert '1/2 buts' not in text

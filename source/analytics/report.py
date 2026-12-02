@@ -205,10 +205,15 @@ def insights(S, spatial=None):
         z = X['par_zone']
         if z and X['buts']:
             close = sum(v['buts'] for k, v in z.items() if k.startswith(('0-2', '2-5')))
+            # Dénominateur = buts localisés : un but sans coordonnées n'est ni « près » ni « loin ».
+            located = sum(v['buts'] for v in z.values())
             big = [(k, v) for k, v in z.items() if v['tirs'] >= 4]
             best = max(big, key=lambda kv: kv[1]['pct'] or 0) if big else None
             vol = max(z.items(), key=lambda kv: kv[1]['tirs'])
-            out.append(f"{E(n)} : {close}/{X['buts']} buts marqués à moins de 5 m ; zone la plus utilisée : {vol[0]} ({vol[1]['tirs']} tirs)"
+            unlocated = X['buts'] - located
+            where = (f"{close}/{located} buts localisés marqués à moins de 5 m"
+                     + (f" ({unlocated} but(s) non localisé(s))" if unlocated else '')) if located else "aucun but localisé"
+            out.append(f"{E(n)} : {where} ; zone la plus utilisée : {vol[0]} ({vol[1]['tirs']} tirs)"
                        + (f", la plus rentable (≥ 4 tirs) : {best[0]} ({best[1]['buts']}/{best[1]['tirs']})." if best else '.'))
         if X['contre_attaques']:
             out.append(f"{E(n)} : {X['contre_attaques']} contre-attaque(s), {X['contre_attaques_buts']} but(s).")
