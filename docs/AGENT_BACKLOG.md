@@ -71,6 +71,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Fait : `POST /matches/{id}/video/attach` (premium_ingest_routes) ajoute le(s) fichier(s) vidéo à un match
   enregistré par lien, garde le lien comme référence, lance le même workflow ; formulaire + explication
   sur la page résultat ; refus 409 si une vidéo importée existe déjà, 404 si pas propriétaire.
+- [x] **P0-7** Codage manuel d'un match enregistré par lien YouTube (sans fichier) : la page `/codage` affichait une
+  `<video>` vide. Elle charge maintenant le lecteur YouTube (API IFrame, autorisée par la CSP) derrière la même interface
+  que `<video>` (instant, sauts, vitesse, revoir) ; `video_s` repris du lecteur. `services/video.youtube_video_id`,
+  `match_stats_routes._coding_youtube_id`. Aucun téléchargement.
 - [x] **P0-6** Import de fichier(s) vidéo aussi depuis le mode « ordinateur » (`match_new.html`, `analysis-input-mobile.js`).
 
 ### P1 — justesse / sécurité

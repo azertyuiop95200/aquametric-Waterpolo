@@ -145,6 +145,8 @@ def client():
         db.add(Team(id=1, owner_id=1, club_id=1, name="Granville"))
         db.add(Match(id=1, owner_id=1, team_id=1, opponent="Lille"))
         db.add(Match(id=2, owner_id=2, team_id=1, opponent="Privé"))
+        db.add(Match(id=3, owner_id=1, team_id=1, opponent="Nice", video_source="youtube",
+                     video_url="https://www.youtube.com/live/abcDEF12345"))
         db.commit()
     c = TestClient(app)
     c.post("/test-login/1")
@@ -336,3 +338,11 @@ def test_import_maps_team_names_of_the_match_to_a_b(client):
     r = client.post("/matches/1/codage/import", files=[("files", ("export.csv", text.encode(), "text/csv"))],
                     data={"mode": "remplacer"}, headers={"accept": "application/json"})
     assert r.status_code == 200 and r.json()["evenements"] == 2 and r.json()["erreurs"] == []
+
+
+def test_coding_page_uses_youtube_player_for_link_only_match(client):
+    page = client.get("/matches/3/codage")
+    assert page.status_code == 200
+    assert 'data-youtube-id="abcDEF12345"' in page.text and "iframe_api" in page.text and 'id="ytNote"' in page.text
+    plain = client.get("/matches/1/codage")
+    assert 'data-youtube-id' not in plain.text and 'const YT_ID="";' in plain.text

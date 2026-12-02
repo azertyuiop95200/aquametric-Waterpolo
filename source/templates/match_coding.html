@@ -18,15 +18,17 @@ kbd{font-size:11px;border:1px solid var(--g);border-radius:3px;padding:0 4px;col
 .caps button{width:38px;padding:6px 0}
 table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1px solid var(--g);padding:4px 5px;text-align:left}
 .log{max-height:36vh;overflow:auto}.muted{color:var(--t2);font-size:12.5px}
-svg text{fill:var(--t2);font-size:10px}#pool{cursor:crosshair;max-width:340px}
+#ytWrap iframe{width:100%;aspect-ratio:16/9;height:auto;border:0}svg text{fill:var(--t2);font-size:10px}#pool{cursor:crosshair;max-width:340px}
 .msg{padding:6px 10px;border-radius:6px;background:color-mix(in srgb,var(--acc) 12%,transparent);margin:6px 0;min-height:20px}
 </style></head><body>
 <div class="wrap">
  <div>
   <div class="card">
    <div class="row" style="justify-content:space-between"><h1>Codage · {{ team_a }} – {{ team_b }}</h1><span><a href="/matches/{{ match.id }}">← Match</a> · <a href="/matches/{{ match.id }}/statistiques">Rapport statistique</a></span></div>
-   <div class="row"><input type="file" id="file" accept="video/*"><span class="muted">{% if video_src %}Vidéo du match chargée ; ou choisir un fichier local (rien n'est envoyé).{% else %}Choisir la vidéo sur votre ordinateur (rien n'est envoyé).{% endif %}</span></div>
+   <div class="row"><input type="file" id="file" accept="video/*"><span class="muted">{% if video_src %}Vidéo du match chargée ; ou choisir un fichier local (rien n'est envoyé).{% elif youtube_id %}Vidéo YouTube du match chargée ; ou choisir un fichier local (rien n'est envoyé).{% else %}Choisir la vidéo sur votre ordinateur (rien n'est envoyé).{% endif %}</span></div>
    <video id="v" controls preload="metadata"{% if video_src %} src="{{ video_src }}"{% endif %}></video>
+   {% if youtube_id %}<div id="ytWrap"><div id="yt" data-youtube-id="{{ youtube_id }}"></div></div>
+   <p class="muted" id="ytNote">Codage sur le lecteur YouTube du lien du match : l'instant vidéo (video_s) de chaque événement est repris du lecteur. Rien n'est téléchargé.</p>{% endif %}
    <div class="row">
     <button data-seek="-5">−5 s <kbd>←</kbd></button><button data-seek="5">+5 s <kbd>→</kbd></button>
     <button id="slow">Vitesse ×1</button>
@@ -76,7 +78,21 @@ svg text{fill:var(--t2);font-size:10px}#pool{cursor:crosshair;max-width:340px}
  </div>
 </div>
 <script>
-const $=s=>document.querySelector(s);const v=$('#v');
+const $=s=>document.querySelector(s);const vid=$('#v');
+// Lecteur unique : <video> (fichier) ou lecteur YouTube (lien du match), même interface pour le codage.
+const YT_ID={{ (youtube_id or '')|tojson }};let yt=null,useYT=!!YT_ID;
+const v={get currentTime(){return useYT?(yt&&yt.getCurrentTime?yt.getCurrentTime():0):vid.currentTime},
+ set currentTime(t){if(useYT){if(yt&&yt.seekTo)yt.seekTo(Math.max(0,t),true)}else vid.currentTime=t},
+ get paused(){return useYT?!(yt&&yt.getPlayerState&&yt.getPlayerState()===1):vid.paused},
+ play(){if(useYT){if(yt&&yt.playVideo)yt.playVideo()}else vid.play()},
+ pause(){if(useYT){if(yt&&yt.pauseVideo)yt.pauseVideo()}else vid.pause()},
+ set playbackRate(r){if(useYT){if(yt&&yt.setPlaybackRate)yt.setPlaybackRate(r)}else vid.playbackRate=r},
+ set src(u){if(useYT){if(yt&&yt.pauseVideo)yt.pauseVideo();useYT=false;const w=$('#ytWrap');if(w)w.style.display='none';vid.style.display=''}vid.src=u},
+ ontimeupdate:null};
+vid.ontimeupdate=()=>{if(!useYT&&v.ontimeupdate)v.ontimeupdate()};
+if(useYT){vid.style.display='none';setInterval(()=>{if(useYT&&yt&&v.ontimeupdate)v.ontimeupdate()},250);
+ window.onYouTubeIframeAPIReady=()=>{yt=new YT.Player('yt',{width:'100%',videoId:YT_ID,playerVars:{playsinline:1,rel:0}})};
+ const tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';document.head.appendChild(tag)}
 const MID={{ match.id }};const KEY='aquametric_codage_'+MID;
 let st={team:'A',cap:'',sit:'jeu_place',shot:null,sync:null,ev:{{ events|tojson }},rev:{{ revision }}};
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s){st.sync=s.sync||null;if(s.dirty&&s.ev&&s.ev.length>st.ev.length&&confirm('Un codage non enregistré plus récent existe sur cet appareil. Le restaurer ?'))st.ev=s.ev}}catch(e){}

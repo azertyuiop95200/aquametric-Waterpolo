@@ -34,6 +34,14 @@ def youtube_embed(url: str) -> str | None:
     return None
 
 
+def youtube_video_id(url: str) -> str:
+    """Identifiant de la vidéo YouTube d'un lien reconnu par ``youtube_embed`` ('' sinon)."""
+    embed = youtube_embed(url)
+    if not embed:
+        return ""
+    return embed.split("/embed/", 1)[1].split("?", 1)[0]
+
+
 def timestamped_video_url(url: str, second: float) -> str:
     """Return a safe study link pointing as close as possible to a timestamp.
 

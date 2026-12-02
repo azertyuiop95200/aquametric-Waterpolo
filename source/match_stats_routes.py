@@ -80,7 +80,16 @@ def coding_page(match_id: int, request: Request, db: Session = Depends(get_db)):
         "revision": coding.revision if coding else 0,
         "category": _default_category(match, coding),
         "video_src": f"/matches/{match.id}/video" if match.video_path else "",
+        "youtube_id": _coding_youtube_id(match),
     })
+
+
+def _coding_youtube_id(match: Match) -> str:
+    """Match enregistré par lien YouTube sans fichier importé : codage directement sur le lecteur YouTube."""
+    if match.video_path:
+        return ""
+    from services.video import youtube_video_id
+    return youtube_video_id(getattr(match, "video_url", "") or "")
 
 
 @router.get("/api/matches/{match_id}/codage")
