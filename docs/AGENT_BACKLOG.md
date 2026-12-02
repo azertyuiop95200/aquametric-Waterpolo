@@ -76,6 +76,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   que `<video>` (instant, sauts, vitesse, revoir) ; `video_s` repris du lecteur. `services/video.youtube_video_id`,
   `match_stats_routes._coding_youtube_id`. Aucun téléchargement.
 - [x] **P0-6** Import de fichier(s) vidéo aussi depuis le mode « ordinateur » (`match_new.html`, `analysis-input-mobile.js`).
+- [x] **P0-9** Nouvelle analyse depuis plusieurs liens YouTube : champ « Autres liens YouTube du même match » de
+  `match_new.html` (`extra_video_urls`, `analysis_input_routes_v3._youtube_parts_from_form`) → `MatchYoutubeParts` dès la
+  création, capture de la partie 1 (`&partie=1`) ; liste invalide = 400, rien créé. La session de capture d'une partie note
+  la durée lue par le lecteur (`capture_turbo_routes_v16._note_part_duration`, jamais d'écrasement) → la partie suivante
+  devient capturable sans passer par la page de codage.
 - [x] **P0-8** Nouvelle analyse depuis un ou plusieurs fichiers de stats SANS vidéo : section « Fichier(s) de statistiques »
   de `match_new.html` → `POST /stats/import/new` (`match_stats_routes.create_match_from_stats_files`) crée le match puis
   réutilise `coding_import` ; import en échec = match supprimé (aucun dossier vide), redirection vers `/statistiques`.
@@ -106,6 +111,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 - [x] **P1-10** Constats du rapport (`report.insights`) : « meilleure période » ne choisit plus arbitrairement la 1re en cas
   d'égalité (toutes les périodes ex æquo nommées ; aucune « meilleure » période si une seule période ou toutes égales).
+
+- [x] **P1-11** Cohérence : plus d'un sprint codé dans une période (un seul sprint ouvre chaque période).
+- [x] **P1-12** Cohérence : actions codées en prolongation alors que le score codé du temps réglementaire n'est pas à égalité.
 
 ### P2 — exhaustivité
 
@@ -167,7 +175,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-17** Liens « revoir à t » d'un match en plusieurs liens YouTube : `GET /matches/{id}/video/at?t=` redirige
   vers la bonne partie au bon instant (`video_link_prefix`, rapport stats + page résultat) ; bloc `#youtubeParts` sur la
   page résultat (début de chaque partie, ou « non calé »).
-- [~] **P2-18** EN COURS 2026-12-02T09:00Z (b2) — (a + b-partiel faits passage 8 ; reste b2 : agrégation dans le rapport principal) Analyse vidéo automatique d'un match en plusieurs liens YouTube : la capture d'onglet ne traite
+- [x] **P2-18** (a + b faits passages 8–9 ; b2 = `services/youtube_parts.aggregate_captures` + `analysis_product._youtube_parts_aggregate` : si la DERNIÈRE analyse du match vient d'une capture de partie, le snapshot agrège la dernière capture de chaque partie — instants décalés, étiquette `partie`, durées/échantillons additionnés, limites « Partie n : … », parties non capturées nommées ; une capture classique plus récente reste prioritaire ; colonne `partie` dans `auto_candidates.csv`) Analyse vidéo automatique d'un match en plusieurs liens YouTube : la capture d'onglet ne traite
   qu'une vidéo ; piste = enchaîner les captures partie par partie avec le décalage connu (`youtube_parts.offsets`).
   Étude passage 6 : `capture_turbo_routes_v16` passe déjà un décalage (`source_start_second` mosaïque /
   `time_offset_seconds` rapide → `services/rapid_match_analysis.run_rapid_analysis`) ; mais chaque capture crée une
@@ -311,3 +319,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   capturée et garde ses candidats ; le rapport automatique principal n'agrège pas encore les parties).
 - Prochaines priorités : P2-18 (b2) en étapes (snapshot agrégé derrière un test, d'abord vision + candidats), puis
   P3-3/P3-1.
+
+### 2026-12-02 ~08:58–09:45 UTC (passage 9)
+- Faits : P2-18 (b2) — le rapport automatique principal (page résultat, portable, export) agrège la dernière capture de
+  chaque partie YouTube sur la chronologie du match (candidats étiquetés « Partie n » avec lien « revoir » vers la bonne
+  partie, parties non capturées nommées « non mesurées, pas zéro ») ; P0-9 — plusieurs liens YouTube dès la nouvelle
+  analyse, captures enchaînées partie par partie (durée lue par la capture) ; P1-11 (sprints) ; P1-12 (prolongation sans
+  égalité).
+- Tests : tests purs locaux 66 OK ; CI GitHub (v12-ci, suite complète) verte sur chaque branche avant avance rapide de main.
+- Lacunes découvertes : aucune bloquante. Piste : bouton « capturer la partie suivante » en fin de capture d'une partie
+  (aujourd'hui depuis la page résultat).
+- Avancement estimé : fichier unique ~94 % · multi-fichiers ~93 % · YouTube ~92 % (un ou plusieurs liens : capture
+  d'onglet par partie, agrégée ; codage complet sur le lecteur ; aucun téléchargement, volontaire).
+- Prochaines priorités : enchaînement automatique vers la partie suivante en fin de capture, puis P3-3/P3-1.
