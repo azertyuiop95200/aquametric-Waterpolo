@@ -196,5 +196,6 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~88 % · multi-fichiers ~87 % · YouTube ~80 % (codage complet possible sur le
   lecteur YouTube ; analyse vidéo automatique toujours via partage d'onglet ou fichier attaché).
 - P2-16 fait en fin de passage.
-- Prochaines priorités : P2-15, bouton gardienne dans la page de codage, puis P3-3/P3-1.
+- Page de codage : champs « gardienne en jeu » A/B, reportés sur les tirs cadrés (vide = non mesuré).
+- Prochaines priorités : P2-15, puis P3-3/P3-1.
 

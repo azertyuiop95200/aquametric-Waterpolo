@@ -47,6 +47,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
  <div>
   <div class="card">
    <div class="row"><input id="nA" value="{{ team_a }}" size="14"><input id="nB" value="{{ team_b }}" size="14"><select id="cat"><option value="femmes"{% if category=="femmes" %} selected{% endif %}>Femmes 25 m</option><option value="hommes"{% if category=="hommes" %} selected{% endif %}>Hommes 30 m</option></select></div>
+   <div class="row muted">Gardienne en jeu (facultatif, pour les arrêts par gardienne) : A # <input id="gkA" size="3" inputmode="numeric" aria-label="Bonnet de la gardienne de A"> B # <input id="gkB" size="3" inputmode="numeric" aria-label="Bonnet de la gardienne de B"></div>
    <div class="row"><button class="teamA on" id="tA">A <kbd>Q</kbd></button><button class="teamB" id="tB">B <kbd>W</kbd></button>
     <span class="muted">Bonnet :</span><span class="muted" id="capsel">–</span></div>
    <div class="row caps" id="caps"></div>
@@ -145,7 +146,7 @@ function add(k){let[type,issue]=k.split(':');issue=issue||'';let x='',y='';
  if(type==='tir'&&st.shot){x=st.shot.x;y=st.shot.y}
  if(['exclusion','perte','interception','contre','entree','sortie','passe','duel','relance','faute'].includes(type)&&!st.cap){msg('Choisir le numéro de bonnet d\'abord.');return}
  const so=+$('#per').value===9;if(so&&type!=='tir'){msg('Tirs au but (TAB) : seuls les tirs sont codés.');return}
- const e={periode:+$('#per').value,chrono:so?'0:00':$('#clock').value,equipe:st.team,joueur:st.cap,type,issue,situation:so?'tirs_au_but':(['tir','possession'].includes(type)?st.sit:''),x,y,joueur2:'',video_s:v.currentTime?v.currentTime.toFixed(1):'',note:''};
+ const e={periode:+$('#per').value,chrono:so?'0:00':$('#clock').value,equipe:st.team,joueur:st.cap,type,issue,situation:so?'tirs_au_but':(['tir','possession'].includes(type)?st.sit:''),x,y,joueur2:'',gardienne:type==='tir'&&['but','arret'].includes(issue)?($(st.team==='A'?'#gkB':'#gkA').value||'').trim():'',video_s:v.currentTime?v.currentTime.toFixed(1):'',note:''};
  if(type==='passe'&&issue==='reussie'){st.pendingPass=e;msg('Passe de #'+e.joueur+' : cliquer le bonnet de la receveuse (Échap pour annuler).');return}
  if(type==='tir'&&issue==='but'){const a=prompt('Passeuse décisive (n° bonnet, vide si aucune) ?','');if(a)e.joueur2=a.trim()}
  if(type==='exclusion'||type==='penalty_concede'){const a=prompt('Joueuse adverse qui a provoqué (n°, optionnel) ?','');if(a)e.joueur2=a.trim()}
