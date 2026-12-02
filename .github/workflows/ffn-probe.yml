@@ -1,6 +1,8 @@
 name: FFN probe
 on:
   workflow_dispatch:
+  push:
+    branches: [ffn-probe]
 jobs:
   probe:
     runs-on: ubuntu-latest
