@@ -429,7 +429,8 @@ def test_video_links_open_the_right_youtube_part(client):
     assert r.status_code == 303 and r.headers["location"] == "https://youtu.be/BBBBBBBBBBB?t=50s"
     r = client.get("/matches/3/video/at?t=10", follow_redirects=False)
     assert r.headers["location"] == "https://youtu.be/AAAAAAAAAAA?t=10s"
-    assert client.get("/matches/3/video/at?t=5000", follow_redirects=False).status_code == 404   # au-delà des parties calées
+    client.post("/api/matches/3/youtube/parts/2/duration", json={"duration_s": 300})
+    assert client.get("/matches/3/video/at?t=5000", follow_redirects=False).status_code == 404   # au-delà de la fin
     assert client.get("/matches/2/video/at?t=1").status_code == 404
     body = {"events": [{"periode": 1, "chrono": "7:00", "equipe": "A", "joueur": "4", "type": "tir", "issue": "but",
                         "video_s": "650"}], "equipes": ["Granville", "Nice"], "revision": 0}
