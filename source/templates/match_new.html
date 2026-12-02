@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block content %}
 <style>
-.device-choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0}.device-choice button{min-height:104px;text-align:left;padding:18px;border:1px solid var(--border,#294754);border-radius:18px;background:var(--panel,#0b202b);color:inherit;cursor:pointer}.device-choice button:hover,.device-choice button.active{border-color:#38bdf8;box-shadow:0 0 0 2px rgba(56,189,248,.14)}.device-choice strong{display:block;font-size:18px;margin-bottom:6px}.device-choice small{display:block;opacity:.78;line-height:1.4}.analysis-mode{display:none;margin-top:16px;padding:16px;border:1px solid rgba(255,255,255,.1);border-radius:16px;background:rgba(255,255,255,.025)}.analysis-mode.active{display:block}.mode-note{margin:0 0 12px;opacity:.82}.analysis-mode .actions{margin-top:12px}.scope-box{margin-top:14px;padding:14px;border:1px solid rgba(255,255,255,.1);border-radius:14px;background:rgba(255,255,255,.02)}.scope-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.scope-grid[hidden]{display:none}.form-step{display:flex;align-items:center;gap:10px;margin-top:22px}.form-step .step-num{flex:0 0 28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:800;background:#7ee1d2;color:#0a1820}@media(max-width:700px){.device-choice,.scope-grid{grid-template-columns:1fr}.device-choice button{min-height:92px}}
+.device-choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0}.device-choice button{min-height:104px;text-align:left;padding:18px;border:1px solid var(--border,#294754);border-radius:18px;background:var(--panel,#0b202b);color:inherit;cursor:pointer}.device-choice button:hover,.device-choice button.active{border-color:#38bdf8;box-shadow:0 0 0 2px rgba(56,189,248,.14)}.device-choice strong{display:block;font-size:18px;margin-bottom:6px}.device-choice small{display:block;opacity:.78;line-height:1.4}.analysis-mode{display:none;margin-top:16px;padding:16px;border:1px solid rgba(255,255,255,.1);border-radius:16px;background:rgba(255,255,255,.025)}.analysis-mode.active{display:block}.mode-note{margin:0 0 12px;opacity:.82}.analysis-mode .actions{margin-top:12px}.scope-box{margin-top:14px;padding:14px;border:1px solid rgba(255,255,255,.1);border-radius:14px;background:rgba(255,255,255,.02)}.scope-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.scope-grid[hidden]{display:none}#desktopModePanel>h3,#phoneModePanel>h3{display:none}.device-choice{margin:8px 0}.device-choice button{min-height:0!important;padding:12px 16px!important}.device-choice strong{font-size:16px!important;margin-bottom:2px!important}.analysis-mode{margin-top:10px!important}.form-step{display:flex;align-items:center;gap:10px;margin-top:22px}.form-step .step-num{flex:0 0 28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:800;background:#7ee1d2;color:#0a1820}@media(max-width:700px){.device-choice,.scope-grid{grid-template-columns:1fr}.device-choice button{min-height:92px}}
 </style>
 <div class="panel">
   <span class="eyebrow">NOUVELLE ANALYSE</span>
@@ -30,11 +30,11 @@
     <datalist id="analysis-team-catalog">
       {% for t in (team_catalog or []) %}<option value="{{t.name}}">{% if t.country %}{{t.country}}{% endif %}{% if t.category %} · {{t.category}}{% endif %}{% if t.competition %} · {{t.competition}}{% endif %}</option>{% endfor %}
     </datalist>
-    <small>N’importe quel nom d’équipe est accepté (le catalogue ne sert que de suggestion).</small>
+    <small>Tu peux écrire n’importe quel nom d’équipe (le catalogue ne sert que de suggestion).</small>
     <span hidden>Search any club or national team</span>
 
     <h2 class="form-step"><span class="step-num">2</span> La vidéo du match</h2>
-    <p class="mode-note">Choisis l’appareil que tu utilises maintenant (détecté automatiquement).</p>
+    <p class="mode-note">Appareil utilisé maintenant (détecté automatiquement) :</p>
     <div class="device-choice" role="group" aria-label="Choix du mode d’analyse">
       <button type="button" id="desktopAnalysisMode" data-analysis-mode="desktop" aria-pressed="false">
         <strong>💻 Analyse sur ordinateur</strong>
