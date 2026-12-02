@@ -38,8 +38,12 @@ def rows_to_csv(rows):
     return buf.getvalue()
 
 
-def validate_payload(payload):
-    """Données envoyées par la page de codage -> (lignes nettoyées, erreurs). Lève ValueError si structure invalide."""
+def validate_payload(payload, period_s=None, overtime_s=None):
+    """Données envoyées par la page de codage -> (lignes nettoyées, erreurs). Lève ValueError si structure invalide.
+
+    Durées de période : celles envoyées avec le codage (duree_periode / duree_prolongation), sinon celles réglées
+    pour le match (``period_s`` / ``overtime_s``), sinon 8 min — un chrono valide d'une période longue n'est pas refusé.
+    """
     if not isinstance(payload, dict) or not isinstance(payload.get('events'), list):
         raise ValueError('Format attendu : {"events": [...], "equipes": [A, B]}')
     events = payload['events']
@@ -47,8 +51,12 @@ def validate_payload(payload):
         raise ValueError(f'Trop d\'événements (max {MAX_EVENTS}).')
     if not all(isinstance(e, dict) for e in events):
         raise ValueError('Chaque événement doit être un objet.')
+    from analytics.events import parse_period_length
+    period_s = parse_period_length(payload.get('duree_periode')) or period_s or PERIOD_S
+    if 'duree_prolongation' in payload:
+        overtime_s = parse_period_length(payload.get('duree_prolongation'))
     text = rows_to_csv(events)
-    parsed, errors = load_events(text)
+    parsed, errors = load_events(text, period_s=period_s, overtime_s=overtime_s)
     names = payload.get('equipes') or []
     names = [str(n).strip()[:80] for n in names][:2] if isinstance(names, list) else []
     return text, parsed, errors, names
@@ -307,7 +315,7 @@ def _file_rows(text, aliases=None):
     return out
 
 
-def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None):
+def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, period_s=None, overtime_s=None):
     """Fusionne un ou plusieurs CSV d'événements (ex. un fichier par période).
 
     ``files`` : liste de (nom, contenu bytes|str). Renvoie (texte CSV des seules lignes valides,
@@ -344,7 +352,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None):
             if part_error:
                 errors.append(f'{label}, ligne {n} : {part_error}')
                 continue
-            parsed_row, row_errors = load_events(rows_to_csv([row]))
+            parsed_row, row_errors = load_events(rows_to_csv([row]), period_s=period_s or PERIOD_S, overtime_s=overtime_s)
             if row_errors:
                 errors.append(f'{label}, ligne {n} : ' + row_errors[0].split(' : ', 1)[-1])
                 continue
@@ -366,7 +374,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None):
                 raise ValueError(f"Trop d'événements (max {MAX_EVENTS}).")
         seen |= file_keys
     text = rows_to_csv(kept)
-    parsed, _ = load_events(text)
+    parsed, _ = load_events(text, period_s=period_s or PERIOD_S, overtime_s=overtime_s)
     return text, parsed, errors, duplicates
 
 

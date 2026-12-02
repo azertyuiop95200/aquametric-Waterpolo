@@ -72,3 +72,16 @@ def test_clock_with_seconds_over_59_is_rejected_not_reinterpreted():
     # « 1:75 » n'est pas lu comme 2:15 sans le dire : ligne rejetée et listée.
     assert len(events) == 1 and events[0]['chrono'] == 59.5
     assert len(errors) == 1 and errors[0].startswith('ligne 2') and '59' in errors[0]
+
+
+def test_coding_save_and_import_accept_clock_of_longer_periods():
+    from analytics.app_bridge import merge_csv_files, validate_payload
+    ev_ = [dict(periode=1, chrono='9:30', equipe='A', joueur='5', type='tir', issue='but')]
+    # Durée envoyée avec le codage, puis durée réglée du match : 9:30 restant valide en périodes de 10 min.
+    assert not validate_payload({'events': ev_, 'duree_periode': 10})[2]
+    assert not validate_payload({'events': ev_}, 600, None)[2]
+    assert validate_payload({'events': ev_})[2]  # 8 min par défaut : refusé, listé
+    csv_text = 'periode,chrono,equipe,joueur,type,issue\n1,9:30,A,5,tir,but\n'
+    _, parsed, errors, _ = merge_csv_files([('a.csv', csv_text)], period_s=600)
+    assert len(parsed) == 1 and not errors
+    assert not merge_csv_files([('a.csv', csv_text)])[1]

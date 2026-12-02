@@ -230,7 +230,7 @@ async def coding_save(match_id: int, request: Request, db: Session = Depends(get
     try:
         import json
         payload = json.loads(raw or b"{}")
-        text, parsed, errors, names = validate_payload(payload)
+        text, parsed, errors, names = validate_payload(payload, *_period_settings(db, match.id))
         _save_period_settings(db, match, user.id, payload)
     except ValueError as exc:
         db.rollback()
@@ -409,7 +409,8 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
     if not rows:
         return ""
     from analytics.events import load_events, split_shootout
-    events, _ = split_shootout(load_events(coded_text or "")[0])
+    period_s, overtime_s = _period_settings(db, match.id)
+    events, _ = split_shootout(load_events(coded_text or "", period_s=period_s, overtime_s=overtime_s)[0])
     label = {"A": names[0], "B": names[1]}
     return box_score.render_html(rows, label, box_score.compare_with_coding(rows, events, label))
 
@@ -498,8 +499,10 @@ async def coding_import(
         sources.insert(0, ("codage existant", coding.csv_text))
     conflicts: list[str] = []
     try:
+        period_s, overtime_s = _period_settings(db, match.id)
         text, parsed, errors, duplicates = merge_csv_files(sources, conflicts=conflicts, aliases=aliases,
-                                                           part_offsets=_part_offsets(match, db))
+                                                           part_offsets=_part_offsets(match, db),
+                                                           period_s=period_s, overtime_s=overtime_s)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
     errors = box_errors + errors
