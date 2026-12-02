@@ -8,6 +8,8 @@ PERSONAL_FOUL_TYPES = ('exclusion', 'penalty_concede')  # fautes personnelles (3
 MAX_PERSONAL_FOULS = 3
 CAPS = range(1, 15)  # bonnets 1 à 14 (gardiennes 1 et 13)
 MAX_ISSUES = 20
+REGULAR_PERIODS = 4
+MAX_TIMEOUTS_REGULAR = 2  # temps morts par équipe en temps réglementaire (World Aquatics ; règlements locaux variables)
 
 
 def _clock(e):
@@ -84,6 +86,21 @@ def checks(events, pool=None, names=None):
             issues.append(f"{names[team]} : {pp_goals} but(s) en supériorité pour {coded} supériorité(s) codée(s) "
                           f"(exclusions adverses ou possessions 6c5) — exclusion(s) probablement non codée(s) ; "
                           f"les occasions de supériorité sont comptées au moins égales aux buts.")
+    # 4c. Tirs de penalty plus nombreux que les fautes de penalty adverses codées.
+    for team in ('A', 'B'):
+        opp = 'B' if team == 'A' else 'A'
+        pen_shots = sum(1 for e in events if e['type'] == 'tir' and e['equipe'] == team and e['situation'] == 'penalty')
+        pen_fouls = sum(1 for e in events if e['type'] == 'penalty_concede' and e['equipe'] == opp)
+        if pen_shots > pen_fouls:
+            issues.append(f"{names[team]} : {pen_shots} tir(s) de penalty pour {pen_fouls} faute(s) de penalty adverse(s) codée(s) — "
+                          f"« penalties obtenus » et fautes personnelles adverses sous-comptés ; faute(s) probablement non codée(s).")
+    # 4d. Temps morts au-delà du nombre réglementaire (2 par équipe en temps réglementaire).
+    for team in ('A', 'B'):
+        regular = sum(1 for e in events if e['type'] == 'temps_mort' and e['equipe'] == team
+                      and isinstance(e['periode'], int) and e['periode'] <= REGULAR_PERIODS)
+        if regular > MAX_TIMEOUTS_REGULAR:
+            issues.append(f"{names[team]} : {regular} temps morts codés en temps réglementaire (règle World Aquatics : "
+                          f"{MAX_TIMEOUTS_REGULAR}) — doublon ou équipe à vérifier, sauf règlement local différent.")
     # 5. Tirs localisés hors du bassin.
     if pool is not None:
         out = [e for e in events if e['type'] == 'tir' and e['x'] is not None and e['y'] is not None

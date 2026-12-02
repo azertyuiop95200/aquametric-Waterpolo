@@ -73,3 +73,18 @@ def test_goalkeeper_column_gives_saves_per_goalkeeper():
     assert '<h3 id="gardiennes">' in html and 'Lille #1' in html
     plain, _ = generate_report(HEAD + '1,7:00,A,5,tir,arret,,,,,,\n')
     assert 'Arrêts par gardienne non mesurés' in plain
+
+
+def test_penalty_shot_without_coded_penalty_foul_is_flagged():
+    rows = _rows('1,7:00,B,4,penalty_concede,,,,,,,\n1,6:58,A,3,tir,but,penalty,,,,,\n2,5:00,A,3,tir,arret,penalty,,,,,\n')
+    msgs = checks(rows, names={'A': 'Nice', 'B': 'Lille'})
+    assert any('Nice : 2 tir(s) de penalty pour 1 faute(s)' in m for m in msgs)
+    ok = _rows('1,7:00,B,4,penalty_concede,,,,,,,\n1,6:58,A,3,tir,but,penalty,,,,,\n')
+    assert checks(ok) == []
+
+
+def test_more_than_two_regular_time_timeouts_is_flagged_overtime_excluded():
+    rows = _rows('1,5:00,A,,temps_mort,,,,,,,\n3,4:00,A,,temps_mort,,,,,,,\n5,2:00,A,,temps_mort,,,,,,,\n')
+    assert checks(rows) == []  # 2 en temps réglementaire + 1 en prolongation
+    rows = _rows('1,5:00,A,,temps_mort,,,,,,,\n3,4:00,A,,temps_mort,,,,,,,\n4,2:00,A,,temps_mort,,,,,,,\n')
+    assert any('3 temps morts codés en temps réglementaire' in m for m in checks(rows))

@@ -100,6 +100,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (`analytics/events.compute`) ; avant, des buts en supériorité sans exclusion codée donnaient > 100 % ou une défense négative.
   L’écart est signalé dans les contrôles de cohérence (exclusion probablement non codée).
 
+- [x] **P1-9** Contrôles de cohérence : tirs de penalty plus nombreux que les fautes de penalty adverses codées (penalties
+  obtenus et fautes personnelles sous-comptés) ; plus de 2 temps morts par équipe en temps réglementaire (prolongations
+  exclues ; mention « sauf règlement local »). Signalés seulement (`analytics/consistency.py`).
+
 ### P2 — exhaustivité
 
 - [x] **P2-1** Fusion multi-fichiers de stats : doublons exacts normalisés ignorés ; recouvrements partiels entre fichiers
