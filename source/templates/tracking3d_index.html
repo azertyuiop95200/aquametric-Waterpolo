@@ -1,0 +1,83 @@
+{% extends 'base.html' %}
+{% block content %}
+<link rel="stylesheet" href="/static/tracking3d.css?v=2">
+<section class="page-head t3d-hero">
+  <div>
+    <span class="eyebrow">VIDÉO · TROIS CHEMINS D'ANALYSE</span>
+    <h1>Analyser un match en vidéo</h1>
+    <p>Choisis ta source : un lien YouTube public analysé par Gemini, un fichier vidéo mesuré par le Tracking 3D, ou les deux à la fois pour combiner la qualification des actions et les mesures physiques, sans double comptage.</p>
+  </div>
+  <a class="btn" href="/tracking-3d/demo">Voir la démo 3D</a>
+</section>
+
+<section class="panel">
+  <div class="t3d-paths-explain">
+    <div><h3>1 · Lien YouTube → Gemini</h3><p>Actions qualifiées : buts, tirs cadrés, passes, pertes, fautes, exclusions, numéros de bonnet proposés. Vidéo <b>publique</b> uniquement, lue directement par l'API Gemini : rien n'est téléchargé. Ni distance, ni vitesse, ni temps de jeu précis.</p></div>
+    <div><h3>2 · Fichier → Tracking 3D</h3><p>Mesures : positions en mètres, temps de présence, distance nagée, vitesses, numéros lus, ballon en 3D (hauteur, vitesse de lancer). Il faut une caméra fixe et une calibration par clics.{% if max_segment < 900 %} Segment limité à {{ max_segment|int }} s sur l'hébergement gratuit.{% endif %}</p></div>
+    <div><h3>3 · Les deux</h3><p>Chaque action vue par les deux sources n'apparaît qu'une fois : les mesures viennent du tracking, la qualification de Gemini. Les chronologies sont alignées automatiquement, ou à la main.</p></div>
+  </div>
+</section>
+
+{% if user %}
+<section class="panel">
+  <div class="section-head"><div><span class="eyebrow">NOUVELLE ANALYSE</span><h2>Choisir le chemin</h2></div></div>
+  {% if not gemini_ready %}<p class="t3d-msg t3d-warn">Gemini n'est pas activé sur ce serveur : les chemins 1 et 3 sont indisponibles. {{ gemini_message }}</p>{% endif %}
+  <form class="t3d-new" method="post" action="/tracking-3d/new" enctype="multipart/form-data" id="t3d-new">
+    <fieldset class="t3d-modes">
+      <legend>Source</legend>
+      <label class="t3d-mode"><input type="radio" name="mode" value="youtube" {% if not gemini_ready %}disabled{% endif %}><span><b>Lien YouTube</b><small>Gemini · actions</small></span></label>
+      <label class="t3d-mode"><input type="radio" name="mode" value="tracking" checked><span><b>Fichier vidéo</b><small>Tracking 3D · mesures</small></span></label>
+      <label class="t3d-mode"><input type="radio" name="mode" value="both" {% if not gemini_ready %}disabled{% endif %}><span><b>Les deux</b><small>fusion sans doublon</small></span></label>
+    </fieldset>
+    <label>Titre <input name="title" maxlength="200" placeholder="Granville – Lille, 1er quart-temps"></label>
+    <div class="t3d-row">
+      <label>Équipe A (suivie) <input name="team_a_name" maxlength="40" value="Blancs" required></label>
+      <label>Équipe B (adversaire) <input name="team_b_name" maxlength="40" value="Bleus" required></label>
+    </div>
+    <div class="t3d-yt" data-for="youtube both">
+      <label>Lien YouTube (vidéo publique) <input name="youtube_url" inputmode="url" placeholder="https://www.youtube.com/watch?v=…"></label>
+      <div class="t3d-row">
+        <label>Début de l'analyse <input name="yt_start" placeholder="0:00" pattern="[0-9:.,]*"></label>
+        <label>Fin de l'analyse <input name="yt_end" placeholder="1:05:00" pattern="[0-9:.,]*"></label>
+      </div>
+      <p class="muted t3d-note">Format h:mm:ss ou mm:ss. Analyse par tranches de 60 s ; une tranche en échec se reprend seule, sans doublon.</p>
+    </div>
+    <div class="t3d-file" data-for="tracking both">
+      <label>Fichier vidéo du match (caméra fixe · mp4, mov, webm, mkv, avi · max {{ max_mb }} Mo) <input name="video" type="file" accept="video/*"></label>
+    </div>
+    <div class="t3d-off" data-for="both">
+      <label>Le fichier commence à quel moment de la vidéo YouTube ? <small>(facultatif)</small> <input name="offset" placeholder="ex. 12:30 — vide = alignement automatique" pattern="-?[0-9:.,]*"></label>
+    </div>
+    <button class="btn primary" type="submit">Lancer</button>
+    <p class="t3d-msg" id="t3d-new-msg" role="status" aria-live="polite"></p>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="section-head"><div><span class="eyebrow">MES ANALYSES</span><h2>Historique</h2></div></div>
+  {% if jobs %}
+  <div class="t3d-scroll"><table class="t3d-table">
+    <thead><tr><th>Analyse</th><th>Chemin</th><th>Tracking</th><th class="num">Durée fichier</th><th>Créée le</th><th></th></tr></thead>
+    <tbody>
+    {% for j in jobs %}
+      <tr>
+        <td>{{ j.title }}</td>
+        <td>{{ modes.get(j.mode or 'tracking') }}</td>
+        <td>{% if j.mode == 'youtube' %}—{% else %}<span class="t3d-status t3d-{{ j.status }}">{{ {'uploaded':'à calibrer','calibrated':'calibrée','queued':'en attente','running':'en cours','done':'terminée','error':'erreur'}.get(j.status, j.status) }}</span>{% if j.status in ['queued','running'] %} {{ j.progress }} %{% endif %}{% endif %}</td>
+        <td class="num">{% if j.mode == 'youtube' %}—{% else %}{{ '%.0f'|format(j.duration_s) }} s{% endif %}</td>
+        <td>{{ j.created_at.strftime('%d/%m/%Y %H:%M') if j.created_at else '' }}</td>
+        <td><a class="mini-link" href="/tracking-3d/jobs/{{ j.id }}{% if j.mode != 'youtube' and j.status in ['uploaded','calibrated'] %}/calibrate{% endif %}">Ouvrir →</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <p class="muted">Aucune analyse pour l'instant.</p>
+  {% endif %}
+  {% if web_demo_mode %}<p class="muted t3d-note">Hébergement de démonstration : les vidéos et résultats sont temporaires et peuvent disparaître au redémarrage du serveur.</p>{% endif %}
+</section>
+{% else %}
+<section class="panel"><p>Connecte-toi pour lancer une analyse. <a class="btn small" href="/login">Connexion</a></p></section>
+{% endif %}
+<script defer src="/static/tracking3d.js?v=2"></script>
+{% endblock %}

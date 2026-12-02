@@ -17,6 +17,8 @@ beautifulsoup4>=4.12,<5
 opencv-python-headless>=4.10,<5
 
 numpy>=1.26,<3
+# Tracking 3D : association hongroise, ajustement balistique, lissage
+scipy>=1.11,<2
 
 pytesseract>=0.3.13,<0.4
 # RapidOCR runtime dependencies; install its bundled model wheel with
