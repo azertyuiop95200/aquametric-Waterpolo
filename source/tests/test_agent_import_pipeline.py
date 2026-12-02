@@ -343,6 +343,9 @@ def test_full_app_youtube_parts_and_stats_only_match():
         coded = read("/07_statistiques/evenements_codes.csv")
         assert coded.startswith("periode") and coded.count("\n") >= 3
         assert not any(n.endswith("/07_statistiques/feuille_totaux.csv") for n in names)
+        assert "\nButs,1,1\n" in read("/07_statistiques/statistiques_equipes.csv")
+        assert read("/07_statistiques/statistiques_joueuses.csv").startswith("equipe,joueuse")
+        assert "cellule vide = non mesuré" in read("/07_statistiques/README.txt")
         assert "07_statistiques" in read("/00_README.txt")
 
 

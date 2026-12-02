@@ -1,0 +1,81 @@
+"""Export tableur des statistiques calculées (équipes et joueuses) à partir de ``events.compute``.
+
+Une cellule vide = non mesuré (type d'action jamais codé dans le match, ou indicateur non calculable) ;
+jamais un zéro inventé. Séparateur ',' et lignes CSV standard (Excel, LibreOffice, Sheets).
+"""
+import csv
+import io
+
+# (colonne, clé dans S['joueuses'][k], types d'événements nécessaires ; None = toujours mesuré si la joueuse apparaît)
+PLAYER_COLUMNS = [
+    ('buts', 'buts', {'tir'}), ('tirs', 'tirs', {'tir'}), ('tirs_cadres', 'cadres', {'tir'}),
+    ('passes_decisives', 'passes_dec', {'tir'}), ('exclusions_provoquees', 'excl_provoquees', {'exclusion', 'penalty_concede'}),
+    ('exclusions_commises', 'exclusion', {'exclusion'}), ('penalties_concedes', 'penalty_concede', {'penalty_concede'}),
+    ('fautes_personnelles', 'fautes_perso', {'exclusion', 'penalty_concede'}),
+    ('interceptions', 'interception', {'interception'}), ('pertes', 'perte', {'perte'}), ('contres', 'contre', {'contre'}),
+    ('fautes_ordinaires', 'faute', {'faute'}), ('sprints', 'sprint', {'sprint'}),
+    ('passes', 'passes', {'passe'}), ('passes_reussies', 'passes_ok', {'passe'}), ('passes_recues', 'passes_recues', {'passe'}),
+    ('duels', 'duels', {'duel'}), ('duels_gagnes', 'duels_gagnes', {'duel'}),
+    ('relances', 'relances', {'relance'}), ('relances_reussies', 'relances_ok', {'relance'}),
+]
+
+TEAM_ROWS = [
+    ('Buts', 'buts', {'tir'}), ('Tirs', 'tirs', {'tir'}), ('Réussite au tir %', 'pct_tir', {'tir'}),
+    ('Tirs cadrés', 'cadres', {'tir'}), ('Arrêts', 'arrets', {'tir'}), ('Arrêts %', 'pct_arrets', {'tir'}),
+    ('Possessions', 'possessions', {'possession'}), ('Buts / possession', 'buts_par_possession', {'possession'}),
+    ('Durée moyenne de possession (s)', 'duree_possession_moy', {'possession'}),
+    ('Pertes de balle', 'pertes', {'perte', 'possession'}), ('Interceptions', 'interceptions', {'interception'}),
+    ('Contres', 'contres', {'contre'}), ('Exclusions obtenues', 'exclusions_obtenues', {'exclusion'}),
+    ('Exclusions commises', 'exclusions_commises', {'exclusion'}), ('Penalties obtenus', 'penalties_obtenus', {'penalty_concede'}),
+    ('Penalties concédés', 'penalties_concedes', {'penalty_concede'}),
+    ('Supériorités (occasions)', 'sup_occasions', {'exclusion', 'possession', 'tir'}),
+    ('Buts en supériorité', 'sup_buts', {'tir'}), ('Supériorité %', 'sup_pct', {'exclusion', 'possession', 'tir'}),
+    ('Infériorités (occasions)', 'inf_occasions', {'exclusion', 'possession', 'tir'}),
+    ('Buts encaissés en infériorité', 'inf_buts_encaisses', {'tir'}),
+    ('Contre-attaques', 'contre_attaques', {'possession'}), ('Buts en contre-attaque', 'contre_attaques_buts', {'possession'}),
+    ('Sprints gagnés', 'sprints', {'sprint'}), ('Temps morts', 'temps_morts', {'temps_mort'}),
+    ('Passes décisives', 'passes_decisives', {'tir'}),
+]
+
+
+def _fmt(v):
+    if v is None:
+        return ''
+    if isinstance(v, float):
+        return f'{v:.1f}' if abs(v - round(v)) > 1e-9 else str(int(round(v)))
+    return str(v)
+
+
+def _measured(S, types):
+    coded = S.get('types_codes')
+    return coded is None or bool(set(types) & set(coded))
+
+
+def _csv(rows):
+    buf = io.StringIO()
+    csv.writer(buf, lineterminator='\n').writerows(rows)
+    return buf.getvalue()
+
+
+def players_csv(S):
+    """Une ligne par joueuse (équipe, bonnet/nom) ; minutes et +/- seulement si les entrées/sorties sont codées."""
+    header = ['equipe', 'joueuse', 'minutes', 'plus_moins'] + [c for c, _, _ in PLAYER_COLUMNS] + [
+        'gardienne_tirs_cadres_subis', 'gardienne_arrets', 'gardienne_buts_encaisses']
+    rows = [header]
+    gk_measured = any(c.get('gk_cadres') for c in S['joueuses'].values())
+    for (team, player), c in sorted(S['joueuses'].items(), key=lambda kv: (kv[0][0], -kv[1].get('buts', 0), kv[0][1])):
+        line = [S['noms'][team], player, _fmt(c.get('minutes')), _fmt(c.get('plus_moins'))]
+        line += [_fmt(c.get(key, 0)) if _measured(S, types) else '' for _, key, types in PLAYER_COLUMNS]
+        line += ([_fmt(c.get('gk_cadres', 0)), _fmt(c.get('gk_arrets', 0)), _fmt(c.get('gk_buts', 0))]
+                 if gk_measured and c.get('gk_cadres') else ['', '', ''])
+        rows.append(line)
+    return _csv(rows)
+
+
+def teams_csv(S):
+    """Indicateurs d'équipe : une ligne par indicateur, une colonne par équipe (vide = non mesuré)."""
+    rows = [['indicateur', S['noms']['A'], S['noms']['B']]]
+    for label, key, types in TEAM_ROWS:
+        ok = _measured(S, types)
+        rows.append([label] + [_fmt(S['equipes'][T].get(key)) if ok else '' for T in ('A', 'B')])
+    return _csv(rows)

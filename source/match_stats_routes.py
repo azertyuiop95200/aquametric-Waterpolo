@@ -256,8 +256,9 @@ async def coding_save(match_id: int, request: Request, db: Session = Depends(get
     return {"ok": True, "revision": coding.revision, "evenements": len(parsed), "erreurs": errors[:50]}
 
 
-def build_stats_report(db: Session, match: Match) -> str:
-    """Rapport statistique complet (HTML autonome) : codage s'il existe, sinon événements vérifiés ; + feuille de totaux."""
+def _stats_source(db: Session, match: Match):
+    """(texte CSV des événements, catégorie, bandeau ou None, (nom A, nom B)) : codage s'il existe, sinon
+    événements vérifiés de l'appli convertis (chronologie approximée, dite dans le bandeau)."""
     coding = _coding(db, match.id)
     a, b = _names(match, coding)
     banner = None
@@ -280,6 +281,24 @@ def build_stats_report(db: Session, match: Match) -> str:
                 + (f", prolongations de {overtime_s // 60}:{overtime_s % 60:02d}" if overtime_s else "")
                 + " (paramètre du codage) : chronologie et temps de jeu calculés sur cette durée.")
         banner = f"{banner} {rule}" if banner else rule
+    return text, category, banner, (a, b)
+
+
+def computed_stats(db: Session, match: Match) -> dict:
+    """Statistiques calculées (``analytics.events.compute``) depuis la même source que le rapport statistique."""
+    from analytics import events as ev
+    from analytics.pool import Pool
+    text, category, _banner, (a, b) = _stats_source(db, match)
+    period_s, overtime_s = _period_settings(db, match.id)
+    rows, _errors = ev.load_events(text or "", period_s=period_s, overtime_s=overtime_s)
+    return ev.compute(rows, Pool.for_category(category), {"A": a, "B": b})
+
+
+def build_stats_report(db: Session, match: Match) -> str:
+    """Rapport statistique complet (HTML autonome) : codage s'il existe, sinon événements vérifiés ; + feuille de totaux."""
+    coding = _coding(db, match.id)
+    text, category, banner, (a, b) = _stats_source(db, match)
+    period_s, overtime_s = _period_settings(db, match.id)
     html, errors = generate_report(text, team_names=(a, b), categorie=category, period_s=period_s, overtime_s=overtime_s,
                                    meta={"competition": match.competition or "", "date": match.match_date or "",
                                          "video_link": video_link_prefix(db, match)},
@@ -315,7 +334,9 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
         import_html = ""
     nav = (f'<div style="font:14px system-ui;padding:10px 28px;display:flex;gap:16px;flex-wrap:wrap">'
            f'<a href="/matches/{match.id}">← Retour au match</a><a href="/matches/{match.id}/codage">Coder le match</a>'
-           f'<a href="/matches/{match.id}/statistiques.csv">Exporter le CSV</a></div>')
+           f'<a href="/matches/{match.id}/statistiques.csv">Exporter le CSV</a>'
+           f'<a href="/matches/{match.id}/statistiques_equipes.csv">Tableur équipes</a>'
+           f'<a href="/matches/{match.id}/statistiques_joueuses.csv">Tableur joueuses</a></div>')
     return HTMLResponse(html.replace("<body>", "<body>" + nav + import_html, 1))
 
 
@@ -326,6 +347,24 @@ def stats_csv(match_id: int, request: Request, db: Session = Depends(get_db)):
     text = coding.csv_text if coding else rows_to_csv([])
     return Response("﻿" + (text or ",".join(COLS) + "\n"), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="match_{match.id}_evenements.csv"'})
+
+
+@router.get("/matches/{match_id}/statistiques_joueuses.csv")
+def stats_players_csv(match_id: int, request: Request, db: Session = Depends(get_db)):
+    """Statistiques individuelles calculées (tableur) ; cellule vide = non mesuré."""
+    from analytics.stats_export import players_csv
+    _, match = _owned_match(match_id, request, db)
+    return Response("\ufeff" + players_csv(computed_stats(db, match)), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="match_{match.id}_joueuses.csv"'})
+
+
+@router.get("/matches/{match_id}/statistiques_equipes.csv")
+def stats_teams_csv(match_id: int, request: Request, db: Session = Depends(get_db)):
+    """Indicateurs d'équipe calculés (tableur) ; cellule vide = non mesuré."""
+    from analytics.stats_export import teams_csv
+    _, match = _owned_match(match_id, request, db)
+    return Response("\ufeff" + teams_csv(computed_stats(db, match)), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="match_{match.id}_equipes.csv"'})
 
 
 def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
@@ -352,6 +391,15 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
                          "réimportable via « Importer des fichiers de stats ».")
         else:
             notes.append("evenements_codes.csv : absent — aucun codage ; le rapport repose sur les événements vérifiés.")
+        try:
+            from analytics.stats_export import players_csv, teams_csv
+            stats = computed_stats(db, match)
+            archive.writestr(f"{root}/07_statistiques/statistiques_equipes.csv", "\ufeff" + teams_csv(stats))
+            archive.writestr(f"{root}/07_statistiques/statistiques_joueuses.csv", "\ufeff" + players_csv(stats))
+            notes.append("statistiques_equipes.csv / statistiques_joueuses.csv : indicateurs calculés (tableur) ; "
+                         "cellule vide = non mesuré, jamais zéro.")
+        except Exception as exc:  # écrit, pas masqué
+            notes.append(f"statistiques_*.csv : non générés ({type(exc).__name__}: {str(exc)[:200]}).")
         if box and box.csv_text:
             archive.writestr(f"{root}/07_statistiques/feuille_totaux.csv", "\ufeff" + box.csv_text)
             notes.append(f"feuille_totaux.csv : feuille de totaux importée ({int(box.player_count or 0)} joueuse(s)).")
