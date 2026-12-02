@@ -126,6 +126,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   imprime les pages (gzip+base64) puis échoue volontairement ; récupérer les logs du job, servir `static/` et
   capturer avec Playwright. Ne jamais fusionner cette branche.
 
+- [x] **P0-13 Logiciel local Windows/macOS + station d'analyse** (demande utilisateur : gros fichiers analysés sur le PC,
+  sans transfert internet). `source/aquametric_local.py` (lanceur : données durables %LOCALAPPDATA%\AquaMetric ou
+  ~/Library/Application Support/AquaMetric, SQLite, 20 Go par fichier, Tracking 3D sur le match entier, clé de session
+  générée, navigateur ouvert) ; `source/local_installers/` (install_windows.ps1 : Python via winget si absent, venv,
+  dépendances + RapidOCR, module IA YOLO facultatif, Tesseract via winget, raccourcis Bureau/Démarrer ;
+  install_unix.sh : idem macOS/Linux ; build_package.py → AquaMetric-Local.zip). Workflow
+  `.github/workflows/local-package.yml` (NOUVEAU, nécessité : seule façon de vérifier l'installation réelle) : installe
+  le paquet sur windows-latest et macos-latest, démarre l'appli, vérifie /login, publie le zip en artefact.
+  `station_routes.py` : clés personnelles hachées (/station), `POST /api/station/import` (Bearer) — codage, feuille de
+  totaux, suivi vidéo, jamais la vidéo ; un même match local met à jour le même match en ligne ; envoi depuis le
+  logiciel local (Exporter ▾ › Envoyer au site en ligne). Module IA : `tracking3d.detect.merge_detections` (YOLO +
+  couleur, doublons fusionnés), modèle via `AQUAMETRIC_YOLO_MODEL`.
+  RESTE : YOLO générique (COCO « person ») peu adapté aux têtes dans l'eau → entraîner un modèle water-polo (bonnets,
+  ballon) à partir de vidéos annotées ; installeur .exe signé ; envoi des résultats Tracking 3D (tâches, pas encore
+  liées aux matchs) ; stockage en ligne durable (base Render expirée, médias en /tmp).
+
 ### P1 — justesse / sécurité
 
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
