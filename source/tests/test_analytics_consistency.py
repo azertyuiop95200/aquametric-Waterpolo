@@ -120,3 +120,12 @@ def test_fouls_table_lists_exclusions_with_goal_within_20s():
     block = html.split('id="listeExclusions"', 1)[1].split('</table>', 1)[0]
     assert 'Exclusion' in block and 'Penalty concédé' in block and '#6' in block and 'href="/matches/4#t=100"' in block
     assert '<td>oui</td>' in block and '<td>non</td>' in block
+
+
+def test_lineup_with_more_than_seven_on_water_or_orphan_exit_is_flagged():
+    body = ''.join(f'1,8:00,A,{n},entree,,,,,,,\n' for n in range(1, 8))
+    rows = _rows(body + '1,7:00,B,3,sortie,,,,,,,\n')
+    assert not any('Nice' in m and 'joueuses en jeu' in m for m in checks(rows, names={'A': 'Nice', 'B': 'Lille'}))
+    msgs = checks(_rows(body + '1,6:00,A,8,entree,,,,,,,\n1,7:00,B,3,sortie,,,,,,,\n'), names={'A': 'Nice', 'B': 'Lille'})
+    assert any('Nice : 8 joueuses en jeu à P1 06:00' in m for m in msgs)
+    assert any('Lille : 1 sortie(s) sans entrée' in m and '#3' in m for m in msgs)

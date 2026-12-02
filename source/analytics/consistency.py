@@ -9,6 +9,7 @@ MAX_PERSONAL_FOULS = 3
 CAPS = range(1, 15)  # bonnets 1 à 14 (gardiennes 1 et 13)
 MAX_ISSUES = 20
 REGULAR_PERIODS = 4
+MAX_ON_WATER = 7  # 6 joueuses de champ + 1 gardienne
 MAX_TIMEOUTS_REGULAR = 2  # temps morts par équipe en temps réglementaire (World Aquatics ; règlements locaux variables)
 
 
@@ -125,6 +126,27 @@ def checks(events, pool=None, names=None):
             issues.append(f"{names[team]} : {len(same)} tir(s)/passe(s) où la passeuse est la même joueuse que la tireuse "
                           f"ou la receveuse (1re : {_clock(same[0])}, #{same[0]['joueur']}) — passe décisive comptée à tort, "
                           f"numéro à vérifier.")
+    # 4h. Entrées / sorties : plus de 7 joueuses en jeu (6 + gardienne) ou sortie sans entrée -> temps de jeu et +/- faux.
+    for team in ('A', 'B'):
+        on, crowded, orphan = set(), None, []
+        for e in events:
+            if e['equipe'] != team or not e['joueur']:
+                continue
+            if e['type'] == 'entree':
+                on.add(e['joueur'])
+                if len(on) > MAX_ON_WATER and crowded is None:
+                    crowded = (e, len(on))
+            elif e['type'] == 'sortie':
+                if e['joueur'] in on:
+                    on.discard(e['joueur'])
+                else:
+                    orphan.append(e)
+        if crowded:
+            issues.append(f"{names[team]} : {crowded[1]} joueuses en jeu à {_clock(crowded[0])} d'après les entrées/sorties "
+                          f"(maximum {MAX_ON_WATER}, gardienne comprise) — sortie non codée ; temps de jeu et +/- faussés.")
+        if orphan:
+            issues.append(f"{names[team]} : {len(orphan)} sortie(s) sans entrée préalable (1re : {_clock(orphan[0])}, "
+                          f"#{orphan[0]['joueur']}) — entrée non codée ; temps de jeu de cette joueuse non compté.")
     # 5. Tirs localisés hors du bassin.
     if pool is not None:
         out = [e for e in events if e['type'] == 'tir' and e['x'] is not None and e['y'] is not None
