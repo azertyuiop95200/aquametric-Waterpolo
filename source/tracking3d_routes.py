@@ -136,7 +136,7 @@ def _ensure_schema(bind):
         print(f"[tracking3d] schéma non vérifié : {exc}")
 
 
-def _schema(db: Session = Depends(_schema)):
+def _schema(db: Session = Depends(get_db)):
     _ensure_schema(db.get_bind())
     return db
 
