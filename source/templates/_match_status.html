@@ -1,0 +1,14 @@
+{% macro label(status) -%}
+{%- set L = {
+ "created_no_video": "Sans vidéo", "no_video": "Sans vidéo", "url_capture_required": "Lien enregistré · à capturer",
+ "source_link_saved": "Lien enregistré", "url_reference_ready": "Lien enregistré", "url_analysis_running": "Analyse en cours",
+ "url_analysis_ready": "Analyse prête", "uploaded_ready": "Vidéo importée", "analysis_queued": "En attente",
+ "analysis_running": "Analyse en cours", "analysis_ready": "Analyse prête", "analysis_partial": "Analyse partielle",
+ "analysis_failed": "Analyse interrompue", "rapid_analysis_complete": "Analyse prête", "rapid_analysis_failed": "Analyse interrompue",
+ "browser_capture_running": "Capture en cours", "browser_capture_finalizing": "Rapport en préparation",
+ "browser_capture_analyzed": "Analyse prête", "browser_capture_analyzed_partial": "Analyse partielle",
+ "browser_capture_failed": "Capture interrompue", "local_video_required": "Vidéo à importer", "complete": "Terminé",
+ "finished": "Terminé", "partial": "Partiel", "failed": "Échec", "queued": "En attente", "running": "En cours",
+ "scheduled": "Programmé", "started": "Commencé"} -%}
+<span class="status-label">{{ L.get(status, (status or "")|replace("_", " ")) }}</span>
+{%- endmacro %}

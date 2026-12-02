@@ -1,11 +1,13 @@
 {% extends 'base.html' %}
 {% block content %}
 <style>
-.device-choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0}.device-choice button{min-height:104px;text-align:left;padding:18px;border:1px solid var(--border,#294754);border-radius:18px;background:var(--panel,#0b202b);color:inherit;cursor:pointer}.device-choice button:hover,.device-choice button.active{border-color:#38bdf8;box-shadow:0 0 0 2px rgba(56,189,248,.14)}.device-choice strong{display:block;font-size:18px;margin-bottom:6px}.device-choice small{display:block;opacity:.78;line-height:1.4}.analysis-mode{display:none;margin-top:16px;padding:16px;border:1px solid rgba(255,255,255,.1);border-radius:16px;background:rgba(255,255,255,.025)}.analysis-mode.active{display:block}.mode-note{margin:0 0 12px;opacity:.82}.analysis-mode .actions{margin-top:12px}.scope-box{margin-top:14px;padding:14px;border:1px solid rgba(255,255,255,.1);border-radius:14px;background:rgba(255,255,255,.02)}.scope-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.scope-grid[hidden]{display:none}@media(max-width:700px){.device-choice,.scope-grid{grid-template-columns:1fr}.device-choice button{min-height:92px}}
+.device-choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0}.device-choice button{min-height:104px;text-align:left;padding:18px;border:1px solid var(--border,#294754);border-radius:18px;background:var(--panel,#0b202b);color:inherit;cursor:pointer}.device-choice button:hover,.device-choice button.active{border-color:#38bdf8;box-shadow:0 0 0 2px rgba(56,189,248,.14)}.device-choice strong{display:block;font-size:18px;margin-bottom:6px}.device-choice small{display:block;opacity:.78;line-height:1.4}.analysis-mode{display:none;margin-top:16px;padding:16px;border:1px solid rgba(255,255,255,.1);border-radius:16px;background:rgba(255,255,255,.025)}.analysis-mode.active{display:block}.mode-note{margin:0 0 12px;opacity:.82}.analysis-mode .actions{margin-top:12px}.scope-box{margin-top:14px;padding:14px;border:1px solid rgba(255,255,255,.1);border-radius:14px;background:rgba(255,255,255,.02)}.scope-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.scope-grid[hidden]{display:none}.form-step{display:flex;align-items:center;gap:10px;margin-top:22px}.form-step .step-num{flex:0 0 28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:800;background:#7ee1d2;color:#0a1820}@media(max-width:700px){.device-choice,.scope-grid{grid-template-columns:1fr}.device-choice button{min-height:92px}}
 </style>
 <div class="panel">
   <span class="eyebrow">NOUVELLE ANALYSE</span>
   <h1>Créer une analyse de match</h1>
+  <p class="mode-note">Deux étapes : le match, puis ce que tu as (lien YouTube, fichier vidéo ou fichier de stats).</p>
+  <h2 class="form-step"><span class="step-num">1</span> Le match</h2>
   <form method="post" action="/matches" enctype="multipart/form-data" id="analysisForm">
     <input type="hidden" id="analysisInputDevice" name="input_device" value="desktop">
     <div class="formgrid">
@@ -28,18 +30,19 @@
     <datalist id="analysis-team-catalog">
       {% for t in (team_catalog or []) %}<option value="{{t.name}}">{% if t.country %}{{t.country}}{% endif %}{% if t.category %} · {{t.category}}{% endif %}{% if t.competition %} · {{t.competition}}{% endif %}</option>{% endfor %}
     </datalist>
-    <small>Tu peux écrire n’importe quel nom d’équipe. Le catalogue AquaMetric sert uniquement de suggestion et ne bloque jamais l’analyse.</small>
+    <small>N’importe quel nom d’équipe est accepté (le catalogue ne sert que de suggestion).</small>
     <span hidden>Search any club or national team</span>
 
-    <h2 style="margin-top:22px">Choisis ton appareil</h2>
+    <h2 class="form-step"><span class="step-num">2</span> La vidéo du match</h2>
+    <p class="mode-note">Choisis l’appareil que tu utilises maintenant (détecté automatiquement).</p>
     <div class="device-choice" role="group" aria-label="Choix du mode d’analyse">
       <button type="button" id="desktopAnalysisMode" data-analysis-mode="desktop" aria-pressed="false">
         <strong>💻 Analyse sur ordinateur</strong>
-        <small>Colle le lien YouTube. AquaMetric ouvre le Studio puis analyse l’onglet vidéo partagé par le navigateur.</small>
+        <small>Lien YouTube (partage d’onglet) ou fichier(s) vidéo.</small>
       </button>
       <button type="button" id="phoneAnalysisMode" data-analysis-mode="phone" aria-pressed="false">
         <strong>📱 Analyse sur téléphone</strong>
-        <small>Colle un lien pour conserver le match ou importe une vidéo depuis Photos/Fichiers.</small>
+        <small>Enregistrer un lien ou importer une vidéo de Photos/Fichiers.</small>
       </button>
     </div>
 
@@ -52,6 +55,7 @@
       <label>Lien vidéo
         <input id="desktopVideoUrl" type="url" name="video_url" autocapitalize="none" spellcheck="false" placeholder="https://www.youtube.com/watch?v=..." inputmode="url">
       </label>
+      <details class="inline-details" id="desktopOptions"><summary>Options : match en plusieurs vidéos, vidéo avec plusieurs matchs</summary>
       <label>Autres liens YouTube du même match (facultatif, un par ligne, dans l’ordre : une vidéo par période/partie)
         <textarea id="desktopExtraUrls" name="extra_video_urls" rows="3" autocapitalize="none" spellcheck="false" placeholder="https://youtu.be/... (partie 2)&#10;https://youtu.be/... (partie 3)"></textarea>
       </label>
@@ -79,6 +83,7 @@
       </div>
 
       <div class="notice"><b>Analyse depuis URL = minimum Ultimate Analyst.</b> Les métriques non prouvées restent « — » et ne sont jamais transformées en faux zéros.</div>
+      </details>
       <div class="actions compact">
         <button class="btn intelligence-cta" type="submit" id="desktopAnalyzeSubmit" formaction="/analysis/url/create" formenctype="application/x-www-form-urlencoded">Analyser sur ordinateur</button>
       </div>
@@ -100,8 +105,10 @@
       <label>Source sur téléphone<select id="phoneSource"><option value="link">Coller un lien vidéo</option><option value="file">Importer un fichier vidéo</option></select></label>
       <div id="phoneLinkPanel">
         <label>Lien du match sur téléphone<input id="phoneVideoUrl" type="url" name="video_url" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="https://www.youtube.com/watch?v=..." disabled></label>
+        <details class="inline-details"><summary>Match en plusieurs vidéos YouTube ?</summary>
         <label>Autres liens YouTube du même match (facultatif, un par ligne, dans l’ordre)<textarea id="phoneExtraUrls" name="extra_video_urls" rows="2" autocapitalize="none" spellcheck="false" disabled></textarea></label>
-        <p>Le lien et le dossier sont enregistrés. Un lien seul ne donne pas accès aux images : la vidéo reste identifiée mais non analysée. Pour Vision/OCR, importe le fichier ou reprends la capture depuis un ordinateur compatible.</p>
+        </details>
+        <p class="mode-note">Le lien est enregistré et tu pourras coder le match sur le lecteur YouTube. L’analyse automatique demande le fichier vidéo ou une capture depuis un ordinateur.</p>
         <button class="btn intelligence-cta" type="submit" id="phoneLinkSubmit" formaction="/analysis/url/create" formenctype="application/x-www-form-urlencoded">Enregistrer le lien et ouvrir le dossier</button>
       </div>
       <div id="phoneFilePanel" hidden>
@@ -118,8 +125,8 @@
     </section>
 
     <section class="analysis-mode" id="statsFilesPanel" style="display:block">
-      <h3>📊 Fichier(s) de statistiques, sans vidéo</h3>
-      <p class="mode-note">Feuille d’événements (CSV ou Excel .xlsx, un ou plusieurs fichiers : un par période, exports d’un autre outil…) ou feuille de totaux par joueuse. Le match est créé et le rapport statistique complet est calculé ; les lignes invalides sont rejetées et listées, rien n’est inventé.</p>
+      <h3>📊 Pas de vidéo ? Fichier(s) de statistiques</h3>
+      <p class="mode-note">CSV ou Excel (.xlsx), un ou plusieurs fichiers (événements ou totaux par joueuse). Les lignes invalides sont listées, rien n’est inventé.</p>
       <label>Fichier(s) de stats
         <input id="statsFilesInput" type="file" name="files" multiple accept=".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
       </label>
