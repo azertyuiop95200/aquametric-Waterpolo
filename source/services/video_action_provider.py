@@ -210,30 +210,86 @@ def _request_gemini_interaction(body: dict, timeout: float) -> httpx.Response:
         return response
 
 
+def _prompt(kind, team, opponent):
+    from services.specialist_passes import prompt_for
+    return prompt_for(kind, team, opponent)
+
+
 def gemini_ready() -> bool:
     return bool(os.getenv("GEMINI_API_KEY", "").strip())
 
 
-def analyze_video_segment(path: Path, *, team: str, opponent: str, timeout: float = 75) -> dict:
-    """Gemini si disponible ; sinon, ou s'il échoue (quota, clé, erreur), moteur d'images."""
+def analyze_video_segment(path: Path, *, team: str, opponent: str, timeout: float = 75, kind: str | None = None) -> dict:
+    """Gemini si disponible ; sinon, ou s'il échoue (quota, clé, erreur), moteur d'images.
+    ``kind`` : passe spécialisée (None, "discipline", "passing") — R25."""
     config = provider_configuration()
     if not config["configured"]:
         raise VideoActionError("not_configured", config["message"])
     from services.frame_vision_provider import analyze_frames, frame_engine_ready
     if not gemini_ready():
-        return analyze_frames(path, team=team, opponent=opponent, timeout=timeout)
+        return analyze_frames(path, team=team, opponent=opponent, timeout=timeout, kind=kind)
     started = __import__("time").monotonic()
     try:
-        return _analyze_with_gemini(path, team=team, opponent=opponent, timeout=timeout)
+        return _analyze_with_gemini(path, team=team, opponent=opponent, timeout=timeout, kind=kind)
     except VideoActionError as exc:
         left = timeout - (__import__("time").monotonic() - started)
         if exc.code in {"quota", "credentials", "provider", "invalid_response", "model"} and frame_engine_ready() and left > 15:
             LOG.warning("Gemini indisponible (%s) : bascule sur le moteur d'images", exc.code)
-            return analyze_frames(path, team=team, opponent=opponent, timeout=left)
+            return analyze_frames(path, team=team, opponent=opponent, timeout=left, kind=kind)
         raise
 
 
-def _analyze_with_gemini(path: Path, *, team: str, opponent: str, timeout: float = 75) -> dict:
+def analyze_focus_clip(path: Path, *, team: str, opponent: str, target: dict, local_second: float,
+                       timeout: float = 45) -> dict:
+    """Extrait court autour d'un moment clé : lecture du seul numéro de bonnet (R25)."""
+    from services.specialist_passes import focus_prompt, parse_focus
+    prompt = focus_prompt(team, opponent, target, local_second)
+    if gemini_ready():
+        try:
+            text = _gemini_clip_text(path, prompt, fps=5, timeout=timeout, max_tokens=1200)
+            return parse_focus(text)
+        except VideoActionError as exc:
+            from services.frame_vision_provider import frame_engine_ready
+            if exc.code not in {"quota", "credentials", "provider", "invalid_response", "model"} or not frame_engine_ready():
+                raise
+        except (ValueError, TypeError):
+            raise VideoActionError("invalid_response", "Lecture ciblée du bonnet non exploitable.") from None
+    from services.frame_vision_provider import focus_frames_text
+    try:
+        return parse_focus(focus_frames_text(path, prompt, timeout=timeout))
+    except (ValueError, TypeError):
+        raise VideoActionError("invalid_response", "Lecture ciblée du bonnet non exploitable.") from None
+
+
+def _gemini_clip_text(path: Path, prompt: str, *, fps: int, timeout: float, max_tokens: int) -> str:
+    config = provider_configuration()
+    if not 0 < path.stat().st_size <= 14 * 1024 * 1024:
+        raise VideoActionError("media_size", "Séquence absente ou trop volumineuse pour le moteur vidéo.")
+    body = {"model": config["model"], "store": False,
+            "input": [{"type": "video", "mime_type": "video/mp4",
+                       "data": base64.b64encode(path.read_bytes()).decode("ascii"),
+                       "processing": {"type": "static", "fps": fps}},
+                      {"type": "text", "text": prompt}],
+            "generation_config": {"max_output_tokens": max_tokens}}
+    try:
+        response = request_gemini_interaction(body, timeout)
+    except httpx.TimeoutException:
+        raise VideoActionError("timeout", "Le moteur vidéo n’a pas répondu à temps.") from None
+    except httpx.HTTPError:
+        raise VideoActionError("connection", "Connexion au moteur vidéo interrompue.") from None
+    if response.status_code in {401, 403}:
+        raise VideoActionError("credentials", "Le moteur vidéo refuse la clé ou les droits du serveur.")
+    if response.status_code == 429:
+        raise VideoActionError("quota", "Le quota du moteur vidéo est atteint.")
+    if response.status_code != 200:
+        raise VideoActionError("provider", f"Le moteur vidéo répond HTTP {response.status_code}.")
+    payload = response.json()
+    return payload.get("output_text") or "".join(
+        part.get("text", "") for step in payload.get("steps", []) if step.get("type") == "model_output"
+        for part in step.get("content", []) if part.get("type") == "text")
+
+
+def _analyze_with_gemini(path: Path, *, team: str, opponent: str, timeout: float = 75, kind: str | None = None) -> dict:
     config = provider_configuration()
     if not 0 < path.stat().st_size <= 14 * 1024 * 1024:
         raise VideoActionError("media_size", "Séquence absente ou trop volumineuse pour le moteur vidéo.")
@@ -241,7 +297,7 @@ def _analyze_with_gemini(path: Path, *, team: str, opponent: str, timeout: float
             "input": [{"type": "video", "mime_type": "video/mp4",
                        "data": base64.b64encode(path.read_bytes()).decode("ascii"),
                        "processing": {"type": "static", "fps": 4}},
-                      {"type": "text", "text": extraction_prompt(team, opponent)}],
+                      {"type": "text", "text": _prompt(kind, team, opponent)}],
             "generation_config": {"max_output_tokens": 18000},
             "response_format": {"type": "text", "mime_type": "application/json",
                                 "schema": SegmentObservation.model_json_schema()}}

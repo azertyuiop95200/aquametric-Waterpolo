@@ -74,13 +74,17 @@ def encode_segment(source: Path, target: Path, segment: dict, timeout: float) ->
 def normalize_observations(payload: dict, segment: dict) -> dict:
     payload = SegmentObservation.model_validate(payload).model_dump()
     events = []
-    ignored = {"replays": 0, "overlap": 0, "duplicates": 0}
+    ignored = {"replays": 0, "overlap": 0, "duplicates": 0, "unreadable_scene": 0, "out_of_clip": 0}
     for event in payload["actions"]:
+        # R25 : une action incohérente est écartée seule (et comptée), au lieu de faire rejeter
+        # toute la séquence et toutes ses autres actions valides.
         if payload["scene"] in {"not_water_polo", "unreadable"}:
-            raise VideoActionError("invalid_scene", "Des actions sont présentes dans une séquence déclarée illisible.")
+            ignored["unreadable_scene"] += 1
+            continue
         relative = event["second"]
         if relative >= segment["clip_end"] - segment["clip_start"] + .15:
-            raise VideoActionError("invalid_timestamp", "Le moteur a fourni un horodatage hors de la séquence.")
+            ignored["out_of_clip"] += 1
+            continue
         if event["is_replay"]:
             ignored["replays"] += 1
             continue
@@ -136,8 +140,22 @@ def _segment_work(source, segment, team, opponent, deadline):
             remaining = deadline - time.monotonic()
             if remaining < 5:
                 raise VideoActionError("budget", "Limite de temps atteinte ; les séquences restantes pourront être reprises.")
-            payload = analyze_video_segment(target, team=team, opponent=opponent, timeout=min(75, remaining))
-            return {"status": "complete", "result": normalize_observations(payload, segment)}
+            kind = segment.get("pass")
+            if kind == "focus":
+                from services.video_action_provider import analyze_focus_clip
+                target_info = segment.get("target") or {}
+                local = max(0.0, float(target_info.get("second", segment["clip_start"])) - segment["clip_start"])
+                reading = analyze_focus_clip(target, team=team, opponent=opponent, target=target_info,
+                                             local_second=local, timeout=min(45, remaining))
+                return {"status": "complete", "result": {"scene": "water_polo", "pass": "focus", "focus": reading,
+                        "actions": [], "scoreboard": [], "summary": "Lecture ciblée du bonnet"}}
+            payload = analyze_video_segment(target, team=team, opponent=opponent, timeout=min(75, remaining), kind=kind)
+            result = normalize_observations(payload, segment)
+            if kind:
+                from services.specialist_passes import filter_pass_actions
+                result["actions"] = filter_pass_actions(kind, result["actions"])
+                result["pass"] = kind
+            return {"status": "complete", "result": result}
     except VideoActionError as exc:
         return {"status": "failed", "error_code": exc.code, "error": str(exc)}
     except Exception:
@@ -191,6 +209,9 @@ def run_video_actions(db, match, source: Path, *, capture_state: dict | None = N
                 if not meta.get("ok"):
                     raise VideoActionError("source_unavailable", "Le fichier vidéo reçu n’est plus disponible ou sa durée est illisible.")
                 plan, duration = segment_plan(meta["duration"], capture_state)
+                # R25 : passes spécialisées (sanctions, passes de balle) sur les mêmes séquences.
+                from services.specialist_passes import plan_extra_passes
+                plan = plan_extra_passes(plan)
                 run.duration_seconds = duration
             elif run.source_path and Path(run.source_path).is_file():
                 source = Path(run.source_path)
@@ -202,9 +223,19 @@ def run_video_actions(db, match, source: Path, *, capture_state: dict | None = N
                 budget = 420
             budget = min(600, max(10, budget)) if math.isfinite(budget) else 420
             deadline = time.monotonic() + budget
-            pending = iter(s for s in plan if s.get("status") != "complete")
             stop = False
-            with ThreadPoolExecutor(max_workers=2, thread_name_prefix="video-actions") as pool:
+            from services.specialist_passes import focus_enabled, focus_segments
+            for phase in ("plan", "focus"):
+              if phase == "focus":
+                  # R25 : lecture ciblée des bonnets autour des moments clés (fichier lu à vitesse 1).
+                  simple = plan and all(s.get("rate", 1) == 1 and s.get("panes", 1) == 1 for s in plan)
+                  if stop or not simple or not focus_enabled() or any(s.get("pass") == "focus" for s in plan):
+                      if not any(s.get("pass") == "focus" and s.get("status") != "complete" for s in plan):
+                          break
+                  else:
+                      plan.extend(focus_segments(plan, run.duration_seconds))
+              pending = iter(s for s in plan if s.get("status") != "complete")
+              with ThreadPoolExecutor(max_workers=2, thread_name_prefix="video-actions") as pool:
                 active = {}
                 while True:
                     while not stop and len(active) < 2 and time.monotonic() < deadline - 5:
@@ -224,9 +255,10 @@ def run_video_actions(db, match, source: Path, *, capture_state: dict | None = N
                         if segment.get("error_code") in {"credentials", "quota", "not_configured", "budget"}:
                             stop = True
                     _save(db, run, plan)  # heartbeat and per-segment checkpoint
-            completed = sum(s["status"] == "complete" for s in plan)
-            run.status = "complete" if completed == len(plan) and plan else ("partial" if completed else "failed")
-            run.message = (f"{completed}/{len(plan)} séquences traitées. Les statistiques automatiques restent des estimations à contrôler."
+            core = [s for s in plan if s.get("pass") != "focus"]     # extraits ciblés : complément
+            completed = sum(s["status"] == "complete" for s in core)
+            run.status = "complete" if completed == len(core) and core else ("partial" if completed else "failed")
+            run.message = (f"{completed}/{len(core)} séquences traitées. Les statistiques automatiques restent des estimations à contrôler."
                            if completed else "Aucune séquence d’actions exploitable. Consulter la cause et reprendre le traitement.")
         except VideoActionError as exc:
             run.status, run.message = "failed", str(exc)

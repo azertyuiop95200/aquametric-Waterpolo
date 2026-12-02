@@ -43,7 +43,7 @@ Les moments d'activité et les lectures OCR de cette capture ne sont pas des fai
 <h2>Synthèse automatique de la vidéo · provisoire</h2>
 <p>Aucune action n'a encore été confirmée à la main : voici les chiffres détectés automatiquement sur {{ auto.coverage_percent }} % de la vidéo ({{ auto.event_count }} actions retenues{% if auto.sides_inferred %}, dont {{ auto.sides_inferred }} équipes déduites des règles du jeu{% endif %}). Ils sont à contrôler ; ils ne remplacent pas une feuille de match officielle.</p>
 <table><thead><tr><th>Mesure automatique</th><th>{{match.team.name}}</th><th>{{match.opponent}}</th><th>Équipe indéterminée</th></tr></thead><tbody>
-{% for title,key,suffix in [("Buts","goals",""),("Tirs (buts inclus)","shots",""),("Tirs cadrés (issues connues)","shot_accuracy_pct"," %"),("Efficacité au tir","scoring_efficiency_pct"," %"),("Arrêts détectés","saves",""),("Arrêts déduits des tirs cadrés adverses","saves_derived",""),("Arrêts déduits (%)","save_pct_derived"," %"),("Passes réussies détectées","passes_completed",""),("Fautes","fouls",""),("Exclusions provoquées","exclusions_earned",""),("Exclusions commises","exclusions_committed",""),("Penalties provoqués","penalties_earned",""),("Penalties commis","penalties_committed",""),("Pertes de balle","turnovers",""),("Interceptions","interceptions","")] %}
+{% for title,key,suffix in [("Buts","goals",""),("Tirs (buts inclus)","shots",""),("Tirs cadrés (issues connues)","shot_accuracy_pct"," %"),("Efficacité au tir","scoring_efficiency_pct"," %"),("Arrêts (vus + déduits des tirs cadrés non marqués)","saves",""),("Arrêts déduits des tirs cadrés adverses","saves_derived",""),("Arrêts déduits (%)","save_pct_derived"," %"),("Passes réussies détectées","passes_completed",""),("Fautes","fouls",""),("Exclusions provoquées","exclusions_earned",""),("Exclusions commises","exclusions_committed",""),("Penalties provoqués","penalties_earned",""),("Penalties commis","penalties_committed",""),("Pertes de balle","turnovers",""),("Interceptions","interceptions","")] %}
 {% set vals = [auto.team.basic.get(key), auto.opponent.basic.get(key), auto.unassigned.basic.get(key)] %}{% set unseen = suffix == "" and (vals|select|list|length == 0) %}
 <tr><td>{{title}}</td>{% for side in ['team','opponent','unassigned'] %}{% set v = auto[side].basic.get(key) %}<td>{{ 'non détecté' if unseen else ((v ~ suffix) if v is not none else '—') }}</td>{% endfor %}</tr>
 {% endfor %}
@@ -55,7 +55,21 @@ Les moments d'activité et les lectures OCR de cette capture ne sont pas des fai
 {{ cs.get('doublons_tir',0) }} doublon(s) tir/but retiré(s), {{ cs.get('arrets_contredits',0) }} arrêt(s) contredit(s) par un but ;
 {{ cs.get('equipe_par_couleur',0) + cs.get('equipe_corrigee_couleur',0) }} équipe(s) attribuée(s) ou corrigée(s) par la couleur des bonnets ;
 {{ cs.get('penalties_deduits',0) }} penalty(s) et {{ cs.get('exclusions_deduites',0) }} exclusion(s) déduits de la phase de jeu ;
-{{ cs.get('hors_jeu',0) }} action(s) écartée(s) hors temps de jeu ({{ (cs.get('secondes_hors_jeu',0) / 60)|round(1) }} min de pauses) ; {{ cs.get('lectures_score',0) }} lectures du tableau de score.</p>{% endif %}
+{{ cs.get('hors_jeu',0) }} action(s) écartée(s) hors temps de jeu ({{ (cs.get('secondes_hors_jeu',0) / 60)|round(1) }} min de pauses) ; {{ cs.get('lectures_score',0) }} lectures du tableau de score
+{%- if cs.get('lectures_inversees_nom') %} ({{ cs.lectures_inversees_nom }} réorientée(s) d'après le nom des équipes){% endif %} ;
+{{ cs.get('arrets_deduits',0) }} arrêt(s) déduit(s) de tirs cadrés non marqués
+{%- if cs.get('buts_heure_inconnue') %} ; {{ cs.buts_heure_inconnue }} but(s) compté(s) au score sans heure observée (exclus des quarts-temps){% endif %}
+{%- if cs.get('sanctions_par_voyant') or cs.get('bonnets_par_voyant') %} ; {{ cs.get('sanctions_par_voyant',0) }} sanction(s) ajoutée(s) et {{ cs.get('bonnets_par_voyant',0) }} numéro(s) attribué(s) d'après les voyants de fautes du tableau{% endif %}
+{%- if cs.get('periodes_par_pauses') %} ; quarts-temps estimés à partir des pauses pour {{ cs.periodes_par_pauses }} action(s){% endif %}.</p>{% endif %}
+{% set sp = auto.specialist_passes or {} %}
+{% if sp.get('passes_specialisees') or sp.get('extraits_cibles') %}<p><b>Analyses ciblées :</b>
+{% if sp.get('passes_specialisees') %}{{ sp.passes_specialisees }} passe(s) relevée(s) par l'analyse dédiée aux passes ({{ sp.get('passes_remplacees',0) }} passe(s) de la première analyse remplacée(s)) ; {% endif %}
+{% if sp.get('extraits_cibles') %}{{ sp.get('bonnets_lus',0) }} numéro(s) de bonnet lu(s) sur {{ sp.extraits_cibles }} extrait(s) ciblé(s) autour des buts, sanctions et tirs.{% endif %}</p>{% endif %}
+{% if cs.get('fautes_personnelles_lues') %}<p><b>Fautes personnelles lues au tableau (numéro de bonnet : fautes) :</b>
+{% for side,label in [('for',match.team.name),('against',match.opponent)] %}{% set f = cs.fautes_personnelles_lues.get(side) %}{% if f %}{{label}} — {% for cap,n in f.items() %}n°{{cap}} : {{n}}{% if not loop.last %}, {% endif %}{% endfor %}. {% endif %}{% endfor %}</p>{% endif %}
+{% set et = auto.effective_time %}
+{% if et %}<p><b>Temps de jeu effectif mesuré au chrono :</b> {{ (et.total_seconds / 60)|round(1) }} min
+({% for p,v in et.par_periode.items() %}Q{{p}} {{ (v/60)|round(1) }} min{% if not loop.last %}, {% endif %}{% endfor %}) — {{ et.couverture_pct }} % du temps réglementaire couvert par des lectures du chrono.</p>{% endif %}
 <p class="evidence-note">Rapport statistique complet (12 familles, réseau de passes, dynamique) : /matches/{{match.id}}/statistiques. Une valeur à 0 signifie « non détecté », pas forcément absente du match.</p>
 {% endif %}
 {% include "_elite_performance.html" %}

@@ -56,7 +56,12 @@ def test_youtube_url_allowlist_no_ssrf_and_no_timestamp_loss():
     ]:
         with pytest.raises(ValueError):
             yt.canonical_public_youtube(url)
-    plans=yt.action_plan(125)
+    import os
+    os.environ["AQUAMETRIC_PASSING_PASS"]="0"
+    try:
+        plans=yt.action_plan(125)
+    finally:
+        os.environ.pop("AQUAMETRIC_PASSING_PASS",None)
     assert [(s["start"],s["end"]) for s in plans]==[(0,60),(60,120),(120,125)]
     with pytest.raises(ValueError):
         yt.action_plan(4*3600+1)
@@ -175,6 +180,7 @@ def test_separate_youtube_quarters_preserved_without_double_counting_primary_cap
     with TestClient(app) as client:
         login(client);mid=create_match(client)
         # Simulate a valid prior browser capture of the PRIMARY YouTube only.
+        monkeypatch.setenv("AQUAMETRIC_PASSING_PASS","0")
         plan=yt.action_plan(60)
         plan[0]["status"]="complete"
         plan[0]["result"]=normalize_observations({
@@ -317,6 +323,7 @@ def test_per_minute_rate_limit_waits_and_retries(monkeypatch):
 def test_segment_length_is_configurable_for_free_tier(monkeypatch):
     import importlib
     monkeypatch.setenv("AQUAMETRIC_VIDEO_SEGMENT_SECONDS","120")
+    monkeypatch.setenv("AQUAMETRIC_PASSING_PASS","0")
     mod=importlib.reload(yt)
     try:
         plan=mod.action_plan(72.5*60)

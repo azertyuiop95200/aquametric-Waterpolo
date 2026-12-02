@@ -75,24 +75,25 @@ def frame_engine_ready() -> bool:
     return bool(configured_providers())
 
 
-def build_mosaics(clip: Path, folder: Path, step: float = STEP_SECONDS) -> list[tuple[Path, list[float]]]:
+def build_mosaics(clip: Path, folder: Path, step: float = STEP_SECONDS, width: int = 480) -> list[tuple[Path, list[float]]]:
     """Mosaïques JPEG de TILE_COLS × TILE_ROWS images prises toutes les ``step`` secondes.
     Renvoie [(chemin, [secondes locales de chaque case])]."""
     from services.media import ffmpeg_executable
     per = TILE_COLS * TILE_ROWS
     pattern = folder / "mosaic_%03d.jpg"
     cmd = [ffmpeg_executable(), "-hide_banner", "-loglevel", "error", "-y", "-i", str(clip),
-           "-vf", f"fps=1/{step:g},scale=480:-2,tile={TILE_COLS}x{TILE_ROWS}:padding=4:color=black",
+           "-vf", f"fps=1/{step:g},scale={int(width)}:-2,tile={TILE_COLS}x{TILE_ROWS}:padding=4:color=black",
            "-q:v", "4", str(pattern)]
     subprocess.run(cmd, check=True, timeout=60, capture_output=True)
     mosaics = sorted(folder.glob("mosaic_*.jpg"))
     return [(m, [round((i * per + k) * step, 1) for k in range(per)]) for i, m in enumerate(mosaics)]
 
 
-def frames_prompt(team: str, opponent: str, cells: list[list[float]]) -> str:
-    from services.video_action_schema import COMPACT_FORMAT, extraction_prompt
+def frames_prompt(team: str, opponent: str, cells: list[list[float]], kind: str | None = None) -> str:
+    from services.video_action_schema import COMPACT_FORMAT
+    from services.specialist_passes import prompt_for
     layout = "; ".join(f"image {i + 1} = vues à {', '.join(f'{t:g}' for t in ts)} s" for i, ts in enumerate(cells))
-    return (extraction_prompt(team, opponent)
+    return (prompt_for(kind, team, opponent)
             + "\nIMPORTANT : tu ne reçois pas une vidéo mais des MOSAÏQUES d'images fixes extraites de la "
               f"séquence, {TILE_COLS} colonnes × {TILE_ROWS} lignes, lues de gauche à droite puis de haut en bas, "
               f"une vue toutes les {STEP_SECONDS:g} s. {layout}. Le champ second est le temps de la vue "
@@ -113,7 +114,43 @@ def _post(provider: dict, prompt: str, images: list[Path], timeout: float) -> ht
         return client.post(provider["url"], headers=headers, json=body)
 
 
-def analyze_frames(clip: Path, *, team: str, opponent: str, timeout: float = 75) -> dict:
+def focus_frames_text(clip: Path, prompt: str, *, timeout: float = 45) -> str:
+    """Lecture ciblée d'un bonnet (R25) : une vue toutes les 0,75 s sur l'extrait court."""
+    from services.video_action_provider import VideoActionError
+    providers = [p for p in configured_providers() if _EXHAUSTED.get(p["name"], 0) <= time.monotonic()]
+    if not providers:
+        raise VideoActionError("quota", "Aucun moteur d'images disponible pour la lecture des bonnets.")
+    with tempfile.TemporaryDirectory(prefix="aquametric-focus-") as folder:
+        try:
+            mosaics = build_mosaics(clip, Path(folder), step=0.75, width=720)   # numéros : plus de pixels
+        except (subprocess.SubprocessError, OSError) as exc:
+            raise VideoActionError("media", "Images de l'extrait non extraites.") from exc
+        if not mosaics:
+            raise VideoActionError("media", "Aucune image extraite de l'extrait.")
+        layout = "; ".join(f"image {i + 1} = vues à {', '.join(f'{t:g}' for t in ts)} s" for i, (_, ts) in enumerate(mosaics))
+        text = (prompt + f"\nTu reçois des MOSAÏQUES d'images fixes ({TILE_COLS} × {TILE_ROWS}, lecture de gauche à "
+                f"droite puis de haut en bas), une vue toutes les 0,75 s : {layout}.")
+        for provider in providers:
+            try:
+                response = _post(provider, text, [m for m, _ in mosaics[: provider["max_images"]]], min(60, timeout))
+            except httpx.HTTPError:
+                continue
+            if response.status_code == 429:
+                _EXHAUSTED[provider["name"]] = time.monotonic() + (3600 if "day" in response.text.lower() else 65)
+                continue
+            if response.status_code != 200:
+                continue
+            try:
+                content = response.json()["choices"][0]["message"]["content"]
+            except (ValueError, KeyError, IndexError, TypeError):
+                continue
+            if isinstance(content, list):
+                content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
+            return content
+    raise VideoActionError("provider", "Les moteurs d'images n'ont pas pu lire le bonnet.")
+
+
+def analyze_frames(clip: Path, *, team: str, opponent: str, timeout: float = 75, kind: str | None = None) -> dict:
     """Même contrat que analyze_video_segment : renvoie une SegmentObservation validée."""
     from services.video_action_provider import VideoActionError
     from services.video_action_schema import parse_segment_observation
@@ -132,7 +169,7 @@ def analyze_frames(clip: Path, *, team: str, opponent: str, timeout: float = 75)
         last = "provider"
         for provider in providers:
             batch = mosaics[: provider["max_images"]]   # 5 mosaïques × 6 vues × 2 s = 60 s
-            prompt = frames_prompt(team, opponent, [cells for _, cells in batch])
+            prompt = frames_prompt(team, opponent, [cells for _, cells in batch], kind)
             remaining = deadline - time.monotonic()
             if remaining < 8:
                 raise VideoActionError("budget", "Temps de traitement atteint.")

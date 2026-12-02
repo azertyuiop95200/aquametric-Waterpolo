@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-VERSION = "video-actions-v5-full-families"
+VERSION = "video-actions-v6-r25-specialists"
 
 EVENT_LABELS = {
     "goal": "But", "shot_on_target": "Tir cadré arrêté", "shot_off_target": "Tir non cadré",
@@ -148,13 +148,25 @@ class Observability(ObservationModel):
     reason: str = Field(min_length=3, max_length=400)
 
 
+class FoulLight(ObservationModel):
+    """Voyant de faute personnelle du tableau du bassin : numéro de bonnet et fautes allumées."""
+    cap_number: int = Field(ge=1, le=30)
+    fouls: int = Field(ge=1, le=3)
+
+
 class ScoreReading(ObservationModel):
-    """Lecture du tableau de score incrusté ou filmé (R20). Sert à recaler les buts."""
+    """Lecture du tableau de score incrusté ou filmé (R20). Sert à recaler les buts.
+    R25 : noms affichés à côté de chaque score (orientation fiable) et voyants de fautes
+    personnelles par numéro de bonnet (exclusions/penalties avec identité)."""
     second: float = Field(ge=0)
     team_score: int | None = Field(default=None, ge=0, le=60)
     opponent_score: int | None = Field(default=None, ge=0, le=60)
+    team_label: str = Field(default="", max_length=60)
+    opponent_label: str = Field(default="", max_length=60)
     period: int | None = Field(default=None, ge=1, le=8)
     game_clock_seconds: float | None = Field(default=None, ge=0, le=600)
+    team_fouls: list[FoulLight] = Field(default_factory=list, max_length=15)
+    opponent_fouls: list[FoulLight] = Field(default_factory=list, max_length=15)
     evidence: str = Field(default="", max_length=300)
 
 
@@ -178,8 +190,12 @@ class SegmentObservation(ObservationModel):
 PRIORITY_CHECKLIST = """LISTE DE CONTRÔLE OBLIGATOIRE (à faire pour CHAQUE séquence, avant tout le reste) :
 1. scoreboard : relis le tableau de score à chaque fois qu'il est lisible (au moins toutes les 15 s
    et juste après chaque but) : team_score = score de l'équipe suivie, opponent_score = adversaire,
-   period (quart-temps 1-4, 5+ prolongation/tirs au but) et game_clock_seconds (chrono de période
-   en secondes) seulement s'ils sont affichés. Ne confonds pas avec le chrono de possession (30/28 s).
+   team_label / opponent_label = le nom ou sigle EXACTEMENT tel qu'affiché à côté de chacun de ces
+   deux scores (ex. "GRANVILLE WP", "CN MARSEILLE"), period (quart-temps 1-4, 5+ prolongation/tirs
+   au but) et game_clock_seconds (chrono de période en secondes) seulement s'ils sont affichés.
+   Ne confonds pas avec le chrono de possession (30/28 s). Si le tableau du bassin montre les
+   numéros de bonnet avec des voyants/points de fautes personnelles, recopie-les dans team_fouls /
+   opponent_fouls : [{"cap_number": 5, "fouls": 2}] (seulement les voyants allumés et lisibles).
 2. state : in_play si le jeu se déroule, break pour une pause entre quarts, mi-temps, temps mort
    long ou publicité, pre_match avant le premier engagement, post_match après le coup de sifflet
    final, mixed si la séquence contient les deux.
@@ -194,7 +210,8 @@ PRIORITY_CHECKLIST = """LISTE DE CONTRÔLE OBLIGATOIRE (à faire pour CHAQUE sé
 5. Exclusion (exclusion_committed pour l'équipe sanctionnée, exclusion_earned pour l'autre) :
    coup de sifflet, geste de l'arbitre (bras vers la zone de rentrée), joueuse qui nage vers le
    coin de rentrée de son banc, puis jeu à 6 contre 5 (power_play_start / penalty_kill_start).
-6. Faute ordinaire (foul), perte de balle (turnover), interception, contre (block), relance de la
+6. Faute ordinaire (foul, side = équipe FAUTIVE ; faute de l'équipe qui a le ballon = faute
+   offensive, cause="offensive_foul"), perte de balle (turnover), interception, contre (block), relance de la
    gardienne, début de contre-attaque, passes : décris-les dès qu'ils sont visibles, même au
    milieu du bassin. Une séquence de 60 s de jeu contient en général plusieurs passes et au
    moins une possession par équipe.
@@ -287,8 +304,10 @@ COMPACT_FORMAT = (
     '"evidence":"description visible du geste et de l issue","team_evidence":"indice visible de l equipe",'
     '"phase":"unknown","zone":"unknown","shot_type":"unknown","cap_colour":"unknown","is_replay":false}],'
     '"state":"in_play|break|pre_match|post_match|mixed|unknown","team_cap_colour":"white","opponent_cap_colour":"blue",'
-    '"colour_evidence":"indice","scoreboard":[{"second":30,"team_score":2,"opponent_score":5,"period":1,'
-    '"game_clock_seconds":312,"evidence":"tableau en haut à gauche"}],"observability":[],"summary":"résumé court"}. '
+    '"colour_evidence":"indice","scoreboard":[{"second":30,"team_score":2,"opponent_score":5,'
+    '"team_label":"GRANVILLE WP","opponent_label":"CN MARSEILLE","period":1,'
+    '"game_clock_seconds":312,"team_fouls":[{"cap_number":5,"fouls":1}],"opponent_fouls":[],'
+    '"evidence":"tableau en haut à gauche"}],"observability":[],"summary":"résumé court"}. '
     "Champs facultatifs autorisés : ceux décrits plus haut. Utilise exactement les valeurs listées."
 )
 
@@ -332,6 +351,13 @@ def _repair(model_cls, item: dict):
                     data[key] = None; fixed = True
                 elif kind in ("float_parsing",) and key in ("game_clock_seconds", "shot_clock_seconds"):
                     data[key] = None; fixed = True
+                elif key in ("team_fouls", "opponent_fouls"):
+                    # Voyants illisibles ou mal formés : on garde la lecture du score sans eux.
+                    raw_list = data.get(key) if isinstance(data.get(key), list) else []
+                    data[key] = [x for x in raw_list if isinstance(x, dict)
+                                 and isinstance(x.get("cap_number"), int) and isinstance(x.get("fouls"), int)
+                                 and 1 <= x["cap_number"] <= 30 and 1 <= x["fouls"] <= 3]
+                    fixed = True
             if not fixed:
                 return None
     return None

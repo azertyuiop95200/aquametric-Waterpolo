@@ -90,6 +90,7 @@ def test_discipline_pass_doubles_plan_when_enabled(monkeypatch):
     import importlib
     import services.youtube_direct_actions as yt
     monkeypatch.setenv("AQUAMETRIC_DISCIPLINE_PASS", "1")
+    monkeypatch.setenv("AQUAMETRIC_PASSING_PASS", "0")
     plan = yt.action_plan(125)
     assert len(plan) == 6 and [s.get("pass") for s in plan[3:]] == ["discipline"] * 3
     assert [s["index"] for s in plan] == list(range(6))
