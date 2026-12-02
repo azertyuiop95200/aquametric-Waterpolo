@@ -167,8 +167,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   nouvelle `VisionAnalysis` et le rapport lit la plus récente → une 2e capture REMPLACERAIT la 1re. Étapes : (a) page de
   capture `?partie=n` qui charge le lien n et ajoute `offsets[n-1]` au décalage (refus si non calé) ; (b) rapport qui
   agrège les `VisionAnalysis` de toutes les parties (marquées `partie` dans le résumé) au lieu de la dernière seule.
-- [ ] **P2-20** (piste) Périodes de durée ≠ 8 min (jeunes 4×7/4×6, prolongations 3 min) : `events.PERIOD_S` fixe →
-  temps de jeu des joueuses surestimé (fin de période supposée à 8:00). Piste : durée de période en métadonnée du codage.
+  Passage 7 : (b) touche aussi `AutonomousAnalysis`/candidats (`services/analysis_product.analysis_snapshot` lit le
+  dernier de chaque) — gros chantier. En attendant, la page résultat dit honnêtement (`#youtubePartsCapture`) que la
+  capture ne couvre qu'une partie à la fois et qu'une nouvelle capture remplace la précédente.
+- [x] **P2-20** Durée de période paramétrable : table `match_stat_settings` (`MatchStatSettings`, create_all), sélecteurs
+  « Durée d'une période » (8/7/6/5 min) et « prolongation » dans `/codage` (envoyés avec l'enregistrement, 400 si hors
+  2–15 min) ; `events.load_events(period_s, overtime_s)` → `t`, `fin_periode_t`, chrono au-delà de la période rejeté ;
+  temps de jeu, durées de possession et frise du score (`S['bornes_periodes']`) sur les vraies bornes ; bandeau du
+  rapport `/statistiques` ; rapport sans codage : chrono des événements vérifiés borné à la durée choisie. CLI `--duree-periode`.
 - [x] **P2-19** Page `/matches/{id}` (main.py) : bloc `#youtubeParts` (parties, début dans la chronologie, lien « ouvrir au
   début » via `/video/at`) quand le match a plusieurs liens YouTube.
 - [x] **P2-16** Arrêts par gardienne : colonne facultative `gardienne` (ou goalkeeper/gardien) sur les tirs → tableau
@@ -243,3 +249,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Lacunes découvertes : P2-20 (périodes ≠ 8 min → temps de jeu faux).
 - Avancement estimé : fichier unique ~92 % · multi-fichiers ~90 % · YouTube ~85 %.
 - Prochaines priorités : P2-18 (a) puis (b), P2-20, puis P3-3/P3-1.
+
+### 2026-12-02 ~07:00–07:45 UTC (passage 7)
+- Faits : P2-20 (durée de période paramétrable : jeunes 4×7/4×6, prolongations ; temps de jeu, possessions, frise et
+  chrono du rapport sans codage justes), avertissement honnête P2-18 sur la page résultat (capture = une partie à la fois).
+- Tests : tests purs locaux 53 OK (+ `test_analytics_period_length.py`) ; test route ajouté dans `test_match_stats.py` ;
+  CI GitHub (v12-ci, suite complète) verte avant avance rapide de main.
+- Lacunes découvertes : aucune nouvelle bloquante.
+- Avancement estimé : fichier unique ~93 % · multi-fichiers ~90 % · YouTube ~85 %.
+- Prochaines priorités : P2-18 (a)+(b) en étapes (agrégation par partie dans `analysis_snapshot`), puis P3-3/P3-1.
