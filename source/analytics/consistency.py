@@ -51,6 +51,14 @@ def checks(events, pool=None, names=None):
     for (team, cap), n in sorted(bad_caps.items()):
         who = names.get(team, 'joueuse')
         issues.append(f"Bonnet #{cap} ({who if team != '?' else 'joueur2'}) utilisé {n} fois : les bonnets vont de 1 à 14.")
+    # 2b. Même équipe identifiée tantôt par numéro, tantôt par nom (fichiers d'outils différents).
+    for team in ('A', 'B'):
+        ids = {e['joueur'] for e in events if e['equipe'] == team and e['joueur']}
+        caps = sorted(i for i in ids if i.isdigit())
+        named = sorted(i for i in ids if not i.isdigit())
+        if caps and named:
+            issues.append(f"{names[team]} : joueuses identifiées à la fois par numéro ({', '.join('#' + c for c in caps[:4])}…) et par nom "
+                          f"({', '.join(named[:3])}…) — une même joueuse peut être comptée deux fois ; harmoniser avant de lire les stats individuelles.")
     # 3. Possessions « but » vs tirs « but » (quand les deux sont codés).
     for team in ('A', 'B'):
         poss_goals = sum(1 for e in events if e['type'] == 'possession' and e['equipe'] == team and e['issue'] == 'but')

@@ -127,7 +127,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-6** Contrôles de cohérence du codage (`analytics/consistency.py`, règles World Aquatics) : actions après la
   3e faute personnelle, bonnets hors 1–14, buts doublés au même instant, possessions « but » ≠ tirs « but », tirs hors
   bassin ; colonne « F. perso » (⛔ à 3) ; affichés dans le rapport stats (`#coherence`), la page résultat et le portable
-  (`#codingCoherence`). Signalés seulement, jamais corrigés.
+  (`#codingCoherence`) ; + équipe identifiée à la fois par numéros et par noms. Signalés seulement, jamais corrigés.
 
 - [x] **P2-13** Rapport statistique : « Liste des buts » (`report.goals_table`, `#listeButs`) — instant, buteuse, passeuse,
   situation, score cumulé et lien ▶ vers l'instant vidéo codé (`meta.video_link` = `/matches/{id}#t=`).

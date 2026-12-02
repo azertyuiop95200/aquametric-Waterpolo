@@ -53,3 +53,9 @@ def test_goals_table_lists_scorer_assist_and_video_link():
     assert 'id="listeButs"' in html and 'href="/matches/4#t=125"' in html and '#9' in html and '1–1' in html
     plain, _ = generate_report(csv, team_names=('Nice', 'Lille'))
     assert 'id="listeButs"' in plain and '#t=' not in plain
+
+
+def test_mixed_numbers_and_names_for_a_team_is_flagged():
+    rows = _rows('1,7:00,A,5,tir,but,,,,,,\n1,6:00,A,Martin,tir,arret,,,,,,\n1,5:00,B,4,tir,but,,,,,,\n')
+    msgs = checks(rows, names={'A': 'Nice', 'B': 'Lille'})
+    assert len([m for m in msgs if 'à la fois par numéro' in m]) == 1 and 'Nice' in msgs[0]
