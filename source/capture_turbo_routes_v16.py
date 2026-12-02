@@ -502,7 +502,31 @@ def turbo_create_session(
                   "youtube_part_prior_vision_id": prior(VisionAnalysis),
                   "youtube_part_prior_autonomous_id": prior(AutonomousAnalysis)})
     _write_state(root, state)
+    _note_part_duration(db, match, choice["part"], source_duration_seconds)
     return JSONResponse({**payload, "youtube_part": choice["part"], "youtube_part_offset_s": choice["offset_s"]})
+
+
+def _note_part_duration(db: Session, match: Match, part: int, duration) -> None:
+    """Durée de la partie lue par le lecteur YouTube de la page de capture (``getDuration``, comme la page de
+    codage) : notée seulement si elle était inconnue — une durée déjà relevée n'est jamais écrasée. Elle cale
+    le début de la partie suivante, qui devient capturable sans passer par la page de codage."""
+    try:
+        from datetime import datetime, timezone
+        from match_stats_routes import _youtube_row
+        from services import youtube_parts
+        seconds = youtube_parts.valid_duration(duration)
+        row = _youtube_row(db, match.id)
+        if seconds is None or row is None:
+            return
+        parts = youtube_parts.loads(row.parts_json)
+        if not (1 <= part <= len(parts)) or parts[part - 1].get("duration_s"):
+            return
+        parts[part - 1]["duration_s"] = seconds
+        row.parts_json = youtube_parts.dumps(parts)
+        row.updated_at = datetime.now(timezone.utc)
+        db.commit()
+    except Exception:
+        db.rollback()
 
 
 def _finish_payload(match_id: int, session_id: str, progress: dict) -> dict:

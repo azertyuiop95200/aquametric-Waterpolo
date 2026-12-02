@@ -52,6 +52,10 @@
       <label>Lien vidéo
         <input id="desktopVideoUrl" type="url" name="video_url" autocapitalize="none" spellcheck="false" placeholder="https://www.youtube.com/watch?v=..." inputmode="url">
       </label>
+      <label>Autres liens YouTube du même match (facultatif, un par ligne, dans l’ordre : une vidéo par période/partie)
+        <textarea id="desktopExtraUrls" name="extra_video_urls" rows="3" autocapitalize="none" spellcheck="false" placeholder="https://youtu.be/... (partie 2)&#10;https://youtu.be/... (partie 3)"></textarea>
+      </label>
+      <small>Plusieurs liens = une seule chronologie : AquaMetric capture la partie 1, puis chaque partie suivante dès que le début est calé (durées lues par le lecteur YouTube, jamais devinées) ; le rapport agrège les parties capturées.</small>
 
       <div class="scope-box">
         <h4 style="margin-top:0">La vidéo contient-elle plusieurs matchs ?</h4>
@@ -96,6 +100,7 @@
       <label>Source sur téléphone<select id="phoneSource"><option value="link">Coller un lien vidéo</option><option value="file">Importer un fichier vidéo</option></select></label>
       <div id="phoneLinkPanel">
         <label>Lien du match sur téléphone<input id="phoneVideoUrl" type="url" name="video_url" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="https://www.youtube.com/watch?v=..." disabled></label>
+        <label>Autres liens YouTube du même match (facultatif, un par ligne, dans l’ordre)<textarea id="phoneExtraUrls" name="extra_video_urls" rows="2" autocapitalize="none" spellcheck="false" disabled></textarea></label>
         <p>Le lien et le dossier sont enregistrés. Un lien seul ne donne pas accès aux images : la vidéo reste identifiée mais non analysée. Pour Vision/OCR, importe le fichier ou reprends la capture depuis un ordinateur compatible.</p>
         <button class="btn intelligence-cta" type="submit" id="phoneLinkSubmit" formaction="/analysis/url/create" formenctype="application/x-www-form-urlencoded">Enregistrer le lien et ouvrir le dossier</button>
       </div>

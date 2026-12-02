@@ -10,6 +10,8 @@
     const desktopFile = desktop && !desktopLink, desktopFileInput = $('desktopVideoFile');
     desktopUrl.disabled = !desktopLink; desktopUrl.required = desktopLink;
     phoneUrl.disabled = !link; phoneUrl.required = link;
+    if ($('desktopExtraUrls')) $('desktopExtraUrls').disabled = !desktopLink;
+    if ($('phoneExtraUrls')) $('phoneExtraUrls').disabled = !link;
     phoneFile.disabled = desktop || link; phoneFile.required = !desktop && !link;
     if (desktopFileInput) { desktopFileInput.disabled = !desktopFile; desktopFileInput.required = desktopFile; }
     if ($('desktopLinkPanel')) $('desktopLinkPanel').hidden = !desktopLink;

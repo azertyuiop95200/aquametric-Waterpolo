@@ -477,3 +477,38 @@ def test_result_page_labels_aggregated_part_candidates():
     z = zipfile.ZipFile(io.BytesIO(client.get(f"/matches/{match_id}/analysis/export.zip").content))
     csv_text = z.read(next(n for n in z.namelist() if n.endswith("04_sequences/auto_candidates.csv"))).decode("utf-8-sig")
     assert csv_text.splitlines()[0].endswith(",partie") and "930.0" in csv_text and csv_text.splitlines()[1].endswith(",2")
+
+
+def test_new_analysis_with_several_youtube_links_chains_part_captures():
+    """P0-9 : plusieurs liens YouTube dès la création ; la capture d'une partie cale le début de la suivante."""
+    client = _client()
+    url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    bad = client.post("/analysis/url/create", data={"team_name": "X", "opponent": "Adv", "video_url": url,
+                                                    "extra_video_urls": "https://example.com/v.mp4"},
+                      follow_redirects=False)
+    assert bad.status_code == 400
+    r = client.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                  "video_url": url,
+                                                  "extra_video_urls": "https://youtu.be/AAAAAAAAAAA\n\nhttps://youtu.be/BBBBBBBBBBB"},
+                    follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].endswith("&partie=1")
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    from match_stats_routes import _youtube_parts
+    with SessionLocal() as db:
+        assert [p["video_id"] for p in _youtube_parts(db, match_id)] == ["dQw4w9WgXcQ", "AAAAAAAAAAA", "BBBBBBBBBBB"]
+    base = f"/matches/{match_id}/analysis/browser-capture"
+    assert client.get(r.headers["location"]).status_code == 200
+    assert client.get(base + "?partie=2").status_code == 409
+    # La session de capture de la partie 1 transmet la durée lue par le lecteur : la partie 2 devient calée.
+    s1 = client.post(base + "/session", data={"source_duration_seconds": "905.5", "youtube_part": "1"})
+    assert s1.status_code == 200, s1.text
+    page = client.get(base + "?partie=2")
+    assert page.status_code == 200 and "15:05" in page.text
+    # Une durée déjà relevée n'est jamais écrasée.
+    client.post(base + "/session", data={"source_duration_seconds": "100", "youtube_part": "1"})
+    with SessionLocal() as db:
+        assert _youtube_parts(db, match_id)[0]["duration_s"] == 905.5
+    # Un seul lien : comportement inchangé (pas de parties, pas de ?partie).
+    single = client.post("/analysis/url/create", data={"team_name": "Y", "opponent": "Adv", "video_url": url},
+                         follow_redirects=False)
+    assert "partie=" not in single.headers["location"]

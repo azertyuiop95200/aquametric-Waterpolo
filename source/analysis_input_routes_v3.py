@@ -38,6 +38,23 @@ def _scope_query(scope_mode: str, scope_start_second: float, scope_end_second: f
     return urlencode({"scope_mode": mode, "scope_start": f"{start:.3f}", "scope_end": f"{end:.3f}"})
 
 
+def _youtube_parts_from_form(url: str, extra: str) -> list[dict]:
+    """Autres liens YouTube du même match (une vidéo par période/partie), un par ligne, après le lien principal.
+
+    Aucun lien supplémentaire : [] (match à une vidéo, comportement inchangé). Liste invalide (lien non YouTube,
+    doublon, trop de liens) : 400 et rien n'est créé, pour ne pas décaler la chronologie en silence."""
+    extra = (extra or "").strip()
+    if not extra:
+        return []
+    if len(extra) > 20_000:
+        raise HTTPException(status_code=413, detail="Liste de liens trop longue.")
+    from services.youtube_parts import parse_links
+    parts, errors = parse_links(url + "\n" + extra.replace(",", "\n").replace(" ", "\n"))
+    if errors:
+        raise HTTPException(status_code=400, detail="Liens refusés : " + " ; ".join(errors))
+    return parts if len(parts) > 1 else []
+
+
 def create_flexible_url_analysis(
     request: Request,
     team_name: str = Form(""),
@@ -50,6 +67,7 @@ def create_flexible_url_analysis(
     scope_mode: str = Form("auto"),
     scope_start_second: float = Form(0.0),
     scope_end_second: float = Form(0.0),
+    extra_video_urls: str = Form(""),
     db: Session = Depends(get_db),
 ):
     user = _user(request, db)
@@ -62,6 +80,7 @@ def create_flexible_url_analysis(
 
     if input_device not in {"desktop", "phone"}:
         raise HTTPException(status_code=400, detail="Mode d’appareil invalide.")
+    parts = _youtube_parts_from_form(url, extra_video_urls)
 
     team = _free_team(db, user, team_name, competition, category)
     match = Match(
@@ -78,9 +97,16 @@ def create_flexible_url_analysis(
     db.add(match)
     db.commit()
     db.refresh(match)
+    if parts:
+        from match_stats_models import MatchYoutubeParts
+        from services.youtube_parts import dumps
+        db.add(MatchYoutubeParts(match_id=match.id, owner_id=user.id, parts_json=dumps(parts)))
+        db.commit()
 
     if input_device == "phone":
         return RedirectResponse(f"/matches/{match.id}/analysis/result", status_code=303)
 
     query = _scope_query(scope_mode, scope_start_second, scope_end_second)
+    if parts:  # match en plusieurs liens : capture de la partie 1 (début connu : 0:00), les suivantes ensuite
+        query += "&partie=1"
     return RedirectResponse(f"/matches/{match.id}/analysis/browser-capture?{query}", status_code=303)
