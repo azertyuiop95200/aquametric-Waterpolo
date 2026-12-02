@@ -285,3 +285,5 @@ def test_coded_score_is_checked_against_scoreboard_reading(monkeypatch):
     # P2-6 : vue unifiée, source étiquetée, ligne sans instant vidéo à la fin
     assert 'id="unifiedTimeline"' in html and "2 lignes (2 codées · 0 vérifiées · 0 candidats à vérifier)" in html
     assert html.count('data-source="codé"') == 2 and "1 ligne(s) sans instant vidéo" in html
+    portable = client.get(f"/matches/{match_id}/analysis/report.html").text
+    assert 'id="unifiedTimeline"' in portable and "2 lignes : 2 codées" in portable

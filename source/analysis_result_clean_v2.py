@@ -131,13 +131,15 @@ def download_analysis_report(match_id: int, request: Request, db: Session = Depe
                     for row in snapshot['artifacts'] if row.get('artifact_type') == 'clip'
                     and row.get('file_path') and (EVIDENCE_DIR / Path(row['file_path']).name).is_file()]
     attach_export_clips(snapshot['video_actions'], export_media)
+    stats_summary = _stats_summary(db, match, snapshot)
     return TEMPLATES.TemplateResponse(request, 'analysis_report_portable.html', {
         'match': match, 'snapshot': snapshot,
         'generated_at': datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC'),
         'for_verified': _verified_side(snapshot['verified_events'], 'for'),
         'against_verified': _verified_side(snapshot['verified_events'], 'against'),
         'export_media': export_media,
-        'stats_summary': _stats_summary(db, match, snapshot),
+        'stats_summary': stats_summary,
+        'unified_timeline': _unified_timeline(snapshot, stats_summary),
         'video_parts': _video_parts(match),
     }, headers={'Content-Disposition': f'attachment; filename="rapport-match-{match.id}.html"',
                 'Cache-Control': 'private, no-store'})
