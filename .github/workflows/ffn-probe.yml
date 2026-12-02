@@ -16,6 +16,7 @@ jobs:
       - run: pip install httpx tzdata
       - run: python tools/ffn_archive.py
       - name: Commit archive
+        if: false
         run: |
           git config user.name "allenwise-data"
           git config user.email "actions@users.noreply.github.com"
