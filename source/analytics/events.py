@@ -319,6 +319,8 @@ def compute(events, pool=None, team_names=None):
         if k in S['joueuses']:
             S['joueuses'][k]['fautes_perso'] = rec['fautes']
     S['coherence'] = consistency.checks(events, pool, names)
+    # Types d'événements effectivement codés : un type jamais codé est « non codé », pas zéro (rapport, comparatif).
+    S['types_codes'] = sorted({e['type'] for e in events})
     S['qualite'] = dict(evenements=len(events), tirs=len(shots),
                         tirs_localises=sum(e['x'] is not None for e in shots),
                         possessions_codees=sum(e['type'] == 'possession' for e in events),

@@ -43,3 +43,12 @@ def test_turnovers_coded_only_as_possession_outcome_are_not_zero():
     assert A['pertes'] == 2 and A['pct_pertes'] == pytest.approx(200 / 3)
     assert B['pertes'] == 1  # jamais la somme des deux codages
     assert A['par_periode'][1]['pertes'] == 2
+
+
+def test_comparison_marks_never_coded_event_types_instead_of_zero():
+    from analytics.cli import generate_report
+    html, err = generate_report('periode,chrono,equipe,joueur,type,issue,situation\n1,7:00,A,5,tir,but,\n'
+                                '1,6:00,B,4,tir,arret,\n1,5:00,A,3,interception,,\n')
+    assert not err
+    assert 'Possessions (non codé)' in html and 'Sprints gagnés (non codé)' in html
+    assert 'Interceptions (non codé)' not in html and '>Interceptions<' in html

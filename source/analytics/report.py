@@ -292,6 +292,14 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             ('Pertes de balle', A['pertes'], B['pertes'], None), ('Contres', A['contres'], B['contres'], None),
             ('Arrêts gardienne', A['arrets'], B['arrets'], None), ('Arrêts %', A['pct_arrets'], B['pct_arrets'], lambda v: f'{v:.0f} %'),
             ('Sprints gagnés', A['sprints'], B['sprints'], None)]
+    # Une ligne dont le type d'événement n'est jamais codé dans le match affiche « – (non codé) », jamais 0 – 0.
+    coded = set(S.get('types_codes') or [])
+    if S.get('types_codes') is not None:
+        needs = {'Possessions': {'possession'}, 'Exclusions obtenues': {'exclusion'}, 'Contre-attaques': {'possession'},
+                 'Interceptions': {'interception'}, 'Pertes de balle': {'perte', 'possession'}, 'Contres': {'contre'},
+                 'Arrêts gardienne': {'tir'}, 'Sprints gagnés': {'sprint'}}
+        rows = [(f'{l} (non codé)', None, None, f) if l in needs and not needs[l] & coded else (l, a, b, f)
+                for l, a, b, f in rows]
     secs.append('<section id="comparatif"><h2>Comparatif des équipes</h2>'
                 f'<div class="legend"><span><span class="chip" style="background:var(--A)"></span>{E(A["nom"])}</span>'
                 f'<span><span class="chip" style="background:var(--B)"></span>{E(B["nom"])}</span></div>'
