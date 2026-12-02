@@ -64,3 +64,11 @@ def test_verified_events_fallback_never_exceeds_period_length():
     assert rows[0]['periode'] == 2 and rows[0]['chrono'] == '0:00'
     mid = N(event_type='goal', second=250.0, context_meta=None, player=None, note='')
     assert app_events_to_rows([mid], period_bounds=[(0, 100), (200, 300)], period_s=420)[0]['chrono'] == '3:30'
+
+
+def test_clock_with_seconds_over_59_is_rejected_not_reinterpreted():
+    csv_text = "periode,chrono,equipe,joueur,type,issue,situation\n1,1:75,A,5,tir,but,jeu_place\n1,0:59.5,A,5,tir,arret,jeu_place\n"
+    events, errors = load_events(csv_text)
+    # « 1:75 » n'est pas lu comme 2:15 sans le dire : ligne rejetée et listée.
+    assert len(events) == 1 and events[0]['chrono'] == 59.5
+    assert len(errors) == 1 and errors[0].startswith('ligne 2') and '59' in errors[0]

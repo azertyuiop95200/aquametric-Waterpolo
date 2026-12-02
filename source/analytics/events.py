@@ -50,7 +50,11 @@ def parse_clock(s):
         return None
     if ':' in s:
         m, sec = s.split(':', 1)
-        return int(m) * 60 + float(sec)
+        sec = float(sec)
+        # « 1:75 » n'est pas un chrono de tableau : refusé plutôt que lu 2:15 sans le dire.
+        if not 0 <= sec < 60:
+            raise ValueError(f"chrono '{s}' : secondes entre 00 et 59")
+        return int(m) * 60 + sec
     return float(s)
 
 
