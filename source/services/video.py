@@ -12,6 +12,22 @@ def is_http_url(url: str) -> bool:
         return False
 
 
+_YOUTUBE_PREFIX = re.compile(r"^(?:www\.|m\.)?(?:youtube\.com|youtu\.be|youtube-nocookie\.com)/", re.I)
+
+
+def normalize_video_url(url: str) -> str:
+    """Lien collé sans « https:// » (ex. « youtu.be/ID », « www.youtube.com/watch?v=ID ») -> lien https.
+
+    Seuls les hôtes YouTube connus sont complétés ; tout autre texte est rendu tel quel (puis refusé
+    par la validation habituelle s'il n'est pas un lien http/https)."""
+    url = (url or "").strip()
+    if url.startswith("//"):
+        url = url[2:]
+    if not re.match(r"^[a-z][a-z0-9+.-]*://", url, re.I) and _YOUTUBE_PREFIX.match(url):
+        return "https://" + url
+    return url
+
+
 def youtube_embed(url: str) -> str | None:
     if not url or not is_http_url(url):
         return None

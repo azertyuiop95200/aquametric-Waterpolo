@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 
-from services.video import youtube_video_id
+from services.video import normalize_video_url, youtube_video_id
 
 MAX_PARTS = 12
 MAX_DURATION_S = 6 * 3600
@@ -24,7 +24,7 @@ def parse_links(text: str) -> tuple[list[dict], list[str]]:
     """
     parts, errors, seen = [], [], set()
     for number, line in enumerate((text or "").splitlines(), start=1):
-        url = line.strip()
+        url = normalize_video_url(line)
         if not url:
             continue
         video_id = youtube_video_id(url)

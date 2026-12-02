@@ -16,7 +16,7 @@ from db import get_db
 from models import Match
 from analysis_product_routes import _user
 from analysis_input_routes_v2 import _free_team
-from services.video import is_http_url, youtube_embed
+from services.video import is_http_url, normalize_video_url, youtube_embed
 
 
 def _scope_query(scope_mode: str, scope_start_second: float, scope_end_second: float) -> str:
@@ -71,7 +71,7 @@ def create_flexible_url_analysis(
     db: Session = Depends(get_db),
 ):
     user = _user(request, db)
-    url = (video_url or "").strip()
+    url = normalize_video_url(video_url)
     if not url or not is_http_url(url):
         raise HTTPException(status_code=400, detail="Un lien vidéo http/https valide est obligatoire.")
     opponent = (opponent or "").strip()[:160]

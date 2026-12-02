@@ -13,3 +13,15 @@ def test_lookalike_hosts_are_rejected():
     for url in ("https://evil.example/youtube.com/live/AbCdEf12345", "https://youtube.com.evil.example/live/AbCdEf12345",
                 "javascript:alert(1)//youtube.com/live/AbCdEf12345", ""):
         assert youtube_embed(url) is None, url
+
+
+def test_links_pasted_without_scheme_are_completed_for_youtube_only():
+    from services.video import normalize_video_url
+    from services.youtube_parts import parse_links
+    assert normalize_video_url(' youtu.be/dQw4w9WgXcQ ') == 'https://youtu.be/dQw4w9WgXcQ'
+    assert normalize_video_url('www.youtube.com/watch?v=dQw4w9WgXcQ') == 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+    assert normalize_video_url('evil.com/youtube.com/watch?v=x') == 'evil.com/youtube.com/watch?v=x'
+    assert normalize_video_url('https://youtu.be/abc') == 'https://youtu.be/abc'
+    parts, errors = parse_links('youtu.be/dQw4w9WgXcQ\nm.youtube.com/watch?v=abcdefghijk')
+    assert not errors and [p['video_id'] for p in parts] == ['dQw4w9WgXcQ', 'abcdefghijk']
+    assert parts[0]['url'].startswith('https://')

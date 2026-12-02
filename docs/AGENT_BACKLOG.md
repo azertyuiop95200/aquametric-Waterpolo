@@ -208,6 +208,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   unité par feuille (« fichier.xlsx › P2 ») dans `merge_csv_files` ; doublons exacts entre feuilles ignorés ; feuille sans colonnes
   du codage rejetée et listée. Avant : seule la 1re feuille était lue (classeur « une feuille par période » amputé sans le dire).
   La détection de feuille de totaux (`_split_box_scores`) lit encore la 1re feuille seulement.
+- [x] **P2-27** Liens YouTube collés sans « https:// » (« youtu.be/ID », « www.youtube.com/watch?v=… ») complétés
+  (`services/video.normalize_video_url`, hôtes YouTube seulement) dans la nouvelle analyse et la liste des parties ; champ lien
+  passé en `type="text"` (le navigateur refusait le lien sans schéma). Avant : 400 et match non créé.
 - [x] **P2-15** Plusieurs liens YouTube pour un même match : table `match_youtube_parts` (`MatchYoutubeParts`, JSON),
   `services/youtube_parts.py` (pur : parsing, décalages = durées relevées par le lecteur, jamais devinées),
   `POST /matches/{id}/youtube/parts` (formulaire dans `/codage`), `POST /api/matches/{id}/youtube/parts/{n}/duration`
@@ -393,8 +396,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   codées en issue de possession), P1-22/22b/22c (non codé ≠ 0 dans tout le rapport statistique), P1-23 et P1-24 (durée de
   période réglée appliquée au résumé, à l'enregistrement du codage, à l'import CSV et à la feuille de totaux), P1-25 (vérif.),
   P1-26 (listes tronquées signalées sur la page résultat), P2-25 (tableurs équipes/joueuses calculés, routes + export),
-  P2-26 (toutes les feuilles d'un classeur Excel importées).
-- Tests : tests purs locaux 86 OK ; CI GitHub (v12-ci, suite complète) verte sur chaque branche avant avance rapide de main
+  P2-26 (toutes les feuilles d'un classeur Excel importées), P2-27 (liens YouTube sans https:// acceptés).
+- Tests : tests purs locaux 87 OK ; CI GitHub (v12-ci, suite complète) verte sur chaque branche avant avance rapide de main
   (plusieurs runs en parallèle : ~10–15 min chacun ; les branches sont empilées, pousser la pointe verte suffit).
 - Lacunes découvertes : aucune bloquante.
 - Avancement estimé : fichier unique ~96 % · multi-fichiers ~95 % · YouTube ~93 %.
