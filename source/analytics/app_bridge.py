@@ -239,6 +239,37 @@ def _apply_part_offset(row, part_offsets):
     return None
 
 
+# En-têtes d'autres outils / langues -> colonnes du codage. Uniquement des équivalences sans ambiguïté :
+# « time » / « temps » ne sont PAS repris (temps écoulé ou temps restant ? le chrono du codage est le temps
+# restant au tableau) ; le fichier est alors refusé avec la liste des colonnes manquantes.
+HEADER_SYNONYMS = {
+    'period': 'periode', 'quarter': 'periode', 'quart_temps': 'periode', 'qt': 'periode',
+    'clock': 'chrono', 'game_clock': 'chrono', 'time_remaining': 'chrono', 'temps_restant': 'chrono',
+    'team': 'equipe', 'player': 'joueur', 'joueuse': 'joueur', 'cap': 'joueur', 'bonnet': 'joueur',
+    'action': 'type', 'event': 'type', 'event_type': 'type', 'type_action': 'type',
+    'result': 'issue', 'outcome': 'issue', 'resultat': 'issue',
+    'game_situation': 'situation',
+    'assist': 'joueur2', 'passeuse': 'joueur2', 'passeur': 'joueur2', 'passeuse_decisive': 'joueur2',
+    'video_time': 'video_s', 'temps_video': 'video_s', 'video_seconds': 'video_s',
+    'comment': 'note', 'commentaire': 'note', 'remarque': 'note',
+}
+
+
+def _header_map(fieldnames):
+    """En-tête brut -> clé normalisée (accents/casse/espaces ignorés, synonymes traduits si la colonne
+    du codage n'est pas déjà présente dans le fichier)."""
+    canon = {f: _norm_name(f).replace(' ', '_') for f in fieldnames if f}
+    present = set(canon.values())
+    out = {}
+    for raw, key in canon.items():
+        target = HEADER_SYNONYMS.get(key)
+        if target and target not in present:
+            present.add(target)
+            key = target
+        out[raw] = key
+    return out
+
+
 def _file_rows(text, aliases=None):
     """Lignes brutes d'un CSV d'événements (séparateur ',' ou ';'), clés normalisées sur COLS.
 
@@ -248,13 +279,14 @@ def _file_rows(text, aliases=None):
     head = text.split('\n', 1)[0]
     delimiter = ';' if head.count(';') > head.count(',') else ','
     reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
-    fields = {(f or '').strip().lower() for f in (reader.fieldnames or [])}
+    header = _header_map(reader.fieldnames or [])
+    fields = set(header.values())
     missing = [c for c in ('periode', 'chrono', 'equipe', 'type') if c not in fields]
     if missing:
         raise ValueError('colonnes obligatoires absentes : ' + ', '.join(missing))
     out = []
     for n, r in enumerate(reader, start=2):
-        row = {(k or '').strip().lower(): (v or '').strip() for k, v in r.items() if k}
+        row = {header.get(k, k): (v or '').strip() for k, v in r.items() if k}
         if not any(row.get(c) for c in COLS):
             continue  # ligne vide
         clean = {c: row.get(c, '') for c in COLS}

@@ -183,6 +183,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   début » via `/video/at`) quand le match a plusieurs liens YouTube.
 - [x] **P2-16** Arrêts par gardienne : colonne facultative `gardienne` (ou goalkeeper/gardien) sur les tirs → tableau
   « Par gardienne » (`report.goalkeepers_table`, `#gardiennes`) ; absente = « non mesuré » (jamais zéro) ; refusée hors tir.
+- [x] **P2-22** Import : en-têtes d'autres outils/langues traduits (`app_bridge.HEADER_SYNONYMS/_header_map` : Quarter,
+  Clock, Team, Cap/Player, Action/Event, Result/Outcome, Assist, accents « Période/Équipe »…) ; « time »/« temps » refusés
+  (temps écoulé ou restant : ambigu) ; une colonne native présente n'est jamais écrasée par un synonyme.
 - [x] **P2-21** Export complet (`/analysis/export.zip`) : dossier `07_statistiques/` (rapport statistique complet,
   `evenements_codes.csv` réimportable, `feuille_totaux.csv`, README qui écrit les absences) via
   `match_stats_routes.append_statistics_to_zip` / `build_stats_report` ; avant, un match analysé depuis des fichiers de
