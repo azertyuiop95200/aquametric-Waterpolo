@@ -116,6 +116,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-11** Import : `video_s` accepté en « m:ss », « h:mm:ss » ou décimal à virgule (`app_bridge._video_seconds`) ;
   valeur incohérente (1:75) rejetée.
 
+- [x] **P2-12** Import multi-fichiers aligné sur une vidéo en plusieurs parties : colonne facultative `partie` (1, 2…) →
+  `video_s` relatif à la partie, recalé avec le décalage du manifeste (`app_bridge._apply_part_offset`,
+  `match_stats_routes._part_offsets`) ; partie inconnue/illisible = ligne rejetée et listée.
+
 ### P3 — nettoyage / optimisation
 
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes

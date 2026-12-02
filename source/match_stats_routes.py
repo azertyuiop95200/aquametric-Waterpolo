@@ -175,6 +175,22 @@ def stats_csv(match_id: int, request: Request, db: Session = Depends(get_db)):
                     headers={"Content-Disposition": f'attachment; filename="match_{match.id}_evenements.csv"'})
 
 
+def _part_offsets(match: Match) -> list[float]:
+    """Décalages (s) des parties d'une vidéo importée en plusieurs fichiers (vide sinon)."""
+    if getattr(match, "video_source", None) != "upload" or not getattr(match, "video_path", None):
+        return []
+    from analysis_product_routes import UPLOAD_DIR
+    from services.video_parts import read_manifest
+    manifest = read_manifest(UPLOAD_DIR / Path(match.video_path).name) or {}
+    offsets = []
+    for part in manifest.get("parts") or []:
+        try:
+            offsets.append(float(part.get("offset") or 0))
+        except (TypeError, ValueError, AttributeError):
+            return []
+    return offsets
+
+
 @router.post("/matches/{match_id}/codage/import")
 async def coding_import(
     match_id: int,
@@ -212,7 +228,8 @@ async def coding_import(
     try:
         default_a, default_b = _names(match, coding)
         aliases = team_aliases(equipe_a.strip() or default_a, equipe_b.strip() or default_b)
-        text, parsed, errors, duplicates = merge_csv_files(sources, conflicts=conflicts, aliases=aliases)
+        text, parsed, errors, duplicates = merge_csv_files(sources, conflicts=conflicts, aliases=aliases,
+                                                           part_offsets=_part_offsets(match))
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
     if not parsed:

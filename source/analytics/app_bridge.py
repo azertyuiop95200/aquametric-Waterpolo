@@ -173,6 +173,38 @@ def _video_seconds(value):
     return f"{total:.3f}".rstrip('0').rstrip('.')
 
 
+PART_COLUMNS = ('partie', 'partie_video', 'part', 'video_part')
+
+
+def _apply_part_offset(row, part_offsets):
+    """Colonne optionnelle « partie » (n° de la partie vidéo, 1 = première) : video_s y est relatif.
+
+    Le décalage de la partie dans la vidéo assemblée du match (manifeste) est ajouté. Renvoie un message
+    d'erreur si la partie est inconnue (la ligne est alors rejetée, aucun instant n'est deviné), sinon None.
+    """
+    raw = (row.pop('_partie', '') or '').strip()
+    if not raw:
+        return None
+    try:
+        index = int(float(raw.replace(',', '.')))
+        if index != float(raw.replace(',', '.')) or index < 1:
+            raise ValueError
+    except ValueError:
+        return f"partie « {raw[:20]} » illisible (numéro 1, 2, 3…)"
+    offsets = list(part_offsets or [])
+    if index > max(len(offsets), 1):
+        return (f"partie {index} inconnue : le match a {len(offsets) or 1} partie(s) vidéo"
+                f"{'' if offsets else ' (aucune vidéo assemblée en plusieurs parties)'}")
+    offset = float(offsets[index - 1]) if offsets else 0.0
+    video = (row.get('video_s') or '').strip()
+    if video and offset:
+        try:
+            row['video_s'] = f"{float(video) + offset:.3f}".rstrip('0').rstrip('.')
+        except ValueError:
+            pass  # valeur illisible : la validation la rejette ensuite
+    return None
+
+
 def _file_rows(text, aliases=None):
     """Lignes brutes d'un CSV d'événements (séparateur ',' ou ';'), clés normalisées sur COLS.
 
@@ -193,6 +225,7 @@ def _file_rows(text, aliases=None):
             continue  # ligne vide
         clean = {c: row.get(c, '') for c in COLS}
         clean['video_s'] = _video_seconds(clean['video_s'])
+        clean['_partie'] = next((row[k] for k in PART_COLUMNS if row.get(k)), '')
         clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)
         clean['situation'] = _vocab(clean['situation'], SITUATION_SYNONYMS)
@@ -207,7 +240,7 @@ def _file_rows(text, aliases=None):
     return out
 
 
-def merge_csv_files(files, conflicts=None, aliases=None):
+def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None):
     """Fusionne un ou plusieurs CSV d'événements (ex. un fichier par période).
 
     ``files`` : liste de (nom, contenu bytes|str). Renvoie (texte CSV des seules lignes valides,
@@ -219,6 +252,8 @@ def merge_csv_files(files, conflicts=None, aliases=None):
     période, chrono, équipe et type mais joueur/issue/situation différents. Ces lignes sont conservées
     (rien n'est inventé ni supprimé) mais signalées comme « à vérifier ».
     ``aliases`` : noms d'équipe acceptés dans la colonne equipe à la place de A/B (``team_aliases``).
+    ``part_offsets`` : décalages (s) des parties d'une vidéo assemblée ; une colonne « partie » rend alors
+    video_s relatif à sa partie (voir ``_apply_part_offset``).
     """
     if not files:
         raise ValueError('Aucun fichier CSV fourni.')
@@ -238,6 +273,10 @@ def merge_csv_files(files, conflicts=None, aliases=None):
             continue
         file_keys = set()
         for n, row in rows:
+            part_error = _apply_part_offset(row, part_offsets)
+            if part_error:
+                errors.append(f'{label}, ligne {n} : {part_error}')
+                continue
             parsed_row, row_errors = load_events(rows_to_csv([row]))
             if row_errors:
                 errors.append(f'{label}, ligne {n} : ' + row_errors[0].split(' : ', 1)[-1])

@@ -55,3 +55,28 @@ def test_video_time_accepts_clock_formats():
     _, parsed, errors, _ = merge_csv_files([("v.csv", text)])
     assert [e["video_s"] for e in parsed] == [95.0, 3695.0, 95.5]
     assert len(errors) == 1 and "ligne 5" in errors[0]  # 1:75 incohérent : rejeté
+
+
+def test_part_column_shifts_video_time_by_part_offset():
+    from analytics.app_bridge import merge_csv_files
+    head = 'periode,chrono,equipe,joueur,type,issue,video_s,partie\n'
+    p1 = head + '1,7:00,A,3,tir,but,60,1\n'
+    p2 = head + '3,6:00,B,4,tir,arret,1:30,2\n3,5:00,B,4,tir,but,95,\n'
+    text, parsed, errors, _ = merge_csv_files([('p1.csv', p1), ('p2.csv', p2)], part_offsets=[0.0, 1200.5])
+    assert not errors, errors
+    by_issue = {e['issue']: e['video_s'] for e in parsed}
+    assert by_issue['arret'] == 1290.5  # 90 s dans la partie 2 + 1200,5 s
+    assert by_issue['but'] in (60.0, 95.0)  # sans partie : video_s pris tel quel
+    assert 'partie' not in text.split('\n', 1)[0]
+
+
+def test_unknown_part_is_rejected_not_guessed():
+    from analytics.app_bridge import merge_csv_files
+    head = 'periode,chrono,equipe,type,issue,video_s,partie\n'
+    csv = head + '1,7:00,A,tir,but,60,3\n1,6:00,A,tir,but,61,x\n1,5:00,A,tir,but,62,1\n'
+    _, parsed, errors, _ = merge_csv_files([('f.csv', csv)], part_offsets=[0.0, 600.0])
+    assert len(parsed) == 1 and parsed[0]['video_s'] == 62.0
+    assert any('partie 3 inconnue' in e for e in errors) and any('illisible' in e for e in errors)
+    # vidéo unique : seule la partie 1 est acceptée, sans décalage
+    _, parsed, errors, _ = merge_csv_files([('f.csv', head + '1,7:00,A,tir,but,60,1\n1,6:00,A,tir,but,60,2\n')])
+    assert len(parsed) == 1 and parsed[0]['video_s'] == 60.0 and 'aucune vidéo assemblée' in errors[0]
