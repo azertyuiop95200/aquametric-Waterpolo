@@ -11,13 +11,15 @@ running again because /status restores the terminal marker immediately.
 """
 from __future__ import annotations
 
+from html import escape as _html_escape
 import json
 import logging
 import os
 from pathlib import Path
+import re
 import time
 
-from fastapi import BackgroundTasks, Depends, Form, Request
+from fastapi import BackgroundTasks, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy.orm import Session
 
@@ -33,7 +35,6 @@ log = logging.getLogger("aquametric.browser_capture.v16")
 _REPORT_MARKER = ".v16-report-ready.json"
 
 # Keep V15's proven capture transport and progressive analysis.
-turbo_create_session = v15.turbo_create_session
 turbo_append_chunk = v15.turbo_append_chunk
 turbo_progress_frame = v15.turbo_progress_frame
 
@@ -345,10 +346,95 @@ def _patch_report_first_ui(html: str, match_id: int) -> str:
     return html.replace(needle, immediate, 1)
 
 
+def _youtube_part_choice(db: Session, match: Match, raw) -> dict | None:
+    """``?partie=n`` d'un match en plusieurs liens YouTube (P2-18 a) -> {part, url, offset_s} ; None si absent.
+
+    Partie inconnue = 404 ; décalage inconnu (une partie précédente n'a pas encore de durée relevée par le
+    lecteur) = 409 : aucun instant global n'est deviné.
+    """
+    if raw in (None, "", 0, "0"):
+        return None
+    try:
+        number = int(str(raw))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="partie illisible (1, 2, 3…)")
+    from match_stats_routes import _youtube_parts
+    from services.youtube_parts import offsets
+    parts = _youtube_parts(db, match.id)
+    if number < 1 or number > len(parts):
+        raise HTTPException(status_code=404, detail=f"partie {number} inconnue ({len(parts)} lien(s) YouTube enregistré(s))")
+    known = offsets(parts)
+    if number > len(known):
+        raise HTTPException(status_code=409, detail=(
+            f"Début de la partie {number} inconnu : ouvrez d'abord chaque partie précédente dans la page de codage "
+            "pour que le lecteur YouTube relève sa durée."))
+    return {"part": number, "url": parts[number - 1]["url"], "offset_s": float(known[number - 1])}
+
+
+def _patch_youtube_part(html: str, choice: dict) -> str:
+    url_js = json.dumps(choice["url"]).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    html = re.sub(r'const rawVideoUrl = "(?:[^"\\]|\\.)*";', lambda _: f"const rawVideoUrl = {url_js};", html, count=1)
+    html = re.sub(r'(id="openReplay"[^>]*?href=")[^"]*(")',
+                  lambda m: m.group(1) + _html_escape(choice["url"], quote=True) + m.group(2), html, count=1)
+    needle = "const f=new FormData();f.append('source_start_second',String(sourceStart));"
+    html = html.replace(needle, needle.replace("const f=new FormData();",
+                        f"const f=new FormData();f.append('youtube_part','{int(choice['part'])}');"), 1)
+    banner = (f'<div id="youtubePartCapture" role="status" style="margin:10px 0;padding:10px 14px;border-radius:10px;'
+              f'border:1px solid #f59e0b">Capture de la partie {int(choice["part"])} — début à '
+              f'{int(choice["offset_s"]) // 60}:{int(choice["offset_s"]) % 60:02d} dans la chronologie du match.</div>')
+    return html.replace("<main", banner + "<main", 1) if "<main" in html else html.replace("<body>", "<body>" + banner, 1)
+
+
 def turbo_browser_capture_page(match_id: int, request: Request, db: Session = Depends(get_db)):
+    _, match = _owned_match(match_id, request, db)
+    choice = _youtube_part_choice(db, match, request.query_params.get("partie"))
     response = v15.turbo_browser_capture_page(match_id=match_id, request=request, db=db)
-    html = bytes(response.body).decode("utf-8")
-    return HTMLResponse(_patch_report_first_ui(html, match_id), status_code=response.status_code)
+    html = _patch_report_first_ui(bytes(response.body).decode("utf-8"), match_id)
+    if choice:
+        html = _patch_youtube_part(html, choice)
+    return HTMLResponse(html, status_code=response.status_code)
+
+
+def turbo_create_session(
+    match_id: int,
+    request: Request,
+    source_start_second: float = Form(0.0),
+    source_duration_seconds: float = Form(0.0),
+    playback_rate: float = Form(2.0),
+    parallel_segments: int = Form(1),
+    scope_mode: str = Form("auto"),
+    analysis_scope_start_second: float = Form(0.0),
+    analysis_scope_end_second: float = Form(0.0),
+    youtube_part: int = Form(0),
+    db: Session = Depends(get_db),
+):
+    """Session de capture V15 ; la partie YouTube capturée et son décalage sont notés dans l'état de session."""
+    user, match = _owned_match(match_id, request, db)
+    choice = _youtube_part_choice(db, match, youtube_part)
+    response = v15.turbo_create_session(
+        match_id=match_id,
+        request=request,
+        source_start_second=source_start_second,
+        source_duration_seconds=source_duration_seconds,
+        playback_rate=playback_rate,
+        parallel_segments=parallel_segments,
+        scope_mode=scope_mode,
+        analysis_scope_start_second=analysis_scope_start_second,
+        analysis_scope_end_second=analysis_scope_end_second,
+        db=db,
+    )
+    if not choice:
+        return response
+    payload = _body(response)
+    session_id = str(payload.get("session_id") or "")
+    if not session_id:
+        return response
+    root = _capture_session_dir(user, match, session_id)
+    state = _read_state(root)
+    state.update({"youtube_part": choice["part"], "youtube_part_offset_s": choice["offset_s"],
+                  "youtube_part_url": choice["url"]})
+    _write_state(root, state)
+    return JSONResponse({**payload, "youtube_part": choice["part"], "youtube_part_offset_s": choice["offset_s"]})
 
 
 def _finish_payload(match_id: int, session_id: str, progress: dict) -> dict:

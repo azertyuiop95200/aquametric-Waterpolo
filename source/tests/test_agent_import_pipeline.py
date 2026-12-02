@@ -344,3 +344,29 @@ def test_full_app_youtube_parts_and_stats_only_match():
         assert coded.startswith("periode") and coded.count("\n") >= 3
         assert not any(n.endswith("/07_statistiques/feuille_totaux.csv") for n in names)
         assert "07_statistiques" in read("/00_README.txt")
+
+
+def test_capture_page_for_one_youtube_part_uses_its_link_and_known_offset():
+    """P2-18 (a) : capture d'une partie YouTube précise, décalage connu sinon refus (rien n'est deviné)."""
+    client = _client()
+    url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    r = client.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                  "video_url": url}, follow_redirects=False)
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    client.post(f"/matches/{match_id}/youtube/parts", data={"links": url + "\nhttps://youtu.be/AAAAAAAAAAA\n"})
+    base = f"/matches/{match_id}/analysis/browser-capture"
+    assert client.get(base + "?partie=2").status_code == 409          # durée de la partie 1 pas encore relevée
+    assert client.get(base + "?partie=3").status_code == 404
+    assert client.post(f"/api/matches/{match_id}/youtube/parts/1/duration", json={"duration_s": 900}).status_code == 200
+    page = client.get(base + "?partie=2")
+    assert page.status_code == 200
+    assert 'const rawVideoUrl = "https://youtu.be/AAAAAAAAAAA";' in page.text
+    assert "f.append('youtube_part','2')" in page.text and 'id="youtubePartCapture"' in page.text and "15:00" in page.text
+    plain = client.get(base).text
+    assert "youtube_part" not in plain and 'id="youtubePartCapture"' not in plain
+    session = client.post(base + "/session", data={"source_start_second": "0", "source_duration_seconds": "1200",
+                                                    "youtube_part": "2"})
+    assert session.status_code == 200, session.text
+    body = session.json()
+    assert body["youtube_part"] == 2 and body["youtube_part_offset_s"] == 900.0
+    assert client.post(base + "/session", data={"youtube_part": "5"}).status_code == 404

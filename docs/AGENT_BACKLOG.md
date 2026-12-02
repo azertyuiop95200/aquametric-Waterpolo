@@ -180,6 +180,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Plan détaillé (passage 8) — rendu : `capture_turbo_routes.turbo_browser_capture_page` → `browser_capture.html`
   (`const rawVideoUrl = {{ match.video_url|tojson }}`, lien `#openReplay`), enveloppé v14→v15→v16 par remplacements de
   chaînes ; création de session = `v14.turbo_create_session` (Form). Étapes :
+  FAIT passage 8 (a, sans lien visible tant que (b) manque) : `capture_turbo_routes_v16._youtube_part_choice/_patch_youtube_part`
+  — `?partie=n` charge le lien n, bandeau `#youtubePartCapture`, 404/409 ; la session note `youtube_part`,
+  `youtube_part_offset_s`, `youtube_part_url` dans son état (progress.json) au lieu d'une table (a1 inutile).
   (a1) table `MatchCapturePart(match_id, session_id unique, part, offset_s, created_at)` (create_all) ;
   (a2) v16 `turbo_browser_capture_page` lit `?partie=n` : n hors liste → 404, décalage inconnu (`youtube_parts.offsets`)
        → 409 explicite ; remplace `rawVideoUrl` et `#openReplay` par l'URL de la partie ; ajoute
