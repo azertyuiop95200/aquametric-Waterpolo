@@ -118,3 +118,15 @@ def test_coverage_type_contract():
 def test_sub_epsilon_nearest_prediction():
     result = evaluate_points({'a': (0, 0)}, [(1.0, 0), (1.0 - 5e-11, 0)], 5, completeness='complete')
     assert result['matches']['a']['prediction_index'] == 1
+
+
+@pytest.mark.parametrize("side", ["start", "end"])
+def test_duplicate_track_id_in_either_frame_rejected(side):
+    from services.detection_evaluation import endpoint_continuity
+    ref = {"a": (0, 0), "b": (20, 0)}
+    valid = [{"track_id": 1, "point": (0, 0)}, {"track_id": 2, "point": (20, 0)}]
+    duplicate = [{"track_id": 1, "point": (0, 0)}, {"track_id": 1, "point": (20, 0)}]
+    with pytest.raises(ValueError, match="Identifiants de piste invalides"):
+        endpoint_continuity(ref, ref, duplicate if side == "start" else valid,
+                            duplicate if side == "end" else valid, 5)
+    assert endpoint_continuity(ref, ref, valid, valid, 5)["same_track_id"] == 2
