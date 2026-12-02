@@ -49,7 +49,7 @@
       <label>Fichier(s) vidéo de ce match <input type="file" name="video_file" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v" required></label>
       <button class="btn{{ ' secondary' if match.video_url else '' }}" type="submit">Importer la vidéo et lancer l’analyse</button>
     </form>
-    <p class="evidence-note">Plusieurs fichiers possibles (un par période) : assemblés dans l’ordre des noms.{% if match.video_url %} La vidéo YouTube n’est jamais téléchargée par le serveur.{% endif %}</p>
+    <p class="evidence-note">Plusieurs fichiers possibles (un par période) : assemblés dans l’ordre des noms.{% if match.video_url %} AquaMetric ne télécharge pas les vidéos YouTube : sans partage d’onglet, le fichier donne l’analyse complète.{% endif %}</p>
     {% if match.video_url %}</details>{% endif %}
     {% endif %}
     {% if match.video_source == "upload" and match.video_path and not capture_progress.active %}
