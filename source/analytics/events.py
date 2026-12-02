@@ -32,7 +32,7 @@ from collections import Counter, defaultdict
 from analytics import advanced
 from analytics.pool import Pool, SHOT_ZONES
 
-PERIOD_S = 480  # 4 x 8 min
+PERIOD_S = 480  # 4 x 8 min (seniors World Aquatics) ; jeunes 4 x 7 / 4 x 6 : durée paramétrable
 TYPES = {'possession', 'tir', 'passe', 'duel', 'relance', 'faute', 'exclusion', 'penalty_concede', 'perte',
          'interception', 'contre', 'sprint', 'temps_mort', 'entree', 'sortie'}
 BINARY_ISSUES = {'passe': {'reussie', 'ratee'}, 'duel': {'gagne', 'perdu'}, 'relance': {'reussie', 'ratee'}}
@@ -54,11 +54,37 @@ def parse_clock(s):
     return float(s)
 
 
-def elapsed(period, clock_remaining):
-    return (period - 1) * PERIOD_S + (PERIOD_S - clock_remaining)
+def period_length(period, period_s=PERIOD_S, overtime_s=None):
+    """Durée (s) d'une période : périodes 1-4 = period_s, prolongations (5+) = overtime_s (défaut period_s)."""
+    return (overtime_s or period_s) if period >= 5 else period_s
 
 
-def load_events(text):
+def elapsed(period, clock_remaining, period_s=PERIOD_S, overtime_s=None):
+    """Temps de jeu écoulé depuis le début du match (s), chrono = temps RESTANT dans la période."""
+    start = sum(period_length(q, period_s, overtime_s) for q in range(1, period))
+    return start + period_length(period, period_s, overtime_s) - clock_remaining
+
+
+def period_end(e):
+    """Fin (temps écoulé) de la période d'un événement chargé par load_events."""
+    return e.get('fin_periode_t', elapsed(e['periode'], 0))
+
+
+def parse_period_length(value):
+    """'7', '7:00', '420s' ou 420 -> secondes (minutes si ≤ 20) ; None si vide ; ValueError si hors 2-15 min."""
+    if value is None or str(value).strip() == '':
+        return None
+    v = str(value).strip().lower().rstrip('s').replace(',', '.')
+    secs = parse_clock(v)
+    if ':' not in v and secs <= 20:
+        secs *= 60
+    if not 120 <= secs <= 900:
+        raise ValueError('durée de période entre 2 et 15 min')
+    return int(round(secs))
+
+
+def load_events(text, period_s=PERIOD_S, overtime_s=None):
+    period_s = period_s or PERIOD_S
     text = text.lstrip('﻿')
     dialect = ';' if text.split('\n', 1)[0].count(';') > text.split('\n', 1)[0].count(',') else ','
     rows, errors = [], []
@@ -85,9 +111,13 @@ def load_events(text):
                 raise ValueError('periode doit être ≥ 1')
             if e['situation'] == SHOOTOUT and e['type'] != 'tir':
                 raise ValueError('situation tirs_au_but réservée aux tirs')
-            if e['chrono'] is None or not 0 <= e['chrono'] <= PERIOD_S:
-                raise ValueError('chrono invalide')
-            e['t'] = elapsed(e['periode'], e['chrono'])
+            length = period_length(e['periode'], period_s, overtime_s)
+            if e['chrono'] is None or not 0 <= e['chrono'] <= length:
+                raise ValueError('chrono invalide' if e['chrono'] is None or e['chrono'] < 0
+                                 else f'chrono invalide (période de {length // 60}:{length % 60:02d})')
+            e['t'] = elapsed(e['periode'], e['chrono'], period_s, overtime_s)
+            e['fin_periode_t'] = elapsed(e['periode'], 0, period_s, overtime_s)
+            e['debut_periode_t'] = e['fin_periode_t'] - length
             rows.append(e)
         except (KeyError, ValueError) as exc:
             errors.append(f'ligne {n} : {exc}')
@@ -133,6 +163,12 @@ def compute(events, pool=None, team_names=None):
     periods = sorted({e['periode'] for e in events}) or [1]
     S = dict(noms=names, periodes=periods, equipes={}, joueuses={}, timeline=[], qualite={},
              tirs_au_but=shootout_summary(shootout))
+    # Bornes réelles de chaque période (durée paramétrable) : début, fin en temps écoulé.
+    bounds = {}
+    for e in events:
+        if 'fin_periode_t' in e:
+            bounds[e['periode']] = (e.get('debut_periode_t', e['fin_periode_t'] - PERIOD_S), e['fin_periode_t'])
+    S['bornes_periodes'] = {p: bounds.get(p, ((p - 1) * PERIOD_S, p * PERIOD_S)) for p in periods}
 
     for T in ('A', 'B'):
         O = other(T)
@@ -159,7 +195,7 @@ def compute(events, pool=None, team_names=None):
             if e['equipe'] != T:
                 continue
             nxt = next((f for f in allposs[i + 1:] if f['periode'] == e['periode']), None)
-            end = nxt['t'] if nxt else elapsed(e['periode'], 0)
+            end = nxt['t'] if nxt else period_end(e)
             if 0 < end - e['t'] <= 40:
                 durs.append(end - e['t'])
         excl_against_opp = [e for e in events if e['type'] == 'exclusion' and e['equipe'] == O]
@@ -271,9 +307,9 @@ def compute(events, pool=None, team_names=None):
 
 
 def playing_time(events):
-    """Temps de jeu et +/- à partir des lignes entree / sortie (titulaires = entree à 8:00 en P1)."""
+    """Temps de jeu et +/- à partir des lignes entree / sortie (titulaires = entree au début de P1)."""
     on = {}; total = defaultdict(float); pm = defaultdict(int); seen = False
-    end_t = max((elapsed(p, 0) for p in {e['periode'] for e in events}), default=0)
+    end_t = max((period_end(e) for e in events), default=0)
     for e in events:
         k = (e['equipe'], e['joueur'])
         if e['type'] == 'entree' and e['joueur']:

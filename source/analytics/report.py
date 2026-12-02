@@ -99,13 +99,14 @@ def heatmap_svg(grid, pool, colour, w=520):
 
 def score_timeline_svg(S, w=720, h=180):
     tl = S['timeline']
-    T = max(480 * max(S['periodes']), 1)
+    bornes = S.get('bornes_periodes') or {p: ((p - 1) * 480, p * 480) for p in S['periodes']}
+    T = max(max(b[1] for b in bornes.values()), 1)
     mx = max([1] + [max(g['A'], g['B']) for g in tl])
     px = lambda t: 34 + (w - 44) * t / T
     py = lambda v: h - 22 - (h - 40) * v / mx
     out = [f'<svg viewBox="0 0 {w} {h}" width="100%">']
     for p in S['periodes']:
-        x = px((p - 1) * 480)
+        x = px(bornes[p][0])
         out.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="10" y2="{h-22}" stroke="var(--grid)"/><text x="{x+4:.1f}" y="{h-6}">P{p}</text>')
     for v in range(0, mx + 1, max(1, mx // 4)):
         out.append(f'<text x="26" y="{py(v)+4:.1f}" text-anchor="end">{v}</text><line x1="32" x2="{w-10}" y1="{py(v):.1f}" y2="{py(v):.1f}" stroke="var(--grid)" stroke-width=".6"/>')
@@ -384,7 +385,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         + cell(c.get('contre', 0)) + cell(100 * c['passes_ok'] / c['passes'] if c.get('passes') else None, lambda v: f'{v:.0f} %')
         + cell(c.get('passes', 0)) + cell(c.get('passes_recues', 0)) + cell(c.get('duels_gagnes', 0)) + cell(c.get('faute', 0))
         + cell(c.get('plus_moins'), lambda v: f'{v:+d}') + '</tr>' for (t, j), c in pl)
-    note = '' if S.get('temps_de_jeu_disponible') else '<p class="warn">Temps de jeu et +/- indisponibles : coder les lignes « entree » / « sortie » (titulaires = entree à 8:00 en P1).</p>'
+    note = '' if S.get('temps_de_jeu_disponible') else '<p class="warn">Temps de jeu et +/- indisponibles : coder les lignes « entree » / « sortie » (titulaires = entree au début de P1).</p>'
     secs.append('<section id="joueuses"><h2>Statistiques individuelles</h2><p class="sub">Cliquer sur un en-tête pour trier. Le tableau défile horizontalement sur mobile.</p>' + note
                 + '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th><th>Min</th><th>Buts</th><th>Tirs</th><th>%</th><th>Passes déc.</th>'
                   '<th>Excl. prov.</th><th>Excl. com.</th><th title="Exclusions + penalties concédés ; 3 = exclue pour le reste du match">F. perso</th><th>Interc.</th><th>Pertes</th><th>Contres</th><th>Passes %</th><th>Passes</th>'

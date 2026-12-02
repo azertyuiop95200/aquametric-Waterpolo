@@ -14,10 +14,10 @@ from analytics.pool import Pool
 
 
 def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categorie='femmes', meta=None,
-                    tracking=None, banner=None, title='Rapport de match'):
+                    tracking=None, banner=None, title='Rapport de match', period_s=None, overtime_s=None):
     """Point d'entrée unique, utilisable depuis la route web (Flask/FastAPI) : renvoie (html, erreurs)."""
     pool = Pool.for_category(categorie)
-    rows, errors = ev.load_events(csv_text)
+    rows, errors = ev.load_events(csv_text, period_s=period_s or ev.PERIOD_S, overtime_s=overtime_s)
     S = ev.compute(rows, pool, {'A': team_names[0], 'B': team_names[1]})
     rows, _shootout = ev.split_shootout(rows)  # la séance de tirs au but est rapportée à part (S['tirs_au_but'])
     kw = {}
@@ -39,6 +39,8 @@ def main(argv=None):
     ap.add_argument('--equipes', default='Équipe A,Équipe B')
     ap.add_argument('--categorie', default='femmes', choices=['femmes', 'hommes'])
     ap.add_argument('--video'); ap.add_argument('--calibration')
+    ap.add_argument('--duree-periode', default='', help='durée d\'une période en minutes (défaut 8 ; jeunes 7 ou 6)')
+    ap.add_argument('--duree-prolongation', default='', help='durée d\'une prolongation en minutes (défaut = période)')
     ap.add_argument('--pas', type=float, default=0.2, help='pas d\'analyse vidéo (s)')
     ap.add_argument('--sortie', default='rapport.html')
     a = ap.parse_args(argv)
@@ -49,7 +51,9 @@ def main(argv=None):
                        progress=lambda t, T: print(f'\r{t:.0f}/{T:.0f} s', end='', file=sys.stderr))
         print(file=sys.stderr)
     html, errors = generate_report(Path(a.evenements).read_text(encoding='utf-8'), team_names=a.equipes.split(',', 1),
-                                   categorie=a.categorie, tracking=tracking)
+                                   categorie=a.categorie, tracking=tracking,
+                                   period_s=ev.parse_period_length(a.duree_periode),
+                                   overtime_s=ev.parse_period_length(a.duree_prolongation))
     Path(a.sortie).write_text(html, encoding='utf-8')
     for e in errors:
         print('⚠', e, file=sys.stderr)

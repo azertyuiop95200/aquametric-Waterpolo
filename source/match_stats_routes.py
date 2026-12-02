@@ -30,7 +30,7 @@ from html import escape
 from analytics import box_score
 from analytics.cli import generate_report
 from db import get_db
-from match_stats_models import MatchBoxScore, MatchStatCoding, MatchYoutubeParts
+from match_stats_models import MatchBoxScore, MatchStatCoding, MatchStatSettings, MatchYoutubeParts
 from services import youtube_parts
 from models import Match, User
 
@@ -81,10 +81,35 @@ def coding_page(match_id: int, request: Request, db: Session = Depends(get_db)):
         "events": _rows(coding.csv_text) if coding else [],
         "revision": coding.revision if coding else 0,
         "category": _default_category(match, coding),
+        "period_s": _period_settings(db, match.id)[0],
+        "overtime_s": _period_settings(db, match.id)[1] or 0,
         "video_src": f"/matches/{match.id}/video" if match.video_path else "",
         "youtube_id": _coding_youtube_id(match, db),
         "youtube_parts": [] if match.video_path else _youtube_parts(db, match.id),
     })
+
+
+def _period_settings(db: Session, match_id: int) -> tuple[int, int | None]:
+    """(durée d'une période, durée d'une prolongation ou None) en secondes ; défaut 4 x 8 min."""
+    row = db.scalar(select(MatchStatSettings).where(MatchStatSettings.match_id == match_id))
+    if not row:
+        return 480, None
+    return int(row.period_s or 480), (int(row.overtime_s) if row.overtime_s else None)
+
+
+def _save_period_settings(db: Session, match: Match, owner_id: int, payload: dict) -> None:
+    """Enregistre duree_periode / duree_prolongation (minutes ou m:ss) si présentes ; ValueError si invalides."""
+    if "duree_periode" not in payload and "duree_prolongation" not in payload:
+        return
+    from analytics.events import parse_period_length
+    period_s = parse_period_length(payload.get("duree_periode")) or 480
+    overtime_s = parse_period_length(payload.get("duree_prolongation")) or 0
+    row = db.scalar(select(MatchStatSettings).where(MatchStatSettings.match_id == match.id))
+    if not row:
+        row = MatchStatSettings(match_id=match.id, owner_id=owner_id)
+        db.add(row)
+    row.period_s, row.overtime_s = period_s, overtime_s
+    row.updated_at = datetime.now(timezone.utc)
 
 
 def _youtube_row(db: Session, match_id: int) -> MatchYoutubeParts | None:
@@ -190,8 +215,10 @@ def coding_get(match_id: int, request: Request, db: Session = Depends(get_db)):
     _, match = _owned_match(match_id, request, db)
     coding = _coding(db, match.id)
     a, b = _names(match, coding)
+    period_s, overtime_s = _period_settings(db, match.id)
     return {"events": _rows(coding.csv_text) if coding else [], "equipes": [a, b],
-            "revision": coding.revision if coding else 0, "categorie": _default_category(match, coding)}
+            "revision": coding.revision if coding else 0, "categorie": _default_category(match, coding),
+            "duree_periode": period_s / 60, "duree_prolongation": (overtime_s or period_s) / 60}
 
 
 @router.post("/api/matches/{match_id}/codage")
@@ -204,7 +231,9 @@ async def coding_save(match_id: int, request: Request, db: Session = Depends(get
         import json
         payload = json.loads(raw or b"{}")
         text, parsed, errors, names = validate_payload(payload)
+        _save_period_settings(db, match, user.id, payload)
     except ValueError as exc:
+        db.rollback()
         raise HTTPException(400, detail=str(exc))
     coding = _coding(db, match.id)
     rev = payload.get("revision")
@@ -245,7 +274,13 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
         banner = ("Aucun codage statistique pour ce match : rapport construit à partir des événements vérifiés "
                   f"de l'appli ({timing}, sans position des tirs). "
                   "Ouvrez « Coder le match » pour un rapport complet.")
-    html, errors = generate_report(text, team_names=(a, b), categorie=category,
+    period_s, overtime_s = _period_settings(db, match.id)
+    if period_s != 480 or overtime_s:
+        rule = (f"Périodes de {period_s // 60}:{period_s % 60:02d}"
+                + (f", prolongations de {overtime_s // 60}:{overtime_s % 60:02d}" if overtime_s else "")
+                + " (paramètre du codage) : chronologie et temps de jeu calculés sur cette durée.")
+        banner = f"{banner} {rule}" if banner else rule
+    html, errors = generate_report(text, team_names=(a, b), categorie=category, period_s=period_s, overtime_s=overtime_s,
                                    meta={"competition": match.competition or "", "date": match.match_date or "",
                                          "video_link": video_link_prefix(db, match)},
                                    banner=banner, title=f"{a} – {b} · statistiques")

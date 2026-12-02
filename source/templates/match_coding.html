@@ -43,7 +43,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
   <div class="card" style="margin-top:14px">
    <div class="row"><b>Chrono du tableau</b>
     Période <select id="per"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option value="9">TAB</option></select>
-    Restant <input id="clock" value="8:00" size="5">
+    Restant <input id="clock" value="{{ "%d:%02d"|format(period_s // 60, period_s % 60) }}" size="5">
     <button id="sync" title="Associe le chrono saisi à l'instant vidéo courant">Synchroniser ici</button>
     <span class="muted" id="syncinfo">non synchronisé : le chrono suit la vidéo une fois synchronisé</span>
    </div>
@@ -52,6 +52,8 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
  <div>
   <div class="card">
    <div class="row"><input id="nA" value="{{ team_a }}" size="14"><input id="nB" value="{{ team_b }}" size="14"><select id="cat"><option value="femmes"{% if category=="femmes" %} selected{% endif %}>Femmes 25 m</option><option value="hommes"{% if category=="hommes" %} selected{% endif %}>Hommes 30 m</option></select></div>
+   <div class="row muted">Durée d'une période <select id="perLen" aria-label="Durée d'une période">{% for m in (8, 7, 6, 5) %}<option value="{{ m }}"{% if period_s == m * 60 %} selected{% endif %}>{{ m }} min{% if m == 8 %} (seniors){% endif %}</option>{% endfor %}</select>
+    prolongation <select id="otLen" aria-label="Durée d'une prolongation"><option value=""{% if not overtime_s %} selected{% endif %}>= période</option>{% for m in (3, 4, 5) %}<option value="{{ m }}"{% if overtime_s == m * 60 %} selected{% endif %}>{{ m }} min</option>{% endfor %}</select></div>
    <div class="row muted">Gardienne en jeu (facultatif, pour les arrêts par gardienne) : A # <input id="gkA" size="3" inputmode="numeric" aria-label="Bonnet de la gardienne de A"> B # <input id="gkB" size="3" inputmode="numeric" aria-label="Bonnet de la gardienne de B"></div>
    <div class="row"><button class="teamA on" id="tA">A <kbd>Q</kbd></button><button class="teamB" id="tB">B <kbd>W</kbd></button>
     <span class="muted">Bonnet :</span><span class="muted" id="capsel">–</span></div>
@@ -118,7 +120,7 @@ let timer=null,dirty=false;
 function save(){dirty=true;try{localStorage.setItem(KEY,JSON.stringify({ev:st.ev,sync:st.sync,dirty:true}))}catch(e){}
  $('#saveinfo').textContent='modifications non enregistrées…';clearTimeout(timer);timer=setTimeout(push,1500)}
 async function push(){try{const r=await fetch('/api/matches/'+MID+'/codage',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
- body:JSON.stringify({events:st.ev,equipes:[$('#nA').value,$('#nB').value],categorie:$('#cat').value,revision:st.rev})});const j=await r.json();
+ body:JSON.stringify({events:st.ev,equipes:[$('#nA').value,$('#nB').value],categorie:$('#cat').value,duree_periode:$('#perLen').value,duree_prolongation:$('#otLen').value,revision:st.rev})});const j=await r.json();
  if(r.status===409){$('#saveinfo').textContent=j.detail;return}if(!r.ok)throw new Error(j.detail||r.status);
  st.rev=j.revision;dirty=false;try{localStorage.setItem(KEY,JSON.stringify({ev:st.ev,sync:st.sync,dirty:false}))}catch(e){}
  $('#saveinfo').textContent='enregistré ('+j.evenements+' év.)'+(j.erreurs.length?' · '+j.erreurs.length+' ligne(s) à corriger : '+j.erreurs[0]:'')}

@@ -1,0 +1,54 @@
+"""Durée de période paramétrable (jeunes 4 x 7 / 4 x 6, prolongations) : temps de jeu et chronologie justes."""
+import pytest
+
+from analytics.cli import generate_report
+from analytics.events import compute, elapsed, load_events, parse_period_length
+
+CSV = """periode,chrono,equipe,joueur,type,issue,situation
+1,7:00,A,5,entree,,
+2,7:00,A,5,tir,but,jeu_place
+"""
+
+
+def test_elapsed_uses_period_and_overtime_lengths():
+    assert elapsed(2, 7 * 60, 7 * 60) == 7 * 60
+    assert elapsed(5, 0, 7 * 60, 3 * 60) == 4 * 7 * 60 + 3 * 60
+    assert elapsed(6, 3 * 60, 7 * 60, 3 * 60) == 4 * 7 * 60 + 3 * 60
+    assert elapsed(2, 480) == 480  # défaut 8 min inchangé
+
+
+def test_playing_time_with_seven_minute_periods():
+    events, errors = load_events(CSV, period_s=420)
+    assert not errors
+    S = compute(events)
+    # Titulaire entrée à 7:00 en P1, jamais sortie, dernière période codée P2 : 14 min, pas 16.
+    assert S['joueuses'][('A', '5')]['minutes'] == pytest.approx(14.0)
+    assert S['bornes_periodes'][2] == (420, 840)
+
+
+def test_default_eight_minutes_still_overestimates_short_periods():
+    events, _ = load_events(CSV)
+    S = compute(events)
+    assert S['joueuses'][('A', '5')]['minutes'] == pytest.approx(15.0)  # 7:00 restant lu sur 8 min : fin de P2 à 16:00
+
+
+def test_clock_beyond_period_length_is_rejected():
+    events, errors = load_events("periode,chrono,equipe,joueur,type,issue\n1,7:30,A,5,tir,but\n5,3:30,A,5,tir,but\n",
+                                 period_s=420, overtime_s=180)
+    assert not events and len(errors) == 2
+    assert 'période de 7:00' in errors[0] and 'période de 3:00' in errors[1]
+
+
+def test_parse_period_length():
+    assert parse_period_length('') is None
+    assert parse_period_length('7') == 420
+    assert parse_period_length('6:00') == 360
+    assert parse_period_length('3') == 180
+    assert parse_period_length('420s') == 420
+    with pytest.raises(ValueError):
+        parse_period_length('30')
+
+
+def test_report_timeline_uses_real_period_bounds():
+    html, errors = generate_report(CSV, period_s=420)
+    assert not errors and 'P2' in html

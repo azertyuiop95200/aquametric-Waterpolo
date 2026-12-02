@@ -52,3 +52,19 @@ class MatchYoutubeParts(Base):
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     parts_json: Mapped[str] = mapped_column(Text, default="[]")
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class MatchStatSettings(Base):
+    """Paramètres du codage d'un match : durée des périodes (jeunes 4 x 7 / 4 x 6) et des prolongations.
+
+    Table nouvelle (create_all). Absente = règle seniors World Aquatics (4 x 8 min).
+    """
+
+    __tablename__ = "match_stat_settings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), unique=True, index=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    period_s: Mapped[int] = mapped_column(Integer, default=480)
+    overtime_s: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))

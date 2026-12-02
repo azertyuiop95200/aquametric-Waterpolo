@@ -436,3 +436,21 @@ def test_video_links_open_the_right_youtube_part(client):
                         "video_s": "650"}], "equipes": ["Granville", "Nice"], "revision": 0}
     assert client.post("/api/matches/3/codage", json=body).status_code == 200
     assert 'href="/matches/3/video/at?t=650"' in client.get("/matches/3/statistiques").text
+
+
+def test_period_length_setting_saved_and_used_in_report(client):
+    """P2-20 : jeunes 4 x 7 min — durée enregistrée avec le codage, reprise par le rapport et la page."""
+    body = {"events": [{"periode": "1", "chrono": "7:00", "equipe": "A", "joueur": "5", "type": "entree"},
+                       {"periode": "2", "chrono": "6:30", "equipe": "A", "joueur": "5", "type": "tir", "issue": "but"}],
+            "equipes": ["Granville", "Lille"], "duree_periode": "7", "duree_prolongation": "3", "revision": 0}
+    r = client.post("/api/matches/1/codage", json=body)
+    assert r.status_code == 200
+    got = client.get("/api/matches/1/codage").json()
+    assert got["duree_periode"] == 7 and got["duree_prolongation"] == 3
+    page = client.get("/matches/1/codage")
+    assert 'value="7:00"' in page.text and '<option value="7" selected>' in page.text
+    rep = client.get("/matches/1/statistiques")
+    assert rep.status_code == 200 and "Périodes de 7:00, prolongations de 3:00" in rep.text
+    bad = dict(body, duree_periode="40", revision=1)
+    assert client.post("/api/matches/1/codage", json=bad).status_code == 400
+    assert client.get("/api/matches/1/codage").json()["duree_periode"] == 7  # inchangé après refus
