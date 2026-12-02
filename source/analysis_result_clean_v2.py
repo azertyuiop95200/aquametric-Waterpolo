@@ -72,6 +72,12 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
     return summary
 
 
+def _video_prefix(db, match) -> str:
+    """Préfixe des liens « revoir » (plusieurs liens YouTube : redirection vers la bonne partie)."""
+    from match_stats_routes import video_link_prefix
+    return video_link_prefix(db, match)
+
+
 def _box_score_summary(db, match) -> dict | None:
     """Feuille de totaux importée : nombre de joueuses et buts par équipe tels qu'importés (None sinon)."""
     from analytics import box_score
@@ -128,6 +134,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "stats_summary": stats_summary,
             "unified_timeline": _unified_timeline(snapshot, stats_summary),
             "box_score": _box_score_summary(db, match),
+            "video_prefix": _video_prefix(db, match),
         },
     )
 

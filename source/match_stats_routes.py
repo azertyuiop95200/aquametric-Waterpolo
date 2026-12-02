@@ -107,6 +107,35 @@ def _coding_youtube_id(match: Match, db: Session | None = None) -> str:
     return youtube_video_id(getattr(match, "video_url", "") or "")
 
 
+def video_link_prefix(db: Session, match: Match) -> str:
+    """Préfixe des liens « revoir à t » (t = instant dans la chronologie du match, secondes).
+
+    Plusieurs liens YouTube : la page du match ne lit que le premier, on passe par ``/video/at`` qui
+    ouvre la bonne partie au bon instant. Sinon : lecteur de la page du match (``#t=``)."""
+    if not match.video_path and len(_youtube_parts(db, match.id)) > 1:
+        return f"/matches/{match.id}/video/at?t="
+    return f"/matches/{match.id}#t=" if (match.video_path or match.video_url) else ""
+
+
+@router.get("/matches/{match_id}/video/at")
+def video_at(match_id: int, request: Request, t: float = 0.0, db: Session = Depends(get_db)):
+    """Instant de la chronologie du match → partie YouTube et instant dans cette partie (redirection)."""
+    _, match = _owned_match(match_id, request, db)
+    t = max(0.0, float(t)) if t == t else 0.0
+    parts = [] if match.video_path else _youtube_parts(db, match.id)
+    if len(parts) > 1:
+        found = youtube_parts.locate(parts, t)
+        if found is None:
+            raise HTTPException(404, detail="Instant hors des parties YouTube calées (ouvrir les parties dans la page de codage).")
+        from services.video import timestamped_video_url
+        index, local = found
+        url = parts[index]["url"]
+        if not url.lower().startswith(("http://", "https://")):
+            url = f"https://www.youtube.com/watch?v={parts[index]['video_id']}"
+        return RedirectResponse(timestamped_video_url(url, local), status_code=303)
+    return RedirectResponse(f"/matches/{match.id}#t={t:.1f}", status_code=303)
+
+
 @router.post("/matches/{match_id}/youtube/parts")
 def youtube_parts_save(match_id: int, request: Request, links: str = Form(""), db: Session = Depends(get_db)):
     """Enregistre plusieurs liens YouTube (une vidéo par période/partie) pour un même match, dans l'ordre.
@@ -218,7 +247,7 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
                   "Ouvrez « Coder le match » pour un rapport complet.")
     html, errors = generate_report(text, team_names=(a, b), categorie=category,
                                    meta={"competition": match.competition or "", "date": match.match_date or "",
-                                         "video_link": f"/matches/{match.id}#t=" if (match.video_path or match.video_url) else ""},
+                                         "video_link": video_link_prefix(db, match)},
                                    banner=banner, title=f"{a} – {b} · statistiques")
     summary = request.session.pop("stats_import", None) if "import" in request.query_params else None
     if isinstance(summary, dict):

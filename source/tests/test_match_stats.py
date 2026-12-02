@@ -415,3 +415,21 @@ def test_new_analysis_page_offers_stats_files_import():
     html = (Path(__file__).resolve().parents[1] / "templates" / "match_new.html").read_text(encoding="utf-8")
     panel = html.split('id="statsFilesPanel"', 1)[1]
     assert 'name="files" multiple' in panel and 'formaction="/stats/import/new"' in panel and "formnovalidate" in panel
+
+
+def test_video_links_open_the_right_youtube_part(client):
+    """P2-17 : « revoir à t » sur un match en plusieurs liens YouTube ouvre la bonne partie au bon instant."""
+    assert client.get("/matches/1/video/at?t=12", follow_redirects=False).headers["location"] == "/matches/1#t=12.0"
+    links = "https://youtu.be/AAAAAAAAAAA\nhttps://youtu.be/BBBBBBBBBBB\n"
+    client.post("/matches/3/youtube/parts", data={"links": links})
+    assert client.get("/matches/3/video/at?t=30", follow_redirects=False).status_code == 404   # partie 2 non calée
+    client.post("/api/matches/3/youtube/parts/1/duration", json={"duration_s": 600})
+    r = client.get("/matches/3/video/at?t=650", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "https://youtu.be/BBBBBBBBBBB?t=50s"
+    r = client.get("/matches/3/video/at?t=10", follow_redirects=False)
+    assert r.headers["location"] == "https://youtu.be/AAAAAAAAAAA?t=10s"
+    assert client.get("/matches/2/video/at?t=1").status_code == 404
+    body = {"events": [{"periode": 1, "chrono": "7:00", "equipe": "A", "joueur": "4", "type": "tir", "issue": "but",
+                        "video_s": "650"}], "equipes": ["Granville", "Nice"], "revision": 0}
+    assert client.post("/api/matches/3/codage", json=body).status_code == 200
+    assert 'href="/matches/3/video/at?t=650"' in client.get("/matches/3/statistiques").text
