@@ -145,10 +145,13 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
         text, category = coding.csv_text, coding.category
     else:
         from services.event_evidence import verified_events
-        rows = app_events_to_rows(verified_events(match.events))
+        bounds = _detected_period_bounds(db, match)
+        rows = app_events_to_rows(verified_events(match.events), period_bounds=bounds)
         text, category = rows_to_csv(rows), _default_category(match, None)
+        timing = (f"périodes reprises des {len(bounds)} fenêtres détectées au tableau (candidates), chrono approximé"
+                  if bounds else "chronologie approximée par tranches de 8 min de vidéo")
         banner = ("Aucun codage statistique pour ce match : rapport construit à partir des événements vérifiés "
-                  "de l'appli (chronologie approximée par tranches de 8 min, sans position des tirs). "
+                  f"de l'appli ({timing}, sans position des tirs). "
                   "Ouvrez « Coder le match » pour un rapport complet.")
     html, errors = generate_report(text, team_names=(a, b), categorie=category,
                                    meta={"competition": match.competition or "", "date": match.match_date or "",
@@ -189,6 +192,17 @@ def stats_csv(match_id: int, request: Request, db: Session = Depends(get_db)):
     text = coding.csv_text if coding else rows_to_csv([])
     return Response("﻿" + (text or ",".join(COLS) + "\n"), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="match_{match.id}_evenements.csv"'})
+
+
+def _detected_period_bounds(db: Session, match: Match) -> list[tuple[float, float]]:
+    """Fenêtres vidéo des périodes détectées par l'analyse (lecture du tableau), si complètes ; [] sinon."""
+    try:
+        from analysis_result_clean_v2 import _period_rows
+        from services.analysis_product import analysis_snapshot
+        from analytics.app_bridge import usable_period_bounds
+        return usable_period_bounds(_period_rows(analysis_snapshot(db, match)))
+    except Exception:  # analyse absente ou incomplète : découpage par défaut, signalé dans le bandeau
+        return []
 
 
 def _box_score(db: Session, match_id: int) -> MatchBoxScore | None:

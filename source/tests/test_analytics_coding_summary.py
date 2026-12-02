@@ -46,3 +46,20 @@ def test_summary_timeline_is_chronological_with_video_instants():
     t = coding_summary(csv_text)["timeline"]
     assert [(r["periode"], r["chrono"]) for r in t] == [(1, "07:30"), (2, "05:00")]
     assert t[0]["video_s"] == 95.0 and t[0]["situation"] == "" and t[1]["situation"] == "superiorite"
+
+
+def test_verified_events_use_detected_period_windows():
+    from types import SimpleNamespace as N
+    from analytics.app_bridge import app_events_to_rows, usable_period_bounds
+    ctx = N(perspective='for', phase_tag='auto')
+    ev = lambda s: N(event_type='goal', second=s, player=None, context_meta=ctx, note='')
+    bounds = usable_period_bounds([{'start': 0, 'end': 900}, {'start': 1000, 'end': 1900},
+                                   {'start': 2000, 'end': 2900}, {'start': 3000, 'end': 3900}])
+    assert bounds[3] == (3000.0, 3900.0)
+    rows = app_events_to_rows([ev(450), ev(1500), ev(3850), ev(1950)], period_bounds=bounds)
+    assert [r['periode'] for r in rows] == [1, 2, 4, 2]
+    assert rows[0]['chrono'] == '4:00' and rows[3]['chrono'] == '0:00'
+    # 8-min slicing would have put the last event of a 65-min video in P4 0:00 regardless
+    assert usable_period_bounds([{'start': 0, 'end': None}]) == []
+    assert usable_period_bounds([{'start': 0, 'end': 900}, {'start': 800, 'end': 1700}]) == []
+    assert usable_period_bounds([{'start': 0, 'end': 900}]) == []

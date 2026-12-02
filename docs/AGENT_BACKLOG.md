@@ -138,6 +138,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   statistique (totaux par équipe, colonnes absentes ≠ zéro) + écarts buts/exclusions avec le codage ; `#boxScoreSummary`
   sur la page résultat. Doublons de joueuse, buts > tirs, équipe inconnue = lignes rejetées et listées.
 
+- [x] **P1-7** Rapport statistique sans codage (événements vérifiés) : les périodes viennent des fenêtres détectées au tableau
+  quand elles sont complètes et ordonnées (`app_bridge.usable_period_bounds/_clock_from_bounds`,
+  `match_stats_routes._detected_period_bounds`) au lieu de tranches fixes de 8 min de vidéo (une vidéo de 65 min plaçait
+  tout en P4 0:00). Bandeau explicite sur la méthode ; repli sur 8 min sinon.
+
 ### P3 — nettoyage / optimisation
 
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes
