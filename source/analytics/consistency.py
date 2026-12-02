@@ -108,6 +108,15 @@ def checks(events, pool=None, names=None):
         if n > 1:
             issues.append(f"P{period} : {n} sprints codés (un seul sprint ouvre chaque période ; après un but la reprise "
                           f"se fait au centre) — doublon ou « sprint » utilisé pour une autre action, à vérifier.")
+    # 4f. Prolongation codée alors que le score n'était pas à égalité à la fin du temps réglementaire.
+    overtime = [e for e in events if isinstance(e['periode'], int) and e['periode'] > REGULAR_PERIODS]
+    if overtime:
+        regular_goals = Counter(e['equipe'] for e in events if e['type'] == 'tir' and e['issue'] == 'but'
+                                and isinstance(e['periode'], int) and e['periode'] <= REGULAR_PERIODS)
+        a, b = regular_goals.get('A', 0), regular_goals.get('B', 0)
+        if a != b:
+            issues.append(f"{len(overtime)} action(s) codée(s) en prolongation (1re : {_clock(overtime[0])}) alors que le "
+                          f"score codé du temps réglementaire est {a}–{b} (pas d'égalité) — but manquant ou période à vérifier.")
     # 5. Tirs localisés hors du bassin.
     if pool is not None:
         out = [e for e in events if e['type'] == 'tir' and e['x'] is not None and e['y'] is not None

@@ -95,3 +95,10 @@ def test_more_than_one_sprint_in_a_period_is_flagged():
     assert checks(rows) == []  # un sprint par période
     rows = _rows('1,0:00,A,3,sprint,,,,,,,\n1,3:10,B,4,sprint,,,,,,,\n')
     assert any('P1 : 2 sprints codés' in m for m in checks(rows))
+
+
+def test_overtime_without_regular_time_tie_is_flagged():
+    tied = _rows('1,3:00,A,3,tir,but,jeu_place,,,,,\n2,3:00,B,4,tir,but,jeu_place,,,,,\n5,1:00,A,3,tir,arret,jeu_place,,,,,\n')
+    assert checks(tied) == []
+    not_tied = _rows('1,3:00,A,3,tir,but,jeu_place,,,,,\n5,1:00,A,3,tir,arret,jeu_place,,,,,\n')
+    assert any('en prolongation' in m and '1–0' in m for m in checks(not_tied))
