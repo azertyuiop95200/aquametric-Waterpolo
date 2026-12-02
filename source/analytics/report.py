@@ -350,12 +350,12 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
 
     def poss_table(X):
         lab = dict(but='But', tir_rate='Tir sans but', perte='Perte', exclusion_obtenue='Exclusion obtenue',
-                   penalty_obtenu='Penalty obtenu', fin_30s='30 s écoulées', fin_periode='Fin de période')
+                   penalty_obtenu='Penalty obtenu', fin_30s='Temps de possession écoulé', fin_periode='Fin de période')
         n = X['possessions'] or 1
         return ('<table><thead><tr><th>Issue</th><th>Nb</th><th>%</th></tr></thead><tbody>'
                 + ''.join(f'<tr><td>{lab.get(k, k)}</td><td>{v}</td><td>{100*v/n:.0f} %</td></tr>' for k, v in X['issues_possession'].most_common())
                 + '</tbody></table>')
-    secs.append('<section id="possessions"><h2>Possessions et transitions</h2><p class="sub">Une possession = une ligne « possession » codée ; durée = écart avec la possession suivante.</p><div class="tiles">'
+    secs.append('<section id="possessions"><h2>Possessions et transitions</h2><p class="sub">Une possession = une ligne « possession » codée ; durée = écart avec la possession suivante (écarts de plus de 40 s exclus de la moyenne : possession suivante probablement non codée).</p><div class="tiles">'
                 + ''.join(f'<div class="tile"><div class="k">{E(X["nom"])} — possessions</div><div class="v">{X["possessions"]}</div></div>'
                           f'<div class="tile"><div class="k">{E(X["nom"])} — durée moyenne</div><div class="v">{f1(X["duree_possession_moy"]," s")}</div></div>'
                           f'<div class="tile"><div class="k">{E(X["nom"])} — tirs / possession</div><div class="v">{f1(X["tirs_par_possession"],"",2)}</div></div>'

@@ -30,3 +30,10 @@ def test_close_goals_share_uses_located_goals_only():
     text = ' '.join(insights(ev.compute(rows)))
     assert '1/1 buts localisés marqués à moins de 5 m (1 but(s) non localisé(s))' in text
     assert '1/2 buts' not in text
+
+
+def test_possession_clock_label_is_rule_neutral_and_duration_filter_disclosed():
+    from analytics.cli import generate_report
+    html, _ = generate_report(HEAD + '1,7:00,A,4,possession,fin_30s\n1,6:30,B,4,possession,but\n1,6:20,B,4,tir,but\n')
+    assert 'Temps de possession écoulé' in html and '30 s écoulées' not in html
+    assert 'plus de 40 s exclus de la moyenne' in html

@@ -143,7 +143,7 @@ const SIT={jeu_place:'Jeu placé',superiorite:'Supériorité 6c5',inferiorite:'I
 for(const[k,l]of Object.entries(SIT)){const b=document.createElement('button');b.textContent=l;b.dataset.k=k;b.onclick=()=>{st.sit=k;document.querySelectorAll('#sits button').forEach(x=>x.classList.toggle('on',x.dataset.k===k))};$('#sits').appendChild(b)}
 document.querySelector('#sits button').classList.add('on');
 const EV=[['Possession : but','possession:but','P'],['Possession : tir sans but','possession:tir_rate',''],['Possession : perte','possession:perte',''],
- ['Possession : exclusion obtenue','possession:exclusion_obtenue',''],['Possession : penalty obtenu','possession:penalty_obtenu',''],['Possession : 30 s','possession:fin_30s',''],
+ ['Possession : exclusion obtenue','possession:exclusion_obtenue',''],['Possession : penalty obtenu','possession:penalty_obtenu',''],['Possession : temps de possession écoulé','possession:fin_30s',''],
  ['Passe réussie →','passe:reussie','A'],['Passe ratée','passe:ratee','Z'],['Duel gagné','duel:gagne','D'],['Duel perdu','duel:perdu','X'],
  ['Relance gardienne réussie','relance:reussie','R'],['Relance ratée','relance:ratee',''],['Faute ordinaire','faute','O'],['Tir : but','tir:but','1'],['Tir : arrêt','tir:arret','2'],['Tir : hors cadre','tir:hors_cadre','3'],['Tir : contré','tir:contre','4'],['Tir : poteau','tir:poteau','5'],
  ['Exclusion (fautive)','exclusion','E'],['Penalty concédé','penalty_concede',''],['Perte de balle','perte','L'],['Interception','interception','I'],['Contre (défense)','contre','C'],['Sprint gagné','sprint',''],['Temps mort','temps_mort',''],['Entrée','entree',''],['Sortie','sortie','']];
