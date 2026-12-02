@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% block content %}
+<link rel="stylesheet" href="/static/tracking3d.css?v=1">
+<section class="page-head">
+  <div>
+    <span class="eyebrow">TRACKING 3D · CALIBRATION</span>
+    <h1>{{ job.title }}</h1>
+    <p>{{ job.width }}×{{ job.height }} · {{ '%.2f'|format(job.fps) }} images/s · {{ '%.0f'|format(job.duration_s) }} s. Choisis un repère dans la liste, puis clique dessus dans l'image. Il en faut au moins 4 (6 à 10 recommandés), répartis sur le bord proche <em>et</em> le bord opposé.</p>
+  </div>
+  <a class="btn" href="/tracking-3d">← Mes analyses</a>
+</section>
+
+<div id="t3d-calib" class="t3d-calib" data-job="{{ job.id }}" data-w="{{ job.width }}" data-h="{{ job.height }}"
+     data-calib='{{ (calib or {})|tojson }}'>
+  <section class="panel t3d-calib-stage">
+    <div class="t3d-imgwrap"><img id="t3d-frame" src="/tracking-3d/jobs/{{ job.id }}/files/frame.jpg" alt="Image de la vidéo à calibrer"><canvas id="t3d-overlay"></canvas></div>
+    <p class="muted t3d-note">Repère : origine = coin du terrain le plus proche de la caméra, <b>à gauche de l'image</b> ; X vers la droite le long du bord proche ; Y vers le bord opposé.</p>
+  </section>
+  <section class="panel t3d-calib-side">
+    <div class="t3d-row">
+      <label>Bassin <select id="t3d-pool"><option value="25x20">25 × 20 m (féminines)</option><option value="30x20">30 × 20 m (masculins)</option><option value="custom">Autre…</option></select></label>
+      <label class="t3d-custom" hidden>Longueur (m) <input id="t3d-L" type="number" min="10" max="40" step="0.5" value="25"></label>
+      <label class="t3d-custom" hidden>Largeur (m) <input id="t3d-W" type="number" min="8" max="30" step="0.5" value="20"></label>
+    </div>
+    <ol id="t3d-points" class="t3d-points"></ol>
+    <div class="t3d-actions"><button class="btn" type="button" id="t3d-undo">Effacer le repère choisi</button><button class="btn primary" type="button" id="t3d-check">Vérifier la calibration</button></div>
+    <p id="t3d-calib-status" role="status" aria-live="polite" class="t3d-msg"></p>
+
+    <form id="t3d-start" class="t3d-start" hidden>
+      <h2>Analyse</h2>
+      <div class="t3d-row">
+        <label>Début (s) <input id="t3d-s" type="number" min="0" step="1" value="0"></label>
+        <label>Fin (s) <input id="t3d-e" type="number" min="1" step="1" value="{{ [job.duration_s, max_segment]|min|int }}"></label>
+      </div>
+      {% if max_segment < 900 %}<p class="muted t3d-note">Segment limité à {{ max_segment|int }} s sur l'hébergement gratuit. Un quart-temps complet s'analyse avec la version locale.</p>{% endif %}
+      <div class="t3d-row">
+        <label>Équipe A <input id="t3d-an" maxlength="40" value="Blancs"></label>
+        <label>Bonnets <select id="t3d-ac">{% for k, v in colors.items() %}<option value="{{ k }}" {% if k == 'blanc' %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+      </div>
+      <div class="t3d-row">
+        <label>Équipe B <input id="t3d-bn" maxlength="40" value="Bleus"></label>
+        <label>Bonnets <select id="t3d-bc">{% for k, v in colors.items() %}<option value="{{ k }}" {% if k == 'bleu' %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+      </div>
+      <label>But défendu par l'équipe A au début du segment <select id="t3d-side"><option value="left">But de gauche (sur l'image)</option><option value="right">But de droite</option></select></label>
+      <label class="t3d-check"><input type="checkbox" id="t3d-ocr" checked> Lire les numéros de bonnet</label>
+      <label class="t3d-check"><input type="checkbox" id="t3d-ov" checked> Produire la vidéo annotée</label>
+      <p class="muted t3d-note">Gardiennes : bonnets rouges, détectés automatiquement. Ballon : jaune.</p>
+      <button class="btn primary" type="submit">Lancer l'analyse</button>
+    </form>
+    <div id="t3d-progress" class="t3d-progress" hidden><div class="t3d-bar"><span id="t3d-bar"></span></div><p id="t3d-pmsg" role="status" aria-live="polite"></p></div>
+  </section>
+</div>
+<script defer src="/static/tracking3d.js?v=1"></script>
+{% endblock %}

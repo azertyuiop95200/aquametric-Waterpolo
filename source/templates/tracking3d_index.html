@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% block content %}
+<link rel="stylesheet" href="/static/tracking3d.css?v=1">
+<section class="page-head t3d-hero">
+  <div>
+    <span class="eyebrow">VIDÉO · TRACKING 3D</span>
+    <h1>Tracking des joueuses et du ballon</h1>
+    <p>Positions en mètres, temps de présence, numéros de bonnet, possession, passes et tirs, avec la trajectoire 3D du ballon, à partir d'une vidéo filmée par une caméra fixe.</p>
+  </div>
+  <a class="btn" href="/tracking-3d/demo">Voir la démo 3D</a>
+</section>
+
+<section class="panel">
+  <div class="section-head"><div><span class="eyebrow">MÉTHODE</span><h2>Trois étapes</h2></div></div>
+  <ol class="t3d-steps">
+    <li><b>Téléverser</b> une vidéo prise d'un point fixe (tribune), où l'on voit le bassin.</li>
+    <li><b>Calibrer</b> : cliquer au moins 6 repères connus du terrain (coins, lignes 2 m / 5 m / 6 m, poteaux) sur une image.</li>
+    <li><b>Analyser</b> un segment{% if max_segment < 900 %} (jusqu'à {{ max_segment|int }} s sur l'hébergement gratuit){% endif %} : rapport, cartes de chaleur, reconstitution 3D et vidéo annotée.</li>
+  </ol>
+  <p class="muted t3d-note">Fiabilité mesurée sur vidéo synthétique avec vérité terrain : position des joueuses à environ 0,3 m près, ballon en vol à environ 0,12 m près, vitesse de lancer à environ 1,3 km/h près. Sur une vraie vidéo, les couleurs de bonnets et la résolution comptent : les numéros ne sont lisibles qu'à partir d'environ 7 px de rayon de bonnet (1080p ou plan serré). Les résultats restent des mesures à vérifier.</p>
+</section>
+
+{% if user %}
+<section class="panel">
+  <div class="section-head"><div><span class="eyebrow">NOUVELLE ANALYSE</span><h2>Téléverser une vidéo</h2></div></div>
+  <form class="t3d-upload" method="post" action="/tracking-3d/upload" enctype="multipart/form-data">
+    <label>Titre <input name="title" maxlength="200" placeholder="Granville – Lille, 1er quart-temps"></label>
+    <label>Vidéo (mp4, mov, webm, mkv, avi · max {{ max_mb }} Mo) <input name="video" type="file" accept="video/*" required></label>
+    <button class="btn primary" type="submit">Téléverser et calibrer</button>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="section-head"><div><span class="eyebrow">MES ANALYSES</span><h2>Historique</h2></div></div>
+  {% if jobs %}
+  <div class="t3d-scroll"><table class="t3d-table">
+    <thead><tr><th>Vidéo</th><th>Statut</th><th class="num">Durée</th><th>Créée le</th><th></th></tr></thead>
+    <tbody>
+    {% for j in jobs %}
+      <tr>
+        <td>{{ j.title }}</td>
+        <td><span class="t3d-status t3d-{{ j.status }}">{{ {'uploaded':'à calibrer','calibrated':'calibrée','queued':'en attente','running':'en cours','done':'terminée','error':'erreur'}.get(j.status, j.status) }}</span>{% if j.status in ['queued','running'] %} {{ j.progress }} %{% endif %}</td>
+        <td class="num">{{ '%.0f'|format(j.duration_s) }} s</td>
+        <td>{{ j.created_at.strftime('%d/%m/%Y %H:%M') if j.created_at else '' }}</td>
+        <td><a class="mini-link" href="/tracking-3d/jobs/{{ j.id }}{% if j.status in ['uploaded','calibrated','error'] %}/calibrate{% endif %}">Ouvrir →</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <p class="muted">Aucune analyse pour l'instant.</p>
+  {% endif %}
+  {% if web_demo_mode %}<p class="muted t3d-note">Hébergement de démonstration : les vidéos et résultats sont temporaires et peuvent disparaître au redémarrage du serveur.</p>{% endif %}
+</section>
+{% else %}
+<section class="panel"><p>Connecte-toi pour téléverser une vidéo et lancer une analyse. <a class="btn small" href="/login">Connexion</a></p></section>
+{% endif %}
+{% endblock %}

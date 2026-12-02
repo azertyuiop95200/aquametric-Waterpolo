@@ -47,6 +47,21 @@ Validation: 326 Python tests passed, including new session CRUD, ownership, time
 concurrent-update, export and template rendering tests. JavaScript syntax checked. Visual
 browser verification was blocked by the browser environment's localhost restriction.
 
+## Tracking 3D (v1, décembre 2026)
+
+Nouveau module **Tracking 3D** (`/tracking-3d`, démo publique `/tracking-3d/demo`) pour une vidéo filmée par une caméra fixe :
+
+- calibration du bassin dans le navigateur (6 à 10 repères cliqués → modèle caméra complet, erreur de reprojection affichée et grille de contrôle superposée) ;
+- détection des bonnets (deux équipes + gardiennes rouges) et du ballon, suivi multi-joueuses en mètres (Kalman + association hongroise, recollage des fragments, coupure aux échanges d'identité) ;
+- lecture des numéros de bonnet (Tesseract, vote temporel, aucun numéro attribué deux fois au même instant) ;
+- temps de présence (entrées/sorties, remplacements, exclusions), distance, vitesses, sprints, zones, possession ;
+- ballon : possession, reconstruction 3D balistique des passes et tirs (hauteur, distance, vitesse de lancer, cadré), classement passe / perte / tir ;
+- rapport : indicateurs, événements cliquables, visionneuse 3D sans dépendance externe, cartes de chaleur, vidéo annotée H.264, CSV / JSON.
+
+Code : `source/tracking3d/` (moteur), `source/tracking3d_routes.py` (web), tests `source/tests/test_tracking3d_v1.py`.
+Validation sur vidéo synthétique avec vérité terrain : position ≈ 0,3 m, ballon en vol ≈ 0,12 m (hauteur ≈ 3 cm), vitesse de lancer ≈ 1,3 km/h, 20/20 événements bien classés en plan large ; numéros lisibles seulement à partir d'environ 7 px de rayon de bonnet (1080p / plan serré).
+Limites : caméra fixe requise (suivi de caméra mobile expérimental), couleurs de bonnets à choisir, échanges d'identité non corrigés sans numéros lisibles. Sur l'hébergement gratuit, le segment analysé est limité à 90 s (`TRACKING3D_MAX_SEGMENT_S`) et les résultats sont temporaires.
+
 ## Data and privacy model
 
 - User-created clubs, teams, matches, uploads, generated evidence and match-derived evaluations are private to their owner.
