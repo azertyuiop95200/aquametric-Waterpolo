@@ -196,9 +196,15 @@ def insights(S, spatial=None):
     for T in 'AB':
         X = S['equipes'][T]
         if X['buts_periode']:
-            p, g = max(X['buts_periode'].items(), key=lambda kv: kv[1])
-            if g:
-                out.append(f"Meilleure période de {E(X['nom'])} : P{p} ({g} buts) ; plus longue série : {S['meilleure_serie'][T]} buts consécutifs.")
+            g = max(X['buts_periode'].values())
+            best = [p for p, v in sorted(X['buts_periode'].items()) if v == g]
+            if g and len(best) < len(X['buts_periode']):
+                which = (f"P{best[0]} ({g} but{'s' if g > 1 else ''})" if len(best) == 1 else
+                         f"{', '.join(f'P{p}' for p in best[:-1])} et P{best[-1]} à égalité ({g} but{'s' if g > 1 else ''} chacune)")
+                out.append(f"Meilleure période de {E(X['nom'])} : {which} ; plus longue série : {S['meilleure_serie'][T]} buts consécutifs.")
+            elif g and len(best) > 1:
+                out.append(f"{E(X['nom'])} marque autant dans chaque période ({g} but{'s' if g > 1 else ''}) ; "
+                           f"plus longue série : {S['meilleure_serie'][T]} buts consécutifs.")
     for T in 'AB':
         X = S['equipes'][T]
         pz, c, tr = X.get('passes', {}), X.get('choix_tir', {}), X.get('transitions', {})

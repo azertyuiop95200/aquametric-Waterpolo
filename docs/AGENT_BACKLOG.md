@@ -104,6 +104,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   obtenus et fautes personnelles sous-comptés) ; plus de 2 temps morts par équipe en temps réglementaire (prolongations
   exclues ; mention « sauf règlement local »). Signalés seulement (`analytics/consistency.py`).
 
+- [x] **P1-10** Constats du rapport (`report.insights`) : « meilleure période » ne choisit plus arbitrairement la 1re en cas
+  d'égalité (toutes les périodes ex æquo nommées ; aucune « meilleure » période si une seule période ou toutes égales).
+
 ### P2 — exhaustivité
 
 - [x] **P2-1** Fusion multi-fichiers de stats : doublons exacts normalisés ignorés ; recouvrements partiels entre fichiers
