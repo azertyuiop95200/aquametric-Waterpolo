@@ -572,7 +572,8 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
         )
         archive.writestr(
             f"{root}/04_sequences/auto_candidates.csv",
-            _csv_text(["id", "second", "event_type", "confidence", "confidence_label", "summary", "source"], snapshot["automatic"]["candidates"]),
+            _csv_text(["id", "second", "event_type", "confidence", "confidence_label", "summary", "source"]
+                      + (["partie"] if snapshot.get("youtube_capture_parts") else []), snapshot["automatic"]["candidates"]),
         )
         archive.writestr(
             f"{root}/04_sequences/tactical_sequences.json",

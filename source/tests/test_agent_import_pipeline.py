@@ -473,3 +473,7 @@ def test_result_page_labels_aggregated_part_candidates():
     assert "Partie YouTube 2 (instant dans la chronologie du match)" in page
     assert f'href="/matches/{match_id}/video/at?t=930.0">revoir</a>' in page
     assert "parties 1 non capturées" in page
+    import io, zipfile
+    z = zipfile.ZipFile(io.BytesIO(client.get(f"/matches/{match_id}/analysis/export.zip").content))
+    csv_text = z.read(next(n for n in z.namelist() if n.endswith("04_sequences/auto_candidates.csv"))).decode("utf-8-sig")
+    assert csv_text.splitlines()[0].endswith(",partie") and "930.0" in csv_text and csv_text.splitlines()[1].endswith(",2")
