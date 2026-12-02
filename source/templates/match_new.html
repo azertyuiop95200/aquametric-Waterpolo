@@ -111,6 +111,17 @@
       </div>
       </div>
     </section>
+
+    <section class="analysis-mode" id="statsFilesPanel" style="display:block">
+      <h3>📊 Fichier(s) de statistiques, sans vidéo</h3>
+      <p class="mode-note">Feuille d’événements (CSV ou Excel .xlsx, un ou plusieurs fichiers : un par période, exports d’un autre outil…) ou feuille de totaux par joueuse. Le match est créé et le rapport statistique complet est calculé ; les lignes invalides sont rejetées et listées, rien n’est inventé.</p>
+      <label>Fichier(s) de stats
+        <input id="statsFilesInput" type="file" name="files" multiple accept=".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+      </label>
+      <div class="actions compact">
+        <button class="btn secondary" type="submit" id="statsFilesSubmit" formaction="/stats/import/new" formenctype="multipart/form-data" formnovalidate>Créer le match depuis les statistiques</button>
+      </div>
+    </section>
   </form>
 </div>
 <script defer src="/static/analysis-input-mobile.js"></script>

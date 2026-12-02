@@ -427,3 +427,48 @@ async def coding_import(
                 "conflits": conflicts[:50],
                 "revision": coding.revision}
     return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)
+
+
+@router.post("/stats/import/new")
+async def create_match_from_stats_files(
+    request: Request,
+    files: list[UploadFile] = File(None),
+    team_id: int | None = Form(None),
+    team_name: str = Form(""),
+    category: str = Form(""),
+    opponent: str = Form(""),
+    competition: str = Form(""),
+    match_date: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    """Nouvelle analyse depuis un ou plusieurs fichiers de stats (CSV/Excel), sans vidéo.
+
+    Crée le match puis importe les fichiers comme ``/matches/{id}/codage/import`` ; si l'import échoue
+    (aucune ligne valide, format refusé), le match créé est supprimé pour ne pas laisser de dossier vide.
+    """
+    from premium_ingest_routes import _clean, _resolve_team, _user
+    user = _user(request, db)
+    if not opponent.strip():
+        raise HTTPException(400, detail="Adversaire requis.")
+    if not [f for f in (files or []) if f is not None and (f.filename or "")]:
+        raise HTTPException(400, detail="Sélectionne au moins un fichier de statistiques (CSV ou Excel).")
+    team = _resolve_team(db, user, team_id, team_name, category)
+    match = Match(owner_id=user.id, team_id=team.id, opponent=_clean(opponent), competition=_clean(competition),
+                  match_date=_clean(match_date, 32), video_source="none", video_url="", video_path="",
+                  status="created_no_video")
+    db.add(match)
+    db.commit()
+    db.refresh(match)
+    categorie = "hommes" if (getattr(team, "category", "") or "").strip().lower() == "men" else "femmes"
+    try:
+        return await coding_import(match.id, request, files=files, mode="remplacer", equipe_a="", equipe_b="",
+                                   categorie=categorie, db=db)
+    except HTTPException:
+        db.rollback()
+        for model in (MatchStatCoding, MatchBoxScore):
+            row = db.scalar(select(model).where(model.match_id == match.id))
+            if row:
+                db.delete(row)
+        db.delete(db.get(Match, match.id))
+        db.commit()
+        raise

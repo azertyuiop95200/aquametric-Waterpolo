@@ -390,3 +390,28 @@ def test_several_youtube_links_for_one_match(client):
     # La durée relevée est conservée quand la liste est réenregistrée.
     client.post("/matches/3/youtube/parts", data={"links": links + "https://youtu.be/CCCCCCCCCCC"})
     assert client.post("/api/matches/3/youtube/parts/2/duration", json={"duration_s": 600}).json()["offsets"] == [0.0, 1500.5, 2100.5]
+
+
+def test_new_analysis_from_stats_files_only(client):
+    """P0-8 : nouvelle analyse depuis un ou plusieurs fichiers de stats, sans vidéo."""
+    files = [("files", ("p1.csv", P1_CSV.encode(), "text/csv")), ("files", ("p2.csv", P2_CSV.encode(), "text/csv"))]
+    form = {"team_id": "1", "opponent": "Toulouse", "competition": "Coupe"}
+    r = client.post("/stats/import/new", files=files, data=form, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].endswith("/statistiques?import=1")
+    match_id = int(r.headers["location"].split("/")[2])
+    rep = client.get(r.headers["location"])
+    assert rep.status_code == 200 and "1 – 1" in rep.text
+    assert len(client.get(f"/api/matches/{match_id}/codage").json()["events"]) == 2
+    # Aucun événement valide : refus et aucun match vide laissé derrière.
+    bad = [("files", ("x.csv", b"foo,bar\n1,2\n", "text/csv"))]
+    assert client.post("/stats/import/new", files=bad, data=form).status_code == 400
+    assert client.get(f"/matches/{match_id + 1}/codage").status_code == 404
+    assert client.post("/stats/import/new", data=form).status_code == 400
+    assert client.post("/stats/import/new", files=files, data={"team_id": "1", "opponent": " "}).status_code == 400
+
+
+def test_new_analysis_page_offers_stats_files_import():
+    from pathlib import Path
+    html = (Path(__file__).resolve().parents[1] / "templates" / "match_new.html").read_text(encoding="utf-8")
+    panel = html.split('id="statsFilesPanel"', 1)[1]
+    assert 'name="files" multiple' in panel and 'formaction="/stats/import/new"' in panel and "formnovalidate" in panel
