@@ -1,14 +1,10 @@
 import time, httpx, re
 UA = "Allenwise/1.0 (+water-polo statistics)"
 c = httpx.Client(timeout=25, follow_redirects=True, headers={"User-Agent": UA})
-for u in ["https://ffn.extranat.fr/webffn/wp_buteur.php?idact=wp", "https://ffn.extranat.fr/webffn/wp_stat.php?idact=wp", "https://ffn.extranat.fr/webffn/wp_calendar.php?idact=wp"]:
+for u in ["https://www.extranat.fr/waterpolo/cgi-bin/wp_buteur.php", "https://www.extranat.fr/waterpolo/cgi-bin/wp_stat.php"]:
     time.sleep(2)
-    h = c.get(u).text
-    i = h.find("Nous travaillons")
-    seg = h[max(0, h.find('id="content"') if 'id="content"' in h else i-3000):i+200]
-    print("===", u, len(h))
-    print("  SCRIPTS", re.findall(r'<script[^>]*src="([^"]+)"', h)[:15])
-    print("  IFRAMES", re.findall(r'<iframe[^>]*src="([^"]+)"', h))
-    print("  SELECTS", [re.sub(r"\s+"," ",s)[:400] for s in re.findall(r"<select.*?</select>", h, flags=re.S)][:5])
-    print("  INLINE", [re.sub(r"\s+"," ",s)[:500] for s in re.findall(r"<script(?![^>]*src)[^>]*>(.*?)</script>", h, flags=re.S) if "ajax" in s.lower() or "fetch" in s.lower() or ".php" in s][:5])
-    print("  NEAR", re.sub(r"\s+", " ", seg)[-1500:])
+    r = c.get(u); h = r.text
+    print("===", r.status_code, len(h), u)
+    print("  FORMS", [re.sub(r"\s+"," ",f)[:2500] for f in re.findall(r"<form.*?</form>", h, flags=re.S)][:3])
+    print("  LINKS", sorted(set(re.findall(r'href="([^"]+)"', h)))[:50])
+    print("  TEXT", re.sub(r"\s+", " ", re.sub("<[^>]+>", " | ", re.sub(r"<(script|style).*?</\1>", "", h, flags=re.S))))[:2500])
