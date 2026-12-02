@@ -150,7 +150,8 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
                   "de l'appli (chronologie approximée par tranches de 8 min, sans position des tirs). "
                   "Ouvrez « Coder le match » pour un rapport complet.")
     html, errors = generate_report(text, team_names=(a, b), categorie=category,
-                                   meta={"competition": match.competition or "", "date": match.match_date or ""},
+                                   meta={"competition": match.competition or "", "date": match.match_date or "",
+                                         "video_link": f"/matches/{match.id}#t=" if (match.video_path or match.video_url) else ""},
                                    banner=banner, title=f"{a} – {b} · statistiques")
     summary = request.session.pop("stats_import", None) if "import" in request.query_params else None
     if isinstance(summary, dict):

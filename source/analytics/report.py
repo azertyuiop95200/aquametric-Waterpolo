@@ -123,6 +123,27 @@ def score_timeline_svg(S, w=720, h=180):
     return ''.join(out)
 
 
+def goals_table(S, video_link=None):
+    """Liste des buts (instant, buteuse, passeuse, situation, score) avec lien vers l'instant vidéo codé."""
+    tl = S['timeline']
+    if not tl:
+        return ''
+    link = str(video_link or '')
+    rows = []
+    for g in tl:
+        c = int(g.get('chrono') or 0)
+        vs = g.get('video_s')
+        play = (f'<a href="{E(link)}{vs:.0f}" title="Revoir à {vs:.0f} s">▶ {int(vs) // 60}:{int(vs) % 60:02d}</a>'
+                if link and vs is not None else '–')
+        rows.append(f'<tr><td>P{g["periode"]} {c // 60:02d}:{c % 60:02d}</td>'
+                    f'<td><span class="chip" style="background:var(--{g["equipe"]})"></span>{E(S["noms"][g["equipe"]])}</td>'
+                    f'<td>#{E(g["joueur"] or "?")}</td><td>{("#" + E(g["passeuse"])) if g.get("passeuse") else "–"}</td>'
+                    f'<td>{E(SITUATION_LABEL.get(g["situation"], g["situation"]))}</td><td><b>{g["A"]}–{g["B"]}</b></td><td>{play}</td></tr>')
+    return ('<h3 id="listeButs">Liste des buts</h3><div style="overflow-x:auto"><table><thead><tr><th>Instant</th><th>Équipe</th>'
+            '<th>Buteuse</th><th>Passe déc.</th><th>Situation</th><th>Score</th><th>Vidéo</th></tr></thead><tbody>'
+            + ''.join(rows) + '</tbody></table></div>')
+
+
 def cmp_row(label, a, b, fmt=lambda v: f'{v:g}', higher_better=True):
     av, bv = a or 0, b or 0
     m = max(av, bv, 1e-9)
@@ -226,7 +247,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     per = ''.join(f'<th>P{p}</th>' for p in S['periodes'])
     tr = lambda X: f'<tr><td>{E(X["nom"])}</td>' + ''.join(f'<td>{X["buts_periode"].get(p, 0)}</td>' for p in S['periodes']) + f'<td><b>{X["buts"]}</b></td></tr>'
     secs.append(f'<section id="score"><h2>Évolution du score</h2><p class="sub">Survoler un point pour la buteuse et la situation.</p>'
-                f'{score_timeline_svg(S)}<table><thead><tr><th>Équipe</th>{per}<th>Total</th></tr></thead><tbody>{tr(A)}{tr(B)}</tbody></table></section>')
+                f'{score_timeline_svg(S)}<table><thead><tr><th>Équipe</th>{per}<th>Total</th></tr></thead><tbody>{tr(A)}{tr(B)}</tbody></table>'
+                f'{goals_table(S, meta.get("video_link"))}</section>')
 
     def per_table(X):
         pp = X['par_periode']

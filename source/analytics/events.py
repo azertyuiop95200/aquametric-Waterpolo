@@ -239,7 +239,8 @@ def compute(events, pool=None, team_names=None):
     sc = {'A': 0, 'B': 0}
     for g in goals:
         sc[g['equipe']] += 1
-        S['timeline'].append(dict(t=g['t'], periode=g['periode'], equipe=g['equipe'], joueur=g['joueur'], A=sc['A'], B=sc['B'], situation=g['situation']))
+        S['timeline'].append(dict(t=g['t'], periode=g['periode'], chrono=g['chrono'], equipe=g['equipe'], joueur=g['joueur'],
+                                  passeuse=g['joueur2'], video_s=g['video_s'], A=sc['A'], B=sc['B'], situation=g['situation']))
     best = {'A': 0, 'B': 0}; run, cur = 0, None
     for g in goals:
         run = run + 1 if g['equipe'] == cur else 1; cur = g['equipe']

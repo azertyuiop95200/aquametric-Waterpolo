@@ -45,3 +45,11 @@ def test_report_and_summary_show_checks():
     assert 'id="coherence"' in html and 'Bonnet #15' in html and 'F. perso' in html
     summary = coding_summary(csv, names={'A': 'Nice', 'B': 'Lille'})
     assert any('Bonnet #15 (Nice)' in m for m in summary['coherence'])
+
+
+def test_goals_table_lists_scorer_assist_and_video_link():
+    csv = HEAD + '1,7:00,A,5,tir,but,superiorite,,,9,125,\n1,6:00,B,3,tir,but,,,,,,\n'
+    html, _ = generate_report(csv, team_names=('Nice', 'Lille'), meta={'video_link': '/matches/4#t='})
+    assert 'id="listeButs"' in html and 'href="/matches/4#t=125"' in html and '#9' in html and '1–1' in html
+    plain, _ = generate_report(csv, team_names=('Nice', 'Lille'))
+    assert 'id="listeButs"' in plain and '#t=' not in plain

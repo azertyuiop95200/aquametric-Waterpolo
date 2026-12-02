@@ -129,6 +129,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   bassin ; colonne « F. perso » (⛔ à 3) ; affichés dans le rapport stats (`#coherence`), la page résultat et le portable
   (`#codingCoherence`). Signalés seulement, jamais corrigés.
 
+- [x] **P2-13** Rapport statistique : « Liste des buts » (`report.goals_table`, `#listeButs`) — instant, buteuse, passeuse,
+  situation, score cumulé et lien ▶ vers l'instant vidéo codé (`meta.video_link` = `/matches/{id}#t=`).
+
 ### P3 — nettoyage / optimisation
 
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes
