@@ -21,7 +21,7 @@
   setTimeout(refreshKnowledgeLinks,0);
   document.querySelectorAll('a[href^="http"]').forEach(a=>{
     const text=(a.textContent||'').trim();
-    if((text===a.href||text.length>62)&&!a.classList.contains('btn')){a.textContent=`${hostLabel(a.href)} ↗`;a.title=a.href;a.classList.add('aq-source-link')}
+    if((text===a.href||text.length>62)&&!a.classList.contains('btn')&&!a.classList.contains('source-row')&&!a.children.length){a.textContent=`${hostLabel(a.href)} ↗`;a.title=a.href;a.classList.add('aq-source-link')}
     if(a.target==='_blank') a.rel='noopener noreferrer';
   });
   document.querySelectorAll('iframe').forEach(el=>{if(!el.loading)el.loading='lazy'});

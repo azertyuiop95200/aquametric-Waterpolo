@@ -83,8 +83,8 @@ def test_match_sheet_periods_players_and_duplicate_names():
     assert sheet["start_text"] == "2026-11-21 20:00"
     assert sheet["home_periods"] == [4, 8, 6, 4] and sheet["home_score"] == 22 and sheet["away_score"] == 11
     names = [p["player_name"] for p in sheet["players"]]
-    assert "Maëlle HEQUIN" in names
-    lapina = next(p for p in sheet["players"] if p["player_name"] == "Veronika LAPINA")
+    assert "Maëlle Hequin" in names
+    lapina = next(p for p in sheet["players"] if p["player_name"] == "Veronika Lapina")
     assert lapina["goals"] == 6 and lapina["penalty_goals"] == 1 and lapina["exclusions"] == 1 and lapina["cap_number"] == 7
     assert sheet["players"][-1]["side"] == 1
     assert "Jean DUPONT" in sheet["referees"]
@@ -136,7 +136,7 @@ def test_refresh_writes_standings_fixtures_scorers_and_replaces_placeholders():
     assert (played.home_score, played.away_score, played.status) == (22, 11, "finished")
     assert fixtures["ffn-wp-145313789"].status == "scheduled"
     scorers = db.scalars(select(OfficialScorerStanding).order_by(OfficialScorerStanding.position)).all()
-    assert scorers[0].player_name == "Veronika LAPINA" and scorers[0].goals == 6 and scorers[0].penalties == 1
+    assert scorers[0].player_name == "Veronika Lapina" and scorers[0].goals == 6 and scorers[0].penalties == 1
     metrics = {(t.team_name, t.metric): t.value for t in db.scalars(select(OfficialTeamStat)).all()}
     assert metrics[("Granville Waterpolo", "G")] == 9
     assert metrics[("Granville Waterpolo", "EX20")] == 3
@@ -178,3 +178,14 @@ def test_rosters_are_confirmed_from_match_sheets():
     choisy = db.scalar(select(ScoutingTeam).where(ScoutingTeam.name.like("Sporting%")))
     assert choisy is not None and choisy.roster_status == "current_confirmed_official_sheets"
     assert ffn.display_name("Morgane LE BERRE") == "Morgane Le Berre"
+
+
+def test_link_words_removed_and_div_standings_fallback():
+    html = """<table><tr><th>Name</th><th>Team</th><th>Value</th></tr>
+    <tr><td><a>Look</a> Verica BAKOC</td><td>Cercle des Nageurs de Marseille</td><td>51</td></tr></table>"""
+    assert ffn.parse_scorer_tables(html)[0][0]["player_name"] == "Verica Bakoc"
+    divs = """<div class="rank"><div>1</div><div>CERCLE DES NAGEURS DE MARSEILLE</div><div>27</div><div>9</div><div>9</div><div>0</div><div>280</div><div>47</div><div>233</div>
+    <div>2</div><div>LILLE UC MÉTROPOLE WATER-POLO</div><div>18</div><div>6</div><div>6</div><div>0</div><div>120</div><div>42</div><div>78</div></div>"""
+    rows = ffn.parse_standings(divs)
+    assert [r["team_name"] for r in rows] == ["Cercle des Nageurs de Marseille", "Lille UC Métropole Water-Polo"]
+    assert rows[1]["goal_diff"] == 78

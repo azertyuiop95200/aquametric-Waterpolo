@@ -7,7 +7,7 @@
 <section class="panel"><div class="section-head"><div><span class="eyebrow">COMPÉTITIONS</span><h2>Calendrier · Classements & statistiques officielles</h2></div><a href="/competitions">Classements & statistiques</a></div><p class="muted">Chaque championnat dispose ci-dessous de son calendrier complet et de son classement lorsqu’il est disponible dans les données officielles.</p></section>
 
 {% if fixtures %}
-{% for competition, rows in fixtures|groupby('competition') %}
+{% for competition, comp_rows in fixtures|groupby('competition') %}{% for season_label, rows in comp_rows|groupby('season')|reverse %}
 <section class="panel championship-panel" data-competition="{{competition|e}}">
   <div class="section-head">
     <div><span class="eyebrow">{{rows[0].season or '—'}}{% if rows[0].category %} · {{ 'Féminin' if rows[0].category == 'Women' else ('Masculin' if rows[0].category == 'Men' else rows[0].category) }}{% endif %}</span><h2>{{competition or 'Compétition non précisée'}}</h2></div>
@@ -24,7 +24,7 @@
     </div>
   </div>
 </section>
-{% endfor %}
+{% endfor %}{% endfor %}
 {% else %}
 <section class="panel empty-state"><b>Aucun calendrier officiel en mémoire pour l’instant</b><p>La page reste disponible et affichera les matchs officiels dès que la prochaine mise à jour sera terminée (quelques minutes après le démarrage du site).</p></section>
 {% endif %}

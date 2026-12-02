@@ -29,7 +29,7 @@ USER_AGENT = "Allenwise/1.0 (+water-polo statistics; contact via site)"
 REQUEST_TIMEOUT = float(os.getenv("FFN_HTTP_TIMEOUT", "15"))
 MAX_SHEETS_PER_RUN = int(os.getenv("FFN_MAX_SHEETS_PER_RUN", "80"))
 MAX_CALENDAR_PAGES = int(os.getenv("FFN_MAX_CALENDAR_PAGES", "40"))
-POLITE_DELAY = float(os.getenv("FFN_POLITE_DELAY", "0.4"))
+POLITE_DELAY = float(os.getenv("FFN_POLITE_DELAY", "1.0"))
 
 # (tournament id, competition label used across Allenwise, season)
 DEFAULT_TOURNAMENTS = [
@@ -89,8 +89,12 @@ def _norm(value: str) -> str:
     return " ".join(value.split())
 
 
+LEADING_LINK = re.compile(r"^(?:look|voir|ver|veure|see)\s+", re.I)
+
+
 def clean_text(value: str) -> str:
     value = " ".join((value or "").replace("\xa0", " ").split())
+    value = LEADING_LINK.sub("", value)
     # Logo alt text often duplicates the name: "Sophie LIAGRESophie LIAGRE".
     half = len(value) // 2
     if len(value) >= 6 and len(value) % 2 == 0 and value[:half] == value[half:]:
@@ -217,7 +221,33 @@ def parse_standings(html: str) -> list[dict]:
         if len(found) >= 2:
             rows.extend(found)
             break
-    return rows
+    return rows or _standings_from_tokens(soup)
+
+
+def _standings_from_tokens(soup) -> list[dict]:
+    """Fallback when the ranking is not an HTML table: Pos, Name, then 7-8 integers."""
+    tokens = [clean_text(t) for t in soup.stripped_strings]
+    tokens = [t for t in tokens if t and _norm(t) not in LINK_WORDS]
+    rows, i = [], 0
+    while i <= len(tokens) - 9:
+        pos, name = _int(tokens[i]), tokens[i + 1]
+        if pos is not None and 1 <= pos <= 30 and _int(name) is None and sum(c.isalpha() for c in name) >= 3:
+            nums, j = [], i + 2
+            while j < len(tokens) and _int(tokens[j]) is not None and len(nums) < 8:
+                nums.append(_int(tokens[j]))
+                j += 1
+            for vals in ([nums[:8]] if len(nums) == 8 else []) + ([nums[:7]] if len(nums) >= 7 else []):
+                if len(vals) == 8:
+                    pts, played, won, _d, lost, gf, ga, diff = vals
+                else:
+                    pts, played, won, lost, gf, ga, diff = vals
+                if gf - ga == diff and played >= won + lost:
+                    rows.append(dict(position=pos, team_name=team_label(name), points=pts, played=played, won=won,
+                                     lost=lost, goals_for=gf, goals_against=ga, goal_diff=diff))
+                    i += 1 + len(vals)  # +1 more below: skip position, name and the values used
+                    break
+        i += 1
+    return rows if len(rows) >= 2 else []
 
 
 def parse_scorer_tables(html: str) -> list[list[dict]]:
@@ -243,7 +273,7 @@ def parse_scorer_tables(html: str) -> list[list[dict]]:
             value = _int(cells[vi])
             if value is None or not cells[ni]:
                 continue
-            items.append(dict(player_name=clean_text(cells[ni]), team_name=team_label(cells[ti]), value=value))
+            items.append(dict(player_name=display_name(cells[ni]), team_name=team_label(cells[ti]), value=value))
         if items:
             tables.append(items)
     return tables
@@ -376,7 +406,7 @@ def parse_match_sheet(html: str) -> dict:
                 continue
             cap = re.search(r"\d+", cells[0] or "")
             sheet["players"].append(dict(
-                side=side, team_name=team, player_name=name,
+                side=side, team_name=team, player_name=display_name(name),
                 cap_number=int(cap.group(0)) if cap and name_i != 0 else None,
                 goals=goals,
                 penalty_goals=(_int(cells[gp_i]) or 0) if gp_i is not None and gp_i < len(cells) else 0,
@@ -414,11 +444,20 @@ def _default_fetch() -> Callable[[str], str]:
                           headers={"User-Agent": USER_AGENT, "Accept-Language": "en,fr;q=0.8"})
 
     def fetch(url: str) -> str:
-        if POLITE_DELAY:
-            time.sleep(POLITE_DELAY)
-        response = client.get(url)
-        response.raise_for_status()
-        return response.text
+        """Polite fetch: one retry with a pause on 429/5xx, then the same page without /en/."""
+        variants = [url] + ([url.replace("/en/", "/", 1)] if "/en/" in url else [])
+        last = None
+        for variant in variants:
+            for attempt in range(2):
+                if POLITE_DELAY:
+                    time.sleep(POLITE_DELAY * (1 + 4 * attempt))
+                response = client.get(variant)
+                if response.status_code == 200:
+                    return response.text
+                last = RuntimeError(f"HTTP {response.status_code}")
+                if response.status_code not in (429, 500, 502, 503, 504):
+                    break
+        raise last or RuntimeError("page vide")
 
     fetch.close = client.close  # type: ignore[attr-defined]
     return fetch
