@@ -3,7 +3,9 @@
 Format CSV (une ligne par événement, séparateur ',' ou ';') :
   periode, chrono, equipe, joueur, type, issue, situation, x, y, joueur2, video_s, note
 
-  periode  : 1-4 (5+ = prolongations / tirs au but)
+  periode  : 1-4 (5+ = prolongations) ; séance de tirs au but : situation = tirs_au_but
+             (ou periode = TAB à l'import). Les tirs au but ne comptent PAS dans le score ni
+             dans les statistiques du match (règle World Aquatics) : ils sont rapportés à part.
   chrono   : temps RESTANT dans la période 'mm:ss' (comme le tableau d'affichage)
   equipe   : A ou B (noms définis dans le rapport)
   type     : possession | tir | passe | duel | relance | faute | exclusion | penalty_concede |
@@ -35,9 +37,10 @@ TYPES = {'possession', 'tir', 'passe', 'duel', 'relance', 'faute', 'exclusion', 
 BINARY_ISSUES = {'passe': {'reussie', 'ratee'}, 'duel': {'gagne', 'perdu'}, 'relance': {'reussie', 'ratee'}}
 SHOT_ISSUES = {'but', 'arret', 'hors_cadre', 'contre', 'poteau'}
 SITUATIONS = ['jeu_place', 'superiorite', 'inferiorite', 'contre_attaque', 'penalty', 'centre', 'coup_franc']
+SHOOTOUT = 'tirs_au_but'
 SITUATION_LABEL = {'jeu_place': 'Jeu placé (6c6)', 'superiorite': 'Supériorité (6c5)', 'inferiorite': 'Infériorité (5c6)',
                    'contre_attaque': 'Contre-attaque', 'penalty': 'Penalty', 'centre': 'Centre (2 m)',
-                   'coup_franc': 'Coup franc direct (+6 m)'}
+                   'coup_franc': 'Coup franc direct (+6 m)', SHOOTOUT: 'Tirs au but'}
 
 
 def parse_clock(s):
@@ -74,6 +77,10 @@ def load_events(text):
                 raise ValueError(f"issue de tir inconnue '{e['issue']}'")
             if e['type'] in BINARY_ISSUES and e['issue'] not in BINARY_ISSUES[e['type']]:
                 raise ValueError(f"issue de {e['type']} : {' ou '.join(sorted(BINARY_ISSUES[e['type']]))}")
+            if e['periode'] < 1:
+                raise ValueError('periode doit être ≥ 1')
+            if e['situation'] == SHOOTOUT and e['type'] != 'tir':
+                raise ValueError('situation tirs_au_but réservée aux tirs')
             if e['chrono'] is None or not 0 <= e['chrono'] <= PERIOD_S:
                 raise ValueError('chrono invalide')
             e['t'] = elapsed(e['periode'], e['chrono'])
@@ -96,13 +103,32 @@ def other(t):
     return 'B' if t == 'A' else 'A'
 
 
+def split_shootout(events):
+    """(événements du match, tirs de la séance de tirs au but) : la séance ne compte pas dans le score."""
+    match = [e for e in events if e.get('situation') != SHOOTOUT]
+    return match, [e for e in events if e.get('situation') == SHOOTOUT]
+
+
+def shootout_summary(shootout):
+    """Résultat de la séance de tirs au but codée, ou None s'il n'y en a pas."""
+    if not shootout:
+        return None
+    out = {T: dict(tirs=sum(e['equipe'] == T for e in shootout),
+                   buts=sum(e['equipe'] == T and e['issue'] == 'but' for e in shootout)) for T in ('A', 'B')}
+    a, b = out['A']['buts'], out['B']['buts']
+    out['vainqueur'] = 'A' if a > b else 'B' if b > a else None
+    return out
+
+
 def compute(events, pool=None, team_names=None):
     pool = pool or Pool()
+    events, shootout = split_shootout(events)
     names = team_names or {'A': 'Équipe A', 'B': 'Équipe B'}
     shots = [e for e in events if e['type'] == 'tir']
     goals = [e for e in shots if e['issue'] == 'but']
     periods = sorted({e['periode'] for e in events}) or [1]
-    S = dict(noms=names, periodes=periods, equipes={}, joueuses={}, timeline=[], qualite={})
+    S = dict(noms=names, periodes=periods, equipes={}, joueuses={}, timeline=[], qualite={},
+             tirs_au_but=shootout_summary(shootout))
 
     for T in ('A', 'B'):
         O = other(T)

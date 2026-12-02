@@ -83,6 +83,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `content_type`. Unifier sur une seule fonction validée.
 - [x] **P1-4b** Liens YouTube `youtube.com/live/<id>` (diffusions de matchs) et `youtube-nocookie.com/embed` reconnus
   comme YouTube (`services/video.youtube_embed`) : avant, enregistrés en simple « url » sans lecteur ni saut vidéo.
+- [x] **P1-5** Séance de tirs au but séparée du match (`events.split_shootout/shootout_summary`, `situation=tirs_au_but`,
+  `periode=TAB/PSO/SO` à l'import) : hors score, hors stats équipe/joueuses/+/-, ligne « Tirs au but x/y – x/y » dans le
+  rapport statistique, la page résultat et le portable ; `score_check` accepte un tableau qui inclut la séance.
 - [x] **P1-3** `upload_analysis_background` ne met pas à jour `match.status` (l'API statut premium reste
   sur `analysis_queued`).
 

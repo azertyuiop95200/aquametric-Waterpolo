@@ -413,6 +413,12 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 '<li>Lignes : 2 m rouge, 5 m jaune, 6 m vert (règles World Aquatics). Périodes de 8 min.</li></ul></section>')
 
     banner_html = f'<p class="warn" style="margin:12px 0 0">{E(banner)}</p>' if banner else ''
+    so = S.get('tirs_au_but')
+    if so:
+        win = so['vainqueur']
+        verdict = f" — vainqueur : {E(S['noms'][win])}" if win else ' — séance non conclue dans le codage'
+        banner_html = (f'<p class="sub" id="tirsAuBut" style="margin:8px 0 0">Tirs au but : {so["A"]["buts"]}/{so["A"]["tirs"]} – '
+                       f'{so["B"]["buts"]}/{so["B"]["tirs"]}{verdict}. Non comptés dans le score ni dans les statistiques du match.</p>') + banner_html
     return f"""<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{E(title)}</title><style>{CSS}</style></head><body>
 <header><div class="sub">{E(meta.get('competition', ''))} {E(meta.get('date', ''))} {E(meta.get('lieu', ''))}</div>

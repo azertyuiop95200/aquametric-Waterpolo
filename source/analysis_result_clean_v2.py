@@ -67,7 +67,7 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
     if summary:
         summary["names"] = dict(zip(("A", "B"), _names(match, coding)))
         ocr = ((snapshot or {}).get("diagnostics") or {}).get("latest_repeated_score")
-        summary["score_check"] = score_check(summary["score"], ocr)
+        summary["score_check"] = score_check(summary["score"], ocr, summary.get("shootout"))
     return summary
 
 

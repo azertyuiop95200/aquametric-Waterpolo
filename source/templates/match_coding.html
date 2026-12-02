@@ -100,7 +100,7 @@ function setTeam(t){st.team=t;$('#tA').classList.toggle('on',t==='A');$('#tB').c
 $('#tA').onclick=()=>setTeam('A');$('#tB').onclick=()=>setTeam('B');
 for(let i=1;i<=14;i++){const b=document.createElement('button');b.textContent=i;b.onclick=()=>{if(st.pendingPass){finishPass(String(i));return}st.cap=st.cap===String(i)?'':String(i);
  document.querySelectorAll('#caps button').forEach(x=>x.classList.toggle('on',x.textContent===st.cap));$('#capsel').textContent=st.cap||'–'};$('#caps').appendChild(b)}
-const SIT={jeu_place:'Jeu placé',superiorite:'Supériorité 6c5',inferiorite:'Infériorité',contre_attaque:'Contre-attaque',penalty:'Penalty',centre:'Centre',coup_franc:'Coup franc +6 m'};
+const SIT={jeu_place:'Jeu placé',superiorite:'Supériorité 6c5',inferiorite:'Infériorité',contre_attaque:'Contre-attaque',penalty:'Penalty',centre:'Centre',coup_franc:'Coup franc +6 m',tirs_au_but:'Tirs au but (hors score)'};
 for(const[k,l]of Object.entries(SIT)){const b=document.createElement('button');b.textContent=l;b.dataset.k=k;b.onclick=()=>{st.sit=k;document.querySelectorAll('#sits button').forEach(x=>x.classList.toggle('on',x.dataset.k===k))};$('#sits').appendChild(b)}
 document.querySelector('#sits button').classList.add('on');
 const EV=[['Possession : but','possession:but','P'],['Possession : tir sans but','possession:tir_rate',''],['Possession : perte','possession:perte',''],

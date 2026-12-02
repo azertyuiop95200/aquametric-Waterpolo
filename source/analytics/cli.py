@@ -19,6 +19,7 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     pool = Pool.for_category(categorie)
     rows, errors = ev.load_events(csv_text)
     S = ev.compute(rows, pool, {'A': team_names[0], 'B': team_names[1]})
+    rows, _shootout = ev.split_shootout(rows)  # la séance de tirs au but est rapportée à part (S['tirs_au_but'])
     kw = {}
     if tracking:
         kw = dict(spatial=spatial.summarize_frames(tracking['frames'], pool, tracking['attack']),

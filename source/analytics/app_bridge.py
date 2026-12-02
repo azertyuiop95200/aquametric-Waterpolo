@@ -5,7 +5,7 @@ Pur Python (aucun import FastAPI/SQLAlchemy) pour rester testable isolément.
 import csv
 import io
 
-from analytics.events import load_events
+from analytics.events import SHOOTOUT, load_events, shootout_summary, split_shootout
 from analytics.xlsx_import import is_xlsx, xlsx_to_csv
 
 COLS = ['periode', 'chrono', 'equipe', 'joueur', 'type', 'issue', 'situation', 'x', 'y', 'joueur2', 'video_s', 'note']
@@ -143,7 +143,12 @@ SITUATION_SYNONYMS = {
     'inf': 'inferiorite', '5c6': 'inferiorite', '5v6': 'inferiorite', 'man_down': 'inferiorite',
     'counter': 'contre_attaque', 'counterattack': 'contre_attaque', 'counter_attack': 'contre_attaque',
     'centre_2m': 'centre', 'center': 'centre', 'cfd': 'coup_franc', 'free_throw': 'coup_franc',
+    'tab': SHOOTOUT, 'shootout': SHOOTOUT, 'penalty_shootout': SHOOTOUT, 'seance_de_tirs_au_but': SHOOTOUT,
 }
+# Période libellée « TAB » / « shootout » : séance de tirs au but (numéro interne 9, jamais affiché
+# comme période de jeu, la situation tirs_au_but l'exclut du score du match).
+SHOOTOUT_PERIODS = {'tab', 'shootout', 'so', 'tirs_au_but', 'pso', 'penalty_shootout'}
+SHOOTOUT_PERIOD_NUMBER = '9'
 
 
 def _vocab(value, synonyms):
@@ -191,6 +196,9 @@ def _file_rows(text, aliases=None):
         clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)
         clean['situation'] = _vocab(clean['situation'], SITUATION_SYNONYMS)
+        if _norm_name(clean['periode']).replace(' ', '_') in SHOOTOUT_PERIODS:
+            clean['periode'], clean['situation'] = SHOOTOUT_PERIOD_NUMBER, SHOOTOUT
+            clean['chrono'] = clean['chrono'] or '0:00'  # pas de chrono pendant la séance
         if clean['type'] == 'but' and clean['issue'] in ('', 'but'):
             clean['type'], clean['issue'] = 'tir', 'but'  # « but » codé comme type = tir réussi
         if aliases and clean['equipe'].upper() not in ('A', 'B'):
@@ -266,6 +274,8 @@ def coding_summary(csv_text):
     rows, _ = load_events(csv_text or '')
     if not rows:
         return None
+    timeline_rows = rows
+    rows, shootout = split_shootout(rows)
     shots = [e for e in rows if e['type'] == 'tir']
     coverage = advanced.coverage(rows)
     return dict(
@@ -273,18 +283,19 @@ def coding_summary(csv_text):
         score={T: sum(1 for e in shots if e['equipe'] == T and e['issue'] == 'but') for T in ('A', 'B')},
         shots={T: sum(1 for e in shots if e['equipe'] == T) for T in ('A', 'B')},
         periods=sorted({e['periode'] for e in rows}),
+        shootout=shootout_summary(shootout),
         coverage=coverage,
         timeline=[dict(periode=e['periode'], chrono=f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}",
                        equipe=e['equipe'], joueur=e['joueur'], type=e['type'], issue=e['issue'],
                        situation=e['situation'] if e['situation'] != 'jeu_place' else '', video_s=e['video_s'])
-                  for e in rows[:MAX_TIMELINE]],
-        timeline_truncated=len(rows) > MAX_TIMELINE,
+                  for e in timeline_rows[:MAX_TIMELINE]],
+        timeline_truncated=len(timeline_rows) > MAX_TIMELINE,
         measured=sum(1 for r in coverage if r['statut'] == 'Mesuré'),
         partial=sum(1 for r in coverage if r['statut'] == 'Partiel'),
     )
 
 
-def score_check(coded_score, ocr_score):
+def score_check(coded_score, ocr_score, shootout=None):
     """Compare le score codé ({'A','B'}) au dernier score relu au tableau ({'left','right','second'}).
 
     L'ordre gauche/droite du bandeau n'est pas relié aux équipes : seule la paire non ordonnée est
@@ -300,6 +311,16 @@ def score_check(coded_score, ocr_score):
         return None
     second = ocr_score.get('second')
     at = f" à {float(second):.0f} s" if second is not None else ""
+    if shootout and coded != read:
+        try:
+            with_so = sorted((int(coded_score['A']) + int(shootout['A']['buts']),
+                              int(coded_score['B']) + int(shootout['B']['buts'])))
+        except (KeyError, TypeError, ValueError):
+            with_so = None
+        if with_so == read:
+            return dict(status='concordant', message=f"Le tableau ({read[0]}–{read[1]}{at}) correspond au score codé "
+                                                     f"tirs au but inclus ; score du match codé : {coded_score['A']}–{coded_score['B']} "
+                                                     f"(ordre des équipes à confirmer).")
     if coded == read:
         return dict(status='concordant', message=f"Le score codé correspond au dernier score relu au tableau{at} "
                                                  f"({read[0]}–{read[1]}, ordre des équipes à confirmer).")
