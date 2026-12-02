@@ -29,7 +29,7 @@ SEED_SOURCES = [
     dict(name="MVLSZ — Hungarian water polo", provider="MVLSZ", region="Hungary", url="https://waterpolo.hu/", parser_kind="status_only", refresh_interval_hours=24),
 ]
 
-RFEN_ALLOWED = re.compile(r"(?:Divisi[oó]n de Honor|Primera Divisi[oó]n|Segunda Divisi[oó]n).*(?:Masculina|Femenina)", re.I)
+RFEN_ALLOWED = re.compile(r"(?:Divisi[oó]n de Honor|Primera Divisi[oó]n|Segunda Divisi[oó]n).*Femenina", re.I)
 MATCH_LABEL = re.compile(r"^Jornada\s+\d+\s+(\d{2}/\d{2}/\d{4})\s+(\d{2}:\d{2})\s+(.+)$", re.I)
 
 
@@ -81,7 +81,7 @@ def parse_rfen_fixtures(html: str, source_url: str, competition: str = "") -> li
             "competition": competition,
             "season": _season_from_competition(competition),
             "category": "Women" if "femenina" in competition.lower() else ("Men" if "masculina" in competition.lower() else ""),
-            "start_text": f"{date} {time}",
+            "start_text": _iso_start(date, time),
             "home_team": home,
             "away_team": away,
             "home_score": home_score,
@@ -174,6 +174,12 @@ def parse_rfen_team_stats(html: str, source_url: str, competition: str = "") -> 
         i += 1 + n
     return rows
 
+def _iso_start(date: str, time: str) -> str:
+    """RFEN '27/09/2026' + '18:00' → '2026-09-27 18:00' (sortable, like every other feed)."""
+    m = re.fullmatch(r"(\d{2})/(\d{2})/(\d{4})", date or "")
+    return f"{m.group(3)}-{m.group(2)}-{m.group(1)} {time}" if m else f"{date} {time}"
+
+
 def _season_from_competition(name: str) -> str:
     m = re.search(r"(\d{2}/\d{2})", name)
     return m.group(1) if m else ""
@@ -224,6 +230,18 @@ def refresh_source(db: Session, source: OfficialDataSource) -> DataRefreshRun:
     db.add(run); db.commit(); db.refresh(run)
     source.last_checked_at = utcnow()
     try:
+        if source.parser_kind == "extranat_wp_scorers":
+            from services import extranat_wp
+            count = extranat_wp.refresh(db, source)
+            source.last_success_at = utcnow()
+            source.last_error = ""
+            source.records_count = count
+            run.status = "success"
+            run.records_count = count
+            run.message = f"Extranat : {count} buteuses (classements officiels complets)."
+            run.completed_at = utcnow()
+            db.commit()
+            return run
         if source.parser_kind == PARSER_KIND:
             count = refresh_ffn_source(db, source)
             partial = source.last_error
@@ -319,14 +337,18 @@ def refresh_due_sources(db: Session, force: bool = False, max_sources: int = 20)
 
 
 async def recurring_refresh_loop(session_factory, every_minutes: int = 30):
+    def run_once():
+        db = session_factory()
+        try:
+            seed_official_sources(db)
+            refresh_due_sources(db, force=False)
+        finally:
+            db.close()
+
+    await asyncio.sleep(60)  # let the server answer first requests after a cold start
     while True:
         try:
-            db = session_factory()
-            try:
-                seed_official_sources(db)
-                refresh_due_sources(db, force=False)
-            finally:
-                db.close()
+            await asyncio.to_thread(run_once)
         except Exception:
             pass
         await asyncio.sleep(max(15, every_minutes) * 60)

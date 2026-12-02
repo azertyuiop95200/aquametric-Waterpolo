@@ -83,8 +83,8 @@ def test_match_sheet_periods_players_and_duplicate_names():
     assert sheet["start_text"] == "2026-11-21 20:00"
     assert sheet["home_periods"] == [4, 8, 6, 4] and sheet["home_score"] == 22 and sheet["away_score"] == 11
     names = [p["player_name"] for p in sheet["players"]]
-    assert "Maëlle HEQUIN" in names
-    lapina = next(p for p in sheet["players"] if p["player_name"] == "Veronika LAPINA")
+    assert "Maëlle Hequin" in names
+    lapina = next(p for p in sheet["players"] if p["player_name"] == "Veronika Lapina")
     assert lapina["goals"] == 6 and lapina["penalty_goals"] == 1 and lapina["exclusions"] == 1 and lapina["cap_number"] == 7
     assert sheet["players"][-1]["side"] == 1
     assert "Jean DUPONT" in sheet["referees"]
@@ -136,7 +136,56 @@ def test_refresh_writes_standings_fixtures_scorers_and_replaces_placeholders():
     assert (played.home_score, played.away_score, played.status) == (22, 11, "finished")
     assert fixtures["ffn-wp-145313789"].status == "scheduled"
     scorers = db.scalars(select(OfficialScorerStanding).order_by(OfficialScorerStanding.position)).all()
-    assert scorers[0].player_name == "Veronika LAPINA" and scorers[0].goals == 6 and scorers[0].penalties == 1
+    assert scorers[0].player_name == "Veronika Lapina" and scorers[0].goals == 6 and scorers[0].penalties == 1
     metrics = {(t.team_name, t.metric): t.value for t in db.scalars(select(OfficialTeamStat)).all()}
     assert metrics[("Granville Waterpolo", "G")] == 9
     assert metrics[("Granville Waterpolo", "EX20")] == 3
+
+
+def test_rosters_are_confirmed_from_match_sheets():
+    from db import Base
+    import models  # noqa: F401
+    import ffn_models  # noqa: F401
+    import scorer_models  # noqa: F401
+    from models import OfficialDataSource, ScoutingTeam, ScoutingPlayer
+
+    path = Path(tempfile.mkdtemp()) / "roster.db"
+    engine = create_engine(f"sqlite:///{path}", future=True)
+    Base.metadata.create_all(engine)
+    db = sessionmaker(bind=engine, future=True)()
+    old = ScoutingTeam(external_key="club-fr-granville-w-elite", name="Granville Water Polo", category="Women")
+    db.add(old)
+    db.flush()
+    db.add(ScoutingPlayer(scouting_team_id=old.id, name="Veronika Lapina", cap_number=3, current_status="historical"))
+    db.add(ScoutingPlayer(scouting_team_id=old.id, name="Ancienne Joueuse", current_status="historical"))
+    source = OfficialDataSource(**ffn.source_specs()[0])
+    db.add(source)
+    db.commit()
+    pages = {"summary": SUMMARY, "ranking": RANKING, "match/145313700/results": SHEET}
+
+    def fake_fetch(url):
+        for key, html in pages.items():
+            if url.endswith(key):
+                return html
+        raise RuntimeError("404")
+
+    ffn.refresh_ffn_source(db, source, fetch=fake_fetch, now=datetime(2026, 12, 1, 23, 0))
+    players = {p.name: p for p in db.scalars(select(ScoutingPlayer).where(ScoutingPlayer.scouting_team_id == old.id)).all()}
+    assert players["Veronika Lapina"].current_status == "confirmed_current_season"
+    assert players["Veronika Lapina"].cap_number == 7 and "6 buts" in players["Veronika Lapina"].note
+    assert players["Morgane Le Berre"].current_status == "confirmed_current_season"
+    assert players["Ancienne Joueuse"].current_status == "not_seen_current_season"
+    choisy = db.scalar(select(ScoutingTeam).where(ScoutingTeam.name.like("Sporting%")))
+    assert choisy is not None and choisy.roster_status == "current_confirmed_official_sheets"
+    assert ffn.display_name("Morgane LE BERRE") == "Morgane Le Berre"
+
+
+def test_link_words_removed_and_div_standings_fallback():
+    html = """<table><tr><th>Name</th><th>Team</th><th>Value</th></tr>
+    <tr><td><a>Look</a> Verica BAKOC</td><td>Cercle des Nageurs de Marseille</td><td>51</td></tr></table>"""
+    assert ffn.parse_scorer_tables(html)[0][0]["player_name"] == "Verica Bakoc"
+    divs = """<div class="rank"><div>1</div><div>CERCLE DES NAGEURS DE MARSEILLE</div><div>27</div><div>9</div><div>9</div><div>0</div><div>280</div><div>47</div><div>233</div>
+    <div>2</div><div>LILLE UC MÉTROPOLE WATER-POLO</div><div>18</div><div>6</div><div>6</div><div>0</div><div>120</div><div>42</div><div>78</div></div>"""
+    rows = ffn.parse_standings(divs)
+    assert [r["team_name"] for r in rows] == ["Cercle des Nageurs de Marseille", "Lille UC Métropole Water-Polo"]
+    assert rows[1]["goal_diff"] == 78

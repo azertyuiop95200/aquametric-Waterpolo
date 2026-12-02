@@ -7,7 +7,7 @@
 <section class="panel"><div class="section-head"><div><span class="eyebrow">COMPÉTITIONS</span><h2>Calendrier · Classements & statistiques officielles</h2></div><a href="/competitions">Classements & statistiques</a></div><p class="muted">Chaque championnat dispose ci-dessous de son calendrier complet et de son classement lorsqu’il est disponible dans les données officielles.</p></section>
 
 {% if fixtures %}
-{% for competition, rows in fixtures|groupby('competition') %}
+{% for competition, comp_rows in fixtures|groupby('competition') %}{% for season_label, rows in comp_rows|groupby('season')|reverse %}
 <section class="panel championship-panel" data-competition="{{competition|e}}">
   <div class="section-head">
     <div><span class="eyebrow">{{rows[0].season or '—'}}{% if rows[0].category %} · {{ 'Féminin' if rows[0].category == 'Women' else ('Masculin' if rows[0].category == 'Men' else rows[0].category) }}{% endif %}</span><h2>{{competition or 'Compétition non précisée'}}</h2></div>
@@ -24,12 +24,12 @@
     </div>
   </div>
 </section>
-{% endfor %}
+{% endfor %}{% endfor %}
 {% else %}
 <section class="panel empty-state"><b>Aucun calendrier officiel en mémoire pour l’instant</b><p>La page reste disponible et affichera les matchs officiels dès que la prochaine mise à jour sera terminée (quelques minutes après le démarrage du site).</p></section>
 {% endif %}
 
-<section class="panel" id="sources"><div class="section-head"><div><span class="eyebrow">PROVENANCE</span><h2>État des sources officielles</h2></div><span class="pill">Cache de secours</span></div><div class="source-table">{% for s in sources %}<a class="source-row" href="{{s.url}}" target="_blank" rel="noopener noreferrer"><i class="{% if s.last_error and not s.last_success_at %}bad{% elif s.last_success_at %}good{% endif %}"></i><div><b>{{s.name}}</b><small>{{ {'ffn_wp_tournament':'Résultats, classement et feuilles de match','status_only':'Vérification de disponibilité','rfen_discovery':'Découverte des compétitions','rfen_competition':'Calendrier et classement','seeded_club_data':'Données du club','ffn_granville_seed':'Calendrier provisoire'}.get(s.parser_kind, s.parser_kind) }} · toutes les {{s.refresh_interval_hours}} h</small></div><div class="source-fresh"><b>{{s.records_count}}</b><small>enregistrements</small></div><div><small>{% if s.last_success_at %}Dernière mise à jour {{ s.last_success_at.strftime('%d/%m/%Y %H:%M') }} UTC{% else %}Pas encore synchronisée{% endif %}</small>{% if s.last_error %}<small class="danger">{{s.last_error[:90]}}</small>{% endif %}</div></a>{% endfor %}</div></section>
+<section class="panel" id="sources"><div class="section-head"><div><span class="eyebrow">PROVENANCE</span><h2>État des sources officielles</h2></div><span class="pill">Cache de secours</span></div><div class="source-table">{% for s in sources %}<a class="source-row" href="{{s.url}}" target="_blank" rel="noopener noreferrer"><i class="{% if s.last_error and not s.last_success_at %}bad{% elif s.last_success_at %}good{% endif %}"></i><div><b>{{s.name}}</b><small>{{ {'ffn_wp_tournament':'Résultats, classement et feuilles de match','extranat_wp_scorers':'Classements complets des buteuses','status_only':'Vérification de disponibilité','rfen_discovery':'Découverte des compétitions','rfen_competition':'Calendrier et classement','seeded_club_data':'Données du club','ffn_granville_seed':'Calendrier provisoire'}.get(s.parser_kind, s.parser_kind) }} · toutes les {{s.refresh_interval_hours}} h</small></div><div class="source-fresh"><b>{{s.records_count}}</b><small>enregistrements</small></div><div><small>{% if s.last_success_at %}Dernière mise à jour {{ s.last_success_at.strftime('%d/%m/%Y %H:%M') }} UTC{% else %}Pas encore synchronisée{% endif %}</small>{% if s.last_error %}<small class="danger">{{s.last_error[:90]}}</small>{% endif %}</div></a>{% endfor %}</div></section>
 
 <script>
 (()=>{
