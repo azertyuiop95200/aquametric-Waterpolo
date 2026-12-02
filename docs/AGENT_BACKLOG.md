@@ -126,6 +126,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   30 s selon règlement ; clé `fin_30s` gardée pour compatibilité) ; exclusion des écarts > 40 s de la durée moyenne écrite.
 - [x] **P1-18** Cohérence : tir « en supériorité » sans exclusion adverse codée dans les 20 s (+2 s de tolérance) précédentes
   de la même période, quand l'adversaire a des exclusions codées (`consistency.EXCLUSION_S`).
+- [x] **P1-19** Chrono « m:ss » avec secondes ≥ 60 (« 1:75 ») rejeté et listé (`events.parse_clock`) ; avant lu 2:15 sans le dire.
+- [x] **P1-20** Cohérence : action codée pour une joueuse qui n'est pas en jeu d'après les entrées/sorties (seulement si l'équipe
+  a des entrées codées ; entrée au même instant tolérée).
+- [x] **P1-21** Pertes = max(lignes « perte », possessions terminées par « perte ») (équipe + par période) : avant, « 0 perte »
+  quand seules les issues de possession étaient codées ; jamais la somme (une même perte est souvent codée deux fois).
+- [x] **P1-22** Rapport statistique : type d'action jamais codé dans le match = « – (non codé) » au lieu de 0 (comparatif,
+  défense, par période, statistiques individuelles ; section possessions « non mesurée » sans ligne possession).
+  `S['types_codes']` (events.compute), helpers `nc`/`nv` dans `report.build`.
+- [x] **P1-23** Résumé du codage de la page résultat calculé avec la durée de période réglée (`coding_summary(period_s=)`).
+- [x] **P1-24** Enregistrement du codage (`validate_payload`), import CSV (`merge_csv_files(period_s=)`) et comparaison feuille de
+  totaux valident les chronos avec la durée réglée du match (avant : 9:30 restant refusé en périodes de 10 min).
+- [x] **P1-25** Appels `load_events` restants vérifiés (fusion finale corrigée avec P1-24). `_clock_from_second` (rapport sans
+  codage, sans fenêtres détectées) borne à P4 : approximation déjà signalée par le bandeau du rapport — laissé tel quel.
+- [x] **P1-26** Page résultat : liste des candidats IA tronquée à 30 et actions attribuées à 20 → le nombre total et l'endroit de la
+  liste complète sont indiqués (`#candidatesTruncated`, test de gabarit pur `test_analytics_result_truncation.py`).
 
 ### P2 — exhaustivité
 
@@ -364,3 +379,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~95 % · multi-fichiers ~94 % · YouTube ~93 %.
 - Prochaines priorités : P3-3 (uploads masqués) avec tests de non-régression, puis P3-1/P3-2 ; revue de justesse des
   sections vidéo automatiques (libellés « candidat à vérifier »).
+
+### 2026-12-02 ~11:00–11:45 UTC (passage 11)
+- Faits : P1-19 (chrono 1:75 refusé), P1-20 (action d'une joueuse hors de l'eau signalée), P1-21 (pertes jamais à 0 quand
+  codées en issue de possession), P1-22/22b/22c (non codé ≠ 0 dans tout le rapport statistique), P1-23 et P1-24 (durée de
+  période réglée appliquée au résumé, à l'enregistrement du codage, à l'import CSV et à la feuille de totaux), P1-25 (vérif.),
+  P1-26 (listes tronquées signalées sur la page résultat).
+- Tests : tests purs locaux 81 OK ; CI GitHub (v12-ci, suite complète) verte sur chaque branche avant avance rapide de main
+  (plusieurs runs en parallèle : ~10–15 min chacun ; les branches sont empilées, pousser la pointe verte suffit).
+- Lacunes découvertes : aucune bloquante.
+- Avancement estimé : fichier unique ~96 % · multi-fichiers ~95 % · YouTube ~93 %.
+- Prochaines priorités : revue des « 0 » restants dans la page résultat/portable, puis P3-3/P3-1.

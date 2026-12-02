@@ -218,6 +218,7 @@
           <div>{{c.summary}}</div><div class="confidence">Confiance : {{c.confidence_label}} · {{"%.2f"|format(c.confidence or 0)}}</div>
         </div>
         {% endfor %}
+        {% if automatic.candidates|length > 30 %}<p class="evidence-note" id="candidatesTruncated">30 premiers candidats affichés sur {{automatic.candidates|length}} — liste complète dans l’export (.zip, <code>04_sequences/auto_candidates.csv</code>).</p>{% endif %}
       {% else %}<p class="unmeasured">— · aucun candidat automatique disponible</p>{% endif %}
     </section>
 
@@ -227,6 +228,7 @@
       {% set named = snapshot.verified_events|selectattr("player")|list %}
       {% if named %}
         {% for e in named[:20] %}<div class="candidate">{{e.player}} · {{e.event_type|replace("_"," ")}} · {{"%02d:%02d"|format((e.second//60)|int,(e.second%60)|int)}}</div>{% endfor %}
+        {% if named|length > 20 %}<p class="evidence-note">20 premières actions attribuées affichées sur {{named|length}} (voir la chronologie vérifiée).</p>{% endif %}
       {% else %}<p class="unmeasured">— · aucune identité individuelle suffisamment vérifiée</p>{% endif %}
     </section>
 
