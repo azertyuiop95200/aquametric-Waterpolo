@@ -53,3 +53,12 @@ class ReviewedFragmentCoverageTest(unittest.TestCase):
             del row[key]
             with self.subTest(key=key), self.assertRaises(ValueError):
                 coverage([row])
+
+    def test_nonfinite_total(self):
+        # Finite disjoint nonnegative intervals cannot overflow their enclosing span.
+        a = dict(self.a, start_second=0, end_second=8e307)
+        b = dict(self.b, start_second=9e307, end_second=1.7e308)
+        self.assertLessEqual(coverage([a,b])['observed_seconds'], 1.7e308)
+        for bound in (float('inf'), float('nan'), -float('inf')):
+            with self.subTest(bound=bound), self.assertRaises(ValueError):
+                coverage([dict(self.a, end_second=bound)])
