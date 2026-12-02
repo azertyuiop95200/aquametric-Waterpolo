@@ -204,6 +204,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   non mesuré), routes `/matches/{id}/statistiques_joueuses.csv` et `/statistiques_equipes.csv` (`match_stats_routes.computed_stats`,
   même source que le rapport : codage sinon événements vérifiés, `_stats_source`), liens dans le rapport statistique et la page
   résultat (`#statsSpreadsheets`), fichiers dans `07_statistiques/` de l'export .zip.
+- [x] **P2-26** Import Excel : TOUTES les feuilles non vides d'un classeur sont lues (`xlsx_import.xlsx_sheets`, max 12), une
+  unité par feuille (« fichier.xlsx › P2 ») dans `merge_csv_files` ; doublons exacts entre feuilles ignorés ; feuille sans colonnes
+  du codage rejetée et listée. Avant : seule la 1re feuille était lue (classeur « une feuille par période » amputé sans le dire).
+  La détection de feuille de totaux (`_split_box_scores`) lit encore la 1re feuille seulement.
 - [x] **P2-15** Plusieurs liens YouTube pour un même match : table `match_youtube_parts` (`MatchYoutubeParts`, JSON),
   `services/youtube_parts.py` (pur : parsing, décalages = durées relevées par le lecteur, jamais devinées),
   `POST /matches/{id}/youtube/parts` (formulaire dans `/codage`), `POST /api/matches/{id}/youtube/parts/{n}/duration`
@@ -388,8 +392,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Faits : P1-19 (chrono 1:75 refusé), P1-20 (action d'une joueuse hors de l'eau signalée), P1-21 (pertes jamais à 0 quand
   codées en issue de possession), P1-22/22b/22c (non codé ≠ 0 dans tout le rapport statistique), P1-23 et P1-24 (durée de
   période réglée appliquée au résumé, à l'enregistrement du codage, à l'import CSV et à la feuille de totaux), P1-25 (vérif.),
-  P1-26 (listes tronquées signalées sur la page résultat), P2-25 (tableurs équipes/joueuses calculés, routes + export).
-- Tests : tests purs locaux 85 OK ; CI GitHub (v12-ci, suite complète) verte sur chaque branche avant avance rapide de main
+  P1-26 (listes tronquées signalées sur la page résultat), P2-25 (tableurs équipes/joueuses calculés, routes + export),
+  P2-26 (toutes les feuilles d'un classeur Excel importées).
+- Tests : tests purs locaux 86 OK ; CI GitHub (v12-ci, suite complète) verte sur chaque branche avant avance rapide de main
   (plusieurs runs en parallèle : ~10–15 min chacun ; les branches sont empilées, pousser la pointe verte suffit).
 - Lacunes découvertes : aucune bloquante.
 - Avancement estimé : fichier unique ~96 % · multi-fichiers ~95 % · YouTube ~93 %.

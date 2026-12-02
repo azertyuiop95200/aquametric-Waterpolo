@@ -79,3 +79,30 @@ def test_minimal_handwritten_workbook_without_openpyxl():
         z.writestr("xl/worksheets/sheet1.xml", sheet)
         z.writestr("xl/sharedStrings.xml", strings)
     assert xlsx_to_csv(buf.getvalue()) == "periode,chrono,equipe,type,issue\n1,06:00,A,tir,but\n"
+
+
+def test_workbook_with_one_sheet_per_period_imports_every_sheet():
+    openpyxl = pytest.importorskip("openpyxl")
+    from analytics.xlsx_import import xlsx_sheets
+    wb = openpyxl.Workbook()
+    head = ["periode", "chrono", "equipe", "joueur", "type", "issue"]
+    ws = wb.active
+    ws.title = "P1"
+    for r in (head, [1, "07:00", "A", 4, "tir", "but"]):
+        ws.append(r)
+    ws2 = wb.create_sheet("P2")
+    for r in (head, [2, "05:00", "B", 7, "tir", "but"], [1, "07:00", "A", 4, "tir", "but"]):
+        ws2.append(r)
+    wb.create_sheet("Vide")
+    notes = wb.create_sheet("Notes")
+    notes.append(["commentaire"])
+    notes.append(["bon match"])
+    buf = io.BytesIO()
+    wb.save(buf)
+    raw = buf.getvalue()
+    assert [n for n, _ in xlsx_sheets(raw)] == ["P1", "P2", "Notes"]  # feuille vide ignorée
+    _, parsed, errors, duplicates = merge_csv_files([("match.xlsx", raw)])
+    # Avant : seule la 1re feuille était lue (but de P2 perdu sans le dire).
+    assert len(parsed) == 2 and {e["periode"] for e in parsed} == {1, 2}
+    assert duplicates == 1  # ligne identique répétée sur une autre feuille comptée une fois
+    assert len(errors) == 1 and errors[0].startswith("match.xlsx › Notes")

@@ -6,7 +6,7 @@ import csv
 import io
 
 from analytics.events import PERIOD_S, SHOOTOUT, load_events, shootout_summary, split_shootout
-from analytics.xlsx_import import is_xlsx, xlsx_to_csv
+from analytics.xlsx_import import is_xlsx, xlsx_sheets
 
 COLS = ['periode', 'chrono', 'equipe', 'joueur', 'type', 'issue', 'situation', 'x', 'y', 'joueur2', 'video_s', 'note',
         'gardienne']
@@ -336,13 +336,24 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
         raise ValueError(f'Trop de fichiers (max {MAX_IMPORT_FILES}).')
     kept, errors, seen, duplicates = [], [], set(), 0
     slots = {}  # (periode, chrono, equipe, type) -> fichier de la 1re occurrence
+    units = []  # (étiquette, texte CSV) : un classeur Excel donne une unité par feuille non vide
     for name, raw in files:
         label = str(name or 'fichier')[:80]
         if raw is None or len(raw) > MAX_IMPORT_BYTES:
             errors.append(f'{label} : fichier vide ou trop volumineux (max {MAX_IMPORT_BYTES // 1_000_000} Mo).')
             continue
         try:
-            rows = _file_rows(xlsx_to_csv(raw) if is_xlsx(raw) else _decode(raw), aliases)
+            if is_xlsx(raw):
+                sheets = xlsx_sheets(raw)
+                units += ([(label, sheets[0][1])] if len(sheets) == 1
+                          else [(f'{label} › {sheet}'[:120], text) for sheet, text in sheets])
+            else:
+                units.append((label, _decode(raw)))
+        except ValueError as exc:
+            errors.append(f'{label} : {exc}')
+    for label, text in units:
+        try:
+            rows = _file_rows(text, aliases)
         except (ValueError, csv.Error) as exc:
             errors.append(f'{label} : {exc}')
             continue
