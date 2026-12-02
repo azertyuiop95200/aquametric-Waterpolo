@@ -329,3 +329,10 @@ def test_import_accepts_excel_workbook_mixed_with_csv(client):
     r = client.post("/matches/1/codage/import", files=files, data={"mode": "remplacer"},
                     headers={"accept": "application/json"})
     assert r.status_code == 200 and r.json()["evenements"] == 2 and r.json()["erreurs"] == []
+
+
+def test_import_maps_team_names_of_the_match_to_a_b(client):
+    text = "periode,chrono,equipe,joueur,type,issue\n1,07:00,Granville,4,tir,but\n1,06:00,LILLE,7,tir,but\n"
+    r = client.post("/matches/1/codage/import", files=[("files", ("export.csv", text.encode(), "text/csv"))],
+                    data={"mode": "remplacer"}, headers={"accept": "application/json"})
+    assert r.status_code == 200 and r.json()["evenements"] == 2 and r.json()["erreurs"] == []

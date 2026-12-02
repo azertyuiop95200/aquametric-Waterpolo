@@ -24,6 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from analytics.app_bridge import (COLS, MAX_IMPORT_BYTES, MAX_IMPORT_FILES, app_events_to_rows, merge_csv_files,
+                                  team_aliases,
                                   rows_to_csv, validate_payload)
 from html import escape
 from analytics.cli import generate_report
@@ -209,7 +210,9 @@ async def coding_import(
         sources.insert(0, ("codage existant", coding.csv_text))
     conflicts: list[str] = []
     try:
-        text, parsed, errors, duplicates = merge_csv_files(sources, conflicts=conflicts)
+        default_a, default_b = _names(match, coding)
+        aliases = team_aliases(equipe_a.strip() or default_a, equipe_b.strip() or default_b)
+        text, parsed, errors, duplicates = merge_csv_files(sources, conflicts=conflicts, aliases=aliases)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
     if not parsed:

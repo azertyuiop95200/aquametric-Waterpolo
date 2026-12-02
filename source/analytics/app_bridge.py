@@ -105,8 +105,28 @@ def _decode(raw):
     return raw.decode('utf-8', errors='replace')
 
 
-def _file_rows(text):
-    """Lignes brutes d'un CSV d'événements (séparateur ',' ou ';'), clés normalisées sur COLS."""
+def _norm_name(value):
+    import unicodedata
+    text = unicodedata.normalize('NFKD', str(value or '')).encode('ascii', 'ignore').decode().lower()
+    return ' '.join(text.replace('-', ' ').replace('_', ' ').split())
+
+
+def team_aliases(name_a, name_b):
+    """Noms d'équipe -> 'A'/'B' pour les fichiers exportés avec les noms au lieu de A/B.
+
+    Vide si les deux noms sont absents ou identiques une fois normalisés (aucune devinette).
+    """
+    a, b = _norm_name(name_a), _norm_name(name_b)
+    if not a or not b or a == b:
+        return {}
+    return {a: 'A', b: 'B'}
+
+
+def _file_rows(text, aliases=None):
+    """Lignes brutes d'un CSV d'événements (séparateur ',' ou ';'), clés normalisées sur COLS.
+
+    ``aliases`` (voir ``team_aliases``) traduit une colonne equipe contenant le nom exact d'une équipe.
+    """
     text = text.lstrip('﻿')
     head = text.split('\n', 1)[0]
     delimiter = ';' if head.count(';') > head.count(',') else ','
@@ -120,11 +140,14 @@ def _file_rows(text):
         row = {(k or '').strip().lower(): (v or '').strip() for k, v in r.items() if k}
         if not any(row.get(c) for c in COLS):
             continue  # ligne vide
-        out.append((n, {c: row.get(c, '') for c in COLS}))
+        clean = {c: row.get(c, '') for c in COLS}
+        if aliases and clean['equipe'].upper() not in ('A', 'B'):
+            clean['equipe'] = aliases.get(_norm_name(clean['equipe']), clean['equipe'])
+        out.append((n, clean))
     return out
 
 
-def merge_csv_files(files, conflicts=None):
+def merge_csv_files(files, conflicts=None, aliases=None):
     """Fusionne un ou plusieurs CSV d'événements (ex. un fichier par période).
 
     ``files`` : liste de (nom, contenu bytes|str). Renvoie (texte CSV des seules lignes valides,
@@ -135,6 +158,7 @@ def merge_csv_files(files, conflicts=None):
     Si ``conflicts`` (liste) est fourni, il reçoit les recouvrements partiels entre fichiers : même
     période, chrono, équipe et type mais joueur/issue/situation différents. Ces lignes sont conservées
     (rien n'est inventé ni supprimé) mais signalées comme « à vérifier ».
+    ``aliases`` : noms d'équipe acceptés dans la colonne equipe à la place de A/B (``team_aliases``).
     """
     if not files:
         raise ValueError('Aucun fichier CSV fourni.')
@@ -148,7 +172,7 @@ def merge_csv_files(files, conflicts=None):
             errors.append(f'{label} : fichier vide ou trop volumineux (max {MAX_IMPORT_BYTES // 1_000_000} Mo).')
             continue
         try:
-            rows = _file_rows(xlsx_to_csv(raw) if is_xlsx(raw) else _decode(raw))
+            rows = _file_rows(xlsx_to_csv(raw) if is_xlsx(raw) else _decode(raw), aliases)
         except (ValueError, csv.Error) as exc:
             errors.append(f'{label} : {exc}')
             continue

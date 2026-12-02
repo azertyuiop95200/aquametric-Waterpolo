@@ -23,3 +23,15 @@ def test_same_instant_inside_one_file_is_not_a_conflict():
 
 def test_conflicts_argument_is_optional():
     assert len(merge_csv_files([("a.csv", HEAD + "1,07:00,A,4,tir,but\n")])) == 4
+
+
+def test_team_names_in_equipe_column_are_mapped_only_when_unambiguous():
+    from analytics.app_bridge import team_aliases
+    text = HEAD + "1,07:00,Lille UC,4,tir,but\n1,06:00,cn  marseille,7,tir,but\n1,05:00,Inconnue,3,tir,but\n"
+    aliases = team_aliases("Lille-UC", "CN Marseille")
+    _, parsed, errors, _ = merge_csv_files([("export.csv", text)], aliases=aliases)
+    assert [e["equipe"] for e in parsed] == ["A", "B"]
+    assert len(errors) == 1 and "ligne 4" in errors[0]  # nom inconnu : rejeté, jamais deviné
+    assert team_aliases("Lille", "lille") == {} and team_aliases("", "X") == {}
+    _, parsed, errors, _ = merge_csv_files([("export.csv", text)])
+    assert parsed == [] and len(errors) == 3  # sans correspondance, comportement inchangé
