@@ -52,3 +52,13 @@ def test_comparison_marks_never_coded_event_types_instead_of_zero():
     assert not err
     assert 'Possessions (non codé)' in html and 'Sprints gagnés (non codé)' in html
     assert 'Interceptions (non codé)' not in html and '>Interceptions<' in html
+
+
+def test_defense_period_and_possession_sections_mark_uncoded_types():
+    from analytics.cli import generate_report
+    html, _ = generate_report('periode,chrono,equipe,joueur,type,issue,situation\n1,7:00,A,5,tir,but,\n1,6:00,B,4,tir,arret,\n')
+    assert '<tr><td>Contres</td><td>–</td><td>–</td></tr>' in html
+    assert '<tr><td>Arrêts (tirs cadrés adverses)</td><td>1</td><td>0</td></tr>' in html
+    assert 'Aucune ligne « possession » codée' in html
+    full, _ = generate_report('periode,chrono,equipe,joueur,type,issue,situation\n1,7:10,A,,possession,but,\n1,7:00,A,5,tir,but,\n')
+    assert 'Aucune ligne « possession » codée' not in full and '— possessions</div><div class="v">1<' in full

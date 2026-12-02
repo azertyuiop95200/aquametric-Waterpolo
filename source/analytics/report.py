@@ -294,6 +294,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             ('Sprints gagnés', A['sprints'], B['sprints'], None)]
     # Une ligne dont le type d'événement n'est jamais codé dans le match affiche « – (non codé) », jamais 0 – 0.
     coded = set(S.get('types_codes') or [])
+
+    def nc(value, *types):
+        """Valeur, ou « – » (non codé) quand aucun de ces types n'est codé dans le match."""
+        return value if S.get('types_codes') is None or set(types) & coded else '–'
     if S.get('types_codes') is not None:
         needs = {'Possessions': {'possession'}, 'Exclusions obtenues': {'exclusion'}, 'Contre-attaques': {'possession'},
                  'Interceptions': {'interception'}, 'Pertes de balle': {'perte', 'possession'}, 'Contres': {'contre'},
@@ -316,8 +320,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         return ('<table><thead><tr><th>Période</th><th>Buts</th><th>Encaissés</th><th>Tirs</th><th>%</th><th>Possessions</th>'
                 '<th>Excl. obtenues</th><th>Pertes</th></tr></thead><tbody>'
                 + ''.join(f'<tr><td>P{p}</td><td>{r["buts"]}</td><td>{r["encaisses"]}</td><td>{r["tirs"]}</td><td>{p0(r["pct"])}</td>'
-                          f'<td>{r["possessions"]}</td><td>{r["exclusions_obtenues"]}</td><td>{r["pertes"]}</td></tr>' for p, r in pp.items())
-                + '</tbody></table>')
+                          f'<td>{nc(r["possessions"], "possession")}</td><td>{nc(r["exclusions_obtenues"], "exclusion")}</td>'
+                          f'<td>{nc(r["pertes"], "perte", "possession")}</td></tr>' for p, r in pp.items())
+                + '</tbody></table>' + ('' if S.get('types_codes') is None or {'possession', 'exclusion', 'perte'} <= coded
+                                        else '<p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).</p>'))
     secs.append('<section id="periodes"><h2>Dynamique par période</h2><div class="grid2">'
                 + ''.join(f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])}</h3>{per_table(X)}</div>' for T, X in (('A', A), ('B', B)))
                 + '</div></section>')
@@ -363,7 +369,12 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         return ('<table><thead><tr><th>Issue</th><th>Nb</th><th>%</th></tr></thead><tbody>'
                 + ''.join(f'<tr><td>{lab.get(k, k)}</td><td>{v}</td><td>{100*v/n:.0f} %</td></tr>' for k, v in X['issues_possession'].most_common())
                 + '</tbody></table>')
-    secs.append('<section id="possessions"><h2>Possessions et transitions</h2><p class="sub">Une possession = une ligne « possession » codée ; durée = écart avec la possession suivante (écarts de plus de 40 s exclus de la moyenne : possession suivante probablement non codée).</p><div class="tiles">'
+    if S.get('types_codes') is not None and 'possession' not in coded:
+        secs.append('<section id="possessions"><h2>Possessions et transitions</h2><p class="sub">Aucune ligne « possession » codée : '
+                    'possessions, durées, transitions et contre-attaques sont non mesurées (pas zéro). Coder une ligne '
+                    '« possession » par attaque pour les obtenir.</p></section>')
+    else:
+        secs.append('<section id="possessions"><h2>Possessions et transitions</h2><p class="sub">Une possession = une ligne « possession » codée ; durée = écart avec la possession suivante (écarts de plus de 40 s exclus de la moyenne : possession suivante probablement non codée).</p><div class="tiles">'
                 + ''.join(f'<div class="tile"><div class="k">{E(X["nom"])} — possessions</div><div class="v">{X["possessions"]}</div></div>'
                           f'<div class="tile"><div class="k">{E(X["nom"])} — durée moyenne</div><div class="v">{f1(X["duree_possession_moy"]," s")}</div></div>'
                           f'<div class="tile"><div class="k">{E(X["nom"])} — tirs / possession</div><div class="v">{f1(X["tirs_par_possession"],"",2)}</div></div>'
@@ -403,19 +414,20 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     secs.append('<section id="defense"><h2>Défense et gardiennes</h2><table><thead><tr><th>Indicateur</th>'
                 f'<th>{E(A["nom"])}</th><th>{E(B["nom"])}</th></tr></thead><tbody>'
                 + ''.join(f'<tr><td>{l}</td><td>{a}</td><td>{b}</td></tr>' for l, a, b in (
-                    ('Arrêts (tirs cadrés adverses)', A['arrets'], B['arrets']), ('% arrêts', p0(A['pct_arrets']), p0(B['pct_arrets'])),
-                    ('Contres', A['contres'], B['contres']), ('Interceptions', A['interceptions'], B['interceptions']),
-                    ('Exclusions commises', A['exclusions_commises'], B['exclusions_commises']),
-                    ('Penalties concédés', A['penalties_concedes'], B['penalties_concedes']),
+                    ('Arrêts (tirs cadrés adverses)', nc(A['arrets'], 'tir'), nc(B['arrets'], 'tir')), ('% arrêts', p0(A['pct_arrets']), p0(B['pct_arrets'])),
+                    ('Contres', nc(A['contres'], 'contre'), nc(B['contres'], 'contre')),
+                    ('Interceptions', nc(A['interceptions'], 'interception'), nc(B['interceptions'], 'interception')),
+                    ('Exclusions commises', nc(A['exclusions_commises'], 'exclusion'), nc(B['exclusions_commises'], 'exclusion')),
+                    ('Penalties concédés', nc(A['penalties_concedes'], 'penalty_concede'), nc(B['penalties_concedes'], 'penalty_concede')),
                     ('Buts encaissés en infériorité', A['inf_buts_encaisses'], B['inf_buts_encaisses']),
                     ('Duels gagnés', f"{A['discipline']['duels_gagnes']}/{A['discipline']['duels']} ({p0(A['discipline']['pct_duels'])})",
                      f"{B['discipline']['duels_gagnes']}/{B['discipline']['duels']} ({p0(B['discipline']['pct_duels'])})"),
                     ('Actions défensives (interc. + contres + duels gagnés)', A['discipline']['actions_defensives'], B['discipline']['actions_defensives']),
-                    ('Fautes ordinaires', A['discipline']['fautes'], B['discipline']['fautes']),
+                    ('Fautes ordinaires', nc(A['discipline']['fautes'], 'faute'), nc(B['discipline']['fautes'], 'faute')),
                     ('Relances de la gardienne réussies', f"{A['discipline']['relances_reussies']}/{A['discipline']['relances']} ({p0(A['discipline']['pct_relances'])})",
                      f"{B['discipline']['relances_reussies']}/{B['discipline']['relances']} ({p0(B['discipline']['pct_relances'])})"),
                     ('Buts encaissés en contre-attaque', A['transitions']['buts_encaisses_contre_attaque'], B['transitions']['buts_encaisses_contre_attaque'])))
-                + '</tbody></table>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link')) + '</section>')
+                + '</tbody></table><p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).</p>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link')) + '</section>')
 
     pl = sorted(S['joueuses'].items(), key=lambda kv: (kv[0][0], -kv[1].get('buts', 0)))
     def cell(v, fmt=lambda v: f'{v:g}'):
