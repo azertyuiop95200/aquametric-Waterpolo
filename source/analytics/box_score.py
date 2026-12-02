@@ -143,24 +143,33 @@ def compare_with_coding(rows, events, names=None):
     names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
     if not rows or not events:
         return []
+    compared = ('buts', 'tirs', 'exclusions')
     coded = {}
     for e in events:
         if not e.get('joueur'):
             continue
-        c = coded.setdefault((e['equipe'], e['joueur']), {'buts': 0, 'exclusions': 0})
-        if e['type'] == 'tir' and e['issue'] == 'but':
-            c['buts'] += 1
+        c = coded.setdefault((e['equipe'], e['joueur']), dict.fromkeys(compared, 0))
+        if e['type'] == 'tir':
+            c['tirs'] += 1
+            c['buts'] += e['issue'] == 'but'
         elif e['type'] == 'exclusion':
             c['exclusions'] += 1
     out = []
     for T in ('A', 'B'):
-        box_goals = sum(r.get('buts', 0) for r in rows if r['equipe'] == T)
+        mine = [r for r in rows if r['equipe'] == T]
+        if not any('buts' in r for r in mine):
+            continue  # colonne « buts » absente pour cette équipe : non mesuré, pas zéro
+        box_goals = sum(r.get('buts', 0) for r in mine)
         coded_goals = sum(1 for e in events if e['equipe'] == T and e['type'] == 'tir' and e['issue'] == 'but')
         if box_goals != coded_goals:
             out.append(f"{names[T]} : {box_goals} but(s) sur la feuille importée, {coded_goals} dans le codage.")
+    # Tirs : comparés seulement si l'équipe a des tirs codés avec tireuse (sinon le codage ne les attribue pas).
+    shooters = {e['equipe'] for e in events if e['type'] == 'tir' and e.get('joueur')}
     for r in rows:
-        c = coded.get((r['equipe'], r['joueur']), {'buts': 0, 'exclusions': 0})
-        for stat in ('buts', 'exclusions'):
+        c = coded.get((r['equipe'], r['joueur']), dict.fromkeys(compared, 0))
+        for stat in compared:
+            if stat == 'tirs' and r['equipe'] not in shooters:
+                continue
             if stat in r and r[stat] != c[stat]:
                 out.append(f"{names[r['equipe']]} #{r['joueur']} : {r[stat]} {stat} sur la feuille, {c[stat]} dans le codage.")
     return out[:30]

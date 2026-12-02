@@ -48,3 +48,13 @@ def test_comparison_with_coding_and_html():
     assert not any('Nice #5 : 3 buts' in m for m in msgs)
     html = box_score.render_html(rows, names, msgs)
     assert 'id="feuilleTotaux"' in html and 'Total Nice' in html and 'Durand' in html and 'Écarts avec le codage' in html
+
+
+def test_missing_goals_column_is_not_compared_as_zero_and_shots_are_compared():
+    rows, errors = box_score.parse_files([('f.csv', 'equipe,joueur,exclusions\nA,5,1\n')])
+    assert not errors, errors
+    coded, _ = ev.load_events('periode,chrono,equipe,joueur,type,issue\n1,7:00,A,5,tir,but\n1,3:00,A,5,exclusion,\n')
+    assert box_score.compare_with_coding(rows, coded) == []  # pas de « 0 but sur la feuille » inventé
+    rows, _ = box_score.parse_files([('f.csv', 'equipe,joueur,buts,tirs\nA,5,1,4\n')])
+    msgs = box_score.compare_with_coding(rows, coded, {'A': 'Nice', 'B': 'Lille'})
+    assert msgs == ['Nice #5 : 4 tirs sur la feuille, 1 dans le codage.']
