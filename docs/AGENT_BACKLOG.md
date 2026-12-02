@@ -1,0 +1,98 @@
+# AGENT_BACKLOG — agent d'amélioration continue
+
+Mémoire de l'agent horaire. Lire en entier au début de chaque passage.
+Objectif final : analyse de match complète, logique, juste et exhaustive depuis
+(1) un fichier importé, (2) plusieurs fichiers importés (parties vidéo d'un même match
+ou fichiers de stats), (3) un lien YouTube.
+
+## Environnement de l'agent (important pour aller vite)
+
+- La session cloud de l'agent **n'a pas d'accès réseau pour pip** : `fastapi` et `sqlalchemy`
+  ne sont pas installés. Seuls les tests purs (`analytics/`, services sans SQLAlchemy) tournent
+  localement : `cd source && python -m pytest -q tests/test_analytics_*.py`.
+- Vérification complète = CI GitHub. Méthode utilisée : pousser une branche `agent/<item>`,
+  lancer `gh api -X POST repos/azertyuiop95200/aquametric-waterpolo/actions/workflows/v12-ci.yml/dispatches -f ref=agent/<item>`,
+  attendre (~2–3 min), lire la conclusion
+  (`gh api "repos/.../actions/workflows/v12-ci.yml/runs?branch=agent/<item>&per_page=1"`),
+  puis seulement si `success` : `git push origin agent/<item>:main` (fast-forward) et supprimer la branche.
+- D'autres agents/humains poussent des branches `r25-*` etc. : toujours `git fetch` + rebase avant push.
+
+## Carte du code (parcours import → analyse → rapport)
+
+Ordre d'enregistrement des routes (FastAPI : la PREMIÈRE route qui correspond gagne) :
+1. `security.py::install_security` inclut `premium_ingest_routes`, `rapid_analysis_routes`,
+   `match_stats_routes`, etc. → **`POST /matches` réel = `premium_ingest_routes.premium_create_match`**.
+2. `extensions.py::install_extensions` → `priority_analysis_routes.install_priority_analysis_routes`
+   (routes produit : `/analysis/url/create` = `analysis_input_routes_v3`, `/analysis/start`,
+   capture navigateur `capture_turbo_routes_v16`, résultat `analysis_result_clean_v2`…).
+   `analysis_input_routes_v2.create_flexible_uploaded_match` est enregistrée sur `POST /matches`
+   mais **masquée** par la route premium (code mort de fait).
+3. `main.py` : routes historiques (masquées quand une route antérieure existe).
+
+| Étape | Fichier |
+|---|---|
+| Formulaire nouvelle analyse | `templates/match_new.html`, `static/analysis-input-mobile.js` |
+| Import fichier vidéo | `premium_ingest_routes.py` (`premium_create_match`, `_save_upload`) |
+| Lien YouTube | `analysis_input_routes_v3.py` → `/matches/{id}/analysis/browser-capture` (partage d'onglet, `capture_turbo_routes_v16.py` + bases v5/v13…) |
+| Analyse vidéo fichier | `video_action_routes.upload_analysis_background` → `services/complete_analysis_runner.py` + `services/deep_analysis_sequences.py` ; actions IA `services/video_action_runner.py` (fournisseur Gemini optionnel) |
+| Rapport principal | `analysis_result_clean_v2.py` + `templates/analysis_result_clean_v2.html` (+ `analysis_all_measurements.html`, `analysis_scoreboard_evidence.html`) ; snapshot `services/analysis_product.py` |
+| Progression | `services/capture_report_progress.py::report_progress`, `/matches/{id}/analysis/progress` |
+| Codage statistique + rapport stats complet | `match_stats_routes.py`, `analytics/` (pur Python : `events.py`, `app_bridge.py`, `cli.generate_report`, `report.py`), `templates/match_coding.html` |
+| Événements vérifiés | `services/event_evidence.py::verified_events` |
+| Export | `/matches/{id}/analysis/report.html`, `/export.zip`, `/statistiques.csv` |
+
+## Backlog priorisé
+
+Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <horodatage UTC> » sur l'item pris.
+
+### P0 — bloque l'objectif
+
+- [ ] **P0-1 Import de fichiers de stats (un ou plusieurs CSV) → rapport statistique.**
+  Aucune route n'importe un CSV d'événements (le codage exporte seulement).
+  Fichiers : `match_stats_routes.py`, `analytics/app_bridge.py`, `templates/match_coding.html`.
+  Critère : `POST /matches/{id}/codage/import` (multipart, `files` multiples, `,` ou `;`) fusionne les
+  lignes valides, signale les lignes rejetées, enregistre le codage, et `/statistiques` affiche les buts importés.
+- [ ] **P0-2 Pipeline d'import vidéo unique et cohérent.** `premium_create_match` lance
+  `_run_owned_video` sans `AnalysisJob` : la page résultat ne voit pas l'analyse en cours, et
+  `/analysis/start` peut lancer une 2ᵉ analyse concurrente. La catégorie choisie (Men/Women) est ignorée
+  (forcée à Women hors catalogue) → mauvais bassin (30×20 vs 25×20).
+  Fichiers : `premium_ingest_routes.py`, `video_action_routes.py`.
+  Critère : l'import crée un `AnalysisJob video_workflow`, un 2ᵉ démarrage ne duplique pas, `category=Men` respectée.
+- [ ] **P0-3 Rapport principal relié aux statistiques complètes.** La page `/analysis/result` ne propose
+  ni le rapport statistique (`/statistiques`), ni le codage, ni l'import CSV, ni un bouton de lancement/relance
+  pour une vidéo importée. Critère : liens + formulaire import + bouton relance présents et testés.
+- [ ] **P0-4 Plusieurs fichiers vidéo pour un même match** (ex. une vidéo par période).
+  Aucun support : `video_file` unique. Piste : table `MatchVideoPart` (match_id, ordre, chemin, offset_s),
+  input `multiple`, analyse partie par partie avec décalage temporel cumulé (offset = somme des durées
+  ffprobe), fusion des événements/candidats dans la même chronologie. Découper : (a) stockage + formulaire,
+  (b) analyse séquentielle avec offset, (c) rapport/lecture par partie.
+- [ ] **P0-5 Lien YouTube sans partage d'onglet** : la capture exige un ordinateur + partage d'onglet.
+  Le téléchargement côté serveur est volontairement absent (CGU YouTube). À documenter dans l'UI ;
+  alternative : importer le fichier (P0-2/P0-4). Ne pas contourner.
+
+### P1 — justesse / sécurité
+
+- [ ] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
+  et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
+- [ ] **P1-2** Deux implémentations d'upload (`premium_ingest_routes._save_upload`,
+  `analysis_input_routes_v2._save_upload`, `main.save_video_upload`) : la premium ne vérifie pas le
+  `content_type`. Unifier sur une seule fonction validée.
+- [ ] **P1-3** `upload_analysis_background` ne met pas à jour `match.status` (l'API statut premium reste
+  sur `analysis_queued`).
+
+### P2 — exhaustivité
+
+- [ ] **P2-1** Fusion multi-fichiers de stats par période avec détection des doublons (même période/chrono/type/joueur).
+- [ ] **P2-2** Rapport principal : afficher un résumé des 12 familles (couverture) issu du codage.
+
+### P3 — nettoyage / optimisation
+
+- [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` (vérifier les imports croisés : v16 importe v5/v13…),
+  `analysis_input_routes_v2.create_flexible_uploaded_match`/`create_flexible_url_analysis` masquées,
+  `templates/analysis_result.html`, `browser_capture_v4.html`. Supprimer seulement après preuve d'absence d'usage.
+- [ ] **P3-2** `main.py` (1239 lignes) : routes historiques masquées à retirer progressivement.
+
+## Journal
+
+### 2026-12-02 (passage 1)
+- Audit initial, création de ce backlog.
