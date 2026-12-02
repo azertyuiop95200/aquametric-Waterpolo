@@ -57,6 +57,15 @@
       </details>
     </div>
     {% endif %}
+    {% if unified_timeline and unified_timeline.total %}
+    {% set ut = unified_timeline %}
+    <details id="unifiedTimeline"{% if ut.sources > 1 %} open{% endif %}><summary>Chronologie unifiée : {{ut.total}} lignes ({{ut.counts["codé"]}} codées · {{ut.counts["vérifié"]}} vérifiées · {{ut.counts["candidat à vérifier"]}} candidats à vérifier){% if ut.truncated %} — {{ut.rows|length}} premières affichées{% endif %}</summary>
+      <table class="metric-table"><thead><tr><th>Vidéo</th><th>Source</th><th>Action</th><th>Équipe</th><th>Qui</th><th>Temps de jeu</th><th>Détail</th></tr></thead><tbody>
+      {% for r in ut.rows %}<tr data-source="{{r.source}}"><td>{% if r.video_time and (match.video_path or match.video_url) %}<a href="/matches/{{match.id}}#t={{'%.1f'|format(r.second)}}">▶ {{r.video_time}}</a>{% else %}{{r.video_time or "—"}}{% endif %}</td><td>{% if r.source == "candidat à vérifier" %}<span class="notice">{{r.source}}</span>{% else %}{{r.source}}{% endif %}</td><td>{{r.action}}</td><td>{{r.team or "—"}}</td><td>{{r.who or "—"}}</td><td>{{r.match_time or "—"}}</td><td>{{r.detail}}{% if r.url %} <a href="{{r.url}}">clip</a>{% endif %}</td></tr>{% endfor %}
+      </tbody></table>
+      <p class="evidence-note">Triée par instant vidéo ; {{ut.untimed}} ligne(s) sans instant vidéo à la fin. Les sources ne sont jamais fusionnées automatiquement : un candidat proche d’un événement codé reste une ligne séparée, à confirmer. Les candidats (détections automatiques) ne sont pas des statistiques validées.</p>
+    </details>
+    {% endif %}
     <div class="actions">
       <a class="btn" href="/matches/{{match.id}}/statistiques">Rapport statistique</a>
       <a class="btn secondary" href="/matches/{{match.id}}/codage">Coder le match</a>

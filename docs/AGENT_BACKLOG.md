@@ -96,8 +96,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   parties vidéo assemblées.
 - [x] **P2-4** Chronologie codée dans la page résultat (`#codedTimeline`, 600 premiers événements) avec lien
   `/matches/{id}#t=<video_s>` quand l'instant vidéo est codé.
-- [ ] **P2-6** Fusionner dans une même vue la chronologie codée et les événements vérifiés/candidats vidéo
-  (tri par instant vidéo), en gardant l'étiquette de source (codé / vérifié / candidat à vérifier).
+- [x] **P2-6** Chronologie unifiée (`services/unified_timeline.py`, pur Python ; `#unifiedTimeline` page résultat) :
+  codé + vérifié + candidats auto + actions IA vidéo, triés par instant vidéo, source étiquetée, aucune fusion automatique.
 - [x] **P2-5** Score codé vs dernier score relu au tableau (OCR) : `analytics/app_bridge.score_check` (paire non
   ordonnée, statut concordant / partiel / écart, jamais de correction automatique), `#scoreCheck` page résultat + portable.
 

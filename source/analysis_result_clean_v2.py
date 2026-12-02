@@ -71,12 +71,26 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
     return summary
 
 
+def _unified_timeline(snapshot: dict, stats_summary: dict | None) -> dict:
+    """Chronologie unique (codé / vérifié / candidat à vérifier), triée par instant vidéo."""
+    from services.unified_timeline import unified_timeline
+    stats_summary = stats_summary or {}
+    return unified_timeline(
+        coded=stats_summary.get("timeline"),
+        verified=snapshot.get("verified_events"),
+        candidates=(snapshot.get("automatic") or {}).get("candidates"),
+        video_actions=(snapshot.get("video_actions") or {}).get("events"),
+        names=stats_summary.get("names"),
+    )
+
+
 def clean_analysis_result(match_id: int, request: Request, db: Session = Depends(get_db)):
     user, match = _owned_match(match_id, request, db)
     snapshot = analysis_snapshot(db, match)
     events = list(snapshot.get("verified_events") or [])
     sequences = sequence_gallery(db, match, max_total=72)
     source_embed = youtube_embed(match.video_url) if match.video_url else ""
+    stats_summary = _stats_summary(db, match, snapshot)
     return TEMPLATES.TemplateResponse(
         request,
         "analysis_result_clean_v2.html",
@@ -98,7 +112,8 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "capture_progress": report_progress(match, db=db),
             "category": getattr(match.team, "category", "") or "Non précisée",
             "video_parts": _video_parts(match),
-            "stats_summary": _stats_summary(db, match, snapshot),
+            "stats_summary": stats_summary,
+            "unified_timeline": _unified_timeline(snapshot, stats_summary),
         },
     )
 
