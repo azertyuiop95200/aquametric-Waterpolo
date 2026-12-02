@@ -45,6 +45,8 @@
 
     <section class="analysis-mode" id="desktopModePanel" data-mode-panel="desktop">
       <h3>Analyse sur ordinateur</h3>
+      <label>Source sur ordinateur<select id="desktopSource"><option value="link">Lien YouTube / vidéo en ligne</option><option value="file">Fichier(s) vidéo de l’ordinateur</option></select></label>
+      <div id="desktopLinkPanel">
       <p class="mode-note">Pour YouTube : colle le lien, puis AquaMetric te demandera uniquement de partager l’onglet du replay.</p>
       <span hidden>Analyser directement depuis l'URL · même minimum Ultimate Analyst</span>
       <label>Lien vidéo
@@ -75,6 +77,17 @@
       <div class="notice"><b>Analyse depuis URL = minimum Ultimate Analyst.</b> Les métriques non prouvées restent « — » et ne sont jamais transformées en faux zéros.</div>
       <div class="actions compact">
         <button class="btn intelligence-cta" type="submit" id="desktopAnalyzeSubmit" formaction="/analysis/url/create" formenctype="application/x-www-form-urlencoded">Analyser sur ordinateur</button>
+      </div>
+      </div>
+      <div id="desktopFilePanel" hidden>
+        <p class="mode-note">AquaMetric analyse directement les pixels du fichier (Vision/OCR, sifflets, extraits). Aucun partage d’onglet n’est nécessaire.</p>
+        <label>Vidéo(s) du match
+          <input disabled id="desktopVideoFile" type="file" name="video_file" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v">
+        </label>
+        <small>Limite : {{max_upload_mb}} MB par fichier. Plusieurs fichiers pour un même match (ex. une vidéo par période) sont classés par nom (Q1, Q2 … Q10) puis assemblés en une seule chronologie.</small>
+        <div class="actions compact">
+          <button class="btn intelligence-cta" type="submit" id="desktopFileSubmit" formaction="/matches" formenctype="multipart/form-data" disabled>Importer et analyser</button>
+        </div>
       </div>
     </section>
 
