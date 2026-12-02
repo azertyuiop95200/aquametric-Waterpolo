@@ -72,6 +72,19 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
     return summary
 
 
+def _youtube_parts(db, match) -> list[dict]:
+    """Liens YouTube d'un match en plusieurs vidéos, avec leur début dans la chronologie (None = non calé)."""
+    if match.video_path:
+        return []
+    from match_stats_routes import _youtube_parts as stored
+    from services.youtube_parts import offsets
+    parts = stored(db, match.id)
+    if len(parts) < 2:
+        return []
+    known = offsets(parts)
+    return [dict(p, number=i + 1, start_s=known[i] if i < len(known) else None) for i, p in enumerate(parts)]
+
+
 def _video_prefix(db, match) -> str:
     """Préfixe des liens « revoir » (plusieurs liens YouTube : redirection vers la bonne partie)."""
     from match_stats_routes import video_link_prefix
@@ -135,6 +148,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "unified_timeline": _unified_timeline(snapshot, stats_summary),
             "box_score": _box_score_summary(db, match),
             "video_prefix": _video_prefix(db, match),
+            "youtube_parts": _youtube_parts(db, match),
         },
     )
 

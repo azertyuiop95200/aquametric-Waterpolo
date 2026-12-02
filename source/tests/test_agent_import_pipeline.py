@@ -300,3 +300,28 @@ def test_coded_score_is_checked_against_scoreboard_reading(monkeypatch):
     assert html.count('data-source="codé"') == 2 and "1 ligne(s) sans instant vidéo" in html
     portable = client.get(f"/matches/{match_id}/analysis/report.html").text
     assert 'id="unifiedTimeline"' in portable and "2 lignes : 2 codées" in portable
+
+
+def test_full_app_youtube_parts_and_stats_only_match():
+    """P2-15/P2-17/P0-8 dans l'application complète (ordre réel des routes)."""
+    client = _client()
+    url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    r = client.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                  "video_url": url, "input_device": "phone"}, follow_redirects=False)
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    links = url + "\nhttps://youtu.be/AAAAAAAAAAA\n"
+    r = client.post(f"/matches/{match_id}/youtube/parts", data={"links": links}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == f"/matches/{match_id}/codage"
+    assert client.post(f"/api/matches/{match_id}/youtube/parts/1/duration", json={"duration_s": 900}).status_code == 200
+    page = client.get(f"/matches/{match_id}/analysis/result").text
+    assert 'id="youtubeParts"' in page and "Partie 2" in page and "début à 15:00" in page
+    r = client.get(f"/matches/{match_id}/video/at?t=905", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "https://youtu.be/AAAAAAAAAAA?t=5s"
+    # Nouvelle analyse sans vidéo, depuis un fichier de stats.
+    csv_text = "periode,chrono,equipe,joueur,type,issue,situation\n1,7:30,A,4,tir,but,jeu_place\n2,5:00,B,7,tir,but,penalty\n"
+    r = client.post("/stats/import/new", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "category": "Men",
+                                               "opponent": "Adv"},
+                    files={"files": ("match.csv", csv_text.encode(), "text/csv")}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].endswith("/statistiques?import=1"), r.text
+    report = client.get(r.headers["location"])
+    assert report.status_code == 200 and "1 – 1" in report.text
