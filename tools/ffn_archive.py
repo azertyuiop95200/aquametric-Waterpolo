@@ -1,19 +1,22 @@
 import time, httpx, re
 UA = "Allenwise/1.0 (+water-polo statistics)"
 c = httpx.Client(timeout=25, follow_redirects=True, headers={"User-Agent": UA})
-def show(u):
+def show(u, n=2500):
     time.sleep(2)
-    try:
-        r = c.get(u)
-        t = re.sub(r"\s+", " ", re.sub("<[^>]+>", " ", re.sub(r"<(script|style).*?</\1>", "", r.text, flags=re.S)))
-        print("===", r.status_code, len(r.text), str(r.url), "|", t[:700])
-        links = sorted(set(re.findall(r'href="([^"]+)"', r.text)))
-        print("    links:", [l for l in links if "wp" in l.lower() or "php" in l][:40])
-        return r.text
-    except Exception as e:
-        print("=== ERR", u, e)
-        return ""
-show("https://ffn.extranat.fr/webffn/wp_calendar.php?idact=wp")
-show("https://ffn.extranat.fr/webffn/wp_results.php?idact=wp")
-show("https://ffn.extranat.fr/webffn/wp_rankings.php?idact=wp")
-show("https://ffn.extranat.fr/webffn/competitions.php?idact=wp")
+    r = c.get(u)
+    html = r.text
+    body = html[html.find("Statistiques Calendrier Fédéral"):] if False else html
+    main = re.sub(r"<(script|style).*?</\1>", "", html, flags=re.S)
+    i = main.find("Classement des buteu") if "buteur" in u else main.find("<form")
+    print("===", r.status_code, len(html), u)
+    forms = re.findall(r"<form.*?</form>", html, flags=re.S)
+    for f in forms[:4]:
+        print("  FORM", re.sub(r"\s+", " ", f)[:1500])
+    links = sorted(set(re.findall(r'href="([^"]*wp_[^"]*)"', html)))
+    print("  WPLINKS", links[:60])
+    txt = re.sub(r"\s+", " ", re.sub("<[^>]+>", " | ", main))
+    j = txt.find("Licence") if "Licence" in txt else len(txt)//2
+    print("  TEXT", txt[-n:])
+show("https://ffn.extranat.fr/webffn/wp_buteur.php?idact=wp")
+show("https://ffn.extranat.fr/webffn/wp_stats.php?idact=wp", 800)
+show("https://ffn.extranat.fr/webffn/wp_results.php?idact=wp", 1500)
