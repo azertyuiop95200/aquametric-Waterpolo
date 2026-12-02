@@ -1,22 +1,14 @@
 import time, httpx, re
 UA = "Allenwise/1.0 (+water-polo statistics)"
 c = httpx.Client(timeout=25, follow_redirects=True, headers={"User-Agent": UA})
-def show(u, n=2500):
+for u in ["https://ffn.extranat.fr/webffn/wp_buteur.php?idact=wp", "https://ffn.extranat.fr/webffn/wp_stat.php?idact=wp", "https://ffn.extranat.fr/webffn/wp_calendar.php?idact=wp"]:
     time.sleep(2)
-    r = c.get(u)
-    html = r.text
-    body = html[html.find("Statistiques Calendrier Fédéral"):] if False else html
-    main = re.sub(r"<(script|style).*?</\1>", "", html, flags=re.S)
-    i = main.find("Classement des buteu") if "buteur" in u else main.find("<form")
-    print("===", r.status_code, len(html), u)
-    forms = re.findall(r"<form.*?</form>", html, flags=re.S)
-    for f in forms[:4]:
-        print("  FORM", re.sub(r"\s+", " ", f)[:1500])
-    links = sorted(set(re.findall(r'href="([^"]*wp_[^"]*)"', html)))
-    print("  WPLINKS", links[:60])
-    txt = re.sub(r"\s+", " ", re.sub("<[^>]+>", " | ", main))
-    j = txt.find("Licence") if "Licence" in txt else len(txt)//2
-    print("  TEXT", txt[-n:])
-show("https://ffn.extranat.fr/webffn/wp_buteur.php?idact=wp")
-show("https://ffn.extranat.fr/webffn/wp_stats.php?idact=wp", 800)
-show("https://ffn.extranat.fr/webffn/wp_results.php?idact=wp", 1500)
+    h = c.get(u).text
+    i = h.find("Nous travaillons")
+    seg = h[max(0, h.find('id="content"') if 'id="content"' in h else i-3000):i+200]
+    print("===", u, len(h))
+    print("  SCRIPTS", re.findall(r'<script[^>]*src="([^"]+)"', h)[:15])
+    print("  IFRAMES", re.findall(r'<iframe[^>]*src="([^"]+)"', h))
+    print("  SELECTS", [re.sub(r"\s+"," ",s)[:400] for s in re.findall(r"<select.*?</select>", h, flags=re.S)][:5])
+    print("  INLINE", [re.sub(r"\s+"," ",s)[:500] for s in re.findall(r"<script(?![^>]*src)[^>]*>(.*?)</script>", h, flags=re.S) if "ajax" in s.lower() or "fetch" in s.lower() or ".php" in s][:5])
+    print("  NEAR", re.sub(r"\s+", " ", seg)[-1500:])
