@@ -15,7 +15,7 @@ from db import SessionLocal, get_db
 from models import AnalysisJob, Match, MediaArtifact, VideoActionAnalysis
 from services.video_action_provider import provider_configuration
 from services.video_action_report import action_report, run_progress
-from services.video_action_runner import run_video_actions
+from services.video_action_runner import play_windows, run_video_actions
 
 router = APIRouter()
 _CLIP_LOCK = Lock()
@@ -48,7 +48,8 @@ def run_capture_actions(match_id: int, root_value: str):
         match = db.get(Match, match_id)
         if match:
             root = Path(root_value)
-            run_video_actions(db, match, root / "capture.webm", capture_state=_read_state(root))
+            run_video_actions(db, match, root / "capture.webm", capture_state=_read_state(root),
+                              play_windows=play_windows(db, match))
 
 
 def run_upload_actions(match_id):
@@ -56,7 +57,7 @@ def run_upload_actions(match_id):
     with SessionLocal() as db:
         match = db.get(Match, match_id)
         if match and match.video_source == "upload" and match.video_path:
-            run_video_actions(db, match, UPLOAD_DIR / Path(match.video_path).name)
+            run_video_actions(db, match, UPLOAD_DIR / Path(match.video_path).name, play_windows=play_windows(db, match))
 
 
 def upload_analysis_background(match_id, job_id, include_audio):

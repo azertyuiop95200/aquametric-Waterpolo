@@ -99,8 +99,9 @@ def run_complete_analysis(db, match, upload_dir: Path, evidence_dir: Path, *, in
     refined = _refine_score_change_focus(db, result.get("vision"), result.get("autonomy"))
     if refined:
         result.setdefault("summary", {})["score_change_timestamps_refined"] = refined
-    from services.video_action_runner import run_video_actions
-    result["video_actions"] = run_video_actions(db, match, source_path)
+    from services.video_action_runner import play_windows, run_video_actions
+    # Moteur vidéo payant seulement sur les périodes de jeu repérées par la lecture locale du tableau ci-dessus.
+    result["video_actions"] = run_video_actions(db, match, source_path, play_windows=play_windows(db, match))
     build_exact_evidence_pack(
         db,
         match,

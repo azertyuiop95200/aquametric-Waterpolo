@@ -60,7 +60,7 @@ def run_progress(db, match, *, run=None):
         return {"status": "not_started" if config["configured"] else "not_configured", "active": False,
                 "completed": 0, "total": 0, "revision": "", "message": config["message"], "configured": config["configured"],
                 "availability_code": config["availability_code"]}
-    segments = json.loads(run.segments_json or "[]")
+    segments = [s for s in json.loads(run.segments_json or "[]") if s.get("status") != "hors_jeu"]
     completed = sum(s.get("status") == "complete" for s in segments)
     stale = run.status in {"running", "queued"} and time.time() - run.updated_at > 300
     return {"run_id": run.id, "status": "interrupted" if stale else run.status,
@@ -213,6 +213,7 @@ def action_report(db, match, *, run=None):
     result = {**progress, "labels": AUTO_LABELS, "events": [], "players": [], "available": False,
               "team": summarize_actions([]), "opponent": summarize_actions([]), "unassigned": summarize_actions([]),
               "segments": [], "coverage_percent": 0, "processed_seconds": 0, "duration_seconds": 0,
+              "out_of_play_seconds": 0,
               "physical": [{"metric": key, "label": AUTO_LABELS.get(key, key), "value": None, "reason": value} for key, value in PHYSICAL_LIMITS.items()],
               "families": [], "scope": "automatic_detections", "model": run.model if run else "",
               "note": "Statistiques calculées sur les actions détectées automatiquement, sans validation humaine. Les zéros signifient aucune détection dans cet échantillon. Les images manquantes, actions masquées ou bonnets illisibles peuvent modifier les totaux. La couverture traitée ne mesure pas la précision du modèle."}
@@ -222,6 +223,7 @@ def action_report(db, match, *, run=None):
     rows = []
     visibility = defaultdict(list)
     processed = 0
+    out_of_play = sum(seg["end"] - seg["start"] for seg in segments if seg.get("status") == "hors_jeu")
     for segment in segments:
         payload = segment.get("result", {})
         if segment["status"] == "complete":
@@ -244,6 +246,7 @@ def action_report(db, match, *, run=None):
     counted = [a for a in rows if a["counted"]]
     result.update(available=bool(counted), events=rows, event_count=len(counted),
                   excluded_count=len(rows) - len(counted), processed_seconds=round(processed, 2),
+                  out_of_play_seconds=round(out_of_play, 2),
                   duration_seconds=run.duration_seconds,
                   coverage_percent=round(min(100, processed / run.duration_seconds * 100), 1) if run.duration_seconds else 0,
                   team=summarize_actions([a for a in counted if a["side"] == "for"]),

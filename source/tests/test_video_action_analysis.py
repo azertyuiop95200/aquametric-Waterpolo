@@ -375,3 +375,37 @@ def test_possession_efficiency_report_collective_only(db_match):
     assert report["opponent"]["possession_efficiency"]["possession_goal_rate_pct"] is None
     assert all("possession_efficiency" not in p["report"] for p in report["players"])
     assert all(p["report"]["observed_possessions"]["count"] is None for p in report["players"])
+
+
+def test_paid_video_engine_only_receives_segments_inside_detected_play(db_match, tmp_path, monkeypatch):
+    """Économie de crédits : séquences hors des périodes détectées (tableau, gratuit) non envoyées, dites non mesurées."""
+    import services.video_action_runner as runner
+    from services.video_action_report import run_progress
+    db, match = db_match
+    monkeypatch.setenv("GEMINI_API_KEY", "fixture"); monkeypatch.setenv("AQUAMETRIC_VIDEO_ACTIONS", "1")
+    source = tmp_path / "video.mp4"; source.write_bytes(b"fixture")
+    monkeypatch.setattr(runner, "ffprobe_video", lambda _: {"ok": True, "duration": 300})
+    monkeypatch.setattr(runner, "encode_segment", lambda src, dst, s, timeout: dst.write_text(str(s["index"])))
+    calls = []
+    def infer(path, **kw):
+        calls.append(int(path.read_text()))
+        return payload([action(second=3, cap=calls[-1] + 1)])
+    monkeypatch.setattr(runner, "analyze_video_segment", infer)
+    run = run_video_actions(db, match, source, play_windows=[(130.0, 170.0)])
+    assert sorted(calls) == [1, 2, 3] and run.status == "complete" and "hors des périodes" in run.message
+    report = action_report(db, match)
+    assert report["out_of_play_seconds"] == 120 and report["coverage_percent"] == 60.0   # jamais 100 % inventé
+    assert run_progress(db, match)["total"] == 3
+
+
+def test_suspicious_play_windows_do_not_skip_the_match():
+    from services.video_action_runner import restrict_to_play
+    plan, _ = segment_plan(1200)
+    kept, info = restrict_to_play([dict(s) for s in plan], [(10.0, 20.0)])   # fenêtre minuscule : lecture douteuse
+    assert not info["applied"] and all(s["status"] == "pending" for s in kept)
+    kept, info = restrict_to_play([dict(s) for s in plan], [])
+    assert not info["applied"]
+    kept, info = restrict_to_play([dict(s) for s in plan], [(0.0, 500.0), (700.0, 1150.0)])
+    # Mi-temps 500–700 s : seules les minutes entièrement hors jeu (marge 20 s) sont écartées.
+    assert info["applied"] and [s["index"] for s in kept if s["status"] == "hors_jeu"] == [9, 10]
+    assert info["skipped_seconds"] == 120

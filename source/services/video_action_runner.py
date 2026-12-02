@@ -51,6 +51,39 @@ def segment_plan(duration: float, capture_state: dict | None = None) -> tuple[li
     return plan, end - start
 
 
+OUT_OF_PLAY = "hors_jeu"
+PLAY_MARGIN_S = 20.0     # marge autour des périodes détectées (engagement, dernière action, horloge lue en retard)
+MIN_KEPT_SHARE = 0.25    # moins d'un quart des séquences gardées = fenêtres suspectes : on analyse tout
+
+
+def restrict_to_play(plan: list[dict], play_windows) -> tuple[list[dict], dict]:
+    """Économie du moteur vidéo payant : seules les séquences qui recoupent une période de jeu détectée
+    localement (lecture du tableau, gratuite) sont envoyées ; les autres (échauffement, mi-temps, pauses entre
+    périodes) sont marquées « hors_jeu » — non analysées, donc NON MESURÉES (jamais comptées comme zéro action).
+
+    Sans fenêtres utilisables, ou si elles écartent presque tout (lecture du tableau douteuse), rien n'est écarté.
+    """
+    windows = [(float(a), float(b)) for a, b in (play_windows or []) if b > a]
+    info = {"applied": False, "windows": windows, "skipped": 0, "skipped_seconds": 0.0}
+    if not windows or not plan:
+        return plan, info
+
+    def in_play(seg):
+        return any(seg["end"] > a - PLAY_MARGIN_S and seg["start"] < b + PLAY_MARGIN_S for a, b in windows)
+
+    kept = [seg for seg in plan if in_play(seg)]
+    if len(kept) < MIN_KEPT_SHARE * len(plan):
+        info["reason"] = "fenêtres de jeu suspectes : toute la vidéo est analysée"
+        return plan, info
+    for seg in plan:
+        if not in_play(seg) and seg.get("status") != "complete":
+            seg["status"] = OUT_OF_PLAY
+            info["skipped"] += 1
+            info["skipped_seconds"] += seg["end"] - seg["start"]
+    info["applied"] = True
+    return plan, info
+
+
 def encode_segment(source: Path, target: Path, segment: dict, timeout: float) -> None:
     filters = []
     pane = segment["pane"]
@@ -132,13 +165,15 @@ def _save(db, run, plan):
     db.commit()
 
 
-def run_video_actions(db, match, source: Path, *, capture_state: dict | None = None, budget_seconds=None):
+def run_video_actions(db, match, source: Path, *, capture_state: dict | None = None, budget_seconds=None,
+                      play_windows=None):
     source = Path(source)
     config = provider_configuration()
     stat = source.stat() if source.is_file() else None
     identity = [VERSION, match.owner_id, match.id, str(source), stat.st_size if stat else 0,
                 stat.st_mtime_ns if stat else 0, config["model"], match.team.name, match.opponent,
-                {key: (capture_state or {}).get(key) for key in ("source_start_second", "source_duration_seconds", "playback_rate", "parallel_segments")}]
+                {key: (capture_state or {}).get(key) for key in ("source_start_second", "source_duration_seconds", "playback_rate", "parallel_segments")},
+                [[round(float(a), 1), round(float(b), 1)] for a, b in (play_windows or [])]]
     fingerprint = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     # One orchestrator/encoder per small Render instance. Worker threads only
     # handle independent inference calls, never share SQLAlchemy sessions.
@@ -170,6 +205,7 @@ def run_video_actions(db, match, source: Path, *, capture_state: dict | None = N
                 if not meta.get("ok"):
                     raise VideoActionError("source_unavailable", "Le fichier vidéo reçu n’est plus disponible ou sa durée est illisible.")
                 plan, duration = segment_plan(meta["duration"], capture_state)
+                plan, _play = restrict_to_play(plan, play_windows)
                 run.duration_seconds = duration
             elif run.source_path and Path(run.source_path).is_file():
                 source = Path(run.source_path)
@@ -181,7 +217,7 @@ def run_video_actions(db, match, source: Path, *, capture_state: dict | None = N
                 budget = 420
             budget = min(600, max(10, budget)) if math.isfinite(budget) else 420
             deadline = time.monotonic() + budget
-            pending = iter(s for s in plan if s.get("status") != "complete")
+            pending = iter(s for s in plan if s.get("status") not in ("complete", OUT_OF_PLAY))
             stop = False
             with ThreadPoolExecutor(max_workers=2, thread_name_prefix="video-actions") as pool:
                 active = {}
@@ -204,8 +240,12 @@ def run_video_actions(db, match, source: Path, *, capture_state: dict | None = N
                             stop = True
                     _save(db, run, plan)  # heartbeat and per-segment checkpoint
             completed = sum(s["status"] == "complete" for s in plan)
-            run.status = "complete" if completed == len(plan) and plan else ("partial" if completed else "failed")
-            run.message = (f"{completed}/{len(plan)} séquences traitées. Les statistiques automatiques restent des estimations à contrôler."
+            skipped = sum(s["status"] == OUT_OF_PLAY for s in plan)
+            wanted = len(plan) - skipped
+            run.status = "complete" if completed == wanted and wanted else ("partial" if completed else "failed")
+            out = (f" {skipped} séquence(s) hors des périodes de jeu détectées non envoyées au moteur vidéo "
+                   f"(non mesurées)." if skipped else "")
+            run.message = (f"{completed}/{wanted} séquences de jeu traitées.{out} Les statistiques automatiques restent des estimations à contrôler."
                            if completed else "Aucune séquence d’actions exploitable. Consulter la cause et reprendre le traitement.")
         except VideoActionError as exc:
             run.status, run.message = "failed", str(exc)
@@ -214,3 +254,13 @@ def run_video_actions(db, match, source: Path, *, capture_state: dict | None = N
             run.status, run.message = "failed", "Le traitement s’est interrompu. Les séquences déjà enregistrées sont conservées."
         _save(db, run, plan)
         return run
+
+
+def play_windows(db, match):
+    """Périodes de jeu détectées localement (lecture du tableau, sans coût) pour n'envoyer au moteur vidéo
+    payant que les séquences de jeu ; [] si non fiables (alors toute la vidéo est analysée)."""
+    try:
+        from match_stats_routes import _detected_period_bounds
+        return _detected_period_bounds(db, match)
+    except Exception:
+        return []
