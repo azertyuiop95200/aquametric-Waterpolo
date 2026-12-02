@@ -9,6 +9,7 @@
   </div>
   <a class="btn" href="/tracking-3d">← Mes analyses</a>
 </section>
+{% if job.mode == 'both' %}<section class="panel t3d-note-panel"><p><b>Chemin « les deux » :</b> Gemini analyse déjà le lien YouTube en parallèle. Calibre et lance le Tracking 3D ici ; le rapport fusionnera les deux sources sans compter deux fois la même action. Garde les mêmes noms d'équipes : l'équipe A est l'équipe suivie pour Gemini.</p></section>{% endif %}
 
 <div id="t3d-calib" class="t3d-calib" data-job="{{ job.id }}" data-w="{{ job.width }}" data-h="{{ job.height }}"
      data-calib='{{ (calib or {})|tojson }}'>
@@ -34,11 +35,11 @@
       </div>
       {% if max_segment < 900 %}<p class="muted t3d-note">Segment limité à {{ max_segment|int }} s sur l'hébergement gratuit. Un quart-temps complet s'analyse avec la version locale.</p>{% endif %}
       <div class="t3d-row">
-        <label>Équipe A <input id="t3d-an" maxlength="40" value="Blancs"></label>
+        <label>Équipe A <input id="t3d-an" maxlength="40" value="{{ job.team_a_name or 'Blancs' }}"></label>
         <label>Bonnets <select id="t3d-ac">{% for k, v in colors.items() %}<option value="{{ k }}" {% if k == 'blanc' %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
       </div>
       <div class="t3d-row">
-        <label>Équipe B <input id="t3d-bn" maxlength="40" value="Bleus"></label>
+        <label>Équipe B <input id="t3d-bn" maxlength="40" value="{{ job.team_b_name or 'Bleus' }}"></label>
         <label>Bonnets <select id="t3d-bc">{% for k, v in colors.items() %}<option value="{{ k }}" {% if k == 'bleu' %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
       </div>
       <label>But défendu par l'équipe A au début du segment <select id="t3d-side"><option value="left">But de gauche (sur l'image)</option><option value="right">But de droite</option></select></label>

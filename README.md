@@ -58,7 +58,15 @@ Nouveau module **Tracking 3D** (`/tracking-3d`, démo publique `/tracking-3d/dem
 - ballon : possession, reconstruction 3D balistique des passes et tirs (hauteur, distance, vitesse de lancer, cadré), classement passe / perte / tir ;
 - rapport : indicateurs, événements cliquables, visionneuse 3D sans dépendance externe, cartes de chaleur, vidéo annotée H.264, CSV / JSON.
 
-Code : `source/tracking3d/` (moteur), `source/tracking3d_routes.py` (web), tests `source/tests/test_tracking3d_v1.py`.
+**Trois chemins d'analyse** (page `/tracking-3d`) :
+
+1. **Lien YouTube → Gemini** : vidéo YouTube *publique* lue directement par l'API Gemini (aucun téléchargement par AquaMetric), par tranches de 60 s découpées côté Gemini (`start_offset`/`end_offset`, 4 images/s). Actions qualifiées (buts, tirs, passes, pertes, fautes, exclusions, bonnets proposés). Nécessite `AQUAMETRIC_VIDEO_ACTIONS=1` et `GEMINI_API_KEY`.
+2. **Fichier → Tracking 3D** : mesures physiques (ci-dessus).
+3. **Les deux** : fusion sans double comptage (`source/tracking3d/fusion.py`) — alignement des chronologies (décalage saisi ou estimé), appariement d'une action tracking et d'une action Gemini de même famille, d'équipes compatibles, à ±1,5 s : une seule ligne « les deux » (mesures du tracking + qualification Gemini). Les contradictions d'équipe ne sont jamais fusionnées ni comptées deux fois ; les actions peu fiables sont listées mais non comptées ; numéros proposés pour les joueuses « ? » à partir des bonnets lus par Gemini sur les actions communes.
+
+Anti-doublons côté Gemini : chaque action n'est retenue que par la séquence qui possède son instant (contexte de 2 s ignoré), dédoublonnage `canonical_actions`, reprise limitée aux séquences manquantes.
+
+Code : `source/tracking3d/` (moteur, `youtube.py`, `fusion.py`), `source/tracking3d_routes.py` (web), tests `source/tests/test_tracking3d_v1.py` et `test_tracking3d_fusion.py`.
 Validation sur vidéo synthétique avec vérité terrain : position ≈ 0,3 m, ballon en vol ≈ 0,12 m (hauteur ≈ 3 cm), vitesse de lancer ≈ 1,3 km/h, 20/20 événements bien classés en plan large ; numéros lisibles seulement à partir d'environ 7 px de rayon de bonnet (1080p / plan serré).
 Limites : caméra fixe requise (suivi de caméra mobile expérimental), couleurs de bonnets à choisir, échanges d'identité non corrigés sans numéros lisibles. Sur l'hébergement gratuit, le segment analysé est limité à 90 s (`TRACKING3D_MAX_SEGMENT_S`) et les résultats sont temporaires.
 

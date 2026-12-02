@@ -171,3 +171,130 @@ def test_demo_page_is_public(web):
     r = client.get("/tracking-3d/demo")
     assert r.status_code == 200
     assert "vidéo synthétique" in r.text and "/static/tracking3d/demo_scene3d.json" in r.text
+
+
+# ---------------------------------------------------------------- chemins Gemini (lien YouTube)
+def _gemini_on(monkeypatch):
+    monkeypatch.setenv("AQUAMETRIC_VIDEO_ACTIONS", "1")
+    monkeypatch.setenv("GEMINI_API_KEY", "fixture-not-a-real-key")
+
+
+def _action(second, kind, side="for", cap=None):
+    return {"second": round(second, 2), "event_type": kind, "side": side, "cap_number": cap, "confidence": 0.9,
+            "evidence": "geste et issue visibles", "team_evidence": "couleur du bonnet visible",
+            "identity_evidence": "numéro lisible" if cap else ""}
+
+
+def _payload(actions):
+    return {"scene": "water_polo", "actions": actions, "summary": "séquence de test",
+            "observability": [{"family": "shooting", "status": "visible", "reason": "plan large"}]}
+
+
+def test_youtube_path_requires_gemini(web, monkeypatch):
+    client, _ = web
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    client.post("/test-login/1")
+    r = client.post("/tracking-3d/new", data={"mode": "youtube", "youtube_url": "https://youtu.be/jEEIEG_NX58",
+                                               "yt_start": "0", "yt_end": "2:00"})
+    assert r.status_code == 409
+
+
+def test_youtube_path_overlaps_and_resume_never_duplicate(web, monkeypatch):
+    client, _ = web
+    _gemini_on(monkeypatch)
+    import services.video_action_provider as provider
+    calls = []
+    # actions réelles (temps absolus de la vidéo YouTube), dont une à 61 s : visible dans le contexte
+    # de 2 s de deux séquences voisines, elle ne doit être comptée qu'une fois.
+    truth = [(10.0, "pass_complete", "for", 7), (61.0, "shot_on_target", "for", 7), (95.0, "foul", "against", None),
+             (130.0, "goal", "against", 4)]
+    state = {"fail_once": True}
+
+    def fake(url, clip_start, clip_end, *, team, opponent, timeout=90):
+        calls.append((clip_start, clip_end))
+        assert url == "https://www.youtube.com/watch?v=jEEIEG_NX58" and team == "Granville" and opponent == "Lille"
+        if clip_start > 100 and state["fail_once"]:
+            state["fail_once"] = False
+            raise provider.VideoActionError("timeout", "Le moteur vidéo n’a pas répondu à temps pour cette séquence.")
+        return _payload([_action(t - clip_start, k, s, c) for t, k, s, c in truth if clip_start <= t <= clip_end])
+    monkeypatch.setattr(provider, "analyze_youtube_segment", fake)
+    client.post("/test-login/1")
+    r = client.post("/tracking-3d/new", data={"mode": "youtube", "title": "Match YT", "team_a_name": "Granville",
+                                               "team_b_name": "Lille", "youtube_url": "youtu.be/jEEIEG_NX58?si=x",
+                                               "yt_start": "0:00", "yt_end": "2:30"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].endswith(tuple("0123456789"))
+    job_id = int(r.headers["location"].rstrip("/").split("/")[-1])
+    st = client.get(f"/tracking-3d/jobs/{job_id}/status").json()
+    assert st["mode"] == "youtube" and st["gemini"]["total"] == 3 and st["gemini"]["status"] == "partial"
+    assert client.get(f"/tracking-3d/jobs/{job_id}/calibrate", follow_redirects=False).status_code == 303
+    fusion = client.get(f"/tracking-3d/jobs/{job_id}/fusion.json").json()
+    assert len(fusion["events"]) == 3                       # la séquence 120-150 a échoué
+    n_calls = len(calls)
+    assert client.post(f"/tracking-3d/jobs/{job_id}/gemini/resume", follow_redirects=False).status_code == 303
+    assert len(calls) == n_calls + 1                         # seule la séquence manquante est relancée
+    st = client.get(f"/tracking-3d/jobs/{job_id}/status").json()
+    assert st["gemini"]["status"] == "complete"
+    fusion = client.get(f"/tracking-3d/jobs/{job_id}/fusion.json").json()
+    ev = fusion["events"]
+    assert len(ev) == 4 and sorted(round(e["t_youtube"]) for e in ev) == [10, 61, 95, 130]
+    assert all(e["source"] == "gemini" for e in ev)
+    assert fusion["totals"]["Lille"]["buts"] == 1 and fusion["totals"]["Granville"]["tirs"] == 1
+    page = client.get(f"/tracking-3d/jobs/{job_id}")
+    assert page.status_code == 200 and "Gemini" in page.text and "t3d-viewer" not in page.text
+    csv_text = client.get(f"/tracking-3d/jobs/{job_id}/fusion.csv").text
+    assert csv_text.count("\n") == 5
+    client.post("/test-login/2")
+    assert client.get(f"/tracking-3d/jobs/{job_id}/fusion.json").status_code == 404
+
+
+def test_both_sources_are_fused_without_double_counting(web, tmp_path, monkeypatch):
+    client, _ = web
+    _gemini_on(monkeypatch)
+    out = _synth(tmp_path, seconds=10)
+    truth = json.loads((out / "verite.json").read_text())
+    fps = truth["fps"]
+    kind = {"passe": "pass_complete", "tir": "shot_on_target", "perte/interception": "bad_pass"}
+    offset = 100.0                         # le fichier commence à 1:40 de la vidéo YouTube
+    gem = []
+    for e in truth["events"]:
+        team = truth["players"][e["de"]]["team"]
+        gem.append((e["frame_debut"] / fps + offset, kind[e["type"]], "for" if team == "A" else "against",
+                    truth["players"][e["de"]]["num"]))
+    gem.append((offset + 4.2, "foul", "against", None))      # vue seulement par Gemini
+    import services.video_action_provider as provider
+
+    def fake(url, clip_start, clip_end, *, team, opponent, timeout=90):
+        return _payload([_action(t - clip_start, k, s, c) for t, k, s, c in gem if clip_start <= t <= clip_end])
+    monkeypatch.setattr(provider, "analyze_youtube_segment", fake)
+    client.post("/test-login/1")
+    r = client.post("/tracking-3d/new", data={"mode": "both", "title": "Les deux", "team_a_name": "Blancs",
+                                               "team_b_name": "Bleus", "youtube_url": "https://www.youtube.com/watch?v=jEEIEG_NX58",
+                                               "yt_start": "1:40", "yt_end": "1:50", "offset": "1:40"},
+                    files={"video": ("q1.mp4", (out / "video.mp4").read_bytes(), "video/mp4")}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].endswith("/calibrate")
+    job_id = int(r.headers["location"].split("/")[3])
+    pts = json.loads((out / "calib_points.json").read_text())
+    body = {"points": [{"u": u, "v": v, "x": x, "y": y} for (u, v), (x, y) in zip(pts["image_points"], pts["pool_points"])],
+            "length": 25, "width": 20}
+    assert client.post(f"/tracking-3d/jobs/{job_id}/calibration", json=body).json()["ok"]
+    st = client.post(f"/tracking-3d/jobs/{job_id}/start", json={"start_s": 0, "end_s": 10, "ocr": False, "overlay": False,
+                                                                 "team_a_name": "Blancs", "team_b_name": "Bleus"})
+    assert st.status_code == 200
+    status = client.get(f"/tracking-3d/jobs/{job_id}/status").json()
+    assert status["status"] == "done" and status["gemini"]["status"] == "complete"
+    fusion = client.get(f"/tracking-3d/jobs/{job_id}/fusion.json").json()
+    c = fusion["counts"]
+    assert fusion["alignment"]["offset"] == 100.0 and fusion["alignment"]["source"] == "manuel"
+    assert c["fusionnees"] >= 1
+    ev = fusion["events"]
+    flights = [e for e in ev if e["compte"] and e["famille"] in ("pass", "loss", "shot")]
+    # identité de non-double-comptage : chaque action réelle une seule fois
+    assert len(flights) == c["tracking"] + (c["gemini"] - 1) - c["fusionnees"] - c["conflits"]
+    assert sum(e["gemini_type"] == "foul" for e in ev if e["source"] == "gemini") == 1
+    both = [e for e in ev if e["source"] == "both"]
+    assert all(e["vitesse_kmh"] is not None and e["t_youtube"] is not None for e in both)
+    page = client.get(f"/tracking-3d/jobs/{job_id}")
+    assert page.status_code == 200 and "les deux" in page.text and "t3d-viewer" in page.text
+    # décalage remis en automatique : la page reste valide
+    assert client.post(f"/tracking-3d/jobs/{job_id}/offset", data={"offset": ""}, follow_redirects=False).status_code == 303
+    assert client.get(f"/tracking-3d/jobs/{job_id}").status_code == 200

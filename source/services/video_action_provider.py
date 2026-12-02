@@ -40,6 +40,19 @@ def analyze_video_segment(path: Path, *, team: str, opponent: str, timeout: floa
             "generation_config": {"max_output_tokens": 18000},
             "response_format": {"type": "text", "mime_type": "application/json",
                                 "schema": SegmentObservation.model_json_schema()}}
+    return _validated(_interaction_text(body, timeout))
+
+
+def _validated(output: str) -> dict:
+    # Validate locally as well. A malformed/truncated response must not
+    # become a successful, empty segment or plausible invented totals.
+    try:
+        return SegmentObservation.model_validate_json(output).model_dump()
+    except ValueError:
+        raise VideoActionError("invalid_response", "Réponse vidéo incomplète ou non conforme ; séquence à reprendre.") from None
+
+
+def _interaction_text(body: dict, timeout: float) -> str:
     try:
         with httpx.Client(timeout=httpx.Timeout(timeout, connect=min(10, timeout)), follow_redirects=False) as client:
             response = client.post("https://generativelanguage.googleapis.com/v1beta/interactions",
@@ -48,18 +61,16 @@ def analyze_video_segment(path: Path, *, team: str, opponent: str, timeout: floa
             raise VideoActionError("credentials", "Le moteur vidéo refuse la clé ou les droits du serveur.")
         if response.status_code == 429:
             raise VideoActionError("quota", "Le quota du moteur vidéo est atteint. Les séquences terminées sont conservées.")
+        if response.status_code == 400:
+            raise VideoActionError("bad_request", "Le moteur vidéo refuse la requête (HTTP 400). Les résultats déjà reçus sont conservés.")
         if response.status_code != 200:
             raise VideoActionError("provider", f"Le moteur vidéo répond HTTP {response.status_code}. Les résultats déjà reçus sont conservés.")
         payload = response.json()
         if not isinstance(payload, dict) or payload.get("status") != "completed":
             raise ValueError("incomplete interaction")
-        output = "".join(part.get("text", "") for step in payload.get("steps", [])
-                         if step.get("type") == "model_output" for part in step.get("content", [])
-                         if part.get("type") == "text")
-        # Validate locally as well. A malformed/truncated response must not
-        # become a successful, empty segment or plausible invented totals.
-        parsed = SegmentObservation.model_validate_json(output)
-        return parsed.model_dump()
+        return "".join(part.get("text", "") for step in payload.get("steps", [])
+                       if step.get("type") == "model_output" for part in step.get("content", [])
+                       if part.get("type") == "text")
     except VideoActionError:
         raise
     except httpx.TimeoutException:
@@ -68,3 +79,33 @@ def analyze_video_segment(path: Path, *, team: str, opponent: str, timeout: floa
         raise VideoActionError("invalid_response", "Réponse vidéo incomplète ou non conforme ; séquence à reprendre.") from None
     except httpx.HTTPError:
         raise VideoActionError("connection", "Connexion au moteur vidéo interrompue ; séquence à reprendre.") from None
+
+
+def analyze_youtube_segment(url: str, clip_start: float, clip_end: float, *, team: str, opponent: str,
+                            timeout: float = 90) -> dict:
+    """Séquence d'une vidéo YouTube PUBLIQUE lue directement par Gemini (aucun téléchargement local).
+    Les temps rendus sont relatifs au début de l'extrait demandé."""
+    import json
+    from tracking3d.youtube import normalize_youtube_url, relativize_seconds, segment_body, youtube_prompt
+    config = provider_configuration()
+    if not config["configured"]:
+        raise VideoActionError("not_configured", config["message"])
+    url = normalize_youtube_url(url)
+    prompt = youtube_prompt(extraction_prompt(team, opponent), clip_start, clip_end)
+    schema = SegmentObservation.model_json_schema()
+    try:
+        text = _interaction_text(segment_body(config["model"], url, clip_start, clip_end, prompt, schema), timeout)
+    except VideoActionError as exc:
+        if exc.code != "bad_request":
+            raise
+        # Certaines versions de l'API attendent les décalages sous la forme "1200s".
+        text = _interaction_text(segment_body(config["model"], url, clip_start, clip_end, prompt, schema,
+                                              offsets_as_strings=True), timeout)
+    try:
+        raw = json.loads(text)
+        if not isinstance(raw, dict):
+            raise ValueError
+        raw = relativize_seconds(raw, clip_start, clip_end)
+        return SegmentObservation.model_validate(raw).model_dump()
+    except ValueError:
+        raise VideoActionError("invalid_response", "Réponse vidéo incomplète ou non conforme ; séquence à reprendre.") from None

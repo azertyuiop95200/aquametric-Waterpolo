@@ -250,7 +250,7 @@
       $("#t3d-hud-b").textContent = f.b ? "ballon " + f.s + " · hauteur " + fmt(f.b[2], 2) + " m" : "ballon non vu";
       $("#t3d-seek").value = idx;
       $("#t3d-time").textContent = fmt(f.t) + " / " + fmt(S.frames[S.frames.length - 1].t) + " s";
-      document.querySelectorAll("#t3d-events li").forEach(function (li) { var t = +li.dataset.t; li.classList.toggle("on", f.t >= t && f.t <= t + 1.5); });
+      document.querySelectorAll("#t3d-events li").forEach(function (li) { if (li.dataset.t === "") return; var t = +li.dataset.t; li.classList.toggle("on", f.t >= t && f.t <= t + 1.5); });
       draw();
     }
     function resize() {
@@ -293,7 +293,7 @@
     });
     $("#t3d-seek").addEventListener("input", function (e) { show(+e.target.value); });
     document.querySelectorAll("#t3d-events li").forEach(function (li) {
-      function go() { var t = +li.dataset.t; for (var i = 0; i < S.frames.length; i++) if (S.frames[i].t >= t - 0.3) { show(i); break; } }
+      function go() { if (li.dataset.t === "") return; var t = +li.dataset.t; for (var i = 0; i < S.frames.length; i++) if (S.frames[i].t >= t - 0.3) { show(i); break; } }
       li.addEventListener("click", go); li.addEventListener("keydown", function (e) { if (e.key === "Enter") go(); });
     });
     function loop(ts) {
@@ -315,11 +315,83 @@
     window.__t3d = { show: show, view: view, state: function () { return { idx: idx, n: S ? S.frames.length : 0 }; } };
   }
 
+  /* ------------------------------------------------------------ nouvelle analyse : 3 chemins */
+  function initNew(form) {
+    var msg = $("#t3d-new-msg");
+    function sync() {
+      var m = (form.querySelector("input[name=mode]:checked") || {}).value || "tracking";
+      form.querySelectorAll("[data-for]").forEach(function (el) {
+        var on = el.dataset.for.split(" ").indexOf(m) >= 0;
+        el.hidden = !on;
+        el.querySelectorAll("input").forEach(function (i) { i.disabled = !on; });
+      });
+      form.querySelector("input[name=youtube_url]").required = m !== "tracking";
+      form.querySelector("input[name=yt_end]").required = m !== "tracking";
+      form.querySelector("input[name=video]").required = m !== "youtube";
+    }
+    form.querySelectorAll("input[name=mode]").forEach(function (r) { r.addEventListener("change", sync); });
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var btn = form.querySelector("button[type=submit]"); btn.disabled = true;
+      msg.classList.remove("t3d-err"); msg.textContent = "Envoi en cours…";
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", form.action);
+      xhr.upload.onprogress = function (ev) { if (ev.lengthComputable) msg.textContent = "Envoi de la vidéo : " + Math.round(100 * ev.loaded / ev.total) + " %"; };
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 400 && xhr.responseURL && xhr.responseURL.indexOf("/tracking-3d/jobs/") >= 0) { location.href = xhr.responseURL; return; }
+        var d = ""; try { d = JSON.parse(xhr.responseText).detail; } catch (err) { d = ""; }
+        if (Array.isArray(d)) d = d.map(function (x) { return x.msg; }).join(" ; ");
+        msg.textContent = d || ("Erreur " + xhr.status); msg.classList.add("t3d-err"); btn.disabled = false;
+      };
+      xhr.onerror = function () { msg.textContent = "Connexion interrompue."; msg.classList.add("t3d-err"); btn.disabled = false; };
+      xhr.send(new FormData(form));
+    });
+    sync();
+  }
+
+  /* ------------------------------------------------------------ suivi des deux sources */
+  function pollSources(w) {
+    var job = w.dataset.job, tStart = w.dataset.status, gStart = w.dataset.gemini;
+    var tActive = ["queued", "running"].indexOf(tStart) >= 0, gActive = ["queued", "running"].indexOf(gStart) >= 0;
+    if (!tActive && !gActive) return;
+    var lastDone = -1;
+    function tick() {
+      fetch("/tracking-3d/jobs/" + job + "/status", { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (j) {
+        var bar = $("#t3d-bar"), m = $("#t3d-pmsg");
+        if (bar) bar.style.width = (j.progress || 0) + "%";
+        if (m) m.textContent = j.message || "";
+        var g = j.gemini;
+        if (g) {
+          var gb = $("#t3d-gbar"), gm = $("#t3d-gmsg");
+          if (gb) gb.style.width = (g.progress || 0) + "%";
+          if (gm) gm.textContent = g.completed + "/" + g.total + " séquences · " + (g.message || "");
+        }
+        var tNow = ["queued", "running"].indexOf(j.status) >= 0, gNow = g && g.active;
+        var gDone = g ? g.completed : 0;
+        // recharger quand une source se termine, ou toutes les 5 séquences Gemini nouvelles
+        if ((tActive && !tNow) || (gActive && !gNow) || (lastDone >= 0 && gDone >= lastDone + 5)) { location.reload(); return; }
+        if (lastDone < 0) lastDone = gDone;
+        setTimeout(tick, 3000);
+      }).catch(function () { setTimeout(tick, 6000); });
+    }
+    tick();
+  }
+
+  function initFilter() {
+    var bar = document.querySelector(".t3d-filter"); if (!bar) return;
+    bar.addEventListener("click", function (e) {
+      var b = e.target.closest("button[data-src]"); if (!b) return;
+      bar.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+      document.querySelectorAll("#t3d-events li[data-src]").forEach(function (li) { li.hidden = !!b.dataset.src && li.dataset.src !== b.dataset.src; });
+    });
+  }
+
   function boot() {
     var c = $("#t3d-calib"); if (c) initCalibration(c);
     var v = $("#t3d-viewer"); if (v) initViewer(v);
-    var w = $("#t3d-wait");
-    if (w && (w.dataset.status === "queued" || w.dataset.status === "running")) poll(w.dataset.job, function () { location.reload(); });
+    var n = $("#t3d-new"); if (n) initNew(n);
+    var w = $("#t3d-wait"); if (w) pollSources(w);
+    initFilter();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();
