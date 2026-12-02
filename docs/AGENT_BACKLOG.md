@@ -179,6 +179,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   début » via `/video/at`) quand le match a plusieurs liens YouTube.
 - [x] **P2-16** Arrêts par gardienne : colonne facultative `gardienne` (ou goalkeeper/gardien) sur les tirs → tableau
   « Par gardienne » (`report.goalkeepers_table`, `#gardiennes`) ; absente = « non mesuré » (jamais zéro) ; refusée hors tir.
+- [x] **P2-21** Export complet (`/analysis/export.zip`) : dossier `07_statistiques/` (rapport statistique complet,
+  `evenements_codes.csv` réimportable, `feuille_totaux.csv`, README qui écrit les absences) via
+  `match_stats_routes.append_statistics_to_zip` / `build_stats_report` ; avant, un match analysé depuis des fichiers de
+  stats exportait un dossier sans aucune de ses données.
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes
   importées (et par des tests + `live-browser-capture-e2e.yml`) : pas supprimables sans aplatir la chaîne (gros chantier).
   `analysis_input_routes_v2.create_flexible_uploaded_match`/`create_flexible_url_analysis` masquées,

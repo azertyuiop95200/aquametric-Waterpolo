@@ -463,6 +463,8 @@ def export_complete_analysis(match_id: int, request: Request, db: Session = Depe
     append_sequence_manifest(archive, cards, root)
     append_research_to_zip(archive, build_research_context(db, match), root)
     append_scoring_patterns_to_zip(archive, build_team_scoring_patterns(db, match), root)
+    from match_stats_routes import append_statistics_to_zip
+    append_statistics_to_zip(archive, db, match, root)
     filename = f"AquaMetric_match_{match.id}_analysis.zip"
     return StreamingResponse(
         archive,

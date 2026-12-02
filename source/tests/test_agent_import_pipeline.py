@@ -329,3 +329,18 @@ def test_full_app_youtube_parts_and_stats_only_match():
     assert r.status_code == 303 and r.headers["location"].endswith("/statistiques?import=1"), r.text
     report = client.get(r.headers["location"])
     assert report.status_code == 200 and "1 – 1" in report.text
+    # Le dossier d'export complet contient les statistiques du match (P2-21), sans zéro inventé.
+    import io
+    import zipfile
+    stats_match_id = int(r.headers["location"].split("/")[2])
+    archive = client.get(f"/matches/{stats_match_id}/analysis/export.zip")
+    assert archive.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(archive.content)) as z:
+        names = z.namelist()
+        def read(suffix):
+            return z.read(next(n for n in names if n.endswith(suffix))).decode("utf-8-sig")
+        assert "1 – 1" in read("/07_statistiques/rapport_statistique.html")
+        coded = read("/07_statistiques/evenements_codes.csv")
+        assert coded.startswith("periode") and coded.count("\n") >= 3
+        assert not any(n.endswith("/07_statistiques/feuille_totaux.csv") for n in names)
+        assert "07_statistiques" in read("/00_README.txt")

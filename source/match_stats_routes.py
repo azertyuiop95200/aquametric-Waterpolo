@@ -256,9 +256,8 @@ async def coding_save(match_id: int, request: Request, db: Session = Depends(get
     return {"ok": True, "revision": coding.revision, "evenements": len(parsed), "erreurs": errors[:50]}
 
 
-@router.get("/matches/{match_id}/statistiques", response_class=HTMLResponse)
-def stats_report(match_id: int, request: Request, db: Session = Depends(get_db)):
-    _, match = _owned_match(match_id, request, db)
+def build_stats_report(db: Session, match: Match) -> str:
+    """Rapport statistique complet (HTML autonome) : codage s'il existe, sinon événements vérifiés ; + feuille de totaux."""
     coding = _coding(db, match.id)
     a, b = _names(match, coding)
     banner = None
@@ -285,6 +284,17 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
                                    meta={"competition": match.competition or "", "date": match.match_date or "",
                                          "video_link": video_link_prefix(db, match)},
                                    banner=banner, title=f"{a} – {b} · statistiques")
+    box_html = _box_score_html(db, match, (a, b), coding.csv_text if coding and coding.event_count else "")
+    if box_html:
+        html = html.replace("</main>", box_html + "</main>", 1).replace(
+            '<a href="#qualite">', '<a href="#feuilleTotaux">Feuille importée</a><a href="#qualite">', 1)
+    return html
+
+
+@router.get("/matches/{match_id}/statistiques", response_class=HTMLResponse)
+def stats_report(match_id: int, request: Request, db: Session = Depends(get_db)):
+    _, match = _owned_match(match_id, request, db)
+    html = build_stats_report(db, match)
     summary = request.session.pop("stats_import", None) if "import" in request.query_params else None
     if isinstance(summary, dict):
         lines = "".join(f"<li>{escape(str(e))}</li>" for e in (summary.get("errors") or [])[:20])
@@ -306,10 +316,6 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
     nav = (f'<div style="font:14px system-ui;padding:10px 28px;display:flex;gap:16px;flex-wrap:wrap">'
            f'<a href="/matches/{match.id}">← Retour au match</a><a href="/matches/{match.id}/codage">Coder le match</a>'
            f'<a href="/matches/{match.id}/statistiques.csv">Exporter le CSV</a></div>')
-    box_html = _box_score_html(db, match, (a, b), coding.csv_text if coding and coding.event_count else "")
-    if box_html:
-        html = html.replace("</main>", box_html + "</main>", 1).replace(
-            '<a href="#qualite">', '<a href="#feuilleTotaux">Feuille importée</a><a href="#qualite">', 1)
     return HTMLResponse(html.replace("<body>", "<body>" + nav + import_html, 1))
 
 
@@ -320,6 +326,38 @@ def stats_csv(match_id: int, request: Request, db: Session = Depends(get_db)):
     text = coding.csv_text if coding else rows_to_csv([])
     return Response("﻿" + (text or ",".join(COLS) + "\n"), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="match_{match.id}_evenements.csv"'})
+
+
+def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
+    """Ajoute au dossier d'export le rapport statistique complet, le codage (CSV) et la feuille de totaux importée.
+
+    Sans ces fichiers, l'export d'un match analysé depuis des fichiers de stats (sans vidéo) ne contenait
+    aucune de ses données. Une absence est écrite comme telle (README), jamais remplacée par des zéros.
+    """
+    import io
+    import zipfile
+    zip_buffer.seek(0, io.SEEK_END)
+    coding = _coding(db, match.id)
+    box = _box_score(db, match.id)
+    notes = ["07_statistiques — statistiques du match", ""]
+    with zipfile.ZipFile(zip_buffer, "a", zipfile.ZIP_DEFLATED) as archive:
+        try:
+            archive.writestr(f"{root}/07_statistiques/rapport_statistique.html", build_stats_report(db, match))
+            notes.append("rapport_statistique.html : rapport complet (identique à la page Statistiques).")
+        except Exception as exc:  # le reste de l'export reste utile ; l'échec est écrit, pas masqué
+            notes.append(f"rapport_statistique.html : non généré ({type(exc).__name__}: {str(exc)[:200]}).")
+        if coding and coding.event_count:
+            archive.writestr(f"{root}/07_statistiques/evenements_codes.csv", "\ufeff" + (coding.csv_text or ""))
+            notes.append(f"evenements_codes.csv : {int(coding.event_count)} événement(s) codé(s) ou importé(s), "
+                         "réimportable via « Importer des fichiers de stats ».")
+        else:
+            notes.append("evenements_codes.csv : absent — aucun codage ; le rapport repose sur les événements vérifiés.")
+        if box and box.csv_text:
+            archive.writestr(f"{root}/07_statistiques/feuille_totaux.csv", "\ufeff" + box.csv_text)
+            notes.append(f"feuille_totaux.csv : feuille de totaux importée ({int(box.player_count or 0)} joueuse(s)).")
+        archive.writestr(f"{root}/07_statistiques/README.txt", "\n".join(notes) + "\n")
+    zip_buffer.seek(0)
+    return zip_buffer
 
 
 def _detected_period_bounds(db: Session, match: Match) -> list[tuple[float, float]]:

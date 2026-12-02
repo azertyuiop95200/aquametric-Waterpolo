@@ -475,7 +475,8 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
             "03_events : événements vérifiés\n"
             "04_sequences : candidats automatiques et séquences tactiques\n"
             "05_evidence : clips/images locaux réellement liés aux timestamps + index des références externes\n"
-            "06_sources : référence publique/officiale éventuelle et contrat de preuve\n\n"
+            "06_sources : référence publique/officiale éventuelle et contrat de preuve\n"
+            "07_statistiques : rapport statistique complet, codage (CSV) et feuille de totaux importée\n\n"
             "Les extraits locaux proviennent des fichiers importés ou de la capture envoyée par l'utilisateur. Un lien tiers seul ne fournit pas de fichier vidéo.\n"
         )
         archive.writestr(f"{root}/00_README.txt", readme)
