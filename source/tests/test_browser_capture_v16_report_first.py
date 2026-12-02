@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import uuid
+from pathlib import Path
 
 os.environ.setdefault("DATABASE_URL", "sqlite:///./test_aquametric.db")
 
@@ -168,7 +169,8 @@ def test_finish_publishes_100_before_optional_verification(monkeypatch):
 
 def test_youtube_part_capture_redirects_to_parts_list(tmp_path, monkeypatch):
     """P2-23 : la fin de capture d'une partie YouTube ramène à la liste des parties (partie suivante proposée)."""
-    monkeypatch.setattr(v16.v15.v14, "_publish_fallback_report", lambda *args, **kwargs: {"status": "partial"})
+    monkeypatch.setattr(v16.v15.v14, "_publish_fallback_report", 
+                        lambda match_id, root, reason: dict(_read_state(Path(root)), status="partial"))
     part_root, plain_root = tmp_path / "part", tmp_path / "plain"
     _write_state(part_root, {"youtube_part": 2, "youtube_part_offset_s": 900.0})
     _write_state(plain_root, {"status": "running"})
