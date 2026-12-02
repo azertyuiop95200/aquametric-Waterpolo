@@ -131,6 +131,15 @@
 {% endfor %}
 </div>
 
+
+{% if archives %}
+<section class="panel" id="archives"><div class="section-head"><div><span class="eyebrow">ARCHIVES FFN · CONSERVÉES DANS ALLENWISE</span><h2>Classements des saisons passées</h2></div><span class="pill">{{ archives|length }} saison{{ 's' if archives|length > 1 }}</span></div>
+<p class="muted">Classements officiels des championnats terminés (API de la FFN), enregistrés une fois pour toutes : ils restent disponibles même si le site de la fédération change.</p>
+{% for season, items in archives.items() %}<details class="archive-season"{% if loop.first %} open{% endif %}><summary><b>Saison {{ season }}</b> · {{ items|length }} classement{{ 's' if items|length > 1 }}</summary>
+{% for competition, rows in items %}<h3>{{ competition }}</h3><div class="table-wrap" data-drag-scroll><table class="standings"><thead><tr><th>#</th><th>Équipe</th><th>Pts</th><th>J</th><th>V</th><th>D</th><th>BP</th><th>BC</th><th>Diff.</th></tr></thead><tbody>{% for r in rows|sort(attribute='position') %}<tr><td>{{ r.position }}</td><td>{{ r.team_name }}</td><td><b>{{ r.points }}</b></td><td>{{ r.played }}</td><td>{{ r.won }}</td><td>{{ r.lost }}</td><td>{{ r.goals_for }}</td><td>{{ r.goals_against }}</td><td>{{ r.goal_diff }}</td></tr>{% endfor %}</tbody></table></div>{% endfor %}
+</details>{% endfor %}
+</section>
+{% endif %}
 <script>
 (()=>{
   const container=document.getElementById('results-groups');

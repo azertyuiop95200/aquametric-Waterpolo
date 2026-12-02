@@ -123,7 +123,8 @@ def ensure_granville_team(db, owner_id):
     if not source:
         source=OfficialDataSource(name="Granville Water Polo — club site",provider="club_official",region="France",url=GRANVILLE_SOURCE,parser_kind="seeded_club_data",refresh_interval_hours=24,enabled=True)
         db.add(source); db.flush()
-    for idx,(date,home,away,hs,as_,_) in enumerate(GRANVILLE_RESULTS_2025_26):
+    has_n1_archive = db.scalar(select(OfficialFixture.id).where(OfficialFixture.external_key.like("ffn-wp-%"), OfficialFixture.competition=="Nationale 1 Féminine", OfficialFixture.season=="2025-2026").limit(1)) is not None
+    for idx,(date,home,away,hs,as_,_) in enumerate([] if has_n1_archive else GRANVILLE_RESULTS_2025_26):
         key=f"granville-n1f-2526-{idx}"
         if not db.scalar(select(OfficialFixture).where(OfficialFixture.external_key==key)):
             db.add(OfficialFixture(source_id=source.id,external_key=key,competition="Nationale 1 Féminine",season="2025-2026",category="Women",start_text=date,home_team=home,away_team=away,home_score=hs,away_score=as_,status="finished",venue="Granville" if home.startswith("Granville") else "Away",source_url=GRANVILLE_SOURCE))

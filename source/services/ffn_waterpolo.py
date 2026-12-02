@@ -740,8 +740,10 @@ def apply_snapshot(db: Session, source, snap: dict, now: datetime | None = None)
                     goals_for=r.get("goals_for") or 0, goals_against=r.get("goals_against") or 0,
                     goal_diff=r.get("goal_diff") or 0, source_url=f"{BASE}/en/tournament/{tid}/ranking"))
                 count += 1
-    if competition == "Elite Féminine" and snap.get("matches"):
-        db.execute(delete(OfficialFixture).where(OfficialFixture.external_key.like("ffn-elitef-2627-granville-%")))
+    if snap.get("matches") and competition and season:
+        # Hand-entered rows for the same championship are superseded by the official feed.
+        db.execute(delete(OfficialFixture).where(OfficialFixture.competition == competition, OfficialFixture.season == season,
+                                                 ~OfficialFixture.external_key.like("ffn-wp-%")))
     db.commit()
     return count
 

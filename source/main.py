@@ -1071,16 +1071,25 @@ def calendar_page(request: Request, db: Session = Depends(get_db)):
 @app.get("/competitions", response_class=HTMLResponse)
 def competitions_page(request: Request, db: Session = Depends(get_db)):
     user = require_user(request, db)
-    standings = db.scalars(select(OfficialStanding).order_by(OfficialStanding.competition, OfficialStanding.position).limit(500)).all()
+    standings = db.scalars(select(OfficialStanding).order_by(OfficialStanding.competition, OfficialStanding.position).limit(3000)).all()
     team_stats = db.scalars(select(OfficialTeamStat).order_by(OfficialTeamStat.competition, OfficialTeamStat.team_name, OfficialTeamStat.metric).limit(5000)).all()
     sources = db.scalars(select(OfficialDataSource).order_by(OfficialDataSource.region, OfficialDataSource.name)).all()
-    competitions = {}
+    grouped = {}
     for row in standings:
-        competitions.setdefault((row.competition, row.season, row.category), []).append(row)
+        grouped.setdefault((row.competition, row.season, row.category), []).append(row)
+    # Live tables show the latest season of each championship; older seasons go to the archive block.
+    latest = {}
+    for (competition, season, _category) in grouped:
+        latest[competition] = max(latest.get(competition, ""), season or "")
+    competitions = {k: v for k, v in grouped.items() if (k[1] or "") == latest[k[0]]}
+    archives = {}
+    for k, v in sorted(grouped.items(), key=lambda kv: (kv[0][1] or "", kv[0][0]), reverse=True):
+        if k not in competitions:
+            archives.setdefault(k[1] or "Saison inconnue", []).append((k[0], v))
     stats_by_competition = {}
     for row in team_stats:
         stats_by_competition.setdefault(row.competition, {}).setdefault(row.team_name, {})[row.metric] = row.value
-    return render(request, "competitions.html", user=user, competitions=competitions, stats_by_competition=stats_by_competition, sources=sources)
+    return render(request, "competitions.html", user=user, competitions=competitions, stats_by_competition=stats_by_competition, sources=sources, archives=archives)
 
 
 @app.post("/official-data/refresh")
