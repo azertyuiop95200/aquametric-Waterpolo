@@ -259,3 +259,24 @@ def test_result_page_summarises_imported_stats_coverage():
     portable = client.get(f"/matches/{match_id}/analysis/report.html")
     assert portable.status_code == 200
     assert 'id="codingSummary"' in portable.text and "1 – 2" in portable.text and "Non mesuré" in portable.text
+
+
+def test_coded_score_is_checked_against_scoreboard_reading(monkeypatch):
+    import analysis_result_clean_v2 as page
+    real = page.analysis_snapshot
+
+    def with_ocr(db, match):
+        snap = real(db, match)
+        snap.setdefault("diagnostics", {})["latest_repeated_score"] = {"left": 4, "right": 1, "second": 1800.0}
+        return snap
+    monkeypatch.setattr(page, "analysis_snapshot", with_ocr)
+    client = _client()
+    r = client.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                  "video_url": "https://www.youtube.com/watch?v=abc", "input_device": "phone"},
+                    follow_redirects=False)
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    csv_text = "periode,chrono,equipe,joueur,type,issue\n1,07:00,A,4,tir,but\n1,06:00,B,7,tir,but\n"
+    client.post(f"/matches/{match_id}/codage/import", files={"files": ("q1.csv", csv_text.encode(), "text/csv")},
+                data={"mode": "remplacer"}, follow_redirects=False)
+    html = client.get(f"/matches/{match_id}/analysis/result").text
+    assert 'id="scoreCheck"' in html and 'data-status="ecart"' in html and "Écart à vérifier" in html

@@ -26,3 +26,15 @@ def test_summary_counts_only_coded_goals_and_reports_coverage():
 def test_summary_is_none_without_valid_coding():
     assert coding_summary("") is None
     assert coding_summary("periode,chrono,equipe,type\n") is None
+
+
+def test_score_check_compares_unordered_pair_and_never_corrects():
+    from analytics.app_bridge import score_check
+    assert score_check({"A": 3, "B": 5}, {"left": 5, "right": 3, "second": 1900})["status"] == "concordant"
+    assert score_check({"A": 3, "B": 5}, {"left": 2, "right": 3, "second": 900})["status"] == "partiel"
+    gap = score_check({"A": 3, "B": 5}, {"left": 6, "right": 3, "second": 1900})
+    assert gap["status"] == "ecart" and "à vérifier" in gap["message"]
+    assert score_check(None, {"left": 1, "right": 0}) is None
+    assert score_check({"A": 1, "B": 0}, None) is None
+    same_total = score_check({"A": 2, "B": 3}, {"left": 1, "right": 4})
+    assert same_total["status"] == "ecart"

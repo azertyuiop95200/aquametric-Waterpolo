@@ -199,3 +199,30 @@ def coding_summary(csv_text):
         measured=sum(1 for r in coverage if r['statut'] == 'Mesuré'),
         partial=sum(1 for r in coverage if r['statut'] == 'Partiel'),
     )
+
+
+def score_check(coded_score, ocr_score):
+    """Compare le score codé ({'A','B'}) au dernier score relu au tableau ({'left','right','second'}).
+
+    L'ordre gauche/droite du bandeau n'est pas relié aux équipes : seule la paire non ordonnée est
+    comparée. Le dernier score relu n'est pas forcément le score final : un écart est un signal
+    « à vérifier », jamais une correction automatique. Renvoie None si une des deux sources manque.
+    """
+    if not coded_score or not ocr_score:
+        return None
+    try:
+        coded = sorted((int(coded_score['A']), int(coded_score['B'])))
+        read = sorted((int(ocr_score['left']), int(ocr_score['right'])))
+    except (KeyError, TypeError, ValueError):
+        return None
+    second = ocr_score.get('second')
+    at = f" à {float(second):.0f} s" if second is not None else ""
+    if coded == read:
+        return dict(status='concordant', message=f"Le score codé correspond au dernier score relu au tableau{at} "
+                                                 f"({read[0]}–{read[1]}, ordre des équipes à confirmer).")
+    l, r, a, b = int(ocr_score['left']), int(ocr_score['right']), int(coded_score['A']), int(coded_score['B'])
+    if (l <= a and r <= b) or (l <= b and r <= a):
+        return dict(status='partiel', message=f"Dernier score relu au tableau{at} : {l}–{r}, en dessous du score codé "
+                                              f"({a}–{b}) : la lecture du tableau peut s'arrêter avant la fin du match.")
+    return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at}, incompatible avec le score "
+                                        f"codé ({a}–{b}) : des buts manquent ou sont attribués à la mauvaise équipe dans le codage.")

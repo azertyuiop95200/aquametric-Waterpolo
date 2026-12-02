@@ -56,9 +56,9 @@ def _video_parts(match) -> list[dict]:
     return list((manifest or {}).get("parts") or [])
 
 
-def _stats_summary(db, match) -> dict | None:
+def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
     """Résumé du codage statistique (score codé, couverture des 12 familles) ; None sans codage."""
-    from analytics.app_bridge import coding_summary
+    from analytics.app_bridge import coding_summary, score_check
     from match_stats_routes import _coding, _names
     coding = _coding(db, match.id)
     if not coding or not coding.event_count:
@@ -66,6 +66,8 @@ def _stats_summary(db, match) -> dict | None:
     summary = coding_summary(coding.csv_text)
     if summary:
         summary["names"] = dict(zip(("A", "B"), _names(match, coding)))
+        ocr = ((snapshot or {}).get("diagnostics") or {}).get("latest_repeated_score")
+        summary["score_check"] = score_check(summary["score"], ocr)
     return summary
 
 
@@ -96,7 +98,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "capture_progress": report_progress(match, db=db),
             "category": getattr(match.team, "category", "") or "Non précisée",
             "video_parts": _video_parts(match),
-            "stats_summary": _stats_summary(db, match),
+            "stats_summary": _stats_summary(db, match, snapshot),
         },
     )
 
@@ -120,7 +122,7 @@ def download_analysis_report(match_id: int, request: Request, db: Session = Depe
         'for_verified': _verified_side(snapshot['verified_events'], 'for'),
         'against_verified': _verified_side(snapshot['verified_events'], 'against'),
         'export_media': export_media,
-        'stats_summary': _stats_summary(db, match),
+        'stats_summary': _stats_summary(db, match, snapshot),
         'video_parts': _video_parts(match),
     }, headers={'Content-Disposition': f'attachment; filename="rapport-match-{match.id}.html"',
                 'Cache-Control': 'private, no-store'})

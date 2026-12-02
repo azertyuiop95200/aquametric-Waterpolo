@@ -96,8 +96,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   parties vidéo assemblées.
 - [ ] **P2-4** Chronologie unifiée : afficher dans la page résultat les événements codés (CSV) à côté des événements
   vérifiés/candidats vidéo, avec lien vers l'instant vidéo (`video_s`) quand il est renseigné.
-- [ ] **P2-5** Rapprocher le score codé et le score lu au tableau (OCR) : signaler un écart au lieu d'afficher deux
-  scores sans commentaire (`analysis_scoreboard_evidence.html`, `_stats_summary`).
+- [x] **P2-5** Score codé vs dernier score relu au tableau (OCR) : `analytics/app_bridge.score_check` (paire non
+  ordonnée, statut concordant / partiel / écart, jamais de correction automatique), `#scoreCheck` page résultat + portable.
 
 ### P3 — nettoyage / optimisation
 
@@ -117,10 +117,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Reprise : les branches `agent/p0-6-desktop` et `agent/p1-4-active` du passage 1 étaient vertes en CI mais non
   fusionnées (passage interrompu) → avance rapide de main. (La suppression des branches `agent/*` distantes a été
   refusée par l'environnement : les laisser, elles sont toutes fusionnées.)
-- Faits : P0-5 (attache d'un fichier vidéo à un match enregistré par lien YouTube), P2-2 (résumé codage + 12 familles
+- Faits : P2-5 (score codé vs score OCR), P0-5 (attache d'un fichier vidéo à un match enregistré par lien YouTube), P2-2 (résumé codage + 12 familles
   dans la page résultat), P2-1 (recouvrements partiels entre CSV signalés), P2-3 (rapport portable), P1-2 clos.
 - Tests : CI GitHub verte sur chaque branche avant push (4 runs success) ; tests purs locaux OK.
 - Nouvelles lacunes : P2-4 (chronologie unifiée codage + vidéo), P2-5 (écart score codé / score OCR).
 - Avancement estimé : fichier unique ~80 % · multi-fichiers (vidéos + CSV) ~75 % · YouTube ~65 % (capture onglet
   sur ordinateur, ou lien + fichier importé ; pas de téléchargement serveur, volontaire).
-- Prochaines priorités : P2-4, P2-5, puis P3-1/P3-3.
+- Prochaines priorités : P2-4, puis P3-1/P3-3.
