@@ -234,3 +234,67 @@ def test_shot_alternatives_and_3d():
     assert "<svg" in iso_svg(snaps[0], pool)
     shot_far = dict(shot, x=15.0)            # codage incohérent avec le suivi -> écarté
     assert snapshots([shot_far], [frame], pool, {"A": "droite"}) == []
+
+
+# --- Import de fichiers de stats (agent P0-1) --------------------------------
+
+from analytics.app_bridge import merge_csv_files  # noqa: E402
+
+P1_CSV = "periode;chrono;equipe;joueur;type;issue;situation\n1;7:30;A;4;tir;but;jeu_place\n1;6:55;B;7;tir;volant;\n"
+P2_CSV = "periode,chrono,equipe,joueur,type,issue,situation\n2,5:00,B,7,tir,but,penalty\n1,7:30,A,4,tir,but,jeu_place\n"
+
+
+def test_merge_multiple_csv_files_rejects_invalid_and_dedupes_across_files():
+    text, parsed, errors, dup = merge_csv_files([("p1.csv", P1_CSV.encode()), ("p2.csv", P2_CSV.encode("cp1252"))])
+    assert [(r["periode"], r["equipe"], r["issue"]) for r in parsed] == [(1, "A", "but"), (2, "B", "but")]
+    assert dup == 1                                            # même tir exporté dans les deux fichiers
+    assert len(errors) == 1 and errors[0].startswith("p1.csv, ligne 3") and "volant" in errors[0]
+    assert "volant" not in text                                # une ligne invalide n'est jamais enregistrée
+    S = ev.compute(parsed, Pool())
+    assert S["equipes"]["A"]["buts"] == 1 and S["equipes"]["B"]["buts"] == 1
+
+
+def test_merge_keeps_identical_rows_inside_one_file_and_reports_bad_headers():
+    same = "periode,chrono,equipe,type\n1,8:00,A,entree\n1,8:00,A,entree\n"
+    _, parsed, errors, dup = merge_csv_files([("a.csv", same), ("bad.csv", "foo,bar\n1,2\n")])
+    assert len(parsed) == 2 and dup == 0
+    assert errors == ["bad.csv : colonnes obligatoires absentes : periode, chrono, equipe, type"]
+    with pytest.raises(ValueError):
+        merge_csv_files([])
+
+
+def test_default_category_follows_team_category():
+    pytest.importorskip("fastapi")
+    pytest.importorskip("sqlalchemy")
+    from match_stats_routes import _default_category
+    men = N(team=N(category="Men"))
+    assert _default_category(men, None) == "hommes"
+    assert _default_category(N(team=N(category="Women")), None) == "femmes"
+    assert _default_category(men, N(category="femmes")) == "femmes"   # choix explicite du codage prioritaire
+
+
+def test_import_csv_files_route_builds_report(client):
+    files = [("files", ("p1.csv", P1_CSV.encode(), "text/csv")), ("files", ("p2.csv", P2_CSV.encode(), "text/csv"))]
+    r = client.post("/matches/1/codage/import", files=files, data={"mode": "remplacer"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/matches/1/statistiques?import=1"
+    rep = client.get(r.headers["location"])
+    assert rep.status_code == 200 and "1 – 1" in rep.text
+    assert "2 événement(s) retenu(s)" in rep.text and "1 doublon(s)" in rep.text and "volant" in rep.text
+    got = client.get("/api/matches/1/codage").json()
+    assert len(got["events"]) == 2
+    # Ajout : un nouveau but fusionné au codage existant, sans doubler les anciens.
+    more = "periode,chrono,equipe,joueur,type,issue,situation\n3,4:00,A,9,tir,but,\n2,05:00,b,7,tir,but,penalty\n"
+    r = client.post("/matches/1/codage/import", files=[("files", ("p3.csv", more.encode(), "text/csv"))],
+                    data={"mode": "ajouter"}, headers={"accept": "application/json"})
+    assert r.status_code == 200 and r.json()["evenements"] == 3 and r.json()["doublons"] == 1
+
+
+def test_import_route_validation_and_ownership(client):
+    bad = [("files", ("x.csv", b"foo,bar\n1,2\n", "text/csv"))]
+    assert client.post("/matches/1/codage/import", files=bad).status_code == 400
+    exe = [("files", ("x.exe", b"periode,chrono,equipe,type\n", "application/octet-stream"))]
+    assert client.post("/matches/1/codage/import", files=exe).status_code == 400
+    ok = [("files", ("p1.csv", P1_CSV.encode(), "text/csv"))]
+    assert client.post("/matches/2/codage/import", files=ok).status_code == 404
+    page = client.get("/matches/1/codage")
+    assert 'action="/matches/1/codage/import"' in page.text and 'multiple' in page.text

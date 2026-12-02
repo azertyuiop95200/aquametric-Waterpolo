@@ -5,6 +5,7 @@
   POST /api/matches/{id}/codage          enregistrement (JSON {events, equipes, categorie, revision})
   GET  /matches/{id}/statistiques        rapport statistique HTML
   GET  /matches/{id}/statistiques.csv    export CSV du codage
+  POST /matches/{id}/codage/import       import d'un ou plusieurs CSV d'événements (fusion)
 
 Source des données du rapport : le codage s'il existe, sinon les événements vérifiés
 déjà saisis dans l'appli (convertis, chronologie approximée et signalée).
@@ -16,13 +17,15 @@ import io
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from analytics.app_bridge import COLS, app_events_to_rows, rows_to_csv, validate_payload
+from analytics.app_bridge import (COLS, MAX_IMPORT_BYTES, MAX_IMPORT_FILES, app_events_to_rows, merge_csv_files,
+                                  rows_to_csv, validate_payload)
+from html import escape
 from analytics.cli import generate_report
 from db import get_db
 from match_stats_models import MatchStatCoding
@@ -54,6 +57,13 @@ def _names(match: Match, coding: MatchStatCoding | None) -> tuple[str, str]:
     return a, b
 
 
+def _default_category(match: Match, coding: MatchStatCoding | None) -> str:
+    """Bassin du rapport : celui du codage, sinon celui de la catégorie de l'équipe (30 m hommes, 25 m femmes)."""
+    if coding and coding.category in ("femmes", "hommes"):
+        return coding.category
+    return "hommes" if (getattr(match.team, "category", "") or "").strip().lower() == "men" else "femmes"
+
+
 def _rows(csv_text: str) -> list[dict]:
     return [dict(r) for r in csv.DictReader(io.StringIO(csv_text or ""))]
 
@@ -67,7 +77,7 @@ def coding_page(match_id: int, request: Request, db: Session = Depends(get_db)):
         "match": match, "team_a": a, "team_b": b,
         "events": _rows(coding.csv_text) if coding else [],
         "revision": coding.revision if coding else 0,
-        "category": coding.category if coding else "femmes",
+        "category": _default_category(match, coding),
         "video_src": f"/matches/{match.id}/video" if match.video_path else "",
     })
 
@@ -78,7 +88,7 @@ def coding_get(match_id: int, request: Request, db: Session = Depends(get_db)):
     coding = _coding(db, match.id)
     a, b = _names(match, coding)
     return {"events": _rows(coding.csv_text) if coding else [], "equipes": [a, b],
-            "revision": coding.revision if coding else 0, "categorie": coding.category if coding else "femmes"}
+            "revision": coding.revision if coding else 0, "categorie": _default_category(match, coding)}
 
 
 @router.post("/api/matches/{match_id}/codage")
@@ -125,17 +135,29 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
     else:
         from services.event_evidence import verified_events
         rows = app_events_to_rows(verified_events(match.events))
-        text, category = rows_to_csv(rows), "femmes"
+        text, category = rows_to_csv(rows), _default_category(match, None)
         banner = ("Aucun codage statistique pour ce match : rapport construit à partir des événements vérifiés "
                   "de l'appli (chronologie approximée par tranches de 8 min, sans position des tirs). "
                   "Ouvrez « Coder le match » pour un rapport complet.")
     html, errors = generate_report(text, team_names=(a, b), categorie=category,
                                    meta={"competition": match.competition or "", "date": match.match_date or ""},
                                    banner=banner, title=f"{a} – {b} · statistiques")
+    summary = request.session.pop("stats_import", None) if "import" in request.query_params else None
+    if isinstance(summary, dict):
+        lines = "".join(f"<li>{escape(str(e))}</li>" for e in (summary.get("errors") or [])[:20])
+        more = summary.get("error_count", 0) - min(20, len(summary.get("errors") or []))
+        import_html = (f'<div role="status" style="font:14px system-ui;margin:10px 28px;padding:10px 14px;border-radius:10px;'
+                       f'border:1px solid #f59e0b;background:rgba(245,158,11,.08)"><b>Import :</b> '
+                       f'{int(summary.get("files", 0))} fichier(s), {int(summary.get("kept", 0))} événement(s) retenu(s), '
+                       f'{int(summary.get("error_count", 0))} ligne(s) ou fichier(s) rejeté(s), '
+                       f'{int(summary.get("duplicates", 0))} doublon(s) entre fichiers ignoré(s).'
+                       f'{"<ul>" + lines + "</ul>" if lines else ""}{f"<p>… et {more} autre(s).</p>" if more > 0 else ""}</div>')
+    else:
+        import_html = ""
     nav = (f'<div style="font:14px system-ui;padding:10px 28px;display:flex;gap:16px;flex-wrap:wrap">'
            f'<a href="/matches/{match.id}">← Retour au match</a><a href="/matches/{match.id}/codage">Coder le match</a>'
            f'<a href="/matches/{match.id}/statistiques.csv">Exporter le CSV</a></div>')
-    return HTMLResponse(html.replace("<body>", "<body>" + nav, 1))
+    return HTMLResponse(html.replace("<body>", "<body>" + nav + import_html, 1))
 
 
 @router.get("/matches/{match_id}/statistiques.csv")
@@ -145,3 +167,64 @@ def stats_csv(match_id: int, request: Request, db: Session = Depends(get_db)):
     text = coding.csv_text if coding else rows_to_csv([])
     return Response("﻿" + (text or ",".join(COLS) + "\n"), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="match_{match.id}_evenements.csv"'})
+
+
+@router.post("/matches/{match_id}/codage/import")
+async def coding_import(
+    match_id: int,
+    request: Request,
+    files: list[UploadFile] = File(...),
+    mode: str = Form("remplacer"),
+    equipe_a: str = Form(""),
+    equipe_b: str = Form(""),
+    categorie: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    """Importe un ou plusieurs CSV d'événements (ex. un par période, ou feuille exportée d'un autre outil).
+
+    mode=remplacer : le codage existant est remplacé ; mode=ajouter : les lignes importées sont fusionnées
+    au codage existant (doublons exacts entre sources ignorés). Seules les lignes valides sont enregistrées.
+    """
+    user, match = _owned_match(match_id, request, db)
+    uploads = [f for f in (files or []) if f is not None and (f.filename or "")]
+    if not uploads:
+        raise HTTPException(400, detail="Sélectionne au moins un fichier CSV.")
+    if len(uploads) > MAX_IMPORT_FILES:
+        raise HTTPException(400, detail=f"Trop de fichiers (max {MAX_IMPORT_FILES}).")
+    sources = []
+    for upload in uploads:
+        name = Path(upload.filename or "fichier.csv").name
+        if Path(name).suffix.lower() not in {".csv", ".txt"}:
+            raise HTTPException(400, detail=f"{name} : seuls les fichiers .csv (ou .txt) sont acceptés.")
+        raw = await upload.read(MAX_IMPORT_BYTES + 1)
+        await upload.close()
+        sources.append((name, raw if len(raw) <= MAX_IMPORT_BYTES else None))
+    coding = _coding(db, match.id)
+    if mode == "ajouter" and coding and coding.csv_text:
+        sources.insert(0, ("codage existant", coding.csv_text))
+    try:
+        text, parsed, errors, duplicates = merge_csv_files(sources)
+    except ValueError as exc:
+        raise HTTPException(400, detail=str(exc))
+    if not parsed:
+        detail = "Aucun événement valide dans le(s) fichier(s). " + " · ".join(errors[:5])
+        raise HTTPException(400, detail=detail[:1500])
+    if not coding:
+        coding = MatchStatCoding(match_id=match.id, owner_id=user.id)
+        db.add(coding)
+    coding.csv_text = text
+    coding.event_count = len(parsed)
+    if equipe_a.strip():
+        coding.team_a = equipe_a.strip()[:80]
+    if equipe_b.strip():
+        coding.team_b = equipe_b.strip()[:80]
+    coding.category = categorie if categorie in ("femmes", "hommes") else _default_category(match, coding)
+    coding.revision = (coding.revision or 0) + 1
+    coding.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    request.session["stats_import"] = {"files": len(uploads), "kept": len(parsed), "duplicates": duplicates,
+                                       "error_count": len(errors), "errors": [e[:160] for e in errors[:20]]}
+    if "application/json" in (request.headers.get("accept") or ""):
+        return {"ok": True, "evenements": len(parsed), "doublons": duplicates, "erreurs": errors[:50],
+                "revision": coding.revision}
+    return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)

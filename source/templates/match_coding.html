@@ -60,6 +60,17 @@ svg text{fill:var(--t2);font-size:10px}#pool{cursor:crosshair;max-width:340px}
     <span class="muted" id="saveinfo"></span><a href="/matches/{{ match.id }}/statistiques"><b>Voir le rapport</b></a></div>
    <div class="log"><table><thead><tr><th>P</th><th>Chrono</th><th>Éq.</th><th>#</th><th>Type</th><th>Issue</th><th>Sit.</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
   </div>
+  <div class="card" style="margin-top:14px" id="serverImport">
+   <b>Importer des fichiers de stats</b>
+   <p class="muted">Un ou plusieurs CSV (ex. un fichier par période ou par partie de vidéo), séparateur « , » ou « ; »,
+   colonnes : periode, chrono, equipe (A/B), joueur, type, issue, situation, x, y, joueur2, video_s, note.
+   Les lignes invalides sont rejetées et listées ; les doublons exacts entre fichiers ne sont comptés qu'une fois.</p>
+   <form method="post" action="/matches/{{ match.id }}/codage/import" enctype="multipart/form-data" class="row">
+    <input type="file" name="files" accept=".csv,.txt,text/csv" multiple required>
+    <select name="mode"><option value="remplacer">Remplacer le codage</option><option value="ajouter">Ajouter au codage</option></select>
+    <button type="submit">Importer et voir le rapport</button>
+   </form>
+  </div>
  </div>
 </div>
 <script>

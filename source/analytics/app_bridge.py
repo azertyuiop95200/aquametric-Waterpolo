@@ -86,3 +86,82 @@ def app_events_to_rows(events):
                          joueur2=joueur if rel == 'other' else '', video_s=getattr(e, 'second', ''),
                          note=(getattr(e, 'note', '') or '')[:200]))
     return rows
+
+
+MAX_IMPORT_FILES = 12
+MAX_IMPORT_BYTES = 2_000_000
+
+
+def _decode(raw):
+    if isinstance(raw, str):
+        return raw
+    for enc in ('utf-8-sig', 'cp1252', 'latin-1'):
+        try:
+            return raw.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode('utf-8', errors='replace')
+
+
+def _file_rows(text):
+    """Lignes brutes d'un CSV d'événements (séparateur ',' ou ';'), clés normalisées sur COLS."""
+    text = text.lstrip('﻿')
+    head = text.split('\n', 1)[0]
+    delimiter = ';' if head.count(';') > head.count(',') else ','
+    reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
+    fields = {(f or '').strip().lower() for f in (reader.fieldnames or [])}
+    missing = [c for c in ('periode', 'chrono', 'equipe', 'type') if c not in fields]
+    if missing:
+        raise ValueError('colonnes obligatoires absentes : ' + ', '.join(missing))
+    out = []
+    for n, r in enumerate(reader, start=2):
+        row = {(k or '').strip().lower(): (v or '').strip() for k, v in r.items() if k}
+        if not any(row.get(c) for c in COLS):
+            continue  # ligne vide
+        out.append((n, {c: row.get(c, '') for c in COLS}))
+    return out
+
+
+def merge_csv_files(files):
+    """Fusionne un ou plusieurs CSV d'événements (ex. un fichier par période).
+
+    ``files`` : liste de (nom, contenu bytes|str). Renvoie (texte CSV des seules lignes valides,
+    lignes analysées, erreurs détaillées par fichier, nombre de doublons ignorés).
+    Une ligne invalide n'est jamais comptée : elle est rejetée et signalée. Une ligne strictement
+    identique déjà présente dans un AUTRE fichier (même période, chrono, équipe, joueur, type,
+    issue…) est comptée une seule fois, pour qu'un recouvrement entre exports ne double pas les stats.
+    """
+    if not files:
+        raise ValueError('Aucun fichier CSV fourni.')
+    if len(files) > MAX_IMPORT_FILES:
+        raise ValueError(f'Trop de fichiers (max {MAX_IMPORT_FILES}).')
+    kept, errors, seen, duplicates = [], [], set(), 0
+    for name, raw in files:
+        label = str(name or 'fichier')[:80]
+        if raw is None or len(raw) > MAX_IMPORT_BYTES:
+            errors.append(f'{label} : fichier vide ou trop volumineux (max {MAX_IMPORT_BYTES // 1_000_000} Mo).')
+            continue
+        try:
+            rows = _file_rows(_decode(raw))
+        except (ValueError, csv.Error) as exc:
+            errors.append(f'{label} : {exc}')
+            continue
+        file_keys = set()
+        for n, row in rows:
+            parsed_row, row_errors = load_events(rows_to_csv([row]))
+            if row_errors:
+                errors.append(f'{label}, ligne {n} : ' + row_errors[0].split(' : ', 1)[-1])
+                continue
+            # Clé normalisée : « 05:00 » et « 5:00 », « a » et « A » désignent le même événement.
+            key = tuple((k, v) for k, v in sorted(parsed_row[0].items()) if k not in ('note', 't'))
+            if key in seen:
+                duplicates += 1
+                continue
+            file_keys.add(key)
+            kept.append(row)
+            if len(kept) > MAX_EVENTS:
+                raise ValueError(f"Trop d'événements (max {MAX_EVENTS}).")
+        seen |= file_keys
+    text = rows_to_csv(kept)
+    parsed, _ = load_events(text)
+    return text, parsed, errors, duplicates
