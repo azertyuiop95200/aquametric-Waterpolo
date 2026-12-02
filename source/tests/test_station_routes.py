@@ -23,8 +23,7 @@ def _client():
 
 
 def _token(client):
-    client.post("/station/tokens", data={"label": "PC du club"})
-    page = client.get("/station").text
+    page = client.post("/station/tokens", data={"label": "PC du club"}).text   # redirection suivie : page /station
     token = re.search(r"<code>(aqs_[^<]+)</code>", page).group(1)
     assert token not in client.get("/station").text          # affichée une seule fois
     return token
