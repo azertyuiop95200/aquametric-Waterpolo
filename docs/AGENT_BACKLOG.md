@@ -85,20 +85,32 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   de `match_new.html` → `POST /stats/import/new` (`match_stats_routes.create_match_from_stats_files`) crée le match puis
   réutilise `coding_import` ; import en échec = match supprimé (aucun dossier vide), redirection vers `/statistiques`.
 
-- [ ] **P0-10 PRIORITÉ HAUTE — Suivi vidéo : distances, cartographies, reconstitution 3D dans le rapport réel.**
+- [~] **P0-10 PRIORITÉ HAUTE — Suivi vidéo : distances, cartographies, reconstitution 3D dans le rapport réel.**
   Le code existe (`analytics/pipeline.py` vidéo → mètres, `spatial.py` cartes/bloc/distances, `shot_context.py` 3D du
   tir) mais n'était utilisable qu'en ligne de commande (`analytics/cli.py --video --calibration`). Étapes :
   (a) FAIT (conversation du 2026-12-02) — banc d'essai synthétique à vérité connue (`tests/synthetic_pool_video.py`,
       `tests/test_tracking_pipeline_synthetic.py`) + corrections : lissage qui tirait les bouts de piste vers (0,0),
       pistes coupées à la moindre absence (liaison globale avec tolérance 0,6 s), objets fixes retirés ;
-  (b) calibration dans le site : image de la vidéo importée, ≥ 4 repères cliqués (coins, lignes 2/5/6 m, milieu)
-      → table `MatchCalibration` ;
-  (c) suivi en tâche de fond sur la vidéo importée (`pipeline.run`) → fichier de suivi par match + statut ;
-  (d) `/statistiques` et l'export passent le suivi à `generate_report` (sections spatial / physique / 3D) avec la
-      qualité affichée ; distances PAR PISTE anonymes (pas par joueuse) tant que l'identité n'est pas fiable ;
+  (b–d) FAIT (même conversation) — `tracking_routes.py` (+ `services/tracking_setup.py` pur, `templates/match_tracking.html`,
+      table `MatchTracking`) : page `/matches/{id}/suivi` (image de la vidéo importée, 18 repères réglementaires à cliquer,
+      ≥ 4, erreur mesurée dès 5 repères, refus motivés), `POST /matches/{id}/suivi/lancer` → `pipeline.run` en tâche de
+      fond → `UPLOAD_DIR/.tracking/match_{id}.json` ; `/statistiques` passe le suivi à `generate_report` (sections
+      occupation/bloc/distance suivie par équipe, 3D des tirs codés avec `video_s`), bandeau « à vérifier », changement de
+      côté à la mi-temps (`spatial.orient_frames`, instant saisi ou déduit du codage, sinon « inconnu » écrit) ; liens
+      depuis la page résultat et le rapport stats ; match YouTube seul = explication, 409.
   (e) robustesse vraie vidéo (reflets, éclaboussures, têtes au-dessus de l'eau = décalage de projection, plans
-      serrés/changements de caméra) — mesurer sur une vraie vidéo calibrée avant de présenter des chiffres.
+      serrés/changements de caméra, coupures de réalisation qui cassent la compensation de caméra) — mesurer sur une
+      vraie vidéo calibrée avant de présenter des chiffres ; (f) suivi aussi pour les matchs en plusieurs fichiers
+      (vidéo assemblée : vérifier les changements de cadrage entre parties) ; (g) export .zip : joindre le résumé du suivi.
   Lien YouTube seul : impossible sans fichier (pas de téléchargement serveur) — le dire dans l'interface.
+
+- [x] **P0-11 Économie du moteur vidéo payant (Gemini)** (demande utilisateur) : avant, toutes les minutes de la vidéo
+  (échauffement, mi-temps, pauses) étaient envoyées. Maintenant `video_action_runner.restrict_to_play` n'envoie que
+  les séquences de 60 s qui recoupent (± 20 s) une période détectée gratuitement par la lecture locale du tableau
+  (`play_windows` = `match_stats_routes._detected_period_bounds`) ; les autres sont « hors_jeu », non mesurées, dites
+  sur la page des actions (`#outOfPlay`) ; fenêtres absentes ou suspectes (< 25 % gardé) = toute la vidéo analysée.
+  Piste suivante : repli image par image via un modèle NVIDIA (clé `NVIDIA_API_KEY` à configurer sur Render par
+  l'utilisateur) quand le tableau n'est pas lisible — non fait, aucune intégration NVIDIA dans le code à ce jour.
 
 ### P1 — justesse / sécurité
 
