@@ -417,7 +417,7 @@ def _youtube_part_choice(db: Session, match: Match, raw) -> dict | None:
 
 def _patch_youtube_part(html: str, choice: dict) -> str:
     url_js = json.dumps(choice["url"]).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
-    html = re.sub(r'const rawVideoUrl = "(?:[^"\\]|\\.)*";', lambda _: f"const rawVideoUrl = {url_js};", html, count=1)
+    html = re.sub(r'const rawVideoUrl\s*=\s*"(?:[^"\\]|\\.)*";', lambda _: f"const rawVideoUrl = {url_js};", html, count=1)
     html = re.sub(r'(id="openReplay"[^>]*?href=")[^"]*(")',
                   lambda m: m.group(1) + _html_escape(choice["url"], quote=True) + m.group(2), html, count=1)
     needle = "const f=new FormData();f.append('source_start_second',String(sourceStart));"
