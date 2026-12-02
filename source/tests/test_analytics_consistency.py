@@ -129,3 +129,12 @@ def test_lineup_with_more_than_seven_on_water_or_orphan_exit_is_flagged():
     msgs = checks(_rows(body + '1,6:00,A,8,entree,,,,,,,\n1,7:00,B,3,sortie,,,,,,,\n'), names={'A': 'Nice', 'B': 'Lille'})
     assert any('Nice : 8 joueuses en jeu à P1 06:00' in m for m in msgs)
     assert any('Lille : 1 sortie(s) sans entrée' in m and '#3' in m for m in msgs)
+
+
+def test_powerplay_shot_without_recent_opponent_exclusion_is_flagged():
+    rows = _rows('1,7:00,B,4,exclusion,,,,,,,\n1,6:45,A,6,tir,but,superiorite,,,,,\n'
+                 '2,5:00,A,6,tir,arret,superiorite,,,,,\n')
+    msgs = checks(rows, names={'A': 'Nice', 'B': 'Lille'})
+    assert any("Nice : 1 tir(s) « en supériorité » sans exclusion" in m and 'P2 05:00' in m for m in msgs)
+    only_ok = _rows('1,7:00,B,4,exclusion,,,,,,,\n1,6:45,A,6,tir,but,superiorite,,,,,\n')
+    assert not any('sans exclusion adverse' in m for m in checks(only_ok))

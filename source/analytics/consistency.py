@@ -9,6 +9,7 @@ MAX_PERSONAL_FOULS = 3
 CAPS = range(1, 15)  # bonnets 1 à 14 (gardiennes 1 et 13)
 MAX_ISSUES = 20
 REGULAR_PERIODS = 4
+EXCLUSION_S = 20  # durée d'une exclusion (temps de jeu)
 MAX_ON_WATER = 7  # 6 joueuses de champ + 1 gardienne
 MAX_TIMEOUTS_REGULAR = 2  # temps morts par équipe en temps réglementaire (World Aquatics ; règlements locaux variables)
 
@@ -87,6 +88,18 @@ def checks(events, pool=None, names=None):
             issues.append(f"{names[team]} : {pp_goals} but(s) en supériorité pour {coded} supériorité(s) codée(s) "
                           f"(exclusions adverses ou possessions 6c5) — exclusion(s) probablement non codée(s) ; "
                           f"les occasions de supériorité sont comptées au moins égales aux buts.")
+    # 4b2. Tir « en supériorité » sans exclusion adverse codée dans les 20 s de jeu précédentes (même période), quand
+    #      l'équipe adverse a des exclusions codées (sinon le contrôle 4b suffit) : situation ou exclusion à vérifier.
+    for team in ('A', 'B'):
+        opp = 'B' if team == 'A' else 'A'
+        excl = [e for e in events if e['type'] == 'exclusion' and e['equipe'] == opp]
+        if not excl:
+            continue
+        lonely = [e for e in events if e['type'] == 'tir' and e['equipe'] == team and e['situation'] == 'superiorite'
+                  and not any(x['periode'] == e['periode'] and 0 <= e['t'] - x['t'] <= EXCLUSION_S + 2 for x in excl)]
+        if lonely:
+            issues.append(f"{names[team]} : {len(lonely)} tir(s) « en supériorité » sans exclusion adverse codée dans les "
+                          f"{EXCLUSION_S} s précédentes (1er : {_clock(lonely[0])}) — situation ou exclusion à vérifier.")
     # 4c. Tirs de penalty plus nombreux que les fautes de penalty adverses codées.
     for team in ('A', 'B'):
         opp = 'B' if team == 'A' else 'A'
