@@ -230,6 +230,18 @@ def refresh_source(db: Session, source: OfficialDataSource) -> DataRefreshRun:
     db.add(run); db.commit(); db.refresh(run)
     source.last_checked_at = utcnow()
     try:
+        if source.parser_kind == "extranat_wp_scorers":
+            from services import extranat_wp
+            count = extranat_wp.refresh(db, source)
+            source.last_success_at = utcnow()
+            source.last_error = ""
+            source.records_count = count
+            run.status = "success"
+            run.records_count = count
+            run.message = f"Extranat : {count} buteuses (classements officiels complets)."
+            run.completed_at = utcnow()
+            db.commit()
+            return run
         if source.parser_kind == PARSER_KIND:
             count = refresh_ffn_source(db, source)
             partial = source.last_error
