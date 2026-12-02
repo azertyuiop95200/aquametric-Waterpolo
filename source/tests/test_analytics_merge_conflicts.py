@@ -47,3 +47,11 @@ def test_vocabulary_of_other_tools_is_translated_without_guessing():
                    ("passe", "ratee", "jeu_place")]
     # « raté » est ambigu (tir ou passe) et « lob » inconnu : rejetés et listés, jamais devinés
     assert len(errors) == 2 and "ligne 6" in errors[0] and "ligne 7" in errors[1]
+
+
+def test_video_time_accepts_clock_formats():
+    text = ("periode,chrono,equipe,type,issue,video_s\n1,07:00,A,tir,but,1:35\n1,06:00,A,tir,but,1:01:35\n"
+            "1,05:00,A,tir,but,\"95,5\"\n1,04:00,A,tir,but,1:75\n")
+    _, parsed, errors, _ = merge_csv_files([("v.csv", text)])
+    assert [e["video_s"] for e in parsed] == [95.0, 3695.0, 95.5]
+    assert len(errors) == 1 and "ligne 5" in errors[0]  # 1:75 incohérent : rejeté

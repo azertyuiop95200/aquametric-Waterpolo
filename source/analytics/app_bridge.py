@@ -151,6 +151,23 @@ def _vocab(value, synonyms):
     return synonyms.get(key, key)
 
 
+def _video_seconds(value):
+    """« 95 », « 1:35 » ou « 1:01:35 » -> secondes (texte) ; valeur illisible laissée telle quelle (rejet ensuite)."""
+    value = (value or '').strip().replace(',', '.')
+    if ':' not in value:
+        return value
+    try:
+        parts = [float(p) for p in value.split(':')]
+    except ValueError:
+        return value
+    if len(parts) > 3 or any(p < 0 for p in parts) or any(p >= 60 for p in parts[1:]):
+        return value
+    total = 0.0
+    for p in parts:
+        total = total * 60 + p
+    return f"{total:.3f}".rstrip('0').rstrip('.')
+
+
 def _file_rows(text, aliases=None):
     """Lignes brutes d'un CSV d'événements (séparateur ',' ou ';'), clés normalisées sur COLS.
 
@@ -170,6 +187,7 @@ def _file_rows(text, aliases=None):
         if not any(row.get(c) for c in COLS):
             continue  # ligne vide
         clean = {c: row.get(c, '') for c in COLS}
+        clean['video_s'] = _video_seconds(clean['video_s'])
         clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)
         clean['situation'] = _vocab(clean['situation'], SITUATION_SYNONYMS)

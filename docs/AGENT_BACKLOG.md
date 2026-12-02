@@ -110,8 +110,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-5** Score codé vs dernier score relu au tableau (OCR) : `analytics/app_bridge.score_check` (paire non
   ordonnée, statut concordant / partiel / écart, jamais de correction automatique), `#scoreCheck` page résultat + portable.
 
-- [ ] **P2-11** Import : accepter `video_s` au format « mm:ss » ou « h:mm:ss » (aujourd'hui seulement des secondes),
-  dans `analytics/events.load_events` ou à l'import (`_file_rows`), avec test.
+- [x] **P2-11** Import : `video_s` accepté en « m:ss », « h:mm:ss » ou décimal à virgule (`app_bridge._video_seconds`) ;
+  valeur incohérente (1:75) rejetée.
 
 ### P3 — nettoyage / optimisation
 
@@ -147,6 +147,6 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Tests : tests purs locaux 18 OK (+ nouveaux `test_analytics_unified_timeline/xlsx_import/youtube_links`) ; CI GitHub
   (v12-ci) verte sur chaque branche avant avance rapide de main.
 - Lacunes découvertes : aucune bloquante. Pistes P2 : import d'un PDF/feuille officielle World Aquatics (non structuré,
-  à étudier) ; `video_s` saisi « mm:ss » dans un CSV est rejeté (seules les secondes sont acceptées) → P2-11.
+  à étudier). P2-11 (video_s mm:ss) découvert et fait dans ce passage.
 - Avancement estimé : fichier unique ~85 % · multi-fichiers ~83 % · YouTube ~70 %.
-- Prochaines priorités : P2-11, puis P3-3 (uploads masqués), P3-2.
+- Prochaines priorités : P3-3 (uploads masqués), P3-2 ; étudier l'import de feuilles de match officielles.
