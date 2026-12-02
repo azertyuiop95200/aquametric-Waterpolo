@@ -96,6 +96,7 @@ def test_result_page_links_full_statistics_import_and_relaunch(monkeypatch):
     html = page.text
     assert 'id="fullStatistics"' in html
     assert f'href="/matches/{match_id}/statistiques"' in html
+    assert f'href="/matches/{match_id}/statistiques_joueuses.csv"' in html and 'id="statsSpreadsheets"' in html
     assert f'href="/matches/{match_id}/codage"' in html
     assert f'action="/matches/{match_id}/codage/import"' in html and 'name="files"' in html and "multiple" in html
     assert f'action="/matches/{match_id}/analysis/start"' in html
