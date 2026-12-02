@@ -112,6 +112,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Piste suivante : repli image par image via un modèle NVIDIA (clé `NVIDIA_API_KEY` à configurer sur Render par
   l'utilisateur) quand le tableau n'est pas lisible — non fait, aucune intégration NVIDIA dans le code à ce jour.
 
+- [x] **P0-12 Ergonomie : parcours simple** (demande utilisateur « moins de sections, moins de boutons, des suites
+  logiques ») — `templates/base.html` : 4 entrées (Analyser, Tableau de bord, Matchs, Mon équipe) + « Plus d'outils »
+  replié (ouvert seulement sur une page qu'il contient), double surlignage /matches/new corrigé ; `static/simple.css`
+  (chargée en dernier) ; page résultat = hub en 3 étapes (`#nextSteps` : vidéo → statistiques → suivi), score codé
+  dans l'en-tête, un bouton principal selon l'état, exports regroupés (`#exportMenu`), « Analyse vidéo automatique »
+  repliée (`#videoAnalysisDetails`, ouverte seulement s'il y a des données) — page de 7 600 px → ~1 400 px pour un
+  match sans vidéo ; formulaire de nouvelle analyse en 2 étapes, options avancées repliées ; page match : « Rapport
+  du match » + « Outils avancés » repliés ; statuts lisibles (`_match_status.html`) ; listes/codage renvoient au
+  rapport du match. Garder ce principe : toute nouvelle fonction s'ajoute DANS une étape ou un menu replié, pas
+  en nouveau bouton de premier niveau.
+  Méthode de vérification visuelle (pas de FastAPI en local) : branche jetable `agent/ux-dump` avec un test qui
+  imprime les pages (gzip+base64) puis échoue volontairement ; récupérer les logs du job, servir `static/` et
+  capturer avec Playwright. Ne jamais fusionner cette branche.
+
 ### P1 — justesse / sécurité
 
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
