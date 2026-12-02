@@ -119,3 +119,118 @@ def shift_candidates(candidates: list[dict], offset_s: float, limit: int = 12) -
         rows.append(dict(c, local_s=round(local, 3), global_s=round(float(offset_s or 0) + local, 3)))
     rows.sort(key=lambda r: r["global_s"])
     return rows[:limit]
+
+
+# --- P2-18 (b2) : rapport automatique agrégé sur toutes les parties capturées -------------------------
+
+_TIME_KEYS = {
+    "second", "start", "end", "start_second", "end_second",
+    "bracket_start_second", "bracket_end_second", "visual_focus_second", "previous_focus_second",
+}
+
+
+def _shift(value, offset: float, part: int):
+    """Instants d'une partie (dans SA vidéo) -> chronologie du match ; chaque dict est étiqueté ``partie``."""
+    if isinstance(value, list):
+        return [_shift(item, offset, part) for item in value]
+    if isinstance(value, dict):
+        out = {}
+        for key, item in value.items():
+            if key in _TIME_KEYS and isinstance(item, (int, float)) and not isinstance(item, bool):
+                out[key] = round(float(item) + offset, 3)
+            else:
+                out[key] = _shift(item, offset, part)
+        out.setdefault("partie", part)
+        return out
+    return value
+
+
+def _label(items, part: int) -> list:
+    rows = []
+    for item in items or []:
+        if isinstance(item, str):
+            rows.append(f"Partie {part} : {item}")
+        elif isinstance(item, dict):
+            rows.append(dict(item, partie=part))
+        else:
+            rows.append(item)
+    return rows
+
+
+def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
+    """Agrège les dernières analyses de chaque partie capturée en une chronologie de match.
+
+    ``captures`` : ``[{part, offset_s, vision: dict|None, automatic: dict|None}]`` (forme du snapshot,
+    instants relatifs à la vidéo de la partie). Rien n'est inventé : durées/échantillons additionnés,
+    instants décalés du début connu de la partie, limites étiquetées « Partie n », parties non capturées
+    nommées. Les candidats restent des candidats à vérifier.
+    """
+    captures = sorted((c for c in captures or [] if c.get("vision") or c.get("automatic")),
+                      key=lambda c: int(c.get("part") or 0))
+    vision_parts = [c for c in captures if (c.get("vision") or {}).get("available")]
+    auto_parts = [c for c in captures if (c.get("automatic") or {}).get("available")]
+    captured = sorted({int(c["part"]) for c in captures})
+    missing = [n for n in range(1, int(total_parts or 0) + 1) if n not in captured]
+    head = (f"Rapport automatique agrégé de {len(captured)} partie(s) YouTube capturée(s) séparément "
+            f"({', '.join(str(n) for n in captured)}) ; instants recalés sur la chronologie du match.")
+    if missing:
+        head += f" Parties non capturées : {', '.join(str(n) for n in missing)} — non mesurées, pas zéro."
+
+    def joined(rows, key):
+        values = []
+        for c in rows:
+            value = str((c.get("vision") or {}).get(key) or "")
+            if value and value not in values:
+                values.append(value)
+        return " / ".join(values)
+
+    vision = {
+        "available": bool(vision_parts),
+        "engine": joined(vision_parts, "engine"),
+        "duration_seconds": round(sum(float(c["vision"].get("duration_seconds") or 0) for c in vision_parts), 3),
+        "sample_count": sum(int(c["vision"].get("sample_count") or 0) for c in vision_parts),
+        "video_type": joined(vision_parts, "video_type"),
+        "confidence": joined(vision_parts, "confidence"),
+        "active_seconds": round(sum(float(c["vision"].get("active_seconds") or 0) for c in vision_parts), 3),
+        "active_windows": [], "interesting_moments": [], "limitations": [head],
+        "contact_sheet_file": "",
+    }
+    for c in vision_parts:
+        v, part, offset = c["vision"], int(c["part"]), float(c.get("offset_s") or 0)
+        vision["active_windows"] += _shift(v.get("active_windows") or [], offset, part)
+        vision["interesting_moments"] += _shift(v.get("interesting_moments") or [], offset, part)
+        vision["limitations"] += _label(v.get("limitations"), part)
+        vision["contact_sheet_file"] = v.get("contact_sheet_file") or vision["contact_sheet_file"]
+
+    automatic = {
+        "available": bool(auto_parts),
+        "engine": " / ".join(dict.fromkeys(str(c["automatic"].get("engine") or "") for c in auto_parts if
+                                           c["automatic"].get("engine"))),
+        "summary": {}, "periods": [], "observations": [], "limitations": [head] if auto_parts else [],
+        "candidates": [],
+    }
+    reasons = []
+    for c in auto_parts:
+        a, part, offset = c["automatic"], int(c["part"]), float(c.get("offset_s") or 0)
+        periods = _shift(a.get("periods") or [], offset, part)
+        for p in periods:
+            if isinstance(p, dict):
+                name = p.get("label") or p.get("period") or p.get("name")
+                p["label"] = f"Partie {part} · {name}" if name not in (None, "") else f"Partie {part}"
+        automatic["periods"] += periods
+        automatic["observations"] += _shift(a.get("observations") or [], offset, part)
+        automatic["candidates"] += _shift(a.get("candidates") or [], offset, part)
+        automatic["limitations"] += _label(a.get("limitations"), part)
+        reason = (a.get("summary") or {}).get("ocr_reason")
+        if reason:
+            reasons.append(reason)
+    for key in ("periods", "observations", "candidates"):
+        automatic[key].sort(key=lambda r: float(r.get("second", r.get("start", 0)) or 0) if isinstance(r, dict) else 0)
+    automatic["summary"] = {
+        "capture_parts": [{"part": int(c["part"]), "offset_s": float(c.get("offset_s") or 0),
+                           "summary": (c.get("automatic") or {}).get("summary") or {}} for c in auto_parts],
+    }
+    # Raison « score illisible » gardée seulement si AUCUNE partie n'a d'observation de score.
+    if reasons and not automatic["observations"]:
+        automatic["summary"]["ocr_reason"] = reasons[-1]
+    return {"vision": vision, "automatic": automatic, "parts": captured, "missing_parts": missing}

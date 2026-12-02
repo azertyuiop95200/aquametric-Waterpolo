@@ -269,10 +269,23 @@ def _reference_payload(db, item):
     }
 
 
-def analysis_snapshot(db, match):
-    vision = _latest(db, VisionAnalysis, match.id)
-    auto = _latest(db, AutonomousAnalysis, match.id)
-    job = _latest(db, AnalysisJob, match.id)
+def _vision_payload(vision) -> dict:
+    return {
+        "available": bool(vision and vision.sample_count),
+        "engine": vision.engine_version if vision else "",
+        "duration_seconds": float(vision.duration_seconds or 0) if vision else 0,
+        "sample_count": int(vision.sample_count or 0) if vision else 0,
+        "video_type": vision.video_type if vision else "",
+        "confidence": vision.confidence if vision else "",
+        "active_seconds": float(vision.active_seconds_estimate or 0) if vision else 0,
+        "active_windows": _safe_json(vision.active_windows_json, []) if vision else [],
+        "interesting_moments": _safe_json(vision.interesting_moments_json, []) if vision else [],
+        "contact_sheet_file": vision.contact_sheet_file if vision else "",
+        "limitations": _safe_json(vision.limitations_json, []) if vision else [],
+    }
+
+
+def _automatic_payload(db, auto) -> dict:
     candidates = []
     if auto:
         candidates = db.scalars(
@@ -280,6 +293,66 @@ def analysis_snapshot(db, match):
             .where(AutonomousEventCandidate.analysis_id == auto.id)
             .order_by(AutonomousEventCandidate.second)
         ).all()
+    return {
+        "available": bool(auto),
+        "engine": auto.engine_version if auto else "",
+        "summary": _safe_json(auto.summary_json, {}) if auto else {},
+        "periods": _safe_json(auto.periods_json, []) if auto else [],
+        "observations": _safe_json(auto.observations_json, []) if auto else [],
+        "limitations": _safe_json(auto.limitations_json, []) if auto else [],
+        "candidates": [
+            {
+                "id": c.id, "second": float(c.second or 0), "event_type": c.event_type,
+                "confidence": float(c.confidence_score or 0), "confidence_label": c.confidence_label,
+                "summary": c.summary, "evidence": _safe_json(c.evidence_json, {}), "source": c.source,
+            }
+            for c in candidates
+        ],
+    }
+
+
+def _youtube_parts_aggregate(db, match, vision, auto) -> dict | None:
+    """P2-18 (b2) : match en plusieurs liens YouTube dont la DERNIÈRE analyse vient d'une capture de partie.
+
+    On agrège alors la dernière analyse de chaque partie capturée (instants recalés). Une capture classique
+    (non liée à une partie) plus récente reste prioritaire : rien n'est mélangé avec elle.
+    """
+    try:
+        from match_stats_models import MatchCapturePart
+        from services.youtube_parts import aggregate_captures
+        rows = db.scalars(select(MatchCapturePart).where(MatchCapturePart.match_id == match.id)
+                          .order_by(MatchCapturePart.id)).all()
+    except Exception:
+        return None
+    if not rows:
+        return None
+    latest_ids = {("v", vision.id) if vision else None, ("a", auto.id) if auto else None} - {None}
+    linked = {("v", r.vision_id) for r in rows if r.vision_id} | {("a", r.autonomous_id) for r in rows if r.autonomous_id}
+    if not latest_ids or not latest_ids <= linked:
+        return None
+    per_part = {}
+    for row in rows:  # la plus récente de chaque partie gagne
+        if row.vision_id or row.autonomous_id:
+            per_part[int(row.part)] = row
+    captures = []
+    for part, row in per_part.items():
+        v = db.get(VisionAnalysis, row.vision_id) if row.vision_id else None
+        a = db.get(AutonomousAnalysis, row.autonomous_id) if row.autonomous_id else None
+        captures.append({"part": part, "offset_s": float(row.offset_s or 0),
+                         "vision": _vision_payload(v) if v else None,
+                         "automatic": _automatic_payload(db, a) if a else None})
+    try:
+        from match_stats_routes import _youtube_parts
+        total = len(_youtube_parts(db, match.id))
+    except Exception:
+        total = max(per_part)
+    return aggregate_captures(captures, max(total, max(per_part)))
+
+
+def analysis_snapshot(db, match):
+    vision = _latest(db, VisionAnalysis, match.id)
+    auto = _latest(db, AutonomousAnalysis, match.id)
+    job = _latest(db, AnalysisJob, match.id)
     reference = _reference_payload(db, _public_reference(db, match))
 
     artifacts = sorted(list(match.media_artifacts or []), key=lambda row: (float(row.second or 0), row.id or 0))
@@ -296,40 +369,11 @@ def analysis_snapshot(db, match):
                 if match.video_url and a.artifact_type == "bookmark" else "",
         })
 
-    candidate_rows = [
-        {
-            "id": c.id, "second": float(c.second or 0), "event_type": c.event_type,
-            "confidence": float(c.confidence_score or 0), "confidence_label": c.confidence_label,
-            "summary": c.summary, "evidence": _safe_json(c.evidence_json, {}), "source": c.source,
-        }
-        for c in candidates
-    ]
-
     snapshot = {
         "ultimate": ultimate_match_report(match),
         "tactical": analyze_match_tactics(match),
-        "vision": {
-            "available": bool(vision and vision.sample_count),
-            "engine": vision.engine_version if vision else "",
-            "duration_seconds": float(vision.duration_seconds or 0) if vision else 0,
-            "sample_count": int(vision.sample_count or 0) if vision else 0,
-            "video_type": vision.video_type if vision else "",
-            "confidence": vision.confidence if vision else "",
-            "active_seconds": float(vision.active_seconds_estimate or 0) if vision else 0,
-            "active_windows": _safe_json(vision.active_windows_json, []) if vision else [],
-            "interesting_moments": _safe_json(vision.interesting_moments_json, []) if vision else [],
-            "contact_sheet_file": vision.contact_sheet_file if vision else "",
-            "limitations": _safe_json(vision.limitations_json, []) if vision else [],
-        },
-        "automatic": {
-            "available": bool(auto),
-            "engine": auto.engine_version if auto else "",
-            "summary": _safe_json(auto.summary_json, {}) if auto else {},
-            "periods": _safe_json(auto.periods_json, []) if auto else [],
-            "observations": _safe_json(auto.observations_json, []) if auto else [],
-            "limitations": _safe_json(auto.limitations_json, []) if auto else [],
-            "candidates": candidate_rows,
-        },
+        "vision": _vision_payload(vision),
+        "automatic": _automatic_payload(db, auto),
         "job": {
             "status": job.status if job else "not_run",
             "stage": job.stage if job else "",
@@ -351,6 +395,10 @@ def analysis_snapshot(db, match):
             if str(e.confidence or "").upper() in {"CONFIRMED", "VERIFIED"}
         ],
     }
+    aggregate = _youtube_parts_aggregate(db, match, vision, auto)
+    if aggregate:
+        snapshot["vision"], snapshot["automatic"] = aggregate["vision"], aggregate["automatic"]
+        snapshot["youtube_capture_parts"] = {"parts": aggregate["parts"], "missing": aggregate["missing_parts"]}
     from services.analysis_diagnostics import analysis_diagnostics
     snapshot["diagnostics"] = analysis_diagnostics(snapshot["automatic"], snapshot["verified_events"])
     from services.measurement_report import match_statistics

@@ -44,3 +44,49 @@ def test_part_capture_candidates_are_shifted_to_match_timeline_and_stay_candidat
     assert [(r["local_s"], r["global_s"]) for r in rows] == [(5.0, 905.0), (30.0, 930.0)]
     assert all("confirmed" not in r for r in rows)
     assert len(shift_candidates([{"second": i} for i in range(30)], 0, limit=12)) == 12
+
+
+def test_aggregate_captures_merges_parts_on_match_timeline_without_inventing():
+    def vis(duration, samples, windows, lim):
+        return {"available": True, "engine": "rapid-v1", "duration_seconds": duration, "sample_count": samples,
+                "video_type": "broadcast", "confidence": "medium", "active_seconds": duration / 2,
+                "active_windows": windows, "interesting_moments": [], "contact_sheet_file": "",
+                "limitations": [lim]}
+
+    def auto(cands, obs=None, reason=None):
+        return {"available": True, "engine": "auto-v1", "summary": {"ocr_reason": reason} if reason else {},
+                "periods": [{"label": "P1", "start": 5.0, "end": 400.0}], "observations": obs or [],
+                "limitations": [], "candidates": cands}
+
+    captures = [
+        {"part": 2, "offset_s": 600.0, "vision": vis(500, 40, [{"start": 10, "end": 20}], "flou"),
+         "automatic": auto([{"second": 30.0, "event_type": "goal_candidate_left"}],
+                           obs=[{"second": 12.0, "home_score": 3, "away_score": 2}])},
+        {"part": 1, "offset_s": 0.0, "vision": vis(600, 50, [{"start": 1, "end": 2}], "angle"),
+         "automatic": auto([{"second": 100.0, "event_type": "unclassified_action_candidate"}],
+                           reason="scoreboard_unreadable")},
+    ]
+    out = yp.aggregate_captures(captures, total_parts=3)
+    v, a = out["vision"], out["automatic"]
+    assert out["parts"] == [1, 2] and out["missing_parts"] == [3]
+    assert v["duration_seconds"] == 1100 and v["sample_count"] == 90 and v["engine"] == "rapid-v1"
+    assert v["active_windows"] == [{"start": 1.0, "end": 2.0, "partie": 1}, {"start": 610.0, "end": 620.0, "partie": 2}]
+    assert "Parties non capturées : 3" in v["limitations"][0] and "pas zéro" in v["limitations"][0]
+    assert "Partie 1 : angle" in v["limitations"] and "Partie 2 : flou" in v["limitations"]
+    assert [(c["second"], c["partie"]) for c in a["candidates"]] == [(100.0, 1), (630.0, 2)]
+    assert a["observations"][0]["second"] == 612.0
+    assert [p["label"] for p in a["periods"]] == ["Partie 1 · P1", "Partie 2 · P1"]
+    assert a["periods"][1]["start"] == 605.0
+    # une partie a lu le score : la raison « illisible » d'une autre partie n'est pas reprise globalement
+    assert "ocr_reason" not in a["summary"] and len(a["summary"]["capture_parts"]) == 2
+    # les entrées ne sont pas modifiées
+    assert captures[0]["automatic"]["candidates"][0]["second"] == 30.0
+
+
+def test_aggregate_captures_single_part_without_vision():
+    out = yp.aggregate_captures([{"part": 2, "offset_s": 50.0, "vision": None,
+                                  "automatic": {"available": True, "candidates": [{"second": 1.0}],
+                                                "summary": {"ocr_reason": "no_frames"}}}], total_parts=2)
+    assert out["vision"]["available"] is False and out["vision"]["sample_count"] == 0
+    assert out["automatic"]["candidates"][0]["second"] == 51.0
+    assert out["automatic"]["summary"]["ocr_reason"] == "no_frames" and out["missing_parts"] == [1]
