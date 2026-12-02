@@ -152,12 +152,13 @@ class Detector:
         mA = color_mask(hsv, cfg.team_a.cap) & self.cap_mask
         mB = color_mask(hsv, cfg.team_b.cap) & self.cap_mask
         mG = color_mask(hsv, cfg.goalkeeper_cap) & self.water_mask
+        dets += self._blobs(mA, "A", cfg.cap_height_m, cfg.cap_radius_m, 12)
+        dets += self._blobs(mB, "B", cfg.cap_height_m, cfg.cap_radius_m, 12)
+        dets += self._blobs(mG, "GK", cfg.cap_height_m, cfg.cap_radius_m, 4)
         if self.yolo is not None:
-            dets += self._detect_yolo(frame, hsv)
-        else:
-            dets += self._blobs(mA, "A", cfg.cap_height_m, cfg.cap_radius_m, 12)
-            dets += self._blobs(mB, "B", cfg.cap_height_m, cfg.cap_radius_m, 12)
-            dets += self._blobs(mG, "GK", cfg.cap_height_m, cfg.cap_radius_m, 4)
+            # Fusion : le réseau retrouve des joueuses dont le bonnet est mal segmenté (reflets, contre-jour) ;
+            # la couleur garde celles que le réseau rate (têtes seules hors de l'eau). Doublons fusionnés.
+            dets = merge_detections(dets, self._detect_yolo(frame, hsv))
         mBall = color_mask(hsv, cfg.ball) & self.volume_mask
         balls = self._blobs(mBall, "ball", cfg.hand_height_m, cfg.ball_radius_m, 8)
         self.static_map *= 0.995
@@ -190,3 +191,15 @@ class Detector:
             X = self.cam.backproject_to_height([u, v], cfg.cap_height_m)
             out.append(Detection(cls, u, v, (x2 - x1) / 4, 1.0, X))
         return out
+
+
+def merge_detections(color_dets, net_dets, min_px=6.0):
+    """Union des détections couleur et réseau : une détection réseau à moins d'un rayon (ou ``min_px``) d'une
+    détection couleur de la même équipe est un doublon et n'est pas ajoutée."""
+    out = list(color_dets)
+    for d in net_dets:
+        dup = any(c.cls == d.cls and ((c.u - d.u) ** 2 + (c.v - d.v) ** 2) ** 0.5 <= max(min_px, c.r_px, d.r_px)
+                  for c in color_dets)
+        if not dup:
+            out.append(d)
+    return out

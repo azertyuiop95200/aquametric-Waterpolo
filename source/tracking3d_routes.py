@@ -621,8 +621,11 @@ def _run_job(job_id: int):
                 last["p"] = pct
                 _update(job_id, progress=min(99, pct), message=msg)
 
+        # Logiciel local avec le module IA installé : détection réseau (YOLO) fusionnée avec la couleur.
+        yolo = os.getenv("AQUAMETRIC_YOLO_MODEL") or None
         run(video, cam, d / "resultats", cfg, start_s=params["start_s"], end_s=params["end_s"],
-            overlay=params.get("overlay", True), ocr=params.get("ocr", True), log=lambda *a: None, progress=progress)
+            overlay=params.get("overlay", True), ocr=params.get("ocr", True), yolo=yolo, log=lambda *a: None,
+            progress=progress)
         out = d / "resultats"
         raw = out / "video_annotee.mp4"
         if raw.exists():

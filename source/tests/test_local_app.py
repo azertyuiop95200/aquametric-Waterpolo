@@ -57,3 +57,15 @@ def test_package_contains_installers_app_and_no_tests(tmp_path):
         assert mode & stat.S_IXUSR
         assert b"\r\n" in zf.read(top + "INSTALLER-Windows.bat")
         assert zf.read(top + "installers/install_windows.ps1").startswith("\ufeff".encode("utf-8"))
+
+
+def test_network_and_colour_detections_are_merged_without_duplicates():
+    import numpy as np
+    from tracking3d.detect import Detection, merge_detections
+    X = np.zeros(3)
+    colour = [Detection("A", 100, 100, 5, 1.0, X), Detection("B", 300, 120, 5, 1.0, X)]
+    net = [Detection("A", 103, 101, 6, 1.0, X),      # même joueuse : doublon
+           Detection("B", 103, 101, 6, 1.0, X),      # autre équipe au même endroit : gardée
+           Detection("A", 500, 200, 6, 1.0, X)]      # bonnet raté par la couleur : ajouté
+    merged = merge_detections(colour, net)
+    assert len(merged) == 4 and sum(d.cls == "A" for d in merged) == 2

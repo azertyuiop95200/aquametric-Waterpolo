@@ -187,6 +187,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "video_prefix": _video_prefix(db, match),
             "youtube_parts": youtube_parts,
             "youtube_next_capture": next_capture_step(youtube_parts),
+            "local_mode": __import__("os").getenv("AQUAMETRIC_LOCAL", "0") == "1",
         },
     )
 

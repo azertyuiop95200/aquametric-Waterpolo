@@ -1,0 +1,34 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="panel" id="stationPage">
+  <span class="eyebrow">STATION D’ANALYSE</span>
+  <h1>Analyser sur l’ordinateur, consulter en ligne</h1>
+  <p class="mode-note">Le logiciel AquaMetric installé sur ton ordinateur analyse les vidéos sur place (elles ne sont jamais envoyées) puis transmet seulement les résultats — codage, feuille de totaux, suivi vidéo — à ton compte en ligne.</p>
+  {% if message %}<p class="notice" role="status" id="stationMessage">{{ message }}</p>{% endif %}
+
+  {% if local %}
+  <section class="step" id="stationSend" style="margin-top:16px">
+    <div class="step-head"><span class="step-num">↗</span><div><b>Envoyer les résultats vers le site en ligne</b>
+      <small>Crée une clé sur le site en ligne (page « Station d’analyse »), colle-la ici une fois. Puis, dans le rapport d’un match : Exporter ▾ › Envoyer au site en ligne.</small></div></div>
+    <form method="post" action="/station/config" class="step-body formgrid">
+      <label>Adresse du site en ligne<input name="remote_url" type="url" value="{{ remote_url }}" placeholder="https://aquametric-polo-coach.onrender.com" required></label>
+      <label>Clé de station{% if has_remote_token %} (déjà enregistrée — laisser vide pour la garder){% endif %}<input name="station_token" type="password" autocomplete="off" placeholder="aqs_…"></label>
+      <div class="actions"><button class="btn" type="submit">Enregistrer</button></div>
+    </form>
+  </section>
+  {% endif %}
+
+  <section class="step" id="stationTokens" style="margin-top:16px">
+    <div class="step-head"><span class="step-num">🔑</span><div><b>Clés de station {% if local %}(sur ce logiciel local : inutiles, à créer sur le site en ligne){% endif %}</b>
+      <small>Une clé par ordinateur. Elle n’est affichée qu’une fois ; une clé perdue se révoque et se recrée.</small></div></div>
+    <div class="step-body">
+      {% if new_token %}<p class="notice" id="newStationToken">Nouvelle clé (copie-la maintenant) : <code>{{ new_token }}</code></p>{% endif %}
+      <form method="post" action="/station/tokens" class="actions inline-form"><label>Nom de l’ordinateur <input name="label" placeholder="PC du club"></label><button class="btn secondary" type="submit">Créer une clé</button></form>
+      {% if tokens %}<table class="metric-table"><thead><tr><th>Ordinateur</th><th>Créée</th><th>Dernier envoi</th><th></th></tr></thead><tbody>
+      {% for t in tokens %}<tr><td>{{ t.label }}</td><td>{{ t.created_at.strftime('%d/%m/%Y') if t.created_at else '' }}</td><td>{{ t.last_used_at.strftime('%d/%m/%Y %H:%M') if t.last_used_at else '—' }}</td>
+        <td>{% if t.revoked %}révoquée{% else %}<form method="post" action="/station/tokens/{{ t.id }}/revoke"><button class="btn secondary" type="submit">Révoquer</button></form>{% endif %}</td></tr>{% endfor %}
+      </tbody></table>{% endif %}
+    </div>
+  </section>
+</div>
+{% endblock %}
