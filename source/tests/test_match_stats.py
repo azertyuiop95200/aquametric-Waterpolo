@@ -310,3 +310,22 @@ def test_import_reports_partial_overlaps_between_files(client):
     r = client.post("/matches/1/codage/import", files=files, data={"mode": "remplacer"}, follow_redirects=False)
     rep = client.get(r.headers["location"]).text
     assert "1 recouvrement(s) entre fichiers à vérifier" in rep and "b.csv, ligne 2" in rep
+
+
+def test_import_accepts_excel_workbook_mixed_with_csv(client):
+    import io
+    import zipfile
+    m = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+    cells = lambda r, vals: f'<row r="{r}">' + "".join(
+        f'<c r="{chr(65 + i)}{r}" t="inlineStr"><is><t>{v}</t></is></c>' for i, v in enumerate(vals)) + "</row>"
+    sheet = (f'<worksheet {m}><sheetData>' + cells(1, ["periode", "chrono", "equipe", "joueur", "type", "issue"])
+             + cells(2, ["2", "06:00", "A", "4", "tir", "but"]) + "</sheetData></worksheet>")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("xl/worksheets/sheet1.xml", sheet)
+    csv_q1 = "periode,chrono,equipe,joueur,type,issue\n1,07:00,B,7,tir,but\n"
+    files = [("files", ("q2.xlsx", buf.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")),
+             ("files", ("q1.csv", csv_q1.encode(), "text/csv"))]
+    r = client.post("/matches/1/codage/import", files=files, data={"mode": "remplacer"},
+                    headers={"accept": "application/json"})
+    assert r.status_code == 200 and r.json()["evenements"] == 2 and r.json()["erreurs"] == []

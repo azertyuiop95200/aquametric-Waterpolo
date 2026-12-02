@@ -98,6 +98,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `/matches/{id}#t=<video_s>` quand l'instant vidéo est codé.
 - [x] **P2-6** Chronologie unifiée (`services/unified_timeline.py`, pur Python ; `#unifiedTimeline` page résultat) :
   codé + vérifié + candidats auto + actions IA vidéo, triés par instant vidéo, source étiquetée, aucune fusion automatique.
+- [x] **P2-7** Import de classeurs Excel `.xlsx` (première feuille) mêlés aux CSV : `analytics/xlsx_import.py` (stdlib
+  zipfile+XML, aucune dépendance), heures Excel converties (chrono « 07:00 » lu 7 h → 7 min ; impossible = rejeté).
 - [x] **P2-5** Score codé vs dernier score relu au tableau (OCR) : `analytics/app_bridge.score_check` (paire non
   ordonnée, statut concordant / partiel / écart, jamais de correction automatique), `#scoreCheck` page résultat + portable.
 

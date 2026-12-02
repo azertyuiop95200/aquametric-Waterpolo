@@ -6,6 +6,7 @@ import csv
 import io
 
 from analytics.events import load_events
+from analytics.xlsx_import import is_xlsx, xlsx_to_csv
 
 COLS = ['periode', 'chrono', 'equipe', 'joueur', 'type', 'issue', 'situation', 'x', 'y', 'joueur2', 'video_s', 'note']
 MAX_EVENTS = 3000
@@ -147,7 +148,7 @@ def merge_csv_files(files, conflicts=None):
             errors.append(f'{label} : fichier vide ou trop volumineux (max {MAX_IMPORT_BYTES // 1_000_000} Mo).')
             continue
         try:
-            rows = _file_rows(_decode(raw))
+            rows = _file_rows(xlsx_to_csv(raw) if is_xlsx(raw) else _decode(raw))
         except (ValueError, csv.Error) as exc:
             errors.append(f'{label} : {exc}')
             continue

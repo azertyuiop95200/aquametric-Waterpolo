@@ -72,7 +72,7 @@
       <a class="btn secondary" href="/matches/{{match.id}}/statistiques.csv">Exporter le CSV</a>
     </div>
     <form method="post" action="/matches/{{match.id}}/codage/import" enctype="multipart/form-data" class="actions" style="margin-top:12px;align-items:center">
-      <label>Fichiers de stats (CSV, un ou plusieurs) <input type="file" name="files" accept=".csv,.txt,text/csv" multiple required></label>
+      <label>Fichiers de stats (CSV ou Excel .xlsx, un ou plusieurs) <input type="file" name="files" accept=".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple required></label>
       <select name="mode" aria-label="Mode d’import"><option value="remplacer">Remplacer le codage</option><option value="ajouter">Ajouter au codage</option></select>
       <button class="btn secondary" type="submit">Importer</button>
     </form>

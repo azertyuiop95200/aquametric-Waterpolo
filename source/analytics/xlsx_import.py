@@ -1,0 +1,155 @@
+"""Lecture d'une feuille Excel (.xlsx) d'événements, sans dépendance externe (zipfile + XML).
+
+Seule la PREMIÈRE feuille du classeur est lue, et convertie en CSV au format du codage
+(mêmes colonnes, mêmes règles de validation ensuite). Les formules ne sont pas recalculées :
+la valeur mise en cache par Excel est utilisée.
+
+Heures Excel : une cellule au format heure contient une fraction de jour.
+- colonne ``chrono`` : convertie en « mm:ss ». Une période ne dure que 8 min ; si la valeur
+  dépasse la durée d'une période ET tombe sur une minute entière, c'est qu'une saisie « 07:00 »
+  (mm:ss) a été lue par Excel comme 7 h 00 : elle est ramenée à 7 min 00. Sinon la valeur est
+  laissée telle quelle et la validation du codage la rejettera (rien n'est inventé).
+- colonne ``video_s`` : convertie en secondes, selon la lecture d'Excel (h:mm:ss).
+"""
+from __future__ import annotations
+
+import csv
+import io
+import re
+import zipfile
+import xml.etree.ElementTree as ET
+
+from analytics.events import PERIOD_S
+
+NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+      "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+      "rel": "http://schemas.openxmlformats.org/package/2006/relationships"}
+MAX_UNCOMPRESSED = 20_000_000  # garde-fou contre les archives « bombes »
+MAX_ROWS = 5000
+MAX_COLS = 40
+BUILTIN_TIME_FORMATS = set(range(14, 23)) | {45, 46, 47}
+
+
+def is_xlsx(raw) -> bool:
+    return isinstance(raw, (bytes, bytearray)) and bytes(raw[:4]) == b"PK\x03\x04"
+
+
+def _col_index(ref: str) -> int:
+    letters = re.match(r"[A-Z]+", ref or "")
+    n = 0
+    for ch in (letters.group(0) if letters else "A"):
+        n = n * 26 + (ord(ch) - 64)
+    return n - 1
+
+
+def _time_styles(z: zipfile.ZipFile) -> set[int]:
+    """Indices de style (attribut s) dont le format numérique est une date/heure."""
+    try:
+        root = ET.fromstring(z.read("xl/styles.xml"))
+    except KeyError:
+        return set()
+    custom = {}
+    for fmt in root.iterfind("m:numFmts/m:numFmt", NS):
+        code = re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', "", fmt.get("formatCode", "").lower())
+        custom[int(fmt.get("numFmtId", "0"))] = bool(re.search(r"[hms]", code)) and "0.0" not in code
+    out = set()
+    for i, xf in enumerate(root.iterfind("m:cellXfs/m:xf", NS)):
+        fid = int(xf.get("numFmtId", "0"))
+        if fid in BUILTIN_TIME_FORMATS or custom.get(fid):
+            out.add(i)
+    return out
+
+
+def _first_sheet_path(z: zipfile.ZipFile) -> str:
+    try:
+        wb = ET.fromstring(z.read("xl/workbook.xml"))
+        rels = ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))
+        sheet = wb.find("m:sheets/m:sheet", NS)
+        rid = sheet.get(f"{{{NS['r']}}}id")
+        for rel in rels.iterfind("rel:Relationship", NS):
+            if rel.get("Id") == rid:
+                target = rel.get("Target", "").lstrip("/")
+                return target if target.startswith("xl/") else "xl/" + target
+    except (KeyError, AttributeError, ET.ParseError):
+        pass
+    return "xl/worksheets/sheet1.xml"
+
+
+def _fmt_seconds(secs: float) -> str:
+    return f"{secs:.3f}".rstrip("0").rstrip(".")
+
+
+def _time_value(header: str, value: float) -> str:
+    secs = round((value % 1) * 86400, 3)
+    if header == "chrono":
+        if secs > PERIOD_S and secs % 60 == 0 and secs / 60 <= PERIOD_S:
+            secs = secs / 60  # « 07:00 » saisi mm:ss, lu par Excel comme 7 h 00
+        return f"{int(secs // 60):02d}:{_fmt_seconds(secs % 60).zfill(2)}"
+    return _fmt_seconds(secs)
+
+
+def xlsx_to_csv(raw: bytes) -> str:
+    """Convertit la première feuille en texte CSV (séparateur ',') ; ValueError si illisible."""
+    try:
+        z = zipfile.ZipFile(io.BytesIO(raw))
+    except zipfile.BadZipFile as exc:
+        raise ValueError("fichier Excel illisible") from exc
+    with z:
+        if sum(i.file_size for i in z.infolist()) > MAX_UNCOMPRESSED:
+            raise ValueError("fichier Excel trop volumineux une fois décompressé")
+        try:
+            shared = [("".join(t.text or "" for t in si.iterfind(".//m:t", NS)))
+                      for si in ET.fromstring(z.read("xl/sharedStrings.xml")).iterfind("m:si", NS)]
+        except KeyError:
+            shared = []
+        except ET.ParseError as exc:
+            raise ValueError("fichier Excel illisible") from exc
+        time_styles = _time_styles(z)
+        try:
+            sheet = ET.fromstring(z.read(_first_sheet_path(z)))
+        except (KeyError, ET.ParseError) as exc:
+            raise ValueError("aucune feuille lisible dans le fichier Excel") from exc
+    table: list[list[tuple[str, bool]]] = []
+    for row in sheet.iterfind("m:sheetData/m:row", NS):
+        if len(table) >= MAX_ROWS:
+            raise ValueError(f"trop de lignes dans la feuille Excel (max {MAX_ROWS})")
+        values: dict[int, tuple[str, bool]] = {}
+        for c in row.iterfind("m:c", NS):
+            idx = _col_index(c.get("r", ""))
+            if idx >= MAX_COLS:
+                continue
+            kind, v = c.get("t", "n"), c.find("m:v", NS)
+            text = v.text if v is not None and v.text is not None else ""
+            is_time = False
+            if kind == "s":
+                text = shared[int(text)] if text.isdigit() and int(text) < len(shared) else ""
+            elif kind == "inlineStr":
+                text = "".join(t.text or "" for t in c.iterfind(".//m:t", NS))
+            elif kind == "b":
+                text = "1" if text == "1" else "0"
+            elif kind in ("n", "") and text:
+                is_time = int(c.get("s", "0") or 0) in time_styles
+            values[idx] = (text.strip(), is_time)
+        width = max(values) + 1 if values else 0
+        cells = [values.get(i, ("", False)) for i in range(width)]
+        table.append(cells)
+    if not table:
+        raise ValueError("feuille Excel vide")
+    headers = [h.strip().lower() for h, _ in table[0]]
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow(headers)
+    for cells in table[1:]:
+        line = []
+        for i, header in enumerate(headers):
+            text, is_time = cells[i] if i < len(cells) else ("", False)
+            if is_time and header in ("chrono", "video_s"):
+                try:
+                    text = _time_value(header, float(text))
+                except ValueError:
+                    pass
+            elif text and re.fullmatch(r"-?\d+\.0+", text):
+                text = text.split(".")[0]  # 4.0 -> 4 (numéros de bonnet, périodes)
+            line.append(text)
+        writer.writerow(line)
+    return out.getvalue()
