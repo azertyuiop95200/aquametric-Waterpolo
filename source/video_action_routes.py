@@ -21,7 +21,16 @@ router = APIRouter()
 _CLIP_LOCK = Lock()
 
 
+_RUNNING_UPLOADS: set[int] = set()
+_RUNNING_LOCK = Lock()
+
+
 def workflow_active(db, match_id):
+    # Une analyse réellement en cours dans ce processus reste active même au-delà de 20 min
+    # (match complet sur une petite instance) : pas de second lancement concurrent.
+    with _RUNNING_LOCK:
+        if int(match_id) in _RUNNING_UPLOADS:
+            return True
     job = db.scalar(select(AnalysisJob).where(AnalysisJob.match_id == match_id, AnalysisJob.stage == "video_workflow")
                     .order_by(AnalysisJob.id.desc()))
     return bool(job and job.status in {"running", "queued"} and
@@ -51,6 +60,16 @@ def run_upload_actions(match_id):
 
 
 def upload_analysis_background(match_id, job_id, include_audio):
+    with _RUNNING_LOCK:
+        _RUNNING_UPLOADS.add(int(match_id))
+    try:
+        _upload_analysis(match_id, job_id, include_audio)
+    finally:
+        with _RUNNING_LOCK:
+            _RUNNING_UPLOADS.discard(int(match_id))
+
+
+def _upload_analysis(match_id, job_id, include_audio):
     from analysis_product_routes import UPLOAD_DIR, EVIDENCE_DIR
     from services.complete_analysis_runner import run_complete_analysis
     from services.deep_analysis_sequences import materialize_deep_sequence_pack
@@ -79,6 +98,16 @@ def upload_analysis_background(match_id, job_id, include_audio):
 
 def upload_parts_background(match_id, job_id, part_names, original_names, include_audio):
     """Plusieurs fichiers d'un même match : assemblage en une chronologie, puis workflow normal."""
+    with _RUNNING_LOCK:
+        _RUNNING_UPLOADS.add(int(match_id))
+    try:
+        _assemble_then_analyse(match_id, job_id, part_names, original_names, include_audio)
+    finally:
+        with _RUNNING_LOCK:
+            _RUNNING_UPLOADS.discard(int(match_id))
+
+
+def _assemble_then_analyse(match_id, job_id, part_names, original_names, include_audio):
     from analysis_product_routes import UPLOAD_DIR
     from services.video_parts import VideoPartsError, concat_parts
     parts = [UPLOAD_DIR / Path(name).name for name in part_names]

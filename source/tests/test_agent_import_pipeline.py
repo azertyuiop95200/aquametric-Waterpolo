@@ -172,3 +172,28 @@ def test_unreadable_part_fails_explicitly_without_analysis(tmp_path, monkeypatch
         job = db.scalar(select(AnalysisJob).where(AnalysisJob.match_id == match_id))
         assert job.status == "failed" and "Partie 2" in job.message
         assert db.get(Match, match_id).status == "analysis_failed" and not calls
+
+
+def test_running_upload_stays_active_beyond_job_age_window(monkeypatch):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+    import video_action_routes as routes
+    import services.complete_analysis_runner as complete
+    import services.deep_analysis_sequences as sequences
+    stale_db = SimpleNamespace(scalar=lambda *a, **kw: None)     # aucun job récent en base
+    observed = []
+    match, job = SimpleNamespace(id=4242, status=""), SimpleNamespace(status="queued", progress=0, message="")
+
+    @contextmanager
+    def session():
+        yield SimpleNamespace(get=lambda model, key: match if model is Match else job,
+                              commit=lambda: None, rollback=lambda: None)
+    monkeypatch.setattr(routes, "SessionLocal", session)
+    monkeypatch.setattr(complete, "run_complete_analysis",
+                        lambda *a, **kw: observed.append(routes.workflow_active(stale_db, 4242)))
+    monkeypatch.setattr(sequences, "materialize_deep_sequence_pack", lambda *a, **kw: None)
+    assert routes.workflow_active(stale_db, 4242) is False
+    routes.upload_analysis_background(4242, 1, False)
+    assert observed == [True]                                    # actif pendant le traitement
+    assert routes.workflow_active(stale_db, 4242) is False       # libéré à la fin
+    assert match.status == "analysis_ready"
