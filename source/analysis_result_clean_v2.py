@@ -59,12 +59,13 @@ def _video_parts(match) -> list[dict]:
 def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
     """Résumé du codage statistique (score codé, couverture des 12 familles) ; None sans codage."""
     from analytics.app_bridge import coding_summary, score_check
-    from match_stats_routes import _coding, _names
+    from match_stats_routes import _coding, _names, _period_settings
     coding = _coding(db, match.id)
     if not coding or not coding.event_count:
         return None
     names = dict(zip(("A", "B"), _names(match, coding)))
-    summary = coding_summary(coding.csv_text, names=names)
+    period_s, overtime_s = _period_settings(db, match.id)
+    summary = coding_summary(coding.csv_text, names=names, period_s=period_s, overtime_s=overtime_s)
     if summary:
         summary["names"] = names
         ocr = ((snapshot or {}).get("diagnostics") or {}).get("latest_repeated_score")

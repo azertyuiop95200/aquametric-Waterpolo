@@ -5,7 +5,7 @@ Pur Python (aucun import FastAPI/SQLAlchemy) pour rester testable isolément.
 import csv
 import io
 
-from analytics.events import SHOOTOUT, load_events, shootout_summary, split_shootout
+from analytics.events import PERIOD_S, SHOOTOUT, load_events, shootout_summary, split_shootout
 from analytics.xlsx_import import is_xlsx, xlsx_to_csv
 
 COLS = ['periode', 'chrono', 'equipe', 'joueur', 'type', 'issue', 'situation', 'x', 'y', 'joueur2', 'video_s', 'note',
@@ -370,15 +370,17 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None):
     return text, parsed, errors, duplicates
 
 
-def coding_summary(csv_text, names=None):
+def coding_summary(csv_text, names=None, period_s=None, overtime_s=None):
     """Résumé du codage pour la page résultat : score, tirs, périodes et couverture des 12 familles.
 
     Renvoie None sans codage valide (la page ne transforme jamais l'absence de codage en zéros).
     Le score provient uniquement des tirs codés avec l'issue « but ».
+    ``period_s`` / ``overtime_s`` : durées réglées pour le match (sinon 8 min) — un chrono au-delà de 8 min
+    d'une période plus longue n'est pas écarté en silence du résumé.
     """
     from analytics import advanced
     from analytics.consistency import checks as consistency_checks
-    rows, _ = load_events(csv_text or '')
+    rows, _ = load_events(csv_text or '', period_s=period_s or PERIOD_S, overtime_s=overtime_s)
     if not rows:
         return None
     timeline_rows = rows

@@ -63,3 +63,11 @@ def test_verified_events_use_detected_period_windows():
     assert usable_period_bounds([{'start': 0, 'end': None}]) == []
     assert usable_period_bounds([{'start': 0, 'end': 900}, {'start': 800, 'end': 1700}]) == []
     assert usable_period_bounds([{'start': 0, 'end': 900}]) == []
+
+
+def test_summary_uses_match_period_length_and_keeps_late_clock_rows():
+    from analytics.app_bridge import coding_summary
+    csv_text = 'periode,chrono,equipe,joueur,type,issue,situation\n1,9:30,A,5,tir,but,\n1,2:00,B,4,tir,but,\n'
+    # Périodes de 10 min : le but à 9:30 restant compte dans le score (avant : écarté, score 0–1).
+    assert coding_summary(csv_text, period_s=600)['score'] == {'A': 1, 'B': 1}
+    assert coding_summary(csv_text)['score'] == {'A': 0, 'B': 1}  # défaut 8 min inchangé
