@@ -81,6 +81,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   suppression des doublons masqués est déplacée en P3-3) Deux implémentations d'upload (`premium_ingest_routes._save_upload`,
   `analysis_input_routes_v2._save_upload`, `main.save_video_upload`) : la premium ne vérifie pas le
   `content_type`. Unifier sur une seule fonction validée.
+- [x] **P1-4b** Liens YouTube `youtube.com/live/<id>` (diffusions de matchs) et `youtube-nocookie.com/embed` reconnus
+  comme YouTube (`services/video.youtube_embed`) : avant, enregistrés en simple « url » sans lecteur ni saut vidéo.
 - [x] **P1-3** `upload_analysis_background` ne met pas à jour `match.status` (l'API statut premium reste
   sur `analysis_queued`).
 
