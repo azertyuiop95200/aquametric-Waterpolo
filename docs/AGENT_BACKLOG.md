@@ -162,6 +162,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   page résultat (début de chaque partie, ou « non calé »).
 - [ ] **P2-18** (piste) Analyse vidéo automatique d'un match en plusieurs liens YouTube : la capture d'onglet ne traite
   qu'une vidéo ; piste = enchaîner les captures partie par partie avec le décalage connu (`youtube_parts.offsets`).
+  Étude passage 6 : `capture_turbo_routes_v16` passe déjà un décalage (`source_start_second` mosaïque /
+  `time_offset_seconds` rapide → `services/rapid_match_analysis.run_rapid_analysis`) ; mais chaque capture crée une
+  nouvelle `VisionAnalysis` et le rapport lit la plus récente → une 2e capture REMPLACERAIT la 1re. Étapes : (a) page de
+  capture `?partie=n` qui charge le lien n et ajoute `offsets[n-1]` au décalage (refus si non calé) ; (b) rapport qui
+  agrège les `VisionAnalysis` de toutes les parties (marquées `partie` dans le résumé) au lieu de la dernière seule.
+- [ ] **P2-20** (piste) Périodes de durée ≠ 8 min (jeunes 4×7/4×6, prolongations 3 min) : `events.PERIOD_S` fixe →
+  temps de jeu des joueuses surestimé (fin de période supposée à 8:00). Piste : durée de période en métadonnée du codage.
 - [x] **P2-19** Page `/matches/{id}` (main.py) : bloc `#youtubeParts` (parties, début dans la chronologie, lien « ouvrir au
   début » via `/video/at`) quand le match a plusieurs liens YouTube.
 - [x] **P2-16** Arrêts par gardienne : colonne facultative `gardienne` (ou goalkeeper/gardien) sur les tirs → tableau
@@ -226,3 +233,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Lacunes découvertes : P2-18 (analyse auto multi-liens YouTube), P2-19 (page match multi-liens).
 - Avancement estimé : fichier unique ~91 % (vidéo OU stats seules) · multi-fichiers ~89 % · YouTube ~84 %.
 - Prochaines priorités : P2-19, P2-18 (étude), puis P3-1/P3-3.
+
+### 2026-12-02 ~05:57–06:50 UTC (passage 6)
+- Faits : P2-19 (page `/matches/{id}` : parties YouTube d'un match en plusieurs liens), P1-8 (supériorité/infériorité :
+  occasions ≥ buts marqués en supériorité, plus de taux > 100 % ni de défense négative ; écart signalé en cohérence).
+- Étude P2-18 consignée (décalage déjà supporté par la capture ; il faut agréger les `VisionAnalysis` par partie).
+- Tests : tests purs locaux 46 OK (+ `test_analytics_powerplay.py`) ; CI GitHub (v12-ci, suite complète) verte sur chaque
+  branche avant avance rapide de main (la suite complète prend maintenant ~8–10 min : prévoir l'attente).
+- Lacunes découvertes : P2-20 (périodes ≠ 8 min → temps de jeu faux).
+- Avancement estimé : fichier unique ~92 % · multi-fichiers ~90 % · YouTube ~85 %.
+- Prochaines priorités : P2-18 (a) puis (b), P2-20, puis P3-3/P3-1.
