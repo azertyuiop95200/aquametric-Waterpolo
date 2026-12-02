@@ -430,19 +430,23 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + '</tbody></table><p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).</p>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link')) + '</section>')
 
     pl = sorted(S['joueuses'].items(), key=lambda kv: (kv[0][0], -kv[1].get('buts', 0)))
+    def nv(value, *types):
+        """None (cellule « – ») quand aucun de ces types n'est codé dans le match : non mesuré, pas zéro."""
+        return value if S.get('types_codes') is None or set(types) & coded else None
+
     def cell(v, fmt=lambda v: f'{v:g}'):
         return f'<td data-v="{-999 if v is None else v}">{"–" if v is None else fmt(v)}</td>'
     body = ''.join(
         f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
         + cell(c.get('minutes'), lambda v: f'{v:.1f}') + cell(c.get('buts', 0)) + cell(c.get('tirs', 0))
         + cell(100 * c['buts'] / c['tirs'] if c.get('tirs') else None, lambda v: f'{v:.0f} %') + cell(c.get('passes_dec', 0))
-        + cell(c.get('excl_provoquees', 0)) + cell(c.get('exclusion', 0))
-        + f'<td>{c.get("fautes_perso", 0)}{" ⛔" if c.get("fautes_perso", 0) >= 3 else ""}</td>' + cell(c.get('interception', 0)) + cell(c.get('perte', 0))
-        + cell(c.get('contre', 0)) + cell(100 * c['passes_ok'] / c['passes'] if c.get('passes') else None, lambda v: f'{v:.0f} %')
-        + cell(c.get('passes', 0)) + cell(c.get('passes_recues', 0)) + cell(c.get('duels_gagnes', 0)) + cell(c.get('faute', 0))
+        + cell(nv(c.get('excl_provoquees', 0), 'exclusion', 'penalty_concede')) + cell(nv(c.get('exclusion', 0), 'exclusion'))
+        + f'<td>{c.get("fautes_perso", 0)}{" ⛔" if c.get("fautes_perso", 0) >= 3 else ""}</td>' + cell(nv(c.get('interception', 0), 'interception')) + cell(nv(c.get('perte', 0), 'perte'))
+        + cell(nv(c.get('contre', 0), 'contre')) + cell(100 * c['passes_ok'] / c['passes'] if c.get('passes') else None, lambda v: f'{v:.0f} %')
+        + cell(nv(c.get('passes', 0), 'passe')) + cell(nv(c.get('passes_recues', 0), 'passe')) + cell(nv(c.get('duels_gagnes', 0), 'duel')) + cell(nv(c.get('faute', 0), 'faute'))
         + cell(c.get('plus_moins'), lambda v: f'{v:+d}') + '</tr>' for (t, j), c in pl)
     note = '' if S.get('temps_de_jeu_disponible') else '<p class="warn">Temps de jeu et +/- indisponibles : coder les lignes « entree » / « sortie » (titulaires = entree au début de P1).</p>'
-    secs.append('<section id="joueuses"><h2>Statistiques individuelles</h2><p class="sub">Cliquer sur un en-tête pour trier. Le tableau défile horizontalement sur mobile.</p>' + note
+    secs.append('<section id="joueuses"><h2>Statistiques individuelles</h2><p class="sub">Cliquer sur un en-tête pour trier. Le tableau défile horizontalement sur mobile. « – » : action non codée dans ce match (non mesuré, pas zéro).</p>' + note
                 + '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th><th>Min</th><th>Buts</th><th>Tirs</th><th>%</th><th>Passes déc.</th>'
                   '<th>Excl. prov.</th><th>Excl. com.</th><th title="Exclusions + penalties concédés ; 3 = exclue pour le reste du match">F. perso</th><th>Interc.</th><th>Pertes</th><th>Contres</th><th>Passes %</th><th>Passes</th>'
                   '<th>Reçues</th><th>Duels +</th><th>Fautes</th><th>+/-</th></tr></thead><tbody>'

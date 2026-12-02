@@ -62,3 +62,13 @@ def test_defense_period_and_possession_sections_mark_uncoded_types():
     assert 'Aucune ligne « possession » codée' in html
     full, _ = generate_report('periode,chrono,equipe,joueur,type,issue,situation\n1,7:10,A,,possession,but,\n1,7:00,A,5,tir,but,\n')
     assert 'Aucune ligne « possession » codée' not in full and '— possessions</div><div class="v">1<' in full
+
+
+def test_player_table_marks_uncoded_columns():
+    from analytics.cli import generate_report
+    html, _ = generate_report('periode,chrono,equipe,joueur,type,issue,situation\n1,7:00,A,5,tir,but,\n1,6:00,A,5,interception,,\n')
+    row = html[html.find('id="joueuses"'):]
+    row = row[row.find('#5</td>'):]
+    row = row[:row.find('</tr>')]
+    # Interception codée -> 1 ; contres jamais codés -> « – » (data-v=-999), pas 0.
+    assert '<td data-v="1">1</td>' in row and row.count('data-v="-999">–') >= 6
