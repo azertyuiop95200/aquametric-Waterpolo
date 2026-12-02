@@ -370,3 +370,37 @@ def test_capture_page_for_one_youtube_part_uses_its_link_and_known_offset():
     body = session.json()
     assert body["youtube_part"] == 2 and body["youtube_part_offset_s"] == 900.0
     assert client.post(base + "/session", data={"youtube_part": "5"}).status_code == 404
+
+
+def test_each_youtube_part_capture_keeps_its_own_shifted_candidates():
+    """P2-18 (b) : la capture d'une partie garde ses candidats, recalés sur la chronologie du match."""
+    from analysis_product_routes import CAPTURE_SESSION_ROOT
+    from capture_turbo_routes_v16 import _record_part_analyses_safely
+    from models import AutonomousAnalysis, AutonomousEventCandidate, VisionAnalysis
+    client = _client()
+    url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    r = client.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                  "video_url": url}, follow_redirects=False)
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    client.post(f"/matches/{match_id}/youtube/parts", data={"links": url + "\nhttps://youtu.be/AAAAAAAAAAA\n"})
+    client.post(f"/api/matches/{match_id}/youtube/parts/1/duration", json={"duration_s": 900})
+    base = f"/matches/{match_id}/analysis/browser-capture"
+    assert f'{base}?partie=2"' in client.get(f"/matches/{match_id}/analysis/result").text
+    session_id = client.post(base + "/session", data={"source_duration_seconds": "600", "youtube_part": "2"}).json()["session_id"]
+    root = next(CAPTURE_SESSION_ROOT.glob(f"*_m{match_id}_{session_id}"))
+    _record_part_analyses_safely(match_id, root)          # rien produit encore : aucune analyse attribuée
+    page = client.get(f"/matches/{match_id}/analysis/result").text
+    assert 'data-part="2"' in page and "analyse en cours ou sans mesure" in page
+    with SessionLocal() as db:
+        db.add(VisionAnalysis(match_id=match_id, duration_seconds=600, sample_count=10, source_kind="browser_capture"))
+        auto = AutonomousAnalysis(match_id=match_id)
+        db.add(auto)
+        db.flush()
+        db.add(AutonomousEventCandidate(analysis_id=auto.id, match_id=match_id, second=42, event_type="goal_candidate",
+                                        confidence_label="LOW"))
+        db.commit()
+    _record_part_analyses_safely(match_id, root)
+    page = client.get(f"/matches/{match_id}/analysis/result").text
+    block = page.split('data-part="2"', 1)[1].split("</div>", 1)[0]
+    assert "1 candidat(s) automatique(s) à vérifier" in block and "10:00 lues" in block
+    assert f'href="/matches/{match_id}/video/at?t=942.0"' in block and "15:42" in block and "candidat à vérifier" in block

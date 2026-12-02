@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from db import Base
@@ -67,4 +67,24 @@ class MatchStatSettings(Base):
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     period_s: Mapped[int] = mapped_column(Integer, default=480)
     overtime_s: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class MatchCapturePart(Base):
+    """Capture d'onglet d'UNE partie d'un match en plusieurs liens YouTube (P2-18).
+
+    Relie la session de capture aux analyses qu'elle a produites (dernières VisionAnalysis / AutonomousAnalysis
+    du match à la fin de la session) avec le décalage de la partie dans la chronologie du match. Les analyses
+    ne sont jamais supprimées : chaque partie garde la sienne. Table nouvelle (create_all).
+    """
+
+    __tablename__ = "match_capture_parts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), index=True)
+    session_id: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    part: Mapped[int] = mapped_column(Integer, default=1)
+    offset_s: Mapped[float] = mapped_column(Float, default=0)
+    vision_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    autonomous_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))

@@ -101,3 +101,21 @@ def loads(text: str) -> list[dict]:
             parts.append({"url": str(item.get("url") or ""), "video_id": str(item["video_id"]),
                           "duration_s": valid_duration(item.get("duration_s"))})
     return parts
+
+
+def shift_candidates(candidates: list[dict], offset_s: float, limit: int = 12) -> list[dict]:
+    """Candidats d'une capture de partie (instants dans SA vidéo) -> instants dans la chronologie du match.
+
+    Les candidats restent des candidats à vérifier : seul l'instant est recalé, rien n'est confirmé.
+    """
+    rows = []
+    for c in candidates or []:
+        try:
+            local = float(c.get("second"))
+        except (TypeError, ValueError):
+            continue
+        if local < 0:
+            continue
+        rows.append(dict(c, local_s=round(local, 3), global_s=round(float(offset_s or 0) + local, 3)))
+    rows.sort(key=lambda r: r["global_s"])
+    return rows[:limit]

@@ -167,7 +167,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-17** Liens « revoir à t » d'un match en plusieurs liens YouTube : `GET /matches/{id}/video/at?t=` redirige
   vers la bonne partie au bon instant (`video_link_prefix`, rapport stats + page résultat) ; bloc `#youtubeParts` sur la
   page résultat (début de chaque partie, ou « non calé »).
-- [ ] **P2-18** (piste) Analyse vidéo automatique d'un match en plusieurs liens YouTube : la capture d'onglet ne traite
+- [~] **P2-18** (a + b-partiel faits passage 8 ; reste b2 : agrégation dans le rapport principal) Analyse vidéo automatique d'un match en plusieurs liens YouTube : la capture d'onglet ne traite
   qu'une vidéo ; piste = enchaîner les captures partie par partie avec le décalage connu (`youtube_parts.offsets`).
   Étude passage 6 : `capture_turbo_routes_v16` passe déjà un décalage (`source_start_second` mosaïque /
   `time_offset_seconds` rapide → `services/rapid_match_analysis.run_rapid_analysis`) ; mais chaque capture crée une
@@ -183,6 +183,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   FAIT passage 8 (a, sans lien visible tant que (b) manque) : `capture_turbo_routes_v16._youtube_part_choice/_patch_youtube_part`
   — `?partie=n` charge le lien n, bandeau `#youtubePartCapture`, 404/409 ; la session note `youtube_part`,
   `youtube_part_offset_s`, `youtube_part_url` dans son état (progress.json) au lieu d'une table (a1 inutile).
+  FAIT passage 8 (b-partiel) : table `match_capture_parts` (`MatchCapturePart` : session, partie, décalage, ids des
+  dernières Vision/AutonomousAnalysis créées APRÈS l'ouverture de la session — ids notés à la création, jamais hérités
+  d'une autre partie) remplie après publication et après enrichissement (`_record_part_analyses`) ; page résultat :
+  lien « Capturer cette partie » (si début calé) et, par partie, durée lue + candidats recalés sur la chronologie du
+  match (`youtube_parts.shift_candidates`, liens `/video/at`), toujours « candidat à vérifier ». Le rapport principal
+  montre encore la dernière capture seule (dit sur la page). RESTE : (a3) refus de capture concurrente, (b2).
   (a1) table `MatchCapturePart(match_id, session_id unique, part, offset_s, created_at)` (create_all) ;
   (a2) v16 `turbo_browser_capture_page` lit `?partie=n` : n hors liste → 404, décalage inconnu (`youtube_parts.offsets`)
        → 409 explicite ; remplace `rawVideoUrl` et `#openReplay` par l'URL de la partie ; ajoute

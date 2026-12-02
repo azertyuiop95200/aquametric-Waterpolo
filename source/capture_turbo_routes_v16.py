@@ -183,6 +183,49 @@ def _publish_report_first(match_id: int, root: Path) -> dict:
     return state
 
 
+def _record_part_analyses(db: Session, match_id: int, root: Path) -> None:
+    """Session d'une partie YouTube (``youtube_part`` dans l'état) -> lien vers les dernières analyses du match.
+
+    Appelé après la publication puis après l'enrichissement : le lien suit la dernière analyse produite par la
+    session. Sans partie (capture classique), rien n'est écrit.
+    """
+    state = _read_state(root)
+    part = state.get("youtube_part")
+    if not part:
+        return
+    from sqlalchemy import select
+    from match_stats_models import MatchCapturePart
+    from models import AutonomousAnalysis, VisionAnalysis
+    def latest(model, prior_key):
+        # Seule une analyse créée APRÈS l'ouverture de la session lui est attribuée (ids croissants) : une
+        # session qui n'a rien produit n'hérite jamais de l'analyse d'une autre partie.
+        value = db.scalar(select(model.id).where(model.match_id == match_id).order_by(model.id.desc()))
+        prior = int(state.get(prior_key) or 0)
+        return value if value and value > prior else None
+    row = db.scalar(select(MatchCapturePart).where(MatchCapturePart.session_id == root.name))
+    if not row:
+        row = MatchCapturePart(match_id=match_id, session_id=root.name)
+        db.add(row)
+    row.part = int(part)
+    row.offset_s = float(state.get("youtube_part_offset_s") or 0.0)
+    row.vision_id = latest(VisionAnalysis, "youtube_part_prior_vision_id")
+    row.autonomous_id = latest(AutonomousAnalysis, "youtube_part_prior_autonomous_id")
+    from datetime import datetime, timezone
+    row.updated_at = datetime.now(timezone.utc)
+    db.commit()
+
+
+def _record_part_analyses_safely(match_id: int, root: Path) -> None:
+    db = SessionLocal()
+    try:
+        _record_part_analyses(db, match_id, root)
+    except Exception:
+        db.rollback()
+        log.exception("P2-18: lien partie/analyses non enregistré match=%s", match_id)
+    finally:
+        db.close()
+
+
 def _verify_after_publish(
     match_id: int,
     root_value: str,
@@ -294,6 +337,7 @@ def _verify_after_publish(
         _write_report_marker(root, state)
         match.status = "browser_capture_analyzed_partial"
         db.commit()
+        _record_part_analyses_safely(match_id, root)
         log.info("V16 enrichment complete match=%s engine=%s elapsed=%.2fs", match_id, engine, elapsed)
     except Exception as exc:
         try:
@@ -431,8 +475,13 @@ def turbo_create_session(
         return response
     root = _capture_session_dir(user, match, session_id)
     state = _read_state(root)
+    from sqlalchemy import func, select
+    from models import AutonomousAnalysis, VisionAnalysis
+    prior = lambda model: int(db.scalar(select(func.max(model.id)).where(model.match_id == match.id)) or 0)
     state.update({"youtube_part": choice["part"], "youtube_part_offset_s": choice["offset_s"],
-                  "youtube_part_url": choice["url"]})
+                  "youtube_part_url": choice["url"],
+                  "youtube_part_prior_vision_id": prior(VisionAnalysis),
+                  "youtube_part_prior_autonomous_id": prior(AutonomousAnalysis)})
     _write_state(root, state)
     return JSONResponse({**payload, "youtube_part": choice["part"], "youtube_part_offset_s": choice["offset_s"]})
 
@@ -516,6 +565,7 @@ def turbo_finish_capture(
             status_code=500,
         )
 
+    _record_part_analyses_safely(match_id, root)
     background_tasks.add_task(
         _verify_after_publish,
         match_id,

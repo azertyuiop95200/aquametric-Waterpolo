@@ -35,3 +35,12 @@ def test_durations_validated_and_kept_when_list_changes():
     kept = yp.keep_known_durations(new, old)
     assert kept[0]["duration_s"] == 600.0 and kept[1]["duration_s"] is None
     assert yp.loads(yp.dumps(kept)) == kept and yp.loads("garbage") == []
+
+
+def test_part_capture_candidates_are_shifted_to_match_timeline_and_stay_candidates():
+    from services.youtube_parts import shift_candidates
+    rows = shift_candidates([{"second": 30, "event_type": "goal_candidate"}, {"second": "x"}, {"second": -1},
+                             {"second": 5, "event_type": "shot_candidate"}], 900.0)
+    assert [(r["local_s"], r["global_s"]) for r in rows] == [(5.0, 905.0), (30.0, 930.0)]
+    assert all("confirmed" not in r for r in rows)
+    assert len(shift_candidates([{"second": i} for i in range(30)], 0, limit=12)) == 12

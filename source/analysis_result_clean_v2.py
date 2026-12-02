@@ -82,7 +82,41 @@ def _youtube_parts(db, match) -> list[dict]:
     if len(parts) < 2:
         return []
     known = offsets(parts)
-    return [dict(p, number=i + 1, start_s=known[i] if i < len(known) else None) for i, p in enumerate(parts)]
+    captures = _part_captures(db, match)
+    return [dict(p, number=i + 1, start_s=known[i] if i < len(known) else None, capture=captures.get(i + 1))
+            for i, p in enumerate(parts)]
+
+
+def _part_captures(db, match) -> dict:
+    """Dernière capture d'onglet de chaque partie YouTube (P2-18) : durée lue, candidats recalés (à vérifier)."""
+    try:
+        from sqlalchemy import select
+        from match_stats_models import MatchCapturePart
+        from models import AutonomousEventCandidate, VisionAnalysis
+        from services.youtube_parts import shift_candidates
+        rows = db.scalars(select(MatchCapturePart).where(MatchCapturePart.match_id == match.id)
+                          .order_by(MatchCapturePart.id)).all()
+    except Exception:
+        return {}
+    out = {}
+    for row in rows:  # la plus récente de chaque partie gagne
+        vision = db.get(VisionAnalysis, row.vision_id) if row.vision_id else None
+        candidates = []
+        if row.autonomous_id:
+            candidates = [{"second": float(c.second or 0), "event_type": c.event_type,
+                           "confidence_label": c.confidence_label, "summary": c.summary}
+                          for c in db.scalars(select(AutonomousEventCandidate)
+                                              .where(AutonomousEventCandidate.analysis_id == row.autonomous_id)
+                                              .order_by(AutonomousEventCandidate.second)).all()]
+        out[int(row.part)] = {
+            "offset_s": float(row.offset_s or 0),
+            "duration_s": float(vision.duration_seconds or 0) if vision else None,
+            "active_s": float(vision.active_seconds_estimate or 0) if vision else None,
+            "candidate_count": len(candidates),
+            "candidates": shift_candidates(candidates, row.offset_s),
+            "analysed": bool(vision or row.autonomous_id),
+        }
+    return out
 
 
 def _video_prefix(db, match) -> str:
