@@ -1,34 +1,26 @@
-"""Diagnostic: Leverade public API (powers waterpolo.ffnatation.fr)."""
-import json, sys, time, httpx
-
+import json, time, httpx
 UA = "Allenwise/1.0 (+water-polo statistics)"
 API = "https://api.leverade.com"
-URLS = [
-    f"{API}/matches?filter=round.group.id:3705505&include=results,teams&page[size]=2",
-    f"{API}/results?filter=match.id:145313786",
-    f"{API}/teams/15891576",
-    f"{API}/teams?filter=group.id:3705505",
-    f"{API}/seasons/9094",
-    f"{API}/tournaments?filter=delegation.id:2517&page[size]=50",
-    f"{API}/tournaments?filter=manager.id:572277&page[size]=50",
-    f"{API}/periods?filter=match.id:145313786",
-    f"{API}/matchstats?filter=match.id:145313786",
-    f"{API}/facts?filter=match.id:145313786",
-    f"{API}/actions?filter=match.id:145313786",
-    f"{API}/participants?filter=match.id:145313786",
-    f"{API}/statistics?filter=tournament.id:1340059",
-    f"{API}/groups/3705505/statistics",
-    f"{API}/tournaments/1340059/statistics",
-    f"{API}/teamstats?filter=match.id:145313786",
-    f"{API}/profiles?filter=team.id:15891576",
-    f"{API}/licenses?filter=team.id:15891576",
-]
-with httpx.Client(timeout=20, follow_redirects=True, headers={"User-Agent": UA, "Accept": "application/vnd.api+json"}) as c:
-    for url in URLS:
-        time.sleep(1.0)
-        try:
-            r = c.get(url)
-            print(f"=== {r.status_code} {url} retry-after={r.headers.get('retry-after')} rl={r.headers.get('x-ratelimit-remaining')}")
-            print(r.text[:1100].replace("\n", " "))
-        except Exception as e:
-            print(f"=== ERR {e!r} {url}")
+c = httpx.Client(timeout=20, follow_redirects=True, headers={"User-Agent": UA, "Accept": "application/vnd.api+json"})
+r = c.get(f"{API}/matches?filter=round.group.id:3705505&include=results,teams&page[size]=2").json()
+print("=== INCLUDED", json.dumps(r.get("included", []))[:2500])
+print("=== META", json.dumps(r.get("meta")), json.dumps(r.get("links"))[:300])
+page = 1
+while True:
+    j = c.get(f"{API}/tournaments?filter=delegation.id:2517&page[size]=100&page[number]={page}").json()
+    for t in j["data"]:
+        a = t["attributes"]
+        if a["gender"] == "female":
+            print("=== T", t["id"], a["name"], a["status"], t["relationships"]["season"]["data"]["id"], a["created_at"][:10])
+    if len(j["data"]) < 100:
+        break
+    page += 1
+for q in ["periods?filter=match[type]:match,match.id:145313786", "periods?filter=match.type:match,match.id:145313786",
+          "matches/145313786/periods", "rankings?filter=tournament.id:1340059", "tournaments/1340059?include=statistics"]:
+    rr = c.get(f"{API}/{q}")
+    print("===", rr.status_code, q, rr.text[:600].replace("\n", " "))
+h = httpx.Client(timeout=20, headers={"User-Agent": UA})
+for wait in (0, 10, 30, 60):
+    time.sleep(wait)
+    rr = h.get("https://waterpolo.ffnatation.fr/en/tournament/1340059/ranking")
+    print("=== HTML after", wait, "s:", rr.status_code, rr.headers.get("retry-after"), len(rr.text))
