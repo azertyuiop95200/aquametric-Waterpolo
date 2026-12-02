@@ -21,6 +21,7 @@ UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", BASE_DIR / "uploads")); UPLOAD_DIR.mkd
 EVIDENCE_DIR = Path(os.getenv("EVIDENCE_DIR", BASE_DIR / "evidence")); EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "1024")); MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".webm", ".mov", ".m4v", ".ogv", ".ogg"}
+MAX_VIDEO_PARTS = 12
 
 
 def _user(request: Request, db: Session):
@@ -142,7 +143,7 @@ def premium_create_match(
     competition: str = Form(""),
     match_date: str = Form(""),
     video_url: str = Form(""),
-    video_file: UploadFile | None = File(None),
+    video_file: list[UploadFile] | None = File(None),
     db: Session = Depends(get_db),
 ):
     user = _user(request, db)
@@ -154,9 +155,27 @@ def premium_create_match(
     if video_url and not is_http_url(video_url):
         raise HTTPException(status_code=400, detail="Only http/https video links are supported.")
 
-    video_source = "none"; video_path = ""
-    if video_file and video_file.filename:
-        video_path = _save_upload(video_file, user.id, team.id); video_source = "upload"
+    uploads = [f for f in (video_file or []) if f is not None and (f.filename or "")]
+    if len(uploads) > MAX_VIDEO_PARTS:
+        raise HTTPException(status_code=400, detail=f"Trop de fichiers vidéo (max {MAX_VIDEO_PARTS} parties).")
+    video_source = "none"; video_path = ""; parts = []
+    if len(uploads) == 1:
+        video_path = _save_upload(uploads[0], user.id, team.id); video_source = "upload"
+    elif uploads:
+        # Plusieurs parties du même match : l'ordre de sélection d'un navigateur n'est pas fiable,
+        # elles sont donc triées par nom de fichier en ordre naturel (Q1, Q2 … Q10), puis
+        # assemblées en tâche de fond.
+        import re
+        uploads.sort(key=lambda f: [int(t) if t.isdigit() else t.lower()
+                                    for t in re.split(r"(\d+)", Path(f.filename or "").name)])
+        try:
+            for upload in uploads:
+                parts.append((_save_upload(upload, user.id, team.id), Path(upload.filename or "video").name))
+        except Exception:
+            for stored, _ in parts:
+                (UPLOAD_DIR / stored).unlink(missing_ok=True)
+            raise
+        video_source = "upload"
     elif video_url:
         video_source = "youtube" if youtube_embed(video_url) else "url"
 
@@ -176,7 +195,12 @@ def premium_create_match(
         job = AnalysisJob(match_id=match.id, stage="video_workflow", status="queued", progress=0,
                           message="Analyse en attente : lecture du fichier vidéo.")
         db.add(job); db.commit()
-        background_tasks.add_task(upload_analysis_background, match.id, job.id, True)
+        if parts:
+            from video_action_routes import upload_parts_background
+            background_tasks.add_task(upload_parts_background, match.id, job.id,
+                                      [stored for stored, _ in parts], [name for _, name in parts], True)
+        else:
+            background_tasks.add_task(upload_analysis_background, match.id, job.id, True)
     elif video_url:
         background_tasks.add_task(_run_remote_reference, match.id)
 

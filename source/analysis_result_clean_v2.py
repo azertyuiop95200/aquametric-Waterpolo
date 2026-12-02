@@ -45,6 +45,17 @@ def _period_rows(snapshot: dict) -> list[dict]:
     return rows
 
 
+def _video_parts(match) -> list[dict]:
+    """Parties d'origine d'une vidéo assemblée (plusieurs fichiers importés pour un même match)."""
+    if match.video_source != "upload" or not match.video_path:
+        return []
+    from pathlib import Path
+    from analysis_product_routes import UPLOAD_DIR
+    from services.video_parts import read_manifest
+    manifest = read_manifest(UPLOAD_DIR / Path(match.video_path).name)
+    return list((manifest or {}).get("parts") or [])
+
+
 def clean_analysis_result(match_id: int, request: Request, db: Session = Depends(get_db)):
     user, match = _owned_match(match_id, request, db)
     snapshot = analysis_snapshot(db, match)
@@ -71,6 +82,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "source_embed": source_embed,
             "capture_progress": report_progress(match, db=db),
             "category": getattr(match.team, "category", "") or "Non précisée",
+            "video_parts": _video_parts(match),
         },
     )
 

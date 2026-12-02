@@ -25,6 +25,16 @@
     </div>
   </section>
 
+  {% if video_parts %}
+  <section class="report-card" id="videoParts">
+    <h2>Vidéo assemblée à partir de {{video_parts|length}} fichiers</h2>
+    <p class="evidence-note">Les instants du rapport sont exprimés sur la chronologie assemblée. Correspondance avec les fichiers importés :</p>
+    <table class="metric-table"><thead><tr><th>Partie</th><th>Fichier</th><th>Début dans le rapport</th><th>Durée</th></tr></thead><tbody>
+    {% for p in video_parts %}<tr><td>{{p.index}}</td><td>{{p.name}}</td><td>{{"%02d:%02d"|format((p.offset//60)|int,(p.offset%60)|int)}}</td><td>{{"%02d:%02d"|format((p.duration//60)|int,(p.duration%60)|int)}}</td></tr>{% endfor %}
+    </tbody></table>
+  </section>
+  {% endif %}
+
   <section class="report-card" id="fullStatistics">
     <h2>Statistiques complètes du match</h2>
     <p>Le rapport statistique (buts, tirs par zone et situation, supériorités, possessions, gardiennes, passes, fautes, joueuses, 12 familles avec leur couverture) se construit à partir du codage du match ou de fichiers de stats importés. Sans codage, il reprend uniquement les événements vérifiés ci-dessous.</p>

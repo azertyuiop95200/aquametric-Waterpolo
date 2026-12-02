@@ -102,3 +102,73 @@ def test_result_page_links_full_statistics_import_and_relaunch(monkeypatch):
     # Le rapport statistique reste accessible et honnête sans codage.
     stats = client.get(f"/matches/{match_id}/statistiques")
     assert stats.status_code == 200 and "Aucun codage statistique" in stats.text
+
+
+def _clip(path, seconds):
+    import subprocess
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                    f"testsrc=size=320x180:rate=15:duration={seconds}", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    str(path)], check=True)
+    return path.read_bytes()
+
+
+def test_several_video_files_of_one_match_are_assembled_in_name_order(tmp_path, monkeypatch):
+    import shutil
+    import pytest
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg requis")
+    import services.complete_analysis_runner as complete
+    import services.deep_analysis_sequences as sequences
+    from analysis_product_routes import UPLOAD_DIR
+    from services.video_parts import read_manifest
+    seen = []
+    monkeypatch.setattr(complete, "run_complete_analysis", lambda db, match, *a, **kw: seen.append(match.video_path))
+    monkeypatch.setattr(sequences, "materialize_deep_sequence_pack", lambda *a, **kw: None)
+    q1, q2 = _clip(tmp_path / "a.mp4", 2), _clip(tmp_path / "b.mp4", 3)
+    client = _client()
+    before = set(UPLOAD_DIR.iterdir())
+    r = client.post(
+        "/matches",
+        data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv", "video_url": ""},
+        files=[("video_file", ("Q2.mp4", q2, "video/mp4")), ("video_file", ("Q1.mp4", q1, "video/mp4"))],
+        follow_redirects=False,
+    )
+    assert r.status_code == 303, r.text
+    match_id = int(r.headers["location"].rstrip("/").rsplit("/", 1)[-1])
+    with SessionLocal() as db:
+        match = db.get(Match, match_id)
+        job = db.scalar(select(AnalysisJob).where(AnalysisJob.match_id == match_id))
+        assert job.status == "complete" and match.status == "analysis_ready"
+        assert match.video_path and seen == [match.video_path]
+        manifest = read_manifest(UPLOAD_DIR / match.video_path)
+    assert [p["name"] for p in manifest["parts"]] == ["Q1.mp4", "Q2.mp4"]
+    assert abs(manifest["duration"] - 5) < 0.6 and abs(manifest["parts"][1]["offset"] - 2) < 0.3
+    # Les parties temporaires sont supprimées : seule la vidéo assemblée (et son manifeste) reste.
+    new_files = {p.name for p in set(UPLOAD_DIR.iterdir()) - before}
+    assert new_files == {match.video_path, match.video_path + ".parts.json"}
+    assert client.get(f"/matches/{match_id}/video").status_code == 200
+    page = client.get(f"/matches/{match_id}/analysis/result").text
+    assert 'id="videoParts"' in page and "Q1.mp4" in page and "Q2.mp4" in page
+
+
+def test_unreadable_part_fails_explicitly_without_analysis(tmp_path, monkeypatch):
+    import shutil
+    import pytest
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg requis")
+    import services.complete_analysis_runner as complete
+    calls = []
+    monkeypatch.setattr(complete, "run_complete_analysis", lambda *a, **kw: calls.append(1))
+    client = _client()
+    r = client.post(
+        "/matches",
+        data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv", "video_url": ""},
+        files=[("video_file", ("Q1.mp4", _clip(tmp_path / "a.mp4", 1), "video/mp4")),
+               ("video_file", ("Q2.mp4", b"pas une video", "video/mp4"))],
+        follow_redirects=False,
+    )
+    match_id = int(r.headers["location"].rstrip("/").rsplit("/", 1)[-1])
+    with SessionLocal() as db:
+        job = db.scalar(select(AnalysisJob).where(AnalysisJob.match_id == match_id))
+        assert job.status == "failed" and "Partie 2" in job.message
+        assert db.get(Match, match_id).status == "analysis_failed" and not calls

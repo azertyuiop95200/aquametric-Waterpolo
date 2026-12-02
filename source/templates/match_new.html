@@ -89,8 +89,9 @@
       <div id="phoneFilePanel" hidden>
       <p class="mode-note">Sélectionne le fichier du match ou ton enregistrement d’écran dans Photos/Fichiers. AquaMetric utilisera directement les pixels du fichier pour Vision/OCR.</p>
       <label>Vidéo / enregistrement d’écran
-        <input disabled id="phoneVideoFile" type="file" name="video_file" accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v">
+        <input disabled id="phoneVideoFile" type="file" name="video_file" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v">
       </label>
+      <small>Plusieurs fichiers pour un même match (ex. une vidéo par période) : sélectionne-les ensemble. Ils sont classés par nom de fichier (Q1, Q2 … Q10) puis assemblés en une seule chronologie avant l’analyse.</small>
       <small>Limite actuelle : {{max_upload_mb}} MB. MP4/MOV sont recommandés sur téléphone.</small>
       <div class="actions compact">
         <button class="btn intelligence-cta" type="submit" id="phoneAnalyzeSubmit" formaction="/matches" formenctype="multipart/form-data">Analyser sur téléphone</button>

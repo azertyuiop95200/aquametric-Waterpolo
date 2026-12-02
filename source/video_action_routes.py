@@ -77,6 +77,36 @@ def upload_analysis_background(match_id, job_id, include_audio):
         db.commit()
 
 
+def upload_parts_background(match_id, job_id, part_names, original_names, include_audio):
+    """Plusieurs fichiers d'un même match : assemblage en une chronologie, puis workflow normal."""
+    from analysis_product_routes import UPLOAD_DIR
+    from services.video_parts import VideoPartsError, concat_parts
+    parts = [UPLOAD_DIR / Path(name).name for name in part_names]
+    with SessionLocal() as db:
+        match, job = db.get(Match, match_id), db.get(AnalysisJob, job_id)
+        if not match or not job:
+            return
+        job.status, job.progress = "running", 2
+        job.message = f"Assemblage des {len(parts)} parties vidéo dans l’ordre importé."
+        match.status = "analysis_running"
+        db.commit()
+        suffixes = {p.suffix.lower() for p in parts}
+        target = UPLOAD_DIR / f"u{match.owner_id}_t{match.team_id}_m{match.id}_parts{suffixes.pop() if len(suffixes) == 1 else '.mp4'}"
+        try:
+            manifest = concat_parts(parts, target, names=list(original_names))
+        except VideoPartsError as exc:
+            job.status, job.message = "failed", f"Assemblage impossible : {exc}"[:500]
+            match.status = "analysis_failed"
+            db.commit()
+            return
+        finally:
+            for part in parts:
+                part.unlink(missing_ok=True)
+        match.video_path = manifest["file"]
+        db.commit()
+    upload_analysis_background(match_id, job_id, include_audio)
+
+
 @router.get("/matches/{match_id}/analysis/actions/status")
 def actions_status(match_id: int, request: Request, db: Session = Depends(get_db)):
     _, match = _owned(match_id, request, db)
