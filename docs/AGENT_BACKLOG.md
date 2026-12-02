@@ -115,6 +115,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-11** Cohérence : plus d'un sprint codé dans une période (un seul sprint ouvre chaque période).
 - [x] **P1-12** Cohérence : actions codées en prolongation alors que le score codé du temps réglementaire n'est pas à égalité.
 
+- [x] **P1-13** Cohérence : passeuse identique à la tireuse (tir) ou à la receveuse (passe) signalée.
+- [x] **P1-14** Cohérence : plus de 7 joueuses en jeu d'après les entrées/sorties, ou sortie sans entrée (temps de jeu et
+  +/- faussés) signalés (`consistency.MAX_ON_WATER`).
+- [x] **P1-15** Feuille de totaux : colonne « buts » absente pour une équipe ≠ 0 but (plus de faux écart) ; tirs par joueuse
+  comparés au codage quand l'équipe a des tirs codés avec tireuse (`box_score.compare_with_coding`).
+- [x] **P1-16** Constats : « x/y buts à moins de 5 m » calculé sur les buts LOCALISÉS (avant : dénominateur = tous les buts,
+  un but sans coordonnées comptait comme « loin ») ; buts non localisés indiqués.
+- [x] **P1-17** Libellé de possession « 30 s écoulées » remplacé par « Temps de possession écoulé » (règle 28 s actuelle /
+  30 s selon règlement ; clé `fin_30s` gardée pour compatibilité) ; exclusion des écarts > 40 s de la durée moyenne écrite.
+- [x] **P1-18** Cohérence : tir « en supériorité » sans exclusion adverse codée dans les 20 s (+2 s de tolérance) précédentes
+  de la même période, quand l'adversaire a des exclusions codées (`consistency.EXCLUSION_S`).
+
 ### P2 — exhaustivité
 
 - [x] **P2-1** Fusion multi-fichiers de stats : doublons exacts normalisés ignorés ; recouvrements partiels entre fichiers
@@ -166,6 +178,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   tout en P4 0:00). Bandeau explicite sur la méthode ; repli sur 8 min sinon.
 
 ### P3 — nettoyage / optimisation
+- [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
+  la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection
+  `/analysis/result#youtubeParts` (`capture_turbo_routes_v16._publish_report_first`).
+- [x] **P2-24** Rapport statistique : « Exclusions et penalties » (`report.fouls_table`, `#listeExclusions`, `S['fautes_graves']`) —
+  instant, fautive, provoquée par, but adverse dans les 20 s de la même période (calculé du codage), lien vidéo.
+
 
 - [x] **P2-15** Plusieurs liens YouTube pour un même match : table `match_youtube_parts` (`MatchYoutubeParts`, JSON),
   `services/youtube_parts.py` (pur : parsing, décalages = durées relevées par le lecteur, jamais devinées),
@@ -227,7 +245,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes
   importées (et par des tests + `live-browser-capture-e2e.yml`) : pas supprimables sans aplatir la chaîne (gros chantier).
   `analysis_input_routes_v2.create_flexible_uploaded_match`/`create_flexible_url_analysis` masquées,
-  `templates/analysis_result.html`, `browser_capture_v4.html`. Supprimer seulement après preuve d'absence d'usage.
+  `templates/analysis_result.html` (encore rendu par `analysis_product_routes.py:385` et lu par un test) ;
+  `browser_capture_v4.html` est le gabarit RÉEL de la capture (ne pas supprimer). Supprimer seulement après preuve d'absence d'usage.
 - [ ] **P3-3** (passage 5 : délégation jugée risquée — `UPLOAD_DIR`/`MAX_UPLOAD_*` propres à chaque module et
   potentiellement patchés par les tests ; `analysis_match_routes.py:304` appelle aussi `core.save_video_upload`) Uploads : `main.save_video_upload` et `analysis_input_routes_v2._save_upload` (routes masquées)
   → déléguer à `premium_ingest_routes._save_upload` ou supprimer avec leurs routes.
@@ -332,3 +351,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~94 % · multi-fichiers ~93 % · YouTube ~92 % (un ou plusieurs liens : capture
   d'onglet par partie, agrégée ; codage complet sur le lecteur ; aucun téléchargement, volontaire).
 - Prochaines priorités : enchaînement automatique vers la partie suivante en fin de capture, puis P3-3/P3-1.
+
+### 2026-12-02 ~09:58–10:20 UTC (passage 10)
+- Faits : P2-23 (enchaînement des captures YouTube : « Capturer la partie suivante » + retour sur la liste des parties en fin
+  de capture), P2-24 (liste des exclusions/penalties avec but adverse ≤ 20 s et lien vidéo), P1-13 (passeuse = tireuse),
+  P1-14 (plus de 7 en jeu / sortie sans entrée), P1-15 (feuille de totaux : colonne absente ≠ 0, tirs comparés), P1-16
+  (part des buts < 5 m sur buts localisés), P1-17 (libellé possession neutre, filtre 40 s écrit), P1-18 (tir en
+  supériorité sans exclusion adverse récente).
+- Tests : tests purs locaux 73 OK ; CI GitHub (v12-ci, suite complète, ~3–5 min aujourd'hui) verte sur chaque branche avant
+  avance rapide de main (1 run rouge sur un test de redirection mal simulé, corrigé avant push).
+- Lacunes découvertes : aucune bloquante. P3 restant (P3-1/2/3, risqués, à faire derrière tests).
+- Avancement estimé : fichier unique ~95 % · multi-fichiers ~94 % · YouTube ~93 %.
+- Prochaines priorités : P3-3 (uploads masqués) avec tests de non-régression, puis P3-1/P3-2 ; revue de justesse des
+  sections vidéo automatiques (libellés « candidat à vérifier »).
