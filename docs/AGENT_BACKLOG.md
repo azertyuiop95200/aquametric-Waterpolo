@@ -177,6 +177,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Passage 7 : (b) touche aussi `AutonomousAnalysis`/candidats (`services/analysis_product.analysis_snapshot` lit le
   dernier de chaque) — gros chantier. En attendant, la page résultat dit honnêtement (`#youtubePartsCapture`) que la
   capture ne couvre qu'une partie à la fois et qu'une nouvelle capture remplace la précédente.
+  Plan détaillé (passage 8) — rendu : `capture_turbo_routes.turbo_browser_capture_page` → `browser_capture.html`
+  (`const rawVideoUrl = {{ match.video_url|tojson }}`, lien `#openReplay`), enveloppé v14→v15→v16 par remplacements de
+  chaînes ; création de session = `v14.turbo_create_session` (Form). Étapes :
+  (a1) table `MatchCapturePart(match_id, session_id unique, part, offset_s, created_at)` (create_all) ;
+  (a2) v16 `turbo_browser_capture_page` lit `?partie=n` : n hors liste → 404, décalage inconnu (`youtube_parts.offsets`)
+       → 409 explicite ; remplace `rawVideoUrl` et `#openReplay` par l'URL de la partie ; ajoute
+       `f.append('youtube_part',n)` au 1er `FormData` de création de session ;
+  (a3) v16 enveloppe `turbo_create_session` (Form `youtube_part`) → enregistre `MatchCapturePart` ; refuse une capture
+       si une autre session du match a `enrichment_status=running` (évite l'attribution croisée) ;
+  (b1) fin de `_verify_after_publish` : marquer les `VisionAnalysis`/`AutonomousAnalysis` créées depuis la session
+       (table de liaison `capture_part_analyses`, pas de champ détourné) ;
+  (b2) `analysis_snapshot` : si ≥ 2 parties marquées, dernière analyse de CHAQUE partie, secondes décalées de
+       `offset_s` (chronologie globale), durées/échantillons additionnés, limites réunies et étiquetées « partie n » ;
+       liens « revoir » via `/matches/{id}/video/at?t=` (P2-17) et non `match.video_url`.
 - [x] **P2-20** Durée de période paramétrable : table `match_stat_settings` (`MatchStatSettings`, create_all), sélecteurs
   « Durée d'une période » (8/7/6/5 min) et « prolongation » dans `/codage` (envoyés avec l'enregistrement, 400 si hors
   2–15 min) ; `events.load_events(period_s, overtime_s)` → `t`, `fin_periode_t`, chrono au-delà de la période rejeté ;
