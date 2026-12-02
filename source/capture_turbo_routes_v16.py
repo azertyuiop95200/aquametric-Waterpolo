@@ -156,12 +156,14 @@ def _publish_report_first(match_id: int, root: Path) -> dict:
     # A partial report is terminal but remains labelled partial so evidence
     # quality is never confused with processing completion.
     state = _read_state(root)
+    # Capture d'une partie YouTube : retour sur la liste des parties (enchaînement vers la suivante, P2-23).
+    anchor = "#youtubeParts" if state.get("youtube_part") else ""
     state.update({
         "status": "partial",
         "analysis_percent": 100.0,
         "read_percent": 100.0,
         "phase": "rapport disponible immédiatement · enrichissement IA en arrière-plan",
-        "redirect": f"/matches/{match_id}/analysis/result",
+        "redirect": f"/matches/{match_id}/analysis/result{anchor}",
         "finalization_engine": "report-first-v16",
         "report_quality": "published_progressive_evidence",
         "report_ready": True,

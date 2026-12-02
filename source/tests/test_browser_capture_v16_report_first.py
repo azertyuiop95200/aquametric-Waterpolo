@@ -164,3 +164,13 @@ def test_finish_publishes_100_before_optional_verification(monkeypatch):
         assert autonomous.status == "partial"
     finally:
         db.close()
+
+
+def test_youtube_part_capture_redirects_to_parts_list(tmp_path, monkeypatch):
+    """P2-23 : la fin de capture d'une partie YouTube ramène à la liste des parties (partie suivante proposée)."""
+    monkeypatch.setattr(v16.v15.v14, "_publish_fallback_report", lambda *args, **kwargs: {"status": "partial"})
+    part_root, plain_root = tmp_path / "part", tmp_path / "plain"
+    _write_state(part_root, {"youtube_part": 2, "youtube_part_offset_s": 900.0})
+    _write_state(plain_root, {"status": "running"})
+    assert v16._publish_report_first(7, part_root)["redirect"] == "/matches/7/analysis/result#youtubeParts"
+    assert v16._publish_report_first(7, plain_root)["redirect"] == "/matches/7/analysis/result"
