@@ -315,6 +315,7 @@ def test_full_app_youtube_parts_and_stats_only_match():
     assert client.post(f"/api/matches/{match_id}/youtube/parts/1/duration", json={"duration_s": 900}).status_code == 200
     page = client.get(f"/matches/{match_id}/analysis/result").text
     assert 'id="youtubeParts"' in page and "Partie 2" in page and "début à 15:00" in page
+    assert 'id="youtubePartsCapture"' in page and "une nouvelle capture remplace la précédente" in page
     r = client.get(f"/matches/{match_id}/video/at?t=905", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "https://youtu.be/AAAAAAAAAAA?t=5s"
     detail = client.get(f"/matches/{match_id}").text
