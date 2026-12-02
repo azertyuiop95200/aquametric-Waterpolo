@@ -85,6 +85,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   de `match_new.html` → `POST /stats/import/new` (`match_stats_routes.create_match_from_stats_files`) crée le match puis
   réutilise `coding_import` ; import en échec = match supprimé (aucun dossier vide), redirection vers `/statistiques`.
 
+- [ ] **P0-10 PRIORITÉ HAUTE — Suivi vidéo : distances, cartographies, reconstitution 3D dans le rapport réel.**
+  Le code existe (`analytics/pipeline.py` vidéo → mètres, `spatial.py` cartes/bloc/distances, `shot_context.py` 3D du
+  tir) mais n'était utilisable qu'en ligne de commande (`analytics/cli.py --video --calibration`). Étapes :
+  (a) FAIT (conversation du 2026-12-02) — banc d'essai synthétique à vérité connue (`tests/synthetic_pool_video.py`,
+      `tests/test_tracking_pipeline_synthetic.py`) + corrections : lissage qui tirait les bouts de piste vers (0,0),
+      pistes coupées à la moindre absence (liaison globale avec tolérance 0,6 s), objets fixes retirés ;
+  (b) calibration dans le site : image de la vidéo importée, ≥ 4 repères cliqués (coins, lignes 2/5/6 m, milieu)
+      → table `MatchCalibration` ;
+  (c) suivi en tâche de fond sur la vidéo importée (`pipeline.run`) → fichier de suivi par match + statut ;
+  (d) `/statistiques` et l'export passent le suivi à `generate_report` (sections spatial / physique / 3D) avec la
+      qualité affichée ; distances PAR PISTE anonymes (pas par joueuse) tant que l'identité n'est pas fiable ;
+  (e) robustesse vraie vidéo (reflets, éclaboussures, têtes au-dessus de l'eau = décalage de projection, plans
+      serrés/changements de caméra) — mesurer sur une vraie vidéo calibrée avant de présenter des chiffres.
+  Lien YouTube seul : impossible sans fichier (pas de téléchargement serveur) — le dire dans l'interface.
+
 ### P1 — justesse / sécurité
 
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,

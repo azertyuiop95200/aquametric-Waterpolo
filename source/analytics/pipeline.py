@@ -78,31 +78,61 @@ def run(video_path, calibration, *, step_s=0.2, start_s=0, end_s=None, progress=
                 ps.append(dict(team='AB'[team], x=p['x'], y=p['y'], gk=gk, conf=conf))
         frames.append(dict(t=r['t'], players=ps))
     tracks = link_tracks(frames)
-    quality = dict(erreur_calibration_m=err, images=len(raw) + lost, images_perdues=lost,
+    frames, tracks, static = drop_static_tracks(frames, tracks)
+    quality = dict(erreur_calibration_m=err, images=len(raw) + lost, images_perdues=lost, objets_fixes_retires=static,
                    separation_couleurs=model['separation'], tailles_clusters=model['sizes'],
                    moy_joueuses_par_image=float(np.mean([len(f['players']) for f in frames])) if frames else 0)
     return dict(pool=pool, frames=frames, tracks=tracks, quality=quality, attack=cal.get('attaque', {'A': 'droite', 'B': 'gauche'}))
 
 
-def link_tracks(frames, gate_m=1.2):
-    """Association plus-proche-voisin mutuelle par équipe, en mètres (pistes anonymes)."""
+def drop_static_tracks(frames, tracks, min_duration_s=5.0, max_speed_ms=0.1):
+    """Retire les pistes quasi immobiles (plot, bouée, panneau au bord de l'eau pris pour un bonnet) : vitesse
+    moyenne lissée < 0,1 m/s pendant au moins 5 s — une joueuse dans l'eau, gardienne comprise, se déplace
+    davantage. Renvoie (images, pistes, nb retirées)."""
+    from analytics.spatial import _smooth
+    static = set()
+    for tid, tr in tracks.items():
+        pts = sorted(tr['points'])
+        duration = pts[-1][0] - pts[0][0] if pts else 0.0
+        if len(pts) >= 5 and duration >= min_duration_s:
+            a = np.asarray(pts, float)
+            xs, ys = _smooth(a[:, 1], 5), _smooth(a[:, 2], 5)
+            if float(np.hypot(np.diff(xs), np.diff(ys)).sum()) / duration < max_speed_ms:
+                static.add(tid)
+    if not static:
+        return frames, tracks, 0
+    gone = {(round(t, 6), round(x, 6), round(y, 6)) for tid in static for t, x, y in tracks[tid]['points']}
+    frames = [dict(f, players=[p for p in f['players'] if (round(f['t'], 6), round(p['x'], 6), round(p['y'], 6)) not in gone])
+              for f in frames]
+    return frames, {k: v for k, v in tracks.items() if k not in static}, len(static)
+
+
+def link_tracks(frames, gate_m=1.2, max_gap_s=0.6, max_speed=3.0):
+    """Pistes anonymes par équipe, en mètres : appariement glouton global (paires les plus proches d'abord), une
+    piste survit à de courtes absences (≤ ``max_gap_s``, bonnet masqué une image ou équipe ambiguë) avec une porte
+    élargie de la distance nageable pendant l'absence. Les pistes ne sont PAS des identités de joueuses."""
     from math import hypot
-    tracks, active, nid = {}, {}, 1
-    last_t = None
+    tracks, active, nid = {}, {}, 1          # active : id -> (t, x, y, team)
     for f in frames:
-        dt = f['t'] - last_t if last_t is not None else None
-        new = {}
-        for team in 'AB':
-            ps = [p for p in f['players'] if p['team'] == team]
-            cand = {i: a for i, a in active.items() if a['team'] == team}
-            used = set()
-            for p in ps:
-                best = min(((hypot(p['x'] - a['x'], p['y'] - a['y']), i) for i, a in cand.items() if i not in used), default=None)
-                if best and dt and dt <= 0.5 and best[0] <= gate_m:
-                    i = best[1]; used.add(i)
-                else:
-                    i = nid; nid += 1; tracks[i] = dict(team=team, points=[])
-                tracks[i]['points'].append((f['t'], p['x'], p['y']))
-                new[i] = dict(p)
-        active, last_t = new, f['t']
+        t = f['t']
+        active = {i: a for i, a in active.items() if 0 < t - a[0] <= max_gap_s + 1e-6}
+        pairs = []
+        for j, p in enumerate(f['players']):
+            for i, (t0, x, y, team) in active.items():
+                if team != p['team']:
+                    continue
+                d = hypot(p['x'] - x, p['y'] - y)
+                if d <= gate_m + max_speed * max(0.0, t - t0 - 0.2):
+                    pairs.append((d, j, i))
+        taken_p, taken_t, assign = set(), set(), {}
+        for d, j, i in sorted(pairs):
+            if j in taken_p or i in taken_t:
+                continue
+            taken_p.add(j); taken_t.add(i); assign[j] = i
+        for j, p in enumerate(f['players']):
+            i = assign.get(j)
+            if i is None:
+                i = nid; nid += 1; tracks[i] = dict(team=p['team'], points=[])
+            tracks[i]['points'].append((t, p['x'], p['y']))
+            active[i] = (t, p['x'], p['y'], p['team'])
     return tracks
