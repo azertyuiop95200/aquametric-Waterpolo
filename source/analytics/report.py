@@ -341,14 +341,15 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
         + cell(c.get('minutes'), lambda v: f'{v:.1f}') + cell(c.get('buts', 0)) + cell(c.get('tirs', 0))
         + cell(100 * c['buts'] / c['tirs'] if c.get('tirs') else None, lambda v: f'{v:.0f} %') + cell(c.get('passes_dec', 0))
-        + cell(c.get('excl_provoquees', 0)) + cell(c.get('exclusion', 0)) + cell(c.get('interception', 0)) + cell(c.get('perte', 0))
+        + cell(c.get('excl_provoquees', 0)) + cell(c.get('exclusion', 0))
+        + f'<td>{c.get("fautes_perso", 0)}{" ⛔" if c.get("fautes_perso", 0) >= 3 else ""}</td>' + cell(c.get('interception', 0)) + cell(c.get('perte', 0))
         + cell(c.get('contre', 0)) + cell(100 * c['passes_ok'] / c['passes'] if c.get('passes') else None, lambda v: f'{v:.0f} %')
         + cell(c.get('passes', 0)) + cell(c.get('passes_recues', 0)) + cell(c.get('duels_gagnes', 0)) + cell(c.get('faute', 0))
         + cell(c.get('plus_moins'), lambda v: f'{v:+d}') + '</tr>' for (t, j), c in pl)
     note = '' if S.get('temps_de_jeu_disponible') else '<p class="warn">Temps de jeu et +/- indisponibles : coder les lignes « entree » / « sortie » (titulaires = entree à 8:00 en P1).</p>'
     secs.append('<section id="joueuses"><h2>Statistiques individuelles</h2><p class="sub">Cliquer sur un en-tête pour trier. Le tableau défile horizontalement sur mobile.</p>' + note
                 + '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th><th>Min</th><th>Buts</th><th>Tirs</th><th>%</th><th>Passes déc.</th>'
-                  '<th>Excl. prov.</th><th>Excl. com.</th><th>Interc.</th><th>Pertes</th><th>Contres</th><th>Passes %</th><th>Passes</th>'
+                  '<th>Excl. prov.</th><th>Excl. com.</th><th title="Exclusions + penalties concédés ; 3 = exclue pour le reste du match">F. perso</th><th>Interc.</th><th>Pertes</th><th>Contres</th><th>Passes %</th><th>Passes</th>'
                   '<th>Reçues</th><th>Duels +</th><th>Fautes</th><th>+/-</th></tr></thead><tbody>'
                 + body + '</tbody></table></div></section>')
 
@@ -399,13 +400,17 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     f'<div class="grid2">{cards}</div></section>')
 
     q = S['qualite']
+    coh_items = S.get('coherence') or []
+    coh = ('<h3 id="coherence">Contrôles de cohérence</h3>' + (
+        '<ul class="warn">' + ''.join(f'<li>{E(m)}</li>' for m in coh_items) + '</ul>' if coh_items
+        else '<p class="sub">Aucune incohérence détectée (3e faute personnelle, bonnets 1–14, buts doublés, possessions/tirs, tirs hors bassin).</p>'))
     tq = ''
     if tracking_quality:
         tq = ('<h3>Suivi vidéo</h3><table><tbody>' + ''.join(f'<tr><td>{E(str(k))}</td><td>{E(str(v))}</td></tr>' for k, v in tracking_quality.items()) + '</tbody></table>')
     secs.append('<section id="qualite"><h2>Qualité des données et méthode</h2><table><tbody>'
                 f'<tr><td>Événements codés</td><td>{q["evenements"]}</td></tr><tr><td>Tirs localisés</td><td>{q["tirs_localises"]}/{q["tirs"]}</td></tr>'
                 f'<tr><td>Tirs avec tireuse identifiée</td><td>{q["tirs_avec_tireuse"]}/{q["tirs"]}</td></tr><tr><td>Possessions codées</td><td>{q["possessions_codees"]}</td></tr>'
-                '</tbody></table>' + tq +
+                '</tbody></table>' + tq + coh +
                 '<h3>Définitions</h3><ul class="sub"><li>Réussite au tir = buts / tirs (penalties inclus).</li>'
                 '<li>Supériorité % = buts marqués en 6c5 / occasions de supériorité (possessions « superiorite » codées, sinon exclusions adverses).</li>'
                 '<li>% arrêts = arrêts / (arrêts + buts encaissés), tirs hors cadre et contrés exclus.</li>'

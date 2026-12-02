@@ -303,13 +303,14 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None):
     return text, parsed, errors, duplicates
 
 
-def coding_summary(csv_text):
+def coding_summary(csv_text, names=None):
     """Résumé du codage pour la page résultat : score, tirs, périodes et couverture des 12 familles.
 
     Renvoie None sans codage valide (la page ne transforme jamais l'absence de codage en zéros).
     Le score provient uniquement des tirs codés avec l'issue « but ».
     """
     from analytics import advanced
+    from analytics.consistency import checks as consistency_checks
     rows, _ = load_events(csv_text or '')
     if not rows:
         return None
@@ -323,6 +324,7 @@ def coding_summary(csv_text):
         shots={T: sum(1 for e in shots if e['equipe'] == T) for T in ('A', 'B')},
         periods=sorted({e['periode'] for e in rows}),
         shootout=shootout_summary(shootout),
+        coherence=consistency_checks(rows, names=names),
         coverage=coverage,
         timeline=[dict(periode=e['periode'], chrono=f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}",
                        equipe=e['equipe'], joueur=e['joueur'], type=e['type'], issue=e['issue'],

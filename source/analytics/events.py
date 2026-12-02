@@ -245,6 +245,11 @@ def compute(events, pool=None, team_names=None):
         run = run + 1 if g['equipe'] == cur else 1; cur = g['equipe']
         best[cur] = max(best[cur], run)
     S['meilleure_serie'] = best
+    from analytics import consistency
+    for k, rec in consistency.personal_fouls(events).items():
+        if k in S['joueuses']:
+            S['joueuses'][k]['fautes_perso'] = rec['fautes']
+    S['coherence'] = consistency.checks(events, pool, names)
     S['qualite'] = dict(evenements=len(events), tirs=len(shots),
                         tirs_localises=sum(e['x'] is not None for e in shots),
                         possessions_codees=sum(e['type'] == 'possession' for e in events),

@@ -63,9 +63,10 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
     coding = _coding(db, match.id)
     if not coding or not coding.event_count:
         return None
-    summary = coding_summary(coding.csv_text)
+    names = dict(zip(("A", "B"), _names(match, coding)))
+    summary = coding_summary(coding.csv_text, names=names)
     if summary:
-        summary["names"] = dict(zip(("A", "B"), _names(match, coding)))
+        summary["names"] = names
         ocr = ((snapshot or {}).get("diagnostics") or {}).get("latest_repeated_score")
         summary["score_check"] = score_check(summary["score"], ocr, summary.get("shootout"))
     return summary

@@ -1,0 +1,47 @@
+"""Contrôles de cohérence du codage : signalés, jamais corrigés."""
+from analytics import events as ev
+from analytics.app_bridge import coding_summary
+from analytics.cli import generate_report
+from analytics.consistency import checks
+from analytics.pool import Pool
+
+HEAD = 'periode,chrono,equipe,joueur,type,issue,situation,x,y,joueur2,video_s,note\n'
+
+
+def _rows(body):
+    rows, errors = ev.load_events(HEAD + body)
+    assert not errors, errors
+    return rows
+
+
+def test_action_after_third_personal_foul_is_flagged():
+    rows = _rows('1,7:00,A,5,exclusion,,,,,,,\n2,6:00,A,5,penalty_concede,,,,,,,\n3,5:00,A,5,exclusion,,,,,,,\n'
+                 '3,4:00,A,5,tir,but,,,,,,\n')
+    msgs = checks(rows, names={'A': 'Nice', 'B': 'Lille'})
+    assert any('Nice #5' in m and '3e faute personnelle' in m and 'P3 05:00' in m for m in msgs)
+    S = ev.compute(rows)
+    assert S['joueuses'][('A', '5')]['fautes_perso'] == 3
+    assert S['coherence'] == checks(rows, Pool(), S['noms'])
+
+
+def test_clean_coding_has_no_issue():
+    rows = _rows('1,7:00,A,5,exclusion,,,,,,,\n1,6:40,A,5,tir,but,,3,10,,,\n1,6:00,B,7,possession,but,,,,,,\n1,5:50,B,7,tir,but,,,,,,\n')
+    assert checks(rows, Pool()) == []
+
+
+def test_caps_duplicate_goals_possession_mismatch_and_out_of_pool():
+    rows = _rows('1,7:00,A,15,tir,but,,,,,,\n1,7:00,A,3,tir,but,,,,,,\n'
+                 '1,6:00,B,2,possession,but,,,,,,\n1,5:00,B,2,possession,but,,,,,,\n1,5:10,B,2,tir,but,,40,10,,,\n')
+    msgs = checks(rows, Pool.for_category('femmes'))
+    assert any('Bonnet #15' in m for m in msgs)
+    assert any('2 buts codés au même instant' in m for m in msgs)
+    assert any('1 tir(s) « but » mais 2 possession(s)' in m for m in msgs)
+    assert any('hors du bassin 25×20' in m for m in msgs)
+
+
+def test_report_and_summary_show_checks():
+    csv = HEAD + '1,7:00,A,15,tir,but,,,,,,\n'
+    html, _ = generate_report(csv, team_names=('Nice', 'Lille'))
+    assert 'id="coherence"' in html and 'Bonnet #15' in html and 'F. perso' in html
+    summary = coding_summary(csv, names={'A': 'Nice', 'B': 'Lille'})
+    assert any('Bonnet #15 (Nice)' in m for m in summary['coherence'])

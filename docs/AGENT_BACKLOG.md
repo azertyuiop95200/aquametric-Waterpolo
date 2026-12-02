@@ -120,6 +120,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `video_s` relatif à la partie, recalé avec le décalage du manifeste (`app_bridge._apply_part_offset`,
   `match_stats_routes._part_offsets`) ; partie inconnue/illisible = ligne rejetée et listée.
 
+- [x] **P1-6** Contrôles de cohérence du codage (`analytics/consistency.py`, règles World Aquatics) : actions après la
+  3e faute personnelle, bonnets hors 1–14, buts doublés au même instant, possessions « but » ≠ tirs « but », tirs hors
+  bassin ; colonne « F. perso » (⛔ à 3) ; affichés dans le rapport stats (`#coherence`), la page résultat et le portable
+  (`#codingCoherence`). Signalés seulement, jamais corrigés.
+
 ### P3 — nettoyage / optimisation
 
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes

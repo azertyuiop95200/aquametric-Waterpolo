@@ -1,0 +1,76 @@
+"""Contrôles de cohérence du codage (règles World Aquatics) : signale, ne corrige jamais.
+
+Chaque contrôle renvoie un message « à vérifier » ; aucune ligne n'est modifiée ni supprimée.
+"""
+from collections import Counter, defaultdict
+
+PERSONAL_FOUL_TYPES = ('exclusion', 'penalty_concede')  # fautes personnelles (3 = exclusion définitive)
+MAX_PERSONAL_FOULS = 3
+CAPS = range(1, 15)  # bonnets 1 à 14 (gardiennes 1 et 13)
+MAX_ISSUES = 20
+
+
+def _clock(e):
+    c = int(e['chrono'])
+    return f"P{e['periode']} {c // 60:02d}:{c % 60:02d}"
+
+
+def personal_fouls(events):
+    """{(équipe, joueur): {'fautes': n, 'definitive': événement de la 3e faute ou None}}."""
+    out = defaultdict(lambda: {'fautes': 0, 'definitive': None})
+    for e in events:
+        if e['type'] in PERSONAL_FOUL_TYPES and e['joueur']:
+            rec = out[(e['equipe'], e['joueur'])]
+            rec['fautes'] += 1
+            if rec['fautes'] == MAX_PERSONAL_FOULS:
+                rec['definitive'] = e
+    return dict(out)
+
+
+def checks(events, pool=None, names=None):
+    """Liste de messages de cohérence (vide si rien à signaler). ``events`` : lignes du match (hors tirs au but)."""
+    names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
+    issues = []
+    # 1. Actions d'une joueuse après sa 3e faute personnelle (exclue pour le reste du match).
+    for (team, player), rec in sorted(personal_fouls(events).items()):
+        third = rec['definitive']
+        if not third:
+            continue
+        later = [e for e in events if e['equipe'] == team and e['joueur'] == player and e['t'] > third['t']
+                 and e['type'] not in ('sortie',)]
+        if later:
+            issues.append(f"{names[team]} #{player} : {len(later)} action(s) codée(s) après sa 3e faute personnelle "
+                          f"({_clock(third)}) alors qu'elle est exclue pour le reste du match — numéro ou équipe à vérifier.")
+    # 2. Bonnets hors 1–14.
+    bad_caps = Counter()
+    for e in events:
+        for key in ('joueur', 'joueur2'):
+            cap = e.get(key) or ''
+            if cap.isdigit() and int(cap) not in CAPS:
+                bad_caps[(e['equipe'] if key == 'joueur' else '?', cap)] += 1
+    for (team, cap), n in sorted(bad_caps.items()):
+        who = names.get(team, 'joueuse')
+        issues.append(f"Bonnet #{cap} ({who if team != '?' else 'joueur2'}) utilisé {n} fois : les bonnets vont de 1 à 14.")
+    # 3. Possessions « but » vs tirs « but » (quand les deux sont codés).
+    for team in ('A', 'B'):
+        poss_goals = sum(1 for e in events if e['type'] == 'possession' and e['equipe'] == team and e['issue'] == 'but')
+        shot_goals = sum(1 for e in events if e['type'] == 'tir' and e['equipe'] == team and e['issue'] == 'but')
+        has_poss = any(e['type'] == 'possession' and e['equipe'] == team for e in events)
+        if has_poss and poss_goals and poss_goals != shot_goals:
+            issues.append(f"{names[team]} : {shot_goals} tir(s) « but » mais {poss_goals} possession(s) terminée(s) par un but — "
+                          f"le score retenu est celui des tirs ; une ligne manque d'un côté.")
+    # 4. Deux buts de la même équipe au même instant (doublon probable).
+    seen = Counter((e['periode'], e['chrono'], e['equipe']) for e in events if e['type'] == 'tir' and e['issue'] == 'but')
+    for (p, c, team), n in sorted(seen.items()):
+        if n > 1:
+            issues.append(f"{names[team]} : {n} buts codés au même instant (P{p} {int(c) // 60:02d}:{int(c) % 60:02d}) — doublon probable.")
+    # 5. Tirs localisés hors du bassin.
+    if pool is not None:
+        out = [e for e in events if e['type'] == 'tir' and e['x'] is not None and e['y'] is not None
+               and not pool.inside(e['x'], e['y'])]
+        if out:
+            issues.append(f"{len(out)} tir(s) localisé(s) hors du bassin {pool.length:g}×{pool.width:g} m "
+                          f"(1er : {_clock(out[0])}) — catégorie de bassin ou coordonnées à vérifier.")
+    if len(issues) > MAX_ISSUES:
+        issues = issues[:MAX_ISSUES] + [f"… et {len(issues) - MAX_ISSUES} autre(s) point(s)."]
+    return issues
