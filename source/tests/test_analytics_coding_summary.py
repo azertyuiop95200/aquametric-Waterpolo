@@ -38,3 +38,11 @@ def test_score_check_compares_unordered_pair_and_never_corrects():
     assert score_check({"A": 1, "B": 0}, None) is None
     same_total = score_check({"A": 2, "B": 3}, {"left": 1, "right": 4})
     assert same_total["status"] == "ecart"
+
+
+def test_summary_timeline_is_chronological_with_video_instants():
+    csv_text = ("periode,chrono,equipe,joueur,type,issue,situation,x,y,joueur2,video_s,note\n"
+                "2,05:00,B,3,tir,but,superiorite,,,,1500.5,\n1,07:30,A,4,tir,but,jeu_place,,,,95,\n")
+    t = coding_summary(csv_text)["timeline"]
+    assert [(r["periode"], r["chrono"]) for r in t] == [(1, "07:30"), (2, "05:00")]
+    assert t[0]["video_s"] == 95.0 and t[0]["situation"] == "" and t[1]["situation"] == "superiorite"

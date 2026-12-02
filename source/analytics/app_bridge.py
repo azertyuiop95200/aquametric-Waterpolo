@@ -9,6 +9,7 @@ from analytics.events import load_events
 
 COLS = ['periode', 'chrono', 'equipe', 'joueur', 'type', 'issue', 'situation', 'x', 'y', 'joueur2', 'video_s', 'note']
 MAX_EVENTS = 3000
+MAX_TIMELINE = 600
 
 # Événements vérifiés de l'appli -> (type, issue, équipe relative à la perspective)
 APP_MAP = {
@@ -196,6 +197,11 @@ def coding_summary(csv_text):
         shots={T: sum(1 for e in shots if e['equipe'] == T) for T in ('A', 'B')},
         periods=sorted({e['periode'] for e in rows}),
         coverage=coverage,
+        timeline=[dict(periode=e['periode'], chrono=f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}",
+                       equipe=e['equipe'], joueur=e['joueur'], type=e['type'], issue=e['issue'],
+                       situation=e['situation'] if e['situation'] != 'jeu_place' else '', video_s=e['video_s'])
+                  for e in rows[:MAX_TIMELINE]],
+        timeline_truncated=len(rows) > MAX_TIMELINE,
         measured=sum(1 for r in coverage if r['statut'] == 'Mesuré'),
         partial=sum(1 for r in coverage if r['statut'] == 'Partiel'),
     )

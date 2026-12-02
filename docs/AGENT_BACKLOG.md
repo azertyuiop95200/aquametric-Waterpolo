@@ -94,8 +94,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 - [x] **P2-3** Rapport portable (`/analysis/report.html`) : résumé du codage + couverture des 12 familles + table des
   parties vidéo assemblées.
-- [ ] **P2-4** Chronologie unifiée : afficher dans la page résultat les événements codés (CSV) à côté des événements
-  vérifiés/candidats vidéo, avec lien vers l'instant vidéo (`video_s`) quand il est renseigné.
+- [x] **P2-4** Chronologie codée dans la page résultat (`#codedTimeline`, 600 premiers événements) avec lien
+  `/matches/{id}#t=<video_s>` quand l'instant vidéo est codé.
+- [ ] **P2-6** Fusionner dans une même vue la chronologie codée et les événements vérifiés/candidats vidéo
+  (tri par instant vidéo), en gardant l'étiquette de source (codé / vérifié / candidat à vérifier).
 - [x] **P2-5** Score codé vs dernier score relu au tableau (OCR) : `analytics/app_bridge.score_check` (paire non
   ordonnée, statut concordant / partiel / écart, jamais de correction automatique), `#scoreCheck` page résultat + portable.
 
@@ -113,14 +115,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 ### 2026-12-02 (passage 1)
 - Audit initial, création de ce backlog.
 
-### 2026-12-02 01:57–02:20 UTC (passage 2)
+### 2026-12-02 01:57–02:25 UTC (passage 2)
 - Reprise : les branches `agent/p0-6-desktop` et `agent/p1-4-active` du passage 1 étaient vertes en CI mais non
   fusionnées (passage interrompu) → avance rapide de main. (La suppression des branches `agent/*` distantes a été
   refusée par l'environnement : les laisser, elles sont toutes fusionnées.)
-- Faits : P2-5 (score codé vs score OCR), P0-5 (attache d'un fichier vidéo à un match enregistré par lien YouTube), P2-2 (résumé codage + 12 familles
+- Faits : P2-4 (chronologie codée + liens vidéo), P2-5 (score codé vs score OCR), P0-5 (attache d'un fichier vidéo à un match enregistré par lien YouTube), P2-2 (résumé codage + 12 familles
   dans la page résultat), P2-1 (recouvrements partiels entre CSV signalés), P2-3 (rapport portable), P1-2 clos.
-- Tests : CI GitHub verte sur chaque branche avant push (4 runs success) ; tests purs locaux OK.
-- Nouvelles lacunes : P2-4 (chronologie unifiée codage + vidéo), P2-5 (écart score codé / score OCR).
-- Avancement estimé : fichier unique ~80 % · multi-fichiers (vidéos + CSV) ~75 % · YouTube ~65 % (capture onglet
+- Tests : CI GitHub verte sur chaque branche avant push (6 runs success) ; tests purs locaux OK.
+- Nouvelles lacunes : P2-6 (vue unique codage + vidéo).
+- Avancement estimé : fichier unique ~82 % · multi-fichiers (vidéos + CSV) ~78 % · YouTube ~67 % (capture onglet
   sur ordinateur, ou lien + fichier importé ; pas de téléchargement serveur, volontaire).
-- Prochaines priorités : P2-4, puis P3-1/P3-3.
+- Prochaines priorités : P2-6, puis P3-1/P3-3.

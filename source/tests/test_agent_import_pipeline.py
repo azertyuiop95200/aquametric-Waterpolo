@@ -256,6 +256,7 @@ def test_result_page_summarises_imported_stats_coverage():
     html = client.get(f"/matches/{match_id}/analysis/result").text
     assert 'id="codingSummary"' in html and "4 événements" in html
     assert "1 – 2" in html and "Distances, vitesses, charge" in html and "Non mesuré" in html
+    assert 'id="codedTimeline"' in html and "4 événements)" in html
     portable = client.get(f"/matches/{match_id}/analysis/report.html")
     assert portable.status_code == 200
     assert 'id="codingSummary"' in portable.text and "1 – 2" in portable.text and "Non mesuré" in portable.text
@@ -275,8 +276,9 @@ def test_coded_score_is_checked_against_scoreboard_reading(monkeypatch):
                                                   "video_url": "https://www.youtube.com/watch?v=abc", "input_device": "phone"},
                     follow_redirects=False)
     match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
-    csv_text = "periode,chrono,equipe,joueur,type,issue\n1,07:00,A,4,tir,but\n1,06:00,B,7,tir,but\n"
+    csv_text = "periode,chrono,equipe,joueur,type,issue,video_s\n1,07:00,A,4,tir,but,95\n1,06:00,B,7,tir,but,\n"
     client.post(f"/matches/{match_id}/codage/import", files={"files": ("q1.csv", csv_text.encode(), "text/csv")},
                 data={"mode": "remplacer"}, follow_redirects=False)
     html = client.get(f"/matches/{match_id}/analysis/result").text
     assert 'id="scoreCheck"' in html and 'data-status="ecart"' in html and "Écart à vérifier" in html
+    assert f'href="/matches/{match_id}#t=95.0"' in html and "▶ 01:35" in html
