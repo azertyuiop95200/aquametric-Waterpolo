@@ -37,7 +37,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row"><b>Chrono du tableau</b>
-    Période <select id="per"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+    Période <select id="per"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option value="9">TAB</option></select>
     Restant <input id="clock" value="8:00" size="5">
     <button id="sync" title="Associe le chrono saisi à l'instant vidéo courant">Synchroniser ici</button>
     <span class="muted" id="syncinfo">non synchronisé : le chrono suit la vidéo une fois synchronisé</span>
@@ -144,13 +144,14 @@ function add(k){let[type,issue]=k.split(':');issue=issue||'';let x='',y='';
  if(type==='possession'&&!issue){const r=prompt('Issue de la possession ? '+PISS.join(' / '),'but');if(r===null)return;issue=r.trim()}
  if(type==='tir'&&st.shot){x=st.shot.x;y=st.shot.y}
  if(['exclusion','perte','interception','contre','entree','sortie','passe','duel','relance','faute'].includes(type)&&!st.cap){msg('Choisir le numéro de bonnet d\'abord.');return}
- const e={periode:+$('#per').value,chrono:$('#clock').value,equipe:st.team,joueur:st.cap,type,issue,situation:['tir','possession'].includes(type)?st.sit:'',x,y,joueur2:'',video_s:v.currentTime?v.currentTime.toFixed(1):'',note:''};
+ const so=+$('#per').value===9;if(so&&type!=='tir'){msg('Tirs au but (TAB) : seuls les tirs sont codés.');return}
+ const e={periode:+$('#per').value,chrono:so?'0:00':$('#clock').value,equipe:st.team,joueur:st.cap,type,issue,situation:so?'tirs_au_but':(['tir','possession'].includes(type)?st.sit:''),x,y,joueur2:'',video_s:v.currentTime?v.currentTime.toFixed(1):'',note:''};
  if(type==='passe'&&issue==='reussie'){st.pendingPass=e;msg('Passe de #'+e.joueur+' : cliquer le bonnet de la receveuse (Échap pour annuler).');return}
  if(type==='tir'&&issue==='but'){const a=prompt('Passeuse décisive (n° bonnet, vide si aucune) ?','');if(a)e.joueur2=a.trim()}
  if(type==='exclusion'||type==='penalty_concede'){const a=prompt('Joueuse adverse qui a provoqué (n°, optionnel) ?','');if(a)e.joueur2=a.trim()}
  st.ev.push(e);st.shot=null;$('#mk').setAttribute('visibility','hidden');render();save();msg('Ajouté : '+type+' '+issue)}
 function render(){const tb=$('#tb');tb.innerHTML='';st.ev.slice().reverse().forEach((e,ri)=>{const i=st.ev.length-1-ri;const tr=document.createElement('tr');
- tr.innerHTML=`<td>${e.periode}</td><td>${e.chrono}</td><td style="color:var(--${e.equipe})">${e.equipe}</td><td>${e.joueur}</td><td>${e.type}</td><td>${e.issue}</td><td>${e.situation}</td><td><button title="Revoir">▶</button><button title="Supprimer">✕</button></td>`;
+ tr.innerHTML=`<td>${e.periode==9?'TAB':e.periode}</td><td>${e.chrono}</td><td style="color:var(--${e.equipe})">${e.equipe}</td><td>${e.joueur}</td><td>${e.type}</td><td>${e.issue}</td><td>${e.situation}</td><td><button title="Revoir">▶</button><button title="Supprimer">✕</button></td>`;
  const[bp,bd]=tr.querySelectorAll('button');bp.onclick=()=>{if(e.video_s)v.currentTime=Math.max(0,+e.video_s-3)};bd.onclick=()=>{st.ev.splice(i,1);render();save()};tb.appendChild(tr)});
  $('#count').textContent=st.ev.length+' événements'}
 const COLS=['periode','chrono','equipe','joueur','type','issue','situation','x','y','joueur2','video_s','note'];

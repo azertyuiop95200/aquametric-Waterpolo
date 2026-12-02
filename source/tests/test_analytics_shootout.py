@@ -60,6 +60,7 @@ def test_import_period_label_tab_and_summary():
     assert summary['shootout']['A']['buts'] == 1 and summary['shootout']['B'] == {'tirs': 2, 'buts': 1}
     assert summary['shootout']['vainqueur'] is None
     assert len(summary['timeline']) == 4  # la séance reste visible dans la chronologie
+    assert [e['periode'] for e in summary['timeline']].count('TAB') == 3
 
 
 def test_score_check_accepts_scoreboard_including_shootout():

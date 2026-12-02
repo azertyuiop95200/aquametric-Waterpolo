@@ -326,7 +326,7 @@ def coding_summary(csv_text, names=None):
         shootout=shootout_summary(shootout),
         coherence=consistency_checks(rows, names=names),
         coverage=coverage,
-        timeline=[dict(periode=e['periode'], chrono=f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}",
+        timeline=[dict(periode='TAB' if e['situation'] == SHOOTOUT else e['periode'], chrono=f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}",
                        equipe=e['equipe'], joueur=e['joueur'], type=e['type'], issue=e['issue'],
                        situation=e['situation'] if e['situation'] != 'jeu_place' else '', video_s=e['video_s'])
                   for e in timeline_rows[:MAX_TIMELINE]],
