@@ -35,3 +35,15 @@ def test_team_names_in_equipe_column_are_mapped_only_when_unambiguous():
     assert team_aliases("Lille", "lille") == {} and team_aliases("", "X") == {}
     _, parsed, errors, _ = merge_csv_files([("export.csv", text)])
     assert parsed == [] and len(errors) == 3  # sans correspondance, comportement inchangé
+
+
+def test_vocabulary_of_other_tools_is_translated_without_guessing():
+    text = ("periode,chrono,equipe,joueur,type,issue,situation\n"
+            "1,07:00,A,4,Tir,Arrêt,Supériorité\n1,06:30,A,4,shot,goal,6v5\n1,06:00,B,7,But,,contre-attaque\n"
+            "1,05:00,A,2,Passe,Ratée,\n1,04:00,A,2,pass,raté,\n1,03:00,B,9,tir,lob,\n")
+    _, parsed, errors, _ = merge_csv_files([("autre_outil.csv", text)])
+    got = [(e["type"], e["issue"], e["situation"]) for e in parsed]
+    assert got == [("tir", "arret", "superiorite"), ("tir", "but", "superiorite"), ("tir", "but", "contre_attaque"),
+                   ("passe", "ratee", "jeu_place")]
+    # « raté » est ambigu (tir ou passe) et « lob » inconnu : rejetés et listés, jamais devinés
+    assert len(errors) == 2 and "ligne 6" in errors[0] and "ligne 7" in errors[1]

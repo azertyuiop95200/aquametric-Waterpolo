@@ -122,6 +122,35 @@ def team_aliases(name_a, name_b):
     return {a: 'A', b: 'B'}
 
 
+# Vocabulaire d'autres outils / feuilles (accents, espaces, anglais) -> vocabulaire du codage.
+# Seules des équivalences sans ambiguïté sont listées ; toute autre valeur est conservée telle quelle
+# et la validation la rejette (ligne listée), rien n'est deviné.
+TYPE_SYNONYMS = {
+    'shot': 'tir', 'tirs': 'tir', 'pass': 'passe', 'passes': 'passe', 'turnover': 'perte', 'balle_perdue': 'perte',
+    'steal': 'interception', 'block': 'contre', 'blocked_shot': 'contre', 'timeout': 'temps_mort',
+    'time_out': 'temps_mort', 'exclusion_foul': 'exclusion', 'ordinary_foul': 'faute', 'foul': 'faute',
+    'swim_off': 'sprint', 'sprint_gagne': 'sprint', 'penalty_foul': 'penalty_concede', 'penalty_concede': 'penalty_concede',
+}
+ISSUE_SYNONYMS = {
+    'goal': 'but', 'buts': 'but', 'saved': 'arret', 'save': 'arret', 'arrete': 'arret', 'missed': 'hors_cadre',
+    'miss': 'hors_cadre', 'out': 'hors_cadre', 'blocked': 'contre', 'post': 'poteau',
+    'reussi': 'reussie', 'success': 'reussie', 'successful': 'reussie', 'complete': 'reussie',
+    'failed': 'ratee', 'won': 'gagne', 'lost': 'perdu', 'perdue': 'perdu',
+}
+SITUATION_SYNONYMS = {
+    'jeu_place_6c6': 'jeu_place', 'even': 'jeu_place', '6c6': 'jeu_place', '6v6': 'jeu_place',
+    'sup': 'superiorite', '6c5': 'superiorite', '6v5': 'superiorite', 'man_up': 'superiorite', 'power_play': 'superiorite',
+    'inf': 'inferiorite', '5c6': 'inferiorite', '5v6': 'inferiorite', 'man_down': 'inferiorite',
+    'counter': 'contre_attaque', 'counterattack': 'contre_attaque', 'counter_attack': 'contre_attaque',
+    'centre_2m': 'centre', 'center': 'centre', 'cfd': 'coup_franc', 'free_throw': 'coup_franc',
+}
+
+
+def _vocab(value, synonyms):
+    key = _norm_name(value).replace(' ', '_')
+    return synonyms.get(key, key)
+
+
 def _file_rows(text, aliases=None):
     """Lignes brutes d'un CSV d'événements (séparateur ',' ou ';'), clés normalisées sur COLS.
 
@@ -141,6 +170,11 @@ def _file_rows(text, aliases=None):
         if not any(row.get(c) for c in COLS):
             continue  # ligne vide
         clean = {c: row.get(c, '') for c in COLS}
+        clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
+        clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)
+        clean['situation'] = _vocab(clean['situation'], SITUATION_SYNONYMS)
+        if clean['type'] == 'but' and clean['issue'] in ('', 'but'):
+            clean['type'], clean['issue'] = 'tir', 'but'  # « but » codé comme type = tir réussi
         if aliases and clean['equipe'].upper() not in ('A', 'B'):
             clean['equipe'] = aliases.get(_norm_name(clean['equipe']), clean['equipe'])
         out.append((n, clean))

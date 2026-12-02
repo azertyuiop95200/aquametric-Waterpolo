@@ -105,6 +105,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-8** Rapport portable : chronologie unifiée (`#unifiedTimeline`) avec les mêmes étiquettes de source.
 - [x] **P2-9** Import : colonne `equipe` contenant le nom d'une équipe (export d'un autre outil) traduite en A/B quand
   le nom correspond exactement (accents/casse/tirets ignorés) à l'équipe du match ou aux noms saisis ; sinon rejet listé.
+- [x] **P2-10** Import : vocabulaire d'autres outils traduit (accents/casse, anglais : shot/goal/saved/6v5…, « but » en type
+  → tir réussi) via `TYPE/ISSUE/SITUATION_SYNONYMS` (`analytics/app_bridge.py`) ; valeurs ambiguës (« raté ») rejetées.
 - [x] **P2-5** Score codé vs dernier score relu au tableau (OCR) : `analytics/app_bridge.score_check` (paire non
   ordonnée, statut concordant / partiel / écart, jamais de correction automatique), `#scoreCheck` page résultat + portable.
 
