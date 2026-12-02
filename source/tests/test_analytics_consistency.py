@@ -88,3 +88,10 @@ def test_more_than_two_regular_time_timeouts_is_flagged_overtime_excluded():
     assert checks(rows) == []  # 2 en temps réglementaire + 1 en prolongation
     rows = _rows('1,5:00,A,,temps_mort,,,,,,,\n3,4:00,A,,temps_mort,,,,,,,\n4,2:00,A,,temps_mort,,,,,,,\n')
     assert any('3 temps morts codés en temps réglementaire' in m for m in checks(rows))
+
+
+def test_more_than_one_sprint_in_a_period_is_flagged():
+    rows = _rows('1,0:00,A,3,sprint,,,,,,,\n2,0:00,B,4,sprint,,,,,,,\n3,0:00,A,3,sprint,,,,,,,\n4,0:00,B,4,sprint,,,,,,,\n')
+    assert checks(rows) == []  # un sprint par période
+    rows = _rows('1,0:00,A,3,sprint,,,,,,,\n1,3:10,B,4,sprint,,,,,,,\n')
+    assert any('P1 : 2 sprints codés' in m for m in checks(rows))

@@ -101,6 +101,13 @@ def checks(events, pool=None, names=None):
         if regular > MAX_TIMEOUTS_REGULAR:
             issues.append(f"{names[team]} : {regular} temps morts codés en temps réglementaire (règle World Aquatics : "
                           f"{MAX_TIMEOUTS_REGULAR}) — doublon ou équipe à vérifier, sauf règlement local différent.")
+    # 4e. Plus d'un sprint (nage d'engagement) dans une période : un seul sprint ouvre chaque période
+    #     (World Aquatics) ; après un but, la reprise se fait au centre, sans sprint.
+    sprints = Counter(e['periode'] for e in events if e['type'] == 'sprint')
+    for period, n in sorted(sprints.items(), key=lambda kv: str(kv[0])):
+        if n > 1:
+            issues.append(f"P{period} : {n} sprints codés (un seul sprint ouvre chaque période ; après un but la reprise "
+                          f"se fait au centre) — doublon ou « sprint » utilisé pour une autre action, à vérifier.")
     # 5. Tirs localisés hors du bassin.
     if pool is not None:
         out = [e for e in events if e['type'] == 'tir' and e['x'] is not None and e['y'] is not None
