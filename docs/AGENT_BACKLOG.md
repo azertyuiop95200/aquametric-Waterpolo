@@ -145,6 +145,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P3 — nettoyage / optimisation
 
+- [ ] **P2-15** (piste) Plusieurs liens YouTube pour un même match (une vidéo par période) : `video_url` unique aujourd'hui.
+  Piste : liste de liens + décalage cumulé (comme les parties vidéo), lecteur de codage qui enchaîne les vidéos.
+- [ ] **P2-16** (piste) Arrêts par gardienne : le codage ne nomme pas la gardienne sur un tir arrêté (joueur2 = passeuse).
+  Piste : colonne facultative `gardienne` à l'import + bouton dans la page de codage.
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes
   importées (et par des tests + `live-browser-capture-e2e.yml`) : pas supprimables sans aplatir la chaîne (gros chantier).
   `analysis_input_routes_v2.create_flexible_uploaded_match`/`create_flexible_url_analysis` masquées,
@@ -180,3 +184,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   à étudier). P2-11 (video_s mm:ss) découvert et fait dans ce passage.
 - Avancement estimé : fichier unique ~85 % · multi-fichiers ~83 % · YouTube ~70 %.
 - Prochaines priorités : P3-3 (uploads masqués), P3-2 ; étudier l'import de feuilles de match officielles.
+
+### 2026-12-02 ~04:00–04:20 UTC (passage 4)
+- Faits : P1-5 (tirs au but hors score, TAB à l'import et dans la page de codage), P2-12 (colonne `partie` → video_s
+  recalé sur la vidéo assemblée), P1-6 (contrôles de cohérence : 3e faute personnelle, bonnets, doublons, possessions/tirs,
+  hors bassin, numéros+noms mêlés), P0-7 (codage sur le lecteur YouTube d'un match enregistré par lien), P2-13 (liste
+  des buts avec lien vidéo), P2-14 (feuille de totaux par joueuse importée à part et comparée au codage), P1-7 (périodes
+  des événements vérifiés depuis les fenêtres détectées), repère « élite 38 % » non sourcé retiré.
+- Tests : tests purs locaux 39 OK ; CI GitHub (v12-ci) verte sur chaque branche avant avance rapide de main.
+- Lacunes découvertes : P2-15 (plusieurs liens YouTube par match), P2-16 (arrêts par gardienne).
+- Avancement estimé : fichier unique ~88 % · multi-fichiers ~87 % · YouTube ~80 % (codage complet possible sur le
+  lecteur YouTube ; analyse vidéo automatique toujours via partage d'onglet ou fichier attaché).
+- Prochaines priorités : P2-16, P2-15, puis P3-3/P3-1.
+
