@@ -37,3 +37,18 @@ class MatchBoxScore(Base):
     csv_text: Mapped[str] = mapped_column(Text, default="")
     player_count: Mapped[int] = mapped_column(Integer, default=0)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class MatchYoutubeParts(Base):
+    """Liens YouTube d'un match découpé en plusieurs vidéos (JSON ordonné, durées relevées par le lecteur).
+
+    Table nouvelle (create_all). Rien n'est téléchargé : chaque partie est lue dans le lecteur YouTube.
+    """
+
+    __tablename__ = "match_youtube_parts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), unique=True, index=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    parts_json: Mapped[str] = mapped_column(Text, default="[]")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))

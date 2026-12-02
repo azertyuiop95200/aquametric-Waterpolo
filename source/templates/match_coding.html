@@ -29,6 +29,11 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
    <video id="v" controls preload="metadata"{% if video_src %} src="{{ video_src }}"{% endif %}></video>
    {% if youtube_id %}<div id="ytWrap"><div id="yt" data-youtube-id="{{ youtube_id }}"></div></div>
    <p class="muted" id="ytNote">Codage sur le lecteur YouTube du lien du match : l'instant vidéo (video_s) de chaque événement est repris du lecteur. Rien n'est téléchargé.</p>{% endif %}
+   {% if youtube_parts|length > 1 %}<div class="row" id="ytParts"><span class="muted">Vidéos du match :</span>{% for p in youtube_parts %}<button type="button" data-part="{{ loop.index0 }}">Partie {{ loop.index }}</button>{% endfor %}<span class="muted" id="ytPartInfo"></span></div>
+   <p class="muted">Chronologie unique : video_s = durée des parties précédentes + instant dans la partie. La durée d'une partie est relevée par le lecteur YouTube quand elle est ouverte ; tant qu'une partie précédente n'a jamais été ouverte, l'instant vidéo n'est pas enregistré (rien n'est deviné).</p>{% endif %}
+   {% if not video_src %}<details id="ytPartsForm"><summary>Match en plusieurs vidéos YouTube (une par période) ?</summary>
+    <form method="post" action="/matches/{{ match.id }}/youtube/parts"><textarea name="links" rows="4" style="width:100%" placeholder="Un lien YouTube par ligne, dans l'ordre du match">{% for p in youtube_parts %}{{ p.url }}
+{% endfor %}</textarea><button type="submit">Enregistrer les liens</button></form></details>{% endif %}
    <div class="row">
     <button data-seek="-5">−5 s <kbd>←</kbd></button><button data-seek="5">+5 s <kbd>→</kbd></button>
     <button id="slow">Vitesse ×1</button>
@@ -83,8 +88,17 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
 const $=s=>document.querySelector(s);const vid=$('#v');
 // Lecteur unique : <video> (fichier) ou lecteur YouTube (lien du match), même interface pour le codage.
 const YT_ID={{ (youtube_id or '')|tojson }};let yt=null,useYT=!!YT_ID;
-const v={get currentTime(){return useYT?(yt&&yt.getCurrentTime?yt.getCurrentTime():0):vid.currentTime},
- set currentTime(t){if(useYT){if(yt&&yt.seekTo)yt.seekTo(Math.max(0,t),true)}else vid.currentTime=t},
+// Plusieurs liens YouTube : chronologie concaténée, décalage = somme des durées relevées des parties précédentes.
+const PARTS={{ (youtube_parts or [])|tojson }};let cur=0;const multi=PARTS.length>1;
+function partOffset(i){let t=0;for(let k=0;k<i;k++){const d=PARTS[k].duration_s;if(!(d>0))return NaN;t+=d}return t}
+function locate(t){for(let i=PARTS.length-1;i>=0;i--){const o=partOffset(i);if(isFinite(o)&&t>=o)return[i,t-o]}return[cur,t]}
+function showPart(){if(!multi)return;document.querySelectorAll('[data-part]').forEach(b=>b.classList.toggle('on',+b.dataset.part===cur));
+ const o=partOffset(cur);const el=document.getElementById('ytPartInfo');if(el)el.textContent=isFinite(o)?'partie '+(cur+1)+' : début à '+fmt(o)+' de la chronologie':'partie '+(cur+1)+' : ouvrir d\'abord les parties précédentes pour caler la chronologie'}
+function loadPart(i,local){if(!yt||!yt.loadVideoById||i<0||i>=PARTS.length)return;cur=i;yt.loadVideoById({videoId:PARTS[i].video_id,startSeconds:Math.max(0,local||0)});showPart()}
+function notePartDuration(){if(!multi||!yt||!yt.getDuration)return;const d=yt.getDuration(),p=PARTS[cur];if(!(d>0)||(p.duration_s&&Math.abs(p.duration_s-d)<1))return;
+ p.duration_s=Math.round(d*1000)/1000;showPart();fetch('/api/matches/'+MID+'/youtube/parts/'+(cur+1)+'/duration',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({duration_s:p.duration_s})}).catch(()=>{})}
+const v={get currentTime(){if(!useYT)return vid.currentTime;const t=yt&&yt.getCurrentTime?yt.getCurrentTime():0;return multi?partOffset(cur)+t:t},
+ set currentTime(t){if(!isFinite(t))return;if(useYT){if(!(yt&&yt.seekTo))return;if(multi){const[i,l]=locate(Math.max(0,t));if(i!==cur)loadPart(i,l);else yt.seekTo(Math.max(0,l),true)}else yt.seekTo(Math.max(0,t),true)}else vid.currentTime=t},
  get paused(){return useYT?!(yt&&yt.getPlayerState&&yt.getPlayerState()===1):vid.paused},
  play(){if(useYT){if(yt&&yt.playVideo)yt.playVideo()}else vid.play()},
  pause(){if(useYT){if(yt&&yt.pauseVideo)yt.pauseVideo()}else vid.pause()},
@@ -92,8 +106,10 @@ const v={get currentTime(){return useYT?(yt&&yt.getCurrentTime?yt.getCurrentTime
  set src(u){if(useYT){if(yt&&yt.pauseVideo)yt.pauseVideo();useYT=false;const w=$('#ytWrap');if(w)w.style.display='none';vid.style.display=''}vid.src=u},
  ontimeupdate:null};
 vid.ontimeupdate=()=>{if(!useYT&&v.ontimeupdate)v.ontimeupdate()};
-if(useYT){vid.style.display='none';setInterval(()=>{if(useYT&&yt&&v.ontimeupdate)v.ontimeupdate()},250);
- window.onYouTubeIframeAPIReady=()=>{yt=new YT.Player('yt',{width:'100%',videoId:YT_ID,playerVars:{playsinline:1,rel:0}})};
+if(useYT){vid.style.display='none';setInterval(()=>{if(useYT&&yt){notePartDuration();if(v.ontimeupdate)v.ontimeupdate()}},250);
+ document.querySelectorAll('[data-part]').forEach(b=>b.onclick=()=>loadPart(+b.dataset.part,0));
+ window.onYouTubeIframeAPIReady=()=>{yt=new YT.Player('yt',{width:'100%',videoId:YT_ID,playerVars:{playsinline:1,rel:0},
+  events:{onReady:showPart,onStateChange:e=>{if(multi&&e.data===0&&cur+1<PARTS.length)loadPart(cur+1,0)}}})};
  const tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';document.head.appendChild(tag)}
 const MID={{ match.id }};const KEY='aquametric_codage_'+MID;
 let st={team:'A',cap:'',sit:'jeu_place',shot:null,sync:null,ev:{{ events|tojson }},rev:{{ revision }}};
@@ -113,9 +129,9 @@ document.querySelectorAll('[data-seek]').forEach(b=>b.onclick=()=>v.currentTime+
 let rates=[1,.5,.25,2],ri=0;$('#slow').onclick=()=>{ri=(ri+1)%rates.length;v.playbackRate=rates[ri];$('#slow').textContent='Vitesse ×'+rates[ri]};
 const fmt=s=>{s=Math.max(0,s);return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')};
 const parse=s=>{const[m,x]=String(s).split(':');return x===undefined?+m:(+m)*60+(+x)};
-$('#sync').onclick=()=>{st.sync={video:v.currentTime,per:+$('#per').value,clock:parse($('#clock').value)};$('#syncinfo').textContent='synchronisé à '+fmt(v.currentTime)+' vidéo';save()};
+$('#sync').onclick=()=>{if(!isFinite(v.currentTime)){alert('Instant vidéo inconnu : ouvrir d\'abord les parties précédentes.');return}st.sync={video:v.currentTime,per:+$('#per').value,clock:parse($('#clock').value)};$('#syncinfo').textContent='synchronisé à '+fmt(v.currentTime)+' vidéo';save()};
 // Le chrono s'arrête souvent en match : on recalcule à partir de la synchro, ajustable à la main.
-v.ontimeupdate=()=>{if(st.sync&&!$('#clock').matches(':focus')&&+$('#per').value===st.sync.per){$('#clock').value=fmt(st.sync.clock-(v.currentTime-st.sync.video))}};
+v.ontimeupdate=()=>{if(st.sync&&isFinite(v.currentTime)&&!$('#clock').matches(':focus')&&+$('#per').value===st.sync.per){$('#clock').value=fmt(st.sync.clock-(v.currentTime-st.sync.video))}};
 function setTeam(t){st.team=t;$('#tA').classList.toggle('on',t==='A');$('#tB').classList.toggle('on',t==='B')}
 $('#tA').onclick=()=>setTeam('A');$('#tB').onclick=()=>setTeam('B');
 for(let i=1;i<=14;i++){const b=document.createElement('button');b.textContent=i;b.onclick=()=>{if(st.pendingPass){finishPass(String(i));return}st.cap=st.cap===String(i)?'':String(i);
@@ -146,7 +162,7 @@ function add(k){let[type,issue]=k.split(':');issue=issue||'';let x='',y='';
  if(type==='tir'&&st.shot){x=st.shot.x;y=st.shot.y}
  if(['exclusion','perte','interception','contre','entree','sortie','passe','duel','relance','faute'].includes(type)&&!st.cap){msg('Choisir le numéro de bonnet d\'abord.');return}
  const so=+$('#per').value===9;if(so&&type!=='tir'){msg('Tirs au but (TAB) : seuls les tirs sont codés.');return}
- const e={periode:+$('#per').value,chrono:so?'0:00':$('#clock').value,equipe:st.team,joueur:st.cap,type,issue,situation:so?'tirs_au_but':(['tir','possession'].includes(type)?st.sit:''),x,y,joueur2:'',gardienne:type==='tir'&&['but','arret'].includes(issue)?($(st.team==='A'?'#gkB':'#gkA').value||'').trim():'',video_s:v.currentTime?v.currentTime.toFixed(1):'',note:''};
+ const e={periode:+$('#per').value,chrono:so?'0:00':$('#clock').value,equipe:st.team,joueur:st.cap,type,issue,situation:so?'tirs_au_but':(['tir','possession'].includes(type)?st.sit:''),x,y,joueur2:'',gardienne:type==='tir'&&['but','arret'].includes(issue)?($(st.team==='A'?'#gkB':'#gkA').value||'').trim():'',video_s:isFinite(v.currentTime)&&v.currentTime?v.currentTime.toFixed(1):'',note:''};
  if(type==='passe'&&issue==='reussie'){st.pendingPass=e;msg('Passe de #'+e.joueur+' : cliquer le bonnet de la receveuse (Échap pour annuler).');return}
  if(type==='tir'&&issue==='but'){const a=prompt('Passeuse décisive (n° bonnet, vide si aucune) ?','');if(a)e.joueur2=a.trim()}
  if(type==='exclusion'||type==='penalty_concede'){const a=prompt('Joueuse adverse qui a provoqué (n°, optionnel) ?','');if(a)e.joueur2=a.trim()}

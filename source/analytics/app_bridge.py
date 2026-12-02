@@ -225,8 +225,9 @@ def _apply_part_offset(row, part_offsets):
         return f"partie « {raw[:20]} » illisible (numéro 1, 2, 3…)"
     offsets = list(part_offsets or [])
     if index > max(len(offsets), 1):
-        return (f"partie {index} inconnue : le match a {len(offsets) or 1} partie(s) vidéo"
-                f"{'' if offsets else ' (aucune vidéo assemblée en plusieurs parties)'}")
+        return (f"partie {index} inconnue : le match a {len(offsets) or 1} partie(s) vidéo calée(s)"
+                f"{'' if offsets else ' (aucune vidéo assemblée en plusieurs parties)'}"
+                " — pour des liens YouTube, ouvrir chaque partie précédente dans la page de codage relève sa durée")
     offset = float(offsets[index - 1]) if offsets else 0.0
     video = (row.get('video_s') or '').strip()
     if video and offset:

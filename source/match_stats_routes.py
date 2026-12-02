@@ -30,7 +30,8 @@ from html import escape
 from analytics import box_score
 from analytics.cli import generate_report
 from db import get_db
-from match_stats_models import MatchBoxScore, MatchStatCoding
+from match_stats_models import MatchBoxScore, MatchStatCoding, MatchYoutubeParts
+from services import youtube_parts
 from models import Match, User
 
 router = APIRouter()
@@ -81,16 +82,78 @@ def coding_page(match_id: int, request: Request, db: Session = Depends(get_db)):
         "revision": coding.revision if coding else 0,
         "category": _default_category(match, coding),
         "video_src": f"/matches/{match.id}/video" if match.video_path else "",
-        "youtube_id": _coding_youtube_id(match),
+        "youtube_id": _coding_youtube_id(match, db),
+        "youtube_parts": [] if match.video_path else _youtube_parts(db, match.id),
     })
 
 
-def _coding_youtube_id(match: Match) -> str:
+def _youtube_row(db: Session, match_id: int) -> MatchYoutubeParts | None:
+    return db.scalar(select(MatchYoutubeParts).where(MatchYoutubeParts.match_id == match_id))
+
+
+def _youtube_parts(db: Session, match_id: int) -> list[dict]:
+    row = _youtube_row(db, match_id)
+    return youtube_parts.loads(row.parts_json) if row else []
+
+
+def _coding_youtube_id(match: Match, db: Session | None = None) -> str:
     """Match enregistré par lien YouTube sans fichier importé : codage directement sur le lecteur YouTube."""
     if match.video_path:
         return ""
+    parts = _youtube_parts(db, match.id) if db is not None else []
+    if parts:
+        return parts[0]["video_id"]
     from services.video import youtube_video_id
     return youtube_video_id(getattr(match, "video_url", "") or "")
+
+
+@router.post("/matches/{match_id}/youtube/parts")
+def youtube_parts_save(match_id: int, request: Request, links: str = Form(""), db: Session = Depends(get_db)):
+    """Enregistre plusieurs liens YouTube (une vidéo par période/partie) pour un même match, dans l'ordre.
+
+    Aucune vidéo n'est téléchargée. Une liste invalide (lien non YouTube, doublon) n'est pas enregistrée.
+    """
+    user, match = _owned_match(match_id, request, db)
+    if len(links) > 20_000:
+        raise HTTPException(413, detail="Liste de liens trop longue.")
+    parts, errors = youtube_parts.parse_links(links)
+    if errors:
+        raise HTTPException(400, detail="Liens refusés : " + " ; ".join(errors))
+    row = _youtube_row(db, match.id)
+    if not row:
+        row = MatchYoutubeParts(match_id=match.id, owner_id=user.id)
+        db.add(row)
+    row.parts_json = youtube_parts.dumps(youtube_parts.keep_known_durations(parts, youtube_parts.loads(row.parts_json or "[]")))
+    row.updated_at = datetime.now(timezone.utc)
+    if not match.video_path:
+        match.video_url = parts[0]["url"]
+        if getattr(match, "video_source", None) in (None, "", "none", "url", "youtube"):
+            match.video_source = "youtube"
+    db.commit()
+    return RedirectResponse(f"/matches/{match.id}/codage", status_code=303)
+
+
+@router.post("/api/matches/{match_id}/youtube/parts/{number}/duration")
+async def youtube_part_duration(match_id: int, number: int, request: Request, db: Session = Depends(get_db)):
+    """Durée d'une partie relevée par le lecteur YouTube (cale les décalages des parties suivantes)."""
+    _, match = _owned_match(match_id, request, db)
+    row = _youtube_row(db, match.id)
+    parts = youtube_parts.loads(row.parts_json) if row else []
+    if not 1 <= number <= len(parts):
+        raise HTTPException(404, detail="Partie inconnue.")
+    try:
+        import json
+        payload = json.loads((await request.body())[:1000] or b"{}")
+    except ValueError:
+        raise HTTPException(400, detail="JSON invalide.")
+    duration = youtube_parts.valid_duration(payload.get("duration_s") if isinstance(payload, dict) else None)
+    if duration is None:
+        raise HTTPException(400, detail="Durée invalide (1 s à 6 h).")
+    parts[number - 1]["duration_s"] = duration
+    row.parts_json = youtube_parts.dumps(parts)
+    row.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"offsets": youtube_parts.offsets(parts), "parties": len(parts)}
 
 
 @router.get("/api/matches/{match_id}/codage")
@@ -248,9 +311,14 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
     return box_score.render_html(rows, label, box_score.compare_with_coding(rows, events, label))
 
 
-def _part_offsets(match: Match) -> list[float]:
-    """Décalages (s) des parties d'une vidéo importée en plusieurs fichiers (vide sinon)."""
+def _part_offsets(match: Match, db: Session | None = None) -> list[float]:
+    """Décalages (s) des parties d'une vidéo importée en plusieurs fichiers, sinon des liens YouTube du
+    match dont les durées précédentes sont relevées (vide sinon : aucune partie au-delà n'est calée)."""
     if getattr(match, "video_source", None) != "upload" or not getattr(match, "video_path", None):
+        if db is not None and not getattr(match, "video_path", None):
+            parts = _youtube_parts(db, match.id)
+            if len(parts) > 1:
+                return youtube_parts.offsets(parts)
         return []
     from analysis_product_routes import UPLOAD_DIR
     from services.video_parts import read_manifest
@@ -328,7 +396,7 @@ async def coding_import(
     conflicts: list[str] = []
     try:
         text, parsed, errors, duplicates = merge_csv_files(sources, conflicts=conflicts, aliases=aliases,
-                                                           part_offsets=_part_offsets(match))
+                                                           part_offsets=_part_offsets(match, db))
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
     errors = box_errors + errors

@@ -363,3 +363,30 @@ def test_import_box_score_sheet_is_kept_apart_and_compared(client):
     assert r.status_code == 200 and r.json()["evenements"] == 1
     rep = client.get("/matches/3/statistiques").text
     assert "Écarts avec le codage" in rep and "Granville #5 : 2 buts sur la feuille, 1 dans le codage." in rep
+
+
+def test_several_youtube_links_for_one_match(client):
+    """P2-15 : une vidéo YouTube par période, chronologie concaténée calée sur les durées du lecteur."""
+    links = "https://youtu.be/AAAAAAAAAAA\nhttps://www.youtube.com/watch?v=BBBBBBBBBBB\n"
+    assert client.post("/matches/3/youtube/parts", data={"links": "https://example.com/v.mp4"}).status_code == 400
+    assert client.post("/matches/2/youtube/parts", data={"links": links}).status_code == 404
+    r = client.post("/matches/3/youtube/parts", data={"links": links}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/matches/3/codage"
+    page = client.get("/matches/3/codage").text
+    assert 'data-youtube-id="AAAAAAAAAAA"' in page and 'id="ytParts"' in page and "Partie 2" in page
+    # Sans durée relevée de la partie 1, la partie 2 n'est pas calée : la ligne est rejetée, rien n'est deviné.
+    csv_text = "periode,chrono,equipe,joueur,type,issue,video_s,partie\n3,4:00,A,9,tir,but,30,2\n1,7:00,A,4,tir,but,12,1\n"
+    files = [("files", ("p.csv", csv_text.encode(), "text/csv"))]
+    r = client.post("/matches/3/codage/import", files=files, headers={"accept": "application/json"})
+    assert r.status_code == 200 and r.json()["evenements"] == 1 and any("partie 2" in e for e in r.json()["erreurs"])
+    assert client.post("/api/matches/3/youtube/parts/1/duration", json={"duration_s": 0}).status_code == 400
+    assert client.post("/api/matches/3/youtube/parts/5/duration", json={"duration_s": 60}).status_code == 404
+    d = client.post("/api/matches/3/youtube/parts/1/duration", json={"duration_s": 1500.5})
+    assert d.status_code == 200 and d.json()["offsets"] == [0.0, 1500.5]
+    r = client.post("/matches/3/codage/import", files=files, headers={"accept": "application/json"})
+    assert r.status_code == 200 and r.json()["evenements"] == 2
+    got = {e["periode"]: e["video_s"] for e in client.get("/api/matches/3/codage").json()["events"]}
+    assert float(got["3"]) == 1530.5 and float(got["1"]) == 12
+    # La durée relevée est conservée quand la liste est réenregistrée.
+    client.post("/matches/3/youtube/parts", data={"links": links + "https://youtu.be/CCCCCCCCCCC"})
+    assert client.post("/api/matches/3/youtube/parts/2/duration", json={"duration_s": 600}).json()["offsets"] == [0.0, 1500.5, 2100.5]
