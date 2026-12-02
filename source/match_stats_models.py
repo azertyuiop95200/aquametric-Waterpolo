@@ -88,3 +88,24 @@ class MatchCapturePart(Base):
     vision_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     autonomous_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class MatchTracking(Base):
+    """Suivi vidéo d'un match importé (P0-10) : calibration du bassin (repères cliqués) et état du suivi.
+
+    Le résultat (positions en mètres par image, pistes anonymes, qualité) est un fichier JSON à part
+    (``result_path``) ; la base ne garde que l'état. Table nouvelle (create_all).
+    """
+
+    __tablename__ = "match_trackings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), unique=True, index=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    calibration_json: Mapped[str] = mapped_column(Text, default="")
+    calibration_error_m: Mapped[float | None] = mapped_column(Float, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="calibrated")  # calibrated|queued|running|done|failed
+    progress: Mapped[int] = mapped_column(Integer, default=0)
+    message: Mapped[str] = mapped_column(Text, default="")
+    result_path: Mapped[str] = mapped_column(String(500), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))

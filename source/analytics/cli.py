@@ -22,9 +22,11 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     rows, _shootout = ev.split_shootout(rows)  # la séance de tirs au but est rapportée à part (S['tirs_au_but'])
     kw = {}
     if tracking:
-        kw = dict(spatial=spatial.summarize_frames(tracking['frames'], pool, tracking['attack']),
+        # Bloc d'équipe, 6 m et cartes : orientés sur le but attaqué en 1re mi-temps (changement de côté).
+        oriented = spatial.orient_frames(tracking['frames'], pool, tracking.get('mi_temps_s'))
+        kw = dict(spatial=spatial.summarize_frames(oriented, pool, tracking['attack']),
                   physics=spatial.track_physics(tracking['tracks']),
-                  heat={T: spatial.heatmap(tracking['frames'], pool, T) for T in 'AB'},
+                  heat={T: spatial.heatmap(oriented, pool, T) for T in 'AB'},
                   tracking_quality=tracking.get('quality'))
     from analytics import advanced, shot_context
     snaps = shot_context.snapshots(rows, tracking['frames'], pool, tracking['attack']) if tracking else []

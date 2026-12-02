@@ -55,6 +55,20 @@ def frame_metrics(frame, pool, attack):
     return out
 
 
+def orient_frames(frames, pool, halftime_s):
+    """Changement de côté à la mi-temps : les images après ``halftime_s`` (seconde vidéo) sont retournées
+    (x -> L - x, y -> W - y) pour que chaque équipe attaque toujours le même but que dans la 1re mi-temps.
+    Sans instant de mi-temps connu (None), les images sont rendues telles quelles."""
+    if halftime_s is None:
+        return frames
+    out = []
+    for f in frames:
+        if f['t'] >= halftime_s:
+            f = dict(f, players=[dict(p, x=pool.length - p['x'], y=pool.width - p['y']) for p in f['players']])
+        out.append(f)
+    return out
+
+
 def heatmap(frames, pool, team, cell=1.0):
     nx, ny = int(np.ceil(pool.length / cell)), int(np.ceil(pool.width / cell))
     g = np.zeros((ny, nx))

@@ -1,0 +1,101 @@
+"""Calibration du suivi vidéo et préparation de son résultat (pur Python, sans FastAPI) — P0-10.
+
+Repère bassin : x le long de la longueur (0 = ligne de but gauche vue depuis la caméra), y en largeur
+(0 = bord côté caméra). Rien n'est deviné : une calibration incohérente est refusée avec la raison.
+"""
+from analytics.pool import Pool, fit_homography
+
+MAX_POINTS = 24
+MAX_CALIBRATION_ERROR_M = 1.0   # au-delà, repères incohérents (mauvais clic ou mauvais repère choisi)
+
+
+def landmarks(pool: Pool) -> list[dict]:
+    """Repères réglementaires visibles sur les bords (x : longueur depuis le but gauche ; y : 0 = bord côté caméra)."""
+    L, W = pool.length, pool.width
+    out = []
+    for side, y, label in (("proche", 0.0, "bord côté caméra"), ("loin", W, "bord opposé")):
+        for x, name in ((0.0, "ligne de but gauche"), (2.0, "2 m gauche"), (5.0, "5 m gauche"), (6.0, "6 m gauche"),
+                        (L / 2, "milieu"), (L - 6.0, "6 m droite"), (L - 5.0, "5 m droite"), (L - 2.0, "2 m droite"),
+                        (L, "ligne de but droite")):
+            out.append({"key": f"{name}|{side}", "label": f"{name.capitalize()} × {label}", "x": x, "y": y})
+    return out
+
+
+def validate_calibration(payload: dict, pool: Pool, frame_size: tuple[int, int], duration_s: float) -> dict:
+    """Calibration propre (ValueError sinon) : ≥ 4 repères distincts dans l'image et dans le bassin, homographie
+    calculable et cohérente (erreur moyenne ≤ 1 m quand il y a plus de 4 repères pour la mesurer)."""
+    if not isinstance(payload, dict):
+        raise ValueError("Calibration illisible.")
+    w, h = frame_size
+    raw = payload.get("points")
+    if not isinstance(raw, list) or not 4 <= len(raw) <= MAX_POINTS:
+        raise ValueError(f"Cliquez au moins 4 repères (au plus {MAX_POINTS}).")
+    points = []
+    for item in raw:
+        try:
+            u, v, x, y = (float(item[k]) for k in range(4))
+        except (TypeError, ValueError, IndexError, KeyError):
+            raise ValueError("Repère illisible.")
+        if not (0 <= u <= w and 0 <= v <= h):
+            raise ValueError("Repère cliqué hors de l'image.")
+        if not (-0.01 <= x <= pool.length + 0.01 and -0.01 <= y <= pool.width + 0.01):
+            raise ValueError("Repère hors du bassin.")
+        points.append([round(u, 2), round(v, 2), x, y])
+    if len({(p[2], p[3]) for p in points}) != len(points):
+        raise ValueError("Le même repère du bassin est utilisé deux fois.")
+    if len({(round(p[0]), round(p[1])) for p in points}) != len(points):
+        raise ValueError("Deux repères cliqués au même endroit de l'image.")
+    _, err = fit_homography([p[:2] for p in points], [p[2:] for p in points])
+    if len(points) > 4 and err > MAX_CALIBRATION_ERROR_M:
+        raise ValueError(f"Repères incohérents (écart moyen {err:.2f} m) : vérifiez chaque clic et le repère choisi.")
+    try:
+        key_s = float(payload.get("image_cle_s") or 0.0)
+        step = float(payload.get("pas_s") or 0.5)
+        half = payload.get("mi_temps_s")
+        half = float(half) if half not in (None, "") else None
+        start = float(payload.get("debut_s") or 0.0)
+        end = payload.get("fin_s")
+        end = float(end) if end not in (None, "") else None
+    except (TypeError, ValueError):
+        raise ValueError("Instant illisible.")
+    if not 0 <= key_s <= max(duration_s, 0.0) + 1:
+        raise ValueError("Instant de l'image hors de la vidéo.")
+    if step not in (0.2, 0.5, 1.0):
+        raise ValueError("Pas d'analyse : 0,2, 0,5 ou 1 s.")
+    if half is not None and not 0 < half < duration_s + 1:
+        raise ValueError("Instant de la mi-temps hors de la vidéo.")
+    if start < 0 or (end is not None and end <= start):
+        raise ValueError("Plage d'analyse invalide.")
+    attack_a = payload.get("attaque_A") or "droite"
+    if attack_a not in ("droite", "gauche"):
+        raise ValueError("But attaqué par l'équipe A : droite ou gauche.")
+    return {"categorie": "hommes" if pool.length >= 30 else "femmes", "image_cle_s": key_s, "points": points,
+            "attaque": {"A": attack_a, "B": "gauche" if attack_a == "droite" else "droite"},
+            "mi_temps_s": half, "pas_s": step, "debut_s": start, "fin_s": end, "erreur_m": round(err, 3),
+            "erreur_mesurable": len(points) > 4}
+
+
+def compact(result: dict) -> dict:
+    frames = [{"t": round(f["t"], 3), "players": [{"team": p["team"], "x": round(p["x"], 2), "y": round(p["y"], 2),
+                                                   "gk": bool(p.get("gk"))} for p in f["players"]]}
+              for f in result["frames"]]
+    tracks = {str(k): {"team": v["team"], "points": [[round(t, 3), round(x, 2), round(y, 2)] for t, x, y in v["points"]]}
+              for k, v in result["tracks"].items()}
+    quality = {k: (round(v, 3) if isinstance(v, float) else v) for k, v in result["quality"].items()}
+    return {"frames": frames, "tracks": tracks, "quality": quality, "attack": result["attack"]}
+
+
+def halftime_from_coding(csv_text: str) -> float | None:
+    """Instant vidéo de la mi-temps déduit du codage : entre le dernier instant vidéo codé en P1–P2 et le premier
+    en P3–P4 (None si l'un manque ou s'ils se chevauchent)."""
+    if not csv_text:
+        return None
+    from analytics import events as ev
+    rows, _ = ev.load_events(csv_text)
+    first = [e["video_s"] for e in rows if e.get("video_s") is not None and e["periode"] <= 2]
+    second = [e["video_s"] for e in rows if e.get("video_s") is not None and e["periode"] in (3, 4)]
+    if not first or not second or max(first) >= min(second):
+        return None
+    return (max(first) + min(second)) / 2
+
+

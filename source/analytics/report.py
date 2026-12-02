@@ -472,13 +472,14 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 tr_ = [v for v in physics.values() if v['team'] == T and v['duree_s'] >= 10]
                 if tr_:
                     dist = sum(v['distance_m'] for v in tr_); dur = sum(v['duree_s'] for v in tr_)
-                    phys += (f'<div class="tile"><div class="k">{E(S["noms"][T])} — vitesse moy. / max</div><div class="v">{dist/dur:.2f} / {max(v["vitesse_max"] for v in tr_):.2f} m/s</div></div>'
+                    phys += (f'<div class="tile"><div class="k">{E(S["noms"][T])} — distance suivie (pistes ≥10 s)</div><div class="v">{dist:.0f} m</div></div>'
+                             f'<div class="tile"><div class="k">{E(S["noms"][T])} — vitesse moy. / max</div><div class="v">{dist/dur:.2f} / {max(v["vitesse_max"] for v in tr_):.2f} m/s</div></div>'
                              f'<div class="tile"><div class="k">{E(S["noms"][T])} — sprints ≥1 s (pistes ≥10 s)</div><div class="v">{sum(v["sprints"] for v in tr_)}</div></div>')
         hm = ''
         if heat:
             hm = '<div class="grid2">' + ''.join(f'<div><h3>Occupation — {E(S["noms"][T])}</h3>{heatmap_svg(heat[T], pool, f"var(--{T})")}</div>' for T in 'AB') + '</div>'
         secs.append('<section id="spatial"><h2>Occupation de l\'espace et activité physique</h2>'
-                    '<p class="sub">Issu du suivi vidéo (positions converties en mètres). Pistes anonymes : valeurs d\'équipe, pas individuelles.</p>'
+                    '<p class="sub">Issu du suivi vidéo (positions converties en mètres). Pistes anonymes : valeurs d\'équipe, pas individuelles. « Distance suivie » = somme des pistes d\'au moins 10 s : sous-estime la distance réelle quand des joueuses sortent du champ ou sont masquées.</p>'
                     + (f'<div class="tiles">{phys}</div>' if phys else '') + hm
                     + '<div class="grid2">' + ''.join(f'<div><h3>{E(S["noms"][T])}</h3>{sp(T)}</div>' for T in 'AB') + '</div></section>')
 

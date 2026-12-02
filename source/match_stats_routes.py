@@ -299,7 +299,14 @@ def build_stats_report(db: Session, match: Match) -> str:
     coding = _coding(db, match.id)
     text, category, banner, (a, b) = _stats_source(db, match)
     period_s, overtime_s = _period_settings(db, match.id)
+    from tracking_routes import load_tracking
+    tracking = load_tracking(db, match, coding.csv_text if coding and coding.event_count else "")
+    if tracking:
+        note = ("Suivi vidéo calibré inclus (occupation, bloc d'équipe, distances par piste anonyme, 3D des tirs codés "
+                "avec instant vidéo) : mesures automatiques à vérifier, qualité détaillée en fin de rapport.")
+        banner = f"{banner} {note}" if banner else note
     html, errors = generate_report(text, team_names=(a, b), categorie=category, period_s=period_s, overtime_s=overtime_s,
+                                   tracking=tracking,
                                    meta={"competition": match.competition or "", "date": match.match_date or "",
                                          "video_link": video_link_prefix(db, match)},
                                    banner=banner, title=f"{a} – {b} · statistiques")
@@ -336,7 +343,8 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
            f'<a href="/matches/{match.id}">← Retour au match</a><a href="/matches/{match.id}/codage">Coder le match</a>'
            f'<a href="/matches/{match.id}/statistiques.csv">Exporter le CSV</a>'
            f'<a href="/matches/{match.id}/statistiques_equipes.csv">Tableur équipes</a>'
-           f'<a href="/matches/{match.id}/statistiques_joueuses.csv">Tableur joueuses</a></div>')
+           f'<a href="/matches/{match.id}/statistiques_joueuses.csv">Tableur joueuses</a>'
+           f'<a href="/matches/{match.id}/suivi">Suivi vidéo (distances, cartes, 3D)</a></div>')
     return HTMLResponse(html.replace("<body>", "<body>" + nav + import_html, 1))
 
 

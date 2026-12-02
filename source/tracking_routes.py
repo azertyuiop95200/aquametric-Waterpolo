@@ -1,0 +1,243 @@
+"""Suivi vidéo d'un match importé (P0-10) : calibration du bassin dans le site, suivi en tâche de fond,
+résultat transmis au rapport statistique (occupation, bloc d'équipe, distances par piste, 3D des tirs).
+
+  GET  /matches/{id}/suivi                 page de calibration (image de la vidéo + repères cliqués) et état
+  GET  /matches/{id}/suivi/image?t=        image JPEG de la vidéo importée à l'instant t (propriétaire seulement)
+  POST /api/matches/{id}/suivi/calibration enregistre la calibration (JSON), renvoie l'erreur en mètres
+  POST /matches/{id}/suivi/lancer          lance le suivi en tâche de fond
+  GET  /api/matches/{id}/suivi             état du suivi (JSON)
+
+Règles : rien n'est deviné. Sans fichier vidéo importé (lien YouTube seul), le suivi est impossible et la page le
+dit. Les pistes sont anonymes (pas d'identité de joueuse) ; la qualité du suivi est affichée avec le rapport.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from analytics.pool import Pool
+from db import SessionLocal, get_db
+from match_stats_models import MatchTracking
+from models import Match
+from services.tracking_setup import compact, halftime_from_coding, landmarks, validate_calibration
+
+log = logging.getLogger(__name__)
+router = APIRouter()
+templates = Jinja2Templates(directory=Path(__file__).resolve().parent / "templates")
+STALE_RUN = timedelta(hours=3)
+
+
+def _owned(match_id: int, request: Request, db: Session):
+    from match_stats_routes import _owned_match
+    return _owned_match(match_id, request, db)
+
+
+def _video_file(match: Match) -> Path | None:
+    if not match.video_path:
+        return None
+    from analysis_product_routes import UPLOAD_DIR
+    path = UPLOAD_DIR / Path(match.video_path).name
+    return path if path.exists() else None
+
+
+def _result_dir() -> Path:
+    from analysis_product_routes import UPLOAD_DIR
+    return UPLOAD_DIR / ".tracking"
+
+
+def _row(db: Session, match_id: int) -> MatchTracking | None:
+    return db.scalar(select(MatchTracking).where(MatchTracking.match_id == match_id))
+
+
+def _category(match: Match, db: Session) -> str:
+    """Même bassin que le rapport statistique : catégorie du codage, sinon celle de l'équipe."""
+    from match_stats_routes import _coding, _default_category
+    return _default_category(match, _coding(db, match.id))
+
+
+def _video_info(path: Path) -> dict:
+    import cv2
+    cap = cv2.VideoCapture(str(path))
+    try:
+        if not cap.isOpened():
+            return {}
+        fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
+        frames = cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0
+        return {"width": int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), "height": int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
+                "duration_s": float(frames / fps) if fps else 0.0}
+    finally:
+        cap.release()
+
+
+@router.get("/matches/{match_id}/suivi", response_class=HTMLResponse)
+def tracking_page(match_id: int, request: Request, db: Session = Depends(get_db)):
+    user, match = _owned(match_id, request, db)
+    video = _video_file(match)
+    pool = Pool.for_category(_category(match, db))
+    row = _row(db, match.id)
+    calibration = json.loads(row.calibration_json) if row and row.calibration_json else None
+    return templates.TemplateResponse(request, "match_tracking.html", {
+        "request": request, "user": user, "match": match, "has_video": bool(video),
+        "info": _video_info(video) if video else {}, "landmarks": landmarks(pool), "pool": pool,
+        "tracking": row, "calibration": calibration, "app_name": "AquaMetric",
+    })
+
+
+@router.get("/matches/{match_id}/suivi/image")
+def tracking_frame(match_id: int, request: Request, t: float = 0.0, db: Session = Depends(get_db)):
+    _, match = _owned(match_id, request, db)
+    video = _video_file(match)
+    if not video:
+        raise HTTPException(status_code=404, detail="Aucun fichier vidéo importé pour ce match.")
+    import cv2
+    cap = cv2.VideoCapture(str(video))
+    try:
+        cap.set(cv2.CAP_PROP_POS_MSEC, max(0.0, float(t)) * 1000)
+        ok, frame = cap.read()
+    finally:
+        cap.release()
+    if not ok or frame is None:
+        raise HTTPException(status_code=404, detail="Image illisible à cet instant.")
+    ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 88])
+    return Response(bytes(buf), media_type="image/jpeg", headers={"Cache-Control": "private, max-age=600"})
+
+
+@router.post("/api/matches/{match_id}/suivi/calibration")
+async def tracking_save_calibration(match_id: int, request: Request, db: Session = Depends(get_db)):
+    user, match = _owned(match_id, request, db)
+    video = _video_file(match)
+    if not video:
+        raise HTTPException(status_code=409, detail="Importez d'abord le fichier vidéo du match (un lien YouTube seul ne permet pas le suivi).")
+    info = _video_info(video)
+    if not info:
+        raise HTTPException(status_code=409, detail="Vidéo illisible.")
+    try:
+        payload = json.loads((await request.body()) or b"{}")
+        cal = validate_calibration(payload, Pool.for_category(_category(match, db)), (info["width"], info["height"]),
+                                   info["duration_s"])
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    row = _row(db, match.id)
+    if row and row.status in ("queued", "running") and not _stale(row):
+        raise HTTPException(status_code=409, detail="Un suivi est en cours : attendez la fin avant de recalibrer.")
+    if row is None:
+        row = MatchTracking(match_id=match.id, owner_id=user.id)
+        db.add(row)
+    row.calibration_json = json.dumps(cal)
+    row.calibration_error_m = cal["erreur_m"]
+    row.status, row.progress, row.message = "calibrated", 0, "Calibration enregistrée."
+    row.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    return JSONResponse({"ok": True, "erreur_m": cal["erreur_m"], "erreur_mesurable": cal["erreur_mesurable"]})
+
+
+def _stale(row: MatchTracking) -> bool:
+    updated = row.updated_at if row.updated_at.tzinfo else row.updated_at.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) - updated > STALE_RUN
+
+
+@router.post("/matches/{match_id}/suivi/lancer")
+def tracking_start(match_id: int, request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    _, match = _owned(match_id, request, db)
+    if not _video_file(match):
+        raise HTTPException(status_code=409, detail="Aucun fichier vidéo importé pour ce match.")
+    row = _row(db, match.id)
+    if not row or not row.calibration_json:
+        raise HTTPException(status_code=409, detail="Calibrez d'abord le bassin (au moins 4 repères).")
+    if row.status in ("queued", "running") and not _stale(row):
+        return RedirectResponse(f"/matches/{match.id}/suivi", status_code=303)
+    row.status, row.progress, row.message = "queued", 0, "Suivi en attente."
+    row.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    background_tasks.add_task(run_tracking, match.id)
+    return RedirectResponse(f"/matches/{match.id}/suivi", status_code=303)
+
+
+@router.get("/api/matches/{match_id}/suivi")
+def tracking_status(match_id: int, request: Request, db: Session = Depends(get_db)):
+    _, match = _owned(match_id, request, db)
+    row = _row(db, match.id)
+    if not row:
+        return JSONResponse({"status": "none", "has_video": bool(_video_file(match))})
+    return JSONResponse({"status": row.status, "progress": row.progress, "message": row.message,
+                         "calibration_error_m": row.calibration_error_m})
+
+
+def run_tracking(match_id: int) -> None:
+    """Tâche de fond : ``analytics.pipeline.run`` sur la vidéo importée, résultat JSON + état en base."""
+    db = SessionLocal()
+    try:
+        row = _row(db, match_id)
+        match = db.get(Match, match_id)
+        video = _video_file(match) if match else None
+        if not row or not video:
+            if row:
+                row.status, row.message = "failed", "Fichier vidéo introuvable."
+                db.commit()
+            return
+        cal = json.loads(row.calibration_json)
+        row.status, row.progress, row.message = "running", 0, "Suivi en cours…"
+        row.updated_at = datetime.now(timezone.utc)
+        db.commit()
+        last = {"p": 0}
+
+        def progress(t, end):
+            pct = int(100 * max(0.0, t - (cal.get("debut_s") or 0.0)) / max(1e-6, end - (cal.get("debut_s") or 0.0)))
+            if pct >= last["p"] + 5:
+                last["p"] = pct
+                row.progress = min(99, pct)
+                row.updated_at = datetime.now(timezone.utc)
+                db.commit()
+
+        from analytics.pipeline import run
+        result = run(str(video), cal, step_s=float(cal.get("pas_s") or 0.5), start_s=float(cal.get("debut_s") or 0.0),
+                     end_s=cal.get("fin_s"), progress=progress)
+        data = compact(result)
+        data["mi_temps_s"] = cal.get("mi_temps_s")
+        data["quality"]["erreur_calibration_mesurable"] = bool(cal.get("erreur_mesurable"))
+        out = _result_dir()
+        out.mkdir(parents=True, exist_ok=True)
+        path = out / f"match_{match_id}.json"
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+        tmp.replace(path)
+        q = data["quality"]
+        row.status, row.progress, row.result_path = "done", 100, str(path)
+        row.message = (f"Suivi terminé : {q.get('images', 0)} images, {q.get('images_perdues', 0)} perdues "
+                       f"(caméra), {q.get('moy_joueuses_par_image', 0):.1f} joueuses suivies par image en moyenne.")
+        row.updated_at = datetime.now(timezone.utc)
+        db.commit()
+    except Exception as exc:  # erreur explicite plutôt qu'un suivi « en cours » éternel
+        log.exception("suivi vidéo du match %s en échec", match_id)
+        db.rollback()
+        row = _row(db, match_id)
+        if row:
+            row.status, row.message = "failed", f"Suivi impossible : {exc}"[:500]
+            row.updated_at = datetime.now(timezone.utc)
+            db.commit()
+    finally:
+        db.close()
+
+
+def load_tracking(db: Session, match: Match, coded_csv: str = "") -> dict | None:
+    """Suivi terminé du match, prêt pour ``generate_report`` (None sinon)."""
+    row = _row(db, match.id)
+    if not row or row.status != "done" or not row.result_path:
+        return None
+    try:
+        data = json.loads(Path(row.result_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if data.get("mi_temps_s") is None:
+        data["mi_temps_s"] = halftime_from_coding(coded_csv)
+    data["quality"]["changement_de_cote"] = ("pris en compte" if data.get("mi_temps_s") is not None
+                                             else "inconnu : instant de mi-temps non renseigné (cartes non orientées après la mi-temps)")
+    return data

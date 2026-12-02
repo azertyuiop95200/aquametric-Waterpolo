@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AquaMetric — suivi vidéo</title>
+<style>
+:root{--bg:#f6f7f9;--s:#fff;--t:#191919;--t2:#5c6370;--g:#e3e6ea;--acc:#0b5cad;--warn:#b45309}
+@media (prefers-color-scheme:dark){:root{--bg:#121417;--s:#1b1e22;--t:#efefef;--t2:#9ca3ad;--g:#2c3036;--acc:#5aa2f0;--warn:#f59e0b}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--t)}
+.wrap{max-width:1200px;margin:auto;padding:14px 16px}
+.card{background:var(--s);border:1px solid var(--g);border-radius:10px;padding:14px;margin:12px 0}
+h1{font-size:18px;margin:0 0 6px}h2{font-size:15px;margin:0 0 8px}
+button,select,input{font:inherit;padding:6px 9px;border:1px solid var(--g);border-radius:6px;background:var(--s);color:var(--t)}
+button{cursor:pointer}button.primary{background:var(--acc);color:#fff;border-color:var(--acc)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+.stage{position:relative;display:inline-block;max-width:100%}
+.stage img{max-width:100%;display:block;border-radius:8px;cursor:crosshair}
+.dot{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#e11d48;border:2px solid #fff;pointer-events:none}
+.dot span{position:absolute;left:14px;top:-4px;font-size:11px;background:rgba(0,0,0,.7);color:#fff;padding:0 4px;border-radius:4px;white-space:nowrap}
+.sub{color:var(--t2)}.warn{color:var(--warn)}
+table{border-collapse:collapse}td,th{padding:4px 8px;border-bottom:1px solid var(--g);text-align:left}
+</style></head><body><div class="wrap">
+<p><a href="/matches/{{ match.id }}/analysis/result">← Rapport du match</a> · <a href="/matches/{{ match.id }}/statistiques">Rapport statistique</a></p>
+<h1>Suivi vidéo — distances, cartes d'occupation, 3D des tirs</h1>
+<p class="sub">Les positions des joueuses sont converties en mètres grâce à des repères du bassin que vous cliquez sur une image.
+Les pistes sont <b>anonymes</b> (aucune identité de joueuse) : distances et vitesses sont données par équipe, à vérifier.</p>
+
+{% if not has_video %}
+<div class="card" id="noVideo"><h2>Fichier vidéo nécessaire</h2>
+<p>Le suivi lit la vidéo image par image : il faut le <b>fichier vidéo</b> du match. Un lien YouTube seul ne suffit pas
+(la vidéo n'est jamais téléchargée par le serveur). Importez le fichier depuis la page du rapport (« Ajouter le fichier vidéo »).</p></div>
+{% else %}
+<div class="card" id="trackingState"><h2>État</h2>
+{% if tracking %}<p><b>{{ {'calibrated':'Calibré, suivi non lancé','queued':'En attente','running':'En cours','done':'Terminé','failed':'Échec'}.get(tracking.status, tracking.status) }}</b>
+{% if tracking.status in ('queued','running') %} — {{ tracking.progress }} %{% endif %} · {{ tracking.message }}</p>
+{% if tracking.calibration_error_m is not none %}<p class="sub">Écart moyen de la calibration : {{ '%.2f'|format(tracking.calibration_error_m) }} m{% if calibration and not calibration.erreur_mesurable %} (non mesurable avec 4 repères : ajoutez-en un 5ᵉ pour le contrôler){% endif %}.</p>{% endif %}
+{% if tracking.status == 'done' %}<p><a href="/matches/{{ match.id }}/statistiques#spatial">Voir l'occupation, les distances et la 3D dans le rapport statistique →</a></p>{% endif %}
+{% if tracking.status in ('calibrated','done','failed') %}<form method="post" action="/matches/{{ match.id }}/suivi/lancer"><button class="primary" type="submit">{% if tracking.status == 'calibrated' %}Lancer le suivi{% else %}Relancer le suivi{% endif %}</button></form>{% endif %}
+{% else %}<p>Pas encore calibré.</p>{% endif %}
+</div>
+
+<div class="card"><h2>1. Choisir une image où le bassin est bien visible</h2>
+<div class="row"><label>Instant (s) <input id="t" type="number" min="0" step="1" value="{{ (calibration.image_cle_s if calibration else 60)|int }}" max="{{ info.duration_s|int if info.duration_s else 0 }}"></label>
+<button type="button" id="load">Afficher l'image</button>
+<span class="sub">Vidéo : {{ info.width }}×{{ info.height }}, {{ (info.duration_s // 60)|int }} min {{ (info.duration_s % 60)|int }} s.</span></div>
+</div>
+
+<div class="card"><h2>2. Cliquer au moins 4 repères (5 ou plus pour contrôler la précision)</h2>
+<p class="sub">Choisissez le repère dans la liste, puis cliquez exactement dessus dans l'image (intersection d'une ligne
+du bassin avec un bord). Évitez 4 repères alignés : prenez-en sur les deux bords. Bassin : {{ pool.length|int }} × {{ pool.width|int }} m
+(gauche / droite = vu depuis la caméra ; bord côté caméra = en bas de l'image).</p>
+<div class="row"><select id="lm">{% for l in landmarks %}<option value="{{ loop.index0 }}">{{ l.label }}</option>{% endfor %}</select>
+<button type="button" id="undo">Retirer le dernier</button><button type="button" id="clear">Tout effacer</button></div>
+<div class="stage" id="stage"><img id="frame" alt="Image de la vidéo"></div>
+<table id="pts"><thead><tr><th>Repère</th><th>Pixel</th><th>Bassin (m)</th></tr></thead><tbody></tbody></table>
+</div>
+
+<div class="card"><h2>3. Réglages du suivi</h2>
+<div class="row"><label>But attaqué par {{ match.team.name if match.team else 'notre équipe' }} (équipe A) en 1re mi-temps
+<select id="attA"><option value="droite">droite</option><option value="gauche"{% if calibration and calibration.attaque.A == 'gauche' %} selected{% endif %}>gauche</option></select></label></div>
+<div class="row"><label>Début de la 2e mi-temps (s, facultatif) <input id="half" type="number" min="0" step="1" value="{{ calibration.mi_temps_s|int if calibration and calibration.mi_temps_s else '' }}"></label>
+<span class="sub">Sinon déduit du codage (instants vidéo des périodes) ; inconnu = cartes non retournées après la mi-temps.</span></div>
+<div class="row"><label>Pas d'analyse <select id="step"><option value="0.5">0,5 s (recommandé)</option><option value="1">1 s (plus rapide)</option><option value="0.2">0,2 s (plus précis, lent)</option></select></label>
+<label>De (s) <input id="from" type="number" min="0" step="1" value="0"></label>
+<label>à (s, vide = fin) <input id="to" type="number" min="0" step="1"></label></div>
+<div class="row"><button class="primary" type="button" id="save">Enregistrer la calibration</button><span id="msg" role="status"></span></div>
+</div>
+{% endif %}
+</div>
+{% if has_video %}
+<script>
+const LM = {{ landmarks|tojson }};
+const INIT = {{ (calibration.points if calibration else [])|tojson }};
+const img = document.getElementById('frame'), stage = document.getElementById('stage'), body = document.querySelector('#pts tbody');
+let pts = INIT.map(p => ({u: p[0], v: p[1], x: p[2], y: p[3], label: (LM.find(l => l.x === p[2] && l.y === p[3]) || {}).label || `${p[2]} ; ${p[3]}`}));
+function load(){ img.src = `/matches/{{ match.id }}/suivi/image?t=${encodeURIComponent(document.getElementById('t').value || 0)}`; }
+function draw(){
+  stage.querySelectorAll('.dot').forEach(d => d.remove()); body.innerHTML = '';
+  if (!img.naturalWidth) return;
+  pts.forEach((p, i) => {
+    const d = document.createElement('div'); d.className = 'dot';
+    d.style.left = (100 * p.u / img.naturalWidth) + '%'; d.style.top = (100 * p.v / img.naturalHeight) + '%';
+    const s = document.createElement('span'); s.textContent = String(i + 1); d.appendChild(s); stage.appendChild(d);
+    const tr = document.createElement('tr');
+    [p.label, `${Math.round(p.u)}, ${Math.round(p.v)}`, `${p.x} ; ${p.y}`].forEach(t => { const td = document.createElement('td'); td.textContent = t; tr.appendChild(td); });
+    body.appendChild(tr);
+  });
+}
+img.addEventListener('load', draw);
+img.addEventListener('click', e => {
+  const r = img.getBoundingClientRect(), l = LM[+document.getElementById('lm').value];
+  const p = {u: (e.clientX - r.left) * img.naturalWidth / r.width, v: (e.clientY - r.top) * img.naturalHeight / r.height, x: l.x, y: l.y, label: l.label};
+  pts = pts.filter(q => !(q.x === l.x && q.y === l.y)); pts.push(p); draw();
+  const sel = document.getElementById('lm'); if (sel.selectedIndex < sel.options.length - 1) sel.selectedIndex += 1;
+});
+document.getElementById('load').onclick = load;
+document.getElementById('undo').onclick = () => { pts.pop(); draw(); };
+document.getElementById('clear').onclick = () => { pts = []; draw(); };
+document.getElementById('save').onclick = async () => {
+  const msg = document.getElementById('msg'); msg.textContent = 'Enregistrement…';
+  const payload = {image_cle_s: +document.getElementById('t').value || 0, points: pts.map(p => [p.u, p.v, p.x, p.y]),
+    attaque_A: document.getElementById('attA').value, mi_temps_s: document.getElementById('half').value || null,
+    pas_s: +document.getElementById('step').value, debut_s: +document.getElementById('from').value || 0,
+    fin_s: document.getElementById('to').value || null};
+  const r = await fetch('/api/matches/{{ match.id }}/suivi/calibration', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)});
+  const j = await r.json().catch(() => ({}));
+  if (r.ok) { msg.textContent = `Calibration enregistrée (écart moyen ${j.erreur_m} m${j.erreur_mesurable ? '' : ', non mesurable avec 4 repères'}).`; setTimeout(() => location.reload(), 900); }
+  else msg.textContent = j.detail || 'Erreur.';
+};
+load();
+{% if tracking and tracking.status in ('queued','running') %}setTimeout(() => location.reload(), 5000);{% endif %}
+</script>
+{% endif %}
+</body></html>
