@@ -294,6 +294,17 @@ def compute(events, pool=None, team_names=None):
         run = run + 1 if g['equipe'] == cur else 1; cur = g['equipe']
         best[cur] = max(best[cur], run)
     S['meilleure_serie'] = best
+    # Exclusions et penalties concédés, dans l'ordre, avec la suite factuelle (but adverse dans les 20 s suivantes,
+    # même période : durée d'une exclusion) — calculée depuis le codage, jamais devinée.
+    S['fautes_graves'] = []
+    for e in events:
+        if e['type'] not in ('exclusion', 'penalty_concede'):
+            continue
+        after = [g for g in goals if g['equipe'] == other(e['equipe']) and g['periode'] == e['periode']
+                 and 0 <= g['t'] - e['t'] <= 20]
+        S['fautes_graves'].append(dict(t=e['t'], periode=e['periode'], chrono=e['chrono'], equipe=e['equipe'],
+                                       type=e['type'], joueur=e['joueur'], provoquee_par=e['joueur2'],
+                                       video_s=e['video_s'], but_adverse_20s=bool(after)))
     from analytics import consistency
     for k, rec in consistency.personal_fouls(events).items():
         if k in S['joueuses']:

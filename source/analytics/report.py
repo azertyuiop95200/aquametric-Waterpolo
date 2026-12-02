@@ -145,6 +145,31 @@ def goals_table(S, video_link=None):
             + ''.join(rows) + '</tbody></table></div>')
 
 
+def fouls_table(S, video_link=None):
+    """Exclusions et penalties concédés (instant, fautive, provoquée par, but adverse dans les 20 s, lien vidéo)."""
+    rows_in = S.get('fautes_graves') or []
+    if not rows_in:
+        return ''
+    link = str(video_link or '')
+    rows = []
+    for f in rows_in:
+        c = int(f.get('chrono') or 0)
+        vs = f.get('video_s')
+        play = (f'<a href="{E(link)}{vs:.0f}" title="Revoir à {vs:.0f} s">▶ {int(vs) // 60}:{int(vs) % 60:02d}</a>'
+                if link and vs is not None else '–')
+        kind = 'Penalty concédé' if f['type'] == 'penalty_concede' else 'Exclusion'
+        rows.append(f'<tr><td>P{f["periode"]} {c // 60:02d}:{c % 60:02d}</td>'
+                    f'<td><span class="chip" style="background:var(--{f["equipe"]})"></span>{E(S["noms"][f["equipe"]])}</td>'
+                    f'<td>{kind}</td><td>{("#" + E(f["joueur"])) if f.get("joueur") else "–"}</td>'
+                    f'<td>{("#" + E(f["provoquee_par"])) if f.get("provoquee_par") else "–"}</td>'
+                    f'<td>{"oui" if f["but_adverse_20s"] else "non"}</td><td>{play}</td></tr>')
+    return ('<h3 id="listeExclusions">Exclusions et penalties</h3><div style="overflow-x:auto"><table><thead><tr><th>Instant</th>'
+            '<th>Équipe fautive</th><th>Faute</th><th>Fautive</th><th>Provoquée par</th><th>But adverse ≤ 20 s</th><th>Vidéo</th>'
+            '</tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
+            '<p class="sub">« But adverse ≤ 20 s » : but codé de l\'équipe adverse dans les 20 s suivantes de la même période '
+            '(durée d\'une exclusion) ; « – » = non codé.</p>')
+
+
 def goalkeepers_table(S):
     """Arrêts par gardienne (tirs cadrés subis codés avec la colonne « gardienne »)."""
     gks = [(k, c) for k, c in S['joueuses'].items() if c.get('gk_cadres')]
@@ -377,7 +402,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     ('Relances de la gardienne réussies', f"{A['discipline']['relances_reussies']}/{A['discipline']['relances']} ({p0(A['discipline']['pct_relances'])})",
                      f"{B['discipline']['relances_reussies']}/{B['discipline']['relances']} ({p0(B['discipline']['pct_relances'])})"),
                     ('Buts encaissés en contre-attaque', A['transitions']['buts_encaisses_contre_attaque'], B['transitions']['buts_encaisses_contre_attaque'])))
-                + '</tbody></table>' + goalkeepers_table(S) + '</section>')
+                + '</tbody></table>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link')) + '</section>')
 
     pl = sorted(S['joueuses'].items(), key=lambda kv: (kv[0][0], -kv[1].get('buts', 0)))
     def cell(v, fmt=lambda v: f'{v:g}'):

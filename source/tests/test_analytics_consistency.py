@@ -109,3 +109,14 @@ def test_assist_by_the_shooter_herself_is_flagged():
     msgs = checks(rows, names={'A': 'Nice', 'B': 'Lille'})
     assert any('Nice' in m and 'même joueuse' in m and 'P1 06:40' in m for m in msgs)
     assert not any('Lille' in m and 'même joueuse' in m for m in msgs)
+
+
+def test_fouls_table_lists_exclusions_with_goal_within_20s():
+    csv = (HEAD + '1,7:00,B,4,exclusion,,,,,6,100,\n1,6:50,A,6,tir,but,superiorite,,,,,\n'
+           '2,5:00,A,2,penalty_concede,,,,,9,,\n2,4:00,B,9,tir,but,penalty,,,,,\n')
+    S = ev.compute(_rows(csv[len(HEAD):]))
+    assert [(f['type'], f['but_adverse_20s']) for f in S['fautes_graves']] == [('exclusion', True), ('penalty_concede', False)]
+    html, _ = generate_report(csv, team_names=('Nice', 'Lille'), meta={'video_link': '/matches/4#t='})
+    block = html.split('id="listeExclusions"', 1)[1].split('</table>', 1)[0]
+    assert 'Exclusion' in block and 'Penalty concédé' in block and '#6' in block and 'href="/matches/4#t=100"' in block
+    assert '<td>oui</td>' in block and '<td>non</td>' in block
