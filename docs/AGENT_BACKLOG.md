@@ -76,6 +76,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   que `<video>` (instant, sauts, vitesse, revoir) ; `video_s` repris du lecteur. `services/video.youtube_video_id`,
   `match_stats_routes._coding_youtube_id`. Aucun téléchargement.
 - [x] **P0-6** Import de fichier(s) vidéo aussi depuis le mode « ordinateur » (`match_new.html`, `analysis-input-mobile.js`).
+- [x] **P0-8** Nouvelle analyse depuis un ou plusieurs fichiers de stats SANS vidéo : section « Fichier(s) de statistiques »
+  de `match_new.html` → `POST /stats/import/new` (`match_stats_routes.create_match_from_stats_files`) crée le match puis
+  réutilise `coding_import` ; import en échec = match supprimé (aucun dossier vide), redirection vers `/statistiques`.
 
 ### P1 — justesse / sécurité
 
@@ -145,15 +148,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P3 — nettoyage / optimisation
 
-- [ ] **P2-15** (piste) Plusieurs liens YouTube pour un même match (une vidéo par période) : `video_url` unique aujourd'hui.
-  Piste : liste de liens + décalage cumulé (comme les parties vidéo), lecteur de codage qui enchaîne les vidéos.
+- [x] **P2-15** Plusieurs liens YouTube pour un même match : table `match_youtube_parts` (`MatchYoutubeParts`, JSON),
+  `services/youtube_parts.py` (pur : parsing, décalages = durées relevées par le lecteur, jamais devinées),
+  `POST /matches/{id}/youtube/parts` (formulaire dans `/codage`), `POST /api/matches/{id}/youtube/parts/{n}/duration`
+  (envoyé par le lecteur), page de codage qui enchaîne les parties (video_s global ; partie précédente jamais ouverte =
+  instant non enregistré), import CSV `partie` recalé sur les décalages YouTube connus.
+- [x] **P2-17** Liens « revoir à t » d'un match en plusieurs liens YouTube : `GET /matches/{id}/video/at?t=` redirige
+  vers la bonne partie au bon instant (`video_link_prefix`, rapport stats + page résultat) ; bloc `#youtubeParts` sur la
+  page résultat (début de chaque partie, ou « non calé »).
+- [ ] **P2-18** (piste) Analyse vidéo automatique d'un match en plusieurs liens YouTube : la capture d'onglet ne traite
+  qu'une vidéo ; piste = enchaîner les captures partie par partie avec le décalage connu (`youtube_parts.offsets`).
+- [ ] **P2-19** (piste) Page `/matches/{id}` (main.py) : n'affiche que le 1er lien YouTube ; lister les parties.
 - [x] **P2-16** Arrêts par gardienne : colonne facultative `gardienne` (ou goalkeeper/gardien) sur les tirs → tableau
   « Par gardienne » (`report.goalkeepers_table`, `#gardiennes`) ; absente = « non mesuré » (jamais zéro) ; refusée hors tir.
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes
   importées (et par des tests + `live-browser-capture-e2e.yml`) : pas supprimables sans aplatir la chaîne (gros chantier).
   `analysis_input_routes_v2.create_flexible_uploaded_match`/`create_flexible_url_analysis` masquées,
   `templates/analysis_result.html`, `browser_capture_v4.html`. Supprimer seulement après preuve d'absence d'usage.
-- [ ] **P3-3** Uploads : `main.save_video_upload` et `analysis_input_routes_v2._save_upload` (routes masquées)
+- [ ] **P3-3** (passage 5 : délégation jugée risquée — `UPLOAD_DIR`/`MAX_UPLOAD_*` propres à chaque module et
+  potentiellement patchés par les tests ; `analysis_match_routes.py:304` appelle aussi `core.save_video_upload`) Uploads : `main.save_video_upload` et `analysis_input_routes_v2._save_upload` (routes masquées)
   → déléguer à `premium_ingest_routes._save_upload` ou supprimer avec leurs routes.
 - [ ] **P3-2** `main.py` (1239 lignes) : routes historiques masquées à retirer progressivement.
 
@@ -199,3 +212,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Page de codage : champs « gardienne en jeu » A/B, reportés sur les tirs cadrés (vide = non mesuré).
 - Prochaines priorités : P2-15, puis P3-3/P3-1.
 
+### 2026-12-02 ~05:00–05:45 UTC (passage 5)
+- Faits : P2-15 (plusieurs liens YouTube par match, chronologie concaténée calée sur les durées du lecteur), P0-8
+  (nouvelle analyse depuis fichier(s) de stats sans vidéo), P2-17 (liens « revoir » vers la bonne partie YouTube +
+  liste des parties sur la page résultat), message d'erreur `partie` inconnue clarifié.
+- Tests : tests purs locaux 44 OK (+ `test_analytics_youtube_parts.py`) ; CI GitHub (v12-ci, suite complète) verte sur
+  chaque branche avant avance rapide de main ; test d'intégration app complète ajouté (`test_agent_import_pipeline`).
+- Lacunes découvertes : P2-18 (analyse auto multi-liens YouTube), P2-19 (page match multi-liens).
+- Avancement estimé : fichier unique ~91 % (vidéo OU stats seules) · multi-fichiers ~89 % · YouTube ~84 %.
+- Prochaines priorités : P2-19, P2-18 (étude), puis P3-1/P3-3.
