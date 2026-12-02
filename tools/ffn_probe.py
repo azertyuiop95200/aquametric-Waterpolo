@@ -1,29 +1,29 @@
-"""Diagnostic: fetch FFN / Leverade pages from a CI runner and save them for inspection."""
-import pathlib, sys, time, httpx
+"""Diagnostic: Leverade public API (powers waterpolo.ffnatation.fr)."""
+import json, sys, time, httpx
 
 UA = "Allenwise/1.0 (+water-polo statistics)"
+API = "https://api.leverade.com"
 URLS = [
-    "https://waterpolo.ffnatation.fr/en/tournament/1340059/summary",
+    f"{API}/tournaments/1340059",
+    f"{API}/matches?filter=tournament.id:1340059&page[size]=5",
+    f"{API}/tournaments/1340059/groups",
+    f"{API}/groups?filter=tournament.id:1340059",
+    f"{API}/groups/3705505",
+    f"{API}/groups/3705505/rounds",
+    f"{API}/rounds?filter=group.id:3705505",
+    f"{API}/matches/145313786",
+    f"{API}/matches/145313786?include=results,teams",
+    f"{API}/rounds/19751405/matches",
+    f"{API}/matches?filter=round.group.id:3705505&page[size]=3",
+    f"{API}/groups/3705505/standings",
     "https://waterpolo.ffnatation.fr/en/tournament/1340059/ranking",
-    "https://waterpolo.ffnatation.fr/tournament/1340059/ranking",
-    "https://waterpolo.ffnatation.fr/en/tournament/1340059/statistics",
-    "https://waterpolo.ffnatation.fr/en/tournament/1340059/calendar/3705505",
-    "https://waterpolo.ffnatation.fr/en/tournament/1340059/match/145313786/results",
-    "https://waterpolo.ffnatation.fr/tournament/1340059/match/145313786/results",
-    "https://waterpolo.ffnatation.fr/en/tournaments",
-    "https://waterpolo.ffnatation.fr/tournaments",
-    "https://api.leverade.com/tournaments/1340059",
-    "https://api.leverade.com/matches?filter=tournament.id:1340059&page[size]=5",
 ]
-out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "probe")
-out.mkdir(parents=True, exist_ok=True)
-with httpx.Client(timeout=20, follow_redirects=True, headers={"User-Agent": UA}) as c:
-    for i, url in enumerate(URLS):
-        time.sleep(1.5)
+with httpx.Client(timeout=20, follow_redirects=True, headers={"User-Agent": UA, "Accept": "application/vnd.api+json"}) as c:
+    for url in URLS:
+        time.sleep(1.0)
         try:
             r = c.get(url)
-            body = r.text
-            print(f"{r.status_code} {len(body):>8} {r.headers.get('content-type','')[:30]:30} {url}")
-            (out / f"{i:02d}.html").write_text(f"<!-- {url} {r.status_code} -->\n" + body)
+            print(f"=== {r.status_code} {url} retry-after={r.headers.get('retry-after')} rl={r.headers.get('x-ratelimit-remaining')}")
+            print(r.text[:1500].replace("\n", " "))
         except Exception as e:
-            print(f"ERR {e!r} {url}")
+            print(f"=== ERR {e!r} {url}")
