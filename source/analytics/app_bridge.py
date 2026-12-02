@@ -54,11 +54,11 @@ def validate_payload(payload):
     return text, parsed, errors, names
 
 
-def _clock_from_second(second):
+def _clock_from_second(second, period_s=480):
     s = max(0.0, float(second or 0))
-    periode = min(4, int(s // 480) + 1)
-    rem = 480 - (s - (periode - 1) * 480)
-    rem = max(0.0, min(480.0, rem))
+    periode = min(4, int(s // period_s) + 1)
+    rem = period_s - (s - (periode - 1) * period_s)
+    rem = max(0.0, min(float(period_s), rem))
     return periode, f'{int(rem // 60)}:{int(rem % 60):02d}'
 
 
@@ -76,7 +76,7 @@ def usable_period_bounds(periods):
     return out[:4] if len(out) >= 2 else []
 
 
-def _clock_from_bounds(second, bounds):
+def _clock_from_bounds(second, bounds, period_s=480):
     """Période = fenêtre vidéo détectée qui contient l'instant (ou la plus proche avant lui) ;
     chrono réparti proportionnellement dans la fenêtre (ordre conservé, valeur approximative)."""
     s = max(0.0, float(second or 0))
@@ -86,17 +86,18 @@ def _clock_from_bounds(second, bounds):
             index = i
     start, end = bounds[index]
     frac = min(1.0, max(0.0, (s - start) / (end - start)))
-    rem = 480.0 * (1 - frac)
+    rem = float(period_s) * (1 - frac)
     return index + 1, f'{int(rem // 60)}:{int(rem % 60):02d}'
 
 
-def app_events_to_rows(events, period_bounds=None):
+def app_events_to_rows(events, period_bounds=None, period_s=480):
     """Événements vérifiés de l'appli -> lignes du moteur. Équipe A = perspective 'for'.
 
     Le temps vidéo est converti en période/chrono par tranches de 8 min : c'est une
     approximation signalée dans le rapport (le chrono réel s'arrête à chaque coup de sifflet).
     ``period_bounds`` (voir ``usable_period_bounds``) : fenêtres vidéo des périodes détectées au tableau ;
     la période vient alors de ces fenêtres plutôt que du découpage fixe de 8 min.
+    ``period_s`` : durée d'une période (jeunes 4 x 7 / 4 x 6), chrono jamais au-delà.
     """
     rows = []
     for e in events:
@@ -112,8 +113,8 @@ def app_events_to_rows(events, period_bounds=None):
         player = getattr(e, 'player', None)
         cap = getattr(player, 'cap_number', None) if player is not None else None
         joueur = str(cap) if cap is not None else (getattr(player, 'name', '') if player is not None and rel == 'same' else '')
-        periode, chrono = (_clock_from_bounds(getattr(e, 'second', 0), period_bounds) if period_bounds
-                           else _clock_from_second(getattr(e, 'second', 0)))
+        periode, chrono = (_clock_from_bounds(getattr(e, 'second', 0), period_bounds, period_s) if period_bounds
+                           else _clock_from_second(getattr(e, 'second', 0), period_s))
         phase = getattr(ctx, 'phase_tag', 'auto') if ctx else 'auto'
         rows.append(dict(periode=periode, chrono=chrono, equipe=team, joueur=joueur if rel == 'same' else '',
                          type=typ, issue=issue, situation=PHASE_MAP.get(phase, 'jeu_place') if typ == 'tir' else '',

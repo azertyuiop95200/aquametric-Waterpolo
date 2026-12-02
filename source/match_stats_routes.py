@@ -267,10 +267,11 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
     else:
         from services.event_evidence import verified_events
         bounds = _detected_period_bounds(db, match)
-        rows = app_events_to_rows(verified_events(match.events), period_bounds=bounds)
+        rows = app_events_to_rows(verified_events(match.events), period_bounds=bounds,
+                                  period_s=_period_settings(db, match.id)[0])
         text, category = rows_to_csv(rows), _default_category(match, None)
         timing = (f"périodes reprises des {len(bounds)} fenêtres détectées au tableau (candidates), chrono approximé"
-                  if bounds else "chronologie approximée par tranches de 8 min de vidéo")
+                  if bounds else "chronologie approximée par tranches de vidéo de la durée d'une période")
         banner = ("Aucun codage statistique pour ce match : rapport construit à partir des événements vérifiés "
                   f"de l'appli ({timing}, sans position des tirs). "
                   "Ouvrez « Coder le match » pour un rapport complet.")

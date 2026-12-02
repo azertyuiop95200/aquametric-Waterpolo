@@ -52,3 +52,15 @@ def test_parse_period_length():
 def test_report_timeline_uses_real_period_bounds():
     html, errors = generate_report(CSV, period_s=420)
     assert not errors and 'P2' in html
+
+
+def test_verified_events_fallback_never_exceeds_period_length():
+    from types import SimpleNamespace as N
+    from analytics.app_bridge import app_events_to_rows
+    goal = N(event_type='goal', second=430.0, context_meta=None, player=None, note='')
+    rows = app_events_to_rows([goal], period_s=420)
+    assert rows[0]['periode'] == 2 and rows[0]['chrono'] == '6:50'
+    rows = app_events_to_rows([goal], period_bounds=[(0, 100), (200, 300)], period_s=420)
+    assert rows[0]['periode'] == 2 and rows[0]['chrono'] == '0:00'
+    mid = N(event_type='goal', second=250.0, context_meta=None, player=None, note='')
+    assert app_events_to_rows([mid], period_bounds=[(0, 100), (200, 300)], period_s=420)[0]['chrono'] == '3:30'
