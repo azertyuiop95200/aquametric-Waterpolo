@@ -72,6 +72,7 @@ RUN_SYNC = os.getenv("TRACKING3D_SYNC", "0") == "1"
 
 class Tracking3DJob(Base):
     __tablename__ = "tracking3d_jobs"
+    __table_args__ = {"extend_existing": True}
     id: Mapped[int] = mapped_column(primary_key=True)
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     token: Mapped[str] = mapped_column(String(40), unique=True, index=True)
@@ -99,6 +100,7 @@ class Tracking3DJob(Base):
 
 class Tracking3DGeminiRun(Base):
     __tablename__ = "tracking3d_gemini_runs"
+    __table_args__ = {"extend_existing": True}
     id: Mapped[int] = mapped_column(primary_key=True)
     job_id: Mapped[int] = mapped_column(ForeignKey("tracking3d_jobs.id"), unique=True, index=True)
     status: Mapped[str] = mapped_column(String(30), default="queued")   # queued/running/complete/partial/failed/not_configured
@@ -108,21 +110,35 @@ class Tracking3DGeminiRun(Base):
     updated_at: Mapped[float] = mapped_column(Float, default=0.0)
 
 
+_SCHEMA_READY = {"done": False}
+
+
 def _ensure_schema(bind):
-    """Crée les tables et ajoute les colonnes apparues après une première version (sans Alembic)."""
-    Tracking3DJob.__table__.create(bind, checkfirst=True)
-    Tracking3DGeminiRun.__table__.create(bind, checkfirst=True)
-    have = {c["name"] for c in inspect(bind).get_columns("tracking3d_jobs")}
-    extra = {"mode": "VARCHAR(20) DEFAULT 'tracking'", "youtube_url": "VARCHAR(200) DEFAULT ''",
-             "yt_start_s": "FLOAT DEFAULT 0", "yt_end_s": "FLOAT DEFAULT 0", "offset_s": "FLOAT",
-             "team_a_name": "VARCHAR(40) DEFAULT 'Blancs'", "team_b_name": "VARCHAR(40) DEFAULT 'Bleus'"}
-    with bind.begin() as conn:
-        for name, ddl in extra.items():
-            if name not in have:
-                conn.execute(text(f"ALTER TABLE tracking3d_jobs ADD COLUMN {name} {ddl}"))
+    """Tables créées par Base.metadata.create_all de main.py (modèles déclarés sur Base).
+    Ici, au premier appel seulement : création si absente et ajout des colonnes apparues
+    après une première version (sans Alembic). Jamais à l'import : la table « users »
+    peut ne pas encore exister sur une base neuve."""
+    if _SCHEMA_READY["done"]:
+        return
+    try:
+        Tracking3DJob.__table__.create(bind, checkfirst=True)
+        Tracking3DGeminiRun.__table__.create(bind, checkfirst=True)
+        have = {c["name"] for c in inspect(bind).get_columns("tracking3d_jobs")}
+        extra = {"mode": "VARCHAR(20) DEFAULT 'tracking'", "youtube_url": "VARCHAR(200) DEFAULT ''",
+                 "yt_start_s": "FLOAT DEFAULT 0", "yt_end_s": "FLOAT DEFAULT 0", "offset_s": "FLOAT",
+                 "team_a_name": "VARCHAR(40) DEFAULT 'Blancs'", "team_b_name": "VARCHAR(40) DEFAULT 'Bleus'"}
+        with bind.begin() as conn:
+            for name, ddl in extra.items():
+                if name not in have:
+                    conn.execute(text(f"ALTER TABLE tracking3d_jobs ADD COLUMN {name} {ddl}"))
+        _SCHEMA_READY["done"] = True
+    except Exception as exc:  # ne jamais bloquer les autres pages
+        print(f"[tracking3d] schéma non vérifié : {exc}")
 
 
-_ensure_schema(engine)
+def _schema(db: Session = Depends(_schema)):
+    _ensure_schema(db.get_bind())
+    return db
 
 
 # ------------------------------------------------------------------ helpers
@@ -265,7 +281,7 @@ def _clean_name(value, default):
 
 # ------------------------------------------------------------------ pages
 @router.get("/tracking-3d", response_class=HTMLResponse)
-def tracking_home(request: Request, db: Session = Depends(get_db)):
+def tracking_home(request: Request, db: Session = Depends(_schema)):
     user = _optional_user(request, db)
     jobs = []
     if user:
@@ -278,7 +294,7 @@ def tracking_home(request: Request, db: Session = Depends(get_db)):
 
 
 @router.get("/tracking-3d/demo", response_class=HTMLResponse)
-def tracking_demo(request: Request, db: Session = Depends(get_db)):
+def tracking_demo(request: Request, db: Session = Depends(_schema)):
     user = _optional_user(request, db)
     scene = BASE_DIR / "static" / "tracking3d" / "demo_scene3d.json"
     data = json.loads(scene.read_text(encoding="utf-8"))
@@ -294,7 +310,7 @@ def tracking_demo(request: Request, db: Session = Depends(get_db)):
 async def tracking_new(request: Request, mode: str = Form("tracking"), title: str = Form(""),
                        youtube_url: str = Form(""), yt_start: str = Form(""), yt_end: str = Form(""),
                        offset: str = Form(""), team_a_name: str = Form("Blancs"), team_b_name: str = Form("Bleus"),
-                       video: UploadFile | None = File(None), db: Session = Depends(get_db)):
+                       video: UploadFile | None = File(None), db: Session = Depends(_schema)):
     user = _user(request, db)
     from tracking3d.youtube import YouTubeLinkError, normalize_youtube_url, parse_clock
     if mode not in MODES:
@@ -344,14 +360,14 @@ async def tracking_new(request: Request, mode: str = Form("tracking"), title: st
 
 @router.post("/tracking-3d/upload")
 async def tracking_upload(request: Request, video: UploadFile = File(...), title: str = Form(""),
-                          db: Session = Depends(get_db)):
+                          db: Session = Depends(_schema)):
     """Compatibilité : chemin « fichier · Tracking 3D » seul."""
     return await tracking_new(request, mode="tracking", title=title, youtube_url="", yt_start="", yt_end="",
                               offset="", team_a_name="Blancs", team_b_name="Bleus", video=video, db=db)
 
 
 @router.get("/tracking-3d/jobs/{job_id}/calibrate", response_class=HTMLResponse)
-def tracking_calibrate_page(job_id: int, request: Request, db: Session = Depends(get_db)):
+def tracking_calibrate_page(job_id: int, request: Request, db: Session = Depends(_schema)):
     user = _user(request, db)
     job = _job(db, user, job_id)
     if job.mode == "youtube":
@@ -375,7 +391,7 @@ class CalibPayload(BaseModel):
 
 
 @router.post("/tracking-3d/jobs/{job_id}/calibration")
-def tracking_calibration(job_id: int, payload: CalibPayload, request: Request, db: Session = Depends(get_db)):
+def tracking_calibration(job_id: int, payload: CalibPayload, request: Request, db: Session = Depends(_schema)):
     user = _user(request, db)
     job = _job(db, user, job_id)
     if job.mode == "youtube":
@@ -417,7 +433,7 @@ class StartPayload(BaseModel):
 
 
 @router.post("/tracking-3d/jobs/{job_id}/start")
-def tracking_start(job_id: int, payload: StartPayload, request: Request, db: Session = Depends(get_db)):
+def tracking_start(job_id: int, payload: StartPayload, request: Request, db: Session = Depends(_schema)):
     user = _user(request, db)
     job = _job(db, user, job_id)
     if job.mode == "youtube":
@@ -450,14 +466,14 @@ def tracking_start(job_id: int, payload: StartPayload, request: Request, db: Ses
 
 
 @router.get("/tracking-3d/jobs/{job_id}/status")
-def tracking_status(job_id: int, request: Request, db: Session = Depends(get_db)):
+def tracking_status(job_id: int, request: Request, db: Session = Depends(_schema)):
     user = _user(request, db)
     job = _job(db, user, job_id)
     return _job_dict(job, _gemini_run(db, job))
 
 
 @router.post("/tracking-3d/jobs/{job_id}/gemini/resume")
-def tracking_gemini_resume(job_id: int, request: Request, db: Session = Depends(get_db)):
+def tracking_gemini_resume(job_id: int, request: Request, db: Session = Depends(_schema)):
     """Reprend uniquement les séquences Gemini manquantes ou en échec (aucune action en double)."""
     user = _user(request, db)
     job = _job(db, user, job_id)
@@ -474,7 +490,7 @@ def tracking_gemini_resume(job_id: int, request: Request, db: Session = Depends(
 
 
 @router.post("/tracking-3d/jobs/{job_id}/offset")
-def tracking_offset(job_id: int, request: Request, offset: str = Form(""), db: Session = Depends(get_db)):
+def tracking_offset(job_id: int, request: Request, offset: str = Form(""), db: Session = Depends(_schema)):
     """Décalage entre les chronologies : t_youtube = t_fichier + décalage. Vide = estimation automatique."""
     from tracking3d.youtube import parse_clock
     user = _user(request, db)
@@ -499,7 +515,7 @@ def _fusion_for(job, run):
 
 
 @router.get("/tracking-3d/jobs/{job_id}", response_class=HTMLResponse)
-def tracking_result(job_id: int, request: Request, db: Session = Depends(get_db)):
+def tracking_result(job_id: int, request: Request, db: Session = Depends(_schema)):
     user = _user(request, db)
     job = _job(db, user, job_id)
     run = _gemini_run(db, job)
@@ -533,7 +549,7 @@ FUSION_COLUMNS = ["t_fichier", "t_youtube", "type", "equipe", "acteur", "acteur_
 
 
 @router.get("/tracking-3d/jobs/{job_id}/fusion.csv")
-def tracking_fusion_csv(job_id: int, request: Request, db: Session = Depends(get_db)):
+def tracking_fusion_csv(job_id: int, request: Request, db: Session = Depends(_schema)):
     user = _user(request, db)
     job = _job(db, user, job_id)
     fusion = _fusion_for(job, _gemini_run(db, job))
@@ -547,14 +563,14 @@ def tracking_fusion_csv(job_id: int, request: Request, db: Session = Depends(get
 
 
 @router.get("/tracking-3d/jobs/{job_id}/fusion.json")
-def tracking_fusion_json(job_id: int, request: Request, db: Session = Depends(get_db)):
+def tracking_fusion_json(job_id: int, request: Request, db: Session = Depends(_schema)):
     user = _user(request, db)
     job = _job(db, user, job_id)
     return _fusion_for(job, _gemini_run(db, job))
 
 
 @router.get("/tracking-3d/jobs/{job_id}/files/{name}")
-def tracking_file(job_id: int, name: str, request: Request, db: Session = Depends(get_db)):
+def tracking_file(job_id: int, name: str, request: Request, db: Session = Depends(_schema)):
     user = _user(request, db)
     job = _job(db, user, job_id)
     if name not in RESULT_FILES:
@@ -566,7 +582,7 @@ def tracking_file(job_id: int, name: str, request: Request, db: Session = Depend
 
 
 @router.post("/tracking-3d/jobs/{job_id}/delete")
-def tracking_delete(job_id: int, request: Request, db: Session = Depends(get_db)):
+def tracking_delete(job_id: int, request: Request, db: Session = Depends(_schema)):
     user = _user(request, db)
     job = _job(db, user, job_id)
     run = _gemini_run(db, job)
