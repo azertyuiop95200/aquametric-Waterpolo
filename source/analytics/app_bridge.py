@@ -122,7 +122,7 @@ def _file_rows(text):
     return out
 
 
-def merge_csv_files(files):
+def merge_csv_files(files, conflicts=None):
     """Fusionne un ou plusieurs CSV d'événements (ex. un fichier par période).
 
     ``files`` : liste de (nom, contenu bytes|str). Renvoie (texte CSV des seules lignes valides,
@@ -130,12 +130,16 @@ def merge_csv_files(files):
     Une ligne invalide n'est jamais comptée : elle est rejetée et signalée. Une ligne strictement
     identique déjà présente dans un AUTRE fichier (même période, chrono, équipe, joueur, type,
     issue…) est comptée une seule fois, pour qu'un recouvrement entre exports ne double pas les stats.
+    Si ``conflicts`` (liste) est fourni, il reçoit les recouvrements partiels entre fichiers : même
+    période, chrono, équipe et type mais joueur/issue/situation différents. Ces lignes sont conservées
+    (rien n'est inventé ni supprimé) mais signalées comme « à vérifier ».
     """
     if not files:
         raise ValueError('Aucun fichier CSV fourni.')
     if len(files) > MAX_IMPORT_FILES:
         raise ValueError(f'Trop de fichiers (max {MAX_IMPORT_FILES}).')
     kept, errors, seen, duplicates = [], [], set(), 0
+    slots = {}  # (periode, chrono, equipe, type) -> fichier de la 1re occurrence
     for name, raw in files:
         label = str(name or 'fichier')[:80]
         if raw is None or len(raw) > MAX_IMPORT_BYTES:
@@ -158,6 +162,13 @@ def merge_csv_files(files):
                 duplicates += 1
                 continue
             file_keys.add(key)
+            e = parsed_row[0]
+            slot = (e['periode'], e['chrono'], e['equipe'], e['type'])
+            first = slots.setdefault(slot, label)
+            if first != label and conflicts is not None:
+                conflicts.append(f"{label}, ligne {n} : même instant que {first} (P{e['periode']} "
+                                 f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}, {e['type']} {e['equipe']}) "
+                                 f"mais détails différents — à vérifier")
             kept.append(row)
             if len(kept) > MAX_EVENTS:
                 raise ValueError(f"Trop d'événements (max {MAX_EVENTS}).")

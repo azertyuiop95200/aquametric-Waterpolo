@@ -146,12 +146,17 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
     if isinstance(summary, dict):
         lines = "".join(f"<li>{escape(str(e))}</li>" for e in (summary.get("errors") or [])[:20])
         more = summary.get("error_count", 0) - min(20, len(summary.get("errors") or []))
+        conflict_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("conflicts") or [])[:20])
+        conflict_html = (f'<p><b>{int(summary.get("conflict_count", 0))} recouvrement(s) entre fichiers à vérifier</b> '
+                         f'(même instant et même action, détails différents ; les deux lignes sont conservées) :</p>'
+                         f'<ul>{conflict_lines}</ul>') if conflict_lines else ''
         import_html = (f'<div role="status" style="font:14px system-ui;margin:10px 28px;padding:10px 14px;border-radius:10px;'
                        f'border:1px solid #f59e0b;background:rgba(245,158,11,.08)"><b>Import :</b> '
                        f'{int(summary.get("files", 0))} fichier(s), {int(summary.get("kept", 0))} événement(s) retenu(s), '
                        f'{int(summary.get("error_count", 0))} ligne(s) ou fichier(s) rejeté(s), '
                        f'{int(summary.get("duplicates", 0))} doublon(s) entre fichiers ignoré(s).'
-                       f'{"<ul>" + lines + "</ul>" if lines else ""}{f"<p>… et {more} autre(s).</p>" if more > 0 else ""}</div>')
+                       f'{"<ul>" + lines + "</ul>" if lines else ""}{f"<p>… et {more} autre(s).</p>" if more > 0 else ""}'
+                       f'{conflict_html}</div>')
     else:
         import_html = ""
     nav = (f'<div style="font:14px system-ui;padding:10px 28px;display:flex;gap:16px;flex-wrap:wrap">'
@@ -202,8 +207,9 @@ async def coding_import(
     coding = _coding(db, match.id)
     if mode == "ajouter" and coding and coding.csv_text:
         sources.insert(0, ("codage existant", coding.csv_text))
+    conflicts: list[str] = []
     try:
-        text, parsed, errors, duplicates = merge_csv_files(sources)
+        text, parsed, errors, duplicates = merge_csv_files(sources, conflicts=conflicts)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
     if not parsed:
@@ -223,8 +229,10 @@ async def coding_import(
     coding.updated_at = datetime.now(timezone.utc)
     db.commit()
     request.session["stats_import"] = {"files": len(uploads), "kept": len(parsed), "duplicates": duplicates,
-                                       "error_count": len(errors), "errors": [e[:160] for e in errors[:20]]}
+                                       "error_count": len(errors), "errors": [e[:160] for e in errors[:20]],
+                                       "conflict_count": len(conflicts), "conflicts": [c[:200] for c in conflicts[:20]]}
     if "application/json" in (request.headers.get("accept") or ""):
         return {"ok": True, "evenements": len(parsed), "doublons": duplicates, "erreurs": errors[:50],
+                "conflits": conflicts[:50],
                 "revision": coding.revision}
     return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)

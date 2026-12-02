@@ -298,3 +298,15 @@ def test_import_route_validation_and_ownership(client):
     assert client.post("/matches/2/codage/import", files=ok).status_code == 404
     page = client.get("/matches/1/codage")
     assert 'action="/matches/1/codage/import"' in page.text and 'multiple' in page.text
+
+
+def test_import_reports_partial_overlaps_between_files(client):
+    a = "periode,chrono,equipe,joueur,type,issue\n1,07:00,A,4,tir,but\n"
+    b = "periode,chrono,equipe,joueur,type,issue\n1,07:00,A,9,tir,but\n"
+    files = [("files", ("a.csv", a.encode(), "text/csv")), ("files", ("b.csv", b.encode(), "text/csv"))]
+    r = client.post("/matches/1/codage/import", files=files, data={"mode": "remplacer"},
+                    headers={"accept": "application/json"})
+    assert r.status_code == 200 and r.json()["evenements"] == 2 and len(r.json()["conflits"]) == 1
+    r = client.post("/matches/1/codage/import", files=files, data={"mode": "remplacer"}, follow_redirects=False)
+    rep = client.get(r.headers["location"]).text
+    assert "1 recouvrement(s) entre fichiers à vérifier" in rep and "b.csv, ligne 2" in rep

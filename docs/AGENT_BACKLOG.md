@@ -85,8 +85,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P2 — exhaustivité
 
-- [~] **P2-1** Fusion multi-fichiers de stats : doublons exacts normalisés déjà ignorés (`merge_csv_files`). Reste :
-  signaler les recouvrements partiels (même période/chrono/type/équipe mais joueur ou issue différents) comme conflits à vérifier.
+- [x] **P2-1** Fusion multi-fichiers de stats : doublons exacts normalisés ignorés ; recouvrements partiels entre fichiers
+  (même période/chrono/équipe/type, détails différents) conservés et listés « à vérifier » (`merge_csv_files(conflicts=)`,
+  bandeau d'import de `/statistiques`, clé JSON `conflits`).
 - [x] **P2-2** Rapport principal : résumé du codage (score codé, tirs, périodes) + couverture des 12 familles
   (`analytics/app_bridge.coding_summary`, `analysis_result_clean_v2._stats_summary`, bloc `#codingSummary`).
 
