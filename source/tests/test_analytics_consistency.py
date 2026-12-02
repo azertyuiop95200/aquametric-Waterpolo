@@ -138,3 +138,13 @@ def test_powerplay_shot_without_recent_opponent_exclusion_is_flagged():
     assert any("Nice : 1 tir(s) « en supériorité » sans exclusion" in m and 'P2 05:00' in m for m in msgs)
     only_ok = _rows('1,7:00,B,4,exclusion,,,,,,,\n1,6:45,A,6,tir,but,superiorite,,,,,\n')
     assert not any('sans exclusion adverse' in m for m in checks(only_ok))
+
+
+def test_action_by_player_not_on_water_is_flagged_only_when_lineups_are_coded():
+    lineup = '1,8:00,A,5,entree,,,,,,,\n1,8:00,A,6,entree,,,,,,,\n'
+    rows = _rows(lineup + '1,7:00,A,5,tir,but,,,,,,\n1,6:00,A,5,sortie,,,,,,,\n1,6:00,A,9,entree,,,,,,,\n'
+                 '1,5:00,A,9,tir,arret,,,,,,\n1,4:00,A,5,tir,hors_cadre,,,,,,\n1,3:00,A,11,perte,,,,,,,\n')
+    msgs = [m for m in checks(rows, names={'A': 'Nice', 'B': 'Lille'}) if "n'est pas en jeu" in m]
+    assert len(msgs) == 1 and 'Nice : 2 action(s)' in msgs[0] and 'P1 04:00' in msgs[0] and '#5' in msgs[0]
+    # Sans entrées/sorties codées pour l'équipe : rien à signaler (on ne sait pas qui est en jeu).
+    assert not [m for m in checks(_rows('1,7:00,A,5,tir,but,,,,,,\n')) if "n'est pas en jeu" in m]

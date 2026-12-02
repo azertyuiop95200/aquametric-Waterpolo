@@ -160,6 +160,26 @@ def checks(events, pool=None, names=None):
         if orphan:
             issues.append(f"{names[team]} : {len(orphan)} sortie(s) sans entrée préalable (1re : {_clock(orphan[0])}, "
                           f"#{orphan[0]['joueur']}) — entrée non codée ; temps de jeu de cette joueuse non compté.")
+    # 4i. Quand les entrées/sorties d'une équipe sont codées : action d'une joueuse qui n'est pas en jeu à cet instant
+    #     (sortie, ou jamais entrée) -> numéro, équipe ou entrée/sortie à vérifier ; temps de jeu et +/- faussés.
+    for team in ('A', 'B'):
+        if not any(e['equipe'] == team and e['type'] == 'entree' and e['joueur'] for e in events):
+            continue
+        entries_at = {(e['joueur'], e['t']) for e in events if e['equipe'] == team and e['type'] == 'entree' and e['joueur']}
+        on, benched = set(), []
+        for e in events:
+            if e['equipe'] != team or not e['joueur']:
+                continue
+            if e['type'] == 'entree':
+                on.add(e['joueur'])
+            elif e['type'] == 'sortie':
+                on.discard(e['joueur'])
+            elif e['type'] != 'temps_mort' and e['joueur'] not in on and (e['joueur'], e['t']) not in entries_at:
+                benched.append(e)
+        if benched:
+            issues.append(f"{names[team]} : {len(benched)} action(s) codée(s) pour une joueuse qui n'est pas en jeu d'après "
+                          f"les entrées/sorties (1re : {_clock(benched[0])}, #{benched[0]['joueur']}, {benched[0]['type']}) — "
+                          f"numéro, équipe ou entrée/sortie à vérifier ; temps de jeu et +/- faussés.")
     # 5. Tirs localisés hors du bassin.
     if pool is not None:
         out = [e for e in events if e['type'] == 'tir' and e['x'] is not None and e['y'] is not None
