@@ -422,12 +422,14 @@ def test_video_links_open_the_right_youtube_part(client):
     assert client.get("/matches/1/video/at?t=12", follow_redirects=False).headers["location"] == "/matches/1#t=12.0"
     links = "https://youtu.be/AAAAAAAAAAA\nhttps://youtu.be/BBBBBBBBBBB\n"
     client.post("/matches/3/youtube/parts", data={"links": links})
-    assert client.get("/matches/3/video/at?t=30", follow_redirects=False).status_code == 404   # partie 2 non calée
+    # Durée de la partie 1 inconnue : t est pris dans la partie 1 (aucune partie suivante n'est devinée).
+    assert client.get("/matches/3/video/at?t=30", follow_redirects=False).headers["location"] == "https://youtu.be/AAAAAAAAAAA?t=30s"
     client.post("/api/matches/3/youtube/parts/1/duration", json={"duration_s": 600})
     r = client.get("/matches/3/video/at?t=650", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "https://youtu.be/BBBBBBBBBBB?t=50s"
     r = client.get("/matches/3/video/at?t=10", follow_redirects=False)
     assert r.headers["location"] == "https://youtu.be/AAAAAAAAAAA?t=10s"
+    assert client.get("/matches/3/video/at?t=5000", follow_redirects=False).status_code == 404   # au-delà des parties calées
     assert client.get("/matches/2/video/at?t=1").status_code == 404
     body = {"events": [{"periode": 1, "chrono": "7:00", "equipe": "A", "joueur": "4", "type": "tir", "issue": "but",
                         "video_s": "650"}], "equipes": ["Granville", "Nice"], "revision": 0}
