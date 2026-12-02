@@ -159,7 +159,8 @@ def insights(S, spatial=None):
     for T, X, O in (('A', A, B), ('B', B, A)):
         n = X['nom']
         if X['sup_occasions']:
-            out.append(f"<b>{E(n)}</b> convertit {X['sup_buts']}/{X['sup_occasions']} supériorités ({p0(X['sup_pct'])}) — repère : ≈ 38 % en moyenne dans un championnat élite.")
+            vs = (f" ; adversaire : {O['sup_buts']}/{O['sup_occasions']} ({p0(O['sup_pct'])})" if O['sup_occasions'] else '')
+            out.append(f"<b>{E(n)}</b> convertit {X['sup_buts']}/{X['sup_occasions']} supériorités ({p0(X['sup_pct'])}){vs}.")
         z = X['par_zone']
         if z and X['buts']:
             close = sum(v['buts'] for k, v in z.items() if k.startswith(('0-2', '2-5')))
