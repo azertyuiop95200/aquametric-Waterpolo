@@ -11,7 +11,7 @@ from services.local_clip_scan import scan_clip
 from services.vision_scan_evidence import save_scan,report,export_scans,source_binding
 
 MODES=("baseline","head_flow")
-POLICY="bounded-local-scan-r7-v2"
+POLICY="bounded-local-scan-r7-v3-pts"
 
 def fingerprint(path):
     path=Path(path);before=path.stat()
@@ -43,7 +43,7 @@ def run(db,match,path,*,window_count=4,frame_count=25,budget_s=35):
     existing={}
     for row in export_scans(db,match,report(db,match)):
         r=row["result"]
-        if row["segment_id"] is None and r.get("source_sha256_at_creation")==sha and r.get("batch_policy")==POLICY and r.get("scan_status")=="completed" and (r.get("source_file_size"),r.get("source_file_mtime_ns"))==stat:
+        if row["segment_id"] is None and r.get("source_sha256_at_creation")==sha and r.get("batch_policy")==POLICY and r.get("scan_status")=="completed" and r.get("window_pts_validated") is True and r.get("time_basis")=="ffmpeg_decoded_frame_pts" and (r.get("source_file_size"),r.get("source_file_mtime_ns"))==stat:
             existing[(r.get("first_frame"),r.get("end_frame_exclusive"),r.get("tracking_mode"))]=row
     ids=[];failed=[];reused=0;sampled=set();completed=set()
     for start,n in windows:
@@ -60,6 +60,8 @@ def run(db,match,path,*,window_count=4,frame_count=25,budget_s=35):
                     r=scan_clip(path,start,n,tracking_mode=mode)
                     if r.get("source_sha256_at_creation")!=sha or r.get("source_frame_count_reported")!=total:
                         raise ValueError("Source modifiée.")
+                    if r.get("window_pts_validated") is not True or r.get("time_basis")!="ffmpeg_decoded_frame_pts":
+                        raise ValueError("PTS de fenêtre non validés.")
                     r.update(batch_policy=POLICY,scan_status="completed")
                     ident=save_scan(db,match,None,"tracklets",r,path).id
                 ids.append(ident);completed.add((start,start+n))
