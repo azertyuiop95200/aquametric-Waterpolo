@@ -166,11 +166,12 @@ def compute(events, pool=None, team_names=None):
         excl_committed = [e for e in events if e['type'] == 'exclusion' and e['equipe'] == T]
         # Supériorité : possessions codées si présentes, sinon exclusions adverses
         mu_poss = [e for e in poss if e['situation'] == 'superiorite']
-        mu_opps = len(mu_poss) or len(excl_against_opp)
         mu_goals = sum(e['issue'] == 'but' for e in ts if e['situation'] == 'superiorite')
+        # Chaque but marqué en supériorité suppose au moins une occasion (sinon > 100 % ou défense négative).
+        mu_opps = max(len(mu_poss) or len(excl_against_opp), mu_goals)
         md_poss = [e for e in allposs if e['equipe'] == O and e['situation'] == 'superiorite']
-        md_opps = len(md_poss) or len(excl_committed)
         md_conc = sum(e['issue'] == 'but' for e in shots if e['equipe'] == O and e['situation'] == 'superiorite')
+        md_opps = max(len(md_poss) or len(excl_committed), md_conc)
         ca = [e for e in poss if e['situation'] == 'contre_attaque']
         cnt = Counter(e['type'] for e in events if e['equipe'] == T)
         saves = sum(e['issue'] == 'arret' for e in shots if e['equipe'] == O)

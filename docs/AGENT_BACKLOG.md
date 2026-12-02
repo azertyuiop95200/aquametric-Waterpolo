@@ -96,6 +96,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-3** `upload_analysis_background` ne met pas à jour `match.status` (l'API statut premium reste
   sur `analysis_queued`).
 
+- [x] **P1-8** Supériorité/infériorité : occasions = max(possessions ou exclusions codées, buts marqués en supériorité)
+  (`analytics/events.compute`) ; avant, des buts en supériorité sans exclusion codée donnaient > 100 % ou une défense négative.
+
 ### P2 — exhaustivité
 
 - [x] **P2-1** Fusion multi-fichiers de stats : doublons exacts normalisés ignorés ; recouvrements partiels entre fichiers
