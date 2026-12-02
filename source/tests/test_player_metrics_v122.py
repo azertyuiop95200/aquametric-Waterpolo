@@ -69,8 +69,11 @@ def test_v122_player_matrix_assets_and_endpoint_are_wired():
 
 
 def test_ingest_generates_dense_media_and_board_audit_is_strict():
+    # L'import premium délègue au workflow vidéo unique (AnalysisJob) : la densité des extraits y est fixée.
     ingest = (ROOT / "premium_ingest_routes.py").read_text(encoding="utf-8")
-    assert "max_targets=72, max_clips=48, max_image_targets=72, triple_frames=48" in ingest
+    assert "upload_analysis_background" in ingest
+    workflow = (ROOT / "video_action_routes.py").read_text(encoding="utf-8")
+    assert "max_targets=72, max_clips=48, max_image_targets=72, triple_frames=48" in workflow
     audit = (ROOT / "static" / "tactical-board-audit.js").read_text(encoding="utf-8")
     assert "data.personnelValid" not in audit
     assert "svg.dataset.personnelValid" in audit

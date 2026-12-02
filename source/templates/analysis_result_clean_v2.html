@@ -25,6 +25,28 @@
     </div>
   </section>
 
+  <section class="report-card" id="fullStatistics">
+    <h2>Statistiques complètes du match</h2>
+    <p>Le rapport statistique (buts, tirs par zone et situation, supériorités, possessions, gardiennes, passes, fautes, joueuses, 12 familles avec leur couverture) se construit à partir du codage du match ou de fichiers de stats importés. Sans codage, il reprend uniquement les événements vérifiés ci-dessous.</p>
+    <div class="actions">
+      <a class="btn" href="/matches/{{match.id}}/statistiques">Rapport statistique</a>
+      <a class="btn secondary" href="/matches/{{match.id}}/codage">Coder le match</a>
+      <a class="btn secondary" href="/matches/{{match.id}}/statistiques.csv">Exporter le CSV</a>
+    </div>
+    <form method="post" action="/matches/{{match.id}}/codage/import" enctype="multipart/form-data" class="actions" style="margin-top:12px;align-items:center">
+      <label>Fichiers de stats (CSV, un ou plusieurs) <input type="file" name="files" accept=".csv,.txt,text/csv" multiple required></label>
+      <select name="mode" aria-label="Mode d’import"><option value="remplacer">Remplacer le codage</option><option value="ajouter">Ajouter au codage</option></select>
+      <button class="btn secondary" type="submit">Importer</button>
+    </form>
+    <p class="evidence-note">Lignes invalides rejetées et listées ; doublons exacts entre fichiers comptés une seule fois.</p>
+    {% if match.video_source == "upload" and match.video_path and not capture_progress.active %}
+    <form method="post" action="/matches/{{match.id}}/analysis/start" class="actions" style="margin-top:12px">
+      <input type="hidden" name="include_audio" value="1">
+      <button class="btn secondary" type="submit">Lancer / relancer l’analyse de la vidéo importée</button>
+    </form>
+    {% endif %}
+  </section>
+
   {% if match.status in ["browser_capture_running","browser_capture_finalizing"] %}
   <section class="report-card status-live" id="finalizationLiveState">
     <h2>Rapport en cours de publication</h2>

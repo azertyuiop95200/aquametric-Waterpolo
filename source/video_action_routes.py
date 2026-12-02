@@ -59,6 +59,7 @@ def upload_analysis_background(match_id, job_id, include_audio):
         if not match or not job:
             return
         job.status, job.message = "running", "Lecture vidéo, score et reconnaissance des actions en cours."
+        match.status = "analysis_running"
         db.commit()
         try:
             run_complete_analysis(db, match, UPLOAD_DIR, EVIDENCE_DIR, include_audio=include_audio)
@@ -67,9 +68,12 @@ def upload_analysis_background(match_id, job_id, include_audio):
             materialize_deep_sequence_pack(db, match, UPLOAD_DIR, EVIDENCE_DIR,
                                            max_targets=72, max_clips=48, max_image_targets=72, triple_frames=48)
             job.status, job.progress, job.message = "complete", 100, "Traitement terminé ; le rapport indique la couverture et les mesures disponibles."
-        except Exception:
+            match.status = "analysis_ready"
+        except Exception as exc:
             db.rollback()
             job.status, job.message = "failed", "Le traitement s’est interrompu. Consulte les résultats enregistrés et relance l’analyse."
+            match.status = "analysis_failed"
+            print(f"[upload-analysis] match {match_id} : {type(exc).__name__}: {exc}")
         db.commit()
 
 

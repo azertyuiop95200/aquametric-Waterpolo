@@ -12,7 +12,6 @@ from sqlalchemy.orm import Session
 from db import SessionLocal, get_db
 from models import Club, Match, ScoutingTeam, Team, User
 from services.analysis_product import run_product_analysis
-from services.complete_analysis_runner import run_complete_analysis
 from services.deep_analysis_sequences import materialize_deep_sequence_pack
 from services.video import is_http_url, youtube_embed
 
@@ -36,7 +35,18 @@ def _clean(value: str, length: int = 160):
     return (value or "").strip()[:length]
 
 
-def _resolve_team(db: Session, user: User, team_id: int | None, team_name: str):
+def _form_category(value: str) -> str:
+    token = (value or "").strip().lower()
+    if token in {"women", "woman", "female", "f", "feminin", "féminin", "feminine", "féminine", "femmes"}:
+        return "Women"
+    if token in {"men", "man", "male", "m", "masculin", "masculine", "hommes"}:
+        return "Men"
+    if token in {"mixed/other", "mixed", "mixte", "other"}:
+        return "Mixed/Other"
+    return ""
+
+
+def _resolve_team(db: Session, user: User, team_id: int | None, team_name: str, category: str = ""):
     """Resolve both legacy per-user team ids and the universal catalogue selector.
 
     Catalogue teams are materialised as a private workspace team for the user so
@@ -51,14 +61,18 @@ def _resolve_team(db: Session, user: User, team_id: int | None, team_name: str):
     name = _clean(team_name)
     if not name:
         raise HTTPException(status_code=400, detail="Choose an AquaMetric team or enter a catalogue team name.")
+    chosen = _form_category(category)
     existing = db.scalar(select(Team).where(Team.owner_id == user.id, func.lower(Team.name) == name.lower()))
     if existing:
+        if chosen and not (existing.category or "").strip():
+            existing.category = chosen
         return existing
 
     scouting = db.scalar(select(ScoutingTeam).where(func.lower(ScoutingTeam.name) == name.lower()))
     country = scouting.country if scouting else "International"
     division = scouting.competition if scouting else "AquaMetric analysis catalogue"
-    category = scouting.category if scouting and scouting.category else "Women"
+    # La catégorie choisie par l'utilisateur prime : elle fixe le bassin (30 m hommes / 25 m femmes).
+    category = chosen or (scouting.category if scouting and scouting.category else "Women")
     club = db.scalar(select(Club).where(Club.owner_id == user.id, func.lower(Club.name) == name.lower()))
     if not club:
         club = Club(name=name, country=country or "International", division=division or "", category=category, owner_id=user.id)
@@ -73,6 +87,8 @@ def _save_upload(file: UploadFile, user_id: int, team_id: int):
     suffix = Path(original).suffix.lower()
     if suffix not in ALLOWED_VIDEO_EXTENSIONS:
         raise HTTPException(status_code=400, detail=f"Unsupported video format: {suffix}")
+    if file.content_type and not (file.content_type.startswith("video/") or file.content_type == "application/octet-stream"):
+        raise HTTPException(status_code=400, detail="Le fichier importé n'est pas reconnu comme une vidéo.")
     safe = f"u{user_id}_t{team_id}_{uuid.uuid4().hex}{suffix}"
     target = UPLOAD_DIR / safe
     total = 0
@@ -95,27 +111,6 @@ def _save_upload(file: UploadFile, user_id: int, team_id: int):
         target.unlink(missing_ok=True)
         raise HTTPException(status_code=400, detail="Uploaded video is empty.")
     return safe
-
-
-def _run_owned_video(match_id: int):
-    db = SessionLocal()
-    try:
-        match = db.get(Match, match_id)
-        if not match:
-            return
-        match.status = "analysis_running"; db.commit()
-        try:
-            run_complete_analysis(db, match, UPLOAD_DIR, EVIDENCE_DIR, include_audio=True)
-            materialize_deep_sequence_pack(
-                db, match, UPLOAD_DIR, EVIDENCE_DIR,
-                max_targets=72, max_clips=48, max_image_targets=72, triple_frames=48,
-            )
-            match.status = "analysis_ready"; db.commit()
-        except Exception as exc:
-            match.status = "analysis_failed"; db.commit()
-            print(f"[premium-ingest] analysis failed for match {match_id}: {type(exc).__name__}: {exc}")
-    finally:
-        db.close()
 
 
 def _run_remote_reference(match_id: int):
@@ -142,6 +137,7 @@ def premium_create_match(
     request: Request,
     team_id: int | None = Form(None),
     team_name: str = Form(""),
+    category: str = Form(""),
     opponent: str = Form(...),
     competition: str = Form(""),
     match_date: str = Form(""),
@@ -150,7 +146,7 @@ def premium_create_match(
     db: Session = Depends(get_db),
 ):
     user = _user(request, db)
-    team = _resolve_team(db, user, team_id, team_name)
+    team = _resolve_team(db, user, team_id, team_name, category)
     opponent = _clean(opponent)
     if not opponent:
         raise HTTPException(status_code=400, detail="Opponent is required.")
@@ -173,7 +169,14 @@ def premium_create_match(
     db.add(match); db.commit(); db.refresh(match)
 
     if video_source == "upload":
-        background_tasks.add_task(_run_owned_video, match.id)
+        # Même chemin que « Lancer l'analyse » : un AnalysisJob visible par la page résultat
+        # (progression) et qui empêche un second lancement concurrent de la même vidéo.
+        from models import AnalysisJob
+        from video_action_routes import upload_analysis_background
+        job = AnalysisJob(match_id=match.id, stage="video_workflow", status="queued", progress=0,
+                          message="Analyse en attente : lecture du fichier vidéo.")
+        db.add(job); db.commit()
+        background_tasks.add_task(upload_analysis_background, match.id, job.id, True)
     elif video_url:
         background_tasks.add_task(_run_remote_reference, match.id)
 
