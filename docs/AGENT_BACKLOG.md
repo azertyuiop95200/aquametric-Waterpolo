@@ -188,7 +188,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   d'une autre partie) remplie après publication et après enrichissement (`_record_part_analyses`) ; page résultat :
   lien « Capturer cette partie » (si début calé) et, par partie, durée lue + candidats recalés sur la chronologie du
   match (`youtube_parts.shift_candidates`, liens `/video/at`), toujours « candidat à vérifier ». Le rapport principal
-  montre encore la dernière capture seule (dit sur la page). RESTE : (a3) refus de capture concurrente, (b2).
+  montre encore la dernière capture seule (dit sur la page). (a3) fait : 2e capture de partie refusée (409) tant qu’un enrichissement du match tourne (< 2 h). RESTE : (b2).
   (a1) table `MatchCapturePart(match_id, session_id unique, part, offset_s, created_at)` (create_all) ;
   (a2) v16 `turbo_browser_capture_page` lit `?partie=n` : n hors liste → 404, décalage inconnu (`youtube_parts.offsets`)
        → 409 explicite ; remplace `rawVideoUrl` et `#openReplay` par l'URL de la partie ; ajoute

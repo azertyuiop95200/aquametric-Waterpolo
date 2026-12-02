@@ -400,6 +400,13 @@ def test_each_youtube_part_capture_keeps_its_own_shifted_candidates():
                                         confidence_label="LOW"))
         db.commit()
     _record_part_analyses_safely(match_id, root)
+    # Enrichissement d'une partie en cours : pas de 2e capture de partie simultanée (attribution croisée).
+    import json
+    state_path = root / "progress.json"
+    state = json.loads(state_path.read_text())
+    state_path.write_text(json.dumps(dict(state, enrichment_status="running")))
+    assert client.post(base + "/session", data={"youtube_part": "1"}).status_code == 409
+    state_path.write_text(json.dumps(dict(state, enrichment_status="complete")))
     page = client.get(f"/matches/{match_id}/analysis/result").text
     block = page.split('data-part="2"', 1)[1].split("</div>", 1)[0]
     assert "1 candidat(s) automatique(s) à vérifier" in block and "10:00 lues" in block

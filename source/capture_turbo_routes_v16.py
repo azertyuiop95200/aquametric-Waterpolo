@@ -439,6 +439,19 @@ def turbo_browser_capture_page(match_id: int, request: Request, db: Session = De
     return HTMLResponse(html, status_code=response.status_code)
 
 
+def _enrichment_running(sessions_root: Path, user, match) -> bool:
+    for root in sessions_root.glob(f"u{int(user.id)}_m{int(match.id)}_*"):
+        try:
+            state = _read_state(root)
+        except Exception:
+            continue
+        started = float(state.get("v12_started_at") or 0.0)
+        # Une session orpheline (navigateur fermé) ne bloque pas plus de 2 h.
+        if state.get("enrichment_status") == "running" and (not started or time.time() - started < 7200):
+            return True
+    return False
+
+
 def turbo_create_session(
     match_id: int,
     request: Request,
@@ -455,6 +468,12 @@ def turbo_create_session(
     """Session de capture V15 ; la partie YouTube capturée et son décalage sont notés dans l'état de session."""
     user, match = _owned_match(match_id, request, db)
     choice = _youtube_part_choice(db, match, youtube_part)
+    if choice and _enrichment_running(_capture_session_dir(user, match, "0" * 32).parent, user, match):
+        # Les analyses d'une partie sont reliées par ordre de création : deux enrichissements simultanés
+        # pourraient s'attribuer l'analyse de l'autre partie.
+        raise HTTPException(status_code=409, detail=(
+            "Une capture précédente de ce match est encore en cours d'enrichissement : attendez la fin de son "
+            "analyse avant de capturer une autre partie."))
     response = v15.turbo_create_session(
         match_id=match_id,
         request=request,
