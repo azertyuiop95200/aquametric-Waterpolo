@@ -339,12 +339,16 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
                        f'{conflict_html}</div>')
     else:
         import_html = ""
-    nav = (f'<div style="font:14px system-ui;padding:10px 28px;display:flex;gap:16px;flex-wrap:wrap">'
-           f'<a href="/matches/{match.id}">← Retour au match</a><a href="/matches/{match.id}/codage">Coder le match</a>'
+    menu = ("position:absolute;z-index:20;margin-top:6px;display:grid;gap:2px;padding:6px;border:1px solid #8884;"
+            "border-radius:10px;background:Canvas;min-width:220px")
+    nav = (f'<div style="font:14px system-ui;padding:10px 28px;display:flex;gap:18px;flex-wrap:wrap;align-items:center">'
+           f'<a href="/matches/{match.id}/analysis/result">← Retour au match</a>'
+           f'<a href="/matches/{match.id}/codage">Coder le match</a>'
+           f'<a href="/matches/{match.id}/suivi">Suivi vidéo (distances, cartes, 3D)</a>'
+           f'<details style="position:relative"><summary style="cursor:pointer">Exporter ▾</summary><div style="{menu}">'
            f'<a href="/matches/{match.id}/statistiques.csv">Exporter le CSV</a>'
            f'<a href="/matches/{match.id}/statistiques_equipes.csv">Tableur équipes</a>'
-           f'<a href="/matches/{match.id}/statistiques_joueuses.csv">Tableur joueuses</a>'
-           f'<a href="/matches/{match.id}/suivi">Suivi vidéo (distances, cartes, 3D)</a></div>')
+           f'<a href="/matches/{match.id}/statistiques_joueuses.csv">Tableur joueuses</a></div></details></div>')
     return HTMLResponse(html.replace("<body>", "<body>" + nav + import_html, 1))
 
 

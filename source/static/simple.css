@@ -1,0 +1,49 @@
+/* Simplification de l'interface (parcours en étapes, menus repliés). Chargé en dernier. */
+:root{--simple-accent:#7ee1d2;--simple-line:#27364d;--simple-panel:#111c2e;--simple-muted:#93a3ba}
+/* Navigation latérale courte */
+.side-nav .nav-main{display:grid;gap:4px}
+.side-nav .nav-primary{background:var(--simple-accent)!important;color:#0a1820!important;font-weight:700}
+.side-nav .nav-primary span{background:rgba(10,24,32,.15)!important;color:#0a1820!important}
+.side-nav .nav-primary .nav-label{color:#0a1820!important;font-weight:700!important}
+.nav-more{margin-top:18px;border-top:1px solid var(--simple-line);padding-top:10px}
+.nav-more>summary{cursor:pointer;list-style:none;color:var(--simple-muted);font-size:13px;font-weight:650;padding:8px 12px;border-radius:7px}
+.nav-more>summary::-webkit-details-marker{display:none}
+.nav-more>summary::after{content:" ▸";}.nav-more[open]>summary::after{content:" ▾"}
+.nav-more>summary:hover{background:#19263a;color:#dbe6f5}
+.nav-more .nav-group-title{margin-top:12px!important}
+/* En-tête du rapport */
+.hero-score{margin:4px 0 10px;display:flex;align-items:baseline;gap:10px}
+.hero-score b{font-size:clamp(30px,4vw,44px);letter-spacing:-.02em}
+.hero-score small{color:var(--simple-muted);font-size:13px}
+.hero-actions{align-items:flex-start}
+/* Menu déroulant court (Exporter) */
+.menu{position:relative}
+.menu>summary{list-style:none;cursor:pointer}.menu>summary::-webkit-details-marker{display:none}
+.menu-list{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:260px;display:grid;padding:6px;border:1px solid var(--simple-line);border-radius:10px;background:#0f1a2b;box-shadow:0 16px 40px rgba(0,0,0,.35)}
+.menu-list a{padding:9px 10px;border-radius:7px;color:#dbe6f5;font-size:14px}
+.menu-list a:hover{background:#19263a}
+/* Étapes */
+.steps-list{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:10px}
+.step{border:1px solid var(--simple-line);border-radius:12px;padding:14px 16px;background:var(--simple-panel)}
+.step-head{display:flex;gap:12px;align-items:flex-start}
+.step-head small{display:block;color:var(--simple-muted);font-size:13px;margin-top:2px;line-height:1.45}
+.step-num{flex:0 0 28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:14px;background:#203847;color:#9df0df}
+.step.done .step-num{background:var(--simple-accent);color:#0a1820}
+.step.done .step-num::after{content:"";}
+.step.locked{opacity:.7}
+.step-body{margin:10px 0 0 40px}
+.step-body .actions{margin-top:6px}
+.inline-details>summary,.tech-details>summary{cursor:pointer;color:#cfe0f2;font-weight:600}
+.inline-details{margin-top:10px}
+.inline-details[open]{padding:10px 12px;border:1px dashed var(--simple-line);border-radius:10px}
+/* Détails techniques repliés */
+.tech-details{border:1px solid var(--simple-line);border-radius:14px;padding:14px 18px;background:rgba(17,28,46,.55)}
+.tech-details>summary{font-size:17px;list-style:none;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.tech-details>summary::-webkit-details-marker{display:none}
+.tech-details>summary::before{content:"▸";color:var(--simple-muted)}.tech-details[open]>summary::before{content:"▾"}
+.tech-details>summary small{color:var(--simple-muted);font-weight:400;font-size:13px}
+.tech-details[open]>summary{margin-bottom:14px}
+.tech-details>*+*{margin-top:16px}
+/* Libellés d'état lisibles */
+.status-label{display:inline-block;padding:3px 9px;border-radius:999px;background:#19263a;color:#cfe0f2;font-size:12px}
+@media(max-width:700px){.step-body{margin-left:0}.menu-list{left:0;right:auto}}
