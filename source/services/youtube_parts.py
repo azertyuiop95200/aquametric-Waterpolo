@@ -234,3 +234,19 @@ def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
     if reasons and not automatic["observations"]:
         automatic["summary"]["ocr_reason"] = reasons[-1]
     return {"vision": vision, "automatic": automatic, "parts": captured, "missing_parts": missing}
+
+
+def next_capture_step(parts: list[dict]) -> dict | None:
+    """Prochaine partie YouTube à capturer (enchaînement des captures, P2-23).
+
+    ``parts`` : éléments de la page résultat (``number``, ``start_s`` — None si début non calé —, ``capture``).
+    Renvoie la première partie sans capture : ``{"number", "ready"}`` où ``ready`` indique si son début est
+    calé (sinon, il faut d'abord ouvrir les parties précédentes pour relever leur durée). None si toutes les
+    parties sont capturées, ou si aucune ne l'est encore (rien à enchaîner : le lien par partie suffit).
+    """
+    if not parts or not any(p.get("capture") for p in parts):
+        return None
+    for p in parts:
+        if not p.get("capture"):
+            return {"number": int(p["number"]), "ready": p.get("start_s") is not None}
+    return None

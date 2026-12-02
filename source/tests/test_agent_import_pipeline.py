@@ -512,3 +512,25 @@ def test_new_analysis_with_several_youtube_links_chains_part_captures():
     single = client.post("/analysis/url/create", data={"team_name": "Y", "opponent": "Adv", "video_url": url},
                          follow_redirects=False)
     assert "partie=" not in single.headers["location"]
+
+
+def test_result_page_offers_next_youtube_part_capture():
+    """P2-23 : après la capture d'une partie, la page résultat propose la partie suivante (si son début est calé)."""
+    from match_stats_models import MatchCapturePart
+    client = _client()
+    url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    r = client.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                  "video_url": url}, follow_redirects=False)
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    client.post(f"/matches/{match_id}/youtube/parts", data={"links": url + "\nhttps://youtu.be/AAAAAAAAAAA\n"})
+    result = f"/matches/{match_id}/analysis/result"
+    assert 'id="nextPartCapture"' not in client.get(result).text      # rien capturé : pas d'enchaînement
+    with SessionLocal() as db:
+        db.add(MatchCapturePart(match_id=match_id, session_id=f"n{match_id}-1", part=1, offset_s=0.0))
+        db.commit()
+    page = client.get(result).text
+    block = page.split('id="nextPartCapture"', 1)[1].split("</p>", 1)[0]
+    assert "pas encore calée" in block and "browser-capture?partie=2" not in block
+    client.post(f"/api/matches/{match_id}/youtube/parts/1/duration", json={"duration_s": 900})
+    block = client.get(result).text.split('id="nextPartCapture"', 1)[1].split("</p>", 1)[0]
+    assert f"/matches/{match_id}/analysis/browser-capture?partie=2" in block and "Capturer la partie 2" in block

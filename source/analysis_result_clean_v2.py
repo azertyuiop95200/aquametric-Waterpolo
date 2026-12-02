@@ -157,6 +157,8 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
     sequences = sequence_gallery(db, match, max_total=72)
     source_embed = youtube_embed(match.video_url) if match.video_url else ""
     stats_summary = _stats_summary(db, match, snapshot)
+    youtube_parts = _youtube_parts(db, match)
+    from services.youtube_parts import next_capture_step
     return TEMPLATES.TemplateResponse(
         request,
         "analysis_result_clean_v2.html",
@@ -182,7 +184,8 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "unified_timeline": _unified_timeline(snapshot, stats_summary),
             "box_score": _box_score_summary(db, match),
             "video_prefix": _video_prefix(db, match),
-            "youtube_parts": _youtube_parts(db, match),
+            "youtube_parts": youtube_parts,
+            "youtube_next_capture": next_capture_step(youtube_parts),
         },
     )
 

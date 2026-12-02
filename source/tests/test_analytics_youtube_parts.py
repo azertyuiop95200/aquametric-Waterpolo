@@ -90,3 +90,15 @@ def test_aggregate_captures_single_part_without_vision():
     assert out["vision"]["available"] is False and out["vision"]["sample_count"] == 0
     assert out["automatic"]["candidates"][0]["second"] == 51.0
     assert out["automatic"]["summary"]["ocr_reason"] == "no_frames" and out["missing_parts"] == [1]
+
+
+def test_next_capture_step_chains_parts_without_guessing_start():
+    from services.youtube_parts import next_capture_step
+    parts = [{"number": 1, "start_s": 0.0, "capture": None}, {"number": 2, "start_s": None, "capture": None}]
+    assert next_capture_step(parts) is None  # rien capturé : pas d'enchaînement à proposer
+    parts[0]["capture"] = {"analysed": True}
+    assert next_capture_step(parts) == {"number": 2, "ready": False}  # début non calé : jamais deviné
+    parts[1]["start_s"] = 480.0
+    assert next_capture_step(parts) == {"number": 2, "ready": True}
+    parts[1]["capture"] = {"analysed": False}
+    assert next_capture_step(parts) is None
