@@ -88,6 +88,16 @@ def summarize_frames(frames, pool, attack):
     return res
 
 
+def _smooth(v, k):
+    """Moyenne glissante centrée, bords répétés (un remplissage par zéros tirait les extrémités vers x=0, y=0 et
+    créait de faux déplacements de plusieurs mètres en début/fin de piste)."""
+    if k <= 1:
+        return np.asarray(v, float)
+    left, right = (k - 1) // 2, k // 2
+    padded = np.pad(np.asarray(v, float), (left, right), mode='edge')
+    return np.convolve(padded, np.ones(k) / k, 'valid')
+
+
 def track_physics(tracks, smooth=5):
     """tracks : {track_id: {'team':, 'label': opt, 'points': [(t, x, y), ...]}} en mètres.
     Lissage par moyenne glissante, rejet des vitesses impossibles, sprints >= 1 s.
@@ -99,8 +109,7 @@ def track_physics(tracks, smooth=5):
             continue
         a = np.asarray(pts, float)
         k = min(smooth, len(a))
-        ker = np.ones(k) / k
-        xs = np.convolve(a[:, 1], ker, 'same'); ys = np.convolve(a[:, 2], ker, 'same')
+        xs, ys = _smooth(a[:, 1], k), _smooth(a[:, 2], k)
         dt = np.diff(a[:, 0]); dd = np.hypot(np.diff(xs), np.diff(ys))
         ok = (dt > 0) & (dt <= 1.0)
         v = np.where(ok, dd / np.where(dt > 0, dt, 1), 0)
