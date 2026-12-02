@@ -1,0 +1,202 @@
+{
+ "tournament": {
+  "id": 1343177,
+  "name": "Coupe de la Fédération Féminine",
+  "gender": "female",
+  "status": "in_progress",
+  "created_at": "2026-09-15 13:47:57"
+ },
+ "groups": [
+  {
+   "id": 3715056,
+   "name": "1er Tour",
+   "type": "league",
+   "order": 1
+  },
+  {
+   "id": 3723632,
+   "name": "2ème Tour",
+   "type": "league",
+   "order": 2
+  },
+  {
+   "id": 3723634,
+   "name": "Finale",
+   "type": "play_off",
+   "order": 3
+  }
+ ],
+ "matches": [
+  {
+   "id": 145617670,
+   "group": "1er Tour",
+   "group_type": "league",
+   "round": "1er tour",
+   "start": "2027-02-13 00:00",
+   "finished": false,
+   "canceled": false,
+   "postponed": false,
+   "home": "MARSOUINS HEROUVILLE",
+   "away": "10ème Elite",
+   "home_score": null,
+   "away_score": null
+  },
+  {
+   "id": 145617671,
+   "group": "1er Tour",
+   "group_type": "league",
+   "round": "1er tour",
+   "start": "2027-02-13 00:00",
+   "finished": false,
+   "canceled": false,
+   "postponed": false,
+   "home": "LAVAL WATER POLO",
+   "away": "NC SAINT JEAN D'ANGELY",
+   "home_score": null,
+   "away_score": null
+  },
+  {
+   "id": 145617672,
+   "group": "1er Tour",
+   "group_type": "league",
+   "round": "1er tour",
+   "start": "2027-02-13 00:00",
+   "finished": false,
+   "canceled": false,
+   "postponed": false,
+   "home": "LYON RHONE WATERPOLO",
+   "away": "9ème Elite",
+   "home_score": null,
+   "away_score": null
+  },
+  {
+   "id": 145617673,
+   "group": "1er Tour",
+   "group_type": "league",
+   "round": "1er tour",
+   "start": "2027-02-13 00:00",
+   "finished": false,
+   "canceled": false,
+   "postponed": false,
+   "home": "ASPTT LIMOGES",
+   "away": "RC ARRAS WATER-POLO",
+   "home_score": null,
+   "away_score": null
+  }
+ ],
+ "standings": {
+  "1er Tour": [
+   {
+    "position": 1,
+    "team_name": "CERCLE DES NAGEURS DE MARSEILLE",
+    "points": 0,
+    "played": 0,
+    "won": 0,
+    "drawn": 0,
+    "lost": 0,
+    "goals_for": 0,
+    "goals_against": 0,
+    "goal_diff": 0
+   },
+   {
+    "position": 2,
+    "team_name": "RC ARRAS WATER-POLO",
+    "points": 0,
+    "played": 0,
+    "won": 0,
+    "drawn": 0,
+    "lost": 0,
+    "goals_for": 0,
+    "goals_against": 0,
+    "goal_diff": 0
+   },
+   {
+    "position": 3,
+    "team_name": "LAVAL WATER POLO",
+    "points": 0,
+    "played": 0,
+    "won": 0,
+    "drawn": 0,
+    "lost": 0,
+    "goals_for": 0,
+    "goals_against": 0,
+    "goal_diff": 0
+   },
+   {
+    "position": 4,
+    "team_name": "NC SAINT JEAN D'ANGELY",
+    "points": 0,
+    "played": 0,
+    "won": 0,
+    "drawn": 0,
+    "lost": 0,
+    "goals_for": 0,
+    "goals_against": 0,
+    "goal_diff": 0
+   },
+   {
+    "position": 5,
+    "team_name": "ASPTT LIMOGES",
+    "points": 0,
+    "played": 0,
+    "won": 0,
+    "drawn": 0,
+    "lost": 0,
+    "goals_for": 0,
+    "goals_against": 0,
+    "goal_diff": 0
+   },
+   {
+    "position": 6,
+    "team_name": "MARSOUINS HEROUVILLE",
+    "points": 0,
+    "played": 0,
+    "won": 0,
+    "drawn": 0,
+    "lost": 0,
+    "goals_for": 0,
+    "goals_against": 0,
+    "goal_diff": 0
+   },
+   {
+    "position": 7,
+    "team_name": "LYON RHONE WATERPOLO",
+    "points": 0,
+    "played": 0,
+    "won": 0,
+    "drawn": 0,
+    "lost": 0,
+    "goals_for": 0,
+    "goals_against": 0,
+    "goal_diff": 0
+   },
+   {
+    "position": 8,
+    "team_name": "9ème Elite",
+    "points": 0,
+    "played": 0,
+    "won": 0,
+    "drawn": 0,
+    "lost": 0,
+    "goals_for": 0,
+    "goals_against": 0,
+    "goal_diff": 0
+   },
+   {
+    "position": 9,
+    "team_name": "10ème Elite",
+    "points": 0,
+    "played": 0,
+    "won": 0,
+    "drawn": 0,
+    "lost": 0,
+    "goals_for": 0,
+    "goals_against": 0,
+    "goal_diff": 0
+   }
+  ]
+ },
+ "competition": "Coupe de la Fédération Féminine",
+ "season": "2026-2027",
+ "fetched_at": "2026-12-02 12:57 UTC"
+}

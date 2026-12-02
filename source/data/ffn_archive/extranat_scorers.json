@@ -1,0 +1,6078 @@
+{
+ "fetched_at": "2026-12-02 12:57 UTC",
+ "source": "https://www.extranat.fr/waterpolo/cgi-bin/wp_buteur.php",
+ "rankings": {
+  "Elite Féminine|2026-2027": [
+   {
+    "position": 1,
+    "player_name": "Verica Bakoc",
+    "birth_year": 1999,
+    "nationality": "CAN",
+    "team_name": "Cercle des Nageurs de Marseille",
+    "goals": 59
+   },
+   {
+    "position": 2,
+    "player_name": "Lucinda Marsh",
+    "birth_year": 2001,
+    "nationality": "AUS",
+    "team_name": "Cercle des Nageurs de Marseille",
+    "goals": 41
+   },
+   {
+    "position": 2,
+    "player_name": "Ema Vernoux",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Cercle des Nageurs de Marseille",
+    "goals": 41
+   },
+   {
+    "position": 4,
+    "player_name": "Lara Andres",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy Aquatique Club",
+    "goals": 30
+   },
+   {
+    "position": 5,
+    "player_name": "Lucy Miszewski",
+    "birth_year": 2002,
+    "nationality": "GER",
+    "team_name": "Cercle des Nageurs de Marseille",
+    "goals": 29
+   },
+   {
+    "position": 6,
+    "player_name": "Veronika Lapina",
+    "birth_year": 1999,
+    "nationality": "FFN",
+    "team_name": "Granville Waterpolo",
+    "goals": 27
+   },
+   {
+    "position": 7,
+    "player_name": "Jade Boughrara",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy Aquatique Club",
+    "goals": 26
+   },
+   {
+    "position": 7,
+    "player_name": "Leopoldine Burle",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 26
+   },
+   {
+    "position": 9,
+    "player_name": "Elhyne Kilic-Pegourie",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 24
+   },
+   {
+    "position": 10,
+    "player_name": "Sherihene Ben Mouna",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Union St-Bruno Bordeaux",
+    "goals": 23
+   },
+   {
+    "position": 10,
+    "player_name": "Kahena Benlekbir",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy Aquatique Club",
+    "goals": 23
+   },
+   {
+    "position": 10,
+    "player_name": "Elizabeth Grace Estelle Birch",
+    "birth_year": 2002,
+    "nationality": "CAN",
+    "team_name": "Union St-Bruno Bordeaux",
+    "goals": 23
+   },
+   {
+    "position": 13,
+    "player_name": "Valentine Heurtaux",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy Aquatique Club",
+    "goals": 22
+   },
+   {
+    "position": 14,
+    "player_name": "Raha Peiravani",
+    "birth_year": 2004,
+    "nationality": "CAN",
+    "team_name": "Cercle des Nageurs de Marseille",
+    "goals": 20
+   },
+   {
+    "position": 14,
+    "player_name": "Yfke Reijmer",
+    "birth_year": 2008,
+    "nationality": "NED",
+    "team_name": "Cercle des Nageurs de Marseille",
+    "goals": 20
+   },
+   {
+    "position": 16,
+    "player_name": "Mauranne Cosnefroy",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 19
+   },
+   {
+    "position": 16,
+    "player_name": "Lily Vernoux",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Cercle des Nageurs de Marseille",
+    "goals": 19
+   },
+   {
+    "position": 18,
+    "player_name": "Heather Xuan Hui Lee",
+    "birth_year": 2000,
+    "nationality": "SGP",
+    "team_name": "Olympic Nice Natation",
+    "goals": 18
+   },
+   {
+    "position": 19,
+    "player_name": "Erica Hardy",
+    "birth_year": 1996,
+    "nationality": "FRA",
+    "team_name": "Cercle des Nageurs de Marseille",
+    "goals": 17
+   },
+   {
+    "position": 19,
+    "player_name": "Valensia Todorova",
+    "birth_year": 2008,
+    "nationality": "BUL",
+    "team_name": "Olympic Nice Natation",
+    "goals": 17
+   },
+   {
+    "position": 21,
+    "player_name": "Marie Barbieux",
+    "birth_year": 1991,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 16
+   },
+   {
+    "position": 22,
+    "player_name": "Clara Maria Dorobantu Brown",
+    "birth_year": 2008,
+    "nationality": "CAN",
+    "team_name": "Granville Waterpolo",
+    "goals": 15
+   },
+   {
+    "position": 22,
+    "player_name": "Paige Naegle Whitney",
+    "birth_year": 2004,
+    "nationality": "ESP",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 15
+   },
+   {
+    "position": 24,
+    "player_name": "Géraldine Mahieu",
+    "birth_year": 1993,
+    "nationality": "FRA",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 14
+   },
+   {
+    "position": 25,
+    "player_name": "Lise Accordino",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 13
+   },
+   {
+    "position": 25,
+    "player_name": "Carmen Baringo Romero",
+    "birth_year": 1998,
+    "nationality": "ESP",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 13
+   },
+   {
+    "position": 25,
+    "player_name": "Feryel Bentaleb",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 13
+   },
+   {
+    "position": 25,
+    "player_name": "Elwyn Velon-Mayet",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Sporting Club des Nageurs de Choisy le Roi",
+    "goals": 13
+   },
+   {
+    "position": 29,
+    "player_name": "Lotte Boxsem",
+    "birth_year": 2008,
+    "nationality": "NED",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 12
+   },
+   {
+    "position": 29,
+    "player_name": "Lana Di Fraja",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Cercle des Nageurs de Marseille",
+    "goals": 12
+   },
+   {
+    "position": 29,
+    "player_name": "Liza Kiss",
+    "birth_year": 2008,
+    "nationality": "HUN",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 12
+   },
+   {
+    "position": 32,
+    "player_name": "Emily Aikema",
+    "birth_year": 1998,
+    "nationality": "CAN",
+    "team_name": "Granville Waterpolo",
+    "goals": 11
+   },
+   {
+    "position": 32,
+    "player_name": "Léa Bachelier",
+    "birth_year": 1993,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy Aquatique Club",
+    "goals": 11
+   },
+   {
+    "position": 32,
+    "player_name": "Sohane Bentaleb",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 11
+   },
+   {
+    "position": 32,
+    "player_name": "Hannah Hope Edwards",
+    "birth_year": 2004,
+    "nationality": "USA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 11
+   },
+   {
+    "position": 32,
+    "player_name": "Emma Gurcan",
+    "birth_year": 2002,
+    "nationality": "CAN",
+    "team_name": "Grand Nancy Aquatique Club",
+    "goals": 11
+   },
+   {
+    "position": 32,
+    "player_name": "Samantha Henderson",
+    "birth_year": 2003,
+    "nationality": "AUS",
+    "team_name": "Cercle des Nageurs de Marseille",
+    "goals": 11
+   },
+   {
+    "position": 32,
+    "player_name": "Tiziana Raspo",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy Aquatique Club",
+    "goals": 11
+   },
+   {
+    "position": 39,
+    "player_name": "Yasmine El Ayeb",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Sporting Club des Nageurs de Choisy le Roi",
+    "goals": 10
+   },
+   {
+    "position": 40,
+    "player_name": "Rebecca Buenrostro Gallimore",
+    "birth_year": 2000,
+    "nationality": "USA",
+    "team_name": "Paris Water-Polo",
+    "goals": 9
+   },
+   {
+    "position": 40,
+    "player_name": "Robyn Jennifer Currie",
+    "birth_year": 2002,
+    "nationality": "CAN",
+    "team_name": "Union St-Bruno Bordeaux",
+    "goals": 9
+   },
+   {
+    "position": 40,
+    "player_name": "Chloé Faure",
+    "birth_year": 1993,
+    "nationality": "FRA",
+    "team_name": "Union St-Bruno Bordeaux",
+    "goals": 9
+   },
+   {
+    "position": 40,
+    "player_name": "Sandra Pacheco Herce",
+    "birth_year": 2000,
+    "nationality": "ESP",
+    "team_name": "Grand Nancy Aquatique Club",
+    "goals": 9
+   },
+   {
+    "position": 44,
+    "player_name": "Elodie Delorme",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 7
+   },
+   {
+    "position": 44,
+    "player_name": "Aileen French Pesme",
+    "birth_year": 2001,
+    "nationality": "FRA",
+    "team_name": "Paris Water-Polo",
+    "goals": 7
+   },
+   {
+    "position": 44,
+    "player_name": "Clara Leuwers",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 7
+   },
+   {
+    "position": 44,
+    "player_name": "Myriam Lizotte",
+    "birth_year": 1999,
+    "nationality": "CAN",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 7
+   },
+   {
+    "position": 44,
+    "player_name": "Elisa Moizant",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 7
+   },
+   {
+    "position": 44,
+    "player_name": "Clémentine Valverde",
+    "birth_year": 1992,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 7
+   },
+   {
+    "position": 50,
+    "player_name": "Lou Jean Michel",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Union St-Bruno Bordeaux",
+    "goals": 6
+   },
+   {
+    "position": 50,
+    "player_name": "Maéline Ribeiro De Souza",
+    "birth_year": 2011,
+    "nationality": "BEL",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 6
+   },
+   {
+    "position": 52,
+    "player_name": "Andreacarola Aprea",
+    "birth_year": 2005,
+    "nationality": "ITA",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 5
+   },
+   {
+    "position": 52,
+    "player_name": "Emma Duflos",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 5
+   },
+   {
+    "position": 52,
+    "player_name": "Ranya El Ayeb",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Sporting Club des Nageurs de Choisy le Roi",
+    "goals": 5
+   },
+   {
+    "position": 52,
+    "player_name": "Clémence Goulu",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 5
+   },
+   {
+    "position": 52,
+    "player_name": "Sonia Hamcha",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Paris Water-Polo",
+    "goals": 5
+   },
+   {
+    "position": 52,
+    "player_name": "Morgane Le Berre",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 5
+   },
+   {
+    "position": 52,
+    "player_name": "Eva Manuel",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Cercle des Nageurs de Marseille",
+    "goals": 5
+   },
+   {
+    "position": 52,
+    "player_name": "Justine Moizant",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 5
+   },
+   {
+    "position": 52,
+    "player_name": "Juliette Ribes",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Union St-Bruno Bordeaux",
+    "goals": 5
+   },
+   {
+    "position": 52,
+    "player_name": "Agustina Todoroff",
+    "birth_year": 1995,
+    "nationality": "CRO",
+    "team_name": "Grand Nancy Aquatique Club",
+    "goals": 5
+   },
+   {
+    "position": 62,
+    "player_name": "Airi Louina Cowie",
+    "birth_year": 2008,
+    "nationality": "CAN",
+    "team_name": "Olympic Nice Natation",
+    "goals": 4
+   },
+   {
+    "position": 62,
+    "player_name": "Lily-Rose Dudzinski",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 4
+   },
+   {
+    "position": 62,
+    "player_name": "Aurore Faye",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 4
+   },
+   {
+    "position": 62,
+    "player_name": "Lou-Ann Fourmont",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 4
+   },
+   {
+    "position": 62,
+    "player_name": "Ela Karatekin",
+    "birth_year": 2010,
+    "nationality": "ESP",
+    "team_name": "Cercle des Nageurs de Marseille",
+    "goals": 4
+   },
+   {
+    "position": 62,
+    "player_name": "Nawal Mokhtar",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Sporting Club des Nageurs de Choisy le Roi",
+    "goals": 4
+   },
+   {
+    "position": 62,
+    "player_name": "Lilou Stauder",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy Aquatique Club",
+    "goals": 4
+   },
+   {
+    "position": 69,
+    "player_name": "Sarah Aissou",
+    "birth_year": 1984,
+    "nationality": "FRA",
+    "team_name": "Sporting Club des Nageurs de Choisy le Roi",
+    "goals": 3
+   },
+   {
+    "position": 69,
+    "player_name": "Magdouline Boucif",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 3
+   },
+   {
+    "position": 69,
+    "player_name": "Lucie Fanara",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy Aquatique Club",
+    "goals": 3
+   },
+   {
+    "position": 69,
+    "player_name": "Clémence Grosdemange",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy Aquatique Club",
+    "goals": 3
+   },
+   {
+    "position": 69,
+    "player_name": "Zaina Hoog Kedjam",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Union St-Bruno Bordeaux",
+    "goals": 3
+   },
+   {
+    "position": 69,
+    "player_name": "Clémence Letourneur",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 3
+   },
+   {
+    "position": 69,
+    "player_name": "Louise Penichon",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Paris Water-Polo",
+    "goals": 3
+   },
+   {
+    "position": 69,
+    "player_name": "Léa Thomasse",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Sporting Club des Nageurs de Choisy le Roi",
+    "goals": 3
+   },
+   {
+    "position": 77,
+    "player_name": "Luce Berthonneau",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 2
+   },
+   {
+    "position": 77,
+    "player_name": "Lony Bossu",
+    "birth_year": 2012,
+    "nationality": "FRA",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 2
+   },
+   {
+    "position": 77,
+    "player_name": "Amica Callanan",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Paris Water-Polo",
+    "goals": 2
+   },
+   {
+    "position": 77,
+    "player_name": "Maeva Cutellas Fabre",
+    "birth_year": 1987,
+    "nationality": "FRA",
+    "team_name": "Cercle des Nageurs de Marseille",
+    "goals": 2
+   },
+   {
+    "position": 77,
+    "player_name": "Sofia Dan",
+    "birth_year": 2012,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 2
+   },
+   {
+    "position": 77,
+    "player_name": "Jess Day",
+    "birth_year": 2008,
+    "nationality": "IRL",
+    "team_name": "Paris Water-Polo",
+    "goals": 2
+   },
+   {
+    "position": 77,
+    "player_name": "Noor El Ouaret",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Union St-Bruno Bordeaux",
+    "goals": 2
+   },
+   {
+    "position": 77,
+    "player_name": "Laura Fernandez",
+    "birth_year": 1993,
+    "nationality": "FRA",
+    "team_name": "Paris Water-Polo",
+    "goals": 2
+   },
+   {
+    "position": 77,
+    "player_name": "Gabrielle Fitaire",
+    "birth_year": 1998,
+    "nationality": "FRA",
+    "team_name": "Paris Water-Polo",
+    "goals": 2
+   },
+   {
+    "position": 77,
+    "player_name": "Lina Oudia",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Sporting Club des Nageurs de Choisy le Roi",
+    "goals": 2
+   },
+   {
+    "position": 77,
+    "player_name": "Hitomi Pezres",
+    "birth_year": 2013,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 2
+   },
+   {
+    "position": 77,
+    "player_name": "Capucine Pillais",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 2
+   },
+   {
+    "position": 77,
+    "player_name": "Yara Wakrim",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 2
+   },
+   {
+    "position": 90,
+    "player_name": "Oriana-Janireth Cediel Orostegui",
+    "birth_year": 1995,
+    "nationality": "VEN",
+    "team_name": "Sporting Club des Nageurs de Choisy le Roi",
+    "goals": 1
+   },
+   {
+    "position": 90,
+    "player_name": "Megan Clampitt",
+    "birth_year": 1991,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 1
+   },
+   {
+    "position": 90,
+    "player_name": "Emelise De Rycker",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 1
+   },
+   {
+    "position": 90,
+    "player_name": "Anais Fougere",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Union St-Bruno Bordeaux",
+    "goals": 1
+   },
+   {
+    "position": 90,
+    "player_name": "Anaelle Grass",
+    "birth_year": 2000,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 1
+   },
+   {
+    "position": 90,
+    "player_name": "Stephanie Jean",
+    "birth_year": 1988,
+    "nationality": "FRA",
+    "team_name": "Sporting Club des Nageurs de Choisy le Roi",
+    "goals": 1
+   },
+   {
+    "position": 90,
+    "player_name": "Viviane Kretzmann-Bahia",
+    "birth_year": 1994,
+    "nationality": "POR",
+    "team_name": "Paris Water-Polo",
+    "goals": 1
+   },
+   {
+    "position": 90,
+    "player_name": "Camille Lamblin",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Union St-Bruno Bordeaux",
+    "goals": 1
+   },
+   {
+    "position": 90,
+    "player_name": "Maïwenn Le Gall",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 1
+   },
+   {
+    "position": 90,
+    "player_name": "Aurore Mayet Toussaint",
+    "birth_year": 1999,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 1
+   },
+   {
+    "position": 90,
+    "player_name": "Annaclara Morain",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 1
+   },
+   {
+    "position": 90,
+    "player_name": "Mya Rambecki",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Sporting Club des Nageurs de Choisy le Roi",
+    "goals": 1
+   },
+   {
+    "position": 90,
+    "player_name": "Eléonore Rigault",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 1
+   },
+   {
+    "position": 90,
+    "player_name": "Maya Roberts Mouderres",
+    "birth_year": 2006,
+    "nationality": "USA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 1
+   },
+   {
+    "position": 90,
+    "player_name": "Olivia Tangui",
+    "birth_year": 2012,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 1
+   },
+   {
+    "position": 90,
+    "player_name": "Zia Wasterlain",
+    "birth_year": 2012,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 1
+   }
+  ],
+  "Nationale 1 Féminine|2026-2027": [
+   {
+    "position": 1,
+    "player_name": "Zoe Dion",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 24
+   },
+   {
+    "position": 2,
+    "player_name": "Kelia Van Hille",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 19
+   },
+   {
+    "position": 3,
+    "player_name": "Morgane Vilcot",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Arras / Luc",
+    "goals": 18
+   },
+   {
+    "position": 4,
+    "player_name": "Jehanne Mekki",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 14
+   },
+   {
+    "position": 5,
+    "player_name": "Steffy Michaud",
+    "birth_year": 2001,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 12
+   },
+   {
+    "position": 5,
+    "player_name": "Ilona Richard",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 12
+   },
+   {
+    "position": 7,
+    "player_name": "Ludivine Baes",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Arras / Luc",
+    "goals": 9
+   },
+   {
+    "position": 7,
+    "player_name": "Daphné Sabin",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Marsouins Herouville",
+    "goals": 9
+   },
+   {
+    "position": 7,
+    "player_name": "Louanne Viry",
+    "birth_year": 2012,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 9
+   },
+   {
+    "position": 10,
+    "player_name": "Lenna Domenget",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 8
+   },
+   {
+    "position": 10,
+    "player_name": "Lilou Meilleroux",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 8
+   },
+   {
+    "position": 12,
+    "player_name": "Tiphaine Margueritte",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 7
+   },
+   {
+    "position": 13,
+    "player_name": "Ludivine Borg",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Lyon Rhone Waterpolo",
+    "goals": 6
+   },
+   {
+    "position": 13,
+    "player_name": "Rose Cardineau",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 6
+   },
+   {
+    "position": 13,
+    "player_name": "Amelie Saragoni",
+    "birth_year": 1985,
+    "nationality": "FRA",
+    "team_name": "Arras / Luc",
+    "goals": 6
+   },
+   {
+    "position": 16,
+    "player_name": "Chloe Aubert",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 5
+   },
+   {
+    "position": 16,
+    "player_name": "Louyana Gavenc Veteau",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 5
+   },
+   {
+    "position": 16,
+    "player_name": "Manon Guenier",
+    "birth_year": 1999,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 5
+   },
+   {
+    "position": 16,
+    "player_name": "Nastasja Megrelishvili",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Marsouins Herouville",
+    "goals": 5
+   },
+   {
+    "position": 16,
+    "player_name": "Lou Pinaud",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 5
+   },
+   {
+    "position": 16,
+    "player_name": "Zoe Scheuring",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Lyon Rhone Waterpolo",
+    "goals": 5
+   },
+   {
+    "position": 16,
+    "player_name": "Léa Wilczynski",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Marsouins Herouville",
+    "goals": 5
+   },
+   {
+    "position": 23,
+    "player_name": "Ariane Brunet",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Marsouins Herouville",
+    "goals": 4
+   },
+   {
+    "position": 23,
+    "player_name": "Liliana Carvalho",
+    "birth_year": 1988,
+    "nationality": "POR",
+    "team_name": "Lyon Rhone Waterpolo",
+    "goals": 4
+   },
+   {
+    "position": 23,
+    "player_name": "Lily-Rose Dudzinski",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Arras / Luc",
+    "goals": 4
+   },
+   {
+    "position": 23,
+    "player_name": "Ambre Faucomprez",
+    "birth_year": 2012,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 4
+   },
+   {
+    "position": 23,
+    "player_name": "Melise Molina Delage",
+    "birth_year": 1994,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 4
+   },
+   {
+    "position": 23,
+    "player_name": "Agathe Trou",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 4
+   },
+   {
+    "position": 29,
+    "player_name": "Lyna Ben Khadda",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Marsouins Herouville",
+    "goals": 3
+   },
+   {
+    "position": 29,
+    "player_name": "Anaïs Lefebvre Chastel",
+    "birth_year": 2012,
+    "nationality": "FRA",
+    "team_name": "Arras / Luc",
+    "goals": 3
+   },
+   {
+    "position": 29,
+    "player_name": "Lea Mekkaoui",
+    "birth_year": 1996,
+    "nationality": "FRA",
+    "team_name": "Arras / Luc",
+    "goals": 3
+   },
+   {
+    "position": 29,
+    "player_name": "Elsa Osmond",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Lyon Rhone Waterpolo",
+    "goals": 3
+   },
+   {
+    "position": 29,
+    "player_name": "Melissa Rusz",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Lyon Rhone Waterpolo",
+    "goals": 3
+   },
+   {
+    "position": 29,
+    "player_name": "Justine Thuilliez",
+    "birth_year": 1996,
+    "nationality": "FRA",
+    "team_name": "Arras / Luc",
+    "goals": 3
+   },
+   {
+    "position": 35,
+    "player_name": "Amelie Aubert",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 2
+   },
+   {
+    "position": 35,
+    "player_name": "Isabelle Bardou",
+    "birth_year": 1981,
+    "nationality": "FRA",
+    "team_name": "Marsouins Herouville",
+    "goals": 2
+   },
+   {
+    "position": 35,
+    "player_name": "Emilie Berger",
+    "birth_year": 2012,
+    "nationality": "FRA",
+    "team_name": "Lyon Rhone Waterpolo",
+    "goals": 2
+   },
+   {
+    "position": 35,
+    "player_name": "Lony Bossu",
+    "birth_year": 2012,
+    "nationality": "FRA",
+    "team_name": "Arras / Luc",
+    "goals": 2
+   },
+   {
+    "position": 35,
+    "player_name": "Marie Bouliou",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 2
+   },
+   {
+    "position": 35,
+    "player_name": "Marilou Clabaux Bru",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 2
+   },
+   {
+    "position": 35,
+    "player_name": "Sondra Commier-Kebaili",
+    "birth_year": 1992,
+    "nationality": "FRA",
+    "team_name": "Lyon Rhone Waterpolo",
+    "goals": 2
+   },
+   {
+    "position": 35,
+    "player_name": "Marie-Laure Florea",
+    "birth_year": 1980,
+    "nationality": "FRA",
+    "team_name": "Lyon Rhone Waterpolo",
+    "goals": 2
+   },
+   {
+    "position": 35,
+    "player_name": "Noeline Houdin",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 2
+   },
+   {
+    "position": 44,
+    "player_name": "Jenna Ben Taarit",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 1
+   },
+   {
+    "position": 44,
+    "player_name": "Maelys Besancon",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 1
+   },
+   {
+    "position": 44,
+    "player_name": "Agathe Brixtel",
+    "birth_year": 2012,
+    "nationality": "FRA",
+    "team_name": "Marsouins Herouville",
+    "goals": 1
+   },
+   {
+    "position": 44,
+    "player_name": "Louisa Cortes Huchet",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 1
+   },
+   {
+    "position": 44,
+    "player_name": "Leelou Daunas",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 1
+   },
+   {
+    "position": 44,
+    "player_name": "Zoé Ferandin",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 1
+   },
+   {
+    "position": 44,
+    "player_name": "Fanny Fortin",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Lyon Rhone Waterpolo",
+    "goals": 1
+   },
+   {
+    "position": 44,
+    "player_name": "Delphine Gachet-Rouyre",
+    "birth_year": 1978,
+    "nationality": "FRA",
+    "team_name": "Lyon Rhone Waterpolo",
+    "goals": 1
+   },
+   {
+    "position": 44,
+    "player_name": "Clémence Gastebled",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Marsouins Herouville",
+    "goals": 1
+   },
+   {
+    "position": 44,
+    "player_name": "Lina Giraudeau",
+    "birth_year": 1995,
+    "nationality": "FRA",
+    "team_name": "Lyon Rhone Waterpolo",
+    "goals": 1
+   },
+   {
+    "position": 44,
+    "player_name": "Clémence Goulu",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Arras / Luc",
+    "goals": 1
+   },
+   {
+    "position": 44,
+    "player_name": "Capucine Lamarque",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Arras / Luc",
+    "goals": 1
+   },
+   {
+    "position": 44,
+    "player_name": "Eiri Le Guernic",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 1
+   },
+   {
+    "position": 44,
+    "player_name": "Nina Megrelishvili",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Marsouins Herouville",
+    "goals": 1
+   },
+   {
+    "position": 44,
+    "player_name": "Adeline Moreau--Jaguenaud",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 1
+   },
+   {
+    "position": 44,
+    "player_name": "Cloé Pelcz",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 1
+   },
+   {
+    "position": 44,
+    "player_name": "Lison Poncet",
+    "birth_year": 2012,
+    "nationality": "FRA",
+    "team_name": "Lyon Rhone Waterpolo",
+    "goals": 1
+   },
+   {
+    "position": 44,
+    "player_name": "Juliette Render",
+    "birth_year": 1993,
+    "nationality": "FRA",
+    "team_name": "Lyon Rhone Waterpolo",
+    "goals": 1
+   },
+   {
+    "position": 44,
+    "player_name": "Noémie Vaast",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Arras / Luc",
+    "goals": 1
+   }
+  ],
+  "Elite Féminine|2025-2026": [
+   {
+    "position": 1,
+    "player_name": "Kahena Benlekbir",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy AC",
+    "goals": 64
+   },
+   {
+    "position": 2,
+    "player_name": "Cecilia Nardini",
+    "birth_year": 1999,
+    "nationality": "ITA",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 54
+   },
+   {
+    "position": 3,
+    "player_name": "Karen De Miranda Da Silva",
+    "birth_year": 2006,
+    "nationality": "BRA",
+    "team_name": "Grand Nancy AC",
+    "goals": 43
+   },
+   {
+    "position": 3,
+    "player_name": "Lana Di Fraja",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 43
+   },
+   {
+    "position": 5,
+    "player_name": "Marie Barbieux",
+    "birth_year": 1991,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 42
+   },
+   {
+    "position": 5,
+    "player_name": "Elizabeth Grace Estelle Birch",
+    "birth_year": 2002,
+    "nationality": "CAN",
+    "team_name": "Usb Bordeaux",
+    "goals": 42
+   },
+   {
+    "position": 7,
+    "player_name": "Jade Boughrara",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 40
+   },
+   {
+    "position": 7,
+    "player_name": "Lily Vernoux",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 40
+   },
+   {
+    "position": 9,
+    "player_name": "Sherihene Ben Mouna",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 37
+   },
+   {
+    "position": 9,
+    "player_name": "Valentine Heurtaux",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 37
+   },
+   {
+    "position": 9,
+    "player_name": "Sandra Pacheco Herce",
+    "birth_year": 2000,
+    "nationality": "ESP",
+    "team_name": "Grand Nancy AC",
+    "goals": 37
+   },
+   {
+    "position": 12,
+    "player_name": "Lise Accordino",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 33
+   },
+   {
+    "position": 12,
+    "player_name": "Elhyne Kilic-Pegourie",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 33
+   },
+   {
+    "position": 14,
+    "player_name": "Leopoldine Burle",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 31
+   },
+   {
+    "position": 14,
+    "player_name": "Lou Jean Michel",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 31
+   },
+   {
+    "position": 16,
+    "player_name": "Lara Andres",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 29
+   },
+   {
+    "position": 17,
+    "player_name": "Myriam Lizotte",
+    "birth_year": 1999,
+    "nationality": "CAN",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 26
+   },
+   {
+    "position": 17,
+    "player_name": "Tiziana Raspo",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy AC",
+    "goals": 26
+   },
+   {
+    "position": 19,
+    "player_name": "Caroline Christl",
+    "birth_year": 2002,
+    "nationality": "USA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 24
+   },
+   {
+    "position": 19,
+    "player_name": "Michaela Naneva",
+    "birth_year": 2002,
+    "nationality": "BUL",
+    "team_name": "Olympic Nice Natation",
+    "goals": 24
+   },
+   {
+    "position": 21,
+    "player_name": "Sohane Bentaleb",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 23
+   },
+   {
+    "position": 21,
+    "player_name": "Elodie Delorme",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 23
+   },
+   {
+    "position": 23,
+    "player_name": "Carmen Baringo Romero",
+    "birth_year": 1998,
+    "nationality": "ESP",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 22
+   },
+   {
+    "position": 23,
+    "player_name": "Feryel Bentaleb",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 22
+   },
+   {
+    "position": 25,
+    "player_name": "Marion Horcholle",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 21
+   },
+   {
+    "position": 25,
+    "player_name": "Aurore Mayet Toussaint",
+    "birth_year": 1999,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 21
+   },
+   {
+    "position": 27,
+    "player_name": "Hamiyet Süzmeçelik",
+    "birth_year": 2006,
+    "nationality": "TUR",
+    "team_name": "Grand Nancy AC",
+    "goals": 20
+   },
+   {
+    "position": 28,
+    "player_name": "Mackenzie Larson",
+    "birth_year": 2003,
+    "nationality": "USA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 19
+   },
+   {
+    "position": 29,
+    "player_name": "Robyn Jennifer Currie",
+    "birth_year": 2002,
+    "nationality": "CAN",
+    "team_name": "Usb Bordeaux",
+    "goals": 17
+   },
+   {
+    "position": 29,
+    "player_name": "Anna Pal",
+    "birth_year": 2001,
+    "nationality": "HUN",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 17
+   },
+   {
+    "position": 31,
+    "player_name": "Emma Duflos",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 13
+   },
+   {
+    "position": 32,
+    "player_name": "Chloé Bony",
+    "birth_year": 1999,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 12
+   },
+   {
+    "position": 32,
+    "player_name": "Annaelle Picard",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 12
+   },
+   {
+    "position": 32,
+    "player_name": "Giulia Sponza",
+    "birth_year": 2008,
+    "nationality": "ITA",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 12
+   },
+   {
+    "position": 35,
+    "player_name": "Magdouline Boucif",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 11
+   },
+   {
+    "position": 35,
+    "player_name": "Ranya El Ayeb",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 11
+   },
+   {
+    "position": 35,
+    "player_name": "Juliette Ribes",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 11
+   },
+   {
+    "position": 35,
+    "player_name": "Agustina Todoroff",
+    "birth_year": 1995,
+    "nationality": "CRO",
+    "team_name": "Grand Nancy AC",
+    "goals": 11
+   },
+   {
+    "position": 39,
+    "player_name": "Lucie Fanara",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy AC",
+    "goals": 10
+   },
+   {
+    "position": 39,
+    "player_name": "Chloé Faure",
+    "birth_year": 1993,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 10
+   },
+   {
+    "position": 39,
+    "player_name": "Emma Gurcan",
+    "birth_year": 2002,
+    "nationality": "CAN",
+    "team_name": "Grand Nancy AC",
+    "goals": 10
+   },
+   {
+    "position": 42,
+    "player_name": "Anne-Fleur Doucereux",
+    "birth_year": 1993,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 9
+   },
+   {
+    "position": 42,
+    "player_name": "Aurore Faye",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 9
+   },
+   {
+    "position": 42,
+    "player_name": "Maéline Ribeiro De Souza",
+    "birth_year": 2011,
+    "nationality": "BEL",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 9
+   },
+   {
+    "position": 45,
+    "player_name": "Kenza Chadly",
+    "birth_year": 1999,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 8
+   },
+   {
+    "position": 45,
+    "player_name": "Justine Moizant",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 8
+   },
+   {
+    "position": 47,
+    "player_name": "Clara Da Luz",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 7
+   },
+   {
+    "position": 47,
+    "player_name": "Yasmine El Ayeb",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 7
+   },
+   {
+    "position": 47,
+    "player_name": "Clémentine Valverde",
+    "birth_year": 1992,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 7
+   },
+   {
+    "position": 50,
+    "player_name": "Sonia Bouloukbachi",
+    "birth_year": 1996,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 6
+   },
+   {
+    "position": 50,
+    "player_name": "Andréa Danet",
+    "birth_year": 1999,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 6
+   },
+   {
+    "position": 50,
+    "player_name": "Lou-Ann Fourmont",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 6
+   },
+   {
+    "position": 50,
+    "player_name": "Mya Rambecki",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 6
+   },
+   {
+    "position": 50,
+    "player_name": "Anastasiia Zelenko",
+    "birth_year": 2005,
+    "nationality": "UKR",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 6
+   },
+   {
+    "position": 55,
+    "player_name": "Sarah Amcher",
+    "birth_year": 2000,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 5
+   },
+   {
+    "position": 55,
+    "player_name": "Estrella Guingan-Beltran",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 5
+   },
+   {
+    "position": 55,
+    "player_name": "Jenny Ritz",
+    "birth_year": 1976,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy AC",
+    "goals": 5
+   },
+   {
+    "position": 58,
+    "player_name": "Sarah Aissou",
+    "birth_year": 1984,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 4
+   },
+   {
+    "position": 58,
+    "player_name": "Camille Blaize",
+    "birth_year": 1991,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 4
+   },
+   {
+    "position": 58,
+    "player_name": "Maëva Cutellas",
+    "birth_year": 1987,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 4
+   },
+   {
+    "position": 58,
+    "player_name": "Anaelle Grass",
+    "birth_year": 2000,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 4
+   },
+   {
+    "position": 58,
+    "player_name": "Eva Manuel",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 4
+   },
+   {
+    "position": 58,
+    "player_name": "Olivia Soler",
+    "birth_year": 2012,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 4
+   },
+   {
+    "position": 64,
+    "player_name": "Charlotte Giana",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 3
+   },
+   {
+    "position": 64,
+    "player_name": "Clémence Goulu",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 3
+   },
+   {
+    "position": 64,
+    "player_name": "Clémence Grosdemange",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy AC",
+    "goals": 3
+   },
+   {
+    "position": 64,
+    "player_name": "Lilia Hariss",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy AC",
+    "goals": 3
+   },
+   {
+    "position": 64,
+    "player_name": "Lina Oudia",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 3
+   },
+   {
+    "position": 64,
+    "player_name": "Eléonore Rigault",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 3
+   },
+   {
+    "position": 64,
+    "player_name": "Chloé Vidal",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 3
+   },
+   {
+    "position": 71,
+    "player_name": "Nancy Ajem",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 2
+   },
+   {
+    "position": 71,
+    "player_name": "Illyana Boughanmi",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 2
+   },
+   {
+    "position": 71,
+    "player_name": "Elise Cugnart",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 2
+   },
+   {
+    "position": 71,
+    "player_name": "Nehla Gharbi",
+    "birth_year": 2012,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 2
+   },
+   {
+    "position": 71,
+    "player_name": "Anna Karatekin",
+    "birth_year": 2007,
+    "nationality": "ESP",
+    "team_name": "Olympic Nice Natation",
+    "goals": 2
+   },
+   {
+    "position": 71,
+    "player_name": "Marine Lanoëlle",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 2
+   },
+   {
+    "position": 71,
+    "player_name": "Lilou Stauder",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy AC",
+    "goals": 2
+   },
+   {
+    "position": 71,
+    "player_name": "Justine Turbeau",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 2
+   },
+   {
+    "position": 71,
+    "player_name": "Elwyn Velon-Mayet",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 2
+   },
+   {
+    "position": 71,
+    "player_name": "Zia Wasterlain",
+    "birth_year": 2012,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 2
+   },
+   {
+    "position": 81,
+    "player_name": "Ranya Boutarbouche",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 1
+   },
+   {
+    "position": 81,
+    "player_name": "Noor El Ouaret",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 1
+   },
+   {
+    "position": 81,
+    "player_name": "Anais Fougere",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 1
+   },
+   {
+    "position": 81,
+    "player_name": "Cassandra Touret",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 1
+   }
+  ],
+  "Nationale 1 Féminine|2025-2026": [
+   {
+    "position": 1,
+    "player_name": "Mauranne Cosnefroy",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 53
+   },
+   {
+    "position": 2,
+    "player_name": "Clara Leuwers",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 51
+   },
+   {
+    "position": 3,
+    "player_name": "Jehanne Mekki",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 50
+   },
+   {
+    "position": 4,
+    "player_name": "Louise Penichon",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 44
+   },
+   {
+    "position": 5,
+    "player_name": "Steffy Michaud",
+    "birth_year": 2001,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 43
+   },
+   {
+    "position": 6,
+    "player_name": "Aileen French Pesme",
+    "birth_year": 2001,
+    "nationality": "FRA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 39
+   },
+   {
+    "position": 7,
+    "player_name": "Zoe Dion",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 37
+   },
+   {
+    "position": 8,
+    "player_name": "Célia Barrot",
+    "birth_year": 1990,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 34
+   },
+   {
+    "position": 9,
+    "player_name": "Tiphaine Margueritte",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 32
+   },
+   {
+    "position": 10,
+    "player_name": "Morgane Le Berre",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 25
+   },
+   {
+    "position": 10,
+    "player_name": "Capucine Pillais",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 25
+   },
+   {
+    "position": 12,
+    "player_name": "Lily-Rose Dudzinski",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 21
+   },
+   {
+    "position": 13,
+    "player_name": "Leyna Ben Mahmoud",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 20
+   },
+   {
+    "position": 13,
+    "player_name": "Ana Marzal Lopez",
+    "birth_year": 1992,
+    "nationality": "ESP",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 20
+   },
+   {
+    "position": 15,
+    "player_name": "Elodie Alberti",
+    "birth_year": 1994,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 19
+   },
+   {
+    "position": 15,
+    "player_name": "Noeline Houdin",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 19
+   },
+   {
+    "position": 17,
+    "player_name": "Manon Cordier",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 17
+   },
+   {
+    "position": 17,
+    "player_name": "Olivia Tangui",
+    "birth_year": 2012,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 17
+   },
+   {
+    "position": 19,
+    "player_name": "Chiara Pane",
+    "birth_year": 1987,
+    "nationality": "ITA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 16
+   },
+   {
+    "position": 19,
+    "player_name": "Amelie Saragoni",
+    "birth_year": 1985,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 16
+   },
+   {
+    "position": 21,
+    "player_name": "Zaina Hoog Kedjam",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 15
+   },
+   {
+    "position": 21,
+    "player_name": "Ilona Richard",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 15
+   },
+   {
+    "position": 23,
+    "player_name": "Agathe Trou",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 14
+   },
+   {
+    "position": 24,
+    "player_name": "Amelie Aubert",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 13
+   },
+   {
+    "position": 24,
+    "player_name": "Luce Berthonneau",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 13
+   },
+   {
+    "position": 24,
+    "player_name": "Cléo Kubas",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 13
+   },
+   {
+    "position": 24,
+    "player_name": "Lou Pinaud",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 13
+   },
+   {
+    "position": 24,
+    "player_name": "Kelia Van Hille",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 13
+   },
+   {
+    "position": 29,
+    "player_name": "Rebecca Buenrostro Gallimore",
+    "birth_year": 2000,
+    "nationality": "USA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 12
+   },
+   {
+    "position": 29,
+    "player_name": "Laura Fernandez",
+    "birth_year": 1993,
+    "nationality": "FRA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 12
+   },
+   {
+    "position": 29,
+    "player_name": "Morgane Vilcot",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 12
+   },
+   {
+    "position": 32,
+    "player_name": "Chloe Aubert",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 11
+   },
+   {
+    "position": 32,
+    "player_name": "Amica Callanan",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 11
+   },
+   {
+    "position": 34,
+    "player_name": "Maya Bourbigot",
+    "birth_year": 1996,
+    "nationality": "FRA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 10
+   },
+   {
+    "position": 34,
+    "player_name": "Emelise De Rycker",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 10
+   },
+   {
+    "position": 34,
+    "player_name": "Cindy Michaud",
+    "birth_year": 1992,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 10
+   },
+   {
+    "position": 37,
+    "player_name": "Jeanne Armengaud Rullaud",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 8
+   },
+   {
+    "position": 37,
+    "player_name": "Clémence Letourneur",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 8
+   },
+   {
+    "position": 39,
+    "player_name": "Amélie Carraud",
+    "birth_year": 1995,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 7
+   },
+   {
+    "position": 39,
+    "player_name": "Cloé Cierpik",
+    "birth_year": 1994,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 7
+   },
+   {
+    "position": 39,
+    "player_name": "Lenna Domenget",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 7
+   },
+   {
+    "position": 39,
+    "player_name": "Mariia Lytvyniuk",
+    "birth_year": 2007,
+    "nationality": "UKR",
+    "team_name": "Granville Waterpolo",
+    "goals": 7
+   },
+   {
+    "position": 39,
+    "player_name": "Lea Mekkaoui",
+    "birth_year": 1996,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 7
+   },
+   {
+    "position": 44,
+    "player_name": "Leelou Daunas",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 6
+   },
+   {
+    "position": 44,
+    "player_name": "Lucie Gauthier",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 6
+   },
+   {
+    "position": 44,
+    "player_name": "Oceane Ghesquiere",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 6
+   },
+   {
+    "position": 44,
+    "player_name": "Marion Maveau",
+    "birth_year": 1983,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 6
+   },
+   {
+    "position": 44,
+    "player_name": "Elisa Moizant",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 6
+   },
+   {
+    "position": 49,
+    "player_name": "Eleni Bovali",
+    "birth_year": 2003,
+    "nationality": "GRE",
+    "team_name": "Granville Waterpolo",
+    "goals": 5
+   },
+   {
+    "position": 49,
+    "player_name": "Marilou Clabaux Bru",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 5
+   },
+   {
+    "position": 49,
+    "player_name": "Sofia Dan",
+    "birth_year": 2012,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 5
+   },
+   {
+    "position": 49,
+    "player_name": "Anne-Laure Goulard",
+    "birth_year": 1993,
+    "nationality": "FRA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 5
+   },
+   {
+    "position": 53,
+    "player_name": "Ludivine Baes",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 4
+   },
+   {
+    "position": 53,
+    "player_name": "Marie Bouliou",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 4
+   },
+   {
+    "position": 53,
+    "player_name": "Paola Eydan",
+    "birth_year": 1994,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 4
+   },
+   {
+    "position": 53,
+    "player_name": "Giulia Rastelli",
+    "birth_year": 1989,
+    "nationality": "ITA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 4
+   },
+   {
+    "position": 53,
+    "player_name": "Taylor Simon",
+    "birth_year": 2003,
+    "nationality": "USA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 4
+   },
+   {
+    "position": 53,
+    "player_name": "Justine Thuilliez",
+    "birth_year": 1996,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 4
+   },
+   {
+    "position": 59,
+    "player_name": "Margo Barral-Lucas",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 3
+   },
+   {
+    "position": 59,
+    "player_name": "Zoé Fernandez-Muller",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 3
+   },
+   {
+    "position": 59,
+    "player_name": "Laurine Piotet",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 3
+   },
+   {
+    "position": 62,
+    "player_name": "Sophie Baffard",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 2
+   },
+   {
+    "position": 62,
+    "player_name": "Jenna Ben Taarit",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 2
+   },
+   {
+    "position": 62,
+    "player_name": "Clara Bregeon",
+    "birth_year": 1999,
+    "nationality": "FRA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 2
+   },
+   {
+    "position": 62,
+    "player_name": "Manon Guenier",
+    "birth_year": 1999,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 2
+   },
+   {
+    "position": 62,
+    "player_name": "Sofia Kolovou",
+    "birth_year": 2002,
+    "nationality": "GRE",
+    "team_name": "Granville Waterpolo",
+    "goals": 2
+   },
+   {
+    "position": 62,
+    "player_name": "Veronika Lapina",
+    "birth_year": 1999,
+    "nationality": "FFN",
+    "team_name": "Granville Waterpolo",
+    "goals": 2
+   },
+   {
+    "position": 62,
+    "player_name": "Melise Molina Delage",
+    "birth_year": 1994,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 2
+   },
+   {
+    "position": 62,
+    "player_name": "Perrine Vallee",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 2
+   },
+   {
+    "position": 70,
+    "player_name": "Maria Almena",
+    "birth_year": 1981,
+    "nationality": "ESP",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 1
+   },
+   {
+    "position": 70,
+    "player_name": "Charlene Besancon",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 1
+   },
+   {
+    "position": 70,
+    "player_name": "Lony Bossu",
+    "birth_year": 2012,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 1
+   },
+   {
+    "position": 70,
+    "player_name": "Capucine Lamarque",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 1
+   },
+   {
+    "position": 70,
+    "player_name": "Lilou Meilleroux",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 1
+   },
+   {
+    "position": 70,
+    "player_name": "Adeline Moreau--Jaguenaud",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 1
+   },
+   {
+    "position": 70,
+    "player_name": "Marie-Lyne Pradal",
+    "birth_year": 1995,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 1
+   },
+   {
+    "position": 70,
+    "player_name": "Eva Robert",
+    "birth_year": 2001,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 1
+   },
+   {
+    "position": 70,
+    "player_name": "Juliette Robinet",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 1
+   },
+   {
+    "position": 70,
+    "player_name": "Cecile Tangui",
+    "birth_year": 1980,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 1
+   }
+  ],
+  "Elite Féminine|2024-2025": [
+   {
+    "position": 1,
+    "player_name": "Kahena Benlekbir",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy AC",
+    "goals": 87
+   },
+   {
+    "position": 2,
+    "player_name": "Veronika Lapina",
+    "birth_year": 1999,
+    "nationality": "FFN",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 72
+   },
+   {
+    "position": 2,
+    "player_name": "Kinga Mihaly",
+    "birth_year": 1999,
+    "nationality": "HUN",
+    "team_name": "Grand Nancy AC",
+    "goals": 72
+   },
+   {
+    "position": 4,
+    "player_name": "Valentine Heurtaux",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 70
+   },
+   {
+    "position": 5,
+    "player_name": "Niki Tsiougri",
+    "birth_year": 2006,
+    "nationality": "GRE",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 56
+   },
+   {
+    "position": 6,
+    "player_name": "Cecilia Nardini",
+    "birth_year": 1999,
+    "nationality": "ITA",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 53
+   },
+   {
+    "position": 7,
+    "player_name": "Sandra Pacheco Herce",
+    "birth_year": 2000,
+    "nationality": "ESP",
+    "team_name": "Grand Nancy AC",
+    "goals": 48
+   },
+   {
+    "position": 8,
+    "player_name": "Anna Mandula Mucsy",
+    "birth_year": 1998,
+    "nationality": "HUN",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 47
+   },
+   {
+    "position": 9,
+    "player_name": "Jacqueline Dominique Kohli",
+    "birth_year": 1990,
+    "nationality": "SUI",
+    "team_name": "Olympic Nice Natation",
+    "goals": 37
+   },
+   {
+    "position": 10,
+    "player_name": "Alaitz Ibarrola Uribe",
+    "birth_year": 2001,
+    "nationality": "ESP",
+    "team_name": "Usb Bordeaux",
+    "goals": 34
+   },
+   {
+    "position": 10,
+    "player_name": "Clémentine Valverde",
+    "birth_year": 1992,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 34
+   },
+   {
+    "position": 12,
+    "player_name": "Marion Horcholle",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 33
+   },
+   {
+    "position": 12,
+    "player_name": "Steffy Michaud",
+    "birth_year": 2001,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 33
+   },
+   {
+    "position": 14,
+    "player_name": "Carmen Baringo Romero",
+    "birth_year": 1998,
+    "nationality": "ESP",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 32
+   },
+   {
+    "position": 15,
+    "player_name": "Lara Andres",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 30
+   },
+   {
+    "position": 15,
+    "player_name": "Marie Barbieux",
+    "birth_year": 1991,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 30
+   },
+   {
+    "position": 17,
+    "player_name": "Andréa Danet",
+    "birth_year": 1999,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 29
+   },
+   {
+    "position": 17,
+    "player_name": "Nawal Mokhtar",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 29
+   },
+   {
+    "position": 19,
+    "player_name": "Lana Di Fraja",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Insep",
+    "goals": 28
+   },
+   {
+    "position": 19,
+    "player_name": "Tiziana Raspo",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy AC",
+    "goals": 28
+   },
+   {
+    "position": 19,
+    "player_name": "Makayla Ulmer Lutudromu",
+    "birth_year": 2006,
+    "nationality": "CAN",
+    "team_name": "Olympic Nice Natation",
+    "goals": 28
+   },
+   {
+    "position": 22,
+    "player_name": "Lise Accordino",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 27
+   },
+   {
+    "position": 22,
+    "player_name": "Jade Boughrara",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Insep",
+    "goals": 27
+   },
+   {
+    "position": 22,
+    "player_name": "Lou Jean Michel",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 27
+   },
+   {
+    "position": 25,
+    "player_name": "Emma Duflos",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Insep",
+    "goals": 25
+   },
+   {
+    "position": 25,
+    "player_name": "Lily Vernoux",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Insep",
+    "goals": 25
+   },
+   {
+    "position": 27,
+    "player_name": "Isabel Riley",
+    "birth_year": 1997,
+    "nationality": "HUN",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 24
+   },
+   {
+    "position": 28,
+    "player_name": "Jehanne Mekki",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Insep",
+    "goals": 23
+   },
+   {
+    "position": 29,
+    "player_name": "Leopoldine Burle",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Insep",
+    "goals": 21
+   },
+   {
+    "position": 30,
+    "player_name": "Sydney Krushen",
+    "birth_year": 2006,
+    "nationality": "CAN",
+    "team_name": "Olympic Nice Natation",
+    "goals": 20
+   },
+   {
+    "position": 31,
+    "player_name": "Lucie Fanara",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy AC",
+    "goals": 19
+   },
+   {
+    "position": 31,
+    "player_name": "Tiphaine Margueritte",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 19
+   },
+   {
+    "position": 33,
+    "player_name": "Karen De Miranda Da Silva",
+    "birth_year": 2006,
+    "nationality": "BRA",
+    "team_name": "Grand Nancy AC",
+    "goals": 18
+   },
+   {
+    "position": 34,
+    "player_name": "Naia Duran",
+    "birth_year": 1997,
+    "nationality": "ESP",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 15
+   },
+   {
+    "position": 35,
+    "player_name": "Chloé Bony",
+    "birth_year": 1999,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 14
+   },
+   {
+    "position": 36,
+    "player_name": "Sonia Bouloukbachi",
+    "birth_year": 1996,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 13
+   },
+   {
+    "position": 36,
+    "player_name": "Emma Gurcan",
+    "birth_year": 2002,
+    "nationality": "CAN",
+    "team_name": "Grand Nancy AC",
+    "goals": 13
+   },
+   {
+    "position": 36,
+    "player_name": "Elhyne Kilic-Pegourie",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Insep",
+    "goals": 13
+   },
+   {
+    "position": 39,
+    "player_name": "Eugénie Barriere",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 12
+   },
+   {
+    "position": 39,
+    "player_name": "Anaelle Grass",
+    "birth_year": 2000,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 12
+   },
+   {
+    "position": 41,
+    "player_name": "Teipo Bacle",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 11
+   },
+   {
+    "position": 41,
+    "player_name": "Yasmine El Ayeb",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 11
+   },
+   {
+    "position": 41,
+    "player_name": "Jenny Ritz",
+    "birth_year": 1976,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy AC",
+    "goals": 11
+   },
+   {
+    "position": 44,
+    "player_name": "Camille Blaize",
+    "birth_year": 1991,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 10
+   },
+   {
+    "position": 44,
+    "player_name": "Zianna Wright",
+    "birth_year": 2008,
+    "nationality": "GBR",
+    "team_name": "Olympic Nice Natation",
+    "goals": 10
+   },
+   {
+    "position": 46,
+    "player_name": "Sherihene Ben Mouna",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Insep",
+    "goals": 9
+   },
+   {
+    "position": 46,
+    "player_name": "Clara Da Luz",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 9
+   },
+   {
+    "position": 46,
+    "player_name": "Elodie Delorme",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Insep",
+    "goals": 9
+   },
+   {
+    "position": 49,
+    "player_name": "Amelie Aubert",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 8
+   },
+   {
+    "position": 49,
+    "player_name": "Maëva Cutellas",
+    "birth_year": 1987,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 8
+   },
+   {
+    "position": 51,
+    "player_name": "Aurore Sacre",
+    "birth_year": 1993,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 7
+   },
+   {
+    "position": 52,
+    "player_name": "Sarah Amcher",
+    "birth_year": 2000,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 6
+   },
+   {
+    "position": 52,
+    "player_name": "Chloe Aubert",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 6
+   },
+   {
+    "position": 52,
+    "player_name": "Feryel Bentaleb",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Insep",
+    "goals": 6
+   },
+   {
+    "position": 52,
+    "player_name": "Lou-Ann Fourmont",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 6
+   },
+   {
+    "position": 52,
+    "player_name": "Aileen French Pesme",
+    "birth_year": 2001,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 6
+   },
+   {
+    "position": 52,
+    "player_name": "Myriam Ouchache",
+    "birth_year": 1998,
+    "nationality": "FRA",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 6
+   },
+   {
+    "position": 58,
+    "player_name": "Ranya El Ayeb",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 5
+   },
+   {
+    "position": 58,
+    "player_name": "Estrella Guingan-Beltran",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 5
+   },
+   {
+    "position": 58,
+    "player_name": "Zaina Hoog Kedjam",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 5
+   },
+   {
+    "position": 58,
+    "player_name": "Juliette Ribes",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 5
+   },
+   {
+    "position": 58,
+    "player_name": "Ilona Richard",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 5
+   },
+   {
+    "position": 63,
+    "player_name": "Cassandre Abt",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 4
+   },
+   {
+    "position": 63,
+    "player_name": "Sarah Aissou",
+    "birth_year": 1984,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 4
+   },
+   {
+    "position": 63,
+    "player_name": "Kenza Chadly",
+    "birth_year": 1999,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 4
+   },
+   {
+    "position": 63,
+    "player_name": "Tamara Dubna",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy AC",
+    "goals": 4
+   },
+   {
+    "position": 63,
+    "player_name": "Aurore Faye",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 4
+   },
+   {
+    "position": 63,
+    "player_name": "Lilia Hariss",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy AC",
+    "goals": 4
+   },
+   {
+    "position": 63,
+    "player_name": "Cindy Michaud",
+    "birth_year": 1992,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 4
+   },
+   {
+    "position": 70,
+    "player_name": "Réka Aranyi",
+    "birth_year": 1999,
+    "nationality": "HUN",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 3
+   },
+   {
+    "position": 70,
+    "player_name": "Jeanne Armengaud Rullaud",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 3
+   },
+   {
+    "position": 70,
+    "player_name": "Clara Balmer",
+    "birth_year": 1995,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 3
+   },
+   {
+    "position": 70,
+    "player_name": "Sofia Bouloukbachi",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 3
+   },
+   {
+    "position": 70,
+    "player_name": "Elise Cugnart",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 3
+   },
+   {
+    "position": 70,
+    "player_name": "Francesca Di Bartolo",
+    "birth_year": 2007,
+    "nationality": "ITA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 3
+   },
+   {
+    "position": 70,
+    "player_name": "Charlotte Giana",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 3
+   },
+   {
+    "position": 70,
+    "player_name": "Anna Karatekin",
+    "birth_year": 2007,
+    "nationality": "ESP",
+    "team_name": "Olympic Nice Natation",
+    "goals": 3
+   },
+   {
+    "position": 70,
+    "player_name": "Ela Karatekin",
+    "birth_year": 2010,
+    "nationality": "ESP",
+    "team_name": "Olympic Nice Natation",
+    "goals": 3
+   },
+   {
+    "position": 70,
+    "player_name": "Chloé Leminihi",
+    "birth_year": 1993,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 3
+   },
+   {
+    "position": 70,
+    "player_name": "Veronica Martella",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy AC",
+    "goals": 3
+   },
+   {
+    "position": 70,
+    "player_name": "Annaelle Picard",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 3
+   },
+   {
+    "position": 70,
+    "player_name": "Lou Pinaud",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 3
+   },
+   {
+    "position": 83,
+    "player_name": "Sohane Bentaleb",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Insep",
+    "goals": 2
+   },
+   {
+    "position": 83,
+    "player_name": "Magdouline Boucif",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 2
+   },
+   {
+    "position": 83,
+    "player_name": "Stephanie Jean",
+    "birth_year": 1988,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 2
+   },
+   {
+    "position": 83,
+    "player_name": "Cassandra Touret",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 2
+   },
+   {
+    "position": 83,
+    "player_name": "Yara Wakrim",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 2
+   },
+   {
+    "position": 88,
+    "player_name": "Illyana Boughanmi",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 1
+   },
+   {
+    "position": 88,
+    "player_name": "Sabrina Bouloukbachi",
+    "birth_year": 2000,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 1
+   },
+   {
+    "position": 88,
+    "player_name": "Rose Cardineau",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 1
+   },
+   {
+    "position": 88,
+    "player_name": "Noor El Ouaret",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 1
+   },
+   {
+    "position": 88,
+    "player_name": "Justine Moizant",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 1
+   },
+   {
+    "position": 88,
+    "player_name": "Mia Mutadich",
+    "birth_year": 2004,
+    "nationality": "SRB",
+    "team_name": "Grand Nancy AC",
+    "goals": 1
+   },
+   {
+    "position": 88,
+    "player_name": "Charlotte Ribes",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 1
+   }
+  ],
+  "Nationale 1 Féminine|2024-2025": [
+   {
+    "position": 1,
+    "player_name": "Clara Leuwers",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 55
+   },
+   {
+    "position": 2,
+    "player_name": "Louise Penichon",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 53
+   },
+   {
+    "position": 3,
+    "player_name": "Feryel Bentaleb",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 52
+   },
+   {
+    "position": 4,
+    "player_name": "Juliette Ribes",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 49
+   },
+   {
+    "position": 5,
+    "player_name": "Célia Barrot",
+    "birth_year": 1990,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 46
+   },
+   {
+    "position": 6,
+    "player_name": "Zoe Dion",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 44
+   },
+   {
+    "position": 7,
+    "player_name": "Justine Moizant",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 43
+   },
+   {
+    "position": 8,
+    "player_name": "Aurore Mayet Toussaint",
+    "birth_year": 1999,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 40
+   },
+   {
+    "position": 9,
+    "player_name": "Amelie Saragoni",
+    "birth_year": 1985,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 37
+   },
+   {
+    "position": 10,
+    "player_name": "Mauranne Cosnefroy",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 32
+   },
+   {
+    "position": 10,
+    "player_name": "Anais Sabouriaut",
+    "birth_year": 2000,
+    "nationality": "FRA",
+    "team_name": "Entente NANCY-THIONVILLE",
+    "goals": 32
+   },
+   {
+    "position": 12,
+    "player_name": "Alicia Gabriele",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Entente NANCY-THIONVILLE",
+    "goals": 31
+   },
+   {
+    "position": 12,
+    "player_name": "Jehanne Mekki",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 31
+   },
+   {
+    "position": 14,
+    "player_name": "Sohane Bentaleb",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 30
+   },
+   {
+    "position": 15,
+    "player_name": "Amélie Carraud",
+    "birth_year": 1995,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 28
+   },
+   {
+    "position": 15,
+    "player_name": "Ana Marzal Lopez",
+    "birth_year": 1992,
+    "nationality": "ESP",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 28
+   },
+   {
+    "position": 17,
+    "player_name": "Emelise De Rycker",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 22
+   },
+   {
+    "position": 18,
+    "player_name": "Manon Cordier",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 19
+   },
+   {
+    "position": 19,
+    "player_name": "Amica Callanan",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 18
+   },
+   {
+    "position": 20,
+    "player_name": "Louise Guillet",
+    "birth_year": 1986,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 17
+   },
+   {
+    "position": 20,
+    "player_name": "Agathe Trou",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 17
+   },
+   {
+    "position": 22,
+    "player_name": "Jeanne Armengaud Rullaud",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 16
+   },
+   {
+    "position": 23,
+    "player_name": "Leyna Ben Mahmoud",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 15
+   },
+   {
+    "position": 23,
+    "player_name": "Yulia Bourgeron",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 15
+   },
+   {
+    "position": 23,
+    "player_name": "Morgane Le Berre",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 15
+   },
+   {
+    "position": 23,
+    "player_name": "Lou Pinaud",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 15
+   },
+   {
+    "position": 27,
+    "player_name": "Anne-Fleur Doucereux",
+    "birth_year": 1993,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 14
+   },
+   {
+    "position": 28,
+    "player_name": "Elina Andrieux",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 13
+   },
+   {
+    "position": 28,
+    "player_name": "Teipo Bacle",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 13
+   },
+   {
+    "position": 28,
+    "player_name": "Jenny Ritz",
+    "birth_year": 1976,
+    "nationality": "FRA",
+    "team_name": "Entente NANCY-THIONVILLE",
+    "goals": 13
+   },
+   {
+    "position": 28,
+    "player_name": "Morgane Vilcot",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 13
+   },
+   {
+    "position": 32,
+    "player_name": "Cloé Cierpik",
+    "birth_year": 1994,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 12
+   },
+   {
+    "position": 32,
+    "player_name": "Mégane Muel",
+    "birth_year": 1994,
+    "nationality": "FRA",
+    "team_name": "Entente NANCY-THIONVILLE",
+    "goals": 12
+   },
+   {
+    "position": 32,
+    "player_name": "Perrine Vallee",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 12
+   },
+   {
+    "position": 35,
+    "player_name": "Lily-Rose Dudzinski",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 11
+   },
+   {
+    "position": 35,
+    "player_name": "Charlotte Ribes",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 11
+   },
+   {
+    "position": 35,
+    "player_name": "Elwyn Velon-Mayet",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 11
+   },
+   {
+    "position": 35,
+    "player_name": "Emma Wagner",
+    "birth_year": 1998,
+    "nationality": "FRA",
+    "team_name": "Entente NANCY-THIONVILLE",
+    "goals": 11
+   },
+   {
+    "position": 39,
+    "player_name": "Cecilia Bignotti",
+    "birth_year": 1994,
+    "nationality": "ITA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 10
+   },
+   {
+    "position": 39,
+    "player_name": "Jade Boughrara",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 10
+   },
+   {
+    "position": 39,
+    "player_name": "Zaina Hoog Kedjam",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 10
+   },
+   {
+    "position": 39,
+    "player_name": "Elisa Moizant",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 10
+   },
+   {
+    "position": 39,
+    "player_name": "Capucine Pillais",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 10
+   },
+   {
+    "position": 39,
+    "player_name": "Eva Robert",
+    "birth_year": 2001,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 10
+   },
+   {
+    "position": 45,
+    "player_name": "Maelle Arranz",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 9
+   },
+   {
+    "position": 45,
+    "player_name": "Anne-Laure Goulard",
+    "birth_year": 1993,
+    "nationality": "FRA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 9
+   },
+   {
+    "position": 47,
+    "player_name": "Lea Bielak",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 8
+   },
+   {
+    "position": 47,
+    "player_name": "Leelou Daunas",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 8
+   },
+   {
+    "position": 47,
+    "player_name": "Noeline Houdin",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 8
+   },
+   {
+    "position": 47,
+    "player_name": "Maud Ratier",
+    "birth_year": 1992,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 8
+   },
+   {
+    "position": 51,
+    "player_name": "Luce Berthonneau",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 7
+   },
+   {
+    "position": 51,
+    "player_name": "Marilou Clabaux Bru",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 7
+   },
+   {
+    "position": 51,
+    "player_name": "Chiara Pane",
+    "birth_year": 1987,
+    "nationality": "ITA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 7
+   },
+   {
+    "position": 54,
+    "player_name": "Ludivine Baes",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 6
+   },
+   {
+    "position": 54,
+    "player_name": "Pauline Borneque",
+    "birth_year": 2001,
+    "nationality": "FRA",
+    "team_name": "Entente NANCY-THIONVILLE",
+    "goals": 6
+   },
+   {
+    "position": 54,
+    "player_name": "Coraline Dejonghe",
+    "birth_year": 1991,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 6
+   },
+   {
+    "position": 54,
+    "player_name": "Emma Duflos",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 6
+   },
+   {
+    "position": 54,
+    "player_name": "Louyana Gavenc Veteau",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 6
+   },
+   {
+    "position": 54,
+    "player_name": "Aurelia Picot",
+    "birth_year": 1982,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 6
+   },
+   {
+    "position": 54,
+    "player_name": "Camille Renonciat",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 6
+   },
+   {
+    "position": 61,
+    "player_name": "Léona Baetens",
+    "birth_year": 2005,
+    "nationality": "BEL",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 5
+   },
+   {
+    "position": 61,
+    "player_name": "Zoé Fernandez-Muller",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 5
+   },
+   {
+    "position": 61,
+    "player_name": "Sophie Gaultier",
+    "birth_year": 1990,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 5
+   },
+   {
+    "position": 61,
+    "player_name": "Melise Molina Delage",
+    "birth_year": 1994,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 5
+   },
+   {
+    "position": 61,
+    "player_name": "Giulia Rastelli",
+    "birth_year": 1989,
+    "nationality": "ITA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 5
+   },
+   {
+    "position": 61,
+    "player_name": "Catherine Sobisiak",
+    "birth_year": 1990,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 5
+   },
+   {
+    "position": 61,
+    "player_name": "Mathilde Stawikowski",
+    "birth_year": 1998,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 5
+   },
+   {
+    "position": 68,
+    "player_name": "Laura Fernandez",
+    "birth_year": 1993,
+    "nationality": "FRA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 4
+   },
+   {
+    "position": 68,
+    "player_name": "Marion Maveau",
+    "birth_year": 1983,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 4
+   },
+   {
+    "position": 68,
+    "player_name": "Adeline Moreau--Jaguenaud",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 4
+   },
+   {
+    "position": 71,
+    "player_name": "Mathilde Dorveaux",
+    "birth_year": 1999,
+    "nationality": "FRA",
+    "team_name": "Entente NANCY-THIONVILLE",
+    "goals": 3
+   },
+   {
+    "position": 71,
+    "player_name": "Melissane Dupuy",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 3
+   },
+   {
+    "position": 71,
+    "player_name": "Charlotte Guillout-Ducours",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 3
+   },
+   {
+    "position": 71,
+    "player_name": "Cléo Kubas",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 3
+   },
+   {
+    "position": 71,
+    "player_name": "Marine Lanoëlle",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 3
+   },
+   {
+    "position": 71,
+    "player_name": "Maëlle Lartigaut",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 3
+   },
+   {
+    "position": 71,
+    "player_name": "Lilou Meilleroux",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 3
+   },
+   {
+    "position": 71,
+    "player_name": "Marie-Lyne Pradal",
+    "birth_year": 1995,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 3
+   },
+   {
+    "position": 71,
+    "player_name": "Solene Queru",
+    "birth_year": 1983,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 3
+   },
+   {
+    "position": 71,
+    "player_name": "Eléonore Rigault",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 3
+   },
+   {
+    "position": 71,
+    "player_name": "Violaine Salomon",
+    "birth_year": 1990,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 3
+   },
+   {
+    "position": 71,
+    "player_name": "Cecile Tangui",
+    "birth_year": 1980,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 3
+   },
+   {
+    "position": 83,
+    "player_name": "Clara Bregeon",
+    "birth_year": 1999,
+    "nationality": "FRA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 2
+   },
+   {
+    "position": 83,
+    "player_name": "Lucie Coëz",
+    "birth_year": 2001,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 2
+   },
+   {
+    "position": 83,
+    "player_name": "Jeanne Da Cunha",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 2
+   },
+   {
+    "position": 83,
+    "player_name": "Lenna Domenget",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 2
+   },
+   {
+    "position": 83,
+    "player_name": "Guylaine Feipel",
+    "birth_year": 1980,
+    "nationality": "FRA",
+    "team_name": "Entente NANCY-THIONVILLE",
+    "goals": 2
+   },
+   {
+    "position": 83,
+    "player_name": "Oriane Lafin",
+    "birth_year": 1990,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 2
+   },
+   {
+    "position": 83,
+    "player_name": "Capucine Lamarque",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 2
+   },
+   {
+    "position": 83,
+    "player_name": "Candice Maillet",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 2
+   },
+   {
+    "position": 83,
+    "player_name": "Axelle Straniero",
+    "birth_year": 1999,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 2
+   },
+   {
+    "position": 83,
+    "player_name": "Kelia Van Hille",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 2
+   },
+   {
+    "position": 93,
+    "player_name": "Solenne Arranz",
+    "birth_year": 1985,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 1
+   },
+   {
+    "position": 93,
+    "player_name": "Sophie Baffard",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 1
+   },
+   {
+    "position": 93,
+    "player_name": "Jenna Ben Taarit",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 1
+   },
+   {
+    "position": 93,
+    "player_name": "Maud Betard",
+    "birth_year": 1993,
+    "nationality": "FRA",
+    "team_name": "Entente NANCY-THIONVILLE",
+    "goals": 1
+   },
+   {
+    "position": 93,
+    "player_name": "Anna Bonaventure",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 1
+   },
+   {
+    "position": 93,
+    "player_name": "Maya Bourbigot",
+    "birth_year": 1996,
+    "nationality": "FRA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 1
+   },
+   {
+    "position": 93,
+    "player_name": "Margaux Cacaud",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 1
+   },
+   {
+    "position": 93,
+    "player_name": "Rose Cardineau",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 1
+   },
+   {
+    "position": 93,
+    "player_name": "Noor El Ouaret",
+    "birth_year": 2011,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 1
+   },
+   {
+    "position": 93,
+    "player_name": "Clémence Goulu",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 1
+   },
+   {
+    "position": 93,
+    "player_name": "Clémence Grosdemange",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Entente NANCY-THIONVILLE",
+    "goals": 1
+   },
+   {
+    "position": 93,
+    "player_name": "Charlize Jenn",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 1
+   },
+   {
+    "position": 93,
+    "player_name": "Eloïse Mandry",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Entente NANCY-THIONVILLE",
+    "goals": 1
+   },
+   {
+    "position": 93,
+    "player_name": "Fleur Metairie",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 1
+   },
+   {
+    "position": 93,
+    "player_name": "Hanae Pezres",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 1
+   },
+   {
+    "position": 93,
+    "player_name": "Justine Thuilliez",
+    "birth_year": 1996,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 1
+   }
+  ],
+  "Elite Féminine|2023-2024": [
+   {
+    "position": 1,
+    "player_name": "Morgan Mcdowall",
+    "birth_year": 2002,
+    "nationality": "NZL",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 71
+   },
+   {
+    "position": 2,
+    "player_name": "Izabella Chiappini",
+    "birth_year": 1995,
+    "nationality": "ITA",
+    "team_name": "Mulhouse WP",
+    "goals": 63
+   },
+   {
+    "position": 3,
+    "player_name": "Kinga Mihaly",
+    "birth_year": 1999,
+    "nationality": "HUN",
+    "team_name": "Grand Nancy AC",
+    "goals": 58
+   },
+   {
+    "position": 4,
+    "player_name": "Kahena Benlekbir",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy AC",
+    "goals": 47
+   },
+   {
+    "position": 5,
+    "player_name": "Ema Vernoux",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Insep",
+    "goals": 45
+   },
+   {
+    "position": 6,
+    "player_name": "Audrey Daulé",
+    "birth_year": 1993,
+    "nationality": "FRA",
+    "team_name": "Mulhouse WP",
+    "goals": 39
+   },
+   {
+    "position": 7,
+    "player_name": "Anya Clapperton",
+    "birth_year": 2000,
+    "nationality": "GBR",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 38
+   },
+   {
+    "position": 8,
+    "player_name": "Juliette Dhalluin",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Insep",
+    "goals": 36
+   },
+   {
+    "position": 9,
+    "player_name": "Sandra Pacheco Herce",
+    "birth_year": 2000,
+    "nationality": "ESP",
+    "team_name": "Grand Nancy AC",
+    "goals": 34
+   },
+   {
+    "position": 10,
+    "player_name": "Aylin Fry",
+    "birth_year": 1999,
+    "nationality": "GER",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 33
+   },
+   {
+    "position": 10,
+    "player_name": "Erica Hardy",
+    "birth_year": 1996,
+    "nationality": "FRA",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 33
+   },
+   {
+    "position": 12,
+    "player_name": "Veronika Lapina",
+    "birth_year": 1999,
+    "nationality": "FFN",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 32
+   },
+   {
+    "position": 13,
+    "player_name": "Louise Guillet",
+    "birth_year": 1986,
+    "nationality": "FRA",
+    "team_name": "Insep",
+    "goals": 29
+   },
+   {
+    "position": 14,
+    "player_name": "Ilaria Di Bartolo",
+    "birth_year": 2002,
+    "nationality": "ITA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 27
+   },
+   {
+    "position": 14,
+    "player_name": "Steffy Michaud",
+    "birth_year": 2001,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 27
+   },
+   {
+    "position": 16,
+    "player_name": "Marion Horcholle",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 26
+   },
+   {
+    "position": 16,
+    "player_name": "Jacqueline Dominique Kohli",
+    "birth_year": 1990,
+    "nationality": "SUI",
+    "team_name": "Olympic Nice Natation",
+    "goals": 26
+   },
+   {
+    "position": 16,
+    "player_name": "Camille Radosavljevic",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Mulhouse WP",
+    "goals": 26
+   },
+   {
+    "position": 19,
+    "player_name": "Marie Barbieux",
+    "birth_year": 1991,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 24
+   },
+   {
+    "position": 20,
+    "player_name": "Aurelie Battu",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Mulhouse WP",
+    "goals": 23
+   },
+   {
+    "position": 20,
+    "player_name": "Valentine Heurtaux",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Insep",
+    "goals": 23
+   },
+   {
+    "position": 22,
+    "player_name": "Camelia Bouloukbachi",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Mulhouse WP",
+    "goals": 20
+   },
+   {
+    "position": 22,
+    "player_name": "Andréa Danet",
+    "birth_year": 1999,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 20
+   },
+   {
+    "position": 22,
+    "player_name": "Morgane Le Roux",
+    "birth_year": 1999,
+    "nationality": "FRA",
+    "team_name": "Mulhouse WP",
+    "goals": 20
+   },
+   {
+    "position": 25,
+    "player_name": "Carmen Baringo Romero",
+    "birth_year": 1998,
+    "nationality": "ESP",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 19
+   },
+   {
+    "position": 25,
+    "player_name": "Eleni Bovali",
+    "birth_year": 2003,
+    "nationality": "GRE",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 19
+   },
+   {
+    "position": 25,
+    "player_name": "Blom Van De Velde",
+    "birth_year": 1999,
+    "nationality": "NED",
+    "team_name": "Olympic Nice Natation",
+    "goals": 19
+   },
+   {
+    "position": 28,
+    "player_name": "Lara Andres",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Insep",
+    "goals": 16
+   },
+   {
+    "position": 29,
+    "player_name": "Dar Menakerman",
+    "birth_year": 2004,
+    "nationality": "ISR",
+    "team_name": "Mulhouse WP",
+    "goals": 15
+   },
+   {
+    "position": 30,
+    "player_name": "Orsolya Hertzka",
+    "birth_year": 1998,
+    "nationality": "FRA",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 14
+   },
+   {
+    "position": 30,
+    "player_name": "Mhairi Nurthen",
+    "birth_year": 1998,
+    "nationality": "GBR",
+    "team_name": "Grand Nancy AC",
+    "goals": 14
+   },
+   {
+    "position": 30,
+    "player_name": "Tiziana Raspo",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Insep",
+    "goals": 14
+   },
+   {
+    "position": 33,
+    "player_name": "Myriam Ouchache",
+    "birth_year": 1998,
+    "nationality": "FRA",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 13
+   },
+   {
+    "position": 34,
+    "player_name": "Yaëlle Deschampt",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 12
+   },
+   {
+    "position": 35,
+    "player_name": "Tiphaine Margueritte",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 11
+   },
+   {
+    "position": 36,
+    "player_name": "Lily Vernoux",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Insep",
+    "goals": 10
+   },
+   {
+    "position": 37,
+    "player_name": "Léa Bachelier",
+    "birth_year": 1993,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy AC",
+    "goals": 9
+   },
+   {
+    "position": 37,
+    "player_name": "Lana Di Fraja",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Insep",
+    "goals": 9
+   },
+   {
+    "position": 37,
+    "player_name": "Lucie Fanara",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy AC",
+    "goals": 9
+   },
+   {
+    "position": 37,
+    "player_name": "Juliette Ribes",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 9
+   },
+   {
+    "position": 37,
+    "player_name": "Anna Rousakis",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 9
+   },
+   {
+    "position": 42,
+    "player_name": "Emma Duflos",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Insep",
+    "goals": 8
+   },
+   {
+    "position": 42,
+    "player_name": "Anaelle Grass",
+    "birth_year": 2000,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 8
+   },
+   {
+    "position": 44,
+    "player_name": "Abby Bonello",
+    "birth_year": 2000,
+    "nationality": "MLT",
+    "team_name": "Olympic Nice Natation",
+    "goals": 7
+   },
+   {
+    "position": 44,
+    "player_name": "Jade Boughrara",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Insep",
+    "goals": 7
+   },
+   {
+    "position": 44,
+    "player_name": "Mirella Coutinho",
+    "birth_year": 1994,
+    "nationality": "BRA",
+    "team_name": "Mulhouse WP",
+    "goals": 7
+   },
+   {
+    "position": 44,
+    "player_name": "Camille Renonciat",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 7
+   },
+   {
+    "position": 48,
+    "player_name": "Kasey Mcdowall",
+    "birth_year": 2005,
+    "nationality": "NZL",
+    "team_name": "Grand Nancy AC",
+    "goals": 6
+   },
+   {
+    "position": 48,
+    "player_name": "Cindy Michaud",
+    "birth_year": 1992,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 6
+   },
+   {
+    "position": 48,
+    "player_name": "Ilona Richard",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 6
+   },
+   {
+    "position": 51,
+    "player_name": "Chloé Leminihi",
+    "birth_year": 1993,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 5
+   },
+   {
+    "position": 52,
+    "player_name": "Lou Jean Michel",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Mulhouse WP",
+    "goals": 4
+   },
+   {
+    "position": 52,
+    "player_name": "Anais Sabouriaut",
+    "birth_year": 2000,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy AC",
+    "goals": 4
+   },
+   {
+    "position": 52,
+    "player_name": "Clara Sanglard",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Mulhouse WP",
+    "goals": 4
+   },
+   {
+    "position": 55,
+    "player_name": "Chloe Aubert",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 3
+   },
+   {
+    "position": 55,
+    "player_name": "Zaira Bartolo",
+    "birth_year": 2006,
+    "nationality": "MLT",
+    "team_name": "Usb Bordeaux",
+    "goals": 3
+   },
+   {
+    "position": 55,
+    "player_name": "Elise Cugnart",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 3
+   },
+   {
+    "position": 55,
+    "player_name": "Maelise Houllier",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 3
+   },
+   {
+    "position": 55,
+    "player_name": "Justine Moizant",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 3
+   },
+   {
+    "position": 55,
+    "player_name": "Aurore Sacre",
+    "birth_year": 1993,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 3
+   },
+   {
+    "position": 55,
+    "player_name": "Lilou Stauder",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy AC",
+    "goals": 3
+   },
+   {
+    "position": 62,
+    "player_name": "Amelie Aubert",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 2
+   },
+   {
+    "position": 62,
+    "player_name": "Teipo Bacle",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Insep",
+    "goals": 2
+   },
+   {
+    "position": 62,
+    "player_name": "Ludivine Baes",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Lille UC Métropole Water-Polo",
+    "goals": 2
+   },
+   {
+    "position": 62,
+    "player_name": "Leelou Daunas",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 2
+   },
+   {
+    "position": 62,
+    "player_name": "Zaina Hoog Kedjam",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 2
+   },
+   {
+    "position": 62,
+    "player_name": "Estelle Millot",
+    "birth_year": 1993,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 2
+   },
+   {
+    "position": 62,
+    "player_name": "Lou Pinaud",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 2
+   },
+   {
+    "position": 69,
+    "player_name": "Sarah Amcher",
+    "birth_year": 2000,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 1
+   },
+   {
+    "position": 69,
+    "player_name": "Jeanne Armengaud Rullaud",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 1
+   },
+   {
+    "position": 69,
+    "player_name": "Kenza Chadly",
+    "birth_year": 1999,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 1
+   },
+   {
+    "position": 69,
+    "player_name": "Mégane Durand",
+    "birth_year": 1991,
+    "nationality": "FRA",
+    "team_name": "Mulhouse WP",
+    "goals": 1
+   },
+   {
+    "position": 69,
+    "player_name": "Celine Hanzo",
+    "birth_year": 1985,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy AC",
+    "goals": 1
+   },
+   {
+    "position": 69,
+    "player_name": "Lilia Hariss",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Mulhouse WP",
+    "goals": 1
+   },
+   {
+    "position": 69,
+    "player_name": "Eloïse Mandry",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Grand Nancy AC",
+    "goals": 1
+   },
+   {
+    "position": 69,
+    "player_name": "Milly Martin",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 1
+   },
+   {
+    "position": 69,
+    "player_name": "Calliope Martineaud Peret",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Nc St-Jean-D'angely",
+    "goals": 1
+   },
+   {
+    "position": 69,
+    "player_name": "Jeanne Nicolai",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 1
+   },
+   {
+    "position": 69,
+    "player_name": "Charlotte Ribes",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Usb Bordeaux",
+    "goals": 1
+   },
+   {
+    "position": 69,
+    "player_name": "Chloé Vidal",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Olympic Nice Natation",
+    "goals": 1
+   }
+  ],
+  "Nationale 1 Féminine|2023-2024": [
+   {
+    "position": 1,
+    "player_name": "Nawal Mokhtar",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 63
+   },
+   {
+    "position": 2,
+    "player_name": "Clémentine Valverde",
+    "birth_year": 1992,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 58
+   },
+   {
+    "position": 3,
+    "player_name": "Clara Leuwers",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 51
+   },
+   {
+    "position": 4,
+    "player_name": "Aileen French Pesme",
+    "birth_year": 2001,
+    "nationality": "FRA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 50
+   },
+   {
+    "position": 5,
+    "player_name": "Sherihene Ben Mouna",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 44
+   },
+   {
+    "position": 6,
+    "player_name": "Louise Penichon",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 39
+   },
+   {
+    "position": 7,
+    "player_name": "Jade Boughrara",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 33
+   },
+   {
+    "position": 8,
+    "player_name": "Aurore Mayet Toussaint",
+    "birth_year": 1999,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 32
+   },
+   {
+    "position": 9,
+    "player_name": "Zoe Dion",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 31
+   },
+   {
+    "position": 10,
+    "player_name": "Clara Sanglard",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Mulhouse WP",
+    "goals": 29
+   },
+   {
+    "position": 11,
+    "player_name": "Elhyne Kilic-Pegourie",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 28
+   },
+   {
+    "position": 11,
+    "player_name": "Ana Marzal Lopez",
+    "birth_year": 1992,
+    "nationality": "ESP",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 28
+   },
+   {
+    "position": 13,
+    "player_name": "Carina Carballo Chanfon",
+    "birth_year": 1991,
+    "nationality": "SUI",
+    "team_name": "Toulon Waterpolo",
+    "goals": 26
+   },
+   {
+    "position": 14,
+    "player_name": "Amélie Carraud",
+    "birth_year": 1995,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 25
+   },
+   {
+    "position": 14,
+    "player_name": "Manon Cordier",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 25
+   },
+   {
+    "position": 14,
+    "player_name": "Jehanne Mekki",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 25
+   },
+   {
+    "position": 14,
+    "player_name": "Catherine Sobisiak",
+    "birth_year": 1990,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 25
+   },
+   {
+    "position": 18,
+    "player_name": "Leopoldine Burle",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 23
+   },
+   {
+    "position": 19,
+    "player_name": "Pauline Borneque",
+    "birth_year": 2001,
+    "nationality": "FRA",
+    "team_name": "Nancy",
+    "goals": 22
+   },
+   {
+    "position": 20,
+    "player_name": "Lilia Hariss",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Mulhouse WP",
+    "goals": 21
+   },
+   {
+    "position": 20,
+    "player_name": "Lou Jean Michel",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Mulhouse WP",
+    "goals": 21
+   },
+   {
+    "position": 22,
+    "player_name": "Justine Moizant",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 20
+   },
+   {
+    "position": 22,
+    "player_name": "Gabriela Pellegrini",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 20
+   },
+   {
+    "position": 24,
+    "player_name": "Coraline Dejonghe",
+    "birth_year": 1991,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 19
+   },
+   {
+    "position": 25,
+    "player_name": "Mathilde Stawikowski",
+    "birth_year": 1998,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 18
+   },
+   {
+    "position": 26,
+    "player_name": "Célia Barrot",
+    "birth_year": 1990,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 17
+   },
+   {
+    "position": 26,
+    "player_name": "Camille Blaize",
+    "birth_year": 1991,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 17
+   },
+   {
+    "position": 26,
+    "player_name": "Aurore Faye",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 17
+   },
+   {
+    "position": 26,
+    "player_name": "Chiara Pane",
+    "birth_year": 1987,
+    "nationality": "ITA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 17
+   },
+   {
+    "position": 26,
+    "player_name": "Jenny Ritz",
+    "birth_year": 1976,
+    "nationality": "FRA",
+    "team_name": "Nancy",
+    "goals": 17
+   },
+   {
+    "position": 31,
+    "player_name": "Jeanne Armengaud Rullaud",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 16
+   },
+   {
+    "position": 31,
+    "player_name": "Aurelia Mayet-Toussaint",
+    "birth_year": 1994,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 16
+   },
+   {
+    "position": 33,
+    "player_name": "Mégane Muel",
+    "birth_year": 1994,
+    "nationality": "FRA",
+    "team_name": "Nancy",
+    "goals": 15
+   },
+   {
+    "position": 34,
+    "player_name": "Emelise De Rycker",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 14
+   },
+   {
+    "position": 34,
+    "player_name": "Amelie Saragoni",
+    "birth_year": 1985,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 14
+   },
+   {
+    "position": 34,
+    "player_name": "Cecile Tangui",
+    "birth_year": 1980,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 14
+   },
+   {
+    "position": 37,
+    "player_name": "Emma Duflos",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 13
+   },
+   {
+    "position": 37,
+    "player_name": "Perrine Vallee",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 13
+   },
+   {
+    "position": 39,
+    "player_name": "Feryel Bentaleb",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 12
+   },
+   {
+    "position": 39,
+    "player_name": "Noemie Dilettoso",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Nancy",
+    "goals": 12
+   },
+   {
+    "position": 39,
+    "player_name": "Noeline Houdin",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 12
+   },
+   {
+    "position": 39,
+    "player_name": "Solene Queru",
+    "birth_year": 1983,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 12
+   },
+   {
+    "position": 39,
+    "player_name": "Cassandra Touret",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 12
+   },
+   {
+    "position": 44,
+    "player_name": "Sohane Bentaleb",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 11
+   },
+   {
+    "position": 44,
+    "player_name": "Manon Charbonnier",
+    "birth_year": 1991,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 11
+   },
+   {
+    "position": 44,
+    "player_name": "Sophie Gaultier",
+    "birth_year": 1990,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 11
+   },
+   {
+    "position": 44,
+    "player_name": "Calliope Martineaud Peret",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 11
+   },
+   {
+    "position": 44,
+    "player_name": "Annaelle Picard",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 11
+   },
+   {
+    "position": 44,
+    "player_name": "Aurelia Picot",
+    "birth_year": 1982,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 11
+   },
+   {
+    "position": 44,
+    "player_name": "Justine Thuilliez",
+    "birth_year": 1996,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 11
+   },
+   {
+    "position": 51,
+    "player_name": "Léona Baetens",
+    "birth_year": 2005,
+    "nationality": "BEL",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 10
+   },
+   {
+    "position": 51,
+    "player_name": "Maëva Cutellas",
+    "birth_year": 1987,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 10
+   },
+   {
+    "position": 51,
+    "player_name": "Lisa Gohier",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 10
+   },
+   {
+    "position": 51,
+    "player_name": "Elwyn Velon-Mayet",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 10
+   },
+   {
+    "position": 55,
+    "player_name": "Amica Callanan",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 9
+   },
+   {
+    "position": 55,
+    "player_name": "Lou-Ann Fourmont",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 9
+   },
+   {
+    "position": 55,
+    "player_name": "Morgane Le Berre",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 9
+   },
+   {
+    "position": 55,
+    "player_name": "Louise Parsy",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Mulhouse WP",
+    "goals": 9
+   },
+   {
+    "position": 55,
+    "player_name": "Ilona Richard",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 9
+   },
+   {
+    "position": 55,
+    "player_name": "Agathe Trou",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 9
+   },
+   {
+    "position": 61,
+    "player_name": "Cassandre Abt",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 8
+   },
+   {
+    "position": 61,
+    "player_name": "Elina Andrieux",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 8
+   },
+   {
+    "position": 61,
+    "player_name": "Maelle Arranz",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 8
+   },
+   {
+    "position": 61,
+    "player_name": "Chloe Aubert",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 8
+   },
+   {
+    "position": 61,
+    "player_name": "Ambre Beaudinot",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Mulhouse WP",
+    "goals": 8
+   },
+   {
+    "position": 61,
+    "player_name": "Mauranne Cosnefroy",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 8
+   },
+   {
+    "position": 61,
+    "player_name": "Clara Da Luz",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 8
+   },
+   {
+    "position": 61,
+    "player_name": "Lara Gbadamosi",
+    "birth_year": 2004,
+    "nationality": "GER",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 8
+   },
+   {
+    "position": 61,
+    "player_name": "Sofia Hariss",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Mulhouse WP",
+    "goals": 8
+   },
+   {
+    "position": 61,
+    "player_name": "Agathe Hermant",
+    "birth_year": 2001,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 8
+   },
+   {
+    "position": 61,
+    "player_name": "Tiphaine Margueritte",
+    "birth_year": 2003,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 8
+   },
+   {
+    "position": 61,
+    "player_name": "Tiffany Munier",
+    "birth_year": 2001,
+    "nationality": "FRA",
+    "team_name": "Nancy",
+    "goals": 8
+   },
+   {
+    "position": 73,
+    "player_name": "Sarah Aissou",
+    "birth_year": 1984,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 7
+   },
+   {
+    "position": 73,
+    "player_name": "Maria Almena",
+    "birth_year": 1981,
+    "nationality": "ESP",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 7
+   },
+   {
+    "position": 73,
+    "player_name": "Amelie Aubert",
+    "birth_year": 2004,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 7
+   },
+   {
+    "position": 73,
+    "player_name": "Leelou Daunas",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 7
+   },
+   {
+    "position": 73,
+    "player_name": "Laura Fernandez",
+    "birth_year": 1993,
+    "nationality": "FRA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 7
+   },
+   {
+    "position": 73,
+    "player_name": "Verlaine Germanicus",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 7
+   },
+   {
+    "position": 73,
+    "player_name": "Beatrice Landmark",
+    "birth_year": 2006,
+    "nationality": "SWE",
+    "team_name": "Toulon Waterpolo",
+    "goals": 7
+   },
+   {
+    "position": 80,
+    "player_name": "Melis Baudet",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 6
+   },
+   {
+    "position": 80,
+    "player_name": "Sofia Bouloukbachi",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 6
+   },
+   {
+    "position": 80,
+    "player_name": "Zoé Fernandez-Muller",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 6
+   },
+   {
+    "position": 80,
+    "player_name": "Zaina Hoog Kedjam",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 6
+   },
+   {
+    "position": 80,
+    "player_name": "Morgane Le Roux",
+    "birth_year": 1999,
+    "nationality": "FRA",
+    "team_name": "Mulhouse WP",
+    "goals": 6
+   },
+   {
+    "position": 80,
+    "player_name": "Amira Rahou",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 6
+   },
+   {
+    "position": 80,
+    "player_name": "Giulia Rastelli",
+    "birth_year": 1989,
+    "nationality": "ITA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 6
+   },
+   {
+    "position": 87,
+    "player_name": "Elodie Alberti",
+    "birth_year": 1994,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 5
+   },
+   {
+    "position": 87,
+    "player_name": "Margo Barral-Lucas",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 5
+   },
+   {
+    "position": 87,
+    "player_name": "Elsa Barre",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 5
+   },
+   {
+    "position": 87,
+    "player_name": "Zelie Bitschene",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Mulhouse WP",
+    "goals": 5
+   },
+   {
+    "position": 87,
+    "player_name": "Zoe Cerruto",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 5
+   },
+   {
+    "position": 87,
+    "player_name": "Agathe Devillers",
+    "birth_year": 2000,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 5
+   },
+   {
+    "position": 87,
+    "player_name": "Jessie Diger",
+    "birth_year": 1989,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 5
+   },
+   {
+    "position": 87,
+    "player_name": "Ranya El Ayeb",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 5
+   },
+   {
+    "position": 87,
+    "player_name": "Guylaine Feipel",
+    "birth_year": 1980,
+    "nationality": "FRA",
+    "team_name": "Nancy",
+    "goals": 5
+   },
+   {
+    "position": 87,
+    "player_name": "Belkis Haouari",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 5
+   },
+   {
+    "position": 87,
+    "player_name": "Lou Pinaud",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 5
+   },
+   {
+    "position": 87,
+    "player_name": "Léa Tournier",
+    "birth_year": 1998,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 5
+   },
+   {
+    "position": 99,
+    "player_name": "Nancy Ajem",
+    "birth_year": 2006,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 4
+   },
+   {
+    "position": 99,
+    "player_name": "Delphine Aspar Corrignan",
+    "birth_year": 1986,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 4
+   },
+   {
+    "position": 99,
+    "player_name": "Cecilia Bignotti",
+    "birth_year": 1994,
+    "nationality": "ITA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 4
+   },
+   {
+    "position": 99,
+    "player_name": "Lenna Domenget",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 4
+   },
+   {
+    "position": 99,
+    "player_name": "Melissane Dupuy",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 4
+   },
+   {
+    "position": 99,
+    "player_name": "Anne-Laure Goulard",
+    "birth_year": 1993,
+    "nationality": "FRA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 4
+   },
+   {
+    "position": 99,
+    "player_name": "Capucine Lamarque",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Mulhouse WP",
+    "goals": 4
+   },
+   {
+    "position": 99,
+    "player_name": "Delphine Mitsch",
+    "birth_year": 1981,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 4
+   },
+   {
+    "position": 99,
+    "player_name": "Violaine Salomon",
+    "birth_year": 1990,
+    "nationality": "FRA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 4
+   },
+   {
+    "position": 108,
+    "player_name": "Elise Billebault",
+    "birth_year": 1982,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 3
+   },
+   {
+    "position": 108,
+    "player_name": "Lilou Meilleroux",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 3
+   },
+   {
+    "position": 108,
+    "player_name": "Adeline Moreau--Jaguenaud",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 3
+   },
+   {
+    "position": 111,
+    "player_name": "Réka Aranyi",
+    "birth_year": 1999,
+    "nationality": "HUN",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 2
+   },
+   {
+    "position": 111,
+    "player_name": "Margot Beslon",
+    "birth_year": 1998,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 2
+   },
+   {
+    "position": 111,
+    "player_name": "Margaux Cacaud",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "ASPTT Limoges",
+    "goals": 2
+   },
+   {
+    "position": 111,
+    "player_name": "Emma Carel",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "Nancy",
+    "goals": 2
+   },
+   {
+    "position": 111,
+    "player_name": "Jeanne Da Cunha",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 2
+   },
+   {
+    "position": 111,
+    "player_name": "Estrella Guingan-Beltran",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 2
+   },
+   {
+    "position": 111,
+    "player_name": "Eloïse Mandry",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Nancy",
+    "goals": 2
+   },
+   {
+    "position": 111,
+    "player_name": "Capucine Pillais",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 2
+   },
+   {
+    "position": 111,
+    "player_name": "Vanessa Popieul",
+    "birth_year": 1986,
+    "nationality": "FRA",
+    "team_name": "Nancy",
+    "goals": 2
+   },
+   {
+    "position": 111,
+    "player_name": "Mya Rambecki",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Scn Choisy le Roi",
+    "goals": 2
+   },
+   {
+    "position": 111,
+    "player_name": "Lilou Stauder",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Nancy",
+    "goals": 2
+   },
+   {
+    "position": 111,
+    "player_name": "Axelle Straniero",
+    "birth_year": 1999,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 2
+   },
+   {
+    "position": 123,
+    "player_name": "Jenna Ben Taarit",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 1
+   },
+   {
+    "position": 123,
+    "player_name": "Soline Bernard",
+    "birth_year": 1997,
+    "nationality": "FRA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 1
+   },
+   {
+    "position": 123,
+    "player_name": "Luce Berthonneau",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 1
+   },
+   {
+    "position": 123,
+    "player_name": "Lea Bielak",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 1
+   },
+   {
+    "position": 123,
+    "player_name": "Mélodie Blanco Beneitez",
+    "birth_year": 1988,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 1
+   },
+   {
+    "position": 123,
+    "player_name": "Anna Bonaventure",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 1
+   },
+   {
+    "position": 123,
+    "player_name": "Romane Brondeau",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 1
+   },
+   {
+    "position": 123,
+    "player_name": "Alaïs Cavell",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 1
+   },
+   {
+    "position": 123,
+    "player_name": "Marilou Clabaux Bru",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 1
+   },
+   {
+    "position": 123,
+    "player_name": "Mylena Dols",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Nc Saint Jean D'angely",
+    "goals": 1
+   },
+   {
+    "position": 123,
+    "player_name": "Clémence Goulu",
+    "birth_year": 2010,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 1
+   },
+   {
+    "position": 123,
+    "player_name": "Carole Isaac",
+    "birth_year": 1996,
+    "nationality": "FRA",
+    "team_name": "Mulhouse WP",
+    "goals": 1
+   },
+   {
+    "position": 123,
+    "player_name": "Zelie Jean-Michel",
+    "birth_year": 2000,
+    "nationality": "FRA",
+    "team_name": "Mulhouse WP",
+    "goals": 1
+   },
+   {
+    "position": 123,
+    "player_name": "Anahe Jegouzo",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 1
+   },
+   {
+    "position": 123,
+    "player_name": "Marine Lanoëlle",
+    "birth_year": 2007,
+    "nationality": "FRA",
+    "team_name": "Taverny Sports Nautiques 95",
+    "goals": 1
+   },
+   {
+    "position": 123,
+    "player_name": "Emilie Longis",
+    "birth_year": 1984,
+    "nationality": "FRA",
+    "team_name": "Nancy",
+    "goals": 1
+   },
+   {
+    "position": 123,
+    "player_name": "Fleur Metairie",
+    "birth_year": 2002,
+    "nationality": "FRA",
+    "team_name": "Laval Water Polo",
+    "goals": 1
+   },
+   {
+    "position": 123,
+    "player_name": "Mathilde Muller",
+    "birth_year": 1977,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 1
+   },
+   {
+    "position": 123,
+    "player_name": "Maud Neyrat",
+    "birth_year": 1995,
+    "nationality": "FRA",
+    "team_name": "Libellule Paris - Rcf",
+    "goals": 1
+   },
+   {
+    "position": 123,
+    "player_name": "Ana Poncey",
+    "birth_year": 2009,
+    "nationality": "FRA",
+    "team_name": "Toulon Waterpolo",
+    "goals": 1
+   },
+   {
+    "position": 123,
+    "player_name": "Alexandra Queru",
+    "birth_year": 1984,
+    "nationality": "FRA",
+    "team_name": "AS Montgeron Water Polo",
+    "goals": 1
+   },
+   {
+    "position": 123,
+    "player_name": "Carmen Sourdrille-Arnal",
+    "birth_year": 2008,
+    "nationality": "FRA",
+    "team_name": "Granville Waterpolo",
+    "goals": 1
+   },
+   {
+    "position": 123,
+    "player_name": "Cléa Van Der Donckt",
+    "birth_year": 2005,
+    "nationality": "FRA",
+    "team_name": "RC Arras Water-Polo",
+    "goals": 1
+   }
+  ]
+ }
+}
