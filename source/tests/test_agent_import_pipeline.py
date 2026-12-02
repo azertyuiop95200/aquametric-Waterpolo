@@ -149,6 +149,8 @@ def test_several_video_files_of_one_match_are_assembled_in_name_order(tmp_path, 
     assert client.get(f"/matches/{match_id}/video").status_code == 200
     page = client.get(f"/matches/{match_id}/analysis/result").text
     assert 'id="videoParts"' in page and "Q1.mp4" in page and "Q2.mp4" in page
+    portable = client.get(f"/matches/{match_id}/analysis/report.html").text
+    assert 'id="videoParts"' in portable and "Q1.mp4" in portable
 
 
 def test_unreadable_part_fails_explicitly_without_analysis(tmp_path, monkeypatch):
@@ -254,3 +256,6 @@ def test_result_page_summarises_imported_stats_coverage():
     html = client.get(f"/matches/{match_id}/analysis/result").text
     assert 'id="codingSummary"' in html and "4 événements" in html
     assert "1 – 2" in html and "Distances, vitesses, charge" in html and "Non mesuré" in html
+    portable = client.get(f"/matches/{match_id}/analysis/report.html")
+    assert portable.status_code == 200
+    assert 'id="codingSummary"' in portable.text and "1 – 2" in portable.text and "Non mesuré" in portable.text

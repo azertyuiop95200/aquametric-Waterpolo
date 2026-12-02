@@ -120,5 +120,7 @@ def download_analysis_report(match_id: int, request: Request, db: Session = Depe
         'for_verified': _verified_side(snapshot['verified_events'], 'for'),
         'against_verified': _verified_side(snapshot['verified_events'], 'against'),
         'export_media': export_media,
+        'stats_summary': _stats_summary(db, match),
+        'video_parts': _video_parts(match),
     }, headers={'Content-Disposition': f'attachment; filename="rapport-match-{match.id}.html"',
                 'Cache-Control': 'private, no-store'})

@@ -77,7 +77,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
-- [~] **P1-2** (content-type vérifié dans la version premium ; reste à supprimer les doublons) Deux implémentations d'upload (`premium_ingest_routes._save_upload`,
+- [x] **P1-2** (sécurité OK : les 3 fonctions vérifient extension, content-type, taille, fichier vide ; la
+  suppression des doublons masqués est déplacée en P3-3) Deux implémentations d'upload (`premium_ingest_routes._save_upload`,
   `analysis_input_routes_v2._save_upload`, `main.save_video_upload`) : la premium ne vérifie pas le
   `content_type`. Unifier sur une seule fonction validée.
 - [x] **P1-3** `upload_analysis_background` ne met pas à jour `match.status` (l'API statut premium reste
@@ -91,14 +92,35 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-2** Rapport principal : résumé du codage (score codé, tirs, périodes) + couverture des 12 familles
   (`analytics/app_bridge.coding_summary`, `analysis_result_clean_v2._stats_summary`, bloc `#codingSummary`).
 
+- [x] **P2-3** Rapport portable (`/analysis/report.html`) : résumé du codage + couverture des 12 familles + table des
+  parties vidéo assemblées.
+- [ ] **P2-4** Chronologie unifiée : afficher dans la page résultat les événements codés (CSV) à côté des événements
+  vérifiés/candidats vidéo, avec lien vers l'instant vidéo (`video_s`) quand il est renseigné.
+- [ ] **P2-5** Rapprocher le score codé et le score lu au tableau (OCR) : signaler un écart au lieu d'afficher deux
+  scores sans commentaire (`analysis_scoreboard_evidence.html`, `_stats_summary`).
+
 ### P3 — nettoyage / optimisation
 
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` (vérifier les imports croisés : v16 importe v5/v13…),
   `analysis_input_routes_v2.create_flexible_uploaded_match`/`create_flexible_url_analysis` masquées,
   `templates/analysis_result.html`, `browser_capture_v4.html`. Supprimer seulement après preuve d'absence d'usage.
+- [ ] **P3-3** Uploads : `main.save_video_upload` et `analysis_input_routes_v2._save_upload` (routes masquées)
+  → déléguer à `premium_ingest_routes._save_upload` ou supprimer avec leurs routes.
 - [ ] **P3-2** `main.py` (1239 lignes) : routes historiques masquées à retirer progressivement.
 
 ## Journal
 
 ### 2026-12-02 (passage 1)
 - Audit initial, création de ce backlog.
+
+### 2026-12-02 01:57–02:20 UTC (passage 2)
+- Reprise : les branches `agent/p0-6-desktop` et `agent/p1-4-active` du passage 1 étaient vertes en CI mais non
+  fusionnées (passage interrompu) → avance rapide de main. (La suppression des branches `agent/*` distantes a été
+  refusée par l'environnement : les laisser, elles sont toutes fusionnées.)
+- Faits : P0-5 (attache d'un fichier vidéo à un match enregistré par lien YouTube), P2-2 (résumé codage + 12 familles
+  dans la page résultat), P2-1 (recouvrements partiels entre CSV signalés), P2-3 (rapport portable), P1-2 clos.
+- Tests : CI GitHub verte sur chaque branche avant push (4 runs success) ; tests purs locaux OK.
+- Nouvelles lacunes : P2-4 (chronologie unifiée codage + vidéo), P2-5 (écart score codé / score OCR).
+- Avancement estimé : fichier unique ~80 % · multi-fichiers (vidéos + CSV) ~75 % · YouTube ~65 % (capture onglet
+  sur ordinateur, ou lien + fichier importé ; pas de téléchargement serveur, volontaire).
+- Prochaines priorités : P2-4, P2-5, puis P3-1/P3-3.
