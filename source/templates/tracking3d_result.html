@@ -1,0 +1,144 @@
+{% extends 'base.html' %}
+{% block content %}
+<link rel="stylesheet" href="/static/tracking3d.css?v=2">
+{% set modes = {'youtube': 'Lien YouTube · Gemini', 'tracking': 'Fichier · Tracking 3D', 'both': 'Les deux sources'} %}
+<section class="page-head">
+  <div>
+    <span class="eyebrow">ANALYSE VIDÉO · {% if demo %}DÉMO{% else %}{{ modes.get(job.mode or 'tracking')|upper }}{% endif %}</span>
+    <h1>{% if demo %}Reconstitution 3D : démonstration{% else %}{{ job.title }}{% endif %}</h1>
+    {% if demo %}<p>Données issues d'une <b>vidéo synthétique de test</b> (60 s, vérité terrain connue), pas d'un vrai match. Elle montre ce que produit l'analyse.</p>
+    {% elif job.youtube_url %}<p class="muted">Source YouTube : <a href="{{ job.youtube_url }}" rel="noopener" target="_blank">{{ job.youtube_url }}</a> ({{ '%d:%02d'|format((job.yt_start_s//60)|int, (job.yt_start_s%60)|int) }} → {{ '%d:%02d'|format((job.yt_end_s//60)|int, (job.yt_end_s%60)|int) }})</p>{% endif %}
+  </div>
+  <a class="btn" href="/tracking-3d">← Analyses vidéo</a>
+</section>
+
+{% if not demo %}
+<div class="t3d-sources" id="t3d-wait" data-job="{{ job.id }}" data-status="{{ job.status }}" data-gemini="{{ gemini.status if gemini else '' }}" data-mode="{{ job.mode }}">
+  {% if has_tracking %}
+  <section class="panel t3d-src">
+    <h2>Tracking 3D <small class="muted">fichier vidéo</small></h2>
+    {% if job.status == 'done' %}<p class="t3d-ok-line">Terminé.</p>
+    {% elif job.status == 'error' %}<p class="t3d-msg t3d-err">{{ job.message }}</p><a class="btn" href="/tracking-3d/jobs/{{ job.id }}/calibrate">Revoir la calibration et relancer</a>
+    {% elif job.status in ['queued', 'running'] %}
+      <div class="t3d-progress"><div class="t3d-bar"><span id="t3d-bar" style="width:{{ job.progress }}%"></span></div><p id="t3d-pmsg" role="status" aria-live="polite">{{ job.message }}</p></div>
+      <p class="muted t3d-note">Compter environ 2 à 4 minutes par minute de vidéo sur l'hébergement gratuit.</p>
+    {% else %}<p>Calibration à faire avant le tracking.</p><a class="btn primary" href="/tracking-3d/jobs/{{ job.id }}/calibrate">Calibrer et lancer</a>{% endif %}
+  </section>
+  {% endif %}
+  {% if has_gemini and gemini %}
+  <section class="panel t3d-src">
+    <h2>Gemini <small class="muted">lien YouTube</small></h2>
+    <div class="t3d-progress"><div class="t3d-bar"><span id="t3d-gbar" style="width:{{ gemini.progress }}%"></span></div>
+      <p id="t3d-gmsg" role="status" aria-live="polite">{{ gemini.completed }}/{{ gemini.total }} séquences · {{ gemini.message }}</p></div>
+    {% if not gemini.active and gemini.status in ['partial', 'failed', 'interrupted'] %}
+      <form method="post" action="/tracking-3d/jobs/{{ job.id }}/gemini/resume"><button class="btn" type="submit">Reprendre les séquences manquantes</button></form>
+      <p class="muted t3d-note">Seules les séquences manquantes sont relancées : aucune action n'est ajoutée deux fois.</p>
+    {% endif %}
+    <p class="muted t3d-note">Détections automatiques à vérifier : Gemini échantillonne 4 images/s et peut manquer ou confondre une action.</p>
+  </section>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if fusion %}
+{% set tot = fusion.totals %}
+<div class="kpi-grid four t3d-kpis">
+  {% for team, t in tot.items() %}
+    <div class="kpi"><span>{{ team }} · tirs (buts)</span><b>{{ t.tirs }}{% if t.buts %} ({{ t.buts }}){% endif %}</b></div>
+    <div class="kpi"><span>{{ team }} · passes / pertes</span><b>{{ t.passes }} / {{ t.pertes }}</b></div>
+  {% endfor %}
+  {% for team, p in (summary.possession_equipes or {}).items() %}<div class="kpi"><span>Possession {{ team }}</span><b>{{ p.pct|round|int }} %</b></div>{% endfor %}
+</div>
+
+<section class="panel" id="fusion">
+  <div class="section-head"><div><span class="eyebrow">ACTIONS · UNE LIGNE PAR ACTION RÉELLE</span><h2>Événements</h2>
+    <p class="muted">{{ fusion.counts.tracking }} vues par le tracking · {{ fusion.counts.gemini }} vues par Gemini · <b>{{ fusion.counts.fusionnees }} vues par les deux, comptées une seule fois</b>{% if fusion.counts.conflits %} · {{ fusion.counts.conflits }} contradiction(s) d'équipe non comptée(s){% endif %}.</p></div></div>
+  {% if not demo and job.mode == 'both' %}
+  <div class="t3d-align">
+    {% if fusion.alignment.offset is not none %}
+      <p>Chronologies alignées ({{ fusion.alignment.source }}) : <b>t YouTube = t fichier {{ '+' if fusion.alignment.offset >= 0 else '−' }} {{ '%.1f'|format(fusion.alignment.offset|abs) }} s</b>.</p>
+    {% elif fusion.counts.tracking and fusion.counts.gemini %}
+      <p class="t3d-msg t3d-warn">Alignement impossible pour l'instant : {{ fusion.alignment.reason }} Les deux sources sont listées séparément, sans fusion.</p>
+    {% else %}<p class="muted">La fusion se fera quand les deux sources auront des résultats.</p>{% endif %}
+    <form method="post" action="/tracking-3d/jobs/{{ job.id }}/offset" class="t3d-row t3d-offform">
+      <label>Le fichier commence à (temps YouTube) <input name="offset" placeholder="ex. 12:30 ou -0:08" value="{% if job.offset_s is not none %}{{ job.offset_s }}{% endif %}"></label>
+      <button class="btn" type="submit">Appliquer</button>
+      <small class="muted">Vide = alignement automatique.</small>
+    </form>
+  </div>
+  {% endif %}
+  {% if fusion.identity_suggestions %}
+  <p class="t3d-note">Numéros proposés grâce aux actions communes : {% for lab, num in fusion.identity_suggestions.items() %}<b>{{ lab }}</b> → n°{{ num }}{% if not loop.last %}, {% endif %}{% endfor %} (à confirmer).</p>
+  {% endif %}
+  {% if fusion.events %}
+  <div class="t3d-filter" role="group" aria-label="Filtrer par source">
+    <button type="button" data-src="" aria-pressed="true">Toutes</button><button type="button" data-src="both" aria-pressed="false">Les deux</button><button type="button" data-src="tracking" aria-pressed="false">Tracking</button><button type="button" data-src="gemini" aria-pressed="false">Gemini</button>
+  </div>
+  <ul class="t3d-events" id="t3d-events">
+    {% for e in fusion.events %}
+    <li data-t="{{ e.t_fichier if e.t_fichier is not none else '' }}" data-src="{{ e.source }}" tabindex="0" class="{% if not e.compte %}t3d-uncounted{% endif %}">
+      <span class="num">{% if e.t_fichier is not none %}{{ '%.1f'|format(e.t_fichier) }} s{% else %}YT {{ '%d:%02d'|format((e.t_youtube//60)|int, (e.t_youtube%60)|int) }}{% endif %}</span>
+      <span><span class="t3d-tag t3d-tag-{{ e.famille }}">{{ e.type }}</span> <small>{{ e.equipe }}</small>
+        {% if e.acteur %}{{ e.acteur }}{% if e.acteur_suggere %} <small>(n°{{ e.acteur_suggere }} ?)</small>{% endif %}{% elif e.bonnet_gemini %}n°{{ e.bonnet_gemini }}{% endif %}{% if e.receveur %} → {{ e.receveur }}{% endif %}{% if e.cadre %} · cadré{% endif %}
+        <span class="t3d-srctag t3d-s-{{ e.source }}">{{ {'both': 'les deux', 'tracking': 'tracking', 'gemini': 'Gemini'}[e.source] }}</span>
+        {% if e.note %}<small class="t3d-err"> {{ e.note }}</small>{% endif %}</span>
+      <span class="num">{% if e.vitesse_kmh %}{{ '%.0f'|format(e.vitesse_kmh) }} km/h · {{ '%.1f'|format(e.hauteur_max_m or 0) }} m{% elif e.confiance %}conf. {{ '%.2f'|format(e.confiance) }}{% endif %}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="muted">Aucun événement pour l'instant.</p>{% endif %}
+</section>
+{% endif %}
+
+{% if scene_url %}
+<section class="panel">
+  <div class="section-head"><div><span class="eyebrow">RECONSTITUTION</span><h2>Bassin en 3D</h2><p class="muted">Glisser pour tourner, molette ou pincement pour zoomer. Cliquer un événement mesuré pour y aller.</p></div></div>
+  <div id="t3d-viewer" class="t3d-viewer" data-scene="{{ scene_url }}">
+    <canvas id="t3d-canvas" aria-label="Reconstitution 3D du bassin"></canvas>
+    <div class="t3d-hud"><span class="t3d-chip" id="t3d-hud-t">t = 0 s</span><span class="t3d-chip" id="t3d-hud-b">ballon —</span></div>
+    <div class="t3d-views"><button type="button" data-v="tribune" aria-pressed="true">Tribune</button><button type="button" data-v="dessus" aria-pressed="false">Dessus</button><button type="button" data-v="but" aria-pressed="false">Derrière le but</button></div>
+  </div>
+  <div class="t3d-transport">
+    <button class="btn primary" type="button" id="t3d-play">Lecture</button>
+    <input type="range" id="t3d-seek" min="0" max="0" value="0" aria-label="Position">
+    <span id="t3d-time" class="t3d-time">0,0 s</span>
+    <select id="t3d-speed" aria-label="Vitesse"><option value="0.5">×0,5</option><option value="1" selected>×1</option><option value="2">×2</option><option value="4">×4</option></select>
+  </div>
+</section>
+{% endif %}
+
+{% if summary and summary.joueuses %}
+<section class="panel">
+  <div class="section-head"><div><span class="eyebrow">JOUEUSES · TRACKING</span><h2>Présence et activité</h2></div></div>
+  <div class="t3d-scroll"><table class="t3d-table">
+    <thead><tr><th>Joueuse</th><th class="num">Présence</th><th>Séquences</th><th class="num">Distance</th><th class="num">V. max</th><th class="num">Sprints</th><th class="num">Moitié off.</th><th class="num">Possession</th></tr></thead>
+    <tbody>
+    {% for r in summary.joueuses %}
+      <tr><td><span class="t3d-dot" data-team="{{ r.equipe }}"></span>{{ r.joueuse }}{% if fusion and r.joueuse in fusion.identity_suggestions %} <small>(n°{{ fusion.identity_suggestions[r.joueuse] }} ?)</small>{% endif %} <small class="muted">{{ r.equipe }}</small></td>
+        <td class="num">{{ r.temps_presence_s }} s</td><td><small>{{ r.entrees_sorties }}</small></td>
+        <td class="num">{{ r.distance_m }} m</td><td class="num">{{ r.vitesse_max_ms or '—' }} m/s</td>
+        <td class="num">{{ r['nb_sprints_>2ms'] }}</td><td class="num">{{ r.pct_moitie_offensive }} %</td>
+        <td class="num">{{ r.temps_possession_s }} s</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="muted t3d-note">« ? » = numéro de bonnet non lu. Les occlusions de moins de 4 s comptent comme du temps de présence.</p>
+</section>
+{% endif %}
+
+{% if heatmap_url %}
+<section class="panel"><div class="section-head"><div><span class="eyebrow">ZONES</span><h2>Cartes de chaleur</h2></div></div>
+  <img class="t3d-heat" src="{{ heatmap_url }}" alt="Cartes de chaleur par joueuse"></section>
+{% endif %}
+{% if video_url %}
+<section class="panel"><div class="section-head"><div><span class="eyebrow">CONTRÔLE</span><h2>Vidéo annotée</h2></div></div>
+  <video class="t3d-video" src="{{ video_url }}" controls preload="metadata"></video></section>
+{% endif %}
+{% if files or not demo %}
+<section class="panel"><div class="section-head"><div><span class="eyebrow">DONNÉES</span><h2>Télécharger</h2></div></div>
+  <div class="t3d-actions">{% for name, url in files.items() %}<a class="btn" href="{{ url }}">{{ name }}</a>{% endfor %}</div>
+  {% if not demo %}<form method="post" action="/tracking-3d/jobs/{{ job.id }}/delete" class="t3d-del"><button class="btn" type="submit">Supprimer cette analyse</button></form>{% endif %}
+</section>
+{% endif %}
+<script defer src="/static/tracking3d.js?v=2"></script>
+{% endblock %}

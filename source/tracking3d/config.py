@@ -1,0 +1,96 @@
+"""Configuration du pipeline AquaMetric (tracking water-polo).
+
+Repère piscine (mètres), main droite, vu depuis la caméra :
+  - origine = coin du terrain de jeu le plus proche de la caméra, à GAUCHE de l'image
+  - X le long du bord proche, vers la droite (longueur du terrain, 0 -> L)
+  - Y vers le bord opposé, en s'éloignant de la caméra (largeur, 0 -> W)
+  - Z vers le haut, Z = 0 à la surface de l'eau
+Les buts sont donc en X = 0 (but gauche) et X = L (but droit), centrés en Y = W/2.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field, asdict
+from pathlib import Path
+
+
+@dataclass
+class PoolConfig:
+    length: float = 25.0          # féminines : 25 m max (hommes : 30 m)
+    width: float = 20.0
+    goal_width: float = 3.0
+    goal_height: float = 0.9      # au-dessus de l'eau
+    lines: tuple = (2.0, 5.0, 6.0)  # lignes 2 m, 5 m, 6 m depuis chaque ligne de but
+
+
+@dataclass
+class ColorRange:
+    """Plage HSV OpenCV (H 0-179, S 0-255, V 0-255). Plusieurs plages possibles (rouge)."""
+    ranges: list = field(default_factory=list)  # [[hmin,smin,vmin,hmax,smax,vmax], ...]
+
+
+@dataclass
+class TeamConfig:
+    name: str = "Blancs"
+    label: str = "P"              # préfixe affiché (P1, P2... / D1, D2...)
+    cap: ColorRange = field(default_factory=ColorRange)
+    defends_left_goal: bool = True  # au début de la période analysée
+
+
+@dataclass
+class Config:
+    pool: PoolConfig = field(default_factory=PoolConfig)
+    team_a: TeamConfig = field(default_factory=lambda: TeamConfig(
+        "Blancs", "P", ColorRange([[0, 0, 185, 179, 60, 255]]), True))
+    team_b: TeamConfig = field(default_factory=lambda: TeamConfig(
+        "Bleus", "D", ColorRange([[100, 120, 60, 128, 255, 255]]), False))
+    goalkeeper_cap: ColorRange = field(default_factory=lambda: ColorRange(
+        [[0, 120, 90, 8, 255, 255], [170, 120, 90, 179, 255, 255]]))
+    ball: ColorRange = field(default_factory=lambda: ColorRange([[18, 110, 120, 34, 255, 255]]))
+
+    cap_radius_m: float = 0.11    # rayon apparent d'un bonnet (tête)
+    cap_height_m: float = 0.20    # hauteur du centre du bonnet au-dessus de l'eau
+    ball_radius_m: float = 0.11   # ballon taille 4 (féminines) ~0.21 m de diamètre
+    hand_height_m: float = 0.45   # hauteur du ballon tenu en main
+    size_tolerance: tuple = (0.45, 2.3)  # rayon observé / rayon attendu acceptés
+
+    # tracking joueurs
+    gate_m: float = 1.6           # distance max d'association (m)
+    confirm_hits: int = 4
+    max_lost_s: float = 2.0
+    stitch_max_gap_s: float = 4.0
+    max_speed_ms: float = 2.6     # vitesse de nage max plausible
+    max_players_per_team: int = 7
+
+    # ballon
+    possession_radius_m: float = 1.1
+    min_flight_frames: int = 4
+
+    # numéros
+    ocr_every_n_frames: int = 6
+    ocr_min_cap_radius_px: float = 7.0
+    roster_numbers: tuple = tuple(range(1, 15))
+
+    # caméra
+    track_camera_motion: bool = False
+
+    def save(self, path):
+        Path(path).write_text(json.dumps(asdict(self), indent=2, ensure_ascii=False), encoding="utf-8")
+
+    @staticmethod
+    def load(path) -> "Config":
+        d = json.loads(Path(path).read_text(encoding="utf-8"))
+        cfg = Config()
+        cfg.pool = PoolConfig(**{**asdict(cfg.pool), **d.get("pool", {})})
+        for key in ("team_a", "team_b"):
+            if key in d:
+                t = d[key]
+                setattr(cfg, key, TeamConfig(t["name"], t["label"], ColorRange(t["cap"]["ranges"]),
+                                             t.get("defends_left_goal", key == "team_a")))
+        for key in ("goalkeeper_cap", "ball"):
+            if key in d:
+                setattr(cfg, key, ColorRange(d[key]["ranges"]))
+        for k, v in d.items():
+            if k not in ("pool", "team_a", "team_b", "goalkeeper_cap", "ball") and hasattr(cfg, k):
+                setattr(cfg, k, tuple(v) if isinstance(v, list) else v)
+        return cfg

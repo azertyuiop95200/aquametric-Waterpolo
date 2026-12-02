@@ -35,6 +35,7 @@
       <a class="{% if request.url.path.startswith('/matches/new') %}active{% endif %}" href="/matches/new"><span>+</span><b class="nav-label" data-i18n="nav.analyze">Analyser</b></a>
       <a class="{% if request.url.path == '/competitions' %}active{% endif %}" href="/competitions"><span>R</span><b class="nav-label">Résultats & classements</b></a>
       <a class="{% if request.url.path == '/matches' or (request.url.path.startswith('/matches/') and '/tactics' not in request.url.path) %}active{% endif %}" href="/matches"><span>M</span><b class="nav-label" data-i18n="nav.matches">Matchs</b></a>
+      <a class="{% if request.url.path.startswith('/tracking-3d') %}active{% endif %}" href="/tracking-3d"><span>3D</span><b class="nav-label">Analyse vidéo 3D</b></a>
       <a class="{% if request.url.path == '/analysis-history' %}active{% endif %}" href="/analysis-history"><span>↺</span><b class="nav-label" data-i18n="nav.analysis_history">Historique des analyses</b></a>
       <a class="{% if request.url.path == '/calendar' %}active{% endif %}" href="/calendar"><span>C</span><b class="nav-label" data-i18n="nav.calendar">Calendrier</b></a>
 
