@@ -317,6 +317,9 @@ def test_full_app_youtube_parts_and_stats_only_match():
     assert 'id="youtubeParts"' in page and "Partie 2" in page and "début à 15:00" in page
     r = client.get(f"/matches/{match_id}/video/at?t=905", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "https://youtu.be/AAAAAAAAAAA?t=5s"
+    detail = client.get(f"/matches/{match_id}").text
+    assert 'id="youtubeParts"' in detail and "Partie 2" in detail and "début à 15:00" in detail
+    assert f"/matches/{match_id}/video/at?t=900" in detail
     # Nouvelle analyse sans vidéo, depuis un fichier de stats.
     csv_text = "periode,chrono,equipe,joueur,type,issue,situation\n1,7:30,A,4,tir,but,jeu_place\n2,5:00,B,7,tir,but,penalty\n"
     r = client.post("/stats/import/new", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "category": "Men",

@@ -158,7 +158,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   page résultat (début de chaque partie, ou « non calé »).
 - [ ] **P2-18** (piste) Analyse vidéo automatique d'un match en plusieurs liens YouTube : la capture d'onglet ne traite
   qu'une vidéo ; piste = enchaîner les captures partie par partie avec le décalage connu (`youtube_parts.offsets`).
-- [ ] **P2-19** (piste) Page `/matches/{id}` (main.py) : n'affiche que le 1er lien YouTube ; lister les parties.
+- [x] **P2-19** Page `/matches/{id}` (main.py) : bloc `#youtubeParts` (parties, début dans la chronologie, lien « ouvrir au
+  début » via `/video/at`) quand le match a plusieurs liens YouTube.
 - [x] **P2-16** Arrêts par gardienne : colonne facultative `gardienne` (ou goalkeeper/gardien) sur les tirs → tableau
   « Par gardienne » (`report.goalkeepers_table`, `#gardiennes`) ; absente = « non mesuré » (jamais zéro) ; refusée hors tir.
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes

@@ -541,7 +541,17 @@ def match_detail(match_id: int, request: Request, db: Session = Depends(get_db))
         phase_tags=PHASE_TAGS,
         perspectives=PERSPECTIVES,
         latest_vision=db.scalar(select(VisionAnalysis).where(VisionAnalysis.match_id == match.id).order_by(VisionAnalysis.id.desc())),
+        youtube_parts=_match_youtube_parts(db, match),
     )
+
+
+def _match_youtube_parts(db: Session, match: Match) -> list[dict]:
+    """Parties YouTube d'un match en plusieurs liens (liste vide sinon ou si le module est indisponible)."""
+    try:
+        from analysis_result_clean_v2 import _youtube_parts
+    except ImportError:
+        return []
+    return _youtube_parts(db, match)
 
 
 @app.get("/matches/{match_id}/vision", response_class=HTMLResponse)
