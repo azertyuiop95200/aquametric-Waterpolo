@@ -666,7 +666,10 @@ def _refresh_from_html(db: Session, source, fetch: Callable[[str], str] | None =
                                             matches_played=None, penalties=p,
                                             non_penalty_goals=(r["value"] - p) if p is not None else None,
                                             goals_per_match=None, coverage_label="official_top_list"))
-        if scorer_rows:
+        full_ranking = db.scalar(select(OfficialScorerStanding.id).where(
+            OfficialScorerStanding.competition == competition, OfficialScorerStanding.season == season,
+            OfficialScorerStanding.coverage_label == "official_full_ranking").limit(1)) is not None
+        if scorer_rows and not full_ranking:
             scorer_rows.sort(key=lambda r: (-r["goals"], _norm(r["player_name"])))
             db.execute(delete(OfficialScorerStanding).where(OfficialScorerStanding.competition == competition,
                                                             OfficialScorerStanding.season == season))
@@ -740,8 +743,10 @@ def apply_snapshot(db: Session, source, snap: dict, now: datetime | None = None)
                     goals_for=r.get("goals_for") or 0, goals_against=r.get("goals_against") or 0,
                     goal_diff=r.get("goal_diff") or 0, source_url=f"{BASE}/en/tournament/{tid}/ranking"))
                 count += 1
-    if competition == "Elite Féminine" and snap.get("matches"):
-        db.execute(delete(OfficialFixture).where(OfficialFixture.external_key.like("ffn-elitef-2627-granville-%")))
+    if snap.get("matches") and competition and season:
+        # Hand-entered rows for the same championship are superseded by the official feed.
+        db.execute(delete(OfficialFixture).where(OfficialFixture.competition == competition, OfficialFixture.season == season,
+                                                 ~OfficialFixture.external_key.like("ffn-wp-%")))
     db.commit()
     return count
 
@@ -879,8 +884,14 @@ def refresh_all_ffn(db: Session, force: bool = False) -> list:
         discover_sources(db)
     except Exception:
         db.rollback()
+    from services import extranat_wp
+    spec = extranat_wp.source_spec()
+    if not db.scalar(select(OfficialDataSource).where(OfficialDataSource.url == spec["url"])):
+        db.add(OfficialDataSource(**spec))
+        db.commit()
     runs = []
-    for source in db.scalars(select(OfficialDataSource).where(OfficialDataSource.parser_kind == PARSER_KIND)).all():
+    kinds = [PARSER_KIND, extranat_wp.PARSER_KIND]
+    for source in db.scalars(select(OfficialDataSource).where(OfficialDataSource.parser_kind.in_(kinds))).all():
         if force or source_is_due(source):
             runs.append(refresh_source(db, source))
     try:
