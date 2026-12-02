@@ -165,3 +165,26 @@ def merge_csv_files(files):
     text = rows_to_csv(kept)
     parsed, _ = load_events(text)
     return text, parsed, errors, duplicates
+
+
+def coding_summary(csv_text):
+    """Résumé du codage pour la page résultat : score, tirs, périodes et couverture des 12 familles.
+
+    Renvoie None sans codage valide (la page ne transforme jamais l'absence de codage en zéros).
+    Le score provient uniquement des tirs codés avec l'issue « but ».
+    """
+    from analytics import advanced
+    rows, _ = load_events(csv_text or '')
+    if not rows:
+        return None
+    shots = [e for e in rows if e['type'] == 'tir']
+    coverage = advanced.coverage(rows)
+    return dict(
+        events=len(rows),
+        score={T: sum(1 for e in shots if e['equipe'] == T and e['issue'] == 'but') for T in ('A', 'B')},
+        shots={T: sum(1 for e in shots if e['equipe'] == T) for T in ('A', 'B')},
+        periods=sorted({e['periode'] for e in rows}),
+        coverage=coverage,
+        measured=sum(1 for r in coverage if r['statut'] == 'Mesuré'),
+        partial=sum(1 for r in coverage if r['statut'] == 'Partiel'),
+    )

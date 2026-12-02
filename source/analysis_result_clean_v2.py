@@ -56,6 +56,19 @@ def _video_parts(match) -> list[dict]:
     return list((manifest or {}).get("parts") or [])
 
 
+def _stats_summary(db, match) -> dict | None:
+    """Résumé du codage statistique (score codé, couverture des 12 familles) ; None sans codage."""
+    from analytics.app_bridge import coding_summary
+    from match_stats_routes import _coding, _names
+    coding = _coding(db, match.id)
+    if not coding or not coding.event_count:
+        return None
+    summary = coding_summary(coding.csv_text)
+    if summary:
+        summary["names"] = dict(zip(("A", "B"), _names(match, coding)))
+    return summary
+
+
 def clean_analysis_result(match_id: int, request: Request, db: Session = Depends(get_db)):
     user, match = _owned_match(match_id, request, db)
     snapshot = analysis_snapshot(db, match)
@@ -83,6 +96,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "capture_progress": report_progress(match, db=db),
             "category": getattr(match.team, "category", "") or "Non précisée",
             "video_parts": _video_parts(match),
+            "stats_summary": _stats_summary(db, match),
         },
     )
 

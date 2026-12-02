@@ -85,8 +85,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P2 — exhaustivité
 
-- [ ] **P2-1** Fusion multi-fichiers de stats par période avec détection des doublons (même période/chrono/type/joueur).
-- [ ] **P2-2** Rapport principal : afficher un résumé des 12 familles (couverture) issu du codage.
+- [~] **P2-1** Fusion multi-fichiers de stats : doublons exacts normalisés déjà ignorés (`merge_csv_files`). Reste :
+  signaler les recouvrements partiels (même période/chrono/type/équipe mais joueur ou issue différents) comme conflits à vérifier.
+- [x] **P2-2** Rapport principal : résumé du codage (score codé, tirs, périodes) + couverture des 12 familles
+  (`analytics/app_bridge.coding_summary`, `analysis_result_clean_v2._stats_summary`, bloc `#codingSummary`).
 
 ### P3 — nettoyage / optimisation
 

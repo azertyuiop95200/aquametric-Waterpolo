@@ -237,3 +237,20 @@ def test_attach_video_requires_owner():
     other = _client()
     r = other.post(f"/matches/{match_id}/video/attach", files={"video_file": ("m.mp4", b"x", "video/mp4")})
     assert r.status_code == 404
+
+
+def test_result_page_summarises_imported_stats_coverage():
+    client = _client()
+    r = client.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                  "video_url": "https://www.youtube.com/watch?v=abc", "input_device": "phone"},
+                    follow_redirects=False)
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    assert 'id="codingSummary"' not in client.get(f"/matches/{match_id}/analysis/result").text
+    csv_text = ("periode,chrono,equipe,joueur,type,issue\n1,07:00,A,4,tir,but\n1,06:00,B,7,tir,arret\n"
+                "2,05:00,B,3,tir,but\n2,04:00,B,3,tir,but\n")
+    r = client.post(f"/matches/{match_id}/codage/import", files={"files": ("q1.csv", csv_text.encode(), "text/csv")},
+                    data={"mode": "remplacer"}, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    html = client.get(f"/matches/{match_id}/analysis/result").text
+    assert 'id="codingSummary"' in html and "4 événements" in html
+    assert "1 – 2" in html and "Distances, vitesses, charge" in html and "Non mesuré" in html
