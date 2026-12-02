@@ -28,6 +28,15 @@ Sans activation et clé, le rapport indique **reconnaissance des actions non act
 Les lectures OCR et les extraits locaux continuent à fonctionner. Un moteur non
 connecté ne doit jamais être présenté comme ayant analysé les actions.
 
+## Source « lien YouTube public » (décembre 2026)
+
+Depuis `/tracking-3d`, un lien YouTube **public** peut être analysé sans téléchargement :
+l'API Gemini lit la vidéo à partir de son lien (`{"type": "video", "uri": …}`), chaque
+tranche étant découpée côté Gemini (`processing.start_offset` / `end_offset`, 4 images/s).
+Mêmes schéma, consignes, propriété des séquences et dédoublonnage que pour un fichier.
+Les vidéos privées ou non répertoriées sont refusées par Gemini. Le résultat peut être
+fusionné avec le Tracking 3D d'un fichier du même match (`source/tracking3d/fusion.py`).
+
 ## Traitement
 
 - Déclenchement automatique après l’OCR, sur import comme sur capture navigateur.

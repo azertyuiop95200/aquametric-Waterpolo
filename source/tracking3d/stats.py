@@ -1,0 +1,118 @@
+"""Statistiques par joueuse : temps de présence, distance nagée, vitesses, zones, possession."""
+from __future__ import annotations
+
+import numpy as np
+
+
+def presence_intervals(traj, fps, max_gap_s):
+    """Intervalles [debut, fin] (frames) où la joueuse est sur le terrain.
+    Les trous plus courts que max_gap_s (occlusions) sont comptés comme présence."""
+    ok = np.isfinite(traj[:, 0])
+    idx = np.where(ok)[0]
+    if not len(idx):
+        return []
+    out = [[idx[0], idx[0]]]
+    for f in idx[1:]:
+        if f - out[-1][1] <= max_gap_s * fps:
+            out[-1][1] = f
+        else:
+            out.append([f, f])
+    return out
+
+
+def fill_gaps(traj, intervals):
+    """Interpole linéairement la trajectoire dans les occlusions courtes."""
+    t = traj.copy()
+    for s, e in intervals:
+        seg = t[s:e + 1]
+        ok = np.isfinite(seg[:, 0])
+        if ok.sum() >= 2 and not ok.all():
+            x = np.arange(len(seg))
+            for k in range(2):
+                seg[~ok, k] = np.interp(x[~ok], x[ok], seg[ok, k])
+    return t
+
+
+def zone_of(x, y, attack_right, cfg):
+    """Zone tactique dans le repère d'attaque de l'équipe."""
+    L, W = cfg.pool.length, cfg.pool.width
+    xa = x if attack_right else L - x            # distance depuis le but défendu
+    d_att = L - xa                                 # distance au but attaqué
+    # vue de l'attaquante : en attaquant vers +X, sa gauche est du côté +Y
+    yl = y if attack_right else W - y
+    lat = "gauche" if yl > W * 2 / 3 else ("droite" if yl < W / 3 else "centre")
+    if d_att <= 2:
+        prof = "att_0-2m"
+    elif d_att <= 5:
+        prof = "att_2-5m"
+    elif d_att <= 6:
+        prof = "att_5-6m"
+    elif xa <= 6:
+        prof = "def_0-6m"
+    elif xa < L / 2:
+        prof = "def_milieu"
+    else:
+        prof = "att_milieu"
+    return prof, lat
+
+
+def player_stats(pid, info, cfg, fps, holder, attack_right_of_team):
+    traj = info["traj"]
+    iv = presence_intervals(traj, fps, cfg.stitch_max_gap_s)
+    t = fill_gaps(traj, iv)
+    present = np.zeros(len(t), bool)
+    for s, e in iv:
+        present[s:e + 1] = True
+    ok = present & np.isfinite(t[:, 0])
+    # vitesses
+    v = np.full(len(t), np.nan)
+    dif = np.diff(t, axis=0) * fps
+    sp = np.hypot(dif[:, 0], dif[:, 1])
+    v[1:] = np.where(ok[1:] & ok[:-1], sp, np.nan)
+    v = np.where(v > 4.0, np.nan, v)      # aberrations (sauts d'association)
+    dist = float(np.nansum(v) / fps)
+    team = info["team"]
+    att_r = attack_right_of_team[team]
+    zones = {}
+    half_att = 0
+    for f in np.where(ok)[0]:
+        prof, lat = zone_of(t[f, 0], t[f, 1], att_r, cfg)
+        zones[prof] = zones.get(prof, 0) + 1
+        xa = t[f, 0] if att_r else cfg.pool.length - t[f, 0]
+        half_att += xa > cfg.pool.length / 2
+    n_ok = max(ok.sum(), 1)
+    sprint = v > 2.0
+    n_sprints = int(np.sum(np.diff(sprint.astype(int)) == 1))
+    poss = int(np.sum(holder == pid))
+    return {
+        "joueuse": info["label"], "equipe": info["team_name"], "numero": info.get("number"),
+        "temps_presence_s": round(present.sum() / fps, 1),
+        "nb_sequences_presence": len(iv),
+        "entrees_sorties": "; ".join(f"{s / fps:.1f}-{e / fps:.1f}s" for s, e in iv),
+        "distance_m": round(dist, 1),
+        "vitesse_moy_ms": round(float(np.nanmean(v)), 2) if np.isfinite(v).any() else None,
+        "vitesse_max_ms": round(float(np.nanpercentile(v, 98)), 2) if np.isfinite(v).any() else None,
+        "nb_sprints_>2ms": n_sprints,
+        "pct_moitie_offensive": round(100 * half_att / n_ok, 1),
+        **{f"pct_{k}": round(100 * c / n_ok, 1) for k, c in sorted(zones.items())},
+        "temps_possession_s": round(poss / fps, 1),
+    }, t, present
+
+
+def heatmap(traj, present, cfg, cell=1.0):
+    L, W = cfg.pool.length, cfg.pool.width
+    H = np.zeros((int(np.ceil(W / cell)), int(np.ceil(L / cell))))
+    ok = present & np.isfinite(traj[:, 0])
+    for x, y in traj[ok]:
+        i, j = int(np.clip(y / cell, 0, H.shape[0] - 1)), int(np.clip(x / cell, 0, H.shape[1] - 1))
+        H[i, j] += 1
+    return H
+
+
+def team_possession(holder, players, fps):
+    out = {}
+    for pid in holder[holder != -1]:
+        tn = players[int(pid)]["team_name"]
+        out[tn] = out.get(tn, 0) + 1
+    tot = sum(out.values()) or 1
+    return {k: {"temps_s": round(v / fps, 1), "pct": round(100 * v / tot, 1)} for k, v in out.items()}

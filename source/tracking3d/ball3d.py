@@ -1,0 +1,288 @@
+"""Ballon : suivi 2D, possession, reconstruction 3D des trajectoires en vol, événements.
+
+Reconstruction 3D d'un vol (passe ou tir) : entre la dernière image où une joueuse tient
+le ballon et la première où une joueuse le récupère, le ballon suit une trajectoire
+balistique (gravité + traînée de l'air). On estime les 6 inconnues (position et vitesse
+initiales 3D) en minimisant l'écart, en pixels, entre la trajectoire projetée par la
+caméra calibrée et les positions détectées du ballon. Une seule caméra suffit car la
+gravité fixe l'échelle verticale. Résultat : hauteur, distance, vitesse de lancer.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+from scipy.optimize import least_squares
+
+G = 9.81
+DRAG_K = 0.024   # 0.5*rho*Cd*A/m pour un ballon de water-polo (~0.43 kg, 0.21 m)
+
+
+# ---------------------------------------------------------------- suivi 2D
+def track_ball_2d(ball_dets_per_frame, fps):
+    """Choisit au plus un candidat ballon par image -> tableau (n,3) u,v,r (NaN si absent)."""
+    n = len(ball_dets_per_frame)
+    out = np.full((n, 3), np.nan)
+    last, vel, gap = None, np.zeros(2), 99
+    for f, cands in enumerate(ball_dets_per_frame):
+        if not cands:
+            gap += 1
+            continue
+        if last is not None and gap < int(1.5 * fps):
+            pred = last + vel * gap
+            gate = 70 + 25 * gap
+            d = [np.hypot(c.u - pred[0], c.v - pred[1]) for c in cands]
+            j = int(np.argmin(d))
+            if d[j] > gate:
+                if gap < 6:
+                    gap += 1
+                    continue
+                j = int(np.argmax([c.score for c in cands]))
+        else:
+            j = int(np.argmax([c.score for c in cands]))
+        c = cands[j]
+        p = np.array([c.u, c.v])
+        if last is not None and gap < 5:
+            vel = 0.6 * vel + 0.4 * (p - last) / gap
+        else:
+            vel = np.zeros(2)
+        last, gap = p, 1
+        out[f] = (c.u, c.v, c.r_px)
+    return out
+
+
+# ---------------------------------------------------------------- physique
+def simulate(p0, v0, ts, drag=DRAG_K):
+    """Positions 3D aux instants ts (s, relatifs à p0) avec gravité + traînée quadratique."""
+    ts = np.asarray(ts, float)
+    out = np.empty((len(ts), 3))
+    p, v, t = np.array(p0, float), np.array(v0, float), 0.0
+    h = 1.0 / 400
+    order = np.argsort(ts)
+    for k in order:
+        while t + 1e-12 < ts[k]:
+            dt = min(h, ts[k] - t)
+            a = np.array([0, 0, -G]) - drag * np.linalg.norm(v) * v
+            v2 = v + a * dt / 2
+            a2 = np.array([0, 0, -G]) - drag * np.linalg.norm(v2) * v2
+            p = p + v2 * dt
+            v = v + a2 * dt
+            t += dt
+        out[k] = p
+    return out
+
+
+@dataclass
+class Flight:
+    f_start: int
+    f_end: int
+    p0: np.ndarray
+    v0: np.ndarray
+    rms_px: float
+    from_player: int | None = None
+    to_player: int | None = None
+    kind: str = "vol"
+    extra: dict = field(default_factory=dict)
+
+    @property
+    def speed_kmh(self):
+        return float(np.linalg.norm(self.v0) * 3.6)
+
+    def positions(self, fps):
+        ts = (np.arange(self.f_start, self.f_end + 1) - self.f_start) / fps
+        return simulate(self.p0, self.v0, ts)
+
+
+def fit_flight(cam, frames, uv, fps, start_hint=None, end_hint=None, end_frame=None):
+    """frames (k,), uv (k,2). Retourne (p0, v0, rms_px) ; t=0 à frames[0]."""
+    f0 = frames[0]
+    ts = (np.asarray(frames) - f0) / fps
+    # initialisation : positions au sol à hauteur de main
+    X0 = cam.backproject_to_height(uv[0], 0.5) if start_hint is None else start_hint
+    X1 = cam.backproject_to_height(uv[-1], 0.5)
+    if end_hint is not None:
+        X1 = end_hint
+    T = max(ts[-1], 1.0 / fps)
+    if end_frame is not None:
+        T = max((end_frame - f0) / fps, T)
+    vxy = (X1[:2] - X0[:2]) / T
+    vz = (X1[2] - X0[2]) / T + G * T / 2
+    x0 = np.r_[X0, vxy, vz]
+
+    def resid(x):
+        P = simulate(x[:3], x[3:], ts)
+        r = (cam.project(P) - uv).ravel()
+        extra = []
+        if start_hint is not None:
+            extra.append((x[:3] - start_hint) / 0.6 * 3)
+        if end_hint is not None and end_frame is not None:
+            Pe = simulate(x[:3], x[3:], [(end_frame - f0) / fps])[0]
+            extra.append((Pe - end_hint) / 0.8 * 3)
+        extra.append([min(0, x[2]) * 50])      # départ au-dessus de l'eau
+        return np.concatenate([r] + [np.ravel(e) for e in extra])
+
+    res = least_squares(resid, x0, loss="soft_l1", f_scale=3.0, max_nfev=200)
+    P = simulate(res.x[:3], res.x[3:], ts)
+    rms = float(np.sqrt(np.mean(np.sum((cam.project(P) - uv) ** 2, 1))))
+    return res.x[:3], res.x[3:], rms
+
+
+# ------------------------------------------------------------ possession
+def compute_possession(cam, cfg, ball2d, players, fps):
+    """players: dict pid -> dict(traj (n,2), pix (n,3), team). Retourne holder (n,) (-1 = aucun)."""
+    n = len(ball2d)
+    holder = np.full(n, -1)
+    pids = list(players)
+    if not pids:
+        return holder
+    P = np.stack([players[p]["traj"] for p in pids])       # (k,n,2)
+    PX = np.stack([players[p]["pix"] for p in pids])       # (k,n,3)
+    # vitesse apparente du ballon (m/s, à hauteur de main) : un ballon tenu suit la joueuse
+    # (< ~3.5 m/s), un ballon passé ou tiré va beaucoup plus vite.
+    Xh_all = cam.backproject_to_height(np.nan_to_num(ball2d[:, :2], nan=0), cfg.hand_height_m)
+    Xh_all[~np.isfinite(ball2d[:, 0])] = np.nan
+    sp = np.full(n, np.nan)
+    sp[1:] = np.hypot(*(np.diff(Xh_all[:, :2], axis=0).T)) * fps
+    fast = np.zeros(n, bool)
+    for f in range(n):
+        w = sp[max(0, f - 1):f + 3]
+        w = w[np.isfinite(w)]
+        fast[f] = len(w) >= 2 and np.median(w) > 4.0
+    for f in range(n):
+        if not np.isfinite(ball2d[f, 0]) or fast[f]:
+            continue
+        Xh = cam.backproject_to_height(ball2d[f, :2], cfg.hand_height_m)
+        d = np.hypot(P[:, f, 0] - Xh[0], P[:, f, 1] - Xh[1])
+        # proximité image : le ballon tenu reste collé à la tête (quelques rayons de bonnet)
+        dpx = np.hypot(PX[:, f, 0] - ball2d[f, 0], PX[:, f, 1] - ball2d[f, 1])
+        rcap = np.where(np.isfinite(PX[:, f, 2]), PX[:, f, 2], 10)
+        ok = (d < cfg.possession_radius_m) & ((dpx < 5.0 * rcap) | ~np.isfinite(dpx))
+        d = np.where(ok & np.isfinite(d), d, np.inf)
+        if np.isfinite(d.min()):
+            holder[f] = pids[int(np.argmin(d))]
+    # lissage : on comble les trous courts, on supprime les possessions trop brèves
+    holder = _fill_short_gaps(holder, max_gap=2)
+    holder = _remove_short_runs(holder, min_len=3)
+    return holder
+
+
+def _runs(a):
+    out, s = [], 0
+    for i in range(1, len(a) + 1):
+        if i == len(a) or a[i] != a[s]:
+            out.append((s, i - 1, a[s]))
+            s = i
+    return out
+
+
+def _fill_short_gaps(h, max_gap):
+    h = h.copy()
+    runs = _runs(h)
+    for k in range(1, len(runs) - 1):
+        s, e, v = runs[k]
+        if v == -1 and e - s + 1 <= max_gap and runs[k - 1][2] == runs[k + 1][2] != -1:
+            h[s:e + 1] = runs[k - 1][2]
+    return h
+
+
+def _remove_short_runs(h, min_len):
+    h = h.copy()
+    for s, e, v in _runs(h):
+        if v != -1 and e - s + 1 < min_len:
+            h[s:e + 1] = -1
+    return h
+
+
+# ---------------------------------------------------------------- 3D complet
+def reconstruct_ball(cam, cfg, ball2d, holder, players, fps):
+    """Retourne (ball3d (n,3), state (n,) str, flights [Flight])."""
+    n = len(ball2d)
+    ball3d = np.full((n, 3), np.nan)
+    state = np.array(["inconnu"] * n, dtype=object)
+    flights = []
+    for f in range(n):
+        if holder[f] != -1 and np.isfinite(ball2d[f, 0]):
+            ball3d[f] = cam.backproject_to_height(ball2d[f, :2], cfg.hand_height_m)
+            state[f] = "tenu"
+        elif holder[f] != -1:
+            xy = players[holder[f]]["traj"][f]
+            ball3d[f] = (xy[0], xy[1], cfg.hand_height_m)
+            state[f] = "tenu"
+    for s, e, v in _runs(holder):
+        if v != -1:
+            continue
+        frames = np.arange(s, e + 1)
+        obs = frames[np.isfinite(ball2d[frames, 0])]
+        if len(obs) < cfg.min_flight_frames:
+            continue
+        a = holder[s - 1] if s > 0 else -1
+        b = holder[e + 1] if e + 1 < n else -1
+        start_hint = ball3d[s - 1] if a != -1 else None
+        end_hint = ball3d[e + 1] if b != -1 else None
+        f0 = s - 1 if a != -1 else obs[0]
+        fr = np.r_[[f0] if a != -1 else [], obs].astype(int)
+        uv = ball2d[fr, :2]
+        if a != -1 and not np.isfinite(uv[0, 0]):
+            uv[0] = cam.project(start_hint)
+        p0, v0, rms = fit_flight(cam, fr, uv, fps, start_hint, end_hint,
+                                 end_frame=e + 1 if b != -1 else None)
+        fl = Flight(int(fr[0]), int(e), p0, v0, rms, a if a != -1 else None, b if b != -1 else None)
+        pos = fl.positions(fps)
+        vmax = np.ptp(ball2d[obs, :2], axis=0).max() if len(obs) > 1 else 0
+        if np.max(pos[:, 2]) < 0.25 and vmax < 15:
+            # ballon libre posé sur l'eau
+            for f in obs:
+                ball3d[f] = cam.backproject_to_height(ball2d[f, :2], cfg.ball_radius_m)
+            state[s:e + 1] = "libre"
+            continue
+        pos = np.where(pos[:, 2:3] < 0, np.c_[pos[:, :2], np.zeros(len(pos))], pos)
+        ball3d[fl.f_start:fl.f_end + 1] = pos
+        state[max(s, fl.f_start):e + 1] = "vol"
+        flights.append(fl)
+    return ball3d, state, flights
+
+
+def classify_flights(flights, players, cfg, fps):
+    """Passe / interception / tir (+ cadré).
+
+    Tir = vol lancé vers le but ATTAQUÉ par l'équipe de la tireuse, qui se termine à moins
+    de 2,5 m de ce but dans l'axe (ou dans les mains de la gardienne adverse)."""
+    L, W, gw = cfg.pool.length, cfg.pool.width, cfg.pool.goal_width
+    left_def = {"A": cfg.team_a.defends_left_goal, "B": cfg.team_b.defends_left_goal}
+    events = []
+    for fl in flights:
+        pos = fl.positions(fps)
+        ta = players[fl.from_player]["team"] if fl.from_player is not None else None
+        tb = players[fl.to_player]["team"] if fl.to_player is not None else None
+        kind = "vol"
+        on_target = False
+        is_shot = False
+        if ta is not None and players[fl.from_player]["cls"] != "GK":
+            gx = L if left_def[ta] else 0.0          # but attaqué
+            d0, d1 = abs(pos[0, 0] - gx), abs(pos[-1, 0] - gx)
+            to_gk = fl.to_player is not None and players[fl.to_player]["cls"] == "GK" and tb != ta
+            centred = abs(pos[-1, 1] - W / 2) < gw / 2 + 1.5
+            if d1 < d0 - 1.0 and ((d1 < 2.5 and centred) or to_gk):
+                is_shot = True
+                # point de passage au plan du but (extrapolé si la gardienne a capté avant)
+                vx = fl.v0[0]
+                if abs(vx) > 0.5:
+                    tt = (gx - fl.p0[0]) / vx
+                    if tt > 0:
+                        Pg = simulate(fl.p0, fl.v0, [tt])[0]
+                        on_target = abs(Pg[1] - W / 2) < gw / 2 and 0 <= Pg[2] < cfg.pool.goal_height + 0.1
+        if is_shot:
+            kind = "tir"
+        elif ta is not None and tb is not None:
+            kind = "passe" if ta == tb else "perte/interception"
+        fl.kind = kind
+        horiz = float(np.hypot(*(pos[-1, :2] - pos[0, :2])))
+        events.append({
+            "type": kind, "frame_debut": fl.f_start, "frame_fin": fl.f_end,
+            "t_debut_s": round(fl.f_start / fps, 2), "duree_s": round((fl.f_end - fl.f_start) / fps, 2),
+            "de": fl.from_player, "vers": fl.to_player, "equipe": ta,
+            "distance_m": round(horiz, 1), "hauteur_max_m": round(float(pos[:, 2].max()), 2),
+            "vitesse_kmh": round(fl.speed_kmh, 1), "cadre": bool(on_target) if kind == "tir" else None,
+            "erreur_reproj_px": round(fl.rms_px, 1),
+        })
+    return events

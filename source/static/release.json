@@ -50,6 +50,7 @@
     "scorer_penalty_columns_when_officially_available",
     "scorer_profile_links_and_source_provenance",
     "explicit_missing_data_no_fabrication",
-    "security_headers"
+    "security_headers",
+    "tracking_3d_players_presence_caps_ball_v1"
   ]
 }
