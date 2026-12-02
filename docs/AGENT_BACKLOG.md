@@ -167,7 +167,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-17** Liens « revoir à t » d'un match en plusieurs liens YouTube : `GET /matches/{id}/video/at?t=` redirige
   vers la bonne partie au bon instant (`video_link_prefix`, rapport stats + page résultat) ; bloc `#youtubeParts` sur la
   page résultat (début de chaque partie, ou « non calé »).
-- [~] **P2-18** (a + b-partiel faits passage 8 ; reste b2 : agrégation dans le rapport principal) Analyse vidéo automatique d'un match en plusieurs liens YouTube : la capture d'onglet ne traite
+- [~] **P2-18** EN COURS 2026-12-02T09:00Z (b2) — (a + b-partiel faits passage 8 ; reste b2 : agrégation dans le rapport principal) Analyse vidéo automatique d'un match en plusieurs liens YouTube : la capture d'onglet ne traite
   qu'une vidéo ; piste = enchaîner les captures partie par partie avec le décalage connu (`youtube_parts.offsets`).
   Étude passage 6 : `capture_turbo_routes_v16` passe déjà un décalage (`source_start_second` mosaïque /
   `time_offset_seconds` rapide → `services/rapid_match_analysis.run_rapid_analysis`) ; mais chaque capture crée une
