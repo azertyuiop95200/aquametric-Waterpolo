@@ -8,7 +8,8 @@ import io
 from analytics.events import SHOOTOUT, load_events, shootout_summary, split_shootout
 from analytics.xlsx_import import is_xlsx, xlsx_to_csv
 
-COLS = ['periode', 'chrono', 'equipe', 'joueur', 'type', 'issue', 'situation', 'x', 'y', 'joueur2', 'video_s', 'note']
+COLS = ['periode', 'chrono', 'equipe', 'joueur', 'type', 'issue', 'situation', 'x', 'y', 'joueur2', 'video_s', 'note',
+        'gardienne']
 MAX_EVENTS = 3000
 MAX_TIMELINE = 600
 
@@ -256,6 +257,7 @@ def _file_rows(text, aliases=None):
             continue  # ligne vide
         clean = {c: row.get(c, '') for c in COLS}
         clean['video_s'] = _video_seconds(clean['video_s'])
+        clean['gardienne'] = clean['gardienne'] or row.get('goalkeeper', '') or row.get('gardien', '')
         clean['_partie'] = next((row[k] for k in PART_COLUMNS if row.get(k)), '')
         clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)

@@ -147,8 +147,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 - [ ] **P2-15** (piste) Plusieurs liens YouTube pour un même match (une vidéo par période) : `video_url` unique aujourd'hui.
   Piste : liste de liens + décalage cumulé (comme les parties vidéo), lecteur de codage qui enchaîne les vidéos.
-- [ ] **P2-16** (piste) Arrêts par gardienne : le codage ne nomme pas la gardienne sur un tir arrêté (joueur2 = passeuse).
-  Piste : colonne facultative `gardienne` à l'import + bouton dans la page de codage.
+- [x] **P2-16** Arrêts par gardienne : colonne facultative `gardienne` (ou goalkeeper/gardien) sur les tirs → tableau
+  « Par gardienne » (`report.goalkeepers_table`, `#gardiennes`) ; absente = « non mesuré » (jamais zéro) ; refusée hors tir.
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes
   importées (et par des tests + `live-browser-capture-e2e.yml`) : pas supprimables sans aplatir la chaîne (gros chantier).
   `analysis_input_routes_v2.create_flexible_uploaded_match`/`create_flexible_url_analysis` masquées,
@@ -195,5 +195,6 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Lacunes découvertes : P2-15 (plusieurs liens YouTube par match), P2-16 (arrêts par gardienne).
 - Avancement estimé : fichier unique ~88 % · multi-fichiers ~87 % · YouTube ~80 % (codage complet possible sur le
   lecteur YouTube ; analyse vidéo automatique toujours via partage d'onglet ou fichier attaché).
-- Prochaines priorités : P2-16, P2-15, puis P3-3/P3-1.
+- P2-16 fait en fin de passage.
+- Prochaines priorités : P2-15, bouton gardienne dans la page de codage, puis P3-3/P3-1.
 

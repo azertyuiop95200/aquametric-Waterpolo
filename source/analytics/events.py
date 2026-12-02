@@ -19,6 +19,7 @@ Format CSV (une ligne par événement, séparateur ',' ou ';') :
   x, y     : position du TIR en mètres, repère du but attaqué (x = distance à la ligne de but,
              y = 0..20 en largeur, but en y = 10)
   joueur2  : passeuse décisive (tir) / joueuse ayant provoqué (exclusion, penalty)
+  gardienne: (facultatif, tir) bonnet de la gardienne adverse face au tir -> arrêts / buts encaissés par gardienne
 
 Catégories alignées sur les feuilles de stats World Aquatics / LEN (buts, tirs, exclusions,
 penalties, pertes, interceptions, contres, sprints, arrêts) + indicateurs d'analyse
@@ -68,7 +69,10 @@ def load_events(text):
                      joueur=r.get('joueur', ''), type=r['type'].lower(), issue=r.get('issue', '').lower(),
                      situation=r.get('situation', '').lower() or 'jeu_place', joueur2=r.get('joueur2', ''),
                      x=float(r['x']) if r.get('x') else None, y=float(r['y']) if r.get('y') else None,
-                     video_s=float(r['video_s']) if r.get('video_s') else None, note=r.get('note', ''))
+                     video_s=float(r['video_s']) if r.get('video_s') else None, note=r.get('note', ''),
+                     gardienne=r.get('gardienne', '').lstrip('#'))
+            if e['gardienne'] and e['type'] != 'tir':
+                raise ValueError('gardienne renseignée seulement sur un tir')
             if e['type'] not in TYPES:
                 raise ValueError(f"type inconnu '{e['type']}'")
             if e['equipe'] not in ('A', 'B'):
@@ -226,6 +230,13 @@ def compute(events, pool=None, team_names=None):
                 P[k2]['excl_provoquees'] += 1
             elif e['type'] == 'passe' and e['issue'] == 'reussie':
                 P[(e['equipe'], e['joueur2'])]['passes_recues'] += 1
+    # Gardiennes : tirs cadrés subis quand la gardienne adverse est codée sur le tir.
+    for e in shots:
+        if e['type'] == 'tir' and e.get('gardienne') and e['issue'] in ('but', 'arret') and e['situation'] != SHOOTOUT:
+            gk = P[(other(e['equipe']), e['gardienne'])]
+            gk['gk_cadres'] += 1
+            gk['gk_arrets'] += e['issue'] == 'arret'
+            gk['gk_buts'] += e['issue'] == 'but'
     minutes, plusminus, lineups_ok = playing_time(events)
     for k, m in minutes.items():
         P[k]['_sec'] = m

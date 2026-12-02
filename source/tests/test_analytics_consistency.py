@@ -59,3 +59,17 @@ def test_mixed_numbers_and_names_for_a_team_is_flagged():
     rows = _rows('1,7:00,A,5,tir,but,,,,,,\n1,6:00,A,Martin,tir,arret,,,,,,\n1,5:00,B,4,tir,but,,,,,,\n')
     msgs = checks(rows, names={'A': 'Nice', 'B': 'Lille'})
     assert len([m for m in msgs if 'à la fois par numéro' in m]) == 1 and 'Nice' in msgs[0]
+
+
+def test_goalkeeper_column_gives_saves_per_goalkeeper():
+    head = HEAD.strip() + ',gardienne\n'
+    rows, errors = ev.load_events(head + '1,7:00,A,5,tir,arret,,,,,,,1\n1,6:00,A,6,tir,but,,,,,,,1\n'
+                                  '2,6:00,A,6,tir,arret,,,,,,,13\n2,5:00,A,6,tir,hors_cadre,,,,,,,1\n1,5:00,B,4,faute,,,,,,,,1\n')
+    assert len(errors) == 1 and 'gardienne' in errors[0]
+    S = ev.compute(rows)
+    assert S['joueuses'][('B', '1')]['gk_cadres'] == 2 and S['joueuses'][('B', '1')]['gk_arrets'] == 1
+    assert S['joueuses'][('B', '13')]['gk_arrets'] == 1
+    html, _ = generate_report(head + '1,7:00,A,5,tir,arret,,,,,,,1\n', team_names=('Nice', 'Lille'))
+    assert '<h3 id="gardiennes">' in html and 'Lille #1' in html
+    plain, _ = generate_report(HEAD + '1,7:00,A,5,tir,arret,,,,,,\n')
+    assert 'Arrêts par gardienne non mesurés' in plain

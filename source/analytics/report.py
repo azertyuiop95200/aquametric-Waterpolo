@@ -144,6 +144,21 @@ def goals_table(S, video_link=None):
             + ''.join(rows) + '</tbody></table></div>')
 
 
+def goalkeepers_table(S):
+    """Arrêts par gardienne (tirs cadrés subis codés avec la colonne « gardienne »)."""
+    gks = [(k, c) for k, c in S['joueuses'].items() if c.get('gk_cadres')]
+    if not gks:
+        return ('<p class="sub" id="gardiennes">Arrêts par gardienne non mesurés : renseigner la colonne « gardienne » '
+                '(bonnet de la gardienne adverse) sur les tirs cadrés.</p>')
+    rows = ''.join(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
+                   f'<td>{c.get("gk_arrets", 0)}</td><td>{c.get("gk_buts", 0)}</td><td>{c["gk_cadres"]}</td>'
+                   f'<td>{p0(100 * c.get("gk_arrets", 0) / c["gk_cadres"])}</td></tr>'
+                   for (t, j), c in sorted(gks, key=lambda kv: kv[0]))
+    return ('<h3 id="gardiennes">Par gardienne</h3><table><thead><tr><th>Gardienne</th><th>Arrêts</th><th>Buts encaissés</th>'
+            f'<th>Tirs cadrés subis</th><th>% arrêts</th></tr></thead><tbody>{rows}</tbody></table>'
+            '<p class="sub">Seuls les tirs où la gardienne est codée sont comptés (le total équipe ci-dessus reste la référence).</p>')
+
+
 def cmp_row(label, a, b, fmt=lambda v: f'{v:g}', higher_better=True):
     av, bv = a or 0, b or 0
     m = max(av, bv, 1e-9)
@@ -355,7 +370,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     ('Relances de la gardienne réussies', f"{A['discipline']['relances_reussies']}/{A['discipline']['relances']} ({p0(A['discipline']['pct_relances'])})",
                      f"{B['discipline']['relances_reussies']}/{B['discipline']['relances']} ({p0(B['discipline']['pct_relances'])})"),
                     ('Buts encaissés en contre-attaque', A['transitions']['buts_encaisses_contre_attaque'], B['transitions']['buts_encaisses_contre_attaque'])))
-                + '</tbody></table></section>')
+                + '</tbody></table>' + goalkeepers_table(S) + '</section>')
 
     pl = sorted(S['joueuses'].items(), key=lambda kv: (kv[0][0], -kv[1].get('buts', 0)))
     def cell(v, fmt=lambda v: f'{v:g}'):
