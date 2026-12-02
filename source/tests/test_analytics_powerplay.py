@@ -28,3 +28,18 @@ def test_missing_exclusion_is_flagged_in_coherence_checks():
     S = compute(events)
     assert any("2 but(s) en supériorité pour 1 supériorité(s) codée(s)" in i for i in S['coherence'])
     assert not any(i.startswith("Équipe A : ") and "supériorité codée" in i for i in S['coherence'])
+
+
+def test_turnovers_coded_only_as_possession_outcome_are_not_zero():
+    import pytest
+    from analytics.events import compute, load_events
+    head = 'periode,chrono,equipe,joueur,type,issue,situation\n'
+    # A : 2 pertes codées seulement en issue de possession ; B : 1 perte codée des deux façons (même perte).
+    rows, err = load_events(head + '1,7:30,A,,possession,perte,\n1,7:00,B,,possession,perte,\n1,6:59,B,4,perte,,\n'
+                            '1,6:30,A,,possession,perte,\n1,6:00,A,,possession,but,\n1,5:50,A,3,tir,but,\n')
+    assert not err
+    S = compute(rows)
+    A, B = S['equipes']['A'], S['equipes']['B']
+    assert A['pertes'] == 2 and A['pct_pertes'] == pytest.approx(200 / 3)
+    assert B['pertes'] == 1  # jamais la somme des deux codages
+    assert A['par_periode'][1]['pertes'] == 2

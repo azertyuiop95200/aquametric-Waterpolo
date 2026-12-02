@@ -215,6 +215,10 @@ def compute(events, pool=None, team_names=None):
         ca = [e for e in poss if e['situation'] == 'contre_attaque']
         cnt = Counter(e['type'] for e in events if e['equipe'] == T)
         saves = sum(e['issue'] == 'arret' for e in shots if e['equipe'] == O)
+        # Pertes : lignes « perte » (avec joueuse) ET/OU possessions terminées par une perte. Une même perte est souvent
+        # codée des deux façons : on retient le plus grand des deux comptes (jamais la somme, jamais 0 si l'une existe).
+        poss_losses = sum(e['issue'] == 'perte' for e in poss)
+        losses = max(cnt['perte'], poss_losses)
         S['equipes'][T] = dict(
             nom=names[T], buts=len(tg), tirs=len(ts), pct_tir=pct(len(tg), len(ts)),
             cadres=len(on_target), pct_cadre=pct(len(on_target), len(ts)),
@@ -225,7 +229,8 @@ def compute(events, pool=None, team_names=None):
             tirs_par_possession=len(ts) / len(poss) if poss else None,
             duree_possession_moy=sum(durs) / len(durs) if durs else None,
             issues_possession=Counter(e['issue'] for e in poss),
-            pertes=cnt['perte'], pct_pertes=pct(cnt['perte'], len(poss)) if poss else None,
+            pertes=losses, pertes_lignes=cnt['perte'], pertes_possessions=poss_losses,
+            pct_pertes=pct(losses, len(poss)) if poss else None,
             interceptions=cnt['interception'], contres=cnt['contre'], sprints=cnt['sprint'], temps_morts=cnt['temps_mort'],
             exclusions_commises=len(excl_committed), exclusions_obtenues=len(excl_against_opp),
             penalties_concedes=cnt['penalty_concede'], penalties_obtenus=sum(e['type'] == 'penalty_concede' for e in events if e['equipe'] == O),
