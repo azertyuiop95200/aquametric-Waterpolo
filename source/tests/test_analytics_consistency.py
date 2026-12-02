@@ -102,3 +102,10 @@ def test_overtime_without_regular_time_tie_is_flagged():
     assert checks(tied) == []
     not_tied = _rows('1,3:00,A,3,tir,but,jeu_place,,,,,\n5,1:00,A,3,tir,arret,jeu_place,,,,,\n')
     assert any('en prolongation' in m and '1–0' in m for m in checks(not_tied))
+
+
+def test_assist_by_the_shooter_herself_is_flagged():
+    rows = _rows('1,6:40,A,5,tir,but,,,,5,,\n1,6:00,B,7,tir,but,,,,3,,\n')
+    msgs = checks(rows, names={'A': 'Nice', 'B': 'Lille'})
+    assert any('Nice' in m and 'même joueuse' in m and 'P1 06:40' in m for m in msgs)
+    assert not any('Lille' in m and 'même joueuse' in m for m in msgs)

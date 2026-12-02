@@ -117,6 +117,14 @@ def checks(events, pool=None, names=None):
         if a != b:
             issues.append(f"{len(overtime)} action(s) codée(s) en prolongation (1re : {_clock(overtime[0])}) alors que le "
                           f"score codé du temps réglementaire est {a}–{b} (pas d'égalité) — but manquant ou période à vérifier.")
+    # 4g. Passeuse identique à la tireuse (tir) ou à la receveuse (passe) : une joueuse ne se passe pas le ballon.
+    for team in ('A', 'B'):
+        same = [e for e in events if e['equipe'] == team and e['type'] in ('tir', 'passe') and e['joueur']
+                and e['joueur2'] and e['joueur'].lstrip('#').lower() == e['joueur2'].lstrip('#').lower()]
+        if same:
+            issues.append(f"{names[team]} : {len(same)} tir(s)/passe(s) où la passeuse est la même joueuse que la tireuse "
+                          f"ou la receveuse (1re : {_clock(same[0])}, #{same[0]['joueur']}) — passe décisive comptée à tort, "
+                          f"numéro à vérifier.")
     # 5. Tirs localisés hors du bassin.
     if pool is not None:
         out = [e for e in events if e['type'] == 'tir' and e['x'] is not None and e['y'] is not None
