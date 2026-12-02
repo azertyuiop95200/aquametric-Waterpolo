@@ -98,6 +98,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 - [x] **P1-8** Supériorité/infériorité : occasions = max(possessions ou exclusions codées, buts marqués en supériorité)
   (`analytics/events.compute`) ; avant, des buts en supériorité sans exclusion codée donnaient > 100 % ou une défense négative.
+  L’écart est signalé dans les contrôles de cohérence (exclusion probablement non codée).
 
 ### P2 — exhaustivité
 

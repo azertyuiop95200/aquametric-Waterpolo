@@ -72,6 +72,18 @@ def checks(events, pool=None, names=None):
     for (p, c, team), n in sorted(seen.items()):
         if n > 1:
             issues.append(f"{names[team]} : {n} buts codés au même instant (P{p} {int(c) // 60:02d}:{int(c) % 60:02d}) — doublon probable.")
+    # 4b. Buts en supériorité plus nombreux que les supériorités codées (exclusions adverses / possessions 6c5).
+    for team in ('A', 'B'):
+        opp = 'B' if team == 'A' else 'A'
+        pp_goals = sum(1 for e in events if e['type'] == 'tir' and e['equipe'] == team and e['issue'] == 'but'
+                       and e['situation'] == 'superiorite')
+        pp_poss = sum(1 for e in events if e['type'] == 'possession' and e['equipe'] == team and e['situation'] == 'superiorite')
+        excl = sum(1 for e in events if e['type'] == 'exclusion' and e['equipe'] == opp)
+        coded = pp_poss or excl
+        if pp_goals > coded:
+            issues.append(f"{names[team]} : {pp_goals} but(s) en supériorité pour {coded} supériorité(s) codée(s) "
+                          f"(exclusions adverses ou possessions 6c5) — exclusion(s) probablement non codée(s) ; "
+                          f"les occasions de supériorité sont comptées au moins égales aux buts.")
     # 5. Tirs localisés hors du bassin.
     if pool is not None:
         out = [e for e in events if e['type'] == 'tir' and e['x'] is not None and e['y'] is not None

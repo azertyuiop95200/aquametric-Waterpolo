@@ -21,3 +21,10 @@ def test_goals_in_superiority_imply_at_least_as_many_occasions():
     # Côté A : une exclusion de B, aucun but : 1 occasion, 0 %.
     assert A['sup_occasions'] == 1 and A['sup_pct'] == 0.0
     assert B['inf_pct_defendu'] == 100.0
+
+
+def test_missing_exclusion_is_flagged_in_coherence_checks():
+    events, _ = load_events(CSV)
+    S = compute(events)
+    assert any("2 but(s) en supériorité pour 1 supériorité(s) codée(s)" in i for i in S['coherence'])
+    assert not any(i.startswith("Équipe A : ") and "supériorité codée" in i for i in S['coherence'])
