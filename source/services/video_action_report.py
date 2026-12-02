@@ -199,6 +199,8 @@ def action_report(db, match, *, run=None):
     processed_intervals = []
     for segment in segments:
         payload = segment.get("result", {})
+        if segment.get("pass") == "focus":
+            continue            # lecture ciblée des bonnets : fusionnée plus bas, pas comptée
         if segment["status"] == "complete":
             if payload.get("scene") in {"water_polo", "mixed"}:
                 processed_intervals.append((segment["start"], segment["end"]))
@@ -211,7 +213,8 @@ def action_report(db, match, *, run=None):
                     if isinstance(r,dict) and type(r.get("start_second")) in (int,float) and type(r.get("end_second")) in (int,float) and segment["start"] <= r["start_second"] < r["end_second"] <= segment["end"] + 1e-6:
                         control_rows.append(r)
             for action in payload.get("actions", []):
-                rows.append({**action, "counted": action["confidence"] >= .65 and payload.get("scene") in {"water_polo","mixed"} and not action.get("is_replay")})
+                rows.append({**action, "source_pass": segment.get("pass") or "main",
+                             "counted": action["confidence"] >= .65 and payload.get("scene") in {"water_polo","mixed"} and not action.get("is_replay")})
             for item in payload.get("observability", []):
                 visibility[item["family"]].append({**item, "start": segment["start"], "end": segment["end"]})
         result["segments"].append({"index": segment["index"], "start": segment["start"], "end": segment["end"],
@@ -221,25 +224,34 @@ def action_report(db, match, *, run=None):
     from services.sample_coverage import interval_union_seconds
     processed = interval_union_seconds(processed_intervals, run.duration_seconds)
     rows = canonical_actions(rows)
+    from services.auto_consistency import reconcile, drop_dead_time
+    from services.specialist_passes import apply_specialist_passes
+    seg_info = [{"index": seg["index"], "start": seg["start"], "end": seg["end"],
+                 **{k: (seg.get("result") or {}).get(k, "unknown") for k in ("state", "team_cap_colour", "opponent_cap_colour")}}
+                for seg in segments if seg.get("status") == "complete" and seg.get("pass") != "focus"]
+    # R25 : passes spécialisées (passes de balle, lecture des bonnets aux moments clés).
+    rows, result["specialist_passes"] = apply_specialist_passes(rows, segments)
+    # R25 : les temps morts sont retirés AVANT de deviner les équipes, pour qu'une action
+    # d'échauffement ne serve jamais d'indice.
+    drop_dead_time(rows, seg_info)
     # Équipe déduite des règles du jeu (arrêt <-> tir adverse, relance après but encaissé),
     # jamais de la couleur des bonnets ; chaque attribution déduite est marquée.
     from analytics.auto_bridge import infer_sides
     rows, inferred_sides = infer_sides(rows)
     result["sides_inferred"] = inferred_sides
     # R20 : recalage sur le tableau de score, temps morts, couleurs, doublons, sanctions.
-    from services.auto_consistency import reconcile
-    seg_info = [{"index": seg["index"], "start": seg["start"], "end": seg["end"],
-                 **{k: (seg.get("result") or {}).get(k, "unknown") for k in ("state", "team_cap_colour", "opponent_cap_colour")}}
-                for seg in segments if seg.get("status") == "complete"]
     readings = [r for seg in segments if seg.get("status") == "complete"
                 for r in (seg.get("result") or {}).get("scoreboard", []) or []]
-    rows, result["consistency"] = reconcile(rows, seg_info, readings)
+    team_name = getattr(getattr(match, "team", None), "name", "") or ""
+    rows, result["consistency"] = reconcile(rows, seg_info, readings, team=team_name, opponent=match.opponent or "")
     # R21 : possessions, situations, engagements, encaissés… déduits des règles du jeu.
     from services.auto_derived import derive
     result["derived_events"], result["derived"], _poss = derive(rows, seg_info, readings)
     result["possessions"] = [{"side": p["side"], "start": p["start"], "end": p["end"], "outcome": p["outcome"],
                               "situation": p["situation"], "actions": len(p["actions"])} for p in _poss]
     result["score_readings"] = sorted(readings, key=lambda r: r.get("second", 0))
+    from services.auto_derived import effective_time
+    result["effective_time"] = effective_time(result["score_readings"])
     for action in rows:
         identity = [run.id, action["segment_index"], action["second"], action["event_type"], action["side"], action["cap_number"]]
         action["key"] = hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:24]

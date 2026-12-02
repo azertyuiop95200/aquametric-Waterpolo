@@ -9,9 +9,13 @@ d'attaque classées… Ce module les reconstruit à partir des règles du water-
   contre, commet une faute ou une exclusion défend. Un but, un arrêt, un tir non cadré, une
   perte ou une interception terminent l'attaque ; un trou de plus de 35 s sans observation la
   termine en « non classée » (rien n'est inventé entre deux observations) ;
-* situation : exclusion de la défense pendant l'attaque -> 6c5 (et 5c6 pour l'autre équipe) ;
-  tir de penalty -> penalty ; attaque lancée après un arrêt, une interception, une perte ou un
-  tir manqué et conclue par un tir en moins de 12 s -> contre-attaque ; sinon 6c6 ;
+* situation : tir de penalty -> penalty ; exclusion de la défense pendant l'attaque -> 6c5 (et
+  5c6 pour l'autre équipe) ; attaque lancée après un arrêt, une interception, une perte ou un
+  tir manqué et conclue par un tir en moins de 12 s APRÈS LA RÉCUPÉRATION du ballon (fin de
+  l'attaque adverse) -> contre-attaque ; sinon 6c6. Le délai part de la récupération et non de
+  la première action vue : le moteur voit surtout les tirs, si bien qu'une attaque « commence »
+  souvent par son tir, ce qui classait à tort presque tout en contre-attaque (R25) ;
+* faute offensive : une faute de l'équipe en possession termine son attaque (« faute offensive ») ;
 * engagement : première possession de chaque période ;
 * buts encaissés, fautes subies, sanctions miroir, erreurs non provoquées, chrono expiré ;
 * replis : contre-attaque adverse conclue par un tir en moins de 10 s = repli tardif,
@@ -34,6 +38,12 @@ DEFENCE = {"save", "block", "exclusion_committed", "penalty_committed", "foul", 
            "defensive_recovery_start"}
 GAIN = {"interception", "recovery", "goalkeeper_restart"}       # l'équipe récupère le ballon
 MAX_GAP = 35.0
+COUNTER_WINDOW = 12.0     # récupération -> tir : contre-attaque
+LATE_RECOVERY = 10.0      # contre-attaque adverse conclue en moins de 10 s : repli tardif
+
+
+def _is_penalty_shot(a):
+    return a["event_type"] in SHOTS and (a.get("shot_type") == "penalty" or a.get("zone") == "penalty")
 
 
 def _possession_owner(a):
@@ -73,7 +83,9 @@ def _terminal(a):
 def build_possessions(actions, boundaries=()):
     """Découpe les actions comptées en attaques. ``boundaries`` : instants de reprise
     (début de période) qui ferment l'attaque en cours."""
-    rows = sorted((a for a in actions if a.get("counted")), key=lambda a: a["second"])
+    # Les buts déduits du seul score final (heure inconnue) restent dans les totaux mais ne
+    # servent pas à découper les attaques : leur instant n'est pas observé.
+    rows = sorted((a for a in actions if a.get("counted") and not a.get("time_unknown")), key=lambda a: a["second"])
     bounds = sorted(boundaries)
     poss, cur = [], None
 
@@ -92,6 +104,12 @@ def build_possessions(actions, boundaries=()):
             crossed = any(cur["last"] < b <= t for b in bounds)
             close("period_end" if crossed else "unknown", cur["last"])
             next_owner = None
+        if cur and a.get("side") == cur["side"] and a["event_type"] == "foul":
+            # Faute sifflée contre l'équipe en possession : faute offensive, le ballon change.
+            cur["actions"].append(a)
+            close("offensive_foul", t)
+            next_owner = OTHER[a["side"]]
+            continue
         owner = _possession_owner(a)
         if owner is None and a["event_type"] not in {"possession_end"}:
             if cur:
@@ -100,11 +118,12 @@ def build_possessions(actions, boundaries=()):
         if owner is not None and (cur is None or owner != cur["side"]):
             if cur:
                 close("unknown", cur["last"])
-            started_by = None
-            if poss and poss[-1]["end"] >= t - MAX_GAP:
-                started_by = poss[-1]["outcome"]
+            started_by, gain = None, t
+            if poss and poss[-1]["end"] >= t - MAX_GAP and poss[-1]["side"] != owner:
+                # Récupération = fin de l'attaque adverse (arrêt, interception, perte…).
+                started_by, gain = poss[-1]["outcome"], poss[-1]["end"]
             cur = {"side": owner, "start": t, "last": t, "actions": [], "outcome": None,
-                   "after": started_by, "first_shot": None}
+                   "after": started_by, "gain": gain, "first_shot": None}
         if cur is None:
             continue
         cur["actions"].append(a)
@@ -121,16 +140,26 @@ def build_possessions(actions, boundaries=()):
     return poss
 
 
+def _counter_delay(p):
+    """Secondes entre la récupération du ballon et le premier tir de l'attaque."""
+    if p["first_shot"] is None:
+        return None
+    return p["first_shot"] - p.get("gain", p["start"])
+
+
 def _situation(p, actions):
     side, other = p["side"], OTHER[p["side"]]
     acts = p["actions"]
+    if any(_is_penalty_shot(a) and a.get("side") == side for a in acts):
+        return "penalty"
     if any(a["event_type"] in {"exclusion_committed", "penalty_kill_start"} and a.get("side") == other for a in acts) \
             or any(a["event_type"] in {"exclusion_earned", "power_play_start"} and a.get("side") == side for a in acts):
         return "power_play"
     if any(a["event_type"] == "counterattack_start" and a.get("side") == side for a in acts):
         return "counterattack"
-    if p["after"] in {"save", "steal", "bad_pass", "handling", "off_target", "offensive_foul"} \
-            and p["first_shot"] is not None and p["first_shot"] - p["start"] <= 12:
+    delay = _counter_delay(p)
+    if p["after"] in {"save", "steal", "bad_pass", "handling", "off_target", "offensive_foul", "shot_clock"} \
+            and delay is not None and delay <= COUNTER_WINDOW:
         return "counterattack"
     return "even_attack"
 
@@ -175,7 +204,8 @@ def derive(actions, segments=(), readings=()):
         for a in p["actions"]:
             if a.get("phase") in (None, "unknown", "auto"):
                 phase_of[id(a)] = sit if a.get("side") == p["side"] else (
-                    "penalty_kill" if sit == "power_play" else "even_defence" if sit == "even_attack" else "defensive_recovery")
+                    "penalty_kill" if sit == "power_play" else "penalty" if sit == "penalty"
+                    else "even_defence" if sit == "even_attack" else "defensive_recovery")
         period = next((a.get("period") for a in p["actions"] if a.get("period")), None)
         events.append(_event("possession_end", p["side"], p["end"], sit, period, outcome=p["outcome"]))
         stats["possessions"] += 1
@@ -186,7 +216,8 @@ def derive(actions, segments=(), readings=()):
             events.append(_event("penalty_kill_end", OTHER[p["side"]], p["end"], "penalty_kill", period, outcome=ok))
         if sit == "counterattack":
             events.append(_event("counterattack_start", p["side"], p["start"], "counterattack", period))
-            late = p["first_shot"] is not None and p["first_shot"] - p["start"] <= 10
+            delay = _counter_delay(p)
+            late = delay is not None and delay <= LATE_RECOVERY
             events.append(_event("late_recovery" if late else "fast_recovery", OTHER[p["side"]], p["start"], "defensive_recovery", period))
         if p["outcome"] == "shot_clock":
             events.append(_event("shot_clock_expired", p["side"], p["end"], sit, period))
@@ -203,7 +234,7 @@ def derive(actions, segments=(), readings=()):
         if side not in OTHER:
             continue
         phase = phase_of.get(id(a), a.get("phase") or "auto")
-        if a["event_type"] in SHOTS and (a.get("shot_type") == "penalty" or a.get("zone") == "penalty"):
+        if _is_penalty_shot(a):
             phase = "penalty"
         kind = a["event_type"]
         if kind in {"counterattack_start", "possession_end", "possession_start"}:
@@ -226,3 +257,27 @@ def derive(actions, segments=(), readings=()):
     stats["issues"] = dict(Counter(p["outcome"] for p in poss))
     stats["debuts_periode"] = len(bounds)
     return sorted(events, key=lambda e: e["second"]), dict(stats), poss
+
+
+def effective_time(readings, period_seconds=480):
+    """Temps de jeu effectif mesuré au chrono du tableau (R25) : entre deux lectures de la même
+    période, la baisse du chrono est du temps de jeu réel (arrêts de jeu exclus). Seules les
+    baisses compatibles avec le temps vidéo écoulé sont retenues ; aucune extrapolation."""
+    timed = sorted((r for r in readings if r.get("period") and isinstance(r.get("game_clock_seconds"), (int, float))),
+                   key=lambda r: r["second"])
+    per = Counter()
+    for a, b in zip(timed, timed[1:]):
+        if a["period"] != b["period"]:
+            continue
+        drop = float(a["game_clock_seconds"]) - float(b["game_clock_seconds"])
+        if 0 < drop <= (b["second"] - a["second"]) + 2:
+            per[int(a["period"])] += drop
+    if not per:
+        return None
+    periods = sorted(per)
+    total = sum(per.values())
+    expected = period_seconds * max(4, periods[-1] if periods else 4)
+    return {"par_periode": {str(p): round(per[p]) for p in periods}, "total_seconds": round(total),
+            "couverture_pct": round(min(100.0, 100 * total / expected), 1),
+            "note": "Mesuré au chrono du tableau entre deux lectures d'une même période ; "
+                    "les plages sans chrono lisible ne sont pas comptées."}
