@@ -18,7 +18,7 @@ def _cap_frame(number: str, r=22):
 
 @pytest.mark.parametrize("num", ["3", "7", "11"])
 def test_rapidocr_reads_cap_when_tesseract_missing(monkeypatch, num):
-    pytest.importorskip("rapidocr_onnxruntime")
+    import rapidocr_onnxruntime  # noqa: F401 - installé avec AquaMetric et en CI : ne pas sauter le test
     monkeypatch.setattr(ocr, "_HAS_TESS", False)
     monkeypatch.setattr(ocr, "_STATUS", None)
     ok, msg = ocr.ocr_status()
