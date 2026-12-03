@@ -81,7 +81,8 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         workers = 1                      # modèle réseau : un seul fil (non partagé entre fils)
     ocr_workers = int(getattr(cfg, "ocr_workers", 0) or min(4, max(1, cpu // 2)))
     ocr_every = max(1, int(round(getattr(cfg, "ocr_every_s", cfg.ocr_every_n_frames / 25.0) * fps)))
-    settled_every = max(ocr_every, int(round(getattr(cfg, "ocr_settled_every_s", 10.0) * fps)))
+    ocr_backoff_after = max(1, int(getattr(cfg, "ocr_backoff_after", 12)))
+    ocr_backoff_every = max(ocr_every, int(round(getattr(cfg, "ocr_backoff_every_s", 5.0) * fps)))
     settled_n = max(2, int(getattr(cfg, "ocr_settled_reads", 4)))
     max_per_frame = max(1, int(getattr(cfg, "ocr_max_per_frame", 4)))
     log(f"[1/4] Détection + tracking sur {n} images ({n * stride / fps_src:.0f} s de vidéo, analyse à {fps:.2f} i/s "
@@ -156,7 +157,9 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
             k_last = k
             if ocr:
                 # Lecture des numéros planifiée par piste (R28) : toutes les `ocr_every_s` tant que le numéro
-                # n'est pas confirmé, puis simple vérification toutes les `ocr_settled_every_s`. Au plus
+                # n'est pas confirmé ; une fois confirmé, plus aucune lecture (la piste garde son identité, et
+                # tout nouveau fragment après une occlusion est relu) ; après `ocr_backoff_after` essais sans
+                # confirmation, un essai toutes les `ocr_backoff_every_s` seulement. Au plus
                 # `ocr_max_per_frame` lectures par image, les pistes non identifiées d'abord. Chaque lecture
                 # lance Tesseract : c'était l'essentiel du temps de calcul.
                 cands = []
@@ -169,11 +172,17 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                     if r < cfg.ocr_min_cap_radius_px:
                         continue
                     last = [x[1] for x in t.numbers[-settled_n:]]
-                    settled = len(last) == settled_n and len(set(last)) == 1
-                    cands.append((settled, t, u, v, r))
-                cands.sort(key=lambda c: c[0])
-                for settled, t, u, v, r in cands[:max_per_frame]:
-                    t._ocr_next = k + (settled_every if settled else ocr_every)
+                    if len(last) == settled_n and len(set(last)) == 1:
+                        t._ocr_next = float("inf")   # numéro connu : plus aucune lecture pour cette piste
+                        continue
+                    tries = getattr(t, "_ocr_tries", 0)
+                    cands.append((tries >= ocr_backoff_after, -r, t, u, v, r))
+                # d'abord les pistes qui n'ont pas encore beaucoup essayé, puis les plus gros bonnets
+                cands.sort(key=lambda c: (c[0], c[1]))
+                for backed_off, _, t, u, v, r in cands[:max_per_frame]:
+                    t._ocr_tries = getattr(t, "_ocr_tries", 0) + 1
+                    # bonnet trop petit ou illisible depuis longtemps : on espace les essais
+                    t._ocr_next = k + (ocr_backoff_every if backed_off else ocr_every)
                     ocr_pending.append((t, k, ocr_pool.submit(read_number, frame, u, v, r, t.cls, cfg.roster_numbers)))
                     n_ocr += 1
                 harvest()
