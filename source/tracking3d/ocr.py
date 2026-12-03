@@ -1,4 +1,4 @@
-"""Lecture des numéros de bonnet (Tesseract) avec vote temporel par piste.
+"""Lecture des numéros de bonnet (Tesseract, sinon RapidOCR) avec vote temporel par piste.
 
 Réalité terrain : sur un plan large 720p, un bonnet fait ~8-14 px de rayon et le numéro
 3-6 px de haut ; la lecture n'est fiable que sur les joueuses proches de la caméra ou
@@ -30,7 +30,7 @@ def ocr_status():
     if _STATUS is not None:
         return _STATUS
     if not _HAS_TESS:
-        _STATUS = (False, "module pytesseract absent")
+        _STATUS = _rapid_status() or (False, "module pytesseract absent")
         return _STATUS
     import os
     import shutil
@@ -47,8 +47,50 @@ def ocr_status():
         _STATUS = (True, f"Tesseract {v}")
     except Exception:  # noqa: BLE001
         _HAS_TESS = False
-        _STATUS = (False, "programme Tesseract introuvable (numéros de bonnet non lus)")
+        _STATUS = _rapid_status() or (False, "programme Tesseract introuvable")
     return _STATUS
+
+
+_RAPID = None
+
+
+def _rapid_engine():
+    """Lecteur de secours RapidOCR (module Python, modèles inclus, installé avec AquaMetric) : utilisé quand
+    le programme Tesseract n'est pas installé. Reconnaissance seule, sur l'image du bonnet déjà isolée."""
+    global _RAPID
+    if _RAPID is None:
+        try:
+            from rapidocr_onnxruntime import RapidOCR
+            _RAPID = RapidOCR(intra_op_num_threads=1, inter_op_num_threads=1)
+        except Exception:  # noqa: BLE001
+            _RAPID = False
+    return _RAPID or None
+
+
+def _rapid_status():
+    return (True, "RapidOCR (Tesseract absent)") if _rapid_engine() is not None else None
+
+
+def _rapid_read(img, roster):
+    eng = _rapid_engine()
+    if eng is None:
+        return None
+    try:
+        rgb = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR) if img.ndim == 2 else img
+        res, _ = eng(rgb, use_det=False, use_cls=False, use_rec=True)
+    except Exception:  # noqa: BLE001
+        return None
+    best = None
+    for row in res or []:
+        txt, conf = (row[0], row[1]) if len(row) == 2 else (row[1], row[2])
+        txt = re.sub(r"\D", "", str(txt))
+        try:
+            conf = float(conf)
+        except (TypeError, ValueError):
+            continue
+        if txt and 0 < len(txt) <= 2 and int(txt) in roster and conf >= 0.5 and (best is None or conf > best[1]):
+            best = (int(txt), conf)
+    return best
 
 
 def preprocess(crop_bgr, r_px):
@@ -87,6 +129,8 @@ def read_number(frame, u, v, r_px, cls, roster=range(1, 15)):
     img = preprocess(crop, r_px)
     if img is None:
         return None
+    if not _HAS_TESS:
+        return _rapid_read(img, roster)
     best = None
     for psm in (8, 10):
         try:
