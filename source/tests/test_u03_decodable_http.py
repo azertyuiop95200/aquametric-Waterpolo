@@ -37,6 +37,8 @@ def test_real_mp4_segment_retry_order_and_playback(monkeypatch, tmp_path):
         assert send(second, "b.mp4").status_code == 303
         rows = client.get(f"/api/matches/{mid}/segments").json()["segments"]
         assert [r["part_index"] for r in rows] == [1, 2, 3]
+        assert len(rows[1:]) == len(payloads)
+        assert len({r["play_url"] for r in rows[1:]}) == len(payloads)
         for i, (row, expected) in enumerate(zip(rows[1:], payloads)):
             response = client.get(row["play_url"])
             assert response.status_code == 200
