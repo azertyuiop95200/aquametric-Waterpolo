@@ -1,4 +1,4 @@
-/* AquaMetric · Tracking 3D : calibration par clics, suivi d'avancement, visionneuse 3D (Canvas 2D, sans dépendance). */
+/* AquaMetric · Tracking 3D : réglages (calibration automatique), suivi d'avancement, visionneuse 3D (Canvas 2D, sans dépendance). */
 (function () {
   "use strict";
   var $ = function (s, r) { return (r || document).querySelector(s); };
@@ -30,126 +30,36 @@
     tick();
   }
 
-  /* ------------------------------------------------------------ calibration */
+  /* ------------------------------------------------------------ réglages (calibration automatique, aucun clic) */
   function initCalibration(root) {
-    var jobId = root.dataset.job, W0 = +root.dataset.w, H0 = +root.dataset.h;
-    var saved = {}; try { saved = JSON.parse(root.dataset.calib || "{}") || {}; } catch (e) { saved = {}; }
-    var img = $("#t3d-frame"), cv = $("#t3d-overlay"), list = $("#t3d-points"), status = $("#t3d-calib-status");
-    var L = saved.length || 25, Wd = saved.width || 20, active = 0, grid = null;
-    var clicks = {};   // clé "x,y" -> {u,v}
-    (saved.points || []).forEach(function (p) { clicks[p.x + "," + p.y] = { u: p.u, v: p.v }; });
-
-    function candidates() {
-      var pts = [["Coin proche gauche", 0, 0], ["Coin proche droit", L, 0], ["Coin opposé droit", L, Wd], ["Coin opposé gauche", 0, Wd],
-        ["Milieu bord proche", L / 2, 0], ["Milieu bord opposé", L / 2, Wd]];
-      [2, 5, 6].forEach(function (d) {
-        pts.push(["Ligne " + d + " m gauche · bord proche", d, 0], ["Ligne " + d + " m droite · bord proche", L - d, 0],
-          ["Ligne " + d + " m gauche · bord opposé", d, Wd], ["Ligne " + d + " m droite · bord opposé", L - d, Wd]);
-      });
-      pts.push(["Pied poteau proche · but gauche", 0, Wd / 2 - 1.5], ["Pied poteau éloigné · but gauche", 0, Wd / 2 + 1.5],
-        ["Pied poteau proche · but droit", L, Wd / 2 - 1.5], ["Pied poteau éloigné · but droit", L, Wd / 2 + 1.5]);
-      return pts;
+    var jobId = root.dataset.job, status = $("#t3d-calib-status"), poolSel = $("#t3d-pool");
+    function pool() {
+      if (poolSel.value === "custom") return [+$("#t3d-L").value || 25, +$("#t3d-W").value || 20];
+      var p = poolSel.value.split("x"); return [+p[0], +p[1]];
     }
-    function key(p) { return p[1] + "," + p[2]; }
-    function renderList() {
-      var c = candidates();
-      list.innerHTML = c.map(function (p, i) {
-        var done = clicks[key(p)];
-        return '<li><button type="button" data-i="' + i + '" class="' + (i === active ? "on " : "") + (done ? "done" : "") + '" aria-pressed="' + (i === active) + '">' +
-          '<span class="t3d-pnum">' + (i + 1) + "</span>" + esc(p[0]) + ' <small>(' + fmt(p[1], 1) + " ; " + fmt(p[2], 1) + " m)</small>" + (done ? ' <b class="t3d-ok">✓</b>' : "") + "</button></li>";
-      }).join("");
-      var n = Object.keys(clicks).length;
-      status.textContent = n + " repère(s) placé(s)" + (n < 4 ? " · encore " + (4 - n) + " minimum" : n < 6 ? " · 6 ou plus recommandés" : "");
-    }
-    function size() {
-      var r = img.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-      cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
-      cv.style.width = r.width + "px"; cv.style.height = r.height + "px";
-      draw();
-    }
-    function draw() {
-      var g = cv.getContext("2d"), sx = cv.width / W0, sy = cv.height / H0;
-      g.clearRect(0, 0, cv.width, cv.height);
-      if (grid) {
-        g.lineWidth = 2; g.strokeStyle = "rgba(255,221,0,.9)";
-        grid.grid.forEach(function (l) { g.beginPath(); g.moveTo(l[0][0] * sx, l[0][1] * sy); g.lineTo(l[1][0] * sx, l[1][1] * sy); g.stroke(); });
-        g.strokeStyle = "rgba(255,70,70,.95)";
-        grid.goals.forEach(function (l) { g.beginPath(); l.forEach(function (p, i) { if (i) g.lineTo(p[0] * sx, p[1] * sy); else g.moveTo(p[0] * sx, p[1] * sy); }); g.stroke(); });
-      }
-      var c = candidates();
-      c.forEach(function (p, i) {
-        var q = clicks[key(p)]; if (!q) return;
-        var x = q.u * sx, y = q.v * sy, r = 7 * (window.devicePixelRatio || 1);
-        g.strokeStyle = i === active ? "#ffdd00" : "#ff3b3b"; g.lineWidth = 2.5;
-        g.beginPath(); g.moveTo(x - r, y); g.lineTo(x + r, y); g.moveTo(x, y - r); g.lineTo(x, y + r); g.stroke();
-        g.font = "600 " + 13 * (window.devicePixelRatio || 1) + "px sans-serif"; g.fillStyle = "#fff";
-        g.strokeStyle = "rgba(0,0,0,.7)"; g.lineWidth = 3; g.strokeText(String(i + 1), x + r, y - r); g.fillText(String(i + 1), x + r, y - r);
-      });
-    }
-    list.addEventListener("click", function (e) {
-      var b = e.target.closest("button[data-i]"); if (!b) return;
-      active = +b.dataset.i; renderList(); draw();
+    poolSel.addEventListener("change", function () {
+      document.querySelectorAll(".t3d-custom").forEach(function (el) { el.hidden = poolSel.value !== "custom"; });
     });
-    cv.addEventListener("click", function (e) {
-      var r = cv.getBoundingClientRect();
-      var u = (e.clientX - r.left) / r.width * W0, v = (e.clientY - r.top) / r.height * H0;
-      var c = candidates(); clicks[key(c[active])] = { u: Math.round(u * 10) / 10, v: Math.round(v * 10) / 10 };
-      grid = null;
-      for (var k = 1; k <= c.length; k++) { var j = (active + k) % c.length; if (!clicks[key(c[j])]) { active = j; break; } }
-      renderList(); draw();
-    });
-    $("#t3d-undo").addEventListener("click", function () { delete clicks[key(candidates()[active])]; grid = null; renderList(); draw(); });
-    var poolSel = $("#t3d-pool");
-    if (saved.length) { var v = saved.length + "x" + saved.width; poolSel.value = (v === "25x20" || v === "30x20") ? v : "custom"; }
-    function poolChange() {
-      var custom = poolSel.value === "custom";
-      document.querySelectorAll(".t3d-custom").forEach(function (el) { el.hidden = !custom; });
-      var oldL = L, oldW = Wd;
-      if (custom) { L = +$("#t3d-L").value || L; Wd = +$("#t3d-W").value || Wd; }
-      else { var p = poolSel.value.split("x"); L = +p[0]; Wd = +p[1]; }
-      if (L !== oldL || Wd !== oldW) { clicks = {}; grid = null; }
-      renderList(); draw();
-    }
-    poolSel.addEventListener("change", poolChange);
-    $("#t3d-L").addEventListener("change", poolChange); $("#t3d-W").addEventListener("change", poolChange);
-    if (saved.length) { $("#t3d-L").value = L; $("#t3d-W").value = Wd; poolChange(); }
-
-    $("#t3d-check").addEventListener("click", function () {
-      var pts = [];
-      candidates().forEach(function (p) { var q = clicks[key(p)]; if (q) pts.push({ u: q.u, v: q.v, x: p[1], y: p[2] }); });
-      if (pts.length < 4) { status.textContent = "Il faut au moins 4 repères."; return; }
-      status.textContent = "Calcul…";
-      postJSON("/tracking-3d/jobs/" + jobId + "/calibration", { points: pts, length: L, width: Wd }).then(function (res) {
-        if (!res.ok || !res.body.ok) { status.textContent = errText(res); status.classList.add("t3d-err"); return; }
-        status.classList.remove("t3d-err");
-        grid = res.body; draw();
-        var e = res.body.reproj_error_px;
-        status.innerHTML = "Erreur de reprojection : <b>" + fmt(e, 1) + " px</b> · caméra à " + fmt(res.body.camera_height_m, 1) + " m de haut. " +
-          (e > 6 ? "Erreur élevée : vérifie les repères (la grille jaune doit coller aux lignes)." : "La grille jaune doit coller aux lignes du bassin ; sinon corrige un repère.");
-        $("#t3d-start").hidden = false;
-      });
-    });
-    if (saved.points && saved.points.length) { $("#t3d-start").hidden = false; }
-
     $("#t3d-start").addEventListener("submit", function (e) {
       e.preventDefault();
+      var dims = pool();
       var body = {
         start_s: +$("#t3d-s").value || 0, end_s: +$("#t3d-e").value || null,
         team_a_name: $("#t3d-an").value, team_a_color: $("#t3d-ac").value,
         team_b_name: $("#t3d-bn").value, team_b_color: $("#t3d-bc").value,
+        ball_color: ($("#t3d-ball") || {}).value || "jaune", pool_length: dims[0], pool_width: dims[1],
         team_a_defends_left: $("#t3d-side").value === "left", ocr: $("#t3d-ocr").checked, overlay: $("#t3d-ov").checked
       };
+      body.save_player_stats = !!($("#t3d-save") && $("#t3d-save").checked);
+      body.match_date = ($("#t3d-date") && $("#t3d-date").value) || null;
       var btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
+      status.classList.remove("t3d-err"); status.textContent = "";
       postJSON("/tracking-3d/jobs/" + jobId + "/start", body).then(function (res) {
         if (!res.ok) { btn.disabled = false; status.textContent = errText(res); status.classList.add("t3d-err"); return; }
         $("#t3d-progress").hidden = false;
         poll(jobId, function () { location.href = "/tracking-3d/jobs/" + jobId; });
       });
     });
-
-    if (img.complete) size(); else img.addEventListener("load", size);
-    new ResizeObserver(size).observe(img);
-    renderList();
   }
 
   /* ------------------------------------------------------------ visionneuse 3D */

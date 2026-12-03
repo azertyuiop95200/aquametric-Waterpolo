@@ -16,7 +16,6 @@
 @media(max-width:1000px){.t3d-calib{grid-template-columns:minmax(0,1fr)}}
 .t3d-imgwrap{position:relative;line-height:0;border-radius:10px;overflow:hidden;background:#000}
 .t3d-imgwrap img{width:100%;height:auto;display:block;user-select:none}
-.t3d-imgwrap canvas{position:absolute;inset:0;cursor:crosshair;touch-action:manipulation}
 .t3d-row{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px}.t3d-row label{flex:1 1 140px}
 .t3d-points{list-style:none;margin:0 0 10px;padding:0;max-height:360px;overflow:auto;display:grid;gap:4px}
 .t3d-points button{width:100%;text-align:left;font:inherit;font-size:14px;min-height:40px;padding:6px 10px;border-radius:8px;border:1px solid rgba(120,140,150,.35);background:transparent;color:inherit;cursor:pointer}
@@ -89,3 +88,18 @@
 .t3d-tag-pass{background:#d8f0e3;color:#145a32}.t3d-tag-shot{background:#fff1c2;color:#7a5800}.t3d-tag-loss{background:#fde0e0;color:#8a1c1c}.t3d-tag-autre{background:#e3e8ea;color:#334}
 .t3d-uncounted{opacity:.6}
 .t3d-events li[hidden]{display:none}
+/* fiches joueuses : données vidéo */
+.pvs-fixtures{list-style:none;margin:10px 0;padding:0;display:grid;gap:6px}
+.pvs-fixtures a{display:block;padding:10px 12px;border:1px solid rgba(120,140,150,.35);border-radius:10px;text-decoration:none;color:inherit}
+.pvs-fixtures a.on{border-color:#e0a800;box-shadow:0 0 0 2px rgba(255,210,63,.45)}
+.pvs-cap{width:4.5em;font:inherit;font-size:16px;min-height:40px;padding:4px 8px;border-radius:8px;border:1px solid rgba(120,140,150,.45);background:transparent;color:inherit}
+.pvs-name{width:min(260px,100%);font:inherit;font-size:16px;min-height:40px;padding:4px 8px;border-radius:8px;border:1px solid rgba(120,140,150,.45);background:transparent;color:inherit}
+.pvs-rosters{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:14px 0}
+.pvs-rosters ul{margin:6px 0 0;padding-left:1.1em;font-size:14px}
+.pvs-carto{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;align-items:start;margin:16px 0}
+@media(max-width:800px){.pvs-carto{grid-template-columns:minmax(0,1fr)}}
+.pvs-svg{width:100%;height:auto;display:block;border-radius:8px}
+.pvs-legend p{margin:0 0 8px;font-size:14px}
+.pvs-sw{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:4px}
+.pvs-line{background:none;border-top:2px dashed #8fb0bb;height:0;width:18px;vertical-align:3px}
+.pvs-dot{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:-1px}
