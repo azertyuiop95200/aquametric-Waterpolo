@@ -53,6 +53,7 @@ RESULT_FILES = {
     "joueuses.csv": "text/csv", "evenements.csv": "text/csv", "trajectoires.csv": "text/csv",
     "ballon.csv": "text/csv", "resume.json": "application/json", "scene3d.json": "application/json",
     "cartes_chaleur.png": "image/png", "video_annotee_web.mp4": "video/mp4", "frame.jpg": "image/jpeg",
+    "tactique.html": "text/html", "tactique.json": "application/json",
 }
 from tracking3d.colors import BALL_COLORS, BALL_LABELS, CAP_COLORS, COLOR_LABELS  # noqa: E402
 
@@ -545,7 +546,9 @@ def tracking_file(job_id: int, name: str, request: Request, db: Session = Depend
     path = (_dir(job) / name) if name == "frame.jpg" else (_dir(job) / "resultats" / name)
     if not path.exists():
         raise HTTPException(status_code=404)
-    return FileResponse(path, media_type=RESULT_FILES[name], filename=name if name.endswith(".csv") else None)
+    # .html téléchargé (s'ouvre hors du site : ses scripts intégrés ne sont pas bloqués par la politique de sécurité)
+    return FileResponse(path, media_type=RESULT_FILES[name],
+                        filename=name if name.endswith((".csv", ".html")) else None)
 
 
 @router.post("/tracking-3d/jobs/{job_id}/delete")

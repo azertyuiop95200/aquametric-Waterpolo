@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AquaMetric · {{ match.title }}</title>
-{% if data.pending %}<meta http-equiv="refresh" content="30">{% endif %}
+{% if data.pending and not export %}<meta http-equiv="refresh" content="30">{% endif %}
 <style>
   :root { --bg:#f4f7fa; --card:#fff; --ink:#14212e; --muted:#5b6b7a; --accent:#0a6ebd; --line:#dde5ec; --warn:#8a5a00; --err:#b3261e; --ok:#1b5e20; }
   * { box-sizing:border-box; }
@@ -33,16 +33,30 @@
   .muted { color:var(--muted); font-size:13px; }
   a { color:var(--accent); }
   @media (max-width:720px){ .teams{grid-template-columns:1fr;} }
+  .dl { display:flex; gap:10px; flex-wrap:wrap; margin:0 0 18px; }
+  .dl a { background:#0a6ebd; color:#fff; text-decoration:none; padding:9px 14px; border-radius:8px; font-weight:600; font-size:14px; }
+  .dl a.sec { background:#e8eef4; color:#14212e; }
+  @media print { header, .dl, .noprint { display:none !important; } body { background:#fff; } .card { break-inside:avoid; } }
 </style>
 </head>
 <body>
-<header><b>AquaMetric</b><a href="/analyser">← Analyser un match</a><a href="/analyser/match/{{ match.id }}/donnees.json">Données (JSON)</a></header>
+{% if not export %}<header><b>AquaMetric</b><a href="/analyser">← Analyser un match</a></header>{% endif %}
 <main>
   <h1>{{ match.title }}</h1>
   <p class="sub">
     Rapport du match entier · {{ data.analysed_min }} min de jeu filmé mesurées
     {% if not data.complete %} · {{ data.done }}/{{ data.total }} fichiers intégrés{% if data.pending %}, calcul en cours (page mise à jour toutes les 30 s){% endif %}{% endif %}
   </p>
+
+  {% if not export %}
+  <div class="dl">
+    <a href="/analyser/match/{{ match.id }}/rapport.html">Télécharger le rapport du match</a>
+    <a class="sec" href="javascript:window.print()">Imprimer / PDF</a>
+    <a class="sec" href="/analyser/match/{{ match.id }}/joueuses.csv">Joueuses (Excel / CSV)</a>
+    <a class="sec" href="/analyser/match/{{ match.id }}/chronologie.csv">Chronologie (Excel / CSV)</a>
+    <a class="sec" href="/analyser/match/{{ match.id }}/donnees.json">Données brutes (JSON)</a>
+  </div>
+  {% endif %}
 
   {% if data.warnings or data.colors.warnings %}
   <div class="card">
@@ -90,6 +104,20 @@
     </table>
     {% else %}
     <p class="muted">Aucun numéro de bonnet lu pour l'instant. Une joueuse n'est suivie sur tout le match que si son numéro est lu : sans numéro, rien ne garantit que la piste « P?3 » d'un fichier soit la même joueuse dans le suivant.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Analyse du jeu et tactique</h2>
+    {% if data.tactics %}
+      {% for t in data.tactics %}
+      <h3 style="font-size:15px;margin:12px 0 6px">{{ t.label }}{% if t.couverture_pct is not none %} <span class="muted">· couverture du suivi {{ '%.0f'|format(t.couverture_pct) }} %</span>{% endif %}</h3>
+      {% if t.observations %}<ul>{% for o in t.observations %}<li>{{ o }}</li>{% endfor %}</ul>{% else %}<p class="muted">Pas de constat assez fiable sur cette partie.</p>{% endif %}
+      {% if t.avertissement %}<p class="muted">{{ t.avertissement }}</p>{% endif %}
+      {% if t.html and not export %}<p class="noprint"><a href="/tracking-3d/jobs/{{ t.job_id }}/files/tactique.html">Télécharger l analyse tactique détaillée (séquences 3D, cartographies)</a></p>{% endif %}
+      {% endfor %}
+    {% else %}
+    <p class="muted">Analyse tactique disponible dès qu'une partie est terminée.</p>
     {% endif %}
   </div>
 

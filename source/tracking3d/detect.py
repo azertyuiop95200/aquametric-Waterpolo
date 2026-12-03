@@ -236,6 +236,10 @@ class Detector:
             X = self.cam.backproject_to_height([u, v], z)
             if not np.all(np.isfinite(X)):
                 continue
+            # R29 : rien hors du bassin (public, bancs, bord) — 1 m de marge pour les bonnets, 2 m pour le ballon
+            mg = 2.0 if cls == "ball" else 1.0
+            if not (-mg <= X[0] <= cfg.pool.length + mg and -mg <= X[1] <= cfg.pool.width + mg):
+                continue
             r_exp = float(self.cam.apparent_radius_px(X, radius_m))
             ratio = r_obs / max(r_exp, 1e-3)
             fill = area / float(bw * bh)

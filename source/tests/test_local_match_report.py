@@ -215,3 +215,37 @@ def test_diagnostic_image_on_real_video_job(local_web, tmp_path, monkeypatch):
     for q in ("", "&masque=A"):
         r = client.get(f"/tracking-3d/jobs/{job_id}/diagnostic?t=1{q}")
         assert r.status_code == 200 and r.content[:2] == b"\xff\xd8"
+
+
+def test_match_report_is_downloadable_with_csv(local_web, tmp_path):
+    from tests.test_tracking3d_v1 import _synth
+    import tracking3d_routes as tr
+    client, factory, started = local_web
+    p = tmp_path / "m" / "Q1.mp4"
+    p.parent.mkdir()
+    p.write_bytes((_synth(tmp_path, seconds=3) / "video.mp4").read_bytes())
+    r = client.post("/analyser/local", data={"video_path": [str(p)]}, follow_redirects=False)
+    mid = r.headers["location"].rsplit("/", 1)[1]
+    with factory() as db:
+        job = db.get(tr.Tracking3DJob, started[-1])
+        res = tr._dir(job) / "resultats"
+        res.mkdir(parents=True, exist_ok=True)
+        (res / "resume.json").write_text(json.dumps({"duree_s": 3.0, "joueuses": [
+            {"equipe": job.team_a_name, "numero": 7, "temps_presence_s": 3, "distance_m": 4}]}), encoding="utf-8")
+        (res / "evenements.csv").write_text("type;equipe;t_debut_s\ntir;A;1.0\n", encoding="utf-8")
+        (res / "tactique.json").write_text(json.dumps({"observations": ["Zone pressing majoritaire"],
+                                                       "couverture_pct": 80}), encoding="utf-8")
+        (res / "tactique.html").write_text("<html>tactique</html>", encoding="utf-8")
+        job.status = "done"
+        db.commit()
+    page = client.get(f"/analyser/match/{mid}")
+    assert "Télécharger le rapport du match" in page.text and "Zone pressing majoritaire" in page.text
+    dl = client.get(f"/analyser/match/{mid}/rapport.html")
+    assert dl.status_code == 200 and "attachment" in dl.headers["content-disposition"]
+    assert "Zone pressing majoritaire" in dl.text and "Télécharger le rapport" not in dl.text
+    j = client.get(f"/analyser/match/{mid}/joueuses.csv")
+    assert j.status_code == 200 and "numero" in j.text and ";7;" in j.text
+    c = client.get(f"/analyser/match/{mid}/chronologie.csv")
+    assert "tir" in c.text
+    t = client.get(f"/tracking-3d/jobs/{started[-1]}/files/tactique.html")
+    assert t.status_code == 200 and "attachment" in t.headers["content-disposition"]

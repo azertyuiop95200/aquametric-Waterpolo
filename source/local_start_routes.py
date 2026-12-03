@@ -324,8 +324,21 @@ def match_data(db, m: LocalMatch) -> dict:
                          "message": job.message or "", "resume": resume, "events": events, "job_id": job.id,
                          "duration_s": job.duration_s or 0.0})
     data = consolidate(quarters, {"A": m.team_a_name, "B": m.team_b_name})
-    for row, q in zip(data["quarters"], quarters):
+    tactics = []
+    for row, q, job in zip(data["quarters"], quarters, jobs):
         row["job_id"] = q["job_id"]
+        if q["status"] != "done":
+            continue
+        try:
+            tj = json.loads((_dir(job) / "resultats" / "tactique.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        tactics.append({"label": q["label"], "job_id": job.id,
+                        "observations": tj.get("observations") or [],
+                        "couverture_pct": tj.get("couverture_pct"),
+                        "avertissement": (tj.get("qualite_suivi") or {}).get("avertissement", ""),
+                        "html": (_dir(job) / "resultats" / "tactique.html").exists()})
+    data["tactics"] = tactics
     data["colors"] = json.loads(m.colors_json or "{}")
     return data
 
@@ -337,6 +350,45 @@ def match_report_page(match_id: int, request: Request, db: Session = Depends(get
     tracking.resume_interrupted(db, user.id)
     return _render(request, "local_match_report.html", match=m, data=match_data(db, m),
                    color_labels=tracking.COLOR_LABELS, ball_labels=tracking.BALL_LABELS)
+
+
+@router.get("/analyser/match/{match_id}/rapport.html")
+def match_report_download(match_id: int, request: Request, db: Session = Depends(get_db)):
+    """Rapport du match en un fichier HTML autonome (s'ouvre partout, s'imprime en PDF)."""
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    resp = _render(request, "local_match_report.html", match=m, data=match_data(db, m), export=True,
+                   color_labels=tracking.COLOR_LABELS, ball_labels=tracking.BALL_LABELS)
+    safe = re.sub(r"[^A-Za-z0-9_-]+", "_", m.title)[:60] or "match"
+    resp.headers["Content-Disposition"] = f'attachment; filename="rapport_{safe}.html"'
+    return resp
+
+
+@router.get("/analyser/match/{match_id}/{kind}.csv")
+def match_csv(match_id: int, kind: str, request: Request, db: Session = Depends(get_db)):
+    """Tableaux du match pour Excel : joueuses (identifiées par leur numéro) ou chronologie des actions."""
+    import csv
+    import io
+    from fastapi.responses import Response
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    data = match_data(db, m)
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";")
+    if kind == "joueuses":
+        w.writerow(["equipe", "numero", "presence_min", "distance_m", "distance_par_min", "vitesse_max_ms",
+                    "sprints", "possession_s", "quart_temps"])
+        for p in data["players"]:
+            w.writerow([p["equipe"], p["numero"], p["presence_min"], p["distance_m"], p["distance_par_min"],
+                        p["vitesse_max_ms"], p["sprints"], p["possession_s"], " ".join(p["quarts"])])
+    elif kind == "chronologie":
+        w.writerow(["temps_match_s", "partie", "action", "equipe", "de", "vers", "vitesse_kmh"])
+        for e in data["timeline"]:
+            w.writerow([e["t_match_s"], e["partie"], e["type"], e["equipe"], e["de"], e["vers"], e["vitesse_kmh"]])
+    else:
+        raise HTTPException(status_code=404, detail="Tableau inconnu.")
+    return Response(content="\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{kind}_match_{m.id}.csv"'})
 
 
 @router.get("/analyser/match/{match_id}/donnees.json")
