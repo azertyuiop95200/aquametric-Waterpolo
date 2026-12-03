@@ -71,13 +71,6 @@ EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     task = None
-    if os.getenv("AQUAMETRIC_LOCAL") == "1":
-        # Logiciel local : reprendre les analyses vidéo interrompues par la fermeture (R27).
-        try:
-            from tracking3d_routes import resume_interrupted_jobs
-            resume_interrupted_jobs()
-        except Exception:  # noqa: BLE001 - ne jamais empêcher le démarrage
-            pass
     if AUTO_REFRESH_OFFICIAL_DATA:
         task = asyncio.create_task(recurring_refresh_loop(SessionLocal, OFFICIAL_REFRESH_LOOP_MINUTES))
     try:
