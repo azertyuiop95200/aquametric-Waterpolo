@@ -271,6 +271,32 @@ def start_local(request: Request, video_path: list[str] = Form([]), other_path: 
     return RedirectResponse(f"/analyser/match/{match.id}", status_code=303)
 
 
+@router.post("/analyser/match/regrouper")
+def group_existing(request: Request, job_id: list[int] = Form([]), db: Session = Depends(get_db)):
+    """Regroupe des analyses déjà lancées (ex. les 4 quart-temps importés séparément) en un seul match."""
+    user = local_user(request, db)
+    _schema(db)
+    jobs = [db.get(Tracking3DJob, i) for i in dict.fromkeys(job_id)]
+    jobs = [j for j in jobs if j is not None and j.owner_id == user.id and j.mode != "youtube"]
+    if not jobs:
+        raise HTTPException(status_code=400, detail="Choisir au moins une analyse vidéo.")
+    jobs.sort(key=lambda j: (j.video_name or "").lower())
+    params = {}
+    try:
+        params = json.loads(jobs[0].params_json or "{}")
+    except ValueError:
+        pass
+    a = jobs[0].team_a_name or "Équipe A"
+    b = jobs[0].team_b_name or "Équipe B"
+    colors = {k: params[k] for k in ("team_a_color", "team_b_color", "ball_color") if k in params}
+    m = LocalMatch(owner_id=user.id, team_a_name=a, team_b_name=b,
+                   title=f"{(jobs[0].title or '').split(' · ')[0]} · {a} – {b}"[:200],
+                   job_ids_json=json.dumps([j.id for j in jobs]), colors_json=json.dumps(colors, ensure_ascii=False))
+    db.add(m)
+    db.commit()
+    return RedirectResponse(f"/analyser/match/{m.id}", status_code=303)
+
+
 def _match_or_404(db, user, match_id: int) -> LocalMatch:
     _schema(db)
     m = db.get(LocalMatch, match_id)

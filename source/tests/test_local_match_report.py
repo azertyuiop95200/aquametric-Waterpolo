@@ -134,3 +134,17 @@ def test_one_click_match_queues_quarters_with_detected_colors_and_builds_report(
     data = client.get(f"/analyser/match/{mid}/donnees.json").json()
     assert data["done"] == 1 and data["teams"][0]["passes"] == 1 and data["players"][0]["numero"] == 5
     assert client.get("/analyser").status_code == 200 and "Rapport du match" in client.get("/analyser").text
+
+
+def test_existing_analyses_can_be_grouped_into_one_match(local_web, tmp_path):
+    from tests.test_tracking3d_v1 import _synth
+    client, factory, started = local_web
+    out = _synth(tmp_path, seconds=3)
+    p = tmp_path / "m" / "Q3.mp4"
+    p.parent.mkdir()
+    p.write_bytes((out / "video.mp4").read_bytes())
+    client.post("/analyser/local", data={"video_path": [str(p)]}, follow_redirects=False)
+    r = client.post("/analyser/match/regrouper", data={"job_id": started}, follow_redirects=False)
+    assert r.status_code == 303
+    data = client.get(r.headers["location"] + "/donnees.json").json()
+    assert data["total"] == 1 and data["quarters"][0]["label"] == "Q3" and data["colors"]["team_a_color"] in CAP
