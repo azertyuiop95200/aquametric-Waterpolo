@@ -164,3 +164,23 @@ def test_tracking3d_page_takes_several_files_and_gives_one_match(local_web, tmp_
     assert len(started) == 2
     m = client.get(r.headers["location"] + "/donnees.json").json()
     assert m["title"].startswith("Granville – Lille") and [q["label"] for q in m["quarters"]] == ["Q1", "Q2"]
+
+
+def test_interrupted_analyses_resume_after_restart(local_web, tmp_path):
+    from tests.test_tracking3d_v1 import _synth
+    import tracking3d_routes as tr
+    client, factory, started = local_web
+    p = tmp_path / "m" / "Q1.mp4"
+    p.parent.mkdir()
+    p.write_bytes((_synth(tmp_path, seconds=3) / "video.mp4").read_bytes())
+    client.post("/analyser/local", data={"video_path": [str(p)]}, follow_redirects=False)
+    job_id = started[-1]
+    tr._ACTIVE.clear()                                   # le logiciel a redémarré : file vide
+    started.clear()
+    assert client.get("/analyser").status_code == 200
+    assert started == [job_id]                           # reprise automatique, sans nouvel import
+    with factory() as db:
+        assert "Reprise" in db.get(tr.Tracking3DJob, job_id).message
+    started.clear()
+    client.get("/analyser")
+    assert started == []                                 # pas relancée deux fois

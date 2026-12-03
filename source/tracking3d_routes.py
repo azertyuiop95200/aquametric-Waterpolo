@@ -69,6 +69,9 @@ BALL_LABELS = {"jaune": "Jaune", "rose": "Rose / magenta"}
 
 # Tracking : une tâche à la fois (instance gratuite : 1 cœur, 512 Mo).
 EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tracking3d")
+# Analyses confiées à la file de CE processus : après un redémarrage, une analyse « en file » ou « en cours »
+# absente de cet ensemble a été interrompue et peut être reprise (resume_interrupted).
+_ACTIVE: set[int] = set()
 # Gemini : surtout de l'attente réseau, file séparée pour ne pas bloquer derrière le tracking.
 GEMINI_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tracking3d-gemini")
 SESSION_FACTORY = SessionLocal     # remplaçable dans les tests
@@ -414,7 +417,7 @@ def tracking_start(job_id: int, payload: StartPayload, request: Request, db: Ses
     job = _job(db, user, job_id)
     if job.mode == "youtube":
         raise HTTPException(status_code=409, detail="Ce chemin n'a pas de fichier vidéo à analyser.")
-    if job.status in ("queued", "running"):
+    if job.status in ("queued", "running") and job.id in _ACTIVE:
         raise HTTPException(status_code=409, detail="Analyse déjà en cours.")
     if payload.team_a_color not in CAP_COLORS or payload.team_b_color not in CAP_COLORS:
         raise HTTPException(status_code=400, detail="Couleur de bonnet inconnue.")
@@ -436,10 +439,7 @@ def tracking_start(job_id: int, payload: StartPayload, request: Request, db: Ses
     job.status, job.progress = "queued", 0
     job.message = f"En file d'attente (segment {start:.0f}–{end:.0f} s)"
     db.commit()
-    if RUN_SYNC:
-        _run_job(job.id)
-    else:
-        EXECUTOR.submit(_run_job, job.id)
+    _submit_job(job.id)
     return {"ok": True, "status_url": f"/tracking-3d/jobs/{job.id}/status", "start_s": start, "end_s": end}
 
 
@@ -587,7 +587,40 @@ def _update(job_id, **fields):
         db.close()
 
 
+def _submit_job(job_id: int):
+    _ACTIVE.add(job_id)
+    if RUN_SYNC:
+        _run_job(job_id)
+    else:
+        EXECUTOR.submit(_run_job, job_id)
+
+
+def resume_interrupted(db, owner_id: int) -> list[int]:
+    """Relance, dans l'ordre, les analyses interrompues par un redémarrage du logiciel (la calibration déjà
+    calculée est réutilisée : camera_track.json). Retourne les identifiants relancés."""
+    rows = db.scalars(select(Tracking3DJob).where(Tracking3DJob.owner_id == owner_id,
+                                                  Tracking3DJob.status.in_(("queued", "running")))
+                      .order_by(Tracking3DJob.id)).all()
+    out = []
+    for job in rows:
+        if job.id in _ACTIVE or not job.params_json:
+            continue
+        job.status, job.progress = "queued", 0
+        job.message = "Reprise après redémarrage du logiciel (calibration déjà faite réutilisée)"
+        db.commit()
+        _submit_job(job.id)
+        out.append(job.id)
+    return out
+
+
 def _run_job(job_id: int):
+    try:
+        _run_job_inner(job_id)
+    finally:
+        _ACTIVE.discard(job_id)
+
+
+def _run_job_inner(job_id: int):
     from tracking3d.config import ColorRange, Config, PoolConfig, TeamConfig
     from tracking3d.pipeline import run
 

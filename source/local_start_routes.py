@@ -192,6 +192,7 @@ def _probe(dest: Path, d: Path) -> dict:
 @router.get("/analyser", response_class=HTMLResponse)
 def start_page(request: Request, db: Session = Depends(get_db), erreur: str = "", ok: str = ""):
     user = local_user(request, db)
+    tracking.resume_interrupted(db, user.id)      # analyses coupées par un redémarrage : reprise automatique
     jobs = db.scalars(select(Tracking3DJob).where(Tracking3DJob.owner_id == user.id)
                       .order_by(Tracking3DJob.id.desc()).limit(40)).all()
     _schema(db)
@@ -333,6 +334,7 @@ def match_data(db, m: LocalMatch) -> dict:
 def match_report_page(match_id: int, request: Request, db: Session = Depends(get_db)):
     user = local_user(request, db)
     m = _match_or_404(db, user, match_id)
+    tracking.resume_interrupted(db, user.id)
     return _render(request, "local_match_report.html", match=m, data=match_data(db, m),
                    color_labels=tracking.COLOR_LABELS, ball_labels=tracking.BALL_LABELS)
 
