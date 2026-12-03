@@ -249,6 +249,11 @@ def start_local(request: Request, video_path: list[str] = Form([]), other_path: 
     if a == b:
         return back("Les deux équipes doivent avoir des noms différents.")
     paths.sort(key=lambda p: (str(p.parent).lower(), p.name.lower()))
+    from local_batch_content import unique_video_paths
+    try:
+        paths = unique_video_paths(paths)
+    except OSError as e:
+        return back(f"Lecture impossible : {e}")
     jobs = []
     for p in paths:
         try:
