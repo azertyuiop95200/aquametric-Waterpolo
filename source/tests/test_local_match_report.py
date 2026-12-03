@@ -303,3 +303,26 @@ def test_report_folder_next_to_videos_with_quarter_reports_and_review(local_web,
     assert w.status_code == 200
     assert (dest / "Q1" / "controle_qualite.md").exists()
     assert "PARTIEL" in (dest / "00_LISEZ-MOI.md").read_text(encoding="utf-8")
+
+
+def test_restart_during_annotated_video_keeps_finished_results(local_web, tmp_path):
+    from tests.test_tracking3d_v1 import _synth
+    import tracking3d_routes as tr
+    client, factory, started = local_web
+    p = tmp_path / "m2" / "Q1.mp4"
+    p.parent.mkdir()
+    p.write_bytes((_synth(tmp_path, seconds=3) / "video.mp4").read_bytes())
+    client.post("/analyser/local", data={"video_path": [str(p)]}, follow_redirects=False)
+    jid = started[-1]
+    tr._ACTIVE.discard(jid)
+    with factory() as db:
+        job = db.get(tr.Tracking3DJob, jid)
+        res = tr._dir(job) / "resultats"
+        res.mkdir(parents=True, exist_ok=True)
+        (res / "resume.json").write_text("{}", encoding="utf-8")
+        (res / "scene3d.json").write_text("{}", encoding="utf-8")
+        job.status, job.progress = "running", 96
+        db.commit()
+        n0 = len(started)
+        tr.resume_interrupted(db, job.owner_id)
+        assert db.get(tr.Tracking3DJob, jid).status == "done" and len(started) == n0

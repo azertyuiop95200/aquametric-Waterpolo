@@ -748,6 +748,13 @@ def resume_interrupted(db, owner_id: int) -> list[int]:
     for job in rows:
         if job.id in _ACTIVE or not job.params_json:
             continue
+        res = _dir(job) / "resultats"
+        if job.status == "running" and (job.progress or 0) >= 92 and (res / "resume.json").exists() \
+                and (res / "scene3d.json").exists():
+            # interrompue pendant la vidéo annotée ou sa conversion : les résultats sont complets, on les garde
+            job.status, job.progress, job.message = "done", 100, "Analyse terminée (vidéo annotée non produite)"
+            db.commit()
+            continue
         job.status, job.progress = "queued", 0
         job.message = "Reprise après redémarrage du logiciel (calibration déjà faite réutilisée)"
         db.commit()
