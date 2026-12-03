@@ -63,7 +63,18 @@ def _compatible(a, b):
     return a != b and not any({a, b} <= fam for fam in _SAME_FAMILY)
 
 
+# Couleur large -> couleur étroite de la même famille. « bleu foncé » attrape aussi les lignes noires du fond et
+# les ombres : si la couleur étroite est assez présente, c'est elle qui décrit vraiment les bonnets.
+_NARROWER = {"bleu_fonce": "bleu"}
+NARROW_SHARE = 0.3
+
+
 def choose(cap_scores: dict, ball_scores: dict) -> dict:
+    cap_scores = dict(cap_scores)
+    for broad, narrow in _NARROWER.items():
+        if broad in cap_scores and narrow in cap_scores and \
+                cap_scores[narrow] >= NARROW_SHARE * cap_scores[broad] and cap_scores[broad] > cap_scores[narrow]:
+            cap_scores[narrow], cap_scores[broad] = cap_scores[broad], cap_scores[narrow]
     ranked = sorted(cap_scores, key=lambda k: -cap_scores[k])
     a = ranked[0]
     b = next((k for k in ranked[1:] if _compatible(a, k)), None) or ranked[1]

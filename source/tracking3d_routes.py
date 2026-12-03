@@ -54,18 +54,7 @@ RESULT_FILES = {
     "ballon.csv": "text/csv", "resume.json": "application/json", "scene3d.json": "application/json",
     "cartes_chaleur.png": "image/png", "video_annotee_web.mp4": "video/mp4", "frame.jpg": "image/jpeg",
 }
-CAP_COLORS = {
-    "blanc": [[0, 0, 185, 179, 60, 255]],
-    "bleu": [[100, 120, 60, 128, 255, 255]],
-    "bleu_fonce": [[100, 80, 25, 130, 255, 140]],
-    "noir": [[0, 0, 0, 179, 255, 55]],
-    "vert": [[40, 80, 60, 76, 255, 255]],
-    "jaune": [[18, 80, 110, 35, 255, 255]],
-}
-COLOR_LABELS = {"blanc": "Blanc", "bleu": "Bleu", "bleu_fonce": "Bleu foncé", "noir": "Noir", "vert": "Vert", "jaune": "Jaune"}
-# Couleur du ballon : jaune (classique) ou rose/magenta (ballons récents).
-BALL_COLORS = {"jaune": [[18, 110, 120, 34, 255, 255]], "rose": [[145, 50, 90, 172, 255, 255]]}
-BALL_LABELS = {"jaune": "Jaune", "rose": "Rose / magenta"}
+from tracking3d.colors import BALL_COLORS, BALL_LABELS, CAP_COLORS, COLOR_LABELS  # noqa: E402
 
 # Tracking : une tâche à la fois (instance gratuite : 1 cœur, 512 Mo).
 EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tracking3d")
