@@ -39,8 +39,12 @@ def test_good_calibration_is_left_untouched(tmp_path):
     out, cam = _setup(tmp_path)
     tr = _track(cam, {})
     ct = correct_track(tr, out / "video.mp4", step_s=1.0)
+    import cv2
+    diag = (cv2.__version__, ct.check, np.round(ct.errs, 1).tolist(), np.round(ct.ious, 3).tolist(),
+            np.round(np.degrees(np.linalg.norm(ct.rotvecs, axis=1)), 2).tolist(), ct.center.tolist(),
+            np.asarray(cam.center).tolist(), [round(_err(ct.camera_at(t), cam), 1) for t in ct.kt])
     for t in (1.0, 5.0, 8.5):
-        assert _err(ct.camera_at(t), cam) < 0.5
+        assert _err(ct.camera_at(t), cam) < 0.5, diag
         assert ct.valid_at(t)
     assert ct.check["corrigees"] == 0
     assert "controle_eau" in ct.quality and ct.quality["methode"] == "test"
