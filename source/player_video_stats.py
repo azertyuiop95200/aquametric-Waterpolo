@@ -6,9 +6,12 @@ Parcours :
    à partir des équipes et de la date ;
 3. chaque bonnet suivi est relié à un nom grâce à la feuille de match officielle
    (OfficialPlayerMatchStat), sinon à l'effectif FFN (ScoutingPlayer) ou à l'effectif du club ;
-4. avec l'accord de l'utilisatrice (case cochée au lancement, ou validation sur la page dédiée),
-   la fiche de chaque joueuse est enregistrée : une ligne par analyse et par joueuse, jamais en
-   double (relancer une analyse remplace sa ligne ; deux analyses du même segment ne comptent qu'une fois) ;
+4. si l'option est cochée au lancement, TOUT est automatique (aucune saisie, aucune validation) :
+   une identité n'est retenue que si elle est prouvée (numéro lu sur le bonnet, numéro lu par
+   Gemini sur plusieurs actions, ou gardienne unique de son équipe) ET que le nom figure sur la
+   feuille de match / l'effectif ; sinon la piste reste anonyme et ne compte que pour l'équipe.
+   Une ligne par analyse et par joueuse, jamais en double (relancer remplace ; deux analyses du
+   même passage ne comptent qu'une fois) ;
 5. la fiche joueuse affiche les moyennes par match, le détail de chaque match et les cartographies
    (zones occupées, déplacements, tirs et buts).
 
@@ -234,11 +237,16 @@ def _job_context(job):
     return params, {"A": a_name, "B": b_name}, attack_right
 
 
-def proposals(db: Session, owner: User, job, fixture, fusion) -> list[dict]:
-    """Une ligne par joueuse suivie : bonnet (lu par l'OCR ou proposé par Gemini) et nom proposé."""
+def resolve_identities(db: Session, owner: User, job, fixture, fusion) -> list[dict]:
+    """Identités AUTOMATIQUES, sans aucune saisie. Une piste est identifiée seulement si :
+    - son numéro est prouvé : lu sur le bonnet (vote OCR sur toute la piste), ou lu par Gemini
+      sur au moins deux actions communes, ou c'est la seule gardienne suivie de son équipe
+      (numéro de gardienne de la feuille de match / de l'effectif) ;
+    - ET ce numéro correspond à un nom sur la feuille de match FFN, l'effectif du club ou l'effectif FFN.
+    Deux pistes avec le même numéro dans la même équipe : seule la plus présente est retenue."""
     from tracking3d.ledger import load_outputs
     from tracking3d_routes import _dir
-    params, names, _ = _job_context(job)
+    _, names, _ = _job_context(job)
     out = load_outputs(_dir(job) / "resultats")
     sugg = (fusion or {}).get("identity_suggestions", {})
     rosters = {code: roster_for(db, owner, names[code], fixture) for code in ("A", "B")}
@@ -249,18 +257,95 @@ def proposals(db: Session, owner: User, job, fixture, fusion) -> list[dict]:
         label = r.get("joueuse", "")
         cap, cap_src = None, ""
         if r.get("numero") not in (None, "", "None"):
-            cap, cap_src = int(float(r["numero"])), "lu sur le bonnet"
+            cap, cap_src = int(float(r["numero"])), "numéro lu sur le bonnet"
         elif label in sugg:
-            cap, cap_src = int(sugg[label]), "proposé par Gemini"
-        name, name_src = "", ""
-        if code and cap is not None and cap in rosters[code]:
-            name, name_src = rosters[code][cap]
+            cap, cap_src = int(sugg[label]), "numéro lu par Gemini"
         rows.append({"pid": pid, "label": label, "team_code": code, "team_name": team_name, "cap": cap,
-                     "cap_source": cap_src, "name": name, "name_source": name_src,
-                     "presence_s": r.get("temps_presence_s"), "distance_m": r.get("distance_m"),
-                     # automatique seulement si le numéro est LU et la joueuse figure sur une feuille / un effectif
-                     "confident": bool(name and cap_src == "lu sur le bonnet")})
+                     "cap_source": cap_src, "presence": float(r.get("temps_presence_s") or 0)})
+    # gardiennes : bonnet rouge = étiquette « G… » ; seule gardienne suivie de son équipe -> son numéro
+    for code in ("A", "B"):
+        gks = [r for r in rows if r["team_code"] == code and r["label"].startswith("G") and r["cap"] is None]
+        gk_caps = [c for c in (1, 13) if c in rosters[code]]
+        if len(gks) == 1 and gk_caps:
+            gks[0].update(cap=gk_caps[0], cap_source="gardienne unique de l'équipe")
+    # un numéro = une joueuse par équipe : la piste la plus présente l'emporte
+    best = {}
+    for r in rows:
+        if r["cap"] is None or r["team_code"] is None:
+            continue
+        k = (r["team_code"], r["cap"])
+        if k not in best or r["presence"] > best[k]["presence"]:
+            best[k] = r
+    for r in rows:
+        name, src = "", ""
+        if r["team_code"] and r["cap"] is not None and best.get((r["team_code"], r["cap"])) is r \
+                and r["cap"] in rosters[r["team_code"]]:
+            name, src = rosters[r["team_code"]][r["cap"]]
+        r.update(name=name, name_source=src, identified=bool(name),
+                 source=f"{r['cap_source']} · {src}" if name else "")
     return rows
+
+
+def gemini_cap_rows(fusion, rows, names, rosters) -> list[dict]:
+    """Bonnets vus seulement par Gemini (aucune piste suivie ne porte ce numéro) : actions sans mesures."""
+    taken = {(r["team_code"], r["cap"]) for r in rows if r.get("identified")}
+    caps = {}
+    for e in (fusion or {}).get("events", []):
+        if e.get("source") == "gemini" and e.get("compte") and e.get("bonnet_gemini") and e.get("team") in ("A", "B"):
+            caps.setdefault((e["team"], int(e["bonnet_gemini"])), 0)
+            caps[(e["team"], int(e["bonnet_gemini"]))] += 1
+    out = []
+    for (code, cap), n in caps.items():
+        if (code, cap) in taken or cap not in rosters[code]:
+            continue
+        name, src = rosters[code][cap]
+        out.append({"cap": cap, "team_code": code, "name": name, "source": f"numéro lu par Gemini · {src}", "n": n})
+    return out
+
+
+def video_creation_date(path) -> str:
+    """Date d'enregistrement inscrite dans le fichier vidéo (téléphone, caméra), si présente."""
+    import re
+    import shutil
+    import subprocess
+    if not path or not Path(path).exists():
+        return ""
+    ff = shutil.which("ffmpeg")
+    if not ff:
+        try:
+            import imageio_ffmpeg
+            ff = imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:
+            return ""
+    try:
+        r = subprocess.run([ff, "-hide_banner", "-i", str(path)], capture_output=True, text=True, timeout=30)
+    except Exception:
+        return ""
+    m = re.search(r"creation_time\s*:\s*(\d{4}-\d{2}-\d{2})", r.stderr or "")
+    return m.group(1) if m else ""
+
+
+def auto_match(db: Session, job, names, today=None):
+    """Match officiel trouvé sans saisie : date donnée au lancement > date inscrite dans la vidéo >
+    match le plus proche avant la date d'envoi (10 jours au plus)."""
+    from tracking3d_routes import _video_path
+    params = json.loads(job.params_json or "{}")
+    for date in (params.get("match_date"), video_creation_date(_video_path(job)) if job.mode != "youtube" else ""):
+        if date:
+            c = find_fixtures(db, names["A"], names["B"], date)
+            if c:
+                return c[0], date
+    ref = today or (job.created_at.date() if job.created_at else datetime.now(timezone.utc).date())
+    best = None
+    for f in find_fixtures(db, names["A"], names["B"], None, limit=50):
+        try:
+            d = datetime.strptime((f.start_text or "")[:10], "%Y-%m-%d").date()
+        except ValueError:
+            continue
+        gap = (ref - d).days
+        if -1 <= gap <= 10 and (best is None or gap < best[0]):
+            best = (gap, f)
+    return (best[1], best[1].start_text[:10]) if best else (None, params.get("match_date") or "")
 
 
 def _match_identity(job, fixture, names, date_hint):
@@ -285,10 +370,10 @@ def save(db: Session, owner: User, job, fixture, rows: list[dict], fusion, date_
     calib = json.loads(job.calibration_json or "{}")
     pool = (float(calib.get("length", 25)), float(calib.get("width", 20)))
     out_dir = _dir(job) / "resultats"
-    out = load_outputs(out_dir)
+    out = load_outputs(out_dir) if out_dir.exists() else {"players": {}, "traj": {}, "events": []}
     ident = _match_identity(job, fixture, names, date_hint or params.get("match_date") or "")
-    fp = video_fingerprint(_video_path(job))
-    seg = (float(params.get("start_s", 0)), float(params.get("end_s", 0)))
+    fp = video_fingerprint(_video_path(job)) or (f"yt:{job.youtube_url}" if job.youtube_url else "")
+    seg = (float(params.get("start_s", job.yt_start_s or 0)), float(params.get("end_s", job.yt_end_s or 0)))
     events = (fusion or {}).get("events", [])
     # une analyse = un jeu de lignes : on remplace celles de cette analyse (aucun doublon en relançant)
     for old in db.scalars(select(PlayerVideoMatchStat).where(PlayerVideoMatchStat.job_id == job.id,
@@ -306,9 +391,14 @@ def save(db: Session, owner: User, job, fixture, rows: list[dict], fusion, date_
         if prof.id in used:          # deux pistes vers la même joueuse : on garde la première
             continue
         used.add(prof.id)
-        lab = out["players"].get(int(r["pid"]), {}).get("joueuse", "")
-        rec = player_record(int(r["pid"]), out, label=lab, team_code=code, cap=r.get("cap"),
-                            attack_right=attack_right[code], pool=pool, fusion_events=events)
+        if r.get("pid") is not None:
+            lab = out["players"].get(int(r["pid"]), {}).get("joueuse", "")
+            rec = player_record(int(r["pid"]), out, label=lab, team_code=code, cap=r.get("cap"),
+                                attack_right=attack_right[code], pool=pool, fusion_events=events)
+        else:
+            from tracking3d.ledger import cap_record
+            lab = ""
+            rec = cap_record(r["cap"], code, events)
         line = official_line(db, fixture, team_name, name)
         db.add(PlayerVideoMatchStat(
             owner_id=owner.id, profile_id=prof.id, job_id=job.id, **ident,
@@ -318,7 +408,8 @@ def save(db: Session, owner: User, job, fixture, rows: list[dict], fusion, date_
             official_goals=line.goals if line else None, official_exclusions=line.exclusions if line else None,
             data_json=json.dumps(rec, separators=(",", ":"))))
         saved += 1
-    _save_teams(db, owner, job, ident, names, fusion, out, fp, seg)
+    if out["players"]:
+        _save_teams(db, owner, job, ident, names, fusion, out, fp, seg)
     db.commit()
     return {"saved": saved, **ident}
 
@@ -352,9 +443,9 @@ def _save_teams(db, owner, job, ident, names, fusion, out, fp, seg):
 
 
 def auto_save(job_id: int, session_factory) -> dict | None:
-    """Après une analyse, si l'option est cochée : enregistre seulement les identités sûres
-    (numéro LU sur le bonnet + nom trouvé sur la feuille de match ou l'effectif)."""
-    from tracking3d_routes import Tracking3DJob, Tracking3DGeminiRun, _fusion_for
+    """Option cochée : enregistre automatiquement, sans aucune saisie, les joueuses dont l'identité
+    est prouvée. Appelé quand le tracking se termine et quand Gemini se termine (idempotent)."""
+    from tracking3d_routes import Tracking3DGeminiRun, Tracking3DJob, _fusion_for
     db = session_factory()
     try:
         ensure_schema(db.get_bind())
@@ -366,15 +457,17 @@ def auto_save(job_id: int, session_factory) -> dict | None:
             return None
         owner = db.get(User, job.owner_id)
         run = db.scalar(select(Tracking3DGeminiRun).where(Tracking3DGeminiRun.job_id == job.id))
+        tracking_done = job.mode != "youtube" and job.status == "done"
         fusion = _fusion_for(job, run)
         _, names, _ = _job_context(job)
-        cands = find_fixtures(db, names["A"], names["B"], params.get("match_date"))
-        fixture = cands[0] if (cands and params.get("match_date")) else None
-        rows = [dict(r, source=f"auto · {r['name_source']}") for r in proposals(db, owner, job, fixture, fusion)
-                if r["confident"]]
-        if not rows:
-            return {"saved": 0}
-        return save(db, owner, job, fixture, rows, fusion, params.get("match_date") or "")
+        fixture, date = auto_match(db, job, names)
+        rows = resolve_identities(db, owner, job, fixture, fusion) if tracking_done else []
+        keep = [r for r in rows if r["identified"]]
+        rosters = {code: roster_for(db, owner, names[code], fixture) for code in ("A", "B")}
+        keep += [dict(r, pid=None) for r in gemini_cap_rows(fusion, rows, names, rosters)]
+        res = save(db, owner, job, fixture, keep, fusion, date)
+        res["anonymes"] = sum(1 for r in rows if not r["identified"])
+        return res
     finally:
         db.close()
 
@@ -464,50 +557,6 @@ def _user(request: Request, db: Session) -> User:
 
 def _render(request, name, **ctx):
     return templates.TemplateResponse(request, name, {"request": request, "app_name": "AquaMetric", **ctx})
-
-
-@router.get("/tracking-3d/jobs/{job_id}/joueuses", response_class=HTMLResponse)
-def link_page(job_id: int, request: Request, date: str = "", fixture: str = "", db: Session = Depends(_db)):
-    from tracking3d_routes import Tracking3DGeminiRun, _fusion_for, _job
-    user = _user(request, db)
-    job = _job(db, user, job_id)
-    if job.status != "done":
-        return RedirectResponse(f"/tracking-3d/jobs/{job.id}", status_code=303)
-    params, names, _ = _job_context(job)
-    date = date or params.get("match_date") or ""
-    cands = find_fixtures(db, names["A"], names["B"], date or None)
-    chosen = fixture_by_key(db, fixture) if fixture else (cands[0] if (cands and date) else None)
-    run = db.scalar(select(Tracking3DGeminiRun).where(Tracking3DGeminiRun.job_id == job.id))
-    fusion = _fusion_for(job, run)
-    rows = proposals(db, user, job, chosen, fusion)
-    rosters = {code: sorted(roster_for(db, user, names[code], chosen).items()) for code in ("A", "B")}
-    existing = db.scalars(select(PlayerVideoMatchStat).where(PlayerVideoMatchStat.job_id == job.id,
-                                                            PlayerVideoMatchStat.owner_id == user.id)).all()
-    return _render(request, "player_video_link.html", user=user, job=job, names=names, date=date,
-                   candidates=cands, chosen=chosen, rows=rows, rosters=rosters, existing=existing)
-
-
-@router.post("/tracking-3d/jobs/{job_id}/joueuses")
-async def link_save(job_id: int, request: Request, db: Session = Depends(_db)):
-    from tracking3d_routes import Tracking3DGeminiRun, _fusion_for, _job
-    user = _user(request, db)
-    job = _job(db, user, job_id)
-    if job.status != "done":
-        raise HTTPException(status_code=409, detail="Analyse non terminée.")
-    form = await request.form()
-    fixture = fixture_by_key(db, str(form.get("fixture") or ""))
-    rows = []
-    for key in form.keys():
-        if not key.startswith("inc_"):
-            continue
-        pid = key[4:]
-        cap_raw = str(form.get(f"cap_{pid}") or "").strip()
-        rows.append({"pid": int(pid), "name": str(form.get(f"name_{pid}") or "")[:180],
-                     "cap": int(cap_raw) if cap_raw.isdigit() else None,
-                     "team_code": str(form.get(f"team_{pid}") or ""), "source": "validé à la main"})
-    run = db.scalar(select(Tracking3DGeminiRun).where(Tracking3DGeminiRun.job_id == job.id))
-    res = save(db, user, job, fixture, rows, _fusion_for(job, run), str(form.get("date") or ""))
-    return RedirectResponse(f"/tracking-3d/jobs/{job.id}?enregistrees={res['saved']}#joueuses-profils", status_code=303)
 
 
 @router.get("/stats/joueuses", response_class=HTMLResponse)

@@ -217,3 +217,29 @@ def aggregate(records: list[dict]) -> dict:
         gem_tot.update(m["gemini"])
     return {"matches": matches, "n_matches": n, "average": avg, "totals": totals, "gemini_totals": dict(gem_tot),
             "heatmap": heat_total, "shots": shots_all, "path": last_path}
+
+
+def cap_record(cap: int, team_code: str, fusion_events=None) -> dict:
+    """Fiche d'un bonnet vu seulement par Gemini (lien YouTube, ou numéro jamais porté par une piste
+    suivie) : actions comptées, sans mesures physiques."""
+    passes = losses = shots = on_target = goals = 0
+    gem = Counter()
+    for e in fusion_events or []:
+        if not e.get("compte", True) or e.get("source") != "gemini" or e.get("acteur"):
+            continue
+        if e.get("team") != team_code or e.get("bonnet_gemini") != cap:
+            continue
+        fam = e.get("famille")
+        passes += fam == "pass"
+        losses += fam == "loss"
+        if fam == "shot":
+            shots += 1
+            on_target += bool(e.get("cadre") or e.get("but") or e.get("gemini_type") == "shot_on_target")
+            goals += bool(e.get("but"))
+        if e.get("gemini_type"):
+            gem[e["gemini_type"]] += 1
+    return {"label": "", "cap": cap, "team_code": team_code, "presence_s": 0.0, "distance_m": 0.0,
+            "vitesse_max_ms": None, "vitesse_moy_ms": None, "sprints": 0, "possession_s": 0.0,
+            "pct_moitie_offensive": None, "passes": passes, "passes_recues": 0, "pertes": losses, "tirs": shots,
+            "tirs_cadres": on_target, "buts": goals, "gemini": dict(gem), "heatmap": None, "path": [],
+            "shots": [], "zones": {}, "mesures_physiques": False}

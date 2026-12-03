@@ -118,108 +118,137 @@ def _analyse(client, tr, tmp_path, save=False, date=None):
     if not (synth / "video.mp4").exists():
         generate(SimpleNamespace(out=str(synth), seconds=6, fps=25, width=960, height=540, focal=615,
                                  cam=[12.5, -13.0, 9.0], target=[12.5, 9.5, 0.0], seed=3))
-    r = client.post("/tracking-3d/new", data={"mode": "tracking", "title": "Q1", "team_a_name": "Blancs", "team_b_name": "Bleus"},
+    data = {"mode": "tracking", "title": "Q1", "team_a_name": "Blancs", "team_b_name": "Bleus"}
+    if save:
+        data["save_player_stats"] = "on"
+    if date:
+        data["match_date"] = date
+    r = client.post("/tracking-3d/new", data=data,
                     files={"video": ("q1.mp4", (synth / "video.mp4").read_bytes(), "video/mp4")}, follow_redirects=False)
     job_id = int(r.headers["location"].split("/")[3])
     pts = json.loads((synth / "calib_points.json").read_text())
     body = {"points": [{"u": u, "v": v, "x": x, "y": y} for (u, v), (x, y) in zip(pts["image_points"], pts["pool_points"])],
             "length": 25, "width": 20}
     assert client.post(f"/tracking-3d/jobs/{job_id}/calibration", json=body).json()["ok"]
-    payload = {"start_s": 0, "end_s": 6, "ocr": False, "overlay": False, "team_a_name": "Blancs", "team_b_name": "Bleus",
-               "save_player_stats": save}
-    if date:
-        payload["match_date"] = date
+    payload = {"start_s": 0, "end_s": 6, "ocr": False, "overlay": False, "team_a_name": "Blancs", "team_b_name": "Bleus"}
     assert client.post(f"/tracking-3d/jobs/{job_id}/start", json=payload).status_code == 200
     assert client.get(f"/tracking-3d/jobs/{job_id}/status").json()["status"] == "done"
     return job_id
 
 
-def _players(factory, tr, job_id):
-    from tracking3d.ledger import load_outputs
-    db = factory()
-    try:
-        job = db.get(tr.Tracking3DJob, job_id)
-        return load_outputs(tr._dir(job) / "resultats")["players"]
-    finally:
-        db.close()
-
-
-def test_link_save_profile_stats_without_duplicates(web, tmp_path):
+def test_fully_automatic_identities_no_manual_step(web, tmp_path):
     client, factory, tr, pvs = web
-    client.post("/test-login/1")
-    job_id = _analyse(client, tr, tmp_path)
-    page = client.get(f"/tracking-3d/jobs/{job_id}/joueuses?date=2026-11-29")
-    assert page.status_code == 200 and "leverade:999" in page.text and "Alice Martin3" in page.text
-    players = _players(factory, tr, job_id)
-    blancs = [pid for pid, r in players.items() if r["equipe"] == "Blancs"][:2]
-    bleus = [pid for pid, r in players.items() if r["equipe"] == "Bleus"][:1]
-    form = {"fixture": "leverade:999", "date": "2026-11-29"}
-    for pid, cap, name, code in [(blancs[0], 3, "Alice Martin3", "A"), (blancs[1], 5, "Alice Martin5", "A"),
-                                 (bleus[0], 4, "Berthe Durand4", "B")]:
-        form.update({f"inc_{pid}": "on", f"cap_{pid}": str(cap), f"name_{pid}": name, f"team_{pid}": code})
-    for _ in range(2):          # deux enregistrements de la même analyse : aucune ligne en double
-        r = client.post(f"/tracking-3d/jobs/{job_id}/joueuses", data=form, follow_redirects=False)
-        assert r.status_code == 303 and "enregistrees=3" in r.headers["location"]
-    db = factory()
-    rows = db.query(pvs.PlayerVideoMatchStat).filter_by(job_id=job_id).all()
-    assert len(rows) == 3 and {r.match_key for r in rows} == {"ffn:leverade:999"}
-    a3 = next(r for r in rows if r.cap_number == 3)
-    assert a3.official_goals == 0 and a3.competition == "Elite F" and a3.season == "2026-2027"
-    b4 = next(r for r in rows if r.cap_number == 4)
-    assert b4.official_exclusions == 1
-    data = json.loads(a3.data_json)
-    assert data["presence_s"] > 0 and len(data["heatmap"]) == 20
-    profile_id = a3.profile_id
-    teams = db.query(pvs.TeamVideoMatchStat).filter_by(job_id=job_id).all()
-    assert {t.team_name for t in teams} == {"Blancs", "Bleus"}
-    db.close()
-    rep = client.get(f"/tracking-3d/jobs/{job_id}")
-    assert "Alice Martin3" in rep.text and f"/profiles/players/{profile_id}" in rep.text
-    stats = client.get("/stats/joueuses?competition=Elite+F")
-    assert stats.status_code == 200 and "Alice Martin5" in stats.text and "Bleus" in stats.text
-
-    # même vidéo, même passage, analysée une deuxième fois : un seul match, une seule analyse comptée
-    job2 = _analyse(client, tr, tmp_path)
-    players2 = _players(factory, tr, job2)
-    pid2 = [pid for pid, r in players2.items() if r["equipe"] == "Blancs"][0]
-    client.post(f"/tracking-3d/jobs/{job2}/joueuses", data={"fixture": "leverade:999", f"inc_{pid2}": "on",
-                                                            f"cap_{pid2}": "3", f"name_{pid2}": "Alice Martin3",
-                                                            f"team_{pid2}": "A"})
-    db = factory()
-    from models import User
-    summary = pvs.profile_summary(db, profile_id, db.get(User, 1))
-    assert summary["n_matches"] == 1 and summary["matches"][0]["analyses"] == 1
-    assert "<svg" in summary["svg"]
-    from jinja2 import Environment, FileSystemLoader
-    env = Environment(loader=FileSystemLoader("templates"))
-    html = env.get_template("_player_video_stats.html").render(video_stats=summary,
-                                                                request=SimpleNamespace(query_params={}))
-    assert "Moyennes sur 1 match" in html and "Détail par match" in html
-    # une autre utilisatrice ne voit rien
-    assert pvs.profile_summary(db, profile_id, db.get(User, 2)) is None
-    db.close()
-    client.post("/test-login/2")
-    assert client.get(f"/tracking-3d/jobs/{job_id}/joueuses").status_code == 404
-    assert "Alice Martin3" not in client.get("/stats/joueuses").text
-
-
-def test_auto_save_option_records_only_confident_identities(web, tmp_path, monkeypatch):
-    client, factory, tr, pvs = web
-    original = pvs.proposals
-
-    def confident(db, owner, job, fixture, fusion):
-        rows = original(db, owner, job, fixture, fusion)
-        for k, r in enumerate([r for r in rows if r["team_code"] == "A"][:2]):   # deux numéros « lus »
-            r.update(cap=k + 2, cap_source="lu sur le bonnet", name=f"Alice Martin{k + 2}",
-                     name_source="feuille de match FFN", confident=True)
-        return rows
-    monkeypatch.setattr(pvs, "proposals", confident)
     client.post("/test-login/1")
     job_id = _analyse(client, tr, tmp_path, save=True, date="2026-11-29")
     st = client.get(f"/tracking-3d/jobs/{job_id}/status").json()
-    assert "enregistrée" in st["message"]
+    assert "automatiquement" in st["message"]
+    # plus aucune page de validation manuelle
+    assert client.get(f"/tracking-3d/jobs/{job_id}/joueuses").status_code in (404, 405)
     db = factory()
     rows = db.query(pvs.PlayerVideoMatchStat).filter_by(job_id=job_id).all()
-    assert len(rows) == 2 and all(r.match_key == "ffn:leverade:999" for r in rows)
-    assert all(r.identity_source.startswith("auto") for r in rows)
+    # sans numéro lisible (plan large), seules les gardiennes (une par équipe, bonnet rouge) sont prouvées
+    assert rows and all("gardienne" in r.identity_source for r in rows)
+    from models import PlayerIntelligenceProfile, User
+    names = {db.get(PlayerIntelligenceProfile, r.profile_id).canonical_name for r in rows}
+    assert names <= {"Alice Martin1", "Berthe Durand1"}
+    assert all(r.match_key == "ffn:leverade:999" and r.cap_number == 1 for r in rows)
+    teams = db.query(pvs.TeamVideoMatchStat).filter_by(job_id=job_id).all()
+    assert {t.team_name for t in teams} == {"Blancs", "Bleus"}          # pistes anonymes comptées pour l'équipe
+    profile_id = rows[0].profile_id
+    db.close()
+    rep = client.get(f"/tracking-3d/jobs/{job_id}")
+    assert "AUTOMATIQUE" in rep.text and f"/profiles/players/{profile_id}" in rep.text and "Relier les bonnets" not in rep.text
+    assert client.get("/stats/joueuses").status_code == 200
+
+    # même vidéo, même passage, analysée une 2e fois : un seul match, une seule analyse comptée
+    job2 = _analyse(client, tr, tmp_path, save=True, date="2026-11-29")
+    db = factory()
+    summary = pvs.profile_summary(db, profile_id, db.get(User, 1))
+    assert summary["n_matches"] == 1 and summary["matches"][0]["analyses"] == 1
+    from jinja2 import Environment, FileSystemLoader
+    html = Environment(loader=FileSystemLoader("templates")).get_template("_player_video_stats.html").render(
+        video_stats=summary, request=SimpleNamespace(query_params={}))
+    assert "Moyennes sur 1 match" in html
+    assert pvs.profile_summary(db, profile_id, db.get(User, 2)) is None      # privé
+    db.close()
+
+
+def test_without_option_nothing_is_saved(web, tmp_path):
+    client, factory, tr, pvs = web
+    client.post("/test-login/1")
+    job_id = _analyse(client, tr, tmp_path, save=False, date="2026-11-29")
+    db = factory()
+    assert db.query(pvs.PlayerVideoMatchStat).filter_by(job_id=job_id).count() == 0
+    db.close()
+
+
+def test_identity_rules(web, tmp_path, monkeypatch):
+    """Numéro lu sur le bonnet ou par Gemini + nom sur la feuille -> identifiée ; doublon de numéro ->
+    la plus présente ; numéro absent de la feuille -> anonyme."""
+    client, factory, tr, pvs = web
+    import tracking3d.ledger as ledger
+    players = {1: {"joueuse": "P3", "equipe": "Blancs", "numero": "3", "temps_presence_s": "50"},
+               2: {"joueuse": "P?1", "equipe": "Blancs", "numero": "3", "temps_presence_s": "20"},
+               3: {"joueuse": "P?2", "equipe": "Blancs", "numero": "", "temps_presence_s": "40"},
+               4: {"joueuse": "D12", "equipe": "Bleus", "numero": "12", "temps_presence_s": "40"},
+               5: {"joueuse": "GD", "equipe": "Bleus", "numero": "", "temps_presence_s": "60"}}
+    monkeypatch.setattr(ledger, "load_outputs", lambda d: {"players": players, "traj": {}, "events": []})
+    db = factory()
+    from models import OfficialFixture, User
+    job = SimpleNamespace(id=1, params_json="{}", team_a_name="Blancs", team_b_name="Bleus", token="x", mode="tracking")
+    fixture = db.query(OfficialFixture).first()
+    rows = pvs.resolve_identities(db, db.get(User, 1), job, fixture, {"identity_suggestions": {"P?2": 6}})
+    by = {r["label"]: r for r in rows}
+    assert by["P3"]["identified"] and by["P3"]["name"] == "Alice Martin3"
+    assert not by["P?1"]["identified"]                    # même numéro, moins présente
+    assert by["P?2"]["identified"] and by["P?2"]["name"] == "Alice Martin6" and "Gemini" in by["P?2"]["source"]
+    assert not by["D12"]["identified"]                    # numéro absent de la feuille de match
+    assert by["GD"]["identified"] and by["GD"]["name"] == "Berthe Durand1"
+    db.close()
+
+
+def test_match_found_without_any_input(web):
+    client, factory, tr, pvs = web
+    from datetime import date
+    db = factory()
+    job = SimpleNamespace(params_json="{}", mode="youtube", created_at=None, token="x", youtube_url="")
+    names = {"A": "Bleus", "B": "Blancs"}                 # ordre inversé : toujours trouvé
+    f, d = pvs.auto_match(db, job, names, today=date(2026, 12, 3))
+    assert f is not None and f.external_key == "leverade:999" and d == "2026-11-29"
+    f, _ = pvs.auto_match(db, job, names, today=date(2026, 12, 25))
+    assert f is None                                      # trop loin : pas de rattachement hasardeux
+    db.close()
+
+
+def test_youtube_path_saves_gemini_caps_automatically(web, monkeypatch):
+    client, factory, tr, pvs = web
+    monkeypatch.setenv("AQUAMETRIC_VIDEO_ACTIONS", "1")
+    monkeypatch.setenv("GEMINI_API_KEY", "fixture-not-a-real-key")
+    import services.youtube_direct_actions as ytd
+    from services.video_action_runner import normalize_observations
+
+    def act(second, kind, side, cap):
+        return {"second": second, "event_type": kind, "side": side, "cap_number": cap, "confidence": 0.9,
+                "evidence": "geste et issue visibles", "team_evidence": "couleur du bonnet visible",
+                "identity_evidence": "numéro lisible"}
+
+    def fake(url, segment, *, team, opponent, timeout=85):
+        acts = [act(5.0, "goal", "for", 7), act(20.0, "shot_off_target", "for", 7), act(30.0, "foul", "against", 4),
+                act(40.0, "goal", "for", 11)]                          # n°11 absent de la feuille : ignoré
+        return normalize_observations({"scene": "water_polo", "actions": acts, "summary": "test",
+                                       "observability": [{"family": "shooting", "status": "visible", "reason": "x"}]}, segment)
+    monkeypatch.setattr(ytd, "analyze_public_youtube_segment", fake)
+    client.post("/test-login/1")
+    r = client.post("/tracking-3d/new", data={"mode": "youtube", "team_a_name": "Blancs", "team_b_name": "Bleus",
+                                               "youtube_url": "https://youtu.be/jEEIEG_NX58", "yt_start": "0",
+                                               "yt_end": "0:50", "save_player_stats": "on", "match_date": "2026-11-29"},
+                    follow_redirects=False)
+    job_id = int(r.headers["location"].rstrip("/").split("/")[-1])
+    db = factory()
+    rows = db.query(pvs.PlayerVideoMatchStat).filter_by(job_id=job_id).all()
+    from models import PlayerIntelligenceProfile
+    got = {db.get(PlayerIntelligenceProfile, r.profile_id).canonical_name: json.loads(r.data_json) for r in rows}
+    assert set(got) == {"Alice Martin7", "Berthe Durand4"}
+    assert got["Alice Martin7"]["buts"] == 1 and got["Alice Martin7"]["tirs"] == 2
+    assert got["Berthe Durand4"]["gemini"] == {"foul": 1} and got["Alice Martin7"]["mesures_physiques"] is False
     db.close()

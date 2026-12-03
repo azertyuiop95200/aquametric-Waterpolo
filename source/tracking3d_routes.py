@@ -310,6 +310,7 @@ def tracking_demo(request: Request, db: Session = Depends(_schema)):
 async def tracking_new(request: Request, mode: str = Form("tracking"), title: str = Form(""),
                        youtube_url: str = Form(""), yt_start: str = Form(""), yt_end: str = Form(""),
                        offset: str = Form(""), team_a_name: str = Form("Blancs"), team_b_name: str = Form("Bleus"),
+                       save_player_stats: str = Form(""), match_date: str = Form(""),
                        video: UploadFile | None = File(None), db: Session = Depends(_schema)):
     user = _user(request, db)
     from tracking3d.youtube import YouTubeLinkError, normalize_youtube_url, parse_clock
@@ -345,6 +346,10 @@ async def tracking_new(request: Request, mode: str = Form("tracking"), title: st
         for k, v in meta.items():
             setattr(job, k, v)
     job.title = (title or (video.filename if has_file else "") or job.youtube_url or "Analyse")[:200]
+    import re as _re
+    md = match_date.strip()[:10]
+    job.params_json = json.dumps({"save_player_stats": save_player_stats in ("on", "1", "true", "True"),
+                                  "match_date": md if _re.fullmatch(r"\d{4}-\d{2}-\d{2}", md) else None})
     if mode == "youtube":
         job.status, job.message = "gemini_only", ""
     db.add(job)
@@ -363,7 +368,8 @@ async def tracking_upload(request: Request, video: UploadFile = File(...), title
                           db: Session = Depends(_schema)):
     """Compatibilité : chemin « fichier · Tracking 3D » seul."""
     return await tracking_new(request, mode="tracking", title=title, youtube_url="", yt_start="", yt_end="",
-                              offset="", team_a_name="Blancs", team_b_name="Bleus", video=video, db=db)
+                              offset="", team_a_name="Blancs", team_b_name="Bleus", save_player_stats="",
+                              match_date="", video=video, db=db)
 
 
 @router.get("/tracking-3d/jobs/{job_id}/calibrate", response_class=HTMLResponse)
@@ -431,7 +437,7 @@ class StartPayload(BaseModel):
     ocr: bool = True
     overlay: bool = True
     # option : enregistrer les statistiques des joueuses identifiées dans leurs fiches
-    save_player_stats: bool = False
+    save_player_stats: bool | None = None     # None = garder le choix fait à la création
     match_date: str | None = Field(None, max_length=10, pattern=r"^(\d{4}-\d{2}-\d{2})?$")
 
 
@@ -455,7 +461,12 @@ def tracking_start(job_id: int, payload: StartPayload, request: Request, db: Ses
     # Mêmes noms d'équipes pour les deux sources : Gemini « for » = équipe A, « against » = équipe B.
     job.team_a_name = _clean_name(payload.team_a_name, job.team_a_name)
     job.team_b_name = _clean_name(payload.team_b_name, job.team_b_name)
+    previous = json.loads(job.params_json or "{}")
     params = payload.model_dump()
+    if params.get("save_player_stats") is None:
+        params["save_player_stats"] = bool(previous.get("save_player_stats"))
+    if not params.get("match_date"):
+        params["match_date"] = previous.get("match_date")
     params.update(start_s=start, end_s=end, team_a_name=job.team_a_name, team_b_name=job.team_b_name)
     job.params_json = json.dumps(params)
     job.status, job.progress = "queued", 0
@@ -538,7 +549,7 @@ def tracking_result(job_id: int, request: Request, db: Session = Depends(_schema
         files["actions_fusionnees.csv"] = f"/tracking-3d/jobs/{job.id}/fusion.csv"
         files["actions_fusionnees.json"] = f"/tracking-3d/jobs/{job.id}/fusion.json"
     saved_players = []
-    if tracking_done:
+    if tracking_done or (gemini and gemini["completed"]):
         try:
             from player_video_stats import PlayerVideoMatchStat, ensure_schema
             from models import PlayerIntelligenceProfile
@@ -677,11 +688,12 @@ def _run_job(job_id: int):
         try:
             from player_video_stats import auto_save
             res = auto_save(job_id, SESSION_FACTORY) or {}
-            n = res.get("saved", 0)
-            _update(job_id, message=f"Analyse terminée · {n} fiche{'s' if n > 1 else ''} joueuse{'s' if n > 1 else ''} enregistrée{'s' if n > 1 else ''} automatiquement"
-                    + ("" if n else " (aucune identité sûre : valider à la main)"))
+            n, anon = res.get("saved", 0), res.get("anonymes", 0)
+            _update(job_id, message=f"Analyse terminée · {n} fiche{'s' if n > 1 else ''} joueuse{'s' if n > 1 else ''} "
+                    f"enregistrée{'s' if n > 1 else ''} automatiquement"
+                    + (f" · {anon} piste{'s' if anon > 1 else ''} sans identité prouvée (comptée{'s' if anon > 1 else ''} pour l'équipe)" if anon else ""))
         except Exception as e:  # noqa: BLE001 - l'analyse reste valable
-            _update(job_id, message=f"Analyse terminée · enregistrement des fiches joueuses à faire à la main ({e})")
+            _update(job_id, message=f"Analyse terminée · fiches joueuses non enregistrées ({e})")
 
 
 def _transcode_for_web(src: Path, dst: Path):
@@ -789,6 +801,15 @@ def _run_gemini(job_id: int):
                        + (" " + next(iter(errors)) if errors and done_n < len(plan) else ""))
         run.segments_json, run.updated_at = json.dumps(plan), time.time()
         db.commit()
+        if done_n and json.loads(job.params_json or "{}").get("save_player_stats"):
+            try:
+                from player_video_stats import auto_save
+                res = auto_save(job_id, SESSION_FACTORY) or {}
+                run.message += f" {res.get('saved', 0)} fiche(s) joueuse(s) enregistrée(s) automatiquement."
+                db.commit()
+            except Exception as e:  # noqa: BLE001
+                run.message += f" Fiches joueuses non enregistrées ({e})."
+                db.commit()
     except Exception as e:  # noqa: BLE001
         db.rollback()
         run = db.scalar(select(Tracking3DGeminiRun).where(Tracking3DGeminiRun.job_id == job_id))

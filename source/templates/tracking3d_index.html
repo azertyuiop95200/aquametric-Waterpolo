@@ -48,6 +48,8 @@
     <div class="t3d-off" data-for="both">
       <label>Le fichier commence à quel moment de la vidéo YouTube ? <small>(facultatif)</small> <input name="offset" placeholder="ex. 12:30 — vide = alignement automatique" pattern="-?[0-9:.,]*"></label>
     </div>
+    <label class="t3d-check"><input type="checkbox" name="save_player_stats"> Enregistrer automatiquement les stats des joueuses identifiées dans leurs fiches (option)</label>
+    <label>Date du match <small>(facultatif : sinon lue dans la vidéo, ou match officiel le plus proche)</small> <input type="date" name="match_date"></label>
     <button class="btn primary" type="submit">Lancer</button>
     <p class="t3d-msg" id="t3d-new-msg" role="status" aria-live="polite"></p>
   </form>
