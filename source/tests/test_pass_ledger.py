@@ -28,3 +28,13 @@ class PassTests(unittest.TestCase):
         self.assertIsNone(ActionObservation(**d).receiver_cap_number)
         self.assertEqual(ActionObservation(**dict(d,receiver_evidence="bonnet partenaire visible")).receiver_cap_number,8)
         self.assertIsNone(ActionObservation(**dict(d,receiver_cap_number=2,receiver_evidence="visible")).receiver_cap_number)
+
+    def test_attribution_absence_vs_observed_zero(self):
+        empty = pass_ledger([])['teams']['for']
+        self.assertIsNone(empty['unattributed_passers'])
+        self.assertIsNone(empty['unattributed_receivers'])
+        row = dict(side='for', event_type='pass_complete', cap_number=2, identity_evidence='visible', receiver_cap_number=8, receiver_evidence='visible')
+        observed = pass_ledger([row])['teams']['for']
+        self.assertEqual(observed['unattributed_passers'], 0)
+        self.assertEqual(observed['unattributed_receivers'], 0)
+        self.assertEqual(observed['network'], [{'from': 2, 'to': 8, 'count': 1}])

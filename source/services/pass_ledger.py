@@ -24,5 +24,5 @@ def pass_ledger(events):
                      "completion_pct":round(100*ok/n,1) if n and not unknown else None,
                      "sent":dict(sent),"received":dict(received),"network":[{"from":p,"to":r,"count":v} for (p,r),v in sorted(links.items())],
                      "players":[{"cap":p,"sent":sent[p],"received":received[p]} for p in sorted(set(sent)|set(received))],
-                     "methods":dict(methods),"unattributed_passers":n-sum(sent.values()),"unattributed_receivers":ok-sum(received.values())}
+                     "methods":dict(methods),"unattributed_passers":n-sum(sent.values()) if n else None,"unattributed_receivers":ok-sum(received.values()) if n else None}
     return {"teams":teams,"scope":"observed_candidates_only"}

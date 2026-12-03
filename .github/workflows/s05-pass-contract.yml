@@ -1,0 +1,21 @@
+name: S05 pass export contract
+on:
+  pull_request:
+    branches: [feature/elite-performance-2026]
+    paths:
+      - 'source/**'
+      - '.github/workflows/s05-pass-contract.yml'
+permissions:
+  contents: read
+jobs:
+  pass-export-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r source/requirements.txt
+      - name: S05 present and missing data regression
+        working-directory: source
+        run: python -m unittest discover -s tests -p test_s05_pass_export_contract.py -v
