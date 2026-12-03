@@ -633,8 +633,11 @@ def _run_job(job_id: int):
         last = {"p": -1}
 
         def progress(pct, msg):
-            if pct != last["p"]:
-                last["p"] = pct
+            # Le message change aussi quand le pourcentage reste le même (ex. ajustement global de la
+            # calibration, plusieurs minutes) : sinon la page semble bloquée. Au plus une écriture / 3 s.
+            now = time.monotonic()
+            if pct != last["p"] or (msg != last.get("m") and now - last.get("t", 0.0) >= 3.0):
+                last.update(p=pct, m=msg, t=now)
                 _update(job_id, progress=min(99, pct), message=msg)
 
         # Calibration 100 % automatique (caméra fixe, panoramique ou zoom) : une caméra par image, sans aucun
