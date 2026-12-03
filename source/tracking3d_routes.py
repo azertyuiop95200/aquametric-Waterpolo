@@ -410,6 +410,7 @@ def tracking_start(job_id: int, payload: StartPayload, request: Request, db: Ses
     if RUN_SYNC:
         _run_job(job.id)
     else:
+        _SUBMITTED.add(job.id)
         EXECUTOR.submit(_run_job, job.id)
     return {"ok": True, "status_url": f"/tracking-3d/jobs/{job.id}/status", "start_s": start, "end_s": end}
 
@@ -636,6 +637,35 @@ def _run_job(job_id: int):
         _update(job_id, status="done", progress=100, message="Analyse terminée", summary_json=json.dumps(brief))
     except Exception as e:  # noqa: BLE001 - message affiché au propriétaire
         _update(job_id, status="error", message=f"Échec de l'analyse : {e}")
+
+
+_SUBMITTED: set[int] = set()
+
+
+def resume_interrupted_jobs() -> list[int]:
+    """Au démarrage (logiciel local) : les analyses restées « en file » ou « en cours » quand le
+    logiciel a été fermé sont relancées dans l'ordre. La calibration déjà calculée est réutilisée
+    (camera_track.json du dossier de l'analyse) : seule la détection est refaite (R27)."""
+    from db import SessionLocal
+    ids = []
+    with SessionLocal() as db:
+        try:
+            _ensure_schema(db.get_bind())
+            rows = db.query(Tracking3DJob).filter(Tracking3DJob.status.in_(("queued", "running"))) \
+                .order_by(Tracking3DJob.id).all()
+        except Exception:  # noqa: BLE001 - base sans la table : rien à reprendre
+            return []
+        for job in rows:
+            if job.id in _SUBMITTED or not job.params_json:
+                continue
+            job.status, job.progress = "queued", 0
+            job.message = "Reprise automatique après redémarrage du logiciel"
+            ids.append(job.id)
+        db.commit()
+    for jid in ids:
+        _SUBMITTED.add(jid)
+        EXECUTOR.submit(_run_job, jid)
+    return ids
 
 
 def _transcode_for_web(src: Path, dst: Path):
