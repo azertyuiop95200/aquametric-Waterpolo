@@ -260,7 +260,9 @@ class CameraTrack:
 
 
 class AutoCalibError(RuntimeError):
-    pass
+    def __init__(self, msg, partial=None):
+        super().__init__(msg)
+        self.partial = partial      # orientations relatives déjà calculées (raccord à une fenêtre voisine)
 
 
 def _bundle_x0(Rs, fs):
@@ -477,6 +479,9 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
         obs = [o for q, o in enumerate(obs) if q not in bad]
         prog(50 + 6 * it, "Calibration auto : ajustement global")
 
+    partial = {"times": np.array(times), "Rs": Rs, "fs": fs, "W": W, "H": Hh,
+               "keys": [(i, F[i]) for i in range(0, n, max(1, int(round(kf_every_s / step_s))))]}
+
     # 3) verticale (bords verticaux du décor)
     prog(66, "Calibration auto : verticale et ligne d'eau")
     c = np.array([small_size[0] / 2, small_size[1] / 2])
@@ -488,7 +493,7 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
             if nn > 1e-6:
                 normals.append(nv / nn)
     if len(normals) < 50:
-        raise AutoCalibError("Pas assez de lignes verticales dans le décor pour trouver la verticale.")
+        raise AutoCalibError("Pas assez de lignes verticales dans le décor pour trouver la verticale.", partial)
     up, inl_up = _ransac_plane_normal(np.array(normals), 0.004, rng)
     if up[1] > 0:
         up = -up
@@ -500,7 +505,7 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
             D.append(_rays([[x, y]], Rs[idx], fs[idx], c)[0]); L.append(lab)
     D = np.array(D); L = np.array(L)
     if len(D) < 100 or (L == 'red').sum() < 20 or (L == 'yellow').sum() < 20:
-        raise AutoCalibError("Ligne d'eau du bord opposé (rouge/jaune) introuvable.")
+        raise AutoCalibError("Ligne d'eau du bord opposé (rouge/jaune) introuvable.", partial)
     nedge, _ = _ransac_plane_normal(D, 0.003, rng)
     onl = np.abs(D @ nedge) < 0.003
     e1 = D[onl].mean(0); e1 -= nedge * (e1 @ nedge); e1 /= np.linalg.norm(e1)
@@ -511,8 +516,9 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
     g = int(np.argmax(np.diff(allp)))
     mid = 0.5 * (allp[g] + allp[g + 1])
     parts = {"rl": red[red < mid], "yl": yel[yel < mid], "yr": yel[yel > mid], "rr": red[red > mid]}
+    log("ligne d'eau : " + ", ".join(f"{k}={len(v)}" for k, v in parts.items()))
     if min(len(v) for v in parts.values()) < 15:
-        raise AutoCalibError("Les deux extrémités du bassin n'ont pas été vues : analyser un segment plus long.")
+        raise AutoCalibError("Les deux extrémités du bassin n'ont pas été vues : analyser un segment plus long.", partial)
     ext = {k: _dense_run(v) for k, v in parts.items()}
     ray = lambda a: np.cos(np.radians(a)) * e1 + np.sin(np.radians(a)) * e2
     best = None
@@ -531,7 +537,7 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
             if best is None or e.mean() < best[3].mean():
                 best = (M, C, zone, e)
     if best is None:
-        raise AutoCalibError("Position de la caméra incohérente.")
+        raise AutoCalibError("Position de la caméra incohérente.", partial)
     M, C, zone, e = best
     rot = np.array([Rot.from_matrix(Rs[i] @ M).as_rotvec() for i in range(n)])
     dist = float(np.linalg.norm(C - [length / 2, width / 2, 0]))
@@ -547,7 +553,50 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
     }
     log(json.dumps(quality, ensure_ascii=False))
     prog(70, f"Calibration auto terminée (précision ~{quality['erreur_m_approx']} m)")
-    return CameraTrack(np.array(times), rot, fs * (W / WORK_W), C, (W, Hh), quality)
+    tr = CameraTrack(np.array(times), rot, fs * (W / WORK_W), C, (W, Hh), quality)
+    tr._partial, tr._M = partial, M
+    return tr
+
+
+def _link_to(partial, ref: CameraTrack, feats=None, rng=None, max_pairs=40):
+    """Raccorde une fenêtre sans repères suffisants à une fenêtre calibrée : recalage direct
+    d'images clés des deux fenêtres sur le décor commun (même centre optique)."""
+    feats = feats or _Features()
+    rng = rng or np.random.default_rng(0)
+    rp = ref._partial
+    c = np.array([WORK_W / 2, partial["H"] * WORK_W / partial["W"] / 2])
+    Ms = []
+    for i, fi in partial["keys"]:
+        for j, fj in rp["keys"]:
+            m = feats.match(fi, fj, rng, 60, min_inliers=60)
+            if m is None:
+                continue
+            H, _ = cv2.findHomography(m[0], m[1], cv2.RANSAC, 2.0)
+            if H is None:
+                continue
+            Ki = np.array([[partial["fs"][i], 0, c[0]], [0, partial["fs"][i], c[1]], [0, 0, 1.0]])
+            Kj = np.array([[rp["fs"][j], 0, c[0]], [0, rp["fs"][j], c[1]], [0, 0, 1.0]])
+            U, _, Vt = np.linalg.svd(np.linalg.inv(Kj) @ H @ Ki)
+            Rr = U @ Vt
+            if np.linalg.det(Rr) < 0:
+                Rr = -Rr
+            Rw_j = rp["Rs"][j] @ ref._M
+            Ms.append(partial["Rs"][i].T @ (Rr.T @ Rw_j))
+            if len(Ms) >= max_pairs:
+                break
+        if len(Ms) >= max_pairs:
+            break
+    if len(Ms) < 3:
+        return None
+    M = Rot.from_matrix(np.array(Ms)).mean().as_matrix()
+    spread = np.degrees(np.median([(Rot.from_matrix(x) * Rot.from_matrix(M).inv()).magnitude() for x in Ms]))
+    n = len(partial["times"])
+    rot = np.array([Rot.from_matrix(partial["Rs"][k] @ M).as_rotvec() for k in range(n)])
+    q = dict(ref.quality)
+    q.update({"methode": "raccord à une fenêtre voisine", "raccord_paires": len(Ms), "raccord_dispersion_deg": round(float(spread), 2)})
+    tr = CameraTrack(partial["times"], rot, partial["fs"] * (partial["W"] / WORK_W), ref.center, (partial["W"], partial["H"]), q)
+    tr._partial, tr._M = partial, M
+    return tr
 
 
 # ----------------------------------------------------------------------------- longues vidéos
@@ -604,28 +653,47 @@ def auto_calibrate_long(video, start_s=0.0, end_s=None, length=25.0, width=20.0,
             e = end_s
         bounds.append([t, e])
         t = e
-    pieces, i = [], 0
-    while i < len(bounds):
-        a, b = bounds[i]
+    results = []                       # (a, b, CameraTrack | AutoCalibError)
+    for a, b in bounds:
         a0, b0 = max(start_s, a - overlap_s), min(end_s, b + overlap_s)
 
-        def sub(p, m, a=a):
+        def sub(p, m, a=a, b=b):
             if progress:
-                progress(int(100 * ((a - start_s) + (p / 100) * (b - a)) / total), f"[{a:.0f}-{b:.0f} s] {m}")
+                progress(int(95 * ((a - start_s) + (p / 100) * (b - a)) / total), f"[{a:.0f}-{b:.0f} s] {m}")
         try:
-            pieces.append(auto_calibrate(video, a0, b0, length, width, progress=sub, log=log, **kw))
-            i += 1
+            results.append((a, b, auto_calibrate(video, a0, b0, length, width, progress=sub, log=log, **kw)))
+            log(f"fenêtre {a:.0f}-{b:.0f} s : calibrée")
         except AutoCalibError as e:
-            if i + 1 < len(bounds):              # fenêtre insuffisante : on la fusionne avec la suivante
-                log(f"fenêtre {a:.0f}-{b:.0f} s : {e} -> fusion avec la suivante")
-                bounds[i + 1][0] = a
-                i += 1
-                continue
-            if pieces:                           # fin de vidéo : on prolonge la fenêtre précédente
-                log(f"fenêtre {a:.0f}-{b:.0f} s : {e} -> fusion avec la précédente")
-                prev = pieces.pop()
-                pieces.append(auto_calibrate(video, prev.times[0], b0, length, width, progress=sub, log=log, **kw))
-                i += 1
-                continue
-            raise
+            log(f"fenêtre {a:.0f}-{b:.0f} s : {e}")
+            results.append((a, b, e))
+    ok = [r for r in results if isinstance(r[2], CameraTrack)]
+    if not ok:
+        first = results[0][2]
+        raise AutoCalibError(f"aucune fenêtre n'a pu être calibrée ({first}).")
+    if len(ok) > 1:                    # caméra fixe sur son trépied : centre commun (médiane)
+        Cm = np.median([r[2].center for r in ok], axis=0)
+        log(f"centre caméra par fenêtre : {[list(np.round(r[2].center, 1)) for r in ok]} -> {list(np.round(Cm, 1))}")
+    feats, rng = _Features(), np.random.default_rng(0)
+    pieces = []
+    for a, b, r in results:
+        if isinstance(r, CameraTrack):
+            pieces.append(r)
+            continue
+        if r.partial is None:
+            log(f"fenêtre {a:.0f}-{b:.0f} s : ignorée (mouvements caméra non suivis)")
+            continue
+        refs = sorted(ok, key=lambda x: abs((x[0] + x[1]) / 2 - (a + b) / 2))
+        linked = None
+        for ra, rb, ref in refs[:3]:
+            linked = _link_to(r.partial, ref, feats, rng)
+            if linked is not None:
+                log(f"fenêtre {a:.0f}-{b:.0f} s : raccordée à {ra:.0f}-{rb:.0f} s "
+                    f"({linked.quality['raccord_paires']} paires, dispersion {linked.quality['raccord_dispersion_deg']}°)")
+                break
+        if linked is None:
+            log(f"fenêtre {a:.0f}-{b:.0f} s : raccord impossible, ignorée")
+            continue
+        pieces.append(linked)
+    if progress:
+        progress(100, "Calibration auto terminée")
     return pieces[0] if len(pieces) == 1 else PiecewiseTrack(pieces)
