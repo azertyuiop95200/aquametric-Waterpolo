@@ -142,6 +142,33 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   ballon) à partir de vidéos annotées ; installeur .exe signé ; envoi des résultats Tracking 3D (tâches, pas encore
   liées aux matchs) ; stockage en ligne durable (base Render expirée, médias en /tmp).
 
+- [~] **P0-14 Tracking 3D avec caméra mobile + section tactique** (demande utilisateur, match GWP CNM de Granville :
+  caméra sur trépied qui panoramique et zoome, bord proche jamais visible).
+  FAIT (branche `agent/calibration-auto-tactique`) :
+  `tracking3d/autocalib.py` — calibration SANS CLIC : recalage image à image sur le décor fixe (ORB hors de l'eau,
+  homographies RANSAC, H = K2·R·K1⁻¹ pour une caméra qui pivote), ajustement global orientation + focale (continuité
+  du zoom), boucles par l'apparence entre images clés toutes les 2 s (supprime la dérive ≈ 2,3° → ≈ 2,5 px),
+  verticale par les bords verticaux des panneaux (LSD), repères = ligne d'eau du bord opposé (rouge 0-2 m, jaune
+  jusqu'à 5/6 m), pose caméra par moindres carrés ; vidéos longues par fenêtres de 2 min (`auto_calibrate_long`,
+  `PiecewiseTrack`), une fenêtre sans les deux extrémités est raccordée à sa voisine (`_link_to`). Sur 2 min réelles
+  du Q1 : caméra ≈ (11,7 ; −9,4 ; 4,6) m, erreur ≈ 0,8° (≈ 0,3 m), contrôle visuel bon.
+  `tracking3d/pipeline.py` — accepte un `CameraTrack`/`PiecewiseTrack` (`camera_at(t)`) : caméra par image pour la
+  détection, ballon suivi dans une caméra virtuelle fixe (même centre optique), vidéo annotée reprojetée ; appelle la
+  section tactique en fin d'analyse (jamais bloquante). Compatible avec l'ancienne caméra fixe.
+  `tracking3d/tactics.py` — situations (Lupo 2012), possession sans ballon (mouvement en transition, géométrie en
+  attaque placée), formations 3-3 / arc / 4-2 (affectation hongroise), postes, systèmes défensifs (pressing, mixte,
+  zone, M, Brescia, compacte, boîte en infériorité), contrôle de l'espace par Voronoï (Hochstein 2022), forme
+  collective, chronologie, observations de préparation → `resultats/tactique.json` + `rapport_tactique.html`.
+  `tracking3d/tactics_viz.py` — séquences parlantes rejouées en 3D (visualiseur autonome hors connexion) et
+  cartographies SVG (placement attaque/défense, côté du ballon, carte des actions).
+  Tests : `tests/test_tracking3d_tactics.py` (match simulé retrouvé, rapport illustré, cas sans données, pose caméra
+  retrouvée, sérialisation des pistes caméra). Validation simulée : 84-92 % selon le bruit (0,3-0,8 m).
+  RESTE : (a) routes/UI pour lancer la calibration auto (une version existe sur le PC de l'utilisateur, faite par une
+  autre session : `tracking3d_routes.py` qui appelle `auto_calibrate_long`, non poussée) ; (b) essai sur le PC du Q1
+  en 1080p a échoué (« deux extrémités non vues ») avant l'ajout du raccord — à refaire, journal
+  `calibration_auto.log` prévu ; (c) détection : la plage rouge gardienne capte la peau, régler les plages bonnets sur
+  des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
+
 ### P1 — justesse / sécurité
 
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
@@ -447,3 +474,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Lacunes découvertes : aucune bloquante.
 - Avancement estimé : fichier unique ~96 % · multi-fichiers ~95 % · YouTube ~93 %.
 - Prochaines priorités : revue des « 0 » restants dans la page résultat/portable, puis P3-3/P3-1.
+
+### 2026-12-03 (session utilisateur, hors agent horaire)
+- Faits : P0-14 partiel (calibration automatique caméra mobile, moteur à caméra par image, section tactique avec 3D et
+  cartographies). Branche `agent/calibration-auto-tactique`.
+- Tests : tests purs locaux (`test_tracking3d_tactics.py`, `test_tracking_pipeline_synthetic.py`,
+  `test_tracking3d_fusion.py`) 21 OK ; CI GitHub lancée sur la branche.
+- Lacunes découvertes : détection des bonnets inadaptée à la vidéo réelle de Granville (peau = gardienne).
+

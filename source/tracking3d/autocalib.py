@@ -609,10 +609,12 @@ class PiecewiseTrack:
         self.image_size = self.pieces[0].image_size
         self.center = np.median([p.center for p in self.pieces], axis=0)
         self.times = np.array([self.pieces[0].times[0], self.pieces[-1].times[-1]])
-        errs = [p.quality.get("erreur_m_approx", np.nan) for p in self.pieces]
+        def worst(key):
+            vals = [float(p.quality[key]) for p in self.pieces if p.quality.get(key) is not None]
+            return round(max(vals), 2) if vals else None
         self.quality = {"methode": "automatique par fenêtres", "fenetres": len(self.pieces),
-                        "erreur_m_approx": round(float(np.nanmax(errs)), 2),
-                        "erreur_deg": round(float(np.nanmax([p.quality.get("erreur_deg", np.nan) for p in self.pieces])), 2),
+                        "erreur_m_approx": worst("erreur_m_approx"),
+                        "erreur_deg": worst("erreur_deg"),
                         "camera_m": [round(float(v), 1) for v in self.center],
                         "detail": [p.quality for p in self.pieces]}
         self._mid = np.array([(p.times[0] + p.times[-1]) / 2 for p in self.pieces])

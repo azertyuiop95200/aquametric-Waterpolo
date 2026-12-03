@@ -166,6 +166,16 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     }
     (out / "resume.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
     save_heatmaps(heat, cfg, out / "cartes_chaleur.png")
+    # Section tactique (tracking3d/tactics.py) : situations de jeu, formations, systèmes défensifs,
+    # postes, contrôle de l'espace, chronologie -> tactique.json + rapport_tactique.html
+    try:
+        from .tactics import run_on_results
+        tac = run_on_results(out, cfg.pool.length, cfg.pool.width)
+        summary["tactique"] = {"couverture_pct": tac.get("couverture_pct"), "observations": tac.get("observations", []),
+                               "rapport": "rapport_tactique.html"}
+        (out / "resume.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
+    except Exception as e:  # noqa: BLE001 - la section tactique ne doit jamais bloquer l'analyse
+        log(f"      section tactique non produite : {e}")
     export_scene3d(out / "scene3d.json", players, ball3d, state, events, cfg, fps, stats=rows, t0=start_s)
 
     if overlay:
