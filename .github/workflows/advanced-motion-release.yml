@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install jinja2 fastapi sqlalchemy pytest pydantic 'opencv-python-headless>=4.10,<5' numpy
+      - run: pip install jinja2 fastapi sqlalchemy pytest pydantic python-multipart 'opencv-python-headless>=4.10,<5' numpy
       - run: python -m compileall -q source
       - working-directory: source
         env:
@@ -38,6 +38,8 @@ jobs:
           python -m unittest discover -s tests -p test_dynamic_calibration.py -v
           python -m unittest discover -s tests -p test_lineup_exposure.py -v
           python -m unittest discover -s tests -p test_lineup_performance.py -v
+      - name: Reviewed fragment contract (synthetic)
+        run: python -m unittest discover -s tests -p test_reviewed_fragment_coverage.py -v
       - name: Original possession specialist tests
         env:
           PYTHONPATH: source:.
@@ -114,14 +116,14 @@ jobs:
           python -m unittest discover -s tests -p test_ball_motion_http.py -v
           python -m unittest discover -s tests -p test_r7_multireference_http.py -v
 
-  live-release-fourteen:
+  live-release-fifteen:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - name: Verify live release fourteen and isolated guest report
+      - name: Verify live release fifteen and isolated guest report
         env:
           BASE: https://aquametric-ultimate-guest.onrender.com
-          EXPECTED: 9fe9e0eaf95efce21e389843f0380819ab2caf14
+          EXPECTED: b94cee693562fb19836af49746f8f3d94bf9c7c3
         run: |
           set -euo pipefail
           tmp=$(mktemp -d)
