@@ -260,6 +260,11 @@ def start_local(request: Request, video_path: list[str] = Form([]), other_path: 
         except ValueError as e:
             return back(f"Lecture impossible : {e}")
     match = launch_match(db, user, jobs, a, b, request)
+    try:
+        from report_export import default_dest
+        set_export_dest(match, default_dest(paths[0].parent))
+    except Exception:  # noqa: BLE001
+        pass
     return RedirectResponse(f"/analyser/match/{match.id}", status_code=303)
 
 
@@ -419,8 +424,222 @@ def match_report_page(match_id: int, request: Request, db: Session = Depends(get
     user = local_user(request, db)
     m = _match_or_404(db, user, match_id)
     tracking.resume_interrupted(db, user.id)
-    return _render(request, "local_match_report.html", match=m, data=match_data(db, m),
+    data = match_data(db, m)
+    try:
+        jobs, quarters = _jobs_quarters(db, m)
+        data["export"] = ensure_export(db, m, jobs, quarters, data)
+    except Exception as e:  # noqa: BLE001 - le rapport en ligne reste affiché
+        data["export"] = {"erreur": str(e)[:300]}
+    return _render(request, "local_match_report.html", match=m, data=data,
                    color_labels=tracking.COLOR_LABELS, ball_labels=tracking.BALL_LABELS)
+
+
+# ------------------------------------------------------------------ dossier de rapport à côté des vidéos
+def _meta_file(m) -> Path:
+    return tracking.UPLOAD_ROOT / "matchs" / str(m.id) / "dossier.json"
+
+
+def export_dest(m) -> Path | None:
+    try:
+        d = json.loads(_meta_file(m).read_text(encoding="utf-8")).get("rapport")
+        return Path(d) if d else None
+    except (OSError, ValueError):
+        return None
+
+
+def set_export_dest(m, dest: Path):
+    f = _meta_file(m)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps({"rapport": str(dest)}, ensure_ascii=False), encoding="utf-8")
+
+
+def _quarter_data(db, m, jobs, quarters, idx) -> dict:
+    """Données d'un seul quart-temps, au format du rapport du match."""
+    from match_report import consolidate
+    from report_export import quarter_goals
+    q, job = quarters[idx], jobs[idx]
+    data = consolidate([q], {"A": m.team_a_name, "B": m.team_b_name})
+    data["quarters"][0]["job_id"] = job.id
+    res = _dir(job) / "resultats"
+    tactics = []
+    try:
+        tj = json.loads((res / "tactique.json").read_text(encoding="utf-8"))
+        tactics.append({"label": q["label"], "job_id": job.id, "observations": tj.get("observations") or [],
+                        "couverture_pct": tj.get("couverture_pct"),
+                        "avertissement": (tj.get("qualite_suivi") or {}).get("avertissement", ""),
+                        "html": (res / "rapport_tactique.html").exists()})
+    except (OSError, ValueError):
+        pass
+    data["tactics"] = tactics
+    g = quarter_goals(res, q["label"])
+    names = [t["nom"] for t in data.get("teams", [])] or [m.team_a_name, m.team_b_name]
+    g["score_estime"] = {n: g["score_estime"].get(n, 0) for n in names}
+    g["observations"] = tactics[0]["observations"] if tactics else []
+    g["couverture_pct"] = tactics[0]["couverture_pct"] if tactics else None
+    g["avertissement"] = tactics[0]["avertissement"] if tactics else ""
+    g["files"] = {}
+    data["chain"] = g
+    data["colors"] = json.loads(m.colors_json or "{}")
+    data["official"] = None
+    return data
+
+
+def ensure_export(db, m, jobs, quarters, data, force=False) -> dict:
+    """Écrit / met à jour le dossier de rapport (Q1…Q4, Match_complet, 00_LISEZ-MOI) dès qu'un fichier est
+    terminé. Ne réécrit que ce qui a changé ; ne touche jamais aux vidéos ni aux contrôles de la relecture."""
+    import report_export as rx
+    dest = export_dest(m)
+    if dest is None:
+        return {"dest": None}
+    stamp_f = tracking.UPLOAD_ROOT / "matchs" / str(m.id) / "export.json"
+    def mt(j):
+        f = _dir(j) / "resultats" / "resume.json"
+        return f.stat().st_mtime if f.exists() else 0
+    key = {"jobs": [[j.id, j.status, mt(j)] for j in jobs],
+           "chain": (chain_dir(m) / "fichiers.json").read_text(encoding="utf-8")
+           if (chain_dir(m) / "fichiers.json").exists() else ""}
+    try:
+        old = json.loads(stamp_f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        old = None
+    rows, env = [], tracking.templates.env
+    js = (tracking.BASE_DIR / "static" / "tracking3d.js").read_text(encoding="utf-8")
+    css = (tracking.BASE_DIR / "static" / "tracking3d.css").read_text(encoding="utf-8")
+    redo = force or old != key or not dest.exists()
+    for i, (q, job) in enumerate(zip(quarters, jobs)):
+        folder = dest / q["label"]
+        etat = {"done": "fait", "running": f"en cours ({job.progress or 0} %)", "queued": "en attente",
+                "error": "à refaire (erreur)", "stopped": "arrêtée"}.get(job.status, job.status)
+        has = job.status == "done"
+        if has and redo:
+            res = _dir(job) / "resultats"
+            folder.mkdir(parents=True, exist_ok=True)
+            for n in rx.QUARTER_DATA:
+                rx._copy(res / n, folder / "donnees" / n)
+            rx._copy(res / "cartes_chaleur.png", folder / "cartes" / "cartes_chaleur.png")
+            rx._copy(res / "rapport_tactique.html", folder / "rapport_tactique.html")
+            rx._copy(res / "video_annotee_web.mp4", folder / "video_annotee_web.mp4")
+            if (res / "scene3d.json").exists():
+                rx._copy(res / "scene3d.json", folder / "scene3d.json")
+                (folder / "visualiseur_3d.html").write_text(
+                    rx.viewer_html((res / "scene3d.json").read_text(encoding="utf-8"), f"{m.title} · {q['label']}",
+                                   js, css), encoding="utf-8")
+            qd = _quarter_data(db, m, jobs, quarters, i)
+            qd["img_equipes"] = rx.img_b64(res / "cartes_chaleur.png")
+            qd["img_joueuses"] = ""
+            page = env.get_template("local_match_report.html").render(
+                request=None, app_name="AquaMetric", web_demo_mode=False, match=m, data=qd, export=True, folder=True,
+                quarter_only=q["label"], color_labels=tracking.COLOR_LABELS, ball_labels=tracking.BALL_LABELS)
+            (folder / "rapport.html").write_text(page, encoding="utf-8")
+        rows.append({"dossier": q["label"], "etat": etat, "verdict": rx.read_verdict(folder),
+                     "rapport": (folder / "rapport.html").exists(), "viewer": (folder / "visualiseur_3d.html").exists()})
+    all_done = bool(jobs) and all(j.status == "done" for j in jobs)
+    mc = dest / "Match_complet"
+    if all_done and data.get("chain", {}).get("ready") and redo:
+        cd = chain_dir(m)
+        for n in rx.CHAIN_DATA:
+            rx._copy(cd / n, mc / "donnees" / n)
+        for n in ("cartes_equipes.png", "cartes_joueuses.png"):
+            rx._copy(cd / n, mc / "cartes" / n)
+        rx._copy(cd / "rapport_tactique.html", mc / "rapport_tactique.html")
+        md = dict(data)
+        md["img_equipes"] = rx.img_b64(cd / "cartes_equipes.png")
+        md["img_joueuses"] = rx.img_b64(cd / "cartes_joueuses.png")
+        page = env.get_template("local_match_report.html").render(
+            request=None, app_name="AquaMetric", web_demo_mode=False, match=m, data=md, export=True, folder=True,
+            color_labels=tracking.COLOR_LABELS, ball_labels=tracking.BALL_LABELS)
+        mc.mkdir(parents=True, exist_ok=True)
+        (mc / "rapport.html").write_text(page, encoding="utf-8")
+    rows.append({"dossier": "Match_complet",
+                 "etat": "fait" if (mc / "rapport.html").exists() else "après les 4 quarts",
+                 "verdict": rx.read_verdict(mc), "rapport": (mc / "rapport.html").exists(), "viewer": False})
+    dest.mkdir(parents=True, exist_ok=True)
+    limits = ["Score : buts déduits de la vidéo (tir cadré puis remise en jeu au centre) ; le tableau "
+              "d'affichage n'est pas lu.",
+              "Passes, tirs et pertes sont des candidats à vérifier tant que le ballon n'est pas suivi de façon fiable.",
+              "Numéros de bonnet : lus quand le bonnet est assez grand à l'image ; un numéro non lu reste indéterminé.",
+              "Instants mal calibrés exclus (aucune position plutôt qu'une position fausse) : part indiquée par quart."]
+    rx.write_readme(dest, f"Rapport · {m.title}", rows, limits)
+    if redo:
+        stamp_f.write_text(json.dumps(key), encoding="utf-8")
+    return {"dest": str(dest), "rows": rows}
+
+
+@router.post("/analyser/match/{match_id}/dossier")
+def match_set_dest(match_id: int, request: Request, payload: dict, db: Session = Depends(get_db)):
+    """Dossier où ranger le rapport (par défaut : à côté des vidéos, « Rapport_<match> »)."""
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    dest = Path(str(payload.get("chemin") or "").strip().strip('"'))
+    if not dest.is_absolute():
+        raise HTTPException(status_code=400, detail="Chemin complet du dossier attendu.")
+    set_export_dest(m, dest)
+    return match_export(match_id, request, db)
+
+
+@router.post("/analyser/match/{match_id}/exporter")
+def match_export(match_id: int, request: Request, db: Session = Depends(get_db)):
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    jobs, quarters = _jobs_quarters(db, m)
+    return ensure_export(db, m, jobs, quarters, match_data(db, m), force=True)
+
+
+@router.get("/analyser/match/{match_id}/export/{path:path}")
+def match_export_file(match_id: int, path: str, request: Request, db: Session = Depends(get_db)):
+    """Lecture des fichiers du dossier de rapport (relecture dans le navigateur, liens relatifs conservés)."""
+    from fastapi.responses import FileResponse
+    import mimetypes
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    dest = export_dest(m)
+    if dest is None:
+        raise HTTPException(status_code=404, detail="Aucun dossier de rapport.")
+    target = (dest / path).resolve() if path else dest.resolve()
+    if dest.resolve() not in target.parents and target != dest.resolve():
+        raise HTTPException(status_code=400, detail="Chemin hors du dossier de rapport.")
+    if target.is_dir():
+        return {"dossier": str(target), "contenu": sorted(
+            [{"nom": p.name, "dossier": p.is_dir(), "taille": p.stat().st_size if p.is_file() else None}
+             for p in target.iterdir()], key=lambda x: (not x["dossier"], x["nom"]))}
+    if not target.exists():
+        raise HTTPException(status_code=404, detail="Fichier absent.")
+    mt = mimetypes.guess_type(target.name)[0] or ("text/markdown" if target.suffix == ".md" else "application/octet-stream")
+    if target.suffix in (".md", ".csv", ".json"):
+        mt += "; charset=utf-8"
+    return FileResponse(target, media_type=mt)
+
+
+@router.post("/analyser/match/{match_id}/controle/{dossier}")
+def match_write_control(match_id: int, dossier: str, request: Request, payload: dict, db: Session = Depends(get_db)):
+    """Verdict de la relecture d'un dossier (Q1…Q4, Match_complet) : controle_qualite.md, puis 00_LISEZ-MOI."""
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    if dossier not in ("Q1", "Q2", "Q3", "Q4", "Match_complet"):
+        raise HTTPException(status_code=400, detail="Dossier inconnu.")
+    dest = export_dest(m)
+    if dest is None:
+        raise HTTPException(status_code=404, detail="Aucun dossier de rapport.")
+    text = str(payload.get("texte") or "").strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Texte du contrôle vide.")
+    (dest / dossier).mkdir(parents=True, exist_ok=True)
+    (dest / dossier / "controle_qualite.md").write_text(text + "\n", encoding="utf-8")
+    jobs, quarters = _jobs_quarters(db, m)
+    return ensure_export(db, m, jobs, quarters, match_data(db, m))
+
+
+def _jobs_quarters(db, m):
+    ids = json.loads(m.job_ids_json or "[]")
+    jobs = [j for j in (db.get(Tracking3DJob, i) for i in ids) if j is not None]
+    from match_report import read_quarter
+    quarters = []
+    for i, job in enumerate(jobs):
+        resume, events = read_quarter(_dir(job) / "resultats") if job.status == "done" else (None, [])
+        quarters.append({"label": _quarter_label(job, i), "status": job.status, "progress": job.progress or 0,
+                         "message": job.message or "", "resume": resume, "events": events, "job_id": job.id,
+                         "duration_s": job.duration_s or 0.0})
+    return jobs, quarters
 
 
 @router.get("/analyser/match/{match_id}/rapport.html")
