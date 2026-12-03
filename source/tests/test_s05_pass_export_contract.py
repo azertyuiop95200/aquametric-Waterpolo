@@ -45,3 +45,19 @@ class S05PassExportContract(PassControlHTTPTests):
             self.assertIsNone(t["unattributed_receivers"])
             self.assertIsNone(t["attempts"])
         self.assertEqual(v["ball_control"]["intervals"], [])
+
+    def test_s05_legacy_unattributed_receiver(self):
+        # A completed pass without receiver evidence is not an observed zero.
+        from test_pass_control_http import action, payload
+        p = payload()
+        p.pop("ball_control")
+        p["actions"] = [action(1., "pass_complete")]
+        self.save(p)
+        v = self.assert_concordance()
+        t = v["pass_ledger"]["teams"]["for"]
+        self.assertEqual(t["completed"], 1)
+        self.assertEqual(t["unattributed_passers"], 0)
+        self.assertEqual(t["unattributed_receivers"], 1)
+        self.assertEqual(t["network"], [])
+        self.assertIsNone(v["ball_control"]["teams"]["for"]["control_video_seconds"])
+        self.assertIsNone(v["pass_ledger"]["teams"]["against"]["unattributed_receivers"])
