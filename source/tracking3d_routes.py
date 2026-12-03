@@ -3,7 +3,8 @@
 - « youtube » : lien d'une vidéo YouTube PUBLIQUE, lue directement par l'API Gemini
   (aucun téléchargement par AquaMetric) -> actions qualifiées (buts, tirs, passes, fautes,
   exclusions, numéros de bonnet proposés).
-- « tracking » : fichier vidéo d'une caméra fixe -> calibration du bassin -> positions en
+- « tracking » : fichier vidéo (caméra fixe ou mobile) -> calibration automatique du bassin (aucun
+  repère cliqué) -> positions en
   mètres, temps de présence, numéros lus, ballon 3D, vitesses.
 - « both » : les deux sources sur le même match, fusionnées sans double comptage
   (tracking3d/fusion.py) : alignement des chronologies, une action vue par les deux sources
@@ -59,8 +60,12 @@ CAP_COLORS = {
     "bleu_fonce": [[100, 80, 25, 130, 255, 140]],
     "noir": [[0, 0, 0, 179, 255, 55]],
     "vert": [[40, 80, 60, 76, 255, 255]],
+    "jaune": [[18, 80, 110, 35, 255, 255]],
 }
-COLOR_LABELS = {"blanc": "Blanc", "bleu": "Bleu", "bleu_fonce": "Bleu foncé", "noir": "Noir", "vert": "Vert"}
+COLOR_LABELS = {"blanc": "Blanc", "bleu": "Bleu", "bleu_fonce": "Bleu foncé", "noir": "Noir", "vert": "Vert", "jaune": "Jaune"}
+# Couleur du ballon : jaune (classique) ou rose/magenta (ballons récents).
+BALL_COLORS = {"jaune": [[18, 110, 120, 34, 255, 255]], "rose": [[145, 50, 90, 172, 255, 255]]}
+BALL_LABELS = {"jaune": "Jaune", "rose": "Rose / magenta"}
 
 # Tracking : une tâche à la fois (instance gratuite : 1 cœur, 512 Mo).
 EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tracking3d")
@@ -378,52 +383,9 @@ def tracking_calibrate_page(job_id: int, request: Request, db: Session = Depends
     job = _job(db, user, job_id)
     if job.mode == "youtube":
         return RedirectResponse(f"/tracking-3d/jobs/{job.id}", status_code=303)
-    calib = json.loads(job.calibration_json) if job.calibration_json else None
-    return _render(request, "tracking3d_calibrate.html", user=user, job=job, calib=calib,
-                   colors=COLOR_LABELS, max_segment=MAX_SEGMENT_S)
-
-
-class CalibPoint(BaseModel):
-    u: float
-    v: float
-    x: float
-    y: float
-
-
-class CalibPayload(BaseModel):
-    points: list[CalibPoint] = Field(min_length=4, max_length=40)
-    length: float = Field(25.0, ge=10, le=40)
-    width: float = Field(20.0, ge=8, le=30)
-
-
-@router.post("/tracking-3d/jobs/{job_id}/calibration")
-def tracking_calibration(job_id: int, payload: CalibPayload, request: Request, db: Session = Depends(_schema)):
-    user = _user(request, db)
-    job = _job(db, user, job_id)
-    if job.mode == "youtube":
-        raise HTTPException(status_code=409, detail="Pas de fichier vidéo à calibrer pour ce chemin.")
-    import numpy as np
-    from tracking3d.camera import calibrate_from_points
-    img = np.array([[p.u, p.v] for p in payload.points], float)
-    pool = np.array([[p.x, p.y] for p in payload.points], float)
-    try:
-        cam = calibrate_from_points(img, pool, (job.width, job.height))
-    except RuntimeError as e:
-        return JSONResponse({"ok": False, "error": str(e)}, status_code=422)
-    L, W = payload.length, payload.width
-    grid = [cam.project(np.array([[x, 0, 0], [x, W, 0]], float)).round(1).tolist()
-            for x in [0, 2, 5, 6, L / 2, L - 6, L - 5, L - 2, L]]
-    grid += [cam.project(np.array([[0, y, 0], [L, y, 0]], float)).round(1).tolist() for y in (0, W / 2, W)]
-    goals = [cam.project(np.array([[gx, W / 2 - 1.5, 0], [gx, W / 2 - 1.5, 0.9], [gx, W / 2 + 1.5, 0.9],
-                                   [gx, W / 2 + 1.5, 0]], float)).round(1).tolist() for gx in (0, L)]
-    job.calibration_json = json.dumps({"points": [p.model_dump() for p in payload.points], "length": L, "width": W,
-                                       "camera": cam.to_dict()})
-    if job.status in ("uploaded", "error", "calibrated", "done"):
-        job.status = "calibrated"
-    db.commit()
-    return {"ok": True, "reproj_error_px": round(cam.reproj_error_px, 2), "focal_px": round(float(cam.K[0, 0])),
-            "camera_height_m": round(float(cam.center[2]), 1), "camera_distance_m": round(float(-cam.center[1]), 1),
-            "grid": grid, "goals": goals}
+    # Page « Réglages » : aucune mesure manuelle, la calibration du bassin est calculée pendant l'analyse.
+    return _render(request, "tracking3d_calibrate.html", user=user, job=job,
+                   colors=COLOR_LABELS, ball_colors=BALL_LABELS, max_segment=MAX_SEGMENT_S)
 
 
 class StartPayload(BaseModel):
@@ -436,6 +398,11 @@ class StartPayload(BaseModel):
     team_a_defends_left: bool = True
     ocr: bool = True
     overlay: bool = True
+    ball_color: str = "jaune"
+    # Calibration toujours automatique (aucun repère cliqué, caméra fixe ou mobile) : seules les
+    # dimensions du bassin sont demandées.
+    pool_length: float = Field(25.0, ge=10, le=40)
+    pool_width: float = Field(20.0, ge=8, le=30)
     # option : enregistrer les statistiques des joueuses identifiées dans leurs fiches
     save_player_stats: bool | None = None     # None = garder le choix fait à la création
     match_date: str | None = Field(None, max_length=10, pattern=r"^(\d{4}-\d{2}-\d{2})?$")
@@ -447,14 +414,16 @@ def tracking_start(job_id: int, payload: StartPayload, request: Request, db: Ses
     job = _job(db, user, job_id)
     if job.mode == "youtube":
         raise HTTPException(status_code=409, detail="Ce chemin n'a pas de fichier vidéo à analyser.")
-    if not job.calibration_json:
-        raise HTTPException(status_code=409, detail="Calibrer le bassin avant de lancer l'analyse.")
     if job.status in ("queued", "running"):
         raise HTTPException(status_code=409, detail="Analyse déjà en cours.")
     if payload.team_a_color not in CAP_COLORS or payload.team_b_color not in CAP_COLORS:
         raise HTTPException(status_code=400, detail="Couleur de bonnet inconnue.")
     if payload.team_a_color == payload.team_b_color:
         raise HTTPException(status_code=400, detail="Les deux équipes doivent avoir des bonnets de couleurs différentes.")
+    if payload.ball_color not in BALL_COLORS:
+        raise HTTPException(status_code=400, detail="Couleur de ballon inconnue.")
+    if payload.ball_color == "jaune" and "jaune" in (payload.team_a_color, payload.team_b_color):
+        raise HTTPException(status_code=400, detail="Bonnets jaunes et ballon jaune se confondent : indiquer la vraie couleur du ballon.")
     start = min(payload.start_s, max(0.0, job.duration_s - 1))
     end = payload.end_s if payload.end_s and payload.end_s > start else job.duration_s
     end = min(end, job.duration_s or end, start + MAX_SEGMENT_S)
@@ -639,7 +608,6 @@ def _update(job_id, **fields):
 
 
 def _run_job(job_id: int):
-    from tracking3d.camera import Camera
     from tracking3d.config import ColorRange, Config, PoolConfig, TeamConfig
     from tracking3d.pipeline import run
 
@@ -648,7 +616,6 @@ def _run_job(job_id: int):
         job = db.get(Tracking3DJob, job_id)
         if not job:
             return
-        calib = json.loads(job.calibration_json)
         params = json.loads(job.params_json)
         d = _dir(job)
         video = _video_path(job)
@@ -657,12 +624,12 @@ def _run_job(job_id: int):
     _update(job_id, status="running", progress=1, message="Préparation")
     try:
         cfg = Config()
-        cfg.pool = PoolConfig(length=calib["length"], width=calib["width"])
+        cfg.pool = PoolConfig(length=float(params.get("pool_length", 25)), width=float(params.get("pool_width", 20)))
         cfg.team_a = TeamConfig(params["team_a_name"] or "Équipe A", "P", ColorRange(CAP_COLORS[params["team_a_color"]]),
                                 bool(params["team_a_defends_left"]))
         cfg.team_b = TeamConfig(params["team_b_name"] or "Équipe B", "D", ColorRange(CAP_COLORS[params["team_b_color"]]),
                                 not bool(params["team_a_defends_left"]))
-        cam = Camera.from_dict(calib["camera"])
+        cfg.ball = ColorRange(BALL_COLORS.get(params.get("ball_color", "jaune"), BALL_COLORS["jaune"]))
         last = {"p": -1}
 
         def progress(pct, msg):
@@ -670,8 +637,40 @@ def _run_job(job_id: int):
                 last["p"] = pct
                 _update(job_id, progress=min(99, pct), message=msg)
 
+        # Calibration 100 % automatique (caméra fixe, panoramique ou zoom) : une caméra par image, sans aucun
+        # repère cliqué (tracking3d/autocalib.py).
+        # Le résultat est gardé : relancer un autre segment de la même vidéo ne le recalcule pas.
+        from tracking3d.autocalib import AutoCalibError, PiecewiseTrack, auto_calibrate_long
+        track_file = d / "camera_track.json"
+        cam = None
+        if track_file.exists():
+            try:
+                saved = json.loads(track_file.read_text(encoding="utf-8"))
+                tr = PiecewiseTrack.from_dict(saved)
+                if saved.get("bassin") == [cfg.pool.length, cfg.pool.width] and \
+                        tr.times[0] <= params["start_s"] + 2 and tr.times[-1] >= params["end_s"] - 2:
+                    cam = tr
+            except (ValueError, KeyError):
+                cam = None
+        if cam is None:
+            try:
+                cam = auto_calibrate_long(video, params["start_s"], params["end_s"], cfg.pool.length,
+                                          cfg.pool.width, progress=lambda p, m: progress(int(p * 0.4), m))
+            except AutoCalibError as e:
+                raise RuntimeError(f"calibration automatique impossible : {e} Choisir un segment où les "
+                                   "lignes et les buts du bassin sont visibles (plan large), ou vérifier "
+                                   "les dimensions du bassin.") from None
+            saved = cam.to_dict()
+            saved["bassin"] = [cfg.pool.length, cfg.pool.width]
+            track_file.write_text(json.dumps(saved), encoding="utf-8")
+        inner = progress
+        progress = lambda p, m: inner(40 + int(p * 0.6), m)  # noqa: E731
+
+        # Logiciel local avec le module IA installé : détection réseau (YOLO) fusionnée avec la couleur.
+        yolo = os.getenv("AQUAMETRIC_YOLO_MODEL") or None
         run(video, cam, d / "resultats", cfg, start_s=params["start_s"], end_s=params["end_s"],
-            overlay=params.get("overlay", True), ocr=params.get("ocr", True), log=lambda *a: None, progress=progress)
+            overlay=params.get("overlay", True), ocr=params.get("ocr", True), yolo=yolo, log=lambda *a: None,
+            progress=progress)
         out = d / "resultats"
         raw = out / "video_annotee.mp4"
         if raw.exists():

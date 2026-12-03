@@ -18,11 +18,11 @@
   <section class="panel t3d-src">
     <h2>Tracking 3D <small class="muted">fichier vidéo</small></h2>
     {% if job.status == 'done' %}<p class="t3d-ok-line">Terminé.</p>
-    {% elif job.status == 'error' %}<p class="t3d-msg t3d-err">{{ job.message }}</p><a class="btn" href="/tracking-3d/jobs/{{ job.id }}/calibrate">Revoir la calibration et relancer</a>
+    {% elif job.status == 'error' %}<p class="t3d-msg t3d-err">{{ job.message }}</p><a class="btn" href="/tracking-3d/jobs/{{ job.id }}/calibrate">Revoir les réglages et relancer</a>
     {% elif job.status in ['queued', 'running'] %}
       <div class="t3d-progress"><div class="t3d-bar"><span id="t3d-bar" style="width:{{ job.progress }}%"></span></div><p id="t3d-pmsg" role="status" aria-live="polite">{{ job.message }}</p></div>
       <p class="muted t3d-note">Compter environ 2 à 4 minutes par minute de vidéo sur l'hébergement gratuit.</p>
-    {% else %}<p>Calibration à faire avant le tracking.</p><a class="btn primary" href="/tracking-3d/jobs/{{ job.id }}/calibrate">Calibrer et lancer</a>{% endif %}
+    {% else %}<p>Tracking pas encore lancé (calibration automatique).</p><a class="btn primary" href="/tracking-3d/jobs/{{ job.id }}/calibrate">Régler et lancer</a>{% endif %}
   </section>
   {% endif %}
   {% if has_gemini and gemini %}

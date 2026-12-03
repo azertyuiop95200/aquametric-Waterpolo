@@ -78,6 +78,18 @@ def web(tmp_path, monkeypatch):
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, autoflush=False, future=True)
     monkeypatch.setattr(tr, "UPLOAD_ROOT", tmp_path / "uploads")
+    # calibration automatique simulée (caméra de la vidéo synthétique) : aucune mesure manuelle
+    import numpy as np
+    import tracking3d.autocalib as ac
+    from scipy.spatial.transform import Rotation as Rot
+    from tracking3d.synthetic import look_at
+    cam = look_at([12.5, -13.0, 9.0], [12.5, 9.5, 0.0], 615, (960, 540))
+
+    def fake_auto(video, start_s=0.0, end_s=None, length=25.0, width=20.0, progress=None, **kw):
+        rv = Rot.from_matrix(cam.R).as_rotvec()
+        return ac.CameraTrack(np.array([start_s, end_s or 60.0]), np.array([rv, rv]), np.array([615.0, 615.0]),
+                              np.asarray(cam.center, float), (960, 540), {"methode": "automatique (test)"})
+    monkeypatch.setattr(ac, "auto_calibrate_long", fake_auto)
     monkeypatch.setattr(tr, "SESSION_FACTORY", factory)
     monkeypatch.setattr(tr, "RUN_SYNC", True)
     app = FastAPI()
@@ -126,10 +138,6 @@ def _analyse(client, tr, tmp_path, save=False, date=None):
     r = client.post("/tracking-3d/new", data=data,
                     files={"video": ("q1.mp4", (synth / "video.mp4").read_bytes(), "video/mp4")}, follow_redirects=False)
     job_id = int(r.headers["location"].split("/")[3])
-    pts = json.loads((synth / "calib_points.json").read_text())
-    body = {"points": [{"u": u, "v": v, "x": x, "y": y} for (u, v), (x, y) in zip(pts["image_points"], pts["pool_points"])],
-            "length": 25, "width": 20}
-    assert client.post(f"/tracking-3d/jobs/{job_id}/calibration", json=body).json()["ok"]
     payload = {"start_s": 0, "end_s": 6, "ocr": False, "overlay": False, "team_a_name": "Blancs", "team_b_name": "Bleus"}
     assert client.post(f"/tracking-3d/jobs/{job_id}/start", json=payload).status_code == 200
     assert client.get(f"/tracking-3d/jobs/{job_id}/status").json()["status"] == "done"
