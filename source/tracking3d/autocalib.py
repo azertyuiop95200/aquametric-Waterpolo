@@ -654,19 +654,38 @@ def auto_calibrate_long(video, start_s=0.0, end_s=None, length=25.0, width=20.0,
             e = end_s
         bounds.append([t, e])
         t = e
-    results = []                       # (a, b, CameraTrack | AutoCalibError)
-    for a, b in bounds:
+    # R27 : les fenêtres sont indépendantes -> calculées en parallèle (chaque fil lit sa propre
+    # portion de vidéo ; OpenCV et l'algèbre linéaire libèrent le verrou Python).
+    import os
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    workers = int(os.getenv("AQUAMETRIC_CALIB_WORKERS", "0") or 0) or min(3, max(1, (os.cpu_count() or 2) // 2))
+    done = {i: 0.0 for i in range(len(bounds))}
+    lock = threading.Lock()
+
+    def one(i, a, b):
         a0, b0 = max(start_s, a - overlap_s), min(end_s, b + overlap_s)
 
-        def sub(p, m, a=a, b=b):
-            if progress:
-                progress(int(95 * ((a - start_s) + (p / 100) * (b - a)) / total), f"[{a:.0f}-{b:.0f} s] {m}")
+        def sub(p, m):
+            if not progress:
+                return
+            with lock:
+                done[i] = p / 100
+                pct = 95 * sum(done[j] * (bounds[j][1] - bounds[j][0]) for j in done) / total
+                progress(int(pct), f"[{a:.0f}-{b:.0f} s] {m}")
         try:
-            results.append((a, b, auto_calibrate(video, a0, b0, length, width, progress=sub, log=log, **kw)))
+            tr = auto_calibrate(video, a0, b0, length, width, progress=sub, log=log, **kw)
             log(f"fenêtre {a:.0f}-{b:.0f} s : calibrée")
+            return (a, b, tr)
         except AutoCalibError as e:
             log(f"fenêtre {a:.0f}-{b:.0f} s : {e}")
-            results.append((a, b, e))
+            return (a, b, e)
+
+    if workers > 1 and len(bounds) > 1:
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="t3d-calib") as pool:
+            results = list(pool.map(lambda x: one(*x), [(i, a, b) for i, (a, b) in enumerate(bounds)]))
+    else:
+        results = [one(i, a, b) for i, (a, b) in enumerate(bounds)]   # (a, b, CameraTrack | AutoCalibError)
     ok = [r for r in results if isinstance(r[2], CameraTrack)]
     if not ok:
         first = results[0][2]

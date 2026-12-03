@@ -687,6 +687,12 @@ def _run_job_inner(job_id: int):
         _update(job_id, status="done", progress=100, message="Analyse terminée", summary_json=json.dumps(brief))
     except Exception as e:  # noqa: BLE001 - message affiché au propriétaire
         _update(job_id, status="error", message=f"Échec de l'analyse : {e}")
+        # Trace complète gardée dans le dossier de l'analyse (diagnostic d'une panne).
+        try:
+            import traceback
+            (d / "erreur.txt").write_text(traceback.format_exc(), encoding="utf-8")
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def _transcode_for_web(src: Path, dst: Path):

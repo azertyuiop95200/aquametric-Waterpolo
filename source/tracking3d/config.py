@@ -45,7 +45,7 @@ class Config:
     team_b: TeamConfig = field(default_factory=lambda: TeamConfig(
         "Bleus", "D", ColorRange([[100, 120, 60, 128, 255, 255]]), False))
     goalkeeper_cap: ColorRange = field(default_factory=lambda: ColorRange(
-        [[0, 120, 90, 8, 255, 255], [170, 120, 90, 179, 255, 255]]))
+        [[0, 140, 90, 6, 255, 255], [166, 130, 90, 179, 255, 255]]))
     ball: ColorRange = field(default_factory=lambda: ColorRange([[18, 110, 120, 34, 255, 255]]))
 
     cap_radius_m: float = 0.11    # rayon apparent d'un bonnet (tête)
@@ -73,6 +73,18 @@ class Config:
 
     # caméra
     track_camera_motion: bool = False
+
+    # vitesse (R27) : cadence d'analyse et parallélisme. 30 images/s suffisent au suivi (nage
+    # <= 2,6 m/s : < 9 cm entre deux images) et aux vols de ballon (4 images = 0,13 s).
+    analysis_fps: float = 30.0      # 0 = toutes les images de la vidéo
+    detect_workers: int = 0         # 0 = automatique (cœurs du processeur - 1, max 8)
+    ocr_workers: int = 0            # 0 = automatique (moitié des cœurs, max 4)
+    ocr_every_s: float = 0.5        # R28 : lecture du numéro toutes les 0,5 s par piste tant qu'il n'est pas confirmé
+    ocr_backoff_after: int = 40     # après 40 essais (20 s) sans numéro confirmé…
+    ocr_backoff_every_s: float = 2.0    # … un essai toutes les 2 s seulement (bonnet lointain, illisible)
+    ocr_settled_reads: int = 4      # numéro confirmé = 4 dernières lectures identiques
+    ocr_max_per_frame: int = 4      # au plus 4 lectures (processus Tesseract) par image analysée
+    warmup_samples: int = 16        # images réparties pour repérer les objets jaunes fixes
 
     def save(self, path):
         Path(path).write_text(json.dumps(asdict(self), indent=2, ensure_ascii=False), encoding="utf-8")
