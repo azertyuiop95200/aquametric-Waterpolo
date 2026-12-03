@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AquaMetric · {{ match.title }}</title>
+{% if data.pending %}<meta http-equiv="refresh" content="30">{% endif %}
+<style>
+  :root { --bg:#f4f7fa; --card:#fff; --ink:#14212e; --muted:#5b6b7a; --accent:#0a6ebd; --line:#dde5ec; --warn:#8a5a00; --err:#b3261e; --ok:#1b5e20; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:#0b2a44; color:#fff; padding:14px 24px; display:flex; align-items:center; gap:24px; }
+  header b { font-size:18px; }
+  header a { color:#cfe3f5; text-decoration:none; font-size:14px; margin-right:16px; }
+  main { max-width:1080px; margin:28px auto; padding:0 20px; }
+  h1 { font-size:26px; margin:0 0 6px; }
+  .sub { color:var(--muted); margin:0 0 22px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px 22px; margin-bottom:18px; }
+  h2 { font-size:18px; margin:0 0 12px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; font-variant-numeric:tabular-nums; }
+  td, th { text-align:left; padding:7px 6px; border-top:1px solid var(--line); }
+  th { color:var(--muted); font-weight:600; border-top:0; }
+  td.n, th.n { text-align:right; }
+  .teams { display:grid; grid-template-columns:repeat(2,1fr); gap:16px; }
+  .team { border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .team h3 { margin:0 0 8px; font-size:16px; }
+  .kpi { display:flex; justify-content:space-between; padding:4px 0; font-size:14px; }
+  .kpi b { font-size:16px; }
+  .bar { height:10px; border-radius:5px; background:#e8eef4; overflow:hidden; margin:10px 0 2px; display:flex; }
+  .bar span { display:block; height:100%; }
+  .s-done { color:var(--ok); font-weight:600; } .s-error { color:var(--err); font-weight:600; } .s-run { color:var(--accent); font-weight:600; }
+  .warn { background:#fff7e0; border:1px solid #f0d78c; color:var(--warn); padding:10px 14px; border-radius:8px; margin:0 0 8px; font-size:14px; }
+  .muted { color:var(--muted); font-size:13px; }
+  a { color:var(--accent); }
+  @media (max-width:720px){ .teams{grid-template-columns:1fr;} }
+</style>
+</head>
+<body>
+<header><b>AquaMetric</b><a href="/analyser">← Analyser un match</a><a href="/analyser/match/{{ match.id }}/donnees.json">Données (JSON)</a></header>
+<main>
+  <h1>{{ match.title }}</h1>
+  <p class="sub">
+    Rapport du match entier · {{ data.analysed_min }} min de jeu filmé mesurées
+    {% if not data.complete %} · {{ data.done }}/{{ data.total }} fichiers intégrés{% if data.pending %}, calcul en cours (page mise à jour toutes les 30 s){% endif %}{% endif %}
+  </p>
+
+  {% if data.warnings or data.colors.warnings %}
+  <div class="card">
+    <h2>À vérifier</h2>
+    {% for w in data.colors.warnings or [] %}<div class="warn">{{ w }}</div>{% endfor %}
+    {% for w in data.warnings %}<div class="warn">{{ w }}</div>{% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <h2>Équipes</h2>
+    {% set t0 = data.teams[0] %}{% set t1 = data.teams[1] %}
+    {% if t0.possession_pct is not none %}
+    <div class="bar" role="img" aria-label="Possession {{ t0.nom }} {{ t0.possession_pct }} %, {{ t1.nom }} {{ t1.possession_pct }} %">
+      <span style="width:{{ t0.possession_pct }}%;background:#0a6ebd"></span><span style="width:{{ t1.possession_pct }}%;background:#d98b00"></span>
+    </div>
+    <p class="muted">Possession mesurée (temps où une joueuse identifiée tient le ballon)</p>
+    {% endif %}
+    <div class="teams">
+      {% for t in data.teams %}
+      <div class="team">
+        <h3>{{ t.nom }}</h3>
+        <div class="kpi"><span>Possession</span><b>{{ t.possession_pct if t.possession_pct is not none else '—' }}{% if t.possession_pct is not none %} %{% endif %}</b></div>
+        <div class="kpi"><span>Passes réussies</span><b>{{ t.passes }}</b></div>
+        <div class="kpi"><span>Tirs</span><b>{{ t.tirs }}</b></div>
+        <div class="kpi"><span>Pertes de balle / interceptions subies</span><b>{{ t.pertes }}</b></div>
+        <div class="kpi"><span>Distance nagée (toutes pistes)</span><b>{{ '{:,}'.format(t.distance_m).replace(',', ' ') }} m</b></div>
+        <div class="kpi"><span>Pistes suivies / avec numéro lu</span><b>{{ t.pistes }} / {{ t.identifiees }}</b></div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Joueuses identifiées par leur numéro</h2>
+    {% if data.players %}
+    <table>
+      <tr><th>Équipe</th><th class="n">N°</th><th class="n">Présence</th><th class="n">Distance</th><th class="n">m / min</th><th class="n">Vitesse max</th><th class="n">Sprints</th><th class="n">Possession</th></tr>
+      {% for p in data.players %}
+      <tr><td>{{ p.equipe }}</td><td class="n"><b>{{ p.numero }}</b></td>
+        <td class="n">{{ p.presence_min }} min</td><td class="n">{{ p.distance_m }} m</td>
+        <td class="n">{{ p.distance_par_min if p.distance_par_min is not none else '—' }}</td>
+        <td class="n">{{ '%.1f'|format(p.vitesse_max_ms) }} m/s</td><td class="n">{{ p.sprints }}</td><td class="n">{{ p.possession_s }} s</td></tr>
+      {% endfor %}
+    </table>
+    {% else %}
+    <p class="muted">Aucun numéro de bonnet lu pour l'instant. Une joueuse n'est suivie sur tout le match que si son numéro est lu : sans numéro, rien ne garantit que la piste « P?3 » d'un fichier soit la même joueuse dans le suivant.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Chronologie du match</h2>
+    {% if data.timeline %}
+    <table>
+      <tr><th class="n">Temps</th><th>Action</th><th>Équipe</th><th>De</th><th>Vers</th><th class="n">Vitesse</th></tr>
+      {% for e in data.timeline %}
+      <tr><td class="n">{{ (e.t_match_s // 60)|int }}:{{ '%02d'|format((e.t_match_s % 60)|int) }}</td>
+        <td>{{ {'passe':'Passe','tir':'Tir','perte/interception':'Perte / interception'}.get(e.type, e.type) }}</td>
+        <td>{{ e.equipe }}</td><td>{{ e.de }}</td><td>{{ e.vers }}</td><td class="n">{{ (e.vitesse_kmh ~ ' km/h') if e.vitesse_kmh else '' }}</td></tr>
+      {% endfor %}
+    </table>
+    <p class="muted">Temps de jeu filmé, mis bout à bout sur tout le match (les arrêts entre les fichiers ne sont pas comptés).</p>
+    {% else %}<p class="muted">Pas encore d'action mesurée.</p>{% endif %}
+  </div>
+
+  {% if not data.complete or data.warnings %}
+  <div class="card">
+    <h2>Avancement de l'analyse</h2>
+    <table>
+      <tr><th>Fichier</th><th>État</th><th>Calibration</th></tr>
+      {% for q in data.quarters %}
+      <tr><td>{{ q.label }}</td>
+        <td>{% if q.ok %}<span class="s-done">Intégré au match</span>{% elif q.status == 'error' %}<span class="s-error">Échec</span>{% elif q.status == 'running' %}<span class="s-run">En cours · {{ q.progress }} %</span>{% else %}En attente{% endif %}</td>
+        <td>{% if q.ok %}{{ q.calibration or 'automatique' }}{% if q.erreur_m %} (± {{ '%.1f'|format(q.erreur_m) }} m){% endif %}{% else %}<span class="muted">{{ q.message[:110] }}</span>{% endif %} · <a href="/tracking-3d/jobs/{{ q.job_id }}">détail</a></td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <h2>Réglages utilisés (automatiques)</h2>
+    <p class="muted">
+      Bonnets : {{ color_labels.get(data.colors.team_a_color, data.colors.team_a_color) }} ({{ match.team_a_name }}) et
+      {{ color_labels.get(data.colors.team_b_color, data.colors.team_b_color) }} ({{ match.team_b_name }})
+      · ballon : {{ ball_labels.get(data.colors.ball_color, data.colors.ball_color) }}
+      · confiance de la reconnaissance des couleurs : {{ data.colors.confidence or '—' }}
+      · bassin 25 × 20 m · calibration automatique, aucune mesure manuelle.
+    </p>
+  </div>
+</main>
+</body>
+</html>

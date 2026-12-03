@@ -1,0 +1,150 @@
+"""Logiciel local : match complet en un clic (couleurs devinées, file automatique, rapport du match)."""
+import json
+
+import pytest
+
+from match_report import consolidate
+
+CAP = {"blanc": [[0, 0, 185, 179, 60, 255]], "bleu": [[100, 120, 60, 128, 255, 255]],
+       "bleu_fonce": [[100, 80, 25, 130, 255, 140]], "noir": [[0, 0, 0, 179, 255, 55]],
+       "vert": [[40, 80, 60, 76, 255, 255]], "jaune": [[18, 80, 110, 35, 255, 255]]}
+BALL = {"jaune": [[18, 110, 120, 34, 255, 255]], "rose": [[145, 50, 90, 172, 255, 255]]}
+
+
+def _resume(dur, poss_a, poss_b, players):
+    return {"duree_s": dur, "ballon_detecte_pct": 80.0, "calibration": {"methode": "automatique", "erreur_m_approx": 0.4},
+            "possession_equipes": {"Jaunes": {"temps_s": poss_a}, "Bleus": {"temps_s": poss_b}}, "joueuses": players}
+
+
+def _p(team, num, pres, dist, vmax=1.8, sprints=1, poss=2.0):
+    return {"equipe": team, "numero": num, "temps_presence_s": pres, "distance_m": dist, "vitesse_max_ms": vmax,
+            "nb_sprints_>2ms": sprints, "temps_possession_s": poss}
+
+
+def test_consolidate_sums_quarters_and_never_merges_unnumbered_tracks():
+    q1 = {"label": "Q1", "status": "done", "duration_s": 480, "resume": _resume(480, 100, 60, [
+        _p("Jaunes", 7, 400, 500), _p("Jaunes", None, 300, 350), _p("Bleus", 4, 420, 520, vmax=2.4)]),
+        "events": [{"type": "passe", "equipe": "A"}, {"type": "tir", "equipe": "A"}, {"type": "passe", "equipe": "B"},
+                   {"type": "perte/interception", "equipe": "B"}]}
+    q2 = {"label": "Q2", "status": "done", "resume": _resume(470, 50, 90, [
+        _p("Jaunes", 7, 380, 450, vmax=2.1, sprints=2), _p("Jaunes", None, 200, 220)]),
+        "events": [{"type": "tir", "equipe": "B", "t_debut_s": "12.5", "de": "D4"}], "duration_s": 470}
+    q3 = {"label": "Q3", "status": "error", "message": "calibration automatique impossible", "resume": None, "events": []}
+    q4 = {"label": "Q4", "status": "running", "progress": 40, "resume": None, "events": []}
+    d = consolidate([q1, q2, q3, q4], {"A": "Jaunes", "B": "Bleus"})
+    a, b = d["teams"]
+    assert (a["passes"], a["tirs"], a["pertes"]) == (1, 1, 0) and (b["passes"], b["tirs"], b["pertes"]) == (1, 1, 1)
+    assert a["possession_s"] == 150 and b["possession_s"] == 150 and a["possession_pct"] == 50.0
+    assert a["distance_m"] == 500 + 350 + 450 + 220 and a["pistes"] == 4 and a["identifiees"] == 2
+    n7 = next(p for p in d["players"] if p["numero"] == 7)
+    assert n7["quarts"] == ["Q1", "Q2"] and n7["distance_m"] == 950 and n7["vitesse_max_ms"] == 2.1 and n7["sprints"] == 3
+    assert n7["presence_min"] == round(780 / 60, 1) and n7["distance_par_min"] == round(950 / 13, 1)
+    assert len(d["players"]) == 2                      # pistes sans numéro jamais cumulées
+    assert d["done"] == 2 and d["total"] == 4 and d["pending"] == ["Q4"] and not d["complete"]
+    assert any("Q3" in w and "échec" in w for w in d["warnings"])
+    assert d["quarters"][2]["ok"] is False and d["quarters"][0]["tirs"] == 1
+    # une seule chronologie pour tout le match : le tir du 2e fichier tombe après les 480 s du 1er
+    tir_b = [e for e in d["timeline"] if e["equipe"] == "Bleus" and e["type"] == "tir"]
+    assert tir_b and tir_b[0]["t_match_s"] == 492.5 and tir_b[0]["partie"] == "Q2"
+    assert [e["t_match_s"] for e in d["timeline"]] == sorted(e["t_match_s"] for e in d["timeline"])
+
+
+def test_autocolors_finds_synthetic_caps_and_ball(tmp_path):
+    from tests.test_tracking3d_v1 import _synth
+    from tracking3d.autocolors import choose, infer_colors
+    out = _synth(tmp_path, seconds=4)
+    r = infer_colors(out / "video.mp4", CAP, BALL)
+    assert {r["team_a_color"], r["team_b_color"]} == {"blanc", "bleu"}
+    assert r["ball_color"] == "jaune" and r["confidence"] in ("bonne", "moyenne")
+    # deux bleus voisins ne sont jamais choisis ensemble ; bonnets jaunes -> ballon d'une autre couleur
+    c = choose({"bleu": 50, "bleu_fonce": 45, "jaune": 30, "blanc": 0, "noir": 0, "vert": 0}, {"jaune": 40, "rose": 5})
+    assert {c["team_a_color"], c["team_b_color"]} == {"bleu", "jaune"} and c["ball_color"] == "rose"
+
+
+@pytest.fixture
+def local_web(tmp_path, monkeypatch):
+    pytest.importorskip("fastapi")
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session, sessionmaker
+    from sqlalchemy.pool import StaticPool
+    from starlette.middleware.sessions import SessionMiddleware
+    from db import Base, get_db
+    import local_start_routes as ls
+    import tracking3d_routes as tr
+
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, future=True)
+    monkeypatch.setattr(tr, "UPLOAD_ROOT", tmp_path / "uploads")
+    monkeypatch.setattr(tr, "SESSION_FACTORY", factory)
+    monkeypatch.setattr(tr, "RUN_SYNC", False)
+    started = []
+    monkeypatch.setattr(tr.EXECUTOR, "submit", lambda fn, job_id: started.append(job_id))
+    app = FastAPI()
+    app.add_middleware(SessionMiddleware, secret_key="test-only")
+    app.include_router(ls.router)
+    app.include_router(tr.router)
+
+    def database():
+        with Session(engine) as db:
+            yield db
+    app.dependency_overrides[get_db] = database
+    return TestClient(app), factory, started
+
+
+def test_one_click_match_queues_quarters_with_detected_colors_and_builds_report(local_web, tmp_path):
+    from tests.test_tracking3d_v1 import _synth
+    import tracking3d_routes as tr
+    client, factory, started = local_web
+    out = _synth(tmp_path, seconds=3)
+    vids = []
+    for q in ("Q1", "Q2"):
+        p = tmp_path / "match" / f"GWP CNM {q}.mp4"
+        p.parent.mkdir(exist_ok=True)
+        p.write_bytes((out / "video.mp4").read_bytes())
+        vids.append(str(p))
+    r = client.post("/analyser/local", data={"video_path": vids}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/analyser/match/")
+    mid = int(r.headers["location"].rsplit("/", 1)[1])
+    assert len(started) == 2                           # mis en file sans écran de réglages
+    with factory() as db:
+        jobs = [db.get(tr.Tracking3DJob, i) for i in started]
+        params = [json.loads(j.params_json) for j in jobs]
+    assert all({p["team_a_color"], p["team_b_color"]} == {"blanc", "bleu"} for p in params)
+    assert all(p["ball_color"] == "jaune" and p["pool_length"] == 25 for p in params)
+    assert {jobs[0].team_a_name, jobs[0].team_b_name} == {"Bonnets blancs", "Bonnets bleus"}
+
+    # Q1 terminé (résultats d'une vraie analyse synthétique), Q2 en échec
+    res = tr._dir(jobs[0]) / "resultats"
+    res.mkdir(parents=True, exist_ok=True)
+    resume = {"duree_s": 3.0, "ballon_detecte_pct": 90.0, "calibration": {"methode": "automatique"},
+              "possession_equipes": {jobs[0].team_a_name: {"temps_s": 1.0}}, "joueuses": [
+                  {"equipe": jobs[0].team_a_name, "numero": 5, "temps_presence_s": 3.0, "distance_m": 4.0,
+                   "vitesse_max_ms": 1.5, "nb_sprints_>2ms": 0, "temps_possession_s": 1.0}]}
+    (res / "resume.json").write_text(json.dumps(resume), encoding="utf-8")
+    (res / "evenements.csv").write_text("type;equipe\npasse;A\n", encoding="utf-8")
+    with factory() as db:
+        a = db.get(tr.Tracking3DJob, jobs[0].id); a.status = "done"
+        b = db.get(tr.Tracking3DJob, jobs[1].id); b.status, b.message = "error", "calibration automatique impossible"
+        db.commit()
+    page = client.get(f"/analyser/match/{mid}")
+    assert page.status_code == 200 and "Q1" in page.text and "Q2" in page.text and "Échec" in page.text
+    data = client.get(f"/analyser/match/{mid}/donnees.json").json()
+    assert data["done"] == 1 and data["teams"][0]["passes"] == 1 and data["players"][0]["numero"] == 5
+    assert client.get("/analyser").status_code == 200 and "Rapport du match" in client.get("/analyser").text
+
+
+def test_existing_analyses_can_be_grouped_into_one_match(local_web, tmp_path):
+    from tests.test_tracking3d_v1 import _synth
+    client, factory, started = local_web
+    out = _synth(tmp_path, seconds=3)
+    p = tmp_path / "m" / "Q3.mp4"
+    p.parent.mkdir()
+    p.write_bytes((out / "video.mp4").read_bytes())
+    client.post("/analyser/local", data={"video_path": [str(p)]}, follow_redirects=False)
+    r = client.post("/analyser/match/regrouper", data={"job_id": started}, follow_redirects=False)
+    assert r.status_code == 303
+    data = client.get(r.headers["location"] + "/donnees.json").json()
+    assert data["total"] == 1 and data["quarters"][0]["label"] == "Q3" and data["colors"]["team_a_color"] in CAP
