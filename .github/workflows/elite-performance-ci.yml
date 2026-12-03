@@ -31,7 +31,7 @@ jobs:
           SECRET_KEY: ci-only-secret
         run: |
           pip install -r requirements.txt
-          python -m pytest -q tests/test_youtube_direct_video_actions_2026.py tests/test_video_action_analysis.py tests/test_live_automatic_stats_2026_11.py tests/test_guest_full_policy.py tests/test_auto_consistency_r20.py tests/test_auto_derived_r21.py tests/test_r25_logic.py tests/test_report_logic_r19.py tests/test_frame_vision_r22.py tests/test_elite_performance.py tests/test_elite_extended_metrics.py tests/test_tracking3d_v1.py tests/test_tracking3d_fusion.py
+          python -m pytest -q tests/test_youtube_direct_video_actions_2026.py tests/test_video_action_analysis.py tests/test_live_automatic_stats_2026_11.py tests/test_guest_full_policy.py tests/test_auto_consistency_r20.py tests/test_auto_derived_r21.py tests/test_r25_logic.py tests/test_tracking3d_goal_mask_r27.py tests/test_report_logic_r19.py tests/test_frame_vision_r22.py tests/test_elite_performance.py tests/test_elite_extended_metrics.py tests/test_tracking3d_v1.py tests/test_tracking3d_fusion.py
           python -c "import main; from fastapi.testclient import TestClient; c=TestClient(main.app); r1=c.get('/tracking-3d'); r2=c.get('/tracking-3d/demo'); assert r1.status_code==200 and r2.status_code==200 and 'demo_scene3d' in r2.text, (r1.status_code, r2.status_code); print('tracking pages OK')"
       - name: Official FFN results, standings, scorers and season view
         working-directory: source
