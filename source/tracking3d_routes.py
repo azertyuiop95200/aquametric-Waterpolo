@@ -430,6 +430,9 @@ class StartPayload(BaseModel):
     team_a_defends_left: bool = True
     ocr: bool = True
     overlay: bool = True
+    # option : enregistrer les statistiques des joueuses identifiées dans leurs fiches
+    save_player_stats: bool = False
+    match_date: str | None = Field(None, max_length=10, pattern=r"^(\d{4}-\d{2}-\d{2})?$")
 
 
 @router.post("/tracking-3d/jobs/{job_id}/start")
@@ -534,7 +537,22 @@ def tracking_result(job_id: int, request: Request, db: Session = Depends(_schema
     if fusion and fusion["events"]:
         files["actions_fusionnees.csv"] = f"/tracking-3d/jobs/{job.id}/fusion.csv"
         files["actions_fusionnees.json"] = f"/tracking-3d/jobs/{job.id}/fusion.json"
+    saved_players = []
+    if tracking_done:
+        try:
+            from player_video_stats import PlayerVideoMatchStat, ensure_schema
+            from models import PlayerIntelligenceProfile
+            ensure_schema(db.get_bind())
+            for st in db.scalars(select(PlayerVideoMatchStat).where(PlayerVideoMatchStat.job_id == job.id,
+                                                                     PlayerVideoMatchStat.owner_id == user.id)).all():
+                prof = db.get(PlayerIntelligenceProfile, st.profile_id)
+                saved_players.append({"name": prof.canonical_name if prof else "?", "profile_id": st.profile_id,
+                                      "cap": st.cap_number, "team": st.team_name, "label": st.player_label,
+                                      "match": st.match_label, "source": st.identity_source})
+        except Exception:  # pragma: no cover
+            saved_players = []
     return _render(request, "tracking3d_result.html", user=user, job=job, demo=False, summary=summary,
+                   saved_players=saved_players, saved_now=request.query_params.get("enregistrees"),
                    fusion=fusion, gemini=gemini, has_tracking=job.mode != "youtube", has_gemini=run is not None,
                    tracking_done=tracking_done,
                    scene_url=base + "scene3d.json" if tracking_done and (out / "scene3d.json").exists() else None,
@@ -654,6 +672,16 @@ def _run_job(job_id: int):
         _update(job_id, status="done", progress=100, message="Analyse terminée", summary_json=json.dumps(brief))
     except Exception as e:  # noqa: BLE001 - message affiché au propriétaire
         _update(job_id, status="error", message=f"Échec de l'analyse : {e}")
+        return
+    if params.get("save_player_stats"):
+        try:
+            from player_video_stats import auto_save
+            res = auto_save(job_id, SESSION_FACTORY) or {}
+            n = res.get("saved", 0)
+            _update(job_id, message=f"Analyse terminée · {n} fiche{'s' if n > 1 else ''} joueuse{'s' if n > 1 else ''} enregistrée{'s' if n > 1 else ''} automatiquement"
+                    + ("" if n else " (aucune identité sûre : valider à la main)"))
+        except Exception as e:  # noqa: BLE001 - l'analyse reste valable
+            _update(job_id, message=f"Analyse terminée · enregistrement des fiches joueuses à faire à la main ({e})")
 
 
 def _transcode_for_web(src: Path, dst: Path):

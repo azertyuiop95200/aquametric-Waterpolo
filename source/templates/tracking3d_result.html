@@ -126,6 +126,21 @@
 </section>
 {% endif %}
 
+{% if not demo and tracking_done %}
+<section class="panel" id="joueuses-profils">
+  <div class="section-head"><div><span class="eyebrow">FICHES JOUEUSES · OPTION</span><h2>Enregistrer les statistiques au nom des joueuses</h2>
+    <p class="muted">Chaque bonnet identifié est relié à son nom grâce à la feuille de match FFN, à l'effectif FFN ou à l'effectif du club, puis ses mesures sont ajoutées à sa fiche (moyennes par match, détail match par match, cartographies). Rien n'est enregistré sans ton accord.</p></div>
+    <a class="btn primary" href="/tracking-3d/jobs/{{ job.id }}/joueuses">{% if saved_players %}Modifier les identités{% else %}Relier les bonnets aux joueuses{% endif %}</a></div>
+  {% if saved_now is not none %}<p class="t3d-ok-line">{{ saved_now }} fiche(s) enregistrée(s).</p>{% endif %}
+  {% if saved_players %}
+  <div class="t3d-scroll"><table class="t3d-table"><thead><tr><th>Joueuse</th><th>Bonnet</th><th>Équipe</th><th>Piste</th><th>Match</th><th>Identité</th></tr></thead><tbody>
+  {% for p in saved_players %}<tr><td><a href="/profiles/players/{{ p.profile_id }}">{{ p.name }}</a></td><td>{{ p.cap or '—' }}</td><td>{{ p.team }}</td><td>{{ p.label }}</td><td>{{ p.match }}</td><td><small>{{ p.source }}</small></td></tr>{% endfor %}
+  </tbody></table></div>
+  <p class="muted t3d-note">Toutes les données collectées : <a href="/stats/joueuses">moyennes par joueuse et par équipe</a>.</p>
+  {% endif %}
+</section>
+{% endif %}
+
 {% if heatmap_url %}
 <section class="panel"><div class="section-head"><div><span class="eyebrow">ZONES</span><h2>Cartes de chaleur</h2></div></div>
   <img class="t3d-heat" src="{{ heatmap_url }}" alt="Cartes de chaleur par joueuse"></section>

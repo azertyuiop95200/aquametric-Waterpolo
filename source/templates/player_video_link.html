@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% block content %}
+<link rel="stylesheet" href="/static/tracking3d.css?v=3">
+<section class="page-head">
+  <div>
+    <span class="eyebrow">FICHES JOUEUSES · {{ job.title|upper }}</span>
+    <h1>Relier les bonnets aux joueuses</h1>
+    <p>On retrouve le match dans le calendrier officiel, puis on associe chaque bonnet suivi à un nom de la feuille de match FFN, de l'effectif FFN ou de l'effectif du club. Coche les lignes à enregistrer : seules les mesures de cette analyse sont ajoutées, et relancer l'enregistrement remplace les lignes de cette analyse (aucun doublon).</p>
+  </div>
+  <a class="btn" href="/tracking-3d/jobs/{{ job.id }}">← Rapport</a>
+</section>
+
+<section class="panel">
+  <div class="section-head"><div><span class="eyebrow">1 · LE MATCH</span><h2>Calendrier officiel</h2></div></div>
+  <form method="get" class="t3d-row t3d-offform">
+    <label>Date du match <input type="date" name="date" value="{{ date }}"></label>
+    <button class="btn" type="submit">Chercher</button>
+  </form>
+  {% if candidates %}
+  <ul class="pvs-fixtures">
+    {% for f in candidates %}
+    <li><a class="{% if chosen and chosen.external_key == f.external_key %}on{% endif %}" href="?date={{ date }}&fixture={{ f.external_key|urlencode }}">
+      <b>{{ f.start_text[:10] if f.start_text else '' }}</b> {{ f.home_team }} {% if f.home_score is not none %}{{ f.home_score }}–{{ f.away_score }}{% else %}–{% endif %} {{ f.away_team }} <small>{{ f.competition }} {{ f.season }}</small></a></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">Aucun match officiel trouvé entre « {{ names.A }} » et « {{ names.B }} »{% if date %} autour du {{ date }}{% endif %}. Les noms d'équipes doivent correspondre à ceux de la FFN ; sinon les noms viendront de l'effectif, ou à saisir à la main.</p>
+  {% endif %}
+  {% if chosen %}<p class="t3d-ok-line">Match retenu : {{ chosen.home_team }} – {{ chosen.away_team }} ({{ chosen.start_text[:10] if chosen.start_text else '' }}).</p>{% endif %}
+</section>
+
+<form method="post" class="panel" action="/tracking-3d/jobs/{{ job.id }}/joueuses">
+  <input type="hidden" name="fixture" value="{{ chosen.external_key if chosen else '' }}">
+  <input type="hidden" name="date" value="{{ date }}">
+  <div class="section-head"><div><span class="eyebrow">2 · LES JOUEUSES</span><h2>Bonnets suivis</h2>
+    <p class="muted">Les lignes cochées d'avance ont un numéro lu sur le bonnet et un nom trouvé. Vérifie, complète, ou décoche.</p></div></div>
+  <div class="t3d-scroll"><table class="t3d-table">
+    <thead><tr><th>Enregistrer</th><th>Piste</th><th>Équipe</th><th>Bonnet</th><th>Nom</th><th class="num">Présence</th><th class="num">Distance</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><input type="checkbox" name="inc_{{ r.pid }}" {% if r.confident or existing|selectattr('player_label','equalto',r.label)|list %}checked{% endif %} aria-label="Enregistrer {{ r.label }}"></td>
+        <td><b>{{ r.label }}</b></td>
+        <td>{{ r.team_name }}<input type="hidden" name="team_{{ r.pid }}" value="{{ r.team_code or '' }}"></td>
+        <td><input class="pvs-cap" name="cap_{{ r.pid }}" value="{{ r.cap if r.cap is not none else '' }}" inputmode="numeric" maxlength="2" aria-label="Bonnet de {{ r.label }}"><br><small class="muted">{{ r.cap_source }}</small></td>
+        <td><input class="pvs-name" name="name_{{ r.pid }}" value="{{ r.name }}" list="roster_{{ r.team_code }}" maxlength="180" aria-label="Nom de {{ r.label }}"><br><small class="muted">{{ r.name_source }}</small></td>
+        <td class="num">{{ r.presence_s }} s</td><td class="num">{{ r.distance_m }} m</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% for code, roster in rosters.items() %}<datalist id="roster_{{ code }}">{% for cap, info in roster %}<option value="{{ info[0] }}">n°{{ cap }} · {{ info[1] }}</option>{% endfor %}</datalist>{% endfor %}
+  <div class="pvs-rosters">
+    {% for code, roster in rosters.items() %}<div><b>{{ names[code] }}</b>{% if roster %}<ul>{% for cap, info in roster %}<li>n°{{ cap }} {{ info[0] }} <small class="muted">{{ info[1] }}</small></li>{% endfor %}</ul>{% else %}<p class="muted">Aucun effectif connu.</p>{% endif %}</div>{% endfor %}
+  </div>
+  <button class="btn primary" type="submit">Enregistrer dans les fiches joueuses</button>
+</form>
+{% endblock %}

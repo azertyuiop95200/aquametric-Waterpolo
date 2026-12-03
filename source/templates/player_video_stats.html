@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% block content %}
+<link rel="stylesheet" href="/static/tracking3d.css?v=3">
+<section class="page-head">
+  <div>
+    <span class="eyebrow">DONNÉES COLLECTÉES · ANALYSES VIDÉO</span>
+    <h1>Joueuses et équipes</h1>
+    <p>Moyennes par match calculées à partir de tes analyses vidéo enregistrées. Un match analysé en plusieurs morceaux ne compte qu'une fois. Ouvre une joueuse pour voir le détail match par match et ses cartographies.</p>
+  </div>
+  <a class="btn" href="/tracking-3d">Analyser une vidéo</a>
+</section>
+<section class="panel">
+  <form method="get" class="t3d-row t3d-offform">
+    <label>Compétition <select name="competition"><option value="">Toutes</option>{% for c in filters.competitions %}<option {% if sel.competition == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+    <label>Saison <select name="season"><option value="">Toutes</option>{% for c in filters.seasons %}<option {% if sel.season == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+    <label>Équipe <select name="team"><option value="">Toutes</option>{% for c in filters.teams %}<option {% if sel.team == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+    <button class="btn" type="submit">Filtrer</button>
+  </form>
+</section>
+<section class="panel">
+  <div class="section-head"><div><span class="eyebrow">JOUEUSES</span><h2>Moyennes par match</h2></div></div>
+  {% if players %}
+  <div class="t3d-scroll"><table class="t3d-table">
+    <thead><tr><th>Joueuse</th><th>Équipe</th><th>Bonnet</th><th class="num">Matchs</th><th class="num">Présence</th><th class="num">Distance</th><th class="num">m/min</th><th class="num">V. max</th><th class="num">Passes</th><th class="num">Tirs</th><th class="num">Buts</th><th class="num">Réussite</th></tr></thead>
+    <tbody>{% for p in players %}<tr>
+      <td>{% if p.profile %}<a href="/profiles/players/{{ p.profile.id }}#analyses-video">{{ p.profile.canonical_name }}</a>{% endif %}</td><td>{{ p.team }}</td><td>{{ p.caps|join(', ') }}</td>
+      <td class="num">{{ p.n }}</td><td class="num">{{ ((p.avg.presence_s or 0)/60)|round(1) }} min</td><td class="num">{{ p.avg.distance_m|round|int if p.avg.distance_m is not none else '—' }} m</td>
+      <td class="num">{{ p.avg.distance_par_min if p.avg.distance_par_min is not none else '—' }}</td><td class="num">{{ p.avg.vitesse_max_ms if p.avg.vitesse_max_ms is not none else '—' }}</td>
+      <td class="num">{{ p.avg.passes }}</td><td class="num">{{ p.avg.tirs }}</td><td class="num">{{ p.avg.buts }}</td><td class="num">{{ p.avg.reussite_tir_pct if p.avg.reussite_tir_pct is not none else '—' }} %</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">Aucune statistique enregistrée pour l'instant. Après une analyse Tracking 3D, utilise « Relier les bonnets aux joueuses », ou coche l'option au lancement.</p>{% endif %}
+</section>
+<section class="panel">
+  <div class="section-head"><div><span class="eyebrow">ÉQUIPES</span><h2>Moyennes par match</h2></div></div>
+  {% if team_rows %}
+  <div class="t3d-scroll"><table class="t3d-table">
+    <thead><tr><th>Équipe</th><th class="num">Matchs</th><th class="num">Possession</th><th class="num">Passes</th><th class="num">Tirs</th><th class="num">Buts</th><th class="num">Pertes</th><th class="num">Distance totale</th></tr></thead>
+    <tbody>{% for t in team_rows %}<tr><td>{{ t.team }}</td><td class="num">{{ t.matches }}</td><td class="num">{{ t.possession_pct if t.possession_pct is not none else '—' }} %</td>
+      <td class="num">{{ t.avg.passes or 0 }}</td><td class="num">{{ t.avg.tirs or 0 }}</td><td class="num">{{ t.avg.buts or 0 }}</td><td class="num">{{ t.avg.pertes or 0 }}</td><td class="num">{{ t.avg.distance_totale_m or 0 }} m</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">Aucune équipe enregistrée pour l'instant.</p>{% endif %}
+</section>
+{% endblock %}

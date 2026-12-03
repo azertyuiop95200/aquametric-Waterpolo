@@ -29,6 +29,7 @@ from evidence_coverage_routes import router as evidence_coverage_router
 from tactical_media_routes import router as tactical_media_router, enrich_sequence_cards, build_tactical_study_pack
 from video_session_routes import router as video_session_router
 from tracking3d_routes import router as tracking3d_router
+from player_video_stats import router as player_video_stats_router, profile_summary as player_video_profile_summary
 from large_video_routes import router as large_video_router
 from match_video_segments_routes import router as match_video_segments_router
 from poloiq_vision_routes import router as poloiq_vision_router
@@ -190,8 +191,13 @@ def unified_player_profile(profile_id: int, request: Request, db: Session = Depe
     shot_map = shot_map_summary(db, profile.id)
     bio_context = player_biography_context(db, profile, scout_rows)
     public_evidence = public_profile_evaluations(db, profile, role=profile.role)
+    try:
+        video_stats = player_video_profile_summary(db, profile.id, user, request.query_params.get("competition", ""),
+                                                   request.query_params.get("season", ""))
+    except Exception:  # la fiche reste affichée même si les mesures vidéo sont indisponibles
+        video_stats = None
     return _render(
-        request, "unified_player_profile.html", user=user, app_name="Allenwise", profile=profile,
+        request, "unified_player_profile.html", user=user, app_name="Allenwise", profile=profile, video_stats=video_stats,
         sources=sources, metrics=metrics, library_matches=library_matches, evaluations=evaluations,
         aggregate=aggregate, aggregate_confidence=confidence, scout_rows=scout_rows, shot_map=shot_map,
         public_evidence=public_evidence,
@@ -330,6 +336,7 @@ def install_extensions(app):
     app.include_router(tactical_media_router)
     app.include_router(video_session_router)
     app.include_router(tracking3d_router)
+    app.include_router(player_video_stats_router)
     app.include_router(large_video_router)
     app.include_router(match_video_segments_router)
     app.include_router(poloiq_vision_router)

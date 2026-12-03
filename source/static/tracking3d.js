@@ -137,7 +137,8 @@
         start_s: +$("#t3d-s").value || 0, end_s: +$("#t3d-e").value || null,
         team_a_name: $("#t3d-an").value, team_a_color: $("#t3d-ac").value,
         team_b_name: $("#t3d-bn").value, team_b_color: $("#t3d-bc").value,
-        team_a_defends_left: $("#t3d-side").value === "left", ocr: $("#t3d-ocr").checked, overlay: $("#t3d-ov").checked
+        team_a_defends_left: $("#t3d-side").value === "left", ocr: $("#t3d-ocr").checked, overlay: $("#t3d-ov").checked,
+        save_player_stats: !!($("#t3d-save") && $("#t3d-save").checked), match_date: ($("#t3d-date") && $("#t3d-date").value) || null
       };
       var btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
       postJSON("/tracking-3d/jobs/" + jobId + "/start", body).then(function (res) {

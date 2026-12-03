@@ -257,6 +257,7 @@ def classify_flights(flights, players, cfg, fps):
         kind = "vol"
         on_target = False
         is_shot = False
+        goal_cross = None
         if ta is not None and players[fl.from_player]["cls"] != "GK":
             gx = L if left_def[ta] else 0.0          # but attaqué
             d0, d1 = abs(pos[0, 0] - gx), abs(pos[-1, 0] - gx)
@@ -270,6 +271,7 @@ def classify_flights(flights, players, cfg, fps):
                     tt = (gx - fl.p0[0]) / vx
                     if tt > 0:
                         Pg = simulate(fl.p0, fl.v0, [tt])[0]
+                        goal_cross = Pg
                         on_target = abs(Pg[1] - W / 2) < gw / 2 and 0 <= Pg[2] < cfg.pool.goal_height + 0.1
         if is_shot:
             kind = "tir"
@@ -284,5 +286,10 @@ def classify_flights(flights, players, cfg, fps):
             "distance_m": round(horiz, 1), "hauteur_max_m": round(float(pos[:, 2].max()), 2),
             "vitesse_kmh": round(fl.speed_kmh, 1), "cadre": bool(on_target) if kind == "tir" else None,
             "erreur_reproj_px": round(fl.rms_px, 1),
+            # positions pour les cartographies (repère piscine, mètres)
+            "x_m": round(float(pos[0, 0]), 2), "y_m": round(float(pos[0, 1]), 2),
+            "x_fin_m": round(float(pos[-1, 0]), 2), "y_fin_m": round(float(pos[-1, 1]), 2),
+            "but_y_m": round(float(goal_cross[1]), 2) if goal_cross is not None else None,
+            "but_z_m": round(float(goal_cross[2]), 2) if goal_cross is not None else None,
         })
     return events
