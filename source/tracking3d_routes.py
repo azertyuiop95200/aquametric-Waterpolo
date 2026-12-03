@@ -53,6 +53,7 @@ RESULT_FILES = {
     "joueuses.csv": "text/csv", "evenements.csv": "text/csv", "trajectoires.csv": "text/csv",
     "ballon.csv": "text/csv", "resume.json": "application/json", "scene3d.json": "application/json",
     "cartes_chaleur.png": "image/png", "video_annotee_web.mp4": "video/mp4", "frame.jpg": "image/jpeg",
+    "rapport_tactique.html": "text/html", "tactique.json": "application/json",
 }
 from tracking3d.colors import BALL_COLORS, BALL_LABELS, CAP_COLORS, COLOR_LABELS  # noqa: E402
 
@@ -432,6 +433,18 @@ def tracking_start(job_id: int, payload: StartPayload, request: Request, db: Ses
     return {"ok": True, "status_url": f"/tracking-3d/jobs/{job.id}/status", "start_s": start, "end_s": end}
 
 
+@router.post("/tracking-3d/jobs/{job_id}/stop")
+def tracking_stop(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """Arrête une analyse en file (elle ne démarrera pas) ; une analyse en cours s'arrête au prochain
+    redémarrage du logiciel et n'est alors pas reprise. La calibration déjà calculée reste gardée."""
+    user = _user(request, db)
+    job = _job(db, user, job_id)
+    if job.status in ("queued", "running"):
+        job.status, job.message = "stopped", "Arrêtée (calibration déjà calculée gardée ; relancer pour reprendre)"
+        db.commit()
+    return {"ok": True, "status": job.status}
+
+
 @router.get("/tracking-3d/jobs/{job_id}/status")
 def tracking_status(job_id: int, request: Request, db: Session = Depends(get_db)):
     user = _user(request, db)
@@ -545,7 +558,9 @@ def tracking_file(job_id: int, name: str, request: Request, db: Session = Depend
     path = (_dir(job) / name) if name == "frame.jpg" else (_dir(job) / "resultats" / name)
     if not path.exists():
         raise HTTPException(status_code=404)
-    return FileResponse(path, media_type=RESULT_FILES[name], filename=name if name.endswith(".csv") else None)
+    # .html téléchargé (s'ouvre hors du site : ses scripts intégrés ne sont pas bloqués par la politique de sécurité)
+    return FileResponse(path, media_type=RESULT_FILES[name],
+                        filename=name if name.endswith((".csv", ".html")) else None)
 
 
 @router.post("/tracking-3d/jobs/{job_id}/delete")
@@ -574,6 +589,108 @@ def _update(job_id, **fields):
             db.commit()
     finally:
         db.close()
+
+
+def _config_from_params(params: dict):
+    from tracking3d.config import ColorRange, Config, PoolConfig, TeamConfig
+    cfg = Config()
+    cfg.pool = PoolConfig(length=float(params.get("pool_length", 25)), width=float(params.get("pool_width", 20)))
+    cfg.team_a = TeamConfig(params.get("team_a_name") or "Équipe A", "P",
+                            ColorRange(CAP_COLORS[params.get("team_a_color", "blanc")]),
+                            bool(params.get("team_a_defends_left", True)))
+    cfg.team_b = TeamConfig(params.get("team_b_name") or "Équipe B", "D",
+                            ColorRange(CAP_COLORS[params.get("team_b_color", "bleu")]),
+                            not bool(params.get("team_a_defends_left", True)))
+    cfg.ball = ColorRange(BALL_COLORS.get(params.get("ball_color", "jaune"), BALL_COLORS["jaune"]))
+    return cfg
+
+
+@router.get("/tracking-3d/jobs/{job_id}/diagnostic")
+def tracking_diagnostic(job_id: int, request: Request, t: float = 60.0, masque: str = "",
+                        a: str = "", b: str = "", ballon: str = "", db: Session = Depends(get_db)):
+    """Image de contrôle à l'instant t : lignes du bassin projetées avec la calibration automatique (si déjà
+    calculée), bonnets et ballon détectés avec les réglages de l'analyse. Sert à vérifier la précision sur
+    la vraie vidéo. masque=A|B|GK|ball : affiche le masque de couleur brut à la place."""
+    import cv2
+    import numpy as np
+    from tracking3d.detect import Detector
+    user = _user(request, db)
+    job = _job(db, user, job_id)
+    params = json.loads(job.params_json or "{}")
+    # essais de réglages sans relancer l'analyse : ?a=blanc&b=bleu_fonce&ballon=rose
+    if a in CAP_COLORS:
+        params["team_a_color"] = a
+    if b in CAP_COLORS:
+        params["team_b_color"] = b
+    if ballon in BALL_COLORS:
+        params["ball_color"] = ballon
+    cfg = _config_from_params(params)
+    cap = cv2.VideoCapture(str(_video_path(job)))
+    cap.set(cv2.CAP_PROP_POS_MSEC, max(0.0, float(t)) * 1000)
+    ok, frame = cap.read()
+    cap.release()
+    if not ok:
+        raise HTTPException(status_code=404, detail="Image introuvable à cet instant.")
+    cam = None
+    track_file = _dir(job) / "camera_track.json"
+    if track_file.exists():
+        from tracking3d.calib_check import load_track
+        track = load_track(json.loads(track_file.read_text(encoding="utf-8")))
+        cam = track.camera_at(float(t))
+    img = frame.copy()
+    if cam is not None:
+        L, W = cfg.pool.length, cfg.pool.width
+        lines = [[(x, 0), (x, W)] for x in (0, 2, 5, 6, L / 2, L - 6, L - 5, L - 2, L)] + \
+                [[(0, y), (L, y)] for y in (0, W)]
+        for (x0, y0), (x1, y1) in lines:
+            pts = np.array([[x0 + (x1 - x0) * k / 20, y0 + (y1 - y0) * k / 20, 0] for k in range(21)], float)
+            P = cam.project(pts)
+            ok_ = np.all(np.isfinite(P), axis=1) & (np.abs(P).max(axis=1) < 1e5)
+            col = (0, 0, 255) if x0 in (0, L) and x1 in (0, L) and y0 == y1 else (0, 255, 255)
+            for a, b in zip(P[:-1][ok_[:-1] & ok_[1:]], P[1:][ok_[:-1] & ok_[1:]]):
+                cv2.line(img, tuple(int(v) for v in a), tuple(int(v) for v in b), col, 2)
+        det = Detector(cam, cfg)
+        hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+        if masque in ("A", "B", "GK", "ball"):
+            from tracking3d.detect import ColorSegmenter
+            seg = ColorSegmenter({"A": cfg.team_a.cap, "B": cfg.team_b.cap, "GK": cfg.goalkeeper_cap, "ball": cfg.ball})
+            m = seg.masks(hsv)[masque]
+            img = cv2.addWeighted(img, 0.4, cv2.cvtColor(m, cv2.COLOR_GRAY2BGR), 0.6, 0)
+        caps, balls = det.detect_raw(frame)
+        colors = {"A": (0, 220, 255), "B": (255, 80, 0), "GK": (0, 0, 255), "ball": (255, 0, 255)}
+        for d_ in list(caps) + list(balls):
+            cv2.circle(img, (int(d_.u), int(d_.v)), int(max(6, 2 * d_.r_px)), colors.get(d_.cls, (255, 255, 255)), 2)
+        cv2.putText(img, f"t={t:.1f}s  A={sum(d.cls == 'A' for d in caps)} B={sum(d.cls == 'B' for d in caps)} "
+                    f"GK={sum(d.cls == 'GK' for d in caps)} ballon={len(balls)}",
+                    (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2)
+    else:
+        cv2.putText(img, "calibration pas encore calculee", (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 255), 2)
+    ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 85])
+    from fastapi.responses import Response
+    return Response(content=buf.tobytes(), media_type="image/jpeg")
+
+
+def _eta_text(ref: dict, pct: float, now: float, window_s: float = 240.0) -> str:
+    """Temps écoulé et temps restant estimé. La vitesse est mesurée sur les dernières minutes (les étapes
+    n'avancent pas au même rythme : calibration, suivi, ballon) ; une reprise qui saute la calibration
+    repart d'un pourcentage plus haut sans fausser l'estimation."""
+    hist = ref.setdefault("hist", [])
+    if "t0" not in ref:
+        ref["t0"] = now
+    if not hist or pct != hist[-1][1]:
+        hist.append((now, pct))
+    while len(hist) > 2 and now - hist[1][0] > window_s:
+        hist.pop(0)
+    el = now - ref["t0"]
+
+    def fmt(sec):
+        sec = int(sec)
+        return f"{sec // 3600} h {sec % 3600 // 60:02d}" if sec >= 3600 else (f"{sec // 60} min" if sec >= 60 else f"{sec} s")
+    t_a, p_a = hist[0]
+    if el < 20 or pct - p_a < 1 or now - t_a < 15:
+        return f"écoulé {fmt(el)}" if el >= 1 else ""
+    rem = (now - t_a) * (100 - pct) / (pct - p_a)
+    return f"écoulé {fmt(el)}, reste ~{fmt(rem)}"
 
 
 def _submit_job(job_id: int):
@@ -616,7 +733,7 @@ def _run_job_inner(job_id: int):
     db = SESSION_FACTORY()
     try:
         job = db.get(Tracking3DJob, job_id)
-        if not job:
+        if not job or job.status != "queued":       # arrêtée entre-temps (bouton Arrêter) : rien à faire
             return
         params = json.loads(job.params_json)
         d = _dir(job)
@@ -625,19 +742,16 @@ def _run_job_inner(job_id: int):
         db.close()
     _update(job_id, status="running", progress=1, message="Préparation")
     try:
-        cfg = Config()
-        cfg.pool = PoolConfig(length=float(params.get("pool_length", 25)), width=float(params.get("pool_width", 20)))
-        cfg.team_a = TeamConfig(params["team_a_name"] or "Équipe A", "P", ColorRange(CAP_COLORS[params["team_a_color"]]),
-                                bool(params["team_a_defends_left"]))
-        cfg.team_b = TeamConfig(params["team_b_name"] or "Équipe B", "D", ColorRange(CAP_COLORS[params["team_b_color"]]),
-                                not bool(params["team_a_defends_left"]))
-        cfg.ball = ColorRange(BALL_COLORS.get(params.get("ball_color", "jaune"), BALL_COLORS["jaune"]))
+        cfg = _config_from_params(params)
         last = {"p": -1}
+        eta_ref = {}
 
         def progress(pct, msg):
             # Le message change aussi quand le pourcentage reste le même (ex. ajustement global de la
             # calibration, plusieurs minutes) : sinon la page semble bloquée. Au plus une écriture / 3 s.
             now = time.monotonic()
+            eta = _eta_text(eta_ref, pct, now)
+            msg = f"{msg} · {eta}" if eta else msg
             if pct != last["p"] or (msg != last.get("m") and now - last.get("t", 0.0) >= 3.0):
                 last.update(p=pct, m=msg, t=now)
                 _update(job_id, progress=min(99, pct), message=msg)
@@ -645,13 +759,14 @@ def _run_job_inner(job_id: int):
         # Calibration 100 % automatique (caméra fixe, panoramique ou zoom) : une caméra par image, sans aucun
         # repère cliqué (tracking3d/autocalib.py).
         # Le résultat est gardé : relancer un autre segment de la même vidéo ne le recalcule pas.
-        from tracking3d.autocalib import AutoCalibError, PiecewiseTrack, auto_calibrate_long
+        from tracking3d.autocalib import AutoCalibError, auto_calibrate_long
+        from tracking3d.calib_check import CorrectedTrack, correct_track, load_track
         track_file = d / "camera_track.json"
         cam = None
         if track_file.exists():
             try:
                 saved = json.loads(track_file.read_text(encoding="utf-8"))
-                tr = PiecewiseTrack.from_dict(saved)
+                tr = load_track(saved)
                 if saved.get("bassin") == [cfg.pool.length, cfg.pool.width] and \
                         tr.times[0] <= params["start_s"] + 2 and tr.times[-1] >= params["end_s"] - 2:
                     cam = tr
@@ -668,8 +783,19 @@ def _run_job_inner(job_id: int):
             saved = cam.to_dict()
             saved["bassin"] = [cfg.pool.length, cfg.pool.width]
             track_file.write_text(json.dumps(saved), encoding="utf-8")
+        if not isinstance(cam, CorrectedTrack) and os.getenv("AQUAMETRIC_CALIB_CHECK", "1") != "0":
+            # Contrôle par le plan d'eau (R29) : les instants mal calibrés sont corrigés, ou déclarés non
+            # mesurables (aucune position produite) plutôt que de placer les joueuses hors du bassin.
+            try:
+                cam = correct_track(cam, video, cfg.pool.length, cfg.pool.width, params["start_s"],
+                                    params["end_s"], progress=lambda p, m: progress(40 + int(p * 0.05), m))
+                saved = cam.to_dict()
+                saved["bassin"] = [cfg.pool.length, cfg.pool.width]
+                track_file.write_text(json.dumps(saved), encoding="utf-8")
+            except Exception:  # noqa: BLE001 - le contrôle ne doit jamais faire échouer l'analyse
+                pass
         inner = progress
-        progress = lambda p, m: inner(40 + int(p * 0.6), m)  # noqa: E731
+        progress = lambda p, m: inner(45 + int(p * 0.55), m)  # noqa: E731
 
         # Logiciel local avec le module IA installé : détection réseau (YOLO) fusionnée avec la couleur.
         yolo = os.getenv("AQUAMETRIC_YOLO_MODEL") or None

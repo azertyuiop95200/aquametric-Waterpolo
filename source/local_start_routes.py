@@ -192,7 +192,6 @@ def _probe(dest: Path, d: Path) -> dict:
 @router.get("/analyser", response_class=HTMLResponse)
 def start_page(request: Request, db: Session = Depends(get_db), erreur: str = "", ok: str = ""):
     user = local_user(request, db)
-    tracking.resume_interrupted(db, user.id)      # analyses coupées par un redémarrage : reprise automatique
     jobs = db.scalars(select(Tracking3DJob).where(Tracking3DJob.owner_id == user.id)
                       .order_by(Tracking3DJob.id.desc()).limit(40)).all()
     _schema(db)
@@ -312,6 +311,62 @@ def _match_or_404(db, user, match_id: int) -> LocalMatch:
     return m
 
 
+_CHAIN_LOCK = __import__("threading").Lock()
+_CHAIN_RUNNING: set[int] = set()
+CHAIN_FILES = {"cartes_equipes.png": "image/png", "cartes_joueuses.png": "image/png",
+               "rapport_tactique.html": "text/html", "tactique.json": "application/json",
+               "joueuses.csv": "text/csv", "evenements.csv": "text/csv", "trajectoires.csv": "text/csv"}
+
+
+def chain_dir(m: "LocalMatch") -> Path:
+    return tracking.UPLOAD_ROOT / "matchs" / str(m.id) / "resultats"
+
+
+def ensure_chain(m, jobs, quarters) -> dict:
+    """Résultats du match entier (match_chain.build) : reconstruits en tâche de fond dès qu'un fichier de plus
+    est terminé. Retourne l'état et le résumé (tactique, cartes) pour la page."""
+    done = [(q, j) for q, j in zip(quarters, jobs) if q["status"] == "done"]
+    d = chain_dir(m)
+    stamp = d / "fichiers.json"
+    key = [j.id for _, j in done]
+    try:
+        built = json.loads(stamp.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        built = None
+    state = {"ready": built == key and bool(key), "building": m.id in _CHAIN_RUNNING, "files": {}}
+    if key and built != key and m.id not in _CHAIN_RUNNING:
+        spec = [{"label": q["label"], "dir": str(_dir(j) / "resultats"), "duration_s": j.duration_s or 0.0}
+                for q, j in done]
+
+        def work(mid=m.id, a=m.team_a_name, b=m.team_b_name):
+            from match_chain import build
+            try:
+                build(spec, d, a, b)
+                stamp.write_text(json.dumps(key), encoding="utf-8")
+            except Exception as e:  # noqa: BLE001 - affiché sur la page
+                d.mkdir(parents=True, exist_ok=True)
+                (d / "erreur.txt").write_text(str(e), encoding="utf-8")
+            finally:
+                with _CHAIN_LOCK:
+                    _CHAIN_RUNNING.discard(mid)
+        with _CHAIN_LOCK:
+            _CHAIN_RUNNING.add(m.id)
+        __import__("threading").Thread(target=work, daemon=True, name=f"match-chain-{m.id}").start()
+        state["building"] = True
+    if d.exists():
+        state["files"] = {n: (d / n).exists() for n in CHAIN_FILES}
+        try:
+            tj = json.loads((d / "tactique.json").read_text(encoding="utf-8"))
+            state["observations"] = tj.get("observations") or []
+            state["couverture_pct"] = tj.get("couverture_pct")
+            state["avertissement"] = (tj.get("qualite_suivi") or {}).get("avertissement", "")
+        except (OSError, ValueError):
+            pass
+        if (d / "erreur.txt").exists():
+            state["erreur"] = (d / "erreur.txt").read_text(encoding="utf-8")[:300]
+    return state
+
+
 def match_data(db, m: LocalMatch) -> dict:
     from match_report import consolidate, read_quarter
     ids = json.loads(m.job_ids_json or "[]")
@@ -324,8 +379,22 @@ def match_data(db, m: LocalMatch) -> dict:
                          "message": job.message or "", "resume": resume, "events": events, "job_id": job.id,
                          "duration_s": job.duration_s or 0.0})
     data = consolidate(quarters, {"A": m.team_a_name, "B": m.team_b_name})
-    for row, q in zip(data["quarters"], quarters):
+    tactics = []
+    for row, q, job in zip(data["quarters"], quarters, jobs):
         row["job_id"] = q["job_id"]
+        if q["status"] != "done":
+            continue
+        try:
+            tj = json.loads((_dir(job) / "resultats" / "tactique.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        tactics.append({"label": q["label"], "job_id": job.id,
+                        "observations": tj.get("observations") or [],
+                        "couverture_pct": tj.get("couverture_pct"),
+                        "avertissement": (tj.get("qualite_suivi") or {}).get("avertissement", ""),
+                        "html": (_dir(job) / "resultats" / "rapport_tactique.html").exists()})
+    data["tactics"] = tactics
+    data["chain"] = ensure_chain(m, jobs, quarters)
     data["colors"] = json.loads(m.colors_json or "{}")
     return data
 
@@ -337,6 +406,98 @@ def match_report_page(match_id: int, request: Request, db: Session = Depends(get
     tracking.resume_interrupted(db, user.id)
     return _render(request, "local_match_report.html", match=m, data=match_data(db, m),
                    color_labels=tracking.COLOR_LABELS, ball_labels=tracking.BALL_LABELS)
+
+
+@router.get("/analyser/match/{match_id}/rapport.html")
+def match_report_download(match_id: int, request: Request, db: Session = Depends(get_db)):
+    """Rapport du match en un fichier HTML autonome (s'ouvre partout, s'imprime en PDF)."""
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    data = match_data(db, m)
+    import base64                                     # cartes intégrées : le fichier se suffit à lui-même
+    for key, name in (("img_equipes", "cartes_equipes.png"), ("img_joueuses", "cartes_joueuses.png")):
+        f = chain_dir(m) / name
+        data[key] = base64.b64encode(f.read_bytes()).decode() if f.exists() else ""
+    resp = _render(request, "local_match_report.html", match=m, data=data, export=True,
+                   color_labels=tracking.COLOR_LABELS, ball_labels=tracking.BALL_LABELS)
+    safe = re.sub(r"[^A-Za-z0-9_-]+", "_", m.title)[:60] or "match"
+    resp.headers["Content-Disposition"] = f'attachment; filename="rapport_{safe}.html"'
+    return resp
+
+
+@router.get("/analyser/match/{match_id}/{kind}.csv")
+def match_csv(match_id: int, kind: str, request: Request, db: Session = Depends(get_db)):
+    """Tableaux du match pour Excel : joueuses (identifiées par leur numéro) ou chronologie des actions."""
+    import csv
+    import io
+    from fastapi.responses import Response
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    data = match_data(db, m)
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";")
+    if kind == "joueuses":
+        w.writerow(["equipe", "numero", "presence_min", "distance_m", "distance_par_min", "vitesse_max_ms",
+                    "sprints", "possession_s", "quart_temps"])
+        for p in data["players"]:
+            w.writerow([p["equipe"], p["numero"], p["presence_min"], p["distance_m"], p["distance_par_min"],
+                        p["vitesse_max_ms"], p["sprints"], p["possession_s"], " ".join(p["quarts"])])
+    elif kind == "chronologie":
+        w.writerow(["temps_match_s", "partie", "action", "equipe", "de", "vers", "vitesse_kmh"])
+        for e in data["timeline"]:
+            w.writerow([e["t_match_s"], e["partie"], e["type"], e["equipe"], e["de"], e["vers"], e["vitesse_kmh"]])
+    else:
+        raise HTTPException(status_code=404, detail="Tableau inconnu.")
+    return Response(content="\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{kind}_match_{m.id}.csv"'})
+
+
+@router.post("/analyser/redemarrer")
+def restart_local(request: Request):
+    """Redémarre le logiciel local (nouvelle version installée) : relance un serveur qui attend le port, puis
+    arrête celui-ci. Les analyses en cours reprennent depuis le rapport du match (calibrations gardées)."""
+    import subprocess
+    import sys
+    import threading
+    import time as _t
+    if not local_mode() or (request.client and request.client.host not in ("127.0.0.1", "::1", "testclient")):
+        raise HTTPException(status_code=403)
+    launcher = Path(__file__).resolve().parent / "aquametric_local.py"
+    flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+    subprocess.Popen([sys.executable, str(launcher), "--no-browser", "--wait-port"], creationflags=flags,
+                     cwd=str(launcher.parent))
+
+    def stop():
+        _t.sleep(1.0)
+        os._exit(0)
+    threading.Thread(target=stop, daemon=True).start()
+    return {"ok": True, "message": "Redémarrage en cours (quelques secondes)."}
+
+
+@router.post("/analyser/couleurs/{job_id}")
+def detect_colors(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """Couleurs des bonnets et du ballon reconnues sur la vidéo d'une analyse (contrôle)."""
+    from tracking3d.autocolors import infer_colors
+    user = local_user(request, db)
+    job = db.get(Tracking3DJob, job_id)
+    if not job or job.owner_id != user.id:
+        raise HTTPException(status_code=404)
+    return infer_colors(tracking._video_path(job), tracking.CAP_COLORS, tracking.BALL_COLORS, 0.0,
+                        job.duration_s or None, n_frames=30)
+
+
+@router.get("/analyser/match/{match_id}/fichier/{name}")
+def match_file(match_id: int, name: str, request: Request, db: Session = Depends(get_db)):
+    from fastapi.responses import FileResponse
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    if name not in CHAIN_FILES:
+        raise HTTPException(status_code=404)
+    path = chain_dir(m) / name
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Pas encore produit.")
+    return FileResponse(path, media_type=CHAIN_FILES[name],
+                        filename=f"match_{m.id}_{name}" if name.endswith((".csv", ".html", ".json")) else None)
 
 
 @router.get("/analyser/match/{match_id}/donnees.json")

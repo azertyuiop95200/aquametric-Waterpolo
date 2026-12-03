@@ -58,14 +58,15 @@ def simulate(p0, v0, ts, drag=DRAG_K):
     """Positions 3D aux instants ts (s, relatifs à p0) avec gravité + traînée quadratique.
 
     R28 : intégration RK4 en flottants Python (pas de petits tableaux numpy dans la boucle), pas de
-    1/200 s. Même résultat que l'ancien schéma (point milieu, 1/400 s) à moins de 1 mm sur 2 s de vol,
+    1/30 s (au plus ; un pas s arrête aussi à chaque image demandée). Même résultat que l ancien schéma
+    (point milieu, 1/400 s) à moins de 0,01 mm sur 3 s de vol,
     environ 15 fois plus rapide : l'ajustement des vols l'appelle des milliers de fois."""
     ts = np.asarray(ts, float)
     out = np.empty((len(ts), 3))
     px, py, pz = (float(c) for c in p0)
     vx, vy, vz = (float(c) for c in v0)
     t = 0.0
-    h = 1.0 / 200
+    h = 1.0 / 30
     g = float(G)
     k_ = float(drag)
     sqrt = math.sqrt
@@ -145,7 +146,9 @@ def fit_flight(cam, frames, uv, fps, start_hint=None, end_hint=None, end_frame=N
         extra.append([min(0, x[2]) * 50])      # départ au-dessus de l'eau
         return np.concatenate([r] + [np.ravel(e) for e in extra])
 
-    res = least_squares(resid, x0, loss="soft_l1", f_scale=3.0, max_nfev=200)
+    # R29 : 60 évaluations suffisent à un vol réel (convergence en ~15-30) ; sur des détections parasites,
+    # l'ancien plafond de 200 faisait l'essentiel du temps pour un vol de toute façon rejeté ensuite.
+    res = least_squares(resid, x0, loss="soft_l1", f_scale=3.0, max_nfev=60, xtol=1e-6)
     P = simulate(res.x[:3], res.x[3:], ts)
     rms = float(np.sqrt(np.mean(np.sum((cam.project(P) - uv) ** 2, 1))))
     return res.x[:3], res.x[3:], rms
@@ -232,9 +235,38 @@ def reconstruct_ball(cam, cfg, ball2d, holder, players, fps):
             xy = players[holder[f]]["traj"][f]
             ball3d[f] = (xy[0], xy[1], cfg.hand_height_m)
             state[f] = "tenu"
+    max_len = max(cfg.min_flight_frames, int(round(getattr(cfg, "max_flight_s", 3.5) * fps)))
+    max_gap = max(2, int(round(0.3 * fps)))
+    segments = []
     for s, e, v in _runs(holder):
         if v != -1:
             continue
+        if e - s + 1 <= max_len:
+            segments.append((s, e))
+            continue
+        # R29 : aucun vol ne dure plus de quelques secondes. Une longue période sans possession (ballon non
+        # vu, mêlée, arrêt de jeu) est découpée aux trous d'observation ; seuls les morceaux assez courts
+        # sont ajustés comme des vols, sans s'accrocher aux possessions éloignées. Sinon l'ajustement
+        # intégrait des minutes de « vol » : très lent et physiquement faux.
+        fr_all = np.arange(s, e + 1)
+        ob = fr_all[np.isfinite(ball2d[fr_all, 0])]
+        if len(ob) == 0:
+            continue
+        cuts = np.flatnonzero(np.diff(ob) > max_gap)
+        starts = np.r_[0, cuts + 1]
+        ends = np.r_[cuts, len(ob) - 1]
+        for i0, i1 in zip(starts, ends):
+            cs, ce = int(ob[i0]), int(ob[i1])
+            if ce - cs + 1 <= max_len:
+                segments.append((cs, ce))
+            else:
+                part = ob[i0:i1 + 1]
+                Xw = cam.backproject_to_height(ball2d[part, :2], cfg.ball_radius_m)
+                spd = np.hypot(*(np.diff(Xw[:, :2], axis=0).T)) * fps / np.maximum(1, np.diff(part))
+                if len(spd) and np.nanmedian(spd) < 2.5:      # ballon lent : libre sur l'eau
+                    ball3d[part] = Xw
+                    state[cs:ce + 1] = "libre"
+    for s, e in segments:
         frames = np.arange(s, e + 1)
         obs = frames[np.isfinite(ball2d[frames, 0])]
         if len(obs) < cfg.min_flight_frames:

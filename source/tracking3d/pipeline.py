@@ -8,7 +8,7 @@ import queue
 import threading
 import time
 from collections import deque
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 
 import cv2
@@ -132,6 +132,8 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     rd = threading.Thread(target=reader, name="t3d-reader", daemon=True)
     rd.start()
     pending: deque = deque()
+    valid_at = getattr(track, "valid_at", None)
+    n_skipped = 0
     eof = False
     k_last = -1
     try:
@@ -142,7 +144,16 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                     eof = True
                     break
                 k, frame = item
-                cam_k = track.camera_at((f_start + k * stride) / fps_src) if track is not None else None
+                t_k = (f_start + k * stride) / fps_src
+                cam_k = track.camera_at(t_k) if track is not None else None
+                if valid_at is not None and not valid_at(t_k):
+                    # calibration jugée fausse à cet instant (contrôle par le plan d'eau, R29) : aucune
+                    # position plutôt qu'une position fausse (joueuses hors du bassin, pistes cassées)
+                    n_skipped += 1
+                    fut0 = Future()
+                    fut0.set_result(([], []))
+                    pending.append((k, frame, cam_k, fut0))
+                    continue
                 pending.append((k, frame, cam_k, det_pool.submit(detect_job, frame, cam_k)))
             if not pending:
                 break
@@ -266,6 +277,8 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         "duree_s": round(n / fps, 1), "duree_traitement_s": round(time.time() - t0, 1),
         "calibration_erreur_px": cam.reproj_error_px if track is None else None,
         "calibration": track.quality if track is not None else {"methode": "manuelle"},
+        "images_non_mesurables_pct": round(100 * n_skipped / max(n, 1), 1),
+        "lecture_numeros": _ocr_state(ocr),
         "possession_equipes": team_possession(holder, players, fps),
         "ballon_detecte_pct": round(100 * float(np.isfinite(ball2d[:, 0]).mean()), 1),
         "nb_passes": sum(e["type"] == "passe" for e in events),
@@ -315,6 +328,14 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     log(f"Terminé en {(time.time() - t0) / 60:.1f} min -> {out}")
     return {"players": players, "ball2d": ball2d, "ball3d": ball3d, "state": state, "holder": holder,
             "flights": flights, "events": events, "rows": rows, "fps": fps, "n": n}
+
+
+def _ocr_state(enabled):
+    if not enabled:
+        return "désactivée"
+    from .ocr import ocr_status
+    ok, msg = ocr_status()
+    return msg if ok else f"indisponible : {msg}"
 
 
 def _virtual_camera(track, t0, t1):

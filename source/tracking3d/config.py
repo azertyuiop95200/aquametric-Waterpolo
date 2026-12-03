@@ -65,6 +65,7 @@ class Config:
     # ballon
     possession_radius_m: float = 1.1
     min_flight_frames: int = 4
+    max_flight_s: float = 3.5        # R29 : au-delà, pas un vol (découpé aux trous d'observation)
 
     # numéros
     ocr_every_n_frames: int = 6

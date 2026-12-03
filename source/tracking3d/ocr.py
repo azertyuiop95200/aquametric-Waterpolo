@@ -20,6 +20,35 @@ except Exception:  # pragma: no cover
     _HAS_TESS = False
 
 _CONF = "--psm 7 -c tessedit_char_whitelist=0123456789"
+_STATUS = None
+
+
+def ocr_status():
+    """État du lecteur de numéros : (disponible, message). Sous Windows, Tesseract installé hors du PATH
+    (emplacements habituels, ou variable AQUAMETRIC_TESSERACT) est trouvé et utilisé."""
+    global _STATUS, _HAS_TESS
+    if _STATUS is not None:
+        return _STATUS
+    if not _HAS_TESS:
+        _STATUS = (False, "module pytesseract absent")
+        return _STATUS
+    import os
+    import shutil
+    cands = [os.getenv("AQUAMETRIC_TESSERACT") or "", shutil.which("tesseract") or "",
+             r"C:\Program Files\Tesseract-OCR\tesseract.exe", r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
+             os.path.expandvars(r"%LOCALAPPDATA%\Programs\Tesseract-OCR\tesseract.exe"),
+             os.path.expandvars(r"%LOCALAPPDATA%\AquaMetric\Tesseract-OCR\tesseract.exe")]
+    for c in cands:
+        if c and os.path.isfile(c):
+            pytesseract.pytesseract.tesseract_cmd = c
+            break
+    try:
+        v = pytesseract.get_tesseract_version()
+        _STATUS = (True, f"Tesseract {v}")
+    except Exception:  # noqa: BLE001
+        _HAS_TESS = False
+        _STATUS = (False, "programme Tesseract introuvable (numéros de bonnet non lus)")
+    return _STATUS
 
 
 def preprocess(crop_bgr, r_px):
@@ -46,7 +75,7 @@ def preprocess(crop_bgr, r_px):
 
 def read_number(frame, u, v, r_px, cls, roster=range(1, 15)):
     """Retourne (numéro, confiance 0-1) ou None."""
-    if not _HAS_TESS or not np.isfinite(r_px):
+    if not ocr_status()[0] or not np.isfinite(r_px):
         return None
     h, w = frame.shape[:2]
     rr = int(max(5, np.ceil(r_px)))
