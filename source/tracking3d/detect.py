@@ -99,6 +99,7 @@ class Detector:
                                              cfg.cap_radius_m))
         k = int(round(0.7 * r_mid)) | 1
         self.close_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)) if k >= 5 else None
+        self._refresh_geometry()
         self.yolo = None
         if yolo_model:
             try:
@@ -107,10 +108,46 @@ class Detector:
             except Exception as e:  # pragma: no cover
                 print(f"[detect] YOLO indisponible ({e}) -> détection couleur seule")
 
+    # --- accélération (R27) ----------------------------------------------------------------
+    def _corners(self, cam):
+        L, W = self.cfg.pool.length, self.cfg.pool.width
+        return cam.project(np.array([[0, 0, 0], [L, 0, 0], [L, W, 0], [0, W, 0], [0, 0, 5.0], [L, W, 5.0]], float))
+
+    @staticmethod
+    def _roi_of(mask):
+        """Cadre englobant la zone utile (bassin + 5 m de hauteur). Tout ce qui est dehors est de toute
+        façon masqué : ne traiter que ce cadre donne exactement les mêmes détections, plus vite."""
+        x, y, w, h = cv2.boundingRect(mask)
+        if w == 0 or h == 0:
+            return None
+        H, Wd = mask.shape
+        return None if w * h > 0.9 * H * Wd else (x, y, x + w, y + h)
+
+    def _refresh_geometry(self):
+        self._mask_key = self._corners(self.cam)
+        self._roi = self._roi_of(self.volume_mask)
+
+    def clone(self):
+        """Copie pour un fil de détection parallèle : masques propres, carte des objets fixes partagée
+        (lue et mise à jour seulement par filter_static, dans le fil principal)."""
+        import copy
+        return copy.copy(self)
+
     def set_camera(self, cam: Camera):
         self.cam = cam
         self.water_mask, self.volume_mask = field_masks(cam, self.cfg)
         self.cap_mask = cv2.bitwise_and(self.water_mask, cv2.bitwise_not(goal_mask(cam, self.cfg)))
+        self._refresh_geometry()
+
+    def set_camera_if_moved(self, cam: Camera, tol_px: float = 1.0):
+        """Caméra mobile : les masques plein cadre ne sont recalculés que si le bassin a bougé de plus
+        d'un pixel à l'image ; sinon seule la caméra (rétroprojection exacte) est remplacée."""
+        key = self._corners(cam)
+        if not (np.all(np.isfinite(key)) and np.all(np.isfinite(self._mask_key))) or \
+                np.abs(key - self._mask_key).max() > tol_px:
+            self.set_camera(cam)
+        else:
+            self.cam = cam
 
     def warmup(self, frames):
         """Repère les objets jaunes fixes (plots, pubs) sur un échantillon d'images réparties
@@ -129,7 +166,7 @@ class Detector:
         return int(perm.sum()) if len(frames) else 0
 
     # ----------------------------------------------------------------------------
-    def _blobs(self, mask, cls, z, radius_m, max_n):
+    def _blobs(self, mask, cls, z, radius_m, max_n, x0=0, y0=0):
         cfg = self.cfg
         mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, self.kernel)
         if cls != "ball" and self.close_kernel is not None:
@@ -143,6 +180,7 @@ class Detector:
             if area < 4:
                 continue
             u, v = cent[i]
+            u, v = float(u + x0), float(v + y0)
             bw, bh = stats[i, cv2.CC_STAT_WIDTH], stats[i, cv2.CC_STAT_HEIGHT]
             r_obs = np.sqrt(area / np.pi)
             X = self.cam.backproject_to_height([u, v], z)
@@ -165,21 +203,40 @@ class Detector:
         return out[:max_n]
 
     def detect(self, frame):
+        dets, balls = self.detect_raw(frame)
+        return dets + self.filter_static(balls)
+
+    def detect_raw(self, frame):
+        """Détections d'une image, sans l'état temporel du ballon : utilisable en parallèle."""
         cfg = self.cfg
+        roi = getattr(self, "_roi", None) if self.yolo is None else None
+        x0 = y0 = 0
+        cap_mask, water, volume = self.cap_mask, self.water_mask, self.volume_mask
+        full = frame
+        if roi is not None:
+            x0, y0, x1, y1 = roi
+            frame = frame[y0:y1, x0:x1]
+            cap_mask, water, volume = cap_mask[y0:y1, x0:x1], water[y0:y1, x0:x1], volume[y0:y1, x0:x1]
         hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
         dets = []
-        mA = color_mask(hsv, cfg.team_a.cap) & self.cap_mask
-        mB = color_mask(hsv, cfg.team_b.cap) & self.cap_mask
-        mG = color_mask(hsv, cfg.goalkeeper_cap) & self.water_mask
-        dets += self._blobs(mA, "A", cfg.cap_height_m, cfg.cap_radius_m, 12)
-        dets += self._blobs(mB, "B", cfg.cap_height_m, cfg.cap_radius_m, 12)
-        dets += self._blobs(mG, "GK", cfg.cap_height_m, cfg.cap_radius_m, 4)
+        mA = color_mask(hsv, cfg.team_a.cap) & cap_mask
+        mB = color_mask(hsv, cfg.team_b.cap) & cap_mask
+        mG = color_mask(hsv, cfg.goalkeeper_cap) & water
+        dA = self._blobs(mA, "A", cfg.cap_height_m, cfg.cap_radius_m, 12, x0, y0)
+        dB = self._blobs(mB, "B", cfg.cap_height_m, cfg.cap_radius_m, 12, x0, y0)
+        dets += suppress_cap_numbers(dA, dB) + suppress_cap_numbers(dB, dA)
+        dets += [d for d in self._blobs(mG, "GK", cfg.cap_height_m, cfg.cap_radius_m, 6, x0, y0)
+                 if in_goalkeeper_zone(d.X, cfg.pool)][:4]
         if self.yolo is not None:
             # Fusion : le réseau retrouve des joueuses dont le bonnet est mal segmenté (reflets, contre-jour) ;
             # la couleur garde celles que le réseau rate (têtes seules hors de l'eau). Doublons fusionnés.
-            dets = merge_detections(dets, self._detect_yolo(frame, hsv))
-        mBall = color_mask(hsv, cfg.ball) & self.volume_mask
-        balls = self._blobs(mBall, "ball", cfg.hand_height_m, cfg.ball_radius_m, 8)
+            dets = merge_detections(dets, self._detect_yolo(full, hsv))
+        mBall = color_mask(hsv, cfg.ball) & volume
+        balls = self._blobs(mBall, "ball", cfg.hand_height_m, cfg.ball_radius_m, 8, x0, y0)
+        return dets, balls
+
+    def filter_static(self, balls):
+        """Écarte les objets jaunes immobiles. État temporel : à appeler dans l'ordre des images."""
         self.static_map *= 0.995
         keep = []
         for d in balls:
@@ -188,8 +245,7 @@ class Detector:
             if blk.max() < 110:
                 keep.append(d)
             self.static_map[i, j] += 1.0
-        dets += keep[:5]
-        return dets
+        return keep[:5]
 
     def _detect_yolo(self, frame, hsv):  # pragma: no cover - dépend d'un modèle externe
         cfg = self.cfg
@@ -210,6 +266,25 @@ class Detector:
             X = self.cam.backproject_to_height([u, v], cfg.cap_height_m)
             out.append(Detection(cls, u, v, (x2 - x1) / 4, 1.0, X))
         return out
+
+
+def suppress_cap_numbers(dets, other, factor=1.3):
+    """Un bonnet d'une couleur dont le centre tombe dans un bonnet de l'autre couleur est le numéro
+    (chiffres blancs sur bonnet foncé, ou l'inverse) : on garde le plus grand des deux disques."""
+    keep = []
+    for d in dets:
+        clash = [o for o in other if np.hypot(d.u - o.u, d.v - o.v) <= factor * max(o.r_px, d.r_px, 3.0)]
+        if not any(o.r_px >= d.r_px for o in clash):
+            keep.append(d)
+    return keep
+
+
+def in_goalkeeper_zone(X, pool, depth_m=7.0, half_width_m=5.5):
+    """Bonnet rouge plausible pour une gardienne : devant un but (et pas une bouée rouge de la ligne d'eau)."""
+    if X is None or not np.all(np.isfinite(X)):
+        return False
+    near_goal = min(X[0], pool.length - X[0]) <= depth_m
+    return bool(near_goal and abs(X[1] - pool.width / 2) <= half_width_m)
 
 
 def merge_detections(color_dets, net_dets, min_px=6.0):

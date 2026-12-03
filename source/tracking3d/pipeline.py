@@ -3,7 +3,12 @@ from __future__ import annotations
 
 import csv
 import json
+import os
+import queue
+import threading
 import time
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import cv2
@@ -42,7 +47,12 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     f_start = int(start_s * fps)
     f_end = total if end_s is None else min(total, int(end_s * fps))
     cap.set(cv2.CAP_PROP_POS_FRAMES, f_start)
-    n = f_end - f_start
+    # R27 : une image analysée sur `stride` (60 i/s -> 30 i/s). Tous les calculs en aval
+    # utilisent la cadence d'analyse ; les fichiers gardent les numéros d'image de la vidéo.
+    stride = max(1, int(round(fps / cfg.analysis_fps))) if getattr(cfg, "analysis_fps", 0) else 1
+    fps_src, fps = fps, fps / stride
+    n_src = f_end - f_start
+    n = (n_src + stride - 1) // stride
     w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)); h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     if (w, h) != tuple(cam.image_size):
         raise ValueError(f"Calibration faite en {cam.image_size}, vidéo en {(w, h)} : recalibrer.")
@@ -50,9 +60,9 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     det = Detector(cam, cfg, yolo)
     # caméra mobile : le ballon est suivi dans une caméra « virtuelle » fixe (même centre optique),
     # où ses positions d'une image à l'autre restent comparables.
-    vcam = _virtual_camera(track, start_s, (f_end - 1) / fps) if track is not None else cam
+    vcam = _virtual_camera(track, start_s, (f_end - 1) / fps_src) if track is not None else cam
     samples = []
-    for f in np.linspace(f_start, f_end - 1, 40).astype(int):
+    for f in np.linspace(f_start, f_end - 1, max(4, int(getattr(cfg, "warmup_samples", 40)))).astype(int):
         cap.set(cv2.CAP_PROP_POS_FRAMES, int(f))
         ok, fr = cap.read()
         if ok:
@@ -65,43 +75,119 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     ball_dets = []
     t0 = time.time()
     n_ocr = 0
-    log(f"[1/4] Détection + tracking sur {n} images ({n / fps:.0f} s de vidéo, {fps:.2f} i/s)")
-    for k in range(n):
-        ok, frame = cap.read()
-        if not ok:
-            n = k
-            break
-        if track is not None:
-            cam_k = track.camera_at((f_start + k) / fps)
-            if k % 2 == 0:
-                det.set_camera(cam_k)
-            else:
-                det.cam = cam_k
-        dets = det.detect(frame)
-        trk.step(k, dets)
-        balls = [d for d in dets if d.cls == "ball"]
-        if track is not None:
-            balls = [_to_virtual(d, cam_k, vcam) for d in balls]
-        ball_dets.append(balls)
-        if ocr and k % cfg.ocr_every_n_frames == 0:
-            for t in trk.tracks:
-                if t.dead or not t.confirmed or not t.frames or t.frames[-1][0] != k or not t.frames[-1][6]:
-                    continue
-                _, _, _, u, v, r, _ = t.frames[-1]
-                last = [x[1] for x in t.numbers[-6:]]
-                settled = len(last) == 6 and len(set(last)) == 1
-                if settled and k % int(2 * fps) >= cfg.ocr_every_n_frames:
-                    continue          # identité stable : simple vérification toutes les 2 s
-                if r >= cfg.ocr_min_cap_radius_px:
-                    res = read_number(frame, u, v, r, t.cls, cfg.roster_numbers)
-                    n_ocr += 1
-                    if res:
-                        t.numbers.append((k, res[0], res[1]))
-        if k % 25 == 0:
-            prog(5 + 75 * k / max(n, 1), f"Détection et tracking : {k}/{n} images")
-        if k % 250 == 0 and k:
-            el = time.time() - t0
-            log(f"      {k}/{n} images  ({k / el:.1f} i/s, reste ~{(n - k) / (k / el) / 60:.1f} min)")
+    cpu = os.cpu_count() or 2
+    workers = int(getattr(cfg, "detect_workers", 0) or min(8, max(1, cpu - 1)))
+    if det.yolo is not None:
+        workers = 1                      # modèle réseau : un seul fil (non partagé entre fils)
+    ocr_workers = int(getattr(cfg, "ocr_workers", 0) or min(4, max(1, cpu // 2)))
+    ocr_every = max(1, int(round(getattr(cfg, "ocr_every_s", cfg.ocr_every_n_frames / 25.0) * fps)))
+    log(f"[1/4] Détection + tracking sur {n} images ({n * stride / fps_src:.0f} s de vidéo, analyse à {fps:.2f} i/s "
+        f"sur {fps_src:.2f}, {workers} fil(s) de détection, {ocr_workers} fil(s) OCR)")
+
+    # Lecture dans un fil séparé (le décodage chevauche la détection), une image sur `stride`.
+    frames_q: queue.Queue = queue.Queue(maxsize=max(4, 3 * workers))
+    stop = threading.Event()
+
+    def reader():
+        try:
+            for k in range(n):
+                if stop.is_set():
+                    return
+                if k and stride > 1:
+                    for _ in range(stride - 1):
+                        if not cap.grab():
+                            return
+                ok, frame = cap.read()
+                if not ok:
+                    return
+                frames_q.put((k, frame))
+        finally:
+            frames_q.put(None)
+
+    local = threading.local()
+
+    def detect_job(frame, cam_k):
+        d = getattr(local, "det", None)
+        if d is None:
+            d = local.det = det.clone()        # copie par fil : la caméra et les masques lui sont propres
+        if cam_k is not None:
+            d.set_camera_if_moved(cam_k)
+        return d.detect_raw(frame)
+
+    det_pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="t3d-detect")
+    ocr_pool = ThreadPoolExecutor(max_workers=ocr_workers, thread_name_prefix="t3d-ocr") if ocr else None
+    ocr_pending: deque = deque()          # (piste, image, future)
+
+    def harvest(block=False):
+        while ocr_pending and (block or ocr_pending[0][2].done()):
+            t_, k_, fut_ = ocr_pending.popleft()
+            res_ = fut_.result()
+            if res_:
+                t_.numbers.append((k_, res_[0], res_[1]))
+
+    rd = threading.Thread(target=reader, name="t3d-reader", daemon=True)
+    rd.start()
+    pending: deque = deque()
+    eof = False
+    k_last = -1
+    try:
+        while True:
+            while not eof and len(pending) < 2 * workers:
+                item = frames_q.get()
+                if item is None:
+                    eof = True
+                    break
+                k, frame = item
+                cam_k = track.camera_at((f_start + k * stride) / fps_src) if track is not None else None
+                pending.append((k, frame, cam_k, det_pool.submit(detect_job, frame, cam_k)))
+            if not pending:
+                break
+            k, frame, cam_k, fut = pending.popleft()
+            caps, balls = fut.result()
+            balls = det.filter_static(balls)
+            dets = caps + balls
+            trk.step(k, dets)
+            if track is not None:
+                balls = [_to_virtual(d, cam_k, vcam) for d in balls]
+            ball_dets.append(balls)
+            k_last = k
+            if ocr and k % ocr_every == 0:
+                for t in trk.tracks:
+                    if t.dead or not t.confirmed or not t.frames or t.frames[-1][0] != k or not t.frames[-1][6]:
+                        continue
+                    _, _, _, u, v, r, _ = t.frames[-1]
+                    last = [x[1] for x in t.numbers[-6:]]
+                    settled = len(last) == 6 and len(set(last)) == 1
+                    if settled and k % max(1, int(2 * fps)) >= ocr_every:
+                        continue          # identité stable : simple vérification toutes les 2 s
+                    if r >= cfg.ocr_min_cap_radius_px:
+                        ocr_pending.append((t, k, ocr_pool.submit(read_number, frame, u, v, r, t.cls, cfg.roster_numbers)))
+                        n_ocr += 1
+                harvest()
+                if len(ocr_pending) > 8 * ocr_workers:
+                    t_, k_, fut_ = ocr_pending.popleft()   # l'OCR ne doit pas accumuler des images en mémoire
+                    res_ = fut_.result()
+                    if res_:
+                        t_.numbers.append((k_, res_[0], res_[1]))
+            if k % 25 == 0:
+                prog(5 + 75 * k / max(n, 1), f"Détection et tracking : {k}/{n} images")
+            if k % 250 == 0 and k:
+                el = time.time() - t0
+                log(f"      {k}/{n} images  ({k / el:.1f} i/s, reste ~{(n - k) / (k / el) / 60:.1f} min)")
+        harvest(block=True)
+    finally:
+        stop.set()
+        while rd.is_alive():
+            try:
+                frames_q.get(timeout=0.1)
+            except queue.Empty:
+                pass
+        det_pool.shutdown(wait=True)
+        if ocr_pool is not None:
+            ocr_pool.shutdown(wait=True)
+    n = k_last + 1
+    for t in trk.tracks:                  # votes OCR remis dans l'ordre des images
+        t.numbers.sort(key=lambda x: x[0])
     cap.release()
 
     prog(80, "Identification des joueuses")
@@ -142,19 +228,20 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
             for pid, p in players.items():
                 xy = p["traj_filled"][f]
                 if p["present"][f] and np.isfinite(xy[0]):
-                    wr.writerow([f + f_start, round((f + f_start) / fps, 3), pid, p["label"], p["team_name"],
+                    wr.writerow([f_start + f * stride, round((f_start + f * stride) / fps_src, 3), pid, p["label"], p["team_name"],
                                  round(xy[0], 3), round(xy[1], 3), cfg.cap_height_m])
     with open(out / "ballon.csv", "w", newline="", encoding="utf-8") as fh:
         wr = csv.writer(fh)
         wr.writerow(["frame", "t_s", "u_px", "v_px", "x_m", "y_m", "z_m", "etat", "porteuse"])
         for f in range(n):
             b = ball3d[f]
-            wr.writerow([f + f_start, round((f + f_start) / fps, 3),
+            wr.writerow([f_start + f * stride, round((f_start + f * stride) / fps_src, 3),
                          *(round(x, 1) if np.isfinite(x) else "" for x in ball2d[f, :2]),
                          *(round(x, 3) if np.isfinite(x) else "" for x in b), state[f],
                          players[holder[f]]["label"] if holder[f] != -1 else ""])
     summary = {
-        "video": str(video), "fps": fps, "debut_s": start_s, "duree_s": round(n / fps, 1),
+        "video": str(video), "fps": fps_src, "fps_analyse": round(fps, 3), "debut_s": start_s,
+        "duree_s": round(n / fps, 1), "duree_traitement_s": round(time.time() - t0, 1),
         "calibration_erreur_px": cam.reproj_error_px if track is None else None,
         "calibration": track.quality if track is not None else {"methode": "manuelle"},
         "possession_equipes": team_possession(holder, players, fps),
@@ -185,13 +272,16 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         cap.set(cv2.CAP_PROP_POS_FRAMES, f_start)
         vw = cv2.VideoWriter(str(out / "video_annotee.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
         for f in range(n):
+            # vidéo annotée à la cadence d'analyse (même durée, images non analysées sautées)
+            if f and stride > 1 and not all(cap.grab() for _ in range(stride - 1)):
+                break
             ok, frame = cap.read()
             if not ok:
                 break
             if track is None:
                 vw.write(draw_overlay(frame, f, players, ball2d, ball3d, state, cam, cfg, fps))
             else:
-                cam_f = track.camera_at((f_start + f) / fps)
+                cam_f = track.camera_at((f_start + f * stride) / fps_src)
                 b2 = ball2d.copy()
                 for kk in range(max(0, f - 8), f + 1):
                     if np.isfinite(b2[kk, 0]):
