@@ -14,6 +14,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from .video import open_video
 from .ball3d import track_ball_2d, compute_possession, reconstruct_ball, classify_flights
 from .camera import Camera
 from .config import Config
@@ -39,7 +40,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         cam = track.camera_at(start_s)
     else:
         cam = Camera.load(calib) if not isinstance(calib, Camera) else calib
-    cap = cv2.VideoCapture(str(video))
+    cap = open_video(video)
     if not cap.isOpened():
         raise FileNotFoundError(video)
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
@@ -223,6 +224,8 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         t.numbers.sort(key=lambda x: x[0])
     cap.release()
 
+    phases = {"detection_suivi": round(time.time() - t0, 1)}
+    _tp = time.time()
     prog(80, "Identification des joueuses")
     log("[2/4] Recollage des fragments et identification")
     tracks = split_on_number_change(trk.finished_tracks(), trk, fps)
@@ -231,6 +234,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     log(f"      {len(tracks)} fragments -> {len(players)} joueuses identifiées "
         f"({sum(p['number'] is not None for p in players.values())} avec numéro lu ; {n_ocr} lectures OCR)")
 
+    phases["identification"] = round(time.time() - _tp, 1); _tp = time.time()
     prog(84, "Ballon : possession et reconstruction 3D")
     log("[3/4] Ballon : suivi, possession, reconstruction 3D")
     ball2d = track_ball_2d(ball_dets, fps)
@@ -242,6 +246,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         e["vers"] = players[e["vers"]]["label"] if e["vers"] is not None else None
         e["t_debut_s"] = round(e["t_debut_s"] + start_s, 2)
 
+    phases["ballon"] = round(time.time() - _tp, 1); _tp = time.time()
     prog(88, "Statistiques et exports")
     log("[4/4] Statistiques et exports")
     attack_right = {"A": cfg.team_a.defends_left_goal, "B": cfg.team_b.defends_left_goal}
@@ -285,6 +290,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         "nb_tirs": sum(e["type"] == "tir" for e in events),
         "nb_pertes": sum(e["type"] == "perte/interception" for e in events),
         "joueuses": rows,
+        "durees_phases_s": phases,
     }
     (out / "resume.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
     save_heatmaps(heat, cfg, out / "cartes_chaleur.png")
@@ -299,11 +305,12 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     except Exception as e:  # noqa: BLE001 - la section tactique ne doit jamais bloquer l'analyse
         log(f"      section tactique non produite : {e}")
     export_scene3d(out / "scene3d.json", players, ball3d, state, events, cfg, fps, stats=rows, t0=start_s)
+    phases["stats_tactique_3d"] = round(time.time() - _tp, 1); _tp = time.time()
 
     if overlay:
         prog(92, "Vidéo annotée")
         log("      Vidéo annotée…")
-        cap = cv2.VideoCapture(str(video))
+        cap = open_video(video)
         cap.set(cv2.CAP_PROP_POS_FRAMES, f_start)
         vw = cv2.VideoWriter(str(out / "video_annotee.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
         for f in range(n):
@@ -324,6 +331,10 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                 vw.write(draw_overlay(frame, f, players, b2, ball3d, state, cam_f, cfg, fps))
         vw.release()
         cap.release()
+        phases["video_annotee"] = round(time.time() - _tp, 1)
+    summary["durees_phases_s"] = phases
+    summary["duree_traitement_s"] = round(time.time() - t0, 1)
+    (out / "resume.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
     prog(100, "Terminé")
     log(f"Terminé en {(time.time() - t0) / 60:.1f} min -> {out}")
     return {"players": players, "ball2d": ball2d, "ball3d": ball3d, "state": state, "holder": holder,

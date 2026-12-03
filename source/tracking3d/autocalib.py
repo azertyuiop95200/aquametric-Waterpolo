@@ -17,6 +17,7 @@ rapport donne l'erreur angulaire résiduelle et la part d'images recalées.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, field
 
 import cv2
@@ -26,6 +27,7 @@ from scipy.sparse import lil_matrix
 from scipy.spatial.transform import Rotation as Rot
 from scipy.spatial.transform import Slerp
 
+from .video import open_video
 from .camera import Camera
 
 WORK_W = 640                # largeur de travail pour le recalage
@@ -55,8 +57,11 @@ class _Features:
         self.bf = cv2.BFMatcher(cv2.NORM_HAMMING)
 
     def compute(self, small):
+        """Points (tableau N×2) et descripteurs : des tableaux numpy, transmissibles entre processus."""
         g = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
-        return self.orb.detectAndCompute(g, background_mask(small))
+        kps, des = self.orb.detectAndCompute(g, background_mask(small))
+        pts = np.float32([k.pt for k in kps]).reshape(-1, 2)
+        return pts, des
 
     def match(self, fa, fb, rng, per_pair=40, min_inliers=25):
         ka, da = fa
@@ -67,8 +72,8 @@ class _Features:
         good = [m for m, n in (p for p in ms if len(p) == 2) if m.distance < 0.8 * n.distance]
         if len(good) < 25:
             return None
-        A = np.float32([ka[m.queryIdx].pt for m in good])
-        B = np.float32([kb[m.trainIdx].pt for m in good])
+        A = np.float32(ka[[m.queryIdx for m in good]])
+        B = np.float32(kb[[m.trainIdx for m in good]])
         H, inl = cv2.findHomography(A, B, cv2.RANSAC, 2.0)
         if H is None or inl.sum() < min_inliers:
             return None
@@ -404,7 +409,7 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
         if progress:
             progress(int(p), m)
 
-    cap = cv2.VideoCapture(str(video))
+    cap = open_video(video)
     if not cap.isOpened():
         raise AutoCalibError("Vidéo illisible.")
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
@@ -708,9 +713,82 @@ class PiecewiseTrack:
         return pt
 
 
+def _window_job(args):
+    """Une fenêtre de calibration dans un processus séparé ; l'avancement remonte par une file."""
+    i, video, a0, b0, length, width, kw, q = args
+    cv2.setNumThreads(1)
+
+    def sub(p, m):
+        try:
+            q.put((i, p, m))
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        return i, auto_calibrate(video, a0, b0, length, width, progress=sub, **kw), None
+    except AutoCalibError as e:
+        return i, None, (str(e), e.partial)
+
+
+def _windows_in_processes(video, bounds, start_s, end_s, overlap_s, length, width, workers, done, total,
+                          progress, log, kw):
+    import multiprocessing as mp
+    ctx = mp.get_context("spawn")
+    # un seul fil de calcul par processus (sinon les processus se disputent les cœurs)
+    saved = {k: os.environ.get(k) for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")}
+    for k in saved:
+        os.environ[k] = "1"
+    try:
+        return _run_window_pool(ctx, video, bounds, start_s, end_s, overlap_s, length, width, workers, done,
+                                total, progress, log, kw)
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
+def _run_window_pool(ctx, video, bounds, start_s, end_s, overlap_s, length, width, workers, done, total,
+                     progress, log, kw):
+    import queue as _queue
+    from concurrent.futures import ProcessPoolExecutor
+    with ctx.Manager() as man:
+        q = man.Queue()
+        jobs = [(i, str(video), max(start_s, a - overlap_s), min(end_s, b + overlap_s), length, width, kw, q)
+                for i, (a, b) in enumerate(bounds)]
+        out = {}
+        with ProcessPoolExecutor(max_workers=workers, mp_context=ctx) as pool:
+            futs = [pool.submit(_window_job, j) for j in jobs]
+            while len(out) < len(futs):
+                try:
+                    i, p, m = q.get(timeout=0.5)
+                    done[i] = p / 100
+                    if progress:
+                        a, b = bounds[i]
+                        pct = 95 * sum(done[j] * (bounds[j][1] - bounds[j][0]) for j in done) / total
+                        progress(int(pct), f"[{a:.0f}-{b:.0f} s] {m}")
+                except _queue.Empty:
+                    pass
+                for f in futs:
+                    if f.done() and f not in out.values():
+                        i, tr, err = f.result()
+                        out[i] = f
+                        done[i] = 1.0
+    results = []
+    for i, (a, b) in enumerate(bounds):
+        _, tr, err = out[i].result()
+        if tr is not None:
+            log(f"fenêtre {a:.0f}-{b:.0f} s : calibrée")
+            results.append((a, b, tr))
+        else:
+            log(f"fenêtre {a:.0f}-{b:.0f} s : {err[0]}")
+            results.append((a, b, AutoCalibError(err[0], err[1])))
+    return results
+
+
 def auto_calibrate_long(video, start_s=0.0, end_s=None, length=25.0, width=20.0, window_s=120.0,
                         overlap_s=8.0, progress=None, log=lambda *a: None, **kw):
-    cap = cv2.VideoCapture(str(video))
+    cap = open_video(video)
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
     dur = (cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0) / fps
     cap.release()
@@ -730,6 +808,8 @@ def auto_calibrate_long(video, start_s=0.0, end_s=None, length=25.0, width=20.0,
     import threading
     from concurrent.futures import ThreadPoolExecutor
     workers = int(os.getenv("AQUAMETRIC_CALIB_WORKERS", "0") or 0) or min(3, max(1, (os.cpu_count() or 2) // 2))
+    proc_workers = int(os.getenv("AQUAMETRIC_CALIB_WORKERS", "0") or 0) or \
+        max(1, min(len(bounds), (os.cpu_count() or 2) - 1, 6))
     done = {i: 0.0 for i in range(len(bounds))}
     lock = threading.Lock()
 
@@ -751,10 +831,20 @@ def auto_calibrate_long(video, start_s=0.0, end_s=None, length=25.0, width=20.0,
             log(f"fenêtre {a:.0f}-{b:.0f} s : {e}")
             return (a, b, e)
 
-    if workers > 1 and len(bounds) > 1:
+    results = None
+    if proc_workers > 1 and len(bounds) > 1 and os.getenv("AQUAMETRIC_CALIB_PROCESSES", "1") != "0":
+        # R31 : fenêtres calculées dans des processus séparés (l'ajustement est du calcul Python : avec des
+        # fils il reste limité à un seul cœur par le verrou Python)
+        try:
+            results = _windows_in_processes(video, bounds, start_s, end_s, overlap_s, length, width, proc_workers,
+                                            done, total, progress, log, kw)
+        except Exception as e:  # noqa: BLE001 - repli sur les fils (ex. environnement sans processus)
+            log(f"calcul en processus impossible ({e}) : repli sur les fils")
+            results = None
+    if results is None and workers > 1 and len(bounds) > 1:
         with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="t3d-calib") as pool:
             results = list(pool.map(lambda x: one(*x), [(i, a, b) for i, (a, b) in enumerate(bounds)]))
-    else:
+    elif results is None:
         results = [one(i, a, b) for i, (a, b) in enumerate(bounds)]   # (a, b, CameraTrack | AutoCalibError)
     ok = [r for r in results if isinstance(r[2], CameraTrack)]
     if not ok:

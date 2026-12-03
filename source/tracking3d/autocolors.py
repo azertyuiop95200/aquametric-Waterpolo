@@ -13,6 +13,8 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
+from .video import open_video
+
 # Couleurs trop proches pour être distinguées l'une de l'autre par plages HSV : jamais choisies ensemble.
 _SAME_FAMILY = [{"bleu", "bleu_fonce"}, {"noir", "bleu_fonce"}]
 WORK_W = 960
@@ -98,7 +100,7 @@ def choose(cap_scores: dict, ball_scores: dict) -> dict:
 def infer_colors(video, cap_colors: dict, ball_colors: dict, start_s: float = 0.0, end_s: float | None = None,
                  n_frames: int = 24) -> dict:
     """Couleurs de bonnets et de ballon les plus probables. Lève ValueError si la vidéo est illisible."""
-    cap = cv2.VideoCapture(str(video))
+    cap = open_video(video)
     if not cap.isOpened():
         raise ValueError("Vidéo illisible.")
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0

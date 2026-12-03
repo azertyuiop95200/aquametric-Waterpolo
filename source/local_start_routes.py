@@ -276,7 +276,8 @@ def launch_match(db, user, jobs, a: str, b: str, request: Request, title: str = 
     for job in jobs:
         tracking.tracking_start(job.id, tracking.StartPayload(
             team_a_name=st["a"], team_a_color=st["team_a_color"], team_b_name=st["b"],
-            team_b_color=st["team_b_color"], ball_color=st["ball_color"]), request, db)
+            team_b_color=st["team_b_color"], ball_color=st["ball_color"],
+            overlay=os.getenv("AQUAMETRIC_VIDEO_ANNOTEE", "0") == "1"), request, db)
     base = title.strip() or (jobs[0].title or "").split(" · ")[0]
     match = LocalMatch(owner_id=user.id, team_a_name=st["a"], team_b_name=st["b"],
                        title=(f"{base} · {st['a']} – {st['b']}")[:200],

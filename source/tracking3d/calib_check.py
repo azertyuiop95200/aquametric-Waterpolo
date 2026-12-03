@@ -25,6 +25,7 @@ import numpy as np
 from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation as Rot
 
+from .video import open_video
 from .camera import Camera
 
 WORK_W = 640
@@ -273,7 +274,7 @@ class CorrectedTrack:
 def correct_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=2.0, progress=None,
                   log=lambda *a: None, center_hint=None) -> CorrectedTrack:
     """Contrôle et corrige `track` sur la vidéo ; retourne la trajectoire corrigée et sa qualité."""
-    cap = cv2.VideoCapture(str(video))
+    cap = open_video(video)
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
     n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
     end = min(end_s or n / fps, n / fps)

@@ -778,6 +778,7 @@ def _run_job_inner(job_id: int):
     finally:
         db.close()
     _update(job_id, status="running", progress=1, message="Préparation")
+    t_job_start = __import__("time").time()
     try:
         cfg = _config_from_params(params)
         last = {"p": -1}
@@ -832,6 +833,7 @@ def _run_job_inner(job_id: int):
                 track_file.write_text(json.dumps(saved), encoding="utf-8")
             except Exception:  # noqa: BLE001 - le contrôle ne doit jamais faire échouer l'analyse
                 pass
+        t_calib_end = __import__("time").time()
         inner = progress
         progress = lambda p, m: inner(45 + int(p * 0.55), m)  # noqa: E731
 
@@ -842,10 +844,18 @@ def _run_job_inner(job_id: int):
             progress=progress)
         out = d / "resultats"
         raw = out / "video_annotee.mp4"
+        t_conv = __import__("time").time()
         if raw.exists():
             _update(job_id, progress=96, message="Conversion de la vidéo annotée pour le navigateur")
             _transcode_for_web(raw, out / "video_annotee_web.mp4")
         summary = json.loads((out / "resume.json").read_text(encoding="utf-8"))
+        try:   # temps de chaque étape, pour repérer ce qui ralentit l'analyse
+            import time as _time
+            summary.setdefault("durees_phases_s", {})["calibration_et_controle"] = round(t_calib_end - t_job_start, 1)
+            summary["durees_phases_s"]["conversion_video"] = round(_time.time() - t_conv, 1) if raw.exists() else 0.0
+            (out / "resume.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
+        except Exception:  # noqa: BLE001
+            pass
         brief = {k: summary.get(k) for k in ("duree_s", "nb_passes", "nb_tirs", "nb_pertes", "ballon_detecte_pct")}
         brief["nb_joueuses"] = len(summary.get("joueuses", []))
         _update(job_id, status="done", progress=100, message="Analyse terminée", summary_json=json.dumps(brief))
