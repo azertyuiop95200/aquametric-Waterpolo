@@ -1,0 +1,43 @@
+{% set vs = video_stats %}{% set a = vs.average %}
+<link rel="stylesheet" href="/static/tracking3d.css?v=3">
+<section class="panel pvs-panel" id="analyses-video">
+  <div class="section-head"><div><span class="eyebrow">VOS ANALYSES VIDÉO · TRACKING 3D{% if vs.caps %} · BONNET {{ vs.caps|join(', ') }}{% endif %}</span>
+    <h2>Moyennes sur {{ vs.n_matches }} match{{ 's' if vs.n_matches > 1 else '' }}</h2>
+    <p class="muted">Calculées à partir de vos analyses : un match analysé en plusieurs morceaux compte une fois, et deux analyses du même passage aussi. Sur l'hébergement gratuit, seuls des extraits sont analysés : la distance par minute de présence se compare mieux que la distance totale.</p></div>
+    {% if vs.competitions or vs.seasons %}<form method="get" class="t3d-row t3d-offform">
+      {% if vs.competitions %}<label>Compétition <select name="competition"><option value="">Toutes</option>{% for c in vs.competitions %}<option {% if request.query_params.get('competition') == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>{% endif %}
+      {% if vs.seasons %}<label>Saison <select name="season"><option value="">Toutes</option>{% for c in vs.seasons %}<option {% if request.query_params.get('season') == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>{% endif %}
+      <button class="btn" type="submit">Filtrer</button></form>{% endif %}
+  </div>
+  <div class="kpi-grid four">
+    <div class="kpi"><span>Présence moyenne</span><b>{{ ((a.presence_s or 0)/60)|round(1) }} min</b></div>
+    <div class="kpi"><span>Distance par minute</span><b>{{ a.distance_par_min if a.distance_par_min is not none else '—' }} m</b></div>
+    <div class="kpi"><span>Distance moyenne / match</span><b>{{ a.distance_m|round|int if a.distance_m is not none else '—' }} m</b></div>
+    <div class="kpi"><span>Vitesse max (record)</span><b>{{ a.vitesse_max_record_ms if a.vitesse_max_record_ms is not none else '—' }} m/s</b></div>
+    <div class="kpi"><span>Tirs / buts par match</span><b>{{ a.tirs }} / {{ a.buts }}</b></div>
+    <div class="kpi"><span>Réussite au tir</span><b>{{ a.reussite_tir_pct if a.reussite_tir_pct is not none else '—' }} %</b></div>
+    <div class="kpi"><span>Passes / pertes par match</span><b>{{ a.passes }} / {{ a.pertes }}</b></div>
+    <div class="kpi"><span>Sprints par match</span><b>{{ a.sprints }}</b></div>
+    {% if a.official_goals is not none %}<div class="kpi"><span>Buts officiels (feuille FFN)</span><b>{{ a.official_goals }}</b></div>{% endif %}
+  </div>
+  <div class="pvs-carto">
+    <div>{{ vs.svg|safe }}</div>
+    <div class="pvs-legend">
+      <p><b>Cartographie</b> (l'équipe attaque toujours vers la droite)</p>
+      <p><span class="pvs-sw" style="background:#ffb347"></span> zones occupées (plus c'est intense, plus elle y a passé de temps)</p>
+      <p><span class="pvs-sw pvs-line"></span> déplacements (plus long extrait analysé)</p>
+      <p><span class="pvs-dot" style="background:#3fbf6f"></span> but · <span class="pvs-dot" style="background:#ffd23f"></span> tir cadré · <span class="pvs-dot" style="background:#e0454a"></span> non cadré</p>
+      <p>{{ vs.shots|length }} tir{{ 's' if vs.shots|length > 1 else '' }} localisé{{ 's' if vs.shots|length > 1 else '' }}.</p>
+      {% if vs.gemini_totals %}<p><b>Actions observées par Gemini</b> (total) : {% for k, v in vs.gemini_totals.items() %}{{ k|replace('_',' ') }} {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+    </div>
+  </div>
+  <h3>Détail par match</h3>
+  <div class="t3d-scroll"><table class="t3d-table">
+    <thead><tr><th>Match</th><th>Date</th><th class="num">Présence</th><th class="num">Distance</th><th class="num">m/min</th><th class="num">V. max</th><th class="num">Sprints</th><th class="num">Passes</th><th class="num">Pertes</th><th class="num">Tirs</th><th class="num">Buts</th><th class="num">Buts officiels</th><th class="num">Analyses</th></tr></thead>
+    <tbody>{% for m in vs.matches %}<tr>
+      <td>{{ m.match_label }}<br><small class="muted">{{ m.competition }} {{ m.season }}</small></td><td>{{ m.match_date or '—' }}</td>
+      <td class="num">{{ (m.presence_s/60)|round(1) }} min</td><td class="num">{{ m.distance_m|round|int }} m</td><td class="num">{{ m.distance_par_min if m.distance_par_min is not none else '—' }}</td>
+      <td class="num">{{ m.vitesse_max_ms if m.vitesse_max_ms is not none else '—' }}</td><td class="num">{{ m.sprints }}</td><td class="num">{{ m.passes }}</td><td class="num">{{ m.pertes }}</td>
+      <td class="num">{{ m.tirs }}</td><td class="num">{{ m.buts }}</td><td class="num">{{ m.official_goals if m.official_goals is not none else '—' }}</td><td class="num">{{ m.analyses }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>

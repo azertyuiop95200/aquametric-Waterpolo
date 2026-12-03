@@ -18,11 +18,11 @@
   <section class="panel t3d-src">
     <h2>Tracking 3D <small class="muted">fichier vidéo</small></h2>
     {% if job.status == 'done' %}<p class="t3d-ok-line">Terminé.</p>
-    {% elif job.status == 'error' %}<p class="t3d-msg t3d-err">{{ job.message }}</p><a class="btn" href="/tracking-3d/jobs/{{ job.id }}/calibrate">Revoir la calibration et relancer</a>
+    {% elif job.status == 'error' %}<p class="t3d-msg t3d-err">{{ job.message }}</p><a class="btn" href="/tracking-3d/jobs/{{ job.id }}/calibrate">Revoir les réglages et relancer</a>
     {% elif job.status in ['queued', 'running'] %}
       <div class="t3d-progress"><div class="t3d-bar"><span id="t3d-bar" style="width:{{ job.progress }}%"></span></div><p id="t3d-pmsg" role="status" aria-live="polite">{{ job.message }}</p></div>
       <p class="muted t3d-note">Compter environ 2 à 4 minutes par minute de vidéo sur l'hébergement gratuit.</p>
-    {% else %}<p>Calibration à faire avant le tracking.</p><a class="btn primary" href="/tracking-3d/jobs/{{ job.id }}/calibrate">Calibrer et lancer</a>{% endif %}
+    {% else %}<p>Tracking pas encore lancé (calibration automatique).</p><a class="btn primary" href="/tracking-3d/jobs/{{ job.id }}/calibrate">Régler et lancer</a>{% endif %}
   </section>
   {% endif %}
   {% if has_gemini and gemini %}
@@ -123,6 +123,19 @@
     </tbody>
   </table></div>
   <p class="muted t3d-note">« ? » = numéro de bonnet non lu. Les occlusions de moins de 4 s comptent comme du temps de présence.</p>
+</section>
+{% endif %}
+
+{% if not demo and (saved_players or (job.params_json and '"save_player_stats": true' in job.params_json)) %}
+<section class="panel" id="joueuses-profils">
+  <div class="section-head"><div><span class="eyebrow">FICHES JOUEUSES · AUTOMATIQUE</span><h2>Statistiques enregistrées au nom des joueuses</h2>
+    <p class="muted">Sans aucune saisie : une joueuse n'est enregistrée que si son numéro est prouvé (lu sur le bonnet, lu par Gemini sur plusieurs actions, ou seule gardienne de son équipe) et que ce numéro figure sur la feuille de match FFN ou l'effectif. Les autres pistes restent anonymes et ne comptent que pour l'équipe.</p></div></div>
+  {% if saved_players %}
+  <div class="t3d-scroll"><table class="t3d-table"><thead><tr><th>Joueuse</th><th>Bonnet</th><th>Équipe</th><th>Piste</th><th>Match</th><th>Preuve</th></tr></thead><tbody>
+  {% for p in saved_players %}<tr><td><a href="/profiles/players/{{ p.profile_id }}">{{ p.name }}</a></td><td>{{ p.cap or '—' }}</td><td>{{ p.team }}</td><td>{{ p.label or 'Gemini' }}</td><td>{{ p.match }}</td><td><small>{{ p.source }}</small></td></tr>{% endfor %}
+  </tbody></table></div>
+  <p class="muted t3d-note">Toutes les données collectées : <a href="/stats/joueuses">moyennes par joueuse et par équipe</a>.</p>
+  {% else %}<p class="muted">Aucune identité prouvée pour l'instant (numéros illisibles à cette résolution ou absents de la feuille de match).</p>{% endif %}
 </section>
 {% endif %}
 

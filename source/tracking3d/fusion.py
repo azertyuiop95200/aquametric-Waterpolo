@@ -179,7 +179,7 @@ def fuse(track_events=None, gem_actions=None, offset=None, tol=1.5, team_names=(
         if i in paired_t:
             g = G[paired_t[i]]
             a = g["src"]
-            row.update(source="both", bonnet_gemini=a.get("cap_number"),
+            row.update(source="both", bonnet_gemini=a.get("cap_number"), gemini_type=a.get("event_type"),
                        type=GEMINI_LABELS.get(a.get("event_type"), row["type"]),
                        confiance=a.get("confidence"), preuve=a.get("evidence", ""),
                        zone=a.get("zone") if a.get("zone") not in (None, "unknown") else "",

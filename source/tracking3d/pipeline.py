@@ -28,7 +28,12 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
             progress(int(pct), msg)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    cam = Camera.load(calib) if not isinstance(calib, Camera) else calib
+    # calib : fichier/Camera (caméra fixe) ou CameraTrack (caméra mobile, calibration automatique)
+    track = calib if hasattr(calib, "camera_at") else None
+    if track is not None:
+        cam = track.camera_at(start_s)
+    else:
+        cam = Camera.load(calib) if not isinstance(calib, Camera) else calib
     cap = cv2.VideoCapture(str(video))
     if not cap.isOpened():
         raise FileNotFoundError(video)
@@ -43,6 +48,9 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         raise ValueError(f"Calibration faite en {cam.image_size}, vidéo en {(w, h)} : recalibrer.")
 
     det = Detector(cam, cfg, yolo)
+    # caméra mobile : le ballon est suivi dans une caméra « virtuelle » fixe (même centre optique),
+    # où ses positions d'une image à l'autre restent comparables.
+    vcam = _virtual_camera(track, start_s, (f_end - 1) / fps) if track is not None else cam
     samples = []
     for f in np.linspace(f_start, f_end - 1, 40).astype(int):
         cap.set(cv2.CAP_PROP_POS_FRAMES, int(f))
@@ -63,9 +71,18 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         if not ok:
             n = k
             break
+        if track is not None:
+            cam_k = track.camera_at((f_start + k) / fps)
+            if k % 2 == 0:
+                det.set_camera(cam_k)
+            else:
+                det.cam = cam_k
         dets = det.detect(frame)
         trk.step(k, dets)
-        ball_dets.append([d for d in dets if d.cls == "ball"])
+        balls = [d for d in dets if d.cls == "ball"]
+        if track is not None:
+            balls = [_to_virtual(d, cam_k, vcam) for d in balls]
+        ball_dets.append(balls)
         if ocr and k % cfg.ocr_every_n_frames == 0:
             for t in trk.tracks:
                 if t.dead or not t.confirmed or not t.frames or t.frames[-1][0] != k or not t.frames[-1][6]:
@@ -98,8 +115,8 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     prog(84, "Ballon : possession et reconstruction 3D")
     log("[3/4] Ballon : suivi, possession, reconstruction 3D")
     ball2d = track_ball_2d(ball_dets, fps)
-    holder = compute_possession(cam, cfg, ball2d, players, fps)
-    ball3d, state, flights = reconstruct_ball(cam, cfg, ball2d, holder, players, fps)
+    holder = compute_possession(vcam, cfg, ball2d, players, fps)
+    ball3d, state, flights = reconstruct_ball(vcam, cfg, ball2d, holder, players, fps)
     events = classify_flights(flights, players, cfg, fps)
     for e in events:
         e["de"] = players[e["de"]]["label"] if e["de"] is not None else None
@@ -138,7 +155,8 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                          players[holder[f]]["label"] if holder[f] != -1 else ""])
     summary = {
         "video": str(video), "fps": fps, "debut_s": start_s, "duree_s": round(n / fps, 1),
-        "calibration_erreur_px": cam.reproj_error_px,
+        "calibration_erreur_px": cam.reproj_error_px if track is None else None,
+        "calibration": track.quality if track is not None else {"methode": "manuelle"},
         "possession_equipes": team_possession(holder, players, fps),
         "ballon_detecte_pct": round(100 * float(np.isfinite(ball2d[:, 0]).mean()), 1),
         "nb_passes": sum(e["type"] == "passe" for e in events),
@@ -160,13 +178,47 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
             ok, frame = cap.read()
             if not ok:
                 break
-            vw.write(draw_overlay(frame, f, players, ball2d, ball3d, state, cam, cfg, fps))
+            if track is None:
+                vw.write(draw_overlay(frame, f, players, ball2d, ball3d, state, cam, cfg, fps))
+            else:
+                cam_f = track.camera_at((f_start + f) / fps)
+                b2 = ball2d.copy()
+                for kk in range(max(0, f - 8), f + 1):
+                    if np.isfinite(b2[kk, 0]):
+                        b2[kk, :2] = _reproject(vcam, cam_f, b2[kk, :2])
+                vw.write(draw_overlay(frame, f, players, b2, ball3d, state, cam_f, cfg, fps))
         vw.release()
         cap.release()
     prog(100, "Terminé")
     log(f"Terminé en {(time.time() - t0) / 60:.1f} min -> {out}")
     return {"players": players, "ball2d": ball2d, "ball3d": ball3d, "state": state, "holder": holder,
             "flights": flights, "events": events, "rows": rows, "fps": fps, "n": n}
+
+
+def _virtual_camera(track, t0, t1):
+    """Caméra fixe de référence : orientation et focale médianes sur le segment, même centre."""
+    from scipy.spatial.transform import Rotation as Rot
+    ts = np.linspace(t0, t1, 25)
+    cams = [track.camera_at(t) for t in ts]
+    R = Rot.from_matrix([c.R for c in cams]).mean().as_matrix()
+    f = float(np.median([c.K[0, 0] for c in cams]))
+    w, h = track.image_size
+    K = np.array([[f, 0, w / 2], [0, f, h / 2], [0, 0, 1.0]])
+    return Camera(K, R, -R @ np.asarray(track.center, float), tuple(track.image_size), float("nan"))
+
+
+def _reproject(src: Camera, dst: Camera, uv):
+    """Même centre optique : un pixel de src -> pixel de dst (homographie de rotation)."""
+    uv = np.asarray(uv, float)
+    p = np.array([uv[0], uv[1], 1.0])
+    d = dst.K @ dst.R @ src.R.T @ np.linalg.inv(src.K) @ p
+    return d[:2] / d[2]
+
+
+def _to_virtual(d, cam_k: Camera, vcam: Camera):
+    from dataclasses import replace
+    u, v = _reproject(cam_k, vcam, [d.u, d.v])
+    return replace(d, u=float(u), v=float(v), r_px=float(d.r_px * vcam.K[0, 0] / cam_k.K[0, 0]))
 
 
 def _build_players(groups, cfg, fps, n, identities):
