@@ -60,8 +60,15 @@ def goal_mask(cam: Camera, cfg: Config, margin_m=0.25):
     m = np.zeros((h, w), np.uint8)
     for gx in (0.0, L):
         frame = [[gx, W / 2 - gw / 2, 0], [gx, W / 2 - gw / 2, gh], [gx, W / 2 + gw / 2, gh], [gx, W / 2 + gw / 2, 0]]
-        P = cam.project(np.array(frame, float))
-        r = max(3, int(cam.apparent_radius_px(np.array(frame[1], float), margin_m)))
+        Fr = np.array(frame, float)
+        depth = (Fr @ cam.R.T + cam.t)[:, 2]
+        if np.any(depth < 0.5):
+            continue          # but derrière la caméra ou contre l'objectif (caméra zoomée sur l'autre côté)
+        P = cam.project(Fr)
+        if not np.all(np.isfinite(P)) or np.all((P[:, 0] < -w) | (P[:, 0] > 2 * w) | (P[:, 1] < -h) | (P[:, 1] > 2 * h)):
+            continue          # but hors champ : rien à masquer (et coordonnées hors limites d'OpenCV)
+        r = int(np.clip(cam.apparent_radius_px(Fr[1], margin_m), 3, 0.25 * max(w, h)))
+        P = np.clip(P, -4 * max(w, h), 4 * max(w, h))
         cv2.polylines(m, [P.astype(np.int32)], False, 255, 2 * r)
     return m
 

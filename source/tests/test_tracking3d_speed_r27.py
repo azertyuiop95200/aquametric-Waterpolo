@@ -111,3 +111,18 @@ def test_parallel_calibration_windows_keep_order_and_progress(monkeypatch):
     assert isinstance(tr, ac.PiecewiseTrack) and len(tr.pieces) == 2
     assert [p.times[0] for p in tr.pieces] == [0.0, 112.0]
     assert seen[-1] == 100 and max(seen[:-1]) <= 95
+
+
+def test_goal_mask_survives_camera_zoomed_away_from_a_goal(clip60):
+    """Q1 réel : caméra zoomée sur un côté, le but proche se projette très loin hors de l'image
+    (trait trop épais pour OpenCV) ; le masque doit ignorer ce but au lieu d'arrêter l'analyse."""
+    from scipy.spatial.transform import Rotation as Rot
+    from tracking3d.camera import Camera
+    from tracking3d.detect import goal_mask
+    _, cam = clip60
+    C = np.array([12.2, -2.1, 3.6])                      # caméra du Q1, au ras du bassin
+    for yaw in (-70, -55, 55, 70):                       # regard vers un coin, très zoomé
+        R = Rot.from_euler("y", yaw, degrees=True).as_matrix() @ cam.R
+        K = cam.K.copy(); K[0, 0] = K[1, 1] = 4000.0
+        m = goal_mask(Camera(K, R, -R @ C, cam.image_size, 0.0), Config())
+        assert m.shape == (cam.image_size[1], cam.image_size[0])
