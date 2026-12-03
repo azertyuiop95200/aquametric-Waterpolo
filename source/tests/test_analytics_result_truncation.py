@@ -26,3 +26,19 @@ def test_truncated_candidate_list_says_so():
 
 def test_short_candidate_list_has_no_truncation_note():
     assert 'candidatesTruncated' not in _render(30)
+
+
+def test_missing_confidence_is_not_shown_as_zero():
+    src = TEMPLATE.read_text(encoding='utf-8')
+    cands = [dict(second=12.0, event_type='shot', summary='tir possible', confidence_label='faible', confidence=None,
+                  partie=None)]
+    html = jinja2.Environment().from_string(_candidates_section()).render(automatic={'candidates': cands}, video_prefix='')
+    assert 'score non renseigné' in html and '0.00' not in html
+    start = src.index('Séquence à vérifier')
+    line = src[src.rindex('<p', 0, start):src.index('</p>', start) + 4]
+    out = jinja2.Environment().from_string(line).render(s=dict(kind='candidate', confidence=None, start_second=1.0,
+                                                                  end_second=2.0))
+    assert 'confiance non renseignée' in out and '0 %' not in out
+    ok = jinja2.Environment().from_string(line).render(s=dict(kind='candidate', confidence=0.42, start_second=1.0,
+                                                                 end_second=2.0))
+    assert 'confiance 42 %' in ok
