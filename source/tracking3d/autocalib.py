@@ -362,6 +362,38 @@ def _pose_from_rope(rays, P, up, w_up=3.0):
     return M, C, np.degrees(np.arccos(np.clip((d * rays).sum(1), -1, 1)))
 
 
+REVISIT_MAX_DEG = 30.0     # au-delà, deux images clés ne voient pas la même partie du décor
+REVISIT_PER_KEY = 8        # au plus 8 revisites testées par image clé (les plus proches en direction)
+
+
+def _revisit_candidates(K_idx, obs, size):
+    """R30 : les revisites (images clés qui revoient le même décor) ne sont plus cherchées entre toutes les
+    paires (O(n²), l'essentiel du temps de calibration) mais seulement entre images dont la direction de
+    visée, estimée en enchaînant les images successives, est proche. La dérive sur 2 min reste de quelques
+    degrés : les vraies revisites sont conservées."""
+    f = float(size[0])                                   # focale grossière : seule l'ordre de grandeur compte
+    Kp = np.array([[f, 0, size[0] / 2], [0, f, size[1] / 2], [0, 0, 1.0]])
+    cons = {o[0]: o for o in obs if o[1] == o[0] + 1}
+    last = max(K_idx) if K_idx else 0
+    R = [np.eye(3)]
+    for i in range(last):
+        o = cons.get(i)
+        Rr = _rotation_from_matches(o[2], o[3], Kp) if o is not None else None
+        R.append(Rr @ R[-1] if Rr is not None else R[-1])
+    axes = np.array([R[i][2] for i in K_idx])           # direction de visée (repère de la 1re image)
+    cand = set()
+    for qi, a in enumerate(K_idx):
+        later = list(range(qi + 2, len(K_idx)))
+        if not later:
+            continue
+        ang = np.degrees(np.arccos(np.clip(axes[later] @ axes[qi], -1, 1)))
+        order = np.argsort(ang)
+        for j in order[:REVISIT_PER_KEY]:
+            if ang[j] <= REVISIT_MAX_DEG:
+                cand.add((a, K_idx[later[j]]))
+    return cand
+
+
 def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step_s=0.4,
                    progress=None, log=lambda *a: None, per_pair=20, kf_every_s=2.0, block=120) -> CameraTrack:
     import time as _t
@@ -427,9 +459,12 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
     #    sans dépendre de l'estimation (évite que la dérive empêche de retrouver les revisites)
     kf_step = max(1, int(round(kf_every_s / step_s)))
     K_idx = list(range(0, n, kf_step))
+    cand = _revisit_candidates(K_idx, obs, small_size)
     n_loop = 0
     for qi, a in enumerate(K_idx):
         for b in K_idx[qi + 2:]:
+            if (a, b) not in cand:
+                continue
             m = feats.match(F[a], F[b], rng, 15, min_inliers=40)
             if m is not None:
                 obs.append((a, b, m[0], m[1])); n_loop += 1
@@ -534,10 +569,10 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
             if not (C[1] < width and 1.0 < C[2] < 40):
                 continue
             if best is None or e.mean() < best[3].mean():
-                best = (M, C, zone, e)
+                best = (M, C, zone, e, R_, P)
     if best is None:
         raise AutoCalibError("Position de la caméra incohérente.", partial)
-    M, C, zone, e = best
+    M, C, zone, e, rope_rays, rope_pts = best
     rot = np.array([Rot.from_matrix(Rs[i] @ M).as_rotvec() for i in range(n)])
     dist = float(np.linalg.norm(C - [length / 2, width / 2, 0]))
     quality = {
@@ -554,7 +589,43 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
     prog(70, f"Calibration auto terminée (précision ~{quality['erreur_m_approx']} m)")
     tr = CameraTrack(np.array(times), rot, fs * (W / WORK_W), C, (W, Hh), quality)
     tr._partial, tr._M = partial, M
+    tr._rope = (rope_rays, rope_pts, up)
     return tr
+
+
+def _refit_fixed_center(tr: "CameraTrack", C, log=lambda *a: None):
+    """Caméra sur trépied : une fenêtre est recalculée avec le centre commun du match (rotation seule).
+    Renvoie False si ce centre explique nettement moins bien la ligne d'eau de cette fenêtre."""
+    rope = getattr(tr, "_rope", None)
+    if rope is None:
+        return False
+    rays, P, up = rope
+    C = np.asarray(C, float)
+
+    def res(rv):
+        M = Rot.from_rotvec(rv).as_matrix()
+        d = (P - C) @ M.T
+        d /= np.linalg.norm(d, axis=1, keepdims=True)
+        return np.concatenate([(d - rays).ravel(), 3.0 * (M[:, 2] - up)])
+
+    sol = least_squares(res, Rot.from_matrix(tr._M).as_rotvec())
+    M = Rot.from_rotvec(sol.x).as_matrix()
+    d = (P - C) @ M.T
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    e = np.degrees(np.arccos(np.clip((d * rays).sum(1), -1, 1)))
+    e0 = float(tr.quality.get("erreur_deg") or 0.0)
+    if e.mean() > max(1.5 * e0, e0 + 0.7):
+        return False
+    Rs = tr._partial["Rs"]
+    tr.rotvecs = np.array([Rot.from_matrix(Rs[i] @ M).as_rotvec() for i in range(len(Rs))])
+    tr.center = C.copy()
+    tr._M = M
+    tr.__dict__.pop("_slerp", None)
+    dist = float(np.linalg.norm(C - [12.5, 10.0, 0]))
+    tr.quality.update({"erreur_deg": round(float(e.mean()), 2),
+                       "erreur_m_approx": round(float(np.radians(e.mean()) * dist), 2),
+                       "camera_m": [round(float(v), 1) for v in C], "centre": "commun au match"})
+    return True
 
 
 def _link_to(partial, ref: CameraTrack, feats=None, rng=None, max_pairs=40):
@@ -595,7 +666,43 @@ def _link_to(partial, ref: CameraTrack, feats=None, rng=None, max_pairs=40):
     q.update({"methode": "raccord à une fenêtre voisine", "raccord_paires": len(Ms), "raccord_dispersion_deg": round(float(spread), 2)})
     tr = CameraTrack(partial["times"], rot, partial["fs"] * (partial["W"] / WORK_W), ref.center, (partial["W"], partial["H"]), q)
     tr._partial, tr._M = partial, M
+    tr._rope = (rope_rays, rope_pts, up)
     return tr
+
+
+def _refit_fixed_center(tr: "CameraTrack", C, log=lambda *a: None):
+    """Caméra sur trépied : une fenêtre est recalculée avec le centre commun du match (rotation seule).
+    Renvoie False si ce centre explique nettement moins bien la ligne d'eau de cette fenêtre."""
+    rope = getattr(tr, "_rope", None)
+    if rope is None:
+        return False
+    rays, P, up = rope
+    C = np.asarray(C, float)
+
+    def res(rv):
+        M = Rot.from_rotvec(rv).as_matrix()
+        d = (P - C) @ M.T
+        d /= np.linalg.norm(d, axis=1, keepdims=True)
+        return np.concatenate([(d - rays).ravel(), 3.0 * (M[:, 2] - up)])
+
+    sol = least_squares(res, Rot.from_matrix(tr._M).as_rotvec())
+    M = Rot.from_rotvec(sol.x).as_matrix()
+    d = (P - C) @ M.T
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    e = np.degrees(np.arccos(np.clip((d * rays).sum(1), -1, 1)))
+    e0 = float(tr.quality.get("erreur_deg") or 0.0)
+    if e.mean() > max(1.5 * e0, e0 + 0.7):
+        return False
+    Rs = tr._partial["Rs"]
+    tr.rotvecs = np.array([Rot.from_matrix(Rs[i] @ M).as_rotvec() for i in range(len(Rs))])
+    tr.center = C.copy()
+    tr._M = M
+    tr.__dict__.pop("_slerp", None)
+    dist = float(np.linalg.norm(C - [12.5, 10.0, 0]))
+    tr.quality.update({"erreur_deg": round(float(e.mean()), 2),
+                       "erreur_m_approx": round(float(np.radians(e.mean()) * dist), 2),
+                       "camera_m": [round(float(v), 1) for v in C], "centre": "commun au match"})
+    return True
 
 
 # ----------------------------------------------------------------------------- longues vidéos
@@ -693,6 +800,10 @@ def auto_calibrate_long(video, start_s=0.0, end_s=None, length=25.0, width=20.0,
     if len(ok) > 1:                    # caméra fixe sur son trépied : centre commun (médiane)
         Cm = np.median([r[2].center for r in ok], axis=0)
         log(f"centre caméra par fenêtre : {[list(np.round(r[2].center, 1)) for r in ok]} -> {list(np.round(Cm, 1))}")
+        # R30 : chaque fenêtre est recalculée avec ce centre commun (seule la rotation change) ; une
+        # fenêtre que ce centre n'explique pas garde le sien (c'est alors elle qui est suspecte)
+        n_fix = sum(_refit_fixed_center(r[2], Cm, log) for r in ok)
+        log(f"centre commun appliqué à {n_fix}/{len(ok)} fenêtre(s)")
     feats, rng = _Features(), np.random.default_rng(0)
     pieces = []
     for a, b, r in results:
