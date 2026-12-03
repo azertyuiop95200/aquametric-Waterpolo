@@ -97,3 +97,16 @@ def test_calibrate_track_and_report_end_to_end(tmp_path, monkeypatch):
     assert 'id="spatial"' in report and "distance suivie" in report and "Suivi vidéo calibré inclus" in report
     assert "changement_de_cote" in report and "inconnu" in report     # mi-temps non renseignée : dit, pas deviné
     assert "Terminé" in client.get(f"/matches/{match_id}/suivi").text
+    # P0-10 (g) : l'export complet joint le résumé du suivi (pistes anonymes, mesures à vérifier)
+    import io
+    import zipfile
+    export = client.get(f"/matches/{match_id}/analysis/export.zip")
+    assert export.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(export.content)) as archive:
+        names = archive.namelist()
+        readme = next(n for n in names if n.endswith("/08_suivi_video/LISEZMOI_suivi.txt"))
+        assert "À VÉRIFIER" in archive.read(readme).decode("utf-8")
+        assert any(n.endswith("/08_suivi_video/pistes.csv") for n in names)
+        assert any(n.endswith("/08_suivi_video/suivi_positions.json") for n in names)
+        stats_readme = next(n for n in names if n.endswith("/07_statistiques/README.txt"))
+        assert "08_suivi_video/" in archive.read(stats_readme).decode("utf-8")

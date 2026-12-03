@@ -415,6 +415,19 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
         if box and box.csv_text:
             archive.writestr(f"{root}/07_statistiques/feuille_totaux.csv", "\ufeff" + box.csv_text)
             notes.append(f"feuille_totaux.csv : feuille de totaux importée ({int(box.player_count or 0)} joueuse(s)).")
+        try:
+            from tracking_routes import load_tracking
+            tracking = load_tracking(db, match, coding.csv_text if coding and coding.event_count else "")
+        except Exception:  # suivi illisible : traité comme absent, et écrit
+            tracking = None
+        if tracking:
+            from analytics.tracking_export import export_files
+            for name, content in export_files(tracking, _names(match, coding)).items():
+                archive.writestr(f"{root}/08_suivi_video/{name}", content)
+            notes.append("08_suivi_video/ : résumé du suivi vidéo calibré (pistes anonymes, mesures automatiques "
+                         "à vérifier).")
+        else:
+            notes.append("Suivi vidéo calibré : absent (non lancé ou non terminé) — aucune distance ni cartographie.")
         archive.writestr(f"{root}/07_statistiques/README.txt", "\n".join(notes) + "\n")
     zip_buffer.seek(0)
     return zip_buffer

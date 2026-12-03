@@ -347,6 +347,8 @@ def test_full_app_youtube_parts_and_stats_only_match():
         assert "\nButs,1,1\n" in read("/07_statistiques/statistiques_equipes.csv")
         assert read("/07_statistiques/statistiques_joueuses.csv").startswith("equipe,joueuse")
         assert "cellule vide = non mesuré" in read("/07_statistiques/README.txt")
+        assert "Suivi vidéo calibré : absent" in read("/07_statistiques/README.txt")
+        assert not any("/08_suivi_video/" in n for n in names)
         assert "07_statistiques" in read("/00_README.txt")
 
 
