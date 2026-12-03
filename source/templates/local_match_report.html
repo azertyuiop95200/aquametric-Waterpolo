@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AquaMetric · {{ match.title }}</title>
-{% if data.pending and not export %}<meta http-equiv="refresh" content="30">{% endif %}
+{% if (data.pending or data.chain.building) and not export %}<meta http-equiv="refresh" content="30">{% endif %}
 <style>
   :root { --bg:#f4f7fa; --card:#fff; --ink:#14212e; --muted:#5b6b7a; --accent:#0a6ebd; --line:#dde5ec; --warn:#8a5a00; --err:#b3261e; --ok:#1b5e20; }
   * { box-sizing:border-box; }
@@ -108,18 +108,51 @@
   </div>
 
   <div class="card">
-    <h2>Analyse du jeu et tactique</h2>
-    {% if data.tactics %}
-      {% for t in data.tactics %}
-      <h3 style="font-size:15px;margin:12px 0 6px">{{ t.label }}{% if t.couverture_pct is not none %} <span class="muted">· couverture du suivi {{ '%.0f'|format(t.couverture_pct) }} %</span>{% endif %}</h3>
-      {% if t.observations %}<ul>{% for o in t.observations %}<li>{{ o }}</li>{% endfor %}</ul>{% else %}<p class="muted">Pas de constat assez fiable sur cette partie.</p>{% endif %}
-      {% if t.avertissement %}<p class="muted">{{ t.avertissement }}</p>{% endif %}
-      {% if t.html and not export %}<p class="noprint"><a href="/tracking-3d/jobs/{{ t.job_id }}/files/tactique.html">Télécharger l analyse tactique détaillée (séquences 3D, cartographies)</a></p>{% endif %}
+    <h2>Par quart-temps</h2>
+    <table>
+      <tr><th>Partie</th>{% for t in data.teams %}<th class="n">Possession {{ t.nom }}</th><th class="n">Passes</th><th class="n">Tirs</th><th class="n">Pertes</th>{% endfor %}<th>Calibration</th></tr>
+      {% for q in data.quarters %}
+      <tr><td><b>{{ q.label }}</b></td>
+        {% if q.ok %}
+          {% set tot = (q.par_equipe.values()|map(attribute='possession_s')|sum) %}
+          {% for t in data.teams %}{% set pe = q.par_equipe[t.nom] %}
+          <td class="n">{{ ('%.0f'|format(100 * pe.possession_s / tot) ~ ' %') if tot else '—' }}</td><td class="n">{{ pe.passes }}</td><td class="n">{{ pe.tirs }}</td><td class="n">{{ pe.pertes }}</td>
+          {% endfor %}
+          <td>{{ q.calibration or 'automatique' }}{% if q.erreur_m %} (± {{ '%.1f'|format(q.erreur_m) }} m){% endif %}</td>
+        {% else %}
+          <td colspan="{{ 4 * data.teams|length }}" class="muted">{{ 'Échec : ' ~ q.message[:120] if q.status == 'error' else ('En cours · ' ~ q.progress ~ ' %' if q.status == 'running' else 'En attente') }}</td><td></td>
+        {% endif %}
+      </tr>
       {% endfor %}
-    {% else %}
-    <p class="muted">Analyse tactique disponible dès qu'une partie est terminée.</p>
+    </table>
+    <p class="muted">Le score n'est pas encore lu automatiquement (tableau d'affichage ou feuille de match) : seuls les tirs mesurés sont comptés.</p>
+  </div>
+
+  <div class="card">
+    <h2>Analyse du jeu et tactique — match entier</h2>
+    {% set ch = data.chain %}
+    {% if ch.building %}<p class="muted">Analyse du match entier en cours (fichiers mis bout à bout, même sens de jeu)… la page se met à jour.</p>{% endif %}
+    {% if ch.erreur %}<div class="warn">Analyse du match entier impossible : {{ ch.erreur }}</div>{% endif %}
+    {% if ch.observations %}
+      <ul>{% for o in ch.observations %}<li>{{ o }}</li>{% endfor %}</ul>
+      <p class="muted">{% if ch.couverture_pct is not none %}Couverture du suivi {{ '%.0f'|format(ch.couverture_pct) }} %. {% endif %}{{ ch.avertissement }}</p>
+    {% elif ch.ready %}<p class="muted">Pas de constat tactique assez fiable sur les données actuelles.</p>
+    {% elif not ch.building %}<p class="muted">Disponible dès qu'un fichier est terminé.</p>{% endif %}
+    {% if ch.files and not export %}
+    <p class="noprint">
+      {% if ch.files['rapport_tactique.html'] %}<a href="/analyser/match/{{ match.id }}/fichier/rapport_tactique.html">Télécharger l'analyse tactique détaillée du match (séquences 3D, cartographies)</a>{% endif %}
+    </p>
     {% endif %}
   </div>
+
+  {% if ch.files and (ch.files['cartes_equipes.png'] or ch.files['cartes_joueuses.png']) %}
+  <div class="card">
+    <h2>Cartographies du match</h2>
+    <p class="muted">Positions sur tout le match, chaque équipe remise dans le même sens de jeu (équipe A défend à gauche).</p>
+    {% if ch.files['cartes_equipes.png'] %}<img alt="Cartes de chaleur des deux équipes" style="max-width:100%" src="{{ ('data:image/png;base64,' ~ data.img_equipes) if export and data.img_equipes else '/analyser/match/' ~ match.id ~ '/fichier/cartes_equipes.png' }}">{% endif %}
+    {% if ch.files['cartes_joueuses.png'] %}<h3 style="font-size:15px">Joueuses identifiées par leur numéro</h3><img alt="Cartes de chaleur par joueuse" style="max-width:100%" src="{{ ('data:image/png;base64,' ~ data.img_joueuses) if export and data.img_joueuses else '/analyser/match/' ~ match.id ~ '/fichier/cartes_joueuses.png' }}">{% endif %}
+  </div>
+  {% endif %}
 
   <div class="card">
     <h2>Chronologie du match</h2>

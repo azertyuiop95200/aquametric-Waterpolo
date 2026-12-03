@@ -181,17 +181,25 @@ def test_interrupted_analyses_resume_after_restart(local_web, tmp_path):
     p = tmp_path / "m" / "Q1.mp4"
     p.parent.mkdir()
     p.write_bytes((_synth(tmp_path, seconds=3) / "video.mp4").read_bytes())
-    client.post("/analyser/local", data={"video_path": [str(p)]}, follow_redirects=False)
+    r = client.post("/analyser/local", data={"video_path": [str(p)]}, follow_redirects=False)
+    match_url = r.headers["location"]
     job_id = started[-1]
     tr._ACTIVE.clear()                                   # le logiciel a redémarré : file vide
     started.clear()
     assert client.get("/analyser").status_code == 200
-    assert started == [job_id]                           # reprise automatique, sans nouvel import
+    assert started == []                                 # l'accueil ne relance rien (on peut d'abord arrêter)
+    assert client.get(match_url).status_code == 200
+    assert started == [job_id]                           # le rapport du match relance, sans nouvel import
     with factory() as db:
         assert "Reprise" in db.get(tr.Tracking3DJob, job_id).message
     started.clear()
-    client.get("/analyser")
+    client.get(match_url)
     assert started == []                                 # pas relancée deux fois
+    # « Arrêter » : une analyse arrêtée n'est ni lancée ni reprise
+    tr._ACTIVE.clear()
+    assert client.post(f"/tracking-3d/jobs/{job_id}/stop").json()["status"] == "stopped"
+    client.get(match_url)
+    assert started == []
 
 
 def test_diagnostic_image_on_real_video_job(local_web, tmp_path, monkeypatch):
@@ -235,17 +243,18 @@ def test_match_report_is_downloadable_with_csv(local_web, tmp_path):
         (res / "evenements.csv").write_text("type;equipe;t_debut_s\ntir;A;1.0\n", encoding="utf-8")
         (res / "tactique.json").write_text(json.dumps({"observations": ["Zone pressing majoritaire"],
                                                        "couverture_pct": 80}), encoding="utf-8")
-        (res / "tactique.html").write_text("<html>tactique</html>", encoding="utf-8")
+        (res / "rapport_tactique.html").write_text("<html>tactique</html>", encoding="utf-8")
         job.status = "done"
         db.commit()
     page = client.get(f"/analyser/match/{mid}")
-    assert "Télécharger le rapport du match" in page.text and "Zone pressing majoritaire" in page.text
+    assert "Télécharger le rapport du match" in page.text and "Par quart-temps" in page.text
+    assert "match entier" in page.text
     dl = client.get(f"/analyser/match/{mid}/rapport.html")
     assert dl.status_code == 200 and "attachment" in dl.headers["content-disposition"]
-    assert "Zone pressing majoritaire" in dl.text and "Télécharger le rapport" not in dl.text
+    assert "Par quart-temps" in dl.text and "Télécharger le rapport" not in dl.text
     j = client.get(f"/analyser/match/{mid}/joueuses.csv")
     assert j.status_code == 200 and "numero" in j.text and ";7;" in j.text
     c = client.get(f"/analyser/match/{mid}/chronologie.csv")
     assert "tir" in c.text
-    t = client.get(f"/tracking-3d/jobs/{started[-1]}/files/tactique.html")
+    t = client.get(f"/tracking-3d/jobs/{started[-1]}/files/rapport_tactique.html")
     assert t.status_code == 200 and "attachment" in t.headers["content-disposition"]

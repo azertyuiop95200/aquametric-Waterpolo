@@ -53,7 +53,7 @@ RESULT_FILES = {
     "joueuses.csv": "text/csv", "evenements.csv": "text/csv", "trajectoires.csv": "text/csv",
     "ballon.csv": "text/csv", "resume.json": "application/json", "scene3d.json": "application/json",
     "cartes_chaleur.png": "image/png", "video_annotee_web.mp4": "video/mp4", "frame.jpg": "image/jpeg",
-    "tactique.html": "text/html", "tactique.json": "application/json",
+    "rapport_tactique.html": "text/html", "tactique.json": "application/json",
 }
 from tracking3d.colors import BALL_COLORS, BALL_LABELS, CAP_COLORS, COLOR_LABELS  # noqa: E402
 
@@ -433,6 +433,18 @@ def tracking_start(job_id: int, payload: StartPayload, request: Request, db: Ses
     return {"ok": True, "status_url": f"/tracking-3d/jobs/{job.id}/status", "start_s": start, "end_s": end}
 
 
+@router.post("/tracking-3d/jobs/{job_id}/stop")
+def tracking_stop(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """Arrête une analyse en file (elle ne démarrera pas) ; une analyse en cours s'arrête au prochain
+    redémarrage du logiciel et n'est alors pas reprise. La calibration déjà calculée reste gardée."""
+    user = _user(request, db)
+    job = _job(db, user, job_id)
+    if job.status in ("queued", "running"):
+        job.status, job.message = "stopped", "Arrêtée (calibration déjà calculée gardée ; relancer pour reprendre)"
+        db.commit()
+    return {"ok": True, "status": job.status}
+
+
 @router.get("/tracking-3d/jobs/{job_id}/status")
 def tracking_status(job_id: int, request: Request, db: Session = Depends(get_db)):
     user = _user(request, db)
@@ -718,7 +730,7 @@ def _run_job_inner(job_id: int):
     db = SESSION_FACTORY()
     try:
         job = db.get(Tracking3DJob, job_id)
-        if not job:
+        if not job or job.status != "queued":       # arrêtée entre-temps (bouton Arrêter) : rien à faire
             return
         params = json.loads(job.params_json)
         d = _dir(job)

@@ -62,7 +62,7 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                "message": q.get("message", ""), "ok": ok, "duree_s": (r or {}).get("duree_s"),
                "ballon_pct": (r or {}).get("ballon_detecte_pct"), "calibration": cal.get("methode"),
                "erreur_m": cal.get("erreur_m_approx"), "passes": 0, "tirs": 0, "pertes": 0, "pistes": 0,
-               "numeros": 0}
+               "numeros": 0, "par_equipe": {n: {"passes": 0, "tirs": 0, "pertes": 0, "possession_s": 0.0} for n in names}}
         if not ok:
             rows.append(row)
             offset += _f(q.get("duration_s"))          # garde la chronologie du match juste après un échec
@@ -74,6 +74,7 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
         for tn, v in (r.get("possession_equipes") or {}).items():
             if tn in teams:
                 teams[tn]["possession_s"] += _f(v.get("temps_s"))
+                row["par_equipe"][tn]["possession_s"] += _f(v.get("temps_s"))
         t0 = _f(r.get("debut_s"))
         for e in q.get("events") or []:
             key = EVENT_TYPES.get(e.get("type"))
@@ -82,6 +83,7 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                 row[key] += 1
                 if tn in teams:
                     teams[tn][key] += 1
+                    row["par_equipe"][tn][key] += 1
                 tm = offset + max(0.0, _f(e.get("t_debut_s")) - t0)
                 timeline.append({"t_match_s": round(tm, 1), "partie": q["label"], "type": e.get("type"),
                                  "equipe": tn, "de": e.get("de") or "", "vers": e.get("vers") or "",

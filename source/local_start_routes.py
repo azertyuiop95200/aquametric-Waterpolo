@@ -192,7 +192,6 @@ def _probe(dest: Path, d: Path) -> dict:
 @router.get("/analyser", response_class=HTMLResponse)
 def start_page(request: Request, db: Session = Depends(get_db), erreur: str = "", ok: str = ""):
     user = local_user(request, db)
-    tracking.resume_interrupted(db, user.id)      # analyses coupées par un redémarrage : reprise automatique
     jobs = db.scalars(select(Tracking3DJob).where(Tracking3DJob.owner_id == user.id)
                       .order_by(Tracking3DJob.id.desc()).limit(40)).all()
     _schema(db)
@@ -312,6 +311,62 @@ def _match_or_404(db, user, match_id: int) -> LocalMatch:
     return m
 
 
+_CHAIN_LOCK = __import__("threading").Lock()
+_CHAIN_RUNNING: set[int] = set()
+CHAIN_FILES = {"cartes_equipes.png": "image/png", "cartes_joueuses.png": "image/png",
+               "rapport_tactique.html": "text/html", "tactique.json": "application/json",
+               "joueuses.csv": "text/csv", "evenements.csv": "text/csv", "trajectoires.csv": "text/csv"}
+
+
+def chain_dir(m: "LocalMatch") -> Path:
+    return tracking.UPLOAD_ROOT / "matchs" / str(m.id) / "resultats"
+
+
+def ensure_chain(m, jobs, quarters) -> dict:
+    """Résultats du match entier (match_chain.build) : reconstruits en tâche de fond dès qu'un fichier de plus
+    est terminé. Retourne l'état et le résumé (tactique, cartes) pour la page."""
+    done = [(q, j) for q, j in zip(quarters, jobs) if q["status"] == "done"]
+    d = chain_dir(m)
+    stamp = d / "fichiers.json"
+    key = [j.id for _, j in done]
+    try:
+        built = json.loads(stamp.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        built = None
+    state = {"ready": built == key and bool(key), "building": m.id in _CHAIN_RUNNING, "files": {}}
+    if key and built != key and m.id not in _CHAIN_RUNNING:
+        spec = [{"label": q["label"], "dir": str(_dir(j) / "resultats"), "duration_s": j.duration_s or 0.0}
+                for q, j in done]
+
+        def work(mid=m.id, a=m.team_a_name, b=m.team_b_name):
+            from match_chain import build
+            try:
+                build(spec, d, a, b)
+                stamp.write_text(json.dumps(key), encoding="utf-8")
+            except Exception as e:  # noqa: BLE001 - affiché sur la page
+                d.mkdir(parents=True, exist_ok=True)
+                (d / "erreur.txt").write_text(str(e), encoding="utf-8")
+            finally:
+                with _CHAIN_LOCK:
+                    _CHAIN_RUNNING.discard(mid)
+        with _CHAIN_LOCK:
+            _CHAIN_RUNNING.add(m.id)
+        __import__("threading").Thread(target=work, daemon=True, name=f"match-chain-{m.id}").start()
+        state["building"] = True
+    if d.exists():
+        state["files"] = {n: (d / n).exists() for n in CHAIN_FILES}
+        try:
+            tj = json.loads((d / "tactique.json").read_text(encoding="utf-8"))
+            state["observations"] = tj.get("observations") or []
+            state["couverture_pct"] = tj.get("couverture_pct")
+            state["avertissement"] = (tj.get("qualite_suivi") or {}).get("avertissement", "")
+        except (OSError, ValueError):
+            pass
+        if (d / "erreur.txt").exists():
+            state["erreur"] = (d / "erreur.txt").read_text(encoding="utf-8")[:300]
+    return state
+
+
 def match_data(db, m: LocalMatch) -> dict:
     from match_report import consolidate, read_quarter
     ids = json.loads(m.job_ids_json or "[]")
@@ -337,8 +392,9 @@ def match_data(db, m: LocalMatch) -> dict:
                         "observations": tj.get("observations") or [],
                         "couverture_pct": tj.get("couverture_pct"),
                         "avertissement": (tj.get("qualite_suivi") or {}).get("avertissement", ""),
-                        "html": (_dir(job) / "resultats" / "tactique.html").exists()})
+                        "html": (_dir(job) / "resultats" / "rapport_tactique.html").exists()})
     data["tactics"] = tactics
+    data["chain"] = ensure_chain(m, jobs, quarters)
     data["colors"] = json.loads(m.colors_json or "{}")
     return data
 
@@ -357,7 +413,12 @@ def match_report_download(match_id: int, request: Request, db: Session = Depends
     """Rapport du match en un fichier HTML autonome (s'ouvre partout, s'imprime en PDF)."""
     user = local_user(request, db)
     m = _match_or_404(db, user, match_id)
-    resp = _render(request, "local_match_report.html", match=m, data=match_data(db, m), export=True,
+    data = match_data(db, m)
+    import base64                                     # cartes intégrées : le fichier se suffit à lui-même
+    for key, name in (("img_equipes", "cartes_equipes.png"), ("img_joueuses", "cartes_joueuses.png")):
+        f = chain_dir(m) / name
+        data[key] = base64.b64encode(f.read_bytes()).decode() if f.exists() else ""
+    resp = _render(request, "local_match_report.html", match=m, data=data, export=True,
                    color_labels=tracking.COLOR_LABELS, ball_labels=tracking.BALL_LABELS)
     safe = re.sub(r"[^A-Za-z0-9_-]+", "_", m.title)[:60] or "match"
     resp.headers["Content-Disposition"] = f'attachment; filename="rapport_{safe}.html"'
@@ -389,6 +450,20 @@ def match_csv(match_id: int, kind: str, request: Request, db: Session = Depends(
         raise HTTPException(status_code=404, detail="Tableau inconnu.")
     return Response(content="\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{kind}_match_{m.id}.csv"'})
+
+
+@router.get("/analyser/match/{match_id}/fichier/{name}")
+def match_file(match_id: int, name: str, request: Request, db: Session = Depends(get_db)):
+    from fastapi.responses import FileResponse
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    if name not in CHAIN_FILES:
+        raise HTTPException(status_code=404)
+    path = chain_dir(m) / name
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Pas encore produit.")
+    return FileResponse(path, media_type=CHAIN_FILES[name],
+                        filename=f"match_{m.id}_{name}" if name.endswith((".csv", ".html", ".json")) else None)
 
 
 @router.get("/analyser/match/{match_id}/donnees.json")
