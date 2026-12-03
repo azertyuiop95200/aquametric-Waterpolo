@@ -12,6 +12,7 @@
 Les résultats sont privés à leur propriétaire.
 """
 from __future__ import annotations
+from services.video_action_provider import video_workers
 
 import csv
 import io
@@ -727,7 +728,7 @@ def _run_gemini(job_id: int):
         db.commit()
         pending = iter([s for s in plan if s["status"] != "complete"])
         stop = False
-        with ThreadPoolExecutor(max_workers=2, thread_name_prefix="t3d-gemini-seg") as pool:
+        with ThreadPoolExecutor(max_workers=video_workers(), thread_name_prefix="t3d-gemini-seg") as pool:
             active = {}
             while True:
                 while not stop and len(active) < 2:

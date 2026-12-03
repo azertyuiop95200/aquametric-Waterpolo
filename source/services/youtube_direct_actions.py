@@ -5,6 +5,7 @@ as a video input, optionally with static start_offset/end_offset. No scraping,
 YouTube cookie theft, cross-site fetch, downloaded copies or bypass of login.
 """
 from __future__ import annotations
+from services.video_action_provider import video_workers
 
 import hashlib
 import json
@@ -306,7 +307,7 @@ def run_direct_youtube_actions(match_id: int, run_id: int):
                     plan.extend(focus_segments(plan,run.duration_seconds))
             # Two independent segments at once; only this orchestrator writes
             # the SQLAlchemy session. Each provider call receives no DB handle.
-            with ThreadPoolExecutor(max_workers=2,thread_name_prefix="youtube-direct") as pool:
+            with ThreadPoolExecutor(max_workers=video_workers(),thread_name_prefix="youtube-direct") as pool:
                 active={}
                 todo=iter(s for s in plan if s["status"]!="complete")
                 while True:
