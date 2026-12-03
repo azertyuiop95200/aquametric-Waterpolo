@@ -45,7 +45,7 @@ class Config:
     team_b: TeamConfig = field(default_factory=lambda: TeamConfig(
         "Bleus", "D", ColorRange([[100, 120, 60, 128, 255, 255]]), False))
     goalkeeper_cap: ColorRange = field(default_factory=lambda: ColorRange(
-        [[0, 120, 90, 8, 255, 255], [170, 120, 90, 179, 255, 255]]))
+        [[0, 140, 90, 6, 255, 255], [166, 130, 90, 179, 255, 255]]))
     ball: ColorRange = field(default_factory=lambda: ColorRange([[18, 110, 120, 34, 255, 255]]))
 
     cap_radius_m: float = 0.11    # rayon apparent d'un bonnet (tête)

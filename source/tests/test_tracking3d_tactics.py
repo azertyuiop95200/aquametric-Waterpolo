@@ -173,3 +173,20 @@ def test_camera_track_roundtrip_and_piecewise():
     assert abs(Rot.from_matrix(cam.R).as_rotvec()[1] - 0.25) < 1e-6
     assert abs(pw.camera_at(15.0).K[0, 0] - 1600) < 1e-6
     assert pw.quality["fenetres"] == 2
+
+
+def test_goalkeeper_zone_and_cap_numbers():
+    import numpy as np
+    from tracking3d.config import PoolConfig
+    from tracking3d.detect import Detection, in_goalkeeper_zone, suppress_cap_numbers
+    pool = PoolConfig(length=25, width=20)
+    assert in_goalkeeper_zone(np.array([1.5, 10.0, 0.1]), pool)
+    assert in_goalkeeper_zone(np.array([23.0, 13.0, 0.1]), pool)
+    assert not in_goalkeeper_zone(np.array([12.5, 10.0, 0.1]), pool)     # milieu de bassin
+    assert not in_goalkeeper_zone(np.array([3.0, 19.8, 0.1]), pool)      # bouée de la ligne d'eau
+    assert not in_goalkeeper_zone(None, pool)
+    X = np.zeros(3)
+    dark = [Detection("B", 100.0, 100.0, 9.0, 1.0, X)]
+    number = [Detection("A", 101.0, 99.0, 3.0, 1.0, X), Detection("A", 200.0, 100.0, 8.0, 1.0, X)]
+    assert len(suppress_cap_numbers(number, dark)) == 1                  # le numéro blanc disparaît
+    assert len(suppress_cap_numbers(dark, number)) == 1                  # le bonnet foncé reste
