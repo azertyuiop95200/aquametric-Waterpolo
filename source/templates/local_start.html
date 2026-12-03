@@ -53,16 +53,16 @@
 </header>
 <main>
   <h1>Analyser un match</h1>
-  <p class="sub">Choisissez la vidéo, nommez les deux équipes, puis cliquez sur « Lancer ». La vidéo reste sur ce PC.</p>
+  <p class="sub">Sélectionnez une ou plusieurs vidéos, puis lancez l’analyse en une seule fois. Les vidéos restent sur ce PC.</p>
 
   {% if error %}<div class="err">{{ error }}</div>{% endif %}
   {% if ok %}<div class="err" style="background:#e8f5e9;color:#1b5e20;border-color:#b7dfb9">{{ ok }}</div>{% endif %}
 
   <form method="post" action="/analyser/local" onsubmit="document.getElementById('wait').style.display='inline'">
     <div class="card">
-      <div class="step">Étape 1</div>
+      
       <h2>Choisir la ou les vidéos du match</h2>
-      <p class="hint" style="margin-top:-6px">Cochez plusieurs fichiers pour déposer les 4 quart-temps d'un coup (Q1, Q2, Q3, Q4) : une analyse est créée par quart-temps.</p>
+      <p class="hint" style="margin-top:-6px">Cochez plusieurs fichiers pour déposer les 4 quart-temps d'un coup (Q1, Q2, Q3, Q4) : les analyses sont mises en file automatiquement.</p>
       {% if videos %}
       <div class="tools"><input type="text" id="flt" placeholder="Filtrer (ex. GWP CNM)" style="flex:1"><button type="button" onclick="selVisible(true)">Cocher les vidéos affichées</button><button type="button" onclick="selVisible(false)">Tout décocher</button></div>
       <div class="list" id="vlist">
@@ -85,19 +85,9 @@
     </div>
 
     <div class="card">
-      <div class="step">Étape 2</div>
-      <h2>Les deux équipes</h2>
-      <div class="row">
-        <div><span class="lab">Équipe A</span><input type="text" name="team_a_name" value="Granville"></div>
-        <div><span class="lab">Équipe B</span><input type="text" name="team_b_name" value="Adversaire"></div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="step">Étape 3</div>
       <h2>Lancer</h2>
-      <button type="submit">Importer et continuer →</button><span class="wait" id="wait">Préparation de la vidéo… (jusqu'à une minute pour un gros fichier)</span>
-      <p class="hint">Ensuite : vous choisissez les couleurs des bonnets et la taille du bassin, et l'analyse démarre ; la calibration du bassin est automatique (aucun repère à cliquer).</p>
+      <button type="submit">Analyser les vidéos</button><span class="wait" id="wait">Préparation de la vidéo… (jusqu'à une minute pour un gros fichier)</span>
+      <p class="hint">L’analyse démarre sans écran de réglages. Cette version utilise les paramètres par défaut du moteur ; les résultats restent à vérifier.</p>
     </div>
   </form>
 

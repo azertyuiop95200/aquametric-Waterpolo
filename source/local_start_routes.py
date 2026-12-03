@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from auth import hash_password
 from db import get_db
 from models import User
+import tracking3d_routes as tracking
 from tracking3d_routes import VIDEO_EXT, Tracking3DJob, _dir, _render
 
 router = APIRouter()
@@ -158,7 +159,7 @@ def _import_one(db, user, src: Path, a: str, b: str):
 
 @router.post("/analyser/local")
 def start_local(request: Request, video_path: list[str] = Form([]), other_path: str = Form(""),
-                team_a_name: str = Form("Granville"), team_b_name: str = Form("Adversaire"),
+                team_a_name: str = Form("Équipe A"), team_b_name: str = Form("Équipe B"),
                 db: Session = Depends(get_db)):
     """Une ou plusieurs vidéos (ex. les 4 quart-temps) : une analyse par fichier, dans l'ordre des noms."""
     from urllib.parse import quote
@@ -192,7 +193,9 @@ def start_local(request: Request, video_path: list[str] = Form([]), other_path: 
             jobs.append(_import_one(db, user, p, a, b))
         except ValueError as e:
             return back(f"Lecture impossible : {e}")
+    for job in jobs:
+        tracking.tracking_start(job.id, tracking.StartPayload(
+            team_a_name=a, team_b_name=b), request, db)
     if len(jobs) == 1:
-        return RedirectResponse(f"/tracking-3d/jobs/{jobs[0].id}/calibrate", status_code=303)
-    return back(f"{len(jobs)} vidéos importées ({', '.join(j.video_name for j in jobs)}). "
-                "Ouvrez chacune ci-dessous pour la régler et la lancer.", key="ok")
+        return RedirectResponse(f"/tracking-3d/jobs/{jobs[0].id}", status_code=303)
+    return back(f"{len(jobs)} vidéos mises en analyse automatiquement.", key="ok")
