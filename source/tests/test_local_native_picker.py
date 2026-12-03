@@ -9,6 +9,11 @@ class NativePickerTest(unittest.TestCase):
         window.create_file_dialog.return_value = ('/tmp/Q1.mp4', '/tmp/Q2.mp4')
         self.assertEqual(choose_video_paths(window, SimpleNamespace(FileDialog=SimpleNamespace(OPEN=1))), ['/tmp/Q1.mp4', '/tmp/Q2.mp4'])
         self.assertTrue(window.create_file_dialog.call_args.kwargs['allow_multiple'])
+    def test_order_and_duplicates(self):
+        window = Mock()
+        window.create_file_dialog.return_value = ('/tmp/Q2.mp4', '/tmp/Q1.mp4', '/tmp/Q2.mp4')
+        self.assertEqual(choose_video_paths(window, SimpleNamespace(OPEN_DIALOG=7)), ['/tmp/Q2.mp4', '/tmp/Q1.mp4'])
+
     def test_cancel_legacy(self):
         window = Mock()
         window.create_file_dialog.return_value = None
