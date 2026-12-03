@@ -74,6 +74,14 @@ class Config:
     # caméra
     track_camera_motion: bool = False
 
+    # vitesse (R27) : cadence d'analyse et parallélisme. 30 images/s suffisent au suivi (nage
+    # <= 2,6 m/s : < 9 cm entre deux images) et aux vols de ballon (4 images = 0,13 s).
+    analysis_fps: float = 30.0      # 0 = toutes les images de la vidéo
+    detect_workers: int = 0         # 0 = automatique (cœurs du processeur - 1, max 8)
+    ocr_workers: int = 0            # 0 = automatique (moitié des cœurs, max 4)
+    ocr_every_s: float = 0.1        # lecture des numéros toutes les 0,1 s par piste (comme avant à 60 i/s)
+    warmup_samples: int = 16        # images réparties pour repérer les objets jaunes fixes
+
     def save(self, path):
         Path(path).write_text(json.dumps(asdict(self), indent=2, ensure_ascii=False), encoding="utf-8")
 
