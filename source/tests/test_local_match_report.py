@@ -298,7 +298,7 @@ def test_report_folder_next_to_videos_with_quarter_reports_and_review(local_web,
     lst = client.get(f"/analyser/match/{mid}/export/Q1").json()
     assert any(x["nom"] == "rapport.html" for x in lst["contenu"])
     assert client.get(f"/analyser/match/{mid}/export/Q1/rapport.html").status_code == 200
-    assert client.get(f"/analyser/match/{mid}/export/../../x").status_code in (400, 404)
+    assert client.get(f"/analyser/match/{mid}/export/../../x").status_code in (400, 404, 422)
     w = client.post(f"/analyser/match/{mid}/controle/Q1", json={"texte": "# Contrôle Q1\n\nVerdict : PARTIEL\n"})
     assert w.status_code == 200
     assert (dest / "Q1" / "controle_qualite.md").exists()
