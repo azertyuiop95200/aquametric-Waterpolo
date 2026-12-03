@@ -14,4 +14,4 @@ def choose_video_paths(window, webview):
         return []
     if isinstance(selected, str):
         selected = (selected,)
-    return [str(Path(p)) for p in selected]
+    return list(dict.fromkeys(str(Path(p)) for p in selected))
