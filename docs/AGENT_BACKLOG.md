@@ -102,6 +102,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
       serrés/changements de caméra, coupures de réalisation qui cassent la compensation de caméra) — mesurer sur une
       vraie vidéo calibrée avant de présenter des chiffres ; (f) suivi aussi pour les matchs en plusieurs fichiers
       (vidéo assemblée : vérifier les changements de cadrage entre parties) ; (g) export .zip : joindre le résumé du suivi.
+  (f) FAIT passage 12 : vidéo importée en plusieurs fichiers (manifeste `.parts.json`) → `tracking_routes._run_parts` :
+      calibration automatique + suivi PAR PARTIE (`services/tracking_setup.part_segments/merge_segment_results`),
+      pistes renumérotées partie×100000 (jamais reliées d'une partie à l'autre), partie non calibrable = « non mesurée »
+      avec sa raison (qualité `calibration_par_partie`, message de fin) ; aucune partie calibrable = échec explicite.
+      Équipe A = bonnet le plus foncé dans chaque partie (`analytics.teams`) : à vérifier si l'éclairage change.
+  (g) FAIT passage 12 : export `.zip` → `08_suivi_video/` (`analytics/tracking_export.py` : LISEZMOI, `pistes.csv`,
+      `suivi_positions.json`) ; absence écrite dans `07_statistiques/README.txt`.
   Lien YouTube seul : impossible sans fichier (pas de téléchargement serveur) — le dire dans l'interface.
 
 - [x] **P0-11 Économie du moteur vidéo payant (Gemini)** (demande utilisateur) : avant, toutes les minutes de la vidéo
@@ -225,6 +232,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   codage, sans fenêtres détectées) borne à P4 : approximation déjà signalée par le bandeau du rapport — laissé tel quel.
 - [x] **P1-26** Page résultat : liste des candidats IA tronquée à 30 et actions attribuées à 20 → le nombre total et l'endroit de la
   liste complète sont indiqués (`#candidatesTruncated`, test de gabarit pur `test_analytics_result_truncation.py`).
+
+- [x] **P1-27** Page résultat (candidats, séquences) et preuves du tableau : confiance absente affichée « non renseignée »
+  au lieu de « 0.00 » / « 0 % » (`analysis_result_clean_v2.html`, `analysis_scoreboard_evidence.html`).
+- [ ] **P1-28 Longueur du bassin réglable par match.** `analytics/pool.Pool.for_category` impose 30 × 20 m aux hommes et
+  25 × 20 m aux femmes. Or World Aquatics fixe depuis 2025 un terrain de 25 m (25,60 × 20 m hors tout) pour les DEUX
+  sexes (swimswam.com/?p=888943 ; worldaquatics.com/news/4186172), et les bassins réels varient (championnats
+  nationaux, jeunes). Zones de tir, distances, suivi vidéo et cartes sont faux si la longueur est fausse.
+  Piste : nouvelle table `match_pool_settings` (create_all, pas de colonne ajoutée à une table existante : pas de
+  migration en production), sélecteur « Longueur du terrain » (25 / 30 / autre 20–30 m) dans `/codage` et `/suivi`,
+  `generate_report(pool_length=)`, `match_stats_routes.computed_stats`, `tracking_routes._category` → `_pool`.
+  Défaut inchangé tant que rien n'est réglé, mais longueur utilisée écrite dans le bandeau du rapport.
+  Critère : longueur 25 pour un match masculin → zones/distances calculées sur 25 m, test route + test pur.
 
 ### P2 — exhaustivité
 
@@ -482,3 +501,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `test_tracking3d_fusion.py`) 21 OK ; CI GitHub lancée sur la branche.
 - Lacunes découvertes : détection des bonnets inadaptée à la vidéo réelle de Granville (peau = gardienne).
 
+### 2026-12-03 ~23:40 UTC (passage 12)
+- Faits : P0-10 (g) export `.zip` avec résumé du suivi vidéo (`08_suivi_video/`), P0-10 (f) suivi vidéo par partie pour
+  un match importé en plusieurs fichiers (calibration propre à chaque fichier, partie non calibrable écrite), P1-27
+  (confiance absente ≠ 0 dans la page résultat).
+- Tests : tests purs locaux OK (+ `test_analytics_tracking_export.py`, tests de `test_tracking_setup.py`, gabarit) ;
+  tests de route ajoutés dans `test_tracking_routes.py` (multi-parties) ; CI GitHub (v12-ci) verte avant avance rapide.
+- Lacunes découvertes : P1-28 (longueur du bassin : règle World Aquatics 2025 = 25 m pour tous). Les travaux du
+  2026-12-03 (sessions utilisateur : Tracking 3D, logiciel local, calibration auto, tactique) touchent
+  `tracking3d*`, `local_start_routes.py` : éviter ces fichiers tant qu'ils bougent. Les tâches Tracking 3D ne sont
+  toujours pas liées aux matchs du site (rapport tactique absent du rapport du match en ligne).
+- Avancement estimé : fichier unique ~96 % · multi-fichiers ~96 % · YouTube ~93 %.
+- Prochaines priorités : P1-28, puis lier une tâche Tracking 3D à un match (section tactique dans le rapport), P3.
