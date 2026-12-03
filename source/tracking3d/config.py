@@ -79,7 +79,10 @@ class Config:
     analysis_fps: float = 30.0      # 0 = toutes les images de la vidéo
     detect_workers: int = 0         # 0 = automatique (cœurs du processeur - 1, max 8)
     ocr_workers: int = 0            # 0 = automatique (moitié des cœurs, max 4)
-    ocr_every_s: float = 0.1        # lecture des numéros toutes les 0,1 s par piste (comme avant à 60 i/s)
+    ocr_every_s: float = 0.5        # R28 : lecture du numéro toutes les 0,5 s par piste tant qu'il n'est pas confirmé
+    ocr_settled_every_s: float = 10.0   # puis vérification toutes les 10 s
+    ocr_settled_reads: int = 4      # numéro confirmé = 4 dernières lectures identiques
+    ocr_max_per_frame: int = 4      # au plus 4 lectures (processus Tesseract) par image analysée
     warmup_samples: int = 16        # images réparties pour repérer les objets jaunes fixes
 
     def save(self, path):

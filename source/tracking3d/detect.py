@@ -168,6 +168,17 @@ class Detector:
     # ----------------------------------------------------------------------------
     def _blobs(self, mask, cls, z, radius_m, max_n, x0=0, y0=0):
         cfg = self.cfg
+        # R28 : ne travailler que sur le cadre englobant les pixels de la couleur (souvent une petite partie de
+        # l'image) ; résultat identique, beaucoup moins de pixels à traiter.
+        if not cv2.countNonZero(mask):
+            return []
+        bx, by, bw0, bh0 = cv2.boundingRect(mask)
+        pad = 2 * max(self.kernel.shape[0], self.close_kernel.shape[0] if self.close_kernel is not None else 0)
+        H0, W0 = mask.shape[:2]
+        cx0, cy0 = max(0, bx - pad), max(0, by - pad)
+        cx1, cy1 = min(W0, bx + bw0 + pad), min(H0, by + bh0 + pad)
+        mask = mask[cy0:cy1, cx0:cx1]
+        x0, y0 = x0 + cx0, y0 + cy0
         mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, self.kernel)
         if cls != "ball" and self.close_kernel is not None:
             # boucher les chiffres du bonnet pour obtenir le disque complet (centre et rayon justes)

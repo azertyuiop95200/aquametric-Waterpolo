@@ -81,6 +81,9 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         workers = 1                      # modèle réseau : un seul fil (non partagé entre fils)
     ocr_workers = int(getattr(cfg, "ocr_workers", 0) or min(4, max(1, cpu // 2)))
     ocr_every = max(1, int(round(getattr(cfg, "ocr_every_s", cfg.ocr_every_n_frames / 25.0) * fps)))
+    settled_every = max(ocr_every, int(round(getattr(cfg, "ocr_settled_every_s", 10.0) * fps)))
+    settled_n = max(2, int(getattr(cfg, "ocr_settled_reads", 4)))
+    max_per_frame = max(1, int(getattr(cfg, "ocr_max_per_frame", 4)))
     log(f"[1/4] Détection + tracking sur {n} images ({n * stride / fps_src:.0f} s de vidéo, analyse à {fps:.2f} i/s "
         f"sur {fps_src:.2f}, {workers} fil(s) de détection, {ocr_workers} fil(s) OCR)")
 
@@ -151,18 +154,28 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                 balls = [_to_virtual(d, cam_k, vcam) for d in balls]
             ball_dets.append(balls)
             k_last = k
-            if ocr and k % ocr_every == 0:
+            if ocr:
+                # Lecture des numéros planifiée par piste (R28) : toutes les `ocr_every_s` tant que le numéro
+                # n'est pas confirmé, puis simple vérification toutes les `ocr_settled_every_s`. Au plus
+                # `ocr_max_per_frame` lectures par image, les pistes non identifiées d'abord. Chaque lecture
+                # lance Tesseract : c'était l'essentiel du temps de calcul.
+                cands = []
                 for t in trk.tracks:
                     if t.dead or not t.confirmed or not t.frames or t.frames[-1][0] != k or not t.frames[-1][6]:
                         continue
+                    if k < getattr(t, "_ocr_next", 0):
+                        continue
                     _, _, _, u, v, r, _ = t.frames[-1]
-                    last = [x[1] for x in t.numbers[-6:]]
-                    settled = len(last) == 6 and len(set(last)) == 1
-                    if settled and k % max(1, int(2 * fps)) >= ocr_every:
-                        continue          # identité stable : simple vérification toutes les 2 s
-                    if r >= cfg.ocr_min_cap_radius_px:
-                        ocr_pending.append((t, k, ocr_pool.submit(read_number, frame, u, v, r, t.cls, cfg.roster_numbers)))
-                        n_ocr += 1
+                    if r < cfg.ocr_min_cap_radius_px:
+                        continue
+                    last = [x[1] for x in t.numbers[-settled_n:]]
+                    settled = len(last) == settled_n and len(set(last)) == 1
+                    cands.append((settled, t, u, v, r))
+                cands.sort(key=lambda c: c[0])
+                for settled, t, u, v, r in cands[:max_per_frame]:
+                    t._ocr_next = k + (settled_every if settled else ocr_every)
+                    ocr_pending.append((t, k, ocr_pool.submit(read_number, frame, u, v, r, t.cls, cfg.roster_numbers)))
+                    n_ocr += 1
                 harvest()
                 if len(ocr_pending) > 8 * ocr_workers:
                     t_, k_, fut_ = ocr_pending.popleft()   # l'OCR ne doit pas accumuler des images en mémoire
