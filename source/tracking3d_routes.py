@@ -576,6 +576,82 @@ def _update(job_id, **fields):
         db.close()
 
 
+def _config_from_params(params: dict):
+    from tracking3d.config import ColorRange, Config, PoolConfig, TeamConfig
+    cfg = Config()
+    cfg.pool = PoolConfig(length=float(params.get("pool_length", 25)), width=float(params.get("pool_width", 20)))
+    cfg.team_a = TeamConfig(params.get("team_a_name") or "Équipe A", "P",
+                            ColorRange(CAP_COLORS[params.get("team_a_color", "blanc")]),
+                            bool(params.get("team_a_defends_left", True)))
+    cfg.team_b = TeamConfig(params.get("team_b_name") or "Équipe B", "D",
+                            ColorRange(CAP_COLORS[params.get("team_b_color", "bleu")]),
+                            not bool(params.get("team_a_defends_left", True)))
+    cfg.ball = ColorRange(BALL_COLORS.get(params.get("ball_color", "jaune"), BALL_COLORS["jaune"]))
+    return cfg
+
+
+@router.get("/tracking-3d/jobs/{job_id}/diagnostic")
+def tracking_diagnostic(job_id: int, request: Request, t: float = 60.0, masque: str = "",
+                        db: Session = Depends(get_db)):
+    """Image de contrôle à l'instant t : lignes du bassin projetées avec la calibration automatique (si déjà
+    calculée), bonnets et ballon détectés avec les réglages de l'analyse. Sert à vérifier la précision sur
+    la vraie vidéo. masque=A|B|GK|ball : affiche le masque de couleur brut à la place."""
+    import cv2
+    import numpy as np
+    from tracking3d.detect import Detector
+    user = _user(request, db)
+    job = _job(db, user, job_id)
+    params = json.loads(job.params_json or "{}")
+    cfg = _config_from_params(params)
+    cap = cv2.VideoCapture(str(_video_path(job)))
+    cap.set(cv2.CAP_PROP_POS_MSEC, max(0.0, float(t)) * 1000)
+    ok, frame = cap.read()
+    cap.release()
+    if not ok:
+        raise HTTPException(status_code=404, detail="Image introuvable à cet instant.")
+    cam = None
+    track_file = _dir(job) / "camera_track.json"
+    if track_file.exists():
+        from tracking3d.autocalib import PiecewiseTrack, CameraTrack
+        saved = json.loads(track_file.read_text(encoding="utf-8"))
+        try:
+            track = PiecewiseTrack.from_dict(saved)
+        except (KeyError, TypeError, ValueError):
+            track = CameraTrack.from_dict(saved)
+        cam = track.camera_at(float(t))
+    img = frame.copy()
+    if cam is not None:
+        L, W = cfg.pool.length, cfg.pool.width
+        lines = [[(x, 0), (x, W)] for x in (0, 2, 5, 6, L / 2, L - 6, L - 5, L - 2, L)] + \
+                [[(0, y), (L, y)] for y in (0, W)]
+        for (x0, y0), (x1, y1) in lines:
+            pts = np.array([[x0 + (x1 - x0) * k / 20, y0 + (y1 - y0) * k / 20, 0] for k in range(21)], float)
+            P = cam.project(pts)
+            ok_ = np.all(np.isfinite(P), axis=1) & (np.abs(P).max(axis=1) < 1e5)
+            col = (0, 0, 255) if x0 in (0, L) and x1 in (0, L) and y0 == y1 else (0, 255, 255)
+            for a, b in zip(P[:-1][ok_[:-1] & ok_[1:]], P[1:][ok_[:-1] & ok_[1:]]):
+                cv2.line(img, tuple(int(v) for v in a), tuple(int(v) for v in b), col, 2)
+        det = Detector(cam, cfg)
+        hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+        if masque in ("A", "B", "GK", "ball"):
+            from tracking3d.detect import ColorSegmenter
+            seg = ColorSegmenter({"A": cfg.team_a.cap, "B": cfg.team_b.cap, "GK": cfg.goalkeeper_cap, "ball": cfg.ball})
+            m = seg.masks(hsv)[masque]
+            img = cv2.addWeighted(img, 0.4, cv2.cvtColor(m, cv2.COLOR_GRAY2BGR), 0.6, 0)
+        caps, balls = det.detect_raw(frame)
+        colors = {"A": (0, 220, 255), "B": (255, 80, 0), "GK": (0, 0, 255), "ball": (255, 0, 255)}
+        for d_ in list(caps) + list(balls):
+            cv2.circle(img, (int(d_.u), int(d_.v)), int(max(6, 2 * d_.r_px)), colors.get(d_.cls, (255, 255, 255)), 2)
+        cv2.putText(img, f"t={t:.1f}s  A={sum(d.cls == 'A' for d in caps)} B={sum(d.cls == 'B' for d in caps)} "
+                    f"GK={sum(d.cls == 'GK' for d in caps)} ballon={len(balls)}",
+                    (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2)
+    else:
+        cv2.putText(img, "calibration pas encore calculee", (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 255), 2)
+    ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 85])
+    from fastapi.responses import Response
+    return Response(content=buf.tobytes(), media_type="image/jpeg")
+
+
 def _eta_text(ref: dict, pct: float, now: float, window_s: float = 240.0) -> str:
     """Temps écoulé et temps restant estimé. La vitesse est mesurée sur les dernières minutes (les étapes
     n'avancent pas au même rythme : calibration, suivi, ballon) ; une reprise qui saute la calibration
@@ -648,13 +724,7 @@ def _run_job_inner(job_id: int):
         db.close()
     _update(job_id, status="running", progress=1, message="Préparation")
     try:
-        cfg = Config()
-        cfg.pool = PoolConfig(length=float(params.get("pool_length", 25)), width=float(params.get("pool_width", 20)))
-        cfg.team_a = TeamConfig(params["team_a_name"] or "Équipe A", "P", ColorRange(CAP_COLORS[params["team_a_color"]]),
-                                bool(params["team_a_defends_left"]))
-        cfg.team_b = TeamConfig(params["team_b_name"] or "Équipe B", "D", ColorRange(CAP_COLORS[params["team_b_color"]]),
-                                not bool(params["team_a_defends_left"]))
-        cfg.ball = ColorRange(BALL_COLORS.get(params.get("ball_color", "jaune"), BALL_COLORS["jaune"]))
+        cfg = _config_from_params(params)
         last = {"p": -1}
         eta_ref = {}
 

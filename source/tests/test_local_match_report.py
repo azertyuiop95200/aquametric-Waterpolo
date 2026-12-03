@@ -192,3 +192,26 @@ def test_interrupted_analyses_resume_after_restart(local_web, tmp_path):
     started.clear()
     client.get("/analyser")
     assert started == []                                 # pas relancée deux fois
+
+
+def test_diagnostic_image_on_real_video_job(local_web, tmp_path, monkeypatch):
+    from tests.test_tracking3d_v1 import _synth, _fake_autocalib
+    import tracking3d_routes as tr
+    import tracking3d.autocalib as ac
+    client, factory, started = local_web
+    out = _synth(tmp_path, seconds=3)
+    p = tmp_path / "m" / "Q1.mp4"
+    p.parent.mkdir()
+    p.write_bytes((out / "video.mp4").read_bytes())
+    client.post("/analyser/local", data={"video_path": [str(p)]}, follow_redirects=False)
+    job_id = started[-1]
+    r = client.get(f"/tracking-3d/jobs/{job_id}/diagnostic?t=1")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"     # sans calibration : message
+    _fake_autocalib(monkeypatch, out)
+    with factory() as db:
+        job = db.get(tr.Tracking3DJob, job_id)
+        track = ac.auto_calibrate_long(p, 0.0, 3.0)
+        (tr._dir(job) / "camera_track.json").write_text(json.dumps(track.to_dict()), encoding="utf-8")
+    for q in ("", "&masque=A"):
+        r = client.get(f"/tracking-3d/jobs/{job_id}/diagnostic?t=1{q}")
+        assert r.status_code == 200 and r.content[:2] == b"\xff\xd8"
