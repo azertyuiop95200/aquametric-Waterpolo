@@ -154,6 +154,7 @@ def test_tracking3d_page_takes_several_files_and_gives_one_match(local_web, tmp_
     from tests.test_tracking3d_v1 import _synth
     client, factory, started = local_web
     monkeypatch.setenv("AQUAMETRIC_LOCAL", "1")
+    assert client.get("/analyser").status_code == 200          # session locale ouverte automatiquement
     assert 'multiple' in client.get("/tracking-3d").text
     data = (_synth(tmp_path, seconds=3) / "video.mp4").read_bytes()
     files = [("video", (f"GWP CNM Q{i}.mp4", data, "video/mp4")) for i in (2, 1)]
