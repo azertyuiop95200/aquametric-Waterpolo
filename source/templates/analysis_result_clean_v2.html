@@ -79,7 +79,7 @@
       </li>
       <li class="step {{ 'todo' if match.video_path else 'locked' }}" id="stepTracking">
         <div class="step-head"><span class="step-num">3</span><div><b>Suivi vidéo : distances, cartes, 3D</b>
-          <small>{% if match.video_path %}Calibre le bassin sur une image puis lance le suivi.{% else %}Nécessite le fichier vidéo (étape 1).{% endif %}</small></div></div>
+          <small>{% if match.video_path %}Calibration automatique du bassin, puis suivi.{% else %}Nécessite le fichier vidéo (étape 1).{% endif %}</small></div></div>
         <div class="step-body"><div class="actions"><a class="btn secondary" id="trackingLink" href="/matches/{{match.id}}/suivi">Suivi vidéo (distances, cartes, 3D)</a></div></div>
       </li>
     </ol>

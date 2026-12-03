@@ -320,6 +320,11 @@ def install_extensions(app):
 
     # These product endpoints must be direct app routes. They are installed here,
     # before main.py declares its historical compatibility endpoints.
+    # Mode local : l'accueil devient « Analyser un match » (sans compte, fichier lu sur ce PC).
+    from local_start_routes import local_mode, router as local_start_router
+    if local_mode():
+        app.include_router(local_start_router)
+
     install_priority_analysis_routes(app)
 
     app.include_router(router)

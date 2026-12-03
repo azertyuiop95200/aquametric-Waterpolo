@@ -19,6 +19,26 @@ def _synth(tmp_path, seconds=8):
     return out
 
 
+def _fake_autocalib(monkeypatch, out, calls=None):
+    """Calibration automatique simulée : la caméra synthétique, rendue sous forme de trajectoire
+    (même interface que tracking3d.autocalib), sans aucun repère cliqué côté utilisatrice."""
+    import tracking3d.autocalib as ac
+    from scipy.spatial.transform import Rotation as Rot
+    pts = json.loads((out / "calib_points.json").read_text())
+    cam = calibrate_from_points(np.array(pts["image_points"], float), np.array(pts["pool_points"], float), (960, 540))
+
+    def fake(video, start_s=0.0, end_s=None, length=25.0, width=20.0, progress=None, **kw):
+        if calls is not None:
+            calls.append((start_s, end_s, length, width))
+        if progress:
+            progress(50, "Calibration automatique")
+        rv = Rot.from_matrix(cam.R).as_rotvec()
+        return ac.CameraTrack(np.array([start_s, end_s or 60.0]), np.array([rv, rv]),
+                              np.array([cam.K[0, 0]] * 2), np.asarray(cam.center, float), (960, 540),
+                              {"methode": "automatique (test)", "erreur_deg": 0.1, "erreur_m_approx": 0.1})
+    monkeypatch.setattr(ac, "auto_calibrate_long", fake)
+
+
 def test_calibration_recovers_camera():
     cam = look_at([12.5, -13, 9], [12.5, 9.5, 0], 820, (1280, 720))
     pool = np.array([[0, 0], [25, 0], [25, 20], [0, 20], [2, 0], [23, 0], [5, 20], [20, 20], [12.5, 0], [12.5, 20]], float)
@@ -111,7 +131,7 @@ def web(tmp_path, monkeypatch):
     engine.dispose()
 
 
-def test_web_flow_upload_calibrate_analyse_report(web, tmp_path):
+def test_web_flow_upload_calibrate_analyse_report(web, tmp_path, monkeypatch):
     client, _ = web
     out = _synth(tmp_path, seconds=6)
     assert client.get("/tracking-3d").status_code == 200
@@ -126,12 +146,11 @@ def test_web_flow_upload_calibrate_analyse_report(web, tmp_path):
     assert html.status_code == 200 and "t3d-calib" in html.text
     assert client.get(f"/tracking-3d/jobs/{job_id}/files/frame.jpg").status_code == 200
 
-    pts = json.loads((out / "calib_points.json").read_text())
-    body = {"points": [{"u": u, "v": v, "x": x, "y": y} for (u, v), (x, y) in zip(pts["image_points"], pts["pool_points"])],
-            "length": 25, "width": 20}
-    cal = client.post(f"/tracking-3d/jobs/{job_id}/calibration", json=body)
-    assert cal.status_code == 200 and cal.json()["ok"] and cal.json()["reproj_error_px"] < 3
-    assert len(cal.json()["grid"]) == 12
+    # aucune mesure manuelle : plus de route de repères cliqués, ni de clic dans la page
+    assert client.post(f"/tracking-3d/jobs/{job_id}/calibration", json={"points": []}).status_code in (404, 405)
+    assert "t3d-overlay" not in html.text and "t3d-points" not in html.text
+    calls = []
+    _fake_autocalib(monkeypatch, out, calls)
 
     bad = client.post(f"/tracking-3d/jobs/{job_id}/start", json={"team_a_color": "bleu", "team_b_color": "bleu"})
     assert bad.status_code == 400
@@ -139,6 +158,8 @@ def test_web_flow_upload_calibrate_analyse_report(web, tmp_path):
     assert st.status_code == 200
     status = client.get(f"/tracking-3d/jobs/{job_id}/status").json()
     assert status["status"] == "done", status
+    assert calls == [(0, 6, 25.0, 20.0)]
+    assert list((tmp_path / "uploads").rglob("camera_track.json"))  # gardée pour relancer un segment
     rep = client.get(f"/tracking-3d/jobs/{job_id}")
     assert rep.status_code == 200 and "t3d-viewer" in rep.text and "Présence" in rep.text
     scene = client.get(f"/tracking-3d/jobs/{job_id}/files/scene3d.json")
@@ -273,10 +294,7 @@ def test_both_sources_are_fused_without_double_counting(web, tmp_path, monkeypat
                     files={"video": ("q1.mp4", (out / "video.mp4").read_bytes(), "video/mp4")}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"].endswith("/calibrate")
     job_id = int(r.headers["location"].split("/")[3])
-    pts = json.loads((out / "calib_points.json").read_text())
-    body = {"points": [{"u": u, "v": v, "x": x, "y": y} for (u, v), (x, y) in zip(pts["image_points"], pts["pool_points"])],
-            "length": 25, "width": 20}
-    assert client.post(f"/tracking-3d/jobs/{job_id}/calibration", json=body).json()["ok"]
+    _fake_autocalib(monkeypatch, out)
     st = client.post(f"/tracking-3d/jobs/{job_id}/start", json={"start_s": 0, "end_s": 10, "ocr": False, "overlay": False,
                                                                  "team_a_name": "Blancs", "team_b_name": "Bleus"})
     assert st.status_code == 200
@@ -298,3 +316,39 @@ def test_both_sources_are_fused_without_double_counting(web, tmp_path, monkeypat
     # décalage remis en automatique : la page reste valide
     assert client.post(f"/tracking-3d/jobs/{job_id}/offset", data={"offset": ""}, follow_redirects=False).status_code == 303
     assert client.get(f"/tracking-3d/jobs/{job_id}").status_code == 200
+
+
+def test_auto_calibration_failure_stops_without_click_fallback(web, tmp_path, monkeypatch):
+    import tracking3d.autocalib as ac
+    client, _ = web
+    out = _synth(tmp_path, seconds=3)
+
+    def boom(*a, **k):
+        raise ac.AutoCalibError("lignes du bassin introuvables.")
+    monkeypatch.setattr(ac, "auto_calibrate_long", boom)
+    client.post("/test-login/1")
+    r = client.post("/tracking-3d/upload", data={"title": "Échec"},
+                    files={"video": ("q1.mp4", (out / "video.mp4").read_bytes(), "video/mp4")}, follow_redirects=False)
+    job_id = int(r.headers["location"].split("/")[3])
+    assert client.post(f"/tracking-3d/jobs/{job_id}/start", json={"start_s": 0, "end_s": 3, "ocr": False,
+                                                                  "overlay": False}).status_code == 200
+    st = client.get(f"/tracking-3d/jobs/{job_id}/status").json()
+    assert st["status"] == "error"
+    assert "calibration automatique impossible" in st["message"] and "cliqu" not in st["message"]
+    assert client.post(f"/tracking-3d/jobs/{job_id}/start", json={"pool_length": 5}).status_code == 422
+
+
+def test_suivi_landmarks_come_from_auto_calibration(tmp_path, monkeypatch):
+    """Suivi des matchs : les repères du bassin sont projetés depuis la caméra retrouvée automatiquement."""
+    from analytics.pool import Pool, fit_homography
+    from services.tracking_setup import auto_points, validate_calibration
+    out = _synth(tmp_path, seconds=2)
+    _fake_autocalib(monkeypatch, out)
+    pool = Pool.for_category("femmes")
+    key_s, points, quality = auto_points(out / "video.mp4", pool, 0.0, None, 2.0)
+    assert len(points) >= 4 and quality["methode"].startswith("automatique")
+    assert all(0 <= u <= 960 and 0 <= v <= 540 for u, v, _, _ in points)
+    _, err = fit_homography([p[:2] for p in points], [p[2:] for p in points])
+    assert err < 0.2
+    cal = validate_calibration({"image_cle_s": key_s, "points": points}, pool, (960, 540), 2.0)
+    assert cal["erreur_m"] < 0.2

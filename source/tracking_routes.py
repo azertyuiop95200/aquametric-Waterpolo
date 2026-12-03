@@ -1,10 +1,9 @@
-"""Suivi vidéo d'un match importé (P0-10) : calibration du bassin dans le site, suivi en tâche de fond,
-résultat transmis au rapport statistique (occupation, bloc d'équipe, distances par piste, 3D des tirs).
+"""Suivi vidéo d'un match importé (P0-10) : calibration automatique du bassin (aucune mesure manuelle), suivi
+en tâche de fond, résultat transmis au rapport statistique (occupation, bloc d'équipe, distances, 3D des tirs).
 
-  GET  /matches/{id}/suivi                 page de calibration (image de la vidéo + repères cliqués) et état
+  GET  /matches/{id}/suivi                 page de réglages (aperçu, plage, mi-temps, sens d'attaque) et état
   GET  /matches/{id}/suivi/image?t=        image JPEG de la vidéo importée à l'instant t (propriétaire seulement)
-  POST /api/matches/{id}/suivi/calibration enregistre la calibration (JSON), renvoie l'erreur en mètres
-  POST /matches/{id}/suivi/lancer          lance le suivi en tâche de fond
+  POST /matches/{id}/suivi/lancer          calibration automatique puis suivi, en tâche de fond
   GET  /api/matches/{id}/suivi             état du suivi (JSON)
 
 Règles : rien n'est deviné. Sans fichier vidéo importé (lien YouTube seul), le suivi est impossible et la page le
@@ -17,7 +16,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
@@ -27,7 +26,7 @@ from analytics.pool import Pool
 from db import SessionLocal, get_db
 from match_stats_models import MatchTracking
 from models import Match
-from services.tracking_setup import compact, halftime_from_coding, landmarks, validate_calibration
+from services.tracking_setup import auto_points, compact, halftime_from_coding, validate_calibration
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -86,7 +85,7 @@ def tracking_page(match_id: int, request: Request, db: Session = Depends(get_db)
     calibration = json.loads(row.calibration_json) if row and row.calibration_json else None
     return templates.TemplateResponse(request, "match_tracking.html", {
         "request": request, "user": user, "match": match, "has_video": bool(video),
-        "info": _video_info(video) if video else {}, "landmarks": landmarks(pool), "pool": pool,
+        "info": _video_info(video) if video else {}, "pool": pool,
         "tracking": row, "calibration": calibration, "app_name": "AquaMetric",
     })
 
@@ -110,51 +109,43 @@ def tracking_frame(match_id: int, request: Request, t: float = 0.0, db: Session 
     return Response(bytes(buf), media_type="image/jpeg", headers={"Cache-Control": "private, max-age=600"})
 
 
-@router.post("/api/matches/{match_id}/suivi/calibration")
-async def tracking_save_calibration(match_id: int, request: Request, db: Session = Depends(get_db)):
-    user, match = _owned(match_id, request, db)
-    video = _video_file(match)
-    if not video:
-        raise HTTPException(status_code=409, detail="Importez d'abord le fichier vidéo du match (un lien YouTube seul ne permet pas le suivi).")
-    info = _video_info(video)
-    if not info:
-        raise HTTPException(status_code=409, detail="Vidéo illisible.")
-    try:
-        payload = json.loads((await request.body()) or b"{}")
-        cal = validate_calibration(payload, Pool.for_category(_category(match, db)), (info["width"], info["height"]),
-                                   info["duration_s"])
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    row = _row(db, match.id)
-    if row and row.status in ("queued", "running") and not _stale(row):
-        raise HTTPException(status_code=409, detail="Un suivi est en cours : attendez la fin avant de recalibrer.")
-    if row is None:
-        row = MatchTracking(match_id=match.id, owner_id=user.id)
-        db.add(row)
-    row.calibration_json = json.dumps(cal)
-    row.calibration_error_m = cal["erreur_m"]
-    row.status, row.progress, row.message = "calibrated", 0, "Calibration enregistrée."
-    row.updated_at = datetime.now(timezone.utc)
-    db.commit()
-    return JSONResponse({"ok": True, "erreur_m": cal["erreur_m"], "erreur_mesurable": cal["erreur_mesurable"]})
-
-
 def _stale(row: MatchTracking) -> bool:
     updated = row.updated_at if row.updated_at.tzinfo else row.updated_at.replace(tzinfo=timezone.utc)
     return datetime.now(timezone.utc) - updated > STALE_RUN
 
 
 @router.post("/matches/{match_id}/suivi/lancer")
-def tracking_start(match_id: int, request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
-    _, match = _owned(match_id, request, db)
-    if not _video_file(match):
+def tracking_start(match_id: int, request: Request, background_tasks: BackgroundTasks,
+                   attaque_A: str = Form("droite"), mi_temps_s: str = Form(""), pas_s: str = Form("0.5"),
+                   debut_s: str = Form("0"), fin_s: str = Form(""), db: Session = Depends(get_db)):
+    user, match = _owned(match_id, request, db)
+    video = _video_file(match)
+    if not video:
         raise HTTPException(status_code=409, detail="Aucun fichier vidéo importé pour ce match.")
     row = _row(db, match.id)
-    if not row or not row.calibration_json:
-        raise HTTPException(status_code=409, detail="Calibrez d'abord le bassin (au moins 4 repères).")
-    if row.status in ("queued", "running") and not _stale(row):
+    if row and row.status in ("queued", "running") and not _stale(row):
         return RedirectResponse(f"/matches/{match.id}/suivi", status_code=303)
-    row.status, row.progress, row.message = "queued", 0, "Suivi en attente."
+    # Réglages vérifiés tout de suite (mêmes règles que la calibration) ; les repères seront calculés
+    # automatiquement par la tâche de fond, sans aucun clic.
+    info = _video_info(video)
+    pool = Pool.for_category(_category(match, db))
+    options = {"attaque_A": attaque_A, "mi_temps_s": mi_temps_s or None, "pas_s": pas_s or 0.5,
+               "debut_s": debut_s or 0, "fin_s": fin_s or None}
+    probe = [[0, 0, 0, 0], [1, 0, pool.length, 0], [1, 1, pool.length, pool.width], [0, 1, 0, pool.width]]
+    try:
+        checked = validate_calibration({**options, "points": probe}, pool,
+                                       (max(1, info.get("width", 1)), max(1, info.get("height", 1))),
+                                       info.get("duration_s", 0.0))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if row is None:
+        row = MatchTracking(match_id=match.id, owner_id=user.id)
+        db.add(row)
+    keep = ("attaque", "mi_temps_s", "pas_s", "debut_s", "fin_s", "categorie")
+    row.calibration_json = json.dumps({"auto": True, **{k: checked[k] for k in keep},
+                                       "attaque_A": checked["attaque"]["A"]})
+    row.calibration_error_m = None
+    row.status, row.progress, row.message = "queued", 0, "Suivi en attente (calibration automatique)."
     row.updated_at = datetime.now(timezone.utc)
     db.commit()
     background_tasks.add_task(run_tracking, match.id)
@@ -184,6 +175,21 @@ def run_tracking(match_id: int) -> None:
                 db.commit()
             return
         cal = json.loads(row.calibration_json)
+        if cal.get("auto") or not cal.get("points"):
+            row.status, row.progress, row.message = "running", 0, "Calibration automatique du bassin…"
+            row.updated_at = datetime.now(timezone.utc)
+            db.commit()
+            info = _video_info(video)
+            pool = Pool.for_category(_category(match, db))
+            key_s, points, quality = auto_points(video, pool, float(cal.get("debut_s") or 0.0), cal.get("fin_s"),
+                                                 info.get("duration_s", 0.0))
+            cal = validate_calibration({"image_cle_s": key_s, "points": points, "attaque_A": cal.get("attaque_A", "droite"),
+                                        "mi_temps_s": cal.get("mi_temps_s"), "pas_s": cal.get("pas_s", 0.5),
+                                        "debut_s": cal.get("debut_s", 0.0), "fin_s": cal.get("fin_s")},
+                                       pool, (info["width"], info["height"]), info["duration_s"])
+            cal["methode"], cal["qualite_auto"] = "automatique", quality
+            row.calibration_json = json.dumps(cal)
+            row.calibration_error_m = cal["erreur_m"]
         row.status, row.progress, row.message = "running", 0, "Suivi en cours…"
         row.updated_at = datetime.now(timezone.utc)
         db.commit()
