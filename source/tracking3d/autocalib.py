@@ -666,46 +666,9 @@ def _link_to(partial, ref: CameraTrack, feats=None, rng=None, max_pairs=40):
     q.update({"methode": "raccord à une fenêtre voisine", "raccord_paires": len(Ms), "raccord_dispersion_deg": round(float(spread), 2)})
     tr = CameraTrack(partial["times"], rot, partial["fs"] * (partial["W"] / WORK_W), ref.center, (partial["W"], partial["H"]), q)
     tr._partial, tr._M = partial, M
-    tr._rope = (rope_rays, rope_pts, up)
     return tr
 
 
-def _refit_fixed_center(tr: "CameraTrack", C, log=lambda *a: None):
-    """Caméra sur trépied : une fenêtre est recalculée avec le centre commun du match (rotation seule).
-    Renvoie False si ce centre explique nettement moins bien la ligne d'eau de cette fenêtre."""
-    rope = getattr(tr, "_rope", None)
-    if rope is None:
-        return False
-    rays, P, up = rope
-    C = np.asarray(C, float)
-
-    def res(rv):
-        M = Rot.from_rotvec(rv).as_matrix()
-        d = (P - C) @ M.T
-        d /= np.linalg.norm(d, axis=1, keepdims=True)
-        return np.concatenate([(d - rays).ravel(), 3.0 * (M[:, 2] - up)])
-
-    sol = least_squares(res, Rot.from_matrix(tr._M).as_rotvec())
-    M = Rot.from_rotvec(sol.x).as_matrix()
-    d = (P - C) @ M.T
-    d /= np.linalg.norm(d, axis=1, keepdims=True)
-    e = np.degrees(np.arccos(np.clip((d * rays).sum(1), -1, 1)))
-    e0 = float(tr.quality.get("erreur_deg") or 0.0)
-    if e.mean() > max(1.5 * e0, e0 + 0.7):
-        return False
-    Rs = tr._partial["Rs"]
-    tr.rotvecs = np.array([Rot.from_matrix(Rs[i] @ M).as_rotvec() for i in range(len(Rs))])
-    tr.center = C.copy()
-    tr._M = M
-    tr.__dict__.pop("_slerp", None)
-    dist = float(np.linalg.norm(C - [12.5, 10.0, 0]))
-    tr.quality.update({"erreur_deg": round(float(e.mean()), 2),
-                       "erreur_m_approx": round(float(np.radians(e.mean()) * dist), 2),
-                       "camera_m": [round(float(v), 1) for v in C], "centre": "commun au match"})
-    return True
-
-
-# ----------------------------------------------------------------------------- longues vidéos
 class PiecewiseTrack:
     """Suite de fenêtres calibrées indépendamment (≈ 2 min chacune) : le temps de calcul reste
     proportionnel à la durée et une dérive ne se propage pas d'une fenêtre à l'autre."""
