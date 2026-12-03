@@ -66,6 +66,19 @@
   </div>
   {% endif %}
 
+  {% set ch = data.chain %}
+  <div class="card">
+    <h2>Score</h2>
+    {% if data.official %}{% set o = data.official %}
+    <p style="font-size:22px;margin:4px 0"><b>{{ o.domicile }} {{ o.score_domicile }} – {{ o.score_exterieur }} {{ o.exterieur }}</b></p>
+    <p class="muted">Score officiel FFN · {{ o.competition }} {{ o.saison }} · {{ o.date }}</p>
+    {% endif %}
+    {% if ch.score_estime %}
+    <p{% if data.official %} class="muted"{% endif %}>Buts détectés dans la vidéo : {% for t in data.teams %}<b>{{ t.nom }} {{ ch.score_estime.get(t.nom, 0) }}</b>{% if not loop.last %} – {% endif %}{% endfor %}</p>
+    <p class="muted">Un but est compté quand un tir cadré est suivi d'un arrêt de jeu puis d'une remise en jeu au centre par l'adversaire. Les buts non filmés ou sans remise en jeu visible manquent : {{ 'le score officiel fait foi.' if data.official else 'à confirmer avec la feuille de match.' }}</p>
+    {% elif not data.official %}<p class="muted">Score disponible quand le match entier est analysé.</p>{% endif %}
+  </div>
+
   <div class="card">
     <h2>Équipes</h2>
     {% set t0 = data.teams[0] %}{% set t1 = data.teams[1] %}
@@ -110,9 +123,11 @@
   <div class="card">
     <h2>Par quart-temps</h2>
     <table>
-      <tr><th>Partie</th>{% for t in data.teams %}<th class="n">Possession {{ t.nom }}</th><th class="n">Passes</th><th class="n">Tirs</th><th class="n">Pertes</th>{% endfor %}<th>Calibration</th></tr>
+      <tr><th>Partie</th><th class="n">Buts (vidéo)</th>{% for t in data.teams %}<th class="n">Possession {{ t.nom }}</th><th class="n">Passes</th><th class="n">Tirs</th><th class="n">Pertes</th>{% endfor %}<th>Calibration</th></tr>
       {% for q in data.quarters %}
-      <tr><td><b>{{ q.label }}</b></td>
+      <tr><td><b>{{ q.label }}</b>{% if not export %}<br><a href="/tracking-3d/jobs/{{ q.job_id }}" style="font-size:12px">reconstitution 3D</a>{% endif %}</td>
+        {% set sq = (ch.score_estime_par_partie or {}).get(q.label, {}) %}
+        <td class="n">{% if q.ok %}{% for t in data.teams %}{{ sq.get(t.nom, 0) }}{% if not loop.last %} – {% endif %}{% endfor %}{% else %}—{% endif %}</td>
         {% if q.ok %}
           {% set tot = (q.par_equipe.values()|map(attribute='possession_s')|sum) %}
           {% for t in data.teams %}{% set pe = q.par_equipe[t.nom] %}
@@ -125,12 +140,11 @@
       </tr>
       {% endfor %}
     </table>
-    <p class="muted">Le score n'est pas encore lu automatiquement (tableau d'affichage ou feuille de match) : seuls les tirs mesurés sont comptés.</p>
+    <p class="muted">Buts par quart-temps déduits de la vidéo (tir cadré puis remise en jeu au centre). Chaque quart-temps ouvre sa reconstitution 3D.</p>
   </div>
 
   <div class="card">
     <h2>Analyse du jeu et tactique — match entier</h2>
-    {% set ch = data.chain %}
     {% if ch.building %}<p class="muted">Analyse du match entier en cours (fichiers mis bout à bout, même sens de jeu)… la page se met à jour.</p>{% endif %}
     {% if ch.erreur %}<div class="warn">Analyse du match entier impossible : {{ ch.erreur }}</div>{% endif %}
     {% if ch.observations %}

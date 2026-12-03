@@ -56,6 +56,7 @@
   <p class="sub">Sélectionnez une ou plusieurs vidéos, puis lancez l’analyse en une seule fois. Les vidéos restent sur ce PC.</p>
 
   {% if error %}<div class="err">{{ error }}</div>{% endif %}
+  {% if ocr and not ocr[0] %}<div class="err">Lecture des numéros de bonnet indisponible sur ce PC ({{ ocr[1] }}). Sans elle, les statistiques restent par équipe, sans joueuse nommée. Installer <b>Tesseract-OCR</b> (version UB Mannheim, <a href="https://github.com/UB-Mannheim/tesseract/wiki">page officielle</a>) avec les options par défaut, puis relancer AquaMetric : il est trouvé automatiquement.</div>{% endif %}
   {% if ok %}<div class="err" style="background:#e8f5e9;color:#1b5e20;border-color:#b7dfb9">{{ ok }}</div>{% endif %}
 
   <form method="post" action="/analyser/local" onsubmit="document.getElementById('wait').style.display='inline'">

@@ -197,8 +197,13 @@ def start_page(request: Request, db: Session = Depends(get_db), erreur: str = ""
     _schema(db)
     matches = db.scalars(select(LocalMatch).where(LocalMatch.owner_id == user.id)
                          .order_by(LocalMatch.id.desc()).limit(20)).all()
+    try:
+        from tracking3d.ocr import ocr_status
+        ocr = ocr_status()
+    except Exception:  # noqa: BLE001
+        ocr = None
     return _render(request, "local_start.html", videos=find_videos(), jobs=jobs, matches=matches,
-                   folders=[str(f) for f in video_folders()], error=erreur, ok=ok)
+                   folders=[str(f) for f in video_folders()], error=erreur, ok=ok, ocr=ocr)
 
 
 def _import_one(db, user, src: Path, a: str, b: str):
@@ -362,6 +367,13 @@ def ensure_chain(m, jobs, quarters) -> dict:
             state["avertissement"] = (tj.get("qualite_suivi") or {}).get("avertissement", "")
         except (OSError, ValueError):
             pass
+        try:
+            rs = json.loads((d / "resume.json").read_text(encoding="utf-8"))
+            state["score_estime"] = rs.get("score_estime")
+            state["score_estime_par_partie"] = rs.get("score_estime_par_partie") or {}
+            state["buts_estimes"] = rs.get("buts_estimes") or []
+        except (OSError, ValueError):
+            pass
         if (d / "erreur.txt").exists():
             state["erreur"] = (d / "erreur.txt").read_text(encoding="utf-8")[:300]
     return state
@@ -396,6 +408,9 @@ def match_data(db, m: LocalMatch) -> dict:
     data["tactics"] = tactics
     data["chain"] = ensure_chain(m, jobs, quarters)
     data["colors"] = json.loads(m.colors_json or "{}")
+    from official_score import official_score
+    texts = [m.title or ""] + [(j.title or "") for j in jobs] + [(getattr(j, "original_name", "") or "") for j in jobs]
+    data["official"] = official_score(db, texts)
     return data
 
 
@@ -498,6 +513,14 @@ def match_file(match_id: int, name: str, request: Request, db: Session = Depends
         raise HTTPException(status_code=404, detail="Pas encore produit.")
     return FileResponse(path, media_type=CHAIN_FILES[name],
                         filename=f"match_{m.id}_{name}" if name.endswith((".csv", ".html", ".json")) else None)
+
+
+@router.get("/analyser/etat")
+def local_state():
+    """État du logiciel local (lecture des numéros, version) — pour vérifier l'installation."""
+    from tracking3d.ocr import ocr_status
+    ok, msg = ocr_status()
+    return {"lecture_numeros": ok, "detail": msg, "controle_calibration": True}
 
 
 @router.get("/analyser/match/{match_id}/donnees.json")
