@@ -148,3 +148,19 @@ def test_existing_analyses_can_be_grouped_into_one_match(local_web, tmp_path):
     assert r.status_code == 303
     data = client.get(r.headers["location"] + "/donnees.json").json()
     assert data["total"] == 1 and data["quarters"][0]["label"] == "Q3" and data["colors"]["team_a_color"] in CAP
+
+
+def test_tracking3d_page_takes_several_files_and_gives_one_match(local_web, tmp_path, monkeypatch):
+    from tests.test_tracking3d_v1 import _synth
+    client, factory, started = local_web
+    monkeypatch.setenv("AQUAMETRIC_LOCAL", "1")
+    assert 'multiple' in client.get("/tracking-3d").text
+    data = (_synth(tmp_path, seconds=3) / "video.mp4").read_bytes()
+    files = [("video", (f"GWP CNM Q{i}.mp4", data, "video/mp4")) for i in (2, 1)]
+    r = client.post("/tracking-3d/new", data={"mode": "tracking", "title": "Granville – Lille",
+                                              "team_a_name": "Blancs", "team_b_name": "Bleus"},
+                    files=files, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/analyser/match/")
+    assert len(started) == 2
+    m = client.get(r.headers["location"] + "/donnees.json").json()
+    assert m["title"].startswith("Granville – Lille") and [q["label"] for q in m["quarters"]] == ["Q1", "Q2"]

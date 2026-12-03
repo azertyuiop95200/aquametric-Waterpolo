@@ -275,7 +275,8 @@ def tracking_home(request: Request, db: Session = Depends(get_db)):
     gem = _gemini_config()
     return _render(request, "tracking3d_index.html", user=user, jobs=jobs, max_mb=MAX_UPLOAD_MB,
                    max_segment=MAX_SEGMENT_S, gemini_ready=bool(gem.get("configured")),
-                   gemini_message=gem.get("message", ""), modes=MODES)
+                   gemini_message=gem.get("message", ""), modes=MODES,
+                   local_app=os.getenv("AQUAMETRIC_LOCAL", "0") == "1")
 
 
 @router.get("/tracking-3d/demo", response_class=HTMLResponse)
@@ -295,12 +296,20 @@ def tracking_demo(request: Request, db: Session = Depends(get_db)):
 async def tracking_new(request: Request, mode: str = Form("tracking"), title: str = Form(""),
                        youtube_url: str = Form(""), yt_start: str = Form(""), yt_end: str = Form(""),
                        offset: str = Form(""), team_a_name: str = Form("Blancs"), team_b_name: str = Form("Bleus"),
-                       video: UploadFile | None = File(None), db: Session = Depends(get_db)):
+                       video: list[UploadFile] | None = File(None), db: Session = Depends(get_db)):
     user = _user(request, db)
     from tracking3d.youtube import YouTubeLinkError, normalize_youtube_url, parse_clock
     if mode not in MODES:
         raise HTTPException(status_code=400, detail="Chemin d'analyse inconnu.")
-    has_file = video is not None and bool(video.filename)
+    files = [f for f in (video or []) if f is not None and f.filename]
+    if mode == "tracking" and files and os.getenv("AQUAMETRIC_LOCAL", "0") == "1":
+        # Logiciel local : un ou plusieurs fichiers (ex. les 4 quart-temps) -> analyses lancées automatiquement
+        # l'une après l'autre, sans écran de réglages, puis un seul rapport du match.
+        return await _new_match_from_uploads(request, db, user, files, title, team_a_name, team_b_name)
+    if mode == "both" and len(files) > 1:
+        raise HTTPException(status_code=400, detail="Le chemin « les deux » prend un seul fichier vidéo.")
+    video = files[0] if files else None
+    has_file = video is not None
     job = Tracking3DJob(owner_id=user.id, token=uuid.uuid4().hex, mode=mode,
                         team_a_name=_clean_name(team_a_name, "Blancs"), team_b_name=_clean_name(team_b_name, "Bleus"))
     if job.team_a_name == job.team_b_name:
@@ -343,12 +352,32 @@ async def tracking_new(request: Request, mode: str = Form("tracking"), title: st
     return RedirectResponse(target, status_code=303)
 
 
+async def _new_match_from_uploads(request, db, user, files, title, team_a_name, team_b_name):
+    from local_start_routes import launch_match
+    a = _clean_name(team_a_name, "Équipe A")
+    b = _clean_name(team_b_name, "Équipe B")
+    if a == b:
+        raise HTTPException(status_code=400, detail="Les deux équipes doivent avoir des noms différents.")
+    jobs = []
+    for f in sorted(files, key=lambda f: f.filename.lower()):
+        job = Tracking3DJob(owner_id=user.id, token=uuid.uuid4().hex, mode="tracking", team_a_name=a, team_b_name=b)
+        meta = await _store_video(f, _dir(job))
+        for k, v in meta.items():
+            setattr(job, k, v)
+        job.title = (f"{title.strip()} · {f.filename}" if title.strip() else f.filename)[:200]
+        db.add(job)
+        db.commit()
+        jobs.append(job)
+    match = launch_match(db, user, jobs, a, b, request, title=title)
+    return RedirectResponse(f"/analyser/match/{match.id}", status_code=303)
+
+
 @router.post("/tracking-3d/upload")
 async def tracking_upload(request: Request, video: UploadFile = File(...), title: str = Form(""),
                           db: Session = Depends(get_db)):
     """Compatibilité : chemin « fichier · Tracking 3D » seul."""
     return await tracking_new(request, mode="tracking", title=title, youtube_url="", yt_start="", yt_end="",
-                              offset="", team_a_name="Blancs", team_b_name="Bleus", video=video, db=db)
+                              offset="", team_a_name="Blancs", team_b_name="Bleus", video=[video], db=db)
 
 
 @router.get("/tracking-3d/jobs/{job_id}/calibrate", response_class=HTMLResponse)

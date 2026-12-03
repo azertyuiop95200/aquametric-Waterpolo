@@ -43,7 +43,12 @@
       <p class="muted t3d-note">Format h:mm:ss ou mm:ss. Analyse par tranches de 60 s ; une tranche en échec se reprend seule, sans doublon.</p>
     </div>
     <div class="t3d-file" data-for="tracking both">
+      {% if local_app %}
+      <label>Fichier(s) vidéo du match · un ou plusieurs (ex. les 4 quart-temps) · mp4, mov, webm, mkv, avi · max {{ max_mb }} Mo par fichier <input name="video" type="file" accept="video/*" multiple></label>
+      <p class="muted t3d-note">Chemin « Fichier » : l'analyse démarre seule (couleurs reconnues sur la vidéo, calibration automatique), les fichiers passent l'un après l'autre et donnent <b>un seul rapport du match</b>. Plus rapide pour de gros fichiers : <a href="/analyser">choisir les vidéos directement sur ce PC</a> (aucune copie).</p>
+      {% else %}
       <label>Fichier vidéo du match (caméra fixe · mp4, mov, webm, mkv, avi · max {{ max_mb }} Mo) <input name="video" type="file" accept="video/*"></label>
+      {% endif %}
     </div>
     <div class="t3d-off" data-for="both">
       <label>Le fichier commence à quel moment de la vidéo YouTube ? <small>(facultatif)</small> <input name="offset" placeholder="ex. 12:30 — vide = alignement automatique" pattern="-?[0-9:.,]*"></label>
