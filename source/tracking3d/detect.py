@@ -152,9 +152,10 @@ class Detector:
         mA = color_mask(hsv, cfg.team_a.cap) & self.cap_mask
         mB = color_mask(hsv, cfg.team_b.cap) & self.cap_mask
         mG = color_mask(hsv, cfg.goalkeeper_cap) & self.water_mask
-        dets += self._blobs(mA, "A", cfg.cap_height_m, cfg.cap_radius_m, 12)
-        dets += self._blobs(mB, "B", cfg.cap_height_m, cfg.cap_radius_m, 12)
-        dets += self._blobs(mG, "GK", cfg.cap_height_m, cfg.cap_radius_m, 4)
+        dA = self._blobs(mA, "A", cfg.cap_height_m, cfg.cap_radius_m, 12)
+        dB = self._blobs(mB, "B", cfg.cap_height_m, cfg.cap_radius_m, 12)
+        dets += suppress_cap_numbers(dA, dB) + suppress_cap_numbers(dB, dA)
+        dets += [d for d in self._blobs(mG, "GK", cfg.cap_height_m, cfg.cap_radius_m, 6) if in_goalkeeper_zone(d.X, cfg.pool)][:4]
         if self.yolo is not None:
             # Fusion : le réseau retrouve des joueuses dont le bonnet est mal segmenté (reflets, contre-jour) ;
             # la couleur garde celles que le réseau rate (têtes seules hors de l'eau). Doublons fusionnés.
@@ -191,6 +192,25 @@ class Detector:
             X = self.cam.backproject_to_height([u, v], cfg.cap_height_m)
             out.append(Detection(cls, u, v, (x2 - x1) / 4, 1.0, X))
         return out
+
+
+def suppress_cap_numbers(dets, other, factor=1.3):
+    """Un bonnet d'une couleur dont le centre tombe dans un bonnet de l'autre couleur est le numéro
+    (chiffres blancs sur bonnet foncé, ou l'inverse) : on garde le plus grand des deux disques."""
+    keep = []
+    for d in dets:
+        clash = [o for o in other if np.hypot(d.u - o.u, d.v - o.v) <= factor * max(o.r_px, d.r_px, 3.0)]
+        if not any(o.r_px >= d.r_px for o in clash):
+            keep.append(d)
+    return keep
+
+
+def in_goalkeeper_zone(X, pool, depth_m=7.0, half_width_m=5.5):
+    """Bonnet rouge plausible pour une gardienne : devant un but (et pas une bouée rouge de la ligne d'eau)."""
+    if X is None or not np.all(np.isfinite(X)):
+        return False
+    near_goal = min(X[0], pool.length - X[0]) <= depth_m
+    return bool(near_goal and abs(X[1] - pool.width / 2) <= half_width_m)
 
 
 def merge_detections(color_dets, net_dets, min_px=6.0):

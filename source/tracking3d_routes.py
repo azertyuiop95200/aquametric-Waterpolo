@@ -54,9 +54,11 @@ RESULT_FILES = {
     "cartes_chaleur.png": "image/png", "video_annotee_web.mp4": "video/mp4", "frame.jpg": "image/jpeg",
 }
 CAP_COLORS = {
-    "blanc": [[0, 0, 185, 179, 60, 255]],
+    # Plages élargies sur un vrai match (balance des blancs chaude, bonnets à l'ombre) :
+    # blanc peu saturé dès V=115 ; foncé = toute teinte sombre (V<=100), en plus du bleu marine classique.
+    "blanc": [[0, 0, 115, 62, 62, 255], [96, 0, 115, 179, 62, 255]],
     "bleu": [[100, 120, 60, 128, 255, 255]],
-    "bleu_fonce": [[100, 80, 25, 130, 255, 140]],
+    "bleu_fonce": [[100, 80, 25, 130, 255, 140], [0, 0, 0, 59, 130, 100], [96, 0, 0, 179, 130, 100]],
     "noir": [[0, 0, 0, 179, 255, 55]],
     "vert": [[40, 80, 60, 76, 255, 255]],
 }
