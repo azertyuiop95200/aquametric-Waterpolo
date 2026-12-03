@@ -26,7 +26,8 @@ from analytics.pool import Pool
 from db import SessionLocal, get_db
 from match_stats_models import MatchTracking
 from models import Match
-from services.tracking_setup import auto_points, compact, halftime_from_coding, validate_calibration
+from services.tracking_setup import (auto_points, compact, halftime_from_coding, merge_segment_results,
+                                     part_segments, validate_calibration)
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -175,37 +176,15 @@ def run_tracking(match_id: int) -> None:
                 db.commit()
             return
         cal = json.loads(row.calibration_json)
-        if cal.get("auto") or not cal.get("points"):
-            row.status, row.progress, row.message = "running", 0, "Calibration automatique du bassin…"
-            row.updated_at = datetime.now(timezone.utc)
-            db.commit()
-            info = _video_info(video)
-            pool = Pool.for_category(_category(match, db))
-            key_s, points, quality = auto_points(video, pool, float(cal.get("debut_s") or 0.0), cal.get("fin_s"),
-                                                 info.get("duration_s", 0.0))
-            cal = validate_calibration({"image_cle_s": key_s, "points": points, "attaque_A": cal.get("attaque_A", "droite"),
-                                        "mi_temps_s": cal.get("mi_temps_s"), "pas_s": cal.get("pas_s", 0.5),
-                                        "debut_s": cal.get("debut_s", 0.0), "fin_s": cal.get("fin_s")},
-                                       pool, (info["width"], info["height"]), info["duration_s"])
-            cal["methode"], cal["qualite_auto"] = "automatique", quality
-            row.calibration_json = json.dumps(cal)
-            row.calibration_error_m = cal["erreur_m"]
-        row.status, row.progress, row.message = "running", 0, "Suivi en cours…"
-        row.updated_at = datetime.now(timezone.utc)
-        db.commit()
-        last = {"p": 0}
-
-        def progress(t, end):
-            pct = int(100 * max(0.0, t - (cal.get("debut_s") or 0.0)) / max(1e-6, end - (cal.get("debut_s") or 0.0)))
-            if pct >= last["p"] + 5:
-                last["p"] = pct
-                row.progress = min(99, pct)
-                row.updated_at = datetime.now(timezone.utc)
-                db.commit()
-
-        from analytics.pipeline import run
-        result = run(str(video), cal, step_s=float(cal.get("pas_s") or 0.5), start_s=float(cal.get("debut_s") or 0.0),
-                     end_s=cal.get("fin_s"), progress=progress)
+        info = _video_info(video)
+        pool = Pool.for_category(_category(match, db))
+        from services.video_parts import read_manifest
+        segments = part_segments((read_manifest(video) or {}).get("parts"), float(cal.get("debut_s") or 0.0),
+                                 cal.get("fin_s"))
+        if segments and (cal.get("auto") or not cal.get("points")):
+            result, cal = _run_parts(db, row, video, cal, pool, info, segments)
+        else:
+            result, cal = _run_single(db, row, video, cal, pool, info)
         data = compact(result)
         data["mi_temps_s"] = cal.get("mi_temps_s")
         data["quality"]["erreur_calibration_mesurable"] = bool(cal.get("erreur_mesurable"))
@@ -219,6 +198,9 @@ def run_tracking(match_id: int) -> None:
         row.status, row.progress, row.result_path = "done", 100, str(path)
         row.message = (f"Suivi terminé : {q.get('images', 0)} images, {q.get('images_perdues', 0)} perdues "
                        f"(caméra), {q.get('moy_joueuses_par_image', 0):.1f} joueuses suivies par image en moyenne.")
+        if q.get("parties_non_mesurees"):
+            row.message += (f" {q['parties_non_mesurees']} partie(s) de la vidéo non mesurée(s) (calibration "
+                            "impossible) : détail dans la qualité du rapport.")
         row.updated_at = datetime.now(timezone.utc)
         db.commit()
     except Exception as exc:  # erreur explicite plutôt qu'un suivi « en cours » éternel
@@ -231,6 +213,89 @@ def run_tracking(match_id: int) -> None:
             db.commit()
     finally:
         db.close()
+
+
+def _auto_calibration(video: Path, cal: dict, pool: Pool, info: dict, start_s: float, end_s) -> dict:
+    """Repères calculés automatiquement sur [start_s, end_s) puis vérifiés (ValueError avec la raison sinon)."""
+    key_s, points, quality = auto_points(video, pool, start_s, end_s, info.get("duration_s", 0.0))
+    out = validate_calibration({"image_cle_s": key_s, "points": points, "attaque_A": cal.get("attaque_A", "droite"),
+                                "mi_temps_s": cal.get("mi_temps_s"), "pas_s": cal.get("pas_s", 0.5),
+                                "debut_s": start_s, "fin_s": end_s},
+                               pool, (info["width"], info["height"]), info["duration_s"])
+    out["methode"], out["qualite_auto"] = "automatique", quality
+    return out
+
+
+def _progress_cb(db: Session, row: MatchTracking, start_s: float, end_s_total, base: float = 0.0, share: float = 1.0):
+    last = {"p": -1}
+
+    def progress(t, end):
+        stop = end if end_s_total is None else end_s_total
+        pct = int(100 * (base + share * max(0.0, t - start_s) / max(1e-6, stop - start_s)))
+        if pct >= last["p"] + 5:
+            last["p"] = pct
+            row.progress = min(99, pct)
+            row.updated_at = datetime.now(timezone.utc)
+            db.commit()
+    return progress
+
+
+def _run_single(db: Session, row: MatchTracking, video: Path, cal: dict, pool: Pool, info: dict):
+    from analytics.pipeline import run
+    if cal.get("auto") or not cal.get("points"):
+        row.status, row.progress, row.message = "running", 0, "Calibration automatique du bassin…"
+        row.updated_at = datetime.now(timezone.utc)
+        db.commit()
+        cal = _auto_calibration(video, cal, pool, info, float(cal.get("debut_s") or 0.0), cal.get("fin_s"))
+        row.calibration_json = json.dumps(cal)
+        row.calibration_error_m = cal["erreur_m"]
+    row.status, row.progress, row.message = "running", 0, "Suivi en cours…"
+    row.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    start = float(cal.get("debut_s") or 0.0)
+    result = run(str(video), cal, step_s=float(cal.get("pas_s") or 0.5), start_s=start, end_s=cal.get("fin_s"),
+                 progress=_progress_cb(db, row, start, None))
+    return result, cal
+
+
+def _run_parts(db: Session, row: MatchTracking, video: Path, cal: dict, pool: Pool, info: dict, segments: list[dict]):
+    """Vidéo importée en plusieurs fichiers : une calibration automatique et un suivi PAR PARTIE (chaque fichier peut
+    avoir son cadrage), puis fusion sur la chronologie du match. Une partie non calibrable est écrite « non
+    mesurée » avec sa raison ; les autres restent exploitables."""
+    from analytics.pipeline import run
+    total = sum(s["fin_s"] - s["debut_s"] for s in segments) or 1.0
+    done, results, failures, per_part = 0.0, [], [], []
+    for seg in segments:
+        share = (seg["fin_s"] - seg["debut_s"]) / total
+        row.status, row.progress = "running", min(99, int(100 * done / total))
+        row.message = f"Partie {seg['partie']} : calibration automatique du bassin…"
+        row.updated_at = datetime.now(timezone.utc)
+        db.commit()
+        try:
+            seg_cal = _auto_calibration(video, cal, pool, info, seg["debut_s"], seg["fin_s"])
+            row.message = f"Partie {seg['partie']} : suivi en cours…"
+            db.commit()
+            res = run(str(video), seg_cal, step_s=float(cal.get("pas_s") or 0.5), start_s=seg["debut_s"],
+                      end_s=seg["fin_s"],
+                      progress=_progress_cb(db, row, seg["debut_s"], seg["fin_s"], done / total, share))
+            results.append((seg, res))
+            per_part.append({"partie": seg["partie"], "erreur_m": seg_cal.get("erreur_m"),
+                             "image_cle_s": seg_cal.get("image_cle_s"), "points": seg_cal.get("points")})
+        except ValueError as exc:   # calibration ou suivi impossible sur cette partie : dit, pas deviné
+            failures.append({**seg, "raison": str(exc)[:300]})
+        done += seg["fin_s"] - seg["debut_s"]
+    if not results:
+        raise ValueError("aucune partie de la vidéo n'a pu être calibrée — " +
+                         " ; ".join(f"partie {f['partie']} : {f['raison']}" for f in failures))
+    merged = merge_segment_results(results, failures)
+    errs = [p["erreur_m"] for p in per_part if p.get("erreur_m") is not None]
+    cal = {**cal, "methode": "automatique par partie", "parties": per_part,
+           "erreur_m": max(errs) if errs else None,
+           "erreur_mesurable": all(len(p.get("points") or []) > 4 for p in per_part)}
+    row.calibration_json = json.dumps(cal)
+    row.calibration_error_m = cal["erreur_m"]
+    db.commit()
+    return merged, cal
 
 
 def load_tracking(db: Session, match: Match, coded_csv: str = "") -> dict | None:

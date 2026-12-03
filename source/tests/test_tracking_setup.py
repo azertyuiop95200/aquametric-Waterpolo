@@ -78,3 +78,41 @@ def test_report_includes_tracking_sections_from_stored_result(tmp_path):
     assert "Distances, vitesses, charge ● Mesuré" in coverage and "Suivi vidéo" in html
     # Tir de A codé à 16 m du but droit, cohérent avec une joueuse suivie : vue 3D du tir produite.
     assert 'id="tir3d"' in html
+
+
+# --- P0-10 (f) : vidéo importée en plusieurs fichiers → une calibration et un suivi par partie -------------------
+
+def test_part_segments_follow_manifest_and_requested_range():
+    from services.tracking_setup import part_segments
+    parts = [{"index": 1, "offset": 0, "duration": 600}, {"index": 2, "offset": 600, "duration": 600},
+             {"index": 3, "offset": 1200, "duration": 3}]
+    assert part_segments(parts) == [{"partie": 1, "debut_s": 0.0, "fin_s": 600.0},
+                                    {"partie": 2, "debut_s": 600.0, "fin_s": 1200.0}]   # partie de 3 s omise
+    assert part_segments(parts, 300, 900) == [{"partie": 1, "debut_s": 300.0, "fin_s": 600.0},
+                                              {"partie": 2, "debut_s": 600.0, "fin_s": 900.0}]
+    assert part_segments(parts[:1]) == [] and part_segments(None) == []                 # vidéo unique
+    assert part_segments([{"offset": "x"}, {"offset": 1}]) == []                          # manifeste illisible
+
+
+def test_merge_segment_results_never_links_tracks_across_parts_and_lists_failures():
+    import pytest
+    from services.tracking_setup import PART_TRACK_ID_STRIDE, merge_segment_results
+
+    def res(t0, n):
+        frames = [{"t": t0 + i, "players": [{"team": "A", "x": 5.0, "y": 5.0}]} for i in range(n)]
+        return {"pool": "P", "frames": frames, "tracks": {1: {"team": "A", "points": [(t0, 5.0, 5.0)]}},
+                "attack": {"A": "droite"},
+                "quality": {"images": n, "images_perdues": 1, "objets_fixes_retires": 0, "erreur_calibration_m": 0.3,
+                            "separation_couleurs": 4.0, "tailles_clusters": [3, 2], "moy_joueuses_par_image": 1.0}}
+    s1, s2 = {"partie": 1, "debut_s": 0.0, "fin_s": 10.0}, {"partie": 2, "debut_s": 10.0, "fin_s": 20.0}
+    fail = {"partie": 3, "debut_s": 20.0, "fin_s": 30.0, "raison": "lignes du bassin introuvables"}
+    merged = merge_segment_results([(s2, res(10, 4)), (s1, res(0, 6))], [fail])
+    assert [f["t"] for f in merged["frames"]] == sorted(f["t"] for f in merged["frames"])
+    assert set(merged["tracks"]) == {PART_TRACK_ID_STRIDE + 1, 2 * PART_TRACK_ID_STRIDE + 1}
+    q = merged["quality"]
+    assert q["images"] == 10 and q["images_perdues"] == 2 and q["tailles_clusters"] == [6, 4]
+    assert q["parties_non_mesurees"] == 1 and abs(q["moy_joueuses_par_image"] - 1.0) < 1e-9
+    assert "Partie 3 : non mesurée" in q["calibration_par_partie"] and "introuvables" in q["calibration_par_partie"]
+    assert q["calibration_par_partie"].index("Partie 1") < q["calibration_par_partie"].index("Partie 2")
+    with pytest.raises(ValueError):
+        merge_segment_results([], [fail])

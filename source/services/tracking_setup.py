@@ -135,3 +135,84 @@ def halftime_from_coding(csv_text: str) -> float | None:
     return (max(first) + min(second)) / 2
 
 
+
+
+PART_TRACK_ID_STRIDE = 100000   # pistes de la partie n : n × 100000 + id (jamais reliées d'une partie à l'autre)
+MIN_SEGMENT_S = 5.0
+
+
+def part_segments(parts: list[dict] | None, start_s: float = 0.0, end_s: float | None = None) -> list[dict]:
+    """Segments [début, fin) de la vidéo assemblée, un par partie du manifeste, coupés à la plage demandée.
+
+    Chaque fichier d'origine peut avoir son propre cadrage (autre caméra, autre zoom) : une calibration par
+    partie évite de projeter une partie avec la caméra d'une autre. Moins de deux parties = [] (vidéo unique).
+    Les parties hors plage ou trop courtes (< 5 s) sont omises."""
+    rows = []
+    for i, part in enumerate(parts or []):
+        try:
+            off = float(part.get("offset") or 0.0)
+            dur = float(part.get("duration") or 0.0)
+        except (TypeError, ValueError, AttributeError):
+            return []
+        rows.append((int(part.get("index") or i + 1), off, off + dur))
+    if len(rows) < 2:
+        return []
+    out = []
+    for index, a, b in rows:
+        lo, hi = max(a, float(start_s or 0.0)), b if end_s is None else min(b, float(end_s))
+        if hi - lo >= MIN_SEGMENT_S:
+            out.append({"partie": index, "debut_s": round(lo, 3), "fin_s": round(hi, 3)})
+    return out
+
+
+def _part_line(d: dict) -> str:
+    span = f"{d['debut_s']:.0f}–{d['fin_s']:.0f} s"
+    if d.get("statut") == "suivie":
+        err = d.get("erreur_calibration_m")
+        return f"Partie {d['partie']} : suivie ({span}" + (f", erreur {err:.2f} m)" if err is not None else ")")
+    return f"Partie {d['partie']} : non mesurée ({span}) — {d.get('raison') or 'raison inconnue'}"
+
+
+def merge_segment_results(results: list[tuple[dict, dict]], failures: list[dict] | None = None) -> dict:
+    """Fusionne les résultats ``analytics.pipeline.run`` de plusieurs parties (même vidéo assemblée, instants déjà
+    globaux) : images concaténées, pistes renumérotées par partie (une joueuse n'est jamais reliée d'une partie à
+    l'autre : pistes anonymes), qualité additionnée et détaillée par partie ; parties en échec listées.
+
+    ``results`` : [(segment, résultat)] ; ``failures`` : [{"partie", "debut_s", "fin_s", "raison"}].
+    L'équipe A reste le bonnet le plus foncé dans chaque partie (``analytics.teams``) : à vérifier si
+    l'éclairage change beaucoup d'une partie à l'autre (dit dans la qualité)."""
+    if not results:
+        raise ValueError("Aucune partie de la vidéo n'a pu être suivie.")
+    frames, tracks, details = [], {}, []
+    q_sum = {"images": 0, "images_perdues": 0, "objets_fixes_retires": 0}
+    sizes, seps, errs, players = [0, 0], [], [], 0.0
+    for seg, res in sorted(results, key=lambda r: r[0]["debut_s"]):
+        q = res.get("quality") or {}
+        frames.extend(res.get("frames") or [])
+        for tid, tr in (res.get("tracks") or {}).items():
+            tracks[int(seg["partie"]) * PART_TRACK_ID_STRIDE + int(tid)] = tr
+        for k in q_sum:
+            q_sum[k] += int(q.get(k) or 0)
+        for i, s in enumerate((q.get("tailles_clusters") or [])[:2]):
+            sizes[i] += int(s)
+        if q.get("separation_couleurs") is not None:
+            seps.append(float(q["separation_couleurs"]))
+        if q.get("erreur_calibration_m") is not None:
+            errs.append(float(q["erreur_calibration_m"]))
+        players += float(q.get("moy_joueuses_par_image") or 0.0) * len(res.get("frames") or [])
+        details.append({"partie": seg["partie"], "debut_s": seg["debut_s"], "fin_s": seg["fin_s"], "statut": "suivie",
+                        "images": int(q.get("images") or 0),
+                        "erreur_calibration_m": q.get("erreur_calibration_m")})
+    for f in failures or []:
+        details.append({**f, "statut": "non mesurée"})
+    details.sort(key=lambda d: d["debut_s"])
+    frames.sort(key=lambda f: f["t"])
+    first = results[0][1]
+    quality = dict(q_sum, erreur_calibration_m=max(errs) if errs else None,
+                   separation_couleurs=min(seps) if seps else None, tailles_clusters=sizes,
+                   moy_joueuses_par_image=players / len(frames) if frames else 0.0,
+                   calibration_par_partie=" · ".join(_part_line(d) for d in details),
+                   parties_non_mesurees=len(failures or []),
+                   equipes_entre_parties="bonnet le plus foncé = équipe A dans chaque partie (à vérifier si "
+                                         "l'éclairage change)")
+    return dict(pool=first.get("pool"), frames=frames, tracks=tracks, quality=quality, attack=first.get("attack"))
