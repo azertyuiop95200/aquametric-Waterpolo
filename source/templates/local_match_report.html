@@ -40,9 +40,8 @@
 <main>
   <h1>{{ match.title }}</h1>
   <p class="sub">
-    {{ data.done }} fichier{{ 's' if data.done > 1 }} analysé{{ 's' if data.done > 1 }} sur {{ data.total }}
-    · {{ data.analysed_min }} min de jeu filmé mesurées
-    {% if data.pending %} · en cours : {{ data.pending|join(', ') }} (page mise à jour toutes les 30 s){% endif %}
+    Rapport du match entier · {{ data.analysed_min }} min de jeu filmé mesurées
+    {% if not data.complete %} · {{ data.done }}/{{ data.total }} fichiers intégrés{% if data.pending %}, calcul en cours (page mise à jour toutes les 30 s){% endif %}{% endif %}
   </p>
 
   {% if data.warnings or data.colors.warnings %}
@@ -78,40 +77,50 @@
   </div>
 
   <div class="card">
-    <h2>Quart-temps</h2>
-    <table>
-      <tr><th>Partie</th><th>État</th><th class="n">Durée</th><th>Calibration</th><th class="n">Ballon vu</th><th class="n">Passes</th><th class="n">Tirs</th><th class="n">Pertes</th><th class="n">Pistes (n° lus)</th><th></th></tr>
-      {% for q in data.quarters %}
-      <tr>
-        <td><b>{{ q.label }}</b></td>
-        <td>{% if q.ok %}<span class="s-done">Terminé</span>{% elif q.status == 'error' %}<span class="s-error" title="{{ q.message }}">Échec</span>{% elif q.status == 'running' %}<span class="s-run">{{ q.progress }} %</span>{% else %}En attente{% endif %}</td>
-        <td class="n">{% if q.duree_s %}{{ (q.duree_s // 60)|int }}:{{ '%02d'|format((q.duree_s % 60)|int) }}{% else %}—{% endif %}</td>
-        <td>{% if q.ok %}{{ q.calibration or 'automatique' }}{% if q.erreur_m %} (± {{ '%.1f'|format(q.erreur_m) }} m){% endif %}{% else %}<span class="muted">{{ q.message[:90] }}</span>{% endif %}</td>
-        <td class="n">{{ q.ballon_pct ~ ' %' if q.ballon_pct is not none else '—' }}</td>
-        <td class="n">{{ q.passes if q.ok else '—' }}</td><td class="n">{{ q.tirs if q.ok else '—' }}</td><td class="n">{{ q.pertes if q.ok else '—' }}</td>
-        <td class="n">{{ (q.pistes ~ ' (' ~ q.numeros ~ ')') if q.ok else '—' }}</td>
-        <td><a href="/tracking-3d/jobs/{{ q.job_id }}">Détail</a></td>
-      </tr>
-      {% endfor %}
-    </table>
-  </div>
-
-  <div class="card">
     <h2>Joueuses identifiées par leur numéro</h2>
     {% if data.players %}
     <table>
-      <tr><th>Équipe</th><th class="n">N°</th><th>Quart-temps</th><th class="n">Présence</th><th class="n">Distance</th><th class="n">m / min</th><th class="n">Vitesse max</th><th class="n">Sprints</th><th class="n">Possession</th></tr>
+      <tr><th>Équipe</th><th class="n">N°</th><th class="n">Présence</th><th class="n">Distance</th><th class="n">m / min</th><th class="n">Vitesse max</th><th class="n">Sprints</th><th class="n">Possession</th></tr>
       {% for p in data.players %}
-      <tr><td>{{ p.equipe }}</td><td class="n"><b>{{ p.numero }}</b></td><td>{{ p.quarts|join(', ') }}</td>
+      <tr><td>{{ p.equipe }}</td><td class="n"><b>{{ p.numero }}</b></td>
         <td class="n">{{ p.presence_min }} min</td><td class="n">{{ p.distance_m }} m</td>
         <td class="n">{{ p.distance_par_min if p.distance_par_min is not none else '—' }}</td>
         <td class="n">{{ '%.1f'|format(p.vitesse_max_ms) }} m/s</td><td class="n">{{ p.sprints }}</td><td class="n">{{ p.possession_s }} s</td></tr>
       {% endfor %}
     </table>
     {% else %}
-    <p class="muted">Aucun numéro de bonnet lu pour l'instant. Les pistes sans numéro ne sont pas cumulées d'un quart-temps à l'autre (rien ne garantit que « P?3 » au Q1 soit la même joueuse au Q2).</p>
+    <p class="muted">Aucun numéro de bonnet lu pour l'instant. Une joueuse n'est suivie sur tout le match que si son numéro est lu : sans numéro, rien ne garantit que la piste « P?3 » d'un fichier soit la même joueuse dans le suivant.</p>
     {% endif %}
   </div>
+
+  <div class="card">
+    <h2>Chronologie du match</h2>
+    {% if data.timeline %}
+    <table>
+      <tr><th class="n">Temps</th><th>Action</th><th>Équipe</th><th>De</th><th>Vers</th><th class="n">Vitesse</th></tr>
+      {% for e in data.timeline %}
+      <tr><td class="n">{{ (e.t_match_s // 60)|int }}:{{ '%02d'|format((e.t_match_s % 60)|int) }}</td>
+        <td>{{ {'passe':'Passe','tir':'Tir','perte/interception':'Perte / interception'}.get(e.type, e.type) }}</td>
+        <td>{{ e.equipe }}</td><td>{{ e.de }}</td><td>{{ e.vers }}</td><td class="n">{{ (e.vitesse_kmh ~ ' km/h') if e.vitesse_kmh else '' }}</td></tr>
+      {% endfor %}
+    </table>
+    <p class="muted">Temps de jeu filmé, mis bout à bout sur tout le match (les arrêts entre les fichiers ne sont pas comptés).</p>
+    {% else %}<p class="muted">Pas encore d'action mesurée.</p>{% endif %}
+  </div>
+
+  {% if not data.complete or data.warnings %}
+  <div class="card">
+    <h2>Avancement de l'analyse</h2>
+    <table>
+      <tr><th>Fichier</th><th>État</th><th>Calibration</th></tr>
+      {% for q in data.quarters %}
+      <tr><td>{{ q.label }}</td>
+        <td>{% if q.ok %}<span class="s-done">Intégré au match</span>{% elif q.status == 'error' %}<span class="s-error">Échec</span>{% elif q.status == 'running' %}<span class="s-run">En cours · {{ q.progress }} %</span>{% else %}En attente{% endif %}</td>
+        <td>{% if q.ok %}{{ q.calibration or 'automatique' }}{% if q.erreur_m %} (± {{ '%.1f'|format(q.erreur_m) }} m){% endif %}{% else %}<span class="muted">{{ q.message[:110] }}</span>{% endif %} · <a href="/tracking-3d/jobs/{{ q.job_id }}">détail</a></td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% endif %}
 
   <div class="card">
     <h2>Réglages utilisés (automatiques)</h2>

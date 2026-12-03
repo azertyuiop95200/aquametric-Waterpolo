@@ -288,7 +288,8 @@ def match_data(db, m: LocalMatch) -> dict:
     for i, job in enumerate(jobs):
         resume, events = read_quarter(_dir(job) / "resultats") if job.status == "done" else (None, [])
         quarters.append({"label": _quarter_label(job, i), "status": job.status, "progress": job.progress or 0,
-                         "message": job.message or "", "resume": resume, "events": events, "job_id": job.id})
+                         "message": job.message or "", "resume": resume, "events": events, "job_id": job.id,
+                         "duration_s": job.duration_s or 0.0})
     data = consolidate(quarters, {"A": m.team_a_name, "B": m.team_b_name})
     for row, q in zip(data["quarters"], quarters):
         row["job_id"] = q["job_id"]

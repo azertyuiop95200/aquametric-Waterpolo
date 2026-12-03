@@ -52,6 +52,8 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
     rows, warnings = [], []
     done = 0
     analysed_s = 0.0
+    timeline = []                       # actions du match sur une seule chronologie (temps de match filmé)
+    offset = 0.0
     for q in quarters:
         r = q.get("resume")
         ok = q.get("status") == "done" and r is not None
@@ -63,6 +65,7 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                "numeros": 0}
         if not ok:
             rows.append(row)
+            offset += _f(q.get("duration_s"))          # garde la chronologie du match juste après un échec
             if q.get("status") == "error":
                 warnings.append(f"{q['label']} : analyse en échec, exclue des totaux ({q.get('message', '')}).")
             continue
@@ -71,6 +74,7 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
         for tn, v in (r.get("possession_equipes") or {}).items():
             if tn in teams:
                 teams[tn]["possession_s"] += _f(v.get("temps_s"))
+        t0 = _f(r.get("debut_s"))
         for e in q.get("events") or []:
             key = EVENT_TYPES.get(e.get("type"))
             tn = letter.get(e.get("equipe"), e.get("equipe"))
@@ -78,6 +82,10 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                 row[key] += 1
                 if tn in teams:
                     teams[tn][key] += 1
+                tm = offset + max(0.0, _f(e.get("t_debut_s")) - t0)
+                timeline.append({"t_match_s": round(tm, 1), "partie": q["label"], "type": e.get("type"),
+                                 "equipe": tn, "de": e.get("de") or "", "vers": e.get("vers") or "",
+                                 "vitesse_kmh": e.get("vitesse_kmh") or ""})
         for p in r.get("joueuses") or []:
             tn = p.get("equipe")
             row["pistes"] += 1
@@ -106,6 +114,7 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
         if row["pistes"] and not row["numeros"]:
             warnings.append(f"{q['label']} : aucun numéro de bonnet lu ; les joueuses ne sont pas nommées.")
         rows.append(row)
+        offset += _f(q.get("duration_s")) or _f(r.get("duree_s"))
     poss_tot = sum(t["possession_s"] for t in teams.values()) or 0.0
     for t in teams.values():
         t["possession_pct"] = round(100 * t["possession_s"] / poss_tot, 1) if poss_tot else None
@@ -122,4 +131,5 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
     pending = [q["label"] for q in quarters if q.get("status") in ("queued", "running", "uploaded", "calibrated")]
     return {"teams": [dict(nom=n, **teams[n]) for n in names], "quarters": rows, "players": plist,
             "done": done, "total": len(quarters), "pending": pending, "analysed_min": round(analysed_s / 60, 1),
-            "warnings": warnings, "complete": done == len(quarters)}
+            "warnings": warnings, "complete": done == len(quarters),
+            "timeline": sorted(timeline, key=lambda e: e["t_match_s"])}

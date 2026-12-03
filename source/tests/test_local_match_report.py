@@ -22,13 +22,13 @@ def _p(team, num, pres, dist, vmax=1.8, sprints=1, poss=2.0):
 
 
 def test_consolidate_sums_quarters_and_never_merges_unnumbered_tracks():
-    q1 = {"label": "Q1", "status": "done", "resume": _resume(480, 100, 60, [
+    q1 = {"label": "Q1", "status": "done", "duration_s": 480, "resume": _resume(480, 100, 60, [
         _p("Jaunes", 7, 400, 500), _p("Jaunes", None, 300, 350), _p("Bleus", 4, 420, 520, vmax=2.4)]),
         "events": [{"type": "passe", "equipe": "A"}, {"type": "tir", "equipe": "A"}, {"type": "passe", "equipe": "B"},
                    {"type": "perte/interception", "equipe": "B"}]}
     q2 = {"label": "Q2", "status": "done", "resume": _resume(470, 50, 90, [
         _p("Jaunes", 7, 380, 450, vmax=2.1, sprints=2), _p("Jaunes", None, 200, 220)]),
-        "events": [{"type": "tir", "equipe": "B"}]}
+        "events": [{"type": "tir", "equipe": "B", "t_debut_s": "12.5", "de": "D4"}], "duration_s": 470}
     q3 = {"label": "Q3", "status": "error", "message": "calibration automatique impossible", "resume": None, "events": []}
     q4 = {"label": "Q4", "status": "running", "progress": 40, "resume": None, "events": []}
     d = consolidate([q1, q2, q3, q4], {"A": "Jaunes", "B": "Bleus"})
@@ -43,6 +43,10 @@ def test_consolidate_sums_quarters_and_never_merges_unnumbered_tracks():
     assert d["done"] == 2 and d["total"] == 4 and d["pending"] == ["Q4"] and not d["complete"]
     assert any("Q3" in w and "échec" in w for w in d["warnings"])
     assert d["quarters"][2]["ok"] is False and d["quarters"][0]["tirs"] == 1
+    # une seule chronologie pour tout le match : le tir du 2e fichier tombe après les 480 s du 1er
+    tir_b = [e for e in d["timeline"] if e["equipe"] == "Bleus" and e["type"] == "tir"]
+    assert tir_b and tir_b[0]["t_match_s"] == 492.5 and tir_b[0]["partie"] == "Q2"
+    assert [e["t_match_s"] for e in d["timeline"]] == sorted(e["t_match_s"] for e in d["timeline"])
 
 
 def test_autocolors_finds_synthetic_caps_and_ball(tmp_path):
