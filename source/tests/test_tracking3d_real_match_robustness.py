@@ -52,3 +52,23 @@ def test_one_pass_color_segmentation_matches_inrange():
     for k, cr in cols.items():
         assert np.array_equal(masks[k] > 0, color_mask(hsv, cr) > 0), k
     assert cv2.countNonZero(masks["blanc"]) > 0
+
+
+def test_long_period_without_possession_is_not_fitted_as_one_flight():
+    """Vrai match : des minutes sans possession détectée faisaient ajuster un « vol » de plusieurs minutes."""
+    import time
+    from tracking3d.ball3d import reconstruct_ball
+    cfg = Config()
+    cam = look_at([12.5, -9.0, 4.6], [12.5, 10.0, 0.0], 1500, (1920, 1080))
+    fps, n = 30.0, 30 * 120                       # 2 minutes sans possession
+    rng = np.random.default_rng(0)
+    t = np.arange(n) / fps
+    X = np.c_[12.5 + 8 * np.sin(t / 7), 10 + 6 * np.cos(t / 5), np.full(n, cfg.ball_radius_m)]
+    uv = cam.project(X) + rng.normal(0, 1.0, (n, 2))
+    ball2d = np.c_[uv, np.full(n, 6.0)]
+    ball2d[rng.random(n) < 0.3] = np.nan          # ballon souvent perdu de vue
+    holder = np.full(n, -1)
+    t0 = time.time()
+    ball3d, state, flights = reconstruct_ball(cam, cfg, ball2d, holder, {}, fps)
+    assert time.time() - t0 < 20
+    assert all((f.f_end - f.f_start) / fps <= cfg.max_flight_s + 0.1 for f in flights)

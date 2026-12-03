@@ -576,6 +576,29 @@ def _update(job_id, **fields):
         db.close()
 
 
+def _eta_text(ref: dict, pct: float, now: float, window_s: float = 240.0) -> str:
+    """Temps écoulé et temps restant estimé. La vitesse est mesurée sur les dernières minutes (les étapes
+    n'avancent pas au même rythme : calibration, suivi, ballon) ; une reprise qui saute la calibration
+    repart d'un pourcentage plus haut sans fausser l'estimation."""
+    hist = ref.setdefault("hist", [])
+    if "t0" not in ref:
+        ref["t0"] = now
+    if not hist or pct != hist[-1][1]:
+        hist.append((now, pct))
+    while len(hist) > 2 and now - hist[1][0] > window_s:
+        hist.pop(0)
+    el = now - ref["t0"]
+
+    def fmt(sec):
+        sec = int(sec)
+        return f"{sec // 3600} h {sec % 3600 // 60:02d}" if sec >= 3600 else (f"{sec // 60} min" if sec >= 60 else f"{sec} s")
+    t_a, p_a = hist[0]
+    if el < 20 or pct - p_a < 1 or now - t_a < 15:
+        return f"écoulé {fmt(el)}" if el >= 1 else ""
+    rem = (now - t_a) * (100 - pct) / (pct - p_a)
+    return f"écoulé {fmt(el)}, reste ~{fmt(rem)}"
+
+
 def _submit_job(job_id: int):
     _ACTIVE.add(job_id)
     if RUN_SYNC:
@@ -633,11 +656,14 @@ def _run_job_inner(job_id: int):
                                 not bool(params["team_a_defends_left"]))
         cfg.ball = ColorRange(BALL_COLORS.get(params.get("ball_color", "jaune"), BALL_COLORS["jaune"]))
         last = {"p": -1}
+        eta_ref = {}
 
         def progress(pct, msg):
             # Le message change aussi quand le pourcentage reste le même (ex. ajustement global de la
             # calibration, plusieurs minutes) : sinon la page semble bloquée. Au plus une écriture / 3 s.
             now = time.monotonic()
+            eta = _eta_text(eta_ref, pct, now)
+            msg = f"{msg} · {eta}" if eta else msg
             if pct != last["p"] or (msg != last.get("m") and now - last.get("t", 0.0) >= 3.0):
                 last.update(p=pct, m=msg, t=now)
                 _update(job_id, progress=min(99, pct), message=msg)
