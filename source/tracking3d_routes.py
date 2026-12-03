@@ -607,7 +607,7 @@ def _config_from_params(params: dict):
 
 @router.get("/tracking-3d/jobs/{job_id}/diagnostic")
 def tracking_diagnostic(job_id: int, request: Request, t: float = 60.0, masque: str = "",
-                        db: Session = Depends(get_db)):
+                        a: str = "", b: str = "", ballon: str = "", db: Session = Depends(get_db)):
     """Image de contrôle à l'instant t : lignes du bassin projetées avec la calibration automatique (si déjà
     calculée), bonnets et ballon détectés avec les réglages de l'analyse. Sert à vérifier la précision sur
     la vraie vidéo. masque=A|B|GK|ball : affiche le masque de couleur brut à la place."""
@@ -617,6 +617,13 @@ def tracking_diagnostic(job_id: int, request: Request, t: float = 60.0, masque: 
     user = _user(request, db)
     job = _job(db, user, job_id)
     params = json.loads(job.params_json or "{}")
+    # essais de réglages sans relancer l'analyse : ?a=blanc&b=bleu_fonce&ballon=rose
+    if a in CAP_COLORS:
+        params["team_a_color"] = a
+    if b in CAP_COLORS:
+        params["team_b_color"] = b
+    if ballon in BALL_COLORS:
+        params["ball_color"] = ballon
     cfg = _config_from_params(params)
     cap = cv2.VideoCapture(str(_video_path(job)))
     cap.set(cv2.CAP_PROP_POS_MSEC, max(0.0, float(t)) * 1000)
@@ -627,12 +634,8 @@ def tracking_diagnostic(job_id: int, request: Request, t: float = 60.0, masque: 
     cam = None
     track_file = _dir(job) / "camera_track.json"
     if track_file.exists():
-        from tracking3d.autocalib import PiecewiseTrack, CameraTrack
-        saved = json.loads(track_file.read_text(encoding="utf-8"))
-        try:
-            track = PiecewiseTrack.from_dict(saved)
-        except (KeyError, TypeError, ValueError):
-            track = CameraTrack.from_dict(saved)
+        from tracking3d.calib_check import load_track
+        track = load_track(json.loads(track_file.read_text(encoding="utf-8")))
         cam = track.camera_at(float(t))
     img = frame.copy()
     if cam is not None:
@@ -756,13 +759,14 @@ def _run_job_inner(job_id: int):
         # Calibration 100 % automatique (caméra fixe, panoramique ou zoom) : une caméra par image, sans aucun
         # repère cliqué (tracking3d/autocalib.py).
         # Le résultat est gardé : relancer un autre segment de la même vidéo ne le recalcule pas.
-        from tracking3d.autocalib import AutoCalibError, PiecewiseTrack, auto_calibrate_long
+        from tracking3d.autocalib import AutoCalibError, auto_calibrate_long
+        from tracking3d.calib_check import CorrectedTrack, correct_track, load_track
         track_file = d / "camera_track.json"
         cam = None
         if track_file.exists():
             try:
                 saved = json.loads(track_file.read_text(encoding="utf-8"))
-                tr = PiecewiseTrack.from_dict(saved)
+                tr = load_track(saved)
                 if saved.get("bassin") == [cfg.pool.length, cfg.pool.width] and \
                         tr.times[0] <= params["start_s"] + 2 and tr.times[-1] >= params["end_s"] - 2:
                     cam = tr
@@ -779,8 +783,19 @@ def _run_job_inner(job_id: int):
             saved = cam.to_dict()
             saved["bassin"] = [cfg.pool.length, cfg.pool.width]
             track_file.write_text(json.dumps(saved), encoding="utf-8")
+        if not isinstance(cam, CorrectedTrack) and os.getenv("AQUAMETRIC_CALIB_CHECK", "1") != "0":
+            # Contrôle par le plan d'eau (R29) : les instants mal calibrés sont corrigés, ou déclarés non
+            # mesurables (aucune position produite) plutôt que de placer les joueuses hors du bassin.
+            try:
+                cam = correct_track(cam, video, cfg.pool.length, cfg.pool.width, params["start_s"],
+                                    params["end_s"], progress=lambda p, m: progress(40 + int(p * 0.05), m))
+                saved = cam.to_dict()
+                saved["bassin"] = [cfg.pool.length, cfg.pool.width]
+                track_file.write_text(json.dumps(saved), encoding="utf-8")
+            except Exception:  # noqa: BLE001 - le contrôle ne doit jamais faire échouer l'analyse
+                pass
         inner = progress
-        progress = lambda p, m: inner(40 + int(p * 0.6), m)  # noqa: E731
+        progress = lambda p, m: inner(45 + int(p * 0.55), m)  # noqa: E731
 
         # Logiciel local avec le module IA installé : détection réseau (YOLO) fusionnée avec la couleur.
         yolo = os.getenv("AQUAMETRIC_YOLO_MODEL") or None

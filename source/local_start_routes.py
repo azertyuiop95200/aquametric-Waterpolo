@@ -452,6 +452,40 @@ def match_csv(match_id: int, kind: str, request: Request, db: Session = Depends(
                     headers={"Content-Disposition": f'attachment; filename="{kind}_match_{m.id}.csv"'})
 
 
+@router.post("/analyser/redemarrer")
+def restart_local(request: Request):
+    """Redémarre le logiciel local (nouvelle version installée) : relance un serveur qui attend le port, puis
+    arrête celui-ci. Les analyses en cours reprennent depuis le rapport du match (calibrations gardées)."""
+    import subprocess
+    import sys
+    import threading
+    import time as _t
+    if not local_mode() or (request.client and request.client.host not in ("127.0.0.1", "::1", "testclient")):
+        raise HTTPException(status_code=403)
+    launcher = Path(__file__).resolve().parent / "aquametric_local.py"
+    flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+    subprocess.Popen([sys.executable, str(launcher), "--no-browser", "--wait-port"], creationflags=flags,
+                     cwd=str(launcher.parent))
+
+    def stop():
+        _t.sleep(1.0)
+        os._exit(0)
+    threading.Thread(target=stop, daemon=True).start()
+    return {"ok": True, "message": "Redémarrage en cours (quelques secondes)."}
+
+
+@router.post("/analyser/couleurs/{job_id}")
+def detect_colors(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """Couleurs des bonnets et du ballon reconnues sur la vidéo d'une analyse (contrôle)."""
+    from tracking3d.autocolors import infer_colors
+    user = local_user(request, db)
+    job = db.get(Tracking3DJob, job_id)
+    if not job or job.owner_id != user.id:
+        raise HTTPException(status_code=404)
+    return infer_colors(tracking._video_path(job), tracking.CAP_COLORS, tracking.BALL_COLORS, 0.0,
+                        job.duration_s or None, n_frames=30)
+
+
 @router.get("/analyser/match/{match_id}/fichier/{name}")
 def match_file(match_id: int, name: str, request: Request, db: Session = Depends(get_db)):
     from fastapi.responses import FileResponse

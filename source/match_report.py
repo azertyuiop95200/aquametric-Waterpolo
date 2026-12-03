@@ -61,7 +61,9 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
         row = {"label": q["label"], "status": q.get("status"), "progress": q.get("progress", 0),
                "message": q.get("message", ""), "ok": ok, "duree_s": (r or {}).get("duree_s"),
                "ballon_pct": (r or {}).get("ballon_detecte_pct"), "calibration": cal.get("methode"),
-               "erreur_m": cal.get("erreur_m_approx"), "passes": 0, "tirs": 0, "pertes": 0, "pistes": 0,
+               "erreur_m": cal.get("erreur_m_approx"),
+               "fiable_pct": (cal.get("controle_eau") or {}).get("fiable_pct"),
+               "non_mesurable_pct": (r or {}).get("images_non_mesurables_pct"), "passes": 0, "tirs": 0, "pertes": 0, "pistes": 0,
                "numeros": 0, "par_equipe": {n: {"passes": 0, "tirs": 0, "pertes": 0, "possession_s": 0.0} for n in names}}
         if not ok:
             rows.append(row)
@@ -114,7 +116,13 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
             warnings.append(f"{q['label']} : ballon vu sur {r.get('ballon_detecte_pct')} % des images seulement ; "
                             "passes, tirs et possession sont incomplets.")
         if row["pistes"] and not row["numeros"]:
-            warnings.append(f"{q['label']} : aucun numéro de bonnet lu ; les joueuses ne sont pas nommées.")
+            lect = str(r.get("lecture_numeros") or "")
+            why = f" ({lect} : installer Tesseract-OCR sur ce PC)" if lect.startswith("indisponible") else ""
+            warnings.append(f"{q['label']} : aucun numéro de bonnet lu{why} ; les joueuses ne sont pas nommées.")
+        nm = r.get("images_non_mesurables_pct") or 0
+        if nm >= 10:
+            warnings.append(f"{q['label']} : calibration jugée fausse sur {nm} % des images (contrôle par le plan "
+                            "d'eau) ; ces instants sont exclus plutôt que de placer les joueuses hors du bassin.")
         rows.append(row)
         offset += _f(q.get("duration_s")) or _f(r.get("duree_s"))
     poss_tot = sum(t["possession_s"] for t in teams.values()) or 0.0
