@@ -6,23 +6,81 @@ remonter par le navigateur (inutile et très lent pour un match de plusieurs Go)
 """
 from __future__ import annotations
 
+import json
 import os
+import re
 import shutil
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import Column, DateTime, Integer, String, Text, select
 from sqlalchemy.orm import Session
 
 from auth import hash_password
-from db import get_db
+from db import Base, get_db
 from models import User
 import tracking3d_routes as tracking
 from tracking3d_routes import VIDEO_EXT, Tracking3DJob, _dir, _render
 
 router = APIRouter()
+
+
+class LocalMatch(Base):
+    """Un match importé d'un coup (ex. les 4 quart-temps) : une analyse Tracking 3D par fichier."""
+    __tablename__ = "local_matches"
+    __table_args__ = {"extend_existing": True}
+    id = Column(Integer, primary_key=True)
+    owner_id = Column(Integer, index=True, nullable=False)
+    title = Column(String(200), default="")
+    team_a_name = Column(String(40), default="Équipe A")
+    team_b_name = Column(String(40), default="Équipe B")
+    job_ids_json = Column(Text, default="[]")
+    colors_json = Column(Text, default="{}")
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
+def _schema(db):
+    LocalMatch.__table__.create(bind=db.get_bind(), checkfirst=True)
+
+
+DEFAULT_NAMES = {"", "équipe a", "équipe b"}
+
+
+def _quarter_label(job, i: int) -> str:
+    m = re.search(r"(?:^|[^a-z0-9])(q|qt|quart)[ _-]?([1-4])(?:[^0-9]|$)", (job.video_name or "").lower())
+    return f"Q{m.group(2)}" if m else f"Partie {i + 1}"
+
+
+def _auto_settings(jobs, a: str, b: str) -> dict:
+    """Couleurs devinées sur la vidéo (premier fichier lisible) ; noms d'équipes tirés des couleurs si non saisis."""
+    from tracking3d.autocolors import infer_colors
+    colors, errors = None, []
+    for job in jobs:
+        try:
+            colors = infer_colors(_dir(job) / f"video{Path(job.video_name or '.mp4').suffix.lower() or '.mp4'}",
+                                  tracking.CAP_COLORS, tracking.BALL_COLORS, 0.0, job.duration_s or None)
+            break
+        except (OSError, ValueError) as e:
+            errors.append(str(e))
+    if colors is None:
+        colors = {"team_a_color": "blanc", "team_b_color": "bleu", "ball_color": "jaune", "confidence": "aucune",
+                  "warnings": ["Couleurs non reconnues (" + "; ".join(errors)[:200] + ") : réglages par défaut."]}
+    def plural(key):
+        words = tracking.COLOR_LABELS.get(key, key).lower().split()
+        return " ".join(w if w.endswith("s") else w + "s" for w in words)
+    if a.lower() in DEFAULT_NAMES:
+        a = f"Bonnets {plural(colors['team_a_color'])}"
+    if b.lower() in DEFAULT_NAMES:
+        b = f"Bonnets {plural(colors['team_b_color'])}"
+    if a == b:
+        b = b + " (2)"
+    if colors["ball_color"] == "jaune" and "jaune" in (colors["team_a_color"], colors["team_b_color"]):
+        colors["ball_color"] = "rose"
+        colors.setdefault("warnings", []).append("Bonnets jaunes : ballon cherché en rose/magenta.")
+    return {"a": a[:40], "b": b[:40], **colors}
 
 LOCAL_EMAIL = "local@aquametric.local"
 MIN_VIDEO_BYTES = 5 * 1024 * 1024
@@ -136,7 +194,10 @@ def start_page(request: Request, db: Session = Depends(get_db), erreur: str = ""
     user = local_user(request, db)
     jobs = db.scalars(select(Tracking3DJob).where(Tracking3DJob.owner_id == user.id)
                       .order_by(Tracking3DJob.id.desc()).limit(40)).all()
-    return _render(request, "local_start.html", videos=find_videos(), jobs=jobs,
+    _schema(db)
+    matches = db.scalars(select(LocalMatch).where(LocalMatch.owner_id == user.id)
+                         .order_by(LocalMatch.id.desc()).limit(20)).all()
+    return _render(request, "local_start.html", videos=find_videos(), jobs=jobs, matches=matches,
                    folders=[str(f) for f in video_folders()], error=erreur, ok=ok)
 
 
@@ -193,9 +254,58 @@ def start_local(request: Request, video_path: list[str] = Form([]), other_path: 
             jobs.append(_import_one(db, user, p, a, b))
         except ValueError as e:
             return back(f"Lecture impossible : {e}")
+    # Lancement automatique (aucun écran de réglages) : couleurs devinées sur la vidéo, bassin 25 × 20 m,
+    # calibration automatique, puis rapport du match qui regroupe les fichiers.
+    _schema(db)
+    st = _auto_settings(jobs, a, b)
     for job in jobs:
         tracking.tracking_start(job.id, tracking.StartPayload(
-            team_a_name=a, team_b_name=b), request, db)
-    if len(jobs) == 1:
-        return RedirectResponse(f"/tracking-3d/jobs/{jobs[0].id}", status_code=303)
-    return back(f"{len(jobs)} vidéos mises en analyse automatiquement.", key="ok")
+            team_a_name=st["a"], team_a_color=st["team_a_color"], team_b_name=st["b"],
+            team_b_color=st["team_b_color"], ball_color=st["ball_color"]), request, db)
+    match = LocalMatch(owner_id=user.id, team_a_name=st["a"], team_b_name=st["b"],
+                       title=(f"{jobs[0].title.split(' · ')[0]} · {st['a']} – {st['b']}")[:200],
+                       job_ids_json=json.dumps([j.id for j in jobs]),
+                       colors_json=json.dumps({k: v for k, v in st.items() if k not in ("a", "b")}, ensure_ascii=False))
+    db.add(match)
+    db.commit()
+    return RedirectResponse(f"/analyser/match/{match.id}", status_code=303)
+
+
+def _match_or_404(db, user, match_id: int) -> LocalMatch:
+    _schema(db)
+    m = db.get(LocalMatch, match_id)
+    if not m or m.owner_id != user.id:
+        raise HTTPException(status_code=404, detail="Match introuvable.")
+    return m
+
+
+def match_data(db, m: LocalMatch) -> dict:
+    from match_report import consolidate, read_quarter
+    ids = json.loads(m.job_ids_json or "[]")
+    jobs = [db.get(Tracking3DJob, i) for i in ids]
+    jobs = [j for j in jobs if j is not None]
+    quarters = []
+    for i, job in enumerate(jobs):
+        resume, events = read_quarter(_dir(job) / "resultats") if job.status == "done" else (None, [])
+        quarters.append({"label": _quarter_label(job, i), "status": job.status, "progress": job.progress or 0,
+                         "message": job.message or "", "resume": resume, "events": events, "job_id": job.id})
+    data = consolidate(quarters, {"A": m.team_a_name, "B": m.team_b_name})
+    for row, q in zip(data["quarters"], quarters):
+        row["job_id"] = q["job_id"]
+    data["colors"] = json.loads(m.colors_json or "{}")
+    return data
+
+
+@router.get("/analyser/match/{match_id}", response_class=HTMLResponse)
+def match_report_page(match_id: int, request: Request, db: Session = Depends(get_db)):
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    return _render(request, "local_match_report.html", match=m, data=match_data(db, m),
+                   color_labels=tracking.COLOR_LABELS, ball_labels=tracking.BALL_LABELS)
+
+
+@router.get("/analyser/match/{match_id}/donnees.json")
+def match_report_json(match_id: int, request: Request, db: Session = Depends(get_db)):
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    return {"id": m.id, "title": m.title, **match_data(db, m)}

@@ -87,9 +87,22 @@
     <div class="card">
       <h2>Lancer</h2>
       <button type="submit">Analyser les vidéos</button><span class="wait" id="wait">Préparation de la vidéo… (jusqu'à une minute pour un gros fichier)</span>
-      <p class="hint">L’analyse démarre sans écran de réglages. Cette version utilise les paramètres par défaut du moteur ; les résultats restent à vérifier.</p>
+      <p class="hint">L’analyse démarre sans écran de réglages : couleurs des bonnets et du ballon reconnues sur la vidéo, bassin 25 × 20 m, calibration automatique. Les fichiers sont analysés l’un après l’autre puis regroupés dans le rapport du match.</p>
     </div>
   </form>
+
+  {% if matches %}
+  <div class="card">
+    <h2>Mes matchs</h2>
+    <table>
+      <tr><th>Match</th><th>Fichiers</th><th></th></tr>
+      {% for m in matches %}
+      <tr><td>{{ m.title }}</td><td>{{ (m.job_ids_json.count(',') + 1) if m.job_ids_json and m.job_ids_json != '[]' else 0 }}</td>
+        <td><a href="/analyser/match/{{ m.id }}">Rapport du match</a></td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% endif %}
 
   {% if jobs %}
   <div class="card">
