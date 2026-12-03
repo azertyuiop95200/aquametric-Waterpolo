@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AquaMetric · Analyser un match</title>
+<style>
+  :root { --bg:#f4f7fa; --card:#fff; --ink:#14212e; --muted:#5b6b7a; --accent:#0a6ebd; --line:#dde5ec; --err:#b3261e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:#0b2a44; color:#fff; padding:14px 24px; display:flex; align-items:center; gap:24px; }
+  header b { font-size:18px; letter-spacing:.3px; }
+  header nav a { color:#cfe3f5; text-decoration:none; margin-right:18px; font-size:14px; }
+  header nav a:hover { color:#fff; }
+  main { max-width:980px; margin:28px auto; padding:0 20px; }
+  h1 { font-size:28px; margin:0 0 6px; }
+  .sub { color:var(--muted); margin:0 0 24px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px 22px; margin-bottom:20px; }
+  .step { font-size:13px; font-weight:700; color:var(--accent); text-transform:uppercase; letter-spacing:.6px; margin-bottom:6px; }
+  h2 { font-size:19px; margin:0 0 14px; }
+  .list { max-height:380px; overflow:auto; border:1px solid var(--line); border-radius:8px; }
+  .folder { background:#eef3f8; font-size:12px; color:var(--muted); padding:6px 12px; position:sticky; top:0; word-break:break-all; }
+  label.vid { display:flex; align-items:center; gap:12px; padding:10px 12px; border-top:1px solid var(--line); cursor:pointer; }
+  label.vid:hover { background:#f2f8fd; }
+  label.vid input { width:18px; height:18px; }
+  label.vid .n { flex:1; font-weight:600; }
+  label.vid .s { color:var(--muted); font-size:13px; }
+  .tools { display:flex; gap:10px; margin:0 0 8px; }
+  .tools button { background:#e8eef4; color:var(--ink); font-size:13px; padding:6px 12px; font-weight:600; }
+  input[type=text] { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:8px; font-size:15px; }
+  .row { display:flex; gap:16px; flex-wrap:wrap; }
+  .row > div { flex:1; min-width:220px; }
+  .lab { font-size:14px; font-weight:600; margin:0 0 6px; display:block; }
+  .hint { color:var(--muted); font-size:13px; margin:8px 0 0; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:10px; padding:14px 26px; font-size:17px; font-weight:700; cursor:pointer; }
+  button:hover { filter:brightness(1.08); }
+  .err { background:#fdecea; color:var(--err); border:1px solid #f5c2bd; padding:12px 14px; border-radius:8px; margin-bottom:18px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td, th { text-align:left; padding:8px 6px; border-top:1px solid var(--line); }
+  th { color:var(--muted); font-weight:600; border-top:0; }
+  a { color:var(--accent); }
+  .wait { display:none; color:var(--muted); margin-left:14px; }
+</style>
+</head>
+<body>
+<header>
+  <b>AquaMetric</b>
+  <nav>
+    <a href="/analyser">Analyser un match</a>
+    <a href="/tracking-3d">Toutes les analyses</a>
+    <a href="/dashboard">Équipe &amp; statistiques</a>
+  </nav>
+</header>
+<main>
+  <h1>Analyser un match</h1>
+  <p class="sub">Sélectionnez une ou plusieurs vidéos, puis lancez l’analyse en une seule fois. Les vidéos restent sur ce PC.</p>
+
+  {% if error %}<div class="err">{{ error }}</div>{% endif %}
+  {% if ok %}<div class="err" style="background:#e8f5e9;color:#1b5e20;border-color:#b7dfb9">{{ ok }}</div>{% endif %}
+
+  <form method="post" action="/analyser/local" onsubmit="document.getElementById('wait').style.display='inline'">
+    <div class="card">
+      
+      <h2>Choisir la ou les vidéos du match</h2>
+      <p class="hint" style="margin-top:-6px">Cochez plusieurs fichiers pour déposer les 4 quart-temps d'un coup (Q1, Q2, Q3, Q4) : les analyses sont mises en file automatiquement.</p>
+      {% if videos %}
+      <div class="tools"><input type="text" id="flt" placeholder="Filtrer (ex. GWP CNM)" style="flex:1"><button type="button" onclick="selVisible(true)">Cocher les vidéos affichées</button><button type="button" onclick="selVisible(false)">Tout décocher</button></div>
+      <div class="list" id="vlist">
+        {% set ns = namespace(folder="") %}
+        {% for v in videos %}
+          {% if v.folder != ns.folder %}{% set ns.folder = v.folder %}<div class="folder">{{ v.folder }}</div>{% endif %}
+          <label class="vid">
+            <input type="checkbox" name="video_path" value="{{ v.path }}">
+            <span class="n">{{ v.name }}</span><span class="s">{{ v.size }}</span>
+          </label>
+        {% endfor %}
+      </div>
+      <p class="hint">Vidéos trouvées dans le Bureau, Vidéos et Téléchargements (et leurs sous-dossiers).</p>
+      {% else %}
+      <p class="hint">Aucune vidéo trouvée dans le Bureau, Vidéos ou Téléchargements.</p>
+      {% endif %}
+      <p class="lab" style="margin-top:16px">Ou coller les chemins complets (un par ligne) :</p>
+      <textarea name="other_path" rows="4" style="width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:14px" placeholder="C:\Users\...\Q1.mp4&#10;C:\Users\...\Q2.mp4"></textarea>
+      <p class="hint">Astuce : dans l'Explorateur, clic droit sur la vidéo → « Copier en tant que chemin d'accès ».</p>
+    </div>
+
+    <div class="card">
+      <h2>Lancer</h2>
+      <button type="submit">Analyser les vidéos</button><span class="wait" id="wait">Préparation de la vidéo… (jusqu'à une minute pour un gros fichier)</span>
+      <p class="hint">L’analyse démarre sans écran de réglages : couleurs des bonnets et du ballon reconnues sur la vidéo, bassin 25 × 20 m, calibration automatique. Les fichiers sont analysés l’un après l’autre puis regroupés dans le rapport du match.</p>
+    </div>
+  </form>
+
+  {% if matches %}
+  <div class="card">
+    <h2>Mes matchs</h2>
+    <table>
+      <tr><th>Match</th><th>Fichiers</th><th></th></tr>
+      {% for m in matches %}
+      <tr><td>{{ m.title }}</td><td>{{ (m.job_ids_json.count(',') + 1) if m.job_ids_json and m.job_ids_json != '[]' else 0 }}</td>
+        <td><a href="/analyser/match/{{ m.id }}">Rapport du match</a></td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% endif %}
+
+  {% if jobs %}
+  <div class="card">
+    <h2>Mes analyses</h2>
+    <table>
+      <tr><th>Vidéo</th><th>État</th><th></th></tr>
+      {% for j in jobs %}
+      <tr>
+        <td>{{ j.title }}</td>
+        <td>{{ {"uploaded":"Prête à lancer","calibrated":"Prête à lancer","queued":"En attente","running":"En cours " ~ (j.progress or 0) ~ " %","done":"Terminée","error":"Erreur"}.get(j.status, j.status) }}</td>
+        <td><a href="/tracking-3d/jobs/{{ j.id }}{% if j.status in ('uploaded','calibrated') %}/calibrate{% endif %}">Ouvrir</a></td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% endif %}
+</main>
+<script>
+  var flt = document.getElementById('flt');
+  function applyFilter(){ var q=(flt.value||'').toLowerCase(); document.querySelectorAll('#vlist label.vid').forEach(function(l){ var p=l.querySelector('input').value.toLowerCase(); l.style.display = (!q || p.indexOf(q)>=0) ? '' : 'none'; }); document.querySelectorAll('#vlist .folder').forEach(function(f){ f.style.display = (!q || f.textContent.toLowerCase().indexOf(q)>=0 || true) ? '' : 'none'; }); }
+  function selVisible(on){ document.querySelectorAll('#vlist label.vid').forEach(function(l){ if(l.style.display!=='none') l.querySelector('input').checked=on; }); }
+  if (flt) flt.addEventListener('input', applyFilter);
+</script>
+</body>
+</html>

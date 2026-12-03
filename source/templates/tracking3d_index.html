@@ -13,7 +13,7 @@
 <section class="panel">
   <div class="t3d-paths-explain">
     <div><h3>1 · Lien YouTube → Gemini</h3><p>Actions qualifiées : buts, tirs cadrés, passes, pertes, fautes, exclusions, numéros de bonnet proposés. Vidéo <b>publique</b> uniquement, lue directement par l'API Gemini : rien n'est téléchargé. Ni distance, ni vitesse, ni temps de jeu précis.</p></div>
-    <div><h3>2 · Fichier → Tracking 3D</h3><p>Mesures : positions en mètres, temps de présence, distance nagée, vitesses, numéros lus, ballon en 3D (hauteur, vitesse de lancer). Il faut une caméra fixe et une calibration par clics.{% if max_segment < 900 %} Segment limité à {{ max_segment|int }} s sur l'hébergement gratuit.{% endif %}</p></div>
+    <div><h3>2 · Fichier → Tracking 3D</h3><p>Mesures : positions en mètres, temps de présence, distance nagée, vitesses, numéros lus, ballon en 3D (hauteur, vitesse de lancer). Calibration du bassin automatique, aucune mesure manuelle (caméra fixe ou mobile).{% if max_segment < 900 %} Segment limité à {{ max_segment|int }} s sur l'hébergement gratuit.{% endif %}</p></div>
     <div><h3>3 · Les deux</h3><p>Chaque action vue par les deux sources n'apparaît qu'une fois : les mesures viennent du tracking, la qualification de Gemini. Les chronologies sont alignées automatiquement, ou à la main.</p></div>
   </div>
 </section>
@@ -43,7 +43,12 @@
       <p class="muted t3d-note">Format h:mm:ss ou mm:ss. Analyse par tranches de 60 s ; une tranche en échec se reprend seule, sans doublon.</p>
     </div>
     <div class="t3d-file" data-for="tracking both">
+      {% if local_app %}
+      <label>Fichier(s) vidéo du match · un ou plusieurs (ex. les 4 quart-temps) · mp4, mov, webm, mkv, avi · max {{ max_mb }} Mo par fichier <input name="video" type="file" accept="video/*" multiple></label>
+      <p class="muted t3d-note">Chemin « Fichier » : l'analyse démarre seule (couleurs reconnues sur la vidéo, calibration automatique), les fichiers passent l'un après l'autre et donnent <b>un seul rapport du match</b>. Plus rapide pour de gros fichiers : <a href="/analyser">choisir les vidéos directement sur ce PC</a> (aucune copie).</p>
+      {% else %}
       <label>Fichier vidéo du match (caméra fixe · mp4, mov, webm, mkv, avi · max {{ max_mb }} Mo) <input name="video" type="file" accept="video/*"></label>
+      {% endif %}
     </div>
     <div class="t3d-off" data-for="both">
       <label>Le fichier commence à quel moment de la vidéo YouTube ? <small>(facultatif)</small> <input name="offset" placeholder="ex. 12:30 — vide = alignement automatique" pattern="-?[0-9:.,]*"></label>
@@ -63,7 +68,7 @@
       <tr>
         <td>{{ j.title }}</td>
         <td>{{ modes.get(j.mode or 'tracking') }}</td>
-        <td>{% if j.mode == 'youtube' %}—{% else %}<span class="t3d-status t3d-{{ j.status }}">{{ {'uploaded':'à calibrer','calibrated':'calibrée','queued':'en attente','running':'en cours','done':'terminée','error':'erreur'}.get(j.status, j.status) }}</span>{% if j.status in ['queued','running'] %} {{ j.progress }} %{% endif %}{% endif %}</td>
+        <td>{% if j.mode == 'youtube' %}—{% else %}<span class="t3d-status t3d-{{ j.status }}">{{ {'uploaded':'à lancer','calibrated':'à lancer','queued':'en attente','running':'en cours','done':'terminée','error':'erreur'}.get(j.status, j.status) }}</span>{% if j.status in ['queued','running'] %} {{ j.progress }} %{% endif %}{% endif %}</td>
         <td class="num">{% if j.mode == 'youtube' %}—{% else %}{{ '%.0f'|format(j.duration_s) }} s{% endif %}</td>
         <td>{{ j.created_at.strftime('%d/%m/%Y %H:%M') if j.created_at else '' }}</td>
         <td><a class="mini-link" href="/tracking-3d/jobs/{{ j.id }}{% if j.mode != 'youtube' and j.status in ['uploaded','calibrated'] %}/calibrate{% endif %}">Ouvrir →</a></td>

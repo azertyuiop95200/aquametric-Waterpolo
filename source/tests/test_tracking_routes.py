@@ -1,4 +1,4 @@
-"""Suivi vidéo dans le site (P0-10) : calibration cliquée, suivi en tâche de fond, rapport statistique enrichi."""
+"""Suivi vidéo dans le site (P0-10) : calibration automatique (aucun clic), suivi en tâche de fond, rapport enrichi."""
 import os
 import shutil
 import uuid
@@ -49,31 +49,48 @@ def test_youtube_only_match_explains_that_a_file_is_needed(tmp_path):
     match_id = _match(client, False, tmp_path)
     page = client.get(f"/matches/{match_id}/suivi")
     assert page.status_code == 200 and 'id="noVideo"' in page.text and "lien YouTube seul" in page.text
-    assert client.post(f"/api/matches/{match_id}/suivi/calibration", json={"points": []}).status_code == 409
+    assert client.post(f"/api/matches/{match_id}/suivi/calibration", json={"points": []}).status_code in (404, 405)
     assert client.post(f"/matches/{match_id}/suivi/lancer", follow_redirects=False).status_code == 409
     assert f'href="/matches/{match_id}/suivi"' in client.get(f"/matches/{match_id}/analysis/result").text
 
 
-def test_calibrate_track_and_report_end_to_end(tmp_path):
+def test_calibrate_track_and_report_end_to_end(tmp_path, monkeypatch):
+    import services.tracking_setup as ts
+    import tracking_routes as tr
     client = _client()
     match_id = _match(client, True, tmp_path)
     page = client.get(f"/matches/{match_id}/suivi")
-    assert page.status_code == 200 and "Ligne de but gauche × bord côté caméra" in page.text
+    assert page.status_code == 200 and "calibration automatique" in page.text
+    assert "Cliquer au moins" not in page.text and "/suivi/calibration" not in page.text
     frame = client.get(f"/matches/{match_id}/suivi/image?t=1")
     assert frame.status_code == 200 and frame.headers["content-type"] == "image/jpeg" and frame.content[:2] == b"\xff\xd8"
-    assert client.post(f"/matches/{match_id}/suivi/lancer", follow_redirects=False).status_code == 409  # pas calibré
-    bad = client.post(f"/api/matches/{match_id}/suivi/calibration", json={"points": sv.calibration()["points"][:3]})
-    assert bad.status_code == 400 and "au moins 4" in bad.json()["detail"]
-    ok = client.post(f"/api/matches/{match_id}/suivi/calibration",
-                     json={"image_cle_s": 0, "points": sv.calibration()["points"], "attaque_A": "droite", "pas_s": 0.5})
-    assert ok.status_code == 200 and ok.json()["erreur_mesurable"] is False
+    # réglage invalide refusé tout de suite
+    assert client.post(f"/matches/{match_id}/suivi/lancer", data={"pas_s": "3"}, follow_redirects=False).status_code == 400
+
+    # échec de la calibration automatique : message clair, aucun repli vers des clics
+    def fail(*a, **k):
+        raise ValueError("Calibration automatique impossible : lignes du bassin introuvables.")
+    monkeypatch.setattr(tr, "auto_points", fail)
+    assert client.post(f"/matches/{match_id}/suivi/lancer", follow_redirects=False).status_code == 303
+    failed = client.get(f"/api/matches/{match_id}/suivi").json()
+    assert failed["status"] == "failed" and "automatique" in failed["message"] and "cliqu" not in failed["message"]
+
+    # repères calculés automatiquement (ici : ceux de la vidéo synthétique)
+    calls = []
+
+    def auto(video, pool, start_s=0.0, end_s=None, duration_s=0.0):
+        calls.append((start_s, end_s))
+        return 0.0, sv.calibration()["points"], {"methode": "automatique (test)"}
+    monkeypatch.setattr(tr, "auto_points", auto)
+    assert ts.auto_points is not auto
     # Autre utilisateur : rien de visible ni de modifiable.
     other = _client()
     assert other.get(f"/matches/{match_id}/suivi").status_code == 404
     assert other.get(f"/matches/{match_id}/suivi/image?t=1").status_code == 404
     assert other.post(f"/matches/{match_id}/suivi/lancer", follow_redirects=False).status_code == 404
-    started = client.post(f"/matches/{match_id}/suivi/lancer", follow_redirects=False)   # tâche exécutée par TestClient
-    assert started.status_code == 303
+    started = client.post(f"/matches/{match_id}/suivi/lancer", data={"attaque_A": "droite", "pas_s": "0.5"},
+                          follow_redirects=False)   # tâche exécutée par TestClient
+    assert started.status_code == 303 and calls == [(0.0, None)]
     status = client.get(f"/api/matches/{match_id}/suivi").json()
     assert status["status"] == "done", status
     report = client.get(f"/matches/{match_id}/statistiques").text

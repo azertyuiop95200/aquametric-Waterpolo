@@ -16,7 +16,6 @@
 @media(max-width:1000px){.t3d-calib{grid-template-columns:minmax(0,1fr)}}
 .t3d-imgwrap{position:relative;line-height:0;border-radius:10px;overflow:hidden;background:#000}
 .t3d-imgwrap img{width:100%;height:auto;display:block;user-select:none}
-.t3d-imgwrap canvas{position:absolute;inset:0;cursor:crosshair;touch-action:manipulation}
 .t3d-row{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px}.t3d-row label{flex:1 1 140px}
 .t3d-points{list-style:none;margin:0 0 10px;padding:0;max-height:360px;overflow:auto;display:grid;gap:4px}
 .t3d-points button{width:100%;text-align:left;font:inherit;font-size:14px;min-height:40px;padding:6px 10px;border-radius:8px;border:1px solid rgba(120,140,150,.35);background:transparent;color:inherit;cursor:pointer}

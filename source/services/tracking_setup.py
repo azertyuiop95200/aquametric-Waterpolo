@@ -2,6 +2,9 @@
 
 Repère bassin : x le long de la longueur (0 = ligne de but gauche vue depuis la caméra), y en largeur
 (0 = bord côté caméra). Rien n'est deviné : une calibration incohérente est refusée avec la raison.
+
+Aucune mesure manuelle : les repères sont obtenus par la calibration automatique (tracking3d/autocalib.py),
+qui retrouve la caméra à partir des lignes du bassin, puis projette les repères réglementaires dans l'image.
 """
 from analytics.pool import Pool, fit_homography
 
@@ -19,6 +22,39 @@ def landmarks(pool: Pool) -> list[dict]:
                         (L, "ligne de but droite")):
             out.append({"key": f"{name}|{side}", "label": f"{name.capitalize()} × {label}", "x": x, "y": y})
     return out
+
+
+AUTO_WINDOW_S = 90.0
+
+
+def auto_points(video, pool: Pool, start_s: float = 0.0, end_s: float | None = None, duration_s: float = 0.0):
+    """Repères (u, v, x, y) calculés sans clic : caméra retrouvée par la calibration automatique sur une fenêtre
+    du segment, puis repères du bassin projetés dans l'image clé. Retourne (image_cle_s, points, qualité).
+    Lève ValueError avec la raison si le bassin n'est pas reconnu."""
+    import numpy as np
+    from tracking3d.autocalib import AutoCalibError, auto_calibrate_long
+
+    end = min(x for x in (end_s, duration_s or None, start_s + AUTO_WINDOW_S) if x)
+    if end <= start_s:
+        raise ValueError("Plage d'analyse invalide.")
+    try:
+        track = auto_calibrate_long(str(video), start_s, end, pool.length, pool.width)
+    except AutoCalibError as exc:
+        raise ValueError(f"Calibration automatique impossible : {exc} Choisissez une plage où les lignes et les "
+                         "buts du bassin sont visibles (plan large).") from None
+    key_s = float(start_s + min(10.0, (end - start_s) / 2))
+    cam = track.camera_at(key_s)
+    w, h = (int(v) for v in track.image_size)
+    marks = landmarks(pool)
+    X = np.array([[m["x"], m["y"], 0.0] for m in marks], float)
+    depth = (X @ cam.R.T + cam.t)[:, 2]
+    uv = cam.project(X)
+    points = [[round(float(u), 2), round(float(v), 2), m["x"], m["y"]]
+              for (u, v), z, m in zip(uv, depth, marks) if z > 0 and 2 <= u <= w - 2 and 2 <= v <= h - 2]
+    if len(points) < 4:
+        raise ValueError("Calibration automatique : moins de 4 repères du bassin visibles à l'image clé. "
+                         "Choisissez une plage filmée en plan large.")
+    return key_s, points[:MAX_POINTS], dict(getattr(track, "quality", {}) or {})
 
 
 def validate_calibration(payload: dict, pool: Pool, frame_size: tuple[int, int], duration_s: float) -> dict:

@@ -3,7 +3,8 @@
 - « youtube » : lien d'une vidéo YouTube PUBLIQUE, lue directement par l'API Gemini
   (aucun téléchargement par AquaMetric) -> actions qualifiées (buts, tirs, passes, fautes,
   exclusions, numéros de bonnet proposés).
-- « tracking » : fichier vidéo d'une caméra fixe -> calibration du bassin -> positions en
+- « tracking » : fichier vidéo (caméra fixe ou mobile) -> calibration automatique du bassin (aucun
+  repère cliqué) -> positions en
   mètres, temps de présence, numéros lus, ballon 3D, vitesses.
 - « both » : les deux sources sur le même match, fusionnées sans double comptage
   (tracking3d/fusion.py) : alignement des chronologies, une action vue par les deux sources
@@ -59,11 +60,18 @@ CAP_COLORS = {
     "bleu_fonce": [[100, 80, 25, 130, 255, 140]],
     "noir": [[0, 0, 0, 179, 255, 55]],
     "vert": [[40, 80, 60, 76, 255, 255]],
+    "jaune": [[18, 80, 110, 35, 255, 255]],
 }
-COLOR_LABELS = {"blanc": "Blanc", "bleu": "Bleu", "bleu_fonce": "Bleu foncé", "noir": "Noir", "vert": "Vert"}
+COLOR_LABELS = {"blanc": "Blanc", "bleu": "Bleu", "bleu_fonce": "Bleu foncé", "noir": "Noir", "vert": "Vert", "jaune": "Jaune"}
+# Couleur du ballon : jaune (classique) ou rose/magenta (ballons récents).
+BALL_COLORS = {"jaune": [[18, 110, 120, 34, 255, 255]], "rose": [[145, 50, 90, 172, 255, 255]]}
+BALL_LABELS = {"jaune": "Jaune", "rose": "Rose / magenta"}
 
 # Tracking : une tâche à la fois (instance gratuite : 1 cœur, 512 Mo).
 EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tracking3d")
+# Analyses confiées à la file de CE processus : après un redémarrage, une analyse « en file » ou « en cours »
+# absente de cet ensemble a été interrompue et peut être reprise (resume_interrupted).
+_ACTIVE: set[int] = set()
 # Gemini : surtout de l'attente réseau, file séparée pour ne pas bloquer derrière le tracking.
 GEMINI_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tracking3d-gemini")
 SESSION_FACTORY = SessionLocal     # remplaçable dans les tests
@@ -270,7 +278,8 @@ def tracking_home(request: Request, db: Session = Depends(get_db)):
     gem = _gemini_config()
     return _render(request, "tracking3d_index.html", user=user, jobs=jobs, max_mb=MAX_UPLOAD_MB,
                    max_segment=MAX_SEGMENT_S, gemini_ready=bool(gem.get("configured")),
-                   gemini_message=gem.get("message", ""), modes=MODES)
+                   gemini_message=gem.get("message", ""), modes=MODES,
+                   local_app=os.getenv("AQUAMETRIC_LOCAL", "0") == "1")
 
 
 @router.get("/tracking-3d/demo", response_class=HTMLResponse)
@@ -290,12 +299,20 @@ def tracking_demo(request: Request, db: Session = Depends(get_db)):
 async def tracking_new(request: Request, mode: str = Form("tracking"), title: str = Form(""),
                        youtube_url: str = Form(""), yt_start: str = Form(""), yt_end: str = Form(""),
                        offset: str = Form(""), team_a_name: str = Form("Blancs"), team_b_name: str = Form("Bleus"),
-                       video: UploadFile | None = File(None), db: Session = Depends(get_db)):
+                       video: list[UploadFile] | None = File(None), db: Session = Depends(get_db)):
     user = _user(request, db)
     from tracking3d.youtube import YouTubeLinkError, normalize_youtube_url, parse_clock
     if mode not in MODES:
         raise HTTPException(status_code=400, detail="Chemin d'analyse inconnu.")
-    has_file = video is not None and bool(video.filename)
+    files = [f for f in (video or []) if f is not None and f.filename]
+    if mode == "tracking" and files and os.getenv("AQUAMETRIC_LOCAL", "0") == "1":
+        # Logiciel local : un ou plusieurs fichiers (ex. les 4 quart-temps) -> analyses lancées automatiquement
+        # l'une après l'autre, sans écran de réglages, puis un seul rapport du match.
+        return await _new_match_from_uploads(request, db, user, files, title, team_a_name, team_b_name)
+    if mode == "both" and len(files) > 1:
+        raise HTTPException(status_code=400, detail="Le chemin « les deux » prend un seul fichier vidéo.")
+    video = files[0] if files else None
+    has_file = video is not None
     job = Tracking3DJob(owner_id=user.id, token=uuid.uuid4().hex, mode=mode,
                         team_a_name=_clean_name(team_a_name, "Blancs"), team_b_name=_clean_name(team_b_name, "Bleus"))
     if job.team_a_name == job.team_b_name:
@@ -338,12 +355,32 @@ async def tracking_new(request: Request, mode: str = Form("tracking"), title: st
     return RedirectResponse(target, status_code=303)
 
 
+async def _new_match_from_uploads(request, db, user, files, title, team_a_name, team_b_name):
+    from local_start_routes import launch_match
+    a = _clean_name(team_a_name, "Équipe A")
+    b = _clean_name(team_b_name, "Équipe B")
+    if a == b:
+        raise HTTPException(status_code=400, detail="Les deux équipes doivent avoir des noms différents.")
+    jobs = []
+    for f in sorted(files, key=lambda f: f.filename.lower()):
+        job = Tracking3DJob(owner_id=user.id, token=uuid.uuid4().hex, mode="tracking", team_a_name=a, team_b_name=b)
+        meta = await _store_video(f, _dir(job))
+        for k, v in meta.items():
+            setattr(job, k, v)
+        job.title = (f"{title.strip()} · {f.filename}" if title.strip() else f.filename)[:200]
+        db.add(job)
+        db.commit()
+        jobs.append(job)
+    match = launch_match(db, user, jobs, a, b, request, title=title)
+    return RedirectResponse(f"/analyser/match/{match.id}", status_code=303)
+
+
 @router.post("/tracking-3d/upload")
 async def tracking_upload(request: Request, video: UploadFile = File(...), title: str = Form(""),
                           db: Session = Depends(get_db)):
     """Compatibilité : chemin « fichier · Tracking 3D » seul."""
     return await tracking_new(request, mode="tracking", title=title, youtube_url="", yt_start="", yt_end="",
-                              offset="", team_a_name="Blancs", team_b_name="Bleus", video=video, db=db)
+                              offset="", team_a_name="Blancs", team_b_name="Bleus", video=[video], db=db)
 
 
 @router.get("/tracking-3d/jobs/{job_id}/calibrate", response_class=HTMLResponse)
@@ -352,52 +389,9 @@ def tracking_calibrate_page(job_id: int, request: Request, db: Session = Depends
     job = _job(db, user, job_id)
     if job.mode == "youtube":
         return RedirectResponse(f"/tracking-3d/jobs/{job.id}", status_code=303)
-    calib = json.loads(job.calibration_json) if job.calibration_json else None
-    return _render(request, "tracking3d_calibrate.html", user=user, job=job, calib=calib,
-                   colors=COLOR_LABELS, max_segment=MAX_SEGMENT_S)
-
-
-class CalibPoint(BaseModel):
-    u: float
-    v: float
-    x: float
-    y: float
-
-
-class CalibPayload(BaseModel):
-    points: list[CalibPoint] = Field(min_length=4, max_length=40)
-    length: float = Field(25.0, ge=10, le=40)
-    width: float = Field(20.0, ge=8, le=30)
-
-
-@router.post("/tracking-3d/jobs/{job_id}/calibration")
-def tracking_calibration(job_id: int, payload: CalibPayload, request: Request, db: Session = Depends(get_db)):
-    user = _user(request, db)
-    job = _job(db, user, job_id)
-    if job.mode == "youtube":
-        raise HTTPException(status_code=409, detail="Pas de fichier vidéo à calibrer pour ce chemin.")
-    import numpy as np
-    from tracking3d.camera import calibrate_from_points
-    img = np.array([[p.u, p.v] for p in payload.points], float)
-    pool = np.array([[p.x, p.y] for p in payload.points], float)
-    try:
-        cam = calibrate_from_points(img, pool, (job.width, job.height))
-    except RuntimeError as e:
-        return JSONResponse({"ok": False, "error": str(e)}, status_code=422)
-    L, W = payload.length, payload.width
-    grid = [cam.project(np.array([[x, 0, 0], [x, W, 0]], float)).round(1).tolist()
-            for x in [0, 2, 5, 6, L / 2, L - 6, L - 5, L - 2, L]]
-    grid += [cam.project(np.array([[0, y, 0], [L, y, 0]], float)).round(1).tolist() for y in (0, W / 2, W)]
-    goals = [cam.project(np.array([[gx, W / 2 - 1.5, 0], [gx, W / 2 - 1.5, 0.9], [gx, W / 2 + 1.5, 0.9],
-                                   [gx, W / 2 + 1.5, 0]], float)).round(1).tolist() for gx in (0, L)]
-    job.calibration_json = json.dumps({"points": [p.model_dump() for p in payload.points], "length": L, "width": W,
-                                       "camera": cam.to_dict()})
-    if job.status in ("uploaded", "error", "calibrated", "done"):
-        job.status = "calibrated"
-    db.commit()
-    return {"ok": True, "reproj_error_px": round(cam.reproj_error_px, 2), "focal_px": round(float(cam.K[0, 0])),
-            "camera_height_m": round(float(cam.center[2]), 1), "camera_distance_m": round(float(-cam.center[1]), 1),
-            "grid": grid, "goals": goals}
+    # Page « Réglages » : aucune mesure manuelle, la calibration du bassin est calculée pendant l'analyse.
+    return _render(request, "tracking3d_calibrate.html", user=user, job=job,
+                   colors=COLOR_LABELS, ball_colors=BALL_LABELS, max_segment=MAX_SEGMENT_S)
 
 
 class StartPayload(BaseModel):
@@ -410,6 +404,11 @@ class StartPayload(BaseModel):
     team_a_defends_left: bool = True
     ocr: bool = True
     overlay: bool = True
+    ball_color: str = "jaune"
+    # Calibration toujours automatique (aucun repère cliqué, caméra fixe ou mobile) : seules les
+    # dimensions du bassin sont demandées.
+    pool_length: float = Field(25.0, ge=10, le=40)
+    pool_width: float = Field(20.0, ge=8, le=30)
 
 
 @router.post("/tracking-3d/jobs/{job_id}/start")
@@ -418,14 +417,16 @@ def tracking_start(job_id: int, payload: StartPayload, request: Request, db: Ses
     job = _job(db, user, job_id)
     if job.mode == "youtube":
         raise HTTPException(status_code=409, detail="Ce chemin n'a pas de fichier vidéo à analyser.")
-    if not job.calibration_json:
-        raise HTTPException(status_code=409, detail="Calibrer le bassin avant de lancer l'analyse.")
-    if job.status in ("queued", "running"):
+    if job.status in ("queued", "running") and job.id in _ACTIVE:
         raise HTTPException(status_code=409, detail="Analyse déjà en cours.")
     if payload.team_a_color not in CAP_COLORS or payload.team_b_color not in CAP_COLORS:
         raise HTTPException(status_code=400, detail="Couleur de bonnet inconnue.")
     if payload.team_a_color == payload.team_b_color:
         raise HTTPException(status_code=400, detail="Les deux équipes doivent avoir des bonnets de couleurs différentes.")
+    if payload.ball_color not in BALL_COLORS:
+        raise HTTPException(status_code=400, detail="Couleur de ballon inconnue.")
+    if payload.ball_color == "jaune" and "jaune" in (payload.team_a_color, payload.team_b_color):
+        raise HTTPException(status_code=400, detail="Bonnets jaunes et ballon jaune se confondent : indiquer la vraie couleur du ballon.")
     start = min(payload.start_s, max(0.0, job.duration_s - 1))
     end = payload.end_s if payload.end_s and payload.end_s > start else job.duration_s
     end = min(end, job.duration_s or end, start + MAX_SEGMENT_S)
@@ -438,10 +439,7 @@ def tracking_start(job_id: int, payload: StartPayload, request: Request, db: Ses
     job.status, job.progress = "queued", 0
     job.message = f"En file d'attente (segment {start:.0f}–{end:.0f} s)"
     db.commit()
-    if RUN_SYNC:
-        _run_job(job.id)
-    else:
-        EXECUTOR.submit(_run_job, job.id)
+    _submit_job(job.id)
     return {"ok": True, "status_url": f"/tracking-3d/jobs/{job.id}/status", "start_s": start, "end_s": end}
 
 
@@ -589,8 +587,40 @@ def _update(job_id, **fields):
         db.close()
 
 
+def _submit_job(job_id: int):
+    _ACTIVE.add(job_id)
+    if RUN_SYNC:
+        _run_job(job_id)
+    else:
+        EXECUTOR.submit(_run_job, job_id)
+
+
+def resume_interrupted(db, owner_id: int) -> list[int]:
+    """Relance, dans l'ordre, les analyses interrompues par un redémarrage du logiciel (la calibration déjà
+    calculée est réutilisée : camera_track.json). Retourne les identifiants relancés."""
+    rows = db.scalars(select(Tracking3DJob).where(Tracking3DJob.owner_id == owner_id,
+                                                  Tracking3DJob.status.in_(("queued", "running")))
+                      .order_by(Tracking3DJob.id)).all()
+    out = []
+    for job in rows:
+        if job.id in _ACTIVE or not job.params_json:
+            continue
+        job.status, job.progress = "queued", 0
+        job.message = "Reprise après redémarrage du logiciel (calibration déjà faite réutilisée)"
+        db.commit()
+        _submit_job(job.id)
+        out.append(job.id)
+    return out
+
+
 def _run_job(job_id: int):
-    from tracking3d.camera import Camera
+    try:
+        _run_job_inner(job_id)
+    finally:
+        _ACTIVE.discard(job_id)
+
+
+def _run_job_inner(job_id: int):
     from tracking3d.config import ColorRange, Config, PoolConfig, TeamConfig
     from tracking3d.pipeline import run
 
@@ -599,7 +629,6 @@ def _run_job(job_id: int):
         job = db.get(Tracking3DJob, job_id)
         if not job:
             return
-        calib = json.loads(job.calibration_json)
         params = json.loads(job.params_json)
         d = _dir(job)
         video = _video_path(job)
@@ -608,18 +637,50 @@ def _run_job(job_id: int):
     _update(job_id, status="running", progress=1, message="Préparation")
     try:
         cfg = Config()
-        cfg.pool = PoolConfig(length=calib["length"], width=calib["width"])
+        cfg.pool = PoolConfig(length=float(params.get("pool_length", 25)), width=float(params.get("pool_width", 20)))
         cfg.team_a = TeamConfig(params["team_a_name"] or "Équipe A", "P", ColorRange(CAP_COLORS[params["team_a_color"]]),
                                 bool(params["team_a_defends_left"]))
         cfg.team_b = TeamConfig(params["team_b_name"] or "Équipe B", "D", ColorRange(CAP_COLORS[params["team_b_color"]]),
                                 not bool(params["team_a_defends_left"]))
-        cam = Camera.from_dict(calib["camera"])
+        cfg.ball = ColorRange(BALL_COLORS.get(params.get("ball_color", "jaune"), BALL_COLORS["jaune"]))
         last = {"p": -1}
 
         def progress(pct, msg):
-            if pct != last["p"]:
-                last["p"] = pct
+            # Le message change aussi quand le pourcentage reste le même (ex. ajustement global de la
+            # calibration, plusieurs minutes) : sinon la page semble bloquée. Au plus une écriture / 3 s.
+            now = time.monotonic()
+            if pct != last["p"] or (msg != last.get("m") and now - last.get("t", 0.0) >= 3.0):
+                last.update(p=pct, m=msg, t=now)
                 _update(job_id, progress=min(99, pct), message=msg)
+
+        # Calibration 100 % automatique (caméra fixe, panoramique ou zoom) : une caméra par image, sans aucun
+        # repère cliqué (tracking3d/autocalib.py).
+        # Le résultat est gardé : relancer un autre segment de la même vidéo ne le recalcule pas.
+        from tracking3d.autocalib import AutoCalibError, PiecewiseTrack, auto_calibrate_long
+        track_file = d / "camera_track.json"
+        cam = None
+        if track_file.exists():
+            try:
+                saved = json.loads(track_file.read_text(encoding="utf-8"))
+                tr = PiecewiseTrack.from_dict(saved)
+                if saved.get("bassin") == [cfg.pool.length, cfg.pool.width] and \
+                        tr.times[0] <= params["start_s"] + 2 and tr.times[-1] >= params["end_s"] - 2:
+                    cam = tr
+            except (ValueError, KeyError):
+                cam = None
+        if cam is None:
+            try:
+                cam = auto_calibrate_long(video, params["start_s"], params["end_s"], cfg.pool.length,
+                                          cfg.pool.width, progress=lambda p, m: progress(int(p * 0.4), m))
+            except AutoCalibError as e:
+                raise RuntimeError(f"calibration automatique impossible : {e} Choisir un segment où les "
+                                   "lignes et les buts du bassin sont visibles (plan large), ou vérifier "
+                                   "les dimensions du bassin.") from None
+            saved = cam.to_dict()
+            saved["bassin"] = [cfg.pool.length, cfg.pool.width]
+            track_file.write_text(json.dumps(saved), encoding="utf-8")
+        inner = progress
+        progress = lambda p, m: inner(40 + int(p * 0.6), m)  # noqa: E731
 
         # Logiciel local avec le module IA installé : détection réseau (YOLO) fusionnée avec la couleur.
         yolo = os.getenv("AQUAMETRIC_YOLO_MODEL") or None
