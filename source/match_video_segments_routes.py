@@ -6,6 +6,7 @@ timestamped human annotation and for separately configured analysis workers.
 from __future__ import annotations
 
 from pathlib import Path
+import hashlib
 from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
@@ -124,6 +125,24 @@ def add_video_segment(match_id:int, request:Request, background_tasks:Background
         path = _save_upload(video_file,user.id,match.team_id,
                             max_bytes=upload_byte_limit(request,MAX_UPLOAD_BYTES))
         url=""
+        # Upload names are random: compare actual bytes, not generated paths.
+        from analysis_input_routes_v2 import UPLOAD_DIR
+        def digest(filename):
+            with filename.open("rb") as stream:
+                return hashlib.file_digest(stream, "sha256").digest()
+        candidate = UPLOAD_DIR / Path(path).name
+        try:
+            fingerprint = digest(candidate)
+            for item in segment_rows(db, match):
+                if item["source_type"] != "upload":
+                    continue
+                previous = UPLOAD_DIR / Path(item["video_path"]).name
+                if previous.is_file() and previous.stat().st_size == candidate.stat().st_size:
+                    if digest(previous) == fingerprint:
+                        raise HTTPException(409, "Cette vidéo figure déjà dans le match.")
+        except Exception:
+            candidate.unlink(missing_ok=True)
+            raise
     else:
         if not is_http_url(url):
             raise HTTPException(400,"Seuls les liens HTTP/HTTPS sont acceptés.")
@@ -133,6 +152,14 @@ def add_video_segment(match_id:int, request:Request, background_tasks:Background
         segment=append_segment(db,match,period=period,label=label,source_type=source,
                        video_path=path,video_url=url)
         db.commit()
+    except Exception:
+        db.rollback()
+        if file_provided:
+            from analysis_input_routes_v2 import UPLOAD_DIR
+            (UPLOAD_DIR/Path(path).name).unlink(missing_ok=True)
+        raise
+    # The committed segment owns its file; scheduling failures must not delete it.
+    try:
         if source in {"upload","youtube"}:
             from services.video_action_provider import provider_configuration
             from services.guest_ultimate import paid_analysis_allowed
@@ -158,11 +185,9 @@ def add_video_segment(match_id:int, request:Request, background_tasks:Background
                         # is not a canonical public YouTube video.
                         pass
     except Exception:
+        import logging
+        logging.getLogger(__name__).exception("Segment committed; optional analysis scheduling failed")
         db.rollback()
-        if file_provided:
-            from analysis_input_routes_v2 import UPLOAD_DIR
-            (UPLOAD_DIR/Path(path).name).unlink(missing_ok=True)
-        raise
     return RedirectResponse(f"/matches/{match_id}/analysis/result#sources",status_code=303)
 
 
