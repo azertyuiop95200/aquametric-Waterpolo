@@ -77,6 +77,20 @@ class _Features:
         return A[idx], B[idx]
 
 
+def _rotation_from_matches(pa, pb, K):
+    """Rotation entre deux images (caméra qui pivote sur place) déduite de l'homographie des points appariés.
+    None si l'homographie est dégénérée (points alignés ou confondus) : l'image garde alors la rotation de la
+    précédente, et l'ajustement global corrige ensuite."""
+    H, _ = cv2.findHomography(np.asarray(pa, np.float32), np.asarray(pb, np.float32), 0)
+    if H is None or not np.all(np.isfinite(H)):
+        return None
+    U, _, Vt = np.linalg.svd(np.linalg.inv(K) @ H @ K)
+    Rr = U @ Vt
+    if np.linalg.det(Rr) < 0:
+        Rr = -Rr
+    return Rr
+
+
 def _bundle(n, obs, size, f0, anchors=None, max_nfev=200):
     """obs : [(i, j, pts_i, pts_j)] ; anchors : {i: (R, f)} valeurs imposées (raccord des blocs)."""
     w, h = size
@@ -86,16 +100,8 @@ def _bundle(n, obs, size, f0, anchors=None, max_nfev=200):
     R = [anchors[0][0] if anchors and 0 in anchors else np.eye(3)]
     cons = {o[0]: o for o in obs if o[1] == o[0] + 1}
     for i in range(n - 1):
-        if i in cons:
-            H, _ = cv2.findHomography(cons[i][2], cons[i][3], 0)
-            M = Kinv @ H @ K
-            U, _, Vt = np.linalg.svd(M)
-            Rr = U @ Vt
-            if np.linalg.det(Rr) < 0:
-                Rr = -Rr
-            R.append(Rr @ R[-1])
-        else:
-            R.append(R[-1])
+        Rr = _rotation_from_matches(cons[i][2], cons[i][3], K) if i in cons else None
+        R.append(Rr @ R[-1] if Rr is not None else R[-1])
     x0 = np.concatenate([np.r_[Rot.from_matrix(r).as_rotvec(), np.log(f0)] for r in R])
     if anchors:
         for i, (Ra, fa) in anchors.items():
@@ -446,15 +452,8 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
             f_prev = fs[-1]
             Kp = np.array([[f_prev, 0, small_size[0] / 2], [0, f_prev, small_size[1] / 2], [0, 0, 1.0]])
             o = cons.get(i - 1)
-            if o is not None:
-                H, _ = cv2.findHomography(o[2], o[3], 0)
-                U, _, Vt = np.linalg.svd(np.linalg.inv(Kp) @ H @ Kp)
-                Rr = U @ Vt
-                if np.linalg.det(Rr) < 0:
-                    Rr = -Rr
-                Rs.append(Rr @ Rs[-1])
-            else:
-                Rs.append(Rs[-1])
+            Rr = _rotation_from_matches(o[2], o[3], Kp) if o is not None else None
+            Rs.append(Rr @ Rs[-1] if Rr is not None else Rs[-1])
             fs.append(f_prev)
         sub = [o for o in obs if o[1] < new_end]
         R_, f_, _ = _bundle_refine(new_end, sub, small_size, np.array(Rs), np.array(fs), max_nfev=60)

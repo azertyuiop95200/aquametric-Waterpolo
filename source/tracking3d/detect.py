@@ -37,17 +37,33 @@ def color_mask(hsv, cr: ColorRange):
     return m
 
 
+def _front_projection(cam: Camera, X):
+    """Projection des points 3D et indicateur « devant la caméra et projection finie ». Avec une caméra qui
+    zoome ou pivote, un but peut être hors champ ou derrière : sa projection n'a alors pas de sens."""
+    X = np.asarray(X, float)
+    depth = (X @ np.asarray(cam.R).T + np.asarray(cam.t).reshape(1, 3))[:, 2]
+    P = cam.project(X)
+    ok = (depth > 0.1) & np.all(np.isfinite(P), axis=1)
+    return P, ok
+
+
+def _clip_px(P, w, h):
+    """Coordonnées bornées (fillPoly/polylines refusent des valeurs immenses)."""
+    lim = 8 * max(w, h)
+    return np.clip(np.nan_to_num(P, nan=0.0, posinf=lim, neginf=-lim), -lim, lim)
+
+
 def field_masks(cam: Camera, cfg: Config):
     """Masque du plan d'eau (+1 m de marge) et masque 'volume' (jusqu'à 5 m de haut) pour le ballon."""
     w, h = cam.image_size
     L, W = cfg.pool.length, cfg.pool.width
     m = 1.0
     ground = np.array([[-m, -m, 0], [L + m, -m, 0], [L + m, W + m, 0], [-m, W + m, 0]])
-    poly = cam.project(ground).astype(np.int32)
+    poly = _clip_px(cam.project(ground), w, h).astype(np.int32)
     water = np.zeros((h, w), np.uint8)
     cv2.fillPoly(water, [poly], 255)
     box = np.concatenate([ground, ground + [0, 0, 5.0]])
-    hull = cv2.convexHull(cam.project(box).astype(np.int32))
+    hull = cv2.convexHull(_clip_px(cam.project(box), w, h).astype(np.int32))
     vol = np.zeros((h, w), np.uint8)
     cv2.fillPoly(vol, [hull], 255)
     return water, vol
@@ -60,9 +76,12 @@ def goal_mask(cam: Camera, cfg: Config, margin_m=0.25):
     m = np.zeros((h, w), np.uint8)
     for gx in (0.0, L):
         frame = [[gx, W / 2 - gw / 2, 0], [gx, W / 2 - gw / 2, gh], [gx, W / 2 + gw / 2, gh], [gx, W / 2 + gw / 2, 0]]
-        P = cam.project(np.array(frame, float))
-        r = max(3, int(cam.apparent_radius_px(np.array(frame[1], float), margin_m)))
-        cv2.polylines(m, [P.astype(np.int32)], False, 255, 2 * r)
+        P, ok = _front_projection(cam, frame)
+        if not ok.all():                       # but derrière la caméra ou hors du modèle : rien à masquer
+            continue
+        r = cam.apparent_radius_px(np.array(frame[1], float), margin_m)
+        r = int(min(100, max(3, r))) if np.isfinite(r) else 3
+        cv2.polylines(m, [_clip_px(P, w, h).astype(np.int32)], False, 255, 2 * r)
     return m
 
 
