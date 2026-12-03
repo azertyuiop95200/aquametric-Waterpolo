@@ -235,8 +235,8 @@ def test_youtube_path_saves_gemini_caps_automatically(web, monkeypatch):
     def fake(url, segment, *, team, opponent, timeout=85):
         acts = [act(5.0, "goal", "for", 7), act(20.0, "shot_off_target", "for", 7), act(30.0, "foul", "against", 4),
                 act(40.0, "goal", "for", 11)]                          # n°11 absent de la feuille : ignoré
-        return normalize_observations({"scene": "water_polo", "actions": acts, "summary": "test",
-                                       "observability": [{"family": "shooting", "status": "visible", "reason": "x"}]}, segment)
+        return normalize_observations({"scene": "water_polo", "actions": acts, "summary": "séquence de test",
+                                       "observability": [{"family": "shooting", "status": "visible", "reason": "plan large"}]}, segment)
     monkeypatch.setattr(ytd, "analyze_public_youtube_segment", fake)
     client.post("/test-login/1")
     r = client.post("/tracking-3d/new", data={"mode": "youtube", "team_a_name": "Blancs", "team_b_name": "Bleus",
@@ -248,7 +248,7 @@ def test_youtube_path_saves_gemini_caps_automatically(web, monkeypatch):
     rows = db.query(pvs.PlayerVideoMatchStat).filter_by(job_id=job_id).all()
     st = client.get(f"/tracking-3d/jobs/{job_id}/status").json()
     fusion = client.get(f"/tracking-3d/jobs/{job_id}/fusion.json").json()
-    assert rows, (st, [(e["source"], e["team"], e["bonnet_gemini"], e["compte"]) for e in fusion["events"]])
+    assert rows, (st.get("gemini"), [(e["source"], e["team"], e["bonnet_gemini"], e["compte"]) for e in fusion["events"]])
     from models import PlayerIntelligenceProfile
     got = {db.get(PlayerIntelligenceProfile, r.profile_id).canonical_name: json.loads(r.data_json) for r in rows}
     assert set(got) == {"Alice Martin7", "Berthe Durand4"}
