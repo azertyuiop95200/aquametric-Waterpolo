@@ -1,5 +1,6 @@
 """Checkpoint every continuous video segment; retry only unfinished segments."""
 from __future__ import annotations
+from services.video_action_provider import video_workers
 
 import hashlib
 import json
@@ -235,7 +236,7 @@ def run_video_actions(db, match, source: Path, *, capture_state: dict | None = N
                   else:
                       plan.extend(focus_segments(plan, run.duration_seconds))
               pending = iter(s for s in plan if s.get("status") != "complete")
-              with ThreadPoolExecutor(max_workers=2, thread_name_prefix="video-actions") as pool:
+              with ThreadPoolExecutor(max_workers=video_workers(), thread_name_prefix="video-actions") as pool:
                 active = {}
                 while True:
                     while not stop and len(active) < 2 and time.monotonic() < deadline - 5:

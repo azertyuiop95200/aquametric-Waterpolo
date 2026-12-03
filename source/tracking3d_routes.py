@@ -12,6 +12,7 @@
 Les résultats sont privés à leur propriétaire.
 """
 from __future__ import annotations
+from services.video_action_provider import video_workers
 
 import csv
 import io
@@ -653,6 +654,12 @@ def _run_job(job_id: int):
         brief["nb_joueuses"] = len(summary.get("joueuses", []))
         _update(job_id, status="done", progress=100, message="Analyse terminée", summary_json=json.dumps(brief))
     except Exception as e:  # noqa: BLE001 - message affiché au propriétaire
+        # R27 : trace complète gardée dans le dossier de l'analyse (diagnostic d'une panne).
+        try:
+            import traceback
+            (d / "erreur.txt").write_text(traceback.format_exc(), encoding="utf-8")
+        except Exception:  # noqa: BLE001
+            pass
         _update(job_id, status="error", message=f"Échec de l'analyse : {e}")
 
 
@@ -727,7 +734,7 @@ def _run_gemini(job_id: int):
         db.commit()
         pending = iter([s for s in plan if s["status"] != "complete"])
         stop = False
-        with ThreadPoolExecutor(max_workers=2, thread_name_prefix="t3d-gemini-seg") as pool:
+        with ThreadPoolExecutor(max_workers=video_workers(), thread_name_prefix="t3d-gemini-seg") as pool:
             active = {}
             while True:
                 while not stop and len(active) < 2:

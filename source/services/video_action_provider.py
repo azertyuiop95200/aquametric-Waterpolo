@@ -45,6 +45,16 @@ _RATE = {"rpm": float(os.getenv("AQUAMETRIC_VIDEO_RPM", "0") or 0), "next": 0.0}
 _RATE_LOCK = _threading.Lock()
 
 
+def video_workers() -> int:
+    """Séquences envoyées en même temps au moteur vidéo (R27 : 3 au lieu de 2).
+    Le régulateur _pace() apprend la limite par minute et espace les requêtes : plus de fils
+    ne provoque pas de refus en rafale. Réglable sur Render : AQUAMETRIC_VIDEO_WORKERS."""
+    try:
+        return max(1, min(8, int(os.getenv("AQUAMETRIC_VIDEO_WORKERS", "3"))))
+    except ValueError:
+        return 3
+
+
 def _pace() -> None:
     """Espace les requêtes selon la limite par minute connue (offre gratuite : 5/min)."""
     import time as _t
