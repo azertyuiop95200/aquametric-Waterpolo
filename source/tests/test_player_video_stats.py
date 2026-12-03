@@ -246,6 +246,9 @@ def test_youtube_path_saves_gemini_caps_automatically(web, monkeypatch):
     job_id = int(r.headers["location"].rstrip("/").split("/")[-1])
     db = factory()
     rows = db.query(pvs.PlayerVideoMatchStat).filter_by(job_id=job_id).all()
+    st = client.get(f"/tracking-3d/jobs/{job_id}/status").json()
+    fusion = client.get(f"/tracking-3d/jobs/{job_id}/fusion.json").json()
+    assert rows, (st, [(e["source"], e["team"], e["bonnet_gemini"], e["compte"]) for e in fusion["events"]])
     from models import PlayerIntelligenceProfile
     got = {db.get(PlayerIntelligenceProfile, r.profile_id).canonical_name: json.loads(r.data_json) for r in rows}
     assert set(got) == {"Alice Martin7", "Berthe Durand4"}
