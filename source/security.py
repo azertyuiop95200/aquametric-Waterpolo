@@ -125,6 +125,7 @@ def install_security(app):
     from match_stats_routes import router as match_stats_router  # registers match_stat_codings before create_all
     from tracking_routes import router as tracking_router  # suivi vidéo (P0-10)
     from station_routes import router as station_router  # station d'analyse locale -> site en ligne
+    from pwa_routes import router as pwa_router  # application installable (manifest, service worker)
 
     app.include_router(premium_product_router)
     app.include_router(player_metrics_router)
@@ -137,6 +138,7 @@ def install_security(app):
     app.include_router(match_stats_router)
     app.include_router(tracking_router)
     app.include_router(station_router)
+    app.include_router(pwa_router)
 
     # V12.2 invariant: the Executive Coach Brief is a first-class Ultimate
     # analysis endpoint. Keep a direct fallback because historical integration

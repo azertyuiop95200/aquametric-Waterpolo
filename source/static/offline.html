@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#07141d">
+  <title>AquaMetric · Hors connexion</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #07141d; color: #e6f1f5;
+      font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 1rem; padding: 2rem; box-sizing: border-box; text-align: center; }
+    h1 { font-size: 1.4rem; margin: 0; }
+    p { margin: 0; max-width: 28rem; color: #9fb7c2; }
+    button { margin-top: .5rem; padding: .7rem 1.4rem; border: 0; border-radius: .6rem; background: #0e7490;
+      color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="/static/icons/icon-192.png" alt="" width="96" height="96">
+    <h1>Pas de connexion</h1>
+    <p>AquaMetric n'arrive pas à joindre le serveur. Vérifiez la connexion internet (ou, en local, que le logiciel AquaMetric est lancé), puis réessayez.</p>
+    <button type="button" onclick="location.reload()">Réessayer</button>
+  </main>
+</body>
+</html>

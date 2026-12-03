@@ -61,6 +61,14 @@ if ! command -v tesseract >/dev/null 2>&1; then
   else echo "Facultatif : installez Tesseract OCR (brew install tesseract) pour lire les numéros de bonnet."; fi
 fi
 
+HAS_WINDOW=0
+if [ "$(uname)" = "Darwin" ]; then
+  step "Fenêtre AquaMetric (application dans sa propre fenêtre)"
+  if "$VPY" -m pip install "pywebview>=5.3,<7" --disable-pip-version-check -q && "$VPY" -c "import webview" >/dev/null 2>&1; then
+    HAS_WINDOW=1; echo "AquaMetric s'ouvrira dans sa propre fenêtre."
+  else echo "Fenêtre native indisponible : AquaMetric s'ouvrira dans Chrome / Edge (fenêtre sans onglets) ou le navigateur."; fi
+fi
+
 step "Vérification"
 (cd "$APP" && "$VPY" -c "import fastapi, sqlalchemy, cv2, numpy, uvicorn; print('Dépendances OK')")
 
@@ -68,7 +76,39 @@ if [ "$SHORTCUT" = 1 ]; then
   step "Lanceur « AquaMetric »"
   LAUNCHER_BODY="#!/usr/bin/env bash
 cd \"$APP\" && exec \"$VPY\" \"$APP/aquametric_local.py\""
-  if [ "$(uname)" = "Darwin" ]; then
+  if [ "$(uname)" = "Darwin" ] && [ "$HAS_WINDOW" = 1 ]; then
+    # Vraie application macOS : AquaMetric.app (dans Applications et sur le Bureau), sans Terminal.
+    BUNDLE="$HOME/Applications/AquaMetric.app"
+    rm -rf "$BUNDLE"; mkdir -p "$BUNDLE/Contents/MacOS" "$BUNDLE/Contents/Resources"
+    printf '#!/usr/bin/env bash\ncd "%s" && exec "%s" "%s/aquametric_local.py" >> "%s/aquametric.log" 2>&1\n' \
+      "$APP" "$VPY" "$APP" "$ROOT" > "$BUNDLE/Contents/MacOS/AquaMetric"
+    chmod +x "$BUNDLE/Contents/MacOS/AquaMetric"
+    cat > "$BUNDLE/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>AquaMetric</string>
+  <key>CFBundleDisplayName</key><string>AquaMetric</string>
+  <key>CFBundleIdentifier</key><string>fr.aquametric.local</string>
+  <key>CFBundleExecutable</key><string>AquaMetric</string>
+  <key>CFBundleIconFile</key><string>AquaMetric</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+</dict></plist>
+PLIST
+    ICON_SRC="$APP/static/icons/icon-1024.png"
+    if [ -f "$ICON_SRC" ] && command -v iconutil >/dev/null 2>&1; then
+      ICONSET="$(mktemp -d)/AquaMetric.iconset"; mkdir -p "$ICONSET"
+      for s in 16 32 128 256 512; do
+        sips -z "$s" "$s" "$ICON_SRC" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null 2>&1 || true
+        sips -z "$((s * 2))" "$((s * 2))" "$ICON_SRC" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null 2>&1 || true
+      done
+      iconutil -c icns "$ICONSET" -o "$BUNDLE/Contents/Resources/AquaMetric.icns" >/dev/null 2>&1 || true
+    fi
+    rm -f "$HOME/Applications/AquaMetric.command" "$HOME/Desktop/AquaMetric.command"
+    ln -sfn "$BUNDLE" "$HOME/Desktop/AquaMetric.app"
+  elif [ "$(uname)" = "Darwin" ]; then
     mkdir -p "$HOME/Applications"
     for target in "$HOME/Applications/AquaMetric.command" "$HOME/Desktop/AquaMetric.command"; do
       printf '%s\n' "$LAUNCHER_BODY" > "$target"; chmod +x "$target"
@@ -76,10 +116,10 @@ cd \"$APP\" && exec \"$VPY\" \"$APP/aquametric_local.py\""
   else
     mkdir -p "$HOME/.local/share/applications"
     printf '%s\n' "$LAUNCHER_BODY" > "$ROOT/aquametric.sh"; chmod +x "$ROOT/aquametric.sh"
-    printf '[Desktop Entry]\nType=Application\nName=AquaMetric\nExec="%s"\nTerminal=true\n' "$ROOT/aquametric.sh" \
+    printf '[Desktop Entry]\nType=Application\nName=AquaMetric\nExec="%s"\nIcon=%s\nTerminal=true\n' "$ROOT/aquametric.sh" "$APP/static/icons/icon-512.png" \
       > "$HOME/.local/share/applications/aquametric.desktop"
   fi
 fi
 
-printf '\nAquaMetric est installé. Ouvrez « AquaMetric » (Bureau ou dossier Applications) : le navigateur s'"'"'ouvre sur l'"'"'application.\n'
+printf '\nAquaMetric est installé. Ouvrez « AquaMetric » (Bureau ou dossier Applications) : l'"'"'application s'"'"'ouvre dans sa propre fenêtre.\n'
 echo "Données : $ROOT"
