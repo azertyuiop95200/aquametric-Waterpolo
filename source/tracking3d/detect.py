@@ -37,6 +37,45 @@ def color_mask(hsv, cr: ColorRange):
     return m
 
 
+class ColorSegmenter:
+    """Toutes les couleurs (bonnets A et B, gardiennes, ballon) en une passe (R29).
+
+    Chaque plage HSV est un pavé [hmin,hmax]×[smin,smax]×[vmin,vmax] : elle est séparable. On donne un bit à
+    chaque plage et trois tables (une par canal) disent, pour chaque valeur, quels pavés la contiennent ; le
+    ET des trois tables donne en une fois l'appartenance à toutes les plages. Résultat identique à
+    cv2.inRange plage par plage, environ 3 fois plus rapide (8 plages = 8 passes d'inRange -> 3 LUT)."""
+
+    def __init__(self, colors: dict):
+        self.names = list(colors)
+        ranges = [(name, r) for name in self.names for r in colors[name].ranges]
+        self.groups = []                     # par paquets de 8 plages (un octet)
+        for g0 in range(0, len(ranges), 8):
+            chunk = ranges[g0:g0 + 8]
+            luts = [np.zeros(256, np.uint8) for _ in range(3)]
+            bits = {name: 0 for name in self.names}
+            for b, (name, r) in enumerate(chunk):
+                for c in range(3):
+                    lo, hi = int(r[c]), int(r[c + 3])
+                    luts[c][max(0, lo):min(255, hi) + 1] |= np.uint8(1 << b)
+                bits[name] |= 1 << b
+            self.groups.append((luts, bits))
+
+    def masks(self, hsv) -> dict:
+        h, s, v = cv2.split(hsv)
+        out = {name: None for name in self.names}
+        for luts, bits in self.groups:
+            m = cv2.bitwise_and(cv2.bitwise_and(cv2.LUT(h, luts[0]), cv2.LUT(s, luts[1])), cv2.LUT(v, luts[2]))
+            for name, b in bits.items():
+                if not b:
+                    continue
+                mk = cv2.compare(cv2.bitwise_and(m, np.full_like(m, b)) if b != 0xFF else m, 0, cv2.CMP_GT)
+                out[name] = mk if out[name] is None else cv2.bitwise_or(out[name], mk)
+        for name in self.names:
+            if out[name] is None:
+                out[name] = np.zeros(hsv.shape[:2], np.uint8)
+        return out
+
+
 def _front_projection(cam: Camera, X):
     """Projection des points 3D et indicateur « devant la caméra et projection finie ». Avec une caméra qui
     zoome ou pivote, un but peut être hors champ ou derrière : sa projection n'a alors pas de sens."""
@@ -230,9 +269,14 @@ class Detector:
             cap_mask, water, volume = cap_mask[y0:y1, x0:x1], water[y0:y1, x0:x1], volume[y0:y1, x0:x1]
         hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
         dets = []
-        mA = color_mask(hsv, cfg.team_a.cap) & cap_mask
-        mB = color_mask(hsv, cfg.team_b.cap) & cap_mask
-        mG = color_mask(hsv, cfg.goalkeeper_cap) & water
+        seg = getattr(self, "_segmenter", None)
+        if seg is None:
+            seg = self._segmenter = ColorSegmenter({"A": cfg.team_a.cap, "B": cfg.team_b.cap,
+                                                    "GK": cfg.goalkeeper_cap, "ball": cfg.ball})
+        cm = seg.masks(hsv)
+        mA = cm["A"] & cap_mask
+        mB = cm["B"] & cap_mask
+        mG = cm["GK"] & water
         dA = self._blobs(mA, "A", cfg.cap_height_m, cfg.cap_radius_m, 12, x0, y0)
         dB = self._blobs(mB, "B", cfg.cap_height_m, cfg.cap_radius_m, 12, x0, y0)
         dets += suppress_cap_numbers(dA, dB) + suppress_cap_numbers(dB, dA)
@@ -242,7 +286,7 @@ class Detector:
             # Fusion : le réseau retrouve des joueuses dont le bonnet est mal segmenté (reflets, contre-jour) ;
             # la couleur garde celles que le réseau rate (têtes seules hors de l'eau). Doublons fusionnés.
             dets = merge_detections(dets, self._detect_yolo(full, hsv))
-        mBall = color_mask(hsv, cfg.ball) & volume
+        mBall = cm["ball"] & volume
         balls = self._blobs(mBall, "ball", cfg.hand_height_m, cfg.ball_radius_m, 8, x0, y0)
         return dets, balls
 

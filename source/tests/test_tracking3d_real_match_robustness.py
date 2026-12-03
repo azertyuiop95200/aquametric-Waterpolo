@@ -36,3 +36,19 @@ def test_degenerate_homography_keeps_previous_rotation():
     pts = rng.uniform([0, 0], [640, 360], (30, 2))
     R = _rotation_from_matches(pts, pts + [5.0, 0.0], K)        # léger panoramique
     assert R is not None and np.allclose(R @ R.T, np.eye(3), atol=1e-6)
+
+
+def test_one_pass_color_segmentation_matches_inrange():
+    import cv2
+    from tracking3d.config import ColorRange
+    from tracking3d.detect import ColorSegmenter, color_mask
+    from tracking3d.colors import BALL_COLORS, CAP_COLORS
+    rng = np.random.default_rng(3)
+    hsv = np.dstack([rng.integers(0, 180, (120, 160)), rng.integers(0, 256, (120, 160)),
+                     rng.integers(0, 256, (120, 160))]).astype(np.uint8)
+    cols = {k: ColorRange(v) for k, v in CAP_COLORS.items()}
+    cols.update({"rose": ColorRange(BALL_COLORS["rose"]), "gk": Config().goalkeeper_cap})
+    masks = ColorSegmenter(cols).masks(hsv)          # 12 plages : deux paquets de 8 bits
+    for k, cr in cols.items():
+        assert np.array_equal(masks[k] > 0, color_mask(hsv, cr) > 0), k
+    assert cv2.countNonZero(masks["blanc"]) > 0
