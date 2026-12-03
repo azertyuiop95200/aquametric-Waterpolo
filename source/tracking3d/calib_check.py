@@ -146,7 +146,7 @@ def refine_frame(cam: Camera, fr: _Frame, L, W, scale, m=(0.0, 0.0, 0.0, 0.0), m
 
     def res(x):
         r = _residuals(_camera(x[:3], x[3], C, cam.image_size), fr, pts, scale)
-        return np.r_[r, 30 * (x[:3] - x0[:3])]          # rester proche du départ (pas de saut aberrant)
+        return np.r_[r, 30 * (x[:3] - x0[:3]), 30 * (x[3] - x0[3])]          # rester proche du départ (pas de saut aberrant)
 
     sol = least_squares(res, x0, loss="soft_l1", f_scale=3.0, max_nfev=max_nfev, diff_step=1e-4)
     return _camera(sol.x[:3], sol.x[3], C, cam.image_size)
@@ -254,7 +254,7 @@ class CorrectedTrack:
         if len(self.kt) == 0:
             return True
         return (float(np.interp(t, self.kt, self.ious)) >= IOU_MIN
-                and float(np.interp(t, self.kt, self.errs)) <= EDGE_MAX)
+                and float(np.interp(t, self.kt, self.errs)) <= float(self.check.get("seuil_px", EDGE_MAX)))
 
     def to_dict(self):
         return {"correction_eau": {"times": self.kt.tolist(), "rotvecs": self.rotvecs.tolist(),
@@ -312,7 +312,13 @@ def correct_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=
         m = refine_margins([c for c, k in zip(base, keep) if k], [f for f, k in zip(frames, keep) if k], L, W, scale, m)
         e0 = np.array([edge_error(c, f, L, W, scale, m) for c, f in zip(base, frames)])
     iou0 = np.array([iou(c, f, L, W, scale, m) for c, f in zip(base, frames)])
-    good = (e0 <= EDGE_OK) & (iou0 >= IOU_OK)
+    # seuils relatifs au fichier : la plupart des instants sont justes, et l'écart « normal » dépend de la
+    # netteté du bord de l'eau (reflets, compression, version d'OpenCV). Seuls les instants nettement hors
+    # norme sont touchés : une calibration juste n'est jamais modifiée.
+    ref = float(np.median(e0))
+    e_bad = max(EDGE_MAX, 2.5 * ref)
+    e_ok = max(EDGE_OK, 1.5 * ref)
+    good = (e0 <= e_bad) & (iou0 >= IOU_MIN)
     # 2) centre optique commun = celui des instants fiables (caméra sur trépied)
     C = np.median([c.center for c, g in zip(base, good) if g], axis=0) if good.any() else \
         np.median([c.center for c in base], axis=0)
@@ -325,7 +331,7 @@ def correct_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=
         if not good[i]:
             c = refine_frame(Camera(b.K, b.R, -b.R @ C, b.image_size), f, L, W, scale, m, max_nfev=60)
             e1 = edge_error(c, f, L, W, scale, m)
-            if e1 < 0.7 * e0[i] and e1 < e0[i] - 1.0:
+            if e1 <= e_ok and e1 < 0.6 * e0[i]:
                 rotvecs.append(Rot.from_matrix(c.R @ b.R.T).as_rotvec())
                 logfs.append(float(np.log(c.K[0, 0] / b.K[0, 0])))
                 ious.append(float(iou(c, f, L, W, scale, m)))
@@ -338,8 +344,8 @@ def correct_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=
             progress(45 + int(50 * i / max(1, len(base))), f"Contrôle de la calibration : correction {i}/{len(base)}")
     ious = np.array(ious)
     errs = np.array(errs)
-    ok_after = (errs <= EDGE_OK) & (ious >= IOU_OK)
-    bad_after = (errs > EDGE_MAX) | (ious < IOU_MIN)
+    ok_after = (errs <= e_ok) & (ious >= IOU_OK)
+    bad_after = (errs > e_bad) | (ious < IOU_MIN)
     quality = {"controle": "plan d'eau", "images": len(ts), "corrigees": n_fixed,
                "ecart_bord_avant_px": round(float(np.median(e0)), 1),
                "ecart_bord_apres_px": round(float(np.median(errs)), 1),
@@ -347,7 +353,8 @@ def correct_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=
                "iou_apres_median": round(float(np.median(ious)), 3),
                "fiable_pct": round(100 * float(ok_after.mean()), 1),
                "non_mesurable_pct": round(100 * float(bad_after.mean()), 1),
-               "camera_m": [round(float(v), 1) for v in C], "marges_eau_m": [round(v, 2) for v in m]}
+               "camera_m": [round(float(v), 1) for v in C], "marges_eau_m": [round(v, 2) for v in m],
+               "seuil_px": round(e_bad, 1)}
     quality = {k: v for k, v in quality.items()}
     log(f"contrôle calibration : écart au bord de l'eau {quality['ecart_bord_avant_px']} -> "
         f"{quality['ecart_bord_apres_px']} px, {n_fixed} image(s) corrigée(s), fiable {quality['fiable_pct']} %, "
