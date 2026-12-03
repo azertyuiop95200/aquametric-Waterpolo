@@ -37,19 +37,41 @@ def color_mask(hsv, cr: ColorRange):
     return m
 
 
+def _safe_pixels(cam: Camera, X, keep_behind=False):
+    """Projection robuste quand la caméra tourne : points derrière la caméra retirés, pixels bornés
+    (évite les polygones NaN / géants qui font planter OpenCV sur une caméra mobile)."""
+    X = np.asarray(X, float).reshape(-1, 3)
+    depth = (X @ cam.R.T + cam.t)[:, 2]
+    ok = np.isfinite(depth) & (depth > 0.1)
+    if not ok.any():
+        return np.zeros((0, 2), np.int32)
+    P = cam.project(X[ok])
+    w, h = cam.image_size
+    lim = 4 * max(w, h)
+    P = P[np.all(np.isfinite(P), axis=1)]
+    return np.clip(P, -lim, lim).astype(np.int32)
+
+
+def _edges(corners, n=24):
+    c = np.asarray(corners, float)
+    return np.concatenate([np.linspace(c[i], c[(i + 1) % len(c)], n, endpoint=False) for i in range(len(c))])
+
+
 def field_masks(cam: Camera, cfg: Config):
     """Masque du plan d'eau (+1 m de marge) et masque 'volume' (jusqu'à 5 m de haut) pour le ballon."""
     w, h = cam.image_size
     L, W = cfg.pool.length, cfg.pool.width
     m = 1.0
     ground = np.array([[-m, -m, 0], [L + m, -m, 0], [L + m, W + m, 0], [-m, W + m, 0]])
-    poly = cam.project(ground).astype(np.int32)
     water = np.zeros((h, w), np.uint8)
-    cv2.fillPoly(water, [poly], 255)
-    box = np.concatenate([ground, ground + [0, 0, 5.0]])
-    hull = cv2.convexHull(cam.project(box).astype(np.int32))
     vol = np.zeros((h, w), np.uint8)
-    cv2.fillPoly(vol, [hull], 255)
+    pts = _safe_pixels(cam, _edges(ground))
+    if len(pts) >= 3:
+        cv2.fillPoly(water, [cv2.convexHull(pts)], 255)
+    box = np.concatenate([_edges(ground), _edges(ground + [0, 0, 5.0])])
+    pts = _safe_pixels(cam, box)
+    if len(pts) >= 3:
+        cv2.fillPoly(vol, [cv2.convexHull(pts)], 255)
     return water, vol
 
 
@@ -60,9 +82,12 @@ def goal_mask(cam: Camera, cfg: Config, margin_m=0.25):
     m = np.zeros((h, w), np.uint8)
     for gx in (0.0, L):
         frame = [[gx, W / 2 - gw / 2, 0], [gx, W / 2 - gw / 2, gh], [gx, W / 2 + gw / 2, gh], [gx, W / 2 + gw / 2, 0]]
-        P = cam.project(np.array(frame, float))
-        r = max(3, int(cam.apparent_radius_px(np.array(frame[1], float), margin_m)))
-        cv2.polylines(m, [P.astype(np.int32)], False, 255, 2 * r)
+        P = _safe_pixels(cam, frame)
+        if len(P) < 2:
+            continue                       # but hors champ / derrière la caméra
+        r = cam.apparent_radius_px(np.array(frame[1], float), margin_m)
+        r = int(np.clip(r if np.isfinite(r) else 3, 3, 100))
+        cv2.polylines(m, [P], False, 255, 2 * r)
     return m
 
 

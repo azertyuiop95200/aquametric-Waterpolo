@@ -190,3 +190,20 @@ def test_goalkeeper_zone_and_cap_numbers():
     number = [Detection("A", 101.0, 99.0, 3.0, 1.0, X), Detection("A", 200.0, 100.0, 8.0, 1.0, X)]
     assert len(suppress_cap_numbers(number, dark)) == 1                  # le numéro blanc disparaît
     assert len(suppress_cap_numbers(dark, number)) == 1                  # le bonnet foncé reste
+
+
+def test_masks_survive_camera_facing_away():
+    import numpy as np
+    from tracking3d.camera import Camera
+    from tracking3d.config import Config
+    from tracking3d.detect import field_masks, goal_mask
+    cfg = Config()
+    K = np.array([[1000.0, 0, 640], [0, 1000.0, 360], [0, 0, 1]])
+    for yaw in (0.0, 1.2, 3.1):           # bassin de face, en bord d'image, puis dans le dos
+        c, s_ = np.cos(yaw), np.sin(yaw)
+        R = np.array([[c, 0, -s_], [0, 1, 0], [s_, 0, c]]) @ np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0.0]])
+        C = np.array([12.5, -9.0, 4.5])
+        cam = Camera(K=K, R=R, t=-R @ C, image_size=(1280, 720))
+        water, vol = field_masks(cam, cfg)
+        g = goal_mask(cam, cfg)
+        assert water.shape == (720, 1280) and g.shape == (720, 1280)
