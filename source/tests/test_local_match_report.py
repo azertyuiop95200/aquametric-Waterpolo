@@ -52,13 +52,20 @@ def test_consolidate_sums_quarters_and_never_merges_unnumbered_tracks():
 def test_autocolors_finds_synthetic_caps_and_ball(tmp_path):
     from tests.test_tracking3d_v1 import _synth
     from tracking3d.autocolors import choose, infer_colors
+    from tracking3d.colors import BALL_COLORS, CAP_COLORS
     out = _synth(tmp_path, seconds=4)
-    r = infer_colors(out / "video.mp4", CAP, BALL)
+    r = infer_colors(out / "video.mp4", CAP_COLORS, BALL_COLORS)      # plages réellement utilisées
     assert {r["team_a_color"], r["team_b_color"]} == {"blanc", "bleu"}
     assert r["ball_color"] == "jaune" and r["confidence"] in ("bonne", "moyenne")
     # deux bleus voisins ne sont jamais choisis ensemble ; bonnets jaunes -> ballon d'une autre couleur
     c = choose({"bleu": 50, "bleu_fonce": 45, "jaune": 30, "blanc": 0, "noir": 0, "vert": 0}, {"jaune": 40, "rose": 5})
     assert {c["team_a_color"], c["team_b_color"]} == {"bleu", "jaune"} and c["ball_color"] == "rose"
+    # « bleu foncé » (large : ombres, lignes du fond) cède la place au bleu s'il est assez présent…
+    c = choose({"bleu": 130, "bleu_fonce": 350, "blanc": 290, "jaune": 0, "noir": 0, "vert": 0}, {"jaune": 20, "rose": 0})
+    assert {c["team_a_color"], c["team_b_color"]} == {"blanc", "bleu"}
+    # … mais reste choisi pour de vrais bonnets marine, que la plage « bleu » ne voit presque pas
+    c = choose({"bleu": 40, "bleu_fonce": 350, "jaune": 300, "blanc": 0, "noir": 0, "vert": 0}, {"jaune": 0, "rose": 30})
+    assert {c["team_a_color"], c["team_b_color"]} == {"bleu_fonce", "jaune"} and c["ball_color"] == "rose"
 
 
 @pytest.fixture
