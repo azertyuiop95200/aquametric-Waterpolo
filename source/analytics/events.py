@@ -361,6 +361,9 @@ def compute(events, pool=None, team_names=None):
     # porte une situation autre que « jeu placé » (valeur par défaut d'une colonne vide) : sinon 0/0 serait faux (P1-41).
     S['situations_codees'] = (any(e['type'] == 'exclusion' for e in events)
                               or any(e['type'] in ('tir', 'possession') and e['situation'] != 'jeu_place' for e in events))
+    # Contre-attaques comptées sur les possessions « contre_attaque » : mesurées seulement si la situation est codée sur
+    # au moins une possession ; possessions toutes en « jeu placé » (colonne vide) = non mesuré, pas 0 (P1-45).
+    S['contre_attaques_codees'] = any(e['type'] == 'possession' and e['situation'] != 'jeu_place' for e in events)
     S['qualite'] = dict(evenements=len(events), tirs=len(shots),
                         tirs_localises=sum(e['x'] is not None for e in shots),
                         possessions_codees=sum(e['type'] == 'possession' for e in events),

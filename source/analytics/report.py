@@ -476,6 +476,16 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         return value if sit_known else '–'
     if not sit_known:
         rows = [('Supériorité % (non codé)', None, None, f) if l == 'Supériorité %' else (l, a, b, f) for l, a, b, f in rows]
+    # P1-45 : contre-attaques non mesurées quand aucune possession ne porte de situation (ancien snapshot : inchangé).
+    ca_known = S.get('contre_attaques_codees') is not False or S.get('types_codes') is None
+
+    def cnc(value):
+        return value if ca_known else '–'
+
+    def ca_ratio(X):
+        return '%s/%s' % (X['transitions']['contre_attaques_buts'], X['transitions']['contre_attaques'])
+    if not ca_known:
+        rows = [('Contre-attaques (non codé)', None, None, f) if l == 'Contre-attaques' else (l, a, b, f) for l, a, b, f in rows]
     if S.get('types_codes') is not None:
         needs = {'Possessions': {'possession'}, 'Exclusions obtenues': {'exclusion'}, 'Contre-attaques': {'possession'},
                  'Interceptions': {'interception'}, 'Pertes de balle': {'perte', 'possession'}, 'Contres': {'contre'},
@@ -563,7 +573,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + ''.join(f'<div class="tile"><div class="k">{E(X["nom"])} — possessions</div><div class="v">{X["possessions"]}</div></div>'
                           f'<div class="tile"><div class="k">{E(X["nom"])} — durée moyenne</div><div class="v">{f1(X["duree_possession_moy"]," s")}</div></div>'
                           f'<div class="tile"><div class="k">{E(X["nom"])} — tirs / possession</div><div class="v">{f1(X["tirs_par_possession"],"",2)}</div></div>'
-                          f'<div class="tile"><div class="k">{E(X["nom"])} — contre-attaques converties</div><div class="v">{X["transitions"]["contre_attaques_buts"]}/{X["transitions"]["contre_attaques"]}</div></div>'
+                          f'<div class="tile"><div class="k">{E(X["nom"])} — contre-attaques converties</div><div class="v">{cnc(ca_ratio(X))}</div></div>'
                           f'<div class="tile"><div class="k">{E(X["nom"])} — buts encaissés juste après une perte</div><div class="v">{X["transitions"]["buts_encaisses_apres_perte"]}/{X["transitions"]["possessions_adverses_apres_perte"]}</div></div>'
                           for X in (A, B)) + '</div><div class="grid2">'
                 + ''.join(f'<div><h3>{E(X["nom"])}</h3>{poss_table(X)}</div>' for X in (A, B)) + '</div>'
@@ -613,8 +623,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     ('Fautes ordinaires', nc(A['discipline']['fautes'], 'faute'), nc(B['discipline']['fautes'], 'faute')),
                     ('Relances de la gardienne réussies', nc(f"{A['discipline']['relances_reussies']}/{A['discipline']['relances']} ({p0(A['discipline']['pct_relances'])})", 'relance'),
                      nc(f"{B['discipline']['relances_reussies']}/{B['discipline']['relances']} ({p0(B['discipline']['pct_relances'])})", 'relance')),
-                    ('Buts encaissés en contre-attaque', nc(A['transitions']['buts_encaisses_contre_attaque'], 'possession'),
-                     nc(B['transitions']['buts_encaisses_contre_attaque'], 'possession'))))
+                    ('Buts encaissés en contre-attaque', cnc(nc(A['transitions']['buts_encaisses_contre_attaque'], 'possession')),
+                     cnc(nc(B['transitions']['buts_encaisses_contre_attaque'], 'possession')))))
                 + '</tbody></table><p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).</p>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link')) + player_fouls_table(S) + '</section>')
 
     pl = sorted(S['joueuses'].items(), key=lambda kv: (kv[0][0], -kv[1].get('buts', 0)))

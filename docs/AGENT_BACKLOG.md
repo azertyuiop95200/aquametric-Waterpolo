@@ -304,6 +304,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   exclusions étaient codées, alors que le rapport affichait les occasions de supériorité (P1-41) → même critère que
   `S['situations_codees']` (`advanced.coverage`, `test_analytics_situations_not_coded.py`).
 
+- [x] **P1-45** Contre-attaques (= possessions « contre_attaque ») affichées 0 / 0/0 quand les possessions sont codées sans
+  aucune situation (colonne vide = jeu placé) → « – » / vide : nouveau `S['contre_attaques_codees']` (`events.py`),
+  comparatif, tuile « contre-attaques converties », « Buts encaissés en contre-attaque », export CSV équipes
+  (`report.py`, `stats_export.py`, ancien snapshot sans la clé = ancien critère ; `test_analytics_counterattack_not_coded.py`).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :

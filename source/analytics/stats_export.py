@@ -34,7 +34,7 @@ TEAM_ROWS = [
     ('Buts en supériorité', 'sup_buts', {'situation'}), ('Supériorité %', 'sup_pct', {'situation'}),
     ('Infériorités (occasions)', 'inf_occasions', {'situation'}),
     ('Buts encaissés en infériorité', 'inf_buts_encaisses', {'situation'}),
-    ('Contre-attaques', 'contre_attaques', {'possession'}), ('Buts en contre-attaque', 'contre_attaques_buts', {'possession'}),
+    ('Contre-attaques', 'contre_attaques', {'contre_attaque'}), ('Buts en contre-attaque', 'contre_attaques_buts', {'contre_attaque'}),
     ('Sprints gagnés', 'sprints', {'sprint'}), ('Temps morts', 'temps_morts', {'temps_mort'}),
     ('Passes décisives', 'passes_decisives', {'tir'}),
 ]
@@ -55,6 +55,12 @@ def _measured(S, types):
         if 'situations_codees' in S:
             return bool(S['situations_codees'])
         types = {'exclusion', 'possession', 'tir'}
+    if 'contre_attaque' in types:
+        # Contre-attaques : mesurées si la situation est codée sur au moins une possession (P1-45) ; ancien snapshot sans
+        # la clé : ancien critère (possession codée).
+        if 'contre_attaques_codees' in S:
+            return bool(S['contre_attaques_codees'])
+        types = {'possession'}
     coded = S.get('types_codes')
     return coded is None or bool(set(types) & set(coded))
 
