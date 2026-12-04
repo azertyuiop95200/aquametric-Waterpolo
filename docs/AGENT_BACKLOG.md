@@ -1371,3 +1371,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, retirer la borne
   opentelemetry quand fastapi sera compatible, P3-1 (chaîne capture_turbo).
+
+### 2026-12-04 ~22:40–23:00 UTC (passage 35)
+- Faits : P1-89 (+/- mesuré à 0 pour toute joueuse entrée, au lieu de « – » quand aucun but pendant son temps de jeu),
+  P1-90 (moment du tir : tir adverse codé entre le début de la possession et le tir = « non rattaché »), P3-6 (Points
+  clés : plus de « jeu articulé autour de la #? » sans passeuse codée).
+- Tests : tests purs locaux 281 OK (+ `test_analytics_opponent_shot_and_plusminus.py`) ; CI v12-ci verte sur chaque
+  commit avant avance rapide de main (0 échec).
+- Lacunes / décisions : la même règle « tir adverse = perte » n'est PAS appliquée à la suite des temps morts, car
+  `test_after_timeouts_counts_first_shot_of_requesting_team` attend le contraire (décision humaine notée sous P1-90).
+  Entrée en double sans sortie : déjà signalée par le contrôle P1-43, temps de jeu inchangé.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 et P1-90 (décisions humaines), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, retirer
+  la borne opentelemetry quand fastapi sera compatible, P3-1 (chaîne capture_turbo).
