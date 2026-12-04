@@ -430,7 +430,7 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
     from analytics.app_bridge import coding_summary, score_check
     try:
         from services import analysis_product
-        snapshot = analysis_product.analysis_snapshot(db, match)
+        snapshot = analysis_product.cached_snapshot(db, match)
     except Exception:
         return ""
     ocr = ((snapshot or {}).get("diagnostics") or {}).get("latest_repeated_score")
@@ -640,8 +640,8 @@ def _scoreboard_readings(db: Session, match: Match) -> list[dict]:
         from video_action_routes import workflow_active
         if workflow_active(db, match.id):
             return []  # analyse en cours (ex. parties ajoutées) : les lectures connues sont celles de l'ancienne vidéo
-        from services.analysis_product import analysis_snapshot
-        return list(analysis_snapshot(db, match).get("automatic", {}).get("observations") or [])
+        from services.analysis_product import cached_snapshot
+        return list(cached_snapshot(db, match).get("automatic", {}).get("observations") or [])
     except Exception:
         return []
 
@@ -650,9 +650,9 @@ def _detected_period_bounds(db: Session, match: Match) -> list[tuple[float, floa
     """Fenêtres vidéo des périodes détectées par l'analyse (lecture du tableau), si complètes ; [] sinon."""
     try:
         from analysis_result_clean_v2 import _period_rows
-        from services.analysis_product import analysis_snapshot
+        from services.analysis_product import cached_snapshot
         from analytics.app_bridge import usable_period_bounds
-        return usable_period_bounds(_period_rows(analysis_snapshot(db, match)))
+        return usable_period_bounds(_period_rows(cached_snapshot(db, match)))
     except Exception:  # analyse absente ou incomplète : découpage par défaut, signalé dans le bandeau
         return []
 

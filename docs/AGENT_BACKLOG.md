@@ -784,7 +784,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Passage 24 : `analysis_input_routes_v2` réduit à `_category`/`_free_team` (seul import restant, par v3) — les routes
   masquées `create_flexible_url_analysis`/`create_flexible_uploaded_match`, `_save_upload`, `_scope_query` retirées
   (aucun import ni enregistrement, vérifié par grep + CI).
-- [ ] **P3-5** Performance : `/statistiques` calcule jusqu'à 4 fois `analysis_snapshot` par requête (`_detected_period_bounds`,
+- [x] **P3-5** (FAIT passage 30 : `analysis_product.cached_snapshot` — un instantané par session SQLAlchemy, ignoré si la
+  session a des changements non écrits, vidé sur flush/commit/rollback ; utilisé par les 4 lecteurs de `match_stats_routes`,
+  lecture seule. `test_stats_report_computes_the_analysis_snapshot_once_per_request`, `test_snapshot_cache_is_dropped_after_a_write`)
+  Performance : `/statistiques` calcule jusqu'à 4 fois `analysis_snapshot` par requête (`_detected_period_bounds`,
   `_scoreboard_readings`, `_scoreboard_check_html`, `_clock_check_html`), chacun refaisant rapport, tactique et actions.
   Piste : cache par session (`db.info`) vidé sur flush/commit/rollback et ignoré si `db.new/dirty/deleted` ; prudence :
   le snapshot contient des valeurs non JSON (export en `default=str`) et des appelants le modifient → copier ou ne

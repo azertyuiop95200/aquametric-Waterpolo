@@ -353,6 +353,34 @@ VISION_STALE_NOTE = ("Pré-analyse Vision faite sur une version antérieure de l
                      "parties) : durée, images et moments repérés ne couvrent pas la vidéo actuelle.")
 
 
+_SNAPSHOT_CACHE_KEY = "aquametric_snapshot_cache"
+
+
+def _drop_snapshot_cache(session, *_args):
+    session.info.pop(_SNAPSHOT_CACHE_KEY, None)
+
+
+def cached_snapshot(db, match):
+    """``analysis_snapshot`` calculé UNE fois par session de base (P3-5) pour les lecteurs d'une même requête
+    (rapport ``/statistiques`` : périodes, lectures du tableau, contrôle du score et du chrono).
+
+    Lecture seule : les appelants ne doivent pas modifier le résultat. Le cache est ignoré quand la session a des
+    changements non écrits et vidé à chaque flush/commit/rollback, donc jamais périmé après une écriture."""
+    info = getattr(db, "info", None)
+    if info is None or db.new or db.dirty or db.deleted:
+        return analysis_snapshot(db, match)
+    if not info.get("aquametric_snapshot_listeners"):
+        from sqlalchemy import event
+        for name in ("after_flush", "after_commit", "after_rollback", "after_soft_rollback"):
+            event.listen(db, name, _drop_snapshot_cache)
+        info["aquametric_snapshot_listeners"] = True
+    cache = info.setdefault(_SNAPSHOT_CACHE_KEY, {})
+    key = (match.id, analysis_snapshot)   # fonction incluse : un remplacement (tests) n'hérite pas du cache
+    if key not in cache:
+        cache[key] = analysis_snapshot(db, match)
+    return cache[key]
+
+
 def analysis_snapshot(db, match):
     vision = _latest(db, VisionAnalysis, match.id)
     auto = _latest(db, AutonomousAnalysis, match.id)

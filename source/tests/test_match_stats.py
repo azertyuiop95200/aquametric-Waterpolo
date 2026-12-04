@@ -651,3 +651,51 @@ def test_coding_page_gets_scoreboard_readings_for_live_clock(client, monkeypatch
     monkeypatch.setattr(match_stats_routes, "_scoreboard_readings", lambda db, match: obs)
     page = client.get("/matches/1/codage").text
     assert "const BOARD=[[100.0, 1, 420]];" in page and "function boardAt" in page
+
+
+def test_stats_report_computes_the_analysis_snapshot_once_per_request(client, monkeypatch):
+    # P3-5 : périodes, lectures du tableau, contrôle du score et du chrono lisent le même instantané d'analyse.
+    import services.analysis_product as product
+    real, calls = product.analysis_snapshot, []
+
+    def counting(db, match):
+        calls.append(match.id)
+        return real(db, match)
+    monkeypatch.setattr(product, "analysis_snapshot", counting)
+    csv_text = "periode,chrono,equipe,joueur,type,issue,video_s\n1,07:00,A,4,tir,but,30\n"
+    client.post("/matches/3/codage/import", files={"files": ("q1.csv", csv_text.encode(), "text/csv")},
+                data={"mode": "remplacer"}, follow_redirects=False)
+    calls.clear()
+    r = client.get("/matches/3/statistiques")
+    assert r.status_code == 200 and calls == [3]
+    calls.clear()
+    assert client.get("/matches/3/statistiques").status_code == 200 and calls == [3]   # nouvelle requête : recalculé
+
+
+def test_snapshot_cache_is_dropped_after_a_write(monkeypatch):
+    pytest.importorskip("sqlalchemy")
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+    from sqlalchemy.pool import StaticPool
+    import services.analysis_product as product
+    from db import Base
+    from models import Club, Match, Team, User
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    calls = []
+    monkeypatch.setattr(product, "analysis_snapshot", lambda db, m: calls.append(m.id) or {"n": len(calls)})
+    with Session(engine) as db:
+        db.add(User(id=1, email="a@example.com", password_hash="x"))
+        db.add(Club(id=1, owner_id=1, name="C"))
+        db.add(Team(id=1, owner_id=1, club_id=1, name="T"))
+        db.add(Match(id=1, owner_id=1, team_id=1, opponent="O"))
+        db.commit()
+        match = db.get(Match, 1)
+        assert product.cached_snapshot(db, match) == {"n": 1}
+        assert product.cached_snapshot(db, match) == {"n": 1}            # même session, rien écrit : réutilisé
+        match.opponent = "Autre"
+        assert product.cached_snapshot(db, match) == {"n": 2}            # changement non écrit : recalculé
+        db.commit()
+        assert product.cached_snapshot(db, match) == {"n": 3}            # après commit : recalculé
+        assert product.cached_snapshot(db, match) == {"n": 3}
+    engine.dispose()
