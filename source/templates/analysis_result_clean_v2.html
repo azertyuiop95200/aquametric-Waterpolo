@@ -79,7 +79,7 @@
       </li>
       <li class="step {{ 'todo' if match.video_path else 'locked' }}" id="stepTracking">
         <div class="step-head"><span class="step-num">3</span><div><b>Suivi vidéo : distances, cartes, 3D</b>
-          <small>{% if match.video_path %}Calibration automatique du bassin, puis suivi.{% else %}Nécessite le fichier vidéo (étape 1) — ou rattachez une analyse Tracking 3D / Gemini du lien YouTube (actions candidates).{% endif %}</small></div></div>
+          <small>{% if match.video_path %}Calibration automatique du bassin, puis suivi.{% else %}Nécessite le fichier vidéo (étape 1) — ou <a href="/tracking-3d?match_id={{match.id}}" id="trackingFromMatch">lancez une analyse Tracking 3D / Gemini du lien YouTube</a>, rattachée à ce match (actions candidates).{% endif %}</small></div></div>
         <div class="step-body"><div class="actions"><a class="btn secondary" id="trackingLink" href="/matches/{{match.id}}/suivi">Suivi vidéo (distances, cartes, 3D)</a></div></div>
       </li>
     </ol>

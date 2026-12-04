@@ -58,7 +58,11 @@ Les pistes sont <b>anonymes</b> (aucune identité de joueuse) : distances et vit
 <p class="sub">Rattachez une analyse <a href="/tracking-3d">Tracking 3D</a> de ce match (fichier suivi et/ou lien YouTube lu par
 Gemini) : ses observations tactiques (systèmes défensifs, situations d'attaque) et les actions détectées apparaissent dans le
 rapport statistique et l'export — mesures automatiques et <b>candidats à vérifier</b>, jamais comptés dans les statistiques codées.</p>
-{% if tactics_jobs %}<div class="row"><select name="job_id" aria-label="Analyse Tracking 3D"><option value="">— aucune —</option>
+<p class="sub" id="tactiqueLancer"><a href="/tracking-3d?match_id={{ match.id }}">Lancer une analyse Tracking 3D / Gemini pour ce match</a>
+(lien YouTube du match et noms des équipes repris ; rattachée automatiquement).</p>
+{% if tactics_pending %}<p class="sub" id="tactiqueEnCours">Analyse rattachée en cours : <a href="/tracking-3d/jobs/{{ tactics_pending.id }}">{{ tactics_pending.title or ('Tâche ' ~ tactics_pending.id) }}</a> — rien n'apparaît dans le rapport tant qu'elle n'a rien produit.</p>{% endif %}
+{% if tactics_jobs or tactics_pending %}<div class="row"><select name="job_id" aria-label="Analyse Tracking 3D"><option value="">— aucune —</option>
+{% if tactics_pending %}<option value="{{ tactics_pending.id }}" selected>{{ tactics_pending.title or ('Tâche ' ~ tactics_pending.id) }} (en cours)</option>{% endif %}
 {% for j in tactics_jobs %}<option value="{{ j.id }}"{% if j.id == tactics_job_id %} selected{% endif %}>{{ j.title or j.video_name or ('Tâche ' ~ j.id) }} ({{ j.created_at.strftime('%d/%m/%Y') if j.created_at else '' }})</option>{% endfor %}
 </select>
 <label>Décalage (s) <input name="offset_s" inputmode="decimal" style="width:7em" value="{{ '' if tactics_offset is none else tactics_offset }}" placeholder="vide" aria-describedby="tactiqueDecalage"></label>

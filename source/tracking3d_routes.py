@@ -257,10 +257,76 @@ def _clean_name(value, default):
     return value or default
 
 
+# ------------------------------------------------- rattachement à un match du site (P2-29)
+def _norm_name(value) -> str:
+    return " ".join(str(value or "").split())[:40].casefold()
+
+
+def _match_for_link(db: Session, user, match_id) -> "object | None":
+    """Match du compte auquel rattacher la nouvelle analyse ; None si non demandé ; 400/404 sinon (rien n'est créé)."""
+    raw = str(match_id or "").strip()
+    if not raw:
+        return None
+    try:
+        wanted = int(raw)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Match à rattacher invalide.") from None
+    from models import Match
+    match = db.get(Match, wanted) if user else None
+    if not match or match.owner_id != user.id:
+        raise HTTPException(status_code=404, detail="Match introuvable.")
+    return match
+
+
+def _match_names(db: Session, match) -> tuple[str, str]:
+    from match_stats_routes import _coding, _names
+    return _names(match, _coding(db, match.id))
+
+
+def _match_prefill(db: Session, match) -> dict:
+    """Valeurs proposées pour une analyse lancée depuis un match : équipes du match, lien YouTube du match."""
+    from services.video import youtube_video_id
+    a, b = _match_names(db, match)
+    url = match.video_url if youtube_video_id(match.video_url or "") else ""
+    return {"id": match.id, "label": f"{a} – {b}", "team_a": _clean_name(a, "Équipe A"),
+            "team_b": _clean_name(b, "Équipe B"), "youtube_url": url}
+
+
+def _link_job_to_match(db: Session, match, job) -> None:
+    """Rattache la tâche au match (remplace un rattachement précédent). Correspondance d'équipes seulement si le nom
+    de la 1re équipe de l'analyse est exactement celui d'une équipe du match ; décalage jamais deviné (vide)."""
+    from match_stats_models import MatchTacticsLink
+    from tracking_routes import _tactics_link
+    a, b = _match_names(db, match)
+    first = _norm_name(job.team_a_name)
+    team_a_is = "A" if first == _norm_name(a) else "B" if first == _norm_name(b) else None
+    link = _tactics_link(db, match.id)
+    if link is None:
+        link = MatchTacticsLink(match_id=match.id, owner_id=match.owner_id, job_id=job.id)
+        db.add(link)
+    link.job_id, link.offset_s, link.team_a_is = job.id, None, team_a_is
+    link.updated_at = datetime.now(timezone.utc)
+    db.commit()
+
+
+def _linked_match(db: Session, user, job):
+    """Match du compte auquel la tâche est rattachée (lien retour sur la page de la tâche) ; None sinon."""
+    try:
+        from match_stats_models import MatchTacticsLink
+        from models import Match
+        link = db.scalar(select(MatchTacticsLink).where(MatchTacticsLink.job_id == job.id,
+                                                        MatchTacticsLink.owner_id == user.id))
+        match = db.get(Match, link.match_id) if link else None
+        return match if match and match.owner_id == user.id else None
+    except Exception:  # noqa: BLE001 - table absente (application réduite) : pas de lien retour
+        return None
+
+
 # ------------------------------------------------------------------ pages
 @router.get("/tracking-3d", response_class=HTMLResponse)
-def tracking_home(request: Request, db: Session = Depends(get_db)):
+def tracking_home(request: Request, match_id: str = "", db: Session = Depends(get_db)):
     user = _optional_user(request, db)
+    for_match = _match_prefill(db, _match_for_link(db, user, match_id)) if (user and match_id) else None
     jobs = []
     if user:
         jobs = db.scalars(select(Tracking3DJob).where(Tracking3DJob.owner_id == user.id)
@@ -268,7 +334,7 @@ def tracking_home(request: Request, db: Session = Depends(get_db)):
     gem = _gemini_config()
     return _render(request, "tracking3d_index.html", user=user, jobs=jobs, max_mb=MAX_UPLOAD_MB,
                    max_segment=MAX_SEGMENT_S, gemini_ready=bool(gem.get("configured")),
-                   gemini_message=gem.get("message", ""), modes=MODES,
+                   gemini_message=gem.get("message", ""), modes=MODES, for_match=for_match,
                    local_app=os.getenv("AQUAMETRIC_LOCAL", "0") == "1")
 
 
@@ -289,13 +355,17 @@ def tracking_demo(request: Request, db: Session = Depends(get_db)):
 async def tracking_new(request: Request, mode: str = Form("tracking"), title: str = Form(""),
                        youtube_url: str = Form(""), yt_start: str = Form(""), yt_end: str = Form(""),
                        offset: str = Form(""), team_a_name: str = Form("Blancs"), team_b_name: str = Form("Bleus"),
-                       video: list[UploadFile] | None = File(None), db: Session = Depends(get_db)):
+                       video: list[UploadFile] | None = File(None), match_id: str = Form(""),
+                       db: Session = Depends(get_db)):
     user = _user(request, db)
     from tracking3d.youtube import YouTubeLinkError, normalize_youtube_url, parse_clock
     if mode not in MODES:
         raise HTTPException(status_code=400, detail="Chemin d'analyse inconnu.")
+    target_match = _match_for_link(db, user, match_id)          # P2-29 : vérifié avant toute création
     files = [f for f in (video or []) if f is not None and f.filename]
-    if mode == "tracking" and files and os.getenv("AQUAMETRIC_LOCAL", "0") == "1":
+    if target_match is not None and len(files) > 1:
+        raise HTTPException(status_code=400, detail="Une analyse rattachée à un match prend un seul fichier vidéo.")
+    if mode == "tracking" and files and os.getenv("AQUAMETRIC_LOCAL", "0") == "1" and target_match is None:
         # Logiciel local : un ou plusieurs fichiers (ex. les 4 quart-temps) -> analyses lancées automatiquement
         # l'une après l'autre, sans écran de réglages, puis un seul rapport du match.
         return await _new_match_from_uploads(request, db, user, files, title, team_a_name, team_b_name)
@@ -336,6 +406,8 @@ async def tracking_new(request: Request, mode: str = Form("tracking"), title: st
         job.status, job.message = "gemini_only", ""
     db.add(job)
     db.commit()
+    if target_match is not None:
+        _link_job_to_match(db, target_match, job)
     if mode in ("youtube", "both"):
         db.add(Tracking3DGeminiRun(job_id=job.id, status="queued", message="En file d'attente",
                                    model=_gemini_config().get("model", ""), updated_at=time.time()))
@@ -370,7 +442,8 @@ async def tracking_upload(request: Request, video: UploadFile = File(...), title
                           db: Session = Depends(get_db)):
     """Compatibilité : chemin « fichier · Tracking 3D » seul."""
     return await tracking_new(request, mode="tracking", title=title, youtube_url="", yt_start="", yt_end="",
-                              offset="", team_a_name="Blancs", team_b_name="Bleus", video=[video], db=db)
+                              offset="", team_a_name="Blancs", team_b_name="Bleus", video=[video], match_id="",
+                              db=db)
 
 
 @router.get("/tracking-3d/jobs/{job_id}/calibrate", response_class=HTMLResponse)
@@ -516,7 +589,7 @@ def tracking_result(job_id: int, request: Request, db: Session = Depends(get_db)
         files["actions_fusionnees.json"] = f"/tracking-3d/jobs/{job.id}/fusion.json"
     return _render(request, "tracking3d_result.html", user=user, job=job, demo=False, summary=summary,
                    fusion=fusion, gemini=gemini, has_tracking=job.mode != "youtube", has_gemini=run is not None,
-                   tracking_done=tracking_done,
+                   tracking_done=tracking_done, linked_match=_linked_match(db, user, job),
                    scene_url=base + "scene3d.json" if tracking_done and (out / "scene3d.json").exists() else None,
                    files=files,
                    heatmap_url=base + "cartes_chaleur.png" if tracking_done and (out / "cartes_chaleur.png").exists() else None,

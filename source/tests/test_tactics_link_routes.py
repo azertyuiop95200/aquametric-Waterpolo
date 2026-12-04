@@ -161,3 +161,53 @@ def test_linked_actions_placed_on_match_timeline_only_when_aligned(tmp_path, mon
     assert "(nom Tracking 3D)" not in client.get(f"/matches/{match_id}/analysis/result").text
     assert "(nom Tracking 3D)" not in client.get(f"/matches/{match_id}/statistiques").text
     assert '<option value="B" selected>' in client.get(f"/matches/{match_id}/suivi").text
+
+
+def test_tracking3d_launched_from_match_is_linked(tmp_path, monkeypatch):
+    """P2-29 : analyse Tracking 3D / Gemini lancée depuis un match → rattachée d'office, équipes reprises."""
+    import tracking3d_routes as t3d
+    monkeypatch.setattr(t3d, "UPLOAD_ROOT", tmp_path / "t3d")
+    monkeypatch.setattr(t3d, "_submit_gemini", lambda job_id: None)  # aucun appel réel au moteur
+    monkeypatch.setenv("AQUAMETRIC_VIDEO_ACTIONS", "1")
+    monkeypatch.setenv("GEMINI_API_KEY", "fixture-not-a-real-key")
+    client = _client()
+    match_id = _match(client)
+    with SessionLocal() as db:
+        match = db.get(Match, match_id)
+        team_name = match.team.name
+    # page de lancement : lien YouTube du match et noms des équipes repris, lien depuis /suivi et la page résultat
+    page = client.get(f"/tracking-3d?match_id={match_id}").text
+    assert 'id="t3dForMatch"' in page and f'name="match_id" value="{match_id}"' in page
+    assert 'value="https://www.youtube.com/watch?v=dQw4w9WgXcQ"' in page and f'value="{team_name}"' in page
+    assert f'/tracking-3d?match_id={match_id}' in client.get(f"/matches/{match_id}/suivi").text
+    assert f'/tracking-3d?match_id={match_id}' in client.get(f"/matches/{match_id}/analysis/result").text
+    # le match d'un autre compte : refusé, rien créé
+    other = _client()
+    with SessionLocal() as db:
+        before = db.query(t3d.Tracking3DJob).count()
+    assert other.get(f"/tracking-3d?match_id={match_id}").status_code == 404
+    r = other.post("/tracking-3d/new", data={"mode": "youtube", "youtube_url": "https://youtu.be/dQw4w9WgXcQ",
+                                             "yt_start": "0", "yt_end": "2:00", "match_id": str(match_id)})
+    assert r.status_code == 404
+    assert client.post("/tracking-3d/new", data={"mode": "youtube", "match_id": "abc"}).status_code == 400
+    with SessionLocal() as db:
+        assert db.query(t3d.Tracking3DJob).count() == before
+    # lancement depuis le match : tâche créée et rattachée, équipe A reconnue, décalage non deviné
+    r = client.post("/tracking-3d/new", data={"mode": "youtube", "title": "Match", "team_a_name": team_name,
+                                              "team_b_name": "Adv", "youtube_url": "https://youtu.be/dQw4w9WgXcQ",
+                                              "yt_start": "0", "yt_end": "2:00", "match_id": str(match_id)},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    job_id = int(r.headers["location"].rstrip("/").split("/")[-1])
+    from match_stats_models import MatchTacticsLink
+    with SessionLocal() as db:
+        link = db.query(MatchTacticsLink).filter_by(match_id=match_id).one()
+        assert (link.job_id, link.team_a_is, link.offset_s) == (job_id, "A", None)
+    # encore sans résultat : signalée en cours dans /suivi, gardée si l'on réenregistre le formulaire
+    suivi = client.get(f"/matches/{match_id}/suivi").text
+    assert 'id="tactiqueEnCours"' in suivi and f'<option value="{job_id}" selected>' in suivi
+    assert client.post(f"/matches/{match_id}/tactique/lier", data={"job_id": str(job_id), "team_a_is": "A"},
+                       follow_redirects=False).status_code == 303
+    assert 'id="t3dLinkedMatch"' in client.get(f"/tracking-3d/jobs/{job_id}").text
+    # rien d'inventé dans le rapport tant que l'analyse n'a rien produit
+    assert 'id="actionsAuto"' not in client.get(f"/matches/{match_id}/statistiques").text

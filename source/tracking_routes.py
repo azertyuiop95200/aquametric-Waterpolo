@@ -97,11 +97,13 @@ def tracking_page(match_id: int, request: Request, db: Session = Depends(get_db)
     row = _row(db, match.id)
     calibration = json.loads(row.calibration_json) if row and row.calibration_json else None
     link = _tactics_link(db, match.id)
+    tactics_jobs = _done_tactics_jobs(db, user.id)
     return templates.TemplateResponse(request, "match_tracking.html", {
         "request": request, "user": user, "match": match, "has_video": bool(video),
         "info": _video_info(video) if video else {}, "pool": pool,
         "tracking": row, "calibration": calibration, "app_name": "AquaMetric",
-        "tactics_jobs": _done_tactics_jobs(db, user.id), "tactics_job_id": link.job_id if link else None,
+        "tactics_jobs": tactics_jobs, "tactics_job_id": link.job_id if link else None,
+        "tactics_pending": _pending_linked_job(db, link, user.id, tactics_jobs),
         "tactics_offset": link.offset_s if link else None,
         "tactics_team_a_is": link.team_a_is if link else None,
         "match_team_names": _match_names(db, match),
@@ -399,6 +401,15 @@ def _done_tactics_jobs(db: Session, owner_id: int) -> list:
     return out
 
 
+def _pending_linked_job(db: Session, link, owner_id: int, done_jobs: list):
+    """Tâche rattachée au match (P2-29 : lancée depuis le match) qui n'a encore rien produit ; None sinon."""
+    t3d = _tracking3d() if link else None
+    if t3d is None or link.job_id in {j.id for j in done_jobs}:
+        return None
+    job = db.get(t3d.Tracking3DJob, link.job_id)
+    return job if job and job.owner_id == owner_id else None
+
+
 def _parts_with_starts(db: Session, match: Match) -> list[dict]:
     """Parties YouTube du match (≥ 2) avec leur début dans la chronologie (None = non calé) ; [] sinon."""
     if match.video_path:
@@ -478,7 +489,9 @@ def tactics_link(match_id: int, request: Request, job_id: str = Form(""), offset
         wanted = int(job_id)
     except ValueError:
         raise HTTPException(status_code=400, detail="Analyse Tracking 3D invalide.")
-    if wanted not in {j.id for j in _done_tactics_jobs(db, user.id)}:
+    keeps_pending = link is not None and wanted == link.job_id and _pending_linked_job(
+        db, link, user.id, []) is not None                     # P2-29 : garder une analyse rattachée encore en cours
+    if not keeps_pending and wanted not in {j.id for j in _done_tactics_jobs(db, user.id)}:
         raise HTTPException(status_code=404, detail="Analyse Tracking 3D introuvable ou sans analyse tactique terminée.")
     if link is None:
         link = MatchTacticsLink(match_id=match.id, owner_id=user.id, job_id=wanted)

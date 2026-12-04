@@ -22,20 +22,22 @@
 <section class="panel">
   <div class="section-head"><div><span class="eyebrow">NOUVELLE ANALYSE</span><h2>Choisir le chemin</h2></div></div>
   {% if not gemini_ready %}<p class="t3d-msg t3d-warn">Gemini n'est pas activé sur ce serveur : les chemins 1 et 3 sont indisponibles. {{ gemini_message }}</p>{% endif %}
+  {% if for_match %}<p class="t3d-msg" id="t3dForMatch">Analyse rattachée au match <a href="/matches/{{ for_match.id }}/analysis/result">{{ for_match.label }}</a> : dès qu'elle sera terminée, ses actions détectées (candidats à vérifier) et son analyse tactique apparaîtront dans le rapport de ce match. Elle remplace l'analyse Tracking 3D qui y était éventuellement rattachée.</p>{% endif %}
   <form class="t3d-new" method="post" action="/tracking-3d/new" enctype="multipart/form-data" id="t3d-new">
+    {% if for_match %}<input type="hidden" name="match_id" value="{{ for_match.id }}">{% endif %}
     <fieldset class="t3d-modes">
       <legend>Source</legend>
-      <label class="t3d-mode"><input type="radio" name="mode" value="youtube" {% if not gemini_ready %}disabled{% endif %}><span><b>Lien YouTube</b><small>Gemini · actions</small></span></label>
-      <label class="t3d-mode"><input type="radio" name="mode" value="tracking" checked><span><b>Fichier vidéo</b><small>Tracking 3D · mesures</small></span></label>
+      <label class="t3d-mode"><input type="radio" name="mode" value="youtube" {% if not gemini_ready %}disabled{% elif for_match and for_match.youtube_url %}checked{% endif %}><span><b>Lien YouTube</b><small>Gemini · actions</small></span></label>
+      <label class="t3d-mode"><input type="radio" name="mode" value="tracking"{% if not (for_match and for_match.youtube_url and gemini_ready) %} checked{% endif %}><span><b>Fichier vidéo</b><small>Tracking 3D · mesures</small></span></label>
       <label class="t3d-mode"><input type="radio" name="mode" value="both" {% if not gemini_ready %}disabled{% endif %}><span><b>Les deux</b><small>fusion sans doublon</small></span></label>
     </fieldset>
-    <label>Titre <input name="title" maxlength="200" placeholder="Granville – Lille, 1er quart-temps"></label>
+    <label>Titre <input name="title" maxlength="200" placeholder="Granville – Lille, 1er quart-temps"{% if for_match %} value="{{ for_match.label }}"{% endif %}></label>
     <div class="t3d-row">
-      <label>Équipe A (suivie) <input name="team_a_name" maxlength="40" value="Blancs" required></label>
-      <label>Équipe B (adversaire) <input name="team_b_name" maxlength="40" value="Bleus" required></label>
+      <label>Équipe A (suivie) <input name="team_a_name" maxlength="40" value="{{ for_match.team_a if for_match else 'Blancs' }}" required></label>
+      <label>Équipe B (adversaire) <input name="team_b_name" maxlength="40" value="{{ for_match.team_b if for_match else 'Bleus' }}" required></label>
     </div>
     <div class="t3d-yt" data-for="youtube both">
-      <label>Lien YouTube (vidéo publique) <input name="youtube_url" inputmode="url" placeholder="https://www.youtube.com/watch?v=…"></label>
+      <label>Lien YouTube (vidéo publique) <input name="youtube_url" inputmode="url" placeholder="https://www.youtube.com/watch?v=…"{% if for_match and for_match.youtube_url %} value="{{ for_match.youtube_url }}"{% endif %}></label>
       <div class="t3d-row">
         <label>Début de l'analyse <input name="yt_start" placeholder="0:00" pattern="[0-9:.,]*"></label>
         <label>Fin de l'analyse <input name="yt_end" placeholder="1:05:00" pattern="[0-9:.,]*"></label>
