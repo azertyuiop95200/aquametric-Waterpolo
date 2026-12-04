@@ -357,6 +357,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-31** Page d'une tâche Tracking 3D : rattachement à un match du compte (`#t3dLinkMatch`,
   `POST /tracking-3d/jobs/{id}/match`, même tâche en cours), match d'un autre compte = 404.
 
+- [x] **P2-32** Logiciel local : plusieurs fichiers vidéo lancés depuis un match du site (`/tracking-3d?match_id=`) — avant
+  400 — créent le match local (chaîne des fichiers) ET le rattachent au match : colonne `match_tactics_links.local_match_id`
+  (ajoutée aux bases existantes par `_ensure_tactics_offset_column`), `tracking_routes._local_match/_local_match_tactics`
+  (tactique de la chaîne `local_start_routes.chain_dir`, actions de `evenements.csv` au temps de jeu filmé cumulé, lien
+  vers `/analyser/match/{id}`) ; chaîne absente = rien affiché ; `#tactiqueMatchLocal` dans `/suivi` ; choisir une autre
+  tâche remplace le match local. En ligne : toujours un seul fichier (400). Décalage jamais deviné.
+- [x] **P2-33** Rapport statistique : déroulé du score (`events.score_flow`, `#derouleScore` dans `#score`) — changements
+  d'équipe en tête, égalisations, plus grand écart par équipe, temps de jeu en tête/à égalité sur les bornes réglées
+  (non mesuré si bornes inconnues), buts dans la dernière minute de chaque période ; séance de tirs au but exclue.
+- [x] **P2-34** Rapport statistique : suite des temps morts (`events.after_timeouts`, `#apresTempsMort` dans `#situations`) —
+  1er tir de l'équipe demandeuse dans les 35 s de la même période (tir / but) ; aucun temps mort codé = section absente.
+
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection
@@ -616,3 +628,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~96 % · YouTube ~96 % (lien YouTube du match → Gemini en un clic,
   candidats revus pendant le codage sur le lecteur YouTube).
 - Prochaines priorités : P1-31 (décision humaine), rattachement d'une analyse locale multi-fichiers à un match du site, P3.
+
+### 2026-12-04 ~03:40–04:20 UTC (passage 16)
+- Faits : P2-32 (logiciel local : match en plusieurs fichiers rattaché en entier à un match du site — lacune du passage 15),
+  P2-33 (déroulé du score + buts de la dernière minute), P2-34 (suite des temps morts).
+- Tests : tests purs locaux 108 OK (+ `test_analytics_score_flow.py`) ; test de route ajouté dans
+  `test_tactics_link_routes.py` ; CI v12-ci verte sur chaque branche avant avance rapide de main.
+- Lacunes découvertes : aucune bloquante. Restent P1-31 (décision humaine sur le test mobile), P0-14 (b–d) et P0-10 (e)
+  (vraies vidéos 1080p nécessaires), P3-1/2/3 (nettoyage risqué : routes masquées encore importées).
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 (décision humaine), P3 derrière tests de non-régression (retirer l'enregistrement masqué
+  `POST /matches` de `priority_analysis_routes` après preuve que `install_security` passe toujours avant).
