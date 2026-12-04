@@ -22,6 +22,7 @@ MAX_KMH = {"passe": 90.0, "tir": 110.0, "perte/interception": 110.0}
 MAX_SWIM_MS = 2.5          # vitesse de nage maximale plausible (grille de contrôle)
 MIN_POSSESSION_S = 60.0    # en dessous, la possession n'est pas mesurée de façon exploitable
 MIN_PRESENCE_S = 60.0      # joueuses suivies moins d'une minute : non présentées
+MIN_TRACK_S = 10.0         # pistes plus courtes : fragments, hors totaux d'équipe
 
 
 def event_ok(e: dict) -> bool:
@@ -135,6 +136,8 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                                  "vitesse_kmh": e.get("vitesse_kmh") or ""})
         for p in r.get("joueuses") or []:
             tn = p.get("equipe")
+            if _f(p.get("temps_presence_s")) < MIN_TRACK_S:
+                continue            # fragment de quelques secondes (reflet, piste interrompue) : ignoré
             row["pistes"] += 1
             if tn in teams:
                 teams[tn]["pistes"] += 1

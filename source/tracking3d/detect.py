@@ -208,8 +208,9 @@ class Detector:
         return int(perm.sum()) if len(frames) else 0
 
     # ----------------------------------------------------------------------------
-    def _blobs(self, mask, cls, z, radius_m, max_n, x0=0, y0=0):
+    def _blobs(self, mask, cls, z, radius_m, max_n, x0=0, y0=0, hsv=None, white=False):
         cfg = self.cfg
+        hx0, hy0 = x0, y0                       # origine de « hsv » (cadre de détection)
         # R28 : ne travailler que sur le cadre englobant les pixels de la couleur (souvent une petite partie de
         # l'image) ; résultat identique, beaucoup moins de pixels à traiter.
         if not cv2.countNonZero(mask):
@@ -254,6 +255,18 @@ class Detector:
                 ok = lo < ratio < hi
             if not ok or aspect < 0.35 or fill < 0.35:
                 continue
+            if white:
+                # R33 : bonnets blancs contre reflets et écume (vus sur le match réel) : un bonnet est un disque
+                # plein, mat, de la taille attendue ; un reflet est irrégulier, petit et saturé de lumière
+                if aspect < 0.5 or fill < 0.5 or ratio < 0.6:
+                    continue
+                if hsv is not None:
+                    comp = lab[stats[i, cv2.CC_STAT_TOP]:stats[i, cv2.CC_STAT_TOP] + bh,
+                               stats[i, cv2.CC_STAT_LEFT]:stats[i, cv2.CC_STAT_LEFT] + bw] == i
+                    oy, ox = y0 - hy0 + stats[i, cv2.CC_STAT_TOP], x0 - hx0 + stats[i, cv2.CC_STAT_LEFT]
+                    vv = hsv[oy:oy + bh, ox:ox + bw, 2]
+                    if vv.shape == comp.shape and comp.any() and (vv[comp] >= 250).mean() > 0.8:
+                        continue
             score = aspect * min(fill / 0.785, 1.0) * np.exp(-abs(np.log(ratio)))
             out.append(Detection(cls, float(u), float(v), float(r_obs), float(score), X))
         out.sort(key=lambda d: -d.score)
@@ -284,8 +297,9 @@ class Detector:
         mA = cm["A"] & cap_mask
         mB = cm["B"] & cap_mask
         mG = cm["GK"] & water
-        dA = self._blobs(mA, "A", cfg.cap_height_m, cfg.cap_radius_m, 12, x0, y0)
-        dB = self._blobs(mB, "B", cfg.cap_height_m, cfg.cap_radius_m, 12, x0, y0)
+        dA = self._blobs(mA, "A", cfg.cap_height_m, cfg.cap_radius_m, 12, x0, y0, hsv=hsv, white=_is_white(cfg.team_a.cap.ranges))
+        dB = self._blobs(mB, "B", cfg.cap_height_m, cfg.cap_radius_m, 12, x0, y0, hsv=hsv, white=_is_white(cfg.team_b.cap.ranges))
+        dA, dB = same_team_nms(dA), same_team_nms(dB)
         dets += suppress_cap_numbers(dA, dB) + suppress_cap_numbers(dB, dA)
         dets += [d for d in self._blobs(mG, "GK", cfg.cap_height_m, cfg.cap_radius_m, 6, x0, y0)
                  if in_goalkeeper_zone(d.X, cfg.pool)][:4]
@@ -328,6 +342,24 @@ class Detector:
             X = self.cam.backproject_to_height([u, v], cfg.cap_height_m)
             out.append(Detection(cls, u, v, (x2 - x1) / 4, 1.0, X))
         return out
+
+
+def _is_white(ranges) -> bool:
+    """Couleur peu saturée (blanc, gris) : sujette aux reflets de l'eau."""
+    try:
+        return bool(ranges) and all(float(r[4]) <= 80 for r in ranges)
+    except (TypeError, IndexError, ValueError):
+        return False
+
+
+def same_team_nms(dets, factor=1.6):
+    """Deux détections d'une même équipe collées (bonnet + épaule, bonnet coupé par un chiffre) : une seule
+    joueuse. On garde la mieux notée."""
+    keep = []
+    for d in sorted(dets, key=lambda d: -d.score):
+        if all(np.hypot(d.u - k.u, d.v - k.v) > factor * max(d.r_px, k.r_px, 3.0) for k in keep):
+            keep.append(d)
+    return keep
 
 
 def suppress_cap_numbers(dets, other, factor=1.3):
