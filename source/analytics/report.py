@@ -567,7 +567,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     ('Fautes ordinaires', nc(A['discipline']['fautes'], 'faute'), nc(B['discipline']['fautes'], 'faute')),
                     ('Relances de la gardienne réussies', nc(f"{A['discipline']['relances_reussies']}/{A['discipline']['relances']} ({p0(A['discipline']['pct_relances'])})", 'relance'),
                      nc(f"{B['discipline']['relances_reussies']}/{B['discipline']['relances']} ({p0(B['discipline']['pct_relances'])})", 'relance')),
-                    ('Buts encaissés en contre-attaque', A['transitions']['buts_encaisses_contre_attaque'], B['transitions']['buts_encaisses_contre_attaque'])))
+                    ('Buts encaissés en contre-attaque', nc(A['transitions']['buts_encaisses_contre_attaque'], 'possession'),
+                     nc(B['transitions']['buts_encaisses_contre_attaque'], 'possession'))))
                 + '</tbody></table><p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).</p>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link')) + player_fouls_table(S) + '</section>')
 
     pl = sorted(S['joueuses'].items(), key=lambda kv: (kv[0][0], -kv[1].get('buts', 0)))

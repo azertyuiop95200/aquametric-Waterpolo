@@ -276,7 +276,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-37** Cohérence : instants vidéo qui reculent alors que le match avance (> 3 s, `consistency.VIDEO_BACK_TOLERANCE_S`)
   → instant vidéo/chrono/partie à vérifier (vidéo en plusieurs fichiers importée sans colonne `partie`, saisie fausse).
 
-- [x] **P1-38** Section « Défense et gardiennes » : duels, relances et actions défensives jamais codés affichaient
+- [x] **P1-38** Section « Défense et gardiennes » : duels, relances, actions défensives et buts encaissés en contre-attaque (calculés sur les possessions) jamais codés affichaient
   « 0/0 (–) » / « 0 » → « – » comme le reste du rapport (P1-22) (`report.py`, `test_analytics_defense_not_coded.py`).
 
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
