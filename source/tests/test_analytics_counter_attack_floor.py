@@ -85,3 +85,19 @@ def test_power_play_goal_coded_on_possession_only_counts():
 def test_power_play_goal_coded_on_both_lines_counted_once():
     S = _S('1,7:58,A,,possession,but,superiorite\n1,7:50,A,4,tir,but,superiorite\n')
     assert S['equipes']['A']['sup_buts'] == 1 and S['equipes']['B']['inf_buts_encaisses'] == 1
+
+
+def test_shot_without_situation_inherits_its_possession_situation():
+    """P1-77 : tir sans situation pendant une possession 6c5 / contre-attaque de la même équipe = tir de cette situation ;
+    situation saisie sur le tir jamais modifiée ; possession adverse au même instant = possession qui suit le tir."""
+    rows, errors = ev.load_events(HEAD + '1,7:58,A,,possession,but,superiorite\n1,7:50,A,4,tir,but,\n'
+                                  '1,7:40,B,,possession,,contre_attaque\n1,7:35,B,6,tir,arret,jeu_place\n'
+                                  '1,7:30,A,,possession,,\n1,7:20,A,5,tir,hors_cadre,\n'
+                                  '1,7:10,B,,possession,,inferiorite\n1,7:00,A,8,tir,arret,\n1,7:00,B,,possession,,inferiorite\n')
+    assert not errors
+    shots = [e for e in rows if e['type'] == 'tir']
+    assert [e['situation'] for e in shots] == ['superiorite', 'jeu_place', 'jeu_place', 'jeu_place']
+    assert [bool(e.get('situation_heritee')) for e in shots] == [True, False, False, False]
+    S = ev.compute(rows)
+    assert S['equipes']['A']['par_situation']['superiorite'] == dict(tirs=1, buts=1, pct=100.0)
+    assert S['qualite']['tirs_situation_heritee'] == 1

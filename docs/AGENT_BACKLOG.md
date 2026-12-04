@@ -489,6 +489,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   codée sur la seule ligne de possession (6c5 terminée par un but, tir sans situation) -> « 0 but en supériorité »
   (équipe, période, infériorité adverse). Plus grand des deux comptes (tirs / possessions 6c5 « but »), jamais la somme.
   `events.compute`, `advanced._powerplay`, `test_power_play_goal_coded_on_possession_only_counts`.
+- [x] **P1-77** (passage 32) Tir codé SANS situation pendant une possession de la même équipe codée supériorité /
+  infériorité / contre-attaque : il tombait en « jeu placé » (tableau par situation, zones par situation, gardiennes par
+  situation contredisaient les totaux de supériorité). Il prend maintenant la situation de sa possession (rattachement
+  identique au moment du tir ; situation saisie jamais modifiée), compté dans « Qualité des données »
+  (`#situationHeritee`). `events.inherit_shot_situation`, `test_shot_without_situation_inherits_its_possession_situation`.
 
 ### P2 — exhaustivité
 

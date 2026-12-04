@@ -101,6 +101,7 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
             e = dict(periode=int(r['periode']), chrono=parse_clock(r['chrono']), equipe=r['equipe'].upper(),
                      joueur=r.get('joueur', ''), type=r['type'].lower(), issue=r.get('issue', '').lower(),
                      situation=r.get('situation', '').lower() or 'jeu_place', joueur2=r.get('joueur2', ''),
+                     situation_vide=not r.get('situation', ''),
                      x=float(r['x']) if r.get('x') else None, y=float(r['y']) if r.get('y') else None,
                      video_s=float(r['video_s']) if r.get('video_s') else None, note=r.get('note', ''),
                      gardienne=r.get('gardienne', '').lstrip('#'))
@@ -148,7 +149,35 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
         except (KeyError, ValueError) as exc:
             errors.append(f'ligne {n} : {exc}')
     rows.sort(key=lambda e: (e['t'], e['type'] != 'possession'))
+    inherit_shot_situation(rows)
     return rows, errors
+
+
+INHERITED_SITUATIONS = ('superiorite', 'inferiorite', 'contre_attaque')
+
+
+def inherit_shot_situation(rows):
+    """Tir codé SANS situation pendant une possession de la même équipe codée en supériorité, infériorité ou
+    contre-attaque : il prend la situation de cette possession (P1-77). Avant, il tombait en « jeu placé » et le tableau
+    par situation contredisait les totaux de supériorité. Même rattachement que le moment du tir : dernière possession
+    codée de la période avant le tir (une possession adverse au même instant est celle qui SUIT le tir). Une situation
+    saisie sur le tir n'est jamais modifiée. Les tirs concernés sont marqués ``situation_heritee``."""
+    last = {}
+    for e in rows:
+        if e['type'] == 'possession':
+            last[e['periode']] = e
+            continue
+        if e['type'] != 'tir' or not e.pop('situation_vide', False):
+            continue
+        p = last.get(e['periode'])
+        if p is not None and p['t'] == e['t'] and p['equipe'] != e['equipe']:
+            p = None
+        if p is not None and p['equipe'] == e['equipe'] and p['situation'] in INHERITED_SITUATIONS:
+            e['situation'] = p['situation']
+            e['situation_heritee'] = True
+    for e in rows:
+        e.pop('situation_vide', None)
+    return rows
 
 
 def pct(a, b):
@@ -404,6 +433,7 @@ def compute(events, pool=None, team_names=None):
                         tirs_localises=sum(e['x'] is not None for e in shots),
                         possessions_codees=sum(e['type'] == 'possession' for e in events),
                         tirs_avec_tireuse=sum(bool(e['joueur']) for e in shots),
+                        tirs_situation_heritee=sum(bool(e.get('situation_heritee')) for e in shots),
                         periodes_non_codees=missing_regular_periods(events))
     return S
 
