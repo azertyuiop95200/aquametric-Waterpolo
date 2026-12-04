@@ -121,7 +121,7 @@ if(useYT){vid.style.display='none';setInterval(()=>{if(useYT&&yt){notePartDurati
  window.onYouTubeIframeAPIReady=()=>{yt=new YT.Player('yt',{width:'100%',videoId:YT_ID,playerVars:{playsinline:1,rel:0},
   events:{onReady:showPart,onStateChange:e=>{if(multi&&e.data===0&&cur+1<PARTS.length)loadPart(cur+1,0)}}})};
  const tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';document.head.appendChild(tag)}
-const MID={{ match.id }};const KEY='aquametric_codage_'+MID;
+const BOARD={{ board|tojson }};const MID={{ match.id }};const KEY='aquametric_codage_'+MID;
 let st={team:'A',cap:'',sit:'jeu_place',shot:null,sync:null,ev:{{ events|tojson }},rev:{{ revision }}};
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s){st.sync=s.sync||null;if(s.dirty&&s.ev&&s.ev.length>st.ev.length&&confirm('Un codage non enregistré plus récent existe sur cet appareil. Le restaurer ?'))st.ev=s.ev}}catch(e){}
 let timer=null,dirty=false;
@@ -134,14 +134,26 @@ async function push(){try{const r=await fetch('/api/matches/'+MID+'/codage',{met
  $('#saveinfo').textContent='enregistré ('+j.evenements+' év.)'+(j.erreurs.length?' · '+j.erreurs.length+' ligne(s) à corriger : '+j.erreurs[0]:'')}
  catch(err){$('#saveinfo').textContent='échec de l\'enregistrement ('+err.message+') : conservé sur cet appareil'}}
 window.addEventListener('beforeunload',e=>{if(dirty){push();e.preventDefault()}});
-$('#file').onchange=e=>{const f=e.target.files[0];if(f)v.src=URL.createObjectURL(f)};
+$('#file').onchange=e=>{const f=e.target.files[0];if(f){v.src=URL.createObjectURL(f);BOARD.length=0;$('#syncinfo').textContent='fichier local : lectures du tableau du match non utilisées (autre vidéo) ; synchroniser le chrono'}};
 document.querySelectorAll('[data-seek]').forEach(b=>b.onclick=()=>v.currentTime+=+b.dataset.seek);
 let rates=[1,.5,.25,2],ri=0;$('#slow').onclick=()=>{ri=(ri+1)%rates.length;v.playbackRate=rates[ri];$('#slow').textContent='Vitesse ×'+rates[ri]};
 const fmt=s=>{s=Math.max(0,s);return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')};
 const parse=s=>{const[m,x]=String(s).split(':');return x===undefined?+m:(+m)*60+(+x)};
 $('#sync').onclick=()=>{if(!isFinite(v.currentTime)){alert('Instant vidéo inconnu : ouvrir d\'abord les parties précédentes.');return}st.sync={video:v.currentTime,per:+$('#per').value,clock:parse($('#clock').value)};$('#syncinfo').textContent='synchronisé à '+fmt(v.currentTime)+' vidéo';save()};
 // Le chrono s'arrête souvent en match : on recalcule à partir de la synchro, ajustable à la main.
-v.ontimeupdate=()=>{if(st.sync&&isFinite(v.currentTime)&&!$('#clock').matches(':focus')&&+$('#per').value===st.sync.per){$('#clock').value=fmt(st.sync.clock-(v.currentTime-st.sync.video))}};
+// P2-67 : période et chrono LUS au tableau par l'analyse vidéo quand des lectures fiables encadrent l'instant (≤ 8 s,
+// même période, chrono arrêté ou qui tourne au rythme de la vidéo) ; sinon la synchronisation manuelle ci-dessous.
+function boardAt(s){if(!BOARD.length||!isFinite(s))return null;let lo=0,hi=BOARD.length;while(lo<hi){const m=(lo+hi)>>1;if(BOARD[m][0]<=s)lo=m+1;else hi=m}
+ const p=BOARD[lo-1],n=BOARD[lo];let r=null;
+ if(p&&s-p[0]<=.5&&(!n||n[0]-s>.5||(n[1]===p[1]&&n[2]===p[2])))r={per:p[1],clock:p[2]};
+ else if(n&&n[0]-s<=.5&&(!p||s-p[0]>.5))r={per:n[1],clock:n[2]};
+ else if(p&&n&&s-p[0]<=8&&n[0]-s<=8&&p[1]===n[1]){const dt=n[0]-p[0],dc=p[2]-n[2];
+  if(dc>=0&&dc<=1.5)r={per:p[1],clock:p[2]-Math.min(dc,s-p[0])};else if(Math.abs(dc-dt)<=1.5)r={per:p[1],clock:Math.max(0,p[2]-(s-p[0]))}}
+ return r&&r.per>=1&&r.per<=5?r:null}
+v.ontimeupdate=()=>{const b=($('#clock').matches(':focus')||$('#per').matches(':focus')||$('#per').value==='9')?null:boardAt(v.currentTime);
+ if(b){$('#per').value=String(b.per);$('#clock').value=fmt(Math.round(b.clock));$('#syncinfo').textContent='période et chrono lus au tableau (analyse vidéo) — modifiables';return}
+ if(BOARD.length&&$('#syncinfo').textContent.startsWith('période et chrono lus'))$('#syncinfo').textContent=st.sync?'pas de lecture du tableau à cet instant : chrono suivi depuis la synchronisation':'pas de lecture du tableau à cet instant : saisir le chrono';
+ if(st.sync&&isFinite(v.currentTime)&&!$('#clock').matches(':focus')&&+$('#per').value===st.sync.per){$('#clock').value=fmt(st.sync.clock-(v.currentTime-st.sync.video))}};
 function setTeam(t){st.team=t;$('#tA').classList.toggle('on',t==='A');$('#tB').classList.toggle('on',t==='B')}
 $('#tA').onclick=()=>setTeam('A');$('#tB').onclick=()=>setTeam('B');
 for(let i=1;i<=14;i++){const b=document.createElement('button');b.textContent=i;b.onclick=()=>{if(st.pendingPass){finishPass(String(i));return}st.cap=st.cap===String(i)?'':String(i);

@@ -668,6 +668,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Lectures ignorées pendant une analyse vidéo en cours (`workflow_active` : parties ajoutées/insérées, lectures de
   l'ancienne vidéo) → refus expliqué « une fois l'analyse terminée ». Aide de `/codage` complétée.
 
+- [x] **P2-67** Page de codage : période et chrono LUS au tableau à l'instant vidéo courant quand l'analyse vidéo a des
+  lectures fiables qui l'encadrent (`match_stats_routes._board_for_coding` → `const BOARD`, `boardAt` JS = même règle que
+  `scoreboard_clock.clock_at`, testée sous node), au lieu du chrono qui défile depuis la synchronisation manuelle (faux dès
+  que le chrono s'arrête) ; champs toujours modifiables, repli sur la synchronisation sinon, et désactivé si l'utilisateur
+  charge un fichier local (autre vidéo). `test_coding_page_gets_scoreboard_readings_for_live_clock`.
+
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection

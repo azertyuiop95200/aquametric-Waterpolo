@@ -639,3 +639,15 @@ def test_stats_report_checks_coded_clock_against_scoreboard(client, monkeypatch)
     assert 'id="clockBoardCheck"' in page and "P1 06:58" in page
     monkeypatch.setattr(match_stats_routes, "_scoreboard_readings", lambda db, match: [])
     assert 'id="clockBoardCheck"' not in client.get("/matches/1/statistiques").text
+
+
+def test_coding_page_gets_scoreboard_readings_for_live_clock(client, monkeypatch):
+    # P2-67 : la page de codage reçoit les lectures fiables du tableau (période/chrono lus à l'instant vidéo).
+    import match_stats_routes
+    assert "const BOARD=[];" in client.get("/matches/1/codage").text
+    obs = [dict(second=100, period=1, clock_seconds=420, ocr_confidence=0.9),
+           dict(second=50, period=1, clock_seconds=470, ocr_confidence=0.1),
+           dict(second=104, period=1, clock_seconds=416, ocr_confidence=0.9, is_replay=True)]
+    monkeypatch.setattr(match_stats_routes, "_scoreboard_readings", lambda db, match: obs)
+    page = client.get("/matches/1/codage").text
+    assert "const BOARD=[[100.0, 1, 420]];" in page and "function boardAt" in page

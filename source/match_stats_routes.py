@@ -88,7 +88,22 @@ def coding_page(match_id: int, request: Request, db: Session = Depends(get_db)):
         "youtube_id": _coding_youtube_id(match, db),
         "youtube_parts": [] if match.video_path else _youtube_parts(db, match.id),
         "review": _review_candidates(db, match, a, b),
+        "board": _board_for_coding(db, match),
     })
+
+
+MAX_BOARD_READINGS = 20000
+
+
+def _board_for_coding(db: Session, match: Match) -> list[list]:
+    """P2-67 : lectures fiables du tableau [seconde vidéo, période, chrono restant] pour que la page de codage lise
+    la période et le chrono à l'instant vidéo (au lieu du chrono qui défile depuis la synchronisation manuelle)."""
+    from analytics.scoreboard_clock import usable_readings
+    readings = usable_readings(_scoreboard_readings(db, match))
+    if len(readings) > MAX_BOARD_READINGS:
+        step = len(readings) / MAX_BOARD_READINGS
+        readings = [readings[int(i * step)] for i in range(MAX_BOARD_READINGS)]
+    return [[round(sec, 2), per, clock] for sec, per, clock in readings]
 
 
 def _review_candidates(db: Session, match: Match, team_a: str, team_b: str) -> dict:
