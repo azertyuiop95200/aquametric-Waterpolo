@@ -758,10 +758,11 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None):
         return dict(status='partiel', message=f"Dernier score relu au tableau{at} : {l}–{r}, en dessous du score codé "
                                               f"({a}–{b}) : la lecture du tableau peut s'arrêter avant la fin du match.")
     if missing_periods and ((l >= a and r >= b) or (l >= b and r >= a)):
-        # P1-60 : codage incomplet (périodes sans événement) — le tableau au-dessus du score codé n'est pas une erreur
-        # d'attribution, c'est le codage qui s'arrête avant.
+        # P1-60 : tableau au-dessus du score codé alors que des périodes ne sont pas codées — l'écart reste à vérifier,
+        # mais la cause probable est le codage incomplet, pas une erreur d'attribution.
         periods = ', '.join(map(str, missing_periods))
-        return dict(status='partiel', message=f"Le tableau affiche {l}–{r}{at}, au-dessus du score codé ({a}–{b}) : "
-                                              f"période(s) {periods} non codée(s), le codage est incomplet.")
+        return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at}, au-dessus du score codé "
+                                            f"({a}–{b}) ; période(s) {periods} sans événement codé : le codage incomplet "
+                                            f"peut l'expliquer.")
     return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at}, incompatible avec le score "
                                         f"codé ({a}–{b}) : des buts manquent ou sont attribués à la mauvaise équipe dans le codage.")

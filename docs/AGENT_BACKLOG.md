@@ -381,8 +381,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `test_team_totals_for_shots_and_exclusions_only_when_column_complete`.
 
 - [x] **P1-60** Score codé vs tableau (OCR) : un tableau au-dessus du score codé alors que des périodes ne sont pas codées
-  = « partiel, codage incomplet » (périodes nommées) au lieu de « des buts manquent ou sont attribués à la mauvaise
-  équipe » (`app_bridge.score_check(missing_periods=)`, `analysis_result_clean_v2`). Scores incompatibles = toujours écart.
+  reste un « écart à vérifier » mais nomme la cause probable (périodes sans événement codé, codage incomplet) au lieu de
+  « des buts manquent ou sont attribués à la mauvaise équipe » (`app_bridge.score_check(missing_periods=)`,
+  `analysis_result_clean_v2`). Statut volontairement inchangé (`test_coded_score_is_checked_against_scoreboard_reading`
+  attend « ecart » pour un codage P1 seul — un tableau relu à 30 min peut aussi être juste) ; scores incompatibles = message historique.
 
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu

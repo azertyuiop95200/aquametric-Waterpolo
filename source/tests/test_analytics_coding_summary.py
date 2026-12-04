@@ -100,9 +100,10 @@ def test_stats_report_quality_lists_uncoded_periods():
 
 
 def test_score_check_explains_gap_by_uncoded_periods():
-    """P1-60 : tableau au-dessus du score codé + périodes non codées = codage incomplet (partiel), pas une erreur."""
+    """P1-60 : tableau au-dessus du score codé + périodes non codées : écart à vérifier, cause probable nommée."""
     from analytics.app_bridge import score_check
     res = score_check({"A": 3, "B": 2}, {"left": 6, "right": 7, "second": 3000}, None, [3, 4])
-    assert res["status"] == "partiel" and "période(s) 3, 4 non codée(s)" in res["message"]
-    assert score_check({"A": 3, "B": 2}, {"left": 6, "right": 7}, None, [])["status"] == "ecart"
-    assert score_check({"A": 3, "B": 2}, {"left": 1, "right": 7}, None, [4])["status"] == "ecart"  # incompatible
+    assert res["status"] == "ecart" and "période(s) 3, 4 sans événement codé" in res["message"]
+    assert "codage incomplet" not in score_check({"A": 3, "B": 2}, {"left": 6, "right": 7}, None, [])["message"]
+    incompatible = score_check({"A": 3, "B": 2}, {"left": 1, "right": 7}, None, [4])
+    assert incompatible["status"] == "ecart" and "codage incomplet" not in incompatible["message"]
