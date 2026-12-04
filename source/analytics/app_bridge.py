@@ -210,6 +210,25 @@ TYPE_SYNONYMS = {
     'temps_morts': 'temps_mort', 'swimoff': 'sprint', 'sprints': 'sprint', 'possessions': 'possession',
     'sub_in': 'entree', 'substitution_in': 'entree', 'player_in': 'entree', 'sub_out': 'sortie',
     'substitution_out': 'sortie', 'player_out': 'sortie',
+    # P2-54 : « kick out » = exclusion (argot anglophone), « lost ball » = perte.
+    'kick_out': 'exclusion', 'kickout': 'exclusion', 'kick_outs': 'exclusion', 'lost_ball': 'perte',
+    'lost_balls': 'perte',
+}
+# P2-54 : types composés qui disent à la fois le tir, son issue et parfois la situation (« Man up goal »,
+# « Post », « Saved shot »). Appliqués seulement si l'issue et la situation de la ligne sont vides ou identiques ;
+# sinon la ligne garde son type et la validation la rejette (contradiction listée, rien n'est tranché).
+COMPOSITE_TYPES = {
+    'post': ('tir', 'poteau', ''), 'woodwork': ('tir', 'poteau', ''), 'poteau': ('tir', 'poteau', ''),
+    'saved_shot': ('tir', 'arret', ''), 'shot_saved': ('tir', 'arret', ''), 'tir_arrete': ('tir', 'arret', ''),
+    'shot_off_target': ('tir', 'hors_cadre', ''), 'off_target_shot': ('tir', 'hors_cadre', ''),
+    'shot_wide': ('tir', 'hors_cadre', ''), 'tir_hors_cadre': ('tir', 'hors_cadre', ''),
+    'tir_contre': ('tir', 'contre', ''), 'tir_poteau': ('tir', 'poteau', ''), 'tir_cadre_arrete': ('tir', 'arret', ''),
+    'man_up_goal': ('tir', 'but', 'superiorite'), 'power_play_goal': ('tir', 'but', 'superiorite'),
+    'extra_man_goal': ('tir', 'but', 'superiorite'), 'but_en_superiorite': ('tir', 'but', 'superiorite'),
+    'man_down_goal': ('tir', 'but', 'inferiorite'), 'but_en_inferiorite': ('tir', 'but', 'inferiorite'),
+    'penalty_goal': ('tir', 'but', 'penalty'), 'but_sur_penalty': ('tir', 'but', 'penalty'),
+    'counter_attack_goal': ('tir', 'but', 'contre_attaque'), 'counterattack_goal': ('tir', 'but', 'contre_attaque'),
+    'but_en_contre_attaque': ('tir', 'but', 'contre_attaque'),
 }
 ISSUE_SYNONYMS = {
     'goal': 'but', 'buts': 'but', 'saved': 'arret', 'save': 'arret', 'arrete': 'arret', 'missed': 'hors_cadre',
@@ -461,6 +480,11 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None):
         clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)
         clean['situation'] = _vocab(clean['situation'], SITUATION_SYNONYMS)
+        if clean['type'] in COMPOSITE_TYPES:
+            c_type, c_issue, c_sit = COMPOSITE_TYPES[clean['type']]
+            if clean['issue'] in ('', c_issue) and (not c_sit or clean['situation'] in ('', c_sit)):
+                clean['type'], clean['issue'] = c_type, c_issue
+                clean['situation'] = clean['situation'] or c_sit
         clean['periode'] = _period_label(clean['periode'])
         if elapsed_only:
             clean['_ecoule'] = _clock_label(row.get('_ecoule', ''))
