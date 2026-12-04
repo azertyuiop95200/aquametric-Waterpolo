@@ -1,16 +1,23 @@
 import os
-os.environ.setdefault("DATABASE_URL", "sqlite:///./test_aquametric.db")
+import subprocess
+import sys
+
+CODE = r'''
+from main import app
+for i, r in enumerate(app.router.routes):
+    p = getattr(r, "path", None)
+    ep = getattr(r, "endpoint", None)
+    if p in ("/matches", "/analysis/url/create", "/matches/{match_id}/analysis/start", "/matches/{match_id}/analysis/result") or "premium" in str(getattr(ep, "__module__", "")):
+        print("ROUTE", i, p, sorted(getattr(r, "methods", None) or []), getattr(ep, "__module__", None), getattr(ep, "__name__", None))
+print("TOTAL", len(app.router.routes))
+'''
 
 
 def test_dump_routes():
-    import sys
-    from main import app
+    env = dict(os.environ, DATABASE_URL="sqlite:////tmp/dump_routes.db")
+    out = subprocess.run([sys.executable, "-c", CODE], capture_output=True, text=True, env=env, cwd=os.path.dirname(os.path.dirname(__file__)))
+    print(out.stdout[-6000:])
+    print(out.stderr[-3000:])
     import main
-    print("MAIN FILE", main.__file__, id(app))
-    for i, r in enumerate(app.router.routes):
-        p = getattr(r, "path", None)
-        if p in ("/matches", "/analysis/url/create", "/matches/{match_id}/analysis/start"):
-            ep = getattr(r, "endpoint", None)
-            print("ROUTE", i, p, sorted(getattr(r, "methods", None) or []), getattr(ep, "__module__", None), getattr(ep, "__name__", None))
-    print("TOTAL", len(app.router.routes))
+    print("SUITE TOTAL", len(main.app.router.routes))
     assert False, "dump"
