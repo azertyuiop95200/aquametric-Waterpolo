@@ -554,6 +554,20 @@ def test_masked_v2_post_matches_registration_is_removed():
     assert not any(getattr(r, "name", "") == "product_create_uploaded_match" for r in app.router.routes)
 
 
+def test_masked_historic_post_matches_handlers_are_removed():
+    """P3-3 : les anciens gestionnaires POST /matches masqués (`main.create_match`,
+    `analysis_match_routes.universal_create_match`) et leur upload non validé `main.save_video_upload` sont retirés ;
+    un POST /matches avec vidéo reste servi par l'import premium (fichier validé, travail d'analyse suivi)."""
+    import main
+    import analysis_match_routes
+    assert not hasattr(main, "create_match") and not hasattr(main, "save_video_upload")
+    assert not hasattr(analysis_match_routes, "universal_create_match")
+    client = _client()
+    r = client.post("/matches", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv"},
+                    files={"video_file": ("match.txt", b"pas une video", "text/plain")}, follow_redirects=False)
+    assert r.status_code == 400
+
+
 def test_youtube_link_pasted_without_scheme_is_accepted():
     """P2-56 : « youtu.be/… » sans https:// (champ texte) est complété, pas refusé."""
     client = _client()

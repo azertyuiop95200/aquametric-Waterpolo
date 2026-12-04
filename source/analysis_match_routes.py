@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from fastapi import APIRouter, Request, Depends, Form, UploadFile, File, HTTPException
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import APIRouter, Request, Depends, HTTPException
+from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select, func, or_
 from sqlalchemy.orm import Session
@@ -12,14 +12,12 @@ from models import (
     Club,
     Team,
     Player,
-    Match,
     ScoutingTeam,
     ScoutingPlayer,
     OfficialFixture,
     OfficialStanding,
     MatchLibraryItem,
 )
-from services.video import youtube_embed, is_http_url
 
 BASE_DIR = Path(__file__).resolve().parent
 TEMPLATES = Jinja2Templates(directory=BASE_DIR / "templates")
@@ -265,58 +263,3 @@ def universal_new_match_page(request: Request, db: Session = Depends(get_db)):
             "max_upload_mb": core.MAX_UPLOAD_MB,
         },
     )
-
-
-@router.post("/matches")
-def universal_create_match(
-    request: Request,
-    team_name: str = Form(""),
-    team_id: str = Form(""),
-    opponent: str = Form(...),
-    competition: str = Form(""),
-    match_date: str = Form(""),
-    video_url: str = Form(""),
-    video_file: UploadFile | None = File(None),
-    db: Session = Depends(get_db),
-):
-    user = _user(request, db)
-    catalog = analysis_team_catalog(db, user.id)
-
-    team = None
-    if team_id.strip().isdigit():
-        candidate = db.get(Team, int(team_id.strip()))
-        if candidate and candidate.owner_id == user.id:
-            team = candidate
-    if team is None:
-        team = _ensure_workspace_team(db, user.id, team_name, catalog)
-
-    opponent = _canonical_catalog_name(catalog, _clean(opponent))
-    if not opponent:
-        raise HTTPException(400, detail="Opponent is required.")
-
-    video_url = video_url.strip()
-    if video_url and not is_http_url(video_url):
-        raise HTTPException(400, detail="Only http/https video links are supported.")
-
-    import main as core
-    video_source, video_path = "none", ""
-    if video_file and video_file.filename:
-        video_path = core.save_video_upload(video_file, user.id, team.id)
-        video_source = "upload"
-    elif video_url:
-        video_source = "youtube" if youtube_embed(video_url) else "url"
-
-    match = Match(
-        owner_id=user.id,
-        team_id=team.id,
-        opponent=opponent,
-        competition=_clean(competition, 160),
-        match_date=_clean(match_date, 32),
-        video_source=video_source,
-        video_url=video_url,
-        video_path=video_path,
-    )
-    db.add(match)
-    db.commit()
-    db.refresh(match)
-    return RedirectResponse(f"/matches/{match.id}", status_code=303)

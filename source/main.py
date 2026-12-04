@@ -156,39 +156,6 @@ def clean_text(value: str, max_len: int = 160) -> str:
     return (value or "").strip()[:max_len]
 
 
-def save_video_upload(video_file: UploadFile, user_id: int, team_id: int) -> str:
-    original = Path(video_file.filename or "video").name
-    suffix = Path(original).suffix.lower()
-    if suffix not in ALLOWED_VIDEO_EXTENSIONS:
-        raise HTTPException(400, detail=f"Unsupported video format. Allowed: {', '.join(sorted(ALLOWED_VIDEO_EXTENSIONS))}")
-    if video_file.content_type and not (video_file.content_type.startswith("video/") or video_file.content_type == "application/octet-stream"):
-        raise HTTPException(400, detail="The uploaded file is not recognized as a video.")
-
-    safe_name = f"u{user_id}_t{team_id}_{uuid.uuid4().hex}{suffix}"
-    target = UPLOAD_DIR / safe_name
-    total = 0
-    try:
-        with target.open("wb") as out:
-            while True:
-                chunk = video_file.file.read(1024 * 1024)
-                if not chunk:
-                    break
-                total += len(chunk)
-                if total > MAX_UPLOAD_BYTES:
-                    raise HTTPException(413, detail=f"Video exceeds the configured {MAX_UPLOAD_MB} MB local limit.")
-                out.write(chunk)
-    except Exception:
-        target.unlink(missing_ok=True)
-        raise
-    finally:
-        video_file.file.close()
-
-    if total == 0:
-        target.unlink(missing_ok=True)
-        raise HTTPException(400, detail="Uploaded video is empty.")
-    return safe_name
-
-
 @app.exception_handler(401)
 def login_required_handler(request: Request, exc: HTTPException):
     return RedirectResponse(f"/login?next={request.url.path}", status_code=303)
@@ -454,50 +421,6 @@ def new_match_page(request: Request, db: Session = Depends(get_db)):
     teams = db.scalars(select(Team).where(Team.owner_id == user.id).order_by(Team.name)).all()
     return render(request, "match_new.html", user=user, teams=teams, max_upload_mb=MAX_UPLOAD_MB)
 
-
-@app.post("/matches")
-def create_match(
-    request: Request,
-    team_id: int = Form(...),
-    opponent: str = Form(...),
-    competition: str = Form(""),
-    match_date: str = Form(""),
-    video_url: str = Form(""),
-    video_file: UploadFile | None = File(None),
-    db: Session = Depends(get_db),
-):
-    user = require_user(request, db)
-    team = db.get(Team, team_id)
-    if not team or team.owner_id != user.id:
-        raise HTTPException(404)
-    opponent = clean_text(opponent)
-    if not opponent:
-        raise HTTPException(400, detail="Opponent is required.")
-    video_url = video_url.strip()
-    if video_url and not is_http_url(video_url):
-        raise HTTPException(400, detail="Only http/https video links are supported.")
-
-    video_source, video_path = "none", ""
-    if video_file and video_file.filename:
-        video_path = save_video_upload(video_file, user.id, team_id)
-        video_source = "upload"
-    elif video_url:
-        video_source = "youtube" if youtube_embed(video_url) else "url"
-
-    match = Match(
-        owner_id=user.id,
-        team_id=team.id,
-        opponent=opponent,
-        competition=clean_text(competition),
-        match_date=clean_text(match_date, 32),
-        video_source=video_source,
-        video_url=video_url,
-        video_path=video_path,
-    )
-    db.add(match)
-    db.commit()
-    db.refresh(match)
-    return RedirectResponse(f"/matches/{match.id}", status_code=303)
 
 
 @app.get("/matches/{match_id}/video")

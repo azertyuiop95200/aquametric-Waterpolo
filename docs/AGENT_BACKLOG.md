@@ -664,7 +664,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Passage 24 : `analysis_input_routes_v2` réduit à `_category`/`_free_team` (seul import restant, par v3) — les routes
   masquées `create_flexible_url_analysis`/`create_flexible_uploaded_match`, `_save_upload`, `_scope_query` retirées
   (aucun import ni enregistrement, vérifié par grep + CI).
-- [ ] **P3-3** (passage 5 : délégation jugée risquée — `UPLOAD_DIR`/`MAX_UPLOAD_*` propres à chaque module et
+- [x] **P3-3** FAIT passage 26 : `main.create_match`, `main.save_video_upload` et `analysis_match_routes.universal_create_match`
+  (POST /matches masqués par `premium_create_match`, upload sans le contrôle premium) retirés ;
+  `test_masked_historic_post_matches_handlers_are_removed` (absence + POST /matches .txt = 400 par l'import premium). Historique :
+  (passage 5 : délégation jugée risquée — `UPLOAD_DIR`/`MAX_UPLOAD_*` propres à chaque module et
   potentiellement patchés par les tests ; `analysis_match_routes.py:304` appelle aussi `core.save_video_upload`) Uploads : `main.save_video_upload` et `analysis_input_routes_v2._save_upload` (routes masquées)
   → déléguer à `premium_ingest_routes._save_upload` ou supprimer avec leurs routes.
 - [x] **P3-4** Enregistrement masqué `POST /matches` → `analysis_input_routes_v2.create_flexible_uploaded_match` retiré de
