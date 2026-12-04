@@ -432,6 +432,10 @@ def compute(events, pool=None, team_names=None):
     # le plancher P1-72 affichait « – » non codé à côté du penalty tiré quand la faute n'était pas codée).
     S['penalties_mesures'] = (any(e['type'] == 'penalty_concede' for e in events)
                               or any(e['situation'] == 'penalty' for e in shots))
+    # Passes décisives mesurées seulement si au moins un but porte sa passeuse (colonne joueur2) ou si des passes sont
+    # codées : un codage sans passeuse affichait « 0 passe décisive » pour toutes les joueuses (P1-83).
+    S['passes_dec_mesurees'] = (any(e['issue'] == 'but' and e['joueur2'] for e in shots)
+                                or any(e['type'] == 'passe' for e in events))
     S['contre_attaques_codees'] = any(e['type'] == 'possession' and e['situation'] != 'jeu_place' for e in events)
     S['qualite'] = dict(evenements=len(events), tirs=len(shots),
                         tirs_localises=sum(e['x'] is not None for e in shots),

@@ -648,7 +648,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     body = ''.join(
         f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
         + cell(c.get('minutes'), lambda v: f'{v:.1f}') + cell(c.get('buts', 0)) + cell(c.get('tirs', 0))
-        + cell(100 * c['buts'] / c['tirs'] if c.get('tirs') else None, lambda v: f'{v:.0f} %') + cell(c.get('passes_dec', 0))
+        + cell(100 * c['buts'] / c['tirs'] if c.get('tirs') else None, lambda v: f'{v:.0f} %') + cell(c.get('passes_dec', 0) if S.get('passes_dec_mesurees', True) else None)
         + cell(nv(c.get('excl_provoquees', 0), 'exclusion', 'penalty_concede')) + cell(nv(c.get('exclusion', 0), 'exclusion'))
         + (f'<td>{c.get("fautes_perso", 0)}{" ⛔" if c.get("fautes_perso", 0) >= 3 else ""}</td>'
            if nv(0, 'exclusion', 'penalty_concede') is not None else cell(None)) + cell(nv(c.get('interception', 0), 'interception')) + cell(nv(c.get('perte', 0), 'perte'))

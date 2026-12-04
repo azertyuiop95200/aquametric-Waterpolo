@@ -515,6 +515,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-82** (passage 33) Couverture des 12 familles : « Fautes, exclusions, penalties » et « Défense, duels, pression »
   disaient « Non mesuré » quand seuls des tirs de penalty / tirs d'issue « contre » étaient codés, à côté des chiffres
   affichés (même famille que P1-44). `advanced.coverage`, `test_coverage_counts_penalty_shots_and_shot_blocks`.
+- [x] **P1-83** (passage 33) Passes décisives : codage sans passeuse (colonne joueur2 absente ou vide, aucune passe codée)
+  = « – » / vide (non mesuré) dans le tableau joueuses et l'export tableur, au lieu de « 0 » pour toutes les joueuses.
+  `S['passes_dec_mesurees']`, `stats_export` (`passe_dec`), `report` ; ancien snapshot sans la clé : inchangé.
+  `test_analytics_assists_measured.py`.
 
 ### P2 — exhaustivité
 

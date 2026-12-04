@@ -11,7 +11,7 @@ from analytics.events import SITUATIONS
 # (colonne, clé dans S['joueuses'][k], types d'événements nécessaires ; None = toujours mesuré si la joueuse apparaît)
 PLAYER_COLUMNS = [
     ('buts', 'buts', {'tir'}), ('tirs', 'tirs', {'tir'}), ('tirs_cadres', 'cadres', {'tir'}),
-    ('passes_decisives', 'passes_dec', {'tir'}), ('exclusions_provoquees', 'excl_provoquees', {'exclusion', 'penalty_concede'}),
+    ('passes_decisives', 'passes_dec', {'passe_dec'}), ('exclusions_provoquees', 'excl_provoquees', {'exclusion', 'penalty_concede'}),
     ('exclusions_commises', 'exclusion', {'exclusion'}), ('penalties_concedes', 'penalty_concede', {'penalty_concede'}),
     ('fautes_personnelles', 'fautes_perso', {'exclusion', 'penalty_concede'}),
     ('interceptions', 'interception', {'interception'}), ('pertes', 'perte', {'perte'}), ('contres', 'contre', {'contre'}),
@@ -36,7 +36,7 @@ TEAM_ROWS = [
     ('Buts encaissés en infériorité', 'inf_buts_encaisses', {'situation'}),
     ('Contre-attaques', 'contre_attaques', {'contre_attaque'}), ('Buts en contre-attaque', 'contre_attaques_buts', {'contre_attaque'}),
     ('Sprints gagnés', 'sprints', {'sprint'}), ('Temps morts', 'temps_morts', {'temps_mort'}),
-    ('Passes décisives', 'passes_decisives', {'tir'}),
+    ('Passes décisives', 'passes_decisives', {'passe_dec'}),
 ]
 
 
@@ -57,6 +57,12 @@ def _measured(S, types):
         types = {'exclusion', 'possession', 'tir'}
     if 'contre_tir' in types and S.get('contres_mesures'):
         return True  # contres d'équipe mesurés aussi par les tirs d'issue « contre » (P1-46)
+    if 'passe_dec' in types:
+        # Passes décisives : mesurées si un but porte sa passeuse ou si des passes sont codées (P1-83) ; ancien snapshot
+        # sans la clé : ancien critère (tir codé).
+        if 'passes_dec_mesurees' in S:
+            return bool(S['passes_dec_mesurees'])
+        types = {'tir'}
     if 'penalty_tir' in types and S.get('penalties_mesures'):
         return True  # penalties d'équipe mesurés aussi par les tirs de penalty codés (P1-72, P1-81)
     if 'contre_attaque' in types:
