@@ -247,6 +247,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (`station_routes.build_payload/validate_payload`, champs facultatifs `period_s`, `overtime_s`, `pool_length`) ; avant,
   un match de jeunes 4 × 7 codé en local était recalculé en ligne sur 4 × 8 min (temps de jeu faux, chronos > 8:00 refusés).
 
+- [x] **P1-30** Nouvelle analyse depuis fichier(s) de stats : « Durée d'une période » et « Longueur du terrain » (repliés dans
+  `#statsSettings` de `match_new.html`) vérifiés AVANT création (400, rien créé) et enregistrés avant l'import : chronos
+  validés sur la bonne durée dès l'import (avant : 4 × 7 importé puis recalculé sur 8 min) ; échec d'import = match et
+  réglages supprimés.
+
+- [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
+  plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
+  simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
+  vérifier si la barre latérale doit rester défilable sur petit écran (overflow-y:auto) ou si l'assertion est devenue
+  sans objet, et le documenter. La CI de l'agent (v12-ci) reste la référence pour pousser.
+
 ### P2 — exhaustivité
 
 - [x] **P2-1** Fusion multi-fichiers de stats : doublons exacts normalisés ignorés ; recouvrements partiels entre fichiers
@@ -304,6 +315,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   couverture ; absent = « non mesuré ») → section `#tactique` du rapport statistique « à vérifier » + lien vers le rapport
   tactique complet ; export `09_tactique/` (tactique.json, rapport_tactique.html) ou absence écrite dans le README.
   RESTE : rattachement automatique (tâche lancée depuis un match), alignement temporel tactique ↔ codage.
+
+- [x] **P2-26** Analyse Tracking 3D rattachée (P2-25) étendue aux tâches « lien YouTube » lues par Gemini et aux actions du
+  suivi : fusion `tracking3d_routes._fusion_for` → section `#actionsAuto` du rapport statistique (200 premières, instant,
+  action, équipe, bonnet, source, confiance « non renseignée » si absente) et `09_tactique/actions_detectees.csv` ;
+  toujours « candidats à vérifier », jamais comptés dans les statistiques codées. C'est le chemin YouTube SANS partage
+  d'onglet (Gemini lit la vidéo publique, aucun téléchargement par AquaMetric) — si la clé Gemini est configurée.
+  RESTE : afficher ces candidats dans la chronologie unifiée de la page résultat (`services/unified_timeline.py`) ;
+  noms d'équipes de la tâche (Blancs/Bleus) ≠ équipes du match : correspondance à proposer.
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
