@@ -53,7 +53,7 @@
       <p class="mode-note">Pour YouTube : colle le lien, puis AquaMetric te demandera uniquement de partager l’onglet du replay.</p>
       <span hidden>Analyser directement depuis l'URL · même minimum Ultimate Analyst</span>
       <label>Lien vidéo
-        <input id="desktopVideoUrl" type="url" name="video_url" autocapitalize="none" spellcheck="false" placeholder="https://www.youtube.com/watch?v=..." inputmode="url">
+        <input id="desktopVideoUrl" type="text" name="video_url" autocapitalize="none" spellcheck="false" placeholder="https://www.youtube.com/watch?v=..." inputmode="url">
       </label>
       <details class="inline-details" id="desktopOptions"><summary>Options : match en plusieurs vidéos, vidéo avec plusieurs matchs</summary>
       <label>Autres liens YouTube du même match (facultatif, un par ligne, dans l’ordre : une vidéo par période/partie)
@@ -104,7 +104,7 @@
       <h3>Analyse sur téléphone</h3>
       <label>Source sur téléphone<select id="phoneSource"><option value="link">Coller un lien vidéo</option><option value="file">Importer un fichier vidéo</option></select></label>
       <div id="phoneLinkPanel">
-        <label>Lien du match sur téléphone<input id="phoneVideoUrl" type="url" name="video_url" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="https://www.youtube.com/watch?v=..." disabled></label>
+        <label>Lien du match sur téléphone<input id="phoneVideoUrl" type="text" name="video_url" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="https://www.youtube.com/watch?v=..." disabled></label>
         <details class="inline-details"><summary>Match en plusieurs vidéos YouTube ?</summary>
         <label>Autres liens YouTube du même match (facultatif, un par ligne, dans l’ordre)<textarea id="phoneExtraUrls" name="extra_video_urls" rows="2" autocapitalize="none" spellcheck="false" disabled></textarea></label>
         </details>

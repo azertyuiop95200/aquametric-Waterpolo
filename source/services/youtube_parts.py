@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 
-from services.video import youtube_video_id
+from services.video import youtube_links, youtube_video_id
 
 MAX_PARTS = 12
 MAX_DURATION_S = 6 * 3600
@@ -24,18 +24,20 @@ def parse_links(text: str) -> tuple[list[dict], list[str]]:
     """
     parts, errors, seen = [], [], set()
     for number, line in enumerate((text or "").splitlines(), start=1):
-        url = line.strip()
-        if not url:
+        line = line.strip()
+        if not line:
             continue
-        video_id = youtube_video_id(url)
-        if not video_id:
-            errors.append(f"ligne {number} : « {url[:60]} » n'est pas un lien de vidéo YouTube")
-            continue
-        if video_id in seen:
-            errors.append(f"ligne {number} : vidéo {video_id} déjà listée")
-            continue
-        seen.add(video_id)
-        parts.append({"url": url[:500], "video_id": video_id, "duration_s": None})
+        # « Q1 : https://youtu.be/… », « www.youtube.com/watch?v=… » sans https:// : lien extrait et complété (P2-56).
+        for url in youtube_links(line) or [line]:
+            video_id = youtube_video_id(url)
+            if not video_id:
+                errors.append(f"ligne {number} : « {url[:60]} » n'est pas un lien de vidéo YouTube")
+                continue
+            if video_id in seen:
+                errors.append(f"ligne {number} : vidéo {video_id} déjà listée")
+                continue
+            seen.add(video_id)
+            parts.append({"url": url[:500], "video_id": video_id, "duration_s": None})
     if len(parts) > MAX_PARTS:
         errors.append(f"trop de liens ({len(parts)}, max {MAX_PARTS})")
     if not parts and not errors:

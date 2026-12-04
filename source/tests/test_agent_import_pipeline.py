@@ -550,3 +550,16 @@ def test_masked_v2_post_matches_registration_is_removed():
     ajoutées par `install_extensions` : POST /matches reste servi par `premium_create_match`
     (voir test_upload_queues_single_tracked_workflow_and_keeps_chosen_category)."""
     assert not any(getattr(r, "name", "") == "product_create_uploaded_match" for r in app.router.routes)
+
+
+def test_youtube_link_pasted_without_scheme_is_accepted():
+    """P2-56 : « youtu.be/… » sans https:// (champ texte) est complété, pas refusé."""
+    client = _client()
+    r = client.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                  "video_url": "Match : youtu.be/dQw4w9WgXcQ", "input_device": "phone"},
+                    follow_redirects=False)
+    assert r.status_code == 303, r.text
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    with SessionLocal() as db:
+        match = db.get(Match, match_id)
+        assert match.video_url == "https://youtu.be/dQw4w9WgXcQ" and match.video_source == "youtube"

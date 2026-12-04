@@ -12,6 +12,31 @@ def is_http_url(url: str) -> bool:
         return False
 
 
+_YT_LINK = re.compile(r"(?<![\w./-])(?:https?://)?(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be|youtube-nocookie\.com)/[^\s<>\"'«»]+",
+                      re.I)
+
+
+def normalize_video_url(url: str) -> str:
+    """Lien collé tel quel → lien http(s) utilisable (P2-56).
+
+    « www.youtube.com/watch?v=… » / « youtu.be/… » sans https:// (copié d'une barre d'adresse ou d'un message)
+    reçoit https:// ; « music.youtube.com » devient www.youtube.com (même vidéo) ; un lien YouTube entouré de texte
+    (« Match Q1 : https://youtu.be/… ») est extrait. Tout autre texte est rendu inchangé (la validation le refuse)."""
+    raw = (url or "").strip()
+    found = _YT_LINK.search(raw)
+    if not found:
+        return raw
+    link = found.group(0).rstrip(".,;)")
+    if not re.match(r"^https?://", link, re.I):
+        link = "https://" + link
+    return re.sub(r"^(https?://)music\.youtube\.com/", r"\1www.youtube.com/", link, flags=re.I)
+
+
+def youtube_links(text: str) -> list[str]:
+    """Tous les liens YouTube d'un texte (plusieurs par ligne possibles), normalisés, dans l'ordre."""
+    return [normalize_video_url(m.group(0)) for m in _YT_LINK.finditer(text or "")]
+
+
 def youtube_embed(url: str) -> str | None:
     if not url or not is_http_url(url):
         return None
