@@ -194,3 +194,14 @@ def test_penalty_located_far_from_five_metre_mark_is_flagged():
     msgs = checks(_rows('1,7:00,A,5,tir,but,penalty,9,4,,,\n1,6:00,B,7,tir,but,penalty,5,10,,,\n'))
     assert any('1 penalty(s) localisé(s)' in m and 'x=9 m' in m for m in msgs)
     assert not any('penalty(s) localisé(s)' in m for m in checks(_rows('1,6:00,B,7,tir,but,penalty,5.5,10,,,\n')))
+
+
+def test_shorthanded_shot_without_own_exclusion_is_flagged():
+    # P1-42 : A a des exclusions codées ; tir « en infériorité » de A 2 min après la seule exclusion -> à vérifier.
+    rows = _rows('1,7:00,A,5,exclusion,,,,,,,\n1,6:50,A,3,tir,arret,inferiorite,,,,,\n1,5:00,A,4,tir,but,inferiorite,,,,,\n')
+    msgs = checks(rows, names={'A': 'Nice', 'B': 'Lille'})
+    hit = [m for m in msgs if 'en infériorité' in m]
+    assert len(hit) == 1 and 'Nice : 1 tir(s)' in hit[0] and 'P1 05:00' in hit[0]
+    # Sans aucune exclusion codée pour A : pas de signalement (non mesurable).
+    rows = _rows('1,5:00,A,4,tir,but,inferiorite,,,,,\n')
+    assert not any('en infériorité' in m for m in checks(rows))

@@ -101,6 +101,17 @@ def checks(events, pool=None, names=None):
         if lonely:
             issues.append(f"{names[team]} : {len(lonely)} tir(s) « en supériorité » sans exclusion adverse codée dans les "
                           f"{EXCLUSION_S} s précédentes (1er : {_clock(lonely[0])}) — situation ou exclusion à vérifier.")
+    # 4b3 (P1-42). Symétrique : tir « en infériorité » sans exclusion de l'équipe qui tire codée dans les 20 s de jeu
+    #      précédentes (même période), quand cette équipe a des exclusions codées.
+    for team in ('A', 'B'):
+        own = [e for e in events if e['type'] == 'exclusion' and e['equipe'] == team]
+        if not own:
+            continue
+        lonely = [e for e in events if e['type'] == 'tir' and e['equipe'] == team and e['situation'] == 'inferiorite'
+                  and not any(x['periode'] == e['periode'] and 0 <= e['t'] - x['t'] <= EXCLUSION_S + 2 for x in own)]
+        if lonely:
+            issues.append(f"{names[team]} : {len(lonely)} tir(s) « en infériorité » sans exclusion de l'équipe codée dans les "
+                          f"{EXCLUSION_S} s précédentes (1er : {_clock(lonely[0])}) — situation ou exclusion à vérifier.")
     # 4c. Tirs de penalty plus nombreux que les fautes de penalty adverses codées.
     for team in ('A', 'B'):
         opp = 'B' if team == 'A' else 'A'

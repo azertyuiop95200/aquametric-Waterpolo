@@ -291,6 +291,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   0/0 ou 0 → « – » / vide (non mesuré). Nouveau `S['situations_codees']` (`events.py`), `report.py`, `stats_export.py`
   (ancien snapshot sans la clé : ancien critère), `test_analytics_situations_not_coded.py`.
 
+- [x] **P1-42** Cohérence (symétrique de 4b2) : tir « en infériorité » sans exclusion de l'équipe qui tire codée dans les
+  20 s précédentes, quand cette équipe a des exclusions codées → situation ou exclusion à vérifier (`consistency` 4b3,
+  `test_analytics_consistency.py`).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
