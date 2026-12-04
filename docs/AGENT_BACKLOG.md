@@ -476,6 +476,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (`TypeError`) et TOUT le rapport `/statistiques` échouait. La ligne est maintenant refusée avec un message clair
   (« renseigner x ET y »), comme les autres erreurs de ligne. `events.load_events`,
   `test_single_coordinate_is_a_row_error_not_a_report_crash`.
+- [x] **P1-74** (passage 32) Buts encaissés juste après une perte : seule l'issue « but » de la possession adverse
+  comptait ; un but adverse codé sur la seule ligne de tir pendant cette possession donnait « 0/N » (même famille que
+  P1-71). Le tir adverse « but » entre le début de cette possession et la suivante (même période) compte maintenant,
+  sans double compte si les deux lignes sont codées. `advanced._goal_in_possession`,
+  `test_goal_after_loss_coded_on_shot_line_only_counts`, `test_goal_coded_on_both_lines_after_loss_counted_once`.
 
 ### P2 — exhaustivité
 

@@ -43,3 +43,20 @@ def test_single_coordinate_is_a_row_error_not_a_report_crash():
     assert len(rows) == 1 and errors and 'x ET y' in errors[0]
     html, _ = generate_report(text)
     assert html
+
+
+def test_goal_after_loss_coded_on_shot_line_only_counts():
+    """P1-74 : but adverse codé sur la seule ligne de tir pendant la possession qui suit une perte = but encaissé
+    après perte (avant : 0/1 parce que la possession adverse n'avait pas d'issue « but »)."""
+    S = _S('1,8:00,A,,possession,perte,\n1,7:50,B,,possession,,\n1,7:40,B,7,tir,but,\n1,7:40,A,,possession,perte,\n'
+           '1,7:30,B,,possession,,\n1,7:00,A,,possession,,\n1,6:55,B,8,tir,but,\n')
+    tr = S['equipes']['A']['transitions']
+    # 2 pertes suivies d'une possession adverse ; seul le but de 7:40 tombe dans la possession adverse (celui de 6:55
+    # suit une possession de A, il n'est pas rattaché à la deuxième perte).
+    assert (tr['buts_encaisses_apres_perte'], tr['possessions_adverses_apres_perte']) == (1, 2)
+
+
+def test_goal_coded_on_both_lines_after_loss_counted_once():
+    S = _S('1,8:00,A,,possession,perte,\n1,7:50,B,,possession,but,\n1,7:45,B,7,tir,but,\n1,7:45,A,,possession,,\n')
+    tr = S['equipes']['A']['transitions']
+    assert (tr['buts_encaisses_apres_perte'], tr['possessions_adverses_apres_perte']) == (1, 1)

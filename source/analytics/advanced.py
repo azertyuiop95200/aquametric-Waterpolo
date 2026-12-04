@@ -30,6 +30,23 @@ def passing(events, team):
                 joueuses={k: dict(v) for k, v in by_player.items()}, plaque_tournante=hubs[0][0] if hubs else None)
 
 
+def _goal_in_possession(events, poss, k):
+    """Un but adverse codé sur la seule ligne de tir pendant la possession poss[k] (P1-74) : tir de la même équipe,
+    même période, entre le début de cette possession et le début de la possession suivante. Un tir au même instant que
+    la possession suivante appartient à la possession en cours si la suivante est adverse (remise en jeu après le but),
+    à la nouvelle sinon. Penalties compris (but encaissé après la perte quand même)."""
+    p = poss[k]
+    nxt = next((f for f in poss[k + 1:] if f['periode'] == p['periode']), None)
+    for e in events:
+        if e['type'] != 'tir' or e['equipe'] != p['equipe'] or e['periode'] != p['periode'] or e['issue'] != 'but':
+            continue
+        if e['t'] < p['t']:
+            continue
+        if nxt is None or e['t'] < nxt['t'] or (e['t'] == nxt['t'] and nxt['equipe'] != p['equipe']):
+            return True
+    return False
+
+
 def transitions(events, team):
     """Transition défensive : possession adverse qui suit immédiatement une perte de l'équipe."""
     poss = [e for e in events if e['type'] == 'possession']
@@ -39,7 +56,7 @@ def transitions(events, team):
             nxt = poss[i + 1]
             if nxt['equipe'] == _other(team) and nxt['periode'] == e['periode']:
                 after_loss += 1
-                conceded += nxt['issue'] == 'but'
+                conceded += nxt['issue'] == 'but' or _goal_in_possession(events, poss, i + 1)
     def ca(t):
         # Possessions en contre-attaque ; un but codé en contre-attaque sur la seule ligne de tir compte aussi (P1-71).
         ps = [e for e in poss if e['equipe'] == t and e['situation'] == 'contre_attaque']
