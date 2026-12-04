@@ -229,6 +229,27 @@ def fouls_table(S, video_link=None):
             '(durée d\'une exclusion) ; « – » = non codé.</p>')
 
 
+def player_fouls_table(S):
+    """Fautes personnelles par joueuse et par période (P2-40) ; 3e faute = exclusion définitive (instant écrit)."""
+    d = S.get('fautes_joueuse_periode') or {}
+    if not d:
+        return ''
+    pers = sorted({p for v in d.values() for p in v['periodes']})
+    head = ''.join(f'<th>P{p}</th>' for p in pers)
+    rows = []
+    for (t, j), v in sorted(d.items(), key=lambda kv: (kv[0][0], -kv[1]['total'], kv[0][1])):
+        cells = ''.join(f'<td>{v["periodes"].get(p, 0) or "–"}</td>' for p in pers)
+        fin = v.get('definitive')
+        third = f'P{fin[0]} {int(fin[1] or 0) // 60:02d}:{int(fin[1] or 0) % 60:02d}' if fin else '–'
+        rows.append(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
+                    f'{cells}<td><b>{v["total"]}</b>{" ⛔" if v["total"] >= 3 else ""}</td><td>{third}</td></tr>')
+    return ('<h3 id="fautesJoueusePeriode">Fautes personnelles par joueuse et par période</h3><div style="overflow-x:auto">'
+            f'<table><thead><tr><th>Joueuse</th>{head}<th>Total</th><th>3e faute (définitive)</th></tr></thead><tbody>'
+            + ''.join(rows) + '</tbody></table></div>'
+            '<p class="sub">Exclusions + penalties concédés codés avec la fautive ; une faute sans fautive codée n\'est '
+            'attribuée à personne ; « – » : aucune faute codée de la joueuse dans la période.</p>')
+
+
 def player_situations_table(S):
     """Tirs par joueuse et par situation (P2-35) : buts/tirs dans chaque situation codée du match + tirs cadrés."""
     d = S.get('tirs_joueuse_situation') or {}
@@ -539,7 +560,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     ('Relances de la gardienne réussies', f"{A['discipline']['relances_reussies']}/{A['discipline']['relances']} ({p0(A['discipline']['pct_relances'])})",
                      f"{B['discipline']['relances_reussies']}/{B['discipline']['relances']} ({p0(B['discipline']['pct_relances'])})"),
                     ('Buts encaissés en contre-attaque', A['transitions']['buts_encaisses_contre_attaque'], B['transitions']['buts_encaisses_contre_attaque'])))
-                + '</tbody></table><p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).</p>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link')) + '</section>')
+                + '</tbody></table><p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).</p>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link')) + player_fouls_table(S) + '</section>')
 
     pl = sorted(S['joueuses'].items(), key=lambda kv: (kv[0][0], -kv[1].get('buts', 0)))
     def nv(value, *types):

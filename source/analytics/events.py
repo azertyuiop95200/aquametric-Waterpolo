@@ -316,6 +316,7 @@ def compute(events, pool=None, team_names=None):
     S['apres_temps_mort'] = after_timeouts(events)
     S['tirs_joueuse_situation'] = shots_by_player_situation(shots)
     S['tirs_joueuse_zone'] = shots_by_player_zone(shots, pool)
+    S['fautes_joueuse_periode'] = fouls_by_player_period(events)
     # Exclusions et penalties concédés, dans l'ordre, avec la suite factuelle (but adverse dans les 20 s suivantes,
     # même période : durée d'une exclusion) — calculée depuis le codage, jamais devinée.
     S['fautes_graves'] = []
@@ -453,3 +454,18 @@ def shots_by_player_zone(shots, pool):
         c['tirs'] += 1
         c['buts'] += e['issue'] == 'but'
     return {k: dict(v) for k, v in out.items()}
+
+
+def fouls_by_player_period(events):
+    """Fautes personnelles (exclusions + penalties concédés) de chaque joueuse codée, par période (P2-40) :
+    {(équipe, bonnet): {'periodes': {periode: n}, 'total': n, 'definitive': (periode, chrono) de la 3e faute ou None}}.
+    Faute sans fautive codée = non attribuée (jamais placée sur une joueuse)."""
+    out = {}
+    for e in sorted((e for e in events if e['type'] in ('exclusion', 'penalty_concede') and e.get('joueur')),
+                    key=lambda e: e['t']):
+        rec = out.setdefault((e['equipe'], e['joueur']), dict(periodes={}, total=0, definitive=None))
+        rec['periodes'][e['periode']] = rec['periodes'].get(e['periode'], 0) + 1
+        rec['total'] += 1
+        if rec['total'] == 3 and rec['definitive'] is None:
+            rec['definitive'] = (e['periode'], e['chrono'])
+    return out
