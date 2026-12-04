@@ -384,7 +384,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-36** Rapport statistique : « Moment du tir dans la possession » (`advanced.shot_timing`, `#momentTir` dans
   `#possessions`) — tranches 0-10 / 10-20 / 20+ s depuis la dernière possession codée de l'équipe (même période,
   penalties exclus) ; écart > 35 s ou aucune possession avant = « non rattaché » (compté à part, jamais placé) ;
-  aucune possession codée = section absente (non mesuré).
+  aucune possession codée = section absente (non mesuré). Constat « Points clés » quand ≥ 6 tirs rattachés : part des
+  tirs pris après 20 s de possession et leur réussite.
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de

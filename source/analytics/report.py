@@ -298,6 +298,13 @@ def insights(S, spatial=None):
             out.append(f"{E(n)} : {X['contre_attaques']} contre-attaque(s), {X['contre_attaques_buts']} but(s).")
         if X['pertes'] and X['possessions']:
             out.append(f"{E(n)} perd le ballon sur {p0(X['pct_pertes'])} de ses possessions ({X['pertes']} pertes).")
+        mt = X.get('moment_tir')
+        if mt:
+            linked = sum(b['tirs'] for b in mt['tranches'].values())
+            late = mt['tranches'].get('20 s et plus') or {}
+            if linked >= 6 and late.get('tirs'):
+                out.append(f"{E(n)} prend {late['tirs']}/{linked} tirs rattachés à une possession après 20 s de possession "
+                           f"({late['buts']} but(s), {p0(late['pct'])}) : tirs de fin de possession, souvent forcés.")
     diff = (A['exclusions_obtenues'] - B['exclusions_obtenues'])
     if diff:
         lead = A if diff > 0 else B

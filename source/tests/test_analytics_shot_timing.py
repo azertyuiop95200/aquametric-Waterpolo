@@ -35,3 +35,11 @@ def test_no_possession_coded_means_not_measured():
 def test_report_shows_table():
     html, _ = generate_report(HEAD + '1,8:00,A,,possession,but,\n1,7:55,A,4,tir,but,\n')
     assert 'id="momentTir"' in html and '1/1 (100 %)' in html.split('id="momentTir"')[1]
+
+
+def test_insight_on_late_shots_needs_enough_linked_shots():
+    from analytics.report import insights
+    body = ''.join(f'1,{7 - i}:59,A,,possession,tir_rate,\n1,{7 - i}:{"35" if i < 2 else "55"},A,4,tir,arret,\n' for i in range(6))
+    text = ' '.join(insights(_S(body)))
+    assert 'Équipe A prend 2/6 tirs rattachés à une possession après 20 s' in text
+    assert 'après 20 s de possession' not in ' '.join(insights(_S(body.split('1,5:59')[0])))
