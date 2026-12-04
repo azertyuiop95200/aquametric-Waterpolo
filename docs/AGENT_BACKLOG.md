@@ -879,3 +879,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-14 (b–d) / P0-10 (e) sur vraies vidéos 1080p, P3-2/P3-3 derrière
   tests de comportement.
+
+### 2026-12-04 ~09:40–10:05 UTC (passage 22)
+- Faits (tous sur l'import de fichiers de stats, entrée 1 et 2) : P2-48 (fichiers à tabulations et Excel « Texte
+  Unicode » UTF-16), P1-48 (TOUTES les feuilles d'un classeur Excel lues — avant, seule la 1re, le reste du match perdu
+  sans le dire ; feuilles de totaux d'un classeur reconnues), P2-49 (lignes de titre avant l'en-tête, événements, feuilles
+  de totaux et Excel ; heure Excel d'une colonne « Clock » convertie), P2-50 (vocabulaire : Goal, Sub in/out, crossbar,
+  shot clock…), P2-51 (période déduite du nom « Q2 » sans colonne période), P1-49 (cohérence : période vide entre deux
+  périodes codées), P1-50 (bonnets « #4 »/« 04 »/« N°4 » = « 4 »), P2-52 (colonne de temps écoulé → chrono restant),
+  P2-53 (équipe déduite du nom exact du fichier/feuille).
+- Tests : tests purs locaux 188 OK (+ `test_analytics_import_encodings.py`, `test_analytics_xlsx_sheets.py` — classeur écrit
+  à la main car openpyxl est absent de la CI) ; test de route `test_import_workbook_reads_every_sheet` ; CI v12-ci verte sur
+  chaque branche empilée avant avance rapide de main.
+- Lacunes découvertes : l'import client « Importer » de la page de codage (JS) n'a ni synonymes ni Excel (l'import serveur
+  juste en dessous les a) ; signaler un codage arrêté avant P4 casserait des tests existants (non fait, choix noté P1-49).
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-14 (b–d) / P0-10 (e) sur vraies vidéos 1080p, aligner l'import client
+  JS de la page de codage sur l'import serveur (ou le retirer au profit de celui-ci), P3-2/P3-3 derrière tests de comportement.
