@@ -389,6 +389,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-37** Rapport statistique, « Dynamique par période » : colonne « Sup. » (buts en supériorité / occasions de la
   période, même règle que le total : possessions 6c5 codées, sinon exclusions adverses, jamais moins que les buts)
   (`advanced._powerplay`, `per_period`).
+- [x] **P2-38** Rapport statistique : « Tirs localisés par joueuse et par zone » (`events.shots_by_player_zone`,
+  `report.player_zones_table`, `#tirsJoueuseZone` dans `#joueuses`) — tir sans coordonnées ou sans tireuse non classé.
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de

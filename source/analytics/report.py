@@ -249,6 +249,23 @@ def player_situations_table(S):
             'Seuls les tirs dont la tireuse est codée sont comptés ; « – » : aucun tir de la joueuse dans cette situation.</p>')
 
 
+def player_zones_table(S):
+    """Tirs localisés par joueuse et par zone (P2-38) : buts/tirs ; rien si aucun tir localisé avec tireuse."""
+    d = S.get('tirs_joueuse_zone') or {}
+    if not d:
+        return ''
+    zones = [z for z in SHOT_ZONES if any(z in v for v in d.values())]
+    head = ''.join(f'<th>{E(z)}</th>' for z in zones)
+    rows = []
+    for (t, j), v in sorted(d.items(), key=lambda kv: (kv[0][0], -sum(c['tirs'] for c in kv[1].values()), kv[0][1])):
+        cells = ''.join(f'<td>{v[z]["buts"]}/{v[z]["tirs"]}</td>' if z in v else '<td>–</td>' for z in zones)
+        rows.append(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>{cells}</tr>')
+    return ('<h3 id="tirsJoueuseZone">Tirs localisés par joueuse et par zone</h3><div style="overflow-x:auto"><table>'
+            f'<thead><tr><th>Joueuse</th>{head}</tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
+            '<p class="sub">Buts/tirs par zone (repère du but attaqué) ; seuls les tirs localisés dont la tireuse est codée '
+            'sont comptés ; « – » : aucun tir de la joueuse dans cette zone.</p>')
+
+
 def goalkeepers_table(S):
     """Arrêts par gardienne (tirs cadrés subis codés avec la colonne « gardienne »)."""
     gks = [(k, c) for k, c in S['joueuses'].items() if c.get('gk_cadres')]
@@ -539,7 +556,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th><th>Min</th><th>Buts</th><th>Tirs</th><th>%</th><th>Passes déc.</th>'
                   '<th>Excl. prov.</th><th>Excl. com.</th><th title="Exclusions + penalties concédés ; 3 = exclue pour le reste du match">F. perso</th><th>Interc.</th><th>Pertes</th><th>Contres</th><th>Passes %</th><th>Passes</th>'
                   '<th>Reçues</th><th>Duels +</th><th>Fautes</th><th>+/-</th></tr></thead><tbody>'
-                + body + '</tbody></table></div>' + player_situations_table(S) + '</section>')
+                + body + '</tbody></table></div>' + player_situations_table(S) + player_zones_table(S) + '</section>')
 
     if spatial:
         def sp(T):

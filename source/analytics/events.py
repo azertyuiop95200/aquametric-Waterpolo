@@ -311,6 +311,7 @@ def compute(events, pool=None, team_names=None):
     S['deroule_score'] = score_flow(S['timeline'], S.get('bornes_periodes') or {})
     S['apres_temps_mort'] = after_timeouts(events)
     S['tirs_joueuse_situation'] = shots_by_player_situation(shots)
+    S['tirs_joueuse_zone'] = shots_by_player_zone(shots, pool)
     # Exclusions et penalties concédés, dans l'ordre, avec la suite factuelle (but adverse dans les 20 s suivantes,
     # même période : durée d'une exclusion) — calculée depuis le codage, jamais devinée.
     S['fautes_graves'] = []
@@ -434,4 +435,17 @@ def shots_by_player_situation(shots):
         c['tirs'] += 1
         c['buts'] += e['issue'] == 'but'
         c['cadres'] += e['issue'] in ('but', 'arret')
+    return {k: dict(v) for k, v in out.items()}
+
+
+def shots_by_player_zone(shots, pool):
+    """Tirs LOCALISÉS de chaque joueuse par zone de tir : {(équipe, bonnet): {zone: {tirs, buts}}} (P2-38).
+    Tir sans coordonnées ou sans tireuse = non classé (jamais placé dans une zone par défaut)."""
+    out = defaultdict(lambda: defaultdict(lambda: dict(tirs=0, buts=0)))
+    for e in shots:
+        if not e.get('joueur') or e['x'] is None or e['y'] is None or e['situation'] == SHOOTOUT:
+            continue
+        c = out[(e['equipe'], e['joueur'])][pool.shot_zone(e['x'], e['y'], 'gauche')]
+        c['tirs'] += 1
+        c['buts'] += e['issue'] == 'but'
     return {k: dict(v) for k, v in out.items()}
