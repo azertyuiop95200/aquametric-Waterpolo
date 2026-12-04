@@ -303,6 +303,7 @@ def compute(events, pool=None, team_names=None):
         run = run + 1 if g['equipe'] == cur else 1; cur = g['equipe']
         best[cur] = max(best[cur], run)
     S['meilleure_serie'] = best
+    S['deroule_score'] = score_flow(S['timeline'], S.get('bornes_periodes') or {})
     # Exclusions et penalties concédés, dans l'ordre, avec la suite factuelle (but adverse dans les 20 s suivantes,
     # même période : durée d'une exclusion) — calculée depuis le codage, jamais devinée.
     S['fautes_graves'] = []
@@ -344,3 +345,38 @@ def playing_time(events):
     for k, t0 in on.items():
         total[k] += end_t - t0
     return dict(total), dict(pm), seen
+
+
+def score_flow(timeline, bornes):
+    """Déroulé du score (P2-33), calculé sur les buts codés (séance de tirs au but exclue en amont) :
+    changements d'équipe en tête, égalisations, plus grand écart en faveur de chaque équipe, temps de jeu passé en tête
+    ou à égalité entre le début de la 1re période codée et la fin de la dernière (bornes réglées). Sans but : None
+    (rien à dérouler). Temps = None si les bornes des périodes sont inconnues (jamais deviné)."""
+    if not timeline:
+        return None
+    leader, changes, ties = None, 0, 0
+    max_lead = {'A': 0, 'B': 0}
+    for g in timeline:
+        diff = g['A'] - g['B']
+        now = 'A' if diff > 0 else 'B' if diff < 0 else None
+        if now is None:
+            ties += 1
+        elif leader is not None and now != leader:
+            changes += 1
+        if now is not None:
+            leader = now
+            max_lead[now] = max(max_lead[now], abs(diff))
+    time = None
+    if bornes:
+        start = min(b[0] for b in bornes.values())
+        end = max(b[1] for b in bornes.values())
+        if end > start and all(start <= g['t'] <= end for g in timeline):
+            time = {'A': 0.0, 'B': 0.0, 'egalite': 0.0}
+            state, last = None, start
+            for g in timeline:
+                time[state or 'egalite'] += g['t'] - last
+                diff = g['A'] - g['B']
+                state, last = ('A' if diff > 0 else 'B' if diff < 0 else None), g['t']
+            time[state or 'egalite'] += end - last
+            time['total'] = end - start
+    return {'changements_en_tete': changes, 'egalisations': ties, 'ecart_max': max_lead, 'temps': time}

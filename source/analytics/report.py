@@ -124,6 +124,28 @@ def score_timeline_svg(S, w=720, h=180):
     return ''.join(out)
 
 
+def _mmss(sec):
+    sec = max(0, int(round(sec)))
+    return f'{sec // 60}:{sec % 60:02d}'
+
+
+def score_flow_html(S):
+    """Déroulé du score (P2-33) : en tête, égalisations, plus grand écart, temps passé en tête (buts codés)."""
+    d = S.get('deroule_score')
+    if not d:
+        return ''
+    n = S['noms']
+    parts = [f"{d['changements_en_tete']} changement(s) d'équipe en tête", f"{d['egalisations']} égalisation(s)",
+             f"plus grand écart : +{d['ecart_max']['A']} pour {E(n['A'])}, +{d['ecart_max']['B']} pour {E(n['B'])}"]
+    t = d.get('temps')
+    if t:
+        parts.append(f"temps de jeu en tête : {E(n['A'])} {_mmss(t['A'])}, {E(n['B'])} {_mmss(t['B'])}, "
+                     f"égalité {_mmss(t['egalite'])} (sur {_mmss(t['total'])} de périodes codées)")
+    else:
+        parts.append('temps passé en tête non mesuré (bornes des périodes inconnues)')
+    return '<p class="sub" id="derouleScore">Déroulé du score (buts codés) : ' + ' · '.join(parts) + '.</p>'
+
+
 def goals_table(S, video_link=None):
     """Liste des buts (instant, buteuse, passeuse, situation, score) avec lien vers l'instant vidéo codé."""
     tl = S['timeline']
@@ -312,7 +334,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     per = ''.join(f'<th>P{p}</th>' for p in S['periodes'])
     tr = lambda X: f'<tr><td>{E(X["nom"])}</td>' + ''.join(f'<td>{X["buts_periode"].get(p, 0)}</td>' for p in S['periodes']) + f'<td><b>{X["buts"]}</b></td></tr>'
     secs.append(f'<section id="score"><h2>Évolution du score</h2><p class="sub">Survoler un point pour la buteuse et la situation.</p>'
-                f'{score_timeline_svg(S)}<table><thead><tr><th>Équipe</th>{per}<th>Total</th></tr></thead><tbody>{tr(A)}{tr(B)}</tbody></table>'
+                f'{score_timeline_svg(S)}{score_flow_html(S)}<table><thead><tr><th>Équipe</th>{per}<th>Total</th></tr></thead><tbody>{tr(A)}{tr(B)}</tbody></table>'
                 f'{goals_table(S, meta.get("video_link"))}</section>')
 
     def per_table(X):
