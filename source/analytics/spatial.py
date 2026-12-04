@@ -12,6 +12,7 @@ from analytics.pool import Pool
 
 MAX_SPEED = 3.0          # m/s : au-delà = saut de piste, rejeté (sprint élite ~2,0-2,3 m/s)
 SPRINT_SPEED = 1.6       # m/s
+MIN_BLOCK = 3            # joueuses de champ suivies au minimum pour mesurer un bloc (1-2 : largeur/surface nulles)
 SPEED_BANDS = [(0, .5, 'marche/arrêt'), (.5, 1.0, 'nage lente'), (1.0, 1.6, 'nage active'), (1.6, 9, 'sprint')]
 
 
@@ -83,7 +84,9 @@ def summarize_frames(frames, pool, attack):
     rows = [frame_metrics(f, pool, attack) for f in frames]
     res = {}
     for team in ('A', 'B'):
-        shapes = [r[team] for r in rows if r[team]]
+        # P1-92 : une image où 1 ou 2 joueuses seulement sont suivies donne un « bloc » de largeur/surface ~0 qui tirait
+        # les moyennes vers le bas : ces images sont exclues des mesures de bloc (pas du marquage ni des 6 m).
+        shapes = [r[team] for r in rows if r[team] and r[team]['n'] >= MIN_BLOCK]
         if not shapes:
             res[team] = None
             continue
@@ -98,7 +101,8 @@ def summarize_frames(frames, pool, attack):
                          sup_num_6m=float(np.mean([a > d for a, d in sup])) if sup else None,
                          distance_adv_moy=float(np.mean(marq)) if marq else None,
                          libres_2m=float(np.mean([d > 2 for d in marq])) if marq else None,
-                         timeline=[(r['t'], r[team]['cx'], r[team]['etirement']) for r in rows if r[team]])
+                         timeline=[(r['t'], r[team]['cx'], r[team]['etirement']) for r in rows
+                                   if r[team] and r[team]['n'] >= MIN_BLOCK])
     return res
 
 

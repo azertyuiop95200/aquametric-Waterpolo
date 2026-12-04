@@ -676,7 +676,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         def sp(T):
             s = spatial.get(T)
             if not s:
-                return '<p class="sub">Pas de positions suivies.</p>'
+                return '<p class="sub">Bloc non mesuré : jamais au moins 3 joueuses de champ suivies sur une même image.</p>'
             return ('<table><tbody>' + ''.join(f'<tr><td>{l}</td><td>{v}</td></tr>' for l, v in (
                 ('Largeur du bloc (moy. / p10-p90)', f"{s['largeur']['moy']:.1f} m ({s['largeur']['p10']:.1f}-{s['largeur']['p90']:.1f})"),
                 ('Profondeur du bloc', f"{s['profondeur']['moy']:.1f} m ({s['profondeur']['p10']:.1f}-{s['profondeur']['p90']:.1f})"),
@@ -685,7 +685,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 ('Surnombre dans les 6 m adverses', p0(100 * s['sup_num_6m']) if s['sup_num_6m'] is not None else '–'),
                 ('Distance moy. à l\'adversaire la plus proche', f1(s['distance_adv_moy'], ' m')),
                 ('Joueuses libres (> 2 m)', p0(100 * s['libres_2m']) if s['libres_2m'] is not None else '–'),
-                ('Images analysées', s['images']))) + '</tbody></table>')
+                ('Images analysées (au moins 3 joueuses de champ suivies)', s['images']))) + '</tbody></table>')
         phys = ''
         if physics:
             for T in 'AB':
