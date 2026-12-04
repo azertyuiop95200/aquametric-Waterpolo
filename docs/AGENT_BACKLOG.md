@@ -441,6 +441,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   qu'avancer de version, donc tout ce qui précède une analyse de l'ancienne version la précède aussi.
   `test_scoreboard_readings_of_a_previous_video_version_are_set_aside` (assertions ajoutées).
 
+- [x] **P1-68** Page de codage : les candidats à revoir (saut à l'image, P2-30) venant d'une analyse automatique ou d'actions
+  Gemini faites sur une version antérieure de la vidéo (`stale_source`, P1-62/P1-65) ne sont plus proposés (instants
+  peut-être décalés). `match_stats_routes._review_candidates`,
+  `test_coding_page_does_not_offer_candidates_of_a_previous_video_version`.
+
 ### P2 — exhaustivité
 
 - [x] **P2-1** Fusion multi-fichiers de stats : doublons exacts normalisés ignorés ; recouvrements partiels entre fichiers

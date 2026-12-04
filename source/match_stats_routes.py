@@ -114,8 +114,11 @@ def _review_candidates(db: Session, match: Match, team_a: str, team_b: str) -> d
         from services.analysis_product import analysis_snapshot
         from services.unified_timeline import review_candidates, unified_timeline
         snapshot = analysis_snapshot(db, match)
-        timeline = unified_timeline(candidates=(snapshot.get("automatic") or {}).get("candidates"),
-                                    video_actions=(snapshot.get("video_actions") or {}).get("events"),
+        automatic, actions = snapshot.get("automatic") or {}, snapshot.get("video_actions") or {}
+        # P1-68 : candidats détectés sur une version antérieure de la vidéo (P1-62/P1-65) = instants peut-être décalés,
+        # jamais proposés pour un saut à l'image pendant le codage.
+        timeline = unified_timeline(candidates=[] if automatic.get("stale_source") else automatic.get("candidates"),
+                                    video_actions=[] if actions.get("stale_source") else actions.get("events"),
                                     auto_actions=_linked_auto_actions(db, match), max_rows=2000)
         return review_candidates(timeline, team_a, team_b)
     except Exception:  # noqa: BLE001 - jamais bloquant pour la page de codage

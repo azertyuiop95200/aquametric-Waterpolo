@@ -820,3 +820,32 @@ def test_scoreboard_readings_of_a_previous_video_version_are_set_aside():
     assert snap["vision"]["stale_source"] and "version antérieure" in snap["vision"]["limitations"][0]
     html = client.get(f"/matches/{match_id}/analysis/result").text
     assert 'id="staleScoreboard"' in html
+
+
+def test_coding_page_does_not_offer_candidates_of_a_previous_video_version():
+    """P1-68 : les candidats d'une analyse faite sur une version antérieure de la vidéo ne sont plus proposés à la revue
+    (saut à l'image) sur la page de codage."""
+    import json
+    from match_stats_routes import _review_candidates
+    from models import AutonomousAnalysis, AutonomousEventCandidate
+    client = _client()
+    r = client.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                  "video_url": "https://www.youtube.com/watch?v=abc"},
+                    follow_redirects=False)
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    with SessionLocal() as db:
+        match = db.get(Match, match_id)
+        match.video_source, match.video_path = "upload", f"u1_t1_m{match_id}_q12.mp4"
+        db.commit()
+        auto = AutonomousAnalysis(match_id=match_id, observations_json=json.dumps([]))
+        db.add(auto)
+        db.flush()
+        db.add(AutonomousEventCandidate(analysis_id=auto.id, match_id=match_id, second=42.0,
+                                        event_type="goal_candidate", confidence_label="LOW", summary="but ?"))
+        db.commit()
+        before = _review_candidates(db, db.get(Match, match_id), "A", "B")
+        db.get(Match, match_id).video_path = f"u1_t1_m{match_id}_parts_ab12cd34.mp4"
+        db.commit()
+        after = _review_candidates(db, db.get(Match, match_id), "A", "B")
+    assert before["total"] >= 1
+    assert after["total"] == 0
