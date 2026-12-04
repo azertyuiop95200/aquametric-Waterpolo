@@ -149,6 +149,18 @@ def score_flow_html(S):
     return '<p class="sub" id="derouleScore">Déroulé du score (buts codés) : ' + ' · '.join(parts) + '.</p>'
 
 
+def after_timeouts_html(S):
+    """Suite des temps morts (P2-34) ; rien si aucun temps mort codé (non mesuré)."""
+    d = S.get('apres_temps_mort')
+    if not d:
+        return ''
+    n = S['noms']
+    txt = ' · '.join(f"{E(n[T])} : {r['temps_morts']} temps mort(s), suivi(s) d'un tir dans les 35 s : {r['suivis_tir']}, "
+                     f"d'un but : {r['suivis_but']}" for T, r in d.items() if r['temps_morts'])
+    return ('<p class="sub" id="apresTempsMort">Après temps mort (1er tir de l\'équipe qui l\'a demandé, même période) — '
+            + txt + '.</p>')
+
+
 def goals_table(S, video_link=None):
     """Liste des buts (instant, buteuse, passeuse, situation, score) avec lien vers l'instant vidéo codé."""
     tl = S['timeline']
@@ -385,7 +397,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     f'<div class="tile"><div class="k">{E(X["nom"])} — infériorité défendue</div><div class="v">{X["inf_occasions"]-X["inf_buts_encaisses"]}/{X["inf_occasions"]} · {p0(X["inf_pct_defendu"])}</div></div>'
                     f'<div class="tile"><div class="k">{E(X["nom"])} — penalties obtenus</div><div class="v">{X["penalties_obtenus"]}</div></div>'
                     for X in (A, B)) + '</div><div class="grid2">'
-                + ''.join(f'<div><h3>{E(X["nom"])}</h3>{sit_table(X)}</div>' for X in (A, B)) + '</div></section>')
+                + ''.join(f'<div><h3>{E(X["nom"])}</h3>{sit_table(X)}</div>' for X in (A, B)) + '</div>'
+                + after_timeouts_html(S) + '</section>')
 
     def poss_table(X):
         lab = dict(but='But', tir_rate='Tir sans but', perte='Perte', exclusion_obtenue='Exclusion obtenue',

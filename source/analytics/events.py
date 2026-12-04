@@ -304,6 +304,7 @@ def compute(events, pool=None, team_names=None):
         best[cur] = max(best[cur], run)
     S['meilleure_serie'] = best
     S['deroule_score'] = score_flow(S['timeline'], S.get('bornes_periodes') or {})
+    S['apres_temps_mort'] = after_timeouts(events)
     # Exclusions et penalties concédés, dans l'ordre, avec la suite factuelle (but adverse dans les 20 s suivantes,
     # même période : durée d'une exclusion) — calculée depuis le codage, jamais devinée.
     S['fautes_graves'] = []
@@ -388,3 +389,26 @@ def score_flow(timeline, bornes):
                 last_minute[g['equipe']] += 1
     return {'changements_en_tete': changes, 'egalisations': ties, 'ecart_max': max_lead, 'temps': time,
             'derniere_minute': last_minute}
+
+
+TIMEOUT_WINDOW_S = 35
+
+
+def after_timeouts(events):
+    """Suite de chaque temps mort (P2-34) : 1er tir de l'équipe qui l'a demandé dans les 35 s suivantes de la même
+    période (une possession après un temps mort dure au plus 28-30 s). Par équipe : temps morts, suivis d'un tir,
+    suivis d'un but. None si aucun temps mort n'est codé (non mesuré, pas zéro)."""
+    timeouts = [e for e in events if e['type'] == 'temps_mort' and e['equipe'] in ('A', 'B')]
+    if not timeouts:
+        return None
+    out = {T: {'temps_morts': 0, 'suivis_tir': 0, 'suivis_but': 0} for T in ('A', 'B')}
+    shots = sorted((e for e in events if e['type'] == 'tir'), key=lambda e: e['t'])
+    for to in timeouts:
+        rec = out[to['equipe']]
+        rec['temps_morts'] += 1
+        nxt = next((e for e in shots if e['equipe'] == to['equipe'] and e['periode'] == to['periode']
+                    and 0 <= e['t'] - to['t'] <= TIMEOUT_WINDOW_S), None)
+        if nxt is not None:
+            rec['suivis_tir'] += 1
+            rec['suivis_but'] += nxt['issue'] == 'but'
+    return out

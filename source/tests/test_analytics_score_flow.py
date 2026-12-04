@@ -42,3 +42,18 @@ def test_shootout_goals_do_not_change_the_flow():
 def test_last_minute_goals_per_period():
     d = _S('1,0:40,A,4,tir,but\n1,1:00,B,7,tir,but\n2,1:01,B,7,tir,but\n2,0:05,A,4,tir,but\n')['deroule_score']
     assert d['derniere_minute'] == {'A': 2, 'B': 1}
+
+
+def test_after_timeouts_counts_first_shot_of_requesting_team():
+    S = _S('1,5:00,A,,temps_mort,\n1,4:40,B,7,tir,arret\n1,4:35,A,4,tir,but\n1,4:30,A,4,tir,but\n'
+           '2,6:00,B,,temps_mort,\n2,5:00,B,7,tir,but\n')
+    assert S['apres_temps_mort'] == {'A': {'temps_morts': 1, 'suivis_tir': 1, 'suivis_but': 1},
+                                     'B': {'temps_morts': 1, 'suivis_tir': 0, 'suivis_but': 0}}
+    html, _ = generate_report(HEAD + '1,5:00,A,,temps_mort,\n1,4:35,A,4,tir,arret\n')
+    assert 'id="apresTempsMort"' in html and "d'un but : 0" in html
+
+
+def test_no_timeout_coded_is_not_zero():
+    assert _S('1,7:00,A,4,tir,but\n')['apres_temps_mort'] is None
+    html, _ = generate_report(HEAD + '1,7:00,A,4,tir,but\n')
+    assert 'id="apresTempsMort"' not in html
