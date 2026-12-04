@@ -183,21 +183,49 @@ def team_totals(rows):
 
 
 def compare_with_coding(rows, events, names=None):
-    """Écarts buts / exclusions par joueuse entre la feuille de totaux et le codage (hors tirs au but)."""
+    """Écarts par joueuse entre la feuille de totaux et le codage (hors tirs au but) : buts, exclusions, et — quand le
+    codage les attribue dans l'équipe — tirs, passes décisives, arrêts, exclusions provoquées, penalties concédés."""
     names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
     if not rows or not events:
         return []
-    compared = ('buts', 'tirs', 'exclusions')
+    compared = ('buts', 'tirs', 'exclusions', 'passes_dec', 'arrets', 'excl_provoquees', 'penalties_concedes')
+    other = {'A': 'B', 'B': 'A'}
     coded = {}
+
+    def slot(team, player):
+        return coded.setdefault((team, player), dict.fromkeys(compared, 0))
+
+    # P2-58 : une statistique n'est comparée pour une équipe que si le codage l'attribue à des joueuses de cette
+    # équipe au moins une fois (sinon « non codé », jamais « 0 dans le codage »).
+    attributed = {s: set() for s in compared}
     for e in events:
+        T = e['equipe']
+        if e['type'] == 'tir':
+            if e.get('joueur'):
+                attributed['tirs'].add(T)
+            if e['issue'] == 'but' and e.get('joueur2'):
+                slot(T, e['joueur2'])['passes_dec'] += 1
+                attributed['passes_dec'].add(T)
+            if e.get('gardienne') and e['issue'] in ('but', 'arret'):
+                attributed['arrets'].add(other[T])
+                if e['issue'] == 'arret':
+                    slot(other[T], e['gardienne'])['arrets'] += 1
+        elif e['type'] in ('exclusion', 'penalty_concede'):
+            if e.get('joueur2'):
+                slot(other[T], e['joueur2'])['excl_provoquees'] += 1
+                attributed['excl_provoquees'].add(other[T])
+            if e['type'] == 'penalty_concede' and e.get('joueur'):
+                attributed['penalties_concedes'].add(T)
         if not e.get('joueur'):
             continue
-        c = coded.setdefault((e['equipe'], e['joueur']), dict.fromkeys(compared, 0))
+        c = slot(T, e['joueur'])
         if e['type'] == 'tir':
             c['tirs'] += 1
             c['buts'] += e['issue'] == 'but'
         elif e['type'] == 'exclusion':
             c['exclusions'] += 1
+        elif e['type'] == 'penalty_concede':
+            c['penalties_concedes'] += 1
     out = []
     for T in ('A', 'B'):
         mine = [r for r in rows if r['equipe'] == T]
@@ -207,15 +235,17 @@ def compare_with_coding(rows, events, names=None):
         coded_goals = sum(1 for e in events if e['equipe'] == T and e['type'] == 'tir' and e['issue'] == 'but')
         if box_goals != coded_goals:
             out.append(f"{names[T]} : {box_goals} but(s) sur la feuille importée, {coded_goals} dans le codage.")
-    # Tirs : comparés seulement si l'équipe a des tirs codés avec tireuse (sinon le codage ne les attribue pas).
-    shooters = {e['equipe'] for e in events if e['type'] == 'tir' and e.get('joueur')}
+    # Buts et exclusions : toujours comparés (comportement historique). Les autres colonnes : seulement si le
+    # codage les attribue dans cette équipe (tirs avec tireuse, buts avec passeuse, tirs cadrés avec gardienne…).
+    always = ('buts', 'exclusions')
     for r in rows:
         c = coded.get((r['equipe'], r['joueur']), dict.fromkeys(compared, 0))
         for stat in compared:
-            if stat == 'tirs' and r['equipe'] not in shooters:
+            if stat not in always and r['equipe'] not in attributed[stat]:
                 continue
             if stat in r and r[stat] != c[stat]:
-                out.append(f"{names[r['equipe']]} #{r['joueur']} : {r[stat]} {stat} sur la feuille, {c[stat]} dans le codage.")
+                label = stat if stat in ('buts', 'tirs', 'exclusions') else LABELS[stat].lower()
+                out.append(f"{names[r['equipe']]} #{r['joueur']} : {r[stat]} {label} sur la feuille, {c[stat]} dans le codage.")
     return out[:30]
 
 

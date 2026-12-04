@@ -362,6 +362,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-57** Deux buts de la même équipe à ≤ 3 s de jeu d'écart (instants différents, même période) : doublon probable
   signalé (l'adversaire remet en jeu après un but), buts toujours comptés. `test_analytics_close_goals.py`.
 
+- [x] **P2-58** Feuille de totaux vs codage : comparaison étendue aux passes décisives, arrêts (gardienne codée sur les tirs),
+  exclusions provoquées et penalties concédés — chacune seulement si le codage l'attribue dans l'équipe (sinon non codé,
+  jamais « 0 dans le codage ») ; buts et exclusions inchangés (`box_score.compare_with_coding`). `test_analytics_box_score.py`.
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :

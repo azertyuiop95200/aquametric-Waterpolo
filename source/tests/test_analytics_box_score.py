@@ -68,3 +68,29 @@ def test_box_score_cap_column_wins_over_player_name():
         assert not errors and rows[0]['joueur'] == '5' and rows[0]['nom'] == 'Martin'
     rows, _ = bs.parse_files([("t.csv", "Team,Cap,Player,Name,Goals\nA,5,Martin,Léa Martin,2\n")], {})
     assert rows[0]['nom'] == 'Léa Martin'
+
+
+def test_comparison_extends_to_assists_saves_drawn_and_penalties_only_when_coded():
+    """P2-58 : passes décisives, arrêts, exclusions provoquées, penalties concédés comparés seulement si le codage
+    attribue cette statistique dans l'équipe — jamais « 0 dans le codage » pour une statistique non codée."""
+    sheet = ('equipe,joueur,buts,passes_dec,arrets,excl_provoquees,penalties_concedes\n'
+             'A,1,0,,5,,\nA,5,1,2,,1,1\nB,1,0,,3,,\nB,4,1,1,,2,0\n')
+    rows, errors = box_score.parse_files([('f.csv', sheet)])
+    assert not errors, errors
+    coded, errs = ev.load_events(
+        'periode,chrono,equipe,joueur,type,issue,joueur2,gardienne\n'
+        '1,7:00,A,5,tir,but,8,1\n'        # but de A#5, passe A#8, gardienne B#1
+        '1,6:00,A,5,tir,arret,,1\n'       # arrêt B#1
+        '1,5:00,B,4,tir,but,,\n'          # aucune passeuse ni gardienne codée côté B
+        '1,4:00,B,3,exclusion,,5\n'       # exclusion provoquée par A#5
+        '1,3:00,A,5,penalty_concede,,\n')
+    assert not errs, errs
+    msgs = box_score.compare_with_coding(rows, coded, {'A': 'Nice', 'B': 'Lille'})
+    assert 'Nice #5 : 2 passes déc. sur la feuille, 0 dans le codage.' in msgs
+    assert 'Lille #1 : 3 arrêts sur la feuille, 1 dans le codage.' in msgs
+    # Non codés : passes décisives de B, arrêts de A (aucun tir de B avec gardienne), provocations de B.
+    assert not any(m.startswith('Lille #4 : 1 passes') for m in msgs)
+    assert not any(m.startswith('Nice #1') for m in msgs)
+    assert not any('Lille #4 : 2 excl' in m for m in msgs)
+    # Exclusion provoquée par A#5 et penalty concédé par A#5 : concordants.
+    assert not any('Nice #5 : 1 excl. prov.' in m or 'pen. concédés' in m for m in msgs)
