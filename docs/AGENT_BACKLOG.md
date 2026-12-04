@@ -774,3 +774,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-14 (b–d) / P0-10 (e) sur vraies vidéos 1080p, situations non codées
   ≠ 0 (ci-dessus), P3-2/P3-3 vérifiées par comportement.
+
+### 2026-12-04 ~07:41–08:10 UTC (passage 20)
+- Faits : P1-41 (supériorité / infériorité sans exclusion ni situation codée = « – » / vide au lieu de 0/0 — lacune du
+  passage 19 ; rapport, comparatif, export CSV, note explicative), P2-43 (buts marqués / encaissés dans les 20 s suivant
+  une exclusion, section + Points clés), P2-44 (arrêts par gardienne et par zone de tir), P2-45 (tableur par période :
+  CSV, lien page résultat, ZIP), P1-42 (cohérence : tir en infériorité sans exclusion propre codée).
+- Tests : tests purs locaux 155 OK (+ `test_analytics_situations_not_coded.py`, `test_analytics_after_exclusions.py`,
+  `test_analytics_goalkeeper_zones.py`, `test_analytics_periods_csv.py`) ; CI v12-ci verte sur chaque commit empilé
+  avant avance rapide de main (le run du 1er commit 6ff5d5f est resté bloqué « in_progress » : runs suivants, qui le
+  contiennent, verts).
+- Lacunes découvertes : aucune bloquante. Rapport statistique désormais très complet ; les gains restants sont côté vidéo
+  (P0-10 e / P0-14 b–d, vraies vidéos 1080p nécessaires) et nettoyage P3 (routes masquées, vérifiées par comportement).
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-14 (b–d) / P0-10 (e), P3-2/P3-3 derrière tests de comportement.
