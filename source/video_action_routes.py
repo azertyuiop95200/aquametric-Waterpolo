@@ -219,6 +219,16 @@ def _shift_after_insertion(db, match, manifest) -> str:
     for event in events:
         event.second = round(float(event.second or 0) + delta, 3)
     total = moved + len(events)
+    # P1-66 : extraits et images déjà découpés (fichiers inchangés) — leurs instants affichés et les sauts dans la
+    # vidéo suivent la même action dans la vidéo assemblée.
+    from models import MediaArtifact
+    artifacts = db.scalars(select(MediaArtifact).where(MediaArtifact.match_id == match.id,
+                                                       MediaArtifact.second >= float(at) - 1e-6)).all()
+    for artifact in artifacts:
+        artifact.second = round(float(artifact.second or 0) + delta, 3)
+        artifact.start_second = round(float(artifact.start_second or 0) + delta, 3)
+        artifact.end_second = round(float(artifact.end_second or 0) + delta, 3)
+    total += len(artifacts)
     # Analyse Tracking 3D rattachée avec un décalage saisi qui tombe après la coupe : même décalage de la durée insérée.
     from tracking_routes import _tactics_link
     link = _tactics_link(db, match.id)

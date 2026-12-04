@@ -430,6 +430,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   vidéo ; avertissement `#staleScoreboard` (page résultat + rapport portable). Analyse ancienne sans nom = rien affirmé.
   `tests/test_analysis_source_stale.py`, `test_scoreboard_readings_of_a_previous_video_version_are_set_aside`.
 
+- [x] **P1-66** Partie vidéo insérée au milieu (P2-64) : les extraits et images déjà découpés (`MediaArtifact`, fichiers
+  inchangés) gardaient les instants de l'ancienne vidéo → affichage et sauts vers la mauvaise action, et doublons à la
+  régénération. `video_action_routes._shift_after_insertion` décale `second/start_second/end_second` des artefacts après
+  la coupe (compté dans le message). `test_missing_part_inserted_before_existing_video_shifts_coded_instants` (assertions ajoutées).
+
 ### P2 — exhaustivité
 
 - [x] **P2-1** Fusion multi-fichiers de stats : doublons exacts normalisés ignorés ; recouvrements partiels entre fichiers

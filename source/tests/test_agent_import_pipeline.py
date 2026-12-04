@@ -753,6 +753,9 @@ def test_missing_part_inserted_before_existing_video_shifts_coded_instants(monke
     from match_stats_models import MatchTacticsLink
     with SessionLocal() as db:
         db.add(Event(match_id=match_id, second=40.0, event_type="goal"))
+        from models import MediaArtifact  # P1-66 : extrait déjà découpé, instants décalés comme l'événement
+        db.add(MediaArtifact(match_id=match_id, artifact_type="clip", title="But", second=40.0, start_second=37.0,
+                             end_second=45.0, file_path="clip_but.mp4", source="analysis_exact_event"))
         db.add(MatchTacticsLink(match_id=match_id, owner_id=db.get(Match, match_id).owner_id, job_id=987654, offset_s=12.5))
         db.commit()
     page = client.get(f"/matches/{match_id}/analysis/result").text
@@ -773,6 +776,8 @@ def test_missing_part_inserted_before_existing_video_shifts_coded_instants(monke
         rows = {r["joueur"]: r for r in _csv.DictReader(_io.StringIO(coding.csv_text))}
         assert float(rows["4"]["video_s"]) == 195.0 and not str(rows["7"].get("video_s") or "").strip()
         assert db.scalar(select(Event).where(Event.match_id == match_id)).second == 140.0
+        clip = db.scalar(select(MediaArtifact).where(MediaArtifact.match_id == match_id))
+        assert (clip.second, clip.start_second, clip.end_second) == (140.0, 137.0, 145.0)
         assert db.scalar(select(MatchTacticsLink).where(MatchTacticsLink.match_id == match_id)).offset_s == 112.5
         job = db.scalars(select(AnalysisJob).where(AnalysisJob.match_id == match_id)).all()[-1]
         assert job.status == "complete"
