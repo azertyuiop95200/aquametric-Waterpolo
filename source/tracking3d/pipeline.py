@@ -204,7 +204,9 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                     if res_:
                         t_.numbers.append((k_, res_[0], res_[1]))
             if k % 25 == 0:
-                prog(5 + 75 * k / max(n, 1), f"Détection et tracking : {k}/{n} images")
+                el = time.time() - t0
+                eta = f" · {k / el:.1f} i/s · reste ~{max(1, round((n - k) / (k / el) / 60))} min" if k >= 100 and el > 0 else ""
+                prog(5 + 75 * k / max(n, 1), f"Suivi des joueuses : {k}/{n} images{eta}")
             if k % 250 == 0 and k:
                 el = time.time() - t0
                 log(f"      {k}/{n} images  ({k / el:.1f} i/s, reste ~{(n - k) / (k / el) / 60:.1f} min)")

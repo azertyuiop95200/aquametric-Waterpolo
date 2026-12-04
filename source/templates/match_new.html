@@ -89,6 +89,14 @@
       </div>
       </div>
       <div id="desktopFilePanel" hidden>
+        {% if local_app %}
+        <div class="mode-note local-analyser-note">
+          <p><b>Dans le logiciel AquaMetric, les vidéos de l’ordinateur s’analysent depuis la page « Analyser ».</b>
+          Les fichiers y sont lus sur place, sans copie (plusieurs Go par quart-temps) : l’analyse démarre tout de suite
+          et son avancement s’affiche en direct, quart-temps par quart-temps.</p>
+          <a class="btn intelligence-cta" href="/analyser">Ouvrir la page Analyser</a>
+        </div>
+        {% else %}
         <p class="mode-note">AquaMetric analyse directement les pixels du fichier (Vision/OCR, sifflets, extraits). Aucun partage d’onglet n’est nécessaire.</p>
         <label>Vidéo(s) du match
           <input disabled id="desktopVideoFile" type="file" name="video_file" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v">
@@ -97,6 +105,7 @@
         <div class="actions compact">
           <button class="btn intelligence-cta" type="submit" id="desktopFileSubmit" formaction="/matches" formenctype="multipart/form-data" disabled>Importer et analyser</button>
         </div>
+        {% endif %}
       </div>
     </section>
 
@@ -136,6 +145,21 @@
     </section>
   </form>
 </div>
+<style>
+  .upload-progress{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:50;width:min(560px,92vw);
+    padding:16px 20px;border-radius:14px;background:#0f2433;border:1px solid #2bb3c0;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+  .upload-progress[hidden]{display:none}
+  .upload-progress progress{width:100%;height:14px;accent-color:#5fe3c8}
+  .upload-progress p{margin:.3rem 0}
+  .local-analyser-note{display:flex;flex-direction:column;gap:.7rem;align-items:flex-start}
+</style>
+<div id="uploadProgress" class="upload-progress" hidden role="status" aria-live="polite">
+  <p><b id="uploadProgressTitle">Envoi des vidéos…</b></p>
+  <progress id="uploadProgressBar" max="100" value="0"></progress>
+  <p id="uploadProgressText">0 %</p>
+  <small>Gardez cette page ouverte jusqu’à la fin de l’envoi ; l’analyse démarre ensuite toute seule.</small>
+</div>
 <script defer src="/static/analysis-input-mobile.js"></script>
+<script defer src="/static/upload-progress.js"></script>
 <!-- Default device selection: selectMode(mobileLike ? 'phone' : 'desktop') -->
 {% endblock %}
