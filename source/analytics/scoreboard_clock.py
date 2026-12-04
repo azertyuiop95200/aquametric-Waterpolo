@@ -63,3 +63,53 @@ def clock_at(second, readings):
 def clock_label(seconds):
     whole = int(round(seconds))
     return f'{whole // 60}:{whole % 60:02d}'
+
+
+CHECK_TOLERANCE_S = 10   # chrono noté à la main : écart toléré avec le tableau
+MAX_CHECK_MESSAGES = 5
+
+
+def _mmss(seconds):
+    whole = int(round(float(seconds)))
+    return f'{whole // 60:02d}:{whole % 60:02d}'
+
+
+def coding_vs_board(events, readings, names=None):
+    """P1-64 : période/chrono CODÉS comparés au tableau lu à l'instant vidéo de chaque événement codé.
+
+    Signale (jamais ne corrige) : période différente, ou chrono à plus de 10 s ; un écart quasi constant sur la
+    plupart des événements est dit une seule fois (vidéo du codage décalée / autre fichier vidéo). Seuls les événements
+    avec un instant vidéo ET encadrés par des lectures fiables sont contrôlés (sinon : rien n'est affirmé)."""
+    names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
+    if not readings:
+        return []
+    checked, bad = 0, []
+    for e in events:
+        video = e.get('video_s')
+        if video in (None, '') or e.get('situation') == 'tirs_au_but':
+            continue
+        period, clock, reason = clock_at(video, readings)
+        if reason:
+            continue
+        checked += 1
+        coded_p, coded_c = int(e['periode']), float(e['chrono'])
+        if coded_p != period or abs(coded_c - clock) > CHECK_TOLERANCE_S:
+            bad.append((e, period, clock, coded_c - clock if coded_p == period else None))
+    if not bad:
+        return []
+    deltas = sorted(d for *_x, d in bad if d is not None)
+    if checked >= 3 and len(deltas) >= 0.6 * checked:
+        median = deltas[len(deltas) // 2]
+        if all(abs(d - median) <= 3 for d in deltas):
+            return [f"Écart constant d'environ {abs(median):.0f} s entre le chrono codé et le tableau lu par la vidéo "
+                    f"sur {len(deltas)} des {checked} événements contrôlés — vidéo du codage décalée ou autre fichier "
+                    "vidéo : synchronisation à vérifier."]
+    out = []
+    for e, period, clock, _d in bad[:MAX_CHECK_MESSAGES]:
+        who = names.get(e.get('equipe'), e.get('equipe', ''))
+        out.append(f"{who} {e.get('type', '')} codé P{e['periode']} {_mmss(e['chrono'])} ; le tableau lu à "
+                   f"{float(e['video_s']):g} s de vidéo indique P{period} {_mmss(clock)} — période, chrono ou instant "
+                   "vidéo à vérifier.")
+    if len(bad) > MAX_CHECK_MESSAGES:
+        out.append(f"{len(bad) - MAX_CHECK_MESSAGES} autre(s) événement(s) codé(s) en écart avec le tableau — à vérifier.")
+    return out

@@ -623,3 +623,19 @@ def test_report_without_coding_says_when_clock_is_read_on_scoreboard(client, mon
     monkeypatch.setattr(match_stats_routes, "_scoreboard_readings", lambda db, match: obs)
     r = client.get("/matches/1/statistiques")
     assert r.status_code == 200 and "lus au tableau pour 1 événement(s) sur 2" in r.text
+
+
+def test_stats_report_checks_coded_clock_against_scoreboard(client, monkeypatch):
+    # P1-64 : rapport /statistiques — période codée différente de celle lue au tableau à l'instant vidéo : signalée.
+    import match_stats_routes
+    obs = [dict(second=100, period=1, clock_seconds=420, ocr_confidence=0.9),
+           dict(second=104, period=1, clock_seconds=416, ocr_confidence=0.9)]
+    csv_text = "periode,chrono,equipe,joueur,type,issue,video_s\n2,6:58,A,4,tir,but,102\n"
+    r = client.post("/matches/1/codage/import", files=[("files", ("c.csv", csv_text.encode(), "text/csv"))],
+                    data={"mode": "remplacer"}, headers={"accept": "application/json"})
+    assert r.status_code == 200
+    monkeypatch.setattr(match_stats_routes, "_scoreboard_readings", lambda db, match: obs)
+    page = client.get("/matches/1/statistiques").text
+    assert 'id="clockBoardCheck"' in page and "P1 06:58" in page
+    monkeypatch.setattr(match_stats_routes, "_scoreboard_readings", lambda db, match: [])
+    assert 'id="clockBoardCheck"' not in client.get("/matches/1/statistiques").text

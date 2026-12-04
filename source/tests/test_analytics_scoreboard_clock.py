@@ -79,3 +79,44 @@ def test_verified_app_events_read_clock_on_scoreboard_when_possible():
     assert all(r['_horloge'] == 'approx' for r in app_events_to_rows([goal(102)]))
     # Chrono lu au-delà de la durée de période réglée (jeunes 4 × 6) : non retenu, approximation.
     assert app_events_to_rows([goal(102)], period_s=360, readings=usable_readings(OBS))[0]['_horloge'] == 'approx'
+
+
+def test_coded_clock_is_checked_against_scoreboard():
+    # P1-64 : chrono/période codés contrôlés contre le tableau lu à l'instant vidéo ; signalé, jamais corrigé.
+    from analytics.events import load_events
+    from analytics.scoreboard_clock import coding_vs_board
+    r = usable_readings(OBS)
+    text = ("periode,chrono,equipe,joueur,type,issue,video_s\n"
+            "1,6:55,A,4,tir,but,102\n"        # tableau 6:58 : écart 3 s toléré
+            "2,6:50,B,7,exclusion,,117\n"      # mauvaise période
+            "1,5:00,A,9,tir,arret,402\n"       # P2 au tableau
+            "1,4:00,B,3,tir,but,200\n"         # aucune lecture proche : rien n'est affirmé
+            "1,7:30,A,2,perte,,\n")            # pas d'instant vidéo
+    rows, errors = load_events(text)
+    assert not errors
+    msgs = coding_vs_board(rows, r, {'A': 'Granville', 'B': 'Nice'})
+    assert len(msgs) == 2
+    excl = next(m for m in msgs if 'exclusion' in m)
+    shot = next(m for m in msgs if 'Granville tir' in m)
+    assert 'Nice exclusion codé P2 06:50' in excl and 'P1 06:50' in excl
+    assert 'codé P1 05:00' in shot and 'P2 07:58' in shot
+    assert coding_vs_board(rows, [], None) == []
+
+
+def test_constant_offset_is_reported_once():
+    from analytics.events import load_events
+    from analytics.scoreboard_clock import coding_vs_board
+    readings = usable_readings([_obs(100 + i, 1, 400 - i) for i in range(0, 60, 2)])
+    text = "periode,chrono,equipe,type,issue,video_s\n" + "".join(
+        f"1,{(430 - s) // 60}:{(430 - s) % 60:02d},A,tir,but,{100 + s}\n" for s in (5, 15, 25, 35))
+    rows, _ = load_events(text)
+    msgs = coding_vs_board(rows, readings)
+    assert len(msgs) == 1 and 'Écart constant' in msgs[0] and '30 s' in msgs[0] and '4 des 4' in msgs[0]
+
+
+def test_coding_summary_includes_board_checks():
+    from analytics.app_bridge import coding_summary
+    text = "periode,chrono,equipe,joueur,type,issue,video_s\n2,6:50,B,7,tir,but,117\n"
+    s = coding_summary(text, readings=OBS)
+    assert any('le tableau lu à 117 s' in m for m in s['coherence'])
+    assert not any('tableau lu' in m for m in coding_summary(text)['coherence'])

@@ -393,7 +393,7 @@ def build_stats_report(db: Session, match: Match) -> str:
         if tactics["actions"]:
             html = html.replace("</main>", actions_html(tactics["actions"], job_url=tactics["job_url"], teams=tactics.get("teams")) + "</main>", 1).replace(
                 '<a href="#qualite">', '<a href="#actionsAuto">Actions auto</a><a href="#qualite">', 1)
-    check_html = _scoreboard_check_html(db, match, coding, (a, b))
+    check_html = _scoreboard_check_html(db, match, coding, (a, b)) + _clock_check_html(db, match, coding, (a, b))
     if check_html:
         html = html.replace("</header>", check_html + "</header>", 1)
     box_html = _box_score_html(db, match, (a, b), coding.csv_text if coding and coding.event_count else "")
@@ -439,6 +439,25 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
     return (f'<p class="sub{" warn" if status != "concordant" else ""}" id="scoreBoardCheck" data-status="{status}" '
             f'style="margin:8px 0 0">Contrôle avec le tableau de score relu par la vidéo : '
             f'{escape(str(check.get("message", "")))}</p>')
+
+
+def _clock_check_html(db: Session, match: Match, coding: MatchStatCoding | None, names: tuple[str, str]) -> str:
+    """P1-64 : période/chrono codés comparés au tableau lu par la vidéo à l'instant vidéo de chaque événement codé."""
+    if not coding or not coding.event_count:
+        return ""
+    readings = _scoreboard_readings(db, match)
+    if not readings:
+        return ""
+    from analytics import events as ev
+    from analytics.scoreboard_clock import coding_vs_board, usable_readings
+    period_s, overtime_s = _period_settings(db, match.id)
+    rows, _errors = ev.load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
+    messages = coding_vs_board(rows, usable_readings(readings), {"A": names[0], "B": names[1]})
+    if not messages:
+        return ""
+    items = "".join(f"<li>{escape(m)}</li>" for m in messages)
+    return (f'<div class="sub warn" id="clockBoardCheck" style="margin:8px 0 0">Contrôle du chrono codé avec le tableau '
+            f'lu par la vidéo :<ul style="margin:4px 0 0">{items}</ul></div>')
 
 
 @router.get("/matches/{match_id}/statistiques", response_class=HTMLResponse)

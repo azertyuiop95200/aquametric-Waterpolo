@@ -414,6 +414,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   chrono approximé ». `test_verified_app_events_read_clock_on_scoreboard_when_possible`,
   `test_report_without_coding_says_when_clock_is_read_on_scoreboard`.
 
+- [x] **P1-64** Période/chrono CODÉS contrôlés contre le tableau lu par la vidéo à l'instant vidéo de chaque événement
+  (`scoreboard_clock.coding_vs_board`) : période différente ou chrono à > 10 s = « à vérifier » (5 messages max + reste
+  compté) ; écart quasi constant sur ≥ 60 % des événements contrôlés = un seul message « vidéo du codage décalée /
+  autre fichier ». Événement sans instant vidéo ou sans lecture fiable proche : rien n'est affirmé. Page résultat
+  (`#codingCoherence` via `coding_summary(readings=)`) et rapport `/statistiques` (`#clockBoardCheck`).
+  `test_coded_clock_is_checked_against_scoreboard`, `test_constant_offset_is_reported_once`,
+  `test_stats_report_checks_coded_clock_against_scoreboard`.
+
 ### P2 — exhaustivité
 
 - [x] **P2-1** Fusion multi-fichiers de stats : doublons exacts normalisés ignorés ; recouvrements partiels entre fichiers

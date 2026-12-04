@@ -748,7 +748,15 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
             raise ValueError(f"Trop d'événements (max {MAX_EVENTS}).")
 
 
-def coding_summary(csv_text, names=None, period_s=None, overtime_s=None):
+def _board_checks(rows, readings, names):
+    """P1-64 : chrono codé contre le tableau lu par la vidéo (lectures OCR brutes de l'analyse, ou rien)."""
+    if not readings:
+        return []
+    from analytics.scoreboard_clock import coding_vs_board, usable_readings
+    return coding_vs_board(rows, usable_readings(readings), names)
+
+
+def coding_summary(csv_text, names=None, period_s=None, overtime_s=None, readings=None):
     """Résumé du codage pour la page résultat : score, tirs, périodes et couverture des 12 familles.
 
     Renvoie None sans codage valide (la page ne transforme jamais l'absence de codage en zéros).
@@ -772,7 +780,7 @@ def coding_summary(csv_text, names=None, period_s=None, overtime_s=None):
         periods=sorted({e['periode'] for e in rows}),
         missing_periods=missing_regular_periods(rows),
         shootout=shootout_summary(shootout),
-        coherence=consistency_checks(rows, names=names, shootout=shootout),
+        coherence=consistency_checks(rows, names=names, shootout=shootout) + _board_checks(rows, readings, names),
         coverage=coverage,
         timeline=[dict(periode='TAB' if e['situation'] == SHOOTOUT else e['periode'], chrono=f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}",
                        equipe=e['equipe'], joueur=e['joueur'], type=e['type'], issue=e['issue'],

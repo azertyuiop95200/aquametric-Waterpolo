@@ -65,7 +65,8 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
         return None
     names = dict(zip(("A", "B"), _names(match, coding)))
     period_s, overtime_s = _period_settings(db, match.id)
-    summary = coding_summary(coding.csv_text, names=names, period_s=period_s, overtime_s=overtime_s)
+    readings = ((snapshot or {}).get("automatic") or {}).get("observations") or []
+    summary = coding_summary(coding.csv_text, names=names, period_s=period_s, overtime_s=overtime_s, readings=readings)
     if summary:
         summary["names"] = names
         ocr = ((snapshot or {}).get("diagnostics") or {}).get("latest_repeated_score")
