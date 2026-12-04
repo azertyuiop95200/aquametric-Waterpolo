@@ -279,6 +279,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-38** Section « Défense et gardiennes » : duels, relances, actions défensives et buts encaissés en contre-attaque (calculés sur les possessions), penalties obtenus (tuiles situations) et colonne « F. perso » jamais codés affichaient
   « 0/0 (–) » / « 0 » → « – » comme le reste du rapport (P1-22) (`report.py`, `test_analytics_defense_not_coded.py`).
 
+- [x] **P1-39** Cohérence : temps mort codé pour l'équipe qui n'a pas le ballon d'après la dernière possession codée de la
+  période (règle World Aquatics : équipe en possession, ou l'une ou l'autre après un but — exemptée) ; seulement si des
+  possessions sont codées (`consistency` 4j-bis).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :

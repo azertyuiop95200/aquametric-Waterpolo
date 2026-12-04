@@ -174,3 +174,16 @@ def test_lineup_change_without_cap_is_flagged():
                   names={'A': 'Nice', 'B': 'Lille'})
     assert any('Nice : 2 entrée(s)/sortie(s) sans numéro de bonnet' in m and 'P1 08:00' in m for m in msgs)
     assert not any('Lille' in m and 'sans numéro' in m for m in msgs)
+
+
+def test_timeout_by_team_without_ball_is_flagged():
+    # P1-39 : seule l'équipe en possession peut demander un temps mort (World Aquatics).
+    body = ('1,7:00,A,5,possession,,,,,,,\n1,6:30,B,,temps_mort,,,,,,,\n1,6:00,B,7,possession,perte,,,,,,\n'
+            '1,5:50,B,,temps_mort,,,,,,,\n')
+    msgs = checks(_rows(body), names={'A': 'Nice', 'B': 'Lille'})
+    assert any('1 temps mort(s)' in m and 'P1 06:30' in m and 'Lille' in m for m in msgs)
+    # Après un but, l'une ou l'autre équipe peut demander un temps mort.
+    after_goal = '1,7:00,A,5,possession,but,,,,,,\n1,6:50,A,5,tir,but,,,,,,\n1,6:40,B,,temps_mort,,,,,,,\n'
+    assert not any('temps mort(s) codé(s)' in m for m in checks(_rows(after_goal)))
+    # Sans possession codée : rien (on ne sait pas qui a le ballon).
+    assert not any('temps mort(s) codé(s)' in m for m in checks(_rows('1,6:30,B,,temps_mort,,,,,,,\n')))

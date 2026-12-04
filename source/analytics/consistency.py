@@ -208,6 +208,28 @@ def checks(events, pool=None, names=None):
             issues.append(f"{names[team]} : {len(orphan)} tir(s) codé(s) alors que la dernière possession codée est celle de "
                           f"l'adversaire (1er : {_clock(orphan[0])}) — possession probablement non codée ; possessions et "
                           f"buts/possession sous-estimés.")
+    # 4j-bis (P1-39). Temps mort demandé par une équipe alors que la dernière possession codée de la période est adverse :
+    #     règle World Aquatics, seule l'équipe en possession du ballon peut demander un temps mort -> équipe du temps
+    #     mort ou possession à vérifier. Seulement quand des possessions sont codées.
+    if poss:
+        wrong = []
+        for e in events:
+            if e['type'] != 'temps_mort' or e['equipe'] not in ('A', 'B'):
+                continue
+            last = None
+            for p in poss:
+                if p['periode'] == e['periode'] and p['t'] <= e['t']:
+                    last = p
+            # Après un but, les deux équipes peuvent demander un temps mort : pas d'alerte.
+            goal_since = last is not None and (last['issue'] == 'but' or any(
+                g['type'] == 'tir' and g['issue'] == 'but' and g['periode'] == e['periode'] and last['t'] <= g['t'] <= e['t']
+                for g in events))
+            if last is not None and last['equipe'] != e['equipe'] and not goal_since:
+                wrong.append(e)
+        if wrong:
+            issues.append(f"{len(wrong)} temps mort(s) codé(s) pour l'équipe qui n'a pas le ballon d'après la dernière possession "
+                          f"codée (1er : {_clock(wrong[0])}, {names[wrong[0]['equipe']]}) — seule l'équipe en possession (ou l'une ou l'autre "
+                          f"après un but) peut demander un temps mort : équipe ou possession à vérifier.")
     # 4k. Instants vidéo qui reculent alors que le match avance (P1-37) : la vidéo avance au moins aussi vite que le
     #     chrono (arrêts de jeu) ; un recul > VIDEO_BACK_TOLERANCE_S signale un instant vidéo mal saisi, une vidéo en
     #     plusieurs fichiers sans colonne « partie », ou un chrono faux -> liens « revoir » et alignements faussés.
