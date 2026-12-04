@@ -44,10 +44,18 @@
 <main>
   <h1>{{ match.title }}</h1>
   <p class="sub">
-    Rapport du match entier · {{ data.analysed_min }} min de jeu filmé mesurées
+    {% if quarter_only %}Rapport du quart-temps {{ quarter_only }}{% else %}Rapport du match entier{% endif %} · {{ data.analysed_min }} min de jeu filmé mesurées
     {% if not data.complete %} · {{ data.done }}/{{ data.total }} fichiers intégrés{% if data.pending %}, calcul en cours (page mise à jour toutes les 30 s){% endif %}{% endif %}
   </p>
 
+  {% if folder %}
+  <p class="noprint" style="display:flex;gap:14px;flex-wrap:wrap">
+    <a href="rapport_tactique.html">Analyse tactique détaillée</a>
+    {% if quarter_only %}<a href="visualiseur_3d.html">Reconstitution 3D</a>{% else %}<a href="../Q1/visualiseur_3d.html">Reconstitution 3D (par quart-temps)</a>{% endif %}
+    <a href="cartes/">Cartographies</a><a href="donnees/">Données (CSV, JSON)</a>
+    <a href="controle_qualite.md">Contrôle qualité</a><a href="../00_LISEZ-MOI.html">Sommaire</a>
+  </p>
+  {% endif %}
   {% if not export %}
   <div class="dl">
     <a href="/analyser/match/{{ match.id }}/rapport.html">Télécharger le rapport du match</a>
@@ -65,6 +73,19 @@
     {% for w in data.warnings %}<div class="warn">{{ w }}</div>{% endfor %}
   </div>
   {% endif %}
+
+  {% set ch = data.chain %}
+  <div class="card">
+    <h2>Score</h2>
+    {% if data.official %}{% set o = data.official %}
+    <p style="font-size:22px;margin:4px 0"><b>{{ o.domicile }} {{ o.score_domicile }} – {{ o.score_exterieur }} {{ o.exterieur }}</b></p>
+    <p class="muted">Score officiel FFN · {{ o.competition }} {{ o.saison }} · {{ o.date }}</p>
+    {% endif %}
+    {% if ch.score_estime %}
+    <p{% if data.official %} class="muted"{% endif %}>Buts détectés dans la vidéo : {% for t in data.teams %}<b>{{ t.nom }} {{ ch.score_estime.get(t.nom, 0) }}</b>{% if not loop.last %} – {% endif %}{% endfor %}</p>
+    <p class="muted">Un but est compté quand un tir cadré est suivi d'un arrêt de jeu puis d'une remise en jeu au centre par l'adversaire. Les buts non filmés ou sans remise en jeu visible manquent : {{ 'le score officiel fait foi.' if data.official else 'à confirmer avec la feuille de match.' }}</p>
+    {% elif not data.official %}<p class="muted">Score disponible quand le match entier est analysé.</p>{% endif %}
+  </div>
 
   <div class="card">
     <h2>Équipes</h2>
@@ -110,9 +131,11 @@
   <div class="card">
     <h2>Par quart-temps</h2>
     <table>
-      <tr><th>Partie</th>{% for t in data.teams %}<th class="n">Possession {{ t.nom }}</th><th class="n">Passes</th><th class="n">Tirs</th><th class="n">Pertes</th>{% endfor %}<th>Calibration</th></tr>
+      <tr><th>Partie</th><th class="n">Buts (vidéo)</th>{% for t in data.teams %}<th class="n">Possession {{ t.nom }}</th><th class="n">Passes</th><th class="n">Tirs</th><th class="n">Pertes</th>{% endfor %}<th>Calibration</th></tr>
       {% for q in data.quarters %}
-      <tr><td><b>{{ q.label }}</b></td>
+      <tr><td><b>{{ q.label }}</b>{% if not export %}<br><a href="/tracking-3d/jobs/{{ q.job_id }}" style="font-size:12px">reconstitution 3D</a>{% endif %}</td>
+        {% set sq = (ch.score_estime_par_partie or {}).get(q.label, {}) %}
+        <td class="n">{% if q.ok %}{% for t in data.teams %}{{ sq.get(t.nom, 0) }}{% if not loop.last %} – {% endif %}{% endfor %}{% else %}—{% endif %}</td>
         {% if q.ok %}
           {% set tot = (q.par_equipe.values()|map(attribute='possession_s')|sum) %}
           {% for t in data.teams %}{% set pe = q.par_equipe[t.nom] %}
@@ -125,12 +148,11 @@
       </tr>
       {% endfor %}
     </table>
-    <p class="muted">Le score n'est pas encore lu automatiquement (tableau d'affichage ou feuille de match) : seuls les tirs mesurés sont comptés.</p>
+    <p class="muted">Buts par quart-temps déduits de la vidéo (tir cadré puis remise en jeu au centre). Chaque quart-temps ouvre sa reconstitution 3D.</p>
   </div>
 
   <div class="card">
     <h2>Analyse du jeu et tactique — match entier</h2>
-    {% set ch = data.chain %}
     {% if ch.building %}<p class="muted">Analyse du match entier en cours (fichiers mis bout à bout, même sens de jeu)… la page se met à jour.</p>{% endif %}
     {% if ch.erreur %}<div class="warn">Analyse du match entier impossible : {{ ch.erreur }}</div>{% endif %}
     {% if ch.observations %}
@@ -145,12 +167,12 @@
     {% endif %}
   </div>
 
-  {% if ch.files and (ch.files['cartes_equipes.png'] or ch.files['cartes_joueuses.png']) %}
+  {% if (ch.files and (ch.files['cartes_equipes.png'] or ch.files['cartes_joueuses.png'])) or (export and (data.img_equipes or data.img_rel_equipes)) %}
   <div class="card">
-    <h2>Cartographies du match</h2>
+    <h2>Cartographies {% if quarter_only %}du quart-temps{% else %}du match{% endif %}</h2>
     <p class="muted">Positions sur tout le match, chaque équipe remise dans le même sens de jeu (équipe A défend à gauche).</p>
-    {% if ch.files['cartes_equipes.png'] %}<img alt="Cartes de chaleur des deux équipes" style="max-width:100%" src="{{ ('data:image/png;base64,' ~ data.img_equipes) if export and data.img_equipes else '/analyser/match/' ~ match.id ~ '/fichier/cartes_equipes.png' }}">{% endif %}
-    {% if ch.files['cartes_joueuses.png'] %}<h3 style="font-size:15px">Joueuses identifiées par leur numéro</h3><img alt="Cartes de chaleur par joueuse" style="max-width:100%" src="{{ ('data:image/png;base64,' ~ data.img_joueuses) if export and data.img_joueuses else '/analyser/match/' ~ match.id ~ '/fichier/cartes_joueuses.png' }}">{% endif %}
+    {% if ch.files['cartes_equipes.png'] or (export and (data.img_equipes or data.img_rel_equipes)) %}<img alt="Cartes de chaleur des deux équipes" style="max-width:100%" src="{{ data.img_rel_equipes if data.img_rel_equipes else (('data:image/png;base64,' ~ data.img_equipes) if export and data.img_equipes else '/analyser/match/' ~ match.id ~ '/fichier/cartes_equipes.png') }}">{% endif %}
+    {% if ch.files['cartes_joueuses.png'] or data.img_rel_joueuses %}<h3 style="font-size:15px">Joueuses identifiées par leur numéro</h3><img alt="Cartes de chaleur par joueuse" style="max-width:100%" src="{{ data.img_rel_joueuses if data.img_rel_joueuses else (('data:image/png;base64,' ~ data.img_joueuses) if export and data.img_joueuses else '/analyser/match/' ~ match.id ~ '/fichier/cartes_joueuses.png') }}">{% endif %}
   </div>
   {% endif %}
 
@@ -177,7 +199,7 @@
       {% for q in data.quarters %}
       <tr><td>{{ q.label }}</td>
         <td>{% if q.ok %}<span class="s-done">Intégré au match</span>{% elif q.status == 'error' %}<span class="s-error">Échec</span>{% elif q.status == 'running' %}<span class="s-run">En cours · {{ q.progress }} %</span>{% else %}En attente{% endif %}</td>
-        <td>{% if q.ok %}{{ q.calibration or 'automatique' }}{% if q.erreur_m %} (± {{ '%.1f'|format(q.erreur_m) }} m){% endif %}{% else %}<span class="muted">{{ q.message[:110] }}</span>{% endif %} · <a href="/tracking-3d/jobs/{{ q.job_id }}">détail</a></td></tr>
+        <td>{% if q.ok %}{{ q.calibration or 'automatique' }}{% if q.erreur_m %} (± {{ '%.1f'|format(q.erreur_m) }} m){% endif %}{% else %}<span class="muted">{{ q.message[:110] }}</span>{% endif %}{% if not export %} · <a href="/tracking-3d/jobs/{{ q.job_id }}">détail</a>{% endif %}</td></tr>
       {% endfor %}
     </table>
   </div>

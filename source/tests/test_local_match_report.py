@@ -258,3 +258,72 @@ def test_match_report_is_downloadable_with_csv(local_web, tmp_path):
     assert "tir" in c.text
     t = client.get(f"/tracking-3d/jobs/{started[-1]}/files/rapport_tactique.html")
     assert t.status_code == 200 and "attachment" in t.headers["content-disposition"]
+
+
+def test_report_folder_next_to_videos_with_quarter_reports_and_review(local_web, tmp_path):
+    from tests.test_tracking3d_v1 import _synth
+    import tracking3d_routes as tr
+    from report_export import default_dest
+    client, factory, started = local_web
+    season = tmp_path / "Granville 2025 - 2026"
+    vdir = season / "Kit_Granville_Windows" / "GWP CNM"
+    vdir.mkdir(parents=True)
+    src = (_synth(tmp_path, seconds=3) / "video.mp4").read_bytes()
+    for q in ("Q1", "Q2"):
+        (vdir / f"{q}.mp4").write_bytes(src)
+    assert default_dest(vdir) == season / "Rapport_GWP_CNM"
+    r = client.post("/analyser/local", data={"video_path": [str(vdir / "Q1.mp4"), str(vdir / "Q2.mp4")]},
+                    follow_redirects=False)
+    mid = r.headers["location"].rsplit("/", 1)[1]
+    with factory() as db:
+        job = db.get(tr.Tracking3DJob, started[0])
+        res = tr._dir(job) / "resultats"
+        res.mkdir(parents=True, exist_ok=True)
+        (res / "resume.json").write_text(json.dumps({"duree_s": 3.0, "joueuses": [
+            {"equipe": job.team_a_name, "numero": 7, "temps_presence_s": 3, "distance_m": 4}]}), encoding="utf-8")
+        (res / "evenements.csv").write_text("type;equipe;t_debut_s\ntir;A;1.0\n", encoding="utf-8")
+        (res / "scene3d.json").write_text(json.dumps({"pool": {"length": 25, "width": 20}, "fps": 5, "frames": []}),
+                                          encoding="utf-8")
+        (res / "rapport_tactique.html").write_text("<html>tactique</html>", encoding="utf-8")
+        job.status = "done"
+        db.commit()
+    assert client.get(f"/analyser/match/{mid}").status_code == 200
+    dest = season / "Rapport_GWP_CNM"
+    for f in ("00_LISEZ-MOI.html", "00_LISEZ-MOI.md", "Q1/rapport.html", "Q1/visualiseur_3d.html",
+              "Q1/rapport_tactique.html", "Q1/scene3d.json", "Q1/donnees/resume.json", "Q1/donnees/evenements.csv"):
+        assert (dest / f).exists(), f
+    q1 = (dest / "Q1" / "rapport.html").read_text(encoding="utf-8")
+    assert "Rapport du quart-temps Q1" in q1 and 'href="visualiseur_3d.html"' in q1 and "/analyser" not in q1
+    assert "base64," not in q1                          # cartes en fichiers à côté : rapport léger
+    assert not (dest / "Q2").exists() and not list(dest.rglob("*.mp4"))     # vidéos jamais copiées
+    lst = client.get(f"/analyser/match/{mid}/export/Q1").json()
+    assert any(x["nom"] == "rapport.html" for x in lst["contenu"])
+    assert client.get(f"/analyser/match/{mid}/export/Q1/rapport.html").status_code == 200
+    assert client.get(f"/analyser/match/{mid}/export/../../x").status_code in (400, 404, 422)
+    w = client.post(f"/analyser/match/{mid}/controle/Q1", json={"texte": "# Contrôle Q1\n\nVerdict : PARTIEL\n"})
+    assert w.status_code == 200
+    assert (dest / "Q1" / "controle_qualite.md").exists()
+    assert "PARTIEL" in (dest / "00_LISEZ-MOI.md").read_text(encoding="utf-8")
+
+
+def test_restart_during_annotated_video_keeps_finished_results(local_web, tmp_path):
+    from tests.test_tracking3d_v1 import _synth
+    import tracking3d_routes as tr
+    client, factory, started = local_web
+    p = tmp_path / "m2" / "Q1.mp4"
+    p.parent.mkdir()
+    p.write_bytes((_synth(tmp_path, seconds=3) / "video.mp4").read_bytes())
+    client.post("/analyser/local", data={"video_path": [str(p)]}, follow_redirects=False)
+    jid = started[-1]
+    tr._ACTIVE.discard(jid)
+    with factory() as db:
+        job = db.get(tr.Tracking3DJob, jid)
+        res = tr._dir(job) / "resultats"
+        res.mkdir(parents=True, exist_ok=True)
+        (res / "resume.json").write_text("{}", encoding="utf-8")
+        (res / "scene3d.json").write_text("{}", encoding="utf-8")
+        job.status, job.progress = "running", 96
+        db.commit()
+        n0 = len(started)
+        tr.resume_interrupted(db, job.owner_id)
+        assert db.get(tr.Tracking3DJob, jid).status == "done" and len(started) == n0

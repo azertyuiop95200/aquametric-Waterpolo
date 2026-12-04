@@ -257,6 +257,43 @@ def _clean_name(value, default):
     return value or default
 
 
+def _sibling_center(db, job):
+    """Centre de caméra fiable d'un autre fichier du même match (analyse à la chaîne des quart-temps)."""
+    try:
+        from local_start_routes import LocalMatch, _schema
+        _schema(db)
+        for m in db.query(LocalMatch).filter(LocalMatch.owner_id == job.owner_id).all():
+            ids = json.loads(m.job_ids_json or "[]")
+            if job.id not in ids:
+                continue
+            best = None
+            for jid in ids:
+                if jid == job.id:
+                    continue
+                other = db.get(Tracking3DJob, jid)
+                if other is None:
+                    continue
+                f = _dir(other) / "camera_track.json"
+                if not f.exists():
+                    continue
+                d = json.loads(f.read_text(encoding="utf-8")).get("correction_eau") or {}
+                q = d.get("quality") or {}
+                if d.get("center") and (q.get("fiable_pct") or 0) >= 60 and (best is None or q["fiable_pct"] > best[0]):
+                    best = (q["fiable_pct"], d["center"])
+            return best[1] if best else None
+    except Exception:  # noqa: BLE001
+        return None
+    return None
+
+
+def _ocr_state_safe():
+    try:
+        from tracking3d.ocr import ocr_status
+        return ocr_status()
+    except Exception:  # noqa: BLE001
+        return None
+
+
 # ------------------------------------------------------------------ pages
 @router.get("/tracking-3d", response_class=HTMLResponse)
 def tracking_home(request: Request, db: Session = Depends(get_db)):
@@ -269,7 +306,7 @@ def tracking_home(request: Request, db: Session = Depends(get_db)):
     return _render(request, "tracking3d_index.html", user=user, jobs=jobs, max_mb=MAX_UPLOAD_MB,
                    max_segment=MAX_SEGMENT_S, gemini_ready=bool(gem.get("configured")),
                    gemini_message=gem.get("message", ""), modes=MODES,
-                   local_app=os.getenv("AQUAMETRIC_LOCAL", "0") == "1")
+                   local_app=os.getenv("AQUAMETRIC_LOCAL", "0") == "1", ocr=_ocr_state_safe())
 
 
 @router.get("/tracking-3d/demo", response_class=HTMLResponse)
@@ -711,6 +748,13 @@ def resume_interrupted(db, owner_id: int) -> list[int]:
     for job in rows:
         if job.id in _ACTIVE or not job.params_json:
             continue
+        res = _dir(job) / "resultats"
+        if job.status == "running" and (job.progress or 0) >= 92 and (res / "resume.json").exists() \
+                and (res / "scene3d.json").exists():
+            # interrompue pendant la vidéo annotée ou sa conversion : les résultats sont complets, on les garde
+            job.status, job.progress, job.message = "done", 100, "Analyse terminée (vidéo annotée non produite)"
+            db.commit()
+            continue
         job.status, job.progress = "queued", 0
         job.message = "Reprise après redémarrage du logiciel (calibration déjà faite réutilisée)"
         db.commit()
@@ -741,6 +785,7 @@ def _run_job_inner(job_id: int):
     finally:
         db.close()
     _update(job_id, status="running", progress=1, message="Préparation")
+    t_job_start = __import__("time").time()
     try:
         cfg = _config_from_params(params)
         last = {"p": -1}
@@ -788,12 +833,14 @@ def _run_job_inner(job_id: int):
             # mesurables (aucune position produite) plutôt que de placer les joueuses hors du bassin.
             try:
                 cam = correct_track(cam, video, cfg.pool.length, cfg.pool.width, params["start_s"],
-                                    params["end_s"], progress=lambda p, m: progress(40 + int(p * 0.05), m))
+                                    params["end_s"], progress=lambda p, m: progress(40 + int(p * 0.05), m),
+                                    center_hint=_sibling_center(db, job))
                 saved = cam.to_dict()
                 saved["bassin"] = [cfg.pool.length, cfg.pool.width]
                 track_file.write_text(json.dumps(saved), encoding="utf-8")
             except Exception:  # noqa: BLE001 - le contrôle ne doit jamais faire échouer l'analyse
                 pass
+        t_calib_end = __import__("time").time()
         inner = progress
         progress = lambda p, m: inner(45 + int(p * 0.55), m)  # noqa: E731
 
@@ -804,10 +851,18 @@ def _run_job_inner(job_id: int):
             progress=progress)
         out = d / "resultats"
         raw = out / "video_annotee.mp4"
+        t_conv = __import__("time").time()
         if raw.exists():
             _update(job_id, progress=96, message="Conversion de la vidéo annotée pour le navigateur")
             _transcode_for_web(raw, out / "video_annotee_web.mp4")
         summary = json.loads((out / "resume.json").read_text(encoding="utf-8"))
+        try:   # temps de chaque étape, pour repérer ce qui ralentit l'analyse
+            import time as _time
+            summary.setdefault("durees_phases_s", {})["calibration_et_controle"] = round(t_calib_end - t_job_start, 1)
+            summary["durees_phases_s"]["conversion_video"] = round(_time.time() - t_conv, 1) if raw.exists() else 0.0
+            (out / "resume.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
+        except Exception:  # noqa: BLE001
+            pass
         brief = {k: summary.get(k) for k in ("duree_s", "nb_passes", "nb_tirs", "nb_pertes", "ballon_detecte_pct")}
         brief["nb_joueuses"] = len(summary.get("joueuses", []))
         _update(job_id, status="done", progress=100, message="Analyse terminée", summary_json=json.dumps(brief))

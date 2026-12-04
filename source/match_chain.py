@@ -131,7 +131,15 @@ def build(quarters: list[dict], out_dir: Path, team_a: str, team_b: str, length=
     _write(out / "trajectoires.csv", traj_out, ",")
     _write(out / "ballon.csv", ball_out, ",")
     _write(out / "evenements.csv", ev_out, ";")
+    goals = estimate_goals(ev_out, ball_out, length, width)
+    score = {}
+    for g in goals:
+        score.setdefault(g["partie"], {}).setdefault(g["equipe"], 0)
+        score[g["partie"]][g["equipe"]] += 1
+    summary_goals = {"buts_estimes": goals, "score_estime_par_partie": score,
+                     "score_estime": {t: sum(1 for g in goals if g["equipe"] == t) for t in (team_a, team_b)}}
     summary = {"duree_s": round(offset, 1), "debut_s": 0.0, "parties": [q["label"] for q in quarters],
+               **summary_goals,
                "sens_retourne": flips, "joueuses": rows,
                "nb_passes": sum(e.get("type") == "passe" for e in ev_out),
                "nb_tirs": sum(e.get("type") == "tir" for e in ev_out),
@@ -146,6 +154,39 @@ def build(quarters: list[dict], out_dir: Path, team_a: str, team_b: str, length=
         log(f"analyse tactique du match impossible : {e}")
         summary["tactique"] = False
     return summary
+
+
+def estimate_goals(events, ball, length=25.0, width=20.0, min_gap_s=8.0, max_gap_s=75.0):
+    """Buts probables, déduits de la vidéo (pas de lecture du tableau d'affichage) : un tir cadré, puis un
+    arrêt de jeu (aucune passe ni tir pendant au moins `min_gap_s`), puis une remise en jeu au centre du
+    bassin par l'équipe adverse — c'est ainsi que le jeu reprend après un but. Un arrêt de la gardienne
+    est suivi d'une relance de son camp, pas d'une reprise au centre : il n'est pas compté."""
+    bt = np.array([_f(r["t_s"]) for r in ball]) if ball else np.zeros(0)
+    bx = np.array([_f(r["x_m"]) for r in ball]) if ball else np.zeros(0)
+    by = np.array([_f(r["y_m"]) for r in ball]) if ball else np.zeros(0)
+    evs = sorted((e for e in events if e.get("type") in ("passe", "tir", "perte/interception")),
+                 key=lambda e: _f(e.get("t_debut_s"), 0.0))
+    goals = []
+    for i, e in enumerate(evs):
+        if e.get("type") != "tir" or str(e.get("cadre")).lower() not in ("true", "1", "oui"):
+            continue
+        t_end = _f(e.get("t_debut_s"), 0.0) + _f(e.get("duree_s"), 0.0)
+        nxt = next((n for n in evs[i + 1:] if _f(n.get("t_debut_s"), 0.0) > t_end), None)
+        if nxt is None or nxt.get("partie") != e.get("partie"):
+            continue
+        t_n = _f(nxt.get("t_debut_s"), 0.0)
+        if not (min_gap_s <= t_n - t_end <= max_gap_s):
+            continue
+        if not nxt.get("equipe") or nxt.get("equipe") == e.get("equipe"):
+            continue
+        sel = (bt >= t_n - 1.5) & (bt <= t_n + 0.5) & np.isfinite(bx) & np.isfinite(by)
+        if not sel.any():
+            continue
+        x, y = float(np.median(bx[sel])), float(np.median(by[sel]))
+        if abs(x - length / 2) <= 3.0 and abs(y - width / 2) <= 5.0:
+            goals.append({"partie": e.get("partie"), "equipe": e.get("equipe"), "t_s": round(t_end, 1),
+                          "de": e.get("de", ""), "vitesse_kmh": e.get("vitesse_kmh", "")})
+    return goals
 
 
 def _write(path: Path, rows: list[dict], delim: str):

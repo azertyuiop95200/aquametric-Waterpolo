@@ -45,6 +45,7 @@
     <div class="t3d-file" data-for="tracking both">
       {% if local_app %}
       <label>Fichier(s) vidéo du match · un ou plusieurs (ex. les 4 quart-temps) · mp4, mov, webm, mkv, avi · max {{ max_mb }} Mo par fichier <input name="video" type="file" accept="video/*" multiple></label>
+      {% if ocr and not ocr[0] %}<p class="t3d-note" style="color:#b3261e">Lecture des numéros de bonnet indisponible sur ce PC ({{ ocr[1] }}) : les joueuses ne seront pas nommées. Installer <b>Tesseract-OCR</b> (UB Mannheim, <a href="https://github.com/UB-Mannheim/tesseract/wiki">page officielle</a>) puis relancer AquaMetric.</p>{% endif %}
       <p class="muted t3d-note">Chemin « Fichier » : l'analyse démarre seule (couleurs reconnues sur la vidéo, calibration automatique), les fichiers passent l'un après l'autre et donnent <b>un seul rapport du match</b>. Plus rapide pour de gros fichiers : <a href="/analyser">choisir les vidéos directement sur ce PC</a> (aucune copie).</p>
       {% else %}
       <label>Fichier vidéo du match (caméra fixe · mp4, mov, webm, mkv, avi · max {{ max_mb }} Mo) <input name="video" type="file" accept="video/*"></label>
