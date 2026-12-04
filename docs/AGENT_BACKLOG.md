@@ -439,7 +439,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-43** Section « Supériorité, infériorité » : suite de chaque exclusion — but marqué / encaissé (hors penalty)
   dans les 20 s de jeu suivantes de la même période, par équipe bénéficiaire ; fait chronologique, indépendant de la
   colonne « situation », libellé « ne prouve pas que le surnombre durait encore » ; rien si aucune exclusion codée
-  (`events.after_exclusions`, `report.after_exclusions_html`, `test_analytics_after_exclusions.py`).
+  (`events.after_exclusions`, `report.after_exclusions_html`, `test_analytics_after_exclusions.py`) ; ligne ajoutée
+  aux « Points clés ».
 
 - [x] **P2-44** « Par gardienne » : arrêts / tirs cadrés subis par zone de tir (tirs localisés hors penalty, gardienne
   codée) ; rien sans tir cadré localisé (`events.compute` → `S['gardiennes_zone']`, `report.goalkeepers_zone_table`,

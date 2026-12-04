@@ -390,6 +390,10 @@ def insights(S, spatial=None):
     if diff:
         lead = A if diff > 0 else B
         out.append(f"Bilan des exclusions favorable à <b>{E(lead['nom'])}</b> (+{abs(diff)}) : chaque exclusion offre 20 s de jeu à 6 contre 5, principale situation spéciale du jeu.")
+    ax = S.get('apres_exclusion') or {}
+    parts = [f"{E(S['noms'][T])} {r['suivies_but']}/{r['exclusions']}" for T, r in ax.items() if r['exclusions']]
+    if parts:
+        out.append("Exclusions adverses suivies d'un but dans les 20 s (hors penalty) : " + ' · '.join(parts) + '.')
     for T in 'AB':
         X = S['equipes'][T]
         if X['buts_periode']:
