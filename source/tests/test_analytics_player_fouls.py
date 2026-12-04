@@ -28,3 +28,13 @@ def test_report_table():
 def test_no_fouls_no_table():
     html, _ = generate_report(HEAD + '1,7:00,A,4,tir,but,\n')
     assert 'id="fautesJoueusePeriode"' not in html
+
+
+def test_players_csv_has_fouls_by_period():
+    from analytics.stats_export import players_csv
+    rows, _ = ev.load_events(HEAD + BODY)
+    lines = players_csv(ev.compute(rows)).splitlines()
+    head = lines[0].split(',')
+    assert head[-3:] == ['fautes_perso_p1', 'fautes_perso_p2', 'fautes_perso_p3']
+    b7 = next(l.split(',') for l in lines[1:] if l.split(',')[1] == '7')
+    assert b7[-3:] == ['1', '0', '0']

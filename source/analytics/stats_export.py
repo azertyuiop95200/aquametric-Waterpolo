@@ -64,6 +64,9 @@ def players_csv(S):
     header = ['equipe', 'joueuse', 'minutes', 'plus_moins'] + [c for c, _, _ in PLAYER_COLUMNS] + [
         'gardienne_tirs_cadres_subis', 'gardienne_arrets', 'gardienne_buts_encaisses'] + [
         f'{k}_{s}' for s in SITUATIONS for k in ('buts', 'tirs')]
+    fouls = S.get('fautes_joueuse_periode') or {}
+    foul_periods = sorted({p for v in fouls.values() for p in v['periodes']})
+    header += [f'fautes_perso_p{p}' for p in foul_periods]  # P2-40, en fin de ligne (compatibilité)
     rows = [header]
     gk_measured = any(c.get('gk_cadres') for c in S['joueuses'].values())
     for (team, player), c in sorted(S['joueuses'].items(), key=lambda kv: (kv[0][0], -kv[1].get('buts', 0), kv[0][1])):
@@ -74,6 +77,7 @@ def players_csv(S):
         # Buts/tirs par situation (P2-35) : colonnes ajoutées en fin de ligne (compatibilité des imports existants).
         sit = (S.get('tirs_joueuse_situation') or {}).get((team, player), {})
         line += [_fmt(sit.get(s, {}).get(k, 0)) if _measured(S, {'tir'}) else '' for s in SITUATIONS for k in ('buts', 'tirs')]
+        line += [_fmt((fouls.get((team, player)) or {}).get('periodes', {}).get(p, 0)) for p in foul_periods]
         rows.append(line)
     return _csv(rows)
 

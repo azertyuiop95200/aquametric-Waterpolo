@@ -403,7 +403,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   seuls les tirs cadrés où la gardienne est codée.
 - [x] **P2-40** Rapport statistique : « Fautes personnelles par joueuse et par période » (`events.fouls_by_player_period`,
   `report.player_fouls_table`, `#fautesJoueusePeriode` dans la section défense) — exclusions + penalties concédés par
-  période, total (⛔ à 3) et instant de la 3e faute ; fautive non codée = non attribuée.
+  période, total (⛔ à 3) et instant de la 3e faute ; fautive non codée = non attribuée. Export CSV joueuses :
+  colonnes `fautes_perso_p<n>` en fin de ligne.
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
