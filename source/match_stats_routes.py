@@ -653,8 +653,8 @@ async def coding_import(
     sources = []
     for upload in uploads:
         name = Path(upload.filename or "fichier.csv").name
-        if Path(name).suffix.lower() not in {".csv", ".txt", ".xlsx"}:
-            raise HTTPException(400, detail=f"{name} : seuls les fichiers .csv, .txt ou .xlsx (Excel) sont acceptés.")
+        if Path(name).suffix.lower() not in {".csv", ".tsv", ".txt", ".xlsx"}:
+            raise HTTPException(400, detail=f"{name} : seuls les fichiers .csv, .tsv, .txt ou .xlsx (Excel) sont acceptés.")
         raw = await upload.read(MAX_IMPORT_BYTES + 1)
         await upload.close()
         sources.append((name, raw if len(raw) <= MAX_IMPORT_BYTES else None))

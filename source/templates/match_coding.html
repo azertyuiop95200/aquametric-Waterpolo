@@ -67,7 +67,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
   <div class="card" style="margin-top:14px">
    <div class="row"><b>Journal</b><span class="muted" id="count"></span>
     <button id="undo">Annuler <kbd>Ctrl+Z</kbd></button><button id="csv">Exporter CSV</button>
-    <label class="muted"><input type="file" id="imp" accept=".csv,.tsv,.txt" hidden><u style="cursor:pointer">Importer</u></label>
+    <label class="muted"><input type="file" id="imp" accept=".csv,.tsv,.txt,.xlsx,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden><u style="cursor:pointer">Importer</u></label>
     <span class="muted" id="saveinfo"></span><a href="/matches/{{ match.id }}/statistiques"><b>Voir le rapport</b></a></div>
    <div class="log"><table><thead><tr><th>P</th><th>Chrono</th><th>Éq.</th><th>#</th><th>Type</th><th>Issue</th><th>Sit.</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
   </div>
@@ -184,8 +184,17 @@ function render(){const tb=$('#tb');tb.innerHTML='';st.ev.slice().reverse().forE
 const COLS=['periode','chrono','equipe','joueur','type','issue','situation','x','y','joueur2','video_s','note','gardienne'];
 function toCSV(){return COLS.join(',')+'\n'+st.ev.map(e=>COLS.map(c=>{const s=String(e[c]??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(',')).join('\n')+'\n'}
 $('#csv').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+toCSV()],{type:'text/csv'}));a.download='match_'+MID+'_evenements.csv';a.click()};
-$('#imp').onchange=async e=>{const t=(await e.target.files[0].text()).replace(/^﻿/,'');const[h,...ls]=t.trim().split(/\r?\n/);const sep=h.includes('\t')&&!h.includes(';')?'\t':h.includes(';')?';':',';const k=h.split(sep);
- st.ev=ls.map(l=>{const v=l.split(sep);return Object.fromEntries(k.map((c,i)=>[c.trim(),(v[i]||'').trim()]))});render();save()};
+// « Importer » passe par l'import serveur (synonymes, Excel, validation, lignes rejetées listées) : plus de lecture
+// naïve côté navigateur qui remplaçait le codage sans contrôle ni gestion des guillemets (P1-52).
+$('#imp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ if(st.ev.length&&!confirm('Remplacer les '+st.ev.length+' événements du codage par « '+f.name+' » ?'))return;
+ const was=dirty;clearTimeout(timer);dirty=false;$('#saveinfo').textContent='import en cours…';
+ const fd=new FormData();fd.append('files',f);fd.append('mode','remplacer');fd.append('equipe_a',$('#nA').value);fd.append('equipe_b',$('#nB').value);fd.append('categorie',$('#cat').value);
+ try{const r=await fetch('/matches/'+MID+'/codage/import',{method:'POST',body:fd,headers:{accept:'application/json'},credentials:'same-origin'});const j=await r.json();
+  if(!r.ok)throw new Error(j.detail||r.status);
+  try{localStorage.setItem(KEY,JSON.stringify({ev:[],sync:st.sync,dirty:false}))}catch(_){}
+  alert(j.evenements+' événement(s) importé(s)'+(j.erreurs&&j.erreurs.length?' · '+j.erreurs.length+' ligne(s) rejetée(s), ex. : '+j.erreurs[0]:''));location.reload()}
+ catch(err){if(was)save();$('#saveinfo').textContent='import refusé : '+err.message}};
 $('#undo').onclick=()=>{st.ev.pop();render();save()};
 $('#nA').onchange=$('#nB').onchange=$('#cat').onchange=save;
 document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;

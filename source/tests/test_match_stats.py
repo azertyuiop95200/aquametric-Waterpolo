@@ -522,3 +522,23 @@ def test_new_analysis_from_stats_files_with_period_and_pool_settings(client):
     html = (__import__("pathlib").Path(__file__).resolve().parents[1] / "templates" / "match_new.html").read_text(encoding="utf-8")
     panel = html.split('id="statsFilesPanel"', 1)[1]
     assert 'name="duree_periode"' in panel and 'name="longueur_terrain"' in panel
+
+
+def test_import_accepts_tsv_extension(client):
+    """P1-51 : un fichier .tsv (proposé par les formulaires) n'est plus refusé par le serveur."""
+    tsv = "periode\tchrono\tequipe\tjoueur\ttype\tissue\n1\t7:00\tA\t5\ttir\tbut\n"
+    r = client.post("/matches/3/codage/import", headers={"accept": "application/json"}, data={"mode": "remplacer"},
+                    files=[("files", ("match.tsv", tsv.encode(), "text/tab-separated-values"))])
+    assert r.status_code == 200, r.text
+    assert r.json()["evenements"] == 1
+    bad = client.post("/matches/3/codage/import", headers={"accept": "application/json"},
+                      files=[("files", ("match.pdf", b"x", "application/pdf"))])
+    assert bad.status_code == 400
+
+
+def test_coding_page_import_uses_server_import(client):
+    """P1-52 : le bouton « Importer » de la page de codage passe par l'import serveur (Excel, validation)."""
+    page = client.get("/matches/3/codage").text
+    assert "'/matches/'+MID+'/codage/import'" in page
+    assert 'id="imp" accept=".csv,.tsv,.txt,.xlsx' in page
+    assert "split(sep)" not in page
