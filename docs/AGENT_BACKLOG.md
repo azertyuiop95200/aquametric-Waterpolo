@@ -170,7 +170,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   cartographies SVG (placement attaque/défense, côté du ballon, carte des actions).
   Tests : `tests/test_tracking3d_tactics.py` (match simulé retrouvé, rapport illustré, cas sans données, pose caméra
   retrouvée, sérialisation des pistes caméra). Validation simulée : 84-92 % selon le bruit (0,3-0,8 m).
-  RESTE : (a) routes/UI pour lancer la calibration auto (une version existe sur le PC de l'utilisateur, faite par une
+  RESTE : (a) FAIT (constaté passage 13 : `tracking3d_routes.py` appelle `auto_calibrate_long`) routes/UI pour lancer la calibration auto (une version existe sur le PC de l'utilisateur, faite par une
   autre session : `tracking3d_routes.py` qui appelle `auto_calibrate_long`, non poussée) ; (b) essai sur le PC du Q1
   en 1080p a échoué (« deux extrémités non vues ») avant l'ajout du raccord — à refaire, journal
   `calibration_auto.log` prévu ; (c) détection : la plage rouge gardienne capte la peau, régler les plages bonnets sur
@@ -296,6 +296,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   quand elles sont complètes et ordonnées (`app_bridge.usable_period_bounds/_clock_from_bounds`,
   `match_stats_routes._detected_period_bounds`) au lieu de tranches fixes de 8 min de vidéo (une vidéo de 65 min plaçait
   tout en P4 0:00). Bandeau explicite sur la méthode ; repli sur 8 min sinon.
+
+- [x] **P2-25** Analyse tactique Tracking 3D rattachée à un match : table `match_tactics_links` (`MatchTacticsLink`, sans clé
+  étrangère vers `tracking3d_jobs`, propriétaire revérifié à chaque lecture) ; carte `#tactique` de `/suivi` (tâches terminées
+  du compte ayant `resultats/tactique.json`), `POST /matches/{id}/tactique/lier` (vide = détacher ; tâche d'un autre compte
+  ou non terminée = 404) ; `services/tactics_link.py` (pur : observations, systèmes défensifs, situations d'attaque,
+  couverture ; absent = « non mesuré ») → section `#tactique` du rapport statistique « à vérifier » + lien vers le rapport
+  tactique complet ; export `09_tactique/` (tactique.json, rapport_tactique.html) ou absence écrite dans le README.
+  RESTE : rattachement automatique (tâche lancée depuis un match), alignement temporel tactique ↔ codage.
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
