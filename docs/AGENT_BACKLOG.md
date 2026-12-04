@@ -204,7 +204,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   période, puis somme (toujours un minimum sûr, jamais une double comptée dans une même période). Pertes, contres,
   penalties obtenus/concédés, buts en supériorité marqués/encaissés, buts en contre-attaque (équipe + transitions).
   `tests/test_analytics_per_period_max.py`. Occasions de supériorité (possessions 6c5 OU exclusions) : choix de source
-  inchangé (P1-33 passage 33).
+  inchangé (choix du passage 33).
+
+- [x] **P1-87** (passage 34) Penalty codé seulement par l'issue de possession « penalty_obtenu » (ni faute
+  `penalty_concede` ni tir de penalty) : « – » non codé dans le rapport, l'export et la couverture. Maintenant compté dans
+  penalties obtenus / concédés (plancher par période, `per_period_max`), `penalties_mesures` et famille « Fautes,
+  exclusions, penalties ». Jamais attribué à une fautive (fautes personnelles inchangées) ; l'écart reste signalé par le
+  contrôle P1-47. Exclusions obtenues par la seule possession : choix P1-47 conservé (alimentent fautes perso et suites).
+  `test_penalty_won_coded_on_possession_only_is_measured`.
 
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.

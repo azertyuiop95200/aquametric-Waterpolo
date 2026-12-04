@@ -67,3 +67,25 @@ def test_coverage_possession_family_partial_with_turnovers_only():
     assert fam['Possessions, pertes, durée'] == 'Partiel'
     rows2, _ = load_events(CSV_NONE)
     assert {r['famille']: r['statut'] for r in coverage(rows2)}['Possessions, pertes, durée'] == 'Non mesuré'
+
+
+# P1-87 : penalty codé seulement par l'issue de la possession.
+CSV_POSS = """periode,chrono,equipe,joueur,type,issue,situation,joueur2,gardienne
+1,7:50,A,,possession,penalty_obtenu,jeu_place,,
+1,7:20,B,,possession,but,jeu_place,,
+"""
+
+
+def test_penalty_won_coded_on_possession_only_is_measured():
+    rows, err = load_events(CSV_POSS)
+    assert not err
+    S = compute(rows, team_names={'A': 'Nice', 'B': 'Lille'})
+    assert S['penalties_mesures'] is True
+    assert S['equipes']['A']['penalties_obtenus'] == 1
+    assert S['equipes']['B']['penalties_concedes'] == 1
+    t = _teams(S)
+    assert t['Penalties obtenus'] == ['1', '0']
+    fam = {r['famille']: r['statut'] for r in coverage(rows)}
+    assert fam['Fautes, exclusions, penalties'] == 'Mesuré'
+    # Aucune fautive inventée : pas de faute personnelle attribuée.
+    assert all('fautes_perso' not in v for v in S['joueuses'].values())

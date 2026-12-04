@@ -286,10 +286,15 @@ def compute(events, pool=None, team_names=None):
         cnt = Counter(e['type'] for e in events if e['equipe'] == T)
         # Penalties : lignes « penalty_concede » de l'adversaire, jamais moins que les tirs de penalty codés (un tir de
         # penalty sans la faute codée affichait « 0 penalty obtenu » à côté du penalty tiré, P1-72). Hors tirs au but.
+        # Possession terminée par « penalty_obtenu » = un penalty obtenu aussi (P1-87 : sans faute ni tir codés, le
+        # rapport disait « – » non codé à côté de la possession « Penalty obtenu »). Compte d'équipe seulement : jamais
+        # attribué à une fautive (fautes personnelles inchangées).
         pen_won = advanced.per_period_max([e for e in events if e['type'] == 'penalty_concede' and e['equipe'] == O],
-                                 [e for e in ts if e['situation'] == 'penalty'])
+                                          [e for e in ts if e['situation'] == 'penalty'],
+                                          [e for e in poss if e['issue'] == 'penalty_obtenu'])
         pen_conceded = advanced.per_period_max([e for e in events if e['type'] == 'penalty_concede' and e['equipe'] == T],
-                                      [e for e in shots if e['equipe'] == O and e['situation'] == 'penalty'])
+                                               [e for e in shots if e['equipe'] == O and e['situation'] == 'penalty'],
+                                               [e for e in allposs if e['equipe'] == O and e['issue'] == 'penalty_obtenu'])
         saves = sum(e['issue'] == 'arret' for e in shots if e['equipe'] == O)
         # Pertes : lignes « perte » (avec joueuse) ET/OU possessions terminées par une perte. Une même perte est souvent
         # codée des deux façons : on retient le plus grand des deux comptes (jamais la somme, jamais 0 si l'une existe).
@@ -435,7 +440,8 @@ def compute(events, pool=None, team_names=None):
     # Penalties mesurés si des fautes « penalty_concede » sont codées ou si au moins un tir de penalty est codé (P1-81 :
     # le plancher P1-72 affichait « – » non codé à côté du penalty tiré quand la faute n'était pas codée).
     S['penalties_mesures'] = (any(e['type'] == 'penalty_concede' for e in events)
-                              or any(e['situation'] == 'penalty' for e in shots))
+                              or any(e['situation'] == 'penalty' for e in shots)
+                              or any(e['type'] == 'possession' and e['issue'] == 'penalty_obtenu' for e in events))
     # Passes décisives mesurées seulement si au moins un but porte sa passeuse (colonne joueur2) ou si des passes sont
     # codées : un codage sans passeuse affichait « 0 passe décisive » pour toutes les joueuses (P1-83).
     S['passes_dec_mesurees'] = (any(e['issue'] == 'but' and e['joueur2'] for e in shots)

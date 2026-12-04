@@ -219,7 +219,8 @@ def coverage(events, tracking=False, tracked_shots=0):
         'defense': c['interception'] + c['contre'] + c['duel'] > 0 or any(e['type'] == 'tir' and e['issue'] == 'contre'
                                                                          for e in events),
         'faute_excl': c['exclusion'] + c['penalty_concede'] + c['faute'] > 0 or any(
-            e['type'] == 'tir' and e['situation'] == 'penalty' for e in events),
+            e['type'] == 'tir' and e['situation'] == 'penalty' or e['type'] == 'possession' and e['issue'] == 'penalty_obtenu'
+            for e in events),
         # Même critère que S['situations_codees'] (events.compute, P1-41) : exclusions codées = occasions de
         # supériorité mesurées ; sinon la couverture disait « non mesuré » à côté de chiffres affichés (P1-44).
         'situations': c['exclusion'] > 0 or any(e['type'] in ('tir', 'possession') and e['situation'] != 'jeu_place'
