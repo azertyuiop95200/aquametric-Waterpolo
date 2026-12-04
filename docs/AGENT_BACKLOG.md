@@ -704,3 +704,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Lacunes découvertes : aucune bloquante. Piste P2 restante : exclusions par joueuse et par période.
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-14 (b–d)/P0-10 (e) sur vraies vidéos 1080p, pistes P2 ci-dessus, P3.
+
+### 2026-12-04 ~05:40–06:25 UTC (passage 18)
+- Faits : P2-40 (fautes personnelles par joueuse et par période, rapport + export CSV), P1-34 (situation de jeu inconnue
+  rejetée ; « égalité » = jeu placé), P1-35 (issue de possession inconnue rejetée), P1-37 (cohérence : instants vidéo qui
+  reculent), P3-4 (enregistrement masqué POST /matches retiré, après élucidation de l'ordre réel des routes).
+- Annulé : P1-36 (entrée/sortie sans bonnet) — casse une donnée de test existante ; décision humaine notée dans l'item.
+- Tests : tests purs locaux 130 OK (+ `test_analytics_player_fouls.py`) ; CI v12-ci verte avant chaque avance rapide de
+  main (runs rouges corrigés ou annulés avant push : introspection de routes fausse, P1-36). Branche jetable
+  `agent/routes-dump` (test qui échoue volontairement) : NE JAMAIS FUSIONNER.
+- Découverte outillage : FastAPI récent → routeurs inclus = entrées `_IncludedRouter` sans `path` ; pour vérifier quelle
+  route sert une URL, tester par le comportement (TestClient), pas par `app.router.routes`.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 / P1-36 (décisions humaines), P0-14 (b–d) / P0-10 (e) sur vraies vidéos 1080p, P3-2/P3-3
+  (routes masquées de `main.py` / `analysis_match_routes`, vérifiées par comportement).
