@@ -1344,3 +1344,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, retirer la borne
   opentelemetry quand fastapi sera compatible, P3-1 (chaîne capture_turbo).
+
+### 2026-12-04 ~21:40–22:30 UTC (passage 34)
+- Faits (audit des agrégats d'`analytics/`, suite) : P1-86 (action codée de deux façons : plus grand des comptes PÉRIODE
+  par période puis somme — pertes, contres, penalties, buts en supériorité / contre-attaque ; le total d'équipe était
+  inférieur à la somme de « Dynamique par période »), P1-87 (penalty codé par la seule issue de possession
+  « penalty_obtenu » : mesuré et compté, jamais attribué à une fautive), P1-88 (ratios par possession limités aux
+  périodes où les possessions sont codées : plus de 200 % de pertes ; % masqué si plus de pertes que de possessions).
+- Tests : tests purs locaux 276 OK (+ `test_analytics_per_period_max.py`, 1 test penalty) ; CI v12-ci verte sur chaque
+  branche avant avance rapide de main (0 échec).
+- Lacunes découvertes : aucune bloquante. Les occasions de supériorité gardent un choix de source unique pour le match
+  (possessions 6c5 OU exclusions), contrairement aux buts désormais comptés par période — cohérent avec le choix du
+  passage 33.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, retirer la borne
+  opentelemetry quand fastapi sera compatible, P3-1 (chaîne capture_turbo).
