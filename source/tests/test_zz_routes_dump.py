@@ -10,6 +10,11 @@ for i, r in enumerate(app.router.routes):
     if p in ("/matches", "/analysis/url/create", "/matches/{match_id}/analysis/start", "/matches/{match_id}/analysis/result") or "premium" in str(getattr(ep, "__module__", "")):
         print("ROUTE", i, p, sorted(getattr(r, "methods", None) or []), getattr(ep, "__module__", None), getattr(ep, "__name__", None))
 print("TOTAL", len(app.router.routes))
+import fastapi
+print("FASTAPI", fastapi.__version__)
+for i, r in enumerate(app.router.routes[:20]):
+    print("HEAD", i, type(r).__module__, type(r).__name__, getattr(r, "path", None), [a for a in dir(r) if not a.startswith("__")][:40])
+
 '''
 
 
