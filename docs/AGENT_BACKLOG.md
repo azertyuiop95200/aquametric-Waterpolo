@@ -735,3 +735,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 / P1-36 (décisions humaines), P0-14 (b–d) / P0-10 (e) sur vraies vidéos 1080p, P3-2/P3-3
   (routes masquées de `main.py` / `analysis_match_routes`, vérifiées par comportement).
+
+### 2026-12-04 ~06:40–07:20 UTC (passage 19)
+- Faits : P1-36 (entrées/sorties sans bonnet signalées en cohérence, sans changer de test), P2-41 (séries de buts sans
+  réponse + plus longue disette), P1-38 (section défense / tuiles situations / colonne F. perso : non codé = « – » au lieu
+  de 0 ou 0/0), P1-39 (temps mort demandé sans le ballon, exempté après un but), P2-42 (arrêts par période), P1-40
+  (penalty localisé loin des 5 m).
+- Tests : tests purs locaux 140 OK (+ `test_analytics_defense_not_coded.py`) ; CI v12-ci verte sur chaque branche empilée
+  avant avance rapide de main.
+- Lacunes découvertes : « Buts encaissés en infériorité » et tuiles supériorité affichent 0/0 quand aucune situation n'est
+  codée (cohérent avec l'export CSV qui les juge mesurées dès qu'un tir est codé) — à revoir ensemble si l'on veut un
+  « non mesuré » basé sur les situations codées (`S['situations_codees']` à créer).
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-14 (b–d) / P0-10 (e) sur vraies vidéos 1080p, situations non codées
+  ≠ 0 (ci-dessus), P3-2/P3-3 vérifiées par comportement.
