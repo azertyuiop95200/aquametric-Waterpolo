@@ -236,3 +236,66 @@ def test_existing_tracking3d_job_linked_from_its_page(tmp_path, monkeypatch):
     assert "Adv défend en zone" in client.get(f"/matches/{match_id}/statistiques").text
     page = client.get(f"/tracking-3d/jobs/{job_id}").text
     assert 'id="t3dLinkedMatch"' in page and 'id="t3dLinkMatch"' not in page
+
+
+def test_local_multi_file_match_linked_as_whole_match(tmp_path, monkeypatch):
+    """P2-32 : logiciel local, plusieurs fichiers lancés depuis un match du site → le match ENTIER (chaîne des
+    fichiers, temps cumulé) est rattaché ; rien n'apparaît avant que la chaîne existe ; en ligne, toujours 400."""
+    import tracking3d_routes as t3d
+    import local_start_routes as local
+    monkeypatch.setattr(t3d, "UPLOAD_ROOT", tmp_path / "t3d")
+
+    async def fake_store(video, d):
+        return {"video_name": video.filename, "duration_s": 480.0}
+    monkeypatch.setattr(t3d, "_store_video", fake_store)
+
+    def fake_launch(db, user, jobs, a, b, request, title=""):
+        local._schema(db)
+        m = local.LocalMatch(owner_id=user.id, team_a_name=a, team_b_name=b, title=f"{title} · {a} – {b}",
+                             job_ids_json=json.dumps([j.id for j in jobs]))
+        db.add(m)
+        db.commit()
+        return m
+    monkeypatch.setattr(local, "launch_match", fake_launch)
+    client = _client()
+    match_id = _match(client)
+    files = [("video", ("Q1.mp4", b"x", "video/mp4")), ("video", ("Q2.mp4", b"y", "video/mp4"))]
+    data = {"mode": "tracking", "title": "Granville", "team_a_name": "Blancs", "team_b_name": "Bleus",
+            "match_id": str(match_id)}
+    # en ligne : un seul fichier pour une analyse rattachée
+    monkeypatch.setenv("AQUAMETRIC_LOCAL", "0")
+    assert client.post("/tracking-3d/new", data=data, files=files).status_code == 400
+    monkeypatch.setenv("AQUAMETRIC_LOCAL", "1")
+    r = client.post("/tracking-3d/new", data=data, files=files, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/analyser/match/")
+    local_id = int(r.headers["location"].rsplit("/", 1)[1])
+    from match_stats_models import MatchTacticsLink
+    with SessionLocal() as db:
+        link = db.query(MatchTacticsLink).filter_by(match_id=match_id).one()
+        assert link.local_match_id == local_id and link.offset_s is None
+        lm = db.get(local.LocalMatch, local_id)
+        assert link.job_id == json.loads(lm.job_ids_json)[0]
+        chain = local.chain_dir(lm)
+    assert 'id="tactiqueMatchLocal"' in client.get(f"/matches/{match_id}/suivi").text
+    # chaîne pas encore construite : rien d'inventé
+    assert 'id="tactique"' not in client.get(f"/matches/{match_id}/statistiques").text
+    chain.mkdir(parents=True, exist_ok=True)
+    (chain / "tactique.json").write_text(json.dumps({"couverture_pct": 75.0, "observations": [
+        "Bleus défendent en zone sur tout le match."]}), encoding="utf-8")
+    (chain / "rapport_tactique.html").write_text("<html>match entier</html>", encoding="utf-8")
+    (chain / "evenements.csv").write_text("type;t_debut_s;de;vers;equipe\ntir;485.0;P7;;A\n", encoding="utf-8")
+    report = client.get(f"/matches/{match_id}/statistiques").text
+    assert "Bleus défendent en zone sur tout le match." in report and "à vérifier" in report
+    assert f"/analyser/match/{local_id}/fichier/rapport_tactique.html" in report
+    assert 'id="actionsAuto"' in report and "8:05" in report  # tir du 2e fichier au temps cumulé
+    archive = client.get(f"/matches/{match_id}/analysis/export.zip")
+    with zipfile.ZipFile(io.BytesIO(archive.content)) as z:
+        assert any(n.endswith("/09_tactique/rapport_tactique.html") for n in z.namelist())
+    # un autre compte ne voit rien de ce match local
+    other = _client()
+    other_match = _match(other)
+    with SessionLocal() as db:
+        db.add(MatchTacticsLink(match_id=other_match, owner_id=db.get(Match, other_match).owner_id,
+                                job_id=link.job_id, local_match_id=local_id))
+        db.commit()
+    assert "Bleus défendent en zone" not in other.get(f"/matches/{other_match}/statistiques").text

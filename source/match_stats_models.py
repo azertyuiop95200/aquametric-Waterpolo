@@ -105,6 +105,9 @@ class MatchTacticsLink(Base):
     # P2-28 : à quelle équipe du match correspond la 1re équipe de l'analyse (``team_a_name``, « Blancs » par défaut) :
     # "A" = notre équipe (équipe A du codage), "B" = l'adversaire, None = non précisé (noms Tracking 3D conservés).
     team_a_is: Mapped[str | None] = mapped_column(String(10), nullable=True, default=None)
+    # P2-32 : logiciel local, match importé en plusieurs fichiers (``local_matches.id``) : résultats du match ENTIER
+    # (chaîne des fichiers, temps cumulé) au lieu de la seule tâche ``job_id`` (= 1er fichier). None = tâche seule.
+    local_match_id: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 

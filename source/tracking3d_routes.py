@@ -292,7 +292,7 @@ def _match_prefill(db: Session, match) -> dict:
             "team_b": _clean_name(b, "Équipe B"), "youtube_url": url}
 
 
-def _link_job_to_match(db: Session, match, job) -> None:
+def _link_job_to_match(db: Session, match, job, local_match_id: int | None = None) -> None:
     """Rattache la tâche au match (remplace un rattachement précédent). Correspondance d'équipes seulement si le nom
     de la 1re équipe de l'analyse est exactement celui d'une équipe du match ; décalage jamais deviné (vide)."""
     from match_stats_models import MatchTacticsLink
@@ -305,6 +305,7 @@ def _link_job_to_match(db: Session, match, job) -> None:
         link = MatchTacticsLink(match_id=match.id, owner_id=match.owner_id, job_id=job.id)
         db.add(link)
     link.job_id, link.offset_s, link.team_a_is = job.id, None, team_a_is
+    link.local_match_id = local_match_id  # P2-32 : match local entier (plusieurs fichiers), sinon la tâche seule
     link.updated_at = datetime.now(timezone.utc)
     db.commit()
 
@@ -386,12 +387,15 @@ async def tracking_new(request: Request, mode: str = Form("tracking"), title: st
         raise HTTPException(status_code=400, detail="Chemin d'analyse inconnu.")
     target_match = _match_for_link(db, user, match_id)          # P2-29 : vérifié avant toute création
     files = [f for f in (video or []) if f is not None and f.filename]
-    if target_match is not None and len(files) > 1:
+    local_app = os.getenv("AQUAMETRIC_LOCAL", "0") == "1"
+    if target_match is not None and len(files) > 1 and not (local_app and mode == "tracking"):
         raise HTTPException(status_code=400, detail="Une analyse rattachée à un match prend un seul fichier vidéo.")
-    if mode == "tracking" and files and os.getenv("AQUAMETRIC_LOCAL", "0") == "1" and target_match is None:
+    if mode == "tracking" and files and local_app and (target_match is None or len(files) > 1):
         # Logiciel local : un ou plusieurs fichiers (ex. les 4 quart-temps) -> analyses lancées automatiquement
-        # l'une après l'autre, sans écran de réglages, puis un seul rapport du match.
-        return await _new_match_from_uploads(request, db, user, files, title, team_a_name, team_b_name)
+        # l'une après l'autre, sans écran de réglages, puis un seul rapport du match. P2-32 : lancées depuis un
+        # match du site, le match ENTIER (chaîne des fichiers) lui est rattaché.
+        return await _new_match_from_uploads(request, db, user, files, title, team_a_name, team_b_name,
+                                             target_match=target_match)
     if mode == "both" and len(files) > 1:
         raise HTTPException(status_code=400, detail="Le chemin « les deux » prend un seul fichier vidéo.")
     video = files[0] if files else None
@@ -440,7 +444,7 @@ async def tracking_new(request: Request, mode: str = Form("tracking"), title: st
     return RedirectResponse(target, status_code=303)
 
 
-async def _new_match_from_uploads(request, db, user, files, title, team_a_name, team_b_name):
+async def _new_match_from_uploads(request, db, user, files, title, team_a_name, team_b_name, target_match=None):
     from local_start_routes import launch_match
     a = _clean_name(team_a_name, "Équipe A")
     b = _clean_name(team_b_name, "Équipe B")
@@ -457,6 +461,8 @@ async def _new_match_from_uploads(request, db, user, files, title, team_a_name, 
         db.commit()
         jobs.append(job)
     match = launch_match(db, user, jobs, a, b, request, title=title)
+    if target_match is not None:
+        _link_job_to_match(db, target_match, jobs[0], local_match_id=match.id)
     return RedirectResponse(f"/analyser/match/{match.id}", status_code=303)
 
 

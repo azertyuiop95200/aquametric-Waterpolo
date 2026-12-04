@@ -104,6 +104,7 @@ def tracking_page(match_id: int, request: Request, db: Session = Depends(get_db)
         "tracking": row, "calibration": calibration, "app_name": "AquaMetric",
         "tactics_jobs": tactics_jobs, "tactics_job_id": link.job_id if link else None,
         "tactics_pending": _pending_linked_job(db, link, user.id, tactics_jobs),
+        "tactics_local_match": _local_match(db, link, user.id),
         "tactics_offset": link.offset_s if link else None,
         "tactics_team_a_is": link.team_a_is if link else None,
         "match_team_names": _match_names(db, match),
@@ -350,7 +351,8 @@ def _ensure_tactics_offset_column(db: Session) -> None:
     insp = inspect(bind)
     if insp.has_table("match_tactics_links"):
         have = {c["name"] for c in insp.get_columns("match_tactics_links")}
-        missing = {k: v for k, v in {"offset_s": "FLOAT", "team_a_is": "VARCHAR(10)"}.items() if k not in have}
+        missing = {k: v for k, v in {"offset_s": "FLOAT", "team_a_is": "VARCHAR(10)",
+                                         "local_match_id": "INTEGER"}.items() if k not in have}
         if missing:
             with bind.begin() as conn:
                 for name, ddl in missing.items():
@@ -431,6 +433,63 @@ def _tactics_teams(db: Session, match: Match, team_a_is) -> dict:
     return team_map(team_a_is, _names(match, _coding(db, match.id)))
 
 
+def _local_match(db: Session, link, owner_id: int):
+    """P2-32 : match local (logiciel local, plusieurs fichiers) rattaché, du même propriétaire ; None sinon."""
+    if link is None or not getattr(link, "local_match_id", None):
+        return None
+    try:
+        import local_start_routes as local
+        local._schema(db)
+        lm = db.get(local.LocalMatch, link.local_match_id)
+    except Exception:  # noqa: BLE001 - module local absent : rattachement au seul 1er fichier
+        return None
+    return lm if lm is not None and lm.owner_id == owner_id else None
+
+
+def _local_match_tactics(db: Session, match: Match, link, lm) -> dict | None:
+    """Résultats du match ENTIER d'un match local en plusieurs fichiers (chaîne : temps de jeu filmé cumulé, analyse
+    tactique sur l'ensemble). Rien d'exploitable (chaîne pas encore construite) = None, jamais de valeur inventée."""
+    import csv
+    import local_start_routes as local
+    folder = local.chain_dir(lm)
+    if not (folder / "tactique.json").exists():
+        try:  # construit la chaîne en tâche de fond dès que des fichiers sont terminés (comme la page du match local)
+            local.match_data(db, lm)
+        except Exception:  # noqa: BLE001
+            log.exception("chaîne du match local %s non construite", lm.id)
+    summary = None
+    try:
+        from services.tactics_link import summarize
+        summary = summarize(json.loads((folder / "tactique.json").read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        summary = None
+    actions = []
+    try:
+        with (folder / "evenements.csv").open(encoding="utf-8-sig") as fh:
+            rows = list(csv.DictReader(fh, delimiter=";"))
+        from tracking3d.fusion import fuse
+        actions = list(fuse(rows or None, None, offset=None,
+                            team_names=(lm.team_a_name or "Équipe A", lm.team_b_name or "Équipe B")).get("events") or [])
+    except (OSError, ValueError):
+        actions = []
+    except Exception:  # noqa: BLE001 - fusion illisible = absente
+        log.exception("actions du match local %s illisibles", lm.id)
+        actions = []
+    if summary is None and not actions:
+        return None
+    html_path = folder / "rapport_tactique.html"
+    has_html = summary is not None and html_path.exists()
+    from services.tactics_link import timeline_alignment
+    alignment = timeline_alignment(offset_s=link.offset_s, match_youtube_id="", job_youtube_id="",
+                                   youtube_parts=[])
+    return {"job_id": link.job_id, "local_match_id": lm.id, "title": f"{lm.title or 'Match local'} (match entier)",
+            "summary": summary, "alignment": alignment, "offset_s": link.offset_s, "team_a_is": link.team_a_is,
+            "teams": _tactics_teams(db, match, link.team_a_is), "actions": actions,
+            "json_path": folder / "tactique.json" if summary is not None else None,
+            "html_path": html_path if has_html else None, "job_url": f"/analyser/match/{lm.id}",
+            "report_url": f"/analyser/match/{lm.id}/fichier/rapport_tactique.html" if has_html else None}
+
+
 def linked_tactics(db: Session, match: Match) -> dict | None:
     """Analyse Tracking 3D rattachée au match : {job_id, title, summary|None, actions, json_path|None, html_path|None,
     job_url, report_url|None}. None si aucun rattachement, tâche supprimée, d'un autre propriétaire, ou sans rien
@@ -439,6 +498,9 @@ def linked_tactics(db: Session, match: Match) -> dict | None:
     t3d = _tracking3d() if link else None
     if t3d is None:
         return None
+    lm = _local_match(db, link, match.owner_id)
+    if lm is not None:
+        return _local_match_tactics(db, match, link, lm)
     job = db.get(t3d.Tracking3DJob, link.job_id)
     if not job or job.owner_id != match.owner_id:
         return None
@@ -496,6 +558,8 @@ def tactics_link(match_id: int, request: Request, job_id: str = Form(""), offset
     if link is None:
         link = MatchTacticsLink(match_id=match.id, owner_id=user.id, job_id=wanted)
         db.add(link)
+    if wanted != link.job_id:
+        link.local_match_id = None  # P2-32 : une autre tâche choisie remplace le match local entier
     link.job_id, link.offset_s, link.team_a_is = wanted, offset, team_a_is or None
     link.updated_at = datetime.now(timezone.utc)
     db.commit()
