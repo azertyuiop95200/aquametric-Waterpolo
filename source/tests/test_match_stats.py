@@ -542,3 +542,11 @@ def test_coding_page_import_uses_server_import(client):
     assert "'/matches/'+MID+'/codage/import'" in page
     assert 'id="imp" accept=".csv,.tsv,.txt,.xlsx' in page
     assert "split(sep)" not in page
+
+
+def test_import_old_excel_explains_how_to_convert(client):
+    """P2-55 : un .xls / .ods est refusé avec la marche à suivre (enregistrer en .xlsx ou CSV)."""
+    for name in ("match.xls", "match.ods"):
+        r = client.post("/matches/3/codage/import", headers={"accept": "application/json"},
+                        files=[("files", (name, b"\xd0\xcf\x11\xe0", "application/octet-stream"))])
+        assert r.status_code == 400 and ".xlsx" in r.text and "CSV" in r.text

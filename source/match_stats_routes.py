@@ -653,6 +653,10 @@ async def coding_import(
     sources = []
     for upload in uploads:
         name = Path(upload.filename or "fichier.csv").name
+        if Path(name).suffix.lower() in {".xls", ".ods", ".numbers", ".xlsm", ".xlsb"}:
+            # P2-55 : ancien Excel / LibreOffice / Numbers : dire comment faire plutôt qu'un refus sec.
+            raise HTTPException(400, detail=f"{name} : format non lu. Ouvre-le dans ton tableur et enregistre-le "
+                                            "en .xlsx (Excel) ou en CSV, puis importe ce fichier.")
         if Path(name).suffix.lower() not in {".csv", ".tsv", ".txt", ".xlsx"}:
             raise HTTPException(400, detail=f"{name} : seuls les fichiers .csv, .tsv, .txt ou .xlsx (Excel) sont acceptés.")
         raw = await upload.read(MAX_IMPORT_BYTES + 1)
