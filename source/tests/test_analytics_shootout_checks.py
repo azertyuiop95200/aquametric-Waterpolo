@@ -41,3 +41,15 @@ def test_tied_shootout_flagged_and_in_summary():
 
 def test_no_shootout_no_message():
     assert not [c for c in _coherence(_csv('AAB', [])) if 'tirs au but' in c.lower()]
+
+
+def test_shootout_detail_in_summary_and_report():
+    from analytics.cli import generate_report
+    csv = _csv('AB', [('A', 'but'), ('B', 'arret'), ('A', 'hors_cadre'), ('B', 'arret')])
+    rows, _ = ev.load_events(csv)
+    det = ev.compute(rows)['tirs_au_but']['detail']
+    assert [(d['equipe'], d['joueur'], d['issue']) for d in det] == [
+        ('A', '2', 'but'), ('B', '3', 'arret'), ('A', '4', 'hors_cadre'), ('B', '5', 'arret')]
+    html, errors = generate_report(csv, team_names=('Nice', 'Lille'))
+    assert not errors
+    assert 'id="tirsAuButDetail"' in html and 'Nice : ✓#2 ✗#4' in html and 'Lille : ✗#3 ✗#5' in html

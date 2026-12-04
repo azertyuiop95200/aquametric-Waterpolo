@@ -725,13 +725,25 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 '<li>Zones de tir mesurées depuis la ligne de but attaquée ; axe = ±3 m (0-5 m) ou ±4 m (5-8 m) autour du centre du but.</li>'
                 '<li>Lignes : 2 m rouge, 5 m jaune, 6 m vert (règles World Aquatics). Périodes de 8 min.</li></ul></section>')
 
+    def _shootout_detail(so, noms):
+        # P2-57 : tir par tir, par équipe, dans l'ordre codé (✓ but, ✗ manqué) ; tireuse non codée = « ? ».
+        rows = []
+        for T in ('A', 'B'):
+            shots = [d for d in so.get('detail') or [] if d['equipe'] == T]
+            if shots:
+                cells = ' '.join(f"{'✓' if d['issue'] == 'but' else '✗'}{'#' + E(d['joueur']) if d['joueur'] else '?'}" for d in shots)
+                rows.append(f'<li>{E(noms[T])} : {cells}</li>')
+        return (f'<details class="sub" id="tirsAuButDetail"><summary>Détail des tirs au but</summary><ul>{"".join(rows)}</ul>'
+                f'</details>') if rows else ''
+
     banner_html = f'<p class="warn" style="margin:12px 0 0">{E(banner)}</p>' if banner else ''
     so = S.get('tirs_au_but')
     if so:
         win = so['vainqueur']
         verdict = f" — vainqueur : {E(S['noms'][win])}" if win else ' — séance non conclue dans le codage'
         banner_html = (f'<p class="sub" id="tirsAuBut" style="margin:8px 0 0">Tirs au but : {so["A"]["buts"]}/{so["A"]["tirs"]} – '
-                       f'{so["B"]["buts"]}/{so["B"]["tirs"]}{verdict}. Non comptés dans le score ni dans les statistiques du match.</p>') + banner_html
+                       f'{so["B"]["buts"]}/{so["B"]["tirs"]}{verdict}. Non comptés dans le score ni dans les statistiques du match.</p>'
+                       + _shootout_detail(so, S['noms'])) + banner_html
     return f"""<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{E(title)}</title><style>{CSS}</style></head><body>
 <header><div class="sub">{E(meta.get('competition', ''))} {E(meta.get('date', ''))} {E(meta.get('lieu', ''))}</div>

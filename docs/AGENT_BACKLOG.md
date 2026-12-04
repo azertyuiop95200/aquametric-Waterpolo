@@ -357,6 +357,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-56** Action (tir, passe, duel, interception, contre, perte) d'une joueuse pendant ses 20 s d'exclusion, même
   période, sans but ni changement de possession codé entre les deux (tir ou perte adverse, possession / interception /
   relance de son équipe) : signalée (zone de réentrée → numéro ou instant faux). `test_analytics_excluded_player_action.py`.
+- [x] **P2-57** Rapport statistique : détail des tirs au but tir par tir (`shootout_summary['detail']`, bloc replié
+  `#tirsAuButDetail` : ✓/✗ + bonnet, « ? » si tireuse non codée). `test_analytics_shootout_checks.py`.
 
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu

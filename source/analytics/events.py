@@ -174,6 +174,8 @@ def shootout_summary(shootout):
                    buts=sum(e['equipe'] == T and e['issue'] == 'but' for e in shootout)) for T in ('A', 'B')}
     a, b = out['A']['buts'], out['B']['buts']
     out['vainqueur'] = 'A' if a > b else 'B' if b > a else None
+    # Détail tir par tir dans l'ordre codé (P2-57) : tireuse (vide si non codée) et issue.
+    out['detail'] = [dict(equipe=e['equipe'], joueur=e.get('joueur') or '', issue=e['issue']) for e in shootout]
     return out
 
 
