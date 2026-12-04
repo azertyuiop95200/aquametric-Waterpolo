@@ -37,3 +37,8 @@ def test_shootout_goals_do_not_change_the_flow():
     assert not errors, errors
     d = ev.compute(rows)['deroule_score']
     assert d['ecart_max'] == {'A': 1, 'B': 0} and d['changements_en_tete'] == 0
+
+
+def test_last_minute_goals_per_period():
+    d = _S('1,0:40,A,4,tir,but\n1,1:00,B,7,tir,but\n2,1:01,B,7,tir,but\n2,0:05,A,4,tir,but\n')['deroule_score']
+    assert d['derniere_minute'] == {'A': 2, 'B': 1}

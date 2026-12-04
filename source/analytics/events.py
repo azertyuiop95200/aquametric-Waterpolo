@@ -350,7 +350,8 @@ def playing_time(events):
 def score_flow(timeline, bornes):
     """Déroulé du score (P2-33), calculé sur les buts codés (séance de tirs au but exclue en amont) :
     changements d'équipe en tête, égalisations, plus grand écart en faveur de chaque équipe, temps de jeu passé en tête
-    ou à égalité entre le début de la 1re période codée et la fin de la dernière (bornes réglées). Sans but : None
+    ou à égalité entre le début de la 1re période codée et la fin de la dernière (bornes réglées), buts marqués dans la
+    dernière minute d'une période (chrono restant ≤ 1:00). Sans but : None
     (rien à dérouler). Temps = None si les bornes des périodes sont inconnues (jamais deviné)."""
     if not timeline:
         return None
@@ -379,4 +380,11 @@ def score_flow(timeline, bornes):
                 state, last = ('A' if diff > 0 else 'B' if diff < 0 else None), g['t']
             time[state or 'egalite'] += end - last
             time['total'] = end - start
-    return {'changements_en_tete': changes, 'egalisations': ties, 'ecart_max': max_lead, 'temps': time}
+    last_minute = None
+    if bornes and all(g.get('periode') in bornes for g in timeline):
+        last_minute = {'A': 0, 'B': 0}
+        for g in timeline:
+            if 0 <= bornes[g['periode']][1] - g['t'] <= 60:
+                last_minute[g['equipe']] += 1
+    return {'changements_en_tete': changes, 'egalisations': ties, 'ecart_max': max_lead, 'temps': time,
+            'derniere_minute': last_minute}

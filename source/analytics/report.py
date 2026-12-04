@@ -143,6 +143,9 @@ def score_flow_html(S):
                      f"égalité {_mmss(t['egalite'])} (sur {_mmss(t['total'])} de périodes codées)")
     else:
         parts.append('temps passé en tête non mesuré (bornes des périodes inconnues)')
+    lm = d.get('derniere_minute')
+    if lm:
+        parts.append(f"buts dans la dernière minute d'une période : {E(n['A'])} {lm['A']}, {E(n['B'])} {lm['B']}")
     return '<p class="sub" id="derouleScore">Déroulé du score (buts codés) : ' + ' · '.join(parts) + '.</p>'
 
 
