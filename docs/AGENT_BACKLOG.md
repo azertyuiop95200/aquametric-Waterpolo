@@ -309,6 +309,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   comparatif, tuile « contre-attaques converties », « Buts encaissés en contre-attaque », export CSV équipes
   (`report.py`, `stats_export.py`, ancien snapshot sans la clé = ancien critère ; `test_analytics_counterattack_not_coded.py`).
 
+- [x] **P1-46** Contres d'équipe : seules les lignes « contre » comptaient ; un tir adverse d'issue « contre » sans ligne
+  « contre » laissait la défense à 0 ou « non codé » → contres = max(lignes, tirs adverses contrés) (même règle que les
+  pertes P1-21), `S['contres_mesures']`, actions défensives alignées ; colonne joueuse inchangée (lignes seulement,
+  un tir contré ne dit pas QUI a contré). `events.py`, `report.py`, `stats_export.py`, `test_analytics_blocks_from_shots.py`.
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :

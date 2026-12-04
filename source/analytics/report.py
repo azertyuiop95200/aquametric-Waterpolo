@@ -468,6 +468,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
 
     def nc(value, *types):
         """Valeur, ou « – » (non codé) quand aucun de ces types n'est codé dans le match."""
+        if types == ('contre',) and S.get('contres_mesures'):
+            return value  # contres mesurés aussi par les tirs d'issue « contre » (P1-46)
         return value if S.get('types_codes') is None or set(types) & coded else '–'
     sit_known = S.get('situations_codees') is not False
 
@@ -490,6 +492,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         needs = {'Possessions': {'possession'}, 'Exclusions obtenues': {'exclusion'}, 'Contre-attaques': {'possession'},
                  'Interceptions': {'interception'}, 'Pertes de balle': {'perte', 'possession'}, 'Contres': {'contre'},
                  'Arrêts gardienne': {'tir'}, 'Sprints gagnés': {'sprint'}}
+        if S.get('contres_mesures'):
+            needs.pop('Contres')
         rows = [(f'{l} (non codé)', None, None, f) if l in needs and not needs[l] & coded else (l, a, b, f)
                 for l, a, b, f in rows]
     secs.append('<section id="comparatif"><h2>Comparatif des équipes</h2>'

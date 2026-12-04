@@ -238,6 +238,10 @@ def compute(events, pool=None, team_names=None):
         # codée des deux façons : on retient le plus grand des deux comptes (jamais la somme, jamais 0 si l'une existe).
         poss_losses = sum(e['issue'] == 'perte' for e in poss)
         losses = max(cnt['perte'], poss_losses)
+        # Contres : lignes « contre » de l'équipe ET/OU tirs adverses d'issue « contre ». Un même contre est souvent codé
+        # des deux façons : le plus grand des deux comptes (jamais la somme, jamais 0 si l'une existe) (P1-46).
+        shot_blocks = sum(e['issue'] == 'contre' for e in shots if e['equipe'] == O)
+        blocks = max(cnt['contre'], shot_blocks)
         S['equipes'][T] = dict(
             nom=names[T], buts=len(tg), tirs=len(ts), pct_tir=pct(len(tg), len(ts)),
             cadres=len(on_target), pct_cadre=pct(len(on_target), len(ts)),
@@ -250,7 +254,8 @@ def compute(events, pool=None, team_names=None):
             issues_possession=Counter(e['issue'] for e in poss),
             pertes=losses, pertes_lignes=cnt['perte'], pertes_possessions=poss_losses,
             pct_pertes=pct(losses, len(poss)) if poss else None,
-            interceptions=cnt['interception'], contres=cnt['contre'], sprints=cnt['sprint'], temps_morts=cnt['temps_mort'],
+            interceptions=cnt['interception'], contres=blocks, contres_lignes=cnt['contre'], contres_tirs=shot_blocks,
+            sprints=cnt['sprint'], temps_morts=cnt['temps_mort'],
             exclusions_commises=len(excl_committed), exclusions_obtenues=len(excl_against_opp),
             penalties_concedes=cnt['penalty_concede'], penalties_obtenus=sum(e['type'] == 'penalty_concede' for e in events if e['equipe'] == O),
             sup_occasions=mu_opps, sup_buts=mu_goals, sup_pct=pct(mu_goals, mu_opps),
@@ -265,6 +270,9 @@ def compute(events, pool=None, team_names=None):
                                par_periode=advanced.per_period(events, T, periods),
                                choix_tir=advanced.shot_selection(events, T, pool), discipline=advanced.discipline(events, T),
                                moment_tir=advanced.shot_timing(events, T))
+        # Actions défensives : contres comptés comme le total d'équipe (lignes ou tirs adverses contrés, P1-46).
+        d = S['equipes'][T]['discipline']
+        d['actions_defensives'] += S['equipes'][T]['contres'] - S['equipes'][T]['contres_lignes']
 
     # Joueuses
     P = defaultdict(lambda: Counter())
@@ -363,6 +371,8 @@ def compute(events, pool=None, team_names=None):
                               or any(e['type'] in ('tir', 'possession') and e['situation'] != 'jeu_place' for e in events))
     # Contre-attaques comptées sur les possessions « contre_attaque » : mesurées seulement si la situation est codée sur
     # au moins une possession ; possessions toutes en « jeu placé » (colonne vide) = non mesuré, pas 0 (P1-45).
+    # Contres mesurés si des lignes « contre » sont codées ou si au moins un tir a l'issue « contre » (P1-46).
+    S['contres_mesures'] = any(e['type'] == 'contre' for e in events) or any(e['issue'] == 'contre' for e in shots)
     S['contre_attaques_codees'] = any(e['type'] == 'possession' and e['situation'] != 'jeu_place' for e in events)
     S['qualite'] = dict(evenements=len(events), tirs=len(shots),
                         tirs_localises=sum(e['x'] is not None for e in shots),

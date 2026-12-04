@@ -27,7 +27,7 @@ TEAM_ROWS = [
     ('Possessions', 'possessions', {'possession'}), ('Buts / possession', 'buts_par_possession', {'possession'}),
     ('Durée moyenne de possession (s)', 'duree_possession_moy', {'possession'}),
     ('Pertes de balle', 'pertes', {'perte', 'possession'}), ('Interceptions', 'interceptions', {'interception'}),
-    ('Contres', 'contres', {'contre'}), ('Exclusions obtenues', 'exclusions_obtenues', {'exclusion'}),
+    ('Contres', 'contres', {'contre', 'contre_tir'}), ('Exclusions obtenues', 'exclusions_obtenues', {'exclusion'}),
     ('Exclusions commises', 'exclusions_commises', {'exclusion'}), ('Penalties obtenus', 'penalties_obtenus', {'penalty_concede'}),
     ('Penalties concédés', 'penalties_concedes', {'penalty_concede'}),
     ('Supériorités (occasions)', 'sup_occasions', {'situation'}),
@@ -55,6 +55,8 @@ def _measured(S, types):
         if 'situations_codees' in S:
             return bool(S['situations_codees'])
         types = {'exclusion', 'possession', 'tir'}
+    if 'contre_tir' in types and S.get('contres_mesures'):
+        return True  # contres d'équipe mesurés aussi par les tirs d'issue « contre » (P1-46)
     if 'contre_attaque' in types:
         # Contre-attaques : mesurées si la situation est codée sur au moins une possession (P1-45) ; ancien snapshot sans
         # la clé : ancien critère (possession codée).
