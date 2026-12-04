@@ -481,3 +481,25 @@ def test_pool_length_setting_saved_and_used_in_report(client):
     assert client.get("/api/matches/1/codage").json()["longueur_terrain"] == 25.0   # inchangé après refus
     assert client.post("/api/matches/1/codage", json=dict(body, longueur_terrain="", revision=2)).status_code == 200
     assert client.get("/api/matches/1/codage").json()["longueur_terrain"] is None   # vide = retour au défaut
+
+
+def test_new_analysis_from_stats_files_with_period_and_pool_settings(client):
+    """P1-30 : durée de période et longueur du terrain choisies à la création, appliquées dès l'import."""
+    csv_text = "periode,chrono,equipe,joueur,type,issue,situation\n1,6:30,A,4,tir,but,jeu_place\n"
+    files = [("files", ("m.csv", csv_text.encode(), "text/csv"))]
+    form = {"team_id": "1", "opponent": "Toulouse", "duree_periode": "7", "longueur_terrain": "25"}
+    r = client.post("/stats/import/new", files=files, data=form, follow_redirects=False)
+    assert r.status_code == 303
+    match_id = int(r.headers["location"].split("/")[2])
+    got = client.get(f"/api/matches/{match_id}/codage").json()
+    assert got["duree_periode"] == 7 and got["longueur_terrain"] == 25.0 and len(got["events"]) == 1
+    assert "Terrain de 25 × 20 m (longueur réglée pour ce match)" in client.get(f"/matches/{match_id}/statistiques").text
+    # Chrono 6:30 hors d'une période de 6 min : aucune ligne valide → refus, aucun match ni réglage laissé.
+    assert client.post("/stats/import/new", files=files, data=dict(form, duree_periode="6")).status_code == 400
+    assert client.get(f"/matches/{match_id + 1}/codage").status_code == 404
+    # Réglage invalide : refusé avant toute création.
+    assert client.post("/stats/import/new", files=files, data=dict(form, longueur_terrain="40")).status_code == 400
+    assert client.get(f"/matches/{match_id + 1}/codage").status_code == 404
+    html = (__import__("pathlib").Path(__file__).resolve().parents[1] / "templates" / "match_new.html").read_text(encoding="utf-8")
+    panel = html.split('id="statsFilesPanel"', 1)[1]
+    assert 'name="duree_periode"' in panel and 'name="longueur_terrain"' in panel

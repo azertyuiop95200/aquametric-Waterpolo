@@ -687,9 +687,14 @@ async def create_match_from_stats_files(
     opponent: str = Form(""),
     competition: str = Form(""),
     match_date: str = Form(""),
+    duree_periode: str = Form(""),
+    longueur_terrain: str = Form(""),
     db: Session = Depends(get_db),
 ):
     """Nouvelle analyse depuis un ou plusieurs fichiers de stats (CSV/Excel), sans vidéo.
+
+    ``duree_periode`` (minutes, jeunes 7/6…) et ``longueur_terrain`` (20–30 m) facultatifs : enregistrés AVANT
+    l'import pour que les chronos soient validés sur la bonne durée et les zones calculées sur le bon terrain.
 
     Crée le match puis importe les fichiers comme ``/matches/{id}/codage/import`` ; si l'import échoue
     (aucune ligne valide, format refusé), le match créé est supprimé pour ne pas laisser de dossier vide.
@@ -700,6 +705,13 @@ async def create_match_from_stats_files(
         raise HTTPException(400, detail="Adversaire requis.")
     if not [f for f in (files or []) if f is not None and (f.filename or "")]:
         raise HTTPException(400, detail="Sélectionne au moins un fichier de statistiques (CSV ou Excel).")
+    from analytics.events import parse_period_length
+    from analytics.pool import parse_pool_length
+    try:   # réglages vérifiés avant de créer quoi que ce soit
+        parse_period_length(duree_periode)
+        parse_pool_length(longueur_terrain)
+    except ValueError as exc:
+        raise HTTPException(400, detail=str(exc))
     team = _resolve_team(db, user, team_id, team_name, category)
     match = Match(owner_id=user.id, team_id=team.id, opponent=_clean(opponent), competition=_clean(competition),
                   match_date=_clean(match_date, 32), video_source="none", video_url="", video_path="",
@@ -707,13 +719,18 @@ async def create_match_from_stats_files(
     db.add(match)
     db.commit()
     db.refresh(match)
+    settings = {k: v for k, v in (("duree_periode", duree_periode), ("longueur_terrain", longueur_terrain)) if v.strip()}
+    if settings:
+        _save_period_settings(db, match, user.id, settings)
+        _save_pool_length(db, match, user.id, settings)
+        db.commit()
     categorie = "hommes" if (getattr(team, "category", "") or "").strip().lower() == "men" else "femmes"
     try:
         return await coding_import(match.id, request, files=files, mode="remplacer", equipe_a="", equipe_b="",
                                    categorie=categorie, db=db)
     except HTTPException:
         db.rollback()
-        for model in (MatchStatCoding, MatchBoxScore):
+        for model in (MatchStatCoding, MatchBoxScore, MatchStatSettings, MatchPoolSettings):
             row = db.scalar(select(model).where(model.match_id == match.id))
             if row:
                 db.delete(row)
