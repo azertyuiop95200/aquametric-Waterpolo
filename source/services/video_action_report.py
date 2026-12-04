@@ -207,6 +207,23 @@ def _group_summary(actions, key):
     return {name: descriptive_event_report([_event_proxy(action) for action in rows])["basic"] for name, rows in groups.items()}
 
 
+def stale_source_message(match, run) -> str:
+    """P1-62 : actions détectées sur une version antérieure de la vidéo importée (avant ajout/insertion de parties).
+
+    Les instants ne sont pas recalés automatiquement : le dire, plutôt que présenter la couverture et les instants
+    comme ceux de la vidéo actuelle du match. Vide quand la vidéo analysée est la vidéo actuelle.
+    """
+    from pathlib import Path
+    if getattr(run, "source_kind", "") != "upload" or getattr(match, "video_source", "") != "upload":
+        return ""
+    analysed, current = Path(run.source_path or "").name, Path(match.video_path or "").name
+    if not analysed or not current or analysed == current:
+        return ""
+    return ("Actions détectées sur une version antérieure de la vidéo du match (avant ajout ou insertion de parties) : "
+            "la couverture ne compte pas les parties ajoutées et, si une partie a été insérée au milieu, les instants "
+            "situés après elle sont décalés. Relancer l’analyse des actions pour la vidéo actuelle.")
+
+
 def action_report(db, match, *, run=None):
     run = run or latest_run(db, match.id)
     progress = run_progress(db, match, run=run)
@@ -219,6 +236,7 @@ def action_report(db, match, *, run=None):
               "note": "Statistiques calculées sur les actions détectées automatiquement, sans validation humaine. Les zéros signifient aucune détection dans cet échantillon. Les images manquantes, actions masquées ou bonnets illisibles peuvent modifier les totaux. La couverture traitée ne mesure pas la précision du modèle."}
     if not run:
         return result
+    result["stale_source"] = stale_source_message(match, run)
     segments = json.loads(run.segments_json or "[]")
     rows = []
     visibility = defaultdict(list)

@@ -10,6 +10,7 @@
   {% if actions.duration_seconds %}
   <p>{{ actions.completed }}/{{ actions.total }} séquences traitées · {{ actions.processed_seconds|round(1) }} s sur {{ actions.duration_seconds|round(1) }} s · {{ actions.coverage_percent }} % de durée traitée.{% if actions.out_of_play_seconds %} <span id="outOfPlay">{{ (actions.out_of_play_seconds // 60)|int }} min hors des périodes de jeu détectées au tableau (échauffement, pauses) non envoyées au moteur vidéo : non mesurées, pas zéro.</span>{% endif %}</p>
   {% endif %}
+  {% if actions.stale_source %}<p class="warn" id="staleVideoActions" role="status">{{ actions.stale_source }}</p>{% endif %}
   {% if actions.events %}
   <p>{{ actions.event_count }} détection(s) retenue(s) · {{ actions.excluded_count }} observation(s) écartée(s) des calculs pour incertitude ou contradiction.</p>
   <p>{{ actions.note }}</p>
