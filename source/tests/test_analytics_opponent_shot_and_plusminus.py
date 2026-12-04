@@ -1,0 +1,40 @@
+"""P1-89 : +/- mesuré (0) pour une joueuse entrée sans but pendant son temps de jeu.
+P1-90 : un tir adverse codé entre-temps prouve la perte du ballon (moment du tir)."""
+from analytics import events as ev
+
+HEAD = 'periode,chrono,equipe,joueur,type,issue,situation\n'
+
+
+def _S(body):
+    rows, errors = ev.load_events(HEAD + body)
+    assert not errors, errors
+    return ev.compute(rows)
+
+
+def test_player_on_court_without_goal_has_zero_plus_minus():
+    S = _S('1,8:00,A,4,entree,,\n1,8:00,A,5,entree,,\n1,6:00,A,5,sortie,,\n1,6:00,A,9,entree,,\n'
+           '1,5:00,B,7,tir,but,\n1,3:00,A,8,tir,arret,\n')
+    assert S['joueuses'][('A', '5')]['plus_moins'] == 0      # sortie avant le but : mesuré 0, pas « – »
+    assert S['joueuses'][('A', '4')]['plus_moins'] == -1
+    assert S['joueuses'][('A', '9')]['plus_moins'] == -1
+    assert S['joueuses'][('A', '8')]['plus_moins'] is None   # jamais entrée : temps de jeu inconnu
+    assert S['joueuses'][('B', '7')]['plus_moins'] is None
+
+
+def test_no_goal_in_match_gives_zero_for_entered_players():
+    S = _S('1,8:00,A,4,entree,,\n1,7:00,A,4,tir,arret,\n')
+    assert S['joueuses'][('A', '4')]['plus_moins'] == 0
+
+
+def test_opponent_shot_in_between_unlinks_shot_timing():
+    S = _S('1,8:00,A,,possession,,\n1,7:50,B,7,tir,arret,\n1,7:35,A,4,tir,arret,\n')
+    m = S['equipes']['A']['moment_tir']
+    assert all(b['tirs'] == 0 for b in m['tranches'].values()) and m['non_rattaches'] == 1
+
+
+def test_opponent_shot_at_possession_start_keeps_shot_linked():
+    """Tir adverse au même instant que le début de la possession (arrêt puis relance) : le tir reste rattaché."""
+    S = _S('1,7:50,B,7,tir,arret,\n1,7:50,A,,possession,,\n1,7:45,A,4,tir,but,\n')
+    m = S['equipes']['A']['moment_tir']
+    assert m['tranches']['0-10 s']['tirs'] == 1 and m['non_rattaches'] == 0
+

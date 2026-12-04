@@ -219,6 +219,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   que de possessions dans ce périmètre = % non affiché (incohérent). Phrase de synthèse : « X % de ses possessions codées
   (n perte(s) sur m possessions) ». Clé `pertes_perimetre_possessions`. Le total « Pertes de balle » reste le match entier.
 
+- [x] **P1-89** (passage 35) +/- : seules les joueuses présentes lors d'un but avaient un +/- ; une joueuse entrée (ligne
+  « entree ») sans but pendant son temps de jeu affichait « – » (non mesuré) au lieu de +0. `events.playing_time` initialise
+  le +/- de toute joueuse entrée ; jamais entrée = toujours « – ». `tests/test_analytics_opponent_shot_and_plusminus.py`.
+- [x] **P1-90** (passage 35) Moment du tir : un TIR adverse codé entre le début de la possession de l'équipe et son tir
+  prouve que le ballon a changé de mains (possessions intermédiaires non codées) → « non rattaché » (avant : rangé dans
+  « 20 s et plus »). Tir adverse au même instant que le début de la possession (arrêt puis relance) = reste rattaché.
+  NON appliqué à la suite des temps morts : `test_after_timeouts_counts_first_shot_of_requesting_team` attend
+  explicitement qu'un tir adverse entre le temps mort et le tir soit ignoré. **Décision humaine** : ce test reflète-t-il
+  l'intention (l'équipe qui demande le temps mort a le ballon ; un tir adverse ensuite = perte) ? L'agent ne modifie pas ce test.
+
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
 - [x] **P1-2** (sécurité OK : les 3 fonctions vérifient extension, content-type, taille, fichier vide ; la

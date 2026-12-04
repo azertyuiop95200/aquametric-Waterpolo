@@ -474,6 +474,9 @@ def playing_time(events):
         k = (e['equipe'], e['joueur'])
         if e['type'] == 'entree' and e['joueur']:
             seen = True; on[k] = e['t']
+            # Joueuse entrée = +/- mesuré, même si aucun but n'est marqué pendant son temps de jeu : 0, pas « – »
+            # (avant, seules les joueuses présentes lors d'un but avaient un +/-, P1-89).
+            pm[k] += 0
         elif e['type'] == 'sortie' and k in on:
             total[k] += e['t'] - on.pop(k)
         elif e['type'] == 'tir' and e['issue'] == 'but':
