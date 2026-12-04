@@ -156,6 +156,15 @@ def checks(events, pool=None, names=None, shootout=None):
     for (p, c, team), n in sorted(seen.items()):
         if n > 1:
             issues.append(f"{names[team]} : {n} buts codés au même instant (P{p} {int(c) // 60:02d}:{int(c) % 60:02d}) — doublon probable.")
+    # 4a (P1-57). Deux buts de la même équipe à moins de 3 s de jeu d'écart (instants différents, même période) :
+    #     après un but, l'adversaire remet en jeu au centre avec le ballon -> rebut quasi impossible ; doublon
+    #     probable avec une faute de frappe sur le chrono.
+    team_goals = [e for e in events if e['type'] == 'tir' and e['issue'] == 'but']
+    close = [(a, b) for a in team_goals for b in team_goals
+             if a['equipe'] == b['equipe'] and a['periode'] == b['periode'] and 0 < b['t'] - a['t'] <= 3]
+    for a, b in close[:3]:
+        issues.append(f"{names[a['equipe']]} : deux buts à {b['t'] - a['t']:g} s de jeu d'écart ({_clock(a)} puis {_clock(b)}) "
+                      f"alors que l'adversaire remet en jeu après un but — doublon probable (chrono mal saisi), à vérifier.")
     # 4b. Buts en supériorité plus nombreux que les supériorités codées (exclusions adverses / possessions 6c5).
     for team in ('A', 'B'):
         opp = 'B' if team == 'A' else 'A'

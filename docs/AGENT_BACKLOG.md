@@ -359,6 +359,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   relance de son équipe) : signalée (zone de réentrée → numéro ou instant faux). `test_analytics_excluded_player_action.py`.
 - [x] **P2-57** Rapport statistique : détail des tirs au but tir par tir (`shootout_summary['detail']`, bloc replié
   `#tirsAuButDetail` : ✓/✗ + bonnet, « ? » si tireuse non codée). `test_analytics_shootout_checks.py`.
+- [x] **P1-57** Deux buts de la même équipe à ≤ 3 s de jeu d'écart (instants différents, même période) : doublon probable
+  signalé (l'adversaire remet en jeu après un but), buts toujours comptés. `test_analytics_close_goals.py`.
 
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
