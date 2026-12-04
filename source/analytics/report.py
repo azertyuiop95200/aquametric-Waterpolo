@@ -4,7 +4,7 @@ from datetime import date
 
 import numpy as np
 
-from analytics.events import SITUATION_LABEL
+from analytics.events import SITUATION_LABEL, SITUATIONS
 from analytics.pool import SHOT_ZONES, Pool
 
 E = html.escape
@@ -205,6 +205,26 @@ def fouls_table(S, video_link=None):
             '</tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
             '<p class="sub">« But adverse ≤ 20 s » : but codé de l\'équipe adverse dans les 20 s suivantes de la même période '
             '(durée d\'une exclusion) ; « – » = non codé.</p>')
+
+
+def player_situations_table(S):
+    """Tirs par joueuse et par situation (P2-35) : buts/tirs dans chaque situation codée du match + tirs cadrés."""
+    d = S.get('tirs_joueuse_situation') or {}
+    if not d:
+        return ''
+    sits = [s for s in SITUATIONS if any(s in v for v in d.values())]
+    head = ''.join(f'<th>{E(SITUATION_LABEL[s])}</th>' for s in sits)
+    rows = []
+    for (t, j), v in sorted(d.items(), key=lambda kv: (kv[0][0], -sum(c['buts'] for c in kv[1].values()), kv[0][1])):
+        tirs = sum(c['tirs'] for c in v.values())
+        cadres = sum(c['cadres'] for c in v.values())
+        cells = ''.join(f'<td>{v[s]["buts"]}/{v[s]["tirs"]}</td>' if s in v else '<td>–</td>' for s in sits)
+        rows.append(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
+                    f'{cells}<td>{cadres}/{tirs} ({p0(100 * cadres / tirs)})</td></tr>')
+    return ('<h3 id="tirsJoueuseSituation">Tirs par joueuse et par situation</h3><div style="overflow-x:auto"><table>'
+            f'<thead><tr><th>Joueuse</th>{head}<th>Cadrés</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
+            '<p class="sub">Buts/tirs par situation codée (situation non saisie = jeu placé) ; cadrés = buts + arrêts. '
+            'Seuls les tirs dont la tireuse est codée sont comptés ; « – » : aucun tir de la joueuse dans cette situation.</p>')
 
 
 def goalkeepers_table(S):
@@ -488,7 +508,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th><th>Min</th><th>Buts</th><th>Tirs</th><th>%</th><th>Passes déc.</th>'
                   '<th>Excl. prov.</th><th>Excl. com.</th><th title="Exclusions + penalties concédés ; 3 = exclue pour le reste du match">F. perso</th><th>Interc.</th><th>Pertes</th><th>Contres</th><th>Passes %</th><th>Passes</th>'
                   '<th>Reçues</th><th>Duels +</th><th>Fautes</th><th>+/-</th></tr></thead><tbody>'
-                + body + '</tbody></table></div></section>')
+                + body + '</tbody></table></div>' + player_situations_table(S) + '</section>')
 
     if spatial:
         def sp(T):

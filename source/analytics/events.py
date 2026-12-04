@@ -305,6 +305,7 @@ def compute(events, pool=None, team_names=None):
     S['meilleure_serie'] = best
     S['deroule_score'] = score_flow(S['timeline'], S.get('bornes_periodes') or {})
     S['apres_temps_mort'] = after_timeouts(events)
+    S['tirs_joueuse_situation'] = shots_by_player_situation(shots)
     # Exclusions et penalties concédés, dans l'ordre, avec la suite factuelle (but adverse dans les 20 s suivantes,
     # même période : durée d'une exclusion) — calculée depuis le codage, jamais devinée.
     S['fautes_graves'] = []
@@ -412,3 +413,20 @@ def after_timeouts(events):
             rec['suivis_tir'] += 1
             rec['suivis_but'] += nxt['issue'] == 'but'
     return out
+
+
+def shots_by_player_situation(shots):
+    """Tirs de chaque joueuse (bonnet codé) par situation de jeu : {(équipe, bonnet): {situation: {tirs, buts, cadres}}}.
+
+    Seuls les tirs dont la tireuse est codée sont comptés ; situation non saisie = jeu placé (convention de
+    ``load_events``, la même que pour les totaux d'équipe par situation). Séance de tirs au but exclue.
+    """
+    out = defaultdict(lambda: defaultdict(lambda: dict(tirs=0, buts=0, cadres=0)))
+    for e in shots:
+        if not e.get('joueur') or not e.get('situation') or e['situation'] == SHOOTOUT:
+            continue
+        c = out[(e['equipe'], e['joueur'])][e['situation']]
+        c['tirs'] += 1
+        c['buts'] += e['issue'] == 'but'
+        c['cadres'] += e['issue'] in ('but', 'arret')
+    return {k: dict(v) for k, v in out.items()}

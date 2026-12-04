@@ -1,0 +1,32 @@
+"""P2-35 : tirs par joueuse et par situation (buts/tirs, cadrés) dans le rapport statistique."""
+from analytics import events as ev
+from analytics.cli import generate_report
+
+HEAD = 'periode,chrono,equipe,joueur,type,issue,situation\n'
+BODY = ('1,7:00,A,4,tir,but,superiorite\n1,6:00,A,4,tir,arret,superiorite\n1,5:00,A,4,tir,hors_cadre,\n'
+        '2,6:00,A,9,tir,but,contre_attaque\n2,5:00,B,7,tir,but,penalty\n2,4:00,B,,tir,but,jeu_place\n'
+        '5,0:00,B,7,tir,but,tirs_au_but\n')
+
+
+def test_counts_by_player_and_situation():
+    rows, errors = ev.load_events(HEAD + BODY)
+    assert not errors, errors
+    d = ev.compute(rows)['tirs_joueuse_situation']
+    assert d[('A', '4')]['superiorite'] == dict(tirs=2, buts=1, cadres=2)
+    assert d[('A', '4')]['jeu_place'] == dict(tirs=1, buts=0, cadres=0)  # situation vide = jeu placé
+    assert d[('B', '7')] == {'penalty': dict(tirs=1, buts=1, cadres=1)}  # tirs au but exclus
+    assert ('B', '') not in d  # tireuse non codée : non attribuée
+
+
+def test_report_table_only_lists_coded_situations():
+    html, _ = generate_report(HEAD + BODY)
+    assert 'id="tirsJoueuseSituation"' in html
+    part = html.split('id="tirsJoueuseSituation"')[1].split('</table>')[0]
+    assert 'Supériorité (6c5)' in part and 'Contre-attaque' in part and 'Penalty' in part
+    assert 'Centre (2 m)' not in part and 'Tirs au but' not in part
+    assert '1/2' in part and '2/3 (67 %)' in part
+
+
+def test_no_shooter_coded_means_no_table():
+    html, _ = generate_report(HEAD + '1,7:00,A,,tir,but,\n')
+    assert 'id="tirsJoueuseSituation"' not in html
