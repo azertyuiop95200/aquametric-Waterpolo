@@ -182,6 +182,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-69 URGENT (passage 30)** `opentelemetry-api` 1.46.0, publié le 4 déc. 2026 vers 17 h 30 UTC, casse la télémétrie
+  intégrée de fastapi 0.165.1 (`TypeError: get_logger() takes 1 positional argument…` à CHAQUE requête) : toute la CI
+  rouge, et le site Render cassé au prochain déploiement. Borne `opentelemetry-api<1.46` dans `source/requirements.txt`
+  (nécessité documentée : aucune autre façon de garder l'appli démarrable). À retirer quand fastapi sera compatible
+  (vérifier : CI verte sans la borne).
+
 
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
