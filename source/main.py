@@ -415,14 +415,6 @@ def matches_page(request: Request, db: Session = Depends(get_db)):
     return render(request, "matches.html", user=user, matches=matches)
 
 
-@app.get("/matches/new", response_class=HTMLResponse)
-def new_match_page(request: Request, db: Session = Depends(get_db)):
-    user = require_user(request, db)
-    teams = db.scalars(select(Team).where(Team.owner_id == user.id).order_by(Team.name)).all()
-    return render(request, "match_new.html", user=user, teams=teams, max_upload_mb=MAX_UPLOAD_MB)
-
-
-
 @app.get("/matches/{match_id}/video")
 def match_video(match_id: int, request: Request, db: Session = Depends(get_db)):
     user = require_user(request, db)
@@ -812,22 +804,6 @@ def add_event(
     return RedirectResponse(f"/matches/{match_id}", status_code=303)
 
 
-@app.post("/matches/{match_id}/analysis/start")
-def start_analysis(match_id: int, request: Request, db: Session = Depends(get_db)):
-    user = require_user(request, db)
-    match = db.get(Match, match_id)
-    if not match or match.owner_id != user.id:
-        raise HTTPException(404)
-    msg = baseline_analysis_message(match)
-    status = "ai_worker_not_connected" if (match.video_url or match.video_path) else "no_video"
-    job = AnalysisJob(match_id=match.id, stage="waiting_for_ai", progress=0, status=status, message=msg)
-    match.status = status
-    db.add(job)
-    db.commit()
-    return RedirectResponse(f"/matches/{match_id}", status_code=303)
-
-
-
 @app.get("/calendar", response_class=HTMLResponse)
 def calendar_page(request: Request, db: Session = Depends(get_db)):
     user = require_user(request, db)
@@ -835,21 +811,6 @@ def calendar_page(request: Request, db: Session = Depends(get_db)):
     fixtures = db.scalars(select(OfficialFixture).order_by(OfficialFixture.start_text.desc()).limit(250)).all()
     sources = db.scalars(select(OfficialDataSource).order_by(OfficialDataSource.region, OfficialDataSource.name)).all()
     return render(request, "calendar.html", user=user, own_matches=own_matches, fixtures=fixtures, sources=sources, auto_refresh=AUTO_REFRESH_OFFICIAL_DATA)
-
-
-@app.get("/competitions", response_class=HTMLResponse)
-def competitions_page(request: Request, db: Session = Depends(get_db)):
-    user = require_user(request, db)
-    standings = db.scalars(select(OfficialStanding).order_by(OfficialStanding.competition, OfficialStanding.position).limit(500)).all()
-    team_stats = db.scalars(select(OfficialTeamStat).order_by(OfficialTeamStat.competition, OfficialTeamStat.team_name, OfficialTeamStat.metric).limit(5000)).all()
-    sources = db.scalars(select(OfficialDataSource).order_by(OfficialDataSource.region, OfficialDataSource.name)).all()
-    competitions = {}
-    for row in standings:
-        competitions.setdefault((row.competition, row.season, row.category), []).append(row)
-    stats_by_competition = {}
-    for row in team_stats:
-        stats_by_competition.setdefault(row.competition, {}).setdefault(row.team_name, {})[row.metric] = row.value
-    return render(request, "competitions.html", user=user, competitions=competitions, stats_by_competition=stats_by_competition, sources=sources)
 
 
 @app.post("/official-data/refresh")
@@ -1012,17 +973,6 @@ def scouting_page(request: Request, kind: str = "club", db: Session = Depends(ge
     teams=db.scalars(q).all()
     return render(request, "scouting.html", user=user, teams=teams, selected_kind=kind)
 
-@app.get("/scouting/{team_id}", response_class=HTMLResponse)
-def scouting_detail(team_id: int, request: Request, db: Session = Depends(get_db)):
-    user = require_user(request, db)
-    team=db.get(ScoutingTeam, team_id)
-    if not team: raise HTTPException(404, detail="Scouting team not found")
-    players=db.scalars(select(ScoutingPlayer).where(ScoutingPlayer.scouting_team_id==team.id).order_by(ScoutingPlayer.cap_number.nullslast(), ScoutingPlayer.name)).all()
-    fixtures=[]
-    if team.team_type == "club":
-        fixtures=db.scalars(select(OfficialFixture).where(OfficialFixture.season=="2026-2027", OfficialFixture.competition=="Elite Féminine", ((OfficialFixture.home_team.contains(team.name.split(' — ')[0])) | (OfficialFixture.away_team.contains(team.name.split(' — ')[0])))).order_by(OfficialFixture.start_text)).all()
-    return render(request, "scouting_detail.html", user=user, scout_team=team, players=players, fixtures=fixtures)
-
 @app.post("/scouting/request")
 def scouting_request(request: Request, request_type: str = Form(...), query: str = Form(...), source_hint: str = Form(""), db: Session = Depends(get_db)):
     user=require_user(request, db)
@@ -1031,43 +981,6 @@ def scouting_request(request: Request, request_type: str = Form(...), query: str
     db.add(RosterUpdateRequest(requested_by_user_id=user.id, request_type=request_type[:40], query=query[:220], source_hint=source_hint[:2000], status="queued"))
     db.commit()
     return RedirectResponse('/scouting?requested=1', status_code=303)
-
-@app.get("/national-teams", response_class=HTMLResponse)
-def national_teams_page(request: Request, db: Session = Depends(get_db)):
-    user=require_user(request, db)
-    teams=db.scalars(select(ScoutingTeam).where(ScoutingTeam.team_type=="national_team").order_by(ScoutingTeam.age_group, ScoutingTeam.priority.desc())).all()
-    seniors=[x for x in teams if x.age_group=="Senior"]
-    u20=[x for x in teams if x.age_group=="U20"]
-    return render(request, "national_teams.html", user=user, seniors=seniors, u20=u20)
-
-@app.get("/analysis-library", response_class=HTMLResponse)
-def analysis_library_page(request: Request, competition: str = "", team: str = "", db: Session = Depends(get_db)):
-    user = require_user(request, db)
-    q = select(MatchLibraryItem).order_by(MatchLibraryItem.season.desc(), MatchLibraryItem.id.desc())
-    if competition:
-        q = q.where(MatchLibraryItem.competition.contains(competition))
-    if team:
-        q = q.where((MatchLibraryItem.team_a.contains(team)) | (MatchLibraryItem.team_b.contains(team)))
-    items = db.scalars(q).all()
-    competitions = sorted({x.competition for x in db.scalars(select(MatchLibraryItem)).all()})
-    return render(request, "analysis_library.html", user=user, items=items, competitions=competitions, selected_competition=competition, selected_team=team)
-
-@app.get("/analysis-library/{item_id}", response_class=HTMLResponse)
-def analysis_library_detail(item_id: int, request: Request, db: Session = Depends(get_db)):
-    user = require_user(request, db)
-    item = db.get(MatchLibraryItem, item_id)
-    if not item:
-        raise HTTPException(404, detail="Library match not found")
-    stats = db.scalars(select(LibraryPlayerMatchStat).where(LibraryPlayerMatchStat.library_match_id == item.id).order_by(LibraryPlayerMatchStat.team_name, LibraryPlayerMatchStat.goals.desc().nullslast(), LibraryPlayerMatchStat.player_name)).all()
-    import json as _json
-    try: team_stats = _json.loads(item.team_stats_json or '{}')
-    except Exception: team_stats = {}
-    try: quarters = _json.loads(item.quarter_scores_json or '[]')
-    except Exception: quarters = []
-    teams = {}
-    for st in stats:
-        teams.setdefault(st.team_name, []).append(st)
-    return render(request, "analysis_library_detail.html", user=user, item=item, stats=stats, teams=teams, team_stats=team_stats, quarters=quarters)
 
 @app.get("/transfer-watch", response_class=HTMLResponse)
 def transfer_watch_page(request: Request, db: Session = Depends(get_db)):

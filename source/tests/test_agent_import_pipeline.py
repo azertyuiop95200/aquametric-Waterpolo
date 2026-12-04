@@ -568,6 +568,18 @@ def test_masked_historic_post_matches_handlers_are_removed():
     assert r.status_code == 400
 
 
+def test_masked_historic_main_pages_removed_and_still_served():
+    """P3-2 : les pages historiques de main.py masquées par des routes enregistrées avant elles sont retirées ;
+    les mêmes adresses restent servies (par les routes qui les masquaient)."""
+    import main
+    for name in ("new_match_page", "start_analysis", "competitions_page", "scouting_detail", "national_teams_page",
+                 "analysis_library_page", "analysis_library_detail"):
+        assert not hasattr(main, name), name
+    client = _client()
+    for path in ("/matches/new", "/competitions", "/national-teams", "/analysis-library"):
+        assert client.get(path).status_code == 200, path
+
+
 def test_youtube_link_pasted_without_scheme_is_accepted():
     """P2-56 : « youtu.be/… » sans https:// (champ texte) est complété, pas refusé."""
     client = _client()

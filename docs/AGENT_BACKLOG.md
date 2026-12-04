@@ -680,6 +680,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P3-5** Points clés : « plus longue série : 1 buts consécutifs » → « jamais deux buts de suite sans réponse
   adverse » quand la meilleure série vaut 1 (`report._serie`, `test_analytics_insights.py`).
 - [ ] **P3-2** `main.py` (1239 lignes) : routes historiques masquées à retirer progressivement.
+  Passage 26 : retirées les 7 pages de main.py masquées par une route identique (même méthode + chemin) d'un routeur inclus
+  par `install_security`/`install_extensions` (toujours enregistrées AVANT les `@app` de main.py, aucun réordonnancement) :
+  GET /matches/new, POST /matches/{id}/analysis/start, GET /competitions, /scouting/{id}, /national-teams,
+  /analysis-library, /analysis-library/{id} (+ POST /matches en P3-3). `test_masked_historic_main_pages_removed_and_still_served`.
+  Méthode (rapide) : pour chaque `@app.<m>("<chemin>")` de main.py, `grep -rlF '@router.<m>("<chemin>"'` hors main/tests,
+  puis vérifier que le module est inclus sans condition. GET / reste (local_start_routes n'est inclus qu'en mode local).
 
 ## Journal
 
