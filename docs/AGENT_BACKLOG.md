@@ -268,6 +268,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-35** Issue de possession inconnue (« butt », « perdue »…) rejetée et listée au lieu d'être gardée telle quelle
   (buts/pertes par possession faussés) ; vide = issue non codée (accepté) ; « fin_28s » = temps de possession écoulé.
 
+- [x] **P1-36** Entrée/sortie sans bonnet rejetée et listée (avant : acceptée puis ignorée par le temps de jeu) ; la
+  page de codage l'exigeait déjà, seul l'import l'acceptait.
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :

@@ -65,3 +65,11 @@ def test_unknown_possession_issue_is_rejected():
                                   '1,6:00,A,,possession,\n1,5:00,B,,possession,fin_28s\n1,4:00,A,,possession,perte\n')
     assert len(rows) == 3 and len(errors) == 1 and "issue de possession inconnue 'butt'" in errors[0]
     assert [r['issue'] for r in rows] == ['', 'fin_30s', 'perte']
+
+
+def test_substitution_without_cap_is_rejected():
+    """P1-36 : entrée/sortie sans bonnet rejetée et listée (inutilisable pour le temps de jeu)."""
+    rows, errors = ev.load_events('periode,chrono,equipe,joueur,type,issue\n1,8:00,A,,entree,\n1,8:00,A,5,entree,\n'
+                                  '1,4:00,A,,sortie,\n')
+    assert len(rows) == 1 and errors == ['ligne 2 : entree : bonnet de la joueuse obligatoire',
+                                         'ligne 4 : sortie : bonnet de la joueuse obligatoire']

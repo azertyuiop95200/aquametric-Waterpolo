@@ -114,6 +114,9 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
                 raise ValueError(f"issue de tir inconnue '{e['issue']}'")
             if e['type'] in BINARY_ISSUES and e['issue'] not in BINARY_ISSUES[e['type']]:
                 raise ValueError(f"issue de {e['type']} : {' ou '.join(sorted(BINARY_ISSUES[e['type']]))}")
+            if e['type'] in ('entree', 'sortie') and not e['joueur']:
+                # Entrée/sortie sans bonnet : inutilisable pour le temps de jeu, ignorée sans le dire auparavant (P1-36).
+                raise ValueError(f"{e['type']} : bonnet de la joueuse obligatoire")
             if e['type'] == 'possession':
                 e['issue'] = {'fin_28s': 'fin_30s'}.get(e['issue'], e['issue'])
                 if e['issue'] and e['issue'] not in POSSESSION_ISSUES:
