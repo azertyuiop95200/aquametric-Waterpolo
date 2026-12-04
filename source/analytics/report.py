@@ -560,12 +560,13 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     ('Exclusions commises', nc(A['exclusions_commises'], 'exclusion'), nc(B['exclusions_commises'], 'exclusion')),
                     ('Penalties concédés', nc(A['penalties_concedes'], 'penalty_concede'), nc(B['penalties_concedes'], 'penalty_concede')),
                     ('Buts encaissés en infériorité', A['inf_buts_encaisses'], B['inf_buts_encaisses']),
-                    ('Duels gagnés', f"{A['discipline']['duels_gagnes']}/{A['discipline']['duels']} ({p0(A['discipline']['pct_duels'])})",
-                     f"{B['discipline']['duels_gagnes']}/{B['discipline']['duels']} ({p0(B['discipline']['pct_duels'])})"),
-                    ('Actions défensives (interc. + contres + duels gagnés)', A['discipline']['actions_defensives'], B['discipline']['actions_defensives']),
+                    ('Duels gagnés', nc(f"{A['discipline']['duels_gagnes']}/{A['discipline']['duels']} ({p0(A['discipline']['pct_duels'])})", 'duel'),
+                     nc(f"{B['discipline']['duels_gagnes']}/{B['discipline']['duels']} ({p0(B['discipline']['pct_duels'])})", 'duel')),
+                    ('Actions défensives (interc. + contres + duels gagnés)', nc(A['discipline']['actions_defensives'], 'interception', 'contre', 'duel'),
+                     nc(B['discipline']['actions_defensives'], 'interception', 'contre', 'duel')),
                     ('Fautes ordinaires', nc(A['discipline']['fautes'], 'faute'), nc(B['discipline']['fautes'], 'faute')),
-                    ('Relances de la gardienne réussies', f"{A['discipline']['relances_reussies']}/{A['discipline']['relances']} ({p0(A['discipline']['pct_relances'])})",
-                     f"{B['discipline']['relances_reussies']}/{B['discipline']['relances']} ({p0(B['discipline']['pct_relances'])})"),
+                    ('Relances de la gardienne réussies', nc(f"{A['discipline']['relances_reussies']}/{A['discipline']['relances']} ({p0(A['discipline']['pct_relances'])})", 'relance'),
+                     nc(f"{B['discipline']['relances_reussies']}/{B['discipline']['relances']} ({p0(B['discipline']['pct_relances'])})", 'relance')),
                     ('Buts encaissés en contre-attaque', A['transitions']['buts_encaisses_contre_attaque'], B['transitions']['buts_encaisses_contre_attaque'])))
                 + '</tbody></table><p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).</p>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link')) + player_fouls_table(S) + '</section>')
 
