@@ -163,9 +163,13 @@ def append_match_video(
     background_tasks: BackgroundTasks,
     request: Request,
     video_file: list[UploadFile] | None = File(None),
+    position: str = Form("fin"),
     db: Session = Depends(get_db),
 ):
-    """P2-62 : ajoute des parties (ex. Q3, Q4 importées plus tard) À LA FIN de la vidéo déjà importée d'un match.
+    """P2-62 / P2-64 : ``position`` = « fin » (défaut) ou numéro de la partie AVANT laquelle insérer (1 = au début ;
+    partie oubliée entre deux autres : les instants déjà codés après la coupe sont décalés).
+
+    P2-62 : ajoute des parties (ex. Q3, Q4 importées plus tard) À LA FIN de la vidéo déjà importée d'un match.
 
     La vidéo existante reste le début de la chronologie (instants codés / analysés inchangés) ; elle n'est
     remplacée qu'après un assemblage réussi et contrôlé, puis l'analyse est relancée sur le match entier.
@@ -184,6 +188,12 @@ def append_match_video(
     if not uploads:
         raise HTTPException(status_code=400, detail="Sélectionne au moins un fichier vidéo à ajouter.")
     current = len((read_manifest(UPLOAD_DIR / Path(match.video_path).name) or {}).get("parts") or []) or 1
+    raw_position = str(position or "").strip().lower()
+    insert_before = None
+    if raw_position not in {"", "fin", "end"}:
+        if not raw_position.isdigit() or not 1 <= int(raw_position) <= current:
+            raise HTTPException(status_code=400, detail=f"Position invalide : choisis « à la fin » ou une partie de 1 à {current}.")
+        insert_before = int(raw_position) - 1
     if current + len(uploads) > MAX_VIDEO_PARTS:
         raise HTTPException(status_code=400, detail=f"Trop de parties vidéo pour ce match (max {MAX_VIDEO_PARTS}).")
     uploads = sorted(uploads, key=lambda f: [int(t) if t.isdigit() else t.lower()
@@ -201,7 +211,7 @@ def append_match_video(
                       message="Analyse en attente : ajout des nouvelles parties vidéo.")
     db.add(job); db.commit()
     background_tasks.add_task(append_parts_background, match.id, job.id,
-                              [name for name, _ in stored], [orig for _, orig in stored], True)
+                              [name for name, _ in stored], [orig for _, orig in stored], True, insert_before)
     return RedirectResponse(f"/matches/{match.id}/analysis/result", status_code=303)
 
 

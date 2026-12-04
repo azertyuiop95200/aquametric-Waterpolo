@@ -715,3 +715,60 @@ def test_stats_report_checks_score_against_scoreboard_reading(monkeypatch):
     # sans lecture du tableau : rien d'affiché
     monkeypatch.setattr(product, "analysis_snapshot", real)
     assert 'id="scoreBoardCheck"' not in client.get(f"/matches/{match_id}/statistiques").text
+
+
+def test_missing_part_inserted_before_existing_video_shifts_coded_instants(monkeypatch):
+    """P2-64 : une période oubliée est insérée AVANT une partie ; les instants déjà codés après la coupe sont décalés."""
+    import json
+    import services.complete_analysis_runner as complete
+    import services.deep_analysis_sequences as sequences
+    import services.video_parts as video_parts
+    from analysis_product_routes import UPLOAD_DIR
+    from match_stats_models import MatchStatCoding
+    from models import Event
+    monkeypatch.setattr(complete, "run_complete_analysis", lambda *a, **kw: None)
+    monkeypatch.setattr(sequences, "materialize_deep_sequence_pack", lambda *a, **kw: None)
+    seen = {}
+
+    def fake_insert(existing, parts, target, *, names, position, timeout=3600):
+        seen["position"] = position
+        target.write_bytes(b"".join(p.read_bytes() for p in parts) + existing.read_bytes())
+        manifest = {"file": target.name, "method": "reencode", "duration": 300.0, "expected_duration": 300.0,
+                    "parts": [{"index": 1, "name": names[0], "duration": 100.0, "offset": 0.0},
+                              {"index": 2, "name": existing.name, "duration": 200.0, "offset": 100.0}],
+                    "inserted_at": 0.0, "inserted_duration": 100.0}
+        video_parts.manifest_path(target).write_text(json.dumps(manifest), encoding="utf-8")
+        return manifest
+    monkeypatch.setattr(video_parts, "insert_parts", fake_insert)
+    client = _client()
+    r = client.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                  "video_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                                                  "input_device": "phone"}, follow_redirects=False)
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    assert client.post(f"/matches/{match_id}/video/attach", files={"video_file": ("Q2-Q4.mp4", b"q24", "video/mp4")},
+                       follow_redirects=False).status_code == 303
+    csv_text = "periode,chrono,equipe,joueur,type,issue,video_s\n2,07:00,A,4,tir,but,95\n2,06:00,B,7,tir,but,\n"
+    client.post(f"/matches/{match_id}/codage/import", files={"files": ("q2.csv", csv_text.encode(), "text/csv")},
+                data={"mode": "remplacer"}, follow_redirects=False)
+    with SessionLocal() as db:
+        db.add(Event(match_id=match_id, second=40.0, event_type="goal")); db.commit()
+    page = client.get(f"/matches/{match_id}/analysis/result").text
+    assert 'id="appendPosition"' in page and "au début de la vidéo" in page
+    bad = client.post(f"/matches/{match_id}/video/append", data={"position": "3"},
+                      files={"video_file": ("Q1.mp4", b"q1", "video/mp4")})
+    assert bad.status_code == 400  # une seule partie existante : 1 ou « fin »
+    r = client.post(f"/matches/{match_id}/video/append", data={"position": "1"},
+                    files={"video_file": ("Q1.mp4", b"q1", "video/mp4")}, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    assert seen["position"] == 0
+    with SessionLocal() as db:
+        match = db.get(Match, match_id)
+        assert (UPLOAD_DIR / match.video_path).read_bytes() == b"q1q24"
+        coding = db.scalar(select(MatchStatCoding).where(MatchStatCoding.match_id == match_id))
+        import csv as _csv
+        import io as _io
+        rows = {r["joueur"]: r for r in _csv.DictReader(_io.StringIO(coding.csv_text))}
+        assert float(rows["4"]["video_s"]) == 195.0 and not str(rows["7"].get("video_s") or "").strip()
+        assert db.scalar(select(Event).where(Event.match_id == match_id)).second == 140.0
+        job = db.scalars(select(AnalysisJob).where(AnalysisJob.match_id == match_id)).all()[-1]
+        assert job.status == "complete"

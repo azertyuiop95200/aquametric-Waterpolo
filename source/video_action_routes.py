@@ -133,25 +133,27 @@ def _assemble_then_analyse(match_id, job_id, part_names, original_names, include
             for part in parts:
                 part.unlink(missing_ok=True)
         match.video_path = manifest["file"]
+        shifted = _shift_after_insertion(db, match, manifest) if position is not None else ""
         db.commit()
     upload_analysis_background(match_id, job_id, include_audio)
 
 
-def append_parts_background(match_id, job_id, part_names, original_names, include_audio):
-    """Nouvelles parties ajoutées à la fin d'une vidéo déjà importée (P2-62), puis workflow normal."""
+def append_parts_background(match_id, job_id, part_names, original_names, include_audio, position=None):
+    """Nouvelles parties ajoutées à la fin (P2-62) ou insérées avant la partie ``position`` (P2-64, 0 = au début)
+    d'une vidéo déjà importée, puis workflow normal."""
     with _RUNNING_LOCK:
         _RUNNING_UPLOADS.add(int(match_id))
     try:
-        _append_then_analyse(match_id, job_id, part_names, original_names, include_audio)
+        _append_then_analyse(match_id, job_id, part_names, original_names, include_audio, position)
     finally:
         with _RUNNING_LOCK:
             _RUNNING_UPLOADS.discard(int(match_id))
 
 
-def _append_then_analyse(match_id, job_id, part_names, original_names, include_audio):
+def _append_then_analyse(match_id, job_id, part_names, original_names, include_audio, position=None):
     import uuid
     from analysis_product_routes import UPLOAD_DIR
-    from services.video_parts import VideoPartsError, append_parts, manifest_path
+    from services.video_parts import VideoPartsError, append_parts, insert_parts, manifest_path
     parts = [UPLOAD_DIR / Path(name).name for name in part_names]
     with SessionLocal() as db:
         match, job = db.get(Match, match_id), db.get(AnalysisJob, job_id)
@@ -161,14 +163,18 @@ def _append_then_analyse(match_id, job_id, part_names, original_names, include_a
             return
         existing = UPLOAD_DIR / Path(match.video_path or "").name
         job.status, job.progress = "running", 2
-        job.message = f"Ajout de {len(parts)} partie(s) à la fin de la vidéo importée."
+        job.message = (f"Ajout de {len(parts)} partie(s) à la fin de la vidéo importée." if position is None else
+                       f"Insertion de {len(parts)} partie(s) avant la partie {int(position) + 1} de la vidéo importée.")
         match.status = "analysis_running"
         db.commit()
         target = UPLOAD_DIR / f"u{match.owner_id}_t{match.team_id}_m{match.id}_parts_{uuid.uuid4().hex[:8]}.mp4"
         try:
             if not match.video_path or not existing.is_file():
                 raise VideoPartsError("la vidéo déjà importée est introuvable.")
-            manifest = append_parts(existing, parts, target, names=list(original_names))
+            if position is None:
+                manifest = append_parts(existing, parts, target, names=list(original_names))
+            else:
+                manifest = insert_parts(existing, parts, target, names=list(original_names), position=int(position))
         except VideoPartsError as exc:
             job.status = "failed"
             job.message = f"Ajout impossible : {exc} La vidéo déjà importée est conservée telle quelle."[:500]
@@ -190,8 +196,31 @@ def _append_then_analyse(match_id, job_id, part_names, original_names, include_a
         if tracking and tracking.status in {"done", "failed"}:
             tracking.status, tracking.progress = "calibrated", 0
             tracking.message = "Vidéo complétée par de nouvelles parties : relancer le suivi pour couvrir le match entier."
+        if shifted:
+            job.message = shifted[:500]
         db.commit()
     upload_analysis_background(match_id, job_id, include_audio)
+
+
+def _shift_after_insertion(db, match, manifest) -> str:
+    """P2-64 : après insertion d'une partie au milieu, les instants vidéo déjà codés (codage statistique, événements
+    manuels) situés après la coupe sont décalés de la durée insérée, pour pointer encore sur la même action."""
+    from services.video_parts import shift_video_seconds
+    from match_stats_models import MatchStatCoding
+    from models import Event
+    at, delta = manifest.get("inserted_at"), float(manifest.get("inserted_duration") or 0)
+    if at is None or delta <= 0:
+        return ""
+    moved = 0
+    coding = db.scalar(select(MatchStatCoding).where(MatchStatCoding.match_id == match.id))
+    if coding and coding.csv_text:
+        coding.csv_text, moved = shift_video_seconds(coding.csv_text, float(at), delta)
+    events = db.scalars(select(Event).where(Event.match_id == match.id, Event.second >= float(at) - 1e-6)).all()
+    for event in events:
+        event.second = round(float(event.second or 0) + delta, 3)
+    total = moved + len(events)
+    return (f"Partie(s) insérée(s) à {float(at):.0f} s ({delta:.0f} s ajoutées) : {total} instant(s) déjà codé(s) "
+            "après la coupe décalé(s) d'autant. Analyse vidéo relancée sur le match entier.") if total else ""
 
 
 @router.get("/matches/{match_id}/analysis/actions/status")

@@ -59,12 +59,17 @@
       <input type="hidden" name="include_audio" value="1">
       <button class="btn secondary" type="submit">Lancer / relancer l’analyse de la vidéo importée</button>
     </form>
-    <details class="inline-details" id="appendVideoDetails"><summary>Ajouter des parties à la fin de la vidéo (ex. 3ᵉ et 4ᵉ périodes)</summary>
+    <details class="inline-details" id="appendVideoDetails"><summary>Ajouter des parties à la vidéo (ex. 3ᵉ et 4ᵉ périodes, ou une période oubliée)</summary>
     <form method="post" action="/matches/{{match.id}}/video/append" enctype="multipart/form-data" class="actions inline-form" id="appendMatchVideo" style="margin-top:12px;align-items:center">
       <label>Fichier(s) à ajouter <input type="file" name="video_file" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v" required></label>
+      <label>Placer <select name="position" id="appendPosition">
+        <option value="fin" selected>à la fin de la vidéo</option>
+        {% if video_parts %}{% for part in video_parts %}<option value="{{loop.index}}">avant la partie {{loop.index}} ({{part.name}})</option>{% endfor %}
+        {% else %}<option value="1">au début de la vidéo</option>{% endif %}
+      </select></label>
       <button class="btn secondary" type="submit">Ajouter et relancer l’analyse</button>
     </form>
-    <p class="evidence-note">Les nouvelles parties sont placées après la vidéo actuelle, dans l’ordre des noms : les instants déjà codés ou analysés ne bougent pas. La vidéo actuelle n’est remplacée qu’après un assemblage complet et contrôlé.</p>
+    <p class="evidence-note">Plusieurs fichiers : dans l’ordre des noms. À la fin : les instants déjà codés ou analysés ne bougent pas. Avant une partie : la vidéo est réassemblée avec une coupe exacte et les instants déjà codés après la coupe sont décalés de la durée ajoutée. La vidéo actuelle n’est remplacée qu’après un assemblage complet et contrôlé.</p>
     </details>
     {% endif %}
         </div>

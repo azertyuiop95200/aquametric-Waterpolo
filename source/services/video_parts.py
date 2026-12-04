@@ -171,3 +171,117 @@ def append_parts(existing: Path, new_parts: list[Path], target: Path, *, names: 
         raise VideoPartsError(f"Trop de parties vidéo (max {MAX_PARTS}).")
     manifest_path(target.with_name(manifest["file"])).write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
     return manifest
+
+
+def insert_rows(previous: dict | None, existing_name: str, existing_duration: float, new_rows: list[dict],
+                position: int) -> tuple[list[dict], float, float]:
+    """Parties du manifeste après insertion de ``new_rows`` AVANT la partie ``position`` (0 = au début).
+
+    Renvoie (parties renumérotées avec décalages recalculés, instant d'insertion dans l'ancienne vidéo,
+    durée insérée). Une vidéo existante sans manifeste compte pour une seule partie.
+    """
+    head = [dict(r) for r in (previous or {}).get("parts") or []] or [
+        {"index": 1, "name": str(existing_name)[:160], "duration": round(float(existing_duration), 3), "offset": 0.0}]
+    position = max(0, min(int(position), len(head)))
+    at = float(head[position]["offset"]) if position < len(head) else round(sum(float(r["duration"]) for r in head), 3)
+    inserted = round(sum(float(r["duration"]) for r in new_rows), 3)
+    out, offset = head[:position] + [dict(r) for r in new_rows] + head[position:], 0.0
+    for index, row in enumerate(out, start=1):
+        row["index"], row["offset"] = index, round(offset, 3)
+        offset += float(row["duration"])
+    return out, round(at, 3), inserted
+
+
+def insert_parts(existing: Path, new_parts: list[Path], target: Path, *, names: list[str], position: int,
+                 timeout: float = 3600) -> dict:
+    """Insère ``new_parts`` AVANT la partie ``position`` (0 = au début) de la vidéo ``existing``, dans ``target``.
+
+    Cas d'une partie oubliée (ex. Q2 importée après Q1 + Q3) : la vidéo est réencodée en une fois avec une coupe
+    exacte à la frontière de la partie (pas de copie de flux, dont la coupe tombe sur une image clé). Le manifeste
+    renvoyé porte ``inserted_at`` (instant de coupe dans l'ancienne vidéo) et ``inserted_duration`` : l'appelant
+    décale les instants déjà codés situés après la coupe. La vidéo existante n'est jamais modifiée ici.
+    """
+    existing, target = Path(existing), Path(target)
+    if existing.resolve() == target.resolve():
+        raise VideoPartsError("Le fichier assemblé doit être différent de la vidéo existante.")
+    previous = read_manifest(existing)
+    count = len((previous or {}).get("parts") or []) or 1
+    if position >= count:
+        manifest = append_parts(existing, new_parts, target, names=names, timeout=timeout)
+        manifest["inserted_at"] = round(float(manifest["parts"][count]["offset"]), 3) if len(manifest["parts"]) > count else None
+        manifest["inserted_duration"] = round(sum(float(r["duration"]) for r in manifest["parts"][count:]), 3)
+        return manifest
+    if count + len(new_parts) > MAX_PARTS:
+        raise VideoPartsError(f"Trop de parties vidéo (max {MAX_PARTS}).")
+    base = ffprobe_video(existing)
+    if not base.get("ok") or float(base.get("duration") or 0) <= 0:
+        raise VideoPartsError("La vidéo déjà importée est illisible.")
+    new_rows = []
+    for index, part in enumerate(new_parts):
+        meta = ffprobe_video(part)
+        if not meta.get("ok") or float(meta.get("duration") or 0) <= 0:
+            raise VideoPartsError(f"Partie ajoutée {index + 1} ({names[index]}) illisible : aucune piste vidéo décodable.")
+        new_rows.append({"name": str(names[index])[:160], "duration": round(float(meta["duration"]), 3)})
+    rows, at, inserted = insert_rows(previous, existing.name, float(base["duration"]), new_rows, position)
+    expected = float(base["duration"]) + inserted
+    norm = "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=25,format=yuv420p"
+    if target.suffix.lower() not in {".mp4", ".m4v", ".mov"}:
+        target = target.with_suffix(".mp4")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    # Entrées : 0 = début de l'ancienne vidéo, 1..n = nouvelles parties, n+1 = suite de l'ancienne vidéo.
+    inputs, filters, labels = ["-i", str(existing)], [], []
+    if at > 0:
+        filters.append(f"[0:v:0]trim=end={at:.3f},setpts=PTS-STARTPTS,{norm}[head]")
+        labels.append("[head]")
+    for i, part in enumerate(new_parts, start=1):
+        inputs += ["-i", str(part)]
+        filters.append(f"[{i}:v:0]setpts=PTS-STARTPTS,{norm}[n{i}]")
+        labels.append(f"[n{i}]")
+    tail = len(new_parts) + 1
+    inputs += ["-i", str(existing)]
+    filters.append(f"[{tail}:v:0]trim=start={at:.3f},setpts=PTS-STARTPTS,{norm}[tail]")
+    labels.append("[tail]")
+    graph = ";".join(filters) + ";" + "".join(labels) + f"concat=n={len(labels)}:v=1:a=0[v]"
+    ok = _run([_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", *inputs, "-filter_complex", graph,
+               "-map", "[v]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-movflags", "+faststart",
+               str(target)], timeout)
+    got = float(ffprobe_video(target).get("duration") or 0) if ok else 0.0
+    if not ok or abs(got - expected) > max(DURATION_TOLERANCE_S, 0.02 * expected):
+        target.unlink(missing_ok=True)
+        raise VideoPartsError(f"Insertion incomplète : {got:.1f} s obtenues pour {expected:.1f} s attendues. "
+                              "La vidéo déjà importée est conservée telle quelle.")
+    manifest = {"file": target.name, "method": "reencode", "duration": round(got, 3),
+                "expected_duration": round(expected, 3), "parts": rows,
+                "inserted_at": at, "inserted_duration": inserted}
+    manifest_path(target).write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+    return manifest
+
+
+def shift_video_seconds(csv_text: str, at: float, delta: float) -> tuple[str, int]:
+    """Décale de ``delta`` s la colonne ``video_s`` des lignes situées à ``at`` s ou après (partie insérée avant).
+
+    Les autres colonnes et les lignes sans instant vidéo sont inchangées. Renvoie (CSV, nombre de lignes décalées).
+    """
+    import csv
+    import io
+    if not csv_text or not delta:
+        return csv_text, 0
+    reader = csv.DictReader(io.StringIO(csv_text))
+    fields = reader.fieldnames or []
+    if "video_s" not in fields:
+        return csv_text, 0
+    rows, moved = list(reader), 0
+    for row in rows:
+        raw = str(row.get("video_s") or "").strip().replace(",", ".")
+        try:
+            value = float(raw)
+        except ValueError:
+            continue
+        if value >= float(at) - 1e-6:
+            row["video_s"] = f"{value + float(delta):g}"
+            moved += 1
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=fields, lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    return buf.getvalue(), moved
