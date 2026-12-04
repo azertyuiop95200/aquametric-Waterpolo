@@ -300,6 +300,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   repart alors de la 2e entrée et perd la période jouée avant, sans le dire → signalé (`consistency` 4h,
   `test_analytics_consistency.py`). Calcul inchangé (aucune sortie devinée).
 
+- [x] **P1-44** Couverture des 12 familles : « Supériorité, infériorité, transitions » disait « Non mesuré » quand seules des
+  exclusions étaient codées, alors que le rapport affichait les occasions de supériorité (P1-41) → même critère que
+  `S['situations_codees']` (`advanced.coverage`, `test_analytics_situations_not_coded.py`).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :

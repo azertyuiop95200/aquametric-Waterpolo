@@ -48,3 +48,19 @@ def test_stats_export_leaves_uncoded_situations_empty():
     rows, _ = load_events(HEAD + '1,7:00,A,4,tir,but,\n1,6:00,B,2,exclusion,,\n')
     t = {r[0]: r[1:] for r in csv.reader(io.StringIO(teams_csv(compute(rows))))}
     assert t['Supériorités (occasions)'] == ['1', '0']
+
+
+def test_coverage_family_follows_situations_codees():
+    # P1-44 : exclusions codées sans colonne situation -> supériorité mesurée (P1-41) ET famille « Mesuré ».
+    from analytics.advanced import coverage
+    from analytics import events as ev
+    head = 'periode,chrono,equipe,joueur,type,issue,situation,x,y,joueur2,video_s,note\n'
+    rows, err = ev.load_events(head + '1,7:00,A,5,exclusion,,,,,,,\n1,6:50,B,3,tir,but,,,,,,\n')
+    assert not err
+    S = ev.compute(rows)
+    fam = {r['famille']: r['statut'] for r in coverage(rows)}
+    assert S['situations_codees'] is True
+    assert fam['Supériorité, infériorité, transitions'] == 'Mesuré'
+    rows2, _ = ev.load_events(head + '1,6:50,B,3,tir,but,,,,,,\n')
+    assert ev.compute(rows2)['situations_codees'] is False
+    assert {r['famille']: r['statut'] for r in coverage(rows2)}['Supériorité, infériorité, transitions'] == 'Non mesuré'
