@@ -50,3 +50,13 @@ def test_no_block_anywhere_stays_not_coded():
     html = report.build(S)
     assert _row(html, 'Contres') == ('–', '–')
     assert _teams(S)['Contres'] == ['', '']
+
+
+def test_defensive_actions_shown_when_blocks_come_only_from_shots():
+    """P2-60 : contres mesurés par les seuls tirs d'issue « contre » → « Actions défensives » affiche le total (avant : « – »),
+    comme quand des lignes « contre » sont codées ; rien de défensif codé → toujours « – »."""
+    S = _S('1,7:00,A,4,tir,contre,,,,,,\n1,6:00,A,5,tir,contre,,,,,,\n1,5:00,B,2,tir,but,,,,,,\n')
+    html = report.build(S)
+    assert _row(html, 'Actions défensives (interc. + contres + duels gagnés)') == ('0', '2')
+    html2 = report.build(_S('1,7:00,A,4,tir,but,,,,,,\n'))
+    assert _row(html2, 'Actions défensives (interc. + contres + duels gagnés)') == ('–', '–')

@@ -591,6 +591,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   champs « Lien du match » passés en type texte (inputmode url conservé) pour ne plus être bloqués par le navigateur ; hôtes
   sosies toujours refusés. `test_analytics_youtube_links.py`, `test_youtube_link_pasted_without_scheme_is_accepted`.
 
+- [x] **P2-60** « Actions défensives (interc. + contres + duels gagnés) » : affichée quand les contres viennent seulement des tirs
+  d'issue « contre » (avant « – » alors que la ligne « Contres » affichait le total) ; rien de défensif codé = « – »
+  (`report.nc`). `test_defensive_actions_shown_when_blocks_come_only_from_shots`.
+
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection
