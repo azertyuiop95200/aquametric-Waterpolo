@@ -701,7 +701,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `main.create_match` et `analysis_match_routes.universal_create_match` restent masquées (P3-2/P3-3).
 - [x] **P3-5** Points clés : « plus longue série : 1 buts consécutifs » → « jamais deux buts de suite sans réponse
   adverse » quand la meilleure série vaut 1 (`report._serie`, `test_analytics_insights.py`).
-- [ ] **P3-2** `main.py` (1239 lignes) : routes historiques masquées à retirer progressivement.
+- [x] **P3-2** `main.py` (1239 lignes) : routes historiques masquées à retirer progressivement (FAIT passage 26 : plus aucune
+  route de main.py masquée par un chemin identique, paramètres normalisés ; les routes restantes sont servies).
   Passage 26 : retirées les 7 pages de main.py masquées par une route identique (même méthode + chemin) d'un routeur inclus
   par `install_security`/`install_extensions` (toujours enregistrées AVANT les `@app` de main.py, aucun réordonnancement) :
   GET /matches/new, POST /matches/{id}/analysis/start, GET /competitions, /scouting/{id}, /national-teams,
@@ -1032,3 +1033,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-14 (b–d) / P0-10 (e) sur vraies vidéos, P3-2/P3-3 derrière tests de
   comportement.
+
+### 2026-12-04 ~13:40–14:30 UTC (passage 26)
+- Faits : P3-3 (POST /matches masqués de main.py / analysis_match_routes + `main.save_video_upload` retirés), P3-2 (7 pages
+  masquées de main.py retirées ; plus aucune route masquée), P2-60 (« Actions défensives » affichée quand les contres viennent
+  des tirs contrés), P1-61 (buts d'une feuille de totaux comparés au score relu au tableau), P2-61 (feuille de totaux et son
+  contrôle dans le rapport portable), P2-62 (multi-fichiers : ajouter des parties à la fin d'une vidéo déjà importée,
+  manifeste fusionné, ancienne vidéo remplacée après succès, suivi vidéo partiel retiré).
+- Tests : tests purs locaux 223 OK (+ `test_video_parts_append.py`) ; CI v12-ci verte sur chaque branche empilée avant avance
+  rapide de main (5 exécutions, 0 échec).
+- Lacunes découvertes : aucune bloquante. Le rapport `/statistiques` ne compare pas au tableau relu (seule la page résultat le
+  fait) ; l'ajout de parties ne gère pas l'insertion AU MILIEU (partie oubliée entre deux autres) — refaire l'import complet.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-14 (b–d) / P0-10 (e) sur vraies vidéos, P3-1 (chaîne capture_turbo,
+  gros chantier).
