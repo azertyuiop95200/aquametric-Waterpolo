@@ -215,7 +215,6 @@ def _import_one(db, user, src: Path, a: str, b: str):
     job.video_name = src.name[:255]
     job.title = f"{src.parent.name} · {src.name}"[:200]
     db.add(job)
-    db.commit()
     return job
 
 
@@ -254,7 +253,12 @@ def start_local(request: Request, video_path: list[str] = Form([]), other_path: 
         try:
             jobs.append(_import_one(db, user, p, a, b))
         except ValueError as e:
+            directories = [_dir(job) for job in jobs]
+            db.rollback()
+            for directory in directories:
+                shutil.rmtree(directory, ignore_errors=True)
             return back(f"Lecture impossible : {e}")
+    db.commit()
     match = launch_match(db, user, jobs, a, b, request)
     return RedirectResponse(f"/analyser/match/{match.id}", status_code=303)
 
