@@ -58,3 +58,13 @@ def test_missing_goals_column_is_not_compared_as_zero_and_shots_are_compared():
     rows, _ = box_score.parse_files([('f.csv', 'equipe,joueur,buts,tirs\nA,5,1,4\n')])
     msgs = box_score.compare_with_coding(rows, coded, {'A': 'Nice', 'B': 'Lille'})
     assert msgs == ['Nice #5 : 4 tirs sur la feuille, 1 dans le codage.']
+
+
+def test_box_score_cap_column_wins_over_player_name():
+    """P1-54 : « Player » + « Cap » : le bonnet identifie la joueuse, « Player » devient le nom."""
+    from analytics import box_score as bs
+    for text in ("Team,Player,Cap,Goals,Shots\nA,Martin,5,2,4\n", "Team,Cap,Player,Goals,Shots\nA,5,Martin,2,4\n"):
+        rows, errors = bs.parse_files([("t.csv", text)], {})
+        assert not errors and rows[0]['joueur'] == '5' and rows[0]['nom'] == 'Martin'
+    rows, _ = bs.parse_files([("t.csv", "Team,Cap,Player,Name,Goals\nA,5,Martin,Léa Martin,2\n")], {})
+    assert rows[0]['nom'] == 'Léa Martin'

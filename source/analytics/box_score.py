@@ -50,6 +50,22 @@ def _column(name):
     return SYNONYMS.get(key, key)
 
 
+_CAP_KEYS = {'bonnet', 'cap', 'numero', 'no', 'num', 'n'}
+
+
+def _box_header(raw_cols):
+    """En-tête brut -> colonnes ; « Player » + « Cap » : le bonnet donne la joueuse, « Player » devient le nom
+    (P1-54) — avant, la dernière colonne lue l'emportait et « Martin » remplaçait le bonnet 5."""
+    keys = [_norm(c) for c in raw_cols]
+    header = [_column(c) for c in raw_cols]
+    has_cap = any(k in _CAP_KEYS for k in keys)
+    if has_cap:
+        for i, k in enumerate(keys):
+            if header[i] == 'joueur' and k not in _CAP_KEYS:
+                header[i] = 'nom' if 'nom' not in header else ''
+    return header
+
+
 def _line_columns(line):
     try:
         return {_column(c) for c in next(csv.reader([line], delimiter=sniff_delimiter(line)), [])}
@@ -96,7 +112,7 @@ def parse_files(files, aliases=None):
         head = text.split('\n', 1)[0]
         delimiter = sniff_delimiter(head)
         reader = csv.reader(io.StringIO(text), delimiter=delimiter)
-        header = [_column(c) for c in next(reader, [])]
+        header = _box_header(next(reader, []))
         if 'equipe' not in header:
             errors.append(f'{label} : colonne equipe absente (A/B ou nom exact de l\'équipe).')
             continue
