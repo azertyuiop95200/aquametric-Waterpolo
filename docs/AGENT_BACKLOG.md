@@ -481,6 +481,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   P1-71). Le tir adverse « but » entre le début de cette possession et la suivante (même période) compte maintenant,
   sans double compte si les deux lignes sont codées. `advanced._goal_in_possession`,
   `test_goal_after_loss_coded_on_shot_line_only_counts`, `test_goal_coded_on_both_lines_after_loss_counted_once`.
+- [x] **P1-75** (passage 32) Transition défensive : une perte n'était vue que par l'issue « perte » de la possession ;
+  pertes codées par la seule ligne « perte » (joueuse) -> indicateur « buts encaissés après une perte » jamais affiché.
+  Une ligne « perte » de l'équipe pendant sa possession compte maintenant (une fois par possession).
+  `advanced._in_possession`, `test_loss_coded_on_player_line_only_counts_for_transition`.
 
 ### P2 — exhaustivité
 

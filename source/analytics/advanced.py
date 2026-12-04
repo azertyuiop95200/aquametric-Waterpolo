@@ -30,21 +30,26 @@ def passing(events, team):
                 joueuses={k: dict(v) for k, v in by_player.items()}, plaque_tournante=hubs[0][0] if hubs else None)
 
 
-def _goal_in_possession(events, poss, k):
-    """Un but adverse codé sur la seule ligne de tir pendant la possession poss[k] (P1-74) : tir de la même équipe,
-    même période, entre le début de cette possession et le début de la possession suivante. Un tir au même instant que
-    la possession suivante appartient à la possession en cours si la suivante est adverse (remise en jeu après le but),
-    à la nouvelle sinon. Penalties compris (but encaissé après la perte quand même)."""
+def _in_possession(events, poss, k, kind, issue=None):
+    """Une ligne « kind » (d'issue « issue » si donnée) de l'équipe en possession pendant poss[k] : même équipe, même
+    période, entre le début de cette possession et le début de la possession suivante. Une ligne au même instant que
+    la possession suivante appartient à la possession en cours si la suivante est adverse (remise en jeu après un but,
+    possession adverse après une perte), à la nouvelle sinon."""
     p = poss[k]
     nxt = next((f for f in poss[k + 1:] if f['periode'] == p['periode']), None)
     for e in events:
-        if e['type'] != 'tir' or e['equipe'] != p['equipe'] or e['periode'] != p['periode'] or e['issue'] != 'but':
+        if e['type'] != kind or e['equipe'] != p['equipe'] or e['periode'] != p['periode']:
             continue
-        if e['t'] < p['t']:
+        if (issue is not None and e['issue'] != issue) or e['t'] < p['t']:
             continue
         if nxt is None or e['t'] < nxt['t'] or (e['t'] == nxt['t'] and nxt['equipe'] != p['equipe']):
             return True
     return False
+
+
+def _goal_in_possession(events, poss, k):
+    """But adverse codé sur la seule ligne de tir pendant la possession poss[k] (P1-74). Penalties compris."""
+    return _in_possession(events, poss, k, 'tir', 'but')
 
 
 def transitions(events, team):
@@ -52,7 +57,10 @@ def transitions(events, team):
     poss = [e for e in events if e['type'] == 'possession']
     after_loss, conceded = 0, 0
     for i, e in enumerate(poss[:-1]):
-        if e['equipe'] == team and e['issue'] == 'perte':
+        # Perte = issue « perte » de la possession OU ligne « perte » de l'équipe pendant cette possession (P1-75 :
+        # pertes codées par joueuse seulement -> l'indicateur de repli défensif n'apparaissait jamais). Une possession
+        # ne compte qu'une fois, même si les deux codages existent.
+        if e['equipe'] == team and (e['issue'] == 'perte' or _in_possession(events, poss, i, 'perte')):
             nxt = poss[i + 1]
             if nxt['equipe'] == _other(team) and nxt['periode'] == e['periode']:
                 after_loss += 1

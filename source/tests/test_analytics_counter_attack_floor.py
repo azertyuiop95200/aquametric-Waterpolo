@@ -60,3 +60,12 @@ def test_goal_coded_on_both_lines_after_loss_counted_once():
     S = _S('1,8:00,A,,possession,perte,\n1,7:50,B,,possession,but,\n1,7:45,B,7,tir,but,\n1,7:45,A,,possession,,\n')
     tr = S['equipes']['A']['transitions']
     assert (tr['buts_encaisses_apres_perte'], tr['possessions_adverses_apres_perte']) == (1, 1)
+
+
+def test_loss_coded_on_player_line_only_counts_for_transition():
+    """P1-75 : perte codée par la seule ligne « perte » (joueuse) pendant une possession = perte pour la transition."""
+    S = _S('1,8:00,A,,possession,,\n1,7:52,A,4,perte,,\n1,7:50,B,,possession,,\n1,7:45,B,7,tir,but,\n'
+           '1,7:45,A,,possession,perte,\n1,7:40,A,5,perte,,\n1,7:40,B,,possession,,\n')
+    tr = S['equipes']['A']['transitions']
+    # Deuxième perte codée des deux façons : comptée une fois.
+    assert (tr['buts_encaisses_apres_perte'], tr['possessions_adverses_apres_perte']) == (1, 2)
