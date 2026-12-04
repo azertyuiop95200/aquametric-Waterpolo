@@ -180,6 +180,27 @@ def checks(events, pool=None, names=None):
             issues.append(f"{names[team]} : {len(benched)} action(s) codée(s) pour une joueuse qui n'est pas en jeu d'après "
                           f"les entrées/sorties (1re : {_clock(benched[0])}, #{benched[0]['joueur']}, {benched[0]['type']}) — "
                           f"numéro, équipe ou entrée/sortie à vérifier ; temps de jeu et +/- faussés.")
+    # 4j. Possessions codées : tir d'une équipe alors que la dernière possession codée (même période) est celle de
+    #     l'adversaire -> possession de la tireuse probablement non codée (possessions, buts/possession, moment du tir
+    #     faussés). Penalties exclus (la possession n'est pas forcément recodée).
+    poss = [e for e in events if e['type'] == 'possession']
+    for team in ('A', 'B'):
+        if not any(p['equipe'] == team for p in poss):
+            continue
+        orphan = []
+        for e in events:
+            if e['type'] != 'tir' or e['equipe'] != team or e['situation'] == 'penalty':
+                continue
+            last = None
+            for p in poss:
+                if p['periode'] == e['periode'] and p['t'] <= e['t']:
+                    last = p
+            if last is not None and last['equipe'] != team:
+                orphan.append(e)
+        if orphan:
+            issues.append(f"{names[team]} : {len(orphan)} tir(s) codé(s) alors que la dernière possession codée est celle de "
+                          f"l'adversaire (1er : {_clock(orphan[0])}) — possession probablement non codée ; possessions et "
+                          f"buts/possession sous-estimés.")
     # 5. Tirs localisés hors du bassin.
     if pool is not None:
         out = [e for e in events if e['type'] == 'tir' and e['x'] is not None and e['y'] is not None

@@ -148,3 +148,21 @@ def test_action_by_player_not_on_water_is_flagged_only_when_lineups_are_coded():
     assert len(msgs) == 1 and 'Nice : 2 action(s)' in msgs[0] and 'P1 04:00' in msgs[0] and '#5' in msgs[0]
     # Sans entrées/sorties codées pour l'équipe : rien à signaler (on ne sait pas qui est en jeu).
     assert not [m for m in checks(_rows('1,7:00,A,5,tir,but,,,,,,\n')) if "n'est pas en jeu" in m]
+
+
+def test_shot_after_opponent_possession_is_flagged():
+    """P1-33 : tir alors que la dernière possession codée est adverse -> possession probablement non codée."""
+    ok = _rows('1,8:00,A,,possession,tir_rate,,,,,,\n1,7:40,A,4,tir,arret,,,,,,\n1,7:30,B,,possession,but,,,,,,\n'
+               '1,7:10,B,7,tir,but,,,,,,\n2,7:00,B,,possession,but,,,,,,\n2,6:50,A,5,penalty_concede,,,,,,,\n'
+               '2,6:40,B,7,tir,but,penalty,,,,,\n')
+    assert checks(ok) == []
+    rows = _rows('1,8:00,B,,possession,perte,,,,,,\n1,7:50,A,3,interception,,,,,,,\n1,7:45,A,4,tir,but,,,,,,\n'
+                 '2,8:00,A,,possession,but,,,,,,\n2,7:50,A,4,tir,but,,,,,,\n')
+    msgs = checks(rows, names={'A': 'Nice', 'B': 'Lille'})
+    assert any(m.startswith('Nice : 1 tir(s) codé(s) alors que la dernière possession codée est celle de l\'adversaire')
+               for m in msgs), msgs
+
+
+def test_team_without_any_possession_is_not_flagged():
+    rows = _rows('1,8:00,B,,possession,perte,,,,,,\n1,7:45,A,4,tir,but,,,,,,\n')
+    assert not any('dernière possession codée' in m for m in checks(rows))

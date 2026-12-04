@@ -256,6 +256,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   comptée comme sprint GAGNÉ. Maintenant rejetée et listée (« coder l'équipe qui gagne le sprint ») ; jamais inversée
   d'office (`events.load_events`).
 
+- [x] **P1-33** Cohérence : tir d'une équipe (hors penalty) alors que la dernière possession codée de la période est
+  adverse → « possession probablement non codée » (possessions, buts/possession et moment du tir sous-estimés) ;
+  seulement si l'équipe a au moins une possession codée (`consistency.checks` 4j). Signalé, jamais corrigé.
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
