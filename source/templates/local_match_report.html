@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AquaMetric · {{ match.title }}</title>
-{% if (data.pending or data.chain.building) and not export %}<meta http-equiv="refresh" content="30">{% endif %}
+{% if (data.pending or data.chain.building) and not export %}<meta http-equiv="refresh" content="15">{% endif %}
 <style>
   :root { --bg:#f4f7fa; --card:#fff; --ink:#14212e; --muted:#5b6b7a; --accent:#0a6ebd; --line:#dde5ec; --warn:#8a5a00; --err:#b3261e; --ok:#1b5e20; }
   * { box-sizing:border-box; }
@@ -211,7 +211,7 @@
       <tr><th>Fichier</th><th>État</th><th>Calibration</th></tr>
       {% for q in data.quarters %}
       <tr><td>{{ q.label }}</td>
-        <td>{% if q.ok %}<span class="s-done">Intégré au match</span>{% elif q.status == 'error' %}<span class="s-error">Échec</span>{% elif q.status == 'running' %}<span class="s-run">En cours · {{ q.progress }} %</span>{% else %}En attente{% endif %}</td>
+        <td>{% if q.ok %}<span class="s-done">Intégré au match</span>{% elif q.status == 'error' %}<span class="s-error">Échec</span>{% elif q.status == 'running' %}<span class="s-run">En cours · {{ q.progress }} %</span><br><progress max="100" value="{{ q.progress }}" style="width:160px;accent-color:#5fe3c8"></progress>{% else %}En attente{% endif %}</td>
         <td>{% if q.ok %}{{ q.calibration or 'automatique' }}{% if q.erreur_m %} (± {{ '%.1f'|format(q.erreur_m) }} m){% endif %}{% else %}<span class="muted">{{ q.message[:110] }}</span>{% endif %}{% if not export %} · <a href="/tracking-3d/jobs/{{ q.job_id }}">détail</a>{% endif %}</td></tr>
       {% endfor %}
     </table>
