@@ -215,3 +215,24 @@ def test_tracking3d_launched_from_match_is_linked(tmp_path, monkeypatch):
     assert 'id="t3dLinkedMatch"' in client.get(f"/tracking-3d/jobs/{job_id}").text
     # rien d'inventé dans le rapport tant que l'analyse n'a rien produit
     assert 'id="actionsAuto"' not in client.get(f"/matches/{match_id}/statistiques").text
+
+
+def test_existing_tracking3d_job_linked_from_its_page(tmp_path, monkeypatch):
+    """P2-31 : rattacher une tâche existante depuis sa page ; matchs d'un autre compte refusés."""
+    client = _client()
+    match_id = _match(client)
+    with SessionLocal() as db:
+        owner = db.get(Match, match_id).owner_id
+    job_id = _job(owner, tmp_path, monkeypatch)
+    page = client.get(f"/tracking-3d/jobs/{job_id}").text
+    assert 'id="t3dLinkMatch"' in page and f'<option value="{match_id}">' in page
+    assert client.post(f"/tracking-3d/jobs/{job_id}/match", data={"match_id": ""}).status_code == 400
+    other = _client()
+    other_match = _match(other)
+    assert client.post(f"/tracking-3d/jobs/{job_id}/match", data={"match_id": str(other_match)}).status_code == 404
+    assert other.post(f"/tracking-3d/jobs/{job_id}/match", data={"match_id": str(other_match)}).status_code == 404
+    r = client.post(f"/tracking-3d/jobs/{job_id}/match", data={"match_id": str(match_id)}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].endswith(f"/matches/{match_id}/suivi#tactique")
+    assert "Adv défend en zone" in client.get(f"/matches/{match_id}/statistiques").text
+    page = client.get(f"/tracking-3d/jobs/{job_id}").text
+    assert 'id="t3dLinkedMatch"' in page and 'id="t3dLinkMatch"' not in page

@@ -8,7 +8,8 @@
     <h1>{% if demo %}Reconstitution 3D : démonstration{% else %}{{ job.title }}{% endif %}</h1>
     {% if demo %}<p>Données issues d'une <b>vidéo synthétique de test</b> (60 s, vérité terrain connue), pas d'un vrai match. Elle montre ce que produit l'analyse.</p>
     {% elif job.youtube_url %}<p class="muted">Source YouTube : <a href="{{ job.youtube_url }}" rel="noopener" target="_blank">{{ job.youtube_url }}</a> ({{ '%d:%02d'|format((job.yt_start_s//60)|int, (job.yt_start_s%60)|int) }} → {{ '%d:%02d'|format((job.yt_end_s//60)|int, (job.yt_end_s%60)|int) }})</p>{% endif %}
-    {% if linked_match %}<p class="muted" id="t3dLinkedMatch">Rattachée au match <a href="/matches/{{ linked_match.id }}/statistiques#tactique">{{ linked_match.opponent and ('contre ' ~ linked_match.opponent) or ('n° ' ~ linked_match.id) }}</a> : actions détectées et analyse tactique reprises dans son rapport comme candidats à vérifier.</p>{% endif %}
+    {% if linked_match %}<p class="muted" id="t3dLinkedMatch">Rattachée au match <a href="/matches/{{ linked_match.id }}/statistiques#tactique">{{ linked_match.opponent and ('contre ' ~ linked_match.opponent) or ('n° ' ~ linked_match.id) }}</a> : actions détectées et analyse tactique reprises dans son rapport comme candidats à vérifier.</p>
+    {% elif link_matches %}<form class="row" id="t3dLinkMatch" method="post" action="/tracking-3d/jobs/{{ job.id }}/match"><label class="muted">Rattacher à un match du site <select name="match_id" required><option value="">— choisir —</option>{% for m in link_matches %}<option value="{{ m.id }}">{{ m.label or ('Match ' ~ m.id) }}</option>{% endfor %}</select></label> <button class="btn small" type="submit">Rattacher</button> <small class="muted">actions détectées et tactique reprises dans le rapport du match comme candidats à vérifier ; remplace l'analyse déjà rattachée à ce match.</small></form>{% endif %}
   </div>
   <a class="btn" href="/tracking-3d">← Analyses vidéo</a>
 </section>

@@ -322,6 +322,29 @@ def _linked_match(db: Session, user, job):
         return None
 
 
+def _owned_matches(db: Session, user) -> list[dict]:
+    """Matchs du compte proposés pour rattacher une tâche (50 plus récents) ; [] si indisponible."""
+    try:
+        from models import Match
+        rows = db.scalars(select(Match).where(Match.owner_id == user.id).order_by(Match.id.desc()).limit(50)).all()
+        return [{"id": m.id, "label": " – ".join(x for x in (getattr(m.team, "name", "") or "", m.opponent or "") if x)
+                 + (f" ({m.match_date})" if m.match_date else "")} for m in rows]
+    except Exception:  # noqa: BLE001 - application réduite sans table des matchs
+        return []
+
+
+@router.post("/tracking-3d/jobs/{job_id}/match")
+def tracking_link_match(job_id: int, request: Request, match_id: str = Form(""), db: Session = Depends(get_db)):
+    """P2-31 : rattache une tâche existante (même en cours) à un match du compte, depuis la page de la tâche."""
+    user = _user(request, db)
+    job = _job(db, user, job_id)
+    match = _match_for_link(db, user, match_id)
+    if match is None:
+        raise HTTPException(status_code=400, detail="Choisir le match auquel rattacher cette analyse.")
+    _link_job_to_match(db, match, job)
+    return RedirectResponse(f"/matches/{match.id}/suivi#tactique", status_code=303)
+
+
 # ------------------------------------------------------------------ pages
 @router.get("/tracking-3d", response_class=HTMLResponse)
 def tracking_home(request: Request, match_id: str = "", db: Session = Depends(get_db)):
@@ -584,12 +607,14 @@ def tracking_result(job_id: int, request: Request, db: Session = Depends(get_db)
     files = {k: base + k for k in RESULT_FILES if tracking_done and (out / k).exists() and k.endswith((".csv", ".json"))}
     gemini = _gemini_state(run)
     fusion = _fusion_for(job, run) if (tracking_done or (gemini and gemini["completed"])) else None
+    linked_match = _linked_match(db, user, job)
     if fusion and fusion["events"]:
         files["actions_fusionnees.csv"] = f"/tracking-3d/jobs/{job.id}/fusion.csv"
         files["actions_fusionnees.json"] = f"/tracking-3d/jobs/{job.id}/fusion.json"
     return _render(request, "tracking3d_result.html", user=user, job=job, demo=False, summary=summary,
                    fusion=fusion, gemini=gemini, has_tracking=job.mode != "youtube", has_gemini=run is not None,
-                   tracking_done=tracking_done, linked_match=_linked_match(db, user, job),
+                   tracking_done=tracking_done, linked_match=linked_match,
+                   link_matches=[] if linked_match else _owned_matches(db, user),
                    scene_url=base + "scene3d.json" if tracking_done and (out / "scene3d.json").exists() else None,
                    files=files,
                    heatmap_url=base + "cartes_chaleur.png" if tracking_done and (out / "cartes_chaleur.png").exists() else None,
