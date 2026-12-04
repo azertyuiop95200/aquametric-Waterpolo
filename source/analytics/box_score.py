@@ -238,6 +238,16 @@ def compare_with_coding(rows, events, names=None):
     # Buts et exclusions : toujours comparés (comportement historique). Les autres colonnes : seulement si le
     # codage les attribue dans cette équipe (tirs avec tireuse, buts avec passeuse, tirs cadrés avec gardienne…).
     always = ('buts', 'exclusions')
+    # P1-59 : événements codés SANS joueuse (but sans tireuse, exclusion sans fautive) — l'écart par joueuse peut en
+    # venir ; on le dit au lieu de laisser croire que l'action manque au codage.
+    unattributed = {}
+    for e in events:
+        if not e.get('joueur'):
+            stat = {'tir': 'tirs', 'exclusion': 'exclusions', 'penalty_concede': 'penalties_concedes'}.get(e['type'])
+            if stat:
+                unattributed[(e['equipe'], stat)] = unattributed.get((e['equipe'], stat), 0) + 1
+                if e['type'] == 'tir' and e['issue'] == 'but':
+                    unattributed[(e['equipe'], 'buts')] = unattributed.get((e['equipe'], 'buts'), 0) + 1
     for r in rows:
         c = coded.get((r['equipe'], r['joueur']), dict.fromkeys(compared, 0))
         for stat in compared:
@@ -245,7 +255,9 @@ def compare_with_coding(rows, events, names=None):
                 continue
             if stat in r and r[stat] != c[stat]:
                 label = stat if stat in ('buts', 'tirs', 'exclusions') else LABELS[stat].lower()
-                out.append(f"{names[r['equipe']]} #{r['joueur']} : {r[stat]} {label} sur la feuille, {c[stat]} dans le codage.")
+                n = unattributed.get((r['equipe'], stat), 0)
+                note = f" ({n} {label} de l'équipe codé(s) sans joueuse)" if n and r[stat] > c[stat] else ''
+                out.append(f"{names[r['equipe']]} #{r['joueur']} : {r[stat]} {label} sur la feuille, {c[stat]} dans le codage{note}.")
     return out[:30]
 
 

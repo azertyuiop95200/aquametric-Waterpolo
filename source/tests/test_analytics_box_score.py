@@ -94,3 +94,14 @@ def test_comparison_extends_to_assists_saves_drawn_and_penalties_only_when_coded
     assert not any('Lille #4 : 2 excl' in m for m in msgs)
     # Exclusion provoquée par A#5 et penalty concédé par A#5 : concordants.
     assert not any('Nice #5 : 1 excl. prov.' in m or 'pen. concédés' in m for m in msgs)
+
+
+def test_player_gap_mentions_team_events_coded_without_player():
+    """P1-59 : but codé sans tireuse → l'écart par joueuse le dit (l'action n'est pas absente du codage)."""
+    rows, _ = box_score.parse_files([('f.csv', 'equipe,joueur,buts,exclusions\nA,5,2,1\n')])
+    coded, _ = ev.load_events('periode,chrono,equipe,joueur,type,issue\n1,7:00,A,5,tir,but\n1,6:00,A,,tir,but\n'
+                              '1,5:00,A,,exclusion,\n')
+    msgs = box_score.compare_with_coding(rows, coded, {'A': 'Nice', 'B': 'Lille'})
+    assert "Nice #5 : 2 buts sur la feuille, 1 dans le codage (1 buts de l'équipe codé(s) sans joueuse)." in msgs
+    assert "Nice #5 : 1 exclusions sur la feuille, 0 dans le codage (1 exclusions de l'équipe codé(s) sans joueuse)." in msgs
+    assert not any(m.startswith('Nice :') for m in msgs)  # total d'équipe concordant (2 buts)
