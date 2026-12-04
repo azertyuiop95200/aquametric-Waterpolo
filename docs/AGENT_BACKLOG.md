@@ -504,6 +504,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   d'un tir » même après une perte (possession adverse codée entre-temps) -> efficacité des temps morts surestimée. Un tir
   précédé d'une possession adverse codée après le temps mort n'est plus une suite (même règle que P1-70).
   `events.after_timeouts`, `test_shot_after_opponent_possession_does_not_follow_timeout`.
+- [x] **P2-80** (passage 32) Contrôle de cohérence : tir dont la situation SAISIE contredit sa possession codée
+  (possession 6c5 / 5c6 / contre-attaque de la même équipe, tir dans une autre situation, penalty exclu) signalé « à
+  vérifier » (tableau par situation et totaux de supériorité divergents). `consistency.checks` 4j-ter,
+  `test_shot_situation_contradicting_its_possession_is_flagged`.
 
 ### P2 — exhaustivité
 
@@ -1273,11 +1277,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « perte » pour la transition défensive), P1-76 (but en supériorité codé sur la seule possession 6c5 : équipe, période,
   infériorité adverse), P1-77 (tir sans situation pendant une possession 6c5 / 5c6 / contre-attaque : situation de la
   possession reprise et comptée dans « Qualité des données »), P1-78 (feuille officielle : penalties provoqués comparés à
-  part des exclusions provoquées), P1-79 (suite des temps morts : tir après une possession adverse codée exclu).
-- Tests : tests purs locaux 262 OK (+ 7 tests) ; CI v12-ci verte sur chaque pile avant avance rapide de main (0 échec).
+  part des exclusions provoquées), P1-79 (suite des temps morts : tir après une possession adverse codée exclu),
+  P2-80 (contrôle : situation du tir contredisant sa possession).
+- Tests : tests purs locaux 263 OK (+ 9 tests) ; CI v12-ci verte sur chaque pile avant avance rapide de main (0 échec).
 - Lacunes découvertes : aucune nouvelle bloquante. La situation héritée ne s'applique qu'au codage CSV/outil
   (`load_events`) ; les tirs déjà saisis avec une situation explicite « jeu_place » ne sont jamais modifiés, même dans
-  une possession 6c5 (contrôle de cohérence possible : P2 à ouvrir si utile).
+  une possession 6c5 : signalés par le contrôle de cohérence P2-80.
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, retirer la borne
   opentelemetry quand fastapi sera compatible, P3-1 (chaîne capture_turbo).

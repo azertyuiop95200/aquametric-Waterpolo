@@ -313,6 +313,28 @@ def checks(events, pool=None, names=None, shootout=None):
             issues.append(f"{names[team]} : {len(orphan)} tir(s) codé(s) alors que la dernière possession codée est celle de "
                           f"l'adversaire (1er : {_clock(orphan[0])}) — possession probablement non codée ; possessions et "
                           f"buts/possession sous-estimés.")
+    # 4j-ter (P2-80). Tir dont la situation SAISIE contredit celle de sa possession codée (possession 6c5 / 5c6 /
+    #     contre-attaque de la même équipe, tir codé dans une autre situation, penalty exclu) : tableau par situation et
+    #     totaux de supériorité divergent -> situation à vérifier. Les tirs sans situation l'héritent (P1-77).
+    for team in ('A', 'B'):
+        clash = []
+        for e in events:
+            if (e['type'] != 'tir' or e['equipe'] != team or e['situation'] == 'penalty'
+                    or e.get('situation_heritee')):
+                continue
+            last = None
+            for p in poss:
+                if p['periode'] == e['periode'] and (p['t'] < e['t'] or (p['t'] == e['t'] and p['equipe'] == team)):
+                    last = p
+            if (last is not None and last['equipe'] == team
+                    and last['situation'] in ('superiorite', 'inferiorite', 'contre_attaque')
+                    and e['situation'] != last['situation']):
+                clash.append((e, last))
+        if clash:
+            e, p = clash[0]
+            issues.append(f"{names[team]} : {len(clash)} tir(s) codé(s) dans une autre situation que leur possession "
+                          f"(1er : {_clock(e)}, tir « {e['situation']} » dans une possession « {p['situation']} ») — "
+                          f"situation à vérifier ; le tableau par situation et les totaux de supériorité peuvent diverger.")
     # 4j-bis (P1-39). Temps mort demandé par une équipe alors que la dernière possession codée de la période est adverse :
     #     règle World Aquatics, seule l'équipe en possession du ballon peut demander un temps mort -> équipe du temps
     #     mort ou possession à vérifier. Seulement quand des possessions sont codées.

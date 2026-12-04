@@ -239,3 +239,13 @@ def test_period_without_any_event_between_coded_periods_is_flagged():
     # Codage arrêté après P2 : pas de « trou », rien de signalé ici.
     half = ''.join(f'{p},{m}:00,{t},4,tir,arret,,,,,,\n' for p in (1, 2) for m in (6, 3) for t in 'AB')
     assert not any('Aucun événement codé' in m for m in checks(_rows(half)))
+
+
+def test_shot_situation_contradicting_its_possession_is_flagged():
+    """P2-80 : tir saisi « jeu_place » dans une possession 6c5 de la même équipe = situation à vérifier ; tir sans
+    situation (hérité) et penalty jamais signalés."""
+    rows = _rows('1,7:00,A,,possession,but,superiorite,,,,,\n1,6:50,A,4,tir,but,jeu_place,,,,,\n'
+                 '1,6:40,B,,possession,,contre_attaque,,,,,\n1,6:35,B,7,tir,arret,,,,,,\n'
+                 '1,6:30,A,,possession,,superiorite,,,,,\n1,6:25,A,9,tir,but,penalty,,,,,\n')
+    msgs = [m for m in checks(rows, names={'A': 'Nice', 'B': 'Lille'}) if 'autre situation' in m]
+    assert len(msgs) == 1 and msgs[0].startswith('Nice : 1 tir(s)') and '« jeu_place »' in msgs[0]
