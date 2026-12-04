@@ -67,7 +67,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
   <div class="card" style="margin-top:14px">
    <div class="row"><b>Journal</b><span class="muted" id="count"></span>
     <button id="undo">Annuler <kbd>Ctrl+Z</kbd></button><button id="csv">Exporter CSV</button>
-    <label class="muted"><input type="file" id="imp" accept=".csv,.tsv,.txt,.xlsx,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden><u style="cursor:pointer">Importer</u></label>
+    <label class="muted"><input type="file" id="imp" accept=".csv,.tsv,.txt,.xlsx,.xml,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden><u style="cursor:pointer">Importer</u></label>
     <span class="muted" id="saveinfo"></span><a href="/matches/{{ match.id }}/statistiques"><b>Voir le rapport</b></a></div>
    <div class="log"><table><thead><tr><th>P</th><th>Chrono</th><th>Éq.</th><th>#</th><th>Type</th><th>Issue</th><th>Sit.</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
   </div>
@@ -79,7 +79,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
    </tbody></table></div></details>{% endif %}
   <div class="card" style="margin-top:14px" id="serverImport">
    <b>Importer des fichiers de stats</b>
-   <p class="muted">Un ou plusieurs CSV (séparateur « , », « ; » ou tabulation, ex. copier-coller ou « Texte Unicode » d'Excel) ou classeurs Excel .xlsx (toutes les feuilles lues), ex. un fichier ou une feuille par période ou par partie de vidéo ; sans colonne periode, un fichier ou une feuille nommé Q1, 2nd, Période 3… prend cette période ; sans colonne equipe, un fichier ou une feuille nommé exactement comme une équipe (ou A / B) prend cette équipe ; lignes de titre au-dessus de l'en-tête ignorées ;
+   <p class="muted">Un ou plusieurs CSV (séparateur « , », « ; » ou tabulation, ex. copier-coller ou « Texte Unicode » d'Excel) ou classeurs Excel .xlsx (toutes les feuilles lues) ou timelines XML Sportscode / Nacsport (groupes de libellés « Period », « Clock », « Team », « Player », « Result »… ; le temps vidéo de chaque action est repris, jamais la période ni le chrono), ex. un fichier ou une feuille par période ou par partie de vidéo ; sans colonne periode, un fichier ou une feuille nommé Q1, 2nd, Période 3… prend cette période ; sans colonne equipe, un fichier ou une feuille nommé exactement comme une équipe (ou A / B) prend cette équipe ; lignes de titre au-dessus de l'en-tête ignorées ;
    colonnes : periode, chrono, equipe (A/B ou nom exact d'une des deux équipes), joueur, type, issue, situation, x, y, joueur2, video_s, note (+ facultatif : gardienne = bonnet de la gardienne adverse sur un tir cadré).
    En-têtes anglais acceptés (Quarter/Period, Clock, Team, Cap/Player, Action/Event, Result, Assist) ; « time » seul est refusé car il ne dit pas si le temps est écoulé ou restant (chrono = temps restant au tableau). Une colonne de temps écoulé (Elapsed, Temps écoulé) est convertie en chrono restant avec la durée de période réglée.
    Colonne facultative <code>partie</code> (1, 2, 3…) : video_s est alors compté depuis le début de cette partie de vidéo et recalé sur la vidéo assemblée.
@@ -87,7 +87,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
    Feuille de totaux par joueuse (colonnes equipe, bonnet/joueur, buts, tirs, exclusions… ou Team, Cap, Goals, Shots, EF…) : reconnue automatiquement, enregistrée à part sans inventer de chronologie et comparée au codage.
    Les lignes invalides sont rejetées et listées ; les doublons exacts entre fichiers ne sont comptés qu'une fois.</p>
    <form method="post" action="/matches/{{ match.id }}/codage/import" enctype="multipart/form-data" class="row">
-    <input type="file" name="files" accept=".csv,.tsv,.txt,.xlsx,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple required>
+    <input type="file" name="files" accept=".csv,.tsv,.txt,.xlsx,.xml,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple required>
     <select name="mode"><option value="remplacer">Remplacer le codage</option><option value="ajouter">Ajouter au codage</option></select>
     <button type="submit">Importer et voir le rapport</button>
    </form>

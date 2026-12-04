@@ -703,8 +703,9 @@ async def coding_import(
             # P2-55 : ancien Excel / LibreOffice / Numbers : dire comment faire plutôt qu'un refus sec.
             raise HTTPException(400, detail=f"{name} : format non lu. Ouvre-le dans ton tableur et enregistre-le "
                                             "en .xlsx (Excel) ou en CSV, puis importe ce fichier.")
-        if Path(name).suffix.lower() not in {".csv", ".tsv", ".txt", ".xlsx"}:
-            raise HTTPException(400, detail=f"{name} : seuls les fichiers .csv, .tsv, .txt ou .xlsx (Excel) sont acceptés.")
+        if Path(name).suffix.lower() not in {".csv", ".tsv", ".txt", ".xlsx", ".xml"}:
+            raise HTTPException(400, detail=f"{name} : seuls les fichiers .csv, .tsv, .txt, .xlsx (Excel) ou .xml "
+                                            "(timeline Sportscode / Nacsport) sont acceptés.")
         raw = await upload.read(MAX_IMPORT_BYTES + 1)
         await upload.close()
         sources.append((name, raw if len(raw) <= MAX_IMPORT_BYTES else None))

@@ -343,6 +343,22 @@ def test_import_accepts_excel_workbook_mixed_with_csv(client):
     assert r.status_code == 200 and r.json()["evenements"] == 2 and r.json()["erreurs"] == []
 
 
+def test_import_accepts_sportscode_timeline_xml(client):
+    # P2-65 : timeline XML d'un outil de découpage vidéo, avec groupes Period/Clock ; .xml accepté par la route.
+    xml = (b'<?xml version="1.0"?><file><ALL_INSTANCES>'
+           b'<instance><ID>1</ID><start>61.2</start><end>66</end><code>Shot</code>'
+           b'<label><group>Period</group><text>1</text></label><label><group>Clock</group><text>6:30</text></label>'
+           b'<label><group>Team</group><text>A</text></label><label><group>Player</group><text>4</text></label>'
+           b'<label><group>Result</group><text>Goal</text></label></instance>'
+           b'</ALL_INSTANCES></file>')
+    r = client.post("/matches/1/codage/import", files=[("files", ("match.xml", xml, "application/xml"))],
+                    data={"mode": "remplacer"}, headers={"accept": "application/json"})
+    assert r.status_code == 200 and r.json()["evenements"] == 1 and r.json()["erreurs"] == []
+    got = client.get("/api/matches/1/codage").json()["events"]
+    assert got[0]["type"] == "tir" and got[0]["issue"] == "but" and float(got[0]["video_s"]) == 61.2
+    assert 'accept=".csv,.tsv,.txt,.xlsx,.xml' in client.get("/matches/1/codage").text
+
+
 def test_import_maps_team_names_of_the_match_to_a_b(client):
     text = "periode,chrono,equipe,joueur,type,issue\n1,07:00,Granville,4,tir,but\n1,06:00,LILLE,7,tir,but\n"
     r = client.post("/matches/1/codage/import", files=[("files", ("export.csv", text.encode(), "text/csv"))],

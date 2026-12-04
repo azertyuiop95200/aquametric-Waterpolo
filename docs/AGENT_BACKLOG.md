@@ -635,6 +635,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `test_parts_can_be_appended_to_an_imported_video`. Un suivi vidéo déjà calculé (ancienne vidéo seule) repasse à « calibré »
   avec le message « relancer le suivi » : jamais présenté comme celui du match entier.
 
+- [x] **P2-65** Import des timelines XML d'outils de découpage vidéo (Hudl Sportscode, Nacsport et compatibles) :
+  `analytics/timeline_xml.py` (`is_timeline_xml`, `timeline_to_csv`) — chaque `<instance>` devient une ligne (groupes de
+  libellés = colonnes, synonymes d'en-têtes/vocabulaire habituels, `video_s` = `start`, `code` = type sauf si un groupe
+  donne le type → équipe, sinon note) ; deux valeurs dans un groupe utile = action rejetée et listée ; DOCTYPE/ENTITY
+  refusés (aucune résolution d'entité) ; période et chrono JAMAIS déduits du temps vidéo : sans groupes Period/Clock (ou
+  fichier `Q1.xml`), refus expliqué. `.xml` accepté par `/codage/import`, `/stats/import/new` et les 4 formulaires.
+  `tests/test_analytics_timeline_xml.py`, `test_import_accepts_sportscode_timeline_xml`.
+
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection

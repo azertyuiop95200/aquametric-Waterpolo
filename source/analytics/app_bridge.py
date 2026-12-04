@@ -8,6 +8,7 @@ import io
 
 from analytics.events import PERIOD_S, SHOOTOUT, load_events, missing_regular_periods, shootout_summary, split_shootout
 from analytics.xlsx_import import is_xlsx, xlsx_sheets, xlsx_to_csv
+from analytics.timeline_xml import is_timeline_xml, timeline_to_csv
 
 COLS = ['periode', 'chrono', 'equipe', 'joueur', 'type', 'issue', 'situation', 'x', 'y', 'joueur2', 'video_s', 'note',
         'gardienne']
@@ -425,7 +426,7 @@ def period_from_name(label):
     """Numéro de période porté par un nom de fichier / de feuille sans ambiguïté (« Q2.csv »,
     « match.xlsx › 3rd », « Période 1 ») ; None sinon (« 2.csv », « Feuil1 », « match_q2 ») (P2-51)."""
     name = str(label or '').rsplit(' › ', 1)[-1]
-    name = re.sub(r'\.(csv|tsv|txt|xlsx)$', '', name.strip(), flags=re.I)
+    name = re.sub(r'\.(csv|tsv|txt|xlsx|xml)$', '', name.strip(), flags=re.I)
     number = _period_label(name)
     if number == name or not number.isdigit() or int(number) < 1:
         return None
@@ -436,7 +437,7 @@ def team_from_name(label, aliases=None):
     """'A'/'B' quand le nom du fichier / de la feuille est EXACTEMENT celui d'une des deux équipes (« Granville.csv »,
     « match.xlsx › Nice », ou « A », « B ») ; None sinon (P2-53)."""
     name = str(label or '').rsplit(' › ', 1)[-1]
-    name = re.sub(r'\.(csv|tsv|txt|xlsx)$', '', name.strip(), flags=re.I)
+    name = re.sub(r'\.(csv|tsv|txt|xlsx|xml)$', '', name.strip(), flags=re.I)
     if name.upper() in ('A', 'B'):
         return name.upper()
     return (aliases or {}).get(_norm_name(name))
@@ -536,7 +537,12 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
             errors.append(f'{label} : fichier vide ou trop volumineux (max {MAX_IMPORT_BYTES // 1_000_000} Mo).')
             continue
         try:
-            parts = workbook_parts(label, raw)
+            if is_timeline_xml(raw):  # export XML d'un outil de découpage vidéo (Sportscode, Nacsport…)
+                rejects = []
+                parts = [(label, timeline_to_csv(raw, rejects))]
+                errors.extend(f'{label}, {r}' for r in rejects)
+            else:
+                parts = workbook_parts(label, raw)
         except ValueError as exc:
             errors.append(f'{label} : {exc}')
             continue
@@ -549,7 +555,12 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                 if len(parts) > 1:  # feuille annexe d'un classeur (Infos, Effectif…) : dite, pas bloquante
                     errors.append(f'{label} : feuille ignorée — {exc}')
                 else:
-                    errors.append(f'{label} : {exc}')
+                    hint = ''
+                    if label.lower().endswith('.xml') and 'colonnes obligatoires' in str(exc):
+                        hint = (" — export XML : ajouter des groupes de libellés « Period » et « Clock » (chrono restant "
+                                "au tableau) dans la timeline, ou un fichier par période nommé Q1.xml, Q2.xml… ; la période "
+                                "et le chrono ne sont jamais déduits du temps vidéo (le chrono s'arrête à chaque sifflet)")
+                    errors.append(f'{label} : {exc}{hint}')
                 continue
             _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots,
                         kept, dup)

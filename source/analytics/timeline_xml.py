@@ -1,0 +1,129 @@
+"""Lecture des exports XML d'outils de découpage vidéo (Hudl Sportscode, Nacsport, et formats compatibles).
+
+Pur Python. Un export « timeline » contient des ``<instance>`` : ``start``/``end`` (secondes vidéo), ``code``
+(nom du bouton) et des ``<label>`` (``<group>`` = catégorie, ``<text>`` = valeur). Chaque instance devient UNE
+ligne CSV dont les colonnes sont les noms de groupe ; la ligne passe ensuite par la même lecture que les CSV
+(synonymes d'en-têtes et de vocabulaire, validation, rejets listés) : rien n'est deviné ici.
+
+- ``video_s`` = ``start`` (début de l'action dans la vidéo) ;
+- ``code`` = type d'action, sauf si un groupe donne déjà le type (« Action », « Event »…) : il est alors l'équipe
+  (bouton par équipe), ou une simple note si l'équipe est aussi donnée par un groupe ;
+- deux valeurs différentes dans un même groupe utile (deux joueuses, deux issues) : l'action est rejetée et listée
+  (``rejects``) au lieu de choisir ; dans un groupe sans usage statistique, les valeurs sont jointes (« a | b ») ;
+- période et chrono ne sont JAMAIS calculés depuis le temps vidéo (le chrono s'arrête à chaque coup de sifflet) :
+  sans groupes « Period »/« Clock » (ou un fichier par période nommé « Q1.xml »…), l'import est refusé avec l'explication.
+"""
+import csv
+import io
+import re
+import xml.etree.ElementTree as ET
+
+MAX_INSTANCES = 5000
+STAT_COLUMNS = ('periode', 'chrono', 'equipe', 'joueur', 'joueur2', 'type', 'issue', 'situation', 'video_s',
+                'gardienne', '_ecoule', 'x', 'y')
+_FORBIDDEN = re.compile(rb'<!(?:DOCTYPE|ENTITY)', re.I)
+
+
+def is_timeline_xml(raw) -> bool:
+    """Vrai pour un document XML qui contient des balises ``<instance>`` (export timeline)."""
+    head = raw[:4096] if isinstance(raw, (bytes, bytearray)) else str(raw)[:4096].encode('utf-8', 'ignore')
+    head = head.lstrip(b'\xef\xbb\xbf').lstrip()
+    if not head.startswith(b'<'):
+        return False
+    sample = raw if isinstance(raw, (bytes, bytearray)) else str(raw).encode('utf-8', 'ignore')
+    return re.search(rb'<\s*instance[\s>]', sample[:2_000_000], re.I) is not None
+
+
+def _local(tag):
+    return str(tag).rsplit('}', 1)[-1].lower()
+
+
+def _child_text(node, name):
+    for child in node:
+        if _local(child.tag) == name:
+            return (child.text or '').strip()
+    return ''
+
+
+def _seconds(value):
+    try:
+        number = float(str(value).replace(',', '.'))
+    except ValueError:
+        return None
+    return number if number >= 0 else None
+
+
+def timeline_to_csv(raw, rejects=None) -> str:
+    """Export XML -> texte CSV (une ligne par instance, triées par début). ValueError si illisible ou vide.
+
+    ``rejects`` (liste) reçoit un message par action écartée pour valeurs contradictoires."""
+    data = raw if isinstance(raw, (bytes, bytearray)) else str(raw).encode('utf-8')
+    if _FORBIDDEN.search(data):
+        # DTD / entités : jamais résolues (fichier fabriqué pour saturer le serveur ou lire des fichiers locaux).
+        raise ValueError('XML refusé : déclaration DOCTYPE/ENTITY non acceptée — réexporter la timeline sans DTD')
+    try:
+        root = ET.fromstring(data)
+    except ET.ParseError as exc:
+        raise ValueError(f'XML illisible ({exc})') from None
+    from analytics.app_bridge import _header_map
+    instances = [n for n in root.iter() if _local(n.tag) == 'instance']
+    if not instances:
+        raise ValueError('aucune action (<instance>) dans ce fichier XML')
+    if len(instances) > MAX_INSTANCES:
+        raise ValueError(f"trop d'actions dans le fichier XML (max {MAX_INSTANCES})")
+    rows, groups = [], []
+    for number, node in enumerate(instances, start=1):
+        start = _seconds(_child_text(node, 'start'))
+        values = {}
+        notes = []
+        for label in node:
+            if _local(label.tag) != 'label':
+                continue
+            group, text = _child_text(label, 'group'), _child_text(label, 'text')
+            if not text:
+                continue
+            if not group:
+                notes.append(text)
+                continue
+            if group not in groups:
+                groups.append(group)
+            known = values.setdefault(group, [])
+            if text not in known:
+                known.append(text)
+        rows.append((number, start, _child_text(node, 'code'), values, notes))
+    mapped = _header_map(groups)
+    useful = set(STAT_COLUMNS)
+    keys = set(mapped.values())
+    if 'type' not in keys:
+        code_col = 'type'
+    elif 'equipe' not in keys:
+        code_col = 'equipe'
+    else:
+        code_col = None  # le bouton n'apporte rien de plus : gardé en note
+    header = list(groups)
+    extra = [c for c in ('video_s', code_col, 'note') if c and c not in keys]
+    header += extra
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator='\n')
+    writer.writerow(header)
+    rows.sort(key=lambda r: (r[1] is None, r[1] or 0.0))
+    for number, start, code, values, notes in rows:
+        clash = [g for g, v in values.items() if len(v) > 1 and mapped.get(g) in useful]
+        if clash:
+            if rejects is not None:
+                where = '' if start is None else f' (début {start:g} s)'
+                rejects.append(f"action n° {number}{where} : plusieurs valeurs pour « {clash[0]} » "
+                               f"({', '.join(values[clash[0]])[:60]}) — à corriger dans la timeline")
+            continue
+        line = {g: ' | '.join(values.get(g, [])) for g in groups}
+        if 'video_s' in extra:
+            line['video_s'] = '' if start is None else f'{start:.3f}'.rstrip('0').rstrip('.')
+        note_parts = list(notes)
+        if code_col and code_col in extra:
+            line[code_col] = code
+        elif code:
+            note_parts.insert(0, code)
+        if 'note' in extra:
+            line['note'] = ' ; '.join(note_parts)[:200]
+        writer.writerow([line.get(c, '') for c in header])
+    return out.getvalue()
