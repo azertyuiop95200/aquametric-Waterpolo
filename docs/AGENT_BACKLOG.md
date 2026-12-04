@@ -257,6 +257,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
   vérifier si la barre latérale doit rester défilable sur petit écran (overflow-y:auto) ou si l'assertion est devenue
   sans objet, et le documenter. La CI de l'agent (v12-ci) reste la référence pour pousser.
+  Passage 14 : analysé — le CSS garde `overflow-y:auto` (v12.css, v121-hotfix.css) ; le menu simplifié tient en entier sur
+  390×844, donc `scrollHeight>clientHeight` est faux par construction. Remplacer l'assertion par « chaque lien atteignable
+  (dernier lien visible après défilement) ; défilement exigé seulement si le menu déborde » a été REFUSÉ par le garde-fou
+  de l'agent (modification d'un test = risque d'affaiblissement). **Décision humaine requise** : soit valider ce
+  remplacement dans `.github/workflows/v121-mobile-regression.yml`, soit rallonger le menu. L'agent ne retouche plus ce test.
 
 ### P2 — exhaustivité
 
@@ -323,6 +328,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   d'onglet (Gemini lit la vidéo publique, aucun téléchargement par AquaMetric) — si la clé Gemini est configurée.
   RESTE : afficher ces candidats dans la chronologie unifiée de la page résultat (`services/unified_timeline.py`) ;
   noms d'équipes de la tâche (Blancs/Bleus) ≠ équipes du match : correspondance à proposer.
+
+- [x] **P2-27** Actions de l'analyse Tracking 3D / Gemini rattachée dans la chronologie unifiée de la page résultat (et du
+  rapport portable) : `services/tactics_link.py` (`parse_offset`, `timeline_alignment`, `timeline_rows`, purs),
+  `unified_timeline(auto_actions=…)`, colonne `match_tactics_links.offset_s` (ajoutée aux bases existantes par
+  `tracking_routes._ensure_tactics_offset_column`), champ « Décalage (s) » dans `/suivi#tactique`. Placement : décalage
+  saisi (instant match = temps YouTube de l'action, sinon temps fichier, + décalage), sinon même vidéo YouTube que le
+  match, sinon **non aligné** (ligne sans instant, instant de la tâche écrit — jamais deviné). Toujours « candidat à
+  vérifier ». Match en plusieurs liens YouTube : la vidéo de la tâche est reconnue parmi les parties (`MatchYoutubeParts`)
+  et placée au début connu de sa partie ; début non calé = non aligné, écrit.
+
+- [x] **P2-28** Correspondance des équipes de l'analyse Tracking 3D (A/B, « Blancs/Bleus ») avec celles du match :
+  colonne `team_a_is` ("A"/"B"/vide), sélecteur dans `/suivi#tactique`, `tactics_link.team_map` ; noms du match (codage
+  s'il existe) dans la chronologie unifiée et la section `#actionsAuto` ; non précisé = nom d'origine suivi de
+  « (nom Tracking 3D) ». Le CSV d'export garde les noms bruts de l'analyse.
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
@@ -559,3 +578,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   au match, en plus de la capture d'onglet).
 - Prochaines priorités : P1-31 (décision sur le test de défilement), alignement des actions Tracking 3D/Gemini sur la
   chronologie du match (décalage saisi ou estimé depuis le codage), puis P3.
+
+### 2026-12-04 ~01:40–02:15 UTC (passage 14)
+- Faits : P2-27 (actions Tracking 3D/Gemini dans la chronologie unifiée, alignement par même vidéo YouTube ou décalage
+  saisi, sinon non aligné), P2-28 (correspondance des équipes Tracking 3D ↔ match).
+- P1-31 : modification de l'assertion du test mobile refusée par le garde-fou de l'agent → décision humaine requise
+  (détail dans l'item). Rien poussé sur ce point.
+- Tests : tests purs locaux OK (98) ; CI v12-ci verte (617 passés, 3 ignorés après P2-27) avant chaque avance rapide de main.
+- Aussi : alignement automatique sur les parties YouTube d'un match en plusieurs liens (début de partie connu).
+- Lacunes découvertes : rattachement automatique tâche ↔ match toujours manuel ; CI v12-ci parfois bloquée sans étape
+  (run annulé et relancé).
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~96 % · YouTube ~95 %.
+- Prochaines priorités : P1-31 (attente décision humaine), proposer le rattachement depuis la page Tracking 3D (choisir
+  le match à la création de la tâche), P0-14 (b–d) nécessitent des vidéos réelles 1080p (hors portée de la session cloud), puis P3.
