@@ -28,8 +28,8 @@ TEAM_ROWS = [
     ('Durée moyenne de possession (s)', 'duree_possession_moy', {'possession'}),
     ('Pertes de balle', 'pertes', {'perte', 'possession'}), ('Interceptions', 'interceptions', {'interception'}),
     ('Contres', 'contres', {'contre', 'contre_tir'}), ('Exclusions obtenues', 'exclusions_obtenues', {'exclusion'}),
-    ('Exclusions commises', 'exclusions_commises', {'exclusion'}), ('Penalties obtenus', 'penalties_obtenus', {'penalty_concede'}),
-    ('Penalties concédés', 'penalties_concedes', {'penalty_concede'}),
+    ('Exclusions commises', 'exclusions_commises', {'exclusion'}), ('Penalties obtenus', 'penalties_obtenus', {'penalty_concede', 'penalty_tir'}),
+    ('Penalties concédés', 'penalties_concedes', {'penalty_concede', 'penalty_tir'}),
     ('Supériorités (occasions)', 'sup_occasions', {'situation'}),
     ('Buts en supériorité', 'sup_buts', {'situation'}), ('Supériorité %', 'sup_pct', {'situation'}),
     ('Infériorités (occasions)', 'inf_occasions', {'situation'}),
@@ -57,6 +57,8 @@ def _measured(S, types):
         types = {'exclusion', 'possession', 'tir'}
     if 'contre_tir' in types and S.get('contres_mesures'):
         return True  # contres d'équipe mesurés aussi par les tirs d'issue « contre » (P1-46)
+    if 'penalty_tir' in types and S.get('penalties_mesures'):
+        return True  # penalties d'équipe mesurés aussi par les tirs de penalty codés (P1-72, P1-81)
     if 'contre_attaque' in types:
         # Contre-attaques : mesurées si la situation est codée sur au moins une possession (P1-45) ; ancien snapshot sans
         # la clé : ancien critère (possession codée).

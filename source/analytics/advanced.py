@@ -201,8 +201,13 @@ def coverage(events, tracking=False, tracked_shots=0):
     loc = sum(1 for e in events if e['type'] == 'tir' and e['x'] is not None)
     have = {
         'tir': c['tir'] > 0, 'passe': c['passe'] > 0, 'possession': c['possession'] > 0,
-        'arret_or_relance': c['tir'] > 0, 'defense': c['interception'] + c['contre'] + c['duel'] > 0,
-        'faute_excl': c['exclusion'] + c['penalty_concede'] + c['faute'] > 0,
+        # Contres mesurés aussi par les tirs d'issue « contre » (P1-46) et penalties par les tirs de penalty (P1-72) :
+        # sinon la couverture disait « non mesuré » à côté des contres / penalties affichés (P1-82).
+        'arret_or_relance': c['tir'] > 0,
+        'defense': c['interception'] + c['contre'] + c['duel'] > 0 or any(e['type'] == 'tir' and e['issue'] == 'contre'
+                                                                         for e in events),
+        'faute_excl': c['exclusion'] + c['penalty_concede'] + c['faute'] > 0 or any(
+            e['type'] == 'tir' and e['situation'] == 'penalty' for e in events),
         # Même critère que S['situations_codees'] (events.compute, P1-41) : exclusions codées = occasions de
         # supériorité mesurées ; sinon la couverture disait « non mesuré » à côté de chiffres affichés (P1-44).
         'situations': c['exclusion'] > 0 or any(e['type'] in ('tir', 'possession') and e['situation'] != 'jeu_place'

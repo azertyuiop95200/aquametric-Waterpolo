@@ -508,6 +508,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (possession 6c5 / 5c6 / contre-attaque de la même équipe, tir dans une autre situation, penalty exclu) signalé « à
   vérifier » (tableau par situation et totaux de supériorité divergents). `consistency.checks` 4j-ter,
   `test_shot_situation_contradicting_its_possession_is_flagged`.
+- [x] **P1-81** (passage 33) Penalties obtenus / concédés codés seulement par le tir de penalty (faute « penalty_concede »
+  non codée) : le plancher P1-72 donnait 1, mais le rapport (tuile « penalties obtenus », tableau Défense) et l'export
+  tableur affichaient « – » non codé. `S['penalties_mesures']` (faute OU tir de penalty), `report.nc`, `stats_export._measured`
+  (`penalty_tir`). `test_analytics_penalty_measured.py`.
+- [x] **P1-82** (passage 33) Couverture des 12 familles : « Fautes, exclusions, penalties » et « Défense, duels, pression »
+  disaient « Non mesuré » quand seuls des tirs de penalty / tirs d'issue « contre » étaient codés, à côté des chiffres
+  affichés (même famille que P1-44). `advanced.coverage`, `test_coverage_counts_penalty_shots_and_shot_blocks`.
 
 ### P2 — exhaustivité
 

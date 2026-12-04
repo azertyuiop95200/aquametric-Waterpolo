@@ -475,6 +475,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         """Valeur, ou « – » (non codé) quand aucun de ces types n'est codé dans le match."""
         if 'contre' in types and S.get('contres_mesures'):
             return value  # contres mesurés aussi par les tirs d'issue « contre » (P1-46, P2-60 : actions défensives)
+        if types == ('penalty_concede',) and S.get('penalties_mesures'):
+            return value  # penalties mesurés aussi par les tirs de penalty codés (P1-72, P1-81)
         return value if S.get('types_codes') is None or set(types) & coded else '–'
     sit_known = S.get('situations_codees') is not False
 

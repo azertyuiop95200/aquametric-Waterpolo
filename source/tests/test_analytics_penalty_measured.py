@@ -1,0 +1,60 @@
+"""P1-81 / P1-82 : penalties et contres codés seulement sur la ligne de tir = mesurés, jamais « – » non codé."""
+import csv
+import io
+
+from analytics.advanced import coverage
+from analytics.events import compute, load_events
+from analytics.report import build
+from analytics.stats_export import teams_csv
+
+# Penalty tiré sans la faute « penalty_concede » codée, contre codé par l'issue du tir seulement.
+CSV = """periode,chrono,equipe,joueur,type,issue,situation,joueur2,gardienne
+1,7:00,A,5,tir,but,penalty,,
+1,6:00,B,4,tir,contre,jeu_place,,
+"""
+
+# Aucun penalty ni contre : restent non mesurés.
+CSV_NONE = """periode,chrono,equipe,joueur,type,issue,situation,joueur2,gardienne
+1,7:00,A,5,tir,but,jeu_place,,
+"""
+
+
+def _teams(S):
+    return {r[0]: r[1:] for r in csv.reader(io.StringIO(teams_csv(S)))}
+
+
+def test_penalty_shot_alone_makes_penalties_measured_in_export():
+    rows, err = load_events(CSV)
+    assert not err
+    S = compute(rows, team_names={'A': 'Nice', 'B': 'Lille'})
+    assert S['penalties_mesures'] is True
+    t = _teams(S)
+    assert t['Penalties obtenus'] == ['1', '0']
+    assert t['Penalties concédés'] == ['0', '1']
+
+
+def test_no_penalty_coded_stays_blank():
+    rows, _ = load_events(CSV_NONE)
+    S = compute(rows, team_names={'A': 'Nice', 'B': 'Lille'})
+    assert S['penalties_mesures'] is False
+    t = _teams(S)
+    assert t['Penalties obtenus'] == ['', ''] and t['Penalties concédés'] == ['', '']
+
+
+def test_report_shows_penalty_values_not_dash():
+    rows, _ = load_events(CSV)
+    S = compute(rows, team_names={'A': 'Nice', 'B': 'Lille'})
+    html = build(S)
+    assert '<tr><td>Penalties concédés</td><td>0</td><td>1</td></tr>' in html
+    assert '— penalties obtenus</div><div class="v">1</div>' in html
+
+
+def test_coverage_counts_penalty_shots_and_shot_blocks():
+    rows, _ = load_events(CSV)
+    fam = {r['famille']: r['statut'] for r in coverage(rows)}
+    assert fam['Fautes, exclusions, penalties'] == 'Mesuré'
+    assert fam['Défense, duels, pression'] == 'Mesuré'
+    rows2, _ = load_events(CSV_NONE)
+    fam2 = {r['famille']: r['statut'] for r in coverage(rows2)}
+    assert fam2['Fautes, exclusions, penalties'] == 'Non mesuré'
+    assert fam2['Défense, duels, pression'] == 'Non mesuré'

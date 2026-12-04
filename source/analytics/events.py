@@ -428,6 +428,10 @@ def compute(events, pool=None, team_names=None):
     # au moins une possession ; possessions toutes en « jeu placé » (colonne vide) = non mesuré, pas 0 (P1-45).
     # Contres mesurés si des lignes « contre » sont codées ou si au moins un tir a l'issue « contre » (P1-46).
     S['contres_mesures'] = any(e['type'] == 'contre' for e in events) or any(e['issue'] == 'contre' for e in shots)
+    # Penalties mesurés si des fautes « penalty_concede » sont codées ou si au moins un tir de penalty est codé (P1-81 :
+    # le plancher P1-72 affichait « – » non codé à côté du penalty tiré quand la faute n'était pas codée).
+    S['penalties_mesures'] = (any(e['type'] == 'penalty_concede' for e in events)
+                              or any(e['situation'] == 'penalty' for e in shots))
     S['contre_attaques_codees'] = any(e['type'] == 'possession' and e['situation'] != 'jeu_place' for e in events)
     S['qualite'] = dict(evenements=len(events), tirs=len(shots),
                         tirs_localises=sum(e['x'] is not None for e in shots),
