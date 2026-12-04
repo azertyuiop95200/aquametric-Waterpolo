@@ -39,3 +39,13 @@ def test_lost_sprint_is_rejected_not_counted_as_won():
     assert len(rows) == 2 and errors == ["ligne 2 : sprint : coder l'équipe qui GAGNE le sprint (issue vide ou « gagne »)"]
     S = ev.compute(rows)
     assert (S['equipes']['A']['sprints'], S['equipes']['B']['sprints']) == (1, 1)
+
+
+def test_players_csv_has_goals_and_shots_by_situation():
+    from analytics.stats_export import players_csv
+    rows, _ = ev.load_events(HEAD + BODY)
+    lines = players_csv(ev.compute(rows)).splitlines()
+    head = lines[0].split(',')
+    a4 = next(l.split(',') for l in lines[1:] if l.split(',')[1] == '4')
+    assert a4[head.index('buts_superiorite')] == '1' and a4[head.index('tirs_superiorite')] == '2'
+    assert a4[head.index('tirs_jeu_place')] == '1' and a4[head.index('buts_penalty')] == '0'

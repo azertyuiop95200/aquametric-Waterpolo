@@ -6,6 +6,8 @@ jamais un zéro inventé. Séparateur ',' et lignes CSV standard (Excel, LibreOf
 import csv
 import io
 
+from analytics.events import SITUATIONS
+
 # (colonne, clé dans S['joueuses'][k], types d'événements nécessaires ; None = toujours mesuré si la joueuse apparaît)
 PLAYER_COLUMNS = [
     ('buts', 'buts', {'tir'}), ('tirs', 'tirs', {'tir'}), ('tirs_cadres', 'cadres', {'tir'}),
@@ -60,7 +62,8 @@ def _csv(rows):
 def players_csv(S):
     """Une ligne par joueuse (équipe, bonnet/nom) ; minutes et +/- seulement si les entrées/sorties sont codées."""
     header = ['equipe', 'joueuse', 'minutes', 'plus_moins'] + [c for c, _, _ in PLAYER_COLUMNS] + [
-        'gardienne_tirs_cadres_subis', 'gardienne_arrets', 'gardienne_buts_encaisses']
+        'gardienne_tirs_cadres_subis', 'gardienne_arrets', 'gardienne_buts_encaisses'] + [
+        f'{k}_{s}' for s in SITUATIONS for k in ('buts', 'tirs')]
     rows = [header]
     gk_measured = any(c.get('gk_cadres') for c in S['joueuses'].values())
     for (team, player), c in sorted(S['joueuses'].items(), key=lambda kv: (kv[0][0], -kv[1].get('buts', 0), kv[0][1])):
@@ -68,6 +71,9 @@ def players_csv(S):
         line += [_fmt(c.get(key, 0)) if _measured(S, types) else '' for _, key, types in PLAYER_COLUMNS]
         line += ([_fmt(c.get('gk_cadres', 0)), _fmt(c.get('gk_arrets', 0)), _fmt(c.get('gk_buts', 0))]
                  if gk_measured and c.get('gk_cadres') else ['', '', ''])
+        # Buts/tirs par situation (P2-35) : colonnes ajoutées en fin de ligne (compatibilité des imports existants).
+        sit = (S.get('tirs_joueuse_situation') or {}).get((team, player), {})
+        line += [_fmt(sit.get(s, {}).get(k, 0)) if _measured(S, {'tir'}) else '' for s in SITUATIONS for k in ('buts', 'tirs')]
         rows.append(line)
     return _csv(rows)
 
