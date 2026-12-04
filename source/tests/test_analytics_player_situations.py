@@ -57,3 +57,11 @@ def test_unknown_situation_is_rejected_not_silently_kept():
                                   '1,5:00,A,4,tir,but,superiorite\n')
     assert len(rows) == 2 and len(errors) == 1 and "situation inconnue 'powerplayy'" in errors[0]
     assert {r['situation'] for r in rows} == {'jeu_place', 'superiorite'}
+
+
+def test_unknown_possession_issue_is_rejected():
+    """P1-35 : issue de possession inconnue rejetée et listée ; vide accepté (non codée) ; fin_28s = temps écoulé."""
+    rows, errors = ev.load_events('periode,chrono,equipe,joueur,type,issue\n1,7:00,A,,possession,butt\n'
+                                  '1,6:00,A,,possession,\n1,5:00,B,,possession,fin_28s\n1,4:00,A,,possession,perte\n')
+    assert len(rows) == 3 and len(errors) == 1 and "issue de possession inconnue 'butt'" in errors[0]
+    assert [r['issue'] for r in rows] == ['', 'fin_30s', 'perte']
