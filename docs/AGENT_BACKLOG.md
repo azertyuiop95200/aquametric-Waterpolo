@@ -600,6 +600,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   d'issue « contre » (avant « – » alors que la ligne « Contres » affichait le total) ; rien de défensif codé = « – »
   (`report.nc`). `test_defensive_actions_shown_when_blocks_come_only_from_shots`.
 
+- [x] **P2-61** Rapport portable (`/analysis/report.html`) : résumé de la feuille de totaux importée (joueuses, buts) et son
+  contrôle contre le tableau (P1-61) — avant, absents du rapport téléchargé alors que la page résultat les affichait.
+
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection

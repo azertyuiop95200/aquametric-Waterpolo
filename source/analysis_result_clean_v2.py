@@ -241,5 +241,6 @@ def download_analysis_report(match_id: int, request: Request, db: Session = Depe
         'stats_summary': stats_summary,
         'unified_timeline': _unified_timeline(snapshot, stats_summary, db, match),
         'video_parts': _video_parts(match),
+        'box_score': _box_score_summary(db, match, snapshot),
     }, headers={'Content-Disposition': f'attachment; filename="rapport-match-{match.id}.html"',
                 'Cache-Control': 'private, no-store'})

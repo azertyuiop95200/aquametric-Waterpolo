@@ -601,6 +601,8 @@ def test_box_score_goals_checked_against_scoreboard_on_result_page(monkeypatch):
     assert r.status_code == 303, r.text
     html = client.get(f"/matches/{match_id}/analysis/result").text
     assert 'id="boxScoreCheck"' in html and 'data-status="ecart"' in html and "dans la feuille de totaux" in html
+    portable = client.get(f"/matches/{match_id}/analysis/report.html").text  # P2-61 : aussi dans le rapport portable
+    assert 'id="boxScoreSummary"' in portable and "buts 1 – 2" in portable and 'id="boxScoreCheck"' in portable
 
 
 def test_youtube_link_pasted_without_scheme_is_accepted():
