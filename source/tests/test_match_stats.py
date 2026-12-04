@@ -540,7 +540,7 @@ def test_coding_page_import_uses_server_import(client):
     """P1-52 : le bouton « Importer » de la page de codage passe par l'import serveur (Excel, validation)."""
     page = client.get("/matches/3/codage").text
     assert "'/matches/'+MID+'/codage/import'" in page
-    assert 'id="imp" accept=".csv,.tsv,.txt,.xlsx' in page
+    assert 'id="imp" accept=".csv,.tsv,.txt,.xlsx' in page and "fs.forEach(f=>fd.append('files',f))" in page
     assert "split(sep)" not in page
 
 
