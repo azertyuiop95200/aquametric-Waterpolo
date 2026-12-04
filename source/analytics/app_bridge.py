@@ -346,20 +346,42 @@ def _header_map(fieldnames):
     return out
 
 
+REQUIRED_COLUMNS = ('periode', 'chrono', 'equipe', 'type')
+MAX_PREAMBLE_LINES = 10
+
+
+def _header_line(text):
+    """Index de la ligne d'en-tête quand un export commence par des lignes de titre (« Feuille de match »,
+    date, lieu…) : première des 10 premières lignes qui contient les colonnes obligatoires ; 0 sinon
+    (l'erreur « colonnes obligatoires absentes » reste alors celle de la 1re ligne) (P2-49)."""
+    lines = text.splitlines(keepends=True)
+    for i, line in enumerate(lines[:MAX_PREAMBLE_LINES]):
+        try:
+            cells = next(csv.reader([line], delimiter=sniff_delimiter(line)), [])
+        except csv.Error:
+            continue
+        if set(REQUIRED_COLUMNS) <= set(_header_map([c for c in cells if c]).values()):
+            return i
+    return 0
+
+
 def _file_rows(text, aliases=None):
     """Lignes brutes d'un CSV d'événements (séparateur ',' ou ';'), clés normalisées sur COLS.
 
     ``aliases`` (voir ``team_aliases``) traduit une colonne equipe contenant le nom exact d'une équipe.
     """
     text = text.lstrip('﻿')
+    skip = _header_line(text)
+    if skip:
+        text = ''.join(text.splitlines(keepends=True)[skip:])
     reader = csv.DictReader(io.StringIO(text), delimiter=sniff_delimiter(text))
     header = _header_map(reader.fieldnames or [])
     fields = set(header.values())
-    missing = [c for c in ('periode', 'chrono', 'equipe', 'type') if c not in fields]
+    missing = [c for c in REQUIRED_COLUMNS if c not in fields]
     if missing:
         raise ValueError('colonnes obligatoires absentes : ' + ', '.join(missing))
     out = []
-    for n, r in enumerate(reader, start=2):
+    for n, r in enumerate(reader, start=skip + 2):
         row = {header.get(k, k): (v or '').strip() for k, v in r.items() if k}
         if not any(row.get(c) for c in COLS):
             continue  # ligne vide

@@ -499,6 +499,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (UTF-16) lus — avant : une seule colonne, refus « colonnes obligatoires absentes ». `app_bridge.sniff_delimiter`
   (`;` `,` tabulation, égalité = `,` comme avant) partagé avec `box_score` ; `_decode` reconnaît UTF-16 (BOM ou NUL
   alternés) ; champs `accept` + import client de la page de codage. `test_analytics_import_encodings.py`.
+- [x] **P2-49** Import : lignes de titre avant l'en-tête (« Feuille de match », équipes, date, ligne vide) sautées
+  (`app_bridge._header_line` : 1re des 10 premières lignes contenant periode/chrono/equipe/type) ; numéros de ligne des
+  rejets = vraies lignes du fichier ; aucun en-tête trouvé = même erreur qu'avant. RESTE : feuilles de totaux
+  (`box_score`) et conversion des heures Excel (`xlsx_import`, en-tête supposé en ligne 1) ne gèrent pas encore ce cas.
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de

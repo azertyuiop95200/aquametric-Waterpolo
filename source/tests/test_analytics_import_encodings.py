@@ -38,3 +38,18 @@ def test_tab_separated_box_score_is_detected_and_parsed():
     rows, errors = box_score.parse_files([("feuille.txt", text)])
     assert not errors, errors
     assert rows and rows[0]['buts'] == 3
+
+
+def test_title_lines_before_header_are_skipped_with_true_line_numbers():
+    # P2-49 : export qui commence par un titre, une date et une ligne vide.
+    text = ("Feuille de match;;;;\nGranville - Nice;28/11/2026;;;\n;;;;\n"
+            "periode;chrono;equipe;type;issue\n1;7:00;A;tir;but\n1;6:00;B;tir;nimporte\n")
+    _, parsed, errors, _ = merge_csv_files([("export.csv", text)])
+    assert len(parsed) == 1
+    assert errors and errors[0].startswith("export.csv, ligne 6")
+
+
+def test_no_header_anywhere_still_reports_missing_columns():
+    text = "titre\nautre\n1;7:00;A;tir;but\n"
+    _, parsed, errors, _ = merge_csv_files([("x.csv", text)])
+    assert not parsed and "colonnes obligatoires absentes" in errors[0]
