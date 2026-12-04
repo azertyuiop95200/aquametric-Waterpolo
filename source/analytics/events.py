@@ -104,6 +104,9 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
                      x=float(r['x']) if r.get('x') else None, y=float(r['y']) if r.get('y') else None,
                      video_s=float(r['video_s']) if r.get('video_s') else None, note=r.get('note', ''),
                      gardienne=r.get('gardienne', '').lstrip('#'))
+            if (e['x'] is None) != (e['y'] is None):
+                # Une seule coordonnée : avant, le calcul de la zone de tir plantait et le rapport entier échouait (P1-73).
+                raise ValueError('position du tir : renseigner x ET y (ou aucun des deux)')
             if e['gardienne'] and e['type'] != 'tir':
                 raise ValueError('gardienne renseignée seulement sur un tir')
             if e['type'] not in TYPES:

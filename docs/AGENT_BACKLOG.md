@@ -472,6 +472,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   concédé » à côté du penalty tiré. Désormais penalties obtenus/concédés ≥ tirs de penalty codés (jamais la somme ; tirs
   au but exclus). Le tableau par joueuse (fautes personnelles) reste fondé sur les lignes avec fautive. `events.compute`,
   `test_penalty_shot_without_coded_foul_counts_as_penalty_won_and_conceded`.
+- [x] **P1-73** (passage 31) Tir codé avec une seule coordonnée (x sans y ou l'inverse) : le calcul de zone plantait
+  (`TypeError`) et TOUT le rapport `/statistiques` échouait. La ligne est maintenant refusée avec un message clair
+  (« renseigner x ET y »), comme les autres erreurs de ligne. `events.load_events`,
+  `test_single_coordinate_is_a_row_error_not_a_report_crash`.
 
 ### P2 — exhaustivité
 
@@ -1218,6 +1222,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Lacunes découvertes : une dépendance non bornée peut casser le site du jour au lendemain (requirements en `>=…,<majeure`) :
   envisager un fichier de contraintes figé pour Render (P3, décision humaine : touche au déploiement). La hauteur réelle
   du centre de la tête (0,12 m supposé) reste à mesurer sur vraie vidéo.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, retirer la borne
+  opentelemetry quand fastapi sera compatible, P3-1 (chaîne capture_turbo).
+
+### 2026-12-04 ~18:40–19:35 UTC (passage 31)
+- Faits : P1-70 (moment du tir : possession adverse codée entre-temps = tir non rattaché), P1-71 (contre-attaques codées
+  sur la seule ligne de tir comptées, plus de « 0 contre-attaque » à côté de buts en contre-attaque), P1-72 (penalties
+  obtenus/concédés ≥ tirs de penalty codés), P1-73 (x sans y : ligne refusée au lieu d'un rapport qui plante).
+- Tests : tests purs locaux 254 OK (+ `test_analytics_counter_attack_floor.py`, 2 tests moment du tir) ; CI v12-ci verte
+  sur chaque branche avant avance rapide de main (0 échec).
+- Lacunes découvertes : exclusions obtenues codées seulement par l'issue de possession « exclusion_obtenue » restent
+  signalées (P1-47) sans plancher — choix conservé. Audit des agrégats d'`analytics/` à poursuivre (même famille de
+  défauts : une même action codée sur une seule des deux lignes possibles).
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, retirer la borne
   opentelemetry quand fastapi sera compatible, P3-1 (chaîne capture_turbo).

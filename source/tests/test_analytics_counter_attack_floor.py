@@ -33,3 +33,13 @@ def test_penalty_shot_without_coded_foul_counts_as_penalty_won_and_conceded():
     A, B = S['equipes']['A'], S['equipes']['B']
     assert A['penalties_obtenus'] == 2 and B['penalties_concedes'] == 2
     assert A['penalties_concedes'] == 0 and B['penalties_obtenus'] == 0
+
+
+def test_single_coordinate_is_a_row_error_not_a_report_crash():
+    """P1-73 : x sans y faisait planter tout le rapport (calcul de zone) ; la ligne est maintenant refusée et dite."""
+    from analytics.cli import generate_report
+    text = 'periode,chrono,equipe,joueur,type,issue,situation,x,y\n1,7:00,A,4,tir,but,,5,\n1,6:00,A,5,tir,but,,5,10\n'
+    rows, errors = ev.load_events(text)
+    assert len(rows) == 1 and errors and 'x ET y' in errors[0]
+    html, _ = generate_report(text)
+    assert html
