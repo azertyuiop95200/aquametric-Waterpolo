@@ -712,7 +712,6 @@ def tracking_diagnostic(job_id: int, request: Request, t: float = 60.0, masque: 
     else:
         cv2.putText(img, "calibration pas encore calculee", (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 255), 2)
     ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 85])
-    from fastapi.responses import Response
     return Response(content=buf.tobytes(), media_type="image/jpeg")
 
 
