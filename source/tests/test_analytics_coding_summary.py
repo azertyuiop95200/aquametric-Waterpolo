@@ -96,3 +96,12 @@ def test_stats_report_quality_lists_uncoded_periods():
     from analytics.cli import generate_report
     html, _ = generate_report('periode,chrono,equipe,joueur,type,issue\n1,7:00,A,5,tir,but\n2,6:00,B,4,tir,arret\n')
     assert 'id="periodesNonCodees"' in html and '3, 4 — score et statistiques partiels' in html
+
+
+def test_score_check_explains_gap_by_uncoded_periods():
+    """P1-60 : tableau au-dessus du score codé + périodes non codées = codage incomplet (partiel), pas une erreur."""
+    from analytics.app_bridge import score_check
+    res = score_check({"A": 3, "B": 2}, {"left": 6, "right": 7, "second": 3000}, None, [3, 4])
+    assert res["status"] == "partiel" and "période(s) 3, 4 non codée(s)" in res["message"]
+    assert score_check({"A": 3, "B": 2}, {"left": 6, "right": 7}, None, [])["status"] == "ecart"
+    assert score_check({"A": 3, "B": 2}, {"left": 1, "right": 7}, None, [4])["status"] == "ecart"  # incompatible

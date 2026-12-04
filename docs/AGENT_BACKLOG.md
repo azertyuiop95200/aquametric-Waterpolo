@@ -379,6 +379,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   sans joueuse (l'écart par joueuse ne suffit plus), seulement si la colonne est renseignée pour toutes ses joueuses.
   `test_team_totals_for_shots_and_exclusions_only_when_column_complete`.
 
+- [x] **P1-60** Score codé vs tableau (OCR) : un tableau au-dessus du score codé alors que des périodes ne sont pas codées
+  = « partiel, codage incomplet » (périodes nommées) au lieu de « des buts manquent ou sont attribués à la mauvaise
+  équipe » (`app_bridge.score_check(missing_periods=)`, `analysis_result_clean_v2`). Scores incompatibles = toujours écart.
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
