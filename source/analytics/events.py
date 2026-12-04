@@ -518,7 +518,8 @@ TIMEOUT_WINDOW_S = 35
 def after_timeouts(events):
     """Suite de chaque temps mort (P2-34) : 1er tir de l'équipe qui l'a demandé dans les 35 s suivantes de la même
     période (une possession après un temps mort dure au plus 28-30 s). Par équipe : temps morts, suivis d'un tir,
-    suivis d'un but. None si aucun temps mort n'est codé (non mesuré, pas zéro)."""
+    suivis d'un but. None si aucun temps mort n'est codé (non mesuré, pas zéro). Un tir précédé d'une possession adverse
+    codée après le temps mort n'est pas une suite du temps mort (P1-79)."""
     timeouts = [e for e in events if e['type'] == 'temps_mort' and e['equipe'] in ('A', 'B')]
     if not timeouts:
         return None
@@ -529,6 +530,12 @@ def after_timeouts(events):
         rec['temps_morts'] += 1
         nxt = next((e for e in shots if e['equipe'] == to['equipe'] and e['periode'] == to['periode']
                     and 0 <= e['t'] - to['t'] <= TIMEOUT_WINDOW_S), None)
+        # P1-79 : possession ADVERSE codée entre le temps mort et ce tir = ballon perdu entre-temps ; le tir appartient à
+        # une possession ultérieure, il ne « suit » pas le temps mort (une possession adverse au même instant que le tir
+        # est celle qui suit le tir).
+        if nxt is not None and any(p['type'] == 'possession' and p['equipe'] != to['equipe'] and p['periode'] == to['periode']
+                                   and to['t'] < p['t'] < nxt['t'] for p in events):
+            nxt = None
         if nxt is not None:
             rec['suivis_tir'] += 1
             rec['suivis_but'] += nxt['issue'] == 'but'

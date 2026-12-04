@@ -68,3 +68,12 @@ def test_scoring_runs_and_longest_drought():
     assert dr == {'A': 480.0, 'B': 780.0}
     html, _ = generate_report(HEAD + '1,7:00,A,4,tir,but\n1,6:00,A,5,tir,but\n1,5:00,B,7,tir,but\n')
     assert 'plus longue série de buts sans réponse' in html and 'plus longue période sans marquer' in html
+
+
+def test_shot_after_opponent_possession_does_not_follow_timeout():
+    """P1-79 : A perd le ballon après son temps mort (possession B codée), puis tire 20 s plus tard : le tir ne suit
+    pas le temps mort. Sans possession adverse entre les deux, il le suit toujours."""
+    S = _S('1,5:00,A,,temps_mort,\n1,4:58,A,,possession,perte\n1,4:50,B,,possession,\n1,4:45,B,7,tir,arret\n'
+           '1,4:40,A,,possession,\n1,4:30,A,4,tir,but\n'
+           '2,6:00,A,,temps_mort,\n2,5:58,A,,possession,\n2,5:40,A,5,tir,but\n2,5:40,B,,possession,\n')
+    assert S['apres_temps_mort']['A'] == {'temps_morts': 2, 'suivis_tir': 1, 'suivis_but': 1}

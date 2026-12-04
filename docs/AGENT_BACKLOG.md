@@ -500,6 +500,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   feuille a la colonne « penalties obtenus » ; regroupés sinon (convention historique). En-tête « Excl. prov. » du
   rapport explicité (exclusions ET penalties provoqués). `box_score.compare_with_coding`,
   `test_drawn_penalty_compared_separately_when_sheet_has_the_column`.
+- [x] **P1-79** (passage 32) Suite des temps morts : le 1er tir de l'équipe dans les 35 s comptait comme « suivi
+  d'un tir » même après une perte (possession adverse codée entre-temps) -> efficacité des temps morts surestimée. Un tir
+  précédé d'une possession adverse codée après le temps mort n'est plus une suite (même règle que P1-70).
+  `events.after_timeouts`, `test_shot_after_opponent_possession_does_not_follow_timeout`.
 
 ### P2 — exhaustivité
 
