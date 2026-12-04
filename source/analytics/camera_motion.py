@@ -24,6 +24,35 @@ def static_mask(frame):
     return cv2.bitwise_not(water)
 
 
+def plausible(H, shape, *, max_zoom=8.0):
+    """Homographie image courante -> image clé compatible avec une caméra qui pivote / zoome (P0-10 e).
+
+    Un plan de réalisation différent (ralenti, gros plan, autre caméra) peut donner assez de points
+    appariés pour une homographie RANSAC absurde : miroir, zoom démesuré, ou image qui « passe
+    l'horizon » (dénominateur projectif proche de zéro ou négatif sur un coin). Ces images sont
+    déclarées perdues plutôt que projetées dans le bassin avec des positions fausses.
+    """
+    if H is None:
+        return False
+    H = np.asarray(H, np.float64)
+    if H.shape != (3, 3) or not np.all(np.isfinite(H)):
+        return False
+    h, w = shape[:2]
+    corners = np.array([[0, 0, 1], [w, 0, 1], [0, h, 1], [w, h, 1]], np.float64)
+    denominators = corners @ H[2]
+    centre = float(np.array([w / 2, h / 2, 1.0]) @ H[2])
+    if abs(centre) < 1e-12:
+        return False
+    H = H * np.sign(centre)  # une homographie est définie au signe près
+    denominators, centre = corners @ H[2], abs(centre)
+    # Tous les coins du même côté de l'horizon, sans écrasement extrême d'un bord à l'autre.
+    if not (np.all(denominators > 0) and denominators.max() / denominators.min() <= 20.0):
+        return False
+    # Agrandissement local au centre de l'image (jacobien d'une homographie = det(H) / w³) : ni miroir, ni zoom démesuré.
+    jacobian = float(np.linalg.det(H)) / centre ** 3
+    return bool((1 / max_zoom) ** 2 <= jacobian <= max_zoom ** 2)
+
+
 class CameraMotion:
     def __init__(self, key_frame, H_pool_from_key, *, n_features=2500, min_inliers=40):
         self.orb = cv2.ORB_create(n_features)
@@ -56,13 +85,14 @@ class CameraMotion:
     def update(self, frame):
         """Renvoie (H_bassin<-image, qualité) ; qualité 'directe', 'chaînée' ou None (perdu)."""
         cur = self._features(frame)
+        shape = frame.shape
         H, n = self._match(self.key, cur)          # ré-ancrage direct sur l'image clé
-        if H is not None and n >= self.min_inliers:
+        if H is not None and n >= self.min_inliers and plausible(H, shape):
             self.prev, self.H_key_from_prev = cur, H
             return self.H_pool_from_key @ H, dict(mode='directe', inliers=n)
         H, n = self._match(self.prev, cur)         # sinon chaînage image à image
-        if H is not None and n >= self.min_inliers:
+        if H is not None and n >= self.min_inliers and plausible(self.H_key_from_prev @ H, shape):
             self.H_key_from_prev = self.H_key_from_prev @ H
             self.prev = cur
             return self.H_pool_from_key @ self.H_key_from_prev, dict(mode='chaînée', inliers=n)
-        return None, dict(mode=None, inliers=n)
+        return None, dict(mode=None, inliers=n)  # perdu (ou homographie incompatible avec la caméra)
