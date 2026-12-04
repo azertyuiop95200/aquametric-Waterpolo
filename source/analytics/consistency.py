@@ -15,6 +15,10 @@ VIDEO_BACK_TOLERANCE_S = 3  # recul toléré de l'instant vidéo (saisie à la m
 MAX_TIMEOUTS_REGULAR = 2  # temps morts par équipe en temps réglementaire (World Aquatics ; règlements locaux variables)
 
 
+def other_team(t):
+    return 'B' if t == 'A' else 'A'
+
+
 def _clock(e):
     c = int(e['chrono'])
     return f"P{e['periode']} {c // 60:02d}:{c % 60:02d}"
@@ -83,6 +87,31 @@ def checks(events, pool=None, names=None, shootout=None):
         if later:
             issues.append(f"{names[team]} #{player} : {len(later)} action(s) codée(s) après sa 3e faute personnelle "
                           f"({_clock(third)}) alors qu'elle est exclue pour le reste du match — numéro ou équipe à vérifier.")
+    # 1b (P1-56). Action d'une joueuse exclue pendant ses 20 s d'exclusion (même période), sans but ni changement de
+    #     possession codé entre les deux (tir adverse, perte adverse, possession / interception / relance de son
+    #     équipe) : elle est dans la zone de réentrée et ne peut pas jouer -> numéro, équipe ou instant à vérifier.
+    PLAY = ('tir', 'passe', 'duel', 'interception', 'contre', 'perte')
+    early = []
+    for x in events:
+        if x['type'] != 'exclusion' or not x['joueur']:
+            continue
+        team, opp = x['equipe'], other_team(x['equipe'])
+        for e in events:
+            if not (e['periode'] == x['periode'] and 0 < e['t'] - x['t'] <= EXCLUSION_S):
+                continue
+            if (e['type'] == 'tir' and (e['equipe'] == opp or e['issue'] == 'but')) \
+                    or (e['type'] == 'perte' and e['equipe'] == opp) \
+                    or (e['type'] in ('possession', 'interception', 'relance') and e['equipe'] == team
+                        and e['joueur'] != x['joueur']):
+                break  # but ou changement de possession : l'exclusion peut avoir pris fin
+            if e['equipe'] == team and e['joueur'] == x['joueur'] and e['type'] in PLAY:
+                early.append((x, e))
+                break
+    if early:
+        x, e = early[0]
+        issues.append(f"{len(early)} action(s) d'une joueuse pendant ses {EXCLUSION_S} s d'exclusion, sans but ni changement "
+                      f"de possession codé entre les deux (1re : {names[x['equipe']]} #{x['joueur']}, exclue à {_clock(x)}, "
+                      f"{e['type']} à {_clock(e)}) — numéro, équipe ou instant à vérifier.")
     # 2. Bonnets hors 1–14.
     bad_caps = Counter()
     for e in events:

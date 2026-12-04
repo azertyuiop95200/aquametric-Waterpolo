@@ -354,6 +354,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « vainqueur » sans alerte). `consistency.shootout_checks` (appelé par `checks(..., shootout=)` depuis `events.compute` et
   `app_bridge.coding_summary`) signale : score du match non nul, écart de tirs > 1 (alternance), séance à égalité.
   `test_analytics_shootout_checks.py`.
+- [x] **P1-56** Action (tir, passe, duel, interception, contre, perte) d'une joueuse pendant ses 20 s d'exclusion, même
+  période, sans but ni changement de possession codé entre les deux (tir ou perte adverse, possession / interception /
+  relance de son équipe) : signalée (zone de réentrée → numéro ou instant faux). `test_analytics_excluded_player_action.py`.
 
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
