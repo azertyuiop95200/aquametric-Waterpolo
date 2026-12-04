@@ -126,8 +126,10 @@ def _video_prefix(db, match) -> str:
     return video_link_prefix(db, match)
 
 
-def _box_score_summary(db, match) -> dict | None:
-    """Feuille de totaux importée : nombre de joueuses et buts par équipe tels qu'importés (None sinon)."""
+def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
+    """Feuille de totaux importée : nombre de joueuses et buts par équipe tels qu'importés (None sinon).
+
+    P1-61 : les buts de la feuille sont comparés au dernier score relu au tableau par la vidéo (à vérifier, jamais corrigé)."""
     from analytics import box_score
     from match_stats_routes import _box_score
     box = _box_score(db, match.id)
@@ -135,7 +137,13 @@ def _box_score_summary(db, match) -> dict | None:
     if not rows:
         return None
     totals = box_score.team_totals(rows)
-    return {"players": len(rows), "goals": {T: totals[T].get("buts") for T in ("A", "B")}}
+    goals = {T: totals[T].get("buts") for T in ("A", "B")}
+    check = None
+    if goals["A"] is not None and goals["B"] is not None:
+        from analytics.app_bridge import score_check
+        ocr = ((snapshot or {}).get("diagnostics") or {}).get("latest_repeated_score")
+        check = score_check(goals, ocr, source="feuille")
+    return {"players": len(rows), "goals": goals, "score_check": check}
 
 
 def _linked_auto_actions(db: Session | None, match) -> list[dict]:
@@ -201,7 +209,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "video_parts": _video_parts(match),
             "stats_summary": stats_summary,
             "unified_timeline": _unified_timeline(snapshot, stats_summary, db, match),
-            "box_score": _box_score_summary(db, match),
+            "box_score": _box_score_summary(db, match, snapshot),
             "video_prefix": _video_prefix(db, match),
             "youtube_parts": youtube_parts,
             "youtube_next_capture": next_capture_step(youtube_parts),

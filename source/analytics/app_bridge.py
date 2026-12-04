@@ -724,13 +724,16 @@ def coding_summary(csv_text, names=None, period_s=None, overtime_s=None):
     )
 
 
-def score_check(coded_score, ocr_score, shootout=None, missing_periods=None):
+def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, source="codage"):
     """Compare le score codé ({'A','B'}) au dernier score relu au tableau ({'left','right','second'}).
 
     L'ordre gauche/droite du bandeau n'est pas relié aux équipes : seule la paire non ordonnée est
     comparée. Le dernier score relu n'est pas forcément le score final : un écart est un signal
     « à vérifier », jamais une correction automatique. Renvoie None si une des deux sources manque.
+    ``source="feuille"`` : mêmes règles pour les buts d'une feuille de totaux importée (P1-61).
     """
+    lab = "total de la feuille importée" if source == "feuille" else "score codé"
+    where = "dans la feuille de totaux" if source == "feuille" else "dans le codage"
     if not coded_score or not ocr_score:
         return None
     try:
@@ -751,11 +754,11 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None):
                                                      f"tirs au but inclus ; score du match codé : {coded_score['A']}–{coded_score['B']} "
                                                      f"(ordre des équipes à confirmer).")
     if coded == read:
-        return dict(status='concordant', message=f"Le score codé correspond au dernier score relu au tableau{at} "
+        return dict(status='concordant', message=f"Le {lab} correspond au dernier score relu au tableau{at} "
                                                  f"({read[0]}–{read[1]}, ordre des équipes à confirmer).")
     l, r, a, b = int(ocr_score['left']), int(ocr_score['right']), int(coded_score['A']), int(coded_score['B'])
     if (l <= a and r <= b) or (l <= b and r <= a):
-        return dict(status='partiel', message=f"Dernier score relu au tableau{at} : {l}–{r}, en dessous du score codé "
+        return dict(status='partiel', message=f"Dernier score relu au tableau{at} : {l}–{r}, en dessous du {lab} "
                                               f"({a}–{b}) : la lecture du tableau peut s'arrêter avant la fin du match.")
     if missing_periods and ((l >= a and r >= b) or (l >= b and r >= a)):
         # P1-60 : tableau au-dessus du score codé alors que des périodes ne sont pas codées — l'écart reste à vérifier,
@@ -764,5 +767,5 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None):
         return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at}, au-dessus du score codé "
                                             f"({a}–{b}) ; période(s) {periods} sans événement codé : le codage incomplet "
                                             f"peut l'expliquer.")
-    return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at}, incompatible avec le score "
-                                        f"codé ({a}–{b}) : des buts manquent ou sont attribués à la mauvaise équipe dans le codage.")
+    return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at}, incompatible avec le "
+                                        f"{lab} ({a}–{b}) : des buts manquent ou sont attribués à la mauvaise équipe {where}.")

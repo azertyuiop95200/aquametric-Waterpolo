@@ -397,6 +397,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   de l'agent (modification d'un test = risque d'affaiblissement). **Décision humaine requise** : soit valider ce
   remplacement dans `.github/workflows/v121-mobile-regression.yml`, soit rallonger le menu. L'agent ne retouche plus ce test.
 
+- [x] **P1-61** Feuille de totaux importée : ses buts par équipe sont comparés au dernier score relu au tableau par la vidéo
+  (`app_bridge.score_check(source="feuille")`, `#boxScoreCheck` sur la page résultat) — avant, un match analysé depuis une
+  feuille de totaux seule n'avait aucun contrôle de score. Mêmes statuts (concordant / partiel / écart), jamais de correction.
+  `test_box_score_goals_checked_against_scoreboard_reading`, `test_box_score_goals_checked_against_scoreboard_on_result_page`.
+
 ### P2 — exhaustivité
 
 - [x] **P2-1** Fusion multi-fichiers de stats : doublons exacts normalisés ignorés ; recouvrements partiels entre fichiers

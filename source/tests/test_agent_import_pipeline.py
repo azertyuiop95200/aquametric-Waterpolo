@@ -580,6 +580,29 @@ def test_masked_historic_main_pages_removed_and_still_served():
         assert client.get(path).status_code == 200, path
 
 
+def test_box_score_goals_checked_against_scoreboard_on_result_page(monkeypatch):
+    """P1-61 : match analysé depuis une feuille de totaux seule — ses buts sont comparés au tableau relu (à vérifier)."""
+    import analysis_result_clean_v2 as page
+    real = page.analysis_snapshot
+
+    def with_ocr(db, match):
+        snap = real(db, match)
+        snap.setdefault("diagnostics", {})["latest_repeated_score"] = {"left": 5, "right": 1, "second": 1800.0}
+        return snap
+    monkeypatch.setattr(page, "analysis_snapshot", with_ocr)
+    client = _client()
+    r = client.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                  "video_url": "https://www.youtube.com/watch?v=abc", "input_device": "phone"},
+                    follow_redirects=False)
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    sheet = "equipe,joueur,buts,tirs\nA,4,1,2\nB,3,2,3\n"
+    r = client.post(f"/matches/{match_id}/codage/import", files={"files": ("feuille.csv", sheet.encode(), "text/csv")},
+                    data={"mode": "remplacer"}, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    html = client.get(f"/matches/{match_id}/analysis/result").text
+    assert 'id="boxScoreCheck"' in html and 'data-status="ecart"' in html and "dans la feuille de totaux" in html
+
+
 def test_youtube_link_pasted_without_scheme_is_accepted():
     """P2-56 : « youtu.be/… » sans https:// (champ texte) est complété, pas refusé."""
     client = _client()

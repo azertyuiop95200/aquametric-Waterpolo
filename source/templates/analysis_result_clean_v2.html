@@ -131,7 +131,7 @@
       <p class="evidence-note">Triée par instant vidéo ; {{ut.untimed}} ligne(s) sans instant vidéo à la fin. Les sources ne sont jamais fusionnées automatiquement : un candidat proche d’un événement codé reste une ligne séparée, à confirmer. Les candidats (détections automatiques) ne sont pas des statistiques validées.</p>
     </details>
     {% endif %}
-    {% if box_score %}<p id="boxScoreSummary" class="evidence-note">Feuille de totaux importée : {{box_score.players}} joueuse(s){% if box_score.goals.A is not none and box_score.goals.B is not none %}, buts {{box_score.goals.A}} – {{box_score.goals.B}}{% endif %} (totaux sans chronologie, détail et écarts avec le codage dans le rapport statistique).</p>{% endif %}
+    {% if box_score %}<p id="boxScoreSummary" class="evidence-note">Feuille de totaux importée : {{box_score.players}} joueuse(s){% if box_score.goals.A is not none and box_score.goals.B is not none %}, buts {{box_score.goals.A}} – {{box_score.goals.B}}{% endif %} (totaux sans chronologie, détail et écarts avec le codage dans le rapport statistique).</p>{% if box_score.score_check %}<p id="boxScoreCheck" class="{{ 'evidence-note' if box_score.score_check.status == 'concordant' else 'notice' }}" data-status="{{box_score.score_check.status}}">{{box_score.score_check.message}}</p>{% endif %}{% endif %}
     <div class="actions">
       <a class="btn" href="/matches/{{match.id}}/statistiques">Rapport statistique complet</a>
     </div>

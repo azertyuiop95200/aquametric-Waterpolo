@@ -118,3 +118,17 @@ def test_team_totals_for_shots_and_exclusions_only_when_column_complete():
     rows, _ = box_score.parse_files([('f.csv', 'equipe,joueur,buts,tirs\nA,5,1,3\nA,7,0,\n')])
     msgs = box_score.compare_with_coding(rows, coded, {'A': 'Nice', 'B': 'Lille'})
     assert not any(m.startswith('Nice : 3 tir') for m in msgs)  # colonne tirs incomplète : pas de total
+
+
+def test_box_score_goals_checked_against_scoreboard_reading():
+    """P1-61 : buts d'une feuille de totaux comparés au dernier score relu au tableau (mêmes règles que le score codé)."""
+    from analytics.app_bridge import score_check
+    ok = score_check({"A": 9, "B": 7}, {"left": 7, "right": 9, "second": 1900.0}, source="feuille")
+    assert ok["status"] == "concordant" and "total de la feuille importée" in ok["message"]
+    bad = score_check({"A": 9, "B": 7}, {"left": 10, "right": 7}, source="feuille")
+    assert bad["status"] == "ecart" and "dans la feuille de totaux" in bad["message"] and "codage" not in bad["message"]
+    low = score_check({"A": 9, "B": 7}, {"left": 5, "right": 4}, source="feuille")
+    assert low["status"] == "partiel"
+    assert score_check({"A": 9, "B": 7}, None, source="feuille") is None
+    # Score codé : messages inchangés.
+    assert "score codé (9–7)" in score_check({"A": 9, "B": 7}, {"left": 10, "right": 7})["message"]
