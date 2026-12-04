@@ -243,6 +243,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   adversaire n'était suivie (`libres_2m` None remplacé par 0). Clause omise si non mesurée.
   `test_key_points_do_not_invent_zero_free_players_without_tracked_opponents`.
 
+- [x] **P1-94** (passage 36) Suivi vidéo, `spatial.track_physics` : une piste sans aucun pas exploitable (images à plus
+  d'1 s d'écart ou sauts > 3 m/s) avait vitesse moyenne / max = 0,0 → « 0.00 » dans `pistes.csv` de l'export. Désormais
+  None → cellule vide (non mesuré). Note : le rapport somme les pistes ≥ 10 s, l'export toutes les pistes — les deux le
+  disent dans leur libellé, laissé tel quel. `test_track_with_only_rejected_steps_has_no_speed_not_zero`.
+
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
 - [x] **P1-2** (sécurité OK : les 3 fonctions vérifient extension, content-type, taille, fichier vide ; la

@@ -40,3 +40,11 @@ def test_export_files_keep_raw_positions():
     raw = json.loads(files["suivi_positions.json"])
     assert raw["tracks"]["1"]["team"] == "A" and raw["quality"]["images"] == 21
     assert files["pistes.csv"].startswith("﻿piste,equipe")
+
+
+def test_track_with_only_rejected_steps_has_no_speed_not_zero():
+    """P1-94 : piste dont aucun pas n'est exploitable (images espacées de plus d'1 s) : vitesses vides, jamais « 0,00 »."""
+    jumps = [[i * 2.0, 2.0 + 0.5 * i, 10.0] for i in range(6)]
+    tracking = {"frames": [], "tracks": {"7": {"team": "A", "points": jumps}}, "quality": {}, "mi_temps_s": None}
+    row = next(csv.DictReader(io.StringIO(tracks_csv(tracking))))
+    assert row["vitesse_moy_m_s"] == "" and row["vitesse_max_m_s"] == "" and row["points_rejetes"] != "0"

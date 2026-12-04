@@ -696,7 +696,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 if tr_:
                     dist = sum(v['distance_m'] for v in tr_); dur = sum(v['duree_s'] for v in tr_)
                     phys += (f'<div class="tile"><div class="k">{E(S["noms"][T])} — distance suivie (pistes ≥10 s)</div><div class="v">{dist:.0f} m</div></div>'
-                             f'<div class="tile"><div class="k">{E(S["noms"][T])} — vitesse moy. / max</div><div class="v">{dist/dur:.2f} / {max(v["vitesse_max"] for v in tr_):.2f} m/s</div></div>'
+                             f'<div class="tile"><div class="k">{E(S["noms"][T])} — vitesse moy. / max</div><div class="v">{dist/dur:.2f} / {max(v["vitesse_max"] or 0.0 for v in tr_):.2f} m/s</div></div>'
                              f'<div class="tile"><div class="k">{E(S["noms"][T])} — sprints ≥1 s (pistes ≥10 s)</div><div class="v">{sum(v["sprints"] for v in tr_)}</div></div>')
         hm = ''
         if heat:
