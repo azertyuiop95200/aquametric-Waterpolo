@@ -5,6 +5,7 @@ en tâche de fond, résultat transmis au rapport statistique (occupation, bloc d
   GET  /matches/{id}/suivi/image?t=        image JPEG de la vidéo importée à l'instant t (propriétaire seulement)
   POST /matches/{id}/suivi/lancer          calibration automatique puis suivi, en tâche de fond
   GET  /api/matches/{id}/suivi             état du suivi (JSON)
+  POST /matches/{id}/tactique/lier         rattache (ou détache) une analyse Tracking 3D terminée au match (P2-25)
 
 Règles : rien n'est deviné. Sans fichier vidéo importé (lien YouTube seul), le suivi est impossible et la page le
 dit. Les pistes sont anonymes (pas d'identité de joueuse) ; la qualité du suivi est affichée avec le rapport.
@@ -24,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from analytics.pool import Pool
 from db import SessionLocal, get_db
-from match_stats_models import MatchTracking
+from match_stats_models import MatchTacticsLink, MatchTracking
 from models import Match
 from services.tracking_setup import (auto_points, compact, halftime_from_coding, merge_segment_results,
                                      part_segments, validate_calibration)
@@ -90,10 +91,12 @@ def tracking_page(match_id: int, request: Request, db: Session = Depends(get_db)
     pool = _pool(match, db)
     row = _row(db, match.id)
     calibration = json.loads(row.calibration_json) if row and row.calibration_json else None
+    link = _tactics_link(db, match.id)
     return templates.TemplateResponse(request, "match_tracking.html", {
         "request": request, "user": user, "match": match, "has_video": bool(video),
         "info": _video_info(video) if video else {}, "pool": pool,
         "tracking": row, "calibration": calibration, "app_name": "AquaMetric",
+        "tactics_jobs": _done_tactics_jobs(db, user.id), "tactics_job_id": link.job_id if link else None,
     })
 
 
@@ -319,3 +322,79 @@ def load_tracking(db: Session, match: Match, coded_csv: str = "") -> dict | None
     data["quality"]["changement_de_cote"] = ("pris en compte" if data.get("mi_temps_s") is not None
                                              else "inconnu : instant de mi-temps non renseigné (cartes non orientées après la mi-temps)")
     return data
+
+
+# --------------------------------------------------------------------------- analyse tactique Tracking 3D (P2-25)
+
+
+def _tactics_link(db: Session, match_id: int) -> MatchTacticsLink | None:
+    return db.scalar(select(MatchTacticsLink).where(MatchTacticsLink.match_id == match_id))
+
+
+def _tracking3d():
+    """Module Tracking 3D (None s'il n'est pas chargeable : la fonction est alors simplement absente)."""
+    try:
+        import tracking3d_routes
+        return tracking3d_routes
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _done_tactics_jobs(db: Session, owner_id: int) -> list:
+    t3d = _tracking3d()
+    if t3d is None:
+        return []
+    jobs = db.scalars(select(t3d.Tracking3DJob).where(t3d.Tracking3DJob.owner_id == owner_id,
+                                                      t3d.Tracking3DJob.status == "done")
+                      .order_by(t3d.Tracking3DJob.id.desc()).limit(50)).all()
+    return [j for j in jobs if (t3d._dir(j) / "resultats" / "tactique.json").exists()]
+
+
+def linked_tactics(db: Session, match: Match) -> dict | None:
+    """Analyse tactique rattachée au match : {job_id, title, summary, json_path, html_path, job_url, report_url}.
+
+    None si aucun rattachement, tâche supprimée, d'un autre propriétaire, ou sans ``tactique.json`` lisible."""
+    link = _tactics_link(db, match.id)
+    t3d = _tracking3d() if link else None
+    if t3d is None:
+        return None
+    job = db.get(t3d.Tracking3DJob, link.job_id)
+    if not job or job.owner_id != match.owner_id:
+        return None
+    folder = t3d._dir(job) / "resultats"
+    try:
+        data = json.loads((folder / "tactique.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    from services.tactics_link import summarize
+    summary = summarize(data)
+    if summary is None:
+        return None
+    html_path = folder / "rapport_tactique.html"
+    return {"job_id": job.id, "title": job.title or job.video_name or f"tâche {job.id}", "summary": summary,
+            "json_path": folder / "tactique.json", "html_path": html_path if html_path.exists() else None,
+            "job_url": f"/tracking-3d/jobs/{job.id}",
+            "report_url": f"/tracking-3d/jobs/{job.id}/files/rapport_tactique.html" if html_path.exists() else None}
+
+
+@router.post("/matches/{match_id}/tactique/lier")
+def tactics_link(match_id: int, request: Request, job_id: str = Form(""), db: Session = Depends(get_db)):
+    user, match = _owned(match_id, request, db)
+    link = _tactics_link(db, match.id)
+    if not job_id.strip():
+        if link:
+            db.delete(link)
+            db.commit()
+        return RedirectResponse(f"/matches/{match.id}/suivi#tactique", status_code=303)
+    try:
+        wanted = int(job_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Analyse Tracking 3D invalide.")
+    if wanted not in {j.id for j in _done_tactics_jobs(db, user.id)}:
+        raise HTTPException(status_code=404, detail="Analyse Tracking 3D introuvable ou sans analyse tactique terminée.")
+    if link is None:
+        link = MatchTacticsLink(match_id=match.id, owner_id=user.id, job_id=wanted)
+        db.add(link)
+    link.job_id, link.updated_at = wanted, datetime.now(timezone.utc)
+    db.commit()
+    return RedirectResponse(f"/matches/{match.id}/statistiques#tactique", status_code=303)

@@ -235,15 +235,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 - [x] **P1-27** Page résultat (candidats, séquences) et preuves du tableau : confiance absente affichée « non renseignée »
   au lieu de « 0.00 » / « 0 % » (`analysis_result_clean_v2.html`, `analysis_scoreboard_evidence.html`).
-- [ ] **P1-28 Longueur du bassin réglable par match.** `analytics/pool.Pool.for_category` impose 30 × 20 m aux hommes et
-  25 × 20 m aux femmes. Or World Aquatics fixe depuis 2025 un terrain de 25 m (25,60 × 20 m hors tout) pour les DEUX
-  sexes (swimswam.com/?p=888943 ; worldaquatics.com/news/4186172), et les bassins réels varient (championnats
-  nationaux, jeunes). Zones de tir, distances, suivi vidéo et cartes sont faux si la longueur est fausse.
-  Piste : nouvelle table `match_pool_settings` (create_all, pas de colonne ajoutée à une table existante : pas de
-  migration en production), sélecteur « Longueur du terrain » (25 / 30 / autre 20–30 m) dans `/codage` et `/suivi`,
-  `generate_report(pool_length=)`, `match_stats_routes.computed_stats`, `tracking_routes._category` → `_pool`.
-  Défaut inchangé tant que rien n'est réglé, mais longueur utilisée écrite dans le bandeau du rapport.
-  Critère : longueur 25 pour un match masculin → zones/distances calculées sur 25 m, test route + test pur.
+- [x] **P1-28 Longueur du terrain réglable par match** (World Aquatics : 25 m pour les deux sexes depuis 2025 ; bassins
+  réels variables). Table `match_pool_settings` (`MatchPoolSettings`, create_all) ; champ « Longueur du terrain » (20–30 m,
+  vide = défaut de la catégorie) dans `/codage` (`#poolLen`, envoyé avec l'enregistrement, 400 hors 20–30) ;
+  `analytics.pool.parse_pool_length`, `Pool.for_category(cat, length)`, `generate_report(pool_length=)` ;
+  `match_stats_routes.pool_length/match_pool` utilisés par le rapport statistique, `computed_stats`, le suivi vidéo
+  (`tracking_routes._pool`, `longueur_m` gardée dans la calibration et le résultat — le pipeline ne redéduit plus le
+  bassin de la catégorie) ; terrain utilisé écrit dans le bandeau du rapport, le README de l'export et la page `/suivi` ;
+  suivi calculé sur une autre longueur = avertissement « relancez le suivi ». Défaut inchangé (30 m hommes / 25 m femmes).
+- [x] **P1-29** Station locale → site en ligne : durée des périodes/prolongations et longueur du terrain transmises
+  (`station_routes.build_payload/validate_payload`, champs facultatifs `period_s`, `overtime_s`, `pool_length`) ; avant,
+  un match de jeunes 4 × 7 codé en local était recalculé en ligne sur 4 × 8 min (temps de jeu faux, chronos > 8:00 refusés).
 
 ### P2 — exhaustivité
 

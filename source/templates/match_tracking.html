@@ -54,6 +54,14 @@ Les pistes sont <b>anonymes</b> (aucune identité de joueuse) : distances et vit
 {% if not tracking or tracking.status not in ('queued','running') %}<div class="row"><button class="primary" type="submit">{% if tracking and tracking.status in ('done','failed') %}Relancer le suivi{% else %}Lancer le suivi{% endif %}</button></div>{% endif %}
 </form>
 {% endif %}
+<form class="card" id="tactique" method="post" action="/matches/{{ match.id }}/tactique/lier"><h2>Analyse tactique (Tracking 3D)</h2>
+<p class="sub">Rattachez une analyse <a href="/tracking-3d">Tracking 3D</a> terminée de ce match : ses observations tactiques
+(systèmes défensifs, situations d'attaque — mesures automatiques à vérifier) apparaissent dans le rapport statistique et l'export.</p>
+{% if tactics_jobs %}<div class="row"><select name="job_id" aria-label="Analyse Tracking 3D"><option value="">— aucune —</option>
+{% for j in tactics_jobs %}<option value="{{ j.id }}"{% if j.id == tactics_job_id %} selected{% endif %}>{{ j.title or j.video_name or ('Tâche ' ~ j.id) }} ({{ j.created_at.strftime('%d/%m/%Y') if j.created_at else '' }})</option>{% endfor %}
+</select><button type="submit">Enregistrer</button></div>
+{% else %}<p>Aucune analyse Tracking 3D terminée avec analyse tactique dans votre compte.</p>{% endif %}
+</form>
 </div>
 {% if has_video %}
 <script>

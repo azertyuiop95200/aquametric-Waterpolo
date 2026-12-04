@@ -355,6 +355,14 @@ def build_stats_report(db: Session, match: Match) -> str:
                                    meta={"competition": match.competition or "", "date": match.match_date or "",
                                          "video_link": video_link_prefix(db, match)},
                                    banner=banner, title=f"{a} – {b} · statistiques")
+    from tracking_routes import linked_tactics
+    tactics = linked_tactics(db, match)
+    if tactics:
+        from services.tactics_link import section_html
+        section = section_html(tactics["summary"], job_title=tactics["title"], job_url=tactics["job_url"],
+                               report_url=tactics["report_url"])
+        html = html.replace("</main>", section + "</main>", 1).replace(
+            '<a href="#qualite">', '<a href="#tactique">Tactique</a><a href="#qualite">', 1)
     box_html = _box_score_html(db, match, (a, b), coding.csv_text if coding and coding.event_count else "")
     if box_html:
         html = html.replace("</main>", box_html + "</main>", 1).replace(
@@ -476,6 +484,19 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
                          "à vérifier).")
         else:
             notes.append("Suivi vidéo calibré : absent (non lancé ou non terminé) — aucune distance ni cartographie.")
+        try:
+            from tracking_routes import linked_tactics
+            tactics = linked_tactics(db, match)
+        except Exception:  # illisible : traité comme absent, et écrit
+            tactics = None
+        if tactics:
+            archive.write(tactics["json_path"], f"{root}/09_tactique/tactique.json")
+            if tactics["html_path"]:
+                archive.write(tactics["html_path"], f"{root}/09_tactique/rapport_tactique.html")
+            notes.append(f"09_tactique/ : analyse tactique Tracking 3D rattachée (« {tactics['title']} ») — mesures "
+                         "automatiques à vérifier.")
+        else:
+            notes.append("Analyse tactique Tracking 3D : aucune rattachée à ce match.")
         archive.writestr(f"{root}/07_statistiques/README.txt", "\n".join(notes) + "\n")
     zip_buffer.seek(0)
     return zip_buffer

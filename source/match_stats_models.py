@@ -87,6 +87,21 @@ class MatchPoolSettings(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 
+class MatchTacticsLink(Base):
+    """Analyse Tracking 3D (``tracking3d_jobs.id``) rattachée à un match (P2-25) : son analyse tactique est résumée
+    dans le rapport statistique et jointe à l'export. Table nouvelle (create_all) ; pas de clé étrangère vers
+    ``tracking3d_jobs`` (module chargé à part) : le propriétaire de la tâche est revérifié à chaque lecture.
+    """
+
+    __tablename__ = "match_tactics_links"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), unique=True, index=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    job_id: Mapped[int] = mapped_column(Integer, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
 class MatchCapturePart(Base):
     """Capture d'onglet d'UNE partie d'un match en plusieurs liens YouTube (P2-18).
 
