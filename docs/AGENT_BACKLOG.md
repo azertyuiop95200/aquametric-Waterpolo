@@ -470,6 +470,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [ ] **P3-3** (passage 5 : délégation jugée risquée — `UPLOAD_DIR`/`MAX_UPLOAD_*` propres à chaque module et
   potentiellement patchés par les tests ; `analysis_match_routes.py:304` appelle aussi `core.save_video_upload`) Uploads : `main.save_video_upload` et `analysis_input_routes_v2._save_upload` (routes masquées)
   → déléguer à `premium_ingest_routes._save_upload` ou supprimer avec leurs routes.
+- [x] **P3-4** Enregistrement masqué `POST /matches` → `analysis_input_routes_v2.create_flexible_uploaded_match` retiré de
+  `priority_analysis_routes` (route jamais servie : `premium_create_match` est enregistrée avant) ; test de non-régression
+  `test_agent_import_pipeline::test_post_matches_is_served_by_premium_ingest_only_once_in_product_layer`. La fonction
+  reste dans `analysis_input_routes_v2` (P3-3) ; `analysis_match_routes` et `main.py` gardent encore leur POST /matches masqué.
 - [ ] **P3-2** `main.py` (1239 lignes) : routes historiques masquées à retirer progressivement.
 
 ## Journal

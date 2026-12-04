@@ -10,7 +10,6 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from analysis_library_product_routes import published_ultimate_detail, ultimate_analysis_library
-from analysis_input_routes_v2 import create_flexible_uploaded_match
 from analysis_input_routes_v3 import create_flexible_url_analysis
 from analysis_product_routes import (
     _owned_match,
@@ -272,7 +271,6 @@ def install_priority_analysis_routes(app) -> None:
         ("/health/video-actions", video_action_readiness, "GET", None, "video_action_readiness"),
         ("/matches/{match_id}/analysis/report.html", download_analysis_report, "GET", HTMLResponse, "download_analysis_report"),
         ("/analysis/url/create", create_flexible_url_analysis, "POST", None, "product_create_url_analysis"),
-        ("/matches", create_flexible_uploaded_match, "POST", None, "product_create_uploaded_match"),
         ("/matches/{match_id}/analysis/start", start_real_analysis, "POST", None, "product_start_analysis"),
         ("/matches/{match_id}/url-analysis/start", start_real_url_analysis, "POST", None, "product_start_url_analysis"),
         ("/matches/{match_id}/analysis/browser-capture", turbo_browser_capture_page, "GET", HTMLResponse, "turbo_browser_capture_page"),

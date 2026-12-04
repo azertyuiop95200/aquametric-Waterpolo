@@ -541,3 +541,12 @@ def test_result_page_offers_next_youtube_part_capture():
     client.post(f"/api/matches/{match_id}/youtube/parts/1/duration", json={"duration_s": 900})
     block = client.get(result).text.split('id="nextPartCapture"', 1)[1].split("</p>", 1)[0]
     assert f"/matches/{match_id}/analysis/browser-capture?partie=2" in block and "Capturer la partie 2" in block
+
+
+def test_post_matches_is_served_by_premium_ingest_only_once_in_product_layer():
+    """P3-4 : l'enregistrement masqué de `analysis_input_routes_v2` sur POST /matches est retiré ;
+    la route réellement servie reste `premium_ingest_routes.premium_create_match` (première enregistrée)."""
+    from premium_ingest_routes import premium_create_match
+    posts = [r for r in app.router.routes if getattr(r, "path", None) == "/matches" and "POST" in (getattr(r, "methods", None) or ())]
+    assert posts and posts[0].endpoint is premium_create_match
+    assert not any(getattr(r, "name", "") == "product_create_uploaded_match" for r in app.router.routes)
