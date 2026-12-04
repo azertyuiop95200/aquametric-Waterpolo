@@ -425,6 +425,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   sans marquer en temps de jeu (`disette_max`, seulement si les bornes des périodes sont connues, sinon absente)
   (`events.score_flow`, `report.score_flow_html`).
 
+- [x] **P2-42** « Dynamique par période » : colonne « Arrêts » (arrêts de la gardienne / tirs cadrés adverses de la période)
+  (`advanced.per_period`, `report.per_table`).
+
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection

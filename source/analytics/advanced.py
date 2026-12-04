@@ -102,6 +102,10 @@ def per_period(events, team, periods):
                                   sum(e['type'] == 'possession' and e['issue'] == 'perte' and e['equipe'] == team
                                       for e in ev)),
                        possessions=sum(e['type'] == 'possession' and e['equipe'] == team for e in ev),
+                       # Arrêts de la gardienne de l'équipe sur les tirs cadrés adverses de la période (P2-42).
+                       arrets=sum(e['type'] == 'tir' and e['issue'] == 'arret' and e['equipe'] != team for e in ev),
+                       cadres_adverses=sum(e['type'] == 'tir' and e['issue'] in ('arret', 'but') and e['equipe'] != team
+                                           for e in ev),
                        **_powerplay(ev, team))
     return rows
 

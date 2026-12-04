@@ -86,3 +86,17 @@ def test_powerplay_per_period_matches_team_rule():
     assert (pp[1]['sup_buts'], pp[1]['sup_occasions']) == (1, 2)
     assert (pp[2]['sup_buts'], pp[2]['sup_occasions']) == (1, 1)  # but sans exclusion codée : au moins 1 occasion
     assert sum(r['sup_buts'] for r in pp.values()) == S['equipes']['A']['sup_buts']
+
+
+def test_saves_per_period():
+    # P2-42 : arrêts de la gardienne / tirs cadrés adverses, par période.
+    from analytics.cli import generate_report
+    body = ('periode,chrono,equipe,joueur,type,issue\n1,7:00,B,4,tir,arret\n1,6:00,B,4,tir,but\n1,5:00,B,4,tir,hors_cadre\n'
+            '2,7:00,B,5,tir,arret\n')
+    rows, errors = load_events(body)
+    assert not errors
+    pp = compute(rows)['equipes']['A']['par_periode']
+    assert (pp[1]['arrets'], pp[1]['cadres_adverses']) == (1, 2)
+    assert (pp[2]['arrets'], pp[2]['cadres_adverses']) == (1, 1)
+    html, _ = generate_report(body)
+    assert '>Arrêts</th>' in html and '<td>1/2</td>' in html
