@@ -386,11 +386,52 @@ def build_stats_report(db: Session, match: Match) -> str:
         if tactics["actions"]:
             html = html.replace("</main>", actions_html(tactics["actions"], job_url=tactics["job_url"], teams=tactics.get("teams")) + "</main>", 1).replace(
                 '<a href="#qualite">', '<a href="#actionsAuto">Actions auto</a><a href="#qualite">', 1)
+    check_html = _scoreboard_check_html(db, match, coding, (a, b))
+    if check_html:
+        html = html.replace("</header>", check_html + "</header>", 1)
     box_html = _box_score_html(db, match, (a, b), coding.csv_text if coding and coding.event_count else "")
     if box_html:
         html = html.replace("</main>", box_html + "</main>", 1).replace(
             '<a href="#qualite">', '<a href="#feuilleTotaux">Feuille importée</a><a href="#qualite">', 1)
     return html
+
+
+def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | None, names: tuple[str, str]) -> str:
+    """P2-63 : score codé (sinon buts de la feuille de totaux) comparé au dernier score relu au tableau par la vidéo.
+
+    Même contrôle que la page résultat (``app_bridge.score_check``) : signal « à vérifier », jamais une correction.
+    Rien n'est affiché si le tableau n'a pas été relu de façon répétée ou s'il n'y a ni codage ni feuille.
+    """
+    from analytics.app_bridge import coding_summary, score_check
+    try:
+        from services import analysis_product
+        snapshot = analysis_product.analysis_snapshot(db, match)
+    except Exception:
+        return ""
+    ocr = ((snapshot or {}).get("diagnostics") or {}).get("latest_repeated_score")
+    if not ocr:
+        return ""
+    check = None
+    if coding and coding.event_count:
+        period_s, overtime_s = _period_settings(db, match.id)
+        summary = coding_summary(coding.csv_text, names={"A": names[0], "B": names[1]},
+                                 period_s=period_s, overtime_s=overtime_s)
+        if summary:
+            check = score_check(summary["score"], ocr, summary.get("shootout"), summary.get("missing_periods"))
+    else:
+        box = _box_score(db, match.id)
+        rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
+        if rows:
+            totals = box_score.team_totals(rows)
+            goals = {T: totals[T].get("buts") for T in ("A", "B")}
+            if goals["A"] is not None and goals["B"] is not None:  # buts absents ≠ zéro : pas de contrôle
+                check = score_check(goals, ocr, source="feuille")
+    if not check:
+        return ""
+    status = escape(str(check.get("status", "")))
+    return (f'<p class="sub{" warn" if status != "concordant" else ""}" id="scoreBoardCheck" data-status="{status}" '
+            f'style="margin:8px 0 0">Contrôle avec le tableau de score relu par la vidéo : '
+            f'{escape(str(check.get("message", "")))}</p>')
 
 
 @router.get("/matches/{match_id}/statistiques", response_class=HTMLResponse)

@@ -675,3 +675,43 @@ def test_youtube_link_pasted_without_scheme_is_accepted():
     with SessionLocal() as db:
         match = db.get(Match, match_id)
         assert match.video_url == "https://youtu.be/dQw4w9WgXcQ" and match.video_source == "youtube"
+
+
+def test_stats_report_checks_score_against_scoreboard_reading(monkeypatch):
+    """P2-63 : le rapport /statistiques compare aussi le score codé (sinon la feuille de totaux) au tableau relu."""
+    import services.analysis_product as product
+    real = product.analysis_snapshot
+    reading = {"left": 4, "right": 1, "second": 1800.0}
+
+    def with_ocr(db, match):
+        snap = real(db, match)
+        snap.setdefault("diagnostics", {})["latest_repeated_score"] = dict(reading)
+        return snap
+    monkeypatch.setattr(product, "analysis_snapshot", with_ocr)
+    client = _client()
+
+    def new_match():
+        r = client.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                      "video_url": "https://www.youtube.com/watch?v=abc",
+                                                      "input_device": "phone"}, follow_redirects=False)
+        return int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    match_id = new_match()
+    csv_text = "periode,chrono,equipe,joueur,type,issue\n1,07:00,A,4,tir,but\n1,06:00,B,7,tir,but\n"
+    client.post(f"/matches/{match_id}/codage/import", files={"files": ("q1.csv", csv_text.encode(), "text/csv")},
+                data={"mode": "remplacer"}, follow_redirects=False)
+    html = client.get(f"/matches/{match_id}/statistiques").text
+    assert 'id="scoreBoardCheck"' in html and 'data-status="ecart"' in html and "Écart à vérifier" in html
+    reading.update(left=1, right=1)
+    html = client.get(f"/matches/{match_id}/statistiques").text
+    assert 'id="scoreBoardCheck" data-status="concordant"' in html
+    # feuille de totaux seule : ses buts sont contrôlés
+    reading.update(left=5, right=1)
+    other = new_match()
+    sheet = "equipe,joueur,buts,tirs\nA,4,1,2\nB,3,2,3\n"
+    client.post(f"/matches/{other}/codage/import", files={"files": ("feuille.csv", sheet.encode(), "text/csv")},
+                data={"mode": "remplacer"}, follow_redirects=False)
+    html = client.get(f"/matches/{other}/statistiques").text
+    assert 'id="scoreBoardCheck" data-status="ecart"' in html and "dans la feuille de totaux" in html
+    # sans lecture du tableau : rien d'affiché
+    monkeypatch.setattr(product, "analysis_snapshot", real)
+    assert 'id="scoreBoardCheck"' not in client.get(f"/matches/{match_id}/statistiques").text
