@@ -329,6 +329,7 @@ def compute(events, pool=None, team_names=None):
     S['meilleure_serie'] = best
     S['deroule_score'] = score_flow(S['timeline'], S.get('bornes_periodes') or {})
     S['apres_temps_mort'] = after_timeouts(events)
+    S['apres_exclusion'] = after_exclusions(events)
     S['tirs_joueuse_situation'] = shots_by_player_situation(shots)
     S['tirs_joueuse_zone'] = shots_by_player_zone(shots, pool)
     S['fautes_joueuse_periode'] = fouls_by_player_period(events)
@@ -455,6 +456,32 @@ def after_timeouts(events):
         if nxt is not None:
             rec['suivis_tir'] += 1
             rec['suivis_but'] += nxt['issue'] == 'but'
+    return out
+
+
+EXCLUSION_WINDOW_S = 20
+
+
+def after_exclusions(events):
+    """Suite de chaque exclusion temporaire (P2-43) : but marqué / encaissé dans les 20 s de jeu suivantes de la même
+    période (durée réglementaire d'une exclusion). Fait chronologique, indépendant de la colonne « situation » : il ne
+    prouve pas que le surnombre durait encore (retour anticipé après changement de possession). Par équipe qui
+    BÉNÉFICIE de l'exclusion (= adversaire de l'équipe codée) : exclusions, suivies d'un but, suivies d'un but encaissé.
+    Penalties exclus. None si aucune exclusion n'est codée (non mesuré, pas zéro)."""
+    excl = [e for e in events if e['type'] == 'exclusion' and e['equipe'] in ('A', 'B')]
+    if not excl:
+        return None
+    goals = sorted((e for e in events if e['type'] == 'tir' and e['issue'] == 'but' and e['situation'] != 'penalty'),
+                   key=lambda e: e['t'])
+    out = {T: {'exclusions': 0, 'suivies_but': 0, 'suivies_but_encaisse': 0} for T in ('A', 'B')}
+    for x in excl:
+        T = other(x['equipe'])
+        rec = out[T]
+        rec['exclusions'] += 1
+        first = next((g for g in goals if g['periode'] == x['periode'] and 0 <= g['t'] - x['t'] <= EXCLUSION_WINDOW_S), None)
+        if first is not None:
+            rec['suivies_but'] += first['equipe'] == T
+            rec['suivies_but_encaisse'] += first['equipe'] != T
     return out
 
 

@@ -1,0 +1,41 @@
+"""P2-43 : suite des exclusions — but marqué / encaissé dans les 20 s de jeu suivantes."""
+from analytics.cli import generate_report
+from analytics.events import after_exclusions, load_events
+
+HEAD = 'periode,chrono,equipe,joueur,type,issue,situation\n'
+
+
+def _ev(body):
+    rows, err = load_events(HEAD + body)
+    assert not err
+    return rows
+
+
+def test_none_without_exclusion():
+    assert after_exclusions(_ev('1,7:00,A,4,tir,but,\n')) is None
+
+
+def test_goal_within_20s_counts_for_beneficiary():
+    # B commet l'exclusion -> A en bénéficie ; but de A 15 s après (même sans situation codée).
+    d = after_exclusions(_ev('1,6:00,B,3,exclusion,,\n1,5:45,A,4,tir,but,\n'))
+    assert d['A'] == {'exclusions': 1, 'suivies_but': 1, 'suivies_but_encaisse': 0}
+    assert d['B']['exclusions'] == 0
+
+
+def test_goal_after_window_or_other_period_or_penalty_not_counted():
+    d = after_exclusions(_ev('1,6:00,B,3,exclusion,,\n1,5:30,A,4,tir,but,\n'
+                             '1,0:10,B,3,exclusion,,\n2,7:55,A,4,tir,but,\n'
+                             '2,5:00,B,2,exclusion,,\n2,4:55,A,7,tir,but,penalty\n'))
+    assert d['A'] == {'exclusions': 3, 'suivies_but': 0, 'suivies_but_encaisse': 0}
+
+
+def test_goal_conceded_by_beneficiary():
+    d = after_exclusions(_ev('1,6:00,B,3,exclusion,,\n1,5:50,B,9,tir,but,\n1,5:45,A,4,tir,but,\n'))
+    assert d['A'] == {'exclusions': 1, 'suivies_but': 0, 'suivies_but_encaisse': 1}
+
+
+def test_report_paragraph():
+    html, _ = generate_report(HEAD + '1,6:00,B,3,exclusion,,\n1,5:45,A,4,tir,but,\n')
+    assert 'id="apresExclusion"' in html and "suivie(s) d'un but marqué dans les 20 s : 1 (100 %)" in html
+    html2, _ = generate_report(HEAD + '1,7:00,A,4,tir,but,\n')
+    assert 'id="apresExclusion"' not in html2

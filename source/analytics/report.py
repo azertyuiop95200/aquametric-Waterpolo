@@ -168,6 +168,19 @@ def after_timeouts_html(S):
             + txt + '.</p>')
 
 
+def after_exclusions_html(S):
+    """Suite des exclusions (P2-43) ; rien si aucune exclusion codée (non mesuré)."""
+    d = S.get('apres_exclusion')
+    if not d:
+        return ''
+    n = S['noms']
+    txt = ' · '.join(f"{E(n[T])} : {r['exclusions']} exclusion(s) adverse(s), suivie(s) d'un but marqué dans les 20 s : "
+                     f"{r['suivies_but']} ({p0(100 * r['suivies_but'] / r['exclusions'])}), d'un but encaissé : "
+                     f"{r['suivies_but_encaisse']}" for T, r in d.items() if r['exclusions'])
+    return ('<p class="sub" id="apresExclusion">Après exclusion (premier but hors penalty dans les 20 s de jeu, même '
+            'période ; ne prouve pas que le surnombre durait encore) — ' + txt + '.</p>')
+
+
 def shot_timing_html(S):
     """Moment du tir dans la possession (P2-36) ; rien si aucune équipe n'a de possession codée."""
     rows = []
@@ -508,7 +521,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     f'<div class="tile"><div class="k">{E(X["nom"])} — penalties obtenus</div><div class="v">{nc(X["penalties_obtenus"], "penalty_concede")}</div></div>'
                     for X in (A, B)) + '</div><div class="grid2">'
                 + ''.join(f'<div><h3>{E(X["nom"])}</h3>{sit_table(X)}</div>' for X in (A, B)) + '</div>'
-                + after_timeouts_html(S) + '</section>')
+                + after_timeouts_html(S) + after_exclusions_html(S) + '</section>')
 
     def poss_table(X):
         lab = dict(but='But', tir_rate='Tir sans but', perte='Perte', exclusion_obtenue='Exclusion obtenue',

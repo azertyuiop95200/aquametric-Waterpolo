@@ -436,6 +436,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-42** « Dynamique par période » : colonne « Arrêts » (arrêts de la gardienne / tirs cadrés adverses de la période)
   (`advanced.per_period`, `report.per_table`).
 
+- [x] **P2-43** Section « Supériorité, infériorité » : suite de chaque exclusion — but marqué / encaissé (hors penalty)
+  dans les 20 s de jeu suivantes de la même période, par équipe bénéficiaire ; fait chronologique, indépendant de la
+  colonne « situation », libellé « ne prouve pas que le surnombre durait encore » ; rien si aucune exclusion codée
+  (`events.after_exclusions`, `report.after_exclusions_html`, `test_analytics_after_exclusions.py`).
+
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection
