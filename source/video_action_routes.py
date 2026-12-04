@@ -219,6 +219,12 @@ def _shift_after_insertion(db, match, manifest) -> str:
     for event in events:
         event.second = round(float(event.second or 0) + delta, 3)
     total = moved + len(events)
+    # Analyse Tracking 3D rattachée avec un décalage saisi qui tombe après la coupe : même décalage de la durée insérée.
+    from tracking_routes import _tactics_link
+    link = _tactics_link(db, match.id)
+    if link and isinstance(link.offset_s, (int, float)) and float(link.offset_s) >= float(at) - 1e-6:
+        link.offset_s = round(float(link.offset_s) + delta, 3)
+        total += 1
     return (f"Partie(s) insérée(s) à {float(at):.0f} s ({delta:.0f} s ajoutées) : {total} instant(s) déjà codé(s) "
             "après la coupe décalé(s) d'autant. Analyse vidéo relancée sur le match entier.") if total else ""
 

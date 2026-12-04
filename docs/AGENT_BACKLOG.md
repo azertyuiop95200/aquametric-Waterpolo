@@ -107,6 +107,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
       pistes renumérotées partie×100000 (jamais reliées d'une partie à l'autre), partie non calibrable = « non mesurée »
       avec sa raison (qualité `calibration_par_partie`, message de fin) ; aucune partie calibrable = échec explicite.
       Équipe A = bonnet le plus foncé dans chaque partie (`analytics.teams`) : à vérifier si l'éclairage change.
+  (e) PARTIEL passage 27 : garde-fou `analytics/camera_motion.plausible` — une homographie image→image clé incompatible
+      avec une caméra qui pivote/zoome (changement de plan, ralenti, miroir, zoom > ×8, coin au-delà de l'horizon ou
+      écrasement > 20 entre coins) = image perdue (compte « images_perdues ») au lieu de positions fausses ; panoramique
+      de ±50° depuis l'image clé accepté. `tests/test_analytics_camera_plausible.py`. RESTE (vraie vidéo nécessaire) :
+      décalage tête au-dessus de l'eau (≈ h·D/H_caméra ≈ 0,3–0,5 m), reflets/éclaboussures.
   (g) FAIT passage 12 : export `.zip` → `08_suivi_video/` (`analytics/tracking_export.py` : LISEZMOI, `pistes.csv`,
       `suivi_positions.json`) ; absence écrite dans `07_statistiques/README.txt`.
   Lien YouTube seul : impossible sans fichier (pas de téléchargement serveur) — le dire dans l'interface.
@@ -603,6 +608,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-61** Rapport portable (`/analysis/report.html`) : résumé de la feuille de totaux importée (joueuses, buts) et son
   contrôle contre le tableau (P1-61) — avant, absents du rapport téléchargé alors que la page résultat les affichait.
 
+- [x] **P2-63** Rapport `/statistiques` : score codé (sinon buts de la feuille de totaux, absents ≠ zéro) comparé au dernier
+  score relu au tableau par la vidéo (`match_stats_routes._scoreboard_check_html`, `#scoreBoardCheck` dans l'en-tête, mêmes
+  statuts que la page résultat via `app_bridge.score_check`) ; aussi dans l'export `.zip` (même `build_stats_report`).
+  `test_stats_report_checks_score_against_scoreboard_reading`.
+- [x] **P2-64** Multi-fichiers vidéo : partie oubliée insérée AVANT une partie existante (ex. Q2 importée après Q1 + Q3).
+  `POST /matches/{id}/video/append` champ `position` (« fin » par défaut, ou n° de la partie avant laquelle insérer ; hors
+  1..n = 400) ; `services/video_parts.insert_parts` (réencodage unique, coupe EXACTE à la frontière par `trim`, durée
+  contrôlée, ancienne vidéo intacte jusqu'au succès ; `insert_rows` recalcule les décalages) ; instants déjà codés après la
+  coupe décalés de la durée insérée (`shift_video_seconds` sur le codage, `Event.second`, décalage saisi d'une analyse
+  Tracking 3D rattachée s'il tombe après la coupe) dans
+  `video_action_routes._shift_after_insertion` ; sélecteur `#appendPosition` sur la page résultat.
+  `tests/test_video_parts_insert.py` (ffmpeg réel : couleurs vérifiées de part et d'autre de la coupe),
+  `test_missing_part_inserted_before_existing_video_shifts_coded_instants`.
+- [x] **P1-62** Actions vidéo (moteur Gemini) détectées sur une version antérieure de la vidéo importée (avant ajout/insertion
+  de parties) : avertissement `#staleVideoActions` (`video_action_report.stale_source_message`) — couverture et instants non
+  présentés comme ceux de la vidéo actuelle ; relance demandée. `tests/test_video_actions_stale_source.py`.
+
 - [x] **P2-62** Multi-fichiers vidéo : ajouter des parties À LA FIN d'une vidéo déjà importée (ex. Q1–Q2 importées, Q3–Q4
   plus tard) — avant, impossible (« attach » refusait 409, seul recours : recréer le match et perdre le codage).
   `POST /matches/{id}/video/append` (premium_ingest_routes) → `video_action_routes.append_parts_background` →
@@ -1047,3 +1069,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-14 (b–d) / P0-10 (e) sur vraies vidéos, P3-1 (chaîne capture_turbo,
   gros chantier).
+
+### 2026-12-04 ~14:40–15:15 UTC (passage 27)
+- Faits : P2-63 (rapport `/statistiques` contrôlé contre le tableau relu, codage ou feuille de totaux), P2-64 (partie vidéo
+  oubliée insérée avant une partie, coupe exacte, instants codés décalés), P1-62 (actions Gemini d'une version antérieure de
+  la vidéo signalées), P0-10 (e) partiel (homographies de caméra invraisemblables rejetées).
+- Tests : tests purs locaux OK (analytics + vidéo ffmpeg réel + suivi synthétique) ; CI v12-ci verte sur chaque branche avant
+  avance rapide de main. P2-64 première version rouge en CI (remplacement de chaîne tombé dans la mauvaise fonction,
+  `NameError`) — corrigé avant tout push sur main.
+- Lacunes découvertes : branches `agent/*` non supprimables depuis la session (403 du proxy) — à nettoyer à la main si
+  besoin. Une analyse Tracking 3D rattachée SANS décalage saisi (alignée par YouTube) n'est pas concernée par l'insertion.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1 (chaîne capture_turbo).
