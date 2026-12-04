@@ -423,7 +423,9 @@ def insights(S, spatial=None):
         X = S['equipes'][T]
         pz, c, tr = X.get('passes', {}), X.get('choix_tir', {}), X.get('transitions', {})
         if pz.get('passes'):
-            out.append(f"{E(X['nom'])} : {pz['reussies']}/{pz['passes']} passes réussies ({p0(pz['pct'])}), jeu articulé autour de la #{E(pz['plaque_tournante'] or '?')}.")
+            # Passes codées sans passeuse : aucune plaque tournante mesurée -> on ne l'invente pas (« #? », P3-6).
+            hub = f", jeu articulé autour de la #{E(pz['plaque_tournante'])}" if pz.get('plaque_tournante') else ''
+            out.append(f"{E(X['nom'])} : {pz['reussies']}/{pz['passes']} passes réussies ({p0(pz['pct'])}){hub}.")
         if c.get('tirs_localises', 0) >= 5 and c.get('buts_attendus_match') is not None:
             d = c['buts'] - c['buts_attendus_match']
             out.append(f"Finition de {E(X['nom'])} : {'+' if d >= 0 else ''}{d:.1f} but(s) par rapport au taux de réussite du match dans les mêmes zones ; "

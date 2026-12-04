@@ -877,6 +877,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `evenements_codes.csv` réimportable, `feuille_totaux.csv`, README qui écrit les absences) via
   `match_stats_routes.append_statistics_to_zip` / `build_stats_report` ; avant, un match analysé depuis des fichiers de
   stats exportait un dossier sans aucune de ses données.
+- [x] **P3-6** (passage 35) Points clés : passes codées sans passeuse -> « jeu articulé autour de la #? ». La plaque
+  tournante n'est citée que si une passeuse est codée (`report.insights`).
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes
   importées (et par des tests + `live-browser-capture-e2e.yml`) : pas supprimables sans aplatir la chaîne (gros chantier).
   `analysis_input_routes_v2.create_flexible_uploaded_match`/`create_flexible_url_analysis` masquées,

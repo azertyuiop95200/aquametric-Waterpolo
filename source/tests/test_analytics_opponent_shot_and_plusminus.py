@@ -38,3 +38,12 @@ def test_opponent_shot_at_possession_start_keeps_shot_linked():
     m = S['equipes']['A']['moment_tir']
     assert m['tranches']['0-10 s']['tirs'] == 1 and m['non_rattaches'] == 0
 
+
+
+def test_passes_without_passer_do_not_name_a_hub():
+    """P3-6 : passes codées sans joueuse -> pas de « jeu articulé autour de la #? »."""
+    from analytics.report import insights
+    text = ' '.join(insights(_S('1,7:00,A,,passe,reussie,\n1,6:50,A,,passe,ratee,\n')))
+    assert '1/2 passes réussies' in text and '#?' not in text and 'articulé' not in text
+    text = ' '.join(insights(_S('1,7:00,A,4,passe,reussie,\n')))
+    assert 'jeu articulé autour de la #4' in text
