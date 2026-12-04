@@ -50,12 +50,34 @@ def _column(name):
     return SYNONYMS.get(key, key)
 
 
+def _line_columns(line):
+    try:
+        return {_column(c) for c in next(csv.reader([line], delimiter=sniff_delimiter(line)), [])}
+    except csv.Error:
+        return set()
+
+
+def _is_box_header(cols):
+    return 'buts' in cols and 'joueur' in cols and not ({'periode', 'chrono', 'type'} & cols)
+
+
+def _header_index(text):
+    """Ligne d'en-tête d'une feuille de totaux : la 1re des 10 premières lignes qui en a les colonnes (une
+    feuille officielle commence souvent par un titre, la compétition, la date) ; 0 sinon (P2-49)."""
+    for i, line in enumerate((text or '').lstrip('\ufeff').splitlines()[:10]):
+        cols = _line_columns(line)
+        if _is_box_header(cols):
+            return i
+        if {'periode', 'chrono', 'type'} & cols:
+            return 0  # en-tête d'un journal d'événements : pas une feuille de totaux
+    return 0
+
+
 def is_box_score(text):
     """Vrai si l'en-tête décrit une feuille de totaux (buts par joueuse) et non un journal d'événements."""
-    head = (text or '').lstrip('﻿').split('\n', 1)[0]
-    delimiter = sniff_delimiter(head)
-    cols = {_column(c) for c in next(csv.reader([head], delimiter=delimiter), [])}
-    return 'buts' in cols and 'joueur' in cols and not ({'periode', 'chrono', 'type'} & cols)
+    lines = (text or '').lstrip('\ufeff').splitlines()
+    head = lines[_header_index(text)] if lines else ''
+    return _is_box_header(_line_columns(head))
 
 
 def parse_files(files, aliases=None):
@@ -68,6 +90,9 @@ def parse_files(files, aliases=None):
     for name, text in files:
         label = str(name or 'fichier')[:80]
         text = (text or '').lstrip('﻿')
+        skip = _header_index(text)
+        if skip:
+            text = ''.join(text.splitlines(keepends=True)[skip:])
         head = text.split('\n', 1)[0]
         delimiter = sniff_delimiter(head)
         reader = csv.reader(io.StringIO(text), delimiter=delimiter)
@@ -75,7 +100,7 @@ def parse_files(files, aliases=None):
         if 'equipe' not in header:
             errors.append(f'{label} : colonne equipe absente (A/B ou nom exact de l\'équipe).')
             continue
-        for n, values in enumerate(reader, start=2):
+        for n, values in enumerate(reader, start=skip + 2):
             raw = {h: (v or '').strip() for h, v in zip(header, values) if h}
             if not any(raw.values()):
                 continue

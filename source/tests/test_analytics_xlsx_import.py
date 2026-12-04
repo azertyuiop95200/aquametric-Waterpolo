@@ -79,3 +79,20 @@ def test_minimal_handwritten_workbook_without_openpyxl():
         z.writestr("xl/worksheets/sheet1.xml", sheet)
         z.writestr("xl/sharedStrings.xml", strings)
     assert xlsx_to_csv(buf.getvalue()) == "periode,chrono,equipe,type,issue\n1,06:00,A,tir,but\n"
+
+
+def test_title_rows_and_clock_header_synonym_in_excel():
+    # P2-49 : titre au-dessus de l'en-tête, colonne « Clock » au format heure (lue 7 h 00 par Excel).
+    openpyxl = pytest.importorskip("openpyxl")
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Feuille de match Granville - Nice"])
+    ws.append([])
+    ws.append(["Quarter", "Clock", "Team", "Cap", "Action", "Result"])
+    ws.append([1, dt.time(7, 0), "A", 4, "shot", "goal"])
+    ws.cell(row=4, column=2).number_format = "hh:mm"
+    buf = io.BytesIO()
+    wb.save(buf)
+    _, parsed, errors, _ = merge_csv_files([("titre.xlsx", buf.getvalue())])
+    assert not errors, errors
+    assert [(e['periode'], e['chrono'], e['issue']) for e in parsed] == [(1, 420, 'but')]

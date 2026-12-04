@@ -53,3 +53,14 @@ def test_no_header_anywhere_still_reports_missing_columns():
     text = "titre\nautre\n1;7:00;A;tir;but\n"
     _, parsed, errors, _ = merge_csv_files([("x.csv", text)])
     assert not parsed and "colonnes obligatoires absentes" in errors[0]
+
+
+def test_box_score_with_title_lines_is_detected_with_true_line_numbers():
+    text = ("Championnat Élite – J8;;;;\nGranville - Nice;;;;\nTeam;Cap;Name;Goals;Shots\n"
+            "A;4;Martin;3;5\nZ;7;Petit;1;2\n")
+    assert box_score.is_box_score(text)
+    rows, errors = box_score.parse_files([("officielle.csv", text)])
+    assert len(rows) == 1 and rows[0]['buts'] == 3
+    assert errors and errors[0].startswith("officielle.csv, ligne 5")
+    # Un journal d'événements précédé d'un titre n'est jamais pris pour une feuille de totaux.
+    assert not box_score.is_box_score("Titre;;\nperiode;chrono;equipe;type;joueur;buts\n")

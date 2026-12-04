@@ -501,8 +501,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   alternés) ; champs `accept` + import client de la page de codage. `test_analytics_import_encodings.py`.
 - [x] **P2-49** Import : lignes de titre avant l'en-tête (« Feuille de match », équipes, date, ligne vide) sautées
   (`app_bridge._header_line` : 1re des 10 premières lignes contenant periode/chrono/equipe/type) ; numéros de ligne des
-  rejets = vraies lignes du fichier ; aucun en-tête trouvé = même erreur qu'avant. RESTE : feuilles de totaux
-  (`box_score`) et conversion des heures Excel (`xlsx_import`, en-tête supposé en ligne 1) ne gèrent pas encore ce cas.
+  rejets = vraies lignes du fichier ; aucun en-tête trouvé = même erreur qu'avant. Étendu aux feuilles de totaux
+  (`box_score._header_index`, un journal d'événements titré n'est jamais pris pour une feuille de totaux) et aux
+  classeurs Excel (`xlsx_import._header_row` : la conversion des heures suit la vraie ligne d'en-tête et reconnaît
+  les synonymes, ex. « Clock » au format heure — avant, seule une colonne nommée exactement « chrono » était convertie).
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de

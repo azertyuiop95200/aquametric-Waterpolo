@@ -181,13 +181,19 @@ def _sheet_to_csv(sheet, shared, time_styles) -> str:
         table.append(cells)
     if not table:
         raise ValueError("feuille Excel vide")
-    headers = [h.strip().lower() for h, _ in table[0]]
+    hidx = _header_row(table)
+    headers = [h.strip().lower() for h, _ in table[hidx]]
+    from analytics.app_bridge import _header_map
+    mapping = _header_map(headers)
+    keys = [mapping.get(h, h) for h in headers]  # « Clock », « Time code »… reconnus pour la conversion d'heure
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
+    for cells in table[:hidx]:  # lignes de titre gardées : sautées ensuite, numéros de ligne conservés (P2-49)
+        writer.writerow([text for text, _ in cells])
     writer.writerow(headers)
-    for cells in table[1:]:
+    for cells in table[hidx + 1:]:
         line = []
-        for i, header in enumerate(headers):
+        for i, header in enumerate(keys):
             text, is_time = cells[i] if i < len(cells) else ("", False)
             if is_time and header in ("chrono", "video_s"):
                 try:
@@ -199,3 +205,14 @@ def _sheet_to_csv(sheet, shared, time_styles) -> str:
             line.append(text)
         writer.writerow(line)
     return out.getvalue()
+
+
+def _header_row(table) -> int:
+    """Ligne d'en-tête : la 1re des 10 premières qui contient les colonnes d'un journal d'événements (ou une
+    colonne chrono / video_s) ; 0 sinon."""
+    from analytics.app_bridge import REQUIRED_COLUMNS, _header_map
+    for i, cells in enumerate(table[:10]):
+        names = [h.strip().lower() for h, _ in cells if h.strip()]
+        if set(REQUIRED_COLUMNS) <= set(_header_map(names).values()):
+            return i
+    return 0
