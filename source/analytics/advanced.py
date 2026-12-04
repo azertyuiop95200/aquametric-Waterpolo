@@ -223,6 +223,8 @@ def coverage(events, tracking=False, tracked_shots=0):
             status = 'Partiel'
         else:
             status = 'Mesuré'
+        if key == 'possession' and not have[key] and c['perte']:
+            status = 'Partiel'            # pertes codées sans possessions : ni durée ni % de pertes (P1-85)
         if key == 'alternatives' and not tracking and loc:
             status = 'Partiel'            # choix de tir par zone sans alternatives spatiales
         rows.append(dict(famille=name, statut=status, prerequis=need))

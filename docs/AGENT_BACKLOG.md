@@ -523,6 +523,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   le comparatif disait « Contre-attaques (non codé) » mais la synthèse affirmait « 1 contre-attaque(s), 1 but(s) » (plancher
   P1-71). Elle cite désormais les buts codés en contre-attaque et dit que le nombre de contre-attaques n'est pas mesuré.
   `report.insights`, `test_insight_does_not_count_counter_attacks_when_possessions_carry_no_situation`.
+- [x] **P1-85** (passage 33) Couverture : famille « Possessions, pertes, durée » « Partiel » (et non « Non mesuré ») quand des
+  pertes sont codées sans lignes « possession » (les pertes sont affichées). `advanced.coverage`,
+  `test_coverage_possession_family_partial_with_turnovers_only`.
 
 ### P2 — exhaustivité
 

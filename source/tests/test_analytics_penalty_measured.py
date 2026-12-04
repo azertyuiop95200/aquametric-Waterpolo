@@ -58,3 +58,12 @@ def test_coverage_counts_penalty_shots_and_shot_blocks():
     fam2 = {r['famille']: r['statut'] for r in coverage(rows2)}
     assert fam2['Fautes, exclusions, penalties'] == 'Non mesuré'
     assert fam2['Défense, duels, pression'] == 'Non mesuré'
+
+
+def test_coverage_possession_family_partial_with_turnovers_only():
+    """P1-85 : pertes codées sans lignes « possession » -> famille « Partiel », pas « Non mesuré » à côté des pertes."""
+    rows, _ = load_events('periode,chrono,equipe,joueur,type,issue,situation\n1,7:00,A,5,perte,,\n')
+    fam = {r['famille']: r['statut'] for r in coverage(rows)}
+    assert fam['Possessions, pertes, durée'] == 'Partiel'
+    rows2, _ = load_events(CSV_NONE)
+    assert {r['famille']: r['statut'] for r in coverage(rows2)}['Possessions, pertes, durée'] == 'Non mesuré'
