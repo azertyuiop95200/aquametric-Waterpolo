@@ -949,3 +949,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-14 (b–d) / P0-10 (e) sur vraies vidéos 1080p, P3-2/P3-3 derrière
   tests de comportement.
+
+### 2026-12-04 ~11:40–12:10 UTC (passage 24)
+- Faits : P1-55 (séance de tirs au but contrôlée : score du match non nul, alternance des tirs, séance à égalité), P1-56
+  (action d'une joueuse pendant ses 20 s d'exclusion sans but ni changement de possession), P2-57 (détail des tirs au but
+  tir par tir dans le rapport), P1-57 (deux buts de la même équipe à ≤ 3 s = doublon probable), P3-1 partiel
+  (`analysis_input_routes_v2` réduit à `_free_team`, routes masquées retirées).
+- Tests : tests purs locaux 213 OK (+ `test_analytics_shootout_checks.py`, `test_analytics_excluded_player_action.py`,
+  `test_analytics_close_goals.py`) ; CI v12-ci verte sur chaque branche avant avance rapide de main.
+- Lacunes découvertes : aucune bloquante. Le rapport statistique et ses contrôles sont saturés ; les gains restants sont
+  côté vidéo réelle (P0-10 e / P0-14 b–d, vraies vidéos 1080p nécessaires) et nettoyage P3-2/P3-3.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-14 (b–d) / P0-10 (e) sur vraies vidéos, P3-2/P3-3 derrière tests de
+  comportement.
