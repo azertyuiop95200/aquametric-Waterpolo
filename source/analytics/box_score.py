@@ -248,6 +248,17 @@ def compare_with_coding(rows, events, names=None):
                 unattributed[(e['equipe'], stat)] = unattributed.get((e['equipe'], stat), 0) + 1
                 if e['type'] == 'tir' and e['issue'] == 'but':
                     unattributed[(e['equipe'], 'buts')] = unattributed.get((e['equipe'], 'buts'), 0) + 1
+    # P2-59 : totaux d'équipe tirs / exclusions quand l'équipe a de telles actions codées SANS joueuse (l'écart par
+    # joueuse ne suffit plus) ; seulement si la colonne est renseignée pour TOUTES ses joueuses (sinon total partiel).
+    for T in ('A', 'B'):
+        mine = [r for r in rows if r['equipe'] == T]
+        for stat, etype, label in (('tirs', 'tir', 'tir(s)'), ('exclusions', 'exclusion', 'exclusion(s)')):
+            if not unattributed.get((T, stat)) or not mine or not all(stat in r for r in mine):
+                continue
+            box_total = sum(r[stat] for r in mine)
+            coded_total = sum(1 for e in events if e['equipe'] == T and e['type'] == etype)
+            if box_total != coded_total:
+                out.append(f"{names[T]} : {box_total} {label} sur la feuille importée, {coded_total} dans le codage.")
     for r in rows:
         c = coded.get((r['equipe'], r['joueur']), dict.fromkeys(compared, 0))
         for stat in compared:

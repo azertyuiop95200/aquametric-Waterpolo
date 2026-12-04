@@ -375,6 +375,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   joueuse (« 1 buts de l'équipe codé(s) sans joueuse ») — avant, un but codé sans tireuse laissait croire qu'il manquait
   au codage. `test_player_gap_mentions_team_events_coded_without_player`.
 
+- [x] **P2-59** Feuille de totaux vs codage : total d'équipe tirs / exclusions comparé quand l'équipe a de telles actions codées
+  sans joueuse (l'écart par joueuse ne suffit plus), seulement si la colonne est renseignée pour toutes ses joueuses.
+  `test_team_totals_for_shots_and_exclusions_only_when_column_complete`.
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :

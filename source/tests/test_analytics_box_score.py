@@ -105,3 +105,16 @@ def test_player_gap_mentions_team_events_coded_without_player():
     assert "Nice #5 : 2 buts sur la feuille, 1 dans le codage (1 buts de l'équipe codé(s) sans joueuse)." in msgs
     assert "Nice #5 : 1 exclusions sur la feuille, 0 dans le codage (1 exclusions de l'équipe codé(s) sans joueuse)." in msgs
     assert not any(m.startswith('Nice :') for m in msgs)  # total d'équipe concordant (2 buts)
+
+
+def test_team_totals_for_shots_and_exclusions_only_when_column_complete():
+    """P2-59 : total d'équipe tirs / exclusions comparé (actions sans joueuse comprises) si la colonne est complète."""
+    coded, _ = ev.load_events('periode,chrono,equipe,joueur,type,issue\n1,7:00,A,5,tir,but\n1,6:00,A,,tir,arret\n'
+                              '1,5:00,A,,exclusion,\n')
+    rows, _ = box_score.parse_files([('f.csv', 'equipe,joueur,buts,tirs,exclusions\nA,5,1,3,0\nA,7,0,0,0\n')])
+    msgs = box_score.compare_with_coding(rows, coded, {'A': 'Nice', 'B': 'Lille'})
+    assert 'Nice : 3 tir(s) sur la feuille importée, 2 dans le codage.' in msgs
+    assert 'Nice : 0 exclusion(s) sur la feuille importée, 1 dans le codage.' in msgs
+    rows, _ = box_score.parse_files([('f.csv', 'equipe,joueur,buts,tirs\nA,5,1,3\nA,7,0,\n')])
+    msgs = box_score.compare_with_coding(rows, coded, {'A': 'Nice', 'B': 'Lille'})
+    assert not any(m.startswith('Nice : 3 tir') for m in msgs)  # colonne tirs incomplète : pas de total
