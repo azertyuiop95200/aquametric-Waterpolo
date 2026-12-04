@@ -1403,3 +1403,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 et P1-90 (décisions humaines), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, retirer
   la borne opentelemetry quand fastapi sera compatible, P3-1 (chaîne capture_turbo).
+
+### 2026-12-04 ~23:40–00:30 UTC (passage 36)
+- Faits (audit des modules de suivi vidéo d'`analytics/` peu revus : `shot_context`, `spatial`, `tracking_export`) :
+  P1-91 (3D du tir : un tir sans position codée n'est plus replacé sur la joueuse la plus avancée — supposition),
+  P1-92 (bloc d'équipe mesuré sur les seules images à ≥ 3 joueuses de champ suivies), P1-93 (Points clés : plus de
+  « 0 % de joueuses libres » sans adversaire suivie), P1-94 (vitesses vides, pas 0,00, pour une piste sans pas exploitable).
+- Tests : tests purs locaux 293 OK (+ `test_analytics_shot_context.py`, `test_analytics_spatial_block.py`, 1 test export
+  suivi) ; CI v12-ci verte sur chaque branche avant avance rapide de main (0 échec).
+- Lacunes / remarques : `scoreboard_clock`, `box_score`, `timeline_xml`, `pipeline` relus sans défaut net. Le rapport somme
+  les pistes ≥ 10 s, l'export toutes les pistes (libellés explicites, laissé). Les gardiennes sont incluses dans les
+  distances d'équipe suivies (pistes sans drapeau gardienne) — à revoir avec P0-14 (c) sur vraies vidéos.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 et P1-90 (décisions humaines), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, retirer
+  la borne opentelemetry quand fastapi sera compatible, P3-1 (chaîne capture_turbo).
