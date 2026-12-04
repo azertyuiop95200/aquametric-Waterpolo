@@ -294,6 +294,7 @@ def test_report_folder_next_to_videos_with_quarter_reports_and_review(local_web,
         assert (dest / f).exists(), f
     q1 = (dest / "Q1" / "rapport.html").read_text(encoding="utf-8")
     assert "Rapport du quart-temps Q1" in q1 and 'href="visualiseur_3d.html"' in q1 and "/analyser" not in q1
+    assert "base64," not in q1                          # cartes en fichiers à côté : rapport léger
     assert not (dest / "Q2").exists() and not list(dest.rglob("*.mp4"))     # vidéos jamais copiées
     lst = client.get(f"/analyser/match/{mid}/export/Q1").json()
     assert any(x["nom"] == "rapport.html" for x in lst["contenu"])

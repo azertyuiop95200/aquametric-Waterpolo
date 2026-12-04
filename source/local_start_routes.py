@@ -519,15 +519,17 @@ def ensure_export(db, m, jobs, quarters, data, force=False) -> dict:
                 rx._copy(res / n, folder / "donnees" / n)
             rx._copy(res / "cartes_chaleur.png", folder / "cartes" / "cartes_chaleur.png")
             rx._copy(res / "rapport_tactique.html", folder / "rapport_tactique.html")
-            rx._copy(res / "video_annotee_web.mp4", folder / "video_annotee_web.mp4")
+            # vidéo annotée : laissée dans le dossier de l'analyse (souvent > 1 Go : pas dans un dossier
+            # synchronisé) ; une copie déjà faite par une version précédente est retirée
+            (folder / "video_annotee_web.mp4").unlink(missing_ok=True)
             if (res / "scene3d.json").exists():
                 rx._copy(res / "scene3d.json", folder / "scene3d.json")
                 (folder / "visualiseur_3d.html").write_text(
                     rx.viewer_html((res / "scene3d.json").read_text(encoding="utf-8"), f"{m.title} · {q['label']}",
                                    js, css), encoding="utf-8")
             qd = _quarter_data(db, m, jobs, quarters, i)
-            qd["img_equipes"] = rx.img_b64(res / "cartes_chaleur.png")
-            qd["img_joueuses"] = ""
+            qd["img_equipes"], qd["img_joueuses"] = "", ""     # cartes en fichiers à côté : rapport léger
+            qd["img_rel_equipes"] = "cartes/cartes_chaleur.png" if (folder / "cartes" / "cartes_chaleur.png").exists() else ""
             page = env.get_template("local_match_report.html").render(
                 request=None, app_name="AquaMetric", web_demo_mode=False, match=m, data=qd, export=True, folder=True,
                 quarter_only=q["label"], color_labels=tracking.COLOR_LABELS, ball_labels=tracking.BALL_LABELS)
@@ -544,8 +546,9 @@ def ensure_export(db, m, jobs, quarters, data, force=False) -> dict:
             rx._copy(cd / n, mc / "cartes" / n)
         rx._copy(cd / "rapport_tactique.html", mc / "rapport_tactique.html")
         md = dict(data)
-        md["img_equipes"] = rx.img_b64(cd / "cartes_equipes.png")
-        md["img_joueuses"] = rx.img_b64(cd / "cartes_joueuses.png")
+        md["img_equipes"], md["img_joueuses"] = "", ""
+        md["img_rel_equipes"] = "cartes/cartes_equipes.png" if (mc / "cartes" / "cartes_equipes.png").exists() else ""
+        md["img_rel_joueuses"] = "cartes/cartes_joueuses.png" if (mc / "cartes" / "cartes_joueuses.png").exists() else ""
         page = env.get_template("local_match_report.html").render(
             request=None, app_name="AquaMetric", web_demo_mode=False, match=m, data=md, export=True, folder=True,
             color_labels=tracking.COLOR_LABELS, ball_labels=tracking.BALL_LABELS)

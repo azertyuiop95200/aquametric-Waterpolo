@@ -167,12 +167,12 @@
     {% endif %}
   </div>
 
-  {% if (ch.files and (ch.files['cartes_equipes.png'] or ch.files['cartes_joueuses.png'])) or (export and data.img_equipes) %}
+  {% if (ch.files and (ch.files['cartes_equipes.png'] or ch.files['cartes_joueuses.png'])) or (export and (data.img_equipes or data.img_rel_equipes)) %}
   <div class="card">
     <h2>Cartographies {% if quarter_only %}du quart-temps{% else %}du match{% endif %}</h2>
     <p class="muted">Positions sur tout le match, chaque équipe remise dans le même sens de jeu (équipe A défend à gauche).</p>
-    {% if ch.files['cartes_equipes.png'] or (export and data.img_equipes) %}<img alt="Cartes de chaleur des deux équipes" style="max-width:100%" src="{{ ('data:image/png;base64,' ~ data.img_equipes) if export and data.img_equipes else '/analyser/match/' ~ match.id ~ '/fichier/cartes_equipes.png' }}">{% endif %}
-    {% if ch.files['cartes_joueuses.png'] %}<h3 style="font-size:15px">Joueuses identifiées par leur numéro</h3><img alt="Cartes de chaleur par joueuse" style="max-width:100%" src="{{ ('data:image/png;base64,' ~ data.img_joueuses) if export and data.img_joueuses else '/analyser/match/' ~ match.id ~ '/fichier/cartes_joueuses.png' }}">{% endif %}
+    {% if ch.files['cartes_equipes.png'] or (export and (data.img_equipes or data.img_rel_equipes)) %}<img alt="Cartes de chaleur des deux équipes" style="max-width:100%" src="{{ data.img_rel_equipes if data.img_rel_equipes else (('data:image/png;base64,' ~ data.img_equipes) if export and data.img_equipes else '/analyser/match/' ~ match.id ~ '/fichier/cartes_equipes.png') }}">{% endif %}
+    {% if ch.files['cartes_joueuses.png'] or data.img_rel_joueuses %}<h3 style="font-size:15px">Joueuses identifiées par leur numéro</h3><img alt="Cartes de chaleur par joueuse" style="max-width:100%" src="{{ data.img_rel_joueuses if data.img_rel_joueuses else (('data:image/png;base64,' ~ data.img_joueuses) if export and data.img_joueuses else '/analyser/match/' ~ match.id ~ '/fichier/cartes_joueuses.png') }}">{% endif %}
   </div>
   {% endif %}
 
