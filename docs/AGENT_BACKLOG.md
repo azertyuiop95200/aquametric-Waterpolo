@@ -350,6 +350,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-54** « Player » (nom) + « Cap » : le bonnet identifie la joueuse quel que soit l'ordre des colonnes, dans les
   événements (`_header_map`) et la feuille de totaux (`box_score._box_header`, Player → nom). Avant : « Martin » remplaçait 5
   et la comparaison feuille/codage échouait. `test_analytics_import_headers.py`, `test_analytics_box_score.py`.
+- [x] **P1-55** Séance de tirs au but : aucun contrôle (une séance codée après un match non nul, ou à égalité, donnait un
+  « vainqueur » sans alerte). `consistency.shootout_checks` (appelé par `checks(..., shootout=)` depuis `events.compute` et
+  `app_bridge.coding_summary`) signale : score du match non nul, écart de tirs > 1 (alternance), séance à égalité.
+  `test_analytics_shootout_checks.py`.
 
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu

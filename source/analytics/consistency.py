@@ -32,10 +32,36 @@ def personal_fouls(events):
     return dict(out)
 
 
-def checks(events, pool=None, names=None):
-    """Liste de messages de cohérence (vide si rien à signaler). ``events`` : lignes du match (hors tirs au but)."""
+def shootout_checks(events, shootout, names=None):
+    """Contrôles de la séance de tirs au but codée (P1-55) : ``events`` = match hors séance, ``shootout`` = tirs de la
+    séance. Une séance n'a lieu qu'à égalité à la fin du temps de jeu, les équipes tirent en alternance (écart de
+    tirs ≤ 1) et elle s'arrête quand un vainqueur est connu."""
+    if not shootout:
+        return []
     names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
     issues = []
+    goals = Counter(e['equipe'] for e in events if e['type'] == 'tir' and e['issue'] == 'but')
+    a, b = goals.get('A', 0), goals.get('B', 0)
+    if a != b:
+        issues.append(f"Séance de tirs au but codée alors que le score codé du match est {a}–{b} (pas d'égalité) — "
+                      f"but manquant ou en trop, ou tirs de la séance mal étiquetés ; vainqueur à vérifier.")
+    shots = Counter(e['equipe'] for e in shootout)
+    sa, sb = shots.get('A', 0), shots.get('B', 0)
+    if abs(sa - sb) > 1:
+        issues.append(f"Séance de tirs au but : {sa} tir(s) pour {names['A']} et {sb} pour {names['B']} — les équipes "
+                      f"tirent en alternance (écart d'un tir au plus) : tir manquant ou équipe à vérifier.")
+    scored = Counter(e['equipe'] for e in shootout if e['issue'] == 'but')
+    if scored.get('A', 0) == scored.get('B', 0):
+        issues.append(f"Séance de tirs au but à égalité ({scored.get('A', 0)}–{scored.get('B', 0)}) : une séance se "
+                      f"termine par un vainqueur — tir manquant ou issue à vérifier ; vainqueur non déterminé.")
+    return issues
+
+
+def checks(events, pool=None, names=None, shootout=None):
+    """Liste de messages de cohérence (vide si rien à signaler). ``events`` : lignes du match (hors tirs au but) ;
+    ``shootout`` : tirs de la séance de tirs au but (contrôlés à part, P1-55)."""
+    names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
+    issues = shootout_checks(events, shootout, names)
     # 0 (P1-49). Périodes sans aucun événement codé : trou au milieu (fichier / feuille d'une période oublié à l'import
     #    de plusieurs fichiers) -> totaux du match partiels. (Un codage arrêté avant P4 n'est pas signalé : codage
     #    partiel volontaire fréquent, et la couverture des périodes est déjà affichée.)

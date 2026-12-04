@@ -711,7 +711,7 @@ def coding_summary(csv_text, names=None, period_s=None, overtime_s=None):
         shots={T: sum(1 for e in shots if e['equipe'] == T) for T in ('A', 'B')},
         periods=sorted({e['periode'] for e in rows}),
         shootout=shootout_summary(shootout),
-        coherence=consistency_checks(rows, names=names),
+        coherence=consistency_checks(rows, names=names, shootout=shootout),
         coverage=coverage,
         timeline=[dict(periode='TAB' if e['situation'] == SHOOTOUT else e['periode'], chrono=f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}",
                        equipe=e['equipe'], joueur=e['joueur'], type=e['type'], issue=e['issue'],

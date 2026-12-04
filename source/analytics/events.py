@@ -362,7 +362,7 @@ def compute(events, pool=None, team_names=None):
     for k, rec in consistency.personal_fouls(events).items():
         if k in S['joueuses']:
             S['joueuses'][k]['fautes_perso'] = rec['fautes']
-    S['coherence'] = consistency.checks(events, pool, names)
+    S['coherence'] = consistency.checks(events, pool, names, shootout=shootout)
     # Types d'événements effectivement codés : un type jamais codé est « non codé », pas zéro (rapport, comparatif).
     S['types_codes'] = sorted({e['type'] for e in events})
     # Supériorité / infériorité mesurées seulement si des exclusions sont codées ou si au moins une possession / un tir
