@@ -320,6 +320,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   exclusions alimentent fautes perso, suites d'exclusion, contrôles de situation : un compte sans fautive ni instant
   fiable fausserait ces sections). `test_analytics_consistency.py`.
 
+- [x] **P1-48** Import Excel : SEULE la 1re feuille du classeur était lue — un classeur « une feuille par période »
+  (Q1, Q2…) ou précédé d'une feuille « Infos » perdait le reste du match sans le dire. `xlsx_import.xlsx_sheets`
+  (toutes les feuilles non vides, plafond de lignes global), `app_bridge.workbook_parts` (« fichier.xlsx › Q2 »,
+  feuilles de totaux exclues des événements), feuille annexe = « feuille ignorée — colonnes… » listée, non bloquante ;
+  `match_stats_routes._split_box_scores` envoie les feuilles de totaux d'un classeur à `box_score`.
+  `test_analytics_xlsx_sheets.py` (classeur écrit à la main : openpyxl absent de la CI), `test_match_stats.py`.
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :

@@ -375,6 +375,22 @@ def test_import_box_score_sheet_is_kept_apart_and_compared(client):
     assert "Écarts avec le codage" in rep and "Granville #5 : 2 buts sur la feuille, 1 dans le codage." in rep
 
 
+def test_import_workbook_reads_every_sheet(client):
+    """P1-48 : classeur « une feuille par période » + feuille de totaux : rien n'est perdu après la 1re feuille."""
+    from tests.test_analytics_xlsx_sheets import _workbook
+    head = ["periode", "chrono", "equipe", "joueur", "type", "issue"]
+    raw = _workbook([("Q1", [head, [1, "7:00", "A", 5, "tir", "but"]]),
+                     ("Q2", [head, [2, "6:00", "B", 4, "tir", "but"], [2, "2:00", "A", 5, "tir", "but"]]),
+                     ("Totaux", [["Team", "Cap", "Name", "Goals", "Shots"], ["Granville", 5, "Martin", 2, 4]])])
+    r = client.post("/matches/3/codage/import", headers={"accept": "application/json"}, data={"mode": "remplacer"},
+                    files=[("files", ("match.xlsx", raw, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))])
+    assert r.status_code == 200, r.text
+    assert r.json()["evenements"] == 3
+    assert len(client.get("/api/matches/3/codage").json()["events"]) == 3
+    rep = client.get("/matches/3/statistiques").text
+    assert 'id="feuilleTotaux"' in rep and "Martin" in rep
+
+
 def test_several_youtube_links_for_one_match(client):
     """P2-15 : une vidéo YouTube par période, chronologie concaténée calée sur les durées du lecteur."""
     links = "https://youtu.be/AAAAAAAAAAA\nhttps://www.youtube.com/watch?v=BBBBBBBBBBB\n"

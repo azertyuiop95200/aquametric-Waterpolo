@@ -559,17 +559,28 @@ def _box_score(db: Session, match_id: int) -> MatchBoxScore | None:
 def _split_box_scores(sources: list) -> tuple[list, list]:
     """Sépare les journaux d'événements des feuilles de totaux par joueuse (détectées à l'en-tête)."""
     from analytics.app_bridge import _decode
-    from analytics.xlsx_import import is_xlsx, xlsx_to_csv
+    from analytics.xlsx_import import is_xlsx, xlsx_sheets
     events, boxes = [], []
     for name, raw in sources:
         if raw is None:
             events.append((name, raw))  # rejet signalé par la fusion
             continue
-        try:
-            text = xlsx_to_csv(raw) if is_xlsx(raw) else _decode(raw)
-        except ValueError:
-            events.append((name, raw))
+        if is_xlsx(raw):
+            # Toutes les feuilles du classeur (P1-48) : feuilles de totaux à part, le classeur entier va à la
+            # fusion d'événements s'il contient au moins une autre feuille non vide (qui y sera lue ou signalée).
+            try:
+                sheets = [(n, t) for n, t in xlsx_sheets(raw) if t.replace(',', '').strip()]
+            except ValueError:
+                events.append((name, raw))
+                continue
+            multi = len(sheets) > 1
+            for sheet_name, text in sheets:
+                if box_score.is_box_score(text):
+                    boxes.append((f"{name} › {sheet_name}" if multi else name, text))
+            if not sheets or any(not box_score.is_box_score(t) for _, t in sheets):
+                events.append((name, raw))
             continue
+        text = _decode(raw)
         (boxes if box_score.is_box_score(text) else events).append((name, text if box_score.is_box_score(text) else raw))
     return events, boxes
 

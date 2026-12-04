@@ -1,6 +1,6 @@
 """Lecture d'une feuille Excel (.xlsx) d'événements, sans dépendance externe (zipfile + XML).
 
-Seule la PREMIÈRE feuille du classeur est lue, et convertie en CSV au format du codage
+``xlsx_sheets`` lit toutes les feuilles non vides (``xlsx_to_csv`` : la première seule), converties en CSV au format du codage
 (mêmes colonnes, mêmes règles de validation ensuite). Les formules ne sont pas recalculées :
 la valeur mise en cache par Excel est utilisée.
 
@@ -60,19 +60,25 @@ def _time_styles(z: zipfile.ZipFile) -> set[int]:
     return out
 
 
-def _first_sheet_path(z: zipfile.ZipFile) -> str:
+def _sheet_paths(z: zipfile.ZipFile) -> list[tuple[str, str]]:
+    """[(nom de la feuille, chemin XML)] dans l'ordre du classeur ; repli sur sheet1.xml."""
+    out = []
     try:
         wb = ET.fromstring(z.read("xl/workbook.xml"))
         rels = ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))
-        sheet = wb.find("m:sheets/m:sheet", NS)
-        rid = sheet.get(f"{{{NS['r']}}}id")
-        for rel in rels.iterfind("rel:Relationship", NS):
-            if rel.get("Id") == rid:
-                target = rel.get("Target", "").lstrip("/")
-                return target if target.startswith("xl/") else "xl/" + target
+        targets = {rel.get("Id"): rel.get("Target", "").lstrip("/") for rel in rels.iterfind("rel:Relationship", NS)}
+        for sheet in wb.iterfind("m:sheets/m:sheet", NS):
+            target = targets.get(sheet.get(f"{{{NS['r']}}}id"))
+            if target:
+                out.append((sheet.get("name") or f"Feuille {len(out) + 1}",
+                            target if target.startswith("xl/") else "xl/" + target))
     except (KeyError, AttributeError, ET.ParseError):
         pass
-    return "xl/worksheets/sheet1.xml"
+    return out or [("Feuille 1", "xl/worksheets/sheet1.xml")]
+
+
+def _first_sheet_path(z: zipfile.ZipFile) -> str:
+    return _sheet_paths(z)[0][1]
 
 
 def _fmt_seconds(secs: float) -> str:
@@ -88,27 +94,67 @@ def _time_value(header: str, value: float) -> str:
     return _fmt_seconds(secs)
 
 
-def xlsx_to_csv(raw: bytes) -> str:
-    """Convertit la première feuille en texte CSV (séparateur ',') ; ValueError si illisible."""
+def _open(raw: bytes):
     try:
         z = zipfile.ZipFile(io.BytesIO(raw))
     except zipfile.BadZipFile as exc:
         raise ValueError("fichier Excel illisible") from exc
+    if sum(i.file_size for i in z.infolist()) > MAX_UNCOMPRESSED:
+        z.close()
+        raise ValueError("fichier Excel trop volumineux une fois décompressé")
+    try:
+        shared = [("".join(t.text or "" for t in si.iterfind(".//m:t", NS)))
+                  for si in ET.fromstring(z.read("xl/sharedStrings.xml")).iterfind("m:si", NS)]
+    except KeyError:
+        shared = []
+    except ET.ParseError as exc:
+        z.close()
+        raise ValueError("fichier Excel illisible") from exc
+    return z, shared, _time_styles(z)
+
+
+def xlsx_to_csv(raw: bytes) -> str:
+    """Convertit la première feuille en texte CSV (séparateur ',') ; ValueError si illisible."""
+    z, shared, time_styles = _open(raw)
     with z:
-        if sum(i.file_size for i in z.infolist()) > MAX_UNCOMPRESSED:
-            raise ValueError("fichier Excel trop volumineux une fois décompressé")
-        try:
-            shared = [("".join(t.text or "" for t in si.iterfind(".//m:t", NS)))
-                      for si in ET.fromstring(z.read("xl/sharedStrings.xml")).iterfind("m:si", NS)]
-        except KeyError:
-            shared = []
-        except ET.ParseError as exc:
-            raise ValueError("fichier Excel illisible") from exc
-        time_styles = _time_styles(z)
         try:
             sheet = ET.fromstring(z.read(_first_sheet_path(z)))
         except (KeyError, ET.ParseError) as exc:
             raise ValueError("aucune feuille lisible dans le fichier Excel") from exc
+    return _sheet_to_csv(sheet, shared, time_styles)
+
+
+def xlsx_sheets(raw: bytes) -> list[tuple[str, str]]:
+    """Toutes les feuilles NON vides du classeur : [(nom, texte CSV)] (P1-48).
+
+    Un classeur « une feuille par période » (Q1, Q2…) ou précédé d'une feuille « Infos » perdait avant
+    tout sauf la première feuille, sans le dire. ValueError si le fichier est illisible ou sans feuille
+    lisible ; une feuille vide est ignorée.
+    """
+    z, shared, time_styles = _open(raw)
+    out, total_rows = [], 0
+    with z:
+        for name, path in _sheet_paths(z):
+            try:
+                sheet = ET.fromstring(z.read(path))
+            except (KeyError, ET.ParseError):
+                continue
+            try:
+                text = _sheet_to_csv(sheet, shared, time_styles)
+            except ValueError as exc:
+                if "vide" in str(exc):
+                    continue
+                raise
+            total_rows += text.count("\n")
+            if total_rows > MAX_ROWS:
+                raise ValueError(f"trop de lignes dans le fichier Excel (max {MAX_ROWS})")
+            out.append((name, text))
+    if not out:
+        raise ValueError("feuille Excel vide")
+    return out
+
+
+def _sheet_to_csv(sheet, shared, time_styles) -> str:
     table: list[list[tuple[str, bool]]] = []
     for row in sheet.iterfind("m:sheetData/m:row", NS):
         if len(table) >= MAX_ROWS:

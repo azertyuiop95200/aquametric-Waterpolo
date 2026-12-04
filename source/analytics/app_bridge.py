@@ -7,7 +7,7 @@ import re
 import io
 
 from analytics.events import PERIOD_S, SHOOTOUT, load_events, shootout_summary, split_shootout
-from analytics.xlsx_import import is_xlsx, xlsx_to_csv
+from analytics.xlsx_import import is_xlsx, xlsx_sheets, xlsx_to_csv
 
 COLS = ['periode', 'chrono', 'equipe', 'joueur', 'type', 'issue', 'situation', 'x', 'y', 'joueur2', 'video_s', 'note',
         'gardienne']
@@ -404,7 +404,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
         raise ValueError('Aucun fichier CSV fourni.')
     if len(files) > MAX_IMPORT_FILES:
         raise ValueError(f'Trop de fichiers (max {MAX_IMPORT_FILES}).')
-    kept, errors, seen, duplicates = [], [], set(), 0
+    kept, errors, seen, dup = [], [], set(), [0]
     slots = {}  # (periode, chrono, equipe, type) -> fichier de la 1re occurrence
     for name, raw in files:
         label = str(name or 'fichier')[:80]
@@ -412,44 +412,77 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
             errors.append(f'{label} : fichier vide ou trop volumineux (max {MAX_IMPORT_BYTES // 1_000_000} Mo).')
             continue
         try:
-            rows = _file_rows(xlsx_to_csv(raw) if is_xlsx(raw) else _decode(raw), aliases)
-        except (ValueError, csv.Error) as exc:
+            parts = workbook_parts(label, raw)
+        except ValueError as exc:
             errors.append(f'{label} : {exc}')
             continue
         file_keys = set()
-        for n, row in rows:
-            if row.pop('_chrono_ambigu', False):
-                errors.append(f"{label}, ligne {n} : chrono « {row['chrono']} » ambigu (minutes.secondes ou minutes "
-                              f"décimales ?) — écrire m:ss, ex. 7:30")
+        for label, text in parts:
+            try:
+                rows = _file_rows(text, aliases)
+            except (ValueError, csv.Error) as exc:
+                if len(parts) > 1:  # feuille annexe d'un classeur (Infos, Effectif…) : dite, pas bloquante
+                    errors.append(f'{label} : feuille ignorée — {exc}')
+                else:
+                    errors.append(f'{label} : {exc}')
                 continue
-            part_error = _apply_part_offset(row, part_offsets)
-            if part_error:
-                errors.append(f'{label}, ligne {n} : {part_error}')
-                continue
-            parsed_row, row_errors = load_events(rows_to_csv([row]), period_s=period_s or PERIOD_S, overtime_s=overtime_s)
-            if row_errors:
-                errors.append(f'{label}, ligne {n} : ' + row_errors[0].split(' : ', 1)[-1])
-                continue
-            # Clé normalisée : « 05:00 » et « 5:00 », « a » et « A » désignent le même événement.
-            key = tuple((k, v) for k, v in sorted(parsed_row[0].items()) if k not in ('note', 't'))
-            if key in seen:
-                duplicates += 1
-                continue
-            file_keys.add(key)
-            e = parsed_row[0]
-            slot = (e['periode'], e['chrono'], e['equipe'], e['type'])
-            first = slots.setdefault(slot, label)
-            if first != label and conflicts is not None:
-                conflicts.append(f"{label}, ligne {n} : même instant que {first} (P{e['periode']} "
-                                 f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}, {e['type']} {e['equipe']}) "
-                                 f"mais détails différents — à vérifier")
-            kept.append(row)
-            if len(kept) > MAX_EVENTS:
-                raise ValueError(f"Trop d'événements (max {MAX_EVENTS}).")
+            _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots,
+                        kept, dup)
         seen |= file_keys
     text = rows_to_csv(kept)
     parsed, _ = load_events(text, period_s=period_s or PERIOD_S, overtime_s=overtime_s)
-    return text, parsed, errors, duplicates
+    return text, parsed, errors, dup[0]
+
+
+def workbook_parts(label, raw):
+    """(nom, contenu) -> [(libellé, texte)] : un classeur Excel donne une entrée par feuille non vide
+    (« fichier.xlsx › Q2 » s'il y en a plusieurs), et les feuilles de totaux par joueuse en sont exclues
+    (elles sont lues à part, voir ``box_score``). Un CSV donne une seule entrée. ValueError si illisible."""
+    if not is_xlsx(raw):
+        return [(label, _decode(raw))]
+    from analytics import box_score
+    sheets = [(n, t) for n, t in xlsx_sheets(raw) if t.replace(',', '').strip()]
+    if not sheets:
+        raise ValueError('feuille Excel vide')
+    events = [(n, t) for n, t in sheets if not box_score.is_box_score(t)]
+    if not events:
+        raise ValueError('aucune feuille d\'événements (seulement des feuilles de totaux)')
+    if len(sheets) == 1:
+        return [(label, events[0][1])]
+    return [(f'{label} › {n}'[:120], t) for n, t in events]
+
+
+def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots, kept, dup):
+    """Valide et ajoute les lignes d'un fichier / d'une feuille (doublons inter-fichiers ignorés)."""
+    for n, row in rows:
+        if row.pop('_chrono_ambigu', False):
+            errors.append(f"{label}, ligne {n} : chrono « {row['chrono']} » ambigu (minutes.secondes ou minutes "
+                          f"décimales ?) — écrire m:ss, ex. 7:30")
+            continue
+        part_error = _apply_part_offset(row, part_offsets)
+        if part_error:
+            errors.append(f'{label}, ligne {n} : {part_error}')
+            continue
+        parsed_row, row_errors = load_events(rows_to_csv([row]), period_s=period_s or PERIOD_S, overtime_s=overtime_s)
+        if row_errors:
+            errors.append(f'{label}, ligne {n} : ' + row_errors[0].split(' : ', 1)[-1])
+            continue
+        # Clé normalisée : « 05:00 » et « 5:00 », « a » et « A » désignent le même événement.
+        key = tuple((k, v) for k, v in sorted(parsed_row[0].items()) if k not in ('note', 't'))
+        if key in seen:
+            dup[0] += 1
+            continue
+        file_keys.add(key)
+        e = parsed_row[0]
+        slot = (e['periode'], e['chrono'], e['equipe'], e['type'])
+        first = slots.setdefault(slot, label)
+        if first != label and conflicts is not None:
+            conflicts.append(f"{label}, ligne {n} : même instant que {first} (P{e['periode']} "
+                             f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}, {e['type']} {e['equipe']}) "
+                             f"mais détails différents — à vérifier")
+        kept.append(row)
+        if len(kept) > MAX_EVENTS:
+            raise ValueError(f"Trop d'événements (max {MAX_EVENTS}).")
 
 
 def coding_summary(csv_text, names=None, period_s=None, overtime_s=None):
