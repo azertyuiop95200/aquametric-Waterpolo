@@ -3,6 +3,7 @@
 Pur Python (aucun import FastAPI/SQLAlchemy) pour rester testable isolément.
 """
 import csv
+import re
 import io
 
 from analytics.events import PERIOD_S, SHOOTOUT, load_events, shootout_summary, split_shootout
@@ -192,6 +193,29 @@ SHOOTOUT_PERIODS = {'tab', 'shootout', 'so', 'tirs_au_but', 'pso', 'penalty_shoo
 SHOOTOUT_PERIOD_NUMBER = '9'
 
 
+_PERIOD_PREFIX = re.compile(r'^(?:q|p|qt|per|period|periode|quarter|quart|quart_temps|periodo)[_\-. ]*(\d{1,2})$')
+_PERIOD_ORDINAL = re.compile(r'^(\d{1,2})[_ ]*(?:st|nd|rd|th|e|er|re|eme|ere|o|a)?(?:[_ ]*(?:q|qt|quarter|period|periode|quart|quart_temps))?$')
+_OVERTIME = re.compile(r'^(?:ot|prol|prolongation|prolongations|overtime|extra_time|et)[_\-. ]*(\d)?$')
+
+
+def _period_label(value):
+    """Libellés de période d'autres outils -> numéro : « Q1 », « P2 », « 3rd », « 4e », « OT » / « Prol. 2 » (5, 6).
+
+    Seules des écritures sans ambiguïté sont traduites ; toute autre valeur est conservée et la validation la rejette
+    (ligne listée). La séance de tirs au but est traitée à part (SHOOTOUT_PERIODS)."""
+    raw = (value or '').strip()
+    key = _norm_name(raw).replace(' ', '_').rstrip('.')
+    if not key or key.isdigit():
+        return raw
+    m = _PERIOD_PREFIX.match(key) or _PERIOD_ORDINAL.match(key)
+    if m:
+        return str(int(m.group(1)))
+    m = _OVERTIME.match(key)
+    if m:
+        return str(4 + int(m.group(1) or 1))
+    return raw
+
+
 def _vocab(value, synonyms):
     key = _norm_name(value).replace(' ', '_')
     return synonyms.get(key, key)
@@ -304,6 +328,7 @@ def _file_rows(text, aliases=None):
         clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)
         clean['situation'] = _vocab(clean['situation'], SITUATION_SYNONYMS)
+        clean['periode'] = _period_label(clean['periode'])
         if _norm_name(clean['periode']).replace(' ', '_') in SHOOTOUT_PERIODS:
             clean['periode'], clean['situation'] = SHOOTOUT_PERIOD_NUMBER, SHOOTOUT
             clean['chrono'] = clean['chrono'] or '0:00'  # pas de chrono pendant la séance

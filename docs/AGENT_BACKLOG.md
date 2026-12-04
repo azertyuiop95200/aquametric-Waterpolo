@@ -480,6 +480,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `07_statistiques/` (`stats_export.periods_csv`, `match_stats_routes.py`, `test_analytics_periods_csv.py`, assertions
   ajoutées dans `test_match_stats.py` et `test_agent_import_pipeline.py`).
 
+- [x] **P2-46** Import : libellés de période d'autres outils traduits (`app_bridge._period_label`) — « Q1 », « P2 »,
+  « Period 4 », « 3rd », « 4e », « 1er » → numéro ; « OT » / « Prolongation » / « Prol. 2 » → 5, 6. Avant : ligne
+  rejetée (« periode » non entière). « 1re/2e mi-temps » volontairement NON traduit (une mi-temps ≠ une période) :
+  rejet listé. `test_analytics_import_headers.py`.
+
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection

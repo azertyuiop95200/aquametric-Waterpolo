@@ -24,3 +24,12 @@ def test_native_column_wins_over_synonym():
     _, parsed, errors, _ = merge_csv_files([("x.csv", text)])
     # « action » n'écrase pas la colonne « type » déjà présente ; issue vide = tir sans issue -> rejet listé
     assert not parsed and errors
+
+
+def test_period_labels_from_other_tools_are_translated():
+    # P2-46 : « Q1 », « P2 », « 3rd », « 4e », « OT » -> 1, 2, 3, 4, 5 ; libellé ambigu (mi-temps) rejeté, pas deviné.
+    text = ("Quarter,Clock,Team,Action,Result\nQ1,7:00,A,shot,goal\nP2,6:00,B,shot,goal\n3rd,5:00,A,shot,saved\n"
+            "4e,4:00,B,shot,goal\nOT,2:00,A,shot,goal\n2e mi-temps,1:00,A,shot,goal\n")
+    _, parsed, errors, _ = merge_csv_files([("x.csv", text)])
+    assert sorted(e['periode'] for e in parsed) == [1, 2, 3, 4, 5]
+    assert len(errors) == 1 and 'ligne 7' in errors[0]
