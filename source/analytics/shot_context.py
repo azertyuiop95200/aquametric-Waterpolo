@@ -1,7 +1,8 @@
 """Contexte spatial des tirs : position des joueuses à l'instant du tir, options alternatives
 (partenaires plus proches du but et libres), vue 3D isométrique.
 
-Nécessite des tirs codés avec `video_s` et un suivi vidéo calibré (positions en mètres).
+Nécessite des tirs codés avec `video_s` ET une position (x, y) — un tir non localisé est ignoré, la tireuse
+n'étant pas identifiable parmi des pistes anonymes — et un suivi vidéo calibré (positions en mètres).
 Les options sont des pistes de relecture pour le staff, pas un jugement automatique du choix.
 """
 from math import hypot
@@ -39,13 +40,14 @@ def snapshots(events, frames, pool, attack, limit=8):
         opps = [p for p in fr['players'] if p['team'] != e['equipe']]
         if not mates:
             continue
-        if e['x'] is not None:
-            cands = [_to_pool(e['x'], e['y'], goal, pool), _to_pool(e['x'], pool.width - e['y'], goal, pool)]
-            shooter = min(mates, key=lambda p: min(hypot(p['x'] - c[0], p['y'] - c[1]) for c in cands))
-        else:
-            shooter = min(mates, key=lambda p: pool.depth_from_goal(p['x'], goal))
+        if e['x'] is None or e['y'] is None:
+            # P1-91 : tir non localisé au codage — la tireuse n'est pas identifiable parmi des pistes anonymes ;
+            # prendre la joueuse la plus avancée serait une supposition affichée comme une mesure.
+            continue
+        cands = [_to_pool(e['x'], e['y'], goal, pool), _to_pool(e['x'], pool.width - e['y'], goal, pool)]
+        shooter = min(mates, key=lambda p: min(hypot(p['x'] - c[0], p['y'] - c[1]) for c in cands))
         d0 = pool.distance_to_goal(shooter['x'], shooter['y'], goal)
-        if e['x'] is not None and abs(d0 - pool.distance_to_goal(e['x'], e['y'], 'gauche')) > 4.0:
+        if abs(d0 - pool.distance_to_goal(e['x'], e['y'], 'gauche')) > 4.0:
             continue                         # suivi et codage incohérents à cet instant : on n'affiche pas
 
         def space(p):

@@ -229,6 +229,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   explicitement qu'un tir adverse entre le temps mort et le tir soit ignoré. **Décision humaine** : ce test reflète-t-il
   l'intention (l'équipe qui demande le temps mort a le ballon ; un tir adverse ensuite = perte) ? L'agent ne modifie pas ce test.
 
+- [x] **P1-91** (passage 36) « Moment du tir en 3D » : un tir codé avec instant vidéo mais SANS position était replacé
+  sur la joueuse suivie la plus avancée (supposition affichée comme mesure : « Tir à X m, tireuse libre de Y m »).
+  Désormais ignoré (pistes anonymes : tireuse non identifiable) ; texte de section précisant la règle.
+  `tests/test_analytics_shot_context.py`.
+
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
 - [x] **P1-2** (sécurité OK : les 3 fonctions vérifient extension, content-type, taille, fichier vide ; la
