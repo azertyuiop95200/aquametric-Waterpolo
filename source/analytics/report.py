@@ -272,12 +272,18 @@ def goalkeepers_table(S):
     if not gks:
         return ('<p class="sub" id="gardiennes">Arrêts par gardienne non mesurés : renseigner la colonne « gardienne » '
                 '(bonnet de la gardienne adverse) sur les tirs cadrés.</p>')
+    gsit = S.get('gardiennes_situation') or {}
+
+    def gk_sits(k):
+        v = gsit.get(k) or {}
+        return ' · '.join(f'{E(SITUATION_LABEL.get(sit, sit))} {v[sit]["arrets"]}/{v[sit]["cadres"]}'
+                          for sit in SITUATIONS if sit in v) or '–'
     rows = ''.join(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
                    f'<td>{c.get("gk_arrets", 0)}</td><td>{c.get("gk_buts", 0)}</td><td>{c["gk_cadres"]}</td>'
-                   f'<td>{p0(100 * c.get("gk_arrets", 0) / c["gk_cadres"])}</td></tr>'
+                   f'<td>{p0(100 * c.get("gk_arrets", 0) / c["gk_cadres"])}</td><td>{gk_sits((t, j))}</td></tr>'
                    for (t, j), c in sorted(gks, key=lambda kv: kv[0]))
     return ('<h3 id="gardiennes">Par gardienne</h3><table><thead><tr><th>Gardienne</th><th>Arrêts</th><th>Buts encaissés</th>'
-            f'<th>Tirs cadrés subis</th><th>% arrêts</th></tr></thead><tbody>{rows}</tbody></table>'
+            f'<th>Tirs cadrés subis</th><th>% arrêts</th><th>Arrêts / cadrés par situation</th></tr></thead><tbody>{rows}</tbody></table>'
             '<p class="sub">Seuls les tirs où la gardienne est codée sont comptés (le total équipe ci-dessus reste la référence).</p>')
 
 

@@ -391,6 +391,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (`advanced._powerplay`, `per_period`).
 - [x] **P2-38** Rapport statistique : « Tirs localisés par joueuse et par zone » (`events.shots_by_player_zone`,
   `report.player_zones_table`, `#tirsJoueuseZone` dans `#joueuses`) — tir sans coordonnées ou sans tireuse non classé.
+- [x] **P2-39** Tableau « Par gardienne » : colonne « Arrêts / cadrés par situation » (`S['gardiennes_situation']`) ;
+  seuls les tirs cadrés où la gardienne est codée.
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
@@ -664,14 +666,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `POST /matches` de `priority_analysis_routes` après preuve que `install_security` passe toujours avant).
 
 ### 2026-12-04 ~04:40–05:10 UTC (passage 17)
-- Faits : P2-35 (tirs par joueuse et par situation, rapport + export CSV), P1-32 (sprint « perdu » rejeté au lieu d'être
+- Faits : P2-38 (tirs localisés par joueuse et par zone), P2-39 (gardiennes : arrêts par situation),
+  P2-35 (tirs par joueuse et par situation, rapport + export CSV), P1-32 (sprint « perdu » rejeté au lieu d'être
   compté gagné), P2-36 (moment du tir dans la possession + constat « Points clés »), P1-33 (cohérence : tir après une
   possession adverse codée), P2-37 (supériorité par période).
 - Tests : tests purs locaux 120 OK (+ `test_analytics_player_situations.py`, `test_analytics_shot_timing.py`) ; CI v12-ci
   verte sur chaque branche avant avance rapide de main.
 - Constat outillage : la suppression des branches `agent/*` est refusée par le proxy (git push --delete et API) — les
   branches restent sur le dépôt, sans effet sur main.
-- Lacunes découvertes : aucune bloquante. Pistes P2 restantes : tirs par joueuse par zone (x/y), exclusions par joueuse
-  par période, efficacité des gardiennes par situation.
+- Lacunes découvertes : aucune bloquante. Piste P2 restante : exclusions par joueuse et par période.
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-14 (b–d)/P0-10 (e) sur vraies vidéos 1080p, pistes P2 ci-dessus, P3.

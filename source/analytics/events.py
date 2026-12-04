@@ -288,6 +288,10 @@ def compute(events, pool=None, team_names=None):
             gk['gk_cadres'] += 1
             gk['gk_arrets'] += e['issue'] == 'arret'
             gk['gk_buts'] += e['issue'] == 'but'
+            gs = S.setdefault('gardiennes_situation', {}).setdefault((other(e['equipe']), e['gardienne']), {})
+            cs = gs.setdefault(e['situation'], dict(cadres=0, arrets=0))
+            cs['cadres'] += 1
+            cs['arrets'] += e['issue'] == 'arret'
     minutes, plusminus, lineups_ok = playing_time(events)
     for k, m in minutes.items():
         P[k]['_sec'] = m
