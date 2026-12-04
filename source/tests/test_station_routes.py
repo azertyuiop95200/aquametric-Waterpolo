@@ -96,3 +96,23 @@ def test_station_send_is_local_only():
     client = _client()
     assert client.post("/matches/1/station/send").status_code == 404
     assert 'id="stationTokens"' in client.get("/station").text and 'id="stationSend"' not in client.get("/station").text
+
+
+def test_station_import_carries_period_and_pool_settings():
+    """Match local de jeunes (4 x 7 min, chrono 6:45) sur un terrain de 25 m : réglages repris en ligne, pas recalculés
+    sur 4 x 8 min / 30 m."""
+    online = _client()
+    token = _token(online)
+    anon = TestClient(app)
+    auth = {"Authorization": f"Bearer {token}"}
+    csv = "periode,chrono,equipe,joueur,type,issue,situation\n1,6:45,A,4,tir,but,jeu_place\n"
+    payload = _payload(category="Men", coding={"csv": csv, "team_a": "Nice", "team_b": "Lille", "category": "hommes"},
+                       period_s=420, overtime_s=180, pool_length=25)
+    r = anon.post("/api/station/import", json=payload, headers=auth)
+    assert r.status_code == 200, r.text
+    got = online.get(f"/api/matches/{r.json()['match_id']}/codage").json()
+    assert got["duree_periode"] == 7 and got["duree_prolongation"] == 3 and got["longueur_terrain"] == 25.0
+    report = online.get(f"/matches/{r.json()['match_id']}/statistiques").text
+    assert "Périodes de 7:00" in report and "Terrain de 25 × 20 m (longueur réglée pour ce match)" in report
+    assert anon.post("/api/station/import", json=dict(payload, pool_length=50), headers=auth).status_code == 400
+    assert anon.post("/api/station/import", json=dict(payload, period_s=5000), headers=auth).status_code == 400

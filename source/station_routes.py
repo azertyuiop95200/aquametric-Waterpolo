@@ -177,11 +177,22 @@ def validate_payload(payload: dict) -> dict:
     out = {"station_key": key, "opponent": opponent[:160], "team_name": str(payload.get("team_name") or "")[:160],
            "category": str(payload.get("category") or "")[:40], "competition": str(payload.get("competition") or "")[:160],
            "match_date": str(payload.get("match_date") or "")[:32], "video_url": str(payload.get("video_url") or "")[:500]}
+    # Réglages du match local (facultatifs ; absents = réglages du match en ligne inchangés) : sans eux, un match
+    # de jeunes (4 x 7) ou un bassin de 25 m pour des hommes serait recalculé faux en ligne.
+    from analytics import events as ev
+    from analytics.pool import parse_pool_length
+    period_s = ev.parse_period_length(payload.get("period_s")) if payload.get("period_s") not in (None, "") else None
+    overtime_s = (ev.parse_period_length(payload.get("overtime_s"))
+                  if payload.get("overtime_s") not in (None, "", 0) else None)
+    if period_s:
+        out["settings"] = {"duree_periode": str(period_s), "duree_prolongation": str(overtime_s or "")}
+    if "pool_length" in payload:
+        length = parse_pool_length(payload.get("pool_length"))
+        out.setdefault("settings", {})["longueur_terrain"] = "" if length is None else str(length)
     coding = payload.get("coding") or None
     if coding:
-        from analytics import events as ev
         text = str(coding.get("csv") or "")
-        rows, errors = ev.load_events(text)
+        rows, errors = ev.load_events(text, period_s=period_s or ev.PERIOD_S, overtime_s=overtime_s)
         if text.strip() and not rows:
             raise ValueError("Codage illisible : " + "; ".join(errors[:3]))
         out["coding"] = {"csv": text, "events": len(rows), "team_a": str(coding.get("team_a") or "")[:80],
@@ -218,7 +229,7 @@ async def station_import(request: Request, db: Session = Depends(get_db)):
     except (ValueError, TypeError, AttributeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     from match_stats_models import MatchStatCoding, MatchTracking
-    from match_stats_routes import _box_score, _coding, _save_box_score
+    from match_stats_routes import _box_score, _coding, _save_box_score, _save_period_settings, _save_pool_length
     from premium_ingest_routes import _resolve_team
     link = db.scalar(select(StationMatchLink).where(StationMatchLink.owner_id == user.id,
                                                     StationMatchLink.station_key == data["station_key"]))
@@ -237,6 +248,9 @@ async def station_import(request: Request, db: Session = Depends(get_db)):
             db.add(link)
     link.updated_at = datetime.now(timezone.utc)
     now = datetime.now(timezone.utc)
+    if "settings" in data:
+        _save_period_settings(db, match, user.id, data["settings"])
+        _save_pool_length(db, match, user.id, data["settings"])
     if "coding" in data:
         coding = _coding(db, match.id) or MatchStatCoding(match_id=match.id, owner_id=user.id)
         db.add(coding)
@@ -298,6 +312,15 @@ def build_payload(db: Session, match: Match) -> dict:
                "team_name": getattr(match.team, "name", "") or "", "opponent": match.opponent,
                "category": getattr(match.team, "category", "") or "", "competition": match.competition or "",
                "match_date": match.match_date or "", "video_url": match.video_url or ""}
+    from match_stats_models import MatchStatSettings
+    from match_stats_routes import pool_length
+    local_settings = db.scalar(select(MatchStatSettings).where(MatchStatSettings.match_id == match.id))
+    if local_settings and local_settings.period_s:
+        payload["period_s"] = int(local_settings.period_s)
+        payload["overtime_s"] = int(local_settings.overtime_s or 0)
+    length = pool_length(db, match.id)
+    if length:
+        payload["pool_length"] = length
     if coding and coding.event_count:
         payload["coding"] = {"csv": coding.csv_text, "team_a": coding.team_a, "team_b": coding.team_b,
                              "category": coding.category}
@@ -307,6 +330,8 @@ def build_payload(db: Session, match: Match) -> dict:
     if tracking:
         payload["tracking"] = {k: tracking[k] for k in ("frames", "tracks", "quality", "attack") if k in tracking}
         payload["tracking"]["mi_temps_s"] = tracking.get("mi_temps_s")
+        if tracking.get("longueur_m"):
+            payload["tracking"]["longueur_m"] = tracking["longueur_m"]
     return payload
 
 
