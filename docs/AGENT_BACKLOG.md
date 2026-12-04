@@ -343,6 +343,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   s'il existe) dans la chronologie unifiée et la section `#actionsAuto` ; non précisé = nom d'origine suivi de
   « (nom Tracking 3D) ». Le CSV d'export garde les noms bruts de l'analyse.
 
+- [x] **P2-29** Analyse Tracking 3D / Gemini lancée DEPUIS un match : `/tracking-3d?match_id=` (match du compte, 404 sinon)
+  reprend le lien YouTube du match (mode YouTube coché si Gemini est prêt) et les noms des équipes ; `POST /tracking-3d/new`
+  (`match_id`, vérifié avant toute création ; > 1 fichier = 400) → `tracking3d_routes._link_job_to_match` : rattachement
+  remplacé, décalage vide (jamais deviné), `team_a_is` seulement si le nom saisi est exactement celui d'une équipe du match.
+  `/suivi#tactique` : lien « Lancer une analyse… » + analyse rattachée en cours signalée (`#tactiqueEnCours`) et conservée
+  au réenregistrement (`tracking_routes._pending_linked_job`) ; page résultat étape 3 (`#trackingFromMatch`) ; page de la
+  tâche : lien retour (`#t3dLinkedMatch`).
+- [x] **P2-30** Page de codage : « Candidats à vérifier » (`#reviewCandidates`, `services/unified_timeline.review_candidates`,
+  `match_stats_routes._review_candidates`) — candidats auto, actions IA vidéo et actions Tracking 3D/Gemini rattachées AYANT un
+  instant sur la vidéo du match ; « Revoir » = vidéo 3 s avant + équipe/bonnet présélectionnés seulement s'ils sont sûrs ;
+  rien n'est ajouté au codage automatiquement (la personne code ce qu'elle confirme à l'image).
+- [x] **P2-31** Page d'une tâche Tracking 3D : rattachement à un match du compte (`#t3dLinkMatch`,
+  `POST /tracking-3d/jobs/{id}/match`, même tâche en cours), match d'un autre compte = 404.
+
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection
@@ -591,3 +605,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~96 % · YouTube ~95 %.
 - Prochaines priorités : P1-31 (attente décision humaine), proposer le rattachement depuis la page Tracking 3D (choisir
   le match à la création de la tâche), P0-14 (b–d) nécessitent des vidéos réelles 1080p (hors portée de la session cloud), puis P3.
+
+### 2026-12-04 ~02:40–03:15 UTC (passage 15)
+- Faits : P2-29 (analyse Tracking 3D / Gemini lancée depuis un match, rattachée automatiquement), P2-30 (candidats vidéo/IA
+  placés listés dans la page de codage pour être revus et codés à la main), P2-31 (rattachement depuis la page de la tâche).
+- Tests : tests purs locaux OK (+ `test_analytics_review_candidates.py`) ; tests de route ajoutés dans
+  `test_tactics_link_routes.py` ; CI v12-ci verte sur chaque branche avant avance rapide de main.
+- Lacunes découvertes : logiciel local, plusieurs fichiers + match du site (`match_id`) refusé (400) — un match local
+  multi-fichiers crée sa propre analyse (`local_start_routes.launch_match`), pas de rattachement à un match du site.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~96 % · YouTube ~96 % (lien YouTube du match → Gemini en un clic,
+  candidats revus pendant le codage sur le lecteur YouTube).
+- Prochaines priorités : P1-31 (décision humaine), rattachement d'une analyse locale multi-fichiers à un match du site, P3.
