@@ -60,7 +60,12 @@ Gemini) : ses observations tactiques (systèmes défensifs, situations d'attaque
 rapport statistique et l'export — mesures automatiques et <b>candidats à vérifier</b>, jamais comptés dans les statistiques codées.</p>
 {% if tactics_jobs %}<div class="row"><select name="job_id" aria-label="Analyse Tracking 3D"><option value="">— aucune —</option>
 {% for j in tactics_jobs %}<option value="{{ j.id }}"{% if j.id == tactics_job_id %} selected{% endif %}>{{ j.title or j.video_name or ('Tâche ' ~ j.id) }} ({{ j.created_at.strftime('%d/%m/%Y') if j.created_at else '' }})</option>{% endfor %}
-</select><button type="submit">Enregistrer</button></div>
+</select>
+<label>Décalage (s) <input name="offset_s" inputmode="decimal" style="width:7em" value="{{ '' if tactics_offset is none else tactics_offset }}" placeholder="vide" aria-describedby="tactiqueDecalage"></label>
+<button type="submit">Enregistrer</button></div>
+<p class="sub" id="tactiqueDecalage">Décalage = instant dans la vidéo du match − instant dans l'analyse Tracking 3D (temps YouTube s'il est connu).
+Vide : les actions se placent seules dans la chronologie du match uniquement si l'analyse lit la même vidéo YouTube que le
+match ; sinon elles restent listées sans instant du match (jamais deviné). Exemple : 0 si l'analyse porte sur le même fichier vidéo.</p>
 {% else %}<p>Aucune analyse Tracking 3D terminée (analyse tactique ou actions détectées) dans votre compte.</p>{% endif %}
 </form>
 </div>

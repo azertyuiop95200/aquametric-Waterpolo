@@ -25,13 +25,15 @@ def _second(value):
 
 
 def unified_timeline(coded=None, verified=None, candidates=None, video_actions=None, names=None,
-                     max_rows: int = MAX_ROWS) -> dict:
+                     max_rows: int = MAX_ROWS, auto_actions=None) -> dict:
     """Assemble les quatre sources en une chronologie triée par instant vidéo.
 
     - coded : lignes de `coding_summary()['timeline']` (periode, chrono, equipe, joueur, type, issue, situation, video_s)
     - verified : `snapshot['verified_events']` (second, event_type, player, perspective, source)
     - candidates : `snapshot['automatic']['candidates']` (second, event_type, confidence_label, summary)
     - video_actions : `snapshot['video_actions']['events']` (second, label, side, identity, confidence, counted, clip_url)
+    - auto_actions : actions de l'analyse Tracking 3D / Gemini rattachée, déjà alignées
+      (`services.tactics_link.timeline_rows` : second|None, action, team, who, detail) — candidates
     """
     names = names or {}
     side_names = {"for": "Équipe", "against": "Adversaire", "unknown": "Équipe non déterminée"}
@@ -61,6 +63,10 @@ def unified_timeline(coded=None, verified=None, candidates=None, video_actions=N
                          action=a.get("label") or a.get("event_type") or "",
                          team=side_names.get(a.get("side"), ""), who=a.get("identity") or "",
                          detail=conf_text, match_time="", url=a.get("clip_url") or ""))
+    for a in auto_actions or []:
+        rows.append(dict(second=_second(a.get("second")), source=SOURCE_CANDIDATE, action=a.get("action") or "",
+                         team=a.get("team") or "", who=a.get("who") or "", detail=a.get("detail") or "",
+                         match_time="", url=""))
     timed = sorted((r for r in rows if r["second"] is not None), key=lambda r: r["second"])
     untimed = [r for r in rows if r["second"] is None]
     ordered = timed + untimed

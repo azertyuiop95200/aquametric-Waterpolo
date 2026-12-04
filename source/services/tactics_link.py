@@ -120,3 +120,63 @@ def actions_html(events: list[dict], *, job_url: str) -> str:
             f'<table><thead><tr><th>Instant</th><th style="text-align:left">Action</th><th style="text-align:left">Équipe</th>'
             f'<th>Joueuse / bonnet</th><th>Source</th><th>Confiance</th></tr></thead><tbody>{rows}</tbody></table>{more}'
             f'<p><a href="{escape(job_url)}#fusion">Revoir et corriger dans l\'analyse Tracking 3D</a></p></section>')
+
+
+# --------------------------------------------------------------------------- chronologie du match (P2-27)
+
+MAX_OFFSET_S = 4 * 3600
+
+
+def parse_offset(raw) -> float | None:
+    """Décalage saisi (secondes, virgule acceptée) ; '' = None ; ValueError si illisible ou hors ±4 h."""
+    text = str(raw or "").strip().replace(",", ".")
+    if not text:
+        return None
+    value = float(text)  # ValueError si illisible
+    if value != value or abs(value) > MAX_OFFSET_S:
+        raise ValueError("décalage hors limites")
+    return round(value, 2)
+
+
+def timeline_alignment(*, offset_s=None, match_youtube_id: str = "", job_youtube_id: str = "") -> dict:
+    """Comment placer les actions de la tâche sur la vidéo du match.
+
+    - décalage saisi : instant match = instant de la tâche (temps YouTube s'il est connu, sinon temps du fichier) + décalage ;
+    - sinon, même vidéo YouTube (identifiants égaux et non vides) : instant match = temps YouTube de l'action ;
+    - sinon : non aligné (jamais deviné) — les actions restent listées sans instant du match.
+    """
+    if isinstance(offset_s, (int, float)):
+        return {"mode": "offset", "offset_s": float(offset_s),
+                "label": f"décalage saisi ({float(offset_s):+.1f} s)"}
+    if match_youtube_id and match_youtube_id == job_youtube_id:
+        return {"mode": "same_youtube", "offset_s": 0.0, "label": "même vidéo YouTube que le match"}
+    return {"mode": "none", "offset_s": None,
+            "label": "non aligné : saisir le décalage dans Suivi vidéo › Analyse Tracking 3D"}
+
+
+def timeline_rows(events: list[dict] | None, alignment: dict) -> list[dict]:
+    """Actions détectées → lignes « auto_actions » de ``unified_timeline`` (candidates, jamais comptées).
+
+    ``second`` = instant dans la vidéo du match, ou None quand l'alignement est inconnu (l'instant propre à la tâche
+    est alors écrit dans le détail)."""
+    rows = []
+    mode = alignment.get("mode")
+    for e in events or []:
+        t_yt, t_file = e.get("t_youtube"), e.get("t_fichier")
+        ref = t_yt if isinstance(t_yt, (int, float)) else t_file if isinstance(t_file, (int, float)) else None
+        second = None
+        if mode == "offset" and ref is not None:
+            second = ref + float(alignment["offset_s"])
+        elif mode == "same_youtube" and isinstance(t_yt, (int, float)):
+            second = float(t_yt)
+        if second is not None and second < 0:
+            second = None  # avant le début de la vidéo du match : décalage incohérent pour cette action
+        detail = [SOURCE_LABELS.get(e.get("source"), str(e.get("source") or "")) or "Tracking 3D",
+                  f"confiance {_confidence(e.get('confiance'))}"]
+        if second is None and ref is not None:
+            detail.append(f"instant dans l'analyse Tracking 3D {_clock(ref)} — {alignment.get('label', 'non aligné')}")
+        rows.append({"second": second, "action": str(e.get("type") or ""),
+                     "team": str(e.get("equipe") or "") + (" (nom Tracking 3D)" if e.get("equipe") else ""),
+                     "who": str(e.get("acteur") or e.get("bonnet_gemini") or ""),
+                     "detail": " · ".join(x for x in detail if x)})
+    return rows

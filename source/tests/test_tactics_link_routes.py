@@ -112,3 +112,44 @@ def test_link_youtube_gemini_job_shows_detected_actions_as_candidates(tmp_path, 
         names = z.namelist()
         assert any(n.endswith("/09_tactique/actions_detectees.csv") for n in names)
         assert not any(n.endswith("/09_tactique/tactique.json") for n in names)
+
+
+def test_linked_actions_placed_on_match_timeline_only_when_aligned(tmp_path, monkeypatch):
+    import tracking3d_routes as t3d
+    client = _client()
+    match_id = _match(client)
+    with SessionLocal() as db:
+        owner = db.get(Match, match_id).owner_id
+    monkeypatch.setattr(t3d, "UPLOAD_ROOT", tmp_path / "t3d")
+    actions = [{"second": 75.0, "event_type": "goal", "side": "left", "cap_number": "7", "segment_index": 0,
+                "confidence": 0.9}]
+
+    def make_job(url):
+        with SessionLocal() as db:
+            job = t3d.Tracking3DJob(owner_id=owner, token=uuid.uuid4().hex[:20], title="Lien", mode="youtube",
+                                    status="done", youtube_url=url)
+            db.add(job)
+            db.commit()
+            db.add(t3d.Tracking3DGeminiRun(job_id=job.id, status="complete", segments_json=json.dumps(
+                [{"status": "complete", "start": 0, "result": {"actions": actions}}])))
+            db.commit()
+            return job.id
+
+    same = make_job("https://youtu.be/dQw4w9WgXcQ")
+    other = make_job("https://www.youtube.com/watch?v=aaaaaaaaaaa")
+    # même vidéo YouTube que le match : placée à 01:15 dans la chronologie unifiée, comme candidat
+    client.post(f"/matches/{match_id}/tactique/lier", data={"job_id": str(same)})
+    page = client.get(f"/matches/{match_id}/analysis/result").text
+    assert 'id="unifiedTimeline"' in page and "01:15" in page and "candidat à vérifier" in page
+    # autre vidéo, sans décalage : listée sans instant du match, jamais devinée
+    client.post(f"/matches/{match_id}/tactique/lier", data={"job_id": str(other)})
+    page = client.get(f"/matches/{match_id}/analysis/result").text
+    assert "non aligné" in page and "01:15" not in page
+    # décalage invalide refusé, rattachement inchangé
+    assert client.post(f"/matches/{match_id}/tactique/lier",
+                       data={"job_id": str(same), "offset_s": "abc"}).status_code == 400
+    # décalage saisi : 75 s + 30 s = 01:45, valeur réaffichée dans /suivi
+    client.post(f"/matches/{match_id}/tactique/lier", data={"job_id": str(other), "offset_s": "30"})
+    page = client.get(f"/matches/{match_id}/analysis/result").text
+    assert "01:45" in page and "non aligné" not in page
+    assert 'name="offset_s"' in client.get(f"/matches/{match_id}/suivi").text

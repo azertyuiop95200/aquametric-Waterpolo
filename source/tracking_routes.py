@@ -97,6 +97,7 @@ def tracking_page(match_id: int, request: Request, db: Session = Depends(get_db)
         "info": _video_info(video) if video else {}, "pool": pool,
         "tracking": row, "calibration": calibration, "app_name": "AquaMetric",
         "tactics_jobs": _done_tactics_jobs(db, user.id), "tactics_job_id": link.job_id if link else None,
+        "tactics_offset": link.offset_s if link else None,
     })
 
 
@@ -327,7 +328,26 @@ def load_tracking(db: Session, match: Match, coded_csv: str = "") -> dict | None
 # --------------------------------------------------------------------------- analyse tactique Tracking 3D (P2-25)
 
 
+_TACTICS_OFFSET_READY = False
+
+
+def _ensure_tactics_offset_column(db: Session) -> None:
+    """Ajoute ``match_tactics_links.offset_s`` aux bases créées avant P2-27 (create_all n'ajoute pas de colonne)."""
+    global _TACTICS_OFFSET_READY
+    if _TACTICS_OFFSET_READY:
+        return
+    from sqlalchemy import inspect, text
+    bind = db.get_bind()
+    insp = inspect(bind)
+    if insp.has_table("match_tactics_links") and \
+            "offset_s" not in {c["name"] for c in insp.get_columns("match_tactics_links")}:
+        with bind.begin() as conn:
+            conn.execute(text("ALTER TABLE match_tactics_links ADD COLUMN offset_s FLOAT"))
+    _TACTICS_OFFSET_READY = True
+
+
 def _tactics_link(db: Session, match_id: int) -> MatchTacticsLink | None:
+    _ensure_tactics_offset_column(db)
     return db.scalar(select(MatchTacticsLink).where(MatchTacticsLink.match_id == match_id))
 
 
@@ -393,16 +413,27 @@ def linked_tactics(db: Session, match: Match) -> dict | None:
         return None
     html_path = folder / "rapport_tactique.html"
     has_html = summary is not None and html_path.exists()
+    from services.tactics_link import timeline_alignment
+    from services.video import youtube_video_id
+    alignment = timeline_alignment(offset_s=link.offset_s, match_youtube_id=youtube_video_id(match.video_url or ""),
+                                   job_youtube_id=youtube_video_id(getattr(job, "youtube_url", "") or ""))
     return {"job_id": job.id, "title": job.title or job.video_name or f"tâche {job.id}", "summary": summary,
+            "alignment": alignment, "offset_s": link.offset_s,
             "actions": actions, "json_path": folder / "tactique.json" if summary is not None else None,
             "html_path": html_path if has_html else None, "job_url": f"/tracking-3d/jobs/{job.id}",
             "report_url": f"/tracking-3d/jobs/{job.id}/files/rapport_tactique.html" if has_html else None}
 
 
 @router.post("/matches/{match_id}/tactique/lier")
-def tactics_link(match_id: int, request: Request, job_id: str = Form(""), db: Session = Depends(get_db)):
+def tactics_link(match_id: int, request: Request, job_id: str = Form(""), offset_s: str = Form(""),
+                 db: Session = Depends(get_db)):
     user, match = _owned(match_id, request, db)
     link = _tactics_link(db, match.id)
+    from services.tactics_link import parse_offset
+    try:
+        offset = parse_offset(offset_s)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Décalage invalide : nombre de secondes entre -14400 et 14400.")
     if not job_id.strip():
         if link:
             db.delete(link)
@@ -417,6 +448,6 @@ def tactics_link(match_id: int, request: Request, job_id: str = Form(""), db: Se
     if link is None:
         link = MatchTacticsLink(match_id=match.id, owner_id=user.id, job_id=wanted)
         db.add(link)
-    link.job_id, link.updated_at = wanted, datetime.now(timezone.utc)
+    link.job_id, link.offset_s, link.updated_at = wanted, offset, datetime.now(timezone.utc)
     db.commit()
     return RedirectResponse(f"/matches/{match.id}/statistiques#tactique", status_code=303)

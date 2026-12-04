@@ -138,11 +138,29 @@ def _box_score_summary(db, match) -> dict | None:
     return {"players": len(rows), "goals": {T: totals[T].get("buts") for T in ("A", "B")}}
 
 
-def _unified_timeline(snapshot: dict, stats_summary: dict | None) -> dict:
+def _linked_auto_actions(db: Session | None, match) -> list[dict]:
+    """Actions de l'analyse Tracking 3D / Gemini rattachée, alignées sur la vidéo du match (P2-27) ; [] sinon."""
+    if db is None or match is None:
+        return []
+    try:
+        from tracking_routes import linked_tactics
+        from services.tactics_link import timeline_rows
+        linked = linked_tactics(db, match)
+        if not linked or not linked.get("actions"):
+            return []
+        return timeline_rows(linked["actions"], linked.get("alignment") or {"mode": "none"})
+    except Exception:  # noqa: BLE001 - jamais bloquant pour la page résultat
+        import logging
+        logging.getLogger(__name__).exception("actions Tracking 3D non placées (match %s)", getattr(match, "id", "?"))
+        return []
+
+
+def _unified_timeline(snapshot: dict, stats_summary: dict | None, db: Session | None = None, match=None) -> dict:
     """Chronologie unique (codé / vérifié / candidat à vérifier), triée par instant vidéo."""
     from services.unified_timeline import unified_timeline
     stats_summary = stats_summary or {}
     return unified_timeline(
+        auto_actions=_linked_auto_actions(db, match),
         coded=stats_summary.get("timeline"),
         verified=snapshot.get("verified_events"),
         candidates=(snapshot.get("automatic") or {}).get("candidates"),
@@ -182,7 +200,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "category": getattr(match.team, "category", "") or "Non précisée",
             "video_parts": _video_parts(match),
             "stats_summary": stats_summary,
-            "unified_timeline": _unified_timeline(snapshot, stats_summary),
+            "unified_timeline": _unified_timeline(snapshot, stats_summary, db, match),
             "box_score": _box_score_summary(db, match),
             "video_prefix": _video_prefix(db, match),
             "youtube_parts": youtube_parts,
@@ -213,7 +231,7 @@ def download_analysis_report(match_id: int, request: Request, db: Session = Depe
         'against_verified': _verified_side(snapshot['verified_events'], 'against'),
         'export_media': export_media,
         'stats_summary': stats_summary,
-        'unified_timeline': _unified_timeline(snapshot, stats_summary),
+        'unified_timeline': _unified_timeline(snapshot, stats_summary, db, match),
         'video_parts': _video_parts(match),
     }, headers={'Content-Disposition': f'attachment; filename="rapport-match-{match.id}.html"',
                 'Cache-Control': 'private, no-store'})

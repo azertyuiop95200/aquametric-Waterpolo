@@ -99,6 +99,9 @@ class MatchTacticsLink(Base):
     match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), unique=True, index=True)
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     job_id: Mapped[int] = mapped_column(Integer, index=True)
+    # P2-27 : instant vidéo du match = instant de la tâche (temps YouTube si connu) + offset_s ; None = non saisi.
+    # Colonne ajoutée après coup : ``tracking_routes._ensure_tactics_offset_column`` l'ajoute aux bases existantes.
+    offset_s: Mapped[float | None] = mapped_column(Float, nullable=True, default=None)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 

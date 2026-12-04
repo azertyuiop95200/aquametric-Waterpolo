@@ -38,3 +38,39 @@ def test_actions_section_and_csv_are_candidates():
     assert actions_html([], job_url="/j") == ""
     text = actions_csv(events)
     assert text.splitlines()[0].startswith("t_fichier;t_youtube;type") and ";Gemini;" in text and ";suivi;" in text
+
+
+def test_offset_parsing_and_alignment_never_guessed():
+    from services.tactics_link import parse_offset, timeline_alignment, timeline_rows
+    import pytest
+    assert parse_offset("") is None and parse_offset(" 12,5 ") == 12.5 and parse_offset("-30") == -30.0
+    for bad in ("abc", "99999", "nan"):
+        with pytest.raises(ValueError):
+            parse_offset(bad)
+    events = [{"t_fichier": 10.0, "t_youtube": 70.0, "type": "tir", "equipe": "Blancs", "acteur": "7",
+               "source": "both", "confiance": 0.8},
+              {"t_fichier": 20.0, "t_youtube": None, "type": "passe", "equipe": "", "source": "tracking"}]
+    # aucune information : rien n'est placé, l'instant de la tâche est écrit
+    none = timeline_rows(events, timeline_alignment(match_youtube_id="abc", job_youtube_id=""))
+    assert [r["second"] for r in none] == [None, None]
+    assert "1:10" in none[0]["detail"] and "non aligné" in none[0]["detail"]
+    # même vidéo YouTube : temps YouTube uniquement (l'action sans temps YouTube reste non placée)
+    same = timeline_rows(events, timeline_alignment(match_youtube_id="abc", job_youtube_id="abc"))
+    assert [r["second"] for r in same] == [70.0, None]
+    assert same[0]["team"] == "Blancs (nom Tracking 3D)" and "confiance 0.80" in same[0]["detail"]
+    # décalage saisi : temps YouTube s'il existe, sinon temps du fichier ; instant négatif = non placé
+    off = timeline_rows(events, timeline_alignment(offset_s=-15.0))
+    assert [r["second"] for r in off] == [55.0, 5.0]
+    neg = timeline_rows(events, timeline_alignment(offset_s=-60.0))
+    assert [r["second"] for r in neg] == [10.0, None]
+    assert "confiance non renseignée" in off[1]["detail"]
+
+
+def test_unified_timeline_keeps_auto_actions_as_candidates():
+    from services.unified_timeline import unified_timeline, SOURCE_CANDIDATE
+    ut = unified_timeline(coded=[{"video_s": 60, "type": "but", "equipe": "A", "periode": 1, "chrono": "7:00"}],
+                          auto_actions=[{"second": 30.0, "action": "tir", "team": "Blancs (nom Tracking 3D)",
+                                         "who": "7", "detail": "suivi"},
+                                        {"second": None, "action": "passe", "team": "", "who": "", "detail": "x"}])
+    assert [r["action"] for r in ut["rows"]] == ["tir", "but", "passe"]
+    assert ut["rows"][0]["source"] == SOURCE_CANDIDATE and ut["counts"][SOURCE_CANDIDATE] == 2 and ut["untimed"] == 1
