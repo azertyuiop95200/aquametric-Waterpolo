@@ -48,6 +48,37 @@ def transitions(events, team):
                 pct_contre_attaque=_pct(sum(e['issue'] == 'but' for e in own_ca), len(own_ca)))
 
 
+SHOT_TIMING_BANDS = [(0, 10, '0-10 s'), (10, 20, '10-20 s'), (20, 35.01, '20 s et plus')]
+
+
+def shot_timing(events, team):
+    """Moment du tir dans la possession (P2-36) : écart entre le tir et le début de la dernière possession codée
+    de la même équipe dans la même période. Écart > 35 s ou aucune possession avant = « non rattaché » (possession
+    probablement non codée), jamais placé dans une tranche. None si l'équipe n'a aucune possession codée."""
+    poss = [e for e in events if e['type'] == 'possession' and e['equipe'] == team]
+    if not poss:
+        return None
+    bands = {label: dict(tirs=0, buts=0) for _, _, label in SHOT_TIMING_BANDS}
+    unlinked = 0
+    for e in events:
+        if e['type'] != 'tir' or e['equipe'] != team or e['situation'] == 'penalty':
+            continue
+        start = None
+        for p in poss:
+            if p['periode'] == e['periode'] and p['t'] <= e['t']:
+                start = p['t']
+        delta = None if start is None else e['t'] - start
+        band = next((label for lo, hi, label in SHOT_TIMING_BANDS if delta is not None and lo <= delta < hi), None)
+        if band is None:
+            unlinked += 1
+            continue
+        bands[band]['tirs'] += 1
+        bands[band]['buts'] += e['issue'] == 'but'
+    for b in bands.values():
+        b['pct'] = _pct(b['buts'], b['tirs'])
+    return dict(tranches=bands, non_rattaches=unlinked)
+
+
 def per_period(events, team, periods):
     rows = {}
     for p in periods:

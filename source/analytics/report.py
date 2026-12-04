@@ -161,6 +161,28 @@ def after_timeouts_html(S):
             + txt + '.</p>')
 
 
+def shot_timing_html(S):
+    """Moment du tir dans la possession (P2-36) ; rien si aucune équipe n'a de possession codée."""
+    rows = []
+    for T in 'AB':
+        m = S['equipes'][T].get('moment_tir')
+        if not m:
+            continue
+        cells = ''.join(f'<td>{b["buts"]}/{b["tirs"]} ({p0(b["pct"])})</td>' if b['tirs'] else '<td>0</td>'
+                        for b in m['tranches'].values())
+        rows.append(f'<tr><td><span class="chip" style="background:var(--{T})"></span>{E(S["noms"][T])}</td>{cells}'
+                    f'<td>{m["non_rattaches"]}</td></tr>')
+    if not rows:
+        return ''
+    from analytics.advanced import SHOT_TIMING_BANDS
+    head = ''.join(f'<th>{label}</th>' for _, _, label in SHOT_TIMING_BANDS)
+    return ('<h3 id="momentTir">Moment du tir dans la possession</h3><div style="overflow-x:auto"><table><thead><tr>'
+            f'<th>Équipe</th>{head}<th>Non rattachés</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
+            '<p class="sub">Buts/tirs selon le temps écoulé depuis le début de la possession codée (même équipe, même '
+            'période ; penalties exclus). « Non rattachés » : pas de possession codée dans les 35 s précédentes '
+            '(possession probablement non codée) — jamais placés dans une tranche.</p>')
+
+
 def goals_table(S, video_link=None):
     """Liste des buts (instant, buteuse, passeuse, situation, score) avec lien vers l'instant vidéo codé."""
     tl = S['timeline']
@@ -439,7 +461,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                           f'<div class="tile"><div class="k">{E(X["nom"])} — contre-attaques converties</div><div class="v">{X["transitions"]["contre_attaques_buts"]}/{X["transitions"]["contre_attaques"]}</div></div>'
                           f'<div class="tile"><div class="k">{E(X["nom"])} — buts encaissés juste après une perte</div><div class="v">{X["transitions"]["buts_encaisses_apres_perte"]}/{X["transitions"]["possessions_adverses_apres_perte"]}</div></div>'
                           for X in (A, B)) + '</div><div class="grid2">'
-                + ''.join(f'<div><h3>{E(X["nom"])}</h3>{poss_table(X)}</div>' for X in (A, B)) + '</div></section>')
+                + ''.join(f'<div><h3>{E(X["nom"])}</h3>{poss_table(X)}</div>' for X in (A, B)) + '</div>'
+                + shot_timing_html(S) + '</section>')
 
     def network_svg(pz, colour, w=300):
         import math

@@ -248,7 +248,8 @@ def compute(events, pool=None, team_names=None):
     for T in ('A', 'B'):
         S['equipes'][T].update(passes=advanced.passing(events, T), transitions=advanced.transitions(events, T),
                                par_periode=advanced.per_period(events, T, periods),
-                               choix_tir=advanced.shot_selection(events, T, pool), discipline=advanced.discipline(events, T))
+                               choix_tir=advanced.shot_selection(events, T, pool), discipline=advanced.discipline(events, T),
+                               moment_tir=advanced.shot_timing(events, T))
 
     # Joueuses
     P = defaultdict(lambda: Counter())
