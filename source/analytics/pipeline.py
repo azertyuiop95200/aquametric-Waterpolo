@@ -16,6 +16,7 @@ import json
 import cv2
 import numpy as np
 
+from analytics import head_height
 from analytics.camera_motion import CameraMotion
 from analytics.pool import Pool, apply_h, fit_homography
 from analytics.teams import assign, cap_colour, fit_team_colours
@@ -40,6 +41,14 @@ def run(video_path, calibration, *, step_s=0.2, start_s=0, end_s=None, progress=
     end_s = min(end_s or dur, dur)
     key = read_at(cap, cal['image_cle_s'])
     cam = CameraMotion(key, H_key)
+    # Tête au-dessus de l'eau (P0-10 e) : correction seulement si la calibration la demande et que la caméra
+    # est retrouvable de façon vraisemblable ; sinon la raison est écrite dans la qualité.
+    head_h = float(cal.get('hauteur_tete_m') or 0.0)
+    camera, head_note = None, None
+    if head_h > 0 and key is not None:
+        camera, why = head_height.camera_from_homography(H_key, (key.shape[1], key.shape[0]),
+                                                         (pool.length / 2.0, pool.width / 2.0))
+        head_note = head_height.describe(camera, why, head_h)
 
     raw, colours, lost = [], [], 0
     t = start_s
@@ -55,6 +64,8 @@ def run(video_path, calibration, *, step_s=0.2, start_s=0, end_s=None, progress=
             h, w = f.shape[:2]
             uv = [(d['x'] * w, d['y'] * h) for d in heads]
             xy = apply_h(H, uv) if uv else []
+            if camera is not None and len(xy):
+                xy = head_height.correct_points(xy, camera, head_h)
             row = []
             for d, (X, Y) in zip(heads, xy):
                 if pool.inside(X, Y):
@@ -82,6 +93,8 @@ def run(video_path, calibration, *, step_s=0.2, start_s=0, end_s=None, progress=
     quality = dict(erreur_calibration_m=err, images=len(raw) + lost, images_perdues=lost, objets_fixes_retires=static,
                    separation_couleurs=model['separation'], tailles_clusters=model['sizes'],
                    moy_joueuses_par_image=float(np.mean([len(f['players']) for f in frames])) if frames else 0)
+    if head_note:
+        quality['correction_hauteur_tete'] = head_note
     return dict(pool=pool, frames=frames, tracks=tracks, quality=quality, attack=cal.get('attaque', {'A': 'droite', 'B': 'gauche'}))
 
 

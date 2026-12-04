@@ -6,6 +6,7 @@ Repère bassin : x le long de la longueur (0 = ligne de but gauche vue depuis la
 Aucune mesure manuelle : les repères sont obtenus par la calibration automatique (tracking3d/autocalib.py),
 qui retrouve la caméra à partir des lignes du bassin, puis projette les repères réglementaires dans l'image.
 """
+from analytics.head_height import DEFAULT_HEAD_HEIGHT_M
 from analytics.pool import Pool, fit_homography
 
 MAX_POINTS = 24
@@ -108,7 +109,7 @@ def validate_calibration(payload: dict, pool: Pool, frame_size: tuple[int, int],
     return {"categorie": "hommes" if pool.length >= 30 else "femmes", "longueur_m": pool.length, "image_cle_s": key_s, "points": points,
             "attaque": {"A": attack_a, "B": "gauche" if attack_a == "droite" else "droite"},
             "mi_temps_s": half, "pas_s": step, "debut_s": start, "fin_s": end, "erreur_m": round(err, 3),
-            "erreur_mesurable": len(points) > 4}
+            "erreur_mesurable": len(points) > 4, "hauteur_tete_m": DEFAULT_HEAD_HEIGHT_M}
 
 
 def compact(result: dict) -> dict:
@@ -173,6 +174,13 @@ def _part_line(d: dict) -> str:
     return f"Partie {d['partie']} : non mesurée ({span}) — {d.get('raison') or 'raison inconnue'}"
 
 
+def _head_note(details: list[dict]) -> dict:
+    """Correction de hauteur de tête : une ligne par partie suivie qui en a une (rien sinon)."""
+    notes = [f"Partie {d['partie']} : {d['correction_hauteur_tete']}" for d in details
+             if d.get("statut") == "suivie" and d.get("correction_hauteur_tete")]
+    return {"correction_hauteur_tete": " · ".join(notes)} if notes else {}
+
+
 def merge_segment_results(results: list[tuple[dict, dict]], failures: list[dict] | None = None) -> dict:
     """Fusionne les résultats ``analytics.pipeline.run`` de plusieurs parties (même vidéo assemblée, instants déjà
     globaux) : images concaténées, pistes renumérotées par partie (une joueuse n'est jamais reliée d'une partie à
@@ -202,7 +210,8 @@ def merge_segment_results(results: list[tuple[dict, dict]], failures: list[dict]
         players += float(q.get("moy_joueuses_par_image") or 0.0) * len(res.get("frames") or [])
         details.append({"partie": seg["partie"], "debut_s": seg["debut_s"], "fin_s": seg["fin_s"], "statut": "suivie",
                         "images": int(q.get("images") or 0),
-                        "erreur_calibration_m": q.get("erreur_calibration_m")})
+                        "erreur_calibration_m": q.get("erreur_calibration_m"),
+                        "correction_hauteur_tete": q.get("correction_hauteur_tete")})
     for f in failures or []:
         details.append({**f, "statut": "non mesurée"})
     details.sort(key=lambda d: d["debut_s"])
@@ -212,6 +221,7 @@ def merge_segment_results(results: list[tuple[dict, dict]], failures: list[dict]
                    separation_couleurs=min(seps) if seps else None, tailles_clusters=sizes,
                    moy_joueuses_par_image=players / len(frames) if frames else 0.0,
                    calibration_par_partie=" · ".join(_part_line(d) for d in details),
+                   **_head_note(details),
                    parties_non_mesurees=len(failures or []),
                    equipes_entre_parties="bonnet le plus foncé = équipe A dans chaque partie (à vérifier si "
                                          "l'éclairage change)")
