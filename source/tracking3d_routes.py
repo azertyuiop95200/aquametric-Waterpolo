@@ -257,6 +257,11 @@ def _clean_name(value, default):
     return value or default
 
 
+# Version de la calibration : une calibration enregistrée par une version antérieure (moins juste) est
+# recalculée au lieu d'être réutilisée.
+CALIB_VERSION = "R32"
+
+
 def _sibling_center(db, job):
     """Centre de caméra fiable d'un autre fichier du même match (analyse à la chaîne des quart-temps)."""
     try:
@@ -813,6 +818,7 @@ def _run_job_inner(job_id: int):
                 saved = json.loads(track_file.read_text(encoding="utf-8"))
                 tr = load_track(saved)
                 if saved.get("bassin") == [cfg.pool.length, cfg.pool.width] and \
+                        saved.get("version") == CALIB_VERSION and \
                         tr.times[0] <= params["start_s"] + 2 and tr.times[-1] >= params["end_s"] - 2:
                     cam = tr
             except (ValueError, KeyError):
@@ -827,6 +833,7 @@ def _run_job_inner(job_id: int):
                                    "les dimensions du bassin.") from None
             saved = cam.to_dict()
             saved["bassin"] = [cfg.pool.length, cfg.pool.width]
+            saved["version"] = CALIB_VERSION
             track_file.write_text(json.dumps(saved), encoding="utf-8")
         if not isinstance(cam, CorrectedTrack) and os.getenv("AQUAMETRIC_CALIB_CHECK", "1") != "0":
             # Contrôle par le plan d'eau (R29) : les instants mal calibrés sont corrigés, ou déclarés non
@@ -837,6 +844,7 @@ def _run_job_inner(job_id: int):
                                     center_hint=_sibling_center(db, job))
                 saved = cam.to_dict()
                 saved["bassin"] = [cfg.pool.length, cfg.pool.width]
+                saved["version"] = CALIB_VERSION
                 track_file.write_text(json.dumps(saved), encoding="utf-8")
             except Exception:  # noqa: BLE001 - le contrôle ne doit jamais faire échouer l'analyse
                 pass
