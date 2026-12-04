@@ -435,6 +435,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   régénération. `video_action_routes._shift_after_insertion` décale `second/start_second/end_second` des artefacts après
   la coupe (compté dans le message). `test_missing_part_inserted_before_existing_video_shifts_coded_instants` (assertions ajoutées).
 
+- [x] **P1-67** Pré-analyse Vision antérieure à une analyse automatique déjà périmée (P1-65) = faite sur une ancienne
+  version de la vidéo : `analysis_snapshot` le dit en tête de ses limites (`VISION_STALE_NOTE`, `vision.stale_source`) au
+  lieu de présenter sa durée/ses images comme celles de la vidéo actuelle. Raisonnement sûr : la vidéo d'un match ne fait
+  qu'avancer de version, donc tout ce qui précède une analyse de l'ancienne version la précède aussi.
+  `test_scoreboard_readings_of_a_previous_video_version_are_set_aside` (assertions ajoutées).
+
 ### P2 — exhaustivité
 
 - [x] **P2-1** Fusion multi-fichiers de stats : doublons exacts normalisés ignorés ; recouvrements partiels entre fichiers

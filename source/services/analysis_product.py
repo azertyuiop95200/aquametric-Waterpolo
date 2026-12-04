@@ -349,6 +349,10 @@ def _youtube_parts_aggregate(db, match, vision, auto) -> dict | None:
     return aggregate_captures(captures, max(total, max(per_part)))
 
 
+VISION_STALE_NOTE = ("Pré-analyse Vision faite sur une version antérieure de la vidéo (avant ajout ou insertion de "
+                     "parties) : durée, images et moments repérés ne couvrent pas la vidéo actuelle.")
+
+
 def analysis_snapshot(db, match):
     vision = _latest(db, VisionAnalysis, match.id)
     auto = _latest(db, AutonomousAnalysis, match.id)
@@ -401,6 +405,11 @@ def analysis_snapshot(db, match):
         snapshot["youtube_capture_parts"] = {"parts": aggregate["parts"], "missing": aggregate["missing_parts"]}
     from services.analysis_source import quarantine_stale
     quarantine_stale(snapshot["automatic"], match.video_source, match.video_path)  # P1-65
+    if (snapshot["automatic"].get("stale_source") and vision and auto and vision.created_at and auto.created_at
+            and vision.created_at <= auto.created_at and snapshot["vision"].get("available")):
+        # P1-67 : antérieure à une analyse déjà périmée = faite elle aussi sur une ancienne version de la vidéo.
+        snapshot["vision"]["stale_source"] = True
+        snapshot["vision"]["limitations"] = [VISION_STALE_NOTE] + list(snapshot["vision"].get("limitations") or [])
     from services.analysis_diagnostics import analysis_diagnostics
     snapshot["diagnostics"] = analysis_diagnostics(snapshot["automatic"], snapshot["verified_events"])
     from services.measurement_report import match_statistics

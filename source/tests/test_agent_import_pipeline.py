@@ -799,6 +799,9 @@ def test_scoreboard_readings_of_a_previous_video_version_are_set_aside():
         match = db.get(Match, match_id)
         match.video_source, match.video_path = "upload", f"u1_t1_m{match_id}_q12.mp4"
         db.commit()
+        from models import VisionAnalysis  # P1-67 : vision enregistrée avant l'analyse automatique du même passage
+        db.add(VisionAnalysis(match_id=match_id, duration_seconds=1000, sample_count=10, source_kind="upload"))
+        db.commit()
         auto = AutonomousAnalysis(match_id=match_id, observations_json=json.dumps(obs),
                                   periods_json=json.dumps([{"period": 1, "start_second": 0, "end_second": 500}]))
         db.add(auto)
@@ -806,6 +809,7 @@ def test_scoreboard_readings_of_a_previous_video_version_are_set_aside():
         assert json.loads(auto.summary_json)["source_video"] == f"u1_t1_m{match_id}_q12.mp4"
         snap = analysis_snapshot(db, db.get(Match, match_id))
         assert snap["automatic"]["observations"] == obs and not snap["automatic"].get("stale_source")
+        assert not snap["vision"].get("stale_source")
         match = db.get(Match, match_id)
         match.video_path = f"u1_t1_m{match_id}_parts_ab12cd34.mp4"  # Q3–Q4 ajoutées : nouvelle vidéo assemblée
         db.commit()
@@ -813,5 +817,6 @@ def test_scoreboard_readings_of_a_previous_video_version_are_set_aside():
     assert snap["automatic"]["observations"] == [] and snap["automatic"]["periods"] == []
     assert snap["automatic"]["previous_video"]["observations"] == obs
     assert "version antérieure" in snap["automatic"]["stale_source"]
+    assert snap["vision"]["stale_source"] and "version antérieure" in snap["vision"]["limitations"][0]
     html = client.get(f"/matches/{match_id}/analysis/result").text
     assert 'id="staleScoreboard"' in html
