@@ -986,3 +986,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-14 (b–d) / P0-10 (e) sur vraies vidéos, P3-2/P3-3 derrière tests de
   comportement.
+
+### 2026-12-04 ~12:41–13:05 UTC (passage 25)
+- Faits : P2-58 (feuille de totaux vs codage : passes décisives, arrêts, exclusions provoquées, penalties concédés, chacun
+  seulement si le codage l'attribue), P1-59 (écart par joueuse expliqué par les actions codées sans joueuse), P2-59 (total
+  d'équipe tirs/exclusions dans ce cas), P1-58 (périodes 1–4 sans événement codé : « score et statistiques partiels » sur la
+  page résultat, le portable, le rapport statistique et sous le score de l'en-tête), P1-60 (écart score codé / tableau :
+  cause probable « périodes non codées » nommée).
+- Tests : tests purs locaux 219 OK ; CI v12-ci verte sur chaque branche avant avance rapide de main. P1-60 première version
+  (statut « partiel ») rouge en CI : `test_coded_score_is_checked_against_scoreboard_reading` attend « ecart » — statut
+  conservé, seul le message est enrichi (test non modifié).
+- Lacunes découvertes : aucune bloquante. Le contrôle croisé feuille de totaux / codage est maintenant complet pour les
+  colonnes que le codage sait attribuer.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-14 (b–d) / P0-10 (e) sur vraies vidéos, P3-2/P3-3 derrière tests de
+  comportement.
