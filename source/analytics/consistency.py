@@ -11,6 +11,7 @@ MAX_ISSUES = 20
 REGULAR_PERIODS = 4
 EXCLUSION_S = 20  # durée d'une exclusion (temps de jeu)
 MAX_ON_WATER = 7  # 6 joueuses de champ + 1 gardienne
+VIDEO_BACK_TOLERANCE_S = 3  # recul toléré de l'instant vidéo (saisie à la main)
 MAX_TIMEOUTS_REGULAR = 2  # temps morts par équipe en temps réglementaire (World Aquatics ; règlements locaux variables)
 
 
@@ -201,6 +202,17 @@ def checks(events, pool=None, names=None):
             issues.append(f"{names[team]} : {len(orphan)} tir(s) codé(s) alors que la dernière possession codée est celle de "
                           f"l'adversaire (1er : {_clock(orphan[0])}) — possession probablement non codée ; possessions et "
                           f"buts/possession sous-estimés.")
+    # 4k. Instants vidéo qui reculent alors que le match avance (P1-37) : la vidéo avance au moins aussi vite que le
+    #     chrono (arrêts de jeu) ; un recul > VIDEO_BACK_TOLERANCE_S signale un instant vidéo mal saisi, une vidéo en
+    #     plusieurs fichiers sans colonne « partie », ou un chrono faux -> liens « revoir » et alignements faussés.
+    timed = [e for e in events if e.get('video_s') is not None]
+    back = [(a, b) for a, b in zip(timed, timed[1:])
+            if b['t'] > a['t'] and b['video_s'] < a['video_s'] - VIDEO_BACK_TOLERANCE_S]
+    if back:
+        a, b = back[0]
+        issues.append(f"{len(back)} instant(s) vidéo qui reculent alors que le match avance (1er : {_clock(b)} à "
+                      f"{b['video_s']:.0f} s après {_clock(a)} à {a['video_s']:.0f} s) — instant vidéo, chrono ou partie "
+                      f"de vidéo à vérifier ; liens « revoir » concernés peut-être faux.")
     # 5. Tirs localisés hors du bassin.
     if pool is not None:
         out = [e for e in events if e['type'] == 'tir' and e['x'] is not None and e['y'] is not None
