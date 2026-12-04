@@ -519,6 +519,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   = « – » / vide (non mesuré) dans le tableau joueuses et l'export tableur, au lieu de « 0 » pour toutes les joueuses.
   `S['passes_dec_mesurees']`, `stats_export` (`passe_dec`), `report` ; ancien snapshot sans la clé : inchangé.
   `test_analytics_assists_measured.py`.
+- [x] **P1-84** (passage 33) Synthèse : contre-attaques codées sur les seuls tirs (aucune possession en contre-attaque) —
+  le comparatif disait « Contre-attaques (non codé) » mais la synthèse affirmait « 1 contre-attaque(s), 1 but(s) » (plancher
+  P1-71). Elle cite désormais les buts codés en contre-attaque et dit que le nombre de contre-attaques n'est pas mesuré.
+  `report.insights`, `test_insight_does_not_count_counter_attacks_when_possessions_carry_no_situation`.
 
 ### P2 — exhaustivité
 

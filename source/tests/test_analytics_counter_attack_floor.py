@@ -101,3 +101,21 @@ def test_shot_without_situation_inherits_its_possession_situation():
     S = ev.compute(rows)
     assert S['equipes']['A']['par_situation']['superiorite'] == dict(tirs=1, buts=1, pct=100.0)
     assert S['qualite']['tirs_situation_heritee'] == 1
+
+
+def test_insight_does_not_count_counter_attacks_when_possessions_carry_no_situation():
+    """P1-84 : buts en contre-attaque codés sur le seul tir -> la synthèse cite les buts, pas « 1 contre-attaque(s) »
+    (le comparatif dit « non codé »)."""
+    from analytics.events import compute, load_events
+    from analytics.report import insights
+    rows, err = load_events('periode,chrono,equipe,joueur,type,issue,situation\n'
+                            '1,7:00,A,,possession,,\n1,6:50,A,5,tir,but,contre_attaque\n')
+    assert not err
+    S = compute(rows)
+    assert S['contre_attaques_codees'] is False
+    text = ' '.join(insights(S))
+    assert 'contre-attaque(s), 1 but(s)' not in text
+    assert '1 but(s) codé(s) en contre-attaque (nombre de contre-attaques non mesuré' in text
+    rows2, _ = load_events('periode,chrono,equipe,joueur,type,issue,situation\n'
+                           '1,7:00,A,,possession,but,contre_attaque\n1,6:50,A,5,tir,but,contre_attaque\n')
+    assert 'Équipe A : 1 contre-attaque(s), 1 but(s).' in ' '.join(insights(compute(rows2)))

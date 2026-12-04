@@ -380,7 +380,13 @@ def insights(S, spatial=None):
                      + (f" ({unlocated} but(s) non localisé(s))" if unlocated else '')) if located else "aucun but localisé"
             out.append(f"{E(n)} : {where} ; zone la plus utilisée : {vol[0]} ({vol[1]['tirs']} tirs)"
                        + (f", la plus rentable (≥ 4 tirs) : {best[0]} ({best[1]['buts']}/{best[1]['tirs']})." if best else '.'))
-        if X['contre_attaques']:
+        if X['contre_attaques'] and S.get('contre_attaques_codees') is False:
+            # P1-84 : situation codée sur les seuls tirs (aucune possession en contre-attaque) : le comparatif dit « non
+            # codé » ; on ne cite que les buts, le nombre de contre-attaques (plancher = buts, P1-71) n'est pas mesuré.
+            if X['contre_attaques_buts']:
+                out.append(f"{E(n)} : {X['contre_attaques_buts']} but(s) codé(s) en contre-attaque (nombre de "
+                           f"contre-attaques non mesuré : situation non codée sur les possessions).")
+        elif X['contre_attaques']:
             out.append(f"{E(n)} : {X['contre_attaques']} contre-attaque(s), {X['contre_attaques_buts']} but(s).")
         if X['pertes'] and X['possessions']:
             out.append(f"{E(n)} perd le ballon sur {p0(X['pct_pertes'])} de ses possessions ({X['pertes']} pertes).")
