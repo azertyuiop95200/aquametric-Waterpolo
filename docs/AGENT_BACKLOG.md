@@ -213,6 +213,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   contrôle P1-47. Exclusions obtenues par la seule possession : choix P1-47 conservé (alimentent fautes perso et suites).
   `test_penalty_won_coded_on_possession_only_is_measured`.
 
+- [x] **P1-88** (passage 34) Ratios par possession (% de pertes, buts / possession, tirs / possession) : les pertes, buts et
+  tirs des périodes SANS possession codée étaient rapportés aux possessions des autres périodes (ex. 4 pertes / 2
+  possessions = 200 %). Maintenant calculés sur les seules périodes où l'équipe a des possessions codées ; plus de pertes
+  que de possessions dans ce périmètre = % non affiché (incohérent). Phrase de synthèse : « X % de ses possessions codées
+  (n perte(s) sur m possessions) ». Clé `pertes_perimetre_possessions`. Le total « Pertes de balle » reste le match entier.
+
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
 - [x] **P1-2** (sécurité OK : les 3 fonctions vérifient extension, content-type, taille, fichier vide ; la

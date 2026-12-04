@@ -388,8 +388,10 @@ def insights(S, spatial=None):
                            f"contre-attaques non mesuré : situation non codée sur les possessions).")
         elif X['contre_attaques']:
             out.append(f"{E(n)} : {X['contre_attaques']} contre-attaque(s), {X['contre_attaques_buts']} but(s).")
-        if X['pertes'] and X['possessions']:
-            out.append(f"{E(n)} perd le ballon sur {p0(X['pct_pertes'])} de ses possessions ({X['pertes']} pertes).")
+        if X['pertes'] and X['possessions'] and X.get('pct_pertes') is not None:
+            lost = X.get('pertes_perimetre_possessions', X['pertes'])
+            out.append(f"{E(n)} perd le ballon sur {p0(X['pct_pertes'])} de ses possessions codées ({lost} perte(s) sur "
+                       f"{X['possessions']} possessions).")
         mt = X.get('moment_tir')
         if mt:
             linked = sum(b['tirs'] for b in mt['tranches'].values())

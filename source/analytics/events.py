@@ -306,18 +306,28 @@ def compute(events, pool=None, team_names=None):
         shot_blocks = sum(e['issue'] == 'contre' for e in shots if e['equipe'] == O)
         blocks = advanced.per_period_max([e for e in events if e['type'] == 'contre' and e['equipe'] == T],
                                 [e for e in shots if e['equipe'] == O and e['issue'] == 'contre'])
+        # Ratios « par possession » calculés seulement sur les périodes où l'équipe a des possessions codées (P1-88 :
+        # pertes / buts d'une période sans possession codée rapportés aux possessions des autres périodes donnaient
+        # jusqu'à 200 % de pertes). Plus de pertes que de possessions dans ce périmètre = incohérent -> % non affiché.
+        poss_periods = {e['periode'] for e in poss}
+        tg_scope = [e for e in tg if e['periode'] in poss_periods]
+        ts_scope = [e for e in ts if e['periode'] in poss_periods]
+        losses_scope = advanced.per_period_max(
+            [e for e in events if e['type'] == 'perte' and e['equipe'] == T and e['periode'] in poss_periods],
+            [e for e in poss if e['issue'] == 'perte'])
         S['equipes'][T] = dict(
             nom=names[T], buts=len(tg), tirs=len(ts), pct_tir=pct(len(tg), len(ts)),
             cadres=len(on_target), pct_cadre=pct(len(on_target), len(ts)),
             buts_periode={p: sum(e['periode'] == p for e in tg) for p in periods},
             issues=Counter(e['issue'] for e in ts), par_situation=by_sit, par_zone=by_zone,
             distance_tir_moy=_mean([pool.distance_to_goal(e['x'], e['y'], 'gauche') for e in ts if e['x'] is not None]),
-            possessions=len(poss), buts_par_possession=len(tg) / len(poss) if poss else None,
-            tirs_par_possession=len(ts) / len(poss) if poss else None,
+            possessions=len(poss), buts_par_possession=len(tg_scope) / len(poss) if poss else None,
+            tirs_par_possession=len(ts_scope) / len(poss) if poss else None,
             duree_possession_moy=sum(durs) / len(durs) if durs else None,
             issues_possession=Counter(e['issue'] for e in poss),
             pertes=losses, pertes_lignes=cnt['perte'], pertes_possessions=poss_losses,
-            pct_pertes=pct(losses, len(poss)) if poss else None,
+            pertes_perimetre_possessions=losses_scope,
+            pct_pertes=pct(losses_scope, len(poss)) if poss and losses_scope <= len(poss) else None,
             interceptions=cnt['interception'], contres=blocks, contres_lignes=cnt['contre'], contres_tirs=shot_blocks,
             sprints=cnt['sprint'], temps_morts=cnt['temps_mort'],
             exclusions_commises=len(excl_committed), exclusions_obtenues=len(excl_against_opp),

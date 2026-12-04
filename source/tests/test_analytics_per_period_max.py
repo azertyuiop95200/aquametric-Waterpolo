@@ -43,3 +43,37 @@ def test_same_action_coded_twice_in_one_period_is_counted_once():
 """
     rows, _ = load_events(csv)
     assert compute(rows)['equipes']['A']['pertes'] == 2
+
+
+def test_ratios_per_possession_only_over_periods_with_coded_possessions():
+    """P1-88 : pertes d'une période sans possession codée ne gonflent plus le % de pertes (avant : 200 %)."""
+    from analytics.report import build
+    csv = """periode,chrono,equipe,joueur,type,issue,situation,joueur2,gardienne
+1,7:00,A,3,perte,,,,
+1,6:00,A,4,perte,,,,
+1,5:00,A,4,perte,,,,
+1,4:00,A,5,tir,but,jeu_place,,
+2,7:50,A,,possession,perte,jeu_place,,
+2,7:00,A,,possession,but,jeu_place,,
+2,6:50,A,6,tir,but,jeu_place,,
+"""
+    rows, err = load_events(csv)
+    assert not err
+    S = compute(rows, team_names={'A': 'Nice', 'B': 'Lille'})
+    A = S['equipes']['A']
+    assert A['pertes'] == 4
+    assert A['pertes_perimetre_possessions'] == 1
+    assert A['pct_pertes'] == 50.0
+    assert A['buts_par_possession'] == 0.5
+    assert A['tirs_par_possession'] == 0.5
+    assert '50 % de ses possessions codées (1 perte(s) sur 2 possessions)' in build(S)
+
+
+def test_more_losses_than_possessions_hides_the_rate():
+    csv = """periode,chrono,equipe,joueur,type,issue,situation,joueur2,gardienne
+1,7:50,A,,possession,tir_rate,jeu_place,,
+1,7:00,A,3,perte,,,,
+1,6:00,A,4,perte,,,,
+"""
+    rows, _ = load_events(csv)
+    assert compute(rows)['equipes']['A']['pct_pertes'] is None
