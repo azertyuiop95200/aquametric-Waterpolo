@@ -137,6 +137,56 @@ def _assemble_then_analyse(match_id, job_id, part_names, original_names, include
     upload_analysis_background(match_id, job_id, include_audio)
 
 
+def append_parts_background(match_id, job_id, part_names, original_names, include_audio):
+    """Nouvelles parties ajoutées à la fin d'une vidéo déjà importée (P2-62), puis workflow normal."""
+    with _RUNNING_LOCK:
+        _RUNNING_UPLOADS.add(int(match_id))
+    try:
+        _append_then_analyse(match_id, job_id, part_names, original_names, include_audio)
+    finally:
+        with _RUNNING_LOCK:
+            _RUNNING_UPLOADS.discard(int(match_id))
+
+
+def _append_then_analyse(match_id, job_id, part_names, original_names, include_audio):
+    import uuid
+    from analysis_product_routes import UPLOAD_DIR
+    from services.video_parts import VideoPartsError, append_parts, manifest_path
+    parts = [UPLOAD_DIR / Path(name).name for name in part_names]
+    with SessionLocal() as db:
+        match, job = db.get(Match, match_id), db.get(AnalysisJob, job_id)
+        if not match or not job:
+            for part in parts:
+                part.unlink(missing_ok=True)
+            return
+        existing = UPLOAD_DIR / Path(match.video_path or "").name
+        job.status, job.progress = "running", 2
+        job.message = f"Ajout de {len(parts)} partie(s) à la fin de la vidéo importée."
+        match.status = "analysis_running"
+        db.commit()
+        target = UPLOAD_DIR / f"u{match.owner_id}_t{match.team_id}_m{match.id}_parts_{uuid.uuid4().hex[:8]}.mp4"
+        try:
+            if not match.video_path or not existing.is_file():
+                raise VideoPartsError("la vidéo déjà importée est introuvable.")
+            manifest = append_parts(existing, parts, target, names=list(original_names))
+        except VideoPartsError as exc:
+            job.status = "failed"
+            job.message = f"Ajout impossible : {exc} La vidéo déjà importée est conservée telle quelle."[:500]
+            match.status = "analysis_failed"
+            db.commit()
+            return
+        finally:
+            for part in parts:
+                part.unlink(missing_ok=True)
+        written = UPLOAD_DIR / manifest["file"]
+        if written.resolve() != existing.resolve():
+            existing.unlink(missing_ok=True)
+            manifest_path(existing).unlink(missing_ok=True)
+        match.video_path = manifest["file"]
+        db.commit()
+    upload_analysis_background(match_id, job_id, include_audio)
+
+
 @router.get("/matches/{match_id}/analysis/actions/status")
 def actions_status(match_id: int, request: Request, db: Session = Depends(get_db)):
     _, match = _owned(match_id, request, db)

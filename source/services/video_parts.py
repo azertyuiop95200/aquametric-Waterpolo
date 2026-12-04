@@ -131,3 +131,43 @@ def part_at(manifest: dict | None, second: float) -> dict | None:
         if second >= float(row.get("offset") or 0):
             return {**row, "local_second": round(second - float(row.get("offset") or 0), 3)}
     return None
+
+
+def merge_appended_rows(previous: dict | None, existing_name: str, appended: dict) -> list[dict]:
+    """Parties du manifeste après ajout de nouvelles parties à la fin d'une vidéo déjà importée.
+
+    ``appended`` est le manifeste de l'assemblage [vidéo existante] + nouvelles parties : sa première ligne
+    est toute la vidéo existante. Si celle-ci était déjà un assemblage (``previous``), ses parties d'origine
+    sont gardées (noms, durées, décalages inchangés) au lieu d'une seule partie « vidéo existante ».
+    """
+    rows = list(appended.get("parts") or [])
+    if not rows:
+        return []
+    head = [dict(r) for r in (previous or {}).get("parts") or []] or [dict(rows[0], name=str(existing_name)[:160])]
+    out = head + [dict(r) for r in rows[1:]]
+    for index, row in enumerate(out, start=1):
+        row["index"] = index
+    return out
+
+
+def append_parts(existing: Path, new_parts: list[Path], target: Path, *, names: list[str],
+                 timeout: float = 3600) -> dict:
+    """Ajoute ``new_parts`` à la fin de la vidéo ``existing`` dans un NOUVEAU fichier ``target``.
+
+    La vidéo existante n'est jamais modifiée ici (l'appelant la supprime seulement après succès) ;
+    les instants déjà codés ou analysés gardent leur place (les nouvelles parties sont à la fin).
+    """
+    existing, target = Path(existing), Path(target)
+    if existing.resolve() == target.resolve():
+        raise VideoPartsError("Le fichier assemblé doit être différent de la vidéo existante.")
+    previous = read_manifest(existing)
+    manifest = concat_parts([existing, *[Path(p) for p in new_parts]], target,
+                            names=[existing.name, *names], timeout=timeout)
+    manifest["parts"] = merge_appended_rows(previous, existing.name, manifest)
+    if len(manifest["parts"]) > MAX_PARTS:
+        written = target.with_name(manifest["file"])
+        written.unlink(missing_ok=True)
+        manifest_path(written).unlink(missing_ok=True)
+        raise VideoPartsError(f"Trop de parties vidéo (max {MAX_PARTS}).")
+    manifest_path(target.with_name(manifest["file"])).write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+    return manifest

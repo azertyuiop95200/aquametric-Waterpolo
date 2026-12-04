@@ -157,6 +157,54 @@ def _queue_upload_workflow(db: Session, background_tasks: BackgroundTasks, match
         background_tasks.add_task(upload_analysis_background, match.id, job.id, True)
 
 
+@router.post("/matches/{match_id}/video/append")
+def append_match_video(
+    match_id: int,
+    background_tasks: BackgroundTasks,
+    request: Request,
+    video_file: list[UploadFile] | None = File(None),
+    db: Session = Depends(get_db),
+):
+    """P2-62 : ajoute des parties (ex. Q3, Q4 importées plus tard) À LA FIN de la vidéo déjà importée d'un match.
+
+    La vidéo existante reste le début de la chronologie (instants codés / analysés inchangés) ; elle n'est
+    remplacée qu'après un assemblage réussi et contrôlé, puis l'analyse est relancée sur le match entier.
+    """
+    import re
+    from analysis_product_routes import _owned_match
+    from models import AnalysisJob
+    from services.video_parts import read_manifest
+    from video_action_routes import append_parts_background, workflow_active
+    user, match = _owned_match(match_id, request, db)
+    if not (match.video_source == "upload" and match.video_path and (UPLOAD_DIR / Path(match.video_path).name).is_file()):
+        raise HTTPException(status_code=409, detail="Ce match n’a pas encore de vidéo importée : utilise « Importer la vidéo ».")
+    if workflow_active(db, match.id):
+        raise HTTPException(status_code=409, detail="Une analyse vidéo est déjà en cours pour ce match.")
+    uploads = _video_uploads(video_file)
+    if not uploads:
+        raise HTTPException(status_code=400, detail="Sélectionne au moins un fichier vidéo à ajouter.")
+    current = len((read_manifest(UPLOAD_DIR / Path(match.video_path).name) or {}).get("parts") or []) or 1
+    if current + len(uploads) > MAX_VIDEO_PARTS:
+        raise HTTPException(status_code=400, detail=f"Trop de parties vidéo pour ce match (max {MAX_VIDEO_PARTS}).")
+    uploads = sorted(uploads, key=lambda f: [int(t) if t.isdigit() else t.lower()
+                                              for t in re.split(r"(\d+)", Path(f.filename or "").name)])
+    stored = []
+    try:
+        for upload in uploads:
+            stored.append((_save_upload(upload, user.id, match.team_id), Path(upload.filename or "video").name))
+    except Exception:
+        for name, _ in stored:
+            (UPLOAD_DIR / name).unlink(missing_ok=True)
+        raise
+    match.status = "analysis_queued"
+    job = AnalysisJob(match_id=match.id, stage="video_workflow", status="queued", progress=0,
+                      message="Analyse en attente : ajout des nouvelles parties vidéo.")
+    db.add(job); db.commit()
+    background_tasks.add_task(append_parts_background, match.id, job.id,
+                              [name for name, _ in stored], [orig for _, orig in stored], True)
+    return RedirectResponse(f"/matches/{match.id}/analysis/result", status_code=303)
+
+
 def _run_remote_reference(match_id: int):
     db = SessionLocal()
     try:

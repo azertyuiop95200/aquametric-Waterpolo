@@ -605,6 +605,59 @@ def test_box_score_goals_checked_against_scoreboard_on_result_page(monkeypatch):
     assert 'id="boxScoreSummary"' in portable and "buts 1 – 2" in portable and 'id="boxScoreCheck"' in portable
 
 
+def test_parts_can_be_appended_to_an_imported_video(monkeypatch):
+    """P2-62 : Q3/Q4 importées plus tard sont ajoutées À LA FIN de la vidéo déjà importée (manifeste fusionné,
+    ancienne vidéo remplacée seulement après succès, analyse relancée) ; refus sans vidéo importée ou non propriétaire."""
+    import json
+    import services.complete_analysis_runner as complete
+    import services.deep_analysis_sequences as sequences
+    import services.video_parts as video_parts
+    from analysis_product_routes import UPLOAD_DIR
+    calls = []
+    monkeypatch.setattr(complete, "run_complete_analysis", lambda db, match, *a, **kw: calls.append(match.video_path))
+    monkeypatch.setattr(sequences, "materialize_deep_sequence_pack", lambda *a, **kw: None)
+
+    def fake_concat(parts, target, *, names=None, timeout=3600):
+        assert [p.is_file() for p in parts] == [True] * len(parts)
+        target.write_bytes(b"".join(p.read_bytes() for p in parts))
+        rows, offset = [], 0.0
+        for i, name in enumerate(names):
+            rows.append({"index": i + 1, "name": name, "duration": 100.0, "offset": offset}); offset += 100.0
+        manifest = {"file": target.name, "method": "copy", "duration": offset, "parts": rows}
+        video_parts.manifest_path(target).write_text(json.dumps(manifest), encoding="utf-8")
+        return manifest
+    monkeypatch.setattr(video_parts, "concat_parts", fake_concat)
+    client = _client()
+    r = client.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                  "video_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                                                  "input_device": "phone"}, follow_redirects=False)
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    early = client.post(f"/matches/{match_id}/video/append", files={"video_file": ("Q3.mp4", b"q3", "video/mp4")})
+    assert early.status_code == 409  # pas encore de vidéo importée
+    r = client.post(f"/matches/{match_id}/video/attach", files={"video_file": ("Q1-Q2.mp4", b"q12", "video/mp4")},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    with SessionLocal() as db:
+        first = db.get(Match, match_id).video_path
+    assert 'id="appendMatchVideo"' in client.get(f"/matches/{match_id}/analysis/result").text
+    stranger = _client()
+    assert stranger.post(f"/matches/{match_id}/video/append",
+                         files={"video_file": ("Q3.mp4", b"q3", "video/mp4")}).status_code == 404
+    r = client.post(f"/matches/{match_id}/video/append",
+                    files=[("video_file", ("Q4.mp4", b"q4", "video/mp4")), ("video_file", ("Q3.mp4", b"q3", "video/mp4"))],
+                    follow_redirects=False)
+    assert r.status_code == 303, r.text
+    with SessionLocal() as db:
+        match = db.get(Match, match_id)
+        assert match.video_path != first and not (UPLOAD_DIR / first).exists()
+        assert (UPLOAD_DIR / match.video_path).read_bytes() == b"q12q3q4"  # ordre des noms, après la vidéo existante
+        manifest = video_parts.read_manifest(UPLOAD_DIR / match.video_path)
+        assert [(p["name"], p["offset"]) for p in manifest["parts"]] == [(first, 0.0), ("Q3.mp4", 100.0), ("Q4.mp4", 200.0)]
+        assert calls[-1] == match.video_path and match.status == "analysis_ready"
+        jobs = db.scalars(select(AnalysisJob).where(AnalysisJob.match_id == match_id)).all()
+        assert len(jobs) == 2 and jobs[-1].status == "complete"
+
+
 def test_youtube_link_pasted_without_scheme_is_accepted():
     """P2-56 : « youtu.be/… » sans https:// (champ texte) est complété, pas refusé."""
     client = _client()

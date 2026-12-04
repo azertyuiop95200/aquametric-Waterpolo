@@ -603,6 +603,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-61** Rapport portable (`/analysis/report.html`) : résumé de la feuille de totaux importée (joueuses, buts) et son
   contrôle contre le tableau (P1-61) — avant, absents du rapport téléchargé alors que la page résultat les affichait.
 
+- [x] **P2-62** Multi-fichiers vidéo : ajouter des parties À LA FIN d'une vidéo déjà importée (ex. Q1–Q2 importées, Q3–Q4
+  plus tard) — avant, impossible (« attach » refusait 409, seul recours : recréer le match et perdre le codage).
+  `POST /matches/{id}/video/append` (premium_ingest_routes) → `video_action_routes.append_parts_background` →
+  `services/video_parts.append_parts` (assemblage dans un NOUVEAU fichier, ancienne vidéo supprimée seulement après succès ;
+  manifeste fusionné `merge_appended_rows` : parties d'origine gardées, nouvelles parties décalées après), puis analyse
+  relancée ; formulaire `#appendMatchVideo` replié sous « Lancer / relancer ». Refus : pas de vidéo importée 409, analyse en
+  cours 409, > 12 parties 400, non propriétaire 404. `tests/test_video_parts_append.py`,
+  `test_parts_can_be_appended_to_an_imported_video`. Limite : un suivi vidéo déjà calculé n'est pas relancé automatiquement.
+
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection
