@@ -132,3 +132,18 @@ def test_box_score_goals_checked_against_scoreboard_reading():
     assert score_check({"A": 9, "B": 7}, None, source="feuille") is None
     # Score codé : messages inchangés.
     assert "score codé (9–7)" in score_check({"A": 9, "B": 7}, {"left": 10, "right": 7})["message"]
+
+
+def test_drawn_penalty_compared_separately_when_sheet_has_the_column():
+    """P1-78 : feuille officielle avec « exclusions provoquées » ET « penalties obtenus » séparés : un penalty provoqué
+    codé ne crée plus un faux écart d'exclusions provoquées. Sans la colonne, regroupement historique conservé."""
+    coded, errs = ev.load_events('periode,chrono,equipe,joueur,type,issue,joueur2\n'
+                                 '1,4:00,B,3,exclusion,,5\n1,3:00,B,2,penalty_concede,,5\n')
+    assert not errs, errs
+    sep, errors = box_score.parse_files([('f.csv', 'equipe,joueur,buts,excl_provoquees,penalties_obtenus\nA,5,0,1,1\n')])
+    assert not errors, errors
+    assert not any('Équipe A #5' in m for m in box_score.compare_with_coding(sep, coded))
+    sep_bad, _ = box_score.parse_files([('f.csv', 'equipe,joueur,buts,excl_provoquees,penalties_obtenus\nA,5,0,1,0\n')])
+    assert 'Équipe A #5 : 0 pen. obtenus sur la feuille, 1 dans le codage.' in box_score.compare_with_coding(sep_bad, coded)
+    grouped, _ = box_score.parse_files([('f.csv', 'equipe,joueur,buts,excl_provoquees\nA,5,0,2\n')])
+    assert not any('Équipe A #5' in m for m in box_score.compare_with_coding(grouped, coded))

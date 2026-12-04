@@ -494,6 +494,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   situation contredisaient les totaux de supériorité). Il prend maintenant la situation de sa possession (rattachement
   identique au moment du tir ; situation saisie jamais modifiée), compté dans « Qualité des données »
   (`#situationHeritee`). `events.inherit_shot_situation`, `test_shot_without_situation_inherits_its_possession_situation`.
+- [x] **P1-78** (passage 32) Comparaison feuille de totaux / codage : un penalty provoqué (joueur2 d'un
+  `penalty_concede`) était ajouté aux exclusions provoquées -> faux écart « 1 excl. prov. sur la feuille, 2 dans le
+  codage » sur une feuille officielle qui sépare exclusions provoquées et penalties obtenus. Comparés séparément quand la
+  feuille a la colonne « penalties obtenus » ; regroupés sinon (convention historique). En-tête « Excl. prov. » du
+  rapport explicité (exclusions ET penalties provoqués). `box_score.compare_with_coding`,
+  `test_drawn_penalty_compared_separately_when_sheet_has_the_column`.
 
 ### P2 — exhaustivité
 

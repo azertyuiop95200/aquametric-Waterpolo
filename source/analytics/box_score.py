@@ -188,7 +188,8 @@ def compare_with_coding(rows, events, names=None):
     names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
     if not rows or not events:
         return []
-    compared = ('buts', 'tirs', 'exclusions', 'passes_dec', 'arrets', 'excl_provoquees', 'penalties_concedes')
+    compared = ('buts', 'tirs', 'exclusions', 'passes_dec', 'arrets', 'excl_provoquees', 'penalties_concedes',
+                'penalties_obtenus')
     other = {'A': 'B', 'B': 'A'}
     coded = {}
 
@@ -212,7 +213,11 @@ def compare_with_coding(rows, events, names=None):
                     slot(other[T], e['gardienne'])['arrets'] += 1
         elif e['type'] in ('exclusion', 'penalty_concede'):
             if e.get('joueur2'):
-                slot(other[T], e['joueur2'])['excl_provoquees'] += 1
+                # P1-78 : penalty provoqué compté à part ; ajouté aux exclusions provoquées seulement pour une feuille
+                # sans colonne « penalties obtenus » (feuille qui les regroupe), voir plus bas.
+                key = 'penalties_obtenus' if e['type'] == 'penalty_concede' else 'excl_provoquees'
+                slot(other[T], e['joueur2'])[key] += 1
+                attributed[key].add(other[T])
                 attributed['excl_provoquees'].add(other[T])
             if e['type'] == 'penalty_concede' and e.get('joueur'):
                 attributed['penalties_concedes'].add(T)
@@ -259,8 +264,14 @@ def compare_with_coding(rows, events, names=None):
             coded_total = sum(1 for e in events if e['equipe'] == T and e['type'] == etype)
             if box_total != coded_total:
                 out.append(f"{names[T]} : {box_total} {label} sur la feuille importée, {coded_total} dans le codage.")
+    has_pen_col = {T: any('penalties_obtenus' in r for r in rows if r['equipe'] == T) for T in ('A', 'B')}
     for r in rows:
-        c = coded.get((r['equipe'], r['joueur']), dict.fromkeys(compared, 0))
+        c = dict(coded.get((r['equipe'], r['joueur']), dict.fromkeys(compared, 0)))
+        if not has_pen_col[r['equipe']]:
+            # Feuille sans colonne « penalties obtenus » : ses exclusions provoquées regroupent exclusions ET penalties
+            # provoqués (convention historique du codage) ; avec la colonne, chacun est comparé séparément (P1-78 : un
+            # penalty provoqué faisait signaler un faux écart d'exclusions provoquées sur une feuille officielle).
+            c['excl_provoquees'] += c['penalties_obtenus']
         for stat in compared:
             if stat not in always and r['equipe'] not in attributed[stat]:
                 continue
