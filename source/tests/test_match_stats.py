@@ -174,6 +174,8 @@ def test_coding_roundtrip_and_report(client):
     assert "Granville," in players.text and "Tableur joueuses" in rep.text
     teams = client.get("/matches/1/statistiques_equipes.csv")
     assert teams.status_code == 200 and "indicateur,Granville,Lille" in teams.text and "\nButs,2,1\n" in teams.text
+    periods = client.get("/matches/1/statistiques_periodes.csv")
+    assert periods.status_code == 200 and periods.text.lstrip("\ufeff").startswith("equipe,periode,buts")
 
 
 def test_report_without_coding_uses_verified_events(client):
@@ -186,6 +188,7 @@ def test_ownership_and_validation(client):
     assert client.get("/matches/2/statistiques").status_code == 404
     assert client.get("/matches/2/statistiques_joueuses.csv").status_code == 404
     assert client.get("/matches/2/statistiques_equipes.csv").status_code == 404
+    assert client.get("/matches/2/statistiques_periodes.csv").status_code == 404
     assert client.post("/api/matches/2/codage", json={"events": []}).status_code == 404
     assert client.post("/api/matches/1/codage", json={"events": "nope"}).status_code == 400
 

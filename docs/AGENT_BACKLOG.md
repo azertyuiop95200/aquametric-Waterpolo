@@ -445,6 +445,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   codée) ; rien sans tir cadré localisé (`events.compute` → `S['gardiennes_zone']`, `report.goalkeepers_zone_table`,
   `test_analytics_goalkeeper_zones.py`).
 
+- [x] **P2-45** Export tableur « Dynamique par période » : `/matches/{id}/statistiques_periodes.csv` (une ligne par équipe
+  et par période ; vide = non mesuré), lien « Tableur par période » sur la page résultat, fichier ajouté au ZIP
+  `07_statistiques/` (`stats_export.periods_csv`, `match_stats_routes.py`, `test_analytics_periods_csv.py`, assertions
+  ajoutées dans `test_match_stats.py` et `test_agent_import_pipeline.py`).
+
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection

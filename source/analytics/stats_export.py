@@ -95,3 +95,22 @@ def teams_csv(S):
         ok = _measured(S, types)
         rows.append([label] + [_fmt(S['equipes'][T].get(key)) if ok else '' for T in ('A', 'B')])
     return _csv(rows)
+
+
+PERIOD_COLUMNS = [
+    ('buts', 'buts', {'tir'}), ('encaisses', 'encaisses', {'tir'}), ('tirs', 'tirs', {'tir'}), ('pct_tir', 'pct', {'tir'}),
+    ('possessions', 'possessions', {'possession'}), ('exclusions_obtenues', 'exclusions_obtenues', {'exclusion'}),
+    ('sup_buts', 'sup_buts', {'situation'}), ('sup_occasions', 'sup_occasions', {'situation'}),
+    ('pertes', 'pertes', {'perte', 'possession'}), ('arrets', 'arrets', {'tir'}),
+    ('tirs_cadres_adverses', 'cadres_adverses', {'tir'}),
+]
+
+
+def periods_csv(S):
+    """Dynamique par période (P2-45) : une ligne par équipe et par période ; cellule vide = non mesuré, jamais zéro."""
+    rows = [['equipe', 'periode'] + [c for c, _, _ in PERIOD_COLUMNS]]
+    for T in ('A', 'B'):
+        for p, r in (S['equipes'][T].get('par_periode') or {}).items():
+            rows.append([S['noms'][T], p] + [_fmt(r.get(key)) if _measured(S, types) else ''
+                                              for _, key, types in PERIOD_COLUMNS])
+    return _csv(rows)

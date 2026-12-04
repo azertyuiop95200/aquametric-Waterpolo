@@ -346,6 +346,7 @@ def test_full_app_youtube_parts_and_stats_only_match():
         assert not any(n.endswith("/07_statistiques/feuille_totaux.csv") for n in names)
         assert "\nButs,1,1\n" in read("/07_statistiques/statistiques_equipes.csv")
         assert read("/07_statistiques/statistiques_joueuses.csv").startswith("equipe,joueuse")
+        assert read("/07_statistiques/statistiques_periodes.csv").startswith("equipe,periode,buts")
         assert "cellule vide = non mesuré" in read("/07_statistiques/README.txt")
         assert "Suivi vidéo calibré : absent" in read("/07_statistiques/README.txt")
         assert "(défaut de la catégorie)" in read("/07_statistiques/README.txt")   # P1-28 : terrain écrit

@@ -455,6 +455,15 @@ def stats_teams_csv(match_id: int, request: Request, db: Session = Depends(get_d
                     headers={"Content-Disposition": f'attachment; filename="match_{match.id}_equipes.csv"'})
 
 
+@router.get("/matches/{match_id}/statistiques_periodes.csv")
+def stats_periods_csv(match_id: int, request: Request, db: Session = Depends(get_db)):
+    """Dynamique par période et par équipe (tableur) ; cellule vide = non mesuré."""
+    from analytics.stats_export import periods_csv
+    _, match = _owned_match(match_id, request, db)
+    return Response("\ufeff" + periods_csv(computed_stats(db, match)), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="match_{match.id}_periodes.csv"'})
+
+
 def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
     """Ajoute au dossier d'export le rapport statistique complet, le codage (CSV) et la feuille de totaux importée.
 
@@ -483,11 +492,13 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
         else:
             notes.append("evenements_codes.csv : absent — aucun codage ; le rapport repose sur les événements vérifiés.")
         try:
-            from analytics.stats_export import players_csv, teams_csv
+            from analytics.stats_export import periods_csv, players_csv, teams_csv
             stats = computed_stats(db, match)
             archive.writestr(f"{root}/07_statistiques/statistiques_equipes.csv", "\ufeff" + teams_csv(stats))
             archive.writestr(f"{root}/07_statistiques/statistiques_joueuses.csv", "\ufeff" + players_csv(stats))
-            notes.append("statistiques_equipes.csv / statistiques_joueuses.csv : indicateurs calculés (tableur) ; "
+            archive.writestr(f"{root}/07_statistiques/statistiques_periodes.csv", "\ufeff" + periods_csv(stats))
+            notes.append("statistiques_equipes.csv / statistiques_joueuses.csv / statistiques_periodes.csv : "
+                         "indicateurs calculés (tableur) ; "
                          "cellule vide = non mesuré, jamais zéro.")
         except Exception as exc:  # écrit, pas masqué
             notes.append(f"statistiques_*.csv : non générés ({type(exc).__name__}: {str(exc)[:200]}).")
