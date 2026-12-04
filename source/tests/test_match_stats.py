@@ -461,3 +461,23 @@ def test_period_length_setting_saved_and_used_in_report(client):
     bad = dict(body, duree_periode="40", revision=1)
     assert client.post("/api/matches/1/codage", json=bad).status_code == 400
     assert client.get("/api/matches/1/codage").json()["duree_periode"] == 7  # inchangé après refus
+
+
+def test_pool_length_setting_saved_and_used_in_report(client):
+    """P1-28 : longueur du terrain réglée par match (match masculin sur 25 m), reprise par le rapport et la page."""
+    body = {"events": [{"periode": "1", "chrono": "7:00", "equipe": "A", "joueur": "4", "type": "tir", "issue": "but",
+                        "x": "27", "y": "10"}],
+            "equipes": ["Granville", "Lille"], "categorie": "hommes", "revision": 0}
+    assert client.post("/api/matches/1/codage", json=body).status_code == 200
+    rep = client.get("/matches/1/statistiques").text
+    assert "Terrain de 30 × 20 m (défaut de la catégorie" in rep and "hors du bassin 30×20" not in rep
+    r = client.post("/api/matches/1/codage", json=dict(body, longueur_terrain="25", revision=1))
+    assert r.status_code == 200
+    assert client.get("/api/matches/1/codage").json()["longueur_terrain"] == 25.0
+    assert 'id="poolLen"' in client.get("/matches/1/codage").text and 'value="25"' in client.get("/matches/1/codage").text
+    rep = client.get("/matches/1/statistiques").text
+    assert "Terrain de 25 × 20 m (longueur réglée pour ce match)" in rep and "hors du bassin 25×20" in rep
+    assert client.post("/api/matches/1/codage", json=dict(body, longueur_terrain="45", revision=2)).status_code == 400
+    assert client.get("/api/matches/1/codage").json()["longueur_terrain"] == 25.0   # inchangé après refus
+    assert client.post("/api/matches/1/codage", json=dict(body, longueur_terrain="", revision=2)).status_code == 200
+    assert client.get("/api/matches/1/codage").json()["longueur_terrain"] is None   # vide = retour au défaut

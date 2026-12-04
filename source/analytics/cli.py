@@ -14,9 +14,13 @@ from analytics.pool import Pool
 
 
 def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categorie='femmes', meta=None,
-                    tracking=None, banner=None, title='Rapport de match', period_s=None, overtime_s=None):
-    """Point d'entrée unique, utilisable depuis la route web (Flask/FastAPI) : renvoie (html, erreurs)."""
-    pool = Pool.for_category(categorie)
+                    tracking=None, banner=None, title='Rapport de match', period_s=None, overtime_s=None,
+                    pool_length=None):
+    """Point d'entrée unique, utilisable depuis la route web (Flask/FastAPI) : renvoie (html, erreurs).
+
+    ``pool_length`` : longueur du terrain réglée pour le match (20–30 m) ; absente = défaut de la catégorie.
+    """
+    pool = Pool.for_category(categorie, pool_length)
     rows, errors = ev.load_events(csv_text, period_s=period_s or ev.PERIOD_S, overtime_s=overtime_s)
     S = ev.compute(rows, pool, {'A': team_names[0], 'B': team_names[1]})
     rows, _shootout = ev.split_shootout(rows)  # la séance de tirs au but est rapportée à part (S['tirs_au_but'])

@@ -54,6 +54,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
    <div class="row"><input id="nA" value="{{ team_a }}" size="14"><input id="nB" value="{{ team_b }}" size="14"><select id="cat"><option value="femmes"{% if category=="femmes" %} selected{% endif %}>Femmes 25 m</option><option value="hommes"{% if category=="hommes" %} selected{% endif %}>Hommes 30 m</option></select></div>
    <div class="row muted">Durée d'une période <select id="perLen" aria-label="Durée d'une période">{% for m in (8, 7, 6, 5) %}<option value="{{ m }}"{% if period_s == m * 60 %} selected{% endif %}>{{ m }} min{% if m == 8 %} (seniors){% endif %}</option>{% endfor %}</select>
     prolongation <select id="otLen" aria-label="Durée d'une prolongation"><option value=""{% if not overtime_s %} selected{% endif %}>= période</option>{% for m in (3, 4, 5) %}<option value="{{ m }}"{% if overtime_s == m * 60 %} selected{% endif %}>{{ m }} min</option>{% endfor %}</select></div>
+   <div class="row muted" id="poolLenRow"><label>Longueur du terrain <input id="poolLen" type="number" min="20" max="30" step="0.1" inputmode="decimal" size="4" value="{{ '%g'|format(pool_length) if pool_length else '' }}" placeholder="défaut" aria-label="Longueur du terrain en mètres"> m</label> <span>(vide = défaut de la catégorie ; World Aquatics : 25 m pour tous depuis 2025)</span></div>
    <div class="row muted">Gardienne en jeu (facultatif, pour les arrêts par gardienne) : A # <input id="gkA" size="3" inputmode="numeric" aria-label="Bonnet de la gardienne de A"> B # <input id="gkB" size="3" inputmode="numeric" aria-label="Bonnet de la gardienne de B"></div>
    <div class="row"><button class="teamA on" id="tA">A <kbd>Q</kbd></button><button class="teamB" id="tB">B <kbd>W</kbd></button>
     <span class="muted">Bonnet :</span><span class="muted" id="capsel">–</span></div>
@@ -121,7 +122,7 @@ let timer=null,dirty=false;
 function save(){dirty=true;try{localStorage.setItem(KEY,JSON.stringify({ev:st.ev,sync:st.sync,dirty:true}))}catch(e){}
  $('#saveinfo').textContent='modifications non enregistrées…';clearTimeout(timer);timer=setTimeout(push,1500)}
 async function push(){try{const r=await fetch('/api/matches/'+MID+'/codage',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
- body:JSON.stringify({events:st.ev,equipes:[$('#nA').value,$('#nB').value],categorie:$('#cat').value,duree_periode:$('#perLen').value,duree_prolongation:$('#otLen').value,revision:st.rev})});const j=await r.json();
+ body:JSON.stringify({events:st.ev,equipes:[$('#nA').value,$('#nB').value],categorie:$('#cat').value,duree_periode:$('#perLen').value,duree_prolongation:$('#otLen').value,longueur_terrain:$('#poolLen').value,revision:st.rev})});const j=await r.json();
  if(r.status===409){$('#saveinfo').textContent=j.detail;return}if(!r.ok)throw new Error(j.detail||r.status);
  st.rev=j.revision;dirty=false;try{localStorage.setItem(KEY,JSON.stringify({ev:st.ev,sync:st.sync,dirty:false}))}catch(e){}
  $('#saveinfo').textContent='enregistré ('+j.evenements+' év.)'+(j.erreurs.length?' · '+j.erreurs.length+' ligne(s) à corriger : '+j.erreurs[0]:'')}

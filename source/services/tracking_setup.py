@@ -105,7 +105,7 @@ def validate_calibration(payload: dict, pool: Pool, frame_size: tuple[int, int],
     attack_a = payload.get("attaque_A") or "droite"
     if attack_a not in ("droite", "gauche"):
         raise ValueError("But attaqué par l'équipe A : droite ou gauche.")
-    return {"categorie": "hommes" if pool.length >= 30 else "femmes", "image_cle_s": key_s, "points": points,
+    return {"categorie": "hommes" if pool.length >= 30 else "femmes", "longueur_m": pool.length, "image_cle_s": key_s, "points": points,
             "attaque": {"A": attack_a, "B": "gauche" if attack_a == "droite" else "droite"},
             "mi_temps_s": half, "pas_s": step, "debut_s": start, "fin_s": end, "erreur_m": round(err, 3),
             "erreur_mesurable": len(points) > 4}

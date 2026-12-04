@@ -30,7 +30,7 @@ def read_at(cap, second):
 
 def run(video_path, calibration, *, step_s=0.2, start_s=0, end_s=None, progress=None):
     cal = json.loads(open(calibration).read()) if isinstance(calibration, str) else calibration
-    pool = Pool.for_category(cal.get('categorie', 'femmes'))
+    pool = Pool.for_category(cal.get('categorie', 'femmes'), cal.get('longueur_m'))
     pts = np.asarray(cal['points'], float)
     H_key, err = fit_homography(pts[:, :2], pts[:, 2:])
     cap = cv2.VideoCapture(video_path)

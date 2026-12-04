@@ -63,6 +63,12 @@ def _category(match: Match, db: Session) -> str:
     return _default_category(match, _coding(db, match.id))
 
 
+def _pool(match: Match, db: Session) -> Pool:
+    """Même bassin que le rapport statistique : catégorie + longueur du terrain réglée pour le match (P1-28)."""
+    from match_stats_routes import match_pool
+    return match_pool(db, match, _category(match, db))
+
+
 def _video_info(path: Path) -> dict:
     import cv2
     cap = cv2.VideoCapture(str(path))
@@ -81,7 +87,7 @@ def _video_info(path: Path) -> dict:
 def tracking_page(match_id: int, request: Request, db: Session = Depends(get_db)):
     user, match = _owned(match_id, request, db)
     video = _video_file(match)
-    pool = Pool.for_category(_category(match, db))
+    pool = _pool(match, db)
     row = _row(db, match.id)
     calibration = json.loads(row.calibration_json) if row and row.calibration_json else None
     return templates.TemplateResponse(request, "match_tracking.html", {
@@ -129,7 +135,7 @@ def tracking_start(match_id: int, request: Request, background_tasks: Background
     # Réglages vérifiés tout de suite (mêmes règles que la calibration) ; les repères seront calculés
     # automatiquement par la tâche de fond, sans aucun clic.
     info = _video_info(video)
-    pool = Pool.for_category(_category(match, db))
+    pool = _pool(match, db)
     options = {"attaque_A": attaque_A, "mi_temps_s": mi_temps_s or None, "pas_s": pas_s or 0.5,
                "debut_s": debut_s or 0, "fin_s": fin_s or None}
     probe = [[0, 0, 0, 0], [1, 0, pool.length, 0], [1, 1, pool.length, pool.width], [0, 1, 0, pool.width]]
@@ -142,7 +148,7 @@ def tracking_start(match_id: int, request: Request, background_tasks: Background
     if row is None:
         row = MatchTracking(match_id=match.id, owner_id=user.id)
         db.add(row)
-    keep = ("attaque", "mi_temps_s", "pas_s", "debut_s", "fin_s", "categorie")
+    keep = ("attaque", "mi_temps_s", "pas_s", "debut_s", "fin_s", "categorie", "longueur_m")
     row.calibration_json = json.dumps({"auto": True, **{k: checked[k] for k in keep},
                                        "attaque_A": checked["attaque"]["A"]})
     row.calibration_error_m = None
@@ -177,7 +183,7 @@ def run_tracking(match_id: int) -> None:
             return
         cal = json.loads(row.calibration_json)
         info = _video_info(video)
-        pool = Pool.for_category(_category(match, db))
+        pool = _pool(match, db)
         from services.video_parts import read_manifest
         segments = part_segments((read_manifest(video) or {}).get("parts"), float(cal.get("debut_s") or 0.0),
                                  cal.get("fin_s"))
@@ -187,6 +193,7 @@ def run_tracking(match_id: int) -> None:
             result, cal = _run_single(db, row, video, cal, pool, info)
         data = compact(result)
         data["mi_temps_s"] = cal.get("mi_temps_s")
+        data["longueur_m"] = pool.length   # terrain du calcul : le rapport signale une longueur changée depuis
         data["quality"]["erreur_calibration_mesurable"] = bool(cal.get("erreur_mesurable"))
         out = _result_dir()
         out.mkdir(parents=True, exist_ok=True)

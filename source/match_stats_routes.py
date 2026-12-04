@@ -30,7 +30,7 @@ from html import escape
 from analytics import box_score
 from analytics.cli import generate_report
 from db import get_db
-from match_stats_models import MatchBoxScore, MatchStatCoding, MatchStatSettings, MatchYoutubeParts
+from match_stats_models import MatchBoxScore, MatchPoolSettings, MatchStatCoding, MatchStatSettings, MatchYoutubeParts
 from services import youtube_parts
 from models import Match, User
 
@@ -83,6 +83,7 @@ def coding_page(match_id: int, request: Request, db: Session = Depends(get_db)):
         "category": _default_category(match, coding),
         "period_s": _period_settings(db, match.id)[0],
         "overtime_s": _period_settings(db, match.id)[1] or 0,
+        "pool_length": pool_length(db, match.id),
         "video_src": f"/matches/{match.id}/video" if match.video_path else "",
         "youtube_id": _coding_youtube_id(match, db),
         "youtube_parts": [] if match.video_path else _youtube_parts(db, match.id),
@@ -109,6 +110,38 @@ def _save_period_settings(db: Session, match: Match, owner_id: int, payload: dic
         row = MatchStatSettings(match_id=match.id, owner_id=owner_id)
         db.add(row)
     row.period_s, row.overtime_s = period_s, overtime_s
+    row.updated_at = datetime.now(timezone.utc)
+
+
+def pool_length(db: Session, match_id: int) -> float | None:
+    """Longueur du terrain réglée pour le match (mètres), ou None (défaut de la catégorie)."""
+    row = db.scalar(select(MatchPoolSettings).where(MatchPoolSettings.match_id == match_id))
+    return float(row.length_m) if row and row.length_m else None
+
+
+def match_pool(db: Session, match: Match, category: str | None = None):
+    """Bassin du match : catégorie (codage, sinon équipe) + longueur réglée pour le match si elle existe."""
+    from analytics.pool import Pool
+    if category is None:
+        category = _default_category(match, _coding(db, match.id))
+    return Pool.for_category(category, pool_length(db, match.id))
+
+
+def _save_pool_length(db: Session, match: Match, owner_id: int, payload: dict) -> None:
+    """Enregistre ``longueur_terrain`` (mètres, 20–30) si présente ; vide = retour au défaut ; ValueError si invalide."""
+    if "longueur_terrain" not in payload:
+        return
+    from analytics.pool import parse_pool_length
+    length = parse_pool_length(payload.get("longueur_terrain"))
+    row = db.scalar(select(MatchPoolSettings).where(MatchPoolSettings.match_id == match.id))
+    if length is None:
+        if row:
+            db.delete(row)
+        return
+    if not row:
+        row = MatchPoolSettings(match_id=match.id, owner_id=owner_id)
+        db.add(row)
+    row.length_m = length
     row.updated_at = datetime.now(timezone.utc)
 
 
@@ -218,7 +251,8 @@ def coding_get(match_id: int, request: Request, db: Session = Depends(get_db)):
     period_s, overtime_s = _period_settings(db, match.id)
     return {"events": _rows(coding.csv_text) if coding else [], "equipes": [a, b],
             "revision": coding.revision if coding else 0, "categorie": _default_category(match, coding),
-            "duree_periode": period_s / 60, "duree_prolongation": (overtime_s or period_s) / 60}
+            "duree_periode": period_s / 60, "duree_prolongation": (overtime_s or period_s) / 60,
+            "longueur_terrain": pool_length(db, match.id)}
 
 
 @router.post("/api/matches/{match_id}/codage")
@@ -232,6 +266,7 @@ async def coding_save(match_id: int, request: Request, db: Session = Depends(get
         payload = json.loads(raw or b"{}")
         text, parsed, errors, names = validate_payload(payload, *_period_settings(db, match.id))
         _save_period_settings(db, match, user.id, payload)
+        _save_pool_length(db, match, user.id, payload)
     except ValueError as exc:
         db.rollback()
         raise HTTPException(400, detail=str(exc))
@@ -291,7 +326,7 @@ def computed_stats(db: Session, match: Match) -> dict:
     text, category, _banner, (a, b) = _stats_source(db, match)
     period_s, overtime_s = _period_settings(db, match.id)
     rows, _errors = ev.load_events(text or "", period_s=period_s, overtime_s=overtime_s)
-    return ev.compute(rows, Pool.for_category(category), {"A": a, "B": b})
+    return ev.compute(rows, Pool.for_category(category, pool_length(db, match.id)), {"A": a, "B": b})
 
 
 def build_stats_report(db: Session, match: Match) -> str:
@@ -301,12 +336,22 @@ def build_stats_report(db: Session, match: Match) -> str:
     period_s, overtime_s = _period_settings(db, match.id)
     from tracking_routes import load_tracking
     tracking = load_tracking(db, match, coding.csv_text if coding and coding.event_count else "")
+    length = pool_length(db, match.id)
+    pool = match_pool(db, match, category)
+    terrain = (f"Terrain de {pool.length:g} × {pool.width:g} m "
+               + ("(longueur réglée pour ce match)." if length else
+                  "(défaut de la catégorie ; réglable dans « Coder le match » si le bassin est différent).")
+               + " Zones de tir, distances et cartes calculées sur ce terrain.")
+    banner = f"{banner} {terrain}" if banner else terrain
+    if tracking and tracking.get("longueur_m") and abs(float(tracking["longueur_m"]) - pool.length) > 0.01:
+        banner += (f" Attention : le suivi vidéo a été calculé sur un terrain de {float(tracking['longueur_m']):g} m ; "
+                   "relancez le suivi pour l'aligner sur la longueur actuelle.")
     if tracking:
         note = ("Suivi vidéo calibré inclus (occupation, bloc d'équipe, distances par piste anonyme, 3D des tirs codés "
                 "avec instant vidéo) : mesures automatiques à vérifier, qualité détaillée en fin de rapport.")
         banner = f"{banner} {note}" if banner else note
     html, errors = generate_report(text, team_names=(a, b), categorie=category, period_s=period_s, overtime_s=overtime_s,
-                                   tracking=tracking,
+                                   tracking=tracking, pool_length=length,
                                    meta={"competition": match.competition or "", "date": match.match_date or "",
                                          "video_link": video_link_prefix(db, match)},
                                    banner=banner, title=f"{a} – {b} · statistiques")

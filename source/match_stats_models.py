@@ -70,6 +70,23 @@ class MatchStatSettings(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 
+class MatchPoolSettings(Base):
+    """Longueur du terrain de jeu d'un match (P1-28), en mètres, 20 à 30.
+
+    Table nouvelle (create_all), aucune colonne ajoutée à une table existante. Absente = défaut de la catégorie
+    (``analytics.pool.Pool.for_category``). World Aquatics fixe 25 m pour les deux sexes depuis 2025 ; les bassins
+    réels varient : zones, distances, suivi vidéo et cartes dépendent de cette longueur.
+    """
+
+    __tablename__ = "match_pool_settings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), unique=True, index=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    length_m: Mapped[float] = mapped_column(Float, default=25.0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
 class MatchCapturePart(Base):
     """Capture d'onglet d'UNE partie d'un match en plusieurs liens YouTube (P2-18).
 
