@@ -252,6 +252,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   validés sur la bonne durée dès l'import (avant : 4 × 7 importé puis recalculé sur 8 min) ; échec d'import = match et
   réglages supprimés.
 
+- [x] **P1-32** Import/codage : une ligne `sprint` avec issue « perdu » (ex. `swim_off,lost` d'un autre outil) était
+  comptée comme sprint GAGNÉ. Maintenant rejetée et listée (« coder l'équipe qui gagne le sprint ») ; jamais inversée
+  d'office (`events.load_events`).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
@@ -368,6 +372,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (non mesuré si bornes inconnues), buts dans la dernière minute de chaque période ; séance de tirs au but exclue.
 - [x] **P2-34** Rapport statistique : suite des temps morts (`events.after_timeouts`, `#apresTempsMort` dans `#situations`) —
   1er tir de l'équipe demandeuse dans les 35 s de la même période (tir / but) ; aucun temps mort codé = section absente.
+
+- [x] **P2-35** Rapport statistique : « Tirs par joueuse et par situation » (`events.shots_by_player_situation`,
+  `S['tirs_joueuse_situation']`, `report.player_situations_table`, `#tirsJoueuseSituation` dans `#joueuses`) — buts/tirs
+  par situation codée + cadrés ; tireuse non codée = non attribuée ; tirs au but exclus. Export CSV joueuses :
+  colonnes `buts_<situation>`/`tirs_<situation>` ajoutées EN FIN de ligne (imports existants inchangés).
+- [x] **P2-36** Rapport statistique : « Moment du tir dans la possession » (`advanced.shot_timing`, `#momentTir` dans
+  `#possessions`) — tranches 0-10 / 10-20 / 20+ s depuis la dernière possession codée de l'équipe (même période,
+  penalties exclus) ; écart > 35 s ou aucune possession avant = « non rattaché » (compté à part, jamais placé) ;
+  aucune possession codée = section absente (non mesuré).
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
