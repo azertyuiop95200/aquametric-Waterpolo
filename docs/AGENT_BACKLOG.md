@@ -196,6 +196,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (vérifier : CI verte sans la borne).
 
 
+- [x] **P1-86** (passage 34) Action codée de deux façons possibles (perte : ligne « perte » ou issue de possession ;
+  contre : ligne « contre » ou tir contré ; penalty : faute ou tir de penalty ; but en supériorité / contre-attaque :
+  ligne de tir ou possession) : le total d'équipe prenait le plus grand des deux comptes SUR LE MATCH ENTIER, donc
+  inférieur à la somme de « Dynamique par période » quand le codage changeait de façon d'une période à l'autre (ex.
+  pertes 3 au total, 2 + 3 par période). Maintenant `advanced.per_period_max` : plus grand des comptes période par
+  période, puis somme (toujours un minimum sûr, jamais une double comptée dans une même période). Pertes, contres,
+  penalties obtenus/concédés, buts en supériorité marqués/encaissés, buts en contre-attaque (équipe + transitions).
+  `tests/test_analytics_per_period_max.py`. Occasions de supériorité (possessions 6c5 OU exclusions) : choix de source
+  inchangé (P1-33 passage 33).
+
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
 - [x] **P1-2** (sécurité OK : les 3 fonctions vérifient extension, content-type, taille, fichier vide ; la

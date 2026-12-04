@@ -269,34 +269,38 @@ def compute(events, pool=None, team_names=None):
         # Buts en supériorité : tirs codés « superiorite » ET/OU possessions 6c5 terminées par un but (P1-76 : situation
         # codée sur la seule ligne de possession -> « 0 but en supériorité » à côté d'une possession 6c5 marquée). Le plus
         # grand des deux comptes, jamais la somme.
-        mu_goals = max(sum(e['issue'] == 'but' for e in ts if e['situation'] == 'superiorite'),
-                       sum(e['issue'] == 'but' for e in poss if e['situation'] == 'superiorite'))
+        mu_goals = advanced.per_period_max([e for e in ts if e['issue'] == 'but' and e['situation'] == 'superiorite'],
+                                  [e for e in poss if e['issue'] == 'but' and e['situation'] == 'superiorite'])
         # Chaque but marqué en supériorité suppose au moins une occasion (sinon > 100 % ou défense négative).
         mu_opps = max(len(mu_poss) or len(excl_against_opp), mu_goals)
         md_poss = [e for e in allposs if e['equipe'] == O and e['situation'] == 'superiorite']
-        md_conc = max(sum(e['issue'] == 'but' for e in shots if e['equipe'] == O and e['situation'] == 'superiorite'),
-                      sum(e['issue'] == 'but' for e in md_poss))
+        md_conc = advanced.per_period_max([e for e in shots if e['equipe'] == O and e['issue'] == 'but' and e['situation'] == 'superiorite'],
+                                 [e for e in md_poss if e['issue'] == 'but'])
         md_opps = max(len(md_poss) or len(excl_committed), md_conc)
         ca = [e for e in poss if e['situation'] == 'contre_attaque']
         # Chaque but codé en contre-attaque (tir) suppose une contre-attaque : jamais « 0 contre-attaque » à côté de buts
         # en contre-attaque dans le tableau par situation quand seule la ligne de tir porte la situation (P1-71).
-        ca_goals = max(sum(e['issue'] == 'but' for e in ca), by_sit.get('contre_attaque', {}).get('buts', 0))
+        ca_goals = advanced.per_period_max([e for e in ca if e['issue'] == 'but'],
+                                  [e for e in ts if e['situation'] == 'contre_attaque' and e['issue'] == 'but'])
         ca_n = max(len(ca), ca_goals)
         cnt = Counter(e['type'] for e in events if e['equipe'] == T)
         # Penalties : lignes « penalty_concede » de l'adversaire, jamais moins que les tirs de penalty codés (un tir de
         # penalty sans la faute codée affichait « 0 penalty obtenu » à côté du penalty tiré, P1-72). Hors tirs au but.
-        pen_won = max(sum(e['type'] == 'penalty_concede' for e in events if e['equipe'] == O),
-                      sum(e['situation'] == 'penalty' for e in ts))
-        pen_conceded = max(cnt['penalty_concede'], sum(e['situation'] == 'penalty' for e in shots if e['equipe'] == O))
+        pen_won = advanced.per_period_max([e for e in events if e['type'] == 'penalty_concede' and e['equipe'] == O],
+                                 [e for e in ts if e['situation'] == 'penalty'])
+        pen_conceded = advanced.per_period_max([e for e in events if e['type'] == 'penalty_concede' and e['equipe'] == T],
+                                      [e for e in shots if e['equipe'] == O and e['situation'] == 'penalty'])
         saves = sum(e['issue'] == 'arret' for e in shots if e['equipe'] == O)
         # Pertes : lignes « perte » (avec joueuse) ET/OU possessions terminées par une perte. Une même perte est souvent
         # codée des deux façons : on retient le plus grand des deux comptes (jamais la somme, jamais 0 si l'une existe).
         poss_losses = sum(e['issue'] == 'perte' for e in poss)
-        losses = max(cnt['perte'], poss_losses)
+        losses = advanced.per_period_max([e for e in events if e['type'] == 'perte' and e['equipe'] == T],
+                                [e for e in poss if e['issue'] == 'perte'])
         # Contres : lignes « contre » de l'équipe ET/OU tirs adverses d'issue « contre ». Un même contre est souvent codé
         # des deux façons : le plus grand des deux comptes (jamais la somme, jamais 0 si l'une existe) (P1-46).
         shot_blocks = sum(e['issue'] == 'contre' for e in shots if e['equipe'] == O)
-        blocks = max(cnt['contre'], shot_blocks)
+        blocks = advanced.per_period_max([e for e in events if e['type'] == 'contre' and e['equipe'] == T],
+                                [e for e in shots if e['equipe'] == O and e['issue'] == 'contre'])
         S['equipes'][T] = dict(
             nom=names[T], buts=len(tg), tirs=len(ts), pct_tir=pct(len(tg), len(ts)),
             cadres=len(on_target), pct_cadre=pct(len(on_target), len(ts)),

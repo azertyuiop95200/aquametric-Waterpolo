@@ -6,6 +6,18 @@ from collections import Counter, defaultdict
 from analytics.pool import SHOT_ZONES
 
 
+def per_period_max(*groups):
+    """Somme, période par période, du plus grand des comptes d'une même action codée de plusieurs façons (ex. ligne
+    « perte » ET issue de possession « perte »). Chaque compte d'une période est un minimum sûr du nombre réel : leur
+    maximum aussi, et la somme des périodes reste juste quand le codage change de façon d'une période à l'autre
+    (avant : maximum sur le match entier -> total d'équipe inférieur à la somme de « Dynamique par période », P1-86)."""
+    by = defaultdict(lambda: [0] * len(groups))
+    for i, g in enumerate(groups):
+        for e in g:
+            by[e['periode']][i] += 1
+    return sum(max(c) for c in by.values())
+
+
 def _pct(a, b):
     return 100.0 * a / b if b else None
 
@@ -68,9 +80,9 @@ def transitions(events, team):
     def ca(t):
         # Possessions en contre-attaque ; un but codé en contre-attaque sur la seule ligne de tir compte aussi (P1-71).
         ps = [e for e in poss if e['equipe'] == t and e['situation'] == 'contre_attaque']
-        shot_goals = sum(e['type'] == 'tir' and e['equipe'] == t and e['situation'] == 'contre_attaque'
-                         and e['issue'] == 'but' for e in events)
-        goals = max(sum(e['issue'] == 'but' for e in ps), shot_goals)
+        goals = per_period_max([e for e in ps if e['issue'] == 'but'],
+                               [e for e in events if e['type'] == 'tir' and e['equipe'] == t
+                                and e['situation'] == 'contre_attaque' and e['issue'] == 'but'])
         return max(len(ps), goals), goals
     opp_n, opp_goals = ca(_other(team))
     own_n, own_goals = ca(team)
