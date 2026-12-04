@@ -283,6 +283,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   période (règle World Aquatics : équipe en possession, ou l'une ou l'autre après un but — exemptée) ; seulement si des
   possessions sont codées (`consistency` 4j-bis).
 
+- [x] **P1-40** Cohérence : penalty localisé loin du point des 5 m (|x−5| > 1,5 m ou |y−10| > 2 m) → coordonnées ou
+  situation à vérifier (`consistency` règle 6).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :

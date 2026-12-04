@@ -248,6 +248,13 @@ def checks(events, pool=None, names=None):
         if out:
             issues.append(f"{len(out)} tir(s) localisé(s) hors du bassin {pool.length:g}×{pool.width:g} m "
                           f"(1er : {_clock(out[0])}) — catégorie de bassin ou coordonnées à vérifier.")
+    # 6 (P1-40). Penalty localisé loin de la ligne des 5 m (tir au centre, à 5 m du but) : coordonnées ou situation à
+    #    vérifier -> zones de tir et distance moyenne faussées.
+    far = [e for e in events if e['type'] == 'tir' and e['situation'] == 'penalty' and e['x'] is not None
+           and e['y'] is not None and (abs(e['x'] - 5) > 1.5 or abs(e['y'] - 10) > 2)]
+    if far:
+        issues.append(f"{len(far)} penalty(s) localisé(s) loin du point des 5 m (1er : {_clock(far[0])}, x={far[0]['x']:g} m, "
+                      f"y={far[0]['y']:g} m) — coordonnées ou situation à vérifier ; zones de tir faussées.")
     if len(issues) > MAX_ISSUES:
         issues = issues[:MAX_ISSUES] + [f"… et {len(issues) - MAX_ISSUES} autre(s) point(s)."]
     return issues

@@ -187,3 +187,10 @@ def test_timeout_by_team_without_ball_is_flagged():
     assert not any('temps mort(s) codé(s)' in m for m in checks(_rows(after_goal)))
     # Sans possession codée : rien (on ne sait pas qui a le ballon).
     assert not any('temps mort(s) codé(s)' in m for m in checks(_rows('1,6:30,B,,temps_mort,,,,,,,\n')))
+
+
+def test_penalty_located_far_from_five_metre_mark_is_flagged():
+    # P1-40 : un penalty se tire à 5 m, face au but (y = 10).
+    msgs = checks(_rows('1,7:00,A,5,tir,but,penalty,9,4,,,\n1,6:00,B,7,tir,but,penalty,5,10,,,\n'))
+    assert any('1 penalty(s) localisé(s)' in m and 'x=9 m' in m for m in msgs)
+    assert not any('penalty(s) localisé(s)' in m for m in checks(_rows('1,6:00,B,7,tir,but,penalty,5.5,10,,,\n')))
