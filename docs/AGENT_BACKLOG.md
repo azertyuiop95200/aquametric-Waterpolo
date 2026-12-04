@@ -1120,3 +1120,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   besoin. Une analyse Tracking 3D rattachée SANS décalage saisi (alignée par YouTube) n'est pas concernée par l'insertion.
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1 (chaîne capture_turbo).
+
+### 2026-12-04 ~15:40–16:15 UTC (passage 28)
+- Faits : P2-65 (import des timelines XML Sportscode / Nacsport, DOCTYPE/ENTITY refusés), P2-66 (fichier daté par le seul
+  temps vidéo : période/chrono LUS au tableau, jamais calculés ; ignoré pendant une analyse en cours), P1-63 (rapport sans
+  codage : chrono des événements vérifiés lu au tableau quand possible, bandeau n/N), P1-64 (chrono/période codés
+  contrôlés contre le tableau, décalage constant dit une fois), P2-67 (page de codage : période/chrono lus au tableau à
+  l'instant vidéo, repli sur la synchronisation manuelle).
+- Tests : tests purs locaux 241 OK (+ `test_analytics_timeline_xml.py`, `test_analytics_scoreboard_clock.py`, fonction JS
+  `boardAt` vérifiée sous node) ; CI v12-ci verte sur chaque branche avant avance rapide de main (0 échec).
+- Lacunes découvertes : les lectures du tableau (observations OCR) n'enregistrent pas la version de la vidéo analysée
+  (pas de `source_path` sur `AutonomousAnalysis`) — seul garde-fou : analyse en cours. Les formats de découpage autres
+  que l'XML « instances » (Dartfish, LongoMatch JSON) ne sont pas lus (export CSV possible).
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, version de la vidéo
+  sur `AutonomousAnalysis` (lectures périmées), P3-1 (chaîne capture_turbo).
