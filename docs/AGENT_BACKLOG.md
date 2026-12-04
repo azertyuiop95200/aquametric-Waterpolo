@@ -468,6 +468,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   contre-attaque 0 » à côté de buts en contre-attaque dans le tableau par situation. Même règle que la supériorité :
   buts = max(possessions « but », tirs « but »), occasions ≥ buts (jamais la somme). `events.compute`,
   `advanced.transitions`, `test_analytics_counter_attack_floor.py`.
+- [x] **P1-72** (passage 31) Penalties : un tir de penalty codé sans la ligne « penalty_concede » donnait « 0 penalty obtenu /
+  concédé » à côté du penalty tiré. Désormais penalties obtenus/concédés ≥ tirs de penalty codés (jamais la somme ; tirs
+  au but exclus). Le tableau par joueuse (fautes personnelles) reste fondé sur les lignes avec fautive. `events.compute`,
+  `test_penalty_shot_without_coded_foul_counts_as_penalty_won_and_conceded`.
 
 ### P2 — exhaustivité
 

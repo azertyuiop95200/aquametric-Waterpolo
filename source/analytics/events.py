@@ -246,6 +246,11 @@ def compute(events, pool=None, team_names=None):
         ca_goals = max(sum(e['issue'] == 'but' for e in ca), by_sit.get('contre_attaque', {}).get('buts', 0))
         ca_n = max(len(ca), ca_goals)
         cnt = Counter(e['type'] for e in events if e['equipe'] == T)
+        # Penalties : lignes « penalty_concede » de l'adversaire, jamais moins que les tirs de penalty codés (un tir de
+        # penalty sans la faute codée affichait « 0 penalty obtenu » à côté du penalty tiré, P1-72). Hors tirs au but.
+        pen_won = max(sum(e['type'] == 'penalty_concede' for e in events if e['equipe'] == O),
+                      sum(e['situation'] == 'penalty' for e in ts))
+        pen_conceded = max(cnt['penalty_concede'], sum(e['situation'] == 'penalty' for e in shots if e['equipe'] == O))
         saves = sum(e['issue'] == 'arret' for e in shots if e['equipe'] == O)
         # Pertes : lignes « perte » (avec joueuse) ET/OU possessions terminées par une perte. Une même perte est souvent
         # codée des deux façons : on retient le plus grand des deux comptes (jamais la somme, jamais 0 si l'une existe).
@@ -270,7 +275,7 @@ def compute(events, pool=None, team_names=None):
             interceptions=cnt['interception'], contres=blocks, contres_lignes=cnt['contre'], contres_tirs=shot_blocks,
             sprints=cnt['sprint'], temps_morts=cnt['temps_mort'],
             exclusions_commises=len(excl_committed), exclusions_obtenues=len(excl_against_opp),
-            penalties_concedes=cnt['penalty_concede'], penalties_obtenus=sum(e['type'] == 'penalty_concede' for e in events if e['equipe'] == O),
+            penalties_concedes=pen_conceded, penalties_obtenus=pen_won,
             sup_occasions=mu_opps, sup_buts=mu_goals, sup_pct=pct(mu_goals, mu_opps),
             inf_occasions=md_opps, inf_buts_encaisses=md_conc, inf_pct_defendu=pct(md_opps - md_conc, md_opps),
             contre_attaques=ca_n, contre_attaques_buts=ca_goals,
