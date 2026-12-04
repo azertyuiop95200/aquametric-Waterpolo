@@ -340,20 +340,39 @@ def _tracking3d():
         return None
 
 
+def _job_actions(t3d, db: Session, job) -> list[dict]:
+    """Actions détectées par la tâche (fusion suivi / Gemini), candidates ; [] si aucune ou illisible."""
+    try:
+        run = t3d._gemini_run(db, job)
+        state = t3d._gemini_state(run)
+        if not ((job.mode != "youtube" and job.status == "done") or (state and state["completed"])):
+            return []
+        return list(t3d._fusion_for(job, run).get("events") or [])
+    except Exception:  # noqa: BLE001 - une fusion illisible = absente, jamais bloquante
+        log.exception("actions Tracking 3D illisibles (tâche %s)", getattr(job, "id", "?"))
+        return []
+
+
 def _done_tactics_jobs(db: Session, owner_id: int) -> list:
+    """Tâches Tracking 3D du compte rattachables : analyse tactique produite, ou actions détectées (suivi/Gemini)."""
     t3d = _tracking3d()
     if t3d is None:
         return []
-    jobs = db.scalars(select(t3d.Tracking3DJob).where(t3d.Tracking3DJob.owner_id == owner_id,
-                                                      t3d.Tracking3DJob.status == "done")
+    jobs = db.scalars(select(t3d.Tracking3DJob).where(t3d.Tracking3DJob.owner_id == owner_id)
                       .order_by(t3d.Tracking3DJob.id.desc()).limit(50)).all()
-    return [j for j in jobs if (t3d._dir(j) / "resultats" / "tactique.json").exists()]
+    out = []
+    for j in jobs:
+        if j.status == "done" and (t3d._dir(j) / "resultats" / "tactique.json").exists():
+            out.append(j)
+        elif t3d._gemini_state(t3d._gemini_run(db, j)) and t3d._gemini_state(t3d._gemini_run(db, j))["completed"]:
+            out.append(j)
+    return out
 
 
 def linked_tactics(db: Session, match: Match) -> dict | None:
-    """Analyse tactique rattachée au match : {job_id, title, summary, json_path, html_path, job_url, report_url}.
-
-    None si aucun rattachement, tâche supprimée, d'un autre propriétaire, ou sans ``tactique.json`` lisible."""
+    """Analyse Tracking 3D rattachée au match : {job_id, title, summary|None, actions, json_path|None, html_path|None,
+    job_url, report_url|None}. None si aucun rattachement, tâche supprimée, d'un autre propriétaire, ou sans rien
+    d'exploitable (ni ``tactique.json`` lisible, ni action détectée)."""
     link = _tactics_link(db, match.id)
     t3d = _tracking3d() if link else None
     if t3d is None:
@@ -362,19 +381,22 @@ def linked_tactics(db: Session, match: Match) -> dict | None:
     if not job or job.owner_id != match.owner_id:
         return None
     folder = t3d._dir(job) / "resultats"
-    try:
-        data = json.loads((folder / "tactique.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    from services.tactics_link import summarize
-    summary = summarize(data)
-    if summary is None:
+    summary = None
+    if job.status == "done":
+        try:
+            from services.tactics_link import summarize
+            summary = summarize(json.loads((folder / "tactique.json").read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            summary = None
+    actions = _job_actions(t3d, db, job)
+    if summary is None and not actions:
         return None
     html_path = folder / "rapport_tactique.html"
+    has_html = summary is not None and html_path.exists()
     return {"job_id": job.id, "title": job.title or job.video_name or f"tâche {job.id}", "summary": summary,
-            "json_path": folder / "tactique.json", "html_path": html_path if html_path.exists() else None,
-            "job_url": f"/tracking-3d/jobs/{job.id}",
-            "report_url": f"/tracking-3d/jobs/{job.id}/files/rapport_tactique.html" if html_path.exists() else None}
+            "actions": actions, "json_path": folder / "tactique.json" if summary is not None else None,
+            "html_path": html_path if has_html else None, "job_url": f"/tracking-3d/jobs/{job.id}",
+            "report_url": f"/tracking-3d/jobs/{job.id}/files/rapport_tactique.html" if has_html else None}
 
 
 @router.post("/matches/{match_id}/tactique/lier")

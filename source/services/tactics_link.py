@@ -66,3 +66,57 @@ def section_html(summary: dict, *, job_title: str, job_url: str, report_url: str
     if report_url:
         links += f' · <a href="{escape(report_url)}">Télécharger le rapport tactique complet (3D, cartographies)</a>'
     return head + body + f"<p>{links}</p></section>"
+
+
+MAX_ACTIONS = 200
+ACTION_COLUMNS = ["t_fichier", "t_youtube", "type", "equipe", "acteur", "receveur", "bonnet_gemini", "source",
+                  "confiance", "cadre", "vitesse_kmh", "preuve"]
+SOURCE_LABELS = {"both": "suivi + Gemini", "tracking": "suivi", "gemini": "Gemini"}
+
+
+def _clock(seconds) -> str:
+    if not isinstance(seconds, (int, float)):
+        return "–"
+    s = max(0.0, float(seconds))
+    return f"{int(s // 60)}:{int(s % 60):02d}"
+
+
+def _confidence(value) -> str:
+    return f"{float(value):.2f}" if isinstance(value, (int, float)) else "non renseignée"
+
+
+def actions_csv(events: list[dict]) -> str:
+    """Actions détectées (fusion suivi / Gemini) en CSV « ; » pour l'export — candidates à vérifier."""
+    import csv
+    import io
+    buf = io.StringIO()
+    wr = csv.DictWriter(buf, fieldnames=ACTION_COLUMNS, delimiter=";", extrasaction="ignore")
+    wr.writeheader()
+    for e in events:
+        wr.writerow({k: ("" if e.get(k) is None else e.get(k)) for k in ACTION_COLUMNS}
+                    | {"source": SOURCE_LABELS.get(e.get("source"), e.get("source") or "")})
+    return buf.getvalue()
+
+
+def actions_html(events: list[dict], *, job_url: str) -> str:
+    """Section ``#actionsAuto`` : actions détectées automatiquement (Tracking 3D et/ou Gemini) — candidates."""
+    if not events:
+        return ""
+    shown = events[:MAX_ACTIONS]
+    rows = "".join(
+        f"<tr><td>{_clock(e.get('t_youtube') if e.get('t_youtube') is not None else e.get('t_fichier'))}</td>"
+        f"<td style=\"text-align:left\">{escape(str(e.get('type') or ''))}</td>"
+        f"<td style=\"text-align:left\">{escape(str(e.get('equipe') or 'indéterminée'))}</td>"
+        f"<td>{escape(str(e.get('acteur') or e.get('bonnet_gemini') or '–'))}</td>"
+        f"<td>{escape(SOURCE_LABELS.get(e.get('source'), str(e.get('source') or '')))}</td>"
+        f"<td>{_confidence(e.get('confiance'))}</td></tr>"
+        for e in shown)
+    more = (f'<p class="sub">{len(shown)} premières sur {len(events)} ; liste complète dans l\'export '
+            f'(09_tactique/actions_detectees.csv).</p>') if len(events) > len(shown) else ""
+    return (f'<section id="actionsAuto"><h2>Actions détectées automatiquement (candidates à vérifier)</h2>'
+            f'<p class="sub">{len(events)} action(s) proposée(s) par l\'analyse Tracking 3D / Gemini rattachée : '
+            f'<b>candidats à vérifier</b>, jamais comptés dans les statistiques codées ci-dessus. Instant = chronologie '
+            f'de la vidéo analysée (lien YouTube si connu). Équipes nommées comme dans l\'analyse Tracking 3D.</p>'
+            f'<table><thead><tr><th>Instant</th><th style="text-align:left">Action</th><th style="text-align:left">Équipe</th>'
+            f'<th>Joueuse / bonnet</th><th>Source</th><th>Confiance</th></tr></thead><tbody>{rows}</tbody></table>{more}'
+            f'<p><a href="{escape(job_url)}#fusion">Revoir et corriger dans l\'analyse Tracking 3D</a></p></section>')

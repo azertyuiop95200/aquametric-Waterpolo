@@ -79,3 +79,36 @@ def test_link_tactics_to_match_report_and_export(tmp_path, monkeypatch):
     # détacher
     client.post(f"/matches/{match_id}/tactique/lier", data={"job_id": ""})
     assert 'id="tactique"' not in client.get(f"/matches/{match_id}/statistiques").text
+
+
+def test_link_youtube_gemini_job_shows_detected_actions_as_candidates(tmp_path, monkeypatch):
+    import tracking3d_routes as t3d
+    client = _client()
+    match_id = _match(client)
+    with SessionLocal() as db:
+        owner = db.get(Match, match_id).owner_id
+    monkeypatch.setattr(t3d, "UPLOAD_ROOT", tmp_path / "t3d")
+    actions = [{"second": 75.0, "event_type": "goal", "side": "left", "cap_number": "7", "segment_index": 0,
+                "confidence": 0.9},
+               {"second": 130.0, "event_type": "interception", "side": "right", "cap_number": "", "segment_index": 0,
+                "confidence": 0.7}]
+    with SessionLocal() as db:
+        job = t3d.Tracking3DJob(owner_id=owner, token=uuid.uuid4().hex[:20], title="Lien YouTube", mode="youtube",
+                                status="done")
+        db.add(job)
+        db.commit()
+        db.add(t3d.Tracking3DGeminiRun(job_id=job.id, status="complete", segments_json=json.dumps(
+            [{"status": "complete", "start": 0, "result": {"actions": actions}}])))
+        db.commit()
+        job_id = job.id
+    assert f'<option value="{job_id}"' in client.get(f"/matches/{match_id}/suivi").text
+    assert client.post(f"/matches/{match_id}/tactique/lier", data={"job_id": str(job_id)},
+                       follow_redirects=False).status_code == 303
+    report = client.get(f"/matches/{match_id}/statistiques").text
+    assert 'id="actionsAuto"' in report and "candidats à vérifier" in report and 'id="tactique"' not in report
+    assert "1:15" in report
+    archive = client.get(f"/matches/{match_id}/analysis/export.zip")
+    with zipfile.ZipFile(io.BytesIO(archive.content)) as z:
+        names = z.namelist()
+        assert any(n.endswith("/09_tactique/actions_detectees.csv") for n in names)
+        assert not any(n.endswith("/09_tactique/tactique.json") for n in names)

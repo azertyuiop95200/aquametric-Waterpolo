@@ -358,11 +358,15 @@ def build_stats_report(db: Session, match: Match) -> str:
     from tracking_routes import linked_tactics
     tactics = linked_tactics(db, match)
     if tactics:
-        from services.tactics_link import section_html
-        section = section_html(tactics["summary"], job_title=tactics["title"], job_url=tactics["job_url"],
-                               report_url=tactics["report_url"])
-        html = html.replace("</main>", section + "</main>", 1).replace(
-            '<a href="#qualite">', '<a href="#tactique">Tactique</a><a href="#qualite">', 1)
+        from services.tactics_link import actions_html, section_html
+        if tactics["summary"] is not None:
+            section = section_html(tactics["summary"], job_title=tactics["title"], job_url=tactics["job_url"],
+                                   report_url=tactics["report_url"])
+            html = html.replace("</main>", section + "</main>", 1).replace(
+                '<a href="#qualite">', '<a href="#tactique">Tactique</a><a href="#qualite">', 1)
+        if tactics["actions"]:
+            html = html.replace("</main>", actions_html(tactics["actions"], job_url=tactics["job_url"]) + "</main>", 1).replace(
+                '<a href="#qualite">', '<a href="#actionsAuto">Actions auto</a><a href="#qualite">', 1)
     box_html = _box_score_html(db, match, (a, b), coding.csv_text if coding and coding.event_count else "")
     if box_html:
         html = html.replace("</main>", box_html + "</main>", 1).replace(
@@ -490,11 +494,16 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
         except Exception:  # illisible : traité comme absent, et écrit
             tactics = None
         if tactics:
-            archive.write(tactics["json_path"], f"{root}/09_tactique/tactique.json")
+            if tactics["json_path"]:
+                archive.write(tactics["json_path"], f"{root}/09_tactique/tactique.json")
             if tactics["html_path"]:
                 archive.write(tactics["html_path"], f"{root}/09_tactique/rapport_tactique.html")
-            notes.append(f"09_tactique/ : analyse tactique Tracking 3D rattachée (« {tactics['title']} ») — mesures "
-                         "automatiques à vérifier.")
+            if tactics["actions"]:
+                from services.tactics_link import actions_csv
+                archive.writestr(f"{root}/09_tactique/actions_detectees.csv", "\ufeff" + actions_csv(tactics["actions"]))
+            notes.append(f"09_tactique/ : analyse Tracking 3D rattachée (« {tactics['title']} ») — "
+                         + ("analyse tactique, " if tactics["json_path"] else "pas d'analyse tactique, ")
+                         + f"{len(tactics['actions'])} action(s) détectée(s) ; mesures automatiques et candidats à vérifier.")
         else:
             notes.append("Analyse tactique Tracking 3D : aucune rattachée à ce match.")
         archive.writestr(f"{root}/07_statistiques/README.txt", "\n".join(notes) + "\n")
