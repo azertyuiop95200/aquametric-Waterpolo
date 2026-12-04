@@ -436,6 +436,9 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
     coding = _coding(db, match.id)
     box = _box_score(db, match.id)
     notes = ["07_statistiques — statistiques du match", ""]
+    _pool = match_pool(db, match)
+    notes.append(f"Terrain pris pour les zones, distances et cartes : {_pool.length:g} × {_pool.width:g} m "
+                 + ("(longueur réglée pour ce match)." if pool_length(db, match.id) else "(défaut de la catégorie)."))
     with zipfile.ZipFile(zip_buffer, "a", zipfile.ZIP_DEFLATED) as archive:
         try:
             archive.writestr(f"{root}/07_statistiques/rapport_statistique.html", build_stats_report(db, match))
