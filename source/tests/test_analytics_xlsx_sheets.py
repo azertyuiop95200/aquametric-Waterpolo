@@ -100,3 +100,16 @@ def test_period_from_name_rules():
     assert period_from_name("2.csv") is None
     assert period_from_name("match_q2.csv") is None
     assert period_from_name("Feuil1") is None
+
+
+def test_team_taken_from_file_or_sheet_name_when_column_absent():
+    # P2-53 : un fichier / une feuille par équipe, nommé exactement comme l'équipe ; sinon refus, rien de deviné.
+    from analytics.app_bridge import team_aliases, team_from_name
+    aliases = team_aliases("Granville", "CN Nice")
+    head = ["periode", "chrono", "joueur", "type", "issue"]
+    raw = _workbook([("Granville", [head, [1, "7:00", 4, "tir", "but"]]), ("cn nice", [head, [1, "6:00", 7, "tir", "but"]])])
+    _, parsed, errors, _ = merge_csv_files([("m.xlsx", raw), ("Nice.csv", "periode,chrono,type,issue\n2,5:00,tir,but\n")],
+                                           aliases=aliases)
+    assert [(e['periode'], e['equipe']) for e in parsed] == [(1, 'A'), (1, 'B')]
+    assert len(errors) == 1 and errors[0].startswith("Nice.csv") and "equipe" in errors[0]
+    assert team_from_name("b.csv") == "B" and team_from_name("Granville.csv") is None

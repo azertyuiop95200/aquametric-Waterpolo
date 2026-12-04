@@ -407,7 +407,17 @@ def period_from_name(label):
     return number
 
 
-def _file_rows(text, aliases=None, default_period=None):
+def team_from_name(label, aliases=None):
+    """'A'/'B' quand le nom du fichier / de la feuille est EXACTEMENT celui d'une des deux équipes (« Granville.csv »,
+    « match.xlsx › Nice », ou « A », « B ») ; None sinon (P2-53)."""
+    name = str(label or '').rsplit(' › ', 1)[-1]
+    name = re.sub(r'\.(csv|tsv|txt|xlsx)$', '', name.strip(), flags=re.I)
+    if name.upper() in ('A', 'B'):
+        return name.upper()
+    return (aliases or {}).get(_norm_name(name))
+
+
+def _file_rows(text, aliases=None, default_period=None, default_team=None):
     """Lignes brutes d'un CSV d'événements (séparateur ',' ou ';'), clés normalisées sur COLS.
 
     ``aliases`` (voir ``team_aliases``) traduit une colonne equipe contenant le nom exact d'une équipe.
@@ -423,6 +433,10 @@ def _file_rows(text, aliases=None, default_period=None):
         fields.add('periode')  # fichier / feuille « Q2 » sans colonne période : la période est celle du nom
     else:
         default_period = None
+    if default_team and 'equipe' not in fields:
+        fields.add('equipe')  # un fichier / une feuille par équipe, nommé exactement comme elle
+    else:
+        default_team = None
     elapsed_only = '_ecoule' in fields and 'chrono' not in fields
     if elapsed_only:
         fields.add('chrono')
@@ -437,6 +451,8 @@ def _file_rows(text, aliases=None, default_period=None):
         clean = {c: row.get(c, '') for c in COLS}
         if default_period:
             clean['periode'] = default_period
+        if default_team:
+            clean['equipe'] = default_team
         clean['video_s'] = _video_seconds(clean['video_s'])
         clean['gardienne'] = clean['gardienne'] or row.get('goalkeeper', '') or row.get('gardien', '')
         for key in ('joueur', 'joueur2', 'gardienne'):
@@ -496,7 +512,8 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
         file_keys = set()
         for label, text in parts:
             try:
-                rows = _file_rows(text, aliases, default_period=period_from_name(label))
+                rows = _file_rows(text, aliases, default_period=period_from_name(label),
+                                  default_team=team_from_name(label, aliases))
             except (ValueError, csv.Error) as exc:
                 if len(parts) > 1:  # feuille annexe d'un classeur (Infos, Effectif…) : dite, pas bloquante
                     errors.append(f'{label} : feuille ignorée — {exc}')

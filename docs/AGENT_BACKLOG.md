@@ -526,6 +526,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   restant avec la durée de période réglée pour le match (`app_bridge._elapsed_to_clock`, prolongations comprises) ;
   hors période / « 1.30 » ambigu / illisible = ligne rejetée et listée ; une vraie colonne chrono prime ; heures Excel
   converties aussi. « time » seul reste refusé. `test_analytics_import_headers.py`.
+- [x] **P2-53** Import : fichier / feuille par équipe SANS colonne `equipe` — l'équipe vient du nom s'il est EXACTEMENT celui
+  d'une des deux équipes (accents/casse ignorés) ou « A » / « B » (`app_bridge.team_from_name`) ; « Nice » pour « CN Nice »
+  reste refusé ; une colonne equipe présente prime. `test_analytics_xlsx_sheets.py`.
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
