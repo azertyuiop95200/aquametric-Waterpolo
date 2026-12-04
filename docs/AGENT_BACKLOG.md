@@ -771,6 +771,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Passage 24 : `analysis_input_routes_v2` réduit à `_category`/`_free_team` (seul import restant, par v3) — les routes
   masquées `create_flexible_url_analysis`/`create_flexible_uploaded_match`, `_save_upload`, `_scope_query` retirées
   (aucun import ni enregistrement, vérifié par grep + CI).
+- [ ] **P3-5** Performance : `/statistiques` calcule jusqu'à 4 fois `analysis_snapshot` par requête (`_detected_period_bounds`,
+  `_scoreboard_readings`, `_scoreboard_check_html`, `_clock_check_html`), chacun refaisant rapport, tactique et actions.
+  Piste : cache par session (`db.info`) vidé sur flush/commit/rollback et ignoré si `db.new/dirty/deleted` ; prudence :
+  le snapshot contient des valeurs non JSON (export en `default=str`) et des appelants le modifient → copier ou ne
+  passer que les lectures nécessaires. Non fait passage 29 (intégration non testable localement).
 - [x] **P3-3** FAIT passage 26 : `main.create_match`, `main.save_video_upload` et `analysis_match_routes.universal_create_match`
   (POST /matches masqués par `premium_create_match`, upload sans le contrôle premium) retirés ;
   `test_masked_historic_post_matches_handlers_are_removed` (absence + POST /matches .txt = 400 par l'import premium). Historique :
@@ -1159,3 +1164,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, version de la vidéo
   sur `AutonomousAnalysis` (lectures périmées), P3-1 (chaîne capture_turbo).
+
+### 2026-12-04 ~16:41–17:10 UTC (passage 29)
+- Faits : P1-65 (lectures du tableau et périodes d'une analyse faite sur une version antérieure de la vidéo mises de côté :
+  `AutonomousAnalysis.summary_json.source_video` posé par un écouteur `before_insert`, `#staleScoreboard`), P1-66 (extraits
+  et images déjà découpés décalés après insertion d'une partie), P1-67 (pré-analyse Vision antérieure signalée), P1-68
+  (page de codage : candidats d'une version antérieure non proposés à la revue).
+- Tests : tests purs locaux 245 OK (+ `test_analysis_source_stale.py`) ; CI v12-ci verte sur chaque branche avant avance
+  rapide de main (0 échec).
+- Lacunes découvertes : P3-5 (snapshot recalculé plusieurs fois par requête). Les analyses enregistrées AVANT ce passage
+  n'ont pas de nom de vidéo : pour elles, rien n'est affirmé (seul garde-fou : analyse en cours).
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-5, P3-1.
