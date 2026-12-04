@@ -542,3 +542,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   toujours pas liées aux matchs du site (rapport tactique absent du rapport du match en ligne).
 - Avancement estimé : fichier unique ~96 % · multi-fichiers ~96 % · YouTube ~93 %.
 - Prochaines priorités : P1-28, puis lier une tâche Tracking 3D à un match (section tactique dans le rapport), P3.
+
+### 2026-12-04 ~00:40–01:25 UTC (passage 13)
+- Faits : P1-28 (longueur du terrain réglable par match : codage, rapport, suivi vidéo, export ; terrain utilisé écrit),
+  P1-29 (station locale → en ligne : durée des périodes et longueur du terrain transmises), P2-25 (analyse tactique
+  Tracking 3D rattachée à un match : rapport statistique + export 09_tactique), P1-30 (réglages durée/terrain dès la
+  création depuis fichiers de stats), P2-26 (actions détectées par Tracking 3D / Gemini sur lien YouTube listées comme
+  candidates dans le rapport et l'export ; étape 3 de la page résultat le propose pour un match YouTube seul).
+- Tests : tests purs locaux OK (+ `test_analytics_pool_length.py`, `test_analytics_tactics_link.py`) ; tests de route
+  ajoutés (`test_match_stats.py`, `test_station_routes.py`, `test_tactics_link_routes.py`, export) ; CI v12-ci verte
+  (614 passés, 3 ignorés) avant chaque avance rapide de main. Un run annulé : miroir apt très lent, pas un test bloqué.
+- Lacunes découvertes : P1-31 (CI Mobile Regression rouge avant ce passage, menu trop court pour défiler) ; candidats
+  Tracking 3D/Gemini pas encore dans la chronologie unifiée (alignement temporel avec la vidéo du match à définir) ;
+  noms d'équipes des tâches Tracking 3D ≠ équipes du match.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~96 % · YouTube ~94 % (Gemini sur lien public rattachable
+  au match, en plus de la capture d'onglet).
+- Prochaines priorités : P1-31 (décision sur le test de défilement), alignement des actions Tracking 3D/Gemini sur la
+  chronologie du match (décalage saisi ou estimé depuis le codage), puis P3.
