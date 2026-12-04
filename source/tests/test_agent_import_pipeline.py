@@ -541,3 +541,11 @@ def test_result_page_offers_next_youtube_part_capture():
     client.post(f"/api/matches/{match_id}/youtube/parts/1/duration", json={"duration_s": 900})
     block = client.get(result).text.split('id="nextPartCapture"', 1)[1].split("</p>", 1)[0]
     assert f"/matches/{match_id}/analysis/browser-capture?partie=2" in block and "Capturer la partie 2" in block
+
+
+def test_masked_v2_post_matches_registration_is_removed():
+    """P3-4 : l'enregistrement masqué `analysis_input_routes_v2` sur POST /matches est retiré. Avec FastAPI récent,
+    les routeurs inclus (dont `premium_ingest_routes`) sont des entrées `_IncludedRouter` placées AVANT les routes
+    ajoutées par `install_extensions` : POST /matches reste servi par `premium_create_match`
+    (voir test_upload_queues_single_tracked_workflow_and_keeps_chosen_category)."""
+    assert not any(getattr(r, "name", "") == "product_create_uploaded_match" for r in app.router.routes)

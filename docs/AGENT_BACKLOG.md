@@ -487,13 +487,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [ ] **P3-3** (passage 5 : délégation jugée risquée — `UPLOAD_DIR`/`MAX_UPLOAD_*` propres à chaque module et
   potentiellement patchés par les tests ; `analysis_match_routes.py:304` appelle aussi `core.save_video_upload`) Uploads : `main.save_video_upload` et `analysis_input_routes_v2._save_upload` (routes masquées)
   → déléguer à `premium_ingest_routes._save_upload` ou supprimer avec leurs routes.
-- [~] **P3-4** Retirer l'enregistrement masqué `POST /matches` de `priority_analysis_routes` — ANNULÉ passage 18 : en CI,
-  `[r for r in app.router.routes if r.path == "/matches" and "POST" in r.methods]` ne contient QU'UNE route,
-  `main.create_match` (team_id obligatoire), alors que `test_upload_queues_single_tracked_workflow…` (POST sans team_id →
-  303 + AnalysisJob premium) passe. La carte « premium_create_match gagne car incluse en premier » n'est donc pas
-  vérifiée par introspection : il y a un mécanisme non identifié (patch CI `scripts/apply_v12_patch.py`, middleware,
-  réécriture de routes). À élucider (afficher en CI la liste complète des routes POST /matches, leur ordre et
-  `route.endpoint.__module__`) AVANT tout nettoyage de routes masquées (P3-1/2/3).
+- [x] **P3-4** Enregistrement masqué `POST /matches` → `analysis_input_routes_v2.create_flexible_uploaded_match` retiré de
+  `priority_analysis_routes`. Élucidé passage 18 (dump des routes en CI, processus neuf) : avec la version récente de
+  FastAPI, chaque `include_router` devient UNE entrée `fastapi.routing._IncludedRouter` (path None) dans
+  `app.router.routes` ; celles de `install_security` (indices 0–11) précèdent les routes ajoutées par
+  `install_extensions` (15+) puis celles de `main.py` (70+). La carte du code est donc juste (premium gagne), mais
+  **une introspection `r.path == …` ne voit pas les routes des routeurs inclus** : tester par le comportement.
+  `main.create_match` et `analysis_match_routes.universal_create_match` restent masquées (P3-2/P3-3).
 - [ ] **P3-2** `main.py` (1239 lignes) : routes historiques masquées à retirer progressivement.
 
 ## Journal
