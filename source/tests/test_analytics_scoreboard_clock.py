@@ -65,3 +65,17 @@ def test_sportscode_timeline_without_clock_uses_scoreboard():
     _, parsed, errors, _ = merge_csv_files([('match.xml', xml)], scoreboard=OBS)
     assert not errors, errors
     assert (parsed[0]['periode'], parsed[0]['chrono'], parsed[0]['issue']) == (1, 418.0, 'but')
+
+
+def test_verified_app_events_read_clock_on_scoreboard_when_possible():
+    # P1-63 : rapport sans codage — chrono des événements vérifiés lu au tableau, approximé (et marqué) sinon.
+    from types import SimpleNamespace as N
+    from analytics.app_bridge import app_events_to_rows
+    ctx = N(perspective='for', phase_tag='auto')
+    goal = lambda s: N(event_type='goal', second=s, player=None, context_meta=ctx, note='')
+    rows = app_events_to_rows([goal(102), goal(200)], readings=usable_readings(OBS))
+    assert (rows[0]['periode'], rows[0]['chrono'], rows[0]['_horloge']) == (1, '6:58', 'tableau')
+    assert rows[1]['_horloge'] == 'approx' and rows[1]['chrono'] == app_events_to_rows([goal(200)])[0]['chrono']
+    assert all(r['_horloge'] == 'approx' for r in app_events_to_rows([goal(102)]))
+    # Chrono lu au-delà de la durée de période réglée (jeunes 4 × 6) : non retenu, approximation.
+    assert app_events_to_rows([goal(102)], period_s=360, readings=usable_readings(OBS))[0]['_horloge'] == 'approx'

@@ -320,12 +320,19 @@ def _stats_source(db: Session, match: Match):
         text, category = coding.csv_text, coding.category
     else:
         from services.event_evidence import verified_events
+        from analytics.scoreboard_clock import usable_readings
         bounds = _detected_period_bounds(db, match)
         rows = app_events_to_rows(verified_events(match.events), period_bounds=bounds,
-                                  period_s=_period_settings(db, match.id)[0])
+                                  period_s=_period_settings(db, match.id)[0],
+                                  readings=usable_readings(_scoreboard_readings(db, match)))
         text, category = rows_to_csv(rows), _default_category(match, None)
         timing = (f"périodes reprises des {len(bounds)} fenêtres détectées au tableau (candidates), chrono approximé"
                   if bounds else "chronologie approximée par tranches de vidéo de la durée d'une période")
+        read = sum(1 for r in rows if r.get("_horloge") == "tableau")
+        if rows and read == len(rows):
+            timing = "période et chrono lus au tableau à l'instant de chaque événement"
+        elif read:
+            timing = f"période et chrono lus au tableau pour {read} événement(s) sur {len(rows)} ; pour les autres, {timing}"
         banner = ("Aucun codage statistique pour ce match : rapport construit à partir des événements vérifiés "
                   f"de l'appli ({timing}, sans position des tirs). "
                   "Ouvrez « Coder le match » pour un rapport complet.")

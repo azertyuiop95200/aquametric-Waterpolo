@@ -609,3 +609,17 @@ def test_scoreboard_readings_ignored_while_video_analysis_runs(monkeypatch):
     monkeypatch.setattr(video_action_routes, "workflow_active", lambda db, mid: False)
     assert match_stats_routes._scoreboard_readings(None, match) == snap["automatic"]["observations"]
     assert match_stats_routes._scoreboard_readings(None, N(id=8, video_path="", video_url="")) == []
+
+
+def test_report_without_coding_says_when_clock_is_read_on_scoreboard(client, monkeypatch):
+    # P1-63 : bandeau du rapport sans codage — chrono lu au tableau pour les événements encadrés par des lectures.
+    import match_stats_routes
+    import services.event_evidence as evidence
+    ctx = N(perspective="for", phase_tag="auto")
+    goals = [N(event_type="goal", second=s, player=None, context_meta=ctx, note="") for s in (102, 900)]
+    monkeypatch.setattr(evidence, "verified_events", lambda events: goals)
+    obs = [dict(second=100, period=1, clock_seconds=420, ocr_confidence=0.9),
+           dict(second=104, period=1, clock_seconds=416, ocr_confidence=0.9)]
+    monkeypatch.setattr(match_stats_routes, "_scoreboard_readings", lambda db, match: obs)
+    r = client.get("/matches/1/statistiques")
+    assert r.status_code == 200 and "lus au tableau pour 1 événement(s) sur 2" in r.text

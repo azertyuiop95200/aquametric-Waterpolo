@@ -407,6 +407,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   feuille de totaux seule n'avait aucun contrôle de score. Mêmes statuts (concordant / partiel / écart), jamais de correction.
   `test_box_score_goals_checked_against_scoreboard_reading`, `test_box_score_goals_checked_against_scoreboard_on_result_page`.
 
+- [x] **P1-63** Rapport statistique SANS codage (événements vérifiés de l'appli) : la période et le chrono de chaque
+  événement sont LUS au tableau quand des lectures fiables l'encadrent (`app_bridge.app_events_to_rows(readings=)`,
+  `_horloge` = tableau/approx), au lieu d'être tous approximés par la position dans la vidéo ; chrono lu au-delà de la
+  durée de période réglée = approximation ; bandeau « lus au tableau pour n événement(s) sur N ; pour les autres,
+  chrono approximé ». `test_verified_app_events_read_clock_on_scoreboard_when_possible`,
+  `test_report_without_coding_says_when_clock_is_read_on_scoreboard`.
+
 ### P2 — exhaustivité
 
 - [x] **P2-1** Fusion multi-fichiers de stats : doublons exacts normalisés ignorés ; recouvrements partiels entre fichiers

@@ -100,7 +100,7 @@ def _clock_from_bounds(second, bounds, period_s=480):
     return index + 1, f'{int(rem // 60)}:{int(rem % 60):02d}'
 
 
-def app_events_to_rows(events, period_bounds=None, period_s=480):
+def app_events_to_rows(events, period_bounds=None, period_s=480, readings=None):
     """Événements vérifiés de l'appli -> lignes du moteur. Équipe A = perspective 'for'.
 
     Le temps vidéo est converti en période/chrono par tranches de 8 min : c'est une
@@ -108,7 +108,10 @@ def app_events_to_rows(events, period_bounds=None, period_s=480):
     ``period_bounds`` (voir ``usable_period_bounds``) : fenêtres vidéo des périodes détectées au tableau ;
     la période vient alors de ces fenêtres plutôt que du découpage fixe de 8 min.
     ``period_s`` : durée d'une période (jeunes 4 x 7 / 4 x 6), chrono jamais au-delà.
+    ``readings`` (``scoreboard_clock.usable_readings``) : quand des lectures du tableau encadrent l'instant, la période
+    et le chrono y sont LUS (P1-63) ; chaque ligne porte ``_horloge`` = 'tableau' ou 'approx'.
     """
+    from analytics.scoreboard_clock import clock_at, clock_label
     rows = []
     for e in events:
         m = APP_MAP.get(getattr(e, 'event_type', ''))
@@ -123,13 +126,18 @@ def app_events_to_rows(events, period_bounds=None, period_s=480):
         player = getattr(e, 'player', None)
         cap = getattr(player, 'cap_number', None) if player is not None else None
         joueur = str(cap) if cap is not None else (getattr(player, 'name', '') if player is not None and rel == 'same' else '')
-        periode, chrono = (_clock_from_bounds(getattr(e, 'second', 0), period_bounds, period_s) if period_bounds
-                           else _clock_from_second(getattr(e, 'second', 0), period_s))
+        board_period, board_clock, _why = clock_at(getattr(e, 'second', 0), readings) if readings else (None, None, '')
+        if board_period is not None and board_clock <= period_s:
+            periode, chrono, horloge = board_period, clock_label(board_clock), 'tableau'
+        else:
+            periode, chrono = (_clock_from_bounds(getattr(e, 'second', 0), period_bounds, period_s) if period_bounds
+                               else _clock_from_second(getattr(e, 'second', 0), period_s))
+            horloge = 'approx'
         phase = getattr(ctx, 'phase_tag', 'auto') if ctx else 'auto'
         rows.append(dict(periode=periode, chrono=chrono, equipe=team, joueur=joueur if rel == 'same' else '',
                          type=typ, issue=issue, situation=PHASE_MAP.get(phase, 'jeu_place') if typ == 'tir' else '',
                          joueur2=joueur if rel == 'other' else '', video_s=getattr(e, 'second', ''),
-                         note=(getattr(e, 'note', '') or '')[:200]))
+                         note=(getattr(e, 'note', '') or '')[:200], _horloge=horloge))
     return rows
 
 
