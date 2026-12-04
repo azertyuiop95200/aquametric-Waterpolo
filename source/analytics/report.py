@@ -536,7 +536,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + ''.join(f'<tr><td>{SITUATION_LABEL[s]}</td><td>{v["buts"]}/{v["tirs"]}</td><td>{p0(v["pct"])}</td></tr>' for s, v in X['par_situation'].items())
                 + '</tbody></table>')
     secs.append('<section id="situations"><h2>Supériorité, infériorité et situations de tir</h2>'
-                '<div class="tiles">' + ''.join(
+                + ('' if sit_known else '<p class="sub" id="situationsNonCodees">Aucune exclusion ni situation de jeu '
+                   '(supériorité, infériorité, contre-attaque…) codée : supériorité et infériorité sont non mesurées '
+                   '(« – », pas zéro). Coder les exclusions ou la colonne « situation » pour les obtenir.</p>')
+                + '<div class="tiles">' + ''.join(
                     f'<div class="tile"><div class="k">{E(X["nom"])} — supériorité</div><div class="v">{snc(str(X["sup_buts"]) + "/" + str(X["sup_occasions"]) + " · " + p0(X["sup_pct"]))}</div></div>'
                     f'<div class="tile"><div class="k">{E(X["nom"])} — infériorité défendue</div><div class="v">{snc(str(X["inf_occasions"] - X["inf_buts_encaisses"]) + "/" + str(X["inf_occasions"]) + " · " + p0(X["inf_pct_defendu"]))}</div></div>'
                     f'<div class="tile"><div class="k">{E(X["nom"])} — penalties obtenus</div><div class="v">{nc(X["penalties_obtenus"], "penalty_concede")}</div></div>'

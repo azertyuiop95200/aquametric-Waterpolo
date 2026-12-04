@@ -289,7 +289,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-41** Supériorité / infériorité sans aucune exclusion ni situation (≠ jeu placé) codée : tuiles, colonne « Sup. »
   par période, ligne « Buts encaissés en infériorité », comparatif « Supériorité % » et export CSV équipes affichaient
   0/0 ou 0 → « – » / vide (non mesuré). Nouveau `S['situations_codees']` (`events.py`), `report.py`, `stats_export.py`
-  (ancien snapshot sans la clé : ancien critère), `test_analytics_situations_not_coded.py`.
+  (ancien snapshot sans la clé : ancien critère), `test_analytics_situations_not_coded.py` ; note explicative en tête
+  de la section « Supériorité, infériorité ».
 
 - [x] **P1-42** Cohérence (symétrique de 4b2) : tir « en infériorité » sans exclusion de l'équipe qui tire codée dans les
   20 s précédentes, quand cette équipe a des exclusions codées → situation ou exclusion à vérifier (`consistency` 4b3,

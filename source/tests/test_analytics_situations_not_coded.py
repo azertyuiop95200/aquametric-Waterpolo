@@ -19,6 +19,7 @@ def test_no_situation_no_exclusion_shows_dash():
     assert 'supériorité</div><div class="v">0/0' not in html
     assert _row(html, 'Buts encaissés en infériorité') == ('–', '–')
     assert 'Supériorité % (non codé)' in html
+    assert 'id="situationsNonCodees"' in html
 
 
 def test_coded_exclusions_make_superiority_measured():
@@ -26,6 +27,7 @@ def test_coded_exclusions_make_superiority_measured():
     assert 'supériorité</div><div class="v">0/1' in html
     assert _row(html, 'Buts encaissés en infériorité') == ('0', '0')
     assert 'Supériorité % (non codé)' not in html
+    assert 'id="situationsNonCodees"' not in html
 
 
 def test_coded_power_play_goal_makes_superiority_measured():
