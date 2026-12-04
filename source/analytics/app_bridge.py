@@ -381,13 +381,19 @@ HEADER_SYNONYMS = {
 }
 
 
+_CAP_HEADERS = ('cap', 'bonnet')
+
+
 def _header_map(fieldnames):
     """En-tête brut -> clé normalisée (accents/casse/espaces ignorés, synonymes traduits si la colonne
     du codage n'est pas déjà présente dans le fichier)."""
     canon = {f: _norm_name(f).replace(' ', '_') for f in fieldnames if f}
     present = set(canon.values())
     out = {}
-    for raw, key in canon.items():
+    # P1-54 : « Player » (souvent le nom) ET « Cap » (bonnet) : le bonnet l'emporte, quel que soit l'ordre des colonnes,
+    # pour que la joueuse soit la même qu'au codage et que dans la feuille de totaux (sinon « Martin » ≠ « 5 »).
+    order = sorted(canon.items(), key=lambda kv: kv[1] not in _CAP_HEADERS)
+    for raw, key in order:
         target = HEADER_SYNONYMS.get(key)
         if target and target not in present:
             present.add(target)

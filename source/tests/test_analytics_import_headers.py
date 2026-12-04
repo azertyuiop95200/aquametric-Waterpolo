@@ -87,3 +87,12 @@ def test_elapsed_time_column_is_converted_to_remaining_clock():
     # Une vraie colonne chrono prime : le temps écoulé est alors ignoré.
     _, parsed, _, _ = merge_csv_files([("c.csv", "periode,chrono,elapsed,equipe,type,issue\n1,7:00,0:30,A,tir,but\n")])
     assert parsed[0]['chrono'] == 420
+
+
+def test_cap_column_wins_over_player_name_whatever_the_order():
+    """P1-54 : « Player » (nom) avant « Cap » ne remplace plus le bonnet par le nom."""
+    from analytics.app_bridge import merge_csv_files
+    for text in ("Quarter,Clock,Team,Player,Cap,Action,Result\n1,7:00,A,Martin,5,shot,goal\n",
+                 "Quarter,Clock,Team,Cap,Player,Action,Result\n1,7:00,A,5,Martin,shot,goal\n"):
+        _, parsed, errors, _ = merge_csv_files([("m.csv", text)])
+        assert not errors and parsed[0]['joueur'] == '5'
