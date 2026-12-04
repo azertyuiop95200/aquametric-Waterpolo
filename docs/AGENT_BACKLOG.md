@@ -660,3 +660,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 (décision humaine), P3 derrière tests de non-régression (retirer l'enregistrement masqué
   `POST /matches` de `priority_analysis_routes` après preuve que `install_security` passe toujours avant).
+
+### 2026-12-04 ~04:40–05:10 UTC (passage 17)
+- Faits : P2-35 (tirs par joueuse et par situation, rapport + export CSV), P1-32 (sprint « perdu » rejeté au lieu d'être
+  compté gagné), P2-36 (moment du tir dans la possession + constat « Points clés »), P1-33 (cohérence : tir après une
+  possession adverse codée), P2-37 (supériorité par période).
+- Tests : tests purs locaux 120 OK (+ `test_analytics_player_situations.py`, `test_analytics_shot_timing.py`) ; CI v12-ci
+  verte sur chaque branche avant avance rapide de main.
+- Constat outillage : la suppression des branches `agent/*` est refusée par le proxy (git push --delete et API) — les
+  branches restent sur le dépôt, sans effet sur main.
+- Lacunes découvertes : aucune bloquante. Pistes P2 restantes : tirs par joueuse par zone (x/y), exclusions par joueuse
+  par période, efficacité des gardiennes par situation.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-14 (b–d)/P0-10 (e) sur vraies vidéos 1080p, pistes P2 ci-dessus, P3.
