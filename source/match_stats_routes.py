@@ -87,7 +87,26 @@ def coding_page(match_id: int, request: Request, db: Session = Depends(get_db)):
         "video_src": f"/matches/{match.id}/video" if match.video_path else "",
         "youtube_id": _coding_youtube_id(match, db),
         "youtube_parts": [] if match.video_path else _youtube_parts(db, match.id),
+        "review": _review_candidates(db, match, a, b),
     })
+
+
+def _review_candidates(db: Session, match: Match, team_a: str, team_b: str) -> dict:
+    """Candidats vidéo/IA placés sur la vidéo du match, à revoir pendant le codage (P2-30) ; vide si indisponible."""
+    empty = {"rows": [], "total": 0, "truncated": False}
+    try:
+        from analysis_result_clean_v2 import _linked_auto_actions
+        from services.analysis_product import analysis_snapshot
+        from services.unified_timeline import review_candidates, unified_timeline
+        snapshot = analysis_snapshot(db, match)
+        timeline = unified_timeline(candidates=(snapshot.get("automatic") or {}).get("candidates"),
+                                    video_actions=(snapshot.get("video_actions") or {}).get("events"),
+                                    auto_actions=_linked_auto_actions(db, match), max_rows=2000)
+        return review_candidates(timeline, team_a, team_b)
+    except Exception:  # noqa: BLE001 - jamais bloquant pour la page de codage
+        import logging
+        logging.getLogger(__name__).exception("candidats non chargés pour le codage (match %s)", match.id)
+        return empty
 
 
 def _period_settings(db: Session, match_id: int) -> tuple[int, int | None]:

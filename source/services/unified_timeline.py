@@ -77,3 +77,32 @@ def unified_timeline(coded=None, verified=None, candidates=None, video_actions=N
     return dict(rows=ordered[:max_rows], total=len(ordered), truncated=len(ordered) > max_rows,
                 counts=counts, untimed=len(untimed),
                 sources=sum(1 for v in counts.values() if v))
+
+
+def review_candidates(timeline: dict | None, team_a: str = "", team_b: str = "", max_rows: int = 300) -> dict:
+    """Candidats à vérifier PLACÉS sur la vidéo du match, pour la page de codage (P2-30).
+
+    Ne garde que les lignes « candidat à vérifier » qui ont un instant vidéo (les non alignées ne peuvent pas être
+    revues à l'image). Ajoute deux indices de pré-sélection pour la personne qui code — jamais un événement :
+    ``side`` = "A"/"B" seulement si l'équipe est nommée sans ambiguïté (nom exact du match, ou Équipe/Adversaire des
+    actions vidéo) ; ``cap`` = numéro de bonnet seulement s'il est un entier de 1 à 99. Sinon vide.
+    """
+    def norm(value):
+        return " ".join(str(value or "").split()).casefold()
+
+    a, b = norm(team_a), norm(team_b)
+    side_of = {norm("Équipe"): "A", norm("Adversaire"): "B"}
+    if a and a != b:
+        side_of[a] = "A"
+    if b and a != b:
+        side_of[b] = "B"
+    rows = [r for r in (timeline or {}).get("rows") or []
+            if r.get("source") == SOURCE_CANDIDATE and r.get("second") is not None]
+    out = []
+    for r in rows[:max_rows]:
+        who = str(r.get("who") or "").strip().lstrip("#").strip()
+        cap = who if who.isdigit() and 1 <= int(who) <= 99 else ""
+        out.append(dict(second=r["second"], video_time=r.get("video_time") or "", action=r.get("action") or "",
+                        team=r.get("team") or "", who=r.get("who") or "", detail=r.get("detail") or "",
+                        side=side_of.get(norm(r.get("team")), ""), cap=cap))
+    return dict(rows=out, total=len(rows), truncated=len(rows) > max_rows)

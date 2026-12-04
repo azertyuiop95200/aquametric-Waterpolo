@@ -142,6 +142,10 @@ def test_linked_actions_placed_on_match_timeline_only_when_aligned(tmp_path, mon
     page = client.get(f"/matches/{match_id}/analysis/result").text
     assert 'id="unifiedTimeline"' in page and "01:15" in page and "candidat à vérifier" in page
     assert "(nom Tracking 3D)" in page  # correspondance des équipes non précisée : nom de l'analyse, signalé
+    # P2-30 : proposé dans la page de codage pour être revu à l'image, jamais ajouté au codage
+    coding = client.get(f"/matches/{match_id}/codage").text
+    assert 'id="reviewCandidates"' in coding and 'data-t="75.0"' in coding and "rien n'est ajouté" in coding.lower()
+    assert client.get(f"/api/matches/{match_id}/codage").json()["events"] == []
     # autre vidéo, sans décalage : listée sans instant du match, jamais devinée
     client.post(f"/matches/{match_id}/tactique/lier", data={"job_id": str(other)})
     page = client.get(f"/matches/{match_id}/analysis/result").text
