@@ -443,7 +443,7 @@ def team_from_name(label, aliases=None):
     return (aliases or {}).get(_norm_name(name))
 
 
-def _file_rows(text, aliases=None, default_period=None, default_team=None):
+def _file_rows(text, aliases=None, default_period=None, default_team=None, scoreboard=False):
     """Lignes brutes d'un CSV d'événements (séparateur ',' ou ';'), clés normalisées sur COLS.
 
     ``aliases`` (voir ``team_aliases``) traduit une colonne equipe contenant le nom exact d'une équipe.
@@ -466,9 +466,17 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None):
     elapsed_only = '_ecoule' in fields and 'chrono' not in fields
     if elapsed_only:
         fields.add('chrono')
+    # P2-66 : ni chrono (ni temps écoulé) mais un temps vidéo : période/chrono lus au tableau à cet instant.
+    from_board = bool(scoreboard) and 'chrono' not in fields and 'video_s' in fields
+    if from_board:
+        fields |= {'chrono', 'periode'}
     missing = [c for c in REQUIRED_COLUMNS if c not in fields]
     if missing:
-        raise ValueError('colonnes obligatoires absentes : ' + ', '.join(missing))
+        hint = ''
+        if 'chrono' in missing and 'video_s' in fields:
+            hint = (" (le fichier a un temps vidéo : une fois l'analyse vidéo du match terminée avec lecture du tableau, "
+                    "la période et le chrono y sont lus à chaque instant)")
+        raise ValueError('colonnes obligatoires absentes : ' + ', '.join(missing) + hint)
     out = []
     for n, r in enumerate(reader, start=skip + 2):
         row = {header.get(k, k): (v or '').strip() for k, v in r.items() if k}
@@ -484,6 +492,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None):
         for key in ('joueur', 'joueur2', 'gardienne'):
             clean[key] = _cap_label(clean[key])
         clean['_partie'] = next((row[k] for k in PART_COLUMNS if row.get(k)), '')
+        if from_board:
+            clean['_tableau'] = True
         clean['_score'] = next((row[k] for k in SCORE_COLUMNS if row.get(k)), '')
         clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)
@@ -510,7 +520,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None):
     return out
 
 
-def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, period_s=None, overtime_s=None):
+def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, period_s=None, overtime_s=None,
+                    scoreboard=None):
     """Fusionne un ou plusieurs CSV d'événements (ex. un fichier par période).
 
     ``files`` : liste de (nom, contenu bytes|str). Renvoie (texte CSV des seules lignes valides,
@@ -525,6 +536,10 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     ``part_offsets`` : décalages (s) des parties d'une vidéo assemblée ; une colonne « partie » rend alors
     video_s relatif à sa partie (voir ``_apply_part_offset``).
     """
+    readings = None
+    if scoreboard:
+        from analytics.scoreboard_clock import usable_readings
+        readings = usable_readings(scoreboard)
     if not files:
         raise ValueError('Aucun fichier CSV fourni.')
     if len(files) > MAX_IMPORT_FILES:
@@ -550,7 +565,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
         for label, text in parts:
             try:
                 rows = _file_rows(text, aliases, default_period=period_from_name(label),
-                                  default_team=team_from_name(label, aliases))
+                                  default_team=team_from_name(label, aliases), scoreboard=bool(readings))
             except (ValueError, csv.Error) as exc:
                 if len(parts) > 1:  # feuille annexe d'un classeur (Infos, Effectif…) : dite, pas bloquante
                     errors.append(f'{label} : feuille ignorée — {exc}')
@@ -558,12 +573,13 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                     hint = ''
                     if label.lower().endswith('.xml') and 'colonnes obligatoires' in str(exc):
                         hint = (" — export XML : ajouter des groupes de libellés « Period » et « Clock » (chrono restant "
-                                "au tableau) dans la timeline, ou un fichier par période nommé Q1.xml, Q2.xml… ; la période "
-                                "et le chrono ne sont jamais déduits du temps vidéo (le chrono s'arrête à chaque sifflet)")
+                                "au tableau) dans la timeline, ou un fichier par période nommé Q1.xml, Q2.xml…, ou lancer "
+                                "d'abord l'analyse vidéo du match (lecture du tableau) ; la période et le chrono ne sont "
+                                "jamais déduits du temps vidéo par calcul (le chrono s'arrête à chaque sifflet)")
                     errors.append(f'{label} : {exc}{hint}')
                 continue
             _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots,
-                        kept, dup)
+                        kept, dup, readings)
         seen |= file_keys
     if conflicts is not None:
         conflicts.extend(score_column_conflicts(kept))
@@ -658,9 +674,29 @@ def _elapsed_to_clock(row, period_s=None, overtime_s=None):
     return None
 
 
-def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots, kept, dup):
+def _board_clock(row, readings):
+    """Période/chrono lus au tableau à l'instant video_s de la ligne (P2-66) ; message d'erreur ou None."""
+    from analytics.scoreboard_clock import clock_at, clock_label
+    video = (row.get('video_s') or '').strip()
+    if not video:
+        return 'ni chrono ni temps vidéo : instant inconnu'
+    period, clock, reason = clock_at(video, readings)
+    if reason:
+        return f'période/chrono non lus au tableau — {reason}'
+    given = (row.get('periode') or '').strip()
+    if given and given != str(period):
+        return f'période {given} du fichier ≠ période {period} lue au tableau à {video} s — à vérifier'
+    row['periode'], row['chrono'] = str(period), clock_label(clock)
+    note = (row.get('note') or '').strip()
+    row['note'] = ((note + ' · ') if note else '') + 'période/chrono lus au tableau (vidéo)'
+    return None
+
+
+def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots, kept, dup,
+                readings=None):
     """Valide et ajoute les lignes d'un fichier / d'une feuille (doublons inter-fichiers ignorés)."""
     for n, row in rows:
+        board = row.pop('_tableau', False)
         if '_ecoule' in row:
             elapsed_error = _elapsed_to_clock(row, period_s, overtime_s)
             if elapsed_error:
@@ -674,6 +710,11 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
         if part_error:
             errors.append(f'{label}, ligne {n} : {part_error}')
             continue
+        if board and row.get('situation') != SHOOTOUT:
+            board_error = _board_clock(row, readings)
+            if board_error:
+                errors.append(f'{label}, ligne {n} : {board_error}')
+                continue
         parsed_row, row_errors = load_events(rows_to_csv([row]), period_s=period_s or PERIOD_S, overtime_s=overtime_s)
         if row_errors:
             errors.append(f'{label}, ligne {n} : ' + row_errors[0].split(' : ', 1)[-1])

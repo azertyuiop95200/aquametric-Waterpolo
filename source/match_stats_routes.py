@@ -587,6 +587,18 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
     return zip_buffer
 
 
+def _scoreboard_readings(db: Session, match: Match) -> list[dict]:
+    """Lectures du tableau (période, chrono) de l'analyse vidéo du match, pour dater les événements importés
+    avec le seul temps vidéo (P2-66) ; [] sans analyse ou en cas d'erreur (l'import refuse alors ces lignes)."""
+    if not (match.video_path or match.video_url):
+        return []
+    try:
+        from services.analysis_product import analysis_snapshot
+        return list(analysis_snapshot(db, match).get("automatic", {}).get("observations") or [])
+    except Exception:
+        return []
+
+
 def _detected_period_bounds(db: Session, match: Match) -> list[tuple[float, float]]:
     """Fenêtres vidéo des périodes détectées par l'analyse (lecture du tableau), si complètes ; [] sinon."""
     try:
@@ -745,7 +757,8 @@ async def coding_import(
         period_s, overtime_s = _period_settings(db, match.id)
         text, parsed, errors, duplicates = merge_csv_files(sources, conflicts=conflicts, aliases=aliases,
                                                            part_offsets=_part_offsets(match, db),
-                                                           period_s=period_s, overtime_s=overtime_s)
+                                                           period_s=period_s, overtime_s=overtime_s,
+                                                           scoreboard=_scoreboard_readings(db, match))
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
     errors = box_errors + errors

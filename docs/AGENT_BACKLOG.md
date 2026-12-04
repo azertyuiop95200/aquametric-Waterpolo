@@ -643,6 +643,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   fichier `Q1.xml`), refus expliqué. `.xml` accepté par `/codage/import`, `/stats/import/new` et les 4 formulaires.
   `tests/test_analytics_timeline_xml.py`, `test_import_accepts_sportscode_timeline_xml`.
 
+- [x] **P2-66** Fichier d'événements daté par le SEUL temps vidéo (timeline Sportscode/Nacsport sans Clock, CSV `video_s`
+  sans chrono) : période et chrono LUS au tableau par l'analyse vidéo du match (`analytics/scoreboard_clock.py` :
+  lectures OCR fiables qui encadrent l'instant à ≤ 8 s, même période, chrono arrêté ou qui tourne au rythme de la vidéo ;
+  sinon ligne rejetée avec la raison — jamais de règle de trois sur la durée). Période donnée par le fichier ≠ tableau =
+  rejet. Note « période/chrono lus au tableau (vidéo) » sur chaque ligne. `match_stats_routes._scoreboard_readings`
+  (observations du snapshot, déjà décalées par partie pour les liens YouTube multiples). Sans analyse : refus expliqué.
+  `tests/test_analytics_scoreboard_clock.py`, `test_import_video_timed_file_reads_clock_on_scoreboard`.
+  Limite : lectures d'une analyse faite sur une version antérieure de la vidéo (parties ajoutées) non détectées ici.
+
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection

@@ -359,6 +359,21 @@ def test_import_accepts_sportscode_timeline_xml(client):
     assert 'accept=".csv,.tsv,.txt,.xlsx,.xml' in client.get("/matches/1/codage").text
 
 
+def test_import_video_timed_file_reads_clock_on_scoreboard(client, monkeypatch):
+    # P2-66 : fichier daté par le seul temps vidéo -> période/chrono lus au tableau par l'analyse vidéo.
+    import match_stats_routes
+    obs = [dict(second=100, period=2, clock_seconds=300, ocr_confidence=0.9),
+           dict(second=104, period=2, clock_seconds=296, ocr_confidence=0.9)]
+    monkeypatch.setattr(match_stats_routes, "_scoreboard_readings", lambda db, match: obs)
+    text = "video_s,equipe,joueur,type,issue\n102,A,4,tir,but\n500,B,7,tir,but\n"
+    r = client.post("/matches/1/codage/import", files=[("files", ("tl.csv", text.encode(), "text/csv"))],
+                    data={"mode": "remplacer"}, headers={"accept": "application/json"})
+    assert r.status_code == 200 and r.json()["evenements"] == 1
+    assert len(r.json()["erreurs"]) == 1 and "non lus au tableau" in r.json()["erreurs"][0]
+    ev = client.get("/api/matches/1/codage").json()["events"][0]
+    assert str(ev["periode"]) == "2" and ev["chrono"] in ("4:58", "04:58")
+
+
 def test_import_maps_team_names_of_the_match_to_a_b(client):
     text = "periode,chrono,equipe,joueur,type,issue\n1,07:00,Granville,4,tir,but\n1,06:00,LILLE,7,tir,but\n"
     r = client.post("/matches/1/codage/import", files=[("files", ("export.csv", text.encode(), "text/csv"))],

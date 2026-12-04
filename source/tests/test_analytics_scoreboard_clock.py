@@ -1,0 +1,67 @@
+"""Période/chrono lus au tableau pour les événements datés seulement par le temps vidéo (P2-66)."""
+from analytics.app_bridge import merge_csv_files
+from analytics.scoreboard_clock import clock_at, usable_readings
+
+
+def _obs(second, period, clock, conf=0.9, **extra):
+    return dict(second=second, period=period, clock_seconds=clock, ocr_confidence=conf, **extra)
+
+
+# Q1 : chrono qui tourne de 7:00 (100 s) à 6:50 (110 s), arrêté à 6:50 jusqu'à 120 s, puis Q2 dès 400 s.
+OBS = [_obs(100, 1, 420), _obs(105, 1, 415), _obs(110, 1, 410), _obs(115, 1, 410), _obs(120, 1, 410),
+       _obs(130, 1, 300), _obs(400, 2, 480), _obs(404, 2, 476), _obs(200, 1, 200, conf=0.2),
+       _obs(250, 1, 100, is_replay=True)]
+
+
+def test_running_and_stopped_clock_are_read_not_extrapolated():
+    r = usable_readings(OBS)
+    assert len(r) == 8  # faible confiance et ralenti écartés
+    assert clock_at(102, r)[:2] == (1, 418.0)        # chrono qui tourne entre deux lectures
+    assert clock_at(117, r)[:2] == (1, 410.0)        # chrono arrêté
+    assert clock_at(402, r)[:2] == (2, 478.0)
+    assert clock_at(115.2, r)[:2] == (1, 410.0)      # lecture à l'instant
+
+
+def test_far_inconsistent_or_period_change_is_refused():
+    r = usable_readings(OBS)
+    assert clock_at(125, r)[0] is None and 'incohérentes' in clock_at(125, r)[2]   # 410 -> 300 en 10 s
+    assert clock_at(200, r)[0] is None and 'moins de 8 s' in clock_at(200, r)[2]   # aucune lecture proche
+    assert clock_at(50, r)[0] is None                                             # avant la 1re lecture
+    assert clock_at(5, [])[2].startswith('aucune lecture')
+
+
+def test_video_only_file_gets_period_and_clock_from_scoreboard():
+    text = "video_s,equipe,joueur,type,issue\n102,A,4,tir,but\n117,B,7,exclusion,\n200,A,9,tir,arret\n402,B,3,tir,but\n"
+    _, parsed, errors, _ = merge_csv_files([('timeline.csv', text)], scoreboard=OBS)
+    got = [(e['periode'], e['chrono'], e['equipe'], e['type']) for e in parsed]
+    assert (1, 418.0, 'A', 'tir') in got and (1, 410.0, 'B', 'exclusion') in got and (2, 478.0, 'B', 'tir') in got
+    assert len(parsed) == 3 and len(errors) == 1 and 'ligne 4' in errors[0] and 'non lus au tableau' in errors[0]
+    assert all('lus au tableau' in e['note'] for e in parsed)
+
+
+def test_without_scoreboard_video_only_file_is_refused_with_hint():
+    text = "video_s,equipe,type,issue\n102,A,tir,but\n"
+    _, parsed, errors, _ = merge_csv_files([('timeline.csv', text)])
+    assert not parsed and 'lecture du tableau' in errors[0]
+
+
+def test_period_given_in_file_must_match_scoreboard():
+    text = "periode,video_s,equipe,type,issue\n2,102,A,tir,but\n1,117,B,tir,but\n"
+    _, parsed, errors, _ = merge_csv_files([('t.csv', text)], scoreboard=OBS)
+    assert len(parsed) == 1 and parsed[0]['periode'] == 1
+    assert any('période 2 du fichier ≠ période 1' in e for e in errors)
+
+
+def test_file_with_clock_ignores_scoreboard():
+    text = "periode,chrono,video_s,equipe,type,issue\n3,5:00,102,A,tir,but\n"
+    _, parsed, errors, _ = merge_csv_files([('t.csv', text)], scoreboard=OBS)
+    assert not errors and parsed[0]['periode'] == 3 and parsed[0]['chrono'] == 300.0
+
+
+def test_sportscode_timeline_without_clock_uses_scoreboard():
+    xml = (b'<file><ALL_INSTANCES><instance><ID>1</ID><start>102</start><end>106</end><code>Shot</code>'
+           b'<label><group>Team</group><text>A</text></label><label><group>Result</group><text>Goal</text></label>'
+           b'</instance></ALL_INSTANCES></file>')
+    _, parsed, errors, _ = merge_csv_files([('match.xml', xml)], scoreboard=OBS)
+    assert not errors, errors
+    assert (parsed[0]['periode'], parsed[0]['chrono'], parsed[0]['issue']) == (1, 418.0, 'but')
