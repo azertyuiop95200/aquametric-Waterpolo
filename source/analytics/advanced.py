@@ -40,12 +40,18 @@ def transitions(events, team):
             if nxt['equipe'] == _other(team) and nxt['periode'] == e['periode']:
                 after_loss += 1
                 conceded += nxt['issue'] == 'but'
-    opp_ca = [e for e in poss if e['equipe'] == _other(team) and e['situation'] == 'contre_attaque']
-    own_ca = [e for e in poss if e['equipe'] == team and e['situation'] == 'contre_attaque']
+    def ca(t):
+        # Possessions en contre-attaque ; un but codé en contre-attaque sur la seule ligne de tir compte aussi (P1-71).
+        ps = [e for e in poss if e['equipe'] == t and e['situation'] == 'contre_attaque']
+        shot_goals = sum(e['type'] == 'tir' and e['equipe'] == t and e['situation'] == 'contre_attaque'
+                         and e['issue'] == 'but' for e in events)
+        goals = max(sum(e['issue'] == 'but' for e in ps), shot_goals)
+        return max(len(ps), goals), goals
+    opp_n, opp_goals = ca(_other(team))
+    own_n, own_goals = ca(team)
     return dict(possessions_adverses_apres_perte=after_loss, buts_encaisses_apres_perte=conceded,
-                contre_attaques_subies=len(opp_ca), buts_encaisses_contre_attaque=sum(e['issue'] == 'but' for e in opp_ca),
-                contre_attaques=len(own_ca), contre_attaques_buts=sum(e['issue'] == 'but' for e in own_ca),
-                pct_contre_attaque=_pct(sum(e['issue'] == 'but' for e in own_ca), len(own_ca)))
+                contre_attaques_subies=opp_n, buts_encaisses_contre_attaque=opp_goals,
+                contre_attaques=own_n, contre_attaques_buts=own_goals, pct_contre_attaque=_pct(own_goals, own_n))
 
 
 SHOT_TIMING_BANDS = [(0, 10, '0-10 s'), (10, 20, '10-20 s'), (20, 35.01, '20 s et plus')]

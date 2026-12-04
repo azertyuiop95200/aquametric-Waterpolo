@@ -241,6 +241,10 @@ def compute(events, pool=None, team_names=None):
         md_conc = sum(e['issue'] == 'but' for e in shots if e['equipe'] == O and e['situation'] == 'superiorite')
         md_opps = max(len(md_poss) or len(excl_committed), md_conc)
         ca = [e for e in poss if e['situation'] == 'contre_attaque']
+        # Chaque but codé en contre-attaque (tir) suppose une contre-attaque : jamais « 0 contre-attaque » à côté de buts
+        # en contre-attaque dans le tableau par situation quand seule la ligne de tir porte la situation (P1-71).
+        ca_goals = max(sum(e['issue'] == 'but' for e in ca), by_sit.get('contre_attaque', {}).get('buts', 0))
+        ca_n = max(len(ca), ca_goals)
         cnt = Counter(e['type'] for e in events if e['equipe'] == T)
         saves = sum(e['issue'] == 'arret' for e in shots if e['equipe'] == O)
         # Pertes : lignes « perte » (avec joueuse) ET/OU possessions terminées par une perte. Une même perte est souvent
@@ -269,7 +273,7 @@ def compute(events, pool=None, team_names=None):
             penalties_concedes=cnt['penalty_concede'], penalties_obtenus=sum(e['type'] == 'penalty_concede' for e in events if e['equipe'] == O),
             sup_occasions=mu_opps, sup_buts=mu_goals, sup_pct=pct(mu_goals, mu_opps),
             inf_occasions=md_opps, inf_buts_encaisses=md_conc, inf_pct_defendu=pct(md_opps - md_conc, md_opps),
-            contre_attaques=len(ca), contre_attaques_buts=sum(e['issue'] == 'but' for e in ca),
+            contre_attaques=ca_n, contre_attaques_buts=ca_goals,
             arrets=saves, pct_arrets=pct(saves, len(opp_on_target)),
             passes_decisives=sum(1 for e in tg if e['joueur2']),
         )

@@ -463,6 +463,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   plus » à tort). Maintenant : dernière possession codée des DEUX équipes ; si c'est l'adversaire → « non rattaché ».
   Possession adverse au même instant que le tir = possession suivante (rebond/relance), le tir reste rattaché.
   `advanced.shot_timing`, `test_analytics_shot_timing.py` (2 tests).
+- [x] **P1-71** (passage 31) Contre-attaques : quand la situation « contre_attaque » n'était codée que sur la ligne de tir
+  (possessions codées avec d'autres situations), le rapport affichait « Contre-attaques 0 » et « buts encaissés en
+  contre-attaque 0 » à côté de buts en contre-attaque dans le tableau par situation. Même règle que la supériorité :
+  buts = max(possessions « but », tirs « but »), occasions ≥ buts (jamais la somme). `events.compute`,
+  `advanced.transitions`, `test_analytics_counter_attack_floor.py`.
 
 ### P2 — exhaustivité
 
