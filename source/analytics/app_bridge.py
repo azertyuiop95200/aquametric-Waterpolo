@@ -477,6 +477,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None):
         for key in ('joueur', 'joueur2', 'gardienne'):
             clean[key] = _cap_label(clean[key])
         clean['_partie'] = next((row[k] for k in PART_COLUMNS if row.get(k)), '')
+        clean['_score'] = next((row[k] for k in SCORE_COLUMNS if row.get(k)), '')
         clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)
         clean['situation'] = _vocab(clean['situation'], SITUATION_SYNONYMS)
@@ -547,9 +548,53 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
             _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots,
                         kept, dup)
         seen |= file_keys
+    if conflicts is not None:
+        conflicts.extend(score_column_conflicts(kept))
     text = rows_to_csv(kept)
     parsed, _ = load_events(text, period_s=period_s or PERIOD_S, overtime_s=overtime_s)
     return text, parsed, errors, dup[0]
+
+
+# Colonne de score courant d'un export (« 3-2 ») : jamais utilisée pour compter, seulement pour contrôler (P1-53).
+SCORE_COLUMNS = ('score', 'marque', 'running_score', 'score_courant', 'current_score')
+_SCORE = re.compile(r'^\s*(\d{1,2})\s*[-–—:/]\s*(\d{1,2})\s*$')
+
+
+def score_column_conflicts(kept, limit=5):
+    """Compare la colonne « score » d'un export aux buts codés (tirs issue « but », hors tirs au but).
+
+    Le score affiché par l'autre outil ne remplace jamais le comptage : un écart dit qu'un but manque, est en trop
+    ou mal attribué. Ordre des équipes inconnu (domicile/extérieur ?) : on retient l'ordre qui explique le plus de
+    lignes, et on l'écrit. Une ligne au même instant qu'un but est acceptée avant ou après ce but."""
+    goals = sorted((r['_t'], r['_equipe']) for r in kept if r.get('_but'))
+    checks = []
+    for r in kept:
+        m = _SCORE.match(r.get('_score') or '')
+        if m and not r.get('_tab') and r.get('_t') is not None:
+            checks.append((r, int(m.group(1)), int(m.group(2))))
+    if not checks:
+        return []
+
+    def counts(t, inclusive):
+        a = sum(1 for gt, eq in goals if (gt <= t if inclusive else gt < t) and eq == 'A')
+        b = sum(1 for gt, eq in goals if (gt <= t if inclusive else gt < t) and eq == 'B')
+        return a, b
+
+    expected = [(r, x, y, {counts(r['_t'], False), counts(r['_t'], True)}) for r, x, y in checks]
+    direct = sum(1 for _, x, y, ok in expected if (x, y) in ok)
+    swapped = sum(1 for _, x, y, ok in expected if (y, x) in ok)
+    flip = swapped > direct
+    order = 'équipe B en premier' if flip else 'équipe A en premier'
+    bad = [(r, x, y, ok) for r, x, y, ok in expected if ((y, x) if flip else (x, y)) not in ok]
+    out = []
+    for r, x, y, ok in bad[:limit]:
+        a, b = max(ok)
+        coded = f'{b}-{a}' if flip else f'{a}-{b}'
+        out.append(f"colonne score : P{r.get('periode')} {r.get('chrono')} « {x}-{y} » dans le fichier, buts codés "
+                   f"{coded} ({order}) — but manquant, en trop ou mal attribué : à vérifier")
+    if len(bad) > limit:
+        out.append(f'colonne score : {len(bad) - limit} autre(s) ligne(s) en écart avec les buts codés — à vérifier')
+    return out
 
 
 def workbook_parts(label, raw):
@@ -629,6 +674,9 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
             conflicts.append(f"{label}, ligne {n} : même instant que {first} (P{e['periode']} "
                              f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}, {e['type']} {e['equipe']}) "
                              f"mais détails différents — à vérifier")
+        row['_t'], row['_equipe'] = e['t'], e['equipe']
+        row['_but'] = e['type'] == 'tir' and e['issue'] == 'but' and e['situation'] != SHOOTOUT
+        row['_tab'] = e['situation'] == SHOOTOUT
         kept.append(row)
         if len(kept) > MAX_EVENTS:
             raise ValueError(f"Trop d'événements (max {MAX_EVENTS}).")

@@ -405,6 +405,11 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
         conflict_html = (f'<p><b>{int(summary.get("conflict_count", 0))} recouvrement(s) entre fichiers à vérifier</b> '
                          f'(même instant et même action, détails différents ; les deux lignes sont conservées) :</p>'
                          f'<ul>{conflict_lines}</ul>') if conflict_lines else ''
+        score_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("score_checks") or [])[:6])
+        if score_lines:
+            conflict_html += (f'<p id="scoreColumnChecks"><b>Écart avec la colonne score du fichier</b> (le score du '
+                              f'rapport vient uniquement des buts codés ; la colonne score sert de contrôle) :</p>'
+                              f'<ul>{score_lines}</ul>')
         import_html = (f'<div role="status" style="font:14px system-ui;margin:10px 28px;padding:10px 14px;border-radius:10px;'
                        f'border:1px solid #f59e0b;background:rgba(245,158,11,.08)"><b>Import :</b> '
                        f'{int(summary.get("files", 0))} fichier(s), {int(summary.get("kept", 0))} événement(s) retenu(s), '
@@ -720,13 +725,17 @@ async def coding_import(
     coding.revision = (coding.revision or 0) + 1
     coding.updated_at = datetime.now(timezone.utc)
     db.commit()
+    # P1-53 : écarts entre la colonne « score » du fichier et les buts codés, affichés à part des recouvrements.
+    score_checks = [c for c in conflicts if c.startswith("colonne score")]
+    conflicts = [c for c in conflicts if not c.startswith("colonne score")]
     request.session["stats_import"] = {"files": len(uploads), "kept": len(parsed), "duplicates": duplicates,
                                        "box_players": len(box_rows),
                                        "error_count": len(errors), "errors": [e[:160] for e in errors[:20]],
-                                       "conflict_count": len(conflicts), "conflicts": [c[:200] for c in conflicts[:20]]}
+                                       "conflict_count": len(conflicts), "conflicts": [c[:200] for c in conflicts[:20]],
+                                       "score_checks": [c[:220] for c in score_checks[:6]]}
     if "application/json" in (request.headers.get("accept") or ""):
         return {"ok": True, "evenements": len(parsed), "doublons": duplicates, "erreurs": errors[:50],
-                "conflits": conflicts[:50],
+                "conflits": conflicts[:50], "ecarts_score": score_checks[:6],
                 "revision": coding.revision}
     return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)
 

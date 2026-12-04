@@ -550,3 +550,16 @@ def test_import_old_excel_explains_how_to_convert(client):
         r = client.post("/matches/3/codage/import", headers={"accept": "application/json"},
                         files=[("files", (name, b"\xd0\xcf\x11\xe0", "application/octet-stream"))])
         assert r.status_code == 400 and ".xlsx" in r.text and "CSV" in r.text
+
+
+def test_import_flags_score_column_mismatch(client):
+    """P1-53 : la colonne score d'un export contrôle les buts codés, affichée à part des recouvrements."""
+    text = "periode,chrono,equipe,joueur,type,issue,score\n1,7:00,A,5,tir,but,1-0\n1,4:00,A,4,tir,but,3-0\n"
+    files = [("files", ("m.csv", text.encode(), "text/csv"))]
+    r = client.post("/matches/1/codage/import", files=files, data={"mode": "remplacer"},
+                    headers={"accept": "application/json"})
+    assert r.status_code == 200 and r.json()["evenements"] == 2
+    assert len(r.json()["ecarts_score"]) == 1 and not r.json()["conflits"]
+    r = client.post("/matches/1/codage/import", files=files, data={"mode": "remplacer"}, follow_redirects=False)
+    rep = client.get(r.headers["location"]).text
+    assert 'id="scoreColumnChecks"' in rep and "« 3-0 »" in rep and "recouvrement(s) entre fichiers" not in rep
