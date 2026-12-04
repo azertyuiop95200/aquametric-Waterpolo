@@ -1304,3 +1304,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, retirer la borne
   opentelemetry quand fastapi sera compatible, P3-1 (chaîne capture_turbo).
+
+### 2026-12-04 ~20:40–21:20 UTC (passage 33)
+- Faits (audit « non mesuré / zéro inventé » d'`analytics/`) : P1-81 (penalties codés par le seul tir de penalty : plus
+  de « – » à côté du penalty tiré, rapport + export tableur), P1-82 (couverture : penalties / contres codés sur la ligne de
+  tir = familles mesurées), P1-83 (passes décisives non mesurées quand aucun but ne porte sa passeuse : « – » / vide au lieu
+  de « 0 » partout), P1-84 (synthèse : contre-attaques codées sur les seuls tirs, plus de « 1 contre-attaque(s) » à côté
+  d'un comparatif « non codé »), P1-85 (couverture : possessions « Partiel » avec pertes seules).
+- Tests : tests purs locaux 271 OK (+ `test_analytics_penalty_measured.py`, `test_analytics_assists_measured.py`, 1 test
+  contre-attaque) ; CI v12-ci verte sur chaque branche avant avance rapide de main (0 échec).
+- Lacunes découvertes / choix : supériorité par période mélange possessions 6c5 et exclusions selon la période (le total
+  d'équipe choisit une seule source pour tout le match) — laissé tel quel, aucune des deux règles n'est clairement plus
+  juste. La suppression des branches `agent/*` distantes est refusée par le proxy (403) : ~180 branches restent, à nettoyer
+  par un humain. Contre-attaques codées seulement sur les tirs : restent « non codé » au comparatif (choix conservé, un
+  plancher = buts donnerait 100 % trompeur).
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, retirer la borne
+  opentelemetry quand fastapi sera compatible, P3-1 (chaîne capture_turbo).
