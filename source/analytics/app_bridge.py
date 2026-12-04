@@ -179,7 +179,7 @@ ISSUE_SYNONYMS = {
     'failed': 'ratee', 'won': 'gagne', 'lost': 'perdu', 'perdue': 'perdu',
 }
 SITUATION_SYNONYMS = {
-    'jeu_place_6c6': 'jeu_place', 'even': 'jeu_place', '6c6': 'jeu_place', '6v6': 'jeu_place',
+    'jeu_place_6c6': 'jeu_place', 'egalite': 'jeu_place', 'even': 'jeu_place', '6c6': 'jeu_place', '6v6': 'jeu_place',
     'sup': 'superiorite', '6c5': 'superiorite', '6v5': 'superiorite', 'man_up': 'superiorite', 'power_play': 'superiorite',
     'inf': 'inferiorite', '5c6': 'inferiorite', '5v6': 'inferiorite', 'man_down': 'inferiorite',
     'counter': 'contre_attaque', 'counterattack': 'contre_attaque', 'counter_attack': 'contre_attaque',

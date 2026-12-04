@@ -49,3 +49,11 @@ def test_players_csv_has_goals_and_shots_by_situation():
     a4 = next(l.split(',') for l in lines[1:] if l.split(',')[1] == '4')
     assert a4[head.index('buts_superiorite')] == '1' and a4[head.index('tirs_superiorite')] == '2'
     assert a4[head.index('tirs_jeu_place')] == '1' and a4[head.index('buts_penalty')] == '0'
+
+
+def test_unknown_situation_is_rejected_not_silently_kept():
+    """P1-34 : une situation inconnue était gardée telle quelle (tir compté dans aucune situation)."""
+    rows, errors = ev.load_events(HEAD + '1,7:00,A,4,tir,but,powerplayy\n1,6:00,A,4,tir,but,egalite\n'
+                                  '1,5:00,A,4,tir,but,superiorite\n')
+    assert len(rows) == 2 and len(errors) == 1 and "situation inconnue 'powerplayy'" in errors[0]
+    assert {r['situation'] for r in rows} == {'jeu_place', 'superiorite'}
