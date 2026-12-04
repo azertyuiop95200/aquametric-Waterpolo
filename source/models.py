@@ -511,3 +511,21 @@ class CoachVideoSession(Base):
     items_json: Mapped[str] = mapped_column(Text, default="[]")
     revision: Mapped[int] = mapped_column(Integer, default=1)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+from sqlalchemy import event as _sa_event, select as _sa_select
+
+
+@_sa_event.listens_for(AutonomousAnalysis, "before_insert")
+def _stamp_autonomous_source_video(mapper, connection, target):
+    """P1-65 : chaque analyse automatique retient le fichier vidéo du match qu'elle a lu (un seul point d'entrée
+    pour toutes les voies de création)."""
+    try:
+        from services.analysis_source import source_video_name, stamp_summary
+        row = connection.execute(_sa_select(Match.video_source, Match.video_path)
+                                 .where(Match.id == target.match_id)).first()
+        name = source_video_name(row[0], row[1]) if row else ""
+        if name:
+            target.summary_json = stamp_summary(target.summary_json, name)
+    except Exception:  # jamais bloquant : sans nom, aucune péremption n'est affirmée
+        pass

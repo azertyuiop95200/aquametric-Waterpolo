@@ -422,6 +422,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `test_coded_clock_is_checked_against_scoreboard`, `test_constant_offset_is_reported_once`,
   `test_stats_report_checks_coded_clock_against_scoreboard`.
 
+- [x] **P1-65** Lectures du tableau (OCR) et périodes d'une analyse automatique faite sur une version ANTÉRIEURE de la
+  vidéo importée (avant ajout/insertion de parties) : chaque `AutonomousAnalysis` retient le fichier lu
+  (`summary_json.source_video`, écouteur SQLAlchemy `before_insert` dans `models.py` = un seul point pour toutes les voies
+  de création) ; `analysis_snapshot` met de côté lectures et périodes (`services/analysis_source.quarantine_stale`,
+  `automatic.previous_video`) → plus de datation P2-66/P1-63, de contrôle P1-64 ni de contrôle de score sur l'ancienne
+  vidéo ; avertissement `#staleScoreboard` (page résultat + rapport portable). Analyse ancienne sans nom = rien affirmé.
+  `tests/test_analysis_source_stale.py`, `test_scoreboard_readings_of_a_previous_video_version_are_set_aside`.
+
 ### P2 — exhaustivité
 
 - [x] **P2-1** Fusion multi-fichiers de stats : doublons exacts normalisés ignorés ; recouvrements partiels entre fichiers

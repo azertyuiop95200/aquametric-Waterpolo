@@ -1,3 +1,4 @@
+{% if snapshot.automatic and snapshot.automatic.stale_source %}<p class="notice" id="staleScoreboard" role="status">{{ snapshot.automatic.stale_source }}</p>{% endif %}
 {% if snapshot.diagnostics %}
 <section class="report-card status-warn notice" id="analysisMeasurements">
   <h2>{{ 'Analyse sans mesures sportives' if snapshot.diagnostics.outcome == 'no_measurements' else 'Résultats automatiques partiels' }}</h2>

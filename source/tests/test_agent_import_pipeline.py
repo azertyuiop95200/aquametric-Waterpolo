@@ -776,3 +776,37 @@ def test_missing_part_inserted_before_existing_video_shifts_coded_instants(monke
         assert db.scalar(select(MatchTacticsLink).where(MatchTacticsLink.match_id == match_id)).offset_s == 112.5
         job = db.scalars(select(AnalysisJob).where(AnalysisJob.match_id == match_id)).all()[-1]
         assert job.status == "complete"
+
+
+def test_scoreboard_readings_of_a_previous_video_version_are_set_aside():
+    """P1-65 : l'analyse automatique retient la vidéo lue ; après ajout/insertion de parties (autre fichier),
+    ses lectures du tableau et ses périodes ne datent plus rien et un avertissement est affiché."""
+    import json
+    from models import AutonomousAnalysis
+    from services.analysis_product import analysis_snapshot
+    client = _client()
+    r = client.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                  "video_url": "https://www.youtube.com/watch?v=abc"},
+                    follow_redirects=False)
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    obs = [{"second": 30.0, "raw_text": "1 - 0", "ocr_confidence": 0.9}]
+    with SessionLocal() as db:
+        match = db.get(Match, match_id)
+        match.video_source, match.video_path = "upload", f"u1_t1_m{match_id}_q12.mp4"
+        db.commit()
+        auto = AutonomousAnalysis(match_id=match_id, observations_json=json.dumps(obs),
+                                  periods_json=json.dumps([{"period": 1, "start_second": 0, "end_second": 500}]))
+        db.add(auto)
+        db.commit()
+        assert json.loads(auto.summary_json)["source_video"] == f"u1_t1_m{match_id}_q12.mp4"
+        snap = analysis_snapshot(db, db.get(Match, match_id))
+        assert snap["automatic"]["observations"] == obs and not snap["automatic"].get("stale_source")
+        match = db.get(Match, match_id)
+        match.video_path = f"u1_t1_m{match_id}_parts_ab12cd34.mp4"  # Q3–Q4 ajoutées : nouvelle vidéo assemblée
+        db.commit()
+        snap = analysis_snapshot(db, db.get(Match, match_id))
+    assert snap["automatic"]["observations"] == [] and snap["automatic"]["periods"] == []
+    assert snap["automatic"]["previous_video"]["observations"] == obs
+    assert "version antérieure" in snap["automatic"]["stale_source"]
+    html = client.get(f"/matches/{match_id}/analysis/result").text
+    assert 'id="staleScoreboard"' in html

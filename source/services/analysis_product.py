@@ -399,6 +399,8 @@ def analysis_snapshot(db, match):
     if aggregate:
         snapshot["vision"], snapshot["automatic"] = aggregate["vision"], aggregate["automatic"]
         snapshot["youtube_capture_parts"] = {"parts": aggregate["parts"], "missing": aggregate["missing_parts"]}
+    from services.analysis_source import quarantine_stale
+    quarantine_stale(snapshot["automatic"], match.video_source, match.video_path)  # P1-65
     from services.analysis_diagnostics import analysis_diagnostics
     snapshot["diagnostics"] = analysis_diagnostics(snapshot["automatic"], snapshot["verified_events"])
     from services.measurement_report import match_statistics
