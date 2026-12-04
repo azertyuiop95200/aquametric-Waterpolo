@@ -1192,3 +1192,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   n'ont pas de nom de vidéo : pour elles, rien n'est affirmé (seul garde-fou : analyse en cours).
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-5, P3-1.
+
+### 2026-12-04 ~17:41–18:20 UTC (passage 30)
+- Faits : P1-69 URGENT (opentelemetry-api 1.46.0, sorti vers 17 h 30 UTC, cassait fastapi 0.165 à chaque requête : CI
+  entière rouge et site Render cassé au prochain déploiement → borne `<1.46` ; utilisateur notifié), P0-10 (e) partiel
+  (décalage de la tête au-dessus de l'eau corrigé par la caméra retrouvée depuis l'homographie, refus motivé sinon,
+  ligne `correction_hauteur_tete` dans la qualité du suivi), P3-5 (instantané d'analyse calculé une fois par requête).
+- Tests : tests purs locaux 271 OK (+ `test_analytics_head_height.py`) ; CI v12-ci rouge sur les 2 premières branches à
+  cause de opentelemetry (sans lien avec le code), puis verte sur la pile rebasée sur la borne (0 échec) avant avance
+  rapide de main.
+- Lacunes découvertes : une dépendance non bornée peut casser le site du jour au lendemain (requirements en `>=…,<majeure`) :
+  envisager un fichier de contraintes figé pour Render (P3, décision humaine : touche au déploiement). La hauteur réelle
+  du centre de la tête (0,12 m supposé) reste à mesurer sur vraie vidéo.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, retirer la borne
+  opentelemetry quand fastapi sera compatible, P3-1 (chaîne capture_turbo).
