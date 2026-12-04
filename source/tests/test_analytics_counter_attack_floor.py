@@ -69,3 +69,19 @@ def test_loss_coded_on_player_line_only_counts_for_transition():
     tr = S['equipes']['A']['transitions']
     # Deuxième perte codée des deux façons : comptée une fois.
     assert (tr['buts_encaisses_apres_perte'], tr['possessions_adverses_apres_perte']) == (1, 2)
+
+
+def test_power_play_goal_coded_on_possession_only_counts():
+    """P1-76 : possession 6c5 terminée par un but, tir codé sans situation -> 1 but en supériorité (avant : 0/1)."""
+    S = _S('1,8:00,B,3,exclusion,,\n1,7:58,A,,possession,but,superiorite\n1,7:50,A,4,tir,but,\n'
+           '1,7:40,B,,possession,but,\n1,7:30,B,6,tir,but,\n'
+           '1,7:00,A,,possession,perte,superiorite\n')
+    A, B = S['equipes']['A'], S['equipes']['B']
+    assert (A['sup_buts'], A['sup_occasions']) == (1, 2)
+    assert (B['inf_buts_encaisses'], B['inf_occasions']) == (1, 2)
+    assert A['par_periode'][1]['sup_buts'] == 1
+
+
+def test_power_play_goal_coded_on_both_lines_counted_once():
+    S = _S('1,7:58,A,,possession,but,superiorite\n1,7:50,A,4,tir,but,superiorite\n')
+    assert S['equipes']['A']['sup_buts'] == 1 and S['equipes']['B']['inf_buts_encaisses'] == 1

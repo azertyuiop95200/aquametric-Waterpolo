@@ -485,6 +485,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   pertes codées par la seule ligne « perte » (joueuse) -> indicateur « buts encaissés après une perte » jamais affiché.
   Une ligne « perte » de l'équipe pendant sa possession compte maintenant (une fois par possession).
   `advanced._in_possession`, `test_loss_coded_on_player_line_only_counts_for_transition`.
+- [x] **P1-76** (passage 32) Supériorité / infériorité : buts comptés sur les seuls tirs « superiorite » ; situation
+  codée sur la seule ligne de possession (6c5 terminée par un but, tir sans situation) -> « 0 but en supériorité »
+  (équipe, période, infériorité adverse). Plus grand des deux comptes (tirs / possessions 6c5 « but »), jamais la somme.
+  `events.compute`, `advanced._powerplay`, `test_power_play_goal_coded_on_possession_only_counts`.
 
 ### P2 — exhaustivité
 

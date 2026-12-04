@@ -121,8 +121,10 @@ def shot_timing(events, team):
 def _powerplay(ev, team):
     """Supériorité d'une période, même règle que le total d'équipe (events.compute) : occasions = possessions 6c5
     codées, sinon exclusions adverses, et jamais moins que les buts marqués en supériorité."""
-    goals = sum(e['type'] == 'tir' and e['equipe'] == team and e['situation'] == 'superiorite' and e['issue'] == 'but'
-                for e in ev)
+    goals = max(sum(e['type'] == 'tir' and e['equipe'] == team and e['situation'] == 'superiorite' and e['issue'] == 'but'
+                    for e in ev),
+                sum(e['type'] == 'possession' and e['equipe'] == team and e['situation'] == 'superiorite'
+                    and e['issue'] == 'but' for e in ev))
     poss = sum(e['type'] == 'possession' and e['equipe'] == team and e['situation'] == 'superiorite' for e in ev)
     excl = sum(e['type'] == 'exclusion' and e['equipe'] != team for e in ev)
     return dict(sup_buts=goals, sup_occasions=max(poss or excl, goals))
