@@ -30,10 +30,10 @@ TEAM_ROWS = [
     ('Contres', 'contres', {'contre'}), ('Exclusions obtenues', 'exclusions_obtenues', {'exclusion'}),
     ('Exclusions commises', 'exclusions_commises', {'exclusion'}), ('Penalties obtenus', 'penalties_obtenus', {'penalty_concede'}),
     ('Penalties concédés', 'penalties_concedes', {'penalty_concede'}),
-    ('Supériorités (occasions)', 'sup_occasions', {'exclusion', 'possession', 'tir'}),
-    ('Buts en supériorité', 'sup_buts', {'tir'}), ('Supériorité %', 'sup_pct', {'exclusion', 'possession', 'tir'}),
-    ('Infériorités (occasions)', 'inf_occasions', {'exclusion', 'possession', 'tir'}),
-    ('Buts encaissés en infériorité', 'inf_buts_encaisses', {'tir'}),
+    ('Supériorités (occasions)', 'sup_occasions', {'situation'}),
+    ('Buts en supériorité', 'sup_buts', {'situation'}), ('Supériorité %', 'sup_pct', {'situation'}),
+    ('Infériorités (occasions)', 'inf_occasions', {'situation'}),
+    ('Buts encaissés en infériorité', 'inf_buts_encaisses', {'situation'}),
     ('Contre-attaques', 'contre_attaques', {'possession'}), ('Buts en contre-attaque', 'contre_attaques_buts', {'possession'}),
     ('Sprints gagnés', 'sprints', {'sprint'}), ('Temps morts', 'temps_morts', {'temps_mort'}),
     ('Passes décisives', 'passes_decisives', {'tir'}),
@@ -49,6 +49,12 @@ def _fmt(v):
 
 
 def _measured(S, types):
+    if 'situation' in types:
+        # Supériorité / infériorité : mesurées si exclusions ou situations codées (P1-41) ; ancien snapshot sans la clé :
+        # repli sur l'ancien critère (exclusion, possession ou tir codé).
+        if 'situations_codees' in S:
+            return bool(S['situations_codees'])
+        types = {'exclusion', 'possession', 'tir'}
     coded = S.get('types_codes')
     return coded is None or bool(set(types) & set(coded))
 

@@ -350,6 +350,10 @@ def compute(events, pool=None, team_names=None):
     S['coherence'] = consistency.checks(events, pool, names)
     # Types d'événements effectivement codés : un type jamais codé est « non codé », pas zéro (rapport, comparatif).
     S['types_codes'] = sorted({e['type'] for e in events})
+    # Supériorité / infériorité mesurées seulement si des exclusions sont codées ou si au moins une possession / un tir
+    # porte une situation autre que « jeu placé » (valeur par défaut d'une colonne vide) : sinon 0/0 serait faux (P1-41).
+    S['situations_codees'] = (any(e['type'] == 'exclusion' for e in events)
+                              or any(e['type'] in ('tir', 'possession') and e['situation'] != 'jeu_place' for e in events))
     S['qualite'] = dict(evenements=len(events), tirs=len(shots),
                         tirs_localises=sum(e['x'] is not None for e in shots),
                         possessions_codees=sum(e['type'] == 'possession' for e in events),

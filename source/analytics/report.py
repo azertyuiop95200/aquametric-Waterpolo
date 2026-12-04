@@ -435,6 +435,13 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     def nc(value, *types):
         """Valeur, ou « – » (non codé) quand aucun de ces types n'est codé dans le match."""
         return value if S.get('types_codes') is None or set(types) & coded else '–'
+    sit_known = S.get('situations_codees') is not False
+
+    def snc(value):
+        """Valeur de supériorité / infériorité, ou « – » quand aucune situation ni exclusion n'est codée (P1-41)."""
+        return value if sit_known else '–'
+    if not sit_known:
+        rows = [('Supériorité % (non codé)', None, None, f) if l == 'Supériorité %' else (l, a, b, f) for l, a, b, f in rows]
     if S.get('types_codes') is not None:
         needs = {'Possessions': {'possession'}, 'Exclusions obtenues': {'exclusion'}, 'Contre-attaques': {'possession'},
                  'Interceptions': {'interception'}, 'Pertes de balle': {'perte', 'possession'}, 'Contres': {'contre'},
@@ -459,10 +466,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 '<th title="Arrêts de la gardienne / tirs cadrés adverses de la période">Arrêts</th></tr></thead><tbody>'
                 + ''.join(f'<tr><td>P{p}</td><td>{r["buts"]}</td><td>{r["encaisses"]}</td><td>{r["tirs"]}</td><td>{p0(r["pct"])}</td>'
                           f'<td>{nc(r["possessions"], "possession")}</td><td>{nc(r["exclusions_obtenues"], "exclusion")}</td>'
-                          f'<td>{r["sup_buts"]}/{r["sup_occasions"]}</td>'
+                          f'<td>{snc(str(r["sup_buts"]) + "/" + str(r["sup_occasions"]))}</td>'
                           f'<td>{nc(r["pertes"], "perte", "possession")}</td>'
                           f'<td>{r.get("arrets", 0)}/{r.get("cadres_adverses", 0)}</td></tr>' for p, r in pp.items())
-                + '</tbody></table>' + ('' if S.get('types_codes') is None or {'possession', 'exclusion', 'perte'} <= coded
+                + '</tbody></table>' + ('' if (S.get('types_codes') is None or {'possession', 'exclusion', 'perte'} <= coded) and sit_known
                                         else '<p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).</p>'))
     secs.append('<section id="periodes"><h2>Dynamique par période</h2><div class="grid2">'
                 + ''.join(f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])}</h3>{per_table(X)}</div>' for T, X in (('A', A), ('B', B)))
@@ -496,8 +503,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + '</tbody></table>')
     secs.append('<section id="situations"><h2>Supériorité, infériorité et situations de tir</h2>'
                 '<div class="tiles">' + ''.join(
-                    f'<div class="tile"><div class="k">{E(X["nom"])} — supériorité</div><div class="v">{X["sup_buts"]}/{X["sup_occasions"]} · {p0(X["sup_pct"])}</div></div>'
-                    f'<div class="tile"><div class="k">{E(X["nom"])} — infériorité défendue</div><div class="v">{X["inf_occasions"]-X["inf_buts_encaisses"]}/{X["inf_occasions"]} · {p0(X["inf_pct_defendu"])}</div></div>'
+                    f'<div class="tile"><div class="k">{E(X["nom"])} — supériorité</div><div class="v">{snc(str(X["sup_buts"]) + "/" + str(X["sup_occasions"]) + " · " + p0(X["sup_pct"]))}</div></div>'
+                    f'<div class="tile"><div class="k">{E(X["nom"])} — infériorité défendue</div><div class="v">{snc(str(X["inf_occasions"] - X["inf_buts_encaisses"]) + "/" + str(X["inf_occasions"]) + " · " + p0(X["inf_pct_defendu"]))}</div></div>'
                     f'<div class="tile"><div class="k">{E(X["nom"])} — penalties obtenus</div><div class="v">{nc(X["penalties_obtenus"], "penalty_concede")}</div></div>'
                     for X in (A, B)) + '</div><div class="grid2">'
                 + ''.join(f'<div><h3>{E(X["nom"])}</h3>{sit_table(X)}</div>' for X in (A, B)) + '</div>'
@@ -561,7 +568,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     ('Interceptions', nc(A['interceptions'], 'interception'), nc(B['interceptions'], 'interception')),
                     ('Exclusions commises', nc(A['exclusions_commises'], 'exclusion'), nc(B['exclusions_commises'], 'exclusion')),
                     ('Penalties concédés', nc(A['penalties_concedes'], 'penalty_concede'), nc(B['penalties_concedes'], 'penalty_concede')),
-                    ('Buts encaissés en infériorité', A['inf_buts_encaisses'], B['inf_buts_encaisses']),
+                    ('Buts encaissés en infériorité', snc(A['inf_buts_encaisses']), snc(B['inf_buts_encaisses'])),
                     ('Duels gagnés', nc(f"{A['discipline']['duels_gagnes']}/{A['discipline']['duels']} ({p0(A['discipline']['pct_duels'])})", 'duel'),
                      nc(f"{B['discipline']['duels_gagnes']}/{B['discipline']['duels']} ({p0(B['discipline']['pct_duels'])})", 'duel')),
                     ('Actions défensives (interc. + contres + duels gagnés)', nc(A['discipline']['actions_defensives'], 'interception', 'contre', 'duel'),
