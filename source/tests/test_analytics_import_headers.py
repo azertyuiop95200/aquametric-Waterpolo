@@ -69,3 +69,21 @@ def test_cap_numbers_written_differently_are_one_player():
     b = "periode,chrono,equipe,joueur,type,issue\n1,6:00,A,4,tir,arret\n"
     _, parsed, errors, _ = merge_csv_files([("outil1.csv", a), ("outil2.csv", b)])
     assert not errors and {e['joueur'] for e in parsed} == {'4'} and parsed[0]['joueur2'] == '7'
+
+
+def test_elapsed_time_column_is_converted_to_remaining_clock():
+    # P2-52 : temps écoulé dans la période -> chrono restant, selon la durée de période du match.
+    text = ("period,elapsed,team,action,result\n"
+            "1,0:30,A,shot,goal\n"
+            "2,8:00,B,shot,saved\n"
+            "3,9:10,A,shot,goal\n"
+            "4,1.30,A,shot,goal\n")
+    _, parsed, errors, _ = merge_csv_files([("e.csv", text)])
+    assert [(e['periode'], e['chrono']) for e in parsed] == [(1, 450), (2, 0)]
+    assert len(errors) == 2 and "ligne 4" in errors[0] and "hors de la période" in errors[0] and "ambigu" in errors[1]
+    # Périodes de 7 min réglées pour le match : 9:10 reste hors période, 0:30 -> 6:30.
+    _, parsed, _, _ = merge_csv_files([("e.csv", "period,elapsed,team,action,result\n1,0:30,A,shot,goal\n")], period_s=420)
+    assert parsed[0]['chrono'] == 390
+    # Une vraie colonne chrono prime : le temps écoulé est alors ignoré.
+    _, parsed, _, _ = merge_csv_files([("c.csv", "periode,chrono,elapsed,equipe,type,issue\n1,7:00,0:30,A,tir,but\n")])
+    assert parsed[0]['chrono'] == 420

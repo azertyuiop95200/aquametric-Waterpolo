@@ -356,6 +356,9 @@ HEADER_SYNONYMS = {
     'assist': 'joueur2', 'passeuse': 'joueur2', 'passeur': 'joueur2', 'passeuse_decisive': 'joueur2',
     'video_time': 'video_s', 'temps_video': 'video_s', 'video_seconds': 'video_s',
     'comment': 'note', 'commentaire': 'note', 'remarque': 'note',
+    # Temps ÉCOULÉ dans la période (P2-52) : converti en chrono restant avec la durée de période du match.
+    'elapsed': '_ecoule', 'time_elapsed': '_ecoule', 'elapsed_time': '_ecoule', 'temps_ecoule': '_ecoule',
+    'ecoule': '_ecoule', 'chrono_ecoule': '_ecoule',
 }
 
 
@@ -420,6 +423,9 @@ def _file_rows(text, aliases=None, default_period=None):
         fields.add('periode')  # fichier / feuille « Q2 » sans colonne période : la période est celle du nom
     else:
         default_period = None
+    elapsed_only = '_ecoule' in fields and 'chrono' not in fields
+    if elapsed_only:
+        fields.add('chrono')
     missing = [c for c in REQUIRED_COLUMNS if c not in fields]
     if missing:
         raise ValueError('colonnes obligatoires absentes : ' + ', '.join(missing))
@@ -440,6 +446,8 @@ def _file_rows(text, aliases=None, default_period=None):
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)
         clean['situation'] = _vocab(clean['situation'], SITUATION_SYNONYMS)
         clean['periode'] = _period_label(clean['periode'])
+        if elapsed_only:
+            clean['_ecoule'] = _clock_label(row.get('_ecoule', ''))
         clean['chrono'] = _clock_label(clean['chrono'])
         # « 7.30 » / « 7,30 » : m.ss ou minutes décimales ? Lu avant comme 7,3 secondes restantes sans le dire (P2-47).
         clean['_chrono_ambigu'] = bool(re.match(r'^\d{1,2}[.,]\d{2}$', clean['chrono']))
@@ -521,9 +529,40 @@ def workbook_parts(label, raw):
     return [(f'{label} › {n}'[:120], t) for n, t in events]
 
 
+def _elapsed_to_clock(row, period_s=None, overtime_s=None):
+    """Temps écoulé dans la période -> chrono restant (m:ss) ; message d'erreur ou None (P2-52)."""
+    from analytics.events import parse_clock, period_length
+    raw = row.pop('_ecoule', '')
+    if row.get('situation') == SHOOTOUT:
+        return None  # séance de tirs au but : chrono déjà mis à 0:00
+    if re.match(r'^\d{1,2}[.,]\d{2}$', raw):
+        return f"temps écoulé « {raw} » ambigu (minutes.secondes ou minutes décimales ?) — écrire m:ss, ex. 0:30"
+    try:
+        spent = parse_clock(raw)
+        period = int(row.get('periode') or 0)
+    except ValueError:
+        return f"temps écoulé « {raw[:20]} » illisible — écrire m:ss, ex. 0:30"
+    if spent is None or period < 1:
+        return 'temps écoulé ou période manquant'
+    length = period_length(period, period_s or PERIOD_S, overtime_s)
+    if not 0 <= spent <= length:
+        return (f"temps écoulé « {raw} » hors de la période ({int(length) // 60}:{int(length) % 60:02d}) — durée de "
+                f"période du match à régler ou instant à vérifier")
+    left = length - spent
+    secs = f"{left % 60:04.1f}" if left % 1 else f"{int(left % 60):02d}"
+    row['chrono'] = f"{int(left // 60)}:{secs}"
+    row['_chrono_ambigu'] = False
+    return None
+
+
 def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots, kept, dup):
     """Valide et ajoute les lignes d'un fichier / d'une feuille (doublons inter-fichiers ignorés)."""
     for n, row in rows:
+        if '_ecoule' in row:
+            elapsed_error = _elapsed_to_clock(row, period_s, overtime_s)
+            if elapsed_error:
+                errors.append(f'{label}, ligne {n} : {elapsed_error}')
+                continue
         if row.pop('_chrono_ambigu', False):
             errors.append(f"{label}, ligne {n} : chrono « {row['chrono']} » ambigu (minutes.secondes ou minutes "
                           f"décimales ?) — écrire m:ss, ex. 7:30")

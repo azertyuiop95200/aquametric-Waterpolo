@@ -195,9 +195,9 @@ def _sheet_to_csv(sheet, shared, time_styles) -> str:
         line = []
         for i, header in enumerate(keys):
             text, is_time = cells[i] if i < len(cells) else ("", False)
-            if is_time and header in ("chrono", "video_s"):
+            if is_time and header in ("chrono", "_ecoule", "video_s"):
                 try:
-                    text = _time_value(header, float(text))
+                    text = _time_value("chrono" if header == "_ecoule" else header, float(text))
                 except ValueError:
                     pass
             elif text and re.fullmatch(r"-?\d+\.0+", text):

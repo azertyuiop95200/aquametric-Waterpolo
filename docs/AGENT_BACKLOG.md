@@ -522,6 +522,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   ambiguïté (`app_bridge.period_from_name` : « Q2.csv », « x.xlsx › 2nd », « Période 3 », « OT ») ; « 2.csv », « Feuil1 »,
   « match_q2 » restent refusés ; une colonne période présente prime. Aide de la page de codage mise à jour (séparateurs,
   toutes les feuilles, titres). `test_analytics_xlsx_sheets.py`.
+- [x] **P2-52** Import : colonne de temps ÉCOULÉ dans la période (Elapsed, Time elapsed, Temps écoulé) convertie en chrono
+  restant avec la durée de période réglée pour le match (`app_bridge._elapsed_to_clock`, prolongations comprises) ;
+  hors période / « 1.30 » ambigu / illisible = ligne rejetée et listée ; une vraie colonne chrono prime ; heures Excel
+  converties aussi. « time » seul reste refusé. `test_analytics_import_headers.py`.
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
