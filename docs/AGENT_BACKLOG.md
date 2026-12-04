@@ -260,6 +260,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   adverse → « possession probablement non codée » (possessions, buts/possession et moment du tir sous-estimés) ;
   seulement si l'équipe a au moins une possession codée (`consistency.checks` 4j). Signalé, jamais corrigé.
 
+- [x] **P1-34** Situation inconnue (faute de frappe, vocabulaire non traduit) : avant gardée telle quelle par
+  `events.load_events` → tir compté dans aucune situation (supériorité sous-estimée) sans le dire. Maintenant rejetée et
+  listée ; « egalite/égalité/6c6 » = jeu placé (`SITUATION_ALIASES`, aussi dans l'import). Un codage déjà enregistré
+  avec une situation inconnue affiche désormais la ligne comme rejetée (au lieu d'un compte faux).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :

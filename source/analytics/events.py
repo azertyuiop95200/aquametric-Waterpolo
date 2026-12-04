@@ -39,6 +39,8 @@ BINARY_ISSUES = {'passe': {'reussie', 'ratee'}, 'duel': {'gagne', 'perdu'}, 'rel
 SHOT_ISSUES = {'but', 'arret', 'hors_cadre', 'contre', 'poteau'}
 SITUATIONS = ['jeu_place', 'superiorite', 'inferiorite', 'contre_attaque', 'penalty', 'centre', 'coup_franc']
 SHOOTOUT = 'tirs_au_but'
+# Libellés courants d'une situation à effectifs égaux (6 contre 6) : jeu placé.
+SITUATION_ALIASES = {'egalite': 'jeu_place', 'égalité': 'jeu_place', '6c6': 'jeu_place'}
 SITUATION_LABEL = {'jeu_place': 'Jeu placé (6c6)', 'superiorite': 'Supériorité (6c5)', 'inferiorite': 'Infériorité (5c6)',
                    'contre_attaque': 'Contre-attaque', 'penalty': 'Penalty', 'centre': 'Centre (2 m)',
                    'coup_franc': 'Coup franc direct (+6 m)', SHOOTOUT: 'Tirs au but'}
@@ -117,6 +119,11 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
                 raise ValueError("sprint : coder l'équipe qui GAGNE le sprint (issue vide ou « gagne »)")
             if e['periode'] < 1:
                 raise ValueError('periode doit être ≥ 1')
+            e['situation'] = SITUATION_ALIASES.get(e['situation'], e['situation'])
+            if e['situation'] not in SITUATIONS and e['situation'] != SHOOTOUT:
+                # Situation inconnue (faute de frappe, vocabulaire d'un autre outil non traduit) : avant, gardée telle
+                # quelle -> tir compté nulle part par situation (supériorité sous-estimée) sans le dire (P1-34).
+                raise ValueError(f"situation inconnue '{e['situation']}' (attendu : {', '.join(SITUATIONS)} ou {SHOOTOUT})")
             if e['situation'] == SHOOTOUT and e['type'] != 'tir':
                 raise ValueError('situation tirs_au_but réservée aux tirs')
             length = period_length(e['periode'], period_s, overtime_s)
