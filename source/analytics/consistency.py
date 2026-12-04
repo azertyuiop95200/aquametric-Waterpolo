@@ -72,6 +72,19 @@ def checks(events, pool=None, names=None):
         if has_poss and poss_goals and poss_goals != shot_goals:
             issues.append(f"{names[team]} : {shot_goals} tir(s) « but » mais {poss_goals} possession(s) terminée(s) par un but — "
                           f"le score retenu est celui des tirs ; une ligne manque d'un côté.")
+    # 3b (P1-47). Possessions terminées par une exclusion / un penalty obtenu plus nombreuses que les exclusions /
+    #     penalties codés pour l'adversaire : exclusions obtenues, supériorités et fautes personnelles sous-comptées.
+    #     (L'inverse est normal : une exclusion peut être codée sans clore la possession.)
+    for team in ('A', 'B'):
+        opp = 'B' if team == 'A' else 'A'
+        for issue, ftype, label in (('exclusion_obtenue', 'exclusion', 'exclusion'),
+                                    ('penalty_obtenu', 'penalty_concede', 'penalty')):
+            n_poss = sum(1 for e in events if e['type'] == 'possession' and e['equipe'] == team and e['issue'] == issue)
+            n_lines = sum(1 for e in events if e['type'] == ftype and e['equipe'] == opp)
+            if n_poss > n_lines:
+                issues.append(f"{names[team]} : {n_poss} possession(s) terminée(s) par « {issue} » mais {n_lines} ligne(s) "
+                              f"« {ftype} » codée(s) pour {names[opp]} — {label}(s) obtenu(e)s, supériorités et fautes "
+                              f"personnelles sous-comptées ; coder la ligne « {ftype} » (avec la fautive).")
     # 4. Deux buts de la même équipe au même instant (doublon probable).
     seen = Counter((e['periode'], e['chrono'], e['equipe']) for e in events if e['type'] == 'tir' and e['issue'] == 'but')
     for (p, c, team), n in sorted(seen.items()):

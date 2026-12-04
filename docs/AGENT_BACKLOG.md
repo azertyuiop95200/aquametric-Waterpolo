@@ -314,6 +314,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   pertes P1-21), `S['contres_mesures']`, actions défensives alignées ; colonne joueuse inchangée (lignes seulement,
   un tir contré ne dit pas QUI a contré). `events.py`, `report.py`, `stats_export.py`, `test_analytics_blocks_from_shots.py`.
 
+- [x] **P1-47** Cohérence : possessions terminées par « exclusion_obtenue » / « penalty_obtenu » plus nombreuses que les
+  lignes « exclusion » / « penalty_concede » codées pour l'adversaire → exclusions obtenues, supériorités et fautes
+  personnelles sous-comptées, signalé (`consistency` 3b). Choix : signalement seul, pas de max() sur les totaux (les
+  exclusions alimentent fautes perso, suites d'exclusion, contrôles de situation : un compte sans fautive ni instant
+  fiable fausserait ces sections). `test_analytics_consistency.py`.
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
