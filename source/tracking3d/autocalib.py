@@ -713,6 +713,20 @@ class PiecewiseTrack:
         return pt
 
 
+FAST_STEP_S = float(os.getenv("AQUAMETRIC_CALIB_STEP", "0.8"))
+
+
+def _calibrate_window(video, a0, b0, length, width, progress, log, kw):
+    """R33 : une image toutes les 0,8 s au lieu de 0,4 s (moitié moins d'images à apparier et à ajuster ; la
+    caméra d'un match tourne lentement). Si la fenêtre échoue à ce pas, nouvel essai au pas fin."""
+    if "step_s" in kw or FAST_STEP_S <= 0.4:
+        return auto_calibrate(video, a0, b0, length, width, progress=progress, log=log, **kw)
+    try:
+        return auto_calibrate(video, a0, b0, length, width, step_s=FAST_STEP_S, progress=progress, log=log, **kw)
+    except AutoCalibError:
+        return auto_calibrate(video, a0, b0, length, width, step_s=0.4, progress=progress, log=log, **kw)
+
+
 def _window_job(args):
     """Une fenêtre de calibration dans un processus séparé ; l'avancement remonte par une file."""
     i, video, a0, b0, length, width, kw, q = args
@@ -724,7 +738,7 @@ def _window_job(args):
         except Exception:  # noqa: BLE001
             pass
     try:
-        return i, auto_calibrate(video, a0, b0, length, width, progress=sub, **kw), None
+        return i, _calibrate_window(video, a0, b0, length, width, sub, lambda *a: None, kw), None
     except AutoCalibError as e:
         return i, None, (str(e), e.partial)
 
@@ -824,7 +838,7 @@ def auto_calibrate_long(video, start_s=0.0, end_s=None, length=25.0, width=20.0,
                 pct = 95 * sum(done[j] * (bounds[j][1] - bounds[j][0]) for j in done) / total
                 progress(int(pct), f"[{a:.0f}-{b:.0f} s] {m}")
         try:
-            tr = auto_calibrate(video, a0, b0, length, width, progress=sub, log=log, **kw)
+            tr = _calibrate_window(video, a0, b0, length, width, sub, log, kw)
             log(f"fenêtre {a:.0f}-{b:.0f} s : calibrée")
             return (a, b, tr)
         except AutoCalibError as e:
