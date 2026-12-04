@@ -53,20 +53,28 @@ SHOT_TIMING_BANDS = [(0, 10, '0-10 s'), (10, 20, '10-20 s'), (20, 35.01, '20 s e
 
 def shot_timing(events, team):
     """Moment du tir dans la possession (P2-36) : écart entre le tir et le début de la dernière possession codée
-    de la même équipe dans la même période. Écart > 35 s ou aucune possession avant = « non rattaché » (possession
-    probablement non codée), jamais placé dans une tranche. None si l'équipe n'a aucune possession codée."""
-    poss = [e for e in events if e['type'] == 'possession' and e['equipe'] == team]
-    if not poss:
+    de la même équipe dans la même période. Écart > 35 s, aucune possession avant ou possession adverse codée entre
+    les deux = « non rattaché » (possession probablement non codée), jamais placé dans une tranche. None si l'équipe n'a aucune possession codée."""
+    if not any(e['type'] == 'possession' and e['equipe'] == team for e in events):
         return None
+    # Toutes les possessions codées (les deux équipes) : une possession ADVERSE commencée entre la dernière
+    # possession de l'équipe et son tir prouve que la possession du tir n'a pas été codée -> non rattaché
+    # (avant, le tir était mesuré depuis l'ancienne possession et rangé à tort dans « 20 s et plus »).
+    all_poss = [e for e in events if e['type'] == 'possession']
     bands = {label: dict(tirs=0, buts=0) for _, _, label in SHOT_TIMING_BANDS}
     unlinked = 0
     for e in events:
         if e['type'] != 'tir' or e['equipe'] != team or e['situation'] == 'penalty':
             continue
-        start = None
-        for p in poss:
-            if p['periode'] == e['periode'] and p['t'] <= e['t']:
-                start = p['t']
+        last = None
+        for p in all_poss:
+            if p['periode'] != e['periode']:
+                continue
+            # Possession adverse codée au même instant que le tir = possession qui SUIT le tir (rebond, relance).
+            if p['t'] < e['t'] or (p['t'] == e['t'] and p['equipe'] == team):
+                if last is None or p['t'] > last['t'] or (p['t'] == last['t'] and p['equipe'] == team):
+                    last = p
+        start = last['t'] if last is not None and last['equipe'] == team else None
         delta = None if start is None else e['t'] - start
         band = next((label for lo, hi, label in SHOT_TIMING_BANDS if delta is not None and lo <= delta < hi), None)
         if band is None:

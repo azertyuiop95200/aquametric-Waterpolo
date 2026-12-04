@@ -458,6 +458,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Gemini faites sur une version antérieure de la vidéo (`stale_source`, P1-62/P1-65) ne sont plus proposés (instants
   peut-être décalés). `match_stats_routes._review_candidates`,
   `test_coding_page_does_not_offer_candidates_of_a_previous_video_version`.
+- [x] **P1-70** (passage 31) Moment du tir dans la possession (P2-36) : un tir dont la possession n'était pas codée, mais
+  précédé d'une possession ADVERSE codée, était mesuré depuis l'ancienne possession de l'équipe (ex. 25 s → « 20 s et
+  plus » à tort). Maintenant : dernière possession codée des DEUX équipes ; si c'est l'adversaire → « non rattaché ».
+  Possession adverse au même instant que le tir = possession suivante (rebond/relance), le tir reste rattaché.
+  `advanced.shot_timing`, `test_analytics_shot_timing.py` (2 tests).
 
 ### P2 — exhaustivité
 

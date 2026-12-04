@@ -43,3 +43,19 @@ def test_insight_on_late_shots_needs_enough_linked_shots():
     text = ' '.join(insights(_S(body)))
     assert 'Équipe A prend 2/6 tirs rattachés à une possession après 20 s' in text
     assert 'après 20 s de possession' not in ' '.join(insights(_S(body.split('1,5:59')[0])))
+
+
+def test_opponent_possession_in_between_unlinks_the_shot():
+    """La possession du tir n'est pas codée (B a eu le ballon entre-temps) : le tir n'est pas mesuré depuis
+    l'ancienne possession A (25 s, « 20 s et plus » à tort) mais compté « non rattaché »."""
+    S = _S('1,8:00,A,,possession,perte,\n1,7:50,B,,possession,perte,\n1,7:35,A,4,tir,arret,\n')
+    m = S['equipes']['A']['moment_tir']
+    assert all(b['tirs'] == 0 for b in m['tranches'].values())
+    assert m['non_rattaches'] == 1
+
+
+def test_opponent_possession_starting_at_the_shot_instant_follows_the_shot():
+    """Relance adverse codée à la même seconde que le tir : c'est la possession suivante, le tir reste rattaché."""
+    S = _S('1,8:00,A,,possession,tir_rate,\n1,7:52,A,4,tir,arret,\n1,7:52,B,,possession,perte,\n')
+    m = S['equipes']['A']['moment_tir']
+    assert m['tranches']['0-10 s']['tirs'] == 1 and m['non_rattaches'] == 0
