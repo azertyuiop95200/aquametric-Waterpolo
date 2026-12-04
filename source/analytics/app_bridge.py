@@ -216,6 +216,20 @@ def _period_label(value):
     return raw
 
 
+_CLOCK_MARKS = re.compile(r"^(\d{1,2})\s*(?:'|’|′|m|mn|min)\s*(\d{1,2}(?:[.,]\d+)?)\s*(?:''|’’|\"|″|”|s|sec)?$", re.I)
+
+
+def _clock_label(value):
+    """Chrono écrit « 7'30 », « 7'30'' », « 7 min 30 » ou « 7m30s » -> « 7:30 » (P2-47). « 7.30 » (minutes décimales
+    ou m.ss ?) n'est PAS traduit : ambigu, la validation le lit comme des secondes et l'erreur est listée."""
+    raw = (value or '').strip()
+    m = _CLOCK_MARKS.match(raw)
+    if not m:
+        return raw
+    sec = m.group(2).replace(',', '.')
+    return f"{int(m.group(1))}:{sec if '.' in sec else sec.zfill(2)}"
+
+
 def _vocab(value, synonyms):
     key = _norm_name(value).replace(' ', '_')
     return synonyms.get(key, key)
@@ -329,6 +343,9 @@ def _file_rows(text, aliases=None):
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)
         clean['situation'] = _vocab(clean['situation'], SITUATION_SYNONYMS)
         clean['periode'] = _period_label(clean['periode'])
+        clean['chrono'] = _clock_label(clean['chrono'])
+        # « 7.30 » / « 7,30 » : m.ss ou minutes décimales ? Lu avant comme 7,3 secondes restantes sans le dire (P2-47).
+        clean['_chrono_ambigu'] = bool(re.match(r'^\d{1,2}[.,]\d{2}$', clean['chrono']))
         if _norm_name(clean['periode']).replace(' ', '_') in SHOOTOUT_PERIODS:
             clean['periode'], clean['situation'] = SHOOTOUT_PERIOD_NUMBER, SHOOTOUT
             clean['chrono'] = clean['chrono'] or '0:00'  # pas de chrono pendant la séance
@@ -373,6 +390,10 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
             continue
         file_keys = set()
         for n, row in rows:
+            if row.pop('_chrono_ambigu', False):
+                errors.append(f"{label}, ligne {n} : chrono « {row['chrono']} » ambigu (minutes.secondes ou minutes "
+                              f"décimales ?) — écrire m:ss, ex. 7:30")
+                continue
             part_error = _apply_part_offset(row, part_offsets)
             if part_error:
                 errors.append(f'{label}, ligne {n} : {part_error}')

@@ -485,6 +485,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   rejetée (« periode » non entière). « 1re/2e mi-temps » volontairement NON traduit (une mi-temps ≠ une période) :
   rejet listé. `test_analytics_import_headers.py`.
 
+- [x] **P2-47** Import : chrono « 7'30 », « 7'30'' », « 6 min 15 », « 5m02s » traduit en m:ss (`app_bridge._clock_label`).
+  Justesse : « 7.30 » / « 7,30 » était lu 7,3 secondes restantes SANS le dire → ligne rejetée et listée (« ambigu,
+  écrire m:ss »). `test_analytics_import_headers.py`.
+
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection

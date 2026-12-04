@@ -33,3 +33,11 @@ def test_period_labels_from_other_tools_are_translated():
     _, parsed, errors, _ = merge_csv_files([("x.csv", text)])
     assert sorted(e['periode'] for e in parsed) == [1, 2, 3, 4, 5]
     assert len(errors) == 1 and 'ligne 7' in errors[0]
+
+
+def test_clock_written_with_minute_marks_is_translated():
+    # P2-47 : « 7'30 », « 6 min 15 », « 5m02s » -> m:ss ; « 7.30 » ambigu : ni 7:30 ni 7,3 s, ligne rejetée et listée.
+    text = "periode,chrono,equipe,type,issue\n1,7'30,A,tir,but\n1,6 min 15,B,tir,but\n1,5m02s,A,tir,arret\n1,7.30,B,tir,but\n"
+    _, parsed, errors, _ = merge_csv_files([("x.csv", text)])
+    assert [e['chrono'] for e in parsed] == [450, 375, 302]
+    assert len(errors) == 1 and 'ligne 5' in errors[0] and 'ambigu' in errors[0]
