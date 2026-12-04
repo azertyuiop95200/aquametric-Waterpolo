@@ -136,7 +136,10 @@ class Detector:
         # fermeture adaptée à la taille des bonnets : bouche les chiffres sans souder deux bonnets voisins
         r_mid = float(cam.apparent_radius_px([cfg.pool.length / 2, cfg.pool.width / 2, cfg.cap_height_m],
                                              cfg.cap_radius_m))
-        k = int(round(0.7 * r_mid)) | 1
+        # borné : une caméra dégénérée (centre du bassin presque dans le plan de la caméra) donnait un rayon
+        # apparent immense -> noyau de plusieurs millions de pixels -> « Insufficient memory » (Q2 réel)
+        r_mid = r_mid if np.isfinite(r_mid) else 0.0
+        k = int(round(0.7 * min(max(r_mid, 0.0), 40.0))) | 1
         self.close_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)) if k >= 5 else None
         self._refresh_geometry()
         self.yolo = None

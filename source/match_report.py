@@ -17,6 +17,43 @@ import json
 from pathlib import Path
 
 EVENT_TYPES = {"passe": "passes", "tir": "tirs", "perte/interception": "pertes"}
+# vitesses de balle possibles en water-polo (km/h) : au-delà, la trajectoire est un artefact de suivi
+MAX_KMH = {"passe": 90.0, "tir": 110.0, "perte/interception": 110.0}
+MAX_SWIM_MS = 2.5          # vitesse de nage maximale plausible (grille de contrôle)
+MIN_POSSESSION_S = 60.0    # en dessous, la possession n'est pas mesurée de façon exploitable
+MIN_PRESENCE_S = 60.0      # joueuses suivies moins d'une minute : non présentées
+
+
+def event_ok(e: dict) -> bool:
+    """Action plausible : pas de passe à soi-même, vitesse de balle possible en water-polo."""
+    t = e.get("type")
+    if t not in EVENT_TYPES:
+        return False
+    if t == "passe" and (e.get("de") or "") and e.get("de") == e.get("vers"):
+        return False
+    v = _f(e.get("vitesse_kmh"), 0.0)
+    return v <= MAX_KMH.get(t, 110.0)
+
+
+def who(label: str) -> str:
+    """« D7 » -> « n°7 » ; « P?136 » (numéro non lu) -> « ? »."""
+    label = (label or "").strip()
+    if not label or "?" in label:
+        return "?"
+    digits = "".join(ch for ch in label if ch.isdigit())
+    return f"n°{digits}" if digits else label
+
+
+def plain_error(msg: str) -> str:
+    """Message d'échec compréhensible (sans trace technique)."""
+    m = (msg or "").lower()
+    if "calibration" in m:
+        return "calibration impossible sur cette vidéo (lignes du bassin trop peu visibles)"
+    if "memory" in m or "mémoire" in m:
+        return "erreur technique (mémoire), corrigée : à relancer"
+    if "illisible" in m:
+        return "vidéo illisible"
+    return "erreur technique : à relancer"
 
 
 def read_quarter(out_dir: Path) -> tuple[dict | None, list[dict]]:
@@ -53,6 +90,7 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
     done = 0
     analysed_s = 0.0
     timeline = []                       # actions du match sur une seule chronologie (temps de match filmé)
+    rejected = 0                        # actions écartées car physiquement impossibles
     offset = 0.0
     for q in quarters:
         r = q.get("resume")
@@ -66,10 +104,12 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                "non_mesurable_pct": (r or {}).get("images_non_mesurables_pct"), "passes": 0, "tirs": 0, "pertes": 0, "pistes": 0,
                "numeros": 0, "par_equipe": {n: {"passes": 0, "tirs": 0, "pertes": 0, "possession_s": 0.0} for n in names}}
         if not ok:
+            if q.get("status") == "error":
+                row["message"] = plain_error(q.get("message", ""))
             rows.append(row)
             offset += _f(q.get("duration_s"))          # garde la chronologie du match juste après un échec
             if q.get("status") == "error":
-                warnings.append(f"{q['label']} : analyse en échec, exclue des totaux ({q.get('message', '')}).")
+                warnings.append(f"{q['label']} : pas de résultat ({row['message']}) ; ce quart-temps n'entre dans aucun total.")
             continue
         done += 1
         analysed_s += _f(r.get("duree_s"))
@@ -79,6 +119,9 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                 row["par_equipe"][tn]["possession_s"] += _f(v.get("temps_s"))
         t0 = _f(r.get("debut_s"))
         for e in q.get("events") or []:
+            if e.get("type") in EVENT_TYPES and not event_ok(e):
+                rejected += 1
+                continue
             key = EVENT_TYPES.get(e.get("type"))
             tn = letter.get(e.get("equipe"), e.get("equipe"))
             if key:
@@ -88,7 +131,7 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                     row["par_equipe"][tn][key] += 1
                 tm = offset + max(0.0, _f(e.get("t_debut_s")) - t0)
                 timeline.append({"t_match_s": round(tm, 1), "partie": q["label"], "type": e.get("type"),
-                                 "equipe": tn, "de": e.get("de") or "", "vers": e.get("vers") or "",
+                                 "equipe": tn, "de": who(e.get("de")), "vers": who(e.get("vers")),
                                  "vitesse_kmh": e.get("vitesse_kmh") or ""})
         for p in r.get("joueuses") or []:
             tn = p.get("equipe")
@@ -113,33 +156,65 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
             agg["sprints"] += int(_f(p.get("nb_sprints_>2ms")))
             agg["possession_s"] += _f(p.get("temps_possession_s"))
         if _f(r.get("ballon_detecte_pct"), 100) < 20:
-            warnings.append(f"{q['label']} : ballon vu sur {r.get('ballon_detecte_pct')} % des images seulement ; "
-                            "passes, tirs et possession sont incomplets.")
+            warnings.append(f"{q['label']} : ballon suivi sur {r.get('ballon_detecte_pct')} % du temps seulement : "
+                            "passes, tirs et pertes sont des candidats à vérifier, pas des faits.")
         if row["pistes"] and not row["numeros"]:
             lect = str(r.get("lecture_numeros") or "")
             why = f" ({lect} : installer Tesseract-OCR sur ce PC)" if lect.startswith("indisponible") else ""
             warnings.append(f"{q['label']} : aucun numéro de bonnet lu{why} ; les joueuses ne sont pas nommées.")
         nm = r.get("images_non_mesurables_pct") or 0
         if nm >= 10:
-            warnings.append(f"{q['label']} : calibration jugée fausse sur {nm} % des images (contrôle par le plan "
-                            "d'eau) ; ces instants sont exclus plutôt que de placer les joueuses hors du bassin.")
+            warnings.append(f"{q['label']} : {nm} % du temps écarté (position de la caméra incertaine) ; les "
+                            "statistiques de ce quart-temps portent sur le reste.")
         rows.append(row)
         offset += _f(q.get("duration_s")) or _f(r.get("duree_s"))
     poss_tot = sum(t["possession_s"] for t in teams.values()) or 0.0
     for t in teams.values():
-        t["possession_pct"] = round(100 * t["possession_s"] / poss_tot, 1) if poss_tot else None
+        t["possession_pct"] = round(100 * t["possession_s"] / poss_tot, 1) if poss_tot >= MIN_POSSESSION_S else None
         t["possession_s"] = round(t["possession_s"], 1)
         t["distance_m"] = round(t["distance_m"])
-    plist = sorted(players.values(), key=lambda p: (names.index(p["equipe"]) if p["equipe"] in names else 9,
-                                                   p["numero"]))
+    short = [p for p in players.values() if p["presence_s"] < MIN_PRESENCE_S]
+    plist = sorted((p for p in players.values() if p["presence_s"] >= MIN_PRESENCE_S),
+                   key=lambda p: (names.index(p["equipe"]) if p["equipe"] in names else 9, p["numero"]))
     for p in plist:
         p["presence_min"] = round(p["presence_s"] / 60, 1)
         p["distance_m"] = round(p["distance_m"])
         p["distance_par_min"] = round(p["distance_m"] / (p["presence_s"] / 60), 1) if p["presence_s"] > 30 else None
+        p["suivi_incertain"] = p["vitesse_max_ms"] > MAX_SWIM_MS
         p["vitesse_max_ms"] = round(p["vitesse_max_ms"], 2)
         p["possession_s"] = round(p["possession_s"], 1)
     pending = [q["label"] for q in quarters if q.get("status") in ("queued", "running", "uploaded", "calibrated")]
-    return {"teams": [dict(nom=n, **teams[n]) for n in names], "quarters": rows, "players": plist,
+    for row in rows:
+        if row["ok"]:
+            poss_q = sum(v["possession_s"] for v in row["par_equipe"].values())
+            row["possession_mesuree"] = poss_q >= MIN_POSSESSION_S / 4
+    synth = synthesis(names, teams, rows, plist, done, len(quarters), analysed_s, poss_tot, rejected)
+    return {"synthese": synth, "rejetees": rejected, "joueuses_courtes": len(short),"teams": [dict(nom=n, **teams[n]) for n in names], "quarters": rows, "players": plist,
             "done": done, "total": len(quarters), "pending": pending, "analysed_min": round(analysed_s / 60, 1),
             "warnings": warnings, "complete": done == len(quarters),
             "timeline": sorted(timeline, key=lambda e: e["t_match_s"])}
+
+
+def synthesis(names, teams, rows, plist, done, total, analysed_s, poss_tot, rejected) -> list[str]:
+    """3 à 5 constats en clair, en tête du rapport : ce qui est mesuré, ce qui ne l'est pas."""
+    out = []
+    ok_rows = [r for r in rows if r["ok"]]
+    out.append(f"{done} quart-temps sur {total} analysés ({round(analysed_s / 60)} min de vidéo)."
+               + ("" if done == total else " Les autres n'entrent dans aucun chiffre."))
+    if poss_tot >= MIN_POSSESSION_S:
+        a, b = (teams[n].get("possession_pct") for n in names)
+        out.append(f"Possession : {names[0]} {a:.0f} % – {names[1]} {b:.0f} %.")
+    else:
+        out.append("Possession non mesurée : le ballon n'est pas suivi assez longtemps.")
+    nums = sum(1 for p in plist)
+    out.append(f"{nums} joueuse(s) reconnue(s) par leur numéro sur au moins une minute." if nums
+               else "Aucune joueuse reconnue par son numéro : statistiques individuelles non mesurées.")
+    low_ball = [r["label"] for r in ok_rows if _f(r.get("ballon_pct"), 100) < 50]
+    if low_ball:
+        out.append("Passes, tirs et pertes : candidats à vérifier à la vidéo (ballon peu suivi en "
+                   + ", ".join(low_ball) + ")." + (f" {rejected} action(s) impossibles écartées." if rejected else ""))
+    errs = [r.get("erreur_m") for r in ok_rows if r.get("erreur_m") is not None]
+    if errs:
+        e = max(errs)
+        out.append(f"Précision des positions : environ ± {e:.1f} m" + (" (objectif ± 0,5 m non atteint)." if e > 0.5 else "."))
+    return out[:5]

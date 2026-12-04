@@ -41,12 +41,36 @@ def test_consolidate_sums_quarters_and_never_merges_unnumbered_tracks():
     assert n7["presence_min"] == round(780 / 60, 1) and n7["distance_par_min"] == round(950 / 13, 1)
     assert len(d["players"]) == 2                      # pistes sans numéro jamais cumulées
     assert d["done"] == 2 and d["total"] == 4 and d["pending"] == ["Q4"] and not d["complete"]
-    assert any("Q3" in w and "échec" in w for w in d["warnings"])
+    assert any("Q3" in w and "pas de résultat" in w and "calibration impossible" in w for w in d["warnings"])
+    assert d["synthese"] and d["synthese"][0].startswith("2 quart-temps sur 4")
     assert d["quarters"][2]["ok"] is False and d["quarters"][0]["tirs"] == 1
     # une seule chronologie pour tout le match : le tir du 2e fichier tombe après les 480 s du 1er
     tir_b = [e for e in d["timeline"] if e["equipe"] == "Bleus" and e["type"] == "tir"]
     assert tir_b and tir_b[0]["t_match_s"] == 492.5 and tir_b[0]["partie"] == "Q2"
     assert [e["t_match_s"] for e in d["timeline"]] == sorted(e["t_match_s"] for e in d["timeline"])
+
+
+def test_report_rejects_impossible_actions_and_explains_unmeasured_values():
+    ev = [{"type": "passe", "equipe": "A", "de": "P?136", "vers": "P?136", "vitesse_kmh": "45"},   # à soi-même
+          {"type": "passe", "equipe": "A", "de": "D7", "vers": "D8", "vitesse_kmh": "225.7"},       # impossible
+          {"type": "passe", "equipe": "B", "de": "P?3", "vers": "D9", "vitesse_kmh": "40", "t_debut_s": "5"},
+          {"type": "tir", "equipe": "A", "de": "D7", "vitesse_kmh": "72", "t_debut_s": "9"}]
+    r = _resume(780, 3.7, 2.2, [_p("Jaunes", 7, 20, 17, vmax=3.1), _p("Bleus", 9, 300, 200, vmax=3.1)])
+    r["ballon_detecte_pct"] = 22.6
+    r["calibration"]["erreur_m_approx"] = 1.13
+    q2 = {"label": "Q2", "status": "error", "message": "Échec de l'analyse : OpenCV(4.14.0) alloc.cpp:73: error: "
+          "(-4:Insufficient memory) Failed to allocate 1967826190674969 bytes", "resume": None, "events": []}
+    d = consolidate([{"label": "Q1", "status": "done", "duration_s": 780, "resume": r, "events": ev}, q2],
+                    {"A": "Jaunes", "B": "Bleus"})
+    a, b = d["teams"]
+    assert d["rejetees"] == 2 and a["passes"] == 0 and b["passes"] == 1 and a["tirs"] == 1
+    assert a["possession_pct"] is None                     # 6 s de possession : non mesurée, pas « 63 % »
+    assert [p["numero"] for p in d["players"]] == [9] and d["players"][0]["suivi_incertain"]
+    assert d["timeline"][0]["de"] == "?" and d["timeline"][0]["vers"] == "n°9"
+    assert d["quarters"][1]["message"] == "erreur technique (mémoire), corrigée : à relancer"
+    assert not any("OpenCV" in w or "alloc" in w for w in d["warnings"])
+    txt = " ".join(d["synthese"])
+    assert "Possession non mesurée" in txt and "candidats à vérifier" in txt and "± 1.1 m" in txt
 
 
 def test_autocolors_finds_synthetic_caps_and_ball(tmp_path):

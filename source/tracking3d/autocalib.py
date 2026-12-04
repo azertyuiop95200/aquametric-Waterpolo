@@ -571,7 +571,7 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
             if r is None:
                 continue
             M, C, e = r
-            if not (C[1] < width and 1.0 < C[2] < 40):
+            if not (C[1] < width / 2 and 1.0 < C[2] < 40):     # caméra du côté proche (pas de miroir)
                 continue
             if best is None or e.mean() < best[3].mean():
                 best = (M, C, zone, e, R_, P)
@@ -850,13 +850,33 @@ def auto_calibrate_long(video, start_s=0.0, end_s=None, length=25.0, width=20.0,
     if not ok:
         first = results[0][2]
         raise AutoCalibError(f"aucune fenêtre n'a pu être calibrée ({first}).")
-    if len(ok) > 1:                    # caméra fixe sur son trépied : centre commun (médiane)
-        Cm = np.median([r[2].center for r in ok], axis=0)
-        log(f"centre caméra par fenêtre : {[list(np.round(r[2].center, 1)) for r in ok]} -> {list(np.round(Cm, 1))}")
-        # R30 : chaque fenêtre est recalculée avec ce centre commun (seule la rotation change) ; une
-        # fenêtre que ce centre n'explique pas garde le sien (c'est alors elle qui est suspecte)
-        n_fix = sum(_refit_fixed_center(r[2], Cm, log) for r in ok)
-        log(f"centre commun appliqué à {n_fix}/{len(ok)} fenêtre(s)")
+    # R32 : caméra sur son trépied, du côté proche du bassin (origine = coin le plus proche de la caméra) :
+    #  - une fenêtre qui place la caméra de l'autre côté du bassin (solution miroir) est rejetée ;
+    #  - le centre commun est la médiane des fenêtres cohérentes entre elles (à moins de 3 m) ;
+    #  - une fenêtre que ce centre n'explique pas n'est plus gardée avec son propre centre : elle est
+    #    raccordée à une fenêtre juste voisine, comme une fenêtre non calibrée.
+    def _reject(i, why):
+        a, b, tr = results[i]
+        log(f"fenêtre {a:.0f}-{b:.0f} s : {why} -> raccordée à une voisine")
+        results[i] = (a, b, AutoCalibError(why, getattr(tr, "_partial", None)))
+
+    for i, (a, b, r) in enumerate(results):
+        if isinstance(r, CameraTrack) and float(r.center[1]) > width / 2:
+            _reject(i, f"caméra placée de l'autre côté du bassin ({np.round(r.center, 1).tolist()})")
+    ok = [r for r in results if isinstance(r[2], CameraTrack)]
+    if len(ok) > 1:
+        cs = np.array([r[2].center for r in ok])
+        Cm = np.median(cs, axis=0)
+        inl = np.linalg.norm(cs - Cm, axis=1) <= 3.0
+        if inl.sum() >= 1:
+            Cm = np.median(cs[inl], axis=0)
+        log(f"centre caméra par fenêtre : {[list(np.round(c, 1)) for c in cs]} -> {list(np.round(Cm, 1))}")
+        for i, (a, b, r) in enumerate(results):
+            if isinstance(r, CameraTrack) and not _refit_fixed_center(r, Cm, log):
+                _reject(i, f"position de caméra incompatible avec le trépied ({np.round(r.center, 1).tolist()})")
+        ok = [r for r in results if isinstance(r[2], CameraTrack)]
+        if not ok:
+            raise AutoCalibError("aucune fenêtre cohérente avec une caméra fixe.")
     feats, rng = _Features(), np.random.default_rng(0)
     pieces = []
     for a, b, r in results:

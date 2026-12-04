@@ -66,9 +66,17 @@
   </div>
   {% endif %}
 
+  {% if data.synthese %}
+  <div class="card" style="border-left:5px solid #0a6ebd">
+    <h2>En bref</h2>
+    <ul style="margin:0;padding-left:20px;line-height:1.6">{% for x in data.synthese %}<li>{{ x }}</li>{% endfor %}</ul>
+    <p class="muted" style="margin:10px 0 0">« Non mesuré » : la vidéo ne permet pas de le chiffrer de façon fiable. « Candidat à vérifier » : détecté automatiquement, à confirmer à la vidéo.</p>
+  </div>
+  {% endif %}
+
   {% if data.warnings or data.colors.warnings %}
   <div class="card">
-    <h2>À vérifier</h2>
+    <h2>Limites de cette analyse</h2>
     {% for w in data.colors.warnings or [] %}<div class="warn">{{ w }}</div>{% endfor %}
     {% for w in data.warnings %}<div class="warn">{{ w }}</div>{% endfor %}
   </div>
@@ -95,17 +103,19 @@
       <span style="width:{{ t0.possession_pct }}%;background:#0a6ebd"></span><span style="width:{{ t1.possession_pct }}%;background:#d98b00"></span>
     </div>
     <p class="muted">Possession mesurée (temps où une joueuse identifiée tient le ballon)</p>
+    {% else %}
+    <p class="muted">Possession non mesurée : le ballon n'est pas suivi assez longtemps pour la chiffrer.</p>
     {% endif %}
     <div class="teams">
       {% for t in data.teams %}
       <div class="team">
         <h3>{{ t.nom }}</h3>
-        <div class="kpi"><span>Possession</span><b>{{ t.possession_pct if t.possession_pct is not none else '—' }}{% if t.possession_pct is not none %} %{% endif %}</b></div>
-        <div class="kpi"><span>Passes réussies</span><b>{{ t.passes }}</b></div>
-        <div class="kpi"><span>Tirs</span><b>{{ t.tirs }}</b></div>
-        <div class="kpi"><span>Pertes de balle / interceptions subies</span><b>{{ t.pertes }}</b></div>
-        <div class="kpi"><span>Distance nagée (toutes pistes)</span><b>{{ '{:,}'.format(t.distance_m).replace(',', ' ') }} m</b></div>
-        <div class="kpi"><span>Pistes suivies / avec numéro lu</span><b>{{ t.pistes }} / {{ t.identifiees }}</b></div>
+        <div class="kpi"><span>Possession</span><b>{{ (t.possession_pct|round|int ~ ' %') if t.possession_pct is not none else 'non mesurée' }}</b></div>
+        <div class="kpi"><span>Passes (candidates)</span><b>{{ t.passes }}</b></div>
+        <div class="kpi"><span>Tirs (candidats)</span><b>{{ t.tirs }}</b></div>
+        <div class="kpi"><span>Pertes de balle (candidates)</span><b>{{ t.pertes }}</b></div>
+        <div class="kpi"><span>Distance nagée, toute l'équipe</span><b>{{ '{:,}'.format(t.distance_m).replace(',', ' ') }} m</b></div>
+        <div class="kpi"><span>Joueuses reconnues par leur numéro</span><b>{{ t.identifiees }}</b></div>
       </div>
       {% endfor %}
     </div>
@@ -113,6 +123,7 @@
 
   <div class="card">
     <h2>Joueuses identifiées par leur numéro</h2>
+    {% if data.joueuses_courtes %}<p class="muted">{{ data.joueuses_courtes }} autre(s) numéro(s) vu(s) moins d'une minute : non présentés (trop peu de données).</p>{% endif %}
     {% if data.players %}
     <table>
       <tr><th>Équipe</th><th class="n">N°</th><th class="n">Présence</th><th class="n">Distance</th><th class="n">m / min</th><th class="n">Vitesse max</th><th class="n">Sprints</th><th class="n">Possession</th></tr>
@@ -120,7 +131,7 @@
       <tr><td>{{ p.equipe }}</td><td class="n"><b>{{ p.numero }}</b></td>
         <td class="n">{{ p.presence_min }} min</td><td class="n">{{ p.distance_m }} m</td>
         <td class="n">{{ p.distance_par_min if p.distance_par_min is not none else '—' }}</td>
-        <td class="n">{{ '%.1f'|format(p.vitesse_max_ms) }} m/s</td><td class="n">{{ p.sprints }}</td><td class="n">{{ p.possession_s }} s</td></tr>
+        <td class="n">{% if p.suivi_incertain %}<span class="muted" title="Vitesse impossible à la nage : suivi interrompu ou confondu">suivi incertain</span>{% else %}{{ '%.1f'|format(p.vitesse_max_ms) }} m/s{% endif %}</td><td class="n">{{ p.sprints }}</td><td class="n">{{ p.possession_s }} s</td></tr>
       {% endfor %}
     </table>
     {% else %}
@@ -131,7 +142,7 @@
   <div class="card">
     <h2>Par quart-temps</h2>
     <table>
-      <tr><th>Partie</th><th class="n">Buts (vidéo)</th>{% for t in data.teams %}<th class="n">Possession {{ t.nom }}</th><th class="n">Passes</th><th class="n">Tirs</th><th class="n">Pertes</th>{% endfor %}<th>Calibration</th></tr>
+      <tr><th>Partie</th><th class="n">Buts détectés</th>{% for t in data.teams %}<th class="n">Possession {{ t.nom }}</th><th class="n">Passes</th><th class="n">Tirs</th><th class="n">Pertes</th>{% endfor %}<th>Précision des positions</th></tr>
       {% for q in data.quarters %}
       <tr><td><b>{{ q.label }}</b>{% if not export %}<br><a href="/tracking-3d/jobs/{{ q.job_id }}" style="font-size:12px">reconstitution 3D</a>{% endif %}</td>
         {% set sq = (ch.score_estime_par_partie or {}).get(q.label, {}) %}
@@ -139,11 +150,11 @@
         {% if q.ok %}
           {% set tot = (q.par_equipe.values()|map(attribute='possession_s')|sum) %}
           {% for t in data.teams %}{% set pe = q.par_equipe[t.nom] %}
-          <td class="n">{{ ('%.0f'|format(100 * pe.possession_s / tot) ~ ' %') if tot else '—' }}</td><td class="n">{{ pe.passes }}</td><td class="n">{{ pe.tirs }}</td><td class="n">{{ pe.pertes }}</td>
+          <td class="n">{{ ('%.0f'|format(100 * pe.possession_s / tot) ~ ' %') if (tot and q.possession_mesuree) else 'non mesurée' }}</td><td class="n">{{ pe.passes }}</td><td class="n">{{ pe.tirs }}</td><td class="n">{{ pe.pertes }}</td>
           {% endfor %}
-          <td>{{ q.calibration or 'automatique' }}{% if q.erreur_m %} (± {{ '%.1f'|format(q.erreur_m) }} m){% endif %}{% if q.fiable_pct is not none %} · fiable {{ '%.0f'|format(q.fiable_pct) }} %{% endif %}{% if q.non_mesurable_pct %} · {{ '%.0f'|format(q.non_mesurable_pct) }} % exclu{% endif %}</td>
+          <td>{% if q.erreur_m %}± {{ '%.1f'|format(q.erreur_m) }} m{% else %}automatique{% endif %}{% if q.non_mesurable_pct %} · {{ '%.0f'|format(q.non_mesurable_pct) }} % du temps écarté{% endif %}</td>
         {% else %}
-          <td colspan="{{ 4 * data.teams|length }}" class="muted">{{ 'Échec : ' ~ q.message[:120] if q.status == 'error' else ('En cours · ' ~ q.progress ~ ' %' if q.status == 'running' else 'En attente') }}</td><td></td>
+          <td colspan="{{ 4 * data.teams|length }}" class="muted">{{ 'Pas de résultat : ' ~ q.message[:120] if q.status == 'error' else ('En cours · ' ~ q.progress ~ ' %' if q.status == 'running' else 'En attente') }}</td><td></td>
         {% endif %}
       </tr>
       {% endfor %}
@@ -177,16 +188,18 @@
   {% endif %}
 
   <div class="card">
-    <h2>Chronologie du match</h2>
+    <h2>Chronologie des actions détectées</h2>
     {% if data.timeline %}
+    <p class="muted">{{ data.timeline|length }} action(s) candidates, à vérifier à la vidéo ; « ? » = numéro de bonnet non lu.{% if data.rejetees %} {{ data.rejetees }} action(s) physiquement impossibles (passe à soi-même, balle à plus de 110 km/h) ont été écartées.{% endif %}</p>
+    <details{% if export %} open{% endif %}><summary>Afficher la chronologie</summary>
     <table>
-      <tr><th class="n">Temps</th><th>Action</th><th>Équipe</th><th>De</th><th>Vers</th><th class="n">Vitesse</th></tr>
+      <tr><th class="n">Temps</th><th>Quart</th><th>Action</th><th>Équipe</th><th>De</th><th>Vers</th><th class="n">Vitesse balle</th></tr>
       {% for e in data.timeline %}
-      <tr><td class="n">{{ (e.t_match_s // 60)|int }}:{{ '%02d'|format((e.t_match_s % 60)|int) }}</td>
-        <td>{{ {'passe':'Passe','tir':'Tir','perte/interception':'Perte / interception'}.get(e.type, e.type) }}</td>
-        <td>{{ e.equipe }}</td><td>{{ e.de }}</td><td>{{ e.vers }}</td><td class="n">{{ (e.vitesse_kmh ~ ' km/h') if e.vitesse_kmh else '' }}</td></tr>
+      <tr><td class="n">{{ (e.t_match_s // 60)|int }}:{{ '%02d'|format((e.t_match_s % 60)|int) }}</td><td>{{ e.partie }}</td>
+        <td>{{ {'passe':'Passe','tir':'Tir','perte/interception':'Perte de balle'}.get(e.type, e.type) }}</td>
+        <td>{{ e.equipe }}</td><td>{{ e.de }}</td><td>{{ e.vers }}</td><td class="n">{{ ((e.vitesse_kmh|float)|round|int ~ ' km/h') if e.vitesse_kmh else '' }}</td></tr>
       {% endfor %}
-    </table>
+    </table></details>
     <p class="muted">Temps de jeu filmé, mis bout à bout sur tout le match (les arrêts entre les fichiers ne sont pas comptés).</p>
     {% else %}<p class="muted">Pas encore d'action mesurée.</p>{% endif %}
   </div>

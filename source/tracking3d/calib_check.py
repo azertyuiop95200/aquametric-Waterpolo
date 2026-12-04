@@ -33,6 +33,8 @@ IOU_OK = 0.80          # au-dessus : calibration fiable à cet instant
 IOU_MIN = 0.65         # en dessous : instant non mesurable
 EDGE_OK = 4.0          # écart médian (px, image de 640 px) contour du bassin projeté / bord de l'eau vu
 EDGE_MAX = 12.0        # au-delà : instant non mesurable
+UNRELIABLE_EDGE_PX = 20.0  # écart médian du fichier au-delà : bord de l'eau détecté inexploitable
+UNRELIABLE_IOU = 0.6       # IoU médiane du fichier en dessous : idem
 
 
 def water_mask(bgr):
@@ -317,6 +319,18 @@ def correct_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=
     # netteté du bord de l'eau (reflets, compression, version d'OpenCV). Seuls les instants nettement hors
     # norme sont touchés : une calibration juste n'est jamais modifiée.
     ref = float(np.median(e0))
+    if ref > UNRELIABLE_EDGE_PX or float(np.median(iou0)) < UNRELIABLE_IOU:
+        # le bord de l'eau vu ne ressemble pas au bassin modélisé (reflets, bâches, plan serré) : le contrôle
+        # n'est pas fiable sur cette vidéo, il ne doit ni corriger ni exclure (sinon il jette des instants justes)
+        quality = {"controle": "non applicable (bord de l'eau mal visible)", "images": len(ts), "corrigees": 0,
+                   "ecart_bord_avant_px": round(ref, 1), "iou_avant_median": round(float(np.median(iou0)), 3),
+                   "fiable_pct": None, "non_mesurable_pct": 0.0, "seuil_px": 1e9}
+        log(f"contrôle calibration non applicable : écart médian {ref:.0f} px, IoU {np.median(iou0):.2f}")
+        if progress:
+            progress(100, "Contrôle de la calibration : non applicable sur cette vidéo")
+        n = len(ts)
+        return CorrectedTrack(track, ts, np.zeros((n, 3)), np.zeros(n), np.ones(n), np.asarray(track.camera_at(ts[0]).center, float),
+                              quality, np.zeros(n))
     e_bad = max(EDGE_MAX, 2.5 * ref)
     e_ok = max(EDGE_OK, 1.5 * ref)
     good = (e0 <= e_bad) & (iou0 >= IOU_MIN)
