@@ -133,7 +133,6 @@ def _assemble_then_analyse(match_id, job_id, part_names, original_names, include
             for part in parts:
                 part.unlink(missing_ok=True)
         match.video_path = manifest["file"]
-        shifted = _shift_after_insertion(db, match, manifest) if position is not None else ""
         db.commit()
     upload_analysis_background(match_id, job_id, include_audio)
 
@@ -189,6 +188,7 @@ def _append_then_analyse(match_id, job_id, part_names, original_names, include_a
             existing.unlink(missing_ok=True)
             manifest_path(existing).unlink(missing_ok=True)
         match.video_path = manifest["file"]
+        shifted = _shift_after_insertion(db, match, manifest) if position is not None else ""
         # Un suivi vidéo déjà calculé ne couvre que l'ancienne vidéo : il n'est plus présenté comme celui du match
         # entier (distances partielles), il faut le relancer.
         from match_stats_models import MatchTracking
