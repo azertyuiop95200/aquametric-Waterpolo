@@ -381,7 +381,18 @@ def _header_line(text):
     return 0
 
 
-def _file_rows(text, aliases=None):
+def period_from_name(label):
+    """Numéro de période porté par un nom de fichier / de feuille sans ambiguïté (« Q2.csv »,
+    « match.xlsx › 3rd », « Période 1 ») ; None sinon (« 2.csv », « Feuil1 », « match_q2 ») (P2-51)."""
+    name = str(label or '').rsplit(' › ', 1)[-1]
+    name = re.sub(r'\.(csv|tsv|txt|xlsx)$', '', name.strip(), flags=re.I)
+    number = _period_label(name)
+    if number == name or not number.isdigit() or int(number) < 1:
+        return None
+    return number
+
+
+def _file_rows(text, aliases=None, default_period=None):
     """Lignes brutes d'un CSV d'événements (séparateur ',' ou ';'), clés normalisées sur COLS.
 
     ``aliases`` (voir ``team_aliases``) traduit une colonne equipe contenant le nom exact d'une équipe.
@@ -393,6 +404,10 @@ def _file_rows(text, aliases=None):
     reader = csv.DictReader(io.StringIO(text), delimiter=sniff_delimiter(text))
     header = _header_map(reader.fieldnames or [])
     fields = set(header.values())
+    if default_period and 'periode' not in fields:
+        fields.add('periode')  # fichier / feuille « Q2 » sans colonne période : la période est celle du nom
+    else:
+        default_period = None
     missing = [c for c in REQUIRED_COLUMNS if c not in fields]
     if missing:
         raise ValueError('colonnes obligatoires absentes : ' + ', '.join(missing))
@@ -402,6 +417,8 @@ def _file_rows(text, aliases=None):
         if not any(row.get(c) for c in COLS):
             continue  # ligne vide
         clean = {c: row.get(c, '') for c in COLS}
+        if default_period:
+            clean['periode'] = default_period
         clean['video_s'] = _video_seconds(clean['video_s'])
         clean['gardienne'] = clean['gardienne'] or row.get('goalkeeper', '') or row.get('gardien', '')
         clean['_partie'] = next((row[k] for k in PART_COLUMNS if row.get(k)), '')
@@ -457,7 +474,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
         file_keys = set()
         for label, text in parts:
             try:
-                rows = _file_rows(text, aliases)
+                rows = _file_rows(text, aliases, default_period=period_from_name(label))
             except (ValueError, csv.Error) as exc:
                 if len(parts) > 1:  # feuille annexe d'un classeur (Infos, Effectif…) : dite, pas bloquante
                     errors.append(f'{label} : feuille ignorée — {exc}')

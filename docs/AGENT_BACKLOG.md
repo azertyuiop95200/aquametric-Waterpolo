@@ -509,6 +509,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (= tir réussi, avant rejeté), pluriels d'export (Shots, Steals…), ejection, faute ordinaire, Sub in/out → entrée/sortie,
   crossbar/transversale → poteau, fins de possession anglaises (exclusion drawn, shot clock violation, end of period…).
   « raté » reste rejeté (hors cadre ou arrêté ?). `test_analytics_import_headers.py`.
+- [x] **P2-51** Import : fichier / feuille par période SANS colonne `periode` — la période vient du nom s'il est sans
+  ambiguïté (`app_bridge.period_from_name` : « Q2.csv », « x.xlsx › 2nd », « Période 3 », « OT ») ; « 2.csv », « Feuil1 »,
+  « match_q2 » restent refusés ; une colonne période présente prime. Aide de la page de codage mise à jour (séparateurs,
+  toutes les feuilles, titres). `test_analytics_xlsx_sheets.py`.
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de

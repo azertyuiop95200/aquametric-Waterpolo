@@ -75,3 +75,28 @@ def test_workbook_with_only_box_scores_is_not_an_event_log():
     raw = _workbook([("A", [["Team", "Cap", "Goals"], ["A", 5, 2]]), ("B", [["Team", "Cap", "Goals"], ["B", 4, 1]])])
     with pytest.raises(ValueError):
         workbook_parts("t.xlsx", raw)
+
+
+def test_period_taken_from_sheet_or_file_name_when_column_absent():
+    # P2-51 : une feuille / un fichier par période sans colonne « periode » : le nom (Q1, 2nd, Période 3) la donne.
+    head = ["chrono", "equipe", "joueur", "type", "issue"]
+    raw = _workbook([("Q1", [head, ["7:00", "A", 4, "tir", "but"]]),
+                     ("2nd", [head, ["6:00", "B", 7, "tir", "but"]]),
+                     ("Feuil3", [head, ["5:00", "A", 4, "tir", "but"]])])
+    _, parsed, errors, _ = merge_csv_files([("m.xlsx", raw), ("Période 3.csv", "chrono;equipe;type;issue\n4:00;B;tir;arret\n")])
+    assert [(e['periode'], e['equipe']) for e in parsed] == [(1, 'A'), (2, 'B'), (3, 'B')]
+    # « Feuil3 » ne dit pas la période : refusée, rien de deviné.
+    assert len(errors) == 1 and "Feuil3" in errors[0] and "periode" in errors[0]
+    # Une colonne période présente prime toujours sur le nom.
+    _, parsed, _, _ = merge_csv_files([("Q1.csv", "periode,chrono,equipe,type,issue\n2,7:00,A,tir,but\n")])
+    assert parsed[0]['periode'] == 2
+
+
+def test_period_from_name_rules():
+    from analytics.app_bridge import period_from_name
+    assert period_from_name("Q2.csv") == "2"
+    assert period_from_name("x.xlsx › 4e") == "4"
+    assert period_from_name("OT.csv") == "5"
+    assert period_from_name("2.csv") is None
+    assert period_from_name("match_q2.csv") is None
+    assert period_from_name("Feuil1") is None
