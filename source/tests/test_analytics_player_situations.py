@@ -30,3 +30,12 @@ def test_report_table_only_lists_coded_situations():
 def test_no_shooter_coded_means_no_table():
     html, _ = generate_report(HEAD + '1,7:00,A,,tir,but,\n')
     assert 'id="tirsJoueuseSituation"' not in html
+
+
+def test_lost_sprint_is_rejected_not_counted_as_won():
+    """P1-32 : « swim_off,lost » (autre outil) ou « sprint,perdu » ne doit pas compter un sprint gagné."""
+    rows, errors = ev.load_events('periode,chrono,equipe,joueur,type,issue\n1,8:00,A,3,sprint,perdu\n'
+                                  '2,8:00,B,4,sprint,gagne\n3,8:00,A,3,sprint,\n')
+    assert len(rows) == 2 and errors == ["ligne 2 : sprint : coder l'équipe qui GAGNE le sprint (issue vide ou « gagne »)"]
+    S = ev.compute(rows)
+    assert (S['equipes']['A']['sprints'], S['equipes']['B']['sprints']) == (1, 1)

@@ -111,6 +111,10 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
                 raise ValueError(f"issue de tir inconnue '{e['issue']}'")
             if e['type'] in BINARY_ISSUES and e['issue'] not in BINARY_ISSUES[e['type']]:
                 raise ValueError(f"issue de {e['type']} : {' ou '.join(sorted(BINARY_ISSUES[e['type']]))}")
+            if e['type'] == 'sprint' and e['issue'] not in ('', 'gagne'):
+                # Une ligne sprint = le sprint GAGNÉ par l'équipe codée (compté tel quel dans « sprints gagnés ») :
+                # un sprint « perdu » compté comme gagné fausserait les deux équipes ; il n'est jamais inversé d'office.
+                raise ValueError("sprint : coder l'équipe qui GAGNE le sprint (issue vide ou « gagne »)")
             if e['periode'] < 1:
                 raise ValueError('periode doit être ≥ 1')
             if e['situation'] == SHOOTOUT and e['type'] != 'tir':
