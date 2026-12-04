@@ -336,6 +336,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   joueuse, +/-, écarts feuille/codage faux) quand les fichiers venaient d'outils différents. Noms inchangés.
   `test_analytics_import_headers.py`, `test_analytics_import_encodings.py`.
 
+- [x] **P1-51** Import serveur : `.tsv` refusé (« seuls .csv, .txt ou .xlsx ») alors que tous les formulaires le proposent
+  (`match_stats_routes.coding_import`). `test_import_accepts_tsv_extension`.
+- [x] **P1-52** Page de codage : le lien « Importer » lisait le fichier dans le navigateur (split naïf : guillemets, notes avec
+  virgules, synonymes, Excel ignorés ; codage remplacé sans validation). Il envoie maintenant le(s) fichier(s) à
+  `/matches/{id}/codage/import` (mode remplacer, confirmation si codage existant, lignes rejetées annoncées, rechargement ;
+  modifications locales non poussées conservées si l'import échoue), plusieurs fichiers et .xlsx acceptés.
+  `test_coding_page_import_uses_server_import`.
+- [x] **P1-53** Colonne « score » d'un export (« 3-2 », aussi marque / running score) : contrôle des buts codés, jamais source du
+  score (`app_bridge.score_column_conflicts`) ; ordre des équipes déduit (A ou B en premier, écrit) ; buts de tous les fichiers
+  comptés, tirs au but ignorés, valeurs illisibles ignorées ; écarts affichés à part (`#scoreColumnChecks`, JSON
+  `ecarts_score`). `test_analytics_score_column.py`, `test_import_flags_score_column_mismatch`.
+- [x] **P1-54** « Player » (nom) + « Cap » : le bonnet identifie la joueuse quel que soit l'ordre des colonnes, dans les
+  événements (`_header_map`) et la feuille de totaux (`box_score._box_header`, Player → nom). Avant : « Martin » remplaçait 5
+  et la comparaison feuille/codage échouait. `test_analytics_import_headers.py`, `test_analytics_box_score.py`.
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
@@ -529,6 +544,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-53** Import : fichier / feuille par équipe SANS colonne `equipe` — l'équipe vient du nom s'il est EXACTEMENT celui
   d'une des deux équipes (accents/casse ignorés) ou « A » / « B » (`app_bridge.team_from_name`) ; « Nice » pour « CN Nice »
   reste refusé ; une colonne equipe présente prime. `test_analytics_xlsx_sheets.py`.
+- [x] **P2-54** Types composés : « Man up goal » / « Power play goal » (but en supériorité), « Penalty goal », « Counter attack
+  goal », « Post », « Saved shot », « Shot off target », « Tir hors cadre »… → type + issue (+ situation) ; appliqués seulement
+  si l'issue / la situation de la ligne sont vides ou identiques, sinon la ligne est rejetée (contradiction listée). « Kick out »
+  = exclusion, « Lost ball » = perte. Non traduits volontairement (ambigus) : Save/Arrêt comme type (équipe de la gardienne ?),
+  Penalty seul, Offensive foul, Brutality/Red card, Exclusion drawn comme type. `test_analytics_import_composite_types.py`.
+- [x] **P2-55** `.xls` / `.ods` / `.numbers` : refus avec la marche à suivre (enregistrer en .xlsx ou CSV).
+  `test_import_old_excel_explains_how_to_convert`.
+- [x] **P2-56** Lien YouTube collé sans https://, entouré de texte (« Q1 : youtu.be/… », numéroté) ou music.youtube.com :
+  extrait et normalisé (`services.video.normalize_video_url` / `youtube_links`, création d'analyse et liste de parties) ;
+  champs « Lien du match » passés en type texte (inputmode url conservé) pour ne plus être bloqués par le navigateur ; hôtes
+  sosies toujours refusés. `test_analytics_youtube_links.py`, `test_youtube_link_pasted_without_scheme_is_accepted`.
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
@@ -896,3 +922,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-14 (b–d) / P0-10 (e) sur vraies vidéos 1080p, aligner l'import client
   JS de la page de codage sur l'import serveur (ou le retirer au profit de celui-ci), P3-2/P3-3 derrière tests de comportement.
+
+### 2026-12-04 ~10:40–11:05 UTC (passage 23)
+- Faits : P1-51 (.tsv accepté par le serveur), P1-52 (« Importer » de la page de codage = import serveur, multi-fichiers),
+  P2-54 (types composés Man up goal / Post / Saved shot…, Kick out), P2-55 (.xls/.ods : marche à suivre), P1-53 (colonne
+  score d'un export contrôlée contre les buts codés), P1-54 (Cap prime sur Player, événements et feuille de totaux), P2-56
+  (lien YouTube sans https:// / entouré de texte).
+- Tests : tests purs locaux 201 OK ; CI v12-ci sur chaque branche empilée avant avance rapide de main. Écart de méthode : P2-54
+  a été poussé sur main (erreur de cible `HEAD~1`) avant la fin de sa CI — sa CI s'est terminée verte ensuite, aucun impact.
+- Lacunes découvertes : aucune bloquante. Pistes : types ambigus (Save comme type, Exclusion drawn comme type avec inversion
+  d'équipe) laissés rejetés exprès ; la colonne score pourrait aussi contrôler une feuille de totaux.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-14 (b–d) / P0-10 (e) sur vraies vidéos 1080p, P3-2/P3-3 derrière
+  tests de comportement.
