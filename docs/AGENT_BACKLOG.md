@@ -823,3 +823,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (P0-10 e / P0-14 b–d, vraies vidéos 1080p nécessaires) et nettoyage P3 (routes masquées, vérifiées par comportement).
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-14 (b–d) / P0-10 (e), P3-2/P3-3 derrière tests de comportement.
+
+### 2026-12-04 ~08:40–09:00 UTC (passage 21)
+- Faits : P1-43 (entrée d'une joueuse déjà en jeu signalée), P1-44 (couverture « Supériorité… » alignée sur
+  `situations_codees`), P1-45 (contre-attaques « – » quand aucune possession ne porte de situation), P1-46 (contres
+  d'équipe = max(lignes « contre », tirs adverses contrés)), P1-47 (possession « exclusion/penalty obtenu » sans faute
+  adverse codée signalée), P2-46 (libellés de période Q1/3rd/OT traduits), P2-47 (chrono 7'30 traduit ; « 7.30 »
+  ambigu rejeté au lieu d'être lu 7,3 s), P3-5 (formulation « série de 1 but »).
+- Tests : tests purs locaux 167 OK (+ `test_analytics_counterattack_not_coded.py`, `test_analytics_blocks_from_shots.py`) ;
+  CI v12-ci verte sur chaque branche empilée avant avance rapide de main. Suppression des branches `agent/*` distantes
+  refusée (HTTP 403) : branches laissées en place (inoffensives, toutes fusionnées).
+- Lacunes découvertes : exclusions obtenues comptées seulement sur les lignes « exclusion » (choix assumé, signalé par
+  P1-47) ; « Actions défensives » reste « – » si seuls des tirs contrés sont codés (prudence : somme partielle).
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-14 (b–d) / P0-10 (e) sur vraies vidéos 1080p, P3-2/P3-3 derrière
+  tests de comportement.
