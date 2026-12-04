@@ -239,6 +239,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   mesuré sur les seules images avec au moins 3 joueuses de champ suivies (`spatial.MIN_BLOCK`), libellé « Images
   analysées (au moins 3 joueuses…) » ; marquage et 6 m inchangés. `tests/test_analytics_spatial_block.py`.
 
+- [x] **P1-93** (passage 36) Points clés (suivi vidéo) : « joueuses à plus de 2 m d'une adversaire : 0 % » quand aucune
+  adversaire n'était suivie (`libres_2m` None remplacé par 0). Clause omise si non mesurée.
+  `test_key_points_do_not_invent_zero_free_players_without_tracked_opponents`.
+
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
 - [x] **P1-2** (sécurité OK : les 3 fonctions vérifient extension, content-type, taille, fichier vide ; la

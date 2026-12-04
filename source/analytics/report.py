@@ -436,8 +436,11 @@ def insights(S, spatial=None):
         for T in 'AB':
             s = spatial.get(T)
             if s and s.get('sup_num_6m') is not None:
-                out.append(f"{E(S['noms'][T])} est en surnombre dans la zone des 6 m adverse {p0(100*s['sup_num_6m'])} du temps suivi ; "
-                           f"joueuses à plus de 2 m d'une adversaire : {p0(100*(s['libres_2m'] or 0))}.")
+                # P1-93 : aucune adversaire suivie = marquage non mesuré (None), jamais « 0 % de joueuses libres ».
+                free = (f" ; joueuses à plus de 2 m d'une adversaire : {p0(100 * s['libres_2m'])}"
+                        if s.get('libres_2m') is not None else '')
+                out.append(f"{E(S['noms'][T])} est en surnombre dans la zone des 6 m adverse {p0(100*s['sup_num_6m'])} du temps suivi"
+                           f"{free}.")
     return out
 
 
