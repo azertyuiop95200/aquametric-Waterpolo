@@ -650,7 +650,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   rejet. Note « période/chrono lus au tableau (vidéo) » sur chaque ligne. `match_stats_routes._scoreboard_readings`
   (observations du snapshot, déjà décalées par partie pour les liens YouTube multiples). Sans analyse : refus expliqué.
   `tests/test_analytics_scoreboard_clock.py`, `test_import_video_timed_file_reads_clock_on_scoreboard`.
-  Limite : lectures d'une analyse faite sur une version antérieure de la vidéo (parties ajoutées) non détectées ici.
+  Lectures ignorées pendant une analyse vidéo en cours (`workflow_active` : parties ajoutées/insérées, lectures de
+  l'ancienne vidéo) → refus expliqué « une fois l'analyse terminée ». Aide de `/codage` complétée.
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de

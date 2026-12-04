@@ -594,3 +594,18 @@ def test_import_flags_score_column_mismatch(client):
     r = client.post("/matches/1/codage/import", files=files, data={"mode": "remplacer"}, follow_redirects=False)
     rep = client.get(r.headers["location"]).text
     assert 'id="scoreColumnChecks"' in rep and "« 3-0 »" in rep and "recouvrement(s) entre fichiers" not in rep
+
+
+def test_scoreboard_readings_ignored_while_video_analysis_runs(monkeypatch):
+    # P2-66 : pendant une analyse en cours (parties ajoutées), les lectures connues sont celles de l'ancienne vidéo.
+    import match_stats_routes
+    import video_action_routes
+    import services.analysis_product as product
+    match = N(id=7, video_path="m.mp4", video_url="")
+    snap = {"automatic": {"observations": [dict(second=1, period=1, clock_seconds=400)]}}
+    monkeypatch.setattr(product, "analysis_snapshot", lambda db, m: snap)
+    monkeypatch.setattr(video_action_routes, "workflow_active", lambda db, mid: True)
+    assert match_stats_routes._scoreboard_readings(None, match) == []
+    monkeypatch.setattr(video_action_routes, "workflow_active", lambda db, mid: False)
+    assert match_stats_routes._scoreboard_readings(None, match) == snap["automatic"]["observations"]
+    assert match_stats_routes._scoreboard_readings(None, N(id=8, video_path="", video_url="")) == []

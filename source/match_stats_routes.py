@@ -593,6 +593,9 @@ def _scoreboard_readings(db: Session, match: Match) -> list[dict]:
     if not (match.video_path or match.video_url):
         return []
     try:
+        from video_action_routes import workflow_active
+        if workflow_active(db, match.id):
+            return []  # analyse en cours (ex. parties ajoutées) : les lectures connues sont celles de l'ancienne vidéo
         from services.analysis_product import analysis_snapshot
         return list(analysis_snapshot(db, match).get("automatic", {}).get("observations") or [])
     except Exception:
