@@ -143,6 +143,13 @@ def score_flow_html(S):
                      f"égalité {_mmss(t['egalite'])} (sur {_mmss(t['total'])} de périodes codées)")
     else:
         parts.append('temps passé en tête non mesuré (bornes des périodes inconnues)')
+    runs = d.get('serie_max')
+    if runs:
+        parts.append(f"plus longue série de buts sans réponse : {E(n['A'])} {runs['A']}, {E(n['B'])} {runs['B']}")
+    dr = d.get('disette_max')
+    if dr:
+        parts.append(f"plus longue période sans marquer (temps de jeu) : {E(n['A'])} {_mmss(dr['A'])}, "
+                     f"{E(n['B'])} {_mmss(dr['B'])}")
     lm = d.get('derniere_minute')
     if lm:
         parts.append(f"buts dans la dernière minute d'une période : {E(n['A'])} {lm['A']}, {E(n['B'])} {lm['B']}")

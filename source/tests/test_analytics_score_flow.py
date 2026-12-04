@@ -57,3 +57,14 @@ def test_no_timeout_coded_is_not_zero():
     assert _S('1,7:00,A,4,tir,but\n')['apres_temps_mort'] is None
     html, _ = generate_report(HEAD + '1,7:00,A,4,tir,but\n')
     assert 'id="apresTempsMort"' not in html
+
+
+def test_scoring_runs_and_longest_drought():
+    # P2-41 : A marque 3 fois d'affilée, B une fois ; périodes de 8 min (bornes réglées 0-960 s sur 2 périodes).
+    d = _S('1,7:00,A,4,tir,but\n1,6:00,A,5,tir,but\n1,5:00,B,7,tir,but\n2,6:00,A,4,tir,but\n2,5:00,A,4,tir,but\n')['deroule_score']
+    assert d['serie_max'] == {'A': 2, 'B': 1}
+    dr = d['disette_max']
+    # A : buts à 60, 120, 600, 660 s -> plus long écart 120→600 = 480 s ; B : but à 180 s -> 180→960 = 780 s.
+    assert dr == {'A': 480.0, 'B': 780.0}
+    html, _ = generate_report(HEAD + '1,7:00,A,4,tir,but\n1,6:00,A,5,tir,but\n1,5:00,B,7,tir,but\n')
+    assert 'plus longue série de buts sans réponse' in html and 'plus longue période sans marquer' in html

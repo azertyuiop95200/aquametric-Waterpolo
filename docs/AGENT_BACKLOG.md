@@ -414,6 +414,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   période, total (⛔ à 3) et instant de la 3e faute ; fautive non codée = non attribuée. Export CSV joueuses :
   colonnes `fautes_perso_p<n>` en fin de ligne.
 
+- [x] **P2-41** Déroulé du score : plus longue série de buts sans réponse par équipe (`serie_max`) et plus longue période
+  sans marquer en temps de jeu (`disette_max`, seulement si les bornes des périodes sont connues, sinon absente)
+  (`events.score_flow`, `report.score_flow_html`).
+
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection

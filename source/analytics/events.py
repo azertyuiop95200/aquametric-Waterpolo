@@ -414,8 +414,21 @@ def score_flow(timeline, bornes):
         for g in timeline:
             if 0 <= bornes[g['periode']][1] - g['t'] <= 60:
                 last_minute[g['equipe']] += 1
+    # Plus longue série de buts consécutifs sans réponse adverse, par équipe (P2-41).
+    runs, cur, cur_team = {'A': 0, 'B': 0}, 0, None
+    for g in timeline:
+        cur = cur + 1 if g['equipe'] == cur_team else 1
+        cur_team = g['equipe']
+        runs[cur_team] = max(runs[cur_team], cur)
+    # Plus longue disette (temps de jeu sans marquer) par équipe, seulement si les bornes sont connues.
+    drought = None
+    if time is not None:
+        drought = {}
+        for team in ('A', 'B'):
+            marks = [start] + [g['t'] for g in timeline if g['equipe'] == team] + [end]
+            drought[team] = max(b - a for a, b in zip(marks, marks[1:]))
     return {'changements_en_tete': changes, 'egalisations': ties, 'ecart_max': max_lead, 'temps': time,
-            'derniere_minute': last_minute}
+            'derniere_minute': last_minute, 'serie_max': runs, 'disette_max': drought}
 
 
 TIMEOUT_WINDOW_S = 35
