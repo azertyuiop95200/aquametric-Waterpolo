@@ -369,7 +369,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-58** Périodes réglementaires (1–4) sans aucun événement codé (codage arrêté à la mi-temps, fichier d'une seule
   période) : signalées « score et statistiques partiels » — page résultat et portable (`#missingPeriods`,
   `coding_summary['missing_periods']`), rapport statistique (ligne `#periodesNonCodees` de « Qualité des données »,
-  `S['qualite']['periodes_non_codees']`) ; `events.missing_regular_periods`, tirs au but exclus. Rien n'est complété.
+  `S['qualite']['periodes_non_codees']`) et bandeau « Score partiel » sous le score de l'en-tête (`#scorePartiel`) ;
+  `events.missing_regular_periods`, tirs au but exclus. Rien n'est complété.
 
 - [x] **P1-59** Feuille de totaux vs codage : un écart par joueuse précise quand l'équipe a des actions de ce type codées SANS
   joueuse (« 1 buts de l'équipe codé(s) sans joueuse ») — avant, un but codé sans tireuse laissait croire qu'il manquait

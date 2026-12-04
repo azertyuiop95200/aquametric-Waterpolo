@@ -96,6 +96,7 @@ def test_stats_report_quality_lists_uncoded_periods():
     from analytics.cli import generate_report
     html, _ = generate_report('periode,chrono,equipe,joueur,type,issue\n1,7:00,A,5,tir,but\n2,6:00,B,4,tir,arret\n')
     assert 'id="periodesNonCodees"' in html and '3, 4 — score et statistiques partiels' in html
+    assert 'id="scorePartiel"' in html  # bandeau sous le score de l'en-tête
 
 
 def test_score_check_explains_gap_by_uncoded_periods():

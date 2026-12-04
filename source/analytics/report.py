@@ -746,6 +746,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         banner_html = (f'<p class="sub" id="tirsAuBut" style="margin:8px 0 0">Tirs au but : {so["A"]["buts"]}/{so["A"]["tirs"]} – '
                        f'{so["B"]["buts"]}/{so["B"]["tirs"]}{verdict}. Non comptés dans le score ni dans les statistiques du match.</p>'
                        + _shootout_detail(so, S['noms'])) + banner_html
+    missing = (S.get('qualite') or {}).get('periodes_non_codees')
+    if missing:
+        banner_html = (f'<p class="sub warn" id="scorePartiel" style="margin:8px 0 0">Score partiel : période(s) '
+                       f'{", ".join(map(str, missing))} sans aucun événement codé.</p>') + banner_html
     return f"""<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{E(title)}</title><style>{CSS}</style></head><body>
 <header><div class="sub">{E(meta.get('competition', ''))} {E(meta.get('date', ''))} {E(meta.get('lieu', ''))}</div>
