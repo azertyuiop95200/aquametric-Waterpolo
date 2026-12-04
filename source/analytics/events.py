@@ -160,6 +160,13 @@ def other(t):
     return 'B' if t == 'A' else 'A'
 
 
+def missing_regular_periods(rows):
+    """Périodes réglementaires (1 à 4) sans aucun événement codé (P1-58) : un codage arrêté à la mi-temps ou un
+    fichier d'une seule période donne un score et des statistiques PARTIELS — à dire, jamais à compléter."""
+    coded = {e['periode'] for e in rows if e.get('situation') != SHOOTOUT}
+    return [p for p in range(1, 5) if p not in coded] if coded else []
+
+
 def split_shootout(events):
     """(événements du match, tirs de la séance de tirs au but) : la séance ne compte pas dans le score."""
     match = [e for e in events if e.get('situation') != SHOOTOUT]
@@ -379,7 +386,8 @@ def compute(events, pool=None, team_names=None):
     S['qualite'] = dict(evenements=len(events), tirs=len(shots),
                         tirs_localises=sum(e['x'] is not None for e in shots),
                         possessions_codees=sum(e['type'] == 'possession' for e in events),
-                        tirs_avec_tireuse=sum(bool(e['joueur']) for e in shots))
+                        tirs_avec_tireuse=sum(bool(e['joueur']) for e in shots),
+                        periodes_non_codees=missing_regular_periods(events))
     return S
 
 

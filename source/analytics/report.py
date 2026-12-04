@@ -718,6 +718,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     secs.append('<section id="qualite"><h2>Qualité des données et méthode</h2><table><tbody>'
                 f'<tr><td>Événements codés</td><td>{q["evenements"]}</td></tr><tr><td>Tirs localisés</td><td>{q["tirs_localises"]}/{q["tirs"]}</td></tr>'
                 f'<tr><td>Tirs avec tireuse identifiée</td><td>{q["tirs_avec_tireuse"]}/{q["tirs"]}</td></tr><tr><td>Possessions codées</td><td>{q["possessions_codees"]}</td></tr>'
+                + (f'<tr id="periodesNonCodees" class="warn"><td>Périodes réglementaires sans événement codé</td><td>{", ".join(map(str, q["periodes_non_codees"]))} — score et statistiques partiels</td></tr>'
+                   if q.get('periodes_non_codees') else '') +
                 '</tbody></table>' + tq + coh +
                 '<h3>Définitions</h3><ul class="sub"><li>Réussite au tir = buts / tirs (penalties inclus).</li>'
                 '<li>Supériorité % = buts marqués en 6c5 / occasions de supériorité (possessions « superiorite » codées, sinon exclusions adverses).</li>'

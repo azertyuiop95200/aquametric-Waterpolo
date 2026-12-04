@@ -6,7 +6,7 @@ import csv
 import re
 import io
 
-from analytics.events import PERIOD_S, SHOOTOUT, load_events, shootout_summary, split_shootout
+from analytics.events import PERIOD_S, SHOOTOUT, load_events, missing_regular_periods, shootout_summary, split_shootout
 from analytics.xlsx_import import is_xlsx, xlsx_sheets, xlsx_to_csv
 
 COLS = ['periode', 'chrono', 'equipe', 'joueur', 'type', 'issue', 'situation', 'x', 'y', 'joueur2', 'video_s', 'note',
@@ -710,6 +710,7 @@ def coding_summary(csv_text, names=None, period_s=None, overtime_s=None):
         score={T: sum(1 for e in shots if e['equipe'] == T and e['issue'] == 'but') for T in ('A', 'B')},
         shots={T: sum(1 for e in shots if e['equipe'] == T) for T in ('A', 'B')},
         periods=sorted({e['periode'] for e in rows}),
+        missing_periods=missing_regular_periods(rows),
         shootout=shootout_summary(shootout),
         coherence=consistency_checks(rows, names=names, shootout=shootout),
         coverage=coverage,

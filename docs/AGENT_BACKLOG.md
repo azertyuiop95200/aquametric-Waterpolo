@@ -366,6 +366,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   exclusions provoquées et penalties concédés — chacune seulement si le codage l'attribue dans l'équipe (sinon non codé,
   jamais « 0 dans le codage ») ; buts et exclusions inchangés (`box_score.compare_with_coding`). `test_analytics_box_score.py`.
 
+- [x] **P1-58** Périodes réglementaires (1–4) sans aucun événement codé (codage arrêté à la mi-temps, fichier d'une seule
+  période) : signalées « score et statistiques partiels » — page résultat et portable (`#missingPeriods`,
+  `coding_summary['missing_periods']`), rapport statistique (ligne `#periodesNonCodees` de « Qualité des données »,
+  `S['qualite']['periodes_non_codees']`) ; `events.missing_regular_periods`, tirs au but exclus. Rien n'est complété.
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :

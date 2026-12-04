@@ -104,6 +104,7 @@
       <p><strong>Codage : {{stats_summary.events}} événements</strong> · périodes {{stats_summary.periods|join(", ")}} ·
         score codé <strong>{{stats_summary.names.A}} {{stats_summary.score.A}} – {{stats_summary.score.B}} {{stats_summary.names.B}}</strong>
         ({{stats_summary.shots.A}} / {{stats_summary.shots.B}} tirs){% if stats_summary.shootout %} · tirs au but <strong id="shootoutScore">{{stats_summary.shootout.A.buts}} – {{stats_summary.shootout.B.buts}}</strong> (hors score du match){% endif %}.</p>
+      {% if stats_summary.missing_periods %}<p id="missingPeriods" class="notice">Période(s) {{stats_summary.missing_periods|join(", ")}} sans aucun événement codé : score et statistiques partiels (codage ou fichier incomplet), rien n’est complété automatiquement.</p>{% endif %}
       {% if stats_summary.coherence %}<ul id="codingCoherence" class="notice">{% for m in stats_summary.coherence %}<li>{{m}}</li>{% endfor %}</ul>{% endif %}
       {% if stats_summary.score_check %}<p id="scoreCheck" class="{{ 'evidence-note' if stats_summary.score_check.status == 'concordant' else 'notice' }}" data-status="{{stats_summary.score_check.status}}">{{stats_summary.score_check.message}}</p>{% endif %}
       <p class="evidence-note">Couverture des 12 familles : {{stats_summary.measured}} mesurée(s), {{stats_summary.partial}} partielle(s), {{12 - stats_summary.measured - stats_summary.partial}} non mesurée(s). Une famille non mesurée n’est jamais affichée comme zéro.</p>
