@@ -183,6 +183,13 @@ def _append_then_analyse(match_id, job_id, part_names, original_names, include_a
             existing.unlink(missing_ok=True)
             manifest_path(existing).unlink(missing_ok=True)
         match.video_path = manifest["file"]
+        # Un suivi vidéo déjà calculé ne couvre que l'ancienne vidéo : il n'est plus présenté comme celui du match
+        # entier (distances partielles), il faut le relancer.
+        from match_stats_models import MatchTracking
+        tracking = db.scalar(select(MatchTracking).where(MatchTracking.match_id == match.id))
+        if tracking and tracking.status in {"done", "failed"}:
+            tracking.status, tracking.progress = "calibrated", 0
+            tracking.message = "Vidéo complétée par de nouvelles parties : relancer le suivi pour couvrir le match entier."
         db.commit()
     upload_analysis_background(match_id, job_id, include_audio)
 

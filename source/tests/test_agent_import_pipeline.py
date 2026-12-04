@@ -637,8 +637,12 @@ def test_parts_can_be_appended_to_an_imported_video(monkeypatch):
     r = client.post(f"/matches/{match_id}/video/attach", files={"video_file": ("Q1-Q2.mp4", b"q12", "video/mp4")},
                     follow_redirects=False)
     assert r.status_code == 303
+    from match_stats_models import MatchTracking
     with SessionLocal() as db:
-        first = db.get(Match, match_id).video_path
+        m = db.get(Match, match_id)
+        first = m.video_path
+        db.add(MatchTracking(match_id=match_id, owner_id=m.owner_id, status="done", progress=100, result_path="/x.json"))
+        db.commit()
     assert 'id="appendMatchVideo"' in client.get(f"/matches/{match_id}/analysis/result").text
     stranger = _client()
     assert stranger.post(f"/matches/{match_id}/video/append",
@@ -656,6 +660,8 @@ def test_parts_can_be_appended_to_an_imported_video(monkeypatch):
         assert calls[-1] == match.video_path and match.status == "analysis_ready"
         jobs = db.scalars(select(AnalysisJob).where(AnalysisJob.match_id == match_id)).all()
         assert len(jobs) == 2 and jobs[-1].status == "complete"
+        tracking = db.scalar(select(MatchTracking).where(MatchTracking.match_id == match_id))
+        assert tracking.status == "calibrated" and "relancer le suivi" in tracking.message  # suivi partiel retiré
 
 
 def test_youtube_link_pasted_without_scheme_is_accepted():

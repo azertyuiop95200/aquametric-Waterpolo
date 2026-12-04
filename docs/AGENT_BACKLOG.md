@@ -610,7 +610,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   manifeste fusionné `merge_appended_rows` : parties d'origine gardées, nouvelles parties décalées après), puis analyse
   relancée ; formulaire `#appendMatchVideo` replié sous « Lancer / relancer ». Refus : pas de vidéo importée 409, analyse en
   cours 409, > 12 parties 400, non propriétaire 404. `tests/test_video_parts_append.py`,
-  `test_parts_can_be_appended_to_an_imported_video`. Limite : un suivi vidéo déjà calculé n'est pas relancé automatiquement.
+  `test_parts_can_be_appended_to_an_imported_video`. Un suivi vidéo déjà calculé (ancienne vidéo seule) repasse à « calibré »
+  avec le message « relancer le suivi » : jamais présenté comme celui du match entier.
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
