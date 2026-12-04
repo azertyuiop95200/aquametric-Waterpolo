@@ -635,6 +635,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `analysis_input_routes_v2.create_flexible_uploaded_match`/`create_flexible_url_analysis` masquées,
   `templates/analysis_result.html` (encore rendu par `analysis_product_routes.py:385` et lu par un test) ;
   `browser_capture_v4.html` est le gabarit RÉEL de la capture (ne pas supprimer). Supprimer seulement après preuve d'absence d'usage.
+  Passage 24 : `analysis_input_routes_v2` réduit à `_category`/`_free_team` (seul import restant, par v3) — les routes
+  masquées `create_flexible_url_analysis`/`create_flexible_uploaded_match`, `_save_upload`, `_scope_query` retirées
+  (aucun import ni enregistrement, vérifié par grep + CI).
 - [ ] **P3-3** (passage 5 : délégation jugée risquée — `UPLOAD_DIR`/`MAX_UPLOAD_*` propres à chaque module et
   potentiellement patchés par les tests ; `analysis_match_routes.py:304` appelle aussi `core.save_video_upload`) Uploads : `main.save_video_upload` et `analysis_input_routes_v2._save_upload` (routes masquées)
   → déléguer à `premium_ingest_routes._save_upload` ou supprimer avec leurs routes.
