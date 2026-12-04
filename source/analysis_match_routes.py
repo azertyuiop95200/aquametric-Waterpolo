@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 from fastapi import APIRouter, Request, Depends, Form, UploadFile, File, HTTPException
@@ -263,6 +264,8 @@ def universal_new_match_page(request: Request, db: Session = Depends(get_db)):
             "team_catalog": catalog,
             "default_team_name": _default_team_name(catalog, local_teams),
             "max_upload_mb": core.MAX_UPLOAD_MB,
+            # Logiciel local : les fichiers de l'ordinateur passent par /analyser (sans copie, avec avancement).
+            "local_app": os.getenv("AQUAMETRIC_LOCAL", "0") == "1",
         },
     )
 

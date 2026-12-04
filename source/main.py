@@ -452,7 +452,8 @@ def matches_page(request: Request, db: Session = Depends(get_db)):
 def new_match_page(request: Request, db: Session = Depends(get_db)):
     user = require_user(request, db)
     teams = db.scalars(select(Team).where(Team.owner_id == user.id).order_by(Team.name)).all()
-    return render(request, "match_new.html", user=user, teams=teams, max_upload_mb=MAX_UPLOAD_MB)
+    return render(request, "match_new.html", user=user, teams=teams, max_upload_mb=MAX_UPLOAD_MB,
+                  local_app=os.getenv("AQUAMETRIC_LOCAL", "0") == "1")
 
 
 @app.post("/matches")
