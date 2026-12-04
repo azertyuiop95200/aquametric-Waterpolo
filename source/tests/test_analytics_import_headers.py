@@ -41,3 +41,20 @@ def test_clock_written_with_minute_marks_is_translated():
     _, parsed, errors, _ = merge_csv_files([("x.csv", text)])
     assert [e['chrono'] for e in parsed] == [450, 375, 302]
     assert len(errors) == 1 and 'ligne 5' in errors[0] and 'ambigu' in errors[0]
+
+
+def test_more_vocabulary_from_other_tools_is_translated():
+    # P2-50 : « goal » en type = tir réussi, pluriels d'export, fins de possession en anglais, remplacements.
+    text = ("period,clock,team,cap,action,result\n"
+            "1,7:00,A,4,Goal,\n"
+            "1,6:30,B,7,Shots,Crossbar\n"
+            "1,6:00,A,,possession,exclusion drawn\n"
+            "1,5:30,B,,possession,shot clock violation\n"
+            "1,5:00,A,9,Sub in,\n"
+            "1,4:00,A,4,Shot,raté\n")
+    _, parsed, errors, _ = merge_csv_files([("x.csv", text)])
+    got = [(e['type'], e['issue']) for e in parsed]
+    assert got == [('tir', 'but'), ('tir', 'poteau'), ('possession', 'exclusion_obtenue'), ('possession', 'fin_30s'),
+                   ('entree', '')]
+    # « raté » reste ambigu (hors cadre ? arrêté ?) : rejeté et listé, jamais deviné.
+    assert len(errors) == 1 and "ligne 7" in errors[0]

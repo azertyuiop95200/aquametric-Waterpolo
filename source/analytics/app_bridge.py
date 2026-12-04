@@ -202,12 +202,28 @@ TYPE_SYNONYMS = {
     'steal': 'interception', 'block': 'contre', 'blocked_shot': 'contre', 'timeout': 'temps_mort',
     'time_out': 'temps_mort', 'exclusion_foul': 'exclusion', 'ordinary_foul': 'faute', 'foul': 'faute',
     'swim_off': 'sprint', 'sprint_gagne': 'sprint', 'penalty_foul': 'penalty_concede', 'penalty_concede': 'penalty_concede',
+    # P2-50 : autres écritures courantes (pluriels d'export, anglais, français long). « goal » = « but » = tir réussi.
+    'goal': 'but', 'goals': 'but', 'shots': 'tir', 'turnovers': 'perte', 'perte_de_balle': 'perte',
+    'ballon_perdu': 'perte', 'steals': 'interception', 'interceptions': 'interception', 'blocks': 'contre',
+    'ejection': 'exclusion', 'exclusions': 'exclusion', 'exclusion_temporaire': 'exclusion',
+    'faute_ordinaire': 'faute', 'faute_simple': 'faute', 'fautes': 'faute', 'timeouts': 'temps_mort',
+    'temps_morts': 'temps_mort', 'swimoff': 'sprint', 'sprints': 'sprint', 'possessions': 'possession',
+    'sub_in': 'entree', 'substitution_in': 'entree', 'player_in': 'entree', 'sub_out': 'sortie',
+    'substitution_out': 'sortie', 'player_out': 'sortie',
 }
 ISSUE_SYNONYMS = {
     'goal': 'but', 'buts': 'but', 'saved': 'arret', 'save': 'arret', 'arrete': 'arret', 'missed': 'hors_cadre',
     'miss': 'hors_cadre', 'out': 'hors_cadre', 'blocked': 'contre', 'post': 'poteau',
     'reussi': 'reussie', 'success': 'reussie', 'successful': 'reussie', 'complete': 'reussie',
     'failed': 'ratee', 'won': 'gagne', 'lost': 'perdu', 'perdue': 'perdu',
+    # P2-50 : tirs (« crossbar » / « transversale » = montant du but, codé poteau) et fins de possession.
+    'saves': 'arret', 'arretee': 'arret', 'pare': 'arret', 'wide': 'hors_cadre', 'off_target': 'hors_cadre',
+    'contree': 'contre', 'crossbar': 'poteau', 'transversale': 'poteau', 'barre_transversale': 'poteau',
+    'woodwork': 'poteau', 'turnover': 'perte', 'lost_ball': 'perte', 'missed_shot': 'tir_rate',
+    'shot_missed': 'tir_rate', 'exclusion_drawn': 'exclusion_obtenue', 'exclusion_earned': 'exclusion_obtenue',
+    'earned_exclusion': 'exclusion_obtenue', 'penalty_drawn': 'penalty_obtenu', 'penalty_earned': 'penalty_obtenu',
+    'shot_clock': 'fin_30s', 'shot_clock_violation': 'fin_30s', '30s': 'fin_30s', '30_secondes': 'fin_30s',
+    'end_of_period': 'fin_periode', 'end_period': 'fin_periode',
 }
 SITUATION_SYNONYMS = {
     'jeu_place_6c6': 'jeu_place', 'egalite': 'jeu_place', 'even': 'jeu_place', '6c6': 'jeu_place', '6v6': 'jeu_place',

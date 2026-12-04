@@ -505,6 +505,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (`box_score._header_index`, un journal d'événements titré n'est jamais pris pour une feuille de totaux) et aux
   classeurs Excel (`xlsx_import._header_row` : la conversion des heures suit la vraie ligne d'en-tête et reconnaît
   les synonymes, ex. « Clock » au format heure — avant, seule une colonne nommée exactement « chrono » était convertie).
+- [x] **P2-50** Import : vocabulaire élargi sans ambiguïté (`app_bridge.TYPE_SYNONYMS/ISSUE_SYNONYMS`) — type « Goal »
+  (= tir réussi, avant rejeté), pluriels d'export (Shots, Steals…), ejection, faute ordinaire, Sub in/out → entrée/sortie,
+  crossbar/transversale → poteau, fins de possession anglaises (exclusion drawn, shot clock violation, end of period…).
+  « raté » reste rejeté (hors cadre ou arrêté ?). `test_analytics_import_headers.py`.
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
