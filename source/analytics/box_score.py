@@ -113,7 +113,8 @@ def parse_files(files, aliases=None):
             if team not in ('A', 'B'):
                 errors.append(f"{label}, ligne {n} : équipe « {raw.get('equipe', '')[:40]} » inconnue (A/B ou nom exact).")
                 continue
-            player = raw.get('joueur', '').lstrip('#').strip()
+            from analytics.app_bridge import _cap_label
+            player = _cap_label(raw.get('joueur', '').lstrip('#').strip())
             if not player:
                 errors.append(f'{label}, ligne {n} : bonnet / joueuse manquant.')
                 continue

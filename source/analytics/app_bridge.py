@@ -276,6 +276,18 @@ def _clock_label(value):
     return f"{int(m.group(1))}:{sec if '.' in sec else sec.zfill(2)}"
 
 
+_CAP = re.compile(r'^(?:#|n°|n º|no\.?|nº|num(?:ero|éro)?\.?|cap)?\s*0*(\d{1,2})$', re.I)
+
+
+def _cap_label(value):
+    """Bonnet écrit « #4 », « 04 », « N°4 », « No. 4 », « Cap 4 » -> « 4 » (P1-50) : sinon une même joueuse
+    apparaissait sur deux lignes (« #4 » et « 4 ») quand les fichiers viennent d'outils différents. Un nom ou une
+    autre écriture est conservé tel quel."""
+    raw = (value or '').strip()
+    m = _CAP.match(raw)
+    return str(int(m.group(1))) if m else raw
+
+
 def _vocab(value, synonyms):
     key = _norm_name(value).replace(' ', '_')
     return synonyms.get(key, key)
@@ -421,6 +433,8 @@ def _file_rows(text, aliases=None, default_period=None):
             clean['periode'] = default_period
         clean['video_s'] = _video_seconds(clean['video_s'])
         clean['gardienne'] = clean['gardienne'] or row.get('goalkeeper', '') or row.get('gardien', '')
+        for key in ('joueur', 'joueur2', 'gardienne'):
+            clean[key] = _cap_label(clean[key])
         clean['_partie'] = next((row[k] for k in PART_COLUMNS if row.get(k)), '')
         clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)

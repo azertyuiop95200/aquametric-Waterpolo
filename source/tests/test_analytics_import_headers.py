@@ -58,3 +58,14 @@ def test_more_vocabulary_from_other_tools_is_translated():
                    ('entree', '')]
     # « raté » reste ambigu (hors cadre ? arrêté ?) : rejeté et listé, jamais deviné.
     assert len(errors) == 1 and "ligne 7" in errors[0]
+
+
+def test_cap_numbers_written_differently_are_one_player():
+    # P1-50 : « #4 », « 04 », « N°4 » = bonnet 4 ; un nom reste un nom ; « 0 » reste « 0 » (signalé hors 1–14).
+    from analytics.app_bridge import _cap_label
+    assert [_cap_label(v) for v in ("#4", "04", "N°4", "No. 4", "Cap 4", " 4 ", "Martin", "", "0", "4b")] == \
+        ["4", "4", "4", "4", "4", "4", "Martin", "", "0", "4b"]
+    a = "periode,chrono,equipe,joueur,type,issue,joueur2\n1,7:00,A,#4,tir,but,07\n"
+    b = "periode,chrono,equipe,joueur,type,issue\n1,6:00,A,4,tir,arret\n"
+    _, parsed, errors, _ = merge_csv_files([("outil1.csv", a), ("outil2.csv", b)])
+    assert not errors and {e['joueur'] for e in parsed} == {'4'} and parsed[0]['joueur2'] == '7'

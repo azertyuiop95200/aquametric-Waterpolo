@@ -64,3 +64,8 @@ def test_box_score_with_title_lines_is_detected_with_true_line_numbers():
     assert errors and errors[0].startswith("officielle.csv, ligne 5")
     # Un journal d'événements précédé d'un titre n'est jamais pris pour une feuille de totaux.
     assert not box_score.is_box_score("Titre;;\nperiode;chrono;equipe;type;joueur;buts\n")
+
+
+def test_box_score_cap_written_with_leading_zero_matches_events():
+    rows, errors = box_score.parse_files([("f.csv", "Team;Cap;Goals\nA;04;2\nB;N°7;1\n")])
+    assert not errors and [r['joueur'] for r in rows] == ['4', '7']

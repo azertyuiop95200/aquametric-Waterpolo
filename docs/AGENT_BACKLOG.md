@@ -331,6 +331,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (`consistency` 0). Seulement quand les tirs sont codés (≥ 2 par période codée) : un codage clairsemé peut laisser une
   période vide. Choix : un codage arrêté avant P4 n'est PAS signalé (codage partiel volontaire fréquent ; l'essai
   cassait 5 tests existants qui codent P1–P2 seulement). `test_analytics_consistency.py`.
+- [x] **P1-50** Import : bonnet écrit « #4 », « 04 », « N°4 », « No. 4 », « Cap 4 » ramené à « 4 » (`app_bridge._cap_label`,
+  joueur / joueur2 / gardienne, et feuilles de totaux) — avant, une même joueuse apparaissait sur deux lignes (stats par
+  joueuse, +/-, écarts feuille/codage faux) quand les fichiers venaient d'outils différents. Noms inchangés.
+  `test_analytics_import_headers.py`, `test_analytics_import_encodings.py`.
 
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
