@@ -307,6 +307,12 @@ def compute(events, pool=None, team_names=None):
             cs = gs.setdefault(e['situation'], dict(cadres=0, arrets=0))
             cs['cadres'] += 1
             cs['arrets'] += e['issue'] == 'arret'
+            if e['x'] is not None and e['y'] is not None and e['situation'] != 'penalty':
+                # Arrêts par zone de tir (P2-44) : tirs cadrés LOCALISÉS hors penalty (le penalty a sa propre ligne).
+                gz = S.setdefault('gardiennes_zone', {}).setdefault((other(e['equipe']), e['gardienne']), {})
+                cz = gz.setdefault(pool.shot_zone(e['x'], e['y'], 'gauche'), dict(cadres=0, arrets=0))
+                cz['cadres'] += 1
+                cz['arrets'] += e['issue'] == 'arret'
     minutes, plusminus, lineups_ok = playing_time(events)
     for k, m in minutes.items():
         P[k]['_sec'] = m

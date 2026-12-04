@@ -441,6 +441,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   colonne « situation », libellé « ne prouve pas que le surnombre durait encore » ; rien si aucune exclusion codée
   (`events.after_exclusions`, `report.after_exclusions_html`, `test_analytics_after_exclusions.py`).
 
+- [x] **P2-44** « Par gardienne » : arrêts / tirs cadrés subis par zone de tir (tirs localisés hors penalty, gardienne
+  codée) ; rien sans tir cadré localisé (`events.compute` → `S['gardiennes_zone']`, `report.goalkeepers_zone_table`,
+  `test_analytics_goalkeeper_zones.py`).
+
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection

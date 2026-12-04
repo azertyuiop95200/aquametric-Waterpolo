@@ -325,7 +325,24 @@ def goalkeepers_table(S):
                    for (t, j), c in sorted(gks, key=lambda kv: kv[0]))
     return ('<h3 id="gardiennes">Par gardienne</h3><table><thead><tr><th>Gardienne</th><th>Arrêts</th><th>Buts encaissés</th>'
             f'<th>Tirs cadrés subis</th><th>% arrêts</th><th>Arrêts / cadrés par situation</th></tr></thead><tbody>{rows}</tbody></table>'
-            '<p class="sub">Seuls les tirs où la gardienne est codée sont comptés (le total équipe ci-dessus reste la référence).</p>')
+            '<p class="sub">Seuls les tirs où la gardienne est codée sont comptés (le total équipe ci-dessus reste la référence).</p>'
+            + goalkeepers_zone_table(S))
+
+
+def goalkeepers_zone_table(S):
+    """Arrêts / tirs cadrés subis par gardienne et par zone de tir (P2-44) ; rien sans tir cadré localisé."""
+    d = S.get('gardiennes_zone') or {}
+    if not d:
+        return ''
+    zones = [z for z in SHOT_ZONES if any(z in v for v in d.values())]
+    head = ''.join(f'<th>{E(z)}</th>' for z in zones)
+    rows = ''.join(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
+                   + ''.join(f'<td>{v[z]["arrets"]}/{v[z]["cadres"]}</td>' if z in v else '<td>–</td>' for z in zones) + '</tr>'
+                   for (t, j), v in sorted(d.items()))
+    return ('<h3 id="gardiennesZone">Arrêts par gardienne et par zone de tir</h3><div style="overflow-x:auto"><table>'
+            f'<thead><tr><th>Gardienne</th>{head}</tr></thead><tbody>{rows}</tbody></table></div>'
+            '<p class="sub">Arrêts / tirs cadrés subis, tirs localisés hors penalty (zone vue du but attaqué) ; '
+            '« – » : aucun tir cadré subi dans cette zone.</p>')
 
 
 def cmp_row(label, a, b, fmt=lambda v: f'{v:g}', higher_better=True):
