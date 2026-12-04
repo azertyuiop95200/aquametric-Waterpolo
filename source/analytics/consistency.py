@@ -161,6 +161,12 @@ def checks(events, pool=None, names=None):
         if orphan:
             issues.append(f"{names[team]} : {len(orphan)} sortie(s) sans entrée préalable (1re : {_clock(orphan[0])}, "
                           f"#{orphan[0]['joueur']}) — entrée non codée ; temps de jeu de cette joueuse non compté.")
+    # 4h-bis (P1-36). Entrée/sortie sans bonnet : acceptée à l'import mais ignorée par le temps de jeu et le +/-.
+    for team in ('A', 'B'):
+        anon = [e for e in events if e['equipe'] == team and e['type'] in ('entree', 'sortie') and not e['joueur']]
+        if anon:
+            issues.append(f"{names[team]} : {len(anon)} entrée(s)/sortie(s) sans numéro de bonnet (1re : {_clock(anon[0])}) "
+                          f"— ignorée(s) pour le temps de jeu et le +/- ; bonnet à compléter.")
     # 4i. Quand les entrées/sorties d'une équipe sont codées : action d'une joueuse qui n'est pas en jeu à cet instant
     #     (sortie, ou jamais entrée) -> numéro, équipe ou entrée/sortie à vérifier ; temps de jeu et +/- faussés.
     for team in ('A', 'B'):

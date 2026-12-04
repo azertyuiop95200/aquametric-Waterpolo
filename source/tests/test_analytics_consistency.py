@@ -166,3 +166,11 @@ def test_shot_after_opponent_possession_is_flagged():
 def test_team_without_any_possession_is_not_flagged():
     rows = _rows('1,8:00,B,,possession,perte,,,,,,\n1,7:45,A,4,tir,but,,,,,,\n')
     assert not any('dernière possession codée' in m for m in checks(rows))
+
+
+def test_lineup_change_without_cap_is_flagged():
+    # P1-36 : entrée/sortie sans bonnet acceptée à l'import mais ignorée par le temps de jeu -> signalée.
+    msgs = checks(_rows('1,8:00,A,,entree,,,,,,,\n1,6:00,A,,sortie,,,,,,,\n1,5:00,B,4,entree,,,,,,,\n'),
+                  names={'A': 'Nice', 'B': 'Lille'})
+    assert any('Nice : 2 entrée(s)/sortie(s) sans numéro de bonnet' in m and 'P1 08:00' in m for m in msgs)
+    assert not any('Lille' in m and 'sans numéro' in m for m in msgs)
