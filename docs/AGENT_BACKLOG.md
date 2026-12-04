@@ -1266,3 +1266,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, retirer la borne
   opentelemetry quand fastapi sera compatible, P3-1 (chaîne capture_turbo).
+
+### 2026-12-04 ~19:40–20:15 UTC (passage 32)
+- Faits (audit des agrégats d'`analytics/`, même famille de défauts : une action codée sur une seule des deux lignes
+  possibles) : P1-74 (but adverse codé sur la seule ligne de tir après une perte), P1-75 (perte codée par la seule ligne
+  « perte » pour la transition défensive), P1-76 (but en supériorité codé sur la seule possession 6c5 : équipe, période,
+  infériorité adverse), P1-77 (tir sans situation pendant une possession 6c5 / 5c6 / contre-attaque : situation de la
+  possession reprise et comptée dans « Qualité des données »), P1-78 (feuille officielle : penalties provoqués comparés à
+  part des exclusions provoquées), P1-79 (suite des temps morts : tir après une possession adverse codée exclu).
+- Tests : tests purs locaux 262 OK (+ 7 tests) ; CI v12-ci verte sur chaque pile avant avance rapide de main (0 échec).
+- Lacunes découvertes : aucune nouvelle bloquante. La situation héritée ne s'applique qu'au codage CSV/outil
+  (`load_events`) ; les tirs déjà saisis avec une situation explicite « jeu_place » ne sont jamais modifiés, même dans
+  une possession 6c5 (contrôle de cohérence possible : P2 à ouvrir si utile).
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, retirer la borne
+  opentelemetry quand fastapi sera compatible, P3-1 (chaîne capture_turbo).
