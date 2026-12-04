@@ -560,6 +560,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `install_extensions` (15+) puis celles de `main.py` (70+). La carte du code est donc juste (premium gagne), mais
   **une introspection `r.path == …` ne voit pas les routes des routeurs inclus** : tester par le comportement.
   `main.create_match` et `analysis_match_routes.universal_create_match` restent masquées (P3-2/P3-3).
+- [x] **P3-5** Points clés : « plus longue série : 1 buts consécutifs » → « jamais deux buts de suite sans réponse
+  adverse » quand la meilleure série vaut 1 (`report._serie`, `test_analytics_insights.py`).
 - [ ] **P3-2** `main.py` (1239 lignes) : routes historiques masquées à retirer progressivement.
 
 ## Journal

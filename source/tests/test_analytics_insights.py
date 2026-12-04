@@ -37,3 +37,14 @@ def test_possession_clock_label_is_rule_neutral_and_duration_filter_disclosed():
     html, _ = generate_report(HEAD + '1,7:00,A,4,possession,fin_30s\n1,6:30,B,4,possession,but\n1,6:20,B,4,tir,but\n')
     assert 'Temps de possession écoulé' in html and '30 s écoulées' not in html
     assert 'plus de 40 s exclus de la moyenne' in html
+
+
+def test_longest_run_wording_for_single_goals():
+    # P3-5 : une « série » d'un seul but n'est pas écrite « 1 buts consécutifs ».
+    from analytics import events as ev, report
+    rows, err = ev.load_events('periode,chrono,equipe,joueur,type,issue\n1,7:00,A,4,tir,but\n'
+                               '1,6:00,B,2,tir,but\n2,5:00,A,4,tir,but\n2,4:00,A,5,tir,but\n')
+    assert not err
+    text = ' '.join(report.insights(ev.compute(rows)))
+    assert '1 buts consécutifs' not in text
+    assert 'jamais deux buts de suite' in text and '2 buts consécutifs' in text

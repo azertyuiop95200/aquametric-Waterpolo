@@ -354,6 +354,11 @@ def cmp_row(label, a, b, fmt=lambda v: f'{v:g}', higher_better=True):
             f'<span>{"–" if b is None else fmt(b)}</span></div></div>')
 
 
+def _serie(n):
+    """Fin de phrase « plus longue série » : « 1 buts consécutifs » n'a pas de sens (P3-5)."""
+    return f"plus longue série : {n} buts consécutifs" if n >= 2 else "jamais deux buts de suite sans réponse adverse"
+
+
 def insights(S, spatial=None):
     A, B = S['equipes']['A'], S['equipes']['B']
     out = []
@@ -402,10 +407,10 @@ def insights(S, spatial=None):
             if g and len(best) < len(X['buts_periode']):
                 which = (f"P{best[0]} ({g} but{'s' if g > 1 else ''})" if len(best) == 1 else
                          f"{', '.join(f'P{p}' for p in best[:-1])} et P{best[-1]} à égalité ({g} but{'s' if g > 1 else ''} chacune)")
-                out.append(f"Meilleure période de {E(X['nom'])} : {which} ; plus longue série : {S['meilleure_serie'][T]} buts consécutifs.")
+                out.append(f"Meilleure période de {E(X['nom'])} : {which} ; {_serie(S['meilleure_serie'][T])}.")
             elif g and len(best) > 1:
                 out.append(f"{E(X['nom'])} marque autant dans chaque période ({g} but{'s' if g > 1 else ''}) ; "
-                           f"plus longue série : {S['meilleure_serie'][T]} buts consécutifs.")
+                           f"{_serie(S['meilleure_serie'][T])}.")
     for T in 'AB':
         X = S['equipes'][T]
         pz, c, tr = X.get('passes', {}), X.get('choix_tir', {}), X.get('transitions', {})
