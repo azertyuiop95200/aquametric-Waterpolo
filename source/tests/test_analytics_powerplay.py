@@ -72,3 +72,17 @@ def test_player_table_marks_uncoded_columns():
     row = row[:row.find('</tr>')]
     # Interception codée -> 1 ; contres jamais codés -> « – » (data-v=-999), pas 0.
     assert '<td data-v="1">1</td>' in row and row.count('data-v="-999">–') >= 6
+
+
+def test_powerplay_per_period_matches_team_rule():
+    """P2-37 : supériorité par période (buts / occasions), même règle que le total d'équipe."""
+    from analytics import events as ev2
+    rows, errors = ev2.load_events('periode,chrono,equipe,joueur,type,issue,situation\n'
+                                   '1,7:00,B,5,exclusion,,\n1,6:50,A,4,tir,but,superiorite\n1,5:00,B,6,exclusion,,\n'
+                                   '2,6:00,A,4,tir,but,superiorite\n')
+    assert not errors, errors
+    S = ev2.compute(rows)
+    pp = S['equipes']['A']['par_periode']
+    assert (pp[1]['sup_buts'], pp[1]['sup_occasions']) == (1, 2)
+    assert (pp[2]['sup_buts'], pp[2]['sup_occasions']) == (1, 1)  # but sans exclusion codée : au moins 1 occasion
+    assert sum(r['sup_buts'] for r in pp.values()) == S['equipes']['A']['sup_buts']

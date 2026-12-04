@@ -386,6 +386,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   penalties exclus) ; écart > 35 s ou aucune possession avant = « non rattaché » (compté à part, jamais placé) ;
   aucune possession codée = section absente (non mesuré). Constat « Points clés » quand ≥ 6 tirs rattachés : part des
   tirs pris après 20 s de possession et leur réussite.
+- [x] **P2-37** Rapport statistique, « Dynamique par période » : colonne « Sup. » (buts en supériorité / occasions de la
+  période, même règle que le total : possessions 6c5 codées, sinon exclusions adverses, jamais moins que les buts)
+  (`advanced._powerplay`, `per_period`).
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de

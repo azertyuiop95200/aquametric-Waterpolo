@@ -404,9 +404,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     def per_table(X):
         pp = X['par_periode']
         return ('<table><thead><tr><th>Période</th><th>Buts</th><th>Encaissés</th><th>Tirs</th><th>%</th><th>Possessions</th>'
-                '<th>Excl. obtenues</th><th>Pertes</th></tr></thead><tbody>'
+                '<th>Excl. obtenues</th><th title="Buts en supériorité / occasions (possessions 6c5 codées, sinon exclusions adverses)">Sup.</th><th>Pertes</th></tr></thead><tbody>'
                 + ''.join(f'<tr><td>P{p}</td><td>{r["buts"]}</td><td>{r["encaisses"]}</td><td>{r["tirs"]}</td><td>{p0(r["pct"])}</td>'
                           f'<td>{nc(r["possessions"], "possession")}</td><td>{nc(r["exclusions_obtenues"], "exclusion")}</td>'
+                          f'<td>{r["sup_buts"]}/{r["sup_occasions"]}</td>'
                           f'<td>{nc(r["pertes"], "perte", "possession")}</td></tr>' for p, r in pp.items())
                 + '</tbody></table>' + ('' if S.get('types_codes') is None or {'possession', 'exclusion', 'perte'} <= coded
                                         else '<p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).</p>'))
