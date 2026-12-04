@@ -399,6 +399,20 @@ def _done_tactics_jobs(db: Session, owner_id: int) -> list:
     return out
 
 
+def _parts_with_starts(db: Session, match: Match) -> list[dict]:
+    """Parties YouTube du match (≥ 2) avec leur début dans la chronologie (None = non calé) ; [] sinon."""
+    if match.video_path:
+        return []
+    from match_stats_routes import _youtube_parts
+    from services.youtube_parts import offsets
+    parts = _youtube_parts(db, match.id)
+    if len(parts) < 2:
+        return []
+    known = offsets(parts)
+    return [{"video_id": p.get("video_id"), "start_s": known[i] if i < len(known) else None}
+            for i, p in enumerate(parts)]
+
+
 def _tactics_teams(db: Session, match: Match, team_a_is) -> dict:
     """Correspondance noms Tracking 3D → noms du match (codage s'il existe), {} si non précisée."""
     from match_stats_routes import _coding, _names
@@ -433,7 +447,8 @@ def linked_tactics(db: Session, match: Match) -> dict | None:
     from services.tactics_link import timeline_alignment
     from services.video import youtube_video_id
     alignment = timeline_alignment(offset_s=link.offset_s, match_youtube_id=youtube_video_id(match.video_url or ""),
-                                   job_youtube_id=youtube_video_id(getattr(job, "youtube_url", "") or ""))
+                                   job_youtube_id=youtube_video_id(getattr(job, "youtube_url", "") or ""),
+                                   youtube_parts=_parts_with_starts(db, match))
     return {"job_id": job.id, "title": job.title or job.video_name or f"tâche {job.id}", "summary": summary,
             "alignment": alignment, "offset_s": link.offset_s, "team_a_is": link.team_a_is,
             "teams": _tactics_teams(db, match, link.team_a_is),

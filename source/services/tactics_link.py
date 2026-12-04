@@ -139,16 +139,30 @@ def parse_offset(raw) -> float | None:
     return round(value, 2)
 
 
-def timeline_alignment(*, offset_s=None, match_youtube_id: str = "", job_youtube_id: str = "") -> dict:
+def timeline_alignment(*, offset_s=None, match_youtube_id: str = "", job_youtube_id: str = "",
+                       youtube_parts: list[dict] | None = None) -> dict:
     """Comment placer les actions de la tâche sur la vidéo du match.
 
     - décalage saisi : instant match = instant de la tâche (temps YouTube s'il est connu, sinon temps du fichier) + décalage ;
-    - sinon, même vidéo YouTube (identifiants égaux et non vides) : instant match = temps YouTube de l'action ;
+    - sinon, même vidéo YouTube qu'une partie du match (``youtube_parts`` : video_id, start_s connu) : temps YouTube +
+      début de la partie ; une partie dont le début n'est pas calé = non aligné ;
+    - sinon, même vidéo YouTube que le lien du match : instant match = temps YouTube de l'action ;
     - sinon : non aligné (jamais deviné) — les actions restent listées sans instant du match.
     """
     if isinstance(offset_s, (int, float)):
         return {"mode": "offset", "offset_s": float(offset_s),
                 "label": f"décalage saisi ({float(offset_s):+.1f} s)"}
+    if job_youtube_id:
+        for number, part in enumerate(youtube_parts or [], start=1):
+            if part.get("video_id") != job_youtube_id:
+                continue
+            start = part.get("start_s")
+            if isinstance(start, (int, float)):
+                return {"mode": "same_youtube", "offset_s": float(start),
+                        "label": f"même vidéo YouTube que la partie {number} du match (début à {_clock(start)})"}
+            return {"mode": "none", "offset_s": None,
+                    "label": f"non aligné : début de la partie {number} non calé (durées des parties précédentes "
+                             f"inconnues) — ou saisir le décalage dans Suivi vidéo"}
     if match_youtube_id and match_youtube_id == job_youtube_id:
         return {"mode": "same_youtube", "offset_s": 0.0, "label": "même vidéo YouTube que le match"}
     return {"mode": "none", "offset_s": None,
@@ -187,7 +201,7 @@ def timeline_rows(events: list[dict] | None, alignment: dict, teams: dict | None
         if mode == "offset" and ref is not None:
             second = ref + float(alignment["offset_s"])
         elif mode == "same_youtube" and isinstance(t_yt, (int, float)):
-            second = float(t_yt)
+            second = float(t_yt) + float(alignment.get("offset_s") or 0.0)
         if second is not None and second < 0:
             second = None  # avant le début de la vidéo du match : décalage incohérent pour cette action
         detail = [SOURCE_LABELS.get(e.get("source"), str(e.get("source") or "")) or "Tracking 3D",

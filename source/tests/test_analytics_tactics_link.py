@@ -87,3 +87,17 @@ def test_team_map_only_when_specified():
     assert [r["team"] for r in rows] == ["GWP", "Indéterminée"]
     raw = timeline_rows(events, timeline_alignment(offset_s=0))
     assert [r["team"] for r in raw] == ["Bleus (nom Tracking 3D)", "Indéterminée"]
+
+
+def test_alignment_on_youtube_parts_uses_known_part_start_only():
+    from services.tactics_link import timeline_alignment, timeline_rows
+    parts = [{"video_id": "p1", "start_s": 0.0}, {"video_id": "p2", "start_s": 1200.0}, {"video_id": "p3", "start_s": None}]
+    ev = [{"t_youtube": 30.0, "type": "tir"}]
+    a2 = timeline_alignment(match_youtube_id="p1", job_youtube_id="p2", youtube_parts=parts)
+    assert a2["mode"] == "same_youtube" and "partie 2" in a2["label"]
+    assert timeline_rows(ev, a2)[0]["second"] == 1230.0
+    a3 = timeline_alignment(match_youtube_id="p1", job_youtube_id="p3", youtube_parts=parts)
+    assert a3["mode"] == "none" and timeline_rows(ev, a3)[0]["second"] is None
+    assert "partie 3" in timeline_rows(ev, a3)[0]["detail"]
+    # un décalage saisi l'emporte
+    assert timeline_rows(ev, timeline_alignment(offset_s=10, job_youtube_id="p3", youtube_parts=parts))[0]["second"] == 40.0
