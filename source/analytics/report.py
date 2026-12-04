@@ -496,7 +496,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 '<div class="tiles">' + ''.join(
                     f'<div class="tile"><div class="k">{E(X["nom"])} — supériorité</div><div class="v">{X["sup_buts"]}/{X["sup_occasions"]} · {p0(X["sup_pct"])}</div></div>'
                     f'<div class="tile"><div class="k">{E(X["nom"])} — infériorité défendue</div><div class="v">{X["inf_occasions"]-X["inf_buts_encaisses"]}/{X["inf_occasions"]} · {p0(X["inf_pct_defendu"])}</div></div>'
-                    f'<div class="tile"><div class="k">{E(X["nom"])} — penalties obtenus</div><div class="v">{X["penalties_obtenus"]}</div></div>'
+                    f'<div class="tile"><div class="k">{E(X["nom"])} — penalties obtenus</div><div class="v">{nc(X["penalties_obtenus"], "penalty_concede")}</div></div>'
                     for X in (A, B)) + '</div><div class="grid2">'
                 + ''.join(f'<div><h3>{E(X["nom"])}</h3>{sit_table(X)}</div>' for X in (A, B)) + '</div>'
                 + after_timeouts_html(S) + '</section>')
@@ -583,7 +583,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         + cell(c.get('minutes'), lambda v: f'{v:.1f}') + cell(c.get('buts', 0)) + cell(c.get('tirs', 0))
         + cell(100 * c['buts'] / c['tirs'] if c.get('tirs') else None, lambda v: f'{v:.0f} %') + cell(c.get('passes_dec', 0))
         + cell(nv(c.get('excl_provoquees', 0), 'exclusion', 'penalty_concede')) + cell(nv(c.get('exclusion', 0), 'exclusion'))
-        + f'<td>{c.get("fautes_perso", 0)}{" ⛔" if c.get("fautes_perso", 0) >= 3 else ""}</td>' + cell(nv(c.get('interception', 0), 'interception')) + cell(nv(c.get('perte', 0), 'perte'))
+        + (f'<td>{c.get("fautes_perso", 0)}{" ⛔" if c.get("fautes_perso", 0) >= 3 else ""}</td>'
+           if nv(0, 'exclusion', 'penalty_concede') is not None else cell(None)) + cell(nv(c.get('interception', 0), 'interception')) + cell(nv(c.get('perte', 0), 'perte'))
         + cell(nv(c.get('contre', 0), 'contre')) + cell(100 * c['passes_ok'] / c['passes'] if c.get('passes') else None, lambda v: f'{v:.0f} %')
         + cell(nv(c.get('passes', 0), 'passe')) + cell(nv(c.get('passes_recues', 0), 'passe')) + cell(nv(c.get('duels_gagnes', 0), 'duel')) + cell(nv(c.get('faute', 0), 'faute'))
         + cell(c.get('plus_moins'), lambda v: f'{v:+d}') + '</tr>' for (t, j), c in pl)

@@ -31,3 +31,27 @@ def test_counter_attack_goals_conceded_need_coded_possessions():
     # Calculé sur les possessions « contre_attaque » : sans possession codée, non mesuré (pas 0).
     html, _ = generate_report(HEAD + '1,7:00,A,4,tir,but\n')
     assert _row(html, 'Buts encaissés en contre-attaque') == ('–', '–')
+
+
+def test_penalties_obtained_and_personal_fouls_not_coded_show_dash():
+    html, _ = generate_report(HEAD + '1,7:00,A,4,tir,but\n')
+    assert 'penalties obtenus</div><div class="v">–</div>' in html
+    assert 'penalties obtenus</div><div class="v">0</div>' not in html
+    html2, _ = generate_report(HEAD + '1,7:00,A,4,tir,but\n1,6:00,B,5,penalty_concede,\n')
+    assert 'penalties obtenus</div><div class="v">1</div>' in html2
+
+
+def _player_row(html):
+    section = html[html.index('<section id="joueuses">'):]
+    return re.search(r'#4</td>(.*?)</tr>', section).group(1)
+
+
+def test_personal_fouls_column_dash_when_no_foul_type_coded():
+    html, _ = generate_report(HEAD + '1,7:00,A,4,tir,but\n')
+    row = _player_row(html)
+    cells = re.findall(r'<td[^>]*>(.*?)</td>', row)
+    # Min, Buts, Tirs, %, Passes déc., Excl. prov., Excl. com., F. perso
+    assert cells[7] == '–'
+    html2, _ = generate_report(HEAD + '1,7:00,A,4,tir,but\n1,6:00,A,4,exclusion,\n')
+    cells2 = re.findall(r'<td[^>]*>(.*?)</td>', _player_row(html2))
+    assert cells2[7] == '1'
