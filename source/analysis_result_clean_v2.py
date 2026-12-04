@@ -148,7 +148,7 @@ def _linked_auto_actions(db: Session | None, match) -> list[dict]:
         linked = linked_tactics(db, match)
         if not linked or not linked.get("actions"):
             return []
-        return timeline_rows(linked["actions"], linked.get("alignment") or {"mode": "none"})
+        return timeline_rows(linked["actions"], linked.get("alignment") or {"mode": "none"}, linked.get("teams"))
     except Exception:  # noqa: BLE001 - jamais bloquant pour la page résultat
         import logging
         logging.getLogger(__name__).exception("actions Tracking 3D non placées (match %s)", getattr(match, "id", "?"))

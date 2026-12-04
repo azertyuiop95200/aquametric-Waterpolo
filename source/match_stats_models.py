@@ -102,6 +102,9 @@ class MatchTacticsLink(Base):
     # P2-27 : instant vidéo du match = instant de la tâche (temps YouTube si connu) + offset_s ; None = non saisi.
     # Colonne ajoutée après coup : ``tracking_routes._ensure_tactics_offset_column`` l'ajoute aux bases existantes.
     offset_s: Mapped[float | None] = mapped_column(Float, nullable=True, default=None)
+    # P2-28 : à quelle équipe du match correspond la 1re équipe de l'analyse (``team_a_name``, « Blancs » par défaut) :
+    # "A" = notre équipe (équipe A du codage), "B" = l'adversaire, None = non précisé (noms Tracking 3D conservés).
+    team_a_is: Mapped[str | None] = mapped_column(String(10), nullable=True, default=None)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 

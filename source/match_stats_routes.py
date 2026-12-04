@@ -365,7 +365,7 @@ def build_stats_report(db: Session, match: Match) -> str:
             html = html.replace("</main>", section + "</main>", 1).replace(
                 '<a href="#qualite">', '<a href="#tactique">Tactique</a><a href="#qualite">', 1)
         if tactics["actions"]:
-            html = html.replace("</main>", actions_html(tactics["actions"], job_url=tactics["job_url"]) + "</main>", 1).replace(
+            html = html.replace("</main>", actions_html(tactics["actions"], job_url=tactics["job_url"], teams=tactics.get("teams")) + "</main>", 1).replace(
                 '<a href="#qualite">', '<a href="#actionsAuto">Actions auto</a><a href="#qualite">', 1)
     box_html = _box_score_html(db, match, (a, b), coding.csv_text if coding and coding.event_count else "")
     if box_html:

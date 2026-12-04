@@ -84,6 +84,11 @@ def _video_info(path: Path) -> dict:
         cap.release()
 
 
+def _match_names(db: Session, match: Match) -> tuple[str, str]:
+    from match_stats_routes import _coding, _names
+    return _names(match, _coding(db, match.id))
+
+
 @router.get("/matches/{match_id}/suivi", response_class=HTMLResponse)
 def tracking_page(match_id: int, request: Request, db: Session = Depends(get_db)):
     user, match = _owned(match_id, request, db)
@@ -98,6 +103,8 @@ def tracking_page(match_id: int, request: Request, db: Session = Depends(get_db)
         "tracking": row, "calibration": calibration, "app_name": "AquaMetric",
         "tactics_jobs": _done_tactics_jobs(db, user.id), "tactics_job_id": link.job_id if link else None,
         "tactics_offset": link.offset_s if link else None,
+        "tactics_team_a_is": link.team_a_is if link else None,
+        "match_team_names": _match_names(db, match),
     })
 
 
@@ -339,10 +346,13 @@ def _ensure_tactics_offset_column(db: Session) -> None:
     from sqlalchemy import inspect, text
     bind = db.get_bind()
     insp = inspect(bind)
-    if insp.has_table("match_tactics_links") and \
-            "offset_s" not in {c["name"] for c in insp.get_columns("match_tactics_links")}:
-        with bind.begin() as conn:
-            conn.execute(text("ALTER TABLE match_tactics_links ADD COLUMN offset_s FLOAT"))
+    if insp.has_table("match_tactics_links"):
+        have = {c["name"] for c in insp.get_columns("match_tactics_links")}
+        missing = {k: v for k, v in {"offset_s": "FLOAT", "team_a_is": "VARCHAR(10)"}.items() if k not in have}
+        if missing:
+            with bind.begin() as conn:
+                for name, ddl in missing.items():
+                    conn.execute(text(f"ALTER TABLE match_tactics_links ADD COLUMN {name} {ddl}"))
     _TACTICS_OFFSET_READY = True
 
 
@@ -389,6 +399,13 @@ def _done_tactics_jobs(db: Session, owner_id: int) -> list:
     return out
 
 
+def _tactics_teams(db: Session, match: Match, team_a_is) -> dict:
+    """Correspondance noms Tracking 3D → noms du match (codage s'il existe), {} si non précisée."""
+    from match_stats_routes import _coding, _names
+    from services.tactics_link import team_map
+    return team_map(team_a_is, _names(match, _coding(db, match.id)))
+
+
 def linked_tactics(db: Session, match: Match) -> dict | None:
     """Analyse Tracking 3D rattachée au match : {job_id, title, summary|None, actions, json_path|None, html_path|None,
     job_url, report_url|None}. None si aucun rattachement, tâche supprimée, d'un autre propriétaire, ou sans rien
@@ -418,7 +435,8 @@ def linked_tactics(db: Session, match: Match) -> dict | None:
     alignment = timeline_alignment(offset_s=link.offset_s, match_youtube_id=youtube_video_id(match.video_url or ""),
                                    job_youtube_id=youtube_video_id(getattr(job, "youtube_url", "") or ""))
     return {"job_id": job.id, "title": job.title or job.video_name or f"tâche {job.id}", "summary": summary,
-            "alignment": alignment, "offset_s": link.offset_s,
+            "alignment": alignment, "offset_s": link.offset_s, "team_a_is": link.team_a_is,
+            "teams": _tactics_teams(db, match, link.team_a_is),
             "actions": actions, "json_path": folder / "tactique.json" if summary is not None else None,
             "html_path": html_path if has_html else None, "job_url": f"/tracking-3d/jobs/{job.id}",
             "report_url": f"/tracking-3d/jobs/{job.id}/files/rapport_tactique.html" if has_html else None}
@@ -426,7 +444,7 @@ def linked_tactics(db: Session, match: Match) -> dict | None:
 
 @router.post("/matches/{match_id}/tactique/lier")
 def tactics_link(match_id: int, request: Request, job_id: str = Form(""), offset_s: str = Form(""),
-                 db: Session = Depends(get_db)):
+                 team_a_is: str = Form(""), db: Session = Depends(get_db)):
     user, match = _owned(match_id, request, db)
     link = _tactics_link(db, match.id)
     from services.tactics_link import parse_offset
@@ -434,6 +452,8 @@ def tactics_link(match_id: int, request: Request, job_id: str = Form(""), offset
         offset = parse_offset(offset_s)
     except ValueError:
         raise HTTPException(status_code=400, detail="Décalage invalide : nombre de secondes entre -14400 et 14400.")
+    if team_a_is not in ("", "A", "B"):
+        raise HTTPException(status_code=400, detail="Correspondance d'équipes invalide.")
     if not job_id.strip():
         if link:
             db.delete(link)
@@ -448,6 +468,7 @@ def tactics_link(match_id: int, request: Request, job_id: str = Form(""), offset
     if link is None:
         link = MatchTacticsLink(match_id=match.id, owner_id=user.id, job_id=wanted)
         db.add(link)
-    link.job_id, link.offset_s, link.updated_at = wanted, offset, datetime.now(timezone.utc)
+    link.job_id, link.offset_s, link.team_a_is = wanted, offset, team_a_is or None
+    link.updated_at = datetime.now(timezone.utc)
     db.commit()
     return RedirectResponse(f"/matches/{match.id}/statistiques#tactique", status_code=303)

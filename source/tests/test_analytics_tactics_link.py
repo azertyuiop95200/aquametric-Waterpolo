@@ -47,7 +47,7 @@ def test_offset_parsing_and_alignment_never_guessed():
     for bad in ("abc", "99999", "nan"):
         with pytest.raises(ValueError):
             parse_offset(bad)
-    events = [{"t_fichier": 10.0, "t_youtube": 70.0, "type": "tir", "equipe": "Blancs", "acteur": "7",
+    events = [{"t_fichier": 10.0, "t_youtube": 70.0, "type": "tir", "equipe": "Blancs", "team": "A", "acteur": "7",
                "source": "both", "confiance": 0.8},
               {"t_fichier": 20.0, "t_youtube": None, "type": "passe", "equipe": "", "source": "tracking"}]
     # aucune information : rien n'est placé, l'instant de la tâche est écrit
@@ -74,3 +74,16 @@ def test_unified_timeline_keeps_auto_actions_as_candidates():
                                         {"second": None, "action": "passe", "team": "", "who": "", "detail": "x"}])
     assert [r["action"] for r in ut["rows"]] == ["tir", "but", "passe"]
     assert ut["rows"][0]["source"] == SOURCE_CANDIDATE and ut["counts"][SOURCE_CANDIDATE] == 2 and ut["untimed"] == 1
+
+
+def test_team_map_only_when_specified():
+    from services.tactics_link import team_map, timeline_rows, timeline_alignment
+    assert team_map(None, ("GWP", "CNM")) == {} and team_map("x", ("GWP", "CNM")) == {}
+    assert team_map("A", ("GWP", "CNM")) == {"A": "GWP", "B": "CNM"}
+    assert team_map("B", ("GWP", "CNM")) == {"A": "CNM", "B": "GWP"}
+    events = [{"t_youtube": 5.0, "type": "tir", "equipe": "Bleus", "team": "B"},
+              {"t_youtube": 6.0, "type": "passe", "equipe": "Indéterminée", "team": None}]
+    rows = timeline_rows(events, timeline_alignment(offset_s=0), team_map("B", ("GWP", "CNM")))
+    assert [r["team"] for r in rows] == ["GWP", "Indéterminée"]
+    raw = timeline_rows(events, timeline_alignment(offset_s=0))
+    assert [r["team"] for r in raw] == ["Bleus (nom Tracking 3D)", "Indéterminée"]

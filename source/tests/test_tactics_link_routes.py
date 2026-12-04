@@ -121,7 +121,7 @@ def test_linked_actions_placed_on_match_timeline_only_when_aligned(tmp_path, mon
     with SessionLocal() as db:
         owner = db.get(Match, match_id).owner_id
     monkeypatch.setattr(t3d, "UPLOAD_ROOT", tmp_path / "t3d")
-    actions = [{"second": 75.0, "event_type": "goal", "side": "left", "cap_number": "7", "segment_index": 0,
+    actions = [{"second": 75.0, "event_type": "goal", "side": "for", "cap_number": "7", "segment_index": 0,
                 "confidence": 0.9}]
 
     def make_job(url):
@@ -141,6 +141,7 @@ def test_linked_actions_placed_on_match_timeline_only_when_aligned(tmp_path, mon
     client.post(f"/matches/{match_id}/tactique/lier", data={"job_id": str(same)})
     page = client.get(f"/matches/{match_id}/analysis/result").text
     assert 'id="unifiedTimeline"' in page and "01:15" in page and "candidat à vérifier" in page
+    assert "(nom Tracking 3D)" in page  # correspondance des équipes non précisée : nom de l'analyse, signalé
     # autre vidéo, sans décalage : listée sans instant du match, jamais devinée
     client.post(f"/matches/{match_id}/tactique/lier", data={"job_id": str(other)})
     page = client.get(f"/matches/{match_id}/analysis/result").text
@@ -153,3 +154,10 @@ def test_linked_actions_placed_on_match_timeline_only_when_aligned(tmp_path, mon
     page = client.get(f"/matches/{match_id}/analysis/result").text
     assert "01:45" in page and "non aligné" not in page
     assert 'name="offset_s"' in client.get(f"/matches/{match_id}/suivi").text
+    # correspondance des équipes : invalide refusée ; précisée = noms du match, plus de « nom Tracking 3D »
+    assert client.post(f"/matches/{match_id}/tactique/lier",
+                       data={"job_id": str(other), "offset_s": "30", "team_a_is": "Z"}).status_code == 400
+    client.post(f"/matches/{match_id}/tactique/lier", data={"job_id": str(other), "offset_s": "30", "team_a_is": "B"})
+    assert "(nom Tracking 3D)" not in client.get(f"/matches/{match_id}/analysis/result").text
+    assert "(nom Tracking 3D)" not in client.get(f"/matches/{match_id}/statistiques").text
+    assert '<option value="B" selected>' in client.get(f"/matches/{match_id}/suivi").text

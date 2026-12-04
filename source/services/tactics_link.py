@@ -98,7 +98,7 @@ def actions_csv(events: list[dict]) -> str:
     return buf.getvalue()
 
 
-def actions_html(events: list[dict], *, job_url: str) -> str:
+def actions_html(events: list[dict], *, job_url: str, teams: dict | None = None) -> str:
     """Section ``#actionsAuto`` : actions détectées automatiquement (Tracking 3D et/ou Gemini) — candidates."""
     if not events:
         return ""
@@ -106,7 +106,7 @@ def actions_html(events: list[dict], *, job_url: str) -> str:
     rows = "".join(
         f"<tr><td>{_clock(e.get('t_youtube') if e.get('t_youtube') is not None else e.get('t_fichier'))}</td>"
         f"<td style=\"text-align:left\">{escape(str(e.get('type') or ''))}</td>"
-        f"<td style=\"text-align:left\">{escape(str(e.get('equipe') or 'indéterminée'))}</td>"
+        f"<td style=\"text-align:left\">{escape(_team(e, teams) or 'indéterminée')}</td>"
         f"<td>{escape(str(e.get('acteur') or e.get('bonnet_gemini') or '–'))}</td>"
         f"<td>{escape(SOURCE_LABELS.get(e.get('source'), str(e.get('source') or '')))}</td>"
         f"<td>{_confidence(e.get('confiance'))}</td></tr>"
@@ -116,7 +116,8 @@ def actions_html(events: list[dict], *, job_url: str) -> str:
     return (f'<section id="actionsAuto"><h2>Actions détectées automatiquement (candidates à vérifier)</h2>'
             f'<p class="sub">{len(events)} action(s) proposée(s) par l\'analyse Tracking 3D / Gemini rattachée : '
             f'<b>candidats à vérifier</b>, jamais comptés dans les statistiques codées ci-dessus. Instant = chronologie '
-            f'de la vidéo analysée (lien YouTube si connu). Équipes nommées comme dans l\'analyse Tracking 3D.</p>'
+            f'de la vidéo analysée (lien YouTube si connu). Équipe suivie de « nom Tracking 3D » : correspondance avec les '
+            f'équipes du match non précisée (à régler dans Suivi vidéo).</p>'
             f'<table><thead><tr><th>Instant</th><th style="text-align:left">Action</th><th style="text-align:left">Équipe</th>'
             f'<th>Joueuse / bonnet</th><th>Source</th><th>Confiance</th></tr></thead><tbody>{rows}</tbody></table>{more}'
             f'<p><a href="{escape(job_url)}#fusion">Revoir et corriger dans l\'analyse Tracking 3D</a></p></section>')
@@ -154,7 +155,25 @@ def timeline_alignment(*, offset_s=None, match_youtube_id: str = "", job_youtube
             "label": "non aligné : saisir le décalage dans Suivi vidéo › Analyse Tracking 3D"}
 
 
-def timeline_rows(events: list[dict] | None, alignment: dict) -> list[dict]:
+def team_map(team_a_is, match_names: tuple[str, str]) -> dict:
+    """Équipe 'A'/'B' de l'analyse Tracking 3D → nom d'équipe du match, seulement si la correspondance est précisée."""
+    if team_a_is not in ("A", "B"):
+        return {}
+    first, second = (match_names if team_a_is == "A" else (match_names[1], match_names[0]))
+    return {"A": str(first), "B": str(second)}
+
+
+def _team(e: dict, teams: dict | None) -> str:
+    mapped = (teams or {}).get(e.get("team"))
+    if mapped:
+        return mapped
+    name = str(e.get("equipe") or "")
+    if not name or e.get("team") not in ("A", "B"):
+        return name  # « Indéterminée » ou vide : pas un nom d'équipe
+    return f"{name} (nom Tracking 3D)"
+
+
+def timeline_rows(events: list[dict] | None, alignment: dict, teams: dict | None = None) -> list[dict]:
     """Actions détectées → lignes « auto_actions » de ``unified_timeline`` (candidates, jamais comptées).
 
     ``second`` = instant dans la vidéo du match, ou None quand l'alignement est inconnu (l'instant propre à la tâche
@@ -176,7 +195,7 @@ def timeline_rows(events: list[dict] | None, alignment: dict) -> list[dict]:
         if second is None and ref is not None:
             detail.append(f"instant dans l'analyse Tracking 3D {_clock(ref)} — {alignment.get('label', 'non aligné')}")
         rows.append({"second": second, "action": str(e.get("type") or ""),
-                     "team": str(e.get("equipe") or "") + (" (nom Tracking 3D)" if e.get("equipe") else ""),
+                     "team": _team(e, teams),
                      "who": str(e.get("acteur") or e.get("bonnet_gemini") or ""),
                      "detail": " · ".join(x for x in detail if x)})
     return rows
