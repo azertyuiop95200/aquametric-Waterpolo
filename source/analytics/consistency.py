@@ -36,6 +36,17 @@ def checks(events, pool=None, names=None):
     """Liste de messages de cohérence (vide si rien à signaler). ``events`` : lignes du match (hors tirs au but)."""
     names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
     issues = []
+    # 0 (P1-49). Périodes sans aucun événement codé : trou au milieu (fichier / feuille d'une période oublié à l'import
+    #    de plusieurs fichiers) -> totaux du match partiels. (Un codage arrêté avant P4 n'est pas signalé : codage
+    #    partiel volontaire fréquent, et la couverture des périodes est déjà affichée.)
+    played = sorted({e['periode'] for e in events if isinstance(e['periode'], int) and 1 <= e['periode'] <= REGULAR_PERIODS})
+    if played and sum(1 for e in events if e['type'] == 'tir') >= 2 * len(played):
+        # Seulement quand les tirs sont codés (≥ 2 par période codée en moyenne) : une période réelle sans aucun tir
+        # ni action est quasi impossible ; un codage clairsemé (temps morts seuls…) peut laisser une période vide.
+        holes = [p for p in range(1, played[-1]) if p not in played]
+        if holes:
+            issues.append(f"Aucun événement codé en {', '.join(f'P{p}' for p in holes)} alors que P{played[-1]} en a — "
+                          f"fichier ou feuille de cette période oublié ? Totaux du match partiels.")
     # 1. Actions d'une joueuse après sa 3e faute personnelle (exclue pour le reste du match).
     for (team, player), rec in sorted(personal_fouls(events).items()):
         third = rec['definitive']

@@ -227,3 +227,15 @@ def test_possession_ending_in_exclusion_without_exclusion_line_is_flagged():
     ok = checks(_rows('1,7:30,A,,possession,exclusion_obtenue,,,,,,\n1,7:25,B,4,exclusion,,,,,,,\n'
                       '1,7:00,B,6,exclusion,,,,,,,\n'), names=names)
     assert not any('exclusion_obtenue' in m for m in ok)
+
+
+def test_period_without_any_event_between_coded_periods_is_flagged():
+    # P1-49 : un fichier / une feuille de P3 oublié à l'import -> totaux partiels, signalé.
+    shots = ''.join(f'{p},{m}:00,{t},4,tir,arret,,,,,,\n' for p in (1, 2, 4) for m in (6, 3) for t in 'AB')
+    msgs = checks(_rows(shots))
+    assert any(m.startswith('Aucun événement codé en P3 alors que P4 en a') for m in msgs)
+    full = ''.join(f'{p},{m}:00,{t},4,tir,arret,,,,,,\n' for p in (1, 2, 3, 4) for m in (6, 3) for t in 'AB')
+    assert not any('Aucun événement codé' in m for m in checks(_rows(full)))
+    # Codage arrêté après P2 : pas de « trou », rien de signalé ici.
+    half = ''.join(f'{p},{m}:00,{t},4,tir,arret,,,,,,\n' for p in (1, 2) for m in (6, 3) for t in 'AB')
+    assert not any('Aucun événement codé' in m for m in checks(_rows(half)))

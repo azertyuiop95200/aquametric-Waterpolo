@@ -326,6 +326,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   feuilles de totaux exclues des événements), feuille annexe = « feuille ignorée — colonnes… » listée, non bloquante ;
   `match_stats_routes._split_box_scores` envoie les feuilles de totaux d'un classeur à `box_score`.
   `test_analytics_xlsx_sheets.py` (classeur écrit à la main : openpyxl absent de la CI), `test_match_stats.py`.
+- [x] **P1-49** Cohérence : période réglementaire SANS aucun événement entre deux périodes codées (ex. P1, P2, P4) —
+  fichier / feuille d'une période oublié à l'import multi-fichiers → « totaux du match partiels » signalé
+  (`consistency` 0). Seulement quand les tirs sont codés (≥ 2 par période codée) : un codage clairsemé peut laisser une
+  période vide. Choix : un codage arrêté avant P4 n'est PAS signalé (codage partiel volontaire fréquent ; l'essai
+  cassait 5 tests existants qui codent P1–P2 seulement). `test_analytics_consistency.py`.
 
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
