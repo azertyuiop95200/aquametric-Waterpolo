@@ -152,7 +152,7 @@ def test_one_click_match_queues_quarters_with_detected_colors_and_builds_report(
     res.mkdir(parents=True, exist_ok=True)
     resume = {"duree_s": 3.0, "ballon_detecte_pct": 90.0, "calibration": {"methode": "automatique"},
               "possession_equipes": {jobs[0].team_a_name: {"temps_s": 1.0}}, "joueuses": [
-                  {"equipe": jobs[0].team_a_name, "numero": 5, "temps_presence_s": 3.0, "distance_m": 4.0,
+                  {"equipe": jobs[0].team_a_name, "numero": 5, "temps_presence_s": 90.0, "distance_m": 4.0,
                    "vitesse_max_ms": 1.5, "nb_sprints_>2ms": 0, "temps_possession_s": 1.0}]}
     (res / "resume.json").write_text(json.dumps(resume), encoding="utf-8")
     (res / "evenements.csv").write_text("type;equipe\npasse;A\n", encoding="utf-8")
@@ -263,7 +263,7 @@ def test_match_report_is_downloadable_with_csv(local_web, tmp_path):
         res = tr._dir(job) / "resultats"
         res.mkdir(parents=True, exist_ok=True)
         (res / "resume.json").write_text(json.dumps({"duree_s": 3.0, "joueuses": [
-            {"equipe": job.team_a_name, "numero": 7, "temps_presence_s": 3, "distance_m": 4}]}), encoding="utf-8")
+            {"equipe": job.team_a_name, "numero": 7, "temps_presence_s": 90, "distance_m": 4}]}), encoding="utf-8")
         (res / "evenements.csv").write_text("type;equipe;t_debut_s\ntir;A;1.0\n", encoding="utf-8")
         (res / "tactique.json").write_text(json.dumps({"observations": ["Zone pressing majoritaire"],
                                                        "couverture_pct": 80}), encoding="utf-8")
@@ -304,7 +304,7 @@ def test_report_folder_next_to_videos_with_quarter_reports_and_review(local_web,
         res = tr._dir(job) / "resultats"
         res.mkdir(parents=True, exist_ok=True)
         (res / "resume.json").write_text(json.dumps({"duree_s": 3.0, "joueuses": [
-            {"equipe": job.team_a_name, "numero": 7, "temps_presence_s": 3, "distance_m": 4}]}), encoding="utf-8")
+            {"equipe": job.team_a_name, "numero": 7, "temps_presence_s": 90, "distance_m": 4}]}), encoding="utf-8")
         (res / "evenements.csv").write_text("type;equipe;t_debut_s\ntir;A;1.0\n", encoding="utf-8")
         (res / "scene3d.json").write_text(json.dumps({"pool": {"length": 25, "width": 20}, "fps": 5, "frames": []}),
                                           encoding="utf-8")
