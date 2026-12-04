@@ -296,6 +296,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   20 s précédentes, quand cette équipe a des exclusions codées → situation ou exclusion à vérifier (`consistency` 4b3,
   `test_analytics_consistency.py`).
 
+- [x] **P1-43** Cohérence : entrée d'une joueuse déjà en jeu (sortie non codée ou entrée en double) — `playing_time`
+  repart alors de la 2e entrée et perd la période jouée avant, sans le dire → signalé (`consistency` 4h,
+  `test_analytics_consistency.py`). Calcul inchangé (aucune sortie devinée).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :

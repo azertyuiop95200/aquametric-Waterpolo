@@ -205,3 +205,13 @@ def test_shorthanded_shot_without_own_exclusion_is_flagged():
     # Sans aucune exclusion codée pour A : pas de signalement (non mesurable).
     rows = _rows('1,5:00,A,4,tir,but,inferiorite,,,,,\n')
     assert not any('en infériorité' in m for m in checks(rows))
+
+
+def test_entry_of_player_already_on_water_is_flagged():
+    # P1-43 : deux entrées sans sortie entre elles -> temps de jeu faussé, signalé (jamais corrigé d'office).
+    msgs = checks(_rows('1,8:00,A,5,entree,,,,,,,\n1,6:00,A,5,entree,,,,,,,\n1,5:00,A,5,sortie,,,,,,,\n'),
+                  names={'A': 'Nice', 'B': 'Lille'})
+    assert any("Nice : 1 entrée(s) d'une joueuse déjà en jeu" in m and 'P1 06:00' in m and '#5' in m for m in msgs)
+    ok = checks(_rows('1,8:00,A,5,entree,,,,,,,\n1,6:00,A,5,sortie,,,,,,,\n1,5:00,A,5,entree,,,,,,,\n'),
+                names={'A': 'Nice', 'B': 'Lille'})
+    assert not any('déjà en jeu' in m for m in ok)

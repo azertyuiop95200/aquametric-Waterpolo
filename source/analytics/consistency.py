@@ -153,11 +153,13 @@ def checks(events, pool=None, names=None):
                           f"numéro à vérifier.")
     # 4h. Entrées / sorties : plus de 7 joueuses en jeu (6 + gardienne) ou sortie sans entrée -> temps de jeu et +/- faux.
     for team in ('A', 'B'):
-        on, crowded, orphan = set(), None, []
+        on, crowded, orphan, again = set(), None, [], []
         for e in events:
             if e['equipe'] != team or not e['joueur']:
                 continue
             if e['type'] == 'entree':
+                if e['joueur'] in on:
+                    again.append(e)  # P1-43 : déjà en jeu -> sortie non codée ou entrée en double
                 on.add(e['joueur'])
                 if len(on) > MAX_ON_WATER and crowded is None:
                     crowded = (e, len(on))
@@ -172,6 +174,10 @@ def checks(events, pool=None, names=None):
         if orphan:
             issues.append(f"{names[team]} : {len(orphan)} sortie(s) sans entrée préalable (1re : {_clock(orphan[0])}, "
                           f"#{orphan[0]['joueur']}) — entrée non codée ; temps de jeu de cette joueuse non compté.")
+        if again:
+            # P1-43 : le temps de jeu repart de la 2e entrée (la période déjà jouée avant n'est pas comptée) : signalé.
+            issues.append(f"{names[team]} : {len(again)} entrée(s) d'une joueuse déjà en jeu (1re : {_clock(again[0])}, "
+                          f"#{again[0]['joueur']}) — sortie non codée ou entrée en double ; temps de jeu et +/- faussés.")
     # 4h-bis (P1-36). Entrée/sortie sans bonnet : acceptée à l'import mais ignorée par le temps de jeu et le +/-.
     for team in ('A', 'B'):
         anon = [e for e in events if e['equipe'] == team and e['type'] in ('entree', 'sortie') and not e['joueur']]
