@@ -265,6 +265,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   listée ; « egalite/égalité/6c6 » = jeu placé (`SITUATION_ALIASES`, aussi dans l'import). Un codage déjà enregistré
   avec une situation inconnue affiche désormais la ligne comme rejetée (au lieu d'un compte faux).
 
+- [x] **P1-35** Issue de possession inconnue (« butt », « perdue »…) rejetée et listée au lieu d'être gardée telle quelle
+  (buts/pertes par possession faussés) ; vide = issue non codée (accepté) ; « fin_28s » = temps de possession écoulé.
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :

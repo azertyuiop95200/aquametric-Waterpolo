@@ -36,6 +36,7 @@ PERIOD_S = 480  # 4 x 8 min (seniors World Aquatics) ; jeunes 4 x 7 / 4 x 6 : du
 TYPES = {'possession', 'tir', 'passe', 'duel', 'relance', 'faute', 'exclusion', 'penalty_concede', 'perte',
          'interception', 'contre', 'sprint', 'temps_mort', 'entree', 'sortie'}
 BINARY_ISSUES = {'passe': {'reussie', 'ratee'}, 'duel': {'gagne', 'perdu'}, 'relance': {'reussie', 'ratee'}}
+POSSESSION_ISSUES = {'but', 'tir_rate', 'perte', 'exclusion_obtenue', 'penalty_obtenu', 'fin_30s', 'fin_periode'}
 SHOT_ISSUES = {'but', 'arret', 'hors_cadre', 'contre', 'poteau'}
 SITUATIONS = ['jeu_place', 'superiorite', 'inferiorite', 'contre_attaque', 'penalty', 'centre', 'coup_franc']
 SHOOTOUT = 'tirs_au_but'
@@ -113,6 +114,13 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
                 raise ValueError(f"issue de tir inconnue '{e['issue']}'")
             if e['type'] in BINARY_ISSUES and e['issue'] not in BINARY_ISSUES[e['type']]:
                 raise ValueError(f"issue de {e['type']} : {' ou '.join(sorted(BINARY_ISSUES[e['type']]))}")
+            if e['type'] == 'possession':
+                e['issue'] = {'fin_28s': 'fin_30s'}.get(e['issue'], e['issue'])
+                if e['issue'] and e['issue'] not in POSSESSION_ISSUES:
+                    # Issue inconnue (faute de frappe) : avant gardée telle quelle -> possession comptée sans issue
+                    # reconnue (buts/pertes par possession faussés) sans le dire (P1-35). Vide = issue non codée.
+                    raise ValueError(f"issue de possession inconnue '{e['issue']}' "
+                                     f"(attendu : {', '.join(sorted(POSSESSION_ISSUES))} ou vide)")
             if e['type'] == 'sprint' and e['issue'] not in ('', 'gagne'):
                 # Une ligne sprint = le sprint GAGNÉ par l'équipe codée (compté tel quel dans « sprints gagnés ») :
                 # un sprint « perdu » compté comme gagné fausserait les deux équipes ; il n'est jamais inversé d'office.
