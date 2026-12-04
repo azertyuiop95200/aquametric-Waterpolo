@@ -488,6 +488,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-47** Import : chrono « 7'30 », « 7'30'' », « 6 min 15 », « 5m02s » traduit en m:ss (`app_bridge._clock_label`).
   Justesse : « 7.30 » / « 7,30 » était lu 7,3 secondes restantes SANS le dire → ligne rejetée et listée (« ambigu,
   écrire m:ss »). `test_analytics_import_headers.py`.
+- [x] **P2-48** Import : fichiers séparés par tabulations (copier-coller de tableur, `.tsv`) et Excel « Texte Unicode »
+  (UTF-16) lus — avant : une seule colonne, refus « colonnes obligatoires absentes ». `app_bridge.sniff_delimiter`
+  (`;` `,` tabulation, égalité = `,` comme avant) partagé avec `box_score` ; `_decode` reconnaît UTF-16 (BOM ou NUL
+  alternés) ; champs `accept` + import client de la page de codage. `test_analytics_import_encodings.py`.
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de

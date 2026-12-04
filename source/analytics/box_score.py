@@ -9,6 +9,8 @@ import csv
 import io
 from html import escape as E
 
+from analytics.app_bridge import sniff_delimiter
+
 # Colonnes reconnues (clé normalisée -> statistique). Valeurs : entiers ≥ 0.
 STATS = ['buts', 'tirs', 'passes_dec', 'exclusions', 'excl_provoquees', 'penalties_concedes', 'penalties_obtenus',
          'arrets', 'interceptions', 'contres', 'pertes', 'sprints', 'minutes']
@@ -51,7 +53,7 @@ def _column(name):
 def is_box_score(text):
     """Vrai si l'en-tête décrit une feuille de totaux (buts par joueuse) et non un journal d'événements."""
     head = (text or '').lstrip('﻿').split('\n', 1)[0]
-    delimiter = ';' if head.count(';') > head.count(',') else ','
+    delimiter = sniff_delimiter(head)
     cols = {_column(c) for c in next(csv.reader([head], delimiter=delimiter), [])}
     return 'buts' in cols and 'joueur' in cols and not ({'periode', 'chrono', 'type'} & cols)
 
@@ -67,7 +69,7 @@ def parse_files(files, aliases=None):
         label = str(name or 'fichier')[:80]
         text = (text or '').lstrip('﻿')
         head = text.split('\n', 1)[0]
-        delimiter = ';' if head.count(';') > head.count(',') else ','
+        delimiter = sniff_delimiter(head)
         reader = csv.reader(io.StringIO(text), delimiter=delimiter)
         header = [_column(c) for c in next(reader, [])]
         if 'equipe' not in header:

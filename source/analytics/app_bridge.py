@@ -136,9 +136,39 @@ MAX_IMPORT_FILES = 12
 MAX_IMPORT_BYTES = 2_000_000
 
 
+def sniff_delimiter(text):
+    """Séparateur d'un fichier tabulaire lu sur sa première ligne : ';', ',' ou tabulation (P2-48).
+
+    Excel « Texte Unicode (*.txt) » et le copier-coller d'un tableur produisent des tabulations ; avant,
+    le fichier était lu comme une seule colonne et refusé (« colonnes obligatoires absentes »).
+    Égalité = ',' (comportement historique).
+    """
+    head = (text or '').lstrip('\ufeff').split('\n', 1)[0]
+    counts = {',': head.count(','), ';': head.count(';'), '\t': head.count('\t')}
+    best = max(counts.values())
+    if not best:
+        return ','
+    for sep in (',', ';', '\t'):
+        if counts[sep] == best:
+            return sep
+    return ','
+
+
 def _decode(raw):
     if isinstance(raw, str):
         return raw
+    # Excel « Texte Unicode » = UTF-16 (avec BOM). Sans ce cas, cp1252 « réussissait » et donnait un texte
+    # truffé de caractères nuls, refusé sans explication utile (P2-48).
+    if raw[:2] in (b'\xff\xfe', b'\xfe\xff'):
+        try:
+            return raw.decode('utf-16')
+        except UnicodeDecodeError:
+            pass
+    elif len(raw) >= 4 and raw[1:2] == b'\x00' and raw[3:4] == b'\x00' and raw[0:1] != b'\x00':
+        try:
+            return raw.decode('utf-16-le')
+        except UnicodeDecodeError:
+            pass
     for enc in ('utf-8-sig', 'cp1252', 'latin-1'):
         try:
             return raw.decode(enc)
@@ -322,9 +352,7 @@ def _file_rows(text, aliases=None):
     ``aliases`` (voir ``team_aliases``) traduit une colonne equipe contenant le nom exact d'une équipe.
     """
     text = text.lstrip('﻿')
-    head = text.split('\n', 1)[0]
-    delimiter = ';' if head.count(';') > head.count(',') else ','
-    reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
+    reader = csv.DictReader(io.StringIO(text), delimiter=sniff_delimiter(text))
     header = _header_map(reader.fieldnames or [])
     fields = set(header.values())
     missing = [c for c in ('periode', 'chrono', 'equipe', 'type') if c not in fields]
