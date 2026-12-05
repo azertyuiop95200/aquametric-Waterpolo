@@ -316,6 +316,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   pas de 0,2 s, alors que la page Suivi échantillonne à 0,5 s : une seule image manquée (écart 1,0 s) coupait la piste →
   pistes fragmentées, distances d'équipe (pistes ≥ 10 s) sous-estimées. Tolérance = max(0,6 s ; 2 pas), pas passé par
   `run` ou déduit du plus petit écart. `test_link_tracks_tolerates_one_missed_image_at_half_second_step`.
+- [x] **P1-107** (passage 40) Suivi vidéo : image clé de calibration illisible (instant hors vidéo / partie) = erreur OpenCV
+  qui faisait échouer TOUT le suivi multi-fichiers (`_run_parts` n'attrape que `ValueError`). `pipeline.run` lève
+  maintenant une `ValueError` explicite → partie « non mesurée » avec sa raison. `test_unreadable_calibration_image_is_a_value_error`.
 
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.

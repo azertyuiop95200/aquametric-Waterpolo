@@ -116,3 +116,13 @@ def test_merge_segment_results_never_links_tracks_across_parts_and_lists_failure
     assert q["calibration_par_partie"].index("Partie 1") < q["calibration_par_partie"].index("Partie 2")
     with pytest.raises(ValueError):
         merge_segment_results([], [fail])
+
+
+def test_unreadable_calibration_image_is_a_value_error(tmp_path):
+    """P1-107 : image clé au-delà de la vidéo = ValueError explicite (partie « non mesurée »), pas une erreur OpenCV."""
+    video = tmp_path / "bassin.avi"
+    sv.render(video, duration_s=2.0, fps=10)
+    cal = sv.calibration()
+    cal["image_cle_s"] = 60.0
+    with pytest.raises(ValueError, match="Image de calibration illisible"):
+        run(str(video), cal, step_s=0.5)

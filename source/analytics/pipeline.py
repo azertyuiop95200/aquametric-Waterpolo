@@ -40,12 +40,15 @@ def run(video_path, calibration, *, step_s=0.2, start_s=0, end_s=None, progress=
     dur = cap.get(cv2.CAP_PROP_FRAME_COUNT) / (cap.get(cv2.CAP_PROP_FPS) or 25)
     end_s = min(end_s or dur, dur)
     key = read_at(cap, cal['image_cle_s'])
+    if key is None:  # ValueError : une partie multi-fichiers devient « non mesurée » avec sa raison (P1-107)
+        cap.release()
+        raise ValueError(f"Image de calibration illisible à {float(cal['image_cle_s']):.1f} s de la vidéo.")
     cam = CameraMotion(key, H_key)
     # Tête au-dessus de l'eau (P0-10 e) : correction seulement si la calibration la demande et que la caméra
     # est retrouvable de façon vraisemblable ; sinon la raison est écrite dans la qualité.
     head_h = float(cal.get('hauteur_tete_m') or 0.0)
     camera, head_note = None, None
-    if head_h > 0 and key is not None:
+    if head_h > 0:
         camera, why = head_height.camera_from_homography(H_key, (key.shape[1], key.shape[0]),
                                                          (pool.length / 2.0, pool.width / 2.0))
         head_note = head_height.describe(camera, why, head_h)
