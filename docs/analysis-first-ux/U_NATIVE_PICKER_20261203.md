@@ -1,0 +1,9 @@
+# U — 2026-12-03
+Base auto-calib-local f4977e70dd1d326872447d696f24fad61f85a723 (descendant PR108, PR113 merged). PR106 still open; launcher on base uses browser, not pywebview. Avoid editing launcher concurrently. Adapter source/local_native_picker.py, test source/tests/test_local_native_picker.py, test commit 0a1fd7b4dc2e91b4d957e325999bb3197640cfa4. Portable mock tests executed locally: python -m unittest -v, 3 passed in 0.001s. Output contract list of confirmed paths, cancellation empty. No native OS dialog executed. Consumer I: wire adapter into trusted local window bridge after PR106, submit once on confirmed selection, keep fallback; drag/drop and partial retry remain open. No real Q1, no milestone credit. No merge/deploy.
+
+## Follow-up — duplicate selection
+Synthetic portable unittest reproduced duplicate Q2 in [Q2,Q1,Q2] (AssertionError, 1 failure); after stable deduplication, 1/1 passed. Source commit fadd52b86e3b4be4723927eb4d9cf8abce68f19d; regression commit 2fb4d20fccc0f298711d728777c55c21d5394396. Output key: ordered unique confirmed paths (lexical equality only). Consumer I: use this contract for native bridge; no OS dialog or real import validated. PR120 remains draft; no launcher edits.
+
+
+## 2026-12-05 — native drop contract
+Source a4ae913610dc3d8e50971f4eeac19a7b831c23a5; regression fa548572c1ef98d60f26e79c4180f014705ed3b6. Portable local copy: python -m unittest -v, 3/3 passed (synthetic Linux paths). Output: ordered unique absolute paths; missing native path raises actionable error. Consumer I: wire only trusted local DOM drop events, after PR106; no launcher changes. Real Windows/macOS drop, automatic submission, partial retry and Q1 not validated. No milestone credit.
