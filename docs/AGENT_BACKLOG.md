@@ -1154,6 +1154,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (journal d'événements ET feuille de totaux). Sans ce champ, la ligne est rejetée avec l'explication (`venue_hint`), jamais
   devinée ; un nom d'équipe exact et les lettres A/B gardent la priorité ; valeur de champ inconnue = 400.
   `tests/test_analytics_import_venue.py`, `test_import_home_away_column_needs_and_uses_our_venue`.
+- [x] **P2-91** (passage 54) Faute OBTENUE codée comme type (« Penalty obtenu / provoqué », « Exclusion obtenue / provoquée /
+  subie », « Exclusion drawn », « Penalty earned »…) : `app_bridge.EARNED_TYPES` → faute (exclusion / penalty_concede) de
+  l'AUTRE équipe, joueuse de la ligne en joueur2 (« provoquée par »), fautive inconnue (joueur vide). Réécrit seulement si
+  équipe A/B (après alias), joueur2 et issue vides ; sinon ligne rejetée et listée. `tests/test_analytics_import_earned_fouls.py`.
+- [x] **P2-92** (passage 54) « Brutality » / « Brutalité » (règle World Aquatics : exclusion pour le reste du match + penalty)
+  = deux événements de la même équipe au même instant : exclusion et penalty concédé, note « brutalité » ; avec une issue =
+  rejet listé. `app_bridge.BRUTALITY_TYPES`, `tests/test_analytics_import_brutality.py`.
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection

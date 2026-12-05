@@ -279,6 +279,20 @@ COMPOSITE_TYPES = {
     'counter_attack_goal': ('tir', 'but', 'contre_attaque'), 'counterattack_goal': ('tir', 'but', 'contre_attaque'),
     'but_en_contre_attaque': ('tir', 'but', 'contre_attaque'),
 }
+# P2-91 : faute OBTENUE codée comme type (« Penalty obtenu », « Exclusion drawn ») = faute de l'AUTRE équipe, provoquée
+# par la joueuse de la ligne (joueur2) ; la fautive reste inconnue (joueur vide). Seulement si l'équipe est A/B et que
+# joueur2 / issue sont vides (sinon rien n'est réécrit : ligne rejetée et listée).
+EARNED_TYPES = {
+    'exclusion_obtenue': 'exclusion', 'exclusion_provoquee': 'exclusion', 'exclusion_drawn': 'exclusion',
+    'exclusion_earned': 'exclusion', 'earned_exclusion': 'exclusion', 'drawn_exclusion': 'exclusion',
+    'kick_out_drawn': 'exclusion', 'ejection_drawn': 'exclusion', 'exclusion_subie': 'exclusion',
+    'penalty_obtenu': 'penalty_concede', 'penalty_provoque': 'penalty_concede', 'penalty_drawn': 'penalty_concede',
+    'penalty_earned': 'penalty_concede', 'earned_penalty': 'penalty_concede', 'drawn_penalty': 'penalty_concede',
+    'penalty_foul_drawn': 'penalty_concede', 'penalty_subi': 'penalty_concede',
+}
+# P2-92 : brutalité (règles World Aquatics : exclusion pour le reste du match + penalty pour l'adversaire) = DEUX
+# événements de la même équipe au même instant : exclusion et penalty concédé, chacun noté « brutalité ».
+BRUTALITY_TYPES = {'brutality', 'brutalite', 'brutal', 'exclusion_brutalite', 'brutality_foul'}
 ISSUE_SYNONYMS = {
     'goal': 'but', 'buts': 'but', 'saved': 'arret', 'save': 'arret', 'arrete': 'arret', 'missed': 'hors_cadre',
     'miss': 'hors_cadre', 'out': 'hors_cadre', 'blocked': 'contre', 'post': 'poteau',
@@ -599,6 +613,16 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['type'], clean['issue'] = 'tir', 'but'  # « but » codé comme type = tir réussi
         if aliases and clean['equipe'].upper() not in ('A', 'B'):
             clean['equipe'] = aliases.get(_norm_name(clean['equipe']), clean['equipe'])
+        if (clean['type'] in EARNED_TYPES and clean['equipe'].upper() in ('A', 'B') and not clean['joueur2']
+                and not clean['issue']):
+            clean['type'] = EARNED_TYPES[clean['type']]
+            clean['equipe'] = 'B' if clean['equipe'].upper() == 'A' else 'A'
+            clean['joueur'], clean['joueur2'] = '', clean['joueur']
+        if clean['type'] in BRUTALITY_TYPES and not clean['issue']:
+            note = ('brutalité' + (' — ' + clean['note'] if clean['note'] else ''))[:200]
+            clean['type'], clean['note'] = 'exclusion', note
+            out.append((n, clean))
+            clean = dict(clean, type='penalty_concede')
         out.append((n, clean))
     return out
 
