@@ -323,3 +323,17 @@ def test_goals_by_situation_compared_with_coding_only_when_situations_are_coded(
     msgs = box_score.compare_with_coding(rows, coded, names)
     assert not any('en supériorité' in m for m in msgs)
     assert 'Nice : 1 but(s) en penalty sur la feuille importée, 0 dans le codage.' in msgs
+
+
+def test_shots_by_situation_compared_only_when_missed_shots_are_coded():
+    # P2-112 : tirs en supériorité comparés seulement si le codage contient des tirs non marqués.
+    rows, errors = box_score.parse_files([('f.csv', 'equipe,joueur,buts,tirs,buts_sup,tirs_sup\nA,5,1,3,1,3\n')])
+    assert not errors, errors
+    header = 'periode,chrono,equipe,joueur,type,issue,situation\n'
+    coded, _ = ev.load_events(header + '1,7:00,A,5,tir,but,superiorite\n')
+    assert not any('tir(s) en supériorité' in m for m in box_score.compare_with_coding(rows, coded))
+    coded, _ = ev.load_events(header + '1,7:00,A,5,tir,but,superiorite\n1,6:00,A,5,tir,arret,superiorite\n'
+                              '1,5:00,A,5,tir,arret,jeu_place\n')
+    msgs = box_score.compare_with_coding(rows, coded, {'A': 'Nice', 'B': 'Lille'})
+    assert 'Nice : 3 tir(s) en supériorité sur la feuille importée, 2 dans le codage.' in msgs
+    assert not any('but(s) en supériorité' in m for m in msgs)

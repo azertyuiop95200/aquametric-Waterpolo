@@ -873,7 +873,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   un « X » isolé reste non lu. Situation > total de la joueuse ou buts > tirs = ligne refusée et expliquée. A / C / D / 6m
   non lues (aucune statistique correspondante). Piste : comparer les buts en supériorité de la feuille au codage.
 - [x] **P2-112** (passage 60) Buts par situation (supériorité, penalty, contre-attaque) de la feuille de totaux comparés au
-  codage au total d'équipe (`box_score.compare_with_coding`, bloc « Écarts avec le codage »). Seulement si le codage saisit
+  codage au total d'équipe, ainsi que les tirs par situation quand le codage contient des tirs non marqués
+  (`box_score.compare_with_coding`, bloc « Écarts avec le codage »). Seulement si le codage saisit
   des situations pour l'équipe (au moins une action hors « jeu placé ») ; case vide = non lue : feuille < codage signalé
   seulement si la colonne est renseignée pour toutes les joueuses. `test_goals_by_situation_compared_with_coding_only_when_situations_are_coded`.
 

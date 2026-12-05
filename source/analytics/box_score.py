@@ -574,17 +574,23 @@ def compare_with_coding(rows, events, names=None):
         mine = [r for r in rows if r['equipe'] == T]
         if not any(e['equipe'] == T and e.get('situation', 'jeu_place') != 'jeu_place' for e in events):
             continue
+        # Tirs par situation : seulement si le codage contient aussi des tirs non marqués pour l'équipe (sinon il ne
+        # code que les buts et tout écart de tirs serait inventé).
+        shots_coded = any(e['equipe'] == T and e['type'] == 'tir' and e['issue'] != 'but' for e in events)
         for sit, coded_name in coded_sit.items():
-            key = f'buts_{sit}'
-            filled = [r for r in mine if key in r]
-            if not filled:
-                continue
-            box_total = sum(r[key] for r in filled)
-            coded_total = sum(1 for e in events if e['equipe'] == T and e['type'] == 'tir' and e['issue'] == 'but'
-                              and e.get('situation') == coded_name)
-            if box_total > coded_total or (box_total < coded_total and len(filled) == len(mine)):
-                out.append(f"{names[T]} : {box_total} but(s) en {_SITUATION_NAMES[sit]} sur la feuille importée, "
-                           f"{coded_total} dans le codage.")
+            for stat, word, goals_only in (('buts', 'but(s)', True), ('tirs', 'tir(s)', False)):
+                if not goals_only and not shots_coded:
+                    continue
+                key = f'{stat}_{sit}'
+                filled = [r for r in mine if key in r]
+                if not filled:
+                    continue
+                box_total = sum(r[key] for r in filled)
+                coded_total = sum(1 for e in events if e['equipe'] == T and e['type'] == 'tir'
+                                  and (e['issue'] == 'but' or not goals_only) and e.get('situation') == coded_name)
+                if box_total > coded_total or (box_total < coded_total and len(filled) == len(mine)):
+                    out.append(f"{names[T]} : {box_total} {word} en {_SITUATION_NAMES[sit]} sur la feuille importée, "
+                               f"{coded_total} dans le codage.")
     has_pen_col = {T: any('penalties_obtenus' in r for r in rows if r['equipe'] == T) for T in ('A', 'B')}
     for r in rows:
         c = dict(coded.get((r['equipe'], r['joueur']), dict.fromkeys(compared, 0)))
