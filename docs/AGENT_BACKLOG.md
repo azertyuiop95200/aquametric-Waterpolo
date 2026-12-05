@@ -839,6 +839,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   contrôle 0d de `consistency.checks` : « action peut-être codée deux fois… garder une seule ligne (sinon double action
   réelle) ». Idem arrêt anonyme en double dans un codage enregistré avant P1-140. Signale, ne corrige jamais.
   `test_anonymous_committed_foul_next_to_the_drawn_coding_is_flagged_not_merged`.
+- [x] **P1-145** (passage 58) Feuille de totaux : une case « - » / « – » / « DNP » (joueuse sans stat, très fréquent sur
+  les feuilles officielles) faisait REJETER toute la ligne avec un message Python brut (« could not convert string to
+  float: '-' doit être un entier ≥ 0 »). `box_score.EMPTY_CELLS` : case non renseignée (jamais lue comme 0) ; erreurs
+  lisibles (« buts « x » : doit être un entier ≥ 0 », « 3/5 » dans une colonne buts → conseil « G/Sh »).
+  `tests/test_analytics_box_score_empty_cells.py`.
 
 ### P2 — exhaustivité
 

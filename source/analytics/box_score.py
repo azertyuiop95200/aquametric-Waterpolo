@@ -38,6 +38,8 @@ SYNONYMS = {
 }
 TOTAL_LABELS = {'total', 'totaux', 'equipe', 'team', 'totals', 'team_total'}
 MAX_ROWS = 80
+# Cases sans valeur des feuilles officielles (tiret, « n'a pas joué ») : non renseignées, jamais lues comme 0.
+EMPTY_CELLS = {'', '-', '_', 'dnp', 'n/a', 'na'}
 
 
 def _norm(value):
@@ -319,15 +321,24 @@ def parse_files(files, aliases=None):
                 raw['buts'], raw['tirs'] = m.group(1), m.group(2)
             try:
                 for stat in STATS:
-                    if raw.get(stat, '') != '':
-                        value = (_playing_minutes(raw[stat]) if stat == 'minutes' and ':' in raw[stat]
-                                 else float(raw[stat].replace(',', '.')))
-                        if value < 0 or (stat != 'minutes' and value != int(value)):
-                            raise ValueError(stat)
-                        row[stat] = value if stat == 'minutes' else int(value)
+                    cell = raw.get(stat, '').strip()
+                    if _norm(cell) in EMPTY_CELLS:
+                        continue  # « - », « DNP » : case non renseignée (jamais lue comme 0)
+                    try:
+                        value = (_playing_minutes(cell) if stat == 'minutes' and ':' in cell
+                                 else float(cell.replace(',', '.')))
+                    except ValueError:
+                        raise ValueError(stat, cell) from None
+                    if value < 0 or (stat != 'minutes' and value != int(value)):
+                        raise ValueError(stat, cell)
+                    row[stat] = value if stat == 'minutes' else int(value)
             except ValueError as exc:
-                errors.append(f'{label}, ligne {n} : {exc} doit être un entier ≥ 0'
-                              + (' (minutes : nombre ou min:s, ex. 24:35).' if str(exc) == 'minutes' else '.'))
+                stat, cell = exc.args[0], exc.args[1] if len(exc.args) > 1 else ''
+                hint = (' (ou min:s, ex. 24:35)' if stat == 'minutes'
+                        else ' (buts et tirs dans la même case : nommer la colonne « G/Sh » ou « buts/tirs »)'
+                        if stat in ('buts', 'tirs') and '/' in cell else '')
+                errors.append(f"{label}, ligne {n} : {LABELS.get(stat, stat).lower()} « {cell[:20]} » : doit être un "
+                              f"{'nombre' if stat == 'minutes' else 'entier'} ≥ 0{hint}.")
                 continue
             if 'tirs' in row and row.get('buts', 0) > row['tirs']:
                 errors.append(f"{label}, ligne {n} : {row['buts']} buts pour {row['tirs']} tirs (buts ≤ tirs).")
