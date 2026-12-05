@@ -375,6 +375,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (« Q4 45.3 7 6 » = 3-7) → fausses variations de score / candidats de but. Chrono à dixièmes reconnu (partie entière à 2
   chiffres pour ne pas confondre avec un score « 7.6 ») et retiré des scores. Limite connue : le chrono des 30 s (possession)
   affiché dans le même rectangle reste ambigu selon la mise en page. `tests/test_scoreboard_tenths_clock.py`.
+- [x] **P1-119** (passage 44) Médias de preuve : `build_exact_evidence_pack` produisait clips/images/signets titrés
+  « événement confirmé » pour TOUT `match.events` (porte `verified_events` ajoutée ; les candidats gardent leur boucle
+  « Candidat · ») ; `POST /matches/{id}/evidence/auto` (main.py) titre « Candidat à vérifier — … » un événement non
+  confirmé. `test_exact_evidence_pack_never_titles_a_candidate_event_as_confirmed`,
+  `test_auto_study_pack_labels_unconfirmed_events_as_candidates`.
 - [x] **P1-118** (passage 43) Habitudes de marque (`services/team_scoring_patterns._side_events`, rapport + séance vidéo +
   ZIP) : comptait TOUS les événements du match, sans la porte `verified_events`. Aligné (aujourd'hui les `Event` créés
   sont CONFIRMED, mais tout import futur moins sûr serait compté). `tests/test_team_scoring_patterns_gate.py`.
@@ -733,6 +738,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   et toute insertion d'une partie oubliée) produisait une vidéo SANS SON (`concat … a=0`) → aucun sifflet détectable sur
   ces matchs. Son gardé (AAC 48 kHz stéréo) quand toutes les parties en ont, nouvel essai vidéo seule si ce réencodage
   échoue ; une partie muette = vidéo seule comme avant. `tests/test_video_parts_audio.py`.
+- [x] **P2-74** (passage 44) Tableaux joueuses : `video_session_routes._player_rows` lisait `row["statboard"]` alors que
+  `player_deep_metrics` renvoie un dict plat (filtre/tri sur « ballons touchés » sans effet) et ajoutait une ligne vide
+  pour une joueuse n'ayant que des candidats ; idem workspace détaillé. Attribution « X sur Y » (workspace, API
+  `/api/v122/matches/{id}/player-metrics`) calculée sur les événements confirmés (+ `unconfirmed_excluded`).
+  `tests/test_player_rows_candidates_only.py`.
 - [x] **P2-73** (passage 43) Multi-fichiers : le réencodage ramenait TOUT en 1280×720 (perte de définition pour le suivi
   1080p de P0-10, les numéros de bonnet et le ballon). Cadre commun 1920×1080 dès qu'une partie a ≥ 1000 lignes, sinon
   1280×720 comme avant ; 25 i/s inchangé. `test_full_hd_parts_are_not_downscaled_to_720p`.
