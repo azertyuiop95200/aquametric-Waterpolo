@@ -867,6 +867,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Message dédié : PDF non lus (tableaux sur deux lignes d'en-tête, blocs par équipe : relecture non fiable), marche à
   suivre (copier le tableau dans un tableur → .xlsx/CSV, ou demander l'Excel). Lecture PDF non tentée sans vrai PDF de
   test (pypdf/pdfplumber absents de requirements.txt). `test_import_accepts_tsv_extension`.
+- [x] **P2-111** (passage 59) Feuille World Aquatics : colonnes buts/tirs par situation lues — X = supériorité, PS = penalty,
+  CA = contre-attaque → `buts_sup/tirs_sup`, `buts_pen/tirs_pen`, `buts_ca/tirs_ca` (nouvelles colonnes de la feuille
+  importée, tableau du rapport, stockage). Seulement en contexte World Aquatics (≥ 2 types d'exclusion, ou X + PS + CA) :
+  un « X » isolé reste non lu. Situation > total de la joueuse ou buts > tirs = ligne refusée et expliquée. A / C / D / 6m
+  non lues (aucune statistique correspondante). Piste : comparer les buts en supériorité de la feuille au codage.
 
 ### P2 — exhaustivité
 
@@ -2204,5 +2209,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   commit P1-146) avant chaque avance rapide de main.
 - Lacunes : « TF » (turnover fouls) et « EX » des feuilles World Aquatics non traduits (sens à confirmer par
   l'utilisateur : TF = une partie des pertes ; EX = exclusions commises ?) ; case composée « 2/5 (1) » refusée.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-05 ~22:40–23:30 UTC (passage 59)
+- Audit : feuilles de totaux au format World Aquatics — légende officielle vérifiée (waterpolo.sportresult.com, MUSA.pdf
+  WCH2023) pour trancher la lacune « EX / TF » du passage 58 : EX = exclusion définitive S/N (pas un total), bloc
+  « Personal Fouls » = types d'exclusion commises + P = faute de penalty, SP = « gagnés/disputés ».
+- Faits : P1-147 (SP « 2/3 » rejetait toute la ligne de la joueuse), P2-109 (types d'exclusion additionnés, P = penalty
+  concédé, EX/RB expliqués dans les colonnes non lues), P2-110 (PDF refusé avec la marche à suivre), P2-111 (buts/tirs en
+  supériorité, penalty, contre-attaque lus).
+- Tests : 401 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p1-147` avant chaque avance rapide de main.
+- Lacunes : lecture directe des PDF officiels non tentée (pas de PDF de test, dépendance à ajouter) ; « TF » absent de la
+  légende officielle (non traduit) ; buts en supériorité de la feuille non comparés au codage.
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.

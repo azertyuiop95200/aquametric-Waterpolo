@@ -46,3 +46,32 @@ def test_explicit_exclusion_column_wins_and_lone_p_column_is_not_guessed():
 def test_invalid_exclusion_type_cell_is_reported():
     rows, errors = box_score.parse_files([("A.csv", "Cap,G,CP,FP\n3,1,x,1\n")])
     assert rows == [] and "type d'exclusion « x »" in errors[0]
+
+
+SIT = ("USA\n"
+       "No.,Name,Goals/Shots,A,C,D,X,6m,PS,CA,TO,CP,FP\n"
+       "4,Bea,3/6,1/2,,,1/2,,1/1,0/1,1,1,\n"
+       "5,Eva,1/2,,,,2/2,,,,,,\n"
+       "6,Ida,0/1,,,,,,,,,,\n")
+
+
+def test_world_aquatics_situation_columns_p2_111():
+    ignored = []
+    rows, errors = box_score.parse_files([("usa.csv", SIT)], aliases={'usa': 'A'}, ignored=ignored)
+    by = {r['joueur']: r for r in rows}
+    assert by['4']['buts_sup'] == 1 and by['4']['tirs_sup'] == 2 and by['4']['buts_pen'] == 1
+    assert by['4']['tirs_pen'] == 1 and by['4']['buts_ca'] == 0 and by['4']['tirs_ca'] == 1
+    assert 'buts_sup' not in by['6']                                   # case vide : non fournie, pas 0
+    assert '5' not in by and len(errors) == 1 and 'supériorité' in errors[0]   # 2 buts en sup. pour 1 au total
+    assert '« X »' not in ignored[0] and '« A »' in ignored[0] and '« 6m »' in ignored[0]
+    # Aller-retour du stockage (to_csv / from_csv) et totaux d'équipe.
+    again = box_score.from_csv(box_score.to_csv(rows))
+    assert again == rows
+    assert box_score.team_totals(rows)['A']['buts_sup'] == 1
+    assert 'Buts sup.' in box_score.render_html(rows, {'A': 'USA', 'B': 'X'})
+
+
+def test_lone_x_column_outside_world_aquatics_sheet_is_not_read():
+    ignored = []
+    rows, errors = box_score.parse_files([("A.csv", "Cap,G,X\n3,1,1/1\n")], ignored=ignored)
+    assert not errors and 'buts_sup' not in rows[0] and '« X »' in ignored[0]

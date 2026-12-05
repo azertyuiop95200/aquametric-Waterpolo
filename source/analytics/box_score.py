@@ -13,9 +13,10 @@ from html import escape as E
 from analytics.app_bridge import sniff_delimiter
 
 # Colonnes reconnues (clé normalisée -> statistique). Valeurs : entiers ≥ 0.
-STATS = ['buts', 'tirs', 'passes_dec', 'exclusions', 'excl_provoquees', 'penalties_concedes', 'penalties_obtenus',
+STATS = ['buts', 'tirs', 'buts_sup', 'tirs_sup', 'buts_pen', 'tirs_pen', 'buts_ca', 'tirs_ca', 'passes_dec', 'exclusions', 'excl_provoquees', 'penalties_concedes', 'penalties_obtenus',
          'arrets', 'interceptions', 'contres', 'pertes', 'sprints', 'minutes']
-LABELS = {'buts': 'Buts', 'tirs': 'Tirs', 'passes_dec': 'Passes déc.', 'exclusions': 'Excl. com.',
+LABELS = {'buts': 'Buts', 'tirs': 'Tirs', 'buts_sup': 'Buts sup.', 'tirs_sup': 'Tirs sup.', 'buts_pen': 'Buts pen.',
+          'tirs_pen': 'Tirs pen.', 'buts_ca': 'Buts c-a.', 'tirs_ca': 'Tirs c-a.', 'passes_dec': 'Passes déc.', 'exclusions': 'Excl. com.',
           'excl_provoquees': 'Excl. prov.', 'penalties_concedes': 'Pen. concédés', 'penalties_obtenus': 'Pen. obtenus',
           'arrets': 'Arrêts', 'interceptions': 'Interc.', 'contres': 'Contres', 'pertes': 'Pertes',
           'sprints': 'Sprints', 'minutes': 'Min'}
@@ -62,6 +63,12 @@ _GOALS_SHOTS_CELL = re.compile(r'^(\d{1,3})\s*(?:[/\-]|of|sur)\s*(\d{1,3})$', re
 # total des exclusions. « SP » = sprints « gagnés/disputés » (P2-109, P1-147).
 _WA_EXCLUSION_TYPES = ('cp', 'fp', 'ds', 'm6', 'cs', 'de')
 _WA_EXCLUSION_PREFIX = '_excl_'
+# Colonnes « buts/tirs » par situation de la même feuille : X = supériorité numérique, PS = penalty, CA = contre-attaque
+# (P2-111). A / C / D / 6m (tir d'action, de centre, en débordement, coup franc direct à 6 m) restent non lues : aucune
+# statistique de l'application ne leur correspond.
+_WA_SITUATIONS = {'x': 'sup', 'ps': 'pen', 'ca': 'ca'}
+_WA_SITUATION_PREFIX = '_sit_'
+_SITUATION_NAMES = {'sup': 'supériorité', 'pen': 'penalty', 'ca': 'contre-attaque'}
 _UNREAD_HINTS = {'ex': 'exclusion définitive S/N, pas le total des exclusions', 'rb': 'rebonds'}
 
 
@@ -70,11 +77,13 @@ def _wa_fouls(raw_cols, header):
     « exclusions » (seulement sans colonne d'exclusions explicite), « P » -> penalties concédés. Reconnu seulement
     avec au moins deux colonnes de type d'exclusion (sinon « P » ou « CS » peuvent signifier autre chose)."""
     keys = [_norm(c) for c in raw_cols]
-    if sum(k in _WA_EXCLUSION_TYPES for k in keys) < 2:
+    if sum(k in _WA_EXCLUSION_TYPES for k in keys) < 2 and not {'x', 'ps', 'ca'} <= set(keys):
         return header
     header = list(header)
     for i, k in enumerate(keys):
-        if k in _WA_EXCLUSION_TYPES and 'exclusions' not in header:
+        if k in _WA_SITUATIONS and header[i] == k and f'buts_{_WA_SITUATIONS[k]}' not in header:
+            header[i] = _WA_SITUATION_PREFIX + _WA_SITUATIONS[k]
+        elif k in _WA_EXCLUSION_TYPES and 'exclusions' not in header:
             header[i] = _WA_EXCLUSION_PREFIX + k
         elif k == 'p' and 'penalties_concedes' not in header:
             header[i] = 'penalties_concedes'
@@ -286,7 +295,8 @@ def parse_files(files, aliases=None, ignored=None):
             known = set(STATS) | {'equipe', 'joueur', 'nom', GOALS_SHOTS}
             unread = [str(c).strip()[:40] + (f" ({_UNREAD_HINTS[_norm(c)]})" if _norm(c) in _UNREAD_HINTS else '')
                       for c, h in zip(raw_cols, header)
-                      if str(c).strip() and h not in known and not h.startswith(_WA_EXCLUSION_PREFIX)]
+                      if str(c).strip() and h not in known
+                      and not h.startswith((_WA_EXCLUSION_PREFIX, _WA_SITUATION_PREFIX))]
             if unread:
                 ignored.append(f"colonnes non lues — {label} : " + ', '.join(f'« {c} »' for c in unread[:12])
                                + (f' (+{len(unread) - 12})' if len(unread) > 12 else ''))
@@ -363,6 +373,20 @@ def parse_files(files, aliases=None, ignored=None):
                                   'disputés (écrire gagnés/disputés, ex. 2/3).')
                     continue
                 raw['sprints'] = sprint.group(1)
+            situation_error = None
+            for h in [h for h in raw if h.startswith(_WA_SITUATION_PREFIX)]:
+                if _norm(raw[h]) in EMPTY_CELLS:
+                    continue
+                m = _GOALS_SHOTS_CELL.match(raw[h])
+                if not m or int(m.group(1)) > int(m.group(2)):
+                    situation_error = raw[h]
+                    break
+                sit = h[len(_WA_SITUATION_PREFIX):]
+                raw[f'buts_{sit}'], raw[f'tirs_{sit}'] = m.group(1), m.group(2)
+            if situation_error is not None:
+                errors.append(f"{label}, ligne {n} : buts/tirs par situation « {situation_error[:20]} » illisible "
+                              '(écrire buts/tirs avec buts ≤ tirs, ex. 1/2).')
+                continue
             parts = [h for h in raw if h.startswith(_WA_EXCLUSION_PREFIX)]
             if parts:  # types d'exclusion World Aquatics -> exclusions commises (somme), cases vides non lues
                 if any(_norm(raw[h]) not in EMPTY_CELLS and not raw[h].isdigit() for h in parts):
@@ -395,6 +419,12 @@ def parse_files(files, aliases=None, ignored=None):
                 continue
             if 'tirs' in row and row.get('buts', 0) > row['tirs']:
                 errors.append(f"{label}, ligne {n} : {row['buts']} buts pour {row['tirs']} tirs (buts ≤ tirs).")
+                continue
+            over = [s for s in ('sup', 'pen', 'ca') if row.get(f'buts_{s}', 0) > row['buts'] or
+                    row.get(f'tirs_{s}', 0) > row.get('tirs', row.get(f'tirs_{s}', 0))] if 'buts' in row else []
+            if over:  # une situation ne peut pas dépasser le total de la joueuse
+                errors.append(f"{label}, ligne {n} : buts/tirs en {_SITUATION_NAMES[over[0]]} supérieurs "
+                              'au total de la joueuse — ligne ignorée.')
                 continue
             key = (team, row['joueur'])
             if key in seen:
