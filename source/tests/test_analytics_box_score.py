@@ -271,3 +271,30 @@ def test_impossible_playing_time_is_flagged_not_corrected():
     assert box_score.minutes_checks(rows, names, period_s=600, overtime_s=300) != msgs  # durée du match prise en compte
     assert 'id="boxMinutesCheck"' in box_score.render_html(rows, names, [], None, msgs)
     assert 'boxMinutesCheck' not in box_score.render_html(rows, names, [], None, [])
+
+
+def test_side_by_side_official_sheet_is_split_per_team():
+    """P2-86 : feuille officielle aux deux équipes côte à côte (séparées par une colonne vide ou non)."""
+    from analytics.box_score import parse_files
+    aliases = {'granville': 'A', 'nantes': 'B'}
+    sheet = ("Championnat N1;;;;;;;;\nGranville;;;;;Nantes;;;\nBonnet;Nom;Buts;Tirs;;Bonnet;Nom;Buts;Tirs\n"
+             "1;Alice;2;5;;1;Zoé;1;3\n2;Bea;0;1;;3;Yva;4;6\nTotal;;2;6;;Total;;5;9\n")
+    rows, errors = parse_files([('feuille.csv', sheet)], aliases)
+    assert not errors
+    got = {(r['equipe'], r['joueur']): (r['nom'], r['buts'], r['tirs']) for r in rows}
+    assert got == {('A', '1'): ('Alice', 2, 5), ('A', '2'): ('Bea', 0, 1),
+                   ('B', '1'): ('Zoé', 1, 3), ('B', '3'): ('Yva', 4, 6)}
+    # Sans colonne vide, tableau B plus court ; le nom du fichier (« A.csv ») ne donne pas l'équipe des deux tableaux.
+    sheet = "Granville,,,,Nantes,,,\nCap,Player,G,Sh,Cap,Player,G,Sh\n1,Alice,2,5,1,Zoé,1,3\n4,Lou,1,1,,,,\n"
+    rows, errors = parse_files([('A.csv', sheet)], aliases)
+    assert not errors and sorted((r['equipe'], r['joueur'], r['buts']) for r in rows) == [
+        ('A', '1', 2), ('A', '4', 1), ('B', '1', 1)]
+    rows, errors = parse_files([('A.csv', "Bonnet;Buts;;Bonnet;Buts\n1;2;;1;3\n")], aliases)
+    assert not rows and len(errors) == 2 and all('au-dessus de chaque tableau' in e for e in errors)
+
+
+def test_duplicated_stat_column_is_refused_not_overwritten():
+    """P2-86 : avant, la 2e colonne « Buts » écrasait la 1re (valeurs d'un autre tableau prêtées à la joueuse)."""
+    from analytics.box_score import parse_files
+    rows, errors = parse_files([('A.csv', "Cap;Buts;Buts\n1;2;3\n")])
+    assert not rows and 'colonnes en double (buts)' in errors[0]

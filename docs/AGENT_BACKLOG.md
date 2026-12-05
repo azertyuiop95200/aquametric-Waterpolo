@@ -1126,6 +1126,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   reconnaît, `timestamped_video_url` les convertit en `watch?v=ID&t=…`, `benchmark_matches.youtube_video_id` se replie
   sur la même reconnaissance (live/shorts/embed aussi), `tracking3d/youtube` accepte `/watch/ID`.
   `tests/test_analytics_youtube_links.py`.
+- [x] **P2-86** (passage 52) Feuille officielle aux deux équipes CÔTE À CÔTE (deux tableaux sur les mêmes lignes) :
+  avant, la 2e colonne « Buts » écrasait la 1re → les valeurs de l'équipe de droite prêtées aux joueuses de gauche
+  (faux silencieux). `analytics/box_score._block_ranges/_split_side_by_side` : découpe aux colonnes vides, sinon au
+  retour de la colonne bonnet quand les tableaux ont les mêmes colonnes ; titres découpés pareil (« Granville;;;;Nantes »),
+  le nom du fichier ne donne pas l'équipe des deux tableaux (message dédié). En-tête non découpable avec une
+  statistique en double = refus explicite. Fuzz 20 000 feuilles sans plantage. `tests/test_analytics_box_score.py`.
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection

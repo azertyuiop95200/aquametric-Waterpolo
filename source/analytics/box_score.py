@@ -155,6 +155,74 @@ def _name_team(label, aliases):
     return _label_team(stem, aliases)
 
 
+def _block_ranges(raw_cols):
+    """Feuille officielle aux deux équipes CÔTE À CÔTE (deux tableaux sur les mêmes lignes, P2-86) : plages de
+    colonnes [début, fin) de chaque tableau, ou None si l'en-tête ne décrit qu'un tableau.
+
+    Découpe 1) aux colonnes d'en-tête vides qui séparent les tableaux, sinon 2) au retour de la colonne joueuse
+    quand chaque tableau a exactement les mêmes colonnes. Chaque tableau doit avoir une colonne joueuse et une
+    statistique comptée ; sinon pas de découpe (jamais de colonnes devinées)."""
+    cols = [_column(c) if (c or '').strip() else '' for c in raw_cols]
+    if 'equipe' in cols:
+        return None
+    keys = [_norm(c) for c in raw_cols]
+    cap_like = [i for i, k in enumerate(keys) if k in _CAP_KEYS] or [i for i, c in enumerate(cols) if c == 'joueur']
+    if len(cap_like) < 2:
+        return None
+
+    def valid(ranges):
+        return len(ranges) >= 2 and all(
+            sum(1 for i in cap_like if a <= i < b) == 1 and _is_box_header({c for c in cols[a:b] if c})
+            for a, b in ranges)
+
+    runs, start = [], None
+    for i, c in enumerate(cols + ['']):
+        if c and start is None:
+            start = i
+        elif not c and start is not None:
+            runs.append((start, i))
+            start = None
+    if valid(runs):
+        return runs
+    offset = cap_like[0]
+    starts = [i - offset for i in cap_like]
+    ranges = [(a, b) for a, b in zip(starts, starts[1:] + [len(cols)])]
+    if starts[0] == 0 and all(a >= 0 for a in starts) and valid(ranges):
+        first = [c for c in cols[ranges[0][0]:ranges[0][1]]]
+        if all([c for c in cols[a:b]][:len(first)] == first for a, b in ranges):
+            return ranges
+    return None
+
+
+def _split_side_by_side(label, text):
+    """[(nom, texte)] : un fichier aux tableaux côte à côte devient un « fichier » par tableau (« nom › tableau 2 »),
+    titres au-dessus de l'en-tête découpés avec les mêmes colonnes (« Granville;;;;Nantes » → un titre par
+    tableau). Le nom du fichier ne donne alors pas l'équipe (il nomme les deux tableaux)."""
+    body = (text or '').lstrip('\ufeff')
+    lines = body.splitlines()
+    skip = _header_index(body)
+    if not lines or skip >= len(lines):
+        return [(label, text)]
+    delimiter = sniff_delimiter(lines[skip])
+    try:
+        table = list(csv.reader(io.StringIO(body), delimiter=delimiter))
+    except csv.Error:
+        return [(label, text)]
+    if len(table) != len(lines):  # cellule sur plusieurs lignes : pas de découpe hasardeuse
+        return [(label, text)]
+    ranges = _block_ranges(table[skip])
+    if not ranges:
+        return [(label, text)]
+    out = []
+    for k, (a, b) in enumerate(ranges, start=1):
+        buf = io.StringIO()
+        writer = csv.writer(buf, delimiter=delimiter, lineterminator='\n')
+        for row in table:
+            writer.writerow(row[a:b])
+        out.append((f'{label} › tableau {k}', buf.getvalue()))
+    return out
+
+
 def is_box_score(text):
     """Vrai si l'en-tête décrit une feuille de totaux (buts par joueuse) et non un journal d'événements."""
     lines = (text or '').lstrip('\ufeff').splitlines()
@@ -169,8 +237,11 @@ def parse_files(files, aliases=None):
     devinée) ; les lignes « Total » sont ignorées (les totaux sont recalculés) ; buts > tirs = rejet.
     """
     rows, errors, seen = [], [], {}
+    expanded = []
     for name, text in files:
-        label = str(name or 'fichier')[:80]
+        expanded.extend(_split_side_by_side(str(name or 'fichier')[:80], text))
+    for name, text in expanded:
+        label = str(name or 'fichier')[:100]
         text = (text or '').lstrip('﻿')
         original = text
         skip = _header_index(text)
@@ -183,6 +254,12 @@ def parse_files(files, aliases=None):
         if GOALS_SHOTS in header and ({'buts', 'tirs'} & set(header)):
             # Colonnes séparées présentes : elles priment, la colonne combinée n'est pas relue (pas de double source).
             header = ['' if h == GOALS_SHOTS else h for h in header]
+        doubled = sorted({h for h in header if h and h != 'nom' and header.count(h) > 1})
+        if doubled:
+            # Avant : la dernière colonne lue écrasait la première (valeurs d'un autre tableau prêtées à la joueuse).
+            errors.append(f"{label} : colonnes en double ({', '.join(doubled)}) — une seule colonne par statistique, "
+                          'ou deux tableaux côte à côte séparés par une colonne vide.')
+            continue
         # Sans colonne equipe (feuille d'une seule équipe, ou feuille officielle en un bloc par équipe, P2-81) :
         # l'équipe vient d'une ligne de titre qui la nomme exactement (avant l'en-tête ou entre deux blocs), sinon du
         # nom du fichier / de la feuille. Jamais devinée : sans nom exact (A/B ou nom saisi), refus comme avant.
@@ -193,6 +270,10 @@ def parse_files(files, aliases=None):
             context = titles[-1] if titles else _name_team(label, aliases)
             if context is None and not any(
                     _title_team(ln, delimiter, aliases) for ln in text.splitlines()[1:]):
+                if '› tableau ' in label:  # tableaux côte à côte : le nom du fichier ne peut pas nommer les deux
+                    errors.append(f'{label} : équipe inconnue — écrire le nom exact de l\'équipe (ou A/B) au-dessus '
+                                  'de chaque tableau, ou ajouter une colonne equipe.')
+                    continue
                 errors.append(f'{label} : colonne equipe absente (A/B ou nom exact de l\'équipe) — ajouter une '
                               'colonne equipe, un titre avec le nom exact de l\'équipe, ou nommer le fichier '
                               'comme l\'équipe (ex. A.csv).')
