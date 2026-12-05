@@ -1931,3 +1931,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Ordre but / remplacement au même chrono = ordre du fichier (ambigu, non tranché).
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-05 ~14:40–15:10 UTC (passage 51)
+- Faits (feuilles de totaux en plusieurs fichiers, entrée « multi-fichiers ») : P2-81 (feuille sans colonne equipe : équipe
+  lue sur un titre de bloc qui la nomme exactement ou sur le nom du fichier / de la feuille — feuille officielle en un bloc
+  par équipe), P2-82 (même joueuse dans deux fichiers : colonnes complémentaires réunies, valeurs différentes refusées et
+  listées ; « Ajouter » complète la feuille enregistrée au lieu de la remplacer ; feuille sans colonne buts reconnue),
+  P2-83 (écarts feuille ↔ codage expliqués quand des périodes ne sont pas codées), P2-84 (temps de jeu impossibles signalés).
+- Tests : 335 tests purs analytics OK localement ; fuzzing `parse_files` (20 000 feuilles aléatoires, sans plantage,
+  buts ≤ tirs tenu) ; CI v12-ci verte sur `agent/p2-81` (a504602), `agent/p2-82` (9855fc5, après un 1er échec corrigé :
+  fichier d'exclusions seules non reconnu comme feuille de totaux) et `agent/p2-84` (43656cd) avant avance rapide de main.
+- Remarque environnement : la suppression des branches distantes `agent/*` est refusée (403 du proxy) depuis ce passage ;
+  les branches `agent/p2-81`, `agent/p2-82`, `agent/p2-84` restent (déjà fusionnées, sans risque).
+- Lacunes : feuilles officielles où les deux équipes sont côte à côte (deux tableaux horizontaux) non lues ; lien
+  YouTube `/watch/ID` ou `/v/ID` (formats rares) non reconnus.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
