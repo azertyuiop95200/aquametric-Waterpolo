@@ -1133,6 +1133,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   retour de la colonne bonnet quand les tableaux ont les mêmes colonnes ; titres découpés pareil (« Granville;;;;Nantes »),
   le nom du fichier ne donne pas l'équipe des deux tableaux (message dédié). En-tête non découpable avec une
   statistique en double = refus explicite. Fuzz 20 000 feuilles sans plantage. `tests/test_analytics_box_score.py`.
+- [x] **P2-87** (passage 53) Import CSV d'événements : chrono « h:mm:ss » d'un tableur (Google Sheets, CSV enregistré depuis
+  Excel) — « 00:07:30 » = 7:30, « 6:15:00 » = « 6:15 » tapé m:ss lu comme 6 h 15 (même règle que l'import .xlsx) ; vraie
+  durée en heures refusée. Chrono illisible (« 7,5 », « 1:02:03 ») : message « écrire m:ss (ex. 7:30) ou des secondes » au
+  lieu de « could not convert string to float » (`events.parse_clock`). Colonne « Time » / « Temps » sans chrono : refus
+  inchangé (ambigu) mais l'erreur dit comment la renommer (chrono / temps_ecoule / video_s).
+  `tests/test_analytics_import_headers.py`.
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection

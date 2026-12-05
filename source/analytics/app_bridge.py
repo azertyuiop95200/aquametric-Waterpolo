@@ -300,10 +300,22 @@ def _period_label(value):
 _CLOCK_MARKS = re.compile(r"^(\d{1,2})\s*(?:'|’|′|m|mn|min)\s*(\d{1,2}(?:[.,]\d+)?)\s*(?:''|’’|\"|″|”|s|sec)?$", re.I)
 
 
+# « h:mm:ss » d'un tableur (Google Sheets, CSV enregistré depuis Excel) (P2-87).
+_CLOCK_HMS = re.compile(r'^(\d{1,2}):([0-5]\d):([0-5]\d(?:\.\d+)?)$')
+
+
 def _clock_label(value):
     """Chrono écrit « 7'30 », « 7'30'' », « 7 min 30 » ou « 7m30s » -> « 7:30 » (P2-47). « 7.30 » (minutes décimales
     ou m.ss ?) n'est PAS traduit : ambigu, la validation le lit comme des secondes et l'erreur est listée."""
     raw = (value or '').strip()
+    hms = _CLOCK_HMS.match(raw)
+    if hms:
+        h, mm, ss = int(hms.group(1)), hms.group(2), hms.group(3)
+        if h == 0:
+            return f"{int(mm)}:{ss}"  # « 00:07:30 » (h:mm:ss d'un tableur) = 7:30
+        if float(ss) == 0:
+            return f"{h}:{mm}"  # « 7:30:00 » : « 7:30 » tapé m:ss, lu comme 7 h 30 par le tableur (P2-87)
+        return raw  # vraie durée en heures : laissée, la validation la refuse
     m = _CLOCK_MARKS.match(raw)
     if not m:
         return raw
@@ -491,6 +503,11 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if 'chrono' in missing and 'video_s' in fields:
             hint = (" (le fichier a un temps vidéo : une fois l'analyse vidéo du match terminée avec lecture du tableau, "
                     "la période et le chrono y sont lus à chaque instant)")
+        elif 'chrono' in missing and fields & {'time', 'temps', 'heure', 'minute'}:
+            # P2-87 : « Time » / « Temps » ne dit pas si c'est le temps restant, écoulé ou de la vidéo : jamais deviné.
+            hint = (" (une colonne « temps » existe mais ne dit pas lequel : la renommer « chrono » si c'est le temps "
+                    "RESTANT au tableau, « temps_ecoule » si c'est le temps écoulé dans la période, « video_s » si c'est "
+                    "le temps de la vidéo)")
         raise ValueError('colonnes obligatoires absentes : ' + ', '.join(missing) + hint)
     out = []
     for n, r in enumerate(reader, start=skip + 2):

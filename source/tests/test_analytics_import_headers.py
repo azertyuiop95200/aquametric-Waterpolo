@@ -113,3 +113,20 @@ def test_numeric_situation_spellings_and_double_exclusions_are_translated():
     _, parsed, errors, _ = merge_csv_files([("s.csv", text)])
     assert [e['situation'] for e in parsed] == ['superiorite', 'superiorite', 'inferiorite', 'jeu_place']
     assert len(errors) == 1 and 'ligne 6' in errors[0]
+
+
+def test_spreadsheet_hms_clock_is_translated_and_bad_clock_message_is_readable():
+    # P2-87 : « 00:07:30 » (h:mm:ss) = 7:30 ; « 6:15:00 » = « 6:15 » tapé m:ss et lu 6 h 15 par le tableur ;
+    # « 1:02:03 » (vraie durée en heures) et « 7,5 » restent refusés, avec un message lisible (pas une erreur Python).
+    text = ("periode,chrono,equipe,type,issue\n1,00:07:30,A,tir,but\n1,6:15:00,B,tir,but\n"
+            "1,1:02:03,A,tir,but\n1,\"7,5\",B,tir,but\n")
+    _, parsed, errors, _ = merge_csv_files([("x.csv", text)])
+    assert [e['chrono'] for e in parsed] == [450, 375]
+    assert len(errors) == 2 and all('m:ss' in e for e in errors), errors
+    assert not any('could not convert' in e for e in errors)
+
+
+def test_ambiguous_time_header_error_says_how_to_rename():
+    text = "period,time,team,action\n1,3:00,A,shot\n"
+    _, parsed, errors, _ = merge_csv_files([("x.csv", text)])
+    assert not parsed and 'temps_ecoule' in errors[0] and 'video_s' in errors[0]
