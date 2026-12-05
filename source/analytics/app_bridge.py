@@ -730,6 +730,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['equipe'] = 'B' if clean['equipe'].upper() == 'A' else 'A'
             clean['note'] = ('sprint perdu par ' + (clean['joueur'] or 'adverse') + (' — ' + clean['note'] if clean['note'] else ''))[:200]
             clean['joueur'] = ''
+            clean['_sprint_perdu'] = True
         if clean['type'] in FOUL_TYPES and clean['equipe'].upper() in ('A', 'B'):
             if clean['issue'] in COMMITTED_ISSUES:
                 clean['issue'] = ''
@@ -918,6 +919,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     _attach_orphan_assists(orphans, kept, errors)
     _merge_cross_file_saves(kept, conflicts)
     _merge_drawn_fouls(kept, conflicts)
+    _merge_lost_sprints(kept, conflicts)
     if conflicts is not None:
         conflicts.extend(score_column_conflicts(kept))
     text = rows_to_csv(kept)
@@ -1152,6 +1154,31 @@ def _merge_drawn_fouls(kept, conflicts):
         drop.add(id(d))
         if conflicts is not None:  # recouvrement résolu
             tag = f"{d['type']} {d['_equipe']})"
+            for c in [c for c in conflicts if (c.startswith(d['_src']) or c.startswith(target['_src'])) and tag in c]:
+                conflicts.remove(c)
+    if drop:
+        kept[:] = [r for r in kept if id(r) not in drop]
+
+
+def _merge_lost_sprints(kept, conflicts):
+    """P1-143 : sprint codé « perdu » par une équipe ET gagné par l'autre au même instant (même fichier ou une feuille par
+    équipe) : avant, DEUX sprints gagnés étaient comptés. Un seul sprint gagné de la même équipe au même instant = un
+    seul sprint (la mention « sprint perdu par … » rejoint sa note) ; sinon rien n'est fusionné."""
+    lost = [r for r in kept if r.pop('_sprint_perdu', False)]
+    drop = set()
+    for d in lost:
+        same = [r for r in kept if r is not d and id(r) not in drop and r.get('type') == 'sprint'
+                and r.get('_equipe') == d.get('_equipe') and r.get('_t') is not None and d.get('_t') is not None
+                and abs(r['_t'] - d['_t']) < 0.05]
+        if len(same) != 1:
+            continue
+        target = same[0]
+        mention = d['note'].split(' — ', 1)[0]
+        if mention not in (target.get('note') or ''):
+            target['note'] = (mention + (' — ' + target['note'] if target.get('note') else ''))[:200]
+        drop.add(id(d))
+        if conflicts is not None:
+            tag = f"sprint {d['_equipe']})"
             for c in [c for c in conflicts if (c.startswith(d['_src']) or c.startswith(target['_src'])) and tag in c]:
                 conflicts.remove(c)
     if drop:

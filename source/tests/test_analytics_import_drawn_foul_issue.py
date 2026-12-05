@@ -196,3 +196,15 @@ def test_saved_coding_with_an_action_coded_on_both_sides_is_flagged_p1_142():
     _, parsed, _, _ = merge_csv_files([("m.csv", "periode,chrono,equipe,joueur,type,issue\n1,6:10,A,7,Exclusion,Drawn\n"
                                                  "1,6:10,B,4,Exclusion,\n2,5:00,B,1,Save,\n2,5:00,A,9,Tir,Arrêt\n")])
     assert len(parsed) == 2 and not [m for m in checks(parsed) if 'deux fois' in m]
+
+
+def test_sprint_coded_lost_and_won_counts_once_p1_143():
+    a = "periode,chrono,equipe,joueur,type\n1,8:00,A,3,Sprint lost\n2,8:00,A,3,Sprint lost\n"
+    b = "periode,chrono,equipe,joueur,type\n1,8:00,B,5,Sprint\n"
+    for files in ([("a.csv", a), ("b.csv", b)], [("b.csv", b), ("a.csv", a)], [("m.csv", a + "1,8:00,B,5,Sprint\n")]):
+        conflicts = []
+        _, parsed, errors, _ = merge_csv_files(files, conflicts=conflicts)
+        assert not errors and not conflicts, (errors, conflicts)
+        got = sorted((e['periode'], e['equipe'], e['joueur'], e['note']) for e in parsed)
+        assert got == [(1, 'B', '5', 'sprint perdu par 3'), (2, 'B', '', 'sprint perdu par 3')], got
+        assert compute(parsed)['equipes']['B']['sprints'] == 2

@@ -831,6 +831,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   tireuse sans gardienne ; même équipe, même instant, une seule candidate) dans un codage enregistré avant P1-140/P1-141 →
   « à vérifier », jamais fusionné. `test_saved_coding_with_an_action_coded_on_both_sides_is_flagged_p1_142`.
 
+- [x] **P1-143** (passage 57) Sprint codé « perdu » par une équipe ET gagné par l'autre au même instant (même fichier ou une
+  feuille par équipe) : DEUX sprints gagnés comptés. `app_bridge._merge_lost_sprints` : un seul sprint gagné candidat = un
+  sprint (mention « sprint perdu par … » ajoutée à sa note). `test_sprint_coded_lost_and_won_counts_once_p1_143`.
+
 ### P2 — exhaustivité
 
 - [x] **P2-68** (passage 41) Feuille de totaux avec une colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots »,
