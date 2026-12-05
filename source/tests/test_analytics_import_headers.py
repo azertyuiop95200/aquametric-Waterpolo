@@ -104,3 +104,12 @@ def test_elapsed_time_with_hundredths_never_gives_sixty_seconds():
     _, parsed, errors, _ = merge_csv_files([("e.csv", text)])
     assert not errors, errors
     assert sorted(e['chrono'] for e in parsed) == [300.0, 420.0, 467.7]
+
+
+def test_numeric_situation_spellings_and_double_exclusions_are_translated():
+    """P2-70 : « 6x5 », « 6c4 », « 4v5 », « 5c5 » étaient rejetés comme situations inconnues."""
+    text = ("periode,chrono,equipe,type,issue,situation\n"
+            "1,7:00,A,tir,but,6x5\n1,6:00,A,tir,arret,6c4\n1,5:00,B,tir,but,4v5\n1,4:00,B,tir,but,5c5\n1,3:00,A,tir,but,7c3\n")
+    _, parsed, errors, _ = merge_csv_files([("s.csv", text)])
+    assert [e['situation'] for e in parsed] == ['superiorite', 'superiorite', 'inferiorite', 'jeu_place']
+    assert len(errors) == 1 and 'ligne 6' in errors[0]

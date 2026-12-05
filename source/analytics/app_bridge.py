@@ -259,6 +259,13 @@ SITUATION_SYNONYMS = {
     'inf': 'inferiorite', '5c6': 'inferiorite', '5v6': 'inferiorite', 'man_down': 'inferiorite',
     'counter': 'contre_attaque', 'counterattack': 'contre_attaque', 'counter_attack': 'contre_attaque',
     'centre_2m': 'centre', 'center': 'centre', 'cfd': 'coup_franc', 'free_throw': 'coup_franc',
+    # P2-70 : écritures « 6x5 » et doubles exclusions (6c4, 5c4 = supériorité ; 4c6, 4c5 = infériorité ; 5c5 = égalité
+    # numérique, jeu placé) — avant rejetées comme situation inconnue.
+    '6x6': 'jeu_place', '5c5': 'jeu_place', '5v5': 'jeu_place', '5x5': 'jeu_place',
+    '6x5': 'superiorite', '6c4': 'superiorite', '6v4': 'superiorite', '6x4': 'superiorite', '5c4': 'superiorite',
+    '5v4': 'superiorite', '5x4': 'superiorite',
+    '5x6': 'inferiorite', '4c6': 'inferiorite', '4v6': 'inferiorite', '4x6': 'inferiorite', '4c5': 'inferiorite',
+    '4v5': 'inferiorite', '4x5': 'inferiorite',
     'tab': SHOOTOUT, 'shootout': SHOOTOUT, 'penalty_shootout': SHOOTOUT, 'seance_de_tirs_au_but': SHOOTOUT,
 }
 # Période libellée « TAB » / « shootout » : séance de tirs au but (numéro interne 9, jamais affiché

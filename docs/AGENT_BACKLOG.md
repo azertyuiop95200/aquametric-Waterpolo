@@ -682,6 +682,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   la ligne entière de la joueuse (« minutes doit être un entier ≥ 0 ») ; lu en minutes décimales (24,58), secondes ≥ 60 =
   rejet expliqué. `test_playing_time_written_min_sec_is_read_not_rejected`.
 
+- [x] **P2-70** (passage 41) Import : situations écrites « 6x5 / 5x6 / 6x6 » et doubles exclusions (« 6c4 », « 5v4 » =
+  supériorité ; « 4c6 », « 4v5 » = infériorité ; « 5c5 » = égalité numérique → jeu placé) rejetées comme inconnues ;
+  traduites (`app_bridge.SITUATION_SYNONYMS`). Le libellé du rapport reste « Supériorité (6c5) » (catégorie, pas le nombre
+  exact). Toute autre écriture (« 7c3 ») reste rejetée. `test_numeric_situation_spellings_and_double_exclusions_are_translated`.
+
 - [x] **P2-1** Fusion multi-fichiers de stats : doublons exacts normalisés ignorés ; recouvrements partiels entre fichiers
   (même période/chrono/équipe/type, détails différents) conservés et listés « à vérifier » (`merge_csv_files(conflicts=)`,
   bandeau d'import de `/statistiques`, clé JSON `conflits`).
