@@ -167,3 +167,11 @@ def test_separate_goals_and_shots_columns_win_over_combined_one():
     text = "equipe,joueur,buts,tirs,goals/shots\nA,4,1,3,9/9\n"
     rows, errors = box_score.parse_files([('f.csv', text)])
     assert not errors and (rows[0]['buts'], rows[0]['tirs']) == (1, 3)
+
+
+def test_playing_time_written_min_sec_is_read_not_rejected():
+    """P2-69 : temps de jeu « 24:35 » (feuilles officielles) faisait rejeter toute la ligne de la joueuse."""
+    text = "equipe,joueur,buts,min\nA,4,1,24:35\nA,5,0,12.5\nA,6,0,7:75\n"
+    rows, errors = box_score.parse_files([('f.csv', text)])
+    assert {r['joueur']: r['minutes'] for r in rows} == {'4': 24.58, '5': 12.5}
+    assert len(errors) == 1 and 'min:s' in errors[0]

@@ -54,6 +54,14 @@ _GOALS_SHOTS_KEYS = {'g/sh', 'g/s', 'g/a', 'goals/shots', 'goals/attempts', 'goa
 _GOALS_SHOTS_CELL = re.compile(r'^(\d{1,3})\s*[/\-]\s*(\d{1,3})$')
 
 
+def _playing_minutes(text):
+    """Temps de jeu « 24:35 » (min:s, écriture des feuilles officielles) -> minutes décimales (P2-69) ; ValueError sinon."""
+    m = re.fullmatch(r'(\d{1,3}):(\d{2})', text.strip())
+    if not m or int(m.group(2)) >= 60:
+        raise ValueError('minutes')
+    return round(int(m.group(1)) + int(m.group(2)) / 60, 2)
+
+
 def _column(name):
     key = _norm(name)
     if key.replace('_/_', '/').replace('_/', '/').replace('/_', '/') in _GOALS_SHOTS_KEYS:
@@ -159,12 +167,14 @@ def parse_files(files, aliases=None):
             try:
                 for stat in STATS:
                     if raw.get(stat, '') != '':
-                        value = float(raw[stat].replace(',', '.'))
+                        value = (_playing_minutes(raw[stat]) if stat == 'minutes' and ':' in raw[stat]
+                                 else float(raw[stat].replace(',', '.')))
                         if value < 0 or (stat != 'minutes' and value != int(value)):
                             raise ValueError(stat)
                         row[stat] = value if stat == 'minutes' else int(value)
             except ValueError as exc:
-                errors.append(f'{label}, ligne {n} : {exc} doit être un entier ≥ 0.')
+                errors.append(f'{label}, ligne {n} : {exc} doit être un entier ≥ 0'
+                              + (' (minutes : nombre ou min:s, ex. 24:35).' if str(exc) == 'minutes' else '.'))
                 continue
             if 'tirs' in row and row.get('buts', 0) > row['tirs']:
                 errors.append(f"{label}, ligne {n} : {row['buts']} buts pour {row['tirs']} tirs (buts ≤ tirs).")
