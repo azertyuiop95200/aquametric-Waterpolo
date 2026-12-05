@@ -722,14 +722,21 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         cards = ''
         for sn in snaps:
             e = sn['event']
-            opts = '; '.join(f"partenaire à {o['distance_but']:.1f} m du but, libre de {o['espace']:.1f} m" for o in sn['options']) or 'aucune partenaire plus proche et libre'
+            if sn.get('espace_tireuse') is None:  # P1-109 : aucune adversaire de champ suivie à cet instant
+                opts, free_txt = 'non évaluées (aucune adversaire suivie à cet instant)', 'espace de la tireuse non mesuré'
+            else:
+                opts = '; '.join(f"partenaire à {o['distance_but']:.1f} m du but, libre de {o['espace']:.1f} m" for o in sn['options']) or 'aucune partenaire plus proche et libre'
+                free_txt = f'tireuse libre de {sn["espace_tireuse"]:.1f} m'
             lab = dict(but='but', arret='arrêté', hors_cadre='hors cadre', contre='contré', poteau='poteau').get(e['issue'], e['issue'])
             cards += (f'<div><h3>{E(S["noms"][e["equipe"]])} #{E(e["joueur"] or "?")} — {E(lab)} · P{e["periode"]} '
                       f'{int(e["chrono"]//60)}:{int(e["chrono"]%60):02d}</h3>{iso_svg(sn, pool)}'
-                      f'<p class="sub">Tir à {sn["distance_tir"]:.1f} m, tireuse libre de {sn["espace_tireuse"]:.1f} m. Options : {E(opts)}.</p></div>')
+                      f'<p class="sub">Tir à {sn["distance_tir"]:.1f} m, {free_txt}. Options : {E(opts)}.</p></div>')
         secs.append('<section id="tir3d"><h2>Moment du tir en 3D et alternatives</h2>'
                     f'<p class="sub">{sm["tirs_contextualises"]} tirs replacés dans le suivi vidéo (seuls les tirs codés avec instant vidéo ET position le sont : la tireuse est la piste la plus proche de la position codée) ; {sm["tirs_avec_option"]} avec au moins une partenaire plus proche du but et libre (> 2 m), '
-                    f'dont {sm["tirs_rates_avec_option"]} tirs non marqués. Trait plein : tir ; pointillés : passes possibles. Pistes de relecture, pas un jugement automatique.</p>'
+                    f'dont {sm["tirs_rates_avec_option"]} tirs non marqués'
+                    + (f' ; {sm["tirs_sans_adversaire"]} tir(s) sans adversaire suivie : espace et options non évalués'
+                       if sm.get("tirs_sans_adversaire") else '') +
+                    f'. Trait plein : tir ; pointillés : passes possibles. Pistes de relecture, pas un jugement automatique.</p>'
                     f'<div class="grid2">{cards}</div></section>')
 
     q = S['qualite']

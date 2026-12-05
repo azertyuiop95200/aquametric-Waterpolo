@@ -50,18 +50,22 @@ def snapshots(events, frames, pool, attack, limit=8):
         if abs(d0 - pool.distance_to_goal(e['x'], e['y'], 'gauche')) > 4.0:
             continue                         # suivi et codage incohérents à cet instant : on n'affiche pas
 
+        field_opps = [o for o in opps if not o.get('gk')]
+
         def space(p):
-            return min((hypot(p['x'] - o['x'], p['y'] - o['y']) for o in opps if not o.get('gk')), default=99.0)
+            # P1-109 : sans adversaire de champ suivie à cet instant, l'espace n'est PAS mesurable (avant : 99 m, et
+            # toute partenaire avancée devenait une « option libre »).
+            return min(hypot(p['x'] - o['x'], p['y'] - o['y']) for o in field_opps) if field_opps else None
         options = []
         for p in mates:
-            if p is shooter:
+            if p is shooter or not field_opps:
                 continue
             d = pool.distance_to_goal(p['x'], p['y'], goal)
             if d < d0 - 0.5 and d <= 7.0 and space(p) > FREE_M:
                 options.append(dict(x=p['x'], y=p['y'], distance_but=d, espace=space(p)))
         options.sort(key=lambda o: o['distance_but'])
         out.append(dict(event=e, goal=goal, players=fr['players'], shooter=shooter, distance_tir=d0,
-                        espace_tireuse=space(shooter), options=options[:3]))
+                        espace_tireuse=space(shooter), options=options[:3], adversaires_suivies=bool(field_opps)))
         if len(out) >= limit:
             break
     return out
@@ -72,8 +76,10 @@ def summary(snaps):
         return None
     with_opt = [s for s in snaps if s['options']]
     missed = [s for s in with_opt if s['event']['issue'] != 'but']
+    spaces = [s['espace_tireuse'] for s in snaps if s.get('espace_tireuse') is not None]
     return dict(tirs_contextualises=len(snaps), tirs_avec_option=len(with_opt), tirs_rates_avec_option=len(missed),
-                espace_moyen_tireuse=sum(s['espace_tireuse'] for s in snaps) / len(snaps))
+                tirs_sans_adversaire=len(snaps) - len(spaces),
+                espace_moyen_tireuse=sum(spaces) / len(spaces) if spaces else None)
 
 
 def iso_svg(snap, pool, w=520):

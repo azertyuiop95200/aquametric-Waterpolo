@@ -323,6 +323,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   coin (aile) → joueuses de champ retirées du bloc d'équipe, de la carte de chaleur et du contexte des tirs. Gardienne =
   près de la ligne de but ET à ≤ 3 m de l'axe du but (`pipeline.is_goalkeeper_position`).
   `test_goalkeeper_flag_requires_being_in_front_of_the_goal`.
+- [x] **P1-109** (passage 40) 3D du tir (`shot_context`) : sans adversaire de champ suivie à l'instant du tir, l'espace valait
+  99 m (« tireuse libre de 99,0 m ») et toute partenaire plus avancée devenait une « option libre » → tirs « ratés avec
+  option » et espace moyen inventés. Espace = None, options non évaluées, `summary` : `tirs_sans_adversaire`, espace moyen
+  sur les tirs mesurés ; rapport : « espace non mesuré / options non évaluées ».
+  `test_space_and_options_unmeasured_without_tracked_field_opponent`.
 
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
