@@ -82,6 +82,19 @@ def _reencode(inputs: list[str], video_chains: list[str], audio_chains: list[str
                  str(target)], timeout)
 
 
+def _target_size(metas: list[dict]) -> tuple[int, int]:
+    """Cadre commun du réencodage : 1920×1080 dès qu'une partie est en ≥ 1080 lignes (le suivi, les numéros de
+    bonnet et le ballon ont besoin de la pleine définition), sinon 1280×720 comme avant."""
+    tallest = max((int(m.get("height") or 0) for m in metas), default=0)
+    return (1920, 1080) if tallest >= 1000 else (1280, 720)
+
+
+def _norm(size: tuple[int, int]) -> str:
+    w, h = size
+    return (f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,"
+            "setsar=1,fps=25,format=yuv420p")
+
+
 def manifest_path(video: Path) -> Path:
     return Path(video).with_name(Path(video).name + ".parts.json")
 
@@ -106,9 +119,10 @@ def concat_parts(parts: list[Path], target: Path, *, names: list[str] | None = N
     if len(parts) > MAX_PARTS:
         raise VideoPartsError(f"Trop de parties vidéo (max {MAX_PARTS}).")
     names = list(names or [p.name for p in parts])
-    rows, offset, signatures = [], 0.0, set()
+    rows, offset, signatures, metas = [], 0.0, set(), []
     for index, part in enumerate(parts):
         meta = ffprobe_video(part)
+        metas.append(meta)
         signatures.add((part.suffix.lower(), meta.get("width"), meta.get("height"), round(float(meta.get("fps") or 0), 2)))
         if not meta.get("ok") or float(meta.get("duration") or 0) <= 0:
             raise VideoPartsError(f"Partie {index + 1} ({names[index]}) illisible : aucune piste vidéo décodable.")
@@ -139,8 +153,7 @@ def concat_parts(parts: list[Path], target: Path, *, names: list[str] | None = N
             keep_audio = all(_has_audio(part) for part in parts)
             for i, part in enumerate(parts):
                 inputs += ["-i", str(part)]
-                filters.append(f"[{i}:v:0]scale=1280:720:force_original_aspect_ratio=decrease,"
-                               f"pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=25,format=yuv420p[s{i}v]")
+                filters.append(f"[{i}:v:0]{_norm(_target_size(metas))}[s{i}v]")
                 audio.append(f"[{i}:a:0]asetpts=PTS-STARTPTS,{AUDIO_NORM}[s{i}a]")
             # Le son est gardé quand toutes les parties en ont (sifflets) ; sinon vidéo seule.
             ok = _reencode(inputs, filters, audio if keep_audio else None, target, timeout)
@@ -249,15 +262,16 @@ def insert_parts(existing: Path, new_parts: list[Path], target: Path, *, names: 
     base = ffprobe_video(existing)
     if not base.get("ok") or float(base.get("duration") or 0) <= 0:
         raise VideoPartsError("La vidéo déjà importée est illisible.")
-    new_rows = []
+    new_rows, metas = [], [base]
     for index, part in enumerate(new_parts):
         meta = ffprobe_video(part)
+        metas.append(meta)
         if not meta.get("ok") or float(meta.get("duration") or 0) <= 0:
             raise VideoPartsError(f"Partie ajoutée {index + 1} ({names[index]}) illisible : aucune piste vidéo décodable.")
         new_rows.append({"name": str(names[index])[:160], "duration": round(float(meta["duration"]), 3)})
     rows, at, inserted = insert_rows(previous, existing.name, float(base["duration"]), new_rows, position)
     expected = float(base["duration"]) + inserted
-    norm = "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=25,format=yuv420p"
+    norm = _norm(_target_size(metas))
     if target.suffix.lower() not in {".mp4", ".m4v", ".mov"}:
         target = target.with_suffix(".mp4")
     target.parent.mkdir(parents=True, exist_ok=True)

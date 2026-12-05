@@ -60,3 +60,16 @@ def test_inserted_part_keeps_the_sound(tmp_path):
     assert _has_audio(out)
     assert _audio_duration(out) == pytest.approx(6, abs=0.8)
     assert abs(ffprobe_video(out)["duration"] - 6) < 0.8
+
+
+def test_full_hd_parts_are_not_downscaled_to_720p(tmp_path):
+    """P2-73 : une partie 1080p garde sa définition (suivi, numéros de bonnet, ballon)."""
+    a = _clip(tmp_path / "cam.mp4", 1, size="1920x1080", rate=25, audio=False)
+    b = _clip(tmp_path / "phone.mp4", 1, size="640x360", rate=30, audio=False)
+    manifest = concat_parts([a, b], tmp_path / "match.mp4")
+    meta = ffprobe_video(tmp_path / manifest["file"])
+    assert manifest["method"] == "reencode"
+    assert (meta["width"], meta["height"]) == (1920, 1080)
+    small = concat_parts([b, _clip(tmp_path / "p2.mp4", 1, size="320x180", rate=15, audio=False)], tmp_path / "s.mp4")
+    meta = ffprobe_video(tmp_path / small["file"])
+    assert (meta["width"], meta["height"]) == (1280, 720)

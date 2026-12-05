@@ -732,8 +732,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-72** (passage 43) Multi-fichiers (`services/video_parts.py`) : le réencodage (parties d'encodages différents,
   et toute insertion d'une partie oubliée) produisait une vidéo SANS SON (`concat … a=0`) → aucun sifflet détectable sur
   ces matchs. Son gardé (AAC 48 kHz stéréo) quand toutes les parties en ont, nouvel essai vidéo seule si ce réencodage
-  échoue ; une partie muette = vidéo seule comme avant. `tests/test_video_parts_audio.py`. Remarque : le réencodage
-  ramène en 1280×720 à 25 i/s (choix existant, à revoir pour le suivi 1080p de P0-10).
+  échoue ; une partie muette = vidéo seule comme avant. `tests/test_video_parts_audio.py`.
+- [x] **P2-73** (passage 43) Multi-fichiers : le réencodage ramenait TOUT en 1280×720 (perte de définition pour le suivi
+  1080p de P0-10, les numéros de bonnet et le ballon). Cadre commun 1920×1080 dès qu'une partie a ≥ 1000 lignes, sinon
+  1280×720 comme avant ; 25 i/s inchangé. `test_full_hd_parts_are_not_downscaled_to_720p`.
 
 - [x] **P2-1** Fusion multi-fichiers de stats : doublons exacts normalisés ignorés ; recouvrements partiels entre fichiers
   (même période/chrono/équipe/type, détails différents) conservés et listés « à vérifier » (`merge_csv_files(conflicts=)`,
