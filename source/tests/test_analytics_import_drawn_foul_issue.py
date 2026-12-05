@@ -98,3 +98,9 @@ def test_unread_columns_are_reported_p2_103():
     conflicts = []
     merge_csv_files([("m.csv", "periode,chrono,equipe,type,issue\n1,6:10,A,tir,but\n")], conflicts=conflicts)
     assert conflicts == []
+
+
+def test_exclusion_with_duration_in_parentheses_p2_104():
+    _, parsed, errors, _ = _merge(['1,6:10,A,7,Exclusion (20 sec),,', '1,5:10,B,3,Exclusion [20s],,'])
+    assert not errors, errors
+    assert sorted((e['equipe'], e['type']) for e in parsed) == [('A', 'exclusion'), ('B', 'exclusion')]

@@ -1208,6 +1208,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (préfixe `IGNORED_PREFIX` dans `conflicts`), la route la sort des recouvrements (`colonnes_non_lues` en JSON,
   `#ignoredColumns` sur la page stats, jamais comptée comme ligne rejetée). Tests `test_unread_columns_are_reported_p2_103`,
   `test_import_lists_columns_it_does_not_read` (CI).
+- [x] **P2-104** (passage 56) « Exclusion (20 sec) » / « Exclusion [20s] » : durée réglementaire entre parenthèses retirée
+  (avant : type inconnu). Seul « 20 » (s, sec…) est reconnu ; toute autre parenthèse suit P2-95.
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de

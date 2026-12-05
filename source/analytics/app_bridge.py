@@ -770,6 +770,8 @@ def _type_situation(type_value, situation):
     m = _TYPE_WITH_SITUATION.match(str(type_value or ''))
     if not m:
         return type_value, situation
+    if re.match(r'^20\s*(?:s|sec|secs|seconds|secondes|")?$', m.group(2).strip().lower()):
+        return m.group(1), situation  # P2-104 : « Exclusion (20 sec) » = durée réglementaire de l'exclusion, pas une situation
     inner = _vocab(m.group(2), SITUATION_SYNONYMS)
     inner = {'ca': 'contre_attaque', 'pen': 'penalty', 'pp': 'superiorite', 'ex': 'superiorite'}.get(inner, inner)
     if inner not in SITUATIONS and inner != SHOOTOUT:
