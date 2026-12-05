@@ -1785,3 +1785,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, vérification des
   `MediaArtifact` de captures multi-liens, P3-1.
+
+### 2026-12-05 ~10:40–11:20 UTC (passage 47)
+- Faits (point ouvert du passage 46 « captures multi-liens non recalées », confirmé) : P1-125 (captures d'onglet par
+  partie recalées quand la liste des parties change ; vidéo retirée = capture détachée hors rapport ; ligne créée après un
+  changement de liste suit la vidéo capturée), P1-126 (durée de partie notée = durée entière lue par le lecteur, plus la fin
+  d'une portée manuelle ; capture de la partie n démarrée à l'instant de SON lien et non de celui de la partie 1).
+- Tests : tests purs locaux OK (`test_youtube_parts_remap` 6, `test_analytics_youtube_parts`, `test_youtube_parts_window`) ;
+  CI v12-ci verte sur `agent/p1-125` (08de2a1, 89817a7) et `agent/p1-126` (7d257b8) avant avance rapide de main.
+- Lacunes / remarques : les instants des candidats d'une capture sont supposés absolus dans la vidéo de la partie (lecture
+  depuis `sourceStart`) — à confirmer sur une vraie capture d'une partie démarrée à `&t=`. P3-1 toujours trop risqué sans
+  FastAPI local.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
