@@ -34,10 +34,14 @@ def is_xlsx(raw) -> bool:
     return isinstance(raw, (bytes, bytearray)) and bytes(raw[:4]) == b"PK\x03\x04"
 
 
-def _col_index(ref: str) -> int:
-    letters = re.match(r"[A-Z]+", ref or "")
+def _col_index(ref: str, default: int = 0) -> int:
+    """Colonne (0 = A) d'une référence « B7 ». Sans référence (attribut ``r`` facultatif dans le format :
+    certains générateurs l'omettent), ``default`` = colonne qui suit la cellule précédente (P1-95)."""
+    letters = re.match(r"[A-Z]+", (ref or "").upper())
+    if not letters:
+        return default
     n = 0
-    for ch in (letters.group(0) if letters else "A"):
+    for ch in letters.group(0):
         n = n * 26 + (ord(ch) - 64)
     return n - 1
 
@@ -160,8 +164,9 @@ def _sheet_to_csv(sheet, shared, time_styles) -> str:
         if len(table) >= MAX_ROWS:
             raise ValueError(f"trop de lignes dans la feuille Excel (max {MAX_ROWS})")
         values: dict[int, tuple[str, bool]] = {}
+        idx = -1
         for c in row.iterfind("m:c", NS):
-            idx = _col_index(c.get("r", ""))
+            idx = _col_index(c.get("r", ""), idx + 1)
             if idx >= MAX_COLS:
                 continue
             kind, v = c.get("t", "n"), c.find("m:v", NS)
