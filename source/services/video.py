@@ -1,5 +1,5 @@
 import re
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 
 def is_http_url(url: str) -> bool:
@@ -76,12 +76,19 @@ def timestamped_video_url(url: str, second: float) -> str:
     if not is_http_url(url):
         return ""
     seconds = max(0, int(float(second)))
-    parsed = urlparse(url.strip())
+    url = url.strip()
+    parsed = urlparse(url)
     host = (parsed.hostname or "").lower()
-    if host in {"youtube.com", "www.youtube.com", "m.youtube.com"}:
-        separator = "&" if parsed.query else "?"
-        return f"{url}{separator}t={seconds}s"
-    if host == "youtu.be":
-        separator = "&" if parsed.query else "?"
-        return f"{url}{separator}t={seconds}s"
+    video_id = youtube_video_id(url)
+    if host in {"youtube.com", "www.youtube.com", "m.youtube.com", "youtube-nocookie.com",
+                "www.youtube-nocookie.com"} and video_id and not parsed.path.startswith("/watch"):
+        # Lecteur intégré (/embed/…, ignore « t ») ou /shorts/, /live/ : lien de lecture standard (P1-120).
+        return f"https://www.youtube.com/watch?v={video_id}&t={seconds}s"
+    if host in {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}:
+        # Un lien partagé « à l'instant » (…&t=465s, ?start=…, #t=…) garde sinon son propre instant : le « t »
+        # ajouté en double était ignoré et chaque « revoir à t » ouvrait le même moment (P1-120).
+        kept = [(k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True)
+                if k not in {"t", "start", "time_continue"}]
+        kept.append(("t", f"{seconds}s"))
+        return urlunparse(parsed._replace(query=urlencode(kept, safe=":/"), fragment=""))
     return url

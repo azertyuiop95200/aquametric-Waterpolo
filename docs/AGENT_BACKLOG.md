@@ -714,6 +714,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-85** (passage 33) Couverture : famille « Possessions, pertes, durée » « Partiel » (et non « Non mesuré ») quand des
   pertes sont codées sans lignes « possession » (les pertes sont affichées). `advanced.coverage`,
   `test_coverage_possession_family_partial_with_turnovers_only`.
+- [x] **P1-120** (passage 45) Liens « revoir à t » : un lien YouTube collé « à l'instant » (`…watch?v=…&t=465s`, cas du
+  match de référence des tests, `?start=`, `#t=`) recevait un 2ᵉ `t` ajouté en double → chaque lien de la chronologie /
+  galerie / signets ouvrait le même instant. Un lien `/embed/` (qui ignore `t`), `/shorts/`, `/live/` ou
+  youtube-nocookie ne recevait aucun instant utilisable. `services/video.timestamped_video_url` remplace l'instant
+  existant et convertit ces formes en lien `watch?v=…&t=Ns`. `tests/test_video_timestamp_links.py`.
 
 ### P2 — exhaustivité
 
