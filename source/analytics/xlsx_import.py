@@ -106,6 +106,22 @@ def _time_value(header: str, value: float, hours_minutes: bool = False) -> str:
     return _fmt_seconds(secs)
 
 
+def _playing_time(value: float, hours_minutes: bool = False) -> str:
+    """Temps de jeu d'une feuille de totaux saisi « 24:35 » (min:s) dans une case au format heure -> « 24:35 ».
+
+    Avant : la valeur brute (fraction de jour, 1,024 ou 0,017) était lue comme 1 ou 0,02 minute. Excel lit « 24:35 »
+    comme 24 h 35 : affichage h:mm sans secondes, ou durée entière en minutes au-delà d'une heure (un temps de jeu
+    dépasse rarement 45 min) = heures:minutes saisies pour minutes:secondes. Sinon la durée est lue telle quelle."""
+    if value < 0:
+        raise ValueError("temps négatif")
+    total_s = round(value * 86400)
+    if total_s % 60 == 0 and total_s > 0 and (hours_minutes or (total_s > 3600 and total_s <= 60 * 3600)):
+        minutes, seconds = total_s // 3600, (total_s % 3600) // 60
+    else:
+        minutes, seconds = total_s // 60, total_s % 60
+    return f"{minutes}:{seconds:02d}"
+
+
 def _open(raw: bytes):
     try:
         z = zipfile.ZipFile(io.BytesIO(raw))
@@ -200,6 +216,8 @@ def _sheet_to_csv(sheet, shared, time_styles) -> str:
     from analytics.app_bridge import _header_map
     mapping = _header_map(headers)
     keys = [mapping.get(h, h) for h in headers]  # « Clock », « Time code »… reconnus pour la conversion d'heure
+    from analytics.box_score import _column as box_column
+    keys = ["minutes" if box_column(h) == "minutes" and k == h else k for k, h in zip(keys, headers)]
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
     for cells in table[:hidx]:  # lignes de titre gardées : sautées ensuite, numéros de ligne conservés (P2-49)
@@ -209,7 +227,12 @@ def _sheet_to_csv(sheet, shared, time_styles) -> str:
         line = []
         for i, header in enumerate(keys):
             text, is_time, hours_minutes = cells[i] if i < len(cells) else ("", False, False)
-            if is_time and header in ("chrono", "_ecoule", "video_s"):
+            if is_time and header == "minutes":
+                try:
+                    text = _playing_time(float(text), hours_minutes)
+                except ValueError:
+                    pass
+            elif is_time and header in ("chrono", "_ecoule", "video_s"):
                 try:
                     text = _time_value("chrono" if header == "_ecoule" else header, float(text), hours_minutes)
                 except ValueError:

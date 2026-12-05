@@ -850,6 +850,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   fichier : … » dans `colonnes_non_lues` (JSON) et `#ignoredColumns` (rapport), feuille seule ou avec un journal.
   « TF » (turnover fouls) volontairement NON traduit en pertes (une partie seulement des pertes) : à l'utilisateur de
   renommer. `test_unread_box_score_columns_are_listed_p2_108`, `test_box_score_import_lists_columns_it_does_not_read`.
+- [x] **P1-146** (passage 58) Feuille de totaux Excel : temps de jeu « 24:35 » saisi dans une case au format heure (Excel
+  le lit 24 h 35, ou 24 min 35 s en « mm:ss ») était lu comme 1,02 ou 0,02 minute (fraction de jour brute) — faux sans
+  avertissement. `xlsx_import._playing_time` : affichage h:mm, ou durée entière au-delà d'une heure = min:s saisi ;
+  sinon durée lue telle quelle → « 24:35 » relu par `box_score._playing_minutes`. `tests/test_analytics_xlsx_playing_time.py`.
 
 ### P2 — exhaustivité
 
