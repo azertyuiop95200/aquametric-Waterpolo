@@ -1139,6 +1139,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   lieu de « could not convert string to float » (`events.parse_clock`). Colonne « Time » / « Temps » sans chrono : refus
   inchangé (ambigu) mais l'erreur dit comment la renommer (chrono / temps_ecoule / video_s).
   `tests/test_analytics_import_headers.py`.
+- [x] **P2-88** (passage 53) Import CSV : type « Penalty » / « Penalty shot » / « 5m » + issue de tir (Goal, Saved, Missed…)
+  = tir de penalty (situation penalty) ; avant, ligne rejetée « type inconnu » (export anglais courant). « Penalty » sans
+  issue de tir reste refusé (concédé ou obtenu : ambigu). « Brutality » reste refusé (exclusion + penalty : pas
+  traduisible en une ligne sans inventer). `test_penalty_event_with_shot_result_is_a_penalty_shot`.
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection

@@ -6,7 +6,7 @@ import csv
 import re
 import io
 
-from analytics.events import PERIOD_S, SHOOTOUT, load_events, missing_regular_periods, shootout_summary, split_shootout
+from analytics.events import PERIOD_S, SHOT_ISSUES, SHOOTOUT, load_events, missing_regular_periods, shootout_summary, split_shootout
 from analytics.xlsx_import import is_xlsx, xlsx_sheets, xlsx_to_csv
 from analytics.timeline_xml import is_timeline_xml, timeline_to_csv
 
@@ -268,6 +268,8 @@ SITUATION_SYNONYMS = {
     '4v5': 'inferiorite', '4x5': 'inferiorite',
     'tab': SHOOTOUT, 'shootout': SHOOTOUT, 'penalty_shootout': SHOOTOUT, 'seance_de_tirs_au_but': SHOOTOUT,
 }
+PENALTY_SHOT_TYPES = {'penalty', 'penalties', 'penalty_shot', 'penalty_shots', 'tir_penalty', 'tir_de_penalty',
+                      'penalty_5m', '5m', '5_m', 'penalty_throw', 'tir_5m'}
 # Période libellée « TAB » / « shootout » : séance de tirs au but (numéro interne 9, jamais affiché
 # comme période de jeu, la situation tirs_au_but l'exclut du score du match).
 SHOOTOUT_PERIODS = {'tab', 'shootout', 'so', 'tirs_au_but', 'pso', 'penalty_shootout'}
@@ -535,6 +537,11 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             if clean['issue'] in ('', c_issue) and (not c_sit or clean['situation'] in ('', c_sit)):
                 clean['type'], clean['issue'] = c_type, c_issue
                 clean['situation'] = clean['situation'] or c_sit
+        # P2-88 : « Penalty » + issue de tir (« Goal », « Saved », « Missed ») = tir de penalty. Sans issue de tir, le mot
+        # reste ambigu (penalty concédé ? obtenu ?) : rejeté et listé, jamais deviné.
+        if (clean['type'] in PENALTY_SHOT_TYPES and clean['issue'] in SHOT_ISSUES
+                and clean['situation'] in ('', 'penalty')):
+            clean['type'], clean['situation'] = 'tir', 'penalty'
         clean['periode'] = _period_label(clean['periode'])
         if elapsed_only:
             clean['_ecoule'] = _clock_label(row.get('_ecoule', ''))

@@ -130,3 +130,14 @@ def test_ambiguous_time_header_error_says_how_to_rename():
     text = "period,time,team,action\n1,3:00,A,shot\n"
     _, parsed, errors, _ = merge_csv_files([("x.csv", text)])
     assert not parsed and 'temps_ecoule' in errors[0] and 'video_s' in errors[0]
+
+
+def test_penalty_event_with_shot_result_is_a_penalty_shot():
+    # P2-88 : « Penalty » + « Goal/Saved/Missed » = tir de penalty ; « Penalty » seul (concédé ? obtenu ?) reste refusé.
+    text = ("Quarter,Clock,Team,Cap,Event,Result\n1,5:00,A,7,Penalty,Goal\n1,4:00,B,3,Penalty shot,Saved\n"
+            "2,3:00,A,7,5m,Missed\n2,2:00,B,4,Penalty,\nTAB,,A,7,Penalty,Goal\n")
+    _, parsed, errors, _ = merge_csv_files([("x.csv", text)])
+    shots = [(e['type'], e['issue'], e['situation']) for e in parsed]
+    assert shots[:3] == [('tir', 'but', 'penalty'), ('tir', 'arret', 'penalty'), ('tir', 'hors_cadre', 'penalty')]
+    assert shots[3][0] == 'tir' and shots[3][2] != 'penalty'  # séance de tirs au but : hors score du match
+    assert len(errors) == 1 and 'ligne 5' in errors[0]
