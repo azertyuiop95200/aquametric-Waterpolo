@@ -339,6 +339,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   secondes = chrono m:ss tel qu'affiché. Formats h:mm:ss / mm:ss inchangés ; `video_s` inchangé.
   `test_hours_minutes_cell_without_seconds_is_read_as_displayed_clock`, `test_hours_minutes_seconds_cell_keeps_excel_reading`.
 
+- [x] **P1-112** (passage 41) Tracking 3D, possession (`ball3d.compute_possession`) : lissage fixé en images (trou ≤ 2,
+  possession ≥ 3) pensé pour 25-30 i/s ; à 60 i/s (`analysis_fps` = 0) la tolérance tombait à 0,03 s → possessions hachées.
+  `possession_smoothing(fps)` en durée (0,07 s / 0,1 s), identique à 25 et 30 i/s. `tests/test_tracking3d_possession_smoothing.py`.
+  Reste en images : fenêtre de vitesse `sp[f-1:f+3]` (médiane, sans effet de seuil notable).
+
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
 - [x] **P1-2** (sécurité OK : les 3 fonctions vérifient extension, content-type, taille, fichier vide ; la

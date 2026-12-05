@@ -188,9 +188,20 @@ def compute_possession(cam, cfg, ball2d, players, fps):
         if np.isfinite(d.min()):
             holder[f] = pids[int(np.argmin(d))]
     # lissage : on comble les trous courts, on supprime les possessions trop brèves
-    holder = _fill_short_gaps(holder, max_gap=2)
-    holder = _remove_short_runs(holder, min_len=3)
+    gap, min_len = possession_smoothing(fps)
+    holder = _fill_short_gaps(holder, max_gap=gap)
+    holder = _remove_short_runs(holder, min_len=min_len)
     return holder
+
+
+def possession_smoothing(fps):
+    """(trou comblé max, possession min) en IMAGES pour la cadence d'analyse ``fps``.
+
+    Réglés à l'origine pour 25-30 i/s (2 et 3 images ≈ 0,07 s et 0,1 s) ; exprimés en durée pour qu'une analyse à
+    60 i/s (``analysis_fps`` = 0) ne divise pas par deux la tolérance (trous de 0,07 s comblés, pas de 0,03 s).
+    Identiques à l'ancien réglage à 25 et 30 i/s."""
+    fps = float(fps or 30.0)
+    return max(2, int(round(0.07 * fps))), max(3, int(round(0.1 * fps)))
 
 
 def _runs(a):
