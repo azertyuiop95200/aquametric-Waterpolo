@@ -2088,3 +2088,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   refusé (arrêté ou hors cadre ?) alors que l'issue « Missed » = hors cadre (choix P2-50, à confirmer par l'utilisateur).
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-05 ~19:40–20:30 UTC (passage 56)
+- Audit : fuzzing du moteur de statistiques (`events.compute` + `report.build`, 10 000 matchs aléatoires : pourcentages
+  0–100, buts ≤ cadrés ≤ tirs, supériorités, contre-attaques, passes décisives, somme par période = total, arrêts + buts
+  adverses = cadrés adverses, chronologie = score) et de l'invariance multi-fichiers (même match découpé en un fichier par
+  période, lignes mélangées, sans colonne période ou en « ; » = mêmes statistiques) : aucun écart trouvé. Puis sondage de
+  l'import avec des exports anglais.
+- Faits : P1-139 (faute d'issue « Drawn / Obtenue » comptée COMMISE par l'équipe de la ligne — inversée — corrigée, et
+  contrôle de cohérence pour les codages déjà enregistrés), P2-98 (faute offensive = perte, exclusion offensive), P2-99
+  (« Penalty conceded / won », « Ball lost », « Shot clock violation », « Sprint won », « Swim off lost », « Shot on goal »,
+  « Saved by GK »), P2-100 (« Goal » + situation en colonne issue), P2-101 (lignes « Assist » rattachées au but), P2-102
+  (en-têtes « N° », « Player # », « Assisted by », « Remaining », « Event result »… — les deux premiers étaient ignorés
+  sans le dire), P2-103 (colonnes non lues listées après l'import), P2-104 (« Exclusion (20 sec) »).
+- Tests : 382 tests purs analytics OK localement ; fuzz `merge_csv_files` (4 000 fichiers au vocabulaire mélangé) sans
+  plantage ; CI v12-ci verte sur `agent/p2-98` (3b3d01a, c2913e1, 66cf451) avant avance rapide de main ; 4360c25 / 266a24a :
+  voir ligne CI ci-dessous.
+- Lacunes : passe décisive sur sa propre ligne rattachée seulement dans le même fichier ; « On target » / « Missed shot »
+  en type toujours refusés (ambigus) ; « Club » non repris comme équipe.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
