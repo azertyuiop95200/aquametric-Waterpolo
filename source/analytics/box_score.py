@@ -93,7 +93,10 @@ def _line_columns(line):
 
 
 def _is_box_header(cols):
-    return bool({'buts', GOALS_SHOTS} & cols) and 'joueur' in cols and not ({'periode', 'chrono', 'type'} & cols)
+    # P2-82 : une feuille sans colonne buts (ex. fichier des seules exclusions ou des arrêts, complément d'une feuille
+    # de buts) est aussi une feuille de totaux dès qu'elle a une colonne de statistique comptée (temps de jeu seul exclu).
+    counted = {'buts', GOALS_SHOTS} | (set(STATS) - {'minutes'})
+    return bool(counted & cols) and 'joueur' in cols and not ({'periode', 'chrono', 'type'} & cols)
 
 
 def _header_index(text):
@@ -406,8 +409,11 @@ def compare_with_coding(rows, events, names=None):
     return out[:30]
 
 
-def render_html(rows, names, discrepancies=None):
-    """Section HTML « Feuille de match importée » pour le rapport statistique."""
+def render_html(rows, names, discrepancies=None, missing_periods=None):
+    """Section HTML « Feuille de match importée » pour le rapport statistique.
+
+    ``missing_periods`` : périodes réglementaires sans événement codé (P2-83) — la feuille couvre le match entier, le
+    codage non : les écarts sont alors dits possiblement dus au codage incomplet (jamais corrigés)."""
     if not rows:
         return ''
     cols = [s for s in STATS if any(s in r for r in rows)]
@@ -423,6 +429,10 @@ def render_html(rows, names, discrepancies=None):
     if discrepancies:
         disc = ('<p class="warn">Écarts avec le codage, à vérifier (rien n\'est corrigé automatiquement) :</p><ul class="warn">'
                 + ''.join(f'<li>{E(m)}</li>' for m in discrepancies) + '</ul>')
+        if missing_periods:
+            periods = ', '.join(str(p) for p in missing_periods)
+            disc += (f'<p class="warn" id="boxPartialCoding">Période(s) {E(periods)} sans événement codé : la feuille '
+                     'couvre le match entier, le codage non — une partie de ces écarts peut venir du codage incomplet.</p>')
     return ('<section id="feuilleTotaux"><h2>Feuille de match importée (totaux)</h2>'
             '<p class="sub">Totaux par joueuse tels qu\'importés (sans chronologie : ils ne sont pas transformés en événements datés). '
             'Colonne vide = non fournie, jamais remplacée par zéro.</p>' + disc +

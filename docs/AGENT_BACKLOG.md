@@ -816,6 +816,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   ligne rejetée et listée ; colonnes séparées présentes = elles priment. Aide de `/codage` complétée.
   `test_combined_goals_shots_column_is_split_not_guessed`, `test_separate_goals_and_shots_columns_win_over_combined_one`.
 
+- [x] **P2-83** (passage 51) Écarts feuille de totaux ↔ codage quand le codage ne couvre pas toutes les périodes : la
+  liste d'écarts laissait croire à des erreurs d'attribution alors que la feuille couvre le match entier. Section
+  « Feuille de match importée » : `#boxPartialCoding` nomme les périodes sans événement codé et dit que le codage incomplet
+  peut expliquer une partie des écarts (affiché seulement s'il y a des écarts ; rien n'est corrigé).
+  `box_score.render_html(missing_periods=…)`, `test_discrepancies_with_partial_coding_are_explained`.
+
 - [x] **P2-82** (passage 51) Feuille de totaux en plusieurs fichiers (buts dans un fichier, exclusions / arrêts dans un
   autre) : la même joueuse dans le 2e fichier était rejetée (« déjà présente ») -> colonnes du 2e fichier perdues ; et un
   import « Ajouter » d'une feuille REMPLAÇAIT la feuille déjà enregistrée. Maintenant `box_score.parse_files` réunit les

@@ -800,11 +800,12 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
     rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
     if not rows:
         return ""
-    from analytics.events import load_events, split_shootout
+    from analytics.events import load_events, missing_regular_periods, split_shootout
     period_s, overtime_s = _period_settings(db, match.id)
     events, _ = split_shootout(load_events(coded_text or "", period_s=period_s, overtime_s=overtime_s)[0])
     label = {"A": names[0], "B": names[1]}
-    return box_score.render_html(rows, label, box_score.compare_with_coding(rows, events, label))
+    return box_score.render_html(rows, label, box_score.compare_with_coding(rows, events, label),
+                                 missing_regular_periods(events))
 
 
 def _part_offsets(match: Match, db: Session | None = None) -> list[float]:

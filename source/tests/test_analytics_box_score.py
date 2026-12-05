@@ -231,6 +231,9 @@ def test_same_player_in_two_files_merges_complementary_columns():
     # Même fichier réimporté : valeurs égales, aucun doublon ni erreur.
     rows, errors = box_score.parse_files([('buts.csv', goals), ('buts (1).csv', goals)])
     assert errors == [] and len(rows) == 2
+    # Le fichier complémentaire SANS colonne buts est bien reconnu comme feuille de totaux (pas comme journal).
+    assert box_score.is_box_score(fouls) and box_score.is_box_score("Team;Cap;Saves\nNice;1;9\n")
+    assert not box_score.is_box_score("equipe,joueur,minutes\nA,5,24\n")
 
 
 def test_same_player_in_two_files_with_different_values_is_not_guessed():
@@ -241,3 +244,15 @@ def test_same_player_in_two_files_with_different_values_is_not_guessed():
     rows, errors = box_score.parse_files([('a.csv', "equipe,joueur,buts\nA,5,3\n"),
                                           ('b.csv', "equipe,joueur,tirs\nA,5,2\n")])
     assert rows == [{'equipe': 'A', 'joueur': '5', 'nom': '', 'buts': 3}] and 'buts > tirs' in errors[0]
+
+
+def test_discrepancies_with_partial_coding_are_explained():
+    """P2-83 : feuille du match entier, codage d'une seule période -> écarts dits possiblement dus au codage incomplet."""
+    rows, _ = box_score.parse_files([('feuille.csv', SHEET)], team_aliases('Nice', 'Lille'))
+    coded, _ = ev.load_events('periode,chrono,equipe,joueur,type,issue\n1,7:00,A,5,tir,but\n')
+    names = {'A': 'Nice', 'B': 'Lille'}
+    msgs = box_score.compare_with_coding(rows, coded, names)
+    html = box_score.render_html(rows, names, msgs, ev.missing_regular_periods(coded))
+    assert msgs and 'id="boxPartialCoding"' in html and 'Période(s) 2, 3, 4 sans événement codé' in html
+    assert 'boxPartialCoding' not in box_score.render_html(rows, names, msgs, [])
+    assert 'boxPartialCoding' not in box_score.render_html(rows, names, [], [2, 3, 4])  # aucun écart : rien à expliquer
