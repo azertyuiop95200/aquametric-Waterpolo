@@ -166,6 +166,18 @@ def halftime_from_coding(csv_text: str) -> float | None:
 
 
 
+def halftime_from_periods(bounds) -> float | None:
+    """Instant vidéo de la mi-temps déduit des 4 périodes lues au tableau (même vidéo que le suivi) : milieu de la
+    pause entre la fin de P2 et le début de P3. None si les 4 périodes ne sont pas toutes détectées (avec 2 ou 3
+    fenêtres, rien ne prouve laquelle est P3) ou si elles se chevauchent."""
+    try:
+        rows = [(float(a), float(b)) for a, b in (bounds or [])]
+    except (TypeError, ValueError):
+        return None
+    if len(rows) != 4 or any(b <= a for a, b in rows) or any(rows[i][1] > rows[i + 1][0] for i in range(3)):
+        return None
+    return (rows[1][1] + rows[2][0]) / 2
+
 
 PART_TRACK_ID_STRIDE = 100000   # pistes de la partie n : n × 100000 + id (jamais reliées d'une partie à l'autre)
 MIN_SEGMENT_S = 5.0

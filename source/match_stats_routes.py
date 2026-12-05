@@ -379,7 +379,8 @@ def build_stats_report(db: Session, match: Match) -> str:
     text, category, banner, (a, b) = _stats_source(db, match)
     period_s, overtime_s = _period_settings(db, match.id)
     from tracking_routes import load_tracking
-    tracking = load_tracking(db, match, coding.csv_text if coding and coding.event_count else "")
+    tracking = load_tracking(db, match, coding.csv_text if coding and coding.event_count else "",
+                             period_bounds=_detected_period_bounds(db, match))
     length = pool_length(db, match.id)
     pool = match_pool(db, match, category)
     terrain = (f"Terrain de {pool.length:g} × {pool.width:g} m "
@@ -601,7 +602,8 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
             notes.append(f"feuille_totaux.csv : feuille de totaux importée ({int(box.player_count or 0)} joueuse(s)).")
         try:
             from tracking_routes import load_tracking
-            tracking = load_tracking(db, match, coding.csv_text if coding and coding.event_count else "")
+            tracking = load_tracking(db, match, coding.csv_text if coding and coding.event_count else "",
+                                     period_bounds=_detected_period_bounds(db, match))
         except Exception:  # suivi illisible : traité comme absent, et écrit
             tracking = None
         if tracking:

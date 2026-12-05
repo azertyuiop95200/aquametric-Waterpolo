@@ -107,6 +107,11 @@ def test_calibrate_track_and_report_end_to_end(tmp_path, monkeypatch):
     path.write_text(json.dumps(dict(saved, quality=dict(saved["quality"], separation_couleurs=1.4))), encoding="utf-8")
     assert "Attribution des équipes du suivi NON FIABLE" in client.get(f"/matches/{match_id}/statistiques").text
     path.write_text(json.dumps(saved), encoding="utf-8")
+    # P1-102 : mi-temps non saisie ni codée -> déduite des 4 périodes lues au tableau (même vidéo), dite à vérifier.
+    import match_stats_routes as msr
+    monkeypatch.setattr(msr, "_detected_period_bounds", lambda db, m: [(0, 2), (3, 5), (8, 10), (11, 12)])
+    assert "déduite des périodes lues au tableau" in client.get(f"/matches/{match_id}/statistiques").text
+    monkeypatch.setattr(msr, "_detected_period_bounds", lambda db, m: [])
     assert "Terminé" in client.get(f"/matches/{match_id}/suivi").text
     # P0-10 (g) : l'export complet joint le résumé du suivi (pistes anonymes, mesures à vérifier)
     import io

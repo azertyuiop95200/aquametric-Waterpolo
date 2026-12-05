@@ -27,7 +27,7 @@ from analytics.pool import Pool
 from db import SessionLocal, get_db
 from match_stats_models import MatchTacticsLink, MatchTracking
 from models import Match
-from services.tracking_setup import (auto_points, compact, halftime_from_coding, merge_segment_results,
+from services.tracking_setup import (auto_points, compact, halftime_from_coding, halftime_from_periods, merge_segment_results,
                                      part_segments, validate_calibration)
 
 log = logging.getLogger(__name__)
@@ -325,8 +325,10 @@ def _run_parts(db: Session, row: MatchTracking, video: Path, cal: dict, pool: Po
     return merged, cal
 
 
-def load_tracking(db: Session, match: Match, coded_csv: str = "") -> dict | None:
-    """Suivi terminé du match, prêt pour ``generate_report`` (None sinon)."""
+def load_tracking(db: Session, match: Match, coded_csv: str = "", period_bounds=None) -> dict | None:
+    """Suivi terminé du match, prêt pour ``generate_report`` (None sinon).
+
+    Mi-temps non saisie : déduite du codage, sinon des 4 périodes lues au tableau (``period_bounds``, P1-102)."""
     row = _row(db, match.id)
     if not row or row.status != "done" or not row.result_path:
         return None
@@ -334,9 +336,14 @@ def load_tracking(db: Session, match: Match, coded_csv: str = "") -> dict | None
         data = json.loads(Path(row.result_path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+    source = "saisie"
     if data.get("mi_temps_s") is None:
         data["mi_temps_s"] = halftime_from_coding(coded_csv)
-    data["quality"]["changement_de_cote"] = ("pris en compte" if data.get("mi_temps_s") is not None
+        source = "déduite du codage"
+    if data.get("mi_temps_s") is None:
+        data["mi_temps_s"] = halftime_from_periods(period_bounds)
+        source = "déduite des périodes lues au tableau, à vérifier"
+    data["quality"]["changement_de_cote"] = (f"pris en compte (mi-temps {source})" if data.get("mi_temps_s") is not None
                                              else "inconnu : instant de mi-temps non renseigné (cartes non orientées après la mi-temps)")
     return data
 
