@@ -271,6 +271,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   résultat (`#t3dSide`), jamais deviné. La section tactique (orientation déduite des positions) n'est pas concernée.
   `tests/test_tracking3d_halftime.py`, `test_tracking3d_v1`. Piste : pré-remplir l'instant depuis la lecture du tableau.
 
+- [x] **P1-98** (passage 37) Tracking 3D : « Possession Blancs 60 % » était la part du temps où une porteuse est
+  identifiée, sans dire sur quelle base (ballon détecté parfois sur quelques % du segment). `stats.team_possession` ajoute
+  `base_pct` (part du temps analysé avec porteuse identifiée), affichée sous le KPI (« sur 5 % du temps analysé »).
+  `test_team_possession_states_its_base`.
+
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
 - [x] **P1-2** (sécurité OK : les 3 fonctions vérifient extension, content-type, taille, fichier vide ; la

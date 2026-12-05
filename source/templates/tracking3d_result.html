@@ -49,7 +49,7 @@
     <div class="kpi"><span>{{ team }} · tirs (buts)</span><b>{{ t.tirs }}{% if t.buts %} ({{ t.buts }}){% endif %}</b></div>
     <div class="kpi"><span>{{ team }} · passes / pertes</span><b>{{ t.passes }} / {{ t.pertes }}</b></div>
   {% endfor %}
-  {% for team, p in (summary.possession_equipes or {}).items() %}<div class="kpi"><span>Possession {{ team }}</span><b>{{ p.pct|round|int }} %</b></div>{% endfor %}
+  {% for team, p in (summary.possession_equipes or {}).items() %}<div class="kpi"><span>Possession {{ team }}</span><b>{{ p.pct|round|int }} %</b>{% if p.base_pct is defined %}<small class="muted t3d-poss-base">sur {{ p.base_pct|round|int }} % du temps analysé (porteuse identifiée)</small>{% endif %}</div>{% endfor %}
 </div>
 
 <section class="panel" id="fusion">

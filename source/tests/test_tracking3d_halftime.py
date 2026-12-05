@@ -44,3 +44,14 @@ def test_halftime_outside_segment():
     cfg.halftime_s = 1.0
     sw, note = halftime_swap(cfg, 600, 1, 2.0, 20, 300.0)
     assert sw.all() and "tout le segment" in note
+
+
+def test_team_possession_states_its_base():
+    """P1-98 : la possession par équipe dit sur quelle part du temps analysé la porteuse est identifiée."""
+    from tracking3d.stats import team_possession
+    holder = np.full(100, -1)
+    holder[:3], holder[3:5] = 0, 1
+    players = {0: {"team_name": "Blancs"}, 1: {"team_name": "Bleus"}}
+    out = team_possession(holder, players, 10.0)
+    assert out["Blancs"]["pct"] == 60.0 and out["Bleus"]["pct"] == 40.0
+    assert out["Blancs"]["base_pct"] == 5.0 and out["Blancs"]["temps_s"] == 0.3

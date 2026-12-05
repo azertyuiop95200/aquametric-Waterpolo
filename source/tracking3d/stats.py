@@ -112,9 +112,13 @@ def heatmap(traj, present, cfg, cell=1.0):
 
 
 def team_possession(holder, players, fps):
+    """Possession par équipe. ``pct`` = part du temps où une porteuse est identifiée (pas du temps analysé) ;
+    ``base_pct`` = part du temps analysé où la porteuse est identifiée, à afficher avec ``pct`` (P1-98 : un 60/40
+    calculé sur 5 % du match était présenté comme la possession du match)."""
     out = {}
     for pid in holder[holder != -1]:
         tn = players[int(pid)]["team_name"]
         out[tn] = out.get(tn, 0) + 1
     tot = sum(out.values()) or 1
-    return {k: {"temps_s": round(v / fps, 1), "pct": round(100 * v / tot, 1)} for k, v in out.items()}
+    base = round(100 * sum(out.values()) / len(holder), 1) if len(holder) else 0.0
+    return {k: {"temps_s": round(v / fps, 1), "pct": round(100 * v / tot, 1), "base_pct": base} for k, v in out.items()}
