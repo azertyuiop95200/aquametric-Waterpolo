@@ -1860,3 +1860,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1 ; poursuivre
   l'audit croisé des sections du rapport statistique (joueuses ↔ équipe, gardiennes ↔ arrêts d'équipe).
+
+### 2026-12-05 ~12:40–13:20 UTC (passage 49)
+- Faits (audit croisé joueuses ↔ équipe ↔ gardiennes, puis cohérence des sections quand une période manque au codage) :
+  P1-130 (aucune passe décisive sur un but de penalty, saisie `/codage` sans question de passeuse sur penalty), P1-131
+  (temps en tête / plus longue période sans marquer non mesurés à travers une période non codée), P1-132 (constats
+  « chaque période codée » / séries partielles), P1-133 (période non codée grisée sur la courbe du score), P1-134 (colonne /
+  ligne « non codée » dans les tableaux par période), P1-135 (temps de jeu et +/- non mesurés à travers une période non
+  codée), P1-136 (exclusion suivie d'un but : penalties exclus dans la liste comme dans le résumé). Libellé « Issue non
+  codée » pour une possession sans issue.
+- Tests : 326 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p1-130`, `agent/p1-131`, `agent/p1-132`,
+  `agent/p1-135` (contient 133-134), `agent/p1-136` avant avance rapide de main.
+- Fuzzing (3 000 journaux aléatoires) : invariants joueuses ↔ équipe tenus (somme des buts / tirs / exclusions / pertes /
+  contres des joueuses ≤ total d'équipe, arrêts des gardiennes ≤ arrêts d'équipe, passes décisives des joueuses = total
+  d'équipe, provocations ≤ exclusions + penalties obtenus) ; aucun « None » / « nan » dans le HTML. Générateur : voir journal
+  du passage 48 (colonnes + gardienne).
+- Lacunes / remarques : double « entrée » sans sortie (titulaires recodés à chaque période) fait repartir le temps de jeu de
+  la 2e entrée — signalé (P1-43) mais la valeur affichée reste une hypothèse ; à trancher (garder la 1re entrée ?) avec
+  l'utilisateur. Rapport stats toujours construit depuis le CSV (clés de période entières) : si un jour il l'est depuis un
+  instantané JSON, vérifier `per_table` (tri périodes int/str).
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1 ; audit de la page
+  résultat (`analysis_result_clean_v2`) avec un codage partiel (périodes manquantes) pour la même cohérence.
