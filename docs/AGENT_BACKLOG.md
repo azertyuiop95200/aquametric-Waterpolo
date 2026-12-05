@@ -1987,3 +1987,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Rien de nouveau découvert hors vidéo réelle.
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-05 ~16:40–17:15 UTC (passage 53)
+- Faits (sondage de l'import CSV d'événements avec des exports réels anglais / tableurs / feuilles de club) : P2-87 (chrono
+  « h:mm:ss » de Google Sheets / Excel lu, messages lisibles pour un chrono illisible et une colonne « Time » ambiguë),
+  P2-88 (« Penalty » + issue de tir = tir de penalty), P2-89 (vocabulaire français : dehors, à côté, barre, sur le poteau,
+  exclusion 20s, nage d'engagement ; mots ambigus toujours refusés et listés).
+- Tests : 343 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p2-87` (702f545), `agent/p2-88` (f430804),
+  `agent/p2-89` (f7e9481) avant avance rapide de main.
+- Lacunes notées (non faites, ambiguës sans information supplémentaire) : colonne équipe « Home/Away » ou « Blanc/Bleu »
+  (il faudrait savoir quelle équipe reçoit) ; « Brutality » (exclusion + penalty) ; « Penalty obtenu » en type (équipe à
+  inverser) ; nom d'équipe avec préfixe de club (« CN Granville » vs « Granville ») refusé par conception.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1 ; éventuellement
+  champ « équipe à domicile » pour traduire Home/Away sans deviner.
