@@ -84,6 +84,7 @@
     <form method="post" action="/matches/{{match.id}}/codage/import" enctype="multipart/form-data" class="actions" style="margin-top:12px;align-items:center">
       <label>Fichiers de stats (CSV ou Excel .xlsx, un ou plusieurs) <input type="file" name="files" accept=".csv,.tsv,.txt,.xlsx,.xml,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple required></label>
       <select name="mode" aria-label="Mode d’import"><option value="remplacer">Remplacer le codage</option><option value="ajouter">Ajouter au codage</option></select>
+      <select name="notre_equipe" id="venueSelect" aria-label="Notre équipe dans le fichier"><option value="">Domicile / extérieur : non précisé</option><option value="domicile">Notre équipe recevait (Home / Domicile)</option><option value="exterieur">Notre équipe était à l’extérieur (Away)</option></select>
       <button class="btn secondary" type="submit">Importer</button>
     </form>
     <p class="evidence-note">Lignes invalides rejetées et listées ; doublons exacts entre fichiers comptés une seule fois. Une feuille de totaux par joueuse (colonnes équipe, bonnet, buts, tirs…) est reconnue et enregistrée à part.</p>

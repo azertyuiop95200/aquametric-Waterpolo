@@ -192,15 +192,52 @@ def _norm_name(value):
     return ' '.join(text.replace('-', ' ').replace('_', ' ').split())
 
 
-def team_aliases(name_a, name_b):
+# P2-90 : colonne equipe « Home / Away » (« Domicile / Extérieur »…) : traduite seulement quand l'utilisateur a dit
+# si SON équipe (A) recevait ; sans cette information, jamais devinée (ligne rejetée avec l'explication).
+HOME_WORDS = ('home', 'domicile', 'dom', 'recevant', 'recevante', 'local', 'locaux', 'home team', 'hote', 'hotes')
+AWAY_WORDS = ('away', 'exterieur', 'ext', 'visiteur', 'visiteurs', 'visiteuse', 'visiteuses', 'visitor', 'visitors',
+              'away team', 'guest', 'guests', 'visitante', 'visitantes')
+VENUES = {'domicile': 'A', 'exterieur': 'B'}
+
+
+def parse_venue(value):
+    """« domicile » / « exterieur » (ou vide) depuis un champ de formulaire ; ValueError sinon."""
+    v = _norm_name(value).replace(' ', '')
+    if v in ('', 'inconnu'):
+        return ''
+    if v in ('domicile', 'home'):
+        return 'domicile'
+    if v in ('exterieur', 'away'):
+        return 'exterieur'
+    raise ValueError("« notre équipe » doit être « domicile » ou « exterieur » (ou vide).")
+
+
+def team_aliases(name_a, name_b, venue=''):
     """Noms d'équipe -> 'A'/'B' pour les fichiers exportés avec les noms au lieu de A/B.
 
     Vide si les deux noms sont absents ou identiques une fois normalisés (aucune devinette).
+    ``venue`` (``parse_venue``) : « domicile » si l'équipe A recevait, « exterieur » sinon ; ajoute alors
+    Home/Away, Domicile/Extérieur, Recevant/Visiteur… Sans ``venue``, ces mots ne sont jamais traduits.
     """
     a, b = _norm_name(name_a), _norm_name(name_b)
-    if not a or not b or a == b:
-        return {}
-    return {a: 'A', b: 'B'}
+    out = {a: 'A', b: 'B'} if a and b and a != b else {}
+    home = VENUES.get(venue)
+    if home:
+        away = 'B' if home == 'A' else 'A'
+        out.update({w: home for w in HOME_WORDS})
+        out.update({w: away for w in AWAY_WORDS})
+        if a and b and a != b:
+            out[a], out[b] = 'A', 'B'  # un nom d'équipe exact garde la priorité
+    return out
+
+
+def venue_hint(value):
+    """Explication quand la colonne equipe contient « Home »/« Away » sans que l'utilisateur ait dit où il jouait."""
+    v = _norm_name(value)
+    if v in HOME_WORDS or v in AWAY_WORDS:
+        return (f"équipe « {value} » : indiquer si votre équipe jouait à domicile ou à l'extérieur (champ « Notre "
+                "équipe ») pour traduire domicile / extérieur en A / B — jamais deviné")
+    return ''
 
 
 # Vocabulaire d'autres outils / feuilles (accents, espaces, anglais) -> vocabulaire du codage.
@@ -764,7 +801,8 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
                 continue
         parsed_row, row_errors = load_events(rows_to_csv([row]), period_s=period_s or PERIOD_S, overtime_s=overtime_s)
         if row_errors:
-            errors.append(f'{label}, ligne {n} : ' + row_errors[0].split(' : ', 1)[-1])
+            hint = venue_hint(row.get('equipe', '')) if 'equipe' in row_errors[0] else ''
+            errors.append(f'{label}, ligne {n} : ' + (hint or row_errors[0].split(' : ', 1)[-1]))
             continue
         # Clé normalisée : « 05:00 » et « 5:00 », « a » et « A » désignent le même événement.
         key = tuple((k, v) for k, v in sorted(parsed_row[0].items()) if k not in ('note', 't'))

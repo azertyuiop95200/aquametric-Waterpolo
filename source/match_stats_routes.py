@@ -25,7 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from analytics.app_bridge import (COLS, MAX_IMPORT_BYTES, MAX_IMPORT_FILES, app_events_to_rows, merge_csv_files,
-                                  team_aliases,
+                                  parse_venue, team_aliases,
                                   rows_to_csv, validate_payload)
 from html import escape
 from analytics import box_score
@@ -839,6 +839,7 @@ async def coding_import(
     equipe_a: str = Form(""),
     equipe_b: str = Form(""),
     categorie: str = Form(""),
+    notre_equipe: str = Form(""),
     db: Session = Depends(get_db),
 ):
     """Importe un ou plusieurs CSV d'événements (ex. un par période, ou feuille exportée d'un autre outil).
@@ -847,6 +848,10 @@ async def coding_import(
     au codage existant (doublons exacts entre sources ignorés). Seules les lignes valides sont enregistrées.
     """
     user, match = _owned_match(match_id, request, db)
+    try:  # P2-90 : notre équipe (A) à domicile / à l'extérieur -> colonne « Home / Away » traduite
+        venue = parse_venue(notre_equipe)
+    except ValueError as exc:
+        raise HTTPException(400, detail=str(exc))
     uploads = [f for f in (files or []) if f is not None and (f.filename or "")]
     if not uploads:
         raise HTTPException(400, detail="Sélectionne au moins un fichier CSV.")
@@ -867,7 +872,7 @@ async def coding_import(
         sources.append((name, raw if len(raw) <= MAX_IMPORT_BYTES else None))
     coding = _coding(db, match.id)
     default_a, default_b = _names(match, coding)
-    aliases = team_aliases(equipe_a.strip() or default_a, equipe_b.strip() or default_b)
+    aliases = team_aliases(equipe_a.strip() or default_a, equipe_b.strip() or default_b, venue)
     # Feuilles de totaux par joueuse (buts, tirs… sans chronologie) : enregistrées à part, jamais datées.
     sources, box_files = _split_box_scores(sources)
     box_rows, box_errors = [], []
@@ -956,6 +961,7 @@ async def create_match_from_stats_files(
     match_date: str = Form(""),
     duree_periode: str = Form(""),
     longueur_terrain: str = Form(""),
+    notre_equipe: str = Form(""),
     db: Session = Depends(get_db),
 ):
     """Nouvelle analyse depuis un ou plusieurs fichiers de stats (CSV/Excel), sans vidéo.
@@ -977,6 +983,7 @@ async def create_match_from_stats_files(
     try:   # réglages vérifiés avant de créer quoi que ce soit
         parse_period_length(duree_periode)
         parse_pool_length(longueur_terrain)
+        parse_venue(notre_equipe)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
     team = _resolve_team(db, user, team_id, team_name, category)
@@ -994,7 +1001,7 @@ async def create_match_from_stats_files(
     categorie = "hommes" if (getattr(team, "category", "") or "").strip().lower() == "men" else "femmes"
     try:
         return await coding_import(match.id, request, files=files, mode="remplacer", equipe_a="", equipe_b="",
-                                   categorie=categorie, db=db)
+                                   categorie=categorie, notre_equipe=notre_equipe, db=db)
     except HTTPException:
         db.rollback()
         for model in (MatchStatCoding, MatchBoxScore, MatchStatSettings, MatchPoolSettings):

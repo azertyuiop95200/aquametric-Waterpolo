@@ -990,3 +990,28 @@ def test_youtube_parts_reordered_after_coding_move_events_and_tracking_offset():
     with SessionLocal() as db:
         assert db.scalar(select(Event).where(Event.match_id == match_id)).second == 340.0
         assert db.scalar(select(MatchTacticsLink).where(MatchTacticsLink.match_id == match_id)).offset_s == 312.5
+
+
+def test_import_home_away_column_needs_and_uses_our_venue():
+    """P2-90 : « Home / Away » traduit en A / B seulement quand l'utilisateur dit où jouait son équipe."""
+    client = _client()
+    csv_text = "periode,chrono,equipe,joueur,type,issue\n1,07:00,Home,4,tir,but\n1,06:00,Away,7,tir,but\n1,05:00,Away,7,tir,but\n"
+    page = client.get("/matches/new")
+    assert 'name="notre_equipe"' in page.text
+    r = client.post("/stats/import/new", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                               "notre_equipe": "neutre"},
+                    files={"files": ("match.csv", csv_text.encode(), "text/csv")}, follow_redirects=False)
+    assert r.status_code == 400
+    r = client.post("/stats/import/new", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv"},
+                    files={"files": ("match.csv", csv_text.encode(), "text/csv")}, follow_redirects=False,
+                    headers={"accept": "application/json"})
+    assert r.status_code == 400 and "domicile" in r.text
+    r = client.post("/stats/import/new", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                               "notre_equipe": "exterieur"},
+                    files={"files": ("match.csv", csv_text.encode(), "text/csv")}, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    match_id = int(r.headers["location"].split("/")[2])
+    assert "2 – 1" in client.get(r.headers["location"]).text
+    html = client.get(f"/matches/{match_id}/analysis/result").text
+    assert 'id="venueSelect"' in html and 'name="notre_equipe"' in html
+    assert 'id="venue"' in client.get(f"/matches/{match_id}/codage").text

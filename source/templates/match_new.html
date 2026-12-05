@@ -130,7 +130,7 @@
       <label>Fichier(s) de stats
         <input id="statsFilesInput" type="file" name="files" multiple accept=".csv,.tsv,.txt,.xlsx,.xml,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
       </label>
-      <details id="statsSettings"><summary>Durée des périodes et longueur du terrain (facultatif)</summary>
+      <details id="statsSettings"><summary>Durée des périodes, longueur du terrain, domicile / extérieur (facultatif)</summary>
         <label>Durée d’une période (min)
           <select name="duree_periode"><option value="">8 min (seniors)</option><option value="7">7 min</option><option value="6">6 min</option><option value="5">5 min</option></select>
         </label>
@@ -138,6 +138,9 @@
           <input name="longueur_terrain" type="number" min="20" max="30" step="0.1" inputmode="decimal" placeholder="défaut de la catégorie">
         </label>
         <small>World Aquatics : 25 m pour les deux sexes depuis 2025 ; vide = 30 m hommes / 25 m femmes.</small>
+        <label>Colonne équipe « Home / Away » ?
+          <select name="notre_equipe" id="statsVenue" aria-label="Notre équipe dans le fichier"><option value="">Domicile / extérieur : non précisé</option><option value="domicile">Notre équipe recevait (Home / Domicile)</option><option value="exterieur">Notre équipe était à l’extérieur (Away)</option></select>
+        </label>
       </details>
       <div class="actions compact">
         <button class="btn secondary" type="submit" id="statsFilesSubmit" formaction="/stats/import/new" formenctype="multipart/form-data" formnovalidate>Créer le match depuis les statistiques</button>
