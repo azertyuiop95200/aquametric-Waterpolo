@@ -77,3 +77,26 @@ def test_shot_after_opponent_possession_does_not_follow_timeout():
            '1,4:40,A,,possession,\n1,4:30,A,4,tir,but\n'
            '2,6:00,A,,temps_mort,\n2,5:58,A,,possession,\n2,5:40,A,5,tir,but\n2,5:40,B,,possession,\n')
     assert S['apres_temps_mort']['A'] == {'temps_morts': 2, 'suivis_tir': 1, 'suivis_but': 1}
+
+
+def test_uncoded_period_before_last_coded_one_is_not_time_in_lead():
+    """P1-131 : P2 non codée entre P1 et P3 = score inconnu pendant 8 min : ni « en tête », ni « 31:00 sans marquer »."""
+    body = '1,7:00,A,4,tir,but\n3,6:00,B,7,tir,but\n4,5:00,B,7,tir,but\n'
+    d = _S(body)['deroule_score']
+    assert d['periodes_manquantes'] == [2]
+    assert d['temps'] is None and d['disette_max'] is None
+    assert d['changements_en_tete'] == 1  # compté sur les buts codés, signalé comme partiel
+    html, _ = generate_report(HEAD + body)
+    assert 'P2 non codée(s)' in html and 'sur 32:00 de périodes codées' not in html and '31:00' not in html
+
+
+def test_missing_first_period_and_trailing_periods():
+    assert _S('2,7:00,A,4,tir,but\n')['deroule_score']['temps'] is None
+    # Codage arrêté après P2 (P3/P4 absentes à la fin) : temps mesuré sur P1-P2, rien d'inventé après.
+    d = _S('1,7:00,A,4,tir,but\n2,6:00,B,7,tir,but\n')['deroule_score']
+    assert d['periodes_manquantes'] == [] and d['temps']['total'] == 960.0
+
+
+def test_possession_without_issue_is_labelled_not_blank():
+    html, _ = generate_report('periode,chrono,equipe,joueur,type,issue\n1,7:00,A,,possession,\n1,6:40,A,4,tir,but\n')
+    assert 'Issue non codée' in html and '<tr><td></td>' not in html

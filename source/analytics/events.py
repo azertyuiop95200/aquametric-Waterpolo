@@ -581,7 +581,11 @@ def score_flow(timeline, bornes):
             leader = now
             max_lead[now] = max(max_lead[now], abs(diff))
     time = None
-    if bornes:
+    # P1-131 : période non codée AVANT la dernière période codée (P1 absente, P2 manquante entre P1 et P3…) = score
+    # inconnu pendant ce temps : avant, ce temps était compté « en tête » / « à égalité » et dans la plus longue période
+    # sans marquer (« 31:00 sans but » à travers une P2 non codée). Temps en tête et disette non mesurés, raison écrite.
+    gaps = [p for p in range(1, max(bornes) + 1) if p not in bornes] if bornes else []
+    if bornes and not gaps:
         start = min(b[0] for b in bornes.values())
         end = max(b[1] for b in bornes.values())
         if end > start and all(start <= g['t'] <= end for g in timeline):
@@ -613,7 +617,7 @@ def score_flow(timeline, bornes):
             marks = [start] + [g['t'] for g in timeline if g['equipe'] == team] + [end]
             drought[team] = max(b - a for a, b in zip(marks, marks[1:]))
     return {'changements_en_tete': changes, 'egalisations': ties, 'ecart_max': max_lead, 'temps': time,
-            'derniere_minute': last_minute, 'serie_max': runs, 'disette_max': drought}
+            'derniere_minute': last_minute, 'serie_max': runs, 'disette_max': drought, 'periodes_manquantes': gaps}
 
 
 TIMEOUT_WINDOW_S = 35

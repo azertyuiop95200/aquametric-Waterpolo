@@ -774,6 +774,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   jamais de passe décisive. Plus compté nulle part (`events.compute`, `box_score.compare_with_coding`), contrôle de
   cohérence qui le signale (coder la provocatrice sur la faute adverse), la saisie `/codage` ne demande plus la passeuse
   sur un but de penalty. `tests/test_analytics_penalty_assist.py`.
+- [x] **P1-131** (passage 49) Déroulé du score : une période non codée AVANT la dernière période codée (P2 absente entre
+  P1 et P3, P1 absente) était comptée « en tête » / « à égalité » (« sur 32:00 de périodes codées » avec 24 min codées) et
+  dans la plus longue période sans marquer (« 31:00 » à travers la P2). Temps en tête et disette = non mesurés avec la
+  raison (« P2 non codée(s) : score inconnu »), en-tête « écarts calculés sur les seules périodes codées » ; codage arrêté
+  après P2 (périodes absentes à la fin) inchangé. Possession sans issue : ligne « Issue non codée » au lieu d'un libellé
+  vide. `test_uncoded_period_before_last_coded_one_is_not_time_in_lead`, `test_missing_first_period_and_trailing_periods`,
+  `test_possession_without_issue_is_labelled_not_blank`.
 
 ### P2 — exhaustivité
 

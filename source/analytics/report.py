@@ -141,6 +141,10 @@ def score_flow_html(S):
     if t:
         parts.append(f"temps de jeu en tête : {E(n['A'])} {_mmss(t['A'])}, {E(n['B'])} {_mmss(t['B'])}, "
                      f"égalité {_mmss(t['egalite'])} (sur {_mmss(t['total'])} de périodes codées)")
+    elif d.get('periodes_manquantes'):
+        gaps = ', '.join(f'P{p}' for p in d['periodes_manquantes'])
+        parts.append(f'temps passé en tête et plus longue période sans marquer non mesurés ({gaps} non codée(s) : '
+                     f'score inconnu pendant ce temps)')
     else:
         parts.append('temps passé en tête non mesuré (bornes des périodes inconnues)')
     runs = d.get('serie_max')
@@ -153,7 +157,12 @@ def score_flow_html(S):
     lm = d.get('derniere_minute')
     if lm:
         parts.append(f"buts dans la dernière minute d'une période : {E(n['A'])} {lm['A']}, {E(n['B'])} {lm['B']}")
-    return '<p class="sub" id="derouleScore">Déroulé du score (buts codés) : ' + ' · '.join(parts) + '.</p>'
+    head = 'Déroulé du score (buts codés)'
+    if d.get('periodes_manquantes'):
+        # Score de départ supposé 0–0 et buts des périodes absentes inconnus : écarts et changements en tête partiels.
+        head += (f" — {', '.join(f'P{p}' for p in d['periodes_manquantes'])} non codée(s), écarts et changements en tête "
+                 f"calculés sur les seules périodes codées")
+    return f'<p class="sub" id="derouleScore">{head} : ' + ' · '.join(parts) + '.</p>'
 
 
 def after_timeouts_html(S):
@@ -586,7 +595,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
 
     def poss_table(X):
         lab = dict(but='But', tir_rate='Tir sans but', perte='Perte', exclusion_obtenue='Exclusion obtenue',
-                   penalty_obtenu='Penalty obtenu', fin_30s='Temps de possession écoulé', fin_periode='Fin de période')
+                   penalty_obtenu='Penalty obtenu', fin_30s='Temps de possession écoulé', fin_periode='Fin de période',
+                   **{'': 'Issue non codée'})
         n = X['possessions'] or 1
         return ('<table><thead><tr><th>Issue</th><th>Nb</th><th>%</th></tr></thead><tbody>'
                 + ''.join(f'<tr><td>{lab.get(k, k)}</td><td>{v}</td><td>{100*v/n:.0f} %</td></tr>' for k, v in X['issues_possession'].most_common())
