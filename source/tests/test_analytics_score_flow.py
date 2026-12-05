@@ -119,3 +119,12 @@ def test_score_chart_marks_uncoded_period():
     svg = score_timeline_svg(_S('1,7:00,A,4,tir,but\n3,6:00,B,7,tir,but\n'))
     assert 'class="nonCodee"' in svg and 'P2 non codée' in svg
     assert 'nonCodee' not in score_timeline_svg(_S('1,7:00,A,4,tir,but\n2,6:00,B,7,tir,but\n'))
+
+
+def test_score_and_period_tables_show_uncoded_period():
+    """P1-134 : tableau des buts par période et « Dynamique par période » : P2 non codée affichée « – », dans l'ordre."""
+    html, _ = generate_report(HEAD + '1,7:00,A,4,tir,but\n3,6:00,B,7,tir,but\n')
+    assert '<th title="Période non codée">P2 (non codée)</th>' in html
+    assert html.index('<td>P1</td>') < html.index('<td>P2</td><td colspan="9">non codée') < html.index('<td>P3</td>')
+    full, _ = generate_report(HEAD + '1,7:00,A,4,tir,but\n2,6:00,B,7,tir,but\n')
+    assert '(non codée)' not in full and 'colspan="9">non codée' not in full

@@ -547,8 +547,11 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 f'<span><span class="chip" style="background:var(--B)"></span>{E(B["nom"])}</span></div>'
                 + ''.join(cmp_row(l, a, b, f or (lambda v: f'{v:g}')) for l, a, b, f in rows) + '</section>')
 
-    per = ''.join(f'<th>P{p}</th>' for p in S['periodes'])
-    tr = lambda X: f'<tr><td>{E(X["nom"])}</td>' + ''.join(f'<td>{X["buts_periode"].get(p, 0)}</td>' for p in S['periodes']) + f'<td><b>{X["buts"]}</b></td></tr>'
+    # P1-134 : période absente entre deux périodes codées = colonne « non codée » (« – »), pas une colonne manquante.
+    gaps = set((S.get('deroule_score') or {}).get('periodes_manquantes') or [])
+    cols = sorted(set(S['periodes']) | gaps)
+    per = ''.join(f'<th>P{p}</th>' if p not in gaps else f'<th title="Période non codée">P{p} (non codée)</th>' for p in cols)
+    tr = lambda X: f'<tr><td>{E(X["nom"])}</td>' + ''.join(f'<td>{X["buts_periode"].get(p, 0)}</td>' if p not in gaps else '<td>–</td>' for p in cols) + f'<td><b>{X["buts"]}</b></td></tr>'
     secs.append(f'<section id="score"><h2>Évolution du score</h2><p class="sub">Survoler un point pour la buteuse et la situation.</p>'
                 f'{score_timeline_svg(S)}{score_flow_html(S)}<table><thead><tr><th>Équipe</th>{per}<th>Total</th></tr></thead><tbody>{tr(A)}{tr(B)}</tbody></table>'
                 f'{goals_table(S, meta.get("video_link"))}</section>')
@@ -562,7 +565,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                           f'<td>{nc(r["possessions"], "possession")}</td><td>{nc(r["exclusions_obtenues"], "exclusion")}</td>'
                           f'<td>{snc(str(r["sup_buts"]) + "/" + str(r["sup_occasions"]))}</td>'
                           f'<td>{nc(r["pertes"], "perte", "possession")}</td>'
-                          f'<td>{r.get("arrets", 0)}/{r.get("cadres_adverses", 0)}</td></tr>' for p, r in pp.items())
+                          f'<td>{r.get("arrets", 0)}/{r.get("cadres_adverses", 0)}</td></tr>'
+                          if (r := pp.get(p)) is not None else
+                          f'<tr class="nonCodee"><td>P{p}</td><td colspan="9">non codée (aucun événement)</td></tr>'
+                          for p in sorted(set(pp) | gaps))
                 + '</tbody></table>' + ('' if (S.get('types_codes') is None or {'possession', 'exclusion', 'perte'} <= coded) and sit_known
                                         else '<p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).</p>'))
     secs.append('<section id="periodes"><h2>Dynamique par période</h2><div class="grid2">'

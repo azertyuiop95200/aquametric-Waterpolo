@@ -788,6 +788,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-133** (passage 49) Courbe « Évolution du score » : une période non codée entre deux périodes codées était
   traversée par une courbe plate (lue comme une période sans but). Zone grisée « P2 non codée » (score inconnu) dans le SVG.
   `test_score_chart_marks_uncoded_period`.
+- [x] **P1-134** (passage 49) Tableau des buts par période et « Dynamique par période » : la période non codée entre deux
+  périodes codées disparaissait (colonnes P1, P3, P4). Colonne « P2 (non codée) » à « – » et ligne « non codée » à sa place.
+  `test_score_and_period_tables_show_uncoded_period`.
 
 ### P2 — exhaustivité
 
