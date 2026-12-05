@@ -700,6 +700,9 @@ def auto_create_evidence(match_id: int, request: Request, db: Session = Depends(
         if event.id in existing_event_ids or event.event_type not in interesting:
             continue
         analysis_type, title = interesting[event.event_type]
+        if str(getattr(event, "confidence", "CONFIRMED") or "").upper() not in {"CONFIRMED", "VERIFIED"}:
+            # Un événement non confirmé reste un candidat jusque dans le titre du signet (P1-119).
+            title = f"Candidat à vérifier — {title}"
         artifact = MediaArtifact(
             match_id=match.id, event_id=event.id, artifact_type="bookmark",
             analysis_type=analysis_type, title=title, note=event.note or "",

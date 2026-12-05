@@ -355,3 +355,40 @@ def test_auto_study_pack_uses_verified_events_for_remote_video():
         assert "t=55s" in artifact.external_url
     finally:
         db.close()
+
+
+def test_auto_study_pack_labels_unconfirmed_events_as_candidates():
+    from models import Event, MediaArtifact
+
+    client = TestClient(app)
+    register(client, "autopackcand")
+    club_id = get_demo_club_id()
+    team_name = f"Auto Pack Cand {uuid.uuid4().hex[:8]}"
+    client.post("/teams", data={"name": team_name, "club_id": str(club_id), "category": "Women"})
+    db = SessionLocal()
+    try:
+        team_id = db.scalar(select(Team).where(Team.name == team_name)).id
+    finally:
+        db.close()
+    response = client.post(
+        "/matches",
+        data={"team_id": str(team_id), "opponent": "Opponent", "video_url": "https://youtu.be/abcdefghijk"},
+        follow_redirects=False,
+    )
+    match_id = int(response.headers["location"].rsplit("/", 1)[-1])
+    client.post(f"/matches/{match_id}/events", data={"event_type": "goal", "second": "55", "player_id": "", "note": "ok"})
+    db = SessionLocal()
+    try:
+        db.add(Event(match_id=match_id, second=80, event_type="goal", confidence="PROBABLE", source="auto"))
+        db.commit()
+    finally:
+        db.close()
+    assert client.post(f"/matches/{match_id}/evidence/auto", follow_redirects=False).status_code == 303
+    db = SessionLocal()
+    try:
+        rows = {round(a.second): a.title for a in db.scalars(select(MediaArtifact).where(
+            MediaArtifact.match_id == match_id, MediaArtifact.source == "auto_from_event"))}
+        assert rows[55] == "Goal sequence"
+        assert rows[80].startswith("Candidat à vérifier")
+    finally:
+        db.close()
