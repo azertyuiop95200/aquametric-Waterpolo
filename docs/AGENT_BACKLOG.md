@@ -799,6 +799,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   faute, sa propre ligne) affichait « But adverse ≤ 20 s : oui » alors que le résumé « Exclusions adverses suivies d'un but
   (hors penalty) » disait 0/1. Même règle partout : après une exclusion, buts sur penalty exclus ; après un penalty concédé,
   tout but adverse compte. `test_foul_list_ignores_penalty_goal_after_exclusion_like_summary`.
+- [x] **P1-137** (passage 50) Page résultat : le bandeau de tête affichait « 11 – 9 score codé » comme un score final alors
+  que des périodes réglementaires n'étaient pas codées (l'avertissement n'apparaissait que plus bas). Le bandeau ajoute
+  « partiel : période(s) 3, 4 non codée(s) » (`#heroScorePartial`). `test_result_page_summarises_imported_stats_coverage`.
 
 ### P2 — exhaustivité
 

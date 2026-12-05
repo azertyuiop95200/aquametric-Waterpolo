@@ -9,7 +9,7 @@
       <div>
         <span class="eyebrow">RAPPORT D’ANALYSE · PREUVES D’ABORD</span>
         <h1 class="match-title">{{match.team.name}} <span style="opacity:.45">vs</span> {{match.opponent}}</h1>
-        {% if stats_summary %}<p class="hero-score" id="heroScore"><b>{{stats_summary.score.A}} – {{stats_summary.score.B}}</b> <small>score codé{% if stats_summary.shootout %} · tirs au but {{stats_summary.shootout.A.buts}} – {{stats_summary.shootout.B.buts}}{% endif %}</small></p>{% endif %}
+        {% if stats_summary %}<p class="hero-score" id="heroScore"><b>{{stats_summary.score.A}} – {{stats_summary.score.B}}</b> <small>score codé{% if stats_summary.missing_periods %} <span id="heroScorePartial" class="notice">partiel : période(s) {{stats_summary.missing_periods|join(", ")}} non codée(s)</span>{% endif %}{% if stats_summary.shootout %} · tirs au but {{stats_summary.shootout.A.buts}} – {{stats_summary.shootout.B.buts}}{% endif %}</small></p>{% endif %}
         <div class="chips">
           <span class="chip">{{category}}</span>
           {% if match.competition %}<span class="chip">{{match.competition}}</span>{% endif %}

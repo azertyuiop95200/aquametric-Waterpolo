@@ -264,6 +264,8 @@ def test_result_page_summarises_imported_stats_coverage():
     assert "1 – 2" in html and "Distances, vitesses, charge" in html and "Non mesuré" in html
     assert 'id="codedTimeline"' in html and "4 événements)" in html
     assert 'id="missingPeriods"' in html and "Période(s) 3, 4 sans aucun événement codé" in html  # P1-58
+    # P1-137 : le score du bandeau de tête n'est pas présenté comme final quand des périodes manquent.
+    assert 'id="heroScorePartial"' in html and "partiel : période(s) 3, 4 non codée(s)" in html
     portable = client.get(f"/matches/{match_id}/analysis/report.html")
     assert portable.status_code == 200
     assert 'id="missingPeriods"' in portable.text
