@@ -163,6 +163,13 @@ def _parse_clock(text: str) -> int | None:
             value = m * 60 + s
             if best is None or value <= 8 * 60 + 59:
                 best = value
+    if best is None:
+        # Dernière minute d'une période : beaucoup de bandeaux affichent
+        # « 45.3 » (secondes + dixièmes) au lieu de « 0:45 ». Partie entière à
+        # deux chiffres exigée pour ne pas confondre avec un score « 7.6 ».
+        sub = re.search(r"(?<![\d:.,])(\d{2})[.,](\d)(?![\d.,:])", text)
+        if sub and int(sub.group(1)) < 60:
+            best = int(sub.group(1))
     return best
 
 
@@ -198,7 +205,10 @@ def _canonical_numeric_tokens(text: str) -> str:
 
 def _extract_numbers(text: str) -> list[int]:
     cleaned = _canonical_numeric_tokens(text)
-    cleaned = re.sub(r"\d{1,2}\s*[:.]\s*\d{2}", " ", cleaned)
+    # Chrono « m:ss » éventuellement suivi des dixièmes (« 0:45.3 »), puis
+    # chrono de dernière minute « 45.3 » : jamais lus comme des scores.
+    cleaned = re.sub(r"\d{1,2}\s*[:.]\s*\d{2}(?:[.,]\d)?", " ", cleaned)
+    cleaned = re.sub(r"(?<![\d:.,])\d{2}[.,]\d(?![\d.,:])", " ", cleaned)
     cleaned = re.sub(r"\b(?:Q|P|PER)\s*[1-4]\b", " ", cleaned, flags=re.I)
     cleaned = re.sub(r"\b[1-4]\s*(?:Q|ST|ND|RD|TH)\b", " ", cleaned, flags=re.I)
     values = []

@@ -370,6 +370,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « candidats non confirmés exclus des calculs ». Et la note joueuse sans action vérifiée affichait le 50.0 de
   compatibilité de `calculate_player_rating` (tri compris) → « — ». `tests/test_match_statistics_gate.py`,
   `test_workspace_never_shows_the_compatibility_rating_50_for_unrated_players`.
+- [x] **P1-117** (passage 43) OCR du bandeau (`services/scoreboard_ocr.parse_scoreboard_text`) : en dernière minute,
+  « 0:45.3 » laissait le dixième « 3 » et « 45.3 » (sans minutes) laissait « 3 » parmi les nombres → lu comme score domicile
+  (« Q4 45.3 7 6 » = 3-7) → fausses variations de score / candidats de but. Chrono à dixièmes reconnu (partie entière à 2
+  chiffres pour ne pas confondre avec un score « 7.6 ») et retiré des scores. Limite connue : le chrono des 30 s (possession)
+  affiché dans le même rectangle reste ambigu selon la mise en page. `tests/test_scoreboard_tenths_clock.py`.
 
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
@@ -718,6 +723,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   supériorité ; « 4c6 », « 4v5 » = infériorité ; « 5c5 » = égalité numérique → jeu placé) rejetées comme inconnues ;
   traduites (`app_bridge.SITUATION_SYNONYMS`). Le libellé du rapport reste « Supériorité (6c5) » (catégorie, pas le nombre
   exact). Toute autre écriture (« 7c3 ») reste rejetée. `test_numeric_situation_spellings_and_double_exclusions_are_translated`.
+- [x] **P2-71** (passage 43) Sifflets (`services/audio_whistle.py`, analyse rapide avec audio) : la fusion des fenêtres
+  mesurait l'écart depuis la MEILLEURE fenêtre du coup de sifflet, pas la dernière → un long sifflet d'exclusion (~1 s)
+  dont le pic est au début donnait 2 candidats. Écart mesuré depuis la dernière fenêtre. `tests/test_audio_whistle_merge.py`.
 
 - [x] **P2-1** Fusion multi-fichiers de stats : doublons exacts normalisés ignorés ; recouvrements partiels entre fichiers
   (même période/chrono/équipe/type, détails différents) conservés et listés « à vérifier » (`merge_csv_files(conflicts=)`,

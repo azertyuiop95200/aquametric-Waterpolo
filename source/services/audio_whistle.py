@@ -73,15 +73,19 @@ def detect_whistle_candidates(video_path: Path, sample_rate: int = 16000, limit:
         if score >= 0.42:
             rows.append((start / sample_rate, score, float(freqs[peak_idx])))
     # Merge adjacent windows into one candidate.
+    # The gap is measured from the LAST window of the burst (not from its
+    # best-scoring window): a long exclusion whistle (~1 s) stays one candidate.
     merged = []
+    last_second = None
     for second, score, hz in rows:
-        if merged and second - merged[-1][0] < 0.45:
+        if merged and last_second is not None and second - last_second < 0.45:
             if score > merged[-1][1]:
                 merged[-1] = [second, score, hz, merged[-1][3] + hop / sample_rate]
             else:
                 merged[-1][3] += hop / sample_rate
         else:
             merged.append([second, score, hz, win / sample_rate])
+        last_second = second
     ranked = sorted(merged, key=lambda r: r[1], reverse=True)[:limit]
     ranked.sort(key=lambda r: r[0])
     return [WhistleCandidate(round(s,2), round(sc,3), round(hz,1), round(d,2)) for s,sc,hz,d in ranked]
