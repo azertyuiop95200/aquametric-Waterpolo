@@ -431,6 +431,8 @@ def test_several_youtube_links_for_one_match(client):
     assert r.status_code == 303 and r.headers["location"] == "/matches/3/codage"
     page = client.get("/matches/3/codage").text
     assert 'data-youtube-id="AAAAAAAAAAA"' in page and 'id="ytParts"' in page and "Partie 2" in page
+    # P1-124 : un brouillon local non enregistré fait sur une AUTRE liste de parties n'est pas proposé à la restauration.
+    assert 'const PARTS_SIG="AAAAAAAAAAA,BBBBBBBBBBB";' in page and "(s.parts||'')===PARTS_SIG" in page
     # Sans durée relevée de la partie 1, la partie 2 n'est pas calée : la ligne est rejetée, rien n'est deviné.
     csv_text = "periode,chrono,equipe,joueur,type,issue,video_s,partie\n3,4:00,A,9,tir,but,30,2\n1,7:00,A,4,tir,but,12,1\n"
     files = [("files", ("p.csv", csv_text.encode(), "text/csv"))]

@@ -122,16 +122,16 @@ if(useYT){vid.style.display='none';setInterval(()=>{if(useYT&&yt){notePartDurati
  window.onYouTubeIframeAPIReady=()=>{yt=new YT.Player('yt',{width:'100%',videoId:YT_ID,playerVars:{playsinline:1,rel:0},
   events:{onReady:showPart,onStateChange:e=>{if(multi&&e.data===0&&cur+1<PARTS.length)loadPart(cur+1,0)}}})};
  const tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';document.head.appendChild(tag)}
-const BOARD={{ board|tojson }};const MID={{ match.id }};const KEY='aquametric_codage_'+MID;
+const BOARD={{ board|tojson }};const MID={{ match.id }};const KEY='aquametric_codage_'+MID;const PARTS_SIG={{ (youtube_parts|map(attribute='video_id')|join(','))|tojson }};
 let st={team:'A',cap:'',sit:'jeu_place',shot:null,sync:null,ev:{{ events|tojson }},rev:{{ revision }}};
-try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s){st.sync=s.sync||null;if(s.dirty&&s.ev&&s.ev.length>st.ev.length&&confirm('Un codage non enregistré plus récent existe sur cet appareil. Le restaurer ?'))st.ev=s.ev}}catch(e){}
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s){st.sync=s.sync||null;if(s.dirty&&s.ev&&s.ev.length>st.ev.length&&(s.parts||'')===PARTS_SIG&&confirm('Un codage non enregistré plus récent existe sur cet appareil. Le restaurer ?'))st.ev=s.ev}}catch(e){}
 let timer=null,dirty=false;
-function save(){dirty=true;try{localStorage.setItem(KEY,JSON.stringify({ev:st.ev,sync:st.sync,dirty:true}))}catch(e){}
+function save(){dirty=true;try{localStorage.setItem(KEY,JSON.stringify({parts:PARTS_SIG,ev:st.ev,sync:st.sync,dirty:true}))}catch(e){}
  $('#saveinfo').textContent='modifications non enregistrées…';clearTimeout(timer);timer=setTimeout(push,1500)}
 async function push(){try{const r=await fetch('/api/matches/'+MID+'/codage',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
  body:JSON.stringify({events:st.ev,equipes:[$('#nA').value,$('#nB').value],categorie:$('#cat').value,duree_periode:$('#perLen').value,duree_prolongation:$('#otLen').value,longueur_terrain:$('#poolLen').value,revision:st.rev})});const j=await r.json();
  if(r.status===409){$('#saveinfo').textContent=j.detail;return}if(!r.ok)throw new Error(j.detail||r.status);
- st.rev=j.revision;dirty=false;try{localStorage.setItem(KEY,JSON.stringify({ev:st.ev,sync:st.sync,dirty:false}))}catch(e){}
+ st.rev=j.revision;dirty=false;try{localStorage.setItem(KEY,JSON.stringify({parts:PARTS_SIG,ev:st.ev,sync:st.sync,dirty:false}))}catch(e){}
  $('#saveinfo').textContent='enregistré ('+j.evenements+' év.)'+(j.erreurs.length?' · '+j.erreurs.length+' ligne(s) à corriger : '+j.erreurs[0]:'')}
  catch(err){$('#saveinfo').textContent='échec de l\'enregistrement ('+err.message+') : conservé sur cet appareil'}}
 window.addEventListener('beforeunload',e=>{if(dirty){push();e.preventDefault()}});
@@ -205,7 +205,7 @@ $('#imp').onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(!
  const fd=new FormData();fs.forEach(f=>fd.append('files',f));fd.append('mode','remplacer');fd.append('equipe_a',$('#nA').value);fd.append('equipe_b',$('#nB').value);fd.append('categorie',$('#cat').value);
  try{const r=await fetch('/matches/'+MID+'/codage/import',{method:'POST',body:fd,headers:{accept:'application/json'},credentials:'same-origin'});const j=await r.json();
   if(!r.ok)throw new Error(j.detail||r.status);
-  try{localStorage.setItem(KEY,JSON.stringify({ev:[],sync:st.sync,dirty:false}))}catch(_){}
+  try{localStorage.setItem(KEY,JSON.stringify({parts:PARTS_SIG,ev:[],sync:st.sync,dirty:false}))}catch(_){}
   alert(j.evenements+' événement(s) importé(s)'+(j.erreurs&&j.erreurs.length?' · '+j.erreurs.length+' ligne(s) rejetée(s), ex. : '+j.erreurs[0]:''));location.reload()}
  catch(err){if(was)save();$('#saveinfo').textContent='import refusé : '+err.message}};
 $('#undo').onclick=()=>{st.ev.pop();render();save()};
