@@ -658,16 +658,26 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
 
     def cell(v, fmt=lambda v: f'{v:g}'):
         return f'<td data-v="{-999 if v is None else v}">{"–" if v is None else fmt(v)}</td>'
-    body = ''.join(
-        f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
-        + cell(c.get('minutes'), lambda v: f'{v:.1f}') + cell(c.get('buts', 0)) + cell(c.get('tirs', 0))
-        + cell(100 * c['buts'] / c['tirs'] if c.get('tirs') else None, lambda v: f'{v:.0f} %') + cell(c.get('passes_dec', 0) if S.get('passes_dec_mesurees', True) else None)
-        + cell(nv(c.get('excl_provoquees', 0), 'exclusion', 'penalty_concede')) + cell(nv(c.get('exclusion', 0), 'exclusion'))
-        + (f'<td>{c.get("fautes_perso", 0)}{" ⛔" if c.get("fautes_perso", 0) >= 3 else ""}</td>'
-           if nv(0, 'exclusion', 'penalty_concede') is not None else cell(None)) + cell(nv(c.get('interception', 0), 'interception')) + cell(nv(c.get('perte', 0), 'perte'))
-        + cell(nv(c.get('contre', 0), 'contre')) + cell(100 * c['passes_ok'] / c['passes'] if c.get('passes') else None, lambda v: f'{v:.0f} %')
-        + cell(nv(c.get('passes', 0), 'passe')) + cell(nv(c.get('passes_recues', 0), 'passe')) + cell(nv(c.get('duels_gagnes', 0), 'duel')) + cell(nv(c.get('faute', 0), 'faute'))
-        + cell(c.get('plus_moins'), lambda v: f'{v:+d}') + '</tr>' for (t, j), c in pl)
+    from analytics.events import player_stat_measured
+
+    def pv(value, team, *types, provoked=False):
+        """Comme ``nv`` et « – » aussi quand ces actions de l'équipe sont codées sans joueuse (P1-103)."""
+        return value if nv(value, *types) is not None and player_stat_measured(S, team, types, provoked) else None
+
+    def row(t, j, c):
+        shots_ok = player_stat_measured(S, t, ('tir',))
+        fouls_ok = pv(0, t, 'exclusion', 'penalty_concede') is not None
+        return (f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
+                + cell(c.get('minutes'), lambda v: f'{v:.1f}') + cell(c.get('buts', 0) if shots_ok else None)
+                + cell(c.get('tirs', 0) if shots_ok else None)
+                + cell(100 * c['buts'] / c['tirs'] if c.get('tirs') else None, lambda v: f'{v:.0f} %') + cell(c.get('passes_dec', 0) if S.get('passes_dec_mesurees', True) else None)
+                + cell(pv(c.get('excl_provoquees', 0), t, 'exclusion', 'penalty_concede', provoked=True)) + cell(pv(c.get('exclusion', 0), t, 'exclusion'))
+                + (f'<td>{c.get("fautes_perso", 0)}{" ⛔" if c.get("fautes_perso", 0) >= 3 else ""}</td>' if fouls_ok else cell(None))
+                + cell(pv(c.get('interception', 0), t, 'interception')) + cell(pv(c.get('perte', 0), t, 'perte'))
+                + cell(pv(c.get('contre', 0), t, 'contre')) + cell(100 * c['passes_ok'] / c['passes'] if c.get('passes') else None, lambda v: f'{v:.0f} %')
+                + cell(pv(c.get('passes', 0), t, 'passe')) + cell(nv(c.get('passes_recues', 0), 'passe')) + cell(pv(c.get('duels_gagnes', 0), t, 'duel')) + cell(pv(c.get('faute', 0), t, 'faute'))
+                + cell(c.get('plus_moins'), lambda v: f'{v:+d}') + '</tr>')
+    body = ''.join(row(t, j, c) for (t, j), c in pl)
     note = '' if S.get('temps_de_jeu_disponible') else '<p class="warn">Temps de jeu et +/- indisponibles : coder les lignes « entree » / « sortie » (titulaires = entree au début de P1).</p>'
     secs.append('<section id="joueuses"><h2>Statistiques individuelles</h2><p class="sub">Cliquer sur un en-tête pour trier. Le tableau défile horizontalement sur mobile. « – » : action non codée dans ce match (non mesuré, pas zéro).</p>' + note
                 + '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th><th>Min</th><th>Buts</th><th>Tirs</th><th>%</th><th>Passes déc.</th>'

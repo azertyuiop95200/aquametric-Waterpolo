@@ -439,6 +439,18 @@ def compute(events, pool=None, team_names=None):
     S['coherence'] = consistency.checks(events, pool, names, shootout=shootout)
     # Types d'événements effectivement codés : un type jamais codé est « non codé », pas zéro (rapport, comparatif).
     S['types_codes'] = sorted({e['type'] for e in events})
+    # P1-103 : types codés pour une équipe mais JAMAIS avec la joueuse (colonne joueur vide partout) — les colonnes
+    # individuelles correspondantes de cette équipe sont inconnues (« – »), pas « 0 » pour chaque joueuse.
+    S['types_sans_joueuse'], S['types_avec_joueuse'] = {}, {}
+    for T in ('A', 'B'):
+        mine = [e for e in events if e['equipe'] == T]
+        S['types_avec_joueuse'][T] = sorted({e['type'] for e in mine if e['joueur']})
+        S['types_sans_joueuse'][T] = sorted({e['type'] for e in mine} - set(S['types_avec_joueuse'][T]))
+    # Même règle pour les exclusions / penalties PROVOQUÉS (joueur2 de la faute adverse) : équipe bénéficiaire dont
+    # aucune faute adverse ne porte la provocatrice.
+    fouls = [e for e in events if e['type'] in ('exclusion', 'penalty_concede') and e['equipe'] in ('A', 'B')]
+    S['provocations_sans_joueuse'] = [T for T in ('A', 'B') if any(other(e['equipe']) == T for e in fouls)
+                                      and not any(other(e['equipe']) == T and e['joueur2'] for e in fouls)]
     # Supériorité / infériorité mesurées seulement si des exclusions sont codées ou si au moins une possession / un tir
     # porte une situation autre que « jeu placé » (valeur par défaut d'une colonne vide) : sinon 0/0 serait faux (P1-41).
     S['situations_codees'] = (any(e['type'] == 'exclusion' for e in events)
@@ -464,6 +476,25 @@ def compute(events, pool=None, team_names=None):
                         tirs_situation_heritee=sum(bool(e.get('situation_heritee')) for e in shots),
                         periodes_non_codees=missing_regular_periods(events))
     return S
+
+
+def player_stat_measured(S, team, types, provoked=False):
+    """Colonne individuelle (types d'événements ``types``) mesurée pour les joueuses de ``team`` (P1-103).
+
+    Non mesurée si aucun de ces types n'est codé dans le match, ou si ceux codés pour cette équipe ne portent jamais la
+    joueuse (alors « 0 » serait inventé pour chacune). Type codé dans le match mais pas pour cette équipe : mesuré (0
+    probable, l'adversaire en a). ``provoked`` : exclusions / penalties provoqués (joueur2 de la faute adverse).
+    Ancien instantané sans les clés : comportement d'avant."""
+    coded = S.get('types_codes')
+    if coded is not None and not set(types) & set(coded):
+        return False
+    if provoked:
+        return team not in (S.get('provocations_sans_joueuse') or [])
+    missing = set(types) & set((S.get('types_sans_joueuse') or {}).get(team) or [])
+    attributed = set(types) & set((S.get('types_avec_joueuse') or {}).get(team) or [])
+    # Mesurée si l'un des types demandés est attribué à une joueuse de l'équipe (ex. fautes perso : exclusions sans
+    # fautive mais penalties avec — total partiel, comme les autres colonnes).
+    return not missing or bool(attributed)
 
 
 def playing_time(events):

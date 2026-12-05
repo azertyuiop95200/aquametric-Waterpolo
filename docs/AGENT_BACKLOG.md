@@ -298,6 +298,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   NON FAIT : pré-remplir la mi-temps du Tracking 3D (`tracking3d_calibrate.html`) — la vidéo de la tâche peut différer de
   celle du match et le décalage (`MatchTacticsLink.offset_s`) est vide au rattachement (« jamais deviné ») : rien de sûr
   à proposer avant que l'utilisateur saisisse le décalage.
+- [x] **P1-103** (passage 39) Statistiques individuelles : une action codée pour une équipe mais JAMAIS avec la joueuse
+  (interceptions sans bonnet, exclusions sans provocatrice en joueur2…) affichait « 0 » pour chaque joueuse de l'équipe
+  (zéro inventé, même défaut que P1-83 pour les passes déc.). `events.compute` pose `types_sans_joueuse` /
+  `types_avec_joueuse` par équipe et `provocations_sans_joueuse` ; `events.player_stat_measured` ; tableau
+  « Statistiques individuelles » (`report.build`) et `stats_export.players_csv` : « – » / vide. Type codé dans le match
+  mais pas pour l'équipe = 0 (l'adversaire en a, zéro probable). Ancien instantané sans les clés = comportement d'avant.
+  `tests/test_analytics_player_unattributed.py`.
 
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.

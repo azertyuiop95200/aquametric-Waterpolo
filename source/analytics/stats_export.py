@@ -6,7 +6,7 @@ jamais un zéro inventé. Séparateur ',' et lignes CSV standard (Excel, LibreOf
 import csv
 import io
 
-from analytics.events import SITUATIONS
+from analytics.events import SITUATIONS, player_stat_measured
 
 # (colonne, clé dans S['joueuses'][k], types d'événements nécessaires ; None = toujours mesuré si la joueuse apparaît)
 PLAYER_COLUMNS = [
@@ -75,6 +75,15 @@ def _measured(S, types):
     return coded is None or bool(set(types) & set(coded))
 
 
+def _player_measured(S, team, key, types):
+    """P1-103 : colonne individuelle vide quand ces actions de l'équipe sont toutes codées sans joueuse."""
+    if key == 'passes_dec':
+        return True  # critère global déjà appliqué (P1-83)
+    if key == 'passes_recues':
+        return True  # receveuse = joueur2 de la passe, critère global (type « passe » codé)
+    return player_stat_measured(S, team, tuple(types), provoked=key == 'excl_provoquees')
+
+
 def _csv(rows):
     buf = io.StringIO()
     csv.writer(buf, lineterminator='\n').writerows(rows)
@@ -93,12 +102,14 @@ def players_csv(S):
     gk_measured = any(c.get('gk_cadres') for c in S['joueuses'].values())
     for (team, player), c in sorted(S['joueuses'].items(), key=lambda kv: (kv[0][0], -kv[1].get('buts', 0), kv[0][1])):
         line = [S['noms'][team], player, _fmt(c.get('minutes')), _fmt(c.get('plus_moins'))]
-        line += [_fmt(c.get(key, 0)) if _measured(S, types) else '' for _, key, types in PLAYER_COLUMNS]
+        line += [_fmt(c.get(key, 0)) if _measured(S, types) and _player_measured(S, team, key, types) else ''
+                 for _, key, types in PLAYER_COLUMNS]
         line += ([_fmt(c.get('gk_cadres', 0)), _fmt(c.get('gk_arrets', 0)), _fmt(c.get('gk_buts', 0))]
                  if gk_measured and c.get('gk_cadres') else ['', '', ''])
         # Buts/tirs par situation (P2-35) : colonnes ajoutées en fin de ligne (compatibilité des imports existants).
         sit = (S.get('tirs_joueuse_situation') or {}).get((team, player), {})
-        line += [_fmt(sit.get(s, {}).get(k, 0)) if _measured(S, {'tir'}) else '' for s in SITUATIONS for k in ('buts', 'tirs')]
+        line += [_fmt(sit.get(s, {}).get(k, 0)) if _measured(S, {'tir'}) and player_stat_measured(S, team, ('tir',)) else ''
+                 for s in SITUATIONS for k in ('buts', 'tirs')]
         line += [_fmt((fouls.get((team, player)) or {}).get('periodes', {}).get(p, 0)) for p in foul_periods]
         rows.append(line)
     return _csv(rows)
