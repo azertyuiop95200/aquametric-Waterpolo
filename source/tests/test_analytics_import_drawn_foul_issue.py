@@ -135,3 +135,24 @@ def test_club_column_is_the_team_only_without_another_team_column_p2_106():
         _, parsed, errors, _ = merge_csv_files([("m.csv", text)], conflicts=conflicts)
         assert not errors and [e['equipe'] for e in parsed] == ['B']
         assert conflicts == ["colonnes non lues — m.csv : « Club »"], conflicts
+
+
+def test_goalkeeper_save_in_another_file_is_not_a_second_shot_p1_140():
+    shots = "periode,chrono,equipe,joueur,type,issue\n1,6:10,A,7,Tir,Arrêt\n2,5:00,A,9,Tir,Arrêt\n2,5:00,A,4,Tir,Arrêt\n3,1:00,A,5,Tir,Arrêt\n"
+    saves = ("periode,chrono,equipe,joueur,type,issue\n1,6:10,B,1,Arrêt,\n"   # un seul tir possible : fusionné
+             "2,5:00,B,1,Arrêt,\n"                                          # deux tirs possibles : rien fusionné
+             "4,2:00,B,13,Arrêt,\n")                                        # aucun tir : arrêt gardé (tir sans tireuse)
+    for files in ([("tirs.csv", shots), ("gardiennes.csv", saves)], [("gardiennes.csv", saves), ("tirs.csv", shots)]):
+        conflicts = []
+        _, parsed, errors, _ = merge_csv_files(files, conflicts=conflicts)
+        assert not errors, errors
+        got = sorted((e['periode'], e['joueur'], e['gardienne']) for e in parsed)
+        assert got == [(1, '7', '1'), (2, '', '1'), (2, '4', ''), (2, '9', ''), (3, '5', ''), (4, '', '13')], got
+        assert not any('P1 06:10' in c for c in conflicts), conflicts      # recouvrement résolu
+        assert any('P2 05:00' in c for c in conflicts), conflicts          # non tranché : toujours à vérifier
+        S = compute(parsed)
+        assert S['equipes']['A']['tirs'] == 6 and S['equipes']['B']['arrets'] == 6
+    # Tir déjà porteur de la même gardienne : la ligne de la gardienne est un doublon, pas un second tir.
+    _, parsed, errors, _ = merge_csv_files([("tirs.csv", "periode,chrono,equipe,joueur,type,issue,gardienne\n1,6:10,A,7,Tir,Arrêt,1\n"),
+                                            ("gardiennes.csv", "periode,chrono,equipe,joueur,type\n1,6:10,B,1,Save\n")])
+    assert not errors and [(e['joueur'], e['gardienne']) for e in parsed] == [('7', '1')]

@@ -809,6 +809,8 @@ def _merge_saves(out):
             if same:  # tir arrêté déjà attribué à une AUTRE gardienne au même instant : jamais tranché
                 clean['_erreur'] = (f"arrêt de la gardienne {clean['gardienne']} au même instant qu'un tir arrêté "
                                     f"attribué à la gardienne {same[0]['gardienne']} — à vérifier")
+            else:
+                clean['_de_gardienne'] = True  # P1-140 : le tir peut être dans un autre fichier importé
         kept.append((n, clean))
     return kept
 
@@ -912,6 +914,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                         kept, dup, readings, orphans)
         seen |= file_keys
     _attach_orphan_assists(orphans, kept, errors)
+    _merge_cross_file_saves(kept, conflicts)
     if conflicts is not None:
         conflicts.extend(score_column_conflicts(kept))
     text = rows_to_csv(kept)
@@ -1073,7 +1076,7 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
             conflicts.append(f"{label}, ligne {n} : même instant que {first} (P{e['periode']} "
                              f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}, {e['type']} {e['equipe']}) "
                              f"mais détails différents — à vérifier")
-        row['_t'], row['_equipe'] = e['t'], e['equipe']
+        row['_t'], row['_equipe'], row['_src'] = e['t'], e['equipe'], f'{label}, ligne {n} :'
         row['_but'] = e['type'] == 'tir' and e['issue'] == 'but' and e['situation'] != SHOOTOUT
         row['_tab'] = e['situation'] == SHOOTOUT
         kept.append(row)
@@ -1095,6 +1098,35 @@ def _orphan_assist(label, n, row, period_s, overtime_s, orphans):
         return "passe décisive sans but de la même équipe au même instant dans ce fichier"
     orphans.append((label, n, row, t))
     return None
+
+
+def _merge_cross_file_saves(kept, conflicts):
+    """P1-140 : arrêt codé sur la ligne de la gardienne dans un fichier (ex. `gardiennes.csv`) et tir arrêté de la
+    tireuse dans un AUTRE (`tirs.csv`) : avant, deux tirs étaient comptés (tirs, cadrés et arrêts doublés). Le tir arrêté
+    sans gardienne, même équipe tireuse, même instant, reçoit la gardienne ; même gardienne déjà portée = doublon
+    ignoré ; plusieurs tirs possibles ou autre gardienne = rien n'est fusionné (recouvrement « à vérifier » gardé)."""
+    saves = [r for r in kept if r.pop('_de_gardienne', False)]
+    drop = set()
+    for save in saves:
+        shots = [r for r in kept if r is not save and id(r) not in drop and r.get('type') == 'tir'
+                 and r.get('issue') == 'arret' and r.get('_equipe') == save.get('_equipe') and not r.get('_tab')
+                 and r.get('_t') is not None and save.get('_t') is not None and abs(r['_t'] - save['_t']) < 0.05]
+        if any(r.get('gardienne') == save['gardienne'] for r in shots):
+            target = None
+        else:
+            free = [r for r in shots if not r.get('gardienne')]
+            if len(free) != 1:
+                continue
+            target = free[0]
+            target['gardienne'] = save['gardienne']
+        drop.add(id(save))
+        if conflicts is not None:  # recouvrement résolu : plus « à vérifier »
+            stale = [c for c in conflicts if c.startswith(save['_src']) or (target is not None and c.startswith(target['_src'])
+                                                                              and 'tir ' + save['_equipe'] in c)]
+            for c in stale:
+                conflicts.remove(c)
+    if drop:
+        kept[:] = [r for r in kept if id(r) not in drop]
 
 
 def _attach_orphan_assists(orphans, kept, errors):

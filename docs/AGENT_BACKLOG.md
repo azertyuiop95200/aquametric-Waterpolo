@@ -814,6 +814,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (fautive ambiguë). Codages déjà enregistrés avec une telle issue : contrôle de cohérence « à vérifier » (jamais inversés
   d'office). `tests/test_analytics_import_drawn_foul_issue.py`.
 
+- [x] **P1-140** (passage 57) Arrêt codé sur la ligne de la gardienne dans un fichier (`gardiennes.csv`) et tir arrêté de
+  la tireuse dans un AUTRE (`tirs.csv`) : DEUX tirs étaient comptés (tirs, cadrés, arrêts doublés), seul un recouvrement
+  « à vérifier » était dit. `app_bridge._merge_cross_file_saves` : un seul tir arrêté sans gardienne (même équipe tireuse,
+  même instant) reçoit la gardienne ; même gardienne déjà portée = doublon ignoré ; plusieurs tirs possibles = rien
+  fusionné, recouvrement gardé. Ordre des fichiers indifférent. `test_goalkeeper_save_in_another_file_is_not_a_second_shot_p1_140`.
+
 ### P2 — exhaustivité
 
 - [x] **P2-68** (passage 41) Feuille de totaux avec une colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots »,
