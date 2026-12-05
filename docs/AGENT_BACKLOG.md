@@ -145,6 +145,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   imprime les pages (gzip+base64) puis échoue volontairement ; récupérer les logs du job, servir `static/` et
   capturer avec Playwright. Ne jamais fusionner cette branche.
 
+- [x] **P0-14 Appli dans sa propre fenêtre (PC) + appli installable (téléphone)** (demande utilisateur : « que
+  l'interface s'ouvre comme une application, pas une page web »). PC : `aquametric_local.py` lance le serveur dans
+  un fil, puis ouvre une fenêtre native pywebview (WebView2 / WebKit, connexion gardée dans `<données>/fenetre`,
+  menu « Ouvrir cette page dans le navigateur » pour la capture d'onglet), à défaut une fenêtre `--app` d'Edge/Chrome
+  (profil dédié `<données>/navigateur`) ; fermer la fenêtre arrête le serveur. `--browser` = ancien comportement,
+  `--no-browser` = serveur seul (CI). Installeurs : pywebview facultatif ; Windows → raccourci `pythonw.exe` + icône
+  .ico (plus de fenêtre noire) ; macOS → `~/Applications/AquaMetric.app` (sinon l'ancien `.command`).
+  Téléphone/PC en ligne : `pwa_routes.py` (`/manifest.webmanifest`, `/sw.js` réseau d'abord, cache limité aux
+  styles/scripts/icônes + `static/offline.html`), `static/pwa.js` (enregistrement + bandeau « Installer », geste
+  iPhone expliqué), icônes `static/icons/`.
+
 - [x] **P0-13 Logiciel local Windows/macOS + station d'analyse** (demande utilisateur : gros fichiers analysés sur le PC,
   sans transfert internet). `source/aquametric_local.py` (lanceur : données durables %LOCALAPPDATA%\AquaMetric ou
   ~/Library/Application Support/AquaMetric, SQLite, 20 Go par fichier, Tracking 3D sur le match entier, clé de session

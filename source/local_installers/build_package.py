@@ -46,8 +46,9 @@ Sans lui, la détection par couleur des bonnets est utilisée.
 
 Utilisation
 -----------
-Ouvrez « AquaMetric » (Bureau, menu Démarrer ou dossier Applications) : le navigateur s'ouvre sur
-l'application. Fermer la fenêtre noire arrête AquaMetric. Créez un compte local (il reste sur ce PC).
+Ouvrez « AquaMetric » (Bureau, menu Démarrer ou dossier Applications) : l'application s'ouvre dans sa
+propre fenêtre. Fermer cette fenêtre arrête AquaMetric. Créez un compte local (il reste sur ce PC).
+Menu AquaMetric › « Ouvrir cette page dans le navigateur » : utile pour la capture d'un onglet vidéo.
 
 Données (jamais effacées par une mise à jour) :
   Windows : %LOCALAPPDATA%\\AquaMetric      macOS : ~/Library/Application Support/AquaMetric

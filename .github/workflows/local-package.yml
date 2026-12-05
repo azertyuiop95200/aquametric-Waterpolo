@@ -36,6 +36,14 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: bash dist/AquaMetric-Local/installers/install_unix.sh --no-ia --no-shortcut --quiet
+      - name: Fenêtre AquaMetric disponible (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: '& "$env:LOCALAPPDATA\AquaMetric\venv\Scripts\python.exe" -c "import webview; print(''pywebview OK'')"'
+      - name: Fenêtre AquaMetric disponible (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: '"$HOME/Library/Application Support/AquaMetric/venv/bin/python" -c "import webview; print(''pywebview OK'')"'
       - name: Démarrer et vérifier (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
