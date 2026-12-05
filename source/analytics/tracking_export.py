@@ -55,6 +55,12 @@ def summary_text(tracking: dict, team_names=("Équipe A", "Équipe B")) -> str:
     q = tracking.get("quality") or {}
     totals = team_totals(tracking)
     lines = ["Suivi vidéo calibré — résumé", "", WARNING, ""]
+    # Attribution A/B non fiable (P1-96) : recalculée depuis la qualité brute, donc dite aussi pour les suivis
+    # calculés avant l'ajout de l'avertissement (champ « attribution_equipes » absent).
+    from services.tracking_setup import team_split_note
+    split = team_split_note(q)
+    if split:
+        lines += [split, ""]
     for team, name in zip(("A", "B"), team_names):
         t = totals[team]
         if t is None:

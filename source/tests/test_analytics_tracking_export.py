@@ -48,3 +48,12 @@ def test_track_with_only_rejected_steps_has_no_speed_not_zero():
     tracking = {"frames": [], "tracks": {"7": {"team": "A", "points": jumps}}, "quality": {}, "mi_temps_s": None}
     row = next(csv.DictReader(io.StringIO(tracks_csv(tracking))))
     assert row["vitesse_moy_m_s"] == "" and row["vitesse_max_m_s"] == "" and row["points_rejetes"] != "0"
+
+
+def test_unreliable_team_split_is_written_even_for_old_tracking():
+    # Suivi calculé avant P1-96 : pas de champ « attribution_equipes », seulement la séparation brute.
+    tr = _tracking()
+    tr["quality"] = {"images": 21, "separation_couleurs": 1.6, "tailles_clusters": [200, 190]}
+    text = export_files(tr)["LISEZMOI_suivi.txt"]
+    assert "NON FIABLE" in text
+    assert "NON FIABLE" not in export_files(_tracking())["LISEZMOI_suivi.txt"]   # non mesuré : rien d'inventé
