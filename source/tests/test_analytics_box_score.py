@@ -298,3 +298,28 @@ def test_duplicated_stat_column_is_refused_not_overwritten():
     from analytics.box_score import parse_files
     rows, errors = parse_files([('A.csv', "Cap;Buts;Buts\n1;2;3\n")])
     assert not rows and 'colonnes en double (buts)' in errors[0]
+
+
+def test_goals_by_situation_compared_with_coding_only_when_situations_are_coded():
+    # P2-112 : buts en supériorité / penalty / contre-attaque de la feuille comparés au codage, au total d'équipe.
+    sheet = 'equipe,joueur,buts,tirs,buts_sup,tirs_sup,buts_pen,tirs_pen\nA,5,2,3,2,2,0,0\nA,7,1,1,,,1,1\n'
+    rows, errors = box_score.parse_files([('f.csv', sheet)])
+    assert not errors, errors
+    names = {'A': 'Nice', 'B': 'Lille'}
+    header = 'periode,chrono,equipe,joueur,type,issue,situation\n'
+    # Situations non codées : aucun écart par situation inventé.
+    coded, _ = ev.load_events(header + '1,7:00,A,5,tir,but,\n1,6:00,A,5,tir,but,\n1,5:00,A,7,tir,but,\n'
+                              '1,4:00,A,5,tir,arret,\n')
+    assert not any('en supériorité' in m or 'en penalty' in m for m in box_score.compare_with_coding(rows, coded, names))
+    # Situations codées : un seul but en supériorité au codage pour deux sur la feuille -> signalé.
+    coded, _ = ev.load_events(header + '1,7:00,A,5,tir,but,superiorite\n1,6:00,A,5,tir,but,jeu_place\n'
+                              '1,5:00,A,7,tir,but,penalty\n1,4:00,A,5,tir,arret,\n')
+    msgs = box_score.compare_with_coding(rows, coded, names)
+    assert 'Nice : 2 but(s) en supériorité sur la feuille importée, 1 dans le codage.' in msgs
+    assert not any('en penalty' in m for m in msgs)
+    # Case vide pour #7 : plus de buts en supériorité au codage que sur la feuille = total partiel, non signalé.
+    coded, _ = ev.load_events(header + '1,7:00,A,5,tir,but,superiorite\n1,6:00,A,5,tir,but,superiorite\n'
+                              '1,5:00,A,7,tir,but,superiorite\n1,4:00,A,5,tir,arret,\n')
+    msgs = box_score.compare_with_coding(rows, coded, names)
+    assert not any('en supériorité' in m for m in msgs)
+    assert 'Nice : 1 but(s) en penalty sur la feuille importée, 0 dans le codage.' in msgs

@@ -565,6 +565,26 @@ def compare_with_coding(rows, events, names=None):
             coded_total = sum(1 for e in events if e['equipe'] == T and e['type'] == etype)
             if box_total != coded_total:
                 out.append(f"{names[T]} : {box_total} {label} sur la feuille importée, {coded_total} dans le codage.")
+    # P2-112 : buts par situation (supériorité, penalty, contre-attaque) de la feuille comparés au codage, au total
+    # d'équipe. Seulement si le codage saisit des situations pour cette équipe (au moins une action hors « jeu placé » ;
+    # sinon tout tombe en « jeu placé » par défaut et l'écart serait inventé). Case vide = non lue : un total de feuille INFÉRIEUR au codage n'est signalé que si la
+    # colonne est renseignée pour toutes les joueuses de l'équipe (sinon total partiel).
+    coded_sit = {'sup': 'superiorite', 'pen': 'penalty', 'ca': 'contre_attaque'}
+    for T in ('A', 'B'):
+        mine = [r for r in rows if r['equipe'] == T]
+        if not any(e['equipe'] == T and e.get('situation', 'jeu_place') != 'jeu_place' for e in events):
+            continue
+        for sit, coded_name in coded_sit.items():
+            key = f'buts_{sit}'
+            filled = [r for r in mine if key in r]
+            if not filled:
+                continue
+            box_total = sum(r[key] for r in filled)
+            coded_total = sum(1 for e in events if e['equipe'] == T and e['type'] == 'tir' and e['issue'] == 'but'
+                              and e.get('situation') == coded_name)
+            if box_total > coded_total or (box_total < coded_total and len(filled) == len(mine)):
+                out.append(f"{names[T]} : {box_total} but(s) en {_SITUATION_NAMES[sit]} sur la feuille importée, "
+                           f"{coded_total} dans le codage.")
     has_pen_col = {T: any('penalties_obtenus' in r for r in rows if r['equipe'] == T) for T in ('A', 'B')}
     for r in rows:
         c = dict(coded.get((r['equipe'], r['joueur']), dict.fromkeys(compared, 0)))
