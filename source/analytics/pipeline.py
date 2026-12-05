@@ -88,7 +88,7 @@ def run(video_path, calibration, *, step_s=0.2, start_s=0, end_s=None, progress=
         for p in r['players']:
             team, conf = assign(p['colour'], model)
             if team is not None:
-                gk = pool.depth_from_goal(p['x'], 'gauche') < 1.5 or pool.depth_from_goal(p['x'], 'droite') < 1.5
+                gk = is_goalkeeper_position(pool, p['x'], p['y'])
                 ps.append(dict(team='AB'[team], x=p['x'], y=p['y'], gk=gk, conf=conf))
         frames.append(dict(t=r['t'], players=ps))
     tracks = link_tracks(frames, step_s=step_s)
@@ -99,6 +99,17 @@ def run(video_path, calibration, *, step_s=0.2, start_s=0, end_s=None, progress=
     if head_note:
         quality['correction_hauteur_tete'] = head_note
     return dict(pool=pool, frames=frames, tracks=tracks, quality=quality, attack=cal.get('attaque', {'A': 'droite', 'B': 'gauche'}))
+
+
+GK_DEPTH_M = 1.5          # gardienne : à moins de 1,5 m de sa ligne de but…
+GK_LATERAL_M = 3.0        # … et devant son but (± 1,5 m de poteau + 1,5 m de marge autour de l'axe)
+
+
+def is_goalkeeper_position(pool, x, y):
+    """Position compatible avec une gardienne : près d'une ligne de but ET devant le but (P1-108). Une joueuse de champ
+    dans un coin (près de la ligne de but mais sur l'aile) n'est plus prise pour une gardienne et reste dans le bloc."""
+    near_line = min(pool.depth_from_goal(x, 'gauche'), pool.depth_from_goal(x, 'droite')) < GK_DEPTH_M
+    return bool(near_line and abs(y - pool.width / 2) <= GK_LATERAL_M)
 
 
 def drop_static_tracks(frames, tracks, min_duration_s=5.0, max_speed_ms=0.1):

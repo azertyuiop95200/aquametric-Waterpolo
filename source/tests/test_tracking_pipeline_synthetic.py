@@ -79,3 +79,14 @@ def test_static_objects_are_removed():
     frames2, tracks, removed = drop_static_tracks(frames, link_tracks(frames))
     assert removed == 1 and len(tracks) == 1
     assert all(len(f["players"]) == 1 and f["players"][0]["team"] == "B" for f in frames2)
+
+
+def test_goalkeeper_flag_requires_being_in_front_of_the_goal():
+    """P1-108 : près de la ligne de but ET devant le but = gardienne ; dans le coin (aile) = joueuse de champ."""
+    from analytics.pipeline import is_goalkeeper_position
+    from analytics.pool import Pool
+    pool = Pool(25.0, 20.0)
+    assert is_goalkeeper_position(pool, 0.8, 10.5) and is_goalkeeper_position(pool, 24.3, 8.0)
+    assert not is_goalkeeper_position(pool, 0.8, 2.0)      # coin, bord proche
+    assert not is_goalkeeper_position(pool, 24.5, 18.0)    # coin, bord opposé
+    assert not is_goalkeeper_position(pool, 3.0, 10.0)     # devant le but mais à 3 m

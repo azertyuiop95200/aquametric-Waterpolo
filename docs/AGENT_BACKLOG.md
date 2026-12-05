@@ -319,6 +319,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-107** (passage 40) Suivi vidéo : image clé de calibration illisible (instant hors vidéo / partie) = erreur OpenCV
   qui faisait échouer TOUT le suivi multi-fichiers (`_run_parts` n'attrape que `ValueError`). `pipeline.run` lève
   maintenant une `ValueError` explicite → partie « non mesurée » avec sa raison. `test_unreadable_calibration_image_is_a_value_error`.
+- [x] **P1-108** (passage 40) Suivi vidéo : toute tête à < 1,5 m d'une ligne de but était marquée gardienne, même dans un
+  coin (aile) → joueuses de champ retirées du bloc d'équipe, de la carte de chaleur et du contexte des tirs. Gardienne =
+  près de la ligne de but ET à ≤ 3 m de l'axe du but (`pipeline.is_goalkeeper_position`).
+  `test_goalkeeper_flag_requires_being_in_front_of_the_goal`.
 
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
