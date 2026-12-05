@@ -34,3 +34,21 @@ def test_remap_video_seconds_on_coding_csv():
     dropped, moved, lost = yp.remap_video_seconds(csv_text, [A, B], [A], drop_lost=True)
     assert lost == 1 and dropped.strip().split("\n")[2].endswith(",but,")
     assert yp.remap_video_seconds("", [A], [B]) == ("", 0, 0)
+
+
+def test_capture_of_a_part_follows_its_video_when_the_list_changes():
+    """P1-125 : la capture d'onglet d'une partie suit SA vidéo (numéro + décalage), vidéo retirée = détachée."""
+    assert yp.remap_capture([A, B], [A, C, B], 2) == (3, 1000.0)   # b passe en partie 3, début à 1000 s
+    assert yp.remap_capture([A, B], [B, A], 2) == (1, 0.0)         # réordonné
+    assert yp.remap_capture([A, B], [A], 2) == (0, None)           # vidéo retirée : détachée
+    assert yp.remap_capture([A, B], [A, B], 5) == (0, None)        # partie inconnue de l'ancienne liste
+    unknown = {"video_id": "c", "duration_s": None}
+    assert yp.remap_capture([A, B], [A, unknown, B], 2) == (3, None)  # début de b désormais inconnu
+
+
+def test_capture_offset_uses_stored_value_or_current_list_never_a_guess():
+    assert yp.capture_offset([A, B], 2, 600.0) == 600.0
+    assert yp.capture_offset([A, B], 2, -1) == 600.0               # non calée à l'enregistrement, calée maintenant
+    unknown = {"video_id": "c", "duration_s": None}
+    assert yp.capture_offset([A, unknown, B], 3, -1) is None       # toujours pas calée
+    assert yp.capture_offset([A, B], 0, 0.0) is None               # détachée

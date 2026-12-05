@@ -100,8 +100,17 @@ def _part_captures(db, match) -> dict:
                           .order_by(MatchCapturePart.id)).all()
     except Exception:
         return {}
+    try:
+        from match_stats_routes import _youtube_parts
+        from services.youtube_parts import capture_offset
+        parts = _youtube_parts(db, match.id)
+    except Exception:
+        return {}
     out = {}
     for row in rows:  # la plus récente de chaque partie gagne
+        offset = capture_offset(parts, int(row.part or 0), row.offset_s)
+        if offset is None:  # P1-125 : vidéo retirée de la liste, ou début de la partie pas encore calé
+            continue
         vision = db.get(VisionAnalysis, row.vision_id) if row.vision_id else None
         candidates = []
         if row.autonomous_id:
@@ -111,11 +120,11 @@ def _part_captures(db, match) -> dict:
                                               .where(AutonomousEventCandidate.analysis_id == row.autonomous_id)
                                               .order_by(AutonomousEventCandidate.second)).all()]
         out[int(row.part)] = {
-            "offset_s": float(row.offset_s or 0),
+            "offset_s": offset,
             "duration_s": float(vision.duration_seconds or 0) if vision else None,
             "active_s": float(vision.active_seconds_estimate or 0) if vision else None,
             "candidate_count": len(candidates),
-            "candidates": shift_candidates(candidates, row.offset_s),
+            "candidates": shift_candidates(candidates, offset),
             "analysed": bool(vision or row.autonomous_id),
         }
     return out

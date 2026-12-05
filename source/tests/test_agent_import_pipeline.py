@@ -460,6 +460,51 @@ def test_main_report_aggregates_all_captured_youtube_parts():
     assert snap["vision"]["sample_count"] == 3 and "youtube_capture_parts" not in snap
 
 
+def test_part_captures_follow_their_video_when_youtube_list_changes():
+    """P1-125 : liste des parties modifiée après capture — la capture suit SA vidéo ; vidéo retirée = hors rapport."""
+    from match_stats_models import MatchCapturePart
+    from models import AutonomousAnalysis, AutonomousEventCandidate, VisionAnalysis
+    from services.analysis_product import analysis_snapshot
+    client = _client()
+    url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    other = "https://youtu.be/AAAAAAAAAAA"
+    r = client.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                  "video_url": url}, follow_redirects=False)
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    client.post(f"/matches/{match_id}/youtube/parts", data={"links": url + "\n" + other + "\n"})
+    client.post(f"/api/matches/{match_id}/youtube/parts/1/duration", json={"duration_s": 900})
+    client.post(f"/api/matches/{match_id}/youtube/parts/2/duration", json={"duration_s": 600})
+    with SessionLocal() as db:
+        vision = VisionAnalysis(match_id=match_id, duration_seconds=600, sample_count=10, source_kind="browser_capture")
+        auto = AutonomousAnalysis(match_id=match_id)
+        db.add_all([vision, auto])
+        db.flush()
+        db.add(AutonomousEventCandidate(analysis_id=auto.id, match_id=match_id, second=30.0,
+                                        event_type="goal_candidate", confidence_label="LOW"))
+        db.add(MatchCapturePart(match_id=match_id, session_id=f"m{match_id}-2", part=2, offset_s=900.0,
+                                vision_id=vision.id, autonomous_id=auto.id))
+        db.commit()
+        assert [c["second"] for c in analysis_snapshot(db, db.get(Match, match_id))["automatic"]["candidates"]] == [930.0]
+    # Réordonné : la vidéo capturée devient la partie 1, son candidat à 30 s du début du match.
+    assert client.post(f"/matches/{match_id}/youtube/parts", data={"links": other + "\n" + url + "\n"},
+                       follow_redirects=False).status_code == 303
+    with SessionLocal() as db:
+        row = db.scalar(select(MatchCapturePart).where(MatchCapturePart.match_id == match_id))
+        assert (row.part, row.offset_s) == (1, 0.0)
+        snap = analysis_snapshot(db, db.get(Match, match_id))
+        assert [(c["second"], c["partie"]) for c in snap["automatic"]["candidates"]] == [(30.0, 1)]
+    page = client.get(f"/matches/{match_id}/analysis/result").text
+    block = page.split('data-part="1"', 1)[1].split("</div>", 1)[0]
+    assert "1 candidat(s) automatique(s) à vérifier" in block
+    # Vidéo capturée retirée : capture détachée, plus comptée (rien n'est supprimé).
+    client.post(f"/matches/{match_id}/youtube/parts", data={"links": url + "\n"})
+    with SessionLocal() as db:
+        row = db.scalar(select(MatchCapturePart).where(MatchCapturePart.match_id == match_id))
+        assert row.part == 0 and db.get(VisionAnalysis, row.vision_id) is not None
+        snap = analysis_snapshot(db, db.get(Match, match_id))
+        assert snap["automatic"]["candidates"] == []
+
+
 def test_result_page_labels_aggregated_part_candidates():
     """P2-18 (b2) : page résultat — candidats agrégés étiquetés par partie, lien « revoir » vers la bonne partie."""
     from match_stats_models import MatchCapturePart

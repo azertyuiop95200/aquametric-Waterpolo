@@ -273,7 +273,27 @@ def _remap_coded_instants(db: Session, match: Match, old_parts: list[dict], new_
         event.second = value
     if link_plan is not None:
         link.offset_s = link_plan[0]
+    _remap_capture_parts(db, match.id, old_parts, new_parts)
     return ""
+
+
+def _remap_capture_parts(db: Session, match_id: int, old_parts: list[dict], new_parts: list[dict]) -> None:
+    """P1-125 : captures d'onglet par partie recalées sur la nouvelle liste (numéro + décalage de leur vidéo).
+
+    Vidéo retirée = capture détachée (partie 0, analyses conservées mais hors du rapport du match) ; début
+    pas encore calé = décalage -1 (recalculé dès que les durées précédentes sont relevées). Ne bloque jamais
+    l'enregistrement : ce sont des analyses automatiques, pas du codage."""
+    try:
+        from match_stats_models import MatchCapturePart
+        rows = db.scalars(select(MatchCapturePart).where(MatchCapturePart.match_id == match_id)).all()
+    except Exception:
+        return
+    for row in rows:
+        if int(row.part or 0) <= 0:
+            continue
+        number, offset = youtube_parts.remap_capture(old_parts, new_parts, int(row.part))
+        row.part = number
+        row.offset_s = -1.0 if offset is None else offset
 
 
 def _tactics_link_row(db: Session, match_id: int):

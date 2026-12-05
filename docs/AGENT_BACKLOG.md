@@ -739,6 +739,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-124** (passage 46) Page de codage : un brouillon local non enregistré (localStorage) fait sur une AUTRE liste de
   parties YouTube n'est plus proposé à la restauration (il aurait réécrit les instants recalés). `PARTS_SIG` dans
   `templates/match_coding.html`, assertion dans `test_several_youtube_links_for_one_match`.
+- [x] **P1-125** (passage 47) Captures d'onglet par partie YouTube (`MatchCapturePart`) recalées quand la liste des
+  parties change : avant, elles gardaient l'ancien numéro et l'ancien décalage (réordonner = candidats placés dans la
+  mauvaise partie, vidéo retirée = toujours agrégée dans le rapport). `youtube_parts.remap_capture/capture_offset`,
+  `match_stats_routes._remap_capture_parts` (appelé avec P1-122) ; vidéo retirée = partie 0 (détachée, analyses gardées,
+  hors rapport) ; début non calé = décalage -1, recalculé dès que les durées sont relevées ; `_record_part_analyses` ne
+  réécrit plus partie/décalage d'une ligne existante depuis l'état de session. `test_youtube_parts_remap`,
+  `test_part_captures_follow_their_video_when_youtube_list_changes`.
 
 ### P2 — exhaustivité
 

@@ -334,23 +334,27 @@ def _youtube_parts_aggregate(db, match, vision, auto) -> dict | None:
     linked = {("v", r.vision_id) for r in rows if r.vision_id} | {("a", r.autonomous_id) for r in rows if r.autonomous_id}
     if not latest_ids or not latest_ids <= linked:
         return None
-    per_part = {}
-    for row in rows:  # la plus récente de chaque partie gagne
-        if row.vision_id or row.autonomous_id:
-            per_part[int(row.part)] = row
-    captures = []
-    for part, row in per_part.items():
-        v = db.get(VisionAnalysis, row.vision_id) if row.vision_id else None
-        a = db.get(AutonomousAnalysis, row.autonomous_id) if row.autonomous_id else None
-        captures.append({"part": part, "offset_s": float(row.offset_s or 0),
-                         "vision": _vision_payload(v) if v else None,
-                         "automatic": _automatic_payload(db, a) if a else None})
     try:
         from match_stats_routes import _youtube_parts
-        total = len(_youtube_parts(db, match.id))
+        parts = _youtube_parts(db, match.id)
     except Exception:
-        total = max(per_part)
-    return aggregate_captures(captures, max(total, max(per_part)))
+        parts = []
+    from services.youtube_parts import capture_offset
+    per_part = {}
+    for row in rows:  # la plus récente de chaque partie gagne
+        # P1-125 : capture détachée (vidéo retirée de la liste) ou début pas encore calé = hors agrégat.
+        offset = capture_offset(parts, int(row.part or 0), row.offset_s)
+        if (row.vision_id or row.autonomous_id) and offset is not None:
+            per_part[int(row.part)] = (row, offset)
+    captures = []
+    for part, (row, offset) in per_part.items():
+        v = db.get(VisionAnalysis, row.vision_id) if row.vision_id else None
+        a = db.get(AutonomousAnalysis, row.autonomous_id) if row.autonomous_id else None
+        captures.append({"part": part, "offset_s": offset,
+                         "vision": _vision_payload(v) if v else None,
+                         "automatic": _automatic_payload(db, a) if a else None})
+    total = len(parts) or max(per_part or [0])
+    return aggregate_captures(captures, max([total, *per_part]))
 
 
 VISION_STALE_NOTE = ("Pré-analyse Vision faite sur une version antérieure de la vidéo (avant ajout ou insertion de "

@@ -112,6 +112,41 @@ def remap(old_parts: list[dict], new_parts: list[dict], global_s: float) -> tupl
     return global_s, False
 
 
+def remap_capture(old_parts: list[dict], new_parts: list[dict], part: int) -> tuple[int, float | None]:
+    """P1-125 : capture d'onglet de la partie ``part`` (numéro dans l'ancienne liste) -> nouvelle liste.
+
+    Renvoie (nouveau numéro, nouveau décalage). Numéro 0 = vidéo retirée de la liste (ou partie inconnue de
+    l'ancienne liste) : la capture est détachée, elle ne doit plus compter dans le rapport du match.
+    Décalage None = la vidéo est toujours là mais son début n'est pas calé (durée d'une vidéo précédente
+    jamais relevée) : il sera recalculé quand ce sera possible, jamais deviné.
+    """
+    index = int(part or 0) - 1
+    if index < 0 or index >= len(old_parts or []):
+        return 0, None
+    video_id = old_parts[index].get("video_id")
+    known = offsets(new_parts)
+    for number, item in enumerate(new_parts or []):
+        if item.get("video_id") == video_id:
+            return number + 1, (known[number] if number < len(known) else None)
+    return 0, None
+
+
+def capture_offset(parts: list[dict], part: int, stored) -> float | None:
+    """Décalage à appliquer à une capture de partie : celui enregistré s'il est connu (>= 0), sinon celui de
+    la liste actuelle s'il est calé ; None si la capture est détachée (partie 0) ou pas encore placée."""
+    if int(part or 0) <= 0:
+        return None
+    try:
+        value = float(stored)
+    except (TypeError, ValueError):
+        value = -1.0
+    if value >= 0:
+        return value
+    known = offsets(parts)
+    index = int(part) - 1
+    return known[index] if index < len(known) else None
+
+
 def remap_video_seconds(csv_text: str, old_parts: list[dict], new_parts: list[dict],
                         drop_lost: bool = False) -> tuple[str, int, int]:
     """Recale la colonne ``video_s`` d'un codage CSV sur la nouvelle liste de parties.

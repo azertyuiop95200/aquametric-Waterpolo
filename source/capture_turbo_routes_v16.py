@@ -206,10 +206,11 @@ def _record_part_analyses(db: Session, match_id: int, root: Path) -> None:
         return value if value and value > prior else None
     row = db.scalar(select(MatchCapturePart).where(MatchCapturePart.session_id == root.name))
     if not row:
-        row = MatchCapturePart(match_id=match_id, session_id=root.name)
+        row = MatchCapturePart(match_id=match_id, session_id=root.name, part=int(part),
+                               offset_s=float(state.get("youtube_part_offset_s") or 0.0))
         db.add(row)
-    row.part = int(part)
-    row.offset_s = float(state.get("youtube_part_offset_s") or 0.0)
+    # Ligne existante : partie et décalage ne sont plus réécrits depuis l'état de session (P1-125) — la liste
+    # des parties a pu être modifiée entre-temps et la ligne recalée par ``_remap_capture_parts``.
     row.vision_id = latest(VisionAnalysis, "youtube_part_prior_vision_id")
     row.autonomous_id = latest(AutonomousAnalysis, "youtube_part_prior_autonomous_id")
     from datetime import datetime, timezone
