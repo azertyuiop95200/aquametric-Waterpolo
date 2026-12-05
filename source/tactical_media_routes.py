@@ -11,7 +11,7 @@ from db import get_db
 from models import Match, MediaArtifact, User
 from services.media import MediaGenerationError, create_clip, create_screenshot
 from services.tactical_engine import analyze_match_tactics
-from services.video import timestamped_video_url
+from services.video_moment import moment_url
 from services.analysis_product import youtube_segment_embed
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -148,7 +148,7 @@ def enrich_sequence_cards(match: Match, report: dict, artifacts: list[MediaArtif
         screenshot_url = f"/matches/{match.id}/evidence/{screenshot.id}" if screenshot and screenshot.file_path else ""
         open_url = clip_url or (bookmark.external_url if bookmark else "")
         if not open_url and match.video_url:
-            open_url = timestamped_video_url(match.video_url, timing["start"])
+            open_url = moment_url(match, timing["start"])
         cards.append({
             **seq,
             "review": sequence_review(seq),
@@ -246,7 +246,7 @@ def build_tactical_study_pack(match_id: int, request: Request, db: Session = Dep
                     f"{review['tempo']}. {review['outcome']}."
                 )[:1000],
                 second=focus_second, start_second=timing["start"], end_second=timing["review_end"],
-                external_url=timestamped_video_url(match.video_url, timing["start"]),
+                external_url=moment_url(match, timing["start"]),
                 is_downloadable=False, source="tactical_study_pack_exact_url",
             ))
     else:

@@ -21,7 +21,8 @@ from models import (User, Club, Team, Player, Match, Event, AnalysisJob, MediaAr
                     OfficialDataSource, OfficialFixture, OfficialStanding, OfficialTeamStat, DataRefreshRun, VisionAnalysis, VisionSample, AutonomousAnalysis, AutonomousEventCandidate, TrainingSession, TeamSeasonSummary, MatchLibraryItem, LibraryPlayerMatchStat, ScoutingTeam, ScoutingPlayer, RosterUpdateRequest, SourceWatch, TransferSignal, MatchResearchTarget, PlayerIntelligenceProfile, PlayerSourceRecord, PlayerMatchMetric, FranceSquadMembership, PlayerShotObservation)
 from auth import hash_password, verify_password
 from services.ratings import calculate_player_rating
-from services.video import youtube_embed, is_http_url, timestamped_video_url
+from services.video import youtube_embed, is_http_url
+from services.video_moment import moment_url
 from services.analysis_stub import baseline_analysis_message
 from services.media import create_screenshot, create_clip, MediaGenerationError, ffmpeg_available
 from services.waterpolo_knowledge import OFFICIAL_REFERENCES, TACTICAL_PHASES, ANALYSIS_DIMENSIONS
@@ -658,7 +659,7 @@ def create_evidence(
         # For third-party/YouTube sources we create a timestamp bookmark only.
         # The server does not download or copy third-party video.
         artifact.artifact_type = "bookmark"
-        artifact.external_url = timestamped_video_url(match.video_url, second)
+        artifact.external_url = moment_url(match, second)
         artifact.is_downloadable = False
     else:
         raise HTTPException(400, detail="This match has no video source.")
@@ -719,7 +720,7 @@ def auto_create_evidence(match_id: int, request: Request, db: Session = Depends(
             artifact.start_second = generated.start_second
             artifact.end_second = generated.end_second
         else:
-            artifact.external_url = timestamped_video_url(match.video_url, event.second)
+            artifact.external_url = moment_url(match, event.second)
         db.add(artifact)
         created += 1
     db.commit()

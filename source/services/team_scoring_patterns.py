@@ -12,7 +12,7 @@ from sqlalchemy import select
 
 from models import AutonomousAnalysis, LibraryPlayerMatchStat, Match, MatchLibraryItem
 from services.ultimate_analytics import SHOT_EVENTS, note_tags
-from services.video import timestamped_video_url
+from services.video_moment import moment_url
 
 PHASE_LABELS = {
     "even_attack": "6v6 attaque placée",
@@ -123,7 +123,7 @@ def _best_media(match, second: float):
         if artifact.external_url:
             return {"kind": "external", "url": artifact.external_url, "downloadable": False}
     if match.video_url:
-        return {"kind": "external", "url": timestamped_video_url(match.video_url, max(0, second - 5)), "downloadable": False}
+        return {"kind": "external", "url": moment_url(match, max(0, second - 5)), "downloadable": False}
     return {"kind": "", "url": "", "downloadable": False}
 
 

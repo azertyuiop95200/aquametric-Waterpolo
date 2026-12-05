@@ -55,7 +55,7 @@ def test_third_party_video_copying_is_not_enabled():
     assert "create_clip(" not in external_branch
     assert "create_screenshot(" not in external_branch
     assert 'artifact_type="bookmark"' in external_branch
-    assert "timestamped_video_url" in external_branch
+    assert "moment_url(match" in external_branch  # lien horodaté par partie YouTube (P1-114)
     assert "is_downloadable=False" in external_branch
 
 

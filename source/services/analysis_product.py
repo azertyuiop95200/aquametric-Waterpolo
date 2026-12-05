@@ -24,7 +24,8 @@ from services.media import create_clip, create_screenshot, MediaGenerationError
 from services.rapid_match_analysis import run_rapid_analysis, RapidAnalysisError
 from services.tactical_engine import analyze_match_tactics
 from services.ultimate_analytics import ultimate_match_report
-from services.video import timestamped_video_url, youtube_embed
+from services.video import youtube_embed
+from services.video_moment import moment_url
 
 
 INTERESTING_EVENT_TYPES = {
@@ -175,7 +176,7 @@ def build_exact_evidence_pack(
                 analysis_type=analysis_type, title=_title(event.event_type),
                 note="Séquence distante bornée par timestamps. Aucune image locale n'est inventée.",
                 second=second, start_second=start, end_second=end,
-                external_url=timestamped_video_url(match.video_url, start),
+                external_url=moment_url(match, start),
                 is_downloadable=False, source="analysis_exact_event_url",
             )
             db.add(artifact); created.append(artifact)

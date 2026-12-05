@@ -7,7 +7,6 @@ import os
 import re
 import zipfile
 from pathlib import Path
-from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from sqlalchemy import select
 
@@ -20,7 +19,7 @@ from models import (
 )
 from services.media import MediaGenerationError, create_clip, create_screenshot
 from services.tactical_engine import analyze_match_tactics
-from services.video import timestamped_video_url, youtube_embed
+from services.video_moment import match_youtube_parts, remote_links, segment_embed
 
 
 PRIORITY = {
@@ -332,22 +331,15 @@ def _artifact_exists(match, source: str, artifact_type: str, second: float) -> b
 
 
 def _youtube_segment_embed(video_url: str, start_second: float, end_second: float) -> str:
-    base = youtube_embed(video_url)
-    if not base:
-        return ""
-    parsed = urlparse(base)
-    params = dict(parse_qsl(parsed.query, keep_blank_values=True))
-    start = max(0, int(float(start_second or 0)))
-    end = max(start + 1, int(float(end_second or start + 1)))
-    params.update({
-        "start": str(start),
-        "end": str(end),
-        "rel": "0",
-        "autoplay": "0",
-        "playsinline": "1",
-        "loop": "0",
-    })
-    return urlunparse(parsed._replace(query=urlencode(params)))
+    return segment_embed(video_url, start_second, end_second)
+
+
+def _match_youtube_parts(db, match) -> list[dict]:
+    return match_youtube_parts(match, db)
+
+
+def _remote_links(match, parts: list[dict], start_second: float, end_second: float) -> tuple[str, str]:
+    return remote_links(match, start_second, end_second, parts or [])
 
 
 def materialize_deep_sequence_pack(
@@ -370,6 +362,7 @@ def materialize_deep_sequence_pack(
     if local_video and (not source_path or not source_path.exists()):
         local_video = False
 
+    youtube_parts = [] if local_video else _match_youtube_parts(db, match)
     created = 0
     for index, target in enumerate(targets):
         second = float(target["second"])
@@ -443,7 +436,7 @@ def materialize_deep_sequence_pack(
                 second=second,
                 start_second=target["start_second"],
                 end_second=target["end_second"],
-                external_url=timestamped_video_url(match.video_url, target["start_second"]),
+                external_url=_remote_links(match, youtube_parts, target["start_second"], target["end_second"])[0],
                 mime_type="",
                 is_downloadable=False,
                 source=source,
@@ -458,6 +451,7 @@ def sequence_gallery(db, match, *, max_total: int = 72) -> list[dict]:
     targets = collect_sequence_targets(db, match, max_total=max_total)
     artifacts = list(match.media_artifacts or [])
     cards = []
+    youtube_parts = _match_youtube_parts(db, match)
     evidence_dir = Path(os.getenv("EVIDENCE_DIR", Path(__file__).resolve().parents[1] / "evidence"))
     for target in targets:
         second = float(target["second"])
@@ -474,6 +468,9 @@ def sequence_gallery(db, match, *, max_total: int = 72) -> list[dict]:
         bookmark = next((a for a in near if a.artifact_type == "bookmark" and a.external_url), None)
         start = float(target["start_second"])
         end = float(target["end_second"])
+        remote_link, remote_embed = _remote_links(match, youtube_parts, start, end)
+        if bookmark and len(youtube_parts) <= 1:
+            remote_link = bookmark.external_url  # signet d'une vidéo unique : instant déjà juste
         cards.append({
             **target,
             "start_second": float(clip.start_second) if clip else start,
@@ -483,8 +480,8 @@ def sequence_gallery(db, match, *, max_total: int = 72) -> list[dict]:
             "clip_note": clip.note if clip else "",
             "screenshot_urls": [f"/matches/{match.id}/evidence/{a.id}" for a in screenshots],
             "screenshot_ids": [a.id for a in screenshots],
-            "external_url": bookmark.external_url if bookmark else (timestamped_video_url(match.video_url, start) if match.video_url else ""),
-            "segment_embed": _youtube_segment_embed(match.video_url, start, end) if match.video_url else "",
+            "external_url": remote_link,
+            "segment_embed": remote_embed,
             "local_segment_url": f"/matches/{match.id}/video#t={start:.1f},{end:.1f}" if match.video_source == "upload" and match.video_path else "",
             "downloadable": bool(clip),
         })

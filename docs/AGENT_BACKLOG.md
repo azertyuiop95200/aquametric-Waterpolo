@@ -348,6 +348,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   après une exclusion adverse (même période) sans but, sans exclusion de l'équipe qui tire, sans tir ni possession adverse
   codés entre les deux → « supériorité probable : situation à vérifier » (occasions / % de supériorité faussés sinon).
   Signalé, jamais corrigé. `test_even_strength_shot_during_opponent_exclusion_is_flagged`.
+- [x] **P1-114** (passage 42) Match en plusieurs liens YouTube : les liens « Voir ce moment dans le replay source » de la
+  galerie de séquences du rapport (`deep_analysis_sequences.sequence_gallery`), les signets distants
+  (`materialize_deep_sequence_pack`, `analysis_product` preuves exactes, `tactical_media_routes`, `extensions`,
+  `team_scoring_patterns`, `main` preuves) ouvraient la PARTIE 1 à l'instant GLOBAL (ex. 11:40 de la partie 1 au lieu de
+  1:40 de la partie 2). Nouveau `services/video_moment.py` (`moment_url`, `remote_links`, parties lues via la session de
+  l'objet match) + `youtube_parts.part_window` (fin bornée à la durée de la partie). `youtube_parts.locate` : partie sans
+  durée relevée suivie d'autres parties = instant non placé (avant : partie 1 à n'importe quel instant). Instant non placé =
+  aucun lien plutôt qu'un mauvais. `tests/test_youtube_parts_window.py`, 1 cas ajouté à `test_analytics_youtube_parts.py` ;
+  test d'inspection `test_tactical_study_pack_v125` : nom de fonction `timestamped_video_url` → `moment_url(match` (même
+  exigence : branche distante = signet, jamais de fichier).
 
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.

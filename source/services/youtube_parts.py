@@ -84,8 +84,36 @@ def locate(parts: list[dict], global_s: float) -> tuple[int, float] | None:
             local = global_s - known[index]
             if duration is not None and local > duration + 0.5:
                 return None
+            if duration is None and index < len(parts) - 1:
+                return None  # fin de partie inconnue et parties suivantes : l'instant peut être dans une autre
             return index, round(local, 3)
     return None
+
+
+def part_window(parts: list[dict], start_s: float, end_s: float) -> tuple[str, float, float] | None:
+    """Fenêtre [start_s, end_s] de la chronologie du match -> (lien de la partie, début local, fin locale).
+
+    None si l'instant de début n'est dans aucune partie calée (décalage inconnu) : mieux vaut aucun lien
+    qu'un lien vers le mauvais moment. La fin est bornée à la durée relevée de la partie.
+    """
+    try:
+        start = float(start_s)
+        end = float(end_s)
+    except (TypeError, ValueError):
+        return None
+    found = locate(parts, start)
+    if found is None:
+        return None
+    index, local = found
+    part = parts[index]
+    url = str(part.get("url") or "")
+    if not url.lower().startswith(("http://", "https://")):
+        url = f"https://www.youtube.com/watch?v={part.get('video_id')}"
+    local_end = local + max(0.5, end - start)
+    duration = valid_duration(part.get("duration_s"))
+    if duration is not None:
+        local_end = min(local_end, duration)
+    return url, local, round(max(local_end, local + 0.5), 3)
 
 
 def dumps(parts: list[dict]) -> str:

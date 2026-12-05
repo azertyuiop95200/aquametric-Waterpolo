@@ -18,7 +18,7 @@ from models import (
 from intelligence_models import PlayerMatchEvaluation, CoachIntelligenceProfile
 from services.ratings import calculate_player_rating
 from services.tactical_engine import analyze_match_tactics
-from services.video import timestamped_video_url
+from services.video_moment import moment_url
 from services.coach_data import seed_coaches
 from services.advanced_metrics import shot_map_summary
 from services.player_biography import player_biography_context
@@ -104,7 +104,7 @@ def _sequence_cards(match: Match, report: dict, artifacts: list[MediaArtifact]):
             elif closest.file_path:
                 open_url = f"/matches/{match.id}/evidence/{closest.id}"
         elif match.video_url:
-            open_url = timestamped_video_url(match.video_url, seq["start"])
+            open_url = moment_url(match, seq["start"])
         cards.append({**seq, "artifact": closest, "open_url": open_url})
     return cards
 
