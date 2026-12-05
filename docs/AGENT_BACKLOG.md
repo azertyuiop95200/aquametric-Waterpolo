@@ -1594,3 +1594,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1 (chaîne
   capture_turbo).
+
+### 2026-12-05 ~04:40–05:20 UTC (passage 41)
+- Faits (audit import fichiers de stats + sécurité) : P1-110 (temps écoulé au centième « 1:00.03 » → chrono « 6:60.0 »
+  rejeté), P1-111 (Excel : chrono « 0:05 » affiché h:mm lu 5 min au lieu de 5 s), P2-68 (feuille de totaux : colonne
+  combinée « G/Sh » / « Buts/Tirs » au format 2/5), P2-69 (feuille de totaux : temps de jeu « 24:35 »), P2-70 (situations
+  « 6x5 », « 6c4 », « 4v5 », « 5c5 »), P1-112 (Tracking 3D : lissage de la possession en durée), P1-113 (cohérence : tir
+  « jeu placé » pendant une exclusion adverse).
+- Audit sécurité (sous-agent, toutes les routes avec identifiant) : propriété vérifiée partout (match, tâches 3D,
+  sessions vidéo, jetons station), service de fichiers sans traversée de chemin (listes blanches / `Path.name`). Seule
+  remarque : en mode local (`AQUAMETRIC_LOCAL=1`) tout visiteur non connecté devient l'utilisateur local — voulu, mais
+  exposé à tout le réseau local avec `START_PHONE_LAN*` (à garder en tête ; pas modifié).
+- Tests : tests purs locaux OK (306 analytics + 2 tracking3d) ; CI v12-ci verte sur chaque branche avant avance rapide de
+  main (0 échec).
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 et P1-90 (décisions humaines), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1
+  (chaîne capture_turbo). Pistes import : `video_s` Excel affiché h:mm (ambigu, laissé), assists codés en lignes séparées
+  (non reliables sans deviner).
