@@ -88,7 +88,7 @@ def run(video_path, calibration, *, step_s=0.2, start_s=0, end_s=None, progress=
                 gk = pool.depth_from_goal(p['x'], 'gauche') < 1.5 or pool.depth_from_goal(p['x'], 'droite') < 1.5
                 ps.append(dict(team='AB'[team], x=p['x'], y=p['y'], gk=gk, conf=conf))
         frames.append(dict(t=r['t'], players=ps))
-    tracks = link_tracks(frames)
+    tracks = link_tracks(frames, step_s=step_s)
     frames, tracks, static = drop_static_tracks(frames, tracks)
     quality = dict(erreur_calibration_m=err, images=len(raw) + lost, images_perdues=lost, objets_fixes_retires=static,
                    separation_couleurs=model['separation'], tailles_clusters=model['sizes'],
@@ -120,11 +120,25 @@ def drop_static_tracks(frames, tracks, min_duration_s=5.0, max_speed_ms=0.1):
     return frames, {k: v for k, v in tracks.items() if k not in static}, len(static)
 
 
-def link_tracks(frames, gate_m=1.2, max_gap_s=0.6, max_speed=3.0):
+def _frame_step(frames):
+    """Pas d'échantillonnage (s) : plus petit écart entre images successives — les images sont prises sur une grille
+    régulière et les absences ne font qu'allonger certains écarts (None si moins de 2 images)."""
+    ts = sorted(f['t'] for f in frames)
+    diffs = [b - a for a, b in zip(ts, ts[1:]) if b - a > 1e-9]
+    return float(min(diffs)) if diffs else None
+
+
+def link_tracks(frames, gate_m=1.2, max_gap_s=None, max_speed=3.0, step_s=None):
     """Pistes anonymes par équipe, en mètres : appariement glouton global (paires les plus proches d'abord), une
     piste survit à de courtes absences (≤ ``max_gap_s``, bonnet masqué une image ou équipe ambiguë) avec une porte
-    élargie de la distance nageable pendant l'absence. Les pistes ne sont PAS des identités de joueuses."""
+    élargie de la distance nageable pendant l'absence. Les pistes ne sont PAS des identités de joueuses.
+
+    ``max_gap_s`` par défaut = max(0,6 s ; 2 pas d'échantillonnage) : au pas de 0,5 s utilisé par la page Suivi,
+    une absence fixe de 0,6 s ne tolérait AUCUNE image manquée (écart 1,0 s) et coupait les pistes (P1-106)."""
     from math import hypot
+    if max_gap_s is None:
+        step = step_s or _frame_step(frames) or 0.2
+        max_gap_s = max(0.6, 2 * step)
     tracks, active, nid = {}, {}, 1          # active : id -> (t, x, y, team)
     for f in frames:
         t = f['t']

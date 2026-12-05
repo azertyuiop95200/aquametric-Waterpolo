@@ -312,6 +312,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   équipe = « 0 passe déc. » pour chaque joueuse de l'autre. `S['passes_dec_inconnues']` (équipe avec ≥ 1 but hors
   penalty, aucun avec passeuse, aucune passe codée) ; `player_stat_measured(..., assist=True)` ; rapport + CSV.
   `test_assists_unknown_for_team_whose_goals_never_carry_the_passer`.
+- [x] **P1-106** (passage 40) Suivi vidéo : `pipeline.link_tracks` gardait une absence tolérée fixe de 0,6 s pensée pour un
+  pas de 0,2 s, alors que la page Suivi échantillonne à 0,5 s : une seule image manquée (écart 1,0 s) coupait la piste →
+  pistes fragmentées, distances d'équipe (pistes ≥ 10 s) sous-estimées. Tolérance = max(0,6 s ; 2 pas), pas passé par
+  `run` ou déduit du plus petit écart. `test_link_tracks_tolerates_one_missed_image_at_half_second_step`.
 
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.

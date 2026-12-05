@@ -63,6 +63,16 @@ def test_link_tracks_bridges_short_gaps_and_keeps_teams_apart():
     assert {t["team"] for t in tracks.values() if len(t["points"]) == 3} == {"B"}
 
 
+def test_link_tracks_tolerates_one_missed_image_at_half_second_step():
+    """P1-106 : au pas de 0,5 s (page Suivi), une image manquée (écart 1,0 s) ne coupe plus la piste ; une absence de
+    2 images (1,5 s) la coupe toujours."""
+    xs = {0.0: 5.0, 0.5: 5.4, 1.5: 6.2, 2.0: 6.6, 3.5: 7.8}       # 1,0 absente ; 2,5 et 3,0 absentes
+    frames = [{"t": t, "players": [{"team": "A", "x": x, "y": 8.0}]} for t, x in xs.items()]
+    tracks = link_tracks(frames)
+    assert sorted(len(t["points"]) for t in tracks.values()) == [1, 4]
+    assert sorted(len(t["points"]) for t in link_tracks(frames, step_s=0.5).values()) == [1, 4]
+
+
 def test_static_objects_are_removed():
     frames = [{"t": i * 0.5, "players": [{"team": "A", "x": 3.0, "y": 19.9}, {"team": "B", "x": 10 + 0.3 * i, "y": 8.0}]}
               for i in range(14)]
