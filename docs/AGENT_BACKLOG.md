@@ -820,6 +820,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   même instant) reçoit la gardienne ; même gardienne déjà portée = doublon ignoré ; plusieurs tirs possibles = rien
   fusionné, recouvrement gardé. Ordre des fichiers indifférent. `test_goalkeeper_save_in_another_file_is_not_a_second_shot_p1_140`.
 
+- [x] **P1-141** (passage 57) Même faute codée des deux côtés (« Exclusion drawn » par la provocatrice ET « Exclusion » par
+  la fautive au même instant, même fichier ou une feuille par équipe) : DEUX exclusions / penalties étaient comptés (en
+  silence dans un seul fichier). `app_bridge._merge_drawn_fouls` : une seule faute commise candidate (même type, même équipe
+  fautive, même instant, sans provocatrice ou la même) = une faute (fautive + provocatrice) ; plusieurs candidates (double
+  exclusion) ou autre provocatrice = rien fusionné. `test_drawn_and_committed_codings_of_the_same_foul_count_once_p1_141`.
+  Piste : contrôle de cohérence (`consistency.py`) pour repérer ce motif dans les codages déjà enregistrés.
+
 ### P2 — exhaustivité
 
 - [x] **P2-68** (passage 41) Feuille de totaux avec une colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots »,

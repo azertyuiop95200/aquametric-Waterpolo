@@ -156,3 +156,29 @@ def test_goalkeeper_save_in_another_file_is_not_a_second_shot_p1_140():
     _, parsed, errors, _ = merge_csv_files([("tirs.csv", "periode,chrono,equipe,joueur,type,issue,gardienne\n1,6:10,A,7,Tir,Arrêt,1\n"),
                                             ("gardiennes.csv", "periode,chrono,equipe,joueur,type\n1,6:10,B,1,Save\n")])
     assert not errors and [(e['joueur'], e['gardienne']) for e in parsed] == [('7', '1')]
+
+
+def test_drawn_and_committed_codings_of_the_same_foul_count_once_p1_141():
+    same_file = ("periode,chrono,equipe,joueur,type,issue\n"
+                 "1,6:10,A,7,Exclusion,Drawn\n1,6:10,B,4,Exclusion,\n"          # même exclusion vue des deux côtés
+                 "2,3:00,A,9,Penalty drawn,\n2,3:00,B,2,Penalty conceded,\n"    # même penalty
+                 "3,5:00,A,7,Exclusion,Drawn\n3,5:00,B,4,Exclusion,\n3,5:00,B,6,Exclusion,\n")  # double exclusion : non tranché
+    _, parsed, errors, _ = merge_csv_files([("m.csv", same_file)])
+    assert not errors, errors
+    got = sorted((e['periode'], e['equipe'], e['type'], e['joueur'], e['joueur2']) for e in parsed)
+    assert got == [(1, 'B', 'exclusion', '4', '7'), (2, 'B', 'penalty_concede', '2', '9'),
+                   (3, 'B', 'exclusion', '', '7'), (3, 'B', 'exclusion', '4', ''), (3, 'B', 'exclusion', '6', '')], got
+    # Même chose réparti sur deux fichiers (une feuille par équipe), dans les deux ordres ; recouvrement résolu.
+    a = "periode,chrono,equipe,joueur,type,issue\n1,6:10,A,7,Exclusion,Drawn\n"
+    b = "periode,chrono,equipe,joueur,type,issue\n1,6:10,B,4,Exclusion,\n"
+    for files in ([("a.csv", a), ("b.csv", b)], [("b.csv", b), ("a.csv", a)]):
+        conflicts = []
+        _, parsed, errors, _ = merge_csv_files(files, conflicts=conflicts)
+        assert not errors and not conflicts, (errors, conflicts)
+        assert [(e['equipe'], e['joueur'], e['joueur2']) for e in parsed] == [('B', '4', '7')]
+        S = compute(parsed)
+        assert S['equipes']['B']['exclusions_commises'] == 1 and S['equipes']['A']['exclusions_obtenues'] == 1
+    # Fautive déjà codée avec une AUTRE provocatrice : rien n'est fusionné.
+    _, parsed, _, _ = merge_csv_files([("m.csv", "periode,chrono,equipe,joueur,type,issue,joueur2\n"
+                                                 "1,6:10,A,7,Exclusion,Drawn,\n1,6:10,B,4,Exclusion,,8\n")])
+    assert len(parsed) == 2

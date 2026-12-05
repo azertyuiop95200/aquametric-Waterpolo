@@ -724,6 +724,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['type'] = EARNED_TYPES[clean['type']]
             clean['equipe'] = 'B' if clean['equipe'].upper() == 'A' else 'A'
             clean['joueur'], clean['joueur2'] = '', clean['joueur']
+            clean['_obtenue'] = True
         if clean['type'] in SPRINT_LOST_TYPES and clean['equipe'].upper() in ('A', 'B') and not clean['issue']:
             clean['type'] = 'sprint'
             clean['equipe'] = 'B' if clean['equipe'].upper() == 'A' else 'A'
@@ -740,6 +741,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                 else:
                     clean['equipe'] = 'B' if clean['equipe'].upper() == 'A' else 'A'
                     clean['joueur'], clean['joueur2'], clean['issue'] = '', clean['joueur'], ''
+                    clean['_obtenue'] = True
         if (clean['type'] in SAVE_TYPES and clean['equipe'].upper() in ('A', 'B') and clean['issue'] in ('', 'arret')
                 and not clean['joueur2'] and not clean['gardienne']):
             clean['type'], clean['issue'] = 'tir', 'arret'
@@ -915,6 +917,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
         seen |= file_keys
     _attach_orphan_assists(orphans, kept, errors)
     _merge_cross_file_saves(kept, conflicts)
+    _merge_drawn_fouls(kept, conflicts)
     if conflicts is not None:
         conflicts.extend(score_column_conflicts(kept))
     text = rows_to_csv(kept)
@@ -1124,6 +1127,32 @@ def _merge_cross_file_saves(kept, conflicts):
             stale = [c for c in conflicts if c.startswith(save['_src']) or (target is not None and c.startswith(target['_src'])
                                                                               and 'tir ' + save['_equipe'] in c)]
             for c in stale:
+                conflicts.remove(c)
+    if drop:
+        kept[:] = [r for r in kept if id(r) not in drop]
+
+
+def _merge_drawn_fouls(kept, conflicts):
+    """P1-141 : faute codée « obtenue » par la provocatrice (« Exclusion drawn ») ET la même faute codée commise par la
+    fautive au même instant (même fichier ou autre fichier) : avant, DEUX exclusions / penalties / fautes étaient comptés.
+    Une seule faute commise du même type, même équipe fautive, même instant, sans provocatrice (ou la même) = une seule
+    faute (fautive + provocatrice). Plusieurs candidates (double exclusion ?) ou autre provocatrice = rien n'est fusionné."""
+    drawn = [r for r in kept if r.pop('_obtenue', False)]
+    drop = set()
+    for d in drawn:
+        if d.get('_t') is None:
+            continue
+        same = [r for r in kept if r is not d and id(r) not in drop and r.get('type') == d.get('type')
+                and r.get('_equipe') == d.get('_equipe') and r.get('_t') is not None and abs(r['_t'] - d['_t']) < 0.05
+                and r.get('joueur') and r.get('joueur2') in ('', d['joueur2'])]
+        if len(same) != 1:
+            continue
+        target = same[0]
+        target['joueur2'] = d['joueur2']
+        drop.add(id(d))
+        if conflicts is not None:  # recouvrement résolu
+            tag = f"{d['type']} {d['_equipe']})"
+            for c in [c for c in conflicts if (c.startswith(d['_src']) or c.startswith(target['_src'])) and tag in c]:
                 conflicts.remove(c)
     if drop:
         kept[:] = [r for r in kept if id(r) not in drop]
