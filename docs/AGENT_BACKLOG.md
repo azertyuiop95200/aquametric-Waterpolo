@@ -284,6 +284,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   passes/tirs/pertes/porteuse/numéros du tracking étaient présentés sans réserve (règle du README : candidats à vérifier).
   Note `#t3dTrackingCaveat` sous « Terminé ». `test_tracking3d_v1`.
 
+- [x] **P1-101** (passage 38) Export `.zip` du suivi vidéo (`08_suivi_video/LISEZMOI_suivi.txt`) : l'avertissement
+  « Attribution des équipes du suivi NON FIABLE » (P1-96) n'y figurait pas pour les suivis calculés avant P1-96 (seule la
+  séparation brute). `analytics/tracking_export.summary_text` le recalcule depuis la qualité brute
+  (`team_split_note`). `test_unreliable_team_split_is_written_even_for_old_tracking`.
+- [x] **P1-102** (passage 38) Suivi vidéo : mi-temps ni saisie ni déductible du codage = cartes non orientées après la
+  mi-temps, alors que la lecture du tableau connaît souvent les 4 périodes de la MÊME vidéo.
+  `services/tracking_setup.halftime_from_periods` (exactement 4 périodes ordonnées sans chevauchement : milieu de la pause
+  P2→P3 ; 2–3 fenêtres = rien, P3 non prouvée) ; `tracking_routes.load_tracking(period_bounds=…)` alimenté par
+  `match_stats_routes._detected_period_bounds` (rapport + export). Source écrite dans la qualité : « pris en compte
+  (mi-temps saisie / déduite du codage / déduite des périodes lues au tableau, à vérifier) ».
+  `tests/test_tracking_halftime_periods.py`, `test_calibrate_track_and_report_end_to_end`.
+  NON FAIT : pré-remplir la mi-temps du Tracking 3D (`tracking3d_calibrate.html`) — la vidéo de la tâche peut différer de
+  celle du match et le décalage (`MatchTacticsLink.offset_s`) est vide au rattachement (« jamais deviné ») : rien de sûr
+  à proposer avant que l'utilisateur saisisse le décalage.
+
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
 - [x] **P1-2** (sécurité OK : les 3 fonctions vérifient extension, content-type, taille, fichier vide ; la
@@ -934,6 +949,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   stats exportait un dossier sans aucune de ses données.
 - [x] **P3-6** (passage 35) Points clés : passes codées sans passeuse -> « jeu articulé autour de la #? ». La plaque
   tournante n'est citée que si une passeuse est codée (`report.insights`).
+- [x] **P3-7** (passage 38) Timeline XML avec un groupe « Note » : le nom du bouton (quand type et équipe viennent de
+  groupes) et les libellés sans groupe étaient perdus. Ajoutés à la colonne du groupe Note (`timeline_xml`).
+  `test_note_group_keeps_button_name_and_ungrouped_labels`.
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes
   importées (et par des tests + `live-browser-capture-e2e.yml`) : pas supprimables sans aplatir la chaîne (gros chantier).
   `analysis_input_routes_v2.create_flexible_uploaded_match`/`create_flexible_url_analysis` masquées,
@@ -1467,6 +1485,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Lacunes / pistes : pré-remplir l'instant de mi-temps du Tracking 3D depuis la lecture du tableau ; l'export `.zip` du
   suivi n'ajoute pas l'avertissement P1-96 pour les suivis calculés avant ce passage (la qualité brute y figure) ;
   timeline XML : un groupe nommé « Note » fait perdre le nom du bouton (mineur).
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 et P1-90 (décisions humaines), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p,
+  P3-1 (chaîne capture_turbo).
+
+### 2026-12-05 ~01:40–02:20 UTC (passage 38)
+- Faits : P1-101 (export du suivi : attribution des équipes NON FIABLE écrite aussi pour les suivis anciens), P1-102 (mi-temps
+  du suivi vidéo déduite des 4 périodes lues au tableau, source écrite, à vérifier), P3-7 (timeline XML : groupe « Note »
+  ne fait plus perdre le bouton).
+- Tests : tests purs locaux OK (+ `test_tracking_halftime_periods.py`, 1 test export suivi, 1 test timeline XML) ; CI v12-ci
+  verte sur chaque branche avant avance rapide de main (0 échec).
+- Lacunes / remarques : `analytics/advanced.py` (per_period, transitions, discipline) relu, cohérent avec les totaux.
+  Pré-remplissage de la mi-temps du Tracking 3D écarté (décalage vidéo tâche/match inconnu, voir P1-102).
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 et P1-90 (décisions humaines), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p,
   P3-1 (chaîne capture_turbo).
