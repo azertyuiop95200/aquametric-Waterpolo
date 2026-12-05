@@ -24,7 +24,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from analytics.app_bridge import (COLS, MAX_IMPORT_BYTES, MAX_IMPORT_FILES, app_events_to_rows, merge_csv_files,
+from analytics.app_bridge import (COLS, IGNORED_PREFIX, MAX_IMPORT_BYTES, MAX_IMPORT_FILES, app_events_to_rows, merge_csv_files,
                                   parse_venue, team_aliases,
                                   rows_to_csv, validate_payload)
 from html import escape
@@ -589,6 +589,10 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
             conflict_html += (f'<p id="scoreColumnChecks"><b>Écart avec la colonne score du fichier</b> (le score du '
                               f'rapport vient uniquement des buts codés ; la colonne score sert de contrôle) :</p>'
                               f'<ul>{score_lines}</ul>')
+        ignored_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("ignored_columns") or [])[:10])
+        if ignored_lines:
+            conflict_html += (f'<p id="ignoredColumns"><b>Colonnes non lues</b> (aucune statistique n\'en est tirée ; '
+                              f'les renommer si elles contiennent une information du codage) :</p><ul>{ignored_lines}</ul>')
         import_html = (f'<div role="status" style="font:14px system-ui;margin:10px 28px;padding:10px 14px;border-radius:10px;'
                        f'border:1px solid #f59e0b;background:rgba(245,158,11,.08)"><b>Import :</b> '
                        f'{int(summary.get("files", 0))} fichier(s), {int(summary.get("kept", 0))} événement(s) retenu(s), '
@@ -936,15 +940,18 @@ async def coding_import(
     db.commit()
     # P1-53 : écarts entre la colonne « score » du fichier et les buts codés, affichés à part des recouvrements.
     score_checks = [c for c in conflicts if c.startswith("colonne score")]
-    conflicts = [c for c in conflicts if not c.startswith("colonne score")]
+    # P2-103 : colonnes du fichier dont aucune statistique n'est tirée, listées à part (ni erreur ni recouvrement).
+    ignored_columns = [c for c in conflicts if c.startswith(IGNORED_PREFIX)]
+    conflicts = [c for c in conflicts if not c.startswith("colonne score") and not c.startswith(IGNORED_PREFIX)]
     request.session["stats_import"] = {"files": len(uploads), "kept": len(parsed), "duplicates": duplicates,
                                        "box_players": len(box_rows),
                                        "error_count": len(errors), "errors": [e[:160] for e in errors[:20]],
                                        "conflict_count": len(conflicts), "conflicts": [c[:200] for c in conflicts[:20]],
-                                       "score_checks": [c[:220] for c in score_checks[:6]]}
+                                       "score_checks": [c[:220] for c in score_checks[:6]],
+                                       "ignored_columns": [c[:400] for c in ignored_columns[:10]]}
     if "application/json" in (request.headers.get("accept") or ""):
         return {"ok": True, "evenements": len(parsed), "doublons": duplicates, "erreurs": errors[:50],
-                "conflits": conflicts[:50], "ecarts_score": score_checks[:6],
+                "conflits": conflicts[:50], "ecarts_score": score_checks[:6], "colonnes_non_lues": ignored_columns[:10],
                 "revision": coding.revision}
     return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)
 

@@ -1202,9 +1202,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-102** (passage 56) En-têtes : « N° » / « Player # » / « Shirt » (bonnet, prioritaire sur le nom comme P1-54) et
   « Assisted by » / « Assists » / « Passe décisive » (passeuse) étaient IGNORÉS sans le dire (joueuses et passes décisives
   perdues) ; « Remaining » / « Time left » (chrono restant), « Event result » (issue), « Stat » / « Action type » (type)
-  faisaient rejeter le fichier. « Club » volontairement non repris (peut côtoyer « Team »). Lacune : une colonne non
-  reconnue reste ignorée sans message (le compteur d'erreurs de l'import parle de lignes rejetées : un avertissement
-  séparé serait à ajouter côté route).
+  faisaient rejeter le fichier. « Club » volontairement non repris (peut côtoyer « Team »).
+- [x] **P2-103** (passage 56) Colonnes non lues listées : une colonne dont aucune statistique n'est tirée (« Match ID »,
+  « Zone », « Player » quand « Cap » l'emporte…) était ignorée sans le dire ; maintenant `merge_csv_files` la signale
+  (préfixe `IGNORED_PREFIX` dans `conflicts`), la route la sort des recouvrements (`colonnes_non_lues` en JSON,
+  `#ignoredColumns` sur la page stats, jamais comptée comme ligne rejetée). Tests `test_unread_columns_are_reported_p2_103`,
+  `test_import_lists_columns_it_does_not_read` (CI).
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de

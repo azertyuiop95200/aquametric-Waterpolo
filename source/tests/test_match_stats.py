@@ -653,6 +653,19 @@ def test_import_flags_score_column_mismatch(client):
     assert 'id="scoreColumnChecks"' in rep and "« 3-0 »" in rep and "recouvrement(s) entre fichiers" not in rep
 
 
+def test_import_lists_columns_it_does_not_read(client):
+    """P2-103 : une colonne dont aucune statistique n'est tirée est listée à part (ni erreur ni recouvrement)."""
+    text = "periode,chrono,equipe,joueur,type,issue,Match ID,Zone\n1,7:00,A,5,tir,but,12,gauche\n"
+    files = [("files", ("m.csv", text.encode(), "text/csv"))]
+    r = client.post("/matches/1/codage/import", files=files, data={"mode": "remplacer"},
+                    headers={"accept": "application/json"})
+    assert r.status_code == 200 and r.json()["evenements"] == 1 and not r.json()["conflits"]
+    assert len(r.json()["colonnes_non_lues"]) == 1 and "« Match ID »" in r.json()["colonnes_non_lues"][0]
+    r = client.post("/matches/1/codage/import", files=files, data={"mode": "remplacer"}, follow_redirects=False)
+    rep = client.get(r.headers["location"]).text
+    assert 'id="ignoredColumns"' in rep and "« Zone »" in rep and "0 ligne(s) ou fichier(s) rejeté(s)" in rep
+
+
 def test_scoreboard_readings_ignored_while_video_analysis_runs(monkeypatch):
     # P2-66 : pendant une analyse en cours (parties ajoutées), les lectures connues sont celles de l'ancienne vidéo.
     import match_stats_routes

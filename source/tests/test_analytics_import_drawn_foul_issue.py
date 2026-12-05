@@ -85,3 +85,16 @@ def test_more_export_headers_p2_102():
     # Nom ET N° : le bonnet l'emporte (P1-54).
     _, parsed, _, _ = merge_csv_files([("m.csv", "Quart-temps,Chrono,Équipe,Joueuse,N°,Action,Issue\n1,6:10,A,Dupont,7,Tir,But\n")])
     assert parsed[0]['joueur'] == '7'
+
+
+def test_unread_columns_are_reported_p2_103():
+    conflicts = []
+    text = "Period,Clock,Team,Cap,Player,Event,Result,Match ID,score,partie\n1,6:10,A,7,Dupont,Shot,Goal,12,1-0,\n"
+    _, parsed, errors, _ = merge_csv_files([("m.csv", text)], conflicts=conflicts)
+    assert not errors and len(parsed) == 1
+    ignored = [c for c in conflicts if c.startswith('colonnes non lues')]
+    # « Player » (nom) non lu car le bonnet l'emporte ; « score » et « partie » sont lus (contrôle / vidéo).
+    assert ignored == ["colonnes non lues — m.csv : « Player », « Match ID »"]
+    conflicts = []
+    merge_csv_files([("m.csv", "periode,chrono,equipe,type,issue\n1,6:10,A,tir,but\n")], conflicts=conflicts)
+    assert conflicts == []

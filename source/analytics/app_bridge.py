@@ -610,7 +610,10 @@ def team_from_name(label, aliases=None):
     return (aliases or {}).get(_norm_name(name))
 
 
-def _file_rows(text, aliases=None, default_period=None, default_team=None, scoreboard=False):
+IGNORED_PREFIX = 'colonnes non lues'
+
+
+def _file_rows(text, aliases=None, default_period=None, default_team=None, scoreboard=False, ignored=None):
     """Lignes brutes d'un CSV d'événements (séparateur ',' ou ';'), clés normalisées sur COLS.
 
     ``aliases`` (voir ``team_aliases``) traduit une colonne equipe contenant le nom exact d'une équipe.
@@ -622,6 +625,10 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     reader = csv.DictReader(io.StringIO(text), delimiter=sniff_delimiter(text))
     header = _header_map(reader.fieldnames or [])
     fields = set(header.values())
+    if ignored is not None:
+        # P2-103 : colonnes dont aucune statistique n'est tirée (avant : ignorées sans le dire, ex. « Assisted by »).
+        known = set(COLS) | {'_ecoule', 'goalkeeper', 'gardien'} | set(PART_COLUMNS) | set(SCORE_COLUMNS)
+        ignored.extend(raw.strip() for raw, key in header.items() if raw.strip() and key not in known)
     if default_period and 'periode' not in fields:
         fields.add('periode')  # fichier / feuille « Q2 » sans colonne période : la période est celle du nom
     else:
@@ -870,8 +877,12 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
         file_keys = set()
         for label, text in parts:
             try:
+                ignored = []
                 rows = _file_rows(text, aliases, default_period=period_from_name(label),
-                                  default_team=team_from_name(label, aliases), scoreboard=bool(readings))
+                                  default_team=team_from_name(label, aliases), scoreboard=bool(readings), ignored=ignored)
+                if ignored and conflicts is not None:
+                    conflicts.append(f"{IGNORED_PREFIX} — {label} : " + ', '.join(f'« {c[:40]} »' for c in ignored[:12])
+                                     + (f' (+{len(ignored) - 12})' if len(ignored) > 12 else ''))
             except (ValueError, csv.Error) as exc:
                 if len(parts) > 1:  # feuille annexe d'un classeur (Infos, Effectif…) : dite, pas bloquante
                     errors.append(f'{label} : feuille ignorée — {exc}')
