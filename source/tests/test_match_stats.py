@@ -666,6 +666,20 @@ def test_import_lists_columns_it_does_not_read(client):
     assert 'id="ignoredColumns"' in rep and "« Zone »" in rep and "0 ligne(s) ou fichier(s) rejeté(s)" in rep
 
 
+def test_box_score_import_lists_columns_it_does_not_read(client):
+    """P2-108 : feuille de totaux — colonnes sans statistique (« TF », « Remarques ») listées, seule ou avec un journal."""
+    sheet = "Team;Cap;Name;Goals;Shots;TF;Remarques\nGranville;5;Martin;2;4;1;ok\nNice;4;Petit;-;3;0;\n"
+    r = client.post("/matches/3/codage/import", headers={"accept": "application/json"}, data={"mode": "remplacer"},
+                    files=[("files", ("feuille.csv", sheet.encode(), "text/csv"))])
+    assert r.status_code == 200 and r.json()["feuille_joueuses"] == 2, r.text   # « - » = case vide (P1-145)
+    assert len(r.json()["colonnes_non_lues"]) == 1 and "« TF », « Remarques »" in r.json()["colonnes_non_lues"][0]
+    log = "periode,chrono,equipe,joueur,type,issue\n1,7:00,A,5,tir,but\n"
+    files = [("files", ("log.csv", log.encode(), "text/csv")), ("files", ("feuille.csv", sheet.encode(), "text/csv"))]
+    r = client.post("/matches/3/codage/import", files=files, data={"mode": "remplacer"}, follow_redirects=False)
+    rep = client.get(r.headers["location"]).text
+    assert 'id="ignoredColumns"' in rep and "« Remarques »" in rep
+
+
 def test_scoreboard_readings_ignored_while_video_analysis_runs(monkeypatch):
     # P2-66 : pendant une analyse en cours (parties ajoutées), les lectures connues sont celles de l'ancienne vidéo.
     import match_stats_routes

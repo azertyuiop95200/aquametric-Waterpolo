@@ -879,7 +879,7 @@ async def coding_import(
     aliases = team_aliases(equipe_a.strip() or default_a, equipe_b.strip() or default_b, venue)
     # Feuilles de totaux par joueuse (buts, tirs… sans chronologie) : enregistrées à part, jamais datées.
     sources, box_files = _split_box_scores(sources)
-    box_rows, box_errors = [], []
+    box_rows, box_errors, box_ignored = [], [], []
     if box_files:
         existing_box = _box_score(db, match.id) if mode == "ajouter" else None
         if existing_box and existing_box.csv_text:
@@ -887,7 +887,7 @@ async def coding_import(
             # une valeur différente pour la même joueuse et la même colonne est refusée et listée.
             box_files = [("feuille déjà importée", existing_box.csv_text)] + box_files
         try:
-            box_rows, box_errors = box_score.parse_files(box_files, aliases)
+            box_rows, box_errors = box_score.parse_files(box_files, aliases, ignored=box_ignored)
         except ValueError as exc:
             raise HTTPException(400, detail=str(exc))
         if not sources:
@@ -904,9 +904,11 @@ async def coding_import(
             db.commit()
             request.session["stats_import"] = {"files": len(uploads), "kept": 0, "duplicates": 0,
                                                "box_players": len(box_rows), "error_count": len(box_errors),
-                                               "errors": [e[:160] for e in box_errors[:20]], "conflict_count": 0, "conflicts": []}
+                                               "errors": [e[:160] for e in box_errors[:20]], "conflict_count": 0, "conflicts": [],
+                                               "ignored_columns": [c[:400] for c in box_ignored[:10]]}
             if "application/json" in (request.headers.get("accept") or ""):
-                return {"ok": True, "evenements": 0, "feuille_joueuses": len(box_rows), "erreurs": box_errors[:50]}
+                return {"ok": True, "evenements": 0, "feuille_joueuses": len(box_rows), "erreurs": box_errors[:50],
+                        "colonnes_non_lues": box_ignored[:10]}
             return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)
     if mode == "ajouter" and coding and coding.csv_text:
         sources.insert(0, ("codage existant", coding.csv_text))
@@ -941,7 +943,7 @@ async def coding_import(
     # P1-53 : écarts entre la colonne « score » du fichier et les buts codés, affichés à part des recouvrements.
     score_checks = [c for c in conflicts if c.startswith("colonne score")]
     # P2-103 : colonnes du fichier dont aucune statistique n'est tirée, listées à part (ni erreur ni recouvrement).
-    ignored_columns = [c for c in conflicts if c.startswith(IGNORED_PREFIX)]
+    ignored_columns = box_ignored + [c for c in conflicts if c.startswith(IGNORED_PREFIX)]
     conflicts = [c for c in conflicts if not c.startswith("colonne score") and not c.startswith(IGNORED_PREFIX)]
     request.session["stats_import"] = {"files": len(uploads), "kept": len(parsed), "duplicates": duplicates,
                                        "box_players": len(box_rows),

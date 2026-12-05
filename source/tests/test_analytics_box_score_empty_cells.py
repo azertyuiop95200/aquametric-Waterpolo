@@ -20,3 +20,16 @@ def test_dash_and_dnp_cells_are_not_recorded_and_errors_are_readable():
     assert 'min « 7:75 »' in errors[2] and 'nombre ≥ 0' in errors[2]
     # Totaux d'équipe : la ligne aux tirets ne compte pas pour 0 tir mesuré de plus, seulement les valeurs lues.
     assert box_score.team_totals(rows)['A']['buts'] == 1
+
+
+def test_unread_box_score_columns_are_listed_p2_108():
+    from analytics.app_bridge import IGNORED_PREFIX
+    ignored = []
+    rows, errors = box_score.parse_files([("f.csv", "Nice\nCap,Name,G/Sh,AS,TF,Remarques\n1,Anna,1/2,0,1,ok\n")],
+                                         aliases={'nice': 'A'}, ignored=ignored)
+    assert not errors and rows[0]['buts'] == 1 and rows[0]['passes_dec'] == 0
+    assert ignored == [f"{IGNORED_PREFIX} — f.csv : « TF », « Remarques »"], ignored
+    # Colonne combinée non relue car buts/tirs séparés présents : choix voulu, non listée.
+    ignored = []
+    box_score.parse_files([("A.csv", "Cap,G/Sh,Goals,Shots\n1,1/2,1,2\n")], ignored=ignored)
+    assert ignored == []

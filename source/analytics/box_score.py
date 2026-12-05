@@ -232,8 +232,11 @@ def is_box_score(text):
     return _is_box_header(_line_columns(head))
 
 
-def parse_files(files, aliases=None):
+def parse_files(files, aliases=None, ignored=None):
     """[(nom, texte)] -> (lignes, erreurs). Ligne : {'equipe','joueur','nom', stat: int, ...}.
+
+    ``ignored`` (liste) reçoit, par fichier, les colonnes dont aucune statistique n'est tirée (« colonnes non lues — … »,
+    même préfixe que l'import d'événements, P2-108) : avant, « EX », « TF »… disparaissaient sans le dire.
 
     Une joueuse présente deux fois (même équipe, même bonnet) est rejetée la 2e fois (pas d'addition
     devinée) ; les lignes « Total » sont ignorées (les totaux sont recalculés) ; buts > tirs = rejet.
@@ -252,7 +255,14 @@ def parse_files(files, aliases=None):
         head = text.split('\n', 1)[0]
         delimiter = sniff_delimiter(head)
         reader = csv.reader(io.StringIO(text), delimiter=delimiter)
-        header = _box_header(next(reader, []))
+        raw_cols = next(reader, [])
+        header = _box_header(raw_cols)
+        if ignored is not None:
+            known = set(STATS) | {'equipe', 'joueur', 'nom', GOALS_SHOTS}
+            unread = [str(c).strip() for c, h in zip(raw_cols, header) if str(c).strip() and h not in known]
+            if unread:
+                ignored.append(f"colonnes non lues — {label} : " + ', '.join(f'« {c[:40]} »' for c in unread[:12])
+                               + (f' (+{len(unread) - 12})' if len(unread) > 12 else ''))
         if GOALS_SHOTS in header and ({'buts', 'tirs'} & set(header)):
             # Colonnes séparées présentes : elles priment, la colonne combinée n'est pas relue (pas de double source).
             header = ['' if h == GOALS_SHOTS else h for h in header]
