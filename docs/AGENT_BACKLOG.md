@@ -1729,3 +1729,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~97 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1 (chaîne
   capture_turbo).
+
+### 2026-12-05 ~08:40–09:30 UTC (passage 45)
+- Faits (audit des liens YouTube : construction des liens « revoir à t », formulaire multi-liens, mode invité) : P1-120
+  (lien partagé « à l'instant » `&t=465s` : instant remplacé au lieu d'un `t` en double ignoré ; embed/shorts/live/nocookie
+  convertis en `watch?v=…&t=` ; `/video/at?t=inf` = 500 corrigé), P1-121 (autres liens YouTube annotés « (partie 2) » /
+  « Q2 : » refusés en 400 à cause d'un découpage à chaque espace), P2-75 (mode invité : lien sans https:// accepté).
+- Tests : nouveaux tests purs locaux OK (`test_video_timestamp_links`, `test_youtube_parts_window`) ; CI v12-ci verte sur
+  chaque commit (7104404, d2c0600, 6f61f9e, f5f2ddd) avant avance rapide de main. Suppression des branches `agent/*`
+  refusée (403) : elles restent sur le dépôt, sans effet.
+- Lacunes / remarques : changer la liste des parties YouTube après codage décale les instants des parties suivantes sans
+  avertissement (à vérifier, cf. P1-65 pour les vidéos importées). P3-1 toujours trop risqué sans FastAPI local.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, vérifier le point
+  « parties YouTube modifiées après codage », P3-1.
