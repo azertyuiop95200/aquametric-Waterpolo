@@ -56,6 +56,31 @@ _GOALS_SHOTS_KEYS = {'g/sh', 'g/s', 'g/a', 'goals/shots', 'goals/attempts', 'goa
 _GOALS_SHOTS_CELL = re.compile(r'^(\d{1,3})\s*(?:[/\-]|of|sur)\s*(\d{1,3})$', re.I)
 
 
+# Feuilles World Aquatics (résultats officiels, légende vérifiée sur waterpolo.sportresult.com) : le bloc « Personal
+# Fouls » détaille les exclusions commises par type (CP centre, FP champ, DS débordement, M6 coup franc 6 m, CS contre-
+# attaque, DE double exclusion), « P » = faute de penalty, « EX » = exclusion définitive avec remplacement (S/N), PAS le
+# total des exclusions. « SP » = sprints « gagnés/disputés » (P2-109, P1-147).
+_WA_EXCLUSION_TYPES = ('cp', 'fp', 'ds', 'm6', 'cs', 'de')
+_WA_EXCLUSION_PREFIX = '_excl_'
+_UNREAD_HINTS = {'ex': 'exclusion définitive S/N, pas le total des exclusions', 'rb': 'rebonds'}
+
+
+def _wa_fouls(raw_cols, header):
+    """Bloc « Personal Fouls » d'une feuille World Aquatics : types d'exclusion -> colonnes internes additionnées en
+    « exclusions » (seulement sans colonne d'exclusions explicite), « P » -> penalties concédés. Reconnu seulement
+    avec au moins deux colonnes de type d'exclusion (sinon « P » ou « CS » peuvent signifier autre chose)."""
+    keys = [_norm(c) for c in raw_cols]
+    if sum(k in _WA_EXCLUSION_TYPES for k in keys) < 2:
+        return header
+    header = list(header)
+    for i, k in enumerate(keys):
+        if k in _WA_EXCLUSION_TYPES and 'exclusions' not in header:
+            header[i] = _WA_EXCLUSION_PREFIX + k
+        elif k == 'p' and 'penalties_concedes' not in header:
+            header[i] = 'penalties_concedes'
+    return header
+
+
 def _playing_minutes(text):
     """Temps de jeu « 24:35 » (min:s, écriture des feuilles officielles) -> minutes décimales (P2-69) ; ValueError sinon."""
     m = re.fullmatch(r'(\d{1,3}):(\d{2})', text.strip())
@@ -256,12 +281,14 @@ def parse_files(files, aliases=None, ignored=None):
         delimiter = sniff_delimiter(head)
         reader = csv.reader(io.StringIO(text), delimiter=delimiter)
         raw_cols = next(reader, [])
-        header = _box_header(raw_cols)
+        header = _wa_fouls(raw_cols, _box_header(raw_cols))
         if ignored is not None:
             known = set(STATS) | {'equipe', 'joueur', 'nom', GOALS_SHOTS}
-            unread = [str(c).strip() for c, h in zip(raw_cols, header) if str(c).strip() and h not in known]
+            unread = [str(c).strip()[:40] + (f" ({_UNREAD_HINTS[_norm(c)]})" if _norm(c) in _UNREAD_HINTS else '')
+                      for c, h in zip(raw_cols, header)
+                      if str(c).strip() and h not in known and not h.startswith(_WA_EXCLUSION_PREFIX)]
             if unread:
-                ignored.append(f"colonnes non lues — {label} : " + ', '.join(f'« {c[:40]} »' for c in unread[:12])
+                ignored.append(f"colonnes non lues — {label} : " + ', '.join(f'« {c} »' for c in unread[:12])
                                + (f' (+{len(unread) - 12})' if len(unread) > 12 else ''))
         if GOALS_SHOTS in header and ({'buts', 'tirs'} & set(header)):
             # Colonnes séparées présentes : elles priment, la colonne combinée n'est pas relue (pas de double source).
@@ -329,6 +356,22 @@ def parse_files(files, aliases=None, ignored=None):
                     errors.append(f"{label}, ligne {n} : buts/tirs « {combined[:20]} » illisible (écrire buts/tirs, ex. 2/5).")
                     continue
                 raw['buts'], raw['tirs'] = m.group(1), m.group(2)
+            sprint = _GOALS_SHOTS_CELL.match(raw.get('sprints', ''))
+            if sprint:  # « 2/3 » : sprints gagnés / disputés (World Aquatics) -> gagnés ; avant, toute la ligne rejetée
+                if int(sprint.group(1)) > int(sprint.group(2)):
+                    errors.append(f"{label}, ligne {n} : sprints « {raw['sprints'][:20]} » : plus de sprints gagnés que "
+                                  'disputés (écrire gagnés/disputés, ex. 2/3).')
+                    continue
+                raw['sprints'] = sprint.group(1)
+            parts = [h for h in raw if h.startswith(_WA_EXCLUSION_PREFIX)]
+            if parts:  # types d'exclusion World Aquatics -> exclusions commises (somme), cases vides non lues
+                if any(_norm(raw[h]) not in EMPTY_CELLS and not raw[h].isdigit() for h in parts):
+                    bad = next(raw[h] for h in parts if _norm(raw[h]) not in EMPTY_CELLS and not raw[h].isdigit())
+                    errors.append(f"{label}, ligne {n} : type d'exclusion « {bad[:20]} » : doit être un entier ≥ 0.")
+                    continue
+                filled = [int(raw[h]) for h in parts if raw[h].isdigit()]
+                if filled:
+                    raw['exclusions'] = str(sum(filled))
             try:
                 for stat in STATS:
                     cell = raw.get(stat, '').strip()

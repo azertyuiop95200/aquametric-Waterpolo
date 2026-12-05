@@ -854,6 +854,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   le lit 24 h 35, ou 24 min 35 s en « mm:ss ») était lu comme 1,02 ou 0,02 minute (fraction de jour brute) — faux sans
   avertissement. `xlsx_import._playing_time` : affichage h:mm, ou durée entière au-delà d'une heure = min:s saisi ;
   sinon durée lue telle quelle → « 24:35 » relu par `box_score._playing_minutes`. `tests/test_analytics_xlsx_playing_time.py`.
+- [x] **P1-147** (passage 59) Feuille de totaux World Aquatics : colonne « SP » écrite « 2/3 » (sprints gagnés/disputés,
+  légende officielle sportresult) faisait REJETER toute la ligne de la joueuse (buts, tirs… perdus). Lu = gagnés ; gagnés >
+  disputés = ligne refusée et expliquée. `tests/test_analytics_box_score_world_aquatics.py`.
+- [x] **P2-109** (passage 59) Feuille World Aquatics, bloc « Personal Fouls » (légende vérifiée sur
+  waterpolo.sportresult.com) : CP/FP/DS/M6/CS/DE = exclusions commises par type → additionnées en « exclusions » (seulement
+  sans colonne d'exclusions explicite, cases vides non lues), « P » = faute de penalty → penalties concédés (seulement avec
+  ≥ 2 colonnes de type, sinon « P » reste non lu). Lacune du passage 58 tranchée : « EX » = exclusion DÉFINITIVE avec
+  remplacement (S/N), PAS le total → jamais lu comme nombre, listé « EX (exclusion définitive S/N, pas le total…) » ;
+  « RB » = rebonds (non lu, signalé). « TF » absent de la légende officielle : toujours non traduit.
 
 ### P2 — exhaustivité
 
