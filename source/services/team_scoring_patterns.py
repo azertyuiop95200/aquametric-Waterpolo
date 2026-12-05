@@ -48,7 +48,9 @@ def _meta(event):
 
 
 def _side_events(match, perspective: str):
-    events = sorted(list(match.events or []), key=lambda e: float(e.second or 0))
+    from services.event_evidence import verified_events
+    # Même porte de preuve que le rapport, la tactique et les notes.
+    events = sorted(verified_events(match.events), key=lambda e: float(e.second or 0))
     if perspective == "against":
         return [e for e in events if _meta(e)["perspective"] == "against"]
     return [e for e in events if _meta(e)["perspective"] != "against"]

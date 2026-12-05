@@ -375,6 +375,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (« Q4 45.3 7 6 » = 3-7) → fausses variations de score / candidats de but. Chrono à dixièmes reconnu (partie entière à 2
   chiffres pour ne pas confondre avec un score « 7.6 ») et retiré des scores. Limite connue : le chrono des 30 s (possession)
   affiché dans le même rectangle reste ambigu selon la mise en page. `tests/test_scoreboard_tenths_clock.py`.
+- [x] **P1-118** (passage 43) Habitudes de marque (`services/team_scoring_patterns._side_events`, rapport + séance vidéo +
+  ZIP) : comptait TOUS les événements du match, sans la porte `verified_events`. Aligné (aujourd'hui les `Event` créés
+  sont CONFIRMED, mais tout import futur moins sûr serait compté). `tests/test_team_scoring_patterns_gate.py`.
 
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
