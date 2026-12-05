@@ -718,7 +718,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   match de référence des tests, `?start=`, `#t=`) recevait un 2ᵉ `t` ajouté en double → chaque lien de la chronologie /
   galerie / signets ouvrait le même instant. Un lien `/embed/` (qui ignore `t`), `/shorts/`, `/live/` ou
   youtube-nocookie ne recevait aucun instant utilisable. `services/video.timestamped_video_url` remplace l'instant
-  existant et convertit ces formes en lien `watch?v=…&t=Ns`. `tests/test_video_timestamp_links.py`.
+  existant et convertit ces formes en lien `watch?v=…&t=Ns`. `tests/test_video_timestamp_links.py`. Aussi : `/video/at?t=inf`
+  = 500 (OverflowError) → instant ramené au début (`test_video_at_with_infinite_instant_opens_the_start`).
 
 ### P2 — exhaustivité
 

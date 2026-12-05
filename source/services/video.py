@@ -75,7 +75,10 @@ def timestamped_video_url(url: str, second: float) -> str:
     """
     if not is_http_url(url):
         return ""
-    seconds = max(0, int(float(second)))
+    try:
+        seconds = max(0, int(float(second)))
+    except (TypeError, ValueError, OverflowError):  # NaN / inf / vide : début de la vidéo
+        seconds = 0
     url = url.strip()
     parsed = urlparse(url)
     host = (parsed.hostname or "").lower()

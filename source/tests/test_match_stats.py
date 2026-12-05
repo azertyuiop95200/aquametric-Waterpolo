@@ -467,6 +467,12 @@ def test_new_analysis_from_stats_files_only(client):
     assert client.post("/stats/import/new", files=files, data={"team_id": "1", "opponent": " "}).status_code == 400
 
 
+def test_video_at_with_infinite_instant_opens_the_start(client):
+    """P1-120 : « t=inf » ne fait plus planter la redirection (500) : instant ramené au début."""
+    r = client.get("/matches/1/video/at?t=inf", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/matches/1#t=0.0"
+
+
 def test_new_analysis_page_offers_stats_files_import():
     from pathlib import Path
     html = (Path(__file__).resolve().parents[1] / "templates" / "match_new.html").read_text(encoding="utf-8")

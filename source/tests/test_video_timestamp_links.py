@@ -35,3 +35,8 @@ def test_previous_behaviour_kept():
     assert timestamped_video_url("https://www.youtube.com/watch?v=AAAAAAAAAAA&list=PL1", 3).endswith("&t=3s")
     assert timestamped_video_url("https://example.org/video.mp4", 3) == "https://example.org/video.mp4"
     assert timestamped_video_url("pas un lien", 3) == ""
+
+
+def test_non_finite_instant_opens_the_start():
+    assert timestamped_video_url("https://youtu.be/AAAAAAAAAAA", float("inf")) == "https://youtu.be/AAAAAAAAAAA?t=0s"
+    assert timestamped_video_url("https://youtu.be/AAAAAAAAAAA", float("nan")) == "https://youtu.be/AAAAAAAAAAA?t=0s"

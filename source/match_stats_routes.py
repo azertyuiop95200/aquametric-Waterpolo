@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import csv
 import io
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -216,7 +217,7 @@ def video_link_prefix(db: Session, match: Match) -> str:
 def video_at(match_id: int, request: Request, t: float = 0.0, db: Session = Depends(get_db)):
     """Instant de la chronologie du match → partie YouTube et instant dans cette partie (redirection)."""
     _, match = _owned_match(match_id, request, db)
-    t = max(0.0, float(t)) if t == t else 0.0
+    t = max(0.0, float(t)) if math.isfinite(t) else 0.0  # « inf » / NaN = début (avant : 500 sur inf)
     parts = [] if match.video_path else _youtube_parts(db, match.id)
     if len(parts) > 1:
         found = youtube_parts.locate(parts, t)
