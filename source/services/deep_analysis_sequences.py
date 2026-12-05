@@ -190,6 +190,36 @@ def _dedupe_targets(rows: list[dict], *, min_gap: float = 2.0, max_total: int = 
     return _partition_playback_windows(kept)
 
 
+def _event_target(event) -> dict:
+    """Événement du match -> carte ; seul un événement CONFIRMED/VERIFIED est présenté comme confirmé.
+
+    Même règle que ``services.event_evidence.verified_events`` : un événement d'une autre confiance
+    (ESTIMATED, LOW…) reste une séquence à vérifier, jamais un « Événement confirmé ».
+    """
+    confirmed = str(getattr(event, "confidence", "CONFIRMED") or "").upper() in {"CONFIRMED", "VERIFIED"}
+    confidence = _confidence_value(event.confidence, 1.0 if confirmed else 0.5)
+    meta = getattr(event, "context_meta", None)
+    phase = getattr(meta, "phase_tag", "") if meta else ""
+    player = event.player.name if getattr(event, "player", None) else ""
+    suffix = f" · {player}" if player else ""
+    if confirmed:
+        title = f"{_label(event.event_type)}{suffix}"
+        summary = event.note or "Événement confirmé utilisé dans les résultats Ultimate."
+    else:
+        title = f"Candidat · {_label(event.event_type)}{suffix}"
+        summary = ((event.note + " · ") if event.note else "") + "Événement non confirmé : à vérifier dans la vidéo."
+    return _target(
+        kind="verified" if confirmed else "automatic",
+        second=float(event.second or 0),
+        title=title,
+        summary=summary,
+        confidence=min(confidence, 1.0 if confirmed else 0.85),
+        event_id=event.id,
+        phase=phase,
+        source=event.source or ("verified_event" if confirmed else "unconfirmed_event"),
+    )
+
+
 def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
     """Build the densest evidence-first review timeline available for one match."""
     rows: list[dict] = []
@@ -206,21 +236,7 @@ def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
     for event in sorted(list(match.events or []), key=lambda e: float(e.second or 0)):
         if event.event_type not in INTERESTING_EVENTS:
             continue
-        confidence = _confidence_value(event.confidence, 1.0)
-        meta = getattr(event, "context_meta", None)
-        phase = getattr(meta, "phase_tag", "") if meta else ""
-        player = event.player.name if event.player else ""
-        suffix = f" · {player}" if player else ""
-        rows.append(_target(
-            kind="verified",
-            second=float(event.second or 0),
-            title=f"{_label(event.event_type)}{suffix}",
-            summary=(event.note or "Événement confirmé utilisé dans les résultats Ultimate."),
-            confidence=confidence,
-            event_id=event.id,
-            phase=phase,
-            source=event.source or "verified_event",
-        ))
+        rows.append(_event_target(event))
 
     auto = _latest(db, AutonomousAnalysis, match.id)
     if auto:
