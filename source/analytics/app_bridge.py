@@ -6,7 +6,7 @@ import csv
 import re
 import io
 
-from analytics.events import PERIOD_S, SHOT_ISSUES, SHOOTOUT, load_events, missing_regular_periods, shootout_summary, split_shootout
+from analytics.events import PERIOD_S, SHOT_ISSUES, SHOOTOUT, SITUATIONS, load_events, missing_regular_periods, shootout_summary, split_shootout
 from analytics.xlsx_import import is_xlsx, xlsx_sheets, xlsx_to_csv
 from analytics.timeline_xml import is_timeline_xml, timeline_to_csv
 
@@ -301,6 +301,14 @@ EARNED_TYPES = {
 # P2-92 : brutalité (règles World Aquatics : exclusion pour le reste du match + penalty pour l'adversaire) = DEUX
 # événements de la même équipe au même instant : exclusion et penalty concédé, chacun noté « brutalité ».
 BRUTALITY_TYPES = {'brutality', 'brutalite', 'brutal', 'exclusion_brutalite', 'brutality_foul'}
+# P2-94 : ARRÊT codé comme type (« Save », « Arrêt », « Parade ») sur la ligne de la GARDIENNE = tir ARRÊTÉ de l'AUTRE
+# équipe, tireuse inconnue (joueur vide), gardienne = bonnet de la ligne. Si le même fichier contient déjà ce tir arrêté
+# (autre équipe, même période et chrono, sans gardienne), la gardienne y est ajoutée et aucun tir n'est créé (pas de
+# double compte). Supériorité / infériorité sur la ligne de la gardienne : de quel côté ? jamais deviné, ligne rejetée
+# avec l'explication. Réécrit seulement si équipe A/B, issue vide ou « arrêt », joueur2 et gardienne vides ; sinon ligne
+# rejetée et listée.
+SAVE_TYPES = {'save', 'saves', 'arret', 'arrets', 'parade', 'parades', 'goalkeeper_save', 'gk_save', 'keeper_save',
+              'arret_gardienne', 'arret_gardien', 'arret_du_gardien', 'arret_de_la_gardienne'}
 ISSUE_SYNONYMS = {
     'goal': 'but', 'buts': 'but', 'saved': 'arret', 'save': 'arret', 'arrete': 'arret', 'missed': 'hors_cadre',
     'miss': 'hors_cadre', 'out': 'hors_cadre', 'blocked': 'contre', 'post': 'poteau',
@@ -595,6 +603,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if from_board:
             clean['_tableau'] = True
         clean['_score'] = next((row[k] for k in SCORE_COLUMNS if row.get(k)), '')
+        clean['type'], clean['situation'] = _type_situation(clean['type'], clean['situation'])
         clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)
         clean['situation'] = _vocab(clean['situation'], SITUATION_SYNONYMS)
@@ -626,13 +635,68 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['type'] = EARNED_TYPES[clean['type']]
             clean['equipe'] = 'B' if clean['equipe'].upper() == 'A' else 'A'
             clean['joueur'], clean['joueur2'] = '', clean['joueur']
+        if (clean['type'] in SAVE_TYPES and clean['equipe'].upper() in ('A', 'B') and clean['issue'] in ('', 'arret')
+                and not clean['joueur2'] and not clean['gardienne']):
+            clean['type'], clean['issue'] = 'tir', 'arret'
+            clean['equipe'] = 'B' if clean['equipe'].upper() == 'A' else 'A'
+            clean['joueur'], clean['gardienne'] = '', clean['joueur']
+            clean['_arret_gardienne'] = True
+            if clean['situation'] in ('superiorite', 'inferiorite'):
+                clean['_erreur'] = ("arrêt codé avec une situation de supériorité / infériorité : impossible de savoir si "
+                                    "elle est vue de la gardienne ou de la tireuse — coder le tir arrêté de l'équipe "
+                                    "tireuse (type tir, issue arret, gardienne) avec sa situation")
         if clean['type'] in BRUTALITY_TYPES and not clean['issue']:
             note = ('brutalité' + (' — ' + clean['note'] if clean['note'] else ''))[:200]
             clean['type'], clean['note'] = 'exclusion', note
             out.append((n, clean))
             clean = dict(clean, type='penalty_concede')
         out.append((n, clean))
-    return out
+    return _merge_saves(out)
+
+
+_TYPE_WITH_SITUATION = re.compile(r'^(.+?)\s*[(\[]\s*([^()\[\]]+?)\s*[)\]]\s*$')
+
+
+def _type_situation(type_value, situation):
+    """P2-95 : situation écrite entre parenthèses dans le type (« Goal (6x5) », « Tir [CA] », « Exclusion (power play) »)
+    -> type + situation, seulement si la parenthèse est une situation connue et que la colonne situation est vide ou dit
+    la même chose ; sinon rien n'est réécrit (la ligne est rejetée et listée comme type inconnu)."""
+    m = _TYPE_WITH_SITUATION.match(str(type_value or ''))
+    if not m:
+        return type_value, situation
+    inner = _vocab(m.group(2), SITUATION_SYNONYMS)
+    inner = {'ca': 'contre_attaque', 'pen': 'penalty', 'pp': 'superiorite', 'ex': 'superiorite'}.get(inner, inner)
+    if inner not in SITUATIONS and inner != SHOOTOUT:
+        return type_value, situation
+    if situation and _vocab(situation, SITUATION_SYNONYMS) != inner:
+        return type_value, situation
+    return m.group(1), inner
+
+
+def _instant(row):
+    return row.get('chrono') or row.get('_ecoule') or ''
+
+
+def _merge_saves(out):
+    """P2-94 : un arrêt codé sur la ligne de la gardienne complète le tir arrêté déjà présent au même instant
+    (même équipe tireuse, période, chrono, sans gardienne) au lieu de compter un second tir."""
+    if not any(c.get('_arret_gardienne') for _, c in out):
+        return out
+    kept = []
+    for n, clean in out:
+        if clean.pop('_arret_gardienne', False):
+            same = [c for _, c in out if c['type'] == 'tir' and c['issue'] == 'arret' and c is not clean
+                    and not c.get('_arret_gardienne') and c['equipe'].upper() == clean['equipe']
+                    and c['periode'] == clean['periode'] and _instant(c) and _instant(c) == _instant(clean)]
+            match = next((c for c in same if c['gardienne'] in ('', clean['gardienne'])), None)
+            if match is not None:
+                match['gardienne'] = clean['gardienne']
+                continue
+            if same:  # tir arrêté déjà attribué à une AUTRE gardienne au même instant : jamais tranché
+                clean['_erreur'] = (f"arrêt de la gardienne {clean['gardienne']} au même instant qu'un tir arrêté "
+                                    f"attribué à la gardienne {same[0]['gardienne']} — à vérifier")
+        kept.append((n, clean))
+    return kept
 
 
 def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, period_s=None, overtime_s=None,
@@ -813,6 +877,9 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
     """Valide et ajoute les lignes d'un fichier / d'une feuille (doublons inter-fichiers ignorés)."""
     for n, row in rows:
         board = row.pop('_tableau', False)
+        if row.get('_erreur'):
+            errors.append(f"{label}, ligne {n} : {row.pop('_erreur')}")
+            continue
         if '_ecoule' in row:
             elapsed_error = _elapsed_to_clock(row, period_s, overtime_s)
             if elapsed_error:
