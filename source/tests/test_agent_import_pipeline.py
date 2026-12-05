@@ -866,3 +866,30 @@ def test_coding_page_does_not_offer_candidates_of_a_previous_video_version():
         after = _review_candidates(db, db.get(Match, match_id), "A", "B")
     assert before["total"] >= 1
     assert after["total"] == 0
+
+
+def test_youtube_parts_reordered_after_coding_move_events_and_tracking_offset():
+    """P1-122/P1-123 : liste YouTube réordonnée → événements manuels et décalage Tracking 3D suivent leur vidéo."""
+    from models import Event
+    from match_stats_models import MatchTacticsLink
+    client = _client()
+    url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    r = client.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                  "video_url": url}, follow_redirects=False)
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    with SessionLocal() as db:
+        db.add(Event(match_id=match_id, second=40.0, event_type="goal"))
+        db.add(MatchTacticsLink(match_id=match_id, owner_id=db.get(Match, match_id).owner_id, job_id=987655, offset_s=12.5))
+        db.commit()
+    # Vidéo ajoutée AVANT la vidéo codée, durée inconnue : refus, rien modifié.
+    assert client.post(f"/matches/{match_id}/youtube/parts",
+                       data={"links": "https://youtu.be/AAAAAAAAAAA\n" + url}).status_code == 409
+    assert client.post(f"/matches/{match_id}/youtube/parts", data={"links": url + "\nhttps://youtu.be/AAAAAAAAAAA"},
+                       follow_redirects=False).status_code == 303
+    client.post(f"/api/matches/{match_id}/youtube/parts/1/duration", json={"duration_s": 600})
+    client.post(f"/api/matches/{match_id}/youtube/parts/2/duration", json={"duration_s": 300})
+    assert client.post(f"/matches/{match_id}/youtube/parts", data={"links": "https://youtu.be/AAAAAAAAAAA\n" + url},
+                       follow_redirects=False).status_code == 303
+    with SessionLocal() as db:
+        assert db.scalar(select(Event).where(Event.match_id == match_id)).second == 340.0
+        assert db.scalar(select(MatchTacticsLink).where(MatchTacticsLink.match_id == match_id)).offset_s == 312.5

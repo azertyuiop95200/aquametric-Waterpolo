@@ -251,6 +251,16 @@ def _remap_coded_instants(db: Session, match: Match, old_parts: list[dict], new_
             plans.append((event, 0.0))  # force : l'événement reste, sans instant vidéo (0 = non placé)
         elif abs(value - float(event.second)) > 1e-6:
             plans.append((event, value))
+    # Analyse Tracking 3D rattachée par un décalage saisi (début du clip dans la chronologie du match) : même règle.
+    link = _tactics_link_row(db, match.id)
+    link_plan = None
+    if link is not None and isinstance(link.offset_s, (int, float)):
+        value, ok = youtube_parts.remap(old_parts, new_parts, float(link.offset_s))
+        if not ok:
+            lost_events += 1
+            link_plan = None, True  # force : décalage retiré (plus d'alignement plutôt qu'un faux)
+        elif abs(value - float(link.offset_s)) > 1e-6:
+            link_plan = value, True
     if (lost or lost_events) and not drop_lost:
         return (f"{lost + lost_events} instant(s) déjà codé(s) sont dans une vidéo retirée de la liste ou dont la "
                 "place ne peut pas encore être calée (durée d'une vidéo précédente jamais relevée). Rien n'a été "
@@ -261,7 +271,18 @@ def _remap_coded_instants(db: Session, match: Match, old_parts: list[dict], new_
         coding.revision = (coding.revision or 0) + 1  # un onglet de codage resté ouvert ne réécrit pas les anciens instants
     for event, value in plans:
         event.second = value
+    if link_plan is not None:
+        link.offset_s = link_plan[0]
     return ""
+
+
+def _tactics_link_row(db: Session, match_id: int):
+    """Rattachement Tracking 3D du match (None si la fonction n'est pas chargée)."""
+    try:
+        from tracking_routes import _tactics_link
+    except Exception:  # module Tracking absent : rien à recaler
+        return None
+    return _tactics_link(db, match_id)
 
 
 @router.post("/matches/{match_id}/youtube/parts")
