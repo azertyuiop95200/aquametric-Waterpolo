@@ -781,6 +781,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   après P2 (périodes absentes à la fin) inchangé. Possession sans issue : ligne « Issue non codée » au lieu d'un libellé
   vide. `test_uncoded_period_before_last_coded_one_is_not_time_in_lead`, `test_missing_first_period_and_trailing_periods`,
   `test_possession_without_issue_is_labelled_not_blank`.
+- [x] **P1-132** (passage 49) Constats du rapport avec une période non codée entre deux périodes codées : « marque autant
+  dans chaque période » et « plus longue série : 2 buts consécutifs » (série possiblement coupée par un but de la période
+  absente) présentés comme complets. Désormais « chaque période codée » et « (périodes codées seulement) » dans ce cas ;
+  codage arrêté en cours de match inchangé (bandeau P1-58). `test_insights_say_coded_periods_when_some_are_missing`.
 
 ### P2 — exhaustivité
 

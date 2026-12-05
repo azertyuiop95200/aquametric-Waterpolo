@@ -100,3 +100,14 @@ def test_missing_first_period_and_trailing_periods():
 def test_possession_without_issue_is_labelled_not_blank():
     html, _ = generate_report('periode,chrono,equipe,joueur,type,issue\n1,7:00,A,,possession,\n1,6:40,A,4,tir,but\n')
     assert 'Issue non codée' in html and '<tr><td></td>' not in html
+
+
+def test_insights_say_coded_periods_when_some_are_missing():
+    """P1-132 : P2 non codée -> pas de « marque autant dans chaque période » ni de série présentée comme complète."""
+    body = ('1,7:00,A,5,tir,but\n3,6:00,A,4,tir,but\n4,5:00,A,4,tir,but\n'
+            '1,5:00,B,4,tir,but\n3,5:00,B,4,tir,arret\n4,5:00,B,4,tir,but\n')
+    html, _ = generate_report(HEAD + body)
+    assert 'marque autant dans chaque période codée' in html and 'marque autant dans chaque période (' not in html
+    assert '(périodes codées seulement)' in html
+    full, _ = generate_report(HEAD + '1,7:00,A,5,tir,but\n2,6:00,A,4,tir,but\n3,5:00,A,4,tir,but\n4,5:00,A,4,tir,but\n')
+    assert 'marque autant dans chaque période (1 but)' in full and 'périodes codées seulement' not in full

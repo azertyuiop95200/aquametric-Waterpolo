@@ -419,6 +419,11 @@ def insights(S, spatial=None):
     parts = [f"{E(S['noms'][T])} {r['suivies_but']}/{r['exclusions']}" for T, r in ax.items() if r['exclusions']]
     if parts:
         out.append("Exclusions adverses suivies d'un but dans les 20 s (hors penalty) : " + ' · '.join(parts) + '.')
+    # P1-132 : période non codée AVANT la dernière codée (buts de cette période inconnus) -> « chaque période codée »
+    # et séries signalées partielles. Codage arrêté en cours de match : bandeau « périodes non codées » (P1-58).
+    gap = bool((S.get('deroule_score') or {}).get('periodes_manquantes'))
+    each = 'chaque période codée' if gap else 'chaque période'
+    serie = (lambda n: _serie(n) + ' (périodes codées seulement)') if gap else _serie
     for T in 'AB':
         X = S['equipes'][T]
         if X['buts_periode']:
@@ -427,10 +432,10 @@ def insights(S, spatial=None):
             if g and len(best) < len(X['buts_periode']):
                 which = (f"P{best[0]} ({g} but{'s' if g > 1 else ''})" if len(best) == 1 else
                          f"{', '.join(f'P{p}' for p in best[:-1])} et P{best[-1]} à égalité ({g} but{'s' if g > 1 else ''} chacune)")
-                out.append(f"Meilleure période de {E(X['nom'])} : {which} ; {_serie(S['meilleure_serie'][T])}.")
+                out.append(f"Meilleure période de {E(X['nom'])} : {which} ; {serie(S['meilleure_serie'][T])}.")
             elif g and len(best) > 1:
-                out.append(f"{E(X['nom'])} marque autant dans chaque période ({g} but{'s' if g > 1 else ''}) ; "
-                           f"{_serie(S['meilleure_serie'][T])}.")
+                out.append(f"{E(X['nom'])} marque autant dans {each} ({g} but{'s' if g > 1 else ''}) ; "
+                           f"{serie(S['meilleure_serie'][T])}.")
     for T in 'AB':
         X = S['equipes'][T]
         pz, c, tr = X.get('passes', {}), X.get('choix_tir', {}), X.get('transitions', {})
