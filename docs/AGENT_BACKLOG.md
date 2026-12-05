@@ -760,6 +760,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `sup_occasions`, `inf_occasions`, `contre_attaques` (et `transitions`) ; alerte de cohérence 4b évaluée par période.
   `test_occasions_counted_period_by_period_like_period_table`, `test_missing_exclusion_flagged_per_period`,
   `test_counter_attack_floor_applied_per_period`.
+- [x] **P1-128** (passage 48) Penalties (tirés à 5 m) comptés dans les zones de tir de l'équipe (« 2-5 m axe » gonflée),
+  les zones par joueuse, la distance moyenne et le constat « X/Y buts localisés marqués à moins de 5 m » — alors que le choix
+  de tir et les zones par gardienne les excluaient déjà. Exclus partout (toujours comptés dans « par situation » et le total),
+  mention « penalties exclus » / « hors penalty » dans le rapport ; un but de penalty n'est plus compté « non localisé ».
+  `tests/test_analytics_penalty_zones.py`.
 
 ### P2 — exhaustivité
 

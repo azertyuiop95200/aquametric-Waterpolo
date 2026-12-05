@@ -247,7 +247,10 @@ def compute(events, pool=None, team_names=None):
                 by_sit[s] = dict(tirs=len(a), buts=sum(e['issue'] == 'but' for e in a), pct=pct(sum(e['issue'] == 'but' for e in a), len(a)))
         by_zone = {}
         for z in SHOT_ZONES:
-            a = [e for e in ts if e['x'] is not None and pool.shot_zone(e['x'], e['y'], 'gauche') == z]
+            # Penalties exclus (P1-128) : tirés à 5 m, ils gonflaient « 2-5 m axe » et la part des buts « à moins de
+            # 5 m » ; ils restent comptés dans « par situation ». Même règle que le choix de tir et les zones par gardienne.
+            a = [e for e in ts if e['x'] is not None and e['situation'] != 'penalty'
+                 and pool.shot_zone(e['x'], e['y'], 'gauche') == z]
             if a:
                 g = sum(e['issue'] == 'but' for e in a)
                 by_zone[z] = dict(tirs=len(a), buts=g, pct=pct(g, len(a)))
@@ -327,7 +330,8 @@ def compute(events, pool=None, team_names=None):
             cadres=len(on_target), pct_cadre=pct(len(on_target), len(ts)),
             buts_periode={p: sum(e['periode'] == p for e in tg) for p in periods},
             issues=Counter(e['issue'] for e in ts), par_situation=by_sit, par_zone=by_zone,
-            distance_tir_moy=_mean([pool.distance_to_goal(e['x'], e['y'], 'gauche') for e in ts if e['x'] is not None]),
+            distance_tir_moy=_mean([pool.distance_to_goal(e['x'], e['y'], 'gauche') for e in ts
+                                    if e['x'] is not None and e['situation'] != 'penalty']),
             possessions=len(poss), buts_par_possession=len(tg_scope) / len(poss) if poss else None,
             tirs_par_possession=len(ts_scope) / len(poss) if poss else None,
             duree_possession_moy=sum(durs) / len(durs) if durs else None,
@@ -672,10 +676,10 @@ def shots_by_player_situation(shots):
 
 def shots_by_player_zone(shots, pool):
     """Tirs LOCALISÉS de chaque joueuse par zone de tir : {(équipe, bonnet): {zone: {tirs, buts}}} (P2-38).
-    Tir sans coordonnées ou sans tireuse = non classé (jamais placé dans une zone par défaut)."""
+    Tir sans coordonnées ou sans tireuse = non classé (jamais placé dans une zone par défaut). Penalties exclus (P1-128)."""
     out = defaultdict(lambda: defaultdict(lambda: dict(tirs=0, buts=0)))
     for e in shots:
-        if not e.get('joueur') or e['x'] is None or e['y'] is None or e['situation'] == SHOOTOUT:
+        if not e.get('joueur') or e['x'] is None or e['y'] is None or e['situation'] in (SHOOTOUT, 'penalty'):
             continue
         c = out[(e['equipe'], e['joueur'])][pool.shot_zone(e['x'], e['y'], 'gauche')]
         c['tirs'] += 1

@@ -304,7 +304,7 @@ def player_zones_table(S):
     return ('<h3 id="tirsJoueuseZone">Tirs localisés par joueuse et par zone</h3><div style="overflow-x:auto"><table>'
             f'<thead><tr><th>Joueuse</th>{head}</tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
             '<p class="sub">Buts/tirs par zone (repère du but attaqué) ; seuls les tirs localisés dont la tireuse est codée '
-            'sont comptés ; « – » : aucun tir de la joueuse dans cette zone.</p>')
+            'sont comptés (penalties exclus) ; « – » : aucun tir de la joueuse dans cette zone.</p>')
 
 
 def goalkeepers_table(S):
@@ -375,9 +375,12 @@ def insights(S, spatial=None):
             big = [(k, v) for k, v in z.items() if v['tirs'] >= 4]
             best = max(big, key=lambda kv: kv[1]['pct'] or 0) if big else None
             vol = max(z.items(), key=lambda kv: kv[1]['tirs'])
-            unlocated = X['buts'] - located
+            # Penalties hors zones (P1-128) : ni « localisés », ni « non localisés » ; signalés à part.
+            pen_goals = (X.get('par_situation') or {}).get('penalty', {}).get('buts', 0)
+            unlocated = X['buts'] - pen_goals - located
             where = (f"{close}/{located} buts localisés marqués à moins de 5 m"
-                     + (f" ({unlocated} but(s) non localisé(s))" if unlocated else '')) if located else "aucun but localisé"
+                     + (f" ({unlocated} but(s) non localisé(s))" if unlocated else '')
+                     + (f", hors {pen_goals} penalty(s)" if pen_goals else '')) if located else "aucun but localisé"
             out.append(f"{E(n)} : {where} ; zone la plus utilisée : {vol[0]} ({vol[1]['tirs']} tirs)"
                        + (f", la plus rentable (≥ 4 tirs) : {best[0]} ({best[1]['buts']}/{best[1]['tirs']})." if best else '.'))
         if X['contre_attaques'] and S.get('contre_attaques_codees') is False:
@@ -547,7 +550,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     def zone_table(X):
         body = ''.join(f'<tr><td>{z}</td><td>{X["par_zone"][z]["buts"]}/{X["par_zone"][z]["tirs"]}</td><td>{p0(X["par_zone"][z]["pct"])}{" <span class=sub>(n faible)</span>" if X["par_zone"][z]["tirs"] < 4 else ""}</td></tr>'
                        for z in SHOT_ZONES if z in X['par_zone'])
-        return f'<table><thead><tr><th>Zone</th><th>Buts/tirs</th><th>%</th></tr></thead><tbody>{body or "<tr><td colspan=3>Tirs non localisés</td></tr>"}</tbody></table>'
+        return f'<table><thead><tr><th>Zone</th><th>Buts/tirs</th><th>%</th></tr></thead><tbody>{body or "<tr><td colspan=3>Tirs non localisés</td></tr>"}</tbody></table>' + ('<p class="sub">Penalties exclus des zones (comptés dans « par situation »).</p>' if body and X.get('par_situation', {}).get('penalty') else '')
     def choice(X):
         c = X['choix_tir']
         if not c['tirs_localises']:
@@ -562,7 +565,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 '<p class="sub">Vue depuis le but attaqué. ● but · ○ arrêt · ✕ hors cadre / contré / poteau. Survoler pour le détail.</p><div class="grid2">'
                 + ''.join(f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])} — {X["buts"]}/{X["tirs"]} ({p0(X["pct_tir"])})</h3>'
                           f'{half_pool_svg([e for e in shots if e["equipe"]==T], pool, f"var(--{T})")}'
-                          f'<p class="sub">{E(issues(X))} · distance moyenne {f1(X["distance_tir_moy"]," m")}</p>{zone_table(X)}{choice(X)}</div>'
+                          f'<p class="sub">{E(issues(X))} · distance moyenne {f1(X["distance_tir_moy"]," m")} (hors penalty)</p>{zone_table(X)}{choice(X)}</div>'
                           for T, X in (('A', A), ('B', B))) + '</div></section>')
 
     def sit_table(X):
