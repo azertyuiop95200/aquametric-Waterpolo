@@ -1199,6 +1199,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   passeuse (joueur2) au but de la même équipe au même instant dans le même fichier ; déjà portée = ignorée (pas de double
   compte) ; aucun but, plusieurs buts libres, but sur penalty, autre passeuse ou même joueuse = rejet expliqué.
   Limite : l'assist et le but doivent être dans le même fichier (pas de rattachement entre fichiers).
+- [x] **P2-102** (passage 56) En-têtes : « N° » / « Player # » / « Shirt » (bonnet, prioritaire sur le nom comme P1-54) et
+  « Assisted by » / « Assists » / « Passe décisive » (passeuse) étaient IGNORÉS sans le dire (joueuses et passes décisives
+  perdues) ; « Remaining » / « Time left » (chrono restant), « Event result » (issue), « Stat » / « Action type » (type)
+  faisaient rejeter le fichier. « Club » volontairement non repris (peut côtoyer « Team »). Lacune : une colonne non
+  reconnue reste ignorée sans message (le compteur d'erreurs de l'import parle de lignes rejetées : un avertissement
+  séparé serait à ajouter côté route).
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de

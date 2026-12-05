@@ -73,3 +73,15 @@ def test_assist_rows_attach_to_the_goal_p2_101():
     assert len(parsed) == 4 and len(errors) == 3, errors
     S = compute(parsed)
     assert S['joueuses'][('A', '3')]['passes_dec'] == 1 and S['equipes']['A']['passes_decisives'] == 2
+
+
+def test_more_export_headers_p2_102():
+    for text in ("Period,Remaining,Team,Player #,Event Type,Event Result,Assist\n1,6:10,A,7,Shot,Goal,3\n",
+                 "Q,Clock,Team,No,Type,Outcome,Assisted by\n1,6:10,A,7,Shot,Goal,3\n",
+                 "Quart-temps,Chrono,Équipe,N°,Action,Issue,Passeur\n1,6:10,A,7,Tir,But,3\n"):
+        _, parsed, errors, _ = merge_csv_files([("m.csv", text)])
+        assert not errors, errors
+        assert [(e['type'], e['issue'], e['joueur'], e['joueur2']) for e in parsed] == [('tir', 'but', '7', '3')]
+    # Nom ET N° : le bonnet l'emporte (P1-54).
+    _, parsed, _, _ = merge_csv_files([("m.csv", "Quart-temps,Chrono,Équipe,Joueuse,N°,Action,Issue\n1,6:10,A,Dupont,7,Tir,But\n")])
+    assert parsed[0]['joueur'] == '7'

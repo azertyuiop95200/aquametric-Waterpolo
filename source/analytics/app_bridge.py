@@ -531,11 +531,25 @@ HEADER_SYNONYMS = {
     'q': 'periode', 'per': 'periode', 'prd': 'periode', 'qtr': 'periode', 'quart': 'periode',
     'goalie': 'gardienne', 'keeper': 'gardienne', 'goalkeeper': 'gardienne', 'gardien': 'gardienne',
     'gardienne_adverse': 'gardienne', 'opposing_goalie': 'gardienne',
+    # P2-102 : avant, « N° » (bonnet), « Assisted by » (passeuse) étaient ignorés SANS le dire (joueuses / passes
+    # décisives perdues) et « Remaining », « Event result » faisaient rejeter le fichier.
+    'remaining': 'chrono', 'time_left': 'chrono', 'remaining_time': 'chrono', 'clock_remaining': 'chrono',
+    'chrono_restant': 'chrono', 'temps_restant_tableau': 'chrono',
+    'event_result': 'issue', 'action_result': 'issue', 'shot_result': 'issue', 'resultat_action': 'issue',
+    'resultat_du_tir': 'issue', 'issue_action': 'issue',
+    'assisted_by': 'joueur2', 'assist_by': 'joueur2', 'assists': 'joueur2', 'assist_cap': 'joueur2',
+    'assist_#': 'joueur2', 'assist_no': 'joueur2', 'passe_decisive': 'joueur2', 'passe_dec': 'joueur2',
+    'passeur_decisif': 'joueur2', 'passeuse_dec': 'joueur2',
+    'stat': 'type', 'statistic': 'type', 'action_type': 'type', 'type_d_action': 'type', 'evenement': 'type',
+    'team_name': 'equipe', 'nom_equipe': 'equipe',
+    **{h: 'joueur' for h in ('n', 'n_', 'no.', 'n.', 'player_#', 'player_number', 'player_no', 'cap_n', 'numero_joueuse',
+                             'numero_joueur', 'n_joueuse', 'n_joueur', 'shirt', 'shirt_number')},
 }
 
 
 _CAP_HEADERS = ('cap', 'bonnet', '#', 'no', 'num', 'numero', 'cap_number', 'cap_no', 'cap_#', 'numero_de_bonnet',
-                'n_bonnet', 'n_de_bonnet')
+                'n_bonnet', 'n_de_bonnet', 'n', 'n_', 'no.', 'n.', 'player_#', 'player_number', 'player_no', 'cap_n',
+                'numero_joueuse', 'numero_joueur', 'n_joueuse', 'n_joueur', 'shirt', 'shirt_number')
 
 
 def _header_map(fieldnames):
