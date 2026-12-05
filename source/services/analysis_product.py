@@ -115,8 +115,11 @@ def build_exact_evidence_pack(
     evidence_dir = Path(evidence_dir)
     created = []
 
+    from services.event_evidence import verified_events
+    # Les médias titrés « événement confirmé » ne sont produits que pour des événements confirmés ;
+    # les candidats ont leur propre boucle plus bas, libellée « Candidat · » (P1-119).
     events = [
-        e for e in sorted(list(match.events or []), key=lambda row: float(row.second or 0))
+        e for e in sorted(verified_events(match.events), key=lambda row: float(row.second or 0))
         if e.event_type in INTERESTING_EVENT_TYPES
     ][:max_verified_events]
 

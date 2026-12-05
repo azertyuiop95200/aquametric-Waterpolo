@@ -61,3 +61,19 @@ def test_unverified_events_are_not_reported_as_confirmed():
     export = client.get(f'/matches/{match_id}/analysis/report.html')
     assert '<script>bad()</script>' not in export.text
     assert '&lt;script&gt;' in export.text
+
+
+def test_exact_evidence_pack_never_titles_a_candidate_event_as_confirmed(tmp_path):
+    from models import MediaArtifact
+    from services.analysis_product import build_exact_evidence_pack
+    client = registered()
+    match_id = int(create(client, url='https://youtu.be/abcdefghijk').headers['location'].split('/')[2])
+    with SessionLocal() as db:
+        db.add_all([Event(match_id=match_id, second=10, event_type='goal', confidence='CANDIDATE'),
+                    Event(match_id=match_id, second=20, event_type='save', confidence='CONFIRMED')])
+        db.commit()
+        build_exact_evidence_pack(db, db.get(Match, match_id), tmp_path, tmp_path)
+        db.commit()
+        seconds = sorted(round(a.second) for a in db.scalars(select(MediaArtifact).where(
+            MediaArtifact.match_id == match_id, MediaArtifact.source == 'analysis_exact_event_url')))
+    assert seconds == [20]
