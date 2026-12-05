@@ -1959,3 +1959,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   YouTube `/watch/ID` ou `/v/ID` (formats rares) non reconnus.
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-05 ~15:40–16:10 UTC (passage 52)
+- Faits (lacunes notées au passage 51) : P2-85 (liens YouTube `/v/ID` et `/watch/ID` reconnus côté serveur, benchmark,
+  Tracking 3D et page de capture navigateur ; lien horodaté standard `watch?v=ID&t=…`), P2-86 (feuille officielle aux deux
+  équipes côte à côte découpée par tableau ; avant, la 2e colonne « Buts » écrasait silencieusement la 1re ; statistique en
+  double non découpable = refus explicite).
+- Tests : 339 tests purs analytics + `test_tracking3d_fusion` OK localement ; fuzz 20 000 feuilles sans plantage ;
+  CI v12-ci verte sur `agent/p2-85` (9ff98a8) et `agent/p2-86` (22f5225 puis 8e36a70) avant avance rapide de main.
+- Lacunes : Excel avec cellules fusionnées pour le titre d'équipe (valeur seulement dans la 1re cellule) fonctionne ;
+  titre d'équipe centré au milieu du tableau (cellule non en 1re colonne) aussi, tant qu'il est seul dans sa plage.
+  Rien de nouveau découvert hors vidéo réelle.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
