@@ -44,3 +44,16 @@ def test_report_paragraph():
 def test_key_points_line():
     html, _ = generate_report(HEAD + '1,6:00,B,3,exclusion,,\n1,5:45,A,4,tir,but,\n')
     assert "Exclusions adverses suivies d'un but dans les 20 s (hors penalty) : Équipe A 1/1." in html
+
+
+def test_foul_list_ignores_penalty_goal_after_exclusion_like_summary():
+    """P1-136 : exclusion puis penalty adverse marqué 10 s après : la liste ne dit plus « oui » quand le résumé dit 0/1."""
+    from analytics.events import compute, load_events
+    rows, err = load_events('periode,chrono,equipe,joueur,type,issue,situation\n'
+                            '1,7:00,A,5,exclusion,,\n1,6:55,A,6,penalty_concede,,\n1,6:50,B,4,tir,but,penalty\n')
+    assert not err
+    S = compute(rows)
+    excl, pen = S['fautes_graves']
+    assert excl['type'] == 'exclusion' and excl['but_adverse_20s'] is False
+    assert pen['type'] == 'penalty_concede' and pen['but_adverse_20s'] is True
+    assert S['apres_exclusion']['B']['suivies_but'] == 0

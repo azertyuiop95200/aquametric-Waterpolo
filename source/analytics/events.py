@@ -458,8 +458,11 @@ def compute(events, pool=None, team_names=None):
     for e in events:
         if e['type'] not in ('exclusion', 'penalty_concede'):
             continue
+        # P1-136 : pour une exclusion, un but sur penalty ne compte pas (il suit une AUTRE faute, qui a sa propre ligne)
+        # — même règle que « Exclusions adverses suivies d'un but (hors penalty) » ; avant, les deux sections se
+        # contredisaient. Pour un penalty concédé, tout but adverse compte (le penalty converti en premier).
         after = [g for g in goals if g['equipe'] == other(e['equipe']) and g['periode'] == e['periode']
-                 and 0 <= g['t'] - e['t'] <= 20]
+                 and 0 <= g['t'] - e['t'] <= 20 and (e['type'] == 'penalty_concede' or g['situation'] != 'penalty')]
         S['fautes_graves'].append(dict(t=e['t'], periode=e['periode'], chrono=e['chrono'], equipe=e['equipe'],
                                        type=e['type'], joueur=e['joueur'], provoquee_par=e['joueur2'],
                                        video_s=e['video_s'], but_adverse_20s=bool(after)))

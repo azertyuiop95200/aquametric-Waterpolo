@@ -264,7 +264,8 @@ def fouls_table(S, video_link=None):
             '<th>Équipe fautive</th><th>Faute</th><th>Fautive</th><th>Provoquée par</th><th>But adverse ≤ 20 s</th><th>Vidéo</th>'
             '</tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
             '<p class="sub">« But adverse ≤ 20 s » : but codé de l\'équipe adverse dans les 20 s suivantes de la même période '
-            '(durée d\'une exclusion) ; « – » = non codé.</p>')
+            '(durée d\'une exclusion ; après une exclusion, buts sur penalty exclus : ils suivent une autre faute) ; '
+            '« – » = non codé.</p>')
 
 
 def player_fouls_table(S):

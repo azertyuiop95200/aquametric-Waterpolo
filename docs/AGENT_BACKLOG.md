@@ -795,6 +795,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   la P2 absente du codage, et son +/- ignorait les buts de cette période. Minutes et +/- = non mesurés (« – », CSV vide) avec
   l'avertissement `#tempsDeJeuLacune` ; codage arrêté en cours de match inchangé.
   `test_playing_time_not_measured_across_uncoded_period`.
+- [x] **P1-136** (passage 49) Liste « Exclusions et penalties » : une exclusion suivie d'un but adverse sur penalty (autre
+  faute, sa propre ligne) affichait « But adverse ≤ 20 s : oui » alors que le résumé « Exclusions adverses suivies d'un but
+  (hors penalty) » disait 0/1. Même règle partout : après une exclusion, buts sur penalty exclus ; après un penalty concédé,
+  tout but adverse compte. `test_foul_list_ignores_penalty_goal_after_exclusion_like_summary`.
 
 ### P2 — exhaustivité
 
