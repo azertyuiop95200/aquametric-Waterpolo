@@ -592,6 +592,11 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if 'chrono' in missing and 'video_s' in fields:
             hint = (" (le fichier a un temps vidéo : une fois l'analyse vidéo du match terminée avec lecture du tableau, "
                     "la période et le chrono y sont lus à chaque instant)")
+        elif 'chrono' in missing and fields & {'min', 'mins', 'minute', 'minutes', 'mn'} and fields & {
+                'sec', 'secs', 'second', 'seconds', 'seconde', 'secondes', 's'}:
+            # P2-97 : minutes et secondes en deux colonnes : temps restant ou écoulé ? jamais deviné.
+            hint = (" (minutes et secondes sont dans deux colonnes : les réunir en une colonne « chrono » m:ss si c'est "
+                    "le temps RESTANT au tableau, ou « temps_ecoule » si c'est le temps écoulé dans la période)")
         elif 'chrono' in missing and fields & {'time', 'temps', 'heure', 'minute'}:
             # P2-87 : « Time » / « Temps » ne dit pas si c'est le temps restant, écoulé ou de la vidéo : jamais deviné.
             hint = (" (une colonne « temps » existe mais ne dit pas lequel : la renommer « chrono » si c'est le temps "

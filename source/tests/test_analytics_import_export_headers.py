@@ -27,3 +27,8 @@ def test_five_metre_penalty_and_hit_post_wordings():
     assert not errors, errors
     assert [(e['type'], e['issue'], e['situation']) for e in parsed] == [('tir', 'but', 'penalty'),
                                                                         ('tir', 'poteau', 'jeu_place')]
+
+
+def test_minutes_and_seconds_in_two_columns_are_explained_not_guessed():
+    parsed, errors = _rows("Period,Min,Sec,Team,Cap,Event\n1,7,45,Granville,5,Goal\n")
+    assert parsed == [] and 'deux colonnes' in errors[0]

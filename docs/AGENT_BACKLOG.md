@@ -1164,6 +1164,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-93** (passage 54) Colonne equipe en couleur de bonnet (« Blanc / Bleu », « White / Dark », « Noirs »…) : même champ
   « Notre équipe » (options `blanc` / `fonce`) ; sans réglage, rejet avec l'explication ; le réglage domicile / extérieur ne
   traduit jamais les couleurs (aucune convention de bonnet supposée). `test_cap_colour_team_column_follows_our_cap_setting`.
+- [x] **P2-94** (passage 55) Arrêt codé comme type sur la ligne de la GARDIENNE (« Save », « Arrêt », « Parade ») : tir ARRÊTÉ de
+  l'autre équipe, tireuse inconnue, gardienne = bonnet de la ligne (`app_bridge.SAVE_TYPES`, `_merge_saves`). Si le même fichier
+  a déjà ce tir arrêté au même instant (sans gardienne ou même gardienne), la gardienne y est ajoutée, pas de 2e tir ; autre
+  gardienne déjà codée = ligne listée « à vérifier ». Supériorité / infériorité sur une ligne d'arrêt = rejet expliqué (vue de
+  qui ? jamais deviné). Limite : le rapprochement est fait dans un même fichier ; entre deux fichiers, le contrôle
+  « même instant, détails différents » le signale. `tests/test_analytics_import_saves.py`.
+- [x] **P2-95** (passage 55) Situation entre parenthèses dans le type (« Goal (6x5) », « Tir [CA] », « Exclusion (power play) ») →
+  type + situation, seulement si la parenthèse est une situation connue et non contredite par la colonne situation.
+  `app_bridge._type_situation`, `tests/test_analytics_import_type_situation.py`.
+- [x] **P2-96** (passage 55) JUSTESSE : une colonne « Phase » (6v5, Even…) était ignorée SANS le dire (tous les tirs en jeu
+  placé) → lue comme situation (aussi « Phase de jeu », « Strength », « Game state »…) ; en-têtes « Q » / « Per » / « Qtr »
+  (période), « # » / « No » / « Numéro » (bonnet, prioritaire sur « Player » comme « Cap »), « Goalie » / « Keeper »
+  (gardienne) ; « 5m penalty » = tir de penalty, « Hit post » = poteau. `tests/test_analytics_import_export_headers.py`.
+- [x] **P2-97** (passage 55) Minutes et secondes en deux colonnes : refus expliqué (restant ou écoulé ? jamais deviné).
+
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection
@@ -2028,5 +2043,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Lacunes : la colonne « score » d'un export (contrôle P1-53) pourrait utiliser le réglage domicile / extérieur pour fixer
   l'ordre (convention « domicile-extérieur » non garantie : laissé à l'heuristique actuelle, volontairement) ; nom d'équipe
   avec préfixe de club toujours refusé par conception.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-05 ~18:40–19:20 UTC (passage 55)
+- Faits (sondage de l'import CSV avec des exports anglais / feuilles de club, suite) : P2-94 (arrêt codé sur la ligne de la
+  gardienne, sans double compte), P2-95 (situation entre parenthèses dans le type), P2-96 (colonne « Phase » ignorée sans le
+  dire → situation ; en-têtes « Q », « # », « Goalie » ; « 5m penalty », « Hit post »), P2-97 (minutes / secondes séparées
+  expliquées).
+- Tests : 369 tests purs analytics OK localement ; CI v12-ci sur `agent/p2-94` avant avance rapide de main (voir commits).
+- Lacunes : « Offensive foul » (faute ordinaire de l'attaquante = perte ?) toujours refusé (ambigu) ; « Missed shot » en type
+  refusé (arrêté ou hors cadre ?) alors que l'issue « Missed » = hors cadre (choix P2-50, à confirmer par l'utilisateur).
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
