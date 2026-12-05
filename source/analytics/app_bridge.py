@@ -675,7 +675,8 @@ def _elapsed_to_clock(row, period_s=None, overtime_s=None):
     if not 0 <= spent <= length:
         return (f"temps écoulé « {raw} » hors de la période ({int(length) // 60}:{int(length) % 60:02d}) — durée de "
                 f"période du match à régler ou instant à vérifier")
-    left = length - spent
+    # Arrondi au dixième AVANT de découper minutes/secondes : 1:00.03 écoulé -> 6:60.0 sinon (ligne rejetée, P1-110).
+    left = round(length - spent, 1)
     secs = f"{left % 60:04.1f}" if left % 1 else f"{int(left % 60):02d}"
     row['chrono'] = f"{int(left // 60)}:{secs}"
     row['_chrono_ambigu'] = False

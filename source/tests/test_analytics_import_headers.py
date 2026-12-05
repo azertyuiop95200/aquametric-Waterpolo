@@ -96,3 +96,11 @@ def test_cap_column_wins_over_player_name_whatever_the_order():
                  "Quarter,Clock,Team,Cap,Player,Action,Result\n1,7:00,A,5,Martin,shot,goal\n"):
         _, parsed, errors, _ = merge_csv_files([("m.csv", text)])
         assert not errors and parsed[0]['joueur'] == '5'
+
+
+def test_elapsed_time_with_hundredths_never_gives_sixty_seconds():
+    """P1-110 : 1:00.03 écoulé (export au centième) donnait le chrono « 6:60.0 », ligne rejetée."""
+    text = "period,elapsed,team,action,result\n1,1:00.03,A,shot,goal\n1,0:12.34,A,shot,goal\n1,2:59.99,B,shot,saved\n"
+    _, parsed, errors, _ = merge_csv_files([("e.csv", text)])
+    assert not errors, errors
+    assert sorted(e['chrono'] for e in parsed) == [300.0, 420.0, 467.7]
