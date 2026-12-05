@@ -90,7 +90,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
    <form method="post" action="/matches/{{ match.id }}/codage/import" enctype="multipart/form-data" class="row">
     <input type="file" name="files" accept=".csv,.tsv,.txt,.xlsx,.xml,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple required>
     <select name="mode"><option value="remplacer">Remplacer le codage</option><option value="ajouter">Ajouter au codage</option></select>
-    <select name="notre_equipe" id="venue" aria-label="Notre équipe dans le fichier"><option value="">Domicile / extérieur : non précisé</option><option value="domicile">Notre équipe recevait (Home / Domicile)</option><option value="exterieur">Notre équipe était à l’extérieur (Away)</option></select>
+    <select name="notre_equipe" id="venue" aria-label="Notre équipe dans le fichier"><option value="">Domicile / extérieur / bonnet : non précisé</option><option value="domicile">Notre équipe recevait (Home / Domicile)</option><option value="exterieur">Notre équipe était à l’extérieur (Away)</option><option value="blanc">Notre équipe en bonnets blancs (White)</option><option value="fonce">Notre équipe en bonnets bleus / foncés (Dark)</option></select>
     <button type="submit">Importer et voir le rapport</button>
    </form>
   </div>

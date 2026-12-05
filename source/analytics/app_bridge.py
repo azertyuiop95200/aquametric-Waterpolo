@@ -197,35 +197,40 @@ def _norm_name(value):
 HOME_WORDS = ('home', 'domicile', 'dom', 'recevant', 'recevante', 'local', 'locaux', 'home team', 'hote', 'hotes')
 AWAY_WORDS = ('away', 'exterieur', 'ext', 'visiteur', 'visiteurs', 'visiteuse', 'visiteuses', 'visitor', 'visitors',
               'away team', 'guest', 'guests', 'visitante', 'visitantes')
-VENUES = {'domicile': 'A', 'exterieur': 'B'}
+# P2-93 : même principe pour une colonne equipe en couleur de bonnet (« Blanc / Bleu », « White / Dark »).
+WHITE_WORDS = ('blanc', 'blancs', 'blanche', 'blanches', 'white', 'whites', 'bonnet blanc', 'bonnets blancs')
+DARK_WORDS = ('bleu', 'bleus', 'bleue', 'bleues', 'blue', 'blues', 'dark', 'fonce', 'fonces', 'noir', 'noirs', 'black',
+              'bonnet bleu', 'bonnets bleus', 'bonnet fonce', 'bonnets fonces', 'bonnet noir', 'bonnets noirs')
+# réglage -> (mots de NOTRE équipe A, mots de l'adversaire B)
+VENUES = {'domicile': (HOME_WORDS, AWAY_WORDS), 'exterieur': (AWAY_WORDS, HOME_WORDS),
+          'blanc': (WHITE_WORDS, DARK_WORDS), 'fonce': (DARK_WORDS, WHITE_WORDS)}
 
 
 def parse_venue(value):
-    """« domicile » / « exterieur » (ou vide) depuis un champ de formulaire ; ValueError sinon."""
+    """Réglage « notre équipe » d'un formulaire : domicile / exterieur / blanc / fonce (ou vide) ; ValueError sinon."""
     v = _norm_name(value).replace(' ', '')
     if v in ('', 'inconnu'):
         return ''
-    if v in ('domicile', 'home'):
-        return 'domicile'
-    if v in ('exterieur', 'away'):
-        return 'exterieur'
-    raise ValueError("« notre équipe » doit être « domicile » ou « exterieur » (ou vide).")
+    for key, words in (('domicile', ('domicile', 'home')), ('exterieur', ('exterieur', 'away')),
+                       ('blanc', ('blanc', 'white')), ('fonce', ('fonce', 'bleu', 'dark'))):
+        if v in words:
+            return key
+    raise ValueError("« notre équipe » doit être « domicile », « exterieur », « blanc » ou « fonce » (ou vide).")
 
 
 def team_aliases(name_a, name_b, venue=''):
     """Noms d'équipe -> 'A'/'B' pour les fichiers exportés avec les noms au lieu de A/B.
 
     Vide si les deux noms sont absents ou identiques une fois normalisés (aucune devinette).
-    ``venue`` (``parse_venue``) : « domicile » si l'équipe A recevait, « exterieur » sinon ; ajoute alors
-    Home/Away, Domicile/Extérieur, Recevant/Visiteur… Sans ``venue``, ces mots ne sont jamais traduits.
+    ``venue`` (``parse_venue``) : où jouait / quel bonnet portait l'équipe A ; ajoute alors la paire de mots
+    correspondante (Home/Away, Domicile/Extérieur… ou Blanc/Bleu, White/Dark…). Sans ``venue``, jamais traduits.
     """
     a, b = _norm_name(name_a), _norm_name(name_b)
     out = {a: 'A', b: 'B'} if a and b and a != b else {}
-    home = VENUES.get(venue)
-    if home:
-        away = 'B' if home == 'A' else 'A'
-        out.update({w: home for w in HOME_WORDS})
-        out.update({w: away for w in AWAY_WORDS})
+    if venue in VENUES:
+        ours, theirs = VENUES[venue]
+        out.update({w: 'A' for w in ours})
+        out.update({w: 'B' for w in theirs})
         if a and b and a != b:
             out[a], out[b] = 'A', 'B'  # un nom d'équipe exact garde la priorité
     return out
@@ -237,6 +242,9 @@ def venue_hint(value):
     if v in HOME_WORDS or v in AWAY_WORDS:
         return (f"équipe « {value} » : indiquer si votre équipe jouait à domicile ou à l'extérieur (champ « Notre "
                 "équipe ») pour traduire domicile / extérieur en A / B — jamais deviné")
+    if v in WHITE_WORDS or v in DARK_WORDS:
+        return (f"équipe « {value} » : indiquer la couleur de bonnet de votre équipe (champ « Notre équipe ») pour "
+                "traduire blanc / foncé en A / B — jamais deviné")
     return ''
 
 

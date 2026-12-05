@@ -59,3 +59,22 @@ def test_box_score_home_away_team_column_follows_venue():
     rows, errors = box_score.parse_files([("feuille.csv", sheet)], team_aliases('', '', 'exterieur'))
     assert not errors, errors
     assert {(r['equipe'], r['joueur'], r['buts']) for r in rows} == {('B', '4', 2), ('A', '7', 1)}
+
+
+def test_cap_colour_team_column_follows_our_cap_setting():
+    text = ("periode,chrono,equipe,type,issue\n1,7:00,Blanc,tir,but\n1,6:00,Bleu,tir,but\n1,5:00,Dark,tir,but\n"
+            "1,4:00,White,tir,arret\n")
+    _, parsed, errors, _ = merge_csv_files([("m.csv", text)], aliases=team_aliases('', ''))
+    assert parsed == [] and all('couleur de bonnet' in e for e in errors)
+    _, parsed, errors, _ = merge_csv_files([("m.csv", text)], aliases=team_aliases('', '', 'fonce'))
+    assert not errors and [e['equipe'] for e in parsed] == ['B', 'A', 'A', 'B']
+    _, parsed, _, _ = merge_csv_files([("m.csv", text)], aliases=team_aliases('', '', 'blanc'))
+    assert [e['equipe'] for e in parsed] == ['A', 'B', 'B', 'A']
+    # le réglage domicile / extérieur ne traduit pas les couleurs (pas de convention de bonnet supposée)
+    _, parsed, errors, _ = merge_csv_files([("m.csv", text)], aliases=team_aliases('', '', 'domicile'))
+    assert parsed == [] and len(errors) == 4
+
+
+def test_parse_venue_caps():
+    assert parse_venue('blanc') == 'blanc' and parse_venue('White') == 'blanc'
+    assert parse_venue('fonce') == 'fonce' and parse_venue('bleu') == 'fonce'

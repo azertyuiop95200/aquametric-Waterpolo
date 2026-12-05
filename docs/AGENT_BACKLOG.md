@@ -1161,6 +1161,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-92** (passage 54) « Brutality » / « Brutalité » (règle World Aquatics : exclusion pour le reste du match + penalty)
   = deux événements de la même équipe au même instant : exclusion et penalty concédé, note « brutalité » ; avec une issue =
   rejet listé. `app_bridge.BRUTALITY_TYPES`, `tests/test_analytics_import_brutality.py`.
+- [x] **P2-93** (passage 54) Colonne equipe en couleur de bonnet (« Blanc / Bleu », « White / Dark », « Noirs »…) : même champ
+  « Notre équipe » (options `blanc` / `fonce`) ; sans réglage, rejet avec l'explication ; le réglage domicile / extérieur ne
+  traduit jamais les couleurs (aucune convention de bonnet supposée). `test_cap_colour_team_column_follows_our_cap_setting`.
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection
@@ -2014,3 +2017,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1 ; éventuellement
   champ « équipe à domicile » pour traduire Home/Away sans deviner.
+
+### 2026-12-05 ~17:30–18:10 UTC (passage 54)
+- Faits (lacunes d'import notées au passage 53) : P2-90 (colonne équipe « Home / Away » traduite grâce au nouveau champ
+  « Notre équipe » sur les 3 formulaires d'import ; sans lui, rejet expliqué), P2-91 (fautes obtenues codées comme type →
+  faute de l'autre équipe, joueuse en « provoquée par »), P2-92 (brutalité = exclusion + penalty concédé), P2-93 (colonne
+  équipe en couleur de bonnet, même champ).
+- Tests : 357 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p2-90` (baa6500 puis af14e4e, et commit P2-93)
+  avant avance rapide de main. Test de route `test_import_home_away_column_needs_and_uses_our_venue` (CI).
+- Lacunes : la colonne « score » d'un export (contrôle P1-53) pourrait utiliser le réglage domicile / extérieur pour fixer
+  l'ordre (convention « domicile-extérieur » non garantie : laissé à l'heuristique actuelle, volontairement) ; nom d'équipe
+  avec préfixe de club toujours refusé par conception.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
