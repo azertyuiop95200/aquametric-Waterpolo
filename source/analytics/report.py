@@ -712,6 +712,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + cell(c.get('plus_moins'), lambda v: f'{v:+d}') + '</tr>')
     body = ''.join(row(t, j, c) for (t, j), c in pl)
     note = '' if S.get('temps_de_jeu_disponible') else '<p class="warn">Temps de jeu et +/- indisponibles : coder les lignes « entree » / « sortie » (titulaires = entree au début de P1).</p>'
+    if S.get('temps_de_jeu_lacune'):
+        note = ('<p class="warn" id="tempsDeJeuLacune">Temps de jeu et +/- non mesurés : '
+                + ', '.join(f'P{p}' for p in S['temps_de_jeu_lacune'])
+                + ' non codée(s) (entrées, sorties et buts inconnus pendant ce temps).</p>')
     secs.append('<section id="joueuses"><h2>Statistiques individuelles</h2><p class="sub">Cliquer sur un en-tête pour trier. Le tableau défile horizontalement sur mobile. « – » : action non codée dans ce match (non mesuré, pas zéro).</p>' + note
                 + '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th><th>Min</th><th>Buts</th><th>Tirs</th><th>%</th><th>Passes déc.</th>'
                   '<th title="Exclusions et penalties provoqués (joueuse codée en joueur2 de la faute adverse)">Excl. prov.</th><th>Excl. com.</th><th title="Exclusions + penalties concédés ; 3 = exclue pour le reste du match">F. perso</th><th>Interc.</th><th>Pertes</th><th>Contres</th><th>Passes %</th><th>Passes</th>'

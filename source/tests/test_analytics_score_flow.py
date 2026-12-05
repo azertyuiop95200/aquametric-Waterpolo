@@ -128,3 +128,15 @@ def test_score_and_period_tables_show_uncoded_period():
     assert html.index('<td>P1</td>') < html.index('<td>P2</td><td colspan="9">non codée') < html.index('<td>P3</td>')
     full, _ = generate_report(HEAD + '1,7:00,A,4,tir,but\n2,6:00,B,7,tir,but\n')
     assert '(non codée)' not in full and 'colspan="9">non codée' not in full
+
+
+def test_playing_time_not_measured_across_uncoded_period():
+    """P1-135 : entrée en P1, P2 non codée -> ni « 24 min jouées » ni +/- qui ignore les buts de la P2."""
+    body = '1,8:00,A,4,entree,\n1,7:00,A,4,tir,but\n3,6:00,B,7,tir,but\n'
+    S = _S(body)
+    assert S['temps_de_jeu_lacune'] == [2]
+    assert S['joueuses'][('A', '4')]['minutes'] is None and S['joueuses'][('A', '4')]['plus_moins'] is None
+    html, _ = generate_report(HEAD + body)
+    assert 'id="tempsDeJeuLacune"' in html and 'P2 non codée(s)' in html
+    ok = _S('1,8:00,A,4,entree,\n1,7:00,A,4,tir,but\n2,6:00,B,7,tir,but\n')
+    assert ok['temps_de_jeu_lacune'] == [] and ok['joueuses'][('A', '4')]['minutes'] == 16.0

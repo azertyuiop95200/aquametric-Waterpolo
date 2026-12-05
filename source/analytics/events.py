@@ -421,6 +421,11 @@ def compute(events, pool=None, team_names=None):
                 cz['cadres'] += 1
                 cz['arrets'] += e['issue'] == 'arret'
     minutes, plusminus, lineups_ok = playing_time(events)
+    # P1-135 : période non codée avant la dernière codée = entrées, sorties et buts inconnus pendant ce temps ; avant, une
+    # joueuse entrée en P1 « jouait » toute la P2 non codée et son +/- ignorait les buts de cette période.
+    lineup_gaps = [p for p in range(1, max(periods) + 1) if p not in periods] if lineups_ok else []
+    if lineup_gaps:
+        minutes, plusminus = {}, {}
     for k, m in minutes.items():
         P[k]['_sec'] = m
     for k, c in P.items():
@@ -428,6 +433,7 @@ def compute(events, pool=None, team_names=None):
         S['joueuses'][k] = dict(c, minutes=sec / 60 if sec is not None else None,
                                 plus_moins=plusminus.get(k) if lineups_ok else None)
     S['temps_de_jeu_disponible'] = lineups_ok
+    S['temps_de_jeu_lacune'] = lineup_gaps
 
     # Chronologie du score et séries
     sc = {'A': 0, 'B': 0}

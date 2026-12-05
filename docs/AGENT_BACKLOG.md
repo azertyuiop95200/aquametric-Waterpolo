@@ -791,6 +791,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-134** (passage 49) Tableau des buts par période et « Dynamique par période » : la période non codée entre deux
   périodes codées disparaissait (colonnes P1, P3, P4). Colonne « P2 (non codée) » à « – » et ligne « non codée » à sa place.
   `test_score_and_period_tables_show_uncoded_period`.
+- [x] **P1-135** (passage 49) Temps de jeu et +/- à travers une période non codée : une joueuse entrée en P1 « jouait » toute
+  la P2 absente du codage, et son +/- ignorait les buts de cette période. Minutes et +/- = non mesurés (« – », CSV vide) avec
+  l'avertissement `#tempsDeJeuLacune` ; codage arrêté en cours de match inchangé.
+  `test_playing_time_not_measured_across_uncoded_period`.
 
 ### P2 — exhaustivité
 
