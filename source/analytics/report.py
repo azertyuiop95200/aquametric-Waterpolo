@@ -108,6 +108,15 @@ def score_timeline_svg(S, w=720, h=180):
     for p in S['periodes']:
         x = px(bornes[p][0])
         out.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="10" y2="{h-22}" stroke="var(--grid)"/><text x="{x+4:.1f}" y="{h-6}">P{p}</text>')
+    # P1-133 : période non codée entre deux périodes codées = zone hachurée « non codée » (score inconnu), au lieu d'une
+    # courbe continue qui laissait croire à une période sans but.
+    for p in ((S.get('deroule_score') or {}).get('periodes_manquantes') or []):
+        lo = max([b[1] for q, b in bornes.items() if q < p] or [0])
+        hi = min([b[0] for q, b in bornes.items() if q > p] or [lo])
+        if hi > lo:
+            out.append(f'<rect class="nonCodee" x="{px(lo):.1f}" y="10" width="{px(hi) - px(lo):.1f}" height="{h - 32}" '
+                       f'fill="var(--grid)" opacity=".5"><title>P{p} non codée : score inconnu</title></rect>'
+                       f'<text x="{(px(lo) + px(hi)) / 2:.1f}" y="{h / 2:.1f}" text-anchor="middle">P{p} non codée</text>')
     for v in range(0, mx + 1, max(1, mx // 4)):
         out.append(f'<text x="26" y="{py(v)+4:.1f}" text-anchor="end">{v}</text><line x1="32" x2="{w-10}" y1="{py(v):.1f}" y2="{py(v):.1f}" stroke="var(--grid)" stroke-width=".6"/>')
     for team, col in (('A', 'var(--A)'), ('B', 'var(--B)')):

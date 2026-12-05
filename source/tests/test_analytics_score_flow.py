@@ -111,3 +111,11 @@ def test_insights_say_coded_periods_when_some_are_missing():
     assert '(périodes codées seulement)' in html
     full, _ = generate_report(HEAD + '1,7:00,A,5,tir,but\n2,6:00,A,4,tir,but\n3,5:00,A,4,tir,but\n4,5:00,A,4,tir,but\n')
     assert 'marque autant dans chaque période (1 but)' in full and 'périodes codées seulement' not in full
+
+
+def test_score_chart_marks_uncoded_period():
+    """P1-133 : la courbe du score montre la P2 non codée au lieu d'une période sans but."""
+    from analytics.report import score_timeline_svg
+    svg = score_timeline_svg(_S('1,7:00,A,4,tir,but\n3,6:00,B,7,tir,but\n'))
+    assert 'class="nonCodee"' in svg and 'P2 non codée' in svg
+    assert 'nonCodee' not in score_timeline_svg(_S('1,7:00,A,4,tir,but\n2,6:00,B,7,tir,but\n'))

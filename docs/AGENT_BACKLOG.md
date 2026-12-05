@@ -785,6 +785,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   dans chaque période » et « plus longue série : 2 buts consécutifs » (série possiblement coupée par un but de la période
   absente) présentés comme complets. Désormais « chaque période codée » et « (périodes codées seulement) » dans ce cas ;
   codage arrêté en cours de match inchangé (bandeau P1-58). `test_insights_say_coded_periods_when_some_are_missing`.
+- [x] **P1-133** (passage 49) Courbe « Évolution du score » : une période non codée entre deux périodes codées était
+  traversée par une courbe plate (lue comme une période sans but). Zone grisée « P2 non codée » (score inconnu) dans le SVG.
+  `test_score_chart_marks_uncoded_period`.
 
 ### P2 — exhaustivité
 
