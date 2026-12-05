@@ -1544,3 +1544,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1 (chaîne
   capture_turbo).
+
+### 2026-12-05 ~03:40–04:10 UTC (passage 40)
+- Faits (audit du suivi vidéo `analytics/pipeline.py`, `camera_motion`, `head_height`, `pool`, `shot_context`) : P1-106
+  (pistes coupées à la moindre image manquée au pas de 0,5 s de la page Suivi : tolérance = 2 pas), P1-107 (image de
+  calibration illisible = `ValueError` → partie « non mesurée » au lieu d'un échec global du suivi multi-fichiers),
+  P1-108 (gardienne = près de la ligne de but ET devant le but, plus les coins), P1-109 (3D du tir : plus de « libre de
+  99 m » ni d'options inventées sans adversaire suivie).
+- Tests : tests purs locaux OK (318, + 4 tests suivi / 3D du tir) ; CI v12-ci verte sur chaque commit avant avance rapide
+  de main (0 échec).
+- Lacunes / remarques : `link_tracks` élargit encore la porte depuis un pas fixe de 0,2 s (sans effet pratique : vitesse
+  nageable 3 m/s) ; `tracking3d/ball3d._fill_short_gaps(max_gap=2)` est en images (dépend de `analysis_fps`) — à revoir
+  avec de vraies vidéos. Surnombre 6 m = part de TOUT le temps suivi (libellé « du temps suivi », exact).
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1 (chaîne
+  capture_turbo).
