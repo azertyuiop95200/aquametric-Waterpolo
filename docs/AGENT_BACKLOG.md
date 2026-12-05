@@ -2051,7 +2051,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   gardienne, sans double compte), P2-95 (situation entre parenthèses dans le type), P2-96 (colonne « Phase » ignorée sans le
   dire → situation ; en-têtes « Q », « # », « Goalie » ; « 5m penalty », « Hit post »), P2-97 (minutes / secondes séparées
   expliquées).
-- Tests : 369 tests purs analytics OK localement ; CI v12-ci sur `agent/p2-94` avant avance rapide de main (voir commits).
+- Tests : 369 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p2-94` (76eb60d, ea27fad, 769ec0b) avant avance rapide de main.
 - Lacunes : « Offensive foul » (faute ordinaire de l'attaquante = perte ?) toujours refusé (ambigu) ; « Missed shot » en type
   refusé (arrêté ou hors cadre ?) alors que l'issue « Missed » = hors cadre (choix P2-50, à confirmer par l'utilisateur).
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
