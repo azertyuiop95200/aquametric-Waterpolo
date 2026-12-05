@@ -33,3 +33,13 @@ def test_unread_box_score_columns_are_listed_p2_108():
     ignored = []
     box_score.parse_files([("A.csv", "Cap,G/Sh,Goals,Shots\n1,1/2,1,2\n")], ignored=ignored)
     assert ignored == []
+
+
+def test_combined_goals_shots_cell_dash_dnp_and_of():
+    got = {}
+    for cell in ('—', 'DNP', '2 of 5', '2 sur 5', '2/5 (1)'):
+        rows, errors = box_score.parse_files([("A.csv", f"A\nCap,G/Sh\n1,{cell}\n")])
+        got[cell] = (rows[0].get('buts'), rows[0].get('tirs')) if rows else errors[0]
+    assert got['—'] == got['DNP'] == (None, None)            # non renseignée, ligne gardée
+    assert got['2 of 5'] == got['2 sur 5'] == (2, 5)
+    assert 'illisible' in got['2/5 (1)']                      # case composée ambiguë : refusée, jamais devinée

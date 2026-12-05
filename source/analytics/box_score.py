@@ -53,7 +53,7 @@ def _norm(value):
 GOALS_SHOTS = 'buts_tirs'
 _GOALS_SHOTS_KEYS = {'g/sh', 'g/s', 'g/a', 'goals/shots', 'goals/attempts', 'goals/shot_attempts', 'buts/tirs',
                      'but/tir', 'b/t', 'buts_tirs', 'goals_shots', 'g_sh', 'goals_attempts'}
-_GOALS_SHOTS_CELL = re.compile(r'^(\d{1,3})\s*[/\-]\s*(\d{1,3})$')
+_GOALS_SHOTS_CELL = re.compile(r'^(\d{1,3})\s*(?:[/\-]|of|sur)\s*(\d{1,3})$', re.I)
 
 
 def _playing_minutes(text):
@@ -323,7 +323,7 @@ def parse_files(files, aliases=None, ignored=None):
                 continue
             row = {'equipe': team, 'joueur': player[:40], 'nom': raw.get('nom', '')[:80]}
             combined = raw.get(GOALS_SHOTS, '')
-            if combined not in ('', '-', '–'):
+            if _norm(combined) not in EMPTY_CELLS:  # « - », « — », « DNP » : non renseignée
                 m = _GOALS_SHOTS_CELL.match(combined)
                 if not m:
                     errors.append(f"{label}, ligne {n} : buts/tirs « {combined[:20]} » illisible (écrire buts/tirs, ex. 2/5).")

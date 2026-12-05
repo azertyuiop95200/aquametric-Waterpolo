@@ -843,6 +843,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   les feuilles officielles) faisait REJETER toute la ligne avec un message Python brut (« could not convert string to
   float: '-' doit être un entier ≥ 0 »). `box_score.EMPTY_CELLS` : case non renseignée (jamais lue comme 0) ; erreurs
   lisibles (« buts « x » : doit être un entier ≥ 0 », « 3/5 » dans une colonne buts → conseil « G/Sh »).
+  Colonne combinée « G/Sh » : « — » / « DNP » = non renseignée, « 2 of 5 » / « 2 sur 5 » lus ; « 2/5 (1) » refusé (ambigu).
   `tests/test_analytics_box_score_empty_cells.py`.
 - [x] **P2-108** (passage 58) Feuille de totaux : colonnes sans statistique (« TF », « EX », « Remarques »…) disparaissaient
   sans le dire (l'import d'événements les liste depuis P2-103). `box_score.parse_files(ignored=)` → « colonnes non lues —
