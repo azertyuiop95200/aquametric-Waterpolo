@@ -97,6 +97,16 @@ def test_calibrate_track_and_report_end_to_end(tmp_path, monkeypatch):
     report = client.get(f"/matches/{match_id}/statistiques").text
     assert 'id="spatial"' in report and "distance suivie" in report and "Suivi vidéo calibré inclus" in report
     assert "changement_de_cote" in report and "inconnu" in report     # mi-temps non renseignée : dit, pas deviné
+    assert "NON FIABLE" not in report                                   # bonnets bien distincts (P1-96)
+    # P1-96 : couleurs d'équipe non séparées -> le rapport le dit au lieu de présenter des mesures par équipe.
+    import json
+    from match_stats_models import MatchTracking
+    with SessionLocal() as db:
+        path = Path(db.query(MatchTracking).filter_by(match_id=match_id).one().result_path)
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps(dict(saved, quality=dict(saved["quality"], separation_couleurs=1.4))), encoding="utf-8")
+    assert "Attribution des équipes du suivi NON FIABLE" in client.get(f"/matches/{match_id}/statistiques").text
+    path.write_text(json.dumps(saved), encoding="utf-8")
     assert "Terminé" in client.get(f"/matches/{match_id}/suivi").text
     # P0-10 (g) : l'export complet joint le résumé du suivi (pistes anonymes, mesures à vérifier)
     import io

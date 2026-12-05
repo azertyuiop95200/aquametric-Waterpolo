@@ -27,6 +27,35 @@ def landmarks(pool: Pool) -> list[dict]:
 
 AUTO_WINDOW_S = 90.0
 
+# Attribution des équipes par couleur de bonnet (P1-96). « separation » = écart entre les 2 couleurs apprises / dispersion
+# moyenne autour de chacune (``analytics.teams.fit_team_colours``). Mesuré : un seul nuage de couleurs (une seule
+# couleur de bonnet vue, ou peau/reflets) coupé en deux par les k-moyennes donne ≈ 1,3–2,3 ; deux bonnets de teintes
+# proches ≈ 3,8 ; la vidéo synthétique ≈ 14. Sous 2,5 les « équipes » A/B du suivi ne sont pas des équipes démontrées.
+MIN_TEAM_SEPARATION = 2.5
+MIN_TEAM_SHARE = 0.15     # une « équipe » avec moins de 15 % des têtes = autre chose (peau, plots, reflets)
+
+
+def team_split_note(quality: dict | None) -> str | None:
+    """Avertissement si l'attribution A/B du suivi n'est pas fiable ; None si elle l'est ou n'est pas mesurée."""
+    q = quality or {}
+    problems = []
+    sep = q.get("separation_couleurs")
+    try:
+        sep = None if sep is None else float(sep)
+    except (TypeError, ValueError):
+        sep = None
+    if sep is not None and sep < MIN_TEAM_SEPARATION:
+        problems.append(f"couleurs de bonnet peu distinctes (séparation {sep:.1f}, fiable à partir de "
+                        f"{MIN_TEAM_SEPARATION:g})")
+    sizes = [int(x or 0) for x in (q.get("tailles_clusters") or [])[:2]]
+    total = sum(sizes)
+    if len(sizes) == 2 and total > 0 and min(sizes) / total < MIN_TEAM_SHARE:
+        problems.append(f"une des deux couleurs ne regroupe que {100 * min(sizes) / total:.0f} % des têtes détectées")
+    if not problems:
+        return None
+    return ("Attribution des équipes du suivi NON FIABLE : " + " ; ".join(problems)
+            + ". Les mesures par équipe du suivi vidéo (occupation, bloc, distances, marquage) ne sont pas exploitables.")
+
 
 def auto_points(video, pool: Pool, start_s: float = 0.0, end_s: float | None = None, duration_s: float = 0.0):
     """Repères (u, v, x, y) calculés sans clic : caméra retrouvée par la calibration automatique sur une fenêtre

@@ -394,6 +394,10 @@ def build_stats_report(db: Session, match: Match) -> str:
         note = ("Suivi vidéo calibré inclus (occupation, bloc d'équipe, distances par piste anonyme, 3D des tirs codés "
                 "avec instant vidéo) : mesures automatiques à vérifier, qualité détaillée en fin de rapport.")
         banner = f"{banner} {note}" if banner else note
+        from services.tracking_setup import team_split_note
+        split = team_split_note(tracking.get("quality"))
+        if split:
+            banner = f"{banner} {split}"
     html, errors = generate_report(text, team_names=(a, b), categorie=category, period_s=period_s, overtime_s=overtime_s,
                                    tracking=tracking, pool_length=length,
                                    meta={"competition": match.competition or "", "date": match.match_date or "",

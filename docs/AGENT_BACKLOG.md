@@ -255,6 +255,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   s'écrasaient, feuille entière rejetée sans raison compréhensible. Sans référence, la cellule suit désormais la
   précédente (comme Excel). `tests/test_analytics_xlsx_no_refs.py`.
 
+- [x] **P1-96** (passage 37) Suivi vidéo : l'attribution A/B se fait par k-moyennes à 2 couleurs de bonnet, toujours, même
+  quand une seule couleur est vue (peau, reflets, bonnets de teinte proche) — les « équipes » étaient alors un découpage
+  arbitraire, présenté comme des mesures par équipe (seul un chiffre brut `separation_couleurs` dans la qualité).
+  `services/tracking_setup.team_split_note` : séparation < 2,5 (mesuré : un nuage coupé en deux ≈ 1,3–2,3 ; deux teintes
+  proches ≈ 3,8 ; synthétique ≈ 14) ou couleur minoritaire < 15 % des têtes → « Attribution des équipes du suivi NON
+  FIABLE » dans la qualité (`attribution_equipes`), le message de fin du suivi et le bandeau de `/statistiques` (aussi pour
+  les suivis déjà calculés). `tests/test_tracking_team_split_note.py`, `test_calibrate_track_and_report_end_to_end`.
+
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
 - [x] **P1-2** (sécurité OK : les 3 fonctions vérifient extension, content-type, taille, fichier vide ; la

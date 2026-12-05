@@ -209,6 +209,10 @@ def run_tracking(match_id: int) -> None:
         data["mi_temps_s"] = cal.get("mi_temps_s")
         data["longueur_m"] = pool.length   # terrain du calcul : le rapport signale une longueur changée depuis
         data["quality"]["erreur_calibration_mesurable"] = bool(cal.get("erreur_mesurable"))
+        from services.tracking_setup import team_split_note
+        split = team_split_note(data["quality"])
+        if split:
+            data["quality"]["attribution_equipes"] = split
         out = _result_dir()
         out.mkdir(parents=True, exist_ok=True)
         path = out / f"match_{match_id}.json"
@@ -219,6 +223,8 @@ def run_tracking(match_id: int) -> None:
         row.status, row.progress, row.result_path = "done", 100, str(path)
         row.message = (f"Suivi terminé : {q.get('images', 0)} images, {q.get('images_perdues', 0)} perdues "
                        f"(caméra), {q.get('moy_joueuses_par_image', 0):.1f} joueuses suivies par image en moyenne.")
+        if split:
+            row.message += " " + split
         if q.get("parties_non_mesurees"):
             row.message += (f" {q['parties_non_mesurees']} partie(s) de la vidéo non mesurée(s) (calibration "
                             "impossible) : détail dans la qualité du rapport.")
