@@ -1057,6 +1057,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P3-7** (passage 38) Timeline XML avec un groupe « Note » : le nom du bouton (quand type et équipe viennent de
   groupes) et les libellés sans groupe étaient perdus. Ajoutés à la colonne du groupe Note (`timeline_xml`).
   `test_note_group_keeps_button_name_and_ungrouped_labels`.
+- [ ] **P3-6** (noté passage 43) Porte de preuve unique : `performance_intelligence.team_performance_report`,
+  `performance_routes._measurement_matrix`, `premium_product_routes._deep_workspace_players`, `player_metrics_routes`,
+  `video_session_routes` lisent `match.events` sans `event_evidence.verified_events`. Sans effet aujourd'hui (tout `Event`
+  créé — saisie manuelle, revue d'URL — est CONFIRMED ; aucune écriture d'une autre confiance trouvée par grep), mais à
+  aligner si un import moins sûr crée un jour des `Event`. Critère : grep `match.events` hors porte = 0 dans les calculs.
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes
   importées (et par des tests + `live-browser-capture-e2e.yml`) : pas supprimables sans aplatir la chaîne (gros chantier).
   `analysis_input_routes_v2.create_flexible_uploaded_match`/`create_flexible_url_analysis` masquées,
@@ -1665,3 +1670,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~97 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1 (chaîne
   capture_turbo).
+
+### 2026-12-05 ~06:40–07:30 UTC (passage 43)
+- Faits (audit des services non encore revus du parcours : `match_statistics` du « Workspace détaillé »,
+  `audio_whistle`, `scoreboard_ocr`, `team_scoring_patterns`, `video_parts`) : P1-116 (workspace : candidats non
+  confirmés jamais comptés, plus de repli « tous les événements » ; note 50.0 de compatibilité masquée), P1-117 (OCR :
+  chrono à dixièmes « 0:45.3 » / « 45.3 » jamais lu comme score), P1-118 (habitudes de marque : porte `verified_events`),
+  P2-71 (long sifflet = un seul candidat), P2-72 (multi-fichiers réencodés : le son est gardé → sifflets détectables),
+  P2-73 (multi-fichiers réencodés : 1080p conservé au lieu de 720p).
+- Tests : tests purs/ffmpeg locaux OK (nouveaux : `test_match_statistics_gate`, `test_scoreboard_tenths_clock`,
+  `test_audio_whistle_merge`, `test_video_parts_audio`, `test_team_scoring_patterns_gate`) ; CI v12-ci : 1er essai P1-116
+  rouge (mon test cherchait « <b>50.0</b> » alors que l'efficacité de tir légitime vaut 50.0 → test ciblé sur la carte de
+  la joueuse), puis verte avant chaque avance rapide de main.
+- Lacunes / remarques : P3-6 (autres lecteurs de `match.events` sans porte, sans effet aujourd'hui). OCR : le chrono des
+  30 s dans le même rectangle que le score reste ambigu. `test_ocr_lazy_preprocessing` échoue localement faute de
+  `rapidocr_onnxruntime` (environnement, vert en CI).
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~97 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-6, P3-1.
