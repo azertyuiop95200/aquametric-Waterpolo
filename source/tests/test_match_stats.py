@@ -622,6 +622,8 @@ def test_import_accepts_tsv_extension(client):
     bad = client.post("/matches/3/codage/import", headers={"accept": "application/json"},
                       files=[("files", ("match.pdf", b"x", "application/pdf"))])
     assert bad.status_code == 400
+    # P2-110 : PDF (feuille officielle) refusé avec la marche à suivre, pas un refus sec.
+    assert "PDF ne sont pas lus" in bad.json()["detail"] and ".xlsx ou CSV" in bad.json()["detail"]
 
 
 def test_coding_page_import_uses_server_import(client):

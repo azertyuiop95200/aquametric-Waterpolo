@@ -863,6 +863,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   ≥ 2 colonnes de type, sinon « P » reste non lu). Lacune du passage 58 tranchée : « EX » = exclusion DÉFINITIVE avec
   remplacement (S/N), PAS le total → jamais lu comme nombre, listé « EX (exclusion définitive S/N, pas le total…) » ;
   « RB » = rebonds (non lu, signalé). « TF » absent de la légende officielle : toujours non traduit.
+- [x] **P2-110** (passage 59) Import d'un PDF (feuille de résultats officielle) : refus sec « seuls les fichiers .csv… ».
+  Message dédié : PDF non lus (tableaux sur deux lignes d'en-tête, blocs par équipe : relecture non fiable), marche à
+  suivre (copier le tableau dans un tableur → .xlsx/CSV, ou demander l'Excel). Lecture PDF non tentée sans vrai PDF de
+  test (pypdf/pdfplumber absents de requirements.txt). `test_import_accepts_tsv_extension`.
 
 ### P2 — exhaustivité
 

@@ -868,6 +868,13 @@ async def coding_import(
             # P2-55 : ancien Excel / LibreOffice / Numbers : dire comment faire plutôt qu'un refus sec.
             raise HTTPException(400, detail=f"{name} : format non lu. Ouvre-le dans ton tableur et enregistre-le "
                                             "en .xlsx (Excel) ou en CSV, puis importe ce fichier.")
+        if Path(name).suffix.lower() == ".pdf":
+            # P2-110 : feuille de résultats officielle en PDF (World Aquatics, fédération) : tableau non relu de façon
+            # fiable (colonnes sur deux lignes, blocs par équipe) — dire comment l'obtenir dans un format lu.
+            raise HTTPException(400, detail=f"{name} : les PDF ne sont pas lus (tableaux non relus de façon fiable). "
+                                            "Copie le tableau des joueuses dans un tableur (une ligne par joueuse : "
+                                            "bonnet, buts/tirs, exclusions…) et enregistre-le en .xlsx ou CSV, "
+                                            "ou demande le fichier Excel / CSV à l'organisateur.")
         if Path(name).suffix.lower() not in {".csv", ".tsv", ".txt", ".xlsx", ".xml"}:
             raise HTTPException(400, detail=f"{name} : seuls les fichiers .csv, .tsv, .txt, .xlsx (Excel) ou .xml "
                                             "(timeline Sportscode / Nacsport) sont acceptés.")
