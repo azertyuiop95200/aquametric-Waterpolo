@@ -1002,7 +1002,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `scoreboard_clock.clock_at`, testée sous node), au lieu du chrono qui défile depuis la synchronisation manuelle (faux dès
   que le chrono s'arrête) ; champs toujours modifiables, repli sur la synchronisation sinon, et désactivé si l'utilisateur
   charge un fichier local (autre vidéo). `test_coding_page_gets_scoreboard_readings_for_live_clock`.
-
+- [x] **P2-75** (passage 45) Mode invité `/guest` : champ `type="url"` (navigateur refusait « youtu.be/… » sans https://)
+  et pas de normalisation serveur, contrairement au formulaire d'import (P2-56). `main.guest_analyze` passe par
+  `normalize_video_url`, champ texte `inputmode="url"`. `tests/test_guest_link_normalized.py`.
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection

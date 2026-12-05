@@ -21,7 +21,7 @@ from models import (User, Club, Team, Player, Match, Event, AnalysisJob, MediaAr
                     OfficialDataSource, OfficialFixture, OfficialStanding, OfficialTeamStat, DataRefreshRun, VisionAnalysis, VisionSample, AutonomousAnalysis, AutonomousEventCandidate, TrainingSession, TeamSeasonSummary, MatchLibraryItem, LibraryPlayerMatchStat, ScoutingTeam, ScoutingPlayer, RosterUpdateRequest, SourceWatch, TransferSignal, MatchResearchTarget, PlayerIntelligenceProfile, PlayerSourceRecord, PlayerMatchMetric, FranceSquadMembership, PlayerShotObservation)
 from auth import hash_password, verify_password
 from services.ratings import calculate_player_rating
-from services.video import youtube_embed, is_http_url
+from services.video import youtube_embed, is_http_url, normalize_video_url
 from services.video_moment import moment_url
 from services.analysis_stub import baseline_analysis_message
 from services.media import create_screenshot, create_clip, MediaGenerationError, ffmpeg_available
@@ -269,7 +269,7 @@ def guest(request: Request):
 
 @app.post("/guest", response_class=HTMLResponse)
 def guest_analyze(request: Request, video_url: str = Form("")):
-    video_url = video_url.strip()
+    video_url = normalize_video_url(video_url)  # « youtu.be/… » sans https:// accepté comme à l'import (P2-56)
     if video_url and not is_http_url(video_url):
         return render(request, "guest.html", demo=None, error="Only http/https video links are supported.", status_code=400)
     embed = youtube_embed(video_url)
