@@ -280,6 +280,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   d'une joueuse jamais mesurée (None dans chaque quart) affichée « 0.0 m/s ». Reste None → « — ».
   `test_consolidate_keeps_unmeasured_max_speed_empty`.
 
+- [x] **P1-100** (passage 37) Page résultat Tracking 3D : seule la source Gemini portait la mention « à vérifier » ; les
+  passes/tirs/pertes/porteuse/numéros du tracking étaient présentés sans réserve (règle du README : candidats à vérifier).
+  Note `#t3dTrackingCaveat` sous « Terminé ». `test_tracking3d_v1`.
+
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
 - [x] **P1-2** (sécurité OK : les 3 fonctions vérifient extension, content-type, taille, fichier vide ; la

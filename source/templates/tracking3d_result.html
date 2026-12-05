@@ -20,6 +20,7 @@
   <section class="panel t3d-src">
     <h2>Tracking 3D <small class="muted">fichier vidéo</small></h2>
     {% if job.status == 'done' %}<p class="t3d-ok-line">Terminé.</p>
+      <p class="muted t3d-note" id="t3dTrackingCaveat">Détections automatiques à vérifier (candidats) : passes, tirs, pertes et porteuse du ballon sont déduits de la trajectoire du ballon, les équipes de la couleur des bonnets et les numéros d'une lecture automatique — une confusion reste possible.</p>
     {% elif job.status == 'error' %}<p class="t3d-msg t3d-err">{{ job.message }}</p><a class="btn" href="/tracking-3d/jobs/{{ job.id }}/calibrate">Revoir les réglages et relancer</a>
     {% elif job.status in ['queued', 'running'] %}
       <div class="t3d-progress"><div class="t3d-bar"><span id="t3d-bar" style="width:{{ job.progress }}%"></span></div><p id="t3d-pmsg" role="status" aria-live="polite">{{ job.message }}</p></div>

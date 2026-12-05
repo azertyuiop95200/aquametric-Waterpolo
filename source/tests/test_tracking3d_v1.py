@@ -164,6 +164,7 @@ def test_web_flow_upload_calibrate_analyse_report(web, tmp_path, monkeypatch):
     assert list((tmp_path / "uploads").rglob("camera_track.json"))  # gardée pour relancer un segment
     rep = client.get(f"/tracking-3d/jobs/{job_id}")
     assert rep.status_code == 200 and "t3d-viewer" in rep.text and "Présence" in rep.text
+    assert 'id="t3dTrackingCaveat"' in rep.text and "à vérifier" in rep.text   # P1-100
     assert 'id="t3dSide"' in rep.text and "inversé à la mi-temps (3 s de vidéo)" in rep.text   # P1-97
     scene = client.get(f"/tracking-3d/jobs/{job_id}/files/scene3d.json")
     assert scene.status_code == 200 and scene.json()["frames"]
