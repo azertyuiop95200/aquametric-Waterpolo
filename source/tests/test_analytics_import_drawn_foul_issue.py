@@ -225,3 +225,22 @@ def test_goal_against_rows_are_goals_of_the_other_team_p2_107():
     # Situation de supériorité sur la ligne de la gardienne : vue de qui ? Rejet expliqué.
     _, parsed, errors, _ = merge_csv_files([("m.csv", "periode,chrono,equipe,joueur,type,situation\n1,6:10,A,1,Goal against,6x5\n")])
     assert not parsed and len(errors) == 1 and 'but encaissé' in errors[0]
+
+
+def test_anonymous_committed_foul_next_to_the_drawn_coding_is_flagged_not_merged():
+    """Lacune du passage 57 : faute commise SANS fautive + même faute « obtenue » au même instant — jamais fusionnée
+    (double exclusion possible) mais signalée par le contrôle de cohérence."""
+    _, parsed, errors, _ = merge_csv_files([("m.csv", "periode,chrono,equipe,joueur,type,issue\n"
+                                                      "1,6:10,A,7,Exclusion,Drawn\n1,6:10,B,,Exclusion,\n"
+                                                      "2,5:00,B,1,Save,\n2,5:00,A,,Tir,Arrêt\n")])
+    # L'arrêt anonyme est déjà fusionné à l'import (P1-140) ; la faute anonyme reste en deux lignes.
+    assert not errors and len(parsed) == 3, (errors, parsed)
+    msgs = [m for m in checks(parsed) if 'sans fautive ni provocatrice' in m or 'sans tireuse ni gardienne' in m]
+    assert len(msgs) == 1 and msgs[0].startswith('1 action(s)'), msgs
+    # Codage enregistré (avant P1-140) avec un arrêt anonyme en double : signalé aussi.
+    events, _ = load_events("periode,chrono,equipe,joueur,type,issue,gardienne\n2,5:00,A,,tir,arret,1\n2,5:00,A,,tir,arret,\n")
+    assert [m for m in checks(events) if 'sans tireuse ni gardienne' in m]
+    # Fautes anonymes seules, ou à des instants différents : rien à signaler.
+    events, _ = load_events("periode,chrono,equipe,joueur,type,issue,joueur2\n1,6:10,B,,exclusion,,\n"
+                            "1,6:00,B,,exclusion,,7\n2,1:00,B,,exclusion,,\n")
+    assert not [m for m in checks(events) if 'ni provocatrice' in m]

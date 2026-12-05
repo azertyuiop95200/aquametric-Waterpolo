@@ -834,6 +834,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-143** (passage 57) Sprint codé « perdu » par une équipe ET gagné par l'autre au même instant (même fichier ou une
   feuille par équipe) : DEUX sprints gagnés comptés. `app_bridge._merge_lost_sprints` : un seul sprint gagné candidat = un
   sprint (mention « sprint perdu par … » ajoutée à sa note). `test_sprint_coded_lost_and_won_counts_once_p1_143`.
+- [x] **P1-144** (passage 58) Faute commise ANONYME (ni fautive ni provocatrice) + même faute codée « obtenue » au même
+  instant (lacune du passage 57) : jamais fusionnée (double exclusion possible) et le contrôle 0c ne la voyait pas →
+  contrôle 0d de `consistency.checks` : « action peut-être codée deux fois… garder une seule ligne (sinon double action
+  réelle) ». Idem arrêt anonyme en double dans un codage enregistré avant P1-140. Signale, ne corrige jamais.
+  `test_anonymous_committed_foul_next_to_the_drawn_coding_is_flagged_not_merged`.
 
 ### P2 — exhaustivité
 

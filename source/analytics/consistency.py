@@ -107,6 +107,28 @@ def checks(events, pool=None, names=None, shootout=None):
         issues.append(f"{len(twice)} action(s) peut-être codée(s) deux fois, une fois de chaque côté (ex. {_clock(e)}, "
                       f"{names.get(e['equipe'], e['equipe'])}, {e['type']} : une ligne sans {'tireuse' if e['type'] == 'tir' else 'fautive'} "
                       f"et une ligne au même instant avec) — comptée(s) deux fois : garder une seule ligne complète.")
+    # 0d. Même action codée deux fois, la ligne commise ANONYME (ni fautive ni provocatrice ; tir arrêté sans tireuse ni
+    #     gardienne) + la ligne « obtenue » (provocatrice / gardienne seule), même équipe, même type, même instant : non
+    #     fusionnée à l'import (une double exclusion est possible) -> signalée, jamais fusionnée ici.
+    anon_twice = []
+    for e in events:
+        if e['type'] in ('exclusion', 'penalty_concede', 'faute') and not e['joueur'] and e.get('joueur2'):
+            pair = [x for x in events if x is not e and x['type'] == e['type'] and x['equipe'] == e['equipe']
+                    and x['t'] == e['t'] and not x['joueur'] and not x.get('joueur2')]
+        elif e['type'] == 'tir' and e.get('issue') == 'arret' and not e['joueur'] and e.get('gardienne'):
+            pair = [x for x in events if x is not e and x['type'] == 'tir' and x.get('issue') == 'arret'
+                    and x['equipe'] == e['equipe'] and x['t'] == e['t'] and not x['joueur'] and not x.get('gardienne')]
+        else:
+            continue
+        if pair:
+            anon_twice.append(e)
+    if anon_twice:
+        e = anon_twice[0]
+        who = 'tireuse ni gardienne' if e['type'] == 'tir' else 'fautive ni provocatrice'
+        issues.append(f"{len(anon_twice)} action(s) peut-être codée(s) deux fois (ex. {_clock(e)}, "
+                      f"{names.get(e['equipe'], e['equipe'])}, {e['type']} : une ligne sans {who} et une ligne au même "
+                      f"instant {'avec la gardienne' if e['type'] == 'tir' else 'avec la provocatrice'}) — comptée(s) deux "
+                      f"fois si c'est la même action : garder une seule ligne (sinon, double action réelle : rien à faire).")
     # 1. Actions d'une joueuse après sa 3e faute personnelle (exclue pour le reste du match).
     for (team, player), rec in sorted(personal_fouls(events).items()):
         third = rec['definitive']
