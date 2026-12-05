@@ -472,6 +472,12 @@ def compute(events, pool=None, team_names=None):
     # codées : un codage sans passeuse affichait « 0 passe décisive » pour toutes les joueuses (P1-83).
     S['passes_dec_mesurees'] = (any(e['issue'] == 'but' and e['joueur2'] for e in shots)
                                 or any(e['type'] == 'passe' for e in events))
+    # P1-105 : même règle par équipe — une équipe dont aucun but (hors penalty) ne porte la passeuse et qui n'a aucune
+    # passe codée a des passes décisives inconnues (codage des passeuses pour l'autre équipe seulement), pas « 0 ».
+    S['passes_dec_inconnues'] = [T for T in ('A', 'B')
+                                 if any(e['equipe'] == T and e['situation'] != 'penalty' for e in goals)
+                                 and not any(e['equipe'] == T and e['joueur2'] for e in goals)
+                                 and not any(e['type'] == 'passe' and e['equipe'] == T for e in events)]
     S['contre_attaques_codees'] = any(e['type'] == 'possession' and e['situation'] != 'jeu_place' for e in events)
     S['qualite'] = dict(evenements=len(events), tirs=len(shots),
                         tirs_localises=sum(e['x'] is not None for e in shots),
@@ -482,13 +488,17 @@ def compute(events, pool=None, team_names=None):
     return S
 
 
-def player_stat_measured(S, team, types, provoked=False, received=False):
+def player_stat_measured(S, team, types, provoked=False, received=False, assist=False):
     """Colonne individuelle (types d'événements ``types``) mesurée pour les joueuses de ``team`` (P1-103).
 
     Non mesurée si aucun de ces types n'est codé dans le match, ou si ceux codés pour cette équipe ne portent jamais la
     joueuse (alors « 0 » serait inventé pour chacune). ``received`` : passes reçues (joueur2 de la passe). Type codé
-    dans le match mais pas pour cette équipe : mesuré (0 probable, l'adversaire en a). ``provoked`` : exclusions / penalties provoqués (joueur2 de la faute adverse).
+    dans le match mais pas pour cette équipe : mesuré (0 probable, l'adversaire en a). ``provoked`` : exclusions /
+    penalties provoqués (joueur2 de la faute adverse).
+    ``assist`` : passes décisives (passeuse en joueur2 des buts, P1-83 / P1-105).
     Ancien instantané sans les clés : comportement d'avant."""
+    if assist:
+        return bool(S.get('passes_dec_mesurees', True)) and team not in (S.get('passes_dec_inconnues') or [])
     coded = S.get('types_codes')
     if coded is not None and not set(types) & set(coded):
         return False

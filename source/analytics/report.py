@@ -670,7 +670,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         return (f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
                 + cell(c.get('minutes'), lambda v: f'{v:.1f}') + cell(c.get('buts', 0) if shots_ok else None)
                 + cell(c.get('tirs', 0) if shots_ok else None)
-                + cell(100 * c['buts'] / c['tirs'] if c.get('tirs') else None, lambda v: f'{v:.0f} %') + cell(c.get('passes_dec', 0) if S.get('passes_dec_mesurees', True) else None)
+                + cell(100 * c['buts'] / c['tirs'] if c.get('tirs') else None, lambda v: f'{v:.0f} %') + cell(c.get('passes_dec', 0) if player_stat_measured(S, t, (), assist=True) else None)
                 + cell(pv(c.get('excl_provoquees', 0), t, 'exclusion', 'penalty_concede', provoked=True)) + cell(pv(c.get('exclusion', 0), t, 'exclusion'))
                 + (f'<td>{c.get("fautes_perso", 0)}{" ⛔" if c.get("fautes_perso", 0) >= 3 else ""}</td>' if fouls_ok else cell(None))
                 + cell(pv(c.get('interception', 0), t, 'interception')) + cell(pv(c.get('perte', 0), t, 'perte'))

@@ -308,6 +308,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-104** (passage 39) Même défaut pour « Passes reçues » : passes d'une équipe codées sans receveuse (joueur2)
   = 0 pour chaque joueuse. `S['receptions_sans_receveuse']`, `player_stat_measured(..., received=True)` ; rapport et
   `statistiques_joueuses.csv` : « – » / vide. `test_passes_received_unknown_when_no_receiver_is_coded`.
+- [x] **P1-105** (passage 39) Passes décisives par équipe : critère P1-83 global seulement — passeuses codées pour une
+  équipe = « 0 passe déc. » pour chaque joueuse de l'autre. `S['passes_dec_inconnues']` (équipe avec ≥ 1 but hors
+  penalty, aucun avec passeuse, aucune passe codée) ; `player_stat_measured(..., assist=True)` ; rapport + CSV.
+  `test_assists_unknown_for_team_whose_goals_never_carry_the_passer`.
 
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
@@ -1511,11 +1515,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-31 et P1-90 (décisions humaines), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p,
   P3-1 (chaîne capture_turbo).
 
-### 2026-12-05 ~02:40–03:15 UTC (passage 39)
+### 2026-12-05 ~02:40–03:25 UTC (passage 39)
+- Faits (suite) : P1-105 (passes décisives inconnues par équipe quand ses buts ne portent jamais la passeuse).
 - Faits : P1-103 (statistiques individuelles : actions d'une équipe codées sans joueuse — interceptions, pertes, contres,
   exclusions commises, tirs… — et exclusions/penalties provoqués sans joueur2 = « – » / vide au lieu de 0 pour chaque
   joueuse, rapport + `statistiques_joueuses.csv`), P1-104 (passes reçues : même règle quand aucune receveuse n'est codée).
-- Tests : tests purs locaux OK (296, + `tests/test_analytics_player_unattributed.py`) ; suite complète locale : mêmes 11
+- Tests : tests purs locaux OK (297, + `tests/test_analytics_player_unattributed.py`) ; suite complète locale : mêmes 11
   échecs / 71 erreurs d'environnement (fastapi absent) avant et après ; CI v12-ci verte sur chaque branche avant avance
   rapide de main (0 échec). Suppression des branches distantes `agent/*` refusée (403) : à nettoyer à la main.
 - Lacunes / remarques : `box_score.py`, `events.py` (temps de jeu, déroulé du score, suites des temps morts/exclusions),

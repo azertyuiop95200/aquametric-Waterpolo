@@ -77,3 +77,26 @@ def test_passes_received_unknown_when_no_receiver_is_coded():
     by = {(r[0], r[1]): dict(zip(t[0], r)) for r in t[1:]}
     assert by[('Équipe A', '5')]['passes_recues'] == '' and by[('Équipe A', '5')]['passes'] == '1'
     assert by[('Équipe B', '8')]['passes_recues'] == '1'
+
+
+def test_assists_unknown_for_team_whose_goals_never_carry_the_passer():
+    """P1-105 : passeuses codées pour A seulement -> passes décisives de B inconnues (« – »), pas 0 pour chacune."""
+    rows, err = load_events("""periode,chrono,equipe,joueur,type,issue,situation,joueur2,gardienne
+1,7:00,A,5,tir,but,jeu_place,3,
+1,6:00,B,4,tir,but,jeu_place,,
+1,5:00,B,6,tir,but,penalty,,
+""")
+    assert not err
+    S = compute(rows)
+    assert player_stat_measured(S, 'A', (), assist=True)
+    assert not player_stat_measured(S, 'B', (), assist=True)
+    t = list(csv.reader(io.StringIO(players_csv(S))))
+    by = {(r[0], r[1]): dict(zip(t[0], r)) for r in t[1:]}
+    assert by[('Équipe A', '3')]['passes_decisives'] == '1' and by[('Équipe A', '5')]['passes_decisives'] == '0'
+    assert by[('Équipe B', '4')]['passes_decisives'] == ''
+    # Seuls des buts de penalty sans passeuse : rien à inconnaître (pas de passe décisive possible) -> 0.
+    rows, _ = load_events("""periode,chrono,equipe,joueur,type,issue,situation,joueur2,gardienne
+1,7:00,A,5,tir,but,jeu_place,3,
+1,5:00,B,6,tir,but,penalty,,
+""")
+    assert player_stat_measured(compute(rows), 'B', (), assist=True)

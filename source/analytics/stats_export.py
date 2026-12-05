@@ -78,7 +78,7 @@ def _measured(S, types):
 def _player_measured(S, team, key, types):
     """P1-103 : colonne individuelle vide quand ces actions de l'équipe sont toutes codées sans joueuse."""
     if key == 'passes_dec':
-        return True  # critère global déjà appliqué (P1-83)
+        return player_stat_measured(S, team, (), assist=True)  # P1-83 global + P1-105 par équipe
     return player_stat_measured(S, team, tuple(types), provoked=key == 'excl_provoquees',
                                 received=key == 'passes_recues')  # receveuse = joueur2 de la passe (P1-104)
 
