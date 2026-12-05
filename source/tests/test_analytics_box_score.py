@@ -175,3 +175,45 @@ def test_playing_time_written_min_sec_is_read_not_rejected():
     rows, errors = box_score.parse_files([('f.csv', text)])
     assert {r['joueur']: r['minutes'] for r in rows} == {'4': 24.58, '5': 12.5}
     assert len(errors) == 1 and 'min:s' in errors[0]
+
+
+OFFICIAL_TWO_BLOCKS = """Feuille de match;;;
+Championnat N1 - journée 4;;;
+Granville;;;
+Bonnet;Nom;Buts;Tirs
+5;Martin;2;4
+Total;;2;4
+
+Nice;;;
+Bonnet;Nom;Buts;Tirs
+3;Dupont;1;3
+"""
+
+
+def test_sheet_without_team_column_reads_team_from_block_titles():
+    """P2-81 : feuille officielle en un bloc par équipe, sans colonne equipe."""
+    rows, errors = box_score.parse_files([('feuille.csv', OFFICIAL_TWO_BLOCKS)], team_aliases('Granville', 'Nice'))
+    assert errors == []
+    assert [(r['equipe'], r['joueur'], r['buts']) for r in rows] == [('A', '5', 2), ('B', '3', 1)]
+
+
+def test_sheet_without_team_column_reads_team_from_file_name():
+    sheet = "Bonnet;Buts;Tirs\n5;2;4\n"
+    rows, errors = box_score.parse_files([('B.csv', sheet), ('Equipe_A.csv', sheet)], {})
+    assert errors == [] and [(r['equipe'], r['joueur']) for r in rows] == [('B', '5'), ('A', '5')]
+    rows, errors = box_score.parse_files([('granville.csv', sheet)], team_aliases('Granville', 'Nice'))
+    assert [r['equipe'] for r in rows] == ['A']
+
+
+def test_sheet_without_team_column_is_never_guessed():
+    sheet = "Bonnet;Buts;Tirs\n5;2;4\n"
+    rows, errors = box_score.parse_files([('stats.csv', sheet)], team_aliases('Granville', 'Nice'))
+    assert rows == [] and 'colonne equipe absente' in errors[0]
+    # Titres qui ne nomment pas exactement une équipe saisie : refus, rien n'est attribué.
+    rows, errors = box_score.parse_files([('feuille.csv', OFFICIAL_TWO_BLOCKS)], {})
+    assert rows == [] and errors
+    # Bloc avant tout titre reconnu : lignes refusées, bloc titré suivant lu.
+    text = "Bonnet;Buts\n5;1\nNice;\nBonnet;Buts\n3;2\n"
+    rows, errors = box_score.parse_files([('stats.csv', text)], team_aliases('Granville', 'Nice'))
+    assert [(r['equipe'], r['joueur']) for r in rows] == [('B', '3')]
+    assert any('équipe inconnue' in e for e in errors)

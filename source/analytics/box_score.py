@@ -108,6 +108,50 @@ def _header_index(text):
     return 0
 
 
+_TEAM_PREFIXES = ('equipe ', 'team ', 'club ')
+
+
+def _label_team(value, aliases):
+    """« A », « Équipe B », « Team A » ou nom exact saisi (alias) -> 'A'/'B' ; None sinon (aucune devinette)."""
+    from analytics.app_bridge import _norm_name
+    key = _norm_name(value).strip(' :')
+    for prefix in _TEAM_PREFIXES:
+        if key.startswith(prefix):
+            short = key[len(prefix):].strip(' :')
+            if short in ('a', 'b'):
+                return short.upper()
+            if short in (aliases or {}):
+                return aliases[short]
+    if key in ('a', 'b'):
+        return key.upper()
+    return (aliases or {}).get(key)
+
+
+def _cells_team(cells, aliases):
+    """Ligne de titre de bloc : une seule cellule non vide qui nomme une équipe (« Équipe A », « Granville »)."""
+    cells = [c.strip() for c in cells if c and c.strip()]
+    if len(cells) != 1 or cells[0].lstrip('#').strip().isdigit():
+        return None
+    return _label_team(cells[0], aliases)
+
+
+def _title_team(line, delimiter, aliases):
+    try:
+        cells = next(csv.reader([line], delimiter=delimiter), [])
+    except csv.Error:
+        return None
+    return _cells_team(cells, aliases)
+
+
+def _name_team(label, aliases):
+    """Équipe donnée par le nom du fichier (« A.csv », « Equipe_B.csv », « Granville.csv ») ou de la feuille Excel
+    (« match.xlsx › Granville »)."""
+    import os
+    part = str(label).split('›')[-1].strip()
+    stem = os.path.splitext(part)[0] if '›' not in str(label) else part
+    return _label_team(stem, aliases)
+
+
 def is_box_score(text):
     """Vrai si l'en-tête décrit une feuille de totaux (buts par joueuse) et non un journal d'événements."""
     lines = (text or '').lstrip('\ufeff').splitlines()
@@ -125,6 +169,7 @@ def parse_files(files, aliases=None):
     for name, text in files:
         label = str(name or 'fichier')[:80]
         text = (text or '').lstrip('﻿')
+        original = text
         skip = _header_index(text)
         if skip:
             text = ''.join(text.splitlines(keepends=True)[skip:])
@@ -135,15 +180,39 @@ def parse_files(files, aliases=None):
         if GOALS_SHOTS in header and ({'buts', 'tirs'} & set(header)):
             # Colonnes séparées présentes : elles priment, la colonne combinée n'est pas relue (pas de double source).
             header = ['' if h == GOALS_SHOTS else h for h in header]
+        # Sans colonne equipe (feuille d'une seule équipe, ou feuille officielle en un bloc par équipe, P2-81) :
+        # l'équipe vient d'une ligne de titre qui la nomme exactement (avant l'en-tête ou entre deux blocs), sinon du
+        # nom du fichier / de la feuille. Jamais devinée : sans nom exact (A/B ou nom saisi), refus comme avant.
+        context = None
         if 'equipe' not in header:
-            errors.append(f'{label} : colonne equipe absente (A/B ou nom exact de l\'équipe).')
-            continue
+            titles = [_title_team(ln, delimiter, aliases) for ln in original.splitlines()[:skip]]
+            titles = [t for t in titles if t]
+            context = titles[-1] if titles else _name_team(label, aliases)
+            if context is None and not any(
+                    _title_team(ln, delimiter, aliases) for ln in text.splitlines()[1:]):
+                errors.append(f'{label} : colonne equipe absente (A/B ou nom exact de l\'équipe) — ajouter une '
+                              'colonne equipe, un titre avec le nom exact de l\'équipe, ou nommer le fichier '
+                              'comme l\'équipe (ex. A.csv).')
+                continue
         for n, values in enumerate(reader, start=skip + 2):
             raw = {h: (v or '').strip() for h, v in zip(header, values) if h}
             if not any(raw.values()):
                 continue
+            if 'equipe' not in header:
+                switch = _cells_team([v for v in values if (v or '').strip()], aliases)
+                if switch:
+                    context = switch  # titre du bloc suivant
+                    continue
+                if _is_box_header({_column(v) for v in values if (v or '').strip()} | {'equipe'}):
+                    continue  # en-tête répété du bloc suivant
             if any(_norm(raw.get(k)) in TOTAL_LABELS for k in ('joueur', 'nom', 'equipe')):
                 continue
+            if 'equipe' not in header:
+                if context is None:
+                    errors.append(f'{label}, ligne {n} : équipe inconnue (aucun titre de bloc avec le nom exact '
+                                  'de l\'équipe avant cette ligne).')
+                    continue
+                raw['equipe'] = context
             team = raw.get('equipe', '').upper()
             if team not in ('A', 'B'):
                 from analytics.app_bridge import _norm_name

@@ -816,6 +816,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   ligne rejetée et listée ; colonnes séparées présentes = elles priment. Aide de `/codage` complétée.
   `test_combined_goals_shots_column_is_split_not_guessed`, `test_separate_goals_and_shots_columns_win_over_combined_one`.
 
+- [x] **P2-81** (passage 51) Feuille de totaux SANS colonne equipe (feuille d'une seule équipe, ou feuille officielle en un
+  bloc par équipe avec le nom de l'équipe en titre) était refusée en entier (« colonne equipe absente »). Maintenant l'équipe
+  vient d'une ligne de titre d'une seule cellule qui la nomme EXACTEMENT (« A », « Équipe B », nom saisi), avant l'en-tête ou
+  entre deux blocs (en-tête répété ignoré), sinon du nom du fichier / de la feuille Excel (« A.csv », « Granville.csv »).
+  Aucun nom exact = refus comme avant (message enrichi) ; lignes avant tout titre reconnu = rejetées et listées.
+  `box_score._label_team/_cells_team/_name_team`, aide `/codage`. 3 tests `test_sheet_without_team_column_*`.
+
 - [x] **P2-69** (passage 41) Feuille de totaux : temps de jeu écrit « 24:35 » (min:s, feuilles officielles) faisait rejeter
   la ligne entière de la joueuse (« minutes doit être un entier ≥ 0 ») ; lu en minutes décimales (24,58), secondes ≥ 60 =
   rejet expliqué. `test_playing_time_written_min_sec_is_read_not_rejected`.
