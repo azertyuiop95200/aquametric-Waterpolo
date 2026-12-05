@@ -44,6 +44,7 @@
     <div class="analysis-kpis">
       <div class="analysis-kpi"><b>{{ statistics.coverage.event_rows }}</b><span>événements enregistrés</span></div>
       <div class="analysis-kpi"><b>{{ statistics.coverage.confirmed_rows }}</b><span>événements confirmés</span></div>
+      {% if statistics.coverage.excluded_unverified_events %}<div class="analysis-kpi"><b>{{ statistics.coverage.excluded_unverified_events }}</b><span>candidats non confirmés exclus des calculs</span></div>{% endif %}
       <div class="analysis-kpi"><b>{{ vision.sample_count if vision else "—" }}</b><span>échantillons vidéo</span></div>
       <div class="analysis-kpi"><b>{{ candidates|length }}</b><span>moments candidats</span></div>
     </div>

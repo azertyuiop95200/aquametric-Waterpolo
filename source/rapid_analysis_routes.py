@@ -109,6 +109,10 @@ def match_analysis_workspace(match_id: int, request: Request, db: Session = Depe
         pevents = [e for e in match.events if e.player_id == player.id]
         rating, confidence, evidence = calculate_player_rating(pevents, role=player.primary_role)
         detail = evidence.get("__evaluation__", {})
+        # calculate_player_rating renvoie 50.0 par compatibilité quand la note est
+        # retenue faute d'actions vérifiées : ne jamais afficher ce 50 inventé.
+        if not detail.get("rated") or detail.get("overall") is None:
+            rating = None
         player_evaluations.append({
             "player": player, "rating": rating, "confidence": confidence,
             "detail": detail, "events": len(pevents),

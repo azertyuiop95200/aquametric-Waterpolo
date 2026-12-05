@@ -121,3 +121,20 @@ def test_reference_detail_exposes_all_supported_official_player_columns():
     assert "Tactical notes" in page.text
     for label in ("Buts", "Tirs", "% tir", "Assists", "Steals", "Exclusions", "Arrêts", "Qualité source"):
         assert label in page.text
+
+
+def test_workspace_never_shows_the_compatibility_rating_50_for_unrated_players():
+    match_id = _workspace_match()
+    db = SessionLocal()
+    try:
+        match = db.get(Match, match_id)
+        db.add(Player(team_id=match.team_id, name="Bench Player Unrated", cap_number=12, primary_role="perimeter"))
+        db.add(Event(match_id=match.id, second=200, event_type="goal", confidence="PROBABLE", source="auto"))
+        db.commit()
+    finally:
+        db.close()
+    workspace = client.get(f"/match-analysis/{match_id}")
+    assert workspace.status_code == 200
+    assert "Bench Player Unrated" in workspace.text
+    assert "<b>50.0</b>" not in workspace.text
+    assert "candidats non confirmés exclus des calculs" in workspace.text

@@ -363,6 +363,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `verified` → « Événement confirmé », quelle que soit sa confiance. Désormais même règle que
   `event_evidence.verified_events` : seul CONFIRMED/VERIFIED est confirmé ; une autre confiance = « Candidat · … », séquence
   à vérifier (`deep_analysis_sequences._event_target`). `test_unconfirmed_match_event_is_not_shown_as_confirmed`.
+- [x] **P1-116** (passage 43) « Workspace détaillé » (`/match-analysis/{id}`, lié depuis la bibliothèque) :
+  `services/match_statistics.build_match_statistics` avait sa propre porte (CONFIRMED/HIGH/VERIFIED/OFFICIAL ou
+  `source=manual`) et **retombait sur TOUS les événements** quand aucun n'était confirmé → candidats automatiques comptés
+  comme buts/tirs. Désormais `event_evidence.verified_events` (même porte que le rapport principal) ; compteur
+  « candidats non confirmés exclus des calculs ». Et la note joueuse sans action vérifiée affichait le 50.0 de
+  compatibilité de `calculate_player_rating` (tri compris) → « — ». `tests/test_match_statistics_gate.py`,
+  `test_workspace_never_shows_the_compatibility_rating_50_for_unrated_players`.
 
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.

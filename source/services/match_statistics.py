@@ -171,13 +171,15 @@ def _counter_for(events) -> Counter:
 
 def build_match_statistics(match) -> dict[str, Any]:
     """Return a complete evidence-aware match statistics payload."""
+    from services.event_evidence import verified_events
+
     events = list(getattr(match, "events", []) or [])
-    confirmed = [
-        event for event in events
-        if (getattr(event, "confidence", "") or "").upper() in {"CONFIRMED", "HIGH", "VERIFIED", "OFFICIAL"}
-        or (getattr(event, "source", "") or "").lower() == "manual"
-    ]
-    trusted = confirmed or events
+    # Même porte de preuve que le rapport principal (measurement_report), la
+    # tactique et les notes : seuls les événements CONFIRMED/VERIFIED comptent.
+    # Les candidats automatiques non confirmés ne deviennent jamais des chiffres,
+    # même quand aucun événement n'est encore confirmé.
+    confirmed = verified_events(events)
+    trusted = confirmed
 
     perspectives: dict[str, list] = defaultdict(list)
     phases = Counter()
@@ -213,13 +215,15 @@ def build_match_statistics(match) -> dict[str, Any]:
         "event_rows": len(events),
         "trusted_event_rows": len(trusted),
         "confirmed_rows": len(confirmed),
+        "excluded_unverified_events": len(events) - len(confirmed),
         "automatic_rows": len(automatic),
         "player_rows_with_evidence": sum(bool(row["events"]) for row in player_rows),
         "player_rows_total": len(player_rows),
         "level": "complete_tagging" if events and len(confirmed) == len(events) else ("partial_tagging" if events else "no_event_evidence"),
         "note": (
             "Les statistiques chiffrées proviennent uniquement des événements enregistrés/validés. "
-            "Une case vide signifie que la donnée n'est pas encore prouvée, pas qu'elle vaut zéro."
+            "Une case vide signifie que la donnée n'est pas encore prouvée, pas qu'elle vaut zéro. "
+            "Les candidats automatiques non confirmés sont exclus des calculs."
         ),
     }
 
