@@ -1700,3 +1700,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `rapidocr_onnxruntime` (environnement, vert en CI).
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~97 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-6, P3-1.
+
+### 2026-12-05 ~07:40–08:25 UTC (passage 44)
+- Faits (porte de preuve unique, suite P3-6) : P3-6 (porte `verified_events` dans `player_deep_metrics`,
+  `build_player_premium_metrics`, `player_match_breakdown`, `team_performance_report`, `_measurement_matrix`), P2-74
+  (tableaux joueuses séance vidéo / workspace : lecture `statboard` erronée sur un dict plat, lignes vides pour candidats
+  seuls, attribution « X sur Y » et API player-metrics sur événements confirmés), P1-119 (médias de preuve et signets
+  automatiques : jamais titrés « événement confirmé » pour un candidat).
+- Tests : suite locale identique avant/après (11 échecs + 72 erreurs de collecte préexistants = absence de fastapi/
+  sqlalchemy/rapidocr en local) + nouveaux tests purs OK ; CI v12-ci verte sur chaque commit (cb7c386, 18e0982, f6acfdd,
+  8ee6053) avant avance rapide de main. Un commit humain (`877335a`, CSS seul) est arrivé entre-temps : rebase sans conflit.
+- Lacunes / remarques : `premium_product_routes` (fiche premium par joueuse) liste encore une joueuse n'ayant que des
+  candidats (avec ses séquences libellées « Candidat ») — jugé acceptable (revue). Plus aucun calcul statistique ne lit
+  `match.events` sans porte (restent : correspondance séquence→joueuse, signets).
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~97 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1 (chaîne
+  capture_turbo).
