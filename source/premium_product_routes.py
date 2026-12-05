@@ -90,12 +90,16 @@ def _owned_match(match_id: int, request: Request, db: Session):
 
 
 def _deep_workspace_players(match: Match):
-    events = list(match.events or [])
+    # Attribution « X sur Y » calculée sur les mêmes événements confirmés que les lignes (P2-74).
+    from services.event_evidence import verified_events
+    events = verified_events(match.events)
     rows = []
     for player in list(match.team.players or []):
         player_events = [e for e in events if e.player_id == player.id]
         row = player_deep_metrics(player, player_events)
-        if player_events or any(row.get(k) for k in ("touches", "goals", "shots", "passes_completed", "turnovers", "saves")):
+        # event_count ne compte que les événements confirmés : pas de ligne vide pour une joueuse
+        # qui n'a que des candidats non confirmés (P2-74).
+        if row.get("event_count") or any(row.get(k) for k in ("touches", "goals", "shots", "passes_completed", "turnovers", "saves")):
             rows.append(row)
     rows.sort(key=lambda r: (-int(r.get("event_count") or 0), -int(r.get("touches") or 0), -(r.get("goals") or 0), r.get("name") or ""))
     assigned = sum(1 for e in events if e.player_id is not None)

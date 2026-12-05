@@ -82,15 +82,20 @@ def _chapter_rows(sequences: list[dict]) -> list[dict]:
     return rows
 
 
+PLAYER_ROW_KEYS = ("touches", "goals", "shots", "passes_completed", "turnovers", "saves")
+
+
 def _player_rows(match: Match) -> list[dict]:
     match_events = list(match.events or [])
     rows = []
     for player in list(match.team.players or []):
         events = [e for e in match_events if e.player_id == player.id]
         row = player_deep_metrics(player, events)
-        if events or any((row.get("statboard") or {}).get(k) for k in ("ball_touches", "goals", "shots", "passes_completed", "turnovers", "saves")):
+        # player_deep_metrics renvoie un dict plat et ne compte que les événements confirmés :
+        # une joueuse qui n'a que des candidats non confirmés n'a pas de ligne (P2-74).
+        if row.get("event_count") or any(row.get(k) for k in PLAYER_ROW_KEYS):
             rows.append(row)
-    rows.sort(key=lambda r: (-int(r.get("event_count") or 0), -int((r.get("statboard") or {}).get("ball_touches") or 0), r.get("name") or ""))
+    rows.sort(key=lambda r: (-int(r.get("event_count") or 0), -int(r.get("touches") or 0), r.get("name") or ""))
     return rows
 
 
