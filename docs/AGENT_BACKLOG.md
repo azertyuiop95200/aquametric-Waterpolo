@@ -672,6 +672,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P2 — exhaustivité
 
+- [x] **P2-68** (passage 41) Feuille de totaux avec une colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots »,
+  « Buts / Tirs »…, cellules « 2/5 » ou « 2 - 5 ») : la feuille n'était pas reconnue (aucune colonne « buts »). Lue et
+  séparée en buts + tirs (`box_score.GOALS_SHOTS`) ; « - » = non renseigné (jamais 0/0) ; cellule illisible ou buts > tirs =
+  ligne rejetée et listée ; colonnes séparées présentes = elles priment. Aide de `/codage` complétée.
+  `test_combined_goals_shots_column_is_split_not_guessed`, `test_separate_goals_and_shots_columns_win_over_combined_one`.
+
 - [x] **P2-1** Fusion multi-fichiers de stats : doublons exacts normalisés ignorés ; recouvrements partiels entre fichiers
   (même période/chrono/équipe/type, détails différents) conservés et listés « à vérifier » (`merge_csv_files(conflicts=)`,
   bandeau d'import de `/statistiques`, clé JSON `conflits`).

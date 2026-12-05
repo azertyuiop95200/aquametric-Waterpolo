@@ -147,3 +147,23 @@ def test_drawn_penalty_compared_separately_when_sheet_has_the_column():
     assert 'Équipe A #5 : 0 pen. obtenus sur la feuille, 1 dans le codage.' in box_score.compare_with_coding(sep_bad, coded)
     grouped, _ = box_score.parse_files([('f.csv', 'equipe,joueur,buts,excl_provoquees\nA,5,0,2\n')])
     assert not any('Équipe A #5' in m for m in box_score.compare_with_coding(grouped, coded))
+
+
+def test_combined_goals_shots_column_is_split_not_guessed():
+    """P2-68 : colonne « G/Sh » avec des cellules « 2/5 » : feuille reconnue, buts et tirs séparés ; illisible = rejet."""
+    text = "Team;Cap;Name;G/Sh;EF\nNice;5;Martin;3/6;2\nNice;7;Roux;-;0\nLille;4;Petit;2 - 5;1\nLille;9;Bon;4;0\nLille;10;Vert;5/2;0\n"
+    assert box_score.is_box_score(text)
+    rows, errors = box_score.parse_files([('f.csv', text)], team_aliases('Nice', 'Lille'))
+    by_cap = {r['joueur']: r for r in rows}
+    assert by_cap['5']['buts'] == 3 and by_cap['5']['tirs'] == 6
+    assert 'buts' not in by_cap['7'] and 'tirs' not in by_cap['7']  # « - » = non renseigné, jamais 0/0
+    assert (by_cap['4']['buts'], by_cap['4']['tirs']) == (2, 5)
+    assert '9' not in by_cap and '10' not in by_cap
+    assert len(errors) == 2 and any('illisible' in e for e in errors) and any('buts ≤ tirs' in e for e in errors)
+    assert box_score.is_box_score("equipe,joueur,Buts / Tirs\nA,4,1/2\n")
+
+
+def test_separate_goals_and_shots_columns_win_over_combined_one():
+    text = "equipe,joueur,buts,tirs,goals/shots\nA,4,1,3,9/9\n"
+    rows, errors = box_score.parse_files([('f.csv', text)])
+    assert not errors and (rows[0]['buts'], rows[0]['tirs']) == (1, 3)

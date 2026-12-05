@@ -7,6 +7,7 @@ instant n'est inventé). Comparés au codage événementiel quand il existe : le
 """
 import csv
 import io
+import re
 from html import escape as E
 
 from analytics.app_bridge import sniff_delimiter
@@ -45,8 +46,18 @@ def _norm(value):
     return '_'.join(text.replace('-', ' ').replace('#', ' ').replace('.', ' ').split())
 
 
+# Colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots », « Buts / Tirs »…), cellules « 2/5 » ou « 2-5 » (P2-68) :
+# fréquente sur les feuilles de résultats ; avant, la feuille entière n'était pas reconnue (pas de colonne « buts »).
+GOALS_SHOTS = 'buts_tirs'
+_GOALS_SHOTS_KEYS = {'g/sh', 'g/s', 'g/a', 'goals/shots', 'goals/attempts', 'goals/shot_attempts', 'buts/tirs',
+                     'but/tir', 'b/t', 'buts_tirs', 'goals_shots', 'g_sh', 'goals_attempts'}
+_GOALS_SHOTS_CELL = re.compile(r'^(\d{1,3})\s*[/\-]\s*(\d{1,3})$')
+
+
 def _column(name):
     key = _norm(name)
+    if key.replace('_/_', '/').replace('_/', '/').replace('/_', '/') in _GOALS_SHOTS_KEYS:
+        return GOALS_SHOTS
     return SYNONYMS.get(key, key)
 
 
@@ -74,7 +85,7 @@ def _line_columns(line):
 
 
 def _is_box_header(cols):
-    return 'buts' in cols and 'joueur' in cols and not ({'periode', 'chrono', 'type'} & cols)
+    return bool({'buts', GOALS_SHOTS} & cols) and 'joueur' in cols and not ({'periode', 'chrono', 'type'} & cols)
 
 
 def _header_index(text):
@@ -113,6 +124,9 @@ def parse_files(files, aliases=None):
         delimiter = sniff_delimiter(head)
         reader = csv.reader(io.StringIO(text), delimiter=delimiter)
         header = _box_header(next(reader, []))
+        if GOALS_SHOTS in header and ({'buts', 'tirs'} & set(header)):
+            # Colonnes séparées présentes : elles priment, la colonne combinée n'est pas relue (pas de double source).
+            header = ['' if h == GOALS_SHOTS else h for h in header]
         if 'equipe' not in header:
             errors.append(f'{label} : colonne equipe absente (A/B ou nom exact de l\'équipe).')
             continue
@@ -135,6 +149,13 @@ def parse_files(files, aliases=None):
                 errors.append(f'{label}, ligne {n} : bonnet / joueuse manquant.')
                 continue
             row = {'equipe': team, 'joueur': player[:40], 'nom': raw.get('nom', '')[:80]}
+            combined = raw.get(GOALS_SHOTS, '')
+            if combined not in ('', '-', '–'):
+                m = _GOALS_SHOTS_CELL.match(combined)
+                if not m:
+                    errors.append(f"{label}, ligne {n} : buts/tirs « {combined[:20]} » illisible (écrire buts/tirs, ex. 2/5).")
+                    continue
+                raw['buts'], raw['tirs'] = m.group(1), m.group(2)
             try:
                 for stat in STATS:
                     if raw.get(stat, '') != '':

@@ -84,7 +84,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
    En-têtes anglais acceptés (Quarter/Period, Clock, Team, Cap/Player, Action/Event, Result, Assist) ; « time » seul est refusé car il ne dit pas si le temps est écoulé ou restant (chrono = temps restant au tableau). Une colonne de temps écoulé (Elapsed, Temps écoulé) est convertie en chrono restant avec la durée de période réglée.
    Colonne facultative <code>partie</code> (1, 2, 3…) : video_s est alors compté depuis le début de cette partie de vidéo et recalé sur la vidéo assemblée.
    Séance de tirs au but : periode = TAB (hors score du match).
-   Feuille de totaux par joueuse (colonnes equipe, bonnet/joueur, buts, tirs, exclusions… ou Team, Cap, Goals, Shots, EF…) : reconnue automatiquement, enregistrée à part sans inventer de chronologie et comparée au codage.
+   Feuille de totaux par joueuse (colonnes equipe, bonnet/joueur, buts, tirs, exclusions… ou Team, Cap, Goals, Shots, EF… ; une colonne combinée « G/Sh » ou « Buts/Tirs » au format 2/5 est aussi lue) : reconnue automatiquement, enregistrée à part sans inventer de chronologie et comparée au codage.
    Les lignes invalides sont rejetées et listées ; les doublons exacts entre fichiers ne sont comptés qu'une fois.</p>
    <form method="post" action="/matches/{{ match.id }}/codage/import" enctype="multipart/form-data" class="row">
     <input type="file" name="files" accept=".csv,.tsv,.txt,.xlsx,.xml,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple required>
