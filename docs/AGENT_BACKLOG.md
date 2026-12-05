@@ -276,6 +276,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `base_pct` (part du temps analysé avec porteuse identifiée), affichée sous le KPI (« sur 5 % du temps analysé »).
   `test_team_possession_states_its_base`.
 
+- [x] **P1-99** (passage 37) Rapport du match local (`match_report.consolidate`, `local_match_report.html`) : vitesse max
+  d'une joueuse jamais mesurée (None dans chaque quart) affichée « 0.0 m/s ». Reste None → « — ».
+  `test_consolidate_keeps_unmeasured_max_speed_empty`.
+
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
 - [x] **P1-2** (sécurité OK : les 3 fonctions vérifient extension, content-type, taille, fichier vide ; la

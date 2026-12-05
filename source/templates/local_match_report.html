@@ -99,7 +99,7 @@
       <tr><td>{{ p.equipe }}</td><td class="n"><b>{{ p.numero }}</b></td>
         <td class="n">{{ p.presence_min }} min</td><td class="n">{{ p.distance_m }} m</td>
         <td class="n">{{ p.distance_par_min if p.distance_par_min is not none else '—' }}</td>
-        <td class="n">{{ '%.1f'|format(p.vitesse_max_ms) }} m/s</td><td class="n">{{ p.sprints }}</td><td class="n">{{ p.possession_s }} s</td></tr>
+        <td class="n">{{ ('%.1f'|format(p.vitesse_max_ms) ~ ' m/s') if p.vitesse_max_ms is not none else '—' }}</td><td class="n">{{ p.sprints }}</td><td class="n">{{ p.possession_s }} s</td></tr>
       {% endfor %}
     </table>
     {% else %}

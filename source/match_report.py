@@ -104,12 +104,14 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                 teams[tn]["identifiees"] += 1
             key = (tn, int(num))
             agg = players.setdefault(key, {"equipe": tn, "numero": int(num), "quarts": [], "presence_s": 0.0,
-                                           "distance_m": 0.0, "vitesse_max_ms": 0.0, "sprints": 0,
+                                           "distance_m": 0.0, "vitesse_max_ms": None, "sprints": 0,
                                            "possession_s": 0.0})
             agg["quarts"].append(q["label"])
             agg["presence_s"] += _f(p.get("temps_presence_s"))
             agg["distance_m"] += _f(p.get("distance_m"))
-            agg["vitesse_max_ms"] = max(agg["vitesse_max_ms"], _f(p.get("vitesse_max_ms")))
+            vmax = _f(p.get("vitesse_max_ms"), None)   # None = non mesurée (P1-99), jamais 0,0 m/s
+            if vmax is not None:
+                agg["vitesse_max_ms"] = max(agg["vitesse_max_ms"] or 0.0, vmax)
             agg["sprints"] += int(_f(p.get("nb_sprints_>2ms")))
             agg["possession_s"] += _f(p.get("temps_possession_s"))
         if _f(r.get("ballon_detecte_pct"), 100) < 20:
@@ -136,7 +138,7 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
         p["presence_min"] = round(p["presence_s"] / 60, 1)
         p["distance_m"] = round(p["distance_m"])
         p["distance_par_min"] = round(p["distance_m"] / (p["presence_s"] / 60), 1) if p["presence_s"] > 30 else None
-        p["vitesse_max_ms"] = round(p["vitesse_max_ms"], 2)
+        p["vitesse_max_ms"] = round(p["vitesse_max_ms"], 2) if p["vitesse_max_ms"] is not None else None
         p["possession_s"] = round(p["possession_s"], 1)
     pending = [q["label"] for q in quarters if q.get("status") in ("queued", "running", "uploaded", "calibrated")]
     return {"teams": [dict(nom=n, **teams[n]) for n in names], "quarters": rows, "players": plist,

@@ -258,3 +258,14 @@ def test_match_report_is_downloadable_with_csv(local_web, tmp_path):
     assert "tir" in c.text
     t = client.get(f"/tracking-3d/jobs/{started[-1]}/files/rapport_tactique.html")
     assert t.status_code == 200 and "attachment" in t.headers["content-disposition"]
+
+
+def test_consolidate_keeps_unmeasured_max_speed_empty():
+    """P1-99 : une joueuse sans vitesse mesurée dans aucun quart n'a pas « 0,0 m/s » de vitesse max."""
+    q1 = {"label": "Q1", "status": "done", "duration_s": 480,
+          "resume": _resume(480, 10, 10, [_p("Jaunes", 7, 400, 0, vmax=None), _p("Bleus", 4, 400, 300, vmax=1.9)])}
+    q2 = {"label": "Q2", "status": "done", "duration_s": 480,
+          "resume": _resume(480, 10, 10, [_p("Bleus", 4, 400, 300, vmax=None)])}
+    d = consolidate([q1, q2], {"A": "Jaunes", "B": "Bleus"})
+    speeds = {p["numero"]: p["vitesse_max_ms"] for p in d["players"]}
+    assert speeds == {7: None, 4: 1.9}
