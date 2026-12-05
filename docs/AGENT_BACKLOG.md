@@ -2102,8 +2102,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (en-têtes « N° », « Player # », « Assisted by », « Remaining », « Event result »… — les deux premiers étaient ignorés
   sans le dire), P2-103 (colonnes non lues listées après l'import), P2-104 (« Exclusion (20 sec) »).
 - Tests : 382 tests purs analytics OK localement ; fuzz `merge_csv_files` (4 000 fichiers au vocabulaire mélangé) sans
-  plantage ; CI v12-ci verte sur `agent/p2-98` (3b3d01a, c2913e1, 66cf451) avant avance rapide de main ; 4360c25 / 266a24a :
-  voir ligne CI ci-dessous.
+  plantage ; CI v12-ci verte sur `agent/p2-98` (3b3d01a, c2913e1, 66cf451, 4360c25, 266a24a) avant avance rapide de main.
 - Lacunes : passe décisive sur sa propre ligne rattachée seulement dans le même fichier ; « On target » / « Missed shot »
   en type toujours refusés (ambigus) ; « Club » non repris comme équipe.
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
