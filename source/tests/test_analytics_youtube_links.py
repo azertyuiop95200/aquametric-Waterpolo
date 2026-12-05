@@ -35,3 +35,25 @@ def test_parse_links_extracts_links_from_numbered_lines():
     assert not errors and [p["video_id"] for p in parts] == ["AAAAAAAAAAA", "BBBBBBBBBBB"]
     assert parts[0]["url"] == "https://youtu.be/AAAAAAAAAAA"
     assert parse_links("https://example.com/x")[1]
+
+
+def test_legacy_v_and_watch_path_links_are_recognized():
+    """P2-85 : /v/ID (ancien lecteur) et /watch/ID (liens d'applications) — même vidéo, lien horodaté standard."""
+    from services.video import normalize_video_url as norm, timestamped_video_url, youtube_video_id
+    from services.benchmark_matches import youtube_video_id as bench_id
+    for raw in ("https://www.youtube.com/v/AbCdEf12345?version=3", "youtube.com/watch/AbCdEf12345",
+                "https://m.youtube.com/watch/AbCdEf12345?si=x"):
+        url = norm(raw)
+        assert youtube_video_id(url) == "AbCdEf12345", raw
+        assert bench_id(url) == "AbCdEf12345", raw
+        assert timestamped_video_url(url, 75) == "https://www.youtube.com/watch?v=AbCdEf12345&t=75s", raw
+    # Le format classique garde son propre lien (paramètres conservés) et le benchmark le lit toujours.
+    assert timestamped_video_url("https://www.youtube.com/watch?v=AbCdEf12345&list=X", 5).endswith("&list=X&t=5s")
+    assert bench_id("https://www.youtube.com/watch?v=AbCdEf12345") == "AbCdEf12345"
+    assert youtube_video_id("https://evil.example/youtube.com/v/AbCdEf12345") == ""
+
+
+def test_tracking3d_accepts_watch_path_links():
+    """P2-85 : le module Tracking 3D lit aussi /watch/ID."""
+    from tracking3d.youtube import normalize_youtube_url
+    assert normalize_youtube_url("youtube.com/watch/AbCdEf12345") == "https://www.youtube.com/watch?v=AbCdEf12345"

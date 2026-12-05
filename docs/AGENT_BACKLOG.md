@@ -1121,6 +1121,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-75** (passage 45) Mode invité `/guest` : champ `type="url"` (navigateur refusait « youtu.be/… » sans https://)
   et pas de normalisation serveur, contrairement au formulaire d'import (P2-56). `main.guest_analyze` passe par
   `normalize_video_url`, champ texte `inputmode="url"`. `tests/test_guest_link_normalized.py`.
+- [x] **P2-85** (passage 52) Liens YouTube `/v/ID` (ancien lecteur) et `/watch/ID` (liens d'applications) refusés
+  comme « lien non YouTube » (pas de lecteur intégré, pas de codage synchronisé). `services/video.youtube_embed` les
+  reconnaît, `timestamped_video_url` les convertit en `watch?v=ID&t=…`, `benchmark_matches.youtube_video_id` se replie
+  sur la même reconnaissance (live/shorts/embed aussi), `tracking3d/youtube` accepte `/watch/ID`.
+  `tests/test_analytics_youtube_links.py`.
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection

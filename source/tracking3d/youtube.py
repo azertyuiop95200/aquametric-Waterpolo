@@ -38,7 +38,7 @@ def normalize_youtube_url(url: str) -> str:
             vid = (parse_qs(p.query).get("v") or [None])[0]
         else:
             parts = [x for x in p.path.split("/") if x]
-            if len(parts) >= 2 and parts[0] in ("shorts", "live", "embed", "v"):
+            if len(parts) >= 2 and parts[0] in ("shorts", "live", "embed", "v", "watch"):
                 vid = parts[1]
     if not vid or not _ID.match(vid):
         raise YouTubeLinkError("Lien YouTube non reconnu : utiliser l'adresse d'une vidéo (youtube.com/watch?v=… ou youtu.be/…).")

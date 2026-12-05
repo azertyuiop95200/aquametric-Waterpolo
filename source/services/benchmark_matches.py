@@ -80,11 +80,13 @@ def youtube_video_id(url: str) -> str | None:
     except ValueError:
         return None
     host = (parsed.hostname or "").lower()
-    if host in {"youtube.com", "www.youtube.com", "m.youtube.com"}:
-        return (parse_qs(parsed.query).get("v") or [None])[0]
+    if host in {"youtube.com", "www.youtube.com", "m.youtube.com"} and parse_qs(parsed.query).get("v"):
+        return parse_qs(parsed.query)["v"][0]
     if host == "youtu.be":
         return parsed.path.strip("/").split("/")[0] or None
-    return None
+    # /live/, /shorts/, /embed/, /v/, /watch/ID… : même reconnaissance que le reste de l'appli (P2-85).
+    from services.video import youtube_video_id as _video_id
+    return _video_id(url.strip()) or None
 
 
 def benchmark_for_url(url: str) -> dict | None:
