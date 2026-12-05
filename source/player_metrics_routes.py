@@ -52,17 +52,21 @@ def player_metrics(match_id: int, request: Request, db: Session = Depends(get_db
         players.append(row)
 
     players.sort(key=lambda p: (-(p.get("event_count") or 0), p.get("cap") or 999, p.get("name") or ""))
-    assigned = sum(1 for e in match_events if e.player_id is not None)
+    # Attribution calculée sur les événements confirmés, comme les lignes joueuses (P2-74).
+    from services.event_evidence import verified_events
+    counted = verified_events(match_events)
+    assigned = sum(1 for e in counted if e.player_id is not None)
     summary = sequence_summary(sequences)
     return {
         "match": {"id": match.id, "team": match.team.name, "opponent": match.opponent},
         "totals": team_player_totals(players),
         "players": players,
         "attribution": {
-            "events_total": len(match_events),
+            "events_total": len(counted),
             "events_assigned": assigned,
-            "events_unassigned": len(match_events) - assigned,
-            "assigned_pct": round(100.0 * assigned / len(match_events), 1) if match_events else None,
+            "events_unassigned": len(counted) - assigned,
+            "assigned_pct": round(100.0 * assigned / len(counted), 1) if counted else None,
+            "unconfirmed_excluded": len(match_events) - len(counted),
         },
         "media": summary,
         "sequences": [

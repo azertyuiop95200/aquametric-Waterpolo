@@ -33,3 +33,16 @@ def test_deep_workspace_rows_and_attribution_use_confirmed_events_only():
     rows, _totals, coverage = _deep_workspace_players(_match())
     assert [r["name"] for r in rows] == ["Alice"]
     assert coverage == {"assigned": 2, "total": 2, "pct": 100.0}
+
+
+def test_player_metrics_api_attribution_counts_confirmed_events_only(monkeypatch):
+    import player_metrics_routes as routes
+
+    match = _match()
+    match.id, match.opponent, match.team.name = 1, "B", "A"
+    monkeypatch.setattr(routes, "_owned_match", lambda *a, **k: match)
+    monkeypatch.setattr(routes, "sequence_gallery", lambda *a, **k: [])
+    payload = routes.player_metrics(1, request=None, db=None)
+    assert payload["attribution"]["events_total"] == 2
+    assert payload["attribution"]["events_assigned"] == 2
+    assert payload["attribution"]["unconfirmed_excluded"] == 2
