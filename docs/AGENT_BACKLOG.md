@@ -1453,3 +1453,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
 - Prochaines priorités : P1-31 et P1-90 (décisions humaines), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, retirer
   la borne opentelemetry quand fastapi sera compatible, P3-1 (chaîne capture_turbo).
+
+### 2026-12-05 ~00:40–01:00 UTC (passage 37)
+- Faits : P1-69 (borne opentelemetry retirée : CI verte avec opentelemetry-api 1.46.1 + fastapi 0.165.1, seule la 1.46.0
+  exclue), P1-95 (import Excel : cellules sans référence `r` lues dans la bonne colonne), P1-96 (suivi vidéo : attribution
+  A/B signalée NON FIABLE quand les couleurs de bonnet ne se séparent pas — qualité, message de fin, bandeau du rapport),
+  P1-97 (Tracking 3D : changement de côté à la mi-temps pour zones / moitié offensive, champ « Mi-temps » ; inconnu = dit),
+  P1-98 (Tracking 3D : possession par équipe avec sa base de temps mesurée), P1-99 (rapport du match local : vitesse max
+  non mesurée « — »), P1-100 (Tracking 3D : détections du tracking marquées « à vérifier »).
+- Tests : tests purs locaux OK (+ `test_analytics_xlsx_no_refs.py`, `test_tracking_team_split_note.py`,
+  `test_tracking3d_halftime.py`, 1 test `test_local_match_report.py`) ; CI v12-ci verte sur chaque commit avant avance
+  rapide de main (0 échec).
+- Lacunes / pistes : pré-remplir l'instant de mi-temps du Tracking 3D depuis la lecture du tableau ; l'export `.zip` du
+  suivi n'ajoute pas l'avertissement P1-96 pour les suivis calculés avant ce passage (la qualité brute y figure) ;
+  timeline XML : un groupe nommé « Note » fait perdre le nom du bouton (mineur).
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~96 %.
+- Prochaines priorités : P1-31 et P1-90 (décisions humaines), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p,
+  P3-1 (chaîne capture_turbo).
