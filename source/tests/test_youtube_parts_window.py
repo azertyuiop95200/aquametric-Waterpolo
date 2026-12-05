@@ -64,3 +64,20 @@ def test_moment_url_is_part_aware_and_safe_without_session():
     assert moment_url(match, 5000.0, PARTS[:2]) == ""
     # objet sans session SQLAlchemy : parties inconnues -> lien unique comme avant
     assert moment_url(match, 30.0).endswith("t=30s")
+
+
+def test_unconfirmed_match_event_is_not_shown_as_confirmed():
+    """P1-115 : seul un événement CONFIRMED/VERIFIED devient « Événement confirmé » dans la galerie."""
+    pytest.importorskip("sqlalchemy")
+    from services.deep_analysis_sequences import _event_target
+
+    def ev(conf):
+        return SimpleNamespace(id=7, event_type="goal", second=95.0, note="", confidence=conf, source="",
+                               player=None, context_meta=None)
+
+    assert _event_target(ev("CONFIRMED"))["kind"] == "verified"
+    assert _event_target(ev("verified"))["kind"] == "verified"
+    for conf in ("ESTIMATED", "LOW", "CANDIDATE"):
+        card = _event_target(ev(conf))
+        assert card["kind"] == "automatic" and card["title"].startswith("Candidat")
+        assert "à vérifier" in card["summary"] and card["confidence"] <= 0.85

@@ -359,6 +359,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   plutôt qu'un mauvais. `tests/test_youtube_parts_window.py` ;
   test d'inspection `test_tactical_study_pack_v125` : nom de fonction `timestamped_video_url` → `moment_url(match` (même
   exigence : branche distante = signet, jamais de fichier).
+- [x] **P1-115** (passage 42) Galerie de séquences du rapport : TOUT événement du match d'un type intéressant était carte
+  `verified` → « Événement confirmé », quelle que soit sa confiance. Désormais même règle que
+  `event_evidence.verified_events` : seul CONFIRMED/VERIFIED est confirmé ; une autre confiance = « Candidat · … », séquence
+  à vérifier (`deep_analysis_sequences._event_target`). `test_unconfirmed_match_event_is_not_shown_as_confirmed`.
 
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
