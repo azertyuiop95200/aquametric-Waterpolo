@@ -112,6 +112,7 @@
 {% if summary and summary.joueuses %}
 <section class="panel">
   <div class="section-head"><div><span class="eyebrow">JOUEUSES · TRACKING</span><h2>Présence et activité</h2></div></div>
+  {% if summary.cote_attaque %}<p class="muted t3d-note" id="t3dSide">Côté d'attaque (moitié offensive) : {{ summary.cote_attaque }}.</p>{% endif %}
   <div class="t3d-scroll"><table class="t3d-table">
     <thead><tr><th>Joueuse</th><th class="num">Présence</th><th>Séquences</th><th class="num">Distance</th><th class="num">V. max</th><th class="num">Sprints</th><th class="num">Moitié off.</th><th class="num">Possession</th></tr></thead>
     <tbody>
@@ -142,5 +143,5 @@
   {% if not demo %}<form method="post" action="/tracking-3d/jobs/{{ job.id }}/delete" class="t3d-del"><button class="btn" type="submit">Supprimer cette analyse</button></form>{% endif %}
 </section>
 {% endif %}
-<script defer src="/static/tracking3d.js?v=2"></script>
+<script defer src="/static/tracking3d.js?v=3"></script>
 {% endblock %}

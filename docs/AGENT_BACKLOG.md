@@ -263,6 +263,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   FIABLE » dans la qualité (`attribution_equipes`), le message de fin du suivi et le bandeau de `/statistiques` (aussi pour
   les suivis déjà calculés). `tests/test_tracking_team_split_note.py`, `test_calibrate_track_and_report_end_to_end`.
 
+- [x] **P1-97** (passage 37) Tracking 3D (`tracking3d/stats.player_stats`) : le but défendu restait celui du début du
+  segment pour tout le segment — or le logiciel local analyse le match entier, et les équipes changent de côté à la
+  mi-temps → zones et « moitié offensive » de la 2ᵉ mi-temps calculées à l'envers. Champ « Mi-temps (s de vidéo) » sur la
+  page Réglages (`halftime_s`, `Config.halftime_s`), côtés inversés image par image après cet instant
+  (`pipeline.halftime_swap`) ; inconnu sur un segment ≥ 20 min = dit dans `resume.json` (`cote_attaque`) et sur la page
+  résultat (`#t3dSide`), jamais deviné. La section tactique (orientation déduite des positions) n'est pas concernée.
+  `tests/test_tracking3d_halftime.py`, `test_tracking3d_v1`. Piste : pré-remplir l'instant depuis la lecture du tableau.
+
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
 - [x] **P1-2** (sécurité OK : les 3 fonctions vérifient extension, content-type, taille, fichier vide ; la

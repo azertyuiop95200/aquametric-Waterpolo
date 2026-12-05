@@ -50,6 +50,7 @@
         ball_color: ($("#t3d-ball") || {}).value || "jaune", pool_length: dims[0], pool_width: dims[1],
         team_a_defends_left: $("#t3d-side").value === "left", ocr: $("#t3d-ocr").checked, overlay: $("#t3d-ov").checked
       };
+      var ht = $("#t3d-ht"); if (ht && ht.value !== "") body.halftime_s = +ht.value;
       var save = $("#t3d-save"); if (save) body.save_player_stats = save.checked;
       var btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
       status.classList.remove("t3d-err"); status.textContent = "";

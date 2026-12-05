@@ -494,6 +494,7 @@ class StartPayload(BaseModel):
     team_b_name: str = Field("", max_length=40)
     team_b_color: str = "bleu"
     team_a_defends_left: bool = True
+    halftime_s: float | None = Field(None, ge=0)   # instant vidéo de la mi-temps (changement de côté, P1-97)
     ocr: bool = True
     overlay: bool = True
     ball_color: str = "jaune"
@@ -706,6 +707,8 @@ def _config_from_params(params: dict):
                             ColorRange(CAP_COLORS[params.get("team_b_color", "bleu")]),
                             not bool(params.get("team_a_defends_left", True)))
     cfg.ball = ColorRange(BALL_COLORS.get(params.get("ball_color", "jaune"), BALL_COLORS["jaune"]))
+    ht = params.get("halftime_s")
+    cfg.halftime_s = float(ht) if ht not in (None, "") else None
     return cfg
 
 

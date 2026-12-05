@@ -25,6 +25,31 @@ from .track import (MultiTracker, stitch_tracks, merge_by_number, group_trajecto
                     split_on_number_change, assign_numbers, dedupe_groups)
 
 
+# Un segment plus long qu'une mi-temps de jeu effectif (2 × 8 min) avec arrêts peut contenir la mi-temps.
+HALFTIME_RISK_S = 20 * 60
+
+
+def halftime_swap(cfg, f_start, stride, fps_src, n, start_s):
+    """(tableau booléen « côtés inversés » par image analysée ou None, phrase pour le résumé) — P1-97.
+
+    Les équipes changent de but à la mi-temps : sans cet instant, les zones et la moitié offensive de la 2ᵉ mi-temps
+    étaient calculées à l'envers. Instant inconnu = côté du début gardé, et dit si le segment est long."""
+    ht = getattr(cfg, "halftime_s", None)
+    duration = n * stride / fps_src if fps_src else 0.0
+    if ht is None:
+        if duration >= HALFTIME_RISK_S:
+            return None, ("supposé constant (instant de mi-temps non renseigné) : si le segment contient la mi-temps, "
+                          "zones et moitié offensive de la 2e mi-temps sont inversées")
+        return None, "constant (segment court, sans changement de côté renseigné)"
+    times = (f_start + np.arange(n) * stride) / fps_src
+    swapped = times >= float(ht)
+    if not swapped.any():
+        return None, f"constant (mi-temps à {float(ht):.0f} s, après le segment)"
+    if swapped.all():
+        return swapped, f"inversé sur tout le segment (mi-temps à {float(ht):.0f} s, avant le début à {start_s:.0f} s)"
+    return swapped, f"inversé à la mi-temps ({float(ht):.0f} s de vidéo)"
+
+
 def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=True,
         ocr=True, identities=None, yolo=None, log=print, progress=None):
     """progress(pct 0-100, message) : rappel optionnel pour suivre l'avancement (site web)."""
@@ -245,9 +270,10 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     prog(88, "Statistiques et exports")
     log("[4/4] Statistiques et exports")
     attack_right = {"A": cfg.team_a.defends_left_goal, "B": cfg.team_b.defends_left_goal}
+    swapped, side_note = halftime_swap(cfg, f_start, stride, fps_src, n, start_s)
     rows, heat = [], {}
     for pid, p in players.items():
-        st, tf, present = player_stats(pid, p, cfg, fps, holder, attack_right)
+        st, tf, present = player_stats(pid, p, cfg, fps, holder, attack_right, swapped)
         p["traj_filled"], p["present"] = tf, present
         rows.append({"id": pid, **st})
         heat[p["label"]] = heatmap(tf, present, cfg)
@@ -278,6 +304,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         "calibration_erreur_px": cam.reproj_error_px if track is None else None,
         "calibration": track.quality if track is not None else {"methode": "manuelle"},
         "images_non_mesurables_pct": round(100 * n_skipped / max(n, 1), 1),
+        "cote_attaque": side_note,
         "lecture_numeros": _ocr_state(ocr),
         "possession_equipes": team_possession(holder, players, fps),
         "ballon_detecte_pct": round(100 * float(np.isfinite(ball2d[:, 0]).mean()), 1),

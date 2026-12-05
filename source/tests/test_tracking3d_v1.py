@@ -84,6 +84,7 @@ def test_pipeline_end_to_end_on_synthetic_clip(tmp_path):
         assert (tmp_path / "res" / name).exists(), name
     scene = json.loads((tmp_path / "res" / "scene3d.json").read_text())
     assert scene["frames"] and scene["stats"]
+    assert json.loads((tmp_path / "res" / "resume.json").read_text())["cote_attaque"].startswith("constant")  # P1-97
     # le ballon tenu est reconstruit près de la vérité
     B = np.array(truth["ball"]); st = np.array(truth["state"])
     m = (st == "tenu") & np.isfinite(res["ball3d"][:, 0])
@@ -154,7 +155,8 @@ def test_web_flow_upload_calibrate_analyse_report(web, tmp_path, monkeypatch):
 
     bad = client.post(f"/tracking-3d/jobs/{job_id}/start", json={"team_a_color": "bleu", "team_b_color": "bleu"})
     assert bad.status_code == 400
-    st = client.post(f"/tracking-3d/jobs/{job_id}/start", json={"start_s": 0, "end_s": 6, "ocr": False, "overlay": True})
+    st = client.post(f"/tracking-3d/jobs/{job_id}/start", json={"start_s": 0, "end_s": 6, "ocr": False, "overlay": True,
+                                                                      "halftime_s": 3})
     assert st.status_code == 200
     status = client.get(f"/tracking-3d/jobs/{job_id}/status").json()
     assert status["status"] == "done", status
@@ -162,6 +164,7 @@ def test_web_flow_upload_calibrate_analyse_report(web, tmp_path, monkeypatch):
     assert list((tmp_path / "uploads").rglob("camera_track.json"))  # gardée pour relancer un segment
     rep = client.get(f"/tracking-3d/jobs/{job_id}")
     assert rep.status_code == 200 and "t3d-viewer" in rep.text and "Présence" in rep.text
+    assert 'id="t3dSide"' in rep.text and "inversé à la mi-temps (3 s de vidéo)" in rep.text   # P1-97
     scene = client.get(f"/tracking-3d/jobs/{job_id}/files/scene3d.json")
     assert scene.status_code == 200 and scene.json()["frames"]
     assert client.get(f"/tracking-3d/jobs/{job_id}/files/joueuses.csv").status_code == 200

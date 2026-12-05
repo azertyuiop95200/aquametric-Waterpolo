@@ -56,7 +56,8 @@ def zone_of(x, y, attack_right, cfg):
     return prof, lat
 
 
-def player_stats(pid, info, cfg, fps, holder, attack_right_of_team):
+def player_stats(pid, info, cfg, fps, holder, attack_right_of_team, swapped=None):
+    """``swapped`` (tableau booléen par image, facultatif) : côtés inversés après la mi-temps (P1-97)."""
     traj = info["traj"]
     iv = presence_intervals(traj, fps, cfg.stitch_max_gap_s)
     t = fill_gaps(traj, iv)
@@ -76,9 +77,10 @@ def player_stats(pid, info, cfg, fps, holder, attack_right_of_team):
     zones = {}
     half_att = 0
     for f in np.where(ok)[0]:
-        prof, lat = zone_of(t[f, 0], t[f, 1], att_r, cfg)
+        side = att_r != bool(swapped[f]) if swapped is not None and f < len(swapped) else att_r
+        prof, lat = zone_of(t[f, 0], t[f, 1], side, cfg)
         zones[prof] = zones.get(prof, 0) + 1
-        xa = t[f, 0] if att_r else cfg.pool.length - t[f, 0]
+        xa = t[f, 0] if side else cfg.pool.length - t[f, 0]
         half_att += xa > cfg.pool.length / 2
     n_ok = max(ok.sum(), 1)
     sprint = v > 2.0

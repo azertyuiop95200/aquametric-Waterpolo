@@ -75,6 +75,11 @@ class Config:
     # caméra
     track_camera_motion: bool = False
 
+    # Changement de côté à la mi-temps (P1-97) : instant VIDÉO (s, dans le fichier source) de la mi-temps. Après cet
+    # instant, le but défendu par chaque équipe est inversé pour les zones / moitié offensive. None = inconnu : le côté
+    # du début du segment est gardé, et le résumé le dit si le segment est assez long pour contenir la mi-temps.
+    halftime_s: float | None = None
+
     # vitesse (R27) : cadence d'analyse et parallélisme. 30 images/s suffisent au suivi (nage
     # <= 2,6 m/s : < 9 cm entre deux images) et aux vols de ballon (4 images = 0,13 s).
     analysis_fps: float = 30.0      # 0 = toutes les images de la vidéo
