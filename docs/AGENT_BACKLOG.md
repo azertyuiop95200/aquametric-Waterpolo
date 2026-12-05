@@ -2229,3 +2229,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   légende officielle (non traduit) ; buts en supériorité de la feuille non comparés au codage.
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-05 ~23:40–00:10 UTC (passage 60)
+- Audit : lacune du passage 59 (buts en supériorité de la feuille jamais rapprochés du codage).
+- Faits : P2-112 (buts par situation — supériorité, penalty, contre-attaque — comparés au codage au total d'équipe ; tirs
+  par situation aussi quand le codage contient des tirs non marqués ; jamais d'écart inventé si le codage ne saisit pas les
+  situations ou si la feuille a des cases vides).
+- Tests : 403 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p2-112` (57b07b7, 2df94a5) avant avance rapide de main.
+- Lacunes : case composée « 2/5 (1) » toujours refusée (sens à confirmer) ; « TF » non traduit ; lecture directe des PDF
+  officiels non tentée.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
