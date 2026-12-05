@@ -249,3 +249,20 @@ def test_shot_situation_contradicting_its_possession_is_flagged():
                  '1,6:30,A,,possession,,superiorite,,,,,\n1,6:25,A,9,tir,but,penalty,,,,,\n')
     msgs = [m for m in checks(rows, names={'A': 'Nice', 'B': 'Lille'}) if 'autre situation' in m]
     assert len(msgs) == 1 and msgs[0].startswith('Nice : 1 tir(s)') and '« jeu_place »' in msgs[0]
+
+
+def test_even_strength_shot_during_opponent_exclusion_is_flagged():
+    """P1-113 : tir « jeu placé » 10 s après une exclusion adverse, rien entre les deux = supériorité probable."""
+    names = {'A': 'Nice', 'B': 'Lille'}
+    rows = _rows('1,7:00,B,4,exclusion,,,,,,,\n1,6:50,A,5,tir,arret,jeu_place,,,,,\n')
+    assert any('Nice' in m and 'jeu placé' in m and 'supériorité probable' in m and 'P1 06:50' in m
+               for m in checks(rows, names=names))
+    # Le ballon est passé à l'adversaire (tir adverse) : l'exclusion a pris fin, rien n'est signalé.
+    rows = _rows('1,7:00,B,4,exclusion,,,,,,,\n1,6:55,A,5,tir,arret,superiorite,,,,,\n1,6:52,B,7,tir,hors_cadre,,,,,,\n'
+                 '1,6:45,A,5,tir,but,jeu_place,,,,,\n')
+    assert not any('supériorité probable' in m for m in checks(rows, names=names))
+    # Plus de 20 s après, ou but entre les deux : rien.
+    rows = _rows('1,7:00,B,4,exclusion,,,,,,,\n1,6:30,A,5,tir,arret,jeu_place,,,,,\n')
+    assert not any('supériorité probable' in m for m in checks(rows, names=names))
+    rows = _rows('1,7:00,B,4,exclusion,,,,,,,\n1,6:55,A,5,tir,but,superiorite,,,,,\n1,6:50,A,6,tir,arret,jeu_place,,,,,\n')
+    assert not any('supériorité probable' in m for m in checks(rows, names=names))

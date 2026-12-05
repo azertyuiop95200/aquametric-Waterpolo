@@ -200,6 +200,32 @@ def checks(events, pool=None, names=None, shootout=None):
         if lonely:
             issues.append(f"{names[team]} : {len(lonely)} tir(s) « en infériorité » sans exclusion de l'équipe codée dans les "
                           f"{EXCLUSION_S} s précédentes (1er : {_clock(lonely[0])}) — situation ou exclusion à vérifier.")
+    # 4b4 (P1-113). Inverse de 4b2 : tir saisi « jeu placé » (6c6) dans les 20 s de jeu qui suivent une exclusion
+    #      adverse (même période), sans but, sans exclusion de l'équipe qui tire, sans tir ni possession adverse codés
+    #      entre les deux (l'exclusion durait donc encore) : supériorité probablement codée en jeu placé (occasions et
+    #      % de supériorité faussés). Signalé seulement : l'exclusion a pu finir plus tôt (ballon récupéré non codé).
+    for team in ('A', 'B'):
+        opp = 'B' if team == 'A' else 'A'
+        excl = [e for e in events if e['type'] == 'exclusion' and e['equipe'] == opp]
+        if not excl:
+            continue
+
+        def _still_man_up(x, shot):
+            if x['periode'] != shot['periode'] or not 0 < shot['t'] - x['t'] <= EXCLUSION_S:
+                return False
+            return not any(
+                o is not shot and o['periode'] == shot['periode'] and x['t'] <= o['t'] < shot['t'] and (
+                    (o['type'] == 'tir' and (o['issue'] == 'but' or o['equipe'] == opp))
+                    or (o['type'] == 'possession' and o['equipe'] == opp)
+                    or (o['type'] == 'exclusion' and o['equipe'] == team))
+                for o in events)
+
+        even = [e for e in events if e['type'] == 'tir' and e['equipe'] == team and e['situation'] == 'jeu_place'
+                and any(_still_man_up(x, e) for x in excl)]
+        if even:
+            issues.append(f"{names[team]} : {len(even)} tir(s) saisi(s) « jeu placé » dans les {EXCLUSION_S} s qui suivent "
+                          f"une exclusion adverse, sans but ni ballon adverse codé entre les deux (1er : {_clock(even[0])}) "
+                          "— supériorité probable : situation à vérifier.")
     # 4c. Tirs de penalty plus nombreux que les fautes de penalty adverses codées.
     for team in ('A', 'B'):
         opp = 'B' if team == 'A' else 'A'

@@ -344,6 +344,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `possession_smoothing(fps)` en durée (0,07 s / 0,1 s), identique à 25 et 30 i/s. `tests/test_tracking3d_possession_smoothing.py`.
   Reste en images : fenêtre de vitesse `sp[f-1:f+3]` (médiane, sans effet de seuil notable).
 
+- [x] **P1-113** (passage 41) Contrôle de cohérence 4b4 (inverse de 4b2) : tir saisi « jeu placé » dans les 20 s de jeu
+  après une exclusion adverse (même période) sans but, sans exclusion de l'équipe qui tire, sans tir ni possession adverse
+  codés entre les deux → « supériorité probable : situation à vérifier » (occasions / % de supériorité faussés sinon).
+  Signalé, jamais corrigé. `test_even_strength_shot_during_opponent_exclusion_is_flagged`.
+
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
 - [x] **P1-2** (sécurité OK : les 3 fonctions vérifient extension, content-type, taille, fichier vide ; la
