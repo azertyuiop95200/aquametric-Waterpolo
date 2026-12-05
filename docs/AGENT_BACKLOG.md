@@ -194,6 +194,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   rouge, et le site Render cassé au prochain déploiement. Borne `opentelemetry-api<1.46` dans `source/requirements.txt`
   (nécessité documentée : aucune autre façon de garder l'appli démarrable). À retirer quand fastapi sera compatible
   (vérifier : CI verte sans la borne).
+  RETIRÉE passage 37 : CI verte sans borne (opentelemetry-api 1.46.1 + fastapi 0.165.1, 844 tests) ; seule la version
+  cassée 1.46.0 reste exclue (`opentelemetry-api!=1.46.0`).
 
 
 - [x] **P1-86** (passage 34) Action codée de deux façons possibles (perte : ligne « perte » ou issue de possession ;
