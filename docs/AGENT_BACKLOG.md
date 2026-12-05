@@ -248,6 +248,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   None → cellule vide (non mesuré). Note : le rapport somme les pistes ≥ 10 s, l'export toutes les pistes — les deux le
   disent dans leur libellé, laissé tel quel. `test_track_with_only_rejected_steps_has_no_speed_not_zero`.
 
+- [x] **P1-95** (passage 37) Import Excel (`analytics/xlsx_import.py`) : une cellule sans attribut `r` (facultatif dans le
+  format, omis par certains générateurs/outils de saisie) était placée en colonne A → toutes les cellules d'une ligne
+  s'écrasaient, feuille entière rejetée sans raison compréhensible. Sans référence, la cellule suit désormais la
+  précédente (comme Excel). `tests/test_analytics_xlsx_no_refs.py`.
+
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
 - [x] **P1-2** (sécurité OK : les 3 fonctions vérifient extension, content-type, taille, fichier vide ; la
