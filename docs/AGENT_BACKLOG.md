@@ -2142,3 +2142,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   en type toujours refusés (ambigus) ; « Club » non repris comme équipe.
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-05 ~20:40–21:30 UTC (passage 57)
+- Audit : fuzz cohérence export tableur (3 000 matchs : somme par joueuse ≤ total d'équipe pour buts, tirs, cadrés, passes
+  décisives, exclusions, interceptions, sprints) sans écart ; puis recherche des actions codées « des deux côtés » (une
+  feuille par équipe, ou une ligne par point de vue) : trois doubles comptes trouvés.
+- Faits : P2-105 (passe décisive rattachée au but d'un autre fichier), P2-106 (« Club » = équipe en dernier recours),
+  P1-140 (arrêt de gardienne d'un autre fichier = second tir compté), P1-141 (faute codée obtenue ET commise = deux
+  exclusions/penalties, même dans un seul fichier), P1-142 (contrôle de cohérence pour les codages déjà enregistrés),
+  P1-143 (sprint perdu + gagné = deux sprints), P2-107 (« Goal against » / « But encaissé » = but adverse fusionné).
+- Tests : 389 tests purs analytics OK localement ; fuzz `merge_csv_files` multi-fichiers (3 000 imports) sans plantage ;
+  CI v12-ci verte sur `agent/p2-105` (f49896c, 1ad0415, 2096e8f) avant chaque avance rapide de main.
+- Lacunes : faute commise SANS fautive + même faute « obtenue » au même instant non fusionnée (prudence : double exclusion
+  possible) — le contrôle 0c ne la signale pas non plus ; « G/A » d'une feuille de totaux lu buts/tentatives (convention
+  des feuilles World Aquatics) alors que d'autres sports l'emploient pour buts/passes : à confirmer par l'utilisateur.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
