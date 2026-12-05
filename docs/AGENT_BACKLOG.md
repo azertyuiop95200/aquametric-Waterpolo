@@ -1198,7 +1198,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-101** (passage 56) Passe décisive codée sur sa propre ligne (« Assist », « Passe décisive ») : rattachée comme
   passeuse (joueur2) au but de la même équipe au même instant dans le même fichier ; déjà portée = ignorée (pas de double
   compte) ; aucun but, plusieurs buts libres, but sur penalty, autre passeuse ou même joueuse = rejet expliqué.
-  Limite : l'assist et le but doivent être dans le même fichier (pas de rattachement entre fichiers).
+  Limite levée par P2-105 — l'assist et le but doivent être dans le même fichier (pas de rattachement entre fichiers).
 - [x] **P2-102** (passage 56) En-têtes : « N° » / « Player # » / « Shirt » (bonnet, prioritaire sur le nom comme P1-54) et
   « Assisted by » / « Assists » / « Passe décisive » (passeuse) étaient IGNORÉS sans le dire (joueuses et passes décisives
   perdues) ; « Remaining » / « Time left » (chrono restant), « Event result » (issue), « Stat » / « Action type » (type)
@@ -1211,6 +1211,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-104** (passage 56) « Exclusion (20 sec) » / « Exclusion [20s] » : durée réglementaire entre parenthèses retirée
   (avant : type inconnu). Seul « 20 » (s, sec…) est reconnu ; toute autre parenthèse suit P2-95.
 
+- [x] **P2-105** (passage 57) Passe décisive d'un fichier rattachée au but d'un AUTRE fichier importé (ex. `buts.csv` +
+  `passes.csv`, dans n'importe quel ordre) : `app_bridge._orphan_assist` met de côté la passe sans but dans son fichier,
+  `_attach_orphan_assists` la rattache après lecture de tous les fichiers (même équipe, même instant au dixième), mêmes
+  règles que P2-101 (déjà portée = ignorée ; un seul but libre hors penalty et autre joueuse ; sinon rejet expliqué
+  « … dans les fichiers importés »). `test_assist_rows_attach_to_a_goal_in_another_file_p2_105`.
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection

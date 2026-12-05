@@ -104,3 +104,22 @@ def test_exclusion_with_duration_in_parentheses_p2_104():
     _, parsed, errors, _ = _merge(['1,6:10,A,7,Exclusion (20 sec),,', '1,5:10,B,3,Exclusion [20s],,'])
     assert not errors, errors
     assert sorted((e['equipe'], e['type']) for e in parsed) == [('A', 'exclusion'), ('B', 'exclusion')]
+
+
+def test_assist_rows_attach_to_a_goal_in_another_file_p2_105():
+    goals = "periode,chrono,equipe,joueur,type,issue\n1,6:10,A,7,Tir,But\n2,4:00,B,4,Tir,But\n3,2:00,A,5,Tir,But\n"
+    assists = ("Period,Clock,Team,Cap,Event\n1,06:10,A,3,Assist\n"     # but dans l'autre fichier : rattachée
+               "2,4:00,B,4,Assist\n"                                  # même joueuse que la buteuse : refus
+               "4,1:00,A,9,Assist\n")                                 # aucun but nulle part : refus
+    for files in ([("buts.csv", goals), ("passes.csv", assists)], [("passes.csv", assists), ("buts.csv", goals)]):
+        _, parsed, errors, _ = merge_csv_files(files)
+        got = sorted((e['periode'], e['equipe'], e['joueur'], e['joueur2']) for e in parsed)
+        assert got == [(1, 'A', '7', '3'), (2, 'B', '4', ''), (3, 'A', '5', '')], got
+        assert len(errors) == 2 and all(e.startswith('passes.csv') for e in errors), errors
+        assert 'dans les fichiers importés' in errors[1]
+        S = compute(parsed)
+        assert S['joueuses'][('A', '3')]['passes_dec'] == 1 and S['equipes']['A']['passes_decisives'] == 1
+    # Passeuse déjà portée par le but de l'autre fichier : ignorée, pas de double compte, pas d'erreur.
+    _, parsed, errors, _ = merge_csv_files([("buts.csv", "periode,chrono,equipe,joueur,type,issue,joueur2\n1,6:10,A,7,Tir,But,3\n"),
+                                            ("passes.csv", "periode,chrono,equipe,joueur,type\n1,6:10,A,3,Assist\n")])
+    assert not errors and [(e['joueur'], e['joueur2']) for e in parsed] == [('7', '3')]

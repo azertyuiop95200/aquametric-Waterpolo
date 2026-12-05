@@ -827,8 +827,13 @@ def _merge_assists(out):
         if len(free) == 1:
             free[0]['joueur2'] = clean['joueur']
             continue
-        clean['_erreur'] = ("passe décisive sans but de la même équipe au même instant dans ce fichier" if not goals
-                            else "passe décisive : plusieurs buts possibles au même instant — la mettre en joueur2 du but"
+        if not goals:
+            # P2-105 : le but peut être dans un AUTRE fichier importé (ex. buts.csv + passes.csv) : rattachement tenté
+            # après lecture de tous les fichiers (``_attach_orphan_assists``), mêmes règles, sinon rejet expliqué.
+            clean['_passe_orpheline'] = True
+            kept.append((n, clean))
+            continue
+        clean['_erreur'] = ("passe décisive : plusieurs buts possibles au même instant — la mettre en joueur2 du but"
                             if len(free) > 1 else
                             "passe décisive pour un but déjà attribué à une autre passeuse, sur penalty ou de la même joueuse")
         kept.append((n, clean))
@@ -859,7 +864,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
         raise ValueError('Aucun fichier CSV fourni.')
     if len(files) > MAX_IMPORT_FILES:
         raise ValueError(f'Trop de fichiers (max {MAX_IMPORT_FILES}).')
-    kept, errors, seen, dup = [], [], set(), [0]
+    kept, errors, seen, dup, orphans = [], [], set(), [0], []
     slots = {}  # (periode, chrono, equipe, type) -> fichier de la 1re occurrence
     for name, raw in files:
         label = str(name or 'fichier')[:80]
@@ -898,8 +903,9 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                     errors.append(f'{label} : {exc}{hint}')
                 continue
             _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots,
-                        kept, dup, readings)
+                        kept, dup, readings, orphans)
         seen |= file_keys
+    _attach_orphan_assists(orphans, kept, errors)
     if conflicts is not None:
         conflicts.extend(score_column_conflicts(kept))
     text = rows_to_csv(kept)
@@ -1013,7 +1019,7 @@ def _board_clock(row, readings):
 
 
 def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots, kept, dup,
-                readings=None):
+                readings=None, orphans=None):
     """Valide et ajoute les lignes d'un fichier / d'une feuille (doublons inter-fichiers ignorés)."""
     for n, row in rows:
         board = row.pop('_tableau', False)
@@ -1038,6 +1044,11 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
             if board_error:
                 errors.append(f'{label}, ligne {n} : {board_error}')
                 continue
+        if row.pop('_passe_orpheline', False):
+            orphan_error = _orphan_assist(label, n, row, period_s, overtime_s, orphans)
+            if orphan_error:
+                errors.append(f'{label}, ligne {n} : {orphan_error}')
+            continue
         parsed_row, row_errors = load_events(rows_to_csv([row]), period_s=period_s or PERIOD_S, overtime_s=overtime_s)
         if row_errors:
             hint = venue_hint(row.get('equipe', '')) if 'equipe' in row_errors[0] else ''
@@ -1062,6 +1073,43 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
         kept.append(row)
         if len(kept) > MAX_EVENTS:
             raise ValueError(f"Trop d'événements (max {MAX_EVENTS}).")
+
+
+def _orphan_assist(label, n, row, period_s, overtime_s, orphans):
+    """Passe décisive sans but au même instant dans son fichier : instant calculé puis mise de côté (P2-105)."""
+    from analytics.events import elapsed, parse_clock
+    try:
+        period, clock = int(row.get('periode') or 0), parse_clock(row.get('chrono') or '')
+    except ValueError:
+        return 'passe décisive : période ou chrono illisible'
+    if period < 1 or clock is None:
+        return 'passe décisive : période ou chrono manquant'
+    t = elapsed(period, clock, period_s or PERIOD_S, overtime_s)
+    if orphans is None:
+        return "passe décisive sans but de la même équipe au même instant dans ce fichier"
+    orphans.append((label, n, row, t))
+    return None
+
+
+def _attach_orphan_assists(orphans, kept, errors):
+    """P2-105 : passe décisive d'un fichier rattachée au but d'un AUTRE fichier importé (même équipe, même instant).
+
+    Mêmes règles que dans un seul fichier (P2-101) : passeuse déjà portée = ignorée, un seul but libre (hors penalty,
+    autre joueuse) = rattachée, sinon rejet expliqué. Jamais devinée."""
+    for label, n, row, t in orphans or []:
+        team, who = row['equipe'].upper(), row['joueur']
+        goals = [r for r in kept if r.get('_but') and r.get('_equipe') == team and r.get('_t') is not None
+                 and abs(r['_t'] - t) < 0.05]
+        if any(r.get('joueur2') == who for r in goals):
+            continue
+        free = [r for r in goals if not r.get('joueur2') and r.get('situation') != 'penalty' and r.get('joueur') != who]
+        if len(free) == 1:
+            free[0]['joueur2'] = who
+            continue
+        errors.append(f"{label}, ligne {n} : " + (
+            "passe décisive sans but de la même équipe au même instant dans les fichiers importés" if not goals else
+            "passe décisive : plusieurs buts possibles au même instant — la mettre en joueur2 du but" if len(free) > 1
+            else "passe décisive pour un but déjà attribué à une autre passeuse, sur penalty ou de la même joueuse"))
 
 
 def _board_checks(rows, readings, names):
