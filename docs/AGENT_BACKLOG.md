@@ -1626,3 +1626,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-31 et P1-90 (décisions humaines), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1
   (chaîne capture_turbo). Pistes import : `video_s` Excel affiché h:mm (ambigu, laissé), assists codés en lignes séparées
   (non reliables sans deviner).
+
+### 2026-12-05 ~05:40–06:15 UTC (passage 42)
+- Faits (audit des liens vidéo et de la galerie de séquences du rapport, `deep_analysis_sequences` peu audité) : P1-114
+  (match en plusieurs liens YouTube : liens « replay source », lecteurs intégrés et signets ouverts dans la bonne partie à
+  l'instant local, via le nouveau `services/video_moment.py` ; instant hors des parties calées = aucun lien), P1-115
+  (galerie : événement non CONFIRMED/VERIFIED = « Candidat », jamais « Événement confirmé »).
+- Tests : tests purs locaux OK (306 analytics + `tests/test_youtube_parts_window.py`) ; CI v12-ci : 1er essai P1-114 rouge
+  (j'avais resserré `youtube_parts.locate`, contraire à la décision P2-17 testée par `test_video_links_open_the_right_youtube_part`
+  → annulé, règle P2-17 conservée), puis verte sur chaque branche avant avance rapide de main.
+- Lacunes / remarques : `test_tactical_study_pack_v125` inspecte le source (nom `timestamped_video_url` → `moment_url(match`,
+  même exigence). `moment_url` fait une requête par appel (≤ 72 par page) : acceptable ; passer `parts=` si besoin.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~97 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1 (chaîne
+  capture_turbo).
