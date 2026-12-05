@@ -232,11 +232,47 @@ def video_at(match_id: int, request: Request, t: float = 0.0, db: Session = Depe
     return RedirectResponse(f"/matches/{match.id}#t={t:.1f}", status_code=303)
 
 
+def _remap_coded_instants(db: Session, match: Match, old_parts: list[dict], new_parts: list[dict],
+                          drop_lost: bool) -> str:
+    """P1-122 : recale codage (``video_s``) et événements manuels (``Event.second`` > 0) sur la nouvelle liste.
+
+    Renvoie un message de refus (rien n'est modifié) si des instants tomberaient hors de la nouvelle liste et
+    que ``drop_lost`` n'est pas demandé ; sinon "" après avoir appliqué les changements (sans commit)."""
+    from models import Event
+    coding = _coding(db, match.id)
+    csv_text = coding.csv_text if coding else ""
+    new_csv, moved, lost = youtube_parts.remap_video_seconds(csv_text, old_parts, new_parts, drop_lost=drop_lost)
+    events = db.scalars(select(Event).where(Event.match_id == match.id, Event.second > 0)).all()
+    plans, lost_events = [], 0
+    for event in events:
+        value, ok = youtube_parts.remap(old_parts, new_parts, float(event.second))
+        if not ok:
+            lost_events += 1
+            plans.append((event, 0.0))  # force : l'événement reste, sans instant vidéo (0 = non placé)
+        elif abs(value - float(event.second)) > 1e-6:
+            plans.append((event, value))
+    if (lost or lost_events) and not drop_lost:
+        return (f"{lost + lost_events} instant(s) déjà codé(s) sont dans une vidéo retirée de la liste ou dont la "
+                "place ne peut pas encore être calée (durée d'une vidéo précédente jamais relevée). Rien n'a été "
+                "modifié : ajoutez plutôt la nouvelle vidéo en fin de liste, ou renvoyez avec « force=1 » pour "
+                "vider ces instants vidéo du codage (les événements restent, sans instant).")
+    if coding and new_csv != csv_text:
+        coding.csv_text = new_csv
+        coding.revision = (coding.revision or 0) + 1  # un onglet de codage resté ouvert ne réécrit pas les anciens instants
+    for event, value in plans:
+        event.second = value
+    return ""
+
+
 @router.post("/matches/{match_id}/youtube/parts")
-def youtube_parts_save(match_id: int, request: Request, links: str = Form(""), db: Session = Depends(get_db)):
+def youtube_parts_save(match_id: int, request: Request, links: str = Form(""), force: str = Form(""),
+                       db: Session = Depends(get_db)):
     """Enregistre plusieurs liens YouTube (une vidéo par période/partie) pour un même match, dans l'ordre.
 
     Aucune vidéo n'est téléchargée. Une liste invalide (lien non YouTube, doublon) n'est pas enregistrée.
+    Liste modifiée après codage (P1-122) : chaque instant déjà codé reste sur la même action (même vidéo,
+    même instant local) avec le décalage de sa partie dans la nouvelle liste. Instant d'une vidéo retirée
+    (ou dont le nouveau décalage est inconnu) : refus 409, sauf ``force=1`` qui vide ces instants du codage.
     """
     user, match = _owned_match(match_id, request, db)
     if len(links) > 20_000:
@@ -245,10 +281,21 @@ def youtube_parts_save(match_id: int, request: Request, links: str = Form(""), d
     if errors:
         raise HTTPException(400, detail="Liens refusés : " + " ; ".join(errors))
     row = _youtube_row(db, match.id)
+    old_parts = youtube_parts.loads(row.parts_json or "[]") if row else []
+    if not old_parts and not match.video_path:
+        # Un seul lien jusqu'ici : la chronologie codée est celle de la vidéo du match (partie 1, décalage 0).
+        from services.video import youtube_video_id
+        single = youtube_video_id(getattr(match, "video_url", "") or "")
+        old_parts = [{"url": match.video_url, "video_id": single, "duration_s": None}] if single else []
+    new_parts = youtube_parts.keep_known_durations(parts, old_parts)
+    if not match.video_path and old_parts:
+        message = _remap_coded_instants(db, match, old_parts, new_parts, drop_lost=str(force) == "1")
+        if message:
+            raise HTTPException(409, detail=message)
     if not row:
         row = MatchYoutubeParts(match_id=match.id, owner_id=user.id)
         db.add(row)
-    row.parts_json = youtube_parts.dumps(youtube_parts.keep_known_durations(parts, youtube_parts.loads(row.parts_json or "[]")))
+    row.parts_json = youtube_parts.dumps(new_parts)
     row.updated_at = datetime.now(timezone.utc)
     if not match.video_path:
         match.video_url = parts[0]["url"]

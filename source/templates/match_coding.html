@@ -33,7 +33,8 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
    <p class="muted">Chronologie unique : video_s = durée des parties précédentes + instant dans la partie. La durée d'une partie est relevée par le lecteur YouTube quand elle est ouverte ; tant qu'une partie précédente n'a jamais été ouverte, l'instant vidéo n'est pas enregistré (rien n'est deviné).</p>{% endif %}
    {% if not video_src %}<details id="ytPartsForm"><summary>Match en plusieurs vidéos YouTube (une par période) ?</summary>
     <form method="post" action="/matches/{{ match.id }}/youtube/parts"><textarea name="links" rows="4" style="width:100%" placeholder="Un lien YouTube par ligne, dans l'ordre du match">{% for p in youtube_parts %}{{ p.url }}
-{% endfor %}</textarea><button type="submit">Enregistrer les liens</button></form></details>{% endif %}
+{% endfor %}</textarea><label class="muted"><input type="checkbox" name="force" value="1"> Retirer une vidéo déjà codée : vider les instants vidéo de ses événements (sinon refus)</label> <button type="submit">Enregistrer les liens</button></form>
+    <p class="muted">Liste modifiée après codage : chaque événement déjà codé reste sur la même action (même vidéo, même instant), recalé sur la nouvelle place de sa vidéo.</p></details>{% endif %}
    <div class="row">
     <button data-seek="-5">−5 s <kbd>←</kbd></button><button data-seek="5">+5 s <kbd>→</kbd></button>
     <button id="slow">Vitesse ×1</button>

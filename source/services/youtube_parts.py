@@ -88,6 +88,69 @@ def locate(parts: list[dict], global_s: float) -> tuple[int, float] | None:
     return None
 
 
+def remap(old_parts: list[dict], new_parts: list[dict], global_s: float) -> tuple[float, bool]:
+    """Instant de l'ancienne chronologie -> instant de la nouvelle, quand la liste des parties change.
+
+    L'action reste dans la MÊME vidéo au même instant local ; seul le décalage de sa partie change
+    (partie ajoutée avant, retirée, réordonnée). Renvoie (instant, ok) :
+    - instant non calé dans l'ancienne liste (décalage inconnu) : inchangé, ok (rien à recaler) ;
+    - vidéo toujours présente et décalage connu dans la nouvelle liste : nouvel instant, ok ;
+    - vidéo retirée ou nouveau décalage inconnu : inchangé, ``ok=False`` (l'appelant ne doit pas le
+      garder en silence : il pointerait sur une autre action).
+    """
+    found = locate(old_parts, global_s)
+    if found is None:
+        return global_s, True
+    index, local = found
+    video_id = old_parts[index].get("video_id")
+    known = offsets(new_parts)
+    for number, part in enumerate(new_parts or []):
+        if part.get("video_id") == video_id:
+            if number < len(known):
+                return round(known[number] + local, 3), True
+            return global_s, False
+    return global_s, False
+
+
+def remap_video_seconds(csv_text: str, old_parts: list[dict], new_parts: list[dict],
+                        drop_lost: bool = False) -> tuple[str, int, int]:
+    """Recale la colonne ``video_s`` d'un codage CSV sur la nouvelle liste de parties.
+
+    Renvoie (CSV, lignes recalées, lignes perdues). Ligne perdue (vidéo retirée / décalage inconnu) :
+    instant vidé si ``drop_lost`` (l'événement reste, sans instant vidéo), sinon inchangé.
+    """
+    import csv
+    import io
+    if not csv_text:
+        return csv_text, 0, 0
+    reader = csv.DictReader(io.StringIO(csv_text))
+    fields = reader.fieldnames or []
+    if "video_s" not in fields:
+        return csv_text, 0, 0
+    rows, moved, lost = list(reader), 0, 0
+    for row in rows:
+        raw = str(row.get("video_s") or "").strip().replace(",", ".")
+        try:
+            value = float(raw)
+        except ValueError:
+            continue
+        new_value, ok = remap(old_parts, new_parts, value)
+        if not ok:
+            lost += 1
+            if drop_lost:
+                row["video_s"] = ""
+        elif abs(new_value - value) > 1e-6:
+            row["video_s"] = f"{new_value:g}"
+            moved += 1
+    if not moved and not (lost and drop_lost):
+        return csv_text, 0, lost
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=fields, lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    return buf.getvalue(), moved, lost
+
+
 def part_window(parts: list[dict], start_s: float, end_s: float) -> tuple[str, float, float] | None:
     """Fenêtre [start_s, end_s] de la chronologie du match -> (lien de la partie, début local, fin locale).
 

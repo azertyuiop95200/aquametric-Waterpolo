@@ -449,6 +449,36 @@ def test_several_youtube_links_for_one_match(client):
     assert client.post("/api/matches/3/youtube/parts/2/duration", json={"duration_s": 600}).json()["offsets"] == [0.0, 1500.5, 2100.5]
 
 
+def test_youtube_parts_changed_after_coding_keep_instants_on_the_same_action(client):
+    """P1-122 : vidéo ajoutée avant une partie déjà codée → instants recalés ; vidéo codée retirée → refus 409."""
+    links = "https://youtu.be/AAAAAAAAAAA\nhttps://youtu.be/BBBBBBBBBBB\n"
+    client.post("/matches/3/youtube/parts", data={"links": links})
+    client.post("/api/matches/3/youtube/parts/1/duration", json={"duration_s": 600})
+    csv_text = "periode,chrono,equipe,joueur,type,issue,video_s\n1,7:00,A,4,tir,but,12\n3,4:00,A,9,tir,but,650\n"
+    r = client.post("/matches/3/codage/import", files=[("files", ("p.csv", csv_text.encode(), "text/csv"))],
+                    headers={"accept": "application/json"})
+    assert r.status_code == 200 and r.json()["evenements"] == 2
+    rev = client.get("/api/matches/3/codage").json()["revision"]
+    # Partie oubliée insérée entre A et B, durée inconnue : la place de B n'est plus calée → refus, rien changé.
+    middle = "https://youtu.be/AAAAAAAAAAA\nhttps://youtu.be/CCCCCCCCCCC\nhttps://youtu.be/BBBBBBBBBBB\n"
+    r = client.post("/matches/3/youtube/parts", data={"links": middle}, follow_redirects=False)
+    assert r.status_code == 409 and "Rien n'a été modifié" in r.json()["detail"]
+    assert {float(e["video_s"]) for e in client.get("/api/matches/3/codage").json()["events"]} == {12.0, 650.0}
+    # Réordonné (B puis A) avec durées connues : chaque action garde sa vidéo et son instant local.
+    client.post("/api/matches/3/youtube/parts/2/duration", json={"duration_s": 300})
+    swapped = "https://youtu.be/BBBBBBBBBBB\nhttps://youtu.be/AAAAAAAAAAA\n"
+    assert client.post("/matches/3/youtube/parts", data={"links": swapped}, follow_redirects=False).status_code == 303
+    got = client.get("/api/matches/3/codage").json()
+    assert sorted(float(e["video_s"]) for e in got["events"]) == [50.0, 312.0] and got["revision"] == rev + 1
+    # Vidéo codée retirée : refus, puis force=1 vide ses instants (l'événement reste).
+    assert client.post("/matches/3/youtube/parts", data={"links": "https://youtu.be/BBBBBBBBBBB\n"}).status_code == 409
+    r = client.post("/matches/3/youtube/parts", data={"links": "https://youtu.be/BBBBBBBBBBB\n", "force": "1"},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    rows = client.get("/api/matches/3/codage").json()["events"]
+    assert len(rows) == 2 and sum(e["video_s"] in ("", None) for e in rows) == 1
+
+
 def test_new_analysis_from_stats_files_only(client):
     """P0-8 : nouvelle analyse depuis un ou plusieurs fichiers de stats, sans vidéo."""
     files = [("files", ("p1.csv", P1_CSV.encode(), "text/csv")), ("files", ("p2.csv", P2_CSV.encode(), "text/csv"))]
