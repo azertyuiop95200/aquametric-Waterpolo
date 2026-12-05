@@ -489,6 +489,23 @@ def test_result_page_labels_aggregated_part_candidates():
     assert csv_text.splitlines()[0].endswith(",partie") and "930.0" in csv_text and csv_text.splitlines()[1].endswith(",2")
 
 
+def test_extra_youtube_links_may_carry_labels_like_the_form_example():
+    """P1-121 : « https://youtu.be/… (partie 2) » (exemple du formulaire) et « Q3 : … » acceptés ; lien non YouTube refusé."""
+    client = _client()
+    url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    data = {"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv", "video_url": url,
+            "extra_video_urls": "https://youtu.be/AAAAAAAAAAA (partie 2)\nQ3 : https://youtu.be/BBBBBBBBBBB,https://youtu.be/CCCCCCCCCCC"}
+    r = client.post("/analysis/url/create", data=data, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].endswith("&partie=1")
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    from match_stats_routes import _youtube_parts
+    with SessionLocal() as db:
+        assert [p["video_id"] for p in _youtube_parts(db, match_id)] == ["dQw4w9WgXcQ", "AAAAAAAAAAA", "BBBBBBBBBBB",
+                                                                         "CCCCCCCCCCC"]
+    data["extra_video_urls"] = "https://youtu.be/AAAAAAAAAAA (partie 2)\npartie 3 https://example.com/v.mp4"
+    assert client.post("/analysis/url/create", data=data, follow_redirects=False).status_code == 400
+
+
 def test_new_analysis_with_several_youtube_links_chains_part_captures():
     """P0-9 : plusieurs liens YouTube dès la création ; la capture d'une partie cale le début de la suivante."""
     client = _client()

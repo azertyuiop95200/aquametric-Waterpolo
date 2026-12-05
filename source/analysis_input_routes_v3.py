@@ -49,7 +49,10 @@ def _youtube_parts_from_form(url: str, extra: str) -> list[dict]:
     if len(extra) > 20_000:
         raise HTTPException(status_code=413, detail="Liste de liens trop longue.")
     from services.youtube_parts import parse_links
-    parts, errors = parse_links(url + "\n" + extra.replace(",", "\n").replace(" ", "\n"))
+    # Plusieurs liens par ligne déjà reconnus par parse_links : seules les virgules collées (« lien1,lien2 ») sont
+    # séparées. Avant, chaque espace coupait la ligne : « https://youtu.be/… (partie 2) » (exemple du formulaire) ou
+    # « Q2 : https://… » donnait des morceaux « (partie », « 2) », « Q2 » refusés -> 400 (P1-121).
+    parts, errors = parse_links(url + "\n" + extra.replace(",", " "))
     if errors:
         raise HTTPException(status_code=400, detail="Liens refusés : " + " ; ".join(errors))
     return parts if len(parts) > 1 else []

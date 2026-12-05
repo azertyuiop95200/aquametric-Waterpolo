@@ -720,6 +720,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   youtube-nocookie ne recevait aucun instant utilisable. `services/video.timestamped_video_url` remplace l'instant
   existant et convertit ces formes en lien `watch?v=…&t=Ns`. `tests/test_video_timestamp_links.py`. Aussi : `/video/at?t=inf`
   = 500 (OverflowError) → instant ramené au début (`test_video_at_with_infinite_instant_opens_the_start`).
+- [x] **P1-121** (passage 45) Nouvelle analyse en plusieurs liens YouTube : le champ « autres liens » était coupé à CHAQUE
+  espace avant `parse_links` → « https://youtu.be/… (partie 2) » (l'exemple même du formulaire) ou « Q2 : https://… »
+  donnaient des morceaux « (partie », « 2) », « Q2 » refusés → 400, match non créé. Seules les virgules sont désormais
+  séparées (plusieurs liens par ligne déjà reconnus) ; lien non YouTube toujours refusé.
+  `analysis_input_routes_v3._youtube_parts_from_form`, `test_extra_youtube_links_may_carry_labels_like_the_form_example`.
 
 ### P2 — exhaustivité
 
