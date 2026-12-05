@@ -528,6 +528,33 @@ def test_part_capture_recorded_after_list_change_follows_captured_video():
         assert (row.part, row.offset_s) == (1, 0.0)
 
 
+def test_part_capture_notes_full_video_duration_and_starts_at_its_own_link():
+    """P1-126 : la durée notée pour une partie est celle de la vidéo entière (pas la fin d'une portée manuelle) ;
+    la capture d'une partie démarre à l'instant de SON lien, pas à celui du lien de la partie 1."""
+    from match_stats_routes import _youtube_parts
+    client = _client()
+    url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=465s"
+    other = "https://youtu.be/AAAAAAAAAAA"
+    r = client.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                  "video_url": url}, follow_redirects=False)
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    client.post(f"/matches/{match_id}/youtube/parts", data={"links": url + "\n" + other + "\n"})
+    base = f"/matches/{match_id}/analysis/browser-capture"
+    # Portée manuelle sans durée entière (ancienne page) : rien n'est noté (la fin de portée n'est pas la durée).
+    client.post(base + "/session", data={"source_duration_seconds": "1200", "scope_mode": "manual",
+                                         "analysis_scope_end_second": "1200", "youtube_part": "1"})
+    with SessionLocal() as db:
+        assert _youtube_parts(db, match_id)[0]["duration_s"] is None
+    client.post(base + "/session", data={"source_duration_seconds": "1200", "scope_mode": "manual",
+                                         "analysis_scope_end_second": "1200", "youtube_part_duration": "2400",
+                                         "youtube_part": "1"})
+    with SessionLocal() as db:
+        assert _youtube_parts(db, match_id)[0]["duration_s"] == 2400
+    page = client.get(base + "?partie=2").text
+    assert 'id="sourceStart"' in page and 'value="0.0"' in page.split('id="sourceStart"', 1)[1].split(">", 1)[0]
+    assert "window.__ytPartDuration=d" in page and "youtube_part_duration" in page
+
+
 def test_result_page_labels_aggregated_part_candidates():
     """P2-18 (b2) : page résultat — candidats agrégés étiquetés par partie, lien « revoir » vers la bonne partie."""
     from match_stats_models import MatchCapturePart

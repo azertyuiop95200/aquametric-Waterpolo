@@ -439,7 +439,11 @@ def _patch_youtube_part(html: str, choice: dict) -> str:
                   lambda m: m.group(1) + _html_escape(choice["url"], quote=True) + m.group(2), html, count=1)
     needle = "const f=new FormData();f.append('source_start_second',String(sourceStart));"
     html = html.replace(needle, needle.replace("const f=new FormData();",
-                        f"const f=new FormData();f.append('youtube_part','{int(choice['part'])}');"), 1)
+                        f"const f=new FormData();f.append('youtube_part','{int(choice['part'])}');"
+                        "f.append('youtube_part_duration',String(window.__ytPartDuration||0));"), 1)
+    # P1-126 : durée ENTIÈRE de la vidéo lue par le lecteur (``d``), distincte de la plage analysée
+    # (``sourceDuration`` est bornée par une fin de portée manuelle) : c'est elle qui cale la partie suivante.
+    html = html.replace("if(d>sourceStart+30){", "if(d>0)window.__ytPartDuration=d;if(d>sourceStart+30){", 1)
     banner = (f'<div id="youtubePartCapture" role="status" style="margin:10px 0;padding:10px 14px;border-radius:10px;'
               f'border:1px solid #f59e0b">Capture de la partie {int(choice["part"])} — début à '
               f'{int(choice["offset_s"]) // 60}:{int(choice["offset_s"]) % 60:02d} dans la chronologie du match.</div>')
@@ -453,7 +457,21 @@ def turbo_browser_capture_page(match_id: int, request: Request, db: Session = De
     html = _patch_report_first_ui(bytes(response.body).decode("utf-8"), match_id)
     if choice:
         html = _patch_youtube_part(html, choice)
+        if not request.query_params.get("scope_start"):
+            html = _patch_part_start(html, choice["url"], match.video_url)
     return HTMLResponse(html, status_code=response.status_code)
+
+
+def _patch_part_start(html: str, part_url: str, match_url: str | None) -> str:
+    """P1-126 : début de lecture d'une partie = instant de SON lien (``&t=``), pas celui du lien de la partie 1
+    (``match.video_url``) que la page de base reprend — sinon la capture de la partie 2 sautait le début."""
+    from analysis_product_routes import _source_start_second
+    start, base = _source_start_second(part_url), _source_start_second(match_url)
+    if abs(start - base) < 1e-6:
+        return html
+    html = re.sub(r'(<input id="sourceStart"[^>]*?value=")[^"]*(")', lambda m: f"{m.group(1)}{start:.1f}{m.group(2)}",
+                  html, count=1)
+    return re.sub(r"requestedScopeStart=[0-9.]+", f"requestedScopeStart={start:.3f}", html, count=1)
 
 
 def _enrichment_running(sessions_root: Path, user, match) -> bool:
@@ -479,6 +497,7 @@ def turbo_create_session(
     scope_mode: str = Form("auto"),
     analysis_scope_start_second: float = Form(0.0),
     analysis_scope_end_second: float = Form(0.0),
+    youtube_part_duration: float = Form(0.0),
     youtube_part: int = Form(0),
     db: Session = Depends(get_db),
 ):
@@ -519,7 +538,13 @@ def turbo_create_session(
                   "youtube_part_prior_vision_id": prior(VisionAnalysis),
                   "youtube_part_prior_autonomous_id": prior(AutonomousAnalysis)})
     _write_state(root, state)
-    _note_part_duration(db, match, choice["part"], source_duration_seconds)
+    # P1-126 : seule la durée entière lue par le lecteur cale la partie suivante. ``source_duration_seconds``
+    # est la FIN de la plage analysée (bornée par une portée manuelle) : utilisée seulement par une ancienne
+    # page sans ce champ, et jamais si une portée manuelle a été demandée.
+    if youtube_part_duration and youtube_part_duration > 0:
+        _note_part_duration(db, match, choice["part"], youtube_part_duration)
+    elif str(scope_mode or "auto").lower() != "manual" and not (analysis_scope_end_second or 0) > 0:
+        _note_part_duration(db, match, choice["part"], source_duration_seconds)
     return JSONResponse({**payload, "youtube_part": choice["part"], "youtube_part_offset_s": choice["offset_s"]})
 
 

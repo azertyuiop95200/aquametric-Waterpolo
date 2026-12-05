@@ -747,6 +747,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   réécrit plus partie/décalage d'une ligne existante, et une ligne créée après un changement de liste suit la vidéo
   capturée (`youtube_part_url` de l'état). `test_youtube_parts_remap`, `test_part_capture_recorded_after_list_change_…`,
   `test_part_captures_follow_their_video_when_youtube_list_changes`.
+- [x] **P1-126** (passage 47) Capture d'une partie YouTube : (1) la durée notée pour caler la partie suivante était
+  `source_duration_seconds`, c.-à-d. la FIN de la plage analysée (bornée par une portée manuelle `scope_end`) → partie
+  suivante décalée. La page envoie maintenant `youtube_part_duration` (durée entière lue par le lecteur) ; une ancienne page
+  sans ce champ ne note rien si une portée manuelle est demandée. (2) La capture de la partie n démarrait à l'instant `&t=`
+  du lien de la PARTIE 1 (`match.video_url`) : début lu dans le lien de la partie (`_patch_part_start`).
+  `capture_turbo_routes_v16`, `test_part_capture_notes_full_video_duration_and_starts_at_its_own_link`.
 
 ### P2 — exhaustivité
 
