@@ -1890,3 +1890,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1 ; audit de la page
   résultat (`analysis_result_clean_v2`) avec un codage partiel (périodes manquantes) pour la même cohérence.
+
+### 2026-12-05 ~13:40–14:10 UTC (passage 50)
+- Faits (audit de la page résultat avec un codage partiel, puis décision sur le point ouvert P1-43) : P1-137 (bandeau de
+  tête « score codé » signalé partiel quand des périodes réglementaires ne sont pas codées), P1-138 (entrée en double : temps
+  de jeu continu depuis la 1re entrée, cohérent avec le +/- ; toujours signalé « à vérifier »).
+- Tests : 328 tests purs analytics OK localement (dont `test_analytics_double_entry.py`) ; CI v12-ci verte sur
+  `agent/p1-137` (a89c412) et `agent/p1-138` (cc71f63) avant avance rapide de main.
+- Lacunes / remarques : le reste de la page résultat avec codage partiel est cohérent (avertissement `#missingPeriods`,
+  contrôle de score P1-60, rapport portable). Compteur interne `entrees` compte aussi les entrées en double (non affiché).
+  Ordre but / remplacement au même chrono = ordre du fichier (ambigu, non tranché).
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
