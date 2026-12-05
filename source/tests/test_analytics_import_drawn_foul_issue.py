@@ -182,3 +182,17 @@ def test_drawn_and_committed_codings_of_the_same_foul_count_once_p1_141():
     _, parsed, _, _ = merge_csv_files([("m.csv", "periode,chrono,equipe,joueur,type,issue,joueur2\n"
                                                  "1,6:10,A,7,Exclusion,Drawn,\n1,6:10,B,4,Exclusion,,8\n")])
     assert len(parsed) == 2
+
+
+def test_saved_coding_with_an_action_coded_on_both_sides_is_flagged_p1_142():
+    text = ("periode,chrono,equipe,joueur,type,issue,joueur2,gardienne\n"
+            "1,6:10,B,,exclusion,,7,\n1,6:10,B,4,exclusion,,,\n"
+            "2,5:00,A,,tir,arret,,1\n2,5:00,A,9,tir,arret,,\n3,4:00,A,8,tir,but,,\n")
+    events, errors = load_events(text)
+    assert not errors
+    msgs = [m for m in checks(events) if 'deux fois' in m]
+    assert len(msgs) == 1 and msgs[0].startswith('2 action(s)'), msgs
+    # Après fusion à l'import (P1-140 / P1-141) : plus rien à signaler.
+    _, parsed, _, _ = merge_csv_files([("m.csv", "periode,chrono,equipe,joueur,type,issue\n1,6:10,A,7,Exclusion,Drawn\n"
+                                                 "1,6:10,B,4,Exclusion,\n2,5:00,B,1,Save,\n2,5:00,A,9,Tir,Arrêt\n")])
+    assert len(parsed) == 2 and not [m for m in checks(parsed) if 'deux fois' in m]

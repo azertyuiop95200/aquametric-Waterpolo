@@ -825,7 +825,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   silence dans un seul fichier). `app_bridge._merge_drawn_fouls` : une seule faute commise candidate (même type, même équipe
   fautive, même instant, sans provocatrice ou la même) = une faute (fautive + provocatrice) ; plusieurs candidates (double
   exclusion) ou autre provocatrice = rien fusionné. `test_drawn_and_committed_codings_of_the_same_foul_count_once_p1_141`.
-  Piste : contrôle de cohérence (`consistency.py`) pour repérer ce motif dans les codages déjà enregistrés.
+  Codages déjà enregistrés : voir P1-142.
+- [x] **P1-142** (passage 57) Contrôle de cohérence 0c (`consistency.checks`) : action peut-être codée deux fois, une fois de
+  chaque côté (faute sans fautive + même faute avec fautive ; tir arrêté sans tireuse avec gardienne + tir arrêté avec
+  tireuse sans gardienne ; même équipe, même instant, une seule candidate) dans un codage enregistré avant P1-140/P1-141 →
+  « à vérifier », jamais fusionné. `test_saved_coding_with_an_action_coded_on_both_sides_is_flagged_p1_142`.
 
 ### P2 — exhaustivité
 

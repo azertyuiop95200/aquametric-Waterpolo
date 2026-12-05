@@ -86,6 +86,27 @@ def checks(events, pool=None, names=None, shootout=None):
         issues.append(f"{len(odd)} faute(s) codée(s) commise(s) avec l'issue « obtenue » (ex. {_clock(odd[0])}, "
                       f"{names.get(odd[0]['equipe'], odd[0]['equipe'])}, {odd[0]['type']} « {odd[0]['issue']} ») : comptée(s) "
                       f"pour l'équipe de la ligne — si la faute a été obtenue, la recoder sur l'équipe fautive.")
+    # 0c (P1-142). Même action codée deux fois, une fois de chaque côté (codages enregistrés avant P1-140 / P1-141) :
+    #     faute sans fautive avec provocatrice + même faute avec fautive sans provocatrice ; tir arrêté sans tireuse avec
+    #     gardienne + tir arrêté avec tireuse sans gardienne, même équipe, même instant -> compté deux fois ? Jamais fusionné ici.
+    twice = []
+    for e in events:
+        if e['type'] in ('exclusion', 'penalty_concede', 'faute') and not e['joueur'] and e.get('joueur2'):
+            pair = [x for x in events if x is not e and x['type'] == e['type'] and x['equipe'] == e['equipe']
+                    and x['t'] == e['t'] and x['joueur'] and x.get('joueur2') in ('', e['joueur2'])]
+        elif e['type'] == 'tir' and e.get('issue') == 'arret' and not e['joueur'] and e.get('gardienne'):
+            pair = [x for x in events if x is not e and x['type'] == 'tir' and x.get('issue') == 'arret'
+                    and x['equipe'] == e['equipe'] and x['t'] == e['t'] and x['joueur']
+                    and x.get('gardienne') in ('', e['gardienne'])]
+        else:
+            continue
+        if len(pair) == 1:
+            twice.append(e)
+    if twice:
+        e = twice[0]
+        issues.append(f"{len(twice)} action(s) peut-être codée(s) deux fois, une fois de chaque côté (ex. {_clock(e)}, "
+                      f"{names.get(e['equipe'], e['equipe'])}, {e['type']} : une ligne sans {'tireuse' if e['type'] == 'tir' else 'fautive'} "
+                      f"et une ligne au même instant avec) — comptée(s) deux fois : garder une seule ligne complète.")
     # 1. Actions d'une joueuse après sa 3e faute personnelle (exclue pour le reste du match).
     for (team, player), rec in sorted(personal_fouls(events).items()):
         third = rec['definitive']
