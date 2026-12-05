@@ -725,6 +725,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   donnaient des morceaux « (partie », « 2) », « Q2 » refusés → 400, match non créé. Seules les virgules sont désormais
   séparées (plusieurs liens par ligne déjà reconnus) ; lien non YouTube toujours refusé.
   `analysis_input_routes_v3._youtube_parts_from_form`, `test_extra_youtube_links_may_carry_labels_like_the_form_example`.
+- [x] **P1-122** (passage 46) Liste des parties YouTube modifiée APRÈS codage (partie oubliée ajoutée avant, retirée,
+  réordonnée ; ou premier lien unique complété) : les `video_s` du codage restaient sur l'ancienne chronologie → chaque
+  « revoir à t » ouvrait une autre action, sans avertissement. `youtube_parts.remap` / `remap_video_seconds` : l'action reste
+  dans la même vidéo au même instant local, recalée sur le décalage de sa vidéo dans la nouvelle liste ; vidéo retirée ou
+  nouveau décalage inconnu (durée d'une vidéo précédente jamais relevée) = refus 409 sans rien modifier, sauf `force=1`
+  (case à cocher) qui vide ces instants (événement gardé). Révision du codage incrémentée (onglet resté ouvert ne réécrit
+  pas les anciens instants). `match_stats_routes._remap_coded_instants`, `tests/test_youtube_parts_remap.py`,
+  `test_youtube_parts_changed_after_coding_keep_instants_on_the_same_action`.
+- [x] **P1-123** (passage 46) Même recalage pour les événements manuels (`Event.second` > 0 ; force → 0 = non placé) et le
+  décalage saisi d'une analyse Tracking 3D rattachée (force → décalage retiré, plutôt qu'un faux alignement).
+  `test_youtube_parts_reordered_after_coding_move_events_and_tracking_offset`.
+- [x] **P1-124** (passage 46) Page de codage : un brouillon local non enregistré (localStorage) fait sur une AUTRE liste de
+  parties YouTube n'est plus proposé à la restauration (il aurait réécrit les instants recalés). `PARTS_SIG` dans
+  `templates/match_coding.html`, assertion dans `test_several_youtube_links_for_one_match`.
 
 ### P2 — exhaustivité
 
@@ -1743,3 +1757,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, vérifier le point
   « parties YouTube modifiées après codage », P3-1.
+
+### 2026-12-05 ~09:40–10:10 UTC (passage 46)
+- Faits (point ouvert du passage 45 « parties YouTube modifiées après codage », confirmé) : P1-122 (codage recalé sur la
+  nouvelle liste, vidéo codée retirée refusée sauf force), P1-123 (événements manuels + décalage Tracking 3D rattaché),
+  P1-124 (brouillon local d'une autre liste non restauré).
+- Tests : tests purs locaux OK (310 analytics + `test_youtube_parts_remap`) ; CI v12-ci verte sur chaque branche
+  (`agent/p1-122`, `agent/p1-123`, `agent/p1-124`) avant avance rapide de main.
+- Lacunes / remarques : les `MediaArtifact` d'une capture navigateur d'un match multi-liens ne sont pas recalés (instants
+  supposés locaux à leur capture, recalés à l'affichage par `aggregate_captures` — à vérifier sur un vrai match). Ajouter une
+  vidéo AVANT une vidéo codée exige d'abord de relever sa durée : l'ordre conseillé (ajout en fin puis réordonnancement après
+  ouverture des deux) est dit dans le message 409.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, vérification des
+  `MediaArtifact` de captures multi-liens, P3-1.
