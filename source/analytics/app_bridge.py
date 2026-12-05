@@ -326,6 +326,8 @@ ISSUE_SYNONYMS = {
     # ou hors cadre ?) et « cadré » (arrêté ou but ?) restent refusés : ambigus.
     'dehors': 'hors_cadre', 'a_cote': 'hors_cadre', 'sur_le_poteau': 'poteau', 'barre': 'poteau',
     'sur_la_barre': 'poteau',
+    'hit_post': 'poteau', 'hit_the_post': 'poteau', 'hit_bar': 'poteau', 'hit_crossbar': 'poteau', 'goal_post': 'poteau',
+    'post_hit': 'poteau',
 }
 SITUATION_SYNONYMS = {
     'jeu_place_6c6': 'jeu_place', 'egalite': 'jeu_place', 'even': 'jeu_place', '6c6': 'jeu_place', '6v6': 'jeu_place',
@@ -343,7 +345,8 @@ SITUATION_SYNONYMS = {
     'tab': SHOOTOUT, 'shootout': SHOOTOUT, 'penalty_shootout': SHOOTOUT, 'seance_de_tirs_au_but': SHOOTOUT,
 }
 PENALTY_SHOT_TYPES = {'penalty', 'penalties', 'penalty_shot', 'penalty_shots', 'tir_penalty', 'tir_de_penalty',
-                      'penalty_5m', '5m', '5_m', 'penalty_throw', 'tir_5m'}
+                      'penalty_5m', '5m', '5_m', 'penalty_throw', 'tir_5m', '5m_penalty', '5_m_penalty', 'penalty_5_m',
+                      '5_metre_penalty', '5_meter_penalty', 'penalty_de_5_m', 'penalty_5_metres'}
 # Période libellée « TAB » / « shootout » : séance de tirs au but (numéro interne 9, jamais affiché
 # comme période de jeu, la situation tirs_au_but l'exclut du score du match).
 SHOOTOUT_PERIODS = {'tab', 'shootout', 'so', 'tirs_au_but', 'pso', 'penalty_shootout'}
@@ -472,7 +475,8 @@ def _apply_part_offset(row, part_offsets):
 HEADER_SYNONYMS = {
     'period': 'periode', 'quarter': 'periode', 'quart_temps': 'periode', 'qt': 'periode',
     'clock': 'chrono', 'game_clock': 'chrono', 'time_remaining': 'chrono', 'temps_restant': 'chrono',
-    'team': 'equipe', 'player': 'joueur', 'joueuse': 'joueur', 'cap': 'joueur', 'bonnet': 'joueur',
+    'team': 'equipe', 'player': 'joueur', **{h: 'joueur' for h in ('#', 'no', 'num', 'numero', 'cap_number', 'cap_no',
+                                                                   'cap_#', 'numero_de_bonnet', 'n_bonnet', 'n_de_bonnet')}, 'joueuse': 'joueur', 'cap': 'joueur', 'bonnet': 'joueur',
     'action': 'type', 'event': 'type', 'event_type': 'type', 'type_action': 'type',
     'result': 'issue', 'outcome': 'issue', 'resultat': 'issue',
     'game_situation': 'situation',
@@ -482,10 +486,19 @@ HEADER_SYNONYMS = {
     # Temps ÉCOULÉ dans la période (P2-52) : converti en chrono restant avec la durée de période du match.
     'elapsed': '_ecoule', 'time_elapsed': '_ecoule', 'elapsed_time': '_ecoule', 'temps_ecoule': '_ecoule',
     'ecoule': '_ecoule', 'chrono_ecoule': '_ecoule',
+    # P2-96 : en-têtes d'exports courants. Avant, une colonne « Phase » (6v5, Even…) était ignorée SANS le dire : tous
+    # les tirs comptaient en jeu placé ; « Q » et « # » faisaient rejeter le fichier entier.
+    'phase': 'situation', 'phase_de_jeu': 'situation', 'situation_de_jeu': 'situation', 'game_phase': 'situation',
+    'man_situation': 'situation', 'strength': 'situation', 'game_state': 'situation', 'numerical_situation': 'situation',
+    'situation_numerique': 'situation',
+    'q': 'periode', 'per': 'periode', 'prd': 'periode', 'qtr': 'periode', 'quart': 'periode',
+    'goalie': 'gardienne', 'keeper': 'gardienne', 'goalkeeper': 'gardienne', 'gardien': 'gardienne',
+    'gardienne_adverse': 'gardienne', 'opposing_goalie': 'gardienne',
 }
 
 
-_CAP_HEADERS = ('cap', 'bonnet')
+_CAP_HEADERS = ('cap', 'bonnet', '#', 'no', 'num', 'numero', 'cap_number', 'cap_no', 'cap_#', 'numero_de_bonnet',
+                'n_bonnet', 'n_de_bonnet')
 
 
 def _header_map(fieldnames):
