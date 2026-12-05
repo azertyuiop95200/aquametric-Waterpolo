@@ -87,6 +87,18 @@ if (-not (Get-Command tesseract -ErrorAction SilentlyContinue) -and -not (Test-P
   }
 }
 
+Step "Fenêtre AquaMetric (application dans sa propre fenêtre)"
+$hasWindow = $false
+try {
+  & $vpy -m pip install "pywebview>=5.3,<7" --disable-pip-version-check -q
+  if ($LASTEXITCODE -eq 0) {
+    & $vpy -c "import webview" 2>$null
+    $hasWindow = ($LASTEXITCODE -eq 0)
+  }
+} catch { $hasWindow = $false }
+if ($hasWindow) { Write-Host "AquaMetric s'ouvrira dans sa propre fenêtre." }
+else { Write-Host "Fenêtre native indisponible : AquaMetric s'ouvrira dans une fenêtre Edge sans onglets." -ForegroundColor Yellow }
+
 Step "Vérification"
 Push-Location $AppDir
 & $vpy -c "import fastapi, sqlalchemy, cv2, numpy, uvicorn; print('Dépendances OK')"
@@ -100,14 +112,19 @@ if (-not $NoShortcut) {
   $targets = @([Environment]::GetFolderPath("Desktop"), (Join-Path ([Environment]::GetFolderPath("StartMenu")) "Programs"))
   foreach ($dir in $targets) {
     $lnk = $shell.CreateShortcut((Join-Path $dir "AquaMetric.lnk"))
-    $lnk.TargetPath = $vpy
+    # Avec la fenêtre native, pythonw.exe évite la fenêtre noire : fermer AquaMetric arrête tout.
+    $launcher = $vpy
+    if ($hasWindow -and (Test-Path (Join-Path $Venv "Scripts\pythonw.exe"))) { $launcher = Join-Path $Venv "Scripts\pythonw.exe" }
+    $lnk.TargetPath = $launcher
     $lnk.Arguments = '"' + (Join-Path $AppDir "aquametric_local.py") + '"'
     $lnk.WorkingDirectory = $AppDir
+    $icon = Join-Path $AppDir "static\icons\aquametric.ico"
+    if (Test-Path $icon) { $lnk.IconLocation = $icon }
     $lnk.Description = "AquaMetric — analyse de water-polo en local"
     $lnk.Save()
   }
 }
 
 Write-Host "`nAquaMetric est installé. Double-cliquez sur « AquaMetric » (Bureau ou menu Démarrer) :" -ForegroundColor Green
-Write-Host "le navigateur s'ouvre sur l'application ; fermer la fenêtre noire arrête AquaMetric."
+Write-Host "AquaMetric s'ouvre dans sa propre fenêtre ; la fermer arrête AquaMetric."
 Write-Host "Données : $Root"

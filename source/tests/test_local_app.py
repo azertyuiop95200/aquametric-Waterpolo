@@ -69,3 +69,73 @@ def test_network_and_colour_detections_are_merged_without_duplicates():
            Detection("A", 500, 200, 6, 1.0, X)]      # bonnet raté par la couleur : ajouté
     merged = merge_detections(colour, net)
     assert len(merged) == 4 and sum(d.cls == "A" for d in merged) == 2
+
+
+def test_app_window_uses_edge_or_chrome_with_a_dedicated_profile(tmp_path):
+    env = {"PROGRAMFILES(X86)": r"C:\Program Files (x86)", "PROGRAMFILES": r"C:\Program Files"}
+    edge = str(Path(r"C:\Program Files (x86)") / "Microsoft" / "Edge" / "Application" / "msedge.exe")
+    cmd = local.app_browser_command("http://127.0.0.1:8765", tmp_path / "nav", "win32", env, exists=lambda p: p == edge)
+    assert cmd[0] == edge and "--app=http://127.0.0.1:8765" in cmd
+    assert f"--user-data-dir={tmp_path / 'nav'}" in cmd           # processus à part : fermer = arrêter
+    mac = local.app_browser_command("http://x", tmp_path, "darwin", {},
+                                    exists=lambda p: p.startswith("/Applications/Google Chrome.app"))
+    assert mac[0].endswith("Google Chrome") and "--app=http://x" in mac
+    linux = local.app_browser_command("http://x", tmp_path, "linux", {}, exists=lambda p: True,
+                                      which=lambda n: "/usr/bin/chromium" if n == "chromium" else None)
+    assert linux[0] == "/usr/bin/chromium"
+    assert local.app_browser_command("http://x", tmp_path, "win32", env, exists=lambda p: False) is None
+
+
+def test_launcher_without_console_writes_a_log(tmp_path, monkeypatch):
+    monkeypatch.setattr(local.sys, "stdout", None)
+    monkeypatch.setattr(local.sys, "stderr", None)
+    local._log_to_file_without_console(tmp_path)
+    print("message sans console")
+    local.sys.stdout.flush()
+    assert "message sans console" in (tmp_path / "aquametric.log").read_text(encoding="utf-8")
+
+
+def test_wait_until_listening_stops_when_server_died():
+    import socket
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    assert local.wait_until_listening(port, timeout=5, alive=lambda: False) is False
+
+
+def test_package_ships_window_icons(tmp_path):
+    target = build_package.build(tmp_path)
+    with zipfile.ZipFile(target) as zf:
+        names = zf.namelist()
+    for icon in ("aquametric.ico", "icon-1024.png", "icon-512.png", "icon-maskable-512.png"):
+        assert f"AquaMetric-Local/app/static/icons/{icon}" in names, icon
+
+
+def test_native_window_keeps_login_and_allows_downloads(tmp_path, monkeypatch):
+    import sys
+    import types
+    calls = {}
+    fake = types.ModuleType("webview")
+    fake.settings = {}
+
+    class Window:
+        def get_current_url(self):
+            return "http://127.0.0.1:8765/matches"
+
+    def create_window(title, url, **kw):
+        calls["window"] = (title, url, kw)
+        return Window()
+
+    fake.create_window = create_window
+    fake.start = lambda **kw: calls.setdefault("start", kw)
+    monkeypatch.setitem(sys.modules, "webview", fake)
+    monkeypatch.delitem(sys.modules, "webview.menu", raising=False)
+    assert local.open_native_window("http://127.0.0.1:8765", tmp_path) is True
+    assert calls["window"][0] == "AquaMetric" and calls["window"][1] == "http://127.0.0.1:8765"
+    assert calls["start"]["private_mode"] is False and calls["start"]["storage_path"] == str(tmp_path / "fenetre")
+    assert fake.settings["ALLOW_DOWNLOADS"] is True
+
+    def broken(**kw):
+        raise RuntimeError("WebView2 absent")
+    fake.start = broken
+    assert local.open_native_window("http://127.0.0.1:8765", tmp_path) is False
