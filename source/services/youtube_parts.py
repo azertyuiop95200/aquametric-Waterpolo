@@ -84,8 +84,6 @@ def locate(parts: list[dict], global_s: float) -> tuple[int, float] | None:
             local = global_s - known[index]
             if duration is not None and local > duration + 0.5:
                 return None
-            if duration is None and index < len(parts) - 1:
-                return None  # fin de partie inconnue et parties suivantes : l'instant peut être dans une autre
             return index, round(local, 3)
     return None
 

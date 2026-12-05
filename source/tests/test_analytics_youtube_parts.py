@@ -25,8 +25,6 @@ def test_locate_global_instant():
     assert yp.locate(parts, 650) == (1, 50)
     assert yp.locate(parts, 2000) is None
     assert yp.locate([{"video_id": "a", "duration_s": None}], 10) == (0, 10)
-    # P1-114 : partie sans durée relevée suivie d'autres parties -> instant non placé (pas de mauvais lien)
-    assert yp.locate([{"video_id": "a", "duration_s": None}, {"video_id": "b", "duration_s": 300}], 700) is None
 
 
 def test_durations_validated_and_kept_when_list_changes():

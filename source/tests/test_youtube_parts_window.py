@@ -24,13 +24,15 @@ def test_window_is_capped_at_the_part_duration():
     assert "AAAAAAAAAAA" in url and start == pytest.approx(595.0) and end == pytest.approx(600.0)
 
 
-def test_unknown_offset_gives_no_link():
-    # partie 2 sans durée relevée : la partie 3 a un décalage inconnu -> aucun lien au-delà de 600 s
-    assert part_window(PARTS[:1] + [dict(PARTS[1], duration_s=None)] + PARTS[2:], 1300.0, 1310.0) is None
+def test_unknown_duration_keeps_the_located_part_like_video_at():
+    # Même règle que /video/at (P2-17) : partie sans durée relevée = instant pris dans cette partie,
+    # aucune partie suivante devinée ; la fenêtre n'est alors pas bornée.
+    url, start, end = part_window(PARTS[:1] + [dict(PARTS[1], duration_s=None)] + PARTS[2:], 1300.0, 1310.0)
+    assert "BBBBBBBBBBB" in url and start == pytest.approx(700.0) and end == pytest.approx(710.0)
     # dernière partie sans durée : calée (décalage 1200 s connu)
     assert part_window(PARTS, 1300.0, 1310.0)[1] == pytest.approx(100.0)
-    no_duration = [dict(PARTS[0], duration_s=None), PARTS[1]]
-    assert part_window(no_duration, 700.0, 710.0) is None
+    # au-delà de la fin d'une partie dont la durée est connue (et partie suivante non calée) : aucun lien
+    assert part_window([PARTS[0]], 700.0, 710.0) is None
 
 
 def test_part_without_http_url_falls_back_to_watch_url():
@@ -48,7 +50,7 @@ def test_sequence_links_use_the_right_part():
     assert "BBBBBBBBBBB" in link and "t=100s" in link
     assert "BBBBBBBBBBB" in embed and "start=100" in embed and "end=110" in embed
     # instant hors des parties calées : aucun lien plutôt qu'un mauvais moment
-    assert _remote_links(match, [dict(PARTS[0], duration_s=None), PARTS[1]], 700.0, 710.0) == ("", "")
+    assert _remote_links(match, PARTS[:2], 5000.0, 5010.0) == ("", "")
     # lien unique : comportement inchangé
     single, _ = _remote_links(match, [], 700.0, 710.0)
     assert "AAAAAAAAAAA" in single and "t=700s" in single
@@ -59,6 +61,6 @@ def test_moment_url_is_part_aware_and_safe_without_session():
 
     match = SimpleNamespace(id=1, video_url=PARTS[0]["url"], video_path="")
     assert "BBBBBBBBBBB" in moment_url(match, 705.0, PARTS) and "t=105s" in moment_url(match, 705.0, PARTS)
-    assert moment_url(match, 705.0, [dict(PARTS[0], duration_s=None), PARTS[1]]) == ""
+    assert moment_url(match, 5000.0, PARTS[:2]) == ""
     # objet sans session SQLAlchemy : parties inconnues -> lien unique comme avant
     assert moment_url(match, 30.0).endswith("t=30s")

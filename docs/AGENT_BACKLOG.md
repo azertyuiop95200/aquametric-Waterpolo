@@ -353,9 +353,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (`materialize_deep_sequence_pack`, `analysis_product` preuves exactes, `tactical_media_routes`, `extensions`,
   `team_scoring_patterns`, `main` preuves) ouvraient la PARTIE 1 à l'instant GLOBAL (ex. 11:40 de la partie 1 au lieu de
   1:40 de la partie 2). Nouveau `services/video_moment.py` (`moment_url`, `remote_links`, parties lues via la session de
-  l'objet match) + `youtube_parts.part_window` (fin bornée à la durée de la partie). `youtube_parts.locate` : partie sans
-  durée relevée suivie d'autres parties = instant non placé (avant : partie 1 à n'importe quel instant). Instant non placé =
-  aucun lien plutôt qu'un mauvais. `tests/test_youtube_parts_window.py`, 1 cas ajouté à `test_analytics_youtube_parts.py` ;
+  l'objet match) + `youtube_parts.part_window` (fin bornée à la durée de la partie), même règle que `/video/at` (P2-17 :
+  partie sans durée relevée = instant pris dans cette partie, rien de deviné après ; resserrer `locate` casse
+  `test_video_links_open_the_right_youtube_part`, décision P2-17 conservée). Instant hors des parties calées = aucun lien
+  plutôt qu'un mauvais. `tests/test_youtube_parts_window.py` ;
   test d'inspection `test_tactical_study_pack_v125` : nom de fonction `timestamped_video_url` → `moment_url(match` (même
   exigence : branche distante = signet, jamais de fichier).
 
