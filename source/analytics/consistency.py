@@ -271,6 +271,15 @@ def checks(events, pool=None, names=None, shootout=None):
             issues.append(f"{names[team]} : {len(same)} tir(s)/passe(s) où la passeuse est la même joueuse que la tireuse "
                           f"ou la receveuse (1re : {_clock(same[0])}, #{same[0]['joueur']}) — passe décisive comptée à tort, "
                           f"numéro à vérifier.")
+    # 4g bis (P1-130). But sur penalty codé avec une passeuse : jamais compté comme passe décisive (aucune passe
+    # décisive sur penalty) ; souvent la joueuse qui a provoqué le penalty, à coder sur la faute adverse.
+    for team in ('A', 'B'):
+        pen = [e for e in events if e['equipe'] == team and e['type'] == 'tir' and e['issue'] == 'but'
+               and e['situation'] == 'penalty' and e['joueur2']]
+        if pen:
+            issues.append(f"{names[team]} : {len(pen)} but(s) sur penalty codé(s) avec une passeuse (1er : {_clock(pen[0])}, "
+                          f"#{pen[0]['joueur2']}) — non compté(s) comme passe décisive ; la joueuse qui a provoqué le "
+                          f"penalty se code en joueur2 de la faute « penalty_concede » adverse.")
     # 4h. Entrées / sorties : plus de 7 joueuses en jeu (6 + gardienne) ou sortie sans entrée -> temps de jeu et +/- faux.
     for team in ('A', 'B'):
         on, crowded, orphan, again = set(), None, [], []

@@ -769,6 +769,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   plus d'héritage si le tir vient > 35 s après le début de la dernière possession codée ou si un tir adverse a été codé entre
   les deux (avant : tir une minute après une possession 6c5, tir adverse entre-temps = « but en supériorité »).
   `events.INHERIT_MAX_S`, `test_shot_far_from_its_possession_does_not_inherit_situation`.
+- [x] **P1-130** (passage 49) But sur penalty codé avec une passeuse (joueur2 du tir, souvent la provocatrice) : compté
+  comme passe décisive (équipe, joueuse, liste des buts, comparaison avec la feuille de totaux) alors qu'un penalty n'a
+  jamais de passe décisive. Plus compté nulle part (`events.compute`, `box_score.compare_with_coding`), contrôle de
+  cohérence qui le signale (coder la provocatrice sur la faute adverse), la saisie `/codage` ne demande plus la passeuse
+  sur un but de penalty. `tests/test_analytics_penalty_assist.py`.
 
 ### P2 — exhaustivité
 

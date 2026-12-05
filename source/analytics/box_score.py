@@ -235,7 +235,7 @@ def compare_with_coding(rows, events, names=None):
         if e['type'] == 'tir':
             if e.get('joueur'):
                 attributed['tirs'].add(T)
-            if e['issue'] == 'but' and e.get('joueur2'):
+            if e['issue'] == 'but' and e.get('joueur2') and e.get('situation') != 'penalty':  # P1-130
                 slot(T, e['joueur2'])['passes_dec'] += 1
                 attributed['passes_dec'].add(T)
             if e.get('gardienne') and e['issue'] in ('but', 'arret'):

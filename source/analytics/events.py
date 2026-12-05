@@ -359,7 +359,8 @@ def compute(events, pool=None, team_names=None):
             inf_occasions=md_opps, inf_buts_encaisses=md_conc, inf_pct_defendu=pct(md_opps - md_conc, md_opps),
             contre_attaques=ca_n, contre_attaques_buts=ca_goals,
             arrets=saves, pct_arrets=pct(saves, len(opp_on_target)),
-            passes_decisives=sum(1 for e in tg if e['joueur2']),
+            # P1-130 : un but sur penalty n'a jamais de passe décisive (règle des feuilles World Aquatics / LEN).
+            passes_decisives=sum(1 for e in tg if e['joueur2'] and e['situation'] != 'penalty'),
         )
 
     for T in ('A', 'B'):
@@ -396,7 +397,8 @@ def compute(events, pool=None, team_names=None):
         if e['joueur2']:
             k2 = (e['equipe'] if e['type'] == 'tir' else other(e['equipe']), e['joueur2'])
             if e['type'] == 'tir' and e['issue'] == 'but':
-                P[k2]['passes_dec'] += 1
+                if e['situation'] != 'penalty':
+                    P[k2]['passes_dec'] += 1
             elif e['type'] in ('exclusion', 'penalty_concede'):
                 P[k2]['excl_provoquees'] += 1
             elif e['type'] == 'passe' and e['issue'] == 'reussie':
@@ -432,7 +434,7 @@ def compute(events, pool=None, team_names=None):
     for g in goals:
         sc[g['equipe']] += 1
         S['timeline'].append(dict(t=g['t'], periode=g['periode'], chrono=g['chrono'], equipe=g['equipe'], joueur=g['joueur'],
-                                  passeuse=g['joueur2'], video_s=g['video_s'], A=sc['A'], B=sc['B'], situation=g['situation']))
+                                  passeuse=g['joueur2'] if g['situation'] != 'penalty' else '', video_s=g['video_s'], A=sc['A'], B=sc['B'], situation=g['situation']))
     best = {'A': 0, 'B': 0}; run, cur = 0, None
     for g in goals:
         run = run + 1 if g['equipe'] == cur else 1; cur = g['equipe']
@@ -493,13 +495,14 @@ def compute(events, pool=None, team_names=None):
                               or any(e['type'] == 'possession' and e['issue'] == 'penalty_obtenu' for e in events))
     # Passes décisives mesurées seulement si au moins un but porte sa passeuse (colonne joueur2) ou si des passes sont
     # codées : un codage sans passeuse affichait « 0 passe décisive » pour toutes les joueuses (P1-83).
-    S['passes_dec_mesurees'] = (any(e['issue'] == 'but' and e['joueur2'] for e in shots)
+    S['passes_dec_mesurees'] = (any(e['issue'] == 'but' and e['joueur2'] and e['situation'] != 'penalty' for e in shots)
                                 or any(e['type'] == 'passe' for e in events))
     # P1-105 : même règle par équipe — une équipe dont aucun but (hors penalty) ne porte la passeuse et qui n'a aucune
     # passe codée a des passes décisives inconnues (codage des passeuses pour l'autre équipe seulement), pas « 0 ».
     S['passes_dec_inconnues'] = [T for T in ('A', 'B')
                                  if any(e['equipe'] == T and e['situation'] != 'penalty' for e in goals)
-                                 and not any(e['equipe'] == T and e['joueur2'] for e in goals)
+                                 and not any(e['equipe'] == T and e['joueur2'] and e['situation'] != 'penalty'
+                                             for e in goals)
                                  and not any(e['type'] == 'passe' and e['equipe'] == T for e in events)]
     S['contre_attaques_codees'] = any(e['type'] == 'possession' and e['situation'] != 'jeu_place' for e in events)
     S['qualite'] = dict(evenements=len(events), tirs=len(shots),
