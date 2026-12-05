@@ -15,3 +15,14 @@ def choose_video_paths(window, webview):
     if isinstance(selected, str):
         selected = (selected,)
     return list(dict.fromkeys(str(Path(p)) for p in selected))
+
+
+def dropped_video_paths(event):
+    """Extract trusted pywebview DOM drop paths; reject incomplete batches."""
+    paths = []
+    for file in event.get('dataTransfer', {}).get('files', []):
+        path = file.get('pywebviewFullPath')
+        if not isinstance(path, str) or not path.strip() or not Path(path).is_absolute():
+            raise ValueError('Chemin local indisponible : utilisez la sélection native.')
+        paths.append(str(Path(path)))
+    return list(dict.fromkeys(paths))
