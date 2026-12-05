@@ -136,3 +136,15 @@ def test_counter_attack_floor_applied_per_period():
     tr = A['transitions']
     assert (tr['contre_attaques'], tr['contre_attaques_buts']) == (3, 1)
     assert S['equipes']['B']['transitions']['contre_attaques_subies'] == 3
+
+
+def test_shot_far_from_its_possession_does_not_inherit_situation():
+    """P1-129 : tir sans situation > 35 s après la possession 6c5, ou après un tir adverse codé entre les deux = jeu placé."""
+    rows, errors = ev.load_events(HEAD + '1,7:58,A,,possession,,superiorite\n1,7:00,A,4,tir,but,\n'
+                                  '2,7:58,A,,possession,,superiorite\n2,7:50,B,6,tir,arret,\n2,7:45,A,5,tir,but,\n'
+                                  '3,7:58,A,,possession,,superiorite\n3,7:30,A,7,tir,but,\n')
+    assert not errors
+    shots = [e for e in rows if e['type'] == 'tir' and e['equipe'] == 'A']
+    assert [e['situation'] for e in shots] == ['jeu_place', 'jeu_place', 'superiorite']
+    S = ev.compute(rows)
+    assert S['equipes']['A']['sup_buts'] == 1

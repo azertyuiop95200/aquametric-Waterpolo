@@ -765,6 +765,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   de tir et les zones par gardienne les excluaient déjà. Exclus partout (toujours comptés dans « par situation » et le total),
   mention « penalties exclus » / « hors penalty » dans le rapport ; un but de penalty n'est plus compté « non localisé ».
   `tests/test_analytics_penalty_zones.py`.
+- [x] **P1-129** (passage 48) Héritage de la situation d'un tir sans situation (P1-77) borné comme le moment du tir (P1-90) :
+  plus d'héritage si le tir vient > 35 s après le début de la dernière possession codée ou si un tir adverse a été codé entre
+  les deux (avant : tir une minute après une possession 6c5, tir adverse entre-temps = « but en supériorité »).
+  `events.INHERIT_MAX_S`, `test_shot_far_from_its_possession_does_not_inherit_situation`.
 
 ### P2 — exhaustivité
 

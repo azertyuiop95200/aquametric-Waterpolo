@@ -156,21 +156,33 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
 INHERITED_SITUATIONS = ('superiorite', 'inferiorite', 'contre_attaque')
 
 
+INHERIT_MAX_S = 35  # au-delà, le tir n'appartient plus à la possession codée (30 s de possession + marge)
+
+
 def inherit_shot_situation(rows):
     """Tir codé SANS situation pendant une possession de la même équipe codée en supériorité, infériorité ou
     contre-attaque : il prend la situation de cette possession (P1-77). Avant, il tombait en « jeu placé » et le tableau
     par situation contredisait les totaux de supériorité. Même rattachement que le moment du tir : dernière possession
     codée de la période avant le tir (une possession adverse au même instant est celle qui SUIT le tir). Une situation
     saisie sur le tir n'est jamais modifiée. Les tirs concernés sont marqués ``situation_heritee``."""
-    last = {}
+    # P1-129 : comme le moment du tir (P1-90), pas d'héritage si le tir vient plus de 35 s après le début de la
+    # possession ou si un tir ADVERSE a été codé entre les deux (possessions intermédiaires non codées) : avant, un tir
+    # sans situation une minute après une possession 6c5, tir adverse entre-temps, comptait comme but en supériorité.
+    last, opp_shots = {}, {}
     for e in rows:
         if e['type'] == 'possession':
             last[e['periode']] = e
+            opp_shots[e['periode']] = []
             continue
+        if e['type'] == 'tir' and e['periode'] in last and e['equipe'] != last[e['periode']]['equipe']:
+            opp_shots[e['periode']].append(e['t'])
         if e['type'] != 'tir' or not e.pop('situation_vide', False):
             continue
         p = last.get(e['periode'])
         if p is not None and p['t'] == e['t'] and p['equipe'] != e['equipe']:
+            p = None
+        if p is not None and (e['t'] - p['t'] > INHERIT_MAX_S
+                              or any(p['t'] < t < e['t'] for t in opp_shots.get(e['periode'], ()))):
             p = None
         if p is not None and p['equipe'] == e['equipe'] and p['situation'] in INHERITED_SITUATIONS:
             e['situation'] = p['situation']
