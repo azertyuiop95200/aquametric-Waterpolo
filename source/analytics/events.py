@@ -451,6 +451,10 @@ def compute(events, pool=None, team_names=None):
     fouls = [e for e in events if e['type'] in ('exclusion', 'penalty_concede') and e['equipe'] in ('A', 'B')]
     S['provocations_sans_joueuse'] = [T for T in ('A', 'B') if any(other(e['equipe']) == T for e in fouls)
                                       and not any(other(e['equipe']) == T and e['joueur2'] for e in fouls)]
+    # P1-104 : passes codées pour une équipe sans jamais la receveuse (joueur2) = passes reçues inconnues, pas 0.
+    passes = [e for e in events if e['type'] == 'passe']
+    S['receptions_sans_receveuse'] = [T for T in ('A', 'B') if any(e['equipe'] == T for e in passes)
+                                      and not any(e['equipe'] == T and e['joueur2'] for e in passes)]
     # Supériorité / infériorité mesurées seulement si des exclusions sont codées ou si au moins une possession / un tir
     # porte une situation autre que « jeu placé » (valeur par défaut d'une colonne vide) : sinon 0/0 serait faux (P1-41).
     S['situations_codees'] = (any(e['type'] == 'exclusion' for e in events)
@@ -478,18 +482,20 @@ def compute(events, pool=None, team_names=None):
     return S
 
 
-def player_stat_measured(S, team, types, provoked=False):
+def player_stat_measured(S, team, types, provoked=False, received=False):
     """Colonne individuelle (types d'événements ``types``) mesurée pour les joueuses de ``team`` (P1-103).
 
     Non mesurée si aucun de ces types n'est codé dans le match, ou si ceux codés pour cette équipe ne portent jamais la
-    joueuse (alors « 0 » serait inventé pour chacune). Type codé dans le match mais pas pour cette équipe : mesuré (0
-    probable, l'adversaire en a). ``provoked`` : exclusions / penalties provoqués (joueur2 de la faute adverse).
+    joueuse (alors « 0 » serait inventé pour chacune). ``received`` : passes reçues (joueur2 de la passe). Type codé
+    dans le match mais pas pour cette équipe : mesuré (0 probable, l'adversaire en a). ``provoked`` : exclusions / penalties provoqués (joueur2 de la faute adverse).
     Ancien instantané sans les clés : comportement d'avant."""
     coded = S.get('types_codes')
     if coded is not None and not set(types) & set(coded):
         return False
     if provoked:
         return team not in (S.get('provocations_sans_joueuse') or [])
+    if received:
+        return team not in (S.get('receptions_sans_receveuse') or [])
     missing = set(types) & set((S.get('types_sans_joueuse') or {}).get(team) or [])
     attributed = set(types) & set((S.get('types_avec_joueuse') or {}).get(team) or [])
     # Mesurée si l'un des types demandés est attribué à une joueuse de l'équipe (ex. fautes perso : exclusions sans

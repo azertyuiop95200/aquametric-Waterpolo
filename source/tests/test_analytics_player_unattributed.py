@@ -59,3 +59,21 @@ def test_report_player_table_shows_dash_for_unattributed_team_actions():
     # Colonnes : Min, Buts, Tirs, %, Passes déc., Excl. prov., Excl. com., F. perso, Interc., …
     assert a5[1] == '1' and a5[5] == '–' and a5[8] == '–'
     assert b9[5] == '1' and b9[8] == '1'
+
+
+def test_passes_received_unknown_when_no_receiver_is_coded():
+    """P1-104 : passes de A codées sans receveuse -> « passes reçues » inconnues pour A ; B code la receveuse : mesurées."""
+    rows, err = load_events("""periode,chrono,equipe,joueur,type,issue,situation,joueur2,gardienne
+1,7:00,A,5,passe,reussie,,,
+1,6:00,A,3,passe,reussie,,,
+1,5:00,B,4,passe,reussie,,8,
+""")
+    assert not err
+    S = compute(rows)
+    assert not player_stat_measured(S, 'A', ('passe',), received=True)
+    assert player_stat_measured(S, 'B', ('passe',), received=True)
+    assert player_stat_measured(S, 'A', ('passe',))  # passes faites : passeuse codée
+    t = list(csv.reader(io.StringIO(players_csv(S))))
+    by = {(r[0], r[1]): dict(zip(t[0], r)) for r in t[1:]}
+    assert by[('Équipe A', '5')]['passes_recues'] == '' and by[('Équipe A', '5')]['passes'] == '1'
+    assert by[('Équipe B', '8')]['passes_recues'] == '1'

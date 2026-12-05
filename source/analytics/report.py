@@ -660,9 +660,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         return f'<td data-v="{-999 if v is None else v}">{"–" if v is None else fmt(v)}</td>'
     from analytics.events import player_stat_measured
 
-    def pv(value, team, *types, provoked=False):
-        """Comme ``nv`` et « – » aussi quand ces actions de l'équipe sont codées sans joueuse (P1-103)."""
-        return value if nv(value, *types) is not None and player_stat_measured(S, team, types, provoked) else None
+    def pv(value, team, *types, provoked=False, received=False):
+        """Comme ``nv`` et « – » aussi quand ces actions de l'équipe sont codées sans joueuse (P1-103, P1-104)."""
+        return value if nv(value, *types) is not None and player_stat_measured(S, team, types, provoked, received) else None
 
     def row(t, j, c):
         shots_ok = player_stat_measured(S, t, ('tir',))
@@ -675,7 +675,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + (f'<td>{c.get("fautes_perso", 0)}{" ⛔" if c.get("fautes_perso", 0) >= 3 else ""}</td>' if fouls_ok else cell(None))
                 + cell(pv(c.get('interception', 0), t, 'interception')) + cell(pv(c.get('perte', 0), t, 'perte'))
                 + cell(pv(c.get('contre', 0), t, 'contre')) + cell(100 * c['passes_ok'] / c['passes'] if c.get('passes') else None, lambda v: f'{v:.0f} %')
-                + cell(pv(c.get('passes', 0), t, 'passe')) + cell(nv(c.get('passes_recues', 0), 'passe')) + cell(pv(c.get('duels_gagnes', 0), t, 'duel')) + cell(pv(c.get('faute', 0), t, 'faute'))
+                + cell(pv(c.get('passes', 0), t, 'passe')) + cell(pv(c.get('passes_recues', 0), t, 'passe', received=True)) + cell(pv(c.get('duels_gagnes', 0), t, 'duel')) + cell(pv(c.get('faute', 0), t, 'faute'))
                 + cell(c.get('plus_moins'), lambda v: f'{v:+d}') + '</tr>')
     body = ''.join(row(t, j, c) for (t, j), c in pl)
     note = '' if S.get('temps_de_jeu_disponible') else '<p class="warn">Temps de jeu et +/- indisponibles : coder les lignes « entree » / « sortie » (titulaires = entree au début de P1).</p>'

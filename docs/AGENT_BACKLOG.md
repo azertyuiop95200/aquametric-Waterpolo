@@ -305,6 +305,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « Statistiques individuelles » (`report.build`) et `stats_export.players_csv` : « – » / vide. Type codé dans le match
   mais pas pour l'équipe = 0 (l'adversaire en a, zéro probable). Ancien instantané sans les clés = comportement d'avant.
   `tests/test_analytics_player_unattributed.py`.
+- [x] **P1-104** (passage 39) Même défaut pour « Passes reçues » : passes d'une équipe codées sans receveuse (joueur2)
+  = 0 pour chaque joueuse. `S['receptions_sans_receveuse']`, `player_stat_measured(..., received=True)` ; rapport et
+  `statistiques_joueuses.csv` : « – » / vide. `test_passes_received_unknown_when_no_receiver_is_coded`.
 
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
