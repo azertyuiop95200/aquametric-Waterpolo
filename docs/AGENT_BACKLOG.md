@@ -802,6 +802,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-137** (passage 50) Page résultat : le bandeau de tête affichait « 11 – 9 score codé » comme un score final alors
   que des périodes réglementaires n'étaient pas codées (l'avertissement n'apparaissait que plus bas). Le bandeau ajoute
   « partiel : période(s) 3, 4 non codée(s) » (`#heroScorePartial`). `test_result_page_summarises_imported_stats_coverage`.
+- [x] **P1-138** (passage 50, tranche le point ouvert du passage 49 sur P1-43) Entrée d'une joueuse déjà en jeu
+  (titulaires recodés à chaque période, sortie non codée) : le temps de jeu repartait de la 2e entrée (temps déjà joué
+  perdu) alors que le +/- comptait les buts de tout l'intervalle → incohérence. Décision : temps continu depuis la
+  1re entrée (aucune sortie devinée, cohérent avec le +/-), toujours signalé « à vérifier » (message 4h mis à jour).
+  `tests/test_analytics_double_entry.py`.
 
 ### P2 — exhaustivité
 

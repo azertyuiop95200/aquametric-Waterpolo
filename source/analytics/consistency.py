@@ -304,9 +304,10 @@ def checks(events, pool=None, names=None, shootout=None):
             issues.append(f"{names[team]} : {len(orphan)} sortie(s) sans entrée préalable (1re : {_clock(orphan[0])}, "
                           f"#{orphan[0]['joueur']}) — entrée non codée ; temps de jeu de cette joueuse non compté.")
         if again:
-            # P1-43 : le temps de jeu repart de la 2e entrée (la période déjà jouée avant n'est pas comptée) : signalé.
+            # P1-43 / P1-138 : temps de jeu et +/- comptés en continu depuis la 1re entrée (aucune sortie devinée) : signalé.
             issues.append(f"{names[team]} : {len(again)} entrée(s) d'une joueuse déjà en jeu (1re : {_clock(again[0])}, "
-                          f"#{again[0]['joueur']}) — sortie non codée ou entrée en double ; temps de jeu et +/- faussés.")
+                          f"#{again[0]['joueur']}) — sortie non codée ou entrée en double ; temps de jeu et +/- comptés "
+                          f"en continu depuis la 1re entrée, à vérifier.")
     # 4h-bis (P1-36). Entrée/sortie sans bonnet : acceptée à l'import mais ignorée par le temps de jeu et le +/-.
     for team in ('A', 'B'):
         anon = [e for e in events if e['equipe'] == team and e['type'] in ('entree', 'sortie') and not e['joueur']]

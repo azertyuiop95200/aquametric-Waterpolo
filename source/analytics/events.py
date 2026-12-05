@@ -555,7 +555,10 @@ def playing_time(events):
     for e in events:
         k = (e['equipe'], e['joueur'])
         if e['type'] == 'entree' and e['joueur']:
-            seen = True; on[k] = e['t']
+            # P1-138 : entrée d'une joueuse déjà en jeu (titulaires recodés à chaque période, sortie non codée) : le
+            # temps continue depuis la 1re entrée. Avant, il repartait de la 2e et perdait le temps déjà joué, alors que
+            # le +/- comptait les buts de cet intervalle (temps et +/- incohérents). Signalé par consistency (4h).
+            seen = True; on.setdefault(k, e['t'])
             # Joueuse entrée = +/- mesuré, même si aucun but n'est marqué pendant son temps de jeu : 0, pas « – »
             # (avant, seules les joueuses présentes lors d'un but avaient un +/-, P1-89).
             pm[k] += 0
