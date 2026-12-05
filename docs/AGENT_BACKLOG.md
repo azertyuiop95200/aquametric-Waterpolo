@@ -2178,3 +2178,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des feuilles World Aquatics) alors que d'autres sports l'emploient pour buts/passes : à confirmer par l'utilisateur.
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-05 ~21:40–22:30 UTC (passage 58)
+- Audit : lacune du passage 57 (faute anonyme + faute « obtenue »), puis fuzz de la lecture des feuilles de totaux
+  (`box_score.parse_files`, 4 000 feuilles aléatoires : aucun plantage) et sondage de cas réels (tirets, DNP, colonnes
+  WA « TF », temps de jeu Excel) : trois défauts de justesse / lisibilité trouvés.
+- Faits : P1-144 (contrôle 0d : faute commise anonyme + même faute obtenue au même instant signalée, jamais fusionnée),
+  P1-145 (case « - » / « DNP » = non renseignée au lieu de rejeter toute la ligne ; plus de message Python brut ;
+  « 2 of 5 » lu), P2-108 (colonnes non lues d'une feuille de totaux listées), P1-146 (temps de jeu Excel « 24:35 » au
+  format heure lu 1,02 min → 24,58 min).
+- Tests : 395 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p1-144` (32fe1ac, c972cf6, bf6f925, puis
+  commit P1-146) avant chaque avance rapide de main.
+- Lacunes : « TF » (turnover fouls) et « EX » des feuilles World Aquatics non traduits (sens à confirmer par
+  l'utilisateur : TF = une partie des pertes ; EX = exclusions commises ?) ; case composée « 2/5 (1) » refusée.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
