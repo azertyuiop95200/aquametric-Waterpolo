@@ -89,7 +89,7 @@
   let segmentStarts=[sourceStart,0,0,0],segmentEnds=[0,0,0,0],currentTimes=[sourceStart,0,0,0],ytPlayers=[null,null,null,null],ytReady=[false,false,false,false];
   let stream=null,recorder=null,sessionId='',startedAt=0,tick=null,statusTick=null,frameTick=null,playerTick=null,chunkIndex=0,uploadedBytes=0,uploadError=null,uploadChain=Promise.resolve(),frameBusy=false,stopping=false,analysisPercent=0,externalFallback=false;
 
-  function youtubeId(url){try{const u=new URL(url,location.href),h=u.hostname.toLowerCase();if(h==='youtu.be')return u.pathname.split('/').filter(Boolean)[0]||'';if(h.endsWith('youtube.com')){if(u.pathname==='/watch')return u.searchParams.get('v')||'';const p=u.pathname.split('/').filter(Boolean);if(['embed','shorts','live'].includes(p[0]))return p[1]||''}}catch(_){}return''}
+  function youtubeId(url){try{const u=new URL(url,location.href),h=u.hostname.toLowerCase();if(h==='youtu.be')return u.pathname.split('/').filter(Boolean)[0]||'';if(h.endsWith('youtube.com')){if(u.pathname==='/watch')return u.searchParams.get('v')||'';const p=u.pathname.split('/').filter(Boolean);if(['embed','shorts','live','v','watch'].includes(p[0]))return p[1]||''}}catch(_){}return''}
   const videoId=youtubeId(rawVideoUrl);
   function fmt(sec){sec=Math.max(0,Math.floor(sec||0));const h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60),s=sec%60;return h?`${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`:`${m}:${String(s).padStart(2,'0')}`}
   function setStatus(text){status.textContent=text;statusStatic.textContent=text}

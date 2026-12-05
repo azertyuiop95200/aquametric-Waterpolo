@@ -126,7 +126,7 @@
       if(host === 'youtu.be') return u.pathname.split('/').filter(Boolean)[0] || '';
       if(host.endsWith('youtube.com')){
         if(u.pathname === '/watch') return u.searchParams.get('v') || '';
-        const p = u.pathname.split('/').filter(Boolean); if(['embed','shorts','live'].includes(p[0])) return p[1] || '';
+        const p = u.pathname.split('/').filter(Boolean); if(['embed','shorts','live','v','watch'].includes(p[0])) return p[1] || '';
       }
     }catch(_){}
     return '';

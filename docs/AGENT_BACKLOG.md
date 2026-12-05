@@ -1124,7 +1124,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-85** (passage 52) Liens YouTube `/v/ID` (ancien lecteur) et `/watch/ID` (liens d'applications) refusés
   comme « lien non YouTube » (pas de lecteur intégré, pas de codage synchronisé). `services/video.youtube_embed` les
   reconnaît, `timestamped_video_url` les convertit en `watch?v=ID&t=…`, `benchmark_matches.youtube_video_id` se replie
-  sur la même reconnaissance (live/shorts/embed aussi), `tracking3d/youtube` accepte `/watch/ID`.
+  sur la même reconnaissance (live/shorts/embed aussi), `tracking3d/youtube` accepte `/watch/ID`, ainsi que la page de
+  capture navigateur (`browser_capture*.html`, `youtubeId`).
   `tests/test_analytics_youtube_links.py`.
 - [x] **P2-86** (passage 52) Feuille officielle aux deux équipes CÔTE À CÔTE (deux tableaux sur les mêmes lignes) :
   avant, la 2e colonne « Buts » écrasait la 1re → les valeurs de l'équipe de droite prêtées aux joueuses de gauche
