@@ -1178,6 +1178,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (période), « # » / « No » / « Numéro » (bonnet, prioritaire sur « Player » comme « Cap »), « Goalie » / « Keeper »
   (gardienne) ; « 5m penalty » = tir de penalty, « Hit post » = poteau. `tests/test_analytics_import_export_headers.py`.
 - [x] **P2-97** (passage 55) Minutes et secondes en deux colonnes : refus expliqué (restant ou écoulé ? jamais deviné).
+- [x] **P2-98** (passage 56) « Offensive foul » / « Turnover foul » / « Faute offensive » (refusés jusqu'ici comme ambigus) =
+  perte de balle de l'équipe de la ligne (règles World Aquatics : faute ordinaire de l'attaquante, ballon à la défense ;
+  colonne « TF » des feuilles). Seule la perte est comptée, jamais une faute ordinaire en plus (minimum sûr) ; la
+  provocatrice éventuelle (joueur2) passe dans la note. « Offensive exclusion » = exclusion de l'équipe de la ligne. Issue
+  renseignée = ligne rejetée. `tests/test_analytics_import_offensive_foul.py`.
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de

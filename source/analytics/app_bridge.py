@@ -301,6 +301,15 @@ EARNED_TYPES = {
 # P2-92 : brutalité (règles World Aquatics : exclusion pour le reste du match + penalty pour l'adversaire) = DEUX
 # événements de la même équipe au même instant : exclusion et penalty concédé, chacun noté « brutalité ».
 BRUTALITY_TYPES = {'brutality', 'brutalite', 'brutal', 'exclusion_brutalite', 'brutality_foul'}
+# P2-98 : faute OFFENSIVE (faute ordinaire de l'attaquante : règles World Aquatics, le ballon passe à la défense) = perte
+# de balle de l'équipe de la ligne (« turnover foul » des feuilles de stats). Seule la perte est comptée (jamais une
+# faute ordinaire en plus : un minimum sûr). Exclusion offensive = exclusion de l'équipe de la ligne. Réécrit seulement
+# si l'issue est vide ; la joueuse qui l'a provoquée (joueur2) est gardée dans la note, la type perte n'en ayant pas.
+OFFENSIVE_FOUL_TYPES = {'offensive_foul', 'offensive_fouls', 'turnover_foul', 'turnover_fouls', 'faute_offensive',
+                        'fautes_offensives', 'faute_d_attaque', "faute_d'attaque", 'faute_en_attaque',
+                        'faute_attaquant', 'faute_attaquante', 'offensive_ordinary_foul'}
+OFFENSIVE_EXCLUSION_TYPES = {'offensive_exclusion', 'offensive_ejection', 'offensive_kick_out', 'exclusion_offensive',
+                             'exclusion_en_attaque', 'exclusion_d_attaque', "exclusion_d'attaque"}
 # P2-94 : ARRÊT codé comme type (« Save », « Arrêt », « Parade ») sur la ligne de la GARDIENNE = tir ARRÊTÉ de l'AUTRE
 # équipe, tireuse inconnue (joueur vide), gardienne = bonnet de la ligne. Si le même fichier contient déjà ce tir arrêté
 # (autre équipe, même période et chrono, sans gardienne), la gardienne y est ajoutée et aucun tir n'est créé (pas de
@@ -663,6 +672,13 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                 clean['_erreur'] = ("arrêt codé avec une situation de supériorité / infériorité : impossible de savoir si "
                                     "elle est vue de la gardienne ou de la tireuse — coder le tir arrêté de l'équipe "
                                     "tireuse (type tir, issue arret, gardienne) avec sa situation")
+        if clean['type'] in OFFENSIVE_FOUL_TYPES and not clean['issue']:
+            extra = f" (provoquée par {clean['joueur2']})" if clean['joueur2'] else ''
+            clean['type'], clean['joueur2'] = 'perte', ''
+            clean['note'] = ('faute offensive' + extra + (' — ' + clean['note'] if clean['note'] else ''))[:200]
+        elif clean['type'] in OFFENSIVE_EXCLUSION_TYPES and not clean['issue']:
+            clean['type'] = 'exclusion'
+            clean['note'] = ('exclusion offensive' + (' — ' + clean['note'] if clean['note'] else ''))[:200]
         if clean['type'] in BRUTALITY_TYPES and not clean['issue']:
             note = ('brutalité' + (' — ' + clean['note'] if clean['note'] else ''))[:200]
             clean['type'], clean['note'] = 'exclusion', note
