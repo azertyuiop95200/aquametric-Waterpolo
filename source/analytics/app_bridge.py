@@ -222,6 +222,9 @@ TYPE_SYNONYMS = {
     # P2-54 : « kick out » = exclusion (argot anglophone), « lost ball » = perte.
     'kick_out': 'exclusion', 'kickout': 'exclusion', 'kick_outs': 'exclusion', 'lost_ball': 'perte',
     'lost_balls': 'perte',
+    # P2-89 : écritures françaises de feuilles de club (exclusion de 20 s ; nage d'engagement = sprint de début de période).
+    'exclusion_20s': 'exclusion', 'exclusion_20_s': 'exclusion', 'exclusion_20': 'exclusion',
+    'exclusion_20_secondes': 'exclusion', 'engagement': 'sprint', 'nage_d_engagement': 'sprint', "nage_d'engagement": 'sprint',
 }
 # P2-54 : types composés qui disent à la fois le tir, son issue et parfois la situation (« Man up goal »,
 # « Post », « Saved shot »). Appliqués seulement si l'issue et la situation de la ligne sont vides ou identiques ;
@@ -252,6 +255,10 @@ ISSUE_SYNONYMS = {
     'earned_exclusion': 'exclusion_obtenue', 'penalty_drawn': 'penalty_obtenu', 'penalty_earned': 'penalty_obtenu',
     'shot_clock': 'fin_30s', 'shot_clock_violation': 'fin_30s', '30s': 'fin_30s', '30_secondes': 'fin_30s',
     'end_of_period': 'fin_periode', 'end_period': 'fin_periode',
+    # P2-89 : « dehors », « à côté » = hors cadre ; « sur le poteau », « barre » = montant. « Raté », « manqué » (arrêté
+    # ou hors cadre ?) et « cadré » (arrêté ou but ?) restent refusés : ambigus.
+    'dehors': 'hors_cadre', 'a_cote': 'hors_cadre', 'sur_le_poteau': 'poteau', 'barre': 'poteau',
+    'sur_la_barre': 'poteau',
 }
 SITUATION_SYNONYMS = {
     'jeu_place_6c6': 'jeu_place', 'egalite': 'jeu_place', 'even': 'jeu_place', '6c6': 'jeu_place', '6v6': 'jeu_place',

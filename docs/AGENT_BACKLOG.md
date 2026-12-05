@@ -1143,6 +1143,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   = tir de penalty (situation penalty) ; avant, ligne rejetée « type inconnu » (export anglais courant). « Penalty » sans
   issue de tir reste refusé (concédé ou obtenu : ambigu). « Brutality » reste refusé (exclusion + penalty : pas
   traduisible en une ligne sans inventer). `test_penalty_event_with_shot_result_is_a_penalty_shot`.
+- [x] **P2-89** (passage 53) Vocabulaire de feuilles de club françaises : issues « Dehors », « À côté » (hors cadre),
+  « Sur le poteau », « Barre » (poteau) ; types « Exclusion 20s » (exclusion), « Nage d'engagement » / « Engagement »
+  (sprint). Restent refusés car ambigus : « Raté », « Manqué », « Cadré », « Faute grave » (exclusion ou penalty),
+  « Récupération » (interception ?), « Penalty provoqué / obtenu » en type (équipe à inverser), « Arrêt » / « Parade » en
+  type (tireuse inconnue), « Remplacement » (entrée ou sortie ?). `test_french_club_sheet_vocabulary_…`.
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection

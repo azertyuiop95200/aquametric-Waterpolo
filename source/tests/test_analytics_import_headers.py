@@ -141,3 +141,16 @@ def test_penalty_event_with_shot_result_is_a_penalty_shot():
     assert shots[:3] == [('tir', 'but', 'penalty'), ('tir', 'arret', 'penalty'), ('tir', 'hors_cadre', 'penalty')]
     assert shots[3][0] == 'tir' and shots[3][2] != 'penalty'  # séance de tirs au but : hors score du match
     assert len(errors) == 1 and 'ligne 5' in errors[0]
+
+
+def test_french_club_sheet_vocabulary_is_translated_and_ambiguous_words_refused():
+    # P2-89 : « Dehors », « À côté », « Sur le poteau », « Barre », « Exclusion 20s », « Nage d'engagement » traduits ;
+    # « Raté » et « Cadré » (ambigus) restent refusés et listés.
+    text = ("periode;chrono;equipe;joueur;type;issue\n1;7:00;A;5;Tir;Dehors\n1;6:50;A;5;Tir;À côté\n"
+            "1;6:40;A;5;Tir;Sur le poteau\n1;6:30;A;5;Tir;Barre\n1;6:20;B;3;Exclusion 20s;\n"
+            "1;8:00;A;2;Nage d'engagement;Gagné\n1;6:10;A;5;Tir;Raté\n1;6:00;A;5;Tir;Cadré\n")
+    _, parsed, errors, _ = merge_csv_files([("x.csv", text)])
+    assert sorted((e['type'], e['issue']) for e in parsed) == sorted([
+        ('tir', 'hors_cadre'), ('tir', 'hors_cadre'), ('tir', 'poteau'), ('tir', 'poteau'), ('exclusion', ''),
+        ('sprint', 'gagne')])
+    assert len(errors) == 2 and 'ligne 8' in errors[0] and 'ligne 9' in errors[1]
