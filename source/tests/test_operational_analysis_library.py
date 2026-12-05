@@ -136,5 +136,8 @@ def test_workspace_never_shows_the_compatibility_rating_50_for_unrated_players()
     workspace = client.get(f"/match-analysis/{match_id}")
     assert workspace.status_code == 200
     assert "Bench Player Unrated" in workspace.text
-    assert "<b>50.0</b>" not in workspace.text
+    import re
+    card = re.search(r"<span>Bench Player Unrated · [^<]*</span>\s*<b>([^<]*)</b>", workspace.text)
+    assert card is not None
+    assert card.group(1).strip() == "—"
     assert "candidats non confirmés exclus des calculs" in workspace.text
