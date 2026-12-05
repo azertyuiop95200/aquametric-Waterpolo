@@ -206,8 +206,22 @@ def _record_part_analyses(db: Session, match_id: int, root: Path) -> None:
         return value if value and value > prior else None
     row = db.scalar(select(MatchCapturePart).where(MatchCapturePart.session_id == root.name))
     if not row:
-        row = MatchCapturePart(match_id=match_id, session_id=root.name, part=int(part),
-                               offset_s=float(state.get("youtube_part_offset_s") or 0.0))
+        number, offset = int(part), float(state.get("youtube_part_offset_s") or 0.0)
+        # Liste des parties modifiée pendant la capture : la ligne suit la vidéo capturée (P1-125).
+        from match_stats_routes import _youtube_parts
+        from services.video import youtube_video_id
+        from services.youtube_parts import offsets
+        parts = _youtube_parts(db, match_id)
+        captured = youtube_video_id(str(state.get("youtube_part_url") or ""))
+        if parts and captured and not (number <= len(parts) and parts[number - 1].get("video_id") == captured):
+            ids = [p.get("video_id") for p in parts]
+            known = offsets(parts)
+            if captured in ids:
+                index = ids.index(captured)
+                number, offset = index + 1, (known[index] if index < len(known) else -1.0)
+            else:
+                number, offset = 0, -1.0  # vidéo retirée de la liste entre-temps : capture détachée
+        row = MatchCapturePart(match_id=match_id, session_id=root.name, part=number, offset_s=offset)
         db.add(row)
     # Ligne existante : partie et décalage ne sont plus réécrits depuis l'état de session (P1-125) — la liste
     # des parties a pu être modifiée entre-temps et la ligne recalée par ``_remap_capture_parts``.

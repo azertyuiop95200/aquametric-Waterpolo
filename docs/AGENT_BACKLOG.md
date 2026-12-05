@@ -744,7 +744,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   mauvaise partie, vidéo retirée = toujours agrégée dans le rapport). `youtube_parts.remap_capture/capture_offset`,
   `match_stats_routes._remap_capture_parts` (appelé avec P1-122) ; vidéo retirée = partie 0 (détachée, analyses gardées,
   hors rapport) ; début non calé = décalage -1, recalculé dès que les durées sont relevées ; `_record_part_analyses` ne
-  réécrit plus partie/décalage d'une ligne existante depuis l'état de session. `test_youtube_parts_remap`,
+  réécrit plus partie/décalage d'une ligne existante, et une ligne créée après un changement de liste suit la vidéo
+  capturée (`youtube_part_url` de l'état). `test_youtube_parts_remap`, `test_part_capture_recorded_after_list_change_…`,
   `test_part_captures_follow_their_video_when_youtube_list_changes`.
 
 ### P2 — exhaustivité

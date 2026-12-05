@@ -505,6 +505,29 @@ def test_part_captures_follow_their_video_when_youtube_list_changes():
         assert snap["automatic"]["candidates"] == []
 
 
+def test_part_capture_recorded_after_list_change_follows_captured_video():
+    """P1-125 : liste réordonnée PENDANT la capture d'une partie — la ligne enregistrée suit la vidéo capturée."""
+    from analysis_product_routes import CAPTURE_SESSION_ROOT
+    from capture_turbo_routes_v16 import _record_part_analyses_safely
+    from match_stats_models import MatchCapturePart
+    client = _client()
+    url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    other = "https://youtu.be/AAAAAAAAAAA"
+    r = client.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                  "video_url": url}, follow_redirects=False)
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    client.post(f"/matches/{match_id}/youtube/parts", data={"links": url + "\n" + other + "\n"})
+    client.post(f"/api/matches/{match_id}/youtube/parts/1/duration", json={"duration_s": 900})
+    base = f"/matches/{match_id}/analysis/browser-capture"
+    session_id = client.post(base + "/session", data={"source_duration_seconds": "600", "youtube_part": "2"}).json()["session_id"]
+    root = next(CAPTURE_SESSION_ROOT.glob(f"*_m{match_id}_{session_id}"))
+    client.post(f"/matches/{match_id}/youtube/parts", data={"links": other + "\n" + url + "\n"})
+    _record_part_analyses_safely(match_id, root)
+    with SessionLocal() as db:
+        row = db.scalar(select(MatchCapturePart).where(MatchCapturePart.match_id == match_id))
+        assert (row.part, row.offset_s) == (1, 0.0)
+
+
 def test_result_page_labels_aggregated_part_candidates():
     """P2-18 (b2) : page résultat — candidats agrégés étiquetés par partie, lien « revoir » vers la bonne partie."""
     from match_stats_models import MatchCapturePart
