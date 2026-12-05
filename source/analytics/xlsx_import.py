@@ -9,6 +9,8 @@ Heures Excel : une cellule au format heure contient une fraction de jour.
   dépasse la durée d'une période ET tombe sur une minute entière, c'est qu'une saisie « 07:00 »
   (mm:ss) a été lue par Excel comme 7 h 00 : elle est ramenée à 7 min 00. Sinon la valeur est
   laissée telle quelle et la validation du codage la rejettera (rien n'est inventé).
+  Cellule AFFICHÉE sans secondes (format « h:mm » / « hh:mm », appliqué d'office par Excel quand on tape « 0:05 ») et
+  valeur sans secondes : la saisie « a:b » vue à l'écran est un chrono m:ss — « 0:05 » = 5 s restantes, pas 5 min (P1-111).
 - colonne ``video_s`` : convertie en secondes, selon la lecture d'Excel (h:mm:ss).
 """
 from __future__ import annotations
@@ -46,21 +48,27 @@ def _col_index(ref: str, default: int = 0) -> int:
     return n - 1
 
 
-def _time_styles(z: zipfile.ZipFile) -> set[int]:
-    """Indices de style (attribut s) dont le format numérique est une date/heure."""
+HOURS_MINUTES_FORMATS = {18, 20}  # « h:mm AM/PM », « h:mm » : affichés sans secondes
+
+
+def _time_styles(z: zipfile.ZipFile) -> dict[int, bool]:
+    """{indice de style (attribut s) : affiché heures:minutes SANS secondes} pour les formats date/heure."""
     try:
         root = ET.fromstring(z.read("xl/styles.xml"))
     except KeyError:
-        return set()
+        return {}
     custom = {}
     for fmt in root.iterfind("m:numFmts/m:numFmt", NS):
         code = re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', "", fmt.get("formatCode", "").lower())
-        custom[int(fmt.get("numFmtId", "0"))] = bool(re.search(r"[hms]", code)) and "0.0" not in code
-    out = set()
+        if bool(re.search(r"[hms]", code)) and "0.0" not in code:
+            custom[int(fmt.get("numFmtId", "0"))] = "h" in code and "s" not in code and not re.search(r"[dy]", code)
+    out = {}
     for i, xf in enumerate(root.iterfind("m:cellXfs/m:xf", NS)):
         fid = int(xf.get("numFmtId", "0"))
-        if fid in BUILTIN_TIME_FORMATS or custom.get(fid):
-            out.add(i)
+        if fid in custom:
+            out[i] = custom[fid]
+        elif fid in BUILTIN_TIME_FORMATS:
+            out[i] = fid in HOURS_MINUTES_FORMATS
     return out
 
 
@@ -89,10 +97,10 @@ def _fmt_seconds(secs: float) -> str:
     return f"{secs:.3f}".rstrip("0").rstrip(".")
 
 
-def _time_value(header: str, value: float) -> str:
+def _time_value(header: str, value: float, hours_minutes: bool = False) -> str:
     secs = round((value % 1) * 86400, 3)
     if header == "chrono":
-        if secs > PERIOD_S and secs % 60 == 0 and secs / 60 <= PERIOD_S:
+        if secs % 60 == 0 and ((hours_minutes and secs > 0) or (secs > PERIOD_S and secs / 60 <= PERIOD_S)):
             secs = secs / 60  # « 07:00 » saisi mm:ss, lu par Excel comme 7 h 00
         return f"{int(secs // 60):02d}:{_fmt_seconds(secs % 60).zfill(2)}"
     return _fmt_seconds(secs)
@@ -159,11 +167,11 @@ def xlsx_sheets(raw: bytes) -> list[tuple[str, str]]:
 
 
 def _sheet_to_csv(sheet, shared, time_styles) -> str:
-    table: list[list[tuple[str, bool]]] = []
+    table: list[list[tuple[str, bool, bool]]] = []
     for row in sheet.iterfind("m:sheetData/m:row", NS):
         if len(table) >= MAX_ROWS:
             raise ValueError(f"trop de lignes dans la feuille Excel (max {MAX_ROWS})")
-        values: dict[int, tuple[str, bool]] = {}
+        values: dict[int, tuple[str, bool, bool]] = {}
         idx = -1
         for c in row.iterfind("m:c", NS):
             idx = _col_index(c.get("r", ""), idx + 1)
@@ -171,7 +179,7 @@ def _sheet_to_csv(sheet, shared, time_styles) -> str:
                 continue
             kind, v = c.get("t", "n"), c.find("m:v", NS)
             text = v.text if v is not None and v.text is not None else ""
-            is_time = False
+            is_time = hours_minutes = False
             if kind == "s":
                 text = shared[int(text)] if text.isdigit() and int(text) < len(shared) else ""
             elif kind == "inlineStr":
@@ -179,30 +187,31 @@ def _sheet_to_csv(sheet, shared, time_styles) -> str:
             elif kind == "b":
                 text = "1" if text == "1" else "0"
             elif kind in ("n", "") and text:
-                is_time = int(c.get("s", "0") or 0) in time_styles
-            values[idx] = (text.strip(), is_time)
+                style = int(c.get("s", "0") or 0)
+                is_time, hours_minutes = style in time_styles, bool(time_styles.get(style))
+            values[idx] = (text.strip(), is_time, hours_minutes)
         width = max(values) + 1 if values else 0
-        cells = [values.get(i, ("", False)) for i in range(width)]
+        cells = [values.get(i, ("", False, False)) for i in range(width)]
         table.append(cells)
     if not table:
         raise ValueError("feuille Excel vide")
     hidx = _header_row(table)
-    headers = [h.strip().lower() for h, _ in table[hidx]]
+    headers = [h.strip().lower() for h, *_ in table[hidx]]
     from analytics.app_bridge import _header_map
     mapping = _header_map(headers)
     keys = [mapping.get(h, h) for h in headers]  # « Clock », « Time code »… reconnus pour la conversion d'heure
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
     for cells in table[:hidx]:  # lignes de titre gardées : sautées ensuite, numéros de ligne conservés (P2-49)
-        writer.writerow([text for text, _ in cells])
+        writer.writerow([text for text, *_ in cells])
     writer.writerow(headers)
     for cells in table[hidx + 1:]:
         line = []
         for i, header in enumerate(keys):
-            text, is_time = cells[i] if i < len(cells) else ("", False)
+            text, is_time, hours_minutes = cells[i] if i < len(cells) else ("", False, False)
             if is_time and header in ("chrono", "_ecoule", "video_s"):
                 try:
-                    text = _time_value("chrono" if header == "_ecoule" else header, float(text))
+                    text = _time_value("chrono" if header == "_ecoule" else header, float(text), hours_minutes)
                 except ValueError:
                     pass
             elif text and re.fullmatch(r"-?\d+\.0+", text):
@@ -217,7 +226,7 @@ def _header_row(table) -> int:
     colonne chrono / video_s) ; 0 sinon."""
     from analytics.app_bridge import REQUIRED_COLUMNS, _header_map
     for i, cells in enumerate(table[:10]):
-        names = [h.strip().lower() for h, _ in cells if h.strip()]
+        names = [h.strip().lower() for h, *_ in cells if h.strip()]
         if set(REQUIRED_COLUMNS) <= set(_header_map(names).values()):
             return i
     return 0

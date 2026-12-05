@@ -96,3 +96,29 @@ def test_title_rows_and_clock_header_synonym_in_excel():
     _, parsed, errors, _ = merge_csv_files([("titre.xlsx", buf.getvalue())])
     assert not errors, errors
     assert [(e['periode'], e['chrono'], e['issue']) for e in parsed] == [(1, 420, 'but')]
+
+
+def test_hours_minutes_cell_without_seconds_is_read_as_displayed_clock():
+    """P1-111 : « 0:05 » tapé dans Excel = 0 h 05 affiché « 00:05 » ; c'était lu 5 min restantes au lieu de 5 s."""
+    raw = _book([["periode", "chrono", "equipe", "type", "issue"],
+                 [1, dt.time(0, 5), "A", "tir", "but"],
+                 [1, dt.time(0, 45), "B", "tir", "arret"],
+                 [2, dt.time(7, 0), "A", "tir", "but"],
+                 [2, dt.time(0, 5, 30), "B", "tir", "but"]], time_cols=(1,))  # colonne chrono au format « hh:mm »
+    rows = xlsx_to_csv(raw).splitlines()
+    assert [r.split(",")[1] for r in rows[1:]] == ["00:05", "00:45", "07:00", "05:30"]
+    _, parsed, errors, _ = merge_csv_files([("q.xlsx", raw)])
+    assert errors == [] and sorted(e["chrono"] for e in parsed) == [5.0, 45.0, 330.0, 420.0]
+
+
+def test_hours_minutes_seconds_cell_keeps_excel_reading():
+    """Une cellule affichée h:mm:ss « 0:05:00 » reste 5 min (seul l'affichage sans secondes est réinterprété)."""
+    openpyxl = pytest.importorskip("openpyxl")
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["periode", "chrono", "equipe", "type", "issue"])
+    ws.append([1, dt.time(0, 5, 0), "A", "tir", "but"])
+    ws["B2"].number_format = "h:mm:ss"
+    buf = io.BytesIO()
+    wb.save(buf)
+    assert xlsx_to_csv(buf.getvalue()).splitlines()[1].split(",")[1] == "05:00"

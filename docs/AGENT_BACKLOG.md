@@ -333,6 +333,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   restant « 6:60.0 » (découpage minutes/secondes avant l'arrondi au dixième) → ligne rejetée « secondes entre 00 et 59 ».
   Arrondi au dixième d'abord. `test_elapsed_time_with_hundredths_never_gives_sixty_seconds`.
 
+- [x] **P1-111** (passage 41) Import Excel : un chrono tapé « 0:05 » (Excel le stocke 0 h 05 et l'affiche « 00:05 », format
+  h:mm appliqué d'office) était lu 5 min restantes au lieu de 5 s (l'heuristique « 7 h 00 → 7:00 » ne jouait qu'au-delà de
+  8 min). `xlsx_import._time_styles` retient si le format est affiché heures:minutes SANS secondes ; une telle cellule sans
+  secondes = chrono m:ss tel qu'affiché. Formats h:mm:ss / mm:ss inchangés ; `video_s` inchangé.
+  `test_hours_minutes_cell_without_seconds_is_read_as_displayed_clock`, `test_hours_minutes_seconds_cell_keeps_excel_reading`.
+
 - [x] **P1-1** `/statistiques` sans codage force `categorie="femmes"` même pour une équipe masculine,
   et le codage par défaut aussi → bassin/zones faux. Dériver de `match.team.category`.
 - [x] **P1-2** (sécurité OK : les 3 fonctions vérifient extension, content-type, taille, fichier vide ; la
