@@ -77,3 +77,15 @@ def test_csv_is_not_taken_for_xml_and_broken_xml_is_reported():
     assert not is_timeline_xml(b'periode,chrono,equipe,type\n1,7:00,A,tir\n')
     _, parsed, errors, _ = merge_csv_files([('cut.xml', b'<file><instance><start>1</start>')])
     assert not parsed and any('XML illisible' in e for e in errors)
+
+
+def test_note_group_keeps_button_name_and_ungrouped_labels():
+    # Groupe « Note » + type et équipe donnés par des groupes : le bouton n'a pas de colonne propre -> ajouté à la note.
+    raw = _xml(_instance(20, 'Contre rapide', [('Period', '1'), ('Clock', '7:30'), ('Team', 'A'), ('Action', 'Turnover'),
+                                               ('Note', 'passe ratée'), (None, 'côté tribune')]))
+    csv_text = timeline_to_csv(raw)
+    assert 'Contre rapide' in csv_text and 'côté tribune' in csv_text and 'passe ratée' in csv_text
+    _, parsed, errors, _ = merge_csv_files([('t.xml', raw)])
+    assert not errors, errors
+    note = parsed[0]['note']
+    assert 'Contre rapide' in note and 'passe ratée' in note and 'côté tribune' in note

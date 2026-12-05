@@ -100,6 +100,7 @@ def timeline_to_csv(raw, rejects=None) -> str:
         code_col = 'equipe'
     else:
         code_col = None  # le bouton n'apporte rien de plus : gardé en note
+    note_group = next((g for g in groups if mapped.get(g) == 'note'), None)
     header = list(groups)
     extra = [c for c in ('video_s', code_col, 'note') if c and c not in keys]
     header += extra
@@ -125,5 +126,8 @@ def timeline_to_csv(raw, rejects=None) -> str:
             note_parts.insert(0, code)
         if 'note' in extra:
             line['note'] = ' ; '.join(note_parts)[:200]
+        elif note_parts and note_group:
+            # Un groupe « Note » existe déjà : le bouton et les libellés sans groupe y sont ajoutés, pas perdus.
+            line[note_group] = ' ; '.join(p for p in note_parts + [line.get(note_group, '')] if p)[:200]
         writer.writerow([line.get(c, '') for c in header])
     return out.getvalue()
