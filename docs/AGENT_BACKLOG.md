@@ -1814,3 +1814,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   FastAPI local.
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-05 ~11:40–12:35 UTC (passage 48)
+- Faits (audit de justesse des statistiques codées, par comparaison total du match ↔ « Dynamique par période » et
+  fuzzing de `compute`/`generate_report`/`merge_csv_files`) : P1-127 (occasions de supériorité / infériorité et
+  contre-attaques comptées période par période : 1/2 au total contre 0/2 + 1/3 par période), P1-128 (penalties exclus des
+  zones de tir, de la distance moyenne et du constat « à moins de 5 m »), P1-129 (situation d'un tir héritée de sa
+  possession seulement dans les 35 s et sans tir adverse entre les deux).
+- Tests : 314 tests purs analytics OK localement ; suite locale complète = mêmes 11 échecs / 74 erreurs d'environnement
+  (FastAPI absent) avant et après ; CI v12-ci verte sur `agent/p1-127`, `agent/p1-128`, `agent/p1-129` avant avance rapide.
+- Fuzzing (6 000 journaux aléatoires valides) : aucun plantage du rapport ; invariants vérifiés après P1-127 — somme des
+  périodes = total pour buts, buts/occasions en supériorité, pertes, possessions, arrêts ; % entre 0 et 100 ; contre-attaques
+  du comparatif = celles des transitions. Fusion de fichiers par période (colonne `periode` ou nom Q1.csv) = fichier unique
+  sur 2 000 cas. Scripts non versionnés (à refaire si besoin : générateur dans le journal du passage 48).
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1 ; poursuivre
+  l'audit croisé des sections du rapport statistique (joueuses ↔ équipe, gardiennes ↔ arrêts d'équipe).
