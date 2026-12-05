@@ -245,7 +245,8 @@ def _statboard(events) -> dict:
 
 
 def team_performance_report(match) -> dict:
-    events = sorted(list(match.events or []), key=lambda e: e.second)
+    from services.event_evidence import verified_events
+    events = sorted(verified_events(match.events), key=lambda e: e.second)
     tagged = [(e, _meta(e)) for e in events]
     own_events = [e for e, m in tagged if m["perspective"] != "against"]
     opp_events = [e for e, m in tagged if m["perspective"] == "against"]
@@ -368,7 +369,8 @@ def team_performance_report(match) -> dict:
 
 
 def player_match_breakdown(events, evaluation: dict, role: str = "") -> dict:
-    events = list(events or [])
+    from services.event_evidence import verified_events
+    events = verified_events(events)
     c = Counter(e.event_type for e in events)
     phase = Counter()
     for e in events:

@@ -61,7 +61,8 @@ def build_player_premium_metrics(events, *, role: str = "") -> dict:
     Supported total tags include playing_time_s/minutes_played, distance_m/km,
     sprint_5m_s, sprint_10m_s, max_swim_speed_mps, shot_speed_kmh and release_time_s.
     """
-    events = sorted(list(events or []), key=lambda e: float(getattr(e, "second", 0) or 0))
+    from services.event_evidence import verified_events
+    events = sorted(verified_events(events), key=lambda e: float(getattr(e, "second", 0) or 0))
     breakdown = player_match_breakdown(events, {"rated": False, "dimensions": {}}, role=role)
     board = dict(breakdown.get("statboard", {}) or {})
     counts = Counter(getattr(e, "event_type", "") for e in events)

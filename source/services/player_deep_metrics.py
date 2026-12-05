@@ -139,7 +139,8 @@ def _loss_breakdown(events):
 
 
 def player_deep_metrics(player, events):
-    events = sorted(list(events or []), key=lambda e: float(getattr(e, "second", 0) or 0))
+    from services.event_evidence import verified_events
+    events = sorted(verified_events(events), key=lambda e: float(getattr(e, "second", 0) or 0))
     c = Counter(getattr(e, "event_type", "") for e in events)
     phases = Counter()
     for event in events:

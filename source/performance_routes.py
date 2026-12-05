@@ -157,7 +157,8 @@ def _automatic_video_report(db: Session, match: Match, vision: VisionAnalysis | 
 
 
 def _measurement_matrix(match: Match, team_report: dict, ultimate: dict, automatic: dict) -> list[dict]:
-    events = list(match.events)
+    from services.event_evidence import verified_events
+    events = verified_events(match.events)
     event_types = Counter(e.event_type for e in events)
     stat = team_report.get("statboard", {})
     timing = team_report.get("transition_timing", {})

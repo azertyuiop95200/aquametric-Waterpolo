@@ -1057,7 +1057,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P3-7** (passage 38) Timeline XML avec un groupe « Note » : le nom du bouton (quand type et équipe viennent de
   groupes) et les libellés sans groupe étaient perdus. Ajoutés à la colonne du groupe Note (`timeline_xml`).
   `test_note_group_keeps_button_name_and_ungrouped_labels`.
-- [ ] **P3-6** (noté passage 43) Porte de preuve unique : `performance_intelligence.team_performance_report`,
+- [x] **P3-6** (noté passage 43, FAIT passage 44 : porte `verified_events` ajoutée dans `player_deep_metrics`,
+  `build_player_premium_metrics`, `player_match_breakdown`, `team_performance_report` et `_measurement_matrix` ; les notes
+  (`build_detailed_evaluation`) et `ultimate_event_report` l'avaient déjà ; restent hors porte des usages non statistiques
+  — correspondance événement→joueuse des séquences, signets `main.py:699`. `test_player_surfaces_evidence_gate.py`) Porte de preuve unique : `performance_intelligence.team_performance_report`,
   `performance_routes._measurement_matrix`, `premium_product_routes._deep_workspace_players`, `player_metrics_routes`,
   `video_session_routes` lisent `match.events` sans `event_evidence.verified_events`. Sans effet aujourd'hui (tout `Event`
   créé — saisie manuelle, revue d'URL — est CONFIRMED ; aucune écriture d'une autre confiance trouvée par grep), mais à
