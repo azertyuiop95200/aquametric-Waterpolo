@@ -807,6 +807,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   perdu) alors que le +/- comptait les buts de tout l'intervalle → incohérence. Décision : temps continu depuis la
   1re entrée (aucune sortie devinée, cohérent avec le +/-), toujours signalé « à vérifier » (message 4h mis à jour).
   `tests/test_analytics_double_entry.py`.
+- [x] **P1-139** (passage 56) JUSTESSE : une exclusion / un penalty / une faute importé avec l'issue « Drawn », « Earned »,
+  « Obtenue », « Provoquée »… était accepté tel quel et compté COMMIS par l'équipe de la ligne (exactement inversé,
+  supériorités de l'adversaire comprises). Traduit à l'import comme P2-91 (faute de l'autre équipe, joueuse de la ligne en
+  provocatrice) ; issue « Committed / Commise » vidée ; issue « obtenue » + provocatrice renseignée = ligne rejetée
+  (fautive ambiguë). Codages déjà enregistrés avec une telle issue : contrôle de cohérence « à vérifier » (jamais inversés
+  d'office). `tests/test_analytics_import_drawn_foul_issue.py`.
 
 ### P2 — exhaustivité
 
@@ -1183,6 +1189,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   colonne « TF » des feuilles). Seule la perte est comptée, jamais une faute ordinaire en plus (minimum sûr) ; la
   provocatrice éventuelle (joueur2) passe dans la note. « Offensive exclusion » = exclusion de l'équipe de la ligne. Issue
   renseignée = ligne rejetée. `tests/test_analytics_import_offensive_foul.py`.
+- [x] **P2-99** (passage 56) Écritures anglaises d'exports : « Penalty conceded / committed », « Penalty won » /
+  « Exclusion won » (obtenus → faute de l'autre équipe), « Ball lost », « Shot clock violation » (perte), « Sprint won »,
+  « Swim off lost » (sprint gagné par l'autre équipe, gagnante inconnue), « Shot on goal » (tir, issue en colonne issue),
+  issue « Saved by GK » (arrêt). « On target » (but ou arrêt ?) reste refusé. Même fichier de test que P1-139.
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de

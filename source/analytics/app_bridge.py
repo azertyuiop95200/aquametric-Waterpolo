@@ -270,7 +270,16 @@ TYPE_SYNONYMS = {
     # P2-89 : écritures françaises de feuilles de club (exclusion de 20 s ; nage d'engagement = sprint de début de période).
     'exclusion_20s': 'exclusion', 'exclusion_20_s': 'exclusion', 'exclusion_20': 'exclusion',
     'exclusion_20_secondes': 'exclusion', 'engagement': 'sprint', 'nage_d_engagement': 'sprint', "nage_d'engagement": 'sprint',
+    # P2-99 : écritures anglaises d'exports (« Penalty conceded », « Ball lost », « Shot clock violation » = perte de
+    # balle par dépassement des 30 s, « Sprint won », « Shot on goal » = tir dont l'issue est dans la colonne issue).
+    'penalty_conceded': 'penalty_concede', 'penalty_committed': 'penalty_concede', 'penalties_conceded': 'penalty_concede',
+    'ball_lost': 'perte', 'balls_lost': 'perte', 'shot_clock_violation': 'perte', 'shot_clock_violations': 'perte',
+    'violation_30s': 'perte', 'violation_des_30_s': 'perte', 'sprint_won': 'sprint', 'sprints_won': 'sprint',
+    'swim_off_won': 'sprint', 'swimoff_won': 'sprint', 'shot_on_goal': 'tir', 'shot_at_goal': 'tir',
+    'shots_on_goal': 'tir',
 }
+# P2-99 : sprint PERDU codé sur la ligne de la perdante = sprint gagné par l'AUTRE équipe (gagnante inconnue : joueur vide).
+SPRINT_LOST_TYPES = {'sprint_lost', 'sprints_lost', 'swim_off_lost', 'swimoff_lost', 'sprint_perdu', 'sprints_perdus'}
 # P2-54 : types composés qui disent à la fois le tir, son issue et parfois la situation (« Man up goal »,
 # « Post », « Saved shot »). Appliqués seulement si l'issue et la situation de la ligne sont vides ou identiques ;
 # sinon la ligne garde son type et la validation la rejette (contradiction listée, rien n'est tranché).
@@ -297,10 +306,22 @@ EARNED_TYPES = {
     'penalty_obtenu': 'penalty_concede', 'penalty_provoque': 'penalty_concede', 'penalty_drawn': 'penalty_concede',
     'penalty_earned': 'penalty_concede', 'earned_penalty': 'penalty_concede', 'drawn_penalty': 'penalty_concede',
     'penalty_foul_drawn': 'penalty_concede', 'penalty_subi': 'penalty_concede',
+    'penalty_won': 'penalty_concede', 'penalties_won': 'penalty_concede', 'exclusion_won': 'exclusion',
+    'exclusions_drawn': 'exclusion', 'exclusions_earned': 'exclusion', 'penalties_drawn': 'penalty_concede',
 }
 # P2-92 : brutalité (règles World Aquatics : exclusion pour le reste du match + penalty pour l'adversaire) = DEUX
 # événements de la même équipe au même instant : exclusion et penalty concédé, chacun noté « brutalité ».
 BRUTALITY_TYPES = {'brutality', 'brutalite', 'brutal', 'exclusion_brutalite', 'brutality_foul'}
+# P1-139 : faute (exclusion, penalty concédé, faute ordinaire) dont la colonne issue dit qu'elle a été OBTENUE (« Drawn »,
+# « Earned », « Obtenue »…) : avant, l'issue était gardée telle quelle et la faute comptée COMMISE par l'équipe de la ligne
+# (exactement inversée). Traduite comme P2-91 : faute de l'autre équipe, joueuse de la ligne en provocatrice. Issue
+# « commise » (« Committed »…) = issue vidée. Joueuse provocatrice déjà renseignée = qui est fautive ? ligne rejetée.
+FOUL_TYPES = ('exclusion', 'penalty_concede', 'faute')
+DRAWN_ISSUES = {'drawn', 'earned', 'gagne', 'obtenue', 'obtenu', 'obtenues', 'obtenus', 'provoquee', 'provoque',
+                'provoquees', 'subie', 'subi', 'recue', 'recu', 'received', 'won_foul', 'drawn_foul', 'fault_drawn'}
+DRAWN_ISSUE_BY_TYPE = {'exclusion': {'exclusion_obtenue'}, 'penalty_concede': {'penalty_obtenu'}, 'faute': set()}
+COMMITTED_ISSUES = {'committed', 'commise', 'commis', 'commises', 'concede', 'concedee', 'conceded', 'fautive', 'fautif',
+                    'given', 'against'}
 # P2-98 : faute OFFENSIVE (faute ordinaire de l'attaquante : règles World Aquatics, le ballon passe à la défense) = perte
 # de balle de l'équipe de la ligne (« turnover foul » des feuilles de stats). Seule la perte est comptée (jamais une
 # faute ordinaire en plus : un minimum sûr). Exclusion offensive = exclusion de l'équipe de la ligne. Réécrit seulement
@@ -337,6 +358,8 @@ ISSUE_SYNONYMS = {
     'sur_la_barre': 'poteau',
     'hit_post': 'poteau', 'hit_the_post': 'poteau', 'hit_bar': 'poteau', 'hit_crossbar': 'poteau', 'goal_post': 'poteau',
     'post_hit': 'poteau',
+    'saved_by_gk': 'arret', 'saved_by_goalkeeper': 'arret', 'saved_by_goalie': 'arret', 'saved_by_keeper': 'arret',
+    'gk_save': 'arret', 'goalkeeper_save': 'arret',
 }
 SITUATION_SYNONYMS = {
     'jeu_place_6c6': 'jeu_place', 'egalite': 'jeu_place', 'even': 'jeu_place', '6c6': 'jeu_place', '6v6': 'jeu_place',
@@ -662,6 +685,22 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['type'] = EARNED_TYPES[clean['type']]
             clean['equipe'] = 'B' if clean['equipe'].upper() == 'A' else 'A'
             clean['joueur'], clean['joueur2'] = '', clean['joueur']
+        if clean['type'] in SPRINT_LOST_TYPES and clean['equipe'].upper() in ('A', 'B') and not clean['issue']:
+            clean['type'] = 'sprint'
+            clean['equipe'] = 'B' if clean['equipe'].upper() == 'A' else 'A'
+            clean['note'] = ('sprint perdu par ' + (clean['joueur'] or 'adverse') + (' — ' + clean['note'] if clean['note'] else ''))[:200]
+            clean['joueur'] = ''
+        if clean['type'] in FOUL_TYPES and clean['equipe'].upper() in ('A', 'B'):
+            if clean['issue'] in COMMITTED_ISSUES:
+                clean['issue'] = ''
+            elif clean['issue'] in DRAWN_ISSUES | DRAWN_ISSUE_BY_TYPE[clean['type']]:
+                if clean['joueur2']:
+                    clean['_erreur'] = (f"{clean['type']} d'issue « {clean['issue']} » (obtenue) avec une provocatrice "
+                                        f"({clean['joueur2']}) : impossible de savoir quelle équipe est fautive — coder la "
+                                        f"faute sur l'équipe FAUTIVE, provocatrice en joueur2, issue vide")
+                else:
+                    clean['equipe'] = 'B' if clean['equipe'].upper() == 'A' else 'A'
+                    clean['joueur'], clean['joueur2'], clean['issue'] = '', clean['joueur'], ''
         if (clean['type'] in SAVE_TYPES and clean['equipe'].upper() in ('A', 'B') and clean['issue'] in ('', 'arret')
                 and not clean['joueur2'] and not clean['gardienne']):
             clean['type'], clean['issue'] = 'tir', 'arret'

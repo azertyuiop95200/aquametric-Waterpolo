@@ -77,6 +77,15 @@ def checks(events, pool=None, names=None, shootout=None):
         if holes:
             issues.append(f"Aucun événement codé en {', '.join(f'P{p}' for p in holes)} alors que P{played[-1]} en a — "
                           f"fichier ou feuille de cette période oublié ? Totaux du match partiels.")
+    # 0b (P1-139). Faute codée COMMISE dont l'issue dit « obtenue » (codage importé avant la traduction P1-139) : comptée
+    #     pour l'équipe de la ligne alors qu'elle a peut-être été obtenue par elle -> à vérifier, jamais inversée ici.
+    drawn_words = ('drawn', 'earned', 'obtenu', 'obtenue', 'provoque', 'provoquee', 'subi', 'subie', 'exclusion_obtenue',
+                   'penalty_obtenu')
+    odd = [e for e in events if e['type'] in ('exclusion', 'penalty_concede', 'faute') and e.get('issue') in drawn_words]
+    if odd:
+        issues.append(f"{len(odd)} faute(s) codée(s) commise(s) avec l'issue « obtenue » (ex. {_clock(odd[0])}, "
+                      f"{names.get(odd[0]['equipe'], odd[0]['equipe'])}, {odd[0]['type']} « {odd[0]['issue']} ») : comptée(s) "
+                      f"pour l'équipe de la ligne — si la faute a été obtenue, la recoder sur l'équipe fautive.")
     # 1. Actions d'une joueuse après sa 3e faute personnelle (exclue pour le reste du match).
     for (team, player), rec in sorted(personal_fouls(events).items()):
         third = rec['definitive']
