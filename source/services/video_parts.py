@@ -48,6 +48,40 @@ def _run(cmd: list[str], timeout: float) -> bool:
         return False
 
 
+def _has_audio(path: Path) -> bool:
+    """Vrai si le fichier a une piste audio décodable (ffprobe ; faux si ffprobe manque)."""
+    exe = shutil.which("ffprobe")
+    if not exe:
+        return False
+    try:
+        out = subprocess.run([exe, "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index",
+                              "-of", "csv=p=0", str(path)], capture_output=True, text=True, timeout=60)
+    except (subprocess.TimeoutExpired, OSError):
+        return False
+    return out.returncode == 0 and bool(out.stdout.strip())
+
+
+AUDIO_NORM = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
+
+
+def _reencode(inputs: list[str], video_chains: list[str], audio_chains: list[str] | None, target: Path,
+              timeout: float) -> bool:
+    """Concatène les segments normalisés. Avec ``audio_chains`` (une par segment vidéo), la piste son est
+    gardée (détection des sifflets) ; si ce réencodage échoue, nouvel essai sans le son."""
+    n = len(video_chains)
+    if audio_chains:
+        graph = ";".join(video_chains + audio_chains) + ";" + "".join(f"[s{i}v][s{i}a]" for i in range(n)) + \
+            f"concat=n={n}:v=1:a=1[v][a]"
+        if _run([_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", *inputs, "-filter_complex", graph,
+                 "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                 "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(target)], timeout):
+            return True
+    graph = ";".join(video_chains) + ";" + "".join(f"[s{i}v]" for i in range(n)) + f"concat=n={n}:v=1:a=0[v]"
+    return _run([_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", *inputs, "-filter_complex", graph,
+                 "-map", "[v]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-movflags", "+faststart",
+                 str(target)], timeout)
+
+
 def manifest_path(video: Path) -> Path:
     return Path(video).with_name(Path(video).name + ".parts.json")
 
@@ -101,16 +135,15 @@ def concat_parts(parts: list[Path], target: Path, *, names: list[str] | None = N
             method = "reencode"
             if target.suffix.lower() not in {".mp4", ".m4v", ".mov"}:
                 target = target.with_suffix(".mp4")  # H.264 : conteneur MP4
-            inputs, filters = [], []
+            inputs, filters, audio = [], [], []
+            keep_audio = all(_has_audio(part) for part in parts)
             for i, part in enumerate(parts):
                 inputs += ["-i", str(part)]
                 filters.append(f"[{i}:v:0]scale=1280:720:force_original_aspect_ratio=decrease,"
-                               f"pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=25,format=yuv420p[v{i}]")
-            graph = ";".join(filters) + ";" + "".join(f"[v{i}]" for i in range(len(parts))) + \
-                f"concat=n={len(parts)}:v=1:a=0[v]"
-            ok = _run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y", *inputs, "-filter_complex", graph,
-                       "-map", "[v]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-                       "-movflags", "+faststart", str(target)], timeout)
+                               f"pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=25,format=yuv420p[s{i}v]")
+                audio.append(f"[{i}:a:0]asetpts=PTS-STARTPTS,{AUDIO_NORM}[s{i}a]")
+            # Le son est gardé quand toutes les parties en ont (sifflets) ; sinon vidéo seule.
+            ok = _reencode(inputs, filters, audio if keep_audio else None, target, timeout)
             got = float(ffprobe_video(target).get("duration") or 0) if ok else 0.0
             if not ok or abs(got - expected) > max(DURATION_TOLERANCE_S, 0.02 * expected):
                 target.unlink(missing_ok=True)
@@ -229,22 +262,23 @@ def insert_parts(existing: Path, new_parts: list[Path], target: Path, *, names: 
         target = target.with_suffix(".mp4")
     target.parent.mkdir(parents=True, exist_ok=True)
     # Entrées : 0 = début de l'ancienne vidéo, 1..n = nouvelles parties, n+1 = suite de l'ancienne vidéo.
-    inputs, filters, labels = ["-i", str(existing)], [], []
+    inputs, filters, audio = ["-i", str(existing)], [], []
+    keep_audio = _has_audio(existing) and all(_has_audio(part) for part in new_parts)
     if at > 0:
-        filters.append(f"[0:v:0]trim=end={at:.3f},setpts=PTS-STARTPTS,{norm}[head]")
-        labels.append("[head]")
+        k = len(filters)
+        filters.append(f"[0:v:0]trim=end={at:.3f},setpts=PTS-STARTPTS,{norm}[s{k}v]")
+        audio.append(f"[0:a:0]atrim=end={at:.3f},asetpts=PTS-STARTPTS,{AUDIO_NORM}[s{k}a]")
     for i, part in enumerate(new_parts, start=1):
         inputs += ["-i", str(part)]
-        filters.append(f"[{i}:v:0]setpts=PTS-STARTPTS,{norm}[n{i}]")
-        labels.append(f"[n{i}]")
+        k = len(filters)
+        filters.append(f"[{i}:v:0]setpts=PTS-STARTPTS,{norm}[s{k}v]")
+        audio.append(f"[{i}:a:0]asetpts=PTS-STARTPTS,{AUDIO_NORM}[s{k}a]")
     tail = len(new_parts) + 1
     inputs += ["-i", str(existing)]
-    filters.append(f"[{tail}:v:0]trim=start={at:.3f},setpts=PTS-STARTPTS,{norm}[tail]")
-    labels.append("[tail]")
-    graph = ";".join(filters) + ";" + "".join(labels) + f"concat=n={len(labels)}:v=1:a=0[v]"
-    ok = _run([_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", *inputs, "-filter_complex", graph,
-               "-map", "[v]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-movflags", "+faststart",
-               str(target)], timeout)
+    k = len(filters)
+    filters.append(f"[{tail}:v:0]trim=start={at:.3f},setpts=PTS-STARTPTS,{norm}[s{k}v]")
+    audio.append(f"[{tail}:a:0]atrim=start={at:.3f},asetpts=PTS-STARTPTS,{AUDIO_NORM}[s{k}a]")
+    ok = _reencode(inputs, filters, audio if keep_audio else None, target, timeout)
     got = float(ffprobe_video(target).get("duration") or 0) if ok else 0.0
     if not ok or abs(got - expected) > max(DURATION_TOLERANCE_S, 0.02 * expected):
         target.unlink(missing_ok=True)

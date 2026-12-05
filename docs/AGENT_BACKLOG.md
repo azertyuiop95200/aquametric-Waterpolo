@@ -729,6 +729,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-71** (passage 43) Sifflets (`services/audio_whistle.py`, analyse rapide avec audio) : la fusion des fenêtres
   mesurait l'écart depuis la MEILLEURE fenêtre du coup de sifflet, pas la dernière → un long sifflet d'exclusion (~1 s)
   dont le pic est au début donnait 2 candidats. Écart mesuré depuis la dernière fenêtre. `tests/test_audio_whistle_merge.py`.
+- [x] **P2-72** (passage 43) Multi-fichiers (`services/video_parts.py`) : le réencodage (parties d'encodages différents,
+  et toute insertion d'une partie oubliée) produisait une vidéo SANS SON (`concat … a=0`) → aucun sifflet détectable sur
+  ces matchs. Son gardé (AAC 48 kHz stéréo) quand toutes les parties en ont, nouvel essai vidéo seule si ce réencodage
+  échoue ; une partie muette = vidéo seule comme avant. `tests/test_video_parts_audio.py`. Remarque : le réencodage
+  ramène en 1280×720 à 25 i/s (choix existant, à revoir pour le suivi 1080p de P0-10).
 
 - [x] **P2-1** Fusion multi-fichiers de stats : doublons exacts normalisés ignorés ; recouvrements partiels entre fichiers
   (même période/chrono/équipe/type, détails différents) conservés et listés « à vérifier » (`merge_csv_files(conflicts=)`,
