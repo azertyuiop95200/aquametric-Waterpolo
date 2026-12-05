@@ -816,6 +816,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   ligne rejetée et listée ; colonnes séparées présentes = elles priment. Aide de `/codage` complétée.
   `test_combined_goals_shots_column_is_split_not_guessed`, `test_separate_goals_and_shots_columns_win_over_combined_one`.
 
+- [x] **P2-82** (passage 51) Feuille de totaux en plusieurs fichiers (buts dans un fichier, exclusions / arrêts dans un
+  autre) : la même joueuse dans le 2e fichier était rejetée (« déjà présente ») -> colonnes du 2e fichier perdues ; et un
+  import « Ajouter » d'une feuille REMPLAÇAIT la feuille déjà enregistrée. Maintenant `box_score.parse_files` réunit les
+  colonnes complémentaires d'une même joueuse venant de fichiers différents ; même colonne avec valeur différente = ligne
+  refusée et listée (« valeurs différentes : buts 2 / 3 »), buts > tirs après réunion = refus ; doublon dans le même
+  fichier = refus comme avant. `match_stats_routes` (mode « ajouter ») relit d'abord la feuille enregistrée.
+  `test_same_player_in_two_files_*`, `test_import_box_score_add_mode_completes_existing_sheet`.
+
 - [x] **P2-81** (passage 51) Feuille de totaux SANS colonne equipe (feuille d'une seule équipe, ou feuille officielle en un
   bloc par équipe avec le nom de l'équipe en titre) était refusée en entier (« colonne equipe absente »). Maintenant l'équipe
   vient d'une ligne de titre d'une seule cellule qui la nomme EXACTEMENT (« A », « Équipe B », nom saisi), avant l'en-tête ou

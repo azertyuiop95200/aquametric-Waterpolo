@@ -870,6 +870,11 @@ async def coding_import(
     sources, box_files = _split_box_scores(sources)
     box_rows, box_errors = [], []
     if box_files:
+        existing_box = _box_score(db, match.id) if mode == "ajouter" else None
+        if existing_box and existing_box.csv_text:
+            # P2-82 : « Ajouter » complète la feuille déjà importée (colonnes d'un autre fichier) au lieu de la remplacer ;
+            # une valeur différente pour la même joueuse et la même colonne est refusée et listée.
+            box_files = [("feuille déjà importée", existing_box.csv_text)] + box_files
         try:
             box_rows, box_errors = box_score.parse_files(box_files, aliases)
         except ValueError as exc:

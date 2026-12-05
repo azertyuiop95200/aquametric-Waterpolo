@@ -250,9 +250,32 @@ def parse_files(files, aliases=None):
                 continue
             key = (team, row['joueur'])
             if key in seen:
-                errors.append(f"{label}, ligne {n} : {team} #{row['joueur']} déjà présente ({seen[key]}) — ligne ignorée.")
+                labels, first = seen[key]
+                first_label = labels[0]
+                if label in labels:
+                    errors.append(f"{label}, ligne {n} : {team} #{row['joueur']} déjà présente ({label}) — ligne ignorée.")
+                    continue
+                # P2-82 : même joueuse dans un AUTRE fichier (ex. buts dans un fichier, exclusions dans un autre) :
+                # colonnes complémentaires réunies ; une même colonne aux valeurs différentes = ligne ignorée et
+                # listée (aucune addition ni choix deviné), valeurs égales = doublon sans effet.
+                clash = [s for s in STATS if s in row and s in first and row[s] != first[s]]
+                if clash:
+                    detail = ', '.join(f"{LABELS[s].lower()} {first[s]} / {row[s]}" for s in clash)
+                    errors.append(f"{label}, ligne {n} : {team} #{row['joueur']} déjà présente ({first_label}) avec des "
+                                  f"valeurs différentes ({detail}) — ligne ignorée.")
+                    continue
+                merged = {s: row[s] for s in STATS if s in row and s not in first}
+                if 'buts' in (merged.keys() | first.keys()) and 'tirs' in (merged.keys() | first.keys()) \
+                        and {**first, **merged}['buts'] > {**first, **merged}['tirs']:
+                    errors.append(f"{label}, ligne {n} : {team} #{row['joueur']} : buts et tirs réunis depuis deux fichiers "
+                                  f"incohérents (buts > tirs) — ligne ignorée.")
+                    continue
+                first.update(merged)
+                labels.append(label)
+                if row['nom'] and not first['nom']:
+                    first['nom'] = row['nom']
                 continue
-            seen[key] = label
+            seen[key] = ([label], row)
             rows.append(row)
             if len(rows) > MAX_ROWS:
                 raise ValueError(f'Trop de lignes de joueuses (max {MAX_ROWS}).')

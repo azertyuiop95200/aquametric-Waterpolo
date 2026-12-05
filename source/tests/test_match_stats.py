@@ -406,6 +406,25 @@ def test_import_box_score_sheet_is_kept_apart_and_compared(client):
     assert "Écarts avec le codage" in rep and "Granville #5 : 2 buts sur la feuille, 1 dans le codage." in rep
 
 
+
+def test_import_box_score_add_mode_completes_existing_sheet(client):
+    """P2-82 : « Ajouter » complète la feuille déjà importée (autre fichier, autres colonnes) au lieu de la remplacer."""
+    goals = "Team;Cap;Name;Goals;Shots\nGranville;5;Martin;2;4\n"
+    fouls = "Team;Cap;EF\nGranville;5;2\nGranville;5;9\n"
+    r = client.post("/matches/3/codage/import", headers={"accept": "application/json"}, data={"mode": "remplacer"},
+                    files=[("files", ("buts.csv", goals.encode(), "text/csv"))])
+    assert r.status_code == 200, r.text
+    r = client.post("/matches/3/codage/import", headers={"accept": "application/json"}, data={"mode": "ajouter"},
+                    files=[("files", ("fautes.csv", fouls.encode(), "text/csv"))])
+    assert r.status_code == 200 and r.json()["feuille_joueuses"] == 1
+    assert any("déjà présente (fautes.csv)" in e for e in r.json()["erreurs"])  # doublon dans le même fichier : refusé
+    rep = client.get("/matches/3/statistiques").text
+    assert "Martin" in rep and "Excl. com." in rep and "Tirs" in rep
+    # Une valeur différente pour la même colonne n'écrase rien.
+    r = client.post("/matches/3/codage/import", headers={"accept": "application/json"}, data={"mode": "ajouter"},
+                    files=[("files", ("autre.csv", "Team;Cap;Goals\nGranville;5;3\n".encode(), "text/csv"))])
+    assert r.status_code == 200 and any("valeurs différentes" in e for e in r.json()["erreurs"])
+
 def test_import_workbook_reads_every_sheet(client):
     """P1-48 : classeur « une feuille par période » + feuille de totaux : rien n'est perdu après la 1re feuille."""
     from tests.test_analytics_xlsx_sheets import _workbook

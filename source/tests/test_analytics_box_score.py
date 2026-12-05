@@ -217,3 +217,27 @@ def test_sheet_without_team_column_is_never_guessed():
     rows, errors = box_score.parse_files([('stats.csv', text)], team_aliases('Granville', 'Nice'))
     assert [(r['equipe'], r['joueur']) for r in rows] == [('B', '3')]
     assert any('équipe inconnue' in e for e in errors)
+
+
+def test_same_player_in_two_files_merges_complementary_columns():
+    """P2-82 : buts dans un fichier, exclusions dans un autre -> une seule ligne par joueuse, rien d'additionné."""
+    goals = "equipe,joueur,nom,buts,tirs\nA,5,Martin,2,4\nA,7,,1,1\n"
+    fouls = "equipe,joueur,exclusions\nA,5,2\nA,9,1\n"
+    rows, errors = box_score.parse_files([('buts.csv', goals), ('fautes.csv', fouls)])
+    assert errors == []
+    by = {r['joueur']: r for r in rows}
+    assert by['5'] == {'equipe': 'A', 'joueur': '5', 'nom': 'Martin', 'buts': 2, 'tirs': 4, 'exclusions': 2}
+    assert set(by) == {'5', '7', '9'}
+    # Même fichier réimporté : valeurs égales, aucun doublon ni erreur.
+    rows, errors = box_score.parse_files([('buts.csv', goals), ('buts (1).csv', goals)])
+    assert errors == [] and len(rows) == 2
+
+
+def test_same_player_in_two_files_with_different_values_is_not_guessed():
+    rows, errors = box_score.parse_files([('a.csv', "equipe,joueur,buts\nA,5,2\n"),
+                                          ('b.csv', "equipe,joueur,buts,exclusions\nA,5,3,1\n")])
+    assert rows == [{'equipe': 'A', 'joueur': '5', 'nom': '', 'buts': 2}]
+    assert 'valeurs différentes' in errors[0] and 'buts 2 / 3' in errors[0]
+    rows, errors = box_score.parse_files([('a.csv', "equipe,joueur,buts\nA,5,3\n"),
+                                          ('b.csv', "equipe,joueur,tirs\nA,5,2\n")])
+    assert rows == [{'equipe': 'A', 'joueur': '5', 'nom': '', 'buts': 3}] and 'buts > tirs' in errors[0]
