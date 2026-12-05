@@ -542,6 +542,8 @@ HEADER_SYNONYMS = {
     'passeur_decisif': 'joueur2', 'passeuse_dec': 'joueur2',
     'stat': 'type', 'statistic': 'type', 'action_type': 'type', 'type_d_action': 'type', 'evenement': 'type',
     'team_name': 'equipe', 'nom_equipe': 'equipe',
+    # P2-106 : « Club » = équipe seulement en DERNIER recours (traité après « Team » / « Équipe », voir ``_header_map``).
+    'club': 'equipe', 'club_name': 'equipe', 'nom_club': 'equipe', 'nom_du_club': 'equipe',
     **{h: 'joueur' for h in ('n', 'n_', 'no.', 'n.', 'player_#', 'player_number', 'player_no', 'cap_n', 'numero_joueuse',
                              'numero_joueur', 'n_joueuse', 'n_joueur', 'shirt', 'shirt_number')},
 }
@@ -552,6 +554,9 @@ _CAP_HEADERS = ('cap', 'bonnet', '#', 'no', 'num', 'numero', 'cap_number', 'cap_
                 'numero_joueuse', 'numero_joueur', 'n_joueuse', 'n_joueur', 'shirt', 'shirt_number')
 
 
+_CLUB_HEADERS = ('club', 'club_name', 'nom_club', 'nom_du_club')
+
+
 def _header_map(fieldnames):
     """En-tête brut -> clé normalisée (accents/casse/espaces ignorés, synonymes traduits si la colonne
     du codage n'est pas déjà présente dans le fichier)."""
@@ -560,7 +565,8 @@ def _header_map(fieldnames):
     out = {}
     # P1-54 : « Player » (souvent le nom) ET « Cap » (bonnet) : le bonnet l'emporte, quel que soit l'ordre des colonnes,
     # pour que la joueuse soit la même qu'au codage et que dans la feuille de totaux (sinon « Martin » ≠ « 5 »).
-    order = sorted(canon.items(), key=lambda kv: kv[1] not in _CAP_HEADERS)
+    # P2-106 : « Club » ne devient l'équipe que si aucune autre colonne d'équipe n'existe (traité en dernier).
+    order = sorted(canon.items(), key=lambda kv: (kv[1] not in _CAP_HEADERS, kv[1] in _CLUB_HEADERS))
     for raw, key in order:
         target = HEADER_SYNONYMS.get(key)
         if target and target not in present:

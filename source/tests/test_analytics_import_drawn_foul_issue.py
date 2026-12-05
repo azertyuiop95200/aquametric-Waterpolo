@@ -123,3 +123,15 @@ def test_assist_rows_attach_to_a_goal_in_another_file_p2_105():
     _, parsed, errors, _ = merge_csv_files([("buts.csv", "periode,chrono,equipe,joueur,type,issue,joueur2\n1,6:10,A,7,Tir,But,3\n"),
                                             ("passes.csv", "periode,chrono,equipe,joueur,type\n1,6:10,A,3,Assist\n")])
     assert not errors and [(e['joueur'], e['joueur2']) for e in parsed] == [('7', '3')]
+
+
+def test_club_column_is_the_team_only_without_another_team_column_p2_106():
+    _, parsed, errors, _ = merge_csv_files([("m.csv", "Period,Clock,Club,Cap,Event,Result\n1,6:10,A,7,Shot,Goal\n")])
+    assert not errors and [(e['equipe'], e['joueur']) for e in parsed] == [('A', '7')]
+    # « Club » à côté de « Team » (dans n'importe quel ordre) : « Team » l'emporte, « Club » est listé comme non lu.
+    for text in ("Period,Clock,Club,Team,Cap,Event,Result\n1,6:10,Granville,B,7,Shot,Goal\n",
+                 "Period,Clock,Team,Club,Cap,Event,Result\n1,6:10,B,Granville,7,Shot,Goal\n"):
+        conflicts = []
+        _, parsed, errors, _ = merge_csv_files([("m.csv", text)], conflicts=conflicts)
+        assert not errors and [e['equipe'] for e in parsed] == ['B']
+        assert conflicts == ["colonnes non lues — m.csv : « Club »"], conflicts

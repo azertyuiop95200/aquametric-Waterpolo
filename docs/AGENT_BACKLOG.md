@@ -1216,6 +1216,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `_attach_orphan_assists` la rattache après lecture de tous les fichiers (même équipe, même instant au dixième), mêmes
   règles que P2-101 (déjà portée = ignorée ; un seul but libre hors penalty et autre joueuse ; sinon rejet expliqué
   « … dans les fichiers importés »). `test_assist_rows_attach_to_a_goal_in_another_file_p2_105`.
+- [x] **P2-106** (passage 57) Colonne « Club » (« Club name », « Nom du club ») lue comme équipe SEULEMENT quand le fichier
+  n'a aucune autre colonne d'équipe (`app_bridge._CLUB_HEADERS`, traitée en dernier par `_header_map`) ; avant, un export
+  avec seulement « Club » était refusé (colonne équipe manquante). À côté de « Team », « Club » reste listé comme non lu.
+  `test_club_column_is_the_team_only_without_another_team_column_p2_106`.
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection
