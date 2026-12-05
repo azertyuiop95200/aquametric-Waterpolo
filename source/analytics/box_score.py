@@ -409,7 +409,24 @@ def compare_with_coding(rows, events, names=None):
     return out[:30]
 
 
-def render_html(rows, names, discrepancies=None, missing_periods=None):
+def minutes_checks(rows, names=None, period_s=480, overtime_s=None):
+    """Temps de jeu impossibles sur la feuille (P2-84) : plus que la durée maximale du match pour une joueuse (4 périodes
+    + 2 prolongations, 3 min par défaut), ou total d'équipe au-delà de 7 joueuses en jeu sur cette durée (secondes
+    saisies comme des minutes, colonne décalée…). Signalé « à vérifier », jamais corrigé."""
+    names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
+    cap = (4 * (period_s or 480) + 2 * (overtime_s or 180)) / 60
+    fmt = lambda v: f'{v:g}'
+    out = [f"{names[r['equipe']]} #{r['joueur']} : {fmt(r['minutes'])} min de jeu sur la feuille, plus que la durée "
+           f"maximale du match ({fmt(cap)} min, prolongations comprises) — à vérifier."
+           for r in rows if r.get('minutes') is not None and r['minutes'] > cap + 0.01]
+    for T in ('A', 'B'):
+        total = sum(r['minutes'] for r in rows if r['equipe'] == T and r.get('minutes') is not None)
+        if total > 7 * cap + 0.01:
+            out.append(f"{names[T]} : {fmt(round(total, 2))} min de jeu au total sur la feuille, plus que 7 joueuses en jeu "
+                       f"pendant tout le match ({fmt(7 * cap)} min) — à vérifier.")
+    return out
+
+def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_warnings=None):
     """Section HTML « Feuille de match importée » pour le rapport statistique.
 
     ``missing_periods`` : périodes réglementaires sans événement codé (P2-83) — la feuille couvre le match entier, le
@@ -433,6 +450,8 @@ def render_html(rows, names, discrepancies=None, missing_periods=None):
             periods = ', '.join(str(p) for p in missing_periods)
             disc += (f'<p class="warn" id="boxPartialCoding">Période(s) {E(periods)} sans événement codé : la feuille '
                      'couvre le match entier, le codage non — une partie de ces écarts peut venir du codage incomplet.</p>')
+    if minutes_warnings:
+        disc += ('<ul class="warn" id="boxMinutesCheck">' + ''.join(f'<li>{E(m)}</li>' for m in minutes_warnings) + '</ul>')
     return ('<section id="feuilleTotaux"><h2>Feuille de match importée (totaux)</h2>'
             '<p class="sub">Totaux par joueuse tels qu\'importés (sans chronologie : ils ne sont pas transformés en événements datés). '
             'Colonne vide = non fournie, jamais remplacée par zéro.</p>' + disc +

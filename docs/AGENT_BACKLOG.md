@@ -816,6 +816,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   ligne rejetée et listée ; colonnes séparées présentes = elles priment. Aide de `/codage` complétée.
   `test_combined_goals_shots_column_is_split_not_guessed`, `test_separate_goals_and_shots_columns_win_over_combined_one`.
 
+- [x] **P2-84** (passage 51) Feuille de totaux : temps de jeu impossibles acceptés sans un mot (40 min sur un match de
+  4 × 8 min, secondes saisies comme des minutes « 1475 »). `box_score.minutes_checks` (durée max = 4 périodes + 2
+  prolongations, réglages de durée du match ; total d'équipe > 7 joueuses × durée) -> liste `#boxMinutesCheck`
+  « à vérifier » dans la section de la feuille ; valeurs gardées telles qu'importées.
+  `test_impossible_playing_time_is_flagged_not_corrected`.
+
 - [x] **P2-83** (passage 51) Écarts feuille de totaux ↔ codage quand le codage ne couvre pas toutes les périodes : la
   liste d'écarts laissait croire à des erreurs d'attribution alors que la feuille couvre le match entier. Section
   « Feuille de match importée » : `#boxPartialCoding` nomme les périodes sans événement codé et dit que le codage incomplet
@@ -827,7 +833,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   import « Ajouter » d'une feuille REMPLAÇAIT la feuille déjà enregistrée. Maintenant `box_score.parse_files` réunit les
   colonnes complémentaires d'une même joueuse venant de fichiers différents ; même colonne avec valeur différente = ligne
   refusée et listée (« valeurs différentes : buts 2 / 3 »), buts > tirs après réunion = refus ; doublon dans le même
-  fichier = refus comme avant. `match_stats_routes` (mode « ajouter ») relit d'abord la feuille enregistrée.
+  fichier = refus comme avant. `match_stats_routes` (mode « ajouter ») relit d'abord la feuille enregistrée. Une feuille
+  SANS colonne buts (fichier des seules exclusions / arrêts) est désormais reconnue comme feuille de totaux
+  (`_is_box_header` : toute colonne de statistique comptée, temps de jeu seul exclu).
   `test_same_player_in_two_files_*`, `test_import_box_score_add_mode_completes_existing_sheet`.
 
 - [x] **P2-81** (passage 51) Feuille de totaux SANS colonne equipe (feuille d'une seule équipe, ou feuille officielle en un

@@ -256,3 +256,18 @@ def test_discrepancies_with_partial_coding_are_explained():
     assert msgs and 'id="boxPartialCoding"' in html and 'Période(s) 2, 3, 4 sans événement codé' in html
     assert 'boxPartialCoding' not in box_score.render_html(rows, names, msgs, [])
     assert 'boxPartialCoding' not in box_score.render_html(rows, names, [], [2, 3, 4])  # aucun écart : rien à expliquer
+
+
+def test_impossible_playing_time_is_flagged_not_corrected():
+    """P2-84 : 40 min pour un match de 4 x 8 min, ou secondes saisies comme des minutes -> signalé."""
+    sheet = "equipe,joueur,buts,minutes\nA,5,1,40\nA,6,0,24:35\nB,3,0,1475\n"
+    rows, errors = box_score.parse_files([('f.csv', sheet)])
+    assert not errors and next(r for r in rows if r['joueur'] == '5')['minutes'] == 40  # valeur gardée telle quelle
+    names = {'A': 'Nice', 'B': 'Lille'}
+    msgs = box_score.minutes_checks(rows, names)
+    assert any(m.startswith('Nice #5 : 40 min') and '(38 min' in m for m in msgs)
+    assert any(m.startswith('Lille #3 : 1475 min') for m in msgs) and any(m.startswith('Lille : 1475 min') for m in msgs)
+    assert not any('#6' in m for m in msgs)
+    assert box_score.minutes_checks(rows, names, period_s=600, overtime_s=300) != msgs  # durée du match prise en compte
+    assert 'id="boxMinutesCheck"' in box_score.render_html(rows, names, [], None, msgs)
+    assert 'boxMinutesCheck' not in box_score.render_html(rows, names, [], None, [])
