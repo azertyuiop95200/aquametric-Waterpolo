@@ -1193,6 +1193,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « Exclusion won » (obtenus → faute de l'autre équipe), « Ball lost », « Shot clock violation » (perte), « Sprint won »,
   « Swim off lost » (sprint gagné par l'autre équipe, gagnante inconnue), « Shot on goal » (tir, issue en colonne issue),
   issue « Saved by GK » (arrêt). « On target » (but ou arrêt ?) reste refusé. Même fichier de test que P1-139.
+- [x] **P2-100** (passage 56) « Goal » + situation écrite dans la colonne issue (« Penalty », « Man up », « 6x5 ») = but dans
+  cette situation (avant : type inconnu « but », ligne rejetée) ; situation de la colonne situation contradictoire = rejet.
+- [x] **P2-101** (passage 56) Passe décisive codée sur sa propre ligne (« Assist », « Passe décisive ») : rattachée comme
+  passeuse (joueur2) au but de la même équipe au même instant dans le même fichier ; déjà portée = ignorée (pas de double
+  compte) ; aucun but, plusieurs buts libres, but sur penalty, autre passeuse ou même joueuse = rejet expliqué.
+  Limite : l'assist et le but doivent être dans le même fichier (pas de rattachement entre fichiers).
 
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de

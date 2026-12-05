@@ -48,3 +48,28 @@ def test_english_export_words_p2_99():
     assert got == [(1, 180, 'B', 'tir', 'arret', '8', ''), (1, 250, 'A', 'perte', '', '5', ''),
                    (1, 310, 'B', 'perte', '', '3', ''), (1, 370, 'B', 'penalty_concede', '', '', '7'),
                    (1, 480, 'A', 'sprint', '', '1', ''), (2, 480, 'B', 'sprint', '', '', '')]
+
+
+def test_goal_with_situation_in_issue_column_p2_100():
+    text = ("periode,chrono,equipe,joueur,type,issue,situation\n1,6:10,A,7,Goal,Penalty,\n1,5:10,B,3,Goal,Man up,\n"
+            "1,4:10,A,5,Goal,6x5,superiorite\n1,3:10,A,5,Goal,6x5,contre-attaque\n")
+    _, parsed, errors, _ = merge_csv_files([("m.csv", text)])
+    got = sorted((e['chrono'], e['equipe'], e['type'], e['issue'], e['situation']) for e in parsed)
+    assert got == [(250, 'A', 'tir', 'but', 'superiorite'), (310, 'B', 'tir', 'but', 'superiorite'),
+                   (370, 'A', 'tir', 'but', 'penalty')]
+    assert len(errors) == 1 and 'ligne 5' in errors[0]  # situations contradictoires : jamais tranché
+
+
+def test_assist_rows_attach_to_the_goal_p2_101():
+    text = ("periode,chrono,equipe,joueur,type,issue,situation,joueur2\n"
+            "1,6:10,A,7,Goal,,,\n1,6:10,A,3,Assist,,,\n"          # passeuse ajoutée au but
+            "1,5:00,B,4,Shot,Goal,,\n1,5:00,B,4,Assist,,,\n"      # même joueuse : refus
+            "2,4:00,A,9,Assist,,,\n"                              # pas de but : refus
+            "2,3:00,A,5,Goal,,,2\n2,3:00,A,2,Assist,,,\n"         # déjà porté : ignoré
+            "3,2:00,B,6,Goal,,penalty,\n3,2:00,B,1,Assist,,,\n")  # penalty : refus
+    _, parsed, errors, _ = merge_csv_files([("m.csv", text)])
+    goals = sorted((e['periode'], e['equipe'], e['joueur'], e['joueur2']) for e in parsed if e['type'] == 'tir')
+    assert goals == [(1, 'A', '7', '3'), (1, 'B', '4', ''), (2, 'A', '5', '2'), (3, 'B', '6', '')]
+    assert len(parsed) == 4 and len(errors) == 3, errors
+    S = compute(parsed)
+    assert S['joueuses'][('A', '3')]['passes_dec'] == 1 and S['equipes']['A']['passes_decisives'] == 2

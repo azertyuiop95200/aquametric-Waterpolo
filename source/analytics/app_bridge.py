@@ -339,6 +339,11 @@ OFFENSIVE_EXCLUSION_TYPES = {'offensive_exclusion', 'offensive_ejection', 'offen
 # rejetée et listée.
 SAVE_TYPES = {'save', 'saves', 'arret', 'arrets', 'parade', 'parades', 'goalkeeper_save', 'gk_save', 'keeper_save',
               'arret_gardienne', 'arret_gardien', 'arret_du_gardien', 'arret_de_la_gardienne'}
+# P2-101 : PASSE DÉCISIVE codée sur sa propre ligne (« Assist ») = passeuse (joueur2) du but de la même équipe au même
+# instant (période + chrono) dans le même fichier. Aucun but correspondant, plusieurs buts possibles, but sur penalty ou
+# but déjà attribué à une autre passeuse : ligne rejetée avec la raison (jamais devinée, jamais comptée seule).
+ASSIST_TYPES = {'assist', 'assists', 'passe_decisive', 'passes_decisives', 'passe_dec', 'assist_goal', 'goal_assist',
+                'derniere_passe'}
 ISSUE_SYNONYMS = {
     'goal': 'but', 'buts': 'but', 'saved': 'arret', 'save': 'arret', 'arrete': 'arret', 'missed': 'hors_cadre',
     'miss': 'hors_cadre', 'out': 'hors_cadre', 'blocked': 'contre', 'post': 'poteau',
@@ -676,6 +681,13 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if _norm_name(clean['periode']).replace(' ', '_') in SHOOTOUT_PERIODS:
             clean['periode'], clean['situation'] = SHOOTOUT_PERIOD_NUMBER, SHOOTOUT
             clean['chrono'] = clean['chrono'] or '0:00'  # pas de chrono pendant la séance
+        if clean['type'] == 'but' and clean['issue'] not in ('', 'but'):
+            # P2-100 : « Goal » + situation écrite dans la colonne issue (« Penalty », « Man up », « 6x5 »…) = but dans cette
+            # situation, seulement si la colonne situation est vide ou dit la même chose (sinon ligne rejetée et listée).
+            sit = _vocab(clean['issue'], SITUATION_SYNONYMS)
+            sit = {'pp': 'superiorite', 'ca': 'contre_attaque', 'pen': 'penalty'}.get(sit, sit)
+            if sit in SITUATIONS and clean['situation'] in ('', sit):
+                clean['issue'], clean['situation'] = '', sit
         if clean['type'] == 'but' and clean['issue'] in ('', 'but'):
             clean['type'], clean['issue'] = 'tir', 'but'  # « but » codé comme type = tir réussi
         if aliases and clean['equipe'].upper() not in ('A', 'B'):
@@ -724,7 +736,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             out.append((n, clean))
             clean = dict(clean, type='penalty_concede')
         out.append((n, clean))
-    return _merge_saves(out)
+    return _merge_assists(_merge_saves(out))
 
 
 _TYPE_WITH_SITUATION = re.compile(r'^(.+?)\s*[(\[]\s*([^()\[\]]+?)\s*[)\]]\s*$')
@@ -768,6 +780,34 @@ def _merge_saves(out):
             if same:  # tir arrêté déjà attribué à une AUTRE gardienne au même instant : jamais tranché
                 clean['_erreur'] = (f"arrêt de la gardienne {clean['gardienne']} au même instant qu'un tir arrêté "
                                     f"attribué à la gardienne {same[0]['gardienne']} — à vérifier")
+        kept.append((n, clean))
+    return kept
+
+
+def _merge_assists(out):
+    if not any(c['type'] in ASSIST_TYPES for _, c in out):
+        return out
+    kept = []
+    for n, clean in out:
+        if clean['type'] not in ASSIST_TYPES:
+            kept.append((n, clean))
+            continue
+        if clean['issue'] or not clean['joueur'] or clean['equipe'].upper() not in ('A', 'B'):
+            clean['_erreur'] = "passe décisive : renseigner l'équipe (A/B) et la passeuse, sans issue"
+            kept.append((n, clean))
+            continue
+        goals = [c for _, c in out if c['type'] == 'tir' and c['issue'] == 'but' and c['equipe'].upper() == clean['equipe'].upper()
+                 and c['periode'] == clean['periode'] and _instant(c) and _instant(c) == _instant(clean)]
+        if any(c['joueur2'] == clean['joueur'] for c in goals):
+            continue  # passeuse déjà portée par le but : rien à ajouter, jamais comptée deux fois
+        free = [c for c in goals if not c['joueur2'] and c['situation'] != 'penalty' and c['joueur'] != clean['joueur']]
+        if len(free) == 1:
+            free[0]['joueur2'] = clean['joueur']
+            continue
+        clean['_erreur'] = ("passe décisive sans but de la même équipe au même instant dans ce fichier" if not goals
+                            else "passe décisive : plusieurs buts possibles au même instant — la mettre en joueur2 du but"
+                            if len(free) > 1 else
+                            "passe décisive pour un but déjà attribué à une autre passeuse, sur penalty ou de la même joueuse")
         kept.append((n, clean))
     return kept
 
