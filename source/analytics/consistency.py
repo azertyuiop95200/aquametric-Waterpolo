@@ -168,12 +168,18 @@ def checks(events, pool=None, names=None, shootout=None):
     # 4b. Buts en supériorité plus nombreux que les supériorités codées (exclusions adverses / possessions 6c5).
     for team in ('A', 'B'):
         opp = 'B' if team == 'A' else 'A'
-        pp_goals = sum(1 for e in events if e['type'] == 'tir' and e['equipe'] == team and e['issue'] == 'but'
-                       and e['situation'] == 'superiorite')
-        pp_poss = sum(1 for e in events if e['type'] == 'possession' and e['equipe'] == team and e['situation'] == 'superiorite')
-        excl = sum(1 for e in events if e['type'] == 'exclusion' and e['equipe'] == opp)
-        coded = pp_poss or excl
-        if pp_goals > coded:
+        # Période par période, comme le compte des occasions (P1-127) : possessions 6c5 de la période, sinon
+        # exclusions adverses ; une période sans assez de supériorités codées pour ses buts suffit à signaler.
+        by = {}
+        for e in events:
+            k = (1 if e['type'] == 'tir' and e['equipe'] == team and e['issue'] == 'but' and e['situation'] == 'superiorite'
+                 else 2 if e['type'] == 'possession' and e['equipe'] == team and e['situation'] == 'superiorite'
+                 else 3 if e['type'] == 'exclusion' and e['equipe'] == opp else 0)
+            if k:
+                by.setdefault(e['periode'], [0, 0, 0, 0])[k] += 1
+        pp_goals = sum(c[1] for c in by.values())
+        coded = sum(c[2] or c[3] for c in by.values())
+        if any(c[1] > (c[2] or c[3]) for c in by.values()):
             issues.append(f"{names[team]} : {pp_goals} but(s) en supériorité pour {coded} supériorité(s) codée(s) "
                           f"(exclusions adverses ou possessions 6c5) — exclusion(s) probablement non codée(s) ; "
                           f"les occasions de supériorité sont comptées au moins égales aux buts.")

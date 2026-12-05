@@ -272,17 +272,24 @@ def compute(events, pool=None, team_names=None):
         mu_goals = advanced.per_period_max([e for e in ts if e['issue'] == 'but' and e['situation'] == 'superiorite'],
                                   [e for e in poss if e['issue'] == 'but' and e['situation'] == 'superiorite'])
         # Chaque but marqué en supériorité suppose au moins une occasion (sinon > 100 % ou défense négative).
-        mu_opps = max(len(mu_poss) or len(excl_against_opp), mu_goals)
+        # Occasions comptées période par période (P1-127) : possessions 6c5 de la période, sinon exclusions adverses.
+        mu_opps = advanced.per_period_occasions(mu_poss, excl_against_opp,
+                                                [e for e in ts if e['issue'] == 'but' and e['situation'] == 'superiorite'],
+                                                [e for e in poss if e['issue'] == 'but' and e['situation'] == 'superiorite'])
         md_poss = [e for e in allposs if e['equipe'] == O and e['situation'] == 'superiorite']
         md_conc = advanced.per_period_max([e for e in shots if e['equipe'] == O and e['issue'] == 'but' and e['situation'] == 'superiorite'],
                                  [e for e in md_poss if e['issue'] == 'but'])
-        md_opps = max(len(md_poss) or len(excl_committed), md_conc)
+        md_opps = advanced.per_period_occasions(md_poss, excl_committed,
+                                                [e for e in shots if e['equipe'] == O and e['issue'] == 'but'
+                                                 and e['situation'] == 'superiorite'],
+                                                [e for e in md_poss if e['issue'] == 'but'])
         ca = [e for e in poss if e['situation'] == 'contre_attaque']
         # Chaque but codé en contre-attaque (tir) suppose une contre-attaque : jamais « 0 contre-attaque » à côté de buts
         # en contre-attaque dans le tableau par situation quand seule la ligne de tir porte la situation (P1-71).
         ca_goals = advanced.per_period_max([e for e in ca if e['issue'] == 'but'],
                                   [e for e in ts if e['situation'] == 'contre_attaque' and e['issue'] == 'but'])
-        ca_n = max(len(ca), ca_goals)
+        ca_n = advanced.per_period_occasions(ca, [], [e for e in ca if e['issue'] == 'but'],
+                                             [e for e in ts if e['situation'] == 'contre_attaque' and e['issue'] == 'but'])
         cnt = Counter(e['type'] for e in events if e['equipe'] == T)
         # Penalties : lignes « penalty_concede » de l'adversaire, jamais moins que les tirs de penalty codés (un tir de
         # penalty sans la faute codée affichait « 0 penalty obtenu » à côté du penalty tiré, P1-72). Hors tirs au but.

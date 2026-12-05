@@ -100,3 +100,37 @@ def test_saves_per_period():
     assert (pp[2]['arrets'], pp[2]['cadres_adverses']) == (1, 1)
     html, _ = generate_report(body)
     assert '>Arrêts</th>' in html and '<td>1/2</td>' in html
+
+
+def test_occasions_counted_period_by_period_like_period_table():
+    """P1-127 : possessions 6c5 codées en Q1 seulement, exclusions seules en Q2 -> total = somme des périodes."""
+    csv = ("periode,chrono,equipe,joueur,type,issue,situation\n"
+           "1,7:00,A,,possession,tir_rate,superiorite\n"
+           "1,6:00,A,,possession,perte,superiorite\n"
+           "2,7:00,B,3,exclusion,,\n"
+           "2,6:30,A,4,tir,but,superiorite\n"
+           "2,5:00,B,5,exclusion,,\n"
+           "2,4:00,B,6,exclusion,,\n")
+    events, errors = load_events(csv)
+    assert not errors
+    S = compute(events)
+    A, B = S['equipes']['A'], S['equipes']['B']
+    per = A['par_periode']
+    assert (per[1]['sup_buts'], per[1]['sup_occasions']) == (0, 2)
+    assert (per[2]['sup_buts'], per[2]['sup_occasions']) == (1, 3)
+    # Avant : 1/2 (possessions 6c5 du match entier, exclusions de Q2 ignorées).
+    assert (A['sup_buts'], A['sup_occasions']) == (1, 5) and A['sup_pct'] == 20.0
+    assert (B['inf_buts_encaisses'], B['inf_occasions']) == (1, 5) and B['inf_pct_defendu'] == 80.0
+
+
+def test_missing_exclusion_flagged_per_period():
+    """P1-127 : buts en supériorité d'une période sans exclusion codée signalés même si une autre période en a plus."""
+    csv = ("periode,chrono,equipe,joueur,type,issue,situation\n"
+           "1,6:30,A,4,tir,but,superiorite\n"
+           "2,7:00,B,3,exclusion,,\n"
+           "2,5:00,B,5,exclusion,,\n")
+    events, errors = load_events(csv)
+    assert not errors
+    S = compute(events)
+    assert S['equipes']['A']['sup_occasions'] == 3
+    assert any("1 but(s) en supériorité" in i for i in S['coherence'])

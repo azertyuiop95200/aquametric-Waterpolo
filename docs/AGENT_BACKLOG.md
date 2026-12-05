@@ -753,6 +753,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   sans ce champ ne note rien si une portée manuelle est demandée. (2) La capture de la partie n démarrait à l'instant `&t=`
   du lien de la PARTIE 1 (`match.video_url`) : début lu dans le lien de la partie (`_patch_part_start`).
   `capture_turbo_routes_v16`, `test_part_capture_notes_full_video_duration_and_starts_at_its_own_link`.
+- [x] **P1-127** (passage 48) Occasions de supériorité / infériorité et contre-attaques : le total du match prenait les
+  possessions 6c5 du match ENTIER dès qu'une période en avait (exclusions des périodes codées autrement ignorées) et le
+  plancher « jamais moins d'occasions que de buts » sur le match entier → 1/2 supériorités au total à côté de 0/2 + 1/3 dans
+  « Dynamique par période ». Désormais `advanced.per_period_occasions` (période par période, comme P1-86) pour
+  `sup_occasions`, `inf_occasions`, `contre_attaques` (et `transitions`) ; alerte de cohérence 4b évaluée par période.
+  `test_occasions_counted_period_by_period_like_period_table`, `test_missing_exclusion_flagged_per_period`,
+  `test_counter_attack_floor_applied_per_period`.
 
 ### P2 — exhaustivité
 

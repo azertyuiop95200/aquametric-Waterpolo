@@ -18,6 +18,23 @@ def per_period_max(*groups):
     return sum(max(c) for c in by.values())
 
 
+def per_period_occasions(coded, fallback, *goal_groups):
+    """Occasions (supériorités, infériorités) période par période : lignes « coded » de la période (possessions 6c5) si
+    elle en a, sinon lignes « fallback » (exclusions), jamais moins que les buts de la période (plus grand compte des
+    groupes de buts). Total = somme des périodes, comme « Dynamique par période » : avant, le total du match prenait les
+    possessions 6c5 du match entier dès qu'une seule période en avait, et ignorait les exclusions des périodes codées
+    autrement (1/2 supériorités au total, 0/2 + 1/3 par période, P1-127)."""
+    by = defaultdict(lambda: [0, 0])
+    for i, g in enumerate((coded, fallback)):
+        for e in g:
+            by[e['periode']][i] += 1
+    goals = defaultdict(lambda: [0] * len(goal_groups))
+    for i, g in enumerate(goal_groups):
+        for e in g:
+            goals[e['periode']][i] += 1
+    return sum(max(by[p][0] or by[p][1], max(goals[p]) if p in goals else 0) for p in set(by) | set(goals))
+
+
 def _pct(a, b):
     return 100.0 * a / b if b else None
 
@@ -80,10 +97,11 @@ def transitions(events, team):
     def ca(t):
         # Possessions en contre-attaque ; un but codé en contre-attaque sur la seule ligne de tir compte aussi (P1-71).
         ps = [e for e in poss if e['equipe'] == t and e['situation'] == 'contre_attaque']
-        goals = per_period_max([e for e in ps if e['issue'] == 'but'],
-                               [e for e in events if e['type'] == 'tir' and e['equipe'] == t
-                                and e['situation'] == 'contre_attaque' and e['issue'] == 'but'])
-        return max(len(ps), goals), goals
+        groups = ([e for e in ps if e['issue'] == 'but'],
+                  [e for e in events if e['type'] == 'tir' and e['equipe'] == t
+                   and e['situation'] == 'contre_attaque' and e['issue'] == 'but'])
+        # Plancher période par période (P1-127), comme les buts : jamais moins de contre-attaques que de buts dans une période.
+        return per_period_occasions(ps, [], *groups), per_period_max(*groups)
     opp_n, opp_goals = ca(_other(team))
     own_n, own_goals = ca(team)
     return dict(possessions_adverses_apres_perte=after_loss, buts_encaisses_apres_perte=conceded,

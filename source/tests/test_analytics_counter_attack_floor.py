@@ -119,3 +119,20 @@ def test_insight_does_not_count_counter_attacks_when_possessions_carry_no_situat
     rows2, _ = load_events('periode,chrono,equipe,joueur,type,issue,situation\n'
                            '1,7:00,A,,possession,but,contre_attaque\n1,6:50,A,5,tir,but,contre_attaque\n')
     assert 'Équipe A : 1 contre-attaque(s), 1 but(s).' in ' '.join(insights(compute(rows2)))
+
+
+def test_counter_attack_floor_applied_per_period():
+    """P1-127 : 2 contre-attaques codées en Q1 sans but, 1 but en contre-attaque codé sur le seul tir en Q2 -> 3."""
+    from analytics.events import compute, load_events
+    csv = ("periode,chrono,equipe,joueur,type,issue,situation\n"
+           "1,7:00,A,,possession,tir_rate,contre_attaque\n"
+           "1,6:00,A,,possession,perte,contre_attaque\n"
+           "2,6:30,A,4,tir,but,contre_attaque\n")
+    events, errors = load_events(csv)
+    assert not errors
+    S = compute(events)
+    A = S['equipes']['A']
+    assert (A['contre_attaques'], A['contre_attaques_buts']) == (3, 1)
+    tr = A['transitions']
+    assert (tr['contre_attaques'], tr['contre_attaques_buts']) == (3, 1)
+    assert S['equipes']['B']['transitions']['contre_attaques_subies'] == 3
