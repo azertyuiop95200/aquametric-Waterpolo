@@ -94,8 +94,8 @@ def checks(events, pool=None, names=None, shootout=None):
         if e['type'] in ('exclusion', 'penalty_concede', 'faute') and not e['joueur'] and e.get('joueur2'):
             pair = [x for x in events if x is not e and x['type'] == e['type'] and x['equipe'] == e['equipe']
                     and x['t'] == e['t'] and x['joueur'] and x.get('joueur2') in ('', e['joueur2'])]
-        elif e['type'] == 'tir' and e.get('issue') == 'arret' and not e['joueur'] and e.get('gardienne'):
-            pair = [x for x in events if x is not e and x['type'] == 'tir' and x.get('issue') == 'arret'
+        elif e['type'] == 'tir' and e.get('issue') in ('arret', 'but') and not e['joueur'] and e.get('gardienne'):
+            pair = [x for x in events if x is not e and x['type'] == 'tir' and x.get('issue') == e['issue']
                     and x['equipe'] == e['equipe'] and x['t'] == e['t'] and x['joueur']
                     and x.get('gardienne') in ('', e['gardienne'])]
         else:

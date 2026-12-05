@@ -339,6 +339,11 @@ OFFENSIVE_EXCLUSION_TYPES = {'offensive_exclusion', 'offensive_ejection', 'offen
 # rejetée et listée.
 SAVE_TYPES = {'save', 'saves', 'arret', 'arrets', 'parade', 'parades', 'goalkeeper_save', 'gk_save', 'keeper_save',
               'arret_gardienne', 'arret_gardien', 'arret_du_gardien', 'arret_de_la_gardienne'}
+# P2-107 : BUT ENCAISSÉ codé sur la ligne de l'équipe qui encaisse (« Goal against », souvent sur la ligne de la
+# gardienne) = but de l'AUTRE équipe, joueuse de la ligne en gardienne ; fusionné avec le but déjà codé au même instant
+# (même fichier ou autre fichier, comme les arrêts P2-94 / P1-140) au lieu de compter un second but.
+GOAL_AGAINST_TYPES = {'goal_against', 'goals_against', 'goal_conceded', 'goals_conceded', 'but_encaisse',
+                      'buts_encaisses', 'but_concede', 'buts_concedes', 'but_contre', 'buts_contre'}
 # P2-101 : PASSE DÉCISIVE codée sur sa propre ligne (« Assist ») = passeuse (joueur2) du but de la même équipe au même
 # instant (période + chrono) dans le même fichier. Aucun but correspondant, plusieurs buts possibles, but sur penalty ou
 # but déjà attribué à une autre passeuse : ligne rejetée avec la raison (jamais devinée, jamais comptée seule).
@@ -743,16 +748,19 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                     clean['equipe'] = 'B' if clean['equipe'].upper() == 'A' else 'A'
                     clean['joueur'], clean['joueur2'], clean['issue'] = '', clean['joueur'], ''
                     clean['_obtenue'] = True
-        if (clean['type'] in SAVE_TYPES and clean['equipe'].upper() in ('A', 'B') and clean['issue'] in ('', 'arret')
+        keeper_issue = ('arret' if clean['type'] in SAVE_TYPES else 'but' if clean['type'] in GOAL_AGAINST_TYPES else None)
+        if (keeper_issue and clean['equipe'].upper() in ('A', 'B') and clean['issue'] in ('', keeper_issue)
                 and not clean['joueur2'] and not clean['gardienne']):
-            clean['type'], clean['issue'] = 'tir', 'arret'
+            clean['type'], clean['issue'] = 'tir', keeper_issue
             clean['equipe'] = 'B' if clean['equipe'].upper() == 'A' else 'A'
             clean['joueur'], clean['gardienne'] = '', clean['joueur']
             clean['_arret_gardienne'] = True
             if clean['situation'] in ('superiorite', 'inferiorite'):
-                clean['_erreur'] = ("arrêt codé avec une situation de supériorité / infériorité : impossible de savoir si "
-                                    "elle est vue de la gardienne ou de la tireuse — coder le tir arrêté de l'équipe "
-                                    "tireuse (type tir, issue arret, gardienne) avec sa situation")
+                what = 'arrêt' if keeper_issue == 'arret' else 'but encaissé'
+                shot = 'le tir arrêté' if keeper_issue == 'arret' else 'le but'
+                clean['_erreur'] = (f"{what} codé avec une situation de supériorité / infériorité : impossible de savoir si "
+                                    f"elle est vue de la gardienne ou de la tireuse — coder {shot} de l'équipe "
+                                    f"tireuse (type tir, issue {keeper_issue}, gardienne) avec sa situation")
         if clean['type'] in OFFENSIVE_FOUL_TYPES and not clean['issue']:
             extra = f" (provoquée par {clean['joueur2']})" if clean['joueur2'] else ''
             clean['type'], clean['joueur2'] = 'perte', ''
@@ -802,7 +810,7 @@ def _merge_saves(out):
     kept = []
     for n, clean in out:
         if clean.pop('_arret_gardienne', False):
-            same = [c for _, c in out if c['type'] == 'tir' and c['issue'] == 'arret' and c is not clean
+            same = [c for _, c in out if c['type'] == 'tir' and c['issue'] == clean['issue'] and c is not clean
                     and not c.get('_arret_gardienne') and c['equipe'].upper() == clean['equipe']
                     and c['periode'] == clean['periode'] and _instant(c) and _instant(c) == _instant(clean)]
             match = next((c for c in same if c['gardienne'] in ('', clean['gardienne'])), None)
@@ -810,7 +818,8 @@ def _merge_saves(out):
                 match['gardienne'] = clean['gardienne']
                 continue
             if same:  # tir arrêté déjà attribué à une AUTRE gardienne au même instant : jamais tranché
-                clean['_erreur'] = (f"arrêt de la gardienne {clean['gardienne']} au même instant qu'un tir arrêté "
+                what = ('arrêt', "qu'un tir arrêté") if clean['issue'] == 'arret' else ('but encaissé', "qu'un but")
+                clean['_erreur'] = (f"{what[0]} de la gardienne {clean['gardienne']} au même instant {what[1]} "
                                     f"attribué à la gardienne {same[0]['gardienne']} — à vérifier")
             else:
                 clean['_de_gardienne'] = True  # P1-140 : le tir peut être dans un autre fichier importé
@@ -1114,7 +1123,7 @@ def _merge_cross_file_saves(kept, conflicts):
     drop = set()
     for save in saves:
         shots = [r for r in kept if r is not save and id(r) not in drop and r.get('type') == 'tir'
-                 and r.get('issue') == 'arret' and r.get('_equipe') == save.get('_equipe') and not r.get('_tab')
+                 and r.get('issue') == save.get('issue') and r.get('_equipe') == save.get('_equipe') and not r.get('_tab')
                  and r.get('_t') is not None and save.get('_t') is not None and abs(r['_t'] - save['_t']) < 0.05]
         if any(r.get('gardienne') == save['gardienne'] for r in shots):
             target = None

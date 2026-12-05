@@ -208,3 +208,20 @@ def test_sprint_coded_lost_and_won_counts_once_p1_143():
         got = sorted((e['periode'], e['equipe'], e['joueur'], e['note']) for e in parsed)
         assert got == [(1, 'B', '5', 'sprint perdu par 3'), (2, 'B', '', 'sprint perdu par 3')], got
         assert compute(parsed)['equipes']['B']['sprints'] == 2
+
+
+def test_goal_against_rows_are_goals_of_the_other_team_p2_107():
+    # Une feuille par équipe : les buts encaissés de A (ligne de sa gardienne) = buts de B, fusionnés avec ceux codés par B.
+    a = "periode,chrono,equipe,joueur,type\n1,6:10,A,1,Goal against\n2,3:00,A,1,But encaissé\n"
+    b = "periode,chrono,equipe,joueur,type,issue\n1,6:10,B,9,Tir,But\n"
+    for files in ([("a.csv", a), ("b.csv", b)], [("b.csv", b), ("a.csv", a)], [("m.csv", a + "1,6:10,B,9,Goal\n")]):
+        conflicts = []
+        _, parsed, errors, _ = merge_csv_files(files, conflicts=conflicts)
+        assert not errors and not conflicts, (errors, conflicts)
+        got = sorted((e['periode'], e['equipe'], e['issue'], e['joueur'], e['gardienne']) for e in parsed)
+        assert got == [(1, 'B', 'but', '9', '1'), (2, 'B', 'but', '', '1')], got
+        S = compute(parsed)
+        assert S['equipes']['B']['buts'] == 2 and S['equipes']['A']['buts'] == 0
+    # Situation de supériorité sur la ligne de la gardienne : vue de qui ? Rejet expliqué.
+    _, parsed, errors, _ = merge_csv_files([("m.csv", "periode,chrono,equipe,joueur,type,situation\n1,6:10,A,1,Goal against,6x5\n")])
+    assert not parsed and len(errors) == 1 and 'but encaissé' in errors[0]

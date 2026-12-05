@@ -1241,6 +1241,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   n'a aucune autre colonne d'équipe (`app_bridge._CLUB_HEADERS`, traitée en dernier par `_header_map`) ; avant, un export
   avec seulement « Club » était refusé (colonne équipe manquante). À côté de « Team », « Club » reste listé comme non lu.
   `test_club_column_is_the_team_only_without_another_team_column_p2_106`.
+- [x] **P2-107** (passage 57) « Goal against » / « But encaissé » / « Goal conceded » (type inconnu, ligne rejetée) = but de
+  l'AUTRE équipe, joueuse de la ligne en gardienne (`app_bridge.GOAL_AGAINST_TYPES`) ; fusionné avec le but déjà codé au
+  même instant, même fichier ou autre fichier (mécanique des arrêts P2-94 / P1-140 généralisée à l'issue), jamais un second
+  but ; situation 6c5 / 5c6 sur la ligne = rejet expliqué (vue de qui ?) ; contrôle P1-142 étendu aux buts.
+  `test_goal_against_rows_are_goals_of_the_other_team_p2_107`.
 ### P3 — nettoyage / optimisation
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection
