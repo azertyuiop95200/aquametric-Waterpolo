@@ -66,3 +66,9 @@ def test_exclusion_in_last_20s_of_period_flagged_incomplete_p2_127():
     html, _ = generate_report(HEAD + '1,0:10,B,3,exclusion,,\n2,6:00,A,4,tir,but,\n')
     assert "dont 1 à moins de 20 s de la fin d'une période : fenêtre incomplète" in html
     assert 'dont 1 en fin de période, fenêtre incomplète' in html
+
+
+def test_exclusion_balance_says_up_to_20s_p3_15():
+    """P3-15 : une exclusion ne dure pas toujours 20 s (but, récupération) : « jusqu'à 20 s »."""
+    html, _ = generate_report(HEAD + '1,6:00,B,3,exclusion,,\n1,5:00,A,4,tir,arret,\n')
+    assert "offre jusqu'à 20 s de jeu à 6 contre 5" in html and 'offre 20 s' not in html

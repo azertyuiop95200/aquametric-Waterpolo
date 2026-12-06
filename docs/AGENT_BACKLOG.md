@@ -1582,6 +1582,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   passe incorrect. », « Saisis une adresse e-mail valide. », « au moins 8 caractères », « déjà un compte ») ; lien
   croisé connexion ↔ inscription ; `autocomplete` pour les gestionnaires de mots de passe. Assertions de
   `test_registration_server_validation` traduites (même force) ; `test_login_and_register_pages_are_in_french_p3_12`.
+- [x] **P3-15** (passage 71) Point clé « bilan des exclusions » : « chaque exclusion offre 20 s à 6 contre 5 » → « jusqu'à
+  20 s » (fin anticipée sur but ou récupération du ballon). `test_exclusion_balance_says_up_to_20s_p3_15`.
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes
   importées (et par des tests + `live-browser-capture-e2e.yml`) : pas supprimables sans aplatir la chaîne (gros chantier).
   `analysis_input_routes_v2.create_flexible_uploaded_match`/`create_flexible_url_analysis` masquées,

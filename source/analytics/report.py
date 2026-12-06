@@ -480,7 +480,8 @@ def insights(S, spatial=None):
     diff = (A['exclusions_obtenues'] - B['exclusions_obtenues'])
     if diff:
         lead = A if diff > 0 else B
-        out.append(f"Bilan des exclusions favorable à <b>{E(lead['nom'])}</b> (+{abs(diff)}) : chaque exclusion offre 20 s de jeu à 6 contre 5, principale situation spéciale du jeu.")
+        out.append(f"Bilan des exclusions favorable à <b>{E(lead['nom'])}</b> (+{abs(diff)}) : chaque exclusion offre jusqu'à 20 s de jeu à 6 contre 5 (fin anticipée sur but ou récupération du "
+                       "ballon par l'équipe en infériorité), principale situation spéciale du jeu.")
     ax = S.get('apres_exclusion') or {}
     parts = [f"{E(S['noms'][T])} {r['suivies_but']}/{r['exclusions']}"
              + (f" (dont {r['fenetre_incomplete']} en fin de période, fenêtre incomplète)" if r.get('fenetre_incomplete') else '')
