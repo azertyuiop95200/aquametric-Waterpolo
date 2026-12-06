@@ -882,6 +882,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   = bonnet 7 (comme P1-54 : le bonnet l'emporte) ; avant « 7 Dupont » et « 7 » faisaient deux joueuses. Feuille de totaux :
   le nom de la case alimente « nom » si aucune colonne nom (`app_bridge.split_cap_name`). Laissés tels quels (ambigus) :
   « Dupont 7 », « 12 B », « 7 D. » (nom d'une lettre). `tests/test_analytics_cap_and_name_cell.py`.
+- [x] **P1-158** (passage 63) Feuille de totaux : buts en supériorité / contre-attaque du codage (P2-112) comptés sur les
+  seuls tirs, alors que le rapport compte aussi les possessions de la situation terminées par un but (P1-76, plafonné
+  P1-154) → faux écart « 2 sur la feuille, 0 dans le codage » quand la situation n'était codée que sur la possession.
+  `box_score.compare_with_coding` applique maintenant la même règle. `test_situation_goals_also_read_from_possessions_like_the_report`.
 - [x] **P1-157** (passage 63) Même chemin (rapport sans codage) avec seulement 2 ou 3 fenêtres de périodes détectées au
   tableau : tous les événements après la dernière fenêtre étaient mis dans la dernière période détectée à 0:00.
   `app_bridge.complete_period_bounds` : si des événements suivent la dernière fenêtre d'au moins la moitié d'une fenêtre
@@ -2336,5 +2340,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Lacunes : « Kickouts » / « Ejections » seuls, « Blocked shots », issues « Off » / « On target » / « Sauvé » / « Raté »,
   types « Rebound » / « Contra foul » : sens à confirmer par l'utilisateur avant toute traduction. « Exclusion subie » toujours
   ambigu.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-06 ~02:40–03:20 UTC (passage 63)
+- Audit : fuzz d'invariants du moteur (3 000 matchs aléatoires × plusieurs graines : buts par situation ≤ buts, somme des
+  périodes = total pour buts / tirs / arrêts / pertes / possessions / exclusions / supériorités, symétrie exclusions et
+  penalties, % dans [0, 100], minutes ≤ durée, gardiennes, passes) ; fuzz fusion multi-fichiers (fichier entier = deux
+  moitiés = ordre inversé = fichier doublé) sans écart ; fuzz HTML du rapport complet (None / nan / % > 100 / accolades)
+  sans défaut ; fuzz `validate_payload` (20 000 charges) sans plantage ; relecture du chemin « rapport sans codage ».
+- Faits : P1-154 (buts en supériorité / contre-attaque / infériorité / après perte plafonnés par le score retenu, ~5 % des
+  matchs aléatoires touchés), P1-155 (tirs hors du bassin exclus des zones, distances, cartes), P1-156 (vidéo longue sans
+  fenêtres détectées : 4 périodes égales au lieu d'entasser en P4 à 0:00), P1-157 (2–3 fenêtres détectées : périodes
+  suivantes approximées), P1-158 (feuille de totaux : buts par situation selon la même règle que le rapport).
+- Tests : 456 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p1-154`, `agent/p1-155`, `agent/p1-156`,
+  `agent/p1-157` avant chaque avance rapide de main (P1-158 : voir commit suivant). Suppression des branches `agent/*`
+  impossible depuis cette session (push --delete coupé, API refusée) : elles s'accumulent, à nettoyer par l'utilisateur.
+- Lacunes : prolongations détectées au tableau (5e/6e fenêtre) tronquées à 4 par `usable_period_bounds` (détecteur non
+  vérifié au-delà de 4 : laissé) ; termes ambigus du passage 62 toujours en attente de l'utilisateur.
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.

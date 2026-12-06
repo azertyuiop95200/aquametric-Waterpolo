@@ -337,3 +337,21 @@ def test_shots_by_situation_compared_only_when_missed_shots_are_coded():
     msgs = box_score.compare_with_coding(rows, coded, {'A': 'Nice', 'B': 'Lille'})
     assert 'Nice : 3 tir(s) en supériorité sur la feuille importée, 2 dans le codage.' in msgs
     assert not any('but(s) en supériorité' in m for m in msgs)
+
+
+def test_situation_goals_also_read_from_possessions_like_the_report():
+    # P1-158 : situation portée par la seule possession 6c5 « but » (tir « but » codé jeu placé, hors fenêtre d'héritage
+    # impossible ici : situation explicite) -> 2 buts en supériorité comme dans le rapport, aucun faux écart.
+    rows, errors = box_score.parse_files([('f.csv', 'equipe,joueur,buts,tirs,buts_sup\nA,5,2,2,2\n')])
+    assert not errors, errors
+    header = 'periode,chrono,equipe,joueur,type,issue,situation\n'
+    coded, _ = ev.load_events(header + '1,7:10,A,,possession,but,superiorite\n1,7:00,A,5,tir,but,jeu_place\n'
+                              '2,7:10,A,,possession,but,superiorite\n2,7:00,A,5,tir,but,jeu_place\n')
+    S = ev.compute(coded)
+    assert S['equipes']['A']['sup_buts'] == 2
+    assert not any('en supériorité' in m for m in box_score.compare_with_coding(rows, coded, {'A': 'Nice', 'B': 'Lille'}))
+    # Possession « but » sans tir « but » dans la période : jamais comptée (plafond du score retenu, P1-154).
+    coded, _ = ev.load_events(header + '1,7:10,A,,possession,but,superiorite\n1,7:00,A,5,tir,but,jeu_place\n'
+                              '2,7:10,A,,possession,but,superiorite\n2,6:00,A,5,tir,arret,\n')
+    msgs = box_score.compare_with_coding(rows, coded, {'A': 'Nice', 'B': 'Lille'})
+    assert 'Nice : 2 but(s) en supériorité sur la feuille importée, 1 dans le codage.' in msgs

@@ -6,6 +6,7 @@ instant n'est inventé). Comparés au codage événementiel quand il existe : le
 « à vérifier », rien n'est corrigé automatiquement.
 """
 import csv
+from collections import Counter
 import io
 import re
 from html import escape as E
@@ -608,6 +609,17 @@ def compare_with_coding(rows, events, names=None):
                 box_total = sum(r[key] for r in filled)
                 coded_total = sum(1 for e in events if e['equipe'] == T and e['type'] == 'tir'
                                   and (e['issue'] == 'but' or not goals_only) and e.get('situation') == coded_name)
+                if goals_only and sit in ('sup', 'ca'):
+                    # P1-158 : même règle que le rapport (P1-76 / P1-154) — buts de la situation comptés aussi sur les
+                    # possessions de cette situation terminées par un but, période par période, plafonnés par les buts
+                    # marqués ; avant, un codage portant la situation sur la seule possession signalait un faux écart.
+                    from analytics.advanced import per_period_max
+                    team_goals = [e for e in events if e['equipe'] == T and e['type'] == 'tir' and e['issue'] == 'but']
+                    coded_total = per_period_max(
+                        [e for e in team_goals if e.get('situation') == coded_name],
+                        [e for e in events if e['equipe'] == T and e['type'] == 'possession' and e['issue'] == 'but'
+                         and e.get('situation') == coded_name],
+                        cap=Counter(e['periode'] for e in team_goals))
                 if box_total > coded_total or (box_total < coded_total and len(filled) == len(mine)):
                     out.append(f"{names[T]} : {box_total} {word} en {_SITUATION_NAMES[sit]} sur la feuille importée, "
                                f"{coded_total} dans le codage.")
