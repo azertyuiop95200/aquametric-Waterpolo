@@ -407,6 +407,9 @@ def compute(events, pool=None, team_names=None):
         mu_late = sum(1 for x in excl_against_opp
                       if x['periode'] not in mu_coded_periods and period_end(x) - x['t'] < EXCLUSION_WINDOW_S)
         md_poss = [e for e in allposs if e['equipe'] == O and e['situation'] == 'superiorite']
+        md_coded_periods = {e['periode'] for e in md_poss}
+        md_late = sum(1 for x in excl_committed
+                      if x['periode'] not in md_coded_periods and period_end(x) - x['t'] < EXCLUSION_WINDOW_S)
         md_conc = advanced.per_period_max([e for e in shots if e['equipe'] == O and e['issue'] == 'but' and e['situation'] == 'superiorite'],
                                  [e for e in md_poss if e['issue'] == 'but'], cap=opp_goals_by_period)
         md_opps = advanced.per_period_occasions(md_poss, excl_committed,
@@ -472,7 +475,7 @@ def compute(events, pool=None, team_names=None):
             exclusions_commises=len(excl_committed), exclusions_obtenues=len(excl_against_opp),
             penalties_concedes=pen_conceded, penalties_obtenus=pen_won,
             sup_occasions=mu_opps, sup_occasions_fin_periode=min(mu_late, mu_opps), sup_buts=mu_goals, sup_pct=pct(mu_goals, mu_opps),
-            inf_occasions=md_opps, inf_buts_encaisses=md_conc, inf_pct_defendu=pct(md_opps - md_conc, md_opps),
+            inf_occasions=md_opps, inf_occasions_fin_periode=min(md_late, md_opps), inf_buts_encaisses=md_conc, inf_pct_defendu=pct(md_opps - md_conc, md_opps),
             contre_attaques=ca_n, contre_attaques_buts=ca_goals,
             arrets=saves, pct_arrets=pct(saves, len(opp_on_target)),
             # P1-130 : un but sur penalty n'a jamais de passe décisive (règle des feuilles World Aquatics / LEN).

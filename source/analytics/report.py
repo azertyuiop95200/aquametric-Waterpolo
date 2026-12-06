@@ -702,6 +702,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                           'supériorité sur exclusion à moins de 20 s de la fin d\'une période (surnombre écourté par la fin de '
                           'période, compté comme occasion selon la convention des feuilles officielles).</p>'
                           for X in (A, B) if X.get('sup_occasions_fin_periode'))
+                + ''.join(f'<p class="sub infFinPeriode">{E(X["nom"])} : dont {X["inf_occasions_fin_periode"]} infériorité(s) '
+                          'sur exclusion à moins de 20 s de la fin d\'une période : sans but encaissé, elle(s) compte(nt) comme '
+                          'défendue(s) alors que la fin de période a écourté le surnombre adverse.</p>'
+                          for X in (A, B) if X.get('inf_occasions_fin_periode'))
                 + '<div class="grid2">'
                 + ''.join(f'<div><h3>{E(X["nom"])}</h3>{sit_table(X)}</div>' for X in (A, B)) + '</div>'
                 + after_timeouts_html(S) + after_exclusions_html(S) + '</section>')

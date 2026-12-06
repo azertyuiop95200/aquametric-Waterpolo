@@ -98,3 +98,13 @@ def test_superiority_end_of_period_not_flagged_when_period_uses_coded_possession
     assert A['sup_occasions_fin_periode'] == 0
     html, _ = generate_report(HEAD + '1,6:00,B,3,exclusion,,\n2,6:00,A,4,tir,but,\n')
     assert 'supFinPeriode' not in html
+
+
+def test_inferiority_at_end_of_period_flagged_as_defended_by_default():
+    from analytics.events import compute
+    body = '1,0:10,A,3,exclusion,,\n1,5:00,A,4,exclusion,,\n1,4:50,B,4,tir,but,superiorite\n'
+    S = compute(_ev(body))
+    A = S['equipes']['A'] if 'equipes' in S else S['A']
+    assert A['inf_occasions'] == 2 and A['inf_occasions_fin_periode'] == 1
+    html, _ = generate_report(HEAD + body)
+    assert 'class="sub infFinPeriode"' in html and 'dont 1 infériorité(s)' in html
