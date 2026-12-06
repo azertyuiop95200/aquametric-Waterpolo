@@ -33,3 +33,26 @@ def test_long_video_spread_over_four_equal_windows():
 
 def test_bad_seconds_ignored():
     assert even_period_bounds([N(second='x'), N(second=None), goal(4000)], 480) == [(0, 1000), (1000, 2000), (2000, 3000), (3000, 4000)]
+
+
+def test_partial_detected_windows_completed_when_events_follow():
+    """P1-157 : 2 fenêtres détectées, événements jusqu'à 4 000 s -> P3 / P4 approximées après la dernière fenêtre."""
+    from analytics.app_bridge import complete_period_bounds
+    detected = [(0.0, 900.0), (1000.0, 1900.0)]
+    events = [goal(s) for s in (450, 1500, 2500, 3900, 4000)]
+    bounds, added = complete_period_bounds(detected, events)
+    assert added == 2 and bounds[2:] == [(1900.0, 2950.0), (2950.0, 4000.0)]
+    rows = app_events_to_rows(events, period_bounds=bounds)
+    assert [r['periode'] for r in rows] == [1, 2, 3, 4, 4]
+    # Avant : les 3 derniers en P2 à 0:00.
+    old = app_events_to_rows(events, period_bounds=detected)
+    assert [(r['periode'], r['chrono']) for r in old][2:] == [(2, '0:00')] * 3
+
+
+def test_partial_windows_kept_when_nothing_follows():
+    from analytics.app_bridge import complete_period_bounds
+    detected = [(0.0, 900.0), (1000.0, 1900.0)]
+    assert complete_period_bounds(detected, [goal(450), goal(2100)]) == (detected, 0)   # 200 s < moitié d'une fenêtre
+    full = [(0, 1), (2, 3), (4, 5), (6, 7)]
+    assert complete_period_bounds(full, [goal(9999)]) == (full, 0)
+    assert complete_period_bounds([], [goal(9999)]) == ([], 0)

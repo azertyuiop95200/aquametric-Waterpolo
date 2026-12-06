@@ -882,6 +882,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   = bonnet 7 (comme P1-54 : le bonnet l'emporte) ; avant « 7 Dupont » et « 7 » faisaient deux joueuses. Feuille de totaux :
   le nom de la case alimente « nom » si aucune colonne nom (`app_bridge.split_cap_name`). Laissés tels quels (ambigus) :
   « Dupont 7 », « 12 B », « 7 D. » (nom d'une lettre). `tests/test_analytics_cap_and_name_cell.py`.
+- [x] **P1-157** (passage 63) Même chemin (rapport sans codage) avec seulement 2 ou 3 fenêtres de périodes détectées au
+  tableau : tous les événements après la dernière fenêtre étaient mis dans la dernière période détectée à 0:00.
+  `app_bridge.complete_period_bounds` : si des événements suivent la dernière fenêtre d'au moins la moitié d'une fenêtre
+  moyenne, les périodes manquantes (jusqu'à 4) se partagent le temps restant (approximation, nombre de périodes ajoutées
+  écrit dans le bandeau). Prolongations détectées (5e/6e fenêtre) toujours tronquées à 4 par `usable_period_bounds` :
+  lacune notée. `tests/test_analytics_even_period_bounds.py`.
 - [x] **P1-156** (passage 63) Rapport sans codage (événements vérifiés de l'appli) SANS fenêtres de périodes détectées :
   `_clock_from_second` tranchait la vidéo en périodes fixes de 8 min et bornait à P4 → sur une vidéo de match entière
   (60–90 min, arrêts de jeu), tout ce qui suit la 32e minute était entassé en P4 à 0:00 (instants identiques, faux

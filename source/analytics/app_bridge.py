@@ -90,6 +90,30 @@ def even_period_bounds(events, period_s=480):
     return [(i * q, (i + 1) * q) for i in range(4)]
 
 
+def complete_period_bounds(bounds, events):
+    """P1-157 : 2 ou 3 fenêtres de périodes détectées au tableau, mais des événements bien après la dernière (au moins la
+    moitié d'une fenêtre moyenne) : avant, ils étaient tous mis dans la dernière période détectée à 0:00. Les périodes
+    manquantes (jusqu'à 4) se partagent à parts égales le temps restant jusqu'au dernier événement (approximation, dite
+    dans le bandeau). Renvoie (bornes, nombre de fenêtres ajoutées)."""
+    bounds = list(bounds or [])
+    if not 2 <= len(bounds) < 4:
+        return bounds, 0
+    seconds = []
+    for e in events or []:
+        try:
+            seconds.append(float(getattr(e, 'second', 0) or 0))
+        except (TypeError, ValueError):
+            continue
+    last_end = bounds[-1][1]
+    mean = sum(b - a for a, b in bounds) / len(bounds)
+    tail = max(seconds, default=0.0) - last_end
+    if tail < 0.5 * mean:
+        return bounds, 0
+    missing = 4 - len(bounds)
+    q = tail / missing
+    return bounds + [(last_end + i * q, last_end + (i + 1) * q) for i in range(missing)], missing
+
+
 def usable_period_bounds(periods):
     """Bornes vidéo [(début, fin)] des périodes détectées, si elles sont complètes et ordonnées ; sinon []."""
     out = []
