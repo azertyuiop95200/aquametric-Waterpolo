@@ -229,11 +229,11 @@ def register_page(request: Request):
 def register(request: Request, email: str = Form(...), password: str = Form(...), name: str = Form(""), db: Session = Depends(get_db)):
     email = email.strip().lower()
     if not EMAIL_RE.match(email):
-        return render(request, "register.html", error="Enter a valid email address.", status_code=400)
+        return render(request, "register.html", error="Saisis une adresse e-mail valide.", status_code=400)
     if len(password) < 8:
-        return render(request, "register.html", error="Password must contain at least 8 characters.", status_code=400)
+        return render(request, "register.html", error="Le mot de passe doit contenir au moins 8 caractères.", status_code=400)
     if db.scalar(select(User).where(User.email == email)):
-        return render(request, "register.html", error="Email already registered.", status_code=400)
+        return render(request, "register.html", error="Cette adresse e-mail a déjà un compte : connecte-toi.", status_code=400)
     user = User(email=email, password_hash=hash_password(password), name=clean_text(name, 120))
     db.add(user)
     db.commit()
@@ -253,7 +253,7 @@ def login(request: Request, email: str = Form(...), password: str = Form(...), n
     next_url = safe_next(next or request.query_params.get("next"), default="")
     user = db.scalar(select(User).where(User.email == email.strip().lower()))
     if not user or not verify_password(password, user.password_hash):
-        return render(request, "login.html", error="Invalid credentials.", next_url=next_url, status_code=400)
+        return render(request, "login.html", error="Adresse e-mail ou mot de passe incorrect.", next_url=next_url, status_code=400)
     request.session.clear()
     request.session["user_id"] = user.id
     return RedirectResponse(next_url or "/dashboard", status_code=303)

@@ -45,11 +45,24 @@ def test_registration_server_validation():
     client = TestClient(app)
     response = client.post("/register", data={"name": "x", "email": "bad", "password": "123"})
     assert response.status_code == 400
-    assert "valid email" in response.text
+    assert "adresse e-mail valide" in response.text
 
     response = client.post("/register", data={"name": "x", "email": "x@example.com", "password": "123"})
     assert response.status_code == 400
-    assert "at least 8" in response.text
+    assert "au moins 8 caractères" in response.text
+
+
+def test_login_and_register_pages_are_in_french_p3_12():
+    client = TestClient(app)
+    page = client.get("/login").text
+    assert "Connexion" in page and "Mot de passe" in page and "Se connecter" in page
+    assert "Créer un compte" in client.get("/register").text
+    response = client.post("/login", data={"email": "personne@example.com", "password": "mauvais-mdp"})
+    assert response.status_code == 400 and "Adresse e-mail ou mot de passe incorrect." in response.text
+    email = "doublon-p3-12@example.com"
+    client.post("/register", data={"name": "x", "email": email, "password": "password123"})
+    again = TestClient(app).post("/register", data={"name": "x", "email": email, "password": "password123"})
+    assert again.status_code == 400 and "déjà un compte" in again.text
 
 
 def test_club_creation_and_team_creation():
