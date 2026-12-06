@@ -82,3 +82,14 @@ def test_period_label_of_the_action_wins_over_the_segment():
                _instance(100, 'Shot', [('Period', '2'), ('Clock', '5:32'), ('Team', 'A'), ('Result', 'Goal')]))
     _, parsed, errors, _ = merge_csv_files([('m.xml', raw)])
     assert not errors and parsed[0]['periode'] == 2
+
+
+def test_period_label_contradicting_the_segment_is_reported():
+    raw = _xml(_instance(0, 'Q1', [], end=600),
+               _instance(100, 'Shot', [('Period', '2'), ('Clock', '5:32'), ('Team', 'A'), ('Result', 'Goal')]),
+               _instance(200, 'Shot', [('Period', '1'), ('Clock', '4:00'), ('Team', 'B'), ('Result', 'Saved')]))
+    conflicts = []
+    _, parsed, errors, _ = merge_csv_files([('m.xml', raw)], conflicts=conflicts)
+    assert not errors and sorted(e['periode'] for e in parsed) == [1, 2]  # le libellé est gardé
+    hits = [c for c in conflicts if 'contredit le segment' in c]
+    assert len(hits) == 1 and '1 action dont' in hits[0] and 'libellé 2, segment 1' in hits[0], conflicts

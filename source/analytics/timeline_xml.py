@@ -157,12 +157,28 @@ def timeline_to_csv(raw, rejects=None, aliases=None, notices=None) -> str:
     period_group = next((g for g in groups if mapped.get(g) == 'periode'), None)
     marker_period = {}
     if markers:
+        from analytics.app_bridge import _period_label
+        contradictions = []
         for number, start, _, values, _ in rows:
-            if start is None or (period_group and values.get(period_group)):
+            if start is None:
                 continue
             inside = {p for a, b, p in markers if a <= start <= b}
+            labelled = values.get(period_group) if period_group else None
+            if labelled:
+                # Libellé « Period » de l'action : il fait foi, mais s'il contredit le segment de période qui
+                # l'englobe, l'un des deux est faux — dit, jamais tranché ici.
+                said = _period_label(labelled[0]) if len(labelled) == 1 else None
+                if len(inside) == 1 and said and said.isdigit() and said != next(iter(inside)):
+                    contradictions.append((start, said, next(iter(inside))))
+                continue
             if len(inside) == 1:
                 marker_period[number] = inside.pop()
+        if notices is not None and contradictions:
+            n = len(contradictions)
+            first = contradictions[0]
+            notices.append(f"{n} action{'s' if n > 1 else ''} dont le libellé de période contredit le segment de période "
+                           f"de la timeline (ex. début {first[0]:g} s : libellé {first[1]}, segment {first[2]}) — "
+                           "le libellé de l'action est gardé, à vérifier")
         if notices is not None and marker_period:
             n = len(marker_period)
             notices.append(f"{n} action{'s' if n > 1 else ''} sans période datée{'s' if n > 1 else ''} par les segments "

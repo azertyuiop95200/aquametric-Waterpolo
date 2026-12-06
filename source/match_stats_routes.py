@@ -883,9 +883,9 @@ async def coding_import(
                                             "Copie le tableau des joueuses dans un tableur (une ligne par joueuse : "
                                             "bonnet, buts/tirs, exclusions…) et enregistre-le en .xlsx ou CSV, "
                                             "ou demande le fichier Excel / CSV à l'organisateur.")
-        if Path(name).suffix.lower() not in {".csv", ".tsv", ".txt", ".xlsx", ".xml"}:
-            raise HTTPException(400, detail=f"{name} : seuls les fichiers .csv, .tsv, .txt, .xlsx (Excel) ou .xml "
-                                            "(timeline Sportscode / Nacsport) sont acceptés.")
+        if Path(name).suffix.lower() not in {".csv", ".tsv", ".txt", ".xlsx", ".xml", ".json"}:
+            raise HTTPException(400, detail=f"{name} : seuls les fichiers .csv, .tsv, .txt, .xlsx (Excel), .xml "
+                                            "(timeline Sportscode / Nacsport) ou .json (liste d'actions) sont acceptés.")
         raw = await upload.read(MAX_IMPORT_BYTES + 1)
         await upload.close()
         sources.append((name, raw if len(raw) <= MAX_IMPORT_BYTES else None))

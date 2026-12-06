@@ -359,6 +359,17 @@ def test_import_accepts_sportscode_timeline_xml(client):
     assert 'accept=".csv,.tsv,.txt,.xlsx,.xml' in client.get("/matches/1/codage").text
 
 
+def test_import_accepts_json_event_list(client):
+    # P2-140 : export JSON (liste d'objets) accepté par la route et lu comme un CSV.
+    raw = b'{"events": [{"period": 1, "clock": "6:30", "team": "A", "player": 4, "type": "Shot", "result": "Goal"}]}'
+    r = client.post("/matches/1/codage/import", files=[("files", ("match.json", raw, "application/json"))],
+                    data={"mode": "remplacer"}, headers={"accept": "application/json"})
+    assert r.status_code == 200 and r.json()["evenements"] == 1 and r.json()["erreurs"] == []
+    got = client.get("/api/matches/1/codage").json()["events"]
+    assert got[0]["type"] == "tir" and got[0]["issue"] == "but"
+    assert '.xml,.json' in client.get("/matches/1/codage").text
+
+
 def test_import_video_timed_file_reads_clock_on_scoreboard(client, monkeypatch):
     # P2-66 : fichier daté par le seul temps vidéo -> période/chrono lus au tableau par l'analyse vidéo.
     import match_stats_routes

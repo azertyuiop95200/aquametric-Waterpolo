@@ -9,6 +9,7 @@ import io
 from analytics.events import PERIOD_S, SHOT_ISSUES, SHOOTOUT, SITUATIONS, load_events, missing_regular_periods, shootout_summary, split_shootout
 from analytics.xlsx_import import is_xlsx, xlsx_sheets, xlsx_to_csv
 from analytics.timeline_xml import is_timeline_xml, timeline_to_csv
+from analytics.json_events import is_json_events, json_to_csv
 
 COLS = ['periode', 'chrono', 'equipe', 'joueur', 'type', 'issue', 'situation', 'x', 'y', 'joueur2', 'video_s', 'note',
         'gardienne']
@@ -776,7 +777,7 @@ def period_from_name(label):
     """Numéro de période porté par un nom de fichier / de feuille sans ambiguïté (« Q2.csv »,
     « match.xlsx › 3rd », « Période 1 ») ; None sinon (« 2.csv », « Feuil1 », « match_q2 ») (P2-51)."""
     name = str(label or '').rsplit(' › ', 1)[-1]
-    name = re.sub(r'\.(csv|tsv|txt|xlsx|xml)$', '', name.strip(), flags=re.I)
+    name = re.sub(r'\.(csv|tsv|txt|xlsx|xml|json)$', '', name.strip(), flags=re.I)
     number = _period_label(name)
     if number == name or not number.isdigit() or int(number) < 1:
         return None
@@ -787,7 +788,7 @@ def team_from_name(label, aliases=None):
     """'A'/'B' quand le nom du fichier / de la feuille est EXACTEMENT celui d'une des deux équipes (« Granville.csv »,
     « match.xlsx › Nice », ou « A », « B ») ; None sinon (P2-53)."""
     name = str(label or '').rsplit(' › ', 1)[-1]
-    name = re.sub(r'\.(csv|tsv|txt|xlsx|xml)$', '', name.strip(), flags=re.I)
+    name = re.sub(r'\.(csv|tsv|txt|xlsx|xml|json)$', '', name.strip(), flags=re.I)
     if name.upper() in ('A', 'B'):
         return name.upper()
     return (aliases or {}).get(_norm_name(name))
@@ -1106,6 +1107,10 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                 errors.extend(f'{label}, {r}' for r in rejects)
                 if conflicts is not None:
                     conflicts.extend(f'{label} : {n}' for n in notices)
+            elif is_json_events(raw):  # export JSON d'un outil de codage (liste d'objets) — P2-140
+                rejects = []
+                parts = [(label, json_to_csv(raw, rejects))]
+                errors.extend(f'{label}, {r}' for r in rejects)
             else:
                 parts = workbook_parts(label, raw)
         except ValueError as exc:
