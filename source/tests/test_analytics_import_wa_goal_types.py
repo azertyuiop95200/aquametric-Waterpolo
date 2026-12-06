@@ -1,0 +1,37 @@
+"""P2-115 : catégories de buts / tirs des feuilles World Aquatics (Action, Extra, 5m, Centre, Counter)."""
+from analytics import app_bridge, events
+
+HEAD = "Period,Clock,Team,Cap,Event,Outcome,Situation\n"
+
+
+def _read(lines):
+    _, rows, errors, _ = app_bridge.merge_csv_files([("f.csv", (HEAD + lines).encode())])
+    return [(r["type"], r["issue"], r["situation"]) for r in rows], errors
+
+
+def test_wa_goal_categories_are_read_with_their_situation():
+    rows, errors = _read("1,7:00,A,5,Action goal,,\n1,6:00,A,6,Extra player goal,,\n1,5:00,A,7,5m goal,,\n"
+                         "1,4:00,A,2,Centre goal,,\n1,3:00,A,3,Counter goal,,\n")
+    assert errors == []
+    assert rows == [("tir", "but", "jeu_place"), ("tir", "but", "superiorite"), ("tir", "but", "penalty"),
+                    ("tir", "but", "centre"), ("tir", "but", "contre_attaque")]
+
+
+def test_wa_situation_words_on_shots():
+    rows, errors = _read("1,7:00,A,5,Shot,Saved,Extra\n1,6:00,A,6,Shot,Missed,Action\n1,5:00,A,2,Shot,Goal,Centre forward\n"
+                         "1,4:00,A,7,Shot,Goal,5m\n")
+    assert errors == []
+    assert rows == [("tir", "arret", "superiorite"), ("tir", "hors_cadre", "jeu_place"), ("tir", "but", "centre"),
+                    ("tir", "but", "penalty")]
+
+
+def test_contradiction_between_goal_category_and_situation_is_rejected_not_settled():
+    rows, errors = _read("1,7:00,A,5,Extra player goal,,Action\n")
+    assert rows == [] and errors
+
+
+def test_goal_categories_count_in_situation_stats():
+    _, rows, errors, _ = app_bridge.merge_csv_files(
+        [("f.csv", (HEAD + "1,7:00,A,5,Extra player goal,,\n1,6:00,A,6,Action goal,,\n").encode())])
+    stats = events.compute(rows)
+    assert stats["equipes"]["A"]["buts"] == 2

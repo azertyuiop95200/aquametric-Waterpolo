@@ -882,6 +882,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   = bonnet 7 (comme P1-54 : le bonnet l'emporte) ; avant « 7 Dupont » et « 7 » faisaient deux joueuses. Feuille de totaux :
   le nom de la case alimente « nom » si aucune colonne nom (`app_bridge.split_cap_name`). Laissés tels quels (ambigus) :
   « Dupont 7 », « 12 B », « 7 D. » (nom d'une lettre). `tests/test_analytics_cap_and_name_cell.py`.
+- [x] **P2-115** (passage 62) Catégories de buts des feuilles World Aquatics : types « Action goal », « Extra (player) goal »,
+  « 5m goal », « Centre (forward) goal », « Counter goal » et situations « Action / Extra / 5m / Centre forward » rejetés
+  comme inconnus → but + situation (`app_bridge.COMPOSITE_TYPES/SITUATION_SYNONYMS`) ; contradiction type/situation
+  rejetée (jamais tranchée). Restent refusés : « Yellow/Red card » (cartons = bancs, pas joueuses), « Rebound »,
+  « Contra foul ». `tests/test_analytics_import_wa_goal_types.py`.
 - [x] **P2-113** (passage 61) Vocabulaire français de feuilles de club traduit sans ambiguïté : « Tir non cadré » /
   « Tir à côté » / issue « Non cadré » = hors cadre, « But marqué » / issue « Marqué » = but, « Bloc » = contre,
   « Exclusion définitive » = exclusion (`app_bridge.TYPE_SYNONYMS/COMPOSITE_TYPES/ISSUE_SYNONYMS`). Restent refusés (ambigus) :

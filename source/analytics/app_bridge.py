@@ -304,6 +304,15 @@ COMPOSITE_TYPES = {
     # P2-113 : « Tir non cadré » / « Tir à côté » = tir hors cadre.
     'tir_non_cadre': ('tir', 'hors_cadre', ''), 'tirs_non_cadres': ('tir', 'hors_cadre', ''),
     'tir_a_cote': ('tir', 'hors_cadre', ''), 'tir_dehors': ('tir', 'hors_cadre', ''),
+    # P2-115 : catégories de buts des feuilles World Aquatics (« Action », « Extra », « 5m », « Centre », « Counter »).
+    'action_goal': ('tir', 'but', 'jeu_place'), 'action_goals': ('tir', 'but', 'jeu_place'),
+    'extra_player_goal': ('tir', 'but', 'superiorite'), 'extra_goal': ('tir', 'but', 'superiorite'),
+    'extra_goals': ('tir', 'but', 'superiorite'), 'extra_player_goals': ('tir', 'but', 'superiorite'),
+    '5m_goal': ('tir', 'but', 'penalty'), '5_m_goal': ('tir', 'but', 'penalty'), '5m_goals': ('tir', 'but', 'penalty'),
+    'five_meter_goal': ('tir', 'but', 'penalty'), 'five_metre_goal': ('tir', 'but', 'penalty'),
+    'centre_goal': ('tir', 'but', 'centre'), 'center_goal': ('tir', 'but', 'centre'),
+    'centre_forward_goal': ('tir', 'but', 'centre'), 'center_forward_goal': ('tir', 'but', 'centre'),
+    'counter_goal': ('tir', 'but', 'contre_attaque'),
 }
 # P2-91 : faute OBTENUE codée comme type (« Penalty obtenu », « Exclusion drawn ») = faute de l'AUTRE équipe, provoquée
 # par la joueuse de la ligne (joueur2) ; la fautive reste inconnue (joueur vide). Seulement si l'équipe est A/B et que
@@ -395,6 +404,9 @@ SITUATION_SYNONYMS = {
     '5v4': 'superiorite', '5x4': 'superiorite',
     '5x6': 'inferiorite', '4c6': 'inferiorite', '4v6': 'inferiorite', '4x6': 'inferiorite', '4c5': 'inferiorite',
     '4v5': 'inferiorite', '4x5': 'inferiorite',
+    # P2-115 : situations des feuilles World Aquatics (« Action / Extra / 5m / Centre / Counter » shots).
+    'action': 'jeu_place', 'extra': 'superiorite', 'extra_player': 'superiorite', '5m': 'penalty', '5_m': 'penalty',
+    'centre_forward': 'centre', 'center_forward': 'centre',
     'tab': SHOOTOUT, 'shootout': SHOOTOUT, 'penalty_shootout': SHOOTOUT, 'seance_de_tirs_au_but': SHOOTOUT,
 }
 PENALTY_SHOT_TYPES = {'penalty', 'penalties', 'penalty_shot', 'penalty_shots', 'tir_penalty', 'tir_de_penalty',
