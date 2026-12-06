@@ -22,6 +22,7 @@ from models import (User, Club, Team, Player, Match, Event, AnalysisJob, MediaAr
 from auth import hash_password, verify_password
 from services.ratings import calculate_player_rating
 from services.video import youtube_embed, is_http_url, normalize_video_url
+from services.event_labels import event_label, phase_label
 from services.video_moment import moment_url
 from services.safe_redirect import login_url_for, safe_next
 from services.analysis_stub import baseline_analysis_message
@@ -454,6 +455,8 @@ def match_detail(match_id: int, request: Request, db: Session = Depends(get_db))
         embed=youtube_embed(match.video_url),
         job=job,
         event_types=EVENT_TYPES,
+        event_label=event_label,
+        phase_label=phase_label,
         media_artifacts=sorted(match.media_artifacts, key=lambda a: a.created_at, reverse=True),
         ffmpeg_ready=ffmpeg_available(),
         tactical_report=analyze_match_tactics(match),
