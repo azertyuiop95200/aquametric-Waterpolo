@@ -992,6 +992,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   remplacé par une phrase ; (b) « zone la plus rentable (≥ 4 tirs) : … (0/4) » quand une seule zone atteint 4 tirs ou
   sans but → plus citée (`advanced.passing`, `report.insights`, `report.pass_block`). Trouvé en relisant un rapport
   généré sur un match synthétique. Tests dans `tests/test_analytics_opponent_shot_and_plusminus.py`.
+- [x] **P1-167** (passage 68) Point clé « N tirs après 20 s de possession … : tirs de fin de possession, souvent forcés »
+  affirmé même quand ces tirs réussissaient MIEUX que les autres (57 % contre 52 % sur un match test) → comparaison aux
+  tirs pris avant 20 s (≥ 3 tirs) : « moins réussis que les tirs pris plus tôt (X %) » ou « réussite au moins égale…,
+  pas de signe de tirs forcés » ; fait seul sinon (`report.insights`). `tests/test_analytics_shot_timing.py`.
 ### P2 — exhaustivité
 
 - [x] **P2-68** (passage 41) Feuille de totaux avec une colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots »,

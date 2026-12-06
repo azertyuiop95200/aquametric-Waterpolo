@@ -59,3 +59,17 @@ def test_opponent_possession_starting_at_the_shot_instant_follows_the_shot():
     S = _S('1,8:00,A,,possession,tir_rate,\n1,7:52,A,4,tir,arret,\n1,7:52,B,,possession,perte,\n')
     m = S['equipes']['A']['moment_tir']
     assert m['tranches']['0-10 s']['tirs'] == 1 and m['non_rattaches'] == 0
+
+
+def test_late_shots_called_forced_only_when_less_successful_p1_167():
+    """P1-167 : « tirs forcés » seulement si les tirs après 20 s réussissent moins que ceux pris avant."""
+    from analytics.report import insights
+
+    def body(late_issue, early_issue):
+        return ''.join(f'1,{7 - i}:59,A,,possession,tir_rate,\n'
+                       f'1,{7 - i}:{"35" if i < 2 else "55"},A,4,tir,{late_issue if i < 2 else early_issue},\n'
+                       for i in range(6))
+    text = ' '.join(insights(_S(body('but', 'arret'))))
+    assert 'Équipe A prend 2/6 tirs' in text and 'pas de signe de tirs forcés' in text and 'souvent forcés' not in text
+    text = ' '.join(insights(_S(body('arret', 'but'))))
+    assert 'moins réussis que les tirs pris plus tôt (100 % avant 20 s)' in text

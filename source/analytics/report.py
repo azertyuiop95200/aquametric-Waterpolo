@@ -448,8 +448,20 @@ def insights(S, spatial=None):
             linked = sum(b['tirs'] for b in mt['tranches'].values())
             late = mt['tranches'].get('20 s et plus') or {}
             if linked >= 6 and late.get('tirs'):
-                out.append(f"{E(n)} prend {late['tirs']}/{linked} tirs rattachés à une possession après 20 s de possession "
-                           f"({late['buts']} but(s), {p0(late['pct'])}) : tirs de fin de possession, souvent forcés.")
+                # P1-167 : « souvent forcés » était affirmé même quand ces tirs réussissaient mieux que les autres ;
+                # on compare désormais aux tirs pris avant 20 s de possession (même équipe, même match).
+                early_t = linked - late['tirs']
+                early_g = sum(b['buts'] for b in mt['tranches'].values()) - late['buts']
+                head = (f"{E(n)} prend {late['tirs']}/{linked} tirs rattachés à une possession après 20 s de possession "
+                        f"({late['buts']} but(s), {p0(late['pct'])})")
+                if early_t >= 3:
+                    early_pct = 100.0 * early_g / early_t
+                    late_pct = 100.0 * late['buts'] / late['tirs']
+                    verdict = (" : tirs de fin de possession, moins réussis que les tirs pris plus tôt" if late_pct < early_pct
+                               else " : réussite au moins égale aux tirs pris plus tôt, pas de signe de tirs forcés")
+                    out.append(f"{head}{verdict} ({p0(early_pct)} avant 20 s).")
+                else:
+                    out.append(f"{head}.")
     diff = (A['exclusions_obtenues'] - B['exclusions_obtenues'])
     if diff:
         lead = A if diff > 0 else B
