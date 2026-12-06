@@ -2521,3 +2521,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   chiffrée (message seul).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, HEVC, P3-1.
+
+### 2026-12-06 ~07:40–08:10 UTC (passage 68)
+- Audit : P0/P1 restants toujours bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111 toujours ouverte, fusion
+  humaine). Angle nouveau : relecture critique de rapports stats générés sur 3 matchs synthétiques (codage minimal ;
+  possessions + entrées / sorties ; penalties, temps mort, prolongations, tirs au but) pour traquer les phrases
+  affirmant plus que les données. Reprise des lacunes vidéo du passage 67 (HEVC, progression de conversion).
+- Faits : P2-121 (message français sous tout lecteur vidéo illisible : HEVC, fichier absent), P1-166 (plaque tournante
+  et « zone la plus rentable » plus citées sans base), P1-167 (« tirs forcés » après 20 s seulement s'ils réussissent
+  moins que les tirs précoces), P1-168 (supériorité « – » quand seules des situations penalty / contre-attaque sont
+  codées), P2-122 (« Prol. 1 / Prol. 2 »), P3-13 (« jamais en tête »), P2-123 (pourcentage de conversion vidéo,
+  fichier unique et parties).
+- Tests : 482 tests purs analytics + vidéo ffmpeg OK localement ; `test_convert_parts_progress_p2_123.py` vérifié
+  localement par extraction des fonctions (fastapi absent) ; CI v12-ci verte sur `agent/p2-121` (84524b0, dfee751,
+  4f74dd4, 3b3648f) avant chaque avance rapide de main.
+- Lacunes : la durée par défaut d'une prolongation reste celle d'une période (8 min) — les règlements varient
+  (souvent tirs au but directs, ou 2 × 3 min) : à paramétrer par compétition ; contrôles de cohérence ne signalent pas
+  une possession « superiorite » sans exclusion adverse dans les 20 s (seulement les tirs) ; HEVC non réencodé (choix
+  documenté P2-121).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, durée des
+  prolongations par compétition, P3-1.
