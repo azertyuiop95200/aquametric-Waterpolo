@@ -1015,3 +1015,15 @@ def test_import_home_away_column_needs_and_uses_our_venue():
     html = client.get(f"/matches/{match_id}/analysis/result").text
     assert 'id="venueSelect"' in html and 'name="notre_equipe"' in html
     assert 'id="venue"' in client.get(f"/matches/{match_id}/codage").text
+
+
+def test_video_upload_refusals_are_in_french():
+    """P3-8 : format refusé / vidéo vide expliqués en français (formats acceptés listés), plus de message anglais."""
+    client = _client()
+    r = client.post("/matches", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv"},
+                    files={"video_file": ("match.avi", b"x", "video/x-msvideo")}, follow_redirects=False)
+    assert r.status_code == 400
+    assert "Format vidéo non accepté" in r.text and ".mp4" in r.text
+    r = client.post("/matches", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv"},
+                    files={"video_file": ("match.mp4", b"", "video/mp4")}, follow_redirects=False)
+    assert r.status_code == 400 and "vide" in r.text

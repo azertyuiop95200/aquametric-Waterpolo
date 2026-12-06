@@ -87,7 +87,8 @@ def _save_upload(file: UploadFile, user_id: int, team_id: int):
     original = Path(file.filename or "video").name
     suffix = Path(original).suffix.lower()
     if suffix not in ALLOWED_VIDEO_EXTENSIONS:
-        raise HTTPException(status_code=400, detail=f"Unsupported video format: {suffix}")
+        raise HTTPException(status_code=400, detail=(f"Format vidéo non accepté : « {suffix or 'sans extension'} » — formats acceptés : "
+                                    + ", ".join(sorted(ALLOWED_VIDEO_EXTENSIONS))))
     if file.content_type and not (file.content_type.startswith("video/") or file.content_type == "application/octet-stream"):
         raise HTTPException(status_code=400, detail="Le fichier importé n'est pas reconnu comme une vidéo.")
     safe = f"u{user_id}_t{team_id}_{uuid.uuid4().hex}{suffix}"
@@ -101,7 +102,7 @@ def _save_upload(file: UploadFile, user_id: int, team_id: int):
                     break
                 total += len(chunk)
                 if total > MAX_UPLOAD_BYTES:
-                    raise HTTPException(status_code=413, detail=f"Video exceeds {MAX_UPLOAD_MB} MB.")
+                    raise HTTPException(status_code=413, detail=f"Vidéo trop volumineuse (max {MAX_UPLOAD_MB} Mo par fichier).")
                 out.write(chunk)
     except Exception:
         target.unlink(missing_ok=True)
@@ -110,7 +111,7 @@ def _save_upload(file: UploadFile, user_id: int, team_id: int):
         file.file.close()
     if not total:
         target.unlink(missing_ok=True)
-        raise HTTPException(status_code=400, detail="Uploaded video is empty.")
+        raise HTTPException(status_code=400, detail="Le fichier vidéo importé est vide.")
     return safe
 
 

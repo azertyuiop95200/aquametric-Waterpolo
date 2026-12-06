@@ -1392,6 +1392,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   but ; situation 6c5 / 5c6 sur la ligne = rejet expliqué (vue de qui ?) ; contrôle P1-142 étendu aux buts.
   `test_goal_against_rows_are_goals_of_the_other_team_p2_107`.
 ### P3 — nettoyage / optimisation
+- [x] **P3-8** (passage 65) Messages d'import vidéo en anglais (« Unsupported video format », « Video exceeds … MB »,
+  « Uploaded video is empty ») sur un site français : traduits, formats acceptés listés. Lacune notée : .mkv / .avi
+  refusés (lecture HTML5 des extraits non garantie — non ajoutés sans test sur vraie vidéo).
+  `test_video_upload_refusals_are_in_french`.
 - [x] **P2-23** Enchaînement des captures YouTube par partie : `youtube_parts.next_capture_step` → bloc `#nextPartCapture` de
   la page résultat (« Capturer la partie n » si début calé, sinon explication) ; fin de capture d'une partie → redirection
   `/analysis/result#youtubeParts` (`capture_turbo_routes_v16._publish_report_first`).
