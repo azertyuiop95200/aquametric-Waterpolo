@@ -3042,3 +3042,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   volontaire : sens possiblement différent) ; « (s) » des journaux techniques ; P3-1 ouvert.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-06 ~23:40–00:15 UTC (passage 84)
+- Audit : P0/P1 restants toujours bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111 toujours ouverte, fusion
+  humaine). Angle nouveau : langue des pages du parcours hors rapport — la page du match (`/matches/{id}`) et la liste des
+  matchs (entrée « Matchs » du menu principal) étaient en anglais, sans entrée dans le traducteur automatique (`i18n-auto.js`).
+- Faits : P2-151 (page du match en français, accords), P2-152 (liste des matchs en français, source vidéo lisible, liste
+  vide = lien vers une première analyse), P2-153 (types d'événements / phases en libellés français, `services/event_labels.py`).
+- Tests : 579 tests purs analytics + `tests/test_event_labels.py` OK localement ; CI v12-ci verte sur `agent/p2-151`
+  (3e659f1, 8d2c300, puis tête P2-153) avant chaque avance rapide de main. Deux assertions adaptées au libellé français
+  (`test_flow.py`, `test_extended.py`), même exigence.
+- Lacunes : pages joueuses (`players.html`, `player_detail.html`) encore en partie en anglais (en partie traduites côté
+  navigateur par `i18n-auto.js`) ; P3-1 ouvert.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, pages
+  joueuses en français, P3-1.
