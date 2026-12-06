@@ -1095,6 +1095,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (situation penalty, prioritaire sur un drapeau d'effectif : penalty tiré en supériorité) ; sur une faute / exclusion
   (provoqué ou concédé ?) non lu, colonne listée ignorée ; contredisant une situation écrite « even » -> action rejetée.
   `test_penalty_flag_is_read_on_shots_only_p2_143`, `test_penalty_flag_contradicting_written_situation_rejects`.
+- [x] **P2-144** (passage 80) Durées ISO 8601 (« PT5M32S », « PT45.5S », « PT1H2M3.5S »), fréquentes dans les exports
+  JSON / API, étaient rejetées (« chrono illisible », « video_s illisible » : le « S » final était pris pour l'unité).
+  `app_bridge._iso_seconds` : chrono restant, temps écoulé et instant vidéo les lisent ; un chrono ≥ 1 h reste refusé.
+  Vaut aussi pour CSV / XML. `test_iso_8601_durations_are_read_p2_144`. Lacune : un fichier JSON qui mélange « clock »
+  et « elapsed » selon les actions rejette les lignes sans « clock » (« chrono invalide ») — pré-existant, à traiter.
 - [x] **P2-141** (passage 79) En-têtes camelCase (« gameClock », « teamName », « capNumber », « eventType », « videoTime »),
   courants dans les exports JSON / API, n'étaient pas reconnus (« colonnes obligatoires absentes »). `_canon_header` les
   découpe SEULEMENT si la forme découpée est une colonne ou un synonyme connu (« myCustomField » reste tel quel).

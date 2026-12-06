@@ -121,3 +121,12 @@ def test_penalty_flag_contradicting_written_situation_rejects():
     rejects = []
     json_to_csv(_raw([_shot(phase='even', penalty=True), _shot(clock='4:00', phase='5m', penalty=True)]), rejects)
     assert len(rejects) == 1 and 'contredite par « penalty: true »' in rejects[0], rejects
+
+
+def test_iso_8601_durations_are_read_p2_144():
+    raw = _raw([_shot(clock='PT5M32S', videoTime='PT1H2M3.5S'), _shot(clock='PT45.5S'), _shot(clock='PT2H')])
+    elapsed = _raw([{'period': 2, 'elapsed': 'PT2M', 'team': 'B', 'player': 3, 'type': 'shot', 'result': 'saved'}])
+    _, parsed, errors, _ = merge_csv_files([('m.json', raw), ('q2.json', elapsed)], period_s=480)
+    assert [e['chrono'] for e in parsed] == [332.0, 45.5, 360.0]
+    assert parsed[0]['video_s'] == 3723.5
+    assert len(errors) == 1 and 'PT2H' in errors[0], errors

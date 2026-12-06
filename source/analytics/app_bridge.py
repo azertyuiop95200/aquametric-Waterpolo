@@ -543,10 +543,29 @@ _CLOCK_MARKS = re.compile(r"^(\d{1,2})\s*(?:'|’|′|m|mn|min)\s*(\d{1,2}(?:[.,
 _CLOCK_HMS = re.compile(r'^(\d{1,2}):([0-5]\d):([0-5]\d(?:\.\d+)?)$')
 
 
+# P2-144 : durées ISO 8601 (« PT5M32S », « PT45.5S », « PT1H2M3S ») des exports JSON / API. Sans ambiguïté.
+_ISO_DURATION = re.compile(r'^PT(?=\d)(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:[.,]\d+)?)S)?$', re.I)
+
+
+def _iso_seconds(raw):
+    """« PT5M32S » -> 332.0 ; None si ce n'est pas une durée ISO 8601 complète."""
+    m = _ISO_DURATION.match(raw)
+    if not m or not any(m.groups()):
+        return None
+    h, mm, ss = m.group(1), m.group(2), m.group(3)
+    return int(h or 0) * 3600 + int(mm or 0) * 60 + float((ss or '0').replace(',', '.'))
+
+
 def _clock_label(value):
     """Chrono écrit « 7'30 », « 7'30'' », « 7 min 30 » ou « 7m30s » -> « 7:30 » (P2-47). « 7.30 » (minutes décimales
     ou m.ss ?) n'est PAS traduit : ambigu, la validation le lit comme des secondes et l'erreur est listée."""
     raw = (value or '').strip()
+    iso = _iso_seconds(raw)
+    if iso is not None:
+        if iso >= 3600:
+            return raw  # une heure de chrono : laissée, la validation la refuse
+        sec = iso % 60
+        return f"{int(iso // 60)}:{f'{sec:04.1f}' if sec % 1 else f'{int(sec):02d}'}"
     hms = _CLOCK_HMS.match(raw)
     if hms:
         h, mm, ss = int(hms.group(1)), hms.group(2), hms.group(3)
@@ -605,6 +624,9 @@ def _vocab(value, synonyms):
 
 def _video_seconds(value):
     """« 95 », « 1:35 » ou « 1:01:35 » -> secondes (texte) ; valeur illisible laissée telle quelle (rejet ensuite)."""
+    iso = _iso_seconds((value or '').strip())
+    if iso is not None:
+        return f"{iso:.3f}".rstrip('0').rstrip('.')
     value = (value or '').strip().replace(',', '.')
     if ':' not in value:
         return value
@@ -869,6 +891,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if default_team:
             clean['equipe'] = default_team
         # P1-152 : unité écrite (« 3,5 m », « 95 s ») retirée pour stocker un CSV canonique ; seule l'unité attendue.
+        clean['video_s'] = _video_seconds(clean['video_s']) if _iso_seconds(clean['video_s']) is not None else clean['video_s']
         for key, unit in (('x', 'm'), ('y', 'm'), ('video_s', 's')):
             clean[key] = re.sub(rf'(?<=\d)\s*{unit}\.?$', '', clean[key] or '', flags=re.I)
         clean['video_s'] = _video_seconds(clean['video_s'])
