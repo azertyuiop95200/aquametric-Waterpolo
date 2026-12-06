@@ -297,7 +297,10 @@ def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
     auto_parts = [c for c in captures if (c.get("automatic") or {}).get("available")]
     captured = sorted({int(c["part"]) for c in captures})
     missing = [n for n in range(1, int(total_parts or 0) + 1) if n not in captured]
-    head = (f"Rapport automatique agrégé de {len(captured)} partie(s) YouTube capturée(s) séparément "
+    from services.accords import pl
+    n_cap = len(captured)
+    head = (f"Rapport automatique agrégé de {n_cap} {pl(n_cap, 'partie YouTube capturée', 'parties YouTube capturées')} "
+            f"séparément "
             f"({', '.join(str(n) for n in captured)}) ; instants recalés sur la chronologie du match.")
     if missing:
         head += f" Parties non capturées : {', '.join(str(n) for n in missing)} — non mesurées, pas zéro."

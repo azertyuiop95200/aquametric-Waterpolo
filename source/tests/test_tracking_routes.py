@@ -154,7 +154,7 @@ def test_multi_part_video_is_calibrated_part_by_part(tmp_path, monkeypatch):
     assert calls == [(0.0, 6.0), (6.0, 12.0)]
     status = client.get(f"/api/matches/{match_id}/suivi").json()
     assert status["status"] == "done", status
-    assert "1 partie(s) de la vidéo non mesurée(s)" in status["message"]
+    assert "1 partie de la vidéo non mesurée (calibration" in status["message"]
     with SessionLocal() as db:
         data = json.loads(Path(tr._row(db, match_id).result_path).read_text(encoding="utf-8"))
     assert data["frames"] and max(f["t"] for f in data["frames"]) < 6.0          # rien d'inventé sur la partie 2

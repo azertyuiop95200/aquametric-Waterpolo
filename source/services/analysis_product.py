@@ -484,7 +484,8 @@ def run_product_analysis(db, match, upload_dir: Path, evidence_dir: Path, *, inc
         if reference or event_count:
             status = "url_results_ready"
             message = (
-                f"Résultat URL généré avec {event_count} événement(s) vérifié(s)"
+                f"Résultat URL généré avec {event_count} "
+                + ("événement vérifié" if event_count < 2 else "événements vérifiés")
                 + (" et une référence publique correspondante." if reference else ".")
                 + " Les preuves vidéo tierces restent des séquences temporelles exactes, sans capture locale inventée."
             )

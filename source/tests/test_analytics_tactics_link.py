@@ -15,7 +15,7 @@ def test_summarize_and_section_are_escaped_and_marked_to_verify():
     assert "&lt;zone&gt;" in html and "<zone>" not in html and "&lt;Granville&gt;" in html
     assert "zone (60 %)" in html and "contre-attaque 12 %" in html
     assert "Lille</td><td style=\"text-align:left\">non mesuré" in html     # absent ≠ zéro
-    assert "… et 3 autre(s)" in html and "Télécharger" not in html
+    assert "… et 3 autres dans" in html and "Télécharger" not in html
 
 
 def test_summarize_rejects_empty_or_unreadable():

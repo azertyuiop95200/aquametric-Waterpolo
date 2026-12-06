@@ -406,7 +406,7 @@ def test_import_box_score_sheet_is_kept_apart_and_compared(client):
                     data={"mode": "remplacer"}, follow_redirects=False)
     assert r.status_code == 303, r.text
     rep = client.get(r.headers["location"]).text
-    assert 'id="feuilleTotaux"' in rep and "Martin" in rep and "2 joueuse(s) enregistrée(s)" in rep
+    assert 'id="feuilleTotaux"' in rep and "Martin" in rep and "2 joueuses enregistrées" in rep
     assert client.get("/api/matches/3/codage").json()["events"] == []  # aucun événement daté inventé
     # Journal d'événements + feuille dans le même envoi : écarts signalés.
     log = "periode,chrono,equipe,joueur,type,issue\n1,7:00,A,5,tir,but\n"

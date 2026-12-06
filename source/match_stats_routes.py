@@ -606,7 +606,7 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
                        f'{int(summary.get("files", 0))} fichier(s), {int(summary.get("kept", 0))} événement(s) retenu(s), '
                        f'{int(summary.get("error_count", 0))} ligne(s) ou fichier(s) rejeté(s), '
                        f'{int(summary.get("duplicates", 0))} doublon(s) entre fichiers ignoré(s).'
-                       + (f' Feuille de totaux : {int(summary.get("box_players", 0))} joueuse(s) enregistrée(s).' if summary.get("box_players") else '') +
+                       + ((lambda n: f' Feuille de totaux : {n} {"joueuse enregistrée" if n < 2 else "joueuses enregistrées"}.')(int(summary.get("box_players", 0))) if summary.get("box_players") else '') +
                        f'{"<ul>" + lines + "</ul>" if lines else ""}{f"<p>… et {more} autre(s).</p>" if more > 0 else ""}'
                        f'{conflict_html}</div>')
     else:

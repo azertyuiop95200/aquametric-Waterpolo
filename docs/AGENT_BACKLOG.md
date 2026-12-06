@@ -1621,6 +1621,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `test_timeout_near_end_of_period_without_shot_flagged_p2_128`.
 ### P3 — nettoyage / optimisation
 
+- [x] **P3-24** (passage 82) Accords des messages des parcours import / multi-fichiers / YouTube : « Ajout de 1 partie »,
+  « Insertion à … : 3 instants déjà codés … décalés », agrégat « 1 partie YouTube capturée », « 1 candidat automatique à
+  vérifier », couverture des familles, lignes sans instant, joueuses de la feuille de totaux, « N actions proposées » /
+  « … et N autres » (tactique), séquences hors jeu, résultat URL, parties non mesurées du suivi. Helper
+  `services/accords.py` (0 et 1 au singulier). Assertions de tests adaptées à la phrase accordée.
 - [x] **P3-23** (passage 81) Accords restants de `report.py` / `box_score.py` : « P2 non codée » / « P2, P3 non codées »
   (déroulé du score, temps de jeu), « Score partiel : période 3 » / « périodes 3, 4 », « Périodes 2, 3, 4 sans événement
   codé » (feuille de totaux), « 1 et 2 buts sans tir », finition « +1.5 but » / « +2.3 buts ». Aussi les templates

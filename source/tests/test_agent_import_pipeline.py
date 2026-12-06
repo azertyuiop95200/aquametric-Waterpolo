@@ -350,7 +350,7 @@ def test_result_page_summarises_imported_stats_coverage():
                     data={"mode": "remplacer"}, follow_redirects=False)
     assert r.status_code == 303, r.text
     html = client.get(f"/matches/{match_id}/analysis/result").text
-    assert 'id="boxScoreSummary"' in html and "2 joueuse(s), buts 1 – 2" in html
+    assert 'id="boxScoreSummary"' in html and "2 joueuses, buts 1 – 2" in html
     assert "4 événements" in html  # la feuille de totaux ne remplace pas le codage
 
 
@@ -376,7 +376,7 @@ def test_coded_score_is_checked_against_scoreboard_reading(monkeypatch):
     assert f'href="/matches/{match_id}#t=95.0"' in html and "▶ 01:35" in html
     # P2-6 : vue unifiée, source étiquetée, ligne sans instant vidéo à la fin
     assert 'id="unifiedTimeline"' in html and "2 lignes (2 codées · 0 vérifiées · 0 candidats à vérifier)" in html
-    assert html.count('data-source="codé"') == 2 and "1 ligne(s) sans instant vidéo" in html
+    assert html.count('data-source="codé"') == 2 and "1 ligne sans instant vidéo" in html
     portable = client.get(f"/matches/{match_id}/analysis/report.html").text
     assert 'id="unifiedTimeline"' in portable and "2 lignes : 2 codées" in portable
 
@@ -495,7 +495,7 @@ def test_each_youtube_part_capture_keeps_its_own_shifted_candidates():
     state_path.write_text(json.dumps(dict(state, enrichment_status="complete")))
     page = client.get(f"/matches/{match_id}/analysis/result").text
     block = page.split('data-part="2"', 1)[1].split("</div>", 1)[0]
-    assert "1 candidat(s) automatique(s) à vérifier" in block and "10:00 lues" in block
+    assert "1 candidat automatique à vérifier" in block and "10:00 lues" in block
     assert f'href="/matches/{match_id}/video/at?t=942.0"' in block and "15:42" in block and "candidat à vérifier" in block
 
 
@@ -571,7 +571,7 @@ def test_part_captures_follow_their_video_when_youtube_list_changes():
         assert [(c["second"], c["partie"]) for c in snap["automatic"]["candidates"]] == [(30.0, 1)]
     page = client.get(f"/matches/{match_id}/analysis/result").text
     block = page.split('data-part="1"', 1)[1].split("</div>", 1)[0]
-    assert "1 candidat(s) automatique(s) à vérifier" in block
+    assert "1 candidat automatique à vérifier" in block
     # Vidéo capturée retirée : capture détachée, plus comptée (rien n'est supprimé).
     client.post(f"/matches/{match_id}/youtube/parts", data={"links": url + "\n"})
     with SessionLocal() as db:

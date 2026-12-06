@@ -226,7 +226,10 @@ def run_tracking(match_id: int) -> None:
         if split:
             row.message += " " + split
         if q.get("parties_non_mesurees"):
-            row.message += (f" {q['parties_non_mesurees']} partie(s) de la vidéo non mesurée(s) (calibration "
+            from services.accords import pl
+            n_nm = q['parties_non_mesurees']
+            row.message += (f" {n_nm} {pl(n_nm, 'partie', 'parties')} de la vidéo "
+                            f"{pl(n_nm, 'non mesurée', 'non mesurées')} (calibration "
                             "impossible) : détail dans la qualité du rapport.")
         row.updated_at = datetime.now(timezone.utc)
         db.commit()

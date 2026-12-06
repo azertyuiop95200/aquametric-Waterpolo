@@ -243,8 +243,9 @@ def run_video_actions(db, match, source: Path, *, capture_state: dict | None = N
             skipped = sum(s["status"] == OUT_OF_PLAY for s in plan)
             wanted = len(plan) - skipped
             run.status = "complete" if completed == wanted and wanted else ("partial" if completed else "failed")
-            out = (f" {skipped} séquence(s) hors des périodes de jeu détectées non envoyées au moteur vidéo "
-                   f"(non mesurées)." if skipped else "")
+            out = (f" {skipped} {'séquence' if skipped < 2 else 'séquences'} hors des périodes de jeu détectées "
+                   f"{'non envoyée' if skipped < 2 else 'non envoyées'} au moteur vidéo "
+                   f"({'non mesurée' if skipped < 2 else 'non mesurées'})." if skipped else "")
             run.message = (f"{completed}/{wanted} séquences de jeu traitées.{out} Les statistiques automatiques restent des estimations à contrôler."
                            if completed else "Aucune séquence d’actions exploitable. Consulter la cause et reprendre le traitement.")
         except VideoActionError as exc:

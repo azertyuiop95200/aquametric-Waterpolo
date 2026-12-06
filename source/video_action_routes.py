@@ -226,8 +226,10 @@ def _append_then_analyse(match_id, job_id, part_names, original_names, include_a
             return
         existing = UPLOAD_DIR / Path(match.video_path or "").name
         job.status, job.progress = "running", 2
-        job.message = (f"Ajout de {len(parts)} partie(s) à la fin de la vidéo importée." if position is None else
-                       f"Insertion de {len(parts)} partie(s) avant la partie {int(position) + 1} de la vidéo importée.")
+        from services.accords import nb
+        n_parts = nb(len(parts), "partie", "parties")
+        job.message = (f"Ajout de {n_parts} à la fin de la vidéo importée." if position is None else
+                       f"Insertion de {n_parts} avant la partie {int(position) + 1} de la vidéo importée.")
         match.status = "analysis_running"
         db.commit()
         target = UPLOAD_DIR / f"u{match.owner_id}_t{match.team_id}_m{match.id}_parts_{uuid.uuid4().hex[:8]}.mp4"
@@ -301,8 +303,10 @@ def _shift_after_insertion(db, match, manifest) -> str:
     if link and isinstance(link.offset_s, (int, float)) and float(link.offset_s) >= float(at) - 1e-6:
         link.offset_s = round(float(link.offset_s) + delta, 3)
         total += 1
-    return (f"Partie(s) insérée(s) à {float(at):.0f} s ({delta:.0f} s ajoutées) : {total} instant(s) déjà codé(s) "
-            "après la coupe décalé(s) d'autant. Analyse vidéo relancée sur le match entier.") if total else ""
+    from services.accords import pl
+    return (f"Insertion à {float(at):.0f} s ({delta:.0f} s ajoutées) : {total} "
+            f"{pl(total, 'instant déjà codé', 'instants déjà codés')} après la coupe "
+            f"{pl(total, 'décalé', 'décalés')} d'autant. Analyse vidéo relancée sur le match entier.") if total else ""
 
 
 @router.get("/matches/{match_id}/analysis/actions/status")

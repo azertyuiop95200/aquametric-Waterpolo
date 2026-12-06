@@ -52,7 +52,7 @@ def section_html(summary: dict, *, job_title: str, job_url: str, report_url: str
         "<p>Aucune observation produite (données insuffisantes).</p>"
     more = summary.get("observations_total", 0) - len(obs)
     if more > 0:
-        body += f'<p class="sub">… et {more} autre(s) dans le rapport tactique complet.</p>'
+        body += f'<p class="sub">… et {more} {"autre" if more < 2 else "autres"} dans le rapport tactique complet.</p>'
     rows = ""
     for team, res in (summary.get("equipes") or {}).items():
         systems = ", ".join(f"{escape(n)} ({_pct(p)})" for n, p in res["systemes_defensifs"]) or "non mesuré"
@@ -114,7 +114,7 @@ def actions_html(events: list[dict], *, job_url: str, teams: dict | None = None)
     more = (f'<p class="sub">{len(shown)} premières sur {len(events)} ; liste complète dans l\'export '
             f'(09_tactique/actions_detectees.csv).</p>') if len(events) > len(shown) else ""
     return (f'<section id="actionsAuto"><h2>Actions détectées automatiquement (candidates à vérifier)</h2>'
-            f'<p class="sub">{len(events)} action(s) proposée(s) par l\'analyse Tracking 3D / Gemini rattachée : '
+            f'<p class="sub">{len(events)} {"action proposée" if len(events) < 2 else "actions proposées"} par l\'analyse Tracking 3D / Gemini rattachée : '
             f'<b>candidats à vérifier</b>, jamais comptés dans les statistiques codées ci-dessus. Instant = chronologie '
             f'de la vidéo analysée (lien YouTube si connu). Équipe suivie de « nom Tracking 3D » : correspondance avec les '
             f'équipes du match non précisée (à régler dans Suivi vidéo).</p>'
