@@ -43,6 +43,17 @@ SYNONYMS = {
     'penalty_provoque': 'penalties_obtenus', 'penaltys_obtenus': 'penalties_obtenus',
     'penaltys_concedes': 'penalties_concedes', 'buts_marques': 'buts', 'tirs_tentes': 'tirs',
     'arrets_gardienne': 'arrets', 'arrets_gardien': 'arrets', 'temps_joue': 'minutes', 'minutes_jouees': 'minutes',
+    # P2-116 : en-têtes anglais longs (feuilles US / club). « Kickouts », « Ejections » seuls (commises ou provoquées
+    # selon les outils), « Blocked shots » (contres faits ou tirs contrés ?) et « Offensive fouls » restent non lus.
+    'penalties_drawn': 'penalties_obtenus', 'penalty_drawn': 'penalties_obtenus', 'penalties_earned': 'penalties_obtenus',
+    'earned_penalties': 'penalties_obtenus', 'penalties_won': 'penalties_obtenus',
+    'exclusions_drawn': 'excl_provoquees', 'exclusions_earned': 'excl_provoquees', 'earned_exclusions': 'excl_provoquees',
+    'kickouts_drawn': 'excl_provoquees', 'kick_outs_drawn': 'excl_provoquees', 'ejections_drawn': 'excl_provoquees',
+    'ejections_earned': 'excl_provoquees', 'exclusions_won': 'excl_provoquees',
+    'sprints_won': 'sprints', 'sprint_won': 'sprints', 'swim_offs_won': 'sprints', 'swimoffs_won': 'sprints',
+    'lost_balls': 'pertes', 'ball_losses': 'pertes', 'balls_lost': 'pertes', 'ball_lost': 'pertes',
+    'time_played': 'minutes', 'minutes_played': 'minutes', 'playing_time': 'minutes',
+    'saves_made': 'arrets', 'field_blocks': 'contres', 'shot_blocks': 'contres',
 }
 TOTAL_LABELS = {'total', 'totaux', 'equipe', 'team', 'totals', 'team_total'}
 MAX_ROWS = 80
