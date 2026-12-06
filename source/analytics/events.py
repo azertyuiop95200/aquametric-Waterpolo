@@ -33,6 +33,7 @@ from collections import Counter, defaultdict
 from analytics import advanced
 from analytics.pool import Pool, SHOT_ZONES
 
+SUPERIORITY_SITUATIONS = {'superiorite', 'inferiorite'}
 PERIOD_S = 480  # 4 x 8 min (seniors World Aquatics) ; jeunes 4 x 7 / 4 x 6 : durée paramétrable
 TYPES = {'possession', 'tir', 'passe', 'duel', 'relance', 'faute', 'exclusion', 'penalty_concede', 'perte',
          'interception', 'contre', 'sprint', 'temps_mort', 'entree', 'sortie'}
@@ -591,8 +592,11 @@ def compute(events, pool=None, team_names=None):
                                       and not any(e['equipe'] == T and e['joueur2'] for e in passes)]
     # Supériorité / infériorité mesurées seulement si des exclusions sont codées ou si au moins une possession / un tir
     # porte une situation autre que « jeu placé » (valeur par défaut d'une colonne vide) : sinon 0/0 serait faux (P1-41).
+    # P1-168 : seules les situations 6c5 / 5c6 comptent ; un tir « penalty » ou « contre_attaque » (situation nécessaire
+    # pour identifier le penalty / la transition) ne dit rien des exclusions : supériorité non mesurée, pas « 0/0 ».
     S['situations_codees'] = (any(e['type'] == 'exclusion' for e in events)
-                              or any(e['type'] in ('tir', 'possession') and e['situation'] != 'jeu_place' for e in events))
+                              or any(e['type'] in ('tir', 'possession') and e['situation'] in SUPERIORITY_SITUATIONS
+                                     for e in events))
     # Contre-attaques comptées sur les possessions « contre_attaque » : mesurées seulement si la situation est codée sur
     # au moins une possession ; possessions toutes en « jeu placé » (colonne vide) = non mesuré, pas 0 (P1-45).
     # Contres mesurés si des lignes « contre » sont codées ou si au moins un tir a l'issue « contre » (P1-46).

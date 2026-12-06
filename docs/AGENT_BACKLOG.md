@@ -996,6 +996,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   affirmé même quand ces tirs réussissaient MIEUX que les autres (57 % contre 52 % sur un match test) → comparaison aux
   tirs pris avant 20 s (≥ 3 tirs) : « moins réussis que les tirs pris plus tôt (X %) » ou « réussite au moins égale…,
   pas de signe de tirs forcés » ; fait seul sinon (`report.insights`). `tests/test_analytics_shot_timing.py`.
+- [x] **P1-168** (passage 68) Supériorité / infériorité affichées « 0/0 » et « Buts encaissés en infériorité 0 » quand
+  seuls des tirs « penalty » ou « contre_attaque » portaient une situation (aucune exclusion codée) : ces situations ne
+  disent rien des exclusions → `S['situations_codees']` ne compte plus que exclusions et situations 6c5 / 5c6 ; famille
+  de couverture « Partiel » dans ce cas ; message `situationsNonCodees` reformulé (`events.compute`,
+  `advanced.coverage`, `report`). `tests/test_analytics_situations_not_coded.py`.
 ### P2 — exhaustivité
 
 - [x] **P2-68** (passage 41) Feuille de totaux avec une colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots »,

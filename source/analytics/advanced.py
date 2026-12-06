@@ -266,7 +266,12 @@ def coverage(events, tracking=False, tracked_shots=0):
                                                 for e in events),
         'entree': c['entree'] > 0, 'tracking': bool(tracking), 'alternatives': bool(tracking and tracked_shots),
     }
-    partial = {'arret_or_relance': c['relance'] == 0, 'tir': loc < c['tir'], 'alternatives': False}
+    # P1-168 : contre-attaques / penalties codés sans exclusion ni situation 6c5 / 5c6 -> transitions mesurées mais
+    # supériorité non mesurée : famille « Partiel » (même critère que S['situations_codees']).
+    sup_known = c['exclusion'] > 0 or any(e['type'] in ('tir', 'possession') and e['situation'] in ('superiorite', 'inferiorite')
+                                          for e in events)
+    partial = {'arret_or_relance': c['relance'] == 0, 'tir': loc < c['tir'], 'alternatives': False,
+               'situations': not sup_known}
     rows = []
     for name, key, need in FAMILIES:
         if not have[key]:

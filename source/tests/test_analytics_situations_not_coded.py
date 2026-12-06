@@ -64,3 +64,20 @@ def test_coverage_family_follows_situations_codees():
     rows2, _ = ev.load_events(head + '1,6:50,B,3,tir,but,,,,,,\n')
     assert ev.compute(rows2)['situations_codees'] is False
     assert {r['famille']: r['statut'] for r in coverage(rows2)}['Supériorité, infériorité, transitions'] == 'Non mesuré'
+
+
+def test_penalty_or_counter_attack_situation_alone_does_not_measure_superiority_p1_168():
+    """P1-168 : tirs « penalty » / « contre_attaque » sans exclusion ni 6c5 / 5c6 codés : supériorité « – », pas 0/0."""
+    from analytics.advanced import coverage
+    from analytics import events as ev
+    body = '1,7:00,A,4,tir,but,penalty\n1,6:00,B,2,tir,but,contre_attaque\n'
+    html, _ = generate_report(HEAD + body)
+    assert 'supériorité</div><div class="v">–</div>' in html
+    assert 'supériorité</div><div class="v">0/0' not in html
+    assert _row(html, 'Buts encaissés en infériorité') == ('–', '–')
+    assert 'id="situationsNonCodees"' in html
+    rows, _ = ev.load_events(HEAD + body)
+    assert ev.compute(rows)['situations_codees'] is False
+    assert {r['famille']: r['statut'] for r in coverage(rows)}['Supériorité, infériorité, transitions'] == 'Partiel'
+    rows, _ = ev.load_events(HEAD + '1,7:00,A,4,tir,but,inferiorite\n')
+    assert ev.compute(rows)['situations_codees'] is True
