@@ -2412,3 +2412,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   individuelle) ; termes ambigus du passage 62 et « exclusion subie » toujours en attente de l'utilisateur.
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-06 ~04:40–05:05 UTC (passage 65)
+- Audit : P0/P1 restants tous bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111 toujours ouverte, fusion humaine).
+  Angle nouveau : sécurité et robustesse des fichiers téléchargés / importés plutôt que justesse des chiffres. Sondage
+  injection de formules dans les CSV, fuzz binaire (4 000 classeurs .xlsx / XML / CSV UTF-16 altérés) sur
+  `merge_csv_files`, fuzz texte (6 000 feuilles de totaux) sur `box_score.parse_files`, XSS des noms importés dans le
+  rapport (échappés : OK), noms de fichiers d'export et chemins de session de capture (OK), messages d'erreur visibles.
+- Faits : P1-163 (formules neutralisées dans les CSV joueuses / équipes / périodes, ZIP, suivi local, fusion IA),
+  P1-164 (.xlsx endommagé / chiffré / compression exotique : message au lieu d'une erreur 500 — 12 plantages trouvés
+  par le fuzz, 0 après), P3-8 (messages d'import vidéo en français), P3-9 (erreurs de capture YouTube en français).
+- Tests : 474 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p1-163` (f7123be puis 349b3a3),
+  `agent/p3-8` (903700d), `agent/p3-9` (b765402) avant chaque avance rapide de main.
+- Lacunes : `/statistiques.csv` (codage brut réimportable) non neutralisé volontairement ; .mkv / .avi refusés à
+  l'import vidéo ; après connexion, retour au tableau de bord et non à la page demandée (`next` ignoré) ; 404
+  « Match not found » encore en anglais (4 routes) et routes historiques de `main.py` en anglais.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, retour
+  vers `next` après connexion, P3-1.
