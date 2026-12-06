@@ -2626,3 +2626,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   à ≥ 4 tirs — vrai mais peu informatif (envisager un seuil de réussite ou « n faible ») ; P3-1 toujours ouvert.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-06 ~10:40–11:20 UTC (passage 71)
+- Audit : P0/P1 restants toujours bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111 toujours ouverte, fusion
+  humaine). Angle : lacune du passage 70 (« zone la plus rentable ») + relecture d'un rapport synthétique aléatoire
+  (tirs localisés, exclusions, pertes, interceptions) en cherchant les fenêtres temporelles tronquées en fin de période.
+- Faits : P1-173 (zone « la plus rentable » doit dépasser les autres zones et la moyenne de l'équipe), P2-127
+  (exclusions à moins de 20 s de la fin de période : fenêtre incomplète signalée, tableau « non (fin de période) »),
+  P3-15 (« jusqu'à 20 s » de supériorité), P2-128 (temps mort sans tir en fin de période signalé).
+- Tests : 496 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p1-173` (a4ec8cd, 3e03959, puis têtes
+  suivantes) avant chaque avance rapide de main.
+- Lacunes : la colonne « Supériorité » de l'équipe compte les exclusions adverses comme occasions même quand l'exclusion
+  tombe à < 20 s de la fin de la période (dénominateur légèrement surévalué, non corrigé : à décider) ; P3-1 ouvert.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
