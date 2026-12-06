@@ -1069,6 +1069,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   importé tel quel : compté comme une joueuse à part, ou signalé à tort comme « nom » de joueuse. Contrôle de cohérence
   dédié (`consistency.KEEPER_LABELS`) : « gardienne probable — bonnet 1 ou 13 indiscernable : remplacer par son numéro » ;
   jamais converti automatiquement. `tests/test_analytics_keeper_label_p2_129.py`.
+- [x] **P2-136** (passage 78) Timeline XML : bouton = bonnet de la joueuse (« #7 », « 7 Dupont », « Dupont (7) ») quand type et
+  équipe viennent de groupes et qu'aucun groupe joueuse n'existe : bonnet mis en colonne joueur (nom en note) au lieu
+  d'une note seule (joueuses perdues). Seulement si TOUS les boutons sont des bonnets. `test_analytics_timeline_xml_buttons.py`.
+- [x] **P2-135** (passage 78) Timeline XML sans groupe équipe ni groupe action, boutons « Lyon Shot » / « Exclusion - Nice » :
+  découpés en équipe + action quand le début ou la fin du nom est EXACTEMENT un nom d'équipe saisi pour le match (ou A/B) ;
+  équipe inconnue = ligne rejetée (avant : fichier entier refusé). `timeline_xml._split_team_button`.
+- [x] **P2-134** (passage 78) Timeline XML refusée pour la seule colonne équipe (ou type) : la consigne ajoutée parlait de
+  groupes « Period » / « Clock » déjà présents (trompeur). Consigne propre à la colonne manquante (`merge_csv_files`).
 - [x] **P2-133** (passage 77) Import : cartons (« Yellow / Red card », « Carton rouge »), rebonds (« Rebound », offensif
   ou défensif ?) et « Misconduct » rejetés avec la raison et la façon de coder (`app_bridge.UNCOUNTED_TYPES`) au lieu de
   « type inconnu ». `tests/test_analytics_import_uncounted_types_p2_133.py`.

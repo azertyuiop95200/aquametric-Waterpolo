@@ -53,10 +53,33 @@ def _seconds(value):
     return number if number >= 0 else None
 
 
-def timeline_to_csv(raw, rejects=None) -> str:
+def _split_team_button(code, aliases):
+    """P2-135 : bouton « Lyon Shot » / « Shot Lyon » / « Lyon - Shot » -> ('A', 'Shot') quand le début ou la fin du nom
+    est EXACTEMENT le nom (normalisé) d'une des deux équipes du match ; None sinon (jamais deviné)."""
+    from analytics.app_bridge import _norm_name
+    words = _norm_name(code).replace(':', ' ').replace('|', ' ').split()
+    words = [w for w in words if w not in ('-', '–', '—', '/')]
+    found = set()
+    for cut in range(1, len(words)):
+        head, tail = ' '.join(words[:cut]), ' '.join(words[cut:])
+        team = (aliases or {}).get(head) if head not in ('a', 'b') else head.upper()
+        if team in ('A', 'B'):
+            found.add((team, tail))
+        team = (aliases or {}).get(tail) if tail not in ('a', 'b') else tail.upper()
+        if team in ('A', 'B'):
+            found.add((team, head))
+    return found.pop() if len(found) == 1 else None
+
+
+# P2-136 : bouton = bonnet de la joueuse (« #7 », « 7 Dupont », « Dupont (7) »), type et équipe donnés par des groupes.
+_CAP_BUTTON = re.compile(r'^\s*(?:#|n°|nº|no\.?)?\s*\d{1,2}\b|\(\s*#?\s*\d{1,2}\s*\)\s*$|#\s*\d{1,2}\s*$', re.I)
+
+
+def timeline_to_csv(raw, rejects=None, aliases=None) -> str:
     """Export XML -> texte CSV (une ligne par instance, triées par début). ValueError si illisible ou vide.
 
-    ``rejects`` (liste) reçoit un message par action écartée pour valeurs contradictoires."""
+    ``rejects`` (liste) reçoit un message par action écartée pour valeurs contradictoires.
+    ``aliases`` (``app_bridge.team_aliases``) : noms d'équipe du match, pour lire un bouton « <équipe> <action> »."""
     data = raw if isinstance(raw, (bytes, bytearray)) else str(raw).encode('utf-8')
     if _FORBIDDEN.search(data):
         # DTD / entités : jamais résolues (fichier fabriqué pour saturer le serveur ou lire des fichiers locaux).
@@ -100,9 +123,20 @@ def timeline_to_csv(raw, rejects=None) -> str:
         code_col = 'equipe'
     else:
         code_col = None  # le bouton n'apporte rien de plus : gardé en note
+    # P2-135 : ni groupe équipe ni groupe type, boutons « <équipe> <action> » -> les deux colonnes remplies.
+    split = None
+    if code_col == 'type' and 'equipe' not in keys:
+        split = {code: _split_team_button(code, aliases) for _, _, code, _, _ in rows}
+        if not any(split.values()):
+            split = None
+    # P2-136 : type et équipe déjà donnés par des groupes, aucun groupe joueuse, boutons = bonnets -> colonne joueur.
+    codes = [r[2] for r in rows if r[2]]
+    cap_button = code_col is None and 'joueur' not in keys and bool(codes) and all(_CAP_BUTTON.search(c) for c in codes)
+    from analytics.app_bridge import split_cap_name
     note_group = next((g for g in groups if mapped.get(g) == 'note'), None)
     header = list(groups)
-    extra = [c for c in ('video_s', code_col, 'note') if c and c not in keys]
+    extra = [c for c in ('video_s', code_col, 'equipe' if split else None, 'joueur' if cap_button else None, 'note')
+             if c and c not in keys]
     header += extra
     out = io.StringIO()
     writer = csv.writer(out, lineterminator='\n')
@@ -120,7 +154,15 @@ def timeline_to_csv(raw, rejects=None) -> str:
         if 'video_s' in extra:
             line['video_s'] = '' if start is None else f'{start:.3f}'.rstrip('0').rstrip('.')
         note_parts = list(notes)
-        if code_col and code_col in extra:
+        if split is not None:
+            team, action = split.get(code) or ('', code)
+            line['type'], line['equipe'] = action, team
+        elif cap_button and code:
+            cap, name = split_cap_name(code)
+            line['joueur'] = cap
+            if name:
+                note_parts.insert(0, name)
+        elif code_col and code_col in extra:
             line[code_col] = code
         elif code:
             note_parts.insert(0, code)

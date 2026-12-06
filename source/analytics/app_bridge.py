@@ -1067,7 +1067,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
         try:
             if is_timeline_xml(raw):  # export XML d'un outil de découpage vidéo (Sportscode, Nacsport…)
                 rejects = []
-                parts = [(label, timeline_to_csv(raw, rejects))]
+                parts = [(label, timeline_to_csv(raw, rejects, aliases))]
                 errors.extend(f'{label}, {r}' for r in rejects)
             else:
                 parts = workbook_parts(label, raw)
@@ -1088,7 +1088,16 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                     errors.append(f'{label} : feuille ignorée — {exc}')
                 else:
                     hint = ''
-                    if label.lower().endswith('.xml') and 'colonnes obligatoires' in str(exc):
+                    missing = re.search(r'colonnes obligatoires absentes : ([a-z_, ]+)', str(exc))
+                    missing = set(missing.group(1).replace(' ', '').split(',')) if missing else set()
+                    if label.lower().endswith('.xml') and missing and not missing & {'periode', 'chrono'}:
+                        # P2-134 : seule l'équipe (ou le type) manque : la consigne « Period / Clock » était trompeuse.
+                        hint = (" — export XML : ajouter un groupe de libellés « Team » (équipe) dans la timeline, ou "
+                                "nommer les boutons « <équipe> <action> » avec les noms d'équipe saisis pour le match "
+                                "(« Lyon Shot »), ou un fichier par équipe nommé comme elle (Lyon.xml)"
+                                if missing == {'equipe'} else
+                                " — export XML : ajouter un groupe de libellés « Action » (type d'action) dans la timeline")
+                    elif label.lower().endswith('.xml') and 'colonnes obligatoires' in str(exc):
                         hint = (" — export XML : ajouter des groupes de libellés « Period » et « Clock » (chrono restant "
                                 "au tableau) dans la timeline, ou un fichier par période nommé Q1.xml, Q2.xml…, ou lancer "
                                 "d'abord l'analyse vidéo du match (lecture du tableau) ; la période et le chrono ne sont "
