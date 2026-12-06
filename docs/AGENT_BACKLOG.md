@@ -1407,6 +1407,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   portant une passe décisive codée, par équipe mesurée, et « N sans passeuse (passe non codée ou action individuelle :
   indiscernable) » — lacune P1-162 rendue explicite au lieu d'un « 0 » lu comme un fait (`report.assist_coverage_note`).
   `tests/test_analytics_assist_coverage.py`.
+- [x] **P2-121** (passage 68) Vidéo illisible dans le navigateur (HEVC/H.265 d'iPhone en .mov/.mp4 sur Firefox ou Chrome
+  sans décodage matériel, fichier absent) : message français sous le lecteur au lieu d'un cadre noir muet, pour toute
+  balise `<video>` du site (`static/app.js::videoPlaybackNotice`, écoute `error` en capture + vérification initiale de
+  `video.error` car app.js est `defer`). Décision : pas de réencodage HEVC→H.264 systématique sur Render (coût CPU
+  d'un match entier) ; les clips de preuve sont déjà réencodés H.264. Cache app.js invalidé (`r=20261206`).
+  `tests/test_video_playback_notice_p2_121.py` (+ `tests/js/video_playback_notice_check.js` exécuté si node présent).
 ### P3 — nettoyage / optimisation
 - [x] **P3-11** (passage 66) Messages d'erreur visibles encore en anglais : 400 des modes de capture / analyse par lien
   (`analysis_product_routes`, `analysis_match_routes`, `capture_turbo_routes(_v4/_v5/_v7)`, `url_analysis_routes`,

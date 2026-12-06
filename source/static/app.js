@@ -101,3 +101,30 @@ window.addEventListener('DOMContentLoaded',()=>{
   script.dataset.aquametricI18nV125='1';
   document.body.appendChild(script);
 });
+
+// P2-121 — vidéo illisible dans ce navigateur (codec HEVC/H.265 d'iPhone, fichier absent…) :
+// au lieu d'un lecteur noir muet, un message en français. Le défaut de lecture ne touche pas l'analyse.
+(function videoPlaybackNotice(){
+  const MSG='Cette vidéo ne peut pas être lue dans ce navigateur (fichier indisponible ou codec non pris en charge, par exemple HEVC/H.265 filmé sur iPhone). Les statistiques et l’analyse ne sont pas affectées. Essayez Safari ou un Chrome / Edge récent, ou réimportez la vidéo en .mp4 H.264.';
+  function flag(video,force){
+    if(!video||video.tagName!=='VIDEO'||video.dataset.playbackNotice||video.srcObject)return;
+    const code=video.error&&video.error.code;
+    if(!force&&code!==3&&code!==4)return;
+    video.dataset.playbackNotice='1';
+    const note=document.createElement('div');
+    note.className='notice video-playback-notice';
+    note.setAttribute('role','status');
+    note.textContent=MSG;
+    video.insertAdjacentElement('afterend',note);
+  }
+  document.addEventListener('error',e=>{
+    const t=e.target;
+    if(!t||!t.tagName)return;
+    if(t.tagName==='VIDEO')flag(t,false);
+    else if(t.tagName==='SOURCE'&&t.parentElement&&t.parentElement.tagName==='VIDEO'){
+      const sources=t.parentElement.querySelectorAll('source');
+      if(sources[sources.length-1]===t)flag(t.parentElement,true);
+    }
+  },true);
+  document.querySelectorAll('video').forEach(v=>flag(v,false));
+})();
