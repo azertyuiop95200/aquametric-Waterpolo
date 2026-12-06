@@ -161,7 +161,7 @@ def _find_catalog_meta(catalog: list[dict], name: str) -> dict:
 def _ensure_workspace_team(db: Session, user_id: int, requested_name: str, catalog: list[dict]) -> Team:
     name = _canonical_catalog_name(catalog, requested_name)
     if not name:
-        raise HTTPException(400, detail="Team is required.")
+        raise HTTPException(400, detail="Choisir l’équipe analysée.")
 
     existing = db.scalar(
         select(Team).where(

@@ -144,7 +144,7 @@ def _progressive_frame_analysis(root: Path, frame: np.ndarray, wall_second: floa
 def turbo_browser_capture_page(match_id: int, request: Request, db: Session = Depends(get_db)):
     user, match = _owned_match(match_id, request, db)
     if not match.video_url:
-        raise HTTPException(status_code=400, detail="This capture mode requires a video URL.")
+        raise HTTPException(status_code=400, detail="Ce mode de capture demande un lien vidéo (YouTube ou http/https).")
     return TEMPLATES.TemplateResponse(
         request,
         "browser_capture.html",
@@ -170,7 +170,7 @@ def turbo_create_session(
 ):
     user, match = _owned_match(match_id, request, db)
     if not match.video_url:
-        raise HTTPException(status_code=400, detail="This capture mode requires a video URL.")
+        raise HTTPException(status_code=400, detail="Ce mode de capture demande un lien vidéo (YouTube ou http/https).")
     session_id = secrets.token_hex(16)
     root = _capture_session_dir(user, match, session_id)
     root.mkdir(parents=True, exist_ok=False)
@@ -234,7 +234,7 @@ def turbo_progress_frame(
         raise HTTPException(status_code=413, detail="Progress frame is too large.")
     image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
     if image is None:
-        raise HTTPException(status_code=400, detail="Progress frame could not be decoded.")
+        raise HTTPException(status_code=400, detail="Image de progression illisible : la capture continue, réessayer si le problème persiste.")
     state = _progressive_frame_analysis(root, image, max(0.0, float(wall_second or 0.0)))
     return JSONResponse({"ok": True, "progress": state})
 

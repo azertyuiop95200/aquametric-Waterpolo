@@ -65,7 +65,7 @@ def _owned_match(match_id: int, request: Request, db: Session):
 def _url_team(db: Session, user: User, team_name: str, competition: str) -> Team:
     name = (team_name or "").strip()[:160]
     if not name:
-        raise HTTPException(status_code=400, detail="Team is required.")
+        raise HTTPException(status_code=400, detail="Choisir l’équipe analysée.")
     team = db.scalar(select(Team).where(Team.owner_id == user.id, func.lower(Team.name) == name.lower()))
     if team:
         return team
@@ -156,7 +156,7 @@ def _source_start_second(url: str | None) -> float:
 def _safe_session_id(value: str) -> str:
     token = (value or "").strip().lower()
     if not re.fullmatch(r"[0-9a-f]{32}", token):
-        raise HTTPException(status_code=400, detail="Invalid capture session.")
+        raise HTTPException(status_code=400, detail="Session de capture invalide : relancer la capture depuis la page du match.")
     return token
 
 
@@ -197,10 +197,10 @@ def create_real_url_analysis(
     user = _user(request, db)
     video_url = (video_url or "").strip()
     if not video_url or not is_http_url(video_url):
-        raise HTTPException(status_code=400, detail="A valid http/https video URL is required.")
+        raise HTTPException(status_code=400, detail="Indiquer un lien vidéo valide (http ou https).")
     opponent = (opponent or "").strip()[:160]
     if not opponent:
-        raise HTTPException(status_code=400, detail="Opponent is required.")
+        raise HTTPException(status_code=400, detail="Indiquer l’adversaire.")
     team = _url_team(db, user, team_name, competition)
     match = Match(
         owner_id=user.id,
@@ -250,7 +250,7 @@ def start_real_analysis(
 def start_real_url_analysis(match_id: int, request: Request, db: Session = Depends(get_db)):
     _, match = _owned_match(match_id, request, db)
     if not match.video_url:
-        raise HTTPException(status_code=400, detail="This analysis mode requires a video URL.")
+        raise HTTPException(status_code=400, detail="Ce mode d’analyse demande un lien vidéo (YouTube ou http/https).")
     match.status = "url_capture_required"
     db.commit()
     return RedirectResponse(f"/matches/{match_id}/analysis/browser-capture", status_code=303)
@@ -260,7 +260,7 @@ def start_real_url_analysis(match_id: int, request: Request, db: Session = Depen
 def browser_capture_page(match_id: int, request: Request, db: Session = Depends(get_db)):
     user, match = _owned_match(match_id, request, db)
     if not match.video_url:
-        raise HTTPException(status_code=400, detail="This capture mode requires a video URL.")
+        raise HTTPException(status_code=400, detail="Ce mode de capture demande un lien vidéo (YouTube ou http/https).")
     return TEMPLATES.TemplateResponse(
         request,
         "browser_capture.html",
@@ -279,7 +279,7 @@ def browser_capture_page(match_id: int, request: Request, db: Session = Depends(
 def create_browser_capture_session(match_id: int, request: Request, db: Session = Depends(get_db)):
     user, match = _owned_match(match_id, request, db)
     if not match.video_url:
-        raise HTTPException(status_code=400, detail="This capture mode requires a video URL.")
+        raise HTTPException(status_code=400, detail="Ce mode de capture demande un lien vidéo (YouTube ou http/https).")
     session_id = secrets.token_hex(16)
     root = _capture_session_dir(user, match, session_id)
     root.mkdir(parents=True, exist_ok=False)

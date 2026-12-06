@@ -43,7 +43,7 @@ log = logging.getLogger("aquametric.browser_capture")
 def turbo_browser_capture_page(match_id: int, request: Request, db: Session = Depends(get_db)):
     user, match = _owned_match(match_id, request, db)
     if not match.video_url:
-        raise HTTPException(status_code=400, detail="This capture mode requires a video URL.")
+        raise HTTPException(status_code=400, detail="Ce mode de capture demande un lien vidéo (YouTube ou http/https).")
     scope_start = request.query_params.get("scope_start")
     try:
         scope_start_value = max(0.0, float(scope_start)) if scope_start not in (None, "") else _source_start_second(match.video_url)

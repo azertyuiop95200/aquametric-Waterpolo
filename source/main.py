@@ -323,7 +323,7 @@ def create_club(
     division = clean_text(division, 120)
     category = category if category in {"Women", "Men", "Mixed/Other"} else "Mixed/Other"
     if not name or not country:
-        raise HTTPException(400, detail="Club name and country are required.")
+        raise HTTPException(400, detail="Indiquer le nom du club et le pays.")
     existing = db.scalar(
         select(Club).where(
             Club.name == name,
@@ -344,10 +344,10 @@ def create_team(request: Request, name: str = Form(...), club_id: int = Form(...
     user = require_user(request, db)
     club = db.get(Club, club_id)
     if not club or (club.owner_id is not None and club.owner_id != user.id):
-        raise HTTPException(400, detail="Selected club does not exist or is not available.")
+        raise HTTPException(400, detail="Le club choisi n’existe pas ou n’est pas accessible.")
     name = clean_text(name)
     if not name:
-        raise HTTPException(400, detail="Team name is required.")
+        raise HTTPException(400, detail="Indiquer le nom de l’équipe.")
     category = category if category in {"Women", "Men", "Mixed/Other"} else "Mixed/Other"
     db.add(Team(name=name, club_id=club_id, owner_id=user.id, category=category))
     db.commit()
@@ -371,14 +371,14 @@ def add_player(team_id: int, request: Request, name: str = Form(...), cap_number
         raise HTTPException(404)
     name = clean_text(name)
     if not name:
-        raise HTTPException(400, detail="Player name is required.")
+        raise HTTPException(400, detail="Indiquer le nom de la joueuse.")
     cap = None
     if cap_number.strip():
         if not cap_number.strip().isdigit():
-            raise HTTPException(400, detail="Cap number must be numeric.")
+            raise HTTPException(400, detail="Le numéro de bonnet doit être un nombre.")
         cap = int(cap_number)
         if cap < 0 or cap > 99:
-            raise HTTPException(400, detail="Cap number must be between 0 and 99.")
+            raise HTTPException(400, detail="Le numéro de bonnet doit être compris entre 0 et 99.")
     db.add(Player(team_id=team.id, name=name, cap_number=cap))
     db.commit()
     return RedirectResponse(f"/teams/{team_id}", status_code=303)
@@ -514,7 +514,7 @@ def run_vision_scan(match_id: int, request: Request, db: Session = Depends(get_d
         return RedirectResponse(f"/matches/{match_id}/vision", status_code=303)
     source_path = UPLOAD_DIR / Path(match.video_path).name
     if not source_path.exists():
-        raise HTTPException(404, detail="Uploaded video file is missing.")
+        raise HTTPException(404, detail="Fichier vidéo importé absent : importer à nouveau la vidéo.")
     try:
         result = scan_local_video(source_path, EVIDENCE_DIR)
     except VisionBaselineError as exc:
@@ -565,10 +565,10 @@ def vision_review_pack(match_id: int, request: Request, db: Session = Depends(ge
     if not match or match.owner_id != user.id:
         raise HTTPException(404)
     if match.video_source != "upload" or not match.video_path:
-        raise HTTPException(400, detail="Review media can only be generated from an owned/uploaded video.")
+        raise HTTPException(400, detail="Les images et extraits ne peuvent être produits que depuis une vidéo importée (fichier).")
     analysis = db.scalar(select(VisionAnalysis).where(VisionAnalysis.match_id == match.id).order_by(VisionAnalysis.id.desc()))
     if not analysis:
-        raise HTTPException(400, detail="Run the visual baseline first.")
+        raise HTTPException(400, detail="Lancer d’abord l’analyse visuelle de base.")
     try: moments = json.loads(analysis.interesting_moments_json or "[]")
     except Exception: moments = []
     source_path = UPLOAD_DIR / Path(match.video_path).name
@@ -610,18 +610,18 @@ def create_evidence(
     if not match or match.owner_id != user.id:
         raise HTTPException(404)
     if artifact_type not in {"screenshot", "clip", "bookmark"}:
-        raise HTTPException(400, detail="Unsupported evidence type.")
+        raise HTTPException(400, detail="Type de preuve non pris en charge.")
     if analysis_type not in {"action", "tactic", "technique", "referee", "transition"}:
-        raise HTTPException(400, detail="Unsupported analysis category.")
+        raise HTTPException(400, detail="Catégorie d’analyse non prise en charge.")
     if second < 0 or second > 12 * 60 * 60:
-        raise HTTPException(400, detail="Evidence time is outside the supported range.")
+        raise HTTPException(400, detail="Instant de la preuve hors de la durée acceptée.")
     linked_event = None
     if event_id:
         if not event_id.isdigit():
-            raise HTTPException(400, detail="Invalid linked event.")
+            raise HTTPException(400, detail="Action liée invalide.")
         linked_event = db.get(Event, int(event_id))
         if not linked_event or linked_event.match_id != match.id:
-            raise HTTPException(400, detail="Linked event does not belong to this match.")
+            raise HTTPException(400, detail="L’action liée n’appartient pas à ce match.")
 
     artifact = MediaArtifact(
         match_id=match.id,
@@ -640,7 +640,7 @@ def create_evidence(
     if match.video_source == "upload" and match.video_path:
         video_path = UPLOAD_DIR / Path(match.video_path).name
         if not video_path.exists():
-            raise HTTPException(404, detail="Source video file is missing.")
+            raise HTTPException(404, detail="Fichier vidéo source absent : importer à nouveau la vidéo.")
         try:
             if artifact_type == "screenshot":
                 generated = create_screenshot(video_path, EVIDENCE_DIR, second)
@@ -665,7 +665,7 @@ def create_evidence(
         artifact.external_url = moment_url(match, second)
         artifact.is_downloadable = False
     else:
-        raise HTTPException(400, detail="This match has no video source.")
+        raise HTTPException(400, detail="Ce match n’a pas de vidéo.")
 
     db.add(artifact)
     db.commit()
@@ -684,7 +684,7 @@ def auto_create_evidence(match_id: int, request: Request, db: Session = Depends(
     if not match or match.owner_id != user.id:
         raise HTTPException(404)
     if not (match.video_path or match.video_url):
-        raise HTTPException(400, detail="This match has no video source.")
+        raise HTTPException(400, detail="Ce match n’a pas de vidéo.")
 
     interesting = {
         "goal": ("action", "Goal sequence"),
@@ -754,7 +754,7 @@ def download_evidence(match_id: int, artifact_id: int, request: Request, db: Ses
     if not match or match.owner_id != user.id or not artifact or artifact.match_id != match.id:
         raise HTTPException(404)
     if not artifact.is_downloadable or not artifact.file_path:
-        raise HTTPException(403, detail="Downloading is disabled for this study media.")
+        raise HTTPException(403, detail="Le téléchargement est désactivé pour ce média d’étude.")
     path = EVIDENCE_DIR / Path(artifact.file_path).name
     if not path.exists():
         raise HTTPException(404)
@@ -778,17 +778,17 @@ def add_event(
     if not match or match.owner_id != user.id:
         raise HTTPException(404)
     if event_type not in EVENT_TYPES:
-        raise HTTPException(400, detail="Unsupported event type.")
+        raise HTTPException(400, detail="Type d’action non pris en charge.")
     if second < 0 or second > 12 * 60 * 60:
-        raise HTTPException(400, detail="Event time is outside the supported range.")
+        raise HTTPException(400, detail="Instant de l’action hors de la durée acceptée.")
 
     pid = None
     if player_id:
         if not player_id.isdigit():
-            raise HTTPException(400, detail="Invalid player.")
+            raise HTTPException(400, detail="Joueuse invalide.")
         player = db.get(Player, int(player_id))
         if not player or player.team_id != match.team_id:
-            raise HTTPException(400, detail="Player does not belong to this match team.")
+            raise HTTPException(400, detail="Cette joueuse n’appartient pas à l’équipe du match.")
         pid = player.id
 
     if perspective not in PERSPECTIVES:
@@ -844,13 +844,13 @@ def run_autonomous_analysis(match_id: int, request: Request, db: Session = Depen
     if not match or match.owner_id != user.id:
         raise HTTPException(404)
     if match.video_source != "upload" or not match.video_path:
-        raise HTTPException(400, detail="Autonomous frame analysis currently requires an owned/uploaded local video.")
+        raise HTTPException(400, detail="L’analyse image par image demande une vidéo importée (fichier), pas un simple lien.")
     vision = db.scalar(select(VisionAnalysis).where(VisionAnalysis.match_id == match.id).order_by(VisionAnalysis.id.desc()))
     if not vision:
-        raise HTTPException(400, detail="Run Vision Lab baseline scan first.")
+        raise HTTPException(400, detail="Lancer d’abord l’analyse visuelle de base.")
     source_path = UPLOAD_DIR / Path(match.video_path).name
     if not source_path.exists():
-        raise HTTPException(404, detail="Uploaded video file is missing.")
+        raise HTTPException(404, detail="Fichier vidéo importé absent : importer à nouveau la vidéo.")
     try:
         rois = json.loads(vision.scoreboard_candidates_json or "[]")
         moments = json.loads(vision.interesting_moments_json or "[]")
@@ -984,7 +984,7 @@ def scouting_page(request: Request, kind: str = "club", db: Session = Depends(ge
 def scouting_request(request: Request, request_type: str = Form(...), query: str = Form(...), source_hint: str = Form(""), db: Session = Depends(get_db)):
     user=require_user(request, db)
     query=query.strip()
-    if not query: raise HTTPException(400, detail="A player/team name is required")
+    if not query: raise HTTPException(400, detail="Indiquer un nom de joueuse ou d’équipe.")
     db.add(RosterUpdateRequest(requested_by_user_id=user.id, request_type=request_type[:40], query=query[:220], source_hint=source_hint[:2000], status="queued"))
     db.commit()
     return RedirectResponse('/scouting?requested=1', status_code=303)
@@ -1028,7 +1028,7 @@ def player_intelligence_page(request: Request, q: str = "", db: Session = Depend
 def player_intelligence_detail(profile_id: int, request: Request, db: Session = Depends(get_db)):
     user=require_user(request,db)
     profile=db.get(PlayerIntelligenceProfile,profile_id)
-    if not profile: raise HTTPException(404,detail="Player intelligence profile not found")
+    if not profile: raise HTTPException(404,detail="Profil de joueuse introuvable.")
     sources=db.scalars(select(PlayerSourceRecord).where(PlayerSourceRecord.profile_id==profile.id).order_by(PlayerSourceRecord.observed_at.desc())).all()
     metrics=db.scalars(select(PlayerMatchMetric).where(PlayerMatchMetric.profile_id==profile.id).order_by(PlayerMatchMetric.library_match_id.desc().nullslast(),PlayerMatchMetric.metric)).all()
     match_ids=sorted({m.library_match_id for m in metrics if m.library_match_id}, reverse=True)
@@ -1048,7 +1048,7 @@ def player_intelligence_detail(profile_id: int, request: Request, db: Session = 
 def player_intelligence_request(request: Request, query: str = Form(...), source_hint: str = Form(""), db: Session = Depends(get_db)):
     user=require_user(request,db)
     query=clean_text(query,220)
-    if not query: raise HTTPException(400,detail="A player or team name is required")
+    if not query: raise HTTPException(400,detail="Indiquer un nom de joueuse ou d’équipe.")
     db.add(RosterUpdateRequest(requested_by_user_id=user.id,request_type="player_intelligence",query=query,source_hint=source_hint[:2000],status="queued"))
     db.commit()
     return RedirectResponse('/player-intelligence?requested=1',status_code=303)

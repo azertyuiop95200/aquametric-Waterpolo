@@ -42,14 +42,14 @@ def _match(match_id: int, user: User, db: Session) -> Match:
     if not match or match.owner_id != user.id:
         raise HTTPException(404)
     if not match.video_url:
-        raise HTTPException(400, detail="This analysis mode requires a video URL.")
+        raise HTTPException(400, detail="Ce mode d’analyse demande un lien vidéo (YouTube ou http/https).")
     return match
 
 
 def _analysis_team(db: Session, user: User, team_name: str, competition: str = "") -> Team:
     name = (team_name or "").strip()[:160]
     if not name:
-        raise HTTPException(400, detail="Team is required.")
+        raise HTTPException(400, detail="Choisir l’équipe analysée.")
     team = db.scalar(select(Team).where(Team.owner_id == user.id, func.lower(Team.name) == name.lower()))
     if team:
         return team
@@ -105,11 +105,11 @@ def create_url_analysis(
     user = _user(request, db)
     video_url = (video_url or "").strip()
     if not video_url or not is_http_url(video_url):
-        raise HTTPException(400, detail="A valid http/https video URL is required.")
+        raise HTTPException(400, detail="Indiquer un lien vidéo valide (http ou https).")
     team = _analysis_team(db, user, team_name, competition)
     opponent = (opponent or "").strip()[:160]
     if not opponent:
-        raise HTTPException(400, detail="Opponent is required.")
+        raise HTTPException(400, detail="Indiquer l’adversaire.")
     match = Match(
         owner_id=user.id, team_id=team.id, opponent=opponent,
         competition=(competition or "")[:160], match_date=(match_date or "")[:32],

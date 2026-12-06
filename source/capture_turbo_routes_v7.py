@@ -131,7 +131,7 @@ def turbo_progress_frame(
         raise HTTPException(status_code=413, detail="Progress frame is too large.")
     image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
     if image is None:
-        raise HTTPException(status_code=400, detail="Progress frame could not be decoded.")
+        raise HTTPException(status_code=400, detail="Image de progression illisible : la capture continue, réessayer si le problème persiste.")
 
     # Let V6/V5 perform the real progressive Vision/OCR work, using a fresh
     # in-memory UploadFile because the original request stream was consumed here.

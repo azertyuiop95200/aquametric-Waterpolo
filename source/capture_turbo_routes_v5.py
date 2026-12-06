@@ -149,7 +149,7 @@ def _observe_match_banners(root, image: np.ndarray, wall_second: float, match) -
 def turbo_browser_capture_page(match_id: int, request: Request, db: Session = Depends(get_db)):
     user, match = _owned_match(match_id, request, db)
     if not match.video_url:
-        raise HTTPException(status_code=400, detail="This capture mode requires a video URL.")
+        raise HTTPException(status_code=400, detail="Ce mode de capture demande un lien vidéo (YouTube ou http/https).")
     mode = (request.query_params.get("scope_mode") or "auto").lower()
     try:
         scope_start = max(0.0, float(request.query_params.get("scope_start") or _source_start_second(match.video_url)))
@@ -314,7 +314,7 @@ def turbo_progress_frame(
         raise HTTPException(status_code=413, detail="Progress frame is too large.")
     image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
     if image is None:
-        raise HTTPException(status_code=400, detail="Progress frame could not be decoded.")
+        raise HTTPException(status_code=400, detail="Image de progression illisible : la capture continue, réessayer si le problème persiste.")
     wall = max(0.0, float(wall_second or 0.0))
     state = _progressive_frame_analysis(root, image, wall)
     state = _observe_match_banners(root, image, wall, match) or state

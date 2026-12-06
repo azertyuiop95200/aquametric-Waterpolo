@@ -252,7 +252,7 @@ def premium_create_match(
     team = _resolve_team(db, user, team_id, team_name, category)
     opponent = _clean(opponent)
     if not opponent:
-        raise HTTPException(status_code=400, detail="Opponent is required.")
+        raise HTTPException(status_code=400, detail="Indiquer l’adversaire.")
     video_url = (video_url or "").strip()
     if video_url and not is_http_url(video_url):
         raise HTTPException(status_code=400, detail="Only http/https video links are supported.")
