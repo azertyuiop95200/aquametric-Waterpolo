@@ -441,10 +441,15 @@ def checks(events, pool=None, names=None, shootout=None):
         for e in events:
             if e['type'] != 'tir' or e['equipe'] != team or e['situation'] == 'penalty':
                 continue
+            # P1-178 : possession adverse codée au MÊME instant que le tir = possession qui suit le tir (rebond, relance,
+            # remise en jeu), comme dans advanced.shot_timing — ne prouve pas que la possession de la tireuse manque.
             last = None
             for p in poss:
-                if p['periode'] == e['periode'] and p['t'] <= e['t']:
-                    last = p
+                if p['periode'] != e['periode']:
+                    continue
+                if p['t'] < e['t'] or (p['t'] == e['t'] and p['equipe'] == team):
+                    if last is None or p['t'] > last['t'] or (p['t'] == last['t'] and p['equipe'] == team):
+                        last = p
             if last is not None and last['equipe'] != team:
                 orphan.append(e)
         if orphan:
@@ -483,8 +488,11 @@ def checks(events, pool=None, names=None, shootout=None):
                 continue
             last = None
             for p in poss:
+                # P1-178 : à égalité d'instant, la possession de l'équipe du temps mort prime (ballon gagné puis
+                # temps mort dans la même seconde), quel que soit l'ordre des lignes.
                 if p['periode'] == e['periode'] and p['t'] <= e['t']:
-                    last = p
+                    if last is None or p['t'] > last['t'] or p['equipe'] == e['equipe']:
+                        last = p
             # Après un but, les deux équipes peuvent demander un temps mort : pas d'alerte.
             goal_since = last is not None and (last['issue'] == 'but' or any(
                 g['type'] == 'tir' and g['issue'] == 'but' and g['periode'] == e['periode'] and last['t'] <= g['t'] <= e['t']

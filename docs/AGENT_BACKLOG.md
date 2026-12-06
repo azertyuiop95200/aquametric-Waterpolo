@@ -1043,6 +1043,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-177** (passage 73) Contrôle 4c « tir(s) de penalty pour 0 faute(s) de penalty » disait « penalties obtenus
   sous-comptés » alors que, depuis P1-72, le comparatif et la défense affichent le max (fautes, tirs) : message corrigé
   (seules les fautes personnelles adverses sont sous-comptées). `test_penalty_check_does_not_claim_team_penalties_are_undercounted_p1_177`.
+- [x] **P1-178** (passage 73) Contrôle 4j « tir alors que la dernière possession codée est adverse » : une possession
+  adverse codée au MÊME instant que le tir (relance après arrêt, rebond — cas très courant) était prise pour la dernière
+  possession → 29 faux signalements sur un match synthétique complet. Égalité d'instant traitée comme
+  `advanced.shot_timing` (possession de la tireuse prioritaire, possession adverse simultanée = celle qui suit) ; même
+  règle pour le contrôle 4j-bis des temps morts. `test_opponent_possession_starting_at_shot_instant_is_not_an_orphan_shot_p1_178`,
+  `test_timeout_same_instant_as_own_possession_not_flagged_p1_178`.
 ### P2 — exhaustivité
 
 - [x] **P2-68** (passage 41) Feuille de totaux avec une colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots »,

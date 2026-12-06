@@ -350,3 +350,21 @@ def test_penalty_check_does_not_claim_team_penalties_are_undercounted_p1_177():
     html, _ = generate_report(HEAD + '1,6:58,A,3,tir,but,penalty,,,,,\n', team_names=('Nice', 'Lille'))
     import html as _h
     assert "comptés d'après les tirs" in _h.unescape(html)
+
+
+def test_opponent_possession_starting_at_shot_instant_is_not_an_orphan_shot_p1_178():
+    """P1-178 : tir raté de A à 7:18 et possession de B codée à 7:18 (relance) : la possession de A (7:37) précède le
+    tir, aucun « tir alors que la dernière possession est celle de l'adversaire »."""
+    rows = _rows('1,7:37,A,,possession,tir_rate,jeu_place,,,,,\n1,7:18,A,9,tir,arret,jeu_place,,,,,\n'
+                 '1,7:18,B,,possession,perte,jeu_place,,,,,\n1,6:50,B,4,perte,,,,,,,\n')
+    assert not [m for m in checks(rows) if 'dernière possession codée est celle' in m]
+    # Vrai orphelin toujours signalé : possession adverse commencée AVANT le tir.
+    bad = _rows('1,7:37,A,,possession,tir_rate,jeu_place,,,,,\n1,7:25,B,,possession,perte,jeu_place,,,,,\n'
+                '1,7:18,A,9,tir,arret,jeu_place,,,,,\n')
+    assert [m for m in checks(bad) if 'dernière possession codée est celle' in m]
+
+
+def test_timeout_same_instant_as_own_possession_not_flagged_p1_178():
+    rows = _rows('1,7:37,A,,possession,perte,jeu_place,,,,,\n1,7:10,B,,possession,tir_rate,jeu_place,,,,,\n'
+                 '1,7:10,A,,possession,perte,jeu_place,,,,,\n1,7:10,B,,temps_mort,,,,,,,\n')
+    assert not [m for m in checks(rows) if 'temps mort(s) codé(s) pour' in m]
