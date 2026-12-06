@@ -399,6 +399,13 @@ def compute(events, pool=None, team_names=None):
         mu_opps = advanced.per_period_occasions(mu_poss, excl_against_opp,
                                                 [e for e in ts if e['issue'] == 'but' and e['situation'] == 'superiorite'],
                                                 [e for e in poss if e['issue'] == 'but' and e['situation'] == 'superiorite'])
+        # Lacune passage 71 : occasions de supériorité comptées depuis une exclusion adverse tombée à moins de 20 s de la
+        # fin de la période (supériorité tronquée par la fin de période). Elles restent au dénominateur (convention des
+        # feuilles officielles : toute exclusion = une occasion) mais sont dénombrées pour être signalées. Seulement dans
+        # les périodes où les occasions viennent des exclusions (pas de possession 6c5 codée dans la période).
+        mu_coded_periods = {e['periode'] for e in mu_poss}
+        mu_late = sum(1 for x in excl_against_opp
+                      if x['periode'] not in mu_coded_periods and period_end(x) - x['t'] < EXCLUSION_WINDOW_S)
         md_poss = [e for e in allposs if e['equipe'] == O and e['situation'] == 'superiorite']
         md_conc = advanced.per_period_max([e for e in shots if e['equipe'] == O and e['issue'] == 'but' and e['situation'] == 'superiorite'],
                                  [e for e in md_poss if e['issue'] == 'but'], cap=opp_goals_by_period)
@@ -464,7 +471,7 @@ def compute(events, pool=None, team_names=None):
             sprints=cnt['sprint'], temps_morts=cnt['temps_mort'],
             exclusions_commises=len(excl_committed), exclusions_obtenues=len(excl_against_opp),
             penalties_concedes=pen_conceded, penalties_obtenus=pen_won,
-            sup_occasions=mu_opps, sup_buts=mu_goals, sup_pct=pct(mu_goals, mu_opps),
+            sup_occasions=mu_opps, sup_occasions_fin_periode=min(mu_late, mu_opps), sup_buts=mu_goals, sup_pct=pct(mu_goals, mu_opps),
             inf_occasions=md_opps, inf_buts_encaisses=md_conc, inf_pct_defendu=pct(md_opps - md_conc, md_opps),
             contre_attaques=ca_n, contre_attaques_buts=ca_goals,
             arrets=saves, pct_arrets=pct(saves, len(opp_on_target)),

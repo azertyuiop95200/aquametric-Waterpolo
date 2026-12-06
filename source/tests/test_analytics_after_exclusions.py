@@ -78,3 +78,23 @@ def test_fouls_table_flags_end_of_period_window_p2_127():
     html, _ = generate_report(HEAD + '1,0:10,B,3,exclusion,,\n1,5:00,B,4,exclusion,,\n2,6:00,A,4,tir,but,\n')
     assert '<td>non (fin de période)</td>' in html and '<td>non</td>' in html
     assert "durée maximale d'une exclusion" in html
+
+
+def test_superiority_occasions_at_end_of_period_counted_and_flagged():
+    """Lacune passage 71 : une exclusion adverse à < 20 s de la fin reste une occasion de supériorité (convention des
+    feuilles officielles) mais est dénombrée et signalée sous les tuiles de supériorité."""
+    from analytics.events import compute
+    S = compute(_ev('1,0:10,B,3,exclusion,,\n1,5:00,B,4,exclusion,,\n1,4:50,A,4,tir,but,superiorite\n'))
+    A = S['equipes']['A'] if 'equipes' in S else S['A']
+    assert A['sup_occasions'] == 2 and A['sup_occasions_fin_periode'] == 1
+    html, _ = generate_report(HEAD + '1,0:10,B,3,exclusion,,\n1,5:00,B,4,exclusion,,\n1,4:50,A,4,tir,but,superiorite\n')
+    assert 'class="sub supFinPeriode"' in html and 'dont 1 occasion(s) de supériorité' in html
+
+
+def test_superiority_end_of_period_not_flagged_when_period_uses_coded_possessions():
+    from analytics.events import compute
+    S = compute(_ev('1,0:10,B,3,exclusion,,\n1,0:09,A,4,possession,tir_rate,superiorite\n'))
+    A = S['equipes']['A'] if 'equipes' in S else S['A']
+    assert A['sup_occasions_fin_periode'] == 0
+    html, _ = generate_report(HEAD + '1,6:00,B,3,exclusion,,\n2,6:00,A,4,tir,but,\n')
+    assert 'supFinPeriode' not in html

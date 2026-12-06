@@ -697,7 +697,12 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     f'<div class="tile"><div class="k">{E(X["nom"])} — supériorité</div><div class="v">{snc(str(X["sup_buts"]) + "/" + str(X["sup_occasions"]) + " · " + p0(X["sup_pct"]))}</div></div>'
                     f'<div class="tile"><div class="k">{E(X["nom"])} — infériorité défendue</div><div class="v">{snc(str(X["inf_occasions"] - X["inf_buts_encaisses"]) + "/" + str(X["inf_occasions"]) + " · " + p0(X["inf_pct_defendu"]))}</div></div>'
                     f'<div class="tile"><div class="k">{E(X["nom"])} — penalties obtenus</div><div class="v">{nc(X["penalties_obtenus"], "penalty_concede")}</div></div>'
-                    for X in (A, B)) + '</div><div class="grid2">'
+                    for X in (A, B)) + '</div>'
+                + ''.join(f'<p class="sub supFinPeriode">{E(X["nom"])} : dont {X["sup_occasions_fin_periode"]} occasion(s) de '
+                          'supériorité sur exclusion à moins de 20 s de la fin d\'une période (surnombre écourté par la fin de '
+                          'période, compté comme occasion selon la convention des feuilles officielles).</p>'
+                          for X in (A, B) if X.get('sup_occasions_fin_periode'))
+                + '<div class="grid2">'
                 + ''.join(f'<div><h3>{E(X["nom"])}</h3>{sit_table(X)}</div>' for X in (A, B)) + '</div>'
                 + after_timeouts_html(S) + after_exclusions_html(S) + '</section>')
 

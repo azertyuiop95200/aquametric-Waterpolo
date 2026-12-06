@@ -1026,6 +1026,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   n'était que la meilleure de deux zones faibles. Elle doit maintenant dépasser strictement les autres zones à ≥ 4 tirs
   (égalité = rien) et la réussite moyenne des tirs localisés de l'équipe (`report.insights`).
   `test_most_profitable_zone_must_beat_other_zones_and_team_average_p1_173`.
+- [x] **P1-174** (passage 72) Supériorité % : une exclusion adverse à moins de 20 s de la fin d'une période compte comme
+  occasion (dénominateur) alors que le surnombre est écourté. Décision : la garder au dénominateur (convention des feuilles
+  officielles : toute exclusion = une occasion, comparabilité avec les feuilles FFN/LEN), mais la dénombrer
+  (`sup_occasions_fin_periode`, seulement dans les périodes sans possession 6c5 codée) et la signaler sous les tuiles de
+  supériorité (`p.supFinPeriode`). `test_superiority_occasions_at_end_of_period_counted_and_flagged`,
+  `test_superiority_end_of_period_not_flagged_when_period_uses_coded_possessions`.
 ### P2 — exhaustivité
 
 - [x] **P2-68** (passage 41) Feuille de totaux avec une colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots »,
