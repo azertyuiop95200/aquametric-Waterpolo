@@ -394,6 +394,18 @@ OFFENSIVE_FOUL_TYPES = {'offensive_foul', 'offensive_fouls', 'turnover_foul', 't
 # hors du jeu, sans infériorité).
 EWS_TYPES = {'exclusion_with_substitution', 'ews', 'exclusion_avec_remplacement', 'exclusion_avec_substitution',
              'exclusion_definitive_avec_remplacement'}
+# P2-133 : mots connus SANS statistique correspondante : rejetés avec la raison au lieu de « type inconnu ».
+UNCOUNTED_TYPES = {
+    **{k: ("carton (avertissement ou expulsion d'un officiel / entraîneur) : non compté dans les statistiques de jeu — "
+           "si une joueuse a été exclue, coder l'exclusion") for k in (
+        'yellow_card', 'red_card', 'card', 'cards', 'carton', 'carton_jaune', 'carton_rouge', 'cartons')},
+    **{k: ("rebond : pas de statistique « rebond » (offensif ou défensif ?) — coder la possession qui suit, ou une "
+           "interception si le ballon change d'équipe") for k in (
+        'rebound', 'rebounds', 'rebond', 'rebonds', 'offensive_rebound', 'defensive_rebound', 'rebond_offensif',
+        'rebond_defensif')},
+    **{k: ("inconduite : coder « exclusion with substitution » (EWS) si elle a eu lieu pendant le jeu (infériorité), "
+           "sinon elle n'entre pas dans les statistiques de jeu") for k in ('misconduct', 'inconduite')},
+}
 OFFENSIVE_EXCLUSION_TYPES = {'offensive_exclusion', 'offensive_ejection', 'offensive_kick_out', 'exclusion_offensive',
                              'exclusion_en_attaque', 'exclusion_d_attaque', "exclusion_d'attaque"}
 # P2-94 : ARRÊT codé comme type (« Save », « Arrêt », « Parade ») sur la ligne de la GARDIENNE = tir ARRÊTÉ de l'AUTRE
@@ -915,6 +927,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                 clean['_erreur'] = (f"{what} codé avec une situation de supériorité / infériorité : impossible de savoir si "
                                     f"elle est vue de la gardienne ou de la tireuse — coder {shot} de l'équipe "
                                     f"tireuse (type tir, issue {keeper_issue}, gardienne) avec sa situation")
+        if clean['type'] in UNCOUNTED_TYPES:
+            clean['_erreur'] = UNCOUNTED_TYPES[clean['type']]
         if clean['type'] in EWS_TYPES and not clean['issue']:
             clean['type'] = 'exclusion'
             clean['note'] = ('exclusion avec remplacement' + (' — ' + clean['note'] if clean['note'] else ''))[:200]

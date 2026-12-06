@@ -31,7 +31,7 @@ def test_exclusion_with_substitution_is_an_exclusion_of_the_row_team_with_a_note
 
 def test_misconduct_alone_is_not_translated():
     parsed, errors = _merge("1,7:00,A,4,Misconduct,,\n")
-    assert parsed == [] and 'type inconnu' in errors[0]
+    assert parsed == [] and 'inconduite' in errors[0]  # refusée, raison donnée (P2-133)
 
 
 def test_exclusion_duration_in_issue_column_is_cleared():

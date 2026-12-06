@@ -1069,6 +1069,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   importé tel quel : compté comme une joueuse à part, ou signalé à tort comme « nom » de joueuse. Contrôle de cohérence
   dédié (`consistency.KEEPER_LABELS`) : « gardienne probable — bonnet 1 ou 13 indiscernable : remplacer par son numéro » ;
   jamais converti automatiquement. `tests/test_analytics_keeper_label_p2_129.py`.
+- [x] **P2-133** (passage 77) Import : cartons (« Yellow / Red card », « Carton rouge »), rebonds (« Rebound », offensif
+  ou défensif ?) et « Misconduct » rejetés avec la raison et la façon de coder (`app_bridge.UNCOUNTED_TYPES`) au lieu de
+  « type inconnu ». `tests/test_analytics_import_uncounted_types_p2_133.py`.
 - [x] **P2-132** (passage 77) Import : « Sprint » / « Swim off » + issue « Lost » / « Perdu » = sprint gagné par l'autre
   équipe, noté « sprint perdu par n » (avant : ligne rejetée) — même lecture et même dédoublonnage que le type « Sprint
   lost » (P1-143). `tests/test_analytics_import_sprint_lost_issue_p2_132.py`.
@@ -2799,12 +2802,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   recherche de lignes rejetées alors que leur sens est sûr, ou rejetées avec un message trompeur.
 - Faits : P2-130 (« Penalty » concédé / obtenu lu ; « Penalty » seul et issues de tir ambiguës ou absentes expliquées au
   lieu de « type inconnu 'penalty' » / « issue de tir inconnue '' »), P2-131 (« 6 on 5 », « 5 vs 6 »… ; « Exclusion with
-  substitution » / « EWS » ; issue « 20s » d'exclusion vidée), P2-132 (sprint « Lost / Perdu » = gagné par l'autre équipe).
-- Tests : 536 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p2-130` (876de87, c0e1564, puis tête P2-132)
+  substitution » / « EWS » ; issue « 20s » d'exclusion vidée), P2-132 (sprint « Lost / Perdu » = gagné par l'autre équipe),
+  P2-133 (cartons / rebonds / inconduite : raison du refus dite).
+- Tests : 537 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p2-130` (876de87, c0e1564, 71229a3, puis tête P2-133)
   avant chaque avance rapide de main.
-- Lacunes : « Rebound » (offensif ou défensif ? aucun type « rebond ») et « Yellow / Red card » (carton d'entraîneur,
-  non compté) restent « type inconnu » — message pourrait dire pourquoi ; « Misconduct » volontairement refusé ; messages
-  « (s) » de `consistency.py` / `box_score.py` ; P3-1 ouvert.
+- Lacunes : messages « (s) » de `consistency.py` / `box_score.py` ; P3-1 ouvert.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
-- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, messages
-  explicites pour « Rebound » / cartons, P3-1.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
