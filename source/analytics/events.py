@@ -453,6 +453,10 @@ def compute(events, pool=None, team_names=None):
         poss_periods = {e['periode'] for e in poss}
         tg_scope = [e for e in tg if e['periode'] in poss_periods]
         ts_scope = [e for e in ts if e['periode'] in poss_periods]
+        # P1-176 : un but clôt une possession. Plus de buts (périodes à possessions codées) que de possessions pouvant se
+        # terminer par un but (issue autre que perte / tir raté) = possessions incomplètement codées : « 0.75 but par
+        # possession » s'affichait à côté de 4 possessions toutes perdues. Ratio non affiché, écart expliqué.
+        poss_can_score = sum(1 for e in poss if e['issue'] not in ('perte', 'tir_rate'))
         losses_scope = advanced.per_period_max(
             [e for e in events if e['type'] == 'perte' and e['equipe'] == T and e['periode'] in poss_periods],
             [e for e in poss if e['issue'] == 'perte'])
@@ -463,7 +467,9 @@ def compute(events, pool=None, team_names=None):
             issues=Counter(e['issue'] for e in ts), par_situation=by_sit, par_zone=by_zone,
             distance_tir_moy=_mean([pool.distance_to_goal(e['x'], e['y'], 'gauche') for e in ts
                                     if e['x'] is not None and e['situation'] != 'penalty']),
-            possessions=len(poss), buts_par_possession=len(tg_scope) / len(poss) if poss else None,
+            possessions=len(poss),
+            buts_par_possession=len(tg_scope) / len(poss) if poss and len(tg_scope) <= poss_can_score else None,
+            buts_par_possession_incoherent=(len(tg_scope), poss_can_score) if poss and len(tg_scope) > poss_can_score else None,
             tirs_par_possession=len(ts_scope) / len(poss) if poss else None,
             duree_possession_moy=sum(durs) / len(durs) if durs else None,
             issues_possession=Counter(e['issue'] for e in poss),

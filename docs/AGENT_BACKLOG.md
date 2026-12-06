@@ -1035,6 +1035,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-175** (passage 72) Symétrique de P1-174 : une infériorité sur exclusion commise à moins de 20 s de la fin d'une
   période gonfle « infériorité défendue » (pas de but encaissé faute de temps). Dénombrée (`inf_occasions_fin_periode`)
   et signalée (`p.infFinPeriode`), dénominateur inchangé. `test_inferiority_at_end_of_period_flagged_as_defended_by_default`.
+- [x] **P1-176** (passage 72) « Buts / possession 0.75 » affiché à côté de 4 possessions codées toutes terminées par une
+  perte (buts codés sur les tirs, possessions incomplètes). Un but clôt une possession : si les buts des périodes à
+  possessions codées dépassent les possessions pouvant finir par un but (issue autre que perte / tir raté), le ratio
+  n'est plus affiché (« – ») et l'écart est expliqué sous le comparatif (`p.bppIncoherent`,
+  `buts_par_possession_incoherent`). `tests/test_analytics_goals_per_possession_coherence.py`.
 ### P2 — exhaustivité
 
 - [x] **P2-68** (passage 41) Feuille de totaux avec une colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots »,

@@ -628,7 +628,13 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     secs.append('<section id="comparatif"><h2>Comparatif des équipes</h2>'
                 f'<div class="legend"><span><span class="chip" style="background:var(--A)"></span>{E(A["nom"])}</span>'
                 f'<span><span class="chip" style="background:var(--B)"></span>{E(B["nom"])}</span></div>'
-                + ''.join(cmp_row(l, a, b, f or (lambda v: f'{v:g}')) for l, a, b, f in rows) + '</section>')
+                + ''.join(cmp_row(l, a, b, f or (lambda v: f'{v:g}')) for l, a, b, f in rows)
+                + ''.join(f'<p class="sub bppIncoherent">Buts / possession non affiché pour {E(X["nom"])} : '
+                          f'{X["buts_par_possession_incoherent"][0]} but(s) dans les périodes à possessions codées pour '
+                          f'{X["buts_par_possession_incoherent"][1]} possession(s) pouvant finir par un but (les autres '
+                          'finissent par une perte ou un tir raté) : possessions incomplètement codées.</p>'
+                          for X in (A, B) if X.get('buts_par_possession_incoherent'))
+                + '</section>')
 
     # P1-134 : période absente entre deux périodes codées = colonne « non codée » (« – »), pas une colonne manquante.
     gaps = set((S.get('deroule_score') or {}).get('periodes_manquantes') or [])
