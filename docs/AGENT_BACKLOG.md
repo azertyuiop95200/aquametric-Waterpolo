@@ -1090,8 +1090,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « manDown », « fastBreak »…) étaient listés « colonnes ignorées » (tirs comptés en jeu placé). `json_events._apply_flags` :
   drapeau vrai -> colonne situation existante du fichier (« phase »…) ou « situation » quand l'action n'en porte pas ;
   situation plus précise écrite (penalty, centre…) gardée ; deux drapeaux vrais différents ou drapeau contredisant
-  « even / 6v5… » -> action rejetée et listée (jamais choisi) ; drapeau faux muet ; « penalty: true » NON repris (tir ou
-  faute ?), reste listé ignoré. `tests/test_analytics_json_events.py` (4 tests P2-142).
+  « even / 6v5… » -> action rejetée et listée (jamais choisi) ; drapeau faux muet. `tests/test_analytics_json_events.py`.
+- [x] **P2-143** (passage 80) « penalty: true » / « isPenalty » / « fiveMeter » lu SEULEMENT sur un tir ou un but
+  (situation penalty, prioritaire sur un drapeau d'effectif : penalty tiré en supériorité) ; sur une faute / exclusion
+  (provoqué ou concédé ?) non lu, colonne listée ignorée ; contredisant une situation écrite « even » -> action rejetée.
+  `test_penalty_flag_is_read_on_shots_only_p2_143`, `test_penalty_flag_contradicting_written_situation_rejects`.
 - [x] **P2-141** (passage 79) En-têtes camelCase (« gameClock », « teamName », « capNumber », « eventType », « videoTime »),
   courants dans les exports JSON / API, n'étaient pas reconnus (« colonnes obligatoires absentes »). `_canon_header` les
   découpe SEULEMENT si la forme découpée est une colonne ou un synonyme connu (« myCustomField » reste tel quel).

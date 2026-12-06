@@ -21,7 +21,10 @@ import json
 MAX_EVENTS = 5000
 _NAME_KEYS = ('name', 'nom', 'label', 'value', 'valeur')
 # Drapeaux booléens -> situation du codage (forme compacte : minuscules, lettres seules, préfixe « is » retiré).
-# « penalty: true » n'est PAS repris (tir de penalty ou faute provoquant un penalty ?) : la colonne reste listée ignorée.
+# « penalty: true » (P2-143) : repris SEULEMENT sur un tir / but (tir de penalty, prioritaire sur un drapeau d'effectif :
+# un penalty tiré en supériorité est un tir de penalty) ; sur une faute ou une exclusion (penalty provoqué ou concédé ?)
+# il n'est pas lu et la colonne reste listée ignorée.
+PENALTY_FLAGS = ('penalty', 'penaltyshot', 'fivemeter', 'fivemeters', 'fivemetre', 'fivemetres', 'penalti', 'rigore')
 FLAG_SITUATIONS = {
     **{k: 'superiorite' for k in ('powerplay', 'manup', 'extraman', 'superiority', 'superiorite', 'manadvantage')},
     **{k: 'inferiorite' for k in ('penaltykill', 'mandown', 'shorthanded', 'inferiority', 'inferiorite')},
@@ -92,11 +95,21 @@ def _flatten(item):
     return out, clash
 
 
-def _flag_key(name):
+def _flag_key(name, penalty=False):
+    known = (*FLAG_SITUATIONS, *PENALTY_FLAGS) if penalty else FLAG_SITUATIONS
     compact = ''.join(ch for ch in str(name).lower() if ch.isalpha())
-    if compact in FLAG_SITUATIONS:
+    if compact in known:
         return compact
-    return compact[2:] if compact.startswith('is') and compact[2:] in FLAG_SITUATIONS else None
+    return compact[2:] if compact.startswith('is') and compact[2:] in known else None
+
+
+def _is_shot(line):
+    from analytics.app_bridge import HEADER_SYNONYMS, TYPE_SYNONYMS, _canon_header, _vocab
+    for name, value in line.items():
+        key = _canon_header(name)
+        if key == 'type' or HEADER_SYNONYMS.get(key) == 'type':
+            return _vocab(value, TYPE_SYNONYMS) in ('tir', 'but')
+    return False
 
 
 def _situation_columns(names):
@@ -113,14 +126,17 @@ def _situation_value(value):
 def _apply_flags(item, line, sit_col):
     """Drapeaux booléens de l'objet -> situation ; renvoie un motif de rejet ou None. Les drapeaux lus sont retirés."""
     flags = {}
+    shot = _is_shot(line)
     for key, value in item.items():
-        flag = _flag_key(key) if isinstance(value, bool) else None
+        flag = _flag_key(key, penalty=shot) if isinstance(value, bool) else None
         if flag:
             line.pop(str(key).strip(), None)
             if value:
-                flags.setdefault(FLAG_SITUATIONS[flag], []).append(str(key).strip())
+                flags.setdefault(FLAG_SITUATIONS.get(flag, 'penalty'), []).append(str(key).strip())
     if not flags:
         return None
+    if 'penalty' in flags and len(flags) == 2:
+        flags = {'penalty': flags['penalty']}
     if len(flags) > 1:
         names = ', '.join(f'{k}: true' for keys in flags.values() for k in keys)
         return f'drapeaux de situation contradictoires ({names[:60]})'
@@ -148,8 +164,8 @@ def json_to_csv(raw, rejects=None) -> str:
     rows, header = [], []
     flat = [(n, item, _flatten(item)) for n, item in enumerate(items, start=1) if isinstance(item, dict)]
     names = list(dict.fromkeys(k for _, _, (line, _) in flat for k in line))
-    has_flags = any(_flag_key(k) and isinstance(v, bool) for _, item, _ in flat for k, v in item.items())
-    sit_cols = _situation_columns([k for k in names if not _flag_key(k)]) if has_flags else []
+    has_flags = any(_flag_key(k, penalty=True) and isinstance(v, bool) for _, item, _ in flat for k, v in item.items())
+    sit_cols = _situation_columns([k for k in names if not _flag_key(k, penalty=True)]) if has_flags else []
     sit_col = sit_cols[0] if sit_cols else 'situation'
     for number, item, (line, clash) in flat:
         if clash:

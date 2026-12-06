@@ -106,8 +106,18 @@ def test_contradictory_flags_reject_the_action_never_choose():
     assert len(text.splitlines()) == 2
 
 
-def test_penalty_flag_is_not_guessed():
+def test_penalty_flag_is_read_on_shots_only_p2_143():
     conflicts = []
-    _, parsed, errors, _ = merge_csv_files([('m.json', _raw([_shot(penalty=True)]))], conflicts=conflicts)
-    assert not errors and parsed[0]['situation'] == 'jeu_place'
-    assert any('penalty' in c for c in conflicts), conflicts
+    raw = _raw([_shot(penalty=True), _shot(clock='4:00', isPenalty=True, powerPlay=True),
+                {'period': 1, 'clock': '3:00', 'team': 'B', 'player': 4, 'type': 'exclusion', 'penalty': True}])
+    _, parsed, errors, _ = merge_csv_files([('m.json', raw)], conflicts=conflicts)
+    assert not errors, errors
+    assert [e['situation'] for e in parsed[:2]] == ['penalty', 'penalty']
+    # Sur une exclusion : provoqué ou concédé ? Non lu, la colonne reste listée ignorée.
+    assert parsed[2]['type'] == 'exclusion' and any('penalty' in c for c in conflicts), conflicts
+
+
+def test_penalty_flag_contradicting_written_situation_rejects():
+    rejects = []
+    json_to_csv(_raw([_shot(phase='even', penalty=True), _shot(clock='4:00', phase='5m', penalty=True)]), rejects)
+    assert len(rejects) == 1 and 'contredite par « penalty: true »' in rejects[0], rejects
