@@ -368,3 +368,18 @@ def test_timeout_same_instant_as_own_possession_not_flagged_p1_178():
     rows = _rows('1,7:37,A,,possession,perte,jeu_place,,,,,\n1,7:10,B,,possession,tir_rate,jeu_place,,,,,\n'
                  '1,7:10,A,,possession,perte,jeu_place,,,,,\n1,7:10,B,,temps_mort,,,,,,,\n')
     assert not [m for m in checks(rows) if 'temps mort(s) codé(s) pour' in m]
+
+
+def test_exclusion_during_powerplay_possession_justifies_it_p1_179():
+    """P1-179 : possession commencée à 7:30, exclusion adverse à 7:15 (pendant la possession), possession codée 6c5 en
+    entier : pas d'alerte. Exclusion après la possession suivante : toujours signalée."""
+    rows = _rows('1,7:30,A,,possession,but,superiorite,,,,,\n1,7:15,B,4,exclusion,,,,,,,\n'
+                 '1,7:05,A,6,tir,but,superiorite,,,,,\n1,6:58,B,,possession,perte,jeu_place,,,,,\n')
+    assert not [m for m in checks(rows) if 'possession(s) « en supériorité »' in m]
+    late = _rows('1,7:30,A,,possession,tir_rate,superiorite,,,,,\n1,7:10,B,,possession,perte,jeu_place,,,,,\n'
+                 '1,6:50,B,4,exclusion,,,,,,,\n')
+    msgs = [m for m in checks(late) if 'possession(s) « en supériorité »' in m]
+    assert msgs and 'ni pendant la possession' in msgs[0]
+    inf = _rows('1,7:30,A,,possession,perte,inferiorite,,,,,\n1,7:20,A,4,exclusion,,,,,,,\n'
+                '1,7:00,B,,possession,tir_rate,superiorite,,,,,\n')
+    assert not [m for m in checks(inf) if 'possession(s) « en infériorité »' in m]

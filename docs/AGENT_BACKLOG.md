@@ -1049,6 +1049,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `advanced.shot_timing` (possession de la tireuse prioritaire, possession adverse simultanée = celle qui suit) ; même
   règle pour le contrôle 4j-bis des temps morts. `test_opponent_possession_starting_at_shot_instant_is_not_an_orphan_shot_p1_178`,
   `test_timeout_same_instant_as_own_possession_not_flagged_p1_178`.
+- [x] **P1-179** (passage 73) Contrôle P1-169 (possession 6c5 / 5c6 sans exclusion) : seule une exclusion ≤ 2 s après le
+  début de la possession était acceptée ; une possession commencée à 6c6 puis codée « superiorite » en entier après une
+  exclusion survenue PENDANT la possession était signalée à tort. Fenêtre étendue jusqu'à la possession suivante de la
+  période (sinon 35 s) via `consistency._excl_covers` ; message « … ni pendant la possession ».
+  `test_exclusion_during_powerplay_possession_justifies_it_p1_179`.
 ### P2 — exhaustivité
 
 - [x] **P2-68** (passage 41) Feuille de totaux avec une colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots »,

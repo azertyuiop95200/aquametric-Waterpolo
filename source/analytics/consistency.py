@@ -63,6 +63,19 @@ def shootout_checks(events, shootout, names=None):
     return issues
 
 
+def _excl_covers(x, poss, events):
+    """P1-179 : l'exclusion ``x`` justifie-t-elle la situation 6c5 / 5c6 de la possession ``poss`` ? Oui si elle est
+    codée dans les 20 s (+2) qui précèdent son début, ou PENDANT la possession (jusqu'à la possession suivante de la
+    période, sinon 35 s) : une possession commencée à 6c6 puis jouée en surnombre après l'exclusion est souvent codée
+    « superiorite » en entier (avant, seule une exclusion ≤ 2 s après le début était acceptée)."""
+    if x['periode'] != poss['periode']:
+        return False
+    nxt = [o['t'] for o in events if o['type'] == 'possession' and o is not poss and o['periode'] == poss['periode']
+           and o['t'] > poss['t']]
+    end = min(nxt) if nxt else poss['t'] + 35
+    return poss['t'] - EXCLUSION_S - 2 <= x['t'] <= max(poss['t'] + 2, end)
+
+
 def checks(events, pool=None, names=None, shootout=None):
     """Liste de messages de cohérence (vide si rien à signaler). ``events`` : lignes du match (hors tirs au but) ;
     ``shootout`` : tirs de la séance de tirs au but (contrôlés à part, P1-55)."""
@@ -274,11 +287,10 @@ def checks(events, pool=None, names=None, shootout=None):
         # L'exclusion est souvent codée à la fin de la possession précédente, au même instant ou juste avant.
         lonely_p = [e for e in events if e['type'] == 'possession' and e['equipe'] == team
                     and e['situation'] == 'superiorite'
-                    and not any(x['periode'] == e['periode'] and -2 <= e['t'] - x['t'] <= EXCLUSION_S + 2
-                                for x in excl)]
+                    and not any(_excl_covers(x, e, events) for x in excl)]
         if lonely_p:
             issues.append(f"{names[team]} : {len(lonely_p)} possession(s) « en supériorité » sans exclusion adverse "
-                          f"codée dans les {EXCLUSION_S} s précédentes (1re : {_clock(lonely_p[0])}) — occasions de "
+                          f"codée dans les {EXCLUSION_S} s précédentes ni pendant la possession (1re : {_clock(lonely_p[0])}) — occasions de "
                           "supériorité possiblement surcomptées : situation ou exclusion à vérifier.")
     # 4b3 (P1-42). Symétrique : tir « en infériorité » sans exclusion de l'équipe qui tire codée dans les 20 s de jeu
     #      précédentes (même période), quand cette équipe a des exclusions codées.
@@ -293,10 +305,10 @@ def checks(events, pool=None, names=None, shootout=None):
                           f"{EXCLUSION_S} s précédentes (1er : {_clock(lonely[0])}) — situation ou exclusion à vérifier.")
         lonely_p = [e for e in events if e['type'] == 'possession' and e['equipe'] == team
                     and e['situation'] == 'inferiorite'
-                    and not any(x['periode'] == e['periode'] and -2 <= e['t'] - x['t'] <= EXCLUSION_S + 2 for x in own)]
+                    and not any(_excl_covers(x, e, events) for x in own)]
         if lonely_p:
             issues.append(f"{names[team]} : {len(lonely_p)} possession(s) « en infériorité » sans exclusion de l'équipe "
-                          f"codée dans les {EXCLUSION_S} s précédentes (1re : {_clock(lonely_p[0])}) — situation ou "
+                          f"codée dans les {EXCLUSION_S} s précédentes ni pendant la possession (1re : {_clock(lonely_p[0])}) — situation ou "
                           "exclusion à vérifier.")
     # 4b4 (P1-113). Inverse de 4b2 : tir saisi « jeu placé » (6c6) dans les 20 s de jeu qui suivent une exclusion
     #      adverse (même période), sans but, sans exclusion de l'équipe qui tire, sans tir ni possession adverse codés
