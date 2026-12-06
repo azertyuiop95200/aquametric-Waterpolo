@@ -54,6 +54,10 @@ def parse_clock(s):
         return None
     if ':' in s:
         m, sec = s.split(':', 1)
+        # « 0:05,3 » : dixièmes du tableau avec la virgule décimale française (P1-150) ; sans deux-points, « 7,30 »
+        # reste ambigu (m.ss ou minutes décimales) et n'est pas concerné.
+        if re.fullmatch(r'\s*\d+,\d+\s*', sec):
+            sec = sec.replace(',', '.')
         try:
             m, sec = int(m), float(sec)
         except ValueError:

@@ -61,3 +61,16 @@ def test_missing_or_unreadable_period_messages_are_clear():
 def test_missing_column_message_names_the_column():
     rows, errors = events.load_events("chrono,equipe,type\n7:00,A,tir\n")
     assert errors == ["ligne 2 : colonne « periode » absente"]
+
+
+# P1-150 : dixièmes du tableau avec virgule décimale.
+def test_clock_tenths_with_decimal_comma():
+    assert events.parse_clock("0:05,3") == 5.3
+    _, rows, errors, _ = app_bridge.merge_csv_files([("f.csv", "periode;chrono;equipe;type;issue\n1;0:05,3;A;tir;but\n".encode())])
+    assert errors == [] and rows[0]["chrono"] == 5.3
+
+
+def test_clock_without_colon_and_comma_stays_flagged_ambiguous():
+    # « 7,30 » : m.ss ou minutes décimales ? Jamais deviné (P2-47).
+    _, rows, errors, _ = app_bridge.merge_csv_files([("f.csv", "periode;chrono;equipe;type;issue\n1;7,30;A;tir;but\n".encode())])
+    assert rows == [] and "ambigu" in errors[0]

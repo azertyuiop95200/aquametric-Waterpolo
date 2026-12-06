@@ -870,6 +870,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   refusé, jamais arrondi). Période vide / illisible = « periode manquante » / « periode illisible « Q » (numéro attendu…) » ;
   colonne absente via `load_events` = « colonne « periode » absente » au lieu de « 'periode' ». Fuzz 4 000 imports
   aléatoires (`merge_csv_files`) : plus aucun message Python brut. `tests/test_analytics_import_decimal_comma.py`.
+- [x] **P1-150** (passage 61) Chrono « 0:05,3 » (dixièmes du tableau, virgule décimale) rejeté → lu 5,3 s
+  (`events.parse_clock`) ; « 7,30 » sans deux-points reste refusé comme ambigu (P2-47). `test_clock_tenths_with_decimal_comma`.
 - [x] **P2-109** (passage 59) Feuille World Aquatics, bloc « Personal Fouls » (légende vérifiée sur
   waterpolo.sportresult.com) : CP/FP/DS/M6/CS/DE = exclusions commises par type → additionnées en « exclusions » (seulement
   sans colonne d'exclusions explicite, cases vides non lues), « P » = faute de penalty → penalties concédés (seulement avec
