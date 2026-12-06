@@ -882,6 +882,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   = bonnet 7 (comme P1-54 : le bonnet l'emporte) ; avant « 7 Dupont » et « 7 » faisaient deux joueuses. Feuille de totaux :
   le nom de la case alimente « nom » si aucune colonne nom (`app_bridge.split_cap_name`). Laissés tels quels (ambigus) :
   « Dupont 7 », « 12 B », « 7 D. » (nom d'une lettre). `tests/test_analytics_cap_and_name_cell.py`.
+- [x] **P1-165** (passage 66) Après connexion, retour à la page demandée (lien vers un rapport ouvert déconnecté →
+  tableau de bord, `next` ignoré). `services/safe_redirect.py` (`safe_next` : chemins locaux seulement — refuse
+  adresse absolue, « //hôte », « /\\hôte », schéma, caractères de contrôle, pages d'authentification ; `login_url_for`
+  encode chemin + requête) ; `main.login_required_handler`, `GET/POST /login` (champ caché `next` dans `login.html`,
+  conservé après un mauvais mot de passe). `tests/test_safe_redirect.py`,
+  `test_extended.py::test_login_returns_to_the_requested_page_but_never_off_site`.
 - [x] **P1-164** (passage 65) Import d'un .xlsx endommagé (somme de contrôle fausse, archive chiffrée, compression
   inconnue, `styles.xml` illisible) : BadZipFile / RuntimeError / ParseError non rattrapés → erreur serveur 500 au lieu
   du message « fichier illisible ». `xlsx_import._read` convertit en ValueError (message + piste « réenregistrer en
@@ -1392,6 +1398,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   but ; situation 6c5 / 5c6 sur la ligne = rejet expliqué (vue de qui ?) ; contrôle P1-142 étendu aux buts.
   `test_goal_against_rows_are_goals_of_the_other_team_p2_107`.
 ### P3 — nettoyage / optimisation
+- [x] **P3-11** (passage 66) Messages d'erreur visibles encore en anglais : 400 des modes de capture / analyse par lien
+  (`analysis_product_routes`, `analysis_match_routes`, `capture_turbo_routes(_v4/_v5/_v7)`, `url_analysis_routes`,
+  `premium_ingest_routes`) et 26 messages des routes historiques de `main.py` (clubs, joueuses, preuves, médias)
+  traduits. Aucun test, gabarit ni script ne citait ces textes (vérifié par grep), SAUF « … does not belong … » (joueuse d'une
+  autre équipe, action liée d'un autre match) attendu par `test_extended::test_event_rejects_player_from_another_team` :
+  laissé en anglais (ne pas modifier le test sans décision humaine). Reste « Login required » (401 jamais
+  affiché : redirigé vers la connexion) et « Invalid credentials. » / pages login / register en anglais.
+- [x] **P3-10** (passage 66) 404 « Match not found » / « Library match not found » → « Match introuvable. » /
+  « Match de la bibliothèque introuvable. » (`player_metrics_routes`, `premium_product_routes`, `analysis_product_routes`,
+  `video_session_routes`, bibliothèque). `test_extended.py::test_missing_match_errors_are_in_french`.
 - [x] **P3-9** (passage 65) Capture YouTube (partage d'onglet) : erreurs affichées en anglais (« Capture session expired
   or not found. », « Capture too short… », « Capture video is missing… », « The shared-tab capture is not recognized… »)
   traduites dans toute la chaîne v4→v13, `analysis_product_routes`, `services/capture_chunks.py`, avec la marche à suivre.

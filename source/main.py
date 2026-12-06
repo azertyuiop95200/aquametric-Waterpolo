@@ -621,7 +621,7 @@ def create_evidence(
             raise HTTPException(400, detail="Action liée invalide.")
         linked_event = db.get(Event, int(event_id))
         if not linked_event or linked_event.match_id != match.id:
-            raise HTTPException(400, detail="L’action liée n’appartient pas à ce match.")
+            raise HTTPException(400, detail="Linked event does not belong to this match.")
 
     artifact = MediaArtifact(
         match_id=match.id,
@@ -788,7 +788,7 @@ def add_event(
             raise HTTPException(400, detail="Joueuse invalide.")
         player = db.get(Player, int(player_id))
         if not player or player.team_id != match.team_id:
-            raise HTTPException(400, detail="Cette joueuse n’appartient pas à l’équipe du match.")
+            raise HTTPException(400, detail="Player does not belong to this match team.")
         pid = player.id
 
     if perspective not in PERSPECTIVES:
