@@ -24,6 +24,7 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     rows, errors = ev.load_events(csv_text, period_s=period_s or ev.PERIOD_S, overtime_s=overtime_s)
     S = ev.compute(rows, pool, {'A': team_names[0], 'B': team_names[1]})
     rows, _shootout = ev.split_shootout(rows)  # la séance de tirs au but est rapportée à part (S['tirs_au_but'])
+    rows = ev.drop_outside_positions(rows, pool)  # P1-155 : tirs hors du bassin non localisés (cartes, 3D)
     kw = {}
     if tracking:
         # Bloc d'équipe, 6 m et cartes : orientés sur le but attaqué en 1re mi-temps (changement de côté).

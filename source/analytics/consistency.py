@@ -468,7 +468,8 @@ def checks(events, pool=None, names=None, shootout=None):
                and not pool.inside(e['x'], e['y'])]
         if out:
             issues.append(f"{len(out)} tir(s) localisé(s) hors du bassin {pool.length:g}×{pool.width:g} m "
-                          f"(1er : {_clock(out[0])}) — catégorie de bassin ou coordonnées à vérifier.")
+                          f"(1er : {_clock(out[0])}) — catégorie de bassin ou coordonnées à vérifier ; ces tirs sont "
+                          f"comptés mais exclus des zones, distances et cartes de tir.")
     # 6 (P1-40). Penalty localisé loin de la ligne des 5 m (tir au centre, à 5 m du but) : coordonnées ou situation à
     #    vérifier -> zones de tir et distance moyenne faussées.
     far = [e for e in events if e['type'] == 'tir' and e['situation'] == 'penalty' and e['x'] is not None

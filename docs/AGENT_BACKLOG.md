@@ -882,6 +882,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   = bonnet 7 (comme P1-54 : le bonnet l'emporte) ; avant « 7 Dupont » et « 7 » faisaient deux joueuses. Feuille de totaux :
   le nom de la case alimente « nom » si aucune colonne nom (`app_bridge.split_cap_name`). Laissés tels quels (ambigus) :
   « Dupont 7 », « 12 B », « 7 D. » (nom d'une lettre). `tests/test_analytics_cap_and_name_cell.py`.
+- [x] **P1-155** (passage 63) Tir localisé HORS du bassin (au-delà de la marge 0,5 m de `Pool.inside`) : signalé par la
+  cohérence mais compté dans les zones, la distance moyenne (« 27,1 m »), le choix de tir et les cartes (x = -2 rangé
+  « 0-2 m »). Maintenant `events.drop_outside_positions` : tir compté partout, mais non localisé (position saisie gardée dans
+  `position_saisie`, `qualite.tirs_hors_bassin`) ; appliqué dans `compute` et dans `cli.generate_report` (cartes, 3D,
+  couverture) ; message de cohérence complété. `tests/test_analytics_outside_pool_shots.py`.
 - [x] **P1-154** (passage 63) Buts d'une situation comptés AUSSI depuis les possessions « but » (P1-71/P1-76) jamais
   plafonnés par le score retenu (tirs « but ») : une possession 6c5 « but » sans tir « but » donnait « 4 buts en supériorité »
   pour 3 buts marqués (idem buts en contre-attaque, buts encaissés en infériorité, buts encaissés après perte). Fuzz 3 000 matchs :

@@ -277,9 +277,24 @@ def shootout_summary(shootout):
     return out
 
 
+def drop_outside_positions(events, pool):
+    """P1-155 : position de tir hors du bassin (au-delà de la marge de ``Pool.inside``) = tir NON localisé pour les
+    zones, distances, cartes et le choix de tir (avant : « distance moyenne 27 m », tir à x = -2 rangé « 0-2 m »). Le tir
+    reste compté partout ailleurs ; la position saisie est gardée dans ``position_saisie`` et la cohérence la signale."""
+    out = []
+    for e in events:
+        if (e.get('type') == 'tir' and e.get('x') is not None and e.get('y') is not None
+                and not pool.inside(e['x'], e['y'])):
+            e = dict(e, x=None, y=None, position_saisie=(e['x'], e['y']))
+        out.append(e)
+    return out
+
+
 def compute(events, pool=None, team_names=None):
     pool = pool or Pool()
     events, shootout = split_shootout(events)
+    coded = events  # positions telles que saisies, pour les contrôles de cohérence
+    events = drop_outside_positions(events, pool)
     names = team_names or {'A': 'Équipe A', 'B': 'Équipe B'}
     shots = [e for e in events if e['type'] == 'tir']
     goals = [e for e in shots if e['issue'] == 'but']
@@ -521,7 +536,7 @@ def compute(events, pool=None, team_names=None):
     for k, rec in consistency.personal_fouls(events).items():
         if k in S['joueuses']:
             S['joueuses'][k]['fautes_perso'] = rec['fautes']
-    S['coherence'] = consistency.checks(events, pool, names, shootout=shootout)
+    S['coherence'] = consistency.checks(coded, pool, names, shootout=shootout)
     # Types d'événements effectivement codés : un type jamais codé est « non codé », pas zéro (rapport, comparatif).
     S['types_codes'] = sorted({e['type'] for e in events})
     # P1-103 : types codés pour une équipe mais JAMAIS avec la joueuse (colonne joueur vide partout) — les colonnes
@@ -567,6 +582,7 @@ def compute(events, pool=None, team_names=None):
     S['contre_attaques_codees'] = any(e['type'] == 'possession' and e['situation'] != 'jeu_place' for e in events)
     S['qualite'] = dict(evenements=len(events), tirs=len(shots),
                         tirs_localises=sum(e['x'] is not None for e in shots),
+                        tirs_hors_bassin=sum('position_saisie' in e for e in shots),
                         possessions_codees=sum(e['type'] == 'possession' for e in events),
                         tirs_avec_tireuse=sum(bool(e['joueur']) for e in shots),
                         tirs_situation_heritee=sum(bool(e.get('situation_heritee')) for e in shots),
