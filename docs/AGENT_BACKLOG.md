@@ -2942,3 +2942,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   de `consistency.py` ; P3-1 ouvert.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-06 ~20:40–21:20 UTC (passage 81)
+- Audit : P0/P1 restants toujours bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111 toujours ouverte, fusion
+  humaine). Angle : lacunes du passage 80 (drapeaux JSON imbriqués, messages « (s) »).
+- Faits : P2-146 (drapeaux de situation imbriqués « context: {powerPlay: true} » lus, mêmes refus en cas de contradiction),
+  P3-22 (plus aucun « (s) » dans les messages de cohérence `consistency.py`, en 4 lots ; assertions de tests adaptées à la
+  phrase accordée, négatives comprises), P3-23 (accords restants de `report.py` / `box_score.py`).
+- Tests : 570 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p2-146` (dea5ca5, f01a492, puis têtes
+  suivantes) avant chaque avance rapide de main.
+- Lacunes : « période(s) … non codée(s) » encore dans les templates du rapport principal / portable et quelques messages
+  de routes (`match_stats_routes`, `coding_summary`) — tests applicatifs, à vérifier en CI ; listes d'étiquettes libres
+  (« tags: [Shot, Goal, 6v5] ») toujours rejetées ; P3-1 ouvert.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
