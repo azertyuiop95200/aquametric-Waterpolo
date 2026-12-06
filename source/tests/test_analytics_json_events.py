@@ -45,3 +45,32 @@ def test_unreadable_or_ambiguous_json_is_explained():
 
 def test_csv_is_not_taken_for_json():
     assert not is_json_events(b'periode,chrono\n1,5:00\n') and not is_json_events(b'<xml/>')
+
+
+def test_round_trip_of_the_app_own_json_export():
+    # GET /api/matches/{id}/codage renvoie {"events": [lignes du CSV], "equipes": [...], ...} : réimportable tel quel.
+    import csv
+    import io
+    text = ('periode,chrono,equipe,joueur,joueur2,type,issue,situation,video_s\n'
+            '1,7:40,A,5,,tir,but,jeu_place,12.5\n'
+            '1,6:02,B,3,,exclusion,,,\n'
+            '2,3:15,B,9,4,tir,arret,superiorite,\n')
+    rows = [dict(r) for r in csv.DictReader(io.StringIO(text))]
+    raw = _raw({'events': rows, 'equipes': ['Lyon', 'Nice'], 'revision': 3, 'duree_periode': 8})
+    _, from_json, err_json, _ = merge_csv_files([('export.json', raw)])
+    _, from_csv, err_csv, _ = merge_csv_files([('export.csv', text.encode())])
+    assert not err_json and not err_csv
+    assert from_json == from_csv and len(from_json) == 3
+
+
+def test_camel_case_keys_are_read_p2_141():
+    raw = _raw([{'quarter': 1, 'gameClock': '5:00', 'teamName': 'A', 'capNumber': 7, 'eventType': 'shot',
+                 'outcome': 'goal', 'videoTime': 61.5}])
+    _, parsed, errors, _ = merge_csv_files([('m.json', raw)])
+    assert not errors, errors
+    assert (parsed[0]['equipe'], parsed[0]['joueur'], parsed[0]['type'], parsed[0]['video_s']) == ('A', '7', 'tir', 61.5)
+
+
+def test_camel_split_only_when_it_gives_a_known_column():
+    from analytics.app_bridge import _header_map
+    assert _header_map(['myCustomField', 'eventType'])['myCustomField'] == 'mycustomfield'

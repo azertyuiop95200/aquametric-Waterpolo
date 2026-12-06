@@ -607,6 +607,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   conservée, pas affaiblie ; ses contrôles `test-mobile-and-core` et `test-integrated-source` sont VERTS. **Reste : fusion
   de la PR #111 par un humain** (l'agent ne fusionne pas de PR).
 
+- [x] **P1-185** (passage 79) Timeline XML : une action dont le libellé « Period » contredit le segment de période qui
+  l'englobe (« Q1 » de 0 à 600 s, action à 100 s libellée 2) n'était pas signalée. Le libellé est toujours gardé (jamais
+  tranché), mais « à vérifier » dit maintenant le nombre d'actions concernées et un exemple.
+  `test_period_label_contradicting_the_segment_is_reported`.
 - [x] **P1-184** (passage 78) Timeline XML (Sportscode, Nacsport) : chaque action est un CLIP dont le début précède
   l'action de quelques secondes ; `video_s` = début du clip (inchangé : jamais « corrigé » par un décalage inventé), mais
   l'import le dit maintenant dans « à vérifier » (durée médiane des clips) : sauts vidéo et 3D des tirs
@@ -1075,6 +1079,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   importé tel quel : compté comme une joueuse à part, ou signalé à tort comme « nom » de joueuse. Contrôle de cohérence
   dédié (`consistency.KEEPER_LABELS`) : « gardienne probable — bonnet 1 ou 13 indiscernable : remplacer par son numéro » ;
   jamais converti automatiquement. `tests/test_analytics_keeper_label_p2_129.py`.
+- [x] **P2-140** (passage 79) Import des exports JSON d'outils de codage (`analytics/json_events.py`) : liste d'objets, ou
+  objet contenant UNE liste d'objets (clé « events », « actions », « data »… ou seule liste). Chaque objet = une ligne CSV
+  (mêmes synonymes / validation / rejets) ; sous-objet aplati d'un niveau (« team.name » -> « team ») ; liste à plusieurs
+  valeurs -> action rejetée et listée (jamais choisie) ; JSON illisible, ambigu (plusieurs listes) ou sans liste expliqué.
+  `.json` accepté par la route d'import et les trois formulaires. Les projets LongoMatch / Dartfish natifs (formats
+  propriétaires imbriqués) restent non lus : non vérifiables sans fichier réel. `tests/test_analytics_json_events.py`,
+  `test_import_accepts_json_event_list`.
+- [x] **P2-141** (passage 79) En-têtes camelCase (« gameClock », « teamName », « capNumber », « eventType », « videoTime »),
+  courants dans les exports JSON / API, n'étaient pas reconnus (« colonnes obligatoires absentes »). `_canon_header` les
+  découpe SEULEMENT si la forme découpée est une colonne ou un synonyme connu (« myCustomField » reste tel quel).
+  Vaut aussi pour CSV et groupes XML. Aller-retour vérifié : le JSON de `GET /api/matches/{id}/codage` se réimporte à
+  l'identique. `test_camel_case_keys_are_read_p2_141`, `test_round_trip_of_the_app_own_json_export`.
 - [x] **P2-139** (passage 78) Timeline XML avec segments de période (instances « Q1 », « 2nd Quarter »… sans libellé,
   courantes dans Sportscode) : avant, chacune était rejetée « periode manquante » et comptée comme clip (« durée médiane
   580 s »). Maintenant ce ne sont plus des actions ; une action SANS période dont le début tombe dans exactement un

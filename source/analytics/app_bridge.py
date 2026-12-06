@@ -735,10 +735,23 @@ _CAP_HEADERS = ('cap', 'bonnet', '#', 'no', 'num', 'numero', 'cap_number', 'cap_
 _CLUB_HEADERS = ('club', 'club_name', 'nom_club', 'nom_du_club')
 
 
+_CAMEL = re.compile(r'(?<=[a-z0-9])(?=[A-Z])')
+
+
+def _canon_header(field):
+    """En-tête -> clé normalisée. P2-141 : « gameClock », « teamName », « eventType » (clés camelCase des exports
+    JSON / API) sont lus comme « game_clock »… seulement quand la forme découpée est une colonne ou un synonyme connu."""
+    key = _norm_name(field).replace(' ', '_')
+    if key in HEADER_SYNONYMS or key in COLS:
+        return key
+    split = _norm_name(_CAMEL.sub(' ', str(field))).replace(' ', '_')
+    return split if split != key and (split in HEADER_SYNONYMS or split in COLS) else key
+
+
 def _header_map(fieldnames):
     """En-tête brut -> clé normalisée (accents/casse/espaces ignorés, synonymes traduits si la colonne
     du codage n'est pas déjà présente dans le fichier)."""
-    canon = {f: _norm_name(f).replace(' ', '_') for f in fieldnames if f}
+    canon = {f: _canon_header(f) for f in fieldnames if f}
     present = set(canon.values())
     out = {}
     # P1-54 : « Player » (souvent le nom) ET « Cap » (bonnet) : le bonnet l'emporte, quel que soit l'ordre des colonnes,
