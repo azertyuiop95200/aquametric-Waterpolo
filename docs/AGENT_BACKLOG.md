@@ -2654,3 +2654,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   tombe à < 20 s de la fin de la période (dénominateur légèrement surévalué, non corrigé : à décider) ; P3-1 ouvert.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-06 ~11:40–12:10 UTC (passage 72)
+- Audit : P0/P1 restants toujours bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111 toujours ouverte, fusion
+  humaine). Angle : lacune du passage 71 (dénominateur « Supériorité » et exclusions en fin de période) + relecture d'un
+  rapport synthétique aléatoire (seed 7 : tirs localisés, possessions partielles, exclusions).
+- Faits : P1-174 (occasions de supériorité sur exclusion à < 20 s de la fin : gardées au dénominateur, convention des
+  feuilles officielles, mais dénombrées et signalées), P1-175 (symétrique : infériorités « défendues » par la fin de
+  période signalées), P1-176 (« buts / possession » masqué et expliqué quand les buts dépassent les possessions pouvant
+  finir par un but — 0.75 affiché à côté de 4 possessions toutes perdues ; fin_30s / fin_periode inclus).
+- Tests : 502 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p1-174` (08ead65) avant avance rapide de
+  main, puis relancée sur la tête de branche avant la suite.
+- Lacunes : « tirs / possession » garde son ratio quand les possessions sont incomplètes (un tir peut appartenir à une
+  possession perdue après rebond : pas d'incohérence stricte, mais sous-estimation possible des possessions déjà signalée
+  par le contrôle 4j) ; le contrôle « tirs but vs possessions but » (consistency §3) ne se déclenche que si au moins une
+  possession « but » est codée (choix volontaire : P1-176 couvre l'affichage) ; P3-1 toujours ouvert.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
