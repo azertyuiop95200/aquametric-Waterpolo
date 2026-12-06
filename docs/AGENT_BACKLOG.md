@@ -1621,6 +1621,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `test_timeout_near_end_of_period_without_shot_flagged_p2_128`.
 ### P3 — nettoyage / optimisation
 
+- [x] **P3-23** (passage 81) Accords restants de `report.py` / `box_score.py` : « P2 non codée » / « P2, P3 non codées »
+  (déroulé du score, temps de jeu), « Score partiel : période 3 » / « périodes 3, 4 », « Périodes 2, 3, 4 sans événement
+  codé » (feuille de totaux), « 1 et 2 buts sans tir », finition « +1.5 but » / « +2.3 buts ». Reste : templates
+  `analysis_result_clean_v2.html` / `analysis_report_portable.html` (« période(s) … non codée(s) ») et messages de
+  `match_stats_routes` / `coding_summary` (tests applicatifs, CI seulement).
 - [x] **P3-22** (passage 81) Accords dans `consistency.py` (premier lot) : fautes « obtenues » codées commises, actions codées
   deux fois (deux formes), actions après la 3e faute, actions pendant l'exclusion — « 1 action peut-être codée », « 2 actions
   … comptées ». Deuxième lot : tirs « but » / possessions terminées par un but, tirs et possessions

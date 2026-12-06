@@ -255,7 +255,7 @@ def test_discrepancies_with_partial_coding_are_explained():
     names = {'A': 'Nice', 'B': 'Lille'}
     msgs = box_score.compare_with_coding(rows, coded, names)
     html = box_score.render_html(rows, names, msgs, ev.missing_regular_periods(coded))
-    assert msgs and 'id="boxPartialCoding"' in html and 'Période(s) 2, 3, 4 sans événement codé' in html
+    assert msgs and 'id="boxPartialCoding"' in html and 'Périodes 2, 3, 4 sans événement codé' in html
     assert 'boxPartialCoding' not in box_score.render_html(rows, names, msgs, [])
     assert 'boxPartialCoding' not in box_score.render_html(rows, names, [], [2, 3, 4])  # aucun écart : rien à expliquer
 

@@ -87,7 +87,7 @@ def test_uncoded_period_before_last_coded_one_is_not_time_in_lead():
     assert d['temps'] is None and d['disette_max'] is None
     assert d['changements_en_tete'] == 1  # compté sur les buts codés, signalé comme partiel
     html, _ = generate_report(HEAD + body)
-    assert 'P2 non codée(s)' in html and 'sur 32:00 de périodes codées' not in html and '31:00' not in html
+    assert 'P2 non codée' in html and 'sur 32:00 de périodes codées' not in html and '31:00' not in html
 
 
 def test_missing_first_period_and_trailing_periods():
@@ -137,7 +137,7 @@ def test_playing_time_not_measured_across_uncoded_period():
     assert S['temps_de_jeu_lacune'] == [2]
     assert S['joueuses'][('A', '4')]['minutes'] is None and S['joueuses'][('A', '4')]['plus_moins'] is None
     html, _ = generate_report(HEAD + body)
-    assert 'id="tempsDeJeuLacune"' in html and 'P2 non codée(s)' in html
+    assert 'id="tempsDeJeuLacune"' in html and 'P2 non codée' in html
     ok = _S('1,8:00,A,4,entree,\n1,7:00,A,4,tir,but\n2,6:00,B,7,tir,but\n')
     assert ok['temps_de_jeu_lacune'] == [] and ok['joueuses'][('A', '4')]['minutes'] == 16.0
 

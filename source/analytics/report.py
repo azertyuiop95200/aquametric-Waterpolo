@@ -161,7 +161,7 @@ def score_flow_html(S):
                      f"égalité {_mmss(t['egalite'])} (sur {_mmss(t['total'])} de périodes codées)")
     elif d.get('periodes_manquantes'):
         gaps = ', '.join(f'{period_label(p)}' for p in d['periodes_manquantes'])
-        parts.append(f'temps passé en tête et plus longue période sans marquer non mesurés ({gaps} non codée(s) : '
+        parts.append(f'temps passé en tête et plus longue période sans marquer non mesurés ({gaps} {"non codée" if len(d['periodes_manquantes']) < 2 else "non codées"} : '
                      f'score inconnu pendant ce temps)')
     else:
         parts.append('temps passé en tête non mesuré (bornes des périodes inconnues)')
@@ -178,7 +178,7 @@ def score_flow_html(S):
     head = 'Déroulé du score (buts codés)'
     if d.get('periodes_manquantes'):
         # Score de départ supposé 0–0 et buts des périodes absentes inconnus : écarts et changements en tête partiels.
-        head += (f" — {', '.join(f'{period_label(p)}' for p in d['periodes_manquantes'])} non codée(s), écarts et changements en tête "
+        head += (f" — {', '.join(f'{period_label(p)}' for p in d['periodes_manquantes'])} {'non codée' if len(d['periodes_manquantes']) < 2 else 'non codées'}, écarts et changements en tête "
                  f"calculés sur les seules périodes codées")
     return f'<p class="sub" id="derouleScore">{head} : ' + ' · '.join(parts) + '.</p>'
 
@@ -527,7 +527,7 @@ def insights(S, spatial=None):
                    "habituellement moins rentables, penalties exclus).")
             if c.get('tirs_localises_adverses', 5) >= 5:
                 # P1-172 : référence = réussite des deux équipes réunies sur ce match (écarts en partie compensés).
-                out.append(f"Finition de {E(X['nom'])} : {signed1(d)} but(s) par rapport à la réussite des deux "
+                out.append(f"Finition de {E(X['nom'])} : {signed1(d)} {'but' if abs(round(float(d), 1)) < 2 else 'buts'} par rapport à la réussite des deux "
                            "équipes réunies dans les mêmes zones sur ce match (référence interne : l'avance de l'une est en "
                            f"partie le retard de l'autre) ; {low}")
             else:
@@ -863,7 +863,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     if S.get('temps_de_jeu_lacune'):
         note = ('<p class="warn" id="tempsDeJeuLacune">Temps de jeu et +/- non mesurés : '
                 + ', '.join(f'{period_label(p)}' for p in S['temps_de_jeu_lacune'])
-                + ' non codée(s) (entrées, sorties et buts inconnus pendant ce temps).</p>')
+                + (' non codée' if len(S['temps_de_jeu_lacune']) < 2 else ' non codées')
+                + ' (entrées, sorties et buts inconnus pendant ce temps).</p>')
     secs.append('<section id="joueuses"><h2>Statistiques individuelles</h2><p class="sub">Cliquer sur un en-tête pour trier. Le tableau défile horizontalement sur mobile. « – » : action non codée dans ce match (non mesuré, pas zéro).</p>' + note + blk_note
                 + '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th><th>Min</th><th>Buts</th><th>Tirs</th><th>%</th><th>Passes déc.</th>'
                   '<th title="Exclusions et penalties provoqués (joueuse codée en joueur2 de la faute adverse)">Excl. prov.</th><th>Excl. com.</th><th title="Exclusions + penalties concédés ; 3 = exclue pour le reste du match">F. perso</th><th>Interc.</th><th>Pertes</th><th>Contres</th><th>Passes %</th><th>Passes</th>'
@@ -972,12 +973,12 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     if any(extra.values()):
         banner_html = (f'<p class="sub warn" id="butsPossessions" style="margin:8px 0 0">Score d\'après les tirs « but » codés. '
                        f'Les possessions codées terminées par un but en comptent davantage : '
-                       f'{A["buts"] + extra["A"]} – {B["buts"] + extra["B"]} ({extra["A"]} et {extra["B"]} but(s) sans '
+                       f'{A["buts"] + extra["A"]} – {B["buts"] + extra["B"]} ({extra["A"]} et {nb(extra["B"], "but")} sans '
                        f'tir « but » codé : buteuse, instant et zone inconnus ; coder les tirs pour les compter).'
                        f'{_capped_situation_goals_note(A, B)}</p>') + banner_html
     missing = (S.get('qualite') or {}).get('periodes_non_codees')
     if missing:
-        banner_html = (f'<p class="sub warn" id="scorePartiel" style="margin:8px 0 0">Score partiel : période(s) '
+        banner_html = (f'<p class="sub warn" id="scorePartiel" style="margin:8px 0 0">Score partiel : {"période" if len(missing) < 2 else "périodes"} '
                        f'{", ".join(map(str, missing))} sans aucun événement codé.</p>') + banner_html
     return f"""<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{E(title)}</title><style>{CSS}</style></head><body>

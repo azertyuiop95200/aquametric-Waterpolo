@@ -690,7 +690,7 @@ def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_w
                 + ''.join(f'<li>{E(m)}</li>' for m in discrepancies) + '</ul>')
         if missing_periods:
             periods = ', '.join(str(p) for p in missing_periods)
-            disc += (f'<p class="warn" id="boxPartialCoding">Période(s) {E(periods)} sans événement codé : la feuille '
+            disc += (f'<p class="warn" id="boxPartialCoding">{"Période" if len(missing_periods) < 2 else "Périodes"} {E(periods)} sans événement codé : la feuille '
                      'couvre le match entier, le codage non — une partie de ces écarts peut venir du codage incomplet.</p>')
     if minutes_warnings:
         disc += ('<ul class="warn" id="boxMinutesCheck">' + ''.join(f'<li>{E(m)}</li>' for m in minutes_warnings) + '</ul>')
