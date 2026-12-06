@@ -520,6 +520,15 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         return value if S.get('types_codes') is None or set(types) & coded else '–'
     sit_known = S.get('situations_codees') is not False
 
+    def defense_sum(value):
+        """P1-160 : somme interceptions + contres + duels gagnés ; quand une partie seulement est codée, la somme est
+        marquée partielle (avant, « 7 » avec interceptions et duels non codés se lisait comme le total complet)."""
+        parts = (('interceptions', 'interception'), ('contres', 'contre'), ('duels', 'duel'))
+        missing = [label for label, t in parts if nc(1, t) == '–']
+        if len(missing) == len(parts):
+            return '–'
+        return f"{value} (hors {', '.join(missing)} : non codé{'s' if len(missing) > 1 else ''})" if missing else value
+
     def snc(value):
         """Valeur de supériorité / infériorité, ou « – » quand aucune situation ni exclusion n'est codée (P1-41)."""
         return value if sit_known else '–'
@@ -676,8 +685,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     ('Buts encaissés en infériorité', snc(A['inf_buts_encaisses']), snc(B['inf_buts_encaisses'])),
                     ('Duels gagnés', nc(f"{A['discipline']['duels_gagnes']}/{A['discipline']['duels']} ({p0(A['discipline']['pct_duels'])})", 'duel'),
                      nc(f"{B['discipline']['duels_gagnes']}/{B['discipline']['duels']} ({p0(B['discipline']['pct_duels'])})", 'duel')),
-                    ('Actions défensives (interc. + contres + duels gagnés)', nc(A['discipline']['actions_defensives'], 'interception', 'contre', 'duel'),
-                     nc(B['discipline']['actions_defensives'], 'interception', 'contre', 'duel')),
+                    ('Actions défensives (interc. + contres + duels gagnés)', defense_sum(A['discipline']['actions_defensives']),
+                     defense_sum(B['discipline']['actions_defensives'])),
                     ('Fautes ordinaires', nc(A['discipline']['fautes'], 'faute'), nc(B['discipline']['fautes'], 'faute')),
                     ('Relances de la gardienne réussies', nc(f"{A['discipline']['relances_reussies']}/{A['discipline']['relances']} ({p0(A['discipline']['pct_relances'])})", 'relance'),
                      nc(f"{B['discipline']['relances_reussies']}/{B['discipline']['relances']} ({p0(B['discipline']['pct_relances'])})", 'relance')),

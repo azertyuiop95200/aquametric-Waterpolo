@@ -57,6 +57,7 @@ def test_defensive_actions_shown_when_blocks_come_only_from_shots():
     comme quand des lignes « contre » sont codées ; rien de défensif codé → toujours « – »."""
     S = _S('1,7:00,A,4,tir,contre,,,,,,\n1,6:00,A,5,tir,contre,,,,,,\n1,5:00,B,2,tir,but,,,,,,\n')
     html = report.build(S)
-    assert _row(html, 'Actions défensives (interc. + contres + duels gagnés)') == ('0', '2')
+    assert _row(html, 'Actions défensives (interc. + contres + duels gagnés)') == ('0 (hors interceptions, duels : non codés)',
+                                                                                   '2 (hors interceptions, duels : non codés)')  # P1-160
     html2 = report.build(_S('1,7:00,A,4,tir,but,,,,,,\n'))
     assert _row(html2, 'Actions défensives (interc. + contres + duels gagnés)') == ('–', '–')

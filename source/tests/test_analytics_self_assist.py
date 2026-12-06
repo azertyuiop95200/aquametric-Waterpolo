@@ -42,3 +42,16 @@ def test_report_goal_list_has_no_self_assist():
     html, errors = generate_report(CSV, team_names=('Granville', 'Nice'))
     assert errors == []
     assert 'non comptée' in html
+
+
+def test_defensive_actions_sum_is_marked_partial_when_parts_are_not_coded():
+    # P1-160 : seuls les contres (tirs « contre ») sont codés -> somme partielle annoncée.
+    csv = CSV + "1,3:00,B,9,tir,contre,jeu_place,\n"
+    html, _ = generate_report(csv, team_names=('Granville', 'Nice'))
+    assert '(hors interceptions, duels : non codés)' in html
+
+
+def test_defensive_actions_sum_is_plain_when_all_parts_are_coded():
+    csv = CSV + "1,3:00,B,9,tir,contre,jeu_place,\n1,2:30,A,4,interception,,,\n1,2:00,A,5,duel,gagne,,\n"
+    html, _ = generate_report(csv, team_names=('Granville', 'Nice'))
+    assert 'hors interceptions' not in html and 'hors duels' not in html

@@ -882,6 +882,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   = bonnet 7 (comme P1-54 : le bonnet l'emporte) ; avant « 7 Dupont » et « 7 » faisaient deux joueuses. Feuille de totaux :
   le nom de la case alimente « nom » si aucune colonne nom (`app_bridge.split_cap_name`). Laissés tels quels (ambigus) :
   « Dupont 7 », « 12 B », « 7 D. » (nom d'une lettre). `tests/test_analytics_cap_and_name_cell.py`.
+- [x] **P1-160** (passage 64) Défense : « Actions défensives (interc. + contres + duels gagnés) » affichait la somme dès
+  qu'UN des trois types était codé (ex. « 7 » = contres seuls, interceptions et duels non codés) : lu comme un total
+  complet. `report.defense_sum` : somme suivie de « (hors interceptions, duels : non codés) » ; aucun codé = « – ».
+  Tests P2-60 / défense mis à jour (valeur gardée + mention), 2 nouveaux tests.
 - [x] **P1-159** (passage 64) Passeuse identique à la tireuse (tir) ou à la receveuse (passe) : la buteuse recevait une
   passe décisive de sa propre action (liste des buts, joueuses, comparaison aux feuilles de totaux) ; le contrôle 4g
   disait « comptée à tort » sans l'empêcher. `events.load_events` garde la ligne, vide joueur2 (gardé dans

@@ -24,7 +24,8 @@ def test_coded_duels_keep_their_values():
     a, b = _row(html, 'Duels gagnés')
     assert a.startswith('1/2') and b.startswith('0/0')
     assert _row(html, 'Relances de la gardienne réussies')[1].startswith('1/1')
-    assert _row(html, 'Actions défensives (interc. + contres + duels gagnés)') == ('1', '0')
+    assert _row(html, 'Actions défensives (interc. + contres + duels gagnés)') == ('1 (hors interceptions, contres : non codés)',
+                                                                                   '0 (hors interceptions, contres : non codés)')  # P1-160
 
 
 def test_counter_attack_goals_conceded_need_coded_possessions():
