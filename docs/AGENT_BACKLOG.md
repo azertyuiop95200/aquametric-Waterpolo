@@ -2446,3 +2446,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, retour
   vers `next` après connexion, P3-1.
+
+### 2026-12-06 ~05:40–06:10 UTC (passage 66)
+- Audit : P0/P1 restants toujours bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111, fusion humaine). Reprise
+  des lacunes notées au passage 65 (retour après connexion, messages en anglais).
+- Faits : P1-165 (retour vers la page demandée après connexion, sans redirection ouverte), P3-10 (404 « Match
+  introuvable. »), P3-11 (messages d'erreur visibles des routes de capture et de `main.py` en français).
+- Tests : 477 tests purs analytics + `test_safe_redirect.py` OK localement ; CI v12-ci verte sur `agent/p1-165` (86598dd)
+  et `agent/p3-10` avant avance rapide de main ; `agent/p3-11` : 1er essai ROUGE (un test attend « does not belong »,
+  repéré trop tard par un grep tronqué) → message remis en anglais, CI verte sur 9ece89c avant avance rapide.
+- Lacunes : pages connexion / inscription et « Invalid credentials. » en anglais (« valid email » attendu par un test) ;
+  .mkv / .avi refusés (accepter demanderait une conversion ffmpeg en .mp4 pour la lecture dans le rapport : à faire
+  proprement, pas seulement élargir la liste) ; passes décisives non distinguées « non codées » vs « action
+  individuelle ».
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, import
+  .mkv / .avi avec remux / conversion .mp4, P3-1.
