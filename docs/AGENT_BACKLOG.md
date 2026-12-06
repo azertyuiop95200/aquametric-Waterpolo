@@ -882,6 +882,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   = bonnet 7 (comme P1-54 : le bonnet l'emporte) ; avant « 7 Dupont » et « 7 » faisaient deux joueuses. Feuille de totaux :
   le nom de la case alimente « nom » si aucune colonne nom (`app_bridge.split_cap_name`). Laissés tels quels (ambigus) :
   « Dupont 7 », « 12 B », « 7 D. » (nom d'une lettre). `tests/test_analytics_cap_and_name_cell.py`.
+- [x] **P1-163** (passage 65) Sécurité : injection de formules dans les CSV téléchargés. Un nom de joueuse importé
+  (« =HYPERLINK(...) », « @SUM(1) »), un nom d'équipe ou une note IA commençant par = + - @ était écrit tel quel et
+  exécuté à l'ouverture dans Excel / LibreOffice. `analytics/csv_safe.py` (apostrophe en tête, nombres « -3 » intacts)
+  appliqué à `stats_export` (joueuses / équipes / périodes), `analysis_product._csv_text` (export ZIP),
+  `local_start_routes.match_csv`, `tracking3d_routes.tracking_fusion_csv`. `tests/test_analytics_csv_safe.py`.
+  Non appliqué : `/statistiques.csv` (codage brut, destiné à être réimporté tel quel — l'apostrophe casserait l'aller-retour).
 - [x] **P1-162** (passage 64) Passes codées mais buts sans colonne joueur2 : « 0 passe décisive » pour toutes les joueuses
   (passes codées = passes déc. mesurées, P1-83) alors que la passe vers la buteuse juste avant le but était codée.
   `events.infer_assists` : passe réussie de la même équipe vers la buteuse, ≤ 5 s avant le but, même période, rien de

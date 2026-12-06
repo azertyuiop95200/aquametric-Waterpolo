@@ -635,6 +635,7 @@ FUSION_COLUMNS = ["t_fichier", "t_youtube", "type", "equipe", "acteur", "acteur_
 
 @router.get("/tracking-3d/jobs/{job_id}/fusion.csv")
 def tracking_fusion_csv(job_id: int, request: Request, db: Session = Depends(get_db)):
+    from analytics.csv_safe import safe_dict
     user = _user(request, db)
     job = _job(db, user, job_id)
     fusion = _fusion_for(job, _gemini_run(db, job))
@@ -642,7 +643,8 @@ def tracking_fusion_csv(job_id: int, request: Request, db: Session = Depends(get
     wr = csv.DictWriter(buf, fieldnames=FUSION_COLUMNS, delimiter=";", extrasaction="ignore")
     wr.writeheader()
     for r in fusion["events"]:
-        wr.writerow({**r, "source": {"both": "les deux", "tracking": "tracking", "gemini": "gemini"}[r["source"]]})
+        # P1-163 : notes / preuves (texte IA) jamais exécutées comme formules à l'ouverture du CSV.
+        wr.writerow(safe_dict({**r, "source": {"both": "les deux", "tracking": "tracking", "gemini": "gemini"}[r["source"]]}))
     return Response("﻿" + buf.getvalue(), media_type="text/csv",
                     headers={"Content-Disposition": 'attachment; filename="actions_fusionnees.csv"'})
 

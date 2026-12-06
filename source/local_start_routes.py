@@ -435,7 +435,15 @@ def match_csv(match_id: int, kind: str, request: Request, db: Session = Depends(
     m = _match_or_404(db, user, match_id)
     data = match_data(db, m)
     buf = io.StringIO()
-    w = csv.writer(buf, delimiter=";")
+    from analytics.csv_safe import safe_row
+
+    class _SafeWriter:  # P1-163 : aucune cellule exécutée comme formule à l'ouverture dans Excel
+        def __init__(self, inner):
+            self.inner = inner
+
+        def writerow(self, row):
+            self.inner.writerow(safe_row(row))
+    w = _SafeWriter(csv.writer(buf, delimiter=";"))
     if kind == "joueuses":
         w.writerow(["equipe", "numero", "presence_min", "distance_m", "distance_par_min", "vitesse_max_ms",
                     "sprints", "possession_s", "quart_temps"])

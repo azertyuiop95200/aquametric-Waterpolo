@@ -6,6 +6,7 @@ jamais un zéro inventé. Séparateur ',' et lignes CSV standard (Excel, LibreOf
 import csv
 import io
 
+from analytics.csv_safe import safe_row
 from analytics.events import SITUATIONS, player_stat_measured
 
 # (colonne, clé dans S['joueuses'][k], types d'événements nécessaires ; None = toujours mesuré si la joueuse apparaît)
@@ -85,7 +86,7 @@ def _player_measured(S, team, key, types):
 
 def _csv(rows):
     buf = io.StringIO()
-    csv.writer(buf, lineterminator='\n').writerows(rows)
+    csv.writer(buf, lineterminator='\n').writerows(safe_row(r) for r in rows)  # P1-163 : pas de formules
     return buf.getvalue()
 
 
