@@ -138,3 +138,22 @@ def test_clock_or_elapsed_per_action_in_one_file():
     _, parsed, errors, _ = merge_csv_files([('m.json', raw)], period_s=480)
     assert not errors, errors
     assert sorted((e['periode'], e['chrono']) for e in parsed) == [(1, 240.0), (1, 300.0), (2, 360.0)]  # chrono porté = gardé
+
+
+def test_nested_situation_flags_are_read_p2_146():
+    conflicts = []
+    raw = _raw([_shot(context={'powerPlay': True, 'id': 4}), _shot(clock='4:00', flags={'isCounterAttack': True}),
+                _shot(clock='3:00', context={'powerPlay': False})])
+    _, parsed, errors, _ = merge_csv_files([('m.json', raw)], conflicts=conflicts)
+    assert not errors, errors
+    assert [e['situation'] for e in parsed] == ['superiorite', 'contre_attaque', 'jeu_place']
+    assert not any('powerPlay' in c or 'CounterAttack' in c for c in conflicts), conflicts
+
+
+def test_nested_flags_contradictions_reject_never_choose_p2_146():
+    rejects = []
+    text = json_to_csv(_raw([_shot(context={'powerPlay': True, 'counterAttack': True}),
+                             _shot(clock='4:00', phase='even', context={'manUp': True}), _shot(clock='3:00')]), rejects)
+    assert len(rejects) == 2, rejects
+    assert 'contradictoires' in rejects[0] and 'contredite par « manUp: true »' in rejects[1]
+    assert len(text.splitlines()) == 2

@@ -13,6 +13,8 @@ d'en-têtes et de vocabulaire, validation, rejets listés) : rien n'est deviné 
   comme la colonne situation quand l'action n'en porte pas ; deux drapeaux vrais de situations différentes, ou un
   drapeau qui contredit la situation écrite (« even » + « powerPlay: true »), rejettent l'action (jamais choisi).
   Un drapeau faux ne dit rien (la situation reste celle du fichier ou de la possession).
+- P2-146 : les mêmes drapeaux rangés dans un sous-objet (« context: {powerPlay: true} », « flags: {isCounterAttack:
+  true} ») sont lus de la même façon (mêmes refus en cas de contradiction).
 """
 import csv
 import io
@@ -103,6 +105,22 @@ def _flag_key(name, penalty=False):
     return compact[2:] if compact.startswith('is') and compact[2:] in known else None
 
 
+def _bool_items(item):
+    """(colonne aplatie, nom affiché, valeur) des booléens de l'objet, y compris un niveau imbriqué (P2-146 :
+    « context: {powerPlay: true} » -> colonne « context powerPlay », drapeau « powerPlay »)."""
+    out = []
+    for key, value in item.items():
+        key = str(key).strip()
+        if isinstance(value, bool):
+            out.append((key, key, value))
+        elif isinstance(value, dict):
+            named = next((k for k in value if str(k).strip().lower() in _NAME_KEYS), None)
+            for k, v in value.items():
+                if isinstance(v, bool) and k != named:
+                    out.append((f'{key} {k}'.strip(), str(k).strip(), v))
+    return out
+
+
 def _is_shot(line):
     from analytics.app_bridge import HEADER_SYNONYMS, TYPE_SYNONYMS, _canon_header, _vocab
     for name, value in line.items():
@@ -127,12 +145,12 @@ def _apply_flags(item, line, sit_col):
     """Drapeaux booléens de l'objet -> situation ; renvoie un motif de rejet ou None. Les drapeaux lus sont retirés."""
     flags = {}
     shot = _is_shot(line)
-    for key, value in item.items():
-        flag = _flag_key(key, penalty=shot) if isinstance(value, bool) else None
+    for column, key, value in _bool_items(item):
+        flag = _flag_key(key, penalty=shot)
         if flag:
-            line.pop(str(key).strip(), None)
+            line.pop(column, None)
             if value:
-                flags.setdefault(FLAG_SITUATIONS.get(flag, 'penalty'), []).append(str(key).strip())
+                flags.setdefault(FLAG_SITUATIONS.get(flag, 'penalty'), []).append(key)
     if not flags:
         return None
     if 'penalty' in flags and len(flags) == 2:
@@ -164,8 +182,9 @@ def json_to_csv(raw, rejects=None) -> str:
     rows, header = [], []
     flat = [(n, item, _flatten(item)) for n, item in enumerate(items, start=1) if isinstance(item, dict)]
     names = list(dict.fromkeys(k for _, _, (line, _) in flat for k in line))
-    has_flags = any(_flag_key(k, penalty=True) and isinstance(v, bool) for _, item, _ in flat for k, v in item.items())
-    sit_cols = _situation_columns([k for k in names if not _flag_key(k, penalty=True)]) if has_flags else []
+    flag_cols = {col for _, item, _ in flat for col, k, _v in _bool_items(item) if _flag_key(k, penalty=True)}
+    has_flags = bool(flag_cols)
+    sit_cols = _situation_columns([k for k in names if k not in flag_cols]) if has_flags else []
     sit_col = sit_cols[0] if sit_cols else 'situation'
     for number, item, (line, clash) in flat:
         if clash:

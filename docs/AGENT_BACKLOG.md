@@ -1099,6 +1099,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   JSON / API, étaient rejetées (« chrono illisible », « video_s illisible » : le « S » final était pris pour l'unité).
   `app_bridge._iso_seconds` : chrono restant, temps écoulé et instant vidéo les lisent ; un chrono ≥ 1 h reste refusé.
   Vaut aussi pour CSV / XML. `test_iso_8601_durations_are_read_p2_144`.
+- [x] **P2-146** (passage 81) Exports JSON : drapeaux de situation rangés dans un sous-objet (« context: {powerPlay: true} »,
+  « flags: {isCounterAttack: true} ») étaient listés « colonnes ignorées » (tir compté en jeu placé). `json_events._bool_items`
+  les lit comme les drapeaux de premier niveau (mêmes refus si contradiction). `test_nested_situation_flags_are_read_p2_146`,
+  `test_nested_flags_contradictions_reject_never_choose_p2_146`.
 - [x] **P2-145** (passage 80) Fichier qui porte « chrono » ET « temps écoulé » selon les lignes (JSON aux clés variables) :
   une ligne sans chrono était rejetée « chrono invalide » ; elle prend maintenant son temps écoulé (converti comme P2-52),
   une ligne qui porte les deux garde le chrono. `test_clock_or_elapsed_per_action_in_one_file`.
