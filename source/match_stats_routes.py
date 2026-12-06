@@ -33,6 +33,7 @@ from analytics.cli import generate_report
 from db import get_db
 from match_stats_models import MatchBoxScore, MatchPoolSettings, MatchStatCoding, MatchStatSettings, MatchYoutubeParts
 from services import youtube_parts
+from services.accords import nb, pl
 from models import Match, User
 
 router = APIRouter()
@@ -262,7 +263,8 @@ def _remap_coded_instants(db: Session, match: Match, old_parts: list[dict], new_
         elif abs(value - float(link.offset_s)) > 1e-6:
             link_plan = value, True
     if (lost or lost_events) and not drop_lost:
-        return (f"{lost + lost_events} instant(s) déjà codé(s) sont dans une vidéo retirée de la liste ou dont la "
+        n_lost = lost + lost_events
+        return (f"{n_lost} {'instant déjà codé est' if n_lost < 2 else 'instants déjà codés sont'} dans une vidéo retirée de la liste ou dont la "
                 "place ne peut pas encore être calée (durée d'une vidéo précédente jamais relevée). Rien n'a été "
                 "modifié : ajoutez plutôt la nouvelle vidéo en fin de liste, ou renvoyez avec « force=1 » pour "
                 "vider ces instants vidéo du codage (les événements restent, sans instant).")
@@ -438,7 +440,7 @@ def _stats_source(db: Session, match: Match):
                                   readings=usable_readings(_scoreboard_readings(db, match)))
         text, category = rows_to_csv(rows), _default_category(match, None)
         timing = (f"périodes reprises des {len(detected)} fenêtres détectées au tableau (candidates), chrono approximé"
-                  + (f" ; {added} période(s) suivante(s) non détectée(s), approximée(s) en partageant à parts égales "
+                  + (f" ; {added} {'période suivante non détectée, approximée' if added < 2 else 'périodes suivantes non détectées, approximées'} en partageant à parts égales "
                      "la vidéo restante jusqu'au dernier événement" if added else "")
                   if bounds else
                   "périodes approximées en découpant la vidéo, du début au dernier événement, en 4 parts égales"
@@ -447,7 +449,7 @@ def _stats_source(db: Session, match: Match):
         if rows and read == len(rows):
             timing = "période et chrono lus au tableau à l'instant de chaque événement"
         elif read:
-            timing = f"période et chrono lus au tableau pour {read} événement(s) sur {len(rows)} ; pour les autres, {timing}"
+            timing = f"période et chrono lus au tableau pour {read} {'événement' if read < 2 else 'événements'} sur {len(rows)} ; pour les autres, {timing}"
         banner = ("Aucun codage statistique pour ce match : rapport construit à partir des événements vérifiés "
                   f"de l'appli ({timing}, sans position des tirs). "
                   "Ouvrez « Coder le match » pour un rapport complet.")
@@ -589,7 +591,9 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
         lines = "".join(f"<li>{escape(str(e))}</li>" for e in (summary.get("errors") or [])[:20])
         more = summary.get("error_count", 0) - min(20, len(summary.get("errors") or []))
         conflict_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("conflicts") or [])[:20])
-        conflict_html = (f'<p><b>{int(summary.get("conflict_count", 0))} recouvrement(s) entre fichiers à vérifier</b> '
+        n_conf = int(summary.get("conflict_count", 0))
+        more_txt = nb(more, "autre", "autres")
+        conflict_html = (f'<p><b>{n_conf} {"recouvrement" if n_conf < 2 else "recouvrements"} entre fichiers à vérifier</b> '
                          f'(même instant et même action, détails différents ; les deux lignes sont conservées) :</p>'
                          f'<ul>{conflict_lines}</ul>') if conflict_lines else ''
         score_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("score_checks") or [])[:6])
@@ -603,11 +607,12 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
                               f'les renommer si elles contiennent une information du codage) :</p><ul>{ignored_lines}</ul>')
         import_html = (f'<div role="status" style="font:14px system-ui;margin:10px 28px;padding:10px 14px;border-radius:10px;'
                        f'border:1px solid #f59e0b;background:rgba(245,158,11,.08)"><b>Import :</b> '
-                       f'{int(summary.get("files", 0))} fichier(s), {int(summary.get("kept", 0))} événement(s) retenu(s), '
-                       f'{int(summary.get("error_count", 0))} ligne(s) ou fichier(s) rejeté(s), '
-                       f'{int(summary.get("duplicates", 0))} doublon(s) entre fichiers ignoré(s).'
+                       f'{nb(int(summary.get("files", 0)), "fichier", "fichiers")}, '
+                       f'{nb(int(summary.get("kept", 0)), "événement retenu", "événements retenus")}, '
+                       f'{int(summary.get("error_count", 0))} {pl(int(summary.get("error_count", 0)), "ligne ou fichier rejeté", "lignes ou fichiers rejetés")}, '
+                       f'{nb(int(summary.get("duplicates", 0)), "doublon entre fichiers ignoré", "doublons entre fichiers ignorés")}.'
                        + ((lambda n: f' Feuille de totaux : {n} {"joueuse enregistrée" if n < 2 else "joueuses enregistrées"}.')(int(summary.get("box_players", 0))) if summary.get("box_players") else '') +
-                       f'{"<ul>" + lines + "</ul>" if lines else ""}{f"<p>… et {more} autre(s).</p>" if more > 0 else ""}'
+                       f'{"<ul>" + lines + "</ul>" if lines else ""}{f"<p>… et {more_txt}.</p>" if more > 0 else ""}'
                        f'{conflict_html}</div>')
     else:
         import_html = ""
@@ -683,7 +688,7 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
             notes.append(f"rapport_statistique.html : non généré ({type(exc).__name__}: {str(exc)[:200]}).")
         if coding and coding.event_count:
             archive.writestr(f"{root}/07_statistiques/evenements_codes.csv", "\ufeff" + (coding.csv_text or ""))
-            notes.append(f"evenements_codes.csv : {int(coding.event_count)} événement(s) codé(s) ou importé(s), "
+            notes.append(f"evenements_codes.csv : {nb(int(coding.event_count), 'événement codé ou importé', 'événements codés ou importés')}, "
                          "réimportable via « Importer des fichiers de stats ».")
         else:
             notes.append("evenements_codes.csv : absent — aucun codage ; le rapport repose sur les événements vérifiés.")
@@ -700,7 +705,7 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
             notes.append(f"statistiques_*.csv : non générés ({type(exc).__name__}: {str(exc)[:200]}).")
         if box and box.csv_text:
             archive.writestr(f"{root}/07_statistiques/feuille_totaux.csv", "\ufeff" + box.csv_text)
-            notes.append(f"feuille_totaux.csv : feuille de totaux importée ({int(box.player_count or 0)} joueuse(s)).")
+            notes.append(f"feuille_totaux.csv : feuille de totaux importée ({nb(int(box.player_count or 0), 'joueuse', 'joueuses')}).")
         try:
             from tracking_routes import load_tracking
             tracking = load_tracking(db, match, coding.csv_text if coding and coding.event_count else "",
@@ -730,7 +735,7 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
                 archive.writestr(f"{root}/09_tactique/actions_detectees.csv", "\ufeff" + actions_csv(tactics["actions"]))
             notes.append(f"09_tactique/ : analyse Tracking 3D rattachée (« {tactics['title']} ») — "
                          + ("analyse tactique, " if tactics["json_path"] else "pas d'analyse tactique, ")
-                         + f"{len(tactics['actions'])} action(s) détectée(s) ; mesures automatiques et candidats à vérifier.")
+                         + f"{nb(len(tactics['actions']), 'action détectée', 'actions détectées')} ; mesures automatiques et candidats à vérifier.")
         else:
             notes.append("Analyse tactique Tracking 3D : aucune rattachée à ce match.")
         archive.writestr(f"{root}/07_statistiques/README.txt", "\n".join(notes) + "\n")

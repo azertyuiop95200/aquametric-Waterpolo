@@ -19,6 +19,7 @@ from models import (
 )
 from services.advanced_metrics import shot_map_summary
 from services.performance_intelligence import team_performance_report, player_match_breakdown, shot_preference_summary
+from services.accords import nb
 from services.ultimate_analytics import ultimate_match_report, ultimate_event_report
 from services.ratings import calculate_player_rating
 from services.video import youtube_embed
@@ -182,19 +183,19 @@ def _measurement_matrix(match: Match, team_report: dict, ultimate: dict, automat
         row("Structure vidéo", "AUTO", "Vision locale", f"{vision.get('sample_count', 0)} images échantillonnées · {vision.get('duration_minutes', 0)} min", bool(vision)),
         row("Activité / fenêtres de jeu", "AUTO", "Vision locale", f"{vision.get('active_windows_count', 0)} fenêtres · {vision.get('active_minutes_estimate', 0)} min actives estimées", bool(vision)),
         row("Scoreboard / OCR", "AUTO", "OCR vidéo", f"{autonomy.get('scoreboard_observations', 0)} observations", bool(autonomy.get("scoreboard_observations"))),
-        row("Périodes", "AUTO", "OCR + timeline", f"{autonomy.get('period_count', 0)} période(s) inférée(s)", bool(autonomy.get("period_count"))),
-        row("Variations de score", "CANDIDAT AUTO", "OCR + vision", f"{len(autonomy.get('score_change_candidates', []))} fenêtre(s) candidate(s), à valider", bool(autonomy.get("score_change_candidates"))),
-        row("Sifflets", "CANDIDAT AUTO", "Audio", f"{len(autonomy.get('whistle_candidates', []))} signal(aux) candidat(s)", bool(autonomy.get("whistle_candidates"))),
-        row("Tirs / buts / cadrage", "TAGUÉ", "Événements validés", f"{stat.get('shots', 0)} tir(s) tagué(s) · {stat.get('goals', 0)} but(s)", bool(stat.get("shots") or event_types.get("goal"))),
-        row("Passes", "TAGUÉ", "Événements validés", f"{stat.get('pass_attempts_tagged', 0)} passe(s) avec dénominateur", bool(stat.get("pass_attempts_tagged"))),
-        row("Pertes de balle", "TAGUÉ", "Événements validés", f"{stat.get('turnovers', 0)} perte(s)", bool(stat.get("turnovers"))),
+        row("Périodes", "AUTO", "OCR + timeline", nb(autonomy.get('period_count', 0) or 0, 'période inférée', 'périodes inférées'), bool(autonomy.get("period_count"))),
+        row("Variations de score", "CANDIDAT AUTO", "OCR + vision", nb(len(autonomy.get('score_change_candidates', [])), 'fenêtre candidate', 'fenêtres candidates') + ', à valider', bool(autonomy.get("score_change_candidates"))),
+        row("Sifflets", "CANDIDAT AUTO", "Audio", nb(len(autonomy.get('whistle_candidates', [])), 'signal candidat', 'signaux candidats'), bool(autonomy.get("whistle_candidates"))),
+        row("Tirs / buts / cadrage", "TAGUÉ", "Événements validés", nb(stat.get('shots', 0) or 0, 'tir tagué', 'tirs tagués') + ' · ' + nb(stat.get('goals', 0) or 0, 'but', 'buts'), bool(stat.get("shots") or event_types.get("goal"))),
+        row("Passes", "TAGUÉ", "Événements validés", nb(stat.get('pass_attempts_tagged', 0) or 0, 'passe', 'passes') + ' avec dénominateur', bool(stat.get("pass_attempts_tagged"))),
+        row("Pertes de balle", "TAGUÉ", "Événements validés", nb(stat.get('turnovers', 0) or 0, 'perte', 'pertes'), bool(stat.get("turnovers"))),
         row("Attribution joueuse", "TAGUÉ", "Événements validés", f"{attributed}/{len(events)} événements attribués", bool(attributed)),
         row("Possessions exactes", "TAGUÉ", "possession=ID", f"couverture {components.get('possession_pct', 0) or 0}%", bool((ultimate_team.get("possessions") or {}).get("available"))),
         row("Phases tactiques", "TAGUÉ", "phase_tag", f"couverture {components.get('phase_pct', 0) or 0}%", bool(components.get("phase_pct"))),
-        row("Transitions D→A / A→D", "CALCULÉ", "Timestamps validés", f"{transition_samples} séquence(s) chronométrée(s)", bool(transition_samples)),
-        row("Sprint / vitesse / release", "CALIBRÉ", "Mesures explicites", f"{physical_samples} mesure(s) calibrée(s)", bool(physical_samples)),
+        row("Transitions D→A / A→D", "CALCULÉ", "Timestamps validés", nb(transition_samples, 'séquence chronométrée', 'séquences chronométrées'), bool(transition_samples)),
+        row("Sprint / vitesse / release", "CALIBRÉ", "Mesures explicites", nb(physical_samples, 'mesure calibrée', 'mesures calibrées'), bool(physical_samples)),
         row("Décision / pression / zones", "TAGUÉ", "Tags structurés", f"décision {components.get('decision_pct', 0) or 0}% · pression {components.get('pressure_pct', 0) or 0}% · zone tir {components.get('shot_zone_pct', 0) or 0}%", bool(components.get("decision_pct") or components.get("pressure_pct") or components.get("shot_zone_pct"))),
-        row("Analyse qualitative", "DÉRIVÉE", "Événements + contexte", f"{len(ultimate_team.get('qualitative') or [])} constat(s) étayé(s)", bool(ultimate_team.get("qualitative"))),
+        row("Analyse qualitative", "DÉRIVÉE", "Événements + contexte", nb(len(ultimate_team.get('qualitative') or []), 'constat étayé', 'constats étayés'), bool(ultimate_team.get("qualitative"))),
     ]
     for item in rows:
         if not item["available"] and item["status"] not in {"AUTO", "CANDIDAT AUTO"}:

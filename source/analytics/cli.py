@@ -64,7 +64,7 @@ def main(argv=None):
     Path(a.sortie).write_text(html, encoding='utf-8')
     for e in errors:
         print('⚠', e, file=sys.stderr)
-    print(f'Rapport écrit : {a.sortie} ({len(errors)} ligne(s) ignorée(s))')
+    print(f'Rapport écrit : {a.sortie} ({len(errors)} {"ligne ignorée" if len(errors) < 2 else "lignes ignorées"})')
 
 
 if __name__ == '__main__':

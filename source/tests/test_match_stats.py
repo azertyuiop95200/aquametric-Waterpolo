@@ -291,7 +291,7 @@ def test_import_csv_files_route_builds_report(client):
     assert r.status_code == 303 and r.headers["location"] == "/matches/1/statistiques?import=1"
     rep = client.get(r.headers["location"])
     assert rep.status_code == 200 and "1 – 1" in rep.text
-    assert "2 événement(s) retenu(s)" in rep.text and "1 doublon(s)" in rep.text and "volant" in rep.text
+    assert "2 événements retenus" in rep.text and "1 doublon entre fichiers ignoré" in rep.text and "volant" in rep.text
     got = client.get("/api/matches/1/codage").json()
     assert len(got["events"]) == 2
     # Ajout : un nouveau but fusionné au codage existant, sans doubler les anciens.
@@ -321,7 +321,7 @@ def test_import_reports_partial_overlaps_between_files(client):
     assert r.status_code == 200 and r.json()["evenements"] == 2 and len(r.json()["conflits"]) == 1
     r = client.post("/matches/1/codage/import", files=files, data={"mode": "remplacer"}, follow_redirects=False)
     rep = client.get(r.headers["location"]).text
-    assert "1 recouvrement(s) entre fichiers à vérifier" in rep and "b.csv, ligne 2" in rep
+    assert "1 recouvrement entre fichiers à vérifier" in rep and "b.csv, ligne 2" in rep
 
 
 def test_import_accepts_excel_workbook_mixed_with_csv(client):
@@ -663,7 +663,7 @@ def test_import_flags_score_column_mismatch(client):
     assert len(r.json()["ecarts_score"]) == 1 and not r.json()["conflits"]
     r = client.post("/matches/1/codage/import", files=files, data={"mode": "remplacer"}, follow_redirects=False)
     rep = client.get(r.headers["location"]).text
-    assert 'id="scoreColumnChecks"' in rep and "« 3-0 »" in rep and "recouvrement(s) entre fichiers" not in rep
+    assert 'id="scoreColumnChecks"' in rep and "« 3-0 »" in rep and "entre fichiers à vérifier</b>" not in rep
 
 
 def test_import_lists_columns_it_does_not_read(client):
@@ -676,7 +676,7 @@ def test_import_lists_columns_it_does_not_read(client):
     assert len(r.json()["colonnes_non_lues"]) == 1 and "« Match ID »" in r.json()["colonnes_non_lues"][0]
     r = client.post("/matches/1/codage/import", files=files, data={"mode": "remplacer"}, follow_redirects=False)
     rep = client.get(r.headers["location"]).text
-    assert 'id="ignoredColumns"' in rep and "« Zone »" in rep and "0 ligne(s) ou fichier(s) rejeté(s)" in rep
+    assert 'id="ignoredColumns"' in rep and "« Zone »" in rep and "0 ligne ou fichier rejeté" in rep
 
 
 def test_box_score_import_lists_columns_it_does_not_read(client):
@@ -719,7 +719,7 @@ def test_report_without_coding_says_when_clock_is_read_on_scoreboard(client, mon
            dict(second=104, period=1, clock_seconds=416, ocr_confidence=0.9)]
     monkeypatch.setattr(match_stats_routes, "_scoreboard_readings", lambda db, match: obs)
     r = client.get("/matches/1/statistiques")
-    assert r.status_code == 200 and "lus au tableau pour 1 événement(s) sur 2" in r.text
+    assert r.status_code == 200 and "lus au tableau pour 1 événement sur 2" in r.text
 
 
 def test_stats_report_checks_coded_clock_against_scoreboard(client, monkeypatch):
