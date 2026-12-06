@@ -477,7 +477,7 @@ def insights(S, spatial=None):
                 early_t = linked - late['tirs']
                 early_g = sum(b['buts'] for b in mt['tranches'].values()) - late['buts']
                 head = (f"{E(n)} prend {late['tirs']}/{linked} tirs rattachés à une possession après 20 s de possession "
-                        f"({late['buts']} but(s), {p0(late['pct'])})")
+                        f"({nb(late['buts'], 'but')}, {p0(late['pct'])})")
                 if early_t >= 3:
                     early_pct = 100.0 * early_g / early_t
                     late_pct = 100.0 * late['buts'] / late['tirs']
@@ -662,8 +662,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 f'<span><span class="chip" style="background:var(--B)"></span>{E(B["nom"])}</span></div>'
                 + ''.join(cmp_row(l, a, b, f or (lambda v: f'{v:g}')) for l, a, b, f in rows)
                 + ''.join(f'<p class="sub bppIncoherent">Buts / possession non affiché pour {E(X["nom"])} : '
-                          f'{X["buts_par_possession_incoherent"][0]} but(s) dans les périodes à possessions codées pour '
-                          f'{X["buts_par_possession_incoherent"][1]} possession(s) pouvant finir par un but (les autres '
+                          f'{nb(X["buts_par_possession_incoherent"][0], "but")} dans les périodes à possessions codées pour '
+                          f'{nb(X["buts_par_possession_incoherent"][1], "possession")} pouvant finir par un but (les autres '
                           'finissent par une perte, un tir raté, les 30 s ou la fin de période) : possessions incomplètement codées.</p>'
                           for X in (A, B) if X.get('buts_par_possession_incoherent'))
                 + '</section>')
@@ -738,13 +738,14 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     f'<div class="tile"><div class="k">{E(X["nom"])} — infériorité défendue</div><div class="v">{snc(str(X["inf_occasions"] - X["inf_buts_encaisses"]) + "/" + str(X["inf_occasions"]) + " · " + p0(X["inf_pct_defendu"]))}</div></div>'
                     f'<div class="tile"><div class="k">{E(X["nom"])} — penalties obtenus</div><div class="v">{nc(X["penalties_obtenus"], "penalty_concede")}</div></div>'
                     for X in (A, B)) + '</div>'
-                + ''.join(f'<p class="sub supFinPeriode">{E(X["nom"])} : dont {X["sup_occasions_fin_periode"]} occasion(s) de '
+                + ''.join(f'<p class="sub supFinPeriode">{E(X["nom"])} : dont {nb(X["sup_occasions_fin_periode"], "occasion")} de '
                           'supériorité sur exclusion à moins de 20 s de la fin d\'une période (surnombre écourté par la fin de '
                           'période, compté comme occasion selon la convention des feuilles officielles).</p>'
                           for X in (A, B) if X.get('sup_occasions_fin_periode'))
-                + ''.join(f'<p class="sub infFinPeriode">{E(X["nom"])} : dont {X["inf_occasions_fin_periode"]} infériorité(s) '
-                          'sur exclusion à moins de 20 s de la fin d\'une période : sans but encaissé, elle(s) compte(nt) comme '
-                          'défendue(s) alors que la fin de période a écourté le surnombre adverse.</p>'
+                + ''.join(f'<p class="sub infFinPeriode">{E(X["nom"])} : dont {nb(X["inf_occasions_fin_periode"], "infériorité")} '
+                          'sur exclusion à moins de 20 s de la fin d\'une période : sans but encaissé, '
+                          + ('elle compte comme défendue' if X["inf_occasions_fin_periode"] < 2 else 'elles comptent comme défendues')
+                          + ' alors que la fin de période a écourté le surnombre adverse.</p>'
                           for X in (A, B) if X.get('inf_occasions_fin_periode'))
                 + '<div class="grid2">'
                 + ''.join(f'<div><h3>{E(X["nom"])}</h3>{sit_table(X)}</div>' for X in (A, B)) + '</div>'
@@ -918,7 +919,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         secs.append('<section id="tir3d"><h2>Moment du tir en 3D et alternatives</h2>'
                     f'<p class="sub">{sm["tirs_contextualises"]} tirs replacés dans le suivi vidéo (seuls les tirs codés avec instant vidéo ET position le sont : la tireuse est la piste la plus proche de la position codée) ; {sm["tirs_avec_option"]} avec au moins une partenaire plus proche du but et libre (> 2 m), '
                     f'dont {sm["tirs_rates_avec_option"]} tirs non marqués'
-                    + (f' ; {sm["tirs_sans_adversaire"]} tir(s) sans adversaire suivie : espace et options non évalués'
+                    + (f' ; {nb(sm["tirs_sans_adversaire"], "tir")} sans adversaire suivie : espace et options non évalués'
                        if sm.get("tirs_sans_adversaire") else '') +
                     f'. Trait plein : tir ; pointillés : passes possibles. Pistes de relecture, pas un jugement automatique.</p>'
                     f'<div class="grid2">{cards}</div></section>')

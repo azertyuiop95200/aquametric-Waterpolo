@@ -88,7 +88,7 @@ def test_superiority_occasions_at_end_of_period_counted_and_flagged():
     A = S['equipes']['A'] if 'equipes' in S else S['A']
     assert A['sup_occasions'] == 2 and A['sup_occasions_fin_periode'] == 1
     html, _ = generate_report(HEAD + '1,0:10,B,3,exclusion,,\n1,5:00,B,4,exclusion,,\n1,4:50,A,4,tir,but,superiorite\n')
-    assert 'class="sub supFinPeriode"' in html and 'dont 1 occasion(s) de supériorité' in html
+    assert 'class="sub supFinPeriode"' in html and 'dont 1 occasion de supériorité' in html
 
 
 def test_superiority_end_of_period_not_flagged_when_period_uses_coded_possessions():
@@ -107,4 +107,4 @@ def test_inferiority_at_end_of_period_flagged_as_defended_by_default():
     A = S['equipes']['A'] if 'equipes' in S else S['A']
     assert A['inf_occasions'] == 2 and A['inf_occasions_fin_periode'] == 1
     html, _ = generate_report(HEAD + body)
-    assert 'class="sub infFinPeriode"' in html and 'dont 1 infériorité(s)' in html
+    assert 'class="sub infFinPeriode"' in html and 'dont 1 infériorité sur exclusion' in html and 'elle compte comme défendue' in html

@@ -18,7 +18,7 @@ def test_goals_beyond_scoring_possessions_hide_ratio():
     X = _team(body)
     assert X['buts_par_possession'] is None and X['buts_par_possession_incoherent'] == (2, 0)
     html, _ = generate_report(HEAD + body)
-    assert 'class="sub bppIncoherent"' in html and '2 but(s) dans les périodes à possessions codées pour 0 possession(s)' in html
+    assert 'class="sub bppIncoherent"' in html and '2 buts dans les périodes à possessions codées pour 0 possession pouvant' in html
 
 
 def test_coherent_possessions_keep_ratio():

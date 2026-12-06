@@ -1735,7 +1735,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « 1 buts de l'équipe codé(s) sans joueuse » -> « 1 but », « 2 tirs », « 1 exclusion de l'équipe codée sans joueuse »
   (`box_score._nb`). Assertions de `test_analytics_box_score.py` mises au texte exact ; les assertions négatives
   (« pas d'écart de tirs en supériorité ») couvrent singulier ET pluriel (regex), pour ne pas être affaiblies.
-  Reste : `consistency.py` (≈ 37 formes « (s) ») et `report.py` (≈ 14).
+  Reste : `consistency.py` (≈ 37 formes « (s) »).
+- [x] **P3-21** (passage 80) Rapport : « (1 but(s), …) » des tirs tardifs, « 2 but(s) … pour 0 possession(s) »,
+  « 1 occasion(s) de supériorité », « 1 infériorité(s) … elle(s) compte(nt) comme défendue(s) », « tir(s) sans adversaire »
+  accordés via `report.nb`. Restent volontairement « période(s) non codée(s) » (listes de périodes) et la finition signée
+  décimale (« +1,5 but(s) »).
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes
   importées (et par des tests + `live-browser-capture-e2e.yml`) : pas supprimables sans aplatir la chaîne (gros chantier).
   `analysis_input_routes_v2.create_flexible_uploaded_match`/`create_flexible_url_analysis` masquées,
