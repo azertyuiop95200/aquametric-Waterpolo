@@ -1433,8 +1433,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `consistency`). Les exports CSV gardent le numéro (réimport). `tests/test_analytics_overtime_labels.py`.
 - [x] **P2-123** (passage 68) Conversion .mkv / .avi en tâche de fond : pourcentage affiché dans le message du job pendant
   un réencodage H.264 (`-progress pipe:1`, au plus toutes les 2 s ; un rappel en échec ne casse jamais la conversion)
-  (`services/video_convert._run`, `video_action_routes._convert_stored_video`). Parties multiples : pas encore de
-  pourcentage (message seul). Tests `test_reencode_reports_progress_p2_123`, `test_failing_progress_callback…`.
+  (`services/video_convert._run`, `video_action_routes._convert_stored_video`) ; parties multiples / ajout : « Conversion
+  de la partie i/n (.avi) en .mp4 : x % » (`_convert_parts(parts, db, job)`, `tests/test_convert_parts_progress_p2_123.py`). Tests `test_reencode_reports_progress_p2_123`, `test_failing_progress_callback…`.
 ### P3 — nettoyage / optimisation
 - [x] **P3-13** (passage 68) Déroulé du score : « plus grand écart : +0 pour B » → « B jamais en tête »
   (`report.score_flow_html`). `tests/test_analytics_score_flow.py`.

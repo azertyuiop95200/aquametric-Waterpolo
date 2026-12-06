@@ -110,14 +110,8 @@ def _convert_stored_video(db, match, job, upload_dir) -> bool:
     job.message = base_message + "."
     db.commit()
 
-    def progress(fraction):  # P2-123 : pourcentage affiché pendant un réencodage de plusieurs minutes
-        try:
-            job.message = f"{base_message} : {int(fraction * 100)} %."
-            db.commit()
-        except Exception:
-            db.rollback()
     try:
-        written, _ = convert_to_mp4(source, progress=progress)
+        written, _ = convert_to_mp4(source, progress=_job_progress(db, job, base_message))
     except VideoConvertError as exc:
         job.status, job.message = "failed", f"Import impossible : {exc}"[:500]
         match.status = "analysis_failed"
@@ -129,13 +123,34 @@ def _convert_stored_video(db, match, job, upload_dir) -> bool:
     return True
 
 
-def _convert_parts(parts: list) -> list:
-    """P2-119 : parties .mkv / .avi… converties en .mp4 avant assemblage (lève VideoConvertError)."""
+def _job_progress(db, job, text):
+    """P2-123 : rappel de progression de conversion -> message du job (une erreur de base n'arrête rien)."""
+    def report(fraction):
+        try:
+            job.message = f"{text} : {int(fraction * 100)} %."
+            db.commit()
+        except Exception:
+            db.rollback()
+    return report
+
+
+def _convert_parts(parts: list, db=None, job=None) -> list:
+    """P2-119 : parties .mkv / .avi… converties en .mp4 avant assemblage (lève VideoConvertError).
+
+    P2-123 : avec ``db`` et ``job``, le message du job indique la partie convertie et le pourcentage."""
     from services.video_convert import convert_to_mp4, needs_conversion
     converted = []
     try:
-        for part in parts:
-            converted.append(convert_to_mp4(part)[0] if needs_conversion(part) and part.is_file() else part)
+        for index, part in enumerate(parts):
+            if not (needs_conversion(part) and part.is_file()):
+                converted.append(part)
+                continue
+            progress = None
+            if db is not None and job is not None:
+                text = f"Conversion de la partie {index + 1}/{len(parts)} ({part.suffix}) en .mp4"
+                progress = _job_progress(db, job, text)
+                progress(0.0)
+            converted.append(convert_to_mp4(part, progress=progress)[0])
     except Exception:
         for done, original in zip(converted, parts):
             if done != original:
@@ -169,7 +184,7 @@ def _assemble_then_analyse(match_id, job_id, part_names, original_names, include
         db.commit()
         from services.video_convert import VideoConvertError
         try:
-            parts = _convert_parts(parts)
+            parts = _convert_parts(parts, db, job)
             suffixes = {p.suffix.lower() for p in parts}
             target = UPLOAD_DIR / f"u{match.owner_id}_t{match.team_id}_m{match.id}_parts{suffixes.pop() if len(suffixes) == 1 else '.mp4'}"
             manifest = concat_parts(parts, target, names=list(original_names))
@@ -220,7 +235,7 @@ def _append_then_analyse(match_id, job_id, part_names, original_names, include_a
         try:
             if not match.video_path or not existing.is_file():
                 raise VideoPartsError("la vidéo déjà importée est introuvable.")
-            parts = _convert_parts(parts)
+            parts = _convert_parts(parts, db, job)
             if position is None:
                 manifest = append_parts(existing, parts, target, names=list(original_names))
             else:
