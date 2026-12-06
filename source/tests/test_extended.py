@@ -392,3 +392,25 @@ def test_auto_study_pack_labels_unconfirmed_events_as_candidates():
         assert rows[80].startswith("Candidat à vérifier")
     finally:
         db.close()
+
+
+def test_login_returns_to_the_requested_page_but_never_off_site():
+    """P1-165 : après connexion, retour à la page demandée (chemin local seulement)."""
+    client = TestClient(app)
+    email = register(client, "nexturl")
+    client.post("/logout", follow_redirects=False)
+    denied = client.get("/teams?x=1", follow_redirects=False)
+    assert denied.status_code == 303
+    assert denied.headers["location"] == "/login?next=%2Fteams%3Fx%3D1"
+    page = client.get(denied.headers["location"])
+    assert 'name="next" value="/teams?x=1"' in page.text
+    ok = client.post(denied.headers["location"], data={"email": email, "password": "password123"}, follow_redirects=False)
+    assert ok.status_code == 303 and ok.headers["location"] == "/teams?x=1"
+    client.post("/logout", follow_redirects=False)
+    evil = client.post("/login?next=//evil.example", data={"email": email, "password": "password123"}, follow_redirects=False)
+    assert evil.headers["location"] == "/dashboard"
+    client.post("/logout", follow_redirects=False)
+    form = client.post("/login", data={"email": email, "password": "password123", "next": "https://evil.example"}, follow_redirects=False)
+    assert form.headers["location"] == "/dashboard"
+    bad = client.post("/login", data={"email": email, "password": "wrong-pass", "next": "/teams"})
+    assert bad.status_code == 400 and 'name="next" value="/teams"' in bad.text

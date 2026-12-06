@@ -23,6 +23,7 @@ from auth import hash_password, verify_password
 from services.ratings import calculate_player_rating
 from services.video import youtube_embed, is_http_url, normalize_video_url
 from services.video_moment import moment_url
+from services.safe_redirect import login_url_for, safe_next
 from services.analysis_stub import baseline_analysis_message
 from services.media import create_screenshot, create_clip, MediaGenerationError, ffmpeg_available
 from services.waterpolo_knowledge import OFFICIAL_REFERENCES, TACTICAL_PHASES, ANALYSIS_DIMENSIONS
@@ -159,7 +160,8 @@ def clean_text(value: str, max_len: int = 160) -> str:
 
 @app.exception_handler(401)
 def login_required_handler(request: Request, exc: HTTPException):
-    return RedirectResponse(f"/login?next={request.url.path}", status_code=303)
+    # Retour à la page demandée après connexion (chemin local seulement, P1-165).
+    return RedirectResponse(login_url_for(request.url.path, request.url.query), status_code=303)
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -243,17 +245,18 @@ def register(request: Request, email: str = Form(...), password: str = Form(...)
 
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request):
-    return render(request, "login.html")
+    return render(request, "login.html", next_url=safe_next(request.query_params.get("next"), default=""))
 
 
 @app.post("/login")
-def login(request: Request, email: str = Form(...), password: str = Form(...), db: Session = Depends(get_db)):
+def login(request: Request, email: str = Form(...), password: str = Form(...), next: str = Form(""), db: Session = Depends(get_db)):
+    next_url = safe_next(next or request.query_params.get("next"), default="")
     user = db.scalar(select(User).where(User.email == email.strip().lower()))
     if not user or not verify_password(password, user.password_hash):
-        return render(request, "login.html", error="Invalid credentials.", status_code=400)
+        return render(request, "login.html", error="Invalid credentials.", next_url=next_url, status_code=400)
     request.session.clear()
     request.session["user_id"] = user.id
-    return RedirectResponse("/dashboard", status_code=303)
+    return RedirectResponse(next_url or "/dashboard", status_code=303)
 
 
 @app.post("/logout")
