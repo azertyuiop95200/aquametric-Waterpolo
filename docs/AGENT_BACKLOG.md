@@ -2476,3 +2476,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, import
   .mkv / .avi avec remux / conversion .mp4, P3-1.
+
+### 2026-12-06 ~06:40–07:15 UTC (passage 67)
+- Audit : P0/P1 restants toujours bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111, fusion humaine). Reprise
+  des lacunes du passage 66 (.mkv / .avi refusés, pages de connexion en anglais, passes décisives « 0 » ambiguës).
+- Faits : P2-119 (import .mkv / .avi / .mts / .mpg / .wmv… accepté et converti en .mp4 avant l'analyse : remux sans perte
+  ou réencodage H.264, fichier unique / parties / ajout), P3-12 (connexion / inscription en français), P2-120 (part des
+  buts avec passe décisive codée, buts sans passeuse signalés « indiscernables »).
+- Tests : 494 tests purs (analytics + vidéo ffmpeg) OK localement ; CI v12-ci 1er essai ROUGE (2 tests passent un
+  `SimpleNamespace` sans `video_path` à `_upload_analysis`) → helper rendu tolérant (`getattr`), CI relancée sur
+  `agent/p2-120` avant avance rapide de main.
+- Lacunes : .mov / .mp4 en HEVC (iPhone) acceptés tels quels — lecture navigateur non garantie partout (convertir
+  demanderait un réencodage coûteux sur Render : à décider) ; conversion faite dans la tâche de fond sans progression
+  chiffrée (message seul).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, HEVC, P3-1.
