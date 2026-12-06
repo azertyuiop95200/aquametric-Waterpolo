@@ -2868,3 +2868,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   LongoMatch (JSON) toujours non lus ; messages « (s) » de `consistency.py` / `box_score.py` ; P3-1 ouvert.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-06 ~18:40–19:25 UTC (passage 79)
+- Audit : P0/P1 restants toujours bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111 toujours ouverte, fusion
+  humaine). Angle : lacunes du passage 78 (période contradictoire dans les timelines XML, exports JSON non lus).
+- Faits : P1-185 (libellé « Period » contredisant le segment de période signalé dans « à vérifier »), P2-140 (import des
+  exports JSON : liste d'objets ou clé « events », `.json` accepté par la route et les trois formulaires), P2-141 (en-têtes
+  camelCase « gameClock », « teamName », « eventType »… lus ; aller-retour du JSON de l'API de codage vérifié).
+- Tests : 558 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p2-140` (4f9ab83, puis c458bf4) avant
+  chaque avance rapide de main.
+- Lacunes : projets LongoMatch / Dartfish natifs (formats propriétaires imbriqués) non lus faute de fichier réel ;
+  booléens JSON lus « oui / non » (une colonne « powerPlay: true » n'est pas traduite en situation) ; messages « (s) » de
+  `consistency.py` / `box_score.py` (≈ 80 assertions de tests à adapter) ; P3-1 ouvert.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
