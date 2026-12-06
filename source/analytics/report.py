@@ -198,7 +198,9 @@ def after_exclusions_html(S):
     n = S['noms']
     txt = ' · '.join(f"{E(n[T])} : {r['exclusions']} exclusion(s) adverse(s), suivie(s) d'un but marqué dans les 20 s : "
                      f"{r['suivies_but']} ({p0(100 * r['suivies_but'] / r['exclusions'])}), d'un but encaissé : "
-                     f"{r['suivies_but_encaisse']}" for T, r in d.items() if r['exclusions'])
+                     f"{r['suivies_but_encaisse']}"
+                     + (f" (dont {r['fenetre_incomplete']} à moins de 20 s de la fin d'une période : fenêtre incomplète)"
+                        if r.get('fenetre_incomplete') else '') for T, r in d.items() if r['exclusions'])
     return ('<p class="sub" id="apresExclusion">Après exclusion (premier but hors penalty dans les 20 s de jeu, même '
             'période ; ne prouve pas que le surnombre durait encore) — ' + txt + '.</p>')
 
@@ -480,7 +482,9 @@ def insights(S, spatial=None):
         lead = A if diff > 0 else B
         out.append(f"Bilan des exclusions favorable à <b>{E(lead['nom'])}</b> (+{abs(diff)}) : chaque exclusion offre 20 s de jeu à 6 contre 5, principale situation spéciale du jeu.")
     ax = S.get('apres_exclusion') or {}
-    parts = [f"{E(S['noms'][T])} {r['suivies_but']}/{r['exclusions']}" for T, r in ax.items() if r['exclusions']]
+    parts = [f"{E(S['noms'][T])} {r['suivies_but']}/{r['exclusions']}"
+             + (f" (dont {r['fenetre_incomplete']} en fin de période, fenêtre incomplète)" if r.get('fenetre_incomplete') else '')
+             for T, r in ax.items() if r['exclusions']]
     if parts:
         out.append("Exclusions adverses suivies d'un but dans les 20 s (hors penalty) : " + ' · '.join(parts) + '.')
     # P1-132 : période non codée AVANT la dernière codée (buts de cette période inconnus) -> « chaque période codée »

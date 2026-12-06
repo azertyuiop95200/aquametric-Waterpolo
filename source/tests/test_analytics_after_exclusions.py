@@ -18,7 +18,7 @@ def test_none_without_exclusion():
 def test_goal_within_20s_counts_for_beneficiary():
     # B commet l'exclusion -> A en bénéficie ; but de A 15 s après (même sans situation codée).
     d = after_exclusions(_ev('1,6:00,B,3,exclusion,,\n1,5:45,A,4,tir,but,\n'))
-    assert d['A'] == {'exclusions': 1, 'suivies_but': 1, 'suivies_but_encaisse': 0}
+    assert d['A'] == {'exclusions': 1, 'suivies_but': 1, 'suivies_but_encaisse': 0, 'fenetre_incomplete': 0}
     assert d['B']['exclusions'] == 0
 
 
@@ -26,12 +26,12 @@ def test_goal_after_window_or_other_period_or_penalty_not_counted():
     d = after_exclusions(_ev('1,6:00,B,3,exclusion,,\n1,5:30,A,4,tir,but,\n'
                              '1,0:10,B,3,exclusion,,\n2,7:55,A,4,tir,but,\n'
                              '2,5:00,B,2,exclusion,,\n2,4:55,A,7,tir,but,penalty\n'))
-    assert d['A'] == {'exclusions': 3, 'suivies_but': 0, 'suivies_but_encaisse': 0}
+    assert d['A'] == {'exclusions': 3, 'suivies_but': 0, 'suivies_but_encaisse': 0, 'fenetre_incomplete': 1}
 
 
 def test_goal_conceded_by_beneficiary():
     d = after_exclusions(_ev('1,6:00,B,3,exclusion,,\n1,5:50,B,9,tir,but,\n1,5:45,A,4,tir,but,\n'))
-    assert d['A'] == {'exclusions': 1, 'suivies_but': 0, 'suivies_but_encaisse': 1}
+    assert d['A'] == {'exclusions': 1, 'suivies_but': 0, 'suivies_but_encaisse': 1, 'fenetre_incomplete': 0}
 
 
 def test_report_paragraph():
@@ -57,3 +57,12 @@ def test_foul_list_ignores_penalty_goal_after_exclusion_like_summary():
     assert excl['type'] == 'exclusion' and excl['but_adverse_20s'] is False
     assert pen['type'] == 'penalty_concede' and pen['but_adverse_20s'] is True
     assert S['apres_exclusion']['B']['suivies_but'] == 0
+
+
+def test_exclusion_in_last_20s_of_period_flagged_incomplete_p2_127():
+    """P2-127 : exclusion à 0:10 de la fin -> fenêtre de 20 s tronquée, signalée dans le rapport."""
+    d = after_exclusions(_ev('1,0:10,B,3,exclusion,,\n1,0:20,B,3,exclusion,,\n'))
+    assert d['A']['exclusions'] == 2 and d['A']['fenetre_incomplete'] == 1
+    html, _ = generate_report(HEAD + '1,0:10,B,3,exclusion,,\n2,6:00,A,4,tir,but,\n')
+    assert "dont 1 à moins de 20 s de la fin d'une période : fenêtre incomplète" in html
+    assert 'dont 1 en fin de période, fenêtre incomplète' in html

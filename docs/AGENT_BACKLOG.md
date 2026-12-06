@@ -1475,6 +1475,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « contres comptés pour l'équipe mais contreuse non codée » (`report`).
   `test_blocks_read_from_shots_explain_missing_blocker_p2_126`.
 
+- [x] **P2-127** (passage 71) Suite des exclusions : une exclusion à moins de 20 s de la fin d'une période était
+  comptée comme « non suivie d'un but » alors que la fenêtre d'observation était tronquée. Comptée, mais signalée
+  (`events.after_exclusions` → `fenetre_incomplete`, paragraphe `#apresExclusion` et point clé).
+  `test_exclusion_in_last_20s_of_period_flagged_incomplete_p2_127`.
 ### P3 — nettoyage / optimisation
 - [x] **P3-13** (passage 68) Déroulé du score : « plus grand écart : +0 pour B » → « B jamais en tête »
   (`report.score_flow_html`). `tests/test_analytics_score_flow.py`.

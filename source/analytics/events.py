@@ -790,11 +790,14 @@ def after_exclusions(events):
         return None
     goals = sorted((e for e in events if e['type'] == 'tir' and e['issue'] == 'but' and e['situation'] != 'penalty'),
                    key=lambda e: e['t'])
-    out = {T: {'exclusions': 0, 'suivies_but': 0, 'suivies_but_encaisse': 0} for T in ('A', 'B')}
+    out = {T: {'exclusions': 0, 'suivies_but': 0, 'suivies_but_encaisse': 0, 'fenetre_incomplete': 0} for T in ('A', 'B')}
     for x in excl:
         T = other(x['equipe'])
         rec = out[T]
         rec['exclusions'] += 1
+        # P2-127 : exclusion à moins de 20 s de la fin de la période -> fenêtre d'observation tronquée (la période
+        # s'arrête avant) : comptée, mais signalée pour ne pas lire « non suivie d'un but » comme un échec du surnombre.
+        rec['fenetre_incomplete'] += period_end(x) - x['t'] < EXCLUSION_WINDOW_S
         first = next((g for g in goals if g['periode'] == x['periode'] and 0 <= g['t'] - x['t'] <= EXCLUSION_WINDOW_S), None)
         if first is not None:
             rec['suivies_but'] += first['equipe'] == T
