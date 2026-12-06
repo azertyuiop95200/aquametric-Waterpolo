@@ -47,8 +47,8 @@ def test_last_minute_goals_per_period():
 def test_after_timeouts_counts_first_shot_of_requesting_team():
     S = _S('1,5:00,A,,temps_mort,\n1,4:40,B,7,tir,arret\n1,4:35,A,4,tir,but\n1,4:30,A,4,tir,but\n'
            '2,6:00,B,,temps_mort,\n2,5:00,B,7,tir,but\n')
-    assert S['apres_temps_mort'] == {'A': {'temps_morts': 1, 'suivis_tir': 1, 'suivis_but': 1},
-                                     'B': {'temps_morts': 1, 'suivis_tir': 0, 'suivis_but': 0}}
+    assert S['apres_temps_mort'] == {'A': {'temps_morts': 1, 'suivis_tir': 1, 'suivis_but': 1, 'sans_tir_fin_periode': 0},
+                                     'B': {'temps_morts': 1, 'suivis_tir': 0, 'suivis_but': 0, 'sans_tir_fin_periode': 0}}
     html, _ = generate_report(HEAD + '1,5:00,A,,temps_mort,\n1,4:35,A,4,tir,arret\n')
     assert 'id="apresTempsMort"' in html and "d'un but : 0" in html
 
@@ -76,7 +76,7 @@ def test_shot_after_opponent_possession_does_not_follow_timeout():
     S = _S('1,5:00,A,,temps_mort,\n1,4:58,A,,possession,perte\n1,4:50,B,,possession,\n1,4:45,B,7,tir,arret\n'
            '1,4:40,A,,possession,\n1,4:30,A,4,tir,but\n'
            '2,6:00,A,,temps_mort,\n2,5:58,A,,possession,\n2,5:40,A,5,tir,but\n2,5:40,B,,possession,\n')
-    assert S['apres_temps_mort']['A'] == {'temps_morts': 2, 'suivis_tir': 1, 'suivis_but': 1}
+    assert S['apres_temps_mort']['A'] == {'temps_morts': 2, 'suivis_tir': 1, 'suivis_but': 1, 'sans_tir_fin_periode': 0}
 
 
 def test_uncoded_period_before_last_coded_one_is_not_time_in_lead():
@@ -147,3 +147,11 @@ def test_team_never_ahead_is_said_not_plus_zero():
     from analytics.cli import generate_report
     html, _ = generate_report('periode,chrono,equipe,joueur,type,issue,situation\n1,7:00,A,4,tir,but,\n1,6:00,B,5,tir,but,\n')
     assert 'plus grand écart : +1 pour Équipe A, Équipe B jamais en tête' in html and '+0 pour' not in html
+
+
+def test_timeout_near_end_of_period_without_shot_flagged_p2_128():
+    """P2-128 : temps mort à 0:20 sans tir -> fenêtre incomplète signalée ; à 5:00 sans tir -> non signalé."""
+    S = _S('1,0:20,A,,temps_mort,\n2,5:00,A,,temps_mort,\n2,4:00,B,7,tir,but\n')
+    assert S['apres_temps_mort']['A']['sans_tir_fin_periode'] == 1
+    html, _ = generate_report(HEAD + '1,0:20,A,,temps_mort,\n2,4:00,B,7,tir,but\n')
+    assert "dont 1 sans tir à moins de 35 s de la fin d'une période : fenêtre incomplète" in html

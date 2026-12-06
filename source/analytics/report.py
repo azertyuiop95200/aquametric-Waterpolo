@@ -185,7 +185,9 @@ def after_timeouts_html(S):
         return ''
     n = S['noms']
     txt = ' · '.join(f"{E(n[T])} : {r['temps_morts']} temps mort(s), suivi(s) d'un tir dans les 35 s : {r['suivis_tir']}, "
-                     f"d'un but : {r['suivis_but']}" for T, r in d.items() if r['temps_morts'])
+                     f"d'un but : {r['suivis_but']}"
+                     + (f" (dont {r['sans_tir_fin_periode']} sans tir à moins de 35 s de la fin d'une période : fenêtre "
+                        "incomplète)" if r.get('sans_tir_fin_periode') else '') for T, r in d.items() if r['temps_morts'])
     return ('<p class="sub" id="apresTempsMort">Après temps mort (1er tir de l\'équipe qui l\'a demandé, même période) — '
             + txt + '.</p>')
 

@@ -1480,6 +1480,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (`events.after_exclusions` → `fenetre_incomplete`, paragraphe `#apresExclusion` et point clé ; tableau des exclusions :
   « non (fin de période) », note « durée maximale »).
   `test_exclusion_in_last_20s_of_period_flagged_incomplete_p2_127`.
+- [x] **P2-128** (passage 71) Suite des temps morts : un temps mort sans tir à moins de 35 s de la fin d'une période
+  (fréquent en fin de période) comptait comme « non suivi d'un tir » sans nuance. Signalé « fenêtre incomplète »
+  (`events.after_timeouts` → `sans_tir_fin_periode`, paragraphe `#apresTempsMort`).
+  `test_timeout_near_end_of_period_without_shot_flagged_p2_128`.
 ### P3 — nettoyage / optimisation
 - [x] **P3-13** (passage 68) Déroulé du score : « plus grand écart : +0 pour B » → « B jamais en tête »
   (`report.score_flow_html`). `tests/test_analytics_score_flow.py`.

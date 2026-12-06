@@ -757,7 +757,7 @@ def after_timeouts(events):
     timeouts = [e for e in events if e['type'] == 'temps_mort' and e['equipe'] in ('A', 'B')]
     if not timeouts:
         return None
-    out = {T: {'temps_morts': 0, 'suivis_tir': 0, 'suivis_but': 0} for T in ('A', 'B')}
+    out = {T: {'temps_morts': 0, 'suivis_tir': 0, 'suivis_but': 0, 'sans_tir_fin_periode': 0} for T in ('A', 'B')}
     shots = sorted((e for e in events if e['type'] == 'tir'), key=lambda e: e['t'])
     for to in timeouts:
         rec = out[to['equipe']]
@@ -773,6 +773,10 @@ def after_timeouts(events):
         if nxt is not None:
             rec['suivis_tir'] += 1
             rec['suivis_but'] += nxt['issue'] == 'but'
+        elif period_end(to) - to['t'] < TIMEOUT_WINDOW_S:
+            # P2-128 : temps mort sans tir à moins de 35 s de la fin de la période : la période a pu s'achever avant
+            # le tir (fenêtre incomplète) — signalé pour ne pas le lire comme une possession ratée.
+            rec['sans_tir_fin_periode'] += 1
     return out
 
 
