@@ -102,8 +102,9 @@ def _upload_analysis(match_id, job_id, include_audio):
 def _convert_stored_video(db, match, job, upload_dir) -> bool:
     """P2-119 : vidéo importée en .mkv / .avi… convertie en .mp4 (lisible dans le rapport) avant l'analyse."""
     from services.video_convert import VideoConvertError, convert_to_mp4, needs_conversion
-    source = Path(upload_dir) / Path(match.video_path or "").name
-    if not (match.video_path and needs_conversion(source) and source.is_file()):
+    stored = getattr(match, "video_path", "") or ""
+    source = Path(upload_dir) / Path(stored).name
+    if not (stored and needs_conversion(source) and source.is_file()):
         return True
     job.message = f"Conversion de la vidéo {source.suffix} en .mp4 (lecture dans le rapport)."
     db.commit()
