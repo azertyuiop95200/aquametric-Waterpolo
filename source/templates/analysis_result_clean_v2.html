@@ -169,7 +169,7 @@
            data-enrichment="{{capture_progress.enrichment_status}}" data-clips="{{capture_progress.media_clips}}"
            data-actions-revision="{{capture_progress.actions.revision if capture_progress.actions is defined else ''}}">
     <h2>Le rapport se complète</h2>
-    <p data-progress-label>Consolidation des lectures et préparation des extraits vidéo… {{capture_progress.media_clips}} extrait(s) disponible(s).</p>
+    <p data-progress-label>Consolidation des lectures et préparation des extraits vidéo… {{ capture_progress.media_clips }} {{ 'extrait disponible' if (capture_progress.media_clips or 0) < 2 else 'extraits disponibles' }}.</p>
     <p class="evidence-note">Les nouvelles données apparaissent automatiquement. Une vidéo en cours de lecture ne sera pas interrompue.</p>
   </section>
   <script src="/static/report-progress.js" defer></script>
@@ -243,7 +243,7 @@
       <h2>Score / scoreboard</h2>
       {% set obs = automatic.observations or [] %}
       {% if obs %}
-        <p><strong>{{obs|length}} observation(s) OCR</strong></p>
+        <p><strong>{{obs|length}} {{ 'observation' if obs|length < 2 else 'observations' }} OCR</strong></p>
         <p class="evidence-note">Les lectures OCR ci-dessous restent des observations/candidats tant qu’elles ne sont pas suffisamment cohérentes pour être vérifiées.</p>
       {% else %}
         <p class="unmeasured">— · score non vérifié</p>
@@ -295,7 +295,7 @@
       <form action="/matches/{{match.id}}/analysis/captured-clips" method="post"><button class="btn" type="submit">Relancer les extraits de la capture</button></form>
       {% endif %}
       {% if sequences %}
-        <p><strong>{{sequence_summary.downloadable_clips}}</strong> extrait(s) vidéo disponible(s) · {{sequences|length}} séquence(s) indexée(s).</p>
+        <p><strong>{{sequence_summary.downloadable_clips}}</strong> {{ 'extrait vidéo disponible' if (sequence_summary.downloadable_clips or 0) < 2 else 'extraits vidéo disponibles' }} · {{sequences|length}} {{ 'séquence indexée' if sequences|length < 2 else 'séquences indexées' }}.</p>
         <div class="report-grid">
         {% for s in sequences %}
         <article class="candidate" id="sequence-{{loop.index}}">

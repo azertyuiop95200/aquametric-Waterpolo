@@ -133,7 +133,7 @@ async function push(){try{const r=await fetch('/api/matches/'+MID+'/codage',{met
  body:JSON.stringify({events:st.ev,equipes:[$('#nA').value,$('#nB').value],categorie:$('#cat').value,duree_periode:$('#perLen').value,duree_prolongation:$('#otLen').value,longueur_terrain:$('#poolLen').value,revision:st.rev})});const j=await r.json();
  if(r.status===409){$('#saveinfo').textContent=j.detail;return}if(!r.ok)throw new Error(j.detail||r.status);
  st.rev=j.revision;dirty=false;try{localStorage.setItem(KEY,JSON.stringify({parts:PARTS_SIG,ev:st.ev,sync:st.sync,dirty:false}))}catch(e){}
- $('#saveinfo').textContent='enregistré ('+j.evenements+' év.)'+(j.erreurs.length?' · '+j.erreurs.length+' ligne(s) à corriger : '+j.erreurs[0]:'')}
+ $('#saveinfo').textContent='enregistré ('+j.evenements+' év.)'+(j.erreurs.length?' · '+j.erreurs.length+(j.erreurs.length>1?' lignes':' ligne')+' à corriger : '+j.erreurs[0]:'')}
  catch(err){$('#saveinfo').textContent='échec de l\'enregistrement ('+err.message+') : conservé sur cet appareil'}}
 window.addEventListener('beforeunload',e=>{if(dirty){push();e.preventDefault()}});
 $('#file').onchange=e=>{const f=e.target.files[0];if(f){v.src=URL.createObjectURL(f);BOARD.length=0;$('#syncinfo').textContent='fichier local : lectures du tableau du match non utilisées (autre vidéo) ; synchroniser le chrono'}};
@@ -207,7 +207,7 @@ $('#imp').onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(!
  try{const r=await fetch('/matches/'+MID+'/codage/import',{method:'POST',body:fd,headers:{accept:'application/json'},credentials:'same-origin'});const j=await r.json();
   if(!r.ok)throw new Error(j.detail||r.status);
   try{localStorage.setItem(KEY,JSON.stringify({parts:PARTS_SIG,ev:[],sync:st.sync,dirty:false}))}catch(_){}
-  alert(j.evenements+' événement(s) importé(s)'+(j.erreurs&&j.erreurs.length?' · '+j.erreurs.length+' ligne(s) rejetée(s), ex. : '+j.erreurs[0]:''));location.reload()}
+  alert(j.evenements+(j.evenements>1?' événements importés':' événement importé')+(j.erreurs&&j.erreurs.length?' · '+j.erreurs.length+(j.erreurs.length>1?' lignes rejetées':' ligne rejetée')+', ex. : '+j.erreurs[0]:''));location.reload()}
  catch(err){if(was)save();$('#saveinfo').textContent='import refusé : '+err.message}};
 $('#undo').onclick=()=>{st.ev.pop();render();save()};
 $('#nA').onchange=$('#nB').onchange=$('#cat').onchange=save;

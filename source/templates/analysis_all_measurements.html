@@ -4,7 +4,7 @@
 <section class="report-card section-wide" id="completeMatchStatistics">
 <h2>Toutes les statistiques du match</h2>
 <p>{{ snapshot.statistics.note }}</p>
-<p>{{ snapshot.statistics.excluded_unverified_events }} événement(s) non confirmé(s) exclu(s) des calculs.</p>
+<p>{{ snapshot.statistics.excluded_unverified_events }} {{ 'événement non confirmé exclu' if (snapshot.statistics.excluded_unverified_events or 0) < 2 else 'événements non confirmés exclus' }} des calculs.</p>
 {% if snapshot.reference %}<details><summary>Statistiques de la feuille publique associée — source distincte de la vidéo</summary>{{ render(snapshot.reference,snapshot.statistics.labels) }}</details>{% endif %}
 {% if snapshot.tactical %}<details><summary>Analyse tactique et limites de couverture</summary>{{ render(snapshot.tactical,snapshot.statistics.labels) }}</details>{% endif %}
 {% for side,name in [('team',match.team.name),('opponent',match.opponent)] %}

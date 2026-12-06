@@ -1621,6 +1621,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `test_timeout_near_end_of_period_without_shot_flagged_p2_128`.
 ### P3 — nettoyage / optimisation
 
+- [x] **P3-26** (passage 82) Accords des gabarits du rapport : événements non confirmés exclus (toutes les mesures),
+  joueuses de la feuille de totaux (rapport portable), extraits disponibles / observations OCR / séquences indexées
+  (rapport principal), détections retenues / observations écartées (actions vidéo), messages JS de la page de codage
+  (« 1 événement importé », « 2 lignes rejetées », lignes à corriger). Gabarits analysés par Jinja, JS vérifié `node --check`.
 - [x] **P3-25** (passage 82) Accords du résumé d'import de fichiers de stats (« 2 fichiers, 1 événement retenu, 0 ligne ou
   fichier rejeté, 1 doublon entre fichiers ignoré », recouvrements, « … et N autres »), des messages de recalage
   (instants dans une vidéo retirée, périodes approximées, chrono lu au tableau), des notes de l'export ZIP, du tableau de

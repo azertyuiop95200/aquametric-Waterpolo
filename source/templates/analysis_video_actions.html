@@ -12,7 +12,7 @@
   {% endif %}
   {% if actions.stale_source %}<p class="warn" id="staleVideoActions" role="status">{{ actions.stale_source }}</p>{% endif %}
   {% if actions.events %}
-  <p>{{ actions.event_count }} détection(s) retenue(s) · {{ actions.excluded_count }} observation(s) écartée(s) des calculs pour incertitude ou contradiction.</p>
+  <p>{{ actions.event_count }} {{ 'détection retenue' if (actions.event_count or 0) < 2 else 'détections retenues' }} · {{ actions.excluded_count }} {{ 'observation écartée' if (actions.excluded_count or 0) < 2 else 'observations écartées' }} des calculs pour incertitude ou contradiction.</p>
   <p>{{ actions.note }}</p>
   <div style="overflow-x:auto"><table class="metric-table"><thead><tr><th>Mesure automatique</th><th>{{ match.team.name }}</th><th>{{ match.opponent }}</th><th>Équipe indéterminée</th></tr></thead><tbody>
   {% for key,value in actions.team.basic.items() %}<tr><td>{{ actions.labels.get(key,key) }}</td>
