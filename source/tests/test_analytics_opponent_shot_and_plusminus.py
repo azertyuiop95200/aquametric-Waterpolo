@@ -47,3 +47,34 @@ def test_passes_without_passer_do_not_name_a_hub():
     assert '1/2 passes réussies' in text and '#?' not in text and 'articulé' not in text
     text = ' '.join(insights(_S('1,7:00,A,4,passe,reussie,\n')))
     assert 'jeu articulé autour de la #4' in text
+
+
+FULL = 'periode,chrono,equipe,joueur,type,issue,situation,x,y,joueur2\n'
+
+
+def _S2(body):
+    rows, errors = ev.load_events(FULL + body)
+    assert not errors, errors
+    return ev.compute(rows)
+
+
+def test_hub_requires_successful_passes_and_a_strict_leader_p1_166():
+    """P1-166 : passes toutes ratées ou égalité -> pas de « jeu articulé autour de… » ni de plaque tournante."""
+    from analytics.report import insights
+    S = _S2('1,7:00,A,6,passe,ratee,,,,4\n1,6:50,A,4,passe,ratee,,,,6\n')
+    assert S['equipes']['A']['passes']['plaque_tournante'] is None
+    text = ' '.join(insights(S))
+    assert '0/2 passes réussies' in text and 'articulé' not in text
+    S = _S2('1,7:00,A,6,passe,reussie,,,,4\n1,6:50,A,7,passe,reussie,,,,8\n')
+    assert S['equipes']['A']['passes']['plaque_tournante'] is None  # 4 joueuses à 1 implication chacune
+    S = _S2('1,7:00,A,6,passe,reussie,,,,4\n1,6:50,A,4,passe,reussie,,,,8\n1,6:40,A,9,passe,ratee,,,,4\n')
+    assert S['equipes']['A']['passes']['plaque_tournante'] == '4'
+
+
+def test_most_profitable_zone_needs_two_zones_and_a_goal_p1_166():
+    """P1-166 : une seule zone à ≥ 4 tirs (0/4) n'est pas « la plus rentable »."""
+    from analytics.report import insights
+    lines = ''.join(f'1,7:{50 - i:02d},A,4,tir,arret,jeu_place,3,10\n' for i in range(4))
+    lines += '1,6:00,A,5,tir,but,jeu_place,6,2\n'
+    text = ' '.join(insights(_S2(lines)))
+    assert 'zone la plus utilisée' in text and 'la plus rentable' not in text

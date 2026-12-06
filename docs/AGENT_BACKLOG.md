@@ -986,6 +986,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des situations pour l'équipe (au moins une action hors « jeu placé ») ; case vide = non lue : feuille < codage signalé
   seulement si la colonne est renseignée pour toutes les joueuses. `test_goals_by_situation_compared_with_coding_only_when_situations_are_coded`.
 
+- [x] **P1-166** (passage 68) Rapport stats : (a) « plaque tournante » / « jeu articulé autour de la #N » nommait la
+  1re joueuse saisie en cas d'égalité ou quand toutes les passes étaient ratées (ordre de saisie, pas un fait) → définie
+  sur les passes RÉUSSIES données + reçues avec leader strict, sinon « non déterminée » ; tableau des liaisons vide
+  remplacé par une phrase ; (b) « zone la plus rentable (≥ 4 tirs) : … (0/4) » quand une seule zone atteint 4 tirs ou
+  sans but → plus citée (`advanced.passing`, `report.insights`, `report.pass_block`). Trouvé en relisant un rapport
+  généré sur un match synthétique. Tests dans `tests/test_analytics_opponent_shot_and_plusminus.py`.
 ### P2 — exhaustivité
 
 - [x] **P2-68** (passage 41) Feuille de totaux avec une colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots »,

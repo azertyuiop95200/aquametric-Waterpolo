@@ -417,7 +417,11 @@ def insights(S, spatial=None):
             # Dénominateur = buts localisés : un but sans coordonnées n'est ni « près » ni « loin ».
             located = sum(v['buts'] for v in z.values())
             big = [(k, v) for k, v in z.items() if v['tirs'] >= 4]
-            best = max(big, key=lambda kv: kv[1]['pct'] or 0) if big else None
+            # P1-166 : « la plus rentable » n'a de sens qu'en comparant au moins deux zones et avec au moins un but ;
+            # sinon (une seule zone ≥ 4 tirs, ou 0 but partout) on ne qualifie pas une zone à 0 % de « rentable ».
+            best = max(big, key=lambda kv: kv[1]['pct'] or 0) if len(big) >= 2 else None
+            if best and not best[1]['buts']:
+                best = None
             vol = max(z.items(), key=lambda kv: kv[1]['tirs'])
             # Penalties hors zones (P1-128) : ni « localisés », ni « non localisés » ; signalés à part.
             pen_goals = (X.get('par_situation') or {}).get('penalty', {}).get('buts', 0)
@@ -693,9 +697,13 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         if not pz['passes']:
             return f'<div><h3>{E(X["nom"])}</h3><p class="sub">Aucune passe codée.</p></div>'
         top = ''.join(f'<tr><td>#{E(a)} → #{E(b)}</td><td>{n}</td></tr>' for (a, b), n in pz['reseau'][:8])
+        hub = (f'Plaque tournante : #{E(pz["plaque_tournante"])} (passes réussies données + reçues).'
+               if pz.get('plaque_tournante') else
+               'Plaque tournante non déterminée (aucune passe réussie attribuée ou égalité entre joueuses).')
+        links = (f'<table><thead><tr><th>Liaison la plus utilisée</th><th>Passes</th></tr></thead><tbody>{top}</tbody></table>'
+                 if top else '<p class="sub">Aucune liaison mesurée : il faut une passe réussie codée avec passeuse et receveuse.</p>')
         return (f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])} — {pz["reussies"]}/{pz["passes"]} réussies ({p0(pz["pct"])})</h3>'
-                f'{network_svg(pz, f"var(--{T})")}<p class="sub">Plaque tournante : #{E(pz["plaque_tournante"] or "?")} (passes données + reçues).</p>'
-                f'<table><thead><tr><th>Liaison la plus utilisée</th><th>Passes</th></tr></thead><tbody>{top}</tbody></table></div>')
+                f'{network_svg(pz, f"var(--{T})")}<p class="sub">{hub}</p>{links}</div>')
     secs.append('<section id="passes"><h2>Passes et réseau de jeu</h2><p class="sub">Épaisseur d\'un trait = nombre de passes réussies entre deux joueuses (numéros de bonnet).</p>'
                 '<div class="grid2">' + ''.join(pass_block(T, X) for T, X in (('A', A), ('B', B))) + '</div></section>')
 

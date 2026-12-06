@@ -59,9 +59,12 @@ def passing(events, team):
             by_player[e['joueur']]['reussies'] += e['issue'] == 'reussie'
         if e['joueur2'] and e['issue'] == 'reussie':
             by_player[e['joueur2']]['recues'] += 1
-    hubs = sorted(by_player.items(), key=lambda kv: -(kv[1]['passes'] + kv[1]['recues']))
+    # P1-166 : plaque tournante = joueuse la plus impliquée dans les passes RÉUSSIES (données + reçues), seulement si
+    # elle devance strictement les autres : passes toutes ratées ou égalité -> non déterminée (pas un ordre de saisie).
+    hubs = sorted(((k, v['reussies'] + v['recues']) for k, v in by_player.items()), key=lambda kv: -kv[1])
+    hub = hubs[0][0] if hubs and hubs[0][1] > 0 and (len(hubs) == 1 or hubs[0][1] > hubs[1][1]) else None
     return dict(passes=len(ps), reussies=len(ok), pct=_pct(len(ok), len(ps)), reseau=net.most_common(),
-                joueuses={k: dict(v) for k, v in by_player.items()}, plaque_tournante=hubs[0][0] if hubs else None)
+                joueuses={k: dict(v) for k, v in by_player.items()}, plaque_tournante=hub)
 
 
 def _in_possession(events, poss, k, kind, issue=None):
