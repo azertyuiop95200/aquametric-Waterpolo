@@ -2571,3 +2571,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, durée des
   prolongations par compétition, P3-1.
+
+### 2026-12-06 ~08:40–09:30 UTC (passage 69)
+- Audit : P0/P1 restants toujours bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111, fusion humaine). Angle :
+  lacunes du passage 68 + relecture critique de deux rapports synthétiques (tirs + exclusions seuls, jeunes 4 × 7 min ;
+  codage complet possessions / passes / entrées).
+- Faits : P1-169 (possession 6c5 / 5c6 sans exclusion correspondante signalée), P2-124 (issues de tir françaises
+  « bloqué », « parade », « arrêté par la gardienne »… ; liste attendue dans le message d'erreur), P1-170 (couverture
+  « Partiel » quand interceptions / duels ou contre-attaques ne sont pas codés, comme le comparatif), P3-14 (infobulles
+  des cartes de tirs en français), P1-171 (« zones à faible rendement » présentées comme référence générale), P2-125
+  (durée de période probablement trop longue signalée). Durée des prolongations : déjà réglable (lacune 68 close).
+- Tests : 489 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p1-169` (beb99b6, 258a641, 144632b,
+  1f3310a, 635c273) avant chaque avance rapide de main.
+- Lacunes : individuels « Contres – » alors que l'équipe a des contres lus sur les tirs (contreuse inconnue : normal,
+  mais la légende « non codé » pourrait dire « contreuse non codée ») ; « Finition ±x buts » est à somme nulle entre les
+  deux équipes (référence = le match lui-même) : à expliciter ou remplacer par une référence externe.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
