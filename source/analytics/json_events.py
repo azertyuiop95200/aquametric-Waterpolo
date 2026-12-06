@@ -228,6 +228,27 @@ def _apply_flags(item, line, sit_col):
     return None
 
 
+_ALIGNED_ROLES = ('type', 'issue', 'situation', 'equipe', 'periode', 'chrono')
+
+
+def _align_keys(flat, names):
+    """P2-149 : chaque objet JSON est indépendant. Si un objet nomme un rôle autrement que le reste du fichier
+    (« action / outcome » ici, « type / result » ailleurs), sa clé est rangée dans la colonne du fichier pour ce rôle ;
+    avant, la colonne « action » n'était pas lue (« type » existe) et l'action rejetée « type inconnu '' ». Seulement
+    pour les rôles sans priorité spéciale (joueuse / bonnet exclus) et si l'objet n'a pas déjà cette colonne."""
+    from analytics.app_bridge import _header_map
+    doc_cols = {}
+    for name, role in _header_map(list(names)).items():
+        if role in _ALIGNED_ROLES:
+            doc_cols.setdefault(role, name)
+    for _n, _item, (line, _clash) in flat:
+        keys = [k for k in line if not isinstance(k, tuple)]
+        for key, role in _header_map(keys).items():
+            target = doc_cols.get(role)
+            if target and target != key and target not in line and line.get(key):
+                line[target] = line.pop(key)
+
+
 def json_to_csv(raw, rejects=None) -> str:
     """Export JSON -> texte CSV (une ligne par objet, dans l'ordre du fichier). ValueError si illisible ou vide."""
     text = raw.decode('utf-8-sig', 'replace') if isinstance(raw, (bytes, bytearray)) else str(raw).lstrip('﻿')
@@ -240,6 +261,8 @@ def json_to_csv(raw, rejects=None) -> str:
         raise ValueError(f"trop d'actions dans le fichier JSON (max {MAX_EVENTS})")
     rows, header = [], []
     flat = [(n, item, _flatten(item)) for n, item in enumerate(items, start=1) if isinstance(item, dict)]
+    names = list(dict.fromkeys(k for _, _, (line, _) in flat for k in line if not isinstance(k, tuple)))
+    _align_keys(flat, names)
     names = list(dict.fromkeys(k for _, _, (line, _) in flat for k in line if not isinstance(k, tuple)))
     flag_cols = {col for _, item, _ in flat for col, k, _v in _bool_items(item) if _flag_key(k, penalty=True)}
     has_flags = bool(flag_cols)

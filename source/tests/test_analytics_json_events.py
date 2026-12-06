@@ -210,3 +210,15 @@ def test_tags_reuse_existing_result_column():
     rows, errors = _tag_import({'tags': ['Shot', 'Goal']}, {'type': 'Shot', 'result': 'Saved'})
     assert errors == []
     assert [r[4:6] for r in rows] == [['tir', 'but'], ['tir', 'arret']]
+
+
+def test_objects_with_different_key_names_are_aligned():
+    """P2-149 : « type / result » dans un objet, « action / outcome / quarter » dans un autre : chaque objet est lu
+    avec ses propres clés (avant : « type inconnu '' » pour le second)."""
+    b = {'chrono': '05:00', 'team': 'A', 'player': 7}
+    doc = [dict(b, period=1, type='Shot', result='Goal'),
+           dict(b, chrono='04:00', quarter=2, action='Shot', outcome='Saved')]
+    text, _rows, errors = merge_csv_files([('mix.json', json.dumps(doc).encode())])[:3]
+    rows = [line.split(',') for line in text.strip().splitlines()[1:]]
+    assert errors == []
+    assert [r[0] for r in rows] == ['1', '2'] and [r[4:6] for r in rows] == [['tir', 'but'], ['tir', 'arret']]
