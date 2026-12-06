@@ -882,6 +882,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   = bonnet 7 (comme P1-54 : le bonnet l'emporte) ; avant « 7 Dupont » et « 7 » faisaient deux joueuses. Feuille de totaux :
   le nom de la case alimente « nom » si aucune colonne nom (`app_bridge.split_cap_name`). Laissés tels quels (ambigus) :
   « Dupont 7 », « 12 B », « 7 D. » (nom d'une lettre). `tests/test_analytics_cap_and_name_cell.py`.
+- [x] **P1-161** (passage 64) Contrôle 4b (buts en supériorité > supériorités codées) : le message citait les totaux du
+  match (« 2 buts pour 6 supériorités ») alors que le défaut est par période (P1-127) → incohérent à la lecture. Il nomme
+  maintenant chaque période en défaut (« P4 : 2 but(s) en supériorité pour 1 supériorité(s) codée(s) »).
+  `test_missing_exclusion_message_names_the_period_not_match_totals`.
 - [x] **P1-160** (passage 64) Défense : « Actions défensives (interc. + contres + duels gagnés) » affichait la somme dès
   qu'UN des trois types était codé (ex. « 7 » = contres seuls, interceptions et duels non codés) : lu comme un total
   complet. `report.defense_sum` : somme suivie de « (hors interceptions, duels : non codés) » ; aucun codé = « – ».

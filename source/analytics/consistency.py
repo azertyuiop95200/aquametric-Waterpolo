@@ -229,12 +229,14 @@ def checks(events, pool=None, names=None, shootout=None):
                  else 3 if e['type'] == 'exclusion' and e['equipe'] == opp else 0)
             if k:
                 by.setdefault(e['periode'], [0, 0, 0, 0])[k] += 1
-        pp_goals = sum(c[1] for c in by.values())
-        coded = sum(c[2] or c[3] for c in by.values())
-        if any(c[1] > (c[2] or c[3]) for c in by.values()):
-            issues.append(f"{names[team]} : {pp_goals} but(s) en supériorité pour {coded} supériorité(s) codée(s) "
-                          f"(exclusions adverses ou possessions 6c5) — exclusion(s) probablement non codée(s) ; "
-                          f"les occasions de supériorité sont comptées au moins égales aux buts.")
+        # P1-161 : le message nomme les périodes en défaut ; avant, « 2 buts pour 6 supériorités » (totaux du match)
+        # semblait cohérent alors que la P4 comptait 2 buts pour 1 exclusion.
+        short = [(p, c[1], c[2] or c[3]) for p, c in sorted(by.items()) if c[1] > (c[2] or c[3])]
+        if short:
+            detail = ' ; '.join(f"P{p} : {g} but(s) en supériorité pour {n} supériorité(s) codée(s)" for p, g, n in short)
+            issues.append(f"{names[team]} : {detail} (exclusions adverses ou possessions 6c5 de la période) — "
+                          f"exclusion(s) probablement non codée(s) ; les occasions de supériorité sont comptées au "
+                          f"moins égales aux buts.")
     # 4b2. Tir « en supériorité » sans exclusion adverse codée dans les 20 s de jeu précédentes (même période), quand
     #      l'équipe adverse a des exclusions codées (sinon le contrôle 4b suffit) : situation ou exclusion à vérifier.
     for team in ('A', 'B'):

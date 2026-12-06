@@ -134,3 +134,15 @@ def test_missing_exclusion_flagged_per_period():
     S = compute(events)
     assert S['equipes']['A']['sup_occasions'] == 3
     assert any("1 but(s) en supériorité" in i for i in S['coherence'])
+
+
+def test_missing_exclusion_message_names_the_period_not_match_totals():
+    """P1-161 : P1 a 3 exclusions adverses et 0 but, P2 2 buts pour 1 exclusion -> le message cite la P2 seule."""
+    csv = ("periode,chrono,equipe,joueur,type,issue,situation\n"
+           "1,7:00,B,3,exclusion,,\n1,6:00,B,4,exclusion,,\n1,5:00,B,5,exclusion,,\n"
+           "2,7:00,B,3,exclusion,,\n2,6:50,A,4,tir,but,superiorite\n2,3:00,A,5,tir,but,superiorite\n")
+    events, errors = load_events(csv)
+    assert not errors
+    msgs = [i for i in compute(events)['coherence'] if 'en supériorité pour' in i]
+    assert len(msgs) == 1
+    assert 'P2 : 2 but(s) en supériorité pour 1 supériorité(s) codée(s)' in msgs[0] and 'P1 :' not in msgs[0]
