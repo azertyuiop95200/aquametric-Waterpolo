@@ -414,7 +414,9 @@ PENALTY_SHOT_TYPES = {'penalty', 'penalties', 'penalty_shot', 'penalty_shots', '
                       '5_metre_penalty', '5_meter_penalty', 'penalty_de_5_m', 'penalty_5_metres'}
 # Période libellée « TAB » / « shootout » : séance de tirs au but (numéro interne 9, jamais affiché
 # comme période de jeu, la situation tirs_au_but l'exclut du score du match).
-SHOOTOUT_PERIODS = {'tab', 'shootout', 'so', 'tirs_au_but', 'pso', 'penalty_shootout'}
+# P2-117 : « Penalties » / « Shoot-out » / « Séance de tirs au but » écrits dans la colonne période (avant : période illisible).
+SHOOTOUT_PERIODS = {'tab', 'shootout', 'so', 'tirs_au_but', 'pso', 'penalty_shootout', 'penalties', 'penaltys',
+                    'shoot_out', 'penalty_shoot_out', 'seance_de_tirs_au_but', 'seance_tab', 'pens'}
 SHOOTOUT_PERIOD_NUMBER = '9'
 
 

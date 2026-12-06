@@ -882,6 +882,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   = bonnet 7 (comme P1-54 : le bonnet l'emporte) ; avant « 7 Dupont » et « 7 » faisaient deux joueuses. Feuille de totaux :
   le nom de la case alimente « nom » si aucune colonne nom (`app_bridge.split_cap_name`). Laissés tels quels (ambigus) :
   « Dupont 7 », « 12 B », « 7 D. » (nom d'une lettre). `tests/test_analytics_cap_and_name_cell.py`.
+- [x] **P2-117** (passage 62) Colonne période « Penalties », « Shoot-out », « Séance de tirs au but », « Penalty shoot-out »
+  = séance de tirs au but (avant : « période illisible », ligne rejetée) — `app_bridge.SHOOTOUT_PERIODS`.
 - [x] **P2-116** (passage 62) Feuille de totaux : en-têtes anglais longs lus (« Penalties drawn », « Exclusions earned »,
   « Kick outs drawn », « Ejections drawn », « Sprints won », « Lost balls », « Time played », « Saves made », « Field
   blocks »…) — avant ignorés alors que les sigles (PD, ED) l'étaient. Restent non lus (ambigus) : « Kickouts »,

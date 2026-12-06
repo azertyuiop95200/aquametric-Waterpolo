@@ -35,3 +35,12 @@ def test_goal_categories_count_in_situation_stats():
         [("f.csv", (HEAD + "1,7:00,A,5,Extra player goal,,\n1,6:00,A,6,Action goal,,\n").encode())])
     stats = events.compute(rows)
     assert stats["equipes"]["A"]["buts"] == 2
+
+
+# P2-117 : séance de tirs au but nommée en toutes lettres dans la colonne période.
+def test_shootout_period_names_are_read():
+    for name in ("Penalties", "Shoot-out", "Séance de tirs au but", "Penalty shoot-out"):
+        _, rows, errors, _ = app_bridge.merge_csv_files(
+            [("f.csv", f"Period,Clock,Team,Cap,Event,Outcome\n4,0:30,A,5,Shot,Goal\n{name},,B,4,Shot,Goal\n".encode())])
+        assert errors == [], name
+        assert rows[1]["situation"] == "tirs_au_but", name
