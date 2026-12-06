@@ -1069,6 +1069,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   importé tel quel : compté comme une joueuse à part, ou signalé à tort comme « nom » de joueuse. Contrôle de cohérence
   dédié (`consistency.KEEPER_LABELS`) : « gardienne probable — bonnet 1 ou 13 indiscernable : remplacer par son numéro » ;
   jamais converti automatiquement. `tests/test_analytics_keeper_label_p2_129.py`.
+- [x] **P2-130** (passage 77) Import : « Penalty » + « Committed / Concédé » = penalty concédé par l'équipe de la ligne ;
+  + « Drawn / Obtenu / Won » = penalty obtenu (faute de l'autre équipe, règle P1-139) — avant rejeté « type inconnu
+  'penalty' ». « Penalty » sans issue (ou issue inconnue) : message qui dit l'ambiguïté (tir ? concédé ? obtenu ?).
+  Issues de tir ambiguës (« Raté », « Manqué », « Cadré », « Off », « On target », « Sauvé », « No goal ») et issue
+  absente : message qui nomme l'ambiguïté (`app_bridge.AMBIGUOUS_SHOT_ISSUES`), liste attendue conservée ; jamais devinées.
+  `tests/test_analytics_import_penalty_ambiguous_p2_130.py`.
 - [x] **P1-183** (passage 74) Codage des seules possessions : possessions « but » en contre-attaque / supériorité
   ramenées à 0 par le plafond P1-154 (aucun tir « but » dans la période) → « 2 contre-attaques, 0 but » sans explication.
   Plafond conservé (cohérence avec le score affiché) ; `events.compute` dénombre les buts écartés

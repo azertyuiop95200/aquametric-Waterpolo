@@ -461,6 +461,13 @@ SITUATION_SYNONYMS = {
     'centre_forward': 'centre', 'center_forward': 'centre',
     'tab': SHOOTOUT, 'shootout': SHOOTOUT, 'penalty_shootout': SHOOTOUT, 'seance_de_tirs_au_but': SHOOTOUT,
 }
+# P2-130 : issues de tir au sens incertain, refusées avec la raison (jamais devinées).
+AMBIGUOUS_SHOT_ISSUES = {
+    'rate': 'arrêté ou hors cadre ?', 'manque': 'arrêté ou hors cadre ?', 'missed_or_saved': 'arrêté ou hors cadre ?',
+    'cadre': 'but ou arrêt ?', 'on_target': 'but ou arrêt ?', 'on': 'but ou arrêt ?', 'off': 'hors cadre ou contré ?',
+    'sauve': 'arrêté par la gardienne ou contré ?', 'echec': 'arrêté, hors cadre ou contré ?',
+    'no_goal': 'arrêté, hors cadre ou contré ?', 'non_marque': 'arrêté, hors cadre ou contré ?',
+}
 PENALTY_SHOT_TYPES = {'penalty', 'penalties', 'penalty_shot', 'penalty_shots', 'tir_penalty', 'tir_de_penalty',
                       'penalty_5m', '5m', '5_m', 'penalty_throw', 'tir_5m', '5m_penalty', '5_m_penalty', 'penalty_5_m',
                       '5_metre_penalty', '5_meter_penalty', 'penalty_de_5_m', 'penalty_5_metres'}
@@ -818,6 +825,24 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if (clean['type'] in PENALTY_SHOT_TYPES and clean['issue'] in SHOT_ISSUES
                 and clean['situation'] in ('', 'penalty')):
             clean['type'], clean['situation'] = 'tir', 'penalty'
+        elif clean['type'] in PENALTY_SHOT_TYPES and clean['issue'] in (
+                COMMITTED_ISSUES | DRAWN_ISSUES | {'penalty_obtenu'}) and not clean['joueur2']:
+            # P2-130 : « Penalty » + « Concédé / Committed » = penalty concédé par l'équipe de la ligne ; + « Obtenu /
+            # Drawn / Won » = penalty obtenu (faute de l'autre équipe, traduite plus bas comme P1-139). Sans ambiguïté.
+            clean['type'] = 'penalty_concede'
+        elif clean['type'] in PENALTY_SHOT_TYPES:
+            # P2-130 : avant « type inconnu 'penalty' » alors que le mot est connu : dire pourquoi il est refusé.
+            got = f"issue « {clean['issue']} »" if clean['issue'] else 'sans issue'
+            clean['_erreur'] = (f"« penalty » {got} : tir de penalty, penalty concédé ou obtenu ? — préciser l'issue du "
+                                "tir (attendu : arret, but, contre, hors_cadre, poteau), ou « concede » / « obtenu » pour "
+                                "la faute")
+        if clean['type'] == 'tir' and not clean.get('_erreur'):
+            if clean['issue'] in AMBIGUOUS_SHOT_ISSUES:
+                # P2-130 : « Raté », « Cadré », « Off »… : arrêté ou hors cadre ? but ou arrêt ? jamais deviné, dit clairement.
+                clean['_erreur'] = (f"issue de tir « {clean['issue']} » ambiguë ({AMBIGUOUS_SHOT_ISSUES[clean['issue']]}) — "
+                                    "préciser l'issue (attendu : arret, but, contre, hors_cadre, poteau)")
+            elif not clean['issue']:
+                clean['_erreur'] = "issue du tir manquante (attendu : arret, but, contre, hors_cadre, poteau)"
         clean['periode'] = _period_label(clean['periode'])
         if elapsed_only:
             clean['_ecoule'] = _clock_label(row.get('_ecoule', ''))
