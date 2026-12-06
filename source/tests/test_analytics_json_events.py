@@ -130,3 +130,11 @@ def test_iso_8601_durations_are_read_p2_144():
     assert [e['chrono'] for e in parsed] == [332.0, 45.5, 360.0]
     assert parsed[0]['video_s'] == 3723.5
     assert len(errors) == 1 and 'PT2H' in errors[0], errors
+
+
+def test_clock_or_elapsed_per_action_in_one_file():
+    raw = _raw([_shot(clock='5:00'), {'period': 2, 'elapsed': '2:00', 'team': 'B', 'player': 3, 'type': 'shot',
+                                       'result': 'saved'}, _shot(clock='4:00', elapsed='9:59')])
+    _, parsed, errors, _ = merge_csv_files([('m.json', raw)], period_s=480)
+    assert not errors, errors
+    assert sorted((e['periode'], e['chrono']) for e in parsed) == [(1, 240.0), (1, 300.0), (2, 360.0)]  # chrono porté = gardé

@@ -940,7 +940,9 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             elif not clean['issue']:
                 clean['_erreur'] = "issue du tir manquante (attendu : arret, but, contre, hors_cadre, poteau)"
         clean['periode'] = _period_label(clean['periode'])
-        if elapsed_only:
+        # Lacune P2-144 : chrono ET temps écoulé en colonnes (JSON aux clés variables selon l'action) : une ligne sans
+        # chrono prend son temps écoulé (avant : « chrono invalide ») ; une ligne qui porte les deux garde le chrono.
+        if elapsed_only or ('_ecoule' in fields and not clean['chrono'] and row.get('_ecoule')):
             clean['_ecoule'] = _clock_label(row.get('_ecoule', ''))
         clean['chrono'] = _clock_label(clean['chrono'])
         # « 7.30 » / « 7,30 » : m.ss ou minutes décimales ? Lu avant comme 7,3 secondes restantes sans le dire (P2-47).
