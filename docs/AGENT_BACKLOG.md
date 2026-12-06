@@ -1037,7 +1037,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   et signalée (`p.infFinPeriode`), dénominateur inchangé. `test_inferiority_at_end_of_period_flagged_as_defended_by_default`.
 - [x] **P1-176** (passage 72) « Buts / possession 0.75 » affiché à côté de 4 possessions codées toutes terminées par une
   perte (buts codés sur les tirs, possessions incomplètes). Un but clôt une possession : si les buts des périodes à
-  possessions codées dépassent les possessions pouvant finir par un but (issue autre que perte / tir raté), le ratio
+  possessions codées dépassent les possessions pouvant finir par un but (issue autre que perte, tir raté, fin_30s, fin_periode), le ratio
   n'est plus affiché (« – ») et l'écart est expliqué sous le comparatif (`p.bppIncoherent`,
   `buts_par_possession_incoherent`). `tests/test_analytics_goals_per_possession_coherence.py`.
 ### P2 — exhaustivité

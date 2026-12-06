@@ -454,9 +454,9 @@ def compute(events, pool=None, team_names=None):
         tg_scope = [e for e in tg if e['periode'] in poss_periods]
         ts_scope = [e for e in ts if e['periode'] in poss_periods]
         # P1-176 : un but clôt une possession. Plus de buts (périodes à possessions codées) que de possessions pouvant se
-        # terminer par un but (issue autre que perte / tir raté) = possessions incomplètement codées : « 0.75 but par
+        # terminer par un but (issue autre que perte / tir raté / 30 s / fin de période) = possessions incomplètement codées : « 0.75 but par
         # possession » s'affichait à côté de 4 possessions toutes perdues. Ratio non affiché, écart expliqué.
-        poss_can_score = sum(1 for e in poss if e['issue'] not in ('perte', 'tir_rate'))
+        poss_can_score = sum(1 for e in poss if e['issue'] not in ('perte', 'tir_rate', 'fin_30s', 'fin_periode'))
         losses_scope = advanced.per_period_max(
             [e for e in events if e['type'] == 'perte' and e['equipe'] == T and e['periode'] in poss_periods],
             [e for e in poss if e['issue'] == 'perte'])

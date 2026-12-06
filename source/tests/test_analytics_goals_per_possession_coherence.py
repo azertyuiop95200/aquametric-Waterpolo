@@ -27,3 +27,10 @@ def test_coherent_possessions_keep_ratio():
     assert X['buts_par_possession'] == 0.5 and X['buts_par_possession_incoherent'] is None
     html, _ = generate_report(HEAD + body)
     assert 'bppIncoherent' not in html
+
+
+def test_shot_clock_and_period_end_possessions_cannot_score():
+    body = ('1,7:00,A,4,possession,fin_30s,jeu_place\n1,6:00,A,4,tir,but,jeu_place\n'
+            '1,0:20,A,4,possession,fin_periode,jeu_place\n')
+    X = _team(body)
+    assert X['buts_par_possession'] is None and X['buts_par_possession_incoherent'] == (1, 0)

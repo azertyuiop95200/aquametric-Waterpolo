@@ -632,7 +632,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + ''.join(f'<p class="sub bppIncoherent">Buts / possession non affiché pour {E(X["nom"])} : '
                           f'{X["buts_par_possession_incoherent"][0]} but(s) dans les périodes à possessions codées pour '
                           f'{X["buts_par_possession_incoherent"][1]} possession(s) pouvant finir par un but (les autres '
-                          'finissent par une perte ou un tir raté) : possessions incomplètement codées.</p>'
+                          'finissent par une perte, un tir raté, les 30 s ou la fin de période) : possessions incomplètement codées.</p>'
                           for X in (A, B) if X.get('buts_par_possession_incoherent'))
                 + '</section>')
 
