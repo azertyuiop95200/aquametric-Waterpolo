@@ -307,7 +307,7 @@ def turbo_progress_frame(
     user, match = _owned_match(match_id, request, db)
     root = _capture_session_dir(user, match, session_id)
     if not root.is_dir():
-        raise HTTPException(status_code=404, detail="Capture session expired or not found.")
+        raise HTTPException(status_code=404, detail="Session de capture expirée ou introuvable : relancer la capture depuis la page du match.")
     data = frame.file.read(_MAX_PROGRESS_FRAME_BYTES + 1)
     frame.file.close()
     if len(data) > _MAX_PROGRESS_FRAME_BYTES:
@@ -350,7 +350,7 @@ def turbo_finish_capture(
     user, match = _owned_match(match_id, request, db)
     root = _capture_session_dir(user, match, session_id)
     if not root.is_dir():
-        raise HTTPException(status_code=404, detail="Capture session expired or not found.")
+        raise HTTPException(status_code=404, detail="Session de capture expirée ou introuvable : relancer la capture depuis la page du match.")
     state = _read_state(root)
     mode = scope_mode if scope_mode in {"auto", "single", "manual", "multiple"} else str(state.get("scope_mode") or "auto")
     chosen_start = max(0.0, float(analysis_scope_start_second or state.get("analysis_scope_start_second") or source_start_second or 0.0))

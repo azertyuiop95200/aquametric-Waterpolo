@@ -125,3 +125,20 @@ def test_v14_watchdog_only_rescues_stalled_finalization():
     assert _should_rescue("finalizing", now - timeout + 0.1, now=now) is False
     assert _should_rescue("complete", now - timeout - 100.0, now=now) is False
     assert _should_rescue("partial", now - timeout - 100.0, now=now) is False
+
+
+def test_capture_errors_shown_to_the_user_are_in_french():
+    """P3-9 : session de capture inconnue (onglet fermé, serveur redémarré) expliquée en français avec la marche à suivre."""
+    match_id = _create_match()
+    finish = client.post(
+        f"/matches/{match_id}/analysis/browser-capture/finish",
+        data={"session_id": uuid.uuid4().hex, "source_duration_seconds": "180"},
+    )
+    assert finish.status_code == 404
+    assert "Session de capture expirée ou introuvable" in finish.text
+    chunk = client.post(
+        f"/matches/{match_id}/analysis/browser-capture/chunk",
+        data={"session_id": uuid.uuid4().hex, "index": "0"},
+        files={"chunk": ("capture.webm", b"x" * 1024, "video/webm")},
+    )
+    assert chunk.status_code == 404 and "expirée" in chunk.text

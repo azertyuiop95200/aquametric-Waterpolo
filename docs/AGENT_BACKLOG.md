@@ -1392,6 +1392,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   but ; situation 6c5 / 5c6 sur la ligne = rejet expliqué (vue de qui ?) ; contrôle P1-142 étendu aux buts.
   `test_goal_against_rows_are_goals_of_the_other_team_p2_107`.
 ### P3 — nettoyage / optimisation
+- [x] **P3-9** (passage 65) Capture YouTube (partage d'onglet) : erreurs affichées en anglais (« Capture session expired
+  or not found. », « Capture too short… », « Capture video is missing… », « The shared-tab capture is not recognized… »)
+  traduites dans toute la chaîne v4→v13, `analysis_product_routes`, `services/capture_chunks.py`, avec la marche à suivre.
+  `test_capture_errors_shown_to_the_user_are_in_french`. Reste en anglais : routes historiques de `main.py` (clubs,
+  joueuses, preuves) et `player_metrics_routes` (« Login required », « Match not found »).
 - [x] **P3-8** (passage 65) Messages d'import vidéo en anglais (« Unsupported video format », « Video exceeds … MB »,
   « Uploaded video is empty ») sur un site français : traduits, formats acceptés listés. Lacune notée : .mkv / .avi
   refusés (lecture HTML5 des extraits non garantie — non ajoutés sans test sur vraie vidéo).

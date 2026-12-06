@@ -218,7 +218,7 @@ def turbo_finish_capture(
     user, match = _owned_match(match_id, request, db)
     root = _capture_session_dir(user, match, session_id)
     if not root.is_dir():
-        raise HTTPException(status_code=404, detail="Capture session expired or not found.")
+        raise HTTPException(status_code=404, detail="Session de capture expirée ou introuvable : relancer la capture depuis la page du match.")
 
     state = _read_state(root)
     mode = scope_mode if scope_mode in {"auto", "single", "manual", "multiple"} else str(state.get("scope_mode") or "auto")
@@ -248,9 +248,9 @@ def turbo_finish_capture(
 
     source_path = root / "capture.webm"
     if not source_path.exists():
-        raise HTTPException(status_code=404, detail="Capture video is missing for this session.")
+        raise HTTPException(status_code=404, detail="Vidéo de capture absente pour cette session : relancer la capture depuis la page du match.")
     if source_path.stat().st_size < 64 * 1024:
-        raise HTTPException(status_code=422, detail="Capture too short: no usable video frames were received.")
+        raise HTTPException(status_code=422, detail="Capture trop courte : aucune image vidéo exploitable reçue (vérifier que l’onglet de la vidéo est bien partagé et que la lecture a démarré).")
 
     if state.get("status") in {"queued_finalization", "finalizing"}:
         return JSONResponse({

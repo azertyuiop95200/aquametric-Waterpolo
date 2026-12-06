@@ -26,7 +26,7 @@ def append_capture_chunk(root: Path, index: int, upload, writer):
     """
     try:
         if not root.is_dir() or not (root / "next_index.txt").exists():
-            raise HTTPException(404, "Capture session expired or not found.")
+            raise HTTPException(404, "Session de capture expirée ou introuvable : relancer la capture depuis la page du match.")
         with (root / ".chunks.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             state_file = root / "next_index.txt"

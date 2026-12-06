@@ -82,12 +82,12 @@ def turbo_finish_capture(
     root = _capture_session_dir(user, match, session_id)
     source_path = root / "capture.webm"
     if not root.is_dir() or not source_path.exists():
-        raise HTTPException(status_code=404, detail="Capture session expired or not found.")
+        raise HTTPException(status_code=404, detail="Session de capture expirée ou introuvable : relancer la capture depuis la page du match.")
     if source_path.stat().st_size < 64 * 1024:
         shutil.rmtree(root, ignore_errors=True)
         match.status = "browser_capture_failed"
         db.commit()
-        raise HTTPException(status_code=422, detail="Capture too short: no usable video frames were received.")
+        raise HTTPException(status_code=422, detail="Capture trop courte : aucune image vidéo exploitable reçue (vérifier que l’onglet de la vidéo est bien partagé et que la lecture a démarré).")
 
     state = _read_state(root)
     start = max(0.0, float(state.get("source_start_second") or source_start_second or 0.0))
