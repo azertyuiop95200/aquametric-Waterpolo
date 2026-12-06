@@ -355,6 +355,10 @@ COMPOSITE_TYPES = {
     'centre_goal': ('tir', 'but', 'centre'), 'center_goal': ('tir', 'but', 'centre'),
     'centre_forward_goal': ('tir', 'but', 'centre'), 'center_forward_goal': ('tir', 'but', 'centre'),
     'counter_goal': ('tir', 'but', 'contre_attaque'),
+    # P2-138 : « Miss » / « Missed shot » codé comme TYPE (bouton de timeline) = tir hors cadre, même lecture que l'issue
+    # « Miss » / « Missed » (ISSUE_SYNONYMS) ; avant : « type inconnu 'miss' ».
+    'miss': ('tir', 'hors_cadre', ''), 'missed': ('tir', 'hors_cadre', ''), 'missed_shot': ('tir', 'hors_cadre', ''),
+    'shot_missed': ('tir', 'hors_cadre', ''), 'missed_shots': ('tir', 'hors_cadre', ''),
 }
 # P2-91 : faute OBTENUE codée comme type (« Penalty obtenu », « Exclusion drawn ») = faute de l'AUTRE équipe, provoquée
 # par la joueuse de la ligne (joueur2) ; la fautive reste inconnue (joueur vide). Seulement si l'équipe est A/B et que

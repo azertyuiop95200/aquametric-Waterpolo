@@ -1075,6 +1075,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   importé tel quel : compté comme une joueuse à part, ou signalé à tort comme « nom » de joueuse. Contrôle de cohérence
   dédié (`consistency.KEEPER_LABELS`) : « gardienne probable — bonnet 1 ou 13 indiscernable : remplacer par son numéro » ;
   jamais converti automatiquement. `tests/test_analytics_keeper_label_p2_129.py`.
+- [x] **P2-138** (passage 78) Import : « Miss » / « Missed shot » codé comme TYPE (bouton de timeline) = tir hors cadre,
+  même lecture que l'issue « Miss » déjà en place (avant : « type inconnu 'miss' ») ; « Miss » + « Goal » reste rejeté.
+  `tests/test_analytics_import_miss_type_p2_138.py`.
 - [x] **P2-137** (passage 78) Import : exports espagnols / italiens (Nacsport, feuilles de clubs) — en-têtes « Equipo /
   Squadra », « Jugador / Giocatrice », « Periodo / Cuarto », « Acción / Azione », « Resultado / Esito », « Tiempo restante /
   Tempo rimanente », « Asistencia », « Portero » ; types (Tiro, Gol, Expulsión, Pérdida, Robo, Tiempo muerto, Pase,
