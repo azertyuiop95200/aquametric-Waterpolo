@@ -290,12 +290,14 @@ def fouls_table(S, video_link=None):
                     f'<td><span class="chip" style="background:var(--{f["equipe"]})"></span>{E(S["noms"][f["equipe"]])}</td>'
                     f'<td>{kind}</td><td>{("#" + E(f["joueur"])) if f.get("joueur") else "–"}</td>'
                     f'<td>{("#" + E(f["provoquee_par"])) if f.get("provoquee_par") else "–"}</td>'
-                    f'<td>{"oui" if f["but_adverse_20s"] else "non"}</td><td>{play}</td></tr>')
+                    f'<td>{"oui" if f["but_adverse_20s"] else ("non (fin de période)" if c < 20 else "non")}</td>'
+                    f'<td>{play}</td></tr>')
     return ('<h3 id="listeExclusions">Exclusions et penalties</h3><div style="overflow-x:auto"><table><thead><tr><th>Instant</th>'
             '<th>Équipe fautive</th><th>Faute</th><th>Fautive</th><th>Provoquée par</th><th>But adverse ≤ 20 s</th><th>Vidéo</th>'
             '</tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
             '<p class="sub">« But adverse ≤ 20 s » : but codé de l\'équipe adverse dans les 20 s suivantes de la même période '
-            '(durée d\'une exclusion ; après une exclusion, buts sur penalty exclus : ils suivent une autre faute) ; '
+            '(durée maximale d\'une exclusion ; après une exclusion, buts sur penalty exclus : ils suivent une autre faute) ; '
+            '« non (fin de période) » : faute à moins de 20 s de la fin de la période, fenêtre incomplète ; '
             '« – » = non codé.</p>')
 
 

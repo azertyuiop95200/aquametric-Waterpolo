@@ -72,3 +72,9 @@ def test_exclusion_balance_says_up_to_20s_p3_15():
     """P3-15 : une exclusion ne dure pas toujours 20 s (but, récupération) : « jusqu'à 20 s »."""
     html, _ = generate_report(HEAD + '1,6:00,B,3,exclusion,,\n1,5:00,A,4,tir,arret,\n')
     assert "offre jusqu'à 20 s de jeu à 6 contre 5" in html and 'offre 20 s' not in html
+
+
+def test_fouls_table_flags_end_of_period_window_p2_127():
+    html, _ = generate_report(HEAD + '1,0:10,B,3,exclusion,,\n1,5:00,B,4,exclusion,,\n2,6:00,A,4,tir,but,\n')
+    assert '<td>non (fin de période)</td>' in html and '<td>non</td>' in html
+    assert "durée maximale d'une exclusion" in html
