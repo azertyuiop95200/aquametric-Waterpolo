@@ -1097,9 +1097,11 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
             continue
         try:
             if is_timeline_xml(raw):  # export XML d'un outil de découpage vidéo (Sportscode, Nacsport…)
-                rejects = []
-                parts = [(label, timeline_to_csv(raw, rejects, aliases))]
+                rejects, notices = [], []
+                parts = [(label, timeline_to_csv(raw, rejects, aliases, notices))]
                 errors.extend(f'{label}, {r}' for r in rejects)
+                if conflicts is not None:
+                    conflicts.extend(f'{label} : {n}' for n in notices)
             else:
                 parts = workbook_parts(label, raw)
         except ValueError as exc:

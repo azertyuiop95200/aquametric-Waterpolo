@@ -607,6 +607,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   conservée, pas affaiblie ; ses contrôles `test-mobile-and-core` et `test-integrated-source` sont VERTS. **Reste : fusion
   de la PR #111 par un humain** (l'agent ne fusionne pas de PR).
 
+- [x] **P1-184** (passage 78) Timeline XML (Sportscode, Nacsport) : chaque action est un CLIP dont le début précède
+  l'action de quelques secondes ; `video_s` = début du clip (inchangé : jamais « corrigé » par un décalage inventé), mais
+  l'import le dit maintenant dans « à vérifier » (durée médiane des clips) : sauts vidéo et 3D des tirs
+  (`shot_context` prend l'image la plus proche de `video_s`) peuvent être en avance. Avertissement seulement si au moins
+  la moitié des actions durent ≥ 3 s. `test_clip_start_is_announced_as_possibly_early_p1_184`.
+
 - [x] **P1-61** Feuille de totaux importée : ses buts par équipe sont comparés au dernier score relu au tableau par la vidéo
   (`app_bridge.score_check(source="feuille")`, `#boxScoreCheck` sur la page résultat) — avant, un match analysé depuis une
   feuille de totaux seule n'avait aucun contrôle de score. Mêmes statuts (concordant / partiel / écart), jamais de correction.

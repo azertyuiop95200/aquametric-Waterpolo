@@ -47,3 +47,17 @@ def test_button_that_is_not_a_cap_stays_a_note():
     assert not errors, errors
     assert all(e['joueur'] == '' for e in parsed)
     assert any('#7' in e['note'] for e in parsed)
+
+
+def test_clip_start_is_announced_as_possibly_early_p1_184():
+    clip = _xml(_instance(100, 'Shot', [('Period', '1'), ('Clock', '5:32'), ('Team', 'A'), ('Result', 'Goal')], end=110),
+                _instance(200, 'Shot', [('Period', '1'), ('Clock', '4:00'), ('Team', 'B'), ('Result', 'Goal')], end=208))
+    conflicts = []
+    _, parsed, errors, _ = merge_csv_files([('m.xml', clip)], conflicts=conflicts)
+    assert not errors and len(parsed) == 2
+    assert [e['video_s'] for e in sorted(parsed, key=lambda e: e['video_s'])] == [100.0, 200.0]  # jamais décalé
+    assert any('DÉBUT de chaque clip' in c and 'médiane 10 s' in c for c in conflicts), conflicts
+    instant = _xml(_instance(100, 'Shot', [('Period', '1'), ('Clock', '5:32'), ('Team', 'A'), ('Result', 'Goal')], end=100.5))
+    conflicts = []
+    merge_csv_files([('m.xml', instant)], conflicts=conflicts)
+    assert not any('clip' in c for c in conflicts), conflicts

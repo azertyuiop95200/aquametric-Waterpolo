@@ -19,6 +19,7 @@ import re
 import xml.etree.ElementTree as ET
 
 MAX_INSTANCES = 5000
+CLIP_S = 3.0  # durée à partir de laquelle une action est un clip (contexte avant / après l'action)
 STAT_COLUMNS = ('periode', 'chrono', 'equipe', 'joueur', 'joueur2', 'type', 'issue', 'situation', 'video_s',
                 'gardienne', '_ecoule', 'x', 'y')
 _FORBIDDEN = re.compile(rb'<!(?:DOCTYPE|ENTITY)', re.I)
@@ -75,11 +76,12 @@ def _split_team_button(code, aliases):
 _CAP_BUTTON = re.compile(r'^\s*(?:#|n°|nº|no\.?)?\s*\d{1,2}\b|\(\s*#?\s*\d{1,2}\s*\)\s*$|#\s*\d{1,2}\s*$', re.I)
 
 
-def timeline_to_csv(raw, rejects=None, aliases=None) -> str:
+def timeline_to_csv(raw, rejects=None, aliases=None, notices=None) -> str:
     """Export XML -> texte CSV (une ligne par instance, triées par début). ValueError si illisible ou vide.
 
     ``rejects`` (liste) reçoit un message par action écartée pour valeurs contradictoires.
-    ``aliases`` (``app_bridge.team_aliases``) : noms d'équipe du match, pour lire un bouton « <équipe> <action> »."""
+    ``aliases`` (``app_bridge.team_aliases``) : noms d'équipe du match, pour lire un bouton « <équipe> <action> ».
+    ``notices`` (liste) reçoit l'avertissement P1-184 quand les actions sont des clips (début = avant l'action)."""
     data = raw if isinstance(raw, (bytes, bytearray)) else str(raw).encode('utf-8')
     if _FORBIDDEN.search(data):
         # DTD / entités : jamais résolues (fichier fabriqué pour saturer le serveur ou lire des fichiers locaux).
@@ -94,7 +96,7 @@ def timeline_to_csv(raw, rejects=None, aliases=None) -> str:
         raise ValueError('aucune action (<instance>) dans ce fichier XML')
     if len(instances) > MAX_INSTANCES:
         raise ValueError(f"trop d'actions dans le fichier XML (max {MAX_INSTANCES})")
-    rows, groups = [], []
+    rows, groups, clips = [], [], []
     for number, node in enumerate(instances, start=1):
         start = _seconds(_child_text(node, 'start'))
         values = {}
@@ -114,6 +116,16 @@ def timeline_to_csv(raw, rejects=None, aliases=None) -> str:
             if text not in known:
                 known.append(text)
         rows.append((number, start, _child_text(node, 'code'), values, notes))
+        end = _seconds(_child_text(node, 'end'))
+        if start is not None and end is not None and end - start >= CLIP_S:
+            clips.append(end - start)
+    if notices is not None and clips and len(clips) * 2 >= len(instances):
+        # P1-184 : un outil de découpage enregistre des CLIPS (début quelques secondes avant l'action, pour le
+        # contexte) : l'instant vidéo importé est le début du clip, pas l'instant du tir — dit, jamais « corrigé ».
+        clips.sort()
+        notices.append(f"instant vidéo = DÉBUT de chaque clip (durée médiane {clips[len(clips) // 2]:.0f} s) : souvent "
+                       "quelques secondes avant l'action ; les sauts vers la vidéo et la reconstitution 3D des tirs "
+                       "peuvent être en avance d'autant — à vérifier")
     mapped = _header_map(groups)
     useful = set(STAT_COLUMNS)
     keys = set(mapped.values())
