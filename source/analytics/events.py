@@ -468,9 +468,18 @@ def compute(events, pool=None, team_names=None):
         shots_scope_n = advanced.per_period_max(ts_scope, [e for e in poss if e['issue'] in ('but', 'tir_rate')])
         # Buts des possessions sans tir « but » correspondant : le score (tirs « but ») les ignore -> signalés en tête.
         goals_from_poss_only = advanced.per_period_max(tg, poss_goals) - len(tg)
+        # Lacune passage 73 : buts de situation des possessions « but » écartés par le plafond P1-154 (pas de tir « but »
+        # dans la période) -> « 2 contre-attaques, 0 but » sans explication. Dénombrés pour être annoncés sous le score.
+        sup_goal_groups = ([e for e in ts if e['issue'] == 'but' and e['situation'] == 'superiorite'],
+                           [e for e in poss if e['issue'] == 'but' and e['situation'] == 'superiorite'])
+        ca_goal_groups = ([e for e in ca if e['issue'] == 'but'],
+                          [e for e in ts if e['situation'] == 'contre_attaque' and e['issue'] == 'but'])
+        situation_goals_capped = dict(superiorite=advanced.per_period_max(*sup_goal_groups) - mu_goals,
+                                      contre_attaque=advanced.per_period_max(*ca_goal_groups) - ca_goals)
         S['equipes'][T] = dict(
             nom=names[T], buts=len(tg), tirs=len(ts), pct_tir=pct(len(tg), len(ts)),
             buts_possessions_sans_tir=goals_from_poss_only,
+            buts_situation_hors_score=situation_goals_capped,
             cadres=len(on_target), pct_cadre=pct(len(on_target), len(ts)),
             buts_periode={p: sum(e['periode'] == p for e in tg) for p in periods},
             issues=Counter(e['issue'] for e in ts), par_situation=by_sit, par_zone=by_zone,

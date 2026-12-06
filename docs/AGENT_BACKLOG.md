@@ -1065,6 +1065,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « exclusion_obtenue »)` (comme les penalties P1-87), par période aussi ; `S['exclusions_mesurees']` (rapport, exports
   CSV équipes / périodes via le pseudo-type `exclusion_poss`). Message 3b corrigé (seules les fautes personnelles — et
   possiblement les occasions de supériorité — restent sous-comptées). `tests/test_analytics_exclusions_from_possessions_p1_181.py`.
+- [x] **P1-183** (passage 74) Codage des seules possessions : possessions « but » en contre-attaque / supériorité
+  ramenées à 0 par le plafond P1-154 (aucun tir « but » dans la période) → « 2 contre-attaques, 0 but » sans explication.
+  Plafond conservé (cohérence avec le score affiché) ; `events.compute` dénombre les buts écartés
+  (`buts_situation_hors_score`) et le bandeau `#butsPossessions` les annonce par équipe (« … plafonnés aux tirs « but »
+  codés (Lyon : 1 en supériorité et 1 en contre-attaque) »). `test_capped_situation_goals_from_possessions_are_explained_p1_183`.
 - [x] **P1-182** (passage 73) Couverture « Fautes, exclusions, penalties ● Mesuré » avec seulement des fautes ordinaires /
   penalties codés, au-dessus de « Exclusions commises – » : famille « Partiel » sans exclusion codée (ni possession
   « exclusion_obtenue »), règle P1-170. Penalties et fautes ordinaires non exigés (zéro est fréquent). Deux assertions

@@ -31,3 +31,24 @@ def test_no_banner_when_shot_goals_match_possession_goals():
     assert 'butsPossessions' not in html
     rows, _ = ev.load_events(csv)
     assert ev.compute(rows)['equipes']['A']['buts_par_possession'] == 1.0
+
+
+def test_capped_situation_goals_from_possessions_are_explained_p1_183():
+    # Lacune passage 73 : codage des seules possessions -> contre-attaque / supériorité « but » plafonnées à 0 (aucun
+    # tir « but ») sans explication. Le bandeau sous le score les dénombre désormais.
+    csv = HEAD + ('1,8:00,A,,possession,but,contre_attaque,,,,,\n1,7:30,B,,possession,perte,jeu_place,,,,,\n'
+                  '1,7:00,A,,possession,but,superiorite,,,,,\n1,6:30,B,,possession,tir_rate,jeu_place,,,,,\n')
+    rows, _ = ev.load_events(csv)
+    A = ev.compute(rows)['equipes']['A']
+    assert A['contre_attaques_buts'] == 0 and A['sup_buts'] == 0  # plafond P1-154 conservé
+    assert A['buts_situation_hors_score'] == {'superiorite': 1, 'contre_attaque': 1}
+    html, _ = generate_report(csv, team_names=('Lyon', 'Nice'))
+    text = H.unescape(html)
+    assert 'plafonnés aux tirs « but » codés (Lyon : 1 en supériorité et 1 en contre-attaque)' in text
+
+
+def test_no_capped_note_when_shot_goals_cover_situations_p1_183():
+    csv = HEAD + '1,8:00,A,,possession,but,contre_attaque,,,,,\n1,7:50,A,5,tir,but,contre_attaque,,,,,\n'
+    rows, _ = ev.load_events(csv)
+    assert ev.compute(rows)['equipes']['A']['buts_situation_hors_score'] == {'superiorite': 0, 'contre_attaque': 0}
+    assert 'plafonnés aux tirs' not in generate_report(csv)[0]

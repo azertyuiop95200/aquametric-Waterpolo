@@ -550,6 +550,23 @@ def signed1(d):
     r = round(float(d), 1)
     return '±0.0' if r == 0 else f'{r:+.1f}'
 
+
+def _capped_situation_goals_note(A, B):
+    """Buts en supériorité / contre-attaque lus sur des possessions « but » mais écartés des tableaux par situation
+    (plafond P1-154 : jamais plus que les tirs « but » de la période). Lacune passage 73 : « 2 contre-attaques, 0 but »
+    s'affichait sans dire pourquoi."""
+    labels = (('superiorite', 'en supériorité'), ('contre_attaque', 'en contre-attaque'))
+    parts = []
+    for X in (A, B):
+        c = X.get('buts_situation_hors_score') or {}
+        items = [f'{c[k]} {lab}' for k, lab in labels if c.get(k)]
+        if items:
+            parts.append(f'{X["nom"]} : {" et ".join(items)}')
+    if not parts:
+        return ''
+    return (' Ces buts de possession ne sont pas comptés dans les tableaux par situation, plafonnés aux tirs « but » '
+            'codés (' + E(' ; '.join(parts)) + ').')
+
 def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None, heat=None, pool=None, tracking_quality=None, banner=None, events=None, coverage=None, snaps=None):
     pool = pool or Pool()
     A, B = S['equipes']['A'], S['equipes']['B']
@@ -948,7 +965,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         banner_html = (f'<p class="sub warn" id="butsPossessions" style="margin:8px 0 0">Score d\'après les tirs « but » codés. '
                        f'Les possessions codées terminées par un but en comptent davantage : '
                        f'{A["buts"] + extra["A"]} – {B["buts"] + extra["B"]} ({extra["A"]} et {extra["B"]} but(s) sans '
-                       f'tir « but » codé : buteuse, instant et zone inconnus ; coder les tirs pour les compter).</p>') + banner_html
+                       f'tir « but » codé : buteuse, instant et zone inconnus ; coder les tirs pour les compter).'
+                       f'{_capped_situation_goals_note(A, B)}</p>') + banner_html
     missing = (S.get('qualite') or {}).get('periodes_non_codees')
     if missing:
         banner_html = (f'<p class="sub warn" id="scorePartiel" style="margin:8px 0 0">Score partiel : période(s) '
