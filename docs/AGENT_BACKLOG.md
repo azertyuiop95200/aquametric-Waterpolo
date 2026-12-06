@@ -2838,3 +2838,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Lacunes : messages « (s) » de `consistency.py` / `box_score.py` ; P3-1 ouvert.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-06 ~17:40–18:20 UTC (passage 78)
+- Audit : P0/P1 restants toujours bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111 toujours ouverte, fusion
+  humaine). Angle nouveau : formes réelles des timelines XML Sportscode / Nacsport (bouton = équipe + action, bouton =
+  bonnet, segments de période, clips avec avance) et exports espagnols / italiens.
+- Faits : P2-134 (consigne d'erreur propre à la colonne manquante), P2-135 (boutons « Lyon Shot »), P2-136 (boutons =
+  bonnets), P2-137 (exports espagnols / italiens), P1-184 (instant vidéo = début du clip, annoncé à vérifier), P2-138
+  (type « Miss »), P2-139 (segments de période Q1… = périodes, plus des actions rejetées).
+- Tests : 549 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p2-134` (16cee3e) avant avance rapide de
+  main, puis relancée sur chaque tête de branche avant la suite.
+- Lacunes : un libellé « Period » d'action qui contredit le segment de période englobant n'est pas signalé ; Dartfish /
+  LongoMatch (JSON) toujours non lus ; messages « (s) » de `consistency.py` / `box_score.py` ; P3-1 ouvert.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
