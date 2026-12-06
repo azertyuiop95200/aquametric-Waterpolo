@@ -88,3 +88,22 @@ def test_caps_written_as_floats_merge_with_integer_caps():
 
 def test_cap_with_real_decimal_is_not_rounded():
     assert app_bridge._cap_label("7.5") == "7.5"
+
+
+# P1-152 : unité écrite dans la case (mètres pour x / y, secondes pour video_s).
+def test_unit_written_in_coordinate_and_video_cells_is_read():
+    text = "periode;chrono;equipe;type;issue;x;y;video_s\n1;7:00;A;tir;but;3,5 m;10m;95 s\n1;6:00;B;tir;arret;4.2 M;8,5 m.;12,5s\n"
+    csv_text, rows, errors, _ = app_bridge.merge_csv_files([("f.csv", text.encode())])
+    assert errors == []
+    assert [(r["x"], r["y"], r["video_s"]) for r in rows] == [(3.5, 10.0, 95.0), (4.2, 8.5, 12.5)]
+    assert " m" not in csv_text and "95 s" not in csv_text   # CSV stocké canonique
+
+
+def test_other_units_are_never_converted_silently():
+    for cell in ("350 cm", "3.5 ft"):
+        rows, errors = events.load_events(f"periode,chrono,equipe,type,issue,x,y\n1,7:00,A,tir,but,{cell},3\n")
+        assert rows == [] and "x illisible" in errors[0]
+    rows, errors = events.load_events("periode,chrono,equipe,type,issue,video_s\n1,7:00,A,tir,but,2 min\n")
+    assert rows == [] and "video_s illisible" in errors[0]
+    rows, errors = events.load_events("periode,chrono,equipe,type,issue,x,y\n1,7:00,A,tir,but,m,3\n")
+    assert rows == [] and "x illisible" in errors[0]   # lettre seule : pas un nombre

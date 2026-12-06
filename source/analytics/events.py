@@ -111,12 +111,21 @@ def _period_number(value):
     return int(value)
 
 
+_UNITS = {'x': 'm', 'y': 'm', 'video_s': 's'}
+
+
 def _number(value, name):
     """Nombre facultatif d'une colonne (x, y en mètres ; video_s en secondes) : vide -> None ; virgule décimale acceptée
     (« 3,5 », tableurs français, P1-148) ; illisible -> message clair au lieu de l'erreur Python brute."""
     value = (value or '').strip()
     if not value:
         return None
+    # P1-152 : unité écrite dans la case (« 3.5 m », « 3,5m », vidéo « 95 s ») : avant, toute la ligne était rejetée.
+    # Seule l'unité attendue est retirée (mètres pour x / y, secondes pour video_s) ; « 350 cm » ou « 2 min » restent
+    # refusés (jamais convertis en silence).
+    unit = _UNITS.get(name)
+    if unit:
+        value = re.sub(rf'(?<=\d)\s*{unit}\.?$', '', value, flags=re.I)
     try:
         number = float(value.replace(',', '.') if re.fullmatch(r'-?\d+,\d+', value) else value)
     except ValueError:

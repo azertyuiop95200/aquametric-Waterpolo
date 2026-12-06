@@ -465,13 +465,35 @@ def _clock_label(value):
 _CAP = re.compile(r'^(?:#|n°|n º|no\.?|nº|num(?:ero|éro)?\.?|cap)?\s*0*(\d{1,2})(?:[.,]0+)?$', re.I)
 
 
+# P1-153 : bonnet ET nom dans la même case (« 7 Dupont », « #7 - Dupont », « Dupont (7) », « Dupont #7 ») = bonnet 7,
+# comme quand les colonnes Cap et Player sont séparées (P1-54 : le bonnet l'emporte). Avant, « 7 Dupont » et « 7 »
+# faisaient deux joueuses (buts éclatés, feuille de totaux jamais rapprochée). « Dupont 7 » (sans marque) reste tel quel.
+_CAP_NAME = re.compile(r'^(?:#|n°|nº|no\.?)?\s*0*(?P<cap>\d{1,2})\s*(?:[-–.):]\s*|\s+)[^\W\d_]{2}[\w\'’ .-]*$', re.I)
+_NAME_CAP = re.compile(r'^[^\W\d_][\w\'’ .-]*?\s*(?:\(\s*(?:#|n°|nº|no\.?)?\s*0*(?P<cap>\d{1,2})\s*\)|#\s*0*(?P<cap2>\d{1,2}))$', re.I)
+
+
+def split_cap_name(value):
+    """« 7 Dupont » / « Dupont (7) » -> ('7', 'Dupont') ; sinon (_cap_label(value), '')."""
+    raw = (value or '').strip()
+    for pattern in (_CAP_NAME, _NAME_CAP):
+        m = pattern.match(raw)
+        if m:
+            cap = next(g for g in m.groups() if g and g.isdigit())
+            name = (raw[m.end(m.lastindex):] if pattern is _CAP_NAME else raw[:m.start(m.lastindex)])
+            return str(int(cap)), name.strip(" -–.):(#").strip()
+    return _cap_label(raw), ''
+
+
 def _cap_label(value):
     """Bonnet écrit « #4 », « 04 », « N°4 », « No. 4 », « Cap 4 » -> « 4 » (P1-50) : sinon une même joueuse
     apparaissait sur deux lignes (« #4 » et « 4 ») quand les fichiers viennent d'outils différents. Un nom ou une
     autre écriture est conservé tel quel."""
     raw = (value or '').strip()
-    m = _CAP.match(raw)
-    return str(int(m.group(1))) if m else raw
+    for pattern in (_CAP, _CAP_NAME, _NAME_CAP):
+        m = pattern.match(raw)
+        if m:
+            return str(int(next(g for g in m.groups() if g and g.isdigit())))
+    return raw
 
 
 def _vocab(value, synonyms):
@@ -700,6 +722,9 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['periode'] = default_period
         if default_team:
             clean['equipe'] = default_team
+        # P1-152 : unité écrite (« 3,5 m », « 95 s ») retirée pour stocker un CSV canonique ; seule l'unité attendue.
+        for key, unit in (('x', 'm'), ('y', 'm'), ('video_s', 's')):
+            clean[key] = re.sub(rf'(?<=\d)\s*{unit}\.?$', '', clean[key] or '', flags=re.I)
         clean['video_s'] = _video_seconds(clean['video_s'])
         # P1-148 : « 3,5 » (virgule décimale des tableurs français) dans x / y -> 3.5 ; avant, la ligne entière était
         # rejetée avec un message Python brut (« could not convert string to float »).

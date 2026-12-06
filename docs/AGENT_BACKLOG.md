@@ -875,6 +875,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-151** (passage 61) Bonnets exportés en nombres décimaux (« 7.0 », « 3,0 » : colonne pandas/LibreOffice avec
   cases vides) : « 7.0 » et « 7 » faisaient DEUX joueuses (buts, passes décisives, arrêts par gardienne éclatés). Lus « 7 »
   (`app_bridge._CAP`, aussi pour les feuilles de totaux) ; « 7.5 » conservé tel quel. `test_caps_written_as_floats_merge_with_integer_caps`.
+- [x] **P1-152** (passage 62) Unité écrite dans la case : « 3,5 m » / « 10m » (x, y) et « 95 s » (video_s) rejetaient toute
+  la ligne. Seule l'unité attendue est retirée (`events._UNITS`, `app_bridge.merge_csv_files` → CSV stocké canonique) ;
+  « 350 cm », « 3.5 ft », « 2 min » restent refusés (jamais convertis en silence). `test_unit_written_in_coordinate_and_video_cells_is_read`.
+- [x] **P1-153** (passage 62) Bonnet ET nom dans la même case (« 7 Dupont », « #7 - Dupont », « Dupont (7) », « Dupont #7 »)
+  = bonnet 7 (comme P1-54 : le bonnet l'emporte) ; avant « 7 Dupont » et « 7 » faisaient deux joueuses. Feuille de totaux :
+  le nom de la case alimente « nom » si aucune colonne nom (`app_bridge.split_cap_name`). Laissés tels quels (ambigus) :
+  « Dupont 7 », « 12 B », « 7 D. » (nom d'une lettre). `tests/test_analytics_cap_and_name_cell.py`.
 - [x] **P2-113** (passage 61) Vocabulaire français de feuilles de club traduit sans ambiguïté : « Tir non cadré » /
   « Tir à côté » / issue « Non cadré » = hors cadre, « But marqué » / issue « Marqué » = but, « Bloc » = contre,
   « Exclusion définitive » = exclusion (`app_bridge.TYPE_SYNONYMS/COMPOSITE_TYPES/ISSUE_SYNONYMS`). Restent refusés (ambigus) :
