@@ -448,7 +448,7 @@ def insights(S, spatial=None):
             where = (f"{close}/{located} buts localisés marqués à moins de 5 m"
                      + (f" ({unlocated} but(s) non localisé(s))" if unlocated else '')
                      + (f", hors {pen_goals} penalty(s)" if pen_goals else '')) if located else "aucun but localisé"
-            out.append(f"{E(n)} : {where} ; zone la plus utilisée : {vol[0]} ({vol[1]['tirs']} tirs)"
+            out.append(f"{E(n)} : {where} ; zone la plus utilisée : {vol[0]} ({vol[1]['tirs']} tir{'s' if vol[1]['tirs'] > 1 else ''})"
                        + (f", la plus rentable (≥ 4 tirs) : {best[0]} ({best[1]['buts']}/{best[1]['tirs']})." if best else '.'))
         if X['contre_attaques'] and S.get('contre_attaques_codees') is False:
             # P1-84 : situation codée sur les seuls tirs (aucune possession en contre-attaque) : le comparatif dit « non
@@ -461,7 +461,7 @@ def insights(S, spatial=None):
         if X['pertes'] and X['possessions'] and X.get('pct_pertes') is not None:
             lost = X.get('pertes_perimetre_possessions', X['pertes'])
             out.append(f"{E(n)} perd le ballon sur {p0(X['pct_pertes'])} de ses possessions codées ({lost} perte(s) sur "
-                       f"{X['possessions']} possessions).")
+                       f"{X['possessions']} possession{'s' if X['possessions'] > 1 else ''}).")
         mt = X.get('moment_tir')
         if mt:
             linked = sum(b['tirs'] for b in mt['tranches'].values())

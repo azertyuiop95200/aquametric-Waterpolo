@@ -1645,6 +1645,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P3-17** (passage 74) Résumé des issues de tir sous la carte : « 1 contrés », « 4 poteau » → accord singulier /
   pluriel (« 1 contré », « 4 poteaux ») ; « Choix de tir : 1 buts pour 2.2 attendus » → « 1 but » (trouvé par balayage de
   60 rapports synthétiques, aucun plantage). `tests/test_analytics_shot_issue_plural_p3_17.py`.
+- [x] **P3-18** (passage 75) Points clés : « zone la plus utilisée : 2-5 m aile (1 tirs) » et « (0 perte(s) sur 1 possessions) »
+  → « (1 tir) », « sur 1 possession » (balayage de 120 rapports synthétiques, aucun plantage).
+  `tests/test_analytics_single_count_plural_p3_18.py`.
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes
   importées (et par des tests + `live-browser-capture-e2e.yml`) : pas supprimables sans aplatir la chaîne (gros chantier).
   `analysis_input_routes_v2.create_flexible_uploaded_match`/`create_flexible_url_analysis` masquées,
