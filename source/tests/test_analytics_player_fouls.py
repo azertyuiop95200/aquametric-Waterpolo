@@ -45,7 +45,7 @@ def test_video_time_going_backwards_is_flagged():
     head = 'periode,chrono,equipe,joueur,type,issue,video_s\n'
     ok = head + '1,7:00,A,4,tir,but,100\n1,6:00,B,5,tir,arret,170\n1,6:00,B,5,passe,reussie,168\n2,8:00,A,4,tir,but,900\n'
     rows, _ = ev.load_events(ok)
-    assert not [c for c in ev.compute(rows)['coherence'] if 'reculent' in c]
+    assert not [c for c in ev.compute(rows)['coherence'] if 'qui recul' in c]
     rows, _ = ev.load_events(head + '1,7:00,A,4,tir,but,600\n2,7:00,A,4,tir,but,120\n2,6:00,A,4,tir,but,\n')
-    msgs = [c for c in ev.compute(rows)['coherence'] if 'reculent' in c]
-    assert len(msgs) == 1 and msgs[0].startswith('1 instant(s)') and 'P2 07:00 à 120 s' in msgs[0]
+    msgs = [c for c in ev.compute(rows)['coherence'] if 'qui recul' in c]
+    assert len(msgs) == 1 and msgs[0].startswith('1 instant vidéo qui recule') and 'P2 07:00 à 120 s' in msgs[0]

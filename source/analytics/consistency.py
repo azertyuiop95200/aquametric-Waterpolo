@@ -392,7 +392,7 @@ def checks(events, pool=None, names=None, shootout=None):
                                 and isinstance(e['periode'], int) and e['periode'] <= REGULAR_PERIODS)
         a, b = regular_goals.get('A', 0), regular_goals.get('B', 0)
         if a != b:
-            issues.append(f"{len(overtime)} action(s) codée(s) en prolongation (1re : {_clock(overtime[0])}) alors que le "
+            issues.append(f"{len(overtime)} {_pl(len(overtime), 'action codée', 'actions codées')} en prolongation (1re : {_clock(overtime[0])}) alors que le "
                           f"score codé du temps réglementaire est {a}–{b} (pas d'égalité) — but manquant ou période à vérifier.")
     # 4g. Passeuse identique à la tireuse (tir) ou à la receveuse (passe) : une joueuse ne se passe pas le ballon.
     for team in ('A', 'B'):
@@ -411,8 +411,8 @@ def checks(events, pool=None, names=None, shootout=None):
         pen = [e for e in events if e['equipe'] == team and e['type'] == 'tir' and e['issue'] == 'but'
                and e['situation'] == 'penalty' and e['joueur2']]
         if pen:
-            issues.append(f"{names[team]} : {len(pen)} but(s) sur penalty codé(s) avec une passeuse (1er : {_clock(pen[0])}, "
-                          f"#{pen[0]['joueur2']}) — non compté(s) comme passe décisive ; la joueuse qui a provoqué le "
+            issues.append(f"{names[team]} : {len(pen)} {_pl(len(pen), 'but sur penalty codé', 'buts sur penalty codés')} avec une passeuse (1er : {_clock(pen[0])}, "
+                          f"#{pen[0]['joueur2']}) — {_pl(len(pen), 'non compté', 'non comptés')} comme passe décisive ; la joueuse qui a provoqué le "
                           f"penalty se code en joueur2 de la faute « penalty_concede » adverse.")
     # 4h. Entrées / sorties : plus de 7 joueuses en jeu (6 + gardienne) ou sortie sans entrée -> temps de jeu et +/- faux.
     for team in ('A', 'B'):
@@ -435,19 +435,19 @@ def checks(events, pool=None, names=None, shootout=None):
             issues.append(f"{names[team]} : {crowded[1]} joueuses en jeu à {_clock(crowded[0])} d'après les entrées/sorties "
                           f"(maximum {MAX_ON_WATER}, gardienne comprise) — sortie non codée ; temps de jeu et +/- faussés.")
         if orphan:
-            issues.append(f"{names[team]} : {len(orphan)} sortie(s) sans entrée préalable (1re : {_clock(orphan[0])}, "
+            issues.append(f"{names[team]} : {len(orphan)} {_pl(len(orphan), 'sortie', 'sorties')} sans entrée préalable (1re : {_clock(orphan[0])}, "
                           f"#{orphan[0]['joueur']}) — entrée non codée ; temps de jeu de cette joueuse non compté.")
         if again:
             # P1-43 / P1-138 : temps de jeu et +/- comptés en continu depuis la 1re entrée (aucune sortie devinée) : signalé.
-            issues.append(f"{names[team]} : {len(again)} entrée(s) d'une joueuse déjà en jeu (1re : {_clock(again[0])}, "
+            issues.append(f"{names[team]} : {len(again)} {_pl(len(again), 'entrée', 'entrées')} d'une joueuse déjà en jeu (1re : {_clock(again[0])}, "
                           f"#{again[0]['joueur']}) — sortie non codée ou entrée en double ; temps de jeu et +/- comptés "
                           f"en continu depuis la 1re entrée, à vérifier.")
     # 4h-bis (P1-36). Entrée/sortie sans bonnet : acceptée à l'import mais ignorée par le temps de jeu et le +/-.
     for team in ('A', 'B'):
         anon = [e for e in events if e['equipe'] == team and e['type'] in ('entree', 'sortie') and not e['joueur']]
         if anon:
-            issues.append(f"{names[team]} : {len(anon)} entrée(s)/sortie(s) sans numéro de bonnet (1re : {_clock(anon[0])}) "
-                          f"— ignorée(s) pour le temps de jeu et le +/- ; bonnet à compléter.")
+            issues.append(f"{names[team]} : {len(anon)} {_pl(len(anon), 'entrée ou sortie', 'entrées ou sorties')} sans numéro de bonnet (1re : {_clock(anon[0])}) "
+                          f"— {_pl(len(anon), 'ignorée', 'ignorées')} pour le temps de jeu et le +/- ; bonnet à compléter.")
     # 4i. Quand les entrées/sorties d'une équipe sont codées : action d'une joueuse qui n'est pas en jeu à cet instant
     #     (sortie, ou jamais entrée) -> numéro, équipe ou entrée/sortie à vérifier ; temps de jeu et +/- faussés.
     for team in ('A', 'B'):
@@ -465,7 +465,7 @@ def checks(events, pool=None, names=None, shootout=None):
             elif e['type'] != 'temps_mort' and e['joueur'] not in on and (e['joueur'], e['t']) not in entries_at:
                 benched.append(e)
         if benched:
-            issues.append(f"{names[team]} : {len(benched)} action(s) codée(s) pour une joueuse qui n'est pas en jeu d'après "
+            issues.append(f"{names[team]} : {len(benched)} {_pl(len(benched), 'action codée', 'actions codées')} pour une joueuse qui n'est pas en jeu d'après "
                           f"les entrées/sorties (1re : {_clock(benched[0])}, #{benched[0]['joueur']}, {benched[0]['type']}) — "
                           f"numéro, équipe ou entrée/sortie à vérifier ; temps de jeu et +/- faussés.")
     # 4j. Possessions codées : tir d'une équipe alors que la dernière possession codée (même période) est celle de
@@ -549,7 +549,7 @@ def checks(events, pool=None, names=None, shootout=None):
             if b['t'] > a['t'] and b['video_s'] < a['video_s'] - VIDEO_BACK_TOLERANCE_S]
     if back:
         a, b = back[0]
-        issues.append(f"{len(back)} instant(s) vidéo qui reculent alors que le match avance (1er : {_clock(b)} à "
+        issues.append(f"{_pl(len(back), '1 instant vidéo qui recule', f'{len(back)} instants vidéo qui reculent')} alors que le match avance (1er : {_clock(b)} à "
                       f"{b['video_s']:.0f} s après {_clock(a)} à {a['video_s']:.0f} s) — instant vidéo, chrono ou partie "
                       f"de vidéo à vérifier ; liens « revoir » concernés peut-être faux.")
     # 5. Tirs localisés hors du bassin.
@@ -568,5 +568,5 @@ def checks(events, pool=None, names=None, shootout=None):
         issues.append(f"{len(far)} penalty(s) localisé(s) loin du point des 5 m (1er : {_clock(far[0])}, x={far[0]['x']:g} m, "
                       f"y={far[0]['y']:g} m) — coordonnées ou situation à vérifier ; zones de tir faussées.")
     if len(issues) > MAX_ISSUES:
-        issues = issues[:MAX_ISSUES] + [f"… et {len(issues) - MAX_ISSUES} autre(s) point(s)."]
+        issues = issues[:MAX_ISSUES] + [f"… et {len(issues) - MAX_ISSUES} {_pl(len(issues) - MAX_ISSUES, 'autre point', 'autres points')}."]
     return issues

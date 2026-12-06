@@ -37,10 +37,10 @@ def test_team_with_only_penalty_passer_has_unknown_assists():
 
 def test_penalty_passer_flagged_in_consistency_and_report():
     rows, S = _S()
-    msgs = [m for m in S['coherence'] if 'penalty codé(s) avec une passeuse' in m]
-    assert len(msgs) == 2 and 'Nice : 1 but(s)' in msgs[0]
+    msgs = [m for m in S['coherence'] if 'sur penalty cod' in m]
+    assert len(msgs) == 2 and 'Nice : 1 but sur penalty codé avec une passeuse' in msgs[0]
     html = build(S, events=rows)
-    assert 'penalty codé(s) avec une passeuse' in html
+    assert 'sur penalty codé avec une passeuse' in html
 
 
 def test_box_score_comparison_ignores_penalty_passer():

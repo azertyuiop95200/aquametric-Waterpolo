@@ -128,7 +128,7 @@ def test_lineup_with_more_than_seven_on_water_or_orphan_exit_is_flagged():
     assert not any('Nice' in m and 'joueuses en jeu' in m for m in checks(rows, names={'A': 'Nice', 'B': 'Lille'}))
     msgs = checks(_rows(body + '1,6:00,A,8,entree,,,,,,,\n1,7:00,B,3,sortie,,,,,,,\n'), names={'A': 'Nice', 'B': 'Lille'})
     assert any('Nice : 8 joueuses en jeu à P1 06:00' in m for m in msgs)
-    assert any('Lille : 1 sortie(s) sans entrée' in m and '#3' in m for m in msgs)
+    assert any('Lille : 1 sortie sans entrée' in m and '#3' in m for m in msgs)
 
 
 def test_powerplay_shot_without_recent_opponent_exclusion_is_flagged():
@@ -164,7 +164,7 @@ def test_action_by_player_not_on_water_is_flagged_only_when_lineups_are_coded():
     rows = _rows(lineup + '1,7:00,A,5,tir,but,,,,,,\n1,6:00,A,5,sortie,,,,,,,\n1,6:00,A,9,entree,,,,,,,\n'
                  '1,5:00,A,9,tir,arret,,,,,,\n1,4:00,A,5,tir,hors_cadre,,,,,,\n1,3:00,A,11,perte,,,,,,,\n')
     msgs = [m for m in checks(rows, names={'A': 'Nice', 'B': 'Lille'}) if "n'est pas en jeu" in m]
-    assert len(msgs) == 1 and 'Nice : 2 action(s)' in msgs[0] and 'P1 04:00' in msgs[0] and '#5' in msgs[0]
+    assert len(msgs) == 1 and 'Nice : 2 actions codées pour une joueuse' in msgs[0] and 'P1 04:00' in msgs[0] and '#5' in msgs[0]
     # Sans entrées/sorties codées pour l'équipe : rien à signaler (on ne sait pas qui est en jeu).
     assert not [m for m in checks(_rows('1,7:00,A,5,tir,but,,,,,,\n')) if "n'est pas en jeu" in m]
 
@@ -191,7 +191,7 @@ def test_lineup_change_without_cap_is_flagged():
     # P1-36 : entrée/sortie sans bonnet acceptée à l'import mais ignorée par le temps de jeu -> signalée.
     msgs = checks(_rows('1,8:00,A,,entree,,,,,,,\n1,6:00,A,,sortie,,,,,,,\n1,5:00,B,4,entree,,,,,,,\n'),
                   names={'A': 'Nice', 'B': 'Lille'})
-    assert any('Nice : 2 entrée(s)/sortie(s) sans numéro de bonnet' in m and 'P1 08:00' in m for m in msgs)
+    assert any('Nice : 2 entrées ou sorties sans numéro de bonnet' in m and 'P1 08:00' in m for m in msgs)
     assert not any('Lille' in m and 'sans numéro' in m for m in msgs)
 
 
@@ -230,7 +230,7 @@ def test_entry_of_player_already_on_water_is_flagged():
     # P1-43 : deux entrées sans sortie entre elles -> temps de jeu faussé, signalé (jamais corrigé d'office).
     msgs = checks(_rows('1,8:00,A,5,entree,,,,,,,\n1,6:00,A,5,entree,,,,,,,\n1,5:00,A,5,sortie,,,,,,,\n'),
                   names={'A': 'Nice', 'B': 'Lille'})
-    assert any("Nice : 1 entrée(s) d'une joueuse déjà en jeu" in m and 'P1 06:00' in m and '#5' in m for m in msgs)
+    assert any("Nice : 1 entrée d'une joueuse déjà en jeu" in m and 'P1 06:00' in m and '#5' in m for m in msgs)
     ok = checks(_rows('1,8:00,A,5,entree,,,,,,,\n1,6:00,A,5,sortie,,,,,,,\n1,5:00,A,5,entree,,,,,,,\n'),
                 names={'A': 'Nice', 'B': 'Lille'})
     assert not any('déjà en jeu' in m for m in ok)

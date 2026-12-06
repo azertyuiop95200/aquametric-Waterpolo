@@ -19,4 +19,4 @@ def test_double_entry_still_reported():
     from analytics.consistency import checks
     rows, _ = ev.load_events(HEAD + '1,8:00,A,4,entree,,\n2,8:00,A,4,entree,,\n')
     msgs = checks(rows, names={'A': 'Nice', 'B': 'Adv'})
-    assert any("entrée(s) d'une joueuse déjà en jeu" in m and 'depuis la 1re entrée' in m for m in msgs)
+    assert any("1 entrée d'une joueuse déjà en jeu" in m and 'depuis la 1re entrée' in m for m in msgs)
