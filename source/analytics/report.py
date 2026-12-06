@@ -243,7 +243,28 @@ def goals_table(S, video_link=None):
                     f'<td>{E(SITUATION_LABEL.get(g["situation"], g["situation"]))}</td><td><b>{g["A"]}–{g["B"]}</b></td><td>{play}</td></tr>')
     return ('<h3 id="listeButs">Liste des buts</h3><div style="overflow-x:auto"><table><thead><tr><th>Instant</th><th>Équipe</th>'
             '<th>Buteuse</th><th>Passe déc.</th><th>Situation</th><th>Score</th><th>Vidéo</th></tr></thead><tbody>'
-            + ''.join(rows) + '</tbody></table></div>')
+            + ''.join(rows) + '</tbody></table></div>' + assist_coverage_note(S))
+
+
+def assist_coverage_note(S):
+    """P2-120 : part des buts (hors penalties / tirs au but) portant une passe décisive, par équipe dont les passes
+    décisives sont mesurées. Un but sans passeuse peut être une passe non codée OU une action individuelle : le
+    codage ne permet pas de trancher, le rapport le dit au lieu de laisser lire « 0 passe déc. » comme un fait."""
+    from analytics.events import SHOOTOUT, player_stat_measured
+    parts = []
+    for T in 'AB':
+        goals = [g for g in S.get('timeline') or [] if g['equipe'] == T and g.get('situation') not in ('penalty', SHOOTOUT)]
+        if not goals or not player_stat_measured(S, T, (), assist=True):
+            continue
+        with_pass = sum(1 for g in goals if g.get('passeuse'))
+        missing = len(goals) - with_pass
+        parts.append(f'{E(S["noms"][T])} : {with_pass} but(s) sur {len(goals)} avec passe décisive codée'
+                     + (f' ; {missing} sans passeuse (passe non codée ou action individuelle : indiscernable)'
+                        if missing else ''))
+    if not parts:
+        return ''
+    return ('<p class="sub" id="couverturePassesDec">Passes décisives (hors penalties) — ' + ' · '.join(parts)
+            + '.</p>')
 
 
 def fouls_table(S, video_link=None):

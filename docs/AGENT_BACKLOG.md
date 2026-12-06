@@ -1403,6 +1403,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   original supprimé seulement après durée vérifiée ; échec = job « failed » « Import impossible : … » en français).
   Branché dans `video_action_routes._convert_stored_video` / `_convert_parts`. Tests `test_video_convert.py`,
   `test_mkv_and_avi_uploads_are_converted_to_mp4_before_analysis_p2_119`, `test_corrupt_mkv_upload_fails_with_french_message_p2_119`.
+- [x] **P2-120** (passage 67) Passes décisives : sous la liste des buts, part des buts (hors penalties / tirs au but)
+  portant une passe décisive codée, par équipe mesurée, et « N sans passeuse (passe non codée ou action individuelle :
+  indiscernable) » — lacune P1-162 rendue explicite au lieu d'un « 0 » lu comme un fait (`report.assist_coverage_note`).
+  `tests/test_analytics_assist_coverage.py`.
 ### P3 — nettoyage / optimisation
 - [x] **P3-11** (passage 66) Messages d'erreur visibles encore en anglais : 400 des modes de capture / analyse par lien
   (`analysis_product_routes`, `analysis_match_routes`, `capture_turbo_routes(_v4/_v5/_v7)`, `url_analysis_routes`,
