@@ -8,7 +8,11 @@ d'en-têtes et de vocabulaire, validation, rejets listés) : rien n'est deviné 
 - un sous-objet est aplati d'un niveau (``{"team": {"name": "Lyon"}}`` -> colonne « team name ») ;
 - une liste de valeurs simples à un seul élément est lue comme cette valeur ; à plusieurs éléments, l'objet est
   rejeté et listé (deux joueuses, deux issues : jamais choisi) ;
-- un objet sans aucune valeur simple est ignoré (métadonnées).
+- un objet sans aucune valeur simple est ignoré (métadonnées) ;
+- P2-142 : drapeaux booléens de situation (« powerPlay: true », « isCounterAttack: true », « manDown: true ») lus
+  comme la colonne situation quand l'action n'en porte pas ; deux drapeaux vrais de situations différentes, ou un
+  drapeau qui contredit la situation écrite (« even » + « powerPlay: true »), rejettent l'action (jamais choisi).
+  Un drapeau faux ne dit rien (la situation reste celle du fichier ou de la possession).
 """
 import csv
 import io
@@ -16,6 +20,14 @@ import json
 
 MAX_EVENTS = 5000
 _NAME_KEYS = ('name', 'nom', 'label', 'value', 'valeur')
+# Drapeaux booléens -> situation du codage (forme compacte : minuscules, lettres seules, préfixe « is » retiré).
+# « penalty: true » n'est PAS repris (tir de penalty ou faute provoquant un penalty ?) : la colonne reste listée ignorée.
+FLAG_SITUATIONS = {
+    **{k: 'superiorite' for k in ('powerplay', 'manup', 'extraman', 'superiority', 'superiorite', 'manadvantage')},
+    **{k: 'inferiorite' for k in ('penaltykill', 'mandown', 'shorthanded', 'inferiority', 'inferiorite')},
+    **{k: 'contre_attaque' for k in ('counterattack', 'fastbreak', 'contreattaque', 'counter')},
+}
+_EVEN_SITUATIONS = ('jeu_place', 'superiorite', 'inferiorite', 'contre_attaque')
 _LIST_KEYS = ('events', 'actions', 'evenements', 'événements', 'instances', 'data', 'rows', 'items', 'records')
 
 
@@ -80,6 +92,49 @@ def _flatten(item):
     return out, clash
 
 
+def _flag_key(name):
+    compact = ''.join(ch for ch in str(name).lower() if ch.isalpha())
+    if compact in FLAG_SITUATIONS:
+        return compact
+    return compact[2:] if compact.startswith('is') and compact[2:] in FLAG_SITUATIONS else None
+
+
+def _situation_columns(names):
+    from analytics.app_bridge import HEADER_SYNONYMS, _canon_header  # import tardif (app_bridge importe ce module)
+    return [n for n in names if (lambda k: k == 'situation' or HEADER_SYNONYMS.get(k) == 'situation')(_canon_header(n))]
+
+
+def _situation_value(value):
+    from analytics.app_bridge import SITUATION_SYNONYMS, _norm_name
+    key = _norm_name(value).replace(' ', '_')
+    return SITUATION_SYNONYMS.get(key, key)
+
+
+def _apply_flags(item, line, sit_col):
+    """Drapeaux booléens de l'objet -> situation ; renvoie un motif de rejet ou None. Les drapeaux lus sont retirés."""
+    flags = {}
+    for key, value in item.items():
+        flag = _flag_key(key) if isinstance(value, bool) else None
+        if flag:
+            line.pop(str(key).strip(), None)
+            if value:
+                flags.setdefault(FLAG_SITUATIONS[flag], []).append(str(key).strip())
+    if not flags:
+        return None
+    if len(flags) > 1:
+        names = ', '.join(f'{k}: true' for keys in flags.values() for k in keys)
+        return f'drapeaux de situation contradictoires ({names[:60]})'
+    (situation, keys), = flags.items()
+    written = line.get(sit_col, '')
+    if not written:
+        line[sit_col] = situation
+        return None
+    current = _situation_value(written)
+    if current != situation and current in _EVEN_SITUATIONS:
+        return f'situation « {written[:20]} » contredite par « {keys[0]}: true »'
+    return None
+
+
 def json_to_csv(raw, rejects=None) -> str:
     """Export JSON -> texte CSV (une ligne par objet, dans l'ordre du fichier). ValueError si illisible ou vide."""
     text = raw.decode('utf-8-sig', 'replace') if isinstance(raw, (bytes, bytearray)) else str(raw).lstrip('﻿')
@@ -91,14 +146,21 @@ def json_to_csv(raw, rejects=None) -> str:
     if len(items) > MAX_EVENTS:
         raise ValueError(f"trop d'actions dans le fichier JSON (max {MAX_EVENTS})")
     rows, header = [], []
-    for number, item in enumerate(items, start=1):
-        if not isinstance(item, dict):
-            continue
-        line, clash = _flatten(item)
+    flat = [(n, item, _flatten(item)) for n, item in enumerate(items, start=1) if isinstance(item, dict)]
+    names = list(dict.fromkeys(k for _, _, (line, _) in flat for k in line))
+    has_flags = any(_flag_key(k) and isinstance(v, bool) for _, item, _ in flat for k, v in item.items())
+    sit_cols = _situation_columns([k for k in names if not _flag_key(k)]) if has_flags else []
+    sit_col = sit_cols[0] if sit_cols else 'situation'
+    for number, item, (line, clash) in flat:
         if clash:
             if rejects is not None:
                 rejects.append(f"action n° {number} : plusieurs valeurs pour « {clash[0]} » "
                                f"({', '.join(clash[1])[:60]}) — à corriger dans l'export")
+            continue
+        problem = _apply_flags(item, line, sit_col) if has_flags else None
+        if problem:
+            if rejects is not None:
+                rejects.append(f"action n° {number} : {problem} — à corriger dans l'export")
             continue
         if not any(line.values()):
             continue

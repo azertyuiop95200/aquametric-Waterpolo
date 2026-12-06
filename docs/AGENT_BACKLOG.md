@@ -1086,6 +1086,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `.json` accepté par la route d'import et les trois formulaires. Les projets LongoMatch / Dartfish natifs (formats
   propriétaires imbriqués) restent non lus : non vérifiables sans fichier réel. `tests/test_analytics_json_events.py`,
   `test_import_accepts_json_event_list`.
+- [x] **P2-142** (passage 80) Exports JSON : drapeaux booléens de situation (« powerPlay: true », « isCounterAttack »,
+  « manDown », « fastBreak »…) étaient listés « colonnes ignorées » (tirs comptés en jeu placé). `json_events._apply_flags` :
+  drapeau vrai -> colonne situation existante du fichier (« phase »…) ou « situation » quand l'action n'en porte pas ;
+  situation plus précise écrite (penalty, centre…) gardée ; deux drapeaux vrais différents ou drapeau contredisant
+  « even / 6v5… » -> action rejetée et listée (jamais choisi) ; drapeau faux muet ; « penalty: true » NON repris (tir ou
+  faute ?), reste listé ignoré. `tests/test_analytics_json_events.py` (4 tests P2-142).
 - [x] **P2-141** (passage 79) En-têtes camelCase (« gameClock », « teamName », « capNumber », « eventType », « videoTime »),
   courants dans les exports JSON / API, n'étaient pas reconnus (« colonnes obligatoires absentes »). `_canon_header` les
   découpe SEULEMENT si la forme découpée est une colonne ou un synonyme connu (« myCustomField » reste tel quel).

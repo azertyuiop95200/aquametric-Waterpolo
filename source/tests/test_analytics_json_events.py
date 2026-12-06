@@ -74,3 +74,40 @@ def test_camel_case_keys_are_read_p2_141():
 def test_camel_split_only_when_it_gives_a_known_column():
     from analytics.app_bridge import _header_map
     assert _header_map(['myCustomField', 'eventType'])['myCustomField'] == 'mycustomfield'
+
+
+def _shot(**extra):
+    return {'period': 1, 'clock': '5:00', 'team': 'A', 'player': 7, 'type': 'shot', 'result': 'goal', **extra}
+
+
+def test_boolean_situation_flags_are_read_p2_142():
+    raw = _raw([_shot(powerPlay=True), _shot(clock='4:00', isCounterAttack=True), _shot(clock='3:00', powerPlay=False),
+                _shot(clock='2:00', manDown=True)])
+    conflicts = []
+    _, parsed, errors, _ = merge_csv_files([('m.json', raw)], conflicts=conflicts)
+    assert not errors, errors
+    assert [e['situation'] for e in parsed] == ['superiorite', 'contre_attaque', 'jeu_place', 'inferiorite']
+    assert not any('powerPlay' in c for c in conflicts), conflicts  # colonne lue, plus listée « ignorée »
+
+
+def test_flag_fills_the_existing_situation_column_and_never_overrides_it():
+    raw = _raw([_shot(phase='6v5'), _shot(clock='4:00', powerPlay=True), _shot(clock='3:00', phase='5m', powerPlay=True)])
+    _, parsed, errors, _ = merge_csv_files([('m.json', raw)])
+    assert not errors, errors
+    assert [e['situation'] for e in parsed] == ['superiorite', 'superiorite', 'penalty']
+
+
+def test_contradictory_flags_reject_the_action_never_choose():
+    rejects = []
+    text = json_to_csv(_raw([_shot(powerPlay=True, counterAttack=True), _shot(clock='4:00', phase='even', powerPlay=True),
+                             _shot(clock='3:00')]), rejects)
+    assert len(rejects) == 2, rejects
+    assert 'drapeaux de situation contradictoires' in rejects[0] and 'contredite par « powerPlay: true »' in rejects[1]
+    assert len(text.splitlines()) == 2
+
+
+def test_penalty_flag_is_not_guessed():
+    conflicts = []
+    _, parsed, errors, _ = merge_csv_files([('m.json', _raw([_shot(penalty=True)]))], conflicts=conflicts)
+    assert not errors and parsed[0]['situation'] == 'jeu_place'
+    assert any('penalty' in c for c in conflicts), conflicts
