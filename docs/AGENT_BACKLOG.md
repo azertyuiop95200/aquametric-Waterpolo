@@ -879,6 +879,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « Tir à côté » / issue « Non cadré » = hors cadre, « But marqué » / issue « Marqué » = but, « Bloc » = contre,
   « Exclusion définitive » = exclusion (`app_bridge.TYPE_SYNONYMS/COMPOSITE_TYPES/ISSUE_SYNONYMS`). Restent refusés (ambigus) :
   « Tir cadré », issue « Raté », « Ballon récupéré », « Remplacement ». `tests/test_analytics_import_french_vocabulary.py`.
+- [x] **P2-114** (passage 61) Feuille de totaux : en-têtes français longs lus (« Pertes de balle », « Balles perdues »,
+  « Penalties provoqués », « Buts marqués », « Tirs tentés », « Temps joué »…) — avant listés « non lus » (pertes perdues).
+  « Exclusions subies » (commises ou provoquées ?) reste non lu et listé. `tests/test_analytics_box_score_french_headers.py`.
 - [x] **P2-109** (passage 59) Feuille World Aquatics, bloc « Personal Fouls » (légende vérifiée sur
   waterpolo.sportresult.com) : CP/FP/DS/M6/CS/DE = exclusions commises par type → additionnées en « exclusions » (seulement
   sans colonne d'exclusions explicite, cases vides non lues), « P » = faute de penalty → penalties concédés (seulement avec

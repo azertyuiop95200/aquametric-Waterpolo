@@ -36,6 +36,13 @@ SYNONYMS = {
     'st': 'interceptions', 'blocks': 'contres', 'contre': 'contres', 'bl': 'contres', 'turnovers': 'pertes',
     'perte': 'pertes', 'to': 'pertes', 'sprints_gagnes': 'sprints', 'swim_offs': 'sprints', 'sp': 'sprints',
     'min': 'minutes', 'mins': 'minutes', 'temps_de_jeu': 'minutes',
+    # P2-114 : en-têtes français longs de feuilles de club (avant : colonnes listées « non lues », pertes perdues).
+    # « Exclusions subies » (subie = commise ou provoquée ?) et « ballons récupérés » (interceptions ?) restent non lus.
+    'pertes_de_balle': 'pertes', 'perte_de_balle': 'pertes', 'balles_perdues': 'pertes', 'ballons_perdus': 'pertes',
+    'penalties_provoques': 'penalties_obtenus', 'penaltys_provoques': 'penalties_obtenus',
+    'penalty_provoque': 'penalties_obtenus', 'penaltys_obtenus': 'penalties_obtenus',
+    'penaltys_concedes': 'penalties_concedes', 'buts_marques': 'buts', 'tirs_tentes': 'tirs',
+    'arrets_gardienne': 'arrets', 'arrets_gardien': 'arrets', 'temps_joue': 'minutes', 'minutes_jouees': 'minutes',
 }
 TOTAL_LABELS = {'total', 'totaux', 'equipe', 'team', 'totals', 'team_total'}
 MAX_ROWS = 80
