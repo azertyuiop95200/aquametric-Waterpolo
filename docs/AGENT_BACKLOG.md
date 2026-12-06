@@ -2792,3 +2792,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   localisés » toléré ; P3-1 ouvert.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-06 ~16:40–17:15 UTC (passage 77)
+- Audit : P0/P1 restants toujours bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111 toujours ouverte, fusion
+  humaine). Angle : balayage d'exports CSV « anglais / autres outils » ligne par ligne (≈ 35 vocabulaires d'actions) à la
+  recherche de lignes rejetées alors que leur sens est sûr, ou rejetées avec un message trompeur.
+- Faits : P2-130 (« Penalty » concédé / obtenu lu ; « Penalty » seul et issues de tir ambiguës ou absentes expliquées au
+  lieu de « type inconnu 'penalty' » / « issue de tir inconnue '' »), P2-131 (« 6 on 5 », « 5 vs 6 »… ; « Exclusion with
+  substitution » / « EWS » ; issue « 20s » d'exclusion vidée), P2-132 (sprint « Lost / Perdu » = gagné par l'autre équipe).
+- Tests : 536 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p2-130` (876de87, c0e1564, puis tête P2-132)
+  avant chaque avance rapide de main.
+- Lacunes : « Rebound » (offensif ou défensif ? aucun type « rebond ») et « Yellow / Red card » (carton d'entraîneur,
+  non compté) restent « type inconnu » — message pourrait dire pourquoi ; « Misconduct » volontairement refusé ; messages
+  « (s) » de `consistency.py` / `box_score.py` ; P3-1 ouvert.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, messages
+  explicites pour « Rebound » / cartons, P3-1.
