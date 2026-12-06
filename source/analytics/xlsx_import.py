@@ -19,6 +19,7 @@ import csv
 import io
 import re
 import zipfile
+import zlib
 import xml.etree.ElementTree as ET
 
 from analytics.events import PERIOD_S
@@ -30,6 +31,21 @@ MAX_UNCOMPRESSED = 20_000_000  # garde-fou contre les archives « bombes »
 MAX_ROWS = 5000
 MAX_COLS = 40
 BUILTIN_TIME_FORMATS = set(range(14, 23)) | {45, 46, 47}
+
+
+def _read(z: zipfile.ZipFile, path: str) -> bytes:
+    """Contenu d'une entrée de l'archive ; KeyError si absente, ValueError si endommagée ou chiffrée (P1-164).
+
+    Avant, une somme de contrôle fausse (fichier tronqué puis « réparé », transfert corrompu), une archive chiffrée
+    ou une compression inconnue levait BadZipFile / RuntimeError / NotImplementedError : erreur serveur 500 au lieu du
+    message « fichier illisible » dans la liste des fichiers refusés."""
+    try:
+        return z.read(path)
+    except KeyError:
+        raise
+    except (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, NotImplementedError, OSError) as exc:
+        raise ValueError("fichier Excel illisible (archive endommagée, chiffrée ou compression non gérée) — "
+                         "le rouvrir dans Excel et l'enregistrer à nouveau en .xlsx") from exc
 
 
 def is_xlsx(raw) -> bool:
@@ -54,9 +70,11 @@ HOURS_MINUTES_FORMATS = {18, 20}  # « h:mm AM/PM », « h:mm » : affichés san
 def _time_styles(z: zipfile.ZipFile) -> dict[int, bool]:
     """{indice de style (attribut s) : affiché heures:minutes SANS secondes} pour les formats date/heure."""
     try:
-        root = ET.fromstring(z.read("xl/styles.xml"))
+        root = ET.fromstring(_read(z, "xl/styles.xml"))
     except KeyError:
         return {}
+    except ET.ParseError as exc:  # P1-164 : styles illisibles = fichier illisible, pas une erreur serveur
+        raise ValueError("fichier Excel illisible (styles)") from exc
     custom = {}
     for fmt in root.iterfind("m:numFmts/m:numFmt", NS):
         code = re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', "", fmt.get("formatCode", "").lower())
@@ -76,8 +94,8 @@ def _sheet_paths(z: zipfile.ZipFile) -> list[tuple[str, str]]:
     """[(nom de la feuille, chemin XML)] dans l'ordre du classeur ; repli sur sheet1.xml."""
     out = []
     try:
-        wb = ET.fromstring(z.read("xl/workbook.xml"))
-        rels = ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))
+        wb = ET.fromstring(_read(z, "xl/workbook.xml"))
+        rels = ET.fromstring(_read(z, "xl/_rels/workbook.xml.rels"))
         targets = {rel.get("Id"): rel.get("Target", "").lstrip("/") for rel in rels.iterfind("rel:Relationship", NS)}
         for sheet in wb.iterfind("m:sheets/m:sheet", NS):
             target = targets.get(sheet.get(f"{{{NS['r']}}}id"))
@@ -125,20 +143,28 @@ def _playing_time(value: float, hours_minutes: bool = False) -> str:
 def _open(raw: bytes):
     try:
         z = zipfile.ZipFile(io.BytesIO(raw))
-    except zipfile.BadZipFile as exc:
+    except (zipfile.BadZipFile, NotImplementedError, OSError, EOFError) as exc:  # P1-164 : archive exotique
         raise ValueError("fichier Excel illisible") from exc
     if sum(i.file_size for i in z.infolist()) > MAX_UNCOMPRESSED:
         z.close()
         raise ValueError("fichier Excel trop volumineux une fois décompressé")
     try:
         shared = [("".join(t.text or "" for t in si.iterfind(".//m:t", NS)))
-                  for si in ET.fromstring(z.read("xl/sharedStrings.xml")).iterfind("m:si", NS)]
+                  for si in ET.fromstring(_read(z, "xl/sharedStrings.xml")).iterfind("m:si", NS)]
     except KeyError:
         shared = []
+    except ValueError:
+        z.close()
+        raise
     except ET.ParseError as exc:
         z.close()
         raise ValueError("fichier Excel illisible") from exc
-    return z, shared, _time_styles(z)
+    try:
+        styles = _time_styles(z)
+    except ValueError:
+        z.close()
+        raise
+    return z, shared, styles
 
 
 def xlsx_to_csv(raw: bytes) -> str:
@@ -146,7 +172,7 @@ def xlsx_to_csv(raw: bytes) -> str:
     z, shared, time_styles = _open(raw)
     with z:
         try:
-            sheet = ET.fromstring(z.read(_first_sheet_path(z)))
+            sheet = ET.fromstring(_read(z, _first_sheet_path(z)))
         except (KeyError, ET.ParseError) as exc:
             raise ValueError("aucune feuille lisible dans le fichier Excel") from exc
     return _sheet_to_csv(sheet, shared, time_styles)
@@ -164,7 +190,7 @@ def xlsx_sheets(raw: bytes) -> list[tuple[str, str]]:
     with z:
         for name, path in _sheet_paths(z):
             try:
-                sheet = ET.fromstring(z.read(path))
+                sheet = ET.fromstring(_read(z, path))
             except (KeyError, ET.ParseError):
                 continue
             try:

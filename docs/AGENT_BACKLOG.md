@@ -882,6 +882,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   = bonnet 7 (comme P1-54 : le bonnet l'emporte) ; avant « 7 Dupont » et « 7 » faisaient deux joueuses. Feuille de totaux :
   le nom de la case alimente « nom » si aucune colonne nom (`app_bridge.split_cap_name`). Laissés tels quels (ambigus) :
   « Dupont 7 », « 12 B », « 7 D. » (nom d'une lettre). `tests/test_analytics_cap_and_name_cell.py`.
+- [x] **P1-164** (passage 65) Import d'un .xlsx endommagé (somme de contrôle fausse, archive chiffrée, compression
+  inconnue, `styles.xml` illisible) : BadZipFile / RuntimeError / ParseError non rattrapés → erreur serveur 500 au lieu
+  du message « fichier illisible ». `xlsx_import._read` convertit en ValueError (message + piste « réenregistrer en
+  .xlsx »), `_time_styles` idem ; archive fermée sur erreur. `tests/test_analytics_xlsx_corrupt.py`.
 - [x] **P1-163** (passage 65) Sécurité : injection de formules dans les CSV téléchargés. Un nom de joueuse importé
   (« =HYPERLINK(...) », « @SUM(1) »), un nom d'équipe ou une note IA commençant par = + - @ était écrit tel quel et
   exécuté à l'ouverture dans Excel / LibreOffice. `analytics/csv_safe.py` (apostrophe en tête, nombres « -3 » intacts)
