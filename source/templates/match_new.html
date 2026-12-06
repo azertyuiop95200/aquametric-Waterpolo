@@ -91,7 +91,7 @@
       <div id="desktopFilePanel" hidden>
         <p class="mode-note">AquaMetric analyse directement les pixels du fichier (Vision/OCR, sifflets, extraits). Aucun partage d’onglet n’est nécessaire.</p>
         <label>Vidéo(s) du match
-          <input disabled id="desktopVideoFile" type="file" name="video_file" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v">
+          <input disabled id="desktopVideoFile" type="file" name="video_file" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v,.mkv,.avi,.mts,.m2ts,.mpg,.mpeg,.wmv,.flv,.3gp,.ts">
         </label>
         <small>Limite : {{max_upload_mb}} MB par fichier. Plusieurs fichiers pour un même match (ex. une vidéo par période) sont classés par nom (Q1, Q2 … Q10) puis assemblés en une seule chronologie.</small>
         <div class="actions compact">
@@ -114,7 +114,7 @@
       <div id="phoneFilePanel" hidden>
       <p class="mode-note">Sélectionne le fichier du match ou ton enregistrement d’écran dans Photos/Fichiers. AquaMetric utilisera directement les pixels du fichier pour Vision/OCR.</p>
       <label>Vidéo / enregistrement d’écran
-        <input disabled id="phoneVideoFile" type="file" name="video_file" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v">
+        <input disabled id="phoneVideoFile" type="file" name="video_file" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v,.mkv,.avi,.mts,.m2ts,.mpg,.mpeg,.wmv,.flv,.3gp,.ts">
       </label>
       <small>Plusieurs fichiers pour un même match (ex. une vidéo par période) : sélectionne-les ensemble. Ils sont classés par nom de fichier (Q1, Q2 … Q10) puis assemblés en une seule chronologie avant l’analyse.</small>
       <small>Limite actuelle : {{max_upload_mb}} MB. MP4/MOV sont recommandés sur téléphone.</small>

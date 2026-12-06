@@ -1397,6 +1397,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   même instant, même fichier ou autre fichier (mécanique des arrêts P2-94 / P1-140 généralisée à l'issue), jamais un second
   but ; situation 6c5 / 5c6 sur la ligne = rejet expliqué (vue de qui ?) ; contrôle P1-142 étendu aux buts.
   `test_goal_against_rows_are_goals_of_the_other_team_p2_107`.
+- [x] **P2-119** (passage 67) Import vidéo .mkv / .avi / .mts / .m2ts / .mpg / .wmv / .flv / .3gp / .ts accepté
+  (fichier unique, plusieurs parties, ajout / insertion de parties) puis converti en .mp4 avant l'analyse
+  (`services/video_convert.py` : remux sans perte si H.264/HEVC/VP9/AV1 + AAC/MP3/Opus, sinon H.264 veryfast ;
+  original supprimé seulement après durée vérifiée ; échec = job « failed » « Import impossible : … » en français).
+  Branché dans `video_action_routes._convert_stored_video` / `_convert_parts`. Tests `test_video_convert.py`,
+  `test_mkv_and_avi_uploads_are_converted_to_mp4_before_analysis_p2_119`, `test_corrupt_mkv_upload_fails_with_french_message_p2_119`.
 ### P3 — nettoyage / optimisation
 - [x] **P3-11** (passage 66) Messages d'erreur visibles encore en anglais : 400 des modes de capture / analyse par lien
   (`analysis_product_routes`, `analysis_match_routes`, `capture_turbo_routes(_v4/_v5/_v7)`, `url_analysis_routes`,

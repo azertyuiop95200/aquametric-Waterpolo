@@ -20,7 +20,9 @@ BASE_DIR = Path(__file__).resolve().parent
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", BASE_DIR / "uploads")); UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 EVIDENCE_DIR = Path(os.getenv("EVIDENCE_DIR", BASE_DIR / "evidence")); EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "1024")); MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
-ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".webm", ".mov", ".m4v", ".ogv", ".ogg"}
+# P2-119 : .mkv / .avi / .mts… sont acceptés puis convertis en .mp4 (lisible dans le rapport) avant l'analyse.
+from services.video_convert import CONVERT_EXTENSIONS  # noqa: E402
+ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".webm", ".mov", ".m4v", ".ogv", ".ogg"} | CONVERT_EXTENSIONS
 MAX_VIDEO_PARTS = 12
 
 

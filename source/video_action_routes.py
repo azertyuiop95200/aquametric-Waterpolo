@@ -81,6 +81,8 @@ def _upload_analysis(match_id, job_id, include_audio):
         job.status, job.message = "running", "Lecture vidéo, score et reconnaissance des actions en cours."
         match.status = "analysis_running"
         db.commit()
+        if not _convert_stored_video(db, match, job, UPLOAD_DIR):
+            return
         try:
             run_complete_analysis(db, match, UPLOAD_DIR, EVIDENCE_DIR, include_audio=include_audio)
             job.progress, job.message = 90, "Statistiques enregistrées, préparation des extraits."
@@ -95,6 +97,42 @@ def _upload_analysis(match_id, job_id, include_audio):
             match.status = "analysis_failed"
             print(f"[upload-analysis] match {match_id} : {type(exc).__name__}: {exc}")
         db.commit()
+
+
+def _convert_stored_video(db, match, job, upload_dir) -> bool:
+    """P2-119 : vidéo importée en .mkv / .avi… convertie en .mp4 (lisible dans le rapport) avant l'analyse."""
+    from services.video_convert import VideoConvertError, convert_to_mp4, needs_conversion
+    source = Path(upload_dir) / Path(match.video_path or "").name
+    if not (match.video_path and needs_conversion(source) and source.is_file()):
+        return True
+    job.message = f"Conversion de la vidéo {source.suffix} en .mp4 (lecture dans le rapport)."
+    db.commit()
+    try:
+        written, _ = convert_to_mp4(source)
+    except VideoConvertError as exc:
+        job.status, job.message = "failed", f"Import impossible : {exc}"[:500]
+        match.status = "analysis_failed"
+        db.commit()
+        return False
+    match.video_path = written.name
+    job.message = "Lecture vidéo, score et reconnaissance des actions en cours."
+    db.commit()
+    return True
+
+
+def _convert_parts(parts: list) -> list:
+    """P2-119 : parties .mkv / .avi… converties en .mp4 avant assemblage (lève VideoConvertError)."""
+    from services.video_convert import convert_to_mp4, needs_conversion
+    converted = []
+    try:
+        for part in parts:
+            converted.append(convert_to_mp4(part)[0] if needs_conversion(part) and part.is_file() else part)
+    except Exception:
+        for done, original in zip(converted, parts):
+            if done != original:
+                done.unlink(missing_ok=True)  # les originaux restants sont supprimés par l'appelant
+        raise
+    return converted
 
 
 def upload_parts_background(match_id, job_id, part_names, original_names, include_audio):
@@ -120,11 +158,13 @@ def _assemble_then_analyse(match_id, job_id, part_names, original_names, include
         job.message = f"Assemblage des {len(parts)} parties vidéo dans l’ordre importé."
         match.status = "analysis_running"
         db.commit()
-        suffixes = {p.suffix.lower() for p in parts}
-        target = UPLOAD_DIR / f"u{match.owner_id}_t{match.team_id}_m{match.id}_parts{suffixes.pop() if len(suffixes) == 1 else '.mp4'}"
+        from services.video_convert import VideoConvertError
         try:
+            parts = _convert_parts(parts)
+            suffixes = {p.suffix.lower() for p in parts}
+            target = UPLOAD_DIR / f"u{match.owner_id}_t{match.team_id}_m{match.id}_parts{suffixes.pop() if len(suffixes) == 1 else '.mp4'}"
             manifest = concat_parts(parts, target, names=list(original_names))
-        except VideoPartsError as exc:
+        except (VideoPartsError, VideoConvertError) as exc:
             job.status, job.message = "failed", f"Assemblage impossible : {exc}"[:500]
             match.status = "analysis_failed"
             db.commit()
@@ -167,14 +207,16 @@ def _append_then_analyse(match_id, job_id, part_names, original_names, include_a
         match.status = "analysis_running"
         db.commit()
         target = UPLOAD_DIR / f"u{match.owner_id}_t{match.team_id}_m{match.id}_parts_{uuid.uuid4().hex[:8]}.mp4"
+        from services.video_convert import VideoConvertError
         try:
             if not match.video_path or not existing.is_file():
                 raise VideoPartsError("la vidéo déjà importée est introuvable.")
+            parts = _convert_parts(parts)
             if position is None:
                 manifest = append_parts(existing, parts, target, names=list(original_names))
             else:
                 manifest = insert_parts(existing, parts, target, names=list(original_names), position=int(position))
-        except VideoPartsError as exc:
+        except (VideoPartsError, VideoConvertError) as exc:
             job.status = "failed"
             job.message = f"Ajout impossible : {exc} La vidéo déjà importée est conservée telle quelle."[:500]
             match.status = "analysis_failed"

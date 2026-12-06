@@ -154,6 +154,80 @@ def test_several_video_files_of_one_match_are_assembled_in_name_order(tmp_path, 
     assert 'id="videoParts"' in portable and "Q1.mp4" in portable
 
 
+def test_mkv_and_avi_uploads_are_converted_to_mp4_before_analysis_p2_119(tmp_path, monkeypatch):
+    """P2-119 : .mkv seul puis .avi + .mp4 en plusieurs parties → .mp4 lisible, originaux supprimés, analyse lancée."""
+    import shutil
+    import subprocess
+    import pytest
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg requis")
+    import services.complete_analysis_runner as complete
+    import services.deep_analysis_sequences as sequences
+    from analysis_product_routes import UPLOAD_DIR
+    from services.video_parts import read_manifest
+    seen = []
+    monkeypatch.setattr(complete, "run_complete_analysis", lambda db, match, *a, **kw: seen.append(match.video_path))
+    monkeypatch.setattr(sequences, "materialize_deep_sequence_pack", lambda *a, **kw: None)
+
+    def encode(name, codec):
+        path = tmp_path / name
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                        "testsrc=size=320x180:rate=15:duration=2", "-c:v", codec, "-pix_fmt", "yuv420p", str(path)],
+                       check=True)
+        return path.read_bytes()
+
+    client = _client()
+    before = set(UPLOAD_DIR.iterdir())
+    r = client.post("/matches", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv"},
+                    files={"video_file": ("match.mkv", encode("m.mkv", "libx264"), "video/x-matroska")},
+                    follow_redirects=False)
+    assert r.status_code == 303, r.text
+    match_id = int(r.headers["location"].rstrip("/").rsplit("/", 1)[-1])
+    with SessionLocal() as db:
+        match = db.get(Match, match_id)
+        job = db.scalar(select(AnalysisJob).where(AnalysisJob.match_id == match_id))
+        assert job.status == "complete" and match.video_path.endswith(".mp4") and seen == [match.video_path]
+    assert {p.name for p in set(UPLOAD_DIR.iterdir()) - before} == {match.video_path}
+    assert client.get(f"/matches/{match_id}/video").status_code == 200
+
+    seen.clear()
+    before = set(UPLOAD_DIR.iterdir())
+    r = client.post("/matches", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv"},
+                    files=[("video_file", ("Q2.mp4", _clip(tmp_path / "b.mp4", 2), "video/mp4")),
+                           ("video_file", ("Q1.avi", encode("a.avi", "mpeg4"), "video/x-msvideo"))],
+                    follow_redirects=False)
+    assert r.status_code == 303, r.text
+    match_id = int(r.headers["location"].rstrip("/").rsplit("/", 1)[-1])
+    with SessionLocal() as db:
+        match = db.get(Match, match_id)
+        job = db.scalar(select(AnalysisJob).where(AnalysisJob.match_id == match_id))
+        assert job.status == "complete", job.message
+        assert match.video_path.endswith(".mp4") and seen == [match.video_path]
+        manifest = read_manifest(UPLOAD_DIR / match.video_path)
+    assert [p["name"] for p in manifest["parts"]] == ["Q1.avi", "Q2.mp4"] and abs(manifest["duration"] - 4) < 0.6
+    assert {p.name for p in set(UPLOAD_DIR.iterdir()) - before} == {match.video_path, match.video_path + ".parts.json"}
+
+
+def test_corrupt_mkv_upload_fails_with_french_message_p2_119(monkeypatch):
+    import shutil
+    import pytest
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg requis")
+    import services.complete_analysis_runner as complete
+    calls = []
+    monkeypatch.setattr(complete, "run_complete_analysis", lambda *a, **kw: calls.append(1))
+    client = _client()
+    r = client.post("/matches", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv"},
+                    files={"video_file": ("match.mkv", b"pas une video", "video/x-matroska")}, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    match_id = int(r.headers["location"].rstrip("/").rsplit("/", 1)[-1])
+    with SessionLocal() as db:
+        match = db.get(Match, match_id)
+        job = db.scalar(select(AnalysisJob).where(AnalysisJob.match_id == match_id))
+        assert job.status == "failed" and match.status == "analysis_failed" and "Import impossible" in job.message
+    assert calls == []
+
+
 def test_unreadable_part_fails_explicitly_without_analysis(tmp_path, monkeypatch):
     import shutil
     import pytest
@@ -1021,7 +1095,7 @@ def test_video_upload_refusals_are_in_french():
     """P3-8 : format refusé / vidéo vide expliqués en français (formats acceptés listés), plus de message anglais."""
     client = _client()
     r = client.post("/matches", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv"},
-                    files={"video_file": ("match.avi", b"x", "video/x-msvideo")}, follow_redirects=False)
+                    files={"video_file": ("match.rmvb", b"x", "video/vnd.rn-realvideo")}, follow_redirects=False)
     assert r.status_code == 400
     assert "Format vidéo non accepté" in r.text and ".mp4" in r.text
     r = client.post("/matches", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv"},

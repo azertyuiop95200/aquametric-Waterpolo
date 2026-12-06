@@ -48,7 +48,7 @@
     {% if match.video_url %}<div class="actions"><a class="btn" id="captureTabLink" href="/matches/{{match.id}}/analysis/browser-capture">Analyser le lien (partage d’onglet, sur ordinateur)</a></div>
     <details class="inline-details" id="attachVideoDetails"><summary>Ou importer le fichier vidéo du même match</summary>{% endif %}
     <form method="post" action="/matches/{{match.id}}/video/attach" enctype="multipart/form-data" class="actions inline-form" id="attachMatchVideo" style="margin-top:12px;align-items:center">
-      <label>Fichier(s) vidéo de ce match <input type="file" name="video_file" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v" required></label>
+      <label>Fichier(s) vidéo de ce match <input type="file" name="video_file" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v,.mkv,.avi,.mts,.m2ts,.mpg,.mpeg,.wmv,.flv,.3gp,.ts" required></label>
       <button class="btn{{ ' secondary' if match.video_url else '' }}" type="submit">Importer la vidéo et lancer l’analyse</button>
     </form>
     <p class="evidence-note">Plusieurs fichiers possibles (un par période) : assemblés dans l’ordre des noms.{% if match.video_url %} AquaMetric ne télécharge pas les vidéos YouTube : sans partage d’onglet, le fichier donne l’analyse complète.{% endif %}</p>
@@ -61,7 +61,7 @@
     </form>
     <details class="inline-details" id="appendVideoDetails"><summary>Ajouter des parties à la vidéo (ex. 3ᵉ et 4ᵉ périodes, ou une période oubliée)</summary>
     <form method="post" action="/matches/{{match.id}}/video/append" enctype="multipart/form-data" class="actions inline-form" id="appendMatchVideo" style="margin-top:12px;align-items:center">
-      <label>Fichier(s) à ajouter <input type="file" name="video_file" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v" required></label>
+      <label>Fichier(s) à ajouter <input type="file" name="video_file" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v,.mkv,.avi,.mts,.m2ts,.mpg,.mpeg,.wmv,.flv,.3gp,.ts" required></label>
       <label>Placer <select name="position" id="appendPosition">
         <option value="fin" selected>à la fin de la vidéo</option>
         {% if video_parts %}{% for part in video_parts %}<option value="{{loop.index}}">avant la partie {{loop.index}} ({{part.name}})</option>{% endfor %}
