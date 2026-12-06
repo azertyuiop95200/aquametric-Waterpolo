@@ -1069,6 +1069,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   importé tel quel : compté comme une joueuse à part, ou signalé à tort comme « nom » de joueuse. Contrôle de cohérence
   dédié (`consistency.KEEPER_LABELS`) : « gardienne probable — bonnet 1 ou 13 indiscernable : remplacer par son numéro » ;
   jamais converti automatiquement. `tests/test_analytics_keeper_label_p2_129.py`.
+- [x] **P2-132** (passage 77) Import : « Sprint » / « Swim off » + issue « Lost » / « Perdu » = sprint gagné par l'autre
+  équipe, noté « sprint perdu par n » (avant : ligne rejetée) — même lecture et même dédoublonnage que le type « Sprint
+  lost » (P1-143). `tests/test_analytics_import_sprint_lost_issue_p2_132.py`.
 - [x] **P2-131** (passage 77) Import : situations « 6 on 5 », « 5 vs 6 », « 6 vs. 4 », « 5 contre 5 », « 4 against 6 »
   lues comme « 6c5 » (avant : situation inconnue, ligne rejetée) ; « Exclusion with substitution » / « EWS » = exclusion de
   l'équipe de la ligne, notée « exclusion avec remplacement » (« Misconduct » seul reste refusé : peut survenir hors jeu) ;

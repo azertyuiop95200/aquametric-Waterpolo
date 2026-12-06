@@ -881,7 +881,10 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['equipe'] = 'B' if clean['equipe'].upper() == 'A' else 'A'
             clean['joueur'], clean['joueur2'] = '', clean['joueur']
             clean['_obtenue'] = True
-        if clean['type'] in SPRINT_LOST_TYPES and clean['equipe'].upper() in ('A', 'B') and not clean['issue']:
+        # P2-132 : « Sprint » + issue « Lost / Perdu » = sprint perdu par l'équipe de la ligne (avant : rejeté).
+        lost_sprint = clean['type'] == 'sprint' and clean['issue'] == 'perdu'
+        if (clean['type'] in SPRINT_LOST_TYPES and not clean['issue'] or lost_sprint) and clean['equipe'].upper() in ('A', 'B'):
+            clean['issue'] = ''
             clean['type'] = 'sprint'
             clean['equipe'] = 'B' if clean['equipe'].upper() == 'A' else 'A'
             clean['note'] = ('sprint perdu par ' + (clean['joueur'] or 'adverse') + (' — ' + clean['note'] if clean['note'] else ''))[:200]
