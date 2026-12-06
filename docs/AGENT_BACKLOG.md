@@ -2598,3 +2598,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   deux équipes (référence = le match lui-même) : à expliciter ou remplacer par une référence externe.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-06 ~09:40–10:05 UTC (passage 70)
+- Audit : P0/P1 restants toujours bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111 toujours ouverte, fusion
+  humaine). Angle : lacunes du passage 69 + relecture d'un rapport synthétique aléatoire (tirs localisés, exclusions,
+  pertes, interceptions ; incohérences volontaires) — les contrôles de cohérence signalent bien les tirs « supériorité »
+  sans exclusion, les actions après 3e faute et les « jeu placé » en surnombre probable.
+- Faits : P1-172 (référence de finition dite « interne aux deux équipes », écart masqué sans tirs adverses localisés),
+  P2-126 (« Contres – » expliqué : contreuse non codée).
+- Tests : 491 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p1-172` (edcfdb4) avant avance rapide de main.
+- Lacunes : « zone la plus rentable (≥ 4 tirs) » peut désigner une zone à 25 % (1/4) quand c'est la seule autre zone
+  à ≥ 4 tirs — vrai mais peu informatif (envisager un seuil de réussite ou « n faible ») ; P3-1 toujours ouvert.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
