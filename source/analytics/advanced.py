@@ -270,8 +270,14 @@ def coverage(events, tracking=False, tracked_shots=0):
     # supériorité non mesurée : famille « Partiel » (même critère que S['situations_codees']).
     sup_known = c['exclusion'] > 0 or any(e['type'] in ('tir', 'possession') and e['situation'] in ('superiorite', 'inferiorite')
                                           for e in events)
+    # P1-170 : famille « Mesuré » seulement si toutes ses composantes le sont, comme le comparatif : avant, « Défense ●
+    # Mesuré » s'affichait au-dessus de « Interceptions (non codé) » (contres seuls, lus sur les tirs), et « Supériorité,
+    # infériorité, transitions ● Mesuré » au-dessus de « Contre-attaques (non codé) » (même critère que
+    # S['contre_attaques_codees'] : une possession portant une situation).
+    ca_known = any(e['type'] == 'possession' and e['situation'] != 'jeu_place' for e in events)
     partial = {'arret_or_relance': c['relance'] == 0, 'tir': loc < c['tir'], 'alternatives': False,
-               'situations': not sup_known}
+               'situations': not sup_known or not ca_known,
+               'defense': c['interception'] == 0 or c['duel'] == 0}
     rows = []
     for name, key, need in FAMILIES:
         if not have[key]:

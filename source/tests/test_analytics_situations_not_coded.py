@@ -60,7 +60,12 @@ def test_coverage_family_follows_situations_codees():
     S = ev.compute(rows)
     fam = {r['famille']: r['statut'] for r in coverage(rows)}
     assert S['situations_codees'] is True
-    assert fam['Supériorité, infériorité, transitions'] == 'Mesuré'
+    # P1-170 : supériorité mesurée mais contre-attaques non codées (aucune possession avec situation) -> « Partiel »,
+    # comme le comparatif (« Contre-attaques (non codé) ») ; « Mesuré » quand les possessions portent leur situation.
+    assert fam['Supériorité, infériorité, transitions'] == 'Partiel'
+    full, _ = ev.load_events(head + '1,7:00,A,5,exclusion,,,,,,,\n1,6:59,B,,possession,but,superiorite,,,,,\n'
+                             '1,6:50,B,3,tir,but,superiorite,,,,,\n1,6:40,A,,possession,perte,contre_attaque,,,,,\n')
+    assert {r['famille']: r['statut'] for r in coverage(full)}['Supériorité, infériorité, transitions'] == 'Mesuré'
     rows2, _ = ev.load_events(head + '1,6:50,B,3,tir,but,,,,,,\n')
     assert ev.compute(rows2)['situations_codees'] is False
     assert {r['famille']: r['statut'] for r in coverage(rows2)}['Supériorité, infériorité, transitions'] == 'Non mesuré'

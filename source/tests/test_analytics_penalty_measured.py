@@ -53,7 +53,9 @@ def test_coverage_counts_penalty_shots_and_shot_blocks():
     rows, _ = load_events(CSV)
     fam = {r['famille']: r['statut'] for r in coverage(rows)}
     assert fam['Fautes, exclusions, penalties'] == 'Mesuré'
-    assert fam['Défense, duels, pression'] == 'Mesuré'
+    # P1-170 : contres lus sur les tirs, interceptions et duels non codés -> « Partiel » (jamais « Non mesuré » à côté
+    # des contres affichés, P1-82 ; jamais « Mesuré » à côté de « Interceptions (non codé) »).
+    assert fam['Défense, duels, pression'] == 'Partiel'
     rows2, _ = load_events(CSV_NONE)
     fam2 = {r['famille']: r['statut'] for r in coverage(rows2)}
     assert fam2['Fautes, exclusions, penalties'] == 'Non mesuré'
@@ -89,3 +91,9 @@ def test_penalty_won_coded_on_possession_only_is_measured():
     assert fam['Fautes, exclusions, penalties'] == 'Mesuré'
     # Aucune fautive inventée : pas de faute personnelle attribuée.
     assert all('fautes_perso' not in v for v in S['joueuses'].values())
+
+
+def test_defense_family_measured_only_when_all_components_coded_p1_170():
+    head = 'periode,chrono,equipe,joueur,type,issue,situation\n'
+    rows, _ = load_events(head + '1,7:00,A,5,interception,,\n1,6:00,B,3,duel,gagne,\n1,5:00,A,4,tir,contre,\n')
+    assert {r['famille']: r['statut'] for r in coverage(rows)}['Défense, duels, pression'] == 'Mesuré'
