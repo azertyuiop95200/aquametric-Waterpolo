@@ -1432,6 +1432,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   de « P5 », « P6 » dans tout le rapport stats et les contrôles de cohérence (`events.period_label`, `report`,
   `consistency`). Les exports CSV gardent le numéro (réimport). `tests/test_analytics_overtime_labels.py`.
 ### P3 — nettoyage / optimisation
+- [x] **P3-13** (passage 68) Déroulé du score : « plus grand écart : +0 pour B » → « B jamais en tête »
+  (`report.score_flow_html`). `tests/test_analytics_score_flow.py`.
 - [x] **P3-11** (passage 66) Messages d'erreur visibles encore en anglais : 400 des modes de capture / analyse par lien
   (`analysis_product_routes`, `analysis_match_routes`, `capture_turbo_routes(_v4/_v5/_v7)`, `url_analysis_routes`,
   `premium_ingest_routes`) et 26 messages des routes historiques de `main.py` (clubs, joueuses, preuves, médias)

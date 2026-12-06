@@ -140,3 +140,10 @@ def test_playing_time_not_measured_across_uncoded_period():
     assert 'id="tempsDeJeuLacune"' in html and 'P2 non codée(s)' in html
     ok = _S('1,8:00,A,4,entree,\n1,7:00,A,4,tir,but\n2,6:00,B,7,tir,but\n')
     assert ok['temps_de_jeu_lacune'] == [] and ok['joueuses'][('A', '4')]['minutes'] == 16.0
+
+
+def test_team_never_ahead_is_said_not_plus_zero():
+    """« +0 pour B » remplacé par « B jamais en tête »."""
+    from analytics.cli import generate_report
+    html, _ = generate_report('periode,chrono,equipe,joueur,type,issue,situation\n1,7:00,A,4,tir,but,\n1,6:00,B,5,tir,but,\n')
+    assert 'plus grand écart : +1 pour Équipe A, Équipe B jamais en tête' in html and '+0 pour' not in html

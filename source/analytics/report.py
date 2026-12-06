@@ -145,7 +145,8 @@ def score_flow_html(S):
         return ''
     n = S['noms']
     parts = [f"{d['changements_en_tete']} changement(s) d'équipe en tête", f"{d['egalisations']} égalisation(s)",
-             f"plus grand écart : +{d['ecart_max']['A']} pour {E(n['A'])}, +{d['ecart_max']['B']} pour {E(n['B'])}"]
+             "plus grand écart : " + ', '.join(f"+{d['ecart_max'][T]} pour {E(n[T])}" if d['ecart_max'][T]
+                                               else f"{E(n[T])} jamais en tête" for T in 'AB')]
     t = d.get('temps')
     if t:
         parts.append(f"temps de jeu en tête : {E(n['A'])} {_mmss(t['A'])}, {E(n['B'])} {_mmss(t['B'])}, "
