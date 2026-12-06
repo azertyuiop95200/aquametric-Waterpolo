@@ -2735,3 +2735,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, lacunes
   ci-dessus, P3-1.
+
+### 2026-12-06 ~13:40–14:25 UTC (passage 74)
+- Audit : P0/P1 restants toujours bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111 toujours ouverte, fusion
+  humaine). Angle : lacunes du passage 73 + balayage de 60 rapports synthétiques (deux générateurs : tirs / exclusions /
+  relances ; possessions + passes + entrées / sorties) à la recherche de plantages et de phrases fausses.
+- Faits : P1-183 (buts de situation des possessions écartés par le plafond P1-154 annoncés sous le score), P3-17 (accord
+  « 1 contré », « 4 poteaux », « 1 but pour x attendus »), P2-129 (« GB » / « GK » signalé comme gardienne probable,
+  jamais converti en 1 ou 13).
+- Tests : 519 tests purs analytics OK localement ; aucun plantage sur 60 rapports synthétiques ; CI v12-ci verte sur
+  `agent/p1-183` (5a7febc, puis têtes suivantes) avant chaque avance rapide de main.
+- Lacunes : « 1/1 buts localisés », « 0/1 supériorités » (fraction + pluriel, toléré) ; aucune passe décisive déduite
+  des passes codées juste avant un but (volontaire : la dernière passe n'est pas forcément décisive) ; P3-1 ouvert.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
