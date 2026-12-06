@@ -1069,6 +1069,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   importé tel quel : compté comme une joueuse à part, ou signalé à tort comme « nom » de joueuse. Contrôle de cohérence
   dédié (`consistency.KEEPER_LABELS`) : « gardienne probable — bonnet 1 ou 13 indiscernable : remplacer par son numéro » ;
   jamais converti automatiquement. `tests/test_analytics_keeper_label_p2_129.py`.
+- [x] **P2-137** (passage 78) Import : exports espagnols / italiens (Nacsport, feuilles de clubs) — en-têtes « Equipo /
+  Squadra », « Jugador / Giocatrice », « Periodo / Cuarto », « Acción / Azione », « Resultado / Esito », « Tiempo restante /
+  Tempo rimanente », « Asistencia », « Portero » ; types (Tiro, Gol, Expulsión, Pérdida, Robo, Tiempo muerto, Pase,
+  Posesión…), issues (Gol, Parada, Fuera / Fuori, Poste / Palo, Bloqueado), situations (Superioridad, Contraataque,
+  Contropiede…). « Tiempo » / « Tempo » seuls : consigne P2-87 (jamais devinés) ; « Penalti », « Recuperación » refusés.
+  `tests/test_analytics_import_spanish_italian_p2_137.py`.
 - [x] **P2-136** (passage 78) Timeline XML : bouton = bonnet de la joueuse (« #7 », « 7 Dupont », « Dupont (7) ») quand type et
   équipe viennent de groupes et qu'aucun groupe joueuse n'existe : bonnet mis en colonne joueur (nom en note) au lieu
   d'une note seule (joueuses perdues). Seulement si TOUS les boutons sont des bonnets. `test_analytics_timeline_xml_buttons.py`.

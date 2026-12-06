@@ -691,6 +691,37 @@ HEADER_SYNONYMS = {
 }
 
 
+# P2-137 : exports espagnols / italiens (Nacsport, feuilles de clubs) — uniquement des équivalences sans ambiguïté.
+# « Tiempo » / « Tempo » (restant, écoulé ou vidéo ?), « Penalti » / « Rigore » (tir ou faute ?), « Recuperación » /
+# « Recupero » (interception ou rebond ?) restent refusés.
+HEADER_SYNONYMS.update({
+    'equipo': 'equipe', 'squadra': 'equipe', 'jugador': 'joueur', 'jugadora': 'joueur', 'giocatore': 'joueur',
+    'giocatrice': 'joueur', 'cuarto': 'periode', 'periodo': 'periode',
+    'resultado': 'issue', 'risultato': 'issue', 'esito': 'issue', 'accion': 'type', 'azione': 'type',
+    'asistencia': 'joueur2', 'portero': 'gardienne', 'portera': 'gardienne', 'portiere': 'gardienne',
+    'tiempo_restante': 'chrono', 'tempo_rimanente': 'chrono', 'tempo_restante': 'chrono',
+    'situacion': 'situation', 'situazione': 'situation', 'comentario': 'note', 'commento': 'note',
+})
+TYPE_SYNONYMS.update({
+    'tiro': 'tir', 'tiros': 'tir', 'tiri': 'tir', 'gol': 'but', 'goles': 'but', 'expulsion': 'exclusion',
+    'expulsiones': 'exclusion', 'espulsione': 'exclusion', 'espulsioni': 'exclusion', 'perdida': 'perte',
+    'perdidas': 'perte', 'palla_persa': 'perte', 'palle_perse': 'perte', 'robo': 'interception', 'robos': 'interception',
+    'tiempo_muerto': 'temps_mort', 'tiempos_muertos': 'temps_mort', 'pase': 'passe', 'pases': 'passe',
+    'passaggio': 'passe', 'passaggi': 'passe', 'posesion': 'possession', 'possesso': 'possession',
+})
+ISSUE_SYNONYMS.update({
+    'gol': 'but', 'parada': 'arret', 'parado': 'arret', 'parato': 'arret', 'parata': 'arret', 'fuera': 'hors_cadre',
+    'fuori': 'hors_cadre', 'poste': 'poteau', 'palo': 'poteau', 'bloqueado': 'contre', 'bloqueo': 'contre',
+    'stoppato': 'contre', 'stoppata': 'contre',
+})
+SITUATION_SYNONYMS.update({
+    'superioridad': 'superiorite', 'inferioridad': 'inferiorite', 'contraataque': 'contre_attaque',
+    'contra_ataque': 'contre_attaque', 'superiorita': 'superiorite', 'inferiorita': 'inferiorite',
+    'superiorita_numerica': 'superiorite', 'inferiorita_numerica': 'inferiorite', 'contropiede': 'contre_attaque',
+    'superioridad_numerica': 'superiorite', 'inferioridad_numerica': 'inferiorite',
+})
+
+
 _CAP_HEADERS = ('cap', 'bonnet', '#', 'no', 'num', 'numero', 'cap_number', 'cap_no', 'cap_#', 'numero_de_bonnet',
                 'n_bonnet', 'n_de_bonnet', 'n', 'n_', 'no.', 'n.', 'player_#', 'player_number', 'player_no', 'cap_n',
                 'numero_joueuse', 'numero_joueur', 'n_joueuse', 'n_joueur', 'shirt', 'shirt_number')
@@ -803,7 +834,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             # P2-97 : minutes et secondes en deux colonnes : temps restant ou écoulé ? jamais deviné.
             hint = (" (minutes et secondes sont dans deux colonnes : les réunir en une colonne « chrono » m:ss si c'est "
                     "le temps RESTANT au tableau, ou « temps_ecoule » si c'est le temps écoulé dans la période)")
-        elif 'chrono' in missing and fields & {'time', 'temps', 'heure', 'minute'}:
+        elif 'chrono' in missing and fields & {'time', 'temps', 'heure', 'minute', 'tiempo', 'tempo'}:
             # P2-87 : « Time » / « Temps » ne dit pas si c'est le temps restant, écoulé ou de la vidéo : jamais deviné.
             hint = (" (une colonne « temps » existe mais ne dit pas lequel : la renommer « chrono » si c'est le temps "
                     "RESTANT au tableau, « temps_ecoule » si c'est le temps écoulé dans la période, « video_s » si c'est "
