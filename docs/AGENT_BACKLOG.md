@@ -2703,3 +2703,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   possession « but » est codée (choix volontaire : P1-176 couvre l'affichage) ; P3-1 toujours ouvert.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-06 ~12:40–13:30 UTC (passage 73)
+- Audit : P0/P1 restants toujours bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111 toujours ouverte, fusion
+  humaine). Angle nouveau : générateurs de matchs synthétiques plus réalistes (possession codée au début, tir à la fin,
+  passes, entrées / sorties ; codage des seules possessions ; gardiennes / duels / relances / fautes sans exclusion) et
+  relecture des contrôles de cohérence pour traquer les FAUX signalements.
+- Faits : P1-177 (message penalties sans faute codée), P1-178 (possession adverse au même instant que le tir / temps mort :
+  29 faux « possession non codée » sur un match complet), P1-179 (exclusion pendant une possession 6c5 / 5c6 acceptée),
+  P3-16 (« ±0.0 » au lieu de « -0.0 »), P1-180 (codage des seules possessions : bandeau sous le score, « Tirs (non
+  codé) », ratios par possession au minimum sûr), P1-181 (exclusions d'équipe depuis les possessions
+  « exclusion_obtenue »), P1-182 (couverture des fautes « Partiel » sans exclusion).
+- Tests : 513 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p1-177` (1c52712, 0bc2875, puis têtes
+  suivantes) avant chaque avance rapide de main.
+- Lacunes : codage des seules possessions — contre-attaques converties et buts en supériorité restent plafonnés aux buts
+  des tirs (P1-154 : « 2 contre-attaques, 0 but » à côté de possessions « but » en contre-attaque ; le bandeau P1-180
+  explique l'écart de score mais pas ce point) ; colonne « joueur » non numérique (« GB ») acceptée telle quelle à
+  l'import (gardienne non reconnue comme bonnet 1/13) ; P3-1 toujours ouvert.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, lacunes
+  ci-dessus, P3-1.
