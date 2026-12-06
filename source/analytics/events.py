@@ -204,7 +204,33 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
             errors.append(f'ligne {n} : {exc}')
     rows.sort(key=lambda e: (e['t'], e['type'] != 'possession'))
     inherit_shot_situation(rows)
+    infer_assists(rows)
     return rows, errors
+
+
+ASSIST_MAX_S = 5  # passe réussie à la buteuse au plus 5 s de jeu avant le but, rien de codé entre les deux
+
+
+def infer_assists(rows):
+    """P1-162 : but (hors penalty / tirs au but) codé SANS passeuse alors que la passe réussie qui le précède
+    immédiatement est codée vers la buteuse (même équipe, même période, ≤ ASSIST_MAX_S, aucun autre événement entre
+    les deux sauf entrées / sorties) : cette passe est la passe décisive. Avant, un codage des passes sans colonne
+    joueur2 sur les buts affichait « 0 passe décisive » pour toutes les joueuses (passes codées = mesurées, P1-83).
+    Une passeuse saisie n'est jamais modifiée ; les buts concernés sont marqués ``passeuse_deduite``."""
+    last = None
+    for e in rows:
+        if e['type'] in ('entree', 'sortie'):
+            continue
+        if (e['type'] == 'tir' and e['issue'] == 'but' and not e['joueur2'] and e['joueur']
+                and e['situation'] not in ('penalty', SHOOTOUT) and last is not None
+                and last['type'] == 'passe' and last['issue'] == 'reussie' and last['equipe'] == e['equipe']
+                and last['periode'] == e['periode'] and 0 <= e['t'] - last['t'] <= ASSIST_MAX_S
+                and last['joueur'] and last['joueur2']
+                and last['joueur2'].lstrip('#').lower() == e['joueur'].lstrip('#').lower()
+                and last['joueur'].lstrip('#').lower() != e['joueur'].lstrip('#').lower()):
+            e['joueur2'], e['passeuse_deduite'] = last['joueur'], True
+        last = e
+    return rows
 
 
 INHERITED_SITUATIONS = ('superiorite', 'inferiorite', 'contre_attaque')
@@ -513,7 +539,8 @@ def compute(events, pool=None, team_names=None):
     for g in goals:
         sc[g['equipe']] += 1
         S['timeline'].append(dict(t=g['t'], periode=g['periode'], chrono=g['chrono'], equipe=g['equipe'], joueur=g['joueur'],
-                                  passeuse=g['joueur2'] if g['situation'] != 'penalty' else '', video_s=g['video_s'], A=sc['A'], B=sc['B'], situation=g['situation']))
+                                  passeuse=g['joueur2'] if g['situation'] != 'penalty' else '',
+                                  passeuse_deduite=bool(g.get('passeuse_deduite')), video_s=g['video_s'], A=sc['A'], B=sc['B'], situation=g['situation']))
     best = {'A': 0, 'B': 0}; run, cur = 0, None
     for g in goals:
         run = run + 1 if g['equipe'] == cur else 1; cur = g['equipe']

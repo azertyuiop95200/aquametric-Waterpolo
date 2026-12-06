@@ -882,6 +882,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   = bonnet 7 (comme P1-54 : le bonnet l'emporte) ; avant « 7 Dupont » et « 7 » faisaient deux joueuses. Feuille de totaux :
   le nom de la case alimente « nom » si aucune colonne nom (`app_bridge.split_cap_name`). Laissés tels quels (ambigus) :
   « Dupont 7 », « 12 B », « 7 D. » (nom d'une lettre). `tests/test_analytics_cap_and_name_cell.py`.
+- [x] **P1-162** (passage 64) Passes codées mais buts sans colonne joueur2 : « 0 passe décisive » pour toutes les joueuses
+  (passes codées = passes déc. mesurées, P1-83) alors que la passe vers la buteuse juste avant le but était codée.
+  `events.infer_assists` : passe réussie de la même équipe vers la buteuse, ≤ 5 s avant le but, même période, rien de
+  codé entre les deux (hors entrées/sorties), hors penalty / tirs au but → passeuse du but (`passeuse_deduite`, liste
+  des buts « (passe codée) ») ; passeuse saisie jamais remplacée. `tests/test_analytics_inferred_assist.py`.
+  Reste : un but sans passe codée juste avant compte toujours « 0 » pour une équipe qui code ses passes (passe non codée
+  ou action individuelle : indiscernable).
 - [x] **P1-161** (passage 64) Contrôle 4b (buts en supériorité > supériorités codées) : le message citait les totaux du
   match (« 2 buts pour 6 supériorités ») alors que le défaut est par période (P1-127) → incohérent à la lecture. Il nomme
   maintenant chaque période en défaut (« P4 : 2 but(s) en supériorité pour 1 supériorité(s) codée(s) »).

@@ -233,9 +233,13 @@ def goals_table(S, video_link=None):
         vs = g.get('video_s')
         play = (f'<a href="{E(link)}{vs:.0f}" title="Revoir à {vs:.0f} s">▶ {int(vs) // 60}:{int(vs) % 60:02d}</a>'
                 if link and vs is not None else '–')
+        passer = ('#' + E(g['passeuse'])) if g.get('passeuse') else '–'
+        if g.get('passeuse') and g.get('passeuse_deduite'):  # P1-162
+            passer += (' <span class="sub" title="déduite de la passe réussie codée vers la buteuse juste avant le but">'
+                       '(passe codée)</span>')
         rows.append(f'<tr><td>P{g["periode"]} {c // 60:02d}:{c % 60:02d}</td>'
                     f'<td><span class="chip" style="background:var(--{g["equipe"]})"></span>{E(S["noms"][g["equipe"]])}</td>'
-                    f'<td>#{E(g["joueur"] or "?")}</td><td>{("#" + E(g["passeuse"])) if g.get("passeuse") else "–"}</td>'
+                    f'<td>#{E(g["joueur"] or "?")}</td><td>{passer}</td>'
                     f'<td>{E(SITUATION_LABEL.get(g["situation"], g["situation"]))}</td><td><b>{g["A"]}–{g["B"]}</b></td><td>{play}</td></tr>')
     return ('<h3 id="listeButs">Liste des buts</h3><div style="overflow-x:auto"><table><thead><tr><th>Instant</th><th>Équipe</th>'
             '<th>Buteuse</th><th>Passe déc.</th><th>Situation</th><th>Score</th><th>Vidéo</th></tr></thead><tbody>'
