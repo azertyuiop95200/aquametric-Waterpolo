@@ -192,3 +192,21 @@ def test_tag_list_never_guessed():
 def test_other_multi_value_lists_still_rejected():
     rows, errors = _tag_import({'player': [7, 9], 'type': 'Shot', 'result': 'Goal'}, {'type': 'Shot', 'result': 'Goal'})
     assert len(rows) == 1 and 'plusieurs valeurs pour « player »' in errors[0]
+
+
+def test_goal_with_contradictory_issue_explained():
+    """P2-148 : « [Goal, Saved] » / « Goal + Banana » : message clair au lieu de « type inconnu 'but' », jamais tranché."""
+    rows, errors = _tag_import({'tags': ['Goal', 'Saved']}, {'type': 'Goal', 'result': 'Banana'},
+                               {'type': 'Goal', 'result': 'Penalty'})
+    assert len(rows) == 1 and rows[0][4:7] == ['tir', 'but', 'penalty']
+    assert len(errors) == 2 and not any("type inconnu" in e for e in errors)
+    assert "issue de tir « arret » contradictoire" in errors[0]
+    assert "issue « banana » inconnue" in errors[1]
+
+
+def test_tags_reuse_existing_result_column():
+    """P1-186 : étiquettes rangées dans la colonne « result » déjà présente, jamais dans une 2ᵉ colonne « issue »
+    qui ferait ignorer « result: Saved » des autres actions (tir arrêté compté comme but)."""
+    rows, errors = _tag_import({'tags': ['Shot', 'Goal']}, {'type': 'Shot', 'result': 'Saved'})
+    assert errors == []
+    assert [r[4:6] for r in rows] == [['tir', 'but'], ['tir', 'arret']]

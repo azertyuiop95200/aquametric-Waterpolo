@@ -123,7 +123,7 @@ def _tag_groups(tag):
     return groups
 
 
-def _split_tags(line):
+def _split_tags(line, names=()):
     """Range les listes d'étiquettes de la ligne ; renvoie (clé, valeurs) en cas d'échec (action rejetée), sinon None."""
     from itertools import product
     from analytics.app_bridge import _header_map
@@ -147,8 +147,12 @@ def _split_tags(line):
     if len(options) != 1:
         return name, tags, ('plusieurs répartitions possibles' if options else
                             'plus d\'une étiquette pour la même colonne')
+    # P1-186 : écrire dans la colonne du document qui porte déjà ce rôle (« result », « action »…) ; avant, une
+    # colonne « issue » en plus de « result » était créée et une seule des deux lue -> l'issue des AUTRES actions
+    # (« result: Saved ») était ignorée sans le dire et le tir compté comme but.
+    roles = _header_map(list(names))
     for tag, group in zip(tags, options[0]):
-        line[group] = tag
+        line[next((n for n in names if roles.get(n) == group), group)] = tag
     return None
 
 
@@ -242,7 +246,7 @@ def json_to_csv(raw, rejects=None) -> str:
     sit_cols = _situation_columns([k for k in names if k not in flag_cols]) if has_flags else []
     sit_col = sit_cols[0] if sit_cols else 'situation'
     for number, item, (line, clash) in flat:
-        clash = clash or _split_tags(line)
+        clash = clash or _split_tags(line, names)
         if clash:
             if rejects is not None:
                 why = f" : {clash[2]}" if len(clash) > 2 else ''

@@ -607,6 +607,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   conservée, pas affaiblie ; ses contrôles `test-mobile-and-core` et `test-integrated-source` sont VERTS. **Reste : fusion
   de la PR #111 par un humain** (l'agent ne fusionne pas de PR).
 
+- [x] **P1-186** (passage 83) Exports JSON : une liste d'étiquettes (P2-147) créait une colonne « issue » en plus de la
+  colonne « result » des autres actions ; une seule des deux était lue, donc « result: Saved » d'une autre action était
+  ignoré sans le dire (tir arrêté perdu ou compté faux). Les étiquettes vont maintenant dans la colonne du document qui
+  porte déjà ce rôle. `test_tags_reuse_existing_result_column`.
 - [x] **P1-185** (passage 79) Timeline XML : une action dont le libellé « Period » contredit le segment de période qui
   l'englobe (« Q1 » de 0 à 600 s, action à 100 s libellée 2) n'était pas signalée. Le libellé est toujours gardé (jamais
   tranché), mais « à vérifier » dit maintenant le nombre d'actions concernées et un exemple.
@@ -1099,6 +1103,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   JSON / API, étaient rejetées (« chrono illisible », « video_s illisible » : le « S » final était pris pour l'unité).
   `app_bridge._iso_seconds` : chrono restant, temps écoulé et instant vidéo les lisent ; un chrono ≥ 1 h reste refusé.
   Vaut aussi pour CSV / XML. `test_iso_8601_durations_are_read_p2_144`.
+- [x] **P2-148** (passage 83) « Goal » codé avec une issue contradictoire (« Saved », « Missed », « poteau ») ou inconnue :
+  avant « type inconnu 'but' » (trompeur), maintenant « but codé avec l'issue de tir « arret » contradictoire — coder soit
+  un tir d'issue arret, soit un but sans issue » (ou « issue inconnue »). Jamais tranché : ligne toujours rejetée.
+  `test_goal_with_contradictory_issue_explained`.
 - [x] **P2-147** (passage 82) Exports JSON : liste d'étiquettes libres (« tags / labels / qualifiers: [Shot, Goal, 6v5] »)
   rangée dans type / issue / situation SEULEMENT si chaque étiquette est un mot connu du vocabulaire (types, issues dont
   « drawn / committed », situations, drapeaux) et qu'UNE seule répartition est possible (une étiquette par colonne,

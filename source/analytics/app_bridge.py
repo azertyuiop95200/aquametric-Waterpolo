@@ -960,6 +960,14 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                 clean['issue'], clean['situation'] = '', sit
         if clean['type'] == 'but' and clean['issue'] in ('', 'but'):
             clean['type'], clean['issue'] = 'tir', 'but'  # « but » codé comme type = tir réussi
+        elif clean['type'] == 'but' and not clean.get('_erreur'):
+            # P2-148 : « Goal » + issue contradictoire (« Saved », « Missed »…) ou inconnue : avant « type inconnu 'but' »
+            # (trompeur : le type est connu). Jamais tranché : un but arrêté n'existe pas, la ligne reste rejetée.
+            issue = clean['issue']
+            clean['_erreur'] = (f"but codé avec l'issue de tir « {issue} » contradictoire — coder soit un tir d'issue "
+                                f"{issue}, soit un but sans issue" if issue in SHOT_ISSUES else
+                                f"but codé avec l'issue « {issue} » inconnue — un but n'a pas d'issue (la situation va "
+                                f"dans la colonne situation)")
         if aliases and clean['equipe'].upper() not in ('A', 'B'):
             clean['equipe'] = aliases.get(_norm_name(clean['equipe']), clean['equipe'])
         if (clean['type'] in EARNED_TYPES and clean['equipe'].upper() in ('A', 'B') and not clean['joueur2']
