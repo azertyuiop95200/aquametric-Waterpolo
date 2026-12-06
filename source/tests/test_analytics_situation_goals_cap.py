@@ -23,7 +23,7 @@ def test_possession_goal_without_goal_shot_never_exceeds_the_score():
     assert B['transitions']['contre_attaques_buts'] == 0
     assert A['inf_buts_encaisses'] == 0
     # L'incohérence reste signalée, jamais masquée.
-    assert any('possession(s) terminée(s) par un but' in c for c in S['coherence'])
+    assert any('par un but — le score retenu est celui des tirs' in c for c in S['coherence'])
 
 
 def test_cap_is_per_period_and_keeps_possession_situation_goals():

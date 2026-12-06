@@ -35,7 +35,7 @@ def test_caps_duplicate_goals_possession_mismatch_and_out_of_pool():
     msgs = checks(rows, Pool.for_category('femmes'))
     assert any('Bonnet #15' in m for m in msgs)
     assert any('2 buts codés au même instant' in m for m in msgs)
-    assert any('1 tir(s) « but » mais 2 possession(s)' in m for m in msgs)
+    assert any('1 tir « but » mais 2 possessions' in m for m in msgs)
     assert any('hors du bassin 25×20' in m for m in msgs)
 
 
@@ -135,7 +135,7 @@ def test_powerplay_shot_without_recent_opponent_exclusion_is_flagged():
     rows = _rows('1,7:00,B,4,exclusion,,,,,,,\n1,6:45,A,6,tir,but,superiorite,,,,,\n'
                  '2,5:00,A,6,tir,arret,superiorite,,,,,\n')
     msgs = checks(rows, names={'A': 'Nice', 'B': 'Lille'})
-    assert any("Nice : 1 tir(s) « en supériorité » sans exclusion" in m and 'P2 05:00' in m for m in msgs)
+    assert any("Nice : 1 tir « en supériorité » sans exclusion" in m and 'P2 05:00' in m for m in msgs)
     only_ok = _rows('1,7:00,B,4,exclusion,,,,,,,\n1,6:45,A,6,tir,but,superiorite,,,,,\n')
     assert not any('sans exclusion adverse' in m for m in checks(only_ok))
 
@@ -145,18 +145,18 @@ def test_powerplay_possession_without_recent_opponent_exclusion_is_flagged():
     rows = _rows('1,7:00,B,4,exclusion,,,,,,,\n1,7:00,A,,possession,but,superiorite,,,,,\n'
                  '1,6:50,A,6,tir,but,superiorite,,,,,\n2,5:00,A,,possession,tir_rate,superiorite,,,,,\n')
     msgs = checks(rows, names={'A': 'Nice', 'B': 'Lille'})
-    assert any("Nice : 1 possession(s) « en supériorité » sans exclusion" in m and 'P2 05:00' in m for m in msgs), msgs
+    assert any("Nice : 1 possession « en supériorité » sans exclusion" in m and 'P2 05:00' in m for m in msgs), msgs
     ok = _rows('1,7:00,B,4,exclusion,,,,,,,\n1,6:59,A,,possession,but,superiorite,,,,,\n'
                '1,6:50,A,6,tir,but,superiorite,,,,,\n')
-    assert not any('possession(s) « en supériorité »' in m for m in checks(ok))
+    assert not any('en supériorité » sans exclusion adverse codée dans les 20 s précédentes ni pendant la possession' in m for m in checks(ok))
     # Sans aucune exclusion adverse codée : le contrôle 4b (occasions < buts) suffit, pas de doublon.
     none = _rows('1,7:00,A,,possession,tir_rate,superiorite,,,,,\n')
-    assert not any('possession(s) « en supériorité »' in m for m in checks(none))
+    assert not any('en supériorité » sans exclusion adverse codée dans les 20 s précédentes ni pendant la possession' in m for m in checks(none))
     # Symétrique : possession « infériorité » sans exclusion de l'équipe codée.
     inf = _rows('1,7:00,A,4,exclusion,,,,,,,\n1,6:58,A,,possession,perte,inferiorite,,,,,\n'
                 '3,3:00,A,,possession,perte,inferiorite,,,,,\n')
     msgs = checks(inf, names={'A': 'Nice', 'B': 'Lille'})
-    assert any("Nice : 1 possession(s) « en infériorité » sans exclusion" in m and 'P3 03:00' in m for m in msgs), msgs
+    assert any("Nice : 1 possession « en infériorité » sans exclusion" in m and 'P3 03:00' in m for m in msgs), msgs
 
 
 def test_action_by_player_not_on_water_is_flagged_only_when_lineups_are_coded():
@@ -220,7 +220,7 @@ def test_shorthanded_shot_without_own_exclusion_is_flagged():
     rows = _rows('1,7:00,A,5,exclusion,,,,,,,\n1,6:50,A,3,tir,arret,inferiorite,,,,,\n1,5:00,A,4,tir,but,inferiorite,,,,,\n')
     msgs = checks(rows, names={'A': 'Nice', 'B': 'Lille'})
     hit = [m for m in msgs if 'en infériorité' in m]
-    assert len(hit) == 1 and 'Nice : 1 tir(s)' in hit[0] and 'P1 05:00' in hit[0]
+    assert len(hit) == 1 and 'Nice : 1 tir « en infériorité »' in hit[0] and 'P1 05:00' in hit[0]
     # Sans aucune exclusion codée pour A : pas de signalement (non mesurable).
     rows = _rows('1,5:00,A,4,tir,but,inferiorite,,,,,\n')
     assert not any('en infériorité' in m for m in checks(rows))
@@ -375,11 +375,11 @@ def test_exclusion_during_powerplay_possession_justifies_it_p1_179():
     entier : pas d'alerte. Exclusion après la possession suivante : toujours signalée."""
     rows = _rows('1,7:30,A,,possession,but,superiorite,,,,,\n1,7:15,B,4,exclusion,,,,,,,\n'
                  '1,7:05,A,6,tir,but,superiorite,,,,,\n1,6:58,B,,possession,perte,jeu_place,,,,,\n')
-    assert not [m for m in checks(rows) if 'possession(s) « en supériorité »' in m]
+    assert not [m for m in checks(rows) if 'en supériorité » sans exclusion adverse codée dans les 20 s précédentes ni pendant la possession' in m]
     late = _rows('1,7:30,A,,possession,tir_rate,superiorite,,,,,\n1,7:10,B,,possession,perte,jeu_place,,,,,\n'
                  '1,6:50,B,4,exclusion,,,,,,,\n')
-    msgs = [m for m in checks(late) if 'possession(s) « en supériorité »' in m]
+    msgs = [m for m in checks(late) if 'en supériorité » sans exclusion adverse codée dans les 20 s précédentes ni pendant la possession' in m]
     assert msgs and 'ni pendant la possession' in msgs[0]
     inf = _rows('1,7:30,A,,possession,perte,inferiorite,,,,,\n1,7:20,A,4,exclusion,,,,,,,\n'
                 '1,7:00,B,,possession,tir_rate,superiorite,,,,,\n')
-    assert not [m for m in checks(inf) if 'possession(s) « en infériorité »' in m]
+    assert not [m for m in checks(inf) if 'en infériorité » sans exclusion de l\'équipe codée dans les 20 s précédentes ni pendant la possession' in m]

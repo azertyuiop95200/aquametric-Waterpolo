@@ -1623,7 +1623,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 - [x] **P3-22** (passage 81) Accords dans `consistency.py` (premier lot) : fautes « obtenues » codées commises, actions codées
   deux fois (deux formes), actions après la 3e faute, actions pendant l'exclusion — « 1 action peut-être codée », « 2 actions
-  … comptées ». Helper `consistency._pl`. Reste : les autres messages « (s) » de `consistency.py` (≈ 30, assertions de
+  … comptées ». Deuxième lot : tirs « but » / possessions terminées par un but, tirs et possessions
+  « en supériorité / infériorité » sans exclusion (assertions de tests adaptées au texte accordé, négatives comprises : elles
+  cherchent la phrase entière, jamais vides de sens). Helper `consistency._pl`. Reste : les autres messages « (s) » de `consistency.py` (≈ 25, assertions de
   `test_analytics_consistency.py` à adapter) et `box_score.py`. `tests/test_analytics_consistency_agreement_p3_22.py`.
 - [x] **P3-13** (passage 68) Déroulé du score : « plus grand écart : +0 pour B » → « B jamais en tête »
   (`report.score_flow_html`). `tests/test_analytics_score_flow.py`.
