@@ -31,7 +31,7 @@ def test_player_zones_exclude_penalties():
 
 def test_close_goals_insight_not_inflated_by_penalties():
     text = ' '.join(insights(_stats()))
-    assert '0/1 buts localisés marqués à moins de 5 m, hors 2 penalty(s)' in text
+    assert '0/1 buts localisés marqués à moins de 5 m, hors 2 penalties' in text
     assert 'non localisé' not in text
 
 

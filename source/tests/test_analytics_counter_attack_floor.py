@@ -114,11 +114,11 @@ def test_insight_does_not_count_counter_attacks_when_possessions_carry_no_situat
     S = compute(rows)
     assert S['contre_attaques_codees'] is False
     text = ' '.join(insights(S))
-    assert 'contre-attaque(s), 1 but(s)' not in text
-    assert '1 but(s) codé(s) en contre-attaque (nombre de contre-attaques non mesuré' in text
+    assert '1 contre-attaque, 1 but' not in text and 'contre-attaque(s)' not in text
+    assert '1 but codé en contre-attaque (nombre de contre-attaques non mesuré' in text
     rows2, _ = load_events('periode,chrono,equipe,joueur,type,issue,situation\n'
                            '1,7:00,A,,possession,but,contre_attaque\n1,6:50,A,5,tir,but,contre_attaque\n')
-    assert 'Équipe A : 1 contre-attaque(s), 1 but(s).' in ' '.join(insights(compute(rows2)))
+    assert 'Équipe A : 1 contre-attaque, 1 but.' in ' '.join(insights(compute(rows2)))
 
 
 def test_counter_attack_floor_applied_per_period():

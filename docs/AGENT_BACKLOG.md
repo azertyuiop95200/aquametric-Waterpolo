@@ -1648,6 +1648,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P3-18** (passage 75) Points clés : « zone la plus utilisée : 2-5 m aile (1 tirs) » et « (0 perte(s) sur 1 possessions) »
   → « (1 tir) », « sur 1 possession » (balayage de 120 rapports synthétiques, aucun plantage).
   `tests/test_analytics_single_count_plural_p3_18.py`.
+- [x] **P3-19** (passage 76) Rapport : « 0 changement(s) », « 1 temps mort(s), suivi(s) », « 1 exclusion(s) adverse(s),
+  suivie(s) », « 1 but(s) non localisé(s) », « 2 penalty(s) », « 1 contre-attaque(s), 1 but(s) », « 1 perte(s) »,
+  infobulles « n passe(s) » → accords réels (`report.nb`, 0 et 1 au singulier). Les messages de `consistency.py` gardent
+  leurs « (s) » (tolérés). Chaînes attendues de 7 tests mises à jour (mêmes nombres, assertion négative P1-84 conservée).
+  `tests/test_analytics_report_plural_p3_19.py`.
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes
   importées (et par des tests + `live-browser-capture-e2e.yml`) : pas supprimables sans aplatir la chaîne (gros chantier).
   `analysis_input_routes_v2.create_flexible_uploaded_match`/`create_flexible_url_analysis` masquées,

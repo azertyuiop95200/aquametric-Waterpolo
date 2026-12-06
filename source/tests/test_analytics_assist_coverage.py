@@ -17,8 +17,8 @@ def test_goals_without_passer_are_flagged_as_undecidable():
     assert errors == []
     note = _note(html)
     assert note is not None
-    assert "1 but(s) sur 2 avec passe décisive codée ; 1 sans passeuse" in note and "indiscernable" in note
-    assert "1 but(s) sur 1 avec passe décisive codée" in note and note.count("sans passeuse") == 1
+    assert "1 but sur 2 avec passe décisive codée ; 1 sans passeuse" in note and "indiscernable" in note
+    assert "1 but sur 1 avec passe décisive codée" in note and note.count("sans passeuse") == 1
 
 
 def test_no_note_when_assists_are_not_coded():

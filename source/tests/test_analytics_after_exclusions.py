@@ -36,7 +36,7 @@ def test_goal_conceded_by_beneficiary():
 
 def test_report_paragraph():
     html, _ = generate_report(HEAD + '1,6:00,B,3,exclusion,,\n1,5:45,A,4,tir,but,\n')
-    assert 'id="apresExclusion"' in html and "suivie(s) d'un but marqué dans les 20 s : 1 (100 %)" in html
+    assert 'id="apresExclusion"' in html and "1 exclusion adverse, suivie d'un but marqué dans les 20 s : 1 (100 %)" in html
     html2, _ = generate_report(HEAD + '1,7:00,A,4,tir,but,\n')
     assert 'id="apresExclusion"' not in html2
 

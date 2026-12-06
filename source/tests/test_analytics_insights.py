@@ -28,7 +28,7 @@ def test_close_goals_share_uses_located_goals_only():
                                   '1,7:00,A,4,tir,but,1.5,10\n1,6:00,A,4,tir,but,,\n1,5:00,A,4,tir,arret,10,10\n')
     assert not errors, errors
     text = ' '.join(insights(ev.compute(rows)))
-    assert '1/1 buts localisés marqués à moins de 5 m (1 but(s) non localisé(s))' in text
+    assert '1/1 buts localisés marqués à moins de 5 m (1 but non localisé)' in text
     assert '1/2 buts' not in text
 
 

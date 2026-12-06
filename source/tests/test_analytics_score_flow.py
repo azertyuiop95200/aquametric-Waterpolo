@@ -27,7 +27,7 @@ def test_no_goal_means_nothing_to_show():
 
 def test_report_shows_flow_and_largest_lead():
     html, _ = generate_report(HEAD + '1,7:00,A,4,tir,but\n1,6:00,A,5,tir,but\n1,5:00,A,4,tir,but\n2,4:00,B,7,tir,but\n')
-    assert 'id="derouleScore"' in html and '0 changement(s)' in html and '+3 pour' in html
+    assert 'id="derouleScore"' in html and '0 changement d\'équipe en tête' in html and '+3 pour' in html
     assert 'égalité 1:00' in html
 
 

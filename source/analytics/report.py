@@ -17,6 +17,11 @@ def f1(v, unit='', nd=1):
     return '–' if v is None else f'{v:.{nd}f}{unit}'
 
 
+def nb(n, sing, plur=None):
+    """« 1 but », « 3 buts », « 0 but » : nombre + mot accordé (P3-19 ; 0 et 1 au singulier en français)."""
+    return f"{n} {sing if abs(n) < 2 else (plur or sing + 's')}"
+
+
 def p0(v):
     return '–' if v is None else f'{v:.0f} %'
 
@@ -147,7 +152,7 @@ def score_flow_html(S):
     if not d:
         return ''
     n = S['noms']
-    parts = [f"{d['changements_en_tete']} changement(s) d'équipe en tête", f"{d['egalisations']} égalisation(s)",
+    parts = [f"{nb(d['changements_en_tete'], 'changement')} d'équipe en tête", nb(d['egalisations'], 'égalisation'),
              "plus grand écart : " + ', '.join(f"+{d['ecart_max'][T]} pour {E(n[T])}" if d['ecart_max'][T]
                                                else f"{E(n[T])} jamais en tête" for T in 'AB')]
     t = d.get('temps')
@@ -184,7 +189,7 @@ def after_timeouts_html(S):
     if not d:
         return ''
     n = S['noms']
-    txt = ' · '.join(f"{E(n[T])} : {r['temps_morts']} temps mort(s), suivi(s) d'un tir dans les 35 s : {r['suivis_tir']}, "
+    txt = ' · '.join(f"{E(n[T])} : {nb(r['temps_morts'], 'temps mort', 'temps morts')}, suivi{'s' if r['temps_morts'] > 1 else ''} d'un tir dans les 35 s : {r['suivis_tir']}, "
                      f"d'un but : {r['suivis_but']}"
                      + (f" (dont {r['sans_tir_fin_periode']} sans tir à moins de 35 s de la fin d'une période : fenêtre "
                         "incomplète)" if r.get('sans_tir_fin_periode') else '') for T, r in d.items() if r['temps_morts'])
@@ -198,7 +203,7 @@ def after_exclusions_html(S):
     if not d:
         return ''
     n = S['noms']
-    txt = ' · '.join(f"{E(n[T])} : {r['exclusions']} exclusion(s) adverse(s), suivie(s) d'un but marqué dans les 20 s : "
+    txt = ' · '.join(f"{E(n[T])} : {nb(r['exclusions'], 'exclusion adverse', 'exclusions adverses')}, suivie{'s' if r['exclusions'] > 1 else ''} d'un but marqué dans les 20 s : "
                      f"{r['suivies_but']} ({p0(100 * r['suivies_but'] / r['exclusions'])}), d'un but encaissé : "
                      f"{r['suivies_but_encaisse']}"
                      + (f" (dont {r['fenetre_incomplete']} à moins de 20 s de la fin d'une période : fenêtre incomplète)"
@@ -266,7 +271,7 @@ def assist_coverage_note(S):
             continue
         with_pass = sum(1 for g in goals if g.get('passeuse'))
         missing = len(goals) - with_pass
-        parts.append(f'{E(S["noms"][T])} : {with_pass} but(s) sur {len(goals)} avec passe décisive codée'
+        parts.append(f'{E(S["noms"][T])} : {with_pass} but{"s" if with_pass > 1 else ""} sur {len(goals)} avec passe décisive codée'
                      + (f' ; {missing} sans passeuse (passe non codée ou action individuelle : indiscernable)'
                         if missing else ''))
     if not parts:
@@ -446,21 +451,21 @@ def insights(S, spatial=None):
             pen_goals = (X.get('par_situation') or {}).get('penalty', {}).get('buts', 0)
             unlocated = X['buts'] - pen_goals - located
             where = (f"{close}/{located} buts localisés marqués à moins de 5 m"
-                     + (f" ({unlocated} but(s) non localisé(s))" if unlocated else '')
-                     + (f", hors {pen_goals} penalty(s)" if pen_goals else '')) if located else "aucun but localisé"
+                     + (f" ({nb(unlocated, 'but non localisé', 'buts non localisés')})" if unlocated else '')
+                     + (f", hors {nb(pen_goals, 'penalty', 'penalties')}" if pen_goals else '')) if located else "aucun but localisé"
             out.append(f"{E(n)} : {where} ; zone la plus utilisée : {vol[0]} ({vol[1]['tirs']} tir{'s' if vol[1]['tirs'] > 1 else ''})"
                        + (f", la plus rentable (≥ 4 tirs) : {best[0]} ({best[1]['buts']}/{best[1]['tirs']})." if best else '.'))
         if X['contre_attaques'] and S.get('contre_attaques_codees') is False:
             # P1-84 : situation codée sur les seuls tirs (aucune possession en contre-attaque) : le comparatif dit « non
             # codé » ; on ne cite que les buts, le nombre de contre-attaques (plancher = buts, P1-71) n'est pas mesuré.
             if X['contre_attaques_buts']:
-                out.append(f"{E(n)} : {X['contre_attaques_buts']} but(s) codé(s) en contre-attaque (nombre de "
+                out.append(f"{E(n)} : {nb(X['contre_attaques_buts'], 'but codé', 'buts codés')} en contre-attaque (nombre de "
                            f"contre-attaques non mesuré : situation non codée sur les possessions).")
         elif X['contre_attaques']:
-            out.append(f"{E(n)} : {X['contre_attaques']} contre-attaque(s), {X['contre_attaques_buts']} but(s).")
+            out.append(f"{E(n)} : {nb(X['contre_attaques'], 'contre-attaque')}, {nb(X['contre_attaques_buts'], 'but')}.")
         if X['pertes'] and X['possessions'] and X.get('pct_pertes') is not None:
             lost = X.get('pertes_perimetre_possessions', X['pertes'])
-            out.append(f"{E(n)} perd le ballon sur {p0(X['pct_pertes'])} de ses possessions codées ({lost} perte(s) sur "
+            out.append(f"{E(n)} perd le ballon sur {p0(X['pct_pertes'])} de ses possessions codées ({nb(lost, 'perte')} sur "
                        f"{X['possessions']} possession{'s' if X['possessions'] > 1 else ''}).")
         mt = X.get('moment_tir')
         if mt:
@@ -780,7 +785,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         out = [f'<svg viewBox="0 0 {w} {w}" width="100%" style="max-width:{w}px">']
         for (a, b), n in links:
             (x1, y1), (x2, y2) = pos[a], pos[b]
-            out.append(f'<line x1="{x1:.0f}" y1="{y1:.0f}" x2="{x2:.0f}" y2="{y2:.0f}" stroke="{colour}" stroke-width="{1 + 4 * n / mx:.1f}" opacity=".55"><title>#{E(a)} → #{E(b)} : {n} passe(s)</title></line>')
+            out.append(f'<line x1="{x1:.0f}" y1="{y1:.0f}" x2="{x2:.0f}" y2="{y2:.0f}" stroke="{colour}" stroke-width="{1 + 4 * n / mx:.1f}" opacity=".55"><title>#{E(a)} → #{E(b)} : {nb(n, 'passe')}</title></line>')
         for n_, (x, y) in pos.items():
             out.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="13" fill="var(--surface)" stroke="{colour}" stroke-width="2"/><text x="{x:.0f}" y="{y+4:.0f}" text-anchor="middle" style="fill:var(--text);font-size:11px">{E(n_)}</text>')
         out.append('</svg>')
