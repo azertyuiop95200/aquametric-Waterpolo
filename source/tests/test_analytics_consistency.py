@@ -152,6 +152,11 @@ def test_powerplay_possession_without_recent_opponent_exclusion_is_flagged():
     # Sans aucune exclusion adverse codée : le contrôle 4b (occasions < buts) suffit, pas de doublon.
     none = _rows('1,7:00,A,,possession,tir_rate,superiorite,,,,,\n')
     assert not any('possession(s) « en supériorité »' in m for m in checks(none))
+    # Symétrique : possession « infériorité » sans exclusion de l'équipe codée.
+    inf = _rows('1,7:00,A,4,exclusion,,,,,,,\n1,6:58,A,,possession,perte,inferiorite,,,,,\n'
+                '3,3:00,A,,possession,perte,inferiorite,,,,,\n')
+    msgs = checks(inf, names={'A': 'Nice', 'B': 'Lille'})
+    assert any("Nice : 1 possession(s) « en infériorité » sans exclusion" in m and 'P3 03:00' in m for m in msgs), msgs
 
 
 def test_action_by_player_not_on_water_is_flagged_only_when_lineups_are_coded():

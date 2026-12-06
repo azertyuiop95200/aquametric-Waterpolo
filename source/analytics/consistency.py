@@ -273,6 +273,13 @@ def checks(events, pool=None, names=None, shootout=None):
         if lonely:
             issues.append(f"{names[team]} : {len(lonely)} tir(s) « en infériorité » sans exclusion de l'équipe codée dans les "
                           f"{EXCLUSION_S} s précédentes (1er : {_clock(lonely[0])}) — situation ou exclusion à vérifier.")
+        lonely_p = [e for e in events if e['type'] == 'possession' and e['equipe'] == team
+                    and e['situation'] == 'inferiorite'
+                    and not any(x['periode'] == e['periode'] and -2 <= e['t'] - x['t'] <= EXCLUSION_S + 2 for x in own)]
+        if lonely_p:
+            issues.append(f"{names[team]} : {len(lonely_p)} possession(s) « en infériorité » sans exclusion de l'équipe "
+                          f"codée dans les {EXCLUSION_S} s précédentes (1re : {_clock(lonely_p[0])}) — situation ou "
+                          "exclusion à vérifier.")
     # 4b4 (P1-113). Inverse de 4b2 : tir saisi « jeu placé » (6c6) dans les 20 s de jeu qui suivent une exclusion
     #      adverse (même période), sans but, sans exclusion de l'équipe qui tire, sans tir ni possession adverse codés
     #      entre les deux (l'exclusion durait donc encore) : supériorité probablement codée en jeu placé (occasions et
