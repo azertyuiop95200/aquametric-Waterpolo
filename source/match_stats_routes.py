@@ -428,13 +428,18 @@ def _stats_source(db: Session, match: Match):
     else:
         from services.event_evidence import verified_events
         from analytics.scoreboard_clock import usable_readings
+        from analytics.app_bridge import even_period_bounds
         bounds = _detected_period_bounds(db, match)
-        rows = app_events_to_rows(verified_events(match.events), period_bounds=bounds,
-                                  period_s=_period_settings(db, match.id)[0],
+        verified = verified_events(match.events)
+        period_s = _period_settings(db, match.id)[0]
+        even = [] if bounds else even_period_bounds(verified, period_s)
+        rows = app_events_to_rows(verified, period_bounds=bounds or even, period_s=period_s,
                                   readings=usable_readings(_scoreboard_readings(db, match)))
         text, category = rows_to_csv(rows), _default_category(match, None)
         timing = (f"périodes reprises des {len(bounds)} fenêtres détectées au tableau (candidates), chrono approximé"
-                  if bounds else "chronologie approximée par tranches de vidéo de la durée d'une période")
+                  if bounds else
+                  "périodes approximées en découpant la vidéo, du début au dernier événement, en 4 parts égales"
+                  if even else "chronologie approximée par tranches de vidéo de la durée d'une période")
         read = sum(1 for r in rows if r.get("_horloge") == "tableau")
         if rows and read == len(rows):
             timing = "période et chrono lus au tableau à l'instant de chaque événement"

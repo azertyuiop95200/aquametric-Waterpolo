@@ -882,6 +882,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   = bonnet 7 (comme P1-54 : le bonnet l'emporte) ; avant « 7 Dupont » et « 7 » faisaient deux joueuses. Feuille de totaux :
   le nom de la case alimente « nom » si aucune colonne nom (`app_bridge.split_cap_name`). Laissés tels quels (ambigus) :
   « Dupont 7 », « 12 B », « 7 D. » (nom d'une lettre). `tests/test_analytics_cap_and_name_cell.py`.
+- [x] **P1-156** (passage 63) Rapport sans codage (événements vérifiés de l'appli) SANS fenêtres de périodes détectées :
+  `_clock_from_second` tranchait la vidéo en périodes fixes de 8 min et bornait à P4 → sur une vidéo de match entière
+  (60–90 min, arrêts de jeu), tout ce qui suit la 32e minute était entassé en P4 à 0:00 (instants identiques, faux
+  « doublons probables », buts par période faux). `app_bridge.even_period_bounds` : vidéo > 4 périodes → 4 fenêtres égales
+  du début au dernier événement (approximation dite dans le bandeau de `match_stats_routes._stats_source`) ; vidéo courte :
+  inchangé. Revient sur la décision P1-25. `tests/test_analytics_even_period_bounds.py`.
 - [x] **P1-155** (passage 63) Tir localisé HORS du bassin (au-delà de la marge 0,5 m de `Pool.inside`) : signalé par la
   cohérence mais compté dans les zones, la distance moyenne (« 27,1 m »), le choix de tir et les cartes (x = -2 rangé
   « 0-2 m »). Maintenant `events.drop_outside_positions` : tir compté partout, mais non localisé (position saisie gardée dans

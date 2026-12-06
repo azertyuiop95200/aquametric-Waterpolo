@@ -72,6 +72,24 @@ def _clock_from_second(second, period_s=480):
     return periode, f'{int(rem // 60)}:{int(rem % 60):02d}'
 
 
+def even_period_bounds(events, period_s=480):
+    """P1-156 : sans fenêtres détectées au tableau, vidéo plus longue que 4 périodes de jeu effectif (arrêts de jeu,
+    pauses) -> 4 fenêtres égales de 0 au dernier événement, au lieu de tranches fixes de la durée d'une période qui
+    entassaient tout ce qui suit la 32e minute de vidéo en P4 à 0:00 (instants identiques, « doublons probables »,
+    périodes faussées). Approximation, dite dans le bandeau. Vidéo courte (≤ 4 périodes) : [] = tranches fixes."""
+    seconds = []
+    for e in events or []:
+        try:
+            seconds.append(float(getattr(e, 'second', 0) or 0))
+        except (TypeError, ValueError):
+            continue
+    last = max(seconds, default=0.0)
+    if last <= 4 * float(period_s or 480):
+        return []
+    q = last / 4
+    return [(i * q, (i + 1) * q) for i in range(4)]
+
+
 def usable_period_bounds(periods):
     """Bornes vidéo [(début, fin)] des périodes détectées, si elles sont complètes et ordonnées ; sinon []."""
     out = []
