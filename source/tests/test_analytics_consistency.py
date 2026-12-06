@@ -285,3 +285,9 @@ def test_even_strength_shot_during_opponent_exclusion_is_flagged():
     assert not any('supériorité probable' in m for m in checks(rows, names=names))
     rows = _rows('1,7:00,B,4,exclusion,,,,,,,\n1,6:55,A,5,tir,but,superiorite,,,,,\n1,6:50,A,6,tir,arret,jeu_place,,,,,\n')
     assert not any('supériorité probable' in m for m in checks(rows, names=names))
+
+
+def test_shot_map_tooltips_use_french_issue_labels_p3_14():
+    html, errors = generate_report(HEAD + '1,7:00,A,5,tir,hors_cadre,,3,10,,,\n1,6:00,A,5,tir,arret,,4,9,,,\n')
+    assert not errors
+    assert '#5 · hors cadre ·' in html and '#5 · arrêt ·' in html and '· hors_cadre ·' not in html

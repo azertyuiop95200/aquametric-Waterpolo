@@ -5,6 +5,9 @@ from datetime import date
 import numpy as np
 
 from analytics.events import SITUATION_LABEL, SITUATIONS, period_label
+
+# P3-14 : issues de tir en français dans les infobulles des cartes de tirs (avant : codes bruts « hors_cadre », « arret »).
+SHOT_ISSUE_LABEL = {'but': 'but', 'arret': 'arrêt', 'hors_cadre': 'hors cadre', 'contre': 'contré', 'poteau': 'poteau'}
 from analytics.pool import SHOT_ZONES, Pool
 
 E = html.escape
@@ -68,7 +71,7 @@ def half_pool_svg(shots, pool, colour, w=360):
         if e['x'] is None:
             continue
         cx, cy = e['y'] * s, 14 + min(e['x'], depth) * s
-        tip = E(f"#{e['joueur'] or '?'} · {e['issue']} · {SITUATION_LABEL.get(e['situation'], e['situation'])} · {period_label(e['periode'])} {int(e['chrono']//60)}:{int(e['chrono']%60):02d}")
+        tip = E(f"#{e['joueur'] or '?'} · {SHOT_ISSUE_LABEL.get(e['issue'], e['issue'])} · {SITUATION_LABEL.get(e['situation'], e['situation'])} · {period_label(e['periode'])} {int(e['chrono']//60)}:{int(e['chrono']%60):02d}")
         if e['issue'] == 'but':
             out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="6" fill="{colour}" stroke="var(--surface)" stroke-width="2"><title>{tip}</title></circle>')
         elif e['issue'] == 'arret':

@@ -1001,6 +1001,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   disent rien des exclusions → `S['situations_codees']` ne compte plus que exclusions et situations 6c5 / 5c6 ; famille
   de couverture « Partiel » dans ce cas ; message `situationsNonCodees` reformulé (`events.compute`,
   `advanced.coverage`, `report`). `tests/test_analytics_situations_not_coded.py`.
+- [x] **P1-169** (passage 69) Possession saisie « supériorité » (6c5) sans exclusion adverse codée dans les 20 s
+  précédentes (même période, ±2 s) : jamais signalée (seuls les tirs l'étaient, contrôle 4b2) alors qu'elle gonfle les
+  occasions de supériorité → alerte « occasions de supériorité possiblement surcomptées » ; symétrique pour une
+  possession « infériorité » sans exclusion de l'équipe. Seulement quand des exclusions sont codées (sinon 4b suffit)
+  (`analytics/consistency.checks`). `test_powerplay_possession_without_recent_opponent_exclusion_is_flagged`.
+- [x] **P1-170** (passage 69) Couverture des familles en contradiction avec le comparatif : « Défense, duels, pression
+  ● Mesuré » au-dessus de « Interceptions (non codé) » (contres lus sur les tirs seulement) et « Supériorité,
+  infériorité, transitions ● Mesuré » au-dessus de « Contre-attaques (non codé) » → « Partiel » tant qu'une composante
+  manque (interceptions ou duels ; possessions sans situation) (`advanced.coverage`). Deux assertions anciennes
+  (P1-44, P1-82 : « Mesuré ») passées à « Partiel » — but d'origine conservé (jamais « Non mesuré » à côté de chiffres
+  affichés) et cas « Mesuré » complet ajoutés (`test_defense_family_measured_only_when_all_components_coded_p1_170`).
 ### P2 — exhaustivité
 
 - [x] **P2-68** (passage 41) Feuille de totaux avec une colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots »,
@@ -1435,6 +1446,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   un réencodage H.264 (`-progress pipe:1`, au plus toutes les 2 s ; un rappel en échec ne casse jamais la conversion)
   (`services/video_convert._run`, `video_action_routes._convert_stored_video`) ; parties multiples / ajout : « Conversion
   de la partie i/n (.avi) en .mp4 : x % » (`_convert_parts(parts, db, job)`, `tests/test_convert_parts_progress_p2_123.py`). Tests `test_reencode_reports_progress_p2_123`, `test_failing_progress_callback…`.
+- [x] **P2-124** (passage 69) Feuilles importées : « Bloqué », « Tir bloqué », « Parade », « Arrêté par la gardienne »,
+  « Arrêt du gardien », « Tir hors cadre », « Tir marqué » refusés comme issues de tir → lus (`ISSUE_SYNONYMS`) ;
+  « Raté », « Sauvé » restent refusés (ambigus, décision P2-118) ; message d'erreur « issue de tir inconnue » liste
+  désormais les issues attendues (`events.load_events`). `test_french_shot_outcome_phrases_are_read`.
 ### P3 — nettoyage / optimisation
 - [x] **P3-13** (passage 68) Déroulé du score : « plus grand écart : +0 pour B » → « B jamais en tête »
   (`report.score_flow_html`). `tests/test_analytics_score_flow.py`.
@@ -1577,6 +1592,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   /analysis-library, /analysis-library/{id} (+ POST /matches en P3-3). `test_masked_historic_main_pages_removed_and_still_served`.
   Méthode (rapide) : pour chaque `@app.<m>("<chemin>")` de main.py, `grep -rlF '@router.<m>("<chemin>"'` hors main/tests,
   puis vérifier que le module est inclus sans condition. GET / reste (local_start_routes n'est inclus qu'en mode local).
+
+- [x] **P3-14** (passage 69) Infobulles des cartes de tirs : issues en français (« hors cadre », « arrêt », « contré »)
+  au lieu des codes bruts (`report.SHOT_ISSUE_LABEL`). `test_shot_map_tooltips_use_french_issue_labels_p3_14`.
 
 ## Journal
 
