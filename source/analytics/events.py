@@ -97,6 +97,16 @@ def parse_period_length(value):
     return int(round(secs))
 
 
+def _period_number(value):
+    """Période entière ; vide ou illisible -> message clair (avant : « invalid literal for int() », P1-149)."""
+    value = (value or '').strip()
+    if not value:
+        raise ValueError('periode manquante')
+    if not re.fullmatch(r'-?\d+', value):
+        raise ValueError(f"periode illisible « {value[:20]} » (numéro attendu : 1 à 4, 5+ = prolongations, TAB = tirs au but)")
+    return int(value)
+
+
 def _number(value, name):
     """Nombre facultatif d'une colonne (x, y en mètres ; video_s en secondes) : vide -> None ; virgule décimale acceptée
     (« 3,5 », tableurs français, P1-148) ; illisible -> message clair au lieu de l'erreur Python brute."""
@@ -120,7 +130,7 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
     for n, r in enumerate(csv.DictReader(io.StringIO(text), delimiter=dialect), start=2):
         r = {k.strip().lower(): (v or '').strip() for k, v in r.items() if k}
         try:
-            e = dict(periode=int(r['periode']), chrono=parse_clock(r['chrono']), equipe=r['equipe'].upper(),
+            e = dict(periode=_period_number(r['periode']), chrono=parse_clock(r['chrono']), equipe=r['equipe'].upper(),
                      joueur=r.get('joueur', ''), type=r['type'].lower(), issue=r.get('issue', '').lower(),
                      situation=r.get('situation', '').lower() or 'jeu_place', joueur2=r.get('joueur2', ''),
                      situation_vide=not r.get('situation', ''),
@@ -168,7 +178,9 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
             e['fin_periode_t'] = elapsed(e['periode'], 0, period_s, overtime_s)
             e['debut_periode_t'] = e['fin_periode_t'] - length
             rows.append(e)
-        except (KeyError, ValueError) as exc:
+        except KeyError as exc:
+            errors.append(f'ligne {n} : colonne « {exc.args[0]} » absente')   # avant : « 'periode' » seul (P1-149)
+        except ValueError as exc:
             errors.append(f'ligne {n} : {exc}')
     rows.sort(key=lambda e: (e['t'], e['type'] != 'possession'))
     inherit_shot_situation(rows)

@@ -409,6 +409,11 @@ def _period_label(value):
     key = _norm_name(raw).replace(' ', '_').rstrip('.')
     if not key or key.isdigit():
         return raw
+    # P1-149 : « 1.0 » / « 2,0 » (colonne numérique exportée par pandas, LibreOffice…) = période 1 / 2 ; avant, ligne
+    # rejetée avec « invalid literal for int() ». « 1.5 » reste rejeté (jamais arrondi).
+    m = re.fullmatch(r'(\d+)[.,]0+', raw)
+    if m:
+        return str(int(m.group(1)))
     m = _PERIOD_PREFIX.match(key) or _PERIOD_ORDINAL.match(key)
     if m:
         return str(int(m.group(1)))

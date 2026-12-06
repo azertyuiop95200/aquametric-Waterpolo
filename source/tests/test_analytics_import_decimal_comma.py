@@ -40,3 +40,24 @@ def test_nan_coordinate_rejected_instead_of_poisoning_zones():
 def test_load_events_accepts_quoted_decimal_comma():
     rows, errors = events.load_events('periode,chrono,equipe,type,issue,x,y\n1,7:00,A,tir,but,"3,5","9,75"\n')
     assert errors == [] and (rows[0]["x"], rows[0]["y"]) == (3.5, 9.75)
+
+
+# P1-149 : période « 1.0 » (export pandas / LibreOffice) lue, messages clairs sinon.
+def test_period_written_as_float_is_read():
+    text = "periode;chrono;equipe;type;issue\n1.0;7:00;A;tir;but\n2,0;6:00;B;tir;but\n1.5;5:00;A;tir;but\n"
+    csv_text, rows, errors, _ = app_bridge.merge_csv_files([("f.csv", text.encode())])
+    assert [(r["periode"], r["equipe"]) for r in rows] == [(1, "A"), (2, "B")]
+    assert len(errors) == 1 and "periode illisible « 1.5 »" in errors[0]   # jamais arrondi
+
+
+def test_missing_or_unreadable_period_messages_are_clear():
+    _, _, errors, _ = app_bridge.merge_csv_files(
+        [("f.csv", b"periode,chrono,equipe,type,issue\n,7:00,A,tir,but\nQ,7:00,A,tir,but\n")])
+    assert errors[0] == "f.csv, ligne 2 : periode manquante"
+    assert errors[1].startswith("f.csv, ligne 3 : periode illisible « Q »")
+    assert not any("invalid literal" in e for e in errors)
+
+
+def test_missing_column_message_names_the_column():
+    rows, errors = events.load_events("chrono,equipe,type\n7:00,A,tir\n")
+    assert errors == ["ligne 2 : colonne « periode » absente"]

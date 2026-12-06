@@ -865,6 +865,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   faisaient REJETER toute la ligne (le tir disparaissait du score) avec le message Python brut « could not convert string
   to float ». Lus 3.5 (`app_bridge._file_rows` normalise le CSV stocké, `events._number` accepte aussi « 3,5 » entre
   guillemets) ; valeur illisible ou « nan » = message clair « x illisible « abc » ». `tests/test_analytics_import_decimal_comma.py`.
+- [x] **P1-149** (passage 61) Import : période « 1.0 » / « 2,0 » (colonne numérique exportée par pandas, LibreOffice)
+  faisait rejeter la ligne avec « invalid literal for int() » ; lue 1 / 2 (`app_bridge._period_label`, « 1.5 » toujours
+  refusé, jamais arrondi). Période vide / illisible = « periode manquante » / « periode illisible « Q » (numéro attendu…) » ;
+  colonne absente via `load_events` = « colonne « periode » absente » au lieu de « 'periode' ». Fuzz 4 000 imports
+  aléatoires (`merge_csv_files`) : plus aucun message Python brut. `tests/test_analytics_import_decimal_comma.py`.
 - [x] **P2-109** (passage 59) Feuille World Aquatics, bloc « Personal Fouls » (légende vérifiée sur
   waterpolo.sportresult.com) : CP/FP/DS/M6/CS/DE = exclusions commises par type → additionnées en « exclusions » (seulement
   sans colonne d'exclusions explicite, cases vides non lues), « P » = faute de penalty → penalties concédés (seulement avec
