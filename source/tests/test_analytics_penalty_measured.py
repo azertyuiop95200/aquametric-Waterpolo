@@ -52,7 +52,9 @@ def test_report_shows_penalty_values_not_dash():
 def test_coverage_counts_penalty_shots_and_shot_blocks():
     rows, _ = load_events(CSV)
     fam = {r['famille']: r['statut'] for r in coverage(rows)}
-    assert fam['Fautes, exclusions, penalties'] == 'Mesuré'
+    # P1-82 : jamais « Non mesuré » à côté des penalties affichés ; P1-182 : sans exclusion codée, « Partiel » (comme
+    # « Exclusions obtenues (non codé) » du comparatif, règle P1-170).
+    assert fam['Fautes, exclusions, penalties'] == 'Partiel'
     # P1-170 : contres lus sur les tirs, interceptions et duels non codés -> « Partiel » (jamais « Non mesuré » à côté
     # des contres affichés, P1-82 ; jamais « Mesuré » à côté de « Interceptions (non codé) »).
     assert fam['Défense, duels, pression'] == 'Partiel'
@@ -88,7 +90,7 @@ def test_penalty_won_coded_on_possession_only_is_measured():
     t = _teams(S)
     assert t['Penalties obtenus'] == ['1', '0']
     fam = {r['famille']: r['statut'] for r in coverage(rows)}
-    assert fam['Fautes, exclusions, penalties'] == 'Mesuré'
+    assert fam['Fautes, exclusions, penalties'] == 'Partiel'  # mesurée (P1-87), exclusions non codées (P1-182)
     # Aucune fautive inventée : pas de faute personnelle attribuée.
     assert all('fautes_perso' not in v for v in S['joueuses'].values())
 

@@ -1065,6 +1065,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « exclusion_obtenue »)` (comme les penalties P1-87), par période aussi ; `S['exclusions_mesurees']` (rapport, exports
   CSV équipes / périodes via le pseudo-type `exclusion_poss`). Message 3b corrigé (seules les fautes personnelles — et
   possiblement les occasions de supériorité — restent sous-comptées). `tests/test_analytics_exclusions_from_possessions_p1_181.py`.
+- [x] **P1-182** (passage 73) Couverture « Fautes, exclusions, penalties ● Mesuré » avec seulement des fautes ordinaires /
+  penalties codés, au-dessus de « Exclusions commises – » : famille « Partiel » sans exclusion codée (ni possession
+  « exclusion_obtenue »), règle P1-170. Penalties et fautes ordinaires non exigés (zéro est fréquent). Deux assertions
+  de `test_analytics_penalty_measured.py` passées de « Mesuré » à « Partiel » (intention P1-82 conservée : jamais
+  « Non mesuré »). `test_fouls_family_partial_without_any_exclusion_p1_182`.
 ### P2 — exhaustivité
 
 - [x] **P2-68** (passage 41) Feuille de totaux avec une colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots »,

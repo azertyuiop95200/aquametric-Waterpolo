@@ -263,7 +263,8 @@ def coverage(events, tracking=False, tracked_shots=0):
         'defense': c['interception'] + c['contre'] + c['duel'] > 0 or any(e['type'] == 'tir' and e['issue'] == 'contre'
                                                                          for e in events),
         'faute_excl': c['exclusion'] + c['penalty_concede'] + c['faute'] > 0 or any(
-            e['type'] == 'tir' and e['situation'] == 'penalty' or e['type'] == 'possession' and e['issue'] == 'penalty_obtenu'
+            e['type'] == 'tir' and e['situation'] == 'penalty'
+            or e['type'] == 'possession' and e['issue'] in ('penalty_obtenu', 'exclusion_obtenue')
             for e in events),
         # Même critère que S['situations_codees'] (events.compute, P1-41) : exclusions codées = occasions de
         # supériorité mesurées ; sinon la couverture disait « non mesuré » à côté de chiffres affichés (P1-44).
@@ -282,7 +283,12 @@ def coverage(events, tracking=False, tracked_shots=0):
     ca_known = any(e['type'] == 'possession' and e['situation'] != 'jeu_place' for e in events)
     partial = {'arret_or_relance': c['relance'] == 0, 'tir': loc < c['tir'], 'alternatives': False,
                'situations': not sup_known or not ca_known,
-               'defense': c['interception'] == 0 or c['duel'] == 0}
+               'defense': c['interception'] == 0 or c['duel'] == 0,
+               # P1-182 : fautes ordinaires / penalties seuls, sans exclusion codée (ni possession « exclusion_obtenue ») :
+               # « Exclusions commises – » dans le tableau défense -> famille « Partiel », pas « Mesuré ». Penalties et
+               # fautes ordinaires non exigés (zéro penalty est fréquent, indiscernable d'un non-codage).
+               'faute_excl': c['exclusion'] == 0 and not any(e['type'] == 'possession' and e['issue'] == 'exclusion_obtenue'
+                                                             for e in events)}
     rows = []
     for name, key, need in FAMILIES:
         if not have[key]:

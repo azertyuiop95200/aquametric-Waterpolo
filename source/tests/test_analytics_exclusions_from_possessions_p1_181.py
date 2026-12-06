@@ -32,3 +32,17 @@ def test_report_no_longer_says_not_coded_next_to_possession_exclusions():
     assert line.replace(';', ',').split(',')[1:3] == ['1', '0']
     msg = [m for m in checks(rows) if 'exclusion_obtenue' in m]
     assert msg and "comptées d'après les possessions" in msg[0] and 'fautes personnelles sous-comptées' in msg[0]
+
+
+def _status(rows, fam_start):
+    return next(r['statut'] for r in rows if r['famille'].startswith(fam_start))
+
+
+def test_fouls_family_partial_without_any_exclusion_p1_182():
+    from analytics.advanced import coverage
+    fouls_only, _ = ev.load_events(HEAD + '1,7:00,A,4,faute,,,,,,,\n1,6:00,B,5,tir,but,penalty,,,,,\n')
+    assert _status(coverage(fouls_only), 'Fautes') == 'Partiel'
+    with_excl, _ = ev.load_events(HEAD + '1,7:00,A,4,faute,,,,,,,\n1,6:30,A,4,exclusion,,,,,,,\n')
+    assert _status(coverage(with_excl), 'Fautes') == 'Mesuré'
+    poss_only, _ = ev.load_events(HEAD + '1,7:00,A,,possession,exclusion_obtenue,jeu_place,,,,,\n')
+    assert _status(coverage(poss_only), 'Fautes') == 'Mesuré'
