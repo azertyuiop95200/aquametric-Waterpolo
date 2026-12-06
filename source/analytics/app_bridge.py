@@ -370,6 +370,10 @@ ASSIST_TYPES = {'assist', 'assists', 'passe_decisive', 'passes_decisives', 'pass
 ISSUE_SYNONYMS = {
     'goal': 'but', 'buts': 'but', 'saved': 'arret', 'save': 'arret', 'arrete': 'arret', 'missed': 'hors_cadre',
     'miss': 'hors_cadre', 'out': 'hors_cadre', 'blocked': 'contre', 'post': 'poteau',
+    # P2-118 : issues de tir non ambiguës (« Off », « On target », « Sauvé », « Raté » restent refusées : sens incertain).
+    'scored': 'but', 'over': 'hors_cadre', 'over_the_bar': 'hors_cadre', 'au_dessus': 'hors_cadre',
+    'au_dessus_de_la_barre': 'hors_cadre', 'bar': 'poteau', 'montant': 'poteau', 'block': 'contre',
+    'keeper_save': 'arret', 'goalkeeper_save': 'arret', 'saved_by_keeper': 'arret', 'saved_by_goalkeeper': 'arret',
     'reussi': 'reussie', 'success': 'reussie', 'successful': 'reussie', 'complete': 'reussie',
     'failed': 'ratee', 'won': 'gagne', 'lost': 'perdu', 'perdue': 'perdu',
     # P2-50 : tirs (« crossbar » / « transversale » = montant du but, codé poteau) et fins de possession.

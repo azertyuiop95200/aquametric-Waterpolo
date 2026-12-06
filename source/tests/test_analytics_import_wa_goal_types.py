@@ -44,3 +44,15 @@ def test_shootout_period_names_are_read():
             [("f.csv", f"Period,Clock,Team,Cap,Event,Outcome\n4,0:30,A,5,Shot,Goal\n{name},,B,4,Shot,Goal\n".encode())])
         assert errors == [], name
         assert rows[1]["situation"] == "tirs_au_but", name
+
+
+# P2-118 : issues de tir non ambiguës lues ; les ambiguës restent refusées.
+def test_unambiguous_shot_outcomes_are_read():
+    expected = {"Scored": "but", "Over": "hors_cadre", "Au-dessus": "hors_cadre", "Bar": "poteau", "Montant": "poteau",
+                "Block": "contre", "Keeper save": "arret"}
+    for outcome, issue in expected.items():
+        rows, errors = _read(f"1,6:45,A,5,Shot,{outcome},\n")
+        assert errors == [] and rows == [("tir", issue, "jeu_place")], outcome
+    for outcome in ("Off", "On target", "Sauvé", "Raté"):
+        rows, errors = _read(f"1,6:45,A,5,Shot,{outcome},\n")
+        assert rows == [] and errors, outcome
