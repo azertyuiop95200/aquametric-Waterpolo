@@ -1012,6 +1012,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   manque (interceptions ou duels ; possessions sans situation) (`advanced.coverage`). Deux assertions anciennes
   (P1-44, P1-82 : « Mesuré ») passées à « Partiel » — but d'origine conservé (jamais « Non mesuré » à côté de chiffres
   affichés) et cas « Mesuré » complet ajoutés (`test_defense_family_measured_only_when_all_components_coded_p1_170`).
+- [x] **P1-171** (passage 69) Points clés : « x % des tirs pris dans des zones à faible rendement » affirmé comme un
+  fait du match, parfois juste à côté de « zone la plus rentable : 5-8 m aile » (zone comptée « faible rendement ») →
+  « pris de +8 m ou des ailes à 5-8 m (zones habituellement moins rentables, penalties exclus) » (`report`).
+  `test_low_yield_zones_are_named_as_a_general_reference_p1_171`.
 ### P2 — exhaustivité
 
 - [x] **P2-68** (passage 41) Feuille de totaux avec une colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots »,

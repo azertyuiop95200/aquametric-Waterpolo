@@ -501,7 +501,10 @@ def insights(S, spatial=None):
         if c.get('tirs_localises', 0) >= 5 and c.get('buts_attendus_match') is not None:
             d = c['buts'] - c['buts_attendus_match']
             out.append(f"Finition de {E(X['nom'])} : {'+' if d >= 0 else ''}{d:.1f} but(s) par rapport au taux de réussite du match dans les mêmes zones ; "
-                       f"{p0(c['part_tirs_faible_rendement'])} des tirs pris dans des zones à faible rendement.")
+                       f"{p0(c['part_tirs_faible_rendement'])} des tirs pris de +8 m ou des ailes à 5-8 m (zones "
+                       "habituellement moins rentables, penalties exclus).")
+            # P1-171 : avant, « zones à faible rendement » affirmé comme un fait du match, parfois à côté de « zone la
+            # plus rentable : 5-8 m aile » dans les mêmes points clés : c'est une référence générale, dite comme telle.
         if tr.get('possessions_adverses_apres_perte'):
             out.append(f"Après une perte de {E(X['nom'])}, l'adversaire marque sur {tr['buts_encaisses_apres_perte']}/{tr['possessions_adverses_apres_perte']} possessions : indicateur du repli défensif.")
     if spatial:

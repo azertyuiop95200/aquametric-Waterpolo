@@ -291,3 +291,12 @@ def test_shot_map_tooltips_use_french_issue_labels_p3_14():
     html, errors = generate_report(HEAD + '1,7:00,A,5,tir,hors_cadre,,3,10,,,\n1,6:00,A,5,tir,arret,,4,9,,,\n')
     assert not errors
     assert '#5 · hors cadre ·' in html and '#5 · arrêt ·' in html and '· hors_cadre ·' not in html
+
+
+def test_low_yield_zones_are_named_as_a_general_reference_p1_171():
+    body = ''.join(f'1,{7 - i}:00,A,5,tir,{"but" if i % 2 else "arret"},,{x},{y},,,\n'
+                   for i, (x, y) in enumerate([(6, 2), (6, 3), (6, 17), (6, 18), (3, 10), (9, 10)]))
+    html, errors = generate_report(HEAD + body)
+    assert not errors
+    assert 'zones à faible rendement' not in html
+    assert 'des ailes à 5-8 m (zones habituellement moins rentables' in html
