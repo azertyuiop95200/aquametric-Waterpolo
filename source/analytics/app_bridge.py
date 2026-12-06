@@ -436,6 +436,12 @@ ISSUE_SYNONYMS = {
     'post_hit': 'poteau',
     'saved_by_gk': 'arret', 'saved_by_goalkeeper': 'arret', 'saved_by_goalie': 'arret', 'saved_by_keeper': 'arret',
     'gk_save': 'arret', 'goalkeeper_save': 'arret',
+    # P2-124 : formulations françaises courantes encore refusées (« bloqué », « parade », « arrêté par la gardienne »).
+    'bloque': 'contre', 'tir_bloque': 'contre', 'tir_contre': 'contre', 'blocked_shot': 'contre',
+    'parade': 'arret', 'parade_gardienne': 'arret', 'parade_du_gardien': 'arret', 'arret_gardienne': 'arret',
+    'arret_gardien': 'arret', 'arret_du_gardien': 'arret', 'arret_de_la_gardienne': 'arret',
+    'arrete_par_la_gardienne': 'arret', 'arrete_par_le_gardien': 'arret', 'tir_arrete': 'arret',
+    'tir_hors_cadre': 'hors_cadre', 'tir_marque': 'but',
 }
 SITUATION_SYNONYMS = {
     'jeu_place_6c6': 'jeu_place', 'egalite': 'jeu_place', 'even': 'jeu_place', '6c6': 'jeu_place', '6v6': 'jeu_place',

@@ -56,3 +56,14 @@ def test_unambiguous_shot_outcomes_are_read():
     for outcome in ("Off", "On target", "Sauvé", "Raté"):
         rows, errors = _read(f"1,6:45,A,5,Shot,{outcome},\n")
         assert rows == [] and errors, outcome
+
+
+# P2-124 : formulations françaises courantes (« bloqué », « parade », « arrêté par la gardienne »…).
+def test_french_shot_outcome_phrases_are_read():
+    expected = {"Bloqué": "contre", "Tir bloqué": "contre", "Parade": "arret", "Arrêté par la gardienne": "arret",
+                "Arrêt du gardien": "arret", "Tir hors cadre": "hors_cadre", "Tir marqué": "but"}
+    for outcome, issue in expected.items():
+        rows, errors = _read(f"1,6:45,A,5,Shot,{outcome},\n")
+        assert errors == [] and rows == [("tir", issue, "jeu_place")], outcome
+    rows, errors = _read("1,6:45,A,5,Shot,Raté,\n")
+    assert rows == [] and "attendu : arret, but, contre, hors_cadre, poteau" in errors[0]

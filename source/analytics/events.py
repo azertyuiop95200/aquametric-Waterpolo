@@ -170,7 +170,7 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
             if e['equipe'] not in ('A', 'B'):
                 raise ValueError("equipe doit être A ou B")
             if e['type'] == 'tir' and e['issue'] not in SHOT_ISSUES:
-                raise ValueError(f"issue de tir inconnue '{e['issue']}'")
+                raise ValueError(f"issue de tir inconnue '{e['issue']}' (attendu : {', '.join(sorted(SHOT_ISSUES))})")
             if e['type'] in BINARY_ISSUES and e['issue'] not in BINARY_ISSUES[e['type']]:
                 raise ValueError(f"issue de {e['type']} : {' ou '.join(sorted(BINARY_ISSUES[e['type']]))}")
             if e['type'] == 'possession':
