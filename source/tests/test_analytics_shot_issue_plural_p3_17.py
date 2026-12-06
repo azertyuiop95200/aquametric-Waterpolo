@@ -12,3 +12,10 @@ def test_shot_issue_summary_agrees_in_number():
     text = H.unescape(generate_report(csv)[0])
     assert '4 poteaux · 1 contré · 1 but ·' in text
     assert '4 poteau ' not in text and '1 contrés' not in text
+
+
+def test_shot_choice_goal_count_agrees_in_number():
+    rows = ['1,7:00,A,5,tir,but,jeu_place,3,10,,,'] + [f'1,{6 - i}:00,A,5,tir,arret,jeu_place,9,10,,,' for i in range(4)]
+    rows += [f'1,{6 - i}:30,B,4,tir,{"but" if i % 2 else "arret"},jeu_place,3,10,,,' for i in range(6)]
+    text = H.unescape(generate_report(HEAD + '\n'.join(rows) + '\n')[0])
+    assert '<b>Choix de tir</b> : 1 but pour' in text and '1 buts pour' not in text

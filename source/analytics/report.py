@@ -706,7 +706,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             # P1-172 : référence presque entièrement faite des tirs de l'équipe -> écart non significatif.
             return (f'<p class="sub" id="choixTirNonCompare"><b>Choix de tir</b> : écart à la référence non mesuré '
                     f'(moins de 5 tirs adverses localisés : la référence serait la réussite de l\'équipe elle-même) ; {low}</p>')
-        return (f'<p class="sub"><b>Choix de tir</b> : {c["buts"]} buts pour {exp:.1f} attendus à la réussite des deux équipes réunies dans les mêmes zones sur ce match '
+        return (f'<p class="sub"><b>Choix de tir</b> : {c["buts"]} but{"s" if c["buts"] > 1 else ""} pour {exp:.1f} attendus à la réussite des deux équipes réunies dans les mêmes zones sur ce match '
                 f'({signed1(c["buts"] - exp)} ; référence interne, les écarts des deux équipes se compensent en partie) ; {low}</p>')
     # P3-17 : accord singulier / pluriel (« 1 contrés », « 4 poteau » avant).
     LAB = dict(but=('but', 'buts'), arret=('arrêté', 'arrêtés'), hors_cadre=('hors cadre', 'hors cadre'),
