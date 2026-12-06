@@ -389,6 +389,11 @@ COMMITTED_ISSUES = {'committed', 'commise', 'commis', 'commises', 'concede', 'co
 OFFENSIVE_FOUL_TYPES = {'offensive_foul', 'offensive_fouls', 'turnover_foul', 'turnover_fouls', 'faute_offensive',
                         'fautes_offensives', 'faute_d_attaque', "faute_d'attaque", 'faute_en_attaque',
                         'faute_attaquant', 'faute_attaquante', 'offensive_ordinary_foul'}
+# P2-131 : exclusion avec remplacement (« EWS », règles World Aquatics : inconduite / acte violent pendant le jeu) = une
+# exclusion de l'équipe de la ligne (infériorité numérique) ; notée. « Misconduct » seul n'est PAS traduit (peut survenir
+# hors du jeu, sans infériorité).
+EWS_TYPES = {'exclusion_with_substitution', 'ews', 'exclusion_avec_remplacement', 'exclusion_avec_substitution',
+             'exclusion_definitive_avec_remplacement'}
 OFFENSIVE_EXCLUSION_TYPES = {'offensive_exclusion', 'offensive_ejection', 'offensive_kick_out', 'exclusion_offensive',
                              'exclusion_en_attaque', 'exclusion_d_attaque', "exclusion_d'attaque"}
 # P2-94 : ARRÊT codé comme type (« Save », « Arrêt », « Parade ») sur la ligne de la GARDIENNE = tir ARRÊTÉ de l'AUTRE
@@ -468,6 +473,13 @@ AMBIGUOUS_SHOT_ISSUES = {
     'sauve': 'arrêté par la gardienne ou contré ?', 'echec': 'arrêté, hors cadre ou contré ?',
     'no_goal': 'arrêté, hors cadre ou contré ?', 'non_marque': 'arrêté, hors cadre ou contré ?',
 }
+# P2-131 : « 6 on 5 », « 6 vs 5 », « 5 contre 6 », « 4 against 6 » (avant : situation inconnue, ligne rejetée).
+# Même lecture que « 6c5 » / « 6x5 » : plus de joueuses = supériorité, moins = infériorité, autant = égalité (jeu placé).
+SITUATION_SYNONYMS.update({
+    f'{a}{sep}{b}': ('superiorite' if a > b else 'inferiorite' if a < b else 'jeu_place')
+    for a in (4, 5, 6) for b in (4, 5, 6)
+    for sep in ('_on_', 'on', '_vs_', 'vs', '_vs._', '_versus_', '_contre_', '_against_', '_v_', '_c_', '_x_')
+})
 PENALTY_SHOT_TYPES = {'penalty', 'penalties', 'penalty_shot', 'penalty_shots', 'tir_penalty', 'tir_de_penalty',
                       'penalty_5m', '5m', '5_m', 'penalty_throw', 'tir_5m', '5m_penalty', '5_m_penalty', 'penalty_5_m',
                       '5_metre_penalty', '5_meter_penalty', 'penalty_de_5_m', 'penalty_5_metres'}
@@ -900,6 +912,11 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                 clean['_erreur'] = (f"{what} codé avec une situation de supériorité / infériorité : impossible de savoir si "
                                     f"elle est vue de la gardienne ou de la tireuse — coder {shot} de l'équipe "
                                     f"tireuse (type tir, issue {keeper_issue}, gardienne) avec sa situation")
+        if clean['type'] in EWS_TYPES and not clean['issue']:
+            clean['type'] = 'exclusion'
+            clean['note'] = ('exclusion avec remplacement' + (' — ' + clean['note'] if clean['note'] else ''))[:200]
+        if clean['type'] == 'exclusion' and re.fullmatch(r'20_?(?:s|sec|secs|seconds|secondes)?', clean['issue']):
+            clean['issue'] = ''  # P2-131 : « 20s » dans la colonne issue = durée réglementaire, pas une issue
         if clean['type'] in OFFENSIVE_FOUL_TYPES and not clean['issue']:
             extra = f" (provoquée par {clean['joueur2']})" if clean['joueur2'] else ''
             clean['type'], clean['joueur2'] = 'perte', ''
