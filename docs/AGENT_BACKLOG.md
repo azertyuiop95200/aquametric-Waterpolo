@@ -1022,6 +1022,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   comme une mesure. Formulation explicite ; écart masqué (`#choixTirNonCompare`) sous 5 tirs adverses localisés, part
   de tirs de +8 m / ailes conservée (`advanced.shot_selection` expose `tirs_localises_adverses`, `report`).
   `test_finishing_reference_is_internal_and_needs_opponent_shots_p1_172`.
+- [x] **P1-173** (passage 71) « zone la plus rentable (≥ 4 tirs) » citée pour une zone à 1/4 (25 %) quand elle
+  n'était que la meilleure de deux zones faibles. Elle doit maintenant dépasser strictement les autres zones à ≥ 4 tirs
+  (égalité = rien) et la réussite moyenne des tirs localisés de l'équipe (`report.insights`).
+  `test_most_profitable_zone_must_beat_other_zones_and_team_average_p1_173`.
 ### P2 — exhaustivité
 
 - [x] **P2-68** (passage 41) Feuille de totaux avec une colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots »,

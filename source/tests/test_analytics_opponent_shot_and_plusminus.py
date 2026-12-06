@@ -78,3 +78,25 @@ def test_most_profitable_zone_needs_two_zones_and_a_goal_p1_166():
     lines += '1,6:00,A,5,tir,but,jeu_place,6,2\n'
     text = ' '.join(insights(_S2(lines)))
     assert 'zone la plus utilisée' in text and 'la plus rentable' not in text
+
+
+def test_most_profitable_zone_must_beat_other_zones_and_team_average_p1_173():
+    """P1-173 : une zone à 1/4 n'est pas « la plus rentable » si elle ne dépasse pas la moyenne ; égalité = rien."""
+    from analytics.report import insights
+
+    def shots(n_goal, n_miss, x, y, start):
+        out = ''
+        for i in range(n_goal + n_miss):
+            res = 'but' if i < n_goal else 'arret'
+            out += f'1,{start - i // 60}:{59 - (i % 60):02d},A,4,tir,{res},jeu_place,{x},{y}\n'
+        return out
+    # zone 1 : 1/4, zone 2 : 0/4, zone 3 : 2/2 -> moyenne 3/10 = 30 % > 25 % : pas de zone « rentable »
+    lines = shots(1, 3, 3, 10, 7) + shots(0, 4, 6, 2, 5) + shots(2, 0, 1, 1, 3)
+    text = ' '.join(insights(_S2(lines)))
+    assert 'la plus rentable' not in text
+    # égalité 2/4 et 2/4 -> rien
+    text = ' '.join(insights(_S2(shots(2, 2, 3, 10, 7) + shots(2, 2, 6, 2, 5))))
+    assert 'la plus rentable' not in text
+    # 3/4 contre 1/4 -> citée
+    text = ' '.join(insights(_S2(shots(3, 1, 3, 10, 7) + shots(1, 3, 6, 2, 5))))
+    assert 'la plus rentable (≥ 4 tirs)' in text and '(3/4)' in text

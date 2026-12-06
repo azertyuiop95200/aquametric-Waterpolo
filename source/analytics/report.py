@@ -426,6 +426,15 @@ def insights(S, spatial=None):
             best = max(big, key=lambda kv: kv[1]['pct'] or 0) if len(big) >= 2 else None
             if best and not best[1]['buts']:
                 best = None
+            # P1-173 : « la plus rentable » doit aussi dépasser strictement les autres zones à ≥ 4 tirs (pas d'égalité)
+            # et la réussite moyenne des tirs localisés de l'équipe ; sinon une zone à 1/4 (25 %) serait « rentable ».
+            if best:
+                b_pct = best[1]['buts'] / best[1]['tirs']
+                others = [v['buts'] / v['tirs'] for k, v in big if k != best[0]]
+                loc_shots = sum(v['tirs'] for v in z.values())
+                avg = (located / loc_shots) if loc_shots else 0
+                if any(o >= b_pct for o in others) or b_pct <= avg:
+                    best = None
             vol = max(z.items(), key=lambda kv: kv[1]['tirs'])
             # Penalties hors zones (P1-128) : ni « localisés », ni « non localisés » ; signalés à part.
             pen_goals = (X.get('par_situation') or {}).get('penalty', {}).get('buts', 0)
