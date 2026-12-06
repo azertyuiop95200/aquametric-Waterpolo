@@ -487,7 +487,12 @@ def compute(events, pool=None, team_names=None):
             pct_pertes=pct(losses_scope, len(poss)) if poss and losses_scope <= len(poss) else None,
             interceptions=cnt['interception'], contres=blocks, contres_lignes=cnt['contre'], contres_tirs=shot_blocks,
             sprints=cnt['sprint'], temps_morts=cnt['temps_mort'],
-            exclusions_commises=len(excl_committed), exclusions_obtenues=len(excl_against_opp),
+            # P1-181 : exclusions d'équipe comptées aussi depuis les possessions terminées par « exclusion_obtenue »
+            # (minimum sûr période par période, comme les penalties P1-87) : avant, « Exclusions obtenues (non codé) »
+            # à côté de 7 possessions « Exclusion obtenue ». Fautes personnelles inchangées (fautive inconnue).
+            exclusions_commises=advanced.per_period_max(
+                excl_committed, [e for e in allposs if e['equipe'] == O and e['issue'] == 'exclusion_obtenue']),
+            exclusions_obtenues=advanced.per_period_max(excl_against_opp, [e for e in poss if e['issue'] == 'exclusion_obtenue']),
             penalties_concedes=pen_conceded, penalties_obtenus=pen_won,
             sup_occasions=mu_opps, sup_occasions_fin_periode=min(mu_late, mu_opps), sup_buts=mu_goals, sup_pct=pct(mu_goals, mu_opps),
             inf_occasions=md_opps, inf_occasions_fin_periode=min(md_late, md_opps), inf_buts_encaisses=md_conc, inf_pct_defendu=pct(md_opps - md_conc, md_opps),
@@ -637,6 +642,8 @@ def compute(events, pool=None, team_names=None):
     S['contres_mesures'] = any(e['type'] == 'contre' for e in events) or any(e['issue'] == 'contre' for e in shots)
     # Penalties mesurés si des fautes « penalty_concede » sont codées ou si au moins un tir de penalty est codé (P1-81 :
     # le plancher P1-72 affichait « – » non codé à côté du penalty tiré quand la faute n'était pas codée).
+    S['exclusions_mesurees'] = any(e['type'] == 'exclusion' or (e['type'] == 'possession' and e['issue'] == 'exclusion_obtenue')
+                                   for e in events)
     S['penalties_mesures'] = (any(e['type'] == 'penalty_concede' for e in events)
                               or any(e['situation'] == 'penalty' for e in shots)
                               or any(e['type'] == 'possession' and e['issue'] == 'penalty_obtenu' for e in events))

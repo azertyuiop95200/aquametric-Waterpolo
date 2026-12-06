@@ -189,7 +189,9 @@ def per_period(events, team, periods):
         g = sum(e['issue'] == 'but' for e in sh)
         rows[p] = dict(buts=g, tirs=len(sh), pct=_pct(g, len(sh)),
                        encaisses=sum(e['type'] == 'tir' and e['issue'] == 'but' and e['equipe'] != team for e in ev),
-                       exclusions_obtenues=sum(e['type'] == 'exclusion' and e['equipe'] != team for e in ev),
+                       exclusions_obtenues=max(sum(e['type'] == 'exclusion' and e['equipe'] != team for e in ev),
+                                               sum(e['type'] == 'possession' and e['issue'] == 'exclusion_obtenue'
+                                                   and e['equipe'] == team for e in ev)),  # P1-181
                        pertes=max(sum(e['type'] == 'perte' and e['equipe'] == team for e in ev),
                                   sum(e['type'] == 'possession' and e['issue'] == 'perte' and e['equipe'] == team
                                       for e in ev)),

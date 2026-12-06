@@ -28,8 +28,8 @@ TEAM_ROWS = [
     ('Possessions', 'possessions', {'possession'}), ('Buts / possession', 'buts_par_possession', {'possession'}),
     ('Durée moyenne de possession (s)', 'duree_possession_moy', {'possession'}),
     ('Pertes de balle', 'pertes', {'perte', 'possession'}), ('Interceptions', 'interceptions', {'interception'}),
-    ('Contres', 'contres', {'contre', 'contre_tir'}), ('Exclusions obtenues', 'exclusions_obtenues', {'exclusion'}),
-    ('Exclusions commises', 'exclusions_commises', {'exclusion'}), ('Penalties obtenus', 'penalties_obtenus', {'penalty_concede', 'penalty_tir'}),
+    ('Contres', 'contres', {'contre', 'contre_tir'}), ('Exclusions obtenues', 'exclusions_obtenues', {'exclusion', 'exclusion_poss'}),
+    ('Exclusions commises', 'exclusions_commises', {'exclusion', 'exclusion_poss'}), ('Penalties obtenus', 'penalties_obtenus', {'penalty_concede', 'penalty_tir'}),
     ('Penalties concédés', 'penalties_concedes', {'penalty_concede', 'penalty_tir'}),
     ('Supériorités (occasions)', 'sup_occasions', {'situation'}),
     ('Buts en supériorité', 'sup_buts', {'situation'}), ('Supériorité %', 'sup_pct', {'situation'}),
@@ -64,6 +64,8 @@ def _measured(S, types):
         if 'passes_dec_mesurees' in S:
             return bool(S['passes_dec_mesurees'])
         types = {'tir'}
+    if 'exclusion_poss' in types and S.get('exclusions_mesurees'):
+        return True  # exclusions d'équipe mesurées aussi par les possessions « exclusion_obtenue » (P1-181)
     if 'penalty_tir' in types and S.get('penalties_mesures'):
         return True  # penalties d'équipe mesurés aussi par les tirs de penalty codés (P1-72, P1-81)
     if 'contre_attaque' in types:
@@ -126,7 +128,7 @@ def teams_csv(S):
 
 PERIOD_COLUMNS = [
     ('buts', 'buts', {'tir'}), ('encaisses', 'encaisses', {'tir'}), ('tirs', 'tirs', {'tir'}), ('pct_tir', 'pct', {'tir'}),
-    ('possessions', 'possessions', {'possession'}), ('exclusions_obtenues', 'exclusions_obtenues', {'exclusion'}),
+    ('possessions', 'possessions', {'possession'}), ('exclusions_obtenues', 'exclusions_obtenues', {'exclusion', 'exclusion_poss'}),
     ('sup_buts', 'sup_buts', {'situation'}), ('sup_occasions', 'sup_occasions', {'situation'}),
     ('pertes', 'pertes', {'perte', 'possession'}), ('arrets', 'arrets', {'tir'}),
     ('tirs_cadres_adverses', 'cadres_adverses', {'tir'}),

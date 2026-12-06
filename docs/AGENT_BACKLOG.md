@@ -1060,6 +1060,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   jamais ajoutés en silence au score : buteuse inconnue), « Tirs (non codé) », buts / tirs par possession comptés au
   minimum sûr période par période (`per_period_max` tirs vs issues de possession). Score, liste des buts et
   contre-attaques converties restent ceux des tirs codés (P1-154). `tests/test_analytics_possession_goals_p1_180.py`.
+- [x] **P1-181** (passage 73) « Exclusions obtenues (non codé) » à côté de 7 possessions « Exclusion obtenue » (codage sans
+  lignes « exclusion ») : exclusions obtenues / commises d'équipe = `per_period_max(lignes, possessions
+  « exclusion_obtenue »)` (comme les penalties P1-87), par période aussi ; `S['exclusions_mesurees']` (rapport, exports
+  CSV équipes / périodes via le pseudo-type `exclusion_poss`). Message 3b corrigé (seules les fautes personnelles — et
+  possiblement les occasions de supériorité — restent sous-comptées). `tests/test_analytics_exclusions_from_possessions_p1_181.py`.
 ### P2 — exhaustivité
 
 - [x] **P2-68** (passage 41) Feuille de totaux avec une colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots »,

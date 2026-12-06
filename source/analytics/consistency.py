@@ -234,8 +234,10 @@ def checks(events, pool=None, names=None, shootout=None):
             n_lines = sum(1 for e in events if e['type'] == ftype and e['equipe'] == opp)
             if n_poss > n_lines:
                 issues.append(f"{names[team]} : {n_poss} possession(s) terminée(s) par « {issue} » mais {n_lines} ligne(s) "
-                              f"« {ftype} » codée(s) pour {names[opp]} — {label}(s) obtenu(e)s, supériorités et fautes "
-                              f"personnelles sous-comptées ; coder la ligne « {ftype} » (avec la fautive).")
+                              f"« {ftype} » codée(s) pour {names[opp]} — {label}s d'équipe comptées d'après les possessions "
+                              f"(P1-87, P1-181), mais fautes personnelles sous-comptées (fautive inconnue)"
+                              f"{' et occasions de supériorité possiblement sous-comptées' if ftype == 'exclusion' else ''} ; "
+                              f"coder la ligne « {ftype} » (avec la fautive).")
     # 4. Deux buts de la même équipe au même instant (doublon probable).
     seen = Counter((e['periode'], e['chrono'], e['equipe']) for e in events if e['type'] == 'tir' and e['issue'] == 'but')
     for (p, c, team), n in sorted(seen.items()):
