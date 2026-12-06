@@ -2302,3 +2302,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   depuis P2-91 — à confirmer par l'utilisateur).
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-06 ~01:40–02:20 UTC (passage 62)
+- Audit : lacunes du passage 61 (unité « 3.5 m », case « 7 Dupont ») puis sondage du vocabulaire d'exports anglais /
+  World Aquatics (types, issues, périodes, en-têtes de feuilles de totaux) : plusieurs écritures non ambiguës rejetées.
+- Faits : P1-152 (unité écrite m / s), P1-153 (bonnet + nom dans une case ; nom conservé dans la feuille de totaux),
+  P2-115 (buts Action / Extra / 5m / Centre / Counter), P2-116 (en-têtes anglais longs des feuilles de totaux), P2-117
+  (période « Penalties » / « Shoot-out »), P2-118 (issues « Scored », « Over », « Bar », « Block », « Keeper save »).
+- Tests : 444 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p1-152` avant chaque avance rapide de main.
+- Lacunes : « Kickouts » / « Ejections » seuls, « Blocked shots », issues « Off » / « On target » / « Sauvé » / « Raté »,
+  types « Rebound » / « Contra foul » : sens à confirmer par l'utilisateur avant toute traduction. « Exclusion subie » toujours
+  ambigu.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
