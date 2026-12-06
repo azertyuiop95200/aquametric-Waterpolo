@@ -522,7 +522,7 @@ def insights(S, spatial=None):
                    "habituellement moins rentables, penalties exclus).")
             if c.get('tirs_localises_adverses', 5) >= 5:
                 # P1-172 : référence = réussite des deux équipes réunies sur ce match (écarts en partie compensés).
-                out.append(f"Finition de {E(X['nom'])} : {'+' if d >= 0 else ''}{d:.1f} but(s) par rapport à la réussite des deux "
+                out.append(f"Finition de {E(X['nom'])} : {signed1(d)} but(s) par rapport à la réussite des deux "
                            "équipes réunies dans les mêmes zones sur ce match (référence interne : l'avance de l'une est en "
                            f"partie le retard de l'autre) ; {low}")
             else:
@@ -543,6 +543,12 @@ def insights(S, spatial=None):
                            f"{free}.")
     return out
 
+
+
+def signed1(d):
+    """P3-16 : écart signé à une décimale ; « ±0.0 » au lieu de « -0.0 » / « +0.0 » quand l'écart arrondi est nul."""
+    r = round(float(d), 1)
+    return '±0.0' if r == 0 else f'{r:+.1f}'
 
 def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None, heat=None, pool=None, tracking_quality=None, banner=None, events=None, coverage=None, snaps=None):
     pool = pool or Pool()
@@ -680,7 +686,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             return (f'<p class="sub" id="choixTirNonCompare"><b>Choix de tir</b> : écart à la référence non mesuré '
                     f'(moins de 5 tirs adverses localisés : la référence serait la réussite de l\'équipe elle-même) ; {low}</p>')
         return (f'<p class="sub"><b>Choix de tir</b> : {c["buts"]} buts pour {exp:.1f} attendus à la réussite des deux équipes réunies dans les mêmes zones sur ce match '
-                f'({"+" if c["buts"] - exp >= 0 else ""}{c["buts"] - exp:.1f} ; référence interne, les écarts des deux équipes se compensent en partie) ; {low}</p>')
+                f'({signed1(c["buts"] - exp)} ; référence interne, les écarts des deux équipes se compensent en partie) ; {low}</p>')
     LAB = dict(but='buts', arret='arrêtés', hors_cadre='hors cadre', contre='contrés', poteau='poteau')
     def issues(X):
         return ' · '.join(f'{v} {LAB.get(k, k)}' for k, v in X['issues'].most_common())

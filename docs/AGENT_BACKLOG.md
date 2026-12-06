@@ -1657,6 +1657,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Méthode (rapide) : pour chaque `@app.<m>("<chemin>")` de main.py, `grep -rlF '@router.<m>("<chemin>"'` hors main/tests,
   puis vérifier que le module est inclus sans condition. GET / reste (local_start_routes n'est inclus qu'en mode local).
 
+- [x] **P3-16** (passage 73) « Finition de Lyon : -0.0 but(s) » / « (+0.0 ; …) » : écart arrondi nul affiché « ±0.0 »
+  (`report.signed1`, points clés et « Choix de tir »). `tests/test_analytics_signed_zero_p3_16.py`.
 - [x] **P3-14** (passage 69) Infobulles des cartes de tirs : issues en français (« hors cadre », « arrêt », « contré »)
   au lieu des codes bruts (`report.SHOT_ISSUE_LABEL`). `test_shot_map_tooltips_use_french_issue_labels_p3_14`.
 
