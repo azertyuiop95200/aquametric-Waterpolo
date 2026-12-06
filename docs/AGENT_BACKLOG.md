@@ -3016,3 +3016,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, message
   clair pour « but + issue contradictoire », P3-1.
+
+### 2026-12-06 ~22:40–23:10 UTC (passage 83)
+- Audit : P0/P1 restants toujours bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111 toujours ouverte, fusion
+  humaine). Angle : lacune du passage 82 (« [Goal, Saved] » annoncé « type inconnu 'but' ») et colonnes en double.
+- Faits : P1-186 (étiquettes JSON écrites dans la colonne « result » existante au lieu d'une 2ᵉ colonne « issue » qui
+  faisait ignorer l'issue des autres actions), P2-148 (but + issue contradictoire ou inconnue : motif clair), P2-149
+  (objets JSON aux clés différentes « type / action », « result / outcome », « period / quarter » alignés), P2-150 (CSV
+  avec « Issue » ET « Result » : 2ᵉ colonne lue, contradictions rejetées).
+- Tests : 579 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p1-186` (5741337, puis 1094ae7) avant
+  avance rapide de main.
+- Lacunes : colonnes de situation en double (« Situation » + « Phase ») toujours lues une seule (l'autre listée non lue,
+  volontaire : sens possiblement différent) ; « (s) » des journaux techniques ; P3-1 ouvert.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
