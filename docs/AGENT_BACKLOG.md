@@ -2265,3 +2265,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   officiels non tentée.
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : P1-31 (décision humaine), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-06 ~00:40–01:05 UTC (passage 61)
+- Audit : fuzz cohérence par période (3 000 matchs : somme des périodes = total d'équipe pour buts, tirs, pertes,
+  supériorités, exclusions obtenues) sans écart ; fuzz rapport complet `cli.generate_report` (1 500 matchs avec
+  prolongations, tirs au but, positions, gardiennes) sans plantage ; puis fuzz des messages d'import (`merge_csv_files`,
+  4 000 fichiers aléatoires) et sondage d'exports « à la française » : plusieurs lignes rejetées à tort ou messages bruts.
+- Faits : P1-148 (x / y « 3,5 » rejetés avec message Python), P1-149 (période « 1.0 » rejetée ; messages période vide /
+  illisible / colonne absente), P1-150 (chrono « 0:05,3 »), P1-151 (bonnet « 7.0 » ≠ « 7 » : joueuse dédoublée), P2-113
+  (vocabulaire français non ambigu : tir non cadré, but marqué, bloc, exclusion définitive), P2-114 (en-têtes français longs
+  des feuilles de totaux). P1-31 : correction trouvée dans la PR #111 (verte), en attente de fusion humaine.
+- Tests : 429 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p1-148` avant chaque avance rapide de main.
+- Lacunes : position « 3.5 m » (unité écrite) toujours rejetée (message clair) ; bonnet + nom dans une case (« 7 Dupont »)
+  non fusionné avec « 7 » ; « Exclusions subies » / « exclusion subie » : sens ambigu (côté app_bridge, lu « obtenue »
+  depuis P2-91 — à confirmer par l'utilisateur).
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
