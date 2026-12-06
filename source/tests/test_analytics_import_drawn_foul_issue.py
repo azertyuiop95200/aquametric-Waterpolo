@@ -191,7 +191,7 @@ def test_saved_coding_with_an_action_coded_on_both_sides_is_flagged_p1_142():
     events, errors = load_events(text)
     assert not errors
     msgs = [m for m in checks(events) if 'deux fois' in m]
-    assert len(msgs) == 1 and msgs[0].startswith('2 action(s)'), msgs
+    assert len(msgs) == 1 and msgs[0].startswith('2 actions peut-être codées'), msgs
     # Après fusion à l'import (P1-140 / P1-141) : plus rien à signaler.
     _, parsed, _, _ = merge_csv_files([("m.csv", "periode,chrono,equipe,joueur,type,issue\n1,6:10,A,7,Exclusion,Drawn\n"
                                                  "1,6:10,B,4,Exclusion,\n2,5:00,B,1,Save,\n2,5:00,A,9,Tir,Arrêt\n")])
@@ -236,7 +236,7 @@ def test_anonymous_committed_foul_next_to_the_drawn_coding_is_flagged_not_merged
     # L'arrêt anonyme est déjà fusionné à l'import (P1-140) ; la faute anonyme reste en deux lignes.
     assert not errors and len(parsed) == 3, (errors, parsed)
     msgs = [m for m in checks(parsed) if 'sans fautive ni provocatrice' in m or 'sans tireuse ni gardienne' in m]
-    assert len(msgs) == 1 and msgs[0].startswith('1 action(s)'), msgs
+    assert len(msgs) == 1 and msgs[0].startswith('1 action peut-être codée'), msgs
     # Codage enregistré (avant P1-140) avec un arrêt anonyme en double : signalé aussi.
     events, _ = load_events("periode,chrono,equipe,joueur,type,issue,gardienne\n2,5:00,A,,tir,arret,1\n2,5:00,A,,tir,arret,\n")
     assert [m for m in checks(events) if 'sans tireuse ni gardienne' in m]

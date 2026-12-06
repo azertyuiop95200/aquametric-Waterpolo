@@ -1620,6 +1620,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (`events.after_timeouts` → `sans_tir_fin_periode`, paragraphe `#apresTempsMort`).
   `test_timeout_near_end_of_period_without_shot_flagged_p2_128`.
 ### P3 — nettoyage / optimisation
+
+- [x] **P3-22** (passage 81) Accords dans `consistency.py` (premier lot) : fautes « obtenues » codées commises, actions codées
+  deux fois (deux formes), actions après la 3e faute, actions pendant l'exclusion — « 1 action peut-être codée », « 2 actions
+  … comptées ». Helper `consistency._pl`. Reste : les autres messages « (s) » de `consistency.py` (≈ 30, assertions de
+  `test_analytics_consistency.py` à adapter) et `box_score.py`. `tests/test_analytics_consistency_agreement_p3_22.py`.
 - [x] **P3-13** (passage 68) Déroulé du score : « plus grand écart : +0 pour B » → « B jamais en tête »
   (`report.score_flow_html`). `tests/test_analytics_score_flow.py`.
 - [x] **P3-11** (passage 66) Messages d'erreur visibles encore en anglais : 400 des modes de capture / analyse par lien

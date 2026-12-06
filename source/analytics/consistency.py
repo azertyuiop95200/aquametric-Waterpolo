@@ -21,6 +21,11 @@ KEEPER_LABELS = {'gb', 'gk', 'g', 'gardienne', 'gardien', 'gardien de but', 'gar
                  'goalie', 'keeper', 'goal'}
 
 
+def _pl(n, sing, plur):
+    """Forme accordée au nombre (P3-22 : 0 et 1 au singulier en français) : remplace les « action(s) codée(s) »."""
+    return sing if abs(n) < 2 else plur
+
+
 def _norm_label(value):
     import unicodedata
     v = unicodedata.normalize('NFKD', value or '').encode('ascii', 'ignore').decode().lower()
@@ -126,8 +131,8 @@ def checks(events, pool=None, names=None, shootout=None):
                    'penalty_obtenu')
     odd = [e for e in events if e['type'] in ('exclusion', 'penalty_concede', 'faute') and e.get('issue') in drawn_words]
     if odd:
-        issues.append(f"{len(odd)} faute(s) codée(s) commise(s) avec l'issue « obtenue » (ex. {_clock(odd[0])}, "
-                      f"{names.get(odd[0]['equipe'], odd[0]['equipe'])}, {odd[0]['type']} « {odd[0]['issue']} ») : comptée(s) "
+        issues.append(f"{len(odd)} {_pl(len(odd), 'faute codée commise', 'fautes codées commises')} avec l'issue « obtenue » (ex. {_clock(odd[0])}, "
+                      f"{names.get(odd[0]['equipe'], odd[0]['equipe'])}, {odd[0]['type']} « {odd[0]['issue']} ») : {_pl(len(odd), 'comptée', 'comptées')} "
                       f"pour l'équipe de la ligne — si la faute a été obtenue, la recoder sur l'équipe fautive.")
     # 0c (P1-142). Même action codée deux fois, une fois de chaque côté (codages enregistrés avant P1-140 / P1-141) :
     #     faute sans fautive avec provocatrice + même faute avec fautive sans provocatrice ; tir arrêté sans tireuse avec
@@ -147,9 +152,9 @@ def checks(events, pool=None, names=None, shootout=None):
             twice.append(e)
     if twice:
         e = twice[0]
-        issues.append(f"{len(twice)} action(s) peut-être codée(s) deux fois, une fois de chaque côté (ex. {_clock(e)}, "
+        issues.append(f"{len(twice)} {_pl(len(twice), 'action peut-être codée', 'actions peut-être codées')} deux fois, une fois de chaque côté (ex. {_clock(e)}, "
                       f"{names.get(e['equipe'], e['equipe'])}, {e['type']} : une ligne sans {'tireuse' if e['type'] == 'tir' else 'fautive'} "
-                      f"et une ligne au même instant avec) — comptée(s) deux fois : garder une seule ligne complète.")
+                      f"et une ligne au même instant avec) — {_pl(len(twice), 'comptée', 'comptées')} deux fois : garder une seule ligne complète.")
     # 0d. Même action codée deux fois, la ligne commise ANONYME (ni fautive ni provocatrice ; tir arrêté sans tireuse ni
     #     gardienne) + la ligne « obtenue » (provocatrice / gardienne seule), même équipe, même type, même instant : non
     #     fusionnée à l'import (une double exclusion est possible) -> signalée, jamais fusionnée ici.
@@ -168,9 +173,9 @@ def checks(events, pool=None, names=None, shootout=None):
     if anon_twice:
         e = anon_twice[0]
         who = 'tireuse ni gardienne' if e['type'] == 'tir' else 'fautive ni provocatrice'
-        issues.append(f"{len(anon_twice)} action(s) peut-être codée(s) deux fois (ex. {_clock(e)}, "
+        issues.append(f"{len(anon_twice)} {_pl(len(anon_twice), 'action peut-être codée', 'actions peut-être codées')} deux fois (ex. {_clock(e)}, "
                       f"{names.get(e['equipe'], e['equipe'])}, {e['type']} : une ligne sans {who} et une ligne au même "
-                      f"instant {'avec la gardienne' if e['type'] == 'tir' else 'avec la provocatrice'}) — comptée(s) deux "
+                      f"instant {'avec la gardienne' if e['type'] == 'tir' else 'avec la provocatrice'}) — {_pl(len(anon_twice), 'comptée', 'comptées')} deux "
                       f"fois si c'est la même action : garder une seule ligne (sinon, double action réelle : rien à faire).")
     # 1. Actions d'une joueuse après sa 3e faute personnelle (exclue pour le reste du match).
     for (team, player), rec in sorted(personal_fouls(events).items()):
@@ -180,7 +185,7 @@ def checks(events, pool=None, names=None, shootout=None):
         later = [e for e in events if e['equipe'] == team and e['joueur'] == player and e['t'] > third['t']
                  and e['type'] not in ('sortie',)]
         if later:
-            issues.append(f"{names[team]} #{player} : {len(later)} action(s) codée(s) après sa 3e faute personnelle "
+            issues.append(f"{names[team]} #{player} : {len(later)} {_pl(len(later), 'action codée', 'actions codées')} après sa 3e faute personnelle "
                           f"({_clock(third)}) alors qu'elle est exclue pour le reste du match — numéro ou équipe à vérifier.")
     # 1b (P1-56). Action d'une joueuse exclue pendant ses 20 s d'exclusion (même période), sans but ni changement de
     #     possession codé entre les deux (tir adverse, perte adverse, possession / interception / relance de son
@@ -204,7 +209,7 @@ def checks(events, pool=None, names=None, shootout=None):
                 break
     if early:
         x, e = early[0]
-        issues.append(f"{len(early)} action(s) d'une joueuse pendant ses {EXCLUSION_S} s d'exclusion, sans but ni changement "
+        issues.append(f"{len(early)} {_pl(len(early), 'action', 'actions')} d'une joueuse pendant ses {EXCLUSION_S} s d'exclusion, sans but ni changement "
                       f"de possession codé entre les deux (1re : {names[x['equipe']]} #{x['joueur']}, exclue à {_clock(x)}, "
                       f"{e['type']} à {_clock(e)}) — numéro, équipe ou instant à vérifier.")
     # 2. Bonnets hors 1–14.
