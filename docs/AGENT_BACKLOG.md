@@ -1016,6 +1016,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   fait du match, parfois juste à côté de « zone la plus rentable : 5-8 m aile » (zone comptée « faible rendement ») →
   « pris de +8 m ou des ailes à 5-8 m (zones habituellement moins rentables, penalties exclus) » (`report`).
   `test_low_yield_zones_are_named_as_a_general_reference_p1_171`.
+- [x] **P1-172** (passage 70) « Finition ±x buts » / « Choix de tir » : référence = réussite des DEUX équipes réunies
+  dans les mêmes zones (référence interne, à somme presque nulle) présentée comme « taux du match » sans le dire ; et
+  sans tirs adverses localisés, la référence = la réussite de l'équipe elle-même → écart toujours « +0.0 » affiché
+  comme une mesure. Formulation explicite ; écart masqué (`#choixTirNonCompare`) sous 5 tirs adverses localisés, part
+  de tirs de +8 m / ailes conservée (`advanced.shot_selection` expose `tirs_localises_adverses`, `report`).
+  `test_finishing_reference_is_internal_and_needs_opponent_shots_p1_172`.
 ### P2 — exhaustivité
 
 - [x] **P2-68** (passage 41) Feuille de totaux avec une colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots »,
@@ -1460,6 +1466,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « périodes de 7 min (jeunes) ? Régler la durée d'une période » ; jamais corrigé d'office (`consistency.checks`, 0a).
   `test_period_length_probably_too_long_is_flagged_p2_125`. (Durée des prolongations : déjà réglable dans la page de
   codage, `#otLen` / `duree_prolongation` — lacune du passage 68 close.)
+- [x] **P2-126** (passage 70) Individuels : colonne « Contres » à « – » alors que l'équipe a des contres lus sur les tirs
+  adverses (issue « contré ») sans contreuse codée — se lisait comme une contradiction. Note `#contreuseNonCodee` :
+  « contres comptés pour l'équipe mais contreuse non codée » (`report`).
+  `test_blocks_read_from_shots_explain_missing_blocker_p2_126`.
 
 ### P3 — nettoyage / optimisation
 - [x] **P3-13** (passage 68) Déroulé du score : « plus grand écart : +0 pour B » → « B jamais en tête »

@@ -500,9 +500,16 @@ def insights(S, spatial=None):
             out.append(f"{E(X['nom'])} : {pz['reussies']}/{pz['passes']} passes réussies ({p0(pz['pct'])}){hub}.")
         if c.get('tirs_localises', 0) >= 5 and c.get('buts_attendus_match') is not None:
             d = c['buts'] - c['buts_attendus_match']
-            out.append(f"Finition de {E(X['nom'])} : {'+' if d >= 0 else ''}{d:.1f} but(s) par rapport au taux de réussite du match dans les mêmes zones ; "
-                       f"{p0(c['part_tirs_faible_rendement'])} des tirs pris de +8 m ou des ailes à 5-8 m (zones "
-                       "habituellement moins rentables, penalties exclus).")
+            low = (f"{p0(c['part_tirs_faible_rendement'])} des tirs pris de +8 m ou des ailes à 5-8 m (zones "
+                   "habituellement moins rentables, penalties exclus).")
+            if c.get('tirs_localises_adverses', 5) >= 5:
+                # P1-172 : référence = réussite des deux équipes réunies sur ce match (écarts en partie compensés).
+                out.append(f"Finition de {E(X['nom'])} : {'+' if d >= 0 else ''}{d:.1f} but(s) par rapport à la réussite des deux "
+                           "équipes réunies dans les mêmes zones sur ce match (référence interne : l'avance de l'une est en "
+                           f"partie le retard de l'autre) ; {low}")
+            else:
+                # P1-172 : moins de 5 tirs adverses localisés -> la référence serait la réussite de l'équipe elle-même.
+                out.append(f"Choix de tir de {E(X['nom'])} : {low}")
             # P1-171 : avant, « zones à faible rendement » affirmé comme un fait du match, parfois à côté de « zone la
             # plus rentable : 5-8 m aile » dans les mêmes points clés : c'est une référence générale, dite comme telle.
         if tr.get('possessions_adverses_apres_perte'):
@@ -643,8 +650,13 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         if not c['tirs_localises']:
             return ''
         exp = c['buts_attendus_match']
-        return (f'<p class="sub"><b>Choix de tir</b> : {c["buts"]} buts pour {exp:.1f} attendus au taux de réussite du match dans les mêmes zones '
-                f'({"+" if c["buts"] - exp >= 0 else ""}{c["buts"] - exp:.1f}) ; {p0(c["part_tirs_faible_rendement"])} des tirs pris de +8 m ou des ailes à 5-8 m (penalties exclus).</p>')
+        low = f'{p0(c["part_tirs_faible_rendement"])} des tirs pris de +8 m ou des ailes à 5-8 m (penalties exclus).'
+        if c.get('tirs_localises_adverses', 5) < 5:
+            # P1-172 : référence presque entièrement faite des tirs de l'équipe -> écart non significatif.
+            return (f'<p class="sub" id="choixTirNonCompare"><b>Choix de tir</b> : écart à la référence non mesuré '
+                    f'(moins de 5 tirs adverses localisés : la référence serait la réussite de l\'équipe elle-même) ; {low}</p>')
+        return (f'<p class="sub"><b>Choix de tir</b> : {c["buts"]} buts pour {exp:.1f} attendus à la réussite des deux équipes réunies dans les mêmes zones sur ce match '
+                f'({"+" if c["buts"] - exp >= 0 else ""}{c["buts"] - exp:.1f} ; référence interne, les écarts des deux équipes se compensent en partie) ; {low}</p>')
     LAB = dict(but='buts', arret='arrêtés', hors_cadre='hors cadre', contre='contrés', poteau='poteau')
     def issues(X):
         return ' · '.join(f'{v} {LAB.get(k, k)}' for k, v in X['issues'].most_common())
@@ -774,11 +786,17 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + cell(c.get('plus_moins'), lambda v: f'{v:+d}') + '</tr>')
     body = ''.join(row(t, j, c) for (t, j), c in pl)
     note = '' if S.get('temps_de_jeu_disponible') else '<p class="warn">Temps de jeu et +/- indisponibles : coder les lignes « entree » / « sortie » (titulaires = entree au début de P1).</p>'
+    # P2-126 : contres lus sur les tirs adverses (issue « contré ») mais aucune ligne « contre » avec joueuse :
+    # la colonne individuelle reste « – » ; on dit pourquoi au lieu d'un « non codé » qui contredit l'équipe.
+    blk = [S['noms'][T] for T in 'AB' if (S['equipes'][T].get('contres') or 0) > 0
+           and not player_stat_measured(S, T, ('contre',))]
+    blk_note = ('<p class="sub" id="contreuseNonCodee">Contres « – » pour ' + ' et '.join(E(n) for n in blk)
+                + " : contres comptés pour l'équipe (tirs adverses contrés) mais contreuse non codée.</p>") if blk else ''
     if S.get('temps_de_jeu_lacune'):
         note = ('<p class="warn" id="tempsDeJeuLacune">Temps de jeu et +/- non mesurés : '
                 + ', '.join(f'{period_label(p)}' for p in S['temps_de_jeu_lacune'])
                 + ' non codée(s) (entrées, sorties et buts inconnus pendant ce temps).</p>')
-    secs.append('<section id="joueuses"><h2>Statistiques individuelles</h2><p class="sub">Cliquer sur un en-tête pour trier. Le tableau défile horizontalement sur mobile. « – » : action non codée dans ce match (non mesuré, pas zéro).</p>' + note
+    secs.append('<section id="joueuses"><h2>Statistiques individuelles</h2><p class="sub">Cliquer sur un en-tête pour trier. Le tableau défile horizontalement sur mobile. « – » : action non codée dans ce match (non mesuré, pas zéro).</p>' + note + blk_note
                 + '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th><th>Min</th><th>Buts</th><th>Tirs</th><th>%</th><th>Passes déc.</th>'
                   '<th title="Exclusions et penalties provoqués (joueuse codée en joueur2 de la faute adverse)">Excl. prov.</th><th>Excl. com.</th><th title="Exclusions + penalties concédés ; 3 = exclue pour le reste du match">F. perso</th><th>Interc.</th><th>Pertes</th><th>Contres</th><th>Passes %</th><th>Passes</th>'
                   '<th>Reçues</th><th>Duels +</th><th>Fautes</th><th>+/-</th></tr></thead><tbody>'

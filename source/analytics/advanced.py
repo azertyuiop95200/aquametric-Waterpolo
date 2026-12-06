@@ -215,7 +215,10 @@ def shot_selection(events, team, pool):
     mine = [e for e in loc if e['equipe'] == team]
     expected = sum(ref[pool.shot_zone(e['x'], e['y'], 'gauche')] for e in mine)
     low = [e for e in mine if pool.shot_zone(e['x'], e['y'], 'gauche') in ('+8 m', '5-8 m aile')]
+    # P1-172 : la référence inclut les tirs de l'équipe elle-même ; sans tirs localisés adverses elle vaut
+    # exactement sa propre réussite (écart toujours 0) -> on expose le volume adverse pour ne pas conclure.
     return dict(tirs_localises=len(mine), buts=sum(e['issue'] == 'but' for e in mine),
+                tirs_localises_adverses=len(loc) - len(mine),
                 buts_attendus_match=expected if mine else None,
                 part_tirs_faible_rendement=_pct(len(low), len(mine)), reference_zones=ref)
 

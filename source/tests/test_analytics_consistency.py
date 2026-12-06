@@ -313,3 +313,27 @@ def test_period_length_probably_too_long_is_flagged_p2_125():
     assert not any('Aucun événement codé au-delà' in m for m in checks(rows))
     # Codage clairsemé (moins de 3 périodes de 5 événements) : rien.
     assert not any('Aucun événement codé au-delà' in m for m in checks(_rows('1,6:00,A,5,tir,arret,,,,,,\n')))
+
+
+def test_finishing_reference_is_internal_and_needs_opponent_shots_p1_172():
+    pts = [(6, 2), (6, 3), (6, 17), (6, 18), (3, 10), (9, 10)]
+    only_a = ''.join(f'1,{7 - i}:00,A,5,tir,{"but" if i % 2 else "arret"},,{x},{y},,,\n' for i, (x, y) in enumerate(pts))
+    html, errors = generate_report(HEAD + only_a)
+    assert not errors
+    # Sans tirs adverses localisés, la référence = la réussite de l'équipe elle-même : pas d'écart affiché.
+    assert 'Finition de' not in html and 'choixTirNonCompare' in html
+    both = only_a + ''.join(f'2,{7 - i}:00,B,7,tir,{"but" if i % 3 == 0 else "hors_cadre"},,{x},{y},,,\n'
+                            for i, (x, y) in enumerate(pts))
+    html, errors = generate_report(HEAD + both)
+    assert not errors
+    assert 'Finition de' in html and 'deux équipes réunies' in html and 'choixTirNonCompare' not in html
+
+
+def test_blocks_read_from_shots_explain_missing_blocker_p2_126():
+    html, errors = generate_report(HEAD + '1,7:00,B,7,tir,contre,,,,,,\n1,6:00,A,5,tir,but,,,,,,\n')
+    assert not errors
+    assert 'contreuseNonCodee' in html and 'contreuse non codée' in html
+    # Contre codé avec la contreuse : plus de note.
+    html, errors = generate_report(HEAD + '1,7:00,B,7,tir,contre,,,,,,\n1,7:00,A,3,contre,,,,,,,\n1,6:00,A,5,tir,but,,,,,,\n')
+    assert not errors
+    assert 'contreuseNonCodee' not in html
