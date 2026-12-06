@@ -1627,10 +1627,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « en supériorité / infériorité » sans exclusion (assertions de tests adaptées au texte accordé, négatives comprises : elles
   cherchent la phrase entière, jamais vides de sens). Troisième lot : actions en prolongation, buts sur penalty avec passeuse, sorties sans
   entrée, entrées en double, entrées ou sorties sans bonnet, actions hors de l'eau, instants vidéo qui reculent, « … et N
-  autres points ». Helper `consistency._pl`. Reste : ≈ 12 messages « (s) » de `consistency.py` (séance de tirs au but, possessions / lignes de faute, buts
-  en supériorité par période, jeu placé après exclusion, penalties, passeuse = tireuse, tirs hors possession / situation,
-  temps morts, tirs ou penalties localisés ; assertions de
-  `test_analytics_consistency.py` à adapter) et `box_score.py`. `tests/test_analytics_consistency_agreement_p3_22.py`.
+  autres points ». Helper `consistency._pl`. Quatrième lot : tous les messages restants (séance de tirs au but, possessions / lignes de faute, buts en
+  supériorité par période, jeu placé après exclusion, penalties, passeuse = tireuse, tirs hors possession / situation, temps
+  morts, tirs / penalties localisés) — plus aucun « (s) » dans `consistency.py` (test dédié). Reste hors item : `box_score.py`
+  (4) et `report.py` (6). `tests/test_analytics_consistency_agreement_p3_22.py`.
 - [x] **P3-13** (passage 68) Déroulé du score : « plus grand écart : +0 pour B » → « B jamais en tête »
   (`report.score_flow_html`). `tests/test_analytics_score_flow.py`.
 - [x] **P3-11** (passage 66) Messages d'erreur visibles encore en anglais : 400 des modes de capture / analyse par lien

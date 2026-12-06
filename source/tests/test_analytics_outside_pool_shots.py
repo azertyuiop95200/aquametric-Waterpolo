@@ -20,7 +20,7 @@ def test_outside_positions_are_not_located_but_shots_still_count():
     assert A['choix_tir']['tirs_localises'] == 1
     assert S['qualite']['tirs_localises'] == 1 and S['qualite']['tirs_hors_bassin'] == 2
     msg = [m for m in S['coherence'] if 'hors du bassin' in m]
-    assert msg and '2 tir(s)' in msg[0] and 'exclus des zones' in msg[0]
+    assert msg and '2 tirs localisés hors du bassin' in msg[0] and 'exclus des zones' in msg[0]
     # Les lignes d'origine ne sont pas modifiées (la position saisie reste dans le codage).
     assert rows[0]['x'] == 50.0
 

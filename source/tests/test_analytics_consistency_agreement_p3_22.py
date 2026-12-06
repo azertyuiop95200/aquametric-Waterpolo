@@ -15,3 +15,10 @@ def test_no_parenthesised_plural_left_in_converted_messages():
     for old in ('faute(s) codée(s) commise(s)', 'action(s) peut-être codée(s)', "action(s) d'une joueuse pendant",
                 'action(s) codée(s) après sa 3e'):
         assert old not in src, old
+
+
+def test_no_parenthesised_plural_left_in_any_consistency_message():
+    import inspect
+    from analytics import consistency
+    lines = [l for l in inspect.getsource(consistency).splitlines() if '(s)' in l]
+    assert all('"""' in l for l in lines), lines  # seule la docstring de _pl cite l'ancienne forme

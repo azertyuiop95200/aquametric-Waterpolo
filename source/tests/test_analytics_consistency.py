@@ -78,7 +78,7 @@ def test_goalkeeper_column_gives_saves_per_goalkeeper():
 def test_penalty_shot_without_coded_penalty_foul_is_flagged():
     rows = _rows('1,7:00,B,4,penalty_concede,,,,,,,\n1,6:58,A,3,tir,but,penalty,,,,,\n2,5:00,A,3,tir,arret,penalty,,,,,\n')
     msgs = checks(rows, names={'A': 'Nice', 'B': 'Lille'})
-    assert any('Nice : 2 tir(s) de penalty pour 1 faute(s)' in m for m in msgs)
+    assert any('Nice : 2 tirs de penalty pour 1 faute de penalty adverse codée' in m for m in msgs)
     ok = _rows('1,7:00,B,4,penalty_concede,,,,,,,\n1,6:58,A,3,tir,but,penalty,,,,,\n')
     assert checks(ok) == []
 
@@ -178,7 +178,7 @@ def test_shot_after_opponent_possession_is_flagged():
     rows = _rows('1,8:00,B,,possession,perte,,,,,,\n1,7:50,A,3,interception,,,,,,,\n1,7:45,A,4,tir,but,,,,,,\n'
                  '2,8:00,A,,possession,but,,,,,,\n2,7:50,A,4,tir,but,,,,,,\n')
     msgs = checks(rows, names={'A': 'Nice', 'B': 'Lille'})
-    assert any(m.startswith('Nice : 1 tir(s) codé(s) alors que la dernière possession codée est celle de l\'adversaire')
+    assert any(m.startswith('Nice : 1 tir codé alors que la dernière possession codée est celle de l\'adversaire')
                for m in msgs), msgs
 
 
@@ -200,19 +200,19 @@ def test_timeout_by_team_without_ball_is_flagged():
     body = ('1,7:00,A,5,possession,,,,,,,\n1,6:30,B,,temps_mort,,,,,,,\n1,6:00,B,7,possession,perte,,,,,,\n'
             '1,5:50,B,,temps_mort,,,,,,,\n')
     msgs = checks(_rows(body), names={'A': 'Nice', 'B': 'Lille'})
-    assert any('1 temps mort(s)' in m and 'P1 06:30' in m and 'Lille' in m for m in msgs)
+    assert any('1 temps mort codé pour' in m and 'P1 06:30' in m and 'Lille' in m for m in msgs)
     # Après un but, l'une ou l'autre équipe peut demander un temps mort.
     after_goal = '1,7:00,A,5,possession,but,,,,,,\n1,6:50,A,5,tir,but,,,,,,\n1,6:40,B,,temps_mort,,,,,,,\n'
-    assert not any('temps mort(s) codé(s)' in m for m in checks(_rows(after_goal)))
+    assert not any('pour l\'équipe qui n\'a pas le ballon' in m for m in checks(_rows(after_goal)))
     # Sans possession codée : rien (on ne sait pas qui a le ballon).
-    assert not any('temps mort(s) codé(s)' in m for m in checks(_rows('1,6:30,B,,temps_mort,,,,,,,\n')))
+    assert not any('pour l\'équipe qui n\'a pas le ballon' in m for m in checks(_rows('1,6:30,B,,temps_mort,,,,,,,\n')))
 
 
 def test_penalty_located_far_from_five_metre_mark_is_flagged():
     # P1-40 : un penalty se tire à 5 m, face au but (y = 10).
     msgs = checks(_rows('1,7:00,A,5,tir,but,penalty,9,4,,,\n1,6:00,B,7,tir,but,penalty,5,10,,,\n'))
-    assert any('1 penalty(s) localisé(s)' in m and 'x=9 m' in m for m in msgs)
-    assert not any('penalty(s) localisé(s)' in m for m in checks(_rows('1,6:00,B,7,tir,but,penalty,5.5,10,,,\n')))
+    assert any('1 penalty localisé loin' in m and 'x=9 m' in m for m in msgs)
+    assert not any('loin du point des 5 m' in m for m in checks(_rows('1,6:00,B,7,tir,but,penalty,5.5,10,,,\n')))
 
 
 def test_shorthanded_shot_without_own_exclusion_is_flagged():
@@ -240,9 +240,9 @@ def test_possession_ending_in_exclusion_without_exclusion_line_is_flagged():
     # P1-47 : possession « exclusion_obtenue » sans ligne « exclusion » adverse -> sous-comptage signalé.
     names = {'A': 'Nice', 'B': 'Lille'}
     msgs = checks(_rows('1,7:30,A,,possession,exclusion_obtenue,,,,,,\n1,7:00,A,,possession,penalty_obtenu,,,,,,\n'), names=names)
-    assert any("Nice : 1 possession(s) terminée(s) par « exclusion_obtenue » mais 0 ligne(s) « exclusion »" in m
+    assert any("Nice : 1 possession terminée par « exclusion_obtenue » mais 0 ligne « exclusion »" in m
                and 'Lille' in m for m in msgs)
-    assert any("« penalty_obtenu » mais 0 ligne(s) « penalty_concede »" in m for m in msgs)
+    assert any("« penalty_obtenu » mais 0 ligne « penalty_concede »" in m for m in msgs)
     ok = checks(_rows('1,7:30,A,,possession,exclusion_obtenue,,,,,,\n1,7:25,B,4,exclusion,,,,,,,\n'
                       '1,7:00,B,6,exclusion,,,,,,,\n'), names=names)
     assert not any('exclusion_obtenue' in m for m in ok)
@@ -267,7 +267,7 @@ def test_shot_situation_contradicting_its_possession_is_flagged():
                  '1,6:40,B,,possession,,contre_attaque,,,,,\n1,6:35,B,7,tir,arret,,,,,,\n'
                  '1,6:30,A,,possession,,superiorite,,,,,\n1,6:25,A,9,tir,but,penalty,,,,,\n')
     msgs = [m for m in checks(rows, names={'A': 'Nice', 'B': 'Lille'}) if 'autre situation' in m]
-    assert len(msgs) == 1 and msgs[0].startswith('Nice : 1 tir(s)') and '« jeu_place »' in msgs[0]
+    assert len(msgs) == 1 and msgs[0].startswith('Nice : 1 tir codé dans une autre situation') and '« jeu_place »' in msgs[0]
 
 
 def test_even_strength_shot_during_opponent_exclusion_is_flagged():
@@ -344,7 +344,7 @@ def test_penalty_check_does_not_claim_team_penalties_are_undercounted_p1_177():
     doit plus dire « penalties obtenus sous-comptés » (le rapport affiche bien 1 à côté du penalty tiré)."""
     from analytics.cli import generate_report
     rows = _rows('1,6:58,A,3,tir,but,penalty,,,,,\n')
-    msg = [m for m in checks(rows, names={'A': 'Nice', 'B': 'Lille'}) if 'tir(s) de penalty pour' in m]
+    msg = [m for m in checks(rows, names={'A': 'Nice', 'B': 'Lille'}) if 'de penalty pour' in m and 'adverse' in m]
     assert msg and 'obtenus » et fautes personnelles adverses sous-comptés' not in msg[0]
     assert "comptés d'après les tirs" in msg[0] and 'fautes personnelles adverses sous-comptées' in msg[0]
     html, _ = generate_report(HEAD + '1,6:58,A,3,tir,but,penalty,,,,,\n', team_names=('Nice', 'Lille'))
@@ -367,7 +367,7 @@ def test_opponent_possession_starting_at_shot_instant_is_not_an_orphan_shot_p1_1
 def test_timeout_same_instant_as_own_possession_not_flagged_p1_178():
     rows = _rows('1,7:37,A,,possession,perte,jeu_place,,,,,\n1,7:10,B,,possession,tir_rate,jeu_place,,,,,\n'
                  '1,7:10,A,,possession,perte,jeu_place,,,,,\n1,7:10,B,,temps_mort,,,,,,,\n')
-    assert not [m for m in checks(rows) if 'temps mort(s) codé(s) pour' in m]
+    assert not [m for m in checks(rows) if 'pour l\'équipe qui n\'a pas le ballon' in m]
 
 
 def test_exclusion_during_powerplay_possession_justifies_it_p1_179():

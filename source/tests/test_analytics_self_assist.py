@@ -35,7 +35,7 @@ def test_self_pass_keeps_the_pass_without_receiver():
 
 def test_consistency_still_flags_the_self_assist():
     msgs = [m for m in checks(_rows(), names={'A': 'Granville', 'B': 'Nice'}) if 'même joueuse' in m]
-    assert len(msgs) == 1 and '2 tir(s)/passe(s)' in msgs[0] and 'non comptée' in msgs[0]
+    assert len(msgs) == 1 and '2 tirs ou passes où la passeuse' in msgs[0] and 'non comptée' in msgs[0]
 
 
 def test_report_goal_list_has_no_self_assist():

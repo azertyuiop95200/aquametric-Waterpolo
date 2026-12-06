@@ -26,7 +26,7 @@ def test_goals_in_superiority_imply_at_least_as_many_occasions():
 def test_missing_exclusion_is_flagged_in_coherence_checks():
     events, _ = load_events(CSV)
     S = compute(events)
-    assert any("2 but(s) en supériorité pour 1 supériorité(s) codée(s)" in i for i in S['coherence'])
+    assert any("2 buts en supériorité pour 1 supériorité codée" in i for i in S['coherence'])
     assert not any(i.startswith("Équipe A : ") and "supériorité codée" in i for i in S['coherence'])
 
 
@@ -133,7 +133,7 @@ def test_missing_exclusion_flagged_per_period():
     assert not errors
     S = compute(events)
     assert S['equipes']['A']['sup_occasions'] == 3
-    assert any("1 but(s) en supériorité" in i for i in S['coherence'])
+    assert any("1 but en supériorité" in i for i in S['coherence'])
 
 
 def test_missing_exclusion_message_names_the_period_not_match_totals():
@@ -145,4 +145,4 @@ def test_missing_exclusion_message_names_the_period_not_match_totals():
     assert not errors
     msgs = [i for i in compute(events)['coherence'] if 'en supériorité pour' in i]
     assert len(msgs) == 1
-    assert 'P2 : 2 but(s) en supériorité pour 1 supériorité(s) codée(s)' in msgs[0] and 'P1 :' not in msgs[0]
+    assert 'P2 : 2 buts en supériorité pour 1 supériorité codée' in msgs[0] and 'P1 :' not in msgs[0]
