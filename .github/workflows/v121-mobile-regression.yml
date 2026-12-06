@@ -96,8 +96,15 @@ jobs:
             await toggle.click(); await page.waitForTimeout(250);
             assert(await page.locator('#sidebar').evaluate(el=>el.classList.contains('open')),'sidebar did not open');
             const nav=page.locator('#sidebar .side-nav');
+            // Navigation courte (4 entrées) : on déplie « Plus d'outils » pour obtenir une liste plus haute que l'écran.
+            const more=page.locator('#navMore');
+            if(await more.count()){ if(!(await more.evaluate(el=>el.open))){ await page.locator('#navMore > summary').click(); await page.waitForTimeout(150);} }
             const dims=await nav.evaluate(el=>({scrollHeight:el.scrollHeight,clientHeight:el.clientHeight,overflow:getComputedStyle(el).overflowY,touch:getComputedStyle(el).touchAction}));
             assert(dims.scrollHeight>dims.clientHeight,'sidebar navigation is not vertically scrollable');
+            await nav.evaluate(el=>{el.scrollTop=el.scrollHeight;}); await page.waitForTimeout(120);
+            const lastLink=page.locator('#sidebar .side-nav a').last();
+            const lb=await lastLink.boundingBox(); assert(lb && lb.y+lb.height<=844+1,'last sidebar link is not reachable by scrolling');
+            if(await more.count()){ await page.locator('#navMore > summary').click(); await page.waitForTimeout(120); }
             assert(['auto','scroll'].includes(dims.overflow),'sidebar overflow-y is not scrollable');
             assert(dims.touch!=='none','sidebar touch scrolling is disabled');
             assert(await page.locator('[data-lang-choice]').count()===5,'five-language dock is missing');
