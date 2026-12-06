@@ -5,5 +5,5 @@
 {% for label in ['Buts','Tirs','Arrêts','Passes décisives','Interceptions','Exclusions'] %}<th>{{label}}</th>{% endfor %}<th>Couverture</th></tr></thead><tbody>
 {% for r in rows %}<tr><td>{% if not r.ambiguous_name %}<a href="/intelligence/player?name={{r.name|urlencode}}">{{r.name}}</a>{% else %}{{r.name}}{% endif %}</td><td>{{r.team or 'Non précisée'}}</td><td>{{r.matches}}</td>
 {% for key in ['goals','shots','saves','assists','steals','exclusions'] %}<td>{{r[key] if r[key] is not none else '—'}} <small>({{r.metric_coverage[key]}})</small></td>{% endfor %}
-<td>{{r.coverage}}{% if r.conflicts %} · {{r.conflicts}} valeur(s) contradictoire(s) exclue(s){% endif %}</td></tr>{% endfor %}</tbody></table></section>
+<td>{{r.coverage}}{% if r.conflicts %} · {{ r.conflicts }} {{ 'valeur contradictoire exclue' if (r.conflicts or 0) < 2 else 'valeurs contradictoires exclues' }}{% endif %}</td></tr>{% endfor %}</tbody></table></section>
 {% endblock %}

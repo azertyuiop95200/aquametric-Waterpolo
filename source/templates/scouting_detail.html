@@ -98,7 +98,7 @@
 
         {% if p.shot.observations %}
         <div class="shot-evidence">
-          <b>Intelligence tirs :</b> {{ p.shot.observations }} observation(s), {{ p.shot.located }} localisée(s)
+          <b>Intelligence tirs :</b> {{ p.shot.observations }} {{ 'observation' if (p.shot.observations or 0) < 2 else 'observations' }}, {{ p.shot.located }} {{ 'localisée' if (p.shot.located or 0) < 2 else 'localisées' }}
           {% if p.shot.side_preference %} · tendance {{ p.shot.side_preference }} {{ p.shot.side_share }}%{% endif %}
           {% if p.shot.efficiency is not none %} · {{ p.shot.efficiency }}% de buts sur {{ p.shot.known_outcomes }} issues connues{% endif %}
           {% if p.shot.top_contexts %} · contextes {{ p.shot.top_contexts|join(', ') }}{% endif %}

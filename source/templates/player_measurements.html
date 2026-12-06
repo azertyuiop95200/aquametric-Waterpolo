@@ -7,7 +7,7 @@
 </section>{% endif %}
 {% if player_statistics is defined %}
 <section class="panel" id="completePlayerStatistics"><h2>Statistiques personnelles détaillées</h2>
-<p>{{ player_statistics.match_count }} match(s) avec des actions confirmées attribuées. Totaux sur l’échantillon enregistré, sans extrapolation aux minutes ou actions non observées.</p>
+<p>{{ player_statistics.match_count }} {{ 'match' if (player_statistics.match_count or 0) < 2 else 'matchs' }} avec des actions confirmées attribuées. Totaux sur l’échantillon enregistré, sans extrapolation aux minutes ou actions non observées.</p>
 {{ render(player_statistics.aggregate, measurement_labels) }}
 <h3>Détail par match</h3>
 {% for row in player_statistics.matches %}<details><summary>Match {{ row.match_id }}</summary>

@@ -55,7 +55,7 @@
 
 <section class="panel" id="fusion">
   <div class="section-head"><div><span class="eyebrow">ACTIONS · UNE LIGNE PAR ACTION RÉELLE</span><h2>Événements</h2>
-    <p class="muted">{{ fusion.counts.tracking }} vues par le tracking · {{ fusion.counts.gemini }} vues par Gemini · <b>{{ fusion.counts.fusionnees }} vues par les deux, comptées une seule fois</b>{% if fusion.counts.conflits %} · {{ fusion.counts.conflits }} contradiction(s) d'équipe non comptée(s){% endif %}.</p></div></div>
+    <p class="muted">{{ fusion.counts.tracking }} vues par le tracking · {{ fusion.counts.gemini }} vues par Gemini · <b>{{ fusion.counts.fusionnees }} vues par les deux, comptées une seule fois</b>{% if fusion.counts.conflits %} · {{ fusion.counts.conflits }} {{ "contradiction d'équipe non comptée" if (fusion.counts.conflits or 0) < 2 else "contradictions d'équipe non comptées" }}{% endif %}.</p></div></div>
   {% if not demo and job.mode == 'both' %}
   <div class="t3d-align">
     {% if fusion.alignment.offset is not none %}

@@ -279,7 +279,7 @@
       track.addEventListener('ended',()=>{if(recorder&&recorder.state==='recording')requestStop()});
       recorder.start(5000);startedAt=Date.now();startBtn.disabled=true;stopBtn.disabled=false;stopLiveBtn.disabled=false;sourceStartInput.disabled=true;[mode1,mode2,modeTurbo].forEach(b=>b.disabled=true);
       setPermission('Accès accordé : le flux visuel choisi est transmis par fragments. Caméra et microphone restent désactivés.',true);
-      setStatus(`Capture active · ${parallelSegments} segment(s) · x${playbackRate}. Pré-analyse Vision/OCR démarrée.`);
+      setStatus(`Capture active · ${parallelSegments} ${parallelSegments>1?'segments':'segment'} · x${playbackRate}. Pré-analyse Vision/OCR démarrée.`);
       tick=setInterval(tickUi,500);statusTick=setInterval(pollStatus,1500);frameTick=setInterval(sendProgressFrame,3000);listenTick=setInterval(()=>players.slice(0,parallelSegments).forEach(ytListen),700);
       setTimeout(primePlayers,350);setTimeout(primePlayers,1400);setTimeout(sendProgressFrame,2000);
     }catch(err){const m=captureErrorMessage(err);leaveStudio();setStatus(`Impossible de démarrer : ${m}`);setPermission(m,false);stopTracks();startBtn.disabled=false;stopBtn.disabled=true;stopLiveBtn.disabled=true;sourceStartInput.disabled=false;[mode1,mode2,modeTurbo].forEach(b=>b.disabled=false)}

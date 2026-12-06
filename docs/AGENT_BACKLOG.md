@@ -1621,6 +1621,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `test_timeout_near_end_of_period_without_shot_flagged_p2_128`.
 ### P3 — nettoyage / optimisation
 
+- [x] **P3-27** (passage 82) Accords / français des autres pages : intelligence de match (« goal(s) · shot(s) · pass tags »
+  → « 2 buts · 1 tir · 3 passes taguées »), formulaire nouvelle analyse (« un fichier vidéo ou plusieurs »), données et
+  mesures joueuse (« matchs »), scouting (JS + détail), fusion Tracking 3D / Gemini (contradictions), statut de capture
+  (segments), observation tactique « attaquantes extérieures » (seuil ≥ 1,5 donc toujours pluriel). Journaux techniques
+  (`calib_check`, `pipeline`) laissés tels quels.
 - [x] **P3-26** (passage 82) Accords des gabarits du rapport : événements non confirmés exclus (toutes les mesures),
   joueuses de la feuille de totaux (rapport portable), extraits disponibles / observations OCR / séquences indexées
   (rapport principal), détections retenues / observations écartées (actions vidéo), messages JS de la page de codage

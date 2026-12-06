@@ -630,7 +630,7 @@ def _observations(out):
                            f"seront ouverts ; travailler les tirs à 6-7 m et les permutations rapides côté opposé.")
             ind = r.get("indicateurs_defense", {})
             if ind.get("perimetre_libre", 0) >= 1.5:
-                obs.append(f"{tm} laisse en moyenne {ind['perimetre_libre']:.1f} attaquante(s) extérieure(s) à plus de 3 m.")
+                obs.append(f"{tm} laisse en moyenne {ind['perimetre_libre']:.1f} attaquantes extérieures à plus de 3 m.")
         if r["formations_offensives"]:
             f = r["formations_offensives"][0]
             obs.append(f"{tm} attaque majoritairement en {f['formation']} ({f['situation']}, {f['part_pct']:.0f} %).")
