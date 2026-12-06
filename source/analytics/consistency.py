@@ -331,7 +331,8 @@ def checks(events, pool=None, names=None, shootout=None):
         pen_fouls = sum(1 for e in events if e['type'] == 'penalty_concede' and e['equipe'] == opp)
         if pen_shots > pen_fouls:
             issues.append(f"{names[team]} : {pen_shots} tir(s) de penalty pour {pen_fouls} faute(s) de penalty adverse(s) codée(s) — "
-                          f"« penalties obtenus » et fautes personnelles adverses sous-comptés ; faute(s) probablement non codée(s).")
+                          "« penalties obtenus » / « concédés » comptés d'après les tirs (P1-72), mais fautes personnelles adverses "
+                          "sous-comptées (fautive inconnue) ; faute(s) probablement non codée(s).")
     # 4d. Temps morts au-delà du nombre réglementaire (2 par équipe en temps réglementaire).
     for team in ('A', 'B'):
         regular = sum(1 for e in events if e['type'] == 'temps_mort' and e['equipe'] == team

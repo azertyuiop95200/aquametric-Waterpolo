@@ -337,3 +337,16 @@ def test_blocks_read_from_shots_explain_missing_blocker_p2_126():
     html, errors = generate_report(HEAD + '1,7:00,B,7,tir,contre,,,,,,\n1,7:00,A,3,contre,,,,,,,\n1,6:00,A,5,tir,but,,,,,,\n')
     assert not errors
     assert 'contreuseNonCodee' not in html
+
+
+def test_penalty_check_does_not_claim_team_penalties_are_undercounted_p1_177():
+    """P1-177 : depuis P1-72 les penalties obtenus / concédés d'équipe prennent le max (fautes, tirs) : le contrôle ne
+    doit plus dire « penalties obtenus sous-comptés » (le rapport affiche bien 1 à côté du penalty tiré)."""
+    from analytics.cli import generate_report
+    rows = _rows('1,6:58,A,3,tir,but,penalty,,,,,\n')
+    msg = [m for m in checks(rows, names={'A': 'Nice', 'B': 'Lille'}) if 'tir(s) de penalty pour' in m]
+    assert msg and 'obtenus » et fautes personnelles adverses sous-comptés' not in msg[0]
+    assert "comptés d'après les tirs" in msg[0] and 'fautes personnelles adverses sous-comptées' in msg[0]
+    html, _ = generate_report(HEAD + '1,6:58,A,3,tir,but,penalty,,,,,\n', team_names=('Nice', 'Lille'))
+    import html as _h
+    assert "comptés d'après les tirs" in _h.unescape(html)

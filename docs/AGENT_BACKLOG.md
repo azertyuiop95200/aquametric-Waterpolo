@@ -1040,6 +1040,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   possessions codées dépassent les possessions pouvant finir par un but (issue autre que perte, tir raté, fin_30s, fin_periode), le ratio
   n'est plus affiché (« – ») et l'écart est expliqué sous le comparatif (`p.bppIncoherent`,
   `buts_par_possession_incoherent`). `tests/test_analytics_goals_per_possession_coherence.py`.
+- [x] **P1-177** (passage 73) Contrôle 4c « tir(s) de penalty pour 0 faute(s) de penalty » disait « penalties obtenus
+  sous-comptés » alors que, depuis P1-72, le comparatif et la défense affichent le max (fautes, tirs) : message corrigé
+  (seules les fautes personnelles adverses sont sous-comptées). `test_penalty_check_does_not_claim_team_penalties_are_undercounted_p1_177`.
 ### P2 — exhaustivité
 
 - [x] **P2-68** (passage 41) Feuille de totaux avec une colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots »,
