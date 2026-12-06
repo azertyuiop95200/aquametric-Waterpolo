@@ -1623,9 +1623,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 - [x] **P3-23** (passage 81) Accords restants de `report.py` / `box_score.py` : « P2 non codée » / « P2, P3 non codées »
   (déroulé du score, temps de jeu), « Score partiel : période 3 » / « périodes 3, 4 », « Périodes 2, 3, 4 sans événement
-  codé » (feuille de totaux), « 1 et 2 buts sans tir », finition « +1.5 but » / « +2.3 buts ». Reste : templates
-  `analysis_result_clean_v2.html` / `analysis_report_portable.html` (« période(s) … non codée(s) ») et messages de
-  `match_stats_routes` / `coding_summary` (tests applicatifs, CI seulement).
+  codé » (feuille de totaux), « 1 et 2 buts sans tir », finition « +1.5 but » / « +2.3 buts ». Aussi les templates
+  du rapport principal / portable (« partiel : période 3 non codée » / « périodes 3, 4 non codées ») et l'écart tableau /
+  codage de `app_bridge` (tests applicatifs adaptés, vérifiés en CI). Reste : `match_stats_routes` (périodes suivantes
+  approximées), `performance_routes` (périodes inférées), « joueuse(s) » du rapport portable.
 - [x] **P3-22** (passage 81) Accords dans `consistency.py` (premier lot) : fautes « obtenues » codées commises, actions codées
   deux fois (deux formes), actions après la 3e faute, actions pendant l'exclusion — « 1 action peut-être codée », « 2 actions
   … comptées ». Deuxième lot : tirs « but » / possessions terminées par un but, tirs et possessions
@@ -2943,7 +2944,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
 
-### 2026-12-06 ~20:40–21:20 UTC (passage 81)
+### 2026-12-06 ~20:40–21:15 UTC (passage 81)
 - Audit : P0/P1 restants toujours bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111 toujours ouverte, fusion
   humaine). Angle : lacunes du passage 80 (drapeaux JSON imbriqués, messages « (s) »).
 - Faits : P2-146 (drapeaux de situation imbriqués « context: {powerPlay: true} » lus, mêmes refus en cas de contradiction),
@@ -2951,8 +2952,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   phrase accordée, négatives comprises), P3-23 (accords restants de `report.py` / `box_score.py`).
 - Tests : 570 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p2-146` (dea5ca5, f01a492, puis têtes
   suivantes) avant chaque avance rapide de main.
-- Lacunes : « période(s) … non codée(s) » encore dans les templates du rapport principal / portable et quelques messages
-  de routes (`match_stats_routes`, `coding_summary`) — tests applicatifs, à vérifier en CI ; listes d'étiquettes libres
+- Lacunes : quelques « (s) » de routes (`match_stats_routes`, `performance_routes`, rapport portable) ; listes d'étiquettes libres
   (« tags: [Shot, Goal, 6v5] ») toujours rejetées ; P3-1 ouvert.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.

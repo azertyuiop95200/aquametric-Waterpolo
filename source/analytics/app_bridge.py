@@ -1562,7 +1562,7 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
         # mais la cause probable est le codage incomplet, pas une erreur d'attribution.
         periods = ', '.join(map(str, missing_periods))
         return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at}, au-dessus du score codé "
-                                            f"({a}–{b}) ; période(s) {periods} sans événement codé : le codage incomplet "
+                                            f"({a}–{b}) ; {'période' if len(missing_periods) < 2 else 'périodes'} {periods} sans événement codé : le codage incomplet "
                                             f"peut l'expliquer.")
     return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at}, incompatible avec le "
                                         f"{lab} ({a}–{b}) : des buts manquent ou sont attribués à la mauvaise équipe {where}.")
