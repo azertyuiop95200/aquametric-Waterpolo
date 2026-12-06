@@ -624,7 +624,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     if not ca_known:
         rows = [('Contre-attaques (non codé)', None, None, f) if l == 'Contre-attaques' else (l, a, b, f) for l, a, b, f in rows]
     if S.get('types_codes') is not None:
-        needs = {'Possessions': {'possession'}, 'Exclusions obtenues': {'exclusion'}, 'Contre-attaques': {'possession'},
+        needs = {'Tirs': {'tir'}, 'Possessions': {'possession'}, 'Exclusions obtenues': {'exclusion'}, 'Contre-attaques': {'possession'},
                  'Interceptions': {'interception'}, 'Pertes de balle': {'perte', 'possession'}, 'Contres': {'contre'},
                  'Arrêts gardienne': {'tir'}, 'Sprints gagnés': {'sprint'}}
         if S.get('contres_mesures'):
@@ -937,6 +937,14 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         banner_html = (f'<p class="sub" id="tirsAuBut" style="margin:8px 0 0">Tirs au but : {so["A"]["buts"]}/{so["A"]["tirs"]} – '
                        f'{so["B"]["buts"]}/{so["B"]["tirs"]}{verdict}. Non comptés dans le score ni dans les statistiques du match.</p>'
                        + _shootout_detail(so, S['noms'])) + banner_html
+    # P1-180 : possessions « but » sans tir « but » correspondant (codage des seules possessions, ou tir oublié) : le
+    # score affiché (tirs « but ») les ignore -> écart annoncé sous le score, jamais ajouté en silence (buteuse inconnue).
+    extra = {T: X.get('buts_possessions_sans_tir') or 0 for T, X in (('A', A), ('B', B))}
+    if any(extra.values()):
+        banner_html = (f'<p class="sub warn" id="butsPossessions" style="margin:8px 0 0">Score d\'après les tirs « but » codés. '
+                       f'Les possessions codées terminées par un but en comptent davantage : '
+                       f'{A["buts"] + extra["A"]} – {B["buts"] + extra["B"]} ({extra["A"]} et {extra["B"]} but(s) sans '
+                       f'tir « but » codé : buteuse, instant et zone inconnus ; coder les tirs pour les compter).</p>') + banner_html
     missing = (S.get('qualite') or {}).get('periodes_non_codees')
     if missing:
         banner_html = (f'<p class="sub warn" id="scorePartiel" style="margin:8px 0 0">Score partiel : période(s) '

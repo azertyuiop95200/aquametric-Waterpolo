@@ -1054,6 +1054,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   exclusion survenue PENDANT la possession était signalée à tort. Fenêtre étendue jusqu'à la possession suivante de la
   période (sinon 35 s) via `consistency._excl_covers` ; message « … ni pendant la possession ».
   `test_exclusion_during_powerplay_possession_justifies_it_p1_179`.
+- [x] **P1-180** (passage 73) Codage des seules possessions (issues « but », « tir_rate », sans lignes de tir) : en-tête
+  « 0 – 0 » sans explication, « Tirs 0 », « 0.00 but / possession » et « 0.00 tir / possession » à côté de possessions
+  « but ». Désormais : bandeau sous le score (`#butsPossessions`, score des possessions et buts sans tir « but »,
+  jamais ajoutés en silence au score : buteuse inconnue), « Tirs (non codé) », buts / tirs par possession comptés au
+  minimum sûr période par période (`per_period_max` tirs vs issues de possession). Score, liste des buts et
+  contre-attaques converties restent ceux des tirs codés (P1-154). `tests/test_analytics_possession_goals_p1_180.py`.
 ### P2 — exhaustivité
 
 - [x] **P2-68** (passage 41) Feuille de totaux avec une colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots »,

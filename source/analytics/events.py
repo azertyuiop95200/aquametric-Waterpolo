@@ -460,17 +460,26 @@ def compute(events, pool=None, team_names=None):
         losses_scope = advanced.per_period_max(
             [e for e in events if e['type'] == 'perte' and e['equipe'] == T and e['periode'] in poss_periods],
             [e for e in poss if e['issue'] == 'perte'])
+        # P1-180 : buts / tirs comptés aussi depuis les issues de possession (« but », « tir_rate ») dans le périmètre
+        # des possessions codées, période par période (minimum sûr, jamais la somme). Avant, un codage des seules
+        # possessions affichait « 0.00 but / possession » et « 0.00 tir / possession » à côté de possessions « but ».
+        poss_goals = [e for e in poss if e['issue'] == 'but']
+        goals_scope_n = advanced.per_period_max(tg_scope, poss_goals)
+        shots_scope_n = advanced.per_period_max(ts_scope, [e for e in poss if e['issue'] in ('but', 'tir_rate')])
+        # Buts des possessions sans tir « but » correspondant : le score (tirs « but ») les ignore -> signalés en tête.
+        goals_from_poss_only = advanced.per_period_max(tg, poss_goals) - len(tg)
         S['equipes'][T] = dict(
             nom=names[T], buts=len(tg), tirs=len(ts), pct_tir=pct(len(tg), len(ts)),
+            buts_possessions_sans_tir=goals_from_poss_only,
             cadres=len(on_target), pct_cadre=pct(len(on_target), len(ts)),
             buts_periode={p: sum(e['periode'] == p for e in tg) for p in periods},
             issues=Counter(e['issue'] for e in ts), par_situation=by_sit, par_zone=by_zone,
             distance_tir_moy=_mean([pool.distance_to_goal(e['x'], e['y'], 'gauche') for e in ts
                                     if e['x'] is not None and e['situation'] != 'penalty']),
             possessions=len(poss),
-            buts_par_possession=len(tg_scope) / len(poss) if poss and len(tg_scope) <= poss_can_score else None,
-            buts_par_possession_incoherent=(len(tg_scope), poss_can_score) if poss and len(tg_scope) > poss_can_score else None,
-            tirs_par_possession=len(ts_scope) / len(poss) if poss else None,
+            buts_par_possession=goals_scope_n / len(poss) if poss and goals_scope_n <= poss_can_score else None,
+            buts_par_possession_incoherent=(goals_scope_n, poss_can_score) if poss and goals_scope_n > poss_can_score else None,
+            tirs_par_possession=shots_scope_n / len(poss) if poss else None,
             duree_possession_moy=sum(durs) / len(durs) if durs else None,
             issues_possession=Counter(e['issue'] for e in poss),
             pertes=losses, pertes_lignes=cnt['perte'], pertes_possessions=poss_losses,
