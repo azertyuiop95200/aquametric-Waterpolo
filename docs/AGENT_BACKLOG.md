@@ -1103,6 +1103,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   JSON / API, étaient rejetées (« chrono illisible », « video_s illisible » : le « S » final était pris pour l'unité).
   `app_bridge._iso_seconds` : chrono restant, temps écoulé et instant vidéo les lisent ; un chrono ≥ 1 h reste refusé.
   Vaut aussi pour CSV / XML. `test_iso_8601_durations_are_read_p2_144`.
+- [x] **P2-152** (passage 84) Liste des matchs (`/matches`, entrée « Matchs » du menu principal, `templates/matches.html`) en
+  anglais avec la source brute (« upload », « none ») : traduite, source lisible (Fichier importé / YouTube / Lien en ligne /
+  Aucune), liste vide = lien vers une première analyse et rappel des 3 entrées. `tests/test_extended.py` : en-tête français.
 - [x] **P2-151** (passage 84) Page du match (`/matches/{id}`, `templates/match_detail.html`) encore presque entièrement en
   anglais (« Video & analysis pipeline », « Add verified event », « PLAYER RATINGS », « goal(s) · shot(s) », « STUDY MEDIA »…)
   alors que tout le parcours est en français : textes visibles traduits, accords (« 1 but · 3 tirs », « 2 actions

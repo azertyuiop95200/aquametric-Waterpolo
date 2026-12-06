@@ -227,7 +227,7 @@ def test_player_profile_and_match_history_pages():
     r = client.get(f"/players/{player_id}")
     assert r.status_code == 200 and "PLAYER PROFILE" in r.text
     r = client.get("/matches")
-    assert r.status_code == 200 and "ANALYSIS HISTORY" in r.text
+    assert r.status_code == 200 and "HISTORIQUE DES ANALYSES" in r.text
 
 
 def test_study_media_screenshot_clip_and_download_permissions(tmp_path):
