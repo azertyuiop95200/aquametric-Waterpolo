@@ -251,6 +251,17 @@ def checks(events, pool=None, names=None, shootout=None):
         if lonely:
             issues.append(f"{names[team]} : {len(lonely)} tir(s) « en supériorité » sans exclusion adverse codée dans les "
                           f"{EXCLUSION_S} s précédentes (1er : {_clock(lonely[0])}) — situation ou exclusion à vérifier.")
+        # P1-169. Même contrôle pour les possessions saisies 6c5 : avant, seule la ligne de tir était vérifiée, et une
+        # possession « supériorité » sans exclusion adverse gonflait les occasions de supériorité sans alerte.
+        # L'exclusion est souvent codée à la fin de la possession précédente, au même instant ou juste avant.
+        lonely_p = [e for e in events if e['type'] == 'possession' and e['equipe'] == team
+                    and e['situation'] == 'superiorite'
+                    and not any(x['periode'] == e['periode'] and -2 <= e['t'] - x['t'] <= EXCLUSION_S + 2
+                                for x in excl)]
+        if lonely_p:
+            issues.append(f"{names[team]} : {len(lonely_p)} possession(s) « en supériorité » sans exclusion adverse "
+                          f"codée dans les {EXCLUSION_S} s précédentes (1re : {_clock(lonely_p[0])}) — occasions de "
+                          "supériorité possiblement surcomptées : situation ou exclusion à vérifier.")
     # 4b3 (P1-42). Symétrique : tir « en infériorité » sans exclusion de l'équipe qui tire codée dans les 20 s de jeu
     #      précédentes (même période), quand cette équipe a des exclusions codées.
     for team in ('A', 'B'):

@@ -140,6 +140,20 @@ def test_powerplay_shot_without_recent_opponent_exclusion_is_flagged():
     assert not any('sans exclusion adverse' in m for m in checks(only_ok))
 
 
+def test_powerplay_possession_without_recent_opponent_exclusion_is_flagged():
+    """P1-169 : possession 6c5 sans exclusion adverse codée dans les 20 s -> signalée (occasions surcomptées)."""
+    rows = _rows('1,7:00,B,4,exclusion,,,,,,,\n1,7:00,A,,possession,but,superiorite,,,,,\n'
+                 '1,6:50,A,6,tir,but,superiorite,,,,,\n2,5:00,A,,possession,tir_rate,superiorite,,,,,\n')
+    msgs = checks(rows, names={'A': 'Nice', 'B': 'Lille'})
+    assert any("Nice : 1 possession(s) « en supériorité » sans exclusion" in m and 'P2 05:00' in m for m in msgs), msgs
+    ok = _rows('1,7:00,B,4,exclusion,,,,,,,\n1,6:59,A,,possession,but,superiorite,,,,,\n'
+               '1,6:50,A,6,tir,but,superiorite,,,,,\n')
+    assert not any('possession(s) « en supériorité »' in m for m in checks(ok))
+    # Sans aucune exclusion adverse codée : le contrôle 4b (occasions < buts) suffit, pas de doublon.
+    none = _rows('1,7:00,A,,possession,tir_rate,superiorite,,,,,\n')
+    assert not any('possession(s) « en supériorité »' in m for m in checks(none))
+
+
 def test_action_by_player_not_on_water_is_flagged_only_when_lineups_are_coded():
     lineup = '1,8:00,A,5,entree,,,,,,,\n1,8:00,A,6,entree,,,,,,,\n'
     rows = _rows(lineup + '1,7:00,A,5,tir,but,,,,,,\n1,6:00,A,5,sortie,,,,,,,\n1,6:00,A,9,entree,,,,,,,\n'
