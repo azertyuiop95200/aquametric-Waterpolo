@@ -27,6 +27,7 @@ penalties, pertes, interceptions, contres, sprints, arrêts) + indicateurs d'ana
 """
 import csv
 import io
+import re
 from collections import Counter, defaultdict
 
 from analytics import advanced
@@ -96,6 +97,21 @@ def parse_period_length(value):
     return int(round(secs))
 
 
+def _number(value, name):
+    """Nombre facultatif d'une colonne (x, y en mètres ; video_s en secondes) : vide -> None ; virgule décimale acceptée
+    (« 3,5 », tableurs français, P1-148) ; illisible -> message clair au lieu de l'erreur Python brute."""
+    value = (value or '').strip()
+    if not value:
+        return None
+    try:
+        number = float(value.replace(',', '.') if re.fullmatch(r'-?\d+,\d+', value) else value)
+    except ValueError:
+        raise ValueError(f"{name} illisible « {value[:20]} » (nombre attendu, ex. 3.5)") from None
+    if number != number or number in (float('inf'), float('-inf')):
+        raise ValueError(f"{name} illisible « {value[:20]} » (nombre attendu, ex. 3.5)")
+    return number
+
+
 def load_events(text, period_s=PERIOD_S, overtime_s=None):
     period_s = period_s or PERIOD_S
     text = text.lstrip('﻿')
@@ -108,8 +124,8 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
                      joueur=r.get('joueur', ''), type=r['type'].lower(), issue=r.get('issue', '').lower(),
                      situation=r.get('situation', '').lower() or 'jeu_place', joueur2=r.get('joueur2', ''),
                      situation_vide=not r.get('situation', ''),
-                     x=float(r['x']) if r.get('x') else None, y=float(r['y']) if r.get('y') else None,
-                     video_s=float(r['video_s']) if r.get('video_s') else None, note=r.get('note', ''),
+                     x=_number(r.get('x'), 'x'), y=_number(r.get('y'), 'y'),
+                     video_s=_number(r.get('video_s'), 'video_s'), note=r.get('note', ''),
                      gardienne=r.get('gardienne', '').lstrip('#'))
             if (e['x'] is None) != (e['y'] is None):
                 # Une seule coordonnée : avant, le calcul de la zone de tir plantait et le rapport entier échouait (P1-73).

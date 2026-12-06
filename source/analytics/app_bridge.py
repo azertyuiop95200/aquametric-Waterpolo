@@ -683,6 +683,11 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if default_team:
             clean['equipe'] = default_team
         clean['video_s'] = _video_seconds(clean['video_s'])
+        # P1-148 : « 3,5 » (virgule décimale des tableurs français) dans x / y -> 3.5 ; avant, la ligne entière était
+        # rejetée avec un message Python brut (« could not convert string to float »).
+        for key in ('x', 'y'):
+            if re.fullmatch(r'\s*-?\d+,\d+\s*', clean[key] or ''):
+                clean[key] = clean[key].strip().replace(',', '.')
         clean['gardienne'] = clean['gardienne'] or row.get('goalkeeper', '') or row.get('gardien', '')
         for key in ('joueur', 'joueur2', 'gardienne'):
             clean[key] = _cap_label(clean[key])

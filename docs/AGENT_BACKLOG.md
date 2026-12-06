@@ -602,6 +602,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (dernier lien visible après défilement) ; défilement exigé seulement si le menu déborde » a été REFUSÉ par le garde-fou
   de l'agent (modification d'un test = risque d'affaiblissement). **Décision humaine requise** : soit valider ce
   remplacement dans `.github/workflows/v121-mobile-regression.yml`, soit rallonger le menu. L'agent ne retouche plus ce test.
+  Passage 61 : la correction existe dans la PR #111 (`agent/mobile-menu-test`, ouverte par le compte du propriétaire le
+  3 déc.) : le test déplie « Plus d'outils » (24 liens), exige le défilement puis la visibilité du dernier lien — assertion
+  conservée, pas affaiblie ; ses contrôles `test-mobile-and-core` et `test-integrated-source` sont VERTS. **Reste : fusion
+  de la PR #111 par un humain** (l'agent ne fusionne pas de PR).
 
 - [x] **P1-61** Feuille de totaux importée : ses buts par équipe sont comparés au dernier score relu au tableau par la vidéo
   (`app_bridge.score_check(source="feuille")`, `#boxScoreCheck` sur la page résultat) — avant, un match analysé depuis une
@@ -857,6 +861,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-147** (passage 59) Feuille de totaux World Aquatics : colonne « SP » écrite « 2/3 » (sprints gagnés/disputés,
   légende officielle sportresult) faisait REJETER toute la ligne de la joueuse (buts, tirs… perdus). Lu = gagnés ; gagnés >
   disputés = ligne refusée et expliquée. `tests/test_analytics_box_score_world_aquatics.py`.
+- [x] **P1-148** (passage 61) Import CSV « à la française » (séparateur « ; », virgule décimale) : x / y écrits « 3,5 »
+  faisaient REJETER toute la ligne (le tir disparaissait du score) avec le message Python brut « could not convert string
+  to float ». Lus 3.5 (`app_bridge._file_rows` normalise le CSV stocké, `events._number` accepte aussi « 3,5 » entre
+  guillemets) ; valeur illisible ou « nan » = message clair « x illisible « abc » ». `tests/test_analytics_import_decimal_comma.py`.
 - [x] **P2-109** (passage 59) Feuille World Aquatics, bloc « Personal Fouls » (légende vérifiée sur
   waterpolo.sportresult.com) : CP/FP/DS/M6/CS/DE = exclusions commises par type → additionnées en « exclusions » (seulement
   sans colonne d'exclusions explicite, cases vides non lues), « P » = faute de penalty → penalties concédés (seulement avec
