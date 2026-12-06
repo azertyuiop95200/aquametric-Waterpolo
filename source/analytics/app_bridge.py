@@ -845,10 +845,17 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     reader = csv.DictReader(io.StringIO(text), delimiter=sniff_delimiter(text))
     header = _header_map(reader.fieldnames or [])
     fields = set(header.values())
+    # P2-150 : deuxième colonne pour le type ou l'issue (« Issue » ET « Result », exports fusionnés à la main) : avant
+    # listée « non lue » et ses valeurs perdues (tir sans issue rejeté, contradiction jamais vue). Elle complète
+    # maintenant les cases vides ; deux valeurs différentes sur une ligne = ligne rejetée, jamais tranché.
+    mains = {key: raw for raw, key in header.items()}
+    twins = {raw: HEADER_SYNONYMS.get(key) for raw, key in header.items()
+             if HEADER_SYNONYMS.get(key) in ('type', 'issue') and key != HEADER_SYNONYMS.get(key)
+             and HEADER_SYNONYMS.get(key) in mains}
     if ignored is not None:
         # P2-103 : colonnes dont aucune statistique n'est tirée (avant : ignorées sans le dire, ex. « Assisted by »).
         known = set(COLS) | {'_ecoule', 'goalkeeper', 'gardien'} | set(PART_COLUMNS) | set(SCORE_COLUMNS)
-        ignored.extend(raw.strip() for raw, key in header.items() if raw.strip() and key not in known)
+        ignored.extend(raw.strip() for raw, key in header.items() if raw.strip() and key not in known and raw not in twins)
     if default_period and 'periode' not in fields:
         fields.add('periode')  # fichier / feuille « Q2 » sans colonne période : la période est celle du nom
     else:
@@ -887,6 +894,17 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if not any(row.get(c) for c in COLS):
             continue  # ligne vide
         clean = {c: row.get(c, '') for c in COLS}
+        for raw, role in twins.items():
+            extra = (r.get(raw) or '').strip()
+            if not extra:
+                continue
+            if not clean[role]:
+                clean[role] = extra
+            else:
+                vocab = TYPE_SYNONYMS if role == 'type' else ISSUE_SYNONYMS
+                if _vocab(extra, vocab) != _vocab(clean[role], vocab):
+                    clean['_erreur_colonnes'] = (f"colonnes « {mains[role].strip()} » et « {raw.strip()} » "
+                                                 f"contradictoires (« {clean[role][:20]} » / « {extra[:20]} ») — à corriger")
         if default_period:
             clean['periode'] = default_period
         if default_team:
@@ -1024,6 +1042,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         elif clean['type'] in OFFENSIVE_EXCLUSION_TYPES and not clean['issue']:
             clean['type'] = 'exclusion'
             clean['note'] = ('exclusion offensive' + (' — ' + clean['note'] if clean['note'] else ''))[:200]
+        if clean.get('_erreur_colonnes'):
+            clean['_erreur'] = clean.pop('_erreur_colonnes')  # P2-150 : prime sur les autres motifs (cause première)
         if clean['type'] in BRUTALITY_TYPES and not clean['issue']:
             note = ('brutalité' + (' — ' + clean['note'] if clean['note'] else ''))[:200]
             clean['type'], clean['note'] = 'exclusion', note

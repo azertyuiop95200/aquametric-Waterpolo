@@ -1103,6 +1103,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   JSON / API, étaient rejetées (« chrono illisible », « video_s illisible » : le « S » final était pris pour l'unité).
   `app_bridge._iso_seconds` : chrono restant, temps écoulé et instant vidéo les lisent ; un chrono ≥ 1 h reste refusé.
   Vaut aussi pour CSV / XML. `test_iso_8601_durations_are_read_p2_144`.
+- [x] **P2-150** (passage 83) CSV avec deux colonnes pour le type ou l'issue (« Issue » ET « Result », exports fusionnés à
+  la main) : la 2ᵉ était listée « non lue » et ses valeurs perdues (tir rejeté « issue manquante », contradiction jamais
+  vue). Elle complète maintenant les cases vides ; deux valeurs de sens différent sur une ligne = ligne rejetée avec les
+  deux valeurs (jamais tranché). Situation exclue (« Phase » peut dire autre chose). 
+  `test_csv_second_issue_column_fills_and_contradictions_rejected`.
 - [x] **P2-149** (passage 83) Exports JSON hétérogènes : un objet « type / result / period », un autre « action / outcome
   / quarter » ; la colonne « action » n'était pas lue (« type » existe dans le fichier) et l'action rejetée « type inconnu
   '' ». Chaque objet est maintenant aligné sur la colonne du fichier pour le même rôle (type, issue, situation, équipe,

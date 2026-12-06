@@ -222,3 +222,14 @@ def test_objects_with_different_key_names_are_aligned():
     rows = [line.split(',') for line in text.strip().splitlines()[1:]]
     assert errors == []
     assert [r[0] for r in rows] == ['1', '2'] and [r[4:6] for r in rows] == [['tir', 'but'], ['tir', 'arret']]
+
+
+def test_csv_second_issue_column_fills_and_contradictions_rejected():
+    """P2-150 : « issue » ET « result » dans le même CSV : la 2ᵉ colonne complète les cases vides, une contradiction
+    rejette la ligne (avant : « result » listée non lue, tir sans issue rejeté, contradiction jamais vue)."""
+    text, _rows, errors = merge_csv_files([('x.csv', b'periode,chrono,equipe,joueur,type,issue,result\n'
+                                                     b'1,5:00,A,7,tir,but,\n1,4:00,A,7,tir,,Saved\n'
+                                                     b'1,3:00,A,7,tir,but,arret\n1,2:00,A,7,tir,but,Goal\n')])[:3]
+    rows = [line.split(',') for line in text.strip().splitlines()[1:]]
+    assert [r[5] for r in rows] == ['but', 'arret', 'but']
+    assert len(errors) == 1 and 'ligne 4' in errors[0] and 'contradictoires' in errors[0]
