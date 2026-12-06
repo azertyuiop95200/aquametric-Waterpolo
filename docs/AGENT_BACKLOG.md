@@ -2907,3 +2907,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `consistency.py` / `box_score.py` (≈ 80 assertions de tests à adapter) ; P3-1 ouvert.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-06 ~19:40–20:25 UTC (passage 80)
+- Audit : P0/P1 restants toujours bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111 toujours ouverte, fusion
+  humaine). Angle : lacunes du passage 79 (booléens JSON) et formes réelles des exports JSON / API.
+- Faits : P2-142 (drapeaux booléens de situation powerPlay / counterAttack / manDown lus, contradictions rejetées),
+  P2-143 (« penalty: true » lu sur les tirs seulement), P2-144 (durées ISO 8601 « PT5M32S » pour chrono, temps écoulé et
+  instant vidéo), P2-145 (chrono OU temps écoulé selon la ligne d'un même fichier), P3-20 (accords des écarts feuille de
+  totaux / codage), P3-21 (accords du rapport).
+- Tests : 565 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p2-142` (a6b130e, puis têtes suivantes)
+  avant chaque avance rapide de main.
+- Lacunes : drapeaux imbriqués (« context: {powerPlay: true} ») non lus (listés ignorés) ; listes d'étiquettes libres
+  (« tags: [Shot, Goal, 6v5] ») rejetées « plusieurs valeurs » (les classer serait deviner sans groupe) ; messages « (s) »
+  de `consistency.py` ; P3-1 ouvert.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
