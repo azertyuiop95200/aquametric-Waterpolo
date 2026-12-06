@@ -449,7 +449,9 @@ def _clock_label(value):
     return f"{int(m.group(1))}:{sec if '.' in sec else sec.zfill(2)}"
 
 
-_CAP = re.compile(r'^(?:#|n°|n º|no\.?|nº|num(?:ero|éro)?\.?|cap)?\s*0*(\d{1,2})$', re.I)
+# « 7.0 » / « 7,0 » : colonne de bonnets exportée en nombres décimaux (pandas, LibreOffice) = bonnet 7 (P1-151) ; sinon
+# « 7.0 » et « 7 » faisaient deux joueuses distinctes (buts, passes décisives éclatés). « 7.5 » reste tel quel.
+_CAP = re.compile(r'^(?:#|n°|n º|no\.?|nº|num(?:ero|éro)?\.?|cap)?\s*0*(\d{1,2})(?:[.,]0+)?$', re.I)
 
 
 def _cap_label(value):

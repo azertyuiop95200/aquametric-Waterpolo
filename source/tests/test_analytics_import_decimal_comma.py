@@ -74,3 +74,17 @@ def test_clock_without_colon_and_comma_stays_flagged_ambiguous():
     # « 7,30 » : m.ss ou minutes décimales ? Jamais deviné (P2-47).
     _, rows, errors, _ = app_bridge.merge_csv_files([("f.csv", "periode;chrono;equipe;type;issue\n1;7,30;A;tir;but\n".encode())])
     assert rows == [] and "ambigu" in errors[0]
+
+
+# P1-151 : bonnets exportés en nombres décimaux (« 7.0 ») = même joueuse que « 7 ».
+def test_caps_written_as_floats_merge_with_integer_caps():
+    text = "periode;chrono;equipe;joueur;type;issue;joueur2;gardienne\n1;7:00;A;7.0;tir;but;3,0;1.0\n1;6:00;A;7;tir;but;3;1\n"
+    _, rows, errors, _ = app_bridge.merge_csv_files([("f.csv", text.encode())])
+    assert errors == []
+    assert {(r["joueur"], r["joueur2"], r["gardienne"]) for r in rows} == {("7", "3", "1")}
+    stats = events.compute(rows)
+    assert stats["joueuses"][("A", "7")]["buts"] == 2
+
+
+def test_cap_with_real_decimal_is_not_rounded():
+    assert app_bridge._cap_label("7.5") == "7.5"

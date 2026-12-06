@@ -872,6 +872,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   aléatoires (`merge_csv_files`) : plus aucun message Python brut. `tests/test_analytics_import_decimal_comma.py`.
 - [x] **P1-150** (passage 61) Chrono « 0:05,3 » (dixièmes du tableau, virgule décimale) rejeté → lu 5,3 s
   (`events.parse_clock`) ; « 7,30 » sans deux-points reste refusé comme ambigu (P2-47). `test_clock_tenths_with_decimal_comma`.
+- [x] **P1-151** (passage 61) Bonnets exportés en nombres décimaux (« 7.0 », « 3,0 » : colonne pandas/LibreOffice avec
+  cases vides) : « 7.0 » et « 7 » faisaient DEUX joueuses (buts, passes décisives, arrêts par gardienne éclatés). Lus « 7 »
+  (`app_bridge._CAP`, aussi pour les feuilles de totaux) ; « 7.5 » conservé tel quel. `test_caps_written_as_floats_merge_with_integer_caps`.
 - [x] **P2-109** (passage 59) Feuille World Aquatics, bloc « Personal Fouls » (légende vérifiée sur
   waterpolo.sportresult.com) : CP/FP/DS/M6/CS/DE = exclusions commises par type → additionnées en « exclusions » (seulement
   sans colonne d'exclusions explicite, cases vides non lues), « P » = faute de penalty → penalties concédés (seulement avec
