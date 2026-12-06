@@ -47,5 +47,5 @@ def test_full_product_flow():
     assert r.status_code == 200
     assert 'Player 7' in r.text
     assert 'rating-v2' in r.text
-    assert 'Match evaluation /100' in r.text
-    assert 'Attack' in r.text and 'Defence' in r.text and 'Decision' in r.text
+    assert 'Évaluation du match /100' in r.text
+    assert 'Attaque' in r.text and 'Défense' in r.text and 'Décision' in r.text
