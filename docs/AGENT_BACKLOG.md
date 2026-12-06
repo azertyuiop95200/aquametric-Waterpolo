@@ -882,6 +882,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   = bonnet 7 (comme P1-54 : le bonnet l'emporte) ; avant « 7 Dupont » et « 7 » faisaient deux joueuses. Feuille de totaux :
   le nom de la case alimente « nom » si aucune colonne nom (`app_bridge.split_cap_name`). Laissés tels quels (ambigus) :
   « Dupont 7 », « 12 B », « 7 D. » (nom d'une lettre). `tests/test_analytics_cap_and_name_cell.py`.
+- [x] **P1-159** (passage 64) Passeuse identique à la tireuse (tir) ou à la receveuse (passe) : la buteuse recevait une
+  passe décisive de sa propre action (liste des buts, joueuses, comparaison aux feuilles de totaux) ; le contrôle 4g
+  disait « comptée à tort » sans l'empêcher. `events.load_events` garde la ligne, vide joueur2 (gardé dans
+  `passeuse_identique`, CSV stocké inchangé) ; message 4g « non comptée ». `tests/test_analytics_self_assist.py`.
 - [x] **P1-158** (passage 63) Feuille de totaux : buts en supériorité / contre-attaque du codage (P2-112) comptés sur les
   seuls tirs, alors que le rapport compte aussi les possessions de la situation terminées par un but (P1-76, plafonné
   P1-154) → faux écart « 2 sur la feuille, 0 dans le codage » quand la situation n'était codée que sur la possession.

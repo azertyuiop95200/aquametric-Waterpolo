@@ -181,6 +181,13 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
                 # Situation inconnue (faute de frappe, vocabulaire d'un autre outil non traduit) : avant, gardée telle
                 # quelle -> tir compté nulle part par situation (supériorité sous-estimée) sans le dire (P1-34).
                 raise ValueError(f"situation inconnue '{e['situation']}' (attendu : {', '.join(SITUATIONS)} ou {SHOOTOUT})")
+            if (e['type'] in ('tir', 'passe') and e['joueur'] and e['joueur2']
+                    and e['joueur'].lstrip('#').lower() == e['joueur2'].lstrip('#').lower()):
+                # P1-159 : passeuse = tireuse (tir) ou = receveuse (passe) : une joueuse ne se passe pas le ballon.
+                # Avant, la buteuse recevait une passe décisive de sa propre action (liste des buts, feuille joueuses,
+                # comparaison aux feuilles de totaux). La ligne est gardée (le tir / la passe comptent), la passeuse /
+                # receveuse devient inconnue ; le contrôle de cohérence 4g la signale toujours.
+                e['passeuse_identique'], e['joueur2'] = e['joueur2'], ''
             if e['situation'] == SHOOTOUT and e['type'] != 'tir':
                 raise ValueError('situation tirs_au_but réservée aux tirs')
             length = period_length(e['periode'], period_s, overtime_s)

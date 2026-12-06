@@ -317,12 +317,15 @@ def checks(events, pool=None, names=None, shootout=None):
                           f"score codé du temps réglementaire est {a}–{b} (pas d'égalité) — but manquant ou période à vérifier.")
     # 4g. Passeuse identique à la tireuse (tir) ou à la receveuse (passe) : une joueuse ne se passe pas le ballon.
     for team in ('A', 'B'):
+        # P1-159 : ``load_events`` vide joueur2 et le garde dans ``passeuse_identique`` (jamais compté) ; les
+        # événements construits sans ``load_events`` gardent l'ancien repérage.
         same = [e for e in events if e['equipe'] == team and e['type'] in ('tir', 'passe') and e['joueur']
-                and e['joueur2'] and e['joueur'].lstrip('#').lower() == e['joueur2'].lstrip('#').lower()]
+                and (e.get('passeuse_identique')
+                     or (e['joueur2'] and e['joueur'].lstrip('#').lower() == e['joueur2'].lstrip('#').lower()))]
         if same:
             issues.append(f"{names[team]} : {len(same)} tir(s)/passe(s) où la passeuse est la même joueuse que la tireuse "
-                          f"ou la receveuse (1re : {_clock(same[0])}, #{same[0]['joueur']}) — passe décisive comptée à tort, "
-                          f"numéro à vérifier.")
+                          f"ou la receveuse (1re : {_clock(same[0])}, #{same[0]['joueur']}) — passeuse / receveuse "
+                          f"non comptée (inconnue), numéro à vérifier.")
     # 4g bis (P1-130). But sur penalty codé avec une passeuse : jamais compté comme passe décisive (aucune passe
     # décisive sur penalty) ; souvent la joueuse qui a provoqué le penalty, à coder sur la faute adverse.
     for team in ('A', 'B'):
