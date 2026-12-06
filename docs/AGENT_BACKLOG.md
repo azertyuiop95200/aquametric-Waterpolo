@@ -2983,3 +2983,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (« tags: [Shot, Goal, 6v5] ») toujours rejetées ; P3-1 ouvert.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-06 ~21:40–22:15 UTC (passage 82)
+- Audit : P0/P1 restants toujours bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111 toujours ouverte, fusion
+  humaine). Angle : lacunes du passage 81 (« (s) » des routes et gabarits ; listes d'étiquettes JSON).
+- Faits : P3-24 (accords des messages import / parties / captures YouTube, helper `services/accords.py`), P3-25 (résumé
+  d'import de stats, recalage, export ZIP, tableau de couverture, `app_bridge`, CLI), P3-26 (gabarits du rapport et page
+  de codage), P3-27 (pages intelligence / joueuse / scouting / Tracking 3D, « goal(s) · shot(s) » traduit), P2-147
+  (étiquettes libres JSON réparties type / issue / situation seulement si une seule répartition est possible).
+- Tests : 575 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p3-24` (97c2db1, 6f50048, 22ad1bc, puis
+  b6ffad0) avant chaque avance rapide de main ; rebase sur un commit CSS du bot (efca646) sans conflit.
+- Lacunes : « (s) » restants dans des journaux techniques (`calib_check`, `pipeline`) et dans `public_match_ratings` /
+  `ratings` (phrases anglaises) ; le rejet « [Goal, Saved] » est annoncé « type inconnu 'but' » par la lecture CSV
+  (message peu clair : un but avec une issue contradictoire) ; P3-1 ouvert.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, message
+  clair pour « but + issue contradictoire », P3-1.
