@@ -875,6 +875,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-151** (passage 61) Bonnets exportés en nombres décimaux (« 7.0 », « 3,0 » : colonne pandas/LibreOffice avec
   cases vides) : « 7.0 » et « 7 » faisaient DEUX joueuses (buts, passes décisives, arrêts par gardienne éclatés). Lus « 7 »
   (`app_bridge._CAP`, aussi pour les feuilles de totaux) ; « 7.5 » conservé tel quel. `test_caps_written_as_floats_merge_with_integer_caps`.
+- [x] **P2-113** (passage 61) Vocabulaire français de feuilles de club traduit sans ambiguïté : « Tir non cadré » /
+  « Tir à côté » / issue « Non cadré » = hors cadre, « But marqué » / issue « Marqué » = but, « Bloc » = contre,
+  « Exclusion définitive » = exclusion (`app_bridge.TYPE_SYNONYMS/COMPOSITE_TYPES/ISSUE_SYNONYMS`). Restent refusés (ambigus) :
+  « Tir cadré », issue « Raté », « Ballon récupéré », « Remplacement ». `tests/test_analytics_import_french_vocabulary.py`.
 - [x] **P2-109** (passage 59) Feuille World Aquatics, bloc « Personal Fouls » (légende vérifiée sur
   waterpolo.sportresult.com) : CP/FP/DS/M6/CS/DE = exclusions commises par type → additionnées en « exclusions » (seulement
   sans colonne d'exclusions explicite, cases vides non lues), « P » = faute de penalty → penalties concédés (seulement avec

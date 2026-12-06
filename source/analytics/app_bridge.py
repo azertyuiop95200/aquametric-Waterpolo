@@ -277,6 +277,12 @@ TYPE_SYNONYMS = {
     'violation_30s': 'perte', 'violation_des_30_s': 'perte', 'sprint_won': 'sprint', 'sprints_won': 'sprint',
     'swim_off_won': 'sprint', 'swimoff_won': 'sprint', 'shot_on_goal': 'tir', 'shot_at_goal': 'tir',
     'shots_on_goal': 'tir',
+    # P2-113 : écritures françaises de feuilles de club. « Bloc » = contre (anglicisme courant) ; « But marqué » = but ;
+    # « Exclusion définitive » (faute grave, remplacement après 20 s) = une exclusion (la brutalité, qui donne aussi un
+    # penalty, reste un type à part). « Tir cadré » (but ou arrêt ?), « ballon récupéré » (interception ou rebond ?) et
+    # « remplacement » (entrée ou sortie ?) restent refusés : ambigus.
+    'bloc': 'contre', 'blocs': 'contre', 'but_marque': 'but', 'buts_marques': 'but',
+    'exclusion_definitive': 'exclusion', 'exclusions_definitives': 'exclusion',
 }
 # P2-99 : sprint PERDU codé sur la ligne de la perdante = sprint gagné par l'AUTRE équipe (gagnante inconnue : joueur vide).
 SPRINT_LOST_TYPES = {'sprint_lost', 'sprints_lost', 'swim_off_lost', 'swimoff_lost', 'sprint_perdu', 'sprints_perdus'}
@@ -295,6 +301,9 @@ COMPOSITE_TYPES = {
     'penalty_goal': ('tir', 'but', 'penalty'), 'but_sur_penalty': ('tir', 'but', 'penalty'),
     'counter_attack_goal': ('tir', 'but', 'contre_attaque'), 'counterattack_goal': ('tir', 'but', 'contre_attaque'),
     'but_en_contre_attaque': ('tir', 'but', 'contre_attaque'),
+    # P2-113 : « Tir non cadré » / « Tir à côté » = tir hors cadre.
+    'tir_non_cadre': ('tir', 'hors_cadre', ''), 'tirs_non_cadres': ('tir', 'hors_cadre', ''),
+    'tir_a_cote': ('tir', 'hors_cadre', ''), 'tir_dehors': ('tir', 'hors_cadre', ''),
 }
 # P2-91 : faute OBTENUE codée comme type (« Penalty obtenu », « Exclusion drawn ») = faute de l'AUTRE équipe, provoquée
 # par la joueuse de la ligne (joueur2) ; la fautive reste inconnue (joueur vide). Seulement si l'équipe est A/B et que
@@ -366,6 +375,8 @@ ISSUE_SYNONYMS = {
     # ou hors cadre ?) et « cadré » (arrêté ou but ?) restent refusés : ambigus.
     'dehors': 'hors_cadre', 'a_cote': 'hors_cadre', 'sur_le_poteau': 'poteau', 'barre': 'poteau',
     'sur_la_barre': 'poteau',
+    # P2-113 : « non cadré » = hors cadre ; « marqué » = but.
+    'non_cadre': 'hors_cadre', 'marque': 'but',
     'hit_post': 'poteau', 'hit_the_post': 'poteau', 'hit_bar': 'poteau', 'hit_crossbar': 'poteau', 'goal_post': 'poteau',
     'post_hit': 'poteau',
     'saved_by_gk': 'arret', 'saved_by_goalkeeper': 'arret', 'saved_by_goalie': 'arret', 'saved_by_keeper': 'arret',
