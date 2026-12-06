@@ -53,3 +53,24 @@ def test_existing_mp4_with_same_name_is_not_overwritten(tmp_path):
     (tmp_path / "match.mp4").write_bytes(b"autre")
     out, _ = convert_to_mp4(src)
     assert out.name == "match_conv.mp4" and (tmp_path / "match.mp4").read_bytes() == b"autre"
+
+
+def test_reencode_reports_progress_p2_123(tmp_path, monkeypatch):
+    import services.video_convert as vc
+    monkeypatch.setattr(vc, "PROGRESS_INTERVAL_S", 0.0)
+    seen = []
+    src = _clip(tmp_path / "match.avi", "mpeg4", audio="pcm_s16le")
+    out, method = convert_to_mp4(src, progress=seen.append)
+    assert method == "reencode" and probe_streams(out)["video"] == "h264"
+    assert seen and all(0 <= f <= 0.99 for f in seen) and seen == sorted(seen)
+
+
+def test_failing_progress_callback_does_not_break_conversion_p2_123(tmp_path, monkeypatch):
+    import services.video_convert as vc
+    monkeypatch.setattr(vc, "PROGRESS_INTERVAL_S", 0.0)
+
+    def boom(_):
+        raise RuntimeError("db down")
+    src = _clip(tmp_path / "match.avi", "mpeg4")
+    out, method = convert_to_mp4(src, progress=boom)
+    assert method == "reencode" and out.exists()

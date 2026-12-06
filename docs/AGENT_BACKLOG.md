@@ -1431,6 +1431,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-122** (passage 68) Prolongations affichées « Prol. 1 », « Prol. 2 » (comme les feuilles officielles) au lieu
   de « P5 », « P6 » dans tout le rapport stats et les contrôles de cohérence (`events.period_label`, `report`,
   `consistency`). Les exports CSV gardent le numéro (réimport). `tests/test_analytics_overtime_labels.py`.
+- [x] **P2-123** (passage 68) Conversion .mkv / .avi en tâche de fond : pourcentage affiché dans le message du job pendant
+  un réencodage H.264 (`-progress pipe:1`, au plus toutes les 2 s ; un rappel en échec ne casse jamais la conversion)
+  (`services/video_convert._run`, `video_action_routes._convert_stored_video`). Parties multiples : pas encore de
+  pourcentage (message seul). Tests `test_reencode_reports_progress_p2_123`, `test_failing_progress_callback…`.
 ### P3 — nettoyage / optimisation
 - [x] **P3-13** (passage 68) Déroulé du score : « plus grand écart : +0 pour B » → « B jamais en tête »
   (`report.score_flow_html`). `tests/test_analytics_score_flow.py`.

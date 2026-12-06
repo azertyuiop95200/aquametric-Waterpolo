@@ -106,10 +106,18 @@ def _convert_stored_video(db, match, job, upload_dir) -> bool:
     source = Path(upload_dir) / Path(stored).name
     if not (stored and needs_conversion(source) and source.is_file()):
         return True
-    job.message = f"Conversion de la vidéo {source.suffix} en .mp4 (lecture dans le rapport)."
+    base_message = f"Conversion de la vidéo {source.suffix} en .mp4 (lecture dans le rapport)"
+    job.message = base_message + "."
     db.commit()
+
+    def progress(fraction):  # P2-123 : pourcentage affiché pendant un réencodage de plusieurs minutes
+        try:
+            job.message = f"{base_message} : {int(fraction * 100)} %."
+            db.commit()
+        except Exception:
+            db.rollback()
     try:
-        written, _ = convert_to_mp4(source)
+        written, _ = convert_to_mp4(source, progress=progress)
     except VideoConvertError as exc:
         job.status, job.message = "failed", f"Import impossible : {exc}"[:500]
         match.status = "analysis_failed"

@@ -20,6 +20,7 @@ from pathlib import Path
 CONVERT_EXTENSIONS = {".mkv", ".avi", ".wmv", ".flv", ".mpg", ".mpeg", ".ts", ".mts", ".m2ts", ".3gp"}
 MP4_VIDEO_CODECS = {"h264", "hevc", "vp9", "av1"}
 MP4_AUDIO_CODECS = {"aac", "mp3", "opus"}
+PROGRESS_INTERVAL_S = 2.0
 
 
 class VideoConvertError(RuntimeError):
@@ -67,16 +68,48 @@ def probe_streams(path: Path) -> dict:
     return {"video": video, "audio": audio, "duration": duration}
 
 
-def _run(cmd: list[str], timeout: float) -> bool:
+def _run(cmd: list[str], timeout: float, duration: float = 0.0, progress=None) -> bool:
+    """Lance ffmpeg ; avec ``progress`` (fonction recevant une fraction 0–1) et une durée connue, la progression est
+    lue sur ``-progress pipe:1`` (P2-123 : un réencodage d'un match entier prend plusieurs minutes)."""
+    if not progress or duration <= 0:
+        try:
+            subprocess.run(cmd, capture_output=True, timeout=timeout, check=True)
+            return True
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
+            return False
+    import threading
+    import time
+    full = [*cmd[:-1], "-progress", "pipe:1", "-nostats", cmd[-1]]
     try:
-        subprocess.run(cmd, capture_output=True, timeout=timeout, check=True)
-        return True
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
+        proc = subprocess.Popen(full, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    except OSError:
         return False
+    killer = threading.Timer(timeout, proc.kill)
+    killer.start()
+    last = time.monotonic()
+    try:
+        for line in proc.stdout:
+            key, _, value = line.strip().partition("=")
+            if key in ("out_time_us", "out_time_ms") and value.isdigit():
+                now = time.monotonic()
+                if now - last >= PROGRESS_INTERVAL_S:
+                    last = now
+                    try:
+                        progress(min(0.99, int(value) / 1e6 / duration))
+                    except Exception:  # la progression ne doit jamais casser la conversion
+                        pass
+        return proc.wait() == 0
+    finally:
+        killer.cancel()
+        if proc.poll() is None:
+            proc.kill()
 
 
-def convert_to_mp4(source: Path, *, timeout: float = 3600, remove_source: bool = True) -> tuple[Path, str]:
-    """Convertit ``source`` en ``<même nom>.mp4`` ; renvoie (chemin écrit, « remux » ou « reencode »)."""
+def convert_to_mp4(source: Path, *, timeout: float = 3600, remove_source: bool = True,
+                   progress=None) -> tuple[Path, str]:
+    """Convertit ``source`` en ``<même nom>.mp4`` ; renvoie (chemin écrit, « remux » ou « reencode »).
+
+    ``progress(fraction)`` : appelé pendant le réencodage (au plus toutes les 2 s), pour afficher un pourcentage."""
     source = Path(source)
     info = probe_streams(source)
     if not info.get("video"):
@@ -96,7 +129,8 @@ def convert_to_mp4(source: Path, *, timeout: float = 3600, remove_source: bool =
             method = "remux"
     if not method:
         if _run([*base, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
-                 "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(target)], timeout):
+                 "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(target)], timeout,
+                float(info.get("duration") or 0), progress):
             method = "reencode"
     written = probe_streams(target) if method else {}
     expected = float(info.get("duration") or 0)
