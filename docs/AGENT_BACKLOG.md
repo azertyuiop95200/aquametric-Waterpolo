@@ -1065,6 +1065,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « exclusion_obtenue »)` (comme les penalties P1-87), par période aussi ; `S['exclusions_mesurees']` (rapport, exports
   CSV équipes / périodes via le pseudo-type `exclusion_poss`). Message 3b corrigé (seules les fautes personnelles — et
   possiblement les occasions de supériorité — restent sous-comptées). `tests/test_analytics_exclusions_from_possessions_p1_181.py`.
+- [x] **P2-129** (passage 74) Bonnet « GB » / « GK » / « Gardienne » (joueur, ou colonne gardienne des tirs adverses)
+  importé tel quel : compté comme une joueuse à part, ou signalé à tort comme « nom » de joueuse. Contrôle de cohérence
+  dédié (`consistency.KEEPER_LABELS`) : « gardienne probable — bonnet 1 ou 13 indiscernable : remplacer par son numéro » ;
+  jamais converti automatiquement. `tests/test_analytics_keeper_label_p2_129.py`.
 - [x] **P1-183** (passage 74) Codage des seules possessions : possessions « but » en contre-attaque / supériorité
   ramenées à 0 par le plafond P1-154 (aucun tir « but » dans la période) → « 2 contre-attaques, 0 but » sans explication.
   Plafond conservé (cohérence avec le score affiché) ; `events.compute` dénombre les buts écartés

@@ -17,6 +17,16 @@ VIDEO_BACK_TOLERANCE_S = 3  # recul toléré de l'instant vidéo (saisie à la m
 MAX_TIMEOUTS_REGULAR = 2  # temps morts par équipe en temps réglementaire (World Aquatics ; règlements locaux variables)
 
 
+KEEPER_LABELS = {'gb', 'gk', 'g', 'gardienne', 'gardien', 'gardien de but', 'gardienne de but', 'goalkeeper',
+                 'goalie', 'keeper', 'goal'}
+
+
+def _norm_label(value):
+    import unicodedata
+    v = unicodedata.normalize('NFKD', value or '').encode('ascii', 'ignore').decode().lower()
+    return ' '.join(v.replace('.', '').replace('_', ' ').split())
+
+
 def other_team(t):
     return 'B' if t == 'A' else 'A'
 
@@ -212,6 +222,15 @@ def checks(events, pool=None, names=None, shootout=None):
         ids = {e['joueur'] for e in events if e['equipe'] == team and e['joueur']}
         caps = sorted(i for i in ids if i.isdigit())
         named = sorted(i for i in ids if not i.isdigit())
+        # Lacune passage 73 : « GB » / « GK » (gardienne) importé tel quel, compté comme une joueuse à part, sans dire
+        # qu'il s'agit probablement de la gardienne (bonnet 1 ou 13 : indiscernable, jamais deviné).
+        keepers = sorted({i for i in ids | {e.get('gardienne') or '' for e in events if e['equipe'] == other_team(team)}
+                          if _norm_label(i) in KEEPER_LABELS})
+        if keepers:
+            issues.append(f"{names[team]} : joueuse codée « {', '.join(keepers)} » (gardienne probable) — comptée à part de "
+                          f"ses lignes numérotées ; bonnet 1 ou 13 indiscernable : remplacer par son numéro pour réunir ses "
+                          f"statistiques (arrêts, relances, fautes).")
+            named = [i for i in named if i not in keepers]
         if caps and named:
             issues.append(f"{names[team]} : joueuses identifiées à la fois par numéro ({', '.join('#' + c for c in caps[:4])}…) et par nom "
                           f"({', '.join(named[:3])}…) — une même joueuse peut être comptée deux fois ; harmoniser avant de lire les stats individuelles.")
