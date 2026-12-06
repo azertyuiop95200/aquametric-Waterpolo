@@ -331,8 +331,11 @@ def compute(events, pool=None, team_names=None):
         # Buts en supériorité : tirs codés « superiorite » ET/OU possessions 6c5 terminées par un but (P1-76 : situation
         # codée sur la seule ligne de possession -> « 0 but en supériorité » à côté d'une possession 6c5 marquée). Le plus
         # grand des deux comptes, jamais la somme.
+        goals_by_period = Counter(e['periode'] for e in tg)
+        opp_goals_by_period = Counter(e['periode'] for e in shots if e['equipe'] == O and e['issue'] == 'but')
         mu_goals = advanced.per_period_max([e for e in ts if e['issue'] == 'but' and e['situation'] == 'superiorite'],
-                                  [e for e in poss if e['issue'] == 'but' and e['situation'] == 'superiorite'])
+                                  [e for e in poss if e['issue'] == 'but' and e['situation'] == 'superiorite'],
+                                  cap=goals_by_period)
         # Chaque but marqué en supériorité suppose au moins une occasion (sinon > 100 % ou défense négative).
         # Occasions comptées période par période (P1-127) : possessions 6c5 de la période, sinon exclusions adverses.
         mu_opps = advanced.per_period_occasions(mu_poss, excl_against_opp,
@@ -340,7 +343,7 @@ def compute(events, pool=None, team_names=None):
                                                 [e for e in poss if e['issue'] == 'but' and e['situation'] == 'superiorite'])
         md_poss = [e for e in allposs if e['equipe'] == O and e['situation'] == 'superiorite']
         md_conc = advanced.per_period_max([e for e in shots if e['equipe'] == O and e['issue'] == 'but' and e['situation'] == 'superiorite'],
-                                 [e for e in md_poss if e['issue'] == 'but'])
+                                 [e for e in md_poss if e['issue'] == 'but'], cap=opp_goals_by_period)
         md_opps = advanced.per_period_occasions(md_poss, excl_committed,
                                                 [e for e in shots if e['equipe'] == O and e['issue'] == 'but'
                                                  and e['situation'] == 'superiorite'],
@@ -349,7 +352,8 @@ def compute(events, pool=None, team_names=None):
         # Chaque but codé en contre-attaque (tir) suppose une contre-attaque : jamais « 0 contre-attaque » à côté de buts
         # en contre-attaque dans le tableau par situation quand seule la ligne de tir porte la situation (P1-71).
         ca_goals = advanced.per_period_max([e for e in ca if e['issue'] == 'but'],
-                                  [e for e in ts if e['situation'] == 'contre_attaque' and e['issue'] == 'but'])
+                                  [e for e in ts if e['situation'] == 'contre_attaque' and e['issue'] == 'but'],
+                                  cap=goals_by_period)
         ca_n = advanced.per_period_occasions(ca, [], [e for e in ca if e['issue'] == 'but'],
                                              [e for e in ts if e['situation'] == 'contre_attaque' and e['issue'] == 'but'])
         cnt = Counter(e['type'] for e in events if e['equipe'] == T)

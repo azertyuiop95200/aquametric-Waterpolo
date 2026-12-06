@@ -6,7 +6,7 @@ from collections import Counter, defaultdict
 from analytics.pool import SHOT_ZONES
 
 
-def per_period_max(*groups):
+def per_period_max(*groups, cap=None):
     """Somme, période par période, du plus grand des comptes d'une même action codée de plusieurs façons (ex. ligne
     « perte » ET issue de possession « perte »). Chaque compte d'une période est un minimum sûr du nombre réel : leur
     maximum aussi, et la somme des périodes reste juste quand le codage change de façon d'une période à l'autre
@@ -15,7 +15,12 @@ def per_period_max(*groups):
     for i, g in enumerate(groups):
         for e in g:
             by[e['periode']][i] += 1
-    return sum(max(c) for c in by.values())
+    if cap is None:
+        return sum(max(c) for c in by.values())
+    # P1-154 : buts d'une situation (supériorité, contre-attaque…) comptés aussi depuis les possessions terminées par
+    # un but -> jamais plus, dans une période, que les buts du score retenu (tirs « but ») de cette période ; avant,
+    # une possession « but » sans tir « but » donnait « 4 buts en supériorité » pour 3 buts marqués.
+    return sum(min(max(c), cap.get(p, 0)) for p, c in by.items())
 
 
 def per_period_occasions(coded, fallback, *goal_groups):
@@ -84,7 +89,7 @@ def _goal_in_possession(events, poss, k):
 def transitions(events, team):
     """Transition défensive : possession adverse qui suit immédiatement une perte de l'équipe."""
     poss = [e for e in events if e['type'] == 'possession']
-    after_loss, conceded = 0, 0
+    after_loss, conceded_by = 0, Counter()
     for i, e in enumerate(poss[:-1]):
         # Perte = issue « perte » de la possession OU ligne « perte » de l'équipe pendant cette possession (P1-75 :
         # pertes codées par joueuse seulement -> l'indicateur de repli défensif n'apparaissait jamais). Une possession
@@ -93,7 +98,11 @@ def transitions(events, team):
             nxt = poss[i + 1]
             if nxt['equipe'] == _other(team) and nxt['periode'] == e['periode']:
                 after_loss += 1
-                conceded += nxt['issue'] == 'but' or _goal_in_possession(events, poss, i + 1)
+                conceded_by[nxt['periode']] += nxt['issue'] == 'but' or _goal_in_possession(events, poss, i + 1)
+    # P1-154 : jamais plus de buts encaissés après perte que de buts adverses (tirs « but ») dans la période.
+    opp_goals_by = Counter(e['periode'] for e in events if e['type'] == 'tir' and e['equipe'] == _other(team)
+                           and e['issue'] == 'but')
+    conceded = sum(min(n, opp_goals_by.get(p, 0)) for p, n in conceded_by.items())
     def ca(t):
         # Possessions en contre-attaque ; un but codé en contre-attaque sur la seule ligne de tir compte aussi (P1-71).
         ps = [e for e in poss if e['equipe'] == t and e['situation'] == 'contre_attaque']
@@ -101,7 +110,9 @@ def transitions(events, team):
                   [e for e in events if e['type'] == 'tir' and e['equipe'] == t
                    and e['situation'] == 'contre_attaque' and e['issue'] == 'but'])
         # Plancher période par période (P1-127), comme les buts : jamais moins de contre-attaques que de buts dans une période.
-        return per_period_occasions(ps, [], *groups), per_period_max(*groups)
+        # P1-154 : buts plafonnés, période par période, par les buts du score retenu (tirs « but »).
+        cap = Counter(e['periode'] for e in events if e['type'] == 'tir' and e['equipe'] == t and e['issue'] == 'but')
+        return per_period_occasions(ps, [], *groups), per_period_max(*groups, cap=cap)
     opp_n, opp_goals = ca(_other(team))
     own_n, own_goals = ca(team)
     return dict(possessions_adverses_apres_perte=after_loss, buts_encaisses_apres_perte=conceded,
@@ -160,6 +171,8 @@ def _powerplay(ev, team):
                     for e in ev),
                 sum(e['type'] == 'possession' and e['equipe'] == team and e['situation'] == 'superiorite'
                     and e['issue'] == 'but' for e in ev))
+    # P1-154 : jamais plus de buts en supériorité que de buts marqués (tirs « but ») dans la période.
+    goals = min(goals, sum(e['type'] == 'tir' and e['equipe'] == team and e['issue'] == 'but' for e in ev))
     poss = sum(e['type'] == 'possession' and e['equipe'] == team and e['situation'] == 'superiorite' for e in ev)
     excl = sum(e['type'] == 'exclusion' and e['equipe'] != team for e in ev)
     return dict(sup_buts=goals, sup_occasions=max(poss or excl, goals))

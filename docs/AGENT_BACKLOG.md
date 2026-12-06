@@ -882,6 +882,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   = bonnet 7 (comme P1-54 : le bonnet l'emporte) ; avant « 7 Dupont » et « 7 » faisaient deux joueuses. Feuille de totaux :
   le nom de la case alimente « nom » si aucune colonne nom (`app_bridge.split_cap_name`). Laissés tels quels (ambigus) :
   « Dupont 7 », « 12 B », « 7 D. » (nom d'une lettre). `tests/test_analytics_cap_and_name_cell.py`.
+- [x] **P1-154** (passage 63) Buts d'une situation comptés AUSSI depuis les possessions « but » (P1-71/P1-76) jamais
+  plafonnés par le score retenu (tirs « but ») : une possession 6c5 « but » sans tir « but » donnait « 4 buts en supériorité »
+  pour 3 buts marqués (idem buts en contre-attaque, buts encaissés en infériorité, buts encaissés après perte). Fuzz 3 000 matchs :
+  ~5 % des matchs aléatoires touchés. Correction : `advanced.per_period_max(..., cap=)` plafonne période par période par les buts
+  marqués (tirs « but ») ; `_powerplay`, `transitions` (contre-attaques, buts après perte) idem. Somme des périodes = total
+  conservée ; l'écart possessions / tirs reste signalé (`consistency` 3). `tests/test_analytics_situation_goals_cap.py`.
 - [x] **P2-118** (passage 62) Issues de tir non ambiguës lues : « Scored » = but, « Over » / « Au-dessus » = hors cadre,
   « Bar » / « Montant » = poteau, « Block » = contré, « Keeper save » = arrêt (`app_bridge.ISSUE_SYNONYMS`). Restent refusées
   (ambiguës) : « Off », « On target », « Sauvé », « Raté ».
