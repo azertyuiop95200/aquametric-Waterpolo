@@ -4,7 +4,7 @@ from datetime import date
 
 import numpy as np
 
-from analytics.events import SITUATION_LABEL, SITUATIONS
+from analytics.events import SITUATION_LABEL, SITUATIONS, period_label
 from analytics.pool import SHOT_ZONES, Pool
 
 E = html.escape
@@ -68,7 +68,7 @@ def half_pool_svg(shots, pool, colour, w=360):
         if e['x'] is None:
             continue
         cx, cy = e['y'] * s, 14 + min(e['x'], depth) * s
-        tip = E(f"#{e['joueur'] or '?'} · {e['issue']} · {SITUATION_LABEL.get(e['situation'], e['situation'])} · P{e['periode']} {int(e['chrono']//60)}:{int(e['chrono']%60):02d}")
+        tip = E(f"#{e['joueur'] or '?'} · {e['issue']} · {SITUATION_LABEL.get(e['situation'], e['situation'])} · {period_label(e['periode'])} {int(e['chrono']//60)}:{int(e['chrono']%60):02d}")
         if e['issue'] == 'but':
             out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="6" fill="{colour}" stroke="var(--surface)" stroke-width="2"><title>{tip}</title></circle>')
         elif e['issue'] == 'arret':
@@ -107,7 +107,7 @@ def score_timeline_svg(S, w=720, h=180):
     out = [f'<svg viewBox="0 0 {w} {h}" width="100%">']
     for p in S['periodes']:
         x = px(bornes[p][0])
-        out.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="10" y2="{h-22}" stroke="var(--grid)"/><text x="{x+4:.1f}" y="{h-6}">P{p}</text>')
+        out.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="10" y2="{h-22}" stroke="var(--grid)"/><text x="{x+4:.1f}" y="{h-6}">{period_label(p)}</text>')
     # P1-133 : période non codée entre deux périodes codées = zone hachurée « non codée » (score inconnu), au lieu d'une
     # courbe continue qui laissait croire à une période sans but.
     for p in ((S.get('deroule_score') or {}).get('periodes_manquantes') or []):
@@ -115,8 +115,8 @@ def score_timeline_svg(S, w=720, h=180):
         hi = min([b[0] for q, b in bornes.items() if q > p] or [lo])
         if hi > lo:
             out.append(f'<rect class="nonCodee" x="{px(lo):.1f}" y="10" width="{px(hi) - px(lo):.1f}" height="{h - 32}" '
-                       f'fill="var(--grid)" opacity=".5"><title>P{p} non codée : score inconnu</title></rect>'
-                       f'<text x="{(px(lo) + px(hi)) / 2:.1f}" y="{h / 2:.1f}" text-anchor="middle">P{p} non codée</text>')
+                       f'fill="var(--grid)" opacity=".5"><title>{period_label(p)} non codée : score inconnu</title></rect>'
+                       f'<text x="{(px(lo) + px(hi)) / 2:.1f}" y="{h / 2:.1f}" text-anchor="middle">{period_label(p)} non codée</text>')
     for v in range(0, mx + 1, max(1, mx // 4)):
         out.append(f'<text x="26" y="{py(v)+4:.1f}" text-anchor="end">{v}</text><line x1="32" x2="{w-10}" y1="{py(v):.1f}" y2="{py(v):.1f}" stroke="var(--grid)" stroke-width=".6"/>')
     for team, col in (('A', 'var(--A)'), ('B', 'var(--B)')):
@@ -151,7 +151,7 @@ def score_flow_html(S):
         parts.append(f"temps de jeu en tête : {E(n['A'])} {_mmss(t['A'])}, {E(n['B'])} {_mmss(t['B'])}, "
                      f"égalité {_mmss(t['egalite'])} (sur {_mmss(t['total'])} de périodes codées)")
     elif d.get('periodes_manquantes'):
-        gaps = ', '.join(f'P{p}' for p in d['periodes_manquantes'])
+        gaps = ', '.join(f'{period_label(p)}' for p in d['periodes_manquantes'])
         parts.append(f'temps passé en tête et plus longue période sans marquer non mesurés ({gaps} non codée(s) : '
                      f'score inconnu pendant ce temps)')
     else:
@@ -169,7 +169,7 @@ def score_flow_html(S):
     head = 'Déroulé du score (buts codés)'
     if d.get('periodes_manquantes'):
         # Score de départ supposé 0–0 et buts des périodes absentes inconnus : écarts et changements en tête partiels.
-        head += (f" — {', '.join(f'P{p}' for p in d['periodes_manquantes'])} non codée(s), écarts et changements en tête "
+        head += (f" — {', '.join(f'{period_label(p)}' for p in d['periodes_manquantes'])} non codée(s), écarts et changements en tête "
                  f"calculés sur les seules périodes codées")
     return f'<p class="sub" id="derouleScore">{head} : ' + ' · '.join(parts) + '.</p>'
 
@@ -237,7 +237,7 @@ def goals_table(S, video_link=None):
         if g.get('passeuse') and g.get('passeuse_deduite'):  # P1-162
             passer += (' <span class="sub" title="déduite de la passe réussie codée vers la buteuse juste avant le but">'
                        '(passe codée)</span>')
-        rows.append(f'<tr><td>P{g["periode"]} {c // 60:02d}:{c % 60:02d}</td>'
+        rows.append(f'<tr><td>{period_label(g["periode"])} {c // 60:02d}:{c % 60:02d}</td>'
                     f'<td><span class="chip" style="background:var(--{g["equipe"]})"></span>{E(S["noms"][g["equipe"]])}</td>'
                     f'<td>#{E(g["joueur"] or "?")}</td><td>{passer}</td>'
                     f'<td>{E(SITUATION_LABEL.get(g["situation"], g["situation"]))}</td><td><b>{g["A"]}–{g["B"]}</b></td><td>{play}</td></tr>')
@@ -280,7 +280,7 @@ def fouls_table(S, video_link=None):
         play = (f'<a href="{E(link)}{vs:.0f}" title="Revoir à {vs:.0f} s">▶ {int(vs) // 60}:{int(vs) % 60:02d}</a>'
                 if link and vs is not None else '–')
         kind = 'Penalty concédé' if f['type'] == 'penalty_concede' else 'Exclusion'
-        rows.append(f'<tr><td>P{f["periode"]} {c // 60:02d}:{c % 60:02d}</td>'
+        rows.append(f'<tr><td>{period_label(f["periode"])} {c // 60:02d}:{c % 60:02d}</td>'
                     f'<td><span class="chip" style="background:var(--{f["equipe"]})"></span>{E(S["noms"][f["equipe"]])}</td>'
                     f'<td>{kind}</td><td>{("#" + E(f["joueur"])) if f.get("joueur") else "–"}</td>'
                     f'<td>{("#" + E(f["provoquee_par"])) if f.get("provoquee_par") else "–"}</td>'
@@ -299,12 +299,12 @@ def player_fouls_table(S):
     if not d:
         return ''
     pers = sorted({p for v in d.values() for p in v['periodes']})
-    head = ''.join(f'<th>P{p}</th>' for p in pers)
+    head = ''.join(f'<th>{period_label(p)}</th>' for p in pers)
     rows = []
     for (t, j), v in sorted(d.items(), key=lambda kv: (kv[0][0], -kv[1]['total'], kv[0][1])):
         cells = ''.join(f'<td>{v["periodes"].get(p, 0) or "–"}</td>' for p in pers)
         fin = v.get('definitive')
-        third = f'P{fin[0]} {int(fin[1] or 0) // 60:02d}:{int(fin[1] or 0) % 60:02d}' if fin else '–'
+        third = f'{period_label(fin[0])} {int(fin[1] or 0) // 60:02d}:{int(fin[1] or 0) % 60:02d}' if fin else '–'
         rows.append(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
                     f'{cells}<td><b>{v["total"]}</b>{" ⛔" if v["total"] >= 3 else ""}</td><td>{third}</td></tr>')
     return ('<h3 id="fautesJoueusePeriode">Fautes personnelles par joueuse et par période</h3><div style="overflow-x:auto">'
@@ -481,8 +481,8 @@ def insights(S, spatial=None):
             g = max(X['buts_periode'].values())
             best = [p for p, v in sorted(X['buts_periode'].items()) if v == g]
             if g and len(best) < len(X['buts_periode']):
-                which = (f"P{best[0]} ({g} but{'s' if g > 1 else ''})" if len(best) == 1 else
-                         f"{', '.join(f'P{p}' for p in best[:-1])} et P{best[-1]} à égalité ({g} but{'s' if g > 1 else ''} chacune)")
+                which = (f"{period_label(best[0])} ({g} but{'s' if g > 1 else ''})" if len(best) == 1 else
+                         f"{', '.join(f'{period_label(p)}' for p in best[:-1])} et {period_label(best[-1])} à égalité ({g} but{'s' if g > 1 else ''} chacune)")
                 out.append(f"Meilleure période de {E(X['nom'])} : {which} ; {serie(S['meilleure_serie'][T])}.")
             elif g and len(best) > 1:
                 out.append(f"{E(X['nom'])} marque autant dans {each} ({g} but{'s' if g > 1 else ''}) ; "
@@ -601,7 +601,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     # P1-134 : période absente entre deux périodes codées = colonne « non codée » (« – »), pas une colonne manquante.
     gaps = set((S.get('deroule_score') or {}).get('periodes_manquantes') or [])
     cols = sorted(set(S['periodes']) | gaps)
-    per = ''.join(f'<th>P{p}</th>' if p not in gaps else f'<th title="Période non codée">P{p} (non codée)</th>' for p in cols)
+    per = ''.join(f'<th>{period_label(p)}</th>' if p not in gaps else f'<th title="Période non codée">{period_label(p)} (non codée)</th>' for p in cols)
     tr = lambda X: f'<tr><td>{E(X["nom"])}</td>' + ''.join(f'<td>{X["buts_periode"].get(p, 0)}</td>' if p not in gaps else '<td>–</td>' for p in cols) + f'<td><b>{X["buts"]}</b></td></tr>'
     secs.append(f'<section id="score"><h2>Évolution du score</h2><p class="sub">Survoler un point pour la buteuse et la situation.</p>'
                 f'{score_timeline_svg(S)}{score_flow_html(S)}<table><thead><tr><th>Équipe</th>{per}<th>Total</th></tr></thead><tbody>{tr(A)}{tr(B)}</tbody></table>'
@@ -612,13 +612,13 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         return ('<table><thead><tr><th>Période</th><th>Buts</th><th>Encaissés</th><th>Tirs</th><th>%</th><th>Possessions</th>'
                 '<th>Excl. obtenues</th><th title="Buts en supériorité / occasions (possessions 6c5 codées, sinon exclusions adverses)">Sup.</th><th>Pertes</th>'
                 '<th title="Arrêts de la gardienne / tirs cadrés adverses de la période">Arrêts</th></tr></thead><tbody>'
-                + ''.join(f'<tr><td>P{p}</td><td>{r["buts"]}</td><td>{r["encaisses"]}</td><td>{r["tirs"]}</td><td>{p0(r["pct"])}</td>'
+                + ''.join(f'<tr><td>{period_label(p)}</td><td>{r["buts"]}</td><td>{r["encaisses"]}</td><td>{r["tirs"]}</td><td>{p0(r["pct"])}</td>'
                           f'<td>{nc(r["possessions"], "possession")}</td><td>{nc(r["exclusions_obtenues"], "exclusion")}</td>'
                           f'<td>{snc(str(r["sup_buts"]) + "/" + str(r["sup_occasions"]))}</td>'
                           f'<td>{nc(r["pertes"], "perte", "possession")}</td>'
                           f'<td>{r.get("arrets", 0)}/{r.get("cadres_adverses", 0)}</td></tr>'
                           if (r := pp.get(p)) is not None else
-                          f'<tr class="nonCodee"><td>P{p}</td><td colspan="9">non codée (aucun événement)</td></tr>'
+                          f'<tr class="nonCodee"><td>{period_label(p)}</td><td colspan="9">non codée (aucun événement)</td></tr>'
                           for p in sorted(set(pp) | gaps))
                 + '</tbody></table>' + ('' if (S.get('types_codes') is None or {'possession', 'exclusion', 'perte'} <= coded) and sit_known
                                         else '<p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).</p>'))
@@ -769,7 +769,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     note = '' if S.get('temps_de_jeu_disponible') else '<p class="warn">Temps de jeu et +/- indisponibles : coder les lignes « entree » / « sortie » (titulaires = entree au début de P1).</p>'
     if S.get('temps_de_jeu_lacune'):
         note = ('<p class="warn" id="tempsDeJeuLacune">Temps de jeu et +/- non mesurés : '
-                + ', '.join(f'P{p}' for p in S['temps_de_jeu_lacune'])
+                + ', '.join(f'{period_label(p)}' for p in S['temps_de_jeu_lacune'])
                 + ' non codée(s) (entrées, sorties et buts inconnus pendant ce temps).</p>')
     secs.append('<section id="joueuses"><h2>Statistiques individuelles</h2><p class="sub">Cliquer sur un en-tête pour trier. Le tableau défile horizontalement sur mobile. « – » : action non codée dans ce match (non mesuré, pas zéro).</p>' + note
                 + '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th><th>Min</th><th>Buts</th><th>Tirs</th><th>%</th><th>Passes déc.</th>'
@@ -820,7 +820,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 opts = '; '.join(f"partenaire à {o['distance_but']:.1f} m du but, libre de {o['espace']:.1f} m" for o in sn['options']) or 'aucune partenaire plus proche et libre'
                 free_txt = f'tireuse libre de {sn["espace_tireuse"]:.1f} m'
             lab = dict(but='but', arret='arrêté', hors_cadre='hors cadre', contre='contré', poteau='poteau').get(e['issue'], e['issue'])
-            cards += (f'<div><h3>{E(S["noms"][e["equipe"]])} #{E(e["joueur"] or "?")} — {E(lab)} · P{e["periode"]} '
+            cards += (f'<div><h3>{E(S["noms"][e["equipe"]])} #{E(e["joueur"] or "?")} — {E(lab)} · {period_label(e["periode"])} '
                       f'{int(e["chrono"]//60)}:{int(e["chrono"]%60):02d}</h3>{iso_svg(sn, pool)}'
                       f'<p class="sub">Tir à {sn["distance_tir"]:.1f} m, {free_txt}. Options : {E(opts)}.</p></div>')
         secs.append('<section id="tir3d"><h2>Moment du tir en 3D et alternatives</h2>'

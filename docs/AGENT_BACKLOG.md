@@ -1428,6 +1428,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `video.error` car app.js est `defer`). Décision : pas de réencodage HEVC→H.264 systématique sur Render (coût CPU
   d'un match entier) ; les clips de preuve sont déjà réencodés H.264. Cache app.js invalidé (`r=20261206`).
   `tests/test_video_playback_notice_p2_121.py` (+ `tests/js/video_playback_notice_check.js` exécuté si node présent).
+- [x] **P2-122** (passage 68) Prolongations affichées « Prol. 1 », « Prol. 2 » (comme les feuilles officielles) au lieu
+  de « P5 », « P6 » dans tout le rapport stats et les contrôles de cohérence (`events.period_label`, `report`,
+  `consistency`). Les exports CSV gardent le numéro (réimport). `tests/test_analytics_overtime_labels.py`.
 ### P3 — nettoyage / optimisation
 - [x] **P3-11** (passage 66) Messages d'erreur visibles encore en anglais : 400 des modes de capture / analyse par lien
   (`analysis_product_routes`, `analysis_match_routes`, `capture_turbo_routes(_v4/_v5/_v7)`, `url_analysis_routes`,

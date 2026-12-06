@@ -34,6 +34,15 @@ from analytics import advanced
 from analytics.pool import Pool, SHOT_ZONES
 
 SUPERIORITY_SITUATIONS = {'superiorite', 'inferiorite'}
+def period_label(p):
+    """P2-122 : « P1 »…« P4 », puis « Prol. 1 », « Prol. 2 »… (périodes 5+ = prolongations, comme les feuilles officielles)."""
+    try:
+        n = int(p)
+    except (TypeError, ValueError):
+        return f'P{p}'
+    return f'P{n}' if n <= 4 else f'Prol. {n - 4}'
+
+
 PERIOD_S = 480  # 4 x 8 min (seniors World Aquatics) ; jeunes 4 x 7 / 4 x 6 : durée paramétrable
 TYPES = {'possession', 'tir', 'passe', 'duel', 'relance', 'faute', 'exclusion', 'penalty_concede', 'perte',
          'interception', 'contre', 'sprint', 'temps_mort', 'entree', 'sortie'}

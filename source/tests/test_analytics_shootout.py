@@ -47,7 +47,7 @@ def test_report_header_shows_match_score_and_shootout_line():
     assert not errors
     assert '10 – 10' in html
     assert 'id="tirsAuBut"' in html and 'vainqueur : Nice' in html
-    assert '<th>P5</th>' not in html
+    assert '<th>P5</th>' not in html and '<th>Prol. 1</th>' not in html  # P2-122 : libellé des prolongations
 
 
 def test_import_period_label_tab_and_summary():

@@ -4,6 +4,8 @@ Chaque contrôle renvoie un message « à vérifier » ; aucune ligne n'est modi
 """
 from collections import Counter, defaultdict
 
+from analytics.events import period_label
+
 PERSONAL_FOUL_TYPES = ('exclusion', 'penalty_concede')  # fautes personnelles (3 = exclusion définitive)
 MAX_PERSONAL_FOULS = 3
 CAPS = range(1, 15)  # bonnets 1 à 14 (gardiennes 1 et 13)
@@ -21,7 +23,7 @@ def other_team(t):
 
 def _clock(e):
     c = int(e['chrono'])
-    return f"P{e['periode']} {c // 60:02d}:{c % 60:02d}"
+    return f"{period_label(e['periode'])} {c // 60:02d}:{c % 60:02d}"
 
 
 def personal_fouls(events):
@@ -75,7 +77,7 @@ def checks(events, pool=None, names=None, shootout=None):
         # ni action est quasi impossible ; un codage clairsemé (temps morts seuls…) peut laisser une période vide.
         holes = [p for p in range(1, played[-1]) if p not in played]
         if holes:
-            issues.append(f"Aucun événement codé en {', '.join(f'P{p}' for p in holes)} alors que P{played[-1]} en a — "
+            issues.append(f"Aucun événement codé en {', '.join(f'{period_label(p)}' for p in holes)} alors que {period_label(played[-1])} en a — "
                           f"fichier ou feuille de cette période oublié ? Totaux du match partiels.")
     # 0b (P1-139). Faute codée COMMISE dont l'issue dit « obtenue » (codage importé avant la traduction P1-139) : comptée
     #     pour l'équipe de la ligne alors qu'elle a peut-être été obtenue par elle -> à vérifier, jamais inversée ici.
@@ -207,7 +209,7 @@ def checks(events, pool=None, names=None, shootout=None):
     seen = Counter((e['periode'], e['chrono'], e['equipe']) for e in events if e['type'] == 'tir' and e['issue'] == 'but')
     for (p, c, team), n in sorted(seen.items()):
         if n > 1:
-            issues.append(f"{names[team]} : {n} buts codés au même instant (P{p} {int(c) // 60:02d}:{int(c) % 60:02d}) — doublon probable.")
+            issues.append(f"{names[team]} : {n} buts codés au même instant ({period_label(p)} {int(c) // 60:02d}:{int(c) % 60:02d}) — doublon probable.")
     # 4a (P1-57). Deux buts de la même équipe à moins de 3 s de jeu d'écart (instants différents, même période) :
     #     après un but, l'adversaire remet en jeu au centre avec le ballon -> rebut quasi impossible ; doublon
     #     probable avec une faute de frappe sur le chrono.
@@ -233,7 +235,7 @@ def checks(events, pool=None, names=None, shootout=None):
         # semblait cohérent alors que la P4 comptait 2 buts pour 1 exclusion.
         short = [(p, c[1], c[2] or c[3]) for p, c in sorted(by.items()) if c[1] > (c[2] or c[3])]
         if short:
-            detail = ' ; '.join(f"P{p} : {g} but(s) en supériorité pour {n} supériorité(s) codée(s)" for p, g, n in short)
+            detail = ' ; '.join(f"{period_label(p)} : {g} but(s) en supériorité pour {n} supériorité(s) codée(s)" for p, g, n in short)
             issues.append(f"{names[team]} : {detail} (exclusions adverses ou possessions 6c5 de la période) — "
                           f"exclusion(s) probablement non codée(s) ; les occasions de supériorité sont comptées au "
                           f"moins égales aux buts.")
@@ -306,7 +308,7 @@ def checks(events, pool=None, names=None, shootout=None):
     sprints = Counter(e['periode'] for e in events if e['type'] == 'sprint')
     for period, n in sorted(sprints.items(), key=lambda kv: str(kv[0])):
         if n > 1:
-            issues.append(f"P{period} : {n} sprints codés (un seul sprint ouvre chaque période ; après un but la reprise "
+            issues.append(f"{period_label(period)} : {n} sprints codés (un seul sprint ouvre chaque période ; après un but la reprise "
                           f"se fait au centre) — doublon ou « sprint » utilisé pour une autre action, à vérifier.")
     # 4f. Prolongation codée alors que le score n'était pas à égalité à la fin du temps réglementaire.
     overtime = [e for e in events if isinstance(e['periode'], int) and e['periode'] > REGULAR_PERIODS]
