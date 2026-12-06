@@ -2379,3 +2379,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   vérifié au-delà de 4 : laissé) ; termes ambigus du passage 62 toujours en attente de l'utilisateur.
 - Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-06 ~03:40–04:15 UTC (passage 64)
+- Audit : lecture « à l'œil » de deux rapports complets générés (match sans possessions ; match avec possessions, passes,
+  entrées/sorties) pour chercher des chiffres illogiques plutôt que des plantages ; fuzz passes décisives (1 500 matchs :
+  passes déc. d'équipe ≤ buts hors penalty, = buts portant une passeuse).
+- Faits : P1-159 (passe décisive à soi-même jamais comptée), P1-160 (« Actions défensives » marquée partielle quand
+  interceptions / duels ne sont pas codés), P1-161 (contrôle supériorité : message par période, plus de totaux trompeurs),
+  P1-162 (passe décisive déduite de la passe codée vers la buteuse ≤ 5 s avant le but).
+- Tests : 468 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p1-159` (a369b18) avant avance rapide de main ;
+  P1-160 à P1-162 : CI sur a4f050e avant avance rapide (voir commits).
+- Lacunes : équipe qui code ses passes, but sans passe codée juste avant = « 0 passe déc. » (indiscernable d'une action
+  individuelle) ; termes ambigus du passage 62 et « exclusion subie » toujours en attente de l'utilisateur.
+- Avancement estimé : fichier unique ~97 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
