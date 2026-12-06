@@ -19,6 +19,7 @@ import re
 import xml.etree.ElementTree as ET
 
 MAX_INSTANCES = 5000
+MAX_CLIP_S = 60.0  # au-delà : segment (possession, période), pas un clip d'action
 CLIP_S = 3.0  # durée à partir de laquelle une action est un clip (contexte avant / après l'action)
 STAT_COLUMNS = ('periode', 'chrono', 'equipe', 'joueur', 'joueur2', 'type', 'issue', 'situation', 'video_s',
                 'gardienne', '_ecoule', 'x', 'y')
@@ -96,7 +97,8 @@ def timeline_to_csv(raw, rejects=None, aliases=None, notices=None) -> str:
         raise ValueError('aucune action (<instance>) dans ce fichier XML')
     if len(instances) > MAX_INSTANCES:
         raise ValueError(f"trop d'actions dans le fichier XML (max {MAX_INSTANCES})")
-    rows, groups, clips = [], [], []
+    rows, groups, clips, markers = [], [], [], []
+    from analytics.app_bridge import period_from_name
     for number, node in enumerate(instances, start=1):
         start = _seconds(_child_text(node, 'start'))
         values = {}
@@ -115,11 +117,17 @@ def timeline_to_csv(raw, rejects=None, aliases=None, notices=None) -> str:
             known = values.setdefault(group, [])
             if text not in known:
                 known.append(text)
-        rows.append((number, start, _child_text(node, 'code'), values, notes))
+        code = _child_text(node, 'code')
         end = _seconds(_child_text(node, 'end'))
-        if start is not None and end is not None and end - start >= CLIP_S:
+        period = period_from_name(code) if not values and not notes else None
+        if period and start is not None and end is not None and end > start:
+            # P2-139 : segment « Q1 » / « 2nd Quarter » couvrant une période : pas une action ; sert à dater les actions.
+            markers.append((start, end, period))
+            continue
+        rows.append((number, start, code, values, notes))
+        if start is not None and end is not None and CLIP_S <= end - start <= MAX_CLIP_S:
             clips.append(end - start)
-    if notices is not None and clips and len(clips) * 2 >= len(instances):
+    if notices is not None and clips and len(clips) * 2 >= len(rows):
         # P1-184 : un outil de découpage enregistre des CLIPS (début quelques secondes avant l'action, pour le
         # contexte) : l'instant vidéo importé est le début du clip, pas l'instant du tir — dit, jamais « corrigé ».
         clips.sort()
@@ -146,8 +154,21 @@ def timeline_to_csv(raw, rejects=None, aliases=None, notices=None) -> str:
     cap_button = code_col is None and 'joueur' not in keys and bool(codes) and all(_CAP_BUTTON.search(c) for c in codes)
     from analytics.app_bridge import split_cap_name
     note_group = next((g for g in groups if mapped.get(g) == 'note'), None)
+    period_group = next((g for g in groups if mapped.get(g) == 'periode'), None)
+    marker_period = {}
+    if markers:
+        for number, start, _, values, _ in rows:
+            if start is None or (period_group and values.get(period_group)):
+                continue
+            inside = {p for a, b, p in markers if a <= start <= b}
+            if len(inside) == 1:
+                marker_period[number] = inside.pop()
+        if notices is not None and marker_period:
+            n = len(marker_period)
+            notices.append(f"{n} action{'s' if n > 1 else ''} sans période datée{'s' if n > 1 else ''} par les segments "
+                           f"de période de la timeline ({', '.join(sorted({p for *_, p in markers}))}) — à vérifier si un segment déborde")
     header = list(groups)
-    extra = [c for c in ('video_s', code_col, 'equipe' if split else None, 'joueur' if cap_button else None, 'note')
+    extra = [c for c in ('video_s', 'periode' if marker_period and not period_group else None, code_col, 'equipe' if split else None, 'joueur' if cap_button else None, 'note')
              if c and c not in keys]
     header += extra
     out = io.StringIO()
@@ -166,6 +187,8 @@ def timeline_to_csv(raw, rejects=None, aliases=None, notices=None) -> str:
         if 'video_s' in extra:
             line['video_s'] = '' if start is None else f'{start:.3f}'.rstrip('0').rstrip('.')
         note_parts = list(notes)
+        if number in marker_period:
+            line[period_group or 'periode'] = marker_period[number]
         if split is not None:
             team, action = split.get(code) or ('', code)
             line['type'], line['equipe'] = action, team

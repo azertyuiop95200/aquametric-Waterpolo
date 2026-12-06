@@ -61,3 +61,24 @@ def test_clip_start_is_announced_as_possibly_early_p1_184():
     conflicts = []
     merge_csv_files([('m.xml', instant)], conflicts=conflicts)
     assert not any('clip' in c for c in conflicts), conflicts
+
+
+def test_period_segments_are_not_actions_and_date_the_actions_p2_139():
+    raw = _xml(_instance(0, 'Q1', [], end=600),
+               _instance(100, 'Shot', [('Clock', '5:32'), ('Team', 'A'), ('Result', 'Goal')], end=106),
+               _instance(620, '2nd Quarter', [], end=1200),
+               _instance(700, 'Shot', [('Clock', '6:00'), ('Team', 'B'), ('Result', 'Saved')], end=706),
+               _instance(1300, 'Shot', [('Clock', '1:00'), ('Team', 'B'), ('Result', 'Saved')], end=1306))
+    conflicts = []
+    _, parsed, errors, _ = merge_csv_files([('m.xml', raw)], conflicts=conflicts)
+    assert sorted((e['periode'], e['equipe']) for e in parsed) == [(1, 'A'), (2, 'B')]
+    assert len(errors) == 1 and 'periode manquante' in errors[0], errors  # hors de tout segment : jamais devinée
+    assert any('2 actions sans période datées par les segments' in c for c in conflicts), conflicts
+    assert any('médiane 6 s' in c for c in conflicts), conflicts  # les segments ne comptent pas comme clips
+
+
+def test_period_label_of_the_action_wins_over_the_segment():
+    raw = _xml(_instance(0, 'Q1', [], end=600),
+               _instance(100, 'Shot', [('Period', '2'), ('Clock', '5:32'), ('Team', 'A'), ('Result', 'Goal')]))
+    _, parsed, errors, _ = merge_csv_files([('m.xml', raw)])
+    assert not errors and parsed[0]['periode'] == 2

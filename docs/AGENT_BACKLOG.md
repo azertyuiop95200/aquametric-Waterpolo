@@ -1075,6 +1075,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   importé tel quel : compté comme une joueuse à part, ou signalé à tort comme « nom » de joueuse. Contrôle de cohérence
   dédié (`consistency.KEEPER_LABELS`) : « gardienne probable — bonnet 1 ou 13 indiscernable : remplacer par son numéro » ;
   jamais converti automatiquement. `tests/test_analytics_keeper_label_p2_129.py`.
+- [x] **P2-139** (passage 78) Timeline XML avec segments de période (instances « Q1 », « 2nd Quarter »… sans libellé,
+  courantes dans Sportscode) : avant, chacune était rejetée « periode manquante » et comptée comme clip (« durée médiane
+  580 s »). Maintenant ce ne sont plus des actions ; une action SANS période dont le début tombe dans exactement un
+  segment reçoit cette période (dit dans « à vérifier ») ; hors segment = toujours rejetée ; un libellé « Period » de
+  l'action l'emporte. Clips de plus de 60 s exclus de la durée médiane P1-184. Le chrono reste exigé.
+  `test_period_segments_are_not_actions_and_date_the_actions_p2_139`.
 - [x] **P2-138** (passage 78) Import : « Miss » / « Missed shot » codé comme TYPE (bouton de timeline) = tir hors cadre,
   même lecture que l'issue « Miss » déjà en place (avant : « type inconnu 'miss' ») ; « Miss » + « Goal » reste rejeté.
   `tests/test_analytics_import_miss_type_p2_138.py`.
