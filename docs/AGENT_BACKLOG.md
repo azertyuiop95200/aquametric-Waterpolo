@@ -1731,6 +1731,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   infobulles « n passe(s) » → accords réels (`report.nb`, 0 et 1 au singulier). Les messages de `consistency.py` gardent
   leurs « (s) » (tolérés). Chaînes attendues de 7 tests mises à jour (mêmes nombres, assertion négative P1-84 conservée).
   `tests/test_analytics_report_plural_p3_19.py`.
+- [x] **P3-20** (passage 80) Écarts feuille de totaux / codage (`box_score.compare_with_coding`) : « 1 but(s) », « 2 tir(s) »,
+  « 1 buts de l'équipe codé(s) sans joueuse » -> « 1 but », « 2 tirs », « 1 exclusion de l'équipe codée sans joueuse »
+  (`box_score._nb`). Assertions de `test_analytics_box_score.py` mises au texte exact ; les assertions négatives
+  (« pas d'écart de tirs en supériorité ») couvrent singulier ET pluriel (regex), pour ne pas être affaiblies.
+  Reste : `consistency.py` (≈ 37 formes « (s) ») et `report.py` (≈ 14).
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes
   importées (et par des tests + `live-browser-capture-e2e.yml`) : pas supprimables sans aplatir la chaîne (gros chantier).
   `analysis_input_routes_v2.create_flexible_uploaded_match`/`create_flexible_url_analysis` masquées,

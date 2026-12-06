@@ -21,6 +21,14 @@ LABELS = {'buts': 'Buts', 'tirs': 'Tirs', 'buts_sup': 'Buts sup.', 'tirs_sup': '
           'excl_provoquees': 'Excl. prov.', 'penalties_concedes': 'Pen. concédés', 'penalties_obtenus': 'Pen. obtenus',
           'arrets': 'Arrêts', 'interceptions': 'Interc.', 'contres': 'Contres', 'pertes': 'Pertes',
           'sprints': 'Sprints', 'minutes': 'Min'}
+_SINGULAR = {'buts': 'but', 'tirs': 'tir', 'exclusions': 'exclusion'}
+
+
+def _nb(n, label):
+    """« 1 but », « 2 buts », « 0 exclusion » (P3-20 : avant « 1 but(s) », « 1 buts ») ; abréviations inchangées."""
+    return f"{n} {_SINGULAR[label] if label in _SINGULAR and abs(n) < 2 else label}"
+
+
 SYNONYMS = {
     'team': 'equipe', 'club': 'equipe', 'pays': 'equipe', 'country': 'equipe',
     'bonnet': 'joueur', 'cap': 'joueur', 'numero': 'joueur', 'no': 'joueur', 'num': 'joueur', 'n': 'joueur', 'player': 'joueur',
@@ -561,7 +569,7 @@ def compare_with_coding(rows, events, names=None):
         box_goals = sum(r.get('buts', 0) for r in mine)
         coded_goals = sum(1 for e in events if e['equipe'] == T and e['type'] == 'tir' and e['issue'] == 'but')
         if box_goals != coded_goals:
-            out.append(f"{names[T]} : {box_goals} but(s) sur la feuille importée, {coded_goals} dans le codage.")
+            out.append(f"{names[T]} : {_nb(box_goals, 'buts')} sur la feuille importée, {coded_goals} dans le codage.")
     # Buts et exclusions : toujours comparés (comportement historique). Les autres colonnes : seulement si le
     # codage les attribue dans cette équipe (tirs avec tireuse, buts avec passeuse, tirs cadrés avec gardienne…).
     always = ('buts', 'exclusions')
@@ -579,13 +587,13 @@ def compare_with_coding(rows, events, names=None):
     # joueuse ne suffit plus) ; seulement si la colonne est renseignée pour TOUTES ses joueuses (sinon total partiel).
     for T in ('A', 'B'):
         mine = [r for r in rows if r['equipe'] == T]
-        for stat, etype, label in (('tirs', 'tir', 'tir(s)'), ('exclusions', 'exclusion', 'exclusion(s)')):
+        for stat, etype in (('tirs', 'tir'), ('exclusions', 'exclusion')):
             if not unattributed.get((T, stat)) or not mine or not all(stat in r for r in mine):
                 continue
             box_total = sum(r[stat] for r in mine)
             coded_total = sum(1 for e in events if e['equipe'] == T and e['type'] == etype)
             if box_total != coded_total:
-                out.append(f"{names[T]} : {box_total} {label} sur la feuille importée, {coded_total} dans le codage.")
+                out.append(f"{names[T]} : {_nb(box_total, stat)} sur la feuille importée, {coded_total} dans le codage.")
     # P2-112 : buts par situation (supériorité, penalty, contre-attaque) de la feuille comparés au codage, au total
     # d'équipe. Seulement si le codage saisit des situations pour cette équipe (au moins une action hors « jeu placé » ;
     # sinon tout tombe en « jeu placé » par défaut et l'écart serait inventé). Case vide = non lue : un total de feuille INFÉRIEUR au codage n'est signalé que si la
@@ -599,7 +607,7 @@ def compare_with_coding(rows, events, names=None):
         # code que les buts et tout écart de tirs serait inventé).
         shots_coded = any(e['equipe'] == T and e['type'] == 'tir' and e['issue'] != 'but' for e in events)
         for sit, coded_name in coded_sit.items():
-            for stat, word, goals_only in (('buts', 'but(s)', True), ('tirs', 'tir(s)', False)):
+            for stat, goals_only in (('buts', True), ('tirs', False)):
                 if not goals_only and not shots_coded:
                     continue
                 key = f'{stat}_{sit}'
@@ -621,7 +629,7 @@ def compare_with_coding(rows, events, names=None):
                          and e.get('situation') == coded_name],
                         cap=Counter(e['periode'] for e in team_goals))
                 if box_total > coded_total or (box_total < coded_total and len(filled) == len(mine)):
-                    out.append(f"{names[T]} : {box_total} {word} en {_SITUATION_NAMES[sit]} sur la feuille importée, "
+                    out.append(f"{names[T]} : {_nb(box_total, stat)} en {_SITUATION_NAMES[sit]} sur la feuille importée, "
                                f"{coded_total} dans le codage.")
     has_pen_col = {T: any('penalties_obtenus' in r for r in rows if r['equipe'] == T) for T in ('A', 'B')}
     for r in rows:
@@ -637,8 +645,9 @@ def compare_with_coding(rows, events, names=None):
             if stat in r and r[stat] != c[stat]:
                 label = stat if stat in ('buts', 'tirs', 'exclusions') else LABELS[stat].lower()
                 n = unattributed.get((r['equipe'], stat), 0)
-                note = f" ({n} {label} de l'équipe codé(s) sans joueuse)" if n and r[stat] > c[stat] else ''
-                out.append(f"{names[r['equipe']]} #{r['joueur']} : {r[stat]} {label} sur la feuille, {c[stat]} dans le codage{note}.")
+                coded_word = 'codé' + ('e' if stat == 'exclusions' else '') + ('s' if n > 1 else '')
+                note = f" ({_nb(n, label)} de l'équipe {coded_word} sans joueuse)" if n and r[stat] > c[stat] else ''
+                out.append(f"{names[r['equipe']]} #{r['joueur']} : {_nb(r[stat], label)} sur la feuille, {c[stat]} dans le codage{note}.")
     return out[:30]
 
 

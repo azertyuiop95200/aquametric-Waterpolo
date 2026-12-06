@@ -1,4 +1,6 @@
 """Feuille de match en totaux par joueuse : importée telle quelle, jamais datée, comparée au codage."""
+import re
+
 from analytics import box_score
 from analytics import events as ev
 from analytics.app_bridge import team_aliases
@@ -43,7 +45,7 @@ def test_comparison_with_coding_and_html():
                               '1,5:00,A,5,tir,but\n1,4:00,B,4,tir,but\n1,3:00,A,5,exclusion,\n')
     names = {'A': 'Nice', 'B': 'Lille'}
     msgs = box_score.compare_with_coding(rows, coded, names)
-    assert 'Lille : 2 but(s) sur la feuille importée, 1 dans le codage.' in msgs
+    assert 'Lille : 2 buts sur la feuille importée, 1 dans le codage.' in msgs
     assert any('Nice #5 : 2 exclusions sur la feuille, 1' in m for m in msgs)
     assert not any('Nice #5 : 3 buts' in m for m in msgs)
     html = box_score.render_html(rows, names, msgs)
@@ -102,8 +104,8 @@ def test_player_gap_mentions_team_events_coded_without_player():
     coded, _ = ev.load_events('periode,chrono,equipe,joueur,type,issue\n1,7:00,A,5,tir,but\n1,6:00,A,,tir,but\n'
                               '1,5:00,A,,exclusion,\n')
     msgs = box_score.compare_with_coding(rows, coded, {'A': 'Nice', 'B': 'Lille'})
-    assert "Nice #5 : 2 buts sur la feuille, 1 dans le codage (1 buts de l'équipe codé(s) sans joueuse)." in msgs
-    assert "Nice #5 : 1 exclusions sur la feuille, 0 dans le codage (1 exclusions de l'équipe codé(s) sans joueuse)." in msgs
+    assert "Nice #5 : 2 buts sur la feuille, 1 dans le codage (1 but de l'équipe codé sans joueuse)." in msgs
+    assert "Nice #5 : 1 exclusion sur la feuille, 0 dans le codage (1 exclusion de l'équipe codée sans joueuse)." in msgs
     assert not any(m.startswith('Nice :') for m in msgs)  # total d'équipe concordant (2 buts)
 
 
@@ -113,8 +115,8 @@ def test_team_totals_for_shots_and_exclusions_only_when_column_complete():
                               '1,5:00,A,,exclusion,\n')
     rows, _ = box_score.parse_files([('f.csv', 'equipe,joueur,buts,tirs,exclusions\nA,5,1,3,0\nA,7,0,0,0\n')])
     msgs = box_score.compare_with_coding(rows, coded, {'A': 'Nice', 'B': 'Lille'})
-    assert 'Nice : 3 tir(s) sur la feuille importée, 2 dans le codage.' in msgs
-    assert 'Nice : 0 exclusion(s) sur la feuille importée, 1 dans le codage.' in msgs
+    assert 'Nice : 3 tirs sur la feuille importée, 2 dans le codage.' in msgs
+    assert 'Nice : 0 exclusion sur la feuille importée, 1 dans le codage.' in msgs
     rows, _ = box_score.parse_files([('f.csv', 'equipe,joueur,buts,tirs\nA,5,1,3\nA,7,0,\n')])
     msgs = box_score.compare_with_coding(rows, coded, {'A': 'Nice', 'B': 'Lille'})
     assert not any(m.startswith('Nice : 3 tir') for m in msgs)  # colonne tirs incomplète : pas de total
@@ -315,14 +317,14 @@ def test_goals_by_situation_compared_with_coding_only_when_situations_are_coded(
     coded, _ = ev.load_events(header + '1,7:00,A,5,tir,but,superiorite\n1,6:00,A,5,tir,but,jeu_place\n'
                               '1,5:00,A,7,tir,but,penalty\n1,4:00,A,5,tir,arret,\n')
     msgs = box_score.compare_with_coding(rows, coded, names)
-    assert 'Nice : 2 but(s) en supériorité sur la feuille importée, 1 dans le codage.' in msgs
+    assert 'Nice : 2 buts en supériorité sur la feuille importée, 1 dans le codage.' in msgs
     assert not any('en penalty' in m for m in msgs)
     # Case vide pour #7 : plus de buts en supériorité au codage que sur la feuille = total partiel, non signalé.
     coded, _ = ev.load_events(header + '1,7:00,A,5,tir,but,superiorite\n1,6:00,A,5,tir,but,superiorite\n'
                               '1,5:00,A,7,tir,but,superiorite\n1,4:00,A,5,tir,arret,\n')
     msgs = box_score.compare_with_coding(rows, coded, names)
     assert not any('en supériorité' in m for m in msgs)
-    assert 'Nice : 1 but(s) en penalty sur la feuille importée, 0 dans le codage.' in msgs
+    assert 'Nice : 1 but en penalty sur la feuille importée, 0 dans le codage.' in msgs
 
 
 def test_shots_by_situation_compared_only_when_missed_shots_are_coded():
@@ -331,12 +333,12 @@ def test_shots_by_situation_compared_only_when_missed_shots_are_coded():
     assert not errors, errors
     header = 'periode,chrono,equipe,joueur,type,issue,situation\n'
     coded, _ = ev.load_events(header + '1,7:00,A,5,tir,but,superiorite\n')
-    assert not any('tir(s) en supériorité' in m for m in box_score.compare_with_coding(rows, coded))
+    assert not any(re.search(r'\btirs? en supériorité', m) for m in box_score.compare_with_coding(rows, coded))
     coded, _ = ev.load_events(header + '1,7:00,A,5,tir,but,superiorite\n1,6:00,A,5,tir,arret,superiorite\n'
                               '1,5:00,A,5,tir,arret,jeu_place\n')
     msgs = box_score.compare_with_coding(rows, coded, {'A': 'Nice', 'B': 'Lille'})
-    assert 'Nice : 3 tir(s) en supériorité sur la feuille importée, 2 dans le codage.' in msgs
-    assert not any('but(s) en supériorité' in m for m in msgs)
+    assert 'Nice : 3 tirs en supériorité sur la feuille importée, 2 dans le codage.' in msgs
+    assert not any(re.search(r'\bbuts? en supériorité', m) for m in msgs)
 
 
 def test_situation_goals_also_read_from_possessions_like_the_report():
@@ -354,4 +356,4 @@ def test_situation_goals_also_read_from_possessions_like_the_report():
     coded, _ = ev.load_events(header + '1,7:10,A,,possession,but,superiorite\n1,7:00,A,5,tir,but,jeu_place\n'
                               '2,7:10,A,,possession,but,superiorite\n2,6:00,A,5,tir,arret,\n')
     msgs = box_score.compare_with_coding(rows, coded, {'A': 'Nice', 'B': 'Lille'})
-    assert 'Nice : 2 but(s) en supériorité sur la feuille importée, 1 dans le codage.' in msgs
+    assert 'Nice : 2 buts en supériorité sur la feuille importée, 1 dans le codage.' in msgs
