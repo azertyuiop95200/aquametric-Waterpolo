@@ -2752,3 +2752,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des passes codées juste avant un but (volontaire : la dernière passe n'est pas forcément décisive) ; P3-1 ouvert.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-06 ~14:40–15:05 UTC (passage 75)
+- Audit : P0/P1 restants toujours bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111 toujours ouverte, fusion
+  humaine). Balayage de 150 rapports synthétiques (tirs, possessions, passes, duels, relances, exclusions, temps morts) :
+  aucun plantage, aucun « None » / « nan » / pourcentage > 100 %, aucun score négatif.
+- Fait : P3-18 (« (1 tir) », « sur 1 possession » au singulier dans les points clés).
+- Tests : 521 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p3-18` (62f1bb6) avant avance rapide de main.
+- Lacunes : formes « (s) » (« 1 temps mort(s) », « 0 perte(s) ») tolérées ; « 1/1 buts localisés » toléré ; P3-1 ouvert.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
