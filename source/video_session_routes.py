@@ -114,7 +114,7 @@ def video_session_elite(
     if match_id is not None:
         selected = db.get(Match, match_id)
         if not selected or selected.owner_id != user.id:
-            raise HTTPException(status_code=404, detail="Match not found")
+            raise HTTPException(status_code=404, detail="Match introuvable.")
     if selected is None:
         selected = next((m for m in matches if m.video_path or m.video_url), matches[0] if matches else None)
 

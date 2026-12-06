@@ -414,3 +414,12 @@ def test_login_returns_to_the_requested_page_but_never_off_site():
     assert form.headers["location"] == "/dashboard"
     bad = client.post("/login", data={"email": email, "password": "wrong-pass", "next": "/teams"})
     assert bad.status_code == 400 and 'name="next" value="/teams"' in bad.text
+
+
+def test_missing_match_errors_are_in_french():
+    """P3-10 : un match absent ou d'un autre compte = « Match introuvable. » (plus « Match not found »)."""
+    client = TestClient(app)
+    register(client, "missing404")
+    response = client.get("/api/premium/matches/999999999/brief")
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Match introuvable."

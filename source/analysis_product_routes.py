@@ -58,7 +58,7 @@ def _owned_match(match_id: int, request: Request, db: Session):
     user = _user(request, db)
     match = db.get(Match, match_id)
     if not match or match.owner_id != user.id:
-        raise HTTPException(status_code=404, detail="Match not found")
+        raise HTTPException(status_code=404, detail="Match introuvable.")
     return user, match
 
 

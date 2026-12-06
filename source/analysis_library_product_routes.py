@@ -164,7 +164,7 @@ def published_ultimate_detail(item_id: int, request: Request, db: Session = Depe
     user = _user(request, db)
     item = db.get(MatchLibraryItem, item_id)
     if not item:
-        raise HTTPException(status_code=404, detail="Library match not found")
+        raise HTTPException(status_code=404, detail="Match de la bibliothèque introuvable.")
     stats = db.scalars(
         select(LibraryPlayerMatchStat)
         .where(LibraryPlayerMatchStat.library_match_id == item.id)

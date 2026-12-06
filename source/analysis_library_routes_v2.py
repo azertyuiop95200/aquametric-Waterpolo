@@ -294,7 +294,7 @@ def analysis_library_detail_v2(item_id: int, request: Request, db: Session = Dep
     user = _user(request, db)
     item = db.get(MatchLibraryItem, item_id)
     if not item:
-        raise HTTPException(status_code=404, detail="Library match not found")
+        raise HTTPException(status_code=404, detail="Match de la bibliothèque introuvable.")
 
     quarters = _safe_json(item.quarter_scores_json, [])
     raw_stats = _safe_json(item.team_stats_json, {})

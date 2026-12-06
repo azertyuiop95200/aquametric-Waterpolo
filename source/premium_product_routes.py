@@ -85,7 +85,7 @@ def _owned_match(match_id: int, request: Request, db: Session):
     user = _user(request, db)
     match = db.get(Match, match_id)
     if not match or match.owner_id != user.id:
-        raise HTTPException(status_code=404, detail="Match not found")
+        raise HTTPException(status_code=404, detail="Match introuvable.")
     return user, match
 
 
@@ -300,7 +300,7 @@ def premium_analysis_library_detail(item_id: int, request: Request, db: Session 
     user = _user(request, db)
     item = db.get(MatchLibraryItem, item_id)
     if not item:
-        raise HTTPException(status_code=404, detail="Library match not found")
+        raise HTTPException(status_code=404, detail="Match de la bibliothèque introuvable.")
     dossier = build_public_match_dossier(db, item)
     return TEMPLATES.TemplateResponse(
         request,
