@@ -1454,6 +1454,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « Arrêt du gardien », « Tir hors cadre », « Tir marqué » refusés comme issues de tir → lus (`ISSUE_SYNONYMS`) ;
   « Raté », « Sauvé » restent refusés (ambigus, décision P2-118) ; message d'erreur « issue de tir inconnue » liste
   désormais les issues attendues (`events.load_events`). `test_french_shot_outcome_phrases_are_read`.
+- [x] **P2-125** (passage 69) Durée de période probablement mal réglée (match jeunes 4 × 7 min codé avec le défaut 8 min) :
+  aucun signal, et temps en tête / temps de jeu / durées de possession comptés sur 8 min → contrôle de cohérence quand
+  aucun événement n'est codé au-delà de « durée − 1 min » dans aucune période (≥ 3 périodes de ≥ 5 événements) :
+  « périodes de 7 min (jeunes) ? Régler la durée d'une période » ; jamais corrigé d'office (`consistency.checks`, 0a).
+  `test_period_length_probably_too_long_is_flagged_p2_125`. (Durée des prolongations : déjà réglable dans la page de
+  codage, `#otLen` / `duree_prolongation` — lacune du passage 68 close.)
+
 ### P3 — nettoyage / optimisation
 - [x] **P3-13** (passage 68) Déroulé du score : « plus grand écart : +0 pour B » → « B jamais en tête »
   (`report.score_flow_html`). `tests/test_analytics_score_flow.py`.

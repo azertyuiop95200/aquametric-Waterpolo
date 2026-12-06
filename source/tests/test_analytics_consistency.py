@@ -300,3 +300,16 @@ def test_low_yield_zones_are_named_as_a_general_reference_p1_171():
     assert not errors
     assert 'zones à faible rendement' not in html
     assert 'des ailes à 5-8 m (zones habituellement moins rentables' in html
+
+
+def test_period_length_probably_too_long_is_flagged_p2_125():
+    """P2-125 : périodes de 8 min (défaut) mais aucun événement avant 7:00 restant -> durée de période à vérifier."""
+    body = ''.join(f'{p},{m}:00,A,5,tir,arret,,,,,,\n' for p in (1, 2, 3) for m in (7, 6, 5, 4, 3))
+    msgs = checks(_rows(body))
+    assert any('Aucun événement codé au-delà de 7:00' in m and 'périodes de 7 min' in m for m in msgs), msgs
+    assert not any('Aucun événement codé au-delà' in m for m in checks(_rows(body + '2,7:40,B,3,tir,but,,,,,,\n')))
+    # Durée réglée à 7 min : rien à signaler.
+    rows, _ = ev.load_events(HEAD + body, period_s=420)
+    assert not any('Aucun événement codé au-delà' in m for m in checks(rows))
+    # Codage clairsemé (moins de 3 périodes de 5 événements) : rien.
+    assert not any('Aucun événement codé au-delà' in m for m in checks(_rows('1,6:00,A,5,tir,arret,,,,,,\n')))

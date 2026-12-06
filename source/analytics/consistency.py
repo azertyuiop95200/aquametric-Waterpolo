@@ -79,6 +79,24 @@ def checks(events, pool=None, names=None, shootout=None):
         if holes:
             issues.append(f"Aucun événement codé en {', '.join(f'{period_label(p)}' for p in holes)} alors que {period_label(played[-1])} en a — "
                           f"fichier ou feuille de cette période oublié ? Totaux du match partiels.")
+    # 0a (P2-125). Durée de période probablement mal réglée : périodes de 8 min (défaut) mais aucun événement codé avant
+    #     la 7e minute restante dans aucune des périodes codées (≥ 3 périodes de ≥ 5 événements) -> périodes jeunes de
+    #     7 / 6 min probables : temps en tête, temps de jeu, durées de possession comptés sur 8 min sont faussés.
+    #     Signalé seulement, la durée n'est jamais changée d'office.
+    regular = [e for e in events if isinstance(e['periode'], int) and 1 <= e['periode'] <= REGULAR_PERIODS
+               and e.get('chrono') is not None and 'fin_periode_t' in e and 'debut_periode_t' in e]
+    if regular:
+        length = regular[0]['fin_periode_t'] - regular[0]['debut_periode_t']
+        per = {}
+        for e in regular:
+            per.setdefault(e['periode'], []).append(e['chrono'])
+        full = [p for p, cl in per.items() if len(cl) >= 5]
+        top = max(e['chrono'] for e in regular)
+        if length >= 420 and len(full) >= 3 and top <= length - 60:
+            guess = int(-(-top // 60))
+            issues.append(f"Aucun événement codé au-delà de {int(top // 60)}:{int(top % 60):02d} restant dans aucune période "
+                          f"alors que les périodes durent {length // 60} min — périodes de {guess} min (jeunes) ? Régler "
+                          "la durée d'une période, sinon temps en tête, temps de jeu et durées de possession sont faussés.")
     # 0b (P1-139). Faute codée COMMISE dont l'issue dit « obtenue » (codage importé avant la traduction P1-139) : comptée
     #     pour l'équipe de la ligne alors qu'elle a peut-être été obtenue par elle -> à vérifier, jamais inversée ici.
     drawn_words = ('drawn', 'earned', 'obtenu', 'obtenue', 'provoque', 'provoquee', 'subi', 'subie', 'exclusion_obtenue',
