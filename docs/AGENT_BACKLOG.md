@@ -2767,3 +2767,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Lacunes : formes « (s) » (« 1 temps mort(s) », « 0 perte(s) ») tolérées ; « 1/1 buts localisés » toléré ; P3-1 ouvert.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-06 ~15:40–16:00 UTC (passage 76)
+- Audit : P0/P1 restants toujours bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111 toujours ouverte, fusion
+  humaine). Angle : lacune du passage 75 (formes « (s) » dans le rapport).
+- Fait : P3-19 (accords réels via `report.nb` dans le déroulé du score, les suites de temps morts / exclusions, la
+  couverture des passes décisives, la synthèse et les infobulles de passes).
+- Tests : 523 tests purs analytics OK localement ; CI v12-ci verte sur `agent/p3-19` (224c5a1) avant avance rapide de main.
+- Lacunes : messages de `consistency.py` et `box_score.py` gardent « (s) » (tolérés, nombreux tests) ; « 1/1 buts
+  localisés » toléré ; P3-1 ouvert.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
