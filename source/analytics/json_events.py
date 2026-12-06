@@ -15,6 +15,10 @@ d'en-têtes et de vocabulaire, validation, rejets listés) : rien n'est deviné 
   Un drapeau faux ne dit rien (la situation reste celle du fichier ou de la possession).
 - P2-146 : les mêmes drapeaux rangés dans un sous-objet (« context: {powerPlay: true} », « flags: {isCounterAttack:
   true} ») sont lus de la même façon (mêmes refus en cas de contradiction).
+- P2-147 : une liste d'étiquettes libres (« tags: [Shot, Goal, 6v5] ») est rangée dans les colonnes type / issue /
+  situation SEULEMENT si chaque étiquette est un mot connu du vocabulaire et qu'une seule répartition est possible
+  (une étiquette par colonne, colonne déjà écrite dans l'objet exclue, type obligatoire s'il manque). Sinon l'action
+  reste rejetée et listée : une étiquette inconnue ou deux lectures possibles ne sont jamais tranchées.
 """
 import csv
 import io
@@ -33,6 +37,8 @@ FLAG_SITUATIONS = {
     **{k: 'contre_attaque' for k in ('counterattack', 'fastbreak', 'contreattaque', 'counter')},
 }
 _EVEN_SITUATIONS = ('jeu_place', 'superiorite', 'inferiorite', 'contre_attaque')
+TAG_KEYS = ('tags', 'tag', 'labels', 'etiquettes', 'étiquettes', 'descriptors', 'qualifiers', 'codes', 'keywords')
+_TAG_GROUPS = ('type', 'issue', 'situation')
 _LIST_KEYS = ('events', 'actions', 'evenements', 'événements', 'instances', 'data', 'rows', 'items', 'records')
 
 
@@ -90,11 +96,60 @@ def _flatten(item):
                 simple = [_scalar(v) for v in val if not isinstance(v, (dict, list)) and _scalar(v)]
                 simple = list(dict.fromkeys(simple))
                 if len(simple) > 1:
-                    clash = clash or (name, simple)
+                    if name.strip().lower() in TAG_KEYS:
+                        out[(_TAG_MARK, name)] = simple   # réparti plus bas (P2-147), sinon rejeté
+                    else:
+                        clash = clash or (name, simple)
                     continue
                 val = simple[0] if simple else ''
             out[name] = _scalar(val)
     return out, clash
+
+
+_TAG_MARK = object()
+
+
+def _tag_groups(tag):
+    """Colonnes possibles d'une étiquette (type / issue / situation), d'après le vocabulaire du codage."""
+    from analytics.app_bridge import (COMMITTED_ISSUES, DRAWN_ISSUES, ISSUE_SYNONYMS, SITUATION_SYNONYMS,
+                                      TYPE_SYNONYMS, _norm_name)
+    key = _norm_name(tag).replace(' ', '_')
+    compact = ''.join(ch for ch in key if ch.isalnum())
+    issues = {**ISSUE_SYNONYMS, **{k: k for k in (*DRAWN_ISSUES, *COMMITTED_ISSUES)}}
+    groups = []
+    for group, vocab in (('type', TYPE_SYNONYMS), ('issue', issues), ('situation', SITUATION_SYNONYMS)):
+        if key in vocab or key in vocab.values() or (group == 'situation' and compact in FLAG_SITUATIONS):
+            groups.append(group)
+    return groups
+
+
+def _split_tags(line):
+    """Range les listes d'étiquettes de la ligne ; renvoie (clé, valeurs) en cas d'échec (action rejetée), sinon None."""
+    from itertools import product
+    from analytics.app_bridge import _header_map
+    tag_keys = [k for k in line if isinstance(k, tuple) and k[0] is _TAG_MARK]
+    if not tag_keys:
+        return None
+    lists = {k[1]: line.pop(k) for k in tag_keys}
+    if len(lists) > 1:
+        name = next(iter(lists))
+        return name, lists[name], 'plusieurs listes d\'étiquettes'
+    (name, tags), = lists.items()
+    written = set(_header_map([k for k, val in line.items() if val]).values())
+    unknown = [t for t in tags if not _tag_groups(t)]
+    if unknown:
+        return name, tags, f'étiquette inconnue « {unknown[0][:20]} »'
+    candidates = [[g for g in _tag_groups(t) if g not in written] for t in tags]
+    if not all(candidates) or len(tags) > len(_TAG_GROUPS):
+        return name, tags, 'plus d\'une étiquette pour la même colonne'
+    options = [combo for combo in product(*candidates) if len(set(combo)) == len(combo)
+               and ('type' in combo or 'type' in written)]
+    if len(options) != 1:
+        return name, tags, ('plusieurs répartitions possibles' if options else
+                            'plus d\'une étiquette pour la même colonne')
+    for tag, group in zip(tags, options[0]):
+        line[group] = tag
+    return None
 
 
 def _flag_key(name, penalty=False):
@@ -181,16 +236,18 @@ def json_to_csv(raw, rejects=None) -> str:
         raise ValueError(f"trop d'actions dans le fichier JSON (max {MAX_EVENTS})")
     rows, header = [], []
     flat = [(n, item, _flatten(item)) for n, item in enumerate(items, start=1) if isinstance(item, dict)]
-    names = list(dict.fromkeys(k for _, _, (line, _) in flat for k in line))
+    names = list(dict.fromkeys(k for _, _, (line, _) in flat for k in line if not isinstance(k, tuple)))
     flag_cols = {col for _, item, _ in flat for col, k, _v in _bool_items(item) if _flag_key(k, penalty=True)}
     has_flags = bool(flag_cols)
     sit_cols = _situation_columns([k for k in names if k not in flag_cols]) if has_flags else []
     sit_col = sit_cols[0] if sit_cols else 'situation'
     for number, item, (line, clash) in flat:
+        clash = clash or _split_tags(line)
         if clash:
             if rejects is not None:
+                why = f" : {clash[2]}" if len(clash) > 2 else ''
                 rejects.append(f"action n° {number} : plusieurs valeurs pour « {clash[0]} » "
-                               f"({', '.join(clash[1])[:60]}) — à corriger dans l'export")
+                               f"({', '.join(clash[1])[:60]}){why} — à corriger dans l'export")
             continue
         problem = _apply_flags(item, line, sit_col) if has_flags else None
         if problem:

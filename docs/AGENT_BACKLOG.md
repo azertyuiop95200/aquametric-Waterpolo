@@ -1099,6 +1099,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   JSON / API, étaient rejetées (« chrono illisible », « video_s illisible » : le « S » final était pris pour l'unité).
   `app_bridge._iso_seconds` : chrono restant, temps écoulé et instant vidéo les lisent ; un chrono ≥ 1 h reste refusé.
   Vaut aussi pour CSV / XML. `test_iso_8601_durations_are_read_p2_144`.
+- [x] **P2-147** (passage 82) Exports JSON : liste d'étiquettes libres (« tags / labels / qualifiers: [Shot, Goal, 6v5] »)
+  rangée dans type / issue / situation SEULEMENT si chaque étiquette est un mot connu du vocabulaire (types, issues dont
+  « drawn / committed », situations, drapeaux) et qu'UNE seule répartition est possible (une étiquette par colonne,
+  colonne déjà écrite dans l'objet exclue, type obligatoire s'il manque : « [Goal, Man Up] » = tir, but, supériorité).
+  Sinon action rejetée avec le motif (étiquette inconnue, deux étiquettes pour une colonne, plusieurs répartitions) ;
+  une contradiction de sens (« [Goal, Saved] ») reste rejetée par la lecture CSV. Autres listes multi-valeurs (deux
+  joueuses) toujours rejetées. Tests `test_tag_list_*`, `test_other_multi_value_lists_still_rejected`.
 - [x] **P2-146** (passage 81) Exports JSON : drapeaux de situation rangés dans un sous-objet (« context: {powerPlay: true} »,
   « flags: {isCounterAttack: true} ») étaient listés « colonnes ignorées » (tir compté en jeu placé). `json_events._bool_items`
   les lit comme les drapeaux de premier niveau (mêmes refus si contradiction). `test_nested_situation_flags_are_read_p2_146`,

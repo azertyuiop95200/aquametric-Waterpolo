@@ -157,3 +157,38 @@ def test_nested_flags_contradictions_reject_never_choose_p2_146():
     assert len(rejects) == 2, rejects
     assert 'contradictoires' in rejects[0] and 'contredite par « manUp: true »' in rejects[1]
     assert len(text.splitlines()) == 2
+
+
+def _tag_import(*actions):
+    import json as _json
+    from analytics.app_bridge import merge_csv_files
+    base = {'chrono': '05:00', 'period': 1, 'team': 'A', 'player': 7}
+    doc = [dict(base, chrono=f'0{6 - i}:00', **a) for i, a in enumerate(actions)]
+    text, _rows, errors, _dup = merge_csv_files([('tags.json', _json.dumps(doc).encode())])[:4]
+    return [line.split(',') for line in text.strip().splitlines()[1:]], errors
+
+
+def test_tag_list_is_split_into_type_issue_and_situation():
+    """P2-147 : « tags: [Shot, Goal, 6v5] » -> tir, but, supériorité (une seule répartition possible)."""
+    rows, errors = _tag_import({'tags': ['Shot', 'Goal', '6v5']}, {'tags': ['Exclusion', 'Drawn']},
+                               {'tags': ['Goal', 'Man Up']})
+    assert errors == []
+    assert rows[0][4:7] == ['tir', 'but', 'superiorite']
+    assert rows[1][4] == 'exclusion' and rows[1][2] == 'B' and rows[1][9] == '7'   # exclusion provoquée par la 7
+    assert rows[2][4:7] == ['tir', 'but', 'superiorite']                          # type obligatoire : Goal = tir réussi
+
+
+def test_tag_list_never_guessed():
+    """Étiquette inconnue, deux étiquettes pour une colonne, colonne déjà écrite : action rejetée et listée."""
+    rows, errors = _tag_import({'tags': ['Shot', 'Banana']}, {'tags': ['Shot', 'Pass']},
+                               {'type': 'Pass', 'tags': ['Shot', '6v5']}, {'tags': ['6v5', 'Man Down']},
+                               {'type': 'Shot', 'result': 'Goal'})
+    assert len(rows) == 1 and rows[0][4:6] == ['tir', 'but']                     # seule l'action sans étiquettes
+    assert len(errors) == 4 and all('plusieurs valeurs pour « tags »' in e for e in errors)
+    assert 'étiquette inconnue « Banana »' in errors[0]
+    assert 'plus d\'une étiquette pour la même colonne' in errors[1]
+
+
+def test_other_multi_value_lists_still_rejected():
+    rows, errors = _tag_import({'player': [7, 9], 'type': 'Shot', 'result': 'Goal'}, {'type': 'Shot', 'result': 'Goal'})
+    assert len(rows) == 1 and 'plusieurs valeurs pour « player »' in errors[0]
