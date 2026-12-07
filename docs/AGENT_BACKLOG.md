@@ -1514,6 +1514,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   situation OU tir « contre_attaque » ; utilisé par `report.build` (ligne défense) et `stats_export._measured`. Le
   NOMBRE de contre-attaques reste non mesuré sans possessions (P1-45, P1-84). `tests/test_analytics_ca_goals_measured_p1_210.py`
   (3 tests, 2 échouent sans le correctif).
+- [x] **P1-211** (passage 105) Import d'événements : une colonne « partie » valant « inf » / « 1e999 » levait
+  `OverflowError` dans `app_bridge._apply_part_offset` (non rattrapée) -> erreur 500 de tout l'import au lieu d'un
+  rejet de la ligne. Trouvé par un fuzzing aléatoire de `merge_csv_files` (CSV / XML / JSON, encodages, 6000 tirages).
+  `tests/test_analytics_part_overflow_p1_211.py` (2 tests).
 
 ### P2 — exhaustivité
 

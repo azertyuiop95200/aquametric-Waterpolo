@@ -729,7 +729,7 @@ def _apply_part_offset(row, part_offsets):
         index = int(float(raw.replace(',', '.')))
         if index != float(raw.replace(',', '.')) or index < 1:
             raise ValueError
-    except ValueError:
+    except (ValueError, OverflowError):  # P1-211 : « inf » / « 1e999 » -> OverflowError, avant erreur 500 de l'import
         return f"partie « {raw[:20]} » illisible (numéro 1, 2, 3…)"
     offsets = list(part_offsets or [])
     if index > max(len(offsets), 1):
