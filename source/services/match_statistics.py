@@ -122,11 +122,19 @@ def _derive(counter: Counter, evidence_events: int) -> dict[str, Any]:
     out["shot_on_target_rate"] = _ratio(out["shots_on_target"], out["shots"])
 
     attempted = counter.get("passes_attempted", 0)
-    complete = counter.get("passes_complete", 0)
-    if attempted or complete:
-        # Some legacy tagging records only completed/bad passes. Use an explicit
-        # attempted count when it exists; otherwise do not invent the denominator.
-        out["pass_completion_rate"] = _ratio(complete, attempted) if attempted else None
+    # P2-183 : passe réussie = passe complète + passe décisive + passe clé (même définition que la fiche joueuse, le
+    # tableau équipe et ultimate_analytics). Avant : seules les « passes complètes », et un % calculé uniquement avec
+    # l'événement « pass_attempt » qu'aucun formulaire ne propose → « % passes réussies » toujours vide.
+    complete = counter.get("passes_complete", 0) + counter.get("assists", 0) + counter.get("key_passes", 0)
+    bad = counter.get("bad_passes", 0)
+    if complete:
+        out["passes_complete"] = complete
+    if attempted:
+        out["pass_completion_rate"] = _ratio(complete, max(attempted, complete))
+    elif bad:
+        # Tentatives codées = réussies + ratées. Sans aucune passe ratée codée, on n'affiche pas un « 100 % » qui
+        # signifierait seulement que les ratées n'ont pas été saisies.
+        out["pass_completion_rate"] = _ratio(complete, complete + bad)
 
     duels = counter.get("duels_won", 0) + counter.get("duels_lost", 0)
     if duels:
