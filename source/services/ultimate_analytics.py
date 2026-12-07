@@ -1,4 +1,5 @@
 from __future__ import annotations
+from services.event_perspective import event_perspective
 
 from collections import Counter, defaultdict
 from statistics import mean
@@ -69,8 +70,9 @@ def _avg(values):
 def _meta(event):
     meta = getattr(event, "context_meta", None)
     return {
-        # P1-198 : camp vide = notre équipe ; « neutral » (neutre / incertain) n'est JAMAIS crédité à notre équipe.
-        "perspective": (str(getattr(meta, "perspective", "") or "for").strip().lower() or "for") if meta else "for",
+        # P1-198 : camp vide = notre équipe ; « neutral » sans joueuse n'est JAMAIS crédité à notre équipe.
+        # P1-208 : « neutral » AVEC une joueuse de l'effectif (données d'avant P1-207) = notre équipe.
+        "perspective": event_perspective(event),
         "phase": getattr(meta, "phase_tag", "auto") if meta else "auto",
         "quality": getattr(meta, "quality_tag", "") if meta else "",
     }

@@ -42,3 +42,9 @@ def test_measurement_report_groups_under_for():
 def test_reporting_counts_legacy_neutral_for_us():
     from services.reporting import _perspective
     assert _perspective(_event(1, "goal", "neutral", player_id=3)) == "for"
+
+
+def test_ultimate_analytics_counts_legacy_neutral_for_us():
+    from services.ultimate_analytics import _events_for
+    events = [_event(1, "goal", "neutral", player_id=7), _event(2, "goal", "neutral")]
+    assert [e.id for e in _events_for(events, "for")] == [1]
