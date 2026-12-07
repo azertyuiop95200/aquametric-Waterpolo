@@ -614,6 +614,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Aussi : `Camera.backproject_to_height` renvoie un point derrière la caméra pour un pixel au-dessus de l'horizon du plan
   visé ; `Detector._blobs` écarte maintenant ce cas (`detect._in_front`) au lieu de compter sur le seul contrôle des bornes
   du bassin. Reste : le chemin YOLO (non couvert) ne fait pas ce contrôle.
+- [x] **P1-198** (passage 94) Camp « Neutre / incertain » (`perspective=neutral`, proposé par les formulaires d'ajout
+  d'événement et par défaut pour une valeur inconnue) crédité à NOTRE équipe par `services/ultimate_analytics._events_for`
+  (rapport de l'analyse par lien, page performance), `services/performance_intelligence.team_performance_report` et
+  `services/team_scoring_patterns._side_events` (filtre `!= "against"`), alors que le rapport mesuré, la tactique et le
+  rapport principal les écartent (`== "for"`) → buts/tirs contradictoires d'une section à l'autre. Désormais `== "for"`
+  partout (camp vide = notre équipe, casse/espaces tolérés). Test `tests/test_neutral_perspective_not_credited.py`.
 - [x] **P1-197** (passage 93) Classification des vols du suivi (`tracking3d/ball3d.classify_flights`) : le but attaqué
   restait celui de la 1ʳᵉ mi-temps → en 2ᵉ mi-temps les vrais tirs devenaient de simples « vols » (et un vol vers son
   propre but pouvait passer pour un tir). Maintenant inversé image par image avec `halftime_swap`.

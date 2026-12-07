@@ -41,7 +41,7 @@ def _pct(n, d):
 def _meta(event):
     context = getattr(event, "context_meta", None)
     return {
-        "perspective": getattr(context, "perspective", "for") if context else "for",
+        "perspective": (str(getattr(context, "perspective", "") or "for").strip().lower() or "for") if context else "for",
         "phase": getattr(context, "phase_tag", "auto") if context else "auto",
         "quality": getattr(context, "quality_tag", "") if context else "",
     }
@@ -53,7 +53,8 @@ def _side_events(match, perspective: str):
     events = sorted(verified_events(match.events), key=lambda e: float(e.second or 0))
     if perspective == "against":
         return [e for e in events if _meta(e)["perspective"] == "against"]
-    return [e for e in events if _meta(e)["perspective"] != "against"]
+    # P1-198 : « neutre / incertain » n'est crédité à aucune équipe (comme le rapport mesuré et la tactique).
+    return [e for e in events if _meta(e)["perspective"] == "for"]
 
 
 def _phase(event):

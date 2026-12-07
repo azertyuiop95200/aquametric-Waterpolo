@@ -78,7 +78,7 @@ POSITION_STANDARDS = {
 def _meta(event):
     meta = getattr(event, "context_meta", None)
     return {
-        "perspective": getattr(meta, "perspective", "for") if meta else "for",
+        "perspective": (str(getattr(meta, "perspective", "") or "for").strip().lower() or "for") if meta else "for",
         "phase_tag": getattr(meta, "phase_tag", "auto") if meta else "auto",
         "quality_tag": getattr(meta, "quality_tag", "") if meta else "",
     }
@@ -264,7 +264,8 @@ def team_performance_report(match) -> dict:
     from services.event_evidence import verified_events
     events = sorted(verified_events(match.events), key=lambda e: e.second)
     tagged = [(e, _meta(e)) for e in events]
-    own_events = [e for e, m in tagged if m["perspective"] != "against"]
+    # P1-198 : un événement au camp « neutre / incertain » n'est attribué à aucune des deux équipes.
+    own_events = [e for e, m in tagged if m["perspective"] == "for"]
     opp_events = [e for e, m in tagged if m["perspective"] == "against"]
     own = Counter(e.event_type for e in own_events)
     opp = Counter(e.event_type for e in opp_events)

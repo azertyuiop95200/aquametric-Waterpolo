@@ -69,7 +69,8 @@ def _avg(values):
 def _meta(event):
     meta = getattr(event, "context_meta", None)
     return {
-        "perspective": getattr(meta, "perspective", "for") if meta else "for",
+        # P1-198 : camp vide = notre équipe ; « neutral » (neutre / incertain) n'est JAMAIS crédité à notre équipe.
+        "perspective": (str(getattr(meta, "perspective", "") or "for").strip().lower() or "for") if meta else "for",
         "phase": getattr(meta, "phase_tag", "auto") if meta else "auto",
         "quality": getattr(meta, "quality_tag", "") if meta else "",
     }
@@ -91,7 +92,7 @@ def note_tags(event) -> dict:
 
 def _events_for(events, perspective="for"):
     if perspective == "for":
-        return [e for e in events if _meta(e)["perspective"] != "against"]
+        return [e for e in events if _meta(e)["perspective"] == "for"]
     if perspective == "against":
         return [e for e in events if _meta(e)["perspective"] == "against"]
     return list(events)
