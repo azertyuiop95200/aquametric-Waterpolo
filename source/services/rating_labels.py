@@ -31,6 +31,7 @@ CONFIDENCE_LABELS = {
     "CONFIRMED": "Confirmé",
     "VERIFIED": "Vérifié",
     "CANDIDATE": "Candidat à vérifier",
+    "AUTOMATIC": "Automatique, à vérifier",
 }
 
 RATING_BAND_LABELS = {

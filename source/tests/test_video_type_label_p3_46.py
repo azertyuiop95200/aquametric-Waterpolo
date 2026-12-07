@@ -31,3 +31,23 @@ def test_installed_and_used_by_templates():
     result = (TEMPLATES / "analysis_result_clean_v2.html").read_text(encoding="utf-8")
     assert 'confiance {{vision.confidence or "non renseignée"}}' not in result
     assert "confidence_label_fr(vision.confidence)" in result
+
+
+def test_portable_candidates_and_event_confidence_french():
+    """P3-47 : rapport portable (instants, parties, confiance des candidats) à la virgule ; confiance d'une action
+    de la fiche match en français (« Confirmé », « Automatique, à vérifier »)."""
+    from jinja2 import FileSystemLoader
+    portable = (TEMPLATES / "analysis_report_portable.html").read_text(encoding="utf-8")
+    assert "{{e.second}}" not in portable and "({{e.confidence}})" not in portable
+    assert '"%.1f"|format(p.offset)' not in portable
+    env = Environment(loader=FileSystemLoader(TEMPLATES))
+    install_rating_labels(env)
+    start = portable.index("<h2>Candidats automatiques</h2>")
+    section = portable[start:portable.index("{% endfor %}", start) + len("{% endfor %}")]
+    html = env.from_string(section).render(snapshot={"automatic": {"candidates": [
+        {"second": 432.5, "event_type": "goal_candidate", "confidence_label": "LOW", "confidence": 0.425, "summary": "s"}]}})
+    assert "432,5 s" in html and "(0,43)" in html and "Confiance faible" in html
+    assert confidence_label_fr("CONFIRMED") == "Confirmé"
+    assert confidence_label_fr("AUTOMATIC") == "Automatique, à vérifier"
+    detail = (TEMPLATES / "match_detail.html").read_text(encoding="utf-8")
+    assert "<small>{{e.confidence}}</small>" not in detail
