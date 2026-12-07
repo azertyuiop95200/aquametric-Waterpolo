@@ -85,3 +85,48 @@ def test_url_analysis_event_refuses_own_player_on_opponent_side():
                      follow_redirects=False)
     assert ok.status_code == 303
     assert _count(match_id) == before + 1
+
+
+def _perspectives(match_id):
+    from models import EventContext
+    db = SessionLocal()
+    try:
+        rows = db.scalars(select(Event).where(Event.match_id == match_id).order_by(Event.id)).all()
+        out = []
+        for event in rows:
+            ctx = db.scalar(select(EventContext).where(EventContext.event_id == event.id))
+            out.append((event.player_id, ctx.perspective if ctx else None))
+        return out
+    finally:
+        db.close()
+
+
+def test_own_player_on_neutral_side_is_recorded_as_ours():
+    """P1-207 : « Neutre / incertain » + joueuse de notre effectif → enregistré « Notre équipe »."""
+    client, match_id, player_id = _setup()
+    r = client.post(f"/matches/{match_id}/events",
+                    data={"event_type": "goal", "second": "10", "player_id": str(player_id), "perspective": "neutral"},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    r = client.post(f"/matches/{match_id}/events",
+                    data={"event_type": "shot", "second": "20", "player_id": "", "perspective": "neutral"},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    rows = _perspectives(match_id)[-2:]
+    assert rows[0] == (player_id, "for")
+    assert rows[1] == (None, "neutral")
+
+
+def test_url_analysis_own_player_on_neutral_side_is_recorded_as_ours():
+    client, match_id, player_id = _setup()
+    db = SessionLocal()
+    try:
+        db.get(Match, match_id).video_url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        db.commit()
+    finally:
+        db.close()
+    r = client.post(f"/matches/{match_id}/url-analysis/events",
+                    data={"event_type": "goal", "second": "10", "player_id": str(player_id), "perspective": "neutral"},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    assert _perspectives(match_id)[-1] == (player_id, "for")

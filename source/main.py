@@ -804,6 +804,11 @@ def add_event(
     # l'adversaire dans les statistiques d'équipe (et un « but encaissé » gonflerait les buts encaissés adverses).
     if pid and perspective == "against":
         raise HTTPException(400, detail="Une joueuse de notre effectif ne peut pas être saisie au camp « Adversaire » : choisissez « Notre équipe », ou laissez la joueuse vide pour une action adverse.")
+    # P1-207 : une joueuse de notre effectif est de notre camp par définition ; « Neutre / incertain » l'écarterait
+    # des statistiques d'équipe et de sa ligne dans l'espace d'analyse (filtre « Notre équipe ») tout en la créditant
+    # sur sa fiche joueuse → chiffres contradictoires. On enregistre donc « Notre équipe ».
+    if pid and perspective == "neutral":
+        perspective = "for"
     event = Event(
         match_id=match.id,
         player_id=pid,

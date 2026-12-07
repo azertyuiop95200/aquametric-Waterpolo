@@ -189,6 +189,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-207** (passage 96) Joueuse de NOTRE effectif saisie au camp « Neutre / incertain » (`main.add_event`,
+  `url_analysis_routes` événement rapide) : créditée sur sa fiche joueuse (toutes ses actions) mais écartée des stats
+  d'équipe et de sa ligne dans l'espace d'analyse (`== "for"`, P1-198) → chiffres contradictoires. Choix : une joueuse
+  de l'effectif est de notre camp par définition → enregistrée « Notre équipe » (sans joueuse, « neutre » reste neutre).
+  Tests `tests/test_roster_player_not_opponent.py` (2 nouveaux). Données anciennes non migrées (lacune notée).
 - [x] **P1-69 URGENT (passage 30)** `opentelemetry-api` 1.46.0, publié le 4 déc. 2026 vers 17 h 30 UTC, casse la télémétrie
   intégrée de fastapi 0.165.1 (`TypeError: get_logger() takes 1 positional argument…` à CHAQUE requête) : toute la CI
   rouge, et le site Render cassé au prochain déploiement. Borne `opentelemetry-api<1.46` dans `source/requirements.txt`
