@@ -3329,3 +3329,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1
   (gabarits morts : `national_teams.html`, chaîne capture v4…v15).
+
+### 2026-12-07 ~06:40–07:00 UTC (passage 91)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine). Aucun commit externe depuis le passage 90. Angle : P3-1 (gabarits morts) + relecture de
+  `analytics/advanced.py` (périodes, transitions, choix de tir : rien de faux trouvé, zones déjà dans le repère du but attaqué).
+- Faits : P3-31 (`national_teams.html` supprimé ; garde-fou `tests/test_templates_referenced.py` contre les gabarits orphelins).
+- Tests : nouveau test pur OK localement (et échoue si le gabarit est restauré) ; CI v12-ci verte sur b73e949 (`agent/p3-31`)
+  avant avance rapide de main.
+- Lacunes : aucune nouvelle ; P3-1 reste = aplatir la chaîne capture v4…v16 (gros chantier, faible gain).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
