@@ -50,3 +50,15 @@ def test_team_performance_penalty_kill_stops_are_sequences_without_goal():
     report = team_performance_report(SimpleNamespace(events=events))
     zone = next(d for d in report["dimensions"] if d["key"] == "Zone−")
     assert "3 séquences · 2 stops · 2 buts encaissés" in zone["evidence"]
+
+
+def test_own_blocked_shots_are_not_defensive_blocks():
+    """P1-200 : shot_blocked (notre tir contré) n'alimente ni les « blocs » défensifs ni les séquences productives."""
+    from services.performance_intelligence import team_performance_report
+    from services.tactical_engine import build_phase_sequences
+    events = [ev(i * 10, "shot_blocked") for i in range(4)]
+    report = team_performance_report(SimpleNamespace(events=events))
+    defence = next(d for d in report["dimensions"] if d["key"] == "Defence")
+    assert defence["score"] is None                       # avant : « 4 blocs » notés en défense
+    seqs = build_phase_sequences([ev(0, "counterattack_start"), ev(5, "shot_blocked")])
+    assert seqs[0]["blocks_for"] == 0 and seqs[0]["shots_for"] == 1

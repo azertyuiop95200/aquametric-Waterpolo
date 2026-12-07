@@ -614,6 +614,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Aussi : `Camera.backproject_to_height` renvoie un point derrière la caméra pour un pixel au-dessus de l'horizon du plan
   visé ; `Detector._blobs` écarte maintenant ce cas (`detect._in_front`) au lieu de compter sur le seul contrôle des bornes
   du bassin. Reste : le chemin YOLO (non couvert) ne fait pas ce contrôle.
+- [x] **P1-200** (passage 94) `shot_blocked` (= NOTRE tir contré : moteur `tir/contre`, même équipe) compté comme
+  contre DÉFENSIF de notre équipe dans `services/performance_intelligence.team_performance_report` (dimensions Défense et
+  Gardienne / bloc : « blocs ») et dans `tactical_engine.build_phase_sequences` (`blocks_for`). Désormais `block` seul.
+  Test `test_own_blocked_shots_are_not_defensive_blocks`.
 - [x] **P1-199** (passage 94) Lecture tactique (`services/tactical_engine.analyze_match_tactics`) : « Réussite en Zone+ »
   = somme des buts des fenêtres de 35 s / nombre de séquences (> 100 % possible quand un 2ᵉ but tombe dans la fenêtre),
   « Stops à 5 contre 6 » = (séquences − buts encaissés) / séquences (< 0 % possible). Désormais séquences conclues par
