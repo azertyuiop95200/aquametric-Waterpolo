@@ -52,3 +52,30 @@ def test_evaluation_textes_francais_et_cles_stables():
     assert any(s.startswith("Attaque : dimension appuyée") for s in many["strengths"])
     assert all("(s)" not in s for s in many["strengths"] + many["improvements"] + [many["summary"]])
     assert set(many["dimensions"]) == set(DIMENSIONS)
+
+
+def test_categorie_et_pages_equipes_en_francais_p2_155():
+    from pathlib import Path
+
+    import jinja2
+
+    from services.rating_labels import category_label, install_rating_labels
+
+    assert category_label("Women") == "Féminin" and category_label("Men") == "Masculin"
+    assert category_label("U17 F") == "U17 F"
+    root = Path(__file__).resolve().parents[1] / "templates"
+    env = jinja2.Environment(loader=jinja2.ChoiceLoader([
+        jinja2.DictLoader({"base.html": "{% block content %}{% endblock %}"}),
+        jinja2.FileSystemLoader(str(root)),
+    ]))
+    install_rating_labels(env)
+    club = SimpleNamespace(id=4, name="CNM", country="France", division="", category="Women")
+    team = SimpleNamespace(id=1, name="GWP", club=club, category="Women",
+                           players=[SimpleNamespace(id=9, cap_number=3, name="Léa", primary_role="AI to infer")])
+    request = SimpleNamespace(query_params={"club_exists": "4"})
+    html = env.get_template("teams.html").render(request=request, teams=[team], clubs=[club])
+    assert "Vos effectifs" in html and "Ce club existe déjà" in html
+    assert '<option value="4" selected>' in html and 'value="Women">Féminin<' in html
+    assert "Your squads" not in html
+    html = env.get_template("team_detail.html").render(team=team)
+    assert "Ajouter une joueuse" in html and "Poste à confirmer" in html and "/players/9" in html

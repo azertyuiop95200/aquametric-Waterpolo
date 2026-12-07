@@ -1103,6 +1103,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   JSON / API, étaient rejetées (« chrono illisible », « video_s illisible » : le « S » final était pris pour l'unité).
   `app_bridge._iso_seconds` : chrono restant, temps écoulé et instant vidéo les lisent ; un chrono ≥ 1 h reste refusé.
   Vaut aussi pour CSV / XML. `test_iso_8601_durations_are_read_p2_144`.
+- [x] **P2-155** (passage 85) Pages équipes (`/teams`, `/teams/{id}`, passage obligé pour créer les joueuses) en anglais
+  (« Your squads », « Add player », catégories « Women / Men ») et redirection `?club_exists=` sans aucun message : textes
+  traduits, catégories affichées « Féminin / Masculin / Mixte / autre » (valeurs envoyées inchangées), club déjà existant
+  signalé et présélectionné, poste en libellé français. `tests/test_rating_labels.py::test_categorie_et_pages_equipes_en_francais_p2_155`.
 - [x] **P2-154** (passage 85) Pages joueuses (`/players`, `/players/{id}`) et évaluation des joueuses en anglais (« PLAYER
   PROFILE », dimensions « Attack / Defence », confiance « LOW SAMPLE », points forts « … supported by tagged actions »,
   « action(s) ») : `services/ratings.py` rédige résumé / points forts / axes / note physique en français accordé (clés

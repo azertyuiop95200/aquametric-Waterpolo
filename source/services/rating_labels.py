@@ -61,6 +61,15 @@ ROLE_LABELS = {
 }
 
 
+CATEGORY_LABELS = {"Women": "Féminin", "Men": "Masculin", "Mixed/Other": "Mixte / autre"}
+
+
+def category_label(value) -> str:
+    """Catégorie affichée (valeur enregistrée « Women » / « Men » inchangée)."""
+    raw = str(value or "").strip()
+    return CATEGORY_LABELS.get(raw) or raw or "—"
+
+
 def _readable(key: str) -> str:
     return key.replace("_", " ").strip().capitalize()
 
@@ -96,6 +105,7 @@ def install_rating_labels(env) -> None:
         confidence_label_fr=confidence_label_fr,
         rating_band_label=rating_band_label,
         role_label=role_label,
+        category_label=category_label,
     )
     try:
         from services.event_labels import event_label
