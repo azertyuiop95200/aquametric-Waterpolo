@@ -625,6 +625,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Aussi : `Camera.backproject_to_height` renvoie un point derrière la caméra pour un pixel au-dessus de l'horizon du plan
   visé ; `Detector._blobs` écarte maintenant ce cas (`detect._in_front`) au lieu de compter sur le seul contrôle des bornes
   du bassin. Reste : le chemin YOLO (non couvert) ne fait pas ce contrôle.
+- [x] **P2-187** (passage 98) Import : tir de penalty avec l'issue dans le type (« Penalty marqué / saved / post »,
+  « Missed penalty » = hors cadre comme P2-138), « Fast break goal », « Goal from centre », « Shot over », « Turnover 30s »,
+  « Steal won » étaient « type inconnu ». Reconnus ; « Penalty raté / manqué » (arrêté ou hors cadre ?) accepté seulement
+  avec une issue de tir non marqué, sinon rejet expliqué. Non traduits volontairement (ambigus) : « Récupération »,
+  « Ball won », « Turnover won », techniques de tir seules (« Lob », « Backhand »…), « Counterattack » seul (situation,
+  pas un événement). `analytics/app_bridge.py`, `tests/test_analytics_import_shot_wordings.py` (+3).
 - [x] **P2-186** (passage 98) Import (CSV / JSON / classeur) : « Shot blocked », « Shot post », « Crossbar », « Tir bloqué »
   étaient « type inconnu » ; « Goal 6x5 » / « But 6c5 » (effectifs sans parenthèses) aussi ; « Shot on target » / « Tir
   cadré » refusé sans raison même avec l'issue « Saved ». Désormais : tir contré / poteau de la tireuse (« Blocked shot »

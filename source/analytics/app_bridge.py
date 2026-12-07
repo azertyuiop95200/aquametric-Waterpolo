@@ -324,6 +324,9 @@ TYPE_SYNONYMS = {
     # « Exclusion définitive » (faute grave, remplacement après 20 s) = une exclusion (la brutalité, qui donne aussi un
     # penalty, reste un type à part). « Tir cadré » (but ou arrêt ?), « ballon récupéré » (interception ou rebond ?) et
     # « remplacement » (entrée ou sortie ?) restent refusés : ambigus.
+    # P2-187 : perte par dépassement des 30 s écrite autrement ; interception « gagnée ».
+    'turnover_30s': 'perte', '30s_turnover': 'perte', '30s_violation': 'perte', '30_second_violation': 'perte',
+    'steal_won': 'interception', 'interception_won': 'interception',
     'bloc': 'contre', 'blocs': 'contre', 'but_marque': 'but', 'buts_marques': 'but',
     'exclusion_definitive': 'exclusion', 'exclusions_definitives': 'exclusion',
 }
@@ -367,9 +370,23 @@ COMPOSITE_TYPES = {
     'shot_post': ('tir', 'poteau', ''), 'shot_hit_post': ('tir', 'poteau', ''), 'hit_post': ('tir', 'poteau', ''),
     'shot_woodwork': ('tir', 'poteau', ''), 'crossbar': ('tir', 'poteau', ''), 'shot_crossbar': ('tir', 'poteau', ''),
     'tir_sur_le_poteau': ('tir', 'poteau', ''), 'barre': ('tir', 'poteau', ''), 'tir_barre': ('tir', 'poteau', ''),
+    # P2-187 : tir de penalty avec son issue dans le type (« Penalty marqué », « Penalty saved », « Missed penalty » :
+    # « miss » = hors cadre, même lecture que P2-138). « Penalty raté / manqué » reste refusé (arrêté ou hors cadre ?).
+    'penalty_marque': ('tir', 'but', 'penalty'), 'goal_penalty': ('tir', 'but', 'penalty'),
+    'penalty_scored': ('tir', 'but', 'penalty'), 'penalty_arrete': ('tir', 'arret', 'penalty'),
+    'penalty_saved': ('tir', 'arret', 'penalty'), 'saved_penalty': ('tir', 'arret', 'penalty'),
+    'penalty_miss': ('tir', 'hors_cadre', 'penalty'), 'penalty_missed': ('tir', 'hors_cadre', 'penalty'),
+    'missed_penalty': ('tir', 'hors_cadre', 'penalty'), 'penalty_poteau': ('tir', 'poteau', 'penalty'),
+    'penalty_post': ('tir', 'poteau', 'penalty'),
+    # P2-187 : autres écritures sans ambiguïté (contre-attaque, centre, arrêt, tir au-dessus).
+    'but_contre_attaque': ('tir', 'but', 'contre_attaque'), 'fast_break_goal': ('tir', 'but', 'contre_attaque'),
+    'goal_from_centre': ('tir', 'but', 'centre'), 'goal_from_center': ('tir', 'but', 'centre'),
+    'but_au_centre': ('tir', 'but', 'centre'), 'shot_saved_by_goalkeeper': ('tir', 'arret', ''),
+    'shot_over': ('tir', 'hors_cadre', ''), 'over_the_bar': ('tir', 'hors_cadre', ''),
 }
 # P2-186 : « Shot on target » / « Tir cadré » codé comme TYPE : un tir, dont l'issue (but ou arrêt) doit venir de la colonne
 # issue. Sans issue, ou avec une issue non cadrée (hors cadre, contre, poteau), rejeté avec la raison — jamais deviné.
+FAILED_PENALTY_TYPES = {'penalty_rate', 'penalty_manque', 'penalty_non_marque', 'penalty_failed', 'failed_penalty'}
 ON_TARGET_TYPES = {'shot_on_target', 'shots_on_target', 'on_target_shot', 'tir_cadre', 'tirs_cadres'}
 # P2-91 : faute OBTENUE codée comme type (« Penalty obtenu », « Exclusion drawn ») = faute de l'AUTRE équipe, provoquée
 # par la joueuse de la ligne (joueur2) ; la fautive reste inconnue (joueur vide). Seulement si l'équipe est A/B et que
@@ -940,6 +957,13 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)
         clean['situation'] = _vocab(clean['situation'], SITUATION_SYNONYMS)
+        if clean['type'] in FAILED_PENALTY_TYPES and clean['situation'] in ('', 'penalty'):
+            # P2-187 : « Penalty raté / manqué » : arrêté, hors cadre, contré ou poteau ? L'issue de la ligne le dit, sinon refus.
+            if clean['issue'] in SHOT_ISSUES - {'but'}:
+                clean['type'], clean['situation'] = 'tir', 'penalty'
+            else:
+                clean['_erreur'] = ("penalty raté : arrêté, hors cadre ou poteau ? — préciser l'issue (attendu : arret, "
+                                    "hors_cadre, contre, poteau)")
         if clean['type'] in ON_TARGET_TYPES:
             if clean['issue'] in ('but', 'arret'):
                 clean['type'] = 'tir'

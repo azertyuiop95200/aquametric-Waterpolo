@@ -52,3 +52,27 @@ def test_json_export_with_these_wordings():
     assert not errors
     assert [(r['equipe'], r['type'], r['issue'], r['situation']) for r in parsed] == [
         ('A', 'tir', 'contre', 'jeu_place'), ('A', 'tir', 'but', 'superiorite'), ('B', 'tir', 'poteau', 'jeu_place')]
+
+
+def test_penalty_shot_with_outcome_in_type():  # P2-187
+    assert _one('Penalty marqué')[0] == [('tir', 'but', 'penalty')]
+    assert _one('Penalty saved')[0] == [('tir', 'arret', 'penalty')]
+    assert _one('Missed penalty')[0] == [('tir', 'hors_cadre', 'penalty')]
+    assert _one('Penalty post')[0] == [('tir', 'poteau', 'penalty')]
+    parsed, errors = _one('Penalty saved', 'goal')
+    assert not parsed and errors
+
+
+def test_failed_penalty_needs_the_issue():  # P2-187
+    assert _one('Penalty raté', 'saved')[0] == [('tir', 'arret', 'penalty')]
+    for issue in ('', 'goal'):
+        parsed, errors = _one('Penalty manqué', issue)
+        assert not parsed and 'penalty raté' in errors[0], (issue, errors)
+
+
+def test_other_unambiguous_wordings():  # P2-187
+    assert _one('Fast break goal')[0] == [('tir', 'but', 'contre_attaque')]
+    assert _one('Goal from centre')[0] == [('tir', 'but', 'centre')]
+    assert _one('Shot over')[0] == [('tir', 'hors_cadre', 'jeu_place')]
+    assert _one('Turnover 30s')[0] == [('perte', '', 'jeu_place')]
+    assert _one('Steal won')[0] == [('interception', '', 'jeu_place')]
