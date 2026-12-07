@@ -1123,6 +1123,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   dimensions non notées, zones / côté de tir, niveaux de source via les libellés de P2-164), lacunes de recherche et statut
   de club par défaut de `services/player_biography.py` en français. Assertions de `test_public_player_evidence.py` et
   `test_audit_fixes.py` passées au français (mêmes exigences, « 100 % des tirs localisés »). Test de source.
+  Complément : portée de la note publique (« single-stat public evidence »…) affichée en français via `evidence_label`
+  (valeur interne inchangée, testée par `test_public_rating_v3.py`).
 - [x] **P2-166** (passage 86) Analyse approfondie du match (`match_intelligence.html`) : section « dossier de séance
   vidéo » et liste des séquences clés restées en anglais (« VIDEO SESSION PACK », « WHAT TO WATCH », « No clip yet »…),
   alors que les textes du service (`tactical_media_routes.py`) sont déjà français. Traduites, accords but/tir/passe/perte,

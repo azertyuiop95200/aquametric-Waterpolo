@@ -203,6 +203,7 @@ def test_dossier_joueuse_mercato_couverture_en_francais_p2_164():
     assert metric_label("shot_efficiency") == "efficacité au tir" and metric_label("x_y") == "x y"
     assert evidence_label("federation_official") == "fédération (officiel)" and evidence_label("rumour") == "rumeur"
     assert evidence_label("nouvelle_source") == "nouvelle source"
+    assert evidence_label("single-stat public evidence") == "une seule statistique publique"
 
     root = Path(__file__).resolve().parents[1]
     env = jinja2.Environment(loader=jinja2.ChoiceLoader([
