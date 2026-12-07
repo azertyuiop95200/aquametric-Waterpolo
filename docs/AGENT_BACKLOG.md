@@ -1103,6 +1103,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   JSON / API, étaient rejetées (« chrono illisible », « video_s illisible » : le « S » final était pris pour l'unité).
   `app_bridge._iso_seconds` : chrono restant, temps écoulé et instant vidéo les lisent ; un chrono ≥ 1 h reste refusé.
   Vaut aussi pour CSV / XML. `test_iso_8601_durations_are_read_p2_144`.
+- [x] **P2-169** (passage 86) Page d'accueil publique (`index.html`, route `/` hors mode local) en anglais, sans lien
+  direct vers « Analyser un match » et avec une note « 82 /100 » décorative non signalée : traduite, bouton « Analyser un
+  match » pour une personne connectée, les 3 entrées (vidéo, plusieurs parties, fichier de stats, YouTube) annoncées,
+  note marquée « exemple », mention « à vérifier » des détections vidéo. `test_core.py::test_home` : même exigence en
+  français.
 - [x] **P2-168** (passage 86) Répertoire des joueuses (`/player-intelligence`) et dossier Équipe de France
   (`/france-intelligence`) en anglais côté serveur : traduits (accords, postes, statuts d'effectif, mesures et groupes via
   `metric_label` / `metric_group_label`, « /match » au lieu de « /game »). Assertions de `test_v9.py` / `test_v10.py`
