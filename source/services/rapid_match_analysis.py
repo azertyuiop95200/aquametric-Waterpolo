@@ -17,6 +17,7 @@ from models import (
 )
 from services.vision_baseline import scan_local_video, VisionBaselineError
 from services.scoreboard_ocr import sample_scoreboard_observations, ocr_available
+from services.rating_labels import dec
 from services.autonomous_engine import infer_periods, infer_candidates, build_auto_summary, AutoCandidate, confidence_label
 from services.audio_whistle import detect_whistle_candidates, ffmpeg_available as audio_ffmpeg_available
 
@@ -88,7 +89,7 @@ def run_rapid_analysis(
         stage="rapid_long_video",
         progress=5,
         status="running",
-        message="Fast sparse scan started: visual sampling → scoreboard OCR → evidence candidates.",
+        message="Analyse rapide lancée : échantillonnage visuel → lecture du tableau de score → moments candidats à vérifier.",
     )
     db.add(job)
     db.commit()
@@ -146,7 +147,8 @@ def run_rapid_analysis(
         ))
 
     job.progress = 58
-    job.message = f"Visual sparse scan complete: {len(result.samples)} samples over {source_duration_seconds/60:.1f} source min."
+    job.message = (f"Passage visuel terminé : {len(result.samples)} images échantillonnées sur "
+                   f"{dec(source_duration_seconds / 60)} min de vidéo ; lecture du tableau de score en cours.")
     db.commit()
 
     rois = [asdict(c) for c in result.scoreboard_candidates]
@@ -256,8 +258,8 @@ def run_rapid_analysis(
     job.progress = 100
     job.status = "rapid_analysis_complete"
     job.message = (
-        f"Analyse rapide terminée: {len(result.samples)} échantillons visuels, "
-        f"{len(observations)} observations scoreboard, {len(candidates)} moments candidats. "
+        f"Analyse rapide terminée : {len(result.samples)} échantillons visuels, "
+        f"{len(observations)} lectures du tableau de score, {len(candidates)} moments candidats à vérifier. "
         "Les statistiques joueuses restent alimentées uniquement par des événements prouvés/validés."
     )
     match.status = "rapid_analysis_complete"

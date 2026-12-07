@@ -29,6 +29,7 @@ from models import AnalysisJob, VisionAnalysis, VisionSample, AutonomousAnalysis
 from services.autonomous_engine import infer_periods, infer_candidates, build_auto_summary
 from services.mosaic_match_analysis import _pane, _signal
 from services.rapid_match_analysis import RapidAnalysisError, _map_times
+from services.rating_labels import dec
 from services.scoreboard_ocr import ScoreboardObservation, ocr_image, parse_scoreboard_text, ocr_available, _roi
 from services.vision_baseline import (
     VisionBaselineError,
@@ -259,7 +260,7 @@ def run_live_frame_analysis(
         stage="live_frame_final_analysis",
         progress=8,
         status="running",
-        message=f"Fast finalization from {len(records)} retained live frames.",
+        message=f"Finalisation rapide à partir de {len(records)} images capturées conservées.",
     )
     db.add(job)
     db.commit()
@@ -302,7 +303,7 @@ def run_live_frame_analysis(
         rois = _scoreboard_candidates(raw_frames)
 
         job.progress = 62
-        job.message = f"Live-frame visual pass complete: {len(signals)} source-timeline samples."
+        job.message = f"Passage visuel des images capturées terminé : {len(signals)} échantillons sur la chronologie de la vidéo."
         db.commit()
 
         observations_rel, ocr_meta = _focused_ocr_from_live_frames(
@@ -320,8 +321,8 @@ def run_live_frame_analysis(
 
         job.progress = 84
         job.message = (
-            f"Targeted OCR verification complete: {len(observations_rel)} useful observations; "
-            f"{ocr_meta.get('elapsed_seconds', 0)} s OCR."
+            f"Lecture ciblée du tableau terminée : {len(observations_rel)} lectures utiles ; "
+            f"{dec(ocr_meta.get('elapsed_seconds', 0))} s de lecture."
         )
         db.commit()
 

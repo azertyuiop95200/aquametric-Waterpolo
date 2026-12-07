@@ -33,6 +33,7 @@ from services.vision_baseline import (
     _scene_change,
     _scoreboard_candidates,
 )
+from services.rating_labels import dec
 from services.rapid_match_analysis import RapidAnalysisError, _map_times
 
 
@@ -229,7 +230,7 @@ def run_mosaic_analysis(
         stage="parallel_mosaic_analysis",
         progress=5,
         status="running",
-        message=f"Turbo analysis: {segments} chronological segments × {rate:g} playback.",
+        message=f"Analyse accélérée : {segments} segments chronologiques lus à ×{format(rate, 'g').replace('.', ',')}.",
     )
     db.add(job)
     db.commit()
@@ -269,7 +270,7 @@ def run_mosaic_analysis(
         rois = _scoreboard_candidates(raw_frames)
 
         job.progress = 52
-        job.message = f"Visual pass complete: {len(signals)} timeline samples; focused OCR starting."
+        job.message = f"Passage visuel terminé : {len(signals)} images échantillonnées ; lecture ciblée du tableau de score en cours."
         db.commit()
 
         focus_seconds = [float(moment.get("second", 0.0) or 0.0) for moment in moments_rel]
@@ -289,8 +290,8 @@ def run_mosaic_analysis(
 
         job.progress = 78
         job.message = (
-            f"Focused OCR complete: {len(observations_rel)} useful observations from "
-            f"{ocr_meta.get('targets', 0)} planned probes."
+            f"Lecture ciblée du tableau terminée : {len(observations_rel)} lectures utiles sur "
+            f"{ocr_meta.get('targets', 0)} images visées."
         )
         db.commit()
 
@@ -402,8 +403,8 @@ def run_mosaic_analysis(
         job.progress = 100
         job.status = "rapid_analysis_complete"
         job.message = (
-            f"Turbo analysis complete: {len(signals)} visual samples, {len(observations)} scoreboard observations, "
-            f"{len(candidates)} candidate moments over {source_duration/60:.1f} source minutes."
+            f"Analyse accélérée terminée : {len(signals)} échantillons visuels, {len(observations)} lectures du tableau de score, "
+            f"{len(candidates)} moments candidats à vérifier sur {dec(source_duration / 60)} min de vidéo."
         )
         match.status = "browser_capture_analyzed"
         db.commit()
