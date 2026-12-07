@@ -3172,3 +3172,27 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, pages
   scouting en français, P3-1.
+
+### 2026-12-07 ~01:40–02:15 UTC (passage 86)
+- Audit : P0/P1 restants toujours bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111 toujours ouverte, fusion
+  humaine). Angle : lacunes du passage 85 (pages scouting / joueuses en anglais), puis balayage des gabarits rendus en
+  anglais côté serveur (recherche `>texte anglais<`) et des valeurs par défaut inventées dans les gabarits.
+- Faits : P2-164 (dossier joueuse, couverture des preuves, mercato ; libellés `metric_label`, `metric_group_label`,
+  `zone_label`, `evidence_label`), P2-165 (historique des analyses, `run_status_label`), P2-166 (dossier de séance vidéo
+  de l'analyse approfondie), P2-167 (profil joueuse unifié + lacunes de recherche de `player_biography`), P2-168
+  (répertoire des joueuses, Équipe de France), P2-169 (page d'accueil : « Analyser un match », 3 entrées annoncées, note
+  d'exemple signalée), P2-170 (calendrier), P1-187 / P2-171 (« Mon équipe » : bilan de saison inventé par défaut
+  supprimé, page traduite). Vérifié : `analysis_result.html` masqué (gabarit mort, P3).
+- Tests : 581 tests purs analytics + `test_event_labels.py` + `test_rating_labels.py` (18 tests, 7 nouveaux) OK
+  localement. CI v12-ci : échec intermédiaire sur 6510ec6 (`test_v10.py` cherchait « Pool shot origin ») → assertions
+  passées au français (même exigence) ; verte sur 93c5b12 (avance rapide de main), puis têtes suivantes avant avance
+  rapide. Assertions adaptées au français : `test_v6`, `test_v7`, `test_v9`, `test_v10`, `test_core`,
+  `test_team_evidence_coverage`, `test_public_player_evidence`, `test_audit_fixes` (mêmes exigences).
+  Leçon : avant de traduire un gabarit, `grep` des chaînes anglaises dans TOUS les tests (pas seulement ceux du nom de page).
+- Lacunes : `tactical_chess.html` / `knowledge.html` (pages pédagogiques, traduites côté navigateur seulement) ; les
+  compteurs accordés côté serveur sont réécrits au pluriel fixe par `i18n-v122.js` quand le navigateur applique les clés
+  `data-i18n` (accord perdu après chargement ; piste : retirer `data-i18n` des compteurs ou passer le nombre au
+  dictionnaire) ; `published` de `public_match_ratings` (« goal(s) », non affiché) ; P3-1 ouvert.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p,
+  accords perdus côté navigateur (`data-i18n` des compteurs), P3-1.
