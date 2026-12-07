@@ -7,6 +7,7 @@
 <details><summary>Voir le détail ({{ item|length }})</summary>{{ render(item, labels) }}</details>
 {% elif item is none %}<span class="unmeasured">— · non mesuré</span>
 {% elif item is sameas true %}Oui{% elif item is sameas false %}Non
+{% elif item is number and item is not integer %}{% set r = item|round(3) %}{{ (r|int) if r == r|int else (r|string)|replace('.', ',') }}
 {% else %}{{ item }}{% endif %}
 </td></tr>{% endfor %}</tbody></table>
 {% elif value is sequence and value is not string %}
