@@ -101,11 +101,19 @@ def player_stats(pid, info, cfg, fps, holder, attack_right_of_team, swapped=None
     }, t, present
 
 
-def heatmap(traj, present, cfg, cell=1.0):
+def heatmap(traj, present, cfg, cell=1.0, swapped=None):
+    """``swapped`` (booléen par image, facultatif) : après la mi-temps, positions tournées de 180° pour que la carte
+    reste dans l'orientation de la 1re mi-temps (P2-180 ; sinon une joueuse « occupait » les deux buts)."""
     L, W = cfg.pool.length, cfg.pool.width
     H = np.zeros((int(np.ceil(W / cell)), int(np.ceil(L / cell))))
     ok = present & np.isfinite(traj[:, 0])
-    for x, y in traj[ok]:
+    pts = traj.copy()
+    if swapped is not None:
+        sw = np.zeros(len(pts), bool)
+        sw[:min(len(pts), len(swapped))] = np.asarray(swapped, bool)[:len(pts)]
+        pts[sw, 0] = L - pts[sw, 0]
+        pts[sw, 1] = W - pts[sw, 1]
+    for x, y in pts[ok]:
         i, j = int(np.clip(y / cell, 0, H.shape[0] - 1)), int(np.clip(x / cell, 0, H.shape[1] - 1))
         H[i, j] += 1
     return H

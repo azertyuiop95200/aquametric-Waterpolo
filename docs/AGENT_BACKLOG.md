@@ -1189,6 +1189,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   en anglais et statuts bruts (« PROVISIONAL », « PARTIAL_CURRENT », « RESEARCH_REQUIRED ») affichés. Avertissement
   traduit (`services/simulation.py`), statuts via `evidence_label` (4 libellés ajoutés à `services/rating_labels.py`).
   Assertions `test_v10` au français (exploratoire, ni un modèle de pari) + statuts bruts absents. Test.
+- [x] **P2-180** (passage 93) Cartes de chaleur du suivi (`tracking3d/stats.heatmap`) sur un segment contenant la
+  mi-temps : positions brutes → une joueuse « occupait » les deux buts. Positions de la 2ᵉ mi-temps tournées de 180°
+  (orientation de la 1ʳᵉ mi-temps), dit dans `resume.json` (`cartes_chaleur`) et sous la planche (`#t3dHeatSide`).
+  Test `tests/test_tracking3d_heatmap_halftime.py`.
 - [x] **P2-178** (passage 88) Simulateur (`services/simulation.py`, `match_simulation.html`) encore en partie en anglais :
   facteurs (« Historical results prior », « Home/away history », « Recruitment / selection impact », « Roster
   continuity »), classes de compétition (« Senior international · world elite »…), notes de recrutement, poste par

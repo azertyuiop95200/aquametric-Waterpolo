@@ -276,7 +276,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         st, tf, present = player_stats(pid, p, cfg, fps, holder, attack_right, swapped)
         p["traj_filled"], p["present"] = tf, present
         rows.append({"id": pid, **st})
-        heat[p["label"]] = heatmap(tf, present, cfg)
+        heat[p["label"]] = heatmap(tf, present, cfg, swapped=swapped)
     rows.sort(key=lambda r: (r["equipe"], r["numero"] if r["numero"] is not None else 99))
     _write_csv(out / "joueuses.csv", rows)
     _write_csv(out / "evenements.csv", events)
@@ -306,6 +306,8 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         "images_non_mesurables_pct": round(100 * n_skipped / max(n, 1), 1),
         "cote_attaque": side_note,
         "mi_temps_s": getattr(cfg, "halftime_s", None),       # utilisé aussi par la section tactique (P1-195)
+        "cartes_chaleur": ("orientées comme la 1re mi-temps (positions de la 2e mi-temps retournées)"
+                           if swapped is not None and swapped.any() and not swapped.all() else None),
         "lecture_numeros": _ocr_state(ocr),
         "possession_equipes": team_possession(holder, players, fps),
         "ballon_detecte_pct": round(100 * float(np.isfinite(ball2d[:, 0]).mean()), 1),

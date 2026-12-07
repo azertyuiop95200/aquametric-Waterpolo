@@ -132,7 +132,8 @@
 
 {% if heatmap_url %}
 <section class="panel"><div class="section-head"><div><span class="eyebrow">ZONES</span><h2>Cartes de chaleur</h2></div></div>
-  <img class="t3d-heat" src="{{ heatmap_url }}" alt="Cartes de chaleur par joueuse"></section>
+  <img class="t3d-heat" src="{{ heatmap_url }}" alt="Cartes de chaleur par joueuse">
+  {% if summary and summary.cartes_chaleur %}<p class="muted t3d-note" id="t3dHeatSide">Cartes {{ summary.cartes_chaleur }}.</p>{% endif %}</section>
 {% endif %}
 {% if video_url %}
 <section class="panel"><div class="section-head"><div><span class="eyebrow">CONTRÔLE</span><h2>Vidéo annotée</h2></div></div>
