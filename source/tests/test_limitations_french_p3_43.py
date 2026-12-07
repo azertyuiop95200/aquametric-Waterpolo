@@ -50,3 +50,11 @@ def test_snapshot_payloads_translate_limitations():
     src = (ROOT / "services" / "analysis_product.py").read_text(encoding="utf-8")
     assert '_limitations_fr(_safe_json(vision.limitations_json, []))' in src
     assert '_limitations_fr(_safe_json(auto.limitations_json, []))' in src
+
+
+def test_secondary_pages_translate_limitations():
+    """P3-49 : page « analyse automatique » (main.py, autonomy.html) et espace d'analyse (rapid_analysis_routes)."""
+    main = (ROOT / "main.py").read_text(encoding="utf-8")
+    assert "limitations=_limitations_fr(limitations)" in main
+    rapid = (ROOT / "rapid_analysis_routes.py").read_text(encoding="utf-8")
+    assert "auto_limitations = limitations_fr(raw_limits)" in rapid

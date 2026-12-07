@@ -102,7 +102,9 @@ def match_analysis_workspace(match_id: int, request: Request, db: Session = Depe
             .order_by(AutonomousEventCandidate.second)
         ).all()
         auto_summary = _json(latest_auto.summary_json, {})
-        auto_limitations = _json(latest_auto.limitations_json, [])
+        from services.limitation_labels import limitations_fr  # limites en français (P3-49)
+        raw_limits = _json(latest_auto.limitations_json, [])
+        auto_limitations = limitations_fr(raw_limits) if isinstance(raw_limits, list) else []
         periods = _json(latest_auto.periods_json, [])
 
     statistics = build_match_statistics(match)

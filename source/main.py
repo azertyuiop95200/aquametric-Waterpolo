@@ -24,6 +24,7 @@ from services.ratings import calculate_player_rating
 from services.video import youtube_embed, is_http_url, normalize_video_url
 from services.event_labels import event_label, phase_label
 from services.rating_labels import install_rating_labels
+from services.limitation_labels import limitations_fr as _limitations_fr  # P3-49
 from services.video_moment import moment_url
 from services.safe_redirect import login_url_for, safe_next
 from services.analysis_stub import baseline_analysis_message
@@ -921,7 +922,7 @@ def autonomy_page(match_id: int, request: Request, db: Session = Depends(get_db)
         except Exception: pass
         candidates = db.scalars(select(AutonomousEventCandidate).where(AutonomousEventCandidate.analysis_id == analysis.id).order_by(AutonomousEventCandidate.second)).all()
     return render(request, "autonomy.html", user=user, match=match, analysis=analysis, observations=observations,
-                  periods=periods, summary=summary, limitations=limitations, candidates=candidates, ocr_ready=ocr_available())
+                  periods=periods, summary=summary, limitations=_limitations_fr(limitations) if isinstance(limitations, list) else [], candidates=candidates, ocr_ready=ocr_available())
 
 
 @app.get("/matches/{match_id}/report", response_class=HTMLResponse)
