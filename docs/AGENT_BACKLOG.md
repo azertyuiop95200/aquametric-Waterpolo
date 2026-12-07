@@ -3484,3 +3484,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   suivi 2D, P1-102).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-07 ~09:40–10:10 UTC (passage 94)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine). Seuls commits externes : `v12.css` (bot). Angle : modules de calcul jamais relus par l'agent
+  (`ultimate_analytics`, `tactical_engine`, `performance_intelligence`, `team_scoring_patterns`, `match_statistics`,
+  `player_deep_metrics`) — cohérence des définitions d'événements entre sections d'un même match.
+- Faits : P1-198 (camp « neutre / incertain » crédité à notre équipe), P2-181 (« 1 » / « Q1 » = deux périodes), P1-199
+  (Zone+ > 100 %, stops 5v6 < 0 %), P2-182 (phase non renseignée = « voie de but dominante » ; taux 6v5 incohérent),
+  P1-200 (nos tirs contrés comptés comme contres défensifs), P1-201 (« exclusion » générique ignorée comme exclusion
+  commise), P1-202 (contre défensif compté comme tir dans la lecture tactique), P3-32 (titres des médias en anglais),
+  P1-203 (« 100 % d'arrêts » : buts adverses codés ignorés), P1-204 (% supériorité / stops 5v6 toujours 0 %).
+- Tests : 7 fichiers de tests nouveaux ou complétés, chacun échoue sans son correctif (les tests dépendant de
+  sqlalchemy vérifiés localement avec des modules factices, puis en CI) ; CI v12-ci verte sur chaque branche
+  `agent/<item>` avant chaque avance rapide de main (rebase sur les commits CSS du bot, sans code touché).
+- Lacunes : définitions encore divergentes entre modules (passe réussie avec ou sans `key_pass` : ultimate oui,
+  performance / fiche joueuse non) — à trancher ; un événement d'une joueuse de NOTRE effectif saisi au camp
+  « adversaire » n'est pas refusé par les formulaires (`url_analysis_routes`, `main.add_event`).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, lacunes
+  ci-dessus, P3-1.
