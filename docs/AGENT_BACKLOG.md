@@ -1989,6 +1989,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Méthode (rapide) : pour chaque `@app.<m>("<chemin>")` de main.py, `grep -rlF '@router.<m>("<chemin>"'` hors main/tests,
   puis vérifier que le module est inclus sans condition. GET / reste (local_start_routes n'est inclus qu'en mode local).
 
+- [x] **P2-179** (passage 89) Dossier entraîneur `/coach-intelligence/{id}` entièrement en anglais côté serveur
+  (« COACH DOSSIER », « Evidence status », « What is actually supported », dimensions « Tactical identity »…, statut brut
+  « historical confirmed ») → français ; statuts / niveaux de source via `evidence_label` (3 statuts ajoutés), compteurs
+  accordés. Badges de `knowledge.html` (« Create the catch », « Special teams », « Game IQ ») traduits.
+  `test_coach_dossier_page_in_french` (rendu Jinja réel du gabarit).
 - [x] **P3-29** (passage 89) Retour en français après une autre langue : le texte serveur était restauré par
   `textContent` (lien / gras internes perdus). `i18nSet` (5 scripts `static/i18n*.js`) mémorise aussi `innerHTML`
   (`data-i18n-srv-html`, seulement s'il diffère du texte) et le restaure. `test_switching_back_to_french_restores_server_markup`

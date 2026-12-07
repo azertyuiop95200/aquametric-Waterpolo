@@ -385,3 +385,33 @@ def test_template_counts_are_agreed_in_french_p3_28():
     for module in ("prospect_routes.py", "premium_national_routes.py", "video_session_routes.py"):
         assert "install_rating_labels(" in (root / module).read_text(encoding="utf-8")
     assert "segment(s)" not in (root / "capture_turbo_routes_v5.py").read_text(encoding="utf-8")
+
+
+def test_coach_dossier_page_in_french():
+    """Dossier entraîneur (/coach-intelligence/{id}) rendu en français, statuts et niveaux de source traduits."""
+    import pathlib
+    import jinja2
+    from services.rating_labels import evidence_label, install_rating_labels
+
+    root = pathlib.Path(__file__).resolve().parents[1]
+    src = (root / "templates" / "coach_intelligence_detail.html").read_text(encoding="utf-8")
+    for english in ("COACH DOSSIER", "Evidence status", "What is actually supported", "Source tier",
+                    "performance not rated yet", "No evidence-supported", "Open source", ">Season<", ">Team<"):
+        assert english not in src, english
+    assert evidence_label("historical_confirmed") == "historique confirmé"
+    assert evidence_label("club_official") == "club (officiel)"
+    env = jinja2.Environment()
+    install_rating_labels(env)
+    body = src.split("{% block content %}", 1)[1].rsplit("{% endblock %}", 1)[0]
+
+    class Coach:
+        canonical_name, role, team_name, season = "X", "Entraîneur", "CNM", "2025-2026"
+        biography = {"completeness": 40, "verified_fact_count": 1, "career": [], "honours": [], "research_gaps": []}
+        confidence_score, evaluation_overall, status, source_tier = 0.9, None, "historical_confirmed", "club_official"
+        source_url, tactical_identity, note = None, None, None
+
+    html = env.from_string(body).render(coach=Coach, dimensions=[("Identité tactique", None)])
+    assert "1 fait vérifié" in html and "historique confirmé" in html and "club (officiel)" in html
+    assert "0 étape sourcée" in html and "performance pas encore évaluée" in html
+    ext = (root / "extensions.py").read_text(encoding="utf-8")
+    assert '"Tactical identity"' not in ext and '"Identité tactique"' in ext

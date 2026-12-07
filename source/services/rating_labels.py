@@ -154,6 +154,9 @@ EVIDENCE_LABELS = {
     # Statuts du simulateur (`services/simulation.py`).
     "provisional": "données provisoires", "partial_current": "effectif actuel partiel",
     "confirmed_heavy": "données confirmées abondantes", "partial_public": "données publiques partielles",
+    # Statuts des dossiers entraîneurs (`intelligence_models.CoachIntelligenceProfile`).
+    "historical_confirmed": "historique confirmé", "federation_official_current": "fédération (officiel), saison en cours",
+    "historical_club_official_pending_current_season_confirmation": "club (officiel), historique ; saison en cours à confirmer",
 }
 
 

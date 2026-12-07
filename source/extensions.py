@@ -243,10 +243,10 @@ def coach_profile_page(coach_id: int, request: Request, db: Session = Depends(ge
     if not coach:
         raise HTTPException(404)
     dimensions = [
-        ("Tactical identity", coach.tactical_score),
-        ("Game management", coach.game_management_score),
-        ("Special teams", coach.special_teams_score),
-        ("Player development", coach.development_score),
+        ("Identité tactique", coach.tactical_score),
+        ("Gestion du match", coach.game_management_score),
+        ("Supériorités / infériorités", coach.special_teams_score),
+        ("Développement des joueuses", coach.development_score),
     ]
     return _render(request, "coach_intelligence_detail.html", user=user, app_name="AquaMetric", coach=coach, dimensions=dimensions)
 
