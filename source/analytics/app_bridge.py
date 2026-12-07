@@ -388,6 +388,18 @@ COMPOSITE_TYPES = {
 # issue. Sans issue, ou avec une issue non cadrée (hors cadre, contre, poteau), rejeté avec la raison — jamais deviné.
 FAILED_PENALTY_TYPES = {'penalty_rate', 'penalty_manque', 'penalty_non_marque', 'penalty_failed', 'failed_penalty'}
 ON_TARGET_TYPES = {'shot_on_target', 'shots_on_target', 'on_target_shot', 'tir_cadre', 'tirs_cadres'}
+# P2-188 : TECHNIQUE de tir codée comme TYPE (bouton de timeline « Lob », « Backhand », « Skip shot ») = un tir dont
+# l'issue vient de la colonne issue ; la technique est gardée dans la note. Sans issue de tir : rejeté avec la raison.
+# « Skip » / « Sweep » seuls (sans « shot ») ne sont pas traduits : sens trop large.
+SHOT_TECHNIQUE_TYPES = {
+    **{k: 'lob' for k in ('lob', 'lobs', 'lob_shot', 'lobe', 'tir_lobe', 'tir_en_lob', 'lob_tir')},
+    **{k: 'revers' for k in ('backhand', 'backhand_shot', 'back_hand', 'revers', 'tir_en_revers', 'tir_revers')},
+    **{k: 'tir à rebond' for k in ('skip_shot', 'bounce_shot', 'tir_a_rebond', 'tir_rebond', 'tir_rebondi')},
+    **{k: 'tir poussé' for k in ('push_shot', 'tir_pousse')},
+    **{k: 'tir balayé' for k in ('sweep_shot', 'tir_balaye')},
+    **{k: 'tir frappé' for k in ('bat_shot', 'tir_frappe')},
+    **{k: 'tir en suspension' for k in ('rear_back_shot', 'tir_en_suspension')},
+}
 # P2-91 : faute OBTENUE codée comme type (« Penalty obtenu », « Exclusion drawn ») = faute de l'AUTRE équipe, provoquée
 # par la joueuse de la ligne (joueur2) ; la fautive reste inconnue (joueur vide). Seulement si l'équipe est A/B et que
 # joueur2 / issue sont vides (sinon rien n'est réécrit : ligne rejetée et listée).
@@ -964,6 +976,16 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             else:
                 clean['_erreur'] = ("penalty raté : arrêté, hors cadre ou poteau ? — préciser l'issue (attendu : arret, "
                                     "hors_cadre, contre, poteau)")
+        if clean['type'] in SHOT_TECHNIQUE_TYPES:
+            technique = SHOT_TECHNIQUE_TYPES[clean['type']]
+            if clean['issue'] in SHOT_ISSUES:
+                clean['type'] = 'tir'
+                if technique not in (clean['note'] or ''):
+                    clean['note'] = (technique + (' — ' + clean['note'] if clean['note'] else ''))[:200]
+            else:
+                got = f"issue « {clean['issue']} »" if clean['issue'] else 'sans issue'
+                clean['_erreur'] = (f"tir ({technique}) {got} — préciser l'issue du tir (attendu : arret, but, contre, "
+                                    "hors_cadre, poteau)")
         if clean['type'] in ON_TARGET_TYPES:
             if clean['issue'] in ('but', 'arret'):
                 clean['type'] = 'tir'

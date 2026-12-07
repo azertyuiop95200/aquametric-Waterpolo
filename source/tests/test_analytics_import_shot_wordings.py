@@ -76,3 +76,26 @@ def test_other_unambiguous_wordings():  # P2-187
     assert _one('Shot over')[0] == [('tir', 'hors_cadre', 'jeu_place')]
     assert _one('Turnover 30s')[0] == [('perte', '', 'jeu_place')]
     assert _one('Steal won')[0] == [('interception', '', 'jeu_place')]
+
+
+def _note(ty, issue, note=''):
+    text = f"periode,chrono,equipe,joueur,type,issue,note\n1,7:00,A,5,{ty},{issue},{note}\n"
+    _, parsed, errors, _ = merge_csv_files([("m.csv", text)])
+    return [(r['type'], r['issue'], r['note']) for r in parsed], errors
+
+
+def test_shot_technique_as_type_becomes_a_shot_with_technique_in_note():  # P2-188
+    assert _note('Lob', 'goal') == ([('tir', 'but', 'lob')], [])
+    assert _note('Backhand', 'saved') == ([('tir', 'arret', 'revers')], [])
+    assert _note('Skip shot', 'missed') == ([('tir', 'hors_cadre', 'tir à rebond')], [])
+    assert _note('Tir en revers', 'poteau', 'beau geste') == ([('tir', 'poteau', 'revers — beau geste')], [])
+
+
+def test_shot_technique_without_shot_issue_is_rejected():  # P2-188
+    for issue in ('', 'reussie'):
+        parsed, errors = _note('Lob', issue)
+        assert not parsed and errors and 'lob' in errors[0] and "préciser l'issue" in errors[0], (issue, errors)
+
+
+def test_shot_technique_keeps_situation():  # P2-188
+    assert _one('Backhand', 'goal', '6x5')[0] == [('tir', 'but', 'superiorite')]

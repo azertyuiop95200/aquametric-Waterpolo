@@ -603,6 +603,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `analysis_result_clean_v2`). Statut volontairement inchangé (`test_coded_score_is_checked_against_scoreboard_reading`
   attend « ecart » pour un codage P1 seul — un tableau relu à 30 min peut aussi être juste) ; scores incompatibles = message historique.
 
+- [x] **P2-188** Import : technique de tir codée comme type (« Lob », « Backhand », « Skip shot », « Tir en revers »,
+  « Push shot »…) + issue de tir = tir, technique gardée dans la note ; sans issue de tir : ligne rejetée avec la raison
+  (`analytics/app_bridge.SHOT_TECHNIQUE_TYPES`, `tests/test_analytics_import_shot_wordings.py`). « Skip » / « Sweep » seuls
+  non traduits (trop larges).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
