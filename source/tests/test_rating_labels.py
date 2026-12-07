@@ -142,3 +142,19 @@ def test_rapport_coach_en_francais_et_candidats_signales_p2_160():
     assert "1 but candidat appuyé par le tableau d'affichage, à vérifier" in text
     assert "Tagged" not in text and "verified" not in text
     assert _executive_summary({}, {}, {}, {}).startswith("Le rapport est prêt")
+
+
+def test_interpreteur_automatique_en_francais_p2_161():
+    from pathlib import Path
+
+    from services.autonomous_engine import build_auto_summary, infer_candidates
+
+    summary = build_auto_summary([], [], [])
+    assert summary["scientific_honesty"].startswith("Un but ne peut venir que")
+    assert "tableau d'affichage" in summary["autonomy_level"]
+    cands = infer_candidates([], [{"second": 42, "score": 0.9}])
+    assert cands and cands[0].event_type == "unclassified_action_candidate"
+    assert "jamais compté comme un but" in cands[0].summary
+    text = (Path(__file__).resolve().parents[1] / "templates" / "autonomy.html").read_text(encoding="utf-8")
+    assert "INTERPRÉTEUR AUTOMATIQUE" in text and "AUTONOMOUS INTERPRETER" not in text
+    assert "event_label(c.event_type)" in text

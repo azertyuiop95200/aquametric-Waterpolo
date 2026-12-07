@@ -869,16 +869,16 @@ def run_autonomous_analysis(match_id: int, request: Request, db: Session = Depen
         from services.autonomous_engine import AutoCandidate, confidence_label
         conf = min(0.78, max(0.35, w.score * 0.82))
         candidates.append(AutoCandidate(w.second, "whistle_candidate", conf, confidence_label(conf),
-            f"Narrow-band referee-whistle-like audio burst near {w.peak_hz:.0f} Hz.",
+            f"Son bref à bande étroite proche d'un coup de sifflet d'arbitre (≈ {w.peak_hz:.0f} Hz), à vérifier.",
             {"signal": "audio_spectrum", "peak_hz": w.peak_hz, "audio_score": w.score, "duration_hint": w.duration_hint}))
     candidates.sort(key=lambda c: c.second)
     summary = build_auto_summary(observations, periods, candidates)
     summary["whistle_candidates"] = len(whistles)
     summary["audio_scan"] = "ready" if audio_ffmpeg_available() else "ffmpeg unavailable"
     limitations = [
-        "This autonomy layer does not yet identify players or the ball.",
-        "Score changes are candidates derived from OCR and must remain separate from official truth until cross-validated.",
-        "Pass, shot, foul, exclusion and tactical-shape classification require dedicated player/ball/audio models.",
+        "Cette analyse automatique n'identifie pas encore les joueuses ni le ballon.",
+        "Les changements de score sont des candidats issus de la lecture du tableau d'affichage : ils restent séparés des faits officiels tant qu'ils ne sont pas recoupés.",
+        "Classer passes, tirs, fautes, exclusions et dispositifs tactiques nécessite des modèles dédiés (joueuses, ballon, son).",
     ]
     analysis = AutonomousAnalysis(match_id=match.id, status="complete", engine_version="autonomy-v0.1",
         ocr_available=ocr_available(), observations_json=json.dumps(observations), periods_json=json.dumps(periods),

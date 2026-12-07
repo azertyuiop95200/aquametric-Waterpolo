@@ -1103,6 +1103,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   JSON / API, étaient rejetées (« chrono illisible », « video_s illisible » : le « S » final était pris pour l'unité).
   `app_bridge._iso_seconds` : chrono restant, temps écoulé et instant vidéo les lisent ; un chrono ≥ 1 h reste refusé.
   Vaut aussi pour CSV / XML. `test_iso_8601_durations_are_read_p2_144`.
+- [x] **P2-161** (passage 85) Interpréteur automatique (`/matches/{id}/autonomy`, lien du rapport coach) en anglais :
+  `templates/autonomy.html` traduit (candidats via `event_label` « … (à vérifier) », confiance traduite), textes produits par
+  `services/autonomous_engine.py` (changement de période, activité visuelle « jamais comptée comme un but », niveau
+  d'autonomie, règle d'honnêteté) et par `main.run_autonomous_analysis` (sifflet candidat, limites) en français. Les analyses
+  déjà enregistrées gardent leur texte d'origine (JSON stocké). `test_interpreteur_automatique_en_francais_p2_161`.
 - [x] **P2-160** (passage 85) Rapport coach (`/matches/{id}/report`, bouton « Rapport » de la page du match et de l'espace
   d'analyse) en anglais : synthèse (`services/reporting.py`, accords via `nb`), indicateurs, qualité des données, candidats
   automatiques (libellé « But candidat (à vérifier) » via `event_label`, confiance traduite) et types de rapports traduits ;

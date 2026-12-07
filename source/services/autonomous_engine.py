@@ -249,7 +249,7 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict]) 
                 conf = min(float(row.get("ocr_confidence", 0.5)), float(prev.get("ocr_confidence", 0.5))) * 0.85
                 candidates.append(AutoCandidate(
                     float(row["second"]), "period_change_candidate", conf, confidence_label(conf),
-                    f"Scoreboard period changed Q{prev['period']} → Q{row['period']}.",
+                    f"Changement de période au tableau d'affichage : Q{prev['period']} → Q{row['period']}.",
                     {
                         "before_period": prev["period"], "after_period": row["period"],
                         "signal": "scoreboard_ocr", "bracket_start_second": float(prev.get("second", 0)),
@@ -287,7 +287,7 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict]) 
         conf = min(0.55, max(0.2, score * 0.55))
         candidates.append(AutoCandidate(
             sec, "unclassified_action_candidate", conf, "LOW",
-            "High visual activity detected; action type requires ball/player/audio models and is never counted as a goal by itself.",
+            "Forte activité visuelle détectée ; le type d'action nécessite des modèles ballon / joueuses / son et n'est jamais compté comme un but à lui seul.",
             {"visual_activity_score": round(score, 3), "signal": "visual_baseline", "counting_rule": "never a goal without scoreboard transition"},
         ))
     return sorted(candidates, key=lambda x: x.second)
@@ -309,11 +309,11 @@ def build_auto_summary(observations: list[dict], periods: list[dict], candidates
         "replay_observations_ignored_for_goals": len(replay_rows),
         "break_observations_ignored_for_goals": len(break_rows),
         "final_observations_ignored_for_goals": len(final_rows),
-        "autonomy_level": "L1.7 — stable scoreboard truth gate + replay/break guard + visual review",
-        "next_required_models": ["dense scoreboard refinement", "player/team detection", "ball tracking", "possession/event classifier"],
+        "autonomy_level": "L1.7 — score validé par un tableau d'affichage stable + filtre ralentis / pauses + revue visuelle",
+        "next_required_models": ["lecture fine du tableau d'affichage", "détection des joueuses / équipes", "suivi du ballon", "classification possession / événements"],
         "scientific_honesty": (
-            "Goals can only originate from a stable +1 scoreboard transition on one side. "
-            "Replays, quarter breaks, final screens, period resets and visual peaks cannot create a goal. "
-            "Visual activity may suggest where to review, but never proves the live scoring instant."
+            "Un but ne peut venir que d'un passage stable à +1 au tableau d'affichage pour une seule équipe. "
+            "Ralentis, pauses entre quarts-temps, écrans finaux, remises à zéro et pics visuels ne créent jamais de but. "
+            "L'activité visuelle peut indiquer où revoir, mais ne prouve jamais l'instant réel du but."
         ),
     }
