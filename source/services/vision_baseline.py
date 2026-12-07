@@ -203,7 +203,7 @@ def _interesting_moments(samples: list[FrameSignal], limit: int = 10, separation
     return [{
         "second": round(s.second, 2),
         "score": round(s.action_score, 3),
-        "reason": "high visual activity candidate — requires human/model verification",
+        "reason": "forte activité visuelle — candidat à vérifier (humain ou modèle)",
     } for s in chosen]
 
 
@@ -343,15 +343,15 @@ def scan_local_video(video_path: Path, evidence_dir: Path, target_samples: int =
         moments = _interesting_moments(signals)
         contact_sheet = _create_contact_sheet(contact_frames, evidence_dir)
         limitations = [
-            "This is an untrained visual baseline, not a water-polo event detector.",
-            "Active-play windows are heuristic and are not official quarter boundaries.",
-            "Scoreboard regions are candidate ROIs only; no score/clock OCR is performed yet.",
-            "Player identity, ball, passes, shots, goals, whistles and exclusions are not inferred by this scan.",
-            "Tactical systems must not be concluded from these visual signals alone.",
+            "Analyse visuelle de base non entraînée : ce n'est pas un détecteur d'événements de water-polo.",
+            "Les fenêtres de jeu actif sont heuristiques et ne sont pas les limites officielles des quarts-temps.",
+            "Les zones du tableau d'affichage ne sont que des candidates ; aucune lecture du score ou du chrono n'est faite à ce stade.",
+            "Identité des joueuses, ballon, passes, tirs, buts, coups de sifflet et exclusions ne sont pas déduits par cette analyse.",
+            "Aucun système tactique ne doit être conclu à partir de ces seuls signaux visuels.",
         ]
         if media_info.get("normalization") not in {"not_needed", "unknown"}:
             limitations.append(
-                f"Analysis used a seek-safe derived copy ({media_info.get('normalization')}); the original upload was preserved."
+                f"L'analyse a utilisé une copie dérivée lisible image par image ({media_info.get('normalization')}) ; le fichier importé d'origine est conservé."
             )
         return VideoScanResult(
             duration_seconds=round(duration, 3), fps=round(fps, 3), width=width, height=height,

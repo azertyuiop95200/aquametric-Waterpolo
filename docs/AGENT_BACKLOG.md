@@ -1103,6 +1103,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   JSON / API, étaient rejetées (« chrono illisible », « video_s illisible » : le « S » final était pris pour l'unité).
   `app_bridge._iso_seconds` : chrono restant, temps écoulé et instant vidéo les lisent ; un chrono ≥ 1 h reste refusé.
   Vaut aussi pour CSV / XML. `test_iso_8601_durations_are_read_p2_144`.
+- [x] **P2-163** (passage 85) Laboratoire vision (`/matches/{id}/vision`, pré-analyse d'une vidéo importée) en anglais :
+  page traduite (types de vidéo « Match complet (probable) », zones du tableau, confiance), limites et motif des moments
+  (`services/vision_baseline.py`) en français, la mention « à vérifier » conservée. `test_vision.py` (mêmes assertions en
+  français).
 - [x] **P2-162** (passage 85) Rapport principal (`analysis_result_clean_v2.html`, cœur des 3 parcours) : candidats
   automatiques et événements affichés « Goal Candidate » / « Shot On Target » (valeur interne en titre anglais), confiance
   « LOW » / « HIGH » brute, confiance des périodes brute. Libellés via `event_label` (« But candidat (à vérifier) ») et
