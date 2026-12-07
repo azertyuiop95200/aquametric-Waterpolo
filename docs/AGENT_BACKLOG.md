@@ -3581,3 +3581,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p,
   lacune ci-dessus, P3-1.
+
+### 2026-12-07 ~12:40–13:15 UTC (passage 97)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine). Aucun commit externe depuis le passage 96. Angle : lacunes des passages 95–96 (données « neutre » d'avant
+  P1-207, import mort).
+- Faits : P1-208 (camp effectif à la lecture : joueuse de l'effectif + « neutral » = « Notre équipe » dans les 8 modules
+  de calcul, sans migration de données), P3-33 (import inutilisé retiré de `main.py`).
+- Tests : `tests/test_event_perspective_legacy_neutral.py` (5 tests, 4 échouent sans le correctif) ; suite locale
+  (sans fastapi) identique avant/après (mêmes 15 échecs d'environnement) ; CI v12-ci verte sur `agent/p1-208` et
+  `agent/p3-33` avant chaque avance rapide de main. La suppression des branches `agent/*` distantes est refusée (403) :
+  branches laissées en place.
+- Lacunes : aucune nouvelle.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
