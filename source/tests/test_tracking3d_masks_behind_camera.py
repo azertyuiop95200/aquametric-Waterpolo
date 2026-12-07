@@ -78,3 +78,18 @@ def test_goal_behind_camera_masks_nothing():
     assert not goal_mask(back, cfg).any()
     water, vol = field_masks(back, cfg)
     assert not water.any() and not vol.any()
+
+
+@pytest.mark.parametrize("yaw", [-1.2, -0.8, -0.4, 0.0, 0.4, 0.8, 1.2])
+def test_calibration_check_iou_is_right_when_pool_partly_behind_camera(yaw):
+    """P1-190 : contrôle de calibration (`calib_check.iou`) avec une caméra JUSTE : recouvrement ≈ 1 même quand
+    une partie du bassin est derrière la caméra (avant : bassin projeté en miroir ou IoU forcé à 0 -> instant
+    juste compté « douteux », correction tentée, fiabilité sous-estimée)."""
+    pytest.importorskip("scipy")
+    from types import SimpleNamespace
+    from tracking3d.calib_check import iou
+    cfg = Config()
+    cam = _camera(yaw, 0.3)
+    truth = _water_truth(cam, cfg, margin=0.0)
+    fr = SimpleNamespace(mask=(truth * 255).astype(np.uint8))
+    assert iou(cam, fr, cfg.pool.length, cfg.pool.width, 1.0) > 0.98

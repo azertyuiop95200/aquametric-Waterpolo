@@ -607,6 +607,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   conservée, pas affaiblie ; ses contrôles `test-mobile-and-core` et `test-integrated-source` sont VERTS. **Reste : fusion
   de la PR #111 par un humain** (l'agent ne fusionne pas de PR).
 
+- [x] **P1-190** (passage 92) Contrôle de calibration (caméra mobile) : `tracking3d/calib_check.iou` projetait aussi le
+  bassin en miroir quand une partie était derrière la caméra, et renvoyait 0 dès que la moitié du contour était à moins
+  de 0,5 m devant / derrière → un instant JUSTE (panoramique vers un but) était classé douteux, une correction était
+  tentée et `fiable_pct` sous-estimé. Réutilise la découpe exacte de P1-189 (`detect._front_points/_fill_convex`).
+  Test : IoU > 0,98 avec une caméra juste sur 7 orientations (avant : 4 sur 7 en échec).
 - [x] **P1-189** (passage 92) Tracking 3D, caméra mobile : masques du bassin faux dès qu'une partie du bassin passe
   derrière la caméra (panoramique ≳ 45° vers un but, cas réel du match de Granville). `tracking3d/detect.field_masks`
   projetait les coins derrière la caméra (en miroir) puis bornait les coordonnées une à une → masque d'eau / volume faux
