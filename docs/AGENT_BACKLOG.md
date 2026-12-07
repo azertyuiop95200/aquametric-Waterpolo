@@ -3554,3 +3554,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, lacunes
   ci-dessus, P3-1.
+
+### 2026-12-07 ~11:40–12:10 UTC (passage 96)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine). Aucun commit externe depuis le passage 95. Angle : lacune du passage 95 (joueuse de l'effectif au camp
+  « neutre »), puis fuzzing du moteur statistique pur.
+- Faits : P1-207 (joueuse de notre effectif saisie au camp « Neutre / incertain » → enregistrée « Notre équipe » dans
+  les deux formulaires ; sans joueuse, « neutre » reste neutre).
+- Vérifications sans correctif nécessaire : fuzzing de `analytics.events.compute` (300 journaux aléatoires, 1–150
+  événements, toutes issues/situations, positions, gardiennes) et de `analytics.cli.generate_report` (150 rapports
+  HTML) : aucune exception, aucun pourcentage hors [0, 100], aucun NaN/inf. Reconnaissance des liens YouTube
+  (watch/youtu.be/shorts/live/embed/v/nocookie, paramètres dans le désordre) relue : complète. Fiche joueuse et
+  évaluation filtrées sur les événements vérifiés : OK.
+- Tests : `tests/test_roster_player_not_opponent.py` +2 (1er essai CI rouge : type « shot » inexistant dans le test,
+  corrigé en `shot_on_target`) ; CI v12-ci verte (1356 tests) sur `agent/p1-207` avant l'avance rapide de main.
+- Lacunes : événements DÉJÀ enregistrés avec une joueuse de l'effectif au camp « neutre » non migrés (toujours sur la
+  fiche joueuse, hors stats d'équipe) — migration de données en production jugée trop risquée sans demande humaine.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p,
+  lacune ci-dessus, P3-1.
