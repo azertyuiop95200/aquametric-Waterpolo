@@ -55,10 +55,10 @@ def test_player_dossier_has_advanced_metrics_and_empty_maps_when_unobserved():
         pid=p.id
     r=client.get(f'/player-intelligence/{pid}')
     assert r.status_code==200
-    assert 'Pool shot origin' in r.text
-    assert 'Goal target map' in r.text
-    assert 'No shot-location observations yet' in r.text
-    assert 'action created' in r.text.lower()
+    assert 'Origine des tirs dans le bassin' in r.text
+    assert 'Carte des zones visées dans le but' in r.text
+    assert 'Aucune position de tir observée' in r.text
+    assert 'actions créées' in r.text.lower()
 
 def test_advanced_event_summary_does_not_double_count_off_target_shot():
     from types import SimpleNamespace
