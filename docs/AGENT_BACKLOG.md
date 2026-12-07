@@ -624,6 +624,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-191** Import : colonne de technique de tir (« Shot type », « shotType », « Type de tir », « Technique ») gardée
   dans la note des tirs (texte libre, aucune statistique n'en dépend) ; avant, ignorée sans le dire.
 
+- [x] **P1-213** (passage 106) Entrées / sorties au même instant qu'une action : l'ordre des lignes du fichier décidait.
+  Changement saisi avant le but au même chrono (arrêt de jeu) → +/- donné à l'entrante et retiré à la sortante ; but au
+  buzzer (P1 0:00) avec l'entrée de P2 (8:00, même instant de jeu) saisie avant → +/- faux ; entrée de P2 saisie avant la
+  sortie de fin de P1 → joueuse « sortie » pour toute la P2 ; contrôles de cohérence : « 8 joueuses en jeu » / « entrée
+  d'une joueuse déjà en jeu » pour un changement codé entrée puis sortie, « action d'une joueuse qui n'est pas en jeu »
+  pour une action suivie de sa sortie au même chrono. `events.lineup_order` (tri stable : actions, puis sorties, puis
+  entrées au même instant) dans `playing_time` et `consistency` 4h / 4i. Les vraies surcharges restent signalées.
+  `tests/test_analytics_lineup_same_instant_p1_213.py` (6 tests, 5 échouent sans le correctif).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :

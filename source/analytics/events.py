@@ -709,11 +709,24 @@ def player_stat_measured(S, team, types, provoked=False, received=False, assist=
     return not missing or bool(attributed)
 
 
+_LINEUP_RANK = {'sortie': 1, 'entree': 2}
+
+
+def lineup_order(events):
+    """Événements dans l'ordre du jeu pour les entrées / sorties (P1-213) : au même instant, les actions d'abord (un but
+    marqué puis un changement pendant l'arrêt de jeu : le but appartient aux joueuses qui étaient dans l'eau), puis les
+    sorties, puis les entrées (un changement codé « entrée » avant « sortie » ne fait pas 8 joueuses en jeu ; fin de
+    période P1 0:00 et début de P2 8:00 tombent au même instant : sortie puis entrée = joueuse toujours en jeu).
+    Avant, l'ordre des lignes du fichier décidait, et le +/- d'un but au buzzer ou suivi d'un changement dépendait de
+    l'ordre de saisie. Tri stable : l'ordre des autres événements est inchangé."""
+    return sorted(events, key=lambda e: (e['t'], _LINEUP_RANK.get(e['type'], 0)))
+
+
 def playing_time(events):
     """Temps de jeu et +/- à partir des lignes entree / sortie (titulaires = entree au début de P1)."""
     on = {}; total = defaultdict(float); pm = defaultdict(int); seen = False
     end_t = max((period_end(e) for e in events), default=0)
-    for e in events:
+    for e in lineup_order(events):
         k = (e['equipe'], e['joueur'])
         if e['type'] == 'entree' and e['joueur']:
             # P1-138 : entrée d'une joueuse déjà en jeu (titulaires recodés à chaque période, sortie non codée) : le

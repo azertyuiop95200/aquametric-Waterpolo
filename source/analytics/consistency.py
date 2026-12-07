@@ -4,7 +4,7 @@ Chaque contrôle renvoie un message « à vérifier » ; aucune ligne n'est modi
 """
 from collections import Counter, defaultdict
 
-from analytics.events import period_label
+from analytics.events import lineup_order, period_label
 
 PERSONAL_FOUL_TYPES = ('exclusion', 'penalty_concede')  # fautes personnelles (3 = exclusion définitive)
 MAX_PERSONAL_FOULS = 3
@@ -417,7 +417,7 @@ def checks(events, pool=None, names=None, shootout=None):
     # 4h. Entrées / sorties : plus de 7 joueuses en jeu (6 + gardienne) ou sortie sans entrée -> temps de jeu et +/- faux.
     for team in ('A', 'B'):
         on, crowded, orphan, again = set(), None, [], []
-        for e in events:
+        for e in lineup_order(events):  # P1-213 : au même instant, sorties avant entrées
             if e['equipe'] != team or not e['joueur']:
                 continue
             if e['type'] == 'entree':
@@ -455,7 +455,7 @@ def checks(events, pool=None, names=None, shootout=None):
             continue
         entries_at = {(e['joueur'], e['t']) for e in events if e['equipe'] == team and e['type'] == 'entree' and e['joueur']}
         on, benched = set(), []
-        for e in events:
+        for e in lineup_order(events):  # P1-213 : action puis sortie au même instant = joueuse encore en jeu
             if e['equipe'] != team or not e['joueur']:
                 continue
             if e['type'] == 'entree':
