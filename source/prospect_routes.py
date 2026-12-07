@@ -14,6 +14,8 @@ from services.prospect_ratings import _band, build_prospect_evaluation, eu_youth
 
 BASE_DIR = Path(__file__).resolve().parent
 TEMPLATES = Jinja2Templates(directory=BASE_DIR / "templates")
+from services.rating_labels import install_rating_labels  # noqa: E402
+install_rating_labels(TEMPLATES.env)  # accords (nb/pl) et libellés français
 router = APIRouter()
 
 

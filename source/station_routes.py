@@ -31,6 +31,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from db import Base, get_db
 from models import Match, User
+from services.accords import nb
 
 router = APIRouter()
 templates = Jinja2Templates(directory=Path(__file__).resolve().parent / "templates")
@@ -362,7 +363,7 @@ def station_send(match_id: int, request: Request, db: Session = Depends(get_db))
     if response.status_code != 200:
         request.session["station_message"] = f"Le site en ligne a refusé l'envoi : {result.get('detail') or response.status_code}."
     else:
-        request.session["station_message"] = (f"Envoyé : {result.get('events', 0)} événement(s) codé(s)"
+        request.session["station_message"] = (f"Envoyé : {nb(result.get('events', 0), 'événement codé', 'événements codés')}"
                                               + (", suivi vidéo" if result.get("tracking") else "")
                                               + f". Rapport en ligne : {result.get('url', '')}")
     return RedirectResponse("/station", status_code=303)

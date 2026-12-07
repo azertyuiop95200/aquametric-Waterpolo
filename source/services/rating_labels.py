@@ -4,6 +4,8 @@ Les clés internes (dimensions « attack », niveaux de confiance « LOW SAMPLE 
 pour les exports et les tests ; seuls les libellés affichés sont traduits.
 """
 
+from services.accords import nb as _nb, pl as _pl
+
 DIMENSION_LABELS = {
     "attack": "Attaque",
     "defence": "Défense",
@@ -205,6 +207,8 @@ def install_rating_labels(env) -> None:
         zone_label=zone_label,
         evidence_label=evidence_label,
         run_status_label=run_status_label,
+        nb=_nb,
+        pl=_pl,
     )
     try:
         from services.event_labels import event_label, phase_label

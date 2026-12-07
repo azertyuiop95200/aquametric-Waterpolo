@@ -87,7 +87,7 @@ def test_local_software_sends_results_to_online_account(tmp_path, monkeypatch):
     page = local.post(f"/matches/{match_id}/station/send").text     # redirection suivie : message sur /station
     assert sent["url"] == "https://site.example/api/station/import" and "coding" in sent["keys"]
     assert "video" not in " ".join(k for k in sent["keys"] if k != "video_url")
-    assert "Envoyé : 3 événement(s) codé(s)" in page
+    assert "Envoyé : 3 événements codés" in page
     online_id = int(re.search(r"/matches/(\d+)/analysis/result", page).group(1))
     assert "2 – 1" in online.get(f"/matches/{online_id}/statistiques").text
 

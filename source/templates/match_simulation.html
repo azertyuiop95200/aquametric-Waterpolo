@@ -188,7 +188,7 @@
     const availability=Math.max(50,Math.min(100,Math.round(100-impact*3)));
     el('availability'+side).value=String(availability);
     el('absences'+side+'Hidden').value=state[side].join('|');
-    el('absenceImpact'+side).textContent=state[side].length ? `${state[side].length} absence(s) · disponibilité recalculée ${availability}%` : 'Aucune absence ajoutée · disponibilité 100%.';
+    el('absenceImpact'+side).textContent=state[side].length ? `${state[side].length} absence${state[side].length>1?'s':''} · disponibilité recalculée ${availability}%` : 'Aucune absence ajoutée · disponibilité 100%.';
     const rosterBox=el('roster'+side); if(rosterBox){rosterBox.querySelectorAll('[data-player]').forEach(node=>node.classList.toggle('absent',state[side].some(x=>normalise(x)===normalise(node.dataset.player))));}
   }
   function add(side){

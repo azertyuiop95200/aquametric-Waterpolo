@@ -23,6 +23,8 @@ from services.video import youtube_embed
 router = APIRouter()
 BASE_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
+from services.rating_labels import install_rating_labels  # noqa: E402
+install_rating_labels(templates.env)  # accords (nb/pl) et libellés français
 
 CHAPTERS = [
     {"title":"Duel & contact physique","focus":"Micro-technique","keywords":["duel","exclusion","penalty","foul","contact"],"observe":["Inside water et position des hanches","Premier puis deuxième contact","Orientation du corps avant le duel","Issue du duel et possession suivante"],"correction":"Créer l'avantage de hanches avant de chercher la force ; protéger la balle et l'axe ballon-but.","drill":"4 x 45 s duel orienté : réception, inside water, sortie propre puis repli immédiat."},

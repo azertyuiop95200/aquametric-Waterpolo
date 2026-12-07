@@ -14,7 +14,7 @@
       <span>{{ e.band }}</span>
       <span>{{ e.evidence_count }} preuves</span>
       <span>{{ e.covered_dimensions }}/8 dimensions couvertes</span>
-      <span>{{ e.video_analyzed_matches }} match(s) vidéo analysé(s)/taggé(s)</span>
+      <span>{{ nb(e.video_analyzed_matches, 'match vidéo analysé ou taggé', 'matchs vidéo analysés ou taggés') }}</span>
     </div>
   </div>
 </section>

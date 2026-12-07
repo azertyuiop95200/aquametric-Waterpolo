@@ -229,8 +229,8 @@ def turbo_browser_capture_page(match_id: int, request: Request, db: Session = De
 '''
     html = html.replace("  function requestStop(){", chooser_js + "\n  function requestStop(){", 1)
     html = html.replace(
-        "Capture active · ${parallelSegments} segment(s) · x${playbackRate}. Pré-analyse Vision/OCR démarrée.",
-        "Capture active · ${parallelSegments} segment(s) · x${playbackRate}. En attente de la première image vidéo confirmée côté serveur…",
+        "Capture active · ${parallelSegments} segment${parallelSegments>1?'s':''} · x${playbackRate}. Pré-analyse Vision/OCR démarrée.",
+        "Capture active · ${parallelSegments} segment${parallelSegments>1?'s':''} · x${playbackRate}. En attente de la première image vidéo confirmée côté serveur…",
         1,
     )
     return HTMLResponse(html)

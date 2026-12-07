@@ -363,3 +363,25 @@ def test_role_par_defaut_et_simulateur_en_francais():
     assert role_label("Senior international") == "Internationale senior"
     html = (Path(__file__).resolve().parents[1] / "templates" / "match_simulation.html").read_text(encoding="utf-8")
     assert "{{ role_label(p.role) }} · impact" in html
+
+
+def test_template_counts_are_agreed_in_french_p3_28():
+    """P3-28 : plus de « séquence(s) », « match(s) », « 1 buts » dans les pages joueuse / équipes / séance vidéo."""
+    import pathlib
+    import jinja2
+    from services.rating_labels import install_rating_labels
+
+    env = jinja2.Environment()
+    install_rating_labels(env)
+    assert env.from_string("{{nb(1, 'but', 'buts')}} / {{nb(2, 'match', 'matchs')}}").render() == "1 but / 2 matchs"
+    assert env.from_string("{{nb(0, 'séquence', 'séquences')}}").render() == "0 séquence"
+    root = pathlib.Path(__file__).resolve().parents[1]
+    for name, banned in (("video_session_elite.html", "séquence(s)"),
+                         ("prospect_detail.html", "match(s)"),
+                         ("premium_national_teams.html", "match(s)"),
+                         ("browser_capture_v4.html", "segment(s)"),
+                         ("match_simulation.html", "absence(s)")):
+        assert banned not in (root / "templates" / name).read_text(encoding="utf-8")
+    for module in ("prospect_routes.py", "premium_national_routes.py", "video_session_routes.py"):
+        assert "install_rating_labels(" in (root / module).read_text(encoding="utf-8")
+    assert "segment(s)" not in (root / "capture_turbo_routes_v5.py").read_text(encoding="utf-8")

@@ -1989,6 +1989,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Méthode (rapide) : pour chaque `@app.<m>("<chemin>")` de main.py, `grep -rlF '@router.<m>("<chemin>"'` hors main/tests,
   puis vérifier que le module est inclus sans condition. GET / reste (local_start_routes n'est inclus qu'en mode local).
 
+- [x] **P3-28** (passage 89) Accords des compteurs restants dans les pages : « N séquence(s) » (séance vidéo),
+  « match(s) vidéo analysé(s)/taggé(s) » (dossier prospect), « 1 buts / 1 match(s) » (équipes nationales), « segment(s) »
+  (capture navigateur, JS), « absence(s) » (simulateur, JS), « événement(s) codé(s) » (station). `nb`/`pl` exposés dans
+  `install_rating_labels`, installé sur les environnements de `prospect_routes`, `premium_national_routes`,
+  `video_session_routes`. `test_template_counts_are_agreed_in_french_p3_28` ; `test_station_routes` au texte accordé.
+  Restent volontairement : journaux techniques (`tracking3d/pipeline.py`, `calib_check.py`), libellés « Fichier(s) » des
+  champs d'import (choix multiple, pas un compte), `published` de `public_match_ratings` (non affiché).
 - [x] **P3-16** (passage 73) « Finition de Lyon : -0.0 but(s) » / « (+0.0 ; …) » : écart arrondi nul affiché « ±0.0 »
   (`report.signed1`, points clés et « Choix de tir »). `tests/test_analytics_signed_zero_p3_16.py`.
 - [x] **P3-14** (passage 69) Infobulles des cartes de tirs : issues en français (« hors cadre », « arrêt », « contré »)
