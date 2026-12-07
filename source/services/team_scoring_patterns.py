@@ -285,7 +285,7 @@ def _current_side_report(match, perspective: str, label: str, periods: list[dict
             if share and share >= 45:
                 negative.append(_habit("negative", "Pertes concentrées dans une phase", f"{share}% des pertes surviennent en {PHASE_LABELS.get(phase, phase)}.", f"{count}/{len(losses)} pertes", "MODERATE"))
 
-    committed = types["exclusion_committed"] + types["penalty_committed"]
+    committed = types["exclusion_committed"] + types["exclusion"] + types["penalty_committed"]   # P1-201
     if committed >= 3:
         negative.append(_habit("negative", "Discipline défensive coûteuse", "Les exclusions/penalties commis se répètent sur ce match.", f"{committed} sanctions taguées", "MODERATE"))
 

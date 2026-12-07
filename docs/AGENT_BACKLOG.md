@@ -614,6 +614,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Aussi : `Camera.backproject_to_height` renvoie un point derrière la caméra pour un pixel au-dessus de l'horizon du plan
   visé ; `Detector._blobs` écarte maintenant ce cas (`detect._in_front`) au lieu de compter sur le seul contrôle des bornes
   du bassin. Reste : le chemin YOLO (non couvert) ne fait pas ce contrôle.
+- [x] **P1-201** (passage 94) Événement générique « exclusion » (= exclusion COMMISE : moteur `exclusion` même équipe,
+  rapport mesuré `exclusion_committed + exclusion`) ignoré par `performance_intelligence._statboard` / dimension Discipline,
+  `player_deep_metrics` et les habitudes de marque (« Discipline défensive coûteuse ») → 0 exclusion concédée affichée.
+  Désormais comptée partout ; détail « Impact défensif » de la fiche joueuse complété (récupérations, déjà dans la valeur).
+  Test `tests/test_generic_exclusion_is_committed.py`.
 - [x] **P1-200** (passage 94) `shot_blocked` (= NOTRE tir contré : moteur `tir/contre`, même équipe) compté comme
   contre DÉFENSIF de notre équipe dans `services/performance_intelligence.team_performance_report` (dimensions Défense et
   Gardienne / bloc : « blocs ») et dans `tactical_engine.build_phase_sequences` (`blocks_for`). Désormais `block` seul.
