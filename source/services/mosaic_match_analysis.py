@@ -217,7 +217,7 @@ def run_mosaic_analysis(
 ):
     source_path = Path(source_path)
     if not source_path.exists():
-        raise RapidAnalysisError("Parallel capture source is missing.")
+        raise RapidAnalysisError("Source de la capture parallèle introuvable.")
     segments = 4 if int(parallel_segments or 1) >= 4 else (2 if int(parallel_segments or 1) >= 2 else 1)
     rate = max(1.0, min(4.0, float(playback_rate or 1.0)))
     source_start = max(0.0, float(source_start_second or 0.0))

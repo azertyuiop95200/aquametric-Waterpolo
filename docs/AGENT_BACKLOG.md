@@ -1138,6 +1138,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   en anglais et statuts bruts (« PROVISIONAL », « PARTIAL_CURRENT », « RESEARCH_REQUIRED ») affichés. Avertissement
   traduit (`services/simulation.py`), statuts via `evidence_label` (4 libellés ajoutés à `services/rating_labels.py`).
   Assertions `test_v10` au français (exploratoire, ni un modèle de pari) + statuts bruts absents. Test.
+- [x] **P2-177** (passage 87) Messages d'erreur renvoyés à l'utilisateur en anglais sur le parcours import / capture
+  YouTube / codage (« Login required », « Selected team is not available… », « Capture chunk out of order… »,
+  « Browser capture exceeds… », « Player does not belong… », « Video source file is missing. », « Match not found »…) :
+  ~45 messages traduits (toutes les routes `*_routes*.py`, `main`, `services/capture_chunks`, `url_analysis_routes`,
+  `analysis_product_routes`, `main`…). Assertion `test_extended` (« does not belong ») passée au français (« appartient
+  pas »). Test de garde sur toutes les routes + 4 services de capture.
 - [x] **P2-170** (passage 86) Calendrier (`/calendar`) en anglais côté serveur, statut des matchs brut : traduit, statut
   via la macro commune `_match_status.html` (comme la liste des matchs), lien « Analyser un match ». Test de source.
 - [x] **P2-169** (passage 86) Page d'accueil publique (`index.html`, route `/` hors mode local) en anglais, sans lien

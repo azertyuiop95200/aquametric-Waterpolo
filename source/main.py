@@ -145,7 +145,7 @@ def current_user(request: Request, db: Session):
 def require_user(request: Request, db: Session):
     user = current_user(request, db)
     if not user:
-        raise HTTPException(status_code=401, detail="Login required")
+        raise HTTPException(status_code=401, detail="Connexion requise.")
     return user
 
 
@@ -277,7 +277,7 @@ def guest(request: Request):
 def guest_analyze(request: Request, video_url: str = Form("")):
     video_url = normalize_video_url(video_url)  # « youtu.be/… » sans https:// accepté comme à l'import (P2-56)
     if video_url and not is_http_url(video_url):
-        return render(request, "guest.html", demo=None, error="Only http/https video links are supported.", status_code=400)
+        return render(request, "guest.html", demo=None, error="Seuls les liens vidéo http/https sont acceptés.", status_code=400)
     embed = youtube_embed(video_url)
     demo = {
         "video_url": video_url,
@@ -626,7 +626,7 @@ def create_evidence(
             raise HTTPException(400, detail="Action liée invalide.")
         linked_event = db.get(Event, int(event_id))
         if not linked_event or linked_event.match_id != match.id:
-            raise HTTPException(400, detail="Linked event does not belong to this match.")
+            raise HTTPException(400, detail="L'événement lié n'appartient pas à ce match.")
 
     artifact = MediaArtifact(
         match_id=match.id,
@@ -654,7 +654,7 @@ def create_evidence(
             else:
                 generated = None
         except MediaGenerationError as exc:
-            raise HTTPException(422, detail=f"Media extraction failed: {exc}")
+            raise HTTPException(422, detail=f"Échec de l'extraction du média : {exc}")
         if generated:
             artifact.file_path = generated.filename
             artifact.mime_type = generated.mime_type
@@ -793,7 +793,7 @@ def add_event(
             raise HTTPException(400, detail="Joueuse invalide.")
         player = db.get(Player, int(player_id))
         if not player or player.team_id != match.team_id:
-            raise HTTPException(400, detail="Player does not belong to this match team.")
+            raise HTTPException(400, detail="Cette joueuse n'appartient pas à l'équipe de ce match.")
         pid = player.id
 
     if perspective not in PERSPECTIVES:

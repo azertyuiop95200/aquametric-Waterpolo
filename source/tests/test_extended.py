@@ -130,7 +130,7 @@ def test_event_rejects_player_from_another_team():
         data={"event_type": "goal", "second": "10", "player_id": str(wrong_player_id), "note": ""},
     )
     assert response.status_code == 400
-    assert "does not belong" in response.text
+    assert "appartient pas" in response.text
 
 
 def test_uploaded_video_is_owner_protected():

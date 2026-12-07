@@ -67,7 +67,7 @@ def run_rapid_analysis(
 ):
     source_path = Path(source_path)
     if not source_path.exists():
-        raise RapidAnalysisError("Video source file is missing.")
+        raise RapidAnalysisError("Fichier vidéo source introuvable.")
     try:
         encoded_offset = max(0.0, float(time_offset_seconds or 0.0))
     except (TypeError, ValueError):

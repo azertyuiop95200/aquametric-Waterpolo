@@ -33,7 +33,7 @@ def _user(request: Request, db: Session) -> User:
     uid = request.session.get("user_id")
     user = db.get(User, uid) if uid else None
     if not user:
-        raise HTTPException(status_code=401, detail="Login required")
+        raise HTTPException(status_code=401, detail="Connexion requise.")
     return user
 
 
@@ -159,16 +159,16 @@ def add_url_analysis_event(
     user = _user(request, db)
     match = _match(match_id, user, db)
     if event_type not in QUICK_EVENT_TYPES:
-        raise HTTPException(400, detail="Unsupported URL review event type.")
+        raise HTTPException(400, detail="Type d'événement non pris en charge.")
     if second < 0 or second > 12 * 60 * 60:
-        raise HTTPException(400, detail="Event time is outside the supported range.")
+        raise HTTPException(400, detail="Instant de l'événement hors de la plage acceptée.")
     pid = None
     if player_id:
         if not player_id.isdigit():
-            raise HTTPException(400, detail="Invalid player.")
+            raise HTTPException(400, detail="Joueuse invalide.")
         player = db.get(Player, int(player_id))
         if not player or player.team_id != match.team_id:
-            raise HTTPException(400, detail="Player does not belong to this match team.")
+            raise HTTPException(400, detail="Cette joueuse n'appartient pas à l'équipe de ce match.")
         pid = player.id
     perspective = perspective if perspective in VALID_PERSPECTIVES else "neutral"
     phase_tag = phase_tag if phase_tag in VALID_PHASES else "auto"

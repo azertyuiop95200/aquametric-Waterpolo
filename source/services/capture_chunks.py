@@ -33,26 +33,26 @@ def append_capture_chunk(root: Path, index: int, upload, writer):
             try:
                 expected = int(state_file.read_text().strip())
             except ValueError:
-                raise HTTPException(409, "Capture session state is invalid.")
+                raise HTTPException(409, "État de la session de capture invalide : relancer la capture.")
             if index < 0 or index > expected:
-                raise HTTPException(409, f"Capture chunk out of order: expected {expected}, got {index}.")
+                raise HTTPException(409, f"Morceau de capture dans le désordre : {expected} attendu, {index} reçu.")
             target = root / "capture.webm"
             size = target.stat().st_size if target.exists() else 0
             receipt_path = root / f"chunk-{index}.json"
             receipt = json.loads(receipt_path.read_text()) if receipt_path.exists() else None
             if index < expected and receipt is None:
-                raise HTTPException(409, "Old capture chunk cannot be verified; restart capture.")
+                raise HTTPException(409, "Ancien morceau de capture invérifiable : relancer la capture.")
             offset = receipt["offset"] if receipt else size
             # Validate the whole upload before touching the assembled video.
             with tempfile.TemporaryDirectory(dir=root, prefix=".chunk-") as tmp:
                 staged = Path(tmp) / "data"
                 written = writer(upload, staged, current_size=offset)
                 if written <= 0:
-                    raise HTTPException(400, "Empty capture chunk.")
+                    raise HTTPException(400, "Morceau de capture vide.")
                 with staged.open("rb") as source:
                     digest = hashlib.file_digest(source, "sha256").hexdigest()
                 if receipt and (receipt["sha256"] != digest or receipt["size"] != written):
-                    raise HTTPException(409, "Capture chunk retry contains different data.")
+                    raise HTTPException(409, "Le renvoi du morceau de capture contient des données différentes.")
                 if index < expected:
                     return {"ok": True, "next_index": expected, "bytes": size, "duplicate": True}
                 _publish(receipt_path, json.dumps({"offset": offset, "size": written, "sha256": digest}))

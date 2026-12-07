@@ -23,7 +23,7 @@ def _user(request: Request, db: Session):
     uid = request.session.get("user_id")
     user = db.get(User, uid) if uid else None
     if not user:
-        raise HTTPException(status_code=401, detail="Login required")
+        raise HTTPException(status_code=401, detail="Connexion requise.")
     return user
 
 
@@ -77,7 +77,7 @@ def enriched_scouting_detail(team_id: int, request: Request, db: Session = Depen
     user = _user(request, db)
     team = db.get(ScoutingTeam, team_id)
     if not team:
-        raise HTTPException(404, detail="Scouting team not found")
+        raise HTTPException(404, detail="Équipe de scouting introuvable.")
 
     players = scouting_player_resources(db, team.id)
     resource_summary = scouting_team_resource_summary(players)

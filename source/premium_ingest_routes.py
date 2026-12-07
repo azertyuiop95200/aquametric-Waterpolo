@@ -30,7 +30,7 @@ def _user(request: Request, db: Session):
     uid = request.session.get("user_id")
     user = db.get(User, uid) if uid else None
     if not user:
-        raise HTTPException(status_code=401, detail="Login required")
+        raise HTTPException(status_code=401, detail="Connexion requise.")
     return user
 
 
@@ -59,11 +59,11 @@ def _resolve_team(db: Session, user: User, team_id: int | None, team_name: str, 
         team = db.get(Team, team_id)
         if team and team.owner_id == user.id:
             return team
-        raise HTTPException(status_code=400, detail="Selected team is not available in this workspace.")
+        raise HTTPException(status_code=400, detail="L'équipe choisie n'est pas disponible dans cet espace.")
 
     name = _clean(team_name)
     if not name:
-        raise HTTPException(status_code=400, detail="Choose an AquaMetric team or enter a catalogue team name.")
+        raise HTTPException(status_code=400, detail="Choisir une équipe AquaMetric ou saisir le nom d'une équipe du catalogue.")
     chosen = _form_category(category)
     existing = db.scalar(select(Team).where(Team.owner_id == user.id, func.lower(Team.name) == name.lower()))
     if existing:
@@ -257,7 +257,7 @@ def premium_create_match(
         raise HTTPException(status_code=400, detail="Indiquer l’adversaire.")
     video_url = (video_url or "").strip()
     if video_url and not is_http_url(video_url):
-        raise HTTPException(status_code=400, detail="Only http/https video links are supported.")
+        raise HTTPException(status_code=400, detail="Seuls les liens vidéo http/https sont acceptés.")
 
     uploads = _video_uploads(video_file)
     video_source = "none"; video_path = ""; parts = []

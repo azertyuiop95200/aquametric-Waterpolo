@@ -21,7 +21,7 @@ def _user(request: Request, db: Session):
     uid = request.session.get("user_id")
     user = db.get(User, uid) if uid else None
     if not user:
-        raise HTTPException(status_code=401, detail="Login required")
+        raise HTTPException(status_code=401, detail="Connexion requise.")
     return user
 
 
@@ -83,11 +83,11 @@ def prospect_api(profile_id: int, request: Request, db: Session = Depends(get_db
     user = _user(request, db)
     profile = db.get(PlayerIntelligenceProfile, profile_id)
     if not profile:
-        raise HTTPException(404, detail="Player profile not found")
+        raise HTTPException(404, detail="Profil de joueuse introuvable.")
     scout_rows = db.scalars(select(ScoutingPlayer).where(ScoutingPlayer.name == profile.canonical_name)).all()
     evaluation = build_prospect_evaluation(db, profile, scout_rows, user.id)
     if not evaluation:
-        raise HTTPException(404, detail="EU youth prospect evaluation not available")
+        raise HTTPException(404, detail="Évaluation des jeunes espoirs européens indisponible.")
     evaluation = _enrich(evaluation)
     return _jsonable(evaluation)
 
@@ -97,11 +97,11 @@ def prospect_detail(profile_id: int, request: Request, db: Session = Depends(get
     user = _user(request, db)
     profile = db.get(PlayerIntelligenceProfile, profile_id)
     if not profile:
-        raise HTTPException(404, detail="Player profile not found")
+        raise HTTPException(404, detail="Profil de joueuse introuvable.")
     scout_rows = db.scalars(select(ScoutingPlayer).where(ScoutingPlayer.name == profile.canonical_name)).all()
     evaluation = build_prospect_evaluation(db, profile, scout_rows, user.id)
     if not evaluation:
-        raise HTTPException(404, detail="EU youth prospect evaluation not available")
+        raise HTTPException(404, detail="Évaluation des jeunes espoirs européens indisponible.")
     evaluation = _enrich(evaluation)
     ranking = _deep_rows(db, user.id)
     rank = next((row["rank"] for row in ranking if row["profile_id"] == profile.id), None)

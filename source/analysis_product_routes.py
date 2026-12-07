@@ -52,7 +52,7 @@ def _user(request: Request, db: Session):
     uid = request.session.get("user_id")
     user = db.get(User, uid) if uid else None
     if not user:
-        raise HTTPException(status_code=401, detail="Login required")
+        raise HTTPException(status_code=401, detail="Connexion requise.")
     return user
 
 
@@ -180,7 +180,7 @@ def _write_capture_chunk(upload: UploadFile, target: Path, *, current_size: int)
             if current_size + written > MAX_BROWSER_CAPTURE_BYTES:
                 raise HTTPException(
                     status_code=413,
-                    detail=f"Browser capture exceeds the configured {MAX_BROWSER_CAPTURE_MB} MB limit.",
+                    detail=f"La capture du navigateur dépasse la limite configurée de {MAX_BROWSER_CAPTURE_MB} Mo.",
                 )
             out.write(chunk)
     return written

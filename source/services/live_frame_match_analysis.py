@@ -236,16 +236,16 @@ def run_live_frame_analysis(
     root = Path(root)
     state_path = root / "progress.json"
     if not state_path.exists():
-        raise RapidAnalysisError("Live-frame session state is missing.")
+        raise RapidAnalysisError("État de la session d'images en direct introuvable.")
     try:
         state = json.loads(state_path.read_text(encoding="utf-8"))
     except Exception as exc:
-        raise RapidAnalysisError(f"Live-frame session state cannot be read: {exc}") from exc
+        raise RapidAnalysisError(f"État de la session d'images en direct illisible : {exc}") from exc
 
     coverage = live_frame_coverage(root, state)
     records = _timeline_records(root, state)
     if not coverage["eligible"]:
-        raise RapidAnalysisError("Retained live frames do not have enough near-complete coverage for fast finalization.")
+        raise RapidAnalysisError("Les images en direct conservées ne couvrent pas assez le match pour une finalisation rapide.")
 
     segments = 4 if int(parallel_segments or 1) >= 4 else (2 if int(parallel_segments or 1) >= 2 else 1)
     rate = max(1.0, min(4.0, float(playback_rate or 1.0)))

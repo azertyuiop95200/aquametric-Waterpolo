@@ -72,7 +72,7 @@ def _user(request: Request, db: Session) -> User:
     uid = request.session.get("user_id")
     user = db.get(User, uid) if uid else None
     if not user:
-        raise HTTPException(status_code=401, detail="Login required")
+        raise HTTPException(status_code=401, detail="Connexion requise.")
     return user
 
 
@@ -192,7 +192,7 @@ def build_tactical_study_pack(match_id: int, request: Request, db: Session = Dep
     if match.video_source == "upload" and match.video_path:
         source_path = UPLOAD_DIR / Path(match.video_path).name
         if not source_path.exists():
-            raise HTTPException(404, detail="Uploaded source video is missing.")
+            raise HTTPException(404, detail="Vidéo source importée introuvable.")
         for seq in sequences:
             timing = sequence_timing(seq)
             focus_second = timing["focus"]
@@ -250,7 +250,7 @@ def build_tactical_study_pack(match_id: int, request: Request, db: Session = Dep
                 is_downloadable=False, source="tactical_study_pack_exact_url",
             ))
     else:
-        raise HTTPException(400, detail="This match has no video source.")
+        raise HTTPException(400, detail="Ce match n'a pas de source vidéo.")
 
     db.commit()
     return RedirectResponse(f"/matches/{match_id}/intelligence#video-review", status_code=303)

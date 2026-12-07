@@ -237,7 +237,7 @@ def turbo_finish_capture(
         })
         _write_state(root, state)
         log.exception("unexpected browser capture failure match=%s session=%s", match.id, session_id)
-        raise HTTPException(status_code=422, detail=f"Core video analysis failed: {exc}") from exc
+        raise HTTPException(status_code=422, detail=f"Échec de l'analyse vidéo principale : {exc}") from exc
     finally:
         if cleanup_capture:
             shutil.rmtree(root, ignore_errors=True)

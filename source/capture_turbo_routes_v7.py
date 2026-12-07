@@ -128,7 +128,7 @@ def turbo_progress_frame(
     data = frame.file.read(3 * 1024 * 1024 + 1)
     frame.file.close()
     if len(data) > 3 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="Progress frame is too large.")
+        raise HTTPException(status_code=413, detail="Image de progression trop volumineuse.")
     image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
     if image is None:
         raise HTTPException(status_code=400, detail="Image de progression illisible : la capture continue, réessayer si le problème persiste.")

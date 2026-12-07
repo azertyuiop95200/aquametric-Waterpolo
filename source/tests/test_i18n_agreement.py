@@ -199,3 +199,21 @@ def test_simulation_statuses_and_disclaimer_in_french_p2_176():
     assert "ni un modèle de pari" in source and "not a betting model" not in source
     page = (TEMPLATES / "match_simulation.html").read_text(encoding="utf-8")
     assert "evidence_label(result.data_status_a)" in page and "evidence_label(result.roster_status_b)" in page
+
+
+def test_user_facing_errors_of_import_and_capture_in_french_p2_177():
+    """Messages d'erreur renvoyés à l'utilisateur sur le parcours import / capture / codage : plus d'anglais."""
+    import re
+
+    files = sorted({p.relative_to(ROOT).as_posix() for p in [*ROOT.glob("*_routes*.py"), ROOT / "main.py",
+                    ROOT / "services" / "capture_chunks.py", ROOT / "services" / "live_frame_match_analysis.py",
+                    ROOT / "services" / "rapid_match_analysis.py", ROOT / "services" / "mosaic_match_analysis.py"]})
+    assert len(files) > 20
+    pat = re.compile(r"""(?:HTTPException\(\s*(?:status_code=)?\d+,\s*(?:detail=)?|detail=|RapidAnalysisError\()f?(["'])([A-Z][^"']*)\1""")
+    english = []
+    for name in files:
+        for m in pat.finditer((ROOT / name).read_text(encoding="utf-8")):
+            text = m.group(2)
+            if re.search(r"\b(the|is|are|not|required|missing|invalid|only|cannot|does|must|exceeds|failed)\b", text):
+                english.append(f"{name}: {text}")
+    assert not english, english
