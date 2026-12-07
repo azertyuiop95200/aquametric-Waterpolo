@@ -250,7 +250,7 @@ def _statboard(events) -> dict:
         "key_passes": c["key_pass"],
         "actions_created": c["action_created"],
         "exclusions_earned": c["exclusion_earned"],
-        "exclusions_committed": c["exclusion_committed"],
+        "exclusions_committed": c["exclusion_committed"] + c["exclusion"],   # P1-201 : « exclusion » = commise
         "interceptions": c["interception"],
         "recoveries": c["recovery"],
         "blocks": c["block"],
@@ -281,7 +281,9 @@ def team_performance_report(match) -> dict:
     ball_wins = own["interception"] + own["recovery"]
     # P1-200 : « shot_blocked » = NOTRE tir contré (moteur : tir/contre, même équipe), pas un contre de notre défense.
     blocks = own["block"]
-    discipline_neg = own["foul"] + 2 * own["exclusion_committed"] + 3 * own["penalty_committed"]
+    # P1-201 : l'événement générique « exclusion » est une exclusion COMMISE (moteur : exclusion, même équipe).
+    excl_committed = own["exclusion_committed"] + own["exclusion"]
+    discipline_neg = own["foul"] + 2 * excl_committed + 3 * own["penalty_committed"]
     fast = own["fast_recovery"]
     late = own["late_recovery"]
 
@@ -345,7 +347,7 @@ def team_performance_report(match) -> dict:
     discipline_volume = discipline_neg + own["exclusion_earned"] + own["penalty_earned"]
     if discipline_volume >= 2:
         positive = own["exclusion_earned"] * 2 + own["penalty_earned"] * 3
-        dims.append(_dimension("Discipline / pressure", _score(55, min(15, positive), min(28, discipline_neg * 2.2)), f"{own['exclusion_earned']} exclusions provoquées · {own['exclusion_committed']} concédées · {own['penalty_committed']} penalties concédés"))
+        dims.append(_dimension("Discipline / pressure", _score(55, min(15, positive), min(28, discipline_neg * 2.2)), f"{own['exclusion_earned']} exclusions provoquées · {excl_committed} concédées · {own['penalty_committed']} penalties concédés"))
     else:
         dims.append(_dimension("Discipline / pressure", None, "Pas assez d'exclusions / fautes taguées.", False))
 
@@ -411,7 +413,7 @@ def player_match_breakdown(events, evaluation: dict, role: str = "") -> dict:
         {"label": "Tir", "value": f"{c['goal']}/{shots}" if shots else "—", "detail": f"{_pct(target, shots) if shots else '—'}% cadrés+but · {_pct(c['goal'], shots) if shots else '—'}% efficacité"},
         {"label": "Passe", "value": f"{passes_ok}/{pass_attempts}" if pass_attempts else "—", "detail": f"{_pct(passes_ok, pass_attempts) if pass_attempts else '—'}% réussies · {passes_failed} ratées"},
         {"label": "Sécurité ballon", "value": losses, "detail": f"{c['turnover']} turnovers · {c['bad_pass']} mauvaises passes"},
-        {"label": "Impact défensif", "value": positive_def, "detail": f"{c['interception']} interceptions · {c['block']} blocs · {c['duel_won']} duels gagnés"},
+        {"label": "Impact défensif", "value": positive_def, "detail": f"{c['interception']} interceptions · {c['recovery']} récupérations · {c['block']} blocs · {c['duel_won']} duels gagnés"},
     ]
     family = _role_family(role)
     return {

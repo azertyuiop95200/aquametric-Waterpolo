@@ -209,7 +209,7 @@ def player_deep_metrics(player, events):
         "saves": c["save"],
         "fouls": c["foul"],
         "exclusions_earned": c["exclusion_earned"],
-        "exclusions_committed": c["exclusion_committed"],
+        "exclusions_committed": c["exclusion_committed"] + c["exclusion"],   # P1-201 : « exclusion » = commise
         "penalties_earned": c["penalty_earned"],
         "penalties_committed": c["penalty_committed"],
         "counterattack_starts": c["counterattack_start"],
