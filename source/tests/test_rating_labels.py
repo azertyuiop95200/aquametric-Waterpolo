@@ -340,3 +340,17 @@ def test_calendrier_en_francais_p2_170():
     english = re.compile(r"\b(the|of|with|not|yet|is|are|Saved|Add|Calendar|Standings|records|Source)\b")
     assert [v for v in visible if english.search(v)] == []
     assert "st.label(m.status)" in text and "{% import '_match_status.html' as st %}" in text
+
+
+def test_mon_equipe_en_francais_sans_bilan_invente_p2_171():
+    import re
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[1] / "templates" / "my_team.html").read_text(encoding="utf-8")
+    visible = [v for v in re.findall(r">([^<{]{3,})<", text) if "{%" not in v]
+    english = re.compile(r"\b(the|of|with|not|is|are|Next|Open|View|Player|Training|matches|wins|HOME|AWAY)\b")
+    assert [v for v in visible if english.search(v)] == []
+    # Plus de bilan par défaut inventé (12 matchs, 166 buts…) quand la saison n'est pas enregistrée.
+    for invented in ("else 12", "else 10", "else 166", "else 119"):
+        assert invented not in text
+    assert "Bilan détaillé indisponible" in text

@@ -1103,6 +1103,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   JSON / API, étaient rejetées (« chrono illisible », « video_s illisible » : le « S » final était pris pour l'unité).
   `app_bridge._iso_seconds` : chrono restant, temps écoulé et instant vidéo les lisent ; un chrono ≥ 1 h reste refusé.
   Vaut aussi pour CSV / XML. `test_iso_8601_durations_are_read_p2_144`.
+- [x] **P1-187** (passage 86) Page « Mon équipe » (`my_team.html`) : sans bilan de saison enregistré, elle affichait
+  un bilan inventé par défaut (« 12 matches · 10 wins · 2 losses · 166 GF · 119 GA », « #— »). Remplacé par « Bilan
+  détaillé indisponible » ; page traduite (P2-171 : jours d'entraînement, domicile / extérieur, statuts d'effectif,
+  postes). Assertions de `test_v6.py` / `test_v7.py` passées au français (« Lundi », « Jeudi », mêmes horaires). Test.
 - [x] **P2-170** (passage 86) Calendrier (`/calendar`) en anglais côté serveur, statut des matchs brut : traduit, statut
   via la macro commune `_match_status.html` (comme la liste des matchs), lien « Analyser un match ». Test de source.
 - [x] **P2-169** (passage 86) Page d'accueil publique (`index.html`, route `/` hors mode local) en anglais, sans lien
