@@ -1204,6 +1204,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   en anglais et statuts bruts (« PROVISIONAL », « PARTIAL_CURRENT », « RESEARCH_REQUIRED ») affichés. Avertissement
   traduit (`services/simulation.py`), statuts via `evidence_label` (4 libellés ajoutés à `services/rating_labels.py`).
   Assertions `test_v10` au français (exploratoire, ni un modèle de pari) + statuts bruts absents. Test.
+- [x] **P2-182** (passage 94) Habitudes de marque (`services/team_scoring_patterns._current_side_report`) : « Voie de but
+  dominante » et « Pertes concentrées dans une phase » pouvaient désigner « Phase non renseignée » (= simple absence de
+  codage) ; « 6v5 productif / peu productif » divisait les buts tagués phase 6v5 par les démarrages 6v5 tagués (deux
+  codages indépendants → > 100 % ou buts sans démarrage). Désormais phase « auto » exclue, et taux 6v5 = démarrages suivis
+  d'un but de la même équipe dans la fenêtre de 35 s (avant le démarrage suivant), comme la lecture tactique.
+  Test `tests/test_team_scoring_patterns_phases.py` (sqlalchemy requis : CI).
 - [x] **P2-181** (passage 94) Découpage par période du rapport « ultimate » (`services/ultimate_analytics.period_report`) :
   `period=1` et `period=Q1` (saisies mélangées : formulaire rapide = « 1 », notes manuelles = « Q1 ») donnaient DEUX
   lignes pour le même quart-temps. Clé normalisée (`Q`/`P`/zéros initiaux retirés, TAB = SO, prolongation = OT).
