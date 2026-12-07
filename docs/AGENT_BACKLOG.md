@@ -614,6 +614,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Aussi : `Camera.backproject_to_height` renvoie un point derrière la caméra pour un pixel au-dessus de l'horizon du plan
   visé ; `Detector._blobs` écarte maintenant ce cas (`detect._in_front`) au lieu de compter sur le seul contrôle des bornes
   du bassin. Reste : le chemin YOLO (non couvert) ne fait pas ce contrôle.
+- [x] **P2-184** (passage 95) Espace d'analyse : « Pertes de balle » = pertes seules alors que tableau équipe, fiche
+  joueuse et `ultimate_analytics` comptent pertes + passes ratées → deux totaux pour le même match. Aligné (libellé
+  « Pertes de balle (dont passes ratées) ») ; « Mauvaises passes » reste affiché à part. Test dans
+  `tests/test_match_statistics_passes.py`.
 - [x] **P2-183** (passage 95) Espace d'analyse (`services/match_statistics._derive`) : « % passes réussies » n'était
   calculé qu'avec l'événement `pass_attempt`, absent de tous les formulaires → toujours vide ; « Passes réussies » ignorait
   passes clés et décisives. Désormais réussies = complète + décisive + clé (comme P1-205), % = réussies / (réussies +

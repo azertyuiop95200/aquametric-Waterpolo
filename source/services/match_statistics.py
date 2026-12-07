@@ -24,7 +24,7 @@ METRIC_CATALOG = (
     ("possession", "Possession & décision", (
         ("possessions", "Possessions"), ("passes_attempted", "Passes tentées"),
         ("passes_complete", "Passes réussies"), ("pass_completion_rate", "% passes réussies"),
-        ("bad_passes", "Mauvaises passes"), ("turnovers", "Pertes de balle"),
+        ("bad_passes", "Mauvaises passes"), ("turnovers", "Pertes de balle (dont passes ratées)"),
         ("turnovers_under_pressure", "Pertes sous pression"), ("touches", "Ballons touchés"),
         ("centre_entries", "Entrées de balle en pointe"), ("centre_touches", "Ballons touchés en pointe"),
         ("decision_errors", "Erreurs de décision"),
@@ -135,6 +135,11 @@ def _derive(counter: Counter, evidence_events: int) -> dict[str, Any]:
         # Tentatives codées = réussies + ratées. Sans aucune passe ratée codée, on n'affiche pas un « 100 % » qui
         # signifierait seulement que les ratées n'ont pas été saisies.
         out["pass_completion_rate"] = _ratio(complete, complete + bad)
+
+    # P2-184 : « Pertes de balle » = pertes + passes ratées, comme le tableau équipe, la fiche joueuse et
+    # ultimate_analytics (avant : pertes seules ici → deux totaux différents pour le même match).
+    if bad:
+        out["turnovers"] = counter.get("turnovers", 0) + bad
 
     duels = counter.get("duels_won", 0) + counter.get("duels_lost", 0)
     if duels:
