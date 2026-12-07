@@ -279,7 +279,8 @@ def team_performance_report(match) -> dict:
     passes = own["pass_complete"] + own["assist"]
     creation = own["assist"] + own["key_pass"] + own["action_created"] + own["exclusion_earned"]
     ball_wins = own["interception"] + own["recovery"]
-    blocks = own["block"] + own["shot_blocked"]
+    # P1-200 : « shot_blocked » = NOTRE tir contré (moteur : tir/contre, même équipe), pas un contre de notre défense.
+    blocks = own["block"]
     discipline_neg = own["foul"] + 2 * own["exclusion_committed"] + 3 * own["penalty_committed"]
     fast = own["fast_recovery"]
     late = own["late_recovery"]

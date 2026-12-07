@@ -254,7 +254,7 @@ def build_phase_sequences(events):
             "goals_for": for_counts["goal"],
             "goals_against": against_counts["goal"],
             "losses_for": sum(for_counts[x] for x in LOSS_EVENTS),
-            "blocks_for": for_counts["block"] + for_counts["shot_blocked"],
+            "blocks_for": for_counts["block"],   # P1-200 : un tir contré de l'équipe n'est pas un contre défensif
             "fast_recovery": for_counts["fast_recovery"],
             "late_recovery": for_counts["late_recovery"],
             "time_to_first_shot": round(first_shot.second - second, 1) if first_shot else None,
