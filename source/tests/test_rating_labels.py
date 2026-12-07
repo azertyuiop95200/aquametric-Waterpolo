@@ -298,3 +298,18 @@ def test_dossier_seance_video_analyse_approfondie_en_francais_p2_166():
     assert "'passes taguées' if (s.passes or 0) >= 2 else 'passe taguée'" in text
     # Clés de traduction conservées pour les autres langues.
     assert 'data-i18n="review.question"' in text and 'data-i18n="review.{{s.phase}}.watch"' in text
+
+
+def test_profil_joueuse_unifie_en_francais_p2_167():
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    text = (root / "templates" / "unified_player_profile.html").read_text(encoding="utf-8")
+    visible = re.findall(r">([^<{]{3,})<", text)
+    english = re.compile(r"\b(the|of|with|not|yet|is|are|evidence|player|shots?|goals?|matches|records)\b")
+    assert [v for v in visible if english.search(v)] == []
+    assert "dimension_label(name)" in text and "zone_label(target_pref.label)" in text
+    assert "evidence_label(r.source_tier)" in text and "confidence_label_fr(r.confidence_label)" in text
+    bio = (root / "services" / "player_biography.py").read_text(encoding="utf-8")
+    assert "No earlier club has been verified" not in bio and "Aucun ancien club" in bio

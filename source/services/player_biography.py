@@ -1,6 +1,7 @@
 from sqlalchemy import select
 
 from models import ScoutingPlayer, ScoutingTeam
+from services.rating_labels import evidence_label as _evidence_label
 
 # Every biography claim must carry a traceable source. Curated facts cover high-value
 # history/honours; verified scouting rows are promoted automatically into the career
@@ -274,19 +275,19 @@ def player_biography_context(db, profile, scout_rows=None):
     former_clubs = [x for x in career if x["kind"] == "former_club"]
     gaps = []
     if not former_clubs:
-        gaps.append({"key": "profile.gap.former_clubs", "text": "No earlier club has been verified yet; the career timeline only shows traceable evidence."})
+        gaps.append({"key": "profile.gap.former_clubs", "text": "Aucun ancien club n'est encore vérifié ; la chronologie de carrière ne montre que des preuves traçables."})
     if not honours:
-        gaps.append({"key": "profile.gap.honours", "text": "No individual or team honour has been attached with sufficient evidence yet."})
+        gaps.append({"key": "profile.gap.honours", "text": "Aucun titre individuel ou collectif n'est encore rattaché avec une preuve suffisante."})
     if not highlights:
-        gaps.append({"key": "profile.gap.highlights", "text": "More official match reports are needed for performance highlights."})
+        gaps.append({"key": "profile.gap.highlights", "text": "Il faut davantage de comptes rendus officiels pour dégager des temps forts."})
     if "pending" in (profile.roster_status or "") or "historical" in (profile.roster_status or ""):
-        gaps.append({"key": "profile.gap.current_roster", "text": "Current-season registration still needs a fresh official roster or match sheet."})
+        gaps.append({"key": "profile.gap.current_roster", "text": "L'inscription pour la saison en cours doit encore être confirmée par un effectif ou une feuille de match officiels récents."})
 
     primary = scout_rows[0] if scout_rows else None
     completeness, verified_fact_count = _completeness(profile, current_club, career, honours, highlights, history)
     return {"bio": {
         "current_club": current_club,
-        "current_club_status": curated.get("current_club_status") or (profile.roster_status or "research_required").replace("_", " "),
+        "current_club_status": curated.get("current_club_status") or _evidence_label(profile.roster_status or "research_required"),
         "birth_year": curated.get("birth_year") or (primary.birth_year if primary else None),
         "honours": honours, "career": career, "former_clubs": former_clubs, "highlights": highlights,
         "scout_history": history, "research_gaps": gaps,

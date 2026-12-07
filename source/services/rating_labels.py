@@ -143,7 +143,8 @@ EVIDENCE_LABELS = {
     "france_history": "historique France", "current_media_direct_pending_ffn": "médias directs, FFN en attente",
     "confirmed": "confirmé", "reported": "annoncé", "rumour": "rumeur", "superseded": "remplacé",
     "signing": "arrivée", "departure": "départ", "roster": "effectif", "senior": "senior", "junior": "junior",
-    "youth": "jeunes",
+    "youth": "jeunes", "research_required": "recherche nécessaire", "roster_only": "effectif seulement",
+    "performance_stats": "statistiques individuelles", "official_lineups": "compositions officielles",
 }
 
 

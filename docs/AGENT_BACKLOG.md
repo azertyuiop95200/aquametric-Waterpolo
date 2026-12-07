@@ -1103,6 +1103,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   JSON / API, étaient rejetées (« chrono illisible », « video_s illisible » : le « S » final était pris pour l'unité).
   `app_bridge._iso_seconds` : chrono restant, temps écoulé et instant vidéo les lisent ; un chrono ≥ 1 h reste refusé.
   Vaut aussi pour CSV / XML. `test_iso_8601_durations_are_read_p2_144`.
+- [x] **P2-167** (passage 86) Profil joueuse unifié (`/profiles/players/{id}`, cible des liens du mercato et des
+  rapports) entièrement en anglais côté serveur : `unified_player_profile.html` traduit (accords des compteurs, postes,
+  dimensions non notées, zones / côté de tir, niveaux de source via les libellés de P2-164), lacunes de recherche et statut
+  de club par défaut de `services/player_biography.py` en français. Assertions de `test_public_player_evidence.py` et
+  `test_audit_fixes.py` passées au français (mêmes exigences, « 100 % des tirs localisés »). Test de source.
 - [x] **P2-166** (passage 86) Analyse approfondie du match (`match_intelligence.html`) : section « dossier de séance
   vidéo » et liste des séquences clés restées en anglais (« VIDEO SESSION PACK », « WHAT TO WATCH », « No clip yet »…),
   alors que les textes du service (`tactical_media_routes.py`) sont déjà français. Traduites, accords but/tir/passe/perte,
