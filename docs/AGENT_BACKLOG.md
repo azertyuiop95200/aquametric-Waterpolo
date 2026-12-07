@@ -3846,3 +3846,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   que soit l'ordre réel — ambigu (tir direct sur coup franc possible), laissé tel quel volontairement.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-07 ~22:40–23:00 UTC (passage 107)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine). Aucun commit externe depuis le passage 106. Angle : cohérence entre les sections du rapport
+  qui décrivent la suite des exclusions et des temps morts.
+- Faits : P1-215 (colonne « But adverse ≤ 20 s » : premier but de la fenêtre seulement, cohérent avec « Exclusions
+  adverses suivies d'un but »).
+- Tests : nouveau `test_analytics_exclusion_first_goal_p1_215.py` (3, 2 échouent sans le correctif) ; 626 tests purs
+  analytics OK ; CI v12-ci verte sur `agent/p1-215` avant l'avance rapide de main.
+- Lacunes (décision humaine) : « Temps morts suivis d'un tir » (`after_timeouts`) compte un tir de l'équipe même si
+  l'adversaire a tiré entre-temps (ballon perdu puis récupéré) ; seul une possession adverse codée coupe la suite.
+  Corriger contredirait l'attente explicite de `test_analytics_score_flow.py::test_after_timeouts_counts_first_shot_of_requesting_team`
+  (tir B à 4:40 entre le temps mort A et le but A) — non modifié par l'agent.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
+  sur `after_timeouts`, P3-1.
