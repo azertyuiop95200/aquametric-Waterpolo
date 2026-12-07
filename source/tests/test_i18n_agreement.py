@@ -167,3 +167,18 @@ def test_placeholders_never_raw_key_and_french_server_text_kept_p2_173():
     assert _run("en", [elem], then="fr") == ["Joueuse, club ou équipe nationale"]
     # Clé absente de tous les dictionnaires : jamais la clé brute en placeholder.
     assert _run("en", [{"ph": "cle.absente", "placeholder": "Texte serveur"}]) == ["Texte serveur"]
+
+
+def test_tactical_chess_playbook_in_french_p2_175():
+    import sys
+
+    sys.path.insert(0, str(ROOT))
+    from services.tactical_chess import DEFENCE_PLAYBOOK, recommend_counter_plan
+
+    plan = recommend_counter_plan("drop_2_4", {})
+    assert plan["label"] == "Repli 2–4 / sur le centre" and plan["confidence_label"] == "Confiance faible"
+    assert "arbre de décision" in plan["principle"]
+    assert recommend_counter_plan("press", {"a": 1, "b": 1})["confidence_label"] == "Confiance moyenne"
+    for p in DEFENCE_PLAYBOOK.values():
+        for text in [p["label"], p["defensive_goal"], *p["attack_counters"], *p["defence_reply"]]:
+            assert not any(w in f" {text} " for w in (" the ", " and ", " defender ")), text

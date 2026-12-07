@@ -1129,6 +1129,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-174** (passage 87) Placeholders : `i18n.js` posait `t(clé)` (donc la clé brute « registry.placeholder » quand
   elle n'était que dans `i18n-v122.js`) puis `i18n-v122.js` réécrasait le texte français du serveur. Même règle
   (`i18nSetPh`) : en français le placeholder du serveur fait foi, jamais de clé brute. Test.
+- [x] **P2-175** (passage 87) Tablette tactique (`/tactical-chess`) : tout le contenu (`services/tactical_chess.py` :
+  défenses, objectifs, contre-réponses, éléments vidéo à observer, principe) était en anglais et la pastille affichait
+  « LOW preuves ». Contenu traduit (vocabulaire water-polo : repli, piston, contre, poste haut, passe mouillée),
+  `confidence_label` (« Confiance faible / moyenne / élevée ») ; assertions `test_v10` au français (même exigence :
+  arbre de décision, pas un schéma garanti, éléments vidéo nécessaires). Test.
 - [x] **P2-170** (passage 86) Calendrier (`/calendar`) en anglais côté serveur, statut des matchs brut : traduit, statut
   via la macro commune `_match_status.html` (comme la liste des matchs), lien « Analyser un match ». Test de source.
 - [x] **P2-169** (passage 86) Page d'accueil publique (`index.html`, route `/` hors mode local) en anglais, sans lien

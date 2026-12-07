@@ -34,9 +34,10 @@ def test_tactical_chess_is_conditional_not_guaranteed():
     assert r.status_code==200
     text=r.text.lower()
     assert '2–4' in r.text or '2-4' in r.text
-    assert 'decision tree' in text
+    assert 'arbre de décision' in text
     assert 'éléments vidéo nécessaires' in text
-    assert 'not a guaranteed' in text
+    assert 'pas comme un schéma garanti' in text
+    assert 'confiance faible' in text
 
 def test_simulation_route_reports_uncertainty():
     login_user('sim-v10@example.com')
