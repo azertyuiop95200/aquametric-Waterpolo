@@ -2130,6 +2130,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Passage 24 : `analysis_input_routes_v2` réduit à `_category`/`_free_team` (seul import restant, par v3) — les routes
   masquées `create_flexible_url_analysis`/`create_flexible_uploaded_match`, `_save_upload`, `_scope_query` retirées
   (aucun import ni enregistrement, vérifié par grep + CI).
+- [x] **P3-35** (passage 101) Pages secondaires : pourcentages entiers arrondis au pair par `round()` (profil joueuse : « 62 % » pour 5/8 tirs du même côté ; scouting : efficacité 1/8 = « 12 % », couverture ; analyse publique : couverture). Nouveau module pur `analytics/rounding.half_up` (moitié vers le haut, comme P2-192) utilisé par `report.r0`, `services/advanced_metrics` (préférences de tir), `services/scouting_player_resources` (côté, efficacité, couverture), `services/premium_public_analysis` (couverture). Les pourcentages à 1 décimale et les indices de confiance flottants (templates `|round|int`) restent inchangés : sans effet sur des cas réels. `tests/test_percent_rounding_pages_p3_35.py` (3 tests, 2 échouent sans le correctif).
 - [x] **P3-34** (passage 100) Rapport statistique en français mais nombres décimaux à point (« distance moyenne 6.3 m »,
   « +0.3 but », « 7.7 attendus », minutes « 32.0 », bloc / vitesses / 3D du tir). `analytics/report.dec` écrit la virgule ;
   `f1`, `signed1` (« ±0,0 ») et les formats décimaux visibles passent par lui (coordonnées SVG et `data-v` de tri inchangés).

@@ -10,6 +10,7 @@ from analytics.events import SITUATION_LABEL, SITUATIONS, period_label
 # P3-14 : issues de tir en français dans les infobulles des cartes de tirs (avant : codes bruts « hors_cadre », « arret »).
 SHOT_ISSUE_LABEL = {'but': 'but', 'arret': 'arrêt', 'hors_cadre': 'hors cadre', 'contre': 'contré', 'poteau': 'poteau'}
 from analytics.pool import SHOT_ZONES, Pool
+from analytics.rounding import half_up
 
 E = html.escape
 
@@ -32,7 +33,7 @@ def r0(v):
     """Arrondi à l'entier, moitié vers le haut (P2-192) : « 1/8 = 12,5 % » s'écrit 13 %, comme 3/8 = 37,5 % s'écrit
     38 %. Avant, le format Python (arrondi au pair) donnait 12 % mais 38 %, et 62 % pour 5/8 : incohérent sur les
     dénominateurs courants (8 exclusions, 16 tirs…) et différent des feuilles de stats habituelles."""
-    return int(math.floor(float(v) + 0.5 + 1e-9))
+    return half_up(v)
 
 
 def p0(v):

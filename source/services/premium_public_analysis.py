@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 from sqlalchemy import select
 
 from models import LibraryPlayerMatchStat, MatchLibraryItem
+from analytics.rounding import half_up
 from services.video import youtube_embed
 
 
@@ -224,7 +225,7 @@ def build_public_match_dossier(db, item: MatchLibraryItem):
         "replay": bool(video["embed"] or video["url"]),
         "source_officielle": bool(item.official_source_url),
     }
-    coverage = round(100 * sum(1 for v in coverage_signals.values() if v) / len(coverage_signals))
+    coverage = half_up(100 * sum(1 for v in coverage_signals.values() if v) / len(coverage_signals))
     readiness = "ELITE PUBLIC" if coverage >= 80 else "STRONG" if coverage >= 60 else "PARTIAL" if coverage >= 35 else "SPARSE"
 
     coach_questions = [
