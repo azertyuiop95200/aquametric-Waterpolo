@@ -313,3 +313,19 @@ def test_profil_joueuse_unifie_en_francais_p2_167():
     assert "evidence_label(r.source_tier)" in text and "confidence_label_fr(r.confidence_label)" in text
     bio = (root / "services" / "player_biography.py").read_text(encoding="utf-8")
     assert "No earlier club has been verified" not in bio and "Aucun ancien club" in bio
+
+
+def test_repertoire_et_equipe_de_france_en_francais_p2_168():
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    english = re.compile(r"\b(the|of|with|not|is|are|evidence|player|players|matches|goals|metrics|names|game|Open|Search)\b")
+    for name in ("player_intelligence.html", "france_intelligence.html"):
+        text = (root / "templates" / name).read_text(encoding="utf-8")
+        visible = [v for v in re.findall(r">([^<{]{3,})<", text) if "{%" not in v and "%}" not in v]
+        assert [v for v in visible if english.search(v)] == [], name
+    registry = (root / "templates" / "player_intelligence.html").read_text(encoding="utf-8")
+    assert "evidence_label(p.roster_status)" in registry and "'Poste à confirmer'" in registry
+    france = (root / "templates" / "france_intelligence.html").read_text(encoding="utf-8")
+    assert "metric_label(metric)" in france and "role_label(row.profile.role)" in france

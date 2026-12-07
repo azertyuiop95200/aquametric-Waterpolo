@@ -1103,6 +1103,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   JSON / API, étaient rejetées (« chrono illisible », « video_s illisible » : le « S » final était pris pour l'unité).
   `app_bridge._iso_seconds` : chrono restant, temps écoulé et instant vidéo les lisent ; un chrono ≥ 1 h reste refusé.
   Vaut aussi pour CSV / XML. `test_iso_8601_durations_are_read_p2_144`.
+- [x] **P2-168** (passage 86) Répertoire des joueuses (`/player-intelligence`) et dossier Équipe de France
+  (`/france-intelligence`) en anglais côté serveur : traduits (accords, postes, statuts d'effectif, mesures et groupes via
+  `metric_label` / `metric_group_label`, « /match » au lieu de « /game »). Assertions de `test_v9.py` / `test_v10.py`
+  passées au français (« passes clés », « ballons au poste »). Test de source.
 - [x] **P2-167** (passage 86) Profil joueuse unifié (`/profiles/players/{id}`, cible des liens du mercato et des
   rapports) entièrement en anglais côté serveur : `unified_player_profile.html` traduit (accords des compteurs, postes,
   dimensions non notées, zones / côté de tir, niveaux de source via les libellés de P2-164), lacunes de recherche et statut

@@ -20,7 +20,7 @@ def test_france_five_year_intelligence_and_official_metrics():
     assert r.status_code==200
     assert '2022' in r.text and '2026' in r.text
     assert 'Ema Vernoux' in r.text
-    assert 'key passes' in r.text.lower() and 'centre touches' in r.text.lower()
+    assert 'passes clés' in r.text.lower() and 'ballons au poste' in r.text.lower()
     with SessionLocal() as db:
         ema=db.scalar(select(PlayerIntelligenceProfile).where(PlayerIntelligenceProfile.canonical_name=='Ema Vernoux'))
         metric=db.scalar(select(PlayerMatchMetric).where(PlayerMatchMetric.profile_id==ema.id, PlayerMatchMetric.metric=='tournament_goals', PlayerMatchMetric.source_url==WA_2025_REPORT))

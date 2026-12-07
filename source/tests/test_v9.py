@@ -17,7 +17,7 @@ def test_player_intelligence_registry_and_profiles_seed():
     login_user('intel-v9@example.com')
     r=client.get('/player-intelligence')
     assert r.status_code==200
-    assert 'PLAYER INTELLIGENCE' in r.text
+    assert 'RÉPERTOIRE DES JOUEUSES' in r.text
     assert 'Emily Ausmus' in r.text and 'Elena Ruiz' in r.text and 'Rumina Edgerton' in r.text
     with SessionLocal() as db:
         assert db.scalar(select(PlayerIntelligenceProfile).where(PlayerIntelligenceProfile.canonical_name=='Emily Ausmus')) is not None
