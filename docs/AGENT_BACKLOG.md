@@ -3416,3 +3416,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Lacunes : chemin YOLO de `detect` sans contrôle « devant la caméra » ; mesures sur vraie vidéo toujours requises.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-07 ~08:41–09:10 UTC (passage 93)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine). Aucun commit externe depuis le passage 92. Angle : lacune du passage 92 (chemin YOLO sans contrôle « devant
+  la caméra »), puis tout ce qui dépend de l'orientation (caméra mobile, changement de côté à la mi-temps) dans `tracking3d/`.
+- Faits : P1-193 (boîtes YOLO : devant la caméra, dans le bassin, zone gardien, bornées à l'image), P1-194 (vidéo
+  annotée : plus d'étiquette en miroir ni de plantage OpenCV), P1-195 (section tactique : mi-temps par réglage ou
+  changement de côté des gardiennes ; 2ᵉ mi-temps juste à ≥ 80 % au lieu de 50 %), P1-196 (équipe des gardiennes
+  après la mi-temps), P1-197 (tirs reconnus en 2ᵉ mi-temps), P2-180 (cartes de chaleur orientées 1ʳᵉ mi-temps).
+- Tests : 6 nouveaux fichiers (`test_tracking3d_yolo_guards`, `_overlay_behind_camera`, `_tactics_halftime`,
+  `_gk_team_halftime`, `_shots_halftime`, `_heatmap_halftime`), chacun échoue sans son correctif ; 83 tests tracking3d
+  purs OK localement. CI v12-ci verte sur chaque commit (branches `agent/<item>`) avant chaque avance rapide de main.
+  Les branches `agent/*` ne peuvent pas être supprimées depuis la session (403 du proxy) : à nettoyer à la main.
+- Lacunes : la section tactique ne peut détecter seule la mi-temps que si l'identité d'une gardienne traverse la
+  mi-temps (sinon équipe déduite du côté) → renseigner « Mi-temps » reste nécessaire ; le suivi 3D (`Tracking3DJob`)
+  n'est lié à aucun match, donc pas de pré-remplissage de la mi-temps depuis le codage / le tableau (contrairement au
+  suivi 2D, P1-102).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
