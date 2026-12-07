@@ -227,19 +227,26 @@ def infer_assists(rows):
     les deux sauf entrées / sorties) : cette passe est la passe décisive. Avant, un codage des passes sans colonne
     joueur2 sur les buts affichait « 0 passe décisive » pour toutes les joueuses (passes codées = mesurées, P1-83).
     Une passeuse saisie n'est jamais modifiée ; les buts concernés sont marqués ``passeuse_deduite``."""
-    last = None
-    for e in rows:
-        if e['type'] in ('entree', 'sortie'):
+    def assist_of(p, e):
+        return (p is not None and p['type'] == 'passe' and p['issue'] == 'reussie' and p['equipe'] == e['equipe']
+                and p['periode'] == e['periode'] and 0 <= e['t'] - p['t'] <= ASSIST_MAX_S
+                and p['joueur'] and p['joueur2']
+                and p['joueur2'].lstrip('#').lower() == e['joueur'].lstrip('#').lower()
+                and p['joueur'].lstrip('#').lower() != e['joueur'].lstrip('#').lower())
+
+    plays = [e for e in rows if e['type'] not in ('entree', 'sortie')]
+    for i, e in enumerate(plays):
+        if not (e['type'] == 'tir' and e['issue'] == 'but' and not e['joueur2'] and e['joueur']
+                and e['situation'] not in ('penalty', SHOOTOUT)):
             continue
-        if (e['type'] == 'tir' and e['issue'] == 'but' and not e['joueur2'] and e['joueur']
-                and e['situation'] not in ('penalty', SHOOTOUT) and last is not None
-                and last['type'] == 'passe' and last['issue'] == 'reussie' and last['equipe'] == e['equipe']
-                and last['periode'] == e['periode'] and 0 <= e['t'] - last['t'] <= ASSIST_MAX_S
-                and last['joueur'] and last['joueur2']
-                and last['joueur2'].lstrip('#').lower() == e['joueur'].lstrip('#').lower()
-                and last['joueur'].lstrip('#').lower() != e['joueur'].lstrip('#').lower()):
+        last = plays[i - 1] if i else None
+        nxt = plays[i + 1] if i + 1 < len(plays) else None
+        if assist_of(last, e):
             e['joueur2'], e['passeuse_deduite'] = last['joueur'], True
-        last = e
+        elif nxt is not None and nxt['t'] == e['t'] and assist_of(nxt, e):
+            # P1-214 : passe codée à la même seconde que le but mais rangée APRÈS lui (ordre des lignes à égalité de
+            # chrono) : c'est la même passe décisive. Avant, elle n'était reconnue que rangée avant le but.
+            e['joueur2'], e['passeuse_deduite'] = nxt['joueur'], True
     return rows
 
 

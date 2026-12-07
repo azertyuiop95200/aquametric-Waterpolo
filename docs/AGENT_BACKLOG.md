@@ -634,6 +634,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Exception : au même instant qu'un tir de penalty (tiré chrono arrêté, changement de gardienne avant le tir courant),
   l'ordre du fichier est gardé. `tests/test_analytics_lineup_same_instant_p1_213.py` (8 tests, 5 échouent sans le correctif).
 
+- [x] **P1-214** (passage 106) Passe décisive déduite (P1-162) : la passe réussie vers la buteuse codée à la même seconde
+  que le but n'était reconnue que rangée AVANT le but dans le fichier ; rangée après (ordre des lignes à égalité de chrono,
+  fréquent dans les exports triés par heure de début), « 0 passe décisive ». `events.infer_assists` regarde aussi
+  l'événement suivant au même instant (entrées / sorties ignorées) ; passeuse saisie jamais remplacée, passe adverse /
+  ratée / vers une autre joueuse / plus tard ignorée. `tests/test_analytics_assist_same_second_p1_214.py` (4 tests, 2
+  échouent sans le correctif).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
