@@ -1957,6 +1957,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Passage 24 : `analysis_input_routes_v2` réduit à `_category`/`_free_team` (seul import restant, par v3) — les routes
   masquées `create_flexible_url_analysis`/`create_flexible_uploaded_match`, `_save_upload`, `_scope_query` retirées
   (aucun import ni enregistrement, vérifié par grep + CI).
+- [x] **P3-31** (passage 91) Gabarit mort `templates/national_teams.html` supprimé (sa route `main.national_teams_page`
+  avait été retirée en P3-2 ; `/national-teams` = `premium_national_teams.html`). Garde-fou
+  `tests/test_templates_referenced.py` : tout gabarit de `templates/` doit être nommé par du code, un autre gabarit, un
+  script ou un workflow (échoue si le fichier supprimé est restauré).
 - [x] **P3-5** (FAIT passage 30 : `analysis_product.cached_snapshot` — un instantané par session SQLAlchemy, ignoré si la
   session a des changements non écrits, vidé sur flush/commit/rollback ; utilisé par les 4 lecteurs de `match_stats_routes`,
   lecture seule. `test_stats_report_computes_the_analysis_snapshot_once_per_request`, `test_snapshot_cache_is_dropped_after_a_write`)
