@@ -329,3 +329,14 @@ def test_repertoire_et_equipe_de_france_en_francais_p2_168():
     assert "evidence_label(p.roster_status)" in registry and "'Poste à confirmer'" in registry
     france = (root / "templates" / "france_intelligence.html").read_text(encoding="utf-8")
     assert "metric_label(metric)" in france and "role_label(row.profile.role)" in france
+
+
+def test_calendrier_en_francais_p2_170():
+    import re
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[1] / "templates" / "calendar.html").read_text(encoding="utf-8")
+    visible = [v for v in re.findall(r">([^<{]{3,})<", text) if "{%" not in v]
+    english = re.compile(r"\b(the|of|with|not|yet|is|are|Saved|Add|Calendar|Standings|records|Source)\b")
+    assert [v for v in visible if english.search(v)] == []
+    assert "st.label(m.status)" in text and "{% import '_match_status.html' as st %}" in text

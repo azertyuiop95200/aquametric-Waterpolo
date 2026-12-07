@@ -1,10 +1,10 @@
-{% extends 'base.html' %}{% block content %}
-<div class="page-head"><div><span class="eyebrow">CALENDAR & DATA</span><h1 data-i18n="calendar.title">Calendar</h1><p data-i18n="calendar.intro">Your planning and official competition data load directly from the current AquaMetric cache.</p></div></div>
-<div class="data-banner"><div><span class="status-dot {% if not auto_refresh %}idle{% endif %}"></span><div><b data-i18n="calendar.sync">Automatic data sync</b><small data-i18n="{% if auto_refresh %}calendar.sync_on{% else %}calendar.sync_cache{% endif %}">{% if auto_refresh %}Official feeds are checked by the server when automatic sync is enabled.{% else %}The page opens immediately with the last valid data while newer feeds are collected.{% endif %}</small></div></div><a href="#sources">Source health →</a></div>
+{% extends 'base.html' %}{% block content %}{% import '_match_status.html' as st %}
+<div class="page-head"><div><span class="eyebrow">CALENDRIER ET DONNÉES</span><h1 data-i18n="calendar.title">Calendrier</h1><p data-i18n="calendar.intro">Votre planning et les données officielles des compétitions se chargent directement depuis le cache AquaMetric.</p></div></div>
+<div class="data-banner"><div><span class="status-dot {% if not auto_refresh %}idle{% endif %}"></span><div><b data-i18n="calendar.sync">Synchronisation automatique des données</b><small data-i18n="{% if auto_refresh %}calendar.sync_on{% else %}calendar.sync_cache{% endif %}">{% if auto_refresh %}Les flux officiels sont vérifiés par le serveur quand la synchronisation automatique est activée.{% else %}La page s'ouvre immédiatement avec les dernières données valides pendant la collecte des flux plus récents.{% endif %}</small></div></div><a href="#sources">État des sources →</a></div>
 
-{% if own_matches %}<section class="panel"><div class="section-head"><div><span class="eyebrow">YOUR TEAM</span><h2>Saved matches</h2></div><a href="/matches/new">Add match</a></div>{% for m in own_matches %}<a class="fixture-row" href="/matches/{{m.id}}"><time>{{m.match_date or 'Date TBD'}}</time><div><b>{{m.team.name}} vs {{m.opponent}}</b><small>{{m.competition or 'Unspecified competition'}}</small></div><span class="pill">{{m.status}}</span></a>{% endfor %}</section>{% endif %}
+{% if own_matches %}<section class="panel"><div class="section-head"><div><span class="eyebrow">VOTRE ÉQUIPE</span><h2>Matchs enregistrés</h2></div><a href="/matches/new">Analyser un match</a></div>{% for m in own_matches %}<a class="fixture-row" href="/matches/{{m.id}}"><time>{{m.match_date or 'Date à préciser'}}</time><div><b>{{m.team.name}} vs {{m.opponent}}</b><small>{{m.competition or 'Compétition non précisée'}}</small></div><span class="pill">{{ st.label(m.status) }}</span></a>{% endfor %}</section>{% endif %}
 
-<section class="panel"><div class="section-head"><div><span class="eyebrow" data-i18n="nav.competitions">Competitions</span><h2><span data-i18n="calendar.title">Calendar</span> · <span data-i18n="competition.title">Standings & official statistics</span></h2></div><a href="/competitions" data-i18n="competition.title">Standings & official statistics</a></div><p class="muted">Chaque championnat dispose ci-dessous de son calendrier complet et de son classement lorsqu’il est disponible dans les données officielles.</p></section>
+<section class="panel"><div class="section-head"><div><span class="eyebrow" data-i18n="nav.competitions">Compétitions</span><h2><span data-i18n="calendar.title">Calendrier</span> · <span data-i18n="competition.title">Classements et statistiques officielles</span></h2></div><a href="/competitions" data-i18n="competition.title">Classements et statistiques officielles</a></div><p class="muted">Chaque championnat dispose ci-dessous de son calendrier complet et de son classement lorsqu’il est disponible dans les données officielles.</p></section>
 
 {% if fixtures %}
 {% for competition, rows in fixtures|groupby('competition') %}
@@ -15,21 +15,21 @@
   </div>
   <div class="twocol championship-grid">
     <div class="championship-calendar">
-      <div class="section-head"><div><span class="eyebrow" data-i18n="calendar.title">Calendar</span><h3>Matchs & résultats</h3></div></div>
+      <div class="section-head"><div><span class="eyebrow" data-i18n="calendar.title">Calendrier</span><h3>Matchs & résultats</h3></div></div>
       {% for f in rows|reverse %}<div class="fixture-row"><time>{{f.start_text}}</time><div><b>{{f.home_team}} <span class="score">{% if f.home_score is not none %}{{f.home_score}}–{{f.away_score}}{% else %}vs{% endif %}</span> {{f.away_team}}</b>{% if f.venue %}<small>{{f.venue}}</small>{% endif %}</div><span class="pill">{{f.status}}</span></div>{% endfor %}
     </div>
     <div class="championship-standings" data-standings-for="{{competition|e}}">
-      <div class="section-head"><div><span class="eyebrow" data-i18n="nav.competitions">Competitions</span><h3 data-i18n="competition.title">Standings & official statistics</h3></div><a href="/competitions">→</a></div>
+      <div class="section-head"><div><span class="eyebrow" data-i18n="nav.competitions">Compétitions</span><h3 data-i18n="competition.title">Classements et statistiques officielles</h3></div><a href="/competitions">→</a></div>
       <div class="standings-loading muted">…</div>
     </div>
   </div>
 </section>
 {% endfor %}
 {% else %}
-<section class="panel empty-state"><b>No structured official fixtures cached yet</b><p>The page stays available immediately and will display supported official fixtures as soon as validated feed data is present.</p></section>
+<section class="panel empty-state"><b>Aucun calendrier officiel structuré en cache pour l'instant</b><p>La page reste disponible et affichera les rencontres officielles prises en charge dès que des données de flux validées seront présentes.</p></section>
 {% endif %}
 
-<section class="panel" id="sources"><div class="section-head"><div><span class="eyebrow">PROVENANCE</span><h2>Official source health</h2></div><span class="pill">Fail-safe cache</span></div><div class="source-table">{% for s in sources %}<a class="source-row" href="{{s.url}}" target="_blank" rel="noopener noreferrer"><i class="{% if s.last_error %}bad{% elif s.last_success_at %}good{% endif %}"></i><div><b>{{s.name}}</b><small>{{s.parser_kind}} · every {{s.refresh_interval_hours}}h</small></div><div class="source-fresh"><b>{{s.records_count}}</b><small>records</small></div><div><small>{% if s.last_success_at %}Last success {{s.last_success_at}}{% else %}Not synced{% endif %}</small>{% if s.last_error %}<small class="danger">{{s.last_error[:90]}}</small>{% endif %}</div></a>{% endfor %}</div></section>
+<section class="panel" id="sources"><div class="section-head"><div><span class="eyebrow">PROVENANCE</span><h2>État des sources officielles</h2></div><span class="pill">Cache de secours</span></div><div class="source-table">{% for s in sources %}<a class="source-row" href="{{s.url}}" target="_blank" rel="noopener noreferrer"><i class="{% if s.last_error %}bad{% elif s.last_success_at %}good{% endif %}"></i><div><b>{{s.name}}</b><small>{{s.parser_kind}} · toutes les {{s.refresh_interval_hours}} h</small></div><div class="source-fresh"><b>{{s.records_count}}</b><small>{{ 'enregistrements' if (s.records_count or 0) >= 2 else 'enregistrement' }}</small></div><div><small>{% if s.last_success_at %}Dernière réussite {{s.last_success_at}}{% else %}Jamais synchronisé{% endif %}</small>{% if s.last_error %}<small class="danger">{{s.last_error[:90]}}</small>{% endif %}</div></a>{% endfor %}</div></section>
 
 <script>
 (()=>{

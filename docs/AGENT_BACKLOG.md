@@ -1103,6 +1103,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   JSON / API, étaient rejetées (« chrono illisible », « video_s illisible » : le « S » final était pris pour l'unité).
   `app_bridge._iso_seconds` : chrono restant, temps écoulé et instant vidéo les lisent ; un chrono ≥ 1 h reste refusé.
   Vaut aussi pour CSV / XML. `test_iso_8601_durations_are_read_p2_144`.
+- [x] **P2-170** (passage 86) Calendrier (`/calendar`) en anglais côté serveur, statut des matchs brut : traduit, statut
+  via la macro commune `_match_status.html` (comme la liste des matchs), lien « Analyser un match ». Test de source.
 - [x] **P2-169** (passage 86) Page d'accueil publique (`index.html`, route `/` hors mode local) en anglais, sans lien
   direct vers « Analyser un match » et avec une note « 82 /100 » décorative non signalée : traduite, bouton « Analyser un
   match » pour une personne connectée, les 3 entrées (vidéo, plusieurs parties, fichier de stats, YouTube) annoncées,
