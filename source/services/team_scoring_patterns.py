@@ -88,6 +88,20 @@ def _period_at(second: float, periods: list[dict]):
     return None
 
 
+def _converted_starts(side_events, start_type: str, window: float = 35.0) -> int:
+    """P2-182 : démarrages (ex. 6v5) suivis d'un but de la même équipe dans la fenêtre de la séquence (35 s, comme
+    `tactical_engine.build_phase_sequences`) et avant le démarrage suivant. Avant : buts tagués « 6v5 » / démarrages
+    tagués, deux codages indépendants → taux > 100 % ou buts sans démarrage comptés."""
+    starts = sorted(float(e.second or 0) for e in side_events if e.event_type == start_type)
+    goals = [float(e.second or 0) for e in side_events if e.event_type == "goal"]
+    converted = 0
+    for i, start in enumerate(starts):
+        end = min(start + window, starts[i + 1] if i + 1 < len(starts) else start + window)
+        if any(start <= g < end for g in goals):
+            converted += 1
+    return converted
+
+
 def _route_signature(goal, side_events):
     second = float(goal.second or 0)
     buildup = [
@@ -200,8 +214,9 @@ def _current_side_report(match, perspective: str, label: str, periods: list[dict
     on_target = sum(1 for e in shots if e.event_type in {"goal", "shot_on_target"})
     accuracy = _pct(on_target, total_shots)
 
-    if total_goals >= 2 and phase_rows:
-        dominant = phase_rows[0]
+    # P2-182 : « Phase non renseignée » n'est pas une voie de but (avant : « 60 % des buts viennent de Phase non renseignée »).
+    dominant = next((row for row in phase_rows if row["key"] != "auto" and row["goals"]), None)
+    if total_goals >= 2 and dominant:
         if dominant["goal_share_pct"] is not None and dominant["goal_share_pct"] >= 40:
             tendencies.append(_habit(
                 "tendency", "Voie de but dominante",
@@ -240,11 +255,11 @@ def _current_side_report(match, perspective: str, label: str, periods: list[dict
             negative.append(_habit("negative", "Trop de tirs hors cadre / bloqués", f"Seulement {accuracy}% des tirs observés atteignent la cible.", f"{on_target}/{total_shots} tirs", "MODERATE"))
 
     power_starts = types["power_play_start"]
-    power_goals = phase_goals["power_play"]
+    power_goals = _converted_starts(events, "power_play_start")
     if power_starts >= 3:
         rate = _pct(power_goals, power_starts)
         if rate is not None and rate >= 45:
-            positive.append(_habit("positive", "6v5 productif", f"Buts observés sur {rate}% des démarrages 6v5 tagués.", f"{power_goals}/{power_starts}", "MODERATE"))
+            positive.append(_habit("positive", "6v5 productif", f"{rate}% des démarrages 6v5 tagués sont suivis d'un but observé.", f"{power_goals}/{power_starts}", "MODERATE"))
         elif rate is not None and rate <= 20:
             negative.append(_habit("negative", "6v5 peu productif", f"Seulement {rate}% des démarrages 6v5 tagués aboutissent à un but observé.", f"{power_goals}/{power_starts}", "MODERATE"))
 
@@ -263,8 +278,9 @@ def _current_side_report(match, perspective: str, label: str, periods: list[dict
         bad = types["bad_pass"]
         if _pct(bad, len(losses)) and _pct(bad, len(losses)) >= 50:
             negative.append(_habit("negative", "Passe comme source principale de pertes", f"{_pct(bad, len(losses))}% des pertes observées sont des mauvaises passes.", f"{bad}/{len(losses)} pertes", "MODERATE"))
-        if phase_losses:
-            phase, count = phase_losses.most_common(1)[0]
+        known_losses = Counter({k: v for k, v in phase_losses.items() if k != "auto"})   # P2-182
+        if known_losses:
+            phase, count = known_losses.most_common(1)[0]
             share = _pct(count, len(losses))
             if share and share >= 45:
                 negative.append(_habit("negative", "Pertes concentrées dans une phase", f"{share}% des pertes surviennent en {PHASE_LABELS.get(phase, phase)}.", f"{count}/{len(losses)} pertes", "MODERATE"))
