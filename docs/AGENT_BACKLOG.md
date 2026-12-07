@@ -3607,3 +3607,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Lacunes : aucune nouvelle.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-07 ~13:40–14:15 UTC (passage 98)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine). Seul commit externe : `v12.css` (bot). Angle : import multi-fichiers de stats — fuzzing de `json_to_csv`
+  (20 000 documents JSON aléatoires) et de `merge_csv_files` sur des JSON (5 000 imports à deux fichiers) : aucune
+  exception hors ValueError (gérée et listée) ; puis sondage du vocabulaire d'exports anglophones / français réels.
+- Faits : P2-186 (« Shot blocked », « Shot post », « Crossbar », « Goal 6x5 » sans parenthèses, « Shot on target » +
+  issue), P2-187 (penalty avec l'issue dans le type, « Fast break goal », « Goal from centre », « Shot over »,
+  « Turnover 30s », « Steal won » ; « Penalty raté » seulement avec une issue).
+- Tests : `tests/test_analytics_import_shot_wordings.py` (9 tests, échouent sans les correctifs) ; 588 tests purs
+  analytics OK localement ; CI v12-ci verte sur `agent/p2-186` avant chaque avance rapide de main.
+- Lacunes : un « time » seul dans un export JSON est refusé (temps restant, écoulé ou vidéo ?) — choix volontaire,
+  message clair ; techniques de tir codées comme type (« Lob », « Backhand », « Skip shot ») + issue pourraient devenir
+  un tir avec la technique en note (P2, à faire).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p,
+  techniques de tir en type, P3-1.
