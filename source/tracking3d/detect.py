@@ -76,20 +76,96 @@ class ColorSegmenter:
         return out
 
 
-def _front_projection(cam: Camera, X):
-    """Projection des points 3D et indicateur « devant la caméra et projection finie ». Avec une caméra qui
-    zoome ou pivote, un but peut être hors champ ou derrière : sa projection n'a alors pas de sens."""
-    X = np.asarray(X, float)
-    depth = (X @ np.asarray(cam.R).T + np.asarray(cam.t).reshape(1, 3))[:, 2]
-    P = cam.project(X)
-    ok = (depth > 0.1) & np.all(np.isfinite(P), axis=1)
-    return P, ok
+_Z_NEAR = 0.05   # m : plan proche de la caméra (tout point plus près ou derrière est hors de l'image)
+
+_BOX_EDGES = [(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7)]
+_QUAD_EDGES = [(0, 1), (1, 2), (2, 3), (3, 0)]
 
 
-def _clip_px(P, w, h):
-    """Coordonnées bornées (fillPoly/polylines refusent des valeurs immenses)."""
-    lim = 8 * max(w, h)
-    return np.clip(np.nan_to_num(P, nan=0.0, posinf=lim, neginf=-lim), -lim, lim)
+def _cam_coords(cam: Camera, X):
+    X = np.asarray(X, float).reshape(-1, 3)
+    return X @ np.asarray(cam.R).T + np.asarray(cam.t).reshape(1, 3)
+
+
+def _to_px(cam: Camera, Xc):
+    x = np.asarray(Xc, float) @ np.asarray(cam.K).T
+    return x[:, :2] / x[:, 2:3]
+
+
+def _front_points(cam: Camera, X, edges):
+    """Sommets d'un volume / polygone CONVEXE coupé par le plan proche de la caméra, projetés en pixels.
+    Caméra qui pivote ou zoome : une partie du bassin peut être derrière elle. Projeter ces points
+    tels quels les renvoie en miroir et donne un masque faux (jusqu'à 70 % de l'image) ; ici on garde
+    les sommets devant la caméra et les intersections des arêtes avec le plan proche (découpe exacte)."""
+    Xc = _cam_coords(cam, X)
+    z = Xc[:, 2]
+    pts = [Xc[i] for i in range(len(Xc)) if z[i] >= _Z_NEAR]
+    for i, j in edges:
+        if (z[i] >= _Z_NEAR) != (z[j] >= _Z_NEAR):
+            a = (_Z_NEAR - z[i]) / (z[j] - z[i])
+            pts.append(Xc[i] + a * (Xc[j] - Xc[i]))
+    if not pts:
+        return np.zeros((0, 2))
+    P = _to_px(cam, np.array(pts))
+    return P[np.all(np.isfinite(P), axis=1)]
+
+
+def _clip_polygon_rect(poly, x0, y0, x1, y1):
+    """Découpe exacte (Sutherland-Hodgman) d'un polygone convexe par un rectangle : contrairement au
+    bornage des coordonnées une à une, la forme du polygone dans l'image n'est pas déformée."""
+    out = [tuple(p) for p in poly]
+    for axis, bound, keep_le in ((0, x0, False), (0, x1, True), (1, y0, False), (1, y1, True)):
+        if not out:
+            break
+        src, out = out, []
+        inside = (lambda p: p[axis] <= bound) if keep_le else (lambda p: p[axis] >= bound)
+        for k, cur in enumerate(src):
+            prev = src[k - 1]
+            if inside(cur) != inside(prev):
+                a = (bound - prev[axis]) / (cur[axis] - prev[axis])
+                out.append((prev[0] + a * (cur[0] - prev[0]), prev[1] + a * (cur[1] - prev[1])))
+            if inside(cur):
+                out.append(cur)
+    return np.array(out, float).reshape(-1, 2)
+
+
+def _fill_convex(mask, P):
+    """Remplit l'enveloppe convexe des pixels P (découpée à l'image élargie) dans mask."""
+    if len(P) < 3:
+        return
+    h, w = mask.shape
+    hull = cv2.convexHull(P.astype(np.float32)).reshape(-1, 2)
+    poly = _clip_polygon_rect(hull, -w, -h, 2 * w, 2 * h)
+    if len(poly) >= 3:
+        cv2.fillPoly(mask, [np.round(poly).astype(np.int32)], 255)
+
+
+def _clip_segment(cam: Camera, A, B, w, h):
+    """Segment 3D -> segment pixel (partie devant la caméra, découpée au rectangle de l'image élargie,
+    Liang-Barsky) ; None s'il n'est pas visible."""
+    Ac, Bc = _cam_coords(cam, [A, B])
+    if Ac[2] < _Z_NEAR and Bc[2] < _Z_NEAR:
+        return None
+    if Ac[2] < _Z_NEAR or Bc[2] < _Z_NEAR:
+        a = (_Z_NEAR - Ac[2]) / (Bc[2] - Ac[2])
+        M = Ac + a * (Bc - Ac)
+        Ac, Bc = (M, Bc) if Ac[2] < _Z_NEAR else (Ac, M)
+    p, q = _to_px(cam, np.array([Ac, Bc]))
+    d = q - p
+    t0, t1 = 0.0, 1.0
+    for pk, qk in ((-d[0], p[0] + w), (d[0], 2 * w - p[0]), (-d[1], p[1] + h), (d[1], 2 * h - p[1])):
+        if pk == 0:
+            if qk < 0:
+                return None
+            continue
+        r = qk / pk
+        if pk < 0:
+            t0 = max(t0, r)
+        else:
+            t1 = min(t1, r)
+        if t0 > t1:
+            return None
+    return p + t0 * d, p + t1 * d
 
 
 def field_masks(cam: Camera, cfg: Config):
@@ -98,29 +174,31 @@ def field_masks(cam: Camera, cfg: Config):
     L, W = cfg.pool.length, cfg.pool.width
     m = 1.0
     ground = np.array([[-m, -m, 0], [L + m, -m, 0], [L + m, W + m, 0], [-m, W + m, 0]])
-    poly = _clip_px(cam.project(ground), w, h).astype(np.int32)
     water = np.zeros((h, w), np.uint8)
-    cv2.fillPoly(water, [poly], 255)
+    _fill_convex(water, _front_points(cam, ground, _QUAD_EDGES))
     box = np.concatenate([ground, ground + [0, 0, 5.0]])
-    hull = cv2.convexHull(_clip_px(cam.project(box), w, h).astype(np.int32))
     vol = np.zeros((h, w), np.uint8)
-    cv2.fillPoly(vol, [hull], 255)
+    _fill_convex(vol, _front_points(cam, box, _BOX_EDGES))
     return water, vol
 
 
 def goal_mask(cam: Camera, cfg: Config, margin_m=0.25):
-    """Zone des cadres de but (blancs) à ignorer pour les bonnets blancs/bleus."""
+    """Zone des cadres de but (blancs) à ignorer pour les bonnets blancs/bleus. Un but en partie hors champ
+    ou derrière la caméra (caméra qui pivote) garde sa partie visible masquée."""
     w, h = cam.image_size
     L, W, gw, gh = cfg.pool.length, cfg.pool.width, cfg.pool.goal_width, cfg.pool.goal_height
     m = np.zeros((h, w), np.uint8)
     for gx in (0.0, L):
-        frame = [[gx, W / 2 - gw / 2, 0], [gx, W / 2 - gw / 2, gh], [gx, W / 2 + gw / 2, gh], [gx, W / 2 + gw / 2, 0]]
-        P, ok = _front_projection(cam, frame)
-        if not ok.all():                       # but derrière la caméra ou hors du modèle : rien à masquer
-            continue
-        r = cam.apparent_radius_px(np.array(frame[1], float), margin_m)
-        r = int(min(100, max(3, r))) if np.isfinite(r) else 3
-        cv2.polylines(m, [_clip_px(P, w, h).astype(np.int32)], False, 255, 2 * r)
+        frame = np.array([[gx, W / 2 - gw / 2, 0], [gx, W / 2 - gw / 2, gh], [gx, W / 2 + gw / 2, gh],
+                          [gx, W / 2 + gw / 2, 0]], float)
+        for A, B in zip(frame[:-1], frame[1:]):
+            seg = _clip_segment(cam, A, B, w, h)
+            if seg is None:
+                continue
+            Xc = _cam_coords(cam, (A + B) / 2)[0]
+            r = cam.apparent_radius_px((A + B) / 2, margin_m) if Xc[2] >= _Z_NEAR else 3
+            r = int(min(100, max(3, r))) if np.isfinite(r) else 3
+            cv2.line(m, tuple(int(round(v)) for v in seg[0]), tuple(int(round(v)) for v in seg[1]), 255, 2 * r)
     return m
 
 

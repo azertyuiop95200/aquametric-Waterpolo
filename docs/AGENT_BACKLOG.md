@@ -607,6 +607,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   conservée, pas affaiblie ; ses contrôles `test-mobile-and-core` et `test-integrated-source` sont VERTS. **Reste : fusion
   de la PR #111 par un humain** (l'agent ne fusionne pas de PR).
 
+- [x] **P1-189** (passage 92) Tracking 3D, caméra mobile : masques du bassin faux dès qu'une partie du bassin passe
+  derrière la caméra (panoramique ≳ 45° vers un but, cas réel du match de Granville). `tracking3d/detect.field_masks`
+  projetait les coins derrière la caméra (en miroir) puis bornait les coordonnées une à une → masque d'eau / volume faux
+  sur 40 à 70 % de l'image (bonnets perdus ou reflets hors bassin acceptés). Maintenant : découpe exacte par le plan
+  proche de la caméra (sommets devant + intersections des arêtes), enveloppe convexe, découpe Sutherland-Hodgman au
+  rectangle de l'image élargie ; cadres de but tracés segment par segment (partie visible gardée même si un poteau sort
+  du champ). `tests/test_tracking3d_masks_behind_camera.py` : vérité terrain pixel par pixel (rayon → plan d'eau) sur
+  18 orientations, écart < 0,5 % (avant : 12 cas sur 18 en échec, jusqu'à 70 %) ; cadre visible toujours masqué ;
+  caméra dos au bassin = masques vides. Coût ≈ 0,4 ms par recalcul. PR #112 (humaine, ouverte) contenait une version
+  partielle de ce correctif (points derrière retirés sans intersection) : sans objet après celui-ci.
 - [x] **P1-186** (passage 83) Exports JSON : une liste d'étiquettes (P2-147) créait une colonne « issue » en plus de la
   colonne « result » des autres actions ; une seule des deux était lue, donc « result: Saved » d'une autre action était
   ignoré sans le dire (tir arrêté perdu ou compté faux). Les étiquettes vont maintenant dans la colonne du document qui
