@@ -12,5 +12,6 @@
 </td></tr>{% endfor %}</tbody></table>
 {% elif value is sequence and value is not string %}
 {% for item in value %}{{ render(item, labels) }}{% else %}<p>Aucune donnée enregistrée.</p>{% endfor %}
+{% elif value is number and value is not integer and value is not sameas true and value is not sameas false %}{% set r = value|round(3) %}{{ (r|int) if r == r|int else (r|string)|replace('.', ',') }}
 {% else %}{{ value if value is not none else '— · non mesuré' }}{% endif %}
 {%- endmacro %}

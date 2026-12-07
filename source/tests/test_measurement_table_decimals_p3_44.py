@@ -27,3 +27,9 @@ def test_integers_booleans_and_missing_unchanged():
     assert cells["yes"] == "Oui" and cells["no"] == "Non"
     assert "non mesuré" in cells["missing"]
     assert cells["text"] == "v1.2"
+
+
+def test_list_of_floats_french():
+    env = Environment(loader=FileSystemLoader(TEMPLATES))
+    html = env.from_string("{% from 'measurement_tables.html' import render %}{{ render(v, {}) }}").render(v={"vals": [1.25, 2]})
+    assert "1,25" in html and "1.25" not in html
