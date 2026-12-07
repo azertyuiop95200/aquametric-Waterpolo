@@ -36,3 +36,23 @@ def test_no_save_rate_when_saves_were_not_tracked():
 def test_generic_exclusion_counts_as_committed():
     stats = build_match_statistics(NS(events=[ev("exclusion"), ev("exclusion_committed")], team=None))
     assert stats["for"]["exclusions_committed"] == 2
+
+
+def tev(second, kind, perspective="for"):
+    e = ev(kind, perspective)
+    e.second = second
+    return e
+
+
+def test_power_play_and_penalty_kill_rates_derived_from_coded_starts():
+    """P1-204 : % supériorité / % stops 5v6 déduits des démarrages codés (avant : toujours 0 %)."""
+    events = [tev(0, "power_play_start"), tev(9, "goal"), tev(100, "power_play_start"), tev(110, "shot_off_target"),
+              tev(200, "power_play_start"), tev(260, "goal"),
+              tev(300, "penalty_kill_start"), tev(310, "goal", "against"), tev(400, "penalty_kill_start"),
+              tev(405, "save")]
+    stats = build_match_statistics(NS(events=events, team=None))["for"]
+    assert stats["power_play_starts"] == 3
+    assert stats["power_play_goals"] == 1 and stats["power_play_conversion"] == 33.3
+    assert stats["power_play_shots"] == 2
+    assert stats["penalty_kill_starts"] == 2
+    assert stats["penalty_kill_stops"] == 1 and stats["penalty_kill_stop_rate"] == 50.0

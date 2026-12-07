@@ -614,6 +614,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Aussi : `Camera.backproject_to_height` renvoie un point derrière la caméra pour un pixel au-dessus de l'horizon du plan
   visé ; `Detector._blobs` écarte maintenant ce cas (`detect._in_front`) au lieu de compter sur le seul contrôle des bornes
   du bassin. Reste : le chemin YOLO (non couvert) ne fait pas ce contrôle.
+- [x] **P1-204** (passage 94) Espace d'analyse (`services/match_statistics`) : « % supériorité » et « % stops 5v6 »
+  reposaient sur `power_play_goal` / `penalty_kill_stop` (absents des formulaires) → toujours 0 % dès qu'un démarrage
+  était codé. Désormais déduits des démarrages codés (fenêtre de 35 s avant le démarrage suivant, comme la lecture
+  tactique) : supériorité suivie d'un tir / but de l'équipe, infériorité sans but adverse ; comptages explicites prioritaires.
+  Test `test_power_play_and_penalty_kill_rates_derived_from_coded_starts`.
 - [x] **P1-203** (passage 94) Statistiques de l'espace d'analyse (`services/match_statistics.build_match_statistics`,
   gabarit `match_analysis_workspace.html`) : « Buts encaissés » / « % arrêts » ne lisaient que l'événement `goal_against`
   (absent des formulaires) → 5 arrêts + 10 buts adverses codés = « 100 % d'arrêts ». Désormais buts encaissés = max(

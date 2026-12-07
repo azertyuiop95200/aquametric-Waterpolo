@@ -156,6 +156,35 @@ def _derive(counter: Counter, evidence_events: int) -> dict[str, Any]:
     return out
 
 
+PHASE_WINDOW_S = 35.0   # même fenêtre de séquence que tactical_engine.build_phase_sequences
+
+
+def _windows(side_events, start_type: str):
+    starts = sorted(float(getattr(e, "second", 0) or 0) for e in side_events if getattr(e, "event_type", "") == start_type)
+    return [(start, min(start + PHASE_WINDOW_S, starts[i + 1] if i + 1 < len(starts) else start + PHASE_WINDOW_S))
+            for i, start in enumerate(starts)]
+
+
+def _any_in(window, events, kinds) -> bool:
+    start, end = window
+    return any(getattr(e, "event_type", "") in kinds and start <= float(getattr(e, "second", 0) or 0) < end for e in events)
+
+
+def _derive_phase_outcomes(counter: Counter, side_events, opponent_events) -> None:
+    """P1-204 : sans événements explicites « power_play_goal / power_play_shot / penalty_kill_stop » (absents des
+    formulaires), « % supériorité » et « % stops 5v6 » valaient toujours 0 %. Ils sont déduits des démarrages codés :
+    démarrage suivi d'un tir / but de l'équipe (supériorité) ou SANS but adverse (infériorité) dans la fenêtre de 35 s,
+    avant le démarrage suivant. Les comptages explicites, quand ils existent, priment."""
+    pp = _windows(side_events, "power_play_start")
+    if pp and not counter.get("power_play_goals"):
+        counter["power_play_goals"] = sum(_any_in(w, side_events, {"goal"}) for w in pp)
+    if pp and not counter.get("power_play_shots"):
+        counter["power_play_shots"] = sum(_any_in(w, side_events, SHOT_EVENTS) for w in pp)
+    pk = _windows(side_events, "penalty_kill_start")
+    if pk and not counter.get("penalty_kill_stops"):
+        counter["penalty_kill_stops"] = sum(not _any_in(w, opponent_events, {"goal"}) for w in pk)
+
+
 def _cross_goalkeeping(values: dict, counter: Counter, opponent_goals: int) -> None:
     """P1-203 : buts encaissés = buts codés de l'adversaire (« goal » côté adverse), pas seulement l'événement
     « goal_against ». Avant : 5 arrêts + 10 buts adverses codés = « 100 % d'arrêts ». Le plus grand des deux comptages
@@ -211,6 +240,8 @@ def build_match_statistics(match) -> dict[str, Any]:
     own_events = perspectives.get("for", [])
     against_events = perspectives.get("against", [])
     own_counter, against_counter = _counter_for(own_events), _counter_for(against_events)
+    _derive_phase_outcomes(own_counter, own_events, against_events)
+    _derive_phase_outcomes(against_counter, against_events, own_events)
     own_values = _derive(own_counter, len(own_events))
     against_values = _derive(against_counter, len(against_events))
     _cross_goalkeeping(own_values, own_counter, against_counter.get("goals", 0))
