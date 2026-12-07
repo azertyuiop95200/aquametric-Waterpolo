@@ -2050,6 +2050,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Passage 24 : `analysis_input_routes_v2` réduit à `_category`/`_free_team` (seul import restant, par v3) — les routes
   masquées `create_flexible_url_analysis`/`create_flexible_uploaded_match`, `_save_upload`, `_scope_query` retirées
   (aucun import ni enregistrement, vérifié par grep + CI).
+- [x] **P3-32** (passage 94) Titres des médias générés par l'analyse (`services/analysis_product._title` : extraits,
+  images, signets YouTube, candidats) en anglais pseudo-capitalisé (« Shot Blocked », « Candidat · Goal Candidate »).
+  Désormais `event_label` (« Tir bloqué », « But candidat (à vérifier) », sans préfixe redondant). Les médias déjà
+  créés gardent leur ancien titre. Test `tests/test_media_titles_french.py`.
 - [x] **P3-31** (passage 91) Gabarit mort `templates/national_teams.html` supprimé (sa route `main.national_teams_page`
   avait été retirée en P3-2 ; `/national-teams` = `premium_national_teams.html`). Garde-fou
   `tests/test_templates_referenced.py` : tout gabarit de `templates/` doit être nommé par du code, un autre gabarit, un
