@@ -617,7 +617,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-199** (passage 94) Lecture tactique (`services/tactical_engine.analyze_match_tactics`) : « Réussite en Zone+ »
   = somme des buts des fenêtres de 35 s / nombre de séquences (> 100 % possible quand un 2ᵉ but tombe dans la fenêtre),
   « Stops à 5 contre 6 » = (séquences − buts encaissés) / séquences (< 0 % possible). Désormais séquences conclues par
-  au moins un but / avec but encaissé (bornés 0–100 %), libellés explicites. Test `tests/test_tactics_phase_rates_bounded.py`.
+  au moins un but / avec but encaissé (bornés 0–100 %), libellés explicites ; idem « stops » de la dimension Zone− de
+  `services/performance_intelligence.team_performance_report` (séquences sans but encaissé). Test `tests/test_tactics_phase_rates_bounded.py`.
 - [x] **P1-198** (passage 94) Camp « Neutre / incertain » (`perspective=neutral`, proposé par les formulaires d'ajout
   d'événement et par défaut pour une valeur inconnue) crédité à NOTRE équipe par `services/ultimate_analytics._events_for`
   (rapport de l'analyse par lien, page performance), `services/performance_intelligence.team_performance_report` et

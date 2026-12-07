@@ -336,7 +336,7 @@ def team_performance_report(match) -> dict:
 
     if kill:
         conceded = sum(s["goals_against"] for s in kill)
-        stops = max(0, len(kill) - conceded)
+        stops = sum(1 for s in kill if s["goals_against"] == 0)   # P1-199 : séquences sans but encaissé
         dims.append(_dimension("Zone−", _score(50, min(28, stops * 5), min(28, conceded * 7)), f"{len(kill)} séquences · {stops} stops · {conceded} buts encaissés"))
     else:
         dims.append(_dimension("Zone−", None, "Aucune séquence à 5 contre 6 codée explicitement.", False))
