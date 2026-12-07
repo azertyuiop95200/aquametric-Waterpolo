@@ -1103,6 +1103,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   JSON / API, étaient rejetées (« chrono illisible », « video_s illisible » : le « S » final était pris pour l'unité).
   `app_bridge._iso_seconds` : chrono restant, temps écoulé et instant vidéo les lisent ; un chrono ≥ 1 h reste refusé.
   Vaut aussi pour CSV / XML. `test_iso_8601_durations_are_read_p2_144`.
+- [x] **P2-164** (passage 86) Pages de scouting reliées aux joueuses encore en anglais : dossier joueuse
+  (`player_intelligence_detail.html`), couverture des preuves (`evidence_coverage.html`), mercato (`transfer_watch.html`).
+  Textes traduits côté serveur ; mesures, groupes, zones de tir, niveaux de source / statuts via `metric_label`,
+  `metric_group_label`, `zone_label`, `evidence_label` (`services/rating_labels.py`, valeur inconnue rendue lisible sans
+  déduction) ; accords « 1 tir localisé ». Clés `data-i18n` conservées (multilingue). Test de rendu dans
+  `test_rating_labels.py` ; assertion « Evidence coverage » de `test_team_evidence_coverage.py` passée au français.
+  Vérifié au passage : `analysis_result.html` (route `/analysis/result` de `analysis_product_routes`) est bien masqué par
+  `clean_analysis_result` (enregistré avant via `install_priority_analysis_routes`) → gabarit mort, gardé car testé (P3).
 - [x] **P2-163** (passage 85) Laboratoire vision (`/matches/{id}/vision`, pré-analyse d'une vidéo importée) en anglais :
   page traduite (types de vidéo « Match complet (probable) », zones du tableau, confiance), limites et motif des moments
   (`services/vision_baseline.py`) en français, la mention « à vérifier » conservée. `test_vision.py` (mêmes assertions en

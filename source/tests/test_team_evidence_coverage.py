@@ -141,7 +141,7 @@ def test_evidence_coverage_dashboard_and_api_require_login_then_render():
     _register(client)
     page = client.get('/evidence-coverage')
     assert page.status_code == 200
-    assert 'Evidence coverage' in page.text
+    assert 'Couverture des preuves' in page.text
     assert 'Lille UC Métropole Water-Polo' in page.text
     assert 'Granville Water Polo' in page.text
     payload = client.get('/api/evidence-coverage')

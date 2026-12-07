@@ -99,6 +99,76 @@ def role_label(value) -> str:
     return ROLE_LABELS.get(raw.lower().replace("-", " ").replace("_", " ")) or raw
 
 
+# --- Dossier joueuse / mercato (P2-164) -------------------------------------------------
+METRIC_GROUP_LABELS = {
+    "Creation": "Création", "Finishing": "Finition", "Duels & centre play": "Duels et jeu au poste",
+    "Defence": "Défense", "Transition": "Transition", "Goalkeeper": "Gardienne",
+}
+
+METRIC_LABELS = {
+    "action_created": "actions créées", "assists": "passes décisives", "key_passes": "passes clés",
+    "passes_complete": "passes réussies", "touches": "ballons touchés", "centre_touches": "ballons au poste",
+    "exclusions_earned": "exclusions provoquées", "goals": "buts", "shots": "tirs",
+    "shot_efficiency": "efficacité au tir", "shots_on_target": "tirs cadrés", "blocked_shots": "tirs contrés",
+    "penalties_earned": "penaltys provoqués", "penalties_scored": "penaltys marqués", "duels_won": "duels gagnés",
+    "duels_lost": "duels perdus", "centre_entries_received": "ballons reçus au poste",
+    "turnovers_under_pressure": "pertes sous pression", "steals": "interceptions", "blocks": "contres",
+    "rebounds": "rebonds", "fouls": "fautes", "exclusions_committed": "exclusions subies",
+    "duels_won_defence": "duels défensifs gagnés", "shot_contests": "tirs contestés", "sprints": "sprints",
+    "fast_recovery": "replis rapides", "late_recovery": "replis tardifs",
+    "transition_involvement": "implication en transition", "distance_m": "distance (m)",
+    "avg_swim_speed": "vitesse de nage moyenne", "max_swim_speed": "vitesse de nage maximale", "saves": "arrêts",
+    "save_efficiency": "efficacité aux arrêts", "shots_on_goal_received": "tirs cadrés reçus",
+    "distribution_complete": "relances réussies", "distribution_lost": "relances perdues",
+    "restart_time": "temps de relance", "shots_off_target": "tirs non cadrés", "recoveries": "récupérations",
+    "bad_passes": "mauvaises passes", "turnovers": "pertes de balle", "matches": "matchs",
+    "minutes": "minutes", "penalties": "penaltys", "exclusions": "exclusions",
+}
+
+ZONE_LABELS = {
+    "upper left": "haut gauche", "upper centre": "haut centre", "upper right": "haut droite",
+    "middle left": "milieu gauche", "centre": "centre", "middle right": "milieu droite",
+    "low left": "bas gauche", "low centre": "bas centre", "low right": "bas droite",
+    "left": "gauche", "right": "droite", "center": "centre", "middle": "milieu",
+}
+
+EVIDENCE_LABELS = {
+    "federation_official": "fédération (officiel)", "world_aquatics_official": "World Aquatics (officiel)",
+    "official": "officiel", "club_official": "club (officiel)", "media_direct_interview": "entretien média direct",
+    "media": "média", "discovery": "découverte", "official_tournament_report": "rapport officiel de tournoi",
+    "official_report": "rapport officiel", "audit_fixture": "jeu de test", "video": "vidéo", "manual": "saisie manuelle",
+    "completed_official_scouting": "repérage officiel terminé", "partial_current_media_pending_ffn": "partiel (médias), FFN en attente",
+    "official_tournament_evidence": "preuve officielle de tournoi", "media_confirmed_transfer": "transfert confirmé par les médias",
+    "match_results_only": "résultats seulement", "match_evidence_only": "preuves de match seulement",
+    "france_history": "historique France", "current_media_direct_pending_ffn": "médias directs, FFN en attente",
+    "confirmed": "confirmé", "reported": "annoncé", "rumour": "rumeur", "superseded": "remplacé",
+    "signing": "arrivée", "departure": "départ", "roster": "effectif", "senior": "senior", "junior": "junior",
+    "youth": "jeunes",
+}
+
+
+def metric_label(value) -> str:
+    key = str(value or "").strip()
+    return METRIC_LABELS.get(key.lower()) or key.replace("_", " ") or "—"
+
+
+def metric_group_label(value) -> str:
+    key = str(value or "").strip()
+    return METRIC_GROUP_LABELS.get(key) or key
+
+
+def zone_label(value) -> str:
+    """Zone de but ou côté de tir ; une valeur inconnue reste lisible telle quelle."""
+    key = str(value or "").strip().replace("_", " ")
+    return ZONE_LABELS.get(key.lower()) or key or "—"
+
+
+def evidence_label(value) -> str:
+    """Niveau de source / statut / type de signal ; inconnu = valeur lisible d'origine (aucune déduction)."""
+    key = str(value or "").strip()
+    return EVIDENCE_LABELS.get(key.lower()) or key.replace("_", " ") or "—"
+
+
 def install_rating_labels(env) -> None:
     """Rend les libellés disponibles dans tous les gabarits d'un environnement Jinja."""
     env.globals.update(
@@ -107,6 +177,10 @@ def install_rating_labels(env) -> None:
         rating_band_label=rating_band_label,
         role_label=role_label,
         category_label=category_label,
+        metric_label=metric_label,
+        metric_group_label=metric_group_label,
+        zone_label=zone_label,
+        evidence_label=evidence_label,
     )
     try:
         from services.event_labels import event_label, phase_label

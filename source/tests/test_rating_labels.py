@@ -178,3 +178,74 @@ def test_rapport_principal_libelles_francais_candidats_p2_162():
     install_rating_labels(env)
     out = env.from_string("{{ event_label(t) }} · {{ confidence_label_fr(c) }}").render(t="goal_candidate", c="LOW")
     assert out == "But candidat (à vérifier) · Confiance faible"
+
+
+def test_dossier_joueuse_mercato_couverture_en_francais_p2_164():
+    import re
+    from pathlib import Path
+    from types import SimpleNamespace as N
+
+    import jinja2
+
+    from services.advanced_metrics import METRIC_GROUPS, TARGET_ZONE_LABELS
+    from services.rating_labels import (
+        METRIC_GROUP_LABELS, METRIC_LABELS, evidence_label, install_rating_labels, metric_label, zone_label,
+    )
+
+    # Toutes les mesures et groupes affichés ont un libellé ; une valeur inconnue reste lisible (aucune déduction).
+    for group, metrics in METRIC_GROUPS.items():
+        assert group in METRIC_GROUP_LABELS
+        for m in metrics:
+            assert m in METRIC_LABELS
+    for row in TARGET_ZONE_LABELS:
+        for zone in row:
+            assert zone_label(zone) != zone or zone == "centre"
+    assert metric_label("shot_efficiency") == "efficacité au tir" and metric_label("x_y") == "x y"
+    assert evidence_label("federation_official") == "fédération (officiel)" and evidence_label("rumour") == "rumeur"
+    assert evidence_label("nouvelle_source") == "nouvelle source"
+
+    root = Path(__file__).resolve().parents[1]
+    env = jinja2.Environment(loader=jinja2.ChoiceLoader([
+        jinja2.DictLoader({"base.html": "{% block content %}{% endblock %}"}),
+        jinja2.FileSystemLoader(str(root / "templates")),
+    ]))
+    install_rating_labels(env)
+
+    def text(html):
+        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+
+    pref = {"target": {"available": True, "label": "upper left", "share": 50, "located": 4},
+            "side": {"available": False, "label": None, "share": None, "located": 1}}
+    page = text(env.get_template("player_intelligence_detail.html").render(
+        profile=N(canonical_name="Z", nationality=None, role="", confidence_score=0.7, current_club=None,
+                  roster_status="france_history", current_national_team=None, roster_season=None, note="",
+                  primary_source_url=None),
+        snapshot=N(matches=1, goals=2, saves=0, sources=1, metrics=2),
+        coverage=N(identity=True, roster=False, match_stats=True, video=False, advanced_ai=False),
+        grouped=[], standalone=[], memberships=[], sources=[], transfers=[], metric_groups=METRIC_GROUPS,
+        shot_map={"demo": False, "count": 1, "pool_bins": [[1]], "goal_bins": [[1]], "preferences": pref,
+                  "confidence": 0.5}))
+    assert "DOSSIER JOUEUSE" in page and "Haut gauche" in page and "1 tir localisé" in page
+    assert "1 / minimum 3" in page and "Pas assez de tirs localisés" in page
+    assert "n'invente ni tirs" in page
+    for english in ("Known goals", "located shots", "Statistics by match", "Not enough located shots", "Upper Left"):
+        assert english not in page
+
+    team = N(team_type="national_team", age_group="U18", country="FRA", name="France", competition="C",
+             season_label="2026", id=1)
+    cov = text(env.get_template("evidence_coverage.html").render(
+        totals=N(with_performance=1, teams=2, with_matches=1, documented_matches=3, performance_matches=1),
+        rows=[{"team": team, "evidence_seasons": [], "coverage_score": 40, "state": "roster_only",
+               "roster_players": 13, "documented_matches": 0, "evidence_players": 0, "performance_matches": 0,
+               "performance_players": 0, "missing_player_evidence": 13}]))
+    assert "Couverture des preuves" in cov and "équipe nationale" in cov and "effectif seulement" in cov
+    assert "Evidence coverage" not in cov and "roster only" not in cov
+
+    x = N(gender="Women", player_name="A B", to_team="X", from_team="Y", season="2026-2027", signal_type="rumour",
+          published_date="2026-06-10", confidence_score=0.4, source_url="u", source_name="S",
+          source_tier="media_direct_interview")
+    mk = text(env.get_template("transfer_watch.html").render(
+        transfers=[x], targets=[], profile_by_name={},
+        sources=[N(name="n", platform="p", refresh_hours=6, trust_level="official", note="", url="u")]))
+    assert "1 rumeur" in mk and "Rumeurs actives" in mk and "Féminin" in mk and "entretien média direct" in mk
+    assert "Active rumours" not in mk and "Search profile" not in mk and "every 6h" not in mk
