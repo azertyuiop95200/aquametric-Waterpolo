@@ -189,6 +189,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-219** (passage 108) Heures YouTube / décalage des chronologies (`tracking3d/youtube.parse_clock`, utilisé par
+  `/tracking-3d/new` et `/tracking-3d/jobs/{id}/offset`) : « nan », « inf », « 1e400 » passaient (float valides) — début
+  NaN accepté, décalage NaN -> aucune action appariée et temps YouTube « nan ». Refusés comme format invalide (400).
+  Test `tests/test_tracking3d_parse_clock_nonfinite_p1_219.py`.
 - [x] **P1-218** (passage 108) Fusion suivi vidéo + actions Gemini (`tracking3d/fusion.fuse`) : une action Gemini NON
   comptée (confiance < 0,65, doublon, contradiction) appariée à un tir du tracking en faisait un BUT compté dans les
   totaux, une action « confirmée par les deux » et un vote d'identité de bonnet. Seules les actions comptées confirment

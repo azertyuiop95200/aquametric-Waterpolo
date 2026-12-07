@@ -6,6 +6,7 @@ publique à partir de son lien (fonction officielle de l'API). Chaque séquence 
 """
 from __future__ import annotations
 
+import math
 import re
 from urllib.parse import parse_qs, urlparse
 
@@ -59,7 +60,9 @@ def parse_clock(value) -> float | None:
         nums = [float(x) for x in parts]
     except ValueError:
         raise ValueError("Format d'heure invalide (h:mm:ss).") from None
-    if any(n < 0 for n in nums) or any(n >= 60 for n in nums[1:]):
+    # P1-219 : « nan », « inf », « 1e400 » sont des float valides : NaN passait les contrôles (début NaN accepté,
+    # décalage NaN -> aucune action appariée, temps YouTube « nan ») ; l'infini donnait des temps infinis.
+    if not all(math.isfinite(n) for n in nums) or any(n < 0 for n in nums) or any(n >= 60 for n in nums[1:]):
         raise ValueError("Format d'heure invalide (h:mm:ss).")
     total = 0.0
     for n in nums:
