@@ -19,9 +19,11 @@ from models import (
     LibraryPlayerMatchStat,
 )
 from services.video import youtube_embed
+from services.rating_labels import install_rating_labels
 
 BASE_DIR = Path(__file__).resolve().parent
 TEMPLATES = Jinja2Templates(directory=BASE_DIR / "templates")
+install_rating_labels(TEMPLATES.env)  # pct() et libellés français (P3-37)
 router = APIRouter()
 
 

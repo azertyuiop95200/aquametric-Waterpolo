@@ -197,6 +197,31 @@ def run_status_label(value) -> str:
     return RUN_STATUS_LABELS.get(key.lower()) or key.replace("_", " ") or "—"
 
 
+def pct(value, decimals=None) -> str:
+    """Pourcentage affiché à la française (P3-37) : « 13 % », « 33,3 % », « — » si absent.
+
+    Sans ``decimals`` : un entier reste entier, sinon une décimale. Arrondi moitié vers le haut
+    (``analytics.rounding``), comme le rapport statistique ; jamais « —% ».
+    """
+    if value is None or value == "":
+        return "—"
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return "—"
+    if v != v or v in (float("inf"), float("-inf")):
+        return "—"
+    import math
+    if decimals is None:
+        decimals = 0 if abs(v - round(v)) < 1e-9 else 1
+    if decimals <= 0:
+        from analytics.rounding import half_up
+        return f"{half_up(v)} %"
+    factor = 10 ** int(decimals)
+    v = math.floor(v * factor + 0.5 + 1e-9) / factor
+    return f"{v:.{int(decimals)}f}".replace(".", ",") + " %"
+
+
 def install_rating_labels(env) -> None:
     """Rend les libellés disponibles dans tous les gabarits d'un environnement Jinja."""
     env.globals.update(
@@ -212,6 +237,7 @@ def install_rating_labels(env) -> None:
         run_status_label=run_status_label,
         nb=_nb,
         pl=_pl,
+        pct=pct,
     )
     try:
         from services.event_labels import event_label, phase_label

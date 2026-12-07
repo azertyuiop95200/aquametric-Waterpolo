@@ -15,9 +15,11 @@ from services.player_premium_metrics import build_player_premium_metrics
 from services.premium_public_analysis import build_public_match_dossier
 from services.team_scoring_patterns import build_team_scoring_patterns
 from services.video import youtube_embed
+from services.rating_labels import install_rating_labels
 
 router = APIRouter()
 TEMPLATES = Jinja2Templates(directory="templates")
+install_rating_labels(TEMPLATES.env)  # pct() et libellés français (P3-37)
 
 FILM_ROOM = [
     {"id":"a5Ja269h5G8","title":"USA – Espagne","context":"World Cup 2026 · finale","focus":"Décision sous pression · finition · sortie gardienne · A→D","teams":["United States","Spain"]},
