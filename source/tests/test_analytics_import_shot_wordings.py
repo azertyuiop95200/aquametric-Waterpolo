@@ -99,3 +99,21 @@ def test_shot_technique_without_shot_issue_is_rejected():  # P2-188
 
 def test_shot_technique_keeps_situation():  # P2-188
     assert _one('Backhand', 'goal', '6x5')[0] == [('tir', 'but', 'superiorite')]
+
+
+def test_situation_shot_types_need_shot_issue():  # P2-189
+    assert _one('Action shot', 'saved')[0] == [('tir', 'arret', 'jeu_place')]
+    assert _one('Extra man shot', 'goal')[0] == [('tir', 'but', 'superiorite')]
+    assert _one('Man down shot', 'goal')[0] == [('tir', 'but', 'inferiorite')]
+    assert _one('5m shot', 'saved')[0] == [('tir', 'arret', 'penalty')]
+    assert _one('Centre shot', 'post')[0] == [('tir', 'poteau', 'centre')]
+    assert _one('Counter attack shot', 'missed')[0] == [('tir', 'hors_cadre', 'contre_attaque')]
+    parsed, errors = _one('Centre shot')
+    assert not parsed and "préciser l'issue" in errors[0]
+    parsed, errors = _one('Man up shot', 'goal', '5x6')
+    assert not parsed and 'contredit' in errors[0]
+
+
+def test_us_major_minor_fouls():  # P2-189
+    assert _one('Major foul')[0] == [('exclusion', '', 'jeu_place')]
+    assert _one('Minor foul')[0] == [('faute', '', 'jeu_place')]

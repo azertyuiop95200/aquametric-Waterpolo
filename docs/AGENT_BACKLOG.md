@@ -608,6 +608,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (`analytics/app_bridge.SHOT_TECHNIQUE_TYPES`, `tests/test_analytics_import_shot_wordings.py`). « Skip » / « Sweep » seuls
   non traduits (trop larges).
 
+- [x] **P2-189** Import : tir qualifié par sa situation codé comme type (« Action / Extra / 5m / Centre / Counter shot »,
+  « Man up / Man down shot », français « Tir en supériorité »…) + issue de tir = tir dans cette situation ; sans issue ou
+  situation contradictoire : rejeté avec la raison. « Major foul » = exclusion, « Minor foul » = faute (terminologie US).
+  « Contra foul » laissé inconnu (sens incertain).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :

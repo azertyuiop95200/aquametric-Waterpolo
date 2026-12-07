@@ -329,6 +329,8 @@ TYPE_SYNONYMS = {
     'steal_won': 'interception', 'interception_won': 'interception',
     'bloc': 'contre', 'blocs': 'contre', 'but_marque': 'but', 'buts_marques': 'but',
     'exclusion_definitive': 'exclusion', 'exclusions_definitives': 'exclusion',
+    # P2-189 : terminologie américaine (NFHS / NCAA) : « major foul » = faute d'exclusion, « minor foul » = faute ordinaire.
+    'major_foul': 'exclusion', 'major_fouls': 'exclusion', 'minor_foul': 'faute', 'minor_fouls': 'faute',
 }
 # P2-99 : sprint PERDU codé sur la ligne de la perdante = sprint gagné par l'AUTRE équipe (gagnante inconnue : joueur vide).
 SPRINT_LOST_TYPES = {'sprint_lost', 'sprints_lost', 'swim_off_lost', 'swimoff_lost', 'sprint_perdu', 'sprints_perdus'}
@@ -388,6 +390,21 @@ COMPOSITE_TYPES = {
 # issue. Sans issue, ou avec une issue non cadrée (hors cadre, contre, poteau), rejeté avec la raison — jamais deviné.
 FAILED_PENALTY_TYPES = {'penalty_rate', 'penalty_manque', 'penalty_non_marque', 'penalty_failed', 'failed_penalty'}
 ON_TARGET_TYPES = {'shot_on_target', 'shots_on_target', 'on_target_shot', 'tir_cadre', 'tirs_cadres'}
+# P2-189 : TIR qualifié par sa situation, codé comme TYPE (catégories World Aquatics « Action / Extra / 5m / Centre /
+# Counter shot », « Man up shot ») = un tir dans cette situation, dont l'issue vient de la colonne issue. Sans issue de
+# tir, ou situation de la ligne contradictoire : rejeté avec la raison, jamais deviné.
+SITUATION_SHOT_TYPES = {
+    **{k: 'jeu_place' for k in ('action_shot', 'action_shots', 'even_shot', 'tir_jeu_place', 'tir_en_jeu_place')},
+    **{k: 'superiorite' for k in ('extra_shot', 'extra_shots', 'extra_player_shot', 'extra_man_shot', 'man_up_shot',
+                                  'power_play_shot', 'tir_en_superiorite', 'tir_superiorite')},
+    **{k: 'inferiorite' for k in ('man_down_shot', 'tir_en_inferiorite', 'tir_inferiorite')},
+    **{k: 'penalty' for k in ('5m_shot', '5_m_shot', 'shot_5m', 'five_meter_shot', 'five_metre_shot', 'tir_de_penalty',
+                              'tir_penalty', 'tir_5m')},
+    **{k: 'centre' for k in ('centre_shot', 'center_shot', 'centre_forward_shot', 'center_forward_shot', 'tir_au_centre',
+                             'tir_centre')},
+    **{k: 'contre_attaque' for k in ('counter_shot', 'counter_attack_shot', 'counterattack_shot', 'fast_break_shot',
+                                     'tir_en_contre_attaque', 'tir_contre_attaque')},
+}
 # P2-188 : TECHNIQUE de tir codée comme TYPE (bouton de timeline « Lob », « Backhand », « Skip shot ») = un tir dont
 # l'issue vient de la colonne issue ; la technique est gardée dans la note. Sans issue de tir : rejeté avec la raison.
 # « Skip » / « Sweep » seuls (sans « shot ») ne sont pas traduits : sens trop large.
@@ -976,6 +993,17 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             else:
                 clean['_erreur'] = ("penalty raté : arrêté, hors cadre ou poteau ? — préciser l'issue (attendu : arret, "
                                     "hors_cadre, contre, poteau)")
+        if clean['type'] in SITUATION_SHOT_TYPES:
+            sit = SITUATION_SHOT_TYPES[clean['type']]
+            label = clean['type'].replace('_', ' ')
+            if clean['situation'] not in ('', sit):
+                clean['_erreur'] = (f"« {label} » ({sit}) contredit la situation « {clean['situation']} » — à corriger")
+            elif clean['issue'] in SHOT_ISSUES:
+                clean['type'], clean['situation'] = 'tir', sit
+            else:
+                got = f"issue « {clean['issue']} »" if clean['issue'] else 'sans issue'
+                clean['_erreur'] = (f"« {label} » {got} — préciser l'issue du tir (attendu : arret, but, contre, "
+                                    "hors_cadre, poteau)")
         if clean['type'] in SHOT_TECHNIQUE_TYPES:
             technique = SHOT_TECHNIQUE_TYPES[clean['type']]
             if clean['issue'] in SHOT_ISSUES:
