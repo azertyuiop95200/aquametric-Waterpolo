@@ -1,4 +1,5 @@
 """Rapport HTML autonome (aucune dépendance externe, SVG inline, clair/sombre)."""
+import math
 import html
 from datetime import date
 
@@ -22,8 +23,15 @@ def nb(n, sing, plur=None):
     return f"{n} {sing if abs(n) < 2 else (plur or sing + 's')}"
 
 
+def r0(v):
+    """Arrondi à l'entier, moitié vers le haut (P2-192) : « 1/8 = 12,5 % » s'écrit 13 %, comme 3/8 = 37,5 % s'écrit
+    38 %. Avant, le format Python (arrondi au pair) donnait 12 % mais 38 %, et 62 % pour 5/8 : incohérent sur les
+    dénominateurs courants (8 exclusions, 16 tirs…) et différent des feuilles de stats habituelles."""
+    return int(math.floor(float(v) + 0.5 + 1e-9))
+
+
 def p0(v):
-    return '–' if v is None else f'{v:.0f} %'
+    return '–' if v is None else f'{r0(v)} %'
 
 
 CSS = """
@@ -598,16 +606,16 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                               f'<td style="text-align:left">{E(r["prerequis"])}</td></tr>' for r in coverage) + '</tbody></table></section>')
 
     rows = [('Buts', A['buts'], B['buts'], None), ('Tirs', A['tirs'], B['tirs'], None),
-            ('Réussite au tir %', A['pct_tir'], B['pct_tir'], lambda v: f'{v:.0f} %'),
-            ('Tirs cadrés %', A['pct_cadre'], B['pct_cadre'], lambda v: f'{v:.0f} %'),
+            ('Réussite au tir %', A['pct_tir'], B['pct_tir'], p0),
+            ('Tirs cadrés %', A['pct_cadre'], B['pct_cadre'], p0),
             ('Possessions', A['possessions'], B['possessions'], None),
             ('Buts / possession', A['buts_par_possession'], B['buts_par_possession'], lambda v: f'{v:.2f}'),
             ('Exclusions obtenues', A['exclusions_obtenues'], B['exclusions_obtenues'], None),
-            ('Supériorité %', A['sup_pct'], B['sup_pct'], lambda v: f'{v:.0f} %'),
+            ('Supériorité %', A['sup_pct'], B['sup_pct'], p0),
             ('Contre-attaques', A['contre_attaques'], B['contre_attaques'], None),
             ('Interceptions', A['interceptions'], B['interceptions'], None),
             ('Pertes de balle', A['pertes'], B['pertes'], None), ('Contres', A['contres'], B['contres'], None),
-            ('Arrêts gardienne', A['arrets'], B['arrets'], None), ('Arrêts %', A['pct_arrets'], B['pct_arrets'], lambda v: f'{v:.0f} %'),
+            ('Arrêts gardienne', A['arrets'], B['arrets'], None), ('Arrêts %', A['pct_arrets'], B['pct_arrets'], p0),
             ('Sprints gagnés', A['sprints'], B['sprints'], None)]
     # Une ligne dont le type d'événement n'est jamais codé dans le match affiche « – (non codé) », jamais 0 – 0.
     coded = set(S.get('types_codes') or [])
@@ -757,7 +765,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                    **{'': 'Issue non codée'})
         n = X['possessions'] or 1
         return ('<table><thead><tr><th>Issue</th><th>Nb</th><th>%</th></tr></thead><tbody>'
-                + ''.join(f'<tr><td>{lab.get(k, k)}</td><td>{v}</td><td>{100*v/n:.0f} %</td></tr>' for k, v in X['issues_possession'].most_common())
+                + ''.join(f'<tr><td>{lab.get(k, k)}</td><td>{v}</td><td>{p0(100*v/n)}</td></tr>' for k, v in X['issues_possession'].most_common())
                 + '</tbody></table>')
     if S.get('types_codes') is not None and 'possession' not in coded:
         secs.append('<section id="possessions"><h2>Possessions et transitions</h2><p class="sub">Aucune ligne « possession » codée : '
@@ -845,11 +853,11 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         return (f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
                 + cell(c.get('minutes'), lambda v: f'{v:.1f}') + cell(c.get('buts', 0) if shots_ok else None)
                 + cell(c.get('tirs', 0) if shots_ok else None)
-                + cell(100 * c['buts'] / c['tirs'] if c.get('tirs') else None, lambda v: f'{v:.0f} %') + cell(c.get('passes_dec', 0) if player_stat_measured(S, t, (), assist=True) else None)
+                + cell(100 * c['buts'] / c['tirs'] if c.get('tirs') else None, p0) + cell(c.get('passes_dec', 0) if player_stat_measured(S, t, (), assist=True) else None)
                 + cell(pv(c.get('excl_provoquees', 0), t, 'exclusion', 'penalty_concede', provoked=True)) + cell(pv(c.get('exclusion', 0), t, 'exclusion'))
                 + (f'<td>{c.get("fautes_perso", 0)}{" ⛔" if c.get("fautes_perso", 0) >= 3 else ""}</td>' if fouls_ok else cell(None))
                 + cell(pv(c.get('interception', 0), t, 'interception')) + cell(pv(c.get('perte', 0), t, 'perte'))
-                + cell(pv(c.get('contre', 0), t, 'contre')) + cell(100 * c['passes_ok'] / c['passes'] if c.get('passes') else None, lambda v: f'{v:.0f} %')
+                + cell(pv(c.get('contre', 0), t, 'contre')) + cell(100 * c['passes_ok'] / c['passes'] if c.get('passes') else None, p0)
                 + cell(pv(c.get('passes', 0), t, 'passe')) + cell(pv(c.get('passes_recues', 0), t, 'passe', received=True)) + cell(pv(c.get('duels_gagnes', 0), t, 'duel')) + cell(pv(c.get('faute', 0), t, 'faute'))
                 + cell(c.get('plus_moins'), lambda v: f'{v:+d}') + '</tr>')
     body = ''.join(row(t, j, c) for (t, j), c in pl)

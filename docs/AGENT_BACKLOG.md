@@ -617,6 +617,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « wide left/right », « blocked by defender », types « Faute de penalty », « Perte de balle 30s », « Interception
   réussie », faute ORDINAIRE obtenue (« Foul drawn », « Faute obtenue ») = faute de l'autre équipe (comme P2-91).
 
+- [x] **P2-192** (passage 100) Rapport statistique : pourcentages arrondis au pair par le format Python (1/8 = 12,5 % → « 12 % »
+  mais 3/8 → « 38 % », 5/8 → « 62 % ») : incohérent sur les dénominateurs courants (8 exclusions, 16 tirs) et différent des
+  feuilles de stats. `analytics/report.r0` arrondit moitié vers le haut ; `p0` et les 7 formats « {v:.0f} % » du rapport
+  (comparatif, feuille joueuses, issues de possession) passent par lui. `tests/test_analytics_percent_rounding.py`.
 - [x] **P2-191** Import : colonne de technique de tir (« Shot type », « shotType », « Type de tir », « Technique ») gardée
   dans la note des tirs (texte libre, aucune statistique n'en dépend) ; avant, ignorée sans le dire.
 
