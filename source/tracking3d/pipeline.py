@@ -252,7 +252,8 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     log("[2/4] Recollage des fragments et identification")
     tracks = split_on_number_change(trk.finished_tracks(), trk, fps)
     groups = merge_by_number(dedupe_groups(stitch_tracks(tracks, cfg, fps)))
-    players = _build_players(groups, cfg, fps, n, identities)
+    swapped, side_note = halftime_swap(cfg, f_start, stride, fps_src, n, start_s)
+    players = _build_players(groups, cfg, fps, n, identities, swapped)
     log(f"      {len(tracks)} fragments -> {len(players)} joueuses identifiées "
         f"({sum(p['number'] is not None for p in players.values())} avec numéro lu ; {n_ocr} lectures OCR)")
 
@@ -270,7 +271,6 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     prog(88, "Statistiques et exports")
     log("[4/4] Statistiques et exports")
     attack_right = {"A": cfg.team_a.defends_left_goal, "B": cfg.team_b.defends_left_goal}
-    swapped, side_note = halftime_swap(cfg, f_start, stride, fps_src, n, start_s)
     rows, heat = [], {}
     for pid, p in players.items():
         st, tf, present = player_stats(pid, p, cfg, fps, holder, attack_right, swapped)
@@ -400,7 +400,10 @@ def _to_virtual(d, cam_k: Camera, vcam: Camera):
     return replace(d, u=float(u), v=float(v), r_px=float(d.r_px * vcam.K[0, 0] / cam_k.K[0, 0]))
 
 
-def _build_players(groups, cfg, fps, n, identities):
+def _build_players(groups, cfg, fps, n, identities, swapped=None):
+    """swapped : booléen par image analysée « côtés inversés » (mi-temps, P1-97) ou None. Les deux gardiennes
+    portent la même couleur : leur équipe se déduit du but gardé, donc du côté RAMENÉ à la 1re mi-temps (P1-196 ;
+    sans cela, après la mi-temps, chaque gardienne était attribuée à l'équipe adverse)."""
     L = cfg.pool.length
     players = {}
     unk = {"A": 0, "B": 0}
@@ -411,7 +414,10 @@ def _build_players(groups, cfg, fps, n, identities):
         cls = g[0].cls
         traj, pix = group_trajectory(g, fps, n)
         if cls == "GK":
-            mx = np.nanmedian(traj[:, 0])
+            xs = traj[:, 0]
+            if swapped is not None:
+                xs = np.where(np.asarray(swapped, bool)[:len(xs)], L - xs, xs)
+            mx = np.nanmedian(xs)
             left = mx < L / 2
             team = "A" if cfg.team_a.defends_left_goal == left else "B"
         else:

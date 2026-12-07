@@ -614,6 +614,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Aussi : `Camera.backproject_to_height` renvoie un point derrière la caméra pour un pixel au-dessus de l'horizon du plan
   visé ; `Detector._blobs` écarte maintenant ce cas (`detect._in_front`) au lieu de compter sur le seul contrôle des bornes
   du bassin. Reste : le chemin YOLO (non couvert) ne fait pas ce contrôle.
+- [x] **P1-196** (passage 93) Équipe des gardiennes après la mi-temps (`tracking3d/pipeline._build_players`) : les deux
+  gardiennes ont la même couleur, leur équipe vient du but gardé (médiane de x sur le segment) — sans tenir compte du
+  changement de but, même avec « mi-temps » renseignée → une gardienne suivie en 2ᵉ mi-temps était attribuée à
+  l'équipe adverse (stats, possession, étiquettes). Maintenant côté ramené à la 1ʳᵉ mi-temps avec `halftime_swap`
+  (calculé avant la construction des joueuses). Test `tests/test_tracking3d_gk_team_halftime.py`.
 - [x] **P1-195** (passage 93) Section tactique (`tracking3d/tactics.analyze`) sur un segment contenant la mi-temps :
   un seul but défendu par équipe (médiane des gardiennes sur tout le segment) → toute la 2ᵉ mi-temps analysée à
   l'envers (attaquantes « loin » du but : situations, formations, zones de tir fausses ; ~50 % de justesse en 2ᵉ
