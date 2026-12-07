@@ -1126,6 +1126,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   remplacé par une autre langue) ; autres langues traduites comme avant. 45 textes serveur passés au français (menu,
   tablette tactique, titre de la page connaissances ; assertion `test_v4` passée au français). Tests : retour en
   français restauré, garde « aucun gabarit ne rend le texte anglais d'une clé » (dictionnaires lus dans Node).
+- [x] **P2-174** (passage 87) Placeholders : `i18n.js` posait `t(clé)` (donc la clé brute « registry.placeholder » quand
+  elle n'était que dans `i18n-v122.js`) puis `i18n-v122.js` réécrasait le texte français du serveur. Même règle
+  (`i18nSetPh`) : en français le placeholder du serveur fait foi, jamais de clé brute. Test.
 - [x] **P2-170** (passage 86) Calendrier (`/calendar`) en anglais côté serveur, statut des matchs brut : traduit, statut
   via la macro commune `_match_status.html` (comme la liste des matchs), lien « Analyser un match ». Test de source.
 - [x] **P2-169** (passage 86) Page d'accueil publique (`index.html`, route `/` hors mode local) en anglais, sans lien

@@ -35,7 +35,7 @@ def test_tactical_chess_is_conditional_not_guaranteed():
     text=r.text.lower()
     assert '2–4' in r.text or '2-4' in r.text
     assert 'decision tree' in text
-    assert 'video facts required' in text
+    assert 'éléments vidéo nécessaires' in text
     assert 'not a guaranteed' in text
 
 def test_simulation_route_reports_uncertainty():

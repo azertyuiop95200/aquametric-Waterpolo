@@ -19,7 +19,7 @@ HARNESS = r"""
 const fs = require('fs'); const vm = require('vm');
 const [lang, scriptsJson, elemsJson, lang2] = process.argv.slice(1);
 const elems = JSON.parse(elemsJson).map(e => ({
-  dataset: {i18n: e.key}, textContent: e.text, _attrs: e.attrs || {},
+  dataset: e.ph ? {i18nPlaceholder: e.ph} : {i18n: e.key}, textContent: e.text, placeholder: e.placeholder, _attrs: e.attrs || {},
   hasAttribute(n){ return n in this._attrs; }, classList: {toggle(){}},
 }));
 const queued = [];
@@ -28,9 +28,10 @@ const store = {'aquametric.language': lang};
 const documentStub = {
   documentElement: {lang},
   querySelectorAll(sel){
-    if (sel === '[data-i18n]') return elems;
+    if (sel === '[data-i18n]') return elems.filter(e => e.dataset.i18n !== undefined);
+    if (sel === '[data-i18n-placeholder]') return elems.filter(e => e.dataset.i18nPlaceholder !== undefined);
     const m = sel.match(/^\[data-i18n\^="([^"]+)"\]$/);
-    return m ? elems.filter(e => e.dataset.i18n.startsWith(m[1])) : [];
+    return m ? elems.filter(e => (e.dataset.i18n || '').startsWith(m[1])) : [];
   },
   getElementById(){ return null; },
   addEventListener(){}, readyState: 'complete',
@@ -46,7 +47,7 @@ for (const f of JSON.parse(scriptsJson)) vm.runInContext(fs.readFileSync(f, 'utf
 const flush = () => { while (queued.length) queued.shift()(); };
 flush();
 if (lang2) { ctx.AquaMetricI18n.apply(lang2); flush(); }
-process.stdout.write(JSON.stringify(elems.map(e => e.textContent)));
+process.stdout.write(JSON.stringify(elems.map(e => e.dataset.i18nPlaceholder !== undefined ? e.placeholder : e.textContent)));
 """
 
 
@@ -157,3 +158,12 @@ def test_no_template_renders_english_dictionary_text_p2_173():
             if text and d["en"].get(key, "").strip() == text and d["fr"].get(key, "").strip() not in ("", text):
                 english.append(f"{f.name}: {key} = {text}")
     assert not english, english
+
+
+def test_placeholders_never_raw_key_and_french_server_text_kept_p2_173():
+    elem = {"ph": "registry.placeholder", "placeholder": "Joueuse, club ou équipe nationale"}
+    assert _run("fr", [elem]) == ["Joueuse, club ou équipe nationale"]
+    assert _run("en", [elem]) == ["Player, club or national team"]
+    assert _run("en", [elem], then="fr") == ["Joueuse, club ou équipe nationale"]
+    # Clé absente de tous les dictionnaires : jamais la clé brute en placeholder.
+    assert _run("en", [{"ph": "cle.absente", "placeholder": "Texte serveur"}]) == ["Texte serveur"]
