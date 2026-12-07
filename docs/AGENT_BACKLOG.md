@@ -1138,6 +1138,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   en anglais et statuts bruts (« PROVISIONAL », « PARTIAL_CURRENT », « RESEARCH_REQUIRED ») affichés. Avertissement
   traduit (`services/simulation.py`), statuts via `evidence_label` (4 libellés ajoutés à `services/rating_labels.py`).
   Assertions `test_v10` au français (exploratoire, ni un modèle de pari) + statuts bruts absents. Test.
+- [x] **P2-178** (passage 88) Simulateur (`services/simulation.py`, `match_simulation.html`) encore en partie en anglais :
+  facteurs (« Historical results prior », « Home/away history », « Recruitment / selection impact », « Roster
+  continuity »), classes de compétition (« Senior international · world elite »…), notes de recrutement, poste par
+  défaut « Role to confirm » affiché brut. Traduits ; poste affiché via `role_label` (ajout « role to confirm »,
+  « senior international »). Valeurs « Role to confirm » en base inchangées (comparées ailleurs). `test_v11_simulation`
+  passé au français (même exigence) + garde anti-anglais ; test `test_rating_labels`.
 - [x] **P2-177** (passage 87) Messages d'erreur renvoyés à l'utilisateur en anglais sur le parcours import / capture
   YouTube / codage (« Login required », « Selected team is not available… », « Capture chunk out of order… »,
   « Browser capture exceeds… », « Player does not belong… », « Video source file is missing. », « Match not found »…) :
@@ -3254,3 +3260,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p,
   simulateur en français, P3-1.
+
+### 2026-12-07 ~03:40–04:05 UTC (passage 88)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine). Angle : lacune du passage 87 (simulateur en partie en anglais).
+- Faits : P2-178 (facteurs, classes, notes de recrutement et poste par défaut du simulateur en français).
+- Tests : 617 tests purs locaux OK (analytics, `test_v11_simulation`, `test_event_labels`, `test_i18n_agreement`,
+  `test_rating_labels` hors 1 test qui exige SQLAlchemy, absent en local) ; CI v12-ci verte sur `agent/p2-178`
+  (be2287b) avant avance rapide de main.
+- Lacunes : restauration d'un texte serveur au retour en français = `textContent` (perd le balisage interne) ; P3-1 ouvert.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
