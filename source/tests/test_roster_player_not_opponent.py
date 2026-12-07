@@ -109,7 +109,7 @@ def test_own_player_on_neutral_side_is_recorded_as_ours():
                     follow_redirects=False)
     assert r.status_code == 303
     r = client.post(f"/matches/{match_id}/events",
-                    data={"event_type": "shot", "second": "20", "player_id": "", "perspective": "neutral"},
+                    data={"event_type": "shot_on_target", "second": "20", "player_id": "", "perspective": "neutral"},
                     follow_redirects=False)
     assert r.status_code == 303
     rows = _perspectives(match_id)[-2:]
