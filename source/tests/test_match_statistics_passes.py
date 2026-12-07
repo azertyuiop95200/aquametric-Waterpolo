@@ -26,3 +26,11 @@ def test_explicit_attempts_still_take_priority():
     events = [ev("pass_attempt")] * 10 + [ev("pass_complete")] * 6 + [ev("bad_pass")]
     stats = build_match_statistics(NS(events=events, team=None))["for"]
     assert stats["pass_completion_rate"] == 60.0
+
+
+def test_turnovers_include_bad_passes_like_other_sections():
+    """P2-184 : même total de pertes que le tableau équipe / ultimate_analytics."""
+    events = [ev("turnover")] * 3 + [ev("bad_pass")] * 2 + [ev("pass_complete")] * 5
+    stats = build_match_statistics(NS(events=events, team=None))["for"]
+    assert stats["turnovers"] == 5
+    assert stats["bad_passes"] == 2
