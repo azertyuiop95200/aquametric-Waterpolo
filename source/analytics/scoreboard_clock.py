@@ -6,6 +6,7 @@ durée de la vidéo (le chrono s'arrête à chaque coup de sifflet) ; ils sont r
 encadrent l'instant, et seulement si ces lectures sont proches et cohérentes. Sinon l'événement est rejeté avec
 la raison, rien n'est deviné.
 """
+import math
 from bisect import bisect_left, bisect_right
 
 MIN_CONFIDENCE = 0.45
@@ -23,8 +24,10 @@ def usable_readings(observations):
         try:
             second, period, clock = float(o.get('second')), int(o.get('period')), int(o.get('clock_seconds'))
             confidence = float(o.get('ocr_confidence', 1.0) if o.get('ocr_confidence') is not None else 1.0)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):  # P1-212 : période « Infinity » (JSON) -> OverflowError
             continue
+        if not math.isfinite(second) or not math.isfinite(confidence):
+            continue  # P1-212 : seconde NaN gardée -> tri et recherche (bisect) des lectures faussés
         if confidence < MIN_CONFIDENCE or not 1 <= period <= 8 or not 0 <= clock <= 15 * 60 or second < 0:
             continue
         out.append((second, period, clock))

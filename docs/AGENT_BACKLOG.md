@@ -1518,6 +1518,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `OverflowError` dans `app_bridge._apply_part_offset` (non rattrapée) -> erreur 500 de tout l'import au lieu d'un
   rejet de la ligne. Trouvé par un fuzzing aléatoire de `merge_csv_files` (CSV / XML / JSON, encodages, 6000 tirages).
   `tests/test_analytics_part_overflow_p1_211.py` (2 tests).
+- [x] **P1-212** (passage 105) Lectures du tableau (`scoreboard_clock.usable_readings`) : une période « Infinity »
+  (JSON accepté par `json.loads`) levait `OverflowError` non rattrapée ; une seconde ou une confiance « NaN » était
+  gardée (tri des lectures et recherche `bisect` faussés, confiance NaN jamais sous le seuil). Lectures non finies
+  écartées. `tests/test_analytics_scoreboard_nonfinite_p1_212.py` (2 tests).
 
 ### P2 — exhaustivité
 
