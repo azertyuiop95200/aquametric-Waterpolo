@@ -355,3 +355,11 @@ def test_mon_equipe_en_francais_sans_bilan_invente_p2_171():
     for invented in ("else 12", "else 10", "else 166", "else 119"):
         assert invented not in text
     assert "Bilan détaillé indisponible" in text
+
+
+def test_role_par_defaut_et_simulateur_en_francais():
+    from pathlib import Path
+    assert role_label("Role to confirm") == "Poste à confirmer"
+    assert role_label("Senior international") == "Internationale senior"
+    html = (Path(__file__).resolve().parents[1] / "templates" / "match_simulation.html").read_text(encoding="utf-8")
+    assert "{{ role_label(p.role) }} · impact" in html

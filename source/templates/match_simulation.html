@@ -132,7 +132,7 @@
     <span class="eyebrow">FORME CALCULÉE</span><h2>{{ team }} · derniers résultats</h2>
     {% if results %}<div class="sim-list">{% for game in results[:6] %}<div class="sim-list-row"><span>{{ game.opponent }}</span><b>{{ game.gf }}–{{ game.ga }}</b><small class="muted">{{ game.result }} · {{ game.competition }}</small></div>{% endfor %}</div>{% else %}<p class="muted">Échantillon récent public insuffisant : le prior historique reste utilisé avec davantage d'incertitude.</p>{% endif %}
     <h3 style="margin-top:18px">Rotation probable / connue</h3>
-    {% if roster %}<div id="roster{{ side }}" class="sim-roster">{% for p in roster[:14] %}<div class="sim-player" data-player="{{ p.name }}"><b>{{ p.name }}</b><small>{{ p.role }} · impact {{ p.impact }}</small></div>{% endfor %}</div>{% else %}<p class="muted">Effectif actuel incomplet : ébauche provisoire du club utilisée, sans inventer de joueuses.</p>{% endif %}
+    {% if roster %}<div id="roster{{ side }}" class="sim-roster">{% for p in roster[:14] %}<div class="sim-player" data-player="{{ p.name }}"><b>{{ p.name }}</b><small>{{ role_label(p.role) }} · impact {{ p.impact }}</small></div>{% endfor %}</div>{% else %}<p class="muted">Effectif actuel incomplet : ébauche provisoire du club utilisée, sans inventer de joueuses.</p>{% endif %}
   </section>
   {% endfor %}
 </div>

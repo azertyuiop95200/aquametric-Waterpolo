@@ -59,6 +59,8 @@ ROLE_LABELS = {
     "flat": "Joueuse de champ",
     "point": "Arrière",
     "ai to infer": "Poste à confirmer",
+    "role to confirm": "Poste à confirmer",
+    "senior international": "Internationale senior",
 }
 
 
