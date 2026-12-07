@@ -360,7 +360,17 @@ COMPOSITE_TYPES = {
     # « Miss » / « Missed » (ISSUE_SYNONYMS) ; avant : « type inconnu 'miss' ».
     'miss': ('tir', 'hors_cadre', ''), 'missed': ('tir', 'hors_cadre', ''), 'missed_shot': ('tir', 'hors_cadre', ''),
     'shot_missed': ('tir', 'hors_cadre', ''), 'missed_shots': ('tir', 'hors_cadre', ''),
+    # P2-186 : écritures « tir + issue » d'exports anglophones. « Shot blocked » = tir CONTRÉ de la tireuse (même lecture
+    # que l'événement d'appli shot_blocked) ; « Blocked shot(s) » reste le contre de la défenseuse (TYPE_SYNONYMS).
+    # Barre transversale = poteau (montants et barre : « woodwork »).
+    'shot_blocked': ('tir', 'contre', ''), 'tir_bloque': ('tir', 'contre', ''),
+    'shot_post': ('tir', 'poteau', ''), 'shot_hit_post': ('tir', 'poteau', ''), 'hit_post': ('tir', 'poteau', ''),
+    'shot_woodwork': ('tir', 'poteau', ''), 'crossbar': ('tir', 'poteau', ''), 'shot_crossbar': ('tir', 'poteau', ''),
+    'tir_sur_le_poteau': ('tir', 'poteau', ''), 'barre': ('tir', 'poteau', ''), 'tir_barre': ('tir', 'poteau', ''),
 }
+# P2-186 : « Shot on target » / « Tir cadré » codé comme TYPE : un tir, dont l'issue (but ou arrêt) doit venir de la colonne
+# issue. Sans issue, ou avec une issue non cadrée (hors cadre, contre, poteau), rejeté avec la raison — jamais deviné.
+ON_TARGET_TYPES = {'shot_on_target', 'shots_on_target', 'on_target_shot', 'tir_cadre', 'tirs_cadres'}
 # P2-91 : faute OBTENUE codée comme type (« Penalty obtenu », « Exclusion drawn ») = faute de l'AUTRE équipe, provoquée
 # par la joueuse de la ligne (joueur2) ; la fautive reste inconnue (joueur vide). Seulement si l'équipe est A/B et que
 # joueur2 / issue sont vides (sinon rien n'est réécrit : ligne rejetée et listée).
@@ -930,6 +940,12 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)
         clean['situation'] = _vocab(clean['situation'], SITUATION_SYNONYMS)
+        if clean['type'] in ON_TARGET_TYPES:
+            if clean['issue'] in ('but', 'arret'):
+                clean['type'] = 'tir'
+            else:
+                got = f"issue « {clean['issue']} » non cadrée" if clean['issue'] else 'sans issue'
+                clean['_erreur'] = (f"tir cadré {got} : but ou arrêt ? — préciser l'issue (attendu : but ou arret)")
         if clean['type'] in COMPOSITE_TYPES:
             c_type, c_issue, c_sit = COMPOSITE_TYPES[clean['type']]
             if clean['issue'] in ('', c_issue) and (not c_sit or clean['situation'] in ('', c_sit)):
@@ -1054,6 +1070,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
 
 
 _TYPE_WITH_SITUATION = re.compile(r'^(.+?)\s*[(\[]\s*([^()\[\]]+?)\s*[)\]]\s*$')
+_TYPE_WITH_COUNTS = re.compile(r'^([A-Za-zÀ-ÿ][^\d]*?)[\s_-]+(\d\s*(?:x|v|vs|c|on|contre|against)\s*\d)\s*$', re.I)
 
 
 def _type_situation(type_value, situation):
@@ -1062,7 +1079,11 @@ def _type_situation(type_value, situation):
     la même chose ; sinon rien n'est réécrit (la ligne est rejetée et listée comme type inconnu)."""
     m = _TYPE_WITH_SITUATION.match(str(type_value or ''))
     if not m:
-        return type_value, situation
+        # P2-186 : effectifs écrits à la suite du type, sans parenthèses (« Goal 6x5 », « Shot 5v6 », « But 6c5 ») :
+        # même lecture que « Goal (6x5) ». Seulement un rapport d'effectifs explicite (chiffre-x/v/c/on-chiffre).
+        m = _TYPE_WITH_COUNTS.match(str(type_value or ''))
+        if not m:
+            return type_value, situation
     if re.match(r'^20\s*(?:s|sec|secs|seconds|secondes|")?$', m.group(2).strip().lower()):
         return m.group(1), situation  # P2-104 : « Exclusion (20 sec) » = durée réglementaire de l'exclusion, pas une situation
     inner = _vocab(m.group(2), SITUATION_SYNONYMS)

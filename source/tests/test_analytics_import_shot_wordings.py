@@ -1,0 +1,54 @@
+"""Import : écritures « tir + issue / effectifs » d'exports anglophones (P2-186)."""
+import json
+
+from analytics.app_bridge import merge_csv_files
+
+
+def _one(ty, issue='', situation=''):
+    text = f"periode,chrono,equipe,joueur,type,issue,situation\n1,7:00,A,5,{ty},{issue},{situation}\n"
+    _, parsed, errors, _ = merge_csv_files([("m.csv", text)])
+    return [(r['type'], r['issue'], r['situation']) for r in parsed], errors
+
+
+def test_shot_blocked_and_post_wordings_are_shots_of_the_line_team():
+    cases = {'Shot blocked': ('tir', 'contre', 'jeu_place'), 'Shot post': ('tir', 'poteau', 'jeu_place'),
+             'Shot hit post': ('tir', 'poteau', 'jeu_place'), 'Crossbar': ('tir', 'poteau', 'jeu_place'),
+             'Tir bloqué': ('tir', 'contre', 'jeu_place')}
+    for ty, want in cases.items():
+        parsed, errors = _one(ty)
+        assert not errors and parsed == [want], (ty, parsed, errors)
+
+
+def test_blocked_shot_stays_the_defender_block():
+    assert _one('Blocked shot') == ([('contre', '', 'jeu_place')], [])
+
+
+def test_player_counts_written_after_the_type():
+    assert _one('Goal 6x5')[0] == [('tir', 'but', 'superiorite')]
+    assert _one('Goal 5v6')[0] == [('tir', 'but', 'inferiorite')]
+    assert _one('But 6c5')[0] == [('tir', 'but', 'superiorite')]
+    assert _one('Shot 6 on 5', 'saved')[0] == [('tir', 'arret', 'superiorite')]
+    assert _one('Exclusion 6x5')[0] == [('exclusion', '', 'superiorite')]
+
+
+def test_contradictory_counts_are_rejected_not_guessed():
+    parsed, errors = _one('Goal 6x5', '', '5x6')
+    assert not parsed and errors
+
+
+def test_shot_on_target_needs_goal_or_save_issue():
+    assert _one('Shot on target', 'saved')[0] == [('tir', 'arret', 'jeu_place')]
+    assert _one('Tir cadré', 'but')[0] == [('tir', 'but', 'jeu_place')]
+    for issue in ('', 'missed', 'blocked', 'post'):
+        parsed, errors = _one('Shot on target', issue)
+        assert not parsed and errors and 'but ou arrêt' in errors[0], (issue, errors)
+
+
+def test_json_export_with_these_wordings():
+    events = [{'team': 'A', 'player': 7, 'event': 'Shot blocked', 'period': 1, 'clock': '07:00'},
+              {'team': 'A', 'player': 7, 'event': 'Goal 6x5', 'period': 1, 'clock': '06:00'},
+              {'team': 'B', 'player': 3, 'event': 'Shot post', 'period': 2, 'clock': '05:00'}]
+    _, parsed, errors, _ = merge_csv_files([('m.json', json.dumps(events).encode())])
+    assert not errors
+    assert [(r['equipe'], r['type'], r['issue'], r['situation']) for r in parsed] == [
+        ('A', 'tir', 'contre', 'jeu_place'), ('A', 'tir', 'but', 'superiorite'), ('B', 'tir', 'poteau', 'jeu_place')]

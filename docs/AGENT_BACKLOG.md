@@ -625,6 +625,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Aussi : `Camera.backproject_to_height` renvoie un point derrière la caméra pour un pixel au-dessus de l'horizon du plan
   visé ; `Detector._blobs` écarte maintenant ce cas (`detect._in_front`) au lieu de compter sur le seul contrôle des bornes
   du bassin. Reste : le chemin YOLO (non couvert) ne fait pas ce contrôle.
+- [x] **P2-186** (passage 98) Import (CSV / JSON / classeur) : « Shot blocked », « Shot post », « Crossbar », « Tir bloqué »
+  étaient « type inconnu » ; « Goal 6x5 » / « But 6c5 » (effectifs sans parenthèses) aussi ; « Shot on target » / « Tir
+  cadré » refusé sans raison même avec l'issue « Saved ». Désormais : tir contré / poteau de la tireuse (« Blocked shot »
+  reste le contre de la défenseuse), effectifs lus comme « Goal (6x5) », tir cadré accepté seulement avec l'issue but /
+  arrêt (sinon rejet expliqué « but ou arrêt ? »). `analytics/app_bridge.py` (COMPOSITE_TYPES, ON_TARGET_TYPES,
+  `_TYPE_WITH_COUNTS`). Test `tests/test_analytics_import_shot_wordings.py` (4 échouent sans le correctif).
 - [x] **P2-185** (passage 95, lacune du passage 93) Tracking 3D rattaché à un match : la mi-temps (changement de côté)
   devait toujours être ressaisie. La page Réglages (`tracking3d_routes._suggested_halftime`) la pré-remplit depuis le
   codage du match rattaché (`halftime_from_coding`) quand un décalage a été SAISI (instant tâche = mi-temps match −
