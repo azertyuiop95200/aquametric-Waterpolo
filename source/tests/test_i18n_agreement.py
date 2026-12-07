@@ -19,9 +19,17 @@ HARNESS = r"""
 const fs = require('fs'); const vm = require('vm');
 const [lang, scriptsJson, elemsJson, lang2] = process.argv.slice(1);
 const elems = JSON.parse(elemsJson).map(e => ({
-  dataset: e.ph ? {i18nPlaceholder: e.ph} : {i18n: e.key}, textContent: e.text, placeholder: e.placeholder, _attrs: e.attrs || {},
+  dataset: e.ph ? {i18nPlaceholder: e.ph} : {i18n: e.key}, textContent: e.text, placeholder: e.placeholder, _attrs: e.attrs || {}, _html: e.html !== undefined,
+  ...(e.html !== undefined ? {innerHTML: e.html} : {}),
   hasAttribute(n){ return n in this._attrs; }, classList: {toggle(){}},
-}));
+})).map((el, i, all) => {
+  // Élément avec balisage : textContent et innerHTML liés comme dans un vrai DOM.
+  if (!el._html) return el;
+  let html = el.innerHTML; delete el.innerHTML; delete el.textContent;
+  Object.defineProperty(el, 'innerHTML', {get(){ return html; }, set(v){ html = String(v); }});
+  Object.defineProperty(el, 'textContent', {get(){ return html.replace(/<[^>]*>/g, ''); }, set(v){ html = String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }});
+  return el;
+});
 const queued = [];
 const handlers = {};
 const store = {'aquametric.language': lang};
@@ -47,7 +55,7 @@ for (const f of JSON.parse(scriptsJson)) vm.runInContext(fs.readFileSync(f, 'utf
 const flush = () => { while (queued.length) queued.shift()(); };
 flush();
 if (lang2) { ctx.AquaMetricI18n.apply(lang2); flush(); }
-process.stdout.write(JSON.stringify(elems.map(e => e.dataset.i18nPlaceholder !== undefined ? e.placeholder : e.textContent)));
+process.stdout.write(JSON.stringify(elems.map(e => e.dataset.i18nPlaceholder !== undefined ? e.placeholder : (e._html ? e.innerHTML : e.textContent))));
 """
 
 
@@ -217,3 +225,12 @@ def test_user_facing_errors_of_import_and_capture_in_french_p2_177():
             if re.search(r"\b(the|is|are|not|required|missing|invalid|only|cannot|does|must|exceeds|failed)\b", text):
                 english.append(f"{name}: {text}")
     assert not english, english
+
+
+def test_switching_back_to_french_restores_server_markup():
+    """Retour en français : le balisage interne rendu par le serveur (lien, gras) est restauré, pas seulement le texte."""
+    elems = [{"key": "history.no_runs", "text": "Aucun passage enregistré, voir l'aide.",
+              "html": "Aucun passage enregistré, voir <a href=\"/aide\">l'aide</a>."}]
+    assert _run("en", elems, then="fr") == [elems[0]["html"]]
+    # Sans balisage : comportement inchangé (texte restauré).
+    assert _run("en", [{"key": "history.no_runs", "text": "Texte serveur"}], then="fr") == ["Texte serveur"]

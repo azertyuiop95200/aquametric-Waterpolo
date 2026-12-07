@@ -90,7 +90,7 @@ const D={
 const FALLBACK='en';
 function normalize(v){v=(v||'').toLowerCase();return D[v]?v:FALLBACK;}
 function i18nSetPh(el,lang,value){if(lang==='fr'){if(el.dataset.i18nSrvPh!==undefined){el.placeholder=el.dataset.i18nSrvPh;delete el.dataset.i18nSrvPh;}return;}if(value===undefined)return;if(el.dataset.i18nSrvPh===undefined)el.dataset.i18nSrvPh=el.placeholder;el.placeholder=value;}
-function i18nSet(el,lang,value){if(lang==='fr'){if(el.dataset.i18nSrv!==undefined){el.textContent=el.dataset.i18nSrv;delete el.dataset.i18nSrv;}return;}if(value===undefined)return;if(el.dataset.i18nSrv===undefined)el.dataset.i18nSrv=el.textContent;if(el.textContent!==value)el.textContent=value;}
+function i18nSet(el,lang,value){if(lang==='fr'){if(el.dataset.i18nSrv!==undefined){if(el.dataset.i18nSrvHtml!==undefined){el.innerHTML=el.dataset.i18nSrvHtml;delete el.dataset.i18nSrvHtml;}else el.textContent=el.dataset.i18nSrv;delete el.dataset.i18nSrv;}return;}if(value===undefined)return;if(el.dataset.i18nSrv===undefined){el.dataset.i18nSrv=el.textContent;if(typeof el.innerHTML==='string'&&el.innerHTML!==el.textContent)el.dataset.i18nSrvHtml=el.innerHTML;}if(el.textContent!==value)el.textContent=value;}
 // Sans repli sur la clé : une clé absente des dictionnaires garde le texte rendu par le serveur.
 function lookup(key,lang){const l=normalize(lang||current());return D[l]?.[key]??D[FALLBACK]?.[key];}
 function t(key,lang){const l=normalize(lang||current());return D[l]?.[key]??D[FALLBACK]?.[key]??key;}

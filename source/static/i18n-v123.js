@@ -21,7 +21,7 @@ const T={
   'dim.attack':'Атака','dim.defence':'Защита','dim.decision':'Решения','dim.tactics':'Тактика','dim.transition':'Переходы','dim.discipline':'Дисциплина','dim.technique':'Техника','dim.impact':'Влияние'
  }
 };
-function i18nSet(el,lang,value){if(lang==='fr'){if(el.dataset.i18nSrv!==undefined){el.textContent=el.dataset.i18nSrv;delete el.dataset.i18nSrv;}return;}if(value===undefined)return;if(el.dataset.i18nSrv===undefined)el.dataset.i18nSrv=el.textContent;if(el.textContent!==value)el.textContent=value;}
+function i18nSet(el,lang,value){if(lang==='fr'){if(el.dataset.i18nSrv!==undefined){if(el.dataset.i18nSrvHtml!==undefined){el.innerHTML=el.dataset.i18nSrvHtml;delete el.dataset.i18nSrvHtml;}else el.textContent=el.dataset.i18nSrv;delete el.dataset.i18nSrv;}return;}if(value===undefined)return;if(el.dataset.i18nSrv===undefined){el.dataset.i18nSrv=el.textContent;if(typeof el.innerHTML==='string'&&el.innerHTML!==el.textContent)el.dataset.i18nSrvHtml=el.innerHTML;}if(el.textContent!==value)el.textContent=value;}
 function current(){return (window.AquaMetricI18n?.current?.()||localStorage.getItem('aquametric.language')||document.documentElement.lang||'en').toLowerCase();}
 function apply(){const l=current();const dict=T[l]||T.en;document.querySelectorAll('[data-i18n]').forEach(el=>i18nSet(el,l,dict[el.dataset.i18n]));}
 window.addEventListener('aquametric:language',apply);
