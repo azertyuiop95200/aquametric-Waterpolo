@@ -3311,3 +3311,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p,
   surtitres anglais, P3-1.
+
+### 2026-12-07 ~05:40–06:00 UTC (passage 90)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine). Dernier commit externe (ae6a9ec, `v12.css` seul) sans impact. Angle : lacune du passage 89
+  (surtitres anglais), inventaire complet des surtitres `eyebrow` / `aq-eyebrow` des gabarits.
+- Faits : P3-30 (surtitres et pages encore en anglais : entraîneurs, invité, matchs de référence, espace match,
+  bibliothèques, équipes nationales, couverture joueuses).
+- Tests : 595 tests purs locaux OK (analytics, `test_event_labels`, `test_i18n_agreement` + 1 nouveau) ; 10 gabarits
+  touchés compilés par Jinja ; CI v12-ci verte sur 9684c51 (`agent/p3-30`) avant avance rapide de main.
+- Lacunes : `national_teams.html` (non rendu, anglais) candidat à suppression P3-1 ; titres h1/h2 désormais tous en
+  français dans les gabarits rendus ; P3-1 ouvert.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1
+  (gabarits morts : `national_teams.html`, chaîne capture v4…v15).
