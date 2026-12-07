@@ -23,6 +23,7 @@ from auth import hash_password, verify_password
 from services.ratings import calculate_player_rating
 from services.video import youtube_embed, is_http_url, normalize_video_url
 from services.event_labels import event_label, phase_label
+from services.rating_labels import install_rating_labels
 from services.video_moment import moment_url
 from services.safe_redirect import login_url_for, safe_next
 from services.analysis_stub import baseline_analysis_message
@@ -100,6 +101,7 @@ app.add_middleware(
 )
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
+install_rating_labels(templates.env)
 
 Base.metadata.create_all(engine)
 install_extensions(app)

@@ -40,6 +40,8 @@ from url_analysis_routes import (
 
 BASE_DIR = Path(__file__).resolve().parent
 TEMPLATES = Jinja2Templates(directory=BASE_DIR / "templates")
+from services.rating_labels import install_rating_labels  # noqa: E402
+install_rating_labels(TEMPLATES.env)
 router = APIRouter()
 
 

@@ -225,7 +225,7 @@ def test_player_profile_and_match_history_pages():
     r = client.get("/players")
     assert r.status_code == 200 and "Profile Player" in r.text
     r = client.get(f"/players/{player_id}")
-    assert r.status_code == 200 and "PLAYER PROFILE" in r.text
+    assert r.status_code == 200 and "PROFIL DE LA JOUEUSE" in r.text and "Pas encore évaluée" in r.text
     r = client.get("/matches")
     assert r.status_code == 200 and "HISTORIQUE DES ANALYSES" in r.text
 

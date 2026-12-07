@@ -1,5 +1,11 @@
 from collections import Counter
 from services.event_evidence import verified_events
+from services.rating_labels import dimension_label
+
+
+def _n(count, singular, plural):
+    """Nombre accordé : 1 action, 2 actions (0 au singulier en français)."""
+    return f"{count} {plural if count >= 2 else singular}"
 
 # AquaMetric rating-v3 remains evidence-bound, but reduces volatility from tiny samples.
 # Scores are shrunk toward neutral (50) when action coverage/confidence is limited.
@@ -141,7 +147,7 @@ def build_detailed_evaluation(events, role: str = "") -> dict:
     strengths = []
     for d in ranked:
         if scores[d] >= 53 and raw[d] > 0:
-            strengths.append(f"{d.replace('_', ' ').title()} supported by tagged actions ({scores[d]}/100).")
+            strengths.append(f"{dimension_label(d)} : dimension appuyée par les actions taguées ({scores[d]}/100).")
         if len(strengths) == 3:
             break
 
@@ -149,18 +155,20 @@ def build_detailed_evaluation(events, role: str = "") -> dict:
     improvements = []
     for d in sorted(DIMENSIONS, key=lambda x: scores[x]):
         if scores[d] <= 47 and raw[d] < 0:
-            improvements.append(f"Review {d.replace('_', ' ')} decisions around negative tagged events ({scores[d]}/100).")
+            improvements.append(f"{dimension_label(d)} : revoir les décisions autour des actions négatives taguées ({scores[d]}/100).")
         if len(improvements) == 3:
             break
     if negatives and not improvements:
-        improvements.append(f"Review {negatives} negative tagged action(s); the sample is not broad enough for a stronger prescription.")
+        improvements.append(f"Revoir {_n(negatives, 'action négative taguée', 'actions négatives taguées')} ; l'échantillon est trop restreint pour une recommandation plus précise.")
 
     if not n:
-        summary = "No verified player actions in this match yet; AquaMetric does not invent a performance score."
+        summary = "Aucune action vérifiée attribuée à la joueuse pour l'instant ; AquaMetric n'invente pas de note de performance."
     else:
-        summary = f"Evidence-based evaluation from {n} verified/tagged actions across {distinct} action types and {covered_dimensions}/8 covered dimensions."
+        actions = _n(n, "action vérifiée ou taguée", "actions vérifiées ou taguées")
+        types = _n(distinct, "type d'action", "types d'action")
+        summary = f"Évaluation fondée sur {actions}, {types} et {covered_dimensions}/8 dimensions couvertes."
         if confidence_score < .62:
-            summary += " The displayed score is deliberately pulled toward neutral because the evidence sample is incomplete."
+            summary += " La note affichée est volontairement ramenée vers la neutralité, car l'échantillon de preuves est incomplet."
 
     return {
         "rated": bool(n),
@@ -168,7 +176,7 @@ def build_detailed_evaluation(events, role: str = "") -> dict:
         "dimensions": scores,
         "raw_dimensions": unshrunk,
         "physical": None,
-        "physical_note": "Not rated: calibrated player tracking is required for swim speed, distance, repeated effort and fatigue.",
+        "physical_note": "Non évaluée : un suivi calibré des joueuses est nécessaire pour la vitesse de nage, la distance, les efforts répétés et la fatigue.",
         "confidence_score": confidence_score,
         "confidence_label": confidence_label,
         "rating_band": _rating_band(overall, confidence_score),

@@ -1103,6 +1103,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   JSON / API, étaient rejetées (« chrono illisible », « video_s illisible » : le « S » final était pris pour l'unité).
   `app_bridge._iso_seconds` : chrono restant, temps écoulé et instant vidéo les lisent ; un chrono ≥ 1 h reste refusé.
   Vaut aussi pour CSV / XML. `test_iso_8601_durations_are_read_p2_144`.
+- [x] **P2-154** (passage 85) Pages joueuses (`/players`, `/players/{id}`) et évaluation des joueuses en anglais (« PLAYER
+  PROFILE », dimensions « Attack / Defence », confiance « LOW SAMPLE », points forts « … supported by tagged actions »,
+  « action(s) ») : `services/ratings.py` rédige résumé / points forts / axes / note physique en français accordé (clés
+  internes `confidence_label` / `rating_band` / dimensions inchangées pour exports et tests) ; `services/rating_labels.py`
+  (dimensions, confiance, bilan, poste — « AI to infer » = « Poste à confirmer », poste inconnu laissé tel quel) installé
+  comme globales Jinja (`main.templates`, `extensions.TEMPLATES`) ; `players.html`, `player_detail.html`, bloc évaluation de
+  `match_intelligence.html` et confiance de `match_detail.html` traduits. `tests/test_rating_labels.py`, `test_extended.py`
+  (en-tête français, même exigence).
 - [x] **P2-153** (passage 84) Page du match : listes « Événement » / « Phase », chronologie et séquences tactiques
   affichaient les valeurs internes (« Shot On Target », « Power Play »). `services/event_labels.py` (réutilise
   `video_action_schema.EVENT_LABELS` + exclusion / coup de sifflet, phases 6c6 / 6c5 / 5c6…) ; valeurs envoyées inchangées ;
