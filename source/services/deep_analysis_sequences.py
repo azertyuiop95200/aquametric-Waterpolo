@@ -18,6 +18,7 @@ from models import (
     VisionSample,
 )
 from services.media import MediaGenerationError, create_clip, create_screenshot
+from services.rating_labels import dec
 from services.tactical_engine import analyze_match_tactics
 from services.video_moment import match_youtube_parts, remote_links, segment_embed
 
@@ -308,8 +309,8 @@ def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
                 second=float(sample.second or 0),
                 title="Pic d'activité visuelle",
                 summary=(
-                    f"Signal visuel : action={float(sample.action_score or 0):.2f}, "
-                    f"activité={float(sample.active_score or 0):.2f}, mouvement={float(sample.motion_score or 0):.2f}. "
+                    f"Signal visuel : action {dec(sample.action_score or 0, 2)}, "
+                    f"activité {dec(sample.active_score or 0, 2)}, mouvement {dec(sample.motion_score or 0, 2)}. "
                     "À contrôler : ce signal n'est pas un événement sportif confirmé."
                 ),
                 confidence=min(0.78, max(0.35, score)),
@@ -327,7 +328,7 @@ def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
                 kind="active_window",
                 second=focus,
                 title="Fenêtre de jeu actif",
-                summary=f"Fenêtre visuelle active estimée sur {duration:.1f}s. À vérifier dans la vidéo.",
+                summary=f"Fenêtre visuelle active estimée sur {dec(duration)} s. À vérifier dans la vidéo.",
                 confidence=_confidence_value(window.get("confidence", 0.45), 0.45),
                 start_second=start,
                 end_second=end,

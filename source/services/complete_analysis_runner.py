@@ -8,6 +8,7 @@ from sqlalchemy import select
 from models import AutonomousEventCandidate, VisionSample
 from services.analysis_product import build_exact_evidence_pack
 from services.autonomous_engine import confidence_label
+from services.rating_labels import dec
 from services.rapid_match_analysis import RapidAnalysisError, run_rapid_analysis
 
 
@@ -58,8 +59,10 @@ def _refine_score_change_focus(db, vision, autonomy) -> int:
         })
         candidate.evidence_json = json.dumps(evidence, ensure_ascii=False)
         candidate.summary = (
-            candidate.summary.split(" Dense vision refinement:")[0]
-            + f" Dense vision refinement: focus={float(best.second or 0):.1f}s from {len(inside)} sampled frames inside the OCR bracket."
+            (candidate.summary or "").split(" Dense vision refinement:")[0].split(" Instant affiné par la vision :")[0]
+            + f" Instant affiné par la vision : {dec(best.second or 0)} s"
+            + f" ({len(inside)} {'image échantillonnée' if len(inside) < 2 else 'images échantillonnées'}"
+            + " entre les deux lectures du score), à vérifier."
         )
         refined += 1
     if refined:
