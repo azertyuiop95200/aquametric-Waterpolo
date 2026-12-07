@@ -3824,3 +3824,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Lacunes : aucune nouvelle dans le parcours d'import ; les fuzzers n'ont trouvé aucune violation d'invariant statistique.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-07 ~21:40–22:15 UTC (passage 106)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine). Aucun commit externe depuis le passage 105. Angle : événements au même instant de jeu (le chrono du
+  water-polo s'arrête à chaque coup de sifflet : but, changement, penalty partagent souvent la même seconde) — l'ordre
+  des lignes du fichier décidait du temps de jeu, du +/-, des contrôles de cohérence et des passes décisives déduites.
+- Faits : P1-213 (entrées / sorties traitées après l'action au même instant, sorties avant entrées ; ordre du fichier
+  gardé au même instant qu'un tir de penalty), P1-214 (passe décisive rangée après le but à la même seconde).
+- Tests : nouveaux `test_analytics_lineup_same_instant_p1_213.py` (8, 5 échouent sans le correctif),
+  `test_analytics_assist_same_second_p1_214.py` (4, 2 échouent sans le correctif) ; 623 tests purs analytics OK ; CI
+  v12-ci verte sur `agent/p1-213` et `agent/p1-214` avant chaque avance rapide de main.
+- Lacunes : exclusion et but à la même seconde (`after_exclusions`, `fautes_graves`) comptés « suivis d'un but » quel
+  que soit l'ordre réel — ambigu (tir direct sur coup franc possible), laissé tel quel volontairement.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
