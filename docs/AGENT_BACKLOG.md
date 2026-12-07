@@ -2130,6 +2130,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Passage 24 : `analysis_input_routes_v2` réduit à `_category`/`_free_team` (seul import restant, par v3) — les routes
   masquées `create_flexible_url_analysis`/`create_flexible_uploaded_match`, `_save_upload`, `_scope_query` retirées
   (aucun import ni enregistrement, vérifié par grep + CI).
+- [x] **P3-36** (passage 101) Bibliothèque de matchs (`analysis_library_detail.html`, `analysis_library_ultimate_detail.html`, colonne « % tir ») et page vision (signaux de scène) : « 33.3% » à point et sans espace → « 33,3 % » comme le rapport (P3-34). Format inline `'%.1f'|format(...)|replace('.', ',')` (gabarits rendus par plusieurs environnements Jinja, sans filtre commun). `tests/test_library_percent_french_p3_36.py` (2 tests, échouent sans le correctif).
 - [x] **P3-35** (passage 101) Pages secondaires : pourcentages entiers arrondis au pair par `round()` (profil joueuse : « 62 % » pour 5/8 tirs du même côté ; scouting : efficacité 1/8 = « 12 % », couverture ; analyse publique : couverture). Nouveau module pur `analytics/rounding.half_up` (moitié vers le haut, comme P2-192) utilisé par `report.r0`, `services/advanced_metrics` (préférences de tir), `services/scouting_player_resources` (côté, efficacité, couverture), `services/premium_public_analysis` (couverture). Les pourcentages à 1 décimale et les indices de confiance flottants (templates `|round|int`) restent inchangés : sans effet sur des cas réels. `tests/test_percent_rounding_pages_p3_35.py` (3 tests, 2 échouent sans le correctif).
 - [x] **P3-34** (passage 100) Rapport statistique en français mais nombres décimaux à point (« distance moyenne 6.3 m »,
   « +0.3 but », « 7.7 attendus », minutes « 32.0 », bloc / vitesses / 3D du tir). `analytics/report.dec` écrit la virgule ;
@@ -3682,3 +3683,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   — P3, faible enjeu (indices de confiance / couverture, pas les stats du match).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-07 ~16:41–17:15 UTC (passage 101)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine). Aucun commit externe depuis le passage 100. Sondages : import (BOM, « Quarter/Time »,
+  chronos « 7'30 »/« 7.30 », issues ambiguës) → refus et messages clairs conformes ; fusion multi-fichiers d'un même but
+  codé à 1 s d'écart dans deux fichiers → gardé deux fois mais signalé par le contrôle P1-57 du rapport (« deux buts à
+  1 s… doublon probable ») — comportement voulu ; liens YouTube (m., music., shorts, live, /v/, nocookie, `feature=share&v=`)
+  reconnus ; rapport généré sur un petit match (exclusion propre + but en supériorité) : chiffres croisés cohérents.
+- Faits : P3-35 (pages secondaires : pourcentages entiers moitié vers le haut via `analytics/rounding.half_up`), P3-36
+  (bibliothèque / vision : « 33,3 % » à la française).
+- Tests : `tests/test_percent_rounding_pages_p3_35.py` (3 tests, 2 échouent sans le correctif ; vérifiés localement avec
+  bouchons sqlalchemy/models), `tests/test_library_percent_french_p3_36.py` (2 tests, échouent sans le correctif) ; 600 tests
+  purs analytics OK ; CI v12-ci verte sur `agent/p3-35` et `agent/p3-36` avant chaque avance rapide de main.
+- Lacunes : nombreux gabarits secondaires affichent encore « 33.3% » / « —% » (`analysis_library.html`,
+  `_analysis_scoring_patterns.html`, `analysis_result.html` — ce dernier masqué par `analysis_result_clean_v2`) ; piste :
+  global Jinja `pct()` dans `services/rating_labels.install_rating_labels` (P3). Le dépôt a été renommé
+  `azertyuiop95200/aquametric-Waterpolo` (redirection GitHub active, push OK).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, global
+  `pct()` pour les gabarits secondaires, P3-1.
