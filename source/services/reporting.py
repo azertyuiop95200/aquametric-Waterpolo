@@ -1,4 +1,5 @@
 from __future__ import annotations
+from services.event_perspective import event_perspective
 from collections import Counter
 from services.accords import nb
 from services.rating_labels import confidence_label_fr
@@ -6,7 +7,7 @@ from services.tactical_engine import analyze_match_tactics
 
 
 def _perspective(event):
-    return getattr(getattr(event, 'context_meta', None), 'perspective', 'for')
+    return event_perspective(event)
 
 
 def build_match_report(match, auto_analysis=None, auto_candidates=None):

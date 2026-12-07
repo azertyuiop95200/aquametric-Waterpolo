@@ -3,6 +3,7 @@
 Totals describe the confirmed sample, never unobserved actions in the match.
 Unknown event types and structured measurements remain visible in the ledger.
 """
+from services.event_perspective import event_perspective
 from collections import Counter, defaultdict
 from services.event_evidence import verified_events
 from services.ultimate_analytics import ultimate_event_report, note_tags, NUMERIC_TAGS
@@ -49,7 +50,7 @@ LABELS = {
 def observed_report(events, perspective=None):
     selected = verified_events(events)
     if perspective is not None:
-        selected = [e for e in selected if getattr(getattr(e, "context_meta", None), "perspective", "for") == perspective]
+        selected = [e for e in selected if event_perspective(e) == perspective]
     report = ultimate_event_report(selected, "all")
     if not selected:
         report["basic"] = {key: (0 if key == "events" else None) for key in report["basic"]}
@@ -88,7 +89,7 @@ def match_statistics(match):
     selected = verified_events(all_events)
     groups = defaultdict(list)
     for event in selected:
-        side = getattr(getattr(event, "context_meta", None), "perspective", "for")
+        side = event_perspective(event)
         groups[(side, event.player_id)].append(event)
     players = []
     for (side, pid), rows in sorted(groups.items(), key=lambda item: (item[0][0], item[0][1] or -1)):

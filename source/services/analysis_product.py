@@ -1,4 +1,5 @@
 from __future__ import annotations
+from services.event_perspective import event_perspective
 
 import csv
 import html
@@ -432,7 +433,7 @@ def analysis_snapshot(db, match):
                 "player_id": e.player_id, "match_id": e.match_id,
                 "player": e.player.name if e.player else "", "confidence": e.confidence,
                 "source": e.source, "note": e.note,
-                "perspective": getattr(getattr(e, "context_meta", None), "perspective", "for"),
+                "perspective": event_perspective(e),
                 "phase": getattr(getattr(e, "context_meta", None), "phase_tag", "auto"),
             }
             for e in sorted(list(match.events or []), key=lambda row: float(row.second or 0))

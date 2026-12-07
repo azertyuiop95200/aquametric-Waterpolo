@@ -1,4 +1,5 @@
 from __future__ import annotations
+from services.event_perspective import event_perspective
 
 from collections import Counter
 from dataclasses import dataclass, asdict
@@ -23,7 +24,7 @@ PASS_EVENTS = {"pass_complete", "assist"}
 def _meta(event):
     meta = getattr(event, "context_meta", None)
     return {
-        "perspective": getattr(meta, "perspective", "for") if meta else "for",
+        "perspective": event_perspective(event),
         "phase_tag": getattr(meta, "phase_tag", "auto") if meta else "auto",
     }
 

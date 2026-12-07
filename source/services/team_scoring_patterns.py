@@ -1,4 +1,5 @@
 from __future__ import annotations
+from services.event_perspective import event_perspective
 
 import csv
 import io
@@ -41,7 +42,7 @@ def _pct(n, d):
 def _meta(event):
     context = getattr(event, "context_meta", None)
     return {
-        "perspective": (str(getattr(context, "perspective", "") or "for").strip().lower() or "for") if context else "for",
+        "perspective": event_perspective(event),
         "phase": getattr(context, "phase_tag", "auto") if context else "auto",
         "quality": getattr(context, "quality_tag", "") if context else "",
     }

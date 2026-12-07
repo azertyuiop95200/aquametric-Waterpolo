@@ -6,6 +6,7 @@ Event rows feed counters and derived rates. Metrics that require richer tracking
 visible in the UI as unavailable until evidence exists.
 """
 from __future__ import annotations
+from services.event_perspective import event_perspective
 
 from collections import Counter, defaultdict
 from typing import Any
@@ -101,7 +102,7 @@ EVENT_TO_METRIC = {
 
 def _event_context(event) -> tuple[str, str]:
     ctx = getattr(event, "context_meta", None)
-    perspective = (getattr(ctx, "perspective", "") or "for").strip().lower()
+    perspective = event_perspective(event)
     phase = (getattr(ctx, "phase_tag", "") or "auto").strip().lower()
     return perspective, phase
 

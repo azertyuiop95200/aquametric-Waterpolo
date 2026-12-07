@@ -1,4 +1,5 @@
 from __future__ import annotations
+from services.event_perspective import event_perspective
 
 from collections import Counter, defaultdict
 import re
@@ -80,7 +81,7 @@ POSITION_STANDARDS = {
 def _meta(event):
     meta = getattr(event, "context_meta", None)
     return {
-        "perspective": (str(getattr(meta, "perspective", "") or "for").strip().lower() or "for") if meta else "for",
+        "perspective": event_perspective(event),
         "phase_tag": getattr(meta, "phase_tag", "auto") if meta else "auto",
         "quality_tag": getattr(meta, "quality_tag", "") if meta else "",
     }

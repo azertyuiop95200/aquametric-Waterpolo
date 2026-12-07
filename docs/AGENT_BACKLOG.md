@@ -189,6 +189,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-208** (passage 97) Données d'avant P1-207 : action d'une joueuse de l'effectif stockée « neutral » toujours
+  créditée sur la fiche joueuse mais écartée des stats d'équipe, de sa ligne dans l'espace d'analyse, de la tactique,
+  des notes et des exports. Correctif à la LECTURE (aucune migration) : `services/event_perspective.event_perspective`
+  (joueuse renseignée + camp autre que for/against → « for » ; « against » jamais réécrit ; sans joueuse, neutre reste
+  neutre), utilisé par `match_statistics`, `performance_intelligence`, `tactical_engine`, `team_scoring_patterns`,
+  `reporting`, `measurement_report`, `analysis_product`. Test `tests/test_event_perspective_legacy_neutral.py`.
 - [x] **P1-207** (passage 96) Joueuse de NOTRE effectif saisie au camp « Neutre / incertain » (`main.add_event`,
   `url_analysis_routes` événement rapide) : créditée sur sa fiche joueuse (toutes ses actions) mais écartée des stats
   d'équipe et de sa ligne dans l'espace d'analyse (`== "for"`, P1-198) → chiffres contradictoires. Choix : une joueuse
