@@ -3367,3 +3367,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Lacunes : aucune nouvelle ; P3-1 reste = aplatir la chaîne capture v4…v16 (gros chantier, faible gain).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-07 ~07:41–08:10 UTC (passage 92)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine). Revue des PR ouvertes : #112 (bonnets, déjà intégrée à main sauf une découpe partielle des
+  masques), #118/#120/#122/#123 visent la branche `auto-calib-local` (logiciel local), #121 (rapport local) vise main :
+  travail humain, non fusionné par l'agent. Angle : géométrie de la caméra MOBILE (P0-14) — points derrière la caméra.
+- Faits : P1-189 (masques eau / volume / buts exacts quand une partie du bassin est derrière la caméra : jusqu'à 70 %
+  de l'image faux avant), P1-190 (IoU du contrôle de calibration, même cause), P1-191 (caméra virtuelle du ballon :
+  plus de faux ballon en miroir ; pixels au-dessus de l'horizon écartés de la détection), P1-192 (initialisation du vol
+  du ballon : départ retrouvé à < 0,3 m au lieu de 50-80 m pour une caméra basse).
+- Tests : nouveau `tests/test_tracking3d_masks_behind_camera.py` (38 tests, vérité terrain pixel par pixel ; 12 + 4 + 3
+  échouent sans les correctifs) ; tests tracking3d / suivi purs OK localement (les 7 erreurs de `test_tracking3d_v1`
+  = fastapi absent en local). CI v12-ci verte sur d2c4e8b, b9b5173, 87a7ae9 avant chaque avance rapide de main ;
+  28624d3 vérifiée de même avant poussée.
+- Lacunes : chemin YOLO de `detect` sans contrôle « devant la caméra » ; mesures sur vraie vidéo toujours requises.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
