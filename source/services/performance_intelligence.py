@@ -10,6 +10,8 @@ from services.tactical_engine import build_phase_sequences
 SHOT_EVENTS = {"goal", "shot_on_target", "shot_off_target", "shot_blocked"}
 NEGATIVE_BALL = {"turnover", "bad_pass"}
 PASS_EVENTS = {"pass_complete", "bad_pass"}
+# P1-205 : une passe clé (passe qui amène le tir) est une passe RÉUSSIE — même définition que ultimate_analytics.
+PASS_SUCCESS = ("pass_complete", "assist", "key_pass")
 
 LOSS_REASON_LABELS = {
     "bad_pass": "Passe ratée",
@@ -228,7 +230,7 @@ def _statboard(events) -> dict:
     c = Counter(e.event_type for e in events)
     shots = sum(c[x] for x in SHOT_EVENTS)
     on_frame = c["goal"] + c["shot_on_target"]
-    passes_ok = c["pass_complete"] + c["assist"]
+    passes_ok = sum(c[x] for x in PASS_SUCCESS)
     passes_failed = c["bad_pass"]
     pass_attempts = passes_ok + passes_failed
     losses = c["turnover"] + c["bad_pass"]
@@ -276,7 +278,7 @@ def team_performance_report(match) -> dict:
     own_goals = own["goal"]
     opp_goals = opp["goal"]
     losses = sum(own[x] for x in NEGATIVE_BALL)
-    passes = own["pass_complete"] + own["assist"]
+    passes = sum(own[x] for x in PASS_SUCCESS)
     creation = own["assist"] + own["key_pass"] + own["action_created"] + own["exclusion_earned"]
     ball_wins = own["interception"] + own["recovery"]
     # P1-200 : « shot_blocked » = NOTRE tir contré (moteur : tir/contre, même équipe), pas un contre de notre défense.
@@ -401,7 +403,7 @@ def player_match_breakdown(events, evaluation: dict, role: str = "") -> dict:
 
     shots = sum(c[x] for x in SHOT_EVENTS)
     target = c["goal"] + c["shot_on_target"]
-    passes_ok = c["pass_complete"] + c["assist"]
+    passes_ok = sum(c[x] for x in PASS_SUCCESS)
     passes_failed = c["bad_pass"]
     pass_attempts = passes_ok + passes_failed
     losses = c["turnover"] + c["bad_pass"]

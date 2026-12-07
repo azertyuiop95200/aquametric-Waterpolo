@@ -614,6 +614,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Aussi : `Camera.backproject_to_height` renvoie un point derrière la caméra pour un pixel au-dessus de l'horizon du plan
   visé ; `Detector._blobs` écarte maintenant ce cas (`detect._in_front`) au lieu de compter sur le seul contrôle des bornes
   du bassin. Reste : le chemin YOLO (non couvert) ne fait pas ce contrôle.
+- [x] **P1-205** (passage 95) Définition de la passe réussie divergente entre sections : « Passes réussies / % » de la
+  fiche joueuse (`services/player_deep_metrics`) et du tableau équipe (`services/performance_intelligence._statboard`,
+  `team_performance_report`) ignoraient la passe clé (`key_pass`), alors que `ultimate_analytics` la compte → pour un même
+  match, 2 passes clés + 1 passe ratée = 0 % réussite dans une section, 67 % dans l'autre. Passe clé = passe réussie
+  partout. Test `tests/test_pass_definition_consistency.py` (échoue sans le correctif).
 - [x] **P1-204** (passage 94) Espace d'analyse (`services/match_statistics`) : « % supériorité » et « % stops 5v6 »
   reposaient sur `power_play_goal` / `penalty_kill_stop` (absents des formulaires) → toujours 0 % dès qu'un démarrage
   était codé. Désormais déduits des démarrages codés (fenêtre de 35 s avant le démarrage suivant, comme la lecture

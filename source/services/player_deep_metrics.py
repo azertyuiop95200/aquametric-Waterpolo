@@ -149,7 +149,8 @@ def player_deep_metrics(player, events):
             phases[phase] += 1
     shots = sum(c[x] for x in SHOT_EVENTS)
     shots_on_target = c["goal"] + c["shot_on_target"]
-    passes_completed = c["pass_complete"] + c["assist"]
+    # P1-205 : passe clé = passe réussie (même définition que ultimate_analytics / performance_intelligence).
+    passes_completed = c["pass_complete"] + c["assist"] + c["key_pass"]
     passes_failed = c["bad_pass"]
     pass_attempts = passes_completed + passes_failed
     losses = c["turnover"] + c["bad_pass"]
