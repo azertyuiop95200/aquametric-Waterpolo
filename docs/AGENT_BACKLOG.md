@@ -3233,3 +3233,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p,
   accords perdus côté navigateur (`data-i18n` des compteurs), P3-1.
+
+### 2026-12-07 ~02:40–03:20 UTC (passage 87)
+- Audit : P0/P1 restants toujours bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111 toujours ouverte, fusion
+  humaine). Angle : lacune du passage 86 (accords perdus côté navigateur), puis comportement réel des scripts de
+  traduction (exécutés dans Node) et messages renvoyés à l'utilisateur.
+- Faits : P1-188 (clé brute affichée quand absente des dictionnaires), P2-172 (accords du serveur conservés),
+  P2-173 (en français le texte serveur fait foi ; menu `base.html` et tablette tactique rendus en français côté
+  serveur), P2-174 (placeholders), P2-175 (contenu de la tablette tactique), P2-176 (simulateur : avertissement et
+  statuts), P2-177 (~45 messages d'erreur des routes en français + garde).
+- Tests : 593 tests purs (analytics + `test_event_labels` + nouveau `test_i18n_agreement.py`, 12 tests dont exécution
+  réelle des scripts i18n dans Node) OK localement. CI v12-ci : verte sur d7e7c06, 7fa3036, 207a12c (avances rapides de
+  main) puis db0a11e ; échecs intermédiaires fce7f7d (`test_v10` cherchait « video facts required ») et 1b1e303
+  (assertion simulateur trop large : valeurs brutes présentes dans le JSON embarqué de la page) → corrigés.
+  Assertions adaptées au français : `test_v4`, `test_v10`, `test_extended` (mêmes exigences).
+  Remarque : le dépôt a été renommé `aquametric-Waterpolo` (casse) : utiliser ce nom dans `gh api`.
+- Lacunes : contenu de `services/simulation.py` (facteurs, explications) encore en partie en anglais ; restauration
+  d'un texte serveur au retour en français = `textContent` (perd un éventuel balisage interne, seulement après changement
+  de langue) ; P3-1 ouvert.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p,
+  simulateur en français, P3-1.
