@@ -1117,6 +1117,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   enregistrées » pour « passages ») par `i18n.js`, `i18n-v122.js`, `i18n-v122-locales.js`, `i18n-v123.js`. Marqués
   `data-i18n-agree` (historique, intelligence du match, répertoire et profil joueuse) ; en français les 4 scripts les
   laissent intacts, les autres langues restent traduites. Test de garde : tout compteur accordé + `data-i18n` est marqué.
+- [x] **P2-173** (passage 87) En français, le dictionnaire du navigateur réécrasait le texte français rendu par le serveur
+  (123 écarts : « Aucune passe automatique » pour « Aucun passage », « Non établi » pour une préférence, « Ouvrir
+  l'intelligence du match »…), défaisant les traductions des passages 84–86 ; à l'inverse `base.html` (menu, bandeaux)
+  et `tactical_chess.html` rendaient de l'ANGLAIS côté serveur (menu « Analyze / Dashboard / Log out » sans JavaScript ou
+  avant chargement). Règle commune `i18nSet` dans `i18n.js`, `i18n-v122.js`, `i18n-v122-locales.js`,
+  `i18n-v122-chess.js`, `i18n-v123.js` : en français le texte serveur fait foi (restauré seulement s'il avait été
+  remplacé par une autre langue) ; autres langues traduites comme avant. 45 textes serveur passés au français (menu,
+  tablette tactique, titre de la page connaissances ; assertion `test_v4` passée au français). Tests : retour en
+  français restauré, garde « aucun gabarit ne rend le texte anglais d'une clé » (dictionnaires lus dans Node).
 - [x] **P2-170** (passage 86) Calendrier (`/calendar`) en anglais côté serveur, statut des matchs brut : traduit, statut
   via la macro commune `_match_status.html` (comme la liste des matchs), lien « Analyser un match ». Test de source.
 - [x] **P2-169** (passage 86) Page d'accueil publique (`index.html`, route `/` hors mode local) en anglais, sans lien

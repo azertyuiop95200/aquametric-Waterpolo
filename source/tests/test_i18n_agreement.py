@@ -13,40 +13,50 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = ROOT / "templates"
-SCRIPTS = ["i18n.js", "i18n-v122.js", "i18n-v122-locales.js", "i18n-v123.js"]
+SCRIPTS = ["i18n.js", "i18n-v122.js", "i18n-v122-locales.js", "i18n-v122-chess.js", "i18n-v123.js"]
 
 HARNESS = r"""
 const fs = require('fs'); const vm = require('vm');
-const [lang, scriptsJson, elemsJson] = process.argv.slice(1);
+const [lang, scriptsJson, elemsJson, lang2] = process.argv.slice(1);
 const elems = JSON.parse(elemsJson).map(e => ({
   dataset: {i18n: e.key}, textContent: e.text, _attrs: e.attrs || {},
   hasAttribute(n){ return n in this._attrs; }, classList: {toggle(){}},
 }));
 const queued = [];
+const handlers = {};
 const store = {'aquametric.language': lang};
 const documentStub = {
   documentElement: {lang},
-  querySelectorAll(sel){ return sel === '[data-i18n]' ? elems : []; },
+  querySelectorAll(sel){
+    if (sel === '[data-i18n]') return elems;
+    const m = sel.match(/^\[data-i18n\^="([^"]+)"\]$/);
+    return m ? elems.filter(e => e.dataset.i18n.startsWith(m[1])) : [];
+  },
   getElementById(){ return null; },
   addEventListener(){}, readyState: 'complete',
 };
 const ctx = {document: documentStub, localStorage: {getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }},
-  CustomEvent: function(){}, MutationObserver: function(){ return {observe(){}}; }, setTimeout: fn => { queued.push(fn); return 0; }, console};
-ctx.window = ctx; ctx.window.addEventListener = () => {}; ctx.window.dispatchEvent = () => {};
+  CustomEvent: function(type){ this.type = type; }, Event: function(type){ this.type = type; },
+  MutationObserver: function(){ return {observe(){}}; }, setTimeout: fn => { queued.push(fn); return 0; }, console};
+ctx.window = ctx;
+ctx.window.addEventListener = (type, fn) => { (handlers[type] = handlers[type] || []).push(fn); };
+ctx.window.dispatchEvent = ev => { for (const fn of handlers[ev.type] || []) fn(ev); };
 vm.createContext(ctx);
 for (const f of JSON.parse(scriptsJson)) vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, {filename: f});
-for (const fn of queued) fn();
+const flush = () => { while (queued.length) queued.shift()(); };
+flush();
+if (lang2) { ctx.AquaMetricI18n.apply(lang2); flush(); }
 process.stdout.write(JSON.stringify(elems.map(e => e.textContent)));
 """
 
 
-def _run(lang: str, elems: list[dict]) -> list[str]:
+def _run(lang: str, elems: list[dict], then: str = "") -> list[str]:
     node = shutil.which("node")
     if not node:
         pytest.skip("node absent")
     scripts = [str(ROOT / "static" / s) for s in SCRIPTS]
     out = subprocess.run(
-        [node, "-e", HARNESS, lang, json.dumps(scripts), json.dumps(elems)],
+        [node, "-e", HARNESS, lang, json.dumps(scripts), json.dumps(elems), then],
         capture_output=True, text=True, timeout=30, check=True,
     )
     return json.loads(out.stdout)
@@ -87,3 +97,63 @@ def test_every_server_agreed_counter_is_marked():
             if "data-i18n-agree" not in m.group(1):
                 missing.append(f"{f.name}: {m.group(0)[:80]}")
     assert not missing, missing
+
+
+def test_french_keeps_server_text_over_dictionary_p2_173():
+    """P2-173 : en français, le texte du serveur fait foi (le dictionnaire disait « passe » pour « passage »)."""
+    texts = _run("fr", [
+        {"key": "history.no_runs", "text": "Aucun passage automatique enregistré pour l'instant."},
+        {"key": "chess.title", "text": "Texte serveur"},
+    ])
+    assert texts == ["Aucun passage automatique enregistré pour l'instant.", "Texte serveur"]
+
+
+def test_switching_back_to_french_restores_server_text_p2_173():
+    elems = [
+        {"key": "history.no_runs", "text": "Aucun passage automatique enregistré pour l'instant."},
+        {"key": "history.runs", "text": "passage enregistré", "attrs": {"data-i18n-agree": ""}},
+        {"key": "cle.absente", "text": "Texte serveur"},
+    ]
+    english = _run("en", elems)
+    assert english[0] != elems[0]["text"] and english[1] == "saved runs" and english[2] == "Texte serveur"
+    assert _run("en", elems, then="fr") == [e["text"] for e in elems]
+
+
+def _dictionaries() -> dict:
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node absent")
+    script = r"""
+const fs = require('fs'), vm = require('vm'); const out = {fr: {}, en: {}};
+for (const f of JSON.parse(process.argv[1])) {
+  const src = fs.readFileSync(f, 'utf8'); const m = src.match(/const (D|L|P|T)\s*=\s*\{/); if (!m) continue;
+  let i = src.indexOf('{', m.index), d = 0, j = i, q = null;
+  for (; j < src.length; j++) { const c = src[j];
+    if (q) { if (c === '\\') { j++; continue; } if (c === q) q = null; continue; }
+    if (c === "'" || c === '"' || c === '`') { q = c; continue; }
+    if (c === '{') d++; else if (c === '}') { d--; if (!d) break; } }
+  const o = vm.runInNewContext('(' + src.slice(i, j + 1) + ')');
+  Object.assign(out.fr, o.fr || {}); Object.assign(out.en, o.en || {});
+}
+process.stdout.write(JSON.stringify(out));
+"""
+    scripts = [str(ROOT / "static" / s) for s in SCRIPTS]
+    out = subprocess.run([node, "-e", script, json.dumps(scripts)], capture_output=True, text=True, timeout=30, check=True)
+    return json.loads(out.stdout)
+
+
+def test_no_template_renders_english_dictionary_text_p2_173():
+    """Le français n'étant plus réappliqué par le navigateur, aucun gabarit ne doit rendre le texte ANGLAIS d'une clé."""
+    import html
+    import re
+
+    d = _dictionaries()
+    assert len(d["fr"]) > 200 and len(d["en"]) > 200
+    pat = re.compile(r'data-i18n="([^"{]+)"[^>]*>([^<{]+)<')
+    english = []
+    for f in TEMPLATES.glob("*.html"):
+        for key, text in pat.findall(f.read_text(encoding="utf-8")):
+            text = html.unescape(text.strip())
+            if text and d["en"].get(key, "").strip() == text and d["fr"].get(key, "").strip() not in ("", text):
+                english.append(f"{f.name}: {key} = {text}")
+    assert not english, english

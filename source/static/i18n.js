@@ -89,13 +89,14 @@ const D={
 };
 const FALLBACK='en';
 function normalize(v){v=(v||'').toLowerCase();return D[v]?v:FALLBACK;}
+function i18nSet(el,lang,value){if(lang==='fr'){if(el.dataset.i18nSrv!==undefined){el.textContent=el.dataset.i18nSrv;delete el.dataset.i18nSrv;}return;}if(value===undefined)return;if(el.dataset.i18nSrv===undefined)el.dataset.i18nSrv=el.textContent;if(el.textContent!==value)el.textContent=value;}
 // Sans repli sur la clé : une clé absente des dictionnaires garde le texte rendu par le serveur.
 function lookup(key,lang){const l=normalize(lang||current());return D[l]?.[key]??D[FALLBACK]?.[key];}
 function t(key,lang){const l=normalize(lang||current());return D[l]?.[key]??D[FALLBACK]?.[key]??key;}
 function current(){return normalize(localStorage.getItem('aquametric.language')||document.documentElement.lang||FALLBACK);}
 function apply(lang){
  lang=normalize(lang);localStorage.setItem('aquametric.language',lang);document.documentElement.lang=lang;
- document.querySelectorAll('[data-i18n]').forEach(el=>{if(lang==='fr'&&el.hasAttribute('data-i18n-agree'))return;const value=lookup(el.dataset.i18n,lang);if(value!==undefined)el.textContent=value;});
+ document.querySelectorAll('[data-i18n]').forEach(el=>i18nSet(el,lang,lookup(el.dataset.i18n,lang)));
  document.querySelectorAll('[data-i18n-placeholder]').forEach(el=>{el.placeholder=t(el.dataset.i18nPlaceholder,lang);});
  const select=document.getElementById('lang');if(select&&select.value!==lang)select.value=lang;
  window.dispatchEvent(new CustomEvent('aquametric:language',{detail:{language:lang}}));
