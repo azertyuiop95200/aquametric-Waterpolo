@@ -93,3 +93,31 @@ def test_calibration_check_iou_is_right_when_pool_partly_behind_camera(yaw):
     truth = _water_truth(cam, cfg, margin=0.0)
     fr = SimpleNamespace(mask=(truth * 255).astype(np.uint8))
     assert iou(cam, fr, cfg.pool.length, cfg.pool.width, 1.0) > 0.98
+
+
+def test_virtual_camera_reprojection_drops_directions_behind_reference():
+    """P1-191 : ballon vu alors que la caméra a pivoté de plus de 90° depuis la caméra de référence : avant, le
+    pixel était renvoyé en miroir (faux ballon) ; il est maintenant écarté."""
+    from tracking3d.detect import Detection
+    from tracking3d.pipeline import _reproject, _to_virtual
+    ref = _camera(0.0, 0.3)
+    same = _reproject(ref, ref, [700.0, 400.0])
+    assert np.allclose(same, [700.0, 400.0])
+    turned = _camera(2.0, 0.3)                      # 115° plus loin : le centre de l'image est derrière ref
+    assert _reproject(turned, ref, [640.0, 360.0]) is None
+    d = Detection("ball", 640.0, 360.0, 5.0, 1.0, np.zeros(3))
+    assert _to_virtual(d, turned, ref) is None
+    near = _camera(0.3, 0.3)
+    v = _to_virtual(d, near, ref)
+    assert v is not None and np.isfinite(v.u) and np.isfinite(v.v)
+
+
+def test_pixel_above_horizon_never_gives_a_position():
+    """P1-191 : un pixel au-dessus de l'horizon du plan des bonnets rétroprojette un point DERRIÈRE la caméra ;
+    la détection ne doit jamais le garder comme position."""
+    from tracking3d.detect import _in_front
+    cam = _camera(0.0, 0.3)
+    water_px = cam.project(np.array([12.5, 10.0, 0.12]))
+    assert _in_front(cam, cam.backproject_to_height(water_px, 0.12))
+    sky = cam.backproject_to_height([640.0, 5.0], 0.12)          # haut de l'image : au-dessus de l'horizon
+    assert np.all(np.isfinite(sky)) and not _in_front(cam, sky)

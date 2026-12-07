@@ -110,6 +110,10 @@ def _front_points(cam: Camera, X, edges):
     return P[np.all(np.isfinite(P), axis=1)]
 
 
+def _in_front(cam: Camera, X):
+    return bool(_cam_coords(cam, X)[0, 2] > _Z_NEAR)
+
+
 def _clip_polygon_rect(poly, x0, y0, x1, y1):
     """Découpe exacte (Sutherland-Hodgman) d'un polygone convexe par un rectangle : contrairement au
     bornage des coordonnées une à une, la forme du polygone dans l'image n'est pas déformée."""
@@ -312,8 +316,8 @@ class Detector:
             bw, bh = stats[i, cv2.CC_STAT_WIDTH], stats[i, cv2.CC_STAT_HEIGHT]
             r_obs = np.sqrt(area / np.pi)
             X = self.cam.backproject_to_height([u, v], z)
-            if not np.all(np.isfinite(X)):
-                continue
+            if not np.all(np.isfinite(X)) or not _in_front(self.cam, X):
+                continue   # pixel au-dessus de l'horizon du plan visé : le point « trouvé » est derrière la caméra
             # R29 : rien hors du bassin (public, bancs, bord) — 1 m de marge pour les bonnets, 2 m pour le ballon
             mg = 2.0 if cls == "ball" else 1.0
             if not (-mg <= X[0] <= cfg.pool.length + mg and -mg <= X[1] <= cfg.pool.width + mg):

@@ -607,6 +607,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   conservée, pas affaiblie ; ses contrôles `test-mobile-and-core` et `test-integrated-source` sont VERTS. **Reste : fusion
   de la PR #111 par un humain** (l'agent ne fusionne pas de PR).
 
+- [x] **P1-191** (passage 92) Caméra mobile, ballon suivi dans la caméra virtuelle fixe (`tracking3d/pipeline._reproject`) :
+  une direction derrière la caméra de référence (panoramique > 90° depuis l'orientation médiane du segment) était divisée
+  par une profondeur ≤ 0 → pixel en miroir = faux ballon. Maintenant `None` : détection écartée (`_to_virtual`), point
+  de la traînée retiré de la vidéo annotée. Test dans `tests/test_tracking3d_masks_behind_camera.py`.
+  Aussi : `Camera.backproject_to_height` renvoie un point derrière la caméra pour un pixel au-dessus de l'horizon du plan
+  visé ; `Detector._blobs` écarte maintenant ce cas (`detect._in_front`) au lieu de compter sur le seul contrôle des bornes
+  du bassin. Reste (risque faible) : `ball3d.fit_flight` peut s'initialiser sur un tel point (ballon très haut à l'image),
+  et le chemin YOLO (non couvert) ne fait pas le contrôle — à traiter si un vrai match le montre.
 - [x] **P1-190** (passage 92) Contrôle de calibration (caméra mobile) : `tracking3d/calib_check.iou` projetait aussi le
   bassin en miroir quand une partie était derrière la caméra, et renvoyait 0 dès que la moitié du contour était à moins
   de 0,5 m devant / derrière → un instant JUSTE (panoramique vers un but) était classé douteux, une correction était

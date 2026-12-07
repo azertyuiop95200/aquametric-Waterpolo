@@ -188,7 +188,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
             dets = caps + balls
             trk.step(k, dets)
             if track is not None:
-                balls = [_to_virtual(d, cam_k, vcam) for d in balls]
+                balls = [b for b in (_to_virtual(d, cam_k, vcam) for d in balls) if b is not None]
             ball_dets.append(balls)
             k_last = k
             if ocr:
@@ -347,7 +347,8 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                 b2 = ball2d.copy()
                 for kk in range(max(0, f - 8), f + 1):
                     if np.isfinite(b2[kk, 0]):
-                        b2[kk, :2] = _reproject(vcam, cam_f, b2[kk, :2])
+                        uv = _reproject(vcam, cam_f, b2[kk, :2])
+                        b2[kk, :2] = uv if uv is not None else np.nan   # hors du champ de cette image
                 vw.write(draw_overlay(frame, f, players, b2, ball3d, state, cam_f, cfg, fps))
         vw.release()
         cap.release()
@@ -382,12 +383,19 @@ def _reproject(src: Camera, dst: Camera, uv):
     uv = np.asarray(uv, float)
     p = np.array([uv[0], uv[1], 1.0])
     d = dst.K @ dst.R @ src.R.T @ np.linalg.inv(src.K) @ p
+    if d[2] <= 1e-9:
+        # direction derrière la caméra de référence (panoramique de plus de 90° depuis son orientation) :
+        # la diviser donnerait un pixel en miroir, donc un faux ballon (P1-191)
+        return None
     return d[:2] / d[2]
 
 
 def _to_virtual(d, cam_k: Camera, vcam: Camera):
     from dataclasses import replace
-    u, v = _reproject(cam_k, vcam, [d.u, d.v])
+    uv = _reproject(cam_k, vcam, [d.u, d.v])
+    if uv is None:
+        return None
+    u, v = uv
     return replace(d, u=float(u), v=float(v), r_px=float(d.r_px * vcam.K[0, 0] / cam_k.K[0, 0]))
 
 
