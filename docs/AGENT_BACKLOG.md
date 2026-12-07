@@ -1199,6 +1199,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   en anglais et statuts bruts (« PROVISIONAL », « PARTIAL_CURRENT », « RESEARCH_REQUIRED ») affichés. Avertissement
   traduit (`services/simulation.py`), statuts via `evidence_label` (4 libellés ajoutés à `services/rating_labels.py`).
   Assertions `test_v10` au français (exploratoire, ni un modèle de pari) + statuts bruts absents. Test.
+- [x] **P2-181** (passage 94) Découpage par période du rapport « ultimate » (`services/ultimate_analytics.period_report`) :
+  `period=1` et `period=Q1` (saisies mélangées : formulaire rapide = « 1 », notes manuelles = « Q1 ») donnaient DEUX
+  lignes pour le même quart-temps. Clé normalisée (`Q`/`P`/zéros initiaux retirés, TAB = SO, prolongation = OT).
+  Test `test_period_report_merges_aliases_of_the_same_quarter`.
 - [x] **P2-180** (passage 93) Cartes de chaleur du suivi (`tracking3d/stats.heatmap`) sur un segment contenant la
   mi-temps : positions brutes → une joueuse « occupait » les deux buts. Positions de la 2ᵉ mi-temps tournées de 180°
   (orientation de la 1ʳᵉ mi-temps), dit dans `resume.json` (`cartes_chaleur`) et sous la planche (`#t3dHeatSide`).

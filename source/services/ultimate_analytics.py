@@ -354,13 +354,25 @@ def phase_report(events):
     return rows
 
 
+_PERIOD_ALIASES = {"TAB": "SO", "SHOOTOUT": "SO", "PROL": "OT", "PROLONGATION": "OT", "PROLONGATIONS": "OT"}
+
+
+def _period_key(value) -> str:
+    """P2-181 : « 1 », « Q1 », « P1 », « 01 » = même quart-temps (une seule ligne) ; TAB = SO."""
+    raw = str(value).strip().upper()
+    m = re.fullmatch(r"(?:Q|P|QT|PERIOD|PERIODE)?0*([1-9][0-9]?)", raw)
+    if m:
+        return m.group(1)
+    return _PERIOD_ALIASES.get(raw, raw)
+
+
 def period_report(events):
     groups = defaultdict(list)
     untagged = 0
     for e in events:
         period = note_tags(e).get("period")
         if period:
-            groups[str(period).upper()].append(e)
+            groups[_period_key(period)].append(e)
         else:
             untagged += 1
     order = {"1": 1, "Q1": 1, "2": 2, "Q2": 2, "3": 3, "Q3": 3, "4": 4, "Q4": 4, "OT": 5, "SO": 6}
@@ -376,7 +388,8 @@ def possession_report(events):
     for e in candidates:
         pid = note_tags(e).get("possession") or note_tags(e).get("possession_id")
         if pid:
-            groups[(getattr(e, "match_id", None), str(note_tags(e).get("period", "")), str(pid))].append(e)
+            period = note_tags(e).get("period")
+            groups[(getattr(e, "match_id", None), _period_key(period) if period else "", str(pid))].append(e)
     tagged_events = sum(len(v) for v in groups.values())
     if not groups:
         terminal = Counter(e.event_type for e in candidates if e.event_type in TERMINAL_EVENTS)

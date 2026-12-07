@@ -113,3 +113,22 @@ def test_frontend_contains_ultimate_structured_tagger_and_dashboard():
     assert "Couverture, possessions et contexte" in js
     assert "ea-tagger-grid" in css
     assert "ea-coverage-grid" in css
+
+
+def test_period_report_merges_aliases_of_the_same_quarter():
+    """P2-181 : period=1 et period=Q1 (saisies mélangées) = une seule ligne « 1 », dans l'ordre des quarts-temps."""
+    from services.ultimate_analytics import period_report
+    rows = period_report([
+        ev(1, "goal", "period=Q1"), ev(2, "goal", "period=1"), ev(3, "shot_off_target", "period=p1"),
+        ev(4, "goal", "period=q2"), ev(5, "goal", "period=TAB"), ev(6, "goal", "period=OT"), ev(7, "goal"),
+    ])
+    assert [r["period"] for r in rows["rows"]] == ["1", "2", "OT", "SO"]
+    assert rows["rows"][0]["goals"] == 2 and rows["rows"][0]["shots"] == 3
+    assert rows["tagged"] == 6 and rows["untagged"] == 1
+
+
+def test_possession_ids_are_not_split_by_period_alias():
+    """P2-181 : la même possession taguée period=1 puis period=Q1 reste UNE possession."""
+    report = possession_report([ev(1, "pass_complete", "period=1 possession=F-3"), ev(4, "goal", "period=Q1 possession=F-3")])
+    assert report["possessions"] == 1
+    assert report["goals_per_possession_pct"] == 100.0
