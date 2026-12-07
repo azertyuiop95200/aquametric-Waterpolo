@@ -3641,3 +3641,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p,
   techniques de tir en type, P3-1.
+
+### 2026-12-07 ~14:40–15:20 UTC (passage 99)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine). Aucun commit externe depuis le passage 98. Angle : lacune du passage 98 (techniques de tir en type), puis
+  sondage d'autres écritures d'exports (catégories World Aquatics « X shot », terminologie US, feuilles de club).
+- Faits : P2-188 (technique de tir en type + issue = tir, technique en note), P2-189 (« Action / Extra / 5m / Centre /
+  Counter shot » + issue = tir dans la situation ; « Major / Minor foul »), P2-190 (ponctuation d'emphase finale, « wide
+  left », « blocked by defender », « Faute de penalty », « Perte de balle 30s », faute ordinaire obtenue), P2-191
+  (colonne « Shot type » / « Type de tir » gardée dans la note).
+- Tests : `tests/test_analytics_import_shot_wordings.py` 9 → 18 tests ; 597 tests purs analytics OK localement ; CI v12-ci
+  verte sur `agent/p2-188`, `agent/p2-189`, `agent/p2-190`, `agent/p2-191` avant chaque avance rapide de main.
+- Lacunes : placement du tir en issue (« top corner », « low left ») sans le résultat : refusé (but ou arrêt ?) — voulu ;
+  « Contra foul », « Faute grave » laissés inconnus (sens incertain).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
