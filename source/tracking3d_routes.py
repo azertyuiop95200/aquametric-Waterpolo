@@ -483,7 +483,39 @@ def tracking_calibrate_page(job_id: int, request: Request, db: Session = Depends
         return RedirectResponse(f"/tracking-3d/jobs/{job.id}", status_code=303)
     # Page « Réglages » : aucune mesure manuelle, la calibration du bassin est calculée pendant l'analyse.
     return _render(request, "tracking3d_calibrate.html", user=user, job=job,
-                   colors=COLOR_LABELS, ball_colors=BALL_LABELS, max_segment=MAX_SEGMENT_S)
+                   colors=COLOR_LABELS, ball_colors=BALL_LABELS, max_segment=MAX_SEGMENT_S,
+                   suggested_halftime=_suggested_halftime(db, user, job))
+
+
+def _suggested_halftime(db: Session, user, job) -> dict | None:
+    """P2-185 : mi-temps pré-remplie quand la tâche est rattachée à un match dont le codage la situe ET que le
+    décalage entre les deux vidéos a été saisi. Sinon None (jamais deviné)."""
+    try:
+        match = _linked_match(db, user, job)
+        if match is None:
+            return None
+        from match_stats_routes import _coding
+        from services.tactics_link import timeline_alignment
+        from services.tracking_setup import halftime_from_coding, job_halftime_from_match
+        from tracking_routes import _tactics_link
+        coding = _coding(db, match.id)
+        match_ht = halftime_from_coding(coding.csv_text if coding else "")
+        if match_ht is None:
+            return None
+        link = _tactics_link(db, match.id)
+        if link is None or link.job_id != job.id:
+            return None
+        # Seul un décalage SAISI cale le temps du fichier suivi sur la vidéo du match (une même vidéo YouTube ne dit
+        # rien du fichier importé pour le suivi, qui peut commencer ailleurs).
+        alignment = timeline_alignment(offset_s=link.offset_s)
+        if alignment.get("mode") != "offset":
+            return None
+        value = job_halftime_from_match(match_ht, alignment.get("offset_s"), job.duration_s)
+        if value is None:
+            return None
+        return {"value": value, "label": f"pré-remplie depuis le codage du match rattaché ({alignment.get('label')}) — à vérifier"}
+    except Exception:  # noqa: BLE001 - application réduite (pas de codage / de rattachement) : pas de suggestion
+        return None
 
 
 class StartPayload(BaseModel):

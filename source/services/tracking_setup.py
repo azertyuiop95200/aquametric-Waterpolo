@@ -166,6 +166,22 @@ def halftime_from_coding(csv_text: str) -> float | None:
 
 
 
+def job_halftime_from_match(match_halftime_s, offset_s, job_duration_s=None) -> float | None:
+    """P2-185 : mi-temps exprimée dans le temps d'une vidéo de Tracking 3D rattachée à un match.
+
+    Convention du rattachement (``services.tactics_link.timeline_alignment``) : instant match = instant de la tâche +
+    décalage → instant tâche = mi-temps du match − décalage. None si la mi-temps ou le décalage est inconnu (jamais
+    deviné), ou si l'instant obtenu tombe hors de la vidéo de la tâche."""
+    if not isinstance(match_halftime_s, (int, float)) or not isinstance(offset_s, (int, float)):
+        return None
+    value = float(match_halftime_s) - float(offset_s)
+    if value < 0:
+        return None
+    if isinstance(job_duration_s, (int, float)) and job_duration_s > 0 and value > float(job_duration_s):
+        return None
+    return round(value, 1)
+
+
 def halftime_from_periods(bounds) -> float | None:
     """Instant vidéo de la mi-temps déduit des 4 périodes lues au tableau (même vidéo que le suivi) : milieu de la
     pause entre la fin de P2 et le début de P3. None si les 4 périodes ne sont pas toutes détectées (avec 2 ou 3

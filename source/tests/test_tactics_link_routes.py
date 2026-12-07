@@ -299,3 +299,29 @@ def test_local_multi_file_match_linked_as_whole_match(tmp_path, monkeypatch):
                                 job_id=link.job_id, local_match_id=local_id))
         db.commit()
     assert "Bleus défendent en zone" not in other.get(f"/matches/{other_match}/statistiques").text
+
+
+def test_tracking3d_halftime_prefilled_from_linked_match_coding(tmp_path, monkeypatch):
+    """P2-185 : la page Réglages du Tracking 3D reprend la mi-temps du codage du match rattaché, seulement avec un
+    décalage saisi (instant tâche = mi-temps match − décalage), signalée « à vérifier »."""
+    import tracking3d_routes as t3d
+    from match_stats_models import MatchStatCoding
+    client = _client()
+    match_id = _match(client)
+    with SessionLocal() as db:
+        owner = db.get(Match, match_id).owner_id
+        db.add(MatchStatCoding(match_id=match_id, owner_id=owner, csv_text=(
+            "periode,chrono,equipe,joueur,type,issue,video_s\n"
+            "1,7:00,A,4,tir,but,100\n2,1:00,A,4,tir,but,900\n3,7:00,B,4,tir,but,1300\n")))
+        db.commit()
+    job_id = _job(owner, tmp_path, monkeypatch, status="uploaded", with_json=False)
+    with SessionLocal() as db:
+        job = db.get(t3d.Tracking3DJob, job_id)
+        job.duration_s = 3000.0
+        db.commit()
+    client.post(f"/matches/{match_id}/tactique/lier", data={"job_id": str(job_id)})
+    page = client.get(f"/tracking-3d/jobs/{job_id}/calibrate").text
+    assert 'id="t3d-ht-note"' not in page          # décalage non saisi : rien de deviné
+    client.post(f"/matches/{match_id}/tactique/lier", data={"job_id": str(job_id), "offset_s": "100"})
+    page = client.get(f"/tracking-3d/jobs/{job_id}/calibrate").text
+    assert 'value="1000"' in page and 'id="t3d-ht-note"' in page and "à vérifier" in page

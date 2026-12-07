@@ -614,6 +614,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Aussi : `Camera.backproject_to_height` renvoie un point derrière la caméra pour un pixel au-dessus de l'horizon du plan
   visé ; `Detector._blobs` écarte maintenant ce cas (`detect._in_front`) au lieu de compter sur le seul contrôle des bornes
   du bassin. Reste : le chemin YOLO (non couvert) ne fait pas ce contrôle.
+- [x] **P2-185** (passage 95, lacune du passage 93) Tracking 3D rattaché à un match : la mi-temps (changement de côté)
+  devait toujours être ressaisie. La page Réglages (`tracking3d_routes._suggested_halftime`) la pré-remplit depuis le
+  codage du match rattaché (`halftime_from_coding`) quand un décalage a été SAISI (instant tâche = mi-temps match −
+  décalage, `services/tracking_setup.job_halftime_from_match`), hors vidéo = rien ; note « à vérifier ». Même vidéo
+  YouTube sans décalage = pas de suggestion (le fichier suivi peut commencer ailleurs). Tests
+  `tests/test_tracking3d_halftime_from_match.py`, `test_tactics_link_routes::test_tracking3d_halftime_prefilled_…`.
 - [x] **P2-184** (passage 95) Espace d'analyse : « Pertes de balle » = pertes seules alors que tableau équipe, fiche
   joueuse et `ultimate_analytics` comptent pertes + passes ratées → deux totaux pour le même match. Aligné (libellé
   « Pertes de balle (dont passes ratées) ») ; « Mauvaises passes » reste affiché à part. Test dans
