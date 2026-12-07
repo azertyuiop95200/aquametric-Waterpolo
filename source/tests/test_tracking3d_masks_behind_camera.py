@@ -121,3 +121,24 @@ def test_pixel_above_horizon_never_gives_a_position():
     assert _in_front(cam, cam.backproject_to_height(water_px, 0.12))
     sky = cam.backproject_to_height([640.0, 5.0], 0.12)          # haut de l'image : au-dessus de l'horizon
     assert np.all(np.isfinite(sky)) and not _in_front(cam, sky)
+
+
+@pytest.mark.parametrize("cam_height", [2.0, 2.5, 3.0])
+def test_flight_seen_above_plane_horizon_is_fitted(cam_height):
+    """P1-192 : caméra basse (tribune), fin de lob vue au-dessus de l'horizon du plan d'initialisation : avant,
+    l'initialisation partait d'un point DERRIÈRE la caméra et le vol ajusté était à 50-80 m du vrai (rms 12-15 px)."""
+    pytest.importorskip("scipy")
+    from tracking3d.ball3d import fit_flight, simulate
+    Cc = np.array([12.5, -6.0, cam_height])
+    base = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0.0]])
+    cp, sp = np.cos(0.15), np.sin(0.15)
+    R = np.array([[1, 0, 0], [0, cp, -sp], [0, sp, cp]]) @ base
+    cam = Camera(K=K, R=R, t=-R @ Cc, image_size=(1280, 720))
+    fps = 25
+    p0, v0 = np.array([8.0, 12.0, 3.6]), np.array([3.0, 1.0, -1.0])
+    ts = np.arange(20) / fps
+    uv = cam.project(simulate(p0, v0, ts))
+    X = cam.backproject_to_height(uv[0], 0.5)
+    assert (cam.R @ X + cam.t)[2] < 0                      # le cas visé : intersection derrière la caméra
+    pe, ve, rms = fit_flight(cam, np.arange(20), uv, fps)
+    assert rms < 1.0 and np.linalg.norm(pe - p0) < 0.3

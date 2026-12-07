@@ -118,13 +118,29 @@ class Flight:
         return simulate(self.p0, self.v0, ts)
 
 
+INIT_RANGE_M = (2.0, 45.0)   # distance caméra -> ballon plausible pour l'initialisation d'un vol
+
+
+def _init_point(cam, uv, z=0.5):
+    """Point de départ de l'ajustement sur le rayon du pixel : intersection avec le plan Z = z si elle est devant la
+    caméra à une distance plausible ; sinon (ballon vu au-dessus de l'horizon de ce plan, caméra basse) le point du
+    rayon à hauteur de caméra n'existe pas et l'intersection « trouvée » est DERRIÈRE la caméra (P1-192 : vol ajusté
+    à 50-80 m du vrai) -> point du même rayon à la distance de l'intersection valable la plus proche, bornée."""
+    C, d = cam.ray(uv)
+    X = cam.backproject_to_height(uv, z)
+    s = float(np.dot(X - C, d)) if np.all(np.isfinite(X)) else -1.0
+    if INIT_RANGE_M[0] <= s <= INIT_RANGE_M[1]:
+        return X
+    return C + d * float(np.clip(s if s > 0 else 15.0, *INIT_RANGE_M))
+
+
 def fit_flight(cam, frames, uv, fps, start_hint=None, end_hint=None, end_frame=None):
     """frames (k,), uv (k,2). Retourne (p0, v0, rms_px) ; t=0 à frames[0]."""
     f0 = frames[0]
     ts = (np.asarray(frames) - f0) / fps
     # initialisation : positions au sol à hauteur de main
-    X0 = cam.backproject_to_height(uv[0], 0.5) if start_hint is None else start_hint
-    X1 = cam.backproject_to_height(uv[-1], 0.5)
+    X0 = _init_point(cam, uv[0]) if start_hint is None else start_hint
+    X1 = _init_point(cam, uv[-1])
     if end_hint is not None:
         X1 = end_hint
     T = max(ts[-1], 1.0 / fps)

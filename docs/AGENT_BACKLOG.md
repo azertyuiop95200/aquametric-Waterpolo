@@ -613,8 +613,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   de la traînée retiré de la vidéo annotée. Test dans `tests/test_tracking3d_masks_behind_camera.py`.
   Aussi : `Camera.backproject_to_height` renvoie un point derrière la caméra pour un pixel au-dessus de l'horizon du plan
   visé ; `Detector._blobs` écarte maintenant ce cas (`detect._in_front`) au lieu de compter sur le seul contrôle des bornes
-  du bassin. Reste (risque faible) : `ball3d.fit_flight` peut s'initialiser sur un tel point (ballon très haut à l'image),
-  et le chemin YOLO (non couvert) ne fait pas le contrôle — à traiter si un vrai match le montre.
+  du bassin. Reste : le chemin YOLO (non couvert) ne fait pas ce contrôle.
+- [x] **P1-192** (passage 92) Vol du ballon (`tracking3d/ball3d.fit_flight`) : l'initialisation prenait l'intersection du
+  rayon avec le plan Z = 0,5 m même quand elle est derrière la caméra (ballon vu au-dessus de l'horizon de ce plan :
+  caméra basse en tribune, fin de lob) → vol ajusté à 50-80 m du vrai, rms 12-15 px (vol rejeté ou faux). Maintenant
+  `_init_point` : intersection gardée si elle est devant la caméra à 2-45 m, sinon point du même rayon à distance bornée.
+  Test synthétique (caméra à 2 / 2,5 / 3 m) : départ retrouvé à < 0,3 m, rms < 1 px (avant : 53-80 m).
 - [x] **P1-190** (passage 92) Contrôle de calibration (caméra mobile) : `tracking3d/calib_check.iou` projetait aussi le
   bassin en miroir quand une partie était derrière la caméra, et renvoyait 0 dès que la moitié du contour était à moins
   de 0,5 m devant / derrière → un instant JUSTE (panoramique vers un but) était classé douteux, une correction était
