@@ -614,6 +614,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Aussi : `Camera.backproject_to_height` renvoie un point derrière la caméra pour un pixel au-dessus de l'horizon du plan
   visé ; `Detector._blobs` écarte maintenant ce cas (`detect._in_front`) au lieu de compter sur le seul contrôle des bornes
   du bassin. Reste : le chemin YOLO (non couvert) ne fait pas ce contrôle.
+- [x] **P1-206** (passage 95) Saisie manuelle (`main.add_event`, `url_analysis_routes.add_url_analysis_event`) : une
+  joueuse de NOTRE effectif pouvait être saisie au camp « Adversaire » → action créditée à sa fiche individuelle mais
+  comptée pour l'adversaire dans les statistiques d'équipe (un « but encaissé » de notre gardienne gonflait les buts
+  encaissés ADVERSES). Refus 400 avec explication, rien enregistré ; action adverse sans joueuse toujours acceptée.
+  Test `tests/test_roster_player_not_opponent.py`.
 - [x] **P1-205** (passage 95) Définition de la passe réussie divergente entre sections : « Passes réussies / % » de la
   fiche joueuse (`services/player_deep_metrics`) et du tableau équipe (`services/performance_intelligence._statboard`,
   `team_performance_report`) ignoraient la passe clé (`key_pass`), alors que `ultimate_analytics` la compte → pour un même

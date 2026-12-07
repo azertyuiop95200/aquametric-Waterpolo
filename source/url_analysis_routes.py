@@ -172,6 +172,10 @@ def add_url_analysis_event(
         pid = player.id
     perspective = perspective if perspective in VALID_PERSPECTIVES else "neutral"
     phase_tag = phase_tag if phase_tag in VALID_PHASES else "auto"
+    # P1-206 : une joueuse de NOTRE effectif au camp « adversaire » serait créditée à sa fiche tout en comptant pour
+    # l'adversaire dans les statistiques d'équipe (et un « but encaissé » gonflerait les buts encaissés adverses).
+    if pid and perspective == "against":
+        raise HTTPException(400, detail="Une joueuse de notre effectif ne peut pas être saisie au camp « Adversaire » : choisissez « Notre équipe », ou laissez la joueuse vide pour une action adverse.")
 
     parts: list[str] = []
     for key, value in (
