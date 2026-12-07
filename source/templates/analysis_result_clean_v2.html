@@ -233,7 +233,7 @@
       {% if period_rows %}
         <div class="periods">
         {% for p in period_rows %}
-          <div class="period-pill"><b>{{p.label}}</b><br><small>{% if p.start is not none %}{{"%.1f"|format(p.start)}} s{% else %}début —{% endif %} → {% if p.end is not none %}{{"%.1f"|format(p.end)}} s{% else %}fin —{% endif %} · {{p.confidence}}</small></div>
+          <div class="period-pill"><b>{{p.label}}</b><br><small>{% if p.start is not none %}{{"%.1f"|format(p.start)}} s{% else %}début —{% endif %} → {% if p.end is not none %}{{"%.1f"|format(p.end)}} s{% else %}fin —{% endif %} · {{ confidence_label_fr(p.confidence) }}</small></div>
         {% endfor %}
         </div>
       {% else %}<p class="unmeasured">— · aucune période suffisamment détectée</p>{% endif %}
@@ -257,7 +257,7 @@
           {% for e in snapshot.verified_events %}
           <div class="event-row">
             <b>{{"%02d:%02d"|format((e.second//60)|int,(e.second%60)|int)}}</b>
-            <div><strong>{{e.event_type|replace("_"," ")|title}}</strong>{% if e.player %} · {{e.player}}{% endif %}{% if e.note %}<div class="evidence-note">{{e.note}}</div>{% endif %}</div>
+            <div><strong>{{ event_label(e.event_type) }}</strong>{% if e.player %} · {{e.player}}{% endif %}{% if e.note %}<div class="evidence-note">{{e.note}}</div>{% endif %}</div>
             <span class="confidence">{{e.confidence or ""}} · {{e.source or ""}}</span>
           </div>
           {% endfor %}
@@ -270,9 +270,9 @@
       {% if automatic.candidates %}
         {% for c in automatic.candidates[:30] %}
         <div class="candidate">
-          <strong>{{"%02d:%02d"|format((c.second//60)|int,(c.second%60)|int)}} · {{c.event_type|replace("_"," ")|title}}</strong>
+          <strong>{{"%02d:%02d"|format((c.second//60)|int,(c.second%60)|int)}} · {{ event_label(c.event_type) }}</strong>
           {% if c.partie %}<div class="confidence candidate-part">Partie YouTube {{c.partie}} (instant dans la chronologie du match){% if video_prefix %} · <a href="{{video_prefix}}{{'%.1f'|format(c.second)}}">revoir</a>{% endif %} · candidat à vérifier</div>{% endif %}
-          <div>{{c.summary}}</div><div class="confidence">Confiance : {{c.confidence_label}} · {% if c.confidence is not none %}{{"%.2f"|format(c.confidence)}}{% else %}score non renseigné{% endif %}</div>
+          <div>{{c.summary}}</div><div class="confidence">Confiance : {{ confidence_label_fr(c.confidence_label) }} · {% if c.confidence is not none %}{{"%.2f"|format(c.confidence)}}{% else %}score non renseigné{% endif %}</div>
         </div>
         {% endfor %}
         {% if automatic.candidates|length > 30 %}<p class="evidence-note" id="candidatesTruncated">30 premiers candidats affichés sur {{automatic.candidates|length}} — liste complète dans l’export (.zip, <code>04_sequences/auto_candidates.csv</code>).</p>{% endif %}
@@ -284,7 +284,7 @@
       <p class="evidence-note">Aucun nom ni numéro fourni manuellement n’est imposé au moteur. Les identités doivent venir de preuves visuelles. Si un numéro de bonnet ou une identité n’est pas suffisamment lisible : <b>indéterminé</b>.</p>
       {% set named = snapshot.verified_events|selectattr("player")|list %}
       {% if named %}
-        {% for e in named[:20] %}<div class="candidate">{{e.player}} · {{e.event_type|replace("_"," ")}} · {{"%02d:%02d"|format((e.second//60)|int,(e.second%60)|int)}}</div>{% endfor %}
+        {% for e in named[:20] %}<div class="candidate">{{e.player}} · {{ event_label(e.event_type) }} · {{"%02d:%02d"|format((e.second//60)|int,(e.second%60)|int)}}</div>{% endfor %}
         {% if named|length > 20 %}<p class="evidence-note">20 premières actions attribuées affichées sur {{named|length}} (voir la chronologie vérifiée).</p>{% endif %}
       {% else %}<p class="unmeasured">— · aucune identité individuelle suffisamment vérifiée</p>{% endif %}
     </section>

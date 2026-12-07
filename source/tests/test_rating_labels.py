@@ -158,3 +158,23 @@ def test_interpreteur_automatique_en_francais_p2_161():
     text = (Path(__file__).resolve().parents[1] / "templates" / "autonomy.html").read_text(encoding="utf-8")
     assert "INTERPRÉTEUR AUTOMATIQUE" in text and "AUTONOMOUS INTERPRETER" not in text
     assert "event_label(c.event_type)" in text
+
+
+def test_rapport_principal_libelles_francais_candidats_p2_162():
+    from pathlib import Path
+
+    import jinja2
+
+    from services.rating_labels import install_rating_labels
+
+    root = Path(__file__).resolve().parents[1]
+    text = (root / "templates" / "analysis_result_clean_v2.html").read_text(encoding="utf-8")
+    assert 'event_type|replace("_"," ")' not in text
+    assert "confidence_label_fr(c.confidence_label)" in text and "confidence_label_fr(p.confidence)" in text
+    assert "install_rating_labels(TEMPLATES.env)" in (root / "analysis_product_routes.py").read_text(encoding="utf-8")
+    portable = (root / "templates" / "analysis_report_portable.html").read_text(encoding="utf-8")
+    assert "{{e.event_type}}" not in portable and "event_label(e.event_type)" in portable
+    env = jinja2.Environment()
+    install_rating_labels(env)
+    out = env.from_string("{{ event_label(t) }} · {{ confidence_label_fr(c) }}").render(t="goal_candidate", c="LOW")
+    assert out == "But candidat (à vérifier) · Confiance faible"

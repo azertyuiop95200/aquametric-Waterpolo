@@ -1103,6 +1103,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   JSON / API, étaient rejetées (« chrono illisible », « video_s illisible » : le « S » final était pris pour l'unité).
   `app_bridge._iso_seconds` : chrono restant, temps écoulé et instant vidéo les lisent ; un chrono ≥ 1 h reste refusé.
   Vaut aussi pour CSV / XML. `test_iso_8601_durations_are_read_p2_144`.
+- [x] **P2-162** (passage 85) Rapport principal (`analysis_result_clean_v2.html`, cœur des 3 parcours) : candidats
+  automatiques et événements affichés « Goal Candidate » / « Shot On Target » (valeur interne en titre anglais), confiance
+  « LOW » / « HIGH » brute, confiance des périodes brute. Libellés via `event_label` (« But candidat (à vérifier) ») et
+  `confidence_label_fr`, installés dans `analysis_product_routes.TEMPLATES` ; idem rapport portable (`report.html`, export).
+  `test_rapport_principal_libelles_francais_candidats_p2_162`.
 - [x] **P2-161** (passage 85) Interpréteur automatique (`/matches/{id}/autonomy`, lien du rapport coach) en anglais :
   `templates/autonomy.html` traduit (candidats via `event_label` « … (à vérifier) », confiance traduite), textes produits par
   `services/autonomous_engine.py` (changement de période, activité visuelle « jamais comptée comme un but », niveau

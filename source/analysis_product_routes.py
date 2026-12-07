@@ -42,6 +42,8 @@ MAX_BROWSER_CAPTURE_MB = int(os.getenv("MAX_BROWSER_CAPTURE_MB", "1200"))
 MAX_BROWSER_CAPTURE_BYTES = MAX_BROWSER_CAPTURE_MB * 1024 * 1024
 CAPTURE_SESSION_ROOT = UPLOAD_DIR / ".browser_capture_sessions"
 TEMPLATES = Jinja2Templates(directory=BASE_DIR / "templates")
+from services.rating_labels import install_rating_labels  # noqa: E402  (libellés français, P2-162)
+install_rating_labels(TEMPLATES.env)
 router = APIRouter()
 router.include_router(analysis_library_product_router)
 
