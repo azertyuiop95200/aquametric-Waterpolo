@@ -159,7 +159,13 @@ def fuse(track_events=None, gem_actions=None, offset=None, tol=1.5, team_names=(
         align.update(offset=est["offset"], source="estimé" if est["offset"] is not None else None,
                      reason=est.get("reason", ""), matches=est.get("matches", 0))
     off = align["offset"]
-    pairs, conflicts = (match_events(T, G, off, tol) if (T and G and off is not None) else ([], []))
+    # P1-218 : seules les actions Gemini COMPTÉES confirment une action du tracking. Avant, une action non comptée
+    # (confiance < 0,65, doublon, contradiction) fusionnée avec un tir du tracking en faisait un BUT compté, une
+    # « action confirmée par les deux » et un vote d'identité. Les non comptées restent listées à part, non comptées.
+    gc = [j for j, g in enumerate(G) if g["counted"]]
+    pairs, conflicts = (match_events(T, [G[j] for j in gc], off, tol) if (T and gc and off is not None) else ([], []))
+    pairs = [(i, gc[j]) for i, j in pairs]
+    conflicts = [(i, gc[j]) for i, j in conflicts]
     paired_t = {i: j for i, j in pairs}
     paired_g = {j for _, j in pairs}
     conflict_g = {j for _, j in conflicts}

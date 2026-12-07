@@ -189,6 +189,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-218** (passage 108) Fusion suivi vidéo + actions Gemini (`tracking3d/fusion.fuse`) : une action Gemini NON
+  comptée (confiance < 0,65, doublon, contradiction) appariée à un tir du tracking en faisait un BUT compté dans les
+  totaux, une action « confirmée par les deux » et un vote d'identité de bonnet. Seules les actions comptées confirment
+  désormais (comme `estimate_offset`) ; les autres restent listées, non comptées. Test
+  `tests/test_tracking3d_fusion_uncounted_p1_218.py` (1 échoue sans le correctif).
 - [x] **P1-217** (passage 108) Section tactique du suivi vidéo (`tracking3d/tactics._observations`) : « Contre X :
   l'avant-centre est souvent doublée » s'affichait dès qu'un système Brescia / lâcher / zone compacte figurait parmi
   les deux premiers, même à 3 % à côté d'un pressing à 97 %. Maintenant : somme des parts de ces systèmes ≥ 30 % des
