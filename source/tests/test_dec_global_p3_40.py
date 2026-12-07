@@ -46,15 +46,25 @@ def test_visible_decimals_no_longer_dotted():
 
 
 def test_video_actions_render_french_decimals():
+    """Fragment inclus aussi par des environnements Jinja sans globals : format inline, pas dec()."""
     env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape())
-    install_rating_labels(env)
     actions = {
-        "completed": 1, "total": 2, "processed_seconds": 12.5, "duration_seconds": 30.25,
+        "completed": 1, "total": 2, "processed_seconds": 12.5, "duration_seconds": 30.4,
         "coverage_percent": 41, "out_of_play_seconds": 0,
         "segments": [{"start": 0.0, "end": 12.5, "status": "complete", "summary": "ok"}],
         "families": [],
     }
     html = env.get_template("analysis_video_actions.html").render(actions=actions, snapshot={"video_actions": actions})
-    assert "12,5 s sur 30,3 s" in html
+    assert "12,5 s sur 30,4 s" in html
     assert "0,0–12,5 s" in html
     assert "12.5 s" not in html
+
+
+def test_scoreboard_fragment_renders_without_globals():
+    env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape())
+    snapshot = {"automatic": {"observations": [{"second": 432.5, "raw_text": "Q1 7:20 1-0", "ocr_confidence": 0.9}],
+                              "periods": [], "candidates": []},
+                "diagnostics": {"outcome": "partial", "message": "m", "observations": 1, "goal_candidates": 0,
+                                "verified_events": 0, "latest_repeated_score": {"left": 1, "right": 0, "second": 432.5}}}
+    html = env.get_template("analysis_scoreboard_evidence.html").render(snapshot=snapshot)
+    assert "432,5 s" in html and "432.5 s" not in html

@@ -5,11 +5,11 @@
   <p>{{ snapshot.diagnostics.message }}</p>
   <p>{{ snapshot.diagnostics.observations }} lectures du score · {{ snapshot.diagnostics.goal_candidates }} changements de score candidats à vérifier · {{ snapshot.diagnostics.verified_events }} événements confirmés.</p>
   {% set score = snapshot.diagnostics.latest_repeated_score %}
-  {% if score %}<p><strong>Dernier score relu : {{ score.left }}–{{ score.right }}</strong> à {{ dec(score.second) }} s. Ordre gauche/droite du bandeau, équipes à confirmer. Ce n’est pas nécessairement le score final.</p>{% endif %}
+  {% if score %}<p><strong>Dernier score relu : {{ score.left }}–{{ score.right }}</strong> à {{ ('%.1f'|format(score.second))|replace('.', ',') }} s. Ordre gauche/droite du bandeau, équipes à confirmer. Ce n’est pas nécessairement le score final.</p>{% endif %}
   {% if snapshot.automatic.observations %}
   <details><summary>Consulter les lectures horodatées du tableau de score</summary>
     <table class="metric-table"><thead><tr><th>Temps vidéo</th><th>Lecture OCR</th><th>Confiance</th></tr></thead>
-    <tbody>{% for row in snapshot.automatic.observations %}<tr><td>{{ dec(row.second) }} s</td><td>{{ row.raw_text }}</td><td>{% if row.ocr_confidence is not none %}{{ '%.0f'|format(row.ocr_confidence*100) }} %{% else %}non renseignée{% endif %}</td></tr>{% endfor %}</tbody></table>
+    <tbody>{% for row in snapshot.automatic.observations %}<tr><td>{{ ('%.1f'|format(row.second))|replace('.', ',') }} s</td><td>{{ row.raw_text }}</td><td>{% if row.ocr_confidence is not none %}{{ '%.0f'|format(row.ocr_confidence*100) }} %{% else %}non renseignée{% endif %}</td></tr>{% endfor %}</tbody></table>
   </details>
   {% endif %}
   <p>La fin du traitement ne signifie pas que toutes les actions ont été reconnues. Les variations visuelles non classifiées ne sont pas comptées comme buts, tirs ou exclusions.</p>

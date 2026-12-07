@@ -8,7 +8,7 @@
   <p>Les tirs, passes, duels et actions individuelles ne peuvent pas être reconnus tant que ce moteur n’est pas connecté. Les lectures du tableau de score et les extraits déjà obtenus restent disponibles.</p>
   {% endif %}
   {% if actions.duration_seconds %}
-  <p>{{ actions.completed }}/{{ actions.total }} séquences traitées · {{ dec(actions.processed_seconds) }} s sur {{ dec(actions.duration_seconds) }} s · {{ actions.coverage_percent }} % de durée traitée.{% if actions.out_of_play_seconds %} <span id="outOfPlay">{{ (actions.out_of_play_seconds // 60)|int }} min hors des périodes de jeu détectées au tableau (échauffement, pauses) non envoyées au moteur vidéo : non mesurées, pas zéro.</span>{% endif %}</p>
+  <p>{{ actions.completed }}/{{ actions.total }} séquences traitées · {{ ('%.1f'|format(actions.processed_seconds))|replace('.', ',') }} s sur {{ ('%.1f'|format(actions.duration_seconds))|replace('.', ',') }} s · {{ actions.coverage_percent }} % de durée traitée.{% if actions.out_of_play_seconds %} <span id="outOfPlay">{{ (actions.out_of_play_seconds // 60)|int }} min hors des périodes de jeu détectées au tableau (échauffement, pauses) non envoyées au moteur vidéo : non mesurées, pas zéro.</span>{% endif %}</p>
   {% endif %}
   {% if actions.stale_source %}<p class="warn" id="staleVideoActions" role="status">{{ actions.stale_source }}</p>{% endif %}
   {% if actions.events %}
@@ -53,11 +53,11 @@
   </article>{% endfor %}</details>
   {% endif %}
   {% if actions.segments %}<details><summary>Compte rendu de chaque séquence et interruptions</summary>
-  {% for segment in actions.segments %}<p><b>{{ dec(segment.start) }}–{{ dec(segment.end) }} s</b> · {{ {'complete':'traitée','pending':'en attente','running':'en cours','failed':'à reprendre','hors_jeu':'hors jeu, non analysée'}.get(segment.status,segment.status) }} : {{ segment.summary or segment.error or 'Aucune observation disponible pour cette séquence.' }}</p>{% endfor %}
+  {% for segment in actions.segments %}<p><b>{{ ('%.1f'|format(segment.start))|replace('.', ',') }}–{{ ('%.1f'|format(segment.end))|replace('.', ',') }} s</b> · {{ {'complete':'traitée','pending':'en attente','running':'en cours','failed':'à reprendre','hors_jeu':'hors jeu, non analysée'}.get(segment.status,segment.status) }} : {{ segment.summary or segment.error or 'Aucune observation disponible pour cette séquence.' }}</p>{% endfor %}
   </details>{% endif %}
   {% if actions.families %}<details><summary>Visibilité de chaque famille de mesures</summary>
   {% for family in actions.families %}<h4>{{ family.label }}</h4>
-    {% for observation in family.observations %}<p>{{ dec(observation.start) }}–{{ dec(observation.end) }} s · {{ {'visible':'visible','limited':'visibilité partielle','not_visible':'non visible'}.get(observation.status,observation.status) }} : {{ observation.reason }}</p>
+    {% for observation in family.observations %}<p>{{ ('%.1f'|format(observation.start))|replace('.', ',') }}–{{ ('%.1f'|format(observation.end))|replace('.', ',') }} s · {{ {'visible':'visible','limited':'visibilité partielle','not_visible':'non visible'}.get(observation.status,observation.status) }} : {{ observation.reason }}</p>
     {% else %}<p>Cette famille n’a pas été évaluée par le moteur.</p>{% endfor %}
   {% endfor %}</details>{% endif %}
   <details><summary>Mesures physiques et évaluations nécessitant un autre dispositif</summary>
