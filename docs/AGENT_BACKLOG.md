@@ -189,6 +189,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-217** (passage 108) Section tactique du suivi vidéo (`tracking3d/tactics._observations`) : « Contre X :
+  l'avant-centre est souvent doublée » s'affichait dès qu'un système Brescia / lâcher / zone compacte figurait parmi
+  les deux premiers, même à 3 % à côté d'un pressing à 97 %. Maintenant : somme des parts de ces systèmes ≥ 30 % des
+  attaques placées adverses analysées, et la part est citée. Test `tests/test_tracking3d_observations_p1_217.py`.
 - [x] **P1-216** (passage 108) Tracking 3D, colonne « Sprints » (`tracking3d/stats.player_stats`) : chaque passage
   au-dessus de 2 m/s comptait un sprint, même pour une seule image — une vitesse oscillant autour du seuil (bruit de
   suivi) donnait des dizaines de sprints, et un sprint commencé à la première image n'était jamais compté.

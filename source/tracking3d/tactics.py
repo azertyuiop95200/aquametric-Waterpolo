@@ -685,6 +685,10 @@ def _action_tendencies(events, players, pool, defended_at):
             for tm, b in by_team.items()}
 
 
+DOUBLED_CF_KEYS = ("Brescia", "lâcher", "compacte")
+DOUBLED_CF_MIN_PCT = 30.0
+
+
 def _observations(out):
     """Phrases de préparation de match, générées seulement au-delà de seuils de couverture."""
     obs = []
@@ -693,9 +697,14 @@ def _observations(out):
             top = r["systemes_defensifs"][0]
             if top["part_pct"] >= 40:
                 obs.append(f"{tm} défend surtout en {top['systeme']} ({top['part_pct']:.0f} % des attaques placées adverses analysées).")
-            if any(k in s["systeme"] for s in r["systemes_defensifs"][:2] for k in ("Brescia", "lâcher", "compacte")):
-                obs.append(f"Contre {tm} : l'avant-centre est souvent doublée → les tirs extérieurs des demis et de l'arrière "
-                           f"seront ouverts ; travailler les tirs à 6-7 m et les permutations rapides côté opposé.")
+            # P1-217 : « souvent doublée » exige une part réelle (≥ 30 % des attaques placées adverses analysées) ; avant,
+            # un système « Brescia / lâcher / compacte » en 2e position à 3 % suffisait, à côté d'un pressing à 97 %.
+            doubled = sum(s["part_pct"] for s in r["systemes_defensifs"]
+                          if any(k in s["systeme"] for k in DOUBLED_CF_KEYS))
+            if doubled >= DOUBLED_CF_MIN_PCT:
+                obs.append(f"Contre {tm} : l'avant-centre est doublée sur {doubled:.0f} % des attaques placées adverses "
+                           f"analysées → les tirs extérieurs des demis et de l'arrière seront ouverts ; travailler les tirs "
+                           f"à 6-7 m et les permutations rapides côté opposé.")
             ind = r.get("indicateurs_defense", {})
             if ind.get("perimetre_libre", 0) >= 1.5:
                 obs.append(f"{tm} laisse en moyenne {ind['perimetre_libre']:.1f} attaquantes extérieures à plus de 3 m.")
