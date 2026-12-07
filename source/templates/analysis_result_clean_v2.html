@@ -194,7 +194,7 @@
       <h2>État de l’analyse</h2>
       {% if vision.available %}
         <p><strong>Pré-analyse visuelle disponible — analyse sportive partielle</strong></p>
-        <p>{{vision.sample_count}} images analysées · {{ dec(vision.duration_seconds or 0) }} s de capture décodable · confiance {{vision.confidence or "non renseignée"}}.</p>
+        <p>{{vision.sample_count}} images analysées · {{ dec(vision.duration_seconds or 0) }} s de capture décodable · {{ confidence_label_fr(vision.confidence) if vision.confidence else "confiance non renseignée" }}.</p>
       {% elif match.status in ["browser_capture_running","browser_capture_finalizing"] %}
         <p><strong>Consolidation en cours…</strong></p>
         <p class="evidence-note">La Vision finale n’est pas encore publiée ; AquaMetric attend sa persistance avant d’afficher des résultats.</p>

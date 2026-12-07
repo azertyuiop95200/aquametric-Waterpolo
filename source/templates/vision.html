@@ -9,7 +9,7 @@
 
 {% if analysis %}
 <div class="kpi-grid tactical-kpis">
-  <article class="panel kpi-card"><span>Type de vidéo</span><b class="kpi-text">{{ video_types.get(analysis.video_type, analysis.video_type|replace('_',' ')) }}</b><small>{{ confidence_label_fr(analysis.confidence) }} (heuristique)</small></article>
+  <article class="panel kpi-card"><span>Type de vidéo</span><b class="kpi-text">{{ video_type_label(analysis.video_type) }}</b><small>{{ confidence_label_fr(analysis.confidence) }} (heuristique)</small></article>
   <article class="panel kpi-card"><span>Durée</span><b>{{'%02d:%02d' % ((analysis.duration_seconds//60)|int,(analysis.duration_seconds%60)|int)}}</b><small>{{analysis.width}}×{{analysis.height}} · {{ dec(analysis.fps) }} i/s</small></article>
   <article class="panel kpi-card"><span>Images échantillonnées</span><b>{{analysis.sample_count}}</b><small>≈ toutes les {{ dec(analysis.sample_interval_seconds) }} s</small></article>
   <article class="panel kpi-card trust"><span>Jeu actif probable</span><b>{{'%02d:%02d' % ((analysis.active_seconds_estimate//60)|int,(analysis.active_seconds_estimate%60)|int)}}</b><small>Heuristique seulement — pas le temps de jeu officiel</small></article>

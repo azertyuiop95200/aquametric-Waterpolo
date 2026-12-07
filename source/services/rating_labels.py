@@ -222,6 +222,21 @@ def pct(value, decimals=None) -> str:
     return f"{v:.{int(decimals)}f}".replace(".", ",") + " %"
 
 
+VIDEO_TYPE_LABELS = {
+    "short_clip_candidate": "Extrait court (probable)",
+    "highlights_candidate": "Résumé / temps forts (probable)",
+    "full_match_candidate": "Match complet (probable)",
+    "partial_or_full_match_candidate": "Match partiel ou complet (probable)",
+    "unknown": "Type inconnu",
+}
+
+
+def video_type_label(value) -> str:
+    """Type de vidéo estimé par la vision (P3-46) ; code inconnu = lisible, jamais « Full Match Candidate »."""
+    key = str(value or "").strip()
+    return VIDEO_TYPE_LABELS.get(key.lower()) or key.replace("_", " ") or "—"
+
+
 def dec(value, decimals=1) -> str:
     """Nombre décimal à la française (P3-40) : « 12,5 », « — » si absent ou non numérique.
 
@@ -262,6 +277,7 @@ def install_rating_labels(env) -> None:
         pl=_pl,
         pct=pct,
         dec=dec,
+        video_type_label=video_type_label,
     )
     try:
         from services.event_labels import event_label, phase_label
