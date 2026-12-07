@@ -389,11 +389,22 @@ class Detector:
         return keep[:5]
 
     def _detect_yolo(self, frame, hsv):  # pragma: no cover - dépend d'un modèle externe
-        cfg = self.cfg
         res = self.yolo(frame, verbose=False, classes=[0])[0]
+        return self._yolo_boxes_to_detections(res.boxes.xyxy.cpu().numpy(), hsv)
+
+    def _yolo_boxes_to_detections(self, boxes, hsv):
+        """Boîtes « personne » du réseau -> bonnets. Mêmes garde-fous géométriques que la détection couleur
+        (P1-193) : point devant la caméra (une boîte au-dessus de l'horizon du plan des bonnets se rétroprojette
+        DERRIÈRE la caméra mobile), dans le bassin (pas le public ni les bancs), gardiens dans leur zone."""
+        cfg = self.cfg
+        H, W = hsv.shape[:2]
         out = []
-        for b in res.boxes.xyxy.cpu().numpy():
-            x1, y1, x2, y2 = b.astype(int)
+        for b in boxes:
+            x1, y1, x2, y2 = (int(round(float(c))) for c in b[:4])
+            x1, x2 = max(0, min(W, x1)), max(0, min(W, x2))
+            y1, y2 = max(0, min(H, y1)), max(0, min(H, y2))
+            if x2 <= x1 or y2 <= y1:
+                continue
             hh = max(4, (y2 - y1) // 3)
             crop = hsv[y1:y1 + hh, x1:x2]
             if crop.size == 0:
@@ -403,8 +414,14 @@ class Detector:
             cls = max(votes, key=votes.get)
             if votes[cls] < 6:
                 continue
-            u, v = (x1 + x2) / 2, y1 + hh / 2
+            u, v = (x1 + x2) / 2, y1 + min(hh, y2 - y1) / 2
             X = self.cam.backproject_to_height([u, v], cfg.cap_height_m)
+            if not np.all(np.isfinite(X)) or not _in_front(self.cam, X):
+                continue
+            if not (-1.0 <= X[0] <= cfg.pool.length + 1.0 and -1.0 <= X[1] <= cfg.pool.width + 1.0):
+                continue
+            if cls == "GK" and not in_goalkeeper_zone(X, cfg.pool):
+                continue
             out.append(Detection(cls, u, v, (x2 - x1) / 4, 1.0, X))
         return out
 

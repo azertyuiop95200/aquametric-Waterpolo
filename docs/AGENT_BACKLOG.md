@@ -614,6 +614,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Aussi : `Camera.backproject_to_height` renvoie un point derrière la caméra pour un pixel au-dessus de l'horizon du plan
   visé ; `Detector._blobs` écarte maintenant ce cas (`detect._in_front`) au lieu de compter sur le seul contrôle des bornes
   du bassin. Reste : le chemin YOLO (non couvert) ne fait pas ce contrôle.
+- [x] **P1-193** (passage 93) Détection par réseau (YOLO, `tracking3d/detect._yolo_boxes_to_detections`) : les boîtes
+  « personne » étaient ajoutées sans aucun garde-fou géométrique — une boîte au-dessus de l'horizon du plan des bonnets
+  (caméra mobile basse) était rétroprojetée DERRIÈRE la caméra, une personne du public ou du banc devenait une joueuse,
+  un gardien hors de sa zone était accepté, et une boîte débordant de l'image était découpée en indices négatifs.
+  Maintenant mêmes règles que la détection couleur (devant la caméra, bassin + 1 m, zone gardien, boîte bornée à l'image).
+  Test `tests/test_tracking3d_yolo_guards.py` (4 tests ; 2 échouent sans le correctif).
 - [x] **P1-192** (passage 92) Vol du ballon (`tracking3d/ball3d.fit_flight`) : l'initialisation prenait l'intersection du
   rayon avec le plan Z = 0,5 m même quand elle est derrière la caméra (ballon vu au-dessus de l'horizon de ce plan :
   caméra basse en tribune, fin de lob) → vol ajusté à 50-80 m du vrai, rms 12-15 px (vol rejeté ou faux). Maintenant
