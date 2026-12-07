@@ -2143,6 +2143,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Passage 24 : `analysis_input_routes_v2` réduit à `_category`/`_free_team` (seul import restant, par v3) — les routes
   masquées `create_flexible_url_analysis`/`create_flexible_uploaded_match`, `_save_upload`, `_scope_query` retirées
   (aucun import ni enregistrement, vérifié par grep + CI).
+- [x] **P3-50** (passage 104) `templates/vision.html` : `{% set video_types %}` inutilisé depuis P3-46 (global
+  `video_type_label()`) retiré (lacune du passage 103). Gabarit vérifié par `jinja2.Environment.parse`.
 - [x] **P3-49** (passage 103) Limites en français aussi sur la page « analyse automatique » (`main.autonomy_page`, `autonomy.html`) et l'espace d'analyse (`rapid_analysis_routes`, `auto_limitations`) via `limitations_fr`. Test `test_secondary_pages_translate_limitations`.
 - [x] **P3-48** (passage 103) Espace d'analyse `/match-analysis/{id}` (`rapid_analysis_routes.py`, `match_analysis_workspace.html`) : confiance des périodes observées et des évaluations brutes (« MODERATE », « PRELIMINARY ») → `confidence_label_fr` ; `install_rating_labels` ajouté à l'environnement de la route. Test `test_workspace_confidence_french`.
 - [x] **P3-47** (passage 103) Rapport portable (`/analysis/report.html`) : instants des actions confirmées et des candidats bruts (« 432.5 s »), confiance brute « (0.425) », parties « %.1f » → `dec()` (« 432,5 s », « (0,43) ») ; fiche match : confiance d'action brute « CONFIRMED » / « AUTOMATIC » → `confidence_label_fr` (« Confirmé », nouveau libellé « Automatique, à vérifier »). Test `test_portable_candidates_and_event_confidence_french`.
