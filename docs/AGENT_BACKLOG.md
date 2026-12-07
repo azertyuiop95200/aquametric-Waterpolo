@@ -3730,3 +3730,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, `dec()`,
   P3-1.
+
+### 2026-12-07 ~18:41–19:20 UTC (passage 103)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine). Aucun commit externe depuis le passage 102. Angle : lacune du passage 102 (global `dec()`),
+  puis relecture des textes visibles du rapport principal (candidats, progression, limites, tableau de toutes les
+  statistiques, rapport portable) à la recherche d'anglais et de nombres bruts.
+- Faits : P3-40 (global `dec()`, rapport principal / vision / export), P3-41 (résumés de candidats « Dense vision
+  refinement » → français), P3-42 (messages de progression des moteurs en français), P3-43 (limites des analyses
+  traduites à l'affichage, y compris analyses déjà enregistrées), P3-44 (tableau « Toutes les statistiques du match » :
+  plus de « 0.30000000000000004 »), P3-45 (durée Vision du rapport portable, couverture des actions vidéo), P3-46 (type
+  de vidéo et confiance vision en français), P3-47 (rapport portable : instants / confiance des candidats ; confiance des
+  actions de la fiche match), P3-48 (espace d'analyse : confiances), P3-49 (limites sur les pages secondaires).
+- Tests : nouveaux `test_dec_global_p3_40.py` (6), `test_candidate_summary_french_p3_41.py` (3, vérifiés localement avec
+  bouchons sqlalchemy/models), `test_progress_messages_french_p3_42.py` (2), `test_limitations_french_p3_43.py` (5),
+  `test_measurement_table_decimals_p3_44.py` (3), `test_video_type_label_p3_46.py` (4). 1ʳᵉ CI rouge sur P3-40
+  (« 'dec' is undefined » : fragment rendu par un environnement Jinja nu dans `test_analysis_measurement_recovery`) →
+  format inline dans les fragments, test inchangé ; ensuite CI v12-ci verte avant chaque avance rapide de main.
+- Lacunes : `vision.html` garde un `{% set video_types %}` devenu inutile (P3, nettoyage) ; limites anglaises écrites par
+  d'autres moteurs non littérales (f-strings) non traduites — aucune trouvée dans le parcours principal.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
