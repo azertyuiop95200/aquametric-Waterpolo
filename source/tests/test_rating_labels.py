@@ -115,3 +115,15 @@ def test_moteur_tactique_en_francais_p2_158():
     assert summarize_phase("counterattack", []).startswith("Aucune séquence")
     empty = analyze_match_tactics(SimpleNamespace(events=[]))
     assert empty["remarks"][0]["evidence"] == "0 événement vérifié disponible."
+
+
+def test_bibliotheque_tactique_en_francais_cles_stables_p2_159():
+    from services.research_knowledge import TACTICAL_LIBRARY
+
+    assert set(TACTICAL_LIBRARY) == {"even_attack", "even_defence", "power_play", "penalty_kill",
+                                     "counterattack", "defensive_recovery"}
+    for phase in TACTICAL_LIBRARY.values():
+        assert set(phase) == {"principles", "patterns", "requires_tracking_for"}
+        assert all(phase[k] for k in phase)
+    assert "largeur et profondeur" in TACTICAL_LIBRARY["even_attack"]["principles"]
+    assert "vitesse de nage" in TACTICAL_LIBRARY["counterattack"]["requires_tracking_for"]

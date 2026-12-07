@@ -1110,8 +1110,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (affichés via `confidence_label_fr`, « HIGH CONFIDENCE » ajouté) ; `templates/tactics.html` traduit (tonalités, tableau).
   `test_moteur_tactique_en_francais_p2_158`, `test_v4.py` (mêmes assertions en français). Reste : `TACTICAL_LIBRARY`
   (principes / schémas de `research_knowledge.py`) en anglais → P2-159.
-- [ ] **P2-159** Bibliothèque tactique (`services/research_knowledge.py::TACTICAL_LIBRARY` : principes, schémas, « à prouver
-  par le suivi ») en anglais, affichée sur `/tactics` et la page d'analyse approfondie. Critère : libellés français, clés stables.
+- [x] **P2-159** (passage 85) Bibliothèque tactique (`services/research_knowledge.py::TACTICAL_LIBRARY` : principes, schémas,
+  « à prouver par le suivi ») en anglais, affichée sur `/tactics` et la page d'analyse approfondie : traduite, clés de phase et
+  de rubrique inchangées. `test_bibliotheque_tactique_en_francais_cles_stables_p2_159`.
 - [x] **P2-157** (passage 85) Textes produits par `/api/matches/{id}/performance` (page d'analyse approfondie et rapport
   `analysis-metrics-surface.js`) en anglais : dimensions d'équipe (`key` anglaise stable + `label` français), motifs
   « Need at least 3 tagged shots… », préférence de tir (« Origine côté gauche », « Cible haute à droite », constante
