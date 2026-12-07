@@ -800,6 +800,10 @@ def add_event(
         perspective = "neutral"
     if phase_tag not in PHASE_TAGS:
         phase_tag = "auto"
+    # P1-206 : une joueuse de NOTRE effectif au camp « adversaire » serait créditée à sa fiche tout en comptant pour
+    # l'adversaire dans les statistiques d'équipe (et un « but encaissé » gonflerait les buts encaissés adverses).
+    if pid and perspective == "against":
+        raise HTTPException(400, detail="Une joueuse de notre effectif ne peut pas être saisie au camp « Adversaire » : choisissez « Notre équipe », ou laissez la joueuse vide pour une action adverse.")
     event = Event(
         match_id=match.id,
         player_id=pid,
