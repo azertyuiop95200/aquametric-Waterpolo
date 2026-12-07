@@ -1107,6 +1107,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   un bilan inventé par défaut (« 12 matches · 10 wins · 2 losses · 166 GF · 119 GA », « #— »). Remplacé par « Bilan
   détaillé indisponible » ; page traduite (P2-171 : jours d'entraînement, domicile / extérieur, statuts d'effectif,
   postes). Assertions de `test_v6.py` / `test_v7.py` passées au français (« Lundi », « Jeudi », mêmes horaires). Test.
+- [x] **P1-188** (passage 87) `static/i18n.js::t` renvoyait la CLÉ quand elle manquait aux dictionnaires : `apply`
+  remplaçait alors le texte rendu par le serveur par la clé brute (ex. `review.<phase>.objective` d'une phase absente du
+  dictionnaire, `dim.<nom>`, clés de lacunes de recherche, `transfer.<type>`). `apply` passe par `lookup` (sans repli sur
+  la clé) : une clé absente garde le texte serveur ; `t()` public inchangé. `tests/test_i18n_agreement.py` (vrais scripts
+  exécutés dans Node avec un DOM minimal).
+- [x] **P2-172** (passage 87) Accords perdus côté navigateur (lacune passage 86) : 18 compteurs accordés par le serveur
+  (`{{ 'x' if n >= 2 else 'y' }}`) portant `data-i18n` étaient réécrits au pluriel fixe (et parfois faux : « passes
+  enregistrées » pour « passages ») par `i18n.js`, `i18n-v122.js`, `i18n-v122-locales.js`, `i18n-v123.js`. Marqués
+  `data-i18n-agree` (historique, intelligence du match, répertoire et profil joueuse) ; en français les 4 scripts les
+  laissent intacts, les autres langues restent traduites. Test de garde : tout compteur accordé + `data-i18n` est marqué.
 - [x] **P2-170** (passage 86) Calendrier (`/calendar`) en anglais côté serveur, statut des matchs brut : traduit, statut
   via la macro commune `_match_status.html` (comme la liste des matchs), lien « Analyser un match ». Test de source.
 - [x] **P2-169** (passage 86) Page d'accueil publique (`index.html`, route `/` hors mode local) en anglais, sans lien
