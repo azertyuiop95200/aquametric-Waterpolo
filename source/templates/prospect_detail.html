@@ -23,7 +23,7 @@
   <div class="metric-card"><small>Note globale</small><strong>{{ e.overall if e.overall is not none else '—' }}{% if e.overall is not none %}/100{% endif %}</strong><p>Classement principal</p></div>
   <div class="metric-card"><small>Étoiles</small><strong class="recruitment-stars">{{ e.star_text }}</strong><p>{{ e.stars }}/5 · niveau synthétique</p></div>
   <div class="metric-card"><small>Lecture de jeu</small><strong>{{ e.game_reading.score if e.game_reading.score is not none else '—' }}{% if e.game_reading.score is not none %}/100{% endif %}</strong><p>{{ e.game_reading.label }}</p></div>
-  <div class="metric-card"><small>Confiance</small><strong>{{ (e.confidence_score*100)|round|int }}%</strong><p>{{ e.confidence_label }}</p></div>
+  <div class="metric-card"><small>Confiance</small><strong>{{ pct(e.confidence_score * 100, 0) }}</strong><p>{{ e.confidence_label }}</p></div>
 </div>
 
 <nav class="recruitment-dossier-nav" aria-label="Sections du dossier recrutement">
@@ -45,7 +45,7 @@
 <section id="lecture" class="panel">
   <div class="section-head">
     <div><span class="eyebrow">2 · LECTURE DE JEU</span><h2>{% if e.game_reading.score is not none %}{{ e.game_reading.score }}/100 · {{ e.game_reading.label }}{% else %}Non évaluée{% endif %}</h2><p class="muted">Choix, compréhension tactique, anticipation, transition et gestion des moments du match. La pondération s'adapte au poste.</p></div>
-    <span class="pill">Confiance {{ e.game_reading.confidence_label }}{% if e.game_reading.confidence_score %} · {{ (e.game_reading.confidence_score*100)|round|int }}%{% endif %}</span>
+    <span class="pill">Confiance {{ e.game_reading.confidence_label }}{% if e.game_reading.confidence_score %} · {{ pct(e.game_reading.confidence_score * 100, 0) }}{% endif %}</span>
   </div>
   <p>{{ e.game_reading.summary }}</p>
   <div class="metric-cards">
@@ -53,7 +53,7 @@
     <div class="metric-card"><small>{{ name|replace('_',' ')|title }}</small><strong>{{ value if value is not none else '—' }}</strong><p>{% if value is not none %}/100{% else %}non couvert{% endif %}</p></div>
     {% endfor %}
   </div>
-  <p class="muted">Couverture utile : {{ (e.game_reading.coverage*100)|round|int }}%. {% if e.game_reading.sources %}Sources : {{ e.game_reading.sources|join(' · ') }}.{% endif %}</p>
+  <p class="muted">Couverture utile : {{ pct(e.game_reading.coverage * 100, 0) }}. {% if e.game_reading.sources %}Sources : {{ e.game_reading.sources|join(' · ') }}.{% endif %}</p>
 </section>
 
 {% if e.deep_review %}

@@ -68,7 +68,7 @@
         <div class="sim-metric"><span>Forme récente</span><b>{{ result.auto_inputs['form_' ~ (side|lower)]|round(0)|int }}/100</b></div>
         <div class="sim-metric"><span>Fatigue</span><b>{{ result.auto_inputs['fatigue_' ~ (side|lower)]|round(0)|int }}/100</b></div>
         <div class="sim-metric"><span>Repos</span><b>{{ result.auto_inputs['rest_' ~ (side|lower)] }} j</b></div>
-        <div class="sim-metric"><span>Couverture</span><b>{{ (profile.coverage * 100)|round(0)|int }}%</b></div>
+        <div class="sim-metric"><span>Couverture</span><b>{{ pct(profile.coverage * 100, 0) }}</b></div>
         <div class="sim-metric"><span>Attaque</span><b>{{ profile.attack|round(0)|int }}</b></div>
         <div class="sim-metric"><span>Défense</span><b>{{ profile.defence|round(0)|int }}</b></div>
         <div class="sim-metric"><span>Gardienne</span><b>{{ profile.goalkeeper|round(0)|int }}</b></div>
@@ -87,12 +87,12 @@
 <section class="panel">
   <div class="section-title"><div><span class="eyebrow">25K MONTE-CARLO + ENSEMBLE</span><h2>Pronostic central</h2></div><span class="pill">confiance {{ result.confidence }}/100</span></div>
   <div class="sim-scoreboard simulation-score">
-    <div class="sim-score-team"><small>{{ result.team_a }}</small><b>{{ result.avg_a }}</b><strong>{{ result.win_a }}% victoire</strong><span class="muted">force {{ result.strength_a }}</span></div>
+    <div class="sim-score-team"><small>{{ result.team_a }}</small><b>{{ result.avg_a }}</b><strong>{{ pct(result.win_a) }} victoire</strong><span class="muted">force {{ result.strength_a }}</span></div>
     <div class="sim-score-mid">—</div>
-    <div class="sim-score-team"><small>{{ result.team_b }}</small><b>{{ result.avg_b }}</b><strong>{{ result.win_b }}% victoire</strong><span class="muted">force {{ result.strength_b }}</span></div>
+    <div class="sim-score-team"><small>{{ result.team_b }}</small><b>{{ result.avg_b }}</b><strong>{{ pct(result.win_b) }} victoire</strong><span class="muted">force {{ result.strength_b }}</span></div>
   </div>
   <div class="sim-prob-track" aria-label="Distribution victoire nul défaite"><div class="sim-prob-a" style="width:{{ result.win_a }}%"></div><div class="sim-prob-d" style="width:{{ result.draw }}%"></div><div class="sim-prob-b" style="width:{{ result.win_b }}%"></div></div>
-  <div class="sim-prob-labels"><span>A {{ result.win_a }}%</span><span>Nul {{ result.draw }}%</span><span>B {{ result.win_b }}%</span></div>
+  <div class="sim-prob-labels"><span>A {{ pct(result.win_a) }}</span><span>Nul {{ pct(result.draw) }}</span><span>B {{ pct(result.win_b) }}</span></div>
   {% if result.cross_level %}<div class="notice danger-box"><b>Écart de niveau majeur</b><p>La hiérarchie de compétition domine. Le moteur empêche qu'un simple ajustement tactique efface artificiellement cet écart.</p></div>{% endif %}
 </section>
 
@@ -108,7 +108,7 @@
   </section>
   <section class="panel">
     <span class="eyebrow">SCORES LES PLUS PROBABLES</span><h2>Distribution</h2>
-    <div class="sim-list">{% for item in result.top_scores[:6] %}<div class="sim-list-row"><b>{{ item.score }}</b><span>{{ item.probability }}%</span><small class="muted">{{ item.count }} scénarios</small></div>{% endfor %}</div>
+    <div class="sim-list">{% for item in result.top_scores[:6] %}<div class="sim-list-row"><b>{{ item.score }}</b><span>{{ pct(item.probability) }}</span><small class="muted">{{ item.count }} scénarios</small></div>{% endfor %}</div>
   </section>
 </div>
 
@@ -144,8 +144,8 @@
     <article><h3>{{ team }}</h3>
       {% if season.available %}<p class="muted">Projection provisoire sur les rencontres disponibles : barème hypothétique 3 points / victoire, 1 / nul, 0 / défaite, top 4 pour les playoffs et deux dernières places hors maintien. Format réel et départages à confirmer ; un calendrier partiel ne représente pas toute la saison.</p>
       <div class="sim-auto-metrics">
-        <div class="sim-metric"><span>Titre</span><b>{{ season.title }}%</b></div><div class="sim-metric"><span>Top 3</span><b>{{ season.top3 }}%</b></div>
-        <div class="sim-metric"><span>Playoffs</span><b>{{ season.playoffs }}%</b></div><div class="sim-metric"><span>Maintien</span><b>{{ season.survival }}%</b></div>
+        <div class="sim-metric"><span>Titre</span><b>{{ pct(season.title) }}</b></div><div class="sim-metric"><span>Top 3</span><b>{{ pct(season.top3) }}</b></div>
+        <div class="sim-metric"><span>Playoffs</span><b>{{ pct(season.playoffs) }}</b></div><div class="sim-metric"><span>Maintien</span><b>{{ pct(season.survival) }}</b></div>
         <div class="sim-metric"><span>Rang moyen</span><b>{{ season.average_rank }}</b></div><div class="sim-metric"><span>Simulations</span><b>{{ season.simulations }}</b></div>
       </div>
       {% else %}<p class="muted">{{ season.reason }}</p>{% endif %}
@@ -156,7 +156,7 @@
 
 <section class="panel">
   <div class="section-title"><div><span class="eyebrow">CALIBRATION</span><h2>Contrôle rétrospectif</h2></div><span class="pill">{{ result.validation.sample }} matchs</span></div>
-  <p>{{ result.validation.label }}{% if result.validation.direction_accuracy is not none %} · précision directionnelle {{ result.validation.direction_accuracy }}%{% endif %}</p>
+  <p>{{ result.validation.label }}{% if result.validation.direction_accuracy is not none %} · précision directionnelle {{ pct(result.validation.direction_accuracy) }}{% endif %}</p>
 </section>
 
 <div class="notice warning"><b>Lecture responsable de la projection</b><p>{{ result.disclaimer }}</p><p><b>{{ result.team_a }} :</b> {{ evidence_label(result.data_status_a) }} · {{ evidence_label(result.roster_status_a) }}. <b>{{ result.team_b }} :</b> {{ evidence_label(result.data_status_b) }} · {{ evidence_label(result.roster_status_b) }}.</p></div>

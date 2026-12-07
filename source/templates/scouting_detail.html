@@ -61,7 +61,7 @@
               <div class="scout-player-meta"><span>{{ p.birth_year or '—' }}</span><span>{{ p.nationality or '—' }}</span><span>{{ p.role }}</span></div>
             </div>
           </div>
-          <div class="resource-status"><b>{{ p.coverage_score }}%</b><small>couverture {{ p.coverage_state }}</small><span>{{ (p.confidence*100)|round|int }}% confiance identité</span></div>
+          <div class="resource-status"><b>{{ pct(p.coverage_score) }}</b><small>couverture {{ p.coverage_state }}</small><span>{{ pct(p.confidence * 100, 0) }} confiance identité</span></div>
         </div>
 
         <div class="player-context">
@@ -99,8 +99,8 @@
         {% if p.shot.observations %}
         <div class="shot-evidence">
           <b>Intelligence tirs :</b> {{ p.shot.observations }} {{ 'observation' if (p.shot.observations or 0) < 2 else 'observations' }}, {{ p.shot.located }} {{ 'localisée' if (p.shot.located or 0) < 2 else 'localisées' }}
-          {% if p.shot.side_preference %} · tendance {{ p.shot.side_preference }} {{ p.shot.side_share }}%{% endif %}
-          {% if p.shot.efficiency is not none %} · {{ p.shot.efficiency }}% de buts sur {{ p.shot.known_outcomes }} issues connues{% endif %}
+          {% if p.shot.side_preference %} · tendance {{ p.shot.side_preference }} {{ pct(p.shot.side_share) }}{% endif %}
+          {% if p.shot.efficiency is not none %} · {{ pct(p.shot.efficiency) }} de buts sur {{ p.shot.known_outcomes }} issues connues{% endif %}
           {% if p.shot.top_contexts %} · contextes {{ p.shot.top_contexts|join(', ') }}{% endif %}
         </div>
         {% endif %}

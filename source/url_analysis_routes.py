@@ -16,6 +16,8 @@ from services.video import is_http_url, youtube_embed
 
 BASE_DIR = Path(__file__).resolve().parent
 TEMPLATES = Jinja2Templates(directory=BASE_DIR / "templates")
+from services.rating_labels import install_rating_labels  # noqa: E402
+install_rating_labels(TEMPLATES.env)  # pct() et libellés français (P3-38)
 router = APIRouter()
 
 QUICK_EVENT_TYPES = (

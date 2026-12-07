@@ -16,6 +16,8 @@ from analysis_library_routes_v2 import router as analysis_library_router
 
 BASE_DIR = Path(__file__).resolve().parent
 TEMPLATES = Jinja2Templates(directory=BASE_DIR / "templates")
+from services.rating_labels import install_rating_labels  # noqa: E402
+install_rating_labels(TEMPLATES.env)  # pct() et libellés français (P3-38)
 router = APIRouter()
 
 

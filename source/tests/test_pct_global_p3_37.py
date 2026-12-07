@@ -15,6 +15,15 @@ FIXED = (
     "premium_analysis_library.html",
     "premium_analysis_library_detail.html",
     "premium_national_teams.html",
+    # P3-38 : pages URL / scouting / simulation / profils / prospects / session vidéo
+    "url_analysis.html",
+    "scouting_detail.html",
+    "match_simulation.html",
+    "player_intelligence.html",
+    "player_intelligence_detail.html",
+    "unified_player_profile.html",
+    "prospect_detail.html",
+    "video_session_elite.html",
 )
 
 
@@ -43,12 +52,14 @@ def test_fixed_templates_no_raw_percent_suffix():
     install_rating_labels(env)
     for name in FIXED:
         src = (TEMPLATES / name).read_text(encoding="utf-8")
-        assert not re.search(r"\}\}%", src), name  # plus de « 33.3% » ni « —% »
+        # plus de « 33.3% » ni « —% » (les largeurs CSS « width:{{x}}% » restent permises)
+        assert not re.search(r"(?<!width:)(?<!height:)\{\{[^{}]*\}\}%", src), name
         assert "pct(" in src, name
         env.parse(src)  # gabarit toujours valide
 
 
 def test_route_environments_install_pct():
-    for name in ("analysis_library_product_routes.py", "analysis_library_routes_v2.py", "premium_product_routes.py"):
+    for name in ("analysis_library_product_routes.py", "analysis_library_routes_v2.py", "premium_product_routes.py",
+                 "url_analysis_routes.py", "evidence_coverage_routes.py"):
         src = (ROOT / name).read_text(encoding="utf-8")
         assert "install_rating_labels(TEMPLATES.env)" in src, name
