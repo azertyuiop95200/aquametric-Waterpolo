@@ -93,13 +93,15 @@ def analyze_match_tactics(match) -> dict:
     # duration, passes, exclusions, shot origin/outcome) but competition context matters.
     if len(power) >= 3:
         pp_shots = sum(1 for x in power if x["shots_for"] > 0)
-        pp_goals = sum(x["goals_for"] for x in power)
+        # P1-199 : réussite = séquences conclues par AU MOINS un but (une supériorité finit au but) ; avant, la somme des
+        # buts de la fenêtre de 35 s pouvait dépasser le nombre de séquences (> 100 %).
+        pp_goals = sum(1 for x in power if x["goals_for"] > 0)
         pp_passes = sum(x["passes"] for x in power)
         pp_times = [x["time_to_first_shot"] for x in power if x["time_to_first_shot"] is not None]
         headline.append({
             "label": "Réussite en Zone+ (tags)",
             "value": f"{_pct(pp_goals, len(power))}%",
-            "detail": f"{pp_goals}/{len(power)} séquences · {_pct(pp_shots, len(power))} % avec un tir tagué"
+            "detail": f"{pp_goals}/{len(power)} séquences conclues par un but · {_pct(pp_shots, len(power))} % avec un tir tagué"
         })
         if pp_times:
             avg_pp_time = sum(pp_times) / len(pp_times)
@@ -112,11 +114,12 @@ def analyze_match_tactics(match) -> dict:
             })
 
     if len(penalty_kill) >= 2:
-        conceded = sum(x["goals_against"] for x in penalty_kill)
+        # P1-199 : séquences d'infériorité avec but encaissé (jamais plus que le nombre de séquences : stop % ≥ 0).
+        conceded = sum(1 for x in penalty_kill if x["goals_against"] > 0)
         headline.append({
             "label": "Stops à 5 contre 6 (tags)",
             "value": f"{_pct(len(penalty_kill)-conceded, len(penalty_kill))}%",
-            "detail": f"{nb(conceded, 'but encaissé', 'buts encaissés')} en {len(penalty_kill)} séquences d'infériorité taguées"
+            "detail": f"{conceded} {pl(conceded, 'séquence', 'séquences')} avec but encaissé sur {len(penalty_kill)} séquences d'infériorité taguées"
         })
 
     if len(counter) >= 3:

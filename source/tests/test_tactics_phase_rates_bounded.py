@@ -1,0 +1,43 @@
+"""P1-199 : taux de réussite en supériorité / stops en infériorité bornés à [0, 100] %.
+
+Une séquence taguée couvre jusqu'à 35 s : deux buts de la même équipe peuvent y tomber (le 2ᵉ sans nouveau
+marqueur de phase). Avant, la somme des buts était divisée par le nombre de séquences (Zone+ > 100 %, stops < 0 %).
+"""
+from types import SimpleNamespace
+
+from services.tactical_engine import analyze_match_tactics
+
+
+def ev(second, kind, perspective="for", phase="auto"):
+    return SimpleNamespace(second=second, event_type=kind, note="", player_id=None, confidence="CONFIRMED",
+                           context_meta=SimpleNamespace(perspective=perspective, phase_tag=phase, quality_tag=""))
+
+
+def _headline(report, label):
+    return next(h for h in report["headline"] if h["label"] == label)
+
+
+def _pct(value):
+    return float(value.rstrip("%"))
+
+
+def test_power_play_success_counts_sequences_with_a_goal():
+    events = []
+    for start in (0, 100, 200):
+        events += [ev(start, "power_play_start"), ev(start + 8, "goal"), ev(start + 25, "goal")]
+    report = analyze_match_tactics(SimpleNamespace(events=events))
+    pp = _headline(report, "Réussite en Zone+ (tags)")
+    assert _pct(pp["value"]) == 100.0
+    assert pp["detail"].startswith("3/3 séquences")
+
+
+def test_penalty_kill_stops_never_negative():
+    events = []
+    for start in (0, 100):
+        events += [ev(start, "penalty_kill_start"), ev(start + 5, "goal", "against"), ev(start + 20, "goal", "against")]
+    events += [ev(300, "penalty_kill_start"), ev(310, "save")]
+    report = analyze_match_tactics(SimpleNamespace(events=events))
+    pk = _headline(report, "Stops à 5 contre 6 (tags)")
+    assert 0.0 <= _pct(pk["value"]) <= 100.0
+    assert _pct(pk["value"]) == round(100 / 3, 1)
+    assert "2 séquences avec but encaissé sur 3" in pk["detail"]
