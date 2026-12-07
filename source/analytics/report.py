@@ -586,7 +586,33 @@ def _capped_situation_goals_note(A, B):
     return (' Ces buts de possession ne sont pas comptés dans les tableaux par situation, plafonnés aux tirs « but » '
             'codés (' + E(' ; '.join(parts)) + ').')
 
-def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None, heat=None, pool=None, tracking_quality=None, banner=None, events=None, coverage=None, snaps=None):
+def _duree_min(sec):
+    """« 8 min », « 7 min 30 s » : durée d'une période écrite en clair."""
+    sec = int(round(sec))
+    m, s = divmod(sec, 60)
+    return f'{m} min' + (f' {s:02d} s' if s else '')
+
+
+def periods_note(events=None, period_s=None, overtime_s=None):
+    """Durée des périodes réellement réglée pour le match (jeunes 4 x 7 / 4 x 6, prolongations) : avant, la méthode
+    affichait toujours « Périodes de 8 min », faux pour un match de jeunes ou une prolongation de 3 min."""
+    from analytics.events import PERIOD_S
+    reg = period_s or PERIOD_S
+    note = f'Périodes de {_duree_min(reg)}'
+    if any(_int_period(e.get('periode')) >= 5 for e in (events or [])):
+        note += f' ; prolongations de {_duree_min(overtime_s or reg)}'
+    return note + '.'
+
+
+def _int_period(p):
+    try:
+        return int(p)
+    except (TypeError, ValueError):
+        return 0
+
+
+def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None, heat=None, pool=None, tracking_quality=None, banner=None, events=None, coverage=None, snaps=None,
+          period_s=None, overtime_s=None):
     pool = pool or Pool()
     A, B = S['equipes']['A'], S['equipes']['B']
     meta = meta or {}
@@ -960,7 +986,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 '<li>Supériorité % = buts marqués en 6c5 / occasions de supériorité (possessions « superiorite » codées, sinon exclusions adverses).</li>'
                 '<li>% arrêts = arrêts / (arrêts + buts encaissés), tirs hors cadre et contrés exclus.</li>'
                 '<li>Zones de tir mesurées depuis la ligne de but attaquée ; axe = ±3 m (0-5 m) ou ±4 m (5-8 m) autour du centre du but.</li>'
-                '<li>Lignes : 2 m rouge, 5 m jaune, 6 m vert (règles World Aquatics). Périodes de 8 min.</li></ul></section>')
+                '<li>Lignes : 2 m rouge, 5 m jaune, 6 m vert (règles World Aquatics). '
+                + periods_note(events, period_s, overtime_s) + '</li></ul></section>')
 
     def _shootout_detail(so, noms):
         # P2-57 : tir par tir, par équipe, dans l'ordre codé (✓ but, ✗ manqué) ; tireuse non codée = « ? ».

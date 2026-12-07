@@ -36,7 +36,8 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     from analytics import advanced, shot_context
     snaps = shot_context.snapshots(rows, tracking['frames'], pool, tracking['attack']) if tracking else []
     cov = advanced.coverage(rows, tracking=bool(tracking), tracked_shots=len(snaps))
-    html = report.build(S, title=title, meta=meta, pool=pool, banner=banner, events=rows, coverage=cov, snaps=snaps, **kw)
+    html = report.build(S, title=title, meta=meta, pool=pool, banner=banner, events=rows, coverage=cov, snaps=snaps,
+                        period_s=period_s, overtime_s=overtime_s, **kw)
     return html, errors
 
 

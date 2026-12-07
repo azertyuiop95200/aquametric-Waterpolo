@@ -1502,6 +1502,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « exclusion_obtenue »), règle P1-170. Penalties et fautes ordinaires non exigés (zéro est fréquent). Deux assertions
   de `test_analytics_penalty_measured.py` passées de « Mesuré » à « Partiel » (intention P1-82 conservée : jamais
   « Non mesuré »). `test_fouls_family_partial_without_any_exclusion_p1_182`.
+- [x] **P1-209** (passage 104) Rapport statistique, « Définitions » : « Périodes de 8 min » écrit en dur, faux pour un
+  match de jeunes (4 x 7 / 4 x 6, `period_s` réglé) ou une prolongation de 3 min. `report.periods_note` (durée réglée,
+  « 7 min 30 s », prolongations mentionnées seulement si codées) ; `cli.generate_report` passe `period_s`/`overtime_s` à
+  `report.build`. Contrôles de cohérence : numéros internes « (P1-72) », « (P1-87, P1-181) » retirés du texte visible.
+  `tests/test_analytics_period_note_p1_209.py` (4 tests, échouent sans le correctif).
+
 ### P2 — exhaustivité
 
 - [x] **P2-68** (passage 41) Feuille de totaux avec une colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots »,

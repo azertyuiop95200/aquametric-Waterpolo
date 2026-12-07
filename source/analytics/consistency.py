@@ -258,8 +258,8 @@ def checks(events, pool=None, names=None, shootout=None):
             n_lines = sum(1 for e in events if e['type'] == ftype and e['equipe'] == opp)
             if n_poss > n_lines:
                 issues.append(f"{names[team]} : {_pl(n_poss, f'{n_poss} possession terminée', f'{n_poss} possessions terminées')} par « {issue} » mais "
-                              f"{_pl(n_lines, f'{n_lines} ligne', f'{n_lines} lignes')} « {ftype} » {_pl(n_lines, 'codée', 'codées')} pour {names[opp]} — {label}s d'équipe comptées d'après les possessions "
-                              f"(P1-87, P1-181), mais fautes personnelles sous-comptées (fautive inconnue)"
+                              f"{_pl(n_lines, f'{n_lines} ligne', f'{n_lines} lignes')} « {ftype} » {_pl(n_lines, 'codée', 'codées')} pour {names[opp]} — {label}s d'équipe comptées d'après les possessions, "
+                              f"mais fautes personnelles sous-comptées (fautive inconnue)"
                               f"{' et occasions de supériorité possiblement sous-comptées' if ftype == 'exclusion' else ''} ; "
                               f"coder la ligne « {ftype} » (avec la fautive).")
     # 4. Deux buts de la même équipe au même instant (doublon probable).
@@ -369,7 +369,7 @@ def checks(events, pool=None, names=None, shootout=None):
         pen_fouls = sum(1 for e in events if e['type'] == 'penalty_concede' and e['equipe'] == opp)
         if pen_shots > pen_fouls:
             issues.append(f"{names[team]} : {_pl(pen_shots, f'{pen_shots} tir', f'{pen_shots} tirs')} de penalty pour {_pl(pen_fouls, f'{pen_fouls} faute de penalty adverse codée', f'{pen_fouls} fautes de penalty adverses codées')} — "
-                          "« penalties obtenus » / « concédés » comptés d'après les tirs (P1-72), mais fautes personnelles adverses "
+                          "« penalties obtenus » / « concédés » comptés d'après les tirs, mais fautes personnelles adverses "
                           "sous-comptées (fautive inconnue) ; fautes probablement non codées.")
     # 4d. Temps morts au-delà du nombre réglementaire (2 par équipe en temps réglementaire).
     for team in ('A', 'B'):
