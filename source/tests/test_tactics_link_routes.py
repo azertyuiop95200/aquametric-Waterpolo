@@ -310,18 +310,24 @@ def test_tracking3d_halftime_prefilled_from_linked_match_coding(tmp_path, monkey
     match_id = _match(client)
     with SessionLocal() as db:
         owner = db.get(Match, match_id).owner_id
-        db.add(MatchStatCoding(match_id=match_id, owner_id=owner, csv_text=(
-            "periode,chrono,equipe,joueur,type,issue,video_s\n"
-            "1,7:00,A,4,tir,but,100\n2,1:00,A,4,tir,but,900\n3,7:00,B,4,tir,but,1300\n")))
+        from sqlalchemy import select
+        coding = db.scalar(select(MatchStatCoding).where(MatchStatCoding.match_id == match_id))
+        if coding is None:
+            coding = MatchStatCoding(match_id=match_id, owner_id=owner)
+            db.add(coding)
+        coding.csv_text = ("periode,chrono,equipe,joueur,type,issue,video_s\n"
+                           "1,7:00,A,4,tir,but,100\n2,1:00,A,4,tir,but,900\n3,7:00,B,4,tir,but,1300\n")
         db.commit()
     job_id = _job(owner, tmp_path, monkeypatch, status="uploaded", with_json=False)
     with SessionLocal() as db:
         job = db.get(t3d.Tracking3DJob, job_id)
         job.duration_s = 3000.0
         db.commit()
-    client.post(f"/matches/{match_id}/tactique/lier", data={"job_id": str(job_id)})
+    assert client.post(f"/tracking-3d/jobs/{job_id}/match", data={"match_id": str(match_id)},
+                       follow_redirects=False).status_code == 303
     page = client.get(f"/tracking-3d/jobs/{job_id}/calibrate").text
-    assert 'id="t3d-ht-note"' not in page          # décalage non saisi : rien de deviné
-    client.post(f"/matches/{match_id}/tactique/lier", data={"job_id": str(job_id), "offset_s": "100"})
+    assert 'id="t3d-ht"' in page and 'id="t3d-ht-note"' not in page          # décalage non saisi : rien de deviné
+    assert client.post(f"/matches/{match_id}/tactique/lier", data={"job_id": str(job_id), "offset_s": "100"},
+                       follow_redirects=False).status_code == 303
     page = client.get(f"/tracking-3d/jobs/{job_id}/calibrate").text
     assert 'value="1000"' in page and 'id="t3d-ht-note"' in page and "à vérifier" in page
