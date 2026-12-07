@@ -1103,6 +1103,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   JSON / API, étaient rejetées (« chrono illisible », « video_s illisible » : le « S » final était pris pour l'unité).
   `app_bridge._iso_seconds` : chrono restant, temps écoulé et instant vidéo les lisent ; un chrono ≥ 1 h reste refusé.
   Vaut aussi pour CSV / XML. `test_iso_8601_durations_are_read_p2_144`.
+- [x] **P2-160** (passage 85) Rapport coach (`/matches/{id}/report`, bouton « Rapport » de la page du match et de l'espace
+  d'analyse) en anglais : synthèse (`services/reporting.py`, accords via `nb`), indicateurs, qualité des données, candidats
+  automatiques (libellé « But candidat (à vérifier) » via `event_label`, confiance traduite) et types de rapports traduits ;
+  valeur absente affichée « — ». `test_rapport_coach_en_francais_et_candidats_signales_p2_160`.
 - [x] **P2-158** (passage 85) Moteur tactique (`services/tactical_engine.py`, utilisé par la page du match, l'analyse
   approfondie, `/tactics`, le snapshot produit et les séquences) entièrement en anglais : indicateurs, remarques, résumés de
   phase (« 1 tagged sequences »), libellés « Power Play », limites et grille de recherche rédigés en français accordé

@@ -127,3 +127,18 @@ def test_bibliotheque_tactique_en_francais_cles_stables_p2_159():
         assert all(phase[k] for k in phase)
     assert "largeur et profondeur" in TACTICAL_LIBRARY["even_attack"]["principles"]
     assert "vitesse de nage" in TACTICAL_LIBRARY["counterattack"]["requires_tracking_for"]
+
+
+def test_rapport_coach_en_francais_et_candidats_signales_p2_160():
+    from services.event_labels import event_label
+    from services.reporting import _executive_summary
+
+    assert event_label("goal_candidate") == "But candidat (à vérifier)"
+    assert event_label("shot_on_target_candidate").endswith("candidat à vérifier")
+    text = _executive_summary({"goal": 3, "turnover": 2}, {"goal": 1}, {"event_count": 5, "confidence": "PRELIMINARY"},
+                              {"goal_candidates": 1})
+    assert "Le score tagué se lit actuellement 3–1." in text
+    assert "2 pertes de possession vérifiées" in text and "préliminaire" in text
+    assert "1 but candidat appuyé par le tableau d'affichage, à vérifier" in text
+    assert "Tagged" not in text and "verified" not in text
+    assert _executive_summary({}, {}, {}, {}).startswith("Le rapport est prêt")
