@@ -40,7 +40,8 @@ from url_analysis_routes import (
 
 BASE_DIR = Path(__file__).resolve().parent
 TEMPLATES = Jinja2Templates(directory=BASE_DIR / "templates")
-from services.rating_labels import install_rating_labels  # noqa: E402
+from services.rating_labels import confidence_label_fr, install_rating_labels  # noqa: E402
+from services.accords import nb  # noqa: E402
 install_rating_labels(TEMPLATES.env)
 router = APIRouter()
 
@@ -216,9 +217,9 @@ def analysis_history_page(request: Request, db: Session = Depends(get_db)):
         for item in jobs:
             runs.append({"kind": "analysis", "id": item.id, "created_at": item.created_at, "status": item.status, "engine": item.stage, "detail": item.message})
         for item in visions:
-            runs.append({"kind": "vision", "id": item.id, "created_at": item.created_at, "status": item.status, "engine": item.engine_version, "detail": f"{item.sample_count} samples · {item.confidence} confidence"})
+            runs.append({"kind": "vision", "id": item.id, "created_at": item.created_at, "status": item.status, "engine": item.engine_version, "detail": f"{nb(item.sample_count, 'image analysée', 'images analysées')} · {confidence_label_fr(item.confidence).lower()}"})
         for item in autos:
-            runs.append({"kind": "auto", "id": item.id, "created_at": item.created_at, "status": item.status, "engine": item.engine_version, "detail": "OCR / periods / event candidates"})
+            runs.append({"kind": "auto", "id": item.id, "created_at": item.created_at, "status": item.status, "engine": item.engine_version, "detail": "OCR / périodes / candidats d'événements (à vérifier)"})
         runs.sort(key=lambda r: r["created_at"], reverse=True)
         total_runs += len(runs)
         rows.append({"match": match, "runs": runs, "events_count": events_count, "media_count": media_count})

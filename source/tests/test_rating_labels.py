@@ -249,3 +249,38 @@ def test_dossier_joueuse_mercato_couverture_en_francais_p2_164():
         sources=[N(name="n", platform="p", refresh_hours=6, trust_level="official", note="", url="u")]))
     assert "1 rumeur" in mk and "Rumeurs actives" in mk and "Féminin" in mk and "entretien média direct" in mk
     assert "Active rumours" not in mk and "Search profile" not in mk and "every 6h" not in mk
+
+
+def test_historique_des_analyses_en_francais_p2_165():
+    import re
+    from datetime import datetime
+    from pathlib import Path
+    from types import SimpleNamespace as N
+
+    import jinja2
+
+    from services.rating_labels import install_rating_labels, run_status_label
+
+    assert run_status_label("analysis_failed") == "échec de l'analyse" and run_status_label("x_y") == "x y"
+    root = Path(__file__).resolve().parents[1]
+    assert "samples ·" not in (root / "extensions.py").read_text(encoding="utf-8")
+    env = jinja2.Environment(loader=jinja2.ChoiceLoader([
+        jinja2.DictLoader({"base.html": "{% block content %}{% endblock %}"}),
+        jinja2.FileSystemLoader(str(root / "templates")),
+    ]))
+    install_rating_labels(env)
+
+    def text(html):
+        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+
+    match = N(id=3, match_date=None, competition=None, team=N(name="A"), opponent="B")
+    run = {"kind": "vision", "created_at": datetime(2026, 12, 7, 2, 0), "status": "baseline_complete",
+           "engine": "vision-v1", "detail": "12 images analysées"}
+    page = text(env.get_template("analysis_history.html").render(
+        rows=[{"match": match, "runs": [run], "events_count": 1, "media_count": 0}], total_runs=1, web_demo_mode=True))
+    assert "1 passage enregistré" in page and "1 événement codé" in page and "0 preuve" in page
+    assert "pré-analyse terminée" in page and "vision-v1" in page and "Stockage de démonstration" in page
+    for english in ("saved runs", "tagged events", "evidence items", "Open match", "baseline complete"):
+        assert english not in page
+    empty = text(env.get_template("analysis_history.html").render(rows=[], total_runs=0))
+    assert "Aucune analyse de match enregistrée" in empty and "Analyser un match" in empty

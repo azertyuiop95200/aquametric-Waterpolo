@@ -169,6 +169,21 @@ def evidence_label(value) -> str:
     return EVIDENCE_LABELS.get(key.lower()) or key.replace("_", " ") or "—"
 
 
+RUN_STATUS_LABELS = {
+    "queued": "en attente", "running": "en cours", "analysis_running": "analyse en cours",
+    "complete": "terminé", "completed": "terminé", "done": "terminé", "analysis_ready": "analyse prête",
+    "baseline_complete": "pré-analyse terminée", "baseline_scanned": "pré-analyse effectuée",
+    "autonomy_scanned": "analyse automatique effectuée", "failed": "échec", "analysis_failed": "échec de l'analyse",
+    "partial": "partiel", "local_video_required": "vidéo locale nécessaire", "cancelled": "annulé",
+}
+
+
+def run_status_label(value) -> str:
+    """Statut d'un passage d'analyse ; inconnu = valeur lisible d'origine."""
+    key = str(value or "").strip()
+    return RUN_STATUS_LABELS.get(key.lower()) or key.replace("_", " ") or "—"
+
+
 def install_rating_labels(env) -> None:
     """Rend les libellés disponibles dans tous les gabarits d'un environnement Jinja."""
     env.globals.update(
@@ -181,6 +196,7 @@ def install_rating_labels(env) -> None:
         metric_group_label=metric_group_label,
         zone_label=zone_label,
         evidence_label=evidence_label,
+        run_status_label=run_status_label,
     )
     try:
         from services.event_labels import event_label, phase_label

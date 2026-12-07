@@ -1103,6 +1103,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   JSON / API, étaient rejetées (« chrono illisible », « video_s illisible » : le « S » final était pris pour l'unité).
   `app_bridge._iso_seconds` : chrono restant, temps écoulé et instant vidéo les lisent ; un chrono ≥ 1 h reste refusé.
   Vaut aussi pour CSV / XML. `test_iso_8601_durations_are_read_p2_144`.
+- [x] **P2-165** (passage 86) Historique des analyses (`/analysis-history`, « Mes analyses ») rendue en anglais par le serveur
+  (traduite seulement après coup par `static/i18n-v122.js` : page anglaise sans JavaScript ou avant chargement). Textes en français côté serveur,
+  accords (0 et 1 au singulier), statut des passages via `run_status_label`, détails des passages vision / auto en
+  français (`extensions.py`, « candidats d'événements (à vérifier) »). Corrigé au passage les accords de P2-164
+  (« 0 tir localisé », règle `services/accords.py`). Test de rendu dans `test_rating_labels.py`.
 - [x] **P2-164** (passage 86) Pages de scouting reliées aux joueuses encore en anglais : dossier joueuse
   (`player_intelligence_detail.html`), couverture des preuves (`evidence_coverage.html`), mercato (`transfer_watch.html`).
   Textes traduits côté serveur ; mesures, groupes, zones de tir, niveaux de source / statuts via `metric_label`,
