@@ -3766,3 +3766,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   d'autres moteurs non littérales (f-strings) non traduites — aucune trouvée dans le parcours principal.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-07 ~19:40–20:20 UTC (passage 104)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine). Aucun commit externe depuis le passage 103. Angle : relecture intégrale de deux rapports statistiques générés
+  (match avec penalty sans faute codée, prolongation 3 min, contre-attaque codée sur les tirs seuls ; match avec
+  possessions en situation) et des exports CSV équipes / périodes / joueuses, chiffres recalculés à la main (temps en tête,
+  plus longues périodes sans but, durées de possession, moment du tir) : tous justes, sauf les deux défauts ci-dessous.
+- Faits : P1-209 (méthode : « Périodes de 8 min » en dur → durée réglée + prolongations ; numéros internes « (P1-72) »
+  retirés des contrôles de cohérence), P1-210 (buts en contre-attaque mesurés par les tirs codés : ligne défense et export
+  cohérents avec « par situation »), P3-50 (variable inutile de `vision.html`).
+- Tests : nouveaux `test_analytics_period_note_p1_209.py` (4), `test_analytics_ca_goals_measured_p1_210.py` (3, 2
+  échouent sans le correctif) ; 607 tests purs analytics OK ; CI v12-ci verte sur `agent/p1-209`, `agent/p1-210`,
+  `agent/p3-50` avant chaque avance rapide de main.
+- Lacunes : la suppression des branches distantes `agent/*` est refusée (HTTP 403) — elles s'accumulent (~350) ; à faire
+  par un humain si besoin (sans enjeu fonctionnel).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
