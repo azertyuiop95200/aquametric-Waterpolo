@@ -79,7 +79,11 @@ def _analysis_type(event_type: str) -> str:
 
 
 def _title(event_type: str, prefix: str = "") -> str:
-    label = (event_type or "study moment").replace("_", " ").strip().title()
+    """Titre français d'un média (P3-32 : avant « Shot Blocked », « Candidat · Goal Candidate »)."""
+    from services.event_labels import event_label
+    label = event_label(event_type) if event_type else "Moment à étudier"
+    if prefix and "vérifier" in label:   # le libellé dit déjà « candidat à vérifier » : pas de préfixe redondant
+        prefix = ""
     return f"{prefix}{label}".strip()
 
 
