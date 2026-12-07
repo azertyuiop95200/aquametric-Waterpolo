@@ -51,3 +51,11 @@ def test_portable_candidates_and_event_confidence_french():
     assert confidence_label_fr("AUTOMATIC") == "Automatique, à vérifier"
     detail = (TEMPLATES / "match_detail.html").read_text(encoding="utf-8")
     assert "<small>{{e.confidence}}</small>" not in detail
+
+
+def test_workspace_confidence_french():
+    """P3-48 : espace d'analyse (/match-analysis/{id}) — confiance des périodes et des évaluations en français."""
+    src = (TEMPLATES / "match_analysis_workspace.html").read_text(encoding="utf-8")
+    assert "{{ period.confidence }}" not in src and "{{ r.confidence }}" not in src
+    route = (TEMPLATES.parent / "rapid_analysis_routes.py").read_text(encoding="utf-8")
+    assert "install_rating_labels(TEMPLATES.env)" in route

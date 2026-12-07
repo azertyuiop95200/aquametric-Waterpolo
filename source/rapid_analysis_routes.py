@@ -28,6 +28,8 @@ BASE_DIR = Path(__file__).resolve().parent
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", BASE_DIR / "uploads"))
 EVIDENCE_DIR = Path(os.getenv("EVIDENCE_DIR", BASE_DIR / "evidence"))
 TEMPLATES = Jinja2Templates(directory=BASE_DIR / "templates")
+from services.rating_labels import install_rating_labels  # noqa: E402
+install_rating_labels(TEMPLATES.env)  # libellés de confiance en français (P3-48)
 router = APIRouter()
 
 

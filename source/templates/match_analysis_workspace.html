@@ -107,7 +107,7 @@
   {% for r in player_evaluations %}
     {% set dims=r.detail.get("dimensions", {}) %}
     <article class="metric-cell" style="margin-top:10px">
-      <span>{{ r.player.name }} · {{ r.confidence }} · {{ r.events }} événements</span>
+      <span>{{ r.player.name }} · {{ confidence_label_fr(r.confidence) }} · {{ r.events }} événements</span>
       <b>{{ r.rating if r.rating is not none else "—" }}</b>
       <div class="dimension-row">
         {% for key,label in [("attack","Attaque"),("defence","Défense"),("decision","Décision"),("tactics","Tactique"),("transition","Transition"),("discipline","Discipline"),("technique","Technique"),("impact","Impact")] %}
@@ -149,7 +149,7 @@
   <div class="metric-grid">
     {% for phase, count in statistics.phases.items() %}<div class="metric-cell"><span>{{ phase|replace("_"," ") }}</span><b>{{ count }}</b></div>
     {% else %}<div class="metric-cell data-missing"><span>Phases</span><b>—</b><small>pas encore de tags de phase</small></div>{% endfor %}
-    {% for period in periods %}<div class="metric-cell"><span>Q{{ period.period }} observé</span><b>{{ period.confidence }}</b><small>{{ period.evidence_count }} preuves OCR</small></div>{% endfor %}
+    {% for period in periods %}<div class="metric-cell"><span>Q{{ period.period }} observé</span><b>{{ confidence_label_fr(period.confidence) }}</b><small>{{ period.evidence_count }} preuves OCR</small></div>{% endfor %}
   </div>
 </section>
 
