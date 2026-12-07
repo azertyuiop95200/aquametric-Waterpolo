@@ -108,7 +108,8 @@ def install_rating_labels(env) -> None:
         category_label=category_label,
     )
     try:
-        from services.event_labels import event_label
+        from services.event_labels import event_label, phase_label
         env.globals.setdefault("event_label", event_label)
+        env.globals.setdefault("phase_label", phase_label)
     except Exception:  # pragma: no cover - libellés d'événements optionnels
         pass

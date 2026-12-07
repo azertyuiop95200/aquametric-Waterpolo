@@ -79,3 +79,15 @@ def test_categorie_et_pages_equipes_en_francais_p2_155():
     assert "Your squads" not in html
     html = env.get_template("team_detail.html").render(team=team)
     assert "Ajouter une joueuse" in html and "Poste à confirmer" in html and "/players/9" in html
+
+
+def test_page_intelligence_du_match_titres_francais_p2_156():
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[1] / "templates" / "match_intelligence.html").read_text(encoding="utf-8")
+    for fr in ("Évaluation détaillée du match", "Ce qu’AquaMetric n’affirme pas",
+               "Revoir les moments tactiques", "dimension_label(key)", "phase_label(s.phase)"):
+        assert fr in text, fr
+    for en in ("Detailed match evaluation", "What AquaMetric is not claiming", "Replay the tactical moments",
+               "<span>Physical</span>", "Development review", "Loading match media"):
+        assert en not in text, en

@@ -1103,6 +1103,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   JSON / API, étaient rejetées (« chrono illisible », « video_s illisible » : le « S » final était pris pour l'unité).
   `app_bridge._iso_seconds` : chrono restant, temps écoulé et instant vidéo les lisent ; un chrono ≥ 1 h reste refusé.
   Vaut aussi pour CSV / XML. `test_iso_8601_durations_are_read_p2_144`.
+- [x] **P2-156** (passage 85) Page « analyse approfondie » du match (`/matches/{id}/intelligence`, lien « Toutes les joueuses »
+  de la page du match) : titres, états vides et limites encore en anglais hors des clés `data-i18n` (« MATCH READ », « What
+  AquaMetric is not claiming », « losses · opponent shots », phases « Power Play ») : traduits, accords, phases via
+  `phase_label` (ajouté aux globales Jinja). Reste en anglais : textes produits côté navigateur par `/api/matches/{id}/performance`
+  (P2-157 à faire) et remarques du moteur tactique. `test_page_intelligence_du_match_titres_francais_p2_156`.
 - [x] **P2-155** (passage 85) Pages équipes (`/teams`, `/teams/{id}`, passage obligé pour créer les joueuses) en anglais
   (« Your squads », « Add player », catégories « Women / Men ») et redirection `?club_exists=` sans aucun message : textes
   traduits, catégories affichées « Féminin / Masculin / Mixte / autre » (valeurs envoyées inchangées), club déjà existant
