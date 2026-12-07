@@ -3529,3 +3529,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, lacunes
   ci-dessus, P3-1.
+
+### 2026-12-07 ~10:35–11:05 UTC (passage 95)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine). Seul commit externe : `v12.css` (bot, rebase sans code touché). Angle : lacunes du passage 94
+  (définition de la passe, joueuse de notre effectif au camp adverse) puis cohérence des totaux entre sections, et
+  lacune du passage 93 (mi-temps du Tracking 3D rattaché à un match).
+- Faits : P1-205 (passe clé = passe réussie dans la fiche joueuse et le tableau équipe), P1-206 (refus d'une joueuse de
+  notre effectif au camp « Adversaire »), P2-183 (% passes réussies de l'espace d'analyse calculé — toujours vide avant),
+  P2-184 (pertes de balle = pertes + passes ratées partout), P2-185 (mi-temps du Tracking 3D pré-remplie depuis le codage
+  du match rattaché, décalage saisi, « à vérifier »).
+- Tests : 5 fichiers nouveaux ou complétés (`test_pass_definition_consistency`, `test_roster_player_not_opponent`,
+  `test_match_statistics_passes`, `test_tracking3d_halftime_from_match`, `test_tactics_link_routes`), les tests purs
+  échouent sans leur correctif ; CI v12-ci verte sur chaque branche `agent/<item>` avant chaque avance rapide de main.
+- Lacunes : dans l'espace d'analyse, les lignes joueuses ne prennent que les actions au camp « Notre équipe », alors que
+  la fiche joueuse prend toutes ses actions (camp « neutre / incertain » compris) → à trancher (forcer « Notre équipe »
+  quand une joueuse de l'effectif est choisie ?) ; `services/advanced_metrics.event_metric_summary` importée mais
+  inutilisée (sans filtre de preuve) — code mort à retirer (P3).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, lacunes
+  ci-dessus, P3-1.
