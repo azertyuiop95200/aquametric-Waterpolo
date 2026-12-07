@@ -24,7 +24,17 @@ FIXED = (
     "unified_player_profile.html",
     "prospect_detail.html",
     "video_session_elite.html",
+    # P3-39 : ancien rapport (masqué) et fiche bibliothèque « ultimate »
+    "analysis_result.html",
+    "analysis_library_ultimate_detail.html",
 )
+
+
+def test_conditional_percent_suffix_replaced():
+    """« {{x if x is not none else '—'}}{% if x is not none %}%{% endif %} » → pct(x) (P3-39)."""
+    for name in FIXED:
+        src = (TEMPLATES / name).read_text(encoding="utf-8")
+        assert "%{% endif %}" not in src, name
 
 
 def test_pct_formats():
