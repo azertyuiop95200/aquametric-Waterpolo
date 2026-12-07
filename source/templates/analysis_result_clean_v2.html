@@ -194,7 +194,7 @@
       <h2>État de l’analyse</h2>
       {% if vision.available %}
         <p><strong>Pré-analyse visuelle disponible — analyse sportive partielle</strong></p>
-        <p>{{vision.sample_count}} images analysées · {{"%.1f"|format(vision.duration_seconds or 0)}} s de capture décodable · confiance {{vision.confidence or "non renseignée"}}.</p>
+        <p>{{vision.sample_count}} images analysées · {{ dec(vision.duration_seconds or 0) }} s de capture décodable · confiance {{vision.confidence or "non renseignée"}}.</p>
       {% elif match.status in ["browser_capture_running","browser_capture_finalizing"] %}
         <p><strong>Consolidation en cours…</strong></p>
         <p class="evidence-note">La Vision finale n’est pas encore publiée ; AquaMetric attend sa persistance avant d’afficher des résultats.</p>
@@ -233,7 +233,7 @@
       {% if period_rows %}
         <div class="periods">
         {% for p in period_rows %}
-          <div class="period-pill"><b>{{p.label}}</b><br><small>{% if p.start is not none %}{{"%.1f"|format(p.start)}} s{% else %}début —{% endif %} → {% if p.end is not none %}{{"%.1f"|format(p.end)}} s{% else %}fin —{% endif %} · {{ confidence_label_fr(p.confidence) }}</small></div>
+          <div class="period-pill"><b>{{p.label}}</b><br><small>{% if p.start is not none %}{{ dec(p.start) }} s{% else %}début —{% endif %} → {% if p.end is not none %}{{ dec(p.end) }} s{% else %}fin —{% endif %} · {{ confidence_label_fr(p.confidence) }}</small></div>
         {% endfor %}
         </div>
       {% else %}<p class="unmeasured">— · aucune période suffisamment détectée</p>{% endif %}
@@ -272,7 +272,7 @@
         <div class="candidate">
           <strong>{{"%02d:%02d"|format((c.second//60)|int,(c.second%60)|int)}} · {{ event_label(c.event_type) }}</strong>
           {% if c.partie %}<div class="confidence candidate-part">Partie YouTube {{c.partie}} (instant dans la chronologie du match){% if video_prefix %} · <a href="{{video_prefix}}{{'%.1f'|format(c.second)}}">revoir</a>{% endif %} · candidat à vérifier</div>{% endif %}
-          <div>{{c.summary}}</div><div class="confidence">Confiance : {{ confidence_label_fr(c.confidence_label) }} · {% if c.confidence is not none %}{{"%.2f"|format(c.confidence)}}{% else %}score non renseigné{% endif %}</div>
+          <div>{{c.summary}}</div><div class="confidence">Confiance : {{ confidence_label_fr(c.confidence_label) }} · {% if c.confidence is not none %}{{ dec(c.confidence, 2) }}{% else %}score non renseigné{% endif %}</div>
         </div>
         {% endfor %}
         {% if automatic.candidates|length > 30 %}<p class="evidence-note" id="candidatesTruncated">30 premiers candidats affichés sur {{automatic.candidates|length}} — liste complète dans l’export (.zip, <code>04_sequences/auto_candidates.csv</code>).</p>{% endif %}
@@ -301,7 +301,7 @@
         <article class="candidate" id="sequence-{{loop.index}}">
           <strong>{{"%02d:%02d"|format((s.second//60)|int,(s.second%60)|int)}} · {{s.title}}</strong>
           <p>{{s.summary}}</p>
-          <p class="confidence">{{'Événement confirmé' if s.kind == 'verified' else 'Séquence à vérifier'}} · confiance {% if s.confidence is not none %}{{"%.0f"|format(s.confidence*100)}} %{% else %}non renseignée{% endif %} · {{"%.1f"|format(s.start_second)}}–{{"%.1f"|format(s.end_second)}} s</p>
+          <p class="confidence">{{'Événement confirmé' if s.kind == 'verified' else 'Séquence à vérifier'}} · confiance {% if s.confidence is not none %}{{"%.0f"|format(s.confidence*100)}} %{% else %}non renseignée{% endif %} · {{ dec(s.start_second) }}–{{ dec(s.end_second) }} s</p>
           {% if s.clip_url %}
             <video class="video-frame" controls playsinline preload="none" src="{{s.clip_url}}" {% if s.screenshot_urls %}poster="{{s.screenshot_urls[0]}}"{% endif %} aria-label="{{s.title}}"></video>
             {% if s.clip_note %}<p class="evidence-note">{{s.clip_note}}</p>{% endif %}

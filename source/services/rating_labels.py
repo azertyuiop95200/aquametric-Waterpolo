@@ -222,6 +222,29 @@ def pct(value, decimals=None) -> str:
     return f"{v:.{int(decimals)}f}".replace(".", ",") + " %"
 
 
+def dec(value, decimals=1) -> str:
+    """Nombre décimal à la française (P3-40) : « 12,5 », « — » si absent ou non numérique.
+
+    Arrondi moitié vers le haut, comme ``pct()`` et le rapport statistique ; « -0,0 » écrit « 0,0 ».
+    """
+    if value is None or value == "":
+        return "—"
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return "—"
+    if v != v or v in (float("inf"), float("-inf")):
+        return "—"
+    import math
+    d = max(0, int(decimals))
+    factor = 10 ** d
+    sign = -1 if v < 0 else 1
+    v = sign * math.floor(abs(v) * factor + 0.5 + 1e-9) / factor
+    if v == 0:
+        v = 0.0
+    return f"{v:.{d}f}".replace(".", ",")
+
+
 def install_rating_labels(env) -> None:
     """Rend les libellés disponibles dans tous les gabarits d'un environnement Jinja."""
     env.globals.update(
@@ -238,6 +261,7 @@ def install_rating_labels(env) -> None:
         nb=_nb,
         pl=_pl,
         pct=pct,
+        dec=dec,
     )
     try:
         from services.event_labels import event_label, phase_label

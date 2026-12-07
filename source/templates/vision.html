@@ -10,8 +10,8 @@
 {% if analysis %}
 <div class="kpi-grid tactical-kpis">
   <article class="panel kpi-card"><span>Type de vidéo</span><b class="kpi-text">{{ video_types.get(analysis.video_type, analysis.video_type|replace('_',' ')) }}</b><small>{{ confidence_label_fr(analysis.confidence) }} (heuristique)</small></article>
-  <article class="panel kpi-card"><span>Durée</span><b>{{'%02d:%02d' % ((analysis.duration_seconds//60)|int,(analysis.duration_seconds%60)|int)}}</b><small>{{analysis.width}}×{{analysis.height}} · {{'%.1f'|format(analysis.fps)}} i/s</small></article>
-  <article class="panel kpi-card"><span>Images échantillonnées</span><b>{{analysis.sample_count}}</b><small>≈ toutes les {{'%.1f'|format(analysis.sample_interval_seconds)}} s</small></article>
+  <article class="panel kpi-card"><span>Durée</span><b>{{'%02d:%02d' % ((analysis.duration_seconds//60)|int,(analysis.duration_seconds%60)|int)}}</b><small>{{analysis.width}}×{{analysis.height}} · {{ dec(analysis.fps) }} i/s</small></article>
+  <article class="panel kpi-card"><span>Images échantillonnées</span><b>{{analysis.sample_count}}</b><small>≈ toutes les {{ dec(analysis.sample_interval_seconds) }} s</small></article>
   <article class="panel kpi-card trust"><span>Jeu actif probable</span><b>{{'%02d:%02d' % ((analysis.active_seconds_estimate//60)|int,(analysis.active_seconds_estimate%60)|int)}}</b><small>Heuristique seulement — pas le temps de jeu officiel</small></article>
 </div>
 
@@ -20,10 +20,10 @@
 <section class="panel"><span class="eyebrow">SIGNAUX</span><h2>Résumé de l’analyse visuelle</h2><div class="signal-list"><div><span>Part de couleur de bassin</span><b>{{ ('%.1f'|format(analysis.avg_pool_ratio*100))|replace('.', ',') }} %</b></div><div><span>Mouvement visuel moyen</span><b>{{ ('%.1f'|format(analysis.avg_motion_score*100))|replace('.', ',') }} %</b></div><div><span>Taux de coupures franches</span><b>{{ ('%.1f'|format(analysis.scene_cut_rate*100))|replace('.', ',') }} %</b></div></div><p class="muted">Ce sont des indices de scène, pas des statistiques de performance.</p></section>
 </div>
 
-<section class="panel"><div class="section-head"><div><span class="eyebrow">SIGNAL DANS LE TEMPS</span><h2>Profil d’activité échantillonné</h2></div></div><div class="vision-chart">{% for s in samples %}<a href="/matches/{{match.id}}#t={{s.second|int}}" title="{{s.second|round(1)}} s · activité {{s.active_score}}" style="height:{{(10 + s.active_score*90)|round(0)}}%"></a>{% endfor %}</div><div class="chart-legend"><span>Faible activité visuelle</span><span>Priorité de revue plus élevée</span></div></section>
+<section class="panel"><div class="section-head"><div><span class="eyebrow">SIGNAL DANS LE TEMPS</span><h2>Profil d’activité échantillonné</h2></div></div><div class="vision-chart">{% for s in samples %}<a href="/matches/{{match.id}}#t={{s.second|int}}" title="{{ dec(s.second) }} s · activité {{s.active_score}}" style="height:{{(10 + s.active_score*90)|round(0)}}%"></a>{% endfor %}</div><div class="chart-legend"><span>Faible activité visuelle</span><span>Priorité de revue plus élevée</span></div></section>
 
 <div class="twocol">
-<section class="panel"><span class="eyebrow">FENÊTRES DE JEU PROBABLES</span><h2>Où se regroupent les scènes de jeu</h2>{% for w in active_windows[:16] %}<div class="window-row"><b>{{'%02d:%02d' % ((w.start//60)|int,(w.start%60)|int)}} → {{'%02d:%02d' % ((w.end//60)|int,(w.end%60)|int)}}</b><span>{{w.duration|round(1)}} s</span><small>score visuel {{(w.confidence*100)|round(0)}} %</small></div>{% else %}<p class="muted">Aucune fenêtre suffisamment sûre.</p>{% endfor %}</section>
+<section class="panel"><span class="eyebrow">FENÊTRES DE JEU PROBABLES</span><h2>Où se regroupent les scènes de jeu</h2>{% for w in active_windows[:16] %}<div class="window-row"><b>{{'%02d:%02d' % ((w.start//60)|int,(w.start%60)|int)}} → {{'%02d:%02d' % ((w.end//60)|int,(w.end%60)|int)}}</b><span>{{ dec(w.duration) }} s</span><small>score visuel {{(w.confidence*100)|round(0)}} %</small></div>{% else %}<p class="muted">Aucune fenêtre suffisamment sûre.</p>{% endfor %}</section>
 <section class="panel"><span class="eyebrow">ZONES CANDIDATES DU TABLEAU D’AFFICHAGE</span><h2>Où la lecture du tableau (OCR) doit regarder</h2>{% for c in scoreboard_candidates %}<div class="window-row"><b>{{ regions.get(c.name, c.name|replace('_',' ')) }}</b><span>Zone {{(c.x*100)|round(0)}} %, {{(c.y*100)|round(0)}} %</span><small>candidate {{(c.score*100)|round(0)}} %</small></div>{% else %}<p class="muted">Aucune zone candidate.</p>{% endfor %}<p class="form-help">Ces zones sont transmises à l’interpréteur automatique pour une lecture rapide du tableau. La confiance d’une zone n’est pas la confiance de la lecture.</p></section>
 </div>
 

@@ -536,14 +536,16 @@ def _html_report(match, snapshot, export_media=None) -> str:
     ) or "<li>Aucun constat fort sans preuve suffisante.</li>"
     def measured(side, key):
         return side[key] if side.get("events") and side.get(key) is not None else "Non mesuré"
+    from services.rating_labels import dec, install_rating_labels
     diagnostics = snapshot.get("diagnostics", {})
     observation_rows = "".join(
-        f"<tr><td>{float(row.get('second', 0)):.1f} s</td><td>{html.escape(str(row.get('raw_text', '')))}</td></tr>"
+        f"<tr><td>{dec(row.get('second', 0))} s</td><td>{html.escape(str(row.get('raw_text', '')))}</td></tr>"
         for row in snapshot["automatic"].get("observations", [])
     )
     ocr_html = f"<h2>Lectures du score — à vérifier</h2><table>{observation_rows}</table>" if observation_rows else ""
     from jinja2 import Environment, FileSystemLoader, select_autoescape
     env = Environment(loader=FileSystemLoader(Path(__file__).resolve().parents[1] / "templates"), autoescape=select_autoescape())
+    install_rating_labels(env)  # dec()/pct() des gabarits inclus (P3-40)
     statistics_html = env.get_template("analysis_all_measurements.html").render(snapshot=snapshot, match=match)
     media_html = env.get_template("analysis_export_media.html").render(export_media=export_media or [])
     return f"""<!doctype html><html lang='fr'><meta charset='utf-8'><title>AquaMetric analysis</title>
