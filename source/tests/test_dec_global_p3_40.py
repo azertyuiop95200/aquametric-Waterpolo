@@ -68,3 +68,14 @@ def test_scoreboard_fragment_renders_without_globals():
                                 "verified_events": 0, "latest_repeated_score": {"left": 1, "right": 0, "second": 432.5}}}
     html = env.get_template("analysis_scoreboard_evidence.html").render(snapshot=snapshot)
     assert "432,5 s" in html and "432.5 s" not in html
+
+
+def test_portable_duration_and_coverage_french():
+    """P3-45 : durée Vision du rapport portable et couverture des actions vidéo à la virgule."""
+    portable = (TEMPLATES / "analysis_report_portable.html").read_text(encoding="utf-8")
+    assert "{{snapshot.vision.duration_seconds}}" not in portable
+    env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape())
+    actions = {"completed": 1, "total": 1, "processed_seconds": 10.0, "duration_seconds": 24.0,
+               "coverage_percent": 41.7, "out_of_play_seconds": 0, "segments": [], "families": []}
+    html = env.get_template("analysis_video_actions.html").render(actions=actions, snapshot={"video_actions": actions})
+    assert "41,7 % de durée traitée" in html

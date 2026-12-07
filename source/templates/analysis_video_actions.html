@@ -8,7 +8,7 @@
   <p>Les tirs, passes, duels et actions individuelles ne peuvent pas être reconnus tant que ce moteur n’est pas connecté. Les lectures du tableau de score et les extraits déjà obtenus restent disponibles.</p>
   {% endif %}
   {% if actions.duration_seconds %}
-  <p>{{ actions.completed }}/{{ actions.total }} séquences traitées · {{ ('%.1f'|format(actions.processed_seconds))|replace('.', ',') }} s sur {{ ('%.1f'|format(actions.duration_seconds))|replace('.', ',') }} s · {{ actions.coverage_percent }} % de durée traitée.{% if actions.out_of_play_seconds %} <span id="outOfPlay">{{ (actions.out_of_play_seconds // 60)|int }} min hors des périodes de jeu détectées au tableau (échauffement, pauses) non envoyées au moteur vidéo : non mesurées, pas zéro.</span>{% endif %}</p>
+  <p>{{ actions.completed }}/{{ actions.total }} séquences traitées · {{ ('%.1f'|format(actions.processed_seconds))|replace('.', ',') }} s sur {{ ('%.1f'|format(actions.duration_seconds))|replace('.', ',') }} s · {{ (actions.coverage_percent|string)|replace('.', ',') }} % de durée traitée.{% if actions.out_of_play_seconds %} <span id="outOfPlay">{{ (actions.out_of_play_seconds // 60)|int }} min hors des périodes de jeu détectées au tableau (échauffement, pauses) non envoyées au moteur vidéo : non mesurées, pas zéro.</span>{% endif %}</p>
   {% endif %}
   {% if actions.stale_source %}<p class="warn" id="staleVideoActions" role="status">{{ actions.stale_source }}</p>{% endif %}
   {% if actions.events %}
