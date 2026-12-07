@@ -23,7 +23,7 @@
 <div class="analysis-workspace">
 <section class="analysis-hero">
   <div>
-    <span class="eyebrow">MATCH INTELLIGENCE · WORKSPACE RÉEL</span>
+    <span class="eyebrow">ESPACE DE TRAVAIL DU MATCH · DONNÉES RÉELLES</span>
     <h1 class="analysis-score">{{ match.team.name }} <span>vs</span> {{ match.opponent }}</h1>
     <p>{{ match.competition or "Compétition non renseignée" }} · {{ match.match_date or "date non renseignée" }}</p>
     <div class="analysis-actions">
@@ -84,7 +84,7 @@
 </section>
 
 <section class="analysis-panel" id="players">
-  <span class="eyebrow">PLAYER MATCH DATA</span><h2>Détail joueuse par joueuse</h2>
+  <span class="eyebrow">DONNÉES JOUEUSES DU MATCH</span><h2>Détail joueuse par joueuse</h2>
   <div class="wide-table"><table>
     <thead><tr><th>#</th><th>Joueuse</th><th>Rôle</th><th>Buts</th><th>Tirs</th><th>% tir</th><th>Assists</th><th>Passes clés</th><th>Touches</th><th>Pointe</th><th>Duels G/P</th><th>Steals</th><th>Contres</th><th>Récup.</th><th>Excl. +/−</th><th>Repli rapide/tardif</th><th>Arrêts</th><th>Événements</th></tr></thead>
     <tbody>
@@ -119,7 +119,7 @@
 </section>
 
 <section class="analysis-panel" id="shotmaps">
-  <span class="eyebrow">SHOT INTELLIGENCE</span><h2>Cartes de tirs, cage 3×3 et préférences</h2>
+  <span class="eyebrow">ANALYSE DES TIRS</span><h2>Cartes de tirs, cage 3×3 et préférences</h2>
   <div class="shot-map-shell">
     <div class="shot-map-empty"><div><b>Carte bassin</b><p>Origine du tir, contexte, résultat et densité par zone dès que les coordonnées de tir sont vérifiées pour ce match.</p></div></div>
     <div class="shot-map-empty"><div><b>Cage 3×3</b><p>Répartition buts / arrêts / contres par zone de cage, côté préféré et efficacité par zone avec taille d'échantillon.</p></div></div>
@@ -128,7 +128,7 @@
 </section>
 
 <section class="analysis-panel" id="video">
-  <span class="eyebrow">RAPID LONG-VIDEO PIPELINE</span><h2>Analyse longue sans décoder chaque frame</h2>
+  <span class="eyebrow">TRAITEMENT RAPIDE DES VIDÉOS LONGUES</span><h2>Analyse longue sans décoder chaque frame</h2>
   <p>Le mode rapide répartit environ 180 lectures visuelles sur toute la durée, limite l'OCR scoreboard à 48 observations et ne lance l'audio complet que sur demande. Cela permet de trier rapidement 60–120 minutes de vidéo avant l'analyse fine.</p>
   <div class="analysis-kpis">
     <div class="analysis-kpi"><b>{{ "%.1f"|format(auto_summary.get("duration_minutes",0)) if auto_summary else "—" }}</b><span>minutes vidéo</span></div>
@@ -154,7 +154,7 @@
 </section>
 
 <section class="analysis-panel" id="tactics">
-  <span class="eyebrow">TACTICAL INTELLIGENCE</span><h2>Lecture tactique liée à ce match</h2>
+  <span class="eyebrow">LECTURE TACTIQUE</span><h2>Lecture tactique liée à ce match</h2>
   <div class="tactical-kpis">
     {% for headline in tactical_report.get("headline", []) %}
     <div class="metric-cell"><span>{{ headline.get("label") }}</span><b>{{ headline.get("value") }}</b><small>{{ headline.get("detail") }}</small></div>
@@ -166,7 +166,7 @@
 </section>
 
 <section class="analysis-panel" id="quality">
-  <span class="eyebrow">EVIDENCE FIRST</span><h2>Couverture & limites visibles</h2>
+  <span class="eyebrow">PREUVES D’ABORD</span><h2>Couverture & limites visibles</h2>
   <div class="metric-grid">
     <div class="metric-cell"><span>Niveau</span><b>{{ statistics.coverage.level|replace("_"," ") }}</b></div>
     <div class="metric-cell"><span>Joueuses avec données match</span><b>{{ statistics.coverage.player_rows_with_evidence }}/{{ statistics.coverage.player_rows_total }}</b></div>

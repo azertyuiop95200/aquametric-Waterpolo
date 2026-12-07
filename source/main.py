@@ -282,7 +282,7 @@ def guest_analyze(request: Request, video_url: str = Form("")):
     demo = {
         "video_url": video_url,
         "embed": embed,
-        "message": "Guest mode is ephemeral. No sports statistics are invented without an AI model or verified tagging.",
+        "message": "Mode invité éphémère : aucune statistique sportive n’est inventée sans modèle d’IA ou codage vérifié.",
     }
     return render(request, "guest.html", demo=demo)
 

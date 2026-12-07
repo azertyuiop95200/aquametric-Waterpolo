@@ -234,3 +234,21 @@ def test_switching_back_to_french_restores_server_markup():
     assert _run("en", elems, then="fr") == [elems[0]["html"]]
     # Sans balisage : comportement inchangé (texte restauré).
     assert _run("en", [{"key": "history.no_runs", "text": "Texte serveur"}], then="fr") == ["Texte serveur"]
+
+
+def test_english_section_eyebrows_translated_p3_30():
+    """Surtitres de section rendus en anglais côté serveur (P3-30) : traduits en français."""
+    banned = ["COACH INTELLIGENCE", "SHOT INTELLIGENCE", "TACTICAL INTELLIGENCE", "MATCH INTELLIGENCE",
+              "PLAYER MATCH DATA", "MODEL VALIDATION", "RAPID LONG-VIDEO PIPELINE", "EVIDENCE FIRST",
+              "EPHEMERAL GUEST MODE", "PLAYER DATA COVERAGE", "NATIONAL TEAM INTELLIGENCE",
+              "EUROPEAN CHAMPIONSHIPS", "ELITE WOMEN", "PREMIUM COACH ANALYSIS", "ANALYSIS LIBRARY",
+              "TEAM STATS PUBLIÉES"]
+    pages = ["coaches.html", "guest.html", "benchmarks.html", "match_analysis_workspace.html",
+             "analysis_library.html", "analysis_library_ultimate_detail.html", "premium_analysis_library.html",
+             "premium_analysis_library_detail.html", "premium_national_teams.html", "player_data.html"]
+    found = [(p, b) for p in pages for b in banned if b in (TEMPLATES / p).read_text(encoding="utf-8")]
+    assert found == []
+    guest = (TEMPLATES / "guest.html").read_text(encoding="utf-8")
+    assert "Essayer un lien de match" in guest and "Ouvrir la démo" in guest
+    bench = (TEMPLATES / "benchmarks.html").read_text(encoding="utf-8")
+    assert "Matchs de référence officiels" in bench and "Sources officielles" in bench

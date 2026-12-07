@@ -82,7 +82,7 @@ def test_analysis_library_is_operational_not_reference_demo_only():
     workspace = client.get(f"/match-analysis/{match_id}")
     assert workspace.status_code == 200
     for expected in (
-        "RAPID LONG-VIDEO PIPELINE", "Passes décisives", "Ballons touchés en pointe",
+        "TRAITEMENT RAPIDE DES VIDÉOS LONGUES", "Passes décisives", "Ballons touchés en pointe",
         "Possession", "Supériorité / infériorité", "Gardienne", "Physique",
         "Cartes de tirs, cage 3×3 et préférences", "Évaluation 8 dimensions",
         "Attaque", "Défense", "Décision", "Tactique", "Transition", "Discipline", "Technique", "Impact",

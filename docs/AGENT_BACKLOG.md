@@ -1994,6 +1994,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « historical confirmed ») → français ; statuts / niveaux de source via `evidence_label` (3 statuts ajoutés), compteurs
   accordés. Badges de `knowledge.html` (« Create the catch », « Special teams », « Game IQ ») traduits.
   `test_coach_dossier_page_in_french` (rendu Jinja réel du gabarit).
+- [x] **P3-30** (passage 90) Surtitres et pages rendus en anglais côté serveur : « COACH INTELLIGENCE » + en-tête de
+  l'annuaire des entraîneurs, page invité (`guest.html` + message de `main.py`), page des matchs de référence
+  (`benchmarks.html` : titre, indicateurs, sections, accord « N match(s) de référence »), surtitres de
+  `match_analysis_workspace.html`, des bibliothèques (`analysis_library*`, `premium_analysis_library*`), de
+  `premium_national_teams.html` et de `player_data.html` traduits. Conservés volontairement (assertions de tests de
+  compatibilité, jargon) : « Player stats », « Tactical notes », « FILM ROOM », « COACH ROOM », « ULTIMATE MATCH ANALYSIS »
+  (gabarit historique `analysis_result.html`). `national_teams.html` non rendu (route = `premium_national_teams.html`).
+  `test_english_section_eyebrows_translated_p3_30` ; `test_operational_analysis_library`, `test_v8` au texte français.
 - [x] **P3-29** (passage 89) Retour en français après une autre langue : le texte serveur était restauré par
   `textContent` (lien / gras internes perdus). `i18nSet` (5 scripts `static/i18n*.js`) mémorise aussi `innerHTML`
   (`data-i18n-srv-html`, seulement s'il diffère du texte) et le restaure. `test_switching_back_to_french_restores_server_markup`

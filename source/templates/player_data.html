@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block content %}
-<section class="page-head"><span class="eyebrow">PLAYER DATA COVERAGE</span><h1>Statistiques individuelles publiques</h1>
+<section class="page-head"><span class="eyebrow">COUVERTURE DES DONNÉES JOUEUSES</span><h1>Statistiques individuelles publiques</h1>
 <p>{{covered}} / {{total_players}} entrées avec des mesures. Totaux sur les matchs documentés, séparés par équipe. Un nombre entre parenthèses indique le nombre de matchs renseignés pour cette statistique.</p></section>
 <section class="panel" style="overflow-x:auto"><table><thead><tr><th>Joueuse / joueur</th><th>Équipe</th><th>Matchs</th>
 {% for label in ['Buts','Tirs','Arrêts','Passes décisives','Interceptions','Exclusions'] %}<th>{{label}}</th>{% endfor %}<th>Couverture</th></tr></thead><tbody>
