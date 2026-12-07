@@ -262,7 +262,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     ball2d = track_ball_2d(ball_dets, fps)
     holder = compute_possession(vcam, cfg, ball2d, players, fps)
     ball3d, state, flights = reconstruct_ball(vcam, cfg, ball2d, holder, players, fps)
-    events = classify_flights(flights, players, cfg, fps)
+    events = classify_flights(flights, players, cfg, fps, swapped)
     for e in events:
         e["de"] = players[e["de"]]["label"] if e["de"] is not None else None
         e["vers"] = players[e["vers"]]["label"] if e["vers"] is not None else None

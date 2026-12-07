@@ -325,8 +325,11 @@ def reconstruct_ball(cam, cfg, ball2d, holder, players, fps):
     return ball3d, state, flights
 
 
-def classify_flights(flights, players, cfg, fps):
+def classify_flights(flights, players, cfg, fps, swapped=None):
     """Passe / interception / tir (+ cadré).
+
+    ``swapped`` (booléen par image analysée, facultatif) : côtés inversés après la mi-temps. P1-197 : sans lui, le but
+    attaqué restait celui de la 1re mi-temps — en 2e mi-temps les vrais tirs n'étaient plus reconnus.
 
     Tir = vol lancé vers le but ATTAQUÉ par l'équipe de la tireuse, qui se termine à moins
     de 2,5 m de ce but dans l'axe (ou dans les mains de la gardienne adverse)."""
@@ -341,7 +344,8 @@ def classify_flights(flights, players, cfg, fps):
         on_target = False
         is_shot = False
         if ta is not None and players[fl.from_player]["cls"] != "GK":
-            gx = L if left_def[ta] else 0.0          # but attaqué
+            sw = swapped is not None and 0 <= fl.f_start < len(swapped) and bool(swapped[fl.f_start])
+            gx = L if left_def[ta] != sw else 0.0    # but attaqué (inversé après la mi-temps)
             d0, d1 = abs(pos[0, 0] - gx), abs(pos[-1, 0] - gx)
             to_gk = fl.to_player is not None and players[fl.to_player]["cls"] == "GK" and tb != ta
             centred = abs(pos[-1, 1] - W / 2) < gw / 2 + 1.5
