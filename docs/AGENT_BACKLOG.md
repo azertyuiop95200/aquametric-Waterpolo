@@ -3123,6 +3123,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   sur un commit CSS du bot (« Integrate AquaMetric V12.2 performance media route », `v12.css`) sans conflit. Assertions
   adaptées au français (`test_extended`, `test_v4`, `test_vision`, `test_v12_2_performance`), même exigence ou plus stricte
   (clé ET libellé vérifiés).
+  Échec CI intermédiaire (efc27cb) : `test_analytics_result_truncation.py` rendait la page avec un environnement Jinja nu
+  (`event_label` indéfini) → le test installe désormais les mêmes libellés que la page réelle (assertions inchangées).
+  Leçon : lancer TOUS les `tests/test_analytics_*.py` après chaque modification de gabarit.
 - Lacunes : pages de scouting / intelligence joueuse (`player_intelligence_detail.html`, `evidence_coverage.html`,
   `transfer_watch.html`) encore en partie en anglais ; analyses automatiques déjà enregistrées gardent leurs textes anglais
   (JSON stocké) ; `analysis_result.html` (route `/analysis/result` de `analysis_product_routes`, a priori masquée par
