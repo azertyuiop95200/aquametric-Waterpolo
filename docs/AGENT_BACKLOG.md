@@ -1508,6 +1508,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `report.build`. Contrôles de cohérence : numéros internes « (P1-72) », « (P1-87, P1-181) » retirés du texte visible.
   `tests/test_analytics_period_note_p1_209.py` (4 tests, échouent sans le correctif).
 
+- [x] **P1-210** (passage 104) Buts en contre-attaque codés sur la seule ligne de tir : le tableau « par situation »
+  affichait « Contre-attaque 1/1 » mais « Buts encaissés en contre-attaque – » (défense) et l'export équipes
+  « Buts en contre-attaque » vide. Nouveau `S['buts_contre_attaque_mesures']` (`events.compute`) : possessions en
+  situation OU tir « contre_attaque » ; utilisé par `report.build` (ligne défense) et `stats_export._measured`. Le
+  NOMBRE de contre-attaques reste non mesuré sans possessions (P1-45, P1-84). `tests/test_analytics_ca_goals_measured_p1_210.py`
+  (3 tests, 2 échouent sans le correctif).
+
 ### P2 — exhaustivité
 
 - [x] **P2-68** (passage 41) Feuille de totaux avec une colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots »,

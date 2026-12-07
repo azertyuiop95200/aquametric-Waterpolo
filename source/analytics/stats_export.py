@@ -35,7 +35,7 @@ TEAM_ROWS = [
     ('Buts en supériorité', 'sup_buts', {'situation'}), ('Supériorité %', 'sup_pct', {'situation'}),
     ('Infériorités (occasions)', 'inf_occasions', {'situation'}),
     ('Buts encaissés en infériorité', 'inf_buts_encaisses', {'situation'}),
-    ('Contre-attaques', 'contre_attaques', {'contre_attaque'}), ('Buts en contre-attaque', 'contre_attaques_buts', {'contre_attaque'}),
+    ('Contre-attaques', 'contre_attaques', {'contre_attaque'}), ('Buts en contre-attaque', 'contre_attaques_buts', {'contre_attaque', 'contre_attaque_but'}),
     ('Sprints gagnés', 'sprints', {'sprint'}), ('Temps morts', 'temps_morts', {'temps_mort'}),
     ('Passes décisives', 'passes_decisives', {'passe_dec'}),
 ]
@@ -68,6 +68,8 @@ def _measured(S, types):
         return True  # exclusions d'équipe mesurées aussi par les possessions « exclusion_obtenue » (P1-181)
     if 'penalty_tir' in types and S.get('penalties_mesures'):
         return True  # penalties d'équipe mesurés aussi par les tirs de penalty codés (P1-72, P1-81)
+    if 'contre_attaque_but' in types and S.get('buts_contre_attaque_mesures'):
+        return True  # buts en contre-attaque mesurés aussi par les tirs « contre_attaque » (P1-210)
     if 'contre_attaque' in types:
         # Contre-attaques : mesurées si la situation est codée sur au moins une possession (P1-45) ; ancien snapshot sans
         # la clé : ancien critère (possession codée).

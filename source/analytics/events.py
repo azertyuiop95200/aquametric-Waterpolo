@@ -668,6 +668,12 @@ def compute(events, pool=None, team_names=None):
                                              for e in goals)
                                  and not any(e['type'] == 'passe' and e['equipe'] == T for e in events)]
     S['contre_attaques_codees'] = any(e['type'] == 'possession' and e['situation'] != 'jeu_place' for e in events)
+    # P1-210 : les BUTS en contre-attaque sont mesurés dès qu'un tir porte la situation « contre_attaque » (le tableau
+    # « par situation » les compte déjà) ; seul le NOMBRE de contre-attaques exige des possessions codées (P1-45, P1-84).
+    # Avant, « Buts encaissés en contre-attaque – » et l'export « Buts en contre-attaque » vide contredisaient
+    # « Contre-attaque 1/1 » du même rapport.
+    S['buts_contre_attaque_mesures'] = (S['contre_attaques_codees']
+                                        or any(e['situation'] == 'contre_attaque' for e in shots))
     S['qualite'] = dict(evenements=len(events), tirs=len(shots),
                         tirs_localises=sum(e['x'] is not None for e in shots),
                         tirs_hors_bassin=sum('position_saisie' in e for e in shots),

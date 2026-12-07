@@ -683,6 +683,12 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     def cnc(value):
         return value if ca_known else '–'
 
+    def ca_goals_nc(value):
+        # P1-210 : buts en contre-attaque mesurés aussi par les tirs codés « contre_attaque » (sans possession codée).
+        if S.get('buts_contre_attaque_mesures'):
+            return value
+        return cnc(nc(value, 'possession'))
+
     def ca_ratio(X):
         return '%s/%s' % (X['transitions']['contre_attaques_buts'], X['transitions']['contre_attaques'])
     if not ca_known:
@@ -862,8 +868,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     ('Fautes ordinaires', nc(A['discipline']['fautes'], 'faute'), nc(B['discipline']['fautes'], 'faute')),
                     ('Relances de la gardienne réussies', nc(f"{A['discipline']['relances_reussies']}/{A['discipline']['relances']} ({p0(A['discipline']['pct_relances'])})", 'relance'),
                      nc(f"{B['discipline']['relances_reussies']}/{B['discipline']['relances']} ({p0(B['discipline']['pct_relances'])})", 'relance')),
-                    ('Buts encaissés en contre-attaque', cnc(nc(A['transitions']['buts_encaisses_contre_attaque'], 'possession')),
-                     cnc(nc(B['transitions']['buts_encaisses_contre_attaque'], 'possession')))))
+                    ('Buts encaissés en contre-attaque', ca_goals_nc(A['transitions']['buts_encaisses_contre_attaque']),
+                     ca_goals_nc(B['transitions']['buts_encaisses_contre_attaque']))))
                 + '</tbody></table><p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).</p>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link')) + player_fouls_table(S) + '</section>')
 
     pl = sorted(S['joueuses'].items(), key=lambda kv: (kv[0][0], -kv[1].get('buts', 0)))
