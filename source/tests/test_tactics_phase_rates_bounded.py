@@ -41,3 +41,12 @@ def test_penalty_kill_stops_never_negative():
     assert 0.0 <= _pct(pk["value"]) <= 100.0
     assert _pct(pk["value"]) == round(100 / 3, 1)
     assert "2 séquences avec but encaissé sur 3" in pk["detail"]
+
+
+def test_team_performance_penalty_kill_stops_are_sequences_without_goal():
+    from services.performance_intelligence import team_performance_report
+    events = [ev(0, "penalty_kill_start"), ev(5, "goal", "against"), ev(20, "goal", "against"),
+              ev(100, "penalty_kill_start"), ev(110, "save"), ev(200, "penalty_kill_start"), ev(210, "block")]
+    report = team_performance_report(SimpleNamespace(events=events))
+    zone = next(d for d in report["dimensions"] if d["key"] == "Zone−")
+    assert "3 séquences · 2 stops · 2 buts encaissés" in zone["evidence"]
