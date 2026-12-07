@@ -3791,3 +3791,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   par un humain si besoin (sans enjeu fonctionnel).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-07 ~20:40–21:25 UTC (passage 105)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine). Aucun commit externe depuis le passage 104. Angle : fuzzing aléatoire de tout le parcours d'import
+  (scripts jetables, non versionnés) — `merge_csv_files` (CSV / TSV / XML timeline / JSON / XLSX via openpyxl,
+  encodages, 1 à 3 fichiers, alias d'équipe, parties vidéo), `box_score.parse_files` + `compare_with_coding` +
+  `render_html`, `validate_payload` (page de codage), puis `cli.generate_report` et `coding_summary` sur ~1 100 codages
+  fusionnés, avec invariants vérifiés (somme par période = total équipe pour buts, tirs, arrêts, possessions, exclusions,
+  pertes, supériorités ; buts encaissés = buts adverses ; passes décisives joueuses = équipe ; pourcentages dans [0, 100]).
+  Échappement HTML vérifié (noms d'équipe, joueuses, notes, gardienne, feuille de totaux) : aucun défaut.
+- Faits : P1-211 (colonne « partie » infinie -> 500), P1-212 (lectures du tableau NaN / Infinity).
+- Tests : nouveaux `test_analytics_part_overflow_p1_211.py` (2), `test_analytics_scoreboard_nonfinite_p1_212.py` (2) ;
+  611 tests purs analytics OK ; CI v12-ci verte sur `agent/p1-211` et `agent/p1-212` avant chaque avance rapide de main.
+- Lacunes : aucune nouvelle dans le parcours d'import ; les fuzzers n'ont trouvé aucune violation d'invariant statistique.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
