@@ -3287,3 +3287,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Lacunes : restauration d'un texte serveur au retour en français = `textContent` (perd le balisage interne) ; P3-1 ouvert.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-07 ~04:40–05:00 UTC (passage 89)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine). Angle : lacunes du passage 88 (restauration du balisage au retour en français), compteurs
+  « (s) » restants dans les pages, pages encore rendues en anglais côté serveur.
+- Faits : P3-28 (accords : séance vidéo, prospect, équipes nationales, capture, simulateur, station), P3-29 (balisage
+  serveur restauré au retour en français), P2-179 (dossier entraîneur en français + badges de `knowledge.html`).
+- Tests : 593 tests purs + `test_rating_labels` (3 nouveaux) + `test_i18n_agreement` (1 nouveau, échoue sans le
+  correctif) OK localement. CI v12-ci verte sur ed8f242 (`agent/p3-28`) puis sur 5741218 (main).
+  Incident : la branche locale contenait déjà P3-29 et P2-179 quand elle a été avancée sur main (CI lancée sur P3-28
+  seul) ; CI relancée aussitôt sur main → verte. Leçon : pousser `<sha vérifié>:main`, jamais le nom de branche locale.
+- Lacunes : surtitres de marque en anglais (« COACH INTELLIGENCE », « SHOT INTELLIGENCE », « PLAYER MATCH DATA »,
+  « MODEL VALIDATION », « RAPID LONG-VIDEO PIPELINE », « SENIOR WOMEN »…, P3 cosmétique) ; P3-1 ouvert.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p,
+  surtitres anglais, P3-1.
