@@ -139,3 +139,18 @@ def test_ordinary_foul_drawn_is_foul_of_the_other_team():  # P2-190
     _, parsed, errors, _ = merge_csv_files([("m.csv", text)])
     assert not errors
     assert [(r['equipe'], r['joueur'], r['type'], r['joueur2']) for r in parsed] == [('B', '', 'faute', '5')]
+
+
+def test_shot_technique_column_kept_in_note():  # P2-191
+    events = [{'team': 'A', 'player': 7, 'event': 'Shot', 'outcome': 'Goal', 'shotType': 'Lob', 'period': 1,
+               'clock': '07:00'},
+              {'team': 'A', 'player': 7, 'event': 'Lob', 'outcome': 'Saved', 'shot_type': 'Lob', 'period': 1,
+               'clock': '06:00'},
+              {'team': 'B', 'player': 3, 'event': 'Exclusion', 'shot_type': 'Lob', 'period': 1, 'clock': '05:00'}]
+    _, parsed, errors, _ = merge_csv_files([('m.json', json.dumps(events).encode())])
+    assert not errors
+    assert [(r['type'], r['issue'], r['note']) for r in parsed] == [
+        ('tir', 'but', 'Lob'), ('tir', 'arret', 'lob'), ('exclusion', '', '')]
+    text = "periode,chrono,equipe,joueur,type,issue,type de tir,note\n1,7:00,A,5,tir,but,Revers,joli\n"
+    _, parsed, errors, _ = merge_csv_files([("m.csv", text)])
+    assert not errors and parsed[0]['note'] == 'Revers — joli'

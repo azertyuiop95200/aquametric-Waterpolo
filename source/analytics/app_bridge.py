@@ -710,6 +710,10 @@ def _video_seconds(value):
 
 
 PART_COLUMNS = ('partie', 'partie_video', 'part', 'video_part')
+# P2-191 : colonne optionnelle de TECHNIQUE de tir (« Shot type », « Type de tir »…) : gardée dans la note du tir (texte
+# libre, aucune statistique n'en dépend) ; avant, la colonne était ignorée sans le dire.
+TECHNIQUE_COLUMNS = ('shot_type', 'shottype', 'type_de_tir', 'technique', 'technique_de_tir', 'shot_technique',
+                     'tir_technique', 'technique_tir')
 
 
 def _apply_part_offset(row, part_offsets):
@@ -1052,6 +1056,9 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['_erreur'] = (f"« penalty » {got} : tir de penalty, penalty concédé ou obtenu ? — préciser l'issue du "
                                 "tir (attendu : arret, but, contre, hors_cadre, poteau), ou « concede » / « obtenu » pour "
                                 "la faute")
+        technique = next((row[k] for k in TECHNIQUE_COLUMNS if row.get(k)), '')[:40]
+        if clean['type'] == 'tir' and technique and _norm_name(technique) not in _norm_name(clean['note']):
+            clean['note'] = (technique + (' — ' + clean['note'] if clean['note'] else ''))[:200]
         if clean['type'] == 'tir' and not clean.get('_erreur'):
             if clean['issue'] in AMBIGUOUS_SHOT_ISSUES:
                 # P2-130 : « Raté », « Cadré », « Off »… : arrêté ou hors cadre ? but ou arrêt ? jamais deviné, dit clairement.

@@ -617,6 +617,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « wide left/right », « blocked by defender », types « Faute de penalty », « Perte de balle 30s », « Interception
   réussie », faute ORDINAIRE obtenue (« Foul drawn », « Faute obtenue ») = faute de l'autre équipe (comme P2-91).
 
+- [x] **P2-191** Import : colonne de technique de tir (« Shot type », « shotType », « Type de tir », « Technique ») gardée
+  dans la note des tirs (texte libre, aucune statistique n'en dépend) ; avant, ignorée sans le dire.
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
