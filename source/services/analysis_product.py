@@ -290,8 +290,14 @@ def _vision_payload(vision) -> dict:
         "active_windows": _safe_json(vision.active_windows_json, []) if vision else [],
         "interesting_moments": _safe_json(vision.interesting_moments_json, []) if vision else [],
         "contact_sheet_file": vision.contact_sheet_file if vision else "",
-        "limitations": _safe_json(vision.limitations_json, []) if vision else [],
+        "limitations": _limitations_fr(_safe_json(vision.limitations_json, [])) if vision else [],
     }
+
+
+def _limitations_fr(raw) -> list:
+    """Limites enregistrées (parfois en anglais par d'anciens moteurs) affichées en français (P3-43)."""
+    from services.limitation_labels import limitations_fr
+    return limitations_fr(raw) if isinstance(raw, list) else []
 
 
 def _automatic_payload(db, auto) -> dict:
@@ -308,7 +314,7 @@ def _automatic_payload(db, auto) -> dict:
         "summary": _safe_json(auto.summary_json, {}) if auto else {},
         "periods": _safe_json(auto.periods_json, []) if auto else [],
         "observations": _safe_json(auto.observations_json, []) if auto else [],
-        "limitations": _safe_json(auto.limitations_json, []) if auto else [],
+        "limitations": _limitations_fr(_safe_json(auto.limitations_json, [])) if auto else [],
         "candidates": [
             {
                 "id": c.id, "second": float(c.second or 0), "event_type": c.event_type,
