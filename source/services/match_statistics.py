@@ -86,6 +86,7 @@ EVENT_TO_METRIC = {
     "help_rotation": "help_rotations", "save": "saves", "goal_against": "goals_against",
     "foul": "fouls", "decision_error": "decision_errors",
     "exclusion_earned": "exclusions_earned", "exclusion_committed": "exclusions_committed",
+    "exclusion": "exclusions_committed",   # P1-201 : l'événement générique « exclusion » est une exclusion commise
     "penalty_earned": "penalties_earned", "penalty_committed": "penalties_committed",
     "penalty_scored": "penalties_scored", "power_play_start": "power_play_starts",
     "power_play_shot": "power_play_shots", "power_play_goal": "power_play_goals",
@@ -155,6 +156,23 @@ def _derive(counter: Counter, evidence_events: int) -> dict[str, Any]:
     return out
 
 
+def _cross_goalkeeping(values: dict, counter: Counter, opponent_goals: int) -> None:
+    """P1-203 : buts encaissés = buts codés de l'adversaire (« goal » côté adverse), pas seulement l'événement
+    « goal_against ». Avant : 5 arrêts + 10 buts adverses codés = « 100 % d'arrêts ». Le plus grand des deux comptages
+    (les deux décrivent les mêmes buts : pas de double compte). % d'arrêts seulement si des arrêts ou des buts encaissés
+    sont codés côté équipe (sinon on ne sait pas si les arrêts ont été suivis)."""
+    if not values:
+        return
+    explicit = counter.get("goals_against", 0)
+    conceded = max(explicit, opponent_goals or 0)
+    if conceded:
+        values["goals_against"] = conceded
+    saves = counter.get("saves", 0)
+    if saves or explicit:
+        values["shots_on_goal_received"] = saves + conceded
+        values["save_efficiency"] = _ratio(saves, saves + conceded)
+
+
 def _counter_for(events) -> Counter:
     counter = Counter()
     for event in events:
@@ -192,8 +210,11 @@ def build_match_statistics(match) -> dict[str, Any]:
 
     own_events = perspectives.get("for", [])
     against_events = perspectives.get("against", [])
-    own_values = _derive(_counter_for(own_events), len(own_events))
-    against_values = _derive(_counter_for(against_events), len(against_events))
+    own_counter, against_counter = _counter_for(own_events), _counter_for(against_events)
+    own_values = _derive(own_counter, len(own_events))
+    against_values = _derive(against_counter, len(against_events))
+    _cross_goalkeeping(own_values, own_counter, against_counter.get("goals", 0))
+    _cross_goalkeeping(against_values, against_counter, own_counter.get("goals", 0))
 
     player_rows = []
     for player in list(getattr(getattr(match, "team", None), "players", []) or []):

@@ -614,6 +614,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Aussi : `Camera.backproject_to_height` renvoie un point derrière la caméra pour un pixel au-dessus de l'horizon du plan
   visé ; `Detector._blobs` écarte maintenant ce cas (`detect._in_front`) au lieu de compter sur le seul contrôle des bornes
   du bassin. Reste : le chemin YOLO (non couvert) ne fait pas ce contrôle.
+- [x] **P1-203** (passage 94) Statistiques de l'espace d'analyse (`services/match_statistics.build_match_statistics`,
+  gabarit `match_analysis_workspace.html`) : « Buts encaissés » / « % arrêts » ne lisaient que l'événement `goal_against`
+  (absent des formulaires) → 5 arrêts + 10 buts adverses codés = « 100 % d'arrêts ». Désormais buts encaissés = max(
+  `goal_against`, buts codés de l'adversaire) (pas de double compte), % d'arrêts seulement si des arrêts / buts encaissés
+  explicites sont codés côté équipe ; et `exclusion` générique comptée en exclusion commise (cf. P1-201).
+  Test `tests/test_match_statistics_goalkeeping.py`.
 - [x] **P1-202** (passage 94) `services/tactical_engine.SHOT_EVENTS` contenait `block` (contre DÉFENSIF) : chaque contre
   de l'équipe comptait comme un tir (« Réussite au tir » faussée : 2 buts + 3 contres = 40 % au lieu de 100 %), idem pour
   l'adversaire, et dans les séquences (tirs, délai avant le 1er tir, séquences productives de la performance d'équipe).
