@@ -3107,3 +3107,26 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, pages
   joueuses en français, P3-1.
+
+### 2026-12-07 ~00:41–01:20 UTC (passage 85)
+- Audit : P0/P1 restants toujours bloqués (P0-10 / P0-14 : vraies vidéos ; P1-31 : PR #111 toujours ouverte, fusion
+  humaine). Angle : lacune du passage 84 (pages joueuses en anglais) étendue à tout ce qu'affichent les pages reliées au
+  rapport : évaluation des joueuses, équipes, analyse approfondie, moteur tactique, rapport coach, interpréteur
+  automatique, laboratoire vision, et libellés bruts (« Goal Candidate », « LOW ») du rapport principal.
+- Faits : P2-154 (pages joueuses + `rating-v3` en français, `services/rating_labels.py` installé en globales Jinja),
+  P2-155 (pages équipes, club existant signalé), P2-156 (analyse approfondie), P2-157 (API de performance : dimensions,
+  préférence de tir, confiance), P2-158 (moteur tactique + `/tactics`), P2-159 (bibliothèque tactique), P2-160 (rapport
+  coach), P2-161 (interpréteur automatique), P2-162 (rapport principal + rapport portable : candidats « (à vérifier) »,
+  confiance traduite), P2-163 (laboratoire vision).
+- Tests : 579 tests purs analytics + `tests/test_rating_labels.py` (12 tests) OK localement ; CI v12-ci verte sur
+  `agent/p2-154` (c84b5c6, 9bbfadb, 7106836, d3ee6ae, puis tête P2-163) avant chaque avance rapide de main ; deux rebases
+  sur un commit CSS du bot (« Integrate AquaMetric V12.2 performance media route », `v12.css`) sans conflit. Assertions
+  adaptées au français (`test_extended`, `test_v4`, `test_vision`, `test_v12_2_performance`), même exigence ou plus stricte
+  (clé ET libellé vérifiés).
+- Lacunes : pages de scouting / intelligence joueuse (`player_intelligence_detail.html`, `evidence_coverage.html`,
+  `transfer_watch.html`) encore en partie en anglais ; analyses automatiques déjà enregistrées gardent leurs textes anglais
+  (JSON stocké) ; `analysis_result.html` (route `/analysis/result` de `analysis_product_routes`, a priori masquée par
+  `analysis_result_clean_v2`) non vérifiée ; P3-1 ouvert.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, pages
+  scouting en français, P3-1.
