@@ -619,6 +619,14 @@ def compute(events, pool=None, team_names=None):
         # contredisaient. Pour un penalty concédé, tout but adverse compte (le penalty converti en premier).
         after = [g for g in goals if g['equipe'] == other(e['equipe']) and g['periode'] == e['periode']
                  and 0 <= g['t'] - e['t'] <= 20 and (e['type'] == 'penalty_concede' or g['situation'] != 'penalty')]
+        if e['type'] == 'exclusion':
+            # P1-215 : un but met fin à l'exclusion (retour de l'exclue) — seul le PREMIER but de la fenêtre compte,
+            # comme dans « Exclusions adverses suivies d'un but » (after_exclusions). Avant, un but de l'équipe en
+            # infériorité suivi d'un but adverse dans les 20 s donnait « oui » ici et « suivie d'un but encaissé » là.
+            first = next((g for g in sorted(goals, key=lambda g: g['t'])
+                          if g['periode'] == e['periode'] and 0 <= g['t'] - e['t'] <= 20 and g['situation'] != 'penalty'),
+                         None)
+            after = [first] if first is not None and first['equipe'] == other(e['equipe']) else []
         S['fautes_graves'].append(dict(t=e['t'], periode=e['periode'], chrono=e['chrono'], equipe=e['equipe'],
                                        type=e['type'], joueur=e['joueur'], provoquee_par=e['joueur2'],
                                        video_s=e['video_s'], but_adverse_20s=bool(after)))

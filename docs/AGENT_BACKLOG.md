@@ -634,6 +634,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Exception : au même instant qu'un tir de penalty (tiré chrono arrêté, changement de gardienne avant le tir courant),
   l'ordre du fichier est gardé. `tests/test_analytics_lineup_same_instant_p1_213.py` (8 tests, 5 échouent sans le correctif).
 
+- [x] **P1-215** (passage 107) Liste « Exclusions et penalties », colonne « But adverse ≤ 20 s » : tout but adverse dans
+  les 20 s comptait, même après un but de l'équipe en infériorité (qui met fin à l'exclusion) ; la section « Exclusions
+  adverses suivies d'un but » (`after_exclusions`) ne retenait que le premier but -> deux sections contradictoires.
+  `analytics/events.py` (fautes_graves) : pour une exclusion, seul le premier but non-penalty de la fenêtre compte ;
+  penalties concédés inchangés ; note de `report.fouls_table` précisée. `tests/test_analytics_exclusion_first_goal_p1_215.py`
+  (3 tests dont 200 cas aléatoires : somme des « oui » = `suivies_but` ; 2 échouent sans le correctif).
+
 - [x] **P1-214** (passage 106) Passe décisive déduite (P1-162) : la passe réussie vers la buteuse codée à la même seconde
   que le but n'était reconnue que rangée AVANT le but dans le fichier ; rangée après (ordre des lignes à égalité de chrono,
   fréquent dans les exports triés par heure de début), « 0 passe décisive ». `events.infer_assists` regarde aussi
