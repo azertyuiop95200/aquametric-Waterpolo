@@ -43,7 +43,7 @@ from services.scouting_data import seed_scouting
 from services.transfer_watch import seed_transfer_watch
 from services.player_intelligence import seed_player_intelligence, profile_snapshot
 from services.france_intelligence import seed_france_intelligence, france_dashboard
-from services.advanced_metrics import METRIC_GROUPS, event_metric_summary, shot_map_summary
+from services.advanced_metrics import METRIC_GROUPS, shot_map_summary
 from services.tactical_chess import DEFENCE_PLAYBOOK, recommend_counter_plan
 from services.simulation import simulate_matchup, SIM_TEAMS, absence_availability
 from extensions import install_extensions
