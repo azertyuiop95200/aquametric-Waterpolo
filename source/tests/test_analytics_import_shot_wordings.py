@@ -117,3 +117,25 @@ def test_situation_shot_types_need_shot_issue():  # P2-189
 def test_us_major_minor_fouls():  # P2-189
     assert _one('Major foul')[0] == [('exclusion', '', 'jeu_place')]
     assert _one('Minor foul')[0] == [('faute', '', 'jeu_place')]
+
+
+def test_more_club_and_export_wordings():  # P2-190
+    assert _one('Shot', 'Goal!')[0] == [('tir', 'but', 'jeu_place')]
+    assert _one('Shot', 'Saved.')[0] == [('tir', 'arret', 'jeu_place')]
+    assert _one('Shot', 'wide left')[0] == [('tir', 'hors_cadre', 'jeu_place')]
+    assert _one('Shot', 'Blocked by defender')[0] == [('tir', 'contre', 'jeu_place')]
+    assert _one('Faute de penalty')[0] == [('penalty_concede', '', 'jeu_place')]
+    assert _one('Perte de balle 30s')[0] == [('perte', '', 'jeu_place')]
+    assert _one('Interception réussie')[0] == [('interception', '', 'jeu_place')]
+
+
+def test_question_mark_still_rejected():  # P2-190
+    parsed, errors = _one('Shot', 'Goal?')
+    assert not parsed and errors
+
+
+def test_ordinary_foul_drawn_is_foul_of_the_other_team():  # P2-190
+    text = "periode,chrono,equipe,joueur,type,issue\n1,7:00,A,5,Foul drawn,\n"
+    _, parsed, errors, _ = merge_csv_files([("m.csv", text)])
+    assert not errors
+    assert [(r['equipe'], r['joueur'], r['type'], r['joueur2']) for r in parsed] == [('B', '', 'faute', '5')]

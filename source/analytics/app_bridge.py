@@ -327,6 +327,9 @@ TYPE_SYNONYMS = {
     # P2-187 : perte par dépassement des 30 s écrite autrement ; interception « gagnée ».
     'turnover_30s': 'perte', '30s_turnover': 'perte', '30s_violation': 'perte', '30_second_violation': 'perte',
     'steal_won': 'interception', 'interception_won': 'interception',
+    # P2-190 : écritures françaises de feuilles de club (faute de penalty = penalty concédé ; perte de balle aux 30 s).
+    'faute_de_penalty': 'penalty_concede', 'faute_penalty': 'penalty_concede', 'perte_de_balle_30s': 'perte',
+    'perte_de_balle_30_s': 'perte', 'perte_30s': 'perte', 'perte_30_s': 'perte', 'interception_reussie': 'interception',
     'bloc': 'contre', 'blocs': 'contre', 'but_marque': 'but', 'buts_marques': 'but',
     'exclusion_definitive': 'exclusion', 'exclusions_definitives': 'exclusion',
     # P2-189 : terminologie américaine (NFHS / NCAA) : « major foul » = faute d'exclusion, « minor foul » = faute ordinaire.
@@ -429,6 +432,9 @@ EARNED_TYPES = {
     'penalty_foul_drawn': 'penalty_concede', 'penalty_subi': 'penalty_concede',
     'penalty_won': 'penalty_concede', 'penalties_won': 'penalty_concede', 'exclusion_won': 'exclusion',
     'exclusions_drawn': 'exclusion', 'exclusions_earned': 'exclusion', 'penalties_drawn': 'penalty_concede',
+    # P2-190 : faute ORDINAIRE obtenue (même lecture que l'issue « obtenue » de P1-139 sur une faute).
+    'foul_drawn': 'faute', 'fouls_drawn': 'faute', 'drawn_foul': 'faute', 'earned_foul': 'faute', 'foul_earned': 'faute',
+    'ordinary_foul_drawn': 'faute', 'faute_obtenue': 'faute', 'faute_provoquee': 'faute', 'faute_subie': 'faute',
 }
 # P2-92 : brutalité (règles World Aquatics : exclusion pour le reste du match + penalty pour l'adversaire) = DEUX
 # événements de la même équipe au même instant : exclusion et penalty concédé, chacun noté « brutalité ».
@@ -520,6 +526,10 @@ ISSUE_SYNONYMS = {
     'arret_gardien': 'arret', 'arret_du_gardien': 'arret', 'arret_de_la_gardienne': 'arret',
     'arrete_par_la_gardienne': 'arret', 'arrete_par_le_gardien': 'arret', 'tir_arrete': 'arret',
     'tir_hors_cadre': 'hors_cadre', 'tir_marque': 'but',
+    # P2-190 : précisions d'exports anglophones (côté du tir manqué, contre d'une joueuse de champ).
+    'wide_left': 'hors_cadre', 'wide_right': 'hors_cadre', 'missed_left': 'hors_cadre', 'missed_right': 'hors_cadre',
+    'out_left': 'hors_cadre', 'out_right': 'hors_cadre', 'blocked_by_defender': 'contre',
+    'blocked_by_field_player': 'contre', 'contre_par_la_defense': 'contre',
 }
 SITUATION_SYNONYMS = {
     'jeu_place_6c6': 'jeu_place', 'egalite': 'jeu_place', 'even': 'jeu_place', '6c6': 'jeu_place', '6v6': 'jeu_place',
@@ -674,7 +684,8 @@ def _cap_label(value):
 
 
 def _vocab(value, synonyms):
-    key = _norm_name(value).replace(' ', '_')
+    # P2-190 : ponctuation finale d'emphase (« Goal! », « Saved. ») ignorée ; « ? » est gardé (doute = rejet).
+    key = _norm_name(value).rstrip('!. ').replace(' ', '_')
     return synonyms.get(key, key)
 
 
