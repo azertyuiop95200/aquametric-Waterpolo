@@ -56,6 +56,34 @@ def zone_of(x, y, attack_right, cfg):
     return prof, lat
 
 
+SPRINT_SPEED_MS = 2.0     # seuil de vitesse d'un sprint
+SPRINT_MIN_S = 1.0        # durée minimale au-dessus du seuil
+SPRINT_BRIDGE_S = 0.4     # creux plus courts (bruit de suivi, image non suivie) = même sprint
+
+
+def count_sprints(v, fps, thr=SPRINT_SPEED_MS, min_s=SPRINT_MIN_S, bridge_s=SPRINT_BRIDGE_S):
+    """Nombre de sprints : efforts au-dessus de ``thr`` m/s tenus au moins ``min_s`` s ; un creux sous le seuil (ou
+    une image sans vitesse) de moins de ``bridge_s`` s ne coupe pas l'effort (P1-216 : avant, chaque passage au-dessus
+    de 2 m/s comptait, même une seule image — une vitesse oscillant autour du seuil donnait des dizaines de sprints)."""
+    above = np.asarray(np.nan_to_num(v, nan=0.0) > thr)
+    runs, start = [], None
+    for f, a in enumerate(above):
+        if a and start is None:
+            start = f
+        elif not a and start is not None:
+            runs.append([start, f - 1])
+            start = None
+    if start is not None:
+        runs.append([start, len(above) - 1])
+    merged = []
+    for s, e in runs:
+        if merged and s - merged[-1][1] - 1 < bridge_s * fps:
+            merged[-1][1] = e
+        else:
+            merged.append([s, e])
+    return sum(1 for s, e in merged if (e - s + 1) >= min_s * fps)
+
+
 def player_stats(pid, info, cfg, fps, holder, attack_right_of_team, swapped=None):
     """``swapped`` (tableau booléen par image, facultatif) : côtés inversés après la mi-temps (P1-97)."""
     traj = info["traj"]
@@ -83,8 +111,7 @@ def player_stats(pid, info, cfg, fps, holder, attack_right_of_team, swapped=None
         xa = t[f, 0] if side else cfg.pool.length - t[f, 0]
         half_att += xa > cfg.pool.length / 2
     n_ok = max(ok.sum(), 1)
-    sprint = v > 2.0
-    n_sprints = int(np.sum(np.diff(sprint.astype(int)) == 1))
+    n_sprints = count_sprints(v, fps)
     poss = int(np.sum(holder == pid))
     return {
         "joueuse": info["label"], "equipe": info["team_name"], "numero": info.get("number"),

@@ -189,6 +189,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-216** (passage 108) Tracking 3D, colonne « Sprints » (`tracking3d/stats.player_stats`) : chaque passage
+  au-dessus de 2 m/s comptait un sprint, même pour une seule image — une vitesse oscillant autour du seuil (bruit de
+  suivi) donnait des dizaines de sprints, et un sprint commencé à la première image n'était jamais compté.
+  `count_sprints` : effort au-dessus de 2 m/s tenu ≥ 1 s, creux < 0,4 s (bruit, image non suivie) non coupants.
+  Définition affichée sous le tableau (`tracking3d_result.html`). Test `tests/test_tracking3d_sprints_p1_216.py`.
 - [x] **P1-208** (passage 97) Données d'avant P1-207 : action d'une joueuse de l'effectif stockée « neutral » toujours
   créditée sur la fiche joueuse mais écartée des stats d'équipe, de sa ligne dans l'espace d'analyse, de la tactique,
   des notes et des exports. Correctif à la LECTURE (aucune migration) : `services/event_perspective.event_perspective`
