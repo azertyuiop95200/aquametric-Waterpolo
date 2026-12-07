@@ -3665,3 +3665,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « Contra foul », « Faute grave » laissés inconnus (sens incertain).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
+
+### 2026-12-07 ~15:40–16:25 UTC (passage 100)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine). Aucun commit externe depuis le passage 99. Angle : relecture complète d'un rapport
+  statistique généré (match synthétique réaliste, 4 périodes, 160 événements) — chiffres croisés entre comparatif,
+  défense, gardiennes, exclusions, feuille joueuses : cohérents ; fuzzing de `box_score.parse_files` / `render_html` /
+  `minutes_checks` / `to_csv`↔`from_csv` (12 000 feuilles aléatoires) : aucune exception hors ValueError.
+- Faits : P2-192 (pourcentages arrondis moitié vers le haut : 1/8 = 13 %, plus « 12 % » alors que 3/8 = 38 %), P3-34
+  (décimales à la française dans le rapport : « 6,3 m », « +0,3 but », « ±0,0 »).
+- Tests : `tests/test_analytics_percent_rounding.py` (3 tests, échouent sans les correctifs) ; attentes de
+  `test_analytics_signed_zero_p3_16.py` passées à la virgule (mêmes cas) ; suite locale sans fastapi : mêmes 15 échecs
+  d'environnement avant/après ; CI v12-ci verte sur `agent/p2-192` et `agent/p3-34` avant chaque avance rapide de main.
+- Lacunes : pages secondaires (scouting, profils, simulation, intelligence) arrondissent encore avec `round()` (au pair)
+  — P3, faible enjeu (indices de confiance / couverture, pas les stats du match).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
