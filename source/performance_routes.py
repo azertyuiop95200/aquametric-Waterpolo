@@ -18,7 +18,8 @@ from models import (
     AnalysisJob,
 )
 from services.advanced_metrics import shot_map_summary
-from services.performance_intelligence import team_performance_report, player_match_breakdown, shot_preference_summary
+from services.performance_intelligence import team_performance_report, player_match_breakdown, shot_preference_summary, NO_SHOT_PREFERENCE
+from services.rating_labels import confidence_label_fr, role_label
 from services.accords import nb
 from services.ultimate_analytics import ultimate_match_report, ultimate_event_report
 from services.ratings import calculate_player_rating
@@ -225,7 +226,7 @@ def match_performance_api(match_id: int, request: Request, db: Session = Depends
                 func.lower(PlayerIntelligenceProfile.canonical_name) == player.name.strip().lower()
             )
         )
-        shot_pref = {"available": False, "count": 0, "origin": "Not enough located shots", "target": "Not enough target-zone shots"}
+        shot_pref = dict(NO_SHOT_PREFERENCE)
         if profile:
             shot_pref = shot_preference_summary(shot_map_summary(db, profile.id))
         players.append({
@@ -233,9 +234,11 @@ def match_performance_api(match_id: int, request: Request, db: Session = Depends
             "name": player.name,
             "cap": player.cap_number,
             "role": player.primary_role or "",
+            "role_display": role_label(player.primary_role),
             "profile_url": f"/profiles/players/{profile.id}" if profile else f"/players/{player.id}",
             "rating": detail.get("overall"),
             "confidence": detail.get("confidence_label"),
+            "confidence_display": confidence_label_fr(detail.get("confidence_label")),
             "confidence_score": detail.get("confidence_score", 0),
             "dimensions": detail.get("dimensions", {}),
             "strengths": detail.get("strengths", []),

@@ -26,8 +26,10 @@ def test_team_performance_report_is_evidence_bound():
     report = team_performance_report(SimpleNamespace(events=events))
     assert report["overall"] is not None
     assert report["event_count"] == len(events)
-    assert any(d["label"] == "Attack" and d["available"] for d in report["dimensions"])
-    assert any(d["label"] == "Tactical execution" and d["available"] for d in report["dimensions"])
+    assert any(d["key"] == "Attack" and d["label"] == "Attaque" and d["available"] for d in report["dimensions"])
+    assert any(d["key"] == "Tactical execution" and d["label"] == "Exécution tactique" and d["available"]
+               for d in report["dimensions"])
+    assert report["confidence_display"] and report["confidence_display"] != report["confidence_label"]
 
 
 def test_team_performance_does_not_invent_sparse_dimensions():
@@ -50,8 +52,9 @@ def test_player_breakdown_and_shot_preference_guardrails():
         "confidence": .8,
     })
     assert pref["available"] is True
-    assert "Left-side" in pref["origin"]
-    assert "High right" in pref["target"]
+    assert pref["origin"] == "Origine côté gauche"
+    assert pref["target"] == "Cible haute à droite"
+    assert shot_preference_summary({"count": 2})["origin"] == "Pas assez de tirs localisés"
 
 
 def test_v12_2_routes_and_template_are_integrated():

@@ -1103,6 +1103,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   JSON / API, étaient rejetées (« chrono illisible », « video_s illisible » : le « S » final était pris pour l'unité).
   `app_bridge._iso_seconds` : chrono restant, temps écoulé et instant vidéo les lisent ; un chrono ≥ 1 h reste refusé.
   Vaut aussi pour CSV / XML. `test_iso_8601_durations_are_read_p2_144`.
+- [x] **P2-157** (passage 85) Textes produits par `/api/matches/{id}/performance` (page d'analyse approfondie et rapport
+  `analysis-metrics-surface.js`) en anglais : dimensions d'équipe (`key` anglaise stable + `label` français), motifs
+  « Need at least 3 tagged shots… », préférence de tir (« Origine côté gauche », « Cible haute à droite », constante
+  `NO_SHOT_PREFERENCE` partagée avec `performance_routes`), champs d'affichage `confidence_display` / `role_display` ; textes
+  JavaScript de la page traduits. `test_v12_2_performance.py` (clé ET libellé vérifiés, même exigence).
 - [x] **P2-156** (passage 85) Page « analyse approfondie » du match (`/matches/{id}/intelligence`, lien « Toutes les joueuses »
   de la page du match) : titres, états vides et limites encore en anglais hors des clés `data-i18n` (« MATCH READ », « What
   AquaMetric is not claiming », « losses · opponent shots », phases « Power Play ») : traduits, accords, phases via
