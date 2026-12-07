@@ -1103,6 +1103,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   JSON / API, étaient rejetées (« chrono illisible », « video_s illisible » : le « S » final était pris pour l'unité).
   `app_bridge._iso_seconds` : chrono restant, temps écoulé et instant vidéo les lisent ; un chrono ≥ 1 h reste refusé.
   Vaut aussi pour CSV / XML. `test_iso_8601_durations_are_read_p2_144`.
+- [x] **P2-166** (passage 86) Analyse approfondie du match (`match_intelligence.html`) : section « dossier de séance
+  vidéo » et liste des séquences clés restées en anglais (« VIDEO SESSION PACK », « WHAT TO WATCH », « No clip yet »…),
+  alors que les textes du service (`tactical_media_routes.py`) sont déjà français. Traduites, accords but/tir/passe/perte,
+  clés `data-i18n` conservées. Test de source dans `test_rating_labels.py`.
 - [x] **P2-165** (passage 86) Historique des analyses (`/analysis-history`, « Mes analyses ») rendue en anglais par le serveur
   (traduite seulement après coup par `static/i18n-v122.js` : page anglaise sans JavaScript ou avant chargement). Textes en français côté serveur,
   accords (0 et 1 au singulier), statut des passages via `run_status_label`, détails des passages vision / auto en

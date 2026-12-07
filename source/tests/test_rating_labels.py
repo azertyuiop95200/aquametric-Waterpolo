@@ -284,3 +284,17 @@ def test_historique_des_analyses_en_francais_p2_165():
         assert english not in page
     empty = text(env.get_template("analysis_history.html").render(rows=[], total_runs=0))
     assert "Aucune analyse de match enregistrée" in empty and "Analyser un match" in empty
+
+
+def test_dossier_seance_video_analyse_approfondie_en_francais_p2_166():
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[1] / "templates" / "match_intelligence.html").read_text(encoding="utf-8")
+    for english in (">VIDEO SESSION PACK<", ">Prepare video pack<", ">WHAT TO WATCH<", ">CLASSIC RISK<",
+                    ">COACHING QUESTION<", ">Open moment<", ">No clip yet<", "tagged passes", ">goals<", ">shots<",
+                    "No phase sequences have been identified yet."):
+        assert english not in text
+    assert "DOSSIER DE SÉANCE VIDÉO" in text and "QUESTION DE COACHING" in text
+    assert "'passes taguées' if (s.passes or 0) >= 2 else 'passe taguée'" in text
+    # Clés de traduction conservées pour les autres langues.
+    assert 'data-i18n="review.question"' in text and 'data-i18n="review.{{s.phase}}.watch"' in text
