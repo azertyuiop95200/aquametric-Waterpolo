@@ -91,3 +91,27 @@ def test_page_intelligence_du_match_titres_francais_p2_156():
     for en in ("Detailed match evaluation", "What AquaMetric is not claiming", "Replay the tactical moments",
                "<span>Physical</span>", "Development review", "Loading match media"):
         assert en not in text, en
+
+
+def test_moteur_tactique_en_francais_p2_158():
+    from services.tactical_engine import analyze_match_tactics, summarize_phase
+
+    def ev(kind, second, phase="auto", perspective="for"):
+        return SimpleNamespace(event_type=kind, second=second, confidence="CONFIRMED",
+                               context_meta=SimpleNamespace(phase_tag=phase, perspective=perspective))
+
+    events = [ev("power_play_start", 10, "power_play"), ev("pass_complete", 13, "power_play"),
+              ev("goal", 18, "power_play")] + [ev("turnover", 30 + i) for i in range(4)]
+    report = analyze_match_tactics(SimpleNamespace(events=events))
+    phases = {p["key"]: p for p in report["phases"]}
+    assert phases["power_play"]["label"] == "Supériorité (6c5)"
+    assert phases["power_play"]["summary"].startswith("1 séquence taguée · 1 avec un tir · 1 but · ")
+    assert "La sécurité de la possession est à revoir" in [r["title"] for r in report["remarks"]]
+    assert confidence_label_fr(report["confidence"]) != report["confidence"]
+    text = " ".join([r["title"] + r["text"] + r["evidence"] for r in report["remarks"]] + report["limitations"]
+                    + [h["label"] + h["detail"] for h in report["headline"]])
+    for en in ("tagged", "goals", "losses", "sequences", "Formation labels"):
+        assert en not in text, en
+    assert summarize_phase("counterattack", []).startswith("Aucune séquence")
+    empty = analyze_match_tactics(SimpleNamespace(events=[]))
+    assert empty["remarks"][0]["evidence"] == "0 événement vérifié disponible."

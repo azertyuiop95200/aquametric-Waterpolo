@@ -3,6 +3,8 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass, asdict
 
+from services.accords import nb, pl
+from services.event_labels import phase_label
 from services.research_knowledge import TACTICAL_LIBRARY
 
 PHASE_START_EVENTS = {
@@ -35,6 +37,9 @@ def _confidence(event_count: int, explicit_phase_count: int, tracking_ready: boo
     return "INSUFFICIENT DATA"
 
 
+MATCH_CONTEXT_LABELS = {"close": "match serré", "unbalanced": "match déséquilibré", "intermediate": "écart intermédiaire", "unknown": "contexte inconnu"}
+
+
 def _pct(n, d):
     return round(100 * n / d, 1) if d else None
 
@@ -57,26 +62,26 @@ def analyze_match_tactics(match) -> dict:
     headline = []
     if attack_shots:
         eff = _pct(attack_goals, attack_shots)
-        headline.append({"label": "Tagged shot conversion", "value": f"{eff}%", "detail": f"{attack_goals} goals from {attack_shots} tagged shot outcomes"})
+        headline.append({"label": "Réussite au tir (tags)", "value": f"{eff}%", "detail": f"{nb(attack_goals, 'but', 'buts')} sur {nb(attack_shots, 'tir tagué', 'tirs tagués')}"})
     if attack_losses:
-        headline.append({"label": "Ball-security alerts", "value": str(attack_losses), "detail": "turnovers + bad passes in verified tags"})
+        headline.append({"label": "Alertes de sécurité du ballon", "value": str(attack_losses), "detail": "pertes de balle + passes ratées vérifiées"})
     if recoveries:
-        headline.append({"label": "Ball wins", "value": str(recoveries), "detail": "recoveries + interceptions"})
+        headline.append({"label": "Ballons gagnés", "value": str(recoveries), "detail": "récupérations + interceptions"})
     if opp_shots:
-        headline.append({"label": "Opponent tagged conversion", "value": f"{_pct(opp_goals, opp_shots)}%", "detail": "requires opponent-perspective tagging"})
+        headline.append({"label": "Réussite adverse (tags)", "value": f"{_pct(opp_goals, opp_shots)}%", "detail": "nécessite le codage des actions adverses"})
 
     remarks = []
     if attack_shots >= 5:
         eff = attack_goals / attack_shots
         if eff >= .45:
-            remarks.append({"tone": "positive", "title": "Finishing efficiency is a current strength", "text": "Tagged shot outcomes show strong conversion. Preserve the shot-quality process; do not assume the result came only from shooting skill.", "evidence": f"{attack_goals}/{attack_shots} tagged outcomes ended in goals."})
+            remarks.append({"tone": "positive", "title": "L'efficacité à la finition est un point fort actuel", "text": "Les tirs tagués montrent une bonne réussite. Préservez le processus qui crée des tirs de qualité ; ne supposez pas que le résultat vient seulement de l'adresse au tir.", "evidence": f"{attack_goals}/{attack_shots} tirs tagués terminés par un but."})
         elif eff <= .25:
-            remarks.append({"tone": "warning", "title": "Review shot selection before blaming execution", "text": "Low conversion can come from shot location, defensive block, goalkeeper positioning or rushed timing. Use clips to classify the cause before prescribing shooting work.", "evidence": f"{attack_goals}/{attack_shots} tagged outcomes ended in goals."})
+            remarks.append({"tone": "warning", "title": "Revoir le choix des tirs avant de mettre en cause l'exécution", "text": "Une faible réussite peut venir de la zone de tir, du contre défensif, du placement de la gardienne ou d'un tir précipité. Classez la cause sur les extraits avant de prescrire du travail de tir.", "evidence": f"{attack_goals}/{attack_shots} tirs tagués terminés par un but."})
     if attack_losses >= 4:
-        remarks.append({"tone": "warning", "title": "Possession security deserves review", "text": "Repeated turnovers/bad passes can damage both attack quality and defensive transition. Classify whether losses occurred under pressure, in transition, at centre entry or during power play.", "evidence": f"{attack_losses} verified ball-security events."})
+        remarks.append({"tone": "warning", "title": "La sécurité de la possession est à revoir", "text": "Des pertes de balle ou passes ratées répétées dégradent l'attaque et la transition défensive. Classez chaque perte : sous pression, en transition, à l'entrée au centre ou en supériorité.", "evidence": f"{nb(attack_losses, 'perte vérifiée', 'pertes vérifiées')} (pertes de balle + passes ratées)."})
     if counts_for["fast_recovery"] + counts_for["late_recovery"] >= 4:
         fr, lr = counts_for["fast_recovery"], counts_for["late_recovery"]
-        remarks.append({"tone": "positive" if fr > lr else "warning", "title": "Defensive transition has enough evidence to review", "text": "Compare reaction time after loss, central-lane protection and restoration of matchups. Tracking will later replace subjective labels with measured seconds and distance.", "evidence": f"{fr} fast vs {lr} late recovery tags."})
+        remarks.append({"tone": "positive" if fr > lr else "warning", "title": "Le repli défensif a assez de preuves pour être revu", "text": "Comparez le temps de réaction après la perte, la protection de l'axe et le rétablissement des duels. Le suivi vidéo remplacera plus tard ces étiquettes subjectives par des secondes et des distances mesurées.", "evidence": f"{nb(fr, 'repli rapide', 'replis rapides')} contre {nb(lr, 'repli tardif', 'replis tardifs')} tagués."})
 
     sequences = build_phase_sequences(events)
     power = [x for x in sequences if x["phase"] == "power_play"]
@@ -92,26 +97,26 @@ def analyze_match_tactics(match) -> dict:
         pp_passes = sum(x["passes"] for x in power)
         pp_times = [x["time_to_first_shot"] for x in power if x["time_to_first_shot"] is not None]
         headline.append({
-            "label": "Tagged Zone+ conversion",
+            "label": "Réussite en Zone+ (tags)",
             "value": f"{_pct(pp_goals, len(power))}%",
-            "detail": f"{pp_goals}/{len(power)} sequences · {_pct(pp_shots, len(power))}% created a tagged shot"
+            "detail": f"{pp_goals}/{len(power)} séquences · {_pct(pp_shots, len(power))} % avec un tir tagué"
         })
         if pp_times:
             avg_pp_time = sum(pp_times) / len(pp_times)
             avg_pp_passes = pp_passes / len(power)
             remarks.append({
                 "tone": "neutral",
-                "title": "Zone+ tempo can be reviewed sequence by sequence",
-                "text": "Use the average only as a starting point. Compare quick-shot sequences with longer circulation, shot quality and defensive displacement before deciding whether tempo was good or bad.",
-                "evidence": f"{len(power)} tagged Zone+ sequences · {avg_pp_time:.1f}s mean to first tagged shot · {avg_pp_passes:.1f} tagged passes per sequence."
+                "title": "Le tempo en Zone+ peut être revu séquence par séquence",
+                "text": "La moyenne n'est qu'un point de départ. Comparez les séquences à tir rapide et celles à circulation plus longue, la qualité des tirs et le déplacement de la défense avant de juger le tempo.",
+                "evidence": f"{len(power)} séquences de Zone+ taguées · {avg_pp_time:.1f} s en moyenne avant le premier tir tagué · {avg_pp_passes:.1f} passes taguées par séquence."
             })
 
     if len(penalty_kill) >= 2:
         conceded = sum(x["goals_against"] for x in penalty_kill)
         headline.append({
-            "label": "Tagged 5-on-6 stop rate",
+            "label": "Stops à 5 contre 6 (tags)",
             "value": f"{_pct(len(penalty_kill)-conceded, len(penalty_kill))}%",
-            "detail": f"{conceded} goals conceded in {len(penalty_kill)} tagged penalty-kill sequences"
+            "detail": f"{nb(conceded, 'but encaissé', 'buts encaissés')} en {len(penalty_kill)} séquences d'infériorité taguées"
         })
 
     if len(counter) >= 3:
@@ -120,9 +125,9 @@ def analyze_match_tactics(match) -> dict:
         c_shots = sum(x["shots_for"] for x in counter)
         remarks.append({
             "tone": "positive" if c_goals and c_losses == 0 else "warning" if c_losses > c_goals else "neutral",
-            "title": "Counterattack outcome has enough tagged volume to compare",
-            "text": "Separate the quality of the first transition reaction from the final shot. A failed counter can originate from lane occupation, outlet timing, pass choice, finish quality or recovery by the opponent.",
-            "evidence": f"{len(counter)} tagged counters · {c_shots} shot outcomes · {c_goals} goals · {c_losses} losses."
+            "title": "Les contre-attaques sont assez nombreuses pour être comparées",
+            "text": "Séparez la qualité de la première réaction en transition de celle du tir final. Une contre-attaque manquée peut venir de l'occupation des couloirs, du timing de la relance, du choix de passe, de la finition ou du repli adverse.",
+            "evidence": f"{len(counter)} contre-attaques taguées · {nb(c_shots, 'tir', 'tirs')} · {nb(c_goals, 'but', 'buts')} · {nb(c_losses, 'perte', 'pertes')}."
         })
 
     # Research shows close and unbalanced games can have different discriminating
@@ -136,9 +141,9 @@ def analyze_match_tactics(match) -> dict:
         match_context = "close" if margin <= 2 else "unbalanced" if margin >= 5 else "intermediate"
         remarks.append({
             "tone": "neutral",
-            "title": f"Interpretation lens: {match_context} tagged-score context",
-            "text": "Do not apply the same tactical benchmark to every score state. Close and unbalanced international matches can emphasize different indicators, so AquaMetric keeps score margin as context rather than a player-quality shortcut.",
-            "evidence": f"Current tagged goals: {tagged_for_goals}-{tagged_against_goals}; margin {margin}."
+            "title": f"Grille de lecture : {MATCH_CONTEXT_LABELS[match_context]} (score tagué)",
+            "text": "N'appliquez pas la même référence tactique à tous les scores. Les matchs internationaux serrés et déséquilibrés font ressortir des indicateurs différents : AquaMetric garde l'écart au score comme contexte, pas comme raccourci sur la qualité des joueuses.",
+            "evidence": f"Buts tagués : {tagged_for_goals}-{tagged_against_goals} ; écart {margin}."
         })
     if power:
         with_shot = sum(1 for x in power if x["shots_for"] > 0)
@@ -146,20 +151,20 @@ def analyze_match_tactics(match) -> dict:
         losses = sum(x["losses_for"] for x in power)
         tone = "warning" if with_shot < len(power) or losses else "neutral"
         remarks.append({
-            "tone": tone, "title": "Zone+ / power-play process is now measurable",
-            "text": "Review whether each advantage creates a clean shot before judging the final conversion. Formation labels and lane quality still require tracking evidence.",
-            "evidence": f"{with_shot}/{len(power)} tagged power plays produced a shot; {goals} goals; {losses} tagged losses."
+            "tone": tone, "title": "Le processus en Zone+ (supériorité) est désormais mesurable",
+            "text": "Vérifiez que chaque supériorité crée un tir propre avant de juger la réussite finale. Les dispositifs et la qualité des couloirs nécessitent encore des preuves de suivi vidéo.",
+            "evidence": f"{with_shot}/{len(power)} supériorités taguées avec un tir ; {nb(goals, 'but', 'buts')} ; {nb(losses, 'perte taguée', 'pertes taguées')}."
         })
     kill = penalty_kill
     if kill and any(x["opponent_events"] for x in kill):
         conceded = sum(x["goals_against"] for x in kill)
         remarks.append({
-            "tone": "warning" if conceded else "positive", "title": "5-on-6 defence has opponent-context evidence",
-            "text": "Evaluate rotation, shot lane conceded, block geometry and goalkeeper sightline around these sequences. Avoid crediting a stop to structure alone until tracking confirms the defensive shape.",
-            "evidence": f"{len(kill)} tagged penalty-kill sequences; {conceded} opponent goals in tagged context."
+            "tone": "warning" if conceded else "positive", "title": "La défense à 5 contre 6 a des preuves de contexte adverse",
+            "text": "Évaluez la rotation, le couloir de tir laissé, la géométrie du contre et la vision de la gardienne sur ces séquences. N'attribuez pas un stop au seul dispositif tant que le suivi vidéo ne confirme pas la forme défensive.",
+            "evidence": f"{len(kill)} séquences d'infériorité taguées ; {nb(conceded, 'but adverse', 'buts adverses')} dans ce contexte."
         })
     if not remarks:
-        remarks.append({"tone": "neutral", "title": "Not enough verified tactical evidence yet", "text": "Add phase-start tags, team/opponent perspective and key outcomes. AquaMetric intentionally avoids inventing formation or decision-quality conclusions from sparse data.", "evidence": f"{len(events)} verified events available."})
+        remarks.append({"tone": "neutral", "title": "Pas encore assez de preuves tactiques vérifiées", "text": "Ajoutez les débuts de phase, le camp (équipe / adversaire) et les issues clés. AquaMetric n'invente volontairement aucune conclusion sur les dispositifs ou la qualité des décisions à partir de données éparses.", "evidence": f"{nb(len(events), 'événement vérifié disponible', 'événements vérifiés disponibles')}."})
 
     phase_cards = []
     for key in ["power_play", "penalty_kill", "counterattack", "defensive_recovery", "even_attack", "even_defence"]:
@@ -167,7 +172,7 @@ def analyze_match_tactics(match) -> dict:
         lib = TACTICAL_LIBRARY.get(key, {})
         phase_cards.append({
             "key": key,
-            "label": key.replace("_", " ").title(),
+            "label": phase_label(key),
             "sequences": len(seqs),
             "principles": lib.get("principles", []),
             "patterns": lib.get("patterns", []),
@@ -176,9 +181,9 @@ def analyze_match_tactics(match) -> dict:
         })
 
     limitations = [
-        "Formation labels such as 4-2, 3-3, press, M-zone or 2-4 drop are not asserted without player/ball tracking or explicit analyst tagging.",
-        "Current tactical conclusions are based on verified event tags; they are not a substitute for computer-vision positioning data.",
-        "Match context (score margin, opponent level, timeout, quarter, exclusion timing) must be added before benchmark comparisons become strong.",
+        "Les dispositifs comme 4-2, 3-3, pressing, zone en M ou 2-4 en retrait ne sont pas affirmés sans suivi des joueuses et du ballon ou codage explicite de l'analyste.",
+        "Les conclusions tactiques actuelles reposent sur les événements vérifiés ; elles ne remplacent pas des données de position issues de la vision par ordinateur.",
+        "Le contexte du match (écart au score, niveau adverse, temps morts, quart-temps, moment des exclusions) doit être ajouté avant que les comparaisons à des références deviennent solides.",
     ]
 
     return {
@@ -191,9 +196,9 @@ def analyze_match_tactics(match) -> dict:
         "sequences": sequences,
         "match_context": match_context,
         "research_lens": [
-            "Notational analyses support separating Even, Counterattack and Power Play by duration, passes, exclusions/penalties, shot origin and outcome.",
-            "International women's studies identify power-play goals, counterattack outcomes, steals/blocks and goalkeeper saves as useful discriminating indicators, but not universal causal rules.",
-            "Close versus unbalanced matches should be interpreted differently; score context is retained before benchmarking."
+            "Les analyses notationnelles justifient de séparer jeu à égalité, contre-attaque et supériorité selon la durée, les passes, les exclusions / penaltys, l'origine et l'issue du tir.",
+            "Les études sur le haut niveau féminin international retiennent les buts en supériorité, l'issue des contre-attaques, les interceptions / contres et les arrêts comme indicateurs discriminants utiles, pas comme des règles causales universelles.",
+            "Les matchs serrés et déséquilibrés se lisent différemment ; le contexte du score est conservé avant toute comparaison."
         ],
         "limitations": limitations,
     }
@@ -254,27 +259,31 @@ def build_phase_sequences(events):
     return sequences
 
 
+def _seq(seqs) -> str:
+    return nb(len(seqs), "séquence taguée", "séquences taguées")
+
+
 def summarize_phase(key: str, seqs: list[dict]) -> str:
     if not seqs:
-        return "No explicitly tagged sequences yet. Add phase-start tags or wait for the future tracking engine."
+        return "Aucune séquence codée explicitement pour l'instant. Ajoutez les débuts de phase ou attendez le futur moteur de suivi."
     shots = sum(s["shots_for"] for s in seqs)
     goals = sum(s["goals_for"] for s in seqs)
     losses = sum(s["losses_for"] for s in seqs)
     shot_times = [s["time_to_first_shot"] for s in seqs if s["time_to_first_shot"] is not None]
     if key == "power_play":
         with_shot = sum(1 for s in seqs if s["shots_for"] > 0)
-        base = f"{len(seqs)} tagged sequences · {with_shot} produced a shot · {goals} goals · {losses} losses"
+        base = f"{_seq(seqs)} · {with_shot} avec un tir · {nb(goals, 'but', 'buts')} · {nb(losses, 'perte', 'pertes')}"
     elif key == "penalty_kill":
         conceded = sum(s["goals_against"] for s in seqs)
         opp_shots = sum(s["shots_against"] for s in seqs)
-        base = f"{len(seqs)} tagged sequences · {opp_shots} opponent shot outcomes · {conceded} goals conceded in tagged context"
+        base = f"{_seq(seqs)} · {nb(opp_shots, 'tir adverse', 'tirs adverses')} · {nb(conceded, 'but encaissé', 'buts encaissés')} dans ce contexte"
     elif key == "counterattack":
-        base = f"{len(seqs)} tagged transitions · {shots} shot outcomes · {goals} goals · {losses} losses"
+        base = f"{nb(len(seqs), 'transition taguée', 'transitions taguées')} · {nb(shots, 'tir', 'tirs')} · {nb(goals, 'but', 'buts')} · {nb(losses, 'perte', 'pertes')}"
     elif key == "defensive_recovery":
         late = sum(s["late_recovery"] for s in seqs); fast = sum(s["fast_recovery"] for s in seqs)
-        base = f"{len(seqs)} tagged recoveries · {fast} fast labels · {late} late labels · {sum(s['goals_against'] for s in seqs)} goals against in tagged context"
+        base = f"{nb(len(seqs), 'repli tagué', 'replis tagués')} · {fast} {pl(fast, 'rapide', 'rapides')} · {late} {pl(late, 'tardif', 'tardifs')} · {nb(sum(s['goals_against'] for s in seqs), 'but encaissé', 'buts encaissés')} dans ce contexte"
     else:
-        base = f"{len(seqs)} tagged sequences · {shots} shot outcomes · {goals} goals · {losses} losses"
+        base = f"{_seq(seqs)} · {nb(shots, 'tir', 'tirs')} · {nb(goals, 'but', 'buts')} · {nb(losses, 'perte', 'pertes')}"
     if shot_times:
-        base += f" · {sum(shot_times)/len(shot_times):.1f}s average to first tagged shot"
+        base += f" · {sum(shot_times)/len(shot_times):.1f} s en moyenne avant le premier tir tagué"
     return base

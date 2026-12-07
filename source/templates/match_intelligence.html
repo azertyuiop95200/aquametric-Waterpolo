@@ -2,7 +2,7 @@
 {% block content %}
 <section class="page-head intelligence-hero">
   <div><span class="eyebrow">ANALYSE APPROFONDIE DU MATCH · PREUVES D’ABORD</span><h1>{{ match.team.name }} vs {{ match.opponent }}</h1><p>{{ match.competition }} · {{ match.match_date or 'date non renseignée' }}</p></div>
-  <div class="actions compact"><a class="btn secondary" href="/matches/{{match.id}}">Page du match</a><a class="btn secondary" href="/matches/{{match.id}}/tactics">Rapport tactique</a><span class="trust-badge">{{ report.confidence }}</span></div>
+  <div class="actions compact"><a class="btn secondary" href="/matches/{{match.id}}">Page du match</a><a class="btn secondary" href="/matches/{{match.id}}/tactics">Rapport tactique</a><span class="trust-badge">{{ confidence_label_fr(report.confidence) }}</span></div>
 </section>
 
 <section class="panel"><div class="section-head"><div><span class="eyebrow">LECTURE DU MATCH</span><h2>Ce que les preuves vérifiées permettent d’affirmer</h2></div><div class="confidence-ring"><b>{{ report.event_count }}</b><small>événement{{ 's' if (report.event_count or 0) >= 2 else '' }} tagué{{ 's' if (report.event_count or 0) >= 2 else '' }}</small></div></div>

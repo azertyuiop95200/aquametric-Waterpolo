@@ -1103,6 +1103,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   JSON / API, étaient rejetées (« chrono illisible », « video_s illisible » : le « S » final était pris pour l'unité).
   `app_bridge._iso_seconds` : chrono restant, temps écoulé et instant vidéo les lisent ; un chrono ≥ 1 h reste refusé.
   Vaut aussi pour CSV / XML. `test_iso_8601_durations_are_read_p2_144`.
+- [x] **P2-158** (passage 85) Moteur tactique (`services/tactical_engine.py`, utilisé par la page du match, l'analyse
+  approfondie, `/tactics`, le snapshot produit et les séquences) entièrement en anglais : indicateurs, remarques, résumés de
+  phase (« 1 tagged sequences »), libellés « Power Play », limites et grille de recherche rédigés en français accordé
+  (`services/accords.nb`), libellés de phase via `phase_label`, contexte de score traduit ; codes de confiance inchangés
+  (affichés via `confidence_label_fr`, « HIGH CONFIDENCE » ajouté) ; `templates/tactics.html` traduit (tonalités, tableau).
+  `test_moteur_tactique_en_francais_p2_158`, `test_v4.py` (mêmes assertions en français). Reste : `TACTICAL_LIBRARY`
+  (principes / schémas de `research_knowledge.py`) en anglais → P2-159.
+- [ ] **P2-159** Bibliothèque tactique (`services/research_knowledge.py::TACTICAL_LIBRARY` : principes, schémas, « à prouver
+  par le suivi ») en anglais, affichée sur `/tactics` et la page d'analyse approfondie. Critère : libellés français, clés stables.
 - [x] **P2-157** (passage 85) Textes produits par `/api/matches/{id}/performance` (page d'analyse approfondie et rapport
   `analysis-metrics-surface.js`) en anglais : dimensions d'équipe (`key` anglaise stable + `label` français), motifs
   « Need at least 3 tagged shots… », préférence de tir (« Origine côté gauche », « Cible haute à droite », constante

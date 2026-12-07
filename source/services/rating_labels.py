@@ -23,6 +23,7 @@ CONFIDENCE_LABELS = {
     "MODERATE": "Confiance modérée",
     "STRONG": "Confiance solide",
     "HIGH": "Confiance élevée",
+    "HIGH CONFIDENCE": "Confiance élevée",
     "MEDIUM": "Confiance moyenne",
     "LOW": "Confiance faible",
     "CONFIRMED": "Confirmé",
