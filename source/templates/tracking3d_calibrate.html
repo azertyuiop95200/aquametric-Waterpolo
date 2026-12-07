@@ -39,7 +39,7 @@
         <label>Bonnets <select id="t3d-bc">{% for k, v in colors.items() %}<option value="{{ k }}" {% if k == 'bleu' %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
       </div>
       <label>But défendu par l'équipe A au début du segment <select id="t3d-side"><option value="left">But de gauche (sur l'image)</option><option value="right">But de droite</option></select></label>
-      <label>Mi-temps (changement de côté), en secondes de vidéo — si le segment la contient <input id="t3d-ht" type="number" min="0" step="1" placeholder="inconnue"></label>
+      <label>Mi-temps (changement de côté), en secondes de vidéo — si le segment la contient <input id="t3d-ht" type="number" min="0" step="1" placeholder="inconnue"{% if suggested_halftime %} value="{{ suggested_halftime.value|round|int }}"{% endif %}></label>{% if suggested_halftime %}<p class="muted t3d-note" id="t3d-ht-note">Mi-temps {{ suggested_halftime.label }}.</p>{% endif %}
       <label class="t3d-check"><input type="checkbox" id="t3d-ocr" checked> Lire les numéros de bonnet</label>
       <label class="t3d-check"><input type="checkbox" id="t3d-ov" checked> Produire la vidéo annotée</label>
       <label>Couleur du ballon <select id="t3d-ball">{% for k, v in (ball_colors or {"jaune": "Jaune"}).items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
