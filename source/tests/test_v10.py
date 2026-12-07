@@ -46,7 +46,9 @@ def test_simulation_route_reports_uncertainty():
     text=r.text.lower()
     assert 'exploratoire' in text
     assert 'ni un modèle de pari' in text
-    assert 'provisional' not in text and 'partial_current' not in text
+    # Statuts de données affichés en clair (les valeurs brutes restent dans le JSON du script de la page).
+    assert any(x in text for x in ('données provisoires', 'données publiques partielles', 'données confirmées abondantes'))
+    assert '<span class="sim-status">provisional' not in text and '<span class="sim-status">partial_public' not in text
     assert 'coverage' in text
     assert 'granville water polo' in text
 
