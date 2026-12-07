@@ -14,7 +14,8 @@ PHASE_START_EVENTS = {
     "defensive_recovery_start": "defensive_recovery",
 }
 
-SHOT_EVENTS = {"goal", "shot_on_target", "shot_off_target", "shot_blocked", "block"}
+# P1-202 : « block » = contre DÉFENSIF de l'équipe, pas un tir (il gonflait les tirs et faussait la réussite au tir).
+SHOT_EVENTS = {"goal", "shot_on_target", "shot_off_target", "shot_blocked"}
 LOSS_EVENTS = {"turnover", "bad_pass"}
 PASS_EVENTS = {"pass_complete", "assist"}
 

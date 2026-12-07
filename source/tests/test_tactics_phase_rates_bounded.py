@@ -62,3 +62,13 @@ def test_own_blocked_shots_are_not_defensive_blocks():
     assert defence["score"] is None                       # avant : « 4 blocs » notés en défense
     seqs = build_phase_sequences([ev(0, "counterattack_start"), ev(5, "shot_blocked")])
     assert seqs[0]["blocks_for"] == 0 and seqs[0]["shots_for"] == 1
+
+
+def test_defensive_blocks_are_not_shots():
+    """P1-202 : un contre défensif (« block ») n'est ni un tir de l'équipe ni un tir adverse."""
+    events = [ev(10, "goal"), ev(60, "goal"), ev(100, "block"), ev(150, "block"), ev(200, "block"),
+              ev(250, "block", "against"), ev(300, "shot_off_target", "against")]
+    report = analyze_match_tactics(SimpleNamespace(events=events))
+    shot = _headline(report, "Réussite au tir (tags)")
+    assert shot["value"] == "100.0%" and "2 tirs tagués" in shot["detail"]
+    assert _headline(report, "Réussite adverse (tags)")["value"] == "0.0%"
