@@ -14,6 +14,8 @@ def choose_video_paths(window, webview):
         return []
     if isinstance(selected, str):
         selected = (selected,)
+    if any(not isinstance(p, str) or not p.strip() or not Path(p).is_absolute() for p in selected):
+        raise ValueError('Chemin local indisponible : utilisez la sélection native.')
     return list(dict.fromkeys(str(Path(p)) for p in selected))
 
 
