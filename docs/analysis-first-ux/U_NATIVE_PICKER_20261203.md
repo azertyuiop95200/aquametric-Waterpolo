@@ -7,3 +7,7 @@ Synthetic portable unittest reproduced duplicate Q2 in [Q2,Q1,Q2] (AssertionErro
 
 ## 2026-12-05 — native drop contract
 Source a4ae913610dc3d8e50971f4eeac19a7b831c23a5; regression fa548572c1ef98d60f26e79c4180f014705ed3b6. Portable local copy: python -m unittest -v, 3/3 passed (synthetic Linux paths). Output: ordered unique absolute paths; missing native path raises actionable error. Consumer I: wire only trusted local DOM drop events, after PR106; no launcher changes. Real Windows/macOS drop, automatic submission, partial retry and Q1 not validated. No milestone credit.
+
+
+## 2026-12-07 — absolute path regression handoff
+PR120 HEAD 51a38fdfa1b263257bbaa5b5e2a7684ce81dc255; source ebad5f6a95749e543c326024e2cf09aca2928a1b. Mixed relative/absolute batch rejected atomically; valid order retained. Prior local synthetic run reported 2/2; not rerun in this cycle. GitHub Actions lookup on exact HEAD returned zero runs for both pull_request and push. PR106 remains open and non-mergeable, head c5cdba4c98fe6e6f7c8cef436b6b5b1e5184d4b3. Consumer I: resolve launcher integration with Claude Code, run adapter tests in CI, wire trusted native selection and drop to automatic submission; per-file retry and real Q1 remain unverified. No milestone credit, merge or deployment.
