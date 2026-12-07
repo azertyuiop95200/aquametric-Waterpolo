@@ -631,7 +631,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   d'une joueuse déjà en jeu » pour un changement codé entrée puis sortie, « action d'une joueuse qui n'est pas en jeu »
   pour une action suivie de sa sortie au même chrono. `events.lineup_order` (tri stable : actions, puis sorties, puis
   entrées au même instant) dans `playing_time` et `consistency` 4h / 4i. Les vraies surcharges restent signalées.
-  `tests/test_analytics_lineup_same_instant_p1_213.py` (6 tests, 5 échouent sans le correctif).
+  Exception : au même instant qu'un tir de penalty (tiré chrono arrêté, changement de gardienne avant le tir courant),
+  l'ordre du fichier est gardé. `tests/test_analytics_lineup_same_instant_p1_213.py` (8 tests, 5 échouent sans le correctif).
 
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu

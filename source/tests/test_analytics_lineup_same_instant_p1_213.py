@@ -47,3 +47,19 @@ def test_action_then_exit_at_same_clock_is_not_benched():
 def test_real_overcrowding_still_reported():
     S = _S(STARTERS + '1,5:00,A,9,entree,,\n')
     assert [m for m in S['coherence'] if '8 joueuses en jeu' in m]
+
+
+def test_goalkeeper_swap_before_penalty_keeps_file_order():
+    # Penalty tiré chrono arrêté : changement de gardienne saisi avant le tir = avant le tir (ordre du fichier gardé).
+    body = STARTERS + '1,5:00,A,4,penalty_concede,,\n1,5:00,A,1,sortie,,\n1,5:00,A,13,entree,,\n1,5:00,B,7,tir,but,penalty\n'
+    S = _S(body)
+    assert S['joueuses'][('A', '1')]['plus_moins'] == 0
+    assert S['joueuses'][('A', '13')]['plus_moins'] == -1
+    S = _S(STARTERS + '1,5:00,A,4,penalty_concede,,\n1,5:00,B,7,tir,but,penalty\n1,5:00,A,1,sortie,,\n1,5:00,A,13,entree,,\n')
+    assert S['joueuses'][('A', '1')]['plus_moins'] == -1
+    assert S['joueuses'][('A', '13')]['plus_moins'] == 0
+
+
+def test_lineup_order_keeps_other_events_in_place():
+    rows, _ = ev.load_events(HEAD + '1,5:00,A,9,entree,,\n1,5:00,A,,possession,,\n1,5:00,A,3,sortie,,\n1,5:00,A,4,passe,reussie,\n')
+    assert [e['type'] for e in ev.lineup_order(rows)] == ['possession', 'passe', 'sortie', 'entree']
