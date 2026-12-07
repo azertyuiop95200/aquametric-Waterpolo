@@ -3706,3 +3706,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, global
   `pct()` pour les gabarits secondaires, P3-1.
+
+### 2026-12-07 ~17:40–18:25 UTC (passage 102)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine). Aucun commit externe depuis le passage 101. Angle : lacune du passage 101 (global Jinja `pct()`).
+- Faits : P3-37 (global `pct()` + bibliothèques / premium / national), P3-38 (lien URL, scouting, simulation, profils,
+  prospects, session vidéo ; indices `|round|int` au pair → moitié vers le haut), P3-39 (ancien rapport, fiche ultimate,
+  suffixe « % » conditionnel).
+- Tests : `tests/test_pct_global_p3_37.py` (5 tests) ; CI v12-ci verte sur `agent/p3-37`, `agent/p3-38`, `agent/p3-39`
+  avant chaque avance rapide de main. Suite locale complète trop lente sans fastapi (> 2 min) : vérification par CI.
+- Lacunes : décimales à point restantes dans `analysis_video_actions.html` (« 12.5 s ») et `vision.html` (secondes du
+  graphe) — P3, faible enjeu ; piste : global `dec()` à côté de `pct()`.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, `dec()`,
+  P3-1.
