@@ -614,6 +614,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Aussi : `Camera.backproject_to_height` renvoie un point derrière la caméra pour un pixel au-dessus de l'horizon du plan
   visé ; `Detector._blobs` écarte maintenant ce cas (`detect._in_front`) au lieu de compter sur le seul contrôle des bornes
   du bassin. Reste : le chemin YOLO (non couvert) ne fait pas ce contrôle.
+- [x] **P1-202** (passage 94) `services/tactical_engine.SHOT_EVENTS` contenait `block` (contre DÉFENSIF) : chaque contre
+  de l'équipe comptait comme un tir (« Réussite au tir » faussée : 2 buts + 3 contres = 40 % au lieu de 100 %), idem pour
+  l'adversaire, et dans les séquences (tirs, délai avant le 1er tir, séquences productives de la performance d'équipe).
+  Retiré. Test `test_defensive_blocks_are_not_shots`.
 - [x] **P1-201** (passage 94) Événement générique « exclusion » (= exclusion COMMISE : moteur `exclusion` même équipe,
   rapport mesuré `exclusion_committed + exclusion`) ignoré par `performance_intelligence._statboard` / dimension Discipline,
   `player_deep_metrics` et les habitudes de marque (« Discipline défensive coûteuse ») → 0 exclusion concédée affichée.
