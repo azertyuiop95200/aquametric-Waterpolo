@@ -305,6 +305,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         "calibration": track.quality if track is not None else {"methode": "manuelle"},
         "images_non_mesurables_pct": round(100 * n_skipped / max(n, 1), 1),
         "cote_attaque": side_note,
+        "mi_temps_s": getattr(cfg, "halftime_s", None),       # utilisé aussi par la section tactique (P1-195)
         "lecture_numeros": _ocr_state(ocr),
         "possession_equipes": team_possession(holder, players, fps),
         "ballon_detecte_pct": round(100 * float(np.isfinite(ball2d[:, 0]).mean()), 1),

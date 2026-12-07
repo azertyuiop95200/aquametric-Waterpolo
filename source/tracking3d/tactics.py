@@ -259,6 +259,55 @@ def smooth_frames(frames, half_window=3):
     return frames
 
 
+def _halftime(summary, frames, players, teams, length, min_part_s=60.0):
+    """(instant de changement de côté en s de vidéo ou None, origine). P1-195.
+
+    1) réglage « mi_temps_s » du suivi (resume.json), s'il tombe dans le segment ;
+    2) sinon, changement de côté net et durable des gardiennes : pour chaque équipe dont la gardienne est
+       suivie, meilleure coupure en deux parties d'au moins `min_part_s` ; retenue seulement si le côté est
+       stable à ≥ 90 % de part et d'autre et qu'un côté constant expliquerait < 75 % des images, et si les
+       équipes concordent (à 60 s près). Jamais deviné au-delà."""
+    if not frames:
+        return None, None
+    t0, t1 = frames[0].t, frames[-1].t
+    ht = summary.get("mi_temps_s") if isinstance(summary, dict) else None
+    try:
+        ht = float(ht) if ht not in (None, "") else None
+    except (TypeError, ValueError):
+        ht = None
+    if ht is not None:
+        return (ht, "réglage du suivi") if t0 < ht <= t1 else (None, None)
+    found = []
+    for tm in teams:
+        pts = [(fr.t, xy[0] < length / 2) for fr in frames for pid, xy in fr.pos.items()
+               if players.get(pid, {}).get("team") == tm and players[pid]["gk"]]
+        if len(pts) < 20:
+            continue
+        ts = np.array([p[0] for p in pts])
+        left = np.array([p[1] for p in pts], float)
+        order = np.argsort(ts, kind="stable")
+        ts, left = ts[order], left[order]
+        n = len(ts)
+        const = max(left.mean(), 1 - left.mean())
+        if const >= 0.75:
+            continue
+        cl = np.cumsum(left)
+        best = None
+        for i in range(1, n):
+            if ts[i] - ts[0] < min_part_s or ts[-1] - ts[i] < min_part_s:
+                continue
+            a = cl[i - 1] / i                         # part « gauche » avant la coupure
+            b = (cl[-1] - cl[i - 1]) / (n - i)        # après
+            agree = min(max(a, 1 - a), max(b, 1 - b))
+            if (a >= 0.5) != (b >= 0.5) and (best is None or agree > best[0]):
+                best = (agree, float(ts[i]))
+        if best and best[0] >= 0.9:
+            found.append(best[1])
+    if found and max(found) - min(found) <= 60.0:
+        return float(np.median(found)), "changement de côté des gardiennes"
+    return None, None
+
+
 def analyze(out_dir, length=25.0, width=20.0, team_names=None, log=lambda *a: None, smooth=True):
     summary, players, frames, ball, events = load_results(out_dir)
     if smooth:
@@ -271,10 +320,15 @@ def analyze(out_dir, length=25.0, width=20.0, team_names=None, log=lambda *a: No
         teams = [t for t in team_names if t in teams] + [t for t in teams if t not in team_names]
     label = {pid: p["label"] for pid, p in players.items()}
 
-    # but défendu par chaque équipe : position médiane des gardiennes (sinon des joueuses en défense)
+    # but défendu par chaque équipe : position médiane des gardiennes (sinon des joueuses en défense).
+    # P1-195 : les équipes changent de but à la mi-temps. Instant donné par le réglage (resume.json
+    # « mi_temps_s ») ou, à défaut, changement de côté net et durable des gardiennes ; positions de la
+    # 2e mi-temps ramenées dans le sens de la 1re pour estimer le but défendu au début.
+    ht, ht_source = _halftime(summary, frames, players, teams, length)
     defended = {}
     for tm in teams:
-        gx = [xy[0] for fr in frames for pid, xy in fr.pos.items() if players.get(pid, {}).get("team") == tm and players[pid]["gk"]]
+        gx = [(xy[0] if ht is None or fr.t < ht else length - xy[0]) for fr in frames for pid, xy in fr.pos.items()
+              if players.get(pid, {}).get("team") == tm and players[pid]["gk"]]
         if gx:
             defended[tm] = 0 if np.median(gx) < length / 2 else 1
     if len(defended) == 1:
@@ -284,7 +338,11 @@ def analyze(out_dir, length=25.0, width=20.0, team_names=None, log=lambda *a: No
                 defended[o] = 1 - s
     for i, tm in enumerate(teams):
         defended.setdefault(tm, i % 2)
-    log(f"buts défendus : {defended}")
+    defended_2 = {tm: 1 - s for tm, s in defended.items()}
+
+    def defended_at(t):
+        return defended_2 if ht is not None and t is not None and t >= ht else defended
+    log(f"buts défendus : {defended}" + (f" puis {defended_2} après {ht:.0f} s ({ht_source})" if ht is not None else ""))
 
     holder_team = {}
     for k, (_, _, h) in ball.items():
@@ -301,6 +359,7 @@ def analyze(out_dir, length=25.0, width=20.0, team_names=None, log=lambda *a: No
     imb_hist = []                         # [(t, écart attaquantes - défenseuses dans la moitié)]
     for fr in frames:
         k = round(fr.t * HZ)
+        dfd = defended_at(fr.t)
         field_pl = {tm: [(pid, np.array(xy)) for pid, xy in fr.pos.items()
                          if players.get(pid, {}).get("team") == tm and not players[pid]["gk"]] for tm in teams}
         gks = {tm: [np.array(xy) for pid, xy in fr.pos.items()
@@ -329,7 +388,7 @@ def analyze(out_dir, length=25.0, width=20.0, team_names=None, log=lambda *a: No
             v1, v2 = (vx[t] for t in teams)
             if abs(v1) > 0.8 and abs(v2) > 0.8 and v1 * v2 > 0:
                 direction = 1 if v1 > 0 else 0          # but vers lequel on nage (1 = droite)
-                movers = [t for t in teams if (1 - defended[t]) == direction]
+                movers = [t for t in teams if (1 - dfd[t]) == direction]
                 if movers:
                     att_team = movers[0]
         geo = None
@@ -342,7 +401,7 @@ def analyze(out_dir, length=25.0, width=20.0, team_names=None, log=lambda *a: No
             defending_geo = min(dmean, key=dmean.get)
             geo = [t for t in teams if t != defending_geo][0]
             # cohérence : l'équipe qui défend ce but doit être celle qui le défend réellement
-            if defended.get(defending_geo) != side:
+            if dfd.get(defending_geo) != side:
                 geo = None
         if att_team is None:
             att_team = geo if geo is not None else (prev_team if fr.t - change_t < 30 and prev_team else None)
@@ -350,7 +409,7 @@ def analyze(out_dir, length=25.0, width=20.0, team_names=None, log=lambda *a: No
             per_frame.append(None)
             continue
         def_team = [t for t in teams if t != att_team][0] if len(teams) == 2 else None
-        target = 1 - defended[att_team]                   # but attaqué
+        target = 1 - dfd[att_team]                        # but attaqué
         if att_team != prev_team:
             prev_team, change_t = att_team, fr.t
         A = [(pid, pool.to_goal_frame(xy, target)) for pid, xy in field_pl[att_team]]
@@ -393,8 +452,12 @@ def analyze(out_dir, length=25.0, width=20.0, team_names=None, log=lambda *a: No
             bd = pool.to_goal_frame(ball[k][:2], target)
         per_frame.append({"t": fr.t, "att": att_team, "def": def_team, "situation": situation, "A": A, "D": D, "ball_dy": bd,
                           "Dg": Dg, "target": target, "v_goal": v_goal, "since": since})
-    res = _aggregate(per_frame, players, teams, pool, events, summary, defended, log)
-    acts = _action_coords(events, players, frames, defended)
+    res = _aggregate(per_frame, players, teams, pool, events, summary, defended_at, log)
+    res["mi_temps_s"] = round(ht, 1) if ht is not None else None
+    res["mi_temps_source"] = ht_source
+    if ht is not None:
+        res["buts_defendus_2e_mi_temps"] = defended_2
+    acts = _action_coords(events, players, frames, defended_at)
     for tm, lst in acts.items():
         zc = Counter()
         for a in lst:
@@ -408,7 +471,7 @@ def analyze(out_dir, length=25.0, width=20.0, team_names=None, log=lambda *a: No
     return res
 
 
-def _action_coords(events, players, frames, defended):
+def _action_coords(events, players, frames, defended_at):
     """Positions des actions : passeuse au départ et réceptrice à l'arrivée, tireuse au départ du tir."""
     times = np.array([fr.t for fr in frames])
     lab2pid = {p["label"]: pid for pid, p in players.items()}
@@ -442,12 +505,13 @@ def _action_coords(events, players, frames, defended):
             if b is not None:
                 item["to"] = [float(b[0]), float(b[1])]
         if typ == "tir":
-            item["goal"] = 1 - defended.get(tm, 0)
+            item["goal"] = 1 - defended_at(t0).get(tm, 0)
         out[tm].append(item)
     return dict(out)
 
 
-def _aggregate(per_frame, players, teams, pool, events, summary, defended, log):
+def _aggregate(per_frame, players, teams, pool, events, summary, defended_at, log):
+    defended = defended_at(None)
     valid = [p for p in per_frame if p]
     total = len(per_frame)
     out = {"methode": __doc__.split("\n\n")[0], "frequence_hz": HZ, "images_analysees": len(valid),
@@ -545,7 +609,7 @@ def _aggregate(per_frame, players, teams, pool, events, summary, defended, log):
                              "part_contre_attaque_pct": res["situations_attaque_pct"].get("contre-attaque", 0.0)}
         out["equipes"][tm] = res
     out["chronologie"] = _timeline(valid)
-    out["actions"] = _action_tendencies(events, players, pool, defended)
+    out["actions"] = _action_tendencies(events, players, pool, defended_at)
     out["observations"] = _observations(out)
     out["qualite_suivi"] = {"calibration": summary.get("calibration"), "ballon_detecte_pct": summary.get("ballon_detecte_pct"),
                             "avertissement": "Classifications estimées à partir du suivi vidéo ; à confirmer à la vidéo pour les décisions de match."}
@@ -583,7 +647,7 @@ def _timeline(valid, min_s=2.0):
     return segs
 
 
-def _action_tendencies(events, players, pool, defended):
+def _action_tendencies(events, players, pool, defended_at):
     by_team = defaultdict(lambda: {"passes": 0, "tirs": 0, "pertes": 0, "zones_tir": Counter(), "reseau_passes": Counter()})
     lab2team = {p["label"]: p["team"] for p in players.values()}
     for e in events:
@@ -601,7 +665,11 @@ def _action_tendencies(events, players, pool, defended):
             b["tirs"] += 1
             try:
                 x, y = float(e.get("x_m") or e.get("x_depart_m")), float(e.get("y_m") or e.get("y_depart_m"))
-                side = 1 - defended.get(tm, 0)
+                try:
+                    t_ev = float(e.get("t_debut_s"))
+                except (TypeError, ValueError):
+                    t_ev = None
+                side = 1 - defended_at(t_ev).get(tm, 0)
                 d, yy = pool.to_goal_frame((x, y), side)
                 for name, test in SHOT_ZONES:
                     if test(d, yy):
@@ -694,6 +762,9 @@ def write_report(result, out_dir):
          '<h1>Analyse tactique</h1>',
          f'<p class="muted">Analyse automatique à {result["frequence_hz"]:.0f} images/s · couverture {result["couverture_pct"]:.0f} % · '
          f'{result["qualite_suivi"]["avertissement"]}</p>']
+    if result.get("mi_temps_s") is not None:
+        h.append(f'<p class="muted">Changement de côté pris en compte à {result["mi_temps_s"]:.0f} s de vidéo '
+                 f'({result.get("mi_temps_source") or "réglage"}) : la 2e mi-temps est analysée dans le bon sens.</p>')
     if result.get("observations"):
         h.append('<div class="card"><b>À retenir pour la préparation</b><ul class="obs">' +
                  "".join(f"<li>{o}</li>" for o in result["observations"]) + "</ul></div>")

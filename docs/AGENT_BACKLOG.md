@@ -268,7 +268,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   mi-temps → zones et « moitié offensive » de la 2ᵉ mi-temps calculées à l'envers. Champ « Mi-temps (s de vidéo) » sur la
   page Réglages (`halftime_s`, `Config.halftime_s`), côtés inversés image par image après cet instant
   (`pipeline.halftime_swap`) ; inconnu sur un segment ≥ 20 min = dit dans `resume.json` (`cote_attaque`) et sur la page
-  résultat (`#t3dSide`), jamais deviné. La section tactique (orientation déduite des positions) n'est pas concernée.
+  résultat (`#t3dSide`), jamais deviné. La section tactique utilise le même instant depuis P1-195.
   `tests/test_tracking3d_halftime.py`, `test_tracking3d_v1`. Piste : pré-remplir l'instant depuis la lecture du tableau.
 
 - [x] **P1-98** (passage 37) Tracking 3D : « Possession Blancs 60 % » était la part du temps où une porteuse est
@@ -614,6 +614,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Aussi : `Camera.backproject_to_height` renvoie un point derrière la caméra pour un pixel au-dessus de l'horizon du plan
   visé ; `Detector._blobs` écarte maintenant ce cas (`detect._in_front`) au lieu de compter sur le seul contrôle des bornes
   du bassin. Reste : le chemin YOLO (non couvert) ne fait pas ce contrôle.
+- [x] **P1-195** (passage 93) Section tactique (`tracking3d/tactics.analyze`) sur un segment contenant la mi-temps :
+  un seul but défendu par équipe (médiane des gardiennes sur tout le segment) → toute la 2ᵉ mi-temps analysée à
+  l'envers (attaquantes « loin » du but : situations, formations, zones de tir fausses ; ~50 % de justesse en 2ᵉ
+  mi-temps sur match simulé). Maintenant `_halftime` : réglage « mi_temps_s » (écrit dans `resume.json` par le
+  pipeline) ou, à défaut, changement de côté net et durable des gardiennes (≥ 90 % stable de part et d'autre, parties
+  ≥ 60 s, équipes concordantes) ; sinon rien n'est deviné. Buts défendus inversés après cet instant (formations,
+  tirs, tendances) ; `mi_temps_s`, `mi_temps_source`, `buts_defendus_2e_mi_temps` dans `tactique.json` et phrase dans
+  le rapport. Test `tests/test_tracking3d_tactics_halftime.py` (5 tests ; 2ᵉ mi-temps ≥ 80 % juste, 50 % avant).
 - [x] **P1-194** (passage 93) Vidéo annotée, caméra mobile (`tracking3d/render.draw_overlay`) : une joueuse de la
   trajectoire comblée située derrière la caméra de l'image (panoramique fort vers un but) était projetée en miroir
   → fausse étiquette à l'écran ; près du plan de la caméra, coordonnées > 2³¹ → erreur OpenCV et vidéo annotée
