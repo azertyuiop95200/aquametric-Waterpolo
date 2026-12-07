@@ -2130,6 +2130,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Passage 24 : `analysis_input_routes_v2` réduit à `_category`/`_free_team` (seul import restant, par v3) — les routes
   masquées `create_flexible_url_analysis`/`create_flexible_uploaded_match`, `_save_upload`, `_scope_query` retirées
   (aucun import ni enregistrement, vérifié par grep + CI).
+- [x] **P3-34** (passage 100) Rapport statistique en français mais nombres décimaux à point (« distance moyenne 6.3 m »,
+  « +0.3 but », « 7.7 attendus », minutes « 32.0 », bloc / vitesses / 3D du tir). `analytics/report.dec` écrit la virgule ;
+  `f1`, `signed1` (« ±0,0 ») et les formats décimaux visibles passent par lui (coordonnées SVG et `data-v` de tri inchangés).
+  Test `test_analytics_signed_zero_p3_16.py` : attentes mises à la virgule, mêmes cas et même exigence (pas d'affaiblissement) ;
+  `tests/test_analytics_percent_rounding.py` +1.
 - [x] **P3-33** (passage 97) Import inutilisé `event_metric_summary` retiré de `main.py` (lacune du passage 95). La
   fonction reste dans `services/advanced_metrics.py` : elle est couverte par `tests/test_v10.py` (pas de code mort strict).
 - [x] **P3-32** (passage 94) Titres des médias générés par l'analyse (`services/analysis_product._title` : extraits,

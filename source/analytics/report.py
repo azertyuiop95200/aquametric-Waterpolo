@@ -14,8 +14,13 @@ from analytics.pool import SHOT_ZONES, Pool
 E = html.escape
 
 
+def dec(v, nd=1):
+    """Nombre décimal écrit à la française (P3-34) : « 6,3 », pas « 6.3 » (rapport entièrement en français)."""
+    return f'{v:.{nd}f}'.replace('.', ',')
+
+
 def f1(v, unit='', nd=1):
-    return '–' if v is None else f'{v:.{nd}f}{unit}'
+    return '–' if v is None else f'{dec(v, nd)}{unit}'
 
 
 def nb(n, sing, plur=None):
@@ -561,7 +566,7 @@ def insights(S, spatial=None):
 def signed1(d):
     """P3-16 : écart signé à une décimale ; « ±0.0 » au lieu de « -0.0 » / « +0.0 » quand l'écart arrondi est nul."""
     r = round(float(d), 1)
-    return '±0.0' if r == 0 else f'{r:+.1f}'
+    return '±0,0' if r == 0 else f'{r:+.1f}'.replace('.', ',')
 
 
 def _capped_situation_goals_note(A, B):
@@ -609,7 +614,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             ('Réussite au tir %', A['pct_tir'], B['pct_tir'], p0),
             ('Tirs cadrés %', A['pct_cadre'], B['pct_cadre'], p0),
             ('Possessions', A['possessions'], B['possessions'], None),
-            ('Buts / possession', A['buts_par_possession'], B['buts_par_possession'], lambda v: f'{v:.2f}'),
+            ('Buts / possession', A['buts_par_possession'], B['buts_par_possession'], lambda v: dec(v, 2)),
             ('Exclusions obtenues', A['exclusions_obtenues'], B['exclusions_obtenues'], None),
             ('Supériorité %', A['sup_pct'], B['sup_pct'], p0),
             ('Contre-attaques', A['contre_attaques'], B['contre_attaques'], None),
@@ -719,7 +724,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             # P1-172 : référence presque entièrement faite des tirs de l'équipe -> écart non significatif.
             return (f'<p class="sub" id="choixTirNonCompare"><b>Choix de tir</b> : écart à la référence non mesuré '
                     f'(moins de 5 tirs adverses localisés : la référence serait la réussite de l\'équipe elle-même) ; {low}</p>')
-        return (f'<p class="sub"><b>Choix de tir</b> : {c["buts"]} but{"s" if c["buts"] > 1 else ""} pour {exp:.1f} attendus à la réussite des deux équipes réunies dans les mêmes zones sur ce match '
+        return (f'<p class="sub"><b>Choix de tir</b> : {c["buts"]} but{"s" if c["buts"] > 1 else ""} pour {dec(exp)} attendus à la réussite des deux équipes réunies dans les mêmes zones sur ce match '
                 f'({signed1(c["buts"] - exp)} ; référence interne, les écarts des deux équipes se compensent en partie) ; {low}</p>')
     # P3-17 : accord singulier / pluriel (« 1 contrés », « 4 poteau » avant).
     LAB = dict(but=('but', 'buts'), arret=('arrêté', 'arrêtés'), hors_cadre=('hors cadre', 'hors cadre'),
@@ -851,7 +856,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         shots_ok = player_stat_measured(S, t, ('tir',))
         fouls_ok = pv(0, t, 'exclusion', 'penalty_concede') is not None
         return (f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
-                + cell(c.get('minutes'), lambda v: f'{v:.1f}') + cell(c.get('buts', 0) if shots_ok else None)
+                + cell(c.get('minutes'), dec) + cell(c.get('buts', 0) if shots_ok else None)
                 + cell(c.get('tirs', 0) if shots_ok else None)
                 + cell(100 * c['buts'] / c['tirs'] if c.get('tirs') else None, p0) + cell(c.get('passes_dec', 0) if player_stat_measured(S, t, (), assist=True) else None)
                 + cell(pv(c.get('excl_provoquees', 0), t, 'exclusion', 'penalty_concede', provoked=True)) + cell(pv(c.get('exclusion', 0), t, 'exclusion'))
@@ -885,9 +890,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             if not s:
                 return '<p class="sub">Bloc non mesuré : jamais au moins 3 joueuses de champ suivies sur une même image.</p>'
             return ('<table><tbody>' + ''.join(f'<tr><td>{l}</td><td>{v}</td></tr>' for l, v in (
-                ('Largeur du bloc (moy. / p10-p90)', f"{s['largeur']['moy']:.1f} m ({s['largeur']['p10']:.1f}-{s['largeur']['p90']:.1f})"),
-                ('Profondeur du bloc', f"{s['profondeur']['moy']:.1f} m ({s['profondeur']['p10']:.1f}-{s['profondeur']['p90']:.1f})"),
-                ('Surface couverte', f"{s['surface']['moy']:.0f} m²"), ('Étirement (dist. moy. au centre)', f"{s['etirement']['moy']:.1f} m"),
+                ('Largeur du bloc (moy. / p10-p90)', f"{dec(s['largeur']['moy'])} m ({dec(s['largeur']['p10'])}-{dec(s['largeur']['p90'])})"),
+                ('Profondeur du bloc', f"{dec(s['profondeur']['moy'])} m ({dec(s['profondeur']['p10'])}-{dec(s['profondeur']['p90'])})"),
+                ('Surface couverte', f"{s['surface']['moy']:.0f} m²"), ('Étirement (dist. moy. au centre)', f"{dec(s['etirement']['moy'])} m"),
                 ('Joueuses dans les 6 m adverses (moy.)', f1(s['joueuses_6m_att'])),
                 ('Surnombre dans les 6 m adverses', p0(100 * s['sup_num_6m']) if s['sup_num_6m'] is not None else '–'),
                 ('Distance moy. à l\'adversaire la plus proche', f1(s['distance_adv_moy'], ' m')),
@@ -900,7 +905,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 if tr_:
                     dist = sum(v['distance_m'] for v in tr_); dur = sum(v['duree_s'] for v in tr_)
                     phys += (f'<div class="tile"><div class="k">{E(S["noms"][T])} — distance suivie (pistes ≥10 s)</div><div class="v">{dist:.0f} m</div></div>'
-                             f'<div class="tile"><div class="k">{E(S["noms"][T])} — vitesse moy. / max</div><div class="v">{dist/dur:.2f} / {max(v["vitesse_max"] or 0.0 for v in tr_):.2f} m/s</div></div>'
+                             f'<div class="tile"><div class="k">{E(S["noms"][T])} — vitesse moy. / max</div><div class="v">{dec(dist/dur, 2)} / {dec(max(v["vitesse_max"] or 0.0 for v in tr_), 2)} m/s</div></div>'
                              f'<div class="tile"><div class="k">{E(S["noms"][T])} — sprints ≥1 s (pistes ≥10 s)</div><div class="v">{sum(v["sprints"] for v in tr_)}</div></div>')
         hm = ''
         if heat:
@@ -919,12 +924,12 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             if sn.get('espace_tireuse') is None:  # P1-109 : aucune adversaire de champ suivie à cet instant
                 opts, free_txt = 'non évaluées (aucune adversaire suivie à cet instant)', 'espace de la tireuse non mesuré'
             else:
-                opts = '; '.join(f"partenaire à {o['distance_but']:.1f} m du but, libre de {o['espace']:.1f} m" for o in sn['options']) or 'aucune partenaire plus proche et libre'
-                free_txt = f'tireuse libre de {sn["espace_tireuse"]:.1f} m'
+                opts = '; '.join(f"partenaire à {dec(o['distance_but'])} m du but, libre de {dec(o['espace'])} m" for o in sn['options']) or 'aucune partenaire plus proche et libre'
+                free_txt = f'tireuse libre de {dec(sn["espace_tireuse"])} m'
             lab = dict(but='but', arret='arrêté', hors_cadre='hors cadre', contre='contré', poteau='poteau').get(e['issue'], e['issue'])
             cards += (f'<div><h3>{E(S["noms"][e["equipe"]])} #{E(e["joueur"] or "?")} — {E(lab)} · {period_label(e["periode"])} '
                       f'{int(e["chrono"]//60)}:{int(e["chrono"]%60):02d}</h3>{iso_svg(sn, pool)}'
-                      f'<p class="sub">Tir à {sn["distance_tir"]:.1f} m, {free_txt}. Options : {E(opts)}.</p></div>')
+                      f'<p class="sub">Tir à {dec(sn["distance_tir"])} m, {free_txt}. Options : {E(opts)}.</p></div>')
         secs.append('<section id="tir3d"><h2>Moment du tir en 3D et alternatives</h2>'
                     f'<p class="sub">{sm["tirs_contextualises"]} tirs replacés dans le suivi vidéo (seuls les tirs codés avec instant vidéo ET position le sont : la tireuse est la piste la plus proche de la position codée) ; {sm["tirs_avec_option"]} avec au moins une partenaire plus proche du but et libre (> 2 m), '
                     f'dont {sm["tirs_rates_avec_option"]} tirs non marqués'

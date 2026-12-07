@@ -17,3 +17,12 @@ def test_report_shot_success_one_of_eight():
     assert not errors
     # Réussite au tir de Granville : 1/8 = 12,5 % -> 13 % (avant : 12 %).
     assert "13 %" in html and "12 %" not in html
+
+
+def test_report_decimals_use_french_comma_p3_34():
+    assert report.dec(6.25) in ('6,2', '6,3') and report.dec(0.5, 2) == '0,50' and report.f1(None) == '–'
+    rows = ["periode,chrono,equipe,joueur,type,issue,situation,x,y"]
+    rows += ["1,7:00,A,3,tir,but,jeu_place,4,10", "1,6:00,A,4,tir,arret,jeu_place,7,10", "1,5:00,B,5,tir,but,jeu_place,3,9"]
+    html, errors = generate_report("\n".join(rows), team_names=("Granville", "Nantes"))
+    assert not errors
+    assert "distance moyenne 5,5 m" in html and "distance moyenne 5.5 m" not in html
