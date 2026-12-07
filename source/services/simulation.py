@@ -965,9 +965,9 @@ def simulate_matchup(
         "data_status_b": b.get("data_status", "PROVISIONAL"),
         "validation": validation, "season_a": season_a, "season_b": season_b,
         "disclaimer": (
-            "Exploratory probabilistic manager projection — not a certainty and not a betting model. "
-            "Form, fatigue, rest, level, venue and tactical plan are calculated automatically "
-            "from documented results and available data. The user's primary manual correction "
-            "is the absence of one or more players. Partial public data increases uncertainty."
+            "Projection probabiliste exploratoire pour l'encadrement — ni une certitude, ni un modèle de pari. "
+            "Forme, fatigue, repos, niveau, lieu et plan tactique sont calculés automatiquement "
+            "à partir des résultats documentés et des données disponibles. La seule correction manuelle "
+            "attendue est l'absence d'une ou plusieurs joueuses. Des données publiques partielles augmentent l'incertitude."
         ),
     }

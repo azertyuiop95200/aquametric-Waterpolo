@@ -44,8 +44,9 @@ def test_simulation_route_reports_uncertainty():
     r=client.get('/simulation?team_a=Granville%20Water%20Polo&team_b=France%20%E2%80%94%20Women%20Senior&tactic_a=centre_pressure&tactic_b=defence_first')
     assert r.status_code==200
     text=r.text.lower()
-    assert 'exploratory' in text
-    assert 'not a betting model' in text
+    assert 'exploratoire' in text
+    assert 'ni un modèle de pari' in text
+    assert 'provisional' not in text and 'partial_current' not in text
     assert 'coverage' in text
     assert 'granville water polo' in text
 

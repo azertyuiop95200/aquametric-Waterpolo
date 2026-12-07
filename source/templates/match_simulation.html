@@ -63,7 +63,7 @@
   <div class="sim-auto-grid">
     {% for side, team, profile in [('A', result.team_a, teams[result.team_a]), ('B', result.team_b, teams[result.team_b])] %}
     <article>
-      <div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><strong>{{ team }}</strong><span class="sim-status">{{ result['data_status_' ~ (side|lower)] }}</span></div>
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><strong>{{ team }}</strong><span class="sim-status">{{ evidence_label(result['data_status_' ~ (side|lower)]) }}</span></div>
       <div class="sim-auto-metrics">
         <div class="sim-metric"><span>Forme récente</span><b>{{ result.auto_inputs['form_' ~ (side|lower)]|round(0)|int }}/100</b></div>
         <div class="sim-metric"><span>Fatigue</span><b>{{ result.auto_inputs['fatigue_' ~ (side|lower)]|round(0)|int }}/100</b></div>
@@ -159,7 +159,7 @@
   <p>{{ result.validation.label }}{% if result.validation.direction_accuracy is not none %} · précision directionnelle {{ result.validation.direction_accuracy }}%{% endif %}</p>
 </section>
 
-<div class="notice warning"><b>Lecture responsable de la projection</b><p>{{ result.disclaimer }}</p><p><b>{{ result.team_a }} :</b> {{ result.data_status_a }} · {{ result.roster_status_a }}. <b>{{ result.team_b }} :</b> {{ result.data_status_b }} · {{ result.roster_status_b }}.</p></div>
+<div class="notice warning"><b>Lecture responsable de la projection</b><p>{{ result.disclaimer }}</p><p><b>{{ result.team_a }} :</b> {{ evidence_label(result.data_status_a) }} · {{ evidence_label(result.roster_status_a) }}. <b>{{ result.team_b }} :</b> {{ evidence_label(result.data_status_b) }} · {{ evidence_label(result.roster_status_b) }}.</p></div>
 
 <script>
 (() => {

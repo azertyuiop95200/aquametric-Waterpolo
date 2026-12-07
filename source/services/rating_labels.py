@@ -147,6 +147,9 @@ EVIDENCE_LABELS = {
     "multi-stat public evidence": "plusieurs statistiques publiques", "single-stat public evidence": "une seule statistique publique",
     "official lineup presence only": "présence sur la feuille officielle seulement", "roster_refresh_required": "effectif à actualiser", "roster_only": "effectif seulement",
     "performance_stats": "statistiques individuelles", "official_lineups": "compositions officielles",
+    # Statuts du simulateur (`services/simulation.py`).
+    "provisional": "données provisoires", "partial_current": "effectif actuel partiel",
+    "confirmed_heavy": "données confirmées abondantes", "partial_public": "données publiques partielles",
 }
 
 

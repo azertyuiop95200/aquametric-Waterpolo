@@ -182,3 +182,20 @@ def test_tactical_chess_playbook_in_french_p2_175():
     for p in DEFENCE_PLAYBOOK.values():
         for text in [p["label"], p["defensive_goal"], *p["attack_counters"], *p["defence_reply"]]:
             assert not any(w in f" {text} " for w in (" the ", " and ", " defender ")), text
+
+
+def test_simulation_statuses_and_disclaimer_in_french_p2_176():
+    import sys
+
+    sys.path.insert(0, str(ROOT))
+    from services.rating_labels import evidence_label
+
+    assert evidence_label("PROVISIONAL") == "données provisoires"
+    assert evidence_label("PARTIAL_CURRENT") == "effectif actuel partiel"
+    assert evidence_label("CONFIRMED_HEAVY") == "données confirmées abondantes"
+    assert evidence_label("PARTIAL_PUBLIC") == "données publiques partielles"
+    assert evidence_label("RESEARCH_REQUIRED") == "recherche nécessaire"
+    source = (ROOT / "services" / "simulation.py").read_text(encoding="utf-8")
+    assert "ni un modèle de pari" in source and "not a betting model" not in source
+    page = (TEMPLATES / "match_simulation.html").read_text(encoding="utf-8")
+    assert "evidence_label(result.data_status_a)" in page and "evidence_label(result.roster_status_b)" in page
