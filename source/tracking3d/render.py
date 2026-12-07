@@ -9,6 +9,21 @@ import numpy as np
 COLORS = {"A": (255, 255, 255), "B": (230, 140, 40), "GK": (60, 60, 230), "ball": (0, 215, 255)}
 
 
+def _project_visible(cam, X, shape, margin=200):
+    """Pixel d'un point 3D seulement s'il est devant la caméra et près de l'image (P1-194). Caméra mobile qui
+    pivote : une joueuse de la trajectoire comblée peut être derrière la caméra de cette image ; la projeter
+    donnait une étiquette en miroir (fausse joueuse à l'écran), voire des coordonnées énormes qui font échouer
+    OpenCV et donc toute la vidéo annotée."""
+    X = np.asarray(X, float)
+    if (X @ cam.R.T + cam.t)[2] <= 0.1:
+        return None
+    u, v = cam.project(X)
+    h, w = shape[:2]
+    if not (np.isfinite(u) and np.isfinite(v)) or not (-margin <= u <= w + margin and -margin <= v <= h + margin):
+        return None
+    return float(u), float(v)
+
+
 def draw_overlay(frame, f, players, ball2d, ball3d, state, cam, cfg, fps, trail=8):
     img = frame
     for pid, p in players.items():
@@ -17,7 +32,10 @@ def draw_overlay(frame, f, players, ball2d, ball3d, state, cam, cfg, fps, trail=
             xy = p["traj_filled"][f]
             if not np.isfinite(xy[0]):
                 continue
-            px = (*cam.project([xy[0], xy[1], cfg.cap_height_m]), 10)
+            px = _project_visible(cam, [xy[0], xy[1], cfg.cap_height_m], img.shape)
+            if px is None:
+                continue
+            px = (*px, 10)
         u, v = int(px[0]), int(px[1])
         col = COLORS[p["cls"]]
         cv2.circle(img, (u, v), int(max(px[2] if np.isfinite(px[2]) else 9, 7)) + 3, col, 2)

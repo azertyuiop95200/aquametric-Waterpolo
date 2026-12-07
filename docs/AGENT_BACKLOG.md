@@ -614,6 +614,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Aussi : `Camera.backproject_to_height` renvoie un point derrière la caméra pour un pixel au-dessus de l'horizon du plan
   visé ; `Detector._blobs` écarte maintenant ce cas (`detect._in_front`) au lieu de compter sur le seul contrôle des bornes
   du bassin. Reste : le chemin YOLO (non couvert) ne fait pas ce contrôle.
+- [x] **P1-194** (passage 93) Vidéo annotée, caméra mobile (`tracking3d/render.draw_overlay`) : une joueuse de la
+  trajectoire comblée située derrière la caméra de l'image (panoramique fort vers un but) était projetée en miroir
+  → fausse étiquette à l'écran ; près du plan de la caméra, coordonnées > 2³¹ → erreur OpenCV et vidéo annotée
+  entière en échec. Maintenant `_project_visible` (devant la caméra, à moins de 200 px de l'image).
+  Test `tests/test_tracking3d_overlay_behind_camera.py` (3 tests ; miroir et plantage reproduits sans le correctif).
 - [x] **P1-193** (passage 93) Détection par réseau (YOLO, `tracking3d/detect._yolo_boxes_to_detections`) : les boîtes
   « personne » étaient ajoutées sans aucun garde-fou géométrique — une boîte au-dessus de l'horizon du plan des bonnets
   (caméra mobile basse) était rétroprojetée DERRIÈRE la caméra, une personne du public ou du banc devenait une joueuse,
