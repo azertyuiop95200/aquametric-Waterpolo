@@ -546,6 +546,7 @@ def checks(events, pool=None, names=None, shootout=None):
     for team in ('A', 'B'):
         on, crowded, orphan, again = set(), None, [], []
         fouls, gone = Counter(), set()
+        brutal, early_sub = [], None  # P1-275 : brutalités de l'équipe (joueuse en jeu) ; 1re remplaçante trop tôt
         for e in lineup_order(events):  # P1-213 : au même instant, sorties avant entrées
             if e['equipe'] != team or not e['joueur']:
                 continue
@@ -555,6 +556,8 @@ def checks(events, pool=None, names=None, shootout=None):
             if definitive_foul(e, fouls) and e['joueur'] in on:
                 on.discard(e['joueur'])
                 gone.add(e['joueur'])
+                if e['type'] == 'exclusion' and _is_brutality(e):
+                    brutal.append(e)
             if e['type'] == 'entree':
                 gone.discard(e['joueur'])
                 if e['joueur'] in on:
@@ -562,6 +565,14 @@ def checks(events, pool=None, names=None, shootout=None):
                 on.add(e['joueur'])
                 if len(on) > MAX_ON_WATER and crowded is None:
                     crowded = (e, len(on))
+                # P1-275 : après une brutalité, l'équipe joue à 6 (gardienne comprise) pendant 4 min de jeu effectif ;
+                # une entrée qui porte l'effectif à 7 avant la fin des 4 min (sans sortie au même instant) contredit la
+                # règle — sortie non codée, instant ou brutalité à vérifier (seulement si la fautive était en jeu :
+                # sinon l'effectif compté ne reflète pas l'infériorité).
+                if early_sub is None and len(on) == MAX_ON_WATER:
+                    x = next((b for b in reversed(brutal) if 0 <= e['t'] - b['t'] < BRUTALITY_MAN_DOWN_S - 2), None)
+                    if x is not None:
+                        early_sub = (e, x)
             elif e['type'] == 'sortie':
                 if e['joueur'] in on:
                     on.discard(e['joueur'])
@@ -572,6 +583,13 @@ def checks(events, pool=None, names=None, shootout=None):
         if crowded:
             issues.append(f"{names[team]} : {crowded[1]} joueuses en jeu à {_clock(crowded[0])} d'après les entrées/sorties "
                           f"(maximum {MAX_ON_WATER}, gardienne comprise) — sortie non codée ; temps de jeu et +/- faussés.")
+        if early_sub:
+            e, x = early_sub
+            gap = int(e['t'] - x['t'])
+            issues.append(f"{names[team]} : {MAX_ON_WATER} joueuses en jeu à {_clock(e)} (entrée de #{e['joueur']}), "
+                          f"{gap // 60}:{gap % 60:02d} de jeu après la brutalité de #{x['joueur']} ({_clock(x)}) alors que "
+                          f"l'équipe joue à {MAX_ON_WATER - 1} pendant 4 min de jeu effectif (World Aquatics) — sortie non "
+                          f"codée, instant ou brutalité à vérifier ; temps de jeu et +/- faussés.")
         if orphan:
             issues.append(f"{names[team]} : {len(orphan)} {_pl(len(orphan), 'sortie', 'sorties')} sans entrée préalable (1re : {_clock(orphan[0])}, "
                           f"#{orphan[0]['joueur']}) — entrée non codée ; temps de jeu de cette joueuse non compté.")

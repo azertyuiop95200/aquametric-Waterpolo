@@ -189,6 +189,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-275** (passage 128) Contrôles de cohérence (4h, `analytics/consistency.py`) : après une brutalité (fautive en jeu d'après les entrées/sorties), une entrée qui porte l'effectif de l'équipe à 7 avant 4 min de jeu effectif (−2 s de tolérance, y compris sur la période suivante) est signalée — l'équipe joue à 6 pendant 4 min (World Aquatics) ; changement sortie+entrée au même instant, exclusion ordinaire et fautive jamais entrée : rien. Lacune du passage 125. `tests/test_analytics_brutality_early_sub_p1_275.py` (3 tests, 2 échouent sans le correctif).
 - [x] **P1-274** (passage 127) Contrôles de cohérence (4e bis, `analytics/consistency.py`) : un sprint codé après d'autres actions de jeu de la même période (chrono plus grand de plus de 3 s ; temps morts, entrées / sorties ignorés) est signalé — le sprint ouvre la période, souvent une contre-attaque codée « sprint ». Signalé, jamais corrigé. `tests/test_analytics_sprint_after_play_p1_274.py` (3 tests, 2 échouent sans le correctif).
 - [x] **P1-273** (passage 126) Même cas que P1-272 dans les contrôles de cohérence (4b) : « P2 : 2 buts en supériorité
   pour 1 supériorité codée — exclusions probablement non codées » affiché pour 2 buts dans les 4 min d'une brutalité
