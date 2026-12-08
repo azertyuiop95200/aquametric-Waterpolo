@@ -399,6 +399,11 @@ def checks(events, pool=None, names=None, shootout=None):
             continue
 
         def _still_man_up(x, shot):
+            if _is_brutality(x):
+                # P1-271 : brutalité = 4 min d'infériorité que ni un but ni le ballon récupéré n'interrompent ; seule une
+                # exclusion de l'équipe qui tire dans les 20 s précédant le tir rétablit le 6 contre 6.
+                return 0 < shot['t'] - x['t'] <= BRUTALITY_MAN_DOWN_S and not any(
+                    o['type'] == 'exclusion' and o['equipe'] == team and _excl_window(o, shot) for o in events)
             if x['periode'] != shot['periode'] or not 0 < shot['t'] - x['t'] <= EXCLUSION_S:
                 return False
             return not any(
@@ -408,8 +413,13 @@ def checks(events, pool=None, names=None, shootout=None):
                     or (o['type'] == 'exclusion' and o['equipe'] == team))
                 for o in events)
 
-        even = [e for e in events if e['type'] == 'tir' and e['equipe'] == team and e['situation'] == 'jeu_place'
-                and any(_still_man_up(x, e) for x in excl)]
+        placed = [e for e in events if e['type'] == 'tir' and e['equipe'] == team and e['situation'] == 'jeu_place']
+        even = [e for e in placed if any(_still_man_up(x, e) for x in excl if not _is_brutality(x))]
+        brutal = [e for e in placed if e not in even and any(_still_man_up(x, e) for x in excl if _is_brutality(x))]
+        if brutal:
+            issues.append(f"{names[team]} : {_pl(len(brutal), f'{len(brutal)} tir saisi', f'{len(brutal)} tirs saisis')} « jeu placé » dans les 4 min de jeu qui "
+                          f"suivent une brutalité adverse (remplaçante seulement après 4 min, même après un but) sans "
+                          f"exclusion de l'équipe qui tire (1er : {_clock(brutal[0])}) — supériorité probable : situation à vérifier.")
         if even:
             issues.append(f"{names[team]} : {_pl(len(even), f'{len(even)} tir saisi', f'{len(even)} tirs saisis')} « jeu placé » dans les {EXCLUSION_S} s qui suivent "
                           f"une exclusion adverse, sans but ni ballon adverse codé entre les deux (1er : {_clock(even[0])}) "

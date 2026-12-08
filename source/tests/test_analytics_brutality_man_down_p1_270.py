@@ -37,3 +37,18 @@ def test_after_four_minutes_and_plain_exclusion_still_flagged():
 def test_superiority_possession_after_brutality_is_covered():
     msgs = _msgs("1,6:00,A,5,brutality,,\n1,4:30,B,,possession,,superiorite\n1,4:10,B,9,tir,arret,superiorite\n")
     assert not [m for m in msgs if 'sans exclusion' in m], msgs
+
+
+def test_placed_shot_during_brutality_man_down_is_flagged_p1_271():
+    # Un but de Lille à P1 05:00 ne met pas fin à l'infériorité de Nice : le tir « jeu placé » à 04:00 est suspect.
+    msgs = _msgs("1,6:00,A,5,brutality,,\n1,5:00,B,9,tir,but,superiorite\n1,4:30,A,3,tir,arret,inferiorite\n"
+                 "1,4:00,B,9,tir,arret,jeu_place\n")
+    flagged = [m for m in msgs if 'brutalité adverse' in m]
+    assert len(flagged) == 1 and 'Lille' in flagged[0] and 'P1 04:00' in flagged[0], msgs
+    assert not [m for m in msgs if '20 s qui suivent' in m], msgs
+
+
+def test_placed_shot_after_brutality_with_own_exclusion_or_after_four_minutes_not_flagged_p1_271():
+    msgs = _msgs("1,6:00,A,5,brutality,,\n1,4:15,B,4,exclusion,,\n1,4:00,B,9,tir,arret,jeu_place\n"
+                 "1,1:30,B,9,tir,arret,jeu_place\n")
+    assert not [m for m in msgs if 'brutalité adverse' in m], msgs
