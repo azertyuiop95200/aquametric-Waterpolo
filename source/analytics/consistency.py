@@ -219,6 +219,11 @@ def checks(events, pool=None, names=None, shootout=None):
             cap = e.get(key) or ''
             if cap.isdigit() and int(cap) not in CAPS:
                 bad_caps[(e['equipe'] if key == 'joueur' else '?', cap)] += 1
+        # P1-224 : bonnet de la gardienne adverse (colonne « gardienne » d'un tir) hors 1–14 : avant, une gardienne
+        # « #99 » apparaissait dans le tableau des gardiennes sans aucun signalement.
+        keeper = (e.get('gardienne') or '').strip()
+        if keeper.isdigit() and int(keeper) not in CAPS and e['equipe'] in ('A', 'B'):
+            bad_caps[(other_team(e['equipe']), keeper)] += 1
     for (team, cap), n in sorted(bad_caps.items()):
         who = names.get(team, 'joueuse')
         issues.append(f"Bonnet #{cap} ({who if team != '?' else 'joueur2'}) utilisé {n} fois : les bonnets vont de 1 à 14.")

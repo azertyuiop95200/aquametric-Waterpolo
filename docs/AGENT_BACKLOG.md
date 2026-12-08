@@ -189,6 +189,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-224** (passage 110) Contrôles de cohérence (`analytics/consistency.checks`) : le bonnet de la gardienne
+  adverse (colonne `gardienne` d'un tir) n'était pas vérifié — « #99 » entrait au tableau des gardiennes sans signal.
+  Désormais « Bonnet #99 (<équipe en défense>) utilisé N fois : les bonnets vont de 1 à 14. » Test
+  `tests/test_analytics_keeper_cap_range_p1_224.py` (2, 1 échoue sans le correctif).
 - [x] **P1-223** (passage 110) Possessions vidéo (`services/video_action_report.bounded_possessions`) : un début et une
   fin « pour » proposés par le modèle étaient appariés même si un début de possession ADVERSE (compté, même séquence)
   tombait entre les deux — durée moyenne, tirs et passes par possession faussés. Intervalle écarté (jamais recoupé) et
@@ -3943,16 +3947,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
   sur `after_timeouts`, P3-1.
 
-### 2026-12-08 ~01:40–02:15 UTC (passage 110)
+### 2026-12-08 ~01:40–02:20 UTC (passage 110)
 - Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
   ouverte, fusion humaine ; décision `after_timeouts` en attente). Aucun commit externe depuis le passage 109. Angle :
   valeurs aberrantes encore acceptées à l'import (instant vidéo) et possessions vidéo proposées par le modèle.
 - Faits : P1-222 (video_s négatif refusé à l'import, plus de lien « ▶ -1:30 »), P1-223 (possession vidéo traversée par
-  un début de possession adverse écartée, dit dans la note).
+  un début de possession adverse écartée, dit dans la note), P1-224 (bonnet de gardienne hors 1–14 signalé).
 - Tests : nouveaux `test_analytics_negative_video_s_p1_222.py` (4, 3 échouent sans le correctif),
-  `test_video_possession_crossed_p1_223.py` (3, 1 échoue sans le correctif ; vérifié localement avec SQLAlchemy simulé) ;
-  748 tests purs analytics + tracking3d + match_report OK (7 erreurs `test_tracking3d_v1` = fastapi absent, connu) ;
-  CI v12-ci verte sur `agent/p1-222` et `agent/p1-223` avant chaque avance rapide de main.
+  `test_video_possession_crossed_p1_223.py` (3, 1 échoue sans le correctif ; vérifié localement avec SQLAlchemy simulé),
+  `test_analytics_keeper_cap_range_p1_224.py` (2, 1 échoue sans le correctif) ; 750 tests purs analytics + tracking3d + match_report OK (7 erreurs `test_tracking3d_v1` = fastapi absent, connu) ;
+  CI v12-ci verte sur `agent/p1-222`, `agent/p1-223` et `agent/p1-224` avant chaque avance rapide de main.
 - Lacunes / environnement : la suppression des branches distantes `agent/*` est refusée (HTTP 403 du proxy) — branches
   laissées, à nettoyer par un humain si besoin. `video_s` absurde mais positif (ex. 1e9 s) reste accepté : la durée de
   la vidéo n'est pas connue à l'import pur (contrôle possible côté route avec la durée du fichier — piste P2).
