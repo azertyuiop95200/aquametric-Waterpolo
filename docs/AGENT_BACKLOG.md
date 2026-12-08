@@ -1689,6 +1689,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   écartées. `tests/test_analytics_scoreboard_nonfinite_p1_212.py` (2 tests).
 
 ### P2 — exhaustivité
+- [x] **P2-194** (passage 114) Tableau « Fautes personnelles par joueuse et par période » : la colonne de l'exclusion
+  définitive ne lisait que la 3e faute ; une brutalité ou une exclusion avec remplacement laissait « – ». Colonne
+  renommée « Exclusion définitive », remplie aussi pour ces fautes (`events.fouls_by_player_period` via
+  `definitive_foul`), légende complétée. Test : `…_p1_239.py::test_brutality_fills_the_definitive_exclusion_column_p2_194`.
 
 - [x] **P2-68** (passage 41) Feuille de totaux avec une colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots »,
   « Buts / Tirs »…, cellules « 2/5 » ou « 2 - 5 ») : la feuille n'était pas reconnue (aucune colonne « buts »). Lue et

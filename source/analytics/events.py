@@ -984,11 +984,14 @@ def fouls_by_player_period(events):
     {(équipe, bonnet): {'periodes': {periode: n}, 'total': n, 'definitive': (periode, chrono) de la 3e faute ou None}}.
     Faute sans fautive codée = non attribuée (jamais placée sur une joueuse)."""
     out = {}
+    fouls = Counter()
     for e in sorted((e for e in events if e['type'] in ('exclusion', 'penalty_concede') and e.get('joueur')),
                     key=lambda e: e['t']):
         rec = out.setdefault((e['equipe'], e['joueur']), dict(periodes={}, total=0, definitive=None))
         rec['periodes'][e['periode']] = rec['periodes'].get(e['periode'], 0) + 1
         rec['total'] += 1
-        if rec['total'] == 3 and rec['definitive'] is None:
+        # P2-194 : exclusion définitive = 3e faute OU brutalité / exclusion avec remplacement (même règle que le temps
+        # de jeu, P1-239) ; avant, une brutalité laissait « – » dans la colonne de l'exclusion définitive.
+        if definitive_foul(e, fouls) and rec['definitive'] is None:
             rec['definitive'] = (e['periode'], e['chrono'])
     return out

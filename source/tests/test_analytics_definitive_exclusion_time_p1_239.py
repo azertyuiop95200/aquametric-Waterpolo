@@ -68,3 +68,17 @@ def test_substitute_after_third_foul_is_not_an_eighth_player_p1_241():
     # Sans 3e faute, la même entrée reste une 8e joueuse (signalée).
     events, _ = load_events(HEAD + starters + "1,3:40,A,9,entree,,\n")
     assert any('8 joueuses en jeu' in m for m in checks(events, names={'A': 'Nice', 'B': 'Lille'}))
+
+
+def test_brutality_fills_the_definitive_exclusion_column_p2_194():
+    from analytics.events import fouls_by_player_period
+    from analytics.report import player_fouls_table
+    _, rows, errors, _ = merge_csv_files([("m.csv", (
+        "periode,chrono,equipe,joueur,type,issue\n1,6:00,A,5,brutality,\n2,5:00,A,4,exclusion,\n").encode())])
+    events, errors = load_events(rows_to_csv(rows))
+    assert not errors
+    d = fouls_by_player_period(events)
+    assert d[('A', '5')]['definitive'] == (1, 360) and d[('A', '4')]['definitive'] is None
+    S = compute(events)
+    html = player_fouls_table(S)
+    assert 'Exclusion définitive' in html and 'P1 06:00' in html

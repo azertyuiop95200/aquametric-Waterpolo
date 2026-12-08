@@ -336,12 +336,13 @@ def player_fouls_table(S):
         fin = v.get('definitive')
         third = f'{period_label(fin[0])} {int(fin[1] or 0) // 60:02d}:{int(fin[1] or 0) % 60:02d}' if fin else '–'
         rows.append(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
-                    f'{cells}<td><b>{v["total"]}</b>{" ⛔" if v["total"] >= 3 else ""}</td><td>{third}</td></tr>')
+                    f'{cells}<td><b>{v["total"]}</b>{" ⛔" if v["total"] >= 3 or fin else ""}</td><td>{third}</td></tr>')
     return ('<h3 id="fautesJoueusePeriode">Fautes personnelles par joueuse et par période</h3><div style="overflow-x:auto">'
-            f'<table><thead><tr><th>Joueuse</th>{head}<th>Total</th><th>3e faute (définitive)</th></tr></thead><tbody>'
+            f'<table><thead><tr><th>Joueuse</th>{head}<th>Total</th><th>Exclusion définitive</th></tr></thead><tbody>'
             + ''.join(rows) + '</tbody></table></div>'
             '<p class="sub">Exclusions + penalties concédés codés avec la fautive ; une faute sans fautive codée n\'est '
-            'attribuée à personne ; « – » : aucune faute codée de la joueuse dans la période.</p>')
+            'attribuée à personne ; « – » : aucune faute codée de la joueuse dans la période. Exclusion définitive : '
+            '3e faute personnelle, brutalité ou exclusion avec remplacement (instant écrit).</p>')
 
 
 def player_situations_table(S):
