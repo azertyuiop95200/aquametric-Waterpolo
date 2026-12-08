@@ -16,8 +16,10 @@ def test_goals_in_superiority_imply_at_least_as_many_occasions():
     S = compute(events)
     B, A = S['equipes']['B'], S['equipes']['A']
     # Une seule exclusion de A codée, mais B marque deux fois en supériorité : 2 occasions au moins.
-    assert B['sup_occasions'] == 2 and B['sup_buts'] == 2 and B['sup_pct'] == 100.0
-    assert A['inf_occasions'] == 2 and A['inf_buts_encaisses'] == 2 and A['inf_pct_defendu'] == 0.0
+    # P1-259 : ce compte relevé est un plancher -> % non mesuré (avant : « 100 % » / « 0 % » affirmés), jamais > 100 %.
+    assert B['sup_occasions'] == 2 and B['sup_buts'] == 2 and B['sup_pct'] is None and B['sup_occasions_plancher']
+    assert A['inf_occasions'] == 2 and A['inf_buts_encaisses'] == 2 and A['inf_pct_defendu'] is None
+    assert A['inf_occasions_plancher'] and not A['sup_occasions_plancher'] and not B['inf_occasions_plancher']
     # Côté A : une exclusion de B, aucun but : 1 occasion, 0 %.
     assert A['sup_occasions'] == 1 and A['sup_pct'] == 0.0
     assert B['inf_pct_defendu'] == 100.0

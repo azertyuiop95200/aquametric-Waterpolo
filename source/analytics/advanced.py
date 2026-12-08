@@ -40,6 +40,21 @@ def per_period_occasions(coded, fallback, *goal_groups):
     return sum(max(by[p][0] or by[p][1], max(goals[p]) if p in goals else 0) for p in set(by) | set(goals))
 
 
+def occasions_floored(coded, fallback, *goal_groups):
+    """P1-259 : une période au moins a plus de buts que d'occasions codées (possessions 6c5, sinon exclusions) : le
+    compte de ``per_period_occasions`` y est relevé au nombre de buts, c'est un PLANCHER (exclusions non codées) et le
+    pourcentage qui en découle (« 4/4 = 100 % ») n'est pas mesuré."""
+    by = defaultdict(lambda: [0, 0])
+    for i, g in enumerate((coded, fallback)):
+        for e in g:
+            by[e['periode']][i] += 1
+    goals = defaultdict(lambda: [0] * len(goal_groups))
+    for i, g in enumerate(goal_groups):
+        for e in g:
+            goals[e['periode']][i] += 1
+    return any(max(goals[p]) > (by[p][0] or by[p][1]) for p in goals)
+
+
 def _pct(a, b):
     return 100.0 * a / b if b else None
 

@@ -189,6 +189,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-259** (passage 120) Plancher « occasions de supériorité ≥ buts » (P1-127) : 2 buts en supériorité pour 1
+  exclusion codée -> « 2/2 · 100 % » (et « 0 % » d'infériorité défendue) affirmés alors que le dénominateur relevé est
+  un plancher. `advanced.occasions_floored` ; `sup_pct` / `inf_pct_defendu` = None + `sup_occasions_plancher` /
+  `inf_occasions_plancher` ; rapport « 2/≥2 · % non mesuré (exclusions non codées) », constat « 2 supériorités sur au
+  moins 2 ». Tests mis à jour sans perte d'intention : `test_analytics_powerplay` (occasions ≥ buts toujours vérifié,
+  % attendu None au lieu de 100/0), `test_analytics_situations_not_coded` (« 1/≥1 » au lieu de « 1/1 », toujours
+  « mesuré » et pas « – »). `tests/test_analytics_powerplay_floor_p1_259.py` (2 tests, 1 échoue sans le correctif + garde).
 - [x] **P1-258** (passage 120) Séance de tirs au but codée avec ses seuls buts : « Tirs au but : 3/3 – 2/2 » (séance
   parfaite impossible : la perdante d'une séance conclue manque toujours au moins un tir). `events.shootout_summary`
   ajoute `tirs_mesures` {A, B} (aucun tir manqué dans la séance -> deux équipes inconnues ; perdante sans tir manqué ->

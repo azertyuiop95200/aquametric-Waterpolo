@@ -479,8 +479,14 @@ def insights(S, spatial=None):
             out.append(f"<b>{E(n)}</b> obtient {nb(X['sup_occasions'], 'occasion')} de supériorité ; buts en supériorité "
                        "non mesurés (aucun tir ni possession codé « superiorite »).")
         elif X['sup_occasions']:
-            vs = (f" ; adversaire : {O['sup_buts']}/{O['sup_occasions']} ({p0(O['sup_pct'])})" if O['sup_occasions'] else '')
-            out.append(f"<b>{E(n)}</b> convertit {X['sup_buts']}/{X['sup_occasions']} supériorités ({p0(X['sup_pct'])}){vs}.")
+            # P1-259 : occasions relevées au nombre de buts (exclusions non codées) -> « au moins n », pas de %.
+            def conv(Y):
+                if Y.get('sup_occasions_plancher'):
+                    return (f"{Y['sup_buts']} supériorité{'s' if Y['sup_buts'] > 1 else ''} sur au moins {Y['sup_occasions']} "
+                            f"(exclusions non toutes codées, % non mesuré)")
+                return f"{Y['sup_buts']}/{Y['sup_occasions']} supériorités ({p0(Y['sup_pct'])})"
+            vs = (f" ; adversaire : {conv(O)}" if O['sup_occasions'] else '')
+            out.append(f"<b>{E(n)}</b> convertit {conv(X)}{vs}.")
         z = X['par_zone']
         if z and X['buts']:
             close = sum(v['buts'] for k, v in z.items() if k.startswith(('0-2', '2-5')))
@@ -738,10 +744,13 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         rows = [('Supériorité % (buts non codés)', None if sup_unknown['A'] else a, None if sup_unknown['B'] else b, f)
                 if l == 'Supériorité %' else (l, a, b, f) for l, a, b, f in rows]
 
-    def sup_cell(unknown, goals, opps, pct_value=None, label='buts non codés'):
-        """« buts/occasions[ · %] », ou « –/occasions · buts non codés » quand les buts en surnombre sont inconnus."""
+    def sup_cell(unknown, goals, opps, pct_value=None, label='buts non codés', floor=False):
+        """« buts/occasions[ · %] », ou « –/occasions · buts non codés » quand les buts en surnombre sont inconnus.
+        P1-259 : ``floor`` = occasions relevées au nombre de buts (exclusions non codées) -> « 2/≥2 · % non mesuré »."""
         if unknown:
             return snc(f"–/{opps}" + ('' if pct_value is False else f" · {label}"))
+        if floor and pct_value is not False:
+            return snc(f"{goals}/≥{opps} · % non mesuré (exclusions non codées)")
         return snc(f"{goals}/{opps}" + ('' if pct_value is False else f" · {p0(pct_value)}"))
     # P1-45 : contre-attaques non mesurées quand aucune possession ne porte de situation (ancien snapshot : inchangé).
     ca_known = S.get('contre_attaques_codees') is not False or S.get('types_codes') is None
@@ -905,8 +914,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                    'surnombre sont non mesurés (« – », pas zéro) et ces tirs apparaissent en « jeu placé ». Coder la '
                    'situation des tirs (colonne « situation ») pour les obtenir.</p>')
                 + '<div class="tiles">' + ''.join(
-                    f'<div class="tile"><div class="k">{E(X["nom"])} — supériorité</div><div class="v">{sup_cell(X.get("sup_buts_inconnus"), X["sup_buts"], X["sup_occasions"], X["sup_pct"])}</div></div>'
-                    f'<div class="tile"><div class="k">{E(X["nom"])} — infériorité défendue</div><div class="v">{sup_cell((B if X is A else A).get("sup_buts_inconnus"), X["inf_occasions"] - X["inf_buts_encaisses"], X["inf_occasions"], X["inf_pct_defendu"], "buts encaissés non codés")}</div></div>'
+                    f'<div class="tile"><div class="k">{E(X["nom"])} — supériorité</div><div class="v">{sup_cell(X.get("sup_buts_inconnus"), X["sup_buts"], X["sup_occasions"], X["sup_pct"], floor=X.get("sup_occasions_plancher"))}</div></div>'
+                    f'<div class="tile"><div class="k">{E(X["nom"])} — infériorité défendue</div><div class="v">{sup_cell((B if X is A else A).get("sup_buts_inconnus"), X["inf_occasions"] - X["inf_buts_encaisses"], X["inf_occasions"], X["inf_pct_defendu"], "buts encaissés non codés", floor=X.get("inf_occasions_plancher"))}</div></div>'
                     f'<div class="tile"><div class="k">{E(X["nom"])} — penalties obtenus</div><div class="v">{nc(X["penalties_obtenus"], "penalty_concede")}</div></div>'
                     for X in (A, B)) + '</div>'
                 + ''.join(f'<p class="sub supFinPeriode">{E(X["nom"])} : dont {nb(X["sup_occasions_fin_periode"], "occasion")} de '

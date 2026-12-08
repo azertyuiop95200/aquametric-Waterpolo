@@ -32,7 +32,8 @@ def test_coded_exclusions_make_superiority_measured():
 
 def test_coded_power_play_goal_makes_superiority_measured():
     html, _ = generate_report(HEAD + '1,7:00,A,4,tir,but,superiorite\n')
-    assert 'supériorité</div><div class="v">1/1' in html
+    # P1-259 : aucune exclusion codée -> l'occasion déduite du but est un plancher (« 1/≥1 », % non mesuré).
+    assert 'supériorité</div><div class="v">1/≥1' in html
     assert _row(html, 'Buts encaissés en infériorité') == ('0', '1')
 
 

@@ -473,9 +473,12 @@ def compute(events, pool=None, team_names=None):
                                   cap=goals_by_period)
         # Chaque but marqué en supériorité suppose au moins une occasion (sinon > 100 % ou défense négative).
         # Occasions comptées période par période (P1-127) : possessions 6c5 de la période, sinon exclusions adverses.
-        mu_opps = advanced.per_period_occasions(mu_poss, excl_against_opp,
-                                                [e for e in ts if e['issue'] == 'but' and e['situation'] == 'superiorite'],
-                                                [e for e in poss if e['issue'] == 'but' and e['situation'] == 'superiorite'])
+        mu_args = (mu_poss, excl_against_opp,
+                   [e for e in ts if e['issue'] == 'but' and e['situation'] == 'superiorite'],
+                   [e for e in poss if e['issue'] == 'but' and e['situation'] == 'superiorite'])
+        mu_opps = advanced.per_period_occasions(*mu_args)
+        # P1-259 : occasions relevées au nombre de buts (exclusions adverses non codées) -> % de supériorité non mesuré.
+        mu_floor = advanced.occasions_floored(*mu_args)
         # Lacune passage 71 : occasions de supériorité comptées depuis une exclusion adverse tombée à moins de 20 s de la
         # fin de la période (supériorité tronquée par la fin de période). Elles restent au dénominateur (convention des
         # feuilles officielles : toute exclusion = une occasion) mais sont dénombrées pour être signalées. Seulement dans
@@ -497,10 +500,11 @@ def compute(events, pool=None, team_names=None):
                       if x['periode'] not in md_coded_periods and period_end(x) - x['t'] < EXCLUSION_WINDOW_S)
         md_conc = advanced.per_period_max([e for e in shots if e['equipe'] == O and e['issue'] == 'but' and e['situation'] == 'superiorite'],
                                  [e for e in md_poss if e['issue'] == 'but'], cap=opp_goals_by_period)
-        md_opps = advanced.per_period_occasions(md_poss, excl_committed,
-                                                [e for e in shots if e['equipe'] == O and e['issue'] == 'but'
-                                                 and e['situation'] == 'superiorite'],
-                                                [e for e in md_poss if e['issue'] == 'but'])
+        md_args = (md_poss, excl_committed,
+                   [e for e in shots if e['equipe'] == O and e['issue'] == 'but' and e['situation'] == 'superiorite'],
+                   [e for e in md_poss if e['issue'] == 'but'])
+        md_opps = advanced.per_period_occasions(*md_args)
+        md_floor = advanced.occasions_floored(*md_args)
         ca = [e for e in poss if e['situation'] == 'contre_attaque']
         # Chaque but codé en contre-attaque (tir) suppose une contre-attaque : jamais « 0 contre-attaque » à côté de buts
         # en contre-attaque dans le tableau par situation quand seule la ligne de tir porte la situation (P1-71).
@@ -589,8 +593,8 @@ def compute(events, pool=None, team_names=None):
             exclusions_obtenues=advanced.per_period_max(excl_against_opp, [e for e in poss if e['issue'] == 'exclusion_obtenue']),
             penalties_concedes=pen_conceded, penalties_obtenus=pen_won,
             sup_buts_inconnus=sup_goals_unknown,
-            sup_occasions=mu_opps, sup_occasions_fin_periode=min(mu_late, mu_opps), sup_buts=mu_goals, sup_pct=pct(mu_goals, mu_opps),
-            inf_occasions=md_opps, inf_occasions_fin_periode=min(md_late, md_opps), inf_buts_encaisses=md_conc, inf_pct_defendu=pct(md_opps - md_conc, md_opps),
+            sup_occasions=mu_opps, sup_occasions_fin_periode=min(mu_late, mu_opps), sup_buts=mu_goals, sup_pct=None if mu_floor else pct(mu_goals, mu_opps), sup_occasions_plancher=mu_floor,
+            inf_occasions=md_opps, inf_occasions_fin_periode=min(md_late, md_opps), inf_buts_encaisses=md_conc, inf_pct_defendu=None if md_floor else pct(md_opps - md_conc, md_opps), inf_occasions_plancher=md_floor,
             contre_attaques=ca_n, contre_attaques_buts=ca_goals,
             arrets=saves, pct_arrets=pct(saves, len(opp_on_target)),
             # P1-130 : un but sur penalty n'a jamais de passe décisive (règle des feuilles World Aquatics / LEN).
