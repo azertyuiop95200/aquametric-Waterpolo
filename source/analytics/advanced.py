@@ -312,6 +312,16 @@ def coverage(events, tracking=False, tracked_shots=0):
     team_goals_only = misses_known and any(_goals_only_team(shots, T) for T in ('A', 'B'))
     teams = Counter(e['equipe'] for e in events)
     uncoded = any(not teams[T] and teams[O] >= ONE_TEAM_MIN_EVENTS for T, O in (('A', 'B'), ('B', 'A')))
+    # P1-262 : plus de buts en supériorité que d'occasions codées dans une période (exclusions adverses non codées) :
+    # occasions = plancher, % de supériorité non mesuré (P1-259) -> famille « Partiel », pas « Mesuré ».
+    def _sup_goals(T):
+        return ([e for e in shots if e['equipe'] == T and e['issue'] == 'but' and e['situation'] == 'superiorite'],
+                [e for e in events if e['type'] == 'possession' and e['equipe'] == T and e['situation'] == 'superiorite'
+                 and e['issue'] == 'but'])
+    sup_floored = any(occasions_floored(
+        [e for e in events if e['type'] == 'possession' and e['equipe'] == T and e['situation'] == 'superiorite'],
+        [e for e in events if e['type'] == 'exclusion' and e['equipe'] == O], *_sup_goals(T))
+        for T, O in (('A', 'B'), ('B', 'A')))
     rows = []
     for name, key, need in FAMILIES:
         if not have[key]:
@@ -335,6 +345,10 @@ def coverage(events, tracking=False, tracked_shots=0):
             status = 'Partiel'  # P1-251 : arrêts de la gardienne qui fait face à la feuille de buteuses inconnus
         if key == 'arret_or_relance' and status != 'Non mesuré' and not misses_known:
             status = 'Partiel' if c['relance'] else 'Non mesuré'
+        if key == 'situations' and sup_floored and status != 'Non mesuré':
+            need = ('Toutes les exclusions adverses (des buts en supériorité dépassent les exclusions codées)'
+                    + ('' if status == 'Mesuré' else f' ; {need}'))
+            status = 'Partiel'
         if uncoded and key not in ('tracking', 'alternatives') and status != 'Non mesuré':
             need = ('Coder aussi les actions de l\'équipe adverse (une seule équipe codée)'
                     + ('' if status == 'Mesuré' else f' ; {need}'))

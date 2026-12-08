@@ -51,3 +51,15 @@ def test_csv_exports_mark_floor_p1_261():
     lille = [r for r in per[1:] if r[0] == 'Lille' and r[1] == '1'][0]
     nice = [r for r in per[1:] if r[0] == 'Nice' and r[1] == '1'][0]
     assert lille[col] == '≥2' and nice[col] == '1'
+
+
+def test_coverage_marks_floor_partial_p1_262():
+    """P1-262 : occasions de supériorité plancher -> famille « Supériorité… » « Partiel » (exclusions à compléter)."""
+    from analytics import advanced
+    from analytics.events import load_events
+    rows, _ = load_events(CSV)
+    fam = {r['famille']: r for r in advanced.coverage(rows)}['Supériorité, infériorité, transitions']
+    assert fam['statut'] == 'Partiel' and 'exclusions adverses' in fam['prerequis']
+    rows2, _ = load_events(CSV + "1,3:00,A,3,exclusion,,\n")
+    fam2 = {r['famille']: r for r in advanced.coverage(rows2)}['Supériorité, infériorité, transitions']
+    assert 'exclusions adverses' not in fam2['prerequis']

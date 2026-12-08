@@ -189,6 +189,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-262** (passage 121) Couverture des 12 familles : « Supériorité, infériorité, transitions ● Mesuré » affiché
+  au-dessus de « 2/≥2 · % non mesuré » (occasions plancher P1-259). `advanced.coverage` : plancher détecté pour l'une
+  des équipes (`occasions_floored`, mêmes listes que `events.compute`) -> « Partiel », prérequis « Toutes les exclusions
+  adverses… ». Test `test_analytics_powerplay_floor_p1_259.py::test_coverage_marks_floor_partial_p1_262` (échoue sans).
 - [x] **P1-261** (passage 121) Exports CSV `teams_csv` / `periods_csv` : occasions de supériorité / infériorité
   relevées au nombre de buts (plancher P1-259 / P1-260) écrites « ≥2 » (texte, fichier UTF-8 avec BOM) au lieu de « 2 »
   présenté comme un compte exact ; `stats_export._cell` + `FLOOR_FLAGS`. Test
