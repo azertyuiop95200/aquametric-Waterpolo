@@ -189,6 +189,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-274** (passage 127) Contrôles de cohérence (4e bis, `analytics/consistency.py`) : un sprint codé après d'autres actions de jeu de la même période (chrono plus grand de plus de 3 s ; temps morts, entrées / sorties ignorés) est signalé — le sprint ouvre la période, souvent une contre-attaque codée « sprint ». Signalé, jamais corrigé. `tests/test_analytics_sprint_after_play_p1_274.py` (3 tests, 2 échouent sans le correctif).
 - [x] **P1-273** (passage 126) Même cas que P1-272 dans les contrôles de cohérence (4b) : « P2 : 2 buts en supériorité
   pour 1 supériorité codée — exclusions probablement non codées » affiché pour 2 buts dans les 4 min d'une brutalité
   adverse. La période dont l'excédent tient dans ces fenêtres n'est plus signalée (`analytics/consistency.py`, réutilise
@@ -4561,3 +4562,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
   sur `after_timeouts`, P3-1.
+
+### 2026-12-08 ~18:40–19:10 UTC (passage 127)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décision `after_timeouts` (P1-90) en attente). Aucun commit externe depuis le passage 126.
+  Angle : essai exploratoire d'un export anglais (Quarter/Clock/Team/Cap/Event/Result, Home/Away) → import correct une
+  fois « Notre équipe » renseigné ; « Time » ambigu refusé avec explication (choix assumé) ; sprint en fin de période
+  accepté sans remarque → P1-274.
+- Fait : P1-274 (sprint codé après d'autres actions de jeu de la période signalé).
+- Tests : 1 nouveau fichier (3 tests, 2 échouent sans le correctif) ; 807 tests purs analytics + match_report +
+  tracking_setup OK localement ; CI v12-ci sur `agent/p1-274` avant l'avance rapide de main.
+- Lacunes : message « Home/Away sans Notre équipe » répété une fois par ligne (jusqu'à 12+ fois) dans les rejets —
+  regroupable en un seul message (P3) ; aucune nouvelle P0.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
+  sur `after_timeouts`, P3-1, regroupement des rejets identiques.

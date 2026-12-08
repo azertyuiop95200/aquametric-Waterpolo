@@ -16,6 +16,8 @@ BRUTALITY_MAN_DOWN_S = 240  # brutalité : remplaçante après 4 min de jeu effe
 MAX_ON_WATER = 7  # 6 joueuses de champ + 1 gardienne
 VIDEO_BACK_TOLERANCE_S = 3  # recul toléré de l'instant vidéo (saisie à la main)
 MAX_TIMEOUTS_REGULAR = 2  # temps morts par équipe en temps réglementaire (World Aquatics ; règlements locaux variables)
+SPRINT_LATE_TOLERANCE_S = 3  # P1-274 : avance tolérée d'une action sur le sprint (saisie à la main)
+SPRINT_IGNORED_TYPES = {'sprint', 'temps_mort', 'entree', 'sortie'}
 MAX_TIMEOUTS_EXTRA = 1  # temps morts par équipe pour l'ensemble des prolongations (World Aquatics)
 
 
@@ -469,6 +471,19 @@ def checks(events, pool=None, names=None, shootout=None):
         if n > 1:
             issues.append(f"{period_label(period)} : {n} sprints codés (un seul sprint ouvre chaque période ; après un but la reprise "
                           f"se fait au centre) — doublon ou « sprint » utilisé pour une autre action, à vérifier.")
+    # 4e bis (P1-274). Sprint codé APRÈS d'autres actions de jeu de la même période : le sprint ouvre la période, aucune
+    #     action de jeu ne peut le précéder (temps morts, entrées / sorties exclus : hors jeu). Tolérance de
+    #     SPRINT_LATE_TOLERANCE_S sur le chrono (saisie à la main). Souvent une contre-attaque codée « sprint ».
+    for sp in events:
+        if sp['type'] != 'sprint' or sp.get('chrono') is None:
+            continue
+        before = [e for e in events if e is not sp and e['periode'] == sp['periode'] and e.get('chrono') is not None
+                  and e['type'] not in SPRINT_IGNORED_TYPES and e['chrono'] > sp['chrono'] + SPRINT_LATE_TOLERANCE_S]
+        if before:
+            first = max(before, key=lambda e: e['chrono'])
+            issues.append(f"{_clock(sp)} : sprint codé après {len(before)} "
+                          f"{_pl(len(before), 'action de jeu', 'actions de jeu')} de la même période (1re : {_clock(first)}) "
+                          "— le sprint ouvre la période ; contre-attaque codée « sprint » ou chrono à vérifier.")
     # 4f. Prolongation codée alors que le score n'était pas à égalité à la fin du temps réglementaire.
     overtime = [e for e in events if isinstance(e['periode'], int) and e['periode'] > REGULAR_PERIODS]
     if overtime:
