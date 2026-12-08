@@ -1160,6 +1160,9 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if _norm_name(clean['periode']).replace(' ', '_') in SHOOTOUT_PERIODS:
             clean['periode'], clean['situation'] = SHOOTOUT_PERIOD_NUMBER, SHOOTOUT
             clean['chrono'] = clean['chrono'] or '0:00'  # pas de chrono pendant la séance
+        elif clean['situation'] == SHOOTOUT and clean['periode'] == SHOOTOUT_PERIOD_NUMBER:
+            # P1-264 : séance écrite « 9 » + situation tirs_au_but (export de l'application) : même règle, pas de chrono.
+            clean['chrono'] = clean['chrono'] or '0:00'
         if clean['type'] == 'but' and clean['issue'] not in ('', 'but'):
             # P2-100 : « Goal » + situation écrite dans la colonne issue (« Penalty », « Man up », « 6x5 »…) = but dans cette
             # situation, seulement si la colonne situation est vide ou dit la même chose (sinon ligne rejetée et listée).

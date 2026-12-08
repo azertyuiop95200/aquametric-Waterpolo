@@ -21,3 +21,17 @@ def test_report_no_longer_lists_dozens_of_uncoded_overtimes():
     text, _, _, _ = merge_csv_files([("m.csv", HEAD + "1,5:00,A,5,tir,but\n99,5:00,A,5,tir,but\n")])
     html, _ = generate_report(text)
     assert 'Prol. 95' not in html and 'Prol. 94' not in html
+
+
+def test_period_nine_without_shootout_situation_rejected_not_added_to_score():
+    # P1-264 : 9 = numéro interne de la séance de tirs au but ; sans la situation, le but s'ajoutait au score du match.
+    _, parsed, errors, _ = merge_csv_files([("m.csv", HEAD + "9,0:00,A,5,tir,but\n1,5:00,B,3,tir,but\n")])
+    assert [e['periode'] for e in parsed] == [1]
+    assert len(errors) == 1 and 'tirs au but' in errors[0], errors
+
+
+def test_period_nine_with_shootout_situation_still_accepted():
+    _, parsed, errors, _ = merge_csv_files([("m.csv", "periode,chrono,equipe,joueur,type,issue,situation\n"
+                                             "9,,A,5,tir,but,tirs_au_but\n1,5:00,B,3,tir,but,\n")])
+    assert not errors, errors
+    assert sorted((e['periode'], e['situation']) for e in parsed) == [(1, 'jeu_place'), (9, 'tirs_au_but')]

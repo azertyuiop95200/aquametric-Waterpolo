@@ -221,6 +221,12 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
                 e['passeuse_identique'], e['joueur2'] = e['joueur2'], ''
             if e['situation'] == SHOOTOUT and e['type'] != 'tir':
                 raise ValueError('situation tirs_au_but réservée aux tirs')
+            if e['periode'] == int(SHOOTOUT_PERIOD_NUMBER) and e['situation'] != SHOOTOUT:
+                # P1-264 : 9 = numéro interne de la séance de tirs au but. « 9,0:00,A,5,tir,but » sans la situation
+                # tirs_au_but devenait un but de « Prol. 5 » AJOUTÉ au score du match (alors qu'une séance n'y compte
+                # jamais). Jamais deviné : la ligne est rejetée avec la marche à suivre.
+                raise ValueError("periode 9 réservée à la séance de tirs au but : écrire TAB en période "
+                                 "(ou la situation tirs_au_but) ; prolongations = 5 à 8")
             length = period_length(e['periode'], period_s, overtime_s)
             if e['chrono'] is None or not 0 <= e['chrono'] <= length:
                 raise ValueError('chrono invalide' if e['chrono'] is None or e['chrono'] < 0

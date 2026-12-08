@@ -189,6 +189,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-264** (passage 122) Période 9 = numéro interne de la séance de tirs au but : « 9,0:00,A,5,tir,but » sans la
+  situation tirs_au_but devenait un but de « Prol. 5 » AJOUTÉ au score du match. `events.py` : ligne de période 9 hors
+  séance rejetée (« periode 9 réservée à la séance de tirs au but : écrire TAB… ») ; `app_bridge._file_rows` : « 9 » +
+  situation tirs_au_but sans chrono acceptée (chrono 0:00, comme « TAB »), au lieu de « chrono invalide ». Le codage web
+  associe déjà toujours 9 à tirs_au_but. 2 tests ajoutés à `tests/test_analytics_period_upper_bound_p1_263.py`.
 - [x] **P1-263** (passage 122) Import / codage : une période hors limites (« 99 », « 10 » : faute de frappe, colonne mal
   reconnue) était acceptée ; le rapport créait alors les prolongations 1 à 95 (94 colonnes « non codée », frise, « meilleure
   période : Prol. 95 »). `analytics/events.py` : `MAX_PERIOD = 9` (4 périodes, prolongations 5–8, 9 = tirs au but), ligne
