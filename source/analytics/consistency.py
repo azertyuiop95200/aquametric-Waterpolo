@@ -4,7 +4,7 @@ Chaque contrôle renvoie un message « à vérifier » ; aucune ligne n'est modi
 """
 from collections import Counter, defaultdict
 
-from analytics.events import lineup_order, period_label
+from analytics.events import DEFINITIVE_EXCLUSION_NOTES, lineup_order, period_label
 
 PERSONAL_FOUL_TYPES = ('exclusion', 'penalty_concede')  # fautes personnelles (3 = exclusion définitive)
 MAX_PERSONAL_FOULS = 3
@@ -187,6 +187,23 @@ def checks(events, pool=None, names=None, shootout=None):
         if later:
             issues.append(f"{names[team]} #{player} : {len(later)} {_pl(len(later), 'action codée', 'actions codées')} après sa 3e faute personnelle "
                           f"({_clock(third)}) alors qu'elle est exclue pour le reste du match — numéro ou équipe à vérifier.")
+    # 1a (P1-240). Actions après une exclusion pour le reste du match codée comme telle (brutalité, exclusion avec
+    #     remplacement : notes posées par app_bridge), avant toute 3e faute personnelle (déjà signalée ci-dessus).
+    thirds = {k: rec['definitive'] for k, rec in personal_fouls(events).items() if rec['definitive']}
+    flagged = set()
+    for x in events:
+        k = (x['equipe'], x['joueur'])
+        note = (x.get('note') or '').strip().lower()
+        if x['type'] != 'exclusion' or not x['joueur'] or k in flagged or not note.startswith(DEFINITIVE_EXCLUSION_NOTES):
+            continue
+        if k in thirds and thirds[k]['t'] <= x['t']:
+            continue
+        flagged.add(k)
+        later = [e for e in events if (e['equipe'], e['joueur']) == k and e['t'] > x['t'] and e['type'] != 'sortie']
+        if later:
+            why = 'brutalité' if note.startswith('brutalité') else 'exclusion avec remplacement'
+            issues.append(f"{names[x['equipe']]} #{x['joueur']} : {len(later)} {_pl(len(later), 'action codée', 'actions codées')} après son "
+                          f"exclusion pour le reste du match ({why}, {_clock(x)}) — numéro ou équipe à vérifier.")
     # 1b (P1-56). Action d'une joueuse exclue pendant ses 20 s d'exclusion (même période), sans but ni changement de
     #     possession codé entre les deux (tir adverse, perte adverse, possession / interception / relance de son
     #     équipe) : elle est dans la zone de réentrée et ne peut pas jouer -> numéro, équipe ou instant à vérifier.

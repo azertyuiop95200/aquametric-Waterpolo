@@ -189,6 +189,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-240** (passage 114) Cohérence (`consistency.checks`) : des actions codées après une exclusion pour le reste
+  du match notée « brutalité » ou « exclusion avec remplacement » (types importés P2-92 / P2-131) n'étaient signalées
+  que si la joueuse atteignait 3 fautes personnelles. Signalées maintenant (« … après son exclusion pour le reste du
+  match (brutalité, P1 06:00) — numéro ou équipe à vérifier »), sans doublon avec le signalement de 3e faute.
+  Test : `test_analytics_definitive_exclusion_time_p1_239.py::test_actions_after_brutality_are_flagged_p1_240`.
 - [x] **P1-239** (passage 114) Temps de jeu / +/- (`events.playing_time`) : une joueuse exclue pour le reste du match
   (3e faute personnelle — exclusion ou penalty concédé —, brutalité P2-92, exclusion avec remplacement P2-131) sans
   « sortie » codée gardait un temps de jeu courant jusqu'à la fin du match et un +/- comptant les buts suivants. Elle

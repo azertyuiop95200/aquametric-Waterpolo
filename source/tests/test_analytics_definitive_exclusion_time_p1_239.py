@@ -42,3 +42,15 @@ def test_brutality_alone_is_a_definitive_exclusion():
     P = compute(events)['joueuses']
     assert P[('A', '5')]['minutes'] == pytest.approx(6.0)
     assert P[('A', '5')]['plus_moins'] == 0
+
+
+def test_actions_after_brutality_are_flagged_p1_240():
+    from analytics.consistency import checks
+    _, rows, errors, _ = merge_csv_files([("m.csv", (
+        "periode,chrono,equipe,joueur,type,issue\n1,6:00,A,5,brutality,\n2,5:00,A,5,tir,but\n"
+        "1,5:00,B,7,exclusion_with_substitution,\n1,4:00,B,7,sortie,\n").encode())])
+    assert not errors
+    events, errors = load_events(rows_to_csv(rows))
+    msgs = checks(events, names={'A': 'Nice', 'B': 'Lille'})
+    flagged = [m for m in msgs if 'reste du match' in m]
+    assert len(flagged) == 1 and 'Nice #5' in flagged[0] and 'brutalité' in flagged[0] and 'P1 06:00' in flagged[0]
