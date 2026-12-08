@@ -336,8 +336,11 @@ def _align_keys(flat, names):
                 line[target] = line.pop(key)
 
 
-def json_to_csv(raw, rejects=None) -> str:
-    """Export JSON -> texte CSV (une ligne par objet, dans l'ordre du fichier). ValueError si illisible ou vide."""
+def json_to_csv(raw, rejects=None, refs=None) -> str:
+    """Export JSON -> texte CSV (une ligne par objet, dans l'ordre du fichier). ValueError si illisible ou vide.
+
+    ``refs`` (liste) reçoit, pour chaque ligne CSV écrite, la référence de l'objet dans le fichier (« action n° 3 ») :
+    P1-279, les rejets de l'import la citent au lieu d'un numéro de ligne interne."""
     text = raw.decode('utf-8-sig', 'replace') if isinstance(raw, (bytes, bytearray)) else str(raw).lstrip('﻿')
     try:
         doc = json.loads(text)
@@ -385,6 +388,8 @@ def json_to_csv(raw, rejects=None) -> str:
             if key not in header:
                 header.append(key)
         rows.append(line)
+        if refs is not None:
+            refs.append(f'action n° {number}')
     if not rows:
         raise ValueError("aucune action lisible dans ce fichier JSON")
     out = io.StringIO()

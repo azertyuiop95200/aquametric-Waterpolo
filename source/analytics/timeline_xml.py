@@ -77,12 +77,14 @@ def _split_team_button(code, aliases):
 _CAP_BUTTON = re.compile(r'^\s*(?:#|n°|nº|no\.?)?\s*\d{1,2}\b|\(\s*#?\s*\d{1,2}\s*\)\s*$|#\s*\d{1,2}\s*$', re.I)
 
 
-def timeline_to_csv(raw, rejects=None, aliases=None, notices=None) -> str:
+def timeline_to_csv(raw, rejects=None, aliases=None, notices=None, refs=None) -> str:
     """Export XML -> texte CSV (une ligne par instance, triées par début). ValueError si illisible ou vide.
 
     ``rejects`` (liste) reçoit un message par action écartée pour valeurs contradictoires.
     ``aliases`` (``app_bridge.team_aliases``) : noms d'équipe du match, pour lire un bouton « <équipe> <action> ».
-    ``notices`` (liste) reçoit l'avertissement P1-184 quand les actions sont des clips (début = avant l'action)."""
+    ``notices`` (liste) reçoit l'avertissement P1-184 quand les actions sont des clips (début = avant l'action).
+    ``refs`` (liste) reçoit, pour chaque ligne CSV écrite (dans l'ordre), la référence de l'action dans la timeline
+    (« action n° 5, début 12.4 s ») : P1-279, les rejets de l'import la citent au lieu d'un numéro de ligne interne."""
     data = raw if isinstance(raw, (bytes, bytearray)) else str(raw).encode('utf-8')
     if _FORBIDDEN.search(data):
         # DTD / entités : jamais résolues (fichier fabriqué pour saturer le serveur ou lire des fichiers locaux).
@@ -227,4 +229,6 @@ def timeline_to_csv(raw, rejects=None, aliases=None, notices=None) -> str:
             # Un groupe « Note » existe déjà : le bouton et les libellés sans groupe y sont ajoutés, pas perdus.
             line[note_group] = ' ; '.join(p for p in note_parts + [line.get(note_group, '')] if p)[:200]
         writer.writerow([line.get(c, '') for c in header])
+        if refs is not None:
+            refs.append(f'action n° {number}' + ('' if start is None else f', début {start:g} s'))
     return out.getvalue()

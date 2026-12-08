@@ -189,6 +189,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-279** (passage 132) Import d'exports XML (Sportscode, Nacsport) et JSON : une ligne rejetée à la validation était citée « Q1.xml, ligne 2 : chrono invalide », numéro de ligne du CSV INTERMÉDIAIRE (actions XML triées par début vidéo, en-tête compté) — introuvable dans la timeline ou le fichier JSON. Le rejet cite maintenant aussi l'action d'origine : « ligne 2 (action n° 5, début 0 s) » / « ligne 3 (action n° 2) », même numérotation que les rejets des convertisseurs (« action n° N »). `timeline_to_csv` / `json_to_csv` (param. `refs`), `app_bridge._file_rows` (param. `refs`, seulement sans préambule), regroupement `group_rejections` compatible. CSV inchangé. Trouvé par essai exploratoire. `tests/test_analytics_import_action_refs_p1_279.py` (3 tests, échouent sans le correctif).
 - [x] **P1-278** (passage 131) Contrôle de cohérence 4j-bis (`consistency.checks`) : un temps mort demandé par l'équipe qui vient de récupérer le ballon (tir adverse arrêté / hors cadre, perte adverse, interception ou relance de l'équipe du temps mort depuis la dernière possession adverse, ou possession adverse « perte / tir_rate / fin_30s » commencée ≥ 30 s de chrono avant) était signalé « équipe qui n'a pas le ballon » alors que sa possession n'était simplement pas encore codée. Temps mort pendant la possession adverse (avant le tir), possession sans issue ou « exclusion_obtenue » : toujours signalé. Trouvé par essai exploratoire. `tests/test_analytics_timeout_after_turnover_p1_278.py` (4 tests, 3 échouent sans le correctif).
 - [x] **P1-277** (passage 130) Contrôle de cohérence 3 (`consistency.checks`) : un penalty converti après une possession terminée par « penalty_obtenu » (issue documentée) déclenchait « 2 tirs « but » mais 1 possession terminée par un but — une ligne manque d'un côté » à tort (le but du penalty n'a pas à clore une possession « but »). Désormais jusqu'à min(penalties convertis, possessions « penalty_obtenu ») buts de tir sans possession « but » sont cohérents ; un but de jeu sans possession, ou un penalty sans possession « penalty_obtenu », reste signalé. Trouvé par essai exploratoire. `tests/test_analytics_penalty_possession_goals_p1_277.py` (4 tests, 1 échoue sans le correctif).
 - [x] **P1-276** (passage 129) Feuille de buteuses d'une équipe : 2 buts seuls (aucun tir manqué) face à un codage adverse avec ≥ 3 tirs manqués par but (ex. 8) = buts seuls codés (`events._goals_only_team`, `GOALS_ONLY_OPP_MISSES_PER_GOAL`) — avant, « 2/2 (100 %) » et « 0 % d'arrêts » de la gardienne adverse affirmés ; seuil ≥ 3 buts inchangé, extrait de 1–2 buts sans codage adverse dense lu tel quel. Points clés (unité de zone) et comparaison aux feuilles de totaux (`box_score`) alignés. `tests/test_analytics_goals_only_two_goals_p1_276.py` (2 tests, 1 échoue sans le correctif).
@@ -4640,6 +4641,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Fait : P1-278 (temps mort de l'équipe qui vient de récupérer le ballon plus signalé « n'a pas le ballon »).
 - Tests : 1 nouveau fichier (4 tests, 3 échouent sans le correctif) ; 823 tests purs analytics + match_report +
   tracking_setup OK localement ; CI v12-ci verte sur `agent/p1-278` avant l'avance rapide de main.
+- Lacunes : aucune nouvelle P0.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
+  humaines (`after_timeouts`, format de séance de tirs au but), P3-1.
+
+### 2026-12-08 ~23:40–00:20 UTC (passage 132)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décisions `after_timeouts` (P1-90) et format de séance de tirs au but en attente). Aucun
+  commit externe depuis le passage 131. Essais exploratoires recalculés à la main : match 2 périodes avec exclusions,
+  supériorités, penalty, contre, temps mort (cartes, % arrêts, durées de possession, après exclusion / temps mort) ;
+  import CSV anglais « ; » (Period/Clock/Cap/Action/Outcome, « Save » de gardienne, « 6v5 ») avec rapport complet
+  (temps en tête, séries, plus longue période sans marquer) ; chronos « 45 » / « 0:05.3 » ; export Sportscode XML — tous
+  justes ; un message d'import trompeur trouvé.
+- Fait : P1-279 (rejets XML / JSON citent l'action d'origine).
+- Tests : 1 nouveau fichier (3 tests, échouent sans le correctif) ; 829 tests purs analytics + match_report +
+  tracking_setup OK localement ; CI v12-ci sur `agent/p1-279` avant l'avance rapide de main.
 - Lacunes : aucune nouvelle P0.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions

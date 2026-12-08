@@ -935,10 +935,12 @@ def team_from_name(label, aliases=None):
 IGNORED_PREFIX = 'colonnes non lues'
 
 
-def _file_rows(text, aliases=None, default_period=None, default_team=None, scoreboard=False, ignored=None):
+def _file_rows(text, aliases=None, default_period=None, default_team=None, scoreboard=False, ignored=None, refs=None):
     """Lignes brutes d'un CSV d'événements (séparateur ',' ou ';'), clés normalisées sur COLS.
 
     ``aliases`` (voir ``team_aliases``) traduit une colonne equipe contenant le nom exact d'une équipe.
+    ``refs`` : références des actions d'un export XML / JSON converti (une par ligne de données) ; P1-279, le numéro de
+    ligne renvoyé devient « 3 (action n° 5, début 12.4 s) » pour que le rejet désigne l'action du fichier d'origine.
     """
     text = text.lstrip('﻿')
     skip = _header_line(text)
@@ -1008,7 +1010,10 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     read_cols = (set(COLS) - {'note'}) | {'_ecoule', 'goalkeeper', 'gardien'} | set(PART_COLUMNS) | set(SCORE_COLUMNS)
     free_last = bool(fieldnames) and header.get(fieldnames[-1], fieldnames[-1]) not in read_cols
     out = []
-    for n, r in enumerate(records, start=skip + 2):
+    for i, r in enumerate(records):
+        n = i + skip + 2
+        if refs and not skip and i < len(refs):
+            n = f'{n} ({refs[i]})'
         row, doubled = {}, None
         for k, v in r.items():
             if not k:
@@ -1368,16 +1373,17 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
         if raw is None or len(raw) > MAX_IMPORT_BYTES:
             errors.append(f'{label} : fichier vide ou trop volumineux (max {MAX_IMPORT_BYTES // 1_000_000} Mo).')
             continue
-        rejects = []
+        rejects, refs = [], None
         try:
             if is_timeline_xml(raw):  # export XML d'un outil de découpage vidéo (Sportscode, Nacsport…)
-                notices = []
-                parts = [(label, timeline_to_csv(raw, rejects, aliases, notices))]
+                notices, refs = [], []
+                parts = [(label, timeline_to_csv(raw, rejects, aliases, notices, refs=refs))]
                 errors.extend(f'{label}, {r}' for r in rejects)
                 if conflicts is not None:
                     conflicts.extend(f'{label} : {n}' for n in notices)
             elif is_json_events(raw):  # export JSON d'un outil de codage (liste d'objets) — P2-140
-                parts = [(label, json_to_csv(raw, rejects))]
+                refs = []
+                parts = [(label, json_to_csv(raw, rejects, refs=refs))]
                 errors.extend(f'{label}, {r}' for r in rejects)
             else:
                 parts = workbook_parts(label, raw)
@@ -1392,7 +1398,8 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
             try:
                 ignored = []
                 rows = _file_rows(text, aliases, default_period=period_from_name(label),
-                                  default_team=team_from_name(label, aliases), scoreboard=bool(readings), ignored=ignored)
+                                  default_team=team_from_name(label, aliases), scoreboard=bool(readings), ignored=ignored,
+                                  refs=refs)
                 if ignored and conflicts is not None:
                     conflicts.append(f"{IGNORED_PREFIX} — {label} : " + ', '.join(f'« {c[:40]} »' for c in ignored[:12])
                                      + (f' (+{len(ignored) - 12})' if len(ignored) > 12 else ''))
@@ -1682,7 +1689,7 @@ def group_rejections(errors, min_group=3, shown=4):
     ``len(errors)``) : « m.csv, 12 lignes (2, 3, 4, 5…) : motif » au lieu de 12 fois le même motif (ex. Home/Away sans
     « Notre équipe »). Ordre de première apparition conservé ; moins de ``min_group`` occurrences = inchangé."""
     import re
-    pat = re.compile(r'^(.*), ligne (\d+) : (.*)$', re.S)
+    pat = re.compile(r'^(.*), ligne (\d+)(?: \([^)]*\))? : (.*)$', re.S)
     groups, order = {}, []
     for e in errors:
         m = pat.match(e)
