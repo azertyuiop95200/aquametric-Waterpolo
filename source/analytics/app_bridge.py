@@ -564,6 +564,9 @@ SITUATION_SYNONYMS.update({
     for a in (4, 5, 6) for b in (4, 5, 6)
     for sep in ('_on_', 'on', '_vs_', 'vs', '_vs._', '_versus_', '_contre_', '_against_', '_v_', '_c_', '_x_')
 })
+# P2-193 : « poteau rentrant » / « post and in » : le ballon touche le poteau ET entre = but (avant : issue inconnue).
+ISSUE_SYNONYMS.update({k: 'but' for k in ('poteau_rentrant', 'barre_rentrante', 'poteau_et_but', 'post_in', 'post_and_in',
+                                          'off_the_post_in', 'bar_and_in', 'crossbar_and_in')})
 # P1-236 : écritures sans ambiguïté encore rejetées (« situation inconnue ») alors que les mêmes mots sont lus comme
 # drapeaux JSON (FLAG_SITUATIONS) : « Extra man », « Man advantage », « Short handed », « Penalty kill », « Fast break »,
 # « Penalty shot », « 6-5 » / « 6:5 ». Abréviations « PP » / « EV » / « MD » volontairement non lues (non standard).
