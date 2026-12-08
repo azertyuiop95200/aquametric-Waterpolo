@@ -189,6 +189,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-237** (passage 113) Statistiques individuelles : la colonne « Excl. prov. » (et `exclusions_provoquees` de
+  l'export CSV joueuses) additionnait exclusions ET penalties provoqués → la somme des joueuses dépassait le total
+  d'équipe « Exclusions obtenues » (incohérence visible dans le même rapport ; la comparaison feuille officielle /
+  codage les séparait déjà, P1-78). Penalties obtenus comptés à part (`penalties_obtenus` par joueuse, colonne
+  « Pen. obt. » du tableau, colonne CSV `penalties_obtenus`) ; « non mesuré » calculé par sorte de faute
+  (`provocations_sans_joueuse_type`, ancien instantané : règle réunie d'avant). Fichiers : `analytics/events.py`,
+  `analytics/report.py`, `analytics/stats_export.py`. Tests : `test_analytics_penalty_drawn_player_p1_237.py`
+  (3, échouent sans le correctif). Trouvé en vérifiant à la main chaque chiffre d'un rapport de match fictif 8–6.
 - [x] **P1-236** (passage 112) Situations écrites sans ambiguïté mais rejetées « situation inconnue » (alors que les
   mêmes mots sont lus comme drapeaux JSON) : « Extra man », « Man advantage », « Short-handed », « Penalty kill »,
   « Fast break », « Penalty shot », « 6-5 » / « 6:5 » (4–6 joueurs). Aussi lus en étiquettes JSON (« tags: [Penalty

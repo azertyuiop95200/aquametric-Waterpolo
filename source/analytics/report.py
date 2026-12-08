@@ -893,11 +893,12 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + cell(c.get('minutes'), dec) + cell(c.get('buts', 0) if shots_ok else None)
                 + cell(c.get('tirs', 0) if shots_ok else None)
                 + cell(100 * c['buts'] / c['tirs'] if c.get('tirs') else None, p0) + cell(c.get('passes_dec', 0) if player_stat_measured(S, t, (), assist=True) else None)
-                + cell(pv(c.get('excl_provoquees', 0), t, 'exclusion', 'penalty_concede', provoked=True)) + cell(pv(c.get('exclusion', 0), t, 'exclusion'))
+                + cell(pv(c.get('excl_provoquees', 0), t, 'exclusion', provoked=True)) + cell(pv(c.get('exclusion', 0), t, 'exclusion'))
                 + (f'<td>{c.get("fautes_perso", 0)}{" ⛔" if c.get("fautes_perso", 0) >= 3 else ""}</td>' if fouls_ok else cell(None))
                 + cell(pv(c.get('interception', 0), t, 'interception')) + cell(pv(c.get('perte', 0), t, 'perte'))
                 + cell(pv(c.get('contre', 0), t, 'contre')) + cell(100 * c['passes_ok'] / c['passes'] if c.get('passes') else None, p0)
                 + cell(pv(c.get('passes', 0), t, 'passe')) + cell(pv(c.get('passes_recues', 0), t, 'passe', received=True)) + cell(pv(c.get('duels_gagnes', 0), t, 'duel')) + cell(pv(c.get('faute', 0), t, 'faute'))
+                + cell(pv(c.get('penalties_obtenus', 0), t, 'penalty_concede', provoked=True))
                 + cell(c.get('plus_moins'), lambda v: f'{v:+d}') + '</tr>')
     body = ''.join(row(t, j, c) for (t, j), c in pl)
     note = '' if S.get('temps_de_jeu_disponible') else '<p class="warn">Temps de jeu et +/- indisponibles : coder les lignes « entree » / « sortie » (titulaires = entree au début de P1).</p>'
@@ -914,8 +915,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + ' (entrées, sorties et buts inconnus pendant ce temps).</p>')
     secs.append('<section id="joueuses"><h2>Statistiques individuelles</h2><p class="sub">Cliquer sur un en-tête pour trier. Le tableau défile horizontalement sur mobile. « – » : action non codée dans ce match (non mesuré, pas zéro).</p>' + note + blk_note
                 + '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th><th>Min</th><th>Buts</th><th>Tirs</th><th>%</th><th>Passes déc.</th>'
-                  '<th title="Exclusions et penalties provoqués (joueuse codée en joueur2 de la faute adverse)">Excl. prov.</th><th>Excl. com.</th><th title="Exclusions + penalties concédés ; 3 = exclue pour le reste du match">F. perso</th><th>Interc.</th><th>Pertes</th><th>Contres</th><th>Passes %</th><th>Passes</th>'
-                  '<th>Reçues</th><th>Duels +</th><th>Fautes</th><th>+/-</th></tr></thead><tbody>'
+                  '<th title="Exclusions provoquées (joueuse codée en joueur2 de l’exclusion adverse) ; penalties : colonne « Pen. obt. »">Excl. prov.</th><th>Excl. com.</th><th title="Exclusions + penalties concédés ; 3 = exclue pour le reste du match">F. perso</th><th>Interc.</th><th>Pertes</th><th>Contres</th><th>Passes %</th><th>Passes</th>'
+                  '<th>Reçues</th><th>Duels +</th><th>Fautes</th><th title="Penalties obtenus (joueuse codée en joueur2 du penalty concédé par l’adversaire)">Pen. obt.</th><th>+/-</th></tr></thead><tbody>'
                 + body + '</tbody></table></div>' + player_situations_table(S) + player_zones_table(S) + '</section>')
 
     if spatial:

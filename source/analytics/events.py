@@ -558,8 +558,12 @@ def compute(events, pool=None, team_names=None):
             if e['type'] == 'tir' and e['issue'] == 'but':
                 if e['situation'] != 'penalty':
                     P[k2]['passes_dec'] += 1
-            elif e['type'] in ('exclusion', 'penalty_concede'):
+            elif e['type'] == 'exclusion':
                 P[k2]['excl_provoquees'] += 1
+            elif e['type'] == 'penalty_concede':
+                # P1-237 : penalty provoqué compté à part (comme les feuilles officielles et le total d'équipe
+                # « penalties obtenus ») ; avant, il gonflait les « exclusions provoquées » de la joueuse.
+                P[k2]['penalties_obtenus'] += 1
             elif e['type'] == 'passe' and e['issue'] == 'reussie':
                 P[(e['equipe'], e['joueur2'])]['passes_recues'] += 1
     # Gardiennes : tirs cadrés subis quand la gardienne adverse est codée sur le tir.
@@ -653,6 +657,11 @@ def compute(events, pool=None, team_names=None):
     fouls = [e for e in events if e['type'] in ('exclusion', 'penalty_concede') and e['equipe'] in ('A', 'B')]
     S['provocations_sans_joueuse'] = [T for T in ('A', 'B') if any(other(e['equipe']) == T for e in fouls)
                                       and not any(other(e['equipe']) == T and e['joueur2'] for e in fouls)]
+    # P1-237 : même règle par type de faute (exclusions provoquées et penalties obtenus sont deux colonnes).
+    S['provocations_sans_joueuse_type'] = {
+        ft: [T for T in ('A', 'B') if any(other(e['equipe']) == T and e['type'] == ft for e in fouls)
+             and not any(other(e['equipe']) == T and e['type'] == ft and e['joueur2'] for e in fouls)]
+        for ft in ('exclusion', 'penalty_concede')}
     # P1-104 : passes codées pour une équipe sans jamais la receveuse (joueur2) = passes reçues inconnues, pas 0.
     passes = [e for e in events if e['type'] == 'passe']
     S['receptions_sans_receveuse'] = [T for T in ('A', 'B') if any(e['equipe'] == T for e in passes)
@@ -718,6 +727,9 @@ def player_stat_measured(S, team, types, provoked=False, received=False, assist=
     if coded is not None and not set(types) & set(coded):
         return False
     if provoked:
+        by_type = S.get('provocations_sans_joueuse_type')
+        if by_type is not None and len(types) == 1 and types[0] in by_type:
+            return team not in (by_type[types[0]] or [])  # P1-237 : une seule sorte de faute provoquée
         return team not in (S.get('provocations_sans_joueuse') or [])
     if received:
         return team not in (S.get('receptions_sans_receveuse') or [])

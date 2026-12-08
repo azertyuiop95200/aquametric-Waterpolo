@@ -12,7 +12,8 @@ from analytics.events import SITUATIONS, player_stat_measured
 # (colonne, clé dans S['joueuses'][k], types d'événements nécessaires ; None = toujours mesuré si la joueuse apparaît)
 PLAYER_COLUMNS = [
     ('buts', 'buts', {'tir'}), ('tirs', 'tirs', {'tir'}), ('tirs_cadres', 'cadres', {'tir'}),
-    ('passes_decisives', 'passes_dec', {'passe_dec'}), ('exclusions_provoquees', 'excl_provoquees', {'exclusion', 'penalty_concede'}),
+    ('passes_decisives', 'passes_dec', {'passe_dec'}), ('exclusions_provoquees', 'excl_provoquees', {'exclusion'}),
+    ('penalties_obtenus', 'penalties_obtenus', {'penalty_concede'}),
     ('exclusions_commises', 'exclusion', {'exclusion'}), ('penalties_concedes', 'penalty_concede', {'penalty_concede'}),
     ('fautes_personnelles', 'fautes_perso', {'exclusion', 'penalty_concede'}),
     ('interceptions', 'interception', {'interception'}), ('pertes', 'perte', {'perte'}), ('contres', 'contre', {'contre'}),
@@ -84,7 +85,7 @@ def _player_measured(S, team, key, types):
     """P1-103 : colonne individuelle vide quand ces actions de l'équipe sont toutes codées sans joueuse."""
     if key == 'passes_dec':
         return player_stat_measured(S, team, (), assist=True)  # P1-83 global + P1-105 par équipe
-    return player_stat_measured(S, team, tuple(types), provoked=key == 'excl_provoquees',
+    return player_stat_measured(S, team, tuple(types), provoked=key in ('excl_provoquees', 'penalties_obtenus'),
                                 received=key == 'passes_recues')  # receveuse = joueur2 de la passe (P1-104)
 
 
