@@ -205,20 +205,66 @@ def _flag_key(name, penalty=False):
     return compact[2:] if compact.startswith('is') and compact[2:] in known else None
 
 
-def _bool_items(item):
+def _bool_items(item, boolish=None):
     """(colonne aplatie, nom affiché, valeur) des booléens de l'objet, y compris un niveau imbriqué (P2-146 :
     « context: {powerPlay: true} » -> colonne « context powerPlay », drapeau « powerPlay »)."""
+    def flag(column, value):
+        # Un vrai booléen JSON, ou 1 / « true »… seulement si TOUTE la colonne du fichier est faite de telles valeurs
+        # (``boolish``) : « counter: 1, 2, 3 » (numéro d'action) n'est jamais lu comme « contre-attaque ».
+        if isinstance(value, bool):
+            return value
+        return _as_bool(value) if boolish is not None and column in boolish else None
+
     out = []
     for key, value in item.items():
         key = str(key).strip()
-        if isinstance(value, bool):
-            out.append((key, key, value))
+        if flag(key, value) is not None:
+            out.append((key, key, flag(key, value)))
         elif isinstance(value, dict):
             named = next((k for k in value if str(k).strip().lower() in _NAME_KEYS), None)
             for k, v in value.items():
-                if isinstance(v, bool) and k != named:
-                    out.append((f'{key} {k}'.strip(), str(k).strip(), v))
+                column = f'{key} {k}'.strip()
+                if flag(column, v) is not None and k != named:
+                    out.append((column, str(k).strip(), flag(column, v)))
     return out
+
+
+def _boolish_columns(items):
+    """Colonnes (aplaties) dont toutes les valeurs non vides du fichier sont des drapeaux 1 / 0, « true » / « false »…"""
+    seen, bad = set(), set()
+    for item in items:
+        pairs = []
+        for key, value in item.items():
+            key = str(key).strip()
+            if isinstance(value, dict):
+                pairs += [(f'{key} {k}'.strip(), v) for k, v in value.items()]
+            else:
+                pairs.append((key, value))
+        for column, value in pairs:
+            if value is None or value == '' or isinstance(value, bool):
+                continue
+            (seen if _as_bool(value) is not None else bad).add(column)
+    return seen - bad
+
+
+_TRUE = ('true', 'yes', 'oui', 'vrai', 'si', 'sí', 'y', 'o')
+_FALSE = ('false', 'no', 'non', 'faux', 'n')
+
+
+def _as_bool(value):
+    """P1-234 : drapeau écrit 1 / 0 ou « true » / « yes » / « oui » (exports qui n'ont pas de booléens JSON) : avant,
+    « powerPlay: 1 » était listé non lu et le but compté en jeu placé. True / False, ou None si ce n'est pas un drapeau."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)) and value in (0, 1):
+        return bool(value)
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in _TRUE or text == '1':
+            return True
+        if text in _FALSE or text == '0':
+            return False
+    return None
 
 
 def _is_shot(line):
@@ -241,11 +287,11 @@ def _situation_value(value):
     return SITUATION_SYNONYMS.get(key, key)
 
 
-def _apply_flags(item, line, sit_col):
+def _apply_flags(item, line, sit_col, boolish=None):
     """Drapeaux booléens de l'objet -> situation ; renvoie un motif de rejet ou None. Les drapeaux lus sont retirés."""
     flags = {}
     shot = _is_shot(line)
-    for column, key, value in _bool_items(item):
+    for column, key, value in _bool_items(item, boolish):
         flag = _flag_key(key, penalty=shot)
         if flag:
             line.pop(column, None)
@@ -315,7 +361,8 @@ def json_to_csv(raw, rejects=None) -> str:
     names = list(dict.fromkeys(k for _, _, (line, _) in flat for k in line if not isinstance(k, tuple)))
     _align_keys(flat, names)
     names = list(dict.fromkeys(k for _, _, (line, _) in flat for k in line if not isinstance(k, tuple)))
-    flag_cols = {col for _, item, _ in flat for col, k, _v in _bool_items(item) if _flag_key(k, penalty=True)}
+    boolish = _boolish_columns([item for _, item, _ in flat])
+    flag_cols = {col for _, item, _ in flat for col, k, _v in _bool_items(item, boolish) if _flag_key(k, penalty=True)}
     has_flags = bool(flag_cols)
     sit_cols = _situation_columns([k for k in names if k not in flag_cols]) if has_flags else []
     sit_col = sit_cols[0] if sit_cols else 'situation'
@@ -327,7 +374,7 @@ def json_to_csv(raw, rejects=None) -> str:
                 rejects.append(f"action n° {number} : plusieurs valeurs pour « {clash[0]} » "
                                f"({', '.join(clash[1])[:60]}){why} — à corriger dans l'export")
             continue
-        problem = _apply_flags(item, line, sit_col) if has_flags else None
+        problem = _apply_flags(item, line, sit_col, boolish) if has_flags else None
         if problem:
             if rejects is not None:
                 rejects.append(f"action n° {number} : {problem} — à corriger dans l'export")

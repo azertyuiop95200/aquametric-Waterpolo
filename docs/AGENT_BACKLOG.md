@@ -189,6 +189,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-234** (passage 112) Import JSON : drapeau de situation écrit 1 / 0 ou « true » / « yes » / « oui » (exports
+  sans booléens JSON) : avant, listé non lu et le but de supériorité compté en JEU PLACÉ (stat fausse). Lu comme un
+  booléen (mêmes refus en cas de contradiction) seulement si toute la colonne du fichier est faite de telles valeurs
+  (« counter: 0, 1, 2 » n'est jamais une contre-attaque). Fichier : `analytics/json_events.py` (`_as_bool`,
+  `_boolish_columns`). Tests : `test_analytics_json_flag_values_p1_234.py` (8, 7 échouent sans le correctif).
+  Lacune notée : même problème en CSV (colonne « PowerPlay » 1/0 listée non lue, buts en jeu placé) → P1-235.
 - [x] **P1-233** (passage 112) Import JSON : une liste de plusieurs valeurs dans une colonne SANS usage statistique
   (« location: [3, 4] », format courant des coordonnées) faisait rejeter l'action entière — un fichier dont chaque
   action porte une coordonnée était refusé en bloc. Valeurs jointes (« 3 | 4 », comme les timelines XML), colonne listée
