@@ -199,7 +199,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   les indicateurs dépendant de l'adversaire (exclusions obtenues, supériorité, infériorité, arrêts, buts encaissés)
   « – » ; points clés de surnombre / bilan des exclusions et `#apresExclusion` retirés ; exports équipes / périodes vides
   (`stats_export.OPPONENT_DEPENDENT`). Test `tests/test_analytics_one_team_coded_p1_245.py` (3 tests, échouent sans le
-  correctif). Lacune : les cartes / tableaux de tirs de l'équipe non codée restent affichés vides (sans « non codé »).
+  correctif). Complément (même passage) : cartes de tirs et tableau par situation de l'équipe non codée remplacés par
+  « Aucune action codée (non mesuré) » ; titre de la carte de tirs sans f-string imbriquée à guillemets identiques
+  (syntaxe Python ≥ 3.12 seulement, introduite par P1-243).
 - [x] **P1-244** (passage 116) Feuille de fautes importée seule (exclusions / penalties / temps morts, aucun tir codé) :
   le rapport affichait le score « 0 – 0 », « Buts 0 », « supériorité 0/3 · 0 % », « Buts encaissés en infériorité 0 »,
   « Exclusions adverses suivies d'un but : 0/3 » et la suite des temps morts « suivi d'un tir : 0 ». Maintenant (aucun
@@ -4209,3 +4211,27 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
   sur `after_timeouts`, P3-1.
+
+### 2026-12-08 ~07:40–08:20 UTC (passage 116)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décision `after_timeouts` en attente). Aucun commit externe depuis le passage 115. Angle
+  nouveau : fichiers de stats PARTIELS réalistes importés seuls (feuille de buteuses, feuille de fautes, possessions
+  seules, codage d'une seule équipe, exclusions sans colonne situation) et chiffres affirmés sans données ; performance
+  vérifiée (3 000 actions : fusion 0,2 s, rapport 0,3 s).
+- Faits : P1-242 (buts en supériorité inconnus quand la situation des tirs n'est jamais codée et qu'un but suit une
+  exclusion adverse), P1-243 (feuille de buteuses : tirs / réussite / arrêts non mesurés), P1-244 (feuille de fautes
+  seule : score et buts non mesurés), P1-245 (codage d'une seule équipe : score « n – ? » et indicateurs dépendant de
+  l'adversaire non mesurés).
+- Tests : 4 nouveaux fichiers (13 tests, tous échouent sans leur correctif) ; 729 tests purs analytics + match_report +
+  tracking_setup OK localement ; CI v12-ci verte sur `agent/p1-242`, `agent/p1-243`, `agent/p1-244`, `agent/p1-245`.
+  Écart de méthode : P1-243 a atteint main en même temps que P1-242 (commit fait sur la branche `agent/p1-242`) avant la
+  fin de sa propre CI ; sa CI (même commit) s'est ensuite terminée en succès.
+- Lacunes : possessions seules (aucun tir) : buts de supériorité / contre-attaque lus sur les possessions toujours
+  plafonnés à 0 par P1-154 (décision P1-183 testée : `test_capped_situation_goals_from_possessions_are_explained_p1_183`)
+  alors que le score est désormais « – – – » — à revoir seulement si un humain valide de lever le plafond sans tir codé.
+  P1-243 au niveau match seulement (une équipe codée avec ses seuls buts à côté d'une équipe complète garde « 100 % »).
+  P1-245 : seuil de 20 actions arbitraire (documenté) ; la page web (`match_stats_routes`, résumé du codage) n'affiche
+  pas encore l'avertissement « équipe non codée » hors du rapport.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
+  sur `after_timeouts`, avertissement « équipe non codée » dans le résumé de codage web, P3-1.

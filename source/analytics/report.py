@@ -823,12 +823,17 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                contre=('contré', 'contrés'), poteau=('poteau', 'poteaux'))
     def issues(X):
         return ' · '.join(f'{v} {LAB.get(k, (k, k))[v > 1]}' for k, v in X['issues'].most_common())
+    def shot_head(X):
+        # P1-243 : sans tir manqué codé, « n buts » (pas « n/n (100 %) »).
+        return f'{X["buts"]}/{X["tirs"]} ({p0(X["pct_tir"])})' if shots_known else nb(X['buts'], 'but')
     secs.append('<section id="tirs"><h2>Tirs : où, comment, avec quelle réussite</h2>'
                 + ('' if shots_known else '<p class="sub" id="butsSeulsCodes">Seuls des buts sont codés (aucun tir arrêté, '
                    'hors cadre, contré ou sur le poteau) : nombre de tirs, réussite, cadrage et arrêts non mesurés (« – »). '
                    'Les pourcentages par zone ou par situation ne portent que sur les buts.</p>')
                 + '<p class="sub">Vue depuis le but attaqué. ● but · ○ arrêt · ✕ hors cadre / contré / poteau. Survoler pour le détail.</p><div class="grid2">'
-                + ''.join(f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])} — {f'{X["buts"]}/{X["tirs"]} ({p0(X["pct_tir"])})' if shots_known else nb(X["buts"], "but")}</h3>'
+                + ''.join(f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])}'
+                          '</h3><p class="sub">Aucune action codée (non mesuré).</p></div>' if T in uncoded else
+                          f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])} — {shot_head(X)}</h3>'
                           f'{half_pool_svg([e for e in shots if e["equipe"]==T], pool, f"var(--{T})")}'
                           f'<p class="sub">{E(issues(X))} · distance moyenne {f1(X["distance_tir_moy"]," m")} (hors penalty)</p>{zone_table(X)}{choice(X)}</div>'
                           for T, X in (('A', A), ('B', B))) + '</div></section>')
@@ -861,7 +866,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                           + ' alors que la fin de période a écourté le surnombre adverse.</p>'
                           for X in (A, B) if X.get('inf_occasions_fin_periode'))
                 + '<div class="grid2">'
-                + ''.join(f'<div><h3>{E(X["nom"])}</h3>{sit_table(X)}</div>' for X in (A, B)) + '</div>'
+                + ''.join(f'<div><h3>{E(X["nom"])}</h3>'
+                          + (sit_table(X) if T not in uncoded else '<p class="sub">Aucune action codée (non mesuré).</p>')
+                          + '</div>' for T, X in (('A', A), ('B', B))) + '</div>'
                 + after_timeouts_html(S) + after_exclusions_html(S) + '</section>')
 
     def poss_table(X):

@@ -51,3 +51,9 @@ def test_one_team_coding_exports():
 def test_short_extract_with_one_team_is_not_flagged():
     S = _stats(HEAD + '1,7:00,A,4,tir,but,superiorite\n')
     assert S['equipes_non_codees'] == []
+
+
+def test_uncoded_team_shot_and_situation_blocks_say_not_coded():
+    html, _ = generate_report(_one_team_csv(), team_names=('Lyon', 'Nice'))
+    assert html.count('Aucune action codée (non mesuré).') >= 3  # par période, tirs, situations
+    assert 'Nice — 0/0' not in html
