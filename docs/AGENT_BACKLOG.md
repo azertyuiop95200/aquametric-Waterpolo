@@ -189,6 +189,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-272** (passage 126) Plusieurs buts en supériorité pendant les 4 min d'UNE brutalité adverse : occasions
+  relevées au nombre de buts (plancher P1-259, inchangé : attaques ratées de ces 4 min non codées, % non mesuré) mais la
+  raison affichée était fausse — « exclusions non codées » / « exclusions non toutes codées » / couverture « Toutes les
+  exclusions adverses ». Nouveau `advanced.floor_from_brutality` (excédent de chaque période relevée contenu dans les
+  fenêtres de 4 min des brutalités, fenêtre sur la période suivante comprise, aucune possession 6c5 codée dans la période)
+  → champs `sup/inf_occasions_plancher_brutalite` de `events.compute`, tuiles « 2/≥2 · % non mesuré (brutalité : 4 min de
+  surnombre) », points clés, couverture « Possessions 6c5 des 4 min… ». Exports CSV inchangés (« ≥2 »).
+  `tests/test_analytics_brutality_powerplay_floor_p1_272.py` (4 tests, échouent sans le correctif).
 - [x] **P1-271** (passage 125) Inverse de P1-270 (contrôle 4b4) : tir saisi « jeu placé » dans les 4 min de jeu qui
   suivent une brutalité adverse, sans exclusion de l'équipe qui tire dans les 20 s précédentes, n'était signalé que
   dans les 20 s et seulement sans but entre-temps (or un but ne met pas fin à l'infériorité d'une brutalité) → message

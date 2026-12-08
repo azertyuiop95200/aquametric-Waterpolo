@@ -607,7 +607,10 @@ def compute(events, pool=None, team_names=None):
             penalties_concedes=pen_conceded, penalties_obtenus=pen_won,
             sup_buts_inconnus=sup_goals_unknown,
             sup_occasions=mu_opps, sup_occasions_fin_periode=min(mu_late, mu_opps), sup_buts=mu_goals, sup_pct=None if mu_floor else pct(mu_goals, mu_opps), sup_occasions_plancher=mu_floor,
+            # P1-272 : plancher dû à une brutalité (4 min de supériorité, plusieurs buts possibles), pas à une exclusion oubliée.
+            sup_occasions_plancher_brutalite=mu_floor and advanced.floor_from_brutality(*mu_args),
             inf_occasions=md_opps, inf_occasions_fin_periode=min(md_late, md_opps), inf_buts_encaisses=md_conc, inf_pct_defendu=None if md_floor else pct(md_opps - md_conc, md_opps), inf_occasions_plancher=md_floor,
+            inf_occasions_plancher_brutalite=md_floor and advanced.floor_from_brutality(*md_args),
             contre_attaques=ca_n, contre_attaques_buts=ca_goals,
             arrets=saves, pct_arrets=pct(saves, len(opp_on_target)),
             # P1-130 : un but sur penalty n'a jamais de passe décisive (règle des feuilles World Aquatics / LEN).

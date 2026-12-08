@@ -55,6 +55,42 @@ def occasions_floored(coded, fallback, *goal_groups):
     return any(max(goals[p]) > (by[p][0] or by[p][1]) for p in goals)
 
 
+BRUTALITY_WINDOW_S = 242  # brutalité : 4 min de jeu effectif en infériorité (+2 s de saisie), cf. consistency
+
+
+def floor_from_brutality(coded, fallback, *goal_groups):
+    """P1-272 : le plancher de ``occasions_floored`` s'explique-t-il entièrement par une brutalité ? Une brutalité
+    (exclusion notée « brutalité », P2-92) donne 4 min de supériorité qu'un but n'interrompt pas : plusieurs buts en
+    supériorité pour UNE exclusion codée sont alors normaux, pas une exclusion oubliée. Vrai seulement si chaque période
+    relevée n'a aucune possession 6c5 codée et que son excédent de buts tient dans les fenêtres de 4 min des brutalités
+    (premier but de la fenêtre déjà couvert par l'exclusion de sa période). Le compte reste un plancher (les attaques
+    en surnombre ratées de ces 4 min ne sont pas codées) : seule la raison affichée change."""
+    by = defaultdict(lambda: [0, 0])
+    for i, g in enumerate((coded, fallback)):
+        for e in g:
+            by[e['periode']][i] += 1
+    goals = defaultdict(lambda: [0] * len(goal_groups))
+    for i, g in enumerate(goal_groups):
+        for e in g:
+            goals[e['periode']][i] += 1
+    floored = [p for p in goals if max(goals[p]) > (by[p][0] or by[p][1])]
+    if not floored:
+        return False
+    brut = [x for x in fallback if (x.get('note') or '').strip().lower().startswith('brutalité')
+            and isinstance(x.get('t'), (int, float))]
+    for p in floored:
+        if by[p][0]:
+            return False  # possessions 6c5 codées dans la période : il en manque, raison générique
+        explained = 0
+        for x in brut:
+            inside = max((sum(1 for e in g if e['periode'] == p and isinstance(e.get('t'), (int, float))
+                              and 0 <= e['t'] - x['t'] <= BRUTALITY_WINDOW_S) for g in goal_groups), default=0)
+            explained += max(0, inside - (1 if x['periode'] == p else 0))
+        if max(goals[p]) - by[p][1] > explained:
+            return False
+    return True
+
+
 def _pct(a, b):
     return 100.0 * a / b if b else None
 
@@ -318,10 +354,13 @@ def coverage(events, tracking=False, tracked_shots=0):
         return ([e for e in shots if e['equipe'] == T and e['issue'] == 'but' and e['situation'] == 'superiorite'],
                 [e for e in events if e['type'] == 'possession' and e['equipe'] == T and e['situation'] == 'superiorite'
                  and e['issue'] == 'but'])
-    sup_floored = any(occasions_floored(
-        [e for e in events if e['type'] == 'possession' and e['equipe'] == T and e['situation'] == 'superiorite'],
-        [e for e in events if e['type'] == 'exclusion' and e['equipe'] == O], *_sup_goals(T))
-        for T, O in (('A', 'B'), ('B', 'A')))
+    def _sup_args(T, O):
+        return ([e for e in events if e['type'] == 'possession' and e['equipe'] == T and e['situation'] == 'superiorite'],
+                [e for e in events if e['type'] == 'exclusion' and e['equipe'] == O], *_sup_goals(T))
+    floored_args = [_sup_args(T, O) for T, O in (('A', 'B'), ('B', 'A')) if occasions_floored(*_sup_args(T, O))]
+    sup_floored = bool(floored_args)
+    # P1-272 : plancher entièrement dû à une brutalité -> ce ne sont pas des exclusions qui manquent.
+    sup_floor_brutality = sup_floored and all(floor_from_brutality(*a) for a in floored_args)
     rows = []
     for name, key, need in FAMILIES:
         if not have[key]:
@@ -346,8 +385,10 @@ def coverage(events, tracking=False, tracked_shots=0):
         if key == 'arret_or_relance' and status != 'Non mesuré' and not misses_known:
             status = 'Partiel' if c['relance'] else 'Non mesuré'
         if key == 'situations' and sup_floored and status != 'Non mesuré':
-            need = ('Toutes les exclusions adverses (des buts en supériorité dépassent les exclusions codées)'
-                    + ('' if status == 'Mesuré' else f' ; {need}'))
+            need = (('Possessions 6c5 des 4 min de supériorité après une brutalité (plusieurs buts pour une exclusion '
+                     'codée : % de supériorité non mesuré)') if sup_floor_brutality else
+                    'Toutes les exclusions adverses (des buts en supériorité dépassent les exclusions codées)'
+                    ) + ('' if status == 'Mesuré' else f' ; {need}')
             status = 'Partiel'
         if uncoded and key not in ('tracking', 'alternatives') and status != 'Non mesuré':
             need = ('Coder aussi les actions de l\'équipe adverse (une seule équipe codée)'
