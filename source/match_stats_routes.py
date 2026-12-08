@@ -601,6 +601,10 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
             conflict_html += (f'<p id="scoreColumnChecks"><b>Écart avec la colonne score du fichier</b> (le score du '
                               f'rapport vient uniquement des buts codés ; la colonne score sert de contrôle) :</p>'
                               f'<ul>{score_lines}</ul>')
+        video_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("video_checks") or [])[:6])
+        if video_lines:
+            conflict_html += (f'<p id="videoBeyondEnd"><b>Instants vidéo au-delà de la fin de la vidéo</b> (lien vidéo '
+                              f'retiré, événement gardé et compté) :</p><ul>{video_lines}</ul>')
         ignored_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("ignored_columns") or [])[:10])
         if ignored_lines:
             conflict_html += (f'<p id="ignoredColumns"><b>Colonnes non lues</b> (aucune statistique n\'en est tirée ; '
@@ -847,6 +851,32 @@ def _part_offsets(match: Match, db: Session | None = None) -> list[float]:
     return offsets
 
 
+def _video_duration(match: Match, db: Session | None = None) -> float | None:
+    """P1-225 : durée (s) de la vidéo du match à laquelle se rapporte video_s, si elle est connue sans deviner :
+    fichier(s) importé(s) (manifeste d'assemblage, sinon ffprobe) ou liens YouTube dont toutes les durées sont relevées.
+    None sinon (capture navigateur, lien unique sans durée…) : aucun instant n'est alors retiré."""
+    try:
+        if getattr(match, "video_source", None) == "upload" and getattr(match, "video_path", None):
+            from analysis_product_routes import UPLOAD_DIR
+            from services.video_parts import read_manifest
+            path = UPLOAD_DIR / Path(match.video_path).name
+            manifest = read_manifest(path) or {}
+            duration = float(manifest.get("duration") or 0)
+            if duration <= 0:
+                from services.browser_capture_media import ffprobe_video
+                meta = ffprobe_video(path)
+                duration = float(meta.get("duration") or 0) if meta.get("ok") else 0.0
+            return duration if math.isfinite(duration) and duration > 0 else None
+        if db is not None and not getattr(match, "video_path", None):
+            parts = _youtube_parts(db, match.id)
+            durations = [youtube_parts.valid_duration(p.get("duration_s")) for p in parts]
+            if durations and all(d is not None for d in durations):
+                return round(sum(durations), 3)
+    except Exception:  # durée illisible : on ne retire rien plutôt que de bloquer l'import
+        return None
+    return None
+
+
 @router.post("/matches/{match_id}/codage/import")
 async def coding_import(
     match_id: int,
@@ -938,7 +968,8 @@ async def coding_import(
         text, parsed, errors, duplicates = merge_csv_files(sources, conflicts=conflicts, aliases=aliases,
                                                            part_offsets=_part_offsets(match, db),
                                                            period_s=period_s, overtime_s=overtime_s,
-                                                           scoreboard=_scoreboard_readings(db, match))
+                                                           scoreboard=_scoreboard_readings(db, match),
+                                                           video_duration_s=_video_duration(match, db))
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
     errors = box_errors + errors
@@ -964,16 +995,21 @@ async def coding_import(
     score_checks = [c for c in conflicts if c.startswith("colonne score")]
     # P2-103 : colonnes du fichier dont aucune statistique n'est tirée, listées à part (ni erreur ni recouvrement).
     ignored_columns = box_ignored + [c for c in conflicts if c.startswith(IGNORED_PREFIX)]
-    conflicts = [c for c in conflicts if not c.startswith("colonne score") and not c.startswith(IGNORED_PREFIX)]
+    # P1-225 : instants vidéo au-delà de la fin de la vidéo, retirés : listés à part (ce ne sont pas des recouvrements).
+    video_checks = [c for c in conflicts if c.startswith("instant vidéo")]
+    conflicts = [c for c in conflicts if not c.startswith("colonne score") and not c.startswith(IGNORED_PREFIX)
+                 and not c.startswith("instant vidéo")]
     request.session["stats_import"] = {"files": len(uploads), "kept": len(parsed), "duplicates": duplicates,
                                        "box_players": len(box_rows),
                                        "error_count": len(errors), "errors": [e[:160] for e in errors[:20]],
                                        "conflict_count": len(conflicts), "conflicts": [c[:200] for c in conflicts[:20]],
                                        "score_checks": [c[:220] for c in score_checks[:6]],
+                                       "video_checks": [c[:260] for c in video_checks[:6]],
                                        "ignored_columns": [c[:400] for c in ignored_columns[:10]]}
     if "application/json" in (request.headers.get("accept") or ""):
         return {"ok": True, "evenements": len(parsed), "doublons": duplicates, "erreurs": errors[:50],
-                "conflits": conflicts[:50], "ecarts_score": score_checks[:6], "colonnes_non_lues": ignored_columns[:10],
+                "conflits": conflicts[:50], "ecarts_score": score_checks[:6],
+                "instants_video_retires": video_checks[:6], "colonnes_non_lues": ignored_columns[:10],
                 "revision": coding.revision}
     return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)
 

@@ -3,6 +3,7 @@
 Pur Python (aucun import FastAPI/SQLAlchemy) pour rester testable isolément.
 """
 import csv
+import math
 import re
 import io
 
@@ -1250,7 +1251,7 @@ def _merge_assists(out):
 
 
 def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, period_s=None, overtime_s=None,
-                    scoreboard=None):
+                    scoreboard=None, video_duration_s=None):
     """Fusionne un ou plusieurs CSV d'événements (ex. un fichier par période).
 
     ``files`` : liste de (nom, contenu bytes|str). Renvoie (texte CSV des seules lignes valides,
@@ -1264,6 +1265,8 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     ``aliases`` : noms d'équipe acceptés dans la colonne equipe à la place de A/B (``team_aliases``).
     ``part_offsets`` : décalages (s) des parties d'une vidéo assemblée ; une colonne « partie » rend alors
     video_s relatif à sa partie (voir ``_apply_part_offset``).
+    ``video_duration_s`` : durée (s) de la vidéo du match si connue ; un instant vidéo au-delà est retiré (voir
+    ``_drop_video_beyond``), l'événement restant compté.
     """
     readings = None
     if scoreboard:
@@ -1333,11 +1336,55 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     _merge_cross_file_saves(kept, conflicts)
     _merge_drawn_fouls(kept, conflicts)
     _merge_lost_sprints(kept, conflicts)
+    _drop_video_beyond(kept, video_duration_s, conflicts)
     if conflicts is not None:
         conflicts.extend(score_column_conflicts(kept))
     text = rows_to_csv(kept)
     parsed, _ = load_events(text, period_s=period_s or PERIOD_S, overtime_s=overtime_s)
     return text, parsed, errors, dup[0]
+
+
+VIDEO_END_TOLERANCE_S = 2.0
+
+
+def _fmt_video(seconds):
+    seconds = int(seconds)
+    h, rest = divmod(seconds, 3600)
+    return f"{h}:{rest // 60:02d}:{rest % 60:02d}" if h else f"{rest // 60}:{rest % 60:02d}"
+
+
+def _drop_video_beyond(kept, duration, conflicts=None, limit=5):
+    """P1-225 : instant vidéo au-delà de la fin de la vidéo du match (mauvaise vidéo, partie oubliée, décalage) :
+    le lien « ▶ » mènerait dans le vide. L'instant est retiré (l'événement, daté par période/chrono, reste compté) et
+    chaque retrait est signalé « à vérifier » — aucun instant n'est deviné. Durée inconnue : rien n'est touché."""
+    try:
+        duration = float(duration)
+    except (TypeError, ValueError):
+        return 0
+    if not math.isfinite(duration) or duration <= 0:
+        return 0
+    dropped = []
+    for r in kept:
+        raw = str(r.get('video_s') or '').strip()
+        if not raw:
+            continue
+        try:
+            value = float(raw)
+        except ValueError:
+            continue
+        if value > duration + VIDEO_END_TOLERANCE_S:
+            r['video_s'] = ''
+            dropped.append((r, value))
+    if conflicts is not None:
+        for r, value in dropped[:limit]:
+            conflicts.append(f"instant vidéo P{r.get('periode')} {r.get('chrono')} {r.get('type')} : {_fmt_video(value)} "
+                             f"au-delà de la fin de la vidéo du match ({_fmt_video(duration)}) — lien vidéo retiré, "
+                             "événement gardé : vidéo, partie ou décalage à vérifier")
+        if len(dropped) > limit:
+            n_more = len(dropped) - limit
+            conflicts.append(f"instant vidéo : {n_more} {'autre ligne' if n_more < 2 else 'autres lignes'} au-delà de la "
+                             "fin de la vidéo — lien vidéo retiré, à vérifier")
+    return len(dropped)
 
 
 # Colonne de score courant d'un export (« 3-2 ») : jamais utilisée pour compter, seulement pour contrôler (P1-53).

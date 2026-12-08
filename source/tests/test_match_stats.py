@@ -796,3 +796,26 @@ def test_snapshot_cache_is_dropped_after_a_write(monkeypatch):
         assert product.cached_snapshot(db, match) == {"n": 3}            # après commit : recalculé
         assert product.cached_snapshot(db, match) == {"n": 3}
     engine.dispose()
+
+
+def test_import_drops_video_instant_beyond_known_youtube_duration_p1_225(client):
+    """P1-225 : toutes les durées des liens relevées -> un instant au-delà de la fin est retiré et signalé."""
+    links = "https://youtu.be/AAAAAAAAAAA\nhttps://youtu.be/BBBBBBBBBBB\n"
+    client.post("/matches/3/youtube/parts", data={"links": links})
+    client.post("/api/matches/3/youtube/parts/1/duration", json={"duration_s": 600})
+    csv_text = "periode,chrono,equipe,joueur,type,issue,video_s\n1,7:00,A,4,tir,but,12\n2,6:00,B,7,tir,but,5000\n"
+    files = [("files", ("p.csv", csv_text.encode(), "text/csv"))]
+    # Durée de la partie 2 inconnue : rien n'est retiré.
+    r = client.post("/matches/3/codage/import", files=files, headers={"accept": "application/json"})
+    assert r.status_code == 200 and not r.json()["instants_video_retires"]
+    client.post("/api/matches/3/youtube/parts/2/duration", json={"duration_s": 600})
+    r = client.post("/matches/3/codage/import", files=files, headers={"accept": "application/json"})
+    body = r.json()
+    assert r.status_code == 200 and body["evenements"] == 2
+    assert any("20:00" in c for c in body["instants_video_retires"])
+    assert not any(c.startswith("instant vidéo") for c in body["conflits"])
+    r = client.post("/matches/3/codage/import", files=files, follow_redirects=False)
+    page = client.get(r.headers["location"]).text
+    assert 'id="videoBeyondEnd"' in page and "lien vidéo retiré" in page
+    got = {e["periode"]: e["video_s"] for e in client.get("/api/matches/3/codage").json()["events"]}
+    assert float(got["1"]) == 12 and got["2"] in ("", None)

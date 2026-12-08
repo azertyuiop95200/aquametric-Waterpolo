@@ -189,6 +189,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-225** (passage 111) Import de codage : un `video_s` au-delà de la fin de la vidéo du match (mauvaise vidéo,
+  partie oubliée, 1e9 s…) n'est plus gardé comme lien « ▶ » vers le vide. Durée connue sans deviner
+  (`match_stats_routes._video_duration` : manifeste d'assemblage / ffprobe du fichier importé, ou liens YouTube dont TOUTES
+  les durées sont relevées ; inconnue → rien n'est touché) ; `analytics/app_bridge._drop_video_beyond` retire l'instant
+  (tolérance 2 s), l'événement reste compté, chaque retrait est listé à part (« Instants vidéo au-delà de la fin »,
+  JSON `instants_video_retires`). Tests : `test_analytics_video_beyond_end_p1_225.py` (4),
+  `test_match_stats.py::test_import_drops_video_instant_beyond_known_youtube_duration_p1_225`.
 - [x] **P1-224** (passage 110) Contrôles de cohérence (`analytics/consistency.checks`) : le bonnet de la gardienne
   adverse (colonne `gardienne` d'un tir) n'était pas vérifié — « #99 » entrait au tableau des gardiennes sans signal.
   Désormais « Bonnet #99 (<équipe en défense>) utilisé N fois : les bonnets vont de 1 à 14. » Test
