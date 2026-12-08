@@ -189,6 +189,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-228** (passage 112) Import Excel : les colonnes au-delà de la 40e étaient retirées sans le dire (une colonne
+  « joueuse » ou « issue » placée après 40 colonnes d'informations était perdue). Limite portée à 100 colonnes ; un
+  en-tête au-delà fait refuser la feuille avec l'explication ; une cellule de donnée isolée au-delà (sans en-tête) ne
+  bloque rien. Fichier : `analytics/xlsx_import.py`. Tests : `test_analytics_xlsx_wide_p1_228.py` (3, 2 échouent sans le correctif).
 - [x] **P1-227** (passage 112) Import JSON : une entrée de la liste qui n'est pas un objet (« "But du 7" », 12, [..])
   était ignorée sans le dire ; elle est listée parmi les rejets (« action n° N : n'est pas un objet … »), jamais
   interprétée. Entrées vides (null, "", []) toujours ignorées. Fichier : `analytics/json_events.py`.

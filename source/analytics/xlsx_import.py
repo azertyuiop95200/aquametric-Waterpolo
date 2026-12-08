@@ -29,7 +29,7 @@ NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
       "rel": "http://schemas.openxmlformats.org/package/2006/relationships"}
 MAX_UNCOMPRESSED = 20_000_000  # garde-fou contre les archives « bombes »
 MAX_ROWS = 5000
-MAX_COLS = 40
+MAX_COLS = 100  # P1-228 : 40 avant ; au-delà, une colonne d'en-tête fait refuser la feuille (plus de perte silencieuse)
 BUILTIN_TIME_FORMATS = set(range(14, 23)) | {45, 46, 47}
 
 
@@ -210,14 +210,18 @@ def xlsx_sheets(raw: bytes) -> list[tuple[str, str]]:
 
 def _sheet_to_csv(sheet, shared, time_styles) -> str:
     table: list[list[tuple[str, bool, bool]]] = []
+    overflow: list[bool] = []  # P1-228 : la ligne a une cellule non vide au-delà de MAX_COLS
     for row in sheet.iterfind("m:sheetData/m:row", NS):
         if len(table) >= MAX_ROWS:
             raise ValueError(f"trop de lignes dans la feuille Excel (max {MAX_ROWS})")
         values: dict[int, tuple[str, bool, bool]] = {}
         idx = -1
+        beyond = False
         for c in row.iterfind("m:c", NS):
             idx = _col_index(c.get("r", ""), idx + 1)
             if idx >= MAX_COLS:
+                v = c.find("m:v", NS)
+                beyond = beyond or bool((v is not None and (v.text or "").strip()) or c.find(".//m:t", NS) is not None)
                 continue
             kind, v = c.get("t", "n"), c.find("m:v", NS)
             text = v.text if v is not None and v.text is not None else ""
@@ -235,9 +239,14 @@ def _sheet_to_csv(sheet, shared, time_styles) -> str:
         width = max(values) + 1 if values else 0
         cells = [values.get(i, ("", False, False)) for i in range(width)]
         table.append(cells)
+        overflow.append(beyond)
     if not table:
         raise ValueError("feuille Excel vide")
     hidx = _header_row(table)
+    if overflow[hidx]:
+        # Avant : les colonnes au-delà de la 40e étaient retirées sans le dire (joueuse, issue… perdues).
+        raise ValueError(f"en-têtes au-delà de la colonne {MAX_COLS} : non lus — garder les colonnes utiles "
+                         f"parmi les {MAX_COLS} premières (ou exporter en CSV)")
     headers = [h.strip().lower() for h, *_ in table[hidx]]
     from analytics.app_bridge import _header_map
     mapping = _header_map(headers)
