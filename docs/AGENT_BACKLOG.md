@@ -189,6 +189,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-258** (passage 120) Séance de tirs au but codée avec ses seuls buts : « Tirs au but : 3/3 – 2/2 » (séance
+  parfaite impossible : la perdante d'une séance conclue manque toujours au moins un tir). `events.shootout_summary`
+  ajoute `tirs_mesures` {A, B} (aucun tir manqué dans la séance -> deux équipes inconnues ; perdante sans tir manqué ->
+  perdante inconnue) ; arrêts de gardienne de séance `None` si les tirs adverses sont inconnus ; rapport « 3/– » + note.
+  Clé à part (pas dans `so['A']`) pour ne pas changer les dictionnaires comparés par les tests existants.
+  `tests/test_analytics_shootout_goals_only_p1_258.py` (4 tests, 3 échouent sans le correctif + garde).
 - [x] **P1-257** (passage 119) « Après temps mort » (`report.after_timeouts_html`) : équipe codée avec ses seuls buts
   (P1-243 match / P1-251 équipe, ≥ GOALS_ONLY_TEAM_MIN tirs codés) -> « suivi d'un tir : n » sous-comptait (tirs manqués
   non codés) ; seule la suite en but est donnée, « suite en tir non mesurée ». `test_analytics_report_plural_p3_19` :

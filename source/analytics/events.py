@@ -356,6 +356,14 @@ def shootout_summary(shootout):
                    buts=sum(e['equipe'] == T and e['issue'] == 'but' for e in shootout)) for T in ('A', 'B')}
     a, b = out['A']['buts'], out['B']['buts']
     out['vainqueur'] = 'A' if a > b else 'B' if b > a else None
+    # P1-258 : séance codée avec ses seuls buts. Une séance conclue a toujours au moins un tir manqué de l'équipe
+    # perdante (sinon elle serait encore à égalité ou aurait encore un tir pour égaliser) : aucun tir manqué codé dans
+    # toute la séance -> tirs tentés des deux équipes inconnus ; perdante sans tir manqué -> ses tirs inconnus. Avant :
+    # « 3/3 – 2/2 » affiché comme une séance parfaite. Les buts (et le vainqueur) restent comptés.
+    missed = {T: any(e['equipe'] == T and e['issue'] != 'but' for e in shootout) for T in ('A', 'B')}
+    loser = other(out['vainqueur']) if out['vainqueur'] else None
+    out['tirs_mesures'] = {T: not (out[T]['tirs'] and not missed[T] and (not any(missed.values()) or T == loser))
+                           for T in ('A', 'B')}
     # Détail tir par tir dans l'ordre codé (P2-57) : tireuse (vide si non codée) et issue.
     out['detail'] = [dict(equipe=e['equipe'], joueur=e.get('joueur') or '', issue=e['issue'],
                           gardienne=e.get('gardienne') or '') for e in shootout]
@@ -370,6 +378,10 @@ def shootout_summary(shootout):
                 g = gks.setdefault(e['gardienne'], dict(arrets=0, cadres=0))
                 g['cadres'] += 1
                 g['arrets'] += e['issue'] == 'arret'
+        if not out['tirs_mesures'][other(T)]:
+            # P1-258 : arrêts de la gardienne de T = tirs adverses manqués, inconnus si l'adversaire n'a que ses buts.
+            out['gardiennes'][T] = dict(arrets=None, cadres_subis=None, par_gardienne={})
+            continue
         out['gardiennes'][T] = dict(arrets=sum(e['issue'] == 'arret' for e in faced),
                                     cadres_subis=sum(e['issue'] in ('but', 'arret') for e in faced), par_gardienne=gks)
     return out

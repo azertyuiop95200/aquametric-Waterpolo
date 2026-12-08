@@ -1158,8 +1158,14 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     if so:
         win = so['vainqueur']
         verdict = f" — vainqueur : {E(S['noms'][win])}" if win else ' — séance non conclue dans le codage'
-        banner_html = (f'<p class="sub" id="tirsAuBut" style="margin:8px 0 0">Tirs au but : {so["A"]["buts"]}/{so["A"]["tirs"]} – '
-                       f'{so["B"]["buts"]}/{so["B"]["tirs"]}{verdict}. Non comptés dans le score ni dans les statistiques du match.</p>'
+        # P1-258 : tirs tentés inconnus (séance codée avec ses seuls buts) -> « 3/– », jamais « 3/3 ».
+        def _so(T):
+            return f'{so[T]["buts"]}/{so[T]["tirs"] if (so.get("tirs_mesures") or {}).get(T, True) else "–"}'
+        unmeasured = [S['noms'][T] for T in ('A', 'B') if not (so.get('tirs_mesures') or {}).get(T, True)]
+        so_note = (f' Tirs manqués non codés pour {E(" et ".join(unmeasured))} (seuls les buts) : tirs tentés et arrêts '
+                   f'non mesurés.') if unmeasured else ''
+        banner_html = (f'<p class="sub" id="tirsAuBut" style="margin:8px 0 0">Tirs au but : {_so("A")} – '
+                       f'{_so("B")}{verdict}. Non comptés dans le score ni dans les statistiques du match.{so_note}</p>'
                        + _shootout_detail(so, S['noms'])) + banner_html
     # P1-180 : possessions « but » sans tir « but » correspondant (codage des seules possessions, ou tir oublié) : le
     # score affiché (tirs « but ») les ignore -> écart annoncé sous le score, jamais ajouté en silence (buteuse inconnue).
