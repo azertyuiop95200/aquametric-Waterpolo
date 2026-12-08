@@ -189,6 +189,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-233** (passage 112) Import JSON : une liste de plusieurs valeurs dans une colonne SANS usage statistique
+  (« location: [3, 4] », format courant des coordonnées) faisait rejeter l'action entière — un fichier dont chaque
+  action porte une coordonnée était refusé en bloc. Valeurs jointes (« 3 | 4 », comme les timelines XML), colonne listée
+  non lue ; dans une colonne lue (joueuse, issue, passeuse, période…) deux valeurs restent refusées. Coordonnées
+  imbriquées (« position: {x, y} ») toujours listées non lues : unité / repère inconnus, jamais devinés.
+  Fichier : `analytics/json_events.py` (`_stat_role`). Tests : `test_analytics_json_list_non_stat_p1_233.py` (4, 1 échoue sans le correctif).
 - [x] **P1-232** (passage 112) Même colonne sous deux graphies : CSV « joueur,Joueur » (fichiers recollés) — la
   DERNIÈRE écrasait la première, même vide (bonnet perdu sans le dire) ; JSON « Player » dans un objet, « player »
   dans un autre — la 2e graphie était « non lue » (joueuse / passeuse perdues). Maintenant : 1re valeur non vide gardée,

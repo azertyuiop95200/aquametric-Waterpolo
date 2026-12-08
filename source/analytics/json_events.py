@@ -109,8 +109,13 @@ def _flatten(item):
                 if len(simple) > 1:
                     if name.strip().lower() in TAG_KEYS:
                         out[(_TAG_MARK, name)] = simple   # réparti plus bas (P2-147), sinon rejeté
-                    else:
+                    elif _stat_role(name):
                         clash = clash or (name, simple)
+                    else:
+                        # P1-233 : liste dans une colonne sans usage statistique (« location: [3, 4] », « ids: [..] ») :
+                        # avant, l'action entière était rejetée (un but perdu pour une coordonnée) ; valeurs jointes
+                        # « 3 | 4 » comme dans les timelines XML, colonne listée non lue.
+                        out[name] = ' | '.join(simple)
                     continue
                 val = simple[0] if simple else ''
             out[name] = _scalar(val)
@@ -118,6 +123,13 @@ def _flatten(item):
 
 
 _TAG_MARK = object()
+
+
+def _stat_role(name):
+    """Vrai si la colonne est lue par les statistiques (joueuse, type, issue, période…) : deux valeurs y sont refusées."""
+    from analytics.app_bridge import _header_map
+    from analytics.timeline_xml import STAT_COLUMNS
+    return _header_map([name]).get(name) in STAT_COLUMNS
 
 
 def _unify_spelling(line, clash, spelled):
