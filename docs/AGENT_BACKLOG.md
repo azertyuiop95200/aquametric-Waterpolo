@@ -4381,3 +4381,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
   sur `after_timeouts`, P3-1.
+
+### 2026-12-08 ~11:40–12:15 UTC (passage 120)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décision `after_timeouts` (P1-90) en attente). Aucun commit externe depuis le passage 119.
+  Angle : les deux lacunes notées au passage 119.
+- Faits : P1-258 (séance de tirs au but codée avec ses seuls buts : « 3/– » au lieu de « 3/3 », arrêts de séance non
+  mesurés), P1-259 (plancher « occasions de supériorité ≥ buts » : % de supériorité / d'infériorité défendue non mesuré,
+  « 2/≥2 »), P1-260 (même plancher dans la colonne « Sup. » par période).
+- Tests : 2 nouveaux fichiers (7 tests, 4 échouent sans leur correctif) ; 2 tests existants mis à jour sans perte
+  d'intention (détail sous P1-259) ; 771 tests purs analytics + match_report + tracking_setup OK localement ; CI v12-ci
+  verte sur `agent/p1-258`, `agent/p1-259`, `agent/p1-260` avant chaque avance rapide de main.
+- Lacunes : export CSV par période (`periods_csv`) garde le nombre d'occasions plancher sans marque ; la page web
+  (`stats_summary`) n'affiche pas de % de supériorité, donc non concernée.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
+  sur `after_timeouts`, P3-1.
