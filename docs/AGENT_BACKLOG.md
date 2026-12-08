@@ -4440,3 +4440,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
   sur `after_timeouts`, P3-1.
+
+### 2026-12-08 ~13:40–14:30 UTC (passage 122)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décision `after_timeouts` (P1-90) en attente). Aucun commit externe depuis le passage 121.
+  Angle : robustesse et justesse de l'IMPORT de fichiers de stats (le fuzz du passage 121 portait sur le moteur).
+  Fuzz d'import (scratchpad, non versionné) : 2 000 lots de 1 à 3 fichiers aléatoires (en-têtes, séparateurs, BOM,
+  latin-1, octets aléatoires, valeurs extrêmes, décalages de parties) → `merge_csv_files` puis `generate_report` :
+  aucun plantage. Revue sémantique des valeurs limites acceptées → 3 corrections.
+- Faits : P1-263 (période > 9 rejetée : « 99 » créait 94 prolongations « non codées »), P1-264 (période 9 hors séance
+  de tirs au but rejetée : le but s'ajoutait au score ; « 9 » + tirs_au_but sans chrono accepté), P1-265 (chronos
+  tous entiers ≤ 8 signalés comme probables minutes, jamais convertis).
+- Tests : 2 nouveaux fichiers (8 tests, 4 échouent sans leur correctif) ; 781 tests purs analytics + match_report +
+  tracking_setup OK localement ; CI v12-ci verte sur `agent/p1-263`, `agent/p1-264`, `agent/p1-265` avant chaque
+  avance rapide de main.
+- Lacunes : la séance de tirs au but écrite en période 4 avec situation tirs_au_but n'est pas vérifiée (rare) ;
+  périodes 7–8 acceptées (prolongations successives NCAA) sans contrôle du nombre de prolongations réellement jouées.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
+  sur `after_timeouts`, P3-1.
