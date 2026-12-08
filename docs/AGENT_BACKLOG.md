@@ -4471,3 +4471,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
   sur `after_timeouts`, P3-1.
+
+### 2026-12-08 ~14:40–15:00 UTC (passage 123)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décision `after_timeouts` (P1-90) en attente). Aucun commit externe depuis le passage 122.
+  Angle : lacunes du passage 122 (séance de tirs au but en période 4, prolongations 7-8 non contrôlées).
+- Faits : P1-266 (tir de séance codé avant le dernier événement du match signalé), P1-267 (prolongation codée après des
+  prolongations sans événement signalée), P1-268 (prolongations 3-4 en but en or : égalité préalable exigée, actions
+  après le but en or signalées).
+- Tests : 3 nouveaux fichiers (8 tests, 4 échouent sans leur correctif) ; 789 tests purs analytics + match_report +
+  tracking_setup OK localement ; CI v12-ci verte sur `agent/p1-266` et `agent/p1-268` (branche empilée contenant les
+  trois commits) avant l'avance rapide de main.
+- Note environnement : la suppression des branches distantes `agent/*` échoue (« remote end hung up ») — branches
+  laissées en place, sans conséquence.
+- Lacunes : temps morts en prolongation non contrôlés (règle variable selon le règlement) ; aucune nouvelle P0.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
+  sur `after_timeouts`, P3-1.
