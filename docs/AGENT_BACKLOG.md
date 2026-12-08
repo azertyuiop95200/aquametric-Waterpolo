@@ -189,6 +189,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-245** (passage 116) Codage d'une seule équipe (cas courant : un staff code sa propre équipe) : l'adversaire
+  sans aucune action donnait le score « 2 – 0 », « Nice jamais en tête », « temps en tête 31:00 », « supériorité 0/1 »,
+  « Bilan des exclusions favorable à Nice », arrêts de la gardienne codée « 0 ». Maintenant `S['equipes_non_codees']`
+  (`events.compute` : aucune action de l'équipe ET ≥ `ONE_TEAM_MIN_EVENTS` = 20 actions de l'autre — un extrait de
+  quelques lignes n'est pas un codage d'une seule équipe, et les tests existants à une ligne restent valables) :
+  en-tête « 2 – ? », bandeau `#equipeNonCodee`, section score remplacée (`#scoreNonCode`, buts codés listés), colonne de
+  l'équipe non codée « – » dans le comparatif / la défense / « Aucune action codée » par période, et chez l'équipe codée
+  les indicateurs dépendant de l'adversaire (exclusions obtenues, supériorité, infériorité, arrêts, buts encaissés)
+  « – » ; points clés de surnombre / bilan des exclusions et `#apresExclusion` retirés ; exports équipes / périodes vides
+  (`stats_export.OPPONENT_DEPENDENT`). Test `tests/test_analytics_one_team_coded_p1_245.py` (3 tests, échouent sans le
+  correctif). Lacune : les cartes / tableaux de tirs de l'équipe non codée restent affichés vides (sans « non codé »).
 - [x] **P1-244** (passage 116) Feuille de fautes importée seule (exclusions / penalties / temps morts, aucun tir codé) :
   le rapport affichait le score « 0 – 0 », « Buts 0 », « supériorité 0/3 · 0 % », « Buts encaissés en infériorité 0 »,
   « Exclusions adverses suivies d'un but : 0/3 » et la suite des temps morts « suivi d'un tir : 0 ». Maintenant (aucun

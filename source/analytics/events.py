@@ -34,6 +34,8 @@ from analytics import advanced
 from analytics.pool import Pool, SHOT_ZONES
 
 SUPERIORITY_SITUATIONS = {'superiorite', 'inferiorite'}
+# P1-245 : actions minimales d'une équipe pour conclure que l'autre, sans aucune action, n'a pas été codée.
+ONE_TEAM_MIN_EVENTS = 20
 def period_label(p):
     """P2-122 : « P1 »…« P4 », puis « Prol. 1 », « Prol. 2 »… (périodes 5+ = prolongations, comme les feuilles officielles)."""
     try:
@@ -681,6 +683,12 @@ def compute(events, pool=None, team_names=None):
     S['coherence'] = consistency.checks(coded, pool, names, shootout=shootout)
     # Types d'événements effectivement codés : un type jamais codé est « non codé », pas zéro (rapport, comparatif).
     S['types_codes'] = sorted({e['type'] for e in events})
+    # P1-245 : équipe sans AUCUNE action codée alors que l'autre en a (codage de sa seule équipe) : ses buts, tirs et
+    # fautes sont inconnus -> score, supériorités, arrêts adverses non mesurés (avant : « 2 – 0 », « jamais en tête »).
+    # Seulement sur un vrai codage (≥ ONE_TEAM_MIN_EVENTS actions de l'autre équipe) : un extrait de quelques lignes
+    # (une action, un but) ne dit pas que l'adversaire n'a rien fait de notable.
+    S['equipes_non_codees'] = [T for T in ('A', 'B') if not any(e['equipe'] == T for e in events)
+                               and sum(e['equipe'] == other(T) for e in events) >= ONE_TEAM_MIN_EVENTS]
     # P1-103 : types codés pour une équipe mais JAMAIS avec la joueuse (colonne joueur vide partout) — les colonnes
     # individuelles correspondantes de cette équipe sont inconnues (« – »), pas « 0 » pour chaque joueuse.
     S['types_sans_joueuse'], S['types_avec_joueuse'] = {}, {}

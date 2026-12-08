@@ -91,6 +91,16 @@ def _surplus_unknown(S, team, key, types):
     return bool(S['equipes'][owner].get('sup_buts_inconnus'))
 
 
+# P1-245 : indicateurs d'une équipe qui dépendent des actions de l'adversaire (fautes, buts, tirs adverses).
+OPPONENT_DEPENDENT = {'exclusions_obtenues', 'sup_occasions', 'sup_buts', 'sup_pct', 'inf_occasions', 'inf_buts_encaisses',
+                      'arrets', 'pct_arrets', 'encaisses', 'cadres_adverses'}
+
+
+def _depends_on_uncoded(S, team, key):
+    uncoded = S.get('equipes_non_codees') or []
+    return team in uncoded or (bool(uncoded) and key in OPPONENT_DEPENDENT)
+
+
 def _any_surplus_unknown(S):
     return any(S['equipes'][T].get('sup_buts_inconnus') for T in ('A', 'B'))
 
@@ -143,7 +153,8 @@ def teams_csv(S):
     rows = [['indicateur', S['noms']['A'], S['noms']['B']]]
     for label, key, types in TEAM_ROWS:
         ok = _measured(S, types)
-        rows.append([label] + [_fmt(S['equipes'][T].get(key)) if ok and not _surplus_unknown(S, T, key, types) else ''
+        rows.append([label] + [_fmt(S['equipes'][T].get(key)) if ok and not _surplus_unknown(S, T, key, types)
+                               and not _depends_on_uncoded(S, T, key) else ''
                                for T in ('A', 'B')])
     return _csv(rows)
 
@@ -162,6 +173,7 @@ def periods_csv(S):
     rows = [['equipe', 'periode'] + [c for c, _, _ in PERIOD_COLUMNS]]
     for T in ('A', 'B'):
         for p, r in (S['equipes'][T].get('par_periode') or {}).items():
-            rows.append([S['noms'][T], p] + [_fmt(r.get(key)) if _measured(S, types) and not _surplus_unknown(S, T, key, types) else ''
+            rows.append([S['noms'][T], p] + [_fmt(r.get(key)) if _measured(S, types) and not _surplus_unknown(S, T, key, types)
+                                              and not _depends_on_uncoded(S, T, key) else ''
                                               for _, key, types in PERIOD_COLUMNS])
     return _csv(rows)

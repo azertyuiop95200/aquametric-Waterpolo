@@ -216,7 +216,7 @@ def after_timeouts_html(S):
 def after_exclusions_html(S):
     """Suite des exclusions (P2-43) ; rien si aucune exclusion codée (non mesuré)."""
     d = S.get('apres_exclusion')
-    if not d:
+    if not d or S.get('equipes_non_codees'):  # P1-245 : buts / exclusions d'une équipe inconnus
         return ''
     if S.get('types_codes') is not None and 'tir' not in S['types_codes']:
         return ''  # P1-244 : aucun tir codé, tirs / buts qui suivent inconnus
@@ -446,7 +446,9 @@ def insights(S, spatial=None):
     out = []
     for T, X, O in (('A', A, B), ('B', B, A)):
         n = X['nom']
-        if X['sup_occasions'] and X.get('sup_buts_inconnus'):
+        if S.get('equipes_non_codees'):
+            pass  # P1-245 : surnombres inconnus (fautes / buts d'une équipe non codés)
+        elif X['sup_occasions'] and X.get('sup_buts_inconnus'):
             # P1-242 : occasions connues (exclusions adverses), buts en supériorité non codés -> pas de « 0 % ».
             out.append(f"<b>{E(n)}</b> obtient {nb(X['sup_occasions'], 'occasion')} de supériorité ; buts en supériorité "
                        "non mesurés (aucun tir ni possession codé « superiorite »).")
@@ -514,7 +516,7 @@ def insights(S, spatial=None):
                 else:
                     out.append(f"{head}.")
     diff = (A['exclusions_obtenues'] - B['exclusions_obtenues'])
-    if diff:
+    if diff and not S.get('equipes_non_codees'):  # P1-245
         lead = A if diff > 0 else B
         out.append(f"Bilan des exclusions favorable à <b>{E(lead['nom'])}</b> (+{abs(diff)}) : chaque exclusion offre jusqu'à 20 s de jeu à 6 contre 5 (fin anticipée sur but ou récupération du "
                        "ballon par l'équipe en infériorité), principale situation spéciale du jeu.")
@@ -522,7 +524,7 @@ def insights(S, spatial=None):
     parts = [f"{E(S['noms'][T])} {r['suivies_but']}/{r['exclusions']}"
              + (f" (dont {r['fenetre_incomplete']} en fin de période, fenêtre incomplète)" if r.get('fenetre_incomplete') else '')
              for T, r in ax.items() if r['exclusions']]
-    if parts and (S.get('types_codes') is None or 'tir' in S['types_codes']):  # P1-244 : buts inconnus sans tir codé
+    if parts and (S.get('types_codes') is None or 'tir' in S['types_codes']) and not S.get('equipes_non_codees'):  # P1-244 : buts inconnus sans tir codé
         out.append("Exclusions adverses suivies d'un but dans les 20 s (hors penalty) : " + ' · '.join(parts) + '.')
     # P1-132 : période non codée AVANT la dernière codée (buts de cette période inconnus) -> « chaque période codée »
     # et séries signalées partielles. Codage arrêté en cours de match : bandeau « périodes non codées » (P1-58).
@@ -678,6 +680,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     shots_known = S.get('tirs_manques_mesures') is not False
     # P1-244 : aucun tir codé (feuille de fautes seule…) : buts et score inconnus, jamais « 0 – 0 ».
     goals_known = S.get('types_codes') is None or 'tir' in S['types_codes']
+    # P1-245 : équipe sans aucune action codée : ses buts / tirs / fautes inconnus (score, surnombres, arrêts adverses).
+    uncoded = list(S.get('equipes_non_codees') or [])
 
     def defense_sum(value):
         """P1-160 : somme interceptions + contres + duels gagnés ; quand une partie seulement est codée, la somme est
@@ -689,8 +693,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         return f"{value} (hors {', '.join(missing)} : non codé{'s' if len(missing) > 1 else ''})" if missing else value
 
     def snc(value):
-        """Valeur de supériorité / infériorité, ou « – » quand aucune situation ni exclusion n'est codée (P1-41)."""
-        return value if sit_known else '–'
+        """Valeur de supériorité / infériorité, ou « – » quand aucune situation ni exclusion n'est codée (P1-41), ou
+        quand une équipe n'a aucune action codée (P1-245 : ses fautes et ses buts font les surnombres des deux équipes)."""
+        return value if sit_known and not uncoded else '–'
     if not sit_known:
         rows = [('Supériorité % (non codé)', None, None, f) if l == 'Supériorité %' else (l, a, b, f) for l, a, b, f in rows]
     # P1-242 : aucun tir / possession codé en supériorité ou infériorité, mais un but suit de près une exclusion
@@ -736,6 +741,11 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             needs.pop('Exclusions obtenues')
         rows = [(f'{l} (non codé)', None, None, f) if l in needs and not needs[l] & coded else (l, a, b, f)
                 for l, a, b, f in rows]
+    if uncoded:
+        # P1-245 : colonne de l'équipe non codée vide ; chez l'autre, ce qui dépend des actions adverses aussi.
+        dep = ('Exclusions obtenues', 'Supériorité %', 'Arrêts gardienne', 'Arrêts %')
+        rows = [(l, None if 'A' in uncoded or (l.split(' (')[0] in dep) else a,
+                 None if 'B' in uncoded or (l.split(' (')[0] in dep) else b, f) for l, a, b, f in rows]
     secs.append('<section id="comparatif"><h2>Comparatif des équipes</h2>'
                 f'<div class="legend"><span><span class="chip" style="background:var(--A)"></span>{E(A["nom"])}</span>'
                 f'<span><span class="chip" style="background:var(--B)"></span>{E(B["nom"])}</span></div>'
@@ -752,7 +762,13 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     cols = sorted(set(S['periodes']) | gaps)
     per = ''.join(f'<th>{period_label(p)}</th>' if p not in gaps else f'<th title="Période non codée">{period_label(p)} (non codée)</th>' for p in cols)
     tr = lambda X: f'<tr><td>{E(X["nom"])}</td>' + ''.join(f'<td>{X["buts_periode"].get(p, 0)}</td>' if p not in gaps else '<td>–</td>' for p in cols) + f'<td><b>{X["buts"]}</b></td></tr>'
-    if goals_known:
+    if uncoded:
+        secs.append('<section id="score"><h2>Évolution du score</h2><p class="sub" id="scoreNonCode">'
+                    + E(' et '.join(S['noms'][T] for T in uncoded)) + ' : aucune action codée, buts inconnus — score et '
+                    'déroulé (temps en tête, séries) non mesurés. Buts codés : '
+                    + ' · '.join(f'{E(X["nom"])} {X["buts"]}' for T, X in (('A', A), ('B', B)) if T not in uncoded)
+                    + '.</p></section>')
+    elif goals_known:
         secs.append(f'<section id="score"><h2>Évolution du score</h2><p class="sub">Survoler un point pour la buteuse et la situation.</p>'
                     f'{score_timeline_svg(S)}{score_flow_html(S)}<table><thead><tr><th>Équipe</th>{per}<th>Total</th></tr></thead><tbody>{tr(A)}{tr(B)}</tbody></table>'
                     f'{goals_table(S, meta.get("video_link"))}</section>')
@@ -762,15 +778,15 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     'les tirs, pour les obtenir.</p></section>')
 
     def saves_cell(r):
-        return f'{r.get("arrets", 0)}/{r.get("cadres_adverses", 0)}' if shots_known else '–'  # P1-243
+        return f'{r.get("arrets", 0)}/{r.get("cadres_adverses", 0)}' if shots_known and not uncoded else '–'  # P1-243, P1-245
 
     def per_table(X):
         pp = X['par_periode']
         return ('<table><thead><tr><th>Période</th><th>Buts</th><th>Encaissés</th><th>Tirs</th><th>%</th><th>Possessions</th>'
                 '<th>Excl. obtenues</th><th title="Buts en supériorité / occasions (possessions 6c5 codées, sinon exclusions adverses)">Sup.</th><th>Pertes</th>'
                 '<th title="Arrêts de la gardienne / tirs cadrés adverses de la période">Arrêts</th></tr></thead><tbody>'
-                + ''.join(f'<tr><td>{period_label(p)}</td><td>{r["buts"] if goals_known else "–"}</td><td>{r["encaisses"] if goals_known else "–"}</td><td>{r["tirs"] if shots_known and goals_known else "–"}</td><td>{p0(r["pct"]) if shots_known else "–"}</td>'
-                          f'<td>{nc(r["possessions"], "possession")}</td><td>{nc(r["exclusions_obtenues"], "exclusion")}</td>'
+                + ''.join(f'<tr><td>{period_label(p)}</td><td>{r["buts"] if goals_known else "–"}</td><td>{r["encaisses"] if goals_known and not uncoded else "–"}</td><td>{r["tirs"] if shots_known and goals_known else "–"}</td><td>{p0(r["pct"]) if shots_known else "–"}</td>'
+                          f'<td>{nc(r["possessions"], "possession")}</td><td>{nc(r["exclusions_obtenues"], "exclusion") if not uncoded else "–"}</td>'
                           f'<td>{sup_cell(X.get("sup_buts_inconnus"), r["sup_buts"], r["sup_occasions"], False)}</td>'
                           f'<td>{nc(r["pertes"], "perte", "possession")}</td>'
                           f'<td>{saves_cell(r)}</td></tr>'
@@ -780,7 +796,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + '</tbody></table>' + ('' if (S.get('types_codes') is None or {'possession', 'exclusion', 'perte'} <= coded) and sit_known
                                         else '<p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).</p>'))
     secs.append('<section id="periodes"><h2>Dynamique par période</h2><div class="grid2">'
-                + ''.join(f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])}</h3>{per_table(X)}</div>' for T, X in (('A', A), ('B', B)))
+                + ''.join(f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])}</h3>'
+                          f'{per_table(X) if T not in uncoded else "<p class=sub>Aucune action codée (non mesuré).</p>"}</div>'
+                          for T, X in (('A', A), ('B', B)))
                 + '</div></section>')
 
     shots = [e for e in (events or []) if e['type'] == 'tir']
@@ -903,7 +921,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
 
     secs.append('<section id="defense"><h2>Défense et gardiennes</h2><table><thead><tr><th>Indicateur</th>'
                 f'<th>{E(A["nom"])}</th><th>{E(B["nom"])}</th></tr></thead><tbody>'
-                + ''.join(f'<tr><td>{l}</td><td>{a}</td><td>{b}</td></tr>' for l, a, b in (
+                + ''.join(f'<tr><td>{l}</td><td>{"–" if "A" in uncoded or (uncoded and l.startswith(("Arrêts", "% arrêts"))) else a}</td>'
+                          f'<td>{"–" if "B" in uncoded or (uncoded and l.startswith(("Arrêts", "% arrêts"))) else b}</td></tr>' for l, a, b in (
                     ('Arrêts (tirs cadrés adverses)', nc(A['arrets'], 'tir') if shots_known else '–', nc(B['arrets'], 'tir') if shots_known else '–'),
                     ('% arrêts', p0(A['pct_arrets']) if shots_known else '–', p0(B['pct_arrets']) if shots_known else '–'),
                     ('Contres', nc(A['contres'], 'contre'), nc(B['contres'], 'contre')),
@@ -1095,7 +1114,13 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     if missing:
         banner_html = (f'<p class="sub warn" id="scorePartiel" style="margin:8px 0 0">Score partiel : {"période" if len(missing) < 2 else "périodes"} '
                        f'{", ".join(map(str, missing))} sans aucun événement codé.</p>') + banner_html
-    score_txt = f"{A['buts']} – {B['buts']}" if goals_known else '– – –'  # P1-244
+    score_txt = (f"{'?' if 'A' in uncoded else A['buts']} – {'?' if 'B' in uncoded else B['buts']}" if goals_known
+                 else '– – –')  # P1-244, P1-245
+    if uncoded:
+        banner_html = (f'<p class="sub warn" id="equipeNonCodee" style="margin:8px 0 0">'
+                       + E(' et '.join(S['noms'][T] for T in uncoded)) + ' : aucune action codée (codage d\'une seule équipe) '
+                       '— score, buts encaissés, supériorités / infériorités et arrêts de la gardienne adverse non mesurés.</p>'
+                       ) + banner_html
     return f"""<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{E(title)}</title><style>{CSS}</style></head><body>
 <header><div class="sub">{E(meta.get('competition', ''))} {E(meta.get('date', ''))} {E(meta.get('lieu', ''))}</div>
