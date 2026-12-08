@@ -31,3 +31,23 @@ def test_period_table_marks_floor_p1_260():
     assert S['equipes']['A']['par_periode'][1]['sup_occasions_plancher'] is False
     html, _ = generate_report(CSV, team_names=('Nice', 'Lille'))
     assert '<td>2/≥2</td>' in html and '<td>0/1</td>' in html
+
+
+def test_csv_exports_mark_floor_p1_261():
+    """P1-261 : exports CSV (équipes et périodes) : occasions plancher écrites « ≥2 », jamais « 2 » comme un compte exact."""
+    import csv as _csv
+    import io
+    from analytics.events import compute, load_events
+    from analytics.stats_export import periods_csv, teams_csv
+    rows, _ = load_events(CSV)
+    S = compute(rows)
+    S['noms'] = {'A': 'Nice', 'B': 'Lille'}
+    teams = {r[0]: r[1:] for r in _csv.reader(io.StringIO(teams_csv(S)))}
+    assert teams['Supériorités (occasions)'] == ['1', '≥2']
+    assert teams['Infériorités (occasions)'] == ['≥2', '1']
+    assert teams['Supériorité %'][1] == ''
+    per = list(_csv.reader(io.StringIO(periods_csv(S))))
+    col = per[0].index('sup_occasions')
+    lille = [r for r in per[1:] if r[0] == 'Lille' and r[1] == '1'][0]
+    nice = [r for r in per[1:] if r[0] == 'Nice' and r[1] == '1'][0]
+    assert lille[col] == '≥2' and nice[col] == '1'

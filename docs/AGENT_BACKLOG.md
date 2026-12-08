@@ -189,6 +189,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-261** (passage 121) Exports CSV `teams_csv` / `periods_csv` : occasions de supériorité / infériorité
+  relevées au nombre de buts (plancher P1-259 / P1-260) écrites « ≥2 » (texte, fichier UTF-8 avec BOM) au lieu de « 2 »
+  présenté comme un compte exact ; `stats_export._cell` + `FLOOR_FLAGS`. Test
+  `tests/test_analytics_powerplay_floor_p1_259.py::test_csv_exports_mark_floor_p1_261` (échoue sans le correctif).
 - [x] **P1-260** (passage 120) Même plancher par période (`advanced._powerplay`, colonne « Sup. » de « Dynamique par
   période ») : `sup_occasions_plancher` par période, cellule « 2/≥2 ». Test ajouté dans
   `tests/test_analytics_powerplay_floor_p1_259.py::test_period_table_marks_floor_p1_260`. L'export CSV par période garde

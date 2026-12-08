@@ -113,6 +113,18 @@ def _misses_unknown(S, team, key, types):
     return not shots_measured(S, owner)
 
 
+# P1-261 : occasions relevées au nombre de buts (exclusions non codées) = plancher -> « ≥n » (texte), pas un compte exact.
+FLOOR_FLAGS = {'sup_occasions': 'sup_occasions_plancher', 'inf_occasions': 'inf_occasions_plancher'}
+
+
+def _cell(row, key):
+    v = row.get(key)
+    flag = FLOOR_FLAGS.get(key)
+    if flag and row.get(flag) and v is not None:
+        return f'≥{_fmt(v)}'
+    return _fmt(v)
+
+
 def _any_surplus_unknown(S):
     return any(S['equipes'][T].get('sup_buts_inconnus') for T in ('A', 'B'))
 
@@ -167,7 +179,7 @@ def teams_csv(S):
     rows = [['indicateur', S['noms']['A'], S['noms']['B']]]
     for label, key, types in TEAM_ROWS:
         ok = _measured(S, types)
-        rows.append([label] + [_fmt(S['equipes'][T].get(key)) if ok and not _surplus_unknown(S, T, key, types)
+        rows.append([label] + [_cell(S['equipes'][T], key) if ok and not _surplus_unknown(S, T, key, types)
                                and not _depends_on_uncoded(S, T, key) and not _misses_unknown(S, T, key, types) else ''
                                for T in ('A', 'B')])
     return _csv(rows)
@@ -187,7 +199,7 @@ def periods_csv(S):
     rows = [['equipe', 'periode'] + [c for c, _, _ in PERIOD_COLUMNS]]
     for T in ('A', 'B'):
         for p, r in (S['equipes'][T].get('par_periode') or {}).items():
-            rows.append([S['noms'][T], p] + [_fmt(r.get(key)) if _measured(S, types) and not _surplus_unknown(S, T, key, types)
+            rows.append([S['noms'][T], p] + [_cell(r, key) if _measured(S, types) and not _surplus_unknown(S, T, key, types)
                                               and not _depends_on_uncoded(S, T, key) and not _misses_unknown(S, T, key, types) else ''
                                               for _, key, types in PERIOD_COLUMNS])
     return _csv(rows)
