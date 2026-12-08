@@ -19,6 +19,7 @@ MAX_TIMEOUTS_REGULAR = 2  # temps morts par équipe en temps réglementaire (Wor
 SPRINT_LATE_TOLERANCE_S = 3  # P1-274 : avance tolérée d'une action sur le sprint (saisie à la main)
 SPRINT_IGNORED_TYPES = {'sprint', 'temps_mort', 'entree', 'sortie'}
 MAX_TIMEOUTS_EXTRA = 1  # temps morts par équipe pour l'ensemble des prolongations (World Aquatics)
+TIMEOUT_POSSESSION_OVER_S = 30  # P1-278 : possession terminée par un changement de ballon au plus tard 30 s de chrono après son début
 
 
 KEEPER_LABELS = {'gb', 'gk', 'g', 'gardienne', 'gardien', 'gardien de but', 'gardienne de but', 'goalkeeper',
@@ -699,7 +700,18 @@ def checks(events, pool=None, names=None, shootout=None):
             goal_since = last is not None and (last['issue'] == 'but' or any(
                 g['type'] == 'tir' and g['issue'] == 'but' and g['periode'] == e['periode'] and last['t'] <= g['t'] <= e['t']
                 for g in events))
-            if last is not None and last['equipe'] != e['equipe'] and not goal_since:
+            # P1-278 : possession adverse déjà TERMINÉE par un changement de ballon avant le temps mort -> l'équipe du
+            #     temps mort a le ballon même si sa possession n'est pas encore codée : tir adverse arrêté / hors cadre,
+            #     perte adverse, interception ou relance de l'équipe du temps mort entre la possession et le temps
+            #     mort, ou possession « perte / tir_rate / fin_30s » commencée 30 s (de chrono) ou plus avant.
+            turned = last is not None and last['equipe'] != e['equipe'] and (any(
+                g['periode'] == e['periode'] and last['t'] <= g['t'] <= e['t'] and (
+                    (g['equipe'] == last['equipe'] and (g['type'] == 'perte' or (
+                        g['type'] == 'tir' and g['issue'] in ('arret', 'hors_cadre'))))
+                    or (g['equipe'] == e['equipe'] and g['type'] in ('interception', 'relance')))
+                for g in events) or (last['issue'] in ('perte', 'tir_rate', 'fin_30s')
+                                     and e['t'] - last['t'] >= TIMEOUT_POSSESSION_OVER_S))
+            if last is not None and last['equipe'] != e['equipe'] and not goal_since and not turned:
                 wrong.append(e)
         if wrong:
             issues.append(f"{len(wrong)} {_pl(len(wrong), 'temps mort codé', 'temps morts codés')} pour l'équipe qui n'a pas le ballon d'après la dernière possession "
