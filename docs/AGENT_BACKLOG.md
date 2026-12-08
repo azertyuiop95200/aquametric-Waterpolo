@@ -189,6 +189,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-221** (passage 109) Séquences 3D du rapport tactique (`tracking3d/tactics_viz.pick_key_sequences`) : « Système
+  défensif dominant » / « formation la plus utilisée » écrits même sur quelques secondes analysées, et part dite
+  « % des attaques placées » (c'est du temps). Échantillon < 30 s → « Échantillon court (N s analysées) : tendance non
+  conclue » ; libellé « du temps d'attaque placée analysé ». Test `tests/test_tracking3d_key_sequences_sample_p1_221.py` (2).
 - [x] **P1-220** (passage 109) Observations tactiques (`tracking3d/tactics._observations`) : « défend surtout en … » et
   « attaque majoritairement en … » s'écrivaient même sur 2 images classées (0,4 s). Durées d'échantillon notées
   (`systemes_defensifs_duree_s`, `formations_offensives_duree_s`) ; sous 30 s (`OBS_MIN_SAMPLE_S`) la phrase devient
@@ -3919,9 +3923,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
   ouverte, fusion humaine ; décision `after_timeouts` en attente). Aucun commit externe depuis le passage 108. Angle :
   lacunes notées au passage 108 (seuil d'échantillon des observations tactiques, tir à x = 0).
-- Faits : P1-220 (tendances tactiques seulement au-delà de 30 s analysées, échantillon affiché ; tir à x = 0 m).
-- Tests : nouveau `test_tracking3d_observations_sample_p1_220.py` (5) ; 742 tests purs analytics + tracking3d +
-  match_report OK localement (7 erreurs `test_tracking3d_v1` = fastapi absent, connu) ; CI v12-ci sur `agent/p1-220`.
+- Faits : P1-220 (tendances tactiques seulement au-delà de 30 s analysées, échantillon affiché ; tir à x = 0 m),
+  P1-221 (même règle pour les légendes des séquences 3D ; part exprimée en temps).
+- Tests : nouveaux `test_tracking3d_observations_sample_p1_220.py` (5), `test_tracking3d_key_sequences_sample_p1_221.py`
+  (2) ; 744 tests purs analytics + tracking3d +
+  match_report OK localement (7 erreurs `test_tracking3d_v1` = fastapi absent, connu) ; CI v12-ci verte sur `agent/p1-220` et `agent/p1-221` avant
+  chaque avance rapide de main.
 - Lacunes : aucune nouvelle.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision

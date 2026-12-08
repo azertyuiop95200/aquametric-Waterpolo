@@ -46,18 +46,27 @@ def pick_key_sequences(result, max_n=6):
         else:
             picks.append((s, title, why))
 
+    from .tactics import OBS_MIN_SAMPLE_S, _sample_s
+
+    def short(r, key):
+        # P1-221 : « dominant / la plus utilisée » ne s'écrit pas sur un échantillon de quelques secondes.
+        sec = _sample_s(r, key)
+        return f" Échantillon court ({sec:.0f} s analysées) : tendance non conclue." if sec is not None and sec < OBS_MIN_SAMPLE_S else ""
+
     for tm, r in result.get("equipes", {}).items():
         opp = [t for t in result["equipes"] if t != tm]
         if r.get("systemes_defensifs") and opp:
             sysname = r["systemes_defensifs"][0]["systeme"]
             add(best(lambda s, o=opp[0], sy=sysname: s["attaque"] == o and s["defense_adverse"] == sy),
                 f"Défense de {tm} : {sysname}",
-                f"Système défensif dominant de {tm} ({r['systemes_defensifs'][0]['part_pct']:.0f} % du temps d'attaque placée adverse analysé, supériorités comprises).")
+                f"Système défensif dominant de {tm} ({r['systemes_defensifs'][0]['part_pct']:.0f} % du temps d'attaque placée adverse analysé, supériorités comprises)."
+                + short(r, "systemes_defensifs_duree_s"))
         if r.get("formations_offensives"):
             f = r["formations_offensives"][0]
             add(best(lambda s, f=f, tm=tm: s["attaque"] == tm and s["formation"] == f["formation"] and s["situation"] == f["situation"]),
                 f"Attaque de {tm} : {f['formation']}",
-                f"Formation offensive la plus utilisée par {tm} ({f['part_pct']:.0f} % des attaques placées).")
+                f"Formation offensive la plus utilisée par {tm} ({f['part_pct']:.0f} % du temps d'attaque placée analysé)."
+                + short(r, "formations_offensives_duree_s"))
     for sit, title in (("supériorité (6c5)", "Supériorité numérique"), ("contre-attaque", "Contre-attaque")):
         s = best(lambda s, sit=sit: s["situation"] == sit)
         if s is not None and not isinstance(s, tuple):
