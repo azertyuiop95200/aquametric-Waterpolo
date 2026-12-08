@@ -1694,6 +1694,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   renommée « Exclusion définitive », remplie aussi pour ces fautes (`events.fouls_by_player_period` via
   `definitive_foul`), légende complétée. Test : `…_p1_239.py::test_brutality_fills_the_definitive_exclusion_column_p2_194`.
 
+- [x] **P2-195** (passage 115) Séance de tirs au but : le détail marquait ✗ tout tir manqué, sans distinguer un arrêt
+  de la gardienne d'un tir hors cadre / poteau / contré, et les arrêts de la séance (exclus à juste titre des
+  statistiques du match) n'apparaissaient nulle part. `events.shootout_summary` ajoute `gardiennes` (arrêts, tirs cadrés
+  subis, détail par gardienne quand la colonne « gardienne » est codée) ; `report._shootout_detail` affiche
+  « Gardiennes pendant la séance : … » (`#tirsAuButGardiennes`). Statistiques du match inchangées. Test :
+  `tests/test_analytics_shootout_goalkeepers_p2_195.py` (4 tests, 2 échouent sans le correctif).
+
 - [x] **P2-68** (passage 41) Feuille de totaux avec une colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots »,
   « Buts / Tirs »…, cellules « 2/5 » ou « 2 - 5 ») : la feuille n'était pas reconnue (aucune colonne « buts »). Lue et
   séparée en buts + tirs (`box_score.GOALS_SHOTS`) ; « - » = non renseigné (jamais 0/0) ; cellule illisible ou buts > tirs =

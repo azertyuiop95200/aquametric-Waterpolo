@@ -335,7 +335,21 @@ def shootout_summary(shootout):
     a, b = out['A']['buts'], out['B']['buts']
     out['vainqueur'] = 'A' if a > b else 'B' if b > a else None
     # Détail tir par tir dans l'ordre codé (P2-57) : tireuse (vide si non codée) et issue.
-    out['detail'] = [dict(equipe=e['equipe'], joueur=e.get('joueur') or '', issue=e['issue']) for e in shootout]
+    out['detail'] = [dict(equipe=e['equipe'], joueur=e.get('joueur') or '', issue=e['issue'],
+                          gardienne=e.get('gardienne') or '') for e in shootout]
+    # P2-195 : arrêts de chaque gardienne pendant la séance (tirs adverses « arret ») ; un tir hors cadre / sur le
+    # poteau / contré n'est pas un arrêt. Par gardienne seulement quand elle est codée sur le tir (colonne gardienne).
+    out['gardiennes'] = {}
+    for T in ('A', 'B'):
+        faced = [e for e in shootout if e['equipe'] != T]
+        gks = {}
+        for e in faced:
+            if e.get('gardienne') and e['issue'] in ('but', 'arret'):
+                g = gks.setdefault(e['gardienne'], dict(arrets=0, cadres=0))
+                g['cadres'] += 1
+                g['arrets'] += e['issue'] == 'arret'
+        out['gardiennes'][T] = dict(arrets=sum(e['issue'] == 'arret' for e in faced),
+                                    cadres_subis=sum(e['issue'] in ('but', 'arret') for e in faced), par_gardienne=gks)
     return out
 
 

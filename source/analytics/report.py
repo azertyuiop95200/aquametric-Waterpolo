@@ -1006,8 +1006,23 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             if shots:
                 cells = ' '.join(f"{'✓' if d['issue'] == 'but' else '✗'}{'#' + E(d['joueur']) if d['joueur'] else '?'}" for d in shots)
                 rows.append(f'<li>{E(noms[T])} : {cells}</li>')
+        if not rows:
+            return ''
+        # P2-195 : arrêts des gardiennes pendant la séance (un tir manqué n'est pas forcément un arrêt : hors cadre,
+        # poteau, contré) ; détail par gardienne quand la colonne « gardienne » est codée sur les tirs.
+        gk = []
+        for T in ('A', 'B'):
+            X = (so.get('gardiennes') or {}).get(T) or {}
+            if not X.get('cadres_subis'):
+                continue
+            per = ', '.join(f"#{E(g)} {v['arrets']}/{v['cadres']}" for g, v in sorted(
+                (X.get('par_gardienne') or {}).items(), key=lambda kv: (len(kv[0]), kv[0])))
+            gk.append(f"{E(noms[T])} {X.get('arrets', 0)} arrêt{'s' if X.get('arrets', 0) > 1 else ''} sur "
+                      f"{X.get('cadres_subis', 0)} tir{'s' if X.get('cadres_subis', 0) > 1 else ''} cadré"
+                      f"{'s' if X.get('cadres_subis', 0) > 1 else ''}" + (f' ({per})' if per else ''))
+        gk_html = (f'<p id="tirsAuButGardiennes">Gardiennes pendant la séance : {" · ".join(gk)}.</p>') if gk else ''
         return (f'<details class="sub" id="tirsAuButDetail"><summary>Détail des tirs au but</summary><ul>{"".join(rows)}</ul>'
-                f'</details>') if rows else ''
+                f'{gk_html}</details>')
 
     banner_html = f'<p class="warn" style="margin:12px 0 0">{E(banner)}</p>' if banner else ''
     so = S.get('tirs_au_but')
