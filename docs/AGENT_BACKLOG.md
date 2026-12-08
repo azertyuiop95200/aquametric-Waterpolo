@@ -4127,3 +4127,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
   sur `after_timeouts`, P3-1.
+
+### 2026-12-08 ~05:40–06:05 UTC (passage 114)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décision `after_timeouts` en attente). Aucun commit externe depuis le passage 113. Angle :
+  exclusions pour le reste du match (3e faute, brutalité, EWS) à travers temps de jeu, +/-, cohérence et tableau des fautes.
+- Faits : P1-239 (joueuse exclue définitivement sortie de l'eau à sa faute : temps de jeu et +/- justes sans sortie
+  codée), P1-240 (actions après une brutalité / EWS signalées), P1-241 (remplaçante non signalée comme 8e joueuse,
+  sortie codée ensuite non « orpheline » ; `events.definitive_foul` partagée), P2-194 (colonne « Exclusion définitive »
+  remplie pour brutalité / EWS).
+- Tests : `test_analytics_definitive_exclusion_time_p1_239.py` (6 tests, chacun échouant sans son correctif) ; 699 tests
+  purs analytics + match_report OK localement ; CI v12-ci verte sur `agent/p1-239`, `agent/p1-240`, `agent/p1-241`,
+  `agent/p2-194` avant chaque avance rapide de main.
+- Lacunes : brutalité = exclusion + penalty comptés comme 2 fautes personnelles (règle non confirmée, inchangé) ;
+  après une brutalité, l'infériorité dure 4 min (pas 20 s) : « Exclusions suivies d'un but » (fenêtre 20 s) et le
+  contrôle 1b ne le modélisent pas — à traiter seulement avec une source de règles confirmée.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
+  sur `after_timeouts`, P3-1.
