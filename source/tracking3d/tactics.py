@@ -696,14 +696,14 @@ def _observations(out):
         if r["systemes_defensifs"]:
             top = r["systemes_defensifs"][0]
             if top["part_pct"] >= 40:
-                obs.append(f"{tm} défend surtout en {top['systeme']} ({top['part_pct']:.0f} % des attaques placées adverses analysées).")
+                obs.append(f"{tm} défend surtout en {top['systeme']} ({top['part_pct']:.0f} % du temps d'attaque placée adverse analysé, supériorités comprises).")
             # P1-217 : « souvent doublée » exige une part réelle (≥ 30 % des attaques placées adverses analysées) ; avant,
             # un système « Brescia / lâcher / compacte » en 2e position à 3 % suffisait, à côté d'un pressing à 97 %.
             doubled = sum(s["part_pct"] for s in r["systemes_defensifs"]
                           if any(k in s["systeme"] for k in DOUBLED_CF_KEYS))
             if doubled >= DOUBLED_CF_MIN_PCT:
-                obs.append(f"Contre {tm} : l'avant-centre est doublée sur {doubled:.0f} % des attaques placées adverses "
-                           f"analysées → les tirs extérieurs des demis et de l'arrière seront ouverts ; travailler les tirs "
+                obs.append(f"Contre {tm} : l'avant-centre est doublée sur {doubled:.0f} % du temps d'attaque "
+                           f"placée adverse analysé → les tirs extérieurs des demis et de l'arrière seront ouverts ; travailler les tirs "
                            f"à 6-7 m et les permutations rapides côté opposé.")
             ind = r.get("indicateurs_defense", {})
             if ind.get("perimetre_libre", 0) >= 1.5:

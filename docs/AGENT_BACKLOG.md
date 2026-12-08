@@ -2024,6 +2024,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (`events.after_timeouts` → `sans_tir_fin_periode`, paragraphe `#apresTempsMort`).
   `test_timeout_near_end_of_period_without_shot_flagged_p2_128`.
 ### P3 — nettoyage / optimisation
+- [x] **P3-52** (passage 108) Section tactique du suivi vidéo (`tracking3d/tactics._observations`, `tactics_viz`) : les
+  parts de systèmes défensifs sont des parts d'IMAGES (temps), supériorités comprises, mais étaient dites « % des
+  attaques placées adverses » -> « % du temps d'attaque placée adverse analysé, supériorités comprises ». Tableau
+  « Présence et activité » : « V. max » expliquée (98e centile des vitesses suivies). Test ajouté dans
+  `tests/test_tracking3d_observations_p1_217.py`.
 - [x] **P3-51** (passage 108) Rapport consolidé du match local (`match_report.consolidate`, export CSV de
   `local_start_routes`) : deux pistes du même numéro dans une même partie listaient la partie deux fois (« Q1 Q1 Q2 ») ;
   dédoublonné comme `match_chain`. Test `tests/test_match_report_quarts_dedup_p3_51.py`.
@@ -3883,3 +3888,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
   sur `after_timeouts`, P3-1.
+
+### 2026-12-07 ~23:40 – 2026-12-08 ~00:15 UTC (passage 108)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décision `after_timeouts` en attente). Aucun commit externe depuis le passage 107. Angle :
+  chiffres et phrases produits par le suivi vidéo (`tracking3d/stats`, `tactics`, `fusion`, `youtube`) et le rapport
+  consolidé du match local (`match_report`), moins audités que `analytics/`.
+- Faits : P1-216 (sprints = effort > 2 m/s tenu ≥ 1 s, plus un par image au-dessus du seuil), P1-217 (« avant-centre
+  doublée » seulement si ces défenses pèsent ≥ 30 %), P1-218 (action Gemini non comptée ne confirme plus un tir : plus
+  de but compté depuis une observation à confiance insuffisante), P1-219 (heures YouTube / décalage « nan » / « inf »
+  refusés), P3-51 (partie citée une fois par joueuse), P3-52 (parts défensives = temps, V. max expliquée).
+- Tests : nouveaux `test_tracking3d_sprints_p1_216.py` (4), `test_tracking3d_observations_p1_217.py` (3),
+  `test_tracking3d_fusion_uncounted_p1_218.py` (2), `test_tracking3d_parse_clock_nonfinite_p1_219.py` (10),
+  `test_match_report_quarts_dedup_p3_51.py` (1) ; 737 tests purs analytics + tracking3d OK localement (7 erreurs
+  `test_tracking3d_v1` = fastapi absent, connu) ; CI v12-ci verte sur chaque branche `agent/*` avant l'avance rapide.
+- Lacunes : `tactics._action_tendencies` lit `x_m or x_depart_m` (un tir à x = 0,0 m prendrait le départ) — sans
+  enjeu réel (ligne de but) ; `systemes_defensifs` n'expose pas le nombre d'images (aucun seuil d'échantillon pour
+  « défend surtout »), à envisager avec P0-14 sur vraies vidéos.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
+  sur `after_timeouts`, seuil d'échantillon des observations tactiques, P3-1.

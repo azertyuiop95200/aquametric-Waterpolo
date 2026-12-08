@@ -21,3 +21,10 @@ def test_doubling_share_summed_and_stated():
                               ("zone M / lâcher sur la pointe", 15.0)]))
     line = next(o for o in obs if "avant-centre" in o)
     assert "40 %" in line
+
+
+def test_share_is_described_as_time_including_man_up():
+    # P3-52 : parts calculées sur les images (temps), supériorités comprises — pas un nombre d'attaques.
+    obs = _observations(_out([("pressing (homme à homme serré)", 80.0)]))
+    line = next(o for o in obs if "défend surtout" in o)
+    assert "du temps d'attaque placée adverse analysé, supériorités comprises" in line

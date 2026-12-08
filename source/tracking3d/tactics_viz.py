@@ -52,7 +52,7 @@ def pick_key_sequences(result, max_n=6):
             sysname = r["systemes_defensifs"][0]["systeme"]
             add(best(lambda s, o=opp[0], sy=sysname: s["attaque"] == o and s["defense_adverse"] == sy),
                 f"Défense de {tm} : {sysname}",
-                f"Système défensif dominant de {tm} ({r['systemes_defensifs'][0]['part_pct']:.0f} % des attaques placées adverses).")
+                f"Système défensif dominant de {tm} ({r['systemes_defensifs'][0]['part_pct']:.0f} % du temps d'attaque placée adverse analysé, supériorités comprises).")
         if r.get("formations_offensives"):
             f = r["formations_offensives"][0]
             add(best(lambda s, f=f, tm=tm: s["attaque"] == tm and s["formation"] == f["formation"] and s["situation"] == f["situation"]),

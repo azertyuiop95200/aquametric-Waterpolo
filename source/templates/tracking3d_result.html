@@ -115,7 +115,7 @@
   <div class="section-head"><div><span class="eyebrow">JOUEUSES · TRACKING</span><h2>Présence et activité</h2></div></div>
   {% if summary.cote_attaque %}<p class="muted t3d-note" id="t3dSide">Côté d'attaque (moitié offensive) : {{ summary.cote_attaque }}.</p>{% endif %}
   <div class="t3d-scroll"><table class="t3d-table">
-    <thead><tr><th>Joueuse</th><th class="num">Présence</th><th>Séquences</th><th class="num">Distance</th><th class="num">V. max</th><th class="num" title="Efforts au-dessus de 2 m/s tenus au moins 1 s">Sprints</th><th class="num">Moitié off.</th><th class="num">Possession</th></tr></thead>
+    <thead><tr><th>Joueuse</th><th class="num">Présence</th><th>Séquences</th><th class="num">Distance</th><th class="num" title="98e centile des vitesses suivies (écarte les pointes isolées du suivi)">V. max</th><th class="num" title="Efforts au-dessus de 2 m/s tenus au moins 1 s">Sprints</th><th class="num">Moitié off.</th><th class="num">Possession</th></tr></thead>
     <tbody>
     {% for r in summary.joueuses %}
       <tr><td><span class="t3d-dot" data-team="{{ r.equipe }}"></span>{{ r.joueuse }}{% if fusion and r.joueuse in fusion.identity_suggestions %} <small>(n°{{ fusion.identity_suggestions[r.joueuse] }} ?)</small>{% endif %} <small class="muted">{{ r.equipe }}</small></td>
@@ -126,7 +126,7 @@
     {% endfor %}
     </tbody>
   </table></div>
-  <p class="muted t3d-note">« ? » = numéro de bonnet non lu. Les occlusions de moins de 4 s comptent comme du temps de présence. Sprint = effort au-dessus de 2 m/s tenu au moins 1 s.</p>
+  <p class="muted t3d-note">« ? » = numéro de bonnet non lu. Les occlusions de moins de 4 s comptent comme du temps de présence. Sprint = effort au-dessus de 2 m/s tenu au moins 1 s. V. max = 98e centile des vitesses suivies.</p>
 </section>
 {% endif %}
 
