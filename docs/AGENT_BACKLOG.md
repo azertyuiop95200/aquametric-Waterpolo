@@ -2024,6 +2024,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (`events.after_timeouts` → `sans_tir_fin_periode`, paragraphe `#apresTempsMort`).
   `test_timeout_near_end_of_period_without_shot_flagged_p2_128`.
 ### P3 — nettoyage / optimisation
+- [x] **P3-51** (passage 108) Rapport consolidé du match local (`match_report.consolidate`, export CSV de
+  `local_start_routes`) : deux pistes du même numéro dans une même partie listaient la partie deux fois (« Q1 Q1 Q2 ») ;
+  dédoublonné comme `match_chain`. Test `tests/test_match_report_quarts_dedup_p3_51.py`.
 
 - [x] **P3-27** (passage 82) Accords / français des autres pages : intelligence de match (« goal(s) · shot(s) · pass tags »
   → « 2 buts · 1 tir · 3 passes taguées »), formulaire nouvelle analyse (« un fichier vidéo ou plusieurs »), données et

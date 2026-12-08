@@ -106,7 +106,8 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
             agg = players.setdefault(key, {"equipe": tn, "numero": int(num), "quarts": [], "presence_s": 0.0,
                                            "distance_m": 0.0, "vitesse_max_ms": None, "sprints": 0,
                                            "possession_s": 0.0})
-            agg["quarts"].append(q["label"])
+            if q["label"] not in agg["quarts"]:      # P3-51 : deux pistes du même numéro -> partie citée une fois
+                agg["quarts"].append(q["label"])
             agg["presence_s"] += _f(p.get("temps_presence_s"))
             agg["distance_m"] += _f(p.get("distance_m"))
             vmax = _f(p.get("vitesse_max_ms"), None)   # None = non mesurée (P1-99), jamais 0,0 m/s
