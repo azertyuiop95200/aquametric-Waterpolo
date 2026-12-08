@@ -4313,3 +4313,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
   sur `after_timeouts`, P3-1.
+
+### 2026-12-08 ~09:40–10:25 UTC (passage 118)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décision `after_timeouts` en attente). Aucun commit externe depuis le passage 117. Angle :
+  la lacune notée au passage 116 (« P1-243 au niveau match seulement ») — cas réaliste d'un import multi-fichiers :
+  codage complet d'une équipe + feuille de buteuses de l'autre.
+- Faits : P1-251 (règle « buts seuls » par équipe : `events.shots_measured`, rapport, exports CSV, couverture, résumé),
+  P1-252 (feuille de totaux : tirs / arrêts adverses plus comparés à un codage de buts seuls), P1-253 (finition et
+  choix de tir non calculés sur une référence de zones faussée), P1-254 (tirs par joueuse par situation / zone :
+  « n/– »), P1-255 (zones et situations d'équipe : « n/– »).
+- Tests : 5 nouveaux fichiers (16 tests, échouent sans leur correctif sauf gardes de non-régression) ; 759 tests purs
+  analytics + match_report + tracking_setup OK localement ; CI v12-ci verte sur `agent/p1-251`, `agent/p1-252`,
+  `agent/p1-253`, `agent/p1-254`, `agent/p1-255` avant chaque avance rapide de main.
+- Lacunes : seuil `GOALS_ONLY_TEAM_MIN` = 3 (arbitraire, documenté ; 1–2 buts seuls restent « mesurés » pour garder
+  les tests historiques P1-243 / P3-18 / box_score). `advanced.moment_tir` (tirs après 20 s de possession) n'applique
+  pas encore la règle (cas rare : possessions codées avec feuille de buteuses). Règles « codage partiel » désormais
+  réparties entre `events` (`shots_measured`, `_goals_only_team`, `ONE_TEAM_MIN_EVENTS`) et leurs consommateurs —
+  factorisation possible en P3.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
+  sur `after_timeouts`, `moment_tir` avec buts seuls, P3-1.
