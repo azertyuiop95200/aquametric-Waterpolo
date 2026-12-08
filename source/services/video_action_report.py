@@ -148,7 +148,15 @@ def bounded_possessions(actions):
     for action in actions:
         if action["side"] != "unknown" and action.get("counted", True):
             groups[(action["side"], action["segment_index"])].append(action)
+    # P1-223 : début de possession ADVERSE observé dans la même séquence continue -> la possession a changé de mains
+    # entre le début et la fin proposés : l'intervalle n'est pas une possession, il est écarté (jamais recoupé).
+    other_starts = defaultdict(list)
+    for (side, segment_index), rows in groups.items():
+        other_starts[(side, segment_index)] = [a["second"] for (s2, seg2), r2 in groups.items()
+                                               if seg2 == segment_index and s2 != side
+                                               for a in r2 if a["event_type"] == "possession_start"]
     intervals = []
+    crossed = 0
     for (side, segment_index), rows in groups.items():
         start = None
         ambiguous = False
@@ -158,7 +166,10 @@ def bounded_possessions(actions):
                 ambiguous = ambiguous or start is not None
                 start = action
             elif kind == "possession_end":
-                if start and not ambiguous and start["second"] < action["second"]:
+                if start and not ambiguous and start["second"] < action["second"] and any(
+                        start["second"] < t < action["second"] for t in other_starts[(side, segment_index)]):
+                    crossed += 1
+                elif start and not ambiguous and start["second"] < action["second"]:
                     observed = sorted((a for a in rows if start["second"] <= a["second"] <= action["second"]), key=lambda a: a["second"])
                     shots = [a for a in observed if a["event_type"] in {"goal", "shot_on_target", "shot_off_target", "shot_blocked"}]
                     intervals.append({"start_second": start["second"], "end_second": action["second"],
@@ -171,7 +182,7 @@ def bounded_possessions(actions):
                 ambiguous = False
     intervals.sort(key=lambda i: (i["start_second"], i["end_second"], i["side"], i["segment_index"]))
     return {"count": len(intervals) if intervals else None, "intervals": intervals,
-            "note": "Bornes de possession proposées par le modèle dans une même séquence continue. Débuts successifs sans fin intermédiaire exclus. Durées en temps vidéo, pas en chrono de jeu ; aucune extrapolation aux possessions manquantes."}
+            "note": "Bornes de possession proposées par le modèle dans une même séquence continue. Débuts successifs sans fin intermédiaire exclus." + (f" {crossed} intervalle{'s' if crossed > 1 else ''} écarté{'s' if crossed > 1 else ''} : début de possession adverse entre le début et la fin proposés." if crossed else "") + " Durées en temps vidéo, pas en chrono de jeu ; aucune extrapolation aux possessions manquantes."}
 
 
 def possession_efficiency(intervals):

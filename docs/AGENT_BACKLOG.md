@@ -189,6 +189,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-223** (passage 110) Possessions vidéo (`services/video_action_report.bounded_possessions`) : un début et une
+  fin « pour » proposés par le modèle étaient appariés même si un début de possession ADVERSE (compté, même séquence)
+  tombait entre les deux — durée moyenne, tirs et passes par possession faussés. Intervalle écarté (jamais recoupé) et
+  compté dans la note. Test `tests/test_video_possession_crossed_p1_223.py` (3, 1 échoue sans le correctif ; nécessite
+  SQLAlchemy → CI).
 - [x] **P1-222** (passage 110) Import d'événements (`analytics/events.load_events`) : un `video_s` négatif (« -30 »,
   « -3,5 s ») était gardé ; le rapport affichait un lien « ▶ -1:30 » vers `#t=-30`. Ligne refusée et listée
   (« video_s négatif … ≥ 0 »), comme un video_s illisible ; validé après le décalage de partie. Test
