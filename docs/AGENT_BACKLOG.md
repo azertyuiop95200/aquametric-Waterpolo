@@ -189,6 +189,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-266** (passage 123) Séance de tirs au but codée AVANT la fin du match (situation tirs_au_but en période 4
+  avec un chrono > 0, ou dans une période suivie d'autres actions) : rien ne le signalait. `consistency.shootout_checks`
+  ajoute un contrôle « N tirs de séance codés avant le dernier événement du match (période p) » ; lignes jamais
+  déplacées, toujours hors score. `tests/test_analytics_shootout_before_end_p1_266.py` (3 tests, 1 échoue sans le correctif).
 - [x] **P1-265** (passage 122) Import : chronos tous entiers ≤ durée de période en minutes (« 7 », « 5 », « 2 ») =
   probablement des minutes ; lus comme des secondes restantes (format documenté), tous les événements tombaient dans
   les 8 dernières secondes de leur période (frise, temps forts, possessions faussés) sans rien dire.

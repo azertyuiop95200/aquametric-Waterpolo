@@ -71,6 +71,18 @@ def shootout_checks(events, shootout, names=None):
     if abs(sa - sb) > 1:
         issues.append(f"Séance de tirs au but : {_pl(sa, f'{sa} tir', f'{sa} tirs')} pour {names['A']} et {sb} pour {names['B']} — les équipes "
                       f"tirent en alternance (écart d'un tir au plus) : tir manquant ou équipe à vérifier.")
+    # P1-266 : une séance se tire après la fin du temps de jeu. Un tir de séance codé AVANT le dernier événement du
+    # match (séance écrite en période 4 avec un chrono > 0, ou dans une période déjà suivie d'actions) = période /
+    # chrono ou situation tirs_au_but à vérifier ; avant, rien ne le signalait. Jamais déplacé ni corrigé d'office.
+    timed = [e['t'] for e in events if isinstance(e.get('t'), (int, float))]
+    if timed:
+        last = max(timed)
+        early = [e for e in shootout if isinstance(e.get('t'), (int, float)) and e['t'] < last]
+        if early:
+            n = len(early)
+            issues.append(f"Séance de tirs au but : {_pl(n, '1 tir de séance codé', f'{n} tirs de séance codés')} avant "
+                          f"le dernier événement du match (période {early[0]['periode']}) — une séance se tire après la "
+                          f"fin du temps de jeu : période / chrono ou situation tirs_au_but à vérifier.")
     scored = Counter(e['equipe'] for e in shootout if e['issue'] == 'but')
     if scored.get('A', 0) == scored.get('B', 0):
         issues.append(f"Séance de tirs au but à égalité ({scored.get('A', 0)}–{scored.get('B', 0)}) : une séance se "
