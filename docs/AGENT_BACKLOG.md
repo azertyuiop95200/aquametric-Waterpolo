@@ -189,6 +189,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-273** (passage 126) Même cas que P1-272 dans les contrôles de cohérence (4b) : « P2 : 2 buts en supériorité
+  pour 1 supériorité codée — exclusions probablement non codées » affiché pour 2 buts dans les 4 min d'une brutalité
+  adverse. La période dont l'excédent tient dans ces fenêtres n'est plus signalée (`analytics/consistency.py`, réutilise
+  `advanced.floor_from_brutality`) ; but hors fenêtre ou exclusion simple : toujours signalé. 2 tests ajoutés au fichier
+  de P1-272 (1 échoue sans le correctif).
 - [x] **P1-272** (passage 126) Plusieurs buts en supériorité pendant les 4 min d'UNE brutalité adverse : occasions
   relevées au nombre de buts (plancher P1-259, inchangé : attaques ratées de ces 4 min non codées, % non mesuré) mais la
   raison affichée était fausse — « exclusions non codées » / « exclusions non toutes codées » / couverture « Toutes les

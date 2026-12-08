@@ -343,6 +343,15 @@ def checks(events, pool=None, names=None, shootout=None):
         # P1-161 : le message nomme les périodes en défaut ; avant, « 2 buts pour 6 supériorités » (totaux du match)
         # semblait cohérent alors que la P4 comptait 2 buts pour 1 exclusion.
         short = [(p, c[1], c[2] or c[3]) for p, c in sorted(by.items()) if c[1] > (c[2] or c[3])]
+        # P1-273 : plusieurs buts en supériorité dans les 4 min d'une brutalité adverse (un but n'y met pas fin) sont
+        # cohérents avec UNE exclusion codée : la période n'est plus signalée « exclusions probablement non codées ».
+        if short:
+            from analytics.advanced import floor_from_brutality
+            mu_poss = [e for e in events if e['type'] == 'possession' and e['equipe'] == team and e['situation'] == 'superiorite']
+            opp_excl = [e for e in events if e['type'] == 'exclusion' and e['equipe'] == opp]
+            short = [s for s in short if not floor_from_brutality(mu_poss, opp_excl, [
+                e for e in events if e['type'] == 'tir' and e['equipe'] == team and e['issue'] == 'but'
+                and e['situation'] == 'superiorite' and e['periode'] == s[0]])]
         if short:
             detail = ' ; '.join(f"{period_label(p)} : {_pl(g, f'{g} but', f'{g} buts')} en supériorité pour {_pl(n, f'{n} supériorité codée', f'{n} supériorités codées')}" for p, g, n in short)
             issues.append(f"{names[team]} : {detail} (exclusions adverses ou possessions 6c5 de la période) — "

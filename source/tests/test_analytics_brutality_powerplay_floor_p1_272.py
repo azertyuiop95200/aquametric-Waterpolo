@@ -60,3 +60,22 @@ def test_window_spanning_next_period():
     S = compute(load_events(_csv(body))[0])
     assert S['equipes']['B']['sup_occasions_plancher'] is True
     assert S['equipes']['B']['sup_occasions_plancher_brutalite'] is True
+
+
+def _checks(body):
+    from analytics.consistency import checks
+    return checks(load_events(_csv(body))[0], names={'A': 'Nice', 'B': 'Lille'})
+
+
+def test_consistency_no_missing_exclusion_after_brutality_p1_273():
+    """P1-273 : le contrôle 4b ne signale plus « exclusions probablement non codées » pour 2 buts dans les 4 min."""
+    assert not [m for m in _checks(BRUT) if 'probablement non codées' in m]
+    assert not [m for m in _checks("1,1:00,A,5,brutality,,\n1,0:30,B,9,tir,but,superiorite\n"
+                                   "2,6:30,B,10,tir,but,superiorite\n") if 'probablement non codées' in m]
+
+
+def test_consistency_still_flags_outside_window_p1_273():
+    body = BRUT.replace("2,3:20,B,10,tir,but,superiorite", "2,1:30,B,10,tir,but,superiorite")
+    assert [m for m in _checks(body) if 'Lille' in m and 'probablement non codées' in m]
+    plain = BRUT.replace("2,6:00,A,5,brutality,,\n2,6:00,B,7,tir,but,penalty\n", "2,6:00,A,5,exclusion,,\n")
+    assert [m for m in _checks(plain) if 'Lille' in m and 'probablement non codées' in m]
