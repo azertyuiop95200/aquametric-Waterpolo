@@ -522,6 +522,15 @@ def compare_with_coding(rows, events, names=None):
                 'penalties_obtenus')
     other = {'A': 'B', 'B': 'A'}
     coded = {}
+    # P1-247 : une équipe sans AUCUNE action codée (codage de sa seule équipe, P1-245) n'est pas comparée sur ses propres
+    # actions : « 9 buts sur la feuille, 0 dans le codage » pour chacune de ses joueuses désignait un codage absent, pas
+    # des erreurs (restent comparés : exclusions / penalties provoqués et arrêts, lus sur les actions adverses). De même,
+    # buts / exclusions (comparés « toujours ») ne le sont que si le codage contient ce type d'action (feuille de
+    # fautes seule : aucun tir -> buts non codés, P1-244 ; buts seuls : exclusions non codées).
+    coded_teams = {e['equipe'] for e in events}
+    coded_types = {e['type'] for e in events}
+    always_types = {'buts': 'tir', 'exclusions': 'exclusion'}
+    always = tuple(st for st in ('buts', 'exclusions') if always_types[st] in coded_types)
 
     def slot(team, player):
         return coded.setdefault((team, player), dict.fromkeys(compared, 0))
@@ -564,15 +573,14 @@ def compare_with_coding(rows, events, names=None):
     out = []
     for T in ('A', 'B'):
         mine = [r for r in rows if r['equipe'] == T]
-        if not any('buts' in r for r in mine):
-            continue  # colonne « buts » absente pour cette équipe : non mesuré, pas zéro
+        if not any('buts' in r for r in mine) or 'buts' not in always or T not in coded_teams:
+            continue  # colonne « buts » absente pour cette équipe (ou aucun tir codé) : non mesuré, pas zéro
         box_goals = sum(r.get('buts', 0) for r in mine)
         coded_goals = sum(1 for e in events if e['equipe'] == T and e['type'] == 'tir' and e['issue'] == 'but')
         if box_goals != coded_goals:
             out.append(f"{names[T]} : {_nb(box_goals, 'buts')} sur la feuille importée, {coded_goals} dans le codage.")
-    # Buts et exclusions : toujours comparés (comportement historique). Les autres colonnes : seulement si le
+    # Buts et exclusions : toujours comparés (comportement historique, sauf type jamais codé : P1-247). Les autres colonnes : seulement si le
     # codage les attribue dans cette équipe (tirs avec tireuse, buts avec passeuse, tirs cadrés avec gardienne…).
-    always = ('buts', 'exclusions')
     # P1-59 : événements codés SANS joueuse (but sans tireuse, exclusion sans fautive) — l'écart par joueuse peut en
     # venir ; on le dit au lieu de laisser croire que l'action manque au codage.
     unattributed = {}
@@ -640,7 +648,7 @@ def compare_with_coding(rows, events, names=None):
             # penalty provoqué faisait signaler un faux écart d'exclusions provoquées sur une feuille officielle).
             c['excl_provoquees'] += c['penalties_obtenus']
         for stat in compared:
-            if stat not in always and r['equipe'] not in attributed[stat]:
+            if (stat not in always or r['equipe'] not in coded_teams) and r['equipe'] not in attributed[stat]:
                 continue
             if stat in r and r[stat] != c[stat]:
                 label = stat if stat in ('buts', 'tirs', 'exclusions') else LABELS[stat].lower()
