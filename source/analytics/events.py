@@ -160,6 +160,10 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
                      x=_number(r.get('x'), 'x'), y=_number(r.get('y'), 'y'),
                      video_s=_number(r.get('video_s'), 'video_s'), note=r.get('note', ''),
                      gardienne=r.get('gardienne', '').lstrip('#'))
+            if e['video_s'] is not None and e['video_s'] < 0:
+                # P1-222 : un instant vidéo négatif n'existe pas ; avant, la ligne était gardée et le rapport affichait
+                # un lien « ▶ -1:30 » vers #t=-30 (et la reconstitution 3D du tir visait un instant impossible).
+                raise ValueError(f"video_s négatif « {r.get('video_s', '')[:20]} » (secondes depuis le début de la vidéo, ≥ 0)")
             if (e['x'] is None) != (e['y'] is None):
                 # Une seule coordonnée : avant, le calcul de la zone de tir plantait et le rapport entier échouait (P1-73).
                 raise ValueError('position du tir : renseigner x ET y (ou aucun des deux)')

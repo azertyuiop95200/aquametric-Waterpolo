@@ -189,6 +189,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-222** (passage 110) Import d'événements (`analytics/events.load_events`) : un `video_s` négatif (« -30 »,
+  « -3,5 s ») était gardé ; le rapport affichait un lien « ▶ -1:30 » vers `#t=-30`. Ligne refusée et listée
+  (« video_s négatif … ≥ 0 »), comme un video_s illisible ; validé après le décalage de partie. Test
+  `tests/test_analytics_negative_video_s_p1_222.py` (4, 3 échouent sans le correctif).
 - [x] **P1-221** (passage 109) Séquences 3D du rapport tactique (`tracking3d/tactics_viz.pick_key_sequences`) : « Système
   défensif dominant » / « formation la plus utilisée » écrits même sur quelques secondes analysées, et part dite
   « % des attaques placées » (c'est du temps). Échantillon < 30 s → « Échantillon court (N s analysées) : tendance non
