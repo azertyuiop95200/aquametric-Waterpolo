@@ -189,6 +189,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-250** (passage 117) Couverture des 12 familles (`advanced.coverage`, rapport complet et résumé de la page
+  résultat) : « Buts et score ● Mesuré » au-dessus d'un score « 5 – ? » (codage d'une seule équipe) et « Gardiennes,
+  arrêts ● Mesuré » pour une feuille de buteuses. Corrigé : une seule équipe codée -> familles d'actions « Partiel »
+  (pour compléter : coder l'équipe adverse) ; seuls des buts -> tirs « Partiel », arrêts « Non mesuré » (ou « Partiel »
+  avec relances). Test : `test_analytics_coverage_partial_p1_250.py` (3 tests, 2 échouent sans le correctif).
 - [x] **P1-249** (passage 117) Résumé du codage (page résultat, rapport portable) pour une feuille de buteuses (seuls
   des tirs « but ») : « (5 / 3 tirs) » affirmait autant de tirs que de buts. Corrigé : nombre de tirs inconnu (« ? »,
   `shots_known`) comme dans le rapport (P1-243), score gardé. Test ajouté à
@@ -4267,10 +4272,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Faits : P1-246 (résumé / contrôle du tableau : score inconnu pour équipe non codée ou sans tir — fini le « 5 – 0 »
   comparé au tableau), P1-247 (feuille de totaux : plus de faux écarts « n buts sur la feuille, 0 dans le codage »),
   P1-248 (colonne score : seule la part de l'équipe codée contrôlée), P1-249 (feuille de buteuses : nombre de tirs
-  inconnu dans le résumé).
-- Tests : 3 nouveaux fichiers + 1 test ajouté (11 tests, tous échouent sans leur correctif sauf les gardes de non-
-  régression explicites) ; 727 tests purs analytics + match_report OK localement ; CI v12-ci verte sur `agent/p1-246`,
-  `agent/p1-248` (contient P1-247) et `agent/p1-249` avant chaque avance rapide de main.
+  inconnu dans le résumé), P1-250 (couverture des 12 familles : « Partiel » / « Non mesuré » pour ces codages partiels).
+- Tests : 4 nouveaux fichiers + 1 test ajouté (14 tests, tous échouent sans leur correctif sauf les gardes de non-
+  régression explicites) ; 730 tests purs analytics + match_report OK localement ; CI v12-ci verte sur `agent/p1-246`,
+  `agent/p1-248` (contient P1-247), `agent/p1-249` et `agent/p1-250` avant chaque avance rapide de main.
 - Lacunes : la règle « équipe non codée » (≥ 20 actions de l'autre) est maintenant dupliquée dans `events.compute`,
   `app_bridge.coding_summary` et `score_column_conflicts` (même constante `ONE_TEAM_MIN_EVENTS`) ; `box_score` l'applique
   sans seuil (une équipe sans aucune action n'a rien de comparable) — factoriser en P3 si elle évolue.

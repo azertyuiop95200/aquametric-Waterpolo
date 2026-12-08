@@ -289,6 +289,11 @@ def coverage(events, tracking=False, tracked_shots=0):
                # fautes ordinaires non exigés (zéro penalty est fréquent, indiscernable d'un non-codage).
                'faute_excl': c['exclusion'] == 0 and not any(e['type'] == 'possession' and e['issue'] == 'exclusion_obtenue'
                                                              for e in events)}
+    shots = [e for e in events if e['type'] == 'tir']
+    misses_known = not shots or any(e['issue'] != 'but' for e in shots)
+    from analytics.events import ONE_TEAM_MIN_EVENTS
+    teams = Counter(e['equipe'] for e in events)
+    uncoded = any(not teams[T] and teams[O] >= ONE_TEAM_MIN_EVENTS for T, O in (('A', 'B'), ('B', 'A')))
     rows = []
     for name, key, need in FAMILIES:
         if not have[key]:
@@ -301,5 +306,16 @@ def coverage(events, tracking=False, tracked_shots=0):
             status = 'Partiel'            # pertes codées sans possessions : ni durée ni % de pertes (P1-85)
         if key == 'alternatives' and not tracking and loc:
             status = 'Partiel'            # choix de tir par zone sans alternatives spatiales
+        # P1-250 : mêmes règles que le rapport. Feuille de buteuses (seuls des tirs « but », P1-243) : tirs / cadrage
+        # partiels, arrêts non mesurés. Codage d'une seule équipe (P1-245) : aucune famille d'actions n'est mesurée
+        # pour les deux équipes -> « Partiel » (avant : « Buts et score ● Mesuré » au-dessus d'un score « 5 – ? »).
+        if key == 'tir' and name.startswith('Tirs') and status == 'Mesuré' and not misses_known:
+            status, need = 'Partiel', 'Tirs manqués (arrêt, hors cadre, contre, poteau), pas seulement les buts'
+        if key == 'arret_or_relance' and status != 'Non mesuré' and not misses_known:
+            status = 'Partiel' if c['relance'] else 'Non mesuré'
+        if uncoded and key not in ('tracking', 'alternatives') and status != 'Non mesuré':
+            need = ('Coder aussi les actions de l\'équipe adverse (une seule équipe codée)'
+                    + ('' if status == 'Mesuré' else f' ; {need}'))
+            status = 'Partiel'
         rows.append(dict(famille=name, statut=status, prerequis=need))
     return rows
