@@ -189,6 +189,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-231** (passage 112) Import timeline XML (Sportscode / Nacsport) : un même groupe écrit avec deux graphies
+  (« Player » / « player », « Period » / « period », espace final) faisait deux colonnes ; la 2e était « non lue » et
+  ses actions rejetées (« periode manquante ») ou comptées sans joueuse / issue. Les graphies sont réunies (comparaison
+  `_norm_name`, 1re graphie gardée). Fichier : `analytics/timeline_xml.py`. Test :
+  `test_analytics_timeline_group_case_p1_231.py` (1, échoue sans le correctif).
 - [x] **P1-230** (passage 112) Import JSON : bonnet porté par un objet imbriqué perdu sans le dire —
   « player: {cap: 7} » (colonne « player cap » non reconnue), « player: [{number: 7}] » (liste d'objets ignorée,
   même pas listée non lue), « goalkeeper: {cap: 1} ». Maintenant : « player cap » = bonnet de la joueuse ; « goalkeeper

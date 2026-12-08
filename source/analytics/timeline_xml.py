@@ -98,7 +98,8 @@ def timeline_to_csv(raw, rejects=None, aliases=None, notices=None) -> str:
     if len(instances) > MAX_INSTANCES:
         raise ValueError(f"trop d'actions dans le fichier XML (max {MAX_INSTANCES})")
     rows, groups, clips, markers = [], [], [], []
-    from analytics.app_bridge import period_from_name
+    from analytics.app_bridge import _norm_name, period_from_name
+    spelled = {}  # P1-231 : « Player » / « player » / « Player  » = un seul groupe (1re graphie gardée)
     for number, node in enumerate(instances, start=1):
         start = _seconds(_child_text(node, 'start'))
         values = {}
@@ -112,6 +113,9 @@ def timeline_to_csv(raw, rejects=None, aliases=None, notices=None) -> str:
             if not group:
                 notes.append(text)
                 continue
+            # Avant : deux graphies d'un même groupe faisaient deux colonnes ; la 2e était « non lue » et ses actions
+            # rejetées (« periode manquante ») ou comptées sans joueuse / issue.
+            group = spelled.setdefault(_norm_name(group), group)
             if group not in groups:
                 groups.append(group)
             known = values.setdefault(group, [])
