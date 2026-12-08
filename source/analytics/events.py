@@ -448,7 +448,8 @@ def compute(events, pool=None, team_names=None):
         # surnombres) mais un but de l'équipe tombe dans les 20 s qui suivent une exclusion adverse : ce but a pu être
         # marqué à 6 contre 5, « 0 but en supériorité » serait affirmé sans preuve -> buts en supériorité inconnus.
         # Sans but dans ces fenêtres, 0 reste exact (pas de but, donc pas de but en surnombre).
-        sup_goals_unknown = (not sup_column_used and any(
+        # P1-244 : aucun tir codé du tout (feuille de fautes seule) : buts, donc buts en surnombre, inconnus.
+        sup_goals_unknown = (not sup_column_used and not shots) or (not sup_column_used and any(
             g['situation'] != 'penalty' and any(x['periode'] == g['periode'] and 0 < g['t'] - x['t'] <= EXCLUSION_WINDOW_S
                                                 for x in excl_against_opp) for g in tg))
         md_poss = [e for e in allposs if e['equipe'] == O and e['situation'] == 'superiorite']

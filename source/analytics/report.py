@@ -202,6 +202,8 @@ def after_timeouts_html(S):
     d = S.get('apres_temps_mort')
     if not d:
         return ''
+    if S.get('types_codes') is not None and 'tir' not in S['types_codes']:
+        return ''  # P1-244 : aucun tir codé, tirs / buts qui suivent inconnus
     n = S['noms']
     txt = ' · '.join(f"{E(n[T])} : {nb(r['temps_morts'], 'temps mort', 'temps morts')}, suivi{'s' if r['temps_morts'] > 1 else ''} d'un tir dans les 35 s : {r['suivis_tir']}, "
                      f"d'un but : {r['suivis_but']}"
@@ -216,6 +218,8 @@ def after_exclusions_html(S):
     d = S.get('apres_exclusion')
     if not d:
         return ''
+    if S.get('types_codes') is not None and 'tir' not in S['types_codes']:
+        return ''  # P1-244 : aucun tir codé, tirs / buts qui suivent inconnus
     n = S['noms']
     txt = ' · '.join(f"{E(n[T])} : {nb(r['exclusions'], 'exclusion adverse', 'exclusions adverses')}, suivie{'s' if r['exclusions'] > 1 else ''} d'un but marqué dans les 20 s : "
                      f"{r['suivies_but']} ({p0(100 * r['suivies_but'] / r['exclusions'])}), d'un but encaissé : "
@@ -445,8 +449,7 @@ def insights(S, spatial=None):
         if X['sup_occasions'] and X.get('sup_buts_inconnus'):
             # P1-242 : occasions connues (exclusions adverses), buts en supériorité non codés -> pas de « 0 % ».
             out.append(f"<b>{E(n)}</b> obtient {nb(X['sup_occasions'], 'occasion')} de supériorité ; buts en supériorité "
-                       "non mesurés (but marqué juste après une exclusion adverse, aucun tir ni possession codé "
-                       "« superiorite »).")
+                       "non mesurés (aucun tir ni possession codé « superiorite »).")
         elif X['sup_occasions']:
             vs = (f" ; adversaire : {O['sup_buts']}/{O['sup_occasions']} ({p0(O['sup_pct'])})" if O['sup_occasions'] else '')
             out.append(f"<b>{E(n)}</b> convertit {X['sup_buts']}/{X['sup_occasions']} supériorités ({p0(X['sup_pct'])}){vs}.")
@@ -519,7 +522,7 @@ def insights(S, spatial=None):
     parts = [f"{E(S['noms'][T])} {r['suivies_but']}/{r['exclusions']}"
              + (f" (dont {r['fenetre_incomplete']} en fin de période, fenêtre incomplète)" if r.get('fenetre_incomplete') else '')
              for T, r in ax.items() if r['exclusions']]
-    if parts:
+    if parts and (S.get('types_codes') is None or 'tir' in S['types_codes']):  # P1-244 : buts inconnus sans tir codé
         out.append("Exclusions adverses suivies d'un but dans les 20 s (hors penalty) : " + ' · '.join(parts) + '.')
     # P1-132 : période non codée AVANT la dernière codée (buts de cette période inconnus) -> « chaque période codée »
     # et séries signalées partielles. Codage arrêté en cours de match : bandeau « périodes non codées » (P1-58).
@@ -673,6 +676,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         return value if S.get('types_codes') is None or set(types) & coded else '–'
     sit_known = S.get('situations_codees') is not False
     shots_known = S.get('tirs_manques_mesures') is not False
+    # P1-244 : aucun tir codé (feuille de fautes seule…) : buts et score inconnus, jamais « 0 – 0 ».
+    goals_known = S.get('types_codes') is None or 'tir' in S['types_codes']
 
     def defense_sum(value):
         """P1-160 : somme interceptions + contres + duels gagnés ; quand une partie seulement est codée, la somme est
@@ -717,6 +722,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     if not ca_known:
         rows = [('Contre-attaques (non codé)', None, None, f) if l == 'Contre-attaques' else (l, a, b, f) for l, a, b, f in rows]
     # P1-243 : seuls des buts codés (aucun tir manqué) : tirs, réussite, cadrage et arrêts non mesurés.
+    if not goals_known:
+        rows = [('Buts (non codé)', None, None, f) if l == 'Buts' else (l, a, b, f) for l, a, b, f in rows]
     if not shots_known:
         rows = [(f'{l} (buts seuls codés)', None, None, f) if l in SHOTS_ONLY_ROWS else (l, a, b, f) for l, a, b, f in rows]
     if S.get('types_codes') is not None:
@@ -745,9 +752,14 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     cols = sorted(set(S['periodes']) | gaps)
     per = ''.join(f'<th>{period_label(p)}</th>' if p not in gaps else f'<th title="Période non codée">{period_label(p)} (non codée)</th>' for p in cols)
     tr = lambda X: f'<tr><td>{E(X["nom"])}</td>' + ''.join(f'<td>{X["buts_periode"].get(p, 0)}</td>' if p not in gaps else '<td>–</td>' for p in cols) + f'<td><b>{X["buts"]}</b></td></tr>'
-    secs.append(f'<section id="score"><h2>Évolution du score</h2><p class="sub">Survoler un point pour la buteuse et la situation.</p>'
-                f'{score_timeline_svg(S)}{score_flow_html(S)}<table><thead><tr><th>Équipe</th>{per}<th>Total</th></tr></thead><tbody>{tr(A)}{tr(B)}</tbody></table>'
-                f'{goals_table(S, meta.get("video_link"))}</section>')
+    if goals_known:
+        secs.append(f'<section id="score"><h2>Évolution du score</h2><p class="sub">Survoler un point pour la buteuse et la situation.</p>'
+                    f'{score_timeline_svg(S)}{score_flow_html(S)}<table><thead><tr><th>Équipe</th>{per}<th>Total</th></tr></thead><tbody>{tr(A)}{tr(B)}</tbody></table>'
+                    f'{goals_table(S, meta.get("video_link"))}</section>')
+    else:
+        secs.append('<section id="score"><h2>Évolution du score</h2><p class="sub" id="scoreNonCode">Aucun tir codé dans ce '
+                    'match : buts et score non mesurés (« – », pas 0 – 0). Importer aussi la feuille des tirs / buts, ou coder '
+                    'les tirs, pour les obtenir.</p></section>')
 
     def saves_cell(r):
         return f'{r.get("arrets", 0)}/{r.get("cadres_adverses", 0)}' if shots_known else '–'  # P1-243
@@ -757,7 +769,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         return ('<table><thead><tr><th>Période</th><th>Buts</th><th>Encaissés</th><th>Tirs</th><th>%</th><th>Possessions</th>'
                 '<th>Excl. obtenues</th><th title="Buts en supériorité / occasions (possessions 6c5 codées, sinon exclusions adverses)">Sup.</th><th>Pertes</th>'
                 '<th title="Arrêts de la gardienne / tirs cadrés adverses de la période">Arrêts</th></tr></thead><tbody>'
-                + ''.join(f'<tr><td>{period_label(p)}</td><td>{r["buts"]}</td><td>{r["encaisses"]}</td><td>{r["tirs"] if shots_known else "–"}</td><td>{p0(r["pct"]) if shots_known else "–"}</td>'
+                + ''.join(f'<tr><td>{period_label(p)}</td><td>{r["buts"] if goals_known else "–"}</td><td>{r["encaisses"] if goals_known else "–"}</td><td>{r["tirs"] if shots_known and goals_known else "–"}</td><td>{p0(r["pct"]) if shots_known else "–"}</td>'
                           f'<td>{nc(r["possessions"], "possession")}</td><td>{nc(r["exclusions_obtenues"], "exclusion")}</td>'
                           f'<td>{sup_cell(X.get("sup_buts_inconnus"), r["sup_buts"], r["sup_occasions"], False)}</td>'
                           f'<td>{nc(r["pertes"], "perte", "possession")}</td>'
@@ -898,7 +910,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     ('Interceptions', nc(A['interceptions'], 'interception'), nc(B['interceptions'], 'interception')),
                     ('Exclusions commises', nc(A['exclusions_commises'], 'exclusion'), nc(B['exclusions_commises'], 'exclusion')),
                     ('Penalties concédés', nc(A['penalties_concedes'], 'penalty_concede'), nc(B['penalties_concedes'], 'penalty_concede')),
-                    ('Buts encaissés en infériorité', snc(A['inf_buts_encaisses']), snc(B['inf_buts_encaisses'])),
+                    ('Buts encaissés en infériorité', snc(A['inf_buts_encaisses']) if not B.get('sup_buts_inconnus') else '–',
+                     snc(B['inf_buts_encaisses']) if not A.get('sup_buts_inconnus') else '–'),
                     ('Duels gagnés', nc(f"{A['discipline']['duels_gagnes']}/{A['discipline']['duels']} ({p0(A['discipline']['pct_duels'])})", 'duel'),
                      nc(f"{B['discipline']['duels_gagnes']}/{B['discipline']['duels']} ({p0(B['discipline']['pct_duels'])})", 'duel')),
                     ('Actions défensives (interc. + contres + duels gagnés)', defense_sum(A['discipline']['actions_defensives']),
@@ -1082,10 +1095,11 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     if missing:
         banner_html = (f'<p class="sub warn" id="scorePartiel" style="margin:8px 0 0">Score partiel : {"période" if len(missing) < 2 else "périodes"} '
                        f'{", ".join(map(str, missing))} sans aucun événement codé.</p>') + banner_html
+    score_txt = f"{A['buts']} – {B['buts']}" if goals_known else '– – –'  # P1-244
     return f"""<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{E(title)}</title><style>{CSS}</style></head><body>
 <header><div class="sub">{E(meta.get('competition', ''))} {E(meta.get('date', ''))} {E(meta.get('lieu', ''))}</div>
-<div class="score"><span class="team"><span class="chip" style="background:var(--A)"></span>{E(A['nom'])}</span><span class="num">{A['buts']} – {B['buts']}</span>
+<div class="score"><span class="team"><span class="chip" style="background:var(--A)"></span>{E(A['nom'])}</span><span class="num">{score_txt}</span>
 <span class="team"><span class="chip" style="background:var(--B)"></span>{E(B['nom'])}</span></div>{banner_html}</header>
 <nav>{''.join(f'<a href="#{i}">{l}</a>' for i, l in nav)}</nav><main>{''.join(secs)}</main>
 <footer>AquaMetric · rapport généré le {date.today():%d/%m/%Y}</footer><script>{SORT_JS}</script></body></html>"""

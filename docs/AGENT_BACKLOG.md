@@ -189,6 +189,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-244** (passage 116) Feuille de fautes importée seule (exclusions / penalties / temps morts, aucun tir codé) :
+  le rapport affichait le score « 0 – 0 », « Buts 0 », « supériorité 0/3 · 0 % », « Buts encaissés en infériorité 0 »,
+  « Exclusions adverses suivies d'un but : 0/3 » et la suite des temps morts « suivi d'un tir : 0 ». Maintenant (aucun
+  type « tir » dans `types_codes`) : en-tête « – – – », section score remplacée par `#scoreNonCode`, comparatif
+  « Buts (non codé) », buts / encaissés / tirs par période « – », `sup_buts_inconnus` aussi vrai sans aucun tir
+  (`events.compute`, extension de P1-242) → supériorité « –/n · buts non codés », infériorité et défense « – » ; paragraphes
+  `#apresExclusion` / `#apresTempsMort` et point clé « suivies d'un but » retirés. Exports déjà vides (type « tir » non
+  codé). Test `tests/test_analytics_no_shots_p1_244.py` (2 tests, échouent sans le correctif).
 - [x] **P1-243** (passage 116) Feuille de buteuses importée (seuls des tirs « but », aucun arrêt / hors cadre / contre /
   poteau codé) : le rapport affirmait « Réussite au tir 100 % », « Tirs cadrés 100 % », « 0 arrêt · 0 % ». Maintenant
   `S['tirs_manques_mesures']` (`events.compute`, critère global : au moins un tir non « but » dans le match) : comparatif
