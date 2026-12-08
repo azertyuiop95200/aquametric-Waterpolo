@@ -4598,3 +4598,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
   humaines (`after_timeouts`, format de séance de tirs au but), P3-1.
+
+### 2026-12-08 ~20:40–21:15 UTC (passage 129)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décisions `after_timeouts` (P1-90) et format de séance de tirs au but en attente). Aucun
+  commit externe depuis le passage 128. Essais exploratoires recalculés à la main : match complet avec penalty,
+  3e exclusion, temps mort, gardiennes ; match 4×7 min + 2 prolongations de 3 min avec possessions, entrées/sorties et
+  période oubliée ; exports CSV équipes / périodes / joueuses ; import « ; » à virgule décimale — tous justes.
+- Faits : P1-276 (2 buts seuls d'une équipe face à ≥ 6 tirs manqués adverses codés : plus de « 2/2 (100 %) » ni de
+  « 0 % d'arrêts » affirmés), P3-54 (légende des penalties concédés dans le tableau des exclusions).
+- Tests : 2 nouveaux fichiers (3 tests, 1 échoue sans le correctif) ; 815 tests purs analytics + match_report +
+  tracking_setup OK localement ; CI v12-ci verte sur `agent/p1-276` avant l'avance rapide de main.
+- Lacunes : « tirs / possession » d'une équipe à buts seuls reste calculé d'après les issues de possession (plancher
+  fondé sur des données codées, laissé tel quel) ; aucune nouvelle P0.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
+  humaines (`after_timeouts`, format de séance de tirs au but), P3-1.
