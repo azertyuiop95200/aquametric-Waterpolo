@@ -189,6 +189,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-243** (passage 116) Feuille de buteuses importée (seuls des tirs « but », aucun arrêt / hors cadre / contre /
+  poteau codé) : le rapport affirmait « Réussite au tir 100 % », « Tirs cadrés 100 % », « 0 arrêt · 0 % ». Maintenant
+  `S['tirs_manques_mesures']` (`events.compute`, critère global : au moins un tir non « but » dans le match) : comparatif
+  « Tirs / Réussite / Tirs cadrés / Arrêts (buts seuls codés) » « – », titre de la carte de tirs « n buts », paragraphe
+  `#butsSeulsCodes`, défense « Arrêts » / « % arrêts » « – », tableau par période tirs / % / arrêts « – », tableau
+  joueuses Tirs / % « – » ; exports CSV (équipes, périodes, joueuses tirs / cadrés / gardienne / tirs par situation)
+  vides (tag `tir_tentative` dans `stats_export`). Un seul tir manqué codé suffit à rétablir les mesures. Test
+  `tests/test_analytics_goals_only_p1_243.py` (3 tests, tous échouent sans le correctif). Lacune : critère global — une
+  équipe codée avec ses tirs manqués et l'autre avec ses seuls buts garde « 100 % » pour la seconde (signalable par équipe
+  seulement avec un seuil, non fait : une équipe peut réellement réussir 2/2 sur une période).
 - [x] **P1-242** (passage 116) Supériorité « 0/2 · 0 % » et infériorité « défendue 100 % » affirmées quand les exclusions
   sont codées mais la colonne situation jamais utilisée pour les surnombres, alors qu'un but tombe dans les 20 s d'une
   exclusion adverse (but probablement marqué à 6 contre 5). Maintenant (`events.compute` → `sup_buts_inconnus` par

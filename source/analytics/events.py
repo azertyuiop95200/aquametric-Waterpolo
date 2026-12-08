@@ -384,6 +384,10 @@ def compute(events, pool=None, team_names=None):
             bounds[e['periode']] = (e.get('debut_periode_t', e['fin_periode_t'] - PERIOD_S), e['fin_periode_t'])
     S['bornes_periodes'] = {p: bounds.get(p, ((p - 1) * PERIOD_S, p * PERIOD_S)) for p in periods}
 
+    # P1-243 : feuille de buteuses (seuls des tirs « but » codés, aucun arrêt / hors cadre / contre / poteau) : les
+    # tirs manqués sont inconnus -> nombre de tirs, réussite, cadrage et arrêts non mesurés (avant : « 100 % de
+    # réussite », « 0 % d'arrêts » affirmés). Ancien snapshot sans la clé : mesuré.
+    S['tirs_manques_mesures'] = not shots or any(e['issue'] != 'but' for e in shots)
     sup_column_used = any(e['type'] in ('tir', 'possession') and e['situation'] in SUPERIORITY_SITUATIONS for e in events)
     for T in ('A', 'B'):
         O = other(T)

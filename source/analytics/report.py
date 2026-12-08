@@ -434,6 +434,9 @@ def _serie(n):
     return f"plus longue série : {n} buts consécutifs" if n >= 2 else "jamais deux buts de suite sans réponse adverse"
 
 
+SHOTS_ONLY_ROWS = ('Tirs', 'Réussite au tir %', 'Tirs cadrés %', 'Arrêts gardienne', 'Arrêts %')
+
+
 def insights(S, spatial=None):
     A, B = S['equipes']['A'], S['equipes']['B']
     out = []
@@ -669,6 +672,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             return value  # penalties mesurés aussi par les tirs de penalty codés (P1-72, P1-81)
         return value if S.get('types_codes') is None or set(types) & coded else '–'
     sit_known = S.get('situations_codees') is not False
+    shots_known = S.get('tirs_manques_mesures') is not False
 
     def defense_sum(value):
         """P1-160 : somme interceptions + contres + duels gagnés ; quand une partie seulement est codée, la somme est
@@ -712,6 +716,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         return '%s/%s' % (X['transitions']['contre_attaques_buts'], X['transitions']['contre_attaques'])
     if not ca_known:
         rows = [('Contre-attaques (non codé)', None, None, f) if l == 'Contre-attaques' else (l, a, b, f) for l, a, b, f in rows]
+    # P1-243 : seuls des buts codés (aucun tir manqué) : tirs, réussite, cadrage et arrêts non mesurés.
+    if not shots_known:
+        rows = [(f'{l} (buts seuls codés)', None, None, f) if l in SHOTS_ONLY_ROWS else (l, a, b, f) for l, a, b, f in rows]
     if S.get('types_codes') is not None:
         needs = {'Tirs': {'tir'}, 'Possessions': {'possession'}, 'Exclusions obtenues': {'exclusion'}, 'Contre-attaques': {'possession'},
                  'Interceptions': {'interception'}, 'Pertes de balle': {'perte', 'possession'}, 'Contres': {'contre'},
@@ -742,16 +749,19 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 f'{score_timeline_svg(S)}{score_flow_html(S)}<table><thead><tr><th>Équipe</th>{per}<th>Total</th></tr></thead><tbody>{tr(A)}{tr(B)}</tbody></table>'
                 f'{goals_table(S, meta.get("video_link"))}</section>')
 
+    def saves_cell(r):
+        return f'{r.get("arrets", 0)}/{r.get("cadres_adverses", 0)}' if shots_known else '–'  # P1-243
+
     def per_table(X):
         pp = X['par_periode']
         return ('<table><thead><tr><th>Période</th><th>Buts</th><th>Encaissés</th><th>Tirs</th><th>%</th><th>Possessions</th>'
                 '<th>Excl. obtenues</th><th title="Buts en supériorité / occasions (possessions 6c5 codées, sinon exclusions adverses)">Sup.</th><th>Pertes</th>'
                 '<th title="Arrêts de la gardienne / tirs cadrés adverses de la période">Arrêts</th></tr></thead><tbody>'
-                + ''.join(f'<tr><td>{period_label(p)}</td><td>{r["buts"]}</td><td>{r["encaisses"]}</td><td>{r["tirs"]}</td><td>{p0(r["pct"])}</td>'
+                + ''.join(f'<tr><td>{period_label(p)}</td><td>{r["buts"]}</td><td>{r["encaisses"]}</td><td>{r["tirs"] if shots_known else "–"}</td><td>{p0(r["pct"]) if shots_known else "–"}</td>'
                           f'<td>{nc(r["possessions"], "possession")}</td><td>{nc(r["exclusions_obtenues"], "exclusion")}</td>'
                           f'<td>{sup_cell(X.get("sup_buts_inconnus"), r["sup_buts"], r["sup_occasions"], False)}</td>'
                           f'<td>{nc(r["pertes"], "perte", "possession")}</td>'
-                          f'<td>{r.get("arrets", 0)}/{r.get("cadres_adverses", 0)}</td></tr>'
+                          f'<td>{saves_cell(r)}</td></tr>'
                           if (r := pp.get(p)) is not None else
                           f'<tr class="nonCodee"><td>{period_label(p)}</td><td colspan="9">non codée (aucun événement)</td></tr>'
                           for p in sorted(set(pp) | gaps))
@@ -784,8 +794,11 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     def issues(X):
         return ' · '.join(f'{v} {LAB.get(k, (k, k))[v > 1]}' for k, v in X['issues'].most_common())
     secs.append('<section id="tirs"><h2>Tirs : où, comment, avec quelle réussite</h2>'
-                '<p class="sub">Vue depuis le but attaqué. ● but · ○ arrêt · ✕ hors cadre / contré / poteau. Survoler pour le détail.</p><div class="grid2">'
-                + ''.join(f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])} — {X["buts"]}/{X["tirs"]} ({p0(X["pct_tir"])})</h3>'
+                + ('' if shots_known else '<p class="sub" id="butsSeulsCodes">Seuls des buts sont codés (aucun tir arrêté, '
+                   'hors cadre, contré ou sur le poteau) : nombre de tirs, réussite, cadrage et arrêts non mesurés (« – »). '
+                   'Les pourcentages par zone ou par situation ne portent que sur les buts.</p>')
+                + '<p class="sub">Vue depuis le but attaqué. ● but · ○ arrêt · ✕ hors cadre / contré / poteau. Survoler pour le détail.</p><div class="grid2">'
+                + ''.join(f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])} — {f'{X["buts"]}/{X["tirs"]} ({p0(X["pct_tir"])})' if shots_known else nb(X["buts"], "but")}</h3>'
                           f'{half_pool_svg([e for e in shots if e["equipe"]==T], pool, f"var(--{T})")}'
                           f'<p class="sub">{E(issues(X))} · distance moyenne {f1(X["distance_tir_moy"]," m")} (hors penalty)</p>{zone_table(X)}{choice(X)}</div>'
                           for T, X in (('A', A), ('B', B))) + '</div></section>')
@@ -879,7 +892,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     secs.append('<section id="defense"><h2>Défense et gardiennes</h2><table><thead><tr><th>Indicateur</th>'
                 f'<th>{E(A["nom"])}</th><th>{E(B["nom"])}</th></tr></thead><tbody>'
                 + ''.join(f'<tr><td>{l}</td><td>{a}</td><td>{b}</td></tr>' for l, a, b in (
-                    ('Arrêts (tirs cadrés adverses)', nc(A['arrets'], 'tir'), nc(B['arrets'], 'tir')), ('% arrêts', p0(A['pct_arrets']), p0(B['pct_arrets'])),
+                    ('Arrêts (tirs cadrés adverses)', nc(A['arrets'], 'tir') if shots_known else '–', nc(B['arrets'], 'tir') if shots_known else '–'),
+                    ('% arrêts', p0(A['pct_arrets']) if shots_known else '–', p0(B['pct_arrets']) if shots_known else '–'),
                     ('Contres', nc(A['contres'], 'contre'), nc(B['contres'], 'contre')),
                     ('Interceptions', nc(A['interceptions'], 'interception'), nc(B['interceptions'], 'interception')),
                     ('Exclusions commises', nc(A['exclusions_commises'], 'exclusion'), nc(B['exclusions_commises'], 'exclusion')),
@@ -911,11 +925,12 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
 
     def row(t, j, c):
         shots_ok = player_stat_measured(S, t, ('tir',))
+        attempts_ok = shots_ok and S.get('tirs_manques_mesures') is not False  # P1-243
         fouls_ok = pv(0, t, 'exclusion', 'penalty_concede') is not None
         return (f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
                 + cell(c.get('minutes'), dec) + cell(c.get('buts', 0) if shots_ok else None)
-                + cell(c.get('tirs', 0) if shots_ok else None)
-                + cell(100 * c['buts'] / c['tirs'] if c.get('tirs') else None, p0) + cell(c.get('passes_dec', 0) if player_stat_measured(S, t, (), assist=True) else None)
+                + cell(c.get('tirs', 0) if attempts_ok else None)
+                + cell(100 * c['buts'] / c['tirs'] if c.get('tirs') and attempts_ok else None, p0) + cell(c.get('passes_dec', 0) if player_stat_measured(S, t, (), assist=True) else None)
                 + cell(pv(c.get('excl_provoquees', 0), t, 'exclusion', provoked=True)) + cell(pv(c.get('exclusion', 0), t, 'exclusion'))
                 + (f'<td>{c.get("fautes_perso", 0)}{" ⛔" if c.get("fautes_perso", 0) >= 3 else ""}</td>' if fouls_ok else cell(None))
                 + cell(pv(c.get('interception', 0), t, 'interception')) + cell(pv(c.get('perte', 0), t, 'perte'))

@@ -11,7 +11,7 @@ from analytics.events import SITUATIONS, SUPERIORITY_SITUATIONS, player_stat_mea
 
 # (colonne, clé dans S['joueuses'][k], types d'événements nécessaires ; None = toujours mesuré si la joueuse apparaît)
 PLAYER_COLUMNS = [
-    ('buts', 'buts', {'tir'}), ('tirs', 'tirs', {'tir'}), ('tirs_cadres', 'cadres', {'tir'}),
+    ('buts', 'buts', {'tir'}), ('tirs', 'tirs', {'tir', 'tir_tentative'}), ('tirs_cadres', 'cadres', {'tir', 'tir_tentative'}),
     ('passes_decisives', 'passes_dec', {'passe_dec'}), ('exclusions_provoquees', 'excl_provoquees', {'exclusion'}),
     ('penalties_obtenus', 'penalties_obtenus', {'penalty_concede'}),
     ('exclusions_commises', 'exclusion', {'exclusion'}), ('penalties_concedes', 'penalty_concede', {'penalty_concede'}),
@@ -24,8 +24,8 @@ PLAYER_COLUMNS = [
 ]
 
 TEAM_ROWS = [
-    ('Buts', 'buts', {'tir'}), ('Tirs', 'tirs', {'tir'}), ('Réussite au tir %', 'pct_tir', {'tir'}),
-    ('Tirs cadrés', 'cadres', {'tir'}), ('Arrêts', 'arrets', {'tir'}), ('Arrêts %', 'pct_arrets', {'tir'}),
+    ('Buts', 'buts', {'tir'}), ('Tirs', 'tirs', {'tir', 'tir_tentative'}), ('Réussite au tir %', 'pct_tir', {'tir', 'tir_tentative'}),
+    ('Tirs cadrés', 'cadres', {'tir', 'tir_tentative'}), ('Arrêts', 'arrets', {'tir', 'tir_tentative'}), ('Arrêts %', 'pct_arrets', {'tir', 'tir_tentative'}),
     ('Possessions', 'possessions', {'possession'}), ('Buts / possession', 'buts_par_possession', {'possession'}),
     ('Durée moyenne de possession (s)', 'duree_possession_moy', {'possession'}),
     ('Pertes de balle', 'pertes', {'perte', 'possession'}), ('Interceptions', 'interceptions', {'interception'}),
@@ -51,6 +51,8 @@ def _fmt(v):
 
 
 def _measured(S, types):
+    if 'tir_tentative' in types and S.get('tirs_manques_mesures') is False:
+        return False  # P1-243 : seuls des buts codés -> tirs, cadrage, arrêts inconnus
     if 'situation' in types:
         # Supériorité / infériorité : mesurées si exclusions ou situations codées (P1-41) ; ancien snapshot sans la clé :
         # repli sur l'ancien critère (exclusion, possession ou tir codé).
@@ -116,7 +118,8 @@ def players_csv(S):
     foul_periods = sorted({p for v in fouls.values() for p in v['periodes']})
     header += [f'fautes_perso_p{p}' for p in foul_periods]  # P2-40, en fin de ligne (compatibilité)
     rows = [header]
-    gk_measured = any(c.get('gk_cadres') for c in S['joueuses'].values())
+    gk_measured = (S.get('tirs_manques_mesures') is not False  # P1-243
+                   and any(c.get('gk_cadres') for c in S['joueuses'].values()))
     for (team, player), c in sorted(S['joueuses'].items(), key=lambda kv: (kv[0][0], -kv[1].get('buts', 0), kv[0][1])):
         line = [S['noms'][team], player, _fmt(c.get('minutes')), _fmt(c.get('plus_moins'))]
         line += [_fmt(c.get(key, 0)) if _measured(S, types) and _player_measured(S, team, key, types) else ''
@@ -127,7 +130,8 @@ def players_csv(S):
         sit = (S.get('tirs_joueuse_situation') or {}).get((team, player), {})
         # P1-242 : supériorité / infériorité jamais codées sur les tirs alors que des exclusions le sont -> vide, pas 0.
         line += [_fmt(sit.get(s, {}).get(k, 0)) if _measured(S, {'tir'}) and player_stat_measured(S, team, ('tir',))
-                 and not (s in SUPERIORITY_SITUATIONS and _any_surplus_unknown(S)) else ''
+                 and not (s in SUPERIORITY_SITUATIONS and _any_surplus_unknown(S))
+                 and (k == 'buts' or S.get('tirs_manques_mesures') is not False) else ''
                  for s in SITUATIONS for k in ('buts', 'tirs')]
         line += [_fmt((fouls.get((team, player)) or {}).get('periodes', {}).get(p, 0)) for p in foul_periods]
         rows.append(line)
@@ -145,11 +149,11 @@ def teams_csv(S):
 
 
 PERIOD_COLUMNS = [
-    ('buts', 'buts', {'tir'}), ('encaisses', 'encaisses', {'tir'}), ('tirs', 'tirs', {'tir'}), ('pct_tir', 'pct', {'tir'}),
+    ('buts', 'buts', {'tir'}), ('encaisses', 'encaisses', {'tir'}), ('tirs', 'tirs', {'tir', 'tir_tentative'}), ('pct_tir', 'pct', {'tir', 'tir_tentative'}),
     ('possessions', 'possessions', {'possession'}), ('exclusions_obtenues', 'exclusions_obtenues', {'exclusion', 'exclusion_poss'}),
     ('sup_buts', 'sup_buts', {'situation', 'situation_buts'}), ('sup_occasions', 'sup_occasions', {'situation'}),
-    ('pertes', 'pertes', {'perte', 'possession'}), ('arrets', 'arrets', {'tir'}),
-    ('tirs_cadres_adverses', 'cadres_adverses', {'tir'}),
+    ('pertes', 'pertes', {'perte', 'possession'}), ('arrets', 'arrets', {'tir', 'tir_tentative'}),
+    ('tirs_cadres_adverses', 'cadres_adverses', {'tir', 'tir_tentative'}),
 ]
 
 
