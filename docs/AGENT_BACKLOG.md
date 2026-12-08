@@ -4052,3 +4052,26 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
   sur `after_timeouts`, P3-1.
+
+### 2026-12-08 ~03:40–04:15 UTC (passage 112)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décision `after_timeouts` en attente). Aucun commit externe depuis le passage 111. Angle :
+  pertes silencieuses et faux comptes dans les lecteurs d'import (JSON, Excel, CSV, timeline XML), sondés par des cas
+  réels d'exports. Fuzz de 400 CSV aléatoires → `merge_csv_files` + `generate_report` : 0 plantage.
+- Faits : P1-227 (entrée JSON non-objet listée), P1-228 (colonnes Excel > 40 lues, en-tête > 100 refusé), P1-229
+  (ligne CSV décalée rejetée, suite de note finale recomposée), P1-230 (bonnet dans un objet JSON imbriqué), P1-231
+  (graphies d'un groupe XML réunies), P1-232 (colonne en double CSV/JSON sans écrasement ; motifs gardés si tout est
+  rejeté), P1-233 (liste JSON non statistique ne rejette plus l'action), P1-234 (drapeaux JSON 1/0, « true »),
+  P1-235 (colonnes drapeaux CSV/Excel « PowerPlay » 1/0 : supériorité plus comptée en jeu placé), P1-236 (situations
+  « Extra man », « Penalty kill », « 6-5 »…), P2-193 (« poteau rentrant » = but).
+- Tests : 11 nouveaux fichiers (`test_analytics_json_non_object_p1_227`, `_xlsx_wide_p1_228`, `_csv_surplus_p1_229`,
+  `_json_object_list_p1_230`, `_timeline_group_case_p1_231`, `_duplicate_columns_p1_232`, `_json_list_non_stat_p1_233`,
+  `_json_flag_values_p1_234`, `_csv_flag_columns_p1_235`, `_situation_words_p1_236`, `_post_in_p2_193`), chacun
+  échouant sans son correctif ; 804 tests purs analytics + tracking3d + match_report OK localement (7 erreurs
+  `test_tracking3d_v1` = fastapi absent, connu) ; CI v12-ci verte sur chaque branche `agent/*` avant avance rapide de main.
+- Lacunes : coordonnées JSON imbriquées (« position: {x, y} », « location: [x, y] ») listées non lues — unité / repère
+  inconnus (mètres ? 0–100 ? pixels ?), à ne lire que si un format d'export documenté le précise ; abréviations de
+  situation « PP » / « EV » / « MD » refusées volontairement.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
+  sur `after_timeouts`, P3-1.
