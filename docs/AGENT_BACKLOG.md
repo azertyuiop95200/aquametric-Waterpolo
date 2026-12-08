@@ -3942,3 +3942,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
   sur `after_timeouts`, P3-1.
+
+### 2026-12-08 ~01:40–02:15 UTC (passage 110)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décision `after_timeouts` en attente). Aucun commit externe depuis le passage 109. Angle :
+  valeurs aberrantes encore acceptées à l'import (instant vidéo) et possessions vidéo proposées par le modèle.
+- Faits : P1-222 (video_s négatif refusé à l'import, plus de lien « ▶ -1:30 »), P1-223 (possession vidéo traversée par
+  un début de possession adverse écartée, dit dans la note).
+- Tests : nouveaux `test_analytics_negative_video_s_p1_222.py` (4, 3 échouent sans le correctif),
+  `test_video_possession_crossed_p1_223.py` (3, 1 échoue sans le correctif ; vérifié localement avec SQLAlchemy simulé) ;
+  748 tests purs analytics + tracking3d + match_report OK (7 erreurs `test_tracking3d_v1` = fastapi absent, connu) ;
+  CI v12-ci verte sur `agent/p1-222` et `agent/p1-223` avant chaque avance rapide de main.
+- Lacunes / environnement : la suppression des branches distantes `agent/*` est refusée (HTTP 403 du proxy) — branches
+  laissées, à nettoyer par un humain si besoin. `video_s` absurde mais positif (ex. 1e9 s) reste accepté : la durée de
+  la vidéo n'est pas connue à l'import pur (contrôle possible côté route avec la durée du fichier — piste P2).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
+  sur `after_timeouts`, contrôle video_s ≤ durée vidéo côté route, P3-1.
