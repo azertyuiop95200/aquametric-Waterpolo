@@ -189,6 +189,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-255** (passage 118) Tableaux d'équipe « par zone » (section tirs) et « par situation » (section situations) :
+  buts seuls codés (match P1-243 ou une équipe P1-251) -> « 3/3 · 100 % » affiché sous une note qui disait seulement
+  que les pourcentages « ne portent que sur les buts ». Corrigé : « n/– » et « – » ; notes `butsSeulsCodes` /
+  `butsSeulsCodesEquipe` mises à jour. `test_analytics_team_tables_goals_only_p1_255.py` (2 tests, échouent sans le
+  correctif).
 - [x] **P1-254** (passage 118) Tableaux « Tirs par joueuse et par situation » et « par zone » : avec buts seuls codés
   (match P1-243 ou une équipe P1-251) ils affichaient « 3/3 » et « cadrés 3/3 (100 %) ». Corrigé : « 3/– », cadrés
   « – », note « n/– : seuls les buts sont codés pour cette équipe ». Paragraphe `butsSeulsCodesEquipe` complété (zones /

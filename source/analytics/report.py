@@ -827,9 +827,14 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + '</div></section>')
 
     shots = [e for e in (events or []) if e['type'] == 'tir']
-    def zone_table(X):
-        body = ''.join(f'<tr><td>{z}</td><td>{X["par_zone"][z]["buts"]}/{X["par_zone"][z]["tirs"]}</td><td>{p0(X["par_zone"][z]["pct"])}{" <span class=sub>(n faible)</span>" if X["par_zone"][z]["tirs"] < 4 else ""}</td></tr>'
-                       for z in SHOT_ZONES if z in X['par_zone'])
+    def zone_table(T, X):
+        # P1-255 : buts seuls codés pour l'équipe (P1-243 / P1-251) -> « n/– » et « – », pas « 3/3 · 100 % ».
+        if not shots_t[T]:
+            body = ''.join(f'<tr><td>{z}</td><td>{X["par_zone"][z]["buts"]}/–</td><td>–</td></tr>'
+                           for z in SHOT_ZONES if z in X['par_zone'])
+        else:
+            body = ''.join(f'<tr><td>{z}</td><td>{X["par_zone"][z]["buts"]}/{X["par_zone"][z]["tirs"]}</td><td>{p0(X["par_zone"][z]["pct"])}{" <span class=sub>(n faible)</span>" if X["par_zone"][z]["tirs"] < 4 else ""}</td></tr>'
+                           for z in SHOT_ZONES if z in X['par_zone'])
         return f'<table><thead><tr><th>Zone</th><th>Buts/tirs</th><th>%</th></tr></thead><tbody>{body or "<tr><td colspan=3>Tirs non localisés</td></tr>"}</tbody></table>' + ('<p class="sub">Penalties exclus des zones (comptés dans « par situation »).</p>' if body and X.get('par_situation', {}).get('penalty') else '')
     def choice(T, X):
         c = X['choix_tir']
@@ -858,23 +863,25 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     secs.append('<section id="tirs"><h2>Tirs : où, comment, avec quelle réussite</h2>'
                 + ('' if shots_known else '<p class="sub" id="butsSeulsCodes">Seuls des buts sont codés (aucun tir arrêté, '
                    'hors cadre, contré ou sur le poteau) : nombre de tirs, réussite, cadrage et arrêts non mesurés (« – »). '
-                   'Les pourcentages par zone ou par situation ne portent que sur les buts.</p>')
+                   'Par zone et par situation : buts seuls (« n/– »).</p>')
                 + ('' if not shots_known or all(shots_t.values()) else
                    '<p class="sub" id="butsSeulsCodesEquipe">' + E(' et '.join(S['noms'][T] for T in ('A', 'B') if not shots_t[T]))
                    + ' : seuls des buts sont codés (aucun tir manqué, alors que l\'adversaire en a) — nombre de tirs, réussite '
-                   'et cadrage de cette équipe, et arrêts de la gardienne adverse, non mesurés (« – »). Ses pourcentages par zone '
-                   'ou par situation ne portent que sur ses buts.</p>')
+                   'et cadrage de cette équipe, et arrêts de la gardienne adverse, non mesurés (« – »). Par zone et par situation : '
+                   'ses buts seuls (« n/– »).</p>')
                 + '<p class="sub">Vue depuis le but attaqué. ● but · ○ arrêt · ✕ hors cadre / contré / poteau. Survoler pour le détail.</p><div class="grid2">'
                 + ''.join(f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])}'
                           '</h3><p class="sub">Aucune action codée (non mesuré).</p></div>' if T in uncoded else
                           f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])} — {shot_head(T, X)}</h3>'
                           f'{half_pool_svg([e for e in shots if e["equipe"]==T], pool, f"var(--{T})")}'
-                          f'<p class="sub">{E(issues(X))} · distance moyenne {f1(X["distance_tir_moy"]," m")} (hors penalty)</p>{zone_table(X)}{choice(T, X)}</div>'
+                          f'<p class="sub">{E(issues(X))} · distance moyenne {f1(X["distance_tir_moy"]," m")} (hors penalty)</p>{zone_table(T, X)}{choice(T, X)}</div>'
                           for T, X in (('A', A), ('B', B))) + '</div></section>')
 
-    def sit_table(X):
+    def sit_table(T, X):
+        known = shots_t[T]  # P1-255
         return ('<table><thead><tr><th>Situation</th><th>Buts/tirs</th><th>%</th></tr></thead><tbody>'
-                + ''.join(f'<tr><td>{SITUATION_LABEL[s]}</td><td>{v["buts"]}/{v["tirs"]}</td><td>{p0(v["pct"])}</td></tr>' for s, v in X['par_situation'].items())
+                + ''.join(f'<tr><td>{SITUATION_LABEL[s]}</td><td>{v["buts"]}/{v["tirs"] if known else "–"}</td><td>{p0(v["pct"]) if known else "–"}</td></tr>'
+                          for s, v in X['par_situation'].items())
                 + '</tbody></table>')
     secs.append('<section id="situations"><h2>Supériorité, infériorité et situations de tir</h2>'
                 + ('' if sit_known else '<p class="sub" id="situationsNonCodees">Aucune exclusion ni situation '
@@ -901,7 +908,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                           for X in (A, B) if X.get('inf_occasions_fin_periode'))
                 + '<div class="grid2">'
                 + ''.join(f'<div><h3>{E(X["nom"])}</h3>'
-                          + (sit_table(X) if T not in uncoded else '<p class="sub">Aucune action codée (non mesuré).</p>')
+                          + (sit_table(T, X) if T not in uncoded else '<p class="sub">Aucune action codée (non mesuré).</p>')
                           + '</div>' for T, X in (('A', A), ('B', B))) + '</div>'
                 + after_timeouts_html(S) + after_exclusions_html(S) + '</section>')
 
