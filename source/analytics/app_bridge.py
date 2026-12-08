@@ -1489,23 +1489,40 @@ def score_column_conflicts(kept, limit=5):
         m = _SCORE.match(r.get('_score') or '')
         if m and not r.get('_tab') and r.get('_t') is not None:
             checks.append((r, int(m.group(1)), int(m.group(2))))
-    if not checks:
+    # P1-248 : mêmes règles que le rapport (P1-244 / P1-245) — aucun tir codé : buts inconnus, rien à contrôler ;
+    # équipe sans aucune action (codage d'une seule équipe) : seule la part du score de l'équipe codée est contrôlée
+    # (avant, chaque ligne « 5-3 » sortait en écart parce que les 3 buts adverses ne sont pas codés).
+    if not checks or not any(r.get('_tir') for r in kept if not r.get('_tab')):
         return []
+    from collections import Counter
+    from analytics.events import ONE_TEAM_MIN_EVENTS
+    teams = Counter(r.get('_equipe') for r in kept if not r.get('_tab'))
+    uncoded = next((T for T, O in (('A', 'B'), ('B', 'A')) if not teams[T] and teams[O] >= ONE_TEAM_MIN_EVENTS), None)
 
     def counts(t, inclusive):
         a = sum(1 for gt, eq in goals if (gt <= t if inclusive else gt < t) and eq == 'A')
         b = sum(1 for gt, eq in goals if (gt <= t if inclusive else gt < t) and eq == 'B')
         return a, b
 
+    def fits(pair, ok):
+        if uncoded == 'B':
+            return pair[0] in {a for a, _ in ok}
+        if uncoded == 'A':
+            return pair[1] in {b for _, b in ok}
+        return pair in ok
+
     expected = [(r, x, y, {counts(r['_t'], False), counts(r['_t'], True)}) for r, x, y in checks]
-    direct = sum(1 for _, x, y, ok in expected if (x, y) in ok)
-    swapped = sum(1 for _, x, y, ok in expected if (y, x) in ok)
+    direct = sum(1 for _, x, y, ok in expected if fits((x, y), ok))
+    swapped = sum(1 for _, x, y, ok in expected if fits((y, x), ok))
     flip = swapped > direct
     order = 'équipe B en premier' if flip else 'équipe A en premier'
-    bad = [(r, x, y, ok) for r, x, y, ok in expected if ((y, x) if flip else (x, y)) not in ok]
+    if uncoded:
+        order += f', équipe {uncoded} non codée'
+    bad = [(r, x, y, ok) for r, x, y, ok in expected if not fits((y, x) if flip else (x, y), ok)]
     out = []
     for r, x, y, ok in bad[:limit]:
         a, b = max(ok)
+        a, b = ('?' if uncoded == 'A' else a), ('?' if uncoded == 'B' else b)
         coded = f'{b}-{a}' if flip else f'{a}-{b}'
         out.append(f"colonne score : P{r.get('periode')} {r.get('chrono')} « {x}-{y} » dans le fichier, buts codés "
                    f"{coded} ({order}) — but manquant, en trop ou mal attribué : à vérifier")
@@ -1630,6 +1647,7 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
         row['_t'], row['_equipe'], row['_src'] = e['t'], e['equipe'], f'{label}, ligne {n} :'
         row['_but'] = e['type'] == 'tir' and e['issue'] == 'but' and e['situation'] != SHOOTOUT
         row['_tab'] = e['situation'] == SHOOTOUT
+        row['_tir'] = e['type'] == 'tir'
         kept.append(row)
         if len(kept) > MAX_EVENTS:
             raise ValueError(f"Trop d'événements (max {MAX_EVENTS}).")
