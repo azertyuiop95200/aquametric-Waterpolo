@@ -4519,3 +4519,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
   sur `after_timeouts`, P3-1.
+
+### 2026-12-08 ~16:40–17:10 UTC (passage 125)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décision `after_timeouts` (P1-90) en attente). Aucun commit externe depuis le passage 124.
+  Angle : lacune du passage 114 (infériorité de 4 min après une brutalité, règle World Aquatics établie).
+- Faits : P1-270 (tirs / possessions en surnombre 1 à 4 min après une brutalité plus signalés à tort, y compris sur la
+  période suivante), P1-271 (tir « jeu placé » pendant ces 4 min signalé comme supériorité probable).
+- Tests : 1 nouveau fichier (6 tests, 4 échouent sans leur correctif) ; 798 tests purs analytics + match_report +
+  tracking_setup OK localement ; CI v12-ci verte sur `agent/p1-270` et `agent/p1-271` avant chaque avance rapide de main.
+- Lacunes : occasions de supériorité après une brutalité (1 occasion pour 4 min ; 2 buts → plancher, % non mesuré) et
+  « Après exclusion » (fenêtre 20 s) inchangés — prudents ; entrée de la remplaçante avant 4 min non contrôlée.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
+  sur `after_timeouts`, P3-1.
