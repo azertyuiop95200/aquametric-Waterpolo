@@ -51,6 +51,11 @@ POSSESSION_ISSUES = {'but', 'tir_rate', 'perte', 'exclusion_obtenue', 'penalty_o
 SHOT_ISSUES = {'but', 'arret', 'hors_cadre', 'contre', 'poteau'}
 SITUATIONS = ['jeu_place', 'superiorite', 'inferiorite', 'contre_attaque', 'penalty', 'centre', 'coup_franc']
 SHOOTOUT = 'tirs_au_but'
+# P1-238 : « TAB » écrit dans la colonne periode du format natif (fichier du logiciel local, CLI) = séance de tirs au
+# but, comme à l'import de l'application (app_bridge.SHOOTOUT_PERIODS) : numéro interne 9, pas de chrono pendant la
+# séance. Avant : ligne rejetée « periode illisible … TAB = tirs au but » (message contradictoire).
+SHOOTOUT_PERIOD_WORDS = {'tab', 'tirs_au_but', 'shootout', 'shoot_out', 'penalty_shootout', 'pso'}
+SHOOTOUT_PERIOD_NUMBER = '9'
 # Libellés courants d'une situation à effectifs égaux (6 contre 6) : jeu placé.
 SITUATION_ALIASES = {'egalite': 'jeu_place', 'égalité': 'jeu_place', '6c6': 'jeu_place'}
 SITUATION_LABEL = {'jeu_place': 'Jeu placé (6c6)', 'superiorite': 'Supériorité (6c5)', 'inferiorite': 'Infériorité (5c6)',
@@ -152,6 +157,9 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
     rows, errors = [], []
     for n, r in enumerate(csv.DictReader(io.StringIO(text), delimiter=dialect), start=2):
         r = {k.strip().lower(): (v or '').strip() for k, v in r.items() if k}
+        if re.sub(r'[\s\-]+', '_', r.get('periode', '').lower()) in SHOOTOUT_PERIOD_WORDS:
+            r['periode'], r['situation'] = SHOOTOUT_PERIOD_NUMBER, SHOOTOUT
+            r['chrono'] = r.get('chrono') or '0:00'
         try:
             e = dict(periode=_period_number(r['periode']), chrono=parse_clock(r['chrono']), equipe=r['equipe'].upper(),
                      joueur=r.get('joueur', ''), type=r['type'].lower(), issue=r.get('issue', '').lower(),

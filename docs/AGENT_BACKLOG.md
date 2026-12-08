@@ -189,6 +189,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-238** (passage 113) Format natif (logiciel local / CLI `analytics.cli`, `events.load_events`) : « TAB » dans
+  la colonne periode rejeté « periode illisible « TAB » (… TAB = tirs au but) » — message contradictoire, séance de tirs
+  au but perdue. Lu maintenant comme à l'import de l'application (période interne 9, situation tirs_au_but, chrono
+  facultatif, hors score) pour « TAB », « Tirs au but », « Shootout », « Shoot-out », « PSO » ; « Penalties » laissé à
+  l'import (ambigu dans le format natif). Test : `test_analytics_native_tab_period_p1_238.py` (3, 2 échouent sans le correctif).
 - [x] **P1-237** (passage 113) Statistiques individuelles : la colonne « Excl. prov. » (et `exclusions_provoquees` de
   l'export CSV joueuses) additionnait exclusions ET penalties provoqués → la somme des joueuses dépassait le total
   d'équipe « Exclusions obtenues » (incohérence visible dans le même rapport ; la comparaison feuille officielle /
