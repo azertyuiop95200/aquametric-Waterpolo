@@ -564,6 +564,18 @@ SITUATION_SYNONYMS.update({
     for a in (4, 5, 6) for b in (4, 5, 6)
     for sep in ('_on_', 'on', '_vs_', 'vs', '_vs._', '_versus_', '_contre_', '_against_', '_v_', '_c_', '_x_')
 })
+# P1-236 : écritures sans ambiguïté encore rejetées (« situation inconnue ») alors que les mêmes mots sont lus comme
+# drapeaux JSON (FLAG_SITUATIONS) : « Extra man », « Man advantage », « Short handed », « Penalty kill », « Fast break »,
+# « Penalty shot », « 6-5 » / « 6:5 ». Abréviations « PP » / « EV » / « MD » volontairement non lues (non standard).
+SITUATION_SYNONYMS.update({
+    'extra_man': 'superiorite', 'extraman': 'superiorite', 'man_advantage': 'superiorite',
+    'superiorite_numerique': 'superiorite', 'inferiorite_numerique': 'inferiorite', 'short_handed': 'inferiorite',
+    'shorthanded': 'inferiorite', 'penalty_kill': 'inferiorite', 'man_short': 'inferiorite',
+    'fast_break': 'contre_attaque', 'fastbreak': 'contre_attaque',
+    'penalty_shot': 'penalty', 'penalty_throw': 'penalty', '5m_shot': 'penalty', '5_m_shot': 'penalty',
+    **{f'{a}{sep}{b}': ('superiorite' if a > b else 'inferiorite' if a < b else 'jeu_place')
+       for a in (4, 5, 6) for b in (4, 5, 6) for sep in ('_', ':')},
+})
 PENALTY_SHOT_TYPES = {'penalty', 'penalties', 'penalty_shot', 'penalty_shots', 'tir_penalty', 'tir_de_penalty',
                       'penalty_5m', '5m', '5_m', 'penalty_throw', 'tir_5m', '5m_penalty', '5_m_penalty', 'penalty_5_m',
                       '5_metre_penalty', '5_meter_penalty', 'penalty_de_5_m', 'penalty_5_metres'}

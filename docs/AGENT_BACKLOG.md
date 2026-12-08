@@ -189,9 +189,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-236** (passage 112) Situations écrites sans ambiguïté mais rejetées « situation inconnue » (alors que les
+  mêmes mots sont lus comme drapeaux JSON) : « Extra man », « Man advantage », « Short-handed », « Penalty kill »,
+  « Fast break », « Penalty shot », « 6-5 » / « 6:5 » (4–6 joueurs). Aussi lus en étiquettes JSON (« tags: [Penalty
+  shot, Goal] » était rejeté). « PP » / « EV » / « MD » volontairement refusés (abréviations non standard).
+  Fichier : `analytics/app_bridge.py` (SITUATION_SYNONYMS). Tests : `test_analytics_situation_words_p1_236.py` (11, 10 échouent sans le correctif).
 - [x] **P1-235** (passage 112) Import CSV / Excel : colonnes drapeaux de situation (« PowerPlay », « Counter attack »,
   « Man down » : 1 / 0, oui / non, true / false) listées non lues et les buts de supériorité comptés en jeu placé.
-  Lues comme en JSON (P1-142/P1-234 : même vocabulaire, mêmes refus — deux drapeaux vrais, ou drapeau contre la
+  Lues comme en JSON (P2-142/P1-234 : même vocabulaire, mêmes refus — deux drapeaux vrais, ou drapeau contre la
   situation écrite) seulement si TOUTES leurs valeurs sont des drapeaux (« Counter » 1, 2, 3 reste non lue). Drapeau
   « penalty » sur une faute / exclusion toujours non lu et listé (P2-143). Fichier : `analytics/app_bridge.py::_file_rows`.
   Tests : `test_analytics_csv_flag_columns_p1_235.py` (3, 2 échouent sans le correctif).
