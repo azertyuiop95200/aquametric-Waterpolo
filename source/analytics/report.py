@@ -360,13 +360,17 @@ def player_situations_table(S):
     for (t, j), v in sorted(d.items(), key=lambda kv: (kv[0][0], -sum(c['buts'] for c in kv[1].values()), kv[0][1])):
         tirs = sum(c['tirs'] for c in v.values())
         cadres = sum(c['cadres'] for c in v.values())
-        cells = ''.join(f'<td>{v[s]["buts"]}/{v[s]["tirs"]}</td>' if s in v else '<td>–</td>' for s in sits)
+        # P1-254 : buts seuls codés (match P1-243 ou équipe P1-251) -> « 3/– », cadrés « – » (pas « 3/3 (100 %) »).
+        known = shots_measured(S, t)
+        cells = ''.join((f'<td>{v[s]["buts"]}/{v[s]["tirs"] if known else "–"}</td>') if s in v else '<td>–</td>' for s in sits)
         rows.append(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
-                    f'{cells}<td>{cadres}/{tirs} ({p0(100 * cadres / tirs)})</td></tr>')
+                    f'{cells}<td>{f"{cadres}/{tirs} ({p0(100 * cadres / tirs)})" if known else "–"}</td></tr>')
     return ('<h3 id="tirsJoueuseSituation">Tirs par joueuse et par situation</h3><div style="overflow-x:auto"><table>'
             f'<thead><tr><th>Joueuse</th>{head}<th>Cadrés</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
             '<p class="sub">Buts/tirs par situation codée (situation non saisie = jeu placé) ; cadrés = buts + arrêts. '
-            'Seuls les tirs dont la tireuse est codée sont comptés ; « – » : aucun tir de la joueuse dans cette situation.</p>')
+            'Seuls les tirs dont la tireuse est codée sont comptés ; « – » : aucun tir de la joueuse dans cette situation.'
+            + ('' if all(shots_measured(S, T) for T in ('A', 'B')) else
+               ' « n/– » : seuls les buts sont codés pour cette équipe (tirs manqués inconnus).') + '</p>')
 
 
 def player_zones_table(S):
@@ -378,12 +382,15 @@ def player_zones_table(S):
     head = ''.join(f'<th>{E(z)}</th>' for z in zones)
     rows = []
     for (t, j), v in sorted(d.items(), key=lambda kv: (kv[0][0], -sum(c['tirs'] for c in kv[1].values()), kv[0][1])):
-        cells = ''.join(f'<td>{v[z]["buts"]}/{v[z]["tirs"]}</td>' if z in v else '<td>–</td>' for z in zones)
+        known = shots_measured(S, t)  # P1-254
+        cells = ''.join(f'<td>{v[z]["buts"]}/{v[z]["tirs"] if known else "–"}</td>' if z in v else '<td>–</td>' for z in zones)
         rows.append(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>{cells}</tr>')
     return ('<h3 id="tirsJoueuseZone">Tirs localisés par joueuse et par zone</h3><div style="overflow-x:auto"><table>'
             f'<thead><tr><th>Joueuse</th>{head}</tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
             '<p class="sub">Buts/tirs par zone (repère du but attaqué) ; seuls les tirs localisés dont la tireuse est codée '
-            'sont comptés (penalties exclus) ; « – » : aucun tir de la joueuse dans cette zone.</p>')
+            'sont comptés (penalties exclus) ; « – » : aucun tir de la joueuse dans cette zone.'
+            + ('' if all(shots_measured(S, T) for T in ('A', 'B')) else
+               ' « n/– » : seuls les buts sont codés pour cette équipe (tirs manqués inconnus).') + '</p>')
 
 
 def goalkeepers_table(S):
@@ -855,7 +862,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + ('' if not shots_known or all(shots_t.values()) else
                    '<p class="sub" id="butsSeulsCodesEquipe">' + E(' et '.join(S['noms'][T] for T in ('A', 'B') if not shots_t[T]))
                    + ' : seuls des buts sont codés (aucun tir manqué, alors que l\'adversaire en a) — nombre de tirs, réussite '
-                   'et cadrage de cette équipe, et arrêts de la gardienne adverse, non mesurés (« – »).</p>')
+                   'et cadrage de cette équipe, et arrêts de la gardienne adverse, non mesurés (« – »). Ses pourcentages par zone '
+                   'ou par situation ne portent que sur ses buts.</p>')
                 + '<p class="sub">Vue depuis le but attaqué. ● but · ○ arrêt · ✕ hors cadre / contré / poteau. Survoler pour le détail.</p><div class="grid2">'
                 + ''.join(f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])}'
                           '</h3><p class="sub">Aucune action codée (non mesuré).</p></div>' if T in uncoded else
