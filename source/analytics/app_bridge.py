@@ -971,6 +971,9 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                     "RESTANT au tableau, « temps_ecoule » si c'est le temps écoulé dans la période, « video_s » si c'est "
                     "le temps de la vidéo)")
         raise ValueError('colonnes obligatoires absentes : ' + ', '.join(missing) + hint)
+    fieldnames = list(reader.fieldnames or [])
+    read_cols = (set(COLS) - {'note'}) | {'_ecoule', 'goalkeeper', 'gardien'} | set(PART_COLUMNS) | set(SCORE_COLUMNS)
+    free_last = bool(fieldnames) and header.get(fieldnames[-1], fieldnames[-1]) not in read_cols
     out = []
     for n, r in enumerate(reader, start=skip + 2):
         row = {header.get(k, k): (v or '').strip() for k, v in r.items() if k}
@@ -988,6 +991,20 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                 if _vocab(extra, vocab) != _vocab(clean[role], vocab):
                     clean['_erreur_colonnes'] = (f"colonnes « {mains[role].strip()} » et « {raw.strip()} » "
                                                  f"contradictoires (« {clean[role][:20]} » / « {extra[:20]} ») — à corriger")
+        surplus = [v.strip() for v in (r.get(None) or []) if v and v.strip()]
+        if surplus and free_last:
+            # Dernière colonne = texte libre (note ou colonne non lue) : le surplus en est la suite (« lob, en extension »),
+            # les colonnes statistiques sont à leur place -> rien de décalé ; la note est recomposée.
+            if header.get(fieldnames[-1]) == 'note':
+                clean['note'] = ', '.join([clean['note'], *surplus]) if clean['note'] else ', '.join(surplus)
+            surplus = []
+        if surplus and not clean.get('_erreur_colonnes'):
+            # P1-229 : plus de valeurs que d'en-têtes (virgule non protégée dans un nom ou une note : « Dupont, M. ») ->
+            # les colonnes suivantes sont décalées (l'issue lue dans la colonne situation…). Avant : surplus ignoré sans le
+            # dire et la ligne comptée telle quelle. Ligne rejetée et listée, jamais réalignée au hasard.
+            clean['_erreur_colonnes'] = (f"{len(surplus)} valeur{'s' if len(surplus) > 1 else ''} de plus que d'en-têtes "
+                                         f"(« {surplus[0][:20]} ») : colonnes décalées (séparateur dans un nom ou une "
+                                         "note ?) — mettre la valeur entre guillemets")
         if default_period:
             clean['periode'] = default_period
         if default_team:

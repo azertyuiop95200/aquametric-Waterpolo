@@ -189,6 +189,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-229** (passage 112) Import CSV : une ligne avec plus de valeurs que d'en-têtes (séparateur non protégé dans
+  un nom : « Dupont, M. ») décale toutes les colonnes suivantes ; le surplus était ignoré sans le dire et la ligne
+  comptée (issue lue dans la colonne situation…). La ligne est rejetée et listée (« N valeurs de plus que d'en-têtes …
+  mettre la valeur entre guillemets »), sauf si la dernière colonne est du texte libre (note ou colonne non lue) : le
+  surplus en est alors la suite (« lob, en extension »), la note est recomposée. Valeurs vides en trop (« ,, ») sans
+  effet. En Excel, pas de décalage possible (cellules positionnées) : une cellule sans en-tête reste ignorée (P1-228).
+  Fichier : `analytics/app_bridge.py::_file_rows`. Tests : `test_analytics_csv_surplus_p1_229.py` (5, 3 échouent sans le correctif).
 - [x] **P1-228** (passage 112) Import Excel : les colonnes au-delà de la 40e étaient retirées sans le dire (une colonne
   « joueuse » ou « issue » placée après 40 colonnes d'informations était perdue). Limite portée à 100 colonnes ; un
   en-tête au-delà fait refuser la feuille avec l'explication ; une cellule de donnée isolée au-delà (sans en-tête) ne
