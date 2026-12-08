@@ -428,6 +428,17 @@ def checks(events, pool=None, names=None, shootout=None):
         if a != b:
             issues.append(f"{len(overtime)} {_pl(len(overtime), 'action codée', 'actions codées')} en prolongation (1re : {_clock(overtime[0])}) alors que le "
                           f"score codé du temps réglementaire est {a}–{b} (pas d'égalité) — but manquant ou période à vérifier.")
+    # 4f bis (P1-267). Prolongation p codée alors qu'une prolongation précédente (5 à p-1) n'a aucun événement : une
+    #    prolongation n'est jouée qu'après les précédentes -> fichier / feuille de prolongation oublié à l'import ou
+    #    période mal écrite (« 7 » pour « 5 »). Avant, rien ne le signalait. Signalé seulement, jamais renuméroté.
+    ot_played = {e['periode'] for e in overtime}
+    if ot_played:
+        gaps = [p for p in range(REGULAR_PERIODS + 1, max(ot_played)) if p not in ot_played]
+        if gaps:
+            names_ot = ', '.join(f'Prol. {p - REGULAR_PERIODS}' for p in gaps)
+            issues.append(f"Prolongation {max(ot_played) - REGULAR_PERIODS} codée mais {names_ot} sans aucun événement "
+                          f"codé — une prolongation suit les précédentes : fichier oublié ou période mal écrite "
+                          f"(périodes 5 à 8 = prolongations 1 à 4).")
     # 4g. Passeuse identique à la tireuse (tir) ou à la receveuse (passe) : une joueuse ne se passe pas le ballon.
     for team in ('A', 'B'):
         # P1-159 : ``load_events`` vide joueur2 et le garde dans ``passeuse_identique`` (jamais compté) ; les

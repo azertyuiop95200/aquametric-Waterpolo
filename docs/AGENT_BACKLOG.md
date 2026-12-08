@@ -189,6 +189,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-267** (passage 123) Prolongation p codée (ex. période 7) alors que les prolongations précédentes (5, 6) n'ont
+  aucun événement : rien ne le signalait (fichier de prolongation oublié ou « 7 » écrit pour « 5 »). Contrôle 4f bis de
+  `consistency.checks` : « Prolongation 3 codée mais Prol. 1, Prol. 2 sans aucun événement codé » ; jamais renuméroté.
+  `tests/test_analytics_overtime_gap_p1_267.py` (2 tests, 1 échoue sans le correctif).
 - [x] **P1-266** (passage 123) Séance de tirs au but codée AVANT la fin du match (situation tirs_au_but en période 4
   avec un chrono > 0, ou dans une période suivie d'autres actions) : rien ne le signalait. `consistency.shootout_checks`
   ajoute un contrôle « N tirs de séance codés avant le dernier événement du match (période p) » ; lignes jamais
