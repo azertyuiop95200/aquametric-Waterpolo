@@ -189,6 +189,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-265** (passage 122) Import : chronos tous entiers ≤ durée de période en minutes (« 7 », « 5 », « 2 ») =
+  probablement des minutes ; lus comme des secondes restantes (format documenté), tous les événements tombaient dans
+  les 8 dernières secondes de leur période (frise, temps forts, possessions faussés) sans rien dire.
+  `app_bridge._integer_minutes_hint` (≥ 3 lignes, ≥ 2 valeurs distinctes, seuil = `period_s` / 60) : avertissement
+  « à vérifier » dans les recouvrements de l'import, JAMAIS de conversion d'office.
+  `tests/test_analytics_integer_minutes_hint_p1_265.py` (3 tests).
 - [x] **P1-264** (passage 122) Période 9 = numéro interne de la séance de tirs au but : « 9,0:00,A,5,tir,but » sans la
   situation tirs_au_but devenait un but de « Prol. 5 » AJOUTÉ au score du match. `events.py` : ligne de période 9 hors
   séance rejetée (« periode 9 réservée à la séance de tirs au but : écrire TAB… ») ; `app_bridge._file_rows` : « 9 » +

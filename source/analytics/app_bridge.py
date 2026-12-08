@@ -1417,6 +1417,9 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                                 "jamais déduits du temps vidéo par calcul (le chrono s'arrête à chaque sifflet)")
                     errors.append(f'{label} : {exc}{hint}')
                 continue
+            hint = _integer_minutes_hint(label, rows, period_s)
+            if hint and conflicts is not None:
+                conflicts.append(hint)
             _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots,
                         kept, dup, readings, orphans)
         seen |= file_keys
@@ -1430,6 +1433,24 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     text = rows_to_csv(kept)
     parsed, _ = load_events(text, period_s=period_s or PERIOD_S, overtime_s=overtime_s)
     return text, parsed, errors, dup[0]
+
+
+def _integer_minutes_hint(label, rows, period_s=None):
+    """P1-265 : chronos tous entiers et ≤ durée de période en minutes (« 7 », « 5 », « 2 ») = probablement des MINUTES.
+
+    Ils restent lus comme des secondes restantes (format documenté, jamais converti d'office) : tous les événements
+    tomberaient alors dans les 8 dernières secondes de chaque période (frise, temps forts, possessions faussés) sans
+    que rien ne le dise. Renvoie un avertissement « à vérifier » (≥ 3 lignes, ≥ 2 valeurs distinctes), sinon None."""
+    limit = int((period_s or PERIOD_S) // 60)
+    vals = [str(r.get('chrono') or '').strip() for _, r in rows
+            if r.get('situation') != SHOOTOUT and str(r.get('chrono') or '').strip()]
+    if len(vals) < 3 or len(set(vals)) < 2:
+        return None
+    if not all(re.fullmatch(r'\d{1,2}', v) and int(v) <= limit for v in vals):
+        return None
+    return (f"{label} : tous les chronos sont des nombres entiers entre 0 et {limit} — lus comme des SECONDES "
+            f"restantes (tous les événements dans les {limit} dernières secondes de leur période). S'il s'agit de "
+            f"minutes, écrire m:ss (ex. 7:00 ou 7:30) et réimporter ; rien n'a été converti.")
 
 
 VIDEO_END_TOLERANCE_S = 2.0
