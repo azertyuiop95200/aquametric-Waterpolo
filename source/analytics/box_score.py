@@ -574,9 +574,11 @@ def compare_with_coding(rows, events, names=None):
     # gardienne adverse ne sont pas codés -> pas de comparaison (avant : « 5 tirs sur la feuille, 2 dans le codage » et
     # « 6 arrêts sur la feuille, 0 dans le codage » pour chaque joueuse, des écarts inventés par un codage partiel).
     # Seuil GOALS_ONLY_TEAM_MIN (même que P1-251) : un ou deux buts seuls restent comparés (codage de quelques actions).
-    from analytics.events import GOALS_ONLY_TEAM_MIN
-    misses = {T: any(e['equipe'] == T and e['type'] == 'tir' and e['issue'] != 'but' for e in events)
-              or sum(e['equipe'] == T and e['type'] == 'tir' for e in events) < GOALS_ONLY_TEAM_MIN for T in ('A', 'B')}
+    from analytics.events import GOALS_ONLY_TEAM_MIN, _goals_only_team
+    coded_shots = [e for e in events if e['type'] == 'tir']
+    misses = {T: (any(e['equipe'] == T and e['issue'] != 'but' for e in coded_shots)
+                  or sum(e['equipe'] == T for e in coded_shots) < GOALS_ONLY_TEAM_MIN)
+              and not _goals_only_team(coded_shots, T) for T in ('A', 'B')}  # P1-276 : même règle que le rapport
     for T in ('A', 'B'):
         if not misses[T]:
             attributed['tirs'].discard(T)

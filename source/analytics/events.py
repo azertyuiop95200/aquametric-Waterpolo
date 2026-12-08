@@ -327,11 +327,23 @@ def _mean(v):
 GOALS_ONLY_TEAM_MIN = 3
 
 
+GOALS_ONLY_OPP_MISSES_PER_GOAL = 3
+
+
 def _goals_only_team(shots, team):
-    """P1-251 : ``team`` n'a que des buts codés (au moins GOALS_ONLY_TEAM_MIN) alors que l'adversaire a des tirs manqués."""
+    """P1-251 : ``team`` n'a que des buts codés (au moins GOALS_ONLY_TEAM_MIN) alors que l'adversaire a des tirs manqués.
+
+    P1-276 : 2 buts seuls suffisent quand l'adversaire a au moins GOALS_ONLY_OPP_MISSES_PER_GOAL fois plus de tirs
+    MANQUÉS codés (ex. 2 buts sans un tir manqué face à 8 tirs manqués codés) : un tel déséquilibre ne se voit pas dans
+    un codage complet ; avant, le rapport affirmait « 2/2 (100 %) » et « 0 % d'arrêts » pour la gardienne adverse. Un
+    extrait de 1–2 buts sans codage adverse fourni reste lu tel quel."""
     own = [e for e in shots if e['equipe'] == team]
-    return (len(own) >= GOALS_ONLY_TEAM_MIN and all(e['issue'] == 'but' for e in own)
-            and any(e['issue'] != 'but' for e in shots if e['equipe'] != team))
+    if not own or any(e['issue'] != 'but' for e in own):
+        return False
+    opp_misses = sum(1 for e in shots if e['equipe'] != team and e['issue'] != 'but')
+    if len(own) >= GOALS_ONLY_TEAM_MIN:
+        return opp_misses > 0
+    return len(own) >= 2 and opp_misses >= GOALS_ONLY_OPP_MISSES_PER_GOAL * len(own)
 
 
 def shots_measured(S, team):
