@@ -189,6 +189,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-277** (passage 130) Contrôle de cohérence 3 (`consistency.checks`) : un penalty converti après une possession terminée par « penalty_obtenu » (issue documentée) déclenchait « 2 tirs « but » mais 1 possession terminée par un but — une ligne manque d'un côté » à tort (le but du penalty n'a pas à clore une possession « but »). Désormais jusqu'à min(penalties convertis, possessions « penalty_obtenu ») buts de tir sans possession « but » sont cohérents ; un but de jeu sans possession, ou un penalty sans possession « penalty_obtenu », reste signalé. Trouvé par essai exploratoire. `tests/test_analytics_penalty_possession_goals_p1_277.py` (4 tests, 1 échoue sans le correctif).
 - [x] **P1-276** (passage 129) Feuille de buteuses d'une équipe : 2 buts seuls (aucun tir manqué) face à un codage adverse avec ≥ 3 tirs manqués par but (ex. 8) = buts seuls codés (`events._goals_only_team`, `GOALS_ONLY_OPP_MISSES_PER_GOAL`) — avant, « 2/2 (100 %) » et « 0 % d'arrêts » de la gardienne adverse affirmés ; seuil ≥ 3 buts inchangé, extrait de 1–2 buts sans codage adverse dense lu tel quel. Points clés (unité de zone) et comparaison aux feuilles de totaux (`box_score`) alignés. `tests/test_analytics_goals_only_two_goals_p1_276.py` (2 tests, 1 échoue sans le correctif).
 - [x] **P1-275** (passage 128) Contrôles de cohérence (4h, `analytics/consistency.py`) : après une brutalité (fautive en jeu d'après les entrées/sorties), une entrée qui porte l'effectif de l'équipe à 7 avant 4 min de jeu effectif (−2 s de tolérance, y compris sur la période suivante) est signalée — l'équipe joue à 6 pendant 4 min (World Aquatics) ; changement sortie+entrée au même instant, exclusion ordinaire et fautive jamais entrée : rien. Lacune du passage 125. `tests/test_analytics_brutality_early_sub_p1_275.py` (3 tests, 2 échouent sans le correctif).
 - [x] **P1-274** (passage 127) Contrôles de cohérence (4e bis, `analytics/consistency.py`) : un sprint codé après d'autres actions de jeu de la même période (chrono plus grand de plus de 3 s ; temps morts, entrées / sorties ignorés) est signalé — le sprint ouvre la période, souvent une contre-attaque codée « sprint ». Signalé, jamais corrigé. `tests/test_analytics_sprint_after_play_p1_274.py` (3 tests, 2 échouent sans le correctif).
@@ -4611,6 +4612,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   tracking_setup OK localement ; CI v12-ci verte sur `agent/p1-276` avant l'avance rapide de main.
 - Lacunes : « tirs / possession » d'une équipe à buts seuls reste calculé d'après les issues de possession (plancher
   fondé sur des données codées, laissé tel quel) ; aucune nouvelle P0.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
+  humaines (`after_timeouts`, format de séance de tirs au but), P3-1.
+
+### 2026-12-08 ~21:40–22:10 UTC (passage 130)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décisions `after_timeouts` (P1-90) et format de séance de tirs au but en attente). Aucun
+  commit externe depuis le passage 129. Essai exploratoire : match 2 périodes avec penalty, exclusion, contre-attaque,
+  coup franc direct, sprint, temps mort, gardiennes — chiffres recalculés à la main, justes ; un faux signalement trouvé.
+- Fait : P1-277 (penalty converti après possession « penalty_obtenu » plus signalé comme « ligne manquante »).
+- Tests : 1 nouveau fichier (4 tests, 1 échoue sans le correctif) ; 819 tests purs analytics + match_report +
+  tracking_setup OK localement ; CI v12-ci sur `agent/p1-277` avant l'avance rapide de main.
+- Lacunes : aucune nouvelle P0.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
   humaines (`after_timeouts`, format de séance de tirs au but), P3-1.

@@ -298,7 +298,15 @@ def checks(events, pool=None, names=None, shootout=None):
         poss_goals = sum(1 for e in events if e['type'] == 'possession' and e['equipe'] == team and e['issue'] == 'but')
         shot_goals = sum(1 for e in events if e['type'] == 'tir' and e['equipe'] == team and e['issue'] == 'but')
         has_poss = any(e['type'] == 'possession' and e['equipe'] == team for e in events)
-        if has_poss and poss_goals and poss_goals != shot_goals:
+        # P1-277 : un penalty converti suit une possession terminée par « penalty_obtenu » (issue documentée) : son
+        # but n'a pas à clore une possession « but ». Jusqu'à min(penalties convertis, possessions « penalty_obtenu »)
+        # buts de tir sans possession « but » sont donc cohérents (avant : « une ligne manque d'un côté » à tort).
+        pen_goals = sum(1 for e in events if e['type'] == 'tir' and e['equipe'] == team and e['issue'] == 'but'
+                        and e.get('situation') == 'penalty')
+        pen_poss = sum(1 for e in events if e['type'] == 'possession' and e['equipe'] == team
+                       and e['issue'] == 'penalty_obtenu')
+        covered = min(pen_goals, pen_poss)
+        if has_poss and poss_goals and not (shot_goals - covered <= poss_goals <= shot_goals):
             issues.append(f"{names[team]} : {_pl(shot_goals, f'{shot_goals} tir', f'{shot_goals} tirs')} « but » mais {_pl(poss_goals, f'{poss_goals} possession terminée', f'{poss_goals} possessions terminées')} par un but — "
                           f"le score retenu est celui des tirs ; une ligne manque d'un côté.")
     # 3b (P1-47). Possessions terminées par une exclusion / un penalty obtenu plus nombreuses que les exclusions /
