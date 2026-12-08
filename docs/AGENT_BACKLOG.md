@@ -4345,3 +4345,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
   sur `after_timeouts`, `moment_tir` avec buts seuls, P3-1.
+
+### 2026-12-08 ~10:40–11:15 UTC (passage 119)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décision `after_timeouts` (P1-90) en attente). Aucun commit externe depuis le passage 118.
+  Angle : derniers consommateurs des tirs qui ignoraient la règle « buts seuls » (P1-243 / P1-251). Vérifié sans
+  changement : dynamique par période (rapport + CSV), points clés finition / supériorité, avertissement « équipe non
+  codée » de la page résultat (`#uncodedTeams`, déjà présent depuis P1-246 — lacune du passage 116 close).
+- Faits : P1-256 (moment du tir dans la possession : « n/– », plus de verdict « tirs forcés » sur des buts seuls),
+  P1-257 (après temps mort : suite en tir non mesurée pour une équipe à buts seuls).
+- Tests : 2 nouveaux fichiers (5 tests, 3 échouent sans leur correctif) ; 2 tests existants mis à jour sans perte
+  d'intention (détail sous P1-256 / P1-257) ; 764 tests purs analytics + match_report + tracking_setup OK localement ;
+  CI v12-ci verte sur `agent/p1-256` et `agent/p1-257` avant chaque avance rapide de main.
+- Lacunes : séance de tirs au but codée avec ses seuls buts → « 3/3 » (cas rare, non traité) ; plancher « occasions de
+  supériorité ≥ buts » donne « 4/4 (100 %) » quand les exclusions adverses sont sous-codées (pas propre aux buts seuls).
+  `git push` vers main renvoie parfois « RPC failed 403 » alors que la mise à jour est faite : vérifier avec
+  `git ls-remote` avant de réessayer.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
+  sur `after_timeouts`, P3-1.
