@@ -4629,3 +4629,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
   humaines (`after_timeouts`, format de séance de tirs au but), P3-1.
+
+### 2026-12-08 ~22:40–23:05 UTC (passage 131)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décisions `after_timeouts` (P1-90) et format de séance de tirs au but en attente). Aucun
+  commit externe depuis le passage 130. Essais exploratoires recalculés à la main : match 2 périodes avec sprint,
+  interception, contre, relance, duel, exclusion, temps mort ; import de 2 fichiers « ; » avec noms d'équipe et ligne en
+  double (dédoublonnée) + « Arrêt » codé par la gardienne ; temps de jeu et +/- avec entrées/sorties — tous justes, un
+  faux signalement trouvé.
+- Fait : P1-278 (temps mort de l'équipe qui vient de récupérer le ballon plus signalé « n'a pas le ballon »).
+- Tests : 1 nouveau fichier (4 tests, 3 échouent sans le correctif) ; 823 tests purs analytics + match_report +
+  tracking_setup OK localement ; CI v12-ci verte sur `agent/p1-278` avant l'avance rapide de main.
+- Lacunes : aucune nouvelle P0.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
+  humaines (`after_timeouts`, format de séance de tirs au but), P3-1.
