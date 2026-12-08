@@ -189,6 +189,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-241** (passage 114) Cohérence 4h (entrées / sorties) alignée sur P1-239 : la remplaçante d'une joueuse exclue
+  pour le reste du match (sans sortie codée) déclenchait « 8 joueuses en jeu … temps de jeu et +/- faussés » alors que
+  le temps de jeu est désormais juste, et une sortie codée ensuite « sortie sans entrée préalable ». Fonction partagée
+  `events.definitive_foul` (temps de jeu + cohérence). Test : `…_p1_239.py::test_substitute_after_third_foul_is_not_an_eighth_player_p1_241`.
 - [x] **P1-240** (passage 114) Cohérence (`consistency.checks`) : des actions codées après une exclusion pour le reste
   du match notée « brutalité » ou « exclusion avec remplacement » (types importés P2-92 / P2-131) n'étaient signalées
   que si la joueuse atteignait 3 fautes personnelles. Signalées maintenant (« … après son exclusion pour le reste du

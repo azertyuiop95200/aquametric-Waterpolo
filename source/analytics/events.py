@@ -781,6 +781,18 @@ MAX_PERSONAL_FOULS = 3
 DEFINITIVE_EXCLUSION_NOTES = ('brutalité', 'exclusion avec remplacement')
 
 
+def definitive_foul(e, fouls):
+    """Faute (exclusion / penalty concédé avec fautive codée) qui exclut la joueuse pour le reste du match : 3e faute
+    personnelle, ou exclusion notée brutalité / exclusion avec remplacement. « fouls » (Counter) est mis à jour ; à
+    appeler dans l'ordre du jeu, une fois par événement (P1-239, P1-241)."""
+    if e['type'] not in ('exclusion', 'penalty_concede') or not e['joueur']:
+        return False
+    k = (e['equipe'], e['joueur'])
+    fouls[k] += 1
+    note = (e.get('note') or '').strip().lower()
+    return fouls[k] == MAX_PERSONAL_FOULS or (e['type'] == 'exclusion' and note.startswith(DEFINITIVE_EXCLUSION_NOTES))
+
+
 def playing_time(events):
     """Temps de jeu et +/- à partir des lignes entree / sortie (titulaires = entree au début de P1).
     P1-239 : une joueuse exclue pour le reste du match (3e faute personnelle — exclusion ou penalty concédé —, brutalité,
@@ -792,11 +804,8 @@ def playing_time(events):
     end_t = max((period_end(e) for e in events), default=0)
     for e in lineup_order(events):
         k = (e['equipe'], e['joueur'])
-        if e['type'] in ('exclusion', 'penalty_concede') and e['joueur']:
-            fouls[k] += 1
-            note = (e.get('note') or '').strip().lower()
-            if (fouls[k] == MAX_PERSONAL_FOULS or (e['type'] == 'exclusion' and note.startswith(DEFINITIVE_EXCLUSION_NOTES))) \
-                    and k in on:
+        if e['type'] in ('exclusion', 'penalty_concede'):
+            if definitive_foul(e, fouls) and k in on:
                 total[k] += e['t'] - on.pop(k)
             continue
         if e['type'] == 'entree' and e['joueur']:

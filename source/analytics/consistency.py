@@ -4,7 +4,7 @@ Chaque contrôle renvoie un message « à vérifier » ; aucune ligne n'est modi
 """
 from collections import Counter, defaultdict
 
-from analytics.events import DEFINITIVE_EXCLUSION_NOTES, lineup_order, period_label
+from analytics.events import DEFINITIVE_EXCLUSION_NOTES, definitive_foul, lineup_order, period_label
 
 PERSONAL_FOUL_TYPES = ('exclusion', 'penalty_concede')  # fautes personnelles (3 = exclusion définitive)
 MAX_PERSONAL_FOULS = 3
@@ -439,10 +439,18 @@ def checks(events, pool=None, names=None, shootout=None):
     # 4h. Entrées / sorties : plus de 7 joueuses en jeu (6 + gardienne) ou sortie sans entrée -> temps de jeu et +/- faux.
     for team in ('A', 'B'):
         on, crowded, orphan, again = set(), None, [], []
+        fouls, gone = Counter(), set()
         for e in lineup_order(events):  # P1-213 : au même instant, sorties avant entrées
             if e['equipe'] != team or not e['joueur']:
                 continue
+            # P1-241 : exclue pour le reste du match = hors de l'eau à sa faute définitive, même sans sortie codée (comme
+            # le temps de jeu, P1-239) : sa remplaçante ne fait pas « 8 joueuses en jeu », une sortie codée ensuite
+            # n'est pas « sans entrée préalable ».
+            if definitive_foul(e, fouls) and e['joueur'] in on:
+                on.discard(e['joueur'])
+                gone.add(e['joueur'])
             if e['type'] == 'entree':
+                gone.discard(e['joueur'])
                 if e['joueur'] in on:
                     again.append(e)  # P1-43 : déjà en jeu -> sortie non codée ou entrée en double
                 on.add(e['joueur'])
@@ -451,6 +459,8 @@ def checks(events, pool=None, names=None, shootout=None):
             elif e['type'] == 'sortie':
                 if e['joueur'] in on:
                     on.discard(e['joueur'])
+                elif e['joueur'] in gone:
+                    gone.discard(e['joueur'])
                 else:
                     orphan.append(e)
         if crowded:
