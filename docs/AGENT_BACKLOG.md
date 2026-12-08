@@ -189,6 +189,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-269** (passage 124) Temps morts en prolongation non contrôlés (lacune du passage 123) : plus d'1 temps mort
+  par équipe sur l'ensemble des prolongations (périodes 5-8 ; séance de tirs au but non comptée) est signalé — ferme
+  (« N sur le match, au-delà de tout règlement connu ») si le total dépasse 2 + 1, sinon prudent (« sauf règlement
+  reportant les temps morts non utilisés »). `analytics/consistency.py` (`MAX_TIMEOUTS_EXTRA`),
+  `tests/test_analytics_overtime_timeouts_p1_269.py` (3 tests, 2 échouent sans le correctif).
 - [x] **P1-268** (passage 123) Prolongations 3-4 (périodes 7-8) = but en or (NCAA et anciennes règles FINA) : codées
   alors que le score après la 2e prolongation n'est pas à égalité, ou actions codées après le but en or : rien ne le
   signalait. Contrôle 4f ter de `consistency.checks` (signalé, jamais corrigé).

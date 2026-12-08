@@ -15,6 +15,7 @@ EXCLUSION_S = 20  # durée d'une exclusion (temps de jeu)
 MAX_ON_WATER = 7  # 6 joueuses de champ + 1 gardienne
 VIDEO_BACK_TOLERANCE_S = 3  # recul toléré de l'instant vidéo (saisie à la main)
 MAX_TIMEOUTS_REGULAR = 2  # temps morts par équipe en temps réglementaire (World Aquatics ; règlements locaux variables)
+MAX_TIMEOUTS_EXTRA = 1  # temps morts par équipe pour l'ensemble des prolongations (World Aquatics)
 
 
 KEEPER_LABELS = {'gb', 'gk', 'g', 'gardienne', 'gardien', 'gardien de but', 'gardienne de but', 'goalkeeper',
@@ -412,6 +413,19 @@ def checks(events, pool=None, names=None, shootout=None):
         if regular > MAX_TIMEOUTS_REGULAR:
             issues.append(f"{names[team]} : {regular} temps morts codés en temps réglementaire (règle World Aquatics : "
                           f"{MAX_TIMEOUTS_REGULAR}) — doublon ou équipe à vérifier, sauf règlement local différent.")
+        # Prolongations (périodes 5 à 8 ; la séance de tirs au but, période 9, n'est pas comptée) : World Aquatics
+        # accorde 1 temps mort pour l'ensemble des prolongations ; certains règlements reportent les temps morts
+        # réglementaires non utilisés, mais aucun ne dépasse 3 sur le match.
+        extra = sum(1 for e in events if e['type'] == 'temps_mort' and e['equipe'] == team
+                    and isinstance(e['periode'], int) and REGULAR_PERIODS < e['periode'] < 9)
+        if extra > MAX_TIMEOUTS_EXTRA:
+            if regular + extra > MAX_TIMEOUTS_REGULAR + MAX_TIMEOUTS_EXTRA:
+                tail = (f"{regular + extra} sur le match, au-delà de tout règlement connu "
+                        f"({MAX_TIMEOUTS_REGULAR} + {MAX_TIMEOUTS_EXTRA}) — doublon ou équipe à vérifier.")
+            else:
+                tail = "à vérifier, sauf règlement reportant les temps morts réglementaires non utilisés."
+            issues.append(f"{names[team]} : {extra} temps morts codés en prolongation (règle World Aquatics : "
+                          f"{MAX_TIMEOUTS_EXTRA}) — {tail}")
     # 4e. Plus d'un sprint (nage d'engagement) dans une période : un seul sprint ouvre chaque période
     #     (World Aquatics) ; après un but, la reprise se fait au centre, sans sprint.
     sprints = Counter(e['periode'] for e in events if e['type'] == 'sprint')
