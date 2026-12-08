@@ -58,6 +58,8 @@ SHOOTOUT = 'tirs_au_but'
 # séance. Avant : ligne rejetée « periode illisible … TAB = tirs au but » (message contradictoire).
 SHOOTOUT_PERIOD_WORDS = {'tab', 'tirs_au_but', 'shootout', 'shoot_out', 'penalty_shootout', 'pso'}
 SHOOTOUT_PERIOD_NUMBER = '9'
+# P1-263 : plus grand numéro de période accepté (4 périodes + prolongations jusqu'à 8 ; 9 = séance de tirs au but).
+MAX_PERIOD = 9
 # Libellés courants d'une situation à effectifs égaux (6 contre 6) : jeu placé.
 SITUATION_ALIASES = {'egalite': 'jeu_place', 'égalité': 'jeu_place', '6c6': 'jeu_place'}
 SITUATION_LABEL = {'jeu_place': 'Jeu placé (6c6)', 'superiorite': 'Supériorité (6c5)', 'inferiorite': 'Infériorité (5c6)',
@@ -200,6 +202,11 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
                 raise ValueError("sprint : coder l'équipe qui GAGNE le sprint (issue vide ou « gagne »)")
             if e['periode'] < 1:
                 raise ValueError('periode doit être ≥ 1')
+            if e['periode'] > MAX_PERIOD:
+                # P1-263 : « 99 » (faute de frappe, colonne mal reconnue) était acceptée : le rapport créait les
+                # prolongations 1 à 95, dont 94 « non codées » (colonnes, frise, meilleure période « Prol. 95 »).
+                raise ValueError(f"periode {e['periode']} hors limites (1 à 4, 5 à 8 = prolongations, "
+                                 f"TAB = tirs au but)")
             e['situation'] = SITUATION_ALIASES.get(e['situation'], e['situation'])
             if e['situation'] not in SITUATIONS and e['situation'] != SHOOTOUT:
                 # Situation inconnue (faute de frappe, vocabulaire d'un autre outil non traduit) : avant, gardée telle

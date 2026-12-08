@@ -189,6 +189,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-263** (passage 122) Import / codage : une période hors limites (« 99 », « 10 » : faute de frappe, colonne mal
+  reconnue) était acceptée ; le rapport créait alors les prolongations 1 à 95 (94 colonnes « non codée », frise, « meilleure
+  période : Prol. 95 »). `analytics/events.py` : `MAX_PERIOD = 9` (4 périodes, prolongations 5–8, 9 = tirs au but), ligne
+  rejetée et listée « periode 99 hors limites ». Trouvé par un fuzz d'import (2 000 lots de CSV aléatoires : aucun plantage).
+  `tests/test_analytics_period_upper_bound_p1_263.py` (3 tests, 2 échouent sans le correctif).
 - [x] **P1-262** (passage 121) Couverture des 12 familles : « Supériorité, infériorité, transitions ● Mesuré » affiché
   au-dessus de « 2/≥2 · % non mesuré » (occasions plancher P1-259). `advanced.coverage` : plancher détecté pour l'une
   des équipes (`occasions_floored`, mêmes listes que `events.compute`) -> « Partiel », prérequis « Toutes les exclusions
