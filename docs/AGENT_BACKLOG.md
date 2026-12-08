@@ -3975,3 +3975,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
   sur `after_timeouts`, contrôle video_s ≤ durée vidéo côté route, P3-1.
+
+### 2026-12-08 ~02:40–03:15 UTC (passage 111)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décision `after_timeouts` en attente). Aucun commit externe depuis le passage 110. Angle :
+  piste notée au passage 110 (video_s ≤ durée de la vidéo, côté route).
+- Faits : P1-225 (instant vidéo au-delà de la fin de la vidéo du match retiré, événement gardé, listé à part),
+  P1-226 (instant relatif plus long que sa partie rejeté : plus de glissement dans la partie suivante).
+- Tests : nouveaux `test_analytics_video_beyond_end_p1_225.py` (4), test de route
+  `test_match_stats.py::test_import_drops_video_instant_beyond_known_youtube_duration_p1_225`,
+  `test_analytics_part_length_p1_226.py` (2) ; 756 tests purs analytics + tracking3d + match_report OK localement
+  (7 erreurs `test_tracking3d_v1` = fastapi absent, connu) ; CI v12-ci verte sur `agent/p1-225` et `agent/p1-226` avant
+  chaque avance rapide de main.
+- Lacunes : un match par capture navigateur (vidéo enregistrée d'un extrait YouTube) n'a pas de durée de référence
+  fiable pour `video_s` (temps YouTube ou temps de la capture ?) : aucun contrôle de fin appliqué, volontairement.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
+  sur `after_timeouts`, P3-1.
