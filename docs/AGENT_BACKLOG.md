@@ -189,6 +189,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-246** (passage 117) Résumé du codage de la page résultat (`analysis_result_clean_v2`, en-tête « score
+  codé », rapport portable) et contrôle avec le tableau relu (`match_stats_routes._scoreboard_check_html`) affichaient
+  encore « 5 – 0 » pour un codage d'une seule équipe et « 0 – 0 » pour une feuille sans tir, et comparaient ce faux
+  score au tableau (« écart à vérifier » trompeur). Corrigé : `app_bridge.coding_summary` applique les règles P1-244 /
+  P1-245 (buts / tirs inconnus = None, `uncoded_teams`, `goals_known`, `score_known`) ; `score_check` ne conclut pas sur
+  un score inconnu ; templates : « ? » + avis `#uncodedTeams` / `#goalsUnknown`. Test :
+  `test_analytics_coding_summary_partial_p1_246.py` (4 tests, échouent sans le correctif).
 - [x] **P1-245** (passage 116) Codage d'une seule équipe (cas courant : un staff code sa propre équipe) : l'adversaire
   sans aucune action donnait le score « 2 – 0 », « Nice jamais en tête », « temps en tête 31:00 », « supériorité 0/1 »,
   « Bilan des exclusions favorable à Nice », arrêts de la gardienne codée « 0 ». Maintenant `S['equipes_non_codees']`

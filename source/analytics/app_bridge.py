@@ -1777,10 +1777,27 @@ def coding_summary(csv_text, names=None, period_s=None, overtime_s=None, reading
     rows, shootout = split_shootout(rows)
     shots = [e for e in rows if e['type'] == 'tir']
     coverage = advanced.coverage(rows)
+    # P1-246 : mêmes règles que le rapport complet (P1-244, P1-245) pour le résumé de la page résultat et le contrôle
+    # du tableau : aucun tir codé -> buts inconnus (jamais « 0 – 0 ») ; équipe sans aucune action alors que l'autre en
+    # a au moins ONE_TEAM_MIN_EVENTS -> ses buts / tirs inconnus (jamais « 5 – 0 »). Inconnu = None (pas de contrôle
+    # avec le tableau, affiché « ? »).
+    from analytics.events import ONE_TEAM_MIN_EVENTS
+    uncoded = [T for T in ('A', 'B') if not any(e['equipe'] == T for e in rows)
+               and sum(e['equipe'] == ('B' if T == 'A' else 'A') for e in rows) >= ONE_TEAM_MIN_EVENTS]
+    goals_known = bool(shots)
+
+    def _count(T, goals):
+        if T in uncoded or (goals and not goals_known):
+            return None
+        return sum(1 for e in shots if e['equipe'] == T and (not goals or e['issue'] == 'but'))
+
     return dict(
         events=len(rows),
-        score={T: sum(1 for e in shots if e['equipe'] == T and e['issue'] == 'but') for T in ('A', 'B')},
-        shots={T: sum(1 for e in shots if e['equipe'] == T) for T in ('A', 'B')},
+        score={T: _count(T, True) for T in ('A', 'B')},
+        shots={T: _count(T, False) for T in ('A', 'B')},
+        score_known=goals_known and not uncoded,
+        goals_known=goals_known,
+        uncoded_teams=uncoded,
         periods=sorted({e['periode'] for e in rows}),
         missing_periods=missing_regular_periods(rows),
         shootout=shootout_summary(shootout),
