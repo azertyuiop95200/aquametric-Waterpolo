@@ -4263,7 +4263,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
   sur `after_timeouts`, avertissement « équipe non codée » dans le résumé de codage web, P3-1.
 
-### 2026-12-08 ~08:40–09:15 UTC (passage 117)
+### 2026-12-08 ~08:40–09:05 UTC (passage 117)
 - Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
   ouverte, fusion humaine ; décision `after_timeouts` en attente). Aucun commit externe depuis le passage 116. Angle :
   propager les règles « codage partiel » (P1-243 / P1-244 / P1-245, jusque-là limitées au rapport complet) aux autres
