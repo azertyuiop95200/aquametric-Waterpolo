@@ -570,6 +570,17 @@ def compare_with_coding(rows, events, names=None):
             c['exclusions'] += 1
         elif e['type'] == 'penalty_concede':
             c['penalties_concedes'] += 1
+    # P1-252 : équipe sans AUCUN tir manqué codé (feuille de buteuses, P1-243 / P1-251) : ses tirs et les arrêts de la
+    # gardienne adverse ne sont pas codés -> pas de comparaison (avant : « 5 tirs sur la feuille, 2 dans le codage » et
+    # « 6 arrêts sur la feuille, 0 dans le codage » pour chaque joueuse, des écarts inventés par un codage partiel).
+    # Seuil GOALS_ONLY_TEAM_MIN (même que P1-251) : un ou deux buts seuls restent comparés (codage de quelques actions).
+    from analytics.events import GOALS_ONLY_TEAM_MIN
+    misses = {T: any(e['equipe'] == T and e['type'] == 'tir' and e['issue'] != 'but' for e in events)
+              or sum(e['equipe'] == T and e['type'] == 'tir' for e in events) < GOALS_ONLY_TEAM_MIN for T in ('A', 'B')}
+    for T in ('A', 'B'):
+        if not misses[T]:
+            attributed['tirs'].discard(T)
+            attributed['arrets'].discard(other[T])
     out = []
     for T in ('A', 'B'):
         mine = [r for r in rows if r['equipe'] == T]
@@ -596,7 +607,7 @@ def compare_with_coding(rows, events, names=None):
     for T in ('A', 'B'):
         mine = [r for r in rows if r['equipe'] == T]
         for stat, etype in (('tirs', 'tir'), ('exclusions', 'exclusion')):
-            if not unattributed.get((T, stat)) or not mine or not all(stat in r for r in mine):
+            if not unattributed.get((T, stat)) or not mine or not all(stat in r for r in mine) or (stat == 'tirs' and not misses[T]):
                 continue
             box_total = sum(r[stat] for r in mine)
             coded_total = sum(1 for e in events if e['equipe'] == T and e['type'] == etype)

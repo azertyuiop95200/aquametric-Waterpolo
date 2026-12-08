@@ -189,6 +189,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-252** (passage 118) Feuille de totaux comparée à un codage de buts seuls (`box_score.compare_with_coding`) :
+  « 5 tirs sur la feuille, 2 dans le codage » et « 6 arrêts sur la feuille, 0 dans le codage » pour chaque joueuse,
+  écarts inventés par le codage partiel. Corrigé : équipe sans tir manqué codé et au moins `GOALS_ONLY_TEAM_MIN` tirs
+  -> ses tirs (par joueuse et total d'équipe P2-59) et les arrêts de la gardienne adverse ne sont pas comparés ; buts
+  toujours comparés ; 1–2 buts seuls restent comparés (test historique `test_missing_goals_column_…` inchangé).
+  `test_analytics_box_score_goals_only_p1_252.py` (4 tests, 3 échouent sans le correctif).
 - [x] **P1-251** (passage 118) Feuille de buteuses d'UNE équipe importée à côté d'un codage complet de l'autre :
   P1-243 ne jouait qu'au niveau du match (un seul tir manqué n'importe où = tout « mesuré ») -> « 4/4 (100 %) » pour
   l'équipe sans tirs manqués et « 0 % d'arrêts » pour la gardienne adverse. Corrigé : `events._goals_only_team`
