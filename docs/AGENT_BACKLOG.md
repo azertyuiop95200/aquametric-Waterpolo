@@ -189,6 +189,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-270** (passage 125) Brutalité = infériorité de 4 min de jeu effectif (remplaçante après 4 min, règle
+  World Aquatics WP 21.13 ; un but n'y met pas fin) — lacune du passage 114 : les contrôles 4b2 / 4b3 (tir « en
+  supériorité » / « en infériorité » sans exclusion dans les 20 s) et la couverture des possessions 6c5 / 5c6
+  (`_excl_covers`) signalaient à tort les tirs 1 à 4 min après une brutalité, y compris sur la période suivante.
+  `analytics/consistency.py` (`BRUTALITY_MAN_DOWN_S`, `_excl_window`), `tests/test_analytics_brutality_man_down_p1_270.py`
+  (4 tests, 3 échouent sans le correctif). Non changé (documenté) : « Après exclusion » (premier but dans les 20 s) et le
+  compte d'occasions (une brutalité = 1 occasion ; 2 buts en supériorité pendant les 4 min → occasions « plancher »,
+  % de supériorité non mesuré — prudent, pas faux).
 - [x] **P1-269** (passage 124) Temps morts en prolongation non contrôlés (lacune du passage 123) : plus d'1 temps mort
   par équipe sur l'ensemble des prolongations (périodes 5-8 ; séance de tirs au but non comptée) est signalé — ferme
   (« N sur le match, au-delà de tout règlement connu ») si le total dépasse 2 + 1, sinon prudent (« sauf règlement

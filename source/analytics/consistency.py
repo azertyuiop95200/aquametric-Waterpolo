@@ -12,6 +12,7 @@ CAPS = range(1, 15)  # bonnets 1 à 14 (gardiennes 1 et 13)
 MAX_ISSUES = 20
 REGULAR_PERIODS = 4
 EXCLUSION_S = 20  # durée d'une exclusion (temps de jeu)
+BRUTALITY_MAN_DOWN_S = 240  # brutalité : remplaçante après 4 min de jeu effectif (World Aquatics), un but n'y met pas fin
 MAX_ON_WATER = 7  # 6 joueuses de champ + 1 gardienne
 VIDEO_BACK_TOLERANCE_S = 3  # recul toléré de l'instant vidéo (saisie à la main)
 MAX_TIMEOUTS_REGULAR = 2  # temps morts par équipe en temps réglementaire (World Aquatics ; règlements locaux variables)
@@ -91,11 +92,27 @@ def shootout_checks(events, shootout, names=None):
     return issues
 
 
+def _is_brutality(x):
+    """Exclusion notée « brutalité » par app_bridge (P2-92)."""
+    return (x.get('note') or '').strip().lower().startswith('brutalité')
+
+
+def _excl_window(x, e):
+    """P1-270 : l'événement ``e`` tombe-t-il pendant l'infériorité née de l'exclusion ``x`` ? Exclusion temporaire :
+    20 s (+2 de saisie) de la même période. Brutalité : 4 min de jeu effectif (+2), y compris sur la période suivante
+    (« t » = temps de jeu écoulé depuis le début du match), puisque la remplaçante n'entre qu'après 4 min."""
+    if _is_brutality(x):
+        return 0 <= e['t'] - x['t'] <= BRUTALITY_MAN_DOWN_S + 2
+    return x['periode'] == e['periode'] and 0 <= e['t'] - x['t'] <= EXCLUSION_S + 2
+
+
 def _excl_covers(x, poss, events):
     """P1-179 : l'exclusion ``x`` justifie-t-elle la situation 6c5 / 5c6 de la possession ``poss`` ? Oui si elle est
     codée dans les 20 s (+2) qui précèdent son début, ou PENDANT la possession (jusqu'à la possession suivante de la
     période, sinon 35 s) : une possession commencée à 6c6 puis jouée en surnombre après l'exclusion est souvent codée
     « superiorite » en entier (avant, seule une exclusion ≤ 2 s après le début était acceptée)."""
+    if _is_brutality(x) and _excl_window(x, poss):
+        return True  # P1-270 : infériorité de 4 min après une brutalité
     if x['periode'] != poss['periode']:
         return False
     nxt = [o['t'] for o in events if o['type'] == 'possession' and o is not poss and o['periode'] == poss['periode']
@@ -339,7 +356,7 @@ def checks(events, pool=None, names=None, shootout=None):
         if not excl:
             continue
         lonely = [e for e in events if e['type'] == 'tir' and e['equipe'] == team and e['situation'] == 'superiorite'
-                  and not any(x['periode'] == e['periode'] and 0 <= e['t'] - x['t'] <= EXCLUSION_S + 2 for x in excl)]
+                  and not any(_excl_window(x, e) for x in excl)]
         if lonely:
             issues.append(f"{names[team]} : {_pl(len(lonely), f'{len(lonely)} tir', f'{len(lonely)} tirs')} « en supériorité » sans exclusion adverse codée dans les "
                           f"{EXCLUSION_S} s précédentes (1er : {_clock(lonely[0])}) — situation ou exclusion à vérifier.")
@@ -360,7 +377,7 @@ def checks(events, pool=None, names=None, shootout=None):
         if not own:
             continue
         lonely = [e for e in events if e['type'] == 'tir' and e['equipe'] == team and e['situation'] == 'inferiorite'
-                  and not any(x['periode'] == e['periode'] and 0 <= e['t'] - x['t'] <= EXCLUSION_S + 2 for x in own)]
+                  and not any(_excl_window(x, e) for x in own)]
         if lonely:
             issues.append(f"{names[team]} : {_pl(len(lonely), f'{len(lonely)} tir', f'{len(lonely)} tirs')} « en infériorité » sans exclusion de l'équipe codée dans les "
                           f"{EXCLUSION_S} s précédentes (1er : {_clock(lonely[0])}) — situation ou exclusion à vérifier.")
