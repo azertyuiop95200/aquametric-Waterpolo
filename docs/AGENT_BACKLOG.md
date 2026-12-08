@@ -4493,3 +4493,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
   sur `after_timeouts`, P3-1.
+
+### 2026-12-08 ~15:40–16:00 UTC (passage 124)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décision `after_timeouts` (P1-90) en attente). Aucun commit externe depuis le passage 123.
+  Angle : lacune du passage 123 (temps morts en prolongation).
+- Fait : P1-269 (plus d'1 temps mort par équipe en prolongation signalé ; ferme au-delà de 3 sur le match).
+- Tests : 1 nouveau fichier (3 tests, 2 échouent sans le correctif) ; 792 tests purs analytics + match_report +
+  tracking_setup OK localement ; CI v12-ci verte sur `agent/p1-269` avant l'avance rapide de main.
+- Lacunes : temps mort codé pendant la séance de tirs au but (période 9) non contrôlé — règle non vérifiée, laissé
+  tel quel. Le moteur de cohérence couvre désormais l'essentiel des règles ; aucune nouvelle P0.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
+  sur `after_timeouts`, P3-1.
