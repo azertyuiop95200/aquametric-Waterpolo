@@ -4579,3 +4579,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
   sur `after_timeouts`, P3-1.
+
+### 2026-12-08 ~19:40–20:05 UTC (passage 128)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décision `after_timeouts` (P1-90) en attente). Aucun commit externe depuis le passage 127.
+  Essais exploratoires (rapport complet sans possessions, avec possessions/passes/entrées, export « Temps écoulé » en deux
+  fichiers Q1/Q2 avec noms d'équipe, séance de tirs au but) : chiffres recalculés à la main, tous justes.
+- Fait : P1-275 (remplaçante entrée avant les 4 min d'une brutalité signalée — lacune du passage 125).
+- Tenté puis annulé : contrôle « séance de tirs au but non conclue » (ex. 3/3 – 1/2 déclaré gagné alors que l'adversaire
+  a encore 3 tirs sous 5 tireuses + mort subite). Contredit `test_analytics_shootout_checks.py::test_valid_shootout_raises_nothing`
+  (séance 2/2 – 1/2 jugée « valide ») et le nombre de tireuses varie selon les règlements (jeunes, locaux) : **décision
+  humaine** (règle à 5 tireuses ou paramètre) avant d'ajouter ce contrôle ; test non modifié.
+- Tests : 1 nouveau fichier (3 tests, 2 échouent sans le correctif) ; 812 tests purs analytics + match_report +
+  tracking_setup OK localement ; CI v12-ci verte sur `agent/p1-275` avant l'avance rapide de main.
+- Lacunes : aucune nouvelle P0.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
+  humaines (`after_timeouts`, format de séance de tirs au but), P3-1.
