@@ -189,6 +189,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-232** (passage 112) Même colonne sous deux graphies : CSV « joueur,Joueur » (fichiers recollés) — la
+  DERNIÈRE écrasait la première, même vide (bonnet perdu sans le dire) ; JSON « Player » dans un objet, « player »
+  dans un autre — la 2e graphie était « non lue » (joueuse / passeuse perdues). Maintenant : 1re valeur non vide gardée,
+  deux valeurs différentes = ligne / action rejetée (jamais tranché) ; graphies JSON réunies (1re du fichier). Et :
+  quand TOUTES les actions d'un JSON / XML sont rejetées, leurs motifs sont gardés avant « aucune action lisible »
+  (avant : perdus). Fichiers : `analytics/app_bridge.py` (`_file_rows`, `merge_csv_files`), `analytics/json_events.py`
+  (`_unify_spelling`). Tests : `test_analytics_duplicate_columns_p1_232.py` (3, tous échouent sans le correctif).
 - [x] **P1-231** (passage 112) Import timeline XML (Sportscode / Nacsport) : un même groupe écrit avec deux graphies
   (« Player » / « player », « Period » / « period », espace final) faisait deux colonnes ; la 2e était « non lue » et
   ses actions rejetées (« periode manquante ») ou comptées sans joueuse / issue. Les graphies sont réunies (comparaison

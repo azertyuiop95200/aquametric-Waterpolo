@@ -120,6 +120,24 @@ def _flatten(item):
 _TAG_MARK = object()
 
 
+def _unify_spelling(line, clash, spelled):
+    """P1-232 : « Player » ici, « player » là (objets indépendants) : une seule colonne, 1re graphie du fichier.
+    Avant : la 2e graphie était une colonne « non lue » et la joueuse / passeuse de ces actions perdue. Deux graphies
+    dans le MÊME objet avec deux valeurs différentes : action rejetée (jamais choisi)."""
+    from analytics.app_bridge import _norm_name
+    out = {}
+    for key, value in line.items():
+        if isinstance(key, tuple):
+            out[key] = value
+            continue
+        name = spelled.setdefault(_norm_name(key), key)
+        if out.get(name) and value and _norm_name(value) != _norm_name(out[name]):
+            clash = clash or (name, [out[name], value])
+        if value or name not in out:
+            out[name] = out.get(name) or value
+    return out, clash
+
+
 def _tag_groups(tag):
     """Colonnes possibles d'une étiquette (type / issue / situation), d'après le vocabulaire du codage."""
     from analytics.app_bridge import (COMMITTED_ISSUES, DRAWN_ISSUES, ISSUE_SYNONYMS, SITUATION_SYNONYMS,
@@ -280,6 +298,8 @@ def json_to_csv(raw, rejects=None) -> str:
             shown = json.dumps(item, ensure_ascii=False)[:40]
             rejects.append(f"action n° {n} : n'est pas un objet ({shown}) — ignorée, à corriger dans l'export")
     flat = [(n, item, _flatten(item)) for n, item in enumerate(items, start=1) if isinstance(item, dict)]
+    spelled = {}
+    flat = [(n, item, _unify_spelling(line, clash, spelled)) for n, item, (line, clash) in flat]
     names = list(dict.fromkeys(k for _, _, (line, _) in flat for k in line if not isinstance(k, tuple)))
     _align_keys(flat, names)
     names = list(dict.fromkeys(k for _, _, (line, _) in flat for k in line if not isinstance(k, tuple)))

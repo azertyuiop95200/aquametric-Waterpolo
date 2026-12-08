@@ -980,7 +980,18 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     free_last = bool(fieldnames) and header.get(fieldnames[-1], fieldnames[-1]) not in read_cols
     out = []
     for n, r in enumerate(reader, start=skip + 2):
-        row = {header.get(k, k): (v or '').strip() for k, v in r.items() if k}
+        row, doubled = {}, None
+        for k, v in r.items():
+            if not k:
+                continue
+            key, v = header.get(k, k), (v or '').strip()
+            if row.get(key) and v and _norm_name(v) != _norm_name(row[key]):
+                doubled = doubled or (key, row[key], v)
+            if v or key not in row:
+                # P1-232 : deux colonnes du même nom (« joueur » et « Joueur », fichiers recollés) : avant, la DERNIÈRE
+                # écrasait la première, même vide (bonnet perdu sans le dire). Première valeur non vide gardée ; deux
+                # valeurs différentes = ligne rejetée, jamais tranché.
+                row[key] = row.get(key) or v
         if not any(row.get(c) for c in COLS):
             continue  # ligne vide
         clean = {c: row.get(c, '') for c in COLS}
@@ -995,6 +1006,9 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                 if _vocab(extra, vocab) != _vocab(clean[role], vocab):
                     clean['_erreur_colonnes'] = (f"colonnes « {mains[role].strip()} » et « {raw.strip()} » "
                                                  f"contradictoires (« {clean[role][:20]} » / « {extra[:20]} ») — à corriger")
+        if doubled and not clean.get('_erreur_colonnes'):
+            clean['_erreur_colonnes'] = (f"deux colonnes « {doubled[0]} » contradictoires (« {doubled[1][:20]} » / "
+                                         f"« {doubled[2][:20]} ») — à corriger")
         surplus = [v.strip() for v in (r.get(None) or []) if v and v.strip()]
         if surplus and free_last:
             # Dernière colonne = texte libre (note ou colonne non lue) : le surplus en est la suite (« lob, en extension »),
@@ -1315,20 +1329,23 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
         if raw is None or len(raw) > MAX_IMPORT_BYTES:
             errors.append(f'{label} : fichier vide ou trop volumineux (max {MAX_IMPORT_BYTES // 1_000_000} Mo).')
             continue
+        rejects = []
         try:
             if is_timeline_xml(raw):  # export XML d'un outil de découpage vidéo (Sportscode, Nacsport…)
-                rejects, notices = [], []
+                notices = []
                 parts = [(label, timeline_to_csv(raw, rejects, aliases, notices))]
                 errors.extend(f'{label}, {r}' for r in rejects)
                 if conflicts is not None:
                     conflicts.extend(f'{label} : {n}' for n in notices)
             elif is_json_events(raw):  # export JSON d'un outil de codage (liste d'objets) — P2-140
-                rejects = []
                 parts = [(label, json_to_csv(raw, rejects))]
                 errors.extend(f'{label}, {r}' for r in rejects)
             else:
                 parts = workbook_parts(label, raw)
         except ValueError as exc:
+            # P1-232 : toutes les actions rejetées -> « aucune action lisible » ; avant, les motifs (valeurs
+            # contradictoires…) étaient perdus et le fichier refusé sans dire pourquoi.
+            errors.extend(f'{label}, {r}' for r in rejects)
             errors.append(f'{label} : {exc}')
             continue
         file_keys = set()
