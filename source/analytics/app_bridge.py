@@ -939,10 +939,24 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     twins = {raw: HEADER_SYNONYMS.get(key) for raw, key in header.items()
              if HEADER_SYNONYMS.get(key) in ('type', 'issue') and key != HEADER_SYNONYMS.get(key)
              and HEADER_SYNONYMS.get(key) in mains}
+    # P1-235 : colonnes drapeaux de situation (« PowerPlay », « Counter attack », « Man down » : 1 / 0, oui / non) ;
+    # avant, listées non lues et les buts de supériorité comptés en jeu placé. Lues seulement si TOUTES leurs valeurs
+    # sont des drapeaux (une colonne « Counter » 1, 2, 3 n'est jamais une contre-attaque) ; contradictions refusées.
+    records = list(reader)
+    from analytics.json_events import _apply_flags, _as_bool, _flag_key
+    flag_raws = {raw for raw, key in header.items() if key not in COLS and _flag_key(raw, penalty=True)
+                 and all(_as_bool(rec.get(raw)) is not None for rec in records if (rec.get(raw) or '').strip())
+                 and any((rec.get(raw) or '').strip() for rec in records)}
     if ignored is not None:
         # P2-103 : colonnes dont aucune statistique n'est tirée (avant : ignorées sans le dire, ex. « Assisted by »).
         known = set(COLS) | {'_ecoule', 'goalkeeper', 'gardien'} | set(PART_COLUMNS) | set(SCORE_COLUMNS)
-        ignored.extend(raw.strip() for raw, key in header.items() if raw.strip() and key not in known and raw not in twins)
+        from analytics.json_events import _is_shot
+        type_raw = mains.get('type')
+        # Drapeau « penalty » sur une faute / exclusion (provoqué ou concédé ?) : non lu (P2-143), colonne toujours listée.
+        unread_penalty = {raw for raw in flag_raws if not _flag_key(raw) and any(
+            _as_bool(rec.get(raw)) and not _is_shot({'type': rec.get(type_raw) or ''}) for rec in records)}
+        ignored.extend(raw.strip() for raw, key in header.items() if raw.strip() and key not in known and raw not in twins
+                       and (raw not in flag_raws or raw in unread_penalty))
     if default_period and 'periode' not in fields:
         fields.add('periode')  # fichier / feuille « Q2 » sans colonne période : la période est celle du nom
     else:
@@ -979,7 +993,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     read_cols = (set(COLS) - {'note'}) | {'_ecoule', 'goalkeeper', 'gardien'} | set(PART_COLUMNS) | set(SCORE_COLUMNS)
     free_last = bool(fieldnames) and header.get(fieldnames[-1], fieldnames[-1]) not in read_cols
     out = []
-    for n, r in enumerate(reader, start=skip + 2):
+    for n, r in enumerate(records, start=skip + 2):
         row, doubled = {}, None
         for k, v in r.items():
             if not k:
@@ -1006,6 +1020,13 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                 if _vocab(extra, vocab) != _vocab(clean[role], vocab):
                     clean['_erreur_colonnes'] = (f"colonnes « {mains[role].strip()} » et « {raw.strip()} » "
                                                  f"contradictoires (« {clean[role][:20]} » / « {extra[:20]} ») — à corriger")
+        if flag_raws:
+            probe = {'type': clean['type'], 'situation': clean['situation']}
+            problem = _apply_flags({raw: r.get(raw) for raw in flag_raws}, probe, 'situation', flag_raws)
+            if problem and not clean.get('_erreur_colonnes'):
+                clean['_erreur_colonnes'] = problem + ' — à corriger'
+            elif not problem:
+                clean['situation'] = probe['situation']
         if doubled and not clean.get('_erreur_colonnes'):
             clean['_erreur_colonnes'] = (f"deux colonnes « {doubled[0]} » contradictoires (« {doubled[1][:20]} » / "
                                          f"« {doubled[2][:20]} ») — à corriger")
