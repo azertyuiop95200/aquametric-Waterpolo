@@ -4405,3 +4405,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
   sur `after_timeouts`, P3-1.
+
+### 2026-12-08 ~12:40–13:05 UTC (passage 121)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décision `after_timeouts` (P1-90) en attente). Aucun commit externe depuis le passage 120.
+  Angle : lacune du passage 120 (plancher d'occasions dans les exports) et ses autres consommateurs.
+- Faits : P1-261 (exports CSV équipes / périodes : occasions plancher « ≥2 »), P1-262 (couverture : famille supériorité
+  « Partiel » quand les occasions sont un plancher).
+- Vérification complémentaire sans changement : fuzz de 1 000 codages aléatoires (scratchpad, non versionné) —
+  aucun plantage, aucun % > 100, aucune valeur négative ; invariants vérifiés (buts / tirs / occasions = somme des
+  périodes, buts ≤ cadrés ≤ tirs, infériorité = supériorité adverse, arrêts = cadrés adverses − buts adverses, buts des
+  joueuses ≤ buts d'équipe, passes décisives ≤ buts, exclusions obtenues = commises adverses). Le moteur statistique
+  est cohérent sur ces axes.
+- Tests : 2 nouveaux tests (échouent sans leur correctif) ; 773 tests purs analytics + match_report + tracking_setup OK
+  localement ; CI v12-ci verte sur `agent/p1-261` et `agent/p1-262` avant chaque avance rapide de main.
+- Lacunes : aucune nouvelle de priorité P0/P1 trouvée ; le travail utile restant dépend des vidéos réelles (P0-10 / P0-14)
+  et de décisions humaines (PR #111, `after_timeouts`).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
+  sur `after_timeouts`, P3-1.
