@@ -4152,3 +4152,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
   sur `after_timeouts`, P3-1.
+
+### 2026-12-08 ~06:40–07:10 UTC (passage 115)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décision `after_timeouts` en attente). Aucun commit externe depuis le passage 114. Angle :
+  vérification À LA MAIN de trois rapports CLI fictifs (match avec prolongations + temps en tête / séries / dernière
+  minute ; match avec possessions, passes, sprints, interceptions, relances, moment du tir ; séance de tirs au but avec
+  colonne gardienne) : tous les chiffres recalculés exacts (temps en tête, plus longue période sans marquer, durées
+  moyennes de possession, tranches 0-10 / 10-20 / 20+ s, arrêts par gardienne, dédoublonnage tir contré / ligne contre),
+  incohérence volontaire de score en prolongation bien signalée.
+- Fait : P2-195 (arrêts des gardiennes pendant la séance de tirs au but).
+- Tests : `test_analytics_shootout_goalkeepers_p2_195.py` (4 tests, 2 échouent sans le correctif) ; 702 tests purs
+  analytics OK localement ; CI v12-ci verte sur `agent/p2-195` avant avance rapide de main.
+- Lacunes : durée des prolongations par défaut = durée d'une période (8 min) quand elle n'est pas réglée ; les règles
+  World Aquatics récentes vont directement aux tirs au but, les anciennes prévoyaient 2 × 3 min — ne changer le défaut
+  qu'avec une source de règles confirmée (paramètre `overtime_s` disponible).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
+  sur `after_timeouts`, P3-1.
