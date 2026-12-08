@@ -189,6 +189,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-257** (passage 119) « Après temps mort » (`report.after_timeouts_html`) : équipe codée avec ses seuls buts
+  (P1-243 match / P1-251 équipe, ≥ GOALS_ONLY_TEAM_MIN tirs codés) -> « suivi d'un tir : n » sous-comptait (tirs manqués
+  non codés) ; seule la suite en but est donnée, « suite en tir non mesurée ». `test_analytics_report_plural_p3_19` :
+  données complétées d'un tir manqué (le test vérifie les pluriels ; son assertion « suivi d'un tir » est inchangée).
+  `tests/test_analytics_after_timeouts_goals_only_p1_257.py` (2 tests, 1 échoue sans le correctif + garde).
 - [x] **P1-256** (passage 119) « Moment du tir dans la possession » (`report.shot_timing_html`) et constat « prend n/m
   tirs … après 20 s » (`report.insights`) : avec buts seuls codés (match, P1-243, ou équipe, P1-251) chaque tranche
   affichait « 1/1 (100 %) » et le verdict « tirs forcés / pas de signe » comparait des réussites inventées. Tranches

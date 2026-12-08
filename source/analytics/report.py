@@ -205,10 +205,17 @@ def after_timeouts_html(S):
     if S.get('types_codes') is not None and 'tir' not in S['types_codes']:
         return ''  # P1-244 : aucun tir codé, tirs / buts qui suivent inconnus
     n = S['noms']
-    txt = ' · '.join(f"{E(n[T])} : {nb(r['temps_morts'], 'temps mort', 'temps morts')}, suivi{'s' if r['temps_morts'] > 1 else ''} d'un tir dans les 35 s : {r['suivis_tir']}, "
-                     f"d'un but : {r['suivis_but']}"
-                     + (f" (dont {r['sans_tir_fin_periode']} sans tir à moins de 35 s de la fin d'une période : fenêtre "
-                        "incomplète)" if r.get('sans_tir_fin_periode') else '') for T, r in d.items() if r['temps_morts'])
+
+    def part(T, r):
+        head = f"{E(n[T])} : {nb(r['temps_morts'], 'temps mort', 'temps morts')}, suivi{'s' if r['temps_morts'] > 1 else ''} "
+        if not shots_measured(S, T) and (S.get('qualite') or {}).get('tirs', GOALS_ONLY_TEAM_MIN) >= GOALS_ONLY_TEAM_MIN:
+            # P1-257 (seuil GOALS_ONLY_TEAM_MIN comme P1-251 : un extrait de 1–2 buts reste lu tel quel) : buts seuls codés pour l'équipe — un tir manqué après le temps mort n'est pas dans le codage :
+            # « suivi d'un tir » serait sous-compté ; seuls les buts qui suivent sont connus.
+            return head + f"d'un but dans les 35 s : {r['suivis_but']} (tirs manqués non codés : suite en tir non mesurée)"
+        return (head + f"d'un tir dans les 35 s : {r['suivis_tir']}, d'un but : {r['suivis_but']}"
+                + (f" (dont {r['sans_tir_fin_periode']} sans tir à moins de 35 s de la fin d'une période : fenêtre "
+                   "incomplète)" if r.get('sans_tir_fin_periode') else ''))
+    txt = ' · '.join(part(T, r) for T, r in d.items() if r['temps_morts'])
     return ('<p class="sub" id="apresTempsMort">Après temps mort (1er tir de l\'équipe qui l\'a demandé, même période) — '
             + txt + '.</p>')
 
