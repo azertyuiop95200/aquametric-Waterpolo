@@ -7,7 +7,7 @@ import csv
 import io
 
 from analytics.csv_safe import safe_row
-from analytics.events import SITUATIONS, player_stat_measured
+from analytics.events import SITUATIONS, SUPERIORITY_SITUATIONS, player_stat_measured
 
 # (colonne, clé dans S['joueuses'][k], types d'événements nécessaires ; None = toujours mesuré si la joueuse apparaît)
 PLAYER_COLUMNS = [
@@ -33,9 +33,9 @@ TEAM_ROWS = [
     ('Exclusions commises', 'exclusions_commises', {'exclusion', 'exclusion_poss'}), ('Penalties obtenus', 'penalties_obtenus', {'penalty_concede', 'penalty_tir'}),
     ('Penalties concédés', 'penalties_concedes', {'penalty_concede', 'penalty_tir'}),
     ('Supériorités (occasions)', 'sup_occasions', {'situation'}),
-    ('Buts en supériorité', 'sup_buts', {'situation'}), ('Supériorité %', 'sup_pct', {'situation'}),
+    ('Buts en supériorité', 'sup_buts', {'situation', 'situation_buts'}), ('Supériorité %', 'sup_pct', {'situation', 'situation_buts'}),
     ('Infériorités (occasions)', 'inf_occasions', {'situation'}),
-    ('Buts encaissés en infériorité', 'inf_buts_encaisses', {'situation'}),
+    ('Buts encaissés en infériorité', 'inf_buts_encaisses', {'situation', 'situation_buts'}),
     ('Contre-attaques', 'contre_attaques', {'contre_attaque'}), ('Buts en contre-attaque', 'contre_attaques_buts', {'contre_attaque', 'contre_attaque_but'}),
     ('Sprints gagnés', 'sprints', {'sprint'}), ('Temps morts', 'temps_morts', {'temps_mort'}),
     ('Passes décisives', 'passes_decisives', {'passe_dec'}),
@@ -81,6 +81,18 @@ def _measured(S, types):
     return coded is None or bool(set(types) & set(coded))
 
 
+def _surplus_unknown(S, team, key, types):
+    """P1-242 : buts en supériorité de l'équipe (ou encaissés en infériorité = supériorité adverse) inconnus."""
+    if 'situation_buts' not in types:
+        return False
+    owner = ('B' if team == 'A' else 'A') if key.startswith('inf_') else team
+    return bool(S['equipes'][owner].get('sup_buts_inconnus'))
+
+
+def _any_surplus_unknown(S):
+    return any(S['equipes'][T].get('sup_buts_inconnus') for T in ('A', 'B'))
+
+
 def _player_measured(S, team, key, types):
     """P1-103 : colonne individuelle vide quand ces actions de l'équipe sont toutes codées sans joueuse."""
     if key == 'passes_dec':
@@ -113,7 +125,9 @@ def players_csv(S):
                  if gk_measured and c.get('gk_cadres') else ['', '', ''])
         # Buts/tirs par situation (P2-35) : colonnes ajoutées en fin de ligne (compatibilité des imports existants).
         sit = (S.get('tirs_joueuse_situation') or {}).get((team, player), {})
-        line += [_fmt(sit.get(s, {}).get(k, 0)) if _measured(S, {'tir'}) and player_stat_measured(S, team, ('tir',)) else ''
+        # P1-242 : supériorité / infériorité jamais codées sur les tirs alors que des exclusions le sont -> vide, pas 0.
+        line += [_fmt(sit.get(s, {}).get(k, 0)) if _measured(S, {'tir'}) and player_stat_measured(S, team, ('tir',))
+                 and not (s in SUPERIORITY_SITUATIONS and _any_surplus_unknown(S)) else ''
                  for s in SITUATIONS for k in ('buts', 'tirs')]
         line += [_fmt((fouls.get((team, player)) or {}).get('periodes', {}).get(p, 0)) for p in foul_periods]
         rows.append(line)
@@ -125,14 +139,15 @@ def teams_csv(S):
     rows = [['indicateur', S['noms']['A'], S['noms']['B']]]
     for label, key, types in TEAM_ROWS:
         ok = _measured(S, types)
-        rows.append([label] + [_fmt(S['equipes'][T].get(key)) if ok else '' for T in ('A', 'B')])
+        rows.append([label] + [_fmt(S['equipes'][T].get(key)) if ok and not _surplus_unknown(S, T, key, types) else ''
+                               for T in ('A', 'B')])
     return _csv(rows)
 
 
 PERIOD_COLUMNS = [
     ('buts', 'buts', {'tir'}), ('encaisses', 'encaisses', {'tir'}), ('tirs', 'tirs', {'tir'}), ('pct_tir', 'pct', {'tir'}),
     ('possessions', 'possessions', {'possession'}), ('exclusions_obtenues', 'exclusions_obtenues', {'exclusion', 'exclusion_poss'}),
-    ('sup_buts', 'sup_buts', {'situation'}), ('sup_occasions', 'sup_occasions', {'situation'}),
+    ('sup_buts', 'sup_buts', {'situation', 'situation_buts'}), ('sup_occasions', 'sup_occasions', {'situation'}),
     ('pertes', 'pertes', {'perte', 'possession'}), ('arrets', 'arrets', {'tir'}),
     ('tirs_cadres_adverses', 'cadres_adverses', {'tir'}),
 ]
@@ -143,6 +158,6 @@ def periods_csv(S):
     rows = [['equipe', 'periode'] + [c for c, _, _ in PERIOD_COLUMNS]]
     for T in ('A', 'B'):
         for p, r in (S['equipes'][T].get('par_periode') or {}).items():
-            rows.append([S['noms'][T], p] + [_fmt(r.get(key)) if _measured(S, types) else ''
+            rows.append([S['noms'][T], p] + [_fmt(r.get(key)) if _measured(S, types) and not _surplus_unknown(S, T, key, types) else ''
                                               for _, key, types in PERIOD_COLUMNS])
     return _csv(rows)

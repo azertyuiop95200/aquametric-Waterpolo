@@ -384,6 +384,7 @@ def compute(events, pool=None, team_names=None):
             bounds[e['periode']] = (e.get('debut_periode_t', e['fin_periode_t'] - PERIOD_S), e['fin_periode_t'])
     S['bornes_periodes'] = {p: bounds.get(p, ((p - 1) * PERIOD_S, p * PERIOD_S)) for p in periods}
 
+    sup_column_used = any(e['type'] in ('tir', 'possession') and e['situation'] in SUPERIORITY_SITUATIONS for e in events)
     for T in ('A', 'B'):
         O = other(T)
         ts = [e for e in shots if e['equipe'] == T]
@@ -439,6 +440,13 @@ def compute(events, pool=None, team_names=None):
         mu_coded_periods = {e['periode'] for e in mu_poss}
         mu_late = sum(1 for x in excl_against_opp
                       if x['periode'] not in mu_coded_periods and period_end(x) - x['t'] < EXCLUSION_WINDOW_S)
+        # P1-242 : aucun tir ni possession codé en supériorité / infériorité (colonne situation inutilisée pour les
+        # surnombres) mais un but de l'équipe tombe dans les 20 s qui suivent une exclusion adverse : ce but a pu être
+        # marqué à 6 contre 5, « 0 but en supériorité » serait affirmé sans preuve -> buts en supériorité inconnus.
+        # Sans but dans ces fenêtres, 0 reste exact (pas de but, donc pas de but en surnombre).
+        sup_goals_unknown = (not sup_column_used and any(
+            g['situation'] != 'penalty' and any(x['periode'] == g['periode'] and 0 < g['t'] - x['t'] <= EXCLUSION_WINDOW_S
+                                                for x in excl_against_opp) for g in tg))
         md_poss = [e for e in allposs if e['equipe'] == O and e['situation'] == 'superiorite']
         md_coded_periods = {e['periode'] for e in md_poss}
         md_late = sum(1 for x in excl_committed
@@ -536,6 +544,7 @@ def compute(events, pool=None, team_names=None):
                 excl_committed, [e for e in allposs if e['equipe'] == O and e['issue'] == 'exclusion_obtenue']),
             exclusions_obtenues=advanced.per_period_max(excl_against_opp, [e for e in poss if e['issue'] == 'exclusion_obtenue']),
             penalties_concedes=pen_conceded, penalties_obtenus=pen_won,
+            sup_buts_inconnus=sup_goals_unknown,
             sup_occasions=mu_opps, sup_occasions_fin_periode=min(mu_late, mu_opps), sup_buts=mu_goals, sup_pct=pct(mu_goals, mu_opps),
             inf_occasions=md_opps, inf_occasions_fin_periode=min(md_late, md_opps), inf_buts_encaisses=md_conc, inf_pct_defendu=pct(md_opps - md_conc, md_opps),
             contre_attaques=ca_n, contre_attaques_buts=ca_goals,

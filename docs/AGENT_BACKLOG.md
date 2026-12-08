@@ -189,6 +189,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-242** (passage 116) Supériorité « 0/2 · 0 % » et infériorité « défendue 100 % » affirmées quand les exclusions
+  sont codées mais la colonne situation jamais utilisée pour les surnombres, alors qu'un but tombe dans les 20 s d'une
+  exclusion adverse (but probablement marqué à 6 contre 5). Maintenant (`events.compute` → `sup_buts_inconnus` par
+  équipe, seulement si AUCUN tir / possession n'est codé « superiorite » / « inferiorite » et qu'un but hors penalty suit
+  une exclusion adverse de ≤ 20 s dans la même période) : tuiles « –/2 · buts non codés » et « –/2 · buts encaissés non
+  codés » (adversaire), cellule « –/n » par période, comparatif « Supériorité % (buts non codés) » « – », point clé
+  « obtient n occasions … buts non mesurés », paragraphe `#butsSurnombreNonCodes` ; exports CSV (équipes, périodes,
+  colonnes joueuses buts/tirs_superiorite / inferiorite) vides au lieu de 0. Sans but dans ces fenêtres, 0 reste exact
+  (P1-41 inchangé : `test_coded_exclusions_make_superiority_measured` passe tel quel). Test
+  `tests/test_analytics_surplus_goals_unknown_p1_242.py` (4 tests, tous échouent sans le correctif).
 - [x] **P1-241** (passage 114) Cohérence 4h (entrées / sorties) alignée sur P1-239 : la remplaçante d'une joueuse exclue
   pour le reste du match (sans sortie codée) déclenchait « 8 joueuses en jeu … temps de jeu et +/- faussés » alors que
   le temps de jeu est désormais juste, et une sortie codée ensuite « sortie sans entrée préalable ». Fonction partagée
