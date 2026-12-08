@@ -189,6 +189,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-260** (passage 120) Même plancher par période (`advanced._powerplay`, colonne « Sup. » de « Dynamique par
+  période ») : `sup_occasions_plancher` par période, cellule « 2/≥2 ». Test ajouté dans
+  `tests/test_analytics_powerplay_floor_p1_259.py::test_period_table_marks_floor_p1_260`. L'export CSV par période garde
+  le nombre (plancher) sans marque — lacune mineure.
 - [x] **P1-259** (passage 120) Plancher « occasions de supériorité ≥ buts » (P1-127) : 2 buts en supériorité pour 1
   exclusion codée -> « 2/2 · 100 % » (et « 0 % » d'infériorité défendue) affirmés alors que le dénominateur relevé est
   un plancher. `advanced.occasions_floored` ; `sup_pct` / `inf_pct_defendu` = None + `sup_occasions_plancher` /

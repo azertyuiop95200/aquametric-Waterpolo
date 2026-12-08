@@ -193,7 +193,8 @@ def _powerplay(ev, team):
     goals = min(goals, sum(e['type'] == 'tir' and e['equipe'] == team and e['issue'] == 'but' for e in ev))
     poss = sum(e['type'] == 'possession' and e['equipe'] == team and e['situation'] == 'superiorite' for e in ev)
     excl = sum(e['type'] == 'exclusion' and e['equipe'] != team for e in ev)
-    return dict(sup_buts=goals, sup_occasions=max(poss or excl, goals))
+    # P1-260 : occasions relevées au nombre de buts (exclusions non codées) = plancher, affiché « ≥ ».
+    return dict(sup_buts=goals, sup_occasions=max(poss or excl, goals), sup_occasions_plancher=goals > (poss or excl))
 
 
 def per_period(events, team, periods):

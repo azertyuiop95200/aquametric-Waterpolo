@@ -749,8 +749,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         P1-259 : ``floor`` = occasions relevées au nombre de buts (exclusions non codées) -> « 2/≥2 · % non mesuré »."""
         if unknown:
             return snc(f"–/{opps}" + ('' if pct_value is False else f" · {label}"))
-        if floor and pct_value is not False:
-            return snc(f"{goals}/≥{opps} · % non mesuré (exclusions non codées)")
+        if floor:
+            return snc(f"{goals}/≥{opps}" + ('' if pct_value is False else " · % non mesuré (exclusions non codées)"))
         return snc(f"{goals}/{opps}" + ('' if pct_value is False else f" · {p0(pct_value)}"))
     # P1-45 : contre-attaques non mesurées quand aucune possession ne porte de situation (ancien snapshot : inchangé).
     ca_known = S.get('contre_attaques_codees') is not False or S.get('types_codes') is None
@@ -833,7 +833,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 '<th title="Arrêts de la gardienne / tirs cadrés adverses de la période">Arrêts</th></tr></thead><tbody>'
                 + ''.join(f'<tr><td>{period_label(p)}</td><td>{r["buts"] if goals_known else "–"}</td><td>{r["encaisses"] if goals_known and not uncoded else "–"}</td><td>{r["tirs"] if shots_t[T] and goals_known else "–"}</td><td>{p0(r["pct"]) if shots_t[T] else "–"}</td>'
                           f'<td>{nc(r["possessions"], "possession")}</td><td>{nc(r["exclusions_obtenues"], "exclusion") if not uncoded else "–"}</td>'
-                          f'<td>{sup_cell(X.get("sup_buts_inconnus"), r["sup_buts"], r["sup_occasions"], False)}</td>'
+                          f'<td>{sup_cell(X.get("sup_buts_inconnus"), r["sup_buts"], r["sup_occasions"], False, floor=r.get("sup_occasions_plancher"))}</td>'
                           f'<td>{nc(r["pertes"], "perte", "possession")}</td>'
                           f'<td>{saves_cell(r, T)}</td></tr>'
                           if (r := pp.get(p)) is not None else

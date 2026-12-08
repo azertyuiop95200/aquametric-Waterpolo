@@ -20,3 +20,14 @@ def test_complete_coding_unchanged():
     csv = CSV + "1,3:00,A,3,exclusion,,\n"  # 2e exclusion de A codée : 2 buts / 2 occasions mesurés
     html, _ = generate_report(csv, team_names=('Nice', 'Lille'))
     assert '2/2 · 100 %' in html and '% non mesuré' not in html
+
+
+def test_period_table_marks_floor_p1_260():
+    """P1-260 : la ligne de période du tableau « Dynamique par période » porte aussi le plancher (« 2/≥2 »)."""
+    from analytics.events import compute, load_events
+    rows, _ = load_events(CSV)
+    S = compute(rows)
+    assert S['equipes']['B']['par_periode'][1]['sup_occasions_plancher'] is True
+    assert S['equipes']['A']['par_periode'][1]['sup_occasions_plancher'] is False
+    html, _ = generate_report(CSV, team_names=('Nice', 'Lille'))
+    assert '<td>2/≥2</td>' in html and '<td>0/1</td>' in html
