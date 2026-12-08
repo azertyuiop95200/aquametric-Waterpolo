@@ -83,6 +83,17 @@ def _flatten(item):
     clash = None
     for key, value in item.items():
         key = str(key).strip()
+        if isinstance(value, list):
+            # P1-230 : liste d'objets. Avant : ignorée sans le dire (« player: [{number: 7}] » -> tir sans joueuse, et
+            # la colonne n'était même pas listée « non lue »). Un seul objet (et rien d'autre) = cet objet, comme une
+            # liste d'une seule valeur ; plusieurs objets : jamais choisi, colonne listée non lue (« player [2 objets] »).
+            objects = [v for v in value if isinstance(v, dict) and v]
+            if objects and len(objects) == len([v for v in value if v not in (None, '', [], {})]):
+                if len(objects) == 1:
+                    value = objects[0]
+                else:
+                    out[f'{key} [{len(objects)} objets]'] = 'non lu'
+                    continue
         if isinstance(value, dict):
             # {"team": {"name": "Lyon", "id": 3}} -> « team » = Lyon (le nom porte le sens), « team id » = 3.
             named = next((k for k in value if str(k).strip().lower() in _NAME_KEYS), None)

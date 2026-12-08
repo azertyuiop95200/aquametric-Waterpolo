@@ -798,7 +798,10 @@ HEADER_SYNONYMS = {
     # P2-106 : « Club » = équipe seulement en DERNIER recours (traité après « Team » / « Équipe », voir ``_header_map``).
     'club': 'equipe', 'club_name': 'equipe', 'nom_club': 'equipe', 'nom_du_club': 'equipe',
     **{h: 'joueur' for h in ('n', 'n_', 'no.', 'n.', 'player_#', 'player_number', 'player_no', 'cap_n', 'numero_joueuse',
-                             'numero_joueur', 'n_joueuse', 'n_joueur', 'shirt', 'shirt_number')},
+                             'numero_joueur', 'n_joueuse', 'n_joueur', 'shirt', 'shirt_number', 'player_cap')},
+    # P1-230 : bonnet de la gardienne (JSON « goalkeeper: {cap: 1} » -> « goalkeeper cap ») ; prime sur le nom (P1-54).
+    **{h: 'gardienne' for h in ('goalkeeper_cap', 'goalkeeper_number', 'goalie_cap', 'goalie_number', 'keeper_cap',
+                                'keeper_number')},
 }
 
 
@@ -835,7 +838,8 @@ SITUATION_SYNONYMS.update({
 
 _CAP_HEADERS = ('cap', 'bonnet', '#', 'no', 'num', 'numero', 'cap_number', 'cap_no', 'cap_#', 'numero_de_bonnet',
                 'n_bonnet', 'n_de_bonnet', 'n', 'n_', 'no.', 'n.', 'player_#', 'player_number', 'player_no', 'cap_n',
-                'numero_joueuse', 'numero_joueur', 'n_joueuse', 'n_joueur', 'shirt', 'shirt_number')
+                'numero_joueuse', 'numero_joueur', 'n_joueuse', 'n_joueur', 'shirt', 'shirt_number', 'player_cap',
+                'goalkeeper_cap', 'goalkeeper_number', 'goalie_cap', 'goalie_number', 'keeper_cap', 'keeper_number')
 
 
 _CLUB_HEADERS = ('club', 'club_name', 'nom_club', 'nom_du_club')

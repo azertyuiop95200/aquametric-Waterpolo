@@ -189,6 +189,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-230** (passage 112) Import JSON : bonnet porté par un objet imbriqué perdu sans le dire —
+  « player: {cap: 7} » (colonne « player cap » non reconnue), « player: [{number: 7}] » (liste d'objets ignorée,
+  même pas listée non lue), « goalkeeper: {cap: 1} ». Maintenant : « player cap » = bonnet de la joueuse ; « goalkeeper
+  cap/number », « goalie cap/number », « keeper cap/number » = bonnet de la gardienne (prime sur le nom, comme P1-54) ;
+  une liste d'UN objet est lue comme cet objet ; plusieurs objets : jamais choisi, colonne listée non lue
+  (« player [2 objets] »). Fichiers : `analytics/json_events.py::_flatten`, `analytics/app_bridge.py` (synonymes,
+  `_CAP_HEADERS`). Tests : `test_analytics_json_object_list_p1_230.py` (4, tous échouent sans le correctif).
 - [x] **P1-229** (passage 112) Import CSV : une ligne avec plus de valeurs que d'en-têtes (séparateur non protégé dans
   un nom : « Dupont, M. ») décale toutes les colonnes suivantes ; le surplus était ignoré sans le dire et la ligne
   comptée (issue lue dans la colonne situation…). La ligne est rejetée et listée (« N valeurs de plus que d'en-têtes …
