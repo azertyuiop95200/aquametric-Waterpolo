@@ -776,12 +776,29 @@ def lineup_order(events):
     return out
 
 
+MAX_PERSONAL_FOULS = 3
+# Notes posées par app_bridge sur les exclusions « pour le reste du match » (P2-92 brutalité, P2-131 EWS).
+DEFINITIVE_EXCLUSION_NOTES = ('brutalité', 'exclusion avec remplacement')
+
+
 def playing_time(events):
-    """Temps de jeu et +/- à partir des lignes entree / sortie (titulaires = entree au début de P1)."""
+    """Temps de jeu et +/- à partir des lignes entree / sortie (titulaires = entree au début de P1).
+    P1-239 : une joueuse exclue pour le reste du match (3e faute personnelle — exclusion ou penalty concédé —, brutalité,
+    exclusion avec remplacement) quitte l'eau à l'instant de cette faute, même sans « sortie » codée : avant, son temps
+    de jeu courait jusqu'à la fin du match et son +/- comptait les buts marqués après son exclusion définitive. Une
+    entrée codée ensuite reste lue telle quelle (signalée par consistency : numéro ou équipe à vérifier)."""
     on = {}; total = defaultdict(float); pm = defaultdict(int); seen = False
+    fouls = Counter()
     end_t = max((period_end(e) for e in events), default=0)
     for e in lineup_order(events):
         k = (e['equipe'], e['joueur'])
+        if e['type'] in ('exclusion', 'penalty_concede') and e['joueur']:
+            fouls[k] += 1
+            note = (e.get('note') or '').strip().lower()
+            if (fouls[k] == MAX_PERSONAL_FOULS or (e['type'] == 'exclusion' and note.startswith(DEFINITIVE_EXCLUSION_NOTES))) \
+                    and k in on:
+                total[k] += e['t'] - on.pop(k)
+            continue
         if e['type'] == 'entree' and e['joueur']:
             # P1-138 : entrée d'une joueuse déjà en jeu (titulaires recodés à chaque période, sortie non codée) : le
             # temps continue depuis la 1re entrée. Avant, il repartait de la 2e et perdait le temps déjà joué, alors que

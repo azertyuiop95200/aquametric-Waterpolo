@@ -189,6 +189,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-239** (passage 114) Temps de jeu / +/- (`events.playing_time`) : une joueuse exclue pour le reste du match
+  (3e faute personnelle — exclusion ou penalty concédé —, brutalité P2-92, exclusion avec remplacement P2-131) sans
+  « sortie » codée gardait un temps de jeu courant jusqu'à la fin du match et un +/- comptant les buts suivants. Elle
+  quitte maintenant l'eau à l'instant de cette faute ; une sortie codée plus tard est sans effet, une entrée codée
+  ensuite reste lue (déjà signalée par consistency). Test : `test_analytics_definitive_exclusion_time_p1_239.py`
+  (3, tous échouent sans le correctif).
 - [x] **P1-238** (passage 113) Format natif (logiciel local / CLI `analytics.cli`, `events.load_events`) : « TAB » dans
   la colonne periode rejeté « periode illisible « TAB » (… TAB = tirs au but) » — message contradictoire, séance de tirs
   au but perdue. Lu maintenant comme à l'import de l'application (période interne 9, situation tirs_au_but, chrono
