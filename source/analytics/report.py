@@ -237,8 +237,11 @@ def shot_timing_html(S):
         m = S['equipes'][T].get('moment_tir')
         if not m:
             continue
-        cells = ''.join(f'<td>{b["buts"]}/{b["tirs"]} ({p0(b["pct"])})</td>' if b['tirs'] else '<td>0</td>'
-                        for b in m['tranches'].values())
+        if shots_measured(S, T):
+            cells = ''.join(f'<td>{b["buts"]}/{b["tirs"]} ({p0(b["pct"])})</td>' if b['tirs'] else '<td>0</td>'
+                            for b in m['tranches'].values())
+        else:  # P1-256 : buts seuls codés pour l'équipe -> « n/– », jamais « 3/3 (100 %) ».
+            cells = ''.join(f'<td>{b["buts"]}/–</td>' if b['buts'] else '<td>–</td>' for b in m['tranches'].values())
         rows.append(f'<tr><td><span class="chip" style="background:var(--{T})"></span>{E(S["noms"][T])}</td>{cells}'
                     f'<td>{m["non_rattaches"]}</td></tr>')
     if not rows:
@@ -249,7 +252,9 @@ def shot_timing_html(S):
             f'<th>Équipe</th>{head}<th>Non rattachés</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
             '<p class="sub">Buts/tirs selon le temps écoulé depuis le début de la possession codée (même équipe, même '
             'période ; penalties exclus). « Non rattachés » : pas de possession codée dans les 35 s précédentes '
-            '(possession probablement non codée) — jamais placés dans une tranche.</p>')
+            '(possession probablement non codée) — jamais placés dans une tranche.'
+            + ('' if all(shots_measured(S, T) for T in ('A', 'B')) else
+               ' « n/– » : seuls les buts sont codés pour cette équipe (tirs manqués inconnus).') + '</p>')
 
 
 def goals_table(S, video_link=None):
@@ -513,7 +518,7 @@ def insights(S, spatial=None):
             out.append(f"{E(n)} perd le ballon sur {p0(X['pct_pertes'])} de ses possessions codées ({nb(lost, 'perte')} sur "
                        f"{X['possessions']} possession{'s' if X['possessions'] > 1 else ''}).")
         mt = X.get('moment_tir')
-        if mt:
+        if mt and shots_measured(S, T):  # P1-256 : pas de comparaison de réussite sur des buts seuls.
             linked = sum(b['tirs'] for b in mt['tranches'].values())
             late = mt['tranches'].get('20 s et plus') or {}
             if linked >= 6 and late.get('tirs'):

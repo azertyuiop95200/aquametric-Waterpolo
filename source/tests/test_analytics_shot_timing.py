@@ -33,8 +33,12 @@ def test_no_possession_coded_means_not_measured():
 
 
 def test_report_shows_table():
-    html, _ = generate_report(HEAD + '1,8:00,A,,possession,but,\n1,7:55,A,4,tir,but,\n')
+    html, _ = generate_report(HEAD + '1,8:00,A,,possession,but,\n1,7:55,A,4,tir,but,\n1,6:00,B,5,tir,arret,\n')
     assert 'id="momentTir"' in html and '1/1 (100 %)' in html.split('id="momentTir"')[1]
+    # P1-243 / P1-256 : un seul tir codé, « but » -> tirs manqués inconnus : « 1/– », jamais « 1/1 (100 %) ».
+    html, _ = generate_report(HEAD + '1,8:00,A,,possession,but,\n1,7:55,A,4,tir,but,\n')
+    sec = html.split('id="momentTir"')[1].split('</table>')[0]
+    assert '1/–' in sec and '(100 %)' not in sec
 
 
 def test_insight_on_late_shots_needs_enough_linked_shots():

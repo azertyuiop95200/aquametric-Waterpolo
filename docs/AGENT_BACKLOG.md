@@ -189,6 +189,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-256** (passage 119) « Moment du tir dans la possession » (`report.shot_timing_html`) et constat « prend n/m
+  tirs … après 20 s » (`report.insights`) : avec buts seuls codés (match, P1-243, ou équipe, P1-251) chaque tranche
+  affichait « 1/1 (100 %) » et le verdict « tirs forcés / pas de signe » comparait des réussites inventées. Tranches
+  « n/– » + note, constat retiré pour cette équipe. `test_analytics_shot_timing.py::test_report_shows_table` : l'ancien
+  cas (un seul tir codé, « but ») vérifie désormais « 1/– » ; le « 1/1 (100 %) » reste vérifié avec un tir manqué
+  adverse codé. `tests/test_analytics_shot_timing_goals_only_p1_256.py` (3 tests, 2 échouent sans le correctif).
 - [x] **P1-255** (passage 118) Tableaux d'équipe « par zone » (section tirs) et « par situation » (section situations) :
   buts seuls codés (match P1-243 ou une équipe P1-251) -> « 3/3 · 100 % » affiché sous une note qui disait seulement
   que les pourcentages « ne portent que sur les buts ». Corrigé : « n/– » et « – » ; notes `butsSeulsCodes` /
