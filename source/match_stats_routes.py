@@ -24,7 +24,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from analytics.app_bridge import (COLS, IGNORED_PREFIX, MAX_IMPORT_BYTES, MAX_IMPORT_FILES, app_events_to_rows, merge_csv_files,
+from analytics.app_bridge import (COLS, IGNORED_PREFIX, MAX_IMPORT_BYTES, MAX_IMPORT_FILES, app_events_to_rows, group_rejections, merge_csv_files,
                                   parse_venue, team_aliases,
                                   rows_to_csv, validate_payload)
 from html import escape
@@ -1001,7 +1001,7 @@ async def coding_import(
                  and not c.startswith("instant vidéo")]
     request.session["stats_import"] = {"files": len(uploads), "kept": len(parsed), "duplicates": duplicates,
                                        "box_players": len(box_rows),
-                                       "error_count": len(errors), "errors": [e[:160] for e in errors[:20]],
+                                       "error_count": len(errors), "errors": [e[:260] for e in group_rejections(errors)[:20]],
                                        "conflict_count": len(conflicts), "conflicts": [c[:200] for c in conflicts[:20]],
                                        "score_checks": [c[:220] for c in score_checks[:6]],
                                        "video_checks": [c[:260] for c in video_checks[:6]],

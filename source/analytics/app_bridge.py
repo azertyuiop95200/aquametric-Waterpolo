@@ -1677,6 +1677,32 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
             raise ValueError(f"Trop d'événements (max {MAX_EVENTS}).")
 
 
+def group_rejections(errors, min_group=3, shown=4):
+    """P3-53 : rejets identiques d'un même fichier regroupés pour l'AFFICHAGE (le compte des lignes rejetées reste
+    ``len(errors)``) : « m.csv, 12 lignes (2, 3, 4, 5…) : motif » au lieu de 12 fois le même motif (ex. Home/Away sans
+    « Notre équipe »). Ordre de première apparition conservé ; moins de ``min_group`` occurrences = inchangé."""
+    import re
+    pat = re.compile(r'^(.*), ligne (\d+) : (.*)$', re.S)
+    groups, order = {}, []
+    for e in errors:
+        m = pat.match(e)
+        key = (m.group(1), m.group(3)) if m else (None, e)
+        if key not in groups:
+            groups[key] = []
+            order.append(key)
+        groups[key].append((m.group(2) if m else None, e))
+    out = []
+    for key in order:
+        items = groups[key]
+        if key[0] is None or len(items) < min_group:
+            out.extend(e for _, e in items)
+            continue
+        nums = [n for n, _ in items]
+        listed = ', '.join(nums[:shown]) + ('…' if len(nums) > shown else '')
+        out.append(f"{key[0]}, {len(nums)} lignes ({listed}) : {key[1]}")
+    return out
+
+
 def _orphan_assist(label, n, row, period_s, overtime_s, orphans):
     """Passe décisive sans but au même instant dans son fichier : instant calculé puis mise de côté (P2-105)."""
     from analytics.events import elapsed, parse_clock

@@ -2530,6 +2530,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Passage 24 : `analysis_input_routes_v2` réduit à `_category`/`_free_team` (seul import restant, par v3) — les routes
   masquées `create_flexible_url_analysis`/`create_flexible_uploaded_match`, `_save_upload`, `_scope_query` retirées
   (aucun import ni enregistrement, vérifié par grep + CI).
+- [x] **P3-53** (passage 127) Import de fichiers de stats : rejets identiques d'un même fichier (ex. « Home » sans « Notre équipe » sur chaque ligne) regroupés à l'affichage — « m.csv, 12 lignes (2, 3, 4, 5…) : motif » — par `app_bridge.group_rejections` (≥ 3 occurrences ; compte « lignes rejetées » = `len(errors)` inchangé) ; troncature d'affichage 160 → 260 caractères (le motif Home/Away perdait « — jamais deviné »). `match_stats_routes.coding_import`. `tests/test_analytics_group_rejections_p3_53.py` (2 tests).
 - [x] **P3-50** (passage 104) `templates/vision.html` : `{% set video_types %}` inutilisé depuis P3-46 (global
   `video_type_label()`) retiré (lacune du passage 103). Gabarit vérifié par `jinja2.Environment.parse`.
 - [x] **P3-49** (passage 103) Limites en français aussi sur la page « analyse automatique » (`main.autonomy_page`, `autonomy.html`) et l'espace d'analyse (`rapid_analysis_routes`, `auto_limitations`) via `limitations_fr`. Test `test_secondary_pages_translate_limitations`.
@@ -4569,11 +4570,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Angle : essai exploratoire d'un export anglais (Quarter/Clock/Team/Cap/Event/Result, Home/Away) → import correct une
   fois « Notre équipe » renseigné ; « Time » ambigu refusé avec explication (choix assumé) ; sprint en fin de période
   accepté sans remarque → P1-274.
-- Fait : P1-274 (sprint codé après d'autres actions de jeu de la période signalé).
+- Faits : P1-274 (sprint codé après d'autres actions de jeu de la période signalé), P3-53 (rejets identiques regroupés).
 - Tests : 1 nouveau fichier (3 tests, 2 échouent sans le correctif) ; 807 tests purs analytics + match_report +
-  tracking_setup OK localement ; CI v12-ci sur `agent/p1-274` avant l'avance rapide de main.
-- Lacunes : message « Home/Away sans Notre équipe » répété une fois par ligne (jusqu'à 12+ fois) dans les rejets —
-  regroupable en un seul message (P3) ; aucune nouvelle P0.
+  tracking_setup OK localement ; CI v12-ci verte sur `agent/p1-274` puis sur `agent/p3-53` (empilée) avant l'avance rapide de main.
+- Lacunes : la réponse JSON de l'import (`erreurs`) reste ligne par ligne (usage machine, laissé tel quel) ; aucune
+  nouvelle P0.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
-  sur `after_timeouts`, P3-1, regroupement des rejets identiques.
+  sur `after_timeouts`, P3-1.
