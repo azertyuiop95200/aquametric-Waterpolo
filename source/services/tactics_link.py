@@ -26,6 +26,9 @@ def summarize(tactique: dict | None) -> dict | None:
         teams[str(name)] = {
             "systemes_defensifs": [(str(s["systeme"]), s.get("part_pct")) for s in systems[:3]],
             "situations_attaque_pct": {str(k): v for k, v in list(situations.items())[:5]},
+            # P1-220 : durée d'attaque placée adverse sur laquelle les parts sont calculées (None = non notée).
+            "systemes_duree_s": res.get("systemes_defensifs_duree_s")
+            if isinstance(res.get("systemes_defensifs_duree_s"), (int, float)) else None,
         }
     coverage = tactique.get("couverture_pct")
     if not observations and not teams:
@@ -56,6 +59,9 @@ def section_html(summary: dict, *, job_title: str, job_url: str, report_url: str
     rows = ""
     for team, res in (summary.get("equipes") or {}).items():
         systems = ", ".join(f"{escape(n)} ({_pct(p)})" for n, p in res["systemes_defensifs"]) or "non mesuré"
+        dur = res.get("systemes_duree_s")
+        if res["systemes_defensifs"] and isinstance(dur, (int, float)):
+            systems += f' <span class="sub">(sur {float(dur):.0f} s analysées)</span>'
         situations = ", ".join(f"{escape(k)} {_pct(v)}" for k, v in res["situations_attaque_pct"].items()) or "non mesuré"
         rows += f'<tr><td>{escape(team)}</td><td style="text-align:left">{systems}</td><td style="text-align:left">{situations}</td></tr>'
     if rows:

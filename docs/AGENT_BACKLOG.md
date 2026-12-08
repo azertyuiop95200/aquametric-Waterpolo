@@ -189,6 +189,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-220** (passage 109) Observations tactiques (`tracking3d/tactics._observations`) : « défend surtout en … » et
+  « attaque majoritairement en … » s'écrivaient même sur 2 images classées (0,4 s). Durées d'échantillon notées
+  (`systemes_defensifs_duree_s`, `formations_offensives_duree_s`) ; sous 30 s (`OBS_MIN_SAMPLE_S`) la phrase devient
+  « … non conclu(e) » ; échantillon affiché dans le rapport tactique et la section `#tactique` (`services/tactics_link`).
+  Résultats anciens sans durée : inchangés. Aussi : tir à x = 0,0 m ne prend plus le point de départ
+  (`_action_tendencies`). Test : `tests/test_tracking3d_observations_sample_p1_220.py` (5, 3 échouent sans correctif).
 - [x] **P1-219** (passage 108) Heures YouTube / décalage des chronologies (`tracking3d/youtube.parse_clock`, utilisé par
   `/tracking-3d/new` et `/tracking-3d/jobs/{id}/offset`) : « nan », « inf », « 1e400 » passaient (float valides) — début
   NaN accepté, décalage NaN -> aucune action appariée et temps YouTube « nan ». Refusés comme format invalide (400).
@@ -3908,3 +3914,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
   sur `after_timeouts`, seuil d'échantillon des observations tactiques, P3-1.
+
+### 2026-12-08 ~00:40–01:10 UTC (passage 109)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décision `after_timeouts` en attente). Aucun commit externe depuis le passage 108. Angle :
+  lacunes notées au passage 108 (seuil d'échantillon des observations tactiques, tir à x = 0).
+- Faits : P1-220 (tendances tactiques seulement au-delà de 30 s analysées, échantillon affiché ; tir à x = 0 m).
+- Tests : nouveau `test_tracking3d_observations_sample_p1_220.py` (5) ; 742 tests purs analytics + tracking3d +
+  match_report OK localement (7 erreurs `test_tracking3d_v1` = fastapi absent, connu) ; CI v12-ci sur `agent/p1-220`.
+- Lacunes : aucune nouvelle.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
+  sur `after_timeouts`, P3-1.

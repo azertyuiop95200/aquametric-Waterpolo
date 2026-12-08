@@ -557,6 +557,7 @@ def _aggregate(per_frame, players, teams, pool, events, summary, defended_at, lo
         res["formations_offensives"] = [
             {"situation": s, "formation": f, "part_pct": round(100 * c / max(1, sum(form_counts.values())), 1)}
             for (s, f), c in form_counts.most_common()]
+        res["formations_offensives_duree_s"] = round(sum(form_counts.values()) / HZ, 1)
         res["formation_confiance_m"] = round(float(np.median(form_conf)), 2) if form_conf else None
         if shapes:
             res["forme_attaque_placee"] = {k: round(float(np.mean([s[k] for s in shapes])), 2)
@@ -599,6 +600,7 @@ def _aggregate(per_frame, players, teams, pool, events, summary, defended_at, lo
                     cf_markers[dd[0][0]] += 1
         tot = sum(dcount.values())
         res["systemes_defensifs"] = [{"systeme": k, "part_pct": round(100 * v / max(1, tot), 1)} for k, v in dcount.most_common()]
+        res["systemes_defensifs_duree_s"] = round(tot / HZ, 1)   # P1-220 : taille de l'échantillon
         res["indicateurs_defense"] = {k: round(float(np.mean(v)), 2) for k, v in feats_acc.items()}
         res["defense_sur_pointe"] = [{"joueuse": label.get(pid, str(pid)), "part_pct": round(100 * n / max(1, sum(cf_markers.values())), 0)}
                                      for pid, n in cf_markers.most_common(3)]
@@ -664,7 +666,9 @@ def _action_tendencies(events, players, pool, defended_at):
         elif typ == "tir":
             b["tirs"] += 1
             try:
-                x, y = float(e.get("x_m") or e.get("x_depart_m")), float(e.get("y_m") or e.get("y_depart_m"))
+                # P1-220 : 0,0 m est une coordonnée valide (pas « absente ») — `or` prenait alors le point de départ.
+                x = float(e["x_m"] if e.get("x_m") is not None else e.get("x_depart_m"))
+                y = float(e["y_m"] if e.get("y_m") is not None else e.get("y_depart_m"))
                 try:
                     t_ev = float(e.get("t_debut_s"))
                 except (TypeError, ValueError):
@@ -687,13 +691,29 @@ def _action_tendencies(events, players, pool, defended_at):
 
 DOUBLED_CF_KEYS = ("Brescia", "lâcher", "compacte")
 DOUBLED_CF_MIN_PCT = 30.0
+# P1-220 : une tendance (« défend surtout », « attaque majoritairement ») n'est énoncée qu'au-delà de 30 s de jeu
+# analysé ; avant, deux images classées suffisaient pour écrire « défend surtout en pressing (100 %) ».
+OBS_MIN_SAMPLE_S = 30.0
+
+
+def _sample_s(r, key):
+    """Durée analysée (s) ; None pour un résultat ancien qui ne la notait pas (comportement inchangé)."""
+    v = r.get(key)
+    try:
+        return float(v) if v is not None else None
+    except (TypeError, ValueError):
+        return None
 
 
 def _observations(out):
     """Phrases de préparation de match, générées seulement au-delà de seuils de couverture."""
     obs = []
     for tm, r in out["equipes"].items():
-        if r["systemes_defensifs"]:
+        dsample = _sample_s(r, "systemes_defensifs_duree_s")
+        if r["systemes_defensifs"] and dsample is not None and dsample < OBS_MIN_SAMPLE_S:
+            obs.append(f"Défense de {tm} : seulement {dsample:.0f} s d'attaque placée adverse analysées "
+                       f"(moins de {OBS_MIN_SAMPLE_S:.0f} s) — système défensif non conclu.")
+        elif r["systemes_defensifs"]:
             top = r["systemes_defensifs"][0]
             if top["part_pct"] >= 40:
                 obs.append(f"{tm} défend surtout en {top['systeme']} ({top['part_pct']:.0f} % du temps d'attaque placée adverse analysé, supériorités comprises).")
@@ -708,7 +728,11 @@ def _observations(out):
             ind = r.get("indicateurs_defense", {})
             if ind.get("perimetre_libre", 0) >= 1.5:
                 obs.append(f"{tm} laisse en moyenne {ind['perimetre_libre']:.1f} attaquantes extérieures à plus de 3 m.")
-        if r["formations_offensives"]:
+        fsample = _sample_s(r, "formations_offensives_duree_s")
+        if r["formations_offensives"] and fsample is not None and fsample < OBS_MIN_SAMPLE_S:
+            obs.append(f"Attaque de {tm} : seulement {fsample:.0f} s d'attaque placée analysées "
+                       f"(moins de {OBS_MIN_SAMPLE_S:.0f} s) — formation non conclue.")
+        elif r["formations_offensives"]:
             f = r["formations_offensives"][0]
             obs.append(f"{tm} attaque majoritairement en {f['formation']} ({f['situation']}, {f['part_pct']:.0f} %).")
         ce = r.get("controle_espace_devant_but")
@@ -801,7 +825,9 @@ def write_report(result, out_dir):
             h.append("</table>" + _svg_formation(r, None, "Positions moyennes par poste en attaque placée") +
                      '<p class="muted">Points pleins : positions moyennes mesurées (distance à la ligne de but). Cercles pointillés : gabarit 3-3 de référence.</p>')
         if r["systemes_defensifs"]:
-            h.append("<h3>Systèmes défensifs</h3><table><tr><th>Système</th><th>Part</th></tr>")
+            dsec = _sample_s(r, "systemes_defensifs_duree_s")
+            h.append("<h3>Systèmes défensifs</h3>" + (f'<p class="muted">Échantillon : {dsec:.0f} s d\'attaque placée adverse analysées.</p>'
+                     if dsec is not None else "") + "<table><tr><th>Système</th><th>Part</th></tr>")
             for d in r["systemes_defensifs"]:
                 h.append(f'<tr><td>{d["systeme"]}</td><td>{d["part_pct"]:.0f} %</td></tr>')
             h.append("</table>")
