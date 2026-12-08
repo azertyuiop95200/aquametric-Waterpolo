@@ -5,7 +5,7 @@ from datetime import date
 
 import numpy as np
 
-from analytics.events import SITUATION_LABEL, SITUATIONS, other, period_label, shots_measured
+from analytics.events import GOALS_ONLY_TEAM_MIN, SITUATION_LABEL, SITUATIONS, other, period_label, shots_measured
 
 # P3-14 : issues de tir en français dans les infobulles des cartes de tirs (avant : codes bruts « hors_cadre », « arret »).
 SHOT_ISSUE_LABEL = {'but': 'but', 'arret': 'arrêt', 'hors_cadre': 'hors cadre', 'contre': 'contré', 'poteau': 'poteau'}
@@ -450,6 +450,7 @@ SHOTS_ONLY_ROWS = ('Tirs', 'Réussite au tir %', 'Tirs cadrés %', 'Arrêts gard
 def insights(S, spatial=None):
     A, B = S['equipes']['A'], S['equipes']['B']
     out = []
+    shots_ok = {T: shots_measured(S, T) for T in ('A', 'B')}  # P1-253
     for T, X, O in (('A', A, B), ('B', B, A)):
         n = X['nom']
         if S.get('equipes_non_codees'):
@@ -488,7 +489,9 @@ def insights(S, spatial=None):
             where = (f"{close}/{located} buts localisés marqués à moins de 5 m"
                      + (f" ({nb(unlocated, 'but non localisé', 'buts non localisés')})" if unlocated else '')
                      + (f", hors {nb(pen_goals, 'penalty', 'penalties')}" if pen_goals else '')) if located else "aucun but localisé"
-            out.append(f"{E(n)} : {where} ; zone la plus utilisée : {vol[0]} ({vol[1]['tirs']} tir{'s' if vol[1]['tirs'] > 1 else ''})"
+            # P1-253 : feuille de buteuses (≥ GOALS_ONLY_TEAM_MIN buts, aucun tir manqué) -> la zone compte des buts.
+            unit = 'tir' if shots_ok[T] or X['tirs'] < GOALS_ONLY_TEAM_MIN else 'but'
+            out.append(f"{E(n)} : {where} ; zone la plus utilisée : {vol[0]} ({vol[1]['tirs']} {unit}{'s' if vol[1]['tirs'] > 1 else ''})"
                        + (f", la plus rentable (≥ 4 tirs) : {best[0]} ({best[1]['buts']}/{best[1]['tirs']})." if best else '.'))
         if X['contre_attaques'] and S.get('contre_attaques_codees') is False:
             # P1-84 : situation codée sur les seuls tirs (aucune possession en contre-attaque) : le comparatif dit « non
@@ -556,11 +559,13 @@ def insights(S, spatial=None):
             # Passes codées sans passeuse : aucune plaque tournante mesurée -> on ne l'invente pas (« #? », P3-6).
             hub = f", jeu articulé autour de la #{E(pz['plaque_tournante'])}" if pz.get('plaque_tournante') else ''
             out.append(f"{E(X['nom'])} : {pz['reussies']}/{pz['passes']} passes réussies ({p0(pz['pct'])}){hub}.")
-        if c.get('tirs_localises', 0) >= 5 and c.get('buts_attendus_match') is not None:
+        if not shots_ok[T]:
+            pass  # P1-253 : buts seuls codés pour cette équipe -> ni finition ni part de « tirs » (ce sont des buts)
+        elif c.get('tirs_localises', 0) >= 5 and c.get('buts_attendus_match') is not None:
             d = c['buts'] - c['buts_attendus_match']
             low = (f"{p0(c['part_tirs_faible_rendement'])} des tirs pris de +8 m ou des ailes à 5-8 m (zones "
                    "habituellement moins rentables, penalties exclus).")
-            if c.get('tirs_localises_adverses', 5) >= 5:
+            if c.get('tirs_localises_adverses', 5) >= 5 and all(shots_ok.values()):
                 # P1-172 : référence = réussite des deux équipes réunies sur ce match (écarts en partie compensés).
                 out.append(f"Finition de {E(X['nom'])} : {signed1(d)} {'but' if abs(round(float(d), 1)) < 2 else 'buts'} par rapport à la réussite des deux "
                            "équipes réunies dans les mêmes zones sur ce match (référence interne : l'avance de l'une est en "
@@ -819,12 +824,16 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         body = ''.join(f'<tr><td>{z}</td><td>{X["par_zone"][z]["buts"]}/{X["par_zone"][z]["tirs"]}</td><td>{p0(X["par_zone"][z]["pct"])}{" <span class=sub>(n faible)</span>" if X["par_zone"][z]["tirs"] < 4 else ""}</td></tr>'
                        for z in SHOT_ZONES if z in X['par_zone'])
         return f'<table><thead><tr><th>Zone</th><th>Buts/tirs</th><th>%</th></tr></thead><tbody>{body or "<tr><td colspan=3>Tirs non localisés</td></tr>"}</tbody></table>' + ('<p class="sub">Penalties exclus des zones (comptés dans « par situation »).</p>' if body and X.get('par_situation', {}).get('penalty') else '')
-    def choice(X):
+    def choice(T, X):
         c = X['choix_tir']
-        if not c['tirs_localises']:
-            return ''
+        if not c['tirs_localises'] or not shots_t[T]:
+            return ''  # P1-253 : buts seuls codés pour cette équipe -> ni choix de tir ni finition (ce sont des buts)
         exp = c['buts_attendus_match']
         low = f'{p0(c["part_tirs_faible_rendement"])} des tirs pris de +8 m ou des ailes à 5-8 m (penalties exclus).'
+        if not all(shots_t.values()):
+            # P1-253 : référence des zones faussée par les buts seuls de l'adversaire (100 % dans chaque zone).
+            return (f'<p class="sub" id="choixTirNonCompare"><b>Choix de tir</b> : écart à la référence non mesuré '
+                    f'(seuls les buts de l\'adversaire sont codés : la réussite de référence par zone serait faussée) ; {low}</p>')
         if c.get('tirs_localises_adverses', 5) < 5:
             # P1-172 : référence presque entièrement faite des tirs de l'équipe -> écart non significatif.
             return (f'<p class="sub" id="choixTirNonCompare"><b>Choix de tir</b> : écart à la référence non mesuré '
@@ -852,7 +861,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                           '</h3><p class="sub">Aucune action codée (non mesuré).</p></div>' if T in uncoded else
                           f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])} — {shot_head(T, X)}</h3>'
                           f'{half_pool_svg([e for e in shots if e["equipe"]==T], pool, f"var(--{T})")}'
-                          f'<p class="sub">{E(issues(X))} · distance moyenne {f1(X["distance_tir_moy"]," m")} (hors penalty)</p>{zone_table(X)}{choice(X)}</div>'
+                          f'<p class="sub">{E(issues(X))} · distance moyenne {f1(X["distance_tir_moy"]," m")} (hors penalty)</p>{zone_table(X)}{choice(T, X)}</div>'
                           for T, X in (('A', A), ('B', B))) + '</div></section>')
 
     def sit_table(X):

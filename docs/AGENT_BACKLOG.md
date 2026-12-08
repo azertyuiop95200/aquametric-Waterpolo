@@ -189,6 +189,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-253** (passage 118) Points clés et section tirs avec buts seuls codés (match ou une équipe) : « Finition de
+  B : +1,4 but par rapport à la réussite des deux équipes… » calculé sur une référence de zones faussée (100 % là où
+  l'adversaire n'a que des buts ; écart toujours 0 au niveau match), « choix de tir » et « 20 % des tirs pris de +8 m »
+  pour des buts, « zone la plus utilisée (3 tirs) ». Corrigé (`report.insights`, `report.choice`) : équipe aux buts
+  seuls -> ni finition ni choix de tir ; l'autre -> choix de tir sans écart à la référence (« non mesuré ») ; zone
+  comptée en « buts » (≥ `GOALS_ONLY_TEAM_MIN`, sinon « tir » : test P3-18 inchangé).
+  `test_analytics_finishing_goals_only_p1_253.py` (2 tests, 1 échoue sans le correctif).
 - [x] **P1-252** (passage 118) Feuille de totaux comparée à un codage de buts seuls (`box_score.compare_with_coding`) :
   « 5 tirs sur la feuille, 2 dans le codage » et « 6 arrêts sur la feuille, 0 dans le codage » pour chaque joueuse,
   écarts inventés par le codage partiel. Corrigé : équipe sans tir manqué codé et au moins `GOALS_ONLY_TEAM_MIN` tirs
