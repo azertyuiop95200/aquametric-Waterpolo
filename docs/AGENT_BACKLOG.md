@@ -4546,3 +4546,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
   sur `after_timeouts`, P3-1.
+
+### 2026-12-08 ~17:40–18:20 UTC (passage 126)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décision `after_timeouts` (P1-90) en attente). Aucun commit externe depuis le passage 125.
+  Angle : lacune du passage 125 (occasions de supériorité après une brutalité).
+- Faits : P1-272 (plancher d'occasions dû à une brutalité : raison « exclusions non codées » remplacée par « brutalité :
+  4 min de surnombre » dans les tuiles, points clés et couverture ; plancher et % non mesuré conservés), P1-273 (contrôle
+  de cohérence 4b : plus de « exclusions probablement non codées » pour des buts dans les 4 min d'une brutalité).
+- Tests : 1 nouveau fichier (6 tests, 5 échouent sans leur correctif) ; 804 tests purs analytics + match_report +
+  tracking_setup OK localement ; CI v12-ci verte sur la branche empilée `agent/p1-273` avant l'avance rapide de main.
+- Lacunes : « Après exclusion » (fenêtre 20 s) compte une brutalité comme une exclusion temporaire (fait chronologique,
+  libellé exact, laissé tel quel) ; aucune nouvelle P0.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
+  sur `after_timeouts`, P3-1.
