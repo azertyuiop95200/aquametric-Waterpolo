@@ -260,6 +260,14 @@ def json_to_csv(raw, rejects=None) -> str:
     if len(items) > MAX_EVENTS:
         raise ValueError(f"trop d'actions dans le fichier JSON (max {MAX_EVENTS})")
     rows, header = [], []
+    if rejects is not None:
+        # P1-227 : une entrée de la liste qui n'est pas un objet (« "But du 7" », 12, [..]) était ignorée sans le dire ;
+        # elle est listée (jamais interprétée : texte libre). Une entrée vide (null, "", []) reste ignorée.
+        for n, item in enumerate(items, start=1):
+            if isinstance(item, dict) or item is None or item == '' or item == [] or item == {}:
+                continue
+            shown = json.dumps(item, ensure_ascii=False)[:40]
+            rejects.append(f"action n° {n} : n'est pas un objet ({shown}) — ignorée, à corriger dans l'export")
     flat = [(n, item, _flatten(item)) for n, item in enumerate(items, start=1) if isinstance(item, dict)]
     names = list(dict.fromkeys(k for _, _, (line, _) in flat for k in line if not isinstance(k, tuple)))
     _align_keys(flat, names)

@@ -189,6 +189,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-227** (passage 112) Import JSON : une entrée de la liste qui n'est pas un objet (« "But du 7" », 12, [..])
+  était ignorée sans le dire ; elle est listée parmi les rejets (« action n° N : n'est pas un objet … »), jamais
+  interprétée. Entrées vides (null, "", []) toujours ignorées. Fichier : `analytics/json_events.py`.
+  Tests : `test_analytics_json_non_object_p1_227.py` (2, 1 échoue sans le correctif).
 - [x] **P1-226** (passage 111) Import avec colonne « partie » : un `video_s` relatif plus long que sa partie (durée =
   écart au décalage de la partie suivante, manifeste ou durées YouTube relevées) glissait silencieusement dans la partie
   suivante (lien « ▶ » vers une autre action, tableau lu au mauvais endroit pour une ligne datée par la vidéo). La ligne
