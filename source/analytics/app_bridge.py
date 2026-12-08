@@ -1805,8 +1805,11 @@ def coding_summary(csv_text, names=None, period_s=None, overtime_s=None, reading
     goals_known = bool(shots)
     misses_known = any(e['issue'] != 'but' for e in shots)  # P1-243 : feuille de buteuses -> nombre de tirs inconnu
 
+    from analytics.events import _goals_only_team
+    goals_only = {T: _goals_only_team(shots, T) for T in ('A', 'B')}  # P1-251 : feuille de buteuses d'une équipe
+
     def _count(T, goals):
-        if T in uncoded or (goals and not goals_known) or (not goals and not misses_known):
+        if T in uncoded or (goals and not goals_known) or (not goals and (not misses_known or goals_only[T])):
             return None
         return sum(1 for e in shots if e['equipe'] == T and (not goals or e['issue'] == 'but'))
 

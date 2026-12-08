@@ -291,7 +291,9 @@ def coverage(events, tracking=False, tracked_shots=0):
                                                              for e in events)}
     shots = [e for e in events if e['type'] == 'tir']
     misses_known = not shots or any(e['issue'] != 'but' for e in shots)
-    from analytics.events import ONE_TEAM_MIN_EVENTS
+    from analytics.events import ONE_TEAM_MIN_EVENTS, _goals_only_team
+    # P1-251 : une seule équipe codée avec ses seuls buts (feuille de buteuses à côté d'un codage complet).
+    team_goals_only = misses_known and any(_goals_only_team(shots, T) for T in ('A', 'B'))
     teams = Counter(e['equipe'] for e in events)
     uncoded = any(not teams[T] and teams[O] >= ONE_TEAM_MIN_EVENTS for T, O in (('A', 'B'), ('B', 'A')))
     rows = []
@@ -311,6 +313,10 @@ def coverage(events, tracking=False, tracked_shots=0):
         # pour les deux équipes -> « Partiel » (avant : « Buts et score ● Mesuré » au-dessus d'un score « 5 – ? »).
         if key == 'tir' and name.startswith('Tirs') and status == 'Mesuré' and not misses_known:
             status, need = 'Partiel', 'Tirs manqués (arrêt, hors cadre, contre, poteau), pas seulement les buts'
+        if key == 'tir' and name.startswith('Tirs') and status == 'Mesuré' and team_goals_only:
+            status, need = 'Partiel', 'Tirs manqués des deux équipes (une équipe n\'a que ses buts codés)'
+        if key == 'arret_or_relance' and status == 'Mesuré' and team_goals_only:
+            status = 'Partiel'  # P1-251 : arrêts de la gardienne qui fait face à la feuille de buteuses inconnus
         if key == 'arret_or_relance' and status != 'Non mesuré' and not misses_known:
             status = 'Partiel' if c['relance'] else 'Non mesuré'
         if uncoded and key not in ('tracking', 'alternatives') and status != 'Non mesuré':

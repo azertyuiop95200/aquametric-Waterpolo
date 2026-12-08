@@ -7,7 +7,7 @@ import csv
 import io
 
 from analytics.csv_safe import safe_row
-from analytics.events import SITUATIONS, SUPERIORITY_SITUATIONS, player_stat_measured
+from analytics.events import SITUATIONS, SUPERIORITY_SITUATIONS, player_stat_measured, shots_measured
 
 # (colonne, clé dans S['joueuses'][k], types d'événements nécessaires ; None = toujours mesuré si la joueuse apparaît)
 PLAYER_COLUMNS = [
@@ -101,6 +101,18 @@ def _depends_on_uncoded(S, team, key):
     return team in uncoded or (bool(uncoded) and key in OPPONENT_DEPENDENT)
 
 
+# P1-251 : indicateurs « tirs tentés » qui dépendent des tirs ADVERSES (arrêts de la gardienne).
+OPPONENT_SHOT_KEYS = {'arrets', 'pct_arrets', 'cadres_adverses'}
+
+
+def _misses_unknown(S, team, key, types):
+    """P1-251 : tirs manqués de l'équipe (ou de l'adversaire pour les arrêts) inconnus : feuille de buteuses d'une équipe."""
+    if 'tir_tentative' not in types:
+        return False
+    owner = ('B' if team == 'A' else 'A') if key in OPPONENT_SHOT_KEYS else team
+    return not shots_measured(S, owner)
+
+
 def _any_surplus_unknown(S):
     return any(S['equipes'][T].get('sup_buts_inconnus') for T in ('A', 'B'))
 
@@ -132,16 +144,18 @@ def players_csv(S):
                    and any(c.get('gk_cadres') for c in S['joueuses'].values()))
     for (team, player), c in sorted(S['joueuses'].items(), key=lambda kv: (kv[0][0], -kv[1].get('buts', 0), kv[0][1])):
         line = [S['noms'][team], player, _fmt(c.get('minutes')), _fmt(c.get('plus_moins'))]
-        line += [_fmt(c.get(key, 0)) if _measured(S, types) and _player_measured(S, team, key, types) else ''
+        line += [_fmt(c.get(key, 0)) if _measured(S, types) and _player_measured(S, team, key, types)
+                 and not _misses_unknown(S, team, key, types) else ''
                  for _, key, types in PLAYER_COLUMNS]
         line += ([_fmt(c.get('gk_cadres', 0)), _fmt(c.get('gk_arrets', 0)), _fmt(c.get('gk_buts', 0))]
-                 if gk_measured and c.get('gk_cadres') else ['', '', ''])
+                 if gk_measured and c.get('gk_cadres') and shots_measured(S, 'B' if team == 'A' else 'A')  # P1-251
+                 else ['', '', ''])
         # Buts/tirs par situation (P2-35) : colonnes ajoutées en fin de ligne (compatibilité des imports existants).
         sit = (S.get('tirs_joueuse_situation') or {}).get((team, player), {})
         # P1-242 : supériorité / infériorité jamais codées sur les tirs alors que des exclusions le sont -> vide, pas 0.
         line += [_fmt(sit.get(s, {}).get(k, 0)) if _measured(S, {'tir'}) and player_stat_measured(S, team, ('tir',))
                  and not (s in SUPERIORITY_SITUATIONS and _any_surplus_unknown(S))
-                 and (k == 'buts' or S.get('tirs_manques_mesures') is not False) else ''
+                 and (k == 'buts' or shots_measured(S, team)) else ''
                  for s in SITUATIONS for k in ('buts', 'tirs')]
         line += [_fmt((fouls.get((team, player)) or {}).get('periodes', {}).get(p, 0)) for p in foul_periods]
         rows.append(line)
@@ -154,7 +168,7 @@ def teams_csv(S):
     for label, key, types in TEAM_ROWS:
         ok = _measured(S, types)
         rows.append([label] + [_fmt(S['equipes'][T].get(key)) if ok and not _surplus_unknown(S, T, key, types)
-                               and not _depends_on_uncoded(S, T, key) else ''
+                               and not _depends_on_uncoded(S, T, key) and not _misses_unknown(S, T, key, types) else ''
                                for T in ('A', 'B')])
     return _csv(rows)
 
@@ -174,6 +188,6 @@ def periods_csv(S):
     for T in ('A', 'B'):
         for p, r in (S['equipes'][T].get('par_periode') or {}).items():
             rows.append([S['noms'][T], p] + [_fmt(r.get(key)) if _measured(S, types) and not _surplus_unknown(S, T, key, types)
-                                              and not _depends_on_uncoded(S, T, key) else ''
+                                              and not _depends_on_uncoded(S, T, key) and not _misses_unknown(S, T, key, types) else ''
                                               for _, key, types in PERIOD_COLUMNS])
     return _csv(rows)

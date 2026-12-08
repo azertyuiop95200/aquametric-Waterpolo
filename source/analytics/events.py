@@ -311,6 +311,26 @@ def _mean(v):
     return sum(v) / len(v) if v else None
 
 
+GOALS_ONLY_TEAM_MIN = 3
+
+
+def _goals_only_team(shots, team):
+    """P1-251 : ``team`` n'a que des buts codés (au moins GOALS_ONLY_TEAM_MIN) alors que l'adversaire a des tirs manqués."""
+    own = [e for e in shots if e['equipe'] == team]
+    return (len(own) >= GOALS_ONLY_TEAM_MIN and all(e['issue'] == 'but' for e in own)
+            and any(e['issue'] != 'but' for e in shots if e['equipe'] != team))
+
+
+def shots_measured(S, team):
+    """Tirs tentés / réussite / cadrage de ``team`` mesurés (P1-243 au niveau match, P1-251 par équipe).
+
+    Les arrêts de la gardienne de ``team`` dépendent des tirs ADVERSES : ``shots_measured(S, other(team))``.
+    Ancien snapshot sans les clés : mesuré."""
+    if S.get('tirs_manques_mesures') is False:
+        return False
+    return (S.get('tirs_manques_mesures_equipe') or {}).get(team, True) is not False
+
+
 def other(t):
     return 'B' if t == 'A' else 'A'
 
@@ -390,6 +410,11 @@ def compute(events, pool=None, team_names=None):
     # tirs manqués sont inconnus -> nombre de tirs, réussite, cadrage et arrêts non mesurés (avant : « 100 % de
     # réussite », « 0 % d'arrêts » affirmés). Ancien snapshot sans la clé : mesuré.
     S['tirs_manques_mesures'] = not shots or any(e['issue'] != 'but' for e in shots)
+    # P1-251 : même règle PAR ÉQUIPE — une équipe codée avec ses seuls buts (≥ GOALS_ONLY_TEAM_MIN, aucun tir manqué)
+    # pendant que l'autre a des tirs manqués codés (feuille de buteuses adverse importée à côté d'un codage complet) :
+    # ses tirs / réussite / cadrage et les arrêts de la gardienne ADVERSE sont inconnus (avant : « 100 % » et « 0 %
+    # d'arrêts » affirmés). Seuil : 3 buts sans un seul tir manqué sur un match ne se voit pas dans un codage complet.
+    S['tirs_manques_mesures_equipe'] = {T: S['tirs_manques_mesures'] and not _goals_only_team(shots, T) for T in ('A', 'B')}
     sup_column_used = any(e['type'] in ('tir', 'possession') and e['situation'] in SUPERIORITY_SITUATIONS for e in events)
     for T in ('A', 'B'):
         O = other(T)

@@ -189,6 +189,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-251** (passage 118) Feuille de buteuses d'UNE équipe importée à côté d'un codage complet de l'autre :
+  P1-243 ne jouait qu'au niveau du match (un seul tir manqué n'importe où = tout « mesuré ») -> « 4/4 (100 %) » pour
+  l'équipe sans tirs manqués et « 0 % d'arrêts » pour la gardienne adverse. Corrigé : `events._goals_only_team`
+  (≥ `GOALS_ONLY_TEAM_MIN` = 3 buts, aucun tir manqué, l'adversaire en a) -> `S['tirs_manques_mesures_equipe']` et
+  `events.shots_measured(S, T)` ; rapport (comparatif, dynamique par période, en-tête des tirs + paragraphe
+  `butsSeulsCodesEquipe`, défense, par gardienne / par zone, joueuses), exports CSV (équipes, périodes, joueuses,
+  gardiennes), couverture des 12 familles (« Partiel ») et résumé du codage (tirs « ? »). Seuil 3 : 2/2 dans un codage
+  complet reste plausible (test P1-243 conservé). `test_analytics_goals_only_team_p1_251.py` (6 tests).
 - [x] **P1-250** (passage 117) Couverture des 12 familles (`advanced.coverage`, rapport complet et résumé de la page
   résultat) : « Buts et score ● Mesuré » au-dessus d'un score « 5 – ? » (codage d'une seule équipe) et « Gardiennes,
   arrêts ● Mesuré » pour une feuille de buteuses. Corrigé : une seule équipe codée -> familles d'actions « Partiel »
