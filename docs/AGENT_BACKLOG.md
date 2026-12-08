@@ -4088,3 +4088,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
   sur `after_timeouts`, P3-1.
+
+### 2026-12-08 ~04:40–05:05 UTC (passage 113)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décision `after_timeouts` en attente). Aucun commit externe depuis le passage 112. Angle :
+  vérification À LA MAIN de chaque chiffre de rapports CLI fictifs (match 8–6 avec penalty, supériorités, gardiennes,
+  zones ; match avec possessions et entrées / sorties ; match nul + tirs au but), puis invariants sur 300 matchs
+  aléatoires (sommes joueuses ≤ / = totaux d'équipe, périodes = totaux, situations = tirs, gardiennes) : 0 écart après
+  correctifs.
+- Faits : P1-237 (penalties provoqués séparés des exclusions provoquées par joueuse : nouvelle colonne « Pen. obt. »,
+  colonne CSV `penalties_obtenus`), P1-238 (« TAB » dans la colonne periode du format natif = tirs au but).
+- Tests : `test_analytics_penalty_drawn_player_p1_237.py` (3), `test_analytics_native_tab_period_p1_238.py` (3), chacun
+  échouant sans son correctif ; 818 tests purs analytics + tracking3d + match_report + local OK localement (7 erreurs
+  `test_tracking3d_v1` = fastapi absent, connu) ; CI v12-ci verte sur `agent/p1-237` et `agent/p1-238` avant avance
+  rapide de main.
+- Lacunes : la suppression des branches `agent/*` distantes est refusée par le proxy (HTTP 403) : `agent/p1-237` reste
+  sur GitHub (inoffensive, contenu déjà dans main). Brutalité (exclusion + penalty au même instant) comptée comme 2
+  fautes personnelles : à vérifier contre une feuille officielle avant de changer (règle non confirmée).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
+  sur `after_timeouts`, P3-1.
