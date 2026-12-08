@@ -4257,3 +4257,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
   sur `after_timeouts`, avertissement « équipe non codée » dans le résumé de codage web, P3-1.
+
+### 2026-12-08 ~08:40–09:15 UTC (passage 117)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décision `after_timeouts` en attente). Aucun commit externe depuis le passage 116. Angle :
+  propager les règles « codage partiel » (P1-243 / P1-244 / P1-245, jusque-là limitées au rapport complet) aux autres
+  consommateurs du codage : résumé de la page résultat, rapport portable, contrôle avec le tableau relu, comparaison
+  avec la feuille de totaux, contrôle de la colonne « score » d'un export.
+- Faits : P1-246 (résumé / contrôle du tableau : score inconnu pour équipe non codée ou sans tir — fini le « 5 – 0 »
+  comparé au tableau), P1-247 (feuille de totaux : plus de faux écarts « n buts sur la feuille, 0 dans le codage »),
+  P1-248 (colonne score : seule la part de l'équipe codée contrôlée), P1-249 (feuille de buteuses : nombre de tirs
+  inconnu dans le résumé).
+- Tests : 3 nouveaux fichiers + 1 test ajouté (11 tests, tous échouent sans leur correctif sauf les gardes de non-
+  régression explicites) ; 727 tests purs analytics + match_report OK localement ; CI v12-ci verte sur `agent/p1-246`,
+  `agent/p1-248` (contient P1-247) et `agent/p1-249` avant chaque avance rapide de main.
+- Lacunes : la règle « équipe non codée » (≥ 20 actions de l'autre) est maintenant dupliquée dans `events.compute`,
+  `app_bridge.coding_summary` et `score_column_conflicts` (même constante `ONE_TEAM_MIN_EVENTS`) ; `box_score` l'applique
+  sans seuil (une équipe sans aucune action n'a rien de comparable) — factoriser en P3 si elle évolue.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décision
+  sur `after_timeouts`, P3-1.
