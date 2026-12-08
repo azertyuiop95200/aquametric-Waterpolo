@@ -49,3 +49,8 @@ def test_templates_render_question_marks_and_notice():
     line = next(l for l in src.splitlines() if 'id="codingSummary"' in l)
     html = jinja2.Environment().from_string(line).render(stats_summary=s)
     assert 'None' not in html and '– ?' in html and 'id="uncodedTeams"' in html and 'Nice : aucune action codée' in html
+
+
+def test_scorers_sheet_has_unknown_shot_counts_but_known_score():
+    s = coding_summary(HEAD + '1,07:00,A,3,tir,but,\n1,06:00,B,5,tir,but,\n2,05:00,A,4,tir,but,\n')
+    assert s['score'] == {'A': 2, 'B': 1} and s['shots'] == {'A': None, 'B': None} and s['shots_known'] is False

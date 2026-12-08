@@ -1803,9 +1803,10 @@ def coding_summary(csv_text, names=None, period_s=None, overtime_s=None, reading
     uncoded = [T for T in ('A', 'B') if not any(e['equipe'] == T for e in rows)
                and sum(e['equipe'] == ('B' if T == 'A' else 'A') for e in rows) >= ONE_TEAM_MIN_EVENTS]
     goals_known = bool(shots)
+    misses_known = any(e['issue'] != 'but' for e in shots)  # P1-243 : feuille de buteuses -> nombre de tirs inconnu
 
     def _count(T, goals):
-        if T in uncoded or (goals and not goals_known):
+        if T in uncoded or (goals and not goals_known) or (not goals and not misses_known):
             return None
         return sum(1 for e in shots if e['equipe'] == T and (not goals or e['issue'] == 'but'))
 
@@ -1815,6 +1816,7 @@ def coding_summary(csv_text, names=None, period_s=None, overtime_s=None, reading
         shots={T: _count(T, False) for T in ('A', 'B')},
         score_known=goals_known and not uncoded,
         goals_known=goals_known,
+        shots_known=misses_known,
         uncoded_teams=uncoded,
         periods=sorted({e['periode'] for e in rows}),
         missing_periods=missing_regular_periods(rows),

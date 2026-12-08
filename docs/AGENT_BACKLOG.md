@@ -189,6 +189,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-249** (passage 117) Résumé du codage (page résultat, rapport portable) pour une feuille de buteuses (seuls
+  des tirs « but ») : « (5 / 3 tirs) » affirmait autant de tirs que de buts. Corrigé : nombre de tirs inconnu (« ? »,
+  `shots_known`) comme dans le rapport (P1-243), score gardé. Test ajouté à
+  `test_analytics_coding_summary_partial_p1_246.py`.
 - [x] **P1-248** (passage 117) Colonne « score » d'un export (`app_bridge.score_column_conflicts`) contrôlée contre un
   codage partiel : codage d'une seule équipe -> chaque ligne « 5-3 » en écart (buts adverses non codés) ; aucun tir
   codé -> chaque ligne en écart. Corrigé : seule la part de l'équipe codée est contrôlée (message « équipe B non
