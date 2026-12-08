@@ -189,6 +189,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-226** (passage 111) Import avec colonne « partie » : un `video_s` relatif plus long que sa partie (durée =
+  écart au décalage de la partie suivante, manifeste ou durées YouTube relevées) glissait silencieusement dans la partie
+  suivante (lien « ▶ » vers une autre action, tableau lu au mauvais endroit pour une ligne datée par la vidéo). La ligne
+  est rejetée avec le motif (`analytics/app_bridge._apply_part_offset`, tolérance 2 s) ; dernière partie couverte par
+  P1-225. Tests : `test_analytics_part_length_p1_226.py` (2).
 - [x] **P1-225** (passage 111) Import de codage : un `video_s` au-delà de la fin de la vidéo du match (mauvaise vidéo,
   partie oubliée, 1e9 s…) n'est plus gardé comme lien « ▶ » vers le vide. Durée connue sans deviner
   (`match_stats_routes._video_duration` : manifeste d'assemblage / ffprobe du fichier importé, ou liens YouTube dont TOUTES

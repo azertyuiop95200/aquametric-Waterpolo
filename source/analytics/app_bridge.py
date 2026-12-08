@@ -740,6 +740,17 @@ def _apply_part_offset(row, part_offsets):
                 " — pour des liens YouTube, ouvrir chaque partie précédente dans la page de codage relève sa durée")
     offset = float(offsets[index - 1]) if offsets else 0.0
     video = (row.get('video_s') or '').strip()
+    if video and index < len(offsets):
+        # P1-226 : instant relatif plus long que sa partie (durée = écart au décalage suivant) : il tomberait dans la
+        # partie suivante (lien vers une autre action, tableau lu au mauvais endroit). Ligne rejetée, rien n'est deviné.
+        length = float(offsets[index]) - offset
+        try:
+            relative = float(video)
+        except ValueError:
+            relative = None
+        if relative is not None and length > 0 and relative > length + VIDEO_END_TOLERANCE_S:
+            return (f"instant vidéo {_fmt_video(relative)} au-delà de la durée de la partie {index} "
+                    f"({_fmt_video(length)}) — numéro de partie ou instant à vérifier")
     if video and offset:
         try:
             row['video_s'] = f"{float(video) + offset:.3f}".rstrip('0').rstrip('.')
