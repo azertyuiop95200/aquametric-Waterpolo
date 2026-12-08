@@ -189,6 +189,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-268** (passage 123) Prolongations 3-4 (périodes 7-8) = but en or (NCAA et anciennes règles FINA) : codées
+  alors que le score après la 2e prolongation n'est pas à égalité, ou actions codées après le but en or : rien ne le
+  signalait. Contrôle 4f ter de `consistency.checks` (signalé, jamais corrigé).
+  `tests/test_analytics_golden_goal_p1_268.py` (3 tests, 2 échouent sans le correctif).
 - [x] **P1-267** (passage 123) Prolongation p codée (ex. période 7) alors que les prolongations précédentes (5, 6) n'ont
   aucun événement : rien ne le signalait (fichier de prolongation oublié ou « 7 » écrit pour « 5 »). Contrôle 4f bis de
   `consistency.checks` : « Prolongation 3 codée mais Prol. 1, Prol. 2 sans aucun événement codé » ; jamais renuméroté.

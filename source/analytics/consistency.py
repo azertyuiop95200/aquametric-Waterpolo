@@ -439,6 +439,24 @@ def checks(events, pool=None, names=None, shootout=None):
             issues.append(f"Prolongation {max(ot_played) - REGULAR_PERIODS} codée mais {names_ot} sans aucun événement "
                           f"codé — une prolongation suit les précédentes : fichier oublié ou période mal écrite "
                           f"(périodes 5 à 8 = prolongations 1 à 4).")
+    # 4f ter (P1-268). Prolongations 3 et 4 (périodes 7-8) = but en or (règles NCAA et anciennes règles FINA : deux
+    #    prolongations de 3 min, puis mort subite). Elles ne se jouent qu'à égalité après la 2e prolongation, et le
+    #    premier but y termine le match : action codée après ce but = but / période à vérifier. Signalé seulement.
+    sudden = sorted((e for e in overtime if e['periode'] >= REGULAR_PERIODS + 3), key=lambda e: e['t'])
+    if sudden:
+        before = Counter(e['equipe'] for e in events if e['type'] == 'tir' and e['issue'] == 'but'
+                         and isinstance(e['periode'], int) and e['periode'] <= REGULAR_PERIODS + 2)
+        a, b = before.get('A', 0), before.get('B', 0)
+        if a != b:
+            issues.append(f"Prolongation en but en or codée (1re action : {_clock(sudden[0])}) alors que le score codé "
+                          f"après la 2e prolongation est {a}–{b} (pas d'égalité) — but manquant ou période à vérifier.")
+        golden = next((e for e in sudden if e['type'] == 'tir' and e['issue'] == 'but'), None)
+        if golden:
+            after = [e for e in sudden if e['t'] > golden['t']]
+            if after:
+                issues.append(f"But en or codé à {_clock(golden)} mais {_pl(len(after), '1 action codée', f'{len(after)} actions codées')} "
+                              f"après lui — le premier but d'une prolongation en but en or termine le match : "
+                              f"période / chrono à vérifier.")
     # 4g. Passeuse identique à la tireuse (tir) ou à la receveuse (passe) : une joueuse ne se passe pas le ballon.
     for team in ('A', 'B'):
         # P1-159 : ``load_events`` vide joueur2 et le garde dans ``passeuse_identique`` (jamais compté) ; les
