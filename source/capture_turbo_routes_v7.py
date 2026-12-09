@@ -196,7 +196,7 @@ def _patch_quality_and_async_ui(html: str) -> str:
     return false;
   }
   function resumeAfterQualityPause(){
-    if(!qualityPaused||stopping)return;qualityPausedMs+=Math.max(0,Date.now()-qualityPauseStarted);qualityPauseStarted=0;qualityPaused=false;stallPaused=false;stallWatch=[];
+    if(!qualityPaused||stopping)return;qualityPausedMs+=Math.max(0,Date.now()-qualityPauseStarted);qualityPauseStarted=0;qualityPaused=false;stallPaused=false;
     try{if(recorder&&recorder.state==='paused')recorder.resume()}catch(_){}
     resumePlayers();setStatus('Qualité/tampon rétabli · reprise de la lecture et de la capture.');
   }
@@ -206,45 +206,52 @@ def _patch_quality_and_async_ui(html: str) -> str:
     setStatus(`Pause qualité automatique · ${reason}. La chronologie est gelée avec l’enregistrement.`);
     clearTimeout(qualityRetryTimer);qualityRetryTimer=setTimeout(()=>resumeAfterQualityPause(),2200);
   }
-  // P1-296 : un lecteur intégré peut se figer SANS passer par l'état « buffering » (publicité insérée,
-  // image bloquée, onglet ralenti). L'instant source de chaque image étant start + temps actif × vitesse,
-  // tout ce qui suit serait décalé de la durée du gel. Un lecteur dont getCurrentTime() n'avance plus
-  // depuis STALL_DETECT_MS pendant l'enregistrement fige donc la chronologie : l'enregistrement et les
-  // autres lecteurs sont mis en pause, le lecteur figé continue (la publicité se termine), puis tout
-  // reprend dès que son temps avance, après l'avoir replacé à l'instant que la chronologie attend
-  // (instant figé + délai de détection : ~1,2 s de contenu sautées plutôt qu'un décalage permanent).
-  let stallWatch=[],stallPaused=false,stallIdx=[],stallFrozenAt=[],stallTarget=[],stallPauseCount=0;
-  const STALL_DETECT_MS=1200,STALL_MAX_MS=90000,STALL_START_GRACE_S=3;
+  // P1-296 : un lecteur intégré peut se figer ou être remplacé SANS passer par l'état « buffering »
+  // (publicité insérée, image bloquée, micro-coupures). L'instant source de chaque image étant
+  // start + temps actif × vitesse, tout ce qui suit serait décalé. Chaque lecteur garde donc un repère pris
+  // en pleine lecture (base = temps lu − temps actif × vitesse) : tant que la capture est juste, le temps lu
+  // vaut base + temps actif × vitesse. Un écart > DRIFT_MAX_S, ou une durée de vidéo plus courte que celle
+  // du match (publicité), fige la chronologie : enregistrement et autres lecteurs en pause, le lecteur fautif
+  // continue (la publicité se termine) ; reprise quand il a rejoint l'instant attendu, où il est replacé
+  // (quelques dixièmes à ~1,2 s de contenu sautées plutôt qu'un décalage permanent). Au-delà de 90 s :
+  // reprise forcée, signalée « à vérifier ».
+  let stallBase=[],stallDur=[],stallPaused=false,stallIdx=[],stallPauseCount=0;
+  const DRIFT_MAX_S=1.2,STALL_MAX_MS=90000,STALL_START_GRACE_S=3;
+  function stallRate(){return Number(playbackRate)||1}
   function playerSecond(i){try{return Number(ytPlayers[i].getCurrentTime?ytPlayers[i].getCurrentTime():currentTimes[i])||0}catch(_){return 0}}
-  function playerAtEnd(i){const end=Number(segmentEnds[i]||0),now=playerSecond(i);let st=-1;try{st=Number(ytPlayers[i].getPlayerState?ytPlayers[i].getPlayerState():-1)}catch(_){}return st===0||(end>segmentStarts[i]&&now>=end-0.08)}
+  function playerState(i){try{return Number(ytPlayers[i].getPlayerState?ytPlayers[i].getPlayerState():-1)}catch(_){return -1}}
+  function playerDuration(i){try{return Number(ytPlayers[i].getDuration?ytPlayers[i].getDuration():0)||0}catch(_){return 0}}
+  function playerAtEnd(i){const end=Number(segmentEnds[i]||0),now=playerSecond(i);return playerState(i)===0||(end>segmentStarts[i]&&now>=end-0.08)}
+  function expectedSecond(i){return stallBase[i]+activeWallSeconds()*stallRate()}
+  function otherVideo(i){const d=playerDuration(i);return stallDur[i]>0&&d>0&&d<stallDur[i]-2}
+  function noteDuration(i){const d=playerDuration(i);if(d>(stallDur[i]||0)+2){if(stallDur[i]>0)stallBase[i]=null;stallDur[i]=d}}
   function embeddedPlayersStalled(){
-    if(externalFallback||qualityPaused||stopping||!recorder||recorder.state!=='recording'||activeWallSeconds()<STALL_START_GRACE_S){stallWatch=[];return []}
-    const now=Date.now(),out=[];
+    if(externalFallback||qualityPaused||stopping||!recorder||recorder.state!=='recording'||activeWallSeconds()<STALL_START_GRACE_S)return [];
+    const out=[];
     for(let i=0;i<parallelSegments;i++){
-      if(!ytReady[i]||!ytPlayers[i]||playerAtEnd(i)){stallWatch[i]=null;continue}
-      let st=-1;try{st=Number(ytPlayers[i].getPlayerState?ytPlayers[i].getPlayerState():-1)}catch(_){}
-      if(st===3){stallWatch[i]=null;continue}
-      const t=playerSecond(i),w=stallWatch[i];
-      if(!w||Math.abs(t-w.t)>0.05){stallWatch[i]={t:t,at:now};continue}
-      if(now-w.at>=STALL_DETECT_MS)out.push(i);
+      if(!ytReady[i]||!ytPlayers[i]||playerAtEnd(i))continue;
+      noteDuration(i);const st=playerState(i);
+      if(stallBase[i]==null){if(st===1&&!otherVideo(i))stallBase[i]=playerSecond(i)-activeWallSeconds()*stallRate();continue}
+      if(st===3)continue;
+      if(otherVideo(i)||Math.abs(playerSecond(i)-expectedSecond(i))>DRIFT_MAX_S)out.push(i);
     }
     return out;
   }
   function enterStallPause(stalled){
     if(externalFallback||qualityPaused||stopping||!recorder||!stalled.length)return;
-    qualityPaused=true;stallPaused=true;stallPauseCount++;qualityPauseStarted=Date.now();lastQualityPauseAt=Date.now();
-    stallIdx=stalled.slice();stallFrozenAt=[];stallTarget=[];stalled.forEach(i=>{const w=stallWatch[i];stallFrozenAt[i]=w?w.t:playerSecond(i);stallTarget[i]=stallFrozenAt[i]+(w?Math.max(0,qualityPauseStarted-w.at)/1000*(Number(playbackRate)||1):0)});
+    qualityPaused=true;stallPaused=true;stallPauseCount++;qualityPauseStarted=Date.now();lastQualityPauseAt=Date.now();stallIdx=stalled.slice();
     for(let i=0;i<parallelSegments;i++){if(stallIdx.indexOf(i)>=0)continue;try{if(ytReady[i]&&ytPlayers[i])ytPlayers[i].pauseVideo()}catch(_){}}
     try{if(recorder.state==='recording')recorder.pause()}catch(_){}
-    setStatus(`Lecteur YouTube figé (publicité ou image bloquée) · segment${stallIdx.length>1?'s':''} ${stallIdx.map(i=>i+1).join(', ')}. Enregistrement et chronologie gelés jusqu’à la reprise de la vidéo.`);
+    setStatus(`Lecteur YouTube figé ou décalé (publicité, image bloquée) · segment${stallIdx.length>1?'s':''} ${stallIdx.map(i=>i+1).join(', ')}. Enregistrement et chronologie gelés jusqu’à la reprise de la vidéo.`);
     clearTimeout(qualityRetryTimer);qualityRetryTimer=setTimeout(checkStallResume,500);
   }
   function checkStallResume(){
     if(!stallPaused||!qualityPaused||stopping)return;
     const waited=Date.now()-qualityPauseStarted;let allBack=true;
-    stallIdx.forEach(i=>{if(playerAtEnd(i))return;const t=playerSecond(i);if(t-Number(stallFrozenAt[i]||0)<=0.25){allBack=false;try{let st=Number(ytPlayers[i].getPlayerState?ytPlayers[i].getPlayerState():-1);if(st===2||st===5||st===-1){ytPlayers[i].mute();ytPlayers[i].playVideo()}}catch(_){}}});
+    stallIdx.forEach(i=>{if(playerAtEnd(i))return;noteDuration(i);if(stallBase[i]==null){allBack=false;return}const st=playerState(i);
+      if(otherVideo(i)||playerSecond(i)<expectedSecond(i)-0.3){allBack=false;try{if(st===2||st===5||st===-1){ytPlayers[i].mute();ytPlayers[i].playVideo()}}catch(_){}}});
     if(!allBack&&waited<STALL_MAX_MS){qualityRetryTimer=setTimeout(checkStallResume,500);return}
-    stallIdx.forEach(i=>{if(playerAtEnd(i))return;const target=Number(stallTarget[i]||stallFrozenAt[i]||0);try{if(Math.abs(playerSecond(i)-target)>0.25)ytPlayers[i].seekTo(target,true)}catch(_){}});
+    stallIdx.forEach(i=>{if(playerAtEnd(i))return;if(!allBack||stallBase[i]==null){stallBase[i]=null;return}const target=expectedSecond(i);try{if(Math.abs(playerSecond(i)-target)>0.25)ytPlayers[i].seekTo(target,true)}catch(_){}});
     const msg=allBack?'Lecteur YouTube reparti · reprise de l’enregistrement sans décalage.':'Lecteur YouTube toujours figé après 90 s · reprise forcée : les instants qui suivent peuvent être décalés, à vérifier.';
     resumeAfterQualityPause();setStatus(msg);
   }

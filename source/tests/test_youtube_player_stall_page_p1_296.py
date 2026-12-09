@@ -38,7 +38,7 @@ def test_page_servie_contient_la_garde_lecteur_fige():
     guard = html.split("function adaptiveQualityGuard(){", 1)[1].split("}", 1)[0]
     assert "embeddedQualityPoor()" in guard
     assert "adaptiveQualityGuard();" in html.split("function tickUi(){", 1)[1][:200]
-    assert "stallPaused=false;stallWatch=[];" in html
+    assert "qualityPaused=false;stallPaused=false;" in html
 
 
 def test_scripts_de_la_page_restent_du_javascript_valide():
