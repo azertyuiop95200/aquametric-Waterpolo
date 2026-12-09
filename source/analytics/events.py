@@ -902,6 +902,8 @@ def player_stat_measured(S, team, types, provoked=False, received=False, assist=
         return False  # P1-299 / P1-300 : passes, duels, relances codés pour l'autre équipe seulement
     if tuple(types) == ('passe',) and team in (S.get('passes_inconnues') or []):
         return False  # P1-299 (instantané sans « inconnus_un_cote »)
+    if tuple(types) == ('perte',) and team in (S.get('pertes_inconnues') or []):
+        return False  # P1-305 : pertes de l'équipe non mesurées (ni ligne « perte » ni possession codée, P1-298)
     coded = S.get('types_codes')
     if coded is not None and not set(types) & set(coded):
         return False
