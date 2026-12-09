@@ -321,10 +321,31 @@ def _patch_quality_and_async_ui(html: str) -> str:
     return html
 
 
+def _patch_match_id_prebuffer_and_pause_cap(html: str, match_id: int) -> str:
+    """Ex-couche V8 (fusionnée ici) : résout l'identifiant du match dans les URL
+    injectées après le rendu Jinja, allonge le tampon initial des lecteurs YouTube
+    et plafonne les pauses qualité automatiques (une source durablement floue ne
+    doit pas empêcher l'analyse de se terminer)."""
+    html = html.replace("{{match.id}}", str(match_id))
+    html = html.replace("setTimeout(r,1800)", "setTimeout(r,2800)", 1)
+    html = html.replace(
+        "let qualityPaused=false,qualityPauseStarted=0,qualityPausedMs=0,qualityRetryTimer=null,lastQualityPauseAt=0;",
+        "let qualityPaused=false,qualityPauseStarted=0,qualityPausedMs=0,qualityRetryTimer=null,lastQualityPauseAt=0,qualityPauseCount=0;",
+        1,
+    )
+    html = html.replace(
+        "if(externalFallback||qualityPaused||stopping||!recorder||Date.now()-lastQualityPauseAt<1600)return;lastQualityPauseAt=Date.now();qualityPaused=true;",
+        "if(externalFallback||qualityPaused||stopping||!recorder||qualityPauseCount>=6||Date.now()-lastQualityPauseAt<1600)return;lastQualityPauseAt=Date.now();qualityPauseCount++;qualityPaused=true;",
+        1,
+    )
+    return html
+
+
 def turbo_browser_capture_page(match_id: int, request: Request, db: Session = Depends(get_db)):
     response = _v6_page(match_id=match_id, request=request, db=db)
     html = bytes(response.body).decode("utf-8")
-    return HTMLResponse(_patch_quality_and_async_ui(html))
+    html = _patch_quality_and_async_ui(html)
+    return HTMLResponse(_patch_match_id_prebuffer_and_pause_cap(html, match_id))
 
 
 def turbo_capture_status(match_id: int, request: Request, session_id: str, db: Session = Depends(get_db)):

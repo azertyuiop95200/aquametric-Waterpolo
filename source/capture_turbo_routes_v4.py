@@ -1,6 +1,7 @@
-"""Resilient browser-capture surface for real URL video analysis.
+"""Resilient browser-capture finalisation for real URL video analysis.
 
-V4 deliberately does not preload a user-supplied player roster. Cap numbers and
+Only ``turbo_finish_capture`` is still used (by V5); the capture page itself is
+rendered by V5+ from ``templates/browser_capture_v4.html``. V4 deliberately does not preload a user-supplied player roster. Cap numbers and
 player identity remain unknown until the video pipeline has visual evidence.
 It also preserves a core Vision report when optional deep-sequence generation
 fails after the main analysis has already completed.
@@ -18,19 +19,13 @@ from db import get_db
 from analysis_product_routes import (
     EVIDENCE_DIR,
     UPLOAD_DIR,
-    TEMPLATES,
     _capture_session_dir,
     _owned_match,
-    _source_start_second,
 )
 from capture_turbo_routes import (
     _FAST_CAPTURE_SENTINEL,
     _read_state,
     _write_state,
-    turbo_append_chunk,
-    turbo_capture_status,
-    turbo_create_session,
-    turbo_progress_frame,
 )
 from services.browser_capture_media import normalize_browser_capture
 from services.deep_analysis_sequences import materialize_deep_sequence_pack
@@ -38,34 +33,6 @@ from services.mosaic_match_analysis import run_mosaic_analysis
 from services.rapid_match_analysis import RapidAnalysisError, run_rapid_analysis
 
 log = logging.getLogger("aquametric.browser_capture")
-
-
-def turbo_browser_capture_page(match_id: int, request: Request, db: Session = Depends(get_db)):
-    user, match = _owned_match(match_id, request, db)
-    if not match.video_url:
-        raise HTTPException(status_code=400, detail="Ce mode de capture demande un lien vidéo (YouTube ou http/https).")
-    scope_start = request.query_params.get("scope_start")
-    try:
-        scope_start_value = max(0.0, float(scope_start)) if scope_start not in (None, "") else _source_start_second(match.video_url)
-    except (TypeError, ValueError):
-        scope_start_value = _source_start_second(match.video_url)
-    try:
-        scope_end_value = max(0.0, float(request.query_params.get("scope_end") or 0.0))
-    except (TypeError, ValueError):
-        scope_end_value = 0.0
-    return TEMPLATES.TemplateResponse(
-        request,
-        "browser_capture_v4.html",
-        {
-            "request": request,
-            "user": user,
-            "app_name": "AquaMetric",
-            "match": match,
-            "source_start_second": scope_start_value,
-            "scope_end_second": scope_end_value,
-            "scope_mode": (request.query_params.get("scope_mode") or "auto")[:24],
-        },
-    )
 
 
 def turbo_finish_capture(

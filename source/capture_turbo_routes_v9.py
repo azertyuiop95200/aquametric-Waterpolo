@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from analysis_product_routes import _capture_session_dir, _owned_match
 from capture_turbo_routes import _read_state, _write_state
 from capture_turbo_routes_v7 import _finalize_capture_job, _segments
-from capture_turbo_routes_v8 import (
+from capture_turbo_routes_v7 import (  # ex-V8 fusionnée dans V7
     turbo_append_chunk,
     turbo_browser_capture_page,
     turbo_create_session,

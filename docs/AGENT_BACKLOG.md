@@ -2613,6 +2613,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Passage 24 : `analysis_input_routes_v2` réduit à `_category`/`_free_team` (seul import restant, par v3) — les routes
   masquées `create_flexible_url_analysis`/`create_flexible_uploaded_match`, `_save_upload`, `_scope_query` retirées
   (aucun import ni enregistrement, vérifié par grep + CI).
+  Passage 150 (aplatissement par étapes) : (a) `capture_turbo_routes_v4.turbo_browser_capture_page` (jamais
+  importée ni enregistrée, la page est rendue par V5+) et ses ré-exports inutilisés retirés ; (b) couche V8 (42 lignes,
+  correctifs HTML post-rendu) fusionnée dans V7 (`_patch_match_id_prebuffer_and_pause_cap`), V9 importe de V7,
+  `capture_turbo_routes_v8.py` supprimé ; test source `test_browser_capture_v8_async_quality` lit V7 (assertions
+  inchangées). Méthode pour la suite : script d'inventaire (fonctions de chaque vN sans référence interne ni import
+  externe) → seule V4-page était morte ; les autres couches s'enchaînent toutes. Prochaines fusions candidates : V6
+  dans V5 ou V7 (patchs HTML), V9→V10 ; garder les fichiers listés dans `live-browser-capture-e2e.yml` (v11…v16).
 - [x] **P3-57** (passage 138) Insertion d'une partie vidéo oubliée : les instants `video_s` du codage décalés étaient réécrits avec `:g` (6 chiffres significatifs : 12345,678 + 487,2 → « 12832.9 », jusqu'à ~50 ms perdues sur une longue vidéo, plus d'une image) → millième de seconde comme les événements (`services/video_parts.shift_video_seconds`). Test `test_shifted_video_seconds_keep_millisecond_precision` (échoue sans le correctif).
 - [x] **P3-55** (passage 135) Feuille de totaux importée : temps de jeu « 24:35 » affiché « 24.58 » (minutes décimales, point anglais) dans le tableau « Feuille de match importée » → `box_score.fmt_minutes` (« 24:35 », « 12.5 » → « 12:30 », en-tête « Min (min:s) », total d'équipe idem, vide = « – ») ; message des minutes impossibles fractionnaires en min:s. Valeurs stockées et contrôles inchangés. `tests/test_analytics_box_minutes_p3_55.py` (3 tests, échouent sans le correctif).
 - [x] **P3-56** (passage 136) Import Excel : attribut de style malformé (`s="x"`, `s="1.5"`, `numFmtId="abc"`, générateurs tiers) faisait refuser tout le classeur avec le message Python anglais « invalid literal for int() » → `xlsx_import._int_attr` : style illisible = pas de format heure, case lue telle quelle. `tests/test_analytics_xlsx_bad_style_p3_56.py` (2, échouent sans le correctif).

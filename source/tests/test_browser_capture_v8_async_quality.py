@@ -45,7 +45,8 @@ def test_v7_quality_pause_is_time_safe_and_final_rescan_is_bounded():
 
 
 def test_v8_resolves_post_render_match_urls_prebuffers_and_caps_quality_pauses():
-    source = (ROOT / "capture_turbo_routes_v8.py").read_text(encoding="utf-8")
+    # La couche V8 est fusionnée dans V7 (P3-1) : mêmes correctifs, même source.
+    source = (ROOT / "capture_turbo_routes_v7.py").read_text(encoding="utf-8")
     assert 'html.replace("{{match.id}}", str(match_id))' in source
     assert "setTimeout(r,2800)" in source
     assert "qualityPauseCount>=6" in source
