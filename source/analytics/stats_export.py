@@ -101,6 +101,9 @@ def _depends_on_uncoded(S, team, key):
     uncoded = S.get('equipes_non_codees') or []
     if team in (S.get('equipes_non_codees_fautes') or []) and key in ('exclusions_commises', 'penalties_concedes'):
         return False  # P2-210 : fautes commises codées par l'équipe adverse (codage d'une seule équipe)
+    opp = 'B' if team == 'A' else 'A'
+    if key == 'exclusions_obtenues' and team not in uncoded and opp in (S.get('equipes_non_codees_fautes') or []):
+        return False  # P1-303 : exclusions obtenues = fautes commises adverses, codées
     return team in uncoded or (bool(uncoded) and key in OPPONENT_DEPENDENT)
 
 

@@ -753,6 +753,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         penalties concédés restent affichés (mesurés), le reste de sa colonne reste « – »."""
         return team in fouls_only and label in ('Exclusions commises', 'Penalties concédés')
 
+    def excl_obtained_known(team):
+        """P1-303 : exclusions obtenues d'une équipe codée dont l'adversaire « non codé » a ses fautes codées : mesurées."""
+        return team not in uncoded and other(team) in fouls_only
+
     def side_nc(value, team, t):
         """P1-300 : « – » aussi quand ce type n'est codé que pour l'autre équipe (duels, relances)."""
         return '–' if team in (one_side.get(t) or []) else nc(value, t)
@@ -834,8 +838,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     if uncoded:
         # P1-245 : colonne de l'équipe non codée vide ; chez l'autre, ce qui dépend des actions adverses aussi.
         dep = ('Exclusions obtenues', 'Supériorité %', 'Arrêts gardienne', 'Arrêts %')
-        rows = [(l, None if 'A' in uncoded or (l.split(' (')[0] in dep) else a,
-                 None if 'B' in uncoded or (l.split(' (')[0] in dep) else b, f) for l, a, b, f in rows]
+        # P1-303 : exclusions obtenues de l'équipe codée = fautes commises de l'adversaire, codées (P1-301 / P2-210).
+        hide = lambda T, l: T in uncoded or (l.split(' (')[0] in dep and not (l.split(' (')[0] == 'Exclusions obtenues'
+                                                                             and excl_obtained_known(T)))
+        rows = [(l, None if hide('A', l) else a, None if hide('B', l) else b, f) for l, a, b, f in rows]
     secs.append('<section id="comparatif"><h2>Comparatif des équipes</h2>'
                 f'<div class="legend"><span><span class="chip" style="background:var(--A)"></span>{E(A["nom"])}</span>'
                 f'<span><span class="chip" style="background:var(--B)"></span>{E(B["nom"])}</span></div>'
@@ -876,7 +882,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 '<th>Excl. obtenues</th><th title="Buts en supériorité / occasions (possessions 6c5 codées, sinon exclusions adverses)">Sup.</th><th>Pertes</th>'
                 '<th title="Arrêts de la gardienne / tirs cadrés adverses de la période">Arrêts</th></tr></thead><tbody>'
                 + ''.join(f'<tr><td>{period_label(p)}</td><td>{r["buts"] if goals_known else "–"}</td><td>{r["encaisses"] if goals_known and not uncoded else "–"}</td><td>{r["tirs"] if shots_t[T] and goals_known else "–"}</td><td>{p0(r["pct"]) if shots_t[T] else "–"}</td>'
-                          f'<td>{nc(r["possessions"], "possession") if T not in poss_unknown else "–"}</td><td>{nc(r["exclusions_obtenues"], "exclusion") if not uncoded else "–"}</td>'
+                          f'<td>{nc(r["possessions"], "possession") if T not in poss_unknown else "–"}</td><td>{nc(r["exclusions_obtenues"], "exclusion") if not uncoded or excl_obtained_known(T) else "–"}</td>'
                           f'<td>{sup_cell(X.get("sup_buts_inconnus"), r["sup_buts"], r["sup_occasions"], False, floor=r.get("sup_occasions_plancher"))}</td>'
                           f'<td>{nc(r["pertes"], "perte", "possession") if T not in (S.get("pertes_inconnues") or []) else "–"}</td>'
                           f'<td>{saves_cell(r, T)}</td></tr>'
