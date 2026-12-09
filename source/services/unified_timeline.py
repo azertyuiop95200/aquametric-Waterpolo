@@ -24,6 +24,17 @@ def _second(value):
     return second if second >= 0 else None
 
 
+def _action_label(action, source) -> str:
+    """Libellé lisible d'une action : types internes (« goal », « unclassified_action_candidate ») traduits."""
+    text = str(action or "").strip()
+    if not text:
+        return "—"
+    if source == SOURCE_CODED or " " in text or not text.isascii():
+        return text[:1].upper() + text[1:]  # codage / libellé déjà rédigé : seulement la majuscule
+    from services.event_labels import event_label
+    return event_label(text)
+
+
 def unified_timeline(coded=None, verified=None, candidates=None, video_actions=None, names=None,
                      max_rows: int = MAX_ROWS, auto_actions=None) -> dict:
     """Assemble les quatre sources en une chronologie triée par instant vidéo.
@@ -39,9 +50,11 @@ def unified_timeline(coded=None, verified=None, candidates=None, video_actions=N
     side_names = {"for": "Équipe", "against": "Adversaire", "unknown": "Équipe non déterminée"}
     rows = []
     for e in coded or []:
-        detail = " · ".join(x for x in (e.get("issue") or "", e.get("situation") or "") if x)
+        detail = " · ".join(x for x in (e.get("issue_label") or e.get("issue") or "",
+                                         (e.get("situation_label") if e.get("situation") else "") or e.get("situation") or "")
+                            if x)
         rows.append(dict(second=_second(e.get("video_s")), source=SOURCE_CODED,
-                         action=e.get("type") or "", team=names.get(e.get("equipe"), e.get("equipe") or ""),
+                         action=e.get("type") or "", coded_label=e.get("type_label") or "", team=names.get(e.get("equipe"), e.get("equipe") or ""),
                          who=str(e.get("joueur") or ""), detail=detail,
                          match_time=f"P{e.get('periode')} {e.get('chrono')}", url=""))
     for e in verified or []:
@@ -70,6 +83,8 @@ def unified_timeline(coded=None, verified=None, candidates=None, video_actions=N
     timed = sorted((r for r in rows if r["second"] is not None), key=lambda r: r["second"])
     untimed = [r for r in rows if r["second"] is None]
     ordered = timed + untimed
+    for r in rows:  # P2-206 : libellé français affiché ; `action` garde la valeur d'origine
+        r["action_label"] = r.pop("coded_label", "") or _action_label(r["action"], r["source"])
     counts = {s: sum(1 for r in rows if r["source"] == s) for s in (SOURCE_CODED, SOURCE_VERIFIED, SOURCE_CANDIDATE)}
     for r in ordered:
         s = r["second"]
@@ -103,6 +118,7 @@ def review_candidates(timeline: dict | None, team_a: str = "", team_b: str = "",
         who = str(r.get("who") or "").strip().lstrip("#").strip()
         cap = who if who.isdigit() and 1 <= int(who) <= 99 else ""
         out.append(dict(second=r["second"], video_time=r.get("video_time") or "", action=r.get("action") or "",
+                        action_label=r.get("action_label") or r.get("action") or "",
                         team=r.get("team") or "", who=r.get("who") or "", detail=r.get("detail") or "",
                         side=side_of.get(norm(r.get("team")), ""), cap=cap))
     return dict(rows=out, total=len(rows), truncated=len(rows) > max_rows)

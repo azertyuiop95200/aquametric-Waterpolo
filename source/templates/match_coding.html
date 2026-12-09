@@ -75,8 +75,8 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
   {% if review.rows %}<details class="card" style="margin-top:14px" id="reviewCandidates"><summary><b>Candidats à vérifier ({{ review.total }})</b> <span class="muted">détections automatiques placées sur la vidéo</span></summary>
    <p class="muted">Rien n'est ajouté au codage automatiquement. « Revoir » place la vidéo 3 s avant et présélectionne l'équipe et le bonnet quand ils sont sûrs : si l'action se confirme à l'image, codez-la avec les boutons ci-dessus.{% if review.truncated %} Les {{ review.rows|length }} premiers sont affichés ; la liste complète est dans le rapport du match.{% endif %}</p>
    <div class="log"><table><thead><tr><th>Vidéo</th><th>Action</th><th>Équipe</th><th>#</th><th>Détail</th><th></th></tr></thead><tbody>
-   {% for c in review.rows %}<tr><td>{{ c.video_time }}</td><td>{{ c.action }}</td><td>{{ c.team }}</td><td>{{ c.who }}</td><td class="muted">{{ c.detail }}</td>
-    <td><button type="button" class="rv" data-t="{{ c.second }}" data-side="{{ c.side }}" data-cap="{{ c.cap }}" data-label="{{ c.action }}">Revoir</button></td></tr>{% endfor %}
+   {% for c in review.rows %}<tr><td>{{ c.video_time }}</td><td>{{ c.action_label or c.action }}</td><td>{{ c.team }}</td><td>{{ c.who }}</td><td class="muted">{{ c.detail }}</td>
+    <td><button type="button" class="rv" data-t="{{ c.second }}" data-side="{{ c.side }}" data-cap="{{ c.cap }}" data-label="{{ c.action_label or c.action }}">Revoir</button></td></tr>{% endfor %}
    </tbody></table></div></details>{% endif %}
   <div class="card" style="margin-top:14px" id="serverImport">
    <b>Importer des fichiers de stats</b>

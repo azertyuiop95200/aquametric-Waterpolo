@@ -65,6 +65,23 @@ SITUATION_ALIASES = {'egalite': 'jeu_place', 'égalité': 'jeu_place', '6c6': 'j
 SITUATION_LABEL = {'jeu_place': 'Jeu placé (6c6)', 'superiorite': 'Supériorité (6c5)', 'inferiorite': 'Infériorité (5c6)',
                    'contre_attaque': 'Contre-attaque', 'penalty': 'Penalty', 'centre': 'Centre (2 m)',
                    'coup_franc': 'Coup franc direct (+6 m)', SHOOTOUT: 'Tirs au but'}
+# P2-206 : libellés affichés des valeurs codées (la chronologie montrait « arret », « hors_cadre », « temps_mort »).
+TYPE_LABEL = {'possession': 'Possession', 'tir': 'Tir', 'passe': 'Passe', 'duel': 'Duel', 'relance': 'Relance',
+              'faute': 'Faute', 'exclusion': 'Exclusion', 'penalty_concede': 'Penalty concédé', 'perte': 'Perte de balle',
+              'interception': 'Interception', 'contre': 'Contre', 'sprint': 'Sprint (engagement)',
+              'temps_mort': 'Temps mort', 'entree': 'Entrée', 'sortie': 'Sortie'}
+ISSUE_LABEL = {'but': 'But', 'arret': 'Arrêt', 'hors_cadre': 'Hors cadre', 'contre': 'Contré', 'poteau': 'Poteau',
+               'reussie': 'Réussie', 'ratee': 'Ratée', 'gagne': 'Gagné', 'perdu': 'Perdu', 'tir_rate': 'Tir raté',
+               'perte': 'Perte de balle', 'exclusion_obtenue': 'Exclusion obtenue', 'penalty_obtenu': 'Penalty obtenu',
+               'fin_30s': 'Fin des 30 s', 'fin_periode': 'Fin de période'}
+
+
+def coded_label(value, table) -> str:
+    """Libellé affiché d'une valeur codée ; valeur inconnue = lisible (« mon_type » -> « Mon type »), vide = ''."""
+    key = str(value or '').strip()
+    if not key:
+        return ''
+    return table.get(key) or (key.replace('_', ' ')[:1].upper() + key.replace('_', ' ')[1:])
 
 
 def parse_clock(s):
