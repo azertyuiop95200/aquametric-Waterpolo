@@ -272,8 +272,9 @@ def correct_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=
     """Contrôle et corrige `track` sur la vidéo ; retourne la trajectoire corrigée et sa qualité."""
     cap = cv2.VideoCapture(str(video))
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
-    n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-    end = min(end_s or n / fps, n / fps)
+    from .videoinfo import duration_s
+    dur = duration_s(cap, fps)  # P2-201 : nombre d'images négatif (WebM de navigateur) = durée inconnue
+    end = min(end_s, dur) if (end_s and dur) else (end_s or dur or 0.0)
     w, h = track.image_size
     scale = WORK_W / float(w)
     times = np.arange(start_s + 0.5, end - 0.25, step_s)

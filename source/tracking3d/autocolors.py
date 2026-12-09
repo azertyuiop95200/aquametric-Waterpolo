@@ -102,8 +102,8 @@ def infer_colors(video, cap_colors: dict, ball_colors: dict, start_s: float = 0.
     if not cap.isOpened():
         raise ValueError("Vidéo illisible.")
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
-    n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-    dur = n / fps if n else 0.0
+    from .videoinfo import duration_s
+    dur = duration_s(cap, fps) or 0.0  # P2-201 : enregistrement sans durée = inconnue, jamais négative
     end = min(end_s or dur, dur) if dur else (end_s or 60.0)
     times = np.linspace(start_s + 0.05 * (end - start_s), end - 0.05 * (end - start_s), n_frames)
     caps_tot = {k: 0 for k in cap_colors}

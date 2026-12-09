@@ -376,7 +376,10 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
     if not cap.isOpened():
         raise AutoCalibError("Vidéo illisible.")
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
-    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    from .videoinfo import frame_count
+    total = frame_count(cap, fps)
+    if total is None:  # P2-201 : nombre d'images inconnu → lecture jusqu'à la fin réelle (ou end_s)
+        total = int(end_s * fps) if end_s else 10 ** 9
     W = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)); Hh = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     f0, f1 = int(start_s * fps), total if end_s is None else min(total, int(end_s * fps))
     stride = max(1, int(round(step_s * fps)))
@@ -642,9 +645,12 @@ def auto_calibrate_long(video, start_s=0.0, end_s=None, length=25.0, width=20.0,
                         overlap_s=8.0, progress=None, log=lambda *a: None, **kw):
     cap = cv2.VideoCapture(str(video))
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
-    dur = (cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0) / fps
+    from .videoinfo import duration_s
+    dur = duration_s(cap, fps)  # P2-201 : None si le nombre d'images est illisible (jamais négatif)
     cap.release()
-    end_s = dur if end_s is None else min(end_s, dur)
+    end_s = dur if end_s is None else (min(end_s, dur) if dur else end_s)
+    if not end_s:
+        raise AutoCalibError("Durée de la vidéo illisible : préciser la fin de la plage à analyser.")
     total = max(1e-6, end_s - start_s)
     # fenêtres : la dernière absorbe un reste trop court
     bounds, t = [], start_s
