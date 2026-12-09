@@ -416,7 +416,7 @@ def coverage(events, tracking=False, tracked_shots=0):
         if key == 'situations' and sup_floored and status != 'Non mesuré':
             need = (('Possessions 6c5 des 4 min de supériorité après une brutalité (plusieurs buts pour une exclusion '
                      'codée : % de supériorité non mesuré)') if sup_floor_brutality else
-                    'Toutes les exclusions adverses (des buts en supériorité dépassent les exclusions codées)'
+                    'Toutes les exclusions adverses (des buts ou tirs codés « superiorite » dépassent les exclusions codées)'
                     ) + ('' if status == 'Mesuré' else f' ; {need}')
             status = 'Partiel'
         if uncoded and key not in ('tracking', 'alternatives') and status != 'Non mesuré':

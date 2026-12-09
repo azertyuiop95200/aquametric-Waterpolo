@@ -50,3 +50,8 @@ def test_two_attacks_for_one_foul_flagged():
     A = _S(TWO_ATTACKS)['equipes']['A']
     assert A['sup_occasions'] == 2 and A['sup_occasions_plancher']
     assert '2 attaques en supériorité' in _text(TWO_ATTACKS)
+
+
+def test_coverage_wording_mentions_shots():
+    t = _text(NO_FOUL)
+    assert 'des buts ou tirs codés « superiorite » dépassent les exclusions codées' in t
