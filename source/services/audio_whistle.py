@@ -23,14 +23,28 @@ class WhistleCandidate:
         return asdict(self)
 
 
+def _ffmpeg_exe() -> str:
+    """ffmpeg du PATH, sinon celui fourni par imageio-ffmpeg (P3-58 : installation locale sans ffmpeg système —
+    avant, les sifflets n'étaient jamais cherchés alors que l'assemblage multi-fichiers trouvait bien ffmpeg)."""
+    exe = shutil.which("ffmpeg")
+    if exe:
+        return exe
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe() or ""
+    except Exception:
+        return ""
+
+
 def ffmpeg_available() -> bool:
-    return shutil.which("ffmpeg") is not None
+    return bool(_ffmpeg_exe())
 
 
 def _pcm_from_video(path: Path, sample_rate: int = 16000, max_seconds: int = 3 * 60 * 60) -> np.ndarray:
-    if not ffmpeg_available():
+    exe = _ffmpeg_exe()
+    if not exe:
         return np.array([], dtype=np.float32)
-    cmd = ["ffmpeg", "-v", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", str(sample_rate),
+    cmd = [exe, "-v", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", str(sample_rate),
            "-t", str(max_seconds), "-f", "s16le", "pipe:1"]
     try:
         proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True, timeout=180)

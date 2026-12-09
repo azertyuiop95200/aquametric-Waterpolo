@@ -2396,6 +2396,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (`events.after_timeouts` → `sans_tir_fin_periode`, paragraphe `#apresTempsMort`).
   `test_timeout_near_end_of_period_without_shot_flagged_p2_128`.
 ### P3 — nettoyage / optimisation
+- [x] **P3-58** (passage 139) Détection des sifflets (`services/audio_whistle`) : seul le `ffmpeg` du PATH était cherché ; sur une installation locale sans ffmpeg système (seulement `imageio-ffmpeg`), aucun sifflet n'était jamais cherché alors que l'assemblage multi-fichiers trouvait ffmpeg → `_ffmpeg_exe()` (PATH puis imageio, comme `video_parts._ffmpeg`). Sans effet en Docker. `tests/test_audio_whistle_ffmpeg_p3_58.py` (2 tests).
 - [x] **P3-52** (passage 108) Section tactique du suivi vidéo (`tracking3d/tactics._observations`, `tactics_viz`) : les
   parts de systèmes défensifs sont des parts d'IMAGES (temps), supériorités comprises, mais étaient dites « % des
   attaques placées adverses » -> « % du temps d'attaque placée adverse analysé, supériorités comprises ». Tableau
