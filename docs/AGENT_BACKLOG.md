@@ -4730,3 +4730,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
   humaines (`after_timeouts`, format de séance de tirs au but, seuil de plaque tournante), P3-1.
+
+### 2026-12-09 ~02:40–03:10 UTC (passage 135)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; décisions `after_timeouts` (P1-90), format de séance de tirs au but et seuil de plaque tournante en attente).
+  Aucun commit externe depuis le passage 134. Angle nouveau : fuzz (3 000 matchs aléatoires `generate_report` + 12
+  invariants de `compute` — buts ≤ tirs, sup/inf réciproques, penalties/exclusions obtenus = concédés adverses… : tous
+  tenus ; 20 000 imports aléatoires `merge_csv_files` / JSON / XML : aucun plantage ; 20 000 feuilles de totaux : un
+  plantage) ; essai manuel feuille de totaux (buts/tirs combinés, ligne Total, minutes min:s, ligne rejetée) et match
+  penalty / centre / coup franc recalculé à la main (juste).
+- Fait : P3-55 (minutes de la feuille de totaux en min:s), P1-285 (écart ligne Total ↔ lignes lues signalé), P1-286
+  (case « inf » / « nan » d'une feuille de totaux : plus d'erreur 500), P1-287 (plage du suivi « inf » / « nan » refusée).
+- Tests : 4 nouveaux fichiers + 1 test de route (21 cas, chacun échoue sans son correctif) ; 843 tests purs analytics OK
+  localement ; CI v12-ci verte sur `agent/p3-55`, `agent/p1-285`, `agent/p1-286` et `agent/p1-287` avant chaque avance
+  rapide de main.
+- Lacunes : champs `float = Form(...)` des routes de capture (v16 → chaîne v4…v15) acceptent « Infinity » / « NaN »
+  (Pydantic) — seule source réaliste : requête forgée sur ses propres données (le lecteur YouTube renvoie une durée
+  finie) ; à assainir à l'entrée de v16 si la chaîne est aplatie (P3-1). Aucune nouvelle P0.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
+  humaines (`after_timeouts`, format de séance de tirs au but, seuil de plaque tournante), P3-1.
