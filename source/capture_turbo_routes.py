@@ -1,32 +1,29 @@
-"""Priority browser-capture routes with live progress and concurrent pre-analysis."""
+"""Base de la chaîne de capture navigateur : état de session, fragments et pré-analyse progressive.
+
+P3-1 (passage 150) : la page, ``turbo_progress_frame`` et ``turbo_finish_capture`` de cette base (jamais appelés :
+V5 réimplémente la réception d'image, V10 la finalisation, V5+ la page) sont retirés. Restent les helpers importés
+par la chaîne (``_read_state`` / ``_write_state``, ``_pane``, ``_progressive_frame_analysis``…) et les routes de
+session / fragment / statut réutilisées par V5.
+"""
 from __future__ import annotations
 
 import json
 import os
 import secrets
-import shutil
 from pathlib import Path
 
 import cv2
 import numpy as np
-from fastapi import BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi import Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from db import get_db
 from analysis_product_routes import (
-    EVIDENCE_DIR,
-    UPLOAD_DIR,
-    TEMPLATES,
     _capture_session_dir,
     _owned_match,
-    _source_start_second,
     _write_capture_chunk,
 )
-from services.deep_analysis_sequences import materialize_deep_sequence_pack
-from services.mosaic_match_analysis import run_mosaic_analysis
-from services.rapid_match_analysis import RapidAnalysisError, run_rapid_analysis
-from services.reference_match_rosters import roster_payload
 from services.scoreboard_ocr import ocr_image, parse_scoreboard_text, ocr_available
 from services.vision_baseline import _pool_ratio
 
@@ -141,24 +138,6 @@ def _progressive_frame_analysis(root: Path, frame: np.ndarray, wall_second: floa
     return state
 
 
-def turbo_browser_capture_page(match_id: int, request: Request, db: Session = Depends(get_db)):
-    user, match = _owned_match(match_id, request, db)
-    if not match.video_url:
-        raise HTTPException(status_code=400, detail="Ce mode de capture demande un lien vidéo (YouTube ou http/https).")
-    return TEMPLATES.TemplateResponse(
-        request,
-        "browser_capture.html",
-        {
-            "request": request,
-            "user": user,
-            "app_name": "AquaMetric",
-            "match": match,
-            "source_start_second": _source_start_second(match.video_url),
-            "roster": roster_payload(match.video_url),
-        },
-    )
-
-
 def turbo_create_session(
     match_id: int,
     request: Request,
@@ -216,131 +195,9 @@ def turbo_append_chunk(
     return JSONResponse({**result, "progress": state})
 
 
-def turbo_progress_frame(
-    match_id: int,
-    request: Request,
-    session_id: str = Form(...),
-    wall_second: float = Form(...),
-    frame: UploadFile = File(...),
-    db: Session = Depends(get_db),
-):
-    user, match = _owned_match(match_id, request, db)
-    root = _capture_session_dir(user, match, session_id)
-    if not root.is_dir():
-        raise HTTPException(status_code=404, detail="Session de capture expirée ou introuvable : relancer la capture depuis la page du match.")
-    data = frame.file.read(_MAX_PROGRESS_FRAME_BYTES + 1)
-    frame.file.close()
-    if len(data) > _MAX_PROGRESS_FRAME_BYTES:
-        raise HTTPException(status_code=413, detail="Image de progression trop volumineuse.")
-    image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
-    if image is None:
-        raise HTTPException(status_code=400, detail="Image de progression illisible : la capture continue, réessayer si le problème persiste.")
-    state = _progressive_frame_analysis(root, image, max(0.0, float(wall_second or 0.0)))
-    return JSONResponse({"ok": True, "progress": state})
-
-
 def turbo_capture_status(match_id: int, request: Request, session_id: str, db: Session = Depends(get_db)):
     user, match = _owned_match(match_id, request, db)
     root = _capture_session_dir(user, match, session_id)
     if not root.is_dir():
         return JSONResponse({"ok": False, "status": "finished_or_expired"})
     return JSONResponse({"ok": True, "progress": _read_state(root)})
-
-
-def turbo_finish_capture(
-    match_id: int,
-    request: Request,
-    session_id: str = Form(...),
-    source_start_second: float = Form(0.0),
-    source_duration_seconds: float = Form(0.0),
-    playback_rate: float = Form(1.0),
-    parallel_segments: int = Form(1),
-    db: Session = Depends(get_db),
-):
-    user, match = _owned_match(match_id, request, db)
-    root = _capture_session_dir(user, match, session_id)
-    source_path = root / "capture.webm"
-    if not root.is_dir() or not source_path.exists():
-        raise HTTPException(status_code=404, detail="Session de capture expirée ou introuvable : relancer la capture depuis la page du match.")
-    if source_path.stat().st_size < 64 * 1024:
-        shutil.rmtree(root, ignore_errors=True)
-        match.status = "browser_capture_failed"
-        db.commit()
-        raise HTTPException(status_code=422, detail="Capture trop courte : aucune image vidéo exploitable reçue (vérifier que l’onglet de la vidéo est bien partagé et que la lecture a démarré).")
-
-    state = _read_state(root)
-    start = max(0.0, float(state.get("source_start_second") or source_start_second or 0.0))
-    total_duration = max(0.0, float(state.get("source_duration_seconds") or source_duration_seconds or 0.0))
-    rate = max(1.0, min(4.0, float(state.get("playback_rate") or playback_rate or 1.0)))
-    segments = int(state.get("parallel_segments") or parallel_segments or 1)
-    segments = 4 if segments >= 4 else (2 if segments >= 2 else 1)
-    state.update({"phase": "consolidation finale du rapport", "analysis_percent": 88.0, "read_percent": 100.0, "status": "finalizing"})
-    _write_state(root, state)
-
-    derived_dir = root / "derived"
-    derived_dir.mkdir(parents=True, exist_ok=True)
-    try:
-        if segments >= 4 and total_duration > start + 30.0:
-            result = run_mosaic_analysis(
-                db,
-                match,
-                source_path,
-                source_start_second=start,
-                source_duration_seconds=total_duration,
-                playback_rate=rate,
-                parallel_segments=segments,
-                visual_samples=360,
-                ocr_samples=112,
-            )
-        else:
-            encoded_offset = (_FAST_CAPTURE_SENTINEL + start) if rate >= 1.75 else start
-            result = run_rapid_analysis(
-                db,
-                match,
-                source_path,
-                derived_dir,
-                include_audio=False,
-                visual_samples=320,
-                ocr_samples=96,
-                source_kind="browser_capture",
-                persist_visual_artifacts=False,
-                time_offset_seconds=encoded_offset,
-            )
-        state = _read_state(root)
-        state.update({"phase": "séquences et synthèse tactique", "analysis_percent": 96.0})
-        _write_state(root, state)
-        materialize_deep_sequence_pack(
-            db,
-            match,
-            UPLOAD_DIR,
-            EVIDENCE_DIR,
-            max_targets=72,
-            max_clips=0,
-            max_image_targets=0,
-        )
-        match.status = "browser_capture_analyzed"
-        db.commit()
-        summary = result.get("summary", {}) or {}
-        state = _read_state(root)
-        state.update({"phase": "rapport prêt", "analysis_percent": 100.0, "read_percent": 100.0, "status": "complete"})
-        _write_state(root, state)
-        return JSONResponse({
-            "ok": True,
-            "visual_samples": int(summary.get("visual_samples") or 0),
-            "scoreboard_observations": int(summary.get("scoreboard_observations") or 0),
-            "candidates": len(result.get("candidates", []) or []),
-            "parallel_segments": int(summary.get("parallel_segments") or segments),
-            "capture_duration_minutes": float(summary.get("capture_duration_minutes") or 0.0),
-            "source_time_offset_seconds": float(summary.get("source_time_offset_seconds") or start),
-            "redirect": f"/matches/{match.id}/analysis/result",
-        })
-    except RapidAnalysisError as exc:
-        match.status = "browser_capture_failed"
-        db.commit()
-        state = _read_state(root)
-        state.update({"phase": "échec de l’analyse", "status": "failed", "error": str(exc)})
-        _write_state(root, state)
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    finally:
-        # Keep the transient pixels only until the synchronous final response is ready.
-        shutil.rmtree(root, ignore_errors=True)

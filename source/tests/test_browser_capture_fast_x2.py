@@ -30,12 +30,17 @@ def test_rapid_analysis_remaps_2x_capture_to_source_timeline():
 
 def test_turbo_routes_start_real_preanalysis_while_capture_is_running():
     routes = (ROOT / "capture_turbo_routes.py").read_text(encoding="utf-8")
-    assert "def turbo_progress_frame" in routes
+    # P3-1 (passage 150) : la réception d'image servie est celle de V5 (celle de la base, morte, est retirée) et la
+    # finalisation servie celle de V10 ; la pré-analyse progressive reste dans la base.
+    frame_route = (ROOT / "capture_turbo_routes_v5.py").read_text(encoding="utf-8")
+    finalize = (ROOT / "capture_turbo_routes_v10.py").read_text(encoding="utf-8")
+    assert "def turbo_progress_frame" in frame_route
+    assert "_progressive_frame_analysis(" in frame_route
     assert "_progressive_frame_analysis" in routes
     assert "progressive_samples" in routes
     assert "progressive_ocr_hits" in routes
     assert '"analysis_percent"' in routes
-    assert "run_mosaic_analysis" in routes
+    assert "run_mosaic_analysis" in finalize
 
 
 def test_mosaic_engine_maps_four_parallel_segments_to_source_timeline():

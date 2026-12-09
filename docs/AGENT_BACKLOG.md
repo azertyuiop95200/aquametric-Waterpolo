@@ -2628,8 +2628,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `v7.normalize_browser_capture` / `v7.run_*` par V10/V14/V16 (et remplacés par les tests) gardés (`# noqa`).
   Tests source `test_browser_capture_v8_async_quality` (V7 / V9) : assertions de finalisation réorientées vers V10
   (module réellement servi), plafond V7 176/40 vérifié par comportement sur `_final_scan_budget`. Reste mort :
-  `capture_turbo_routes.turbo_browser_capture_page` / `turbo_progress_frame` / `turbo_finish_capture` (base ; un test
-  source lit « def turbo_progress_frame » dans la base — à réorienter avant retrait).
+  `capture_turbo_routes.turbo_browser_capture_page` / `turbo_progress_frame` / `turbo_finish_capture` (base).
+  (d) FAIT passage 150 : ces 3 fonctions mortes de la base retirées (+ imports inutilisés) ; test source
+  `test_browser_capture_fast_x2` réorienté (réception d'image servie = V5, finalisation = V10, pré-analyse = base).
+  Inventaire AST après (a)–(d) : plus aucune fonction morte dans la chaîne. Bilan : 13 fichiers → 12 (v4, v8 retirés),
+  ~1 000 lignes mortes en moins. Suite : fusions de couches vivantes (V6→V7, V9→V10…) = déplacement de code, gain
+  surtout de lisibilité ; à faire seulement avec CI + `live-browser-capture-e2e.yml` verts à chaque étape.
 - [x] **P3-57** (passage 138) Insertion d'une partie vidéo oubliée : les instants `video_s` du codage décalés étaient réécrits avec `:g` (6 chiffres significatifs : 12345,678 + 487,2 → « 12832.9 », jusqu'à ~50 ms perdues sur une longue vidéo, plus d'une image) → millième de seconde comme les événements (`services/video_parts.shift_video_seconds`). Test `test_shifted_video_seconds_keep_millisecond_precision` (échoue sans le correctif).
 - [x] **P3-55** (passage 135) Feuille de totaux importée : temps de jeu « 24:35 » affiché « 24.58 » (minutes décimales, point anglais) dans le tableau « Feuille de match importée » → `box_score.fmt_minutes` (« 24:35 », « 12.5 » → « 12:30 », en-tête « Min (min:s) », total d'équipe idem, vide = « – ») ; message des minutes impossibles fractionnaires en min:s. Valeurs stockées et contrôles inchangés. `tests/test_analytics_box_minutes_p3_55.py` (3 tests, échouent sans le correctif).
 - [x] **P3-56** (passage 136) Import Excel : attribut de style malformé (`s="x"`, `s="1.5"`, `numFmtId="abc"`, générateurs tiers) faisait refuser tout le classeur avec le message Python anglais « invalid literal for int() » → `xlsx_import._int_attr` : style illisible = pas de format heure, case lue telle quelle. `tests/test_analytics_xlsx_bad_style_p3_56.py` (2, échouent sans le correctif).
