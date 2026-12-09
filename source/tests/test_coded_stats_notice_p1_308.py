@@ -35,8 +35,8 @@ def _stats_only_match():
 
 def test_tagged_event_pages_point_to_imported_stats_with_coded_score():
     client, match_id = _stats_only_match()
-    for page in ("report", "intelligence", "tactics"):
-        html = client.get(f"/matches/{match_id}/{page}").text
+    for page in ("report", "intelligence", "tactics", ""):
+        html = client.get(f"/matches/{match_id}/{page}".rstrip("/")).text
         assert "STATISTIQUES CODÉES OU IMPORTÉES" in html, page
         assert "5 actions codées" in html and "2 – 1 Rivales" in html, page
         assert f'href="/matches/{match_id}/statistiques"' in html, page
@@ -50,8 +50,8 @@ def test_pages_without_coding_show_no_notice():
                                       "video_url": "https://www.youtube.com/watch?v=AAAAAAAAAAA"},
                     follow_redirects=False)
     match_id = int(re.search(r"/matches/(\d+)", r.headers["location"]).group(1))
-    for page in ("report", "intelligence", "tactics"):
-        assert "STATISTIQUES CODÉES OU IMPORTÉES" not in client.get(f"/matches/{match_id}/{page}").text, page
+    for page in ("report", "intelligence", "tactics", ""):
+        assert "STATISTIQUES CODÉES OU IMPORTÉES" not in client.get(f"/matches/{match_id}/{page}".rstrip("/")).text, page
     # Lien seul : la page vision garde l'explication « source tierce », l'interpréteur n'offre pas d'analyse impossible.
     assert "Source tierce" in client.get(f"/matches/{match_id}/vision").text
     autonomy = client.get(f"/matches/{match_id}/autonomy").text
