@@ -2635,6 +2635,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Inventaire AST après (a)–(d) : plus aucune fonction morte dans la chaîne. Bilan : 13 fichiers → 12 (v4, v8 retirés),
   ~1 000 lignes mortes en moins. Suite : fusions de couches vivantes (V6→V7, V9→V10…) = déplacement de code, gain
   surtout de lisibilité ; à faire seulement avec CI + `live-browser-capture-e2e.yml` verts à chaque étape.
+  (e) FAIT passage 151 : couche V9 (progression en direct sans plateau à 85 %, statut final qui ignore les jobs
+  terminés d'une capture antérieure) fusionnée dans V10 (code déplacé tel quel) ; V10 importe directement de V7, V11
+  importe de V10 ; `capture_turbo_routes_v9.py` supprimé ; test source `test_v9_removes_85_plateau…` lit V10
+  (assertion inchangée). 12 → 11 fichiers. Prochaine fusion candidate : V6 dans V7 (V7 importe V6).
 - [x] **P3-61** (passage 151) Liens YouTube : `music.youtube.com/watch?v=…` déjà enregistré (avant la normalisation P2-56, ou
   appelé sans elle) traité en lien générique (pas de lecteur au codage, pas d'identifiant) → hôte accepté par
   `services/video.youtube_embed` / `timestamped_video_url` ; instant de départ « t=1:02:03 » / « t=12:34 » copié à la main

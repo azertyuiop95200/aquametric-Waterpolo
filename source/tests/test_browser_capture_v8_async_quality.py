@@ -59,7 +59,8 @@ def test_v8_resolves_post_render_match_urls_prebuffers_and_caps_quality_pauses()
 
 
 def test_v9_removes_85_plateau_and_uses_normal_async_http_handoff():
-    source = (ROOT / "capture_turbo_routes_v9.py").read_text(encoding="utf-8")
+    # P3-1 (passage 151) : couche V9 fusionnée dans V10 (même code, même garantie).
+    source = (ROOT / "capture_turbo_routes_v10.py").read_text(encoding="utf-8")
     assert "moving = min(87.5, read * 0.884)" in source
     # P3-1 (passage 150) : /finish de V9 (masqué par V10, jamais appelé) retiré ; mêmes garanties sur V10.
     finalize = (ROOT / "capture_turbo_routes_v10.py").read_text(encoding="utf-8")

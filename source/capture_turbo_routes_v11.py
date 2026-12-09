@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 import capture_turbo_routes_v10 as v10
 from analysis_product_routes import _capture_session_dir, _owned_match
 from capture_turbo_routes import _read_state
-from capture_turbo_routes_v9 import turbo_append_chunk, turbo_create_session, turbo_progress_frame
+from capture_turbo_routes_v10 import turbo_append_chunk, turbo_create_session, turbo_progress_frame
 from db import SessionLocal, get_db
 from models import AnalysisJob
 
