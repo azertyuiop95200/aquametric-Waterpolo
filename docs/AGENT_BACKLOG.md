@@ -5041,3 +5041,26 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P2-209 (décision), vérifier P1-296 sur une vraie capture YouTube (humain), PR #111
   (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1.
 
+
+### 2026-12-09 ~15:40–16:25 UTC (passage 148)
+- Audit : P0/P1 restants toujours bloqués (vraies vidéos 1080p, PR #111, décisions humaines). Aucun commit externe
+  depuis le passage 147. Angles : décision P2-209, cohérence exports / couverture / points clés avec P1-298…P1-301,
+  balayage automatique de 40 codages aléatoires (texte brut, None/nan, % > 100) et de 200 codages pour des invariants
+  (buts = encaissés adverses, arrêts + buts adverses = cadrés adverses, sup ↔ inf adverses, sommes par période) : RAS.
+- Fait : P2-209 (décision : fin des 30 s comptée à part, ligne « Fins des 30 s (hors pertes) »), P1-302 (exports CSV :
+  possessions / pertes de l'équipe non codée vides au lieu de 0), P1-303 + P2-211 (codage d'une seule équipe :
+  exclusions obtenues et supériorité de l'équipe codée réaffichées quand les fautes adverses sont codées), P1-304
+  (couverture des 12 familles alignée : « Partiel » au lieu de « Mesuré »), P2-212 (pertes hors périodes à possessions
+  signalées à côté du %), P1-305 (pertes individuelles de l'équipe non codée « – »).
+- Tests : `test_analytics_shot_clock_p2_209.py` (5), `test_stats_export_possessions_one_team_p1_302.py` (4),
+  `test_analytics_excl_obtained_one_team_p1_303.py` (3), `test_analytics_coverage_one_side_p1_304.py` (3),
+  `test_analytics_player_losses_unknown_p1_305.py` (2) ; 4 assertions existantes mises à jour (comportement documenté
+  dans P1-304 / P2-212). Suite complète locale 1 820 passés (hors 4 échecs environnementaux rapidocr) ; CI v12-ci verte
+  sur `agent/p2-209`, `agent/p1-302`, `agent/p2-211`, `agent/p1-304` (et `agent/p1-305`) avant chaque avance rapide.
+- Lacunes : pertes codées par lignes « perte » d'une seule équipe SANS aucune possession codée → l'autre reste à 0
+  (règle d'équipe P1-298 inchangée, à trancher si un cas réel apparaît). Messages de cohérence citant les codes du
+  fichier (« exclusion_obtenue », « jeu_place ») : volontaire (vocabulaire de codage à corriger dans le fichier).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : vérifier P1-296 sur une vraie capture YouTube (humain), PR #111 (humain) pour P1-31,
+  P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1. Réutiliser les balayages aléatoires (scripts décrits ci-dessus :
+  codages aléatoires → `build` / exports, recherche de texte brut et d'invariants) après chaque changement d'`analytics/`.
