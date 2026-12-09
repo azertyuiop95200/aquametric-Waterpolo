@@ -500,7 +500,8 @@ def compute(events, pool=None, team_names=None):
         # Occasions comptées période par période (P1-127) : possessions 6c5 de la période, sinon exclusions adverses.
         mu_args = (mu_poss, excl_against_opp,
                    [e for e in ts if e['issue'] == 'but' and e['situation'] == 'superiorite'],
-                   [e for e in poss if e['issue'] == 'but' and e['situation'] == 'superiorite'])
+                   [e for e in poss if e['issue'] == 'but' and e['situation'] == 'superiorite'],
+                   advanced.situation_attempts(events, T, 'superiorite'))  # P1-283 : tirs ratés 6c5 inclus
         mu_opps = advanced.per_period_occasions(*mu_args)
         # P1-259 : occasions relevées au nombre de buts (exclusions adverses non codées) -> % de supériorité non mesuré.
         mu_floor = advanced.occasions_floored(*mu_args)
@@ -527,7 +528,8 @@ def compute(events, pool=None, team_names=None):
                                  [e for e in md_poss if e['issue'] == 'but'], cap=opp_goals_by_period)
         md_args = (md_poss, excl_committed,
                    [e for e in shots if e['equipe'] == O and e['issue'] == 'but' and e['situation'] == 'superiorite'],
-                   [e for e in md_poss if e['issue'] == 'but'])
+                   [e for e in md_poss if e['issue'] == 'but'],
+                   advanced.situation_attempts(events, O, 'superiorite'))  # P1-283
         md_opps = advanced.per_period_occasions(*md_args)
         md_floor = advanced.occasions_floored(*md_args)
         ca = [e for e in poss if e['situation'] == 'contre_attaque']

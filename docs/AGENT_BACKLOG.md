@@ -189,6 +189,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-283** (passage 134) Même lacune que P1-282 pour la supériorité : un tir raté / arrêté codé « superiorite »
+  sans exclusion adverse codée laissait « supériorité 0/0 » (et « infériorité défendue 0/0 » adverse) à côté de
+  « Supériorité (6c5) 0/1 », sans alerte. `advanced.situation_attempts` (généralise `counter_attack_shots`) relève les
+  occasions (total, par période `_powerplay`, couverture) → « 0/≥1 · % non mesuré (exclusions non codées) » ; contrôle
+  de cohérence 4b : « N attaques en supériorité (tirs codés « superiorite », g buts) pour M supériorités codées »
+  (rebond dans la même supériorité compté une fois ; fenêtre brutalité respectée). Test :
+  `tests/test_analytics_powerplay_missed_shots_p1_283.py`.
 - [x] **P1-282** (passage 134) Tir raté / arrêté / contré codé « contre_attaque » (possessions codées, situation
   saisie sur le tir seulement) : le nombre de contre-attaques n'était relevé que par les BUTS en contre-attaque →
   « Contre-attaques 0 » et « contre-attaques converties 0/0 » à côté du tir. `analytics/advanced.py::counter_attack_shots`

@@ -140,11 +140,12 @@ def _goal_in_possession(events, poss, k):
     return _in_possession(events, poss, k, 'tir', 'but')
 
 
-def counter_attack_shots(events, team):
-    """P1-282 : une contre-attaque par tir codé « contre_attaque » de l'équipe — tir raté, arrêté ou contré compris —
-    les tirs d'une même attaque (rebond : même période, moins de 20 s d'écart, aucune action adverse codée entre les
-    deux) ne comptant qu'une fois. Plancher du nombre de contre-attaques : avant, seuls les BUTS en contre-attaque le
-    relevaient et le rapport affichait « Contre-attaques 0 » à côté d'un tir arrêté codé en contre-attaque."""
+def situation_attempts(events, team, situation):
+    """Attaques de l'équipe dans une situation (``contre_attaque``, ``superiorite``) déduites des tirs codés avec cette
+    situation — tir raté, arrêté ou contré compris : un tir = une attaque, les tirs d'une même attaque (rebond : même
+    période, moins de 20 s d'écart, aucune action adverse codée entre les deux) ne comptant qu'une fois. Plancher du
+    nombre d'occasions : avant, seuls les BUTS le relevaient et le rapport affichait « Contre-attaques 0 » (P1-282) ou
+    « supériorité 0/0 » (P1-283) à côté d'un tir arrêté codé dans cette situation."""
     out, last = [], None
     for e in events:
         if e['equipe'] not in ('A', 'B'):
@@ -152,11 +153,16 @@ def counter_attack_shots(events, team):
         if e['equipe'] != team:
             last = None
             continue
-        if e['type'] == 'tir' and e['situation'] == 'contre_attaque':
+        if e['type'] == 'tir' and e['situation'] == situation:
             if not (last and last['periode'] == e['periode'] and abs(e['t'] - last['t']) <= 20):
                 out.append(e)
             last = e
     return out
+
+
+def counter_attack_shots(events, team):
+    """P1-282 : contre-attaques déduites des tirs « contre_attaque » (voir ``situation_attempts``)."""
+    return situation_attempts(events, team, 'contre_attaque')
 
 
 def transitions(events, team):
@@ -250,7 +256,9 @@ def _powerplay(ev, team):
     poss = sum(e['type'] == 'possession' and e['equipe'] == team and e['situation'] == 'superiorite' for e in ev)
     excl = sum(e['type'] == 'exclusion' and e['equipe'] != team for e in ev)
     # P1-260 : occasions relevées au nombre de buts (exclusions non codées) = plancher, affiché « ≥ ».
-    return dict(sup_buts=goals, sup_occasions=max(poss or excl, goals), sup_occasions_plancher=goals > (poss or excl))
+    # P1-283 : … ou au nombre d'attaques en supériorité déduites des tirs codés « superiorite » (ratés compris).
+    floor = max(goals, len(situation_attempts(ev, team, 'superiorite')))
+    return dict(sup_buts=goals, sup_occasions=max(poss or excl, floor), sup_occasions_plancher=floor > (poss or excl))
 
 
 def per_period(events, team, periods):
@@ -376,7 +384,8 @@ def coverage(events, tracking=False, tracked_shots=0):
                  and e['issue'] == 'but'])
     def _sup_args(T, O):
         return ([e for e in events if e['type'] == 'possession' and e['equipe'] == T and e['situation'] == 'superiorite'],
-                [e for e in events if e['type'] == 'exclusion' and e['equipe'] == O], *_sup_goals(T))
+                [e for e in events if e['type'] == 'exclusion' and e['equipe'] == O], *_sup_goals(T),
+                situation_attempts(events, T, 'superiorite'))  # P1-283
     floored_args = [_sup_args(T, O) for T, O in (('A', 'B'), ('B', 'A')) if occasions_floored(*_sup_args(T, O))]
     sup_floored = bool(floored_args)
     # P1-272 : plancher entièrement dû à une brutalité -> ce ne sont pas des exclusions qui manquent.
