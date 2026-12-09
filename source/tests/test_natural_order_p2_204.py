@@ -43,7 +43,7 @@ def test_tracking3d_multi_upload_keeps_natural_order(tmp_path, monkeypatch):
     assert client.post("/register", data={"name": "T", "email": email, "password": "password123"},
                        follow_redirects=False).status_code == 303
     names = [f"Q{i}.mp4" for i in (10, 2, 1, 11, 3)]
-    files = [("video", (n, b"x", "video/mp4")) for n in names]
+    files = [("video", (n, n.encode(), "video/mp4")) for n in names]
     data = {"mode": "tracking", "title": "Match", "team_a_name": "Blancs", "team_b_name": "Bleus"}
     r = client.post("/tracking-3d/new", data=data, files=files, follow_redirects=False)
     assert r.status_code == 303

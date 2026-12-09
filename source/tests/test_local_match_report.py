@@ -107,10 +107,11 @@ def test_one_click_match_queues_quarters_with_detected_colors_and_builds_report(
     client, factory, started = local_web
     out = _synth(tmp_path, seconds=3)
     vids = []
-    for q in ("Q1", "Q2"):
+    other = _synth(tmp_path / "q2", seconds=4)  # P1-295 : deux quart-temps au contenu distinct (copie = doublon refusé)
+    for q, src in (("Q1", out), ("Q2", other)):
         p = tmp_path / "match" / f"GWP CNM {q}.mp4"
         p.parent.mkdir(exist_ok=True)
-        p.write_bytes((out / "video.mp4").read_bytes())
+        p.write_bytes((src / "video.mp4").read_bytes())
         vids.append(str(p))
     r = client.post("/analyser/local", data={"video_path": vids}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"].startswith("/analyser/match/")
@@ -163,8 +164,9 @@ def test_tracking3d_page_takes_several_files_and_gives_one_match(local_web, tmp_
     monkeypatch.setenv("AQUAMETRIC_LOCAL", "1")
     assert client.get("/analyser").status_code == 200          # session locale ouverte automatiquement
     assert 'multiple' in client.get("/tracking-3d").text
-    data = (_synth(tmp_path, seconds=3) / "video.mp4").read_bytes()
-    files = [("video", (f"GWP CNM Q{i}.mp4", data, "video/mp4")) for i in (2, 1)]
+    data = {2: (_synth(tmp_path, seconds=3) / "video.mp4").read_bytes(),  # P1-295 : contenus distincts
+            1: (_synth(tmp_path / "q1", seconds=4) / "video.mp4").read_bytes()}
+    files = [("video", (f"GWP CNM Q{i}.mp4", data[i], "video/mp4")) for i in (2, 1)]
     r = client.post("/tracking-3d/new", data={"mode": "tracking", "title": "Granville – Lille",
                                               "team_a_name": "Blancs", "team_b_name": "Bleus"},
                     files=files, follow_redirects=False)

@@ -322,6 +322,11 @@ def group_existing(request: Request, job_id: list[int] = Form([]), db: Session =
     if not jobs:
         raise HTTPException(status_code=400, detail="Choisir au moins une analyse vidéo.")
     jobs.sort(key=lambda j: natural_key(j.video_name or ""))
+    from services.video_parts import duplicate_message, duplicate_parts
+    videos = [(tracking._video_path(j), j.video_name or f"analyse {j.id}") for j in jobs]
+    found = duplicate_parts([(v, name) for v, name in videos if v is not None])
+    if found:  # P1-295 : la même vidéo analysée deux fois, regroupée → durée et actions doublées
+        raise HTTPException(status_code=400, detail=duplicate_message(found))
     params = {}
     try:
         params = json.loads(jobs[0].params_json or "{}")

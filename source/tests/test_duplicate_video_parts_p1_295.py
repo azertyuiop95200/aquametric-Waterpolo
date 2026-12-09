@@ -10,6 +10,13 @@ import pytest
 
 from services.video_parts import duplicate_message, duplicate_parts
 
+try:  # fixture de l'application locale (routes /analyser), seulement si fastapi est installé
+    from tests.test_local_match_report import local_web  # noqa: F401
+except Exception:  # pragma: no cover
+    @pytest.fixture
+    def local_web():
+        pytest.skip("fastapi requis")
+
 
 def test_identical_content_detected_whatever_the_name(tmp_path):
     a, b, c, d = (tmp_path / n for n in ("a", "b", "c", "d"))
@@ -107,3 +114,27 @@ def test_part_already_assembled_is_recognised_from_manifest(tmp_path):
     found = duplicate_of_manifest(manifest, [(keep1, "Q2 (1).mp4"), (keep2, "Q3.mp4")])
     assert found == [("Q2 (1).mp4", "Q2.mp4")]
     assert duplicate_of_manifest({"parts": [{"name": "ancien", "duration": 2}]}, [(keep1, "x.mp4")]) == []
+
+
+def test_local_regroup_refuses_same_video_analysed_twice(local_web):
+    import tracking3d_routes as t3d
+    from local_start_routes import LOCAL_EMAIL
+    from models import User
+    client, factory, _started = local_web
+    assert client.get("/analyser").status_code == 200  # session locale ouverte
+    with factory() as db:
+        user = db.query(User).filter_by(email=LOCAL_EMAIL).one()
+        ids = []
+        for name, content in (("Q1.mp4", b"same" * 50), ("Q2.mp4", b"other" * 40), ("Q1 copie.mp4", b"same" * 50)):
+            job = t3d.Tracking3DJob(owner_id=user.id, token=uuid.uuid4().hex, mode="tracking", video_name=name,
+                                    team_a_name="A", team_b_name="B")
+            db.add(job)
+            db.commit()
+            d = t3d._dir(job)
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "video.mp4").write_bytes(content)
+            ids.append(job.id)
+    r = client.post("/analyser/match/regrouper", data={"job_id": [str(i) for i in ids]}, follow_redirects=False)
+    assert r.status_code == 400 and "Q1 copie.mp4" in r.text and "Q1.mp4" in r.text
+    r = client.post("/analyser/match/regrouper", data={"job_id": [str(ids[0]), str(ids[1])]}, follow_redirects=False)
+    assert r.status_code == 303
