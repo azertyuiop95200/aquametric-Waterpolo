@@ -196,7 +196,7 @@ def _patch_quality_and_async_ui(html: str) -> str:
     return false;
   }
   function resumeAfterQualityPause(){
-    if(!qualityPaused||stopping)return;qualityPausedMs+=Math.max(0,Date.now()-qualityPauseStarted);qualityPauseStarted=0;qualityPaused=false;
+    if(!qualityPaused||stopping)return;qualityPausedMs+=Math.max(0,Date.now()-qualityPauseStarted);qualityPauseStarted=0;qualityPaused=false;stallPaused=false;stallWatch=[];
     try{if(recorder&&recorder.state==='paused')recorder.resume()}catch(_){}
     resumePlayers();setStatus('Qualité/tampon rétabli · reprise de la lecture et de la capture.');
   }
@@ -206,7 +206,49 @@ def _patch_quality_and_async_ui(html: str) -> str:
     setStatus(`Pause qualité automatique · ${reason}. La chronologie est gelée avec l’enregistrement.`);
     clearTimeout(qualityRetryTimer);qualityRetryTimer=setTimeout(()=>resumeAfterQualityPause(),2200);
   }
-  function adaptiveQualityGuard(){if(!externalFallback&&!qualityPaused&&!stopping&&embeddedQualityPoor())enterQualityPause('buffering ou définition YouTube trop basse')}
+  // P1-296 : un lecteur intégré peut se figer SANS passer par l'état « buffering » (publicité insérée,
+  // image bloquée, onglet ralenti). L'instant source de chaque image étant start + temps actif × vitesse,
+  // tout ce qui suit serait décalé de la durée du gel. Un lecteur dont getCurrentTime() n'avance plus
+  // depuis STALL_DETECT_MS pendant l'enregistrement fige donc la chronologie : l'enregistrement et les
+  // autres lecteurs sont mis en pause, le lecteur figé continue (la publicité se termine), puis tout
+  // reprend dès que son temps avance, après l'avoir replacé à l'instant que la chronologie attend
+  // (instant figé + délai de détection : ~1,2 s de contenu sautées plutôt qu'un décalage permanent).
+  let stallWatch=[],stallPaused=false,stallIdx=[],stallFrozenAt=[],stallTarget=[],stallPauseCount=0;
+  const STALL_DETECT_MS=1200,STALL_MAX_MS=90000,STALL_START_GRACE_S=3;
+  function playerSecond(i){try{return Number(ytPlayers[i].getCurrentTime?ytPlayers[i].getCurrentTime():currentTimes[i])||0}catch(_){return 0}}
+  function playerAtEnd(i){const end=Number(segmentEnds[i]||0),now=playerSecond(i);let st=-1;try{st=Number(ytPlayers[i].getPlayerState?ytPlayers[i].getPlayerState():-1)}catch(_){}return st===0||(end>segmentStarts[i]&&now>=end-0.08)}
+  function embeddedPlayersStalled(){
+    if(externalFallback||qualityPaused||stopping||!recorder||recorder.state!=='recording'||activeWallSeconds()<STALL_START_GRACE_S){stallWatch=[];return []}
+    const now=Date.now(),out=[];
+    for(let i=0;i<parallelSegments;i++){
+      if(!ytReady[i]||!ytPlayers[i]||playerAtEnd(i)){stallWatch[i]=null;continue}
+      let st=-1;try{st=Number(ytPlayers[i].getPlayerState?ytPlayers[i].getPlayerState():-1)}catch(_){}
+      if(st===3){stallWatch[i]=null;continue}
+      const t=playerSecond(i),w=stallWatch[i];
+      if(!w||Math.abs(t-w.t)>0.05){stallWatch[i]={t:t,at:now};continue}
+      if(now-w.at>=STALL_DETECT_MS)out.push(i);
+    }
+    return out;
+  }
+  function enterStallPause(stalled){
+    if(externalFallback||qualityPaused||stopping||!recorder||!stalled.length)return;
+    qualityPaused=true;stallPaused=true;stallPauseCount++;qualityPauseStarted=Date.now();lastQualityPauseAt=Date.now();
+    stallIdx=stalled.slice();stallFrozenAt=[];stallTarget=[];stalled.forEach(i=>{const w=stallWatch[i];stallFrozenAt[i]=w?w.t:playerSecond(i);stallTarget[i]=stallFrozenAt[i]+(w?Math.max(0,qualityPauseStarted-w.at)/1000*(Number(playbackRate)||1):0)});
+    for(let i=0;i<parallelSegments;i++){if(stallIdx.indexOf(i)>=0)continue;try{if(ytReady[i]&&ytPlayers[i])ytPlayers[i].pauseVideo()}catch(_){}}
+    try{if(recorder.state==='recording')recorder.pause()}catch(_){}
+    setStatus(`Lecteur YouTube figé (publicité ou image bloquée) · segment${stallIdx.length>1?'s':''} ${stallIdx.map(i=>i+1).join(', ')}. Enregistrement et chronologie gelés jusqu’à la reprise de la vidéo.`);
+    clearTimeout(qualityRetryTimer);qualityRetryTimer=setTimeout(checkStallResume,500);
+  }
+  function checkStallResume(){
+    if(!stallPaused||!qualityPaused||stopping)return;
+    const waited=Date.now()-qualityPauseStarted;let allBack=true;
+    stallIdx.forEach(i=>{if(playerAtEnd(i))return;const t=playerSecond(i);if(t-Number(stallFrozenAt[i]||0)<=0.25){allBack=false;try{let st=Number(ytPlayers[i].getPlayerState?ytPlayers[i].getPlayerState():-1);if(st===2||st===5||st===-1){ytPlayers[i].mute();ytPlayers[i].playVideo()}}catch(_){}}});
+    if(!allBack&&waited<STALL_MAX_MS){qualityRetryTimer=setTimeout(checkStallResume,500);return}
+    stallIdx.forEach(i=>{if(playerAtEnd(i))return;const target=Number(stallTarget[i]||stallFrozenAt[i]||0);try{if(Math.abs(playerSecond(i)-target)>0.25)ytPlayers[i].seekTo(target,true)}catch(_){}});
+    const msg=allBack?'Lecteur YouTube reparti · reprise de l’enregistrement sans décalage.':'Lecteur YouTube toujours figé après 90 s · reprise forcée : les instants qui suivent peuvent être décalés, à vérifier.';
+    resumeAfterQualityPause();setStatus(msg);
+  }
+  function adaptiveQualityGuard(){if(externalFallback||qualityPaused||stopping)return;if(embeddedQualityPoor()){enterQualityPause('buffering ou définition YouTube trop basse');return}const stalled=embeddedPlayersStalled();if(stalled.length)enterStallPause(stalled)}
   async function waitForFinalReport(payload){
     analysisPercent=Math.max(90,analysisPercent);setBars(100,analysisPercent,'Lecture terminée','Consolidation rapide en arrière-plan · le navigateur reste réactif…');
     const url=payload.status_url||`/matches/{{match.id}}/analysis/browser-capture/status?session_id=${encodeURIComponent(sessionId)}`;
