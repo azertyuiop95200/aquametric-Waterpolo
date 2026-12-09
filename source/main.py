@@ -86,6 +86,9 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title=APP_NAME, lifespan=lifespan)
 install_security(app)
+# P3-64 : pages d'un match masculin accordées au masculin (ajouté AVANT GZip = exécuté sous la compression).
+from services.match_wording_middleware import MatchWordingMiddleware
+app.add_middleware(MatchWordingMiddleware)
 app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
 SESSION_SECRET = os.getenv("SECRET_KEY", "").strip()
 if not SESSION_SECRET:

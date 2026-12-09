@@ -73,10 +73,14 @@ def _phrase(m):
 _QUOTED = re.compile(r'«\s?[\w’\'-]+\s?»')
 
 
+_EXCLUE = re.compile(r"(?<![\w-])([lL]['’])exclue(s?)(?![\w-])")
+
+
 def masculinize_text(text):
     """Accorde un texte libre au masculin ; les mots cités seuls entre guillemets (« gardienne ») restent tels quels."""
     if not text:
         return text
+    text = _EXCLUE.sub(lambda m: m.group(1) + 'exclu' + m.group(2), text)  # « la rentrée de l'exclue » (le joueur exclu)
     parts, last = [], 0
     for q in _QUOTED.finditer(text):
         parts.append(_PHRASE.sub(_phrase, text[last:q.start()]))
