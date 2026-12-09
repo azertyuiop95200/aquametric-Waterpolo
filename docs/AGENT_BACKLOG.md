@@ -5101,3 +5101,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, vérifier P1-296 sur une vraie capture YouTube (humain),
   P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1 (aplatir la chaîne capture_turbo v4…v16, gros chantier).
+
+### 2026-12-09 ~17:40–18:20 UTC (passage 150)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 149. Angles : P3-1 (seul item actionnable)
+  par étapes sûres, rapport complet d'un match nominal (deux équipes, 4 périodes, tous types codés : générateur
+  aléatoire vérifié à la main contre la vérité terrain — score, tirs, arrêts, supériorités, séries, temps en tête,
+  exclusions / penalties, tableaux individuels : RAS), ordre des fichiers multi-parties.
+- Fait : P3-1 étapes (a)–(d) (V8 fusionnée dans V7 ; finalisations /finish mortes de V4–V9 et page / image /
+  finalisation mortes de la base retirées ; `capture_turbo_routes_v4.py` et `_v8.py` supprimés, ~1 000 lignes mortes en
+  moins ; tests source réorientés vers les modules réellement servis, assertions conservées) ; P1-307 (parties vidéo et
+  fichiers de stats nommés « Première / Deuxième période », « first / second quarter » rangés dans l'ordre du match).
+- Tests : `test_natural_order_ordinals_p1_307.py` (4) ; suite complète locale 1 821 passés (hors 4 échecs
+  environnementaux rapidocr) ; CI v12-ci verte sur `agent/p3-1-v8`, `agent/p3-1-finish`, `agent/p3-1-base`,
+  `agent/p1-307` avant chaque avance rapide de main. (`live-browser-capture-e2e` : rouge avant ce passage, P1-31.)
+- Lacunes : `music.youtube.com/watch?v=…` non reconnu comme YouTube (traité en lien générique) — mineur, non traité ;
+  chronos YouTube « t=1:02:03 » lus 0 (format non produit par YouTube).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, vérifier P1-296 sur une vraie capture YouTube (humain),
+  P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1 suite (fusions de couches vivantes V6→V7, V9→V10 : relancer
+  le script d'inventaire AST décrit dans P3-1 après chaque étape).
