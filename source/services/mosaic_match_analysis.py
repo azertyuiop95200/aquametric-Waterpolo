@@ -34,6 +34,7 @@ from services.vision_baseline import (
     _scoreboard_candidates,
 )
 from services.rating_labels import dec
+from services.accords import nb
 from services.rapid_match_analysis import RapidAnalysisError, _map_times
 
 
@@ -403,8 +404,9 @@ def run_mosaic_analysis(
         job.progress = 100
         job.status = "rapid_analysis_complete"
         job.message = (
-            f"Analyse accélérée terminée : {len(signals)} échantillons visuels, {len(observations)} lectures du tableau de score, "
-            f"{len(candidates)} moments candidats à vérifier sur {dec(source_duration / 60)} min de vidéo."
+            f"Analyse accélérée terminée : {nb(len(signals), 'échantillon visuel', 'échantillons visuels')}, "
+            f"{nb(len(observations), 'lecture', 'lectures')} du tableau de score, "
+            f"{nb(len(candidates), 'moment candidat', 'moments candidats')} à vérifier sur {dec(source_duration / 60)} min de vidéo."
         )
         match.status = "browser_capture_analyzed"
         db.commit()

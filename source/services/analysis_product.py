@@ -21,6 +21,7 @@ from models import (
     MediaArtifact,
     VisionAnalysis,
 )
+from services.rating_labels import confidence_label_fr
 from services.media import create_clip, create_screenshot, MediaGenerationError
 from services.rapid_match_analysis import run_rapid_analysis, RapidAnalysisError
 from services.tactical_engine import analyze_match_tactics
@@ -193,7 +194,7 @@ def build_exact_evidence_pack(
         for candidate in candidates:
             second = float(candidate.second or 0)
             label = _title(candidate.event_type, "Candidat · ")
-            note = f"{candidate.summary} · Confiance {candidate.confidence_label}. Candidat automatique, non promu en fait confirmé."
+            note = f"{candidate.summary} · {confidence_label_fr(candidate.confidence_label)}. Candidat automatique, non promu en fait confirmé."
             if not _artifact_exists(match, second=second, artifact_type="clip", source_prefix="analysis_exact_candidate"):
                 try:
                     media = create_clip(source_path, evidence_dir, second, before=2.5, after=4.5)

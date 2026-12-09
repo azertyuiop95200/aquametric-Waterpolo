@@ -532,7 +532,7 @@ def qualitative_findings(events):
             add("neutral", "Écart d'efficacité selon la zone", "Comparer création de l'avantage et qualité du tir, pas seulement la position finale du tireur.", f"{best['label']} {best['efficiency_pct']}% vs {worst['label']} {worst['efficiency_pct']}%")
 
     if not findings:
-        add("neutral", "Échantillon encore à densifier", "Le moteur refuse de produire un diagnostic fort sans volume et contexte suffisants. Continuer le tagging structuré.", f"{len(events)} événements observés")
+        add("neutral", "Échantillon encore à densifier", "Le moteur refuse de produire un diagnostic fort sans volume et contexte suffisants. Continuer le tagging structuré.", f"{len(events)} " + ("événement observé" if len(events) < 2 else "événements observés"))
     return findings[:8]
 
 

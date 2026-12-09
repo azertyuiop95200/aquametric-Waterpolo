@@ -375,7 +375,7 @@ def test_coded_score_is_checked_against_scoreboard_reading(monkeypatch):
     assert 'id="scoreCheck"' in html and 'data-status="ecart"' in html and "Écart à vérifier" in html
     assert f'href="/matches/{match_id}#t=95.0"' in html and "▶ 01:35" in html
     # P2-6 : vue unifiée, source étiquetée, ligne sans instant vidéo à la fin
-    assert 'id="unifiedTimeline"' in html and "2 lignes (2 codées · 0 vérifiées · 0 candidats à vérifier)" in html
+    assert 'id="unifiedTimeline"' in html and "2 lignes (2 codées · 0 vérifiée · 0 candidat à vérifier)" in html
     assert html.count('data-source="codé"') == 2 and "1 ligne sans instant vidéo" in html
     portable = client.get(f"/matches/{match_id}/analysis/report.html").text
     assert 'id="unifiedTimeline"' in portable and "2 lignes : 2 codées" in portable

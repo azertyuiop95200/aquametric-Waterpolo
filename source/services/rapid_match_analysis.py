@@ -18,6 +18,7 @@ from models import (
 from services.vision_baseline import scan_local_video, VisionBaselineError
 from services.scoreboard_ocr import sample_scoreboard_observations, ocr_available
 from services.rating_labels import dec
+from services.accords import nb
 from services.autonomous_engine import infer_periods, infer_candidates, build_auto_summary, AutoCandidate, confidence_label
 from services.audio_whistle import detect_whistle_candidates, ffmpeg_available as audio_ffmpeg_available
 
@@ -258,8 +259,9 @@ def run_rapid_analysis(
     job.progress = 100
     job.status = "rapid_analysis_complete"
     job.message = (
-        f"Analyse rapide terminée : {len(result.samples)} échantillons visuels, "
-        f"{len(observations)} lectures du tableau de score, {len(candidates)} moments candidats à vérifier. "
+        f"Analyse rapide terminée : {nb(len(result.samples), 'échantillon visuel', 'échantillons visuels')}, "
+        f"{nb(len(observations), 'lecture', 'lectures')} du tableau de score, "
+        f"{nb(len(candidates), 'moment candidat', 'moments candidats')} à vérifier. "
         "Les statistiques joueuses restent alimentées uniquement par des événements prouvés/validés."
     )
     match.status = "rapid_analysis_complete"

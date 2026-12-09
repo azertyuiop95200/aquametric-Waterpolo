@@ -29,4 +29,6 @@ def test_minutes_use_french_decimals():
     mosaic = (ROOT / "services" / "mosaic_match_analysis.py").read_text(encoding="utf-8")
     assert "{dec(source_duration_seconds / 60)} min de vidéo" in rapid
     assert "{dec(source_duration / 60)} min de vidéo" in mosaic
-    assert "moments candidats à vérifier" in rapid and "moments candidats à vérifier" in mosaic
+    # P3-66 : forme accordée au nombre (« 0 moment candidat », « 3 moments candidats »).
+    accorded = "nb(len(candidates), 'moment candidat', 'moments candidats')} à vérifier"
+    assert accorded in rapid and accorded in mosaic

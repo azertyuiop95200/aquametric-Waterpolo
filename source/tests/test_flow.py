@@ -46,6 +46,7 @@ def test_full_product_flow():
     r = client.get(f'/matches/{match_id}')
     assert r.status_code == 200
     assert 'Player 7' in r.text
-    assert 'rating-v2' in r.text
+    # P3-66 : le badge disait « rating-v2 » alors que le moteur est rating-v3 ; libellé lisible, sans code interne.
+    assert 'Notes sur 100' in r.text and 'rating-v2' not in r.text
     assert 'Évaluation du match /100' in r.text
     assert 'Attaque' in r.text and 'Défense' in r.text and 'Décision' in r.text

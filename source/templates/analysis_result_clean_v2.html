@@ -141,7 +141,7 @@
     {% endif %}
     {% if unified_timeline and unified_timeline.total %}
     {% set ut = unified_timeline %}
-    <details id="unifiedTimeline"{% if ut.sources > 1 %} open{% endif %}><summary>Chronologie unifiée : {{ut.total}} lignes ({{ut.counts["codé"]}} codées · {{ut.counts["vérifié"]}} vérifiées · {{ut.counts["candidat à vérifier"]}} candidats à vérifier){% if ut.truncated %} — {{ut.rows|length}} premières affichées{% endif %}</summary>
+    <details id="unifiedTimeline"{% if ut.sources > 1 %} open{% endif %}><summary>Chronologie unifiée : {{ut.total}} {{ pl(ut.total, 'ligne', 'lignes') }} ({{ut.counts["codé"]}} {{ pl(ut.counts["codé"], "codée", "codées") }} · {{ut.counts["vérifié"]}} {{ pl(ut.counts["vérifié"], "vérifiée", "vérifiées") }} · {{ut.counts["candidat à vérifier"]}} {{ pl(ut.counts["candidat à vérifier"], "candidat", "candidats") }} à vérifier){% if ut.truncated %} — {{ut.rows|length}} premières affichées{% endif %}</summary>
       <table class="metric-table"><thead><tr><th>Vidéo</th><th>Source</th><th>Action</th><th>Équipe</th><th>Qui</th><th>Temps de jeu</th><th>Détail</th></tr></thead><tbody>
       {% for r in ut.rows %}<tr data-source="{{r.source}}"><td>{% if r.video_time and (match.video_path or match.video_url) %}<a href="{{video_prefix or ('/matches/%d#t=' % match.id)}}{{'%.1f'|format(r.second)}}">▶ {{r.video_time}}</a>{% else %}{{r.video_time or "—"}}{% endif %}</td><td>{% if r.source == "candidat à vérifier" %}<span class="notice">{{r.source}}</span>{% else %}{{r.source}}{% endif %}</td><td>{{r.action_label or r.action}}</td><td>{{r.team or "—"}}</td><td>{{r.who or "—"}}</td><td>{{r.match_time or "—"}}</td><td>{{r.detail}}{% if r.url %} <a href="{{r.url}}">clip</a>{% endif %}</td></tr>{% endfor %}
       </tbody></table>
@@ -211,7 +211,7 @@
 
     <section class="report-card">
       <h2>Couverture vérifiée</h2>
-      <p><strong>{{snapshot.verified_events|length}}</strong> événements confirmés · <strong>{{automatic.candidates|length}}</strong> candidats automatiques · <strong>{{vision.sample_count or 0}}</strong> échantillons Vision.</p>
+      <p><strong>{{snapshot.verified_events|length}}</strong> {{ pl(snapshot.verified_events|length, 'événement confirmé', 'événements confirmés') }} · <strong>{{automatic.candidates|length}}</strong> {{ pl(automatic.candidates|length, 'candidat automatique', 'candidats automatiques') }} · <strong>{{vision.sample_count or 0}}</strong> {{ pl(vision.sample_count or 0, 'échantillon', 'échantillons') }} Vision.</p>
       <p class="evidence-note">Un candidat IA n’est pas affiché comme un fait. Un KPI non prouvé reste « — · non mesuré ».</p>
     </section>
 

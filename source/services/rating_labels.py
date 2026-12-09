@@ -4,6 +4,8 @@ Les clés internes (dimensions « attack », niveaux de confiance « LOW SAMPLE 
 pour les exports et les tests ; seuls les libellés affichés sont traduits.
 """
 
+import re
+
 from services.accords import nb as _nb, pl as _pl
 
 DIMENSION_LABELS = {
@@ -89,6 +91,16 @@ def confidence_label_fr(value) -> str:
     """Niveau de confiance affiché ; une valeur déjà française ou inconnue est rendue telle quelle."""
     key = str(value or "").strip()
     return CONFIDENCE_LABELS.get(key.upper()) or key or "—"
+
+
+_NOTE_CONFIDENCE = re.compile(r"\bConfiance (" + "|".join(
+    sorted((k for k in CONFIDENCE_LABELS if k.isupper()), key=len, reverse=True)) + r")\b")
+
+
+def media_note_label(note) -> str:
+    """Note d'extrait déjà enregistrée : « Confiance LOW » (code brut des anciennes analyses) → « Confiance faible »."""
+    text = str(note or "")
+    return _NOTE_CONFIDENCE.sub(lambda m: confidence_label_fr(m.group(1)), text)
 
 
 def rating_band_label(value) -> str:
