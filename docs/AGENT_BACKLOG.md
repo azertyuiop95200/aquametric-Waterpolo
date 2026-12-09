@@ -4940,3 +4940,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-296 (avec lecteur YouTube simulé sous Playwright), fusion PR #111 (humain) pour P1-31,
   P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions humaines (`after_timeouts`, séance de tirs au but, seuil de
   plaque tournante), P3-1.
+
+### 2026-12-09 ~11:40–12:10 UTC (passage 144)
+- Audit : P0/P1 restants toujours bloqués hors P1-296 (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111,
+  fusion humaine ; décisions `after_timeouts`, séance de tirs au but, seuil de plaque tournante). Aucun commit externe
+  depuis le passage 143.
+- Fait : P1-296 en 3 étapes (capture YouTube : chronologie gelée tant qu'un lecteur intégré s'écarte de l'instant attendu
+  `segmentStarts[i]` + temps actif × vitesse — gel sans « buffering », publicité insérée ou d'avant-match, micro-coupures,
+  retard de démarrage de ~1,3–2 s qui décalait jusqu'ici TOUS les instants ; lecteur replacé à l'instant attendu ; lecteur
+  mort abandonné après 90 s avec message « à vérifier »), P2-205 (`.ogv`/`.ogg` au suivi 3D et au logiciel local).
+- Tests : `tests/test_youtube_player_stall_p1_296.py` (10 tests, JS extrait de `capture_turbo_routes_v7` exécuté sous Node
+  avec lecteurs/horloge simulés, chaque scénario avec témoin sans correctif), `tests/test_youtube_player_stall_page_p1_296.py`
+  (page servie v16 + validité JS de tous les scripts — CI), `tests/test_tracking3d_ogv_p2_205.py` (2) ; 863 tests purs
+  locaux OK ; CI v12-ci verte sur `agent/p1-296`, `agent/p2-205`, `agent/p1-296b` (2 runs) avant chaque avance rapide.
+- Lacunes : comportement réel de l'API IFrame YouTube pendant une publicité (temps/durée renvoyés) non vérifiable ici ;
+  la correction du retard de démarrage saute ~1,5 s de contenu au début de chaque capture (frames figées enregistrées à la
+  place) — préférable à un décalage permanent, à confirmer sur une vraie capture.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : vérifier P1-296 sur une vraie capture YouTube (humain : comparer l'instant d'un but au temps
+  du lecteur), fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions humaines,
+  P3-1.
