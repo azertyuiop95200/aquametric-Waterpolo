@@ -488,7 +488,8 @@ def insights(S, spatial=None):
         elif X['sup_occasions'] and X.get('sup_buts_inconnus'):
             # P1-242 : occasions connues (exclusions adverses), buts en supériorité non codés -> pas de « 0 % ».
             out.append(f"<b>{E(n)}</b> obtient {nb(X['sup_occasions'], 'occasion')} de supériorité ; buts en supériorité "
-                       "non mesurés (aucun tir ni possession codé « superiorite »).")
+                       + ("non mesurés (aucun tir codé)." if 'tir' not in (S.get('types_codes') or ['tir'])  # P1-311
+                          else "non mesurés (aucun tir ni possession codé « superiorite »)."))
         elif X['sup_occasions']:
             # P1-259 : occasions relevées au nombre de buts (exclusions non codées) -> « au moins n », pas de %.
             def conv(Y):

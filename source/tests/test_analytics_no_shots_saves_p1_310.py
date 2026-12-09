@@ -61,3 +61,9 @@ def test_p1_311_goal_after_foul_kept_with_shots():
     html, _ = generate_report(csv)
     i = html.index('id="listeExclusions"')
     assert '<td>oui</td>' in html[i:html.index('</table>', i)]
+
+
+def test_p1_311_key_points_say_no_shot_coded():
+    html, _ = generate_report(FOULS)
+    cles = _section(html, 'cles')
+    assert 'buts en supériorité non mesurés (aucun tir codé).' in cles

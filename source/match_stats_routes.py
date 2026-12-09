@@ -452,7 +452,12 @@ def _stats_source(db: Session, match: Match):
             timing = f"période et chrono lus au tableau pour {read} {'événement' if read < 2 else 'événements'} sur {len(rows)} ; pour les autres, {timing}"
         banner = ("Aucun codage statistique pour ce match : rapport construit à partir des événements vérifiés "
                   f"de l'appli ({timing}, sans position des tirs). "
-                  "Ouvrez « Coder le match » pour un rapport complet.")
+                  "Ouvrez « Coder le match » pour un rapport complet.") if rows else (
+            # P2-216 : ni codage ni événement vérifié — avant, « rapport construit à partir des événements vérifiés
+            # (chronologie approximée…) » pour un rapport vide.
+            "Aucun codage statistique ni événement vérifié pour ce match : toutes les statistiques ci-dessous sont non "
+            "mesurées (« – »). Ouvrez « Coder le match » (codage pendant la lecture de la vidéo) ou importez un fichier "
+            "de stats depuis la page du match pour obtenir le rapport.")
     period_s, overtime_s = _period_settings(db, match.id)
     if period_s != 480 or overtime_s:
         rule = (f"Périodes de {period_s // 60}:{period_s % 60:02d}"
