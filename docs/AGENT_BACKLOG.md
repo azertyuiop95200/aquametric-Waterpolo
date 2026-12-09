@@ -4752,3 +4752,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
   humaines (`after_timeouts`, format de séance de tirs au but, seuil de plaque tournante), P3-1.
+
+### 2026-12-09 ~03:40–04:05 UTC (passage 136)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décisions `after_timeouts` (P1-90), format de séance de tirs au but et seuil de plaque
+  tournante en attente). Aucun commit externe depuis le passage 135. Angle nouveau : import Excel (`xlsx_import`) —
+  cases au format heure non finies / démesurées, attributs de style malformés ; fuzz 4 000 classeurs d'événements
+  (`merge_csv_files`) + 4 000 feuilles de totaux Excel (`parse_files`, `render_html`, `minutes_checks`,
+  `compare_with_coding`) : aucun plantage après correctifs ; `video_s` démesuré (1e300) sans durée vidéo connue gardé
+  (non affiché dans le rapport, seulement le saut du lecteur de codage : non traité, faible enjeu).
+- Fait : P1-288 (case heure « inf » / 1e400 : plus d'erreur 500 ; 1e300 : plus de chrono « 00:00 » inventé), P3-56
+  (attribut de style malformé : plus de classeur refusé avec un message Python anglais).
+- Tests : 2 nouveaux fichiers (5 tests, 4 échouent sans les correctifs) ; 848 tests purs analytics OK localement ; CI
+  v12-ci verte sur `agent/p1-288` (2 commits) avant l'avance rapide de main.
+- Lacunes : aucune nouvelle P0.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
+  humaines (`after_timeouts`, format de séance de tirs au but, seuil de plaque tournante), P3-1.
