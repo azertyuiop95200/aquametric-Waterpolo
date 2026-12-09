@@ -26,7 +26,7 @@ def normalize_youtube_url(url: str) -> str:
     if "://" not in url:
         url = "https://" + url
     p = urlparse(url)
-    host = (p.hostname or "").lower()
+    host = (p.hostname or "").lower().rstrip(".")  # P3-60 : « youtube.com. » (nom de domaine complet)
     if host.startswith("www."):
         host = host[4:]
     if host.startswith("m."):
@@ -35,7 +35,7 @@ def normalize_youtube_url(url: str) -> str:
     if host == "youtu.be":
         vid = p.path.strip("/").split("/")[0]
     elif host in ("youtube.com", "music.youtube.com", "youtube-nocookie.com"):
-        if p.path == "/watch":
+        if p.path.rstrip("/") == "/watch":  # P3-60 : « /watch/?v=… » (barre finale ajoutée par certains partages)
             vid = (parse_qs(p.query).get("v") or [None])[0]
         else:
             parts = [x for x in p.path.split("/") if x]
@@ -103,9 +103,15 @@ def relativize_seconds(payload: dict, clip_start: float, clip_end: float) -> dic
     """Gemini peut renvoyer des temps relatifs à l'extrait (demandé) ou absolus dans la vidéo.
     Si toutes les valeurs dépassent la durée de l'extrait mais tombent dans [début, fin] de la
     vidéo, on les ramène au début de l'extrait. Sinon on laisse la validation stricte refuser."""
-    actions = payload.get("actions") or []
+    actions = payload.get("actions")
+    if not isinstance(actions, list):
+        return payload  # la validation stricte refusera (P3-59)
+    # P3-59 : une « action » qui n'est pas un objet levait AttributeError (code « processing ») ; elle est laissée
+    # telle quelle et la validation stricte la refuse (« invalid_response », séquence à reprendre).
+    actions = [a for a in actions if isinstance(a, dict)]
     span = clip_end - clip_start
-    secs = [a.get("second") for a in actions if isinstance(a.get("second"), (int, float))]
+    secs = [a.get("second") for a in actions
+            if isinstance(a.get("second"), (int, float)) and not isinstance(a.get("second"), bool)]
     if secs and max(secs) > span + 0.15 and all(clip_start - 1 <= s <= clip_end + 1 for s in secs):
         for a in actions:
             a["second"] = max(0.0, min(span, float(a["second"]) - clip_start))

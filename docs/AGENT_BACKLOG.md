@@ -1931,6 +1931,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-197** (passage 141) Suivi 3D (`/tracking-3d/new`, un ou plusieurs fichiers) : les vidéos de caméscope (.mts / .m2ts), .ts, .mpg, .3gp, .wmv, .flv étaient refusées (« Format vidéo non pris en charge ») alors que l'import principal les accepte (P2-119) ; le champ `accept="video/*"` masquait même les .MTS sous Windows. `tracking3d_routes._store_video` : mêmes extensions que l'import principal, conversion `services/video_convert.convert_to_mp4` (remux sans perte si H.264/HEVC, son seul réencodé) dans un fil séparé AVANT la lecture OpenCV (un flux MPEG-TS lu directement n'a qu'un nombre d'images estimé → durée et instants faux) ; échec = 400 « Vidéo non convertible : … » et dossier nettoyé. Logiciel local (`local_start_routes`, lecture directe des fichiers du PC) inchangé. `tests/test_tracking3d_upload_convert_p2_197.py` (3 tests).
 - [x] **P2-198** (passage 141) Suivi 3D, logiciel local, plusieurs fichiers (ex. 4 quart-temps) : un fichier illisible ou d'un format refusé au milieu de la sélection laissait les analyses des fichiers PRÉCÉDENTS (« uploaded », sans match) dans la liste, vidéos sur le disque, et l'erreur ne nommait pas le fichier. `tracking3d_routes._new_match_from_uploads` : formats vérifiés avant tout enregistrement ; échec d'un fichier = analyses déjà créées et leurs dossiers supprimés (tout ou rien), message « <fichier> : <raison> ». Test ajouté à `tests/test_tracking3d_upload_convert_p2_197.py`.
 - [x] **P2-199** (passage 141) Suivi 3D : un enregistrement de navigateur / d'écran (WebM de MediaRecorder, écrit « en direct », sans durée ni index) donnait à OpenCV un nombre d'images NÉGATIF (≈ −2,3·10¹⁷) → `duration_s` ≈ −9·10¹⁵ s enregistrée, choix du segment à analyser cassé (`end` négatif). Nouveau `services/video_duration` : `plausible_duration` (non fini, ≤ 0, > 24 h = inconnue) ; `ensure_known_duration` réécrit la COPIE importée par copie de flux ffmpeg (`-c copy`, sans perte, quelques secondes) qui restaure durée et index, fichier laissé intact en cas d'échec. `tracking3d_routes._store_video` l'appelle (fil séparé) ; durée encore inconnue = 0 (traité comme « inconnue » partout), jamais négative ; logiciel local (`local_start_routes._probe`, fichiers originaux du PC jamais réécrits) : même garde, durée 0 si inconnue. `tests/test_video_duration_p2_199.py` (3, locaux) + 1 test de route.
+- [x] **P2-200** (passage 141) Logiciel local : une vidéo sans durée ni index lue directement (WebM d'enregistrement d'écran) donnait à `tracking3d.pipeline.run` un nombre d'images négatif → 0 image lue, analyse VIDE présentée comme terminée. Refus explicite (« Nombre d'images de la vidéo illisible (enregistrement sans durée…) : réenregistrer en .mp4, ou l'importer sur le site qui la répare ») — les fichiers originaux du PC ne sont jamais réécrits. `tests/test_tracking3d_no_duration_p2_200.py` (échoue sans le correctif).
 - [x] **P2-194** (passage 114) Tableau « Fautes personnelles par joueuse et par période » : la colonne de l'exclusion
   définitive ne lisait que la 3e faute ; une brutalité ou une exclusion avec remplacement laissait « – ». Colonne
   renommée « Exclusion définitive », remplie aussi pour ces fautes (`events.fouls_by_player_period` via
@@ -2401,6 +2402,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `test_timeout_near_end_of_period_without_shot_flagged_p2_128`.
 ### P3 — nettoyage / optimisation
 - [x] **P3-58** (passage 139) Détection des sifflets (`services/audio_whistle`) : seul le `ffmpeg` du PATH était cherché ; sur une installation locale sans ffmpeg système (seulement `imageio-ffmpeg`), aucun sifflet n'était jamais cherché alors que l'assemblage multi-fichiers trouvait ffmpeg → `_ffmpeg_exe()` (PATH puis imageio, comme `video_parts._ffmpeg`). Sans effet en Docker. `tests/test_audio_whistle_ffmpeg_p3_58.py` (2 tests).
+- [x] **P3-59** (passage 141) Lien YouTube, réponse Gemini : une « action » qui n'est pas un objet faisait planter `tracking3d/youtube.relativize_seconds` (AttributeError → code « processing ») ; elle est laissée à la validation stricte (« invalid_response », séquence à reprendre) ; un booléen n'est plus pris pour un instant.
+- [x] **P3-60** (passage 141) `normalize_youtube_url` : « youtube.com/watch/?v=… » (barre finale) et hôte « youtube.com. » acceptés ; « /watchlater » et faux domaines toujours refusés. `tests/test_youtube_link_p3_59_60.py` (3 tests locaux).
 - [x] **P3-52** (passage 108) Section tactique du suivi vidéo (`tracking3d/tactics._observations`, `tactics_viz`) : les
   parts de systèmes défensifs sont des parts d'IMAGES (temps), supériorités comprises, mais étaient dites « % des
   attaques placées adverses » -> « % du temps d'attaque placée adverse analysé, supériorités comprises ». Tableau
@@ -4852,6 +4855,31 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Remarque (non traitée, choix de conception existant) : dans un CSV, un `video_s` illisible rejette la ligne entière
   (listée), alors qu'un instant au-delà de la fin de la vidéo est seulement retiré (événement gardé). Cohérence à
   décider si un utilisateur s'en plaint ; `services/cap_number_vision.py` n'est importé nulle part (code mort, P3).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
+  humaines (`after_timeouts`, format de séance de tirs au but, seuil de plaque tournante), P3-1.
+
+### 2026-12-09 ~08:40–09:25 UTC (passage 141)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décisions `after_timeouts` (P1-90), format de séance de tirs au but et seuil de plaque
+  tournante en attente). Aucun commit externe depuis le passage 140. Angle nouveau : entrée vidéo du suivi 3D
+  (`tracking3d_routes._store_video`, multi-fichiers du logiciel local) comparée à l'import principal ; fuzz
+  `generate_report` (1 500 codages aléatoires : aucun plantage, aucun nan/inf/None/pourcentage > 100 % ou négatif) et
+  invariants `compute` (2 000 codages : buts/tirs d'équipe = lignes codées, chronologie finale = buts, somme des
+  buteuses ≤ buts) — sans défaut.
+- Fait : P2-197 (suivi 3D : .mts / .ts / .mpg / .3gp… refusés → acceptés et convertis en .mp4 avant lecture OpenCV),
+  P2-198 (multi-fichiers : tout ou rien, plus d'analyses orphelines, fichier fautif nommé), P2-199 (WebM sans durée :
+  durée −9·10¹⁵ s → réparée par copie de flux, sinon 0 = inconnue), P2-200 (logiciel local : même vidéo lue
+  directement → refus explicite au lieu d'une analyse vide), P3-59 / P3-60 (réponse Gemini mal formée, variantes
+  d'adresse YouTube).
+- Tests : 2 nouveaux fichiers (5 tests de route, vérifiés par la CI ; 3 tests purs exécutés localement) ; 899 tests purs
+  locaux OK (2 fichiers non collectables localement faute de fastapi, préexistant) ; CI v12-ci verte sur
+  `agent/p2-197`, `agent/p2-198`, `agent/p2-199` et `agent/p2-200` avant chaque avance rapide de main.
+- Vérifié sans défaut : `analytics/csv_safe`, `rounding`, `xlsx_import` (relu), `services/analysis_diagnostics`,
+  `remote_video` (garde « référence uniquement »), `video_action_provider`.
+- Lacunes : aucune nouvelle P0. `tracking3d/autocolors`, `calib_check`, `autocalib` lisent aussi le nombre d'images
+  OpenCV sans garde, mais ne sont appelés qu'après `_store_video` (copie réparée, P2-199) ou sur une vidéo refusée
+  ensuite par le pipeline (P2-200) — sans effet constaté, non traité.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
   humaines (`after_timeouts`, format de séance de tirs au but, seuil de plaque tournante), P3-1.

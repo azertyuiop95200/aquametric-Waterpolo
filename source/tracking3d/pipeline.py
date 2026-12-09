@@ -1,6 +1,7 @@
 """Orchestration : vidéo -> détections -> pistes -> identités -> ballon 3D -> statistiques."""
 from __future__ import annotations
 
+import math
 import csv
 import json
 import os
@@ -68,7 +69,14 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     if not cap.isOpened():
         raise FileNotFoundError(video)
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
-    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    total = cap.get(cv2.CAP_PROP_FRAME_COUNT)
+    if not math.isfinite(total) or total <= 0:
+        # P2-200 : enregistrement sans durée ni index (WebM de navigateur, flux écrit « en direct ») : OpenCV renvoie
+        # un nombre d'images négatif → 0 image lue et une analyse VIDE présentée comme terminée. Refus explicite.
+        cap.release()
+        raise ValueError("Nombre d'images de la vidéo illisible (enregistrement sans durée, ex. WebM de navigateur) : "
+                         "réenregistrer la vidéo en .mp4, ou l'importer sur le site qui la répare automatiquement.")
+    total = int(total)
     f_start = int(start_s * fps)
     f_end = total if end_s is None else min(total, int(end_s * fps))
     cap.set(cv2.CAP_PROP_POS_FRAMES, f_start)
