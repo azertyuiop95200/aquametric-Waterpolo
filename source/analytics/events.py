@@ -804,8 +804,13 @@ def compute(events, pool=None, team_names=None):
     # seulement qu'elles n'y ont pas été codées (avant : « Possessions 1 – 0 » au comparatif).
     S['possessions_inconnues'] = [T for T in ('A', 'B') if not any(e['type'] == 'possession' and e['equipe'] == T for e in events)
                                   and any(e['type'] == 'possession' and e['equipe'] == other(T) for e in events)]
-    S['pertes_inconnues'] = [T for T in S['possessions_inconnues']
-                             if not any(e['type'] == 'perte' and e['equipe'] == T for e in events)]
+    # P1-306 : lignes « perte » codées pour une seule équipe et AUCUNE possession codée pour l'autre -> ses pertes sont
+    # inconnues aussi (avant : « Pertes de balle 3 – 0 », 0 perte par joueuse) : comme les fautes ordinaires (P1-280),
+    # une équipe perd des ballons sur tout match ; leur absence dit seulement qu'elles n'y ont pas été codées (fichier
+    # d'une équipe). Équipe dont des possessions sont codées : pertes mesurées par leurs issues (inchangé, 0 possible).
+    S['pertes_inconnues'] = [T for T in ('A', 'B')
+                             if not any(e['type'] in ('possession', 'perte') and e['equipe'] == T for e in events)
+                             and any(e['type'] in ('possession', 'perte') and e['equipe'] == other(T) for e in events)]
     S['fautes_inconnues'] = [T for T in ('A', 'B') if not any(e['type'] == 'faute' and e['equipe'] == T for e in events)
                              and any(e['type'] == 'faute' and e['equipe'] == other(T) for e in events)]
     # P1-103 : types codés pour une équipe mais JAMAIS avec la joueuse (colonne joueur vide partout) — les colonnes

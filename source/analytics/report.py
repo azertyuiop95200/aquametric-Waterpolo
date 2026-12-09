@@ -840,6 +840,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         unknown_rows = lambda T, l: T in poss_unknown and (l.split(' (')[0] in ('Possessions', 'Buts / possession', 'Fins des 30 s')
                                                          or (T in loss_rows and l.split(' (')[0] == 'Pertes de balle'))
         rows = [(l, None if unknown_rows('A', l) else a, None if unknown_rows('B', l) else b, f) for l, a, b, f in rows]
+    loss_only = set(S.get('pertes_inconnues') or []) - poss_unknown
+    if loss_only:  # P1-306 : lignes « perte » d'une seule équipe, aucune possession codée pour l'autre -> « – », pas 0
+        rows = [(l, None if 'A' in loss_only and l.split(' (')[0] == 'Pertes de balle' else a,
+                 None if 'B' in loss_only and l.split(' (')[0] == 'Pertes de balle' else b, f) for l, a, b, f in rows]
     if uncoded:
         # P1-245 : colonne de l'équipe non codée vide ; chez l'autre, ce qui dépend des actions adverses aussi.
         dep = ('Exclusions obtenues', 'Supériorité %', 'Arrêts gardienne', 'Arrêts %')
