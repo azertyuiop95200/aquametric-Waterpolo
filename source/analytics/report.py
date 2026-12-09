@@ -1232,7 +1232,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     if uncoded:
         banner_html = (f'<p class="sub warn" id="equipeNonCodee" style="margin:8px 0 0">'
                        + E(' et '.join(S['noms'][T] for T in uncoded)) + ' : aucune action codée (codage d\'une seule équipe) '
-                       '— score, buts encaissés, supériorités / infériorités et arrêts de la gardienne adverse non mesurés.</p>'
+                       + ''.join(f'— seules les fautes / temps morts {de(S["noms"][T])} le sont (aucun tir ni aucune possession) '
+                                 for T in (S.get('equipes_non_codees_fautes') or []))
+                       + '— score, buts encaissés, supériorités / infériorités et arrêts de la gardienne adverse non mesurés.</p>'
                        ) + banner_html
     return f"""<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{E(title)}</title><style>{CSS}</style></head><body>

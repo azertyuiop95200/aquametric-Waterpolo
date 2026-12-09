@@ -36,6 +36,8 @@ from analytics.pool import Pool, SHOT_ZONES
 SUPERIORITY_SITUATIONS = {'superiorite', 'inferiorite'}
 # P1-245 : actions minimales d'une équipe pour conclure que l'autre, sans aucune action, n'a pas été codée.
 ONE_TEAM_MIN_EVENTS = 20
+# P1-301 : types qu'un codage limité à une équipe enregistre aussi au nom de l'adversaire.
+OPPONENT_LOGGED_TYPES = {'exclusion', 'penalty_concede', 'faute', 'temps_mort'}
 def period_label(p):
     """P2-122 : « P1 »…« P4 », puis « Prol. 1 », « Prol. 2 »… (périodes 5+ = prolongations, comme les feuilles officielles)."""
     try:
@@ -784,8 +786,13 @@ def compute(events, pool=None, team_names=None):
     # fautes sont inconnus -> score, supériorités, arrêts adverses non mesurés (avant : « 2 – 0 », « jamais en tête »).
     # Seulement sur un vrai codage (≥ ONE_TEAM_MIN_EVENTS actions de l'autre équipe) : un extrait de quelques lignes
     # (une action, un but) ne dit pas que l'adversaire n'a rien fait de notable.
-    S['equipes_non_codees'] = [T for T in ('A', 'B') if not any(e['equipe'] == T for e in events)
+    # P1-301 : idem quand ses seules lignes sont des actions que le codage de l'AUTRE équipe enregistre à son nom (fautes
+    # commises = exclusions / penalties obtenus par l'équipe codée, temps morts) : avant, « 1 – 0 », « 0 tir »,
+    # « jamais en tête » pour un adversaire dont aucun tir ni aucune possession n'était codé.
+    S['equipes_non_codees'] = [T for T in ('A', 'B')
+                               if not any(e['equipe'] == T and e['type'] not in OPPONENT_LOGGED_TYPES for e in events)
                                and sum(e['equipe'] == other(T) for e in events) >= ONE_TEAM_MIN_EVENTS]
+    S['equipes_non_codees_fautes'] = [T for T in S['equipes_non_codees'] if any(e['equipe'] == T for e in events)]
     # P1-280 : fautes ordinaires codées pour une seule équipe -> celles de l'autre sont inconnues (« – »), pas « 0 » : au
     # water-polo une faute ordinaire est sifflée sur presque chaque possession, aucune équipe n'en commet zéro sur un
     # match ; leur absence d'un côté dit seulement qu'elles n'y ont pas été codées (ex. un fichier par équipe).

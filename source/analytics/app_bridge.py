@@ -7,7 +7,7 @@ import math
 import re
 import io
 
-from analytics.events import ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, SHOOTOUT, SITUATIONS, load_events, missing_regular_periods, shootout_summary, split_shootout
+from analytics.events import ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, load_events, missing_regular_periods, shootout_summary, split_shootout
 from analytics.xlsx_import import is_xlsx, xlsx_sheets, xlsx_to_csv
 from analytics.timeline_xml import is_timeline_xml, timeline_to_csv
 from analytics.json_events import is_json_events, json_to_csv
@@ -1528,7 +1528,8 @@ def score_column_conflicts(kept, limit=5):
     from collections import Counter
     from analytics.events import ONE_TEAM_MIN_EVENTS
     teams = Counter(r.get('_equipe') for r in kept if not r.get('_tab'))
-    uncoded = next((T for T, O in (('A', 'B'), ('B', 'A')) if not teams[T] and teams[O] >= ONE_TEAM_MIN_EVENTS), None)
+    play = Counter(r.get('_equipe') for r in kept if not r.get('_tab') and r.get('_jeu', True))  # P1-301
+    uncoded = next((T for T, O in (('A', 'B'), ('B', 'A')) if not play[T] and teams[O] >= ONE_TEAM_MIN_EVENTS), None)
 
     def counts(t, inclusive):
         a = sum(1 for gt, eq in goals if (gt <= t if inclusive else gt < t) and eq == 'A')
@@ -1679,6 +1680,7 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
         row['_but'] = e['type'] == 'tir' and e['issue'] == 'but' and e['situation'] != SHOOTOUT
         row['_tab'] = e['situation'] == SHOOTOUT
         row['_tir'] = e['type'] == 'tir'
+        row['_jeu'] = e['type'] not in OPPONENT_LOGGED_TYPES  # P1-301 : action de jeu (pas une faute / un temps mort)
         kept.append(row)
         if len(kept) > MAX_EVENTS:
             raise ValueError(f"Trop d'événements (max {MAX_EVENTS}).")
@@ -1856,8 +1858,8 @@ def coding_summary(csv_text, names=None, period_s=None, overtime_s=None, reading
     # du tableau : aucun tir codé -> buts inconnus (jamais « 0 – 0 ») ; équipe sans aucune action alors que l'autre en
     # a au moins ONE_TEAM_MIN_EVENTS -> ses buts / tirs inconnus (jamais « 5 – 0 »). Inconnu = None (pas de contrôle
     # avec le tableau, affiché « ? »).
-    from analytics.events import ONE_TEAM_MIN_EVENTS
-    uncoded = [T for T in ('A', 'B') if not any(e['equipe'] == T for e in rows)
+    from analytics.events import ONE_TEAM_MIN_EVENTS, OPPONENT_LOGGED_TYPES as _LOGGED
+    uncoded = [T for T in ('A', 'B') if not any(e['equipe'] == T and e['type'] not in _LOGGED for e in rows)  # P1-301
                and sum(e['equipe'] == ('B' if T == 'A' else 'A') for e in rows) >= ONE_TEAM_MIN_EVENTS]
     goals_known = bool(shots)
     misses_known = any(e['issue'] != 'but' for e in shots)  # P1-243 : feuille de buteuses -> nombre de tirs inconnu
