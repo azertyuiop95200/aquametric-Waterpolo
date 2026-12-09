@@ -105,6 +105,9 @@ app.add_middleware(
 )
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
+from services.rating_labels import media_kind_label, media_source_label, run_status_label  # noqa: E402
+templates.env.globals.update(media_kind_label=media_kind_label, media_source_label=media_source_label,
+                             run_status_label=run_status_label)  # P3-65
 install_rating_labels(templates.env)
 
 Base.metadata.create_all(engine)

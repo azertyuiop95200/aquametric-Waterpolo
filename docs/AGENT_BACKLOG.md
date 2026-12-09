@@ -2438,6 +2438,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 ### P3 — nettoyage / optimisation
 - [x] **P3-63** (passage 153) Chronologie unifiée de la page résultat : candidats automatiques affichés « confiance LOW » (code brut anglais) → `services/unified_timeline` passe par `confidence_label_fr` (« Confiance faible ») ; encadré des lectures du score : « 0 changements … 0 événements confirmés » → accord (singulier sous 2). `tests/test_timeline_confidence_french_p3_63.py` (2).
 - [x] **P3-64** (passage 154, suite de P2-213) Pages d'un match masculin (tactique, résultat, rapport coach, export `report.html`…) : « la gardienne », « les joueuses », « la rentrée de l'exclue ». FAIT : middleware ASGI `services/match_wording_middleware.py` (installé dans `main.py` juste après `install_security`, donc SOUS GZip) : réponses 200 `text/html` de `GET /matches/{id}/…` réécrites par `analytics.wording.masculinize_html` quand la catégorie du match est masculine (`match_stats_routes._default_category` : codage « hommes », sinon équipe « Men ») ; navigation `<aside>` commune au site inchangée ; en cas d'erreur la page part telle quelle. Apostrophe échappée par Jinja (`l&#39;exclue`) gérée (correctif livré avec P2-214). Reste : pages hors `/matches/{id}` (fiches joueuses, tableau de bord) — globales, laissées au féminin. `tests/test_match_pages_wording_men_p3_64.py` (3).
+- [x] **P3-65** (passage 154, parcours réel vidéo importée) Codes internes bruts : page du match « vision_peak · screenshot », « · analysis_deep_automatic_focus », statut « rapid_analysis_complete — … », titres « Candidat · Unclassified Action Candidate » ; analyse tactique : badge « power_play » / « penalty_kill » à côté du libellé. FAIT : `services/rating_labels.media_kind_label` / `media_source_label` (+ statuts ajoutés à `RUN_STATUS_LABELS`), globales Jinja de `main.templates` utilisées par `match_detail.html` ; badge de code retiré de `tactics.html` (le libellé français reste) ; `deep_analysis_sequences._label` passe par `event_labels.event_label` / `phase_label`, sans préfixe « Candidat · » redondant quand le libellé dit déjà « à vérifier » (titres des NOUVEAUX extraits ; les extraits déjà créés gardent leur titre stocké). Valeur inconnue = lisible, jamais inventée. `tests/test_media_and_phase_labels_p3_65.py` (4).
 - [x] **P3-58** (passage 139) Détection des sifflets (`services/audio_whistle`) : seul le `ffmpeg` du PATH était cherché ; sur une installation locale sans ffmpeg système (seulement `imageio-ffmpeg`), aucun sifflet n'était jamais cherché alors que l'assemblage multi-fichiers trouvait ffmpeg → `_ffmpeg_exe()` (PATH puis imageio, comme `video_parts._ffmpeg`). Sans effet en Docker. `tests/test_audio_whistle_ffmpeg_p3_58.py` (2 tests).
 - [x] **P3-59** (passage 141) Lien YouTube, réponse Gemini : une « action » qui n'est pas un objet faisait planter `tracking3d/youtube.relativize_seconds` (AttributeError → code « processing ») ; elle est laissée à la validation stricte (« invalid_response », séquence à reprendre) ; un booléen n'est plus pris pour un instant.
 - [x] **P3-60** (passage 141) `normalize_youtube_url` : « youtube.com/watch/?v=… » (barre finale) et hôte « youtube.com. » acceptés ; « /watchlater » et faux domaines toujours refusés. `tests/test_youtube_link_p3_59_60.py` (3 tests locaux).
@@ -5225,3 +5226,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, vérifier P1-296 sur une vraie capture YouTube (humain),
   P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P2 : indicateurs des pages historiques depuis le codage.
+
+### 2026-12-09 ~21:40–22:30 UTC (passage 154)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 153. Angle : parcours réel
+  TestClient d'un match « Men » (stats seules, puis vidéo synthétique ffmpeg importée SANS simulation) en lisant le texte
+  rendu de toutes les pages `/matches/{id}/…` + recherche des jetons `snake_case` / anglais restants.
+- Fait : P2-213 (rapport statistique d'un match masculin accordé au masculin, `analytics/wording.py`) ; P3-64 (même
+  accord sur toutes les pages HTML d'un match masculin, middleware sous GZip, navigation inchangée) ; P2-214 (tableaux de
+  mesures : plus de clés internes « readiness SPARSE », « player attribution pct »…) ; P3-65 (codes bruts de la page du
+  match, titres d'extraits, badges de phase).
+- Tests : `test_report_wording_men_p2_213.py` (4), `test_match_pages_wording_men_p3_64.py` (3),
+  `test_measurement_labels_p2_214.py` (2), `test_media_and_phase_labels_p3_65.py` (4) ; suite complète locale 1 839 →
+  1 844+ passés (2 fichiers rapidocr désélectionnés, verts en CI) ; CI v12-ci verte sur `agent/p2-213`, `agent/p3-64`,
+  `agent/p2-214` (et `agent/p3-65`) avant chaque avance rapide de main. Surcoût mesuré du middleware : ~1 ms par page
+  (match féminin), 3–10 ms (match masculin, réécriture).
+- Lacunes : textes produits côté navigateur (`static/*.js`, i18n) restent au féminin pour un match masculin ; pages
+  globales (fiches joueuses, tableau de bord) aussi (choix : navigation commune). Après parcours, plus aucun jeton
+  `snake_case` visible sur les 11 pages d'un match vidéo (hors nom de colonne `video_s` sur la page de codage, voulu).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, vérifier P1-296 sur une vraie capture YouTube (humain),
+  P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ; relancer le parcours (jetons bruts, accords) sur un match en
+  plusieurs parties vidéo et sur un match YouTube capturé.

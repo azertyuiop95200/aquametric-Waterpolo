@@ -57,7 +57,20 @@ def _latest(db, model, match_id: int):
 
 
 def _label(value: str) -> str:
-    return (value or "séquence").replace("_", " ").strip().title()
+    """Libellé français d'un type d'événement (P3-65 : « Unclassified Action Candidate » affiché en anglais)."""
+    from services.event_labels import event_label
+    return event_label(value) if value else "Séquence"
+
+
+def _candidate_title(value: str) -> str:
+    """« Candidat · But » ; libellé disant déjà « à vérifier » : pas de préfixe redondant (comme analysis_product._title)."""
+    label = _label(value)
+    return label if "vérifier" in label else f"Candidat · {label}"
+
+
+def _phase_label(value: str) -> str:
+    from services.event_labels import phase_label
+    return phase_label(value) if value else "Séquence"
 
 
 def _confidence_value(value, default: float = 1.0) -> float:
@@ -207,7 +220,7 @@ def _event_target(event) -> dict:
         title = f"{_label(event.event_type)}{suffix}"
         summary = event.note or "Événement confirmé utilisé dans les résultats Ultimate."
     else:
-        title = f"Candidat · {_label(event.event_type)}{suffix}"
+        title = f"{_candidate_title(event.event_type)}{suffix}"
         summary = ((event.note + " · ") if event.note else "") + "Événement non confirmé : à vérifier dans la vidéo."
     return _target(
         kind="verified" if confirmed else "automatic",
@@ -251,7 +264,7 @@ def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
             rows.append(_target(
                 kind="automatic",
                 second=float(candidate.second or 0),
-                title=f"Candidat · {_label(candidate.event_type)}",
+                title=_candidate_title(candidate.event_type),
                 summary=candidate.summary or "Moment automatique à vérifier.",
                 confidence=_confidence_value(candidate.confidence_score, 0.0),
                 source=candidate.source or "automatic_candidate",
@@ -276,7 +289,7 @@ def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
         rows.append(_target(
             kind="tactical",
             second=focus,
-            title=f"Séquence tactique · {_label(phase)}",
+            title=f"Séquence tactique · {_phase_label(phase)}",
             summary=" · ".join(summary_bits),
             confidence=0.92 if seq.get("events") else 0.72,
             phase=phase,

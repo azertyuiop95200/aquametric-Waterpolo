@@ -189,7 +189,52 @@ RUN_STATUS_LABELS = {
     "baseline_complete": "pré-analyse terminée", "baseline_scanned": "pré-analyse effectuée",
     "autonomy_scanned": "analyse automatique effectuée", "failed": "échec", "analysis_failed": "échec de l'analyse",
     "partial": "partiel", "local_video_required": "vidéo locale nécessaire", "cancelled": "annulé",
+    "rapid_analysis_complete": "analyse rapide terminée", "analysis_partial": "analyse partielle",
+    "analysis_queued": "analyse en attente", "no_video": "aucune vidéo", "framework_ready": "cadre prêt",
 }
+
+# P3-65 : extraits d'étude de la page du match (« vision_peak · screenshot », « analysis_deep_automatic_focus »).
+MEDIA_KIND_LABELS = {
+    "verified": "Événement vérifié", "automatic": "Candidat automatique (à vérifier)", "tactical": "Séquence tactique",
+    "vision_peak": "Pic d'activité visuelle", "active_window": "Fenêtre d'activité", "action": "Action",
+    "tactic": "Tactique", "vision": "Vision",
+}
+MEDIA_TYPE_LABELS = {"screenshot": "image", "clip": "extrait vidéo", "bookmark": "repère"}
+MEDIA_SOURCE_LABELS = {
+    "analysis_exact_candidate": "candidat de l'analyse (à vérifier)", "analysis_exact_event": "événement de l'analyse",
+    "analysis_exact_event_url": "événement de l'analyse (lien)", "tactical_engine": "moteur tactique",
+    "video_action_model": "modèle d'actions vidéo (à vérifier)", "vision_active_window": "fenêtre d'activité visuelle",
+    "vision_sample": "échantillon visuel", "manual": "saisie manuelle",
+}
+_DEEP_MARKERS = {"pre": "2 s avant", "focus": "à l'instant", "post": "2 s après"}
+
+
+def media_kind_label(kind, artifact_type=None) -> str:
+    """« Pic d'activité visuelle · image » ; inconnu = valeur lisible d'origine (aucune déduction)."""
+    k = str(kind or "").strip()
+    out = MEDIA_KIND_LABELS.get(k.lower()) or k.replace("_", " ")
+    t = str(artifact_type or "").strip()
+    if t:
+        out = f"{out} · {MEDIA_TYPE_LABELS.get(t.lower()) or t.replace('_', ' ')}" if out else t
+    return out or "—"
+
+
+def media_source_label(source) -> str:
+    """Origine d'un extrait : « analyse approfondie · pic d'activité visuelle · 2 s avant »."""
+    s = str(source or "").strip()
+    if s.lower() in MEDIA_SOURCE_LABELS:
+        return MEDIA_SOURCE_LABELS[s.lower()]
+    if s.startswith("analysis_deep_"):
+        rest = s[len("analysis_deep_"):]
+        marker = ""
+        for key, label in _DEEP_MARKERS.items():
+            if rest.endswith("_" + key):
+                rest, marker = rest[:-len(key) - 1], label
+                break
+        kind = MEDIA_KIND_LABELS.get(rest)
+        kind = kind[0].lower() + kind[1:] if kind else rest.replace("_", " ")
+        return " · ".join(x for x in ("analyse approfondie", kind, marker) if x)
+    return s.replace("_", " ") or "—"
 
 
 def run_status_label(value) -> str:
