@@ -53,5 +53,6 @@ def test_defensive_actions_sum_is_marked_partial_when_parts_are_not_coded():
 
 def test_defensive_actions_sum_is_plain_when_all_parts_are_coded():
     csv = CSV + "1,3:00,B,9,tir,contre,jeu_place,\n1,2:30,A,4,interception,,,\n1,2:00,A,5,duel,gagne,,\n"
+    csv += "1,1:30,B,9,duel,perdu,,\n"  # P1-300 : duels codés pour les deux équipes (sinon ceux de B sont inconnus)
     html, _ = generate_report(csv, team_names=('Granville', 'Nice'))
     assert 'hors interceptions' not in html and 'hors duels' not in html

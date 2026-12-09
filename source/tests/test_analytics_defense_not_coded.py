@@ -22,10 +22,11 @@ def test_uncoded_duels_and_relances_show_dash():
 def test_coded_duels_keep_their_values():
     html, _ = generate_report(HEAD + '1,7:00,A,4,duel,gagne\n1,6:00,A,4,duel,perdu\n1,5:00,B,2,relance,reussie\n')
     a, b = _row(html, 'Duels gagnés')
-    assert a.startswith('1/2') and b.startswith('0/0')
+    # P1-300 : duels codés pour A seulement -> ceux de B inconnus (« – »), pas « 0/0 » (A a perdu un duel contre B).
+    assert a.startswith('1/2') and b == '–'
     assert _row(html, 'Relances de la gardienne réussies')[1].startswith('1/1')
     assert _row(html, 'Actions défensives (interc. + contres + duels gagnés)') == ('1 (hors interceptions, contres : non codés)',
-                                                                                   '0 (hors interceptions, contres : non codés)')  # P1-160
+                                                                                   '–')  # P1-160, P1-300
 
 
 def test_counter_attack_goals_conceded_need_coded_possessions():

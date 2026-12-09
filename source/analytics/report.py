@@ -738,11 +738,17 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     # P1-245 : équipe sans aucune action codée : ses buts / tirs / fautes inconnus (score, surnombres, arrêts adverses).
     uncoded = list(S.get('equipes_non_codees') or [])
 
-    def defense_sum(value):
+    one_side = S.get('inconnus_un_cote') or {}
+
+    def side_nc(value, team, t):
+        """P1-300 : « – » aussi quand ce type n'est codé que pour l'autre équipe (duels, relances)."""
+        return '–' if team in (one_side.get(t) or []) else nc(value, t)
+
+    def defense_sum(value, team=None):
         """P1-160 : somme interceptions + contres + duels gagnés ; quand une partie seulement est codée, la somme est
         marquée partielle (avant, « 7 » avec interceptions et duels non codés se lisait comme le total complet)."""
         parts = (('interceptions', 'interception'), ('contres', 'contre'), ('duels', 'duel'))
-        missing = [label for label, t in parts if nc(1, t) == '–']
+        missing = [label for label, t in parts if nc(1, t) == '–' or (t == 'duel' and team in (one_side.get(t) or []))]
         if len(missing) == len(parts):
             return '–'
         return f"{value} (hors {', '.join(missing)} : non codé{'s' if len(missing) > 1 else ''})" if missing else value
@@ -1028,14 +1034,14 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     ('Penalties concédés', nc(A['penalties_concedes'], 'penalty_concede'), nc(B['penalties_concedes'], 'penalty_concede')),
                     ('Buts encaissés en infériorité', snc(A['inf_buts_encaisses']) if not B.get('sup_buts_inconnus') else '–',
                      snc(B['inf_buts_encaisses']) if not A.get('sup_buts_inconnus') else '–'),
-                    ('Duels gagnés', nc(f"{A['discipline']['duels_gagnes']}/{A['discipline']['duels']} ({p0(A['discipline']['pct_duels'])})", 'duel'),
-                     nc(f"{B['discipline']['duels_gagnes']}/{B['discipline']['duels']} ({p0(B['discipline']['pct_duels'])})", 'duel')),
-                    ('Actions défensives (interc. + contres + duels gagnés)', defense_sum(A['discipline']['actions_defensives']),
-                     defense_sum(B['discipline']['actions_defensives'])),
+                    ('Duels gagnés', side_nc(f"{A['discipline']['duels_gagnes']}/{A['discipline']['duels']} ({p0(A['discipline']['pct_duels'])})", 'A', 'duel'),
+                     side_nc(f"{B['discipline']['duels_gagnes']}/{B['discipline']['duels']} ({p0(B['discipline']['pct_duels'])})", 'B', 'duel')),
+                    ('Actions défensives (interc. + contres + duels gagnés)', defense_sum(A['discipline']['actions_defensives'], 'A'),
+                     defense_sum(B['discipline']['actions_defensives'], 'B')),
                     ('Fautes ordinaires', *(('–' if T in (S.get('fautes_inconnues') or []) else nc(X['discipline']['fautes'], 'faute'))
                                             for T, X in (('A', A), ('B', B)))),
-                    ('Relances de la gardienne réussies', nc(f"{A['discipline']['relances_reussies']}/{A['discipline']['relances']} ({p0(A['discipline']['pct_relances'])})", 'relance'),
-                     nc(f"{B['discipline']['relances_reussies']}/{B['discipline']['relances']} ({p0(B['discipline']['pct_relances'])})", 'relance')),
+                    ('Relances de la gardienne réussies', side_nc(f"{A['discipline']['relances_reussies']}/{A['discipline']['relances']} ({p0(A['discipline']['pct_relances'])})", 'A', 'relance'),
+                     side_nc(f"{B['discipline']['relances_reussies']}/{B['discipline']['relances']} ({p0(B['discipline']['pct_relances'])})", 'B', 'relance')),
                     ('Buts encaissés en contre-attaque', ca_goals_nc(A['transitions']['buts_encaisses_contre_attaque']),
                      ca_goals_nc(B['transitions']['buts_encaisses_contre_attaque']))))
                 + '</tbody></table><p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).'
