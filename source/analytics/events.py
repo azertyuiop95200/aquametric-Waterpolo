@@ -632,6 +632,9 @@ def compute(events, pool=None, team_names=None):
             issues_possession=Counter(e['issue'] for e in poss),
             pertes=losses, pertes_lignes=cnt['perte'], pertes_possessions=poss_losses,
             pertes_perimetre_possessions=losses_scope,
+            # P2-209 (décision) : la fin des 30 s n'est PAS ajoutée aux pertes de balle (une perte = ballon perdu en jeu,
+            # souvent codée deux fois : ligne « perte » + issue de possession) ; elle est comptée à part et affichée.
+            fins_30s=sum(e['issue'] == 'fin_30s' for e in poss),
             # P1-297 : une possession close par un but / tir / exclusion / penalty / fin des 30 s ne peut pas AUSSI être
             # perdue. Plus de pertes que de possessions pouvant finir par une perte (issue « perte » ou vide) = possessions
             # incomplètement codées : avant, « perd le ballon sur 100 % de ses possessions » à côté d'une seule possession

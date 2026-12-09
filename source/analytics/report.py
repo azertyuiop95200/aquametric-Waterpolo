@@ -539,8 +539,11 @@ def insights(S, spatial=None):
             out.append(f"{E(n)} : {nb(X['contre_attaques'], 'contre-attaque')}, {nb(X['contre_attaques_buts'], 'but')}.")
         if X['pertes'] and X['possessions'] and X.get('pct_pertes') is not None:
             lost = X.get('pertes_perimetre_possessions', X['pertes'])
+            f30 = X.get('fins_30s') or 0
             out.append(f"{E(n)} perd le ballon sur {p0(X['pct_pertes'])} de ses possessions codées ({nb(lost, 'perte')} sur "
-                       f"{X['possessions']} possession{'s' if X['possessions'] > 1 else ''}).")
+                       f"{X['possessions']} possession{'s' if X['possessions'] > 1 else ''}"
+                       + (f", hors {nb(f30, 'fin des 30 s', 'fins des 30 s')} comptée{'s' if f30 > 1 else ''} à part" if f30 else '')
+                       + ").")
         elif X['pertes'] and X['possessions'] and X.get('pertes_possessions_incoherent'):
             lost, can_lose = X['pertes_possessions_incoherent']
             out.append(f"{E(n)} : {nb(lost, 'perte codée', 'pertes codées')} pour {nb(can_lose, 'possession', 'possessions')} "
@@ -716,6 +719,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             ('Pertes de balle', A['pertes'], B['pertes'], None), ('Contres', A['contres'], B['contres'], None),
             ('Arrêts gardienne', A['arrets'], B['arrets'], None), ('Arrêts %', A['pct_arrets'], B['pct_arrets'], p0),
             ('Sprints gagnés', A['sprints'], B['sprints'], None)]
+    if A.get('fins_30s') or B.get('fins_30s'):
+        # P2-209 : fins des 30 s comptées à part (non incluses dans « Pertes de balle »), affichées pour ne pas les perdre.
+        i = next(k for k, r in enumerate(rows) if r[0] == 'Pertes de balle') + 1
+        rows.insert(i, ('Fins des 30 s (hors pertes)', A.get('fins_30s', 0), B.get('fins_30s', 0), None))
     # Une ligne dont le type d'événement n'est jamais codé dans le match affiche « – (non codé) », jamais 0 – 0.
     coded = set(S.get('types_codes') or [])
 
@@ -821,7 +828,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     if poss_unknown:  # P1-298 : possessions d'une seule équipe codées -> « – » chez l'autre, jamais 0
         # Pertes aussi quand l'équipe n'a aucune ligne « perte » : ses pertes ne pouvaient venir que des possessions.
         loss_rows = set(S.get('pertes_inconnues') or [])
-        unknown_rows = lambda T, l: T in poss_unknown and (l.split(' (')[0] in ('Possessions', 'Buts / possession')
+        unknown_rows = lambda T, l: T in poss_unknown and (l.split(' (')[0] in ('Possessions', 'Buts / possession', 'Fins des 30 s')
                                                          or (T in loss_rows and l.split(' (')[0] == 'Pertes de balle'))
         rows = [(l, None if unknown_rows('A', l) else a, None if unknown_rows('B', l) else b, f) for l, a, b, f in rows]
     if uncoded:
