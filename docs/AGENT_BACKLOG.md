@@ -10,6 +10,12 @@ ou fichiers de stats), (3) un lien YouTube.
 - La session cloud de l'agent **n'a pas d'accès réseau pour pip** : `fastapi` et `sqlalchemy`
   ne sont pas installés. Seuls les tests purs (`analytics/`, services sans SQLAlchemy) tournent
   localement : `cd source && python -m pytest -q tests/test_analytics_*.py`.
+- **Passage 145 : pip fonctionne de nouveau** (`pip install -q -r source/requirements.txt pytest-xdist`) → suite complète
+  locale possible : `cd source && PYTHONPATH=. DATABASE_URL=sqlite:///$TMP/ci.db UPLOAD_DIR=$TMP/up EVIDENCE_DIR=$TMP/ev python -m pytest -q`
+  (~3 min, séquentiel ; `-n` impossible : base SQLite partagée). 4 échecs ENVIRONNEMENTAUX attendus localement
+  (`rapidocr-onnxruntime==1.4.4` introuvable pour ce Python : `test_analysis_measurement_recovery` ×3,
+  `test_ocr_lazy_preprocessing` ×1) — verts en CI. Parcours de bout en bout réel (sans simulation) faisable avec
+  TestClient + vidéo synthétique ffmpeg : très utile pour trouver des défauts d'affichage.
 - Vérification complète = CI GitHub. Méthode utilisée : pousser une branche `agent/<item>`,
   lancer `gh api -X POST repos/azertyuiop95200/aquametric-waterpolo/actions/workflows/v12-ci.yml/dispatches -f ref=agent/<item>`,
   attendre (~2–3 min), lire la conclusion
@@ -2582,6 +2588,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   accordés via `report.nb`. Restent volontairement « période(s) non codée(s) » (listes de périodes) et la finition signée
   décimale (« +1,5 but(s) »).
 - [x] **P2-205** (passage 144, lacune du passage 143) Suivi 3D / logiciel local : `.ogv` / `.ogg` acceptés à l'import du site mais refusés au suivi 3D (`tracking3d_routes.VIDEO_EXT`, repris par `local_start_routes.LOCAL_VIDEO_EXT`). Ajoutés (OpenCV lit le Theora avec le bon nombre d'images, vérifié). `tests/test_tracking3d_ogv_p2_205.py` : tout format direct du site est accepté par le suivi 3D (comparaison des ensembles) + lecture OpenCV d'un .ogv de 20 images.
+- [x] **P2-206** (passage 145, trouvé par parcours de bout en bout réel) Chronologies du rapport : valeurs internes affichées — « unclassified_action_candidate », « goal » (chronologie unifiée), « arret », « hors_cadre », « tir », « temps_mort » (chronologie codée et détail de la chronologie unifiée, page de revue des candidats du codage). Ajout de libellés (`analytics/events.TYPE_LABEL`, `ISSUE_LABEL`, `coded_label`) et de champs ADDITIONNELS `type_label` / `issue_label` / `situation_label` (`coding_summary().timeline`) et `action_label` (`services/unified_timeline`) ; les valeurs d'origine restent inchangées (exports, tests existants). Gabarits : `analysis_result_clean_v2.html`, `analysis_report_portable.html`, `match_coding.html`. `tests/test_unified_timeline_labels_p2_206.py` (4).
+- [x] **P2-207** (passage 145) Section « Analyse tactique et limites de couverture » du rapport : dictionnaire brut rendu par la macro générique (« tone neutral », « requires tracking for », « Catégorie power_play », « INSUFFICIENT DATA »). Nouveau gabarit `templates/tactical_summary.html` (confiance en français, indicateurs, remarques avec preuve, tableau des phases : séquences, lecture, principes/schémas repliés, « à mesurer par suivi vidéo », limites). Quand un codage existe, note explicite : la lecture tactique repose sur les événements vérifiés de la vidéo et ne recompte pas le codage, dont l'analyse par situation est dans le rapport statistique (lien). `tests/test_tactical_summary_p2_207.py` (4).
+- [ ] **P2-208** (passage 145, lacune) La lecture tactique (`services/tactical_engine.analyze_match_tactics`) n'utilise que les événements vérifiés (VideoEvent) : un match analysé uniquement par fichier de stats/codage obtient « Données insuffisantes » alors que le codage contient situations et issues. Piste : construire des séquences de phase depuis les lignes codées (`situation` superiorite/inferiorite/contre_attaque) via `analytics`, étiquetées « codé », sans fusion avec les événements vérifiés. Critère : codage avec 3 tirs en supériorité → phase Supériorité avec 3 séquences « codées ».
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes
   importées (et par des tests + `live-browser-capture-e2e.yml`) : pas supprimables sans aplatir la chaîne (gros chantier).
   `analysis_input_routes_v2.create_flexible_uploaded_match`/`create_flexible_url_analysis` masquées,
@@ -4960,3 +4969,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : vérifier P1-296 sur une vraie capture YouTube (humain : comparer l'instant d'un but au temps
   du lecteur), fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions humaines,
   P3-1.
+
+### 2026-12-09 ~12:40–13:15 UTC (passage 145)
+- Environnement : **pip fonctionne de nouveau** → suite complète exécutée localement (1 776 passés, 4 échecs
+  environnementaux attendus faute de `rapidocr-onnxruntime==1.4.4`, verts en CI) ; section « Environnement » mise à jour.
+- Angle nouveau : parcours de bout en bout RÉEL (TestClient, sans simulation) pour les 3 entrées — fichier unique
+  (vidéo synthétique ffmpeg 24 s), multi-fichiers (Q2.mp4 + Q1.mp4 dans le désordre + 2 CSV `,` / `;` dont une ligne
+  invalide), lien YouTube (`/analysis/url/create` → capture d'onglet) : toutes les pages du parcours répondent 200
+  (résultat, statistiques, codage, rapport HTML, ZIP, CSV, statut), ordre Q1/Q2 respecté, score codé juste (1–1,
+  2 / 2 tirs), périodes 3–4 manquantes signalées, aucun candidat compté comme statistique.
+- Fait : P2-206 (chronologies du rapport en français : types/issues internes remplacés par des libellés, valeurs
+  d'origine conservées), P2-207 (lecture tactique rédigée au lieu d'un dictionnaire brut ; renvoi explicite au rapport
+  statistique quand un codage existe).
+- Tests : `tests/test_unified_timeline_labels_p2_206.py` (4), `tests/test_tactical_summary_p2_207.py` (4) ; suite
+  complète locale OK (hors 4 échecs environnementaux) ; CI v12-ci sur `agent/p2-206` avant l'avance rapide de main.
+- Lacunes : P2-208 (lecture tactique aveugle au codage / fichier de stats — « Données insuffisantes » sur un match
+  entièrement codé ; atténué par la note de P2-207). Pas d'autre texte brut (`mot_mot`) restant sur les pages du
+  parcours après correctifs.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : P2-208, vérifier P1-296 sur une vraie capture YouTube (humain), fusion PR #111 (humain) pour
+  P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions humaines, P3-1. Réutiliser le parcours de bout en
+  bout réel (scripts décrits ci-dessus) à chaque passage pour détecter des régressions d'affichage.
