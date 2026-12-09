@@ -147,6 +147,37 @@ def duplicate_parts(files: list[tuple[Path, str]]) -> list[tuple[str, str]]:
     return found
 
 
+def duplicate_streams(files: list[tuple[object, str]]) -> list[tuple[str, str]]:
+    """Comme ``duplicate_parts`` pour des fichiers reçus pas encore enregistrés (objets fichier avec seek/read) ;
+    la position de lecture est remise au début."""
+    import hashlib
+    by_size: dict[int, list[tuple[object, str]]] = {}
+    for fh, name in files:
+        try:
+            fh.seek(0, 2)
+            size = fh.tell()
+            fh.seek(0)
+        except (OSError, AttributeError, ValueError):
+            continue
+        by_size.setdefault(size, []).append((fh, name))
+    found: list[tuple[str, str]] = []
+    for group in by_size.values():
+        if len(group) < 2:
+            continue
+        seen: dict[str, str] = {}
+        for fh, name in group:
+            digest = hashlib.sha256()
+            for block in iter(lambda: fh.read(4 * 1024 * 1024), b""):
+                digest.update(block)
+            fh.seek(0)
+            key = digest.hexdigest()
+            if key in seen:
+                found.append((name, seen[key]))
+            else:
+                seen[key] = name
+    return found
+
+
 def duplicate_message(found: list[tuple[str, str]]) -> str:
     shown = " ; ".join(f"« {dup} » est identique à « {kept} »" for dup, kept in found[:3])
     more = f" (et {len(found) - 3} autre(s))" if len(found) > 3 else ""

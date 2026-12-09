@@ -482,6 +482,10 @@ async def _new_match_from_uploads(request, db, user, files, title, team_a_name, 
     refused = [f.filename for f in files if Path(f.filename or "").suffix.lower() not in VIDEO_EXT | CONVERT_EXTENSIONS]
     if refused:  # P2-198 : vérifié AVANT tout enregistrement
         raise HTTPException(status_code=400, detail=f"Format vidéo non pris en charge : {', '.join(refused[:5])}.")
+    from services.video_parts import duplicate_message, duplicate_streams
+    found = duplicate_streams([(f.file, f.filename or "vidéo") for f in files])
+    if found:  # P1-295 : même vidéo choisie deux fois → durée et actions doublées dans le match regroupé
+        raise HTTPException(status_code=400, detail=duplicate_message(found))
     jobs = []
     try:
         from services.natural_order import natural_key

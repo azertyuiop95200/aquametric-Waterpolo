@@ -49,3 +49,37 @@ def test_upload_of_same_file_twice_is_refused_and_cleaned(monkeypatch):
     assert set(UPLOAD_DIR.iterdir()) == before  # aucune partie laissée sur le disque
     with SessionLocal() as db:
         assert not db.query(Match).join(Team, Match.team_id == Team.id).filter(Team.name == team).count()
+
+
+def test_duplicate_streams_resets_position():
+    import io
+    from services.video_parts import duplicate_streams
+    a, b, c = io.BytesIO(b"abc" * 10), io.BytesIO(b"abd" * 10), io.BytesIO(b"abc" * 10)
+    a.read(5)
+    assert duplicate_streams([(a, "Q1.mp4"), (b, "Q2.mp4"), (c, "copie.mp4")]) == [("copie.mp4", "Q1.mp4")]
+    assert a.tell() == 0 and c.read() == b"abc" * 10
+
+
+def test_tracking3d_multi_upload_refuses_same_file_twice(tmp_path, monkeypatch):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    import tracking3d_routes as t3d
+    from main import app
+    monkeypatch.setattr(t3d, "UPLOAD_ROOT", tmp_path / "t3d")
+    monkeypatch.setenv("AQUAMETRIC_LOCAL", "1")
+    stored = []
+
+    async def fake_store(video, d):
+        stored.append(video.filename)
+        return {"video_name": video.filename, "duration_s": 480.0}
+    monkeypatch.setattr(t3d, "_store_video", fake_store)
+    client = TestClient(app)
+    email = f"p1295b-{uuid.uuid4().hex[:10]}@example.com"
+    assert client.post("/register", data={"name": "T", "email": email, "password": "password123"},
+                       follow_redirects=False).status_code == 303
+    files = [("video", ("Q1.mp4", b"same" * 100, "video/mp4")), ("video", ("Q2.mp4", b"diff" * 100, "video/mp4")),
+             ("video", ("Q1 (1).mp4", b"same" * 100, "video/mp4"))]
+    data = {"mode": "tracking", "title": "Match", "team_a_name": "Blancs", "team_b_name": "Bleus"}
+    r = client.post("/tracking-3d/new", data=data, files=files, follow_redirects=False)
+    assert r.status_code == 400 and "Q1 (1).mp4" in r.text
+    assert stored == []  # refusé avant tout enregistrement
