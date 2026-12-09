@@ -1,22 +1,24 @@
-"""V6 capture routing: timeline-safe match scope and truthful final progress."""
+"""V6 capture routing: timeline-safe match scope and truthful final progress.
+
+P3-1 (passage 150) : le ``turbo_finish_capture`` de cette couche est retiré — jamais appelé, la route
+/finish réellement servie est V16 -> ... -> V10 (finalisation autonome).
+"""
 from __future__ import annotations
 
 import json
 import re
-import shutil
 
-from fastapi import Depends, Form, Request
+from fastapi import Depends, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from db import get_db
 from models import AnalysisJob
-from analysis_product_routes import _capture_session_dir, _owned_match, _source_start_second
+from analysis_product_routes import _owned_match, _source_start_second
 from capture_turbo_routes_v5 import turbo_append_chunk, turbo_create_session, turbo_progress_frame
 from capture_turbo_routes_v5 import turbo_browser_capture_page as _v5_page
 from capture_turbo_routes_v5 import turbo_capture_status as _v5_status
-from capture_turbo_routes_v5 import turbo_finish_capture as _v5_finish
 
 
 def _json_body(response) -> dict:
@@ -190,42 +192,3 @@ def turbo_capture_status(match_id: int, request: Request, session_id: str, db: S
             progress["phase"] = job.message or progress.get("phase") or "consolidation Vision/OCR"
             progress["final_job_progress"] = raw
     return JSONResponse({"ok": True, "progress": progress})
-
-
-def turbo_finish_capture(
-    match_id: int,
-    request: Request,
-    session_id: str = Form(...),
-    source_start_second: float = Form(0.0),
-    source_duration_seconds: float = Form(0.0),
-    playback_rate: float = Form(1.0),
-    parallel_segments: int = Form(1),
-    scope_mode: str = Form("auto"),
-    analysis_scope_start_second: float = Form(0.0),
-    analysis_scope_end_second: float = Form(0.0),
-    db: Session = Depends(get_db),
-):
-    response = _v5_finish(
-        match_id=match_id,
-        request=request,
-        session_id=session_id,
-        source_start_second=source_start_second,
-        source_duration_seconds=source_duration_seconds,
-        playback_rate=playback_rate,
-        parallel_segments=parallel_segments,
-        scope_mode=scope_mode,
-        analysis_scope_start_second=analysis_scope_start_second,
-        analysis_scope_end_second=analysis_scope_end_second,
-        db=db,
-    )
-    payload = _json_body(response)
-    if payload.get("needs_match_selection"):
-        user, match = _owned_match(match_id, request, db)
-        shutil.rmtree(_capture_session_dir(user, match, session_id), ignore_errors=True)
-        payload["recapture_selected_range"] = True
-        payload["message"] = (
-            "Plusieurs matchs plausibles ont été détectés. Choisis la plage : "
-            "AquaMetric relancera une capture ciblée pour ne jamais mélanger les rencontres."
-        )
-        return JSONResponse(payload)
-    return response

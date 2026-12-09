@@ -4,21 +4,23 @@ This layer keeps the V7/V8 async analysis and quality protection, while fixing
 production stalls and misleading progress:
 - live AI progress no longer plateaus around 85% while the last video seconds are
   still being read;
-- /finish acknowledges the background consolidation immediately with HTTP 200;
+- (historique) /finish acquittait la consolidation en HTTP 200 — désormais porté par V10 ;
 - multi-match scope selection is evaluated before requiring capture bytes;
 - final 90–99% progress only follows a currently running analysis job, never a
   completed job left over from an earlier run.
+
+P3-1 (passage 150) : le ``turbo_finish_capture`` de cette couche est retiré — jamais appelé, la route
+/finish réellement servie est V16 -> ... -> V10 (finalisation autonome).
 """
 from __future__ import annotations
 
-from fastapi import BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import Depends, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from analysis_product_routes import _capture_session_dir, _owned_match
 from capture_turbo_routes import _read_state, _write_state
-from capture_turbo_routes_v7 import _finalize_capture_job, _segments
 from capture_turbo_routes_v7 import (  # ex-V8 fusionnée dans V7
     turbo_append_chunk,
     turbo_browser_capture_page,
@@ -105,95 +107,3 @@ def turbo_capture_status(
     if status in {"complete", "partial"}:
         state.setdefault("redirect", f"/matches/{match_id}/analysis/result")
     return JSONResponse({"ok": True, "progress": state})
-
-
-def turbo_finish_capture(
-    match_id: int,
-    request: Request,
-    background_tasks: BackgroundTasks,
-    session_id: str = Form(...),
-    source_start_second: float = Form(0.0),
-    source_duration_seconds: float = Form(0.0),
-    playback_rate: float = Form(1.0),
-    parallel_segments: int = Form(1),
-    scope_mode: str = Form("auto"),
-    analysis_scope_start_second: float = Form(0.0),
-    analysis_scope_end_second: float = Form(0.0),
-    db: Session = Depends(get_db),
-):
-    user, match = _owned_match(match_id, request, db)
-    root = _capture_session_dir(user, match, session_id)
-    if not root.is_dir():
-        raise HTTPException(status_code=404, detail="Session de capture expirée ou introuvable : relancer la capture depuis la page du match.")
-
-    state = _read_state(root)
-    mode = scope_mode if scope_mode in {"auto", "single", "manual", "multiple"} else str(state.get("scope_mode") or "auto")
-    chosen_start = max(0.0, float(analysis_scope_start_second or state.get("analysis_scope_start_second") or source_start_second or 0.0))
-    chosen_end = max(0.0, float(analysis_scope_end_second or state.get("analysis_scope_end_second") or 0.0))
-
-    if mode == "manual" and chosen_end > chosen_start:
-        state.update({
-            "scope_mode": "manual",
-            "analysis_scope_start_second": chosen_start,
-            "analysis_scope_end_second": chosen_end,
-            "scope_confirmed": True,
-        })
-        _write_state(root, state)
-    elif mode in {"auto", "multiple"} and bool(state.get("multiple_match_candidates")):
-        candidates = list(state.get("match_candidates") or [])
-        first = float(candidates[0].get("first_second") or source_start_second or 0.0) if candidates else float(source_start_second or 0.0)
-        last = float(candidates[-1].get("last_second") or source_duration_seconds or 0.0) if candidates else float(source_duration_seconds or 0.0)
-        return JSONResponse({
-            "ok": True,
-            "needs_match_selection": True,
-            "message": "Plusieurs matchs plausibles ont été détectés. Choisis la plage avant consolidation.",
-            "match_candidates": candidates,
-            "suggested_start": max(0.0, first - 30.0),
-            "suggested_end": max(first + 60.0, min(float(source_duration_seconds or last + 900.0), last + 900.0)),
-        })
-
-    source_path = root / "capture.webm"
-    if not source_path.exists():
-        raise HTTPException(status_code=404, detail="Vidéo de capture absente pour cette session : relancer la capture depuis la page du match.")
-    if source_path.stat().st_size < 64 * 1024:
-        raise HTTPException(status_code=422, detail="Capture trop courte : aucune image vidéo exploitable reçue (vérifier que l’onglet de la vidéo est bien partagé et que la lecture a démarré).")
-
-    if state.get("status") in {"queued_finalization", "finalizing"}:
-        return JSONResponse({
-            "ok": True,
-            "accepted": True,
-            "analysis_percent": max(89.0, float(state.get("analysis_percent") or 0.0)),
-            "status_url": f"/matches/{match_id}/analysis/browser-capture/status?session_id={session_id}",
-            "redirect": f"/matches/{match_id}/analysis/result",
-        })
-
-    start = max(0.0, float(state.get("source_start_second") or source_start_second or 0.0))
-    total_duration = max(0.0, float(state.get("source_duration_seconds") or source_duration_seconds or 0.0))
-    rate = max(1.0, min(4.0, float(state.get("playback_rate") or playback_rate or 1.0)))
-    segments = _segments(state.get("parallel_segments") or parallel_segments)
-    state.update({
-        "status": "queued_finalization",
-        "phase": "dernier fragment reçu · consolidation rapide en arrière-plan",
-        "analysis_percent": 89.0,
-        "read_percent": 100.0,
-    })
-    _write_state(root, state)
-    match.status = "browser_capture_finalizing"
-    db.commit()
-
-    background_tasks.add_task(
-        _finalize_capture_job,
-        match_id,
-        str(root),
-        start,
-        total_duration,
-        rate,
-        segments,
-    )
-    return JSONResponse({
-        "ok": True,
-        "accepted": True,
-        "analysis_percent": 89.0,
-        "status_url": f"/matches/{match_id}/analysis/browser-capture/status?session_id={session_id}",
-        "redirect": f"/matches/{match_id}/analysis/result",
-    })

@@ -3,6 +3,9 @@
 AquaMetric only reports AI progress after OpenCV decodes real captured pixels.
 This layer also keeps a best-effort OCR record of title/scoreboard banners so a
 long video containing several matches can be flagged before final consolidation.
+
+P3-1 (passage 150) : le ``turbo_finish_capture`` de cette couche est retiré — jamais appelé, la route
+/finish réellement servie est V16 -> ... -> V10 (finalisation autonome).
 """
 from __future__ import annotations
 
@@ -31,7 +34,6 @@ from capture_turbo_routes import (
 from capture_turbo_routes import turbo_append_chunk as _append_chunk
 from capture_turbo_routes import turbo_capture_status as _capture_status
 from capture_turbo_routes import turbo_create_session as _create_session
-from capture_turbo_routes_v4 import turbo_finish_capture as _finish_capture
 from services.scoreboard_ocr import ocr_image, ocr_available
 
 
@@ -348,54 +350,3 @@ def turbo_progress_frame(
 
 def turbo_capture_status(match_id: int, request: Request, session_id: str, db: Session = Depends(get_db)):
     return _capture_status(match_id=match_id, request=request, session_id=session_id, db=db)
-
-
-def turbo_finish_capture(
-    match_id: int,
-    request: Request,
-    session_id: str = Form(...),
-    source_start_second: float = Form(0.0),
-    source_duration_seconds: float = Form(0.0),
-    playback_rate: float = Form(1.0),
-    parallel_segments: int = Form(1),
-    scope_mode: str = Form("auto"),
-    analysis_scope_start_second: float = Form(0.0),
-    analysis_scope_end_second: float = Form(0.0),
-    db: Session = Depends(get_db),
-):
-    user, match = _owned_match(match_id, request, db)
-    root = _capture_session_dir(user, match, session_id)
-    if not root.is_dir():
-        raise HTTPException(status_code=404, detail="Session de capture expirée ou introuvable : relancer la capture depuis la page du match.")
-    state = _read_state(root)
-    mode = scope_mode if scope_mode in {"auto", "single", "manual", "multiple"} else str(state.get("scope_mode") or "auto")
-    chosen_start = max(0.0, float(analysis_scope_start_second or state.get("analysis_scope_start_second") or source_start_second or 0.0))
-    chosen_end = max(0.0, float(analysis_scope_end_second or state.get("analysis_scope_end_second") or 0.0))
-    if mode == "manual" and chosen_end > chosen_start:
-        state["scope_mode"] = "manual"
-        state["analysis_scope_start_second"] = chosen_start
-        state["analysis_scope_end_second"] = chosen_end
-        state["scope_confirmed"] = True
-        _write_state(root, state)
-    elif mode in {"auto", "multiple"} and bool(state.get("multiple_match_candidates")):
-        candidates = list(state.get("match_candidates") or [])
-        first = float(candidates[0].get("first_second") or source_start_second or 0.0) if candidates else float(source_start_second or 0.0)
-        last = float(candidates[-1].get("last_second") or source_duration_seconds or 0.0) if candidates else float(source_duration_seconds or 0.0)
-        return JSONResponse({
-            "ok": True,
-            "needs_match_selection": True,
-            "message": "Plusieurs bandeaux/matchs plausibles ont été détectés. Choisis la plage avant la consolidation.",
-            "match_candidates": candidates,
-            "suggested_start": max(0.0, first - 30.0),
-            "suggested_end": max(first + 60.0, min(float(source_duration_seconds or last + 900.0), last + 900.0)),
-        })
-    return _finish_capture(
-        match_id=match_id,
-        request=request,
-        session_id=session_id,
-        source_start_second=source_start_second,
-        source_duration_seconds=source_duration_seconds,
-        playback_rate=playback_rate,
-        parallel_segments=parallel_segments,
-        db=db,
-    )

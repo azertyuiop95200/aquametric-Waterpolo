@@ -10,6 +10,9 @@ Key changes:
   blurry, preserving source-time mapping and avoiding duplicated seconds;
 - live JPEG frames are retained only during the analysis session as a fallback
   evidence source and deleted once the core report is ready.
+
+P3-1 (passage 150) : le ``turbo_finish_capture`` de cette couche est retiré — jamais appelé, la route
+/finish réellement servie est V16 -> ... -> V10 (finalisation autonome).
 """
 from __future__ import annotations
 
@@ -21,23 +24,24 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from fastapi import BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy.orm import Session
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
-from analysis_product_routes import EVIDENCE_DIR, UPLOAD_DIR, _capture_session_dir, _owned_match
-from capture_turbo_routes import _FAST_CAPTURE_SENTINEL, _read_state, _write_state
-from capture_turbo_routes_v6 import turbo_append_chunk, turbo_create_session
+from analysis_product_routes import _capture_session_dir, _owned_match
+from capture_turbo_routes import _read_state, _write_state
+from capture_turbo_routes_v6 import turbo_append_chunk, turbo_create_session  # ré-exportées vers V9
 from capture_turbo_routes_v6 import turbo_browser_capture_page as _v6_page
 from capture_turbo_routes_v6 import turbo_capture_status as _v6_status
 from capture_turbo_routes_v6 import turbo_progress_frame as _v6_frame
-from db import SessionLocal, get_db
-from models import Match
-from services.browser_capture_media import normalize_browser_capture
-from services.deep_analysis_sequences import materialize_deep_sequence_pack
-from services.mosaic_match_analysis import run_mosaic_analysis
-from services.rapid_match_analysis import RapidAnalysisError, run_rapid_analysis
+from db import get_db
+# Lues comme attributs ``v7.<nom>`` par V10 / V14 / V16 (et remplacées par les tests) : à garder ici tant que la
+# chaîne n'est pas aplatie, même si V7 ne les appelle plus elle-même (P3-1, passage 150).
+from services.browser_capture_media import normalize_browser_capture  # noqa: F401
+from services.deep_analysis_sequences import materialize_deep_sequence_pack  # noqa: F401
+from services.mosaic_match_analysis import run_mosaic_analysis  # noqa: F401
+from services.rapid_match_analysis import run_rapid_analysis  # noqa: F401
 
 log = logging.getLogger("aquametric.browser_capture.v7")
 
@@ -362,197 +366,3 @@ def _cleanup_pixels_keep_state(root: Path) -> None:
     shutil.rmtree(root / "derived", ignore_errors=True)
     shutil.rmtree(root / "live_frames", ignore_errors=True)
     (root / "next_index.txt").unlink(missing_ok=True)
-
-
-def _finalize_capture_job(match_id: int, root_value: str, start: float, total_duration: float, rate: float, segments: int) -> None:
-    root = Path(root_value)
-    db = SessionLocal()
-    try:
-        match = db.get(Match, match_id)
-        if not match or not root.is_dir():
-            return
-        source_path = root / "capture.webm"
-        derived_dir = root / "derived"
-        derived_dir.mkdir(parents=True, exist_ok=True)
-        state = _read_state(root)
-        state.update({"status": "finalizing", "analysis_percent": 90.0, "phase": "normalisation rapide de la capture"})
-        _write_state(root, state)
-
-        analysis_source, media_info = normalize_browser_capture(source_path, derived_dir, fast_analysis=True)
-        state = _read_state(root)
-        state.update({
-            "analysis_percent": 92.0,
-            "phase": "Vision/OCR final ciblé · réutilisation de la pré-analyse live",
-            "media_normalization": media_info.get("normalization", "unknown"),
-        })
-        _write_state(root, state)
-
-        if segments >= 4 and total_duration > start + 30.0:
-            result = run_mosaic_analysis(
-                db,
-                match,
-                analysis_source,
-                source_start_second=start,
-                source_duration_seconds=total_duration,
-                playback_rate=rate,
-                parallel_segments=segments,
-                visual_samples=176,
-                ocr_samples=40,
-            )
-        else:
-            encoded_offset = (_FAST_CAPTURE_SENTINEL + start) if rate >= 1.75 else start
-            result = run_rapid_analysis(
-                db,
-                match,
-                analysis_source,
-                derived_dir,
-                include_audio=False,
-                visual_samples=176,
-                ocr_samples=40,
-                source_kind="browser_capture",
-                persist_visual_artifacts=False,
-                time_offset_seconds=encoded_offset,
-            )
-
-        match.status = "browser_capture_analyzed"
-        db.commit()
-        summary = result.get("summary", {}) or {}
-        state = _read_state(root)
-        state.update({
-            "status": "complete",
-            "analysis_percent": 100.0,
-            "read_percent": 100.0,
-            "phase": "rapport Vision prêt",
-            "redirect": f"/matches/{match_id}/analysis/result",
-            "visual_samples": int(summary.get("visual_samples") or 0),
-            "scoreboard_observations": int(summary.get("scoreboard_observations") or 0),
-            "parallel_segments": int(summary.get("parallel_segments") or segments),
-        })
-        _write_state(root, state)
-
-        # Core report is already available at 100%. This enrichment is deliberately
-        # non-blocking from the user's point of view.
-        try:
-            materialize_deep_sequence_pack(
-                db,
-                match,
-                UPLOAD_DIR,
-                EVIDENCE_DIR,
-                max_targets=48,
-                max_clips=0,
-                max_image_targets=0,
-            )
-        except Exception as exc:
-            state = _read_state(root)
-            state["warning"] = f"Rapport principal prêt; enrichissement de séquences partiel: {exc}"
-            state["status"] = "partial"
-            _write_state(root, state)
-            match.status = "browser_capture_analyzed_partial"
-            db.commit()
-        finally:
-            _cleanup_pixels_keep_state(root)
-    except Exception as exc:
-        log.exception("async browser capture finalization failed match=%s", match_id)
-        try:
-            state = _read_state(root)
-            state.update({
-                "status": "failed",
-                "phase": "échec de la consolidation finale · capture conservée pour reprise",
-                "analysis_percent": max(90.0, float(state.get("analysis_percent") or 0.0)),
-                "error": str(exc),
-                "retry_available": True,
-            })
-            _write_state(root, state)
-        except Exception:
-            pass
-        try:
-            match = db.get(Match, match_id)
-            if match:
-                match.status = "browser_capture_failed"
-                db.commit()
-        except Exception:
-            db.rollback()
-    finally:
-        db.close()
-
-
-def turbo_finish_capture(
-    match_id: int,
-    request: Request,
-    background_tasks: BackgroundTasks,
-    session_id: str = Form(...),
-    source_start_second: float = Form(0.0),
-    source_duration_seconds: float = Form(0.0),
-    playback_rate: float = Form(1.0),
-    parallel_segments: int = Form(1),
-    scope_mode: str = Form("auto"),
-    analysis_scope_start_second: float = Form(0.0),
-    analysis_scope_end_second: float = Form(0.0),
-    db: Session = Depends(get_db),
-):
-    user, match = _owned_match(match_id, request, db)
-    root = _capture_session_dir(user, match, session_id)
-    source_path = root / "capture.webm"
-    if not root.is_dir() or not source_path.exists():
-        raise HTTPException(status_code=404, detail="Session de capture expirée ou introuvable : relancer la capture depuis la page du match.")
-    if source_path.stat().st_size < 64 * 1024:
-        raise HTTPException(status_code=422, detail="Capture trop courte : aucune image vidéo exploitable reçue (vérifier que l’onglet de la vidéo est bien partagé et que la lecture a démarré).")
-
-    state = _read_state(root)
-    if state.get("status") in {"queued_finalization", "finalizing"}:
-        return JSONResponse({
-            "ok": True,
-            "accepted": True,
-            "status_url": f"/matches/{match_id}/analysis/browser-capture/status?session_id={session_id}",
-            "redirect": f"/matches/{match_id}/analysis/result",
-        }, status_code=202)
-
-    mode = scope_mode if scope_mode in {"auto", "single", "manual", "multiple"} else str(state.get("scope_mode") or "auto")
-    chosen_start = max(0.0, float(analysis_scope_start_second or state.get("analysis_scope_start_second") or source_start_second or 0.0))
-    chosen_end = max(0.0, float(analysis_scope_end_second or state.get("analysis_scope_end_second") or 0.0))
-    if mode == "manual" and chosen_end > chosen_start:
-        # Manual mode is expected to arrive through a recaptured selected range.
-        state.update({"scope_mode": "manual", "analysis_scope_start_second": chosen_start, "analysis_scope_end_second": chosen_end, "scope_confirmed": True})
-    elif mode in {"auto", "multiple"} and bool(state.get("multiple_match_candidates")):
-        candidates = list(state.get("match_candidates") or [])
-        first = float(candidates[0].get("first_second") or source_start_second or 0.0) if candidates else float(source_start_second or 0.0)
-        last = float(candidates[-1].get("last_second") or source_duration_seconds or 0.0) if candidates else float(source_duration_seconds or 0.0)
-        return JSONResponse({
-            "ok": True,
-            "needs_match_selection": True,
-            "message": "Plusieurs matchs plausibles ont été détectés. Choisis la plage avant consolidation.",
-            "match_candidates": candidates,
-            "suggested_start": max(0.0, first - 30.0),
-            "suggested_end": max(first + 60.0, min(float(source_duration_seconds or last + 900.0), last + 900.0)),
-        })
-
-    start = max(0.0, float(state.get("source_start_second") or source_start_second or 0.0))
-    total_duration = max(0.0, float(state.get("source_duration_seconds") or source_duration_seconds or 0.0))
-    rate = max(1.0, min(4.0, float(state.get("playback_rate") or playback_rate or 1.0)))
-    segments = _segments(state.get("parallel_segments") or parallel_segments)
-    state.update({
-        "status": "queued_finalization",
-        "phase": "dernier fragment reçu · consolidation rapide mise en file",
-        "analysis_percent": 89.0,
-        "read_percent": 100.0,
-    })
-    _write_state(root, state)
-    match.status = "browser_capture_finalizing"
-    db.commit()
-
-    background_tasks.add_task(
-        _finalize_capture_job,
-        match_id,
-        str(root),
-        start,
-        total_duration,
-        rate,
-        segments,
-    )
-    return JSONResponse({
-        "ok": True,
-        "accepted": True,
-        "analysis_percent": 89.0,
-        "status_url": f"/matches/{match_id}/analysis/browser-capture/status?session_id={session_id}",
-        "redirect": f"/matches/{match_id}/analysis/result",
-    }, status_code=202)

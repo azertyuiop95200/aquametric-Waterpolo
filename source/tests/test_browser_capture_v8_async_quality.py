@@ -32,11 +32,17 @@ def test_quality_detector_distinguishes_blank_from_detailed_mosaic():
 
 def test_v7_quality_pause_is_time_safe_and_final_rescan_is_bounded():
     source = (ROOT / "capture_turbo_routes_v7.py").read_text(encoding="utf-8")
-    assert "BackgroundTasks" in source
-    assert '"accepted": True' in source
-    assert "fast_analysis=True" in source
-    assert "visual_samples=176" in source
-    assert "ocr_samples=40" in source
+    # P3-1 (passage 150) : la finalisation V7 (jamais appelée : la route réelle est V16 -> V10) est retirée ; les
+    # garanties de finalisation asynchrone sont vérifiées sur V10, qui porte la finalisation réellement servie.
+    finalize = (ROOT / "capture_turbo_routes_v10.py").read_text(encoding="utf-8")
+    assert "BackgroundTasks" in finalize
+    assert '"accepted": True' in finalize
+    assert "fast_analysis=True" in finalize
+    # Rescan final borné : jamais plus que l'ancien plafond V7 (176 images, 40 lectures OCR), quel que soit le cas.
+    for state, span, segments in (({}, 7200, 1), ({}, 1200, 1), ({"progressive_samples": 50}, 3600, 2),
+                                  ({"saved_live_frames": 500}, 3600, 4)):
+        visual, ocr, _reason = _final_scan_budget(state, 0, span, segments)
+        assert 0 < visual <= 176 and 0 < ocr <= 40
     assert "recorder.start(3000)" in source
     assert "enterQualityPause" in source
     assert "recorder.pause()" in source
@@ -55,10 +61,12 @@ def test_v8_resolves_post_render_match_urls_prebuffers_and_caps_quality_pauses()
 def test_v9_removes_85_plateau_and_uses_normal_async_http_handoff():
     source = (ROOT / "capture_turbo_routes_v9.py").read_text(encoding="utf-8")
     assert "moving = min(87.5, read * 0.884)" in source
-    assert '"analysis_percent": 89.0' in source
-    assert '"accepted": True' in source
-    assert "status_code=202" not in source
-    assert "multiple_match_candidates" in source
+    # P3-1 (passage 150) : /finish de V9 (masqué par V10, jamais appelé) retiré ; mêmes garanties sur V10.
+    finalize = (ROOT / "capture_turbo_routes_v10.py").read_text(encoding="utf-8")
+    assert '"analysis_percent": 89.0' in finalize
+    assert '"accepted": True' in finalize
+    assert "status_code=202" not in finalize and "status_code=202" not in source
+    assert "multiple_match_candidates" in finalize
 
 
 def test_v10_adapts_warmup_and_v16_removes_final_report_wait():
