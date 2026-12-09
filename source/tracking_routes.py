@@ -76,10 +76,11 @@ def _video_info(path: Path) -> dict:
     try:
         if not cap.isOpened():
             return {}
-        fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
-        frames = cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0
+        from services.video_duration import plausible_duration
+        # P1-294 : nombre d'images négatif (enregistrement sans durée) → durée 0 = inconnue, jamais négative.
+        duration = plausible_duration(cap.get(cv2.CAP_PROP_FPS) or 25.0, cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
         return {"width": int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), "height": int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
-                "duration_s": float(frames / fps) if fps else 0.0}
+                "duration_s": float(duration or 0.0)}
     finally:
         cap.release()
 

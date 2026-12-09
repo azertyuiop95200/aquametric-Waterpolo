@@ -138,6 +138,13 @@ def concat_parts(parts: list[Path], target: Path, *, names: list[str] | None = N
         raise VideoPartsError(f"Trop de parties vidéo (max {MAX_PARTS}).")
     names = list(names or [p.name for p in parts])
     rows, offset, signatures, metas = [], 0.0, set(), []
+    # P1-294 : une partie enregistrée par un navigateur / un écran (WebM de MediaRecorder) n'a ni durée ni index :
+    # ffprobe et OpenCV la voyaient « illisible » et tout l'import multi-fichiers était refusé. Les parties sont des
+    # copies importées : durée réécrite EN PLACE par copie de flux (sans réencodage) avant la lecture des métadonnées.
+    from services.video_duration import ensure_known_duration
+    for part in parts:
+        if part.is_file():
+            ensure_known_duration(part)
     sounds = [_has_audio(part) for part in parts]
     for index, part in enumerate(parts):
         meta = ffprobe_video(part)

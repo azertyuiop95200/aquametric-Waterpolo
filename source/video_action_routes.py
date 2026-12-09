@@ -105,6 +105,11 @@ def _convert_stored_video(db, match, job, upload_dir) -> bool:
     stored = getattr(match, "video_path", "") or ""
     source = Path(upload_dir) / Path(stored).name
     if not (stored and needs_conversion(source) and source.is_file()):
+        if stored and source.is_file():
+            # P1-294 : enregistrement de navigateur / d'écran sans durée (WebM de MediaRecorder) : durée et index
+            # réécrits en place (copie de flux) pour que le suivi vidéo, les extraits et le lecteur aient une durée.
+            from services.video_duration import ensure_known_duration
+            ensure_known_duration(source)
         return True
     base_message = f"Conversion de la vidéo {source.suffix} en .mp4 (lecture dans le rapport)"
     job.message = base_message + "."
