@@ -28,8 +28,34 @@ def coded_stats_notice(db, match) -> dict | None:
         value = score.get(team)
         return "?" if value is None else str(value)
 
-    return {"count": int(coding.event_count), "name_a": names.get("A") or "Équipe A",
-            "name_b": names.get("B") or "Équipe B", "score_a": _goals("A"), "score_b": _goals("B")}
+    name_a, name_b = names.get("A") or "Équipe A", names.get("B") or "Équipe B"
+    return {"count": int(coding.event_count), "name_a": name_a, "name_b": name_b,
+            "score_a": _goals("A"), "score_b": _goals("B"),
+            "teams": _team_rows(summary, {"A": name_a, "B": name_b}),
+            "situations": _situation_rows(summary)}
+
+
+def _team_rows(summary, names) -> list[dict]:
+    """P2-215 : buts / tirs / efficacité codés par équipe (inconnu = None, mêmes règles que le rapport complet)."""
+    score, shots = summary.get("score") or {}, summary.get("shots") or {}
+    rows = []
+    for team in ("A", "B"):
+        goals, tirs = score.get(team), shots.get(team)
+        rows.append({"name": names[team], "goals": goals, "shots": tirs,
+                     "pct": round(100 * goals / tirs, 1) if goals is not None and tirs else None})
+    return rows if any(r["goals"] is not None or r["shots"] is not None for r in rows) else []
+
+
+def _situation_rows(summary) -> list[dict]:
+    """P2-215 : buts / tirs codés par situation (supériorité, contre-attaque, penalty…), hors jeu placé."""
+    out = []
+    for s in summary.get("situations") or []:
+        if s.get("situation") in ("jeu_place", "", None):
+            continue
+        teams = s.get("teams") or {}
+        out.append({"label": s.get("label") or s.get("situation"),
+                    "teams": [teams.get("A"), teams.get("B")]})
+    return out
 
 
 def has_video(match) -> bool:
