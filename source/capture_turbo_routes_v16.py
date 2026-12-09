@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from html import escape as _html_escape
 import json
+import math
 import logging
 import os
 from pathlib import Path
@@ -487,6 +488,17 @@ def _enrichment_running(sessions_root: Path, user, match) -> bool:
     return False
 
 
+def _finite_form(value, default: float) -> float:
+    """P1-291 : les champs ``float = Form(...)`` acceptent « inf », « Infinity », « nan » (Pydantic). Propagés dans
+    la chaîne v4…v15, ils finissaient en ``Infinity`` dans l'état JSON de la session (réponse JSON refusée = erreur
+    500) ou en lecture « 100 % » (``min(100, nan)`` vaut 100). Valeur non finie = valeur par défaut."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return float(default)
+    return number if math.isfinite(number) else float(default)
+
+
 def turbo_create_session(
     match_id: int,
     request: Request,
@@ -503,6 +515,12 @@ def turbo_create_session(
 ):
     """Session de capture V15 ; la partie YouTube capturée et son décalage sont notés dans l'état de session."""
     user, match = _owned_match(match_id, request, db)
+    source_start_second = _finite_form(source_start_second, 0.0)
+    source_duration_seconds = _finite_form(source_duration_seconds, 0.0)
+    playback_rate = _finite_form(playback_rate, 2.0)
+    analysis_scope_start_second = _finite_form(analysis_scope_start_second, 0.0)
+    analysis_scope_end_second = _finite_form(analysis_scope_end_second, 0.0)
+    youtube_part_duration = _finite_form(youtube_part_duration, 0.0)
     choice = _youtube_part_choice(db, match, youtube_part)
     if choice and _enrichment_running(_capture_session_dir(user, match, "0" * 32).parent, user, match):
         # Les analyses d'une partie sont reliées par ordre de création : deux enrichissements simultanés
@@ -607,6 +625,12 @@ def turbo_finish_capture(
     db: Session = Depends(get_db),
 ):
     user, match = _owned_match(match_id, request, db)
+    source_start_second = _finite_form(source_start_second, 0.0)
+    source_duration_seconds = _finite_form(source_duration_seconds, 0.0)
+    playback_rate = _finite_form(playback_rate, 1.0)
+    analysis_scope_start_second = _finite_form(analysis_scope_start_second, 0.0)
+    analysis_scope_end_second = _finite_form(analysis_scope_end_second, 0.0)
+    client_read_percent = _finite_form(client_read_percent, 0.0)  # lecture inconnue ≠ lecture complète
     root = _capture_session_dir(user, match, session_id)
     existing = _read_report_marker(root) if root.is_dir() else {}
     if existing:
