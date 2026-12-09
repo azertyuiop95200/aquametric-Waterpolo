@@ -4812,3 +4812,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
   humaines (`after_timeouts`, format de séance de tirs au but, seuil de plaque tournante), P3-1.
+
+### 2026-12-09 ~06:40–07:15 UTC (passage 139)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décisions `after_timeouts` (P1-90), format de séance de tirs au but et seuil de plaque
+  tournante en attente). Aucun commit externe depuis le passage 138. Angle nouveau : modules analytics les moins
+  audités (`spatial`, `shot_context`, `camera_motion`, `tracking_export`, `json_events` valeurs non finies).
+- Fait : P1-292 (distances / sprints par piste : un changement d'identité de piste — saut de 6 m — était lissé en
+  déplacement plausible et compté ; coupure sur positions brutes), P3-58 (sifflets : ffmpeg d'imageio utilisé hors PATH,
+  lacune du passage 138).
+- Tests : 2 nouveaux fichiers (7 tests, ceux de P1-292 sur le saut échouent sans le correctif) ; 860 tests purs
+  analytics/suivi OK localement ; CI v12-ci verte sur `agent/p1-292` et `agent/p3-58` avant chaque avance rapide de main.
+- Note : la suppression des branches `agent/*` via `git push --delete` / `gh api DELETE` est refusée par le proxy
+  (403) ce passage — branches `agent/p1-292` et `agent/p3-58` laissées (déjà fusionnées dans main, sans risque).
+- Vérifié sans défaut : `json_events` (NaN / Infinity → rejet listé), `shot_context` (côté attaqué par période sur images
+  brutes, cohérent), `camera_motion.plausible`.
+- Lacunes : aucune nouvelle P0.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
+  humaines (`after_timeouts`, format de séance de tirs au but, seuil de plaque tournante), P3-1.
