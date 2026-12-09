@@ -292,6 +292,10 @@ def insert_parts(existing: Path, new_parts: list[Path], target: Path, *, names: 
         return manifest
     if count + len(new_parts) > MAX_PARTS:
         raise VideoPartsError(f"Trop de parties vidéo (max {MAX_PARTS}).")
+    from services.video_duration import ensure_known_duration
+    for part in [existing, *[Path(p) for p in new_parts]]:  # P1-294 : WebM de navigateur sans durée réparé en place
+        if part.is_file():
+            ensure_known_duration(part)
     base = ffprobe_video(existing)
     if not base.get("ok") or float(base.get("duration") or 0) <= 0:
         raise VideoPartsError("La vidéo déjà importée est illisible.")

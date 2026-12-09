@@ -42,3 +42,20 @@ def test_single_browser_recording_gets_a_duration_before_analysis(tmp_path):
     assert _convert_stored_video(db, match, job, tmp_path) is True
     assert match.video_path == video.name
     assert opencv_duration(video) == pytest.approx(5.0, abs=0.2)
+
+
+def test_forgotten_browser_recorded_part_can_be_inserted(tmp_path):
+    pytest.importorskip("cv2")
+    from services.video_parts import concat_parts, insert_parts
+    q1 = tmp_path / "q1.mp4"
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
+                    "testsrc=size=320x180:rate=25:duration=3", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(q1)], check=True)
+    q3 = tmp_path / "q3.mp4"
+    shutil.copy(q1, q3)
+    existing = tmp_path / "match.mp4"
+    concat_parts([q1, q3], existing, names=["q1.mp4", "q3.mp4"])
+    q2 = _live_webm(tmp_path / "q2.webm", 4)
+    manifest = insert_parts(existing, [q2], tmp_path / "match2.mp4", names=["q2.webm"], position=1)
+    assert [row["name"] for row in manifest["parts"]] == ["q1.mp4", "q2.webm", "q3.mp4"]
+    assert manifest["inserted_duration"] == pytest.approx(4.0, abs=0.2)
+    assert manifest["duration"] == pytest.approx(10.0, abs=0.4)
