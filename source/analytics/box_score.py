@@ -8,6 +8,7 @@ instant n'est inventé). Comparés au codage événementiel quand il existe : le
 import csv
 from collections import Counter
 import io
+import math
 import re
 from html import escape as E
 
@@ -451,7 +452,9 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                                  else float(cell.replace(',', '.')))
                     except ValueError:
                         raise ValueError(stat, cell) from None
-                    if value < 0 or (stat != 'minutes' and value != int(value)):
+                    # P1-286 : « inf » / « nan » / « 1e999 » acceptés par float() -> OverflowError (erreur 500 de
+                    # l'import) ou valeur absurde ; refusés comme toute case illisible.
+                    if not math.isfinite(value) or value < 0 or (stat != 'minutes' and value != int(value)):
                         raise ValueError(stat, cell)
                     row[stat] = value if stat == 'minutes' else int(value)
             except ValueError as exc:
