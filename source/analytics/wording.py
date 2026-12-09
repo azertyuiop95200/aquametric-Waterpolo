@@ -25,7 +25,7 @@ BEFORE = {'une même': 'un même', 'la même': 'le même', 'la': 'le', 'une': 'u
 AFTER = {'exclue': 'exclu', 'seule': 'seul', 'identifiée': 'identifié', 'saisie': 'saisi', 'comprise': 'compris',
          'codée': 'codé', 'retenue': 'retenu', 'isolée': 'isolé', 'adverse': 'adverse', 'entrée': 'entré',
          'sortie': 'sorti', 'concernée': 'concerné', 'inconnue': 'inconnu', 'absente': 'absent', 'libre': 'libre',
-         'renseignée': 'renseigné', 'comptée': 'compté', 'comptées': 'comptés', 'la même': 'le même', 'exclues': 'exclus', 'identifiées': 'identifiés', 'codées': 'codés', 'concernées': 'concernés'}
+         'renseignée': 'renseigné', 'attribuée': 'attribué', 'la plus dangereuse': 'le plus dangereux', 'comptée': 'compté', 'comptées': 'comptés', 'la même': 'le même', 'exclues': 'exclus', 'identifiées': 'identifiés', 'codées': 'codés', 'concernées': 'concernés'}
 
 _W = r'(?<![\w-])'  # début de mot (« d’une joueuse » : l'apostrophe sépare bien les mots)
 _E = r'(?![\w-])'
@@ -73,7 +73,7 @@ def _phrase(m):
 _QUOTED = re.compile(r'«\s?[\w’\'-]+\s?»')
 
 
-_EXCLUE = re.compile(r"(?<![\w-])([lL]['’])exclue(s?)(?![\w-])")
+_EXCLUE = re.compile(r"(?<![\w-])([lL](?:['’]|&#39;|&#x27;|&apos;))exclue(s?)(?![\w-])")  # HTML échappé compris
 
 
 def masculinize_text(text):

@@ -44,7 +44,46 @@ LABELS = {
     "dimensions": "Dimensions de la note", "confidence_score": "Confiance du modèle",
     "sample_size": "Taille de l’échantillon", "strengths": "Points forts observés",
     "improvements": "Axes de progression", "physical": "Évaluation physique",
+    # P2-214 : clés internes qui s'affichaient brutes (« readiness SPARSE », « player attribution pct »…).
+    "score": "Score de couverture (%)", "readiness": "Niveau de couverture", "components": "Couverture par information",
+    "player_attribution_pct": "Joueuse attribuée (%)", "period_pct": "Période renseignée (%)",
+    "phase_pct": "Phase de jeu renseignée (%)", "shot_zone_pct": "Zone de tir renseignée (%)",
+    "shot_type_pct": "Type de tir renseigné (%)", "pass_type_pct": "Type de passe renseigné (%)",
+    "loss_cause_pct": "Cause de perte renseignée (%)", "pressure_pct": "Pression renseignée (%)",
+    "decision_pct": "Décision renseignée (%)", "possession_pct": "Possession renseignée (%)",
+    "priority_gaps": "Informations à compléter en priorité", "event_count": "Actions prises en compte",
+    "classified": "Avec cause renseignée", "classified_pct": "Avec cause renseignée (%)",
+    "located": "Avec zone renseignée", "located_pct": "Avec zone renseignée (%)",
+    "distance_m_avg": "Distance de tir moyenne renseignée (m)", "shot_speed_kmh_avg": "Vitesse de tir moyenne (km/h)",
+    "shot_speed_kmh_max": "Vitesse de tir maximale (km/h)", "release_time_s_avg": "Temps de déclenchement moyen (s)",
+    "calibrated_speed_samples": "Vitesses mesurées avec calibration", "release_samples": "Déclenchements mesurés",
+    "typed": "Avec type renseigné", "typed_pct": "Avec type renseigné (%)",
+    "good": "Bonnes décisions", "neutral": "Décisions neutres", "poor": "Mauvaises décisions",
+    "good_pct": "Bonnes décisions (%)", "poor_pct": "Mauvaises décisions (%)",
+    "tagged": "Avec pression renseignée", "untagged": "Sans période renseignée",
+    "available": "Disponible", "mode": "Méthode", "terminal_actions": "Actions de fin de possession",
+    "note": "Remarque", "tone": "Tonalité", "title": "Constat", "text": "Explication", "evidence": "Preuve",
+    "rated": "Évaluation produite", "raw_dimensions": "Dimensions avant pondération",
+    "physical_note": "Évaluation physique (remarque)", "confidence_label": "Niveau de confiance",
+    "rating_band": "Appréciation", "coverage_score": "Couverture des dimensions (%)",
+    "covered_dimensions": "Dimensions couvertes", "distinct_event_types": "Types d’actions différents",
+    "phase_counts": "Actions par phase de jeu", "summary": "Synthèse", "engine_version": "Version du modèle",
 }
+from services.rating_labels import CONFIDENCE_LABELS, DIMENSION_LABELS, RATING_BAND_LABELS  # noqa: E402
+
+for _k, _v in DIMENSION_LABELS.items():
+    LABELS.setdefault(_k, _v)
+# Valeurs textuelles internes traduites à l'affichage : « valeur:<clé>:<valeur> » (propre à une clé) ou « valeur:<valeur> ».
+LABELS.update({f"valeur:confidence_label:{k}": v for k, v in CONFIDENCE_LABELS.items()})
+LABELS.update({f"valeur:rating_band:{k}": v for k, v in RATING_BAND_LABELS.items()})
+LABELS.update({
+    "valeur:readiness:ELITE READY": "Très complète", "valeur:readiness:STRONG": "Solide",
+    "valeur:readiness:USABLE": "Exploitable", "valeur:readiness:BUILDING": "En construction",
+    "valeur:readiness:SPARSE": "Insuffisante",
+    "valeur:mode:terminal-action proxy": "Estimée par les actions de fin de possession (aucune possession taguée)",
+    "valeur:mode:explicit possession ids": "Possessions taguées",
+    "valeur:tone:neutral": "Neutre", "valeur:tone:positive": "Point positif", "valeur:tone:warning": "Point de vigilance",
+})
 
 
 def observed_report(events, perspective=None):

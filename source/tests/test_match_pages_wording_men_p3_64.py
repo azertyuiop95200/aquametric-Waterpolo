@@ -34,7 +34,7 @@ def test_men_match_pages_are_masculine_but_navigation_is_unchanged():
     html = tactics.text
     main = html.split("</aside>", 1)[-1]
     assert "la gardienne" not in main and "le gardien" in main
-    assert "l'exclue" not in main
+    assert "l'exclue" not in main and "l&#39;exclue" not in main and "l&#39;exclu" in main  # Jinja échappe l'apostrophe
     # La navigation commune du site garde ses libellés.
     assert "Fiches joueuses" in html
     # Les autres méthodes et les réponses non HTML ne sont pas touchées.
@@ -51,3 +51,4 @@ def test_page_rewrite_skips_aside_and_rewrites_the_rest():
     html = "<aside><a>Fiches joueuses</a></aside><main><p>Rapport joueuse</p></main>"
     assert masculinize_page(html) == "<aside><a>Fiches joueuses</a></aside><main><p>Rapport joueur</p></main>"
     assert masculinize_text("suivre la rentrée de l’exclue") == "suivre la rentrée de l’exclu"
+    assert masculinize_text("de l&#39;exclue") == "de l&#39;exclu"
