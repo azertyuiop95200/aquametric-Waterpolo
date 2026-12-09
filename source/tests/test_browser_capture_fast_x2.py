@@ -32,9 +32,10 @@ def test_turbo_routes_start_real_preanalysis_while_capture_is_running():
     routes = (ROOT / "capture_turbo_routes.py").read_text(encoding="utf-8")
     # P3-1 (passage 150) : la réception d'image servie est celle de V5 (celle de la base, morte, est retirée) et la
     # finalisation servie celle de V10 ; la pré-analyse progressive reste dans la base.
-    frame_route = (ROOT / "capture_turbo_routes_v5.py").read_text(encoding="utf-8")
+    # Passage 152 : V5 fusionnée dans V7 (sa réception d'image s'appelle désormais ``_v5_frame``).
+    frame_route = (ROOT / "capture_turbo_routes_v7.py").read_text(encoding="utf-8")
     finalize = (ROOT / "capture_turbo_routes_v10.py").read_text(encoding="utf-8")
-    assert "def turbo_progress_frame" in frame_route
+    assert "def _v5_frame" in frame_route
     assert "_progressive_frame_analysis(" in frame_route
     assert "_progressive_frame_analysis" in routes
     assert "progressive_samples" in routes

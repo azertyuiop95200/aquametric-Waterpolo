@@ -39,7 +39,7 @@ from capture_turbo_routes_v16 import (
     turbo_finish_capture,
     turbo_progress_frame as _turbo_progress_frame_v16,
 )
-import capture_turbo_routes_v5 as _capture_v5
+import capture_turbo_routes_v7 as _capture_v5  # ex-V5 fusionnée dans V7 (P3-1, passage 152) : bandeaux OCR
 
 
 # V13's proven report finalizer used 10 targeted OCR checks. V16 accidentally

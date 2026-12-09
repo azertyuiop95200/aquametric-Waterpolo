@@ -384,7 +384,8 @@ def test_template_counts_are_agreed_in_french_p3_28():
         assert banned not in (root / "templates" / name).read_text(encoding="utf-8")
     for module in ("prospect_routes.py", "premium_national_routes.py", "video_session_routes.py"):
         assert "install_rating_labels(" in (root / module).read_text(encoding="utf-8")
-    assert "segment(s)" not in (root / "capture_turbo_routes_v5.py").read_text(encoding="utf-8")
+    # ex-V5 fusionnée dans V7 (P3-1, passage 152)
+    assert "segment(s)" not in (root / "capture_turbo_routes_v7.py").read_text(encoding="utf-8")
 
 
 def test_coach_dossier_page_in_french():
