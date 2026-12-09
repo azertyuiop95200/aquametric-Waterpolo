@@ -11,3 +11,7 @@ Source a4ae913610dc3d8e50971f4eeac19a7b831c23a5; regression fa548572c1ef98d60f26
 
 ## 2026-12-07 — absolute path regression handoff
 PR120 HEAD 51a38fdfa1b263257bbaa5b5e2a7684ce81dc255; source ebad5f6a95749e543c326024e2cf09aca2928a1b. Mixed relative/absolute batch rejected atomically; valid order retained. Prior local synthetic run reported 2/2; not rerun in this cycle. GitHub Actions lookup on exact HEAD returned zero runs for both pull_request and push. PR106 remains open and non-mergeable, head c5cdba4c98fe6e6f7c8cef436b6b5b1e5184d4b3. Consumer I: resolve launcher integration with Claude Code, run adapter tests in CI, wire trusted native selection and drop to automatic submission; per-file retry and real Q1 remain unverified. No milestone credit, merge or deployment.
+
+
+## 2026-12-09 — drop structure handoff
+PR120 tested HEAD 6a8debbf353e5a70907f056addbb0e0a53378e19. Local portable copy of fetched adapter and regression: python -m unittest -v test_drop_structure, 3/3 passed, including six malformed payload subcases, ordered valid paths and empty selection. Synthetic Linux only; no OS dialog or Q1. Actions queries pull_request and push both returned zero runs; combined status empty. Consumer I: arrange existing CI coverage for this branch and coordinate trusted bridge wiring with PR106; automatic submit, per-file progress and retry remain unvalidated. No milestone credit, merge or deployment.
