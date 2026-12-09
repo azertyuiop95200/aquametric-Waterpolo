@@ -770,10 +770,11 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             return '–'
         return f"{value} (hors {', '.join(missing)} : non codé{'s' if len(missing) > 1 else ''})" if missing else value
 
-    def snc(value):
+    def snc(value, sup_team=None):
         """Valeur de supériorité / infériorité, ou « – » quand aucune situation ni exclusion n'est codée (P1-41), ou
-        quand une équipe n'a aucune action codée (P1-245 : ses fautes et ses buts font les surnombres des deux équipes)."""
-        return value if sit_known and not uncoded else '–'
+        quand une équipe n'a aucune action codée (P1-245 : ses fautes et ses buts font les surnombres des deux équipes).
+        P2-211 : ``sup_team`` = supériorité de cette équipe codée, dont l'adversaire a ses fautes codées (P1-303) : mesurée."""
+        return value if sit_known and (not uncoded or (sup_team and excl_obtained_known(sup_team))) else '–'
     if not sit_known:
         rows = [('Supériorité % (non codé)', None, None, f) if l == 'Supériorité %' else (l, a, b, f) for l, a, b, f in rows]
     # P1-242 : aucun tir / possession codé en supériorité ou infériorité, mais un but suit de près une exclusion
@@ -783,16 +784,16 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         rows = [('Supériorité % (buts non codés)', None if sup_unknown['A'] else a, None if sup_unknown['B'] else b, f)
                 if l == 'Supériorité %' else (l, a, b, f) for l, a, b, f in rows]
 
-    def sup_cell(unknown, goals, opps, pct_value=None, label='buts non codés', floor=False, brutality=False):
+    def sup_cell(unknown, goals, opps, pct_value=None, label='buts non codés', floor=False, brutality=False, sup_team=None):
         """« buts/occasions[ · %] », ou « –/occasions · buts non codés » quand les buts en surnombre sont inconnus.
         P1-259 : ``floor`` = occasions relevées au nombre de buts (exclusions non codées) -> « 2/≥2 · % non mesuré »."""
         if unknown:
-            return snc(f"–/{opps}" + ('' if pct_value is False else f" · {label}"))
+            return snc(f"–/{opps}" + ('' if pct_value is False else f" · {label}"), sup_team)
         if floor:
             # P1-272 : ``brutality`` = plancher expliqué par une brutalité (plusieurs buts pour une exclusion codée).
             why = 'brutalité : 4 min de surnombre' if brutality else 'exclusions non codées'
-            return snc(f"{goals}/≥{opps}" + ('' if pct_value is False else f" · % non mesuré ({why})"))
-        return snc(f"{goals}/{opps}" + ('' if pct_value is False else f" · {p0(pct_value)}"))
+            return snc(f"{goals}/≥{opps}" + ('' if pct_value is False else f" · % non mesuré ({why})"), sup_team)
+        return snc(f"{goals}/{opps}" + ('' if pct_value is False else f" · {p0(pct_value)}"), sup_team)
     # P1-45 : contre-attaques non mesurées quand aucune possession ne porte de situation (ancien snapshot : inchangé).
     ca_known = S.get('contre_attaques_codees') is not False or S.get('types_codes') is None
 
@@ -839,7 +840,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         # P1-245 : colonne de l'équipe non codée vide ; chez l'autre, ce qui dépend des actions adverses aussi.
         dep = ('Exclusions obtenues', 'Supériorité %', 'Arrêts gardienne', 'Arrêts %')
         # P1-303 : exclusions obtenues de l'équipe codée = fautes commises de l'adversaire, codées (P1-301 / P2-210).
-        hide = lambda T, l: T in uncoded or (l.split(' (')[0] in dep and not (l.split(' (')[0] == 'Exclusions obtenues'
+        # P2-211 : idem pour sa supériorité (occasions = ces exclusions, buts = ses tirs codés en supériorité).
+        hide = lambda T, l: T in uncoded or (l.split(' (')[0] in dep and not (l.split(' (')[0] in ('Exclusions obtenues', 'Supériorité %')
                                                                              and excl_obtained_known(T)))
         rows = [(l, None if hide('A', l) else a, None if hide('B', l) else b, f) for l, a, b, f in rows]
     secs.append('<section id="comparatif"><h2>Comparatif des équipes</h2>'
@@ -883,7 +885,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 '<th title="Arrêts de la gardienne / tirs cadrés adverses de la période">Arrêts</th></tr></thead><tbody>'
                 + ''.join(f'<tr><td>{period_label(p)}</td><td>{r["buts"] if goals_known else "–"}</td><td>{r["encaisses"] if goals_known and not uncoded else "–"}</td><td>{r["tirs"] if shots_t[T] and goals_known else "–"}</td><td>{p0(r["pct"]) if shots_t[T] else "–"}</td>'
                           f'<td>{nc(r["possessions"], "possession") if T not in poss_unknown else "–"}</td><td>{nc(r["exclusions_obtenues"], "exclusion") if not uncoded or excl_obtained_known(T) else "–"}</td>'
-                          f'<td>{sup_cell(X.get("sup_buts_inconnus"), r["sup_buts"], r["sup_occasions"], False, floor=r.get("sup_occasions_plancher"))}</td>'
+                          f'<td>{sup_cell(X.get("sup_buts_inconnus"), r["sup_buts"], r["sup_occasions"], False, floor=r.get("sup_occasions_plancher"), sup_team=T)}</td>'
                           f'<td>{nc(r["pertes"], "perte", "possession") if T not in (S.get("pertes_inconnues") or []) else "–"}</td>'
                           f'<td>{saves_cell(r, T)}</td></tr>'
                           if (r := pp.get(p)) is not None else
@@ -964,7 +966,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                    'surnombre sont non mesurés (« – », pas zéro) et ces tirs apparaissent en « jeu placé ». Coder la '
                    'situation des tirs (colonne « situation ») pour les obtenir.</p>')
                 + '<div class="tiles">' + ''.join(
-                    f'<div class="tile"><div class="k">{E(X["nom"])} — supériorité</div><div class="v">{sup_cell(X.get("sup_buts_inconnus"), X["sup_buts"], X["sup_occasions"], X["sup_pct"], floor=X.get("sup_occasions_plancher"), brutality=X.get("sup_occasions_plancher_brutalite"))}</div></div>'
+                    f'<div class="tile"><div class="k">{E(X["nom"])} — supériorité</div><div class="v">{sup_cell(X.get("sup_buts_inconnus"), X["sup_buts"], X["sup_occasions"], X["sup_pct"], floor=X.get("sup_occasions_plancher"), brutality=X.get("sup_occasions_plancher_brutalite"), sup_team='A' if X is A else 'B')}</div></div>'
                     f'<div class="tile"><div class="k">{E(X["nom"])} — infériorité défendue</div><div class="v">{sup_cell((B if X is A else A).get("sup_buts_inconnus"), X["inf_occasions"] - X["inf_buts_encaisses"], X["inf_occasions"], X["inf_pct_defendu"], "buts encaissés non codés", floor=X.get("inf_occasions_plancher"), brutality=X.get("inf_occasions_plancher_brutalite"))}</div></div>'
                     f'<div class="tile"><div class="k">{E(X["nom"])} — penalties obtenus</div><div class="v">{nc(X["penalties_obtenus"], "penalty_concede")}</div></div>'
                     for X in (A, B)) + '</div>'

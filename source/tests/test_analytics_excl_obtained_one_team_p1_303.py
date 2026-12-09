@@ -43,3 +43,16 @@ def test_fully_uncoded_opponent_still_unknown():
     assert _cmp_row(build(S, events=rows), 'Exclusions obtenues') == ['–', '–']
     team = {r[0]: r[1:] for r in csv.reader(io.StringIO(teams_csv(S)))}
     assert team['Exclusions obtenues'] == ['', '']
+
+
+def test_p2_211_coded_team_superiority_shown():
+    S, rows = _S("2,4:00,B,2,exclusion,,,7\n2,3:55,A,5,possession,but,superiorite,\n2,3:50,A,5,tir,but,superiorite,\n")
+    assert S['equipes_non_codees_fautes'] == ['B']
+    html = build(S, events=rows)
+    assert _cmp_row(html, 'Supériorité %') == ['100 %', '–']
+    assert '1/1 · 100 %' in html  # tuile « supériorité » de l'équipe codée
+    team = {r[0]: r[1:] for r in csv.reader(io.StringIO(teams_csv(S)))}
+    assert team['Supériorités (occasions)'] == ['1', ''] and team['Buts en supériorité'] == ['1', '']
+    assert team['Supériorité %'] == ['100', '']
+    assert team['Buts encaissés en infériorité'] == ['', '']  # dépend des buts adverses : toujours inconnu
+    assert _cmp_row(html, 'Arrêts %') == ['–', '–']
