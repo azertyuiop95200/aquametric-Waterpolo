@@ -323,6 +323,10 @@ def fouls_table(S, video_link=None):
         return ''
     link = str(video_link or '')
     rows = []
+    # P1-311 : buts adverses inconnus (aucun tir codé, ou équipe adverse sans action codée) -> « – », pas « non ».
+    types = S.get('types_codes')
+    no_shots = types is not None and 'tir' not in types
+    uncoded = set(S.get('equipes_non_codees') or [])
     for f in rows_in:
         c = int(f.get('chrono') or 0)
         vs = f.get('video_s')
@@ -333,7 +337,7 @@ def fouls_table(S, video_link=None):
                     f'<td><span class="chip" style="background:var(--{f["equipe"]})"></span>{E(S["noms"][f["equipe"]])}</td>'
                     f'<td>{kind}</td><td>{("#" + E(f["joueur"])) if f.get("joueur") else "–"}</td>'
                     f'<td>{("#" + E(f["provoquee_par"])) if f.get("provoquee_par") else "–"}</td>'
-                    f'<td>{"oui" if f["but_adverse_20s"] else ("non (fin de période)" if c < 20 else "non")}</td>'
+                    f'<td>{"–" if no_shots or ("B" if f["equipe"] == "A" else "A") in uncoded else "oui" if f["but_adverse_20s"] else ("non (fin de période)" if c < 20 else "non")}</td>'
                     f'<td>{play}</td></tr>')
     return ('<h3 id="listeExclusions">Exclusions et penalties</h3><div style="overflow-x:auto"><table><thead><tr><th>Instant</th>'
             '<th>Équipe fautive</th><th>Faute</th><th>Fautive</th><th>Provoquée par</th><th>But adverse ≤ 20 s</th><th>Vidéo</th>'
@@ -743,9 +747,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     shots_known = S.get('tirs_manques_mesures') is not False
     # P1-251 : par équipe (feuille de buteuses d'une seule équipe) ; arrêts de T = tirs adverses mesurés.
     shots_t = {T: shots_measured(S, T) for T in ('A', 'B')}
-    saves_t = {T: shots_t[other(T)] for T in ('A', 'B')}
     # P1-244 : aucun tir codé (feuille de fautes seule…) : buts et score inconnus, jamais « 0 – 0 ».
     goals_known = S.get('types_codes') is None or 'tir' in S['types_codes']
+    # P1-310 : aucun tir codé -> arrêts inconnus aussi (avant : « Arrêts 0/0 » par période sur une feuille de fautes).
+    saves_t = {T: goals_known and shots_t[other(T)] for T in ('A', 'B')}
     # P1-245 : équipe sans aucune action codée : ses buts / tirs / fautes inconnus (score, surnombres, arrêts adverses).
     uncoded = list(S.get('equipes_non_codees') or [])
 
@@ -941,7 +946,14 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     def shot_head(T, X):
         # P1-243 / P1-251 : sans tir manqué codé (match ou équipe), « n buts » (pas « n/n (100 %) »).
         return f'{X["buts"]}/{X["tirs"]} ({p0(X["pct_tir"])})' if shots_t[T] else nb(X['buts'], 'but')
-    secs.append('<section id="tirs"><h2>Tirs : où, comment, avec quelle réussite</h2>'
+    if not goals_known:
+        # P1-311 : aucun tir codé (codage vide, feuille de fautes seule) : avant, « Équipe — 0/0 (–) » et un demi-bassin vide
+        # par équipe, comme si les tirs avaient été codés sans aucune tentative.
+        secs.append('<section id="tirs"><h2>Tirs : où, comment, avec quelle réussite</h2><p class="sub" id="tirsNonCodes">'
+                    'Aucun tir codé dans ce match : tirs, zones, distances et réussite non mesurés (« – », pas zéro). Coder '
+                    'les tirs (avec leur position x, y) ou importer la feuille des tirs pour les obtenir.</p></section>')
+    else:
+        secs.append('<section id="tirs"><h2>Tirs : où, comment, avec quelle réussite</h2>'
                 + ('' if shots_known else '<p class="sub" id="butsSeulsCodes">Seuls des buts sont codés (aucun tir arrêté, '
                    'hors cadre, contré ou sur le poteau) : nombre de tirs, réussite, cadrage et arrêts non mesurés (« – »). '
                    'Par zone et par situation : buts seuls (« n/– »).</p>')
@@ -968,7 +980,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + ('' if sit_known else '<p class="sub" id="situationsNonCodees">Aucune exclusion ni situation '
                    '« supériorité » / « infériorité » codée : supériorité et infériorité sont non mesurées '
                    '(« – », pas zéro). Coder les exclusions ou ces situations dans la colonne « situation » pour les obtenir.</p>')
-                + ('' if not any(sup_unknown.values()) else '<p class="sub" id="butsSurnombreNonCodes">Exclusions codées, '
+                + ('' if not any(sup_unknown.values()) or goals_known else '<p class="sub" id="butsSurnombreNonCodes">'
+                   'Exclusions codées, mais aucun tir codé : les occasions sont comptées, les buts marqués / encaissés en '
+                   'surnombre sont non mesurés (« – », pas zéro). Coder les tirs et leur situation pour les obtenir.</p>')  # P1-311
+                + ('' if not any(sup_unknown.values()) or not goals_known else '<p class="sub" id="butsSurnombreNonCodes">Exclusions codées, '
                    'mais aucun tir ni possession codé « superiorite » / « inferiorite », alors qu\'au moins un but suit une '
                    'exclusion adverse de moins de 20 s : les occasions sont comptées, les buts marqués / encaissés en '
                    'surnombre sont non mesurés (« – », pas zéro) et ces tirs apparaissent en « jeu placé ». Coder la '
@@ -989,7 +1004,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                           for X in (A, B) if X.get('inf_occasions_fin_periode'))
                 + '<div class="grid2">'
                 + ''.join(f'<div><h3>{E(X["nom"])}</h3>'
-                          + (sit_table(T, X) if T not in uncoded else '<p class="sub">Aucune action codée (non mesuré).</p>')
+                          + (sit_table(T, X) if T not in uncoded and goals_known else
+                             '<p class="sub">Aucune action codée (non mesuré).</p>' if T in uncoded else
+                             '<p class="sub">Aucun tir codé : buts et tirs par situation non mesurés.</p>')
                           + '</div>' for T, X in (('A', A), ('B', B))) + '</div>'
                 + after_timeouts_html(S) + after_exclusions_html(S) + '</section>')
 
