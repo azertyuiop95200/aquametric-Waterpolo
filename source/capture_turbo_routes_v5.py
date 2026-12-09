@@ -6,6 +6,9 @@ long video containing several matches can be flagged before final consolidation.
 """
 from __future__ import annotations
 
+import math
+from html import escape as _escape
+
 import json
 import re
 import unicodedata
@@ -146,19 +149,32 @@ def _observe_match_banners(root, image: np.ndarray, wall_second: float, match) -
     return state
 
 
+def _finite_scope_second(raw, default: float) -> float:
+    """P1-289 : instant de portée lu dans l'adresse (``scope_start`` / ``scope_end``).
+
+    « inf », « 1e999 » ou « nan » donnaient ``requestedScopeStart=inf`` dans le script de la page (identifiant JS
+    inconnu → tout le script de capture planté). Valeur non finie ou illisible = valeur par défaut.
+    """
+    try:
+        value = float(raw or default)
+    except (TypeError, ValueError):
+        return float(default)
+    if not math.isfinite(value):
+        return float(default)
+    return max(0.0, value)
+
+
 def turbo_browser_capture_page(match_id: int, request: Request, db: Session = Depends(get_db)):
     user, match = _owned_match(match_id, request, db)
     if not match.video_url:
         raise HTTPException(status_code=400, detail="Ce mode de capture demande un lien vidéo (YouTube ou http/https).")
-    mode = (request.query_params.get("scope_mode") or "auto").lower()
-    try:
-        scope_start = max(0.0, float(request.query_params.get("scope_start") or _source_start_second(match.video_url)))
-    except (TypeError, ValueError):
-        scope_start = _source_start_second(match.video_url)
-    try:
-        scope_end = max(0.0, float(request.query_params.get("scope_end") or 0.0))
-    except (TypeError, ValueError):
-        scope_end = 0.0
+    mode = (request.query_params.get("scope_mode") or "auto").strip().lower()
+    if mode not in {"auto", "single", "manual", "multiple"}:
+        # P1-290 : valeur de l'adresse recopiée telle quelle dans le HTML (« Portée: … ») et dans le script
+        # (``json.dumps`` n'échappe pas ``</script>``) = injection de script par lien piégé. Liste fermée.
+        mode = "auto"
+    scope_start = _finite_scope_second(request.query_params.get("scope_start"), _source_start_second(match.video_url))
+    scope_end = _finite_scope_second(request.query_params.get("scope_end"), 0.0)
 
     html = TEMPLATES.env.get_template("browser_capture_v4.html").render(
         request=request,
@@ -169,7 +185,7 @@ def turbo_browser_capture_page(match_id: int, request: Request, db: Session = De
         scope_end_second=scope_end,
         scope_mode=mode,
     )
-    scope_panel = f'''<div class="capture-permission" id="matchScopeState"><b>Match ciblé</b><div>{match.team.name} vs {match.opponent} · {getattr(match.team, 'category', '') or 'catégorie non précisée'}. Portée: {mode}.</div><div style="margin-top:8px">Si la vidéo contient plusieurs rencontres, AquaMetric compare les bandeaux OCR et demande une plage avant de mélanger deux matchs.</div></div>'''
+    scope_panel = f'''<div class="capture-permission" id="matchScopeState"><b>Match ciblé</b><div>{_escape(str(match.team.name or ''))} vs {_escape(str(match.opponent or ''))} · {_escape(str(getattr(match.team, 'category', '') or 'catégorie non précisée'))}. Portée: {mode}.</div><div style="margin-top:8px">Si la vidéo contient plusieurs rencontres, AquaMetric compare les bandeaux OCR et demande une plage avant de mélanger deux matchs.</div></div>'''
     html = html.replace(
         '<div class="capture-warning"><b>Rapport prioritaire :</b>',
         '<div class="capture-permission" id="videoProofState"><b>Vidéo réelle</b><div>En attente d’une image vidéo décodée côté serveur.</div></div>\n    ' + scope_panel + '\n    <div class="capture-warning"><b>Rapport prioritaire :</b>',

@@ -6,6 +6,7 @@ is allowed only when the user explicitly chooses manual scope.
 """
 from __future__ import annotations
 
+import math
 from urllib.parse import urlencode
 
 from fastapi import Depends, Form, HTTPException, Request
@@ -25,8 +26,11 @@ def _scope_query(scope_mode: str, scope_start_second: float, scope_end_second: f
         mode = "auto"
 
     if mode == "manual":
-        start = max(0.0, float(scope_start_second or 0.0))
-        end = max(0.0, float(scope_end_second or 0.0))
+        # P1-289 : « inf » / « nan » (accepté par le champ float) → 0 (vidéo entière), jamais « scope_start=inf ».
+        start = float(scope_start_second or 0.0)
+        end = float(scope_end_second or 0.0)
+        start = max(0.0, start) if math.isfinite(start) else 0.0
+        end = max(0.0, end) if math.isfinite(end) else 0.0
         if end and end <= start:
             end = 0.0
     else:
