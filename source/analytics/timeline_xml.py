@@ -15,6 +15,7 @@ ligne CSV dont les colonnes sont les noms de groupe ; la ligne passe ensuite par
 """
 import csv
 import io
+import math
 import re
 import xml.etree.ElementTree as ET
 
@@ -52,7 +53,9 @@ def _seconds(value):
         number = float(str(value).replace(',', '.'))
     except ValueError:
         return None
-    return number if number >= 0 else None
+    # P1-293 : « inf » / « 1e999 » = instant illisible comme « nan » (avant : le but entier était rejeté pour
+    # « video_s illisible », et un segment de période « Q1 » de fin infinie datait toutes les actions suivantes).
+    return number if math.isfinite(number) and number >= 0 else None
 
 
 def _split_team_button(code, aliases):
