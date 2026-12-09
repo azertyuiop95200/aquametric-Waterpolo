@@ -5065,3 +5065,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : vérifier P1-296 sur une vraie capture YouTube (humain), PR #111 (humain) pour P1-31,
   P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1. Réutiliser les balayages aléatoires (scripts décrits ci-dessus :
   codages aléatoires → `build` / exports, recherche de texte brut et d'invariants) après chaque changement d'`analytics/`.
+
+### 2026-12-09 ~16:40–17:10 UTC (passage 149)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine). Aucun commit externe depuis le passage 148. Angle : lacune notée au passage 148 (pertes d'une seule équipe
+  sans possession codée).
+- Fait : P1-306 (lignes « perte » d'une seule équipe, aucune possession codée de l'autre → ses pertes « – » au
+  comparatif, par période, dans les exports et par joueuse, au lieu de 0). Vérifié sans changement : sprints (ligne =
+  sprint gagné, 0 possible), points clés et couverture sur ce codage.
+- Tests : `test_analytics_losses_one_team_p1_306.py` (5) ; suite complète locale 1 825 passés (hors 4 échecs
+  environnementaux rapidocr) ; CI v12-ci verte sur `agent/p1-306` avant avance rapide de main.
+- Lacunes : aucune nouvelle P0/P1.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, vérifier P1-296 sur une vraie capture YouTube (humain),
+  P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1 (aplatir la chaîne capture_turbo v4…v16, gros chantier).
