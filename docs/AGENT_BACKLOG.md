@@ -16,6 +16,7 @@ ou fichiers de stats), (3) un lien YouTube.
   (`gh api "repos/.../actions/workflows/v12-ci.yml/runs?branch=agent/<item>&per_page=1"`),
   puis seulement si `success` : `git push origin agent/<item>:main` (fast-forward) et supprimer la branche.
 - D'autres agents/humains poussent des branches `r25-*` etc. : toujours `git fetch` + rebase avant push.
+- La suppression de branche distante (`git push --delete`) est refusée (HTTP 403) : laisser les branches `agent/*`, ne pas réessayer.
 
 ## Carte du code (parcours import → analyse → rapport)
 
@@ -4885,3 +4886,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
   humaines (`after_timeouts`, format de séance de tirs au but, seuil de plaque tournante), P3-1.
+
+### 2026-12-09 ~09:40–10:15 UTC (passage 142)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; décisions `after_timeouts` (P1-90), format de séance de tirs au but, seuil de plaque tournante). Aucun commit
+  externe depuis le passage 141. Angle nouveau : enregistrements de navigateur / d'écran (WebM sans durée) dans le
+  parcours PRINCIPAL d'import (fichier unique, multi-fichiers, ajout / insertion de parties), reproduits localement avec
+  ffmpeg (`-f webm pipe:1`).
+- Fait : P1-294 (multi-fichiers : parties WebM sans durée refusées « illisibles » → réparées en place et assemblées ;
+  fichier unique réparé avant l'analyse ; suivi vidéo jamais en durée négative ; insertion d'une partie oubliée idem),
+  P2-201 (modules du suivi 3D : nombre d'images négatif jamais lu comme une durée, lacune du passage 141).
+- Tests : 2 nouveaux fichiers (5 tests, ffmpeg + OpenCV, 4 exécutés localement, 1 dépend de fastapi → CI) ; tests purs
+  analytics + video_parts OK localement (875) ; CI v12-ci verte sur `agent/p1-294` (2 commits) avant l'avance rapide de
+  main ; CI v12-ci verte sur `agent/p2-201` avant l'avance rapide.
+- Vérifié sans défaut : `video_action_runner` (normalise déjà un WebM sans durée), `vision_baseline` (normalisation +
+  gardes `> 0`), `browser_capture_media._opencv_metadata`, `local_start_routes._probe`.
+- Lacunes : aucune nouvelle P0. `services/cap_number_vision.py` (lecture des numéros de bonnet, 296 lignes) n'est importé
+  nulle part : GARDÉ volontairement (brique candidate pour l'identité des joueuses, à brancher comme « candidat à
+  vérifier » avec preuves répétées) — ne pas supprimer sans décision.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
+  humaines (`after_timeouts`, format de séance de tirs au but, seuil de plaque tournante), brancher `cap_number_vision`
+  comme candidat (P2, à évaluer), P3-1.
