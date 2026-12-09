@@ -208,31 +208,31 @@ def _patch_quality_and_async_ui(html: str) -> str:
   }
   // P1-296 : un lecteur intégré peut se figer ou être remplacé SANS passer par l'état « buffering »
   // (publicité insérée, image bloquée, micro-coupures). L'instant source de chaque image étant
-  // start + temps actif × vitesse, tout ce qui suit serait décalé. Chaque lecteur garde donc un repère pris
-  // en pleine lecture (base = temps lu − temps actif × vitesse) : tant que la capture est juste, le temps lu
-  // vaut base + temps actif × vitesse. Un écart > DRIFT_MAX_S, ou une durée de vidéo plus courte que celle
-  // du match (publicité), fige la chronologie : enregistrement et autres lecteurs en pause, le lecteur fautif
+  // début du segment + temps actif × vitesse (même formule que le serveur, `_source_second_for_pane`), tout
+  // ce qui suit serait décalé. Le temps lu de chaque lecteur est donc comparé à cet instant attendu : un écart
+  // > DRIFT_MAX_S (y compris le retard de démarrage et une publicité d'avant-match), ou une durée de vidéo plus
+  // courte que celle du match (publicité), fige la chronologie : enregistrement et autres lecteurs en pause, le lecteur fautif
   // continue (la publicité se termine) ; reprise quand il a rejoint l'instant attendu, où il est replacé
   // (quelques dixièmes à ~1,2 s de contenu sautées plutôt qu'un décalage permanent). Au-delà de 90 s :
   // reprise forcée, signalée « à vérifier ».
-  let stallBase=[],stallDur=[],stallPaused=false,stallIdx=[],stallPauseCount=0;
+  let stallDur=[],stallGiveUp=[],stallPaused=false,stallIdx=[],stallPauseCount=0;
   const DRIFT_MAX_S=1.2,STALL_MAX_MS=90000,STALL_START_GRACE_S=3;
   function stallRate(){return Number(playbackRate)||1}
   function playerSecond(i){try{return Number(ytPlayers[i].getCurrentTime?ytPlayers[i].getCurrentTime():currentTimes[i])||0}catch(_){return 0}}
   function playerState(i){try{return Number(ytPlayers[i].getPlayerState?ytPlayers[i].getPlayerState():-1)}catch(_){return -1}}
   function playerDuration(i){try{return Number(ytPlayers[i].getDuration?ytPlayers[i].getDuration():0)||0}catch(_){return 0}}
   function playerAtEnd(i){const end=Number(segmentEnds[i]||0),now=playerSecond(i);return playerState(i)===0||(end>segmentStarts[i]&&now>=end-0.08)}
-  function expectedSecond(i){return stallBase[i]+activeWallSeconds()*stallRate()}
-  function otherVideo(i){const d=playerDuration(i);return stallDur[i]>0&&d>0&&d<stallDur[i]-2}
-  function noteDuration(i){const d=playerDuration(i);if(d>(stallDur[i]||0)+2){if(stallDur[i]>0)stallBase[i]=null;stallDur[i]=d}}
+  function expectedSecond(i){return Number(segmentStarts[i]||0)+activeWallSeconds()*stallRate()}
+  // la vidéo du match dure au moins jusqu'à la fin de la portée analysée : plus courte = autre vidéo (publicité)
+  function matchDuration(i){const sd=(typeof sourceDuration!=='undefined')?Number(sourceDuration)||0:0;return Math.max(sd,stallDur[i]||0)}
+  function otherVideo(i){const d=playerDuration(i),ref=matchDuration(i);return ref>0&&d>0&&d<ref-2}
+  function noteDuration(i){const d=playerDuration(i);if(d>(stallDur[i]||0))stallDur[i]=d}
   function embeddedPlayersStalled(){
     if(externalFallback||qualityPaused||stopping||!recorder||recorder.state!=='recording'||activeWallSeconds()<STALL_START_GRACE_S)return [];
     const out=[];
     for(let i=0;i<parallelSegments;i++){
-      if(!ytReady[i]||!ytPlayers[i]||playerAtEnd(i))continue;
-      noteDuration(i);const st=playerState(i);
-      if(stallBase[i]==null){if(st===1&&!otherVideo(i))stallBase[i]=playerSecond(i)-activeWallSeconds()*stallRate();continue}
-      if(st===3)continue;
+      if(!ytReady[i]||!ytPlayers[i]||stallGiveUp[i]||playerAtEnd(i))continue;
+      noteDuration(i);if(playerState(i)===3)continue;
       if(otherVideo(i)||Math.abs(playerSecond(i)-expectedSecond(i))>DRIFT_MAX_S)out.push(i);
     }
     return out;
@@ -248,11 +248,11 @@ def _patch_quality_and_async_ui(html: str) -> str:
   function checkStallResume(){
     if(!stallPaused||!qualityPaused||stopping)return;
     const waited=Date.now()-qualityPauseStarted;let allBack=true;
-    stallIdx.forEach(i=>{if(playerAtEnd(i))return;noteDuration(i);if(stallBase[i]==null){allBack=false;return}const st=playerState(i);
+    stallIdx.forEach(i=>{if(playerAtEnd(i))return;noteDuration(i);const st=playerState(i);
       if(otherVideo(i)||playerSecond(i)<expectedSecond(i)-0.3){allBack=false;try{if(st===2||st===5||st===-1){ytPlayers[i].mute();ytPlayers[i].playVideo()}}catch(_){}}});
     if(!allBack&&waited<STALL_MAX_MS){qualityRetryTimer=setTimeout(checkStallResume,500);return}
-    stallIdx.forEach(i=>{if(playerAtEnd(i))return;if(!allBack||stallBase[i]==null){stallBase[i]=null;return}const target=expectedSecond(i);try{if(Math.abs(playerSecond(i)-target)>0.25)ytPlayers[i].seekTo(target,true)}catch(_){}});
-    const msg=allBack?'Lecteur YouTube reparti · reprise de l’enregistrement sans décalage.':'Lecteur YouTube toujours figé après 90 s · reprise forcée : les instants qui suivent peuvent être décalés, à vérifier.';
+    stallIdx.forEach(i=>{if(playerAtEnd(i))return;if(!allBack){stallGiveUp[i]=true;return}const target=expectedSecond(i);try{if(Math.abs(playerSecond(i)-target)>0.25)ytPlayers[i].seekTo(target,true)}catch(_){}});
+    const msg=allBack?'Lecteur YouTube reparti · reprise de l’enregistrement sans décalage.':'Lecteur YouTube toujours figé après 90 s · reprise forcée, contrôle abandonné pour ce segment : les instants qui suivent peuvent être décalés, à vérifier.';
     resumeAfterQualityPause();setStatus(msg);
   }
   function adaptiveQualityGuard(){if(externalFallback||qualityPaused||stopping)return;if(embeddedQualityPoor()){enterQualityPause('buffering ou définition YouTube trop basse');return}const stalled=embeddedPlayersStalled();if(stalled.length)enterStallPause(stalled)}

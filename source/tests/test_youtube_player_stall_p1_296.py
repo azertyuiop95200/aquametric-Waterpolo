@@ -36,6 +36,7 @@ function setTimeout(fn,ms){const t={at:NOW+ms,fn,dead:false};timers.push(t);retu
 function clearTimeout(t){if(t)t.dead=true}
 const SCEN=__SCEN__;
 const parallelSegments=SCEN.segments,playbackRate=1;
+const sourceDuration=SCEN.sourceDuration||0;
 const segmentStarts=[],segmentEnds=[],currentTimes=[],ytReady=[],ytPlayers=[];
 const stalls=SCEN.stalls; // [{player, from (s de lecture du contenu), dur (s réelles)}]
 for(let i=0;i<parallelSegments;i++){
@@ -54,10 +55,13 @@ function pausePlayers(){ytPlayers.forEach(p=>p.pauseVideo())}
 function setStatus(s){statusLog.push(s)}
 __JS__
 // démarrage : enregistrement + lecture
-startedAt=NOW;recorder.state='recording';ytPlayers.forEach(p=>p.playVideo());
+startedAt=NOW;recorder.state='recording';
+const startDelay=SCEN.start_delay_ms||0;if(!startDelay)ytPlayers.forEach(p=>p.playVideo());
+for(const p of ytPlayers){const pre=(SCEN.preroll||[]).find(r=>r.player===p.i);if(pre){p.playing=true;p.stallLeft=pre.dur*1000;p.stallAd=true;p.adT=0}}
 const STEP=100;let maxErr=0;
 for(let ms=0;ms<SCEN.total_ms;ms+=STEP){
   NOW+=STEP;
+  if(startDelay&&ms===startDelay)ytPlayers.forEach(p=>{if(!p.playing){p.seekTo(segmentStarts[p.i]);p.seeks=0;p.playVideo()}});
   if(recorder.state==='recording')recorder.recordedMs+=STEP;
   for(const p of ytPlayers){
     // un gel (publicité) démarre quand le contenu atteint `from` ; pendant le gel le lecteur joue la pub
@@ -120,8 +124,9 @@ def test_lecture_normale_aucune_pause():
 
 def test_lecteur_jamais_reparti_reprise_forcee_signalee():
     res = _run({"segments": 1, "total_ms": 130_000, "stalls": [{"player": 0, "from": 5, "dur": 200}]})
-    assert res["recorder"] == "recording" or res["stallPauseCount"] >= 1
     assert any("reprise forcée" in s and "vérifier" in s for s in res["status"])
+    # contrôle abandonné pour ce lecteur : pas de boucle de pauses de 90 s, l'enregistrement continue
+    assert res["stallPauseCount"] == 1 and res["recorder"] == "recording" and res["qualityPaused"] is False
 
 
 def test_publicite_qui_remplace_la_video_et_son_temps():
@@ -148,3 +153,21 @@ def test_micro_coupures_accumulees_restent_bornees():
 
 
 DRIFT_BOUND = 1.7  # seuil de détection 1,2 s + une période de contrôle (0,5 s)
+
+
+def test_retard_de_demarrage_des_lecteurs_rattrape():
+    """Le lecteur démarre 1,8 s après l'enregistrement (rappel de playPlayers) : décalage permanent sans correctif."""
+    scen = {"segments": 2, "total_ms": 40_000, "stalls": [], "start_delay_ms": 1800}
+    res = _run(scen)
+    assert all(abs(e) < 0.3 for e in res["finalErr"]), res
+    js = _quality_js().replace("const stalled=embeddedPlayersStalled();if(stalled.length)enterStallPause(stalled)", "")
+    assert all(abs(e) > 1.5 for e in _run(scen, js)["finalErr"])
+
+
+def test_publicite_d_avant_match_rattrapee():
+    scen = {"segments": 1, "total_ms": 70_000, "stalls": [], "sourceDuration": 900,
+            "preroll": [{"player": 0, "dur": 20}]}
+    res = _run(scen)
+    assert abs(res["finalErr"][0]) < 0.3, res
+    js = _quality_js().replace("const stalled=embeddedPlayersStalled();if(stalled.length)enterStallPause(stalled)", "")
+    assert abs(_run(scen, js)["finalErr"][0]) > 15
