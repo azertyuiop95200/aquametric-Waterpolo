@@ -819,6 +819,10 @@ def compute(events, pool=None, team_names=None):
     passes = [e for e in events if e['type'] == 'passe']
     S['receptions_sans_receveuse'] = [T for T in ('A', 'B') if any(e['equipe'] == T for e in passes)
                                       and not any(e['equipe'] == T and e['joueur2'] for e in passes)]
+    # P1-299 : passes codées pour une seule équipe -> passes (données, reçues) de l'autre inconnues, pas « 0 » pour chaque
+    # joueuse : une équipe fait toujours des passes (le bloc « Passes et réseau » disait déjà « Aucune passe codée »).
+    S['passes_inconnues'] = [T for T in ('A', 'B') if passes and not any(e['equipe'] == T for e in passes)
+                             and any(e['equipe'] == other(T) for e in passes)]
     # Supériorité / infériorité mesurées seulement si des exclusions sont codées ou si au moins une possession / un tir
     # porte une situation autre que « jeu placé » (valeur par défaut d'une colonne vide) : sinon 0/0 serait faux (P1-41).
     # P1-168 : seules les situations 6c5 / 5c6 comptent ; un tir « penalty » ou « contre_attaque » (situation nécessaire
@@ -870,7 +874,8 @@ def player_stat_measured(S, team, types, provoked=False, received=False, assist=
 
     Non mesurée si aucun de ces types n'est codé dans le match, ou si ceux codés pour cette équipe ne portent jamais la
     joueuse (alors « 0 » serait inventé pour chacune). ``received`` : passes reçues (joueur2 de la passe). Type codé
-    dans le match mais pas pour cette équipe : mesuré (0 probable, l'adversaire en a). ``provoked`` : exclusions /
+    dans le match mais pas pour cette équipe : mesuré (0 probable, l'adversaire en a), sauf les fautes (P1-280) et
+    les passes (P1-299) : une équipe en fait toujours. ``provoked`` : exclusions /
     penalties provoqués (joueur2 de la faute adverse).
     ``assist`` : passes décisives (passeuse en joueur2 des buts, P1-83 / P1-105).
     Ancien instantané sans les clés : comportement d'avant."""
@@ -878,6 +883,8 @@ def player_stat_measured(S, team, types, provoked=False, received=False, assist=
         return bool(S.get('passes_dec_mesurees', True)) and team not in (S.get('passes_dec_inconnues') or [])
     if tuple(types) == ('faute',) and team in (S.get('fautes_inconnues') or []):
         return False  # P1-280 : fautes ordinaires codées pour l'autre équipe seulement
+    if tuple(types) == ('passe',) and team in (S.get('passes_inconnues') or []):
+        return False  # P1-299 : passes codées pour l'autre équipe seulement
     coded = S.get('types_codes')
     if coded is not None and not set(types) & set(coded):
         return False
