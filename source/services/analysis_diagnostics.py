@@ -9,6 +9,8 @@ def analysis_diagnostics(automatic: dict, verified_events: list) -> dict:
     # Do not equate a DB row, playback completion or a visual peak with a
     # measured sporting event. Historical 'complete' reports need this too.
     scores = _valid_score_rows(observations)
+    # P1-309 : lectures OCR du bandeau où un score a réellement été reconnu (les autres : texte illisible, chrono…).
+    score_readings = len(scores)
     scores = [r for r in scores if _status_kind(r) not in {"replay", "break"}
               and float(r.get("ocr_confidence") or 0) >= .65]
     latest = None
@@ -30,6 +32,7 @@ def analysis_diagnostics(automatic: dict, verified_events: list) -> dict:
         "message": messages.get(reason, "Résultats partiels : la couverture exhaustive du match n’est pas établie."),
         "ocr_reason": reason,
         "observations": len(observations),
+        "score_readings": score_readings,
         "verified_events": len(verified_events),
         "goal_candidates": sum(str(c.get("event_type", "")).startswith("goal_candidate_") for c in candidates),
         "unclassified_candidates": sum(c.get("event_type") == "unclassified_action_candidate" for c in candidates),
