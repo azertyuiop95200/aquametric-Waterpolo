@@ -140,6 +140,25 @@ def _goal_in_possession(events, poss, k):
     return _in_possession(events, poss, k, 'tir', 'but')
 
 
+def counter_attack_shots(events, team):
+    """P1-282 : une contre-attaque par tir codé « contre_attaque » de l'équipe — tir raté, arrêté ou contré compris —
+    les tirs d'une même attaque (rebond : même période, moins de 20 s d'écart, aucune action adverse codée entre les
+    deux) ne comptant qu'une fois. Plancher du nombre de contre-attaques : avant, seuls les BUTS en contre-attaque le
+    relevaient et le rapport affichait « Contre-attaques 0 » à côté d'un tir arrêté codé en contre-attaque."""
+    out, last = [], None
+    for e in events:
+        if e['equipe'] not in ('A', 'B'):
+            continue
+        if e['equipe'] != team:
+            last = None
+            continue
+        if e['type'] == 'tir' and e['situation'] == 'contre_attaque':
+            if not (last and last['periode'] == e['periode'] and abs(e['t'] - last['t']) <= 20):
+                out.append(e)
+            last = e
+    return out
+
+
 def transitions(events, team):
     """Transition défensive : possession adverse qui suit immédiatement une perte de l'équipe."""
     poss = [e for e in events if e['type'] == 'possession']
@@ -163,10 +182,11 @@ def transitions(events, team):
         groups = ([e for e in ps if e['issue'] == 'but'],
                   [e for e in events if e['type'] == 'tir' and e['equipe'] == t
                    and e['situation'] == 'contre_attaque' and e['issue'] == 'but'])
+        attempts = counter_attack_shots(events, t)  # P1-282 : tirs ratés en contre-attaque inclus
         # Plancher période par période (P1-127), comme les buts : jamais moins de contre-attaques que de buts dans une période.
         # P1-154 : buts plafonnés, période par période, par les buts du score retenu (tirs « but »).
         cap = Counter(e['periode'] for e in events if e['type'] == 'tir' and e['equipe'] == t and e['issue'] == 'but')
-        return per_period_occasions(ps, [], *groups), per_period_max(*groups, cap=cap)
+        return per_period_occasions(ps, [], *groups, attempts), per_period_max(*groups, cap=cap)
     opp_n, opp_goals = ca(_other(team))
     own_n, own_goals = ca(team)
     return dict(possessions_adverses_apres_perte=after_loss, buts_encaisses_apres_perte=conceded,

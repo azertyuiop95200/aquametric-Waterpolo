@@ -537,7 +537,8 @@ def compute(events, pool=None, team_names=None):
                                   [e for e in ts if e['situation'] == 'contre_attaque' and e['issue'] == 'but'],
                                   cap=goals_by_period)
         ca_n = advanced.per_period_occasions(ca, [], [e for e in ca if e['issue'] == 'but'],
-                                             [e for e in ts if e['situation'] == 'contre_attaque' and e['issue'] == 'but'])
+                                             [e for e in ts if e['situation'] == 'contre_attaque' and e['issue'] == 'but'],
+                                             advanced.counter_attack_shots(events, T))  # P1-282
         cnt = Counter(e['type'] for e in events if e['equipe'] == T)
         # Penalties : lignes « penalty_concede » de l'adversaire, jamais moins que les tirs de penalty codés (un tir de
         # penalty sans la faute codée affichait « 0 penalty obtenu » à côté du penalty tiré, P1-72). Hors tirs au but.
