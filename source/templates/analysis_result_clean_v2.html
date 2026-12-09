@@ -93,7 +93,7 @@
       </li>
       <li class="step {{ 'todo' if match.video_path else 'locked' }}" id="stepTracking">
         <div class="step-head"><span class="step-num">3</span><div><b>Suivi vidéo : distances, cartes, 3D</b>
-          <small>{% if match.video_path %}Calibration automatique du bassin, puis suivi.{% else %}Nécessite le fichier vidéo (étape 1) — ou <a href="/tracking-3d?match_id={{match.id}}" id="trackingFromMatch">lancez une analyse Tracking 3D / Gemini du lien YouTube</a>, rattachée à ce match (actions candidates).{% endif %}</small></div></div>
+          <small>{% if match.video_path %}Calibration automatique du bassin, puis suivi.{% elif match.video_url %}Nécessite le fichier vidéo (étape 1) — ou <a href="/tracking-3d?match_id={{match.id}}" id="trackingFromMatch">lancez une analyse Tracking 3D / Gemini du lien YouTube</a>, rattachée à ce match (actions candidates).{% else %}Nécessite le fichier vidéo (étape 1).{% endif %}</small></div></div>
         <div class="step-body"><div class="actions"><a class="btn secondary" id="trackingLink" href="/matches/{{match.id}}/suivi">Suivi vidéo (distances, cartes, 3D)</a></div></div>
       </li>
     </ol>
@@ -191,6 +191,9 @@
   {% set has_auto = vision.available or automatic.candidates or snapshot.verified_events or sequences %}
   <details class="tech-details" id="videoAnalysisDetails"{% if has_auto %} open{% endif %}>
     <summary><b>Analyse vidéo automatique</b> <small>{% if has_auto %}lecture du tableau, candidats IA, extraits — à vérifier{% else %}pas encore de données (importe ou capture la vidéo){% endif %}</small></summary>
+  {# P2-217 : match sans aucune vidéo (fichiers de stats seuls) : avant, « La fin du traitement… », « reconnaissance des
+     actions non activée », lectures du score, mesures physiques… alors qu'aucun traitement vidéo n'a eu lieu. #}
+  {% if has_auto or match.video_path or match.video_url %}
   {% include "analysis_scoreboard_evidence.html" %}
   {% include "analysis_all_measurements.html" %}
   <div class="report-grid">
@@ -328,6 +331,9 @@
     </section>
     {% endif %}
   </div>
+  {% else %}
+  <p class="evidence-note" id="noVideoAnalysis">Aucune vidéo pour ce match : aucune analyse vidéo automatique (lecture du tableau de score, actions candidates, extraits) n’a été faite. Les statistiques viennent du codage / des fichiers importés (étape 2) ; importer la vidéo à l’étape 1 ajoute l’analyse vidéo et le suivi.</p>
+  {% endif %}
   </details>
 </div>
 {% endblock %}
