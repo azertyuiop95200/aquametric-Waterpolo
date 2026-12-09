@@ -125,6 +125,15 @@ def _playing_minutes(text):
     return round(int(m.group(1)) + int(m.group(2)) / 60, 2)
 
 
+def fmt_minutes(value):
+    """Minutes décimales -> « 24:35 » (min:s, écriture des feuilles officielles) ; P3-55 : avant « 24.58 » (point anglais,
+    secondes illisibles) pour une saisie « 24:35 »."""
+    if value is None:
+        return '–'
+    total = int(round(float(value) * 60))
+    return f'{total // 60}:{total % 60:02d}'
+
+
 def _column(name):
     key = _norm(name)
     if key.replace('_/_', '/').replace('_/', '/').replace('/_', '/') in _GOALS_SHOTS_KEYS:
@@ -678,7 +687,7 @@ def minutes_checks(rows, names=None, period_s=480, overtime_s=None):
     saisies comme des minutes, colonne décalée…). Signalé « à vérifier », jamais corrigé."""
     names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
     cap = (4 * (period_s or 480) + 2 * (overtime_s or 180)) / 60
-    fmt = lambda v: f'{v:g}'
+    fmt = lambda v: f'{v:g}' if float(v) == int(v) else fmt_minutes(v)
     out = [f"{names[r['equipe']]} #{r['joueur']} : {fmt(r['minutes'])} min de jeu sur la feuille, plus que la durée "
            f"maximale du match ({fmt(cap)} min, prolongations comprises) — à vérifier."
            for r in rows if r.get('minutes') is not None and r['minutes'] > cap + 0.01]
@@ -699,11 +708,12 @@ def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_w
     cols = [s for s in STATS if any(s in r for r in rows)]
     tot = team_totals(rows)
     fmt = lambda v: '–' if v is None else (f'{v:g}' if isinstance(v, float) else str(v))
+    cell = lambda s, v: fmt_minutes(v) if s == 'minutes' else fmt(v)
     body = ''.join(
         f'<tr><td><span class="chip" style="background:var(--{r["equipe"]})"></span>{E(names[r["equipe"]])} #{E(r["joueur"])}'
-        f'{(" " + E(r["nom"])) if r.get("nom") else ""}</td>' + ''.join(f'<td>{fmt(r.get(s))}</td>' for s in cols) + '</tr>'
+        f'{(" " + E(r["nom"])) if r.get("nom") else ""}</td>' + ''.join(f'<td>{cell(s, r.get(s))}</td>' for s in cols) + '</tr>'
         for r in sorted(rows, key=lambda r: (r['equipe'], -r.get('buts', 0))))
-    foot = ''.join(f'<tr><td><b>Total {E(names[T])}</b></td>' + ''.join(f'<td><b>{fmt(tot[T].get(s))}</b></td>' for s in cols) + '</tr>'
+    foot = ''.join(f'<tr><td><b>Total {E(names[T])}</b></td>' + ''.join(f'<td><b>{cell(s, tot[T].get(s))}</b></td>' for s in cols) + '</tr>'
                    for T in ('A', 'B') if tot[T])
     disc = ''
     if discrepancies:
@@ -719,4 +729,4 @@ def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_w
             '<p class="sub">Totaux par joueuse tels qu\'importés (sans chronologie : ils ne sont pas transformés en événements datés). '
             'Colonne vide = non fournie, jamais remplacée par zéro.</p>' + disc +
             '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th>'
-            + ''.join(f'<th>{LABELS[s]}</th>' for s in cols) + f'</tr></thead><tbody>{body}{foot}</tbody></table></div></section>')
+            + ''.join(f'<th>{LABELS[s]}{" (min:s)" if s == "minutes" else ""}</th>' for s in cols) + f'</tr></thead><tbody>{body}{foot}</tbody></table></div></section>')
