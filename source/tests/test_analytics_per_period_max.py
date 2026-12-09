@@ -66,7 +66,9 @@ def test_ratios_per_possession_only_over_periods_with_coded_possessions():
     assert A['pct_pertes'] == 50.0
     assert A['buts_par_possession'] == 0.5
     assert A['tirs_par_possession'] == 0.5
-    assert '50 % de ses possessions codées (1 perte sur 2 possessions)' in build(S)
+    # P2-212 : les 3 pertes de P1 (sans possession codée) sont signalées hors du %.
+    assert ('50 % de ses possessions codées (1 perte sur 2 possessions ; 3 autres pertes codées dans des périodes sans '
+            'possession codée, hors de ce %)') in build(S)
 
 
 def test_more_losses_than_possessions_hides_the_rate():

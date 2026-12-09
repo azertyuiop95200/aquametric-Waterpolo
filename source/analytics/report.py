@@ -543,6 +543,10 @@ def insights(S, spatial=None):
             out.append(f"{E(n)} perd le ballon sur {p0(X['pct_pertes'])} de ses possessions codées ({nb(lost, 'perte')} sur "
                        f"{X['possessions']} possession{'s' if X['possessions'] > 1 else ''}"
                        + (f", hors {nb(f30, 'fin des 30 s', 'fins des 30 s')} comptée{'s' if f30 > 1 else ''} à part" if f30 else '')
+                       # P2-212 : pertes codées dans des périodes sans possession codée, exclues du % (sinon « 0 perte »
+                       # à côté de « Pertes de balle 1 » au comparatif, sans explication).
+                       + (f" ; {nb(X['pertes'] - lost, 'autre perte codée', 'autres pertes codées')} dans des périodes "
+                          f"sans possession codée, hors de ce %" if X['pertes'] > lost else '')
                        + ").")
         elif X['pertes'] and X['possessions'] and X.get('pertes_possessions_incoherent'):
             lost, can_lose = X['pertes_possessions_incoherent']

@@ -53,3 +53,12 @@ def test_other_team_possessions_uncoded_dash():
     assert S['possessions_inconnues'] == ['B']
     cmp = _cmp(build(S, events=rows))
     assert _row(cmp, 'Fins des 30 s (hors pertes)') == ['1', '–']
+
+
+def test_p2_212_losses_outside_possession_periods_explained():
+    rows, _ = load_events(HEAD + "1,7:00,A,5,possession,but,\n1,6:50,A,5,tir,but,\n1,6:00,A,4,possession,tir_rate,\n"
+                          "1,5:50,A,4,tir,arret,\n1,5:00,B,6,possession,but,\n1,4:50,B,6,tir,but,\n2,4:00,A,7,perte,,\n")
+    S = compute(rows)
+    assert S['equipes']['A']['pertes'] == 1
+    line = next(l for l in insights(S) if 'perd le ballon' in l and 'Équipe A' in l)
+    assert '0 perte sur 2 possessions ; 1 autre perte codée dans des périodes sans possession codée, hors de ce %' in line
