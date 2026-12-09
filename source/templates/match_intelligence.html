@@ -4,6 +4,7 @@
   <div><span class="eyebrow">ANALYSE APPROFONDIE DU MATCH · PREUVES D’ABORD</span><h1>{{ match.team.name }} vs {{ match.opponent }}</h1><p>{{ match.competition }} · {{ match.match_date or 'date non renseignée' }}</p></div>
   <div class="actions compact"><a class="btn secondary" href="/matches/{{match.id}}">Page du match</a><a class="btn secondary" href="/matches/{{match.id}}/tactics">Rapport tactique</a><span class="trust-badge">{{ confidence_label_fr(report.confidence) }}</span></div>
 </section>
+{% include '_coded_stats_notice.html' %}
 
 <section class="panel"><div class="section-head"><div><span class="eyebrow">LECTURE DU MATCH</span><h2>Ce que les preuves vérifiées permettent d’affirmer</h2></div><div class="confidence-ring"><b>{{ report.event_count }}</b><small>événement{{ 's' if (report.event_count or 0) >= 2 else '' }} tagué{{ 's' if (report.event_count or 0) >= 2 else '' }}</small></div></div>
 <div class="metric-cards">{% for kpi in report.headline %}<article class="metric-card"><small>{{kpi.label}}</small><strong>{{kpi.value}}</strong><p>{{kpi.detail}}</p></article>{% else %}<article class="empty-state"><b>Pas encore assez d’événements tagués</b><p>Ajoutez des actions vérifiées ou lancez l’analyse vidéo. AquaMetric ne fabrique pas d’indicateurs tactiques.</p></article>{% endfor %}</div></section>

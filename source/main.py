@@ -849,7 +849,9 @@ def match_tactics(match_id: int, request: Request, db: Session = Depends(get_db)
     if not match or match.owner_id != user.id:
         raise HTTPException(404)
     report = analyze_match_tactics(match)
-    return render(request, "tactics.html", user=user, match=match, report=report, tactical_library=TACTICAL_LIBRARY)
+    from services.coded_stats_notice import coded_stats_notice
+    return render(request, "tactics.html", user=user, match=match, report=report, tactical_library=TACTICAL_LIBRARY,
+                  coded_notice=coded_stats_notice(db, match))
 
 
 @app.post("/matches/{match_id}/autonomy/run")
@@ -936,7 +938,8 @@ def report_page(match_id: int, request: Request, db: Session = Depends(get_db)):
     if auto:
         auto_candidates = db.scalars(select(AutonomousEventCandidate).where(AutonomousEventCandidate.analysis_id == auto.id).order_by(AutonomousEventCandidate.second)).all()
     report = build_match_report(match, auto, auto_candidates)
-    return render(request, "report.html", user=user, match=match, report=report)
+    from services.coded_stats_notice import coded_stats_notice
+    return render(request, "report.html", user=user, match=match, report=report, coded_notice=coded_stats_notice(db, match))
 
 
 @app.get("/matches/{match_id}/report.json")

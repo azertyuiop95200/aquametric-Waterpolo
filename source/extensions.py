@@ -119,6 +119,7 @@ def match_intelligence_page(match_id: int, request: Request, db: Session = Depen
     if not match or match.owner_id != user.id:
         raise HTTPException(404)
 
+    from services.coded_stats_notice import coded_stats_notice
     report = analyze_match_tactics(match)
     artifacts = sorted(match.media_artifacts, key=lambda a: float(a.second or 0))
     evaluations = []
@@ -141,6 +142,7 @@ def match_intelligence_page(match_id: int, request: Request, db: Session = Depen
         request, "match_intelligence.html", user=user, app_name="AquaMetric",
         match=match, report=report, evaluations=evaluations, top_performers=top_performers,
         sequences=sequence_cards, phase_focus=phase_focus, artifacts=artifacts,
+        coded_notice=coded_stats_notice(db, match),
     )
 
 

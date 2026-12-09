@@ -4,7 +4,7 @@
 
 <section class="vision-hero panel">
   <div><span class="eyebrow">PREUVES D’ABORD</span><h2>Regarder la vidéo avant de prétendre la comprendre.</h2><p>Cette analyse de base échantillonne les images réellement importées et mesure la scène, la part de couleur d’eau / de bassin, l’activité visuelle et les zones d’incrustation probables. Elle ne prétend <b>pas</b> encore reconnaître les joueuses, le ballon, les passes, les buts ni la tactique.</p></div>
-  {% if match.video_source == 'upload' %}<form method="post" action="/matches/{{match.id}}/vision/scan"><button class="btn">Lancer l’analyse visuelle de base</button></form>{% else %}<div class="notice"><b>Source tierce</b> — AquaMetric ne télécharge pas cette vidéo. Importez une copie locale dont vous avez les droits, ou utilisez la capture d’onglet proposée pour les liens YouTube.</div>{% endif %}
+  {% if match.video_source == 'upload' %}<form method="post" action="/matches/{{match.id}}/vision/scan"><button class="btn">Lancer l’analyse visuelle de base</button></form>{% elif not (match.video_path or match.video_url) %}<div class="notice"><b>Aucune vidéo pour ce match</b> — il a été créé sans vidéo (par exemple depuis des fichiers de statistiques). Ajoutez le fichier vidéo du match depuis <a href="/matches/{{match.id}}/analysis/result#attachMatchVideo">la page résultat</a> pour lancer cette analyse ; les statistiques importées sont dans <a href="/matches/{{match.id}}/statistiques">le rapport statistique complet</a>.</div>{% else %}<div class="notice"><b>Source tierce</b> — AquaMetric ne télécharge pas cette vidéo. Importez une copie locale dont vous avez les droits, ou utilisez la capture d’onglet proposée pour les liens YouTube.</div>{% endif %}
 </section>
 
 {% if analysis %}
