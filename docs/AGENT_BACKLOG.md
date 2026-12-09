@@ -5183,3 +5183,27 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, vérifier P1-296 sur une vraie capture YouTube (humain),
   P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1 suite quand la CI e2e sera verte.
+
+### 2026-12-09 ~20:40–21:25 UTC (passage 153)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; P2-202 : ne pas brancher). Commit externe `63e1d1e` (CSS seul). Angles : fuzz de l'import
+  (3 000 fichiers CSV aléatoires, encodages/séparateurs/valeurs extrêmes : aucun plantage) et du générateur de rapport
+  (800 journaux aléatoires valides, prolongations, TAB, bassins : aucun plantage) ; parcours réel TestClient qui suit
+  TOUS les liens d'un match (stats seules, vidéo unique synthétique, 2 parties vidéo, lien YouTube) en lisant le texte
+  rendu → 3 défauts de logique trouvés.
+- Fait : P1-308 (page du match, rapport coach, analyse approfondie, tactique : bandeau « N actions codées · score codé »
+  + lien rapport statistique au lieu de « 0 événement / Score tagué —–— » seuls ; vision / interpréteur sans vidéo :
+  explication au lieu de « Source tierce » / bouton voué au refus 400) ; P1-309 (« lectures du score » = lectures où un
+  score est reconnu, plus le texte OCR illisible ; rapport coach : nombre au lieu de « OUI ») ; P3-63 (« confiance LOW »
+  → « Confiance faible » dans la chronologie unifiée ; accords « 0 changement … 0 événement confirmé »).
+- Tests : `test_coded_stats_notice_p1_308.py` (3), `test_score_readings_count_p1_309.py` (4),
+  `test_timeline_confidence_french_p3_63.py` (2) ; suite complète locale 1 832+ passés (2 fichiers rapidocr désélectionnés,
+  verts en CI) ; CI v12-ci verte sur `agent/p1-308`, `agent/p1-309`, `agent/p1-309b`, `agent/p3-63` avant avance de main.
+- Lacunes : aucune nouvelle P0. Pistes : le script de parcours (`register` → import → suivre tous les liens
+  `/matches/{id}/…` → texte rendu sans script/style) est très productif — le relancer après chaque gros changement
+  d'interface ; les pages historiques (`/report`, `/intelligence`, `/tactics`) gardent deux sources (événements tagués
+  vs codage) : une vraie fusion (calculer leurs indicateurs depuis le codage) serait P2, à faire sans dupliquer
+  `analytics/`.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, vérifier P1-296 sur une vraie capture YouTube (humain),
+  P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P2 : indicateurs des pages historiques depuis le codage.
