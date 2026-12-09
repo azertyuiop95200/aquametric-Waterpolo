@@ -302,7 +302,7 @@ def is_box_score(text):
     return _is_box_header(_line_columns(head))
 
 
-def parse_files(files, aliases=None, ignored=None):
+def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None):
     """[(nom, texte)] -> (lignes, erreurs). Ligne : {'equipe','joueur','nom', stat: int, ...}.
 
     ``ignored`` (liste) reçoit, par fichier, les colonnes dont aucune statistique n'est tirée (« colonnes non lues — … »,
@@ -310,6 +310,10 @@ def parse_files(files, aliases=None, ignored=None):
 
     Une joueuse présente deux fois (même équipe, même bonnet) est rejetée la 2e fois (pas d'addition
     devinée) ; les lignes « Total » sont ignorées (les totaux sont recalculés) ; buts > tirs = rejet.
+
+    ``total_checks`` (liste) reçoit, par fichier et par équipe, les écarts entre la ligne « Total » de la feuille et la
+    somme des lignes de joueuses LUES (P1-285) : une ligne rejetée ou absente rendait les totaux recalculés plus faibles
+    sans le dire. Signalé « à vérifier », jamais corrigé (les totaux affichés restent ceux des lignes lues).
     """
     rows, errors, seen = [], [], {}
     expanded = []
@@ -317,6 +321,7 @@ def parse_files(files, aliases=None, ignored=None):
         expanded.extend(_split_side_by_side(str(name or 'fichier')[:80], text))
     for name, text in expanded:
         label = str(name or 'fichier')[:100]
+        file_totals, file_read = {}, {}
         text = (text or '').lstrip('﻿')
         original = text
         skip = _header_index(text)
@@ -375,6 +380,8 @@ def parse_files(files, aliases=None, ignored=None):
                 if _is_box_header({_column(v) for v in values if (v or '').strip()} | {'equipe'}):
                     continue  # en-tête répété du bloc suivant
             if any(_norm(raw.get(k)) in TOTAL_LABELS for k in ('joueur', 'nom', 'equipe')):
+                if total_checks is not None:
+                    _note_total_row(raw, context if 'equipe' not in header else None, aliases, file_totals)
                 continue
             if 'equipe' not in header:
                 if context is None:
@@ -464,6 +471,7 @@ def parse_files(files, aliases=None, ignored=None):
                 errors.append(f"{label}, ligne {n} : buts/tirs en {_SITUATION_NAMES[over[0]]} supérieurs "
                               'au total de la joueuse — ligne ignorée.')
                 continue
+            file_read.setdefault(team, []).append(dict(row))
             key = (team, row['joueur'])
             if key in seen:
                 labels, first = seen[key]
@@ -495,7 +503,49 @@ def parse_files(files, aliases=None, ignored=None):
             rows.append(row)
             if len(rows) > MAX_ROWS:
                 raise ValueError(f'Trop de lignes de joueuses (max {MAX_ROWS}).')
+        if total_checks is not None:
+            total_checks.extend(_total_row_gaps(label, file_totals, file_read, names))
     return rows, errors
+
+
+def _note_total_row(raw, context, aliases, file_totals):
+    """Valeurs entières de la ligne « Total » d'une équipe identifiée (colonne equipe = nom / A / B, ou titre de bloc) ;
+    équipe inconnue (« Total » dans la colonne equipe) ou cellule illisible : rien n'est noté (aucun contrôle deviné)."""
+    team = context
+    if team is None:
+        value = raw.get('equipe', '')
+        team = value.upper() if value.upper() in ('A', 'B') else None
+        if team is None and _norm(value) not in TOTAL_LABELS:
+            from analytics.app_bridge import _norm_name
+            team = (aliases or {}).get(_norm_name(value))
+    if team not in ('A', 'B') or team in file_totals:
+        return
+    values = {}
+    combined = _GOALS_SHOTS_CELL.match(raw.get(GOALS_SHOTS, '') or '')
+    if combined:
+        values['buts'], values['tirs'] = int(combined.group(1)), int(combined.group(2))
+    for stat in STATS:
+        cell = (raw.get(stat) or '').strip()
+        if stat != 'minutes' and cell.isdigit():
+            values[stat] = int(cell)
+    if values:
+        file_totals[team] = values
+
+
+def _total_row_gaps(label, file_totals, file_read, names=None):
+    names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
+    out = []
+    for team in ('A', 'B'):
+        if team not in file_totals:
+            continue
+        mine = file_read.get(team, [])
+        gaps = [(stat, value, sum(r.get(stat, 0) for r in mine)) for stat, value in file_totals[team].items()]
+        gaps = [g for g in gaps if g[1] != g[2]]
+        if gaps:
+            detail = ', '.join(f"{LABELS[s].lower()} {v} sur la ligne Total, {got} dans les lignes lues" for s, v, got in gaps)
+            out.append(f"{label} — {names[team]} : {detail} (ligne de joueuse rejetée, absente ou case vide) — à vérifier ; "
+                       "les totaux affichés sont ceux des lignes lues.")
+    return out
 
 
 def to_csv(rows):

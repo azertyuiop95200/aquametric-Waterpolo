@@ -819,3 +819,17 @@ def test_import_drops_video_instant_beyond_known_youtube_duration_p1_225(client)
     assert 'id="videoBeyondEnd"' in page and "lien vidéo retiré" in page
     got = {e["periode"]: e["video_s"] for e in client.get("/api/matches/3/codage").json()["events"]}
     assert float(got["1"]) == 12 and got["2"] in ("", None)
+
+
+def test_box_score_total_row_gap_is_reported(client):
+    """P1-285 : ligne « Total » de la feuille ≠ somme des lignes lues (ligne de joueuse rejetée) -> écart signalé."""
+    sheet = "Team;Cap;Name;Goals;Shots\nGranville;5;Martin;2;4\nGranville;6;Roux;x;2\nGranville;Total;;3;6\nNice;4;Petit;1;3\n"
+    r = client.post("/matches/3/codage/import", headers={"accept": "application/json"}, data={"mode": "remplacer"},
+                    files=[("files", ("feuille.csv", sheet.encode(), "text/csv"))])
+    assert r.status_code == 200 and r.json()["feuille_joueuses"] == 2, r.text
+    gaps = r.json()["ecarts_ligne_total"]
+    assert len(gaps) == 1 and "buts 3 sur la ligne Total, 2 dans les lignes lues" in gaps[0], gaps
+    r = client.post("/matches/3/codage/import", files=[("files", ("feuille.csv", sheet.encode(), "text/csv"))],
+                    data={"mode": "remplacer"}, follow_redirects=False)
+    rep = client.get(r.headers["location"]).text
+    assert 'id="boxTotalChecks"' in rep and "ligne Total" in rep
