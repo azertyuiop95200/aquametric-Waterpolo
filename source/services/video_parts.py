@@ -357,7 +357,8 @@ def shift_video_seconds(csv_text: str, at: float, delta: float) -> tuple[str, in
         except ValueError:
             continue
         if value >= float(at) - 1e-6:
-            row["video_s"] = f"{value + float(delta):g}"
+            # Millième de seconde comme les événements (``:g`` gardait 6 chiffres : 12832,878 s → 12832,9).
+            row["video_s"] = f"{round(value + float(delta), 3):.3f}".rstrip("0").rstrip(".")
             moved += 1
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=fields, lineterminator="\n")

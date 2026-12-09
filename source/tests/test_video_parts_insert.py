@@ -71,3 +71,10 @@ def test_part_inserted_at_the_start_of_a_single_video(tmp_path):
     manifest = insert_parts(existing, [q1], tmp_path / "m.mp4", names=["Q1.mp4"], position=0)
     assert [(p["name"], round(p["offset"])) for p in manifest["parts"]] == [("Q1.mp4", 0), ("Q2-Q4.mp4", 1)]
     assert manifest["inserted_at"] == 0.0
+
+
+def test_shifted_video_seconds_keep_millisecond_precision():
+    """P3-57 : ``:g`` arrondissait à 6 chiffres significatifs (12345,678 + 487,2 → « 12832.9 », 22 ms perdues)."""
+    out, moved = shift_video_seconds("video_s,a\n2712.483,x\n12345.678,y\n100,z\n", 0, 487.2)
+    assert moved == 3
+    assert out.splitlines()[1:] == ["3199.683,x", "12832.878,y", "587.2,z"]
