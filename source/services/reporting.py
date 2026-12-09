@@ -38,6 +38,8 @@ def build_match_report(match, auto_analysis=None, auto_candidates=None):
         "verified_events": len(events),
         "auto_candidates": len(candidates),
         "ocr_available": bool(getattr(auto_analysis, 'ocr_available', False)) if auto_analysis else False,
+        # P1-309 : lectures où un score a réellement été reconnu (« OUI » seul laissait croire à un tableau lu).
+        "score_readings": _score_readings(auto_analysis),
         "tactical_confidence": tactical.get("confidence", "INSUFFICIENT DATA"),
     }
     return {
@@ -70,3 +72,16 @@ def _executive_summary(counts_for, counts_against, tactical, auto_summary):
     if not parts:
         parts.append("Le rapport est prêt, mais il faut davantage de preuves vérifiées ou appuyées automatiquement avant de pouvoir justifier des conclusions fortes.")
     return " ".join(parts)
+
+
+def _score_readings(auto_analysis) -> int:
+    """Nombre de lectures OCR du bandeau ayant donné un score (0 sans analyse automatique ou JSON illisible)."""
+    if not auto_analysis:
+        return 0
+    import json
+    from services.autonomous_engine import _valid_score_rows
+    try:
+        rows = json.loads(getattr(auto_analysis, "observations_json", None) or "[]")
+        return len(_valid_score_rows([r for r in rows if isinstance(r, dict)]))
+    except (TypeError, ValueError):
+        return 0
