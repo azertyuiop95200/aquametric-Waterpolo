@@ -5135,3 +5135,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, vérifier P1-296 sur une vraie capture YouTube (humain),
   P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1 suite (fusions de couches vivantes V6→V7, V9→V10 : relancer
   le script d'inventaire AST décrit dans P3-1 après chaque étape).
+
+### 2026-12-09 ~18:40–19:20 UTC (passage 151)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 150. Angles : lacunes YouTube notées au
+  passage 150, P3-1 (fusions de couches vivantes).
+- Fait : P3-61 (liens `music.youtube.com` reconnus partout, départ « t=1:02:03 » lu, « t=inf » = début) ; P3-1 (e)
+  V9 fusionnée dans V10 et (f) V6 fusionnée dans V7 (code déplacé tel quel, 12 → 10 fichiers de capture).
+- Attention numérotation : P3-58…P3-60 existaient déjà (passages 139/141) → toujours chercher le plus grand numéro
+  (`grep -o "P3-[0-9]*" docs/AGENT_BACKLOG.md | sort -t- -k2 -n | tail -1`) ET les branches `agent/*` existantes avant
+  d'en nommer une (une branche distante du même nom fait refuser le push et la CI tourne sur l'ancienne).
+- Tests : `test_youtube_music_and_clock_start_p3_61.py` (3, 2 échouent sans le correctif) ; suite complète locale
+  1 824 passés à chaque étape (les 2 fichiers rapidocr désélectionnés localement, verts en CI) ; CI v12-ci verte sur
+  `agent/p3-61`, `agent/p3-1-v9` (et `agent/p3-1-v6`) avant chaque avance rapide de main.
+- Lacunes : aucune nouvelle P0/P1. V5 reste importée par `priority_analysis_routes` et par
+  `test_analysis_measurement_recovery` (non exécutable localement) : la fusionner seulement avec la CI comme juge.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, vérifier P1-296 sur une vraie capture YouTube (humain),
+  P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1 suite (V5→V7, V11→V12…).
