@@ -32,6 +32,7 @@ from services.scoreboard_ocr import tesseract_available
 
 MIN_CAP_NUMBER = 1
 MAX_CAP_NUMBER = 20
+BURST_GAP_S = 2.0  # écart entre les deux images d'une paire (< fenêtre de continuité de 8 s)
 
 
 @dataclass(frozen=True)
@@ -283,7 +284,12 @@ def sample_cap_numbers(
     observations: list[CapNumberObservation] = []
     try:
         count = max(12, min(72, int(max_samples)))
-        targets = np.linspace(0.0, max(0.0, float(duration_seconds) - 0.2), count)
+        last = max(0.0, float(duration_seconds) - 0.2)
+        # P2-202 : images lues par paires rapprochées (BURST_GAP_S). Un échantillonnage régulier de 56 images sur un
+        # match de 40 min les espaçait de ~45 s : deux lectures ne tombaient jamais dans la fenêtre de continuité de
+        # ``_compatible`` (8 s) et aucun numéro répété ne pouvait jamais être retenu.
+        centers = np.linspace(0.0, max(0.0, last - BURST_GAP_S), max(1, count // 2))
+        targets = sorted({round(min(last, float(c) + off), 3) for c in centers for off in (0.0, BURST_GAP_S)})
         for second in targets:
             cap.set(cv2.CAP_PROP_POS_MSEC, float(second) * 1000.0)
             ok, frame = cap.read()
