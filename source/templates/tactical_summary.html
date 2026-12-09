@@ -1,0 +1,14 @@
+{# P2-207 : lecture tactique rédigée (la section affichait un dictionnaire brut : « tone neutral », « requires tracking for », « power_play »). #}
+{% set t = snapshot.tactical %}
+<div class="tactical-summary" id="tacticalSummary">
+<p><strong>Confiance :</strong> {{ confidence_label_fr(t.confidence) if confidence_label_fr is defined else t.confidence }}
+ · {{ t.event_count or 0 }} {{ 'événement vérifié' if (t.event_count or 0) < 2 else 'événements vérifiés' }}
+ · {{ t.explicit_phase_count or 0 }} {{ 'phase codée explicitement' if (t.explicit_phase_count or 0) < 2 else 'phases codées explicitement' }}</p>
+{% if stats_summary is defined and stats_summary and stats_summary.events %}<p class="notice" id="tacticalCodedNote">Cette lecture repose sur les événements vérifiés de la vidéo. Le codage / fichier de stats ({{ stats_summary.events }} {{ 'événement' if stats_summary.events < 2 else 'événements' }}) n’y est pas recompté : son analyse par situation (supériorité, infériorité, contre-attaque, penalty) est dans le rapport statistique complet{% if match is defined and match %} (<a href="/matches/{{ match.id }}/statistiques">ouvrir</a>){% endif %}.</p>{% endif %}
+{% if t.headline %}<ul>{% for h in t.headline %}<li><strong>{{ h.label }} :</strong> {{ h.value }}{% if h.detail %} <span class="muted">({{ h.detail }})</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+{% for r in t.remarks or [] %}<article class="report-finding"><b>{{ r.title }}</b><p>{{ r.text }}</p>{% if r.evidence %}<small>Preuve : {{ r.evidence }}</small>{% endif %}</article>{% endfor %}
+{% if t.phases %}<table class="metric-table"><thead><tr><th>Phase de jeu</th><th>Séquences codées</th><th>Lecture</th><th>À mesurer par suivi vidéo</th></tr></thead><tbody>
+{% for p in t.phases %}<tr><th scope="row">{{ p.label or p.key }}</th><td>{{ p.sequences or 0 }}</td><td>{{ p.summary }}{% if p.principles %}<details><summary>Principes de référence ({{ p.principles|length }})</summary><ul>{% for x in p.principles %}<li>{{ x }}</li>{% endfor %}</ul></details>{% endif %}{% if p.patterns %}<details><summary>Schémas à rechercher ({{ p.patterns|length }})</summary><ul>{% for x in p.patterns %}<li>{{ x }}</li>{% endfor %}</ul></details>{% endif %}</td><td>{{ (p.requires_tracking_for or [])|join(' · ') or '—' }}</td></tr>{% endfor %}
+</tbody></table>{% endif %}
+{% if t.limitations %}<p class="muted"><strong>Limites :</strong></p><ul class="muted">{% for x in t.limitations %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+</div>
