@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import os
 import re
 import secrets
@@ -125,9 +126,16 @@ def _parse_time_token(value: str | None) -> float:
     if not raw:
         return 0.0
     try:
-        return max(0.0, float(raw.rstrip("s")))
+        number = float(raw.rstrip("s"))
+        # « inf » / « nan » collés dans un lien : début de la vidéo, jamais un instant infini.
+        return max(0.0, number) if math.isfinite(number) else 0.0
     except ValueError:
         pass
+    clock = re.fullmatch(r"(?:(\d+):)?(\d{1,2}):(\d{1,2}(?:\.\d+)?)", raw)
+    if clock:
+        # Chrono « 1:02:03 » / « 12:34 » copié à la main dans « t= » (P3-61).
+        hours, minutes, seconds = clock.groups()
+        return int(hours or 0) * 3600.0 + int(minutes) * 60.0 + float(seconds)
     total = 0.0
     matched = False
     for number, unit in re.findall(r"(\d+(?:\.\d+)?)(h|m|s)", raw):

@@ -52,7 +52,7 @@ def youtube_embed(url: str) -> str | None:
         r"(?:www\.)?youtube-nocookie\.com/embed/([A-Za-z0-9_-]{6,})",
     ]
     host = (urlparse(url).hostname or "").lower()
-    if host not in {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be",
+    if host not in {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be",
                     "youtube-nocookie.com", "www.youtube-nocookie.com"}:
         return None
     for pattern in patterns:
@@ -86,12 +86,12 @@ def timestamped_video_url(url: str, second: float) -> str:
     parsed = urlparse(url)
     host = (parsed.hostname or "").lower()
     video_id = youtube_video_id(url)
-    if host in {"youtube.com", "www.youtube.com", "m.youtube.com", "youtube-nocookie.com",
+    if host in {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com",
                 "www.youtube-nocookie.com"} and video_id and parsed.path.rstrip("/") != "/watch":
         # Lecteur intégré (/embed/…, ignore « t ») ou /shorts/, /live/, /v/, /watch/ID : lien de lecture standard
         # (P1-120, P2-85).
         return f"https://www.youtube.com/watch?v={video_id}&t={seconds}s"
-    if host in {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}:
+    if host in {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}:
         # Un lien partagé « à l'instant » (…&t=465s, ?start=…, #t=…) garde sinon son propre instant : le « t »
         # ajouté en double était ignoré et chaque « revoir à t » ouvrait le même moment (P1-120).
         kept = [(k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True)
