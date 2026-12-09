@@ -213,9 +213,11 @@ def _tracking_events(job):
 
 
 async def _store_video(video: UploadFile, d: Path):
+    from services.video_convert import CONVERT_EXTENSIONS
     ext = Path(video.filename or "").suffix.lower()
-    if ext not in VIDEO_EXT:
-        raise HTTPException(status_code=400, detail="Format vidéo non pris en charge (mp4, mov, webm, mkv, avi).")
+    if ext not in VIDEO_EXT | CONVERT_EXTENSIONS:
+        raise HTTPException(status_code=400, detail="Format vidéo non pris en charge ("
+                            + ", ".join(e.lstrip(".") for e in sorted(VIDEO_EXT | CONVERT_EXTENSIONS)) + ").")
     d.mkdir(parents=True, exist_ok=True)
     dest = d / f"video{ext}"
     size, limit = 0, MAX_UPLOAD_MB * 1024 * 1024
@@ -230,6 +232,7 @@ async def _store_video(video: UploadFile, d: Path):
                 shutil.rmtree(d, ignore_errors=True)
                 raise HTTPException(status_code=413, detail=f"Vidéo trop lourde (max {MAX_UPLOAD_MB} Mo).")
             fh.write(chunk)
+    dest = await _convert_if_needed(dest, d)
     import cv2
     cap = cv2.VideoCapture(str(dest))
     if not cap.isOpened():
@@ -250,6 +253,27 @@ async def _store_video(video: UploadFile, d: Path):
     cv2.imwrite(str(d / "frame.jpg"), frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
     return {"width": w, "height": h, "fps": float(fps), "duration_s": round(n / fps, 1) if fps else 0.0,
             "video_name": (video.filename or "")[:255]}
+
+
+async def _convert_if_needed(dest: Path, d: Path) -> Path:
+    """P2-197 : caméscope (.mts / .m2ts), .ts, .mpg, .3gp, .wmv… acceptés comme à l'import principal (P2-119).
+
+    Converti en .mp4 (remux sans perte quand les flux le permettent) AVANT la lecture OpenCV : le nombre d'images
+    d'un flux MPEG-TS lu directement par OpenCV n'est qu'une estimation (durée et instants faux). Échec = message en
+    français et dossier nettoyé — jamais une analyse sur un fichier mal lu."""
+    from services.video_convert import VideoConvertError, convert_to_mp4, needs_conversion
+    if not needs_conversion(dest):
+        return dest
+    from starlette.concurrency import run_in_threadpool
+    try:
+        target, _method = await run_in_threadpool(convert_to_mp4, dest)
+    except VideoConvertError as exc:
+        shutil.rmtree(d, ignore_errors=True)
+        raise HTTPException(status_code=400, detail=f"Vidéo non convertible : {exc}") from None
+    final = d / "video.mp4"
+    if target != final:
+        target.replace(final)
+    return final
 
 
 def _clean_name(value, default):
