@@ -97,5 +97,7 @@ def test_penalty_won_coded_on_possession_only_is_measured():
 
 def test_defense_family_measured_only_when_all_components_coded_p1_170():
     head = 'periode,chrono,equipe,joueur,type,issue,situation\n'
-    rows, _ = load_events(head + '1,7:00,A,5,interception,,\n1,6:00,B,3,duel,gagne,\n1,5:00,A,4,tir,contre,\n')
+    # P1-304 : duel codé pour les deux équipes (d'un seul côté -> « – » chez l'autre, P1-300 -> « Partiel »).
+    rows, _ = load_events(head + '1,7:00,A,5,interception,,\n1,6:00,B,3,duel,gagne,\n1,5:00,A,4,tir,contre,\n'
+                          '1,4:00,A,2,duel,gagne,\n')
     assert {r['famille']: r['statut'] for r in coverage(rows)}['Défense, duels, pression'] == 'Mesuré'

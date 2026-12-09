@@ -21,7 +21,9 @@ def test_scorers_sheet_shots_partial_and_saves_unknown():
 
 
 def test_full_shots_unchanged():
-    st = _status('1,7:00,A,3,tir,but,,5,10\n1,6:00,B,5,tir,arret,,6,10\n1,5:00,A,4,relance,reussie,,,\n')
+    # P1-304 : relances des deux gardiennes (une seule -> « – » chez l'autre, P1-300 -> famille « Partiel »).
+    st = _status('1,7:00,A,3,tir,but,,5,10\n1,6:00,B,5,tir,arret,,6,10\n1,5:00,A,4,relance,reussie,,,\n'
+                 '1,4:00,B,1,relance,reussie,,,\n')
     assert st['Buts et score'] == 'Mesuré' and st['Gardiennes, arrêts, relances'] == 'Mesuré'
 
 

@@ -373,11 +373,17 @@ def coverage(events, tracking=False, tracked_shots=0):
                                                              for e in events)}
     shots = [e for e in events if e['type'] == 'tir']
     misses_known = not shots or any(e['issue'] != 'but' for e in shots)
-    from analytics.events import ONE_TEAM_MIN_EVENTS, _goals_only_team
+    from analytics.events import ONE_TEAM_MIN_EVENTS, OPPONENT_LOGGED_TYPES, _goals_only_team
     # P1-251 : une seule équipe codée avec ses seuls buts (feuille de buteuses à côté d'un codage complet).
     team_goals_only = misses_known and any(_goals_only_team(shots, T) for T in ('A', 'B'))
     teams = Counter(e['equipe'] for e in events)
-    uncoded = any(not teams[T] and teams[O] >= ONE_TEAM_MIN_EVENTS for T, O in (('A', 'B'), ('B', 'A')))
+    # P1-304 : même règle que S['equipes_non_codees'] (P1-301) — un adversaire présent seulement par ses fautes commises /
+    # temps morts (codés par l'équipe adverse) n'est pas codé : avant, « Possessions… ● Mesuré » au-dessus de « – ».
+    played = Counter(e['equipe'] for e in events if e['type'] not in OPPONENT_LOGGED_TYPES)
+    uncoded = any(not played[T] and teams[O] >= ONE_TEAM_MIN_EVENTS for T, O in (('A', 'B'), ('B', 'A')))
+    # P1-304 : type codé pour une seule équipe (P1-298 / P1-299 / P1-300) : « – » chez l'autre -> famille « Partiel ».
+    by_type = {t: Counter(e['equipe'] for e in events if e['type'] == t) for t in ('possession', 'passe', 'duel', 'relance')}
+    one_side = {t: bool(n['A']) != bool(n['B']) for t, n in by_type.items()}
     # P1-262 : plus de buts en supériorité que d'occasions codées dans une période (exclusions adverses non codées) :
     # occasions = plancher, % de supériorité non mesuré (P1-259) -> famille « Partiel », pas « Mesuré ».
     def _sup_goals(T):
@@ -421,6 +427,11 @@ def coverage(events, tracking=False, tracked_shots=0):
                     'Toutes les exclusions adverses (des buts ou tirs codés « superiorite » dépassent les exclusions codées)'
                     ) + ('' if status == 'Mesuré' else f' ; {need}')
             status = 'Partiel'
+        side_types = {'possession': ('possession',), 'passe': ('passe',), 'defense': ('duel',),
+                      'arret_or_relance': ('relance',)}.get(key, ())
+        if not uncoded and status == 'Mesuré' and any(one_side[t] for t in side_types):
+            status = 'Partiel'
+            need = f'{need} — codés pour une seule équipe (l\'autre : non mesuré)'
         if uncoded and key not in ('tracking', 'alternatives') and status != 'Non mesuré':
             need = ('Coder aussi les actions de l\'équipe adverse (une seule équipe codée)'
                     + ('' if status == 'Mesuré' else f' ; {need}'))
