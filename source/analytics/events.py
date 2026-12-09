@@ -593,6 +593,7 @@ def compute(events, pool=None, team_names=None):
         # terminer par un but (issue autre que perte / tir raté / 30 s / fin de période) = possessions incomplètement codées : « 0.75 but par
         # possession » s'affichait à côté de 4 possessions toutes perdues. Ratio non affiché, écart expliqué.
         poss_can_score = sum(1 for e in poss if e['issue'] not in ('perte', 'tir_rate', 'fin_30s', 'fin_periode'))
+        poss_can_lose = sum(1 for e in poss if e['issue'] in ('', 'perte'))
         losses_scope = advanced.per_period_max(
             [e for e in events if e['type'] == 'perte' and e['equipe'] == T and e['periode'] in poss_periods],
             [e for e in poss if e['issue'] == 'perte'])
@@ -629,7 +630,12 @@ def compute(events, pool=None, team_names=None):
             issues_possession=Counter(e['issue'] for e in poss),
             pertes=losses, pertes_lignes=cnt['perte'], pertes_possessions=poss_losses,
             pertes_perimetre_possessions=losses_scope,
-            pct_pertes=pct(losses_scope, len(poss)) if poss and losses_scope <= len(poss) else None,
+            # P1-297 : une possession close par un but / tir / exclusion / penalty / fin des 30 s ne peut pas AUSSI être
+            # perdue. Plus de pertes que de possessions pouvant finir par une perte (issue « perte » ou vide) = possessions
+            # incomplètement codées : avant, « perd le ballon sur 100 % de ses possessions » à côté d'une seule possession
+            # « but » et d'une perte codée plus tard. % non affiché, écart expliqué (même logique que P1-176).
+            pct_pertes=pct(losses_scope, len(poss)) if poss and losses_scope <= poss_can_lose else None,
+            pertes_possessions_incoherent=(losses_scope, poss_can_lose) if poss and losses_scope > poss_can_lose else None,
             interceptions=cnt['interception'], contres=blocks, contres_lignes=cnt['contre'], contres_tirs=shot_blocks,
             sprints=cnt['sprint'], temps_morts=cnt['temps_mort'],
             # P1-181 : exclusions d'équipe comptées aussi depuis les possessions terminées par « exclusion_obtenue »
@@ -783,6 +789,11 @@ def compute(events, pool=None, team_names=None):
     # P1-280 : fautes ordinaires codées pour une seule équipe -> celles de l'autre sont inconnues (« – »), pas « 0 » : au
     # water-polo une faute ordinaire est sifflée sur presque chaque possession, aucune équipe n'en commet zéro sur un
     # match ; leur absence d'un côté dit seulement qu'elles n'y ont pas été codées (ex. un fichier par équipe).
+    # P1-298 : possessions codées pour une seule équipe -> celles de l'autre sont inconnues (« – »), pas « 0 » : une équipe
+    # qui a joué (tirs, actions codées) a forcément eu le ballon ; l'absence de lignes « possession » de son côté dit
+    # seulement qu'elles n'y ont pas été codées (avant : « Possessions 1 – 0 » au comparatif).
+    S['possessions_inconnues'] = [T for T in ('A', 'B') if not any(e['type'] == 'possession' and e['equipe'] == T for e in events)
+                                  and any(e['type'] == 'possession' and e['equipe'] == other(T) for e in events)]
     S['fautes_inconnues'] = [T for T in ('A', 'B') if not any(e['type'] == 'faute' and e['equipe'] == T for e in events)
                              and any(e['type'] == 'faute' and e['equipe'] == other(T) for e in events)]
     # P1-103 : types codés pour une équipe mais JAMAIS avec la joueuse (colonne joueur vide partout) — les colonnes

@@ -535,6 +535,11 @@ def insights(S, spatial=None):
             lost = X.get('pertes_perimetre_possessions', X['pertes'])
             out.append(f"{E(n)} perd le ballon sur {p0(X['pct_pertes'])} de ses possessions codées ({nb(lost, 'perte')} sur "
                        f"{X['possessions']} possession{'s' if X['possessions'] > 1 else ''}).")
+        elif X['pertes'] and X['possessions'] and X.get('pertes_possessions_incoherent'):
+            lost, can_lose = X['pertes_possessions_incoherent']
+            out.append(f"{E(n)} : {nb(lost, 'perte codée', 'pertes codées')} pour {nb(can_lose, 'possession', 'possessions')} "
+                       f"codée{'s' if can_lose > 1 else ''} pouvant finir par une perte (les autres se terminent par un but, "
+                       f"un tir, une exclusion…) — possessions incomplètement codées, % de pertes non mesuré.")
         mt = X.get('moment_tir')
         if mt and shots_measured(S, T):  # P1-256 : pas de comparaison de réussite sur des buts seuls.
             linked = sum(b['tirs'] for b in mt['tranches'].values())
@@ -794,6 +799,11 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             needs.pop('Exclusions obtenues')
         rows = [(f'{l} (non codé)', None, None, f) if l in needs and not needs[l] & coded else (l, a, b, f)
                 for l, a, b, f in rows]
+    poss_unknown = set(S.get('possessions_inconnues') or [])
+    if poss_unknown:  # P1-298 : possessions d'une seule équipe codées -> « – » chez l'autre, jamais 0
+        rows = [(l, None if 'A' in poss_unknown and l.split(' (')[0] in ('Possessions', 'Buts / possession') else a,
+                 None if 'B' in poss_unknown and l.split(' (')[0] in ('Possessions', 'Buts / possession') else b, f)
+                for l, a, b, f in rows]
     if uncoded:
         # P1-245 : colonne de l'équipe non codée vide ; chez l'autre, ce qui dépend des actions adverses aussi.
         dep = ('Exclusions obtenues', 'Supériorité %', 'Arrêts gardienne', 'Arrêts %')
@@ -839,7 +849,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 '<th>Excl. obtenues</th><th title="Buts en supériorité / occasions (possessions 6c5 codées, sinon exclusions adverses)">Sup.</th><th>Pertes</th>'
                 '<th title="Arrêts de la gardienne / tirs cadrés adverses de la période">Arrêts</th></tr></thead><tbody>'
                 + ''.join(f'<tr><td>{period_label(p)}</td><td>{r["buts"] if goals_known else "–"}</td><td>{r["encaisses"] if goals_known and not uncoded else "–"}</td><td>{r["tirs"] if shots_t[T] and goals_known else "–"}</td><td>{p0(r["pct"]) if shots_t[T] else "–"}</td>'
-                          f'<td>{nc(r["possessions"], "possession")}</td><td>{nc(r["exclusions_obtenues"], "exclusion") if not uncoded else "–"}</td>'
+                          f'<td>{nc(r["possessions"], "possession") if T not in poss_unknown else "–"}</td><td>{nc(r["exclusions_obtenues"], "exclusion") if not uncoded else "–"}</td>'
                           f'<td>{sup_cell(X.get("sup_buts_inconnus"), r["sup_buts"], r["sup_occasions"], False, floor=r.get("sup_occasions_plancher"))}</td>'
                           f'<td>{nc(r["pertes"], "perte", "possession")}</td>'
                           f'<td>{saves_cell(r, T)}</td></tr>'
@@ -954,13 +964,16 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     '« possession » par attaque pour les obtenir.</p></section>')
     else:
         secs.append('<section id="possessions"><h2>Possessions et transitions</h2><p class="sub">Une possession = une ligne « possession » codée ; durée = écart avec la possession suivante (écarts de plus de 40 s exclus de la moyenne : possession suivante probablement non codée).</p><div class="tiles">'
-                + ''.join(f'<div class="tile"><div class="k">{E(X["nom"])} — possessions</div><div class="v">{X["possessions"]}</div></div>'
+                + ''.join(f'<div class="tile"><div class="k">{E(X["nom"])} — possessions</div><div class="v">{X["possessions"] if T not in poss_unknown else "– (non codées)"}</div></div>'
                           f'<div class="tile"><div class="k">{E(X["nom"])} — durée moyenne</div><div class="v">{f1(X["duree_possession_moy"]," s")}</div></div>'
                           f'<div class="tile"><div class="k">{E(X["nom"])} — tirs / possession</div><div class="v">{f1(X["tirs_par_possession"],"",2)}</div></div>'
                           f'<div class="tile"><div class="k">{E(X["nom"])} — contre-attaques converties</div><div class="v">{cnc(ca_ratio(X))}</div></div>'
                           f'<div class="tile"><div class="k">{E(X["nom"])} — buts encaissés juste après une perte</div><div class="v">{X["transitions"]["buts_encaisses_apres_perte"]}/{X["transitions"]["possessions_adverses_apres_perte"]}</div></div>'
-                          for X in (A, B)) + '</div><div class="grid2">'
-                + ''.join(f'<div><h3>{E(X["nom"])}</h3>{poss_table(X)}</div>' for X in (A, B)) + '</div>'
+                          for T, X in (('A', A), ('B', B))) + '</div><div class="grid2">'
+                + ''.join(f'<div><h3>{E(X["nom"])}</h3>'
+                          + (poss_table(X) if T not in poss_unknown else
+                             '<p class="sub possNonCodees">Aucune possession codée pour cette équipe (non mesuré, pas zéro).</p>')
+                          + '</div>' for T, X in (('A', A), ('B', B))) + '</div>'
                 + shot_timing_html(S) + '</section>')
 
     def network_svg(pz, colour, w=300):
