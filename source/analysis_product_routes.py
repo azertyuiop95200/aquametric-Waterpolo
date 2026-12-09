@@ -149,12 +149,12 @@ def _source_start_second(url: str | None) -> float:
     try:
         parsed = urlparse((url or "").strip())
         query = parse_qs(parsed.query)
-        for key in ("t", "start"):
+        for key in ("t", "start", "time_continue"):
             values = query.get(key) or []
             if values:
                 return _parse_time_token(values[0])
         fragment = parse_qs(parsed.fragment)
-        for key in ("t", "start"):
+        for key in ("t", "start", "time_continue"):
             values = fragment.get(key) or []
             if values:
                 return _parse_time_token(values[0])

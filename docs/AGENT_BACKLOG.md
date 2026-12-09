@@ -2651,6 +2651,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   tests source (`test_rating_labels`, `test_browser_capture_fast_x2`, `test_analysis_measurement_recovery`) lisent V7,
   assertions inchangées (sauf nom `def _v5_frame`). 10 → 9 fichiers. Suite possible : V11→V12… (fichiers de
   `live-browser-capture-e2e.yml` : CI e2e comme juge).
+- [x] **P3-62** (passage 152) Lien YouTube « time_continue=45 » (bouton « Regarder sur YouTube » d'un lecteur intégré) :
+  `services/video.timestamped_video_url` le traitait déjà comme un instant, mais `analysis_product_routes._source_start_second`
+  le lisait 0 (départ de portée manuelle / lecteur incohérents) → clé `time_continue` lue après `t` / `start`.
+  `tests/test_youtube_time_continue_p3_62.py` (2 tests, le premier échoue sans le correctif).
 - [x] **P3-61** (passage 151) Liens YouTube : `music.youtube.com/watch?v=…` déjà enregistré (avant la normalisation P2-56, ou
   appelé sans elle) traité en lien générique (pas de lecteur au codage, pas d'identifiant) → hôte accepté par
   `services/video.youtube_embed` / `timestamped_video_url` ; instant de départ « t=1:02:03 » / « t=12:34 » copié à la main
