@@ -65,6 +65,17 @@ def _col_index(ref: str, default: int = 0) -> int:
     return n - 1
 
 
+def _int_attr(value, default: int = 0) -> int:
+    """Attribut entier (« s », « numFmtId ») ; malformé = valeur par défaut (P3-56).
+
+    Avant : « s="x" » ou « 1.5 » (générateur tiers) faisait refuser le classeur entier avec le message Python anglais
+    « invalid literal for int() with base 10 ». Un style illisible = pas de format heure : la case est lue telle quelle."""
+    try:
+        return int(value or default)
+    except (TypeError, ValueError):
+        return default
+
+
 HOURS_MINUTES_FORMATS = {18, 20}  # « h:mm AM/PM », « h:mm » : affichés sans secondes
 
 
@@ -80,10 +91,10 @@ def _time_styles(z: zipfile.ZipFile) -> dict[int, bool]:
     for fmt in root.iterfind("m:numFmts/m:numFmt", NS):
         code = re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', "", fmt.get("formatCode", "").lower())
         if bool(re.search(r"[hms]", code)) and "0.0" not in code:
-            custom[int(fmt.get("numFmtId", "0"))] = "h" in code and "s" not in code and not re.search(r"[dy]", code)
+            custom[_int_attr(fmt.get("numFmtId"), -1)] = "h" in code and "s" not in code and not re.search(r"[dy]", code)
     out = {}
     for i, xf in enumerate(root.iterfind("m:cellXfs/m:xf", NS)):
-        fid = int(xf.get("numFmtId", "0"))
+        fid = _int_attr(xf.get("numFmtId"))
         if fid in custom:
             out[i] = custom[fid]
         elif fid in BUILTIN_TIME_FORMATS:
@@ -248,7 +259,7 @@ def _sheet_to_csv(sheet, shared, time_styles) -> str:
             elif kind == "b":
                 text = "1" if text == "1" else "0"
             elif kind in ("n", "") and text:
-                style = int(c.get("s", "0") or 0)
+                style = _int_attr(c.get("s"))
                 is_time, hours_minutes = style in time_styles, bool(time_styles.get(style))
             values[idx] = (text.strip(), is_time, hours_minutes)
         width = max(values) + 1 if values else 0
