@@ -593,6 +593,12 @@ SHOOTOUT_PERIOD_NUMBER = '9'
 _PERIOD_PREFIX = re.compile(r'^(?:q|p|qt|per|period|periode|quarter|quart|quart_temps|periodo)[_\-. ]*(\d{1,2})$')
 _PERIOD_ORDINAL = re.compile(r'^(\d{1,2})[_ ]*(?:st|nd|rd|th|e|er|re|eme|ere|o|a)?(?:[_ ]*(?:q|qt|quarter|period|periode|quart|quart_temps))?$')
 _OVERTIME = re.compile(r'^(?:ot|prol|prolongation|prolongations|overtime|extra_time|et)[_\-. ]*(\d)?$')
+# P1-307 : rang écrit en toutes lettres (« Deuxième période », « second quarter », « Troisieme ») = numéro de période.
+# Limité aux 4 périodes réglementaires (un « cinquième » est ambigu : prolongation ?) ; « Première mi-temps » reste
+# rejeté (une mi-temps n'est pas une période).
+_PERIOD_WORDS = re.compile(r'^(premier|premiere|first|deuxieme|second|seconde|troisieme|third|quatrieme|fourth)(?=_|$)')
+_PERIOD_WORD_RANK = {'premier': 1, 'premiere': 1, 'first': 1, 'deuxieme': 2, 'second': 2, 'seconde': 2,
+                     'troisieme': 3, 'third': 3, 'quatrieme': 4, 'fourth': 4}
 
 
 def _period_label(value):
@@ -609,6 +615,9 @@ def _period_label(value):
     m = re.fullmatch(r'(\d+)[.,]0+', raw)
     if m:
         return str(int(m.group(1)))
+    m = _PERIOD_WORDS.match(key)
+    if m:
+        key = str(_PERIOD_WORD_RANK[m.group(1)]) + key[m.end():]
     m = _PERIOD_PREFIX.match(key) or _PERIOD_ORDINAL.match(key)
     if m:
         return str(int(m.group(1)))
