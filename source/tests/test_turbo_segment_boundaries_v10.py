@@ -1,4 +1,4 @@
-from capture_turbo_routes_v6 import _patch_segment_end_guard
+from capture_turbo_routes_v7 import _patch_segment_end_guard
 
 
 def test_each_turbo_player_stops_at_its_own_segment_end():

@@ -4,7 +4,7 @@ from urllib.parse import parse_qs
 from fastapi.testclient import TestClient
 
 from analysis_input_routes_v3 import _scope_query
-from capture_turbo_routes_v6 import _patch_final_progress_polling, _patch_full_match_scope
+from capture_turbo_routes_v7 import _patch_final_progress_polling, _patch_full_match_scope
 from main import app
 
 
