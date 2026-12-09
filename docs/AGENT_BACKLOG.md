@@ -4791,3 +4791,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
   humaines (`after_timeouts`, format de séance de tirs au but, seuil de plaque tournante), P3-1.
+
+### 2026-12-09 ~05:40–06:20 UTC (passage 138)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décisions `after_timeouts` (P1-90), format de séance de tirs au but et seuil de plaque
+  tournante en attente). Aucun commit externe depuis le passage 137. Angle nouveau : assemblage réel de plusieurs
+  fichiers vidéo (`services/video_parts`) avec ffmpeg local — mélanges avec / sans son, même encodage / encodages
+  différents, insertion, absence de ffprobe ; précision des instants décalés.
+- Fait : P2-196 (une partie muette supprimait le son de tout le match → sifflets indétectables ; silence aligné, parties
+  muettes signalées « sans son — non mesuré » dans le rapport ; détection du son sans ffprobe), P3-57 (instants codés
+  décalés après insertion : précision au millième au lieu de 6 chiffres significatifs).
+- Tests : 1 nouveau fichier (6 tests) + 2 tests ajoutés/renforcés (`test_video_parts_audio.py` : « partie muette → vidéo
+  seule » remplacé par l'exigence plus forte « son gardé, durée, drapeaux » + cas « aucun son ») + 1 test P3-57 ; tous
+  échouent sans les correctifs ; 20 tests `test_video_parts*` + 848 tests purs analytics OK localement (ffmpeg présent) ;
+  CI v12-ci verte sur `agent/p2-196` et `agent/p3-57` avant chaque avance rapide de main.
+- Lacunes : `services/audio_whistle` n'utilise que le `ffmpeg` du PATH (pas celui d'imageio) — sans effet en Docker
+  (paquet ffmpeg), seulement pour une installation locale sans ffmpeg système (P3, non traité). Aucune nouvelle P0.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
+  humaines (`after_timeouts`, format de séance de tirs au but, seuil de plaque tournante), P3-1.
