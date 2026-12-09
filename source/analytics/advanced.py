@@ -257,7 +257,9 @@ def _powerplay(ev, team):
     excl = sum(e['type'] == 'exclusion' and e['equipe'] != team for e in ev)
     # P1-260 : occasions relevées au nombre de buts (exclusions non codées) = plancher, affiché « ≥ ».
     # P1-283 : … ou au nombre d'attaques en supériorité déduites des tirs codés « superiorite » (ratés compris).
-    floor = max(goals, len(situation_attempts(ev, team, 'superiorite')))
+    # P1-284 : … ou aux tirs adverses codés « inferiorite » (l'adversaire attaque à 5 contre 6 : supériorité de l'équipe).
+    floor = max(goals, len(situation_attempts(ev, team, 'superiorite')),
+                len(situation_attempts(ev, _other(team), 'inferiorite')))
     return dict(sup_buts=goals, sup_occasions=max(poss or excl, floor), sup_occasions_plancher=floor > (poss or excl))
 
 
@@ -385,7 +387,7 @@ def coverage(events, tracking=False, tracked_shots=0):
     def _sup_args(T, O):
         return ([e for e in events if e['type'] == 'possession' and e['equipe'] == T and e['situation'] == 'superiorite'],
                 [e for e in events if e['type'] == 'exclusion' and e['equipe'] == O], *_sup_goals(T),
-                situation_attempts(events, T, 'superiorite'))  # P1-283
+                situation_attempts(events, T, 'superiorite'), situation_attempts(events, O, 'inferiorite'))  # P1-283/284
     floored_args = [_sup_args(T, O) for T, O in (('A', 'B'), ('B', 'A')) if occasions_floored(*_sup_args(T, O))]
     sup_floored = bool(floored_args)
     # P1-272 : plancher entièrement dû à une brutalité -> ce ne sont pas des exclusions qui manquent.

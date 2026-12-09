@@ -189,6 +189,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-284** (passage 134) Tir codé « inferiorite » (l'équipe attaque à 5 contre 6) : il atteste une supériorité
+  ADVERSE (exclusion de l'équipe), mais « supériorité 0/0 » (adversaire) et « infériorité défendue 0/0 » restaient
+  affichés à côté de « Infériorité (5c6) 1/1 ». Ces tirs (groupés comme P1-283) relèvent maintenant les occasions de
+  supériorité adverses (total, par période, couverture) ; contrôle 4b : « N supériorités attestées par des tirs de X
+  codés « inferiorite » ». Test : `tests/test_analytics_shorthanded_shots_p1_284.py`.
 - [x] **P1-283** (passage 134) Même lacune que P1-282 pour la supériorité : un tir raté / arrêté codé « superiorite »
   sans exclusion adverse codée laissait « supériorité 0/0 » (et « infériorité défendue 0/0 » adverse) à côté de
   « Supériorité (6c5) 0/1 », sans alerte. `advanced.situation_attempts` (généralise `counter_attack_shots`) relève les

@@ -358,9 +358,12 @@ def checks(events, pool=None, names=None, shootout=None):
         # P1-283 : tirs ratés codés « superiorite » aussi (une attaque en surnombre suppose une exclusion adverse).
         from analytics.advanced import situation_attempts
         attempts = situation_attempts(events, team, 'superiorite')
-        for e in attempts:
+        # P1-284 : tir adverse codé « inferiorite » = l'adversaire attaque à 5 contre 6 pendant une supériorité de l'équipe.
+        opp_inf = situation_attempts(events, opp, 'inferiorite')
+        for e in attempts + opp_inf:
             by.setdefault(e['periode'], [0, 0, 0, 0])
-        tries = Counter(e['periode'] for e in attempts)
+        own_tries, opp_tries = Counter(e['periode'] for e in attempts), Counter(e['periode'] for e in opp_inf)
+        tries = Counter({p: max(own_tries[p], opp_tries[p]) for p in set(own_tries) | set(opp_tries)})
         short = [(p, max(c[1], tries[p]), c[2] or c[3]) for p, c in sorted(by.items())
                  if max(c[1], tries[p]) > (c[2] or c[3])]
         goals_in = {p: c[1] for p, c in by.items()}
@@ -372,12 +375,17 @@ def checks(events, pool=None, names=None, shootout=None):
             opp_excl = [e for e in events if e['type'] == 'exclusion' and e['equipe'] == opp]
             short = [s for s in short if not floor_from_brutality(mu_poss, opp_excl, [
                 e for e in events if e['type'] == 'tir' and e['equipe'] == team and e['issue'] == 'but'
-                and e['situation'] == 'superiorite' and e['periode'] == s[0]], [e for e in attempts if e['periode'] == s[0]])]
+                and e['situation'] == 'superiorite' and e['periode'] == s[0]], [e for e in attempts if e['periode'] == s[0]],
+                [e for e in opp_inf if e['periode'] == s[0]])]
         if short:
             def _what(p, g):
                 if g > goals_in[p]:  # P1-283 : plancher dû aux tirs ratés en supériorité
+                    buts = _pl(goals_in[p], f'{goals_in[p]} but', f'{goals_in[p]} buts')
+                    if own_tries[p] < opp_tries[p]:  # P1-284 : attestées par des tirs adverses à 5 contre 6
+                        return (f"{_pl(g, f'{g} supériorité attestée', f'{g} supériorités attestées')} par des tirs de "
+                                f"{names[opp]} codés « inferiorite » ({buts} en supériorité)")
                     return (f"{_pl(g, f'{g} attaque', f'{g} attaques')} en supériorité (tirs codés « superiorite », "
-                            f"{_pl(goals_in[p], f'{goals_in[p]} but', f'{goals_in[p]} buts')})")
+                            f"{buts})")
                 return f"{_pl(g, f'{g} but', f'{g} buts')} en supériorité"
             detail = ' ; '.join(f"{period_label(p)} : {_what(p, g)} pour {_pl(n, f'{n} supériorité codée', f'{n} supériorités codées')}" for p, g, n in short)
             issues.append(f"{names[team]} : {detail} (exclusions adverses ou possessions 6c5 de la période) — "
