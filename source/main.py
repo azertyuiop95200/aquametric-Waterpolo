@@ -467,7 +467,13 @@ def match_detail(match_id: int, request: Request, db: Session = Depends(get_db))
         perspectives=PERSPECTIVES,
         latest_vision=db.scalar(select(VisionAnalysis).where(VisionAnalysis.match_id == match.id).order_by(VisionAnalysis.id.desc())),
         youtube_parts=_match_youtube_parts(db, match),
+        coded_notice=_coded_notice(db, match),
     )
+
+
+def _coded_notice(db: Session, match: Match):
+    from services.coded_stats_notice import coded_stats_notice
+    return coded_stats_notice(db, match)
 
 
 def _match_youtube_parts(db: Session, match: Match) -> list[dict]:
