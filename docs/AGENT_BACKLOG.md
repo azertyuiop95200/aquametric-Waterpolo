@@ -2581,6 +2581,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « 1 occasion(s) de supériorité », « 1 infériorité(s) … elle(s) compte(nt) comme défendue(s) », « tir(s) sans adversaire »
   accordés via `report.nb`. Restent volontairement « période(s) non codée(s) » (listes de périodes) et la finition signée
   décimale (« +1,5 but(s) »).
+- [x] **P2-205** (passage 144, lacune du passage 143) Suivi 3D / logiciel local : `.ogv` / `.ogg` acceptés à l'import du site mais refusés au suivi 3D (`tracking3d_routes.VIDEO_EXT`, repris par `local_start_routes.LOCAL_VIDEO_EXT`). Ajoutés (OpenCV lit le Theora avec le bon nombre d'images, vérifié). `tests/test_tracking3d_ogv_p2_205.py` : tout format direct du site est accepté par le suivi 3D (comparaison des ensembles) + lecture OpenCV d'un .ogv de 20 images.
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes
   importées (et par des tests + `live-browser-capture-e2e.yml`) : pas supprimables sans aplatir la chaîne (gros chantier).
   `analysis_input_routes_v2.create_flexible_uploaded_match`/`create_flexible_url_analysis` masquées,
