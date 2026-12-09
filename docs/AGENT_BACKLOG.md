@@ -4668,3 +4668,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
   humaines (`after_timeouts`, format de séance de tirs au but), P3-1.
+
+### 2026-12-09 ~00:40–01:10 UTC (passage 133)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décisions `after_timeouts` (P1-90) et format de séance de tirs au but en attente). Aucun
+  commit externe depuis le passage 132. Essais exploratoires recalculés à la main : match 2 périodes avec poteau,
+  interception, contre, centre, coup franc direct, exclusion + but en supériorité (durées de possession, moment du tir,
+  temps en tête, plus longue période sans marquer) ; entrées/sorties sur 4 périodes (minutes, +/-) ; import d'un
+  fichier par équipe « ; » (arrêt de la gardienne fusionné au tir adverse, exclusion provoquée / commise et penalty
+  obtenu / concédé fusionnés) ; temps écoulé « Elapsed » + prolongation « OT1 » ; sprints, duels, relances, 3 temps
+  morts — tous justes, un zéro inventé trouvé.
+- Fait : P1-280 (fautes ordinaires codées pour une seule équipe : l'autre « – », plus « 0 »).
+- Tests : 1 nouveau fichier (4 tests, 3 échouent sans le correctif) ; 830 tests purs analytics + match_report +
+  tracking_setup OK localement ; CI v12-ci verte sur `agent/p1-280` avant l'avance rapide de main.
+- Lacunes : « jeu articulé autour de la #N » (points clés) et « Plaque tournante » désignés dès UNE passe réussie
+  (comportement voulu par un test P3-6 existant : non modifié ; seuil minimal à décider) ; aucune nouvelle P0.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
+  humaines (`after_timeouts`, format de séance de tirs au but, seuil de plaque tournante), P3-1.
