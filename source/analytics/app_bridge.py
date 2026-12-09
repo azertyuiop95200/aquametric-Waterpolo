@@ -1892,7 +1892,32 @@ def coding_summary(csv_text, names=None, period_s=None, overtime_s=None, reading
         timeline_truncated=len(timeline_rows) > MAX_TIMELINE,
         measured=sum(1 for r in coverage if r['statut'] == 'Mesuré'),
         partial=sum(1 for r in coverage if r['statut'] == 'Partiel'),
+        situations=_coded_situations(rows, shots, uncoded, misses_known, goals_only),
+        situations_coded=any(e['type'] in ('tir', 'possession') and e['situation'] != 'jeu_place' for e in rows),
     )
+
+
+def _coded_situations(rows, shots, uncoded, misses_known, goals_only):
+    """P2-208 : tirs / buts CODÉS par situation de jeu et par équipe, pour la lecture tactique d'un match analysé par
+    fichier de stats ou codage (sans événement vidéo vérifié, elle affichait « Données insuffisantes »). Mêmes règles
+    d'inconnu que le score : équipe non codée -> None ; tirs manqués non codés (feuille de buteuses) -> tirs None.
+    Possessions codées dans la situation comptées à part (supériorités jouées). Jamais fusionné avec la vidéo."""
+    out = []
+    for s in SITUATIONS:
+        teams = {}
+        for T in ('A', 'B'):
+            if T in uncoded:
+                teams[T] = None
+                continue
+            ts = [e for e in shots if e['equipe'] == T and e['situation'] == s]
+            poss = sum(1 for e in rows if e['type'] == 'possession' and e['equipe'] == T and e['situation'] == s)
+            goals = sum(1 for e in ts if e['issue'] == 'but')
+            tirs = None if (not misses_known or goals_only[T]) else len(ts)
+            teams[T] = dict(tirs=tirs, buts=goals, possessions=poss,
+                            pct=round(100 * goals / tirs, 1) if tirs else None)
+        if any(v and (v['buts'] or v['tirs'] or v['possessions']) for v in teams.values()):
+            out.append(dict(situation=s, label=SITUATION_LABEL.get(s, s), teams=teams))
+    return out
 
 
 def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, source="codage"):
