@@ -4707,3 +4707,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
   humaines (`after_timeouts`, format de séance de tirs au but, seuil de plaque tournante), P3-1.
+
+### 2026-12-09 ~01:40–02:00 UTC (passage 134)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décisions `after_timeouts` (P1-90), format de séance de tirs au but et seuil de plaque
+  tournante en attente). Aucun commit externe depuis le passage 133. Essais exploratoires recalculés à la main : match
+  4 périodes (temps en tête 19:55 / égalité 12:05, plus longue période sans marquer, % arrêts, cadrés) ; fichier en
+  ordre inverse (identique) ; gardiennes par bonnet (colonne « gardienne ») ; possessions + situations ; chronos « 7.30 »
+  (refusés « ambigus » à l'import web, lus en secondes seulement par la ligne de commande) ; penalties, centre, coup
+  franc, sprints — justes sauf la famille « tir raté dans une situation spéciale » (3 corrections).
+- Fait : P1-281 (libellé de temps mort dans la colonne joueur ≠ joueuse), P1-282 (tir raté en contre-attaque = une
+  contre-attaque), P1-283 (tir raté en supériorité relève les occasions + alerte), P1-284 (tir en infériorité atteste
+  une supériorité adverse).
+- Tests : 4 nouveaux fichiers (14 tests, chacun échoue sans son correctif) ; 829 tests purs analytics OK localement ;
+  CI v12-ci verte sur `agent/p1-281`, `agent/p1-282`, `agent/p1-283` (2 commits) et `agent/p1-284` avant chaque avance
+  rapide de main.
+- Lacunes : branches distantes `agent/p1-28x` non supprimables (proxy) ; aucune nouvelle P0.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
+  humaines (`after_timeouts`, format de séance de tirs au but, seuil de plaque tournante), P3-1.
