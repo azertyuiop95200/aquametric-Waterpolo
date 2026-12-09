@@ -36,3 +36,16 @@ def test_readable_scores_keep_the_plain_count():
 def test_saved_diagnostics_without_the_new_field_fall_back_to_all_readings():
     diag = {"outcome": "partial", "message": "m", "observations": 2, "verified_events": 0, "goal_candidates": 0}
     assert "2 lectures du score ·" in _fragment(diag, [])
+
+
+def test_coach_report_counts_score_readings_instead_of_a_bare_yes():
+    import json
+    from types import SimpleNamespace
+    from services.reporting import _score_readings
+    rows = [{"second": 0, "raw_text": "ane"}, {"second": 5, "home_score": 2, "away_score": 1}, "pas un dict"]
+    assert _score_readings(SimpleNamespace(observations_json=json.dumps(rows))) == 1
+    assert _score_readings(SimpleNamespace(observations_json="{cassé")) == 0
+    assert _score_readings(None) == 0
+    template = (TEMPLATES / "report.html").read_text(encoding="utf-8")
+    assert "'OUI' if report.data_quality.ocr_available" not in template
+    assert "du score au tableau d’affichage" in template
