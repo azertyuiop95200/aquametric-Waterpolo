@@ -21,8 +21,8 @@ def test_no_finishing_against_corrupted_reference():
     html, _ = generate_report(MIXED)
     keys = _keys(html)
     assert 'Finition de' not in keys
-    assert 'Choix de tir de Équipe B' not in keys
-    assert 'Choix de tir de Équipe A' in keys  # part des tirs de A à faible rendement : mesurée
+    assert 'Choix de tir d\'Équipe B' not in keys
+    assert 'Choix de tir d\'Équipe A' in keys  # part des tirs de A à faible rendement : mesurée
     assert 'zone la plus utilisée : 2-5 m axe (3 buts)' in keys
     assert 'attendus à la réussite des deux équipes' not in html
     assert 'seuls les buts de l\'adversaire sont codés' in html
@@ -31,4 +31,4 @@ def test_no_finishing_against_corrupted_reference():
 def test_full_coding_keeps_finishing():
     full = MIXED + ''.join(f'{p},{m}:10,B,3,tir,arret,,1,{x},{y}\n' for p, m, x, y in [(1, 3, 5, 10), (2, 2, 7, 9), (3, 1, 3, 12)])
     keys = _keys(generate_report(full)[0])
-    assert 'Finition de Équipe A' in keys and 'Finition de Équipe B' in keys
+    assert 'Finition d\'Équipe A' in keys and 'Finition d\'Équipe B' in keys

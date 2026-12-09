@@ -5005,9 +5005,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   YouTube + import CSV → page résultat / statistiques).
 - Tests : `test_tactical_coded_situations_p2_208.py` (6), `test_analytics_loss_ratio_p1_297.py` (3),
   `test_analytics_possessions_one_team_p1_298.py` (4) ; suite complète locale 1 782 passés (hors 4 échecs
-  environnementaux rapidocr) ; CI v12-ci verte sur `agent/p2-208` avant l'avance rapide de main ; `agent/p1-297` en CI.
-- Lacunes : P2-209 (fin des 30 s non comptée comme perte — décision staff). Libellés « Meilleure période de Équipe B »
-  (élision avec noms par défaut, P3).
+  environnementaux rapidocr) ; CI v12-ci verte sur `agent/p2-208`, `agent/p1-297`, `agent/p1-298b`, `agent/p3-elision` avant chaque avance rapide de main.
+- Lacunes : P2-209 (fin des 30 s non comptée comme perte — décision staff). Fait aussi (P3) : élision des noms d'équipe
+  dans les points clés (« Meilleure période d'Équipe B », « Choix de tir d'Aix » ; `analytics.report.de`).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : P2-209 (décision), vérifier P1-296 sur une vraie capture YouTube (humain), fusion PR #111
   (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1. Continuer le parcours réel avec des

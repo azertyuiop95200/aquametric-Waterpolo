@@ -321,12 +321,12 @@ def test_finishing_reference_is_internal_and_needs_opponent_shots_p1_172():
     html, errors = generate_report(HEAD + only_a)
     assert not errors
     # Sans tirs adverses localisés, la référence = la réussite de l'équipe elle-même : pas d'écart affiché.
-    assert 'Finition de' not in html and 'choixTirNonCompare' in html
+    assert 'Finition d' not in html and 'choixTirNonCompare' in html
     both = only_a + ''.join(f'2,{7 - i}:00,B,7,tir,{"but" if i % 3 == 0 else "hors_cadre"},,{x},{y},,,\n'
                             for i, (x, y) in enumerate(pts))
     html, errors = generate_report(HEAD + both)
     assert not errors
-    assert 'Finition de' in html and 'deux équipes réunies' in html and 'choixTirNonCompare' not in html
+    assert 'Finition d' in html and 'deux équipes réunies' in html and 'choixTirNonCompare' not in html
 
 
 def test_blocks_read_from_shots_explain_missing_blocker_p2_126():

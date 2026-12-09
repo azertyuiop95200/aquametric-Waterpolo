@@ -15,6 +15,12 @@ from analytics.rounding import half_up
 E = html.escape
 
 
+
+def de(name):
+    """« de Granville » / « d'Aix » / « d'Équipe B » (P3, passage 146 : « Meilleure période de Équipe B »)."""
+    text = str(name or '')
+    return ("d'" if text[:1].lower() in 'aeiouyàâäéèêëîïôöùûüœ' else 'de ') + E(text)
+
 def dec(v, nd=1):
     """Nombre décimal écrit à la française (P3-34) : « 6,3 », pas « 6.3 » (rapport entièrement en français)."""
     return f'{v:.{nd}f}'.replace('.', ',')
@@ -583,7 +589,7 @@ def insights(S, spatial=None):
             if g and len(best) < len(X['buts_periode']):
                 which = (f"{period_label(best[0])} ({g} but{'s' if g > 1 else ''})" if len(best) == 1 else
                          f"{', '.join(f'{period_label(p)}' for p in best[:-1])} et {period_label(best[-1])} à égalité ({g} but{'s' if g > 1 else ''} chacune)")
-                out.append(f"Meilleure période de {E(X['nom'])} : {which} ; {serie(S['meilleure_serie'][T])}.")
+                out.append(f"Meilleure période {de(X['nom'])} : {which} ; {serie(S['meilleure_serie'][T])}.")
             elif g and len(best) > 1:
                 out.append(f"{E(X['nom'])} marque autant dans {each} ({g} but{'s' if g > 1 else ''}) ; "
                            f"{serie(S['meilleure_serie'][T])}.")
@@ -602,16 +608,16 @@ def insights(S, spatial=None):
                    "habituellement moins rentables, penalties exclus).")
             if c.get('tirs_localises_adverses', 5) >= 5 and all(shots_ok.values()):
                 # P1-172 : référence = réussite des deux équipes réunies sur ce match (écarts en partie compensés).
-                out.append(f"Finition de {E(X['nom'])} : {signed1(d)} {'but' if abs(round(float(d), 1)) < 2 else 'buts'} par rapport à la réussite des deux "
+                out.append(f"Finition {de(X['nom'])} : {signed1(d)} {'but' if abs(round(float(d), 1)) < 2 else 'buts'} par rapport à la réussite des deux "
                            "équipes réunies dans les mêmes zones sur ce match (référence interne : l'avance de l'une est en "
                            f"partie le retard de l'autre) ; {low}")
             else:
                 # P1-172 : moins de 5 tirs adverses localisés -> la référence serait la réussite de l'équipe elle-même.
-                out.append(f"Choix de tir de {E(X['nom'])} : {low}")
+                out.append(f"Choix de tir {de(X['nom'])} : {low}")
             # P1-171 : avant, « zones à faible rendement » affirmé comme un fait du match, parfois à côté de « zone la
             # plus rentable : 5-8 m aile » dans les mêmes points clés : c'est une référence générale, dite comme telle.
         if tr.get('possessions_adverses_apres_perte'):
-            out.append(f"Après une perte de {E(X['nom'])}, l'adversaire marque sur {tr['buts_encaisses_apres_perte']}/{tr['possessions_adverses_apres_perte']} possessions : indicateur du repli défensif.")
+            out.append(f"Après une perte {de(X['nom'])}, l'adversaire marque sur {tr['buts_encaisses_apres_perte']}/{tr['possessions_adverses_apres_perte']} possessions : indicateur du repli défensif.")
     if spatial:
         for T in 'AB':
             s = spatial.get(T)
@@ -1033,7 +1039,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     ('Buts encaissés en contre-attaque', ca_goals_nc(A['transitions']['buts_encaisses_contre_attaque']),
                      ca_goals_nc(B['transitions']['buts_encaisses_contre_attaque']))))
                 + '</tbody></table><p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).'
-                + ''.join(f' Fautes ordinaires de {E(S["noms"][T])} non codées (celles de {E(S["noms"][other(T)])} le sont) : '
+                + ''.join(f' Fautes ordinaires {de(S["noms"][T])} non codées (celles {de(S["noms"][other(T)])} le sont) : '
                           'jamais zéro sur un match, une faute ordinaire étant sifflée sur presque chaque possession.'
                           for T in (S.get('fautes_inconnues') or []) if T not in uncoded) + '</p>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link')) + player_fouls_table(S) + '</section>')
 

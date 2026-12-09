@@ -14,13 +14,13 @@ def _ins(body):
 def test_tied_best_periods_are_all_named():
     text = _ins('1,7:00,A,4,tir,but\n2,6:00,A,4,tir,but\n3,5:00,A,4,tir,arret\n')
     assert 'P1 et P2 à égalité (1 but chacune)' in text
-    assert 'Meilleure période de Équipe A : P1 (' not in text
+    assert 'Meilleure période d\'Équipe A : P1 (' not in text
 
 
 def test_single_best_period_and_equal_periods():
-    assert 'Meilleure période de Équipe A : P2 (2 buts)' in _ins('1,7:00,A,4,tir,but\n2,6:00,A,4,tir,but\n2,5:00,A,4,tir,but\n')
+    assert 'Meilleure période d\'Équipe A : P2 (2 buts)' in _ins('1,7:00,A,4,tir,but\n2,6:00,A,4,tir,but\n2,5:00,A,4,tir,but\n')
     assert 'marque autant dans chaque période (1 but)' in _ins('1,7:00,A,4,tir,but\n2,6:00,A,4,tir,but\n')
-    assert 'Meilleure période de Équipe A' not in _ins('1,7:00,A,4,tir,but\n')
+    assert 'Meilleure période d\'Équipe A' not in _ins('1,7:00,A,4,tir,but\n')
 
 
 def test_close_goals_share_uses_located_goals_only():
@@ -48,3 +48,9 @@ def test_longest_run_wording_for_single_goals():
     text = ' '.join(report.insights(ev.compute(rows)))
     assert '1 buts consécutifs' not in text
     assert 'jamais deux buts de suite' in text and '2 buts consécutifs' in text
+
+
+def test_team_name_elision_p3():
+    from analytics.report import de
+    assert de("Aix") == "d'Aix" and de("Équipe B") == "d'Équipe B" and de("Granville") == "de Granville"
+    assert de("<x>") == "de &lt;x&gt;"
