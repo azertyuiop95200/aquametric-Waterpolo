@@ -1,0 +1,51 @@
+"""P1-295 : même fichier vidéo sélectionné deux fois (« Q1.mp4 » et « Q1 (1).mp4 ») → refusé, jamais assemblé.
+
+Avant : les deux copies étaient assemblées, la durée du match et chaque action (buts, tirs, temps de jeu) doublées."""
+import os
+import uuid
+
+os.environ.setdefault("DATABASE_URL", "sqlite:///./test_aquametric.db")
+
+import pytest
+
+from services.video_parts import duplicate_message, duplicate_parts
+
+
+def test_identical_content_detected_whatever_the_name(tmp_path):
+    a, b, c, d = (tmp_path / n for n in ("a", "b", "c", "d"))
+    a.write_bytes(b"x" * 1000)
+    b.write_bytes(b"y" * 1000)  # même taille, contenu différent : pas un doublon
+    c.write_bytes(b"x" * 1000)
+    d.write_bytes(b"x" * 999)
+    found = duplicate_parts([(a, "Q1.mp4"), (b, "Q2.mp4"), (c, "Q1 (1).mp4"), (d, "Q3.mp4"),
+                             (tmp_path / "absent", "Q4.mp4")])
+    assert found == [("Q1 (1).mp4", "Q1.mp4")]
+    msg = duplicate_message(found)
+    assert "« Q1 (1).mp4 » est identique à « Q1.mp4 »" in msg and "retire le doublon" in msg
+    assert duplicate_parts([(a, "Q1.mp4"), (b, "Q2.mp4")]) == []
+
+
+def test_upload_of_same_file_twice_is_refused_and_cleaned(monkeypatch):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from analysis_product_routes import UPLOAD_DIR
+    from db import SessionLocal
+    from main import app
+    from models import Match, Team
+    client = TestClient(app)
+    email = f"p1295-{uuid.uuid4().hex[:10]}@example.com"
+    assert client.post("/register", data={"name": "T", "email": email, "password": "password123"},
+                       follow_redirects=False).status_code == 303
+    before = set(UPLOAD_DIR.iterdir())
+    team = f"Equipe {uuid.uuid4().hex[:6]}"
+    data = b"\x00\x00\x00\x18ftypmp42" + os.urandom(4096)
+    r = client.post("/matches", data={"team_name": team, "opponent": "Adv", "video_url": ""},
+                    files=[("video_file", ("Q1.mp4", data, "video/mp4")),
+                           ("video_file", ("Q2.mp4", os.urandom(4096), "video/mp4")),
+                           ("video_file", ("Q1 (1).mp4", data, "video/mp4"))],
+                    follow_redirects=False)
+    assert r.status_code == 400
+    assert "Q1 (1).mp4" in r.text and "Q1.mp4" in r.text and "double" in r.text
+    assert set(UPLOAD_DIR.iterdir()) == before  # aucune partie laissée sur le disque
+    with SessionLocal() as db:
+        assert not db.query(Match).join(Team, Match.team_id == Team.id).filter(Team.name == team).count()

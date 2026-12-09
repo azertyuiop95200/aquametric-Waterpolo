@@ -141,6 +141,12 @@ def _store_uploads(uploads: list, user_id: int, team_id: int):
         for stored, _ in parts:
             (UPLOAD_DIR / stored).unlink(missing_ok=True)
         raise
+    from services.video_parts import duplicate_message, duplicate_parts
+    found = duplicate_parts([(UPLOAD_DIR / stored, name) for stored, name in parts])
+    if found:  # P1-295 : même fichier sélectionné deux fois → durée et actions doublées
+        for stored, _ in parts:
+            (UPLOAD_DIR / stored).unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail=duplicate_message(found))
     return "", parts
 
 
@@ -207,6 +213,13 @@ def append_match_video(
         for name, _ in stored:
             (UPLOAD_DIR / name).unlink(missing_ok=True)
         raise
+    from services.video_parts import duplicate_message, duplicate_parts
+    current_video = UPLOAD_DIR / Path(match.video_path).name
+    found = duplicate_parts([(current_video, "la vidéo déjà importée")] + [(UPLOAD_DIR / name, orig) for name, orig in stored])
+    if found:  # P1-295 : partie déjà importée ou sélectionnée deux fois → durée et actions doublées
+        for name, _ in stored:
+            (UPLOAD_DIR / name).unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail=duplicate_message(found))
     match.status = "analysis_queued"
     job = AnalysisJob(match_id=match.id, stage="video_workflow", status="queued", progress=0,
                       message="Analyse en attente : ajout des nouvelles parties vidéo.")

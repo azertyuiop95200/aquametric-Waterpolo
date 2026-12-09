@@ -274,6 +274,10 @@ def start_local(request: Request, video_path: list[str] = Form([]), other_path: 
         if p.suffix.lower() not in LOCAL_VIDEO_EXT:
             return back(f"Format non pris en charge : {p.name} ("
                         + ", ".join(e.lstrip(".") for e in sorted(LOCAL_VIDEO_EXT)) + ").")
+    from services.video_parts import duplicate_message, duplicate_parts
+    found = duplicate_parts([(p, p.name) for p in paths])
+    if found:  # P1-295 : même vidéo choisie deux fois (copie dans un autre dossier…) → durée et actions doublées
+        return back(duplicate_message(found))
     a = " ".join(team_a_name.split())[:40] or "Équipe A"
     b = " ".join(team_b_name.split())[:40] or "Équipe B"
     if a == b:

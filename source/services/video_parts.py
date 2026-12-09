@@ -113,6 +113,47 @@ def _norm(size: tuple[int, int]) -> str:
             "setsar=1,fps=25,format=yuv420p")
 
 
+def _sha256(path: Path) -> str:
+    import hashlib
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as fh:
+        for block in iter(lambda: fh.read(4 * 1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def duplicate_parts(files: list[tuple[Path, str]]) -> list[tuple[str, str]]:
+    """P1-295 : parties au contenu identique (même fichier sélectionné deux fois, « Q1.mp4 » et « Q1 (1).mp4 » d'un
+    dossier Téléchargements…). Assemblées, elles doublaient la durée du match et chaque action (buts, tirs, temps de
+    jeu comptés deux fois). Renvoie [(nom en double, nom gardé)] ; le contenu n'est lu que pour des tailles égales."""
+    by_size: dict[int, list[tuple[Path, str]]] = {}
+    for path, name in files:
+        try:
+            size = Path(path).stat().st_size
+        except OSError:
+            continue
+        by_size.setdefault(size, []).append((Path(path), name))
+    found: list[tuple[str, str]] = []
+    for group in by_size.values():
+        if len(group) < 2:
+            continue
+        seen: dict[str, str] = {}
+        for path, name in group:
+            digest = _sha256(path)
+            if digest in seen:
+                found.append((name, seen[digest]))
+            else:
+                seen[digest] = name
+    return found
+
+
+def duplicate_message(found: list[tuple[str, str]]) -> str:
+    shown = " ; ".join(f"« {dup} » est identique à « {kept} »" for dup, kept in found[:3])
+    more = f" (et {len(found) - 3} autre(s))" if len(found) > 3 else ""
+    return (f"Fichiers vidéo en double : {shown}{more}. Assemblés, ils doubleraient la durée du match et chaque action : "
+            "retire le doublon puis relance l'import.")
+
+
 def manifest_path(video: Path) -> Path:
     return Path(video).with_name(Path(video).name + ".parts.json")
 
