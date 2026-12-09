@@ -116,9 +116,24 @@ def _smooth(v, k):
     return np.convolve(padded, np.ones(k) / k, 'valid')
 
 
+JUMP_TOL = 1.0           # m : marge de bruit de détection tolérée au-delà de MAX_SPEED*dt avant de couper la piste
+
+
+def _segments(a):
+    """P1-292 : coupe une piste aux sauts impossibles et aux trous (> 1 s) mesurés sur les positions BRUTES.
+    Lisser avant de rejeter étalait un changement d'identité (saut de 6 m en un pas) sur plusieurs pas « plausibles » :
+    les 6 m étaient comptés en distance et en sprint, sans aucun rejet. Renvoie (segments, nombre de pas coupés)."""
+    dt = np.diff(a[:, 0])
+    dd = np.hypot(np.diff(a[:, 1]), np.diff(a[:, 2]))
+    cut = (dt > 1.0) | (dd > MAX_SPEED * np.maximum(dt, 0) + JUMP_TOL)
+    bounds = [0] + [i + 1 for i in np.flatnonzero(cut)] + [len(a)]
+    return [a[lo:hi] for lo, hi in zip(bounds, bounds[1:])], int(cut.sum())
+
+
 def track_physics(tracks, smooth=5):
     """tracks : {track_id: {'team':, 'label': opt, 'points': [(t, x, y), ...]}} en mètres.
-    Lissage par moyenne glissante, rejet des vitesses impossibles, sprints >= 1 s.
+    Coupure aux sauts impossibles / trous (positions brutes), lissage par moyenne glissante dans chaque segment,
+    rejet des vitesses impossibles, sprints >= 1 s (un sprint ne traverse pas une coupure).
     """
     out = {}
     for tid, tr in tracks.items():
@@ -126,13 +141,25 @@ def track_physics(tracks, smooth=5):
         if len(pts) < 3:
             continue
         a = np.asarray(pts, float)
-        k = min(smooth, len(a))
-        xs, ys = _smooth(a[:, 1], k), _smooth(a[:, 2], k)
-        dt = np.diff(a[:, 0]); dd = np.hypot(np.diff(xs), np.diff(ys))
-        ok = (dt > 0) & (dt <= 1.0)
-        v = np.where(ok, dd / np.where(dt > 0, dt, 1), 0)
-        ok &= v <= MAX_SPEED
-        dist = float(dd[ok].sum()); dur = float(dt[ok].sum())
+        segs, cuts = _segments(a)
+        vs, dts, oks, rejets = [], [], [], cuts
+        for seg in segs:
+            if len(seg) < 2:
+                continue
+            k = min(smooth, len(seg))
+            xs, ys = _smooth(seg[:, 1], k), _smooth(seg[:, 2], k)
+            dt = np.diff(seg[:, 0]); dd = np.hypot(np.diff(xs), np.diff(ys))
+            ok = (dt > 0) & (dt <= 1.0)
+            v = np.where(ok, dd / np.where(dt > 0, dt, 1), 0)
+            ok &= v <= MAX_SPEED
+            rejets += int((~ok).sum())
+            vs.append(v); dts.append(dt); oks.append(ok)
+            # pas fictif non valide entre deux segments : coupe le sprint en cours
+            vs.append(np.zeros(1)); dts.append(np.zeros(1)); oks.append(np.zeros(1, bool))
+        v = np.concatenate(vs) if vs else np.zeros(0)
+        dt = np.concatenate(dts) if dts else np.zeros(0)
+        ok = np.concatenate(oks) if oks else np.zeros(0, bool)
+        dist = float((v * dt)[ok].sum()); dur = float(dt[ok].sum())
         bands = {name: float(dt[ok & (v >= lo) & (v < hi)].sum()) for lo, hi, name in SPEED_BANDS}
         sprints, run = 0, 0.0
         for s, d, o in zip(v, dt, ok):
@@ -144,5 +171,5 @@ def track_physics(tracks, smooth=5):
         out[tid] = dict(team=tr['team'], label=tr.get('label'), duree_s=dur, distance_m=dist,
                         vitesse_moy=dist / dur if dur else None,  # P1-94 : aucun pas valide = non mesuré, pas 0 m/s
                         vitesse_max=float(v[ok].max()) if ok.any() else None,
-                        sprints=int(sprints), bandes=bands, rejets=int((~ok).sum()))
+                        sprints=int(sprints), bandes=bands, rejets=rejets)
     return out
