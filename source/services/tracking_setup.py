@@ -6,6 +6,8 @@ Repère bassin : x le long de la longueur (0 = ligne de but gauche vue depuis la
 Aucune mesure manuelle : les repères sont obtenus par la calibration automatique (tracking3d/autocalib.py),
 qui retrouve la caméra à partir des lignes du bassin, puis projette les repères réglementaires dans l'image.
 """
+import math
+
 from analytics.head_height import DEFAULT_HEAD_HEIGHT_M
 from analytics.pool import Pool, fit_homography
 
@@ -130,7 +132,10 @@ def validate_calibration(payload: dict, pool: Pool, frame_size: tuple[int, int],
         raise ValueError("Pas d'analyse : 0,2, 0,5 ou 1 s.")
     if half is not None and not 0 < half < duration_s + 1:
         raise ValueError("Instant de la mi-temps hors de la vidéo.")
-    if start < 0 or (end is not None and end <= start):
+    # P1-287 : « inf » / « nan » (chaîne ou littéral JSON Infinity / NaN) passaient ces comparaisons : plage absurde
+    # enregistrée (début infini = aucune image, NaN = comparaisons toujours fausses dans le suivi).
+    if not math.isfinite(start) or (end is not None and not math.isfinite(end)) \
+            or start < 0 or (end is not None and end <= start):
         raise ValueError("Plage d'analyse invalide.")
     attack_a = payload.get("attaque_A") or "droite"
     if attack_a not in ("droite", "gauche"):
