@@ -213,9 +213,11 @@ def append_match_video(
         for name, _ in stored:
             (UPLOAD_DIR / name).unlink(missing_ok=True)
         raise
-    from services.video_parts import duplicate_message, duplicate_parts
+    from services.video_parts import duplicate_message, duplicate_of_manifest, duplicate_parts
     current_video = UPLOAD_DIR / Path(match.video_path).name
-    found = duplicate_parts([(current_video, "la vidéo déjà importée")] + [(UPLOAD_DIR / name, orig) for name, orig in stored])
+    new_files = [(UPLOAD_DIR / name, orig) for name, orig in stored]
+    found = duplicate_parts([(current_video, "la vidéo déjà importée")] + new_files)
+    found += duplicate_of_manifest(read_manifest(current_video), new_files)
     if found:  # P1-295 : partie déjà importée ou sélectionnée deux fois → durée et actions doublées
         for name, _ in stored:
             (UPLOAD_DIR / name).unlink(missing_ok=True)

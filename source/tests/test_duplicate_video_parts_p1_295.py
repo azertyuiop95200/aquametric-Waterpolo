@@ -83,3 +83,27 @@ def test_tracking3d_multi_upload_refuses_same_file_twice(tmp_path, monkeypatch):
     r = client.post("/tracking-3d/new", data=data, files=files, follow_redirects=False)
     assert r.status_code == 400 and "Q1 (1).mp4" in r.text
     assert stored == []  # refusé avant tout enregistrement
+
+
+def test_part_already_assembled_is_recognised_from_manifest(tmp_path):
+    import shutil
+    import subprocess
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg requis")
+    from services.video_parts import concat_parts, duplicate_of_manifest
+
+    def clip(name, seconds, color):
+        path = tmp_path / name
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                        f"color=c={color}:size=160x90:rate=25:duration={seconds}", "-c:v", "libx264", "-pix_fmt",
+                        "yuv420p", str(path)], check=True)
+        return path
+    q1, q2 = clip("q1.mp4", 2, "red"), clip("q2.mp4", 2, "blue")
+    keep1, keep2 = tmp_path / "re_q2.mp4", tmp_path / "q3.mp4"
+    shutil.copyfile(q2, keep1)
+    clip("q3.mp4", 2, "green")
+    manifest = concat_parts([q1, q2], tmp_path / "match.mp4", names=["Q1.mp4", "Q2.mp4"])
+    assert all(r.get("sha256") and r.get("size") for r in manifest["parts"])
+    found = duplicate_of_manifest(manifest, [(keep1, "Q2 (1).mp4"), (keep2, "Q3.mp4")])
+    assert found == [("Q2 (1).mp4", "Q2.mp4")]
+    assert duplicate_of_manifest({"parts": [{"name": "ancien", "duration": 2}]}, [(keep1, "x.mp4")]) == []

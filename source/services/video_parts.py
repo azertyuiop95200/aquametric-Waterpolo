@@ -178,6 +178,26 @@ def duplicate_streams(files: list[tuple[object, str]]) -> list[tuple[str, str]]:
     return found
 
 
+def duplicate_of_manifest(manifest: dict | None, files: list[tuple[Path, str]]) -> list[tuple[str, str]]:
+    """Nouvelles parties identiques à une partie déjà assemblée (empreinte du manifeste) : [(nouveau nom, nom assemblé)]."""
+    known = {(int(r["size"]), str(r["sha256"])): str(r.get("name") or "partie déjà importée")
+             for r in (manifest or {}).get("parts") or [] if r.get("size") and r.get("sha256")}
+    if not known:
+        return []
+    sizes = {size for size, _ in known}
+    found = []
+    for path, name in files:
+        try:
+            size = Path(path).stat().st_size
+        except OSError:
+            continue
+        if size in sizes:
+            kept = known.get((size, _sha256(Path(path))))
+            if kept:
+                found.append((name, kept))
+    return found
+
+
 def duplicate_message(found: list[tuple[str, str]]) -> str:
     shown = " ; ".join(f"« {dup} » est identique à « {kept} »" for dup, kept in found[:3])
     more = f" (et {len(found) - 3} autre(s))" if len(found) > 3 else ""
@@ -214,6 +234,9 @@ def concat_parts(parts: list[Path], target: Path, *, names: list[str] | None = N
     # ffprobe et OpenCV la voyaient « illisible » et tout l'import multi-fichiers était refusé. Les parties sont des
     # copies importées : durée réécrite EN PLACE par copie de flux (sans réencodage) avant la lecture des métadonnées.
     from services.video_duration import ensure_known_duration
+    # P1-295 : empreinte de chaque partie AVANT toute réparation, gardée dans le manifeste, pour refuser plus tard
+    # l'ajout d'une partie déjà assemblée (même fichier choisi deux fois).
+    prints = [{"size": part.stat().st_size, "sha256": _sha256(part)} if part.is_file() else {} for part in parts]
     for part in parts:
         if part.is_file():
             ensure_known_duration(part)
@@ -229,7 +252,7 @@ def concat_parts(parts: list[Path], target: Path, *, names: list[str] | None = N
             raise VideoPartsError(f"Partie {index + 1} ({names[index]}) illisible : aucune piste vidéo décodable.")
         duration = float(meta["duration"])
         rows.append({"index": index + 1, "name": str(names[index])[:160], "duration": round(duration, 3),
-                     "offset": round(offset, 3), "audio": sounds[index]})
+                     "offset": round(offset, 3), "audio": sounds[index], **prints[index]})
         offset += duration
     expected = offset
     ffmpeg = _ffmpeg()
