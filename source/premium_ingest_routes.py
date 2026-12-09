@@ -131,9 +131,8 @@ def _store_uploads(uploads: list, user_id: int, team_id: int):
     # Plusieurs parties du même match : l'ordre de sélection d'un navigateur n'est pas fiable,
     # elles sont donc triées par nom de fichier en ordre naturel (Q1, Q2 … Q10), puis
     # assemblées en tâche de fond.
-    import re
-    uploads = sorted(uploads, key=lambda f: [int(t) if t.isdigit() else t.lower()
-                                              for t in re.split(r"(\d+)", Path(f.filename or "").name)])
+    from services.natural_order import natural_key
+    uploads = sorted(uploads, key=lambda f: natural_key(f.filename or ""))
     parts = []
     try:
         for upload in uploads:
@@ -177,7 +176,6 @@ def append_match_video(
     La vidéo existante reste le début de la chronologie (instants codés / analysés inchangés) ; elle n'est
     remplacée qu'après un assemblage réussi et contrôlé, puis l'analyse est relancée sur le match entier.
     """
-    import re
     from analysis_product_routes import _owned_match
     from models import AnalysisJob
     from services.video_parts import read_manifest
@@ -199,8 +197,8 @@ def append_match_video(
         insert_before = int(raw_position) - 1
     if current + len(uploads) > MAX_VIDEO_PARTS:
         raise HTTPException(status_code=400, detail=f"Trop de parties vidéo pour ce match (max {MAX_VIDEO_PARTS}).")
-    uploads = sorted(uploads, key=lambda f: [int(t) if t.isdigit() else t.lower()
-                                              for t in re.split(r"(\d+)", Path(f.filename or "").name)])
+    from services.natural_order import natural_key
+    uploads = sorted(uploads, key=lambda f: natural_key(f.filename or ""))
     stored = []
     try:
         for upload in uploads:

@@ -484,7 +484,8 @@ async def _new_match_from_uploads(request, db, user, files, title, team_a_name, 
         raise HTTPException(status_code=400, detail=f"Format vidéo non pris en charge : {', '.join(refused[:5])}.")
     jobs = []
     try:
-        for f in sorted(files, key=lambda f: f.filename.lower()):
+        from services.natural_order import natural_key
+        for f in sorted(files, key=lambda f: natural_key(f.filename or "")):  # P2-204 : Q2 avant Q10
             job = Tracking3DJob(owner_id=user.id, token=uuid.uuid4().hex, mode="tracking", team_a_name=a,
                                 team_b_name=b)
             try:

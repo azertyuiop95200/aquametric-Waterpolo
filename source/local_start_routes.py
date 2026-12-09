@@ -24,6 +24,7 @@ from db import Base, get_db
 from models import User
 import tracking3d_routes as tracking
 from tracking3d_routes import VIDEO_EXT, Tracking3DJob, _dir, _render
+from services.natural_order import natural_key
 from services.video_convert import CONVERT_EXTENSIONS
 
 # P2-203 : caméscopes (.mts / .m2ts), .ts, .mpg, .3gp, .wmv… comme à l'import du site (P2-197) : convertis en .mp4.
@@ -157,7 +158,7 @@ def find_videos(max_depth: int = 5) -> list[dict]:
                     break
             if len(found) >= MAX_LISTED:
                 break
-    found.sort(key=lambda v: (v["folder"].lower(), v["name"].lower()))
+    found.sort(key=lambda v: (v["folder"].lower(), natural_key(v["name"])))
     return found
 
 
@@ -277,7 +278,7 @@ def start_local(request: Request, video_path: list[str] = Form([]), other_path: 
     b = " ".join(team_b_name.split())[:40] or "Équipe B"
     if a == b:
         return back("Les deux équipes doivent avoir des noms différents.")
-    paths.sort(key=lambda p: (str(p.parent).lower(), p.name.lower()))
+    paths.sort(key=lambda p: (str(p.parent).lower(), natural_key(p.name)))  # P2-204 : Q2 avant Q10
     jobs = []
     for p in paths:
         try:
@@ -316,7 +317,7 @@ def group_existing(request: Request, job_id: list[int] = Form([]), db: Session =
     jobs = [j for j in jobs if j is not None and j.owner_id == user.id and j.mode != "youtube"]
     if not jobs:
         raise HTTPException(status_code=400, detail="Choisir au moins une analyse vidéo.")
-    jobs.sort(key=lambda j: (j.video_name or "").lower())
+    jobs.sort(key=lambda j: natural_key(j.video_name or ""))
     params = {}
     try:
         params = json.loads(jobs[0].params_json or "{}")
