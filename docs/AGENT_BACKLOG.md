@@ -189,6 +189,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-281** (passage 134) Ligne temps mort dont la colonne « joueur » porte un libellé (« temps_mort », « coach ») :
+  l'alerte de cohérence « joueuses identifiées à la fois par numéro et par nom » se déclenchait à tort (un temps mort
+  n'est pas une joueuse). `analytics/consistency.py` ignore les lignes `temps_mort`. Test :
+  `tests/test_analytics_timeout_player_label_p1_281.py` (un vrai mélange numéro / nom reste signalé).
 - [x] **P1-280** (passage 133) Fautes ordinaires codées pour une seule équipe (cas réel : import d'un fichier par équipe,
   seul celui de Nice note les fautes) : l'autre équipe affichait « Fautes ordinaires 0 » (tableau Défense) et « 0 » pour
   chaque joueuse (colonne Fautes, `statistiques_joueuses.csv`) — zéro impossible au water-polo (faute sifflée sur presque

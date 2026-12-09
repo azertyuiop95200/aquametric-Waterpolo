@@ -279,7 +279,9 @@ def checks(events, pool=None, names=None, shootout=None):
         issues.append(f"Bonnet #{cap} ({who if team != '?' else 'joueur2'}) utilisé {n} fois : les bonnets vont de 1 à 14.")
     # 2b. Même équipe identifiée tantôt par numéro, tantôt par nom (fichiers d'outils différents).
     for team in ('A', 'B'):
-        ids = {e['joueur'] for e in events if e['equipe'] == team and e['joueur']}
+        # P1-281 : le « joueur » d'une ligne temps mort (décision de l'entraîneur : « temps_mort », « coach »…) n'est pas
+        # une joueuse ; avant, il déclenchait à tort l'alerte « identifiées à la fois par numéro et par nom ».
+        ids = {e['joueur'] for e in events if e['equipe'] == team and e['joueur'] and e['type'] != 'temps_mort'}
         caps = sorted(i for i in ids if i.isdigit())
         named = sorted(i for i in ids if not i.isdigit())
         # Lacune passage 73 : « GB » / « GK » (gardienne) importé tel quel, compté comme une joueuse à part, sans dire
