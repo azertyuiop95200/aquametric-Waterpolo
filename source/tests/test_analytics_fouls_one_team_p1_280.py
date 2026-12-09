@@ -48,3 +48,14 @@ def test_report_and_csv_show_dash():
     fouls = {(r[0], r[1]): r[i] for r in lines[1:]}
     assert fouls[('Équipe A', '3')] == '1' and fouls[('Équipe A', '5')] == '0'
     assert all(v == '' for (team, _), v in fouls.items() if team == 'Équipe B')
+
+
+def test_no_extra_note_when_whole_team_uncoded():
+    one = "periode,chrono,equipe,joueur,type,issue,situation\n" + "".join(
+        f"1,{7 - i // 4}:{59 - i % 4 * 10:02d},A,{3 + i % 4},{'faute' if i % 2 else 'tir'},{'' if i % 2 else 'arret'},\n"
+        for i in range(24))  # ≥ ONE_TEAM_MIN_EVENTS actions : codage d'une seule équipe (P1-245)
+    html, err = generate_report(one, team_names=('Nice', 'Lille'))
+    assert not err
+    assert 'Fautes ordinaires de Lille non codées' not in html
+    row = html.split('<td>Fautes ordinaires</td>', 1)[1].split('</tr>', 1)[0]
+    assert row.endswith('<td>–</td>')

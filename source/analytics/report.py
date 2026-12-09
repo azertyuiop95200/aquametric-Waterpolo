@@ -1020,7 +1020,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + '</tbody></table><p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).'
                 + ''.join(f' Fautes ordinaires de {E(S["noms"][T])} non codées (celles de {E(S["noms"][other(T)])} le sont) : '
                           'jamais zéro sur un match, une faute ordinaire étant sifflée sur presque chaque possession.'
-                          for T in (S.get('fautes_inconnues') or [])) + '</p>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link')) + player_fouls_table(S) + '</section>')
+                          for T in (S.get('fautes_inconnues') or []) if T not in uncoded) + '</p>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link')) + player_fouls_table(S) + '</section>')
 
     pl = sorted(S['joueuses'].items(), key=lambda kv: (kv[0][0], -kv[1].get('buts', 0)))
     def nv(value, *types):
