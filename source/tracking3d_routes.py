@@ -474,16 +474,33 @@ async def _new_match_from_uploads(request, db, user, files, title, team_a_name, 
     b = _clean_name(team_b_name, "Équipe B")
     if a == b:
         raise HTTPException(status_code=400, detail="Les deux équipes doivent avoir des noms différents.")
+    from services.video_convert import CONVERT_EXTENSIONS
+    refused = [f.filename for f in files if Path(f.filename or "").suffix.lower() not in VIDEO_EXT | CONVERT_EXTENSIONS]
+    if refused:  # P2-198 : vérifié AVANT tout enregistrement
+        raise HTTPException(status_code=400, detail=f"Format vidéo non pris en charge : {', '.join(refused[:5])}.")
     jobs = []
-    for f in sorted(files, key=lambda f: f.filename.lower()):
-        job = Tracking3DJob(owner_id=user.id, token=uuid.uuid4().hex, mode="tracking", team_a_name=a, team_b_name=b)
-        meta = await _store_video(f, _dir(job))
-        for k, v in meta.items():
-            setattr(job, k, v)
-        job.title = (f"{title.strip()} · {f.filename}" if title.strip() else f.filename)[:200]
-        db.add(job)
+    try:
+        for f in sorted(files, key=lambda f: f.filename.lower()):
+            job = Tracking3DJob(owner_id=user.id, token=uuid.uuid4().hex, mode="tracking", team_a_name=a,
+                                team_b_name=b)
+            try:
+                meta = await _store_video(f, _dir(job))
+            except HTTPException as exc:
+                raise HTTPException(status_code=exc.status_code, detail=f"{f.filename} : {exc.detail}") from None
+            for k, v in meta.items():
+                setattr(job, k, v)
+            job.title = (f"{title.strip()} · {f.filename}" if title.strip() else f.filename)[:200]
+            db.add(job)
+            db.commit()
+            jobs.append(job)
+    except HTTPException:
+        # P2-198 : un fichier illisible au milieu de la sélection laissait les analyses des fichiers précédents
+        # (« uploaded », sans match) dans la liste, avec leurs vidéos sur le disque. Tout ou rien.
+        for job in jobs:
+            shutil.rmtree(_dir(job), ignore_errors=True)
+            db.delete(job)
         db.commit()
-        jobs.append(job)
+        raise
     match = launch_match(db, user, jobs, a, b, request, title=title)
     if target_match is not None:
         _link_job_to_match(db, target_match, jobs[0], local_match_id=match.id)
