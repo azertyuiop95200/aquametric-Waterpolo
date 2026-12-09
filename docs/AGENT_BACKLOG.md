@@ -4913,3 +4913,29 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
   humaines (`after_timeouts`, format de séance de tirs au but, seuil de plaque tournante), brancher `cap_number_vision`
   comme candidat (P2, à évaluer), P3-1.
+
+### 2026-12-09 ~10:40–11:05 UTC (passage 143)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décisions `after_timeouts` (P1-90), format de séance de tirs au but, seuil de plaque
+  tournante). Aucun commit externe depuis le passage 142. Angles nouveaux : (1) évaluation de `cap_number_vision` avant
+  tout branchement ; (2) tests métamorphiques de `events.compute` — échange des équipes A↔B (1 500 codages) et ordre des
+  lignes mélangé (1 500 codages) : résultats identiques (à l'ordre d'affichage près), aucun défaut ; XSS des champs
+  codés / noms / titre dans `generate_report` (400 codages hostiles) : rien de non échappé ; (3) parité des entrées
+  multi-fichiers (import du site, suivi 3D, logiciel local, ajout de parties).
+- Fait : P2-202 (bonnets : échantillonnage par paires ; brique évaluée — 23 s/image, 0/3 numéros lus, 2 faux — NON
+  branchée), P2-203 (logiciel local : caméscopes .mts/.ts/.mpg trouvés et convertis, WebM sans durée réparé, original
+  intact), P2-204 (ordre naturel Q2 < Q10 dans suivi 3D, logiciel local, regroupement), P1-295 (même vidéo choisie deux
+  fois = durée et actions doublées → refus nommé partout : import, ajout/insertion de parties y compris contre les
+  parties déjà assemblées via empreinte SHA-256 du manifeste, suivi 3D multi-fichiers, logiciel local, regroupement).
+- Tests : 4 nouveaux fichiers (13 tests ; 7 purs exécutés localement, 6 de route → CI) ; 978 tests purs locaux OK
+  (7 erreurs préexistantes faute de fastapi) ; CI v12-ci verte sur `agent/p2-202`, `agent/p2-203`, `agent/p2-204`,
+  `agent/p1-295` avant chaque avance rapide de main. Une CI rouge intermédiaire sur `agent/p1-295` (3 tests existants
+  simulaient deux quart-temps avec le même fichier, désormais refusé) → fixtures à contenus distincts, assertions
+  inchangées, puis verte.
+- Lacunes : P1-296 (YouTube : lecteur figé sans état « buffering » — publicité, image figée — décale tous les instants
+  suivants ; piste détaillée dans l'item, non vérifiable sans accès YouTube). Suivi 3D : `.ogv` accepté à l'import du
+  site mais pas au suivi 3D (mineur, non traité).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~97 % (P1-296 découvert).
+- Prochaines priorités : P1-296 (avec lecteur YouTube simulé sous Playwright), fusion PR #111 (humain) pour P1-31,
+  P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions humaines (`after_timeouts`, séance de tirs au but, seuil de
+  plaque tournante), P3-1.
