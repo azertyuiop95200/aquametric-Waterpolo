@@ -28,7 +28,8 @@ TEAM_ROWS = [
     ('Tirs cadrés', 'cadres', {'tir', 'tir_tentative'}), ('Arrêts', 'arrets', {'tir', 'tir_tentative'}), ('Arrêts %', 'pct_arrets', {'tir', 'tir_tentative'}),
     ('Possessions', 'possessions', {'possession'}), ('Buts / possession', 'buts_par_possession', {'possession'}),
     ('Durée moyenne de possession (s)', 'duree_possession_moy', {'possession'}),
-    ('Pertes de balle', 'pertes', {'perte', 'possession'}), ('Interceptions', 'interceptions', {'interception'}),
+    ('Pertes de balle', 'pertes', {'perte', 'possession'}), ('Fins des 30 s (hors pertes)', 'fins_30s', {'possession'}),
+    ('Interceptions', 'interceptions', {'interception'}),
     ('Contres', 'contres', {'contre', 'contre_tir'}), ('Exclusions obtenues', 'exclusions_obtenues', {'exclusion', 'exclusion_poss'}),
     ('Exclusions commises', 'exclusions_commises', {'exclusion', 'exclusion_poss'}), ('Penalties obtenus', 'penalties_obtenus', {'penalty_concede', 'penalty_tir'}),
     ('Penalties concédés', 'penalties_concedes', {'penalty_concede', 'penalty_tir'}),
@@ -107,8 +108,18 @@ def _depends_on_uncoded(S, team, key):
 OPPONENT_SHOT_KEYS = {'arrets', 'pct_arrets', 'cadres_adverses'}
 
 
+# P1-302 : mêmes règles que le rapport (P1-298) — possessions codées pour une seule équipe -> celles de l'autre (et ce qui en
+# dépend) sont non mesurées, pas 0 ; ses pertes aussi quand elle n'a aucune ligne « perte ».
+POSSESSION_KEYS = {'possessions', 'buts_par_possession', 'duree_possession_moy', 'fins_30s'}
+
+
 def _misses_unknown(S, team, key, types):
-    """P1-251 : tirs manqués de l'équipe (ou de l'adversaire pour les arrêts) inconnus : feuille de buteuses d'une équipe."""
+    """P1-251 : tirs manqués de l'équipe (ou de l'adversaire pour les arrêts) inconnus : feuille de buteuses d'une équipe.
+    P1-302 : possessions (et pertes sans ligne « perte ») d'une équipe dont aucune possession n'est codée."""
+    if key in POSSESSION_KEYS and team in (S.get('possessions_inconnues') or []):
+        return True
+    if key == 'pertes' and team in (S.get('pertes_inconnues') or []):
+        return True
     if 'tir_tentative' not in types:
         return False
     owner = ('B' if team == 'A' else 'A') if key in OPPONENT_SHOT_KEYS else team
