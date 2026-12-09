@@ -24,6 +24,10 @@ from db import Base, get_db
 from models import User
 import tracking3d_routes as tracking
 from tracking3d_routes import VIDEO_EXT, Tracking3DJob, _dir, _render
+from services.video_convert import CONVERT_EXTENSIONS
+
+# P2-203 : caméscopes (.mts / .m2ts), .ts, .mpg, .3gp, .wmv… comme à l'import du site (P2-197) : convertis en .mp4.
+LOCAL_VIDEO_EXT = VIDEO_EXT | CONVERT_EXTENSIONS
 
 router = APIRouter()
 
@@ -137,7 +141,7 @@ def find_videos(max_depth: int = 5) -> list[dict]:
                 dirs[:] = []
             for f in files:
                 p = cur_p / f
-                if p.suffix.lower() not in VIDEO_EXT:
+                if p.suffix.lower() not in LOCAL_VIDEO_EXT:
                     continue
                 try:
                     size = p.stat().st_size
@@ -165,6 +169,29 @@ def _place_video(src: Path, d: Path) -> Path:
         os.link(src, dest)
     except OSError:
         shutil.copyfile(src, dest)
+    return dest
+
+
+def _prepare_video(src: Path, d: Path) -> Path:
+    """Place la vidéo (lien ou copie) puis la rend lisible par OpenCV, sans jamais toucher au fichier d'origine.
+
+    P2-203 : un flux de caméscope (.mts, .ts, .mpg…) lu directement donne à OpenCV un nombre d'images estimé (durée et
+    instants faux) → converti en .mp4 (remux sans perte si possible) ; un enregistrement d'écran sans durée (WebM de
+    navigateur) est réparé par copie de flux (P2-199) au lieu d'être refusé. Le lien / la copie est remplacé(e) dans le
+    dossier de l'analyse : l'original de l'utilisateur reste intact. Échec = ValueError en français."""
+    from services.video_convert import VideoConvertError, convert_to_mp4, needs_conversion
+    from services.video_duration import ensure_known_duration
+    dest = _place_video(src, d)
+    if needs_conversion(dest):
+        try:
+            target, _method = convert_to_mp4(dest)
+        except VideoConvertError as exc:
+            raise ValueError(f"vidéo non convertible : {exc}") from None
+        final = d / "video.mp4"
+        if target != final:
+            target.replace(final)
+        dest = final
+    ensure_known_duration(dest)
     return dest
 
 
@@ -207,7 +234,7 @@ def _import_one(db, user, src: Path, a: str, b: str):
     job = Tracking3DJob(owner_id=user.id, token=uuid.uuid4().hex, mode="tracking", team_a_name=a, team_b_name=b)
     d = _dir(job)
     try:
-        meta = _probe(_place_video(src, d), d)
+        meta = _probe(_prepare_video(src, d), d)
     except (OSError, ValueError) as e:
         shutil.rmtree(d, ignore_errors=True)
         raise ValueError(f"{src.name} : {e}") from None
@@ -243,8 +270,9 @@ def start_local(request: Request, video_path: list[str] = Form([]), other_path: 
     for p in paths:
         if not p.is_file():
             return back(f"Fichier introuvable : {p}")
-        if p.suffix.lower() not in VIDEO_EXT:
-            return back(f"Format non pris en charge : {p.name} (mp4, mov, m4v, webm, mkv, avi).")
+        if p.suffix.lower() not in LOCAL_VIDEO_EXT:
+            return back(f"Format non pris en charge : {p.name} ("
+                        + ", ".join(e.lstrip(".") for e in sorted(LOCAL_VIDEO_EXT)) + ").")
     a = " ".join(team_a_name.split())[:40] or "Équipe A"
     b = " ".join(team_b_name.split())[:40] or "Équipe B"
     if a == b:
