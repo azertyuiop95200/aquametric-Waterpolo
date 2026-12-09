@@ -2418,6 +2418,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (fréquent en fin de période) comptait comme « non suivi d'un tir » sans nuance. Signalé « fenêtre incomplète »
   (`events.after_timeouts` → `sans_tir_fin_periode`, paragraphe `#apresTempsMort`).
   `test_timeout_near_end_of_period_without_shot_flagged_p2_128`.
+- [x] **P2-213** (passage 154, parcours réel d'un match « Men ») Le rapport statistique d'un match masculin affichait
+  « Liste des buts … Buteuse », « Arrêts gardienne », « Survoler un point pour la buteuse », « Toutes les joueuses »
+  (tout `analytics/` est rédigé au féminin). FAIT : `analytics/wording.py::masculinize_html` (texte visible + attributs
+  `title`/`aria-label` seulement ; balises, identifiants, scripts, styles et noms de colonnes cités « gardienne » intacts ;
+  accords article/adjectif : « de la joueuse » → « du joueur », « une joueuse exclue » → « un joueur exclu », « la tireuse
+  est codée » → « le tireur est codé »), appliqué dans `analytics/cli.generate_report` quand `categorie == 'hommes'`
+  (rapport + messages d'import). Rapport féminin inchangé. Reste (P3) : libellés de l'interface hors rapport
+  (« Tableur joueuses », menus, page résultat) toujours au féminin ; quelques accords éloignés (« elle ») non traités.
+  `tests/test_report_wording_men_p2_213.py` (4).
 ### P3 — nettoyage / optimisation
 - [x] **P3-63** (passage 153) Chronologie unifiée de la page résultat : candidats automatiques affichés « confiance LOW » (code brut anglais) → `services/unified_timeline` passe par `confidence_label_fr` (« Confiance faible ») ; encadré des lectures du score : « 0 changements … 0 événements confirmés » → accord (singulier sous 2). `tests/test_timeline_confidence_french_p3_63.py` (2).
 - [x] **P3-58** (passage 139) Détection des sifflets (`services/audio_whistle`) : seul le `ffmpeg` du PATH était cherché ; sur une installation locale sans ffmpeg système (seulement `imageio-ffmpeg`), aucun sifflet n'était jamais cherché alors que l'assemblage multi-fichiers trouvait ffmpeg → `_ffmpeg_exe()` (PATH puis imageio, comme `video_parts._ffmpeg`). Sans effet en Docker. `tests/test_audio_whistle_ffmpeg_p3_58.py` (2 tests).

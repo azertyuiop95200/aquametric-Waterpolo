@@ -38,6 +38,10 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     cov = advanced.coverage(rows, tracking=bool(tracking), tracked_shots=len(snaps))
     html = report.build(S, title=title, meta=meta, pool=pool, banner=banner, events=rows, coverage=cov, snaps=snaps,
                         period_s=period_s, overtime_s=overtime_s, **kw)
+    if categorie == 'hommes':  # P2-213 : rapport rédigé au féminin → accordé au masculin pour un match masculin
+        from analytics.wording import masculinize_html, masculinize_text
+        html = masculinize_html(html)
+        errors = [masculinize_text(e) if isinstance(e, str) else e for e in errors]
     return html, errors
 
 
