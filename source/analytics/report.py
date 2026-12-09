@@ -739,6 +739,12 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     uncoded = list(S.get('equipes_non_codees') or [])
 
     one_side = S.get('inconnus_un_cote') or {}
+    fouls_only = set(S.get('equipes_non_codees_fautes') or [])
+
+    def fouls_kept(team, label):
+        """P2-210 : équipe « non codée » dont les fautes commises le sont (codage de l'autre équipe) : ses exclusions /
+        penalties concédés restent affichés (mesurés), le reste de sa colonne reste « – »."""
+        return team in fouls_only and label in ('Exclusions commises', 'Penalties concédés')
 
     def side_nc(value, team, t):
         """P1-300 : « – » aussi quand ce type n'est codé que pour l'autre équipe (duels, relances)."""
@@ -1024,8 +1030,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
 
     secs.append('<section id="defense"><h2>Défense et gardiennes</h2><table><thead><tr><th>Indicateur</th>'
                 f'<th>{E(A["nom"])}</th><th>{E(B["nom"])}</th></tr></thead><tbody>'
-                + ''.join(f'<tr><td>{l}</td><td>{"–" if "A" in uncoded or (uncoded and l.startswith(("Arrêts", "% arrêts"))) else a}</td>'
-                          f'<td>{"–" if "B" in uncoded or (uncoded and l.startswith(("Arrêts", "% arrêts"))) else b}</td></tr>' for l, a, b in (
+                + ''.join(f'<tr><td>{l}</td><td>{"–" if ("A" in uncoded and not fouls_kept("A", l)) or (uncoded and l.startswith(("Arrêts", "% arrêts"))) else a}</td>'
+                          f'<td>{"–" if ("B" in uncoded and not fouls_kept("B", l)) or (uncoded and l.startswith(("Arrêts", "% arrêts"))) else b}</td></tr>' for l, a, b in (
                     ('Arrêts (tirs cadrés adverses)', nc(A['arrets'], 'tir') if saves_t['A'] else '–', nc(B['arrets'], 'tir') if saves_t['B'] else '–'),
                     ('% arrêts', p0(A['pct_arrets']) if saves_t['A'] else '–', p0(B['pct_arrets']) if saves_t['B'] else '–'),
                     ('Contres', nc(A['contres'], 'contre'), nc(B['contres'], 'contre')),

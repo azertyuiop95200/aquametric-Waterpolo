@@ -46,3 +46,17 @@ def test_app_summary_same_rule():
     out = coding_summary(_csv("2,4:00,B,2,exclusion,,,7\n"), names={'A': 'Lyon', 'B': 'Nice'})
     assert out['uncoded_teams'] == ['B']
     assert out['score']['B'] is None and out['score']['A'] == 4
+
+
+def test_p2_210_fouls_committed_still_shown():
+    import re
+    text = _csv("2,4:00,B,2,exclusion,,,7\n3,3:00,B,4,exclusion,,,5\n")
+    rows, _ = ev.load_events(text)
+    S = ev.compute(rows)
+    html, _ = generate_report(text, team_names=('Lyon', 'Nice'))
+    m = re.search(r'<tr><td>Exclusions commises</td><td>(.*?)</td><td>(.*?)</td></tr>', html)
+    assert m.group(2) == '2'  # avant : « – »
+    m = re.search(r'<tr><td>Contres</td><td>(.*?)</td><td>(.*?)</td></tr>', html)
+    assert m.group(2) == '–'
+    team = {r.split(',')[0]: r.split(',')[1:] for r in teams_csv(S).strip().split('\n')}
+    assert team['Exclusions commises'][1] == '2' and team['Buts'][1] == ''

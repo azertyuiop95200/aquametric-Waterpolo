@@ -98,6 +98,8 @@ OPPONENT_DEPENDENT = {'exclusions_obtenues', 'sup_occasions', 'sup_buts', 'sup_p
 
 def _depends_on_uncoded(S, team, key):
     uncoded = S.get('equipes_non_codees') or []
+    if team in (S.get('equipes_non_codees_fautes') or []) and key in ('exclusions_commises', 'penalties_concedes'):
+        return False  # P2-210 : fautes commises codées par l'équipe adverse (codage d'une seule équipe)
     return team in uncoded or (bool(uncoded) and key in OPPONENT_DEPENDENT)
 
 
