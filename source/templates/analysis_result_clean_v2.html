@@ -103,9 +103,12 @@
   <section class="report-card" id="videoParts">
     <h2>Vidéo assemblée à partir de {{video_parts|length}} fichiers</h2>
     <p class="evidence-note">Les instants du rapport sont exprimés sur la chronologie assemblée. Correspondance avec les fichiers importés :</p>
-    <table class="metric-table"><thead><tr><th>Partie</th><th>Fichier</th><th>Début dans le rapport</th><th>Durée</th></tr></thead><tbody>
-    {% for p in video_parts %}<tr><td>{{p.index}}</td><td>{{p.name}}</td><td>{{"%02d:%02d"|format((p.offset//60)|int,(p.offset%60)|int)}}</td><td>{{"%02d:%02d"|format((p.duration//60)|int,(p.duration%60)|int)}}</td></tr>{% endfor %}
+    {% set mute_parts = video_parts|selectattr('audio', 'sameas', false)|list %}
+    <table class="metric-table"><thead><tr><th>Partie</th><th>Fichier</th><th>Début dans le rapport</th><th>Durée</th>{% if mute_parts %}<th>Son</th>{% endif %}</tr></thead><tbody>
+    {% for p in video_parts %}<tr><td>{{p.index}}</td><td>{{p.name}}</td><td>{{"%02d:%02d"|format((p.offset//60)|int,(p.offset%60)|int)}}</td><td>{{"%02d:%02d"|format((p.duration//60)|int,(p.duration%60)|int)}}</td>{% if mute_parts %}<td>{% if p.audio is sameas false %}sans son{% elif p.audio %}oui{% else %}—{% endif %}</td>{% endif %}</tr>{% endfor %}
     </tbody></table>
+    {% if mute_parts and mute_parts|length == video_parts|length %}<p class="evidence-note">Aucun des fichiers n’a de piste son : la détection des sifflets n’est pas possible sur ce match (non mesuré, pas « aucun sifflet »).</p>
+    {% elif mute_parts %}<p class="evidence-note">{{mute_parts|length}} fichier{{'s' if mute_parts|length > 1 else ''}} sans piste son : un silence y a été ajouté pour garder le son des autres parties aligné. Aucun sifflet ne peut être détecté dans ces parties (non mesuré, pas « aucun sifflet »).</p>{% endif %}
   </section>
   {% endif %}
 

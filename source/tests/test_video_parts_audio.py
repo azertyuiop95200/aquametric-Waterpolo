@@ -40,13 +40,26 @@ def test_reencoded_parts_keep_their_sound(tmp_path):
     assert abs(ffprobe_video(out)["duration"] - 4) < 0.6
 
 
-def test_part_without_sound_still_assembles_video_only(tmp_path):
+def test_part_without_sound_keeps_the_others_sound(tmp_path):
+    """P2-196 : une partie muette ne supprime plus le son de tout le match (silence de remplissage aligné)."""
     a = _clip(tmp_path / "phone.mp4", 2, size="320x180", rate=15)
+    b = _clip(tmp_path / "camera.mp4", 2, size="640x360", rate=30, audio=False)
+    manifest = concat_parts([a, b], tmp_path / "match.mp4")
+    out = tmp_path / manifest["file"]
+    assert _has_audio(out)
+    assert _audio_duration(out) == pytest.approx(4, abs=0.6)
+    assert abs(ffprobe_video(out)["duration"] - 4) < 0.6
+    assert [p["audio"] for p in manifest["parts"]] == [True, False]
+
+
+def test_no_part_with_sound_assembles_video_only(tmp_path):
+    a = _clip(tmp_path / "phone.mp4", 2, size="320x180", rate=15, audio=False)
     b = _clip(tmp_path / "camera.mp4", 2, size="640x360", rate=30, audio=False)
     manifest = concat_parts([a, b], tmp_path / "match.mp4")
     out = tmp_path / manifest["file"]
     assert not _has_audio(out)
     assert abs(ffprobe_video(out)["duration"] - 4) < 0.6
+    assert [p["audio"] for p in manifest["parts"]] == [False, False]
 
 
 def test_inserted_part_keeps_the_sound(tmp_path):

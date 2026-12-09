@@ -1924,6 +1924,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   écartées. `tests/test_analytics_scoreboard_nonfinite_p1_212.py` (2 tests).
 
 ### P2 — exhaustivité
+
+- [x] **P2-196** (passage 138) Plusieurs fichiers vidéo dont un sans piste son (enregistrement d'écran, caméra muette) : le réencodage supprimait le son de TOUT le match (« vidéo seule »), et la copie de flux (même encodage) le perdait aussi quand la 1ʳᵉ partie était muette → plus aucun sifflet détectable. `services/video_parts` : son gardé dès qu'une partie en a, silence aligné (`anullsrc`, durée de la partie) pour les parties muettes, y compris à l'insertion d'une partie ; présence du son dans la signature de copie ; manifeste `parts[].audio` (inconnu laissé absent pour les anciens manifestes, jamais inventé) ; `_has_audio` sans ffprobe (ffmpeg d'imageio) lit l'en-tête au lieu de répondre toujours « non ». Rapport (`analysis_result_clean_v2.html`, vidéo assemblée) : colonne « Son », « sans son » + « non mesuré, pas « aucun sifflet » ». `tests/test_video_parts_mute_p2_196.py` (5) ; `test_video_parts_audio.py` : test « partie muette → vidéo seule » remplacé par l'exigence plus forte (son gardé, durée, drapeaux) + cas « aucune partie avec son → vidéo seule ».
 - [x] **P2-194** (passage 114) Tableau « Fautes personnelles par joueuse et par période » : la colonne de l'exclusion
   définitive ne lisait que la 3e faute ; une brutalité ou une exclusion avec remplacement laissait « – ». Colonne
   renommée « Exclusion définitive », remplie aussi pour ces fautes (`events.fouls_by_player_period` via

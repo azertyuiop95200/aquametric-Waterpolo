@@ -49,10 +49,16 @@ def _run(cmd: list[str], timeout: float) -> bool:
 
 
 def _has_audio(path: Path) -> bool:
-    """Vrai si le fichier a une piste audio décodable (ffprobe ; faux si ffprobe manque)."""
+    """Vrai si le fichier a une piste audio décodable (ffprobe ; à défaut, en-tête lu par ffmpeg seul)."""
     exe = shutil.which("ffprobe")
     if not exe:
-        return False
+        # Installation avec le ffmpeg d'imageio sans ffprobe : « Stream #0:1: Audio: … » dans l'en-tête.
+        try:
+            out = subprocess.run([_ffmpeg(), "-hide_banner", "-i", str(path)], capture_output=True, text=True,
+                                 timeout=60)
+        except (VideoPartsError, subprocess.TimeoutExpired, OSError):
+            return False
+        return any("Stream #" in line and ": Audio:" in line for line in (out.stderr or "").splitlines())
     try:
         out = subprocess.run([exe, "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index",
                               "-of", "csv=p=0", str(path)], capture_output=True, text=True, timeout=60)
@@ -62,6 +68,18 @@ def _has_audio(path: Path) -> bool:
 
 
 AUDIO_NORM = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
+
+
+def _audio_chain(index: int, label: int, has_audio: bool, duration: float, trim: str = "") -> str:
+    """Chaîne son d'un segment : sa propre piste, ou un silence de même durée quand le fichier n'a pas de son.
+
+    Le silence de remplissage garde la piste des autres parties (sifflets) alignée sur la vidéo au lieu de
+    supprimer le son de tout le match dès qu'un seul fichier (enregistrement d'écran, caméra muette) en est privé.
+    """
+    if has_audio:
+        return f"[{index}:a:0]{trim}asetpts=PTS-STARTPTS,{AUDIO_NORM}[s{label}a]"
+    return (f"anullsrc=r=48000:cl=stereo,atrim=duration={max(0.0, float(duration)):.3f},"
+            f"asetpts=PTS-STARTPTS,{AUDIO_NORM}[s{label}a]")
 
 
 def _reencode(inputs: list[str], video_chains: list[str], audio_chains: list[str] | None, target: Path,
@@ -120,15 +138,19 @@ def concat_parts(parts: list[Path], target: Path, *, names: list[str] | None = N
         raise VideoPartsError(f"Trop de parties vidéo (max {MAX_PARTS}).")
     names = list(names or [p.name for p in parts])
     rows, offset, signatures, metas = [], 0.0, set(), []
+    sounds = [_has_audio(part) for part in parts]
     for index, part in enumerate(parts):
         meta = ffprobe_video(part)
         metas.append(meta)
-        signatures.add((part.suffix.lower(), meta.get("width"), meta.get("height"), round(float(meta.get("fps") or 0), 2)))
+        # Présence du son dans la signature : la copie de flux d'un mélange avec / sans son perd le son
+        # de tout le match quand la première partie est muette.
+        signatures.add((part.suffix.lower(), meta.get("width"), meta.get("height"), round(float(meta.get("fps") or 0), 2),
+                        sounds[index]))
         if not meta.get("ok") or float(meta.get("duration") or 0) <= 0:
             raise VideoPartsError(f"Partie {index + 1} ({names[index]}) illisible : aucune piste vidéo décodable.")
         duration = float(meta["duration"])
         rows.append({"index": index + 1, "name": str(names[index])[:160], "duration": round(duration, 3),
-                     "offset": round(offset, 3)})
+                     "offset": round(offset, 3), "audio": sounds[index]})
         offset += duration
     expected = offset
     ffmpeg = _ffmpeg()
@@ -150,12 +172,12 @@ def concat_parts(parts: list[Path], target: Path, *, names: list[str] | None = N
             if target.suffix.lower() not in {".mp4", ".m4v", ".mov"}:
                 target = target.with_suffix(".mp4")  # H.264 : conteneur MP4
             inputs, filters, audio = [], [], []
-            keep_audio = all(_has_audio(part) for part in parts)
+            keep_audio = any(sounds)
             for i, part in enumerate(parts):
                 inputs += ["-i", str(part)]
                 filters.append(f"[{i}:v:0]{_norm(_target_size(metas))}[s{i}v]")
-                audio.append(f"[{i}:a:0]asetpts=PTS-STARTPTS,{AUDIO_NORM}[s{i}a]")
-            # Le son est gardé quand toutes les parties en ont (sifflets) ; sinon vidéo seule.
+                audio.append(_audio_chain(i, i, sounds[i], rows[i]["duration"]))
+            # Le son est gardé dès qu'une partie en a (sifflets), silence pour les parties muettes ; sinon vidéo seule.
             ok = _reencode(inputs, filters, audio if keep_audio else None, target, timeout)
             got = float(ffprobe_video(target).get("duration") or 0) if ok else 0.0
             if not ok or abs(got - expected) > max(DURATION_TOLERANCE_S, 0.02 * expected):
@@ -190,6 +212,10 @@ def merge_appended_rows(previous: dict | None, existing_name: str, appended: dic
     if not rows:
         return []
     head = [dict(r) for r in (previous or {}).get("parts") or []] or [dict(rows[0], name=str(existing_name)[:160])]
+    if rows[0].get("audio") is False:
+        # Vidéo existante sans son : ses parties d'origine le sont aussi (anciens manifestes sans l'information).
+        for row in head:
+            row.setdefault("audio", False)
     out = head + [dict(r) for r in rows[1:]]
     for index, row in enumerate(out, start=1):
         row["index"] = index
@@ -268,8 +294,13 @@ def insert_parts(existing: Path, new_parts: list[Path], target: Path, *, names: 
         metas.append(meta)
         if not meta.get("ok") or float(meta.get("duration") or 0) <= 0:
             raise VideoPartsError(f"Partie ajoutée {index + 1} ({names[index]}) illisible : aucune piste vidéo décodable.")
-        new_rows.append({"name": str(names[index])[:160], "duration": round(float(meta["duration"]), 3)})
+        new_rows.append({"name": str(names[index])[:160], "duration": round(float(meta["duration"]), 3),
+                         "audio": _has_audio(part)})
     rows, at, inserted = insert_rows(previous, existing.name, float(base["duration"]), new_rows, position)
+    existing_sound = _has_audio(existing)
+    for row in rows:
+        if "audio" not in row and (previous is None or not existing_sound):
+            row["audio"] = existing_sound
     expected = float(base["duration"]) + inserted
     norm = _norm(_target_size(metas))
     if target.suffix.lower() not in {".mp4", ".m4v", ".mov"}:
@@ -277,21 +308,21 @@ def insert_parts(existing: Path, new_parts: list[Path], target: Path, *, names: 
     target.parent.mkdir(parents=True, exist_ok=True)
     # Entrées : 0 = début de l'ancienne vidéo, 1..n = nouvelles parties, n+1 = suite de l'ancienne vidéo.
     inputs, filters, audio = ["-i", str(existing)], [], []
-    keep_audio = _has_audio(existing) and all(_has_audio(part) for part in new_parts)
+    keep_audio = existing_sound or any(row["audio"] for row in new_rows)
     if at > 0:
         k = len(filters)
         filters.append(f"[0:v:0]trim=end={at:.3f},setpts=PTS-STARTPTS,{norm}[s{k}v]")
-        audio.append(f"[0:a:0]atrim=end={at:.3f},asetpts=PTS-STARTPTS,{AUDIO_NORM}[s{k}a]")
+        audio.append(_audio_chain(0, k, existing_sound, at, f"atrim=end={at:.3f},"))
     for i, part in enumerate(new_parts, start=1):
         inputs += ["-i", str(part)]
         k = len(filters)
         filters.append(f"[{i}:v:0]setpts=PTS-STARTPTS,{norm}[s{k}v]")
-        audio.append(f"[{i}:a:0]asetpts=PTS-STARTPTS,{AUDIO_NORM}[s{k}a]")
+        audio.append(_audio_chain(i, k, new_rows[i - 1]["audio"], new_rows[i - 1]["duration"]))
     tail = len(new_parts) + 1
     inputs += ["-i", str(existing)]
     k = len(filters)
     filters.append(f"[{tail}:v:0]trim=start={at:.3f},setpts=PTS-STARTPTS,{norm}[s{k}v]")
-    audio.append(f"[{tail}:a:0]atrim=start={at:.3f},asetpts=PTS-STARTPTS,{AUDIO_NORM}[s{k}a]")
+    audio.append(_audio_chain(tail, k, existing_sound, float(base["duration"]) - at, f"atrim=start={at:.3f},"))
     ok = _reencode(inputs, filters, audio if keep_audio else None, target, timeout)
     got = float(ffprobe_video(target).get("duration") or 0) if ok else 0.0
     if not ok or abs(got - expected) > max(DURATION_TOLERANCE_S, 0.02 * expected):
