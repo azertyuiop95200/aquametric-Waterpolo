@@ -44,6 +44,7 @@ def test_tactical_section_shows_coded_situations():
     assert "tacticalCodedSituations" in html and "Supériorité (6c5)" in html
     assert "2 / 3 (66,7 %)" in html and "Granville" in html
     assert "tacticalSituationsUncoded" not in html
+    assert "0 / 0" not in html  # situation non jouée par une équipe : « — », pas une fausse réussite
 
 
 def test_goals_only_sheet_never_invents_shots():
