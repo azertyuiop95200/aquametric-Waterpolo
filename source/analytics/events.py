@@ -794,6 +794,8 @@ def compute(events, pool=None, team_names=None):
     # seulement qu'elles n'y ont pas été codées (avant : « Possessions 1 – 0 » au comparatif).
     S['possessions_inconnues'] = [T for T in ('A', 'B') if not any(e['type'] == 'possession' and e['equipe'] == T for e in events)
                                   and any(e['type'] == 'possession' and e['equipe'] == other(T) for e in events)]
+    S['pertes_inconnues'] = [T for T in S['possessions_inconnues']
+                             if not any(e['type'] == 'perte' and e['equipe'] == T for e in events)]
     S['fautes_inconnues'] = [T for T in ('A', 'B') if not any(e['type'] == 'faute' and e['equipe'] == T for e in events)
                              and any(e['type'] == 'faute' and e['equipe'] == other(T) for e in events)]
     # P1-103 : types codés pour une équipe mais JAMAIS avec la joueuse (colonne joueur vide partout) — les colonnes

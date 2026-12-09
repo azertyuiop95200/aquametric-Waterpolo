@@ -801,9 +801,11 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 for l, a, b, f in rows]
     poss_unknown = set(S.get('possessions_inconnues') or [])
     if poss_unknown:  # P1-298 : possessions d'une seule équipe codées -> « – » chez l'autre, jamais 0
-        rows = [(l, None if 'A' in poss_unknown and l.split(' (')[0] in ('Possessions', 'Buts / possession') else a,
-                 None if 'B' in poss_unknown and l.split(' (')[0] in ('Possessions', 'Buts / possession') else b, f)
-                for l, a, b, f in rows]
+        # Pertes aussi quand l'équipe n'a aucune ligne « perte » : ses pertes ne pouvaient venir que des possessions.
+        loss_rows = set(S.get('pertes_inconnues') or [])
+        unknown_rows = lambda T, l: T in poss_unknown and (l.split(' (')[0] in ('Possessions', 'Buts / possession')
+                                                         or (T in loss_rows and l.split(' (')[0] == 'Pertes de balle'))
+        rows = [(l, None if unknown_rows('A', l) else a, None if unknown_rows('B', l) else b, f) for l, a, b, f in rows]
     if uncoded:
         # P1-245 : colonne de l'équipe non codée vide ; chez l'autre, ce qui dépend des actions adverses aussi.
         dep = ('Exclusions obtenues', 'Supériorité %', 'Arrêts gardienne', 'Arrêts %')
@@ -851,7 +853,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + ''.join(f'<tr><td>{period_label(p)}</td><td>{r["buts"] if goals_known else "–"}</td><td>{r["encaisses"] if goals_known and not uncoded else "–"}</td><td>{r["tirs"] if shots_t[T] and goals_known else "–"}</td><td>{p0(r["pct"]) if shots_t[T] else "–"}</td>'
                           f'<td>{nc(r["possessions"], "possession") if T not in poss_unknown else "–"}</td><td>{nc(r["exclusions_obtenues"], "exclusion") if not uncoded else "–"}</td>'
                           f'<td>{sup_cell(X.get("sup_buts_inconnus"), r["sup_buts"], r["sup_occasions"], False, floor=r.get("sup_occasions_plancher"))}</td>'
-                          f'<td>{nc(r["pertes"], "perte", "possession")}</td>'
+                          f'<td>{nc(r["pertes"], "perte", "possession") if T not in (S.get("pertes_inconnues") or []) else "–"}</td>'
                           f'<td>{saves_cell(r, T)}</td></tr>'
                           if (r := pp.get(p)) is not None else
                           f'<tr class="nonCodee"><td>{period_label(p)}</td><td colspan="9">non codée (aucun événement)</td></tr>'
