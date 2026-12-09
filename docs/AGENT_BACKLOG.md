@@ -4832,3 +4832,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
   humaines (`after_timeouts`, format de séance de tirs au but, seuil de plaque tournante), P3-1.
+
+### 2026-12-09 ~07:40–08:00 UTC (passage 140)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décisions `after_timeouts` (P1-90), format de séance de tirs au but et seuil de plaque
+  tournante en attente). Aucun commit externe depuis le passage 139. Angle nouveau : modules peu cités dans le backlog
+  (`timeline_xml`, `scoreboard_clock`, `stats_export`, `pool`, `teams`, `tracking_export`, `report_first_visual`,
+  `video_action_schema`, `measurement_report`).
+- Fait : P1-293 (timeline XML : début « inf » → but entier rejeté, segment de période de fin infinie qui datait tout).
+- Tests : 1 nouveau fichier (2 tests, échouent sans le correctif) ; 855 tests purs analytics OK localement ; fuzz
+  9 000 timelines XML aléatoires (instants non finis, groupes doublés, boutons équipe/bonnet) via `merge_csv_files` :
+  aucun plantage, aucune valeur inf/nan dans le CSV produit ; CI v12-ci verte sur `agent/p1-293` avant l'avance rapide.
+- Vérifié sans défaut : `scoreboard_clock` (NaN/inf → raison), `stats_export`, `pool.parse_pool_length` (nan/inf refusés),
+  `tracking_export`, `report_first_visual` (pics d'activité jamais convertis en action), `video_action_schema`
+  (`allow_inf_nan=False`, bonnet/équipe effacés sans preuve), `ultimate_analytics.note_tags` (non finis écartés).
+- Remarque (non traitée, choix de conception existant) : dans un CSV, un `video_s` illisible rejette la ligne entière
+  (listée), alors qu'un instant au-delà de la fin de la vidéo est seulement retiré (événement gardé). Cohérence à
+  décider si un utilisateur s'en plaint ; `services/cap_number_vision.py` n'est importé nulle part (code mort, P3).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
+  humaines (`after_timeouts`, format de séance de tirs au but, seuil de plaque tournante), P3-1.
