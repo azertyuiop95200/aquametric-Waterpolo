@@ -5164,3 +5164,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, vérifier P1-296 sur une vraie capture YouTube (humain),
   P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1 suite (V5→V7, V11→V12…).
+
+### 2026-12-09 ~19:40–20:15 UTC (passage 152)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 151. Angles : P3-1 (fusion V5→V7),
+  formes de liens YouTube (live/, shorts/, m., nocookie, embed ?start=, youtu.be ?t=1h2m3s, #t= : RAS), doublons entre
+  fichiers de stats importés ensemble (déjà gérés, `app_bridge` ~l. 1359).
+- Fait : P3-1 (g) V5 fusionnée dans V7 (10 → 9 fichiers de capture) ; P3-62 (`time_continue=` lu comme départ).
+- Tests : `test_youtube_time_continue_p3_62.py` (2) ; suite complète locale 1 824 puis 1 826 passés (2 fichiers
+  rapidocr désélectionnés localement ; leur partie bandeaux vérifiée à la main avec OCR simulé sur V7) ; CI v12-ci verte
+  sur `agent/p3-1-v5` et `agent/p3-62` avant chaque avance rapide de main.
+- Lacunes : aucune nouvelle P0/P1. Fusions restantes de P3-1 (V7→V10, V11…V16) touchent des modules surveillés par
+  `live-browser-capture-e2e.yml` (rouge depuis P1-31) ou remplacés par de nombreux tests (`v7.run_*`) : ne les faire
+  qu'avec un juge e2e vert.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, vérifier P1-296 sur une vraie capture YouTube (humain),
+  P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, P3-1 suite quand la CI e2e sera verte.
