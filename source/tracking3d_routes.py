@@ -233,6 +233,9 @@ async def _store_video(video: UploadFile, d: Path):
                 raise HTTPException(status_code=413, detail=f"Vidéo trop lourde (max {MAX_UPLOAD_MB} Mo).")
             fh.write(chunk)
     dest = await _convert_if_needed(dest, d)
+    from starlette.concurrency import run_in_threadpool
+    from services.video_duration import ensure_known_duration, plausible_duration
+    await run_in_threadpool(ensure_known_duration, dest)  # P2-199 : enregistrement sans durée (WebM de navigateur)
     import cv2
     cap = cv2.VideoCapture(str(dest))
     if not cap.isOpened():
@@ -251,7 +254,8 @@ async def _store_video(video: UploadFile, d: Path):
         shutil.rmtree(d, ignore_errors=True)
         raise HTTPException(status_code=400, detail="Impossible d'extraire une image de la vidéo.")
     cv2.imwrite(str(d / "frame.jpg"), frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
-    return {"width": w, "height": h, "fps": float(fps), "duration_s": round(n / fps, 1) if fps else 0.0,
+    duration = plausible_duration(fps, n)  # inconnue = 0, jamais négative (P2-199)
+    return {"width": w, "height": h, "fps": float(fps), "duration_s": round(duration, 1) if duration else 0.0,
             "video_name": (video.filename or "")[:255]}
 
 

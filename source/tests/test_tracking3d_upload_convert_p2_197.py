@@ -89,3 +89,15 @@ def test_multi_file_failure_leaves_no_orphan_job(tmp_path, monkeypatch):
     bad = [("video", ("Q1.mp4", b"x", "video/mp4")), ("video", ("notes.docx", b"x", "application/octet-stream"))]
     r = client.post("/tracking-3d/new", data=data, files=bad, follow_redirects=False)
     assert r.status_code == 400 and "notes.docx" in r.text
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg requis")
+def test_browser_recording_without_duration_gets_real_duration(tmp_path):
+    """P2-199 : WebM écrit « en direct » (MediaRecorder, enregistrement d'écran) → avant : durée −9·10¹⁵ s."""
+    src = tmp_path / "rec.webm"
+    with src.open("wb") as fh:
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
+                        "testsrc=size=320x180:rate=25:duration=6", "-c:v", "libvpx", "-b:v", "300k", "-f", "webm",
+                        "pipe:1"], stdout=fh, check=True)
+    meta = asyncio.run(t3d._store_video(_upload("capture.webm", src.read_bytes()), tmp_path / "job"))
+    assert abs(meta["duration_s"] - 6.0) <= 0.3

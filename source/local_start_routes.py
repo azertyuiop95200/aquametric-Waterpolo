@@ -185,7 +185,9 @@ def _probe(dest: Path, d: Path) -> dict:
     if not ok:
         raise ValueError("Impossible d'extraire une image de la vidéo.")
     cv2.imwrite(str(d / "frame.jpg"), frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
-    return {"width": w, "height": h, "fps": float(fps), "duration_s": round(n / fps, 1) if fps else 0.0}
+    from services.video_duration import plausible_duration
+    duration = plausible_duration(fps, n)  # P2-199 : fichier sans durée (enregistrement d'écran) = 0, jamais négative
+    return {"width": w, "height": h, "fps": float(fps), "duration_s": round(duration, 1) if duration else 0.0}
 
 
 @router.get("/", response_class=HTMLResponse)
