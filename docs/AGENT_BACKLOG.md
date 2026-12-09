@@ -4772,3 +4772,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
   humaines (`after_timeouts`, format de séance de tirs au but, seuil de plaque tournante), P3-1.
+
+### 2026-12-09 ~04:40–05:15 UTC (passage 137)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; décisions `after_timeouts` (P1-90), format de séance de tirs au but et seuil de plaque
+  tournante en attente). Aucun commit externe depuis le passage 136. Angle nouveau : paramètres d'adresse et champs
+  numériques de la capture par lien YouTube (lacune du passage 135) + recherche de valeurs recopiées sans échappement
+  dans du HTML/JS construit en Python (f-strings, `json.dumps` inline, `|safe`) : un seul endroit trouvé (v5).
+- Fait : P1-289 (portée « inf » → script de capture planté), P1-290 (sécurité : `scope_mode` reflété sans échappement
+  = injection de script par lien piégé ; noms d'équipe/adversaire échappés), P1-291 (champs « inf »/« nan » des routes
+  session/finish neutralisés à l'entrée de v16 ; lecture inconnue = 0 %, jamais 100 %).
+- Tests : 2 nouveaux fichiers (6 tests de route/unitaires ; non exécutables localement faute de fastapi, vérifiés par la
+  CI) ; CI v12-ci verte sur `agent/p1-289` et `agent/p1-291` avant chaque avance rapide de main.
+- Lacunes : aucune nouvelle P0. Les gabarits Jinja utilisent `tojson` (échappe `<`), aucun `|safe` trouvé.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : fusion PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p, décisions
+  humaines (`after_timeouts`, format de séance de tirs au but, seuil de plaque tournante), P3-1.
