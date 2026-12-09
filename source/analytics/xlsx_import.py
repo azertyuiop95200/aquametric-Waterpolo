@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import csv
 import io
+import math
 import re
 import zipfile
 import zlib
@@ -115,7 +116,20 @@ def _fmt_seconds(secs: float) -> str:
     return f"{secs:.3f}".rstrip("0").rstrip(".")
 
 
+MAX_TIME_VALUE = 1e6  # P1-288 : au-delà (~2 700 ans), la fraction de jour n'a plus de précision : valeur non lue
+
+
+def _check_time(value: float) -> None:
+    """ValueError si la case « heure » contient une valeur non finie ou démesurée (P1-288).
+
+    Avant : « inf » / 1e400 levait OverflowError (erreur serveur 500) et 1e300 devenait le chrono « 00:00 »
+    (fraction de jour perdue) — une valeur inventée. Le texte brut est alors gardé et la validation le rejette."""
+    if not math.isfinite(value) or abs(value) >= MAX_TIME_VALUE:
+        raise ValueError("valeur d'heure non lisible")
+
+
 def _time_value(header: str, value: float, hours_minutes: bool = False) -> str:
+    _check_time(value)
     secs = round((value % 1) * 86400, 3)
     if header == "chrono":
         if secs % 60 == 0 and ((hours_minutes and secs > 0) or (secs > PERIOD_S and secs / 60 <= PERIOD_S)):
@@ -130,6 +144,7 @@ def _playing_time(value: float, hours_minutes: bool = False) -> str:
     Avant : la valeur brute (fraction de jour, 1,024 ou 0,017) était lue comme 1 ou 0,02 minute. Excel lit « 24:35 »
     comme 24 h 35 : affichage h:mm sans secondes, ou durée entière en minutes au-delà d'une heure (un temps de jeu
     dépasse rarement 45 min) = heures:minutes saisies pour minutes:secondes. Sinon la durée est lue telle quelle."""
+    _check_time(value)
     if value < 0:
         raise ValueError("temps négatif")
     total_s = round(value * 86400)
