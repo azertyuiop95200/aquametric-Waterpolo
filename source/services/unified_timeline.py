@@ -63,9 +63,12 @@ def unified_timeline(coded=None, verified=None, candidates=None, video_actions=N
                          who=e.get("player") or "", detail=e.get("note") or "", match_time="", url=""))
     for c in candidates or []:
         label = c.get("confidence_label") or ""
+        if label:  # P3-63 : « confiance LOW » brut -> libellé français (« Confiance faible »)
+            from services.rating_labels import confidence_label_fr
+            label = confidence_label_fr(label)
         rows.append(dict(second=_second(c.get("second")), source=SOURCE_CANDIDATE,
                          action=c.get("event_type") or "", team="", who="",
-                         detail=" · ".join(x for x in (c.get("summary") or "", f"confiance {label}" if label else "") if x),
+                         detail=" · ".join(x for x in (c.get("summary") or "", (label if label.lower().startswith("confiance") else f"confiance {label.lower()}") if label else "") if x),
                          match_time="", url=""))
     for a in video_actions or []:
         conf = a.get("confidence")
