@@ -15,3 +15,7 @@ PR120 HEAD 51a38fdfa1b263257bbaa5b5e2a7684ce81dc255; source ebad5f6a95749e543c32
 
 ## 2026-12-09 — drop structure handoff
 PR120 tested HEAD 6a8debbf353e5a70907f056addbb0e0a53378e19. Local portable copy of fetched adapter and regression: python -m unittest -v test_drop_structure, 3/3 passed, including six malformed payload subcases, ordered valid paths and empty selection. Synthetic Linux only; no OS dialog or Q1. Actions queries pull_request and push both returned zero runs; combined status empty. Consumer I: arrange existing CI coverage for this branch and coordinate trusted bridge wiring with PR106; automatic submit, per-file progress and retry remain unvalidated. No milestone credit, merge or deployment.
+
+
+## 2026-12-09 — picker response structure
+Source 98f348c32c9445fafcd02f974e9cf7e72bd55f60; regression c915b9c303c1632e3641d62040b1d77612b9d73e. Local reconstructed copy of selection function and test: python -m unittest -v, 2/2 passed in 0.003s. Synthetic Linux mock only. Output: ordered confirmed paths or empty cancellation; malformed scalar/mapping raises actionable ValueError. Consumer I: coordinate PR106 trusted bridge and automatic submission; no OS dialog, progress/retry or Q1 validated. No milestone credit, merge or deployment.
