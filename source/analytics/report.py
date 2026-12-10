@@ -245,6 +245,8 @@ def after_exclusions_html(S):
 
 def shot_timing_html(S):
     """Moment du tir dans la possession (P2-36) ; rien si aucune équipe n'a de possession codée."""
+    if S.get('types_codes') is not None and 'tir' not in S['types_codes']:
+        return ''  # P1-312 : aucun tir codé -> tableau de zéros trompeur (« 0 | 0 | 0 »), section absente
     rows = []
     for T in 'AB':
         m = S['equipes'][T].get('moment_tir')
@@ -1027,9 +1029,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         secs.append('<section id="possessions"><h2>Possessions et transitions</h2><p class="sub">Une possession = une ligne « possession » codée ; durée = écart avec la possession suivante (écarts de plus de 40 s exclus de la moyenne : possession suivante probablement non codée).</p><div class="tiles">'
                 + ''.join(f'<div class="tile"><div class="k">{E(X["nom"])} — possessions</div><div class="v">{X["possessions"] if T not in poss_unknown else "– (non codées)"}</div></div>'
                           f'<div class="tile"><div class="k">{E(X["nom"])} — durée moyenne</div><div class="v">{f1(X["duree_possession_moy"]," s")}</div></div>'
-                          f'<div class="tile"><div class="k">{E(X["nom"])} — tirs / possession</div><div class="v">{f1(X["tirs_par_possession"],"",2)}</div></div>'
+                          f'<div class="tile"><div class="k">{E(X["nom"])} — tirs / possession</div><div class="v">{f1(X["tirs_par_possession"],"",2) if goals_known else "– (tirs non codés)"}</div></div>'
                           f'<div class="tile"><div class="k">{E(X["nom"])} — contre-attaques converties</div><div class="v">{cnc(ca_ratio(X))}</div></div>'
-                          f'<div class="tile"><div class="k">{E(X["nom"])} — buts encaissés juste après une perte</div><div class="v">{X["transitions"]["buts_encaisses_apres_perte"]}/{X["transitions"]["possessions_adverses_apres_perte"]}</div></div>'
+                          f'<div class="tile"><div class="k">{E(X["nom"])} — buts encaissés juste après une perte</div><div class="v">{X["transitions"]["buts_encaisses_apres_perte"] if goals_known and other(T) not in uncoded else "–"}/{X["transitions"]["possessions_adverses_apres_perte"]}</div></div>'
                           for T, X in (('A', A), ('B', B))) + '</div><div class="grid2">'
                 + ''.join(f'<div><h3>{E(X["nom"])}</h3>'
                           + (poss_table(X) if T not in poss_unknown else

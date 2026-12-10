@@ -67,3 +67,24 @@ def test_p1_311_key_points_say_no_shot_coded():
     html, _ = generate_report(FOULS)
     cles = _section(html, 'cles')
     assert 'buts en supériorité non mesurés (aucun tir codé).' in cles
+
+
+POSS = ('periode,chrono,equipe,joueur,type,issue,situation\n1,7:00,A,,possession,perte,jeu_place\n'
+        '1,6:30,B,,possession,fin_30s,jeu_place\n2,5:00,A,,possession,tir_rate,jeu_place\n'
+        '2,4:00,B,,possession,perte,jeu_place\n3,3:00,A,,possession,exclusion_obtenue,jeu_place\n')
+
+
+def test_p1_312_possessions_without_shots_show_unknown_goals_and_shots():
+    html, errors = generate_report(POSS)
+    assert not errors
+    sec = _section(html, 'possessions')
+    assert 'buts encaissés juste après une perte</div><div class="v">–/1' in sec
+    assert 'tirs / possession</div><div class="v">– (tirs non codés)' in sec
+    assert 'id="momentTir"' not in html
+
+
+def test_p1_312_possessions_with_shots_keep_values():
+    csv = POSS + '4,2:00,A,,possession,but,jeu_place\n4,1:55,A,4,tir,but,jeu_place\n'
+    html, _ = generate_report(csv)
+    assert 'id="momentTir"' in html
+    assert '– (tirs non codés)' not in html

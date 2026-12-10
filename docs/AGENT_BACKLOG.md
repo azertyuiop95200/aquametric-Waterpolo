@@ -198,6 +198,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-312** (passage 156) Codage de possessions sans aucun tir : section « Possessions et transitions » affichait « buts encaissés juste après une perte 0/1 » et « tirs / possession 0,00 », plus un tableau « Moment du tir dans la possession » rempli de 0. `analytics/report.py` : « –/1 », « – (tirs non codés) » (aussi « – » quand l'équipe adverse n'a aucune action codée), tableau du moment du tir absent sans tir codé. `tests/test_analytics_no_shots_saves_p1_310.py` (P1-312 : 2 tests).
 - [x] **P1-311** (passage 156, fichier(s) de stats / match sans codage) Rapport statistique sans AUCUN tir codé (feuille de fautes seule, ou match YouTube / vidéo non encore codé) : section « Tirs » affichait « Équipe — 0/0 (–) » et un demi-bassin vide par équipe ; section supériorité « alors qu'au moins un but suit une exclusion » (faux : aucun but codé) et deux tableaux de situations vides ; liste des exclusions « But adverse ≤ 20 s : non » (inconnu). FAIT (`analytics/report.py`) : message unique « Aucun tir codé… non mesurés » (`id="tirsNonCodes"`), message supériorité dédié, tableaux de situation remplacés par « Aucun tir codé », « – » dans la colonne but adverse (aussi quand l'équipe adverse n'a aucune action codée) ; points clés « buts en supériorité non mesurés (aucun tir codé) ». `tests/test_analytics_no_shots_saves_p1_310.py` (P1-311 : 4 tests).
 - [x] **P1-310** (passage 156) Même cas : « Dynamique par période » affichait « Arrêts 0/0 » par période alors que tirs, buts et % de la même ligne étaient « – » (P1-244 n'avait pas couvert `saves_t`). `saves_t` exige maintenant au moins un tir codé. Trouvé par un parcours réel TestClient d'un match YouTube capturé (capture navigateur simulée par une vraie vidéo VP9 ffmpeg) qui suit tous les liens. `tests/test_analytics_no_shots_saves_p1_310.py` (2 tests, le 1er échoue sans le correctif).
 - [x] **P1-309** (passage 153, fichier vidéo) Encadré « Résultats automatiques partiels » de la page résultat : « N lectures du score » comptait TOUTES les lectures OCR du bandeau, y compris le texte illisible ou un chrono sans score (vidéo synthétique sans tableau : « 6 lectures du score » alors qu'aucun score n'avait été reconnu — les lectures listées étaient « ane », « ee 7:00:08 »). `services/analysis_diagnostics` ajoute `score_readings` (lectures où un score 0–40 a été reconnu, `_valid_score_rows`) ; `templates/analysis_scoreboard_evidence.html` affiche « 0 lecture du score (sur 6 lectures OCR du bandeau ; les autres n'ont pas donné de score lisible) », compte simple inchangé quand toutes les lectures donnent un score, diagnostics enregistrés sans le champ = ancien compte. Rapport coach (`/report`, qualité des données) : « OUI lecture du tableau d'affichage » (= moteur OCR disponible, même sans aucun score lu) remplacé par « N lecture(s) du score au tableau d'affichage » (`services/reporting._score_readings`). `tests/test_score_readings_count_p1_309.py` (4).
@@ -5271,3 +5272,30 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, vérifier P1-296 sur une vraie capture YouTube (humain),
   P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ; P2 : indicateurs des pages historiques depuis le codage.
+
+### 2026-12-09 ~23:40 – 2026-12-10 ~00:10 UTC (passage 156)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 155. Angles : (1) parcours réel TestClient
+  d'un match YouTube capturé (capture navigateur simulée par une vraie vidéo VP9 ffmpeg envoyée en morceaux, finish →
+  rapport) en suivant tous les liens (10 pages, toutes 200) ; (2) parcours d'un match créé depuis une feuille de fautes
+  seule (16 pages) ; (3) contrôle d'invariants sur 3 000 codages aléatoires (`analytics.events.compute` : buts = somme des
+  périodes = somme des joueuses = somme des situations, tirs ≥ cadrés ≥ buts, encaissés = buts adverses, arrêts ≤ tirs
+  cadrés adverses non marqués…) → AUCUNE violation.
+- Fait : P1-310 (« Arrêts 0/0 » par période sans tir codé) ; P1-311 (section tirs « 0/0 (–) » + demi-bassins vides,
+  message supériorité faux « au moins un but suit… », « but adverse ≤ 20 s : non » inconnu, points clés) ; P2-216
+  (bandeau du rapport statistique sans codage ni événement vérifié) ; P2-217 (page résultat d'un match sans vidéo :
+  blocs de traitement vidéo vides retirés, plus d'offre Tracking 3D sans lien) ; P1-312 (possessions sans tir : buts après
+  perte / tirs par possession / moment du tir non mesurés).
+- Tests : `test_analytics_no_shots_saves_p1_310.py` (9), `test_stats_page_empty_p2_216.py` (1),
+  `test_result_page_no_video_p2_217.py` (2) ; suite complète locale 1 861 → 1 867 passés (2 fichiers rapidocr
+  désélectionnés, verts en CI) ; CI v12-ci verte sur `agent/p1-310`, `agent/p2-216`, `agent/p2-217` (et `agent/p1-312`) avant chaque
+  avance rapide de main.
+- Lacunes : la capture YouTube simulée (10 s VP9 testsrc2) publie 0 échantillon Vision (« too_few_retained_frames ») mais
+  1 candidat « activité visuelle » dans la chronologie — cohérent (candidat signalé à vérifier), à revoir sur vraie
+  capture ; « Pen. obt. » par joueuse : « 0 » côté équipe codée, « – » côté adverse quand la provocatrice n'est pas codée
+  (acceptable, à confirmer).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, vérifier P1-296 sur une vraie capture YouTube (humain),
+  P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ; relancer les parcours (script : register → import/capture → suivre
+  tous les liens `/matches/{id}/…` → texte rendu) sur d'autres formes partielles (passes seules, contres / interceptions
+  seuls, entrées / sorties seules) en cherchant « 0/0 », « 0 % » et zéros sur des familles non codées.
