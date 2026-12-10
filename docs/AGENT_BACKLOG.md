@@ -5833,3 +5833,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; comparatif d'équipes depuis une feuille de totaux seule (P2, voir lacunes) ;
   Chromium : bibliothèque de matchs / historique des analyses avec matchs codés.
+
+### 2026-12-10 ~17:40–18:15 UTC (passage 174)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 173. Angle : lacunes notées au passage 173
+  (feuille de totaux seule) puis pages « bibliothèque / historique / espace de travail / séance vidéo » avec un match codé
+  et un match « feuille de totaux » (TestClient puis Chromium).
+- Fait : P2-261 (comparatif d'équipes depuis une feuille de totaux seule), P3-78 (bandeau stats codées arrondi comme le
+  rapport : 67 %, plus 66,7 %), P2-262 (historique d'analyses : actions codées / feuille / score + lien Statistiques,
+  « Match sans vidéo »), P1-317 (bibliothèque d'analyse : plus de « 0 / 0 » pour des indicateurs non mesurés), P2-263
+  (espace de travail + séance vidéo : bandeau des stats codées, indicateurs non mesurés dits tels). Vérifié dans Chromium :
+  4 pages, aucune erreur JS, textes conformes après exécution du JS.
+- Tests : 5 nouveaux fichiers (8 tests) ; 1 assertion existante mise à jour (P2-262 : ancien libellé « événement codé »
+  = défaut corrigé, force égale) ; suite complète locale 2 039 → 2 040 → 2 041 → 2 042 → 2 043 passés avant chaque push
+  (2 fichiers rapidocr désélectionnés, verts en CI). Poussé directement sur main.
+- Lacunes : la couverture « SPARSE · 0 % » des cartes de la bibliothèque ignore le codage (couverture des preuves vidéo
+  seulement — à titrer ou compléter) ; codes « superiorite » cités bruts dans 2 messages (valeur CSV, laissé tel quel).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
+  P0-14 (b–d) sur vraies vidéos 1080p ; titre de la couverture des cartes de bibliothèque ; Chromium : pages joueuses /
+  équipes reliées aux joueuses du codage (bonnets / noms importés).
