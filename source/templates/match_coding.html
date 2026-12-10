@@ -26,6 +26,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
   <div class="card">
    <div class="row" style="justify-content:space-between"><h1>Codage · {{ team_a }} – {{ team_b }}</h1><span><a href="/matches/{{ match.id }}/analysis/result">← Rapport du match</a> · <a href="/matches/{{ match.id }}/statistiques">Rapport statistique</a></span></div>
    <div class="row"><input type="file" id="file" accept="video/*"><span class="muted">{% if video_src %}Vidéo du match chargée ; ou choisir un fichier local (rien n'est envoyé).{% elif youtube_id %}Vidéo YouTube du match chargée ; ou choisir un fichier local (rien n'est envoyé).{% else %}Choisir la vidéo sur votre ordinateur (rien n'est envoyé).{% endif %}</span></div>
+   {% if timebase_notice %}<p class="muted" id="youtubeTimebaseNotice" role="note" style="color:#b45309">⚠ {{ timebase_notice }}</p>{% endif %}
    <video id="v" controls preload="metadata"{% if video_src %} src="{{ video_src }}"{% endif %}></video>
    {% if youtube_id %}<div id="ytWrap"><div id="yt" data-youtube-id="{{ youtube_id }}"></div></div>
    <p class="muted" id="ytNote">Codage sur le lecteur YouTube du lien du match : l'instant vidéo (video_s) de chaque événement est repris du lecteur. Rien n'est téléchargé.</p>{% endif %}
@@ -111,6 +112,8 @@ function notePartDuration(){if(!multi||!yt||!yt.getDuration)return;const d=yt.ge
  p.duration_s=Math.round(d*1000)/1000;showPart();fetch('/api/matches/'+MID+'/youtube/parts/'+(cur+1)+'/duration',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({duration_s:p.duration_s})}).catch(()=>{})}
 const v={get currentTime(){if(!useYT)return vid.currentTime;const t=yt&&yt.getCurrentTime?yt.getCurrentTime():0;return multi?partOffset(cur)+t:t},
  set currentTime(t){if(!isFinite(t))return;if(useYT){if(!(yt&&yt.seekTo))return;if(multi){const[i,l]=locate(Math.max(0,t));if(i!==cur)loadPart(i,l);else yt.seekTo(Math.max(0,l),true)}else yt.seekTo(Math.max(0,t),true)}else vid.currentTime=t},
+ // Saut relatif : dans une partie non calée (instant de chronologie inconnu), on se déplace DANS la partie au lieu de ne rien faire.
+ seekBy(d){if(useYT&&multi&&!isFinite(partOffset(cur))){if(yt&&yt.seekTo&&yt.getCurrentTime)yt.seekTo(Math.max(0,yt.getCurrentTime()+d),true);return}this.currentTime=this.currentTime+d},
  get paused(){return useYT?!(yt&&yt.getPlayerState&&yt.getPlayerState()===1):vid.paused},
  play(){if(useYT){if(yt&&yt.playVideo)yt.playVideo()}else vid.play()},
  pause(){if(useYT){if(yt&&yt.pauseVideo)yt.pauseVideo()}else vid.pause()},
@@ -137,7 +140,7 @@ async function push(){try{const r=await fetch('/api/matches/'+MID+'/codage',{met
  catch(err){$('#saveinfo').textContent='échec de l\'enregistrement ('+err.message+') : conservé sur cet appareil'}}
 window.addEventListener('beforeunload',e=>{if(dirty){push();e.preventDefault()}});
 $('#file').onchange=e=>{const f=e.target.files[0];if(f){v.src=URL.createObjectURL(f);BOARD.length=0;$('#syncinfo').textContent='fichier local : lectures du tableau du match non utilisées (autre vidéo) ; synchroniser le chrono'}};
-document.querySelectorAll('[data-seek]').forEach(b=>b.onclick=()=>v.currentTime+=+b.dataset.seek);
+document.querySelectorAll('[data-seek]').forEach(b=>b.onclick=()=>v.seekBy(+b.dataset.seek));
 let rates=[1,.5,.25,2],ri=0;$('#slow').onclick=()=>{ri=(ri+1)%rates.length;v.playbackRate=rates[ri];$('#slow').textContent='Vitesse ×'+rates[ri]};
 const fmt=s=>{s=Math.max(0,s);return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')};
 const parse=s=>{const[m,x]=String(s).split(':');return x===undefined?+m:(+m)*60+(+x)};
@@ -215,7 +218,7 @@ document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;
  if(e.key==='Escape'&&st.pendingPass){st.pendingPass=null;msg('Passe annulée.');return}
  if(e.ctrlKey&&e.key==='z'){$('#undo').click();e.preventDefault();return}
  if(e.key===' '){v.paused?v.play():v.pause();e.preventDefault();return}
- if(e.key==='ArrowLeft'){v.currentTime-=5;return}if(e.key==='ArrowRight'){v.currentTime+=5;return}
+ if(e.key==='ArrowLeft'){v.seekBy(-5);return}if(e.key==='ArrowRight'){v.seekBy(5);return}
  if(e.key.toLowerCase()==='q')return setTeam('A');if(e.key.toLowerCase()==='w')return setTeam('B');
  const b=document.querySelector(`#evs button[data-key="${e.key.toUpperCase()}"]`);if(b)b.click()});
 document.querySelectorAll('#reviewCandidates .rv').forEach(b=>b.onclick=()=>{v.currentTime=Math.max(0,+b.dataset.t-3);
