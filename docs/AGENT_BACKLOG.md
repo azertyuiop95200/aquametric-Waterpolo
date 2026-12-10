@@ -5737,3 +5737,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; Chromium : formulaire en mode téléphone (viewport mobile) et « Créer le match depuis
   les statistiques » (CSV + xlsx + options), page `/matches` et tableau de bord.
+
+### 2026-12-10 ~15:40–16:05 UTC (passage 172)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 171. Angle (priorité notée) : Chromium
+  (uvicorn + Playwright) — « Créer le match depuis les statistiques » avec un .xlsx « Home / Away » + noms + options
+  (7 min, 25 m, extérieur), puis xlsx + csv ensemble (doublon entre fichiers, chrono 7:30 invalide sur périodes de 7 min),
+  `/matches`, tableau de bord, « Mon équipe », les 19 pages de « Plus d'outils » et les pages du match.
+- Fait : P2-254 (score codé dans « Vos matchs » / « Reprendre une analyse »), P3-76 (sources du tableau de bord
+  distinctes, accord), P2-255 (« Prochain match » = match déjà joué), P2-256 (ligne « Supériorité 1 / 1 (100 %) » du
+  bandeau lue comme taux de conversion). Recalculé à la main sans défaut : score 3 – 2 (équipe à l'extérieur non
+  inversée), tirs / cadrés, % arrêts 0 % / 25 %, temps en tête 18:00 / 1:20 / égalité 8:40 sur 28:00, plus longues périodes
+  sans marquer 17:00 / 27:00, exclusion + « but adverse ≤ 20 s », import multi-fichiers (1 rejet motivé, 1 doublon).
+  Aucune erreur JS ni page en erreur sur les 25 pages visitées.
+- Tests : 4 nouveaux fichiers (6 tests) ; aucun test existant modifié ; suite complète locale 2 020 → 2 021 → 2 023 →
+  2 024 passés avant chaque push (2 fichiers rapidocr désélectionnés, verts en CI). Poussé directement sur main.
+- Lacunes : codes « superiorite » encore cités bruts dans 2 messages du rapport (couverture, définitions — assertés tels
+  quels par 2 tests ; c'est aussi la valeur à écrire dans le CSV) ; arrondi 66,7 % / 67 % entre bandeau et rapport.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
+  P0-14 (b–d) sur vraies vidéos 1080p ; Chromium : import JSON / XML Sportscode par le formulaire, feuille de totaux par
+  joueuse seule, pages « Mon équipe » / repérage reliées aux matchs analysés.
