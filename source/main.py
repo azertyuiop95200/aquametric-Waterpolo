@@ -410,7 +410,12 @@ def team_detail(team_id: int, request: Request, db: Session = Depends(get_db)):
                               .order_by(Match.id.desc()).limit(30)).all()
     coded, boxes = _coded_counts(db, [m.id for m in team_matches])
     scores = _coded_scores(db, team_matches, coded, boxes)
-    return render(request, "team_detail.html", user=user, team=team, coded_roster=coded_roster,
+    try:  # P2-270 : cumul des statistiques codées / importées de l'équipe
+        from services.team_season_stats import team_season_stats
+        season = team_season_stats(db, team, user.id, scores)
+    except Exception:
+        season = None
+    return render(request, "team_detail.html", user=user, team=team, coded_roster=coded_roster, season=season,
                   team_matches=team_matches, coded=coded, boxes=boxes, scores=scores,
                   record=_team_record(team, team_matches, scores))
 
