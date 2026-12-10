@@ -61,3 +61,19 @@ def test_coding_journal_shows_french_labels_and_names():
                   "Alice Martin"):
         assert label in journal, (label, journal)
     assert "<b>Zoe</b>" in journal and bold == 0  # nom importé affiché comme texte, jamais interprété
+
+
+def test_import_help_is_folded_p3_72():
+    """P3-72 : la longue aide des formats d'import (≈ 25 lignes à l'écran) est repliée sous une phrase courte."""
+    from fastapi.testclient import TestClient
+    from main import app
+    client = TestClient(app)
+    client.post("/register", data={"name": "Coach", "email": f"p372-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    r = client.post("/stats/import/new", files=[("files", ("match.csv", CSV.encode(), "text/csv"))],
+                    data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "category": "Women", "opponent": "Rivales"},
+                    follow_redirects=False)
+    page = client.get(r.headers["location"].replace("/statistiques?import=1", "/codage")).text
+    short, folded, form = (page.index('id="importShort"'), page.index('<details id="importFormats">'),
+                           page.index('/codage/import" enctype'))
+    assert short < folded < page.index("En-têtes anglais acceptés") < page.index("</details>", folded) < form

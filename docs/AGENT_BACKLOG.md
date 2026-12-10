@@ -264,6 +264,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `test_analytics_exclusions_from_possessions_p1_181.py` remplacées par les libellés (aussi strictes).
 - [x] **P3-71** (passage 170) Page résultat / rapport portable : « score codé 3 – 1 (? / 3 tirs) », « ? » inexpliqué. FAIT :
   « tirs ? – 3 (« ? » : non mesuré, seuls les buts sont codés) » (`#codedShots`). `tests/test_coded_shots_label_p3_71.py` (2).
+- [x] **P3-72** (passage 170) Page de codage, « Importer des fichiers de stats » : ≈ 25 lignes d'aide sur les formats
+  toujours dépliées au-dessus du formulaire. FAIT : phrase courte `#importShort` + aide complète repliée
+  (`<details id="importFormats">`), formulaire inchangé. `tests/test_coding_journal_labels_p2_251.py::test_import_help_is_folded_p3_72`.
 - [x] **Vérifié passage 165, rien à faire** : bloc « Analyse automatique des actions — l'administrateur doit connecter le moteur » affiché pour un lien seul (lacune du passage 164) : JUSTE, le moteur Gemini lit aussi les liens YouTube publics (`tracking3d_routes._gemini_segment` → `analyze_youtube_segment`).
 - [x] **P3-68** (passage 164, rapport statistique) Contrôle de cohérence P2-80 : « tir « jeu_place » dans une possession « superiorite » » (codes internes). FAIT : `analytics/consistency._situation_fr` → « tir « Jeu placé (6c6) » dans une possession « Supériorité (6c5) » ». `tests/test_analytics_consistency.py::test_shot_situation_contradicting_its_possession_is_flagged` (assertion sur le code remplacée par l'assertion sur les deux libellés). Vérifié : les messages de rejet à l'import citent volontairement la valeur saisie (brute).
 - [x] **P2-228** (passage 164, fichiers de stats) Colonne « Receveuse » / « Receveur » / « Receiver » / « Pass receiver » d'un export de passes : listée « non lue » → passes reçues et réseau de passes perdus (« Aucune liaison mesurée » alors que le fichier les donnait). FAIT : `analytics/app_bridge.RECEIVER_HEADERS` (synonymes de joueur2) ; `_file_rows` ne garde la receveuse que sur les lignes « passe » (jamais prise pour une passeuse décisive sur un tir) ; avec une colonne passeuse en plus, les DEUX sont lues (passeuse = joueur2 des tirs, receveuse = joueur2 des passes ; deux valeurs différentes sur une passe = ligne rejetée, jamais tranché). `tests/test_receiver_column_p2_228.py` (3).
@@ -5654,3 +5657,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; continuer les vérifications DANS CHROMIUM (Playwright + uvicorn, cf. passage 169) :
   JS des pages résultat / codage / statistiques (liens, sauts, formulaires) — c'est là que P1-331 se cachait.
+
+### 2026-12-10 ~13:40–14:30 UTC (passage 170)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 169. Angle (priorité notée) : vérifications
+  DANS CHROMIUM (uvicorn + Playwright) — match créé depuis un CSV de club « ; » (noms, gardienne, passeuses, situations) →
+  page résultat, `/statistiques`, `/codage` (ajout d'un tir et d'une possession au clic, enregistrement automatique, relecture
+  après rechargement), page du match, analyse approfondie, suivi ; puis import réel d'un fichier vidéo synthétique (ffmpeg).
+- Fait : P2-251 (journal de codage en français + noms, texte échappé), P3-70 (contrôles de cohérence sans codes internes),
+  P3-71 (« tirs ? – 3 » expliqué), P3-72 (aide d'import repliée). Recalculé à la main sans défaut : temps en tête / égalité,
+  plus longues périodes sans marquer, % arrêts, supériorités / infériorités défendues, fautes par joueuse, gardienne.
+  Aucune erreur JS / console sur les 7 pages visitées ni sur le codage interactif.
+- Tests : `test_coding_journal_labels_p2_251.py` (2, dont 1 Chromium), `test_coded_shots_label_p3_71.py` (2) ; assertions
+  de 2 tests remplacées par les libellés français (aussi strictes) ; suite complète locale 2 008 puis 2 009 passés avant
+  chaque push (2 fichiers rapidocr désélectionnés, verts en CI). Poussé directement sur main.
+- Lacunes : vidéo synthétique avec bandeau « GRA 1 - 0 ROU » dessiné : 0 lecture du score localement (rapidocr absent
+  de l'environnement de l'agent — non concluant, à refaire en CI ou avec rapidocr) ; équipe dont tous les tirs codés sont des
+  buts = tirs « non mesurés » (P1-251, voulu ; maintenant expliqué).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
+  P0-14 (b–d) sur vraies vidéos 1080p ; Chromium : formulaire « Nouvelle analyse » (`match_new.html` + JS mobile) de bout en
+  bout par clics (fichier, plusieurs fichiers, liens YouTube multiples, fichiers de stats), page `/matches` et tableau de bord.
