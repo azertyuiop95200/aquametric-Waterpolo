@@ -1084,9 +1084,15 @@ async def create_match_from_stats_files(
     duree_periode: str = Form(""),
     longueur_terrain: str = Form(""),
     notre_equipe: str = Form(""),
+    video_url: str = Form(""),
+    extra_video_urls: str = Form(""),
     db: Session = Depends(get_db),
 ):
-    """Nouvelle analyse depuis un ou plusieurs fichiers de stats (CSV/Excel), sans vidéo.
+    """Nouvelle analyse depuis un ou plusieurs fichiers de stats (CSV/Excel), sans vidéo importée.
+
+    P2-219 : ``video_url`` / ``extra_video_urls`` (même formulaire que l'analyse par lien) : le lien YouTube saisi à côté
+    des fichiers était ignoré en silence (match créé sans vidéo, pas de lecteur ni de « ▶ » sur les actions codées). Il
+    est enregistré sur le match (parties comprises) AVANT l'import, pour que la colonne « partie » soit lue.
 
     ``duree_periode`` (minutes, jeunes 7/6…) et ``longueur_terrain`` (20–30 m) facultatifs : enregistrés AVANT
     l'import pour que les chronos soient validés sur la bonne durée et les zones calculées sur le bon terrain.
@@ -1108,13 +1114,31 @@ async def create_match_from_stats_files(
         parse_venue(notre_equipe)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
+    url, parts = "", []
+    if (video_url or "").strip():
+        from analysis_input_routes_v3 import _youtube_parts_from_form
+        from services.video import is_http_url, normalize_video_url, youtube_embed
+        url = normalize_video_url(video_url)
+        if not url or not is_http_url(url):
+            raise HTTPException(400, detail="Lien vidéo invalide (http/https attendu) : corrige-le ou vide le champ.")
+        parts = _youtube_parts_from_form(url, extra_video_urls)  # liste refusée -> 400, rien n'est créé
+    elif (extra_video_urls or "").strip():
+        raise HTTPException(400, detail="Autres liens YouTube sans lien principal : renseigne le lien de la partie 1.")
     team = _resolve_team(db, user, team_id, team_name, category)
-    match = Match(owner_id=user.id, team_id=team.id, opponent=_clean(opponent), competition=_clean(competition),
-                  match_date=_clean(match_date, 32), video_source="none", video_url="", video_path="",
-                  status="created_no_video")
+    if url:
+        match = Match(owner_id=user.id, team_id=team.id, opponent=_clean(opponent), competition=_clean(competition),
+                      match_date=_clean(match_date, 32), video_source="youtube" if youtube_embed(url) else "url",
+                      video_url=url, video_path="", status="source_link_saved")
+    else:
+        match = Match(owner_id=user.id, team_id=team.id, opponent=_clean(opponent), competition=_clean(competition),
+                      match_date=_clean(match_date, 32), video_source="none", video_url="", video_path="",
+                      status="created_no_video")
     db.add(match)
     db.commit()
     db.refresh(match)
+    if parts:
+        db.add(MatchYoutubeParts(match_id=match.id, owner_id=user.id, parts_json=youtube_parts.dumps(parts)))
+        db.commit()
     settings = {k: v for k, v in (("duree_periode", duree_periode), ("longueur_terrain", longueur_terrain)) if v.strip()}
     if settings:
         _save_period_settings(db, match, user.id, settings)
@@ -1126,7 +1150,7 @@ async def create_match_from_stats_files(
                                    categorie=categorie, notre_equipe=notre_equipe, db=db)
     except HTTPException:
         db.rollback()
-        for model in (MatchStatCoding, MatchBoxScore, MatchStatSettings, MatchPoolSettings):
+        for model in (MatchStatCoding, MatchBoxScore, MatchStatSettings, MatchPoolSettings, MatchYoutubeParts):
             row = db.scalar(select(model).where(model.match_id == match.id))
             if row:
                 db.delete(row)
