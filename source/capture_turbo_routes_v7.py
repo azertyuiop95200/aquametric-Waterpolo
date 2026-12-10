@@ -186,6 +186,9 @@ def _finite_scope_second(raw, default: float) -> float:
     return max(0.0, value)
 
 
+_SCOPE_LABELS = {"auto": "automatique", "single": "un seul match dans la vidéo", "manual": "plage horaire précise", "multiple": "plusieurs matchs, plage à choisir"}  # P3-75
+
+
 def _v5_page(match_id: int, request: Request, db: Session = Depends(get_db)):
     user, match = _owned_match(match_id, request, db)
     if not match.video_url:
@@ -207,7 +210,7 @@ def _v5_page(match_id: int, request: Request, db: Session = Depends(get_db)):
         scope_end_second=scope_end,
         scope_mode=mode,
     )
-    scope_panel = f'''<div class="capture-permission" id="matchScopeState"><b>Match ciblé</b><div>{_escape(str(match.team.name or ''))} vs {_escape(str(match.opponent or ''))} · {_escape(category_label(getattr(match.team, 'category', '')) if getattr(match.team, 'category', '') else 'catégorie non précisée')}. Portée: {mode}.</div><div style="margin-top:8px">Si la vidéo contient plusieurs rencontres, AquaMetric compare les bandeaux OCR et demande une plage avant de mélanger deux matchs.</div></div>'''
+    scope_panel = f'''<div class="capture-permission" id="matchScopeState"><b>Match ciblé</b><div>{_escape(str(match.team.name or ''))} vs {_escape(str(match.opponent or ''))} · {_escape(category_label(getattr(match.team, 'category', '')) if getattr(match.team, 'category', '') else 'catégorie non précisée')}. Portée : {_SCOPE_LABELS[mode]}.</div><div style="margin-top:8px">Si la vidéo contient plusieurs rencontres, AquaMetric compare les bandeaux OCR et demande une plage avant de mélanger deux matchs.</div></div>'''
     html = html.replace(
         '<div class="capture-warning"><b>Rapport prioritaire :</b>',
         '<div class="capture-permission" id="videoProofState"><b>Vidéo réelle</b><div>En attente d’une image vidéo décodée côté serveur.</div></div>\n    ' + scope_panel + '\n    <div class="capture-warning"><b>Rapport prioritaire :</b>',

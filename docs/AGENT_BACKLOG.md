@@ -282,10 +282,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P3-73** (passage 171) Catégorie affichée « Women » (valeur enregistrée) sur la page résultat, la page de capture
   d'onglet (« Match ciblé ») et le rapport portable. FAIT : `rating_labels.category_label` → « Féminin ».
   `tests/test_category_label_fr_p3_73.py` (1).
-- [ ] **P3-74** (passage 171, vu dans Chromium) Barre latérale : fond qui s'arrête à ~720 px de haut sur une page longue
-  (`/matches/new` en 1280 px de large). Critère : fond continu sur toute la hauteur (capture Playwright pleine page).
-- [ ] **P3-75** (passage 171) Page de capture d'onglet : « Portée: auto. » (anglicisme, espace avant « : ») →
-  « Portée : automatique ». Fichier : `capture_turbo_routes_v7.py` (`scope_panel`).
+- [x] **P3-74 — faux positif** (passage 171) « Fond de la barre latérale qui s'arrête à ~720 px » : `.sidebar` est en
+  `position:fixed` (hauteur de l'écran) ; seule la capture Playwright PLEINE PAGE la coupe. Rien à faire (pour les passages
+  suivants : ne pas juger un élément fixe sur une capture `full_page=True`).
+- [x] **P3-75** (passage 171) Page de capture d'onglet : « Portée: auto. » → « Portée : automatique. » (libellés français
+  des 4 portées, même vocabulaire que `match_new.html`). `capture_turbo_routes_v7._SCOPE_LABELS`. Assertion de
+  `test_capture_scope_finite_and_escape_p1_289.py` remplacée par le libellé français (aussi stricte) ;
+  `tests/test_category_label_fr_p3_73.py::test_capture_scope_label_in_french_p3_75`.
 - [x] **Vérifié passage 165, rien à faire** : bloc « Analyse automatique des actions — l'administrateur doit connecter le moteur » affiché pour un lien seul (lacune du passage 164) : JUSTE, le moteur Gemini lit aussi les liens YouTube publics (`tracking3d_routes._gemini_segment` → `analyze_youtube_segment`).
 - [x] **P3-68** (passage 164, rapport statistique) Contrôle de cohérence P2-80 : « tir « jeu_place » dans une possession « superiorite » » (codes internes). FAIT : `analytics/consistency._situation_fr` → « tir « Jeu placé (6c6) » dans une possession « Supériorité (6c5) » ». `tests/test_analytics_consistency.py::test_shot_situation_contradicting_its_possession_is_flagged` (assertion sur le code remplacée par l'assertion sur les deux libellés). Vérifié : les messages de rejet à l'import citent volontairement la valeur saisie (brute).
 - [x] **P2-228** (passage 164, fichiers de stats) Colonne « Receveuse » / « Receveur » / « Receiver » / « Pass receiver » d'un export de passes : listée « non lue » → passes reçues et réseau de passes perdus (« Aucune liaison mesurée » alors que le fichier les donnait). FAIT : `analytics/app_bridge.RECEIVER_HEADERS` (synonymes de joueur2) ; `_file_rows` ne garde la receveuse que sur les lignes « passe » (jamais prise pour une passeuse décisive sur un tir) ; avec une colonne passeuse en plus, les DEUX sont lues (passeuse = joueur2 des tirs, receveuse = joueur2 des passes ; deux valeurs différentes sur une passe = ligne rejetée, jamais tranché). `tests/test_receiver_column_p2_228.py` (3).
@@ -5708,8 +5711,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   capture d'onglet ; 2 fichiers → manifeste (part1 00:00, part2 00:08) ; doublon détecté.
 - Tests : 3 nouveaux fichiers (8 tests) ; aucun test existant modifié ; suite complète locale 2 017 passés avant push
   (2 fichiers rapidocr désélectionnés, verts en CI).
-- Lacunes : P3-74 (fond de la barre latérale), P3-75 (« Portée: auto. ») ; mode téléphone et fichiers de stats du
-  formulaire pas encore parcourus par clics.
+- Puis P3-75 (« Portée : automatique ») ; P3-74 = faux positif (élément fixe sur capture pleine page). Parcouru aussi par
+  clics : mode téléphone (viewport Pixel 5 : lien → dossier ; fichier → analyse), « Créer le match depuis les statistiques »
+  (CSV « ; » avec noms) → `/statistiques` recalculé à la main sans défaut (arrêts %, temps en tête 10:00 / égalité 6:00,
+  plus longues périodes sans marquer 15:00 / 11:00). Aucune erreur JS. Suite complète 2 018 passés avant le 2ᵉ push.
+- Lacunes : aucune nouvelle ; xlsx / options (durée des périodes, bonnet) du formulaire stats pas encore cliqués.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; Chromium : formulaire en mode téléphone (viewport mobile) et « Créer le match depuis

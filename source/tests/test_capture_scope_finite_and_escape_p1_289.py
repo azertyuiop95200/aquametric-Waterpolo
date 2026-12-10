@@ -63,7 +63,7 @@ def test_capture_page_does_not_reflect_scope_mode_as_markup():
     page = client.get(f"/matches/{match_id}/analysis/browser-capture", params={"scope_mode": payload})
     assert page.status_code == 200
     assert "alert(1)" not in page.text
-    assert "Portée: auto." in page.text
+    assert "Portée : automatique." in page.text  # libellé français (P3-75), valeur repliée sur « auto »
 
 
 def test_capture_page_escapes_team_and_opponent_names():
