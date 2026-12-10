@@ -212,6 +212,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-328** (passage 164, toutes entrées) Le .zip complet (`/analysis/export.zip`) contenait un AUTRE rapport que « Télécharger le rapport (HTML) » : `analysis_product._html_report` (titre anglais « AquaMetric analysis », « Couverture Ultimate », « Passes réussies —% », aucun codage / fichier de stats, « Aucune lecture exploitable du score » pour un match sans vidéo). FAIT : `analysis_result_clean_v2.portable_report_context` / `portable_report_html` (contexte partagé avec le téléchargement) ; `build_analysis_zip` écrit ce rapport portable dans `01_report/report.html` (repli sur l'ancien générateur en cas d'erreur, conservé pour ses tests) ; README du .zip : « officiale » → « officielle », 02_kpis = événements vérifiés de la vidéo, codage dans 07_statistiques. `tests/test_portable_report_no_video_p1_326.py::test_zip_report_is_the_portable_report_p1_328`.
 - [x] **P3-67** (passage 164) « Visibilité de chaque famille de mesures » : 10 fois « Cette famille n'a pas été évaluée par le moteur » quand le moteur d'actions n'est jamais passé. FAIT : `templates/analysis_video_actions.html` → une phrase (« Aucune des 10 familles … non mesurées, pas zéro ») ; détail par famille dès qu'une observation existe. `tests/test_video_action_families_not_evaluated_p3_67.py` (2).
 - [x] **P2-227** (passage 164, fichiers de stats) Liste « Vos matchs » (`/matches`) : un match créé depuis des fichiers de stats affichait seulement « Vidéo : Aucune · Sans vidéo », son codage était invisible. FAIT : `main.matches_page` (2 requêtes groupées `MatchStatCoding.event_count` / `MatchBoxScore.player_count`) + colonne « Statistiques » de `templates/matches.html` (« N actions codées » → lien vers `/statistiques`, « feuille de totaux (k joueuses) », « — »). `tests/test_matches_list_coding_p2_227.py`.
+- [x] **P2-229** (passage 164, fichiers de stats) Tableau de bord, « Reprendre une analyse » : même défaut que P2-227 (« Sans vidéo » seul). FAIT : `main._coded_counts` (partagé avec `/matches`) + « · N actions codées » dans `templates/dashboard.html`. `tests/test_matches_list_coding_p2_227.py::test_dashboard_resume_list_shows_coded_actions_p2_229`.
 - [x] **P3-68** (passage 164, rapport statistique) Contrôle de cohérence P2-80 : « tir « jeu_place » dans une possession « superiorite » » (codes internes). FAIT : `analytics/consistency._situation_fr` → « tir « Jeu placé (6c6) » dans une possession « Supériorité (6c5) » ». `tests/test_analytics_consistency.py::test_shot_situation_contradicting_its_possession_is_flagged` (assertion sur le code remplacée par l'assertion sur les deux libellés). Vérifié : les messages de rejet à l'import citent volontairement la valeur saisie (brute).
 - [x] **P2-228** (passage 164, fichiers de stats) Colonne « Receveuse » / « Receveur » / « Receiver » / « Pass receiver » d'un export de passes : listée « non lue » → passes reçues et réseau de passes perdus (« Aucune liaison mesurée » alors que le fichier les donnait). FAIT : `analytics/app_bridge.RECEIVER_HEADERS` (synonymes de joueur2) ; `_file_rows` ne garde la receveuse que sur les lignes « passe » (jamais prise pour une passeuse décisive sur un tir) ; avec une colonne passeuse en plus, les DEUX sont lues (passeuse = joueur2 des tirs, receveuse = joueur2 des passes ; deux valeurs différentes sur une passe = ligne rejetée, jamais tranché). `tests/test_receiver_column_p2_228.py` (3).
 - [x] **P1-321** (passage 161, suite de P1-320) Tir/but codé sans tireuse dans une source (feuille par équipe) et avec tireuse dans l'autre : deux tirs (score doublé). FAIT : pour le type `tir`, la joueuse est aussi une colonne complémentaire (`_merge_rows`, `fields`). Garde-fou d'ordre : si le fichier en cours a PLUSIEURS lignes au même instant / équipe / type (tir puis rebond), aucune n'est fusionnée (`crowded`), quel que soit l'ordre des fichiers — s'applique aussi à P1-319. Autres types (pertes, fautes…) : la joueuse reste dans l'identité. Test P1-140 (arrêt de gardienne dans un autre fichier, deux tirs possibles) inchangé et vert. `tests/test_merge_complementary_columns_p1_320.py` (+1).
@@ -5473,3 +5474,32 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; poursuivre les parcours Chromium (JS exécuté) sur les autres pages de match
   (rapport tactique, fiches joueuses, export HTML) pour un match vidéo + codage partiel.
+
+### 2026-12-10 ~07:40–08:25 UTC (passage 164)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 163. Angle (priorités du passage 163) :
+  parcours réels TestClient (match créé depuis un CSV, lien YouTube seul, vidéo synthétique 30 s importée + codage
+  partiel, CSV riche de 99 actions) sur rapport tactique, centre des rapports, page match, export HTML, .zip, liste des
+  matchs, tableau de bord, rapport statistique.
+- Fait : P2-225 (« L1.7 » retiré du titre de l'interpréteur) ; P2-226 (zones du tableau à 0 % masquées sur la page
+  vision) ; P1-326 (export HTML d'un match sans vidéo : « Match sans vidéo » au lieu de « Vidéo identifiée mais non
+  analysée ») ; P1-327 (dossier jamais analysé : « Analyse automatique pas encore faite / en cours » au lieu de « Analyse
+  sans mesures sportives … La fin du traitement ») ; P1-328 (le .zip contient le même rapport portable que le
+  téléchargement, avec le codage) ; P3-67 (10 « famille non évaluée » → une phrase) ; P2-227 / P2-229 (actions codées
+  visibles dans « Vos matchs » et « Reprendre une analyse ») ; P3-68 (libellés de situation dans un contrôle de
+  cohérence) ; P2-228 (colonne receveuse lue sur les passes, avec ou sans colonne passeuse).
+- Tests : `test_autonomy_level_label_p2_225.py` (3), `test_vision_windows_bounded_p1_325.py` (+1),
+  `test_portable_report_no_video_p1_326.py` (3), `test_scoreboard_not_run_p1_327.py` (4),
+  `test_video_action_families_not_evaluated_p3_67.py` (2), `test_matches_list_coding_p2_227.py` (2),
+  `test_receiver_column_p2_228.py` (3) ; deux assertions existantes remplacées par l'assertion équivalente du nouveau
+  texte (`test_analysis_empty_report_export.py`, `test_analytics_consistency.py`) ; suite complète locale 1 930 → 1 948
+  passés avant chaque push (2 fichiers rapidocr désélectionnés, verts en CI) ; v12-ci verte sur main pour les pushs
+  e6c5d41 → 135d037 (les suivants en cours au moment du journal).
+- Lacunes : bloc « Analyse automatique des actions — l'administrateur doit connecter le moteur » affiché aussi pour un
+  lien seul ; `_html_report` (ancien générateur du .zip) ne sert plus que de repli — à retirer avec son test
+  (`test_analysis_measurement_recovery`, environnemental) quand la décision est documentée ; `team_kpis.csv` du .zip
+  vide pour un match codé (voulu : événements vérifiés seuls, README précisé).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
+  P0-14 (b–d) sur vraies vidéos 1080p ; continuer les parcours réels (vidéo importée + analyse terminée + codage, export
+  .zip d'une vidéo en 2 fichiers, fiches joueuses depuis un codage importé).

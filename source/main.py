@@ -303,7 +303,8 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
     team_count = db.scalar(select(func.count(Team.id)).where(Team.owner_id == user.id))
     sources = db.scalars(select(OfficialDataSource).order_by(OfficialDataSource.id)).all()
     structured_records = sum(s.records_count for s in sources)
-    return render(request, "dashboard.html", user=user, teams=teams, matches=matches, sources=sources, structured_records=structured_records, match_count=match_count, team_count=team_count)
+    coded, _boxes = _coded_counts(db, [m.id for m in matches])  # P2-229 : actions codées visibles dans « Reprendre »
+    return render(request, "dashboard.html", user=user, teams=teams, matches=matches, sources=sources, structured_records=structured_records, match_count=match_count, team_count=team_count, coded=coded)
 
 
 @app.get("/teams", response_class=HTMLResponse)
@@ -427,18 +428,23 @@ def matches_page(request: Request, db: Session = Depends(get_db)):
     user = require_user(request, db)
     matches = db.scalars(select(Match).where(Match.owner_id == user.id).order_by(Match.id.desc())).all()
     # P2-227 : la liste disait seulement « Sans vidéo » pour un match créé depuis des fichiers de stats (codage invisible).
-    coded, boxes = {}, {}
-    ids = [m.id for m in matches]
-    if ids:
-        try:
-            from match_stats_models import MatchBoxScore, MatchStatCoding
-            coded = {mid: int(n or 0) for mid, n in db.execute(
-                select(MatchStatCoding.match_id, MatchStatCoding.event_count).where(MatchStatCoding.match_id.in_(ids)))}
-            boxes = {mid: int(n or 0) for mid, n in db.execute(
-                select(MatchBoxScore.match_id, MatchBoxScore.player_count).where(MatchBoxScore.match_id.in_(ids)))}
-        except Exception:
-            coded, boxes = {}, {}
+    coded, boxes = _coded_counts(db, [m.id for m in matches])
     return render(request, "matches.html", user=user, matches=matches, coded=coded, boxes=boxes)
+
+
+def _coded_counts(db, ids):
+    """P2-227 : {match_id: actions codées}, {match_id: joueuses de la feuille de totaux} en deux requêtes groupées."""
+    if not ids:
+        return {}, {}
+    try:
+        from match_stats_models import MatchBoxScore, MatchStatCoding
+        coded = {mid: int(n or 0) for mid, n in db.execute(
+            select(MatchStatCoding.match_id, MatchStatCoding.event_count).where(MatchStatCoding.match_id.in_(ids)))}
+        boxes = {mid: int(n or 0) for mid, n in db.execute(
+            select(MatchBoxScore.match_id, MatchBoxScore.player_count).where(MatchBoxScore.match_id.in_(ids)))}
+    except Exception:
+        return {}, {}
+    return coded, boxes
 
 
 @app.get("/matches/{match_id}/video")
