@@ -229,6 +229,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-240** (passage 167) Issue d'un tir « Réussi » (= but) et « Raté (arrêt) » / « Raté - hors cadre » / « Manqué : poteau » (échec précisé) refusées. FAIT : `_qualified_shot_issue` (tir, penalty, tir de situation ; PAS les techniques « Lob » + « Réussi », refus voulu par P2-188 et son test) ; « Raté » seul et « Raté (but) » toujours refusés ; « Réussi » sur une passe inchangé. Même fichier de tests.
 - [x] **P2-241** (passage 167) En-têtes « Eq » / « Éq. » / « Side » (équipe) et « Res » (issue) : fichier refusé ou issue perdue. FAIT : synonymes ; « Side » / « Play type » traités en dernier (`_CLUB_HEADERS`) : jamais à la place d'une vraie colonne « Team » / « Action » (un « Side » gauche/droite reste « colonne non lue »). « Play » seul NON repris (colonne souvent identifiant d'action → aurait contredit « Action »). `tests/test_header_abbrev_p2_241.py`.
 - [x] **P2-242** (passage 167, parcours réel : match créé depuis un CSV de club avec noms) Rapport statistique : « Liste des buts » (buteuse, passe décisive), infobulles de l'évolution du score, tableau « Exclusions et penalties » (fautive, provoquée par), réseau de passes (liaisons, plaque tournante), cartes 3D des tirs et tirs au but n'affichaient que « #7 » alors que le tableau des joueuses montrait « #7 Anna Martin ». FAIT : `_pname` / `_pname_text` (infobulle SVG en texte brut) partout (`analytics/report.py`). `tests/test_names_goal_list_p2_242.py` (2).
+- [ ] **P2-243** (passage 167, parcours réel : match créé depuis un CSV, rapport portable `/analysis/report.html`) Tableau « Statistiques confirmées dans le dossier » : « Buts : Non mesuré » pour les deux équipes, juste au-dessus de « score codé Granville 4 – 2 Rouen » — juste au sens strict (aucun événement vérifié) mais trompeur pour le lecteur. Critère : quand des statistiques codées / importées existent et aucun événement confirmé, le tableau est remplacé (ou titré) par une phrase renvoyant aux statistiques codées, sans jamais présenter le codage comme « confirmé ». Fichiers : générateur du rapport portable (chercher « Statistiques confirmées dans le dossier »).
 - [x] **Vérifié passage 165, rien à faire** : bloc « Analyse automatique des actions — l'administrateur doit connecter le moteur » affiché pour un lien seul (lacune du passage 164) : JUSTE, le moteur Gemini lit aussi les liens YouTube publics (`tracking3d_routes._gemini_segment` → `analyze_youtube_segment`).
 - [x] **P3-68** (passage 164, rapport statistique) Contrôle de cohérence P2-80 : « tir « jeu_place » dans une possession « superiorite » » (codes internes). FAIT : `analytics/consistency._situation_fr` → « tir « Jeu placé (6c6) » dans une possession « Supériorité (6c5) » ». `tests/test_analytics_consistency.py::test_shot_situation_contradicting_its_possession_is_flagged` (assertion sur le code remplacée par l'assertion sur les deux libellés). Vérifié : les messages de rejet à l'import citent volontairement la valeur saisie (brute).
 - [x] **P2-228** (passage 164, fichiers de stats) Colonne « Receveuse » / « Receveur » / « Receiver » / « Pass receiver » d'un export de passes : listée « non lue » → passes reçues et réseau de passes perdus (« Aucune liaison mesurée » alors que le fichier les donnait). FAIT : `analytics/app_bridge.RECEIVER_HEADERS` (synonymes de joueur2) ; `_file_rows` ne garde la receveuse que sur les lignes « passe » (jamais prise pour une passeuse décisive sur un tir) ; avec une colonne passeuse en plus, les DEUX sont lues (passeuse = joueur2 des tirs, receveuse = joueur2 des passes ; deux valeurs différentes sur une passe = ligne rejetée, jamais tranché). `tests/test_receiver_column_p2_228.py` (3).
@@ -5560,3 +5561,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; continuer les en-têtes d'exports réels (Water Polo Manager, LEN/FFN) et la
   vérification des noms dans les fiches joueuses / rapport tactique.
+
+### 2026-12-10 ~10:40–11:30 UTC (passage 167)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 166. Angle : écritures de feuilles de club
+  (situation comme action, issues précisées, en-têtes abrégés) puis parcours réel TestClient (match créé depuis un CSV de
+  club avec noms → `/statistiques`, `/analysis/result`, rapport portable, .zip).
+- Fait : P2-238 (« Contre-attaque » / « Supériorité » / « 6c5 » + issue de tir = tir dans cette situation ; « Tir à 5 m »
+  = penalty), P2-239 (« Récupération » refusée avec la raison), P2-240 (« Réussi » = but, « Raté (arrêt) » = arrêt…),
+  P2-241 (« Eq », « Side », « Res »), P2-242 (noms dans la liste des buts, l'évolution du score, les exclusions, le
+  réseau de passes, les tirs au but). Vérifié sans défaut sur le parcours réel : statistiques joueuses (buts, passes
+  décisives, situations, cadrés), bilan exclusions / supériorité, chronologie unifiée avec noms.
+- Tests : `test_situation_type_p2_238.py` (4), `test_header_abbrev_p2_241.py` (2), `test_names_goal_list_p2_242.py` (2) ;
+  aucun test existant modifié (P2-240 restreint pour respecter `test_shot_technique_without_shot_issue_is_rejected`,
+  décision P2-188) ; suite complète locale 1 976 → 1 984 passés avant chaque push (2 fichiers rapidocr désélectionnés,
+  verts en CI). Poussé directement sur main après suite locale verte.
+- Lacunes : P2-243 (rapport portable : « Buts : Non mesuré » au-dessus du score codé) ; colonne `nom` du tableur
+  joueuses placée en fin de ligne (P2-230, voulu pour compatibilité ; à reconsidérer) ; « Detail » / « Geste » / « Play »
+  restent non lus (sens incertain, voulu).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : P2-243 ; PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
+  P0-14 (b–d) sur vraies vidéos 1080p ; continuer les parcours réels (rapport portable et .zip d'un match importé).
