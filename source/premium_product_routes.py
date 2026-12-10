@@ -269,6 +269,15 @@ def premium_analysis_library(
         select(Match).where(Match.owner_id == user.id).order_by(Match.created_at.desc(), Match.id.desc()).limit(24)
     ).all()
     workspace_rows = [_workspace_card(db, m) for m in workspace]
+    # P1-317 : sans événement vérifié, les indicateurs (ballons touchés, passes, buts / tirs…) s'affichaient « 0 » — même
+    # pour un match dont le codage donne 3 buts. Non mesuré = « – » + renvoi vers les statistiques codées / importées.
+    from main import _coded_counts, _coded_scores
+    coded, boxes = _coded_counts(db, [m.id for m in workspace])
+    scores = _coded_scores(db, workspace, coded, boxes)
+    for row in workspace_rows:
+        mid = row["match"].id
+        row["measured"] = bool(row["verified_events"] or row["player_rows"])
+        row["coded_count"], row["box_players"], row["coded_score"] = coded.get(mid, 0), boxes.get(mid, 0), scores.get(mid)
 
     stmt = select(MatchLibraryItem).order_by(MatchLibraryItem.created_at.desc(), MatchLibraryItem.id.desc())
     if competition.strip():

@@ -331,6 +331,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P3-78** (passage 174) Bandeau « Statistiques codées » (page du match…) : efficacité 2/3 = « 66,7 % » alors que le
   rapport complet dit « 67 % ». FAIT : `templates/_coded_stats_notice.html` affiche `pct(…, 0)` (entier, moitié vers le
   haut comme `report.r0`) ; la valeur JSON (`coded_stats_payload`) garde sa décimale. `tests/test_coded_notice_pct_rounding_p3_78.py`.
+- [x] **P1-317** (passage 174) Bibliothèque d'analyse (`/analysis-library`, `premium_product_routes.premium_analysis_library`,
+  `templates/premium_analysis_library.html`) : sans événement vérifié, « Ballons touchés 0 », « Buts / tirs 0 / 0 »…
+  même pour un match codé à 3 buts (non mesuré présenté comme zéro). FAIT : indicateurs affichés seulement si événements
+  vérifiés ou lignes joueuses (`row.measured`), sinon « non mesurés (« – », pas 0) » ; résumé « Statistiques codées /
+  importées » (actions, feuille, score) + lien `/statistiques`. `tests/test_library_unmeasured_kpis_p1_317.py`.
 - [x] **P2-262** (passage 174) « Mon historique d'analyses » (`/analysis-history`, `extensions.analysis_history_page`) :
   « 0 événement codé » pour un match codé ou importé depuis des fichiers de stats (seule la table `Event` — événements
   tagués dans l'appli — était comptée), aucun lien vers `/statistiques`, et « lancez l'analyse vidéo » pour un match sans
