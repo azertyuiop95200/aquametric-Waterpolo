@@ -58,3 +58,26 @@ def test_upcoming_opponent_shows_previous_analysis():
     card = re.findall(r'<a class="opponent-card".*?</a>', page, flags=re.S)[0]
     assert "1 match analysé contre cette équipe" in card
     assert 'id="opponentAnalyses"' in page
+
+
+def test_scouting_team_page_lists_analysed_matches_p2_260():
+    """P2-260 : la fiche de repérage d'une équipe liste les matchs analysés par l'utilisateur contre elle."""
+    client = _client()
+    page = client.get("/my-team").text
+    links = re.findall(r'<a class="opponent-card" href="/scouting/(\d+)">.*?<h3>(.*?)</h3>', page, flags=re.S)
+    if not links:
+        return
+    import html
+    team_id, opponent = links[0][0], html.unescape(links[0][1])
+    detail = client.get(f"/scouting/{team_id}").text
+    assert 'id="noAnalysedAgainst"' in detail
+    r = client.post("/stats/import/new", files=[("files", ("m.csv", CSV.encode(), "text/csv"))],
+                    data={"team_name": "Granville", "category": "Women", "opponent": opponent}, follow_redirects=False)
+    match_id = int(r.headers["location"].split("/")[2])
+    detail = client.get(f"/scouting/{team_id}").text
+    part = detail[detail.index('id="analysedAgainst"'):]
+    part = part[:part.index("</section>")]
+    assert f"/matches/{match_id}/statistiques" in part and 'id="noAnalysedAgainst"' not in part
+    # un autre utilisateur ne voit pas ce match
+    other = _client()
+    assert f"/matches/{match_id}/" not in other.get(f"/scouting/{team_id}").text

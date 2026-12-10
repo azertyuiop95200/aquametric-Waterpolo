@@ -96,6 +96,15 @@ def enriched_scouting_detail(team_id: int, request: Request, db: Session = Depen
             .order_by(OfficialFixture.start_text)
         ).all()
 
+    # P2-260 : la fiche de repérage d'une équipe ignorait les matchs que l'utilisateur a analysés contre elle.
+    from sqlalchemy.orm import selectinload
+    from models import Match
+    from services.club_names import same_club
+    team_token = team.name.split(" — ")[0]
+    own = db.scalars(select(Match).where(Match.owner_id == user.id).options(selectinload(Match.team))
+                     .order_by(Match.id.desc()).limit(200)).all()
+    analysed = [m for m in own if same_club(m.opponent, team_token) or same_club(getattr(m.team, "name", ""), team_token)][:10]
+
     return TEMPLATES.TemplateResponse(
         request,
         "scouting_detail.html",
@@ -107,6 +116,7 @@ def enriched_scouting_detail(team_id: int, request: Request, db: Session = Depen
             "players": players,
             "resource_summary": resource_summary,
             "fixtures": fixtures,
+            "analysed_matches": analysed,
         },
     )
 

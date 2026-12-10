@@ -156,6 +156,13 @@
 </section>
 {% endif %}
 
+<section class="panel" id="analysedAgainst">
+  <span class="eyebrow">VOS ANALYSES</span>
+  <h2>Vos matchs analysés avec cette équipe</h2>
+  {% if analysed_matches %}<div class="fixture-list">{% for m in analysed_matches %}<article class="fixture-row"><div><small>{{ m.match_date or 'Date non renseignée' }}</small><b>{{ m.team.name }}</b><span>vs</span><b>{{ m.opponent }}</b></div><a class="mini-link" href="/matches/{{ m.id }}/statistiques">Statistiques →</a> <a class="mini-link" href="/matches/{{ m.id }}/analysis/result">Ouvrir →</a></article>{% endfor %}</div>
+  {% else %}<p class="muted" id="noAnalysedAgainst">Aucun de vos matchs analysés n'oppose cette équipe. <a href="/matches/new">Créer une analyse</a> (vidéo, lien YouTube ou fichier de statistiques).</p>{% endif %}
+</section>
+
 <section class="panel">
   <div class="section-head"><div><span class="eyebrow">DOSSIER RECRUTEMENT</span><h2>Revenir au vivier et aux autres équipes</h2></div><a class="btn secondary small" href="/scouting">← Revenir à Recrutement</a></div>
 </section>

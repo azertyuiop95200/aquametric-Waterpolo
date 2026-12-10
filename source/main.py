@@ -1096,21 +1096,7 @@ def _upcoming_fixtures(fixtures, today=None):
     return [f for f in fixtures if (f.start_text or "")[:10] >= today and (f.status or "") != "finished"]
 
 
-def _same_club(a, b):
-    """P2-259 : même club ? Noms comparés sans casse, accents ni ponctuation ; l'un contenu dans l'autre seulement à
-    partir de 4 lettres (« Lille » ↔ « LUC Lille Métropole »), jamais sur un nom vide."""
-    import unicodedata
-
-    def norm(x):
-        x = unicodedata.normalize("NFKD", str(x or "")).encode("ascii", "ignore").decode().casefold()
-        return " ".join("".join(c if c.isalnum() else " " for c in x).split())
-    na, nb_ = norm(a), norm(b)
-    if not na or not nb_:
-        return False
-    if na == nb_:
-        return True
-    short, long_ = sorted((na, nb_), key=len)
-    return len(short) >= 4 and f" {short} " in f" {long_} "
+from services.club_names import same_club as _same_club  # noqa: E402  (P2-259, partagé avec le repérage)
 
 
 @app.get("/my-team", response_class=HTMLResponse)

@@ -319,6 +319,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   adversaires » et mention « N match(es) analysé(s) contre cette équipe » sur la carte (pas de lien imbriqué).
   `main._same_club` (sans casse / accents / ponctuation ; inclusion seulement ≥ 4 lettres et mot entier).
   `tests/test_my_team_analysed_matches_p2_259.py` (3).
+- [x] **P2-260** (passage 173) Fiche de repérage d'une équipe (`/scouting/{id}`, `evidence_coverage_routes`) : aucun lien
+  vers les matchs que l'utilisateur a analysés contre elle. FAIT : section « Vos matchs analysés avec cette équipe »
+  (`#analysedAgainst`, matchs de l'utilisateur seulement, → statistiques / ouvrir), `services/club_names.same_club`
+  (déplacé de `main`, partagé avec « Mon équipe »). `tests/test_my_team_analysed_matches_p2_259.py::…p2_260`.
 - [x] **P3-73** (passage 171) Catégorie affichée « Women » (valeur enregistrée) sur la page résultat, la page de capture
   d'onglet (« Match ciblé ») et le rapport portable. FAIT : `rating_labels.category_label` → « Féminin ».
   `tests/test_category_label_fr_p3_73.py` (1).
@@ -5781,3 +5785,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; Chromium : import JSON / XML Sportscode par le formulaire, feuille de totaux par
   joueuse seule, pages « Mon équipe » / repérage reliées aux matchs analysés.
+
+### 2026-12-10 ~16:40–17:15 UTC (passage 173)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 172. Angle (priorité notée) : import par le
+  formulaire d'un export Sportscode XML (boutons par équipe, groupes Period / Clock / Player / Outcome / Situation) + JSON
+  (drapeau powerPlay) ; feuille de totaux seule ; « Importer » de la page de codage dans Chromium ; « Mon équipe » /
+  repérage reliés aux matchs analysés.
+- Fait : P2-257 (avis d'import titrés « recouvrement entre fichiers » et coupés), P3-77 (compteurs vides du bandeau,
+  formats annoncés), P2-258 (alerte « 0 événement importé » pour une feuille de totaux), P2-259 (onglet « Matchs
+  analysés » de « Mon équipe »), P2-260 (repérage → matchs analysés). Recalculé à la main sans défaut sur XML + JSON :
+  score 3 – 2, temps en tête 30:40 / égalité 1:20 sur 32:00, plus longues périodes sans marquer 28:15 / 18:00, % arrêts
+  33 % / 0 % (hors cadre exclu), supériorité 2/≥2, exclusion suivie d'un but ≤ 20 s.
+- Tests : 4 nouveaux fichiers (10 tests, dont 2 Chromium) ; aucun test existant modifié ; suite complète locale 2 026 →
+  2 029 → 2 031 → 2 034 → 2 035 passés avant chaque push (2 fichiers rapidocr désélectionnés, verts en CI).
+- Lacunes : feuille de totaux seule = comparatif d'équipes tout en « – » (totaux seulement en fin de rapport, bandeau
+  explicatif présent) — piste : colonne « feuille » dans le comparatif, sans mélanger avec le codage ; « Mon équipe » reste
+  propre à Granville (équipe codée en dur) ; Playwright n'expose pas les fichiers d'une requête interceptée (tests d'upload
+  par navigateur : remettre le contenu dans le gestionnaire de route).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
+  P0-14 (b–d) sur vraies vidéos 1080p ; comparatif d'équipes depuis une feuille de totaux seule (P2, voir lacunes) ;
+  Chromium : bibliothèque de matchs / historique des analyses avec matchs codés.
