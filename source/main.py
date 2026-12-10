@@ -401,7 +401,12 @@ def team_detail(team_id: int, request: Request, db: Session = Depends(get_db)):
     team = db.get(Team, team_id)
     if not team or team.owner_id != user.id:
         raise HTTPException(404)
-    return render(request, "team_detail.html", user=user, team=team)
+    try:  # P2-265 : joueuses lues dans les matchs codés / importés, absentes de l'effectif
+        from services.player_coded_stats import team_coded_roster
+        coded_roster = team_coded_roster(db, team, user.id)
+    except Exception:
+        coded_roster = None
+    return render(request, "team_detail.html", user=user, team=team, coded_roster=coded_roster)
 
 
 @app.post("/teams/{team_id}/players")

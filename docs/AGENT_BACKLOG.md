@@ -328,6 +328,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   réussite au tir seulement si toutes les lignes de l'équipe ont buts ET tirs ; équipe sans colonne = « – ») inséré après
   la légende par `match_stats_routes._box_only_comparison` UNIQUEMENT si la source du rapport n'a aucune action (jamais
   mélangé avec un codage). `tests/test_box_only_team_comparison_p2_261.py` (4 tests).
+- [x] **P2-265** (passage 175) Fiche équipe (`/teams/{id}`) : une équipe créée depuis des fichiers de stats avait un
+  effectif vide alors que ses bonnets / noms sont lus dans ses matchs codés (et la fiche joueuse P2-264 a besoin de
+  l'effectif). FAIT : `player_coded_stats.team_coded_roster` (joueuses du côté de l'équipe dans `computed_stats`, absentes
+  de l'effectif par bonnet ou nom) ; section `#codedRoster` « Joueuses à ajouter à l'effectif » : un formulaire par
+  joueuse (bonnet caché, nom pré-rempli modifiable, autres noms lus signalés), ajout seulement sur confirmation.
+  `tests/test_team_coded_roster_p2_265.py`.
 - [x] **P2-264** (passage 175) Fiche joueuse de l'effectif (`/players/{id}`, `main.player_detail`) : seuls les événements
   vérifiés de l'appli étaient lus — une joueuse dont tous les matchs sont codés ou importés (fichiers de stats) n'avait
   aucune statistique. FAIT : `services/player_coded_stats.player_coded_history` (matchs de l'équipe avec codage, 20 max)
