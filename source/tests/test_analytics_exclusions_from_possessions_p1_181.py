@@ -30,7 +30,7 @@ def test_report_no_longer_says_not_coded_next_to_possession_exclusions():
     team_csv = stats_export.teams_csv(S)
     line = next(li for li in team_csv.splitlines() if li.startswith('Exclusions obtenues'))
     assert line.replace(';', ',').split(',')[1:3] == ['1', '0']
-    msg = [m for m in checks(rows) if 'exclusion_obtenue' in m]
+    msg = [m for m in checks(rows) if 'exclusion obtenue' in m]
     assert msg and "comptées d'après les possessions" in msg[0] and 'fautes personnelles sous-comptées' in msg[0]
 
 

@@ -240,12 +240,12 @@ def test_possession_ending_in_exclusion_without_exclusion_line_is_flagged():
     # P1-47 : possession « exclusion_obtenue » sans ligne « exclusion » adverse -> sous-comptage signalé.
     names = {'A': 'Nice', 'B': 'Lille'}
     msgs = checks(_rows('1,7:30,A,,possession,exclusion_obtenue,,,,,,\n1,7:00,A,,possession,penalty_obtenu,,,,,,\n'), names=names)
-    assert any("Nice : 1 possession terminée par « exclusion_obtenue » mais 0 ligne « exclusion »" in m
+    assert any("Nice : 1 possession terminée par « exclusion obtenue » mais 0 ligne « exclusion »" in m
                and 'Lille' in m for m in msgs)
-    assert any("« penalty_obtenu » mais 0 ligne « penalty_concede »" in m for m in msgs)
+    assert any("« penalty obtenu » mais 0 ligne « penalty concédé »" in m for m in msgs)
     ok = checks(_rows('1,7:30,A,,possession,exclusion_obtenue,,,,,,\n1,7:25,B,4,exclusion,,,,,,,\n'
                       '1,7:00,B,6,exclusion,,,,,,,\n'), names=names)
-    assert not any('exclusion_obtenue' in m for m in ok)
+    assert not any('exclusion obtenue' in m for m in ok)
 
 
 def test_period_without_any_event_between_coded_periods_is_flagged():

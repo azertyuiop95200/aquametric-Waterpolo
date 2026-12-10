@@ -322,16 +322,17 @@ def checks(events, pool=None, names=None, shootout=None):
     #     (L'inverse est normal : une exclusion peut être codée sans clore la possession.)
     for team in ('A', 'B'):
         opp = 'B' if team == 'A' else 'A'
-        for issue, ftype, label in (('exclusion_obtenue', 'exclusion', 'exclusion'),
-                                    ('penalty_obtenu', 'penalty_concede', 'penalty')):
+        for issue, ftype, label, issue_fr, ftype_fr in (  # P3-70 : libellés de la page de codage, pas les codes
+                ('exclusion_obtenue', 'exclusion', 'exclusion', 'exclusion obtenue', 'exclusion'),
+                ('penalty_obtenu', 'penalty_concede', 'penalty', 'penalty obtenu', 'penalty concédé')):
             n_poss = sum(1 for e in events if e['type'] == 'possession' and e['equipe'] == team and e['issue'] == issue)
             n_lines = sum(1 for e in events if e['type'] == ftype and e['equipe'] == opp)
             if n_poss > n_lines:
-                issues.append(f"{names[team]} : {_pl(n_poss, f'{n_poss} possession terminée', f'{n_poss} possessions terminées')} par « {issue} » mais "
-                              f"{_pl(n_lines, f'{n_lines} ligne', f'{n_lines} lignes')} « {ftype} » {_pl(n_lines, 'codée', 'codées')} pour {names[opp]} — {label}s d'équipe comptées d'après les possessions, "
+                issues.append(f"{names[team]} : {_pl(n_poss, f'{n_poss} possession terminée', f'{n_poss} possessions terminées')} par « {issue_fr} » mais "
+                              f"{_pl(n_lines, f'{n_lines} ligne', f'{n_lines} lignes')} « {ftype_fr} » {_pl(n_lines, 'codée', 'codées')} pour {names[opp]} — {label}s d'équipe comptées d'après les possessions, "
                               f"mais fautes personnelles sous-comptées (fautive inconnue)"
                               f"{' et occasions de supériorité possiblement sous-comptées' if ftype == 'exclusion' else ''} ; "
-                              f"coder la ligne « {ftype} » (avec la fautive).")
+                              f"coder la ligne « {ftype_fr} » (avec la fautive).")
     # 4. Deux buts de la même équipe au même instant (doublon probable).
     seen = Counter((e['periode'], e['chrono'], e['equipe']) for e in events if e['type'] == 'tir' and e['issue'] == 'but')
     for (p, c, team), n in sorted(seen.items()):

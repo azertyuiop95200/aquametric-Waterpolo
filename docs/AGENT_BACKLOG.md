@@ -254,6 +254,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   aucune erreur JS. `tests/test_coding_file_parts_p2_249.py` (2).
 - [x] **P2-250** (passage 169) Page du match (destination des liens « ▶ ») en plusieurs fichiers : liste des fichiers (début,
   « aller au début ») + indicateur du fichier / instant local. `tests/test_match_detail_file_parts_p2_250.py` (1).
+- [x] **P2-251** (passage 170, parcours réel dans Chromium : CSV de club → « Coder le match ») Journal de la page de codage :
+  codes internes bruts (« hors_cadre », « jeu_place », « superiorite », « exclusion_obtenue ») et nom importé absent. FAIT :
+  `templates/match_coding.html::render` — libellés des boutons (code en infobulle ; données, enregistrement et export CSV
+  inchangés), nom à côté du bonnet, tout texte échappé (`esc`). `tests/test_coding_journal_labels_p2_251.py` (Chromium).
+- [x] **P3-70** (passage 170) Contrôle de cohérence P1-47 : « possession terminée par « exclusion_obtenue » mais 0 ligne
+  « penalty_concede » » (codes). FAIT : `analytics/consistency.py` → « exclusion obtenue », « penalty obtenu », « penalty
+  concédé » (libellés de la page de codage). Assertions de `test_analytics_consistency.py` et
+  `test_analytics_exclusions_from_possessions_p1_181.py` remplacées par les libellés (aussi strictes).
+- [x] **P3-71** (passage 170) Page résultat / rapport portable : « score codé 3 – 1 (? / 3 tirs) », « ? » inexpliqué. FAIT :
+  « tirs ? – 3 (« ? » : non mesuré, seuls les buts sont codés) » (`#codedShots`). `tests/test_coded_shots_label_p3_71.py` (2).
 - [x] **Vérifié passage 165, rien à faire** : bloc « Analyse automatique des actions — l'administrateur doit connecter le moteur » affiché pour un lien seul (lacune du passage 164) : JUSTE, le moteur Gemini lit aussi les liens YouTube publics (`tracking3d_routes._gemini_segment` → `analyze_youtube_segment`).
 - [x] **P3-68** (passage 164, rapport statistique) Contrôle de cohérence P2-80 : « tir « jeu_place » dans une possession « superiorite » » (codes internes). FAIT : `analytics/consistency._situation_fr` → « tir « Jeu placé (6c6) » dans une possession « Supériorité (6c5) » ». `tests/test_analytics_consistency.py::test_shot_situation_contradicting_its_possession_is_flagged` (assertion sur le code remplacée par l'assertion sur les deux libellés). Vérifié : les messages de rejet à l'import citent volontairement la valeur saisie (brute).
 - [x] **P2-228** (passage 164, fichiers de stats) Colonne « Receveuse » / « Receveur » / « Receiver » / « Pass receiver » d'un export de passes : listée « non lue » → passes reçues et réseau de passes perdus (« Aucune liaison mesurée » alors que le fichier les donnait). FAIT : `analytics/app_bridge.RECEIVER_HEADERS` (synonymes de joueur2) ; `_file_rows` ne garde la receveuse que sur les lignes « passe » (jamais prise pour une passeuse décisive sur un tir) ; avec une colonne passeuse en plus, les DEUX sont lues (passeuse = joueur2 des tirs, receveuse = joueur2 des passes ; deux valeurs différentes sur une passe = ligne rejetée, jamais tranché). `tests/test_receiver_column_p2_228.py` (3).

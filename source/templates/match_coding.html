@@ -205,8 +205,13 @@ function add(k){let[type,issue]=k.split(':');issue=issue||'';let x='',y='';
  if(type==='tir'&&issue==='but'&&e.situation!=='penalty'){const a=prompt('Passeuse décisive (n° bonnet, vide si aucune) ?','');if(a)e.joueur2=a.trim()}
  if(type==='exclusion'||type==='penalty_concede'){const a=prompt('Joueuse adverse qui a provoqué (n°, optionnel) ?','');if(a)e.joueur2=a.trim()}
  st.ev.push(e);st.shot=null;$('#mk').setAttribute('visibility','hidden');render();save();msg('Ajouté : '+type+' '+issue)}
+// P2-251 : journal en français (codes internes gardés dans les données et l'export CSV) ; nom importé à côté du bonnet.
+const TYPE_FR={tir:'Tir',possession:'Possession',passe:'Passe',duel:'Duel',relance:'Relance gardienne',faute:'Faute ordinaire',exclusion:'Exclusion (fautive)',penalty_concede:'Penalty concédé',perte:'Perte de balle',interception:'Interception',contre:'Contre (défense)',sprint:'Sprint gagné',temps_mort:'Temps mort',entree:'Entrée',sortie:'Sortie'};
+const ISSUE_FR={but:'but',arret:'arrêt',hors_cadre:'hors cadre',contre:'contré',poteau:'poteau',tir_rate:'tir sans but',perte:'perte',exclusion_obtenue:'exclusion obtenue',penalty_obtenu:'penalty obtenu',fin_30s:'temps écoulé',fin_periode:'fin de période',reussie:'réussie',ratee:'ratée',gagne:'gagné',perdu:'perdu'};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const lab=(m,k)=>k?`<span title="${esc(k)}">${esc(m[k]||k)}</span>`:'';
 function render(){const tb=$('#tb');tb.innerHTML='';st.ev.slice().reverse().forEach((e,ri)=>{const i=st.ev.length-1-ri;const tr=document.createElement('tr');
- tr.innerHTML=`<td>${e.periode==9?'TAB':e.periode}</td><td>${e.chrono}</td><td style="color:var(--${e.equipe})">${e.equipe}</td><td>${e.joueur}</td><td>${e.type}</td><td>${e.issue}</td><td>${e.situation}</td><td><button title="Revoir">▶</button><button title="Supprimer">✕</button></td>`;
+ tr.innerHTML=`<td>${e.periode==9?'TAB':esc(e.periode)}</td><td>${esc(e.chrono)}</td><td style="color:var(--${e.equipe==='B'?'B':'A'})">${esc(e.equipe)}</td><td>${esc(e.joueur)}${e.nom?' <small>'+esc(e.nom)+'</small>':''}</td><td>${lab(TYPE_FR,e.type)}</td><td>${lab(ISSUE_FR,e.issue)}</td><td>${lab(SIT,e.situation)}</td><td><button title="Revoir">▶</button><button title="Supprimer">✕</button></td>`;
  const[bp,bd]=tr.querySelectorAll('button');bp.onclick=()=>{if(e.video_s)v.currentTime=Math.max(0,+e.video_s-3)};bd.onclick=()=>{st.ev.splice(i,1);render();save()};tb.appendChild(tr)});
  $('#count').textContent=st.ev.length+' événements'}
 const COLS=['periode','chrono','equipe','joueur','type','issue','situation','x','y','joueur2','video_s','note','gardienne','nom','zone','nom_gardienne','nom_joueur2'];
