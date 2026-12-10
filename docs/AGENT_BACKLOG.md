@@ -279,6 +279,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   données (importe ou capture la vidéo) ». FAIT : `#partsAssembling` (« assemblage des parties en cours, l'analyse démarre
   ensuite »), résumé et étape 3 cohérents ; assemblage échoué → `#partsAssemblyFailed` + formulaire de réimport.
   `tests/test_parts_assembling_state_p2_253.py` (2).
+- [x] **P2-254** (passage 172, parcours Chromium xlsx + options) « Vos matchs » et « Reprendre une analyse » (tableau de
+  bord) ne donnaient jamais le RÉSULTAT d'un match codé / créé depuis des fichiers de stats. FAIT : `main._coded_scores`
+  (même source que le bandeau du rapport, `coded_stats_notice` : inconnu = « ? », rien sans codage ni si les deux scores
+  sont inconnus ; noms écrits si les équipes du codage ne sont pas Équipe / Adversaire) ; colonne « Score codé » et titre
+  « Équipe 3 – 2 Adversaire ». `tests/test_matches_list_score_p2_254.py` (2, dont équipe à l'extérieur non inversée).
 - [x] **P3-73** (passage 171) Catégorie affichée « Women » (valeur enregistrée) sur la page résultat, la page de capture
   d'onglet (« Match ciblé ») et le rapport portable. FAIT : `rating_labels.category_label` → « Féminin ».
   `tests/test_category_label_fr_p3_73.py` (1).

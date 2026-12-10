@@ -333,7 +333,8 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
     sources = db.scalars(select(OfficialDataSource).order_by(OfficialDataSource.id)).all()
     structured_records = sum(s.records_count for s in sources)
     coded, _boxes = _coded_counts(db, [m.id for m in matches])  # P2-229 : actions codées visibles dans « Reprendre »
-    return render(request, "dashboard.html", user=user, teams=teams, matches=matches, sources=sources, structured_records=structured_records, match_count=match_count, team_count=team_count, coded=coded)
+    scores = _coded_scores(db, matches, coded, _boxes)  # P2-254 : score codé dans « Reprendre »
+    return render(request, "dashboard.html", user=user, teams=teams, matches=matches, sources=sources, structured_records=structured_records, match_count=match_count, team_count=team_count, coded=coded, scores=scores)
 
 
 @app.get("/teams", response_class=HTMLResponse)
@@ -458,7 +459,35 @@ def matches_page(request: Request, db: Session = Depends(get_db)):
     matches = db.scalars(select(Match).where(Match.owner_id == user.id).order_by(Match.id.desc())).all()
     # P2-227 : la liste disait seulement « Sans vidéo » pour un match créé depuis des fichiers de stats (codage invisible).
     coded, boxes = _coded_counts(db, [m.id for m in matches])
-    return render(request, "matches.html", user=user, matches=matches, coded=coded, boxes=boxes)
+    scores = _coded_scores(db, matches, coded, boxes)
+    return render(request, "matches.html", user=user, matches=matches, coded=coded, boxes=boxes, scores=scores)
+
+
+def _coded_scores(db, matches, coded, boxes):
+    """P2-254 : {match_id: score codé} pour les listes de matchs (« Vos matchs », « Reprendre une analyse »).
+
+    Sans lui, la liste ne donnait jamais le résultat d'un match codé ou importé depuis des fichiers de stats. Même source
+    et mêmes règles que le bandeau du rapport (``coded_stats_notice`` : buts codés, inconnu = « ? », jamais 0) ; rien
+    pour un match sans codage ni feuille de totaux, ni quand les deux scores sont inconnus. ``same_order`` : les équipes
+    du codage sont celles des colonnes Équipe / Adversaire (sinon les noms sont écrits avec le score).
+    """
+    from services.coded_stats_notice import coded_stats_notice
+    out = {}
+    for m in matches:
+        if not ((coded or {}).get(m.id) or (boxes or {}).get(m.id)):
+            continue
+        try:
+            notice = coded_stats_notice(db, m)
+        except Exception:
+            notice = None
+        if not notice or (notice["score_a"] == "?" and notice["score_b"] == "?"):
+            continue
+        team_name = (getattr(m.team, "name", "") or "").strip().casefold()
+        same = (notice["name_a"].strip().casefold() == team_name
+                and notice["name_b"].strip().casefold() == (m.opponent or "").strip().casefold())
+        out[m.id] = {"a": notice["score_a"], "b": notice["score_b"], "name_a": notice["name_a"],
+                     "name_b": notice["name_b"], "same_order": same}
+    return out
 
 
 def _coded_counts(db, ids):
