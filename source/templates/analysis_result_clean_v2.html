@@ -9,7 +9,7 @@
       <div>
         <span class="eyebrow">RAPPORT D’ANALYSE · PREUVES D’ABORD</span>
         <h1 class="match-title">{{match.team.name}} <span style="opacity:.45">vs</span> {{match.opponent}}</h1>
-        {% if stats_summary %}<p class="hero-score" id="heroScore"><b>{{ stats_summary.score.A if stats_summary.score.A is not none else '?' }} – {{ stats_summary.score.B if stats_summary.score.B is not none else '?' }}</b> <small>score codé{% if stats_summary.missing_periods %} <span id="heroScorePartial" class="notice">partiel : {{ "période" if stats_summary.missing_periods|length < 2 else "périodes" }} {{stats_summary.missing_periods|join(", ")}} {{ "non codée" if stats_summary.missing_periods|length < 2 else "non codées" }}</span>{% endif %}{% if stats_summary.shootout %} · tirs au but {{stats_summary.shootout.A.buts}} – {{stats_summary.shootout.B.buts}}{% endif %}</small></p>{% endif %}
+        {% if stats_summary %}<p class="hero-score" id="heroScore"><b>{{ stats_summary.score.A if stats_summary.score.A is not none else '?' }} – {{ stats_summary.score.B if stats_summary.score.B is not none else '?' }}</b> <small>score codé{% if stats_summary.missing_periods %} <span id="heroScorePartial" class="notice">partiel : {{ "période" if stats_summary.missing_periods|length < 2 else "périodes" }} {{stats_summary.missing_periods|join(", ")}} {{ "non codée" if stats_summary.missing_periods|length < 2 else "non codées" }}</span>{% endif %}{% if stats_summary.shootout %} · tirs au but {{stats_summary.shootout.A.buts}} – {{stats_summary.shootout.B.buts}}{% endif %}</small></p>{% elif box_score and box_score.goals_complete %}<p class="hero-score" id="heroScore"><b>{{ box_score.goals.A }} – {{ box_score.goals.B }}</b> <small id="heroScoreBox">feuille de totaux importée (somme des lignes de joueuses)</small></p>{% endif %}
         <div class="chips">
           <span class="chip">{{category}}</span>
           {% if match.competition %}<span class="chip">{{match.competition}}</span>{% endif %}
@@ -75,9 +75,9 @@
     {% endif %}
         </div>
       </li>
-      <li class="step {{ 'done' if stats_summary else 'todo' }}" id="stepStats">
+      <li class="step {{ 'done' if (stats_summary or box_score) else 'todo' }}" id="stepStats">
         <div class="step-head"><span class="step-num">2</span><div><b>Statistiques</b>
-          <small>{% if stats_summary %}{{stats_summary.events}} événements codés.{% else %}Code le match pendant la lecture de la vidéo, ou importe un fichier de stats (CSV, Excel).{% endif %}</small></div></div>
+          <small>{% if stats_summary %}{{stats_summary.events}} événements codés.{% elif box_score %}<span id="stepStatsBox">Feuille de totaux importée ({{box_score.players}} {{ 'joueuse' if (box_score.players or 0) < 2 else 'joueuses' }}). Pour la chronologie (score par période, supériorités, possessions…), code le match ou importe le journal des actions.</span>{% else %}Code le match pendant la lecture de la vidéo, ou importe un fichier de stats (CSV, Excel).{% endif %}</small></div></div>
         <div class="step-body">
           <div class="actions"><a class="btn {{ 'secondary' if stats_summary else '' }}" href="/matches/{{match.id}}/codage">{{ 'Continuer le codage' if stats_summary else 'Coder le match' }}</a></div>
     {% if source_embed and not match.video_path %}<p class="evidence-note" id="youtubeCodingHint">Le codage se fait sur le lecteur YouTube du lien : chaque événement garde son instant vidéo. Match en plusieurs vidéos : ajoute les autres liens depuis la page de codage.</p>{% endif %}

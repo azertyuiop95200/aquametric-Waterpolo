@@ -246,7 +246,10 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
         from analytics.app_bridge import score_check
         ocr = ((snapshot or {}).get("diagnostics") or {}).get("latest_repeated_score")
         check = score_check(goals, ocr, source="feuille")
-    return {"players": len(rows), "goals": goals, "score_check": check}
+    # P2-276 : score de l'en-tête seulement si la feuille donne les buts de CHAQUE joueuse des deux équipes
+    complete = all(any(r["equipe"] == T for r in rows) and all("buts" in r for r in rows if r["equipe"] == T)
+                   for T in ("A", "B"))
+    return {"players": len(rows), "goals": goals, "score_check": check, "goals_complete": complete}
 
 
 def _linked_auto_actions(db: Session | None, match) -> list[dict]:

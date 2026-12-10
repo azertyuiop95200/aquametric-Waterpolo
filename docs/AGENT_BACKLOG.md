@@ -2648,6 +2648,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `templates/measurement_tables.html` (niveaux de couverture, méthode des possessions, tonalité, confiance, appréciation ;
   `priority_gaps[].key` → libellé de l'information). Exports CSV/JSON inchangés (clés stables).
   `tests/test_measurement_labels_p2_214.py` (2 : aucune clé sans libellé ; aucun terme brut dans le tableau rendu).
+- [x] **P2-276** (passage 178) Page principale du rapport (`/matches/{id}/analysis/result`) d'un match à feuille de totaux seule : aucun score dans l'en-tête et étape 2 « Code le match… ou importe un fichier de stats » (à faire) comme si rien n'était importé. FAIT : `_box_score_summary` → `goals_complete` (buts donnés pour chaque joueuse des deux équipes) ; en-tête « 3 – 1 feuille de totaux importée (somme des lignes de joueuses) » (`#heroScoreBox`) ; étape 2 faite, « Feuille de totaux importée (n joueuses). Pour la chronologie…, code le match ou importe le journal des actions » (`#stepStatsBox`). `tests/test_result_box_only_hero_p2_276.py` (2).
 - [x] **P2-275** (passage 178) Rapport statistique d'un match à feuille de totaux seule : l'en-tête affichait « – – – » alors que le bandeau et les listes donnent « 3 – 1 » (somme de la feuille). FAIT : `match_stats_routes._box_only_score` (aucune action dans la source, buts donnés pour CHAQUE joueuse des deux équipes, sinon rien) → `meta["score_feuille"]` → `report.build` affiche « 3 – 1 feuille de totaux » (`#scoreFeuille`) ; une équipe absente de la feuille garde « – – – ». `tests/test_box_only_header_score_p2_275.py` (2).
 - [x] **P2-274** (passage 178) Fiche équipe, « Joueuses à ajouter à l'effectif » (P2-265) : les joueuses lues seulement dans une feuille de totaux seule (ex. gardienne absente du codage) n'étaient jamais proposées. FAIT : `team_coded_roster` lit aussi les feuilles de totaux des matchs sans action codée (côté de l'équipe, bonnet + nom lus) ; texte « lus dans n matchs codés ou importés ». Rien n'est ajouté sans confirmation. `tests/test_team_roster_box_score_p2_274.py`.
 - [x] **P2-273** (passage 178) Fiche équipe : le cumul (P2-270) ignorait les matchs à feuille de totaux seule. FAIT : `team_season_stats._box_only_matches` / `_box_values` (côté de l'équipe par `_side`) : somme des lignes de joueuses telle qu'importée, seulement pour les colonnes données à TOUTES les joueuses de l'équipe (sinon non mesuré pour ce match) ; réussite au tir recalculée ; cadrés, possessions, supériorités jouées non mesurés ; un match codé garde le codage. Page : « Dont n match à feuille de totaux seule… ». `tests/test_team_season_box_score_p2_273.py` (2).
@@ -5954,3 +5955,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; cumul d'équipe depuis les feuilles de totaux ; codage partiel signalé dans le
   « Match par match » de la fiche joueuse.
+
+### 2026-12-10 ~21:40–22:15 UTC (passage 178)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 177. Angle : lacunes du passage 177 (codage
+  partiel sur la fiche joueuse, cumul d'équipe sans les feuilles de totaux), puis parcours multi-fichiers (2 moitiés de
+  journal + feuille de totaux ; 2 feuilles de totaux, une par équipe, reconnues par le nom de fichier) revérifié à la main :
+  comparatif, déroulé du score, temps en tête, arrêts %, fautes : tous justes.
+- Fait : P2-272 (fiche joueuse / cumul par joueuse : match au codage partiel signalé, hors total), P2-273 (cumul d'équipe
+  étendu aux feuilles de totaux seules, colonnes complètes seulement), P2-274 (joueuses des feuilles de totaux proposées à
+  l'effectif), P2-275 (rapport statistique : score de la feuille dans l'en-tête au lieu de « – – – »), P2-276 (page
+  principale du rapport : score de la feuille + étape 2 « faite » pour un match à feuille seule).
+- Tests : 5 nouveaux fichiers (9 tests) ; 4 fichiers existants aux fixtures complétées à 4 périodes (P2-264/268/269/271 :
+  actions adverses ajoutées, sinon le match devient « codage partiel » hors total ; assertions inchangées) ; suite complète
+  locale 2 062 → 2 064 → 2 065 → 2 067 → 2 069 passés avant chaque push (2 fichiers rapidocr désélectionnés, verts en CI).
+  Poussé directement sur main.
+- Lacunes : la colonne « Matchs » du cumul par joueuse compte désormais les seuls matchs du total (partiels et « à
+  vérifier » dits à côté) ; un codage d'une seule période reste « partiel » partout (règle P1-58), ce qui peut surprendre
+  pour un extrait volontaire ; codes bruts « superiorite » dans les Définitions (valeur CSV, laissé tel quel).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
+  P0-14 (b–d) sur vraies vidéos 1080p ; rapport portable (`analysis_report_portable.html`) d'un match à feuille seule
+  (même en-tête ?) ; Chromium : page résultat d'un match à feuille seule.
