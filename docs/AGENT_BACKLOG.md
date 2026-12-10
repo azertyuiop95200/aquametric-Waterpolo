@@ -2660,6 +2660,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-278** (passage 179, vu dans Chromium sur un match YouTube sans données) « Toutes les statistiques du match » sans aucun événement confirmé : deux tableaux de ~30 lignes « — · non mesuré » (ouverts dans le rapport portable), « 0 événement non confirmé exclu », note « Les nombres décrivent… » et section individuelle vide. FAIT (`templates/analysis_all_measurements.html`, page résultat + rapport portable) : une phrase `#noConfirmedMeasurements` ; feuille publique / tactique conservées ; tableaux de retour dès un événement confirmé. `tests/test_measurements_empty_p2_278.py` (2).
 - [x] **P3-84** (passage 179) Définitions du rapport statistique : code brut « superiorite » présenté comme libellé. FAIT : « possessions codées en supériorité — valeur « superiorite » du fichier — » (`analytics/report.py`).
 - [x] **P3-85** (passage 179, vu dans le rapport portable d'un match à journal seul) Chronologie unifiée sans aucun instant vidéo : colonne « Vidéo » entièrement « — » et note « Triée par instant vidéo ». FAIT (page résultat + rapport portable) : colonne retirée quand aucune ligne n'a d'instant, note « Aucune ligne n’a d’instant vidéo : ordre du match (période, chrono) » (`#unifiedTimelineOrder`). `tests/test_unified_timeline_novideo_p3_85.py` (2).
+- [x] **P2-280** (passage 180, lacune du passage 179) Couverture : une équipe codée par ses seuls buts (ou feuille de buteuses) ET tirs sans position — les règles P1-250 / P1-251 ne s'appliquaient qu'à une famille encore « Mesuré » : « Tirs… ◐ Partiel » ne parlait que de la position, et les arrêts inconnus face à l'équipe « buts seuls » n'étaient pas dits. FAIT (`analytics/advanced.coverage`) : « Tirs manqués des deux équipes… ; … position » et « — manque : arrêts face à l'équipe dont seuls les buts sont codés ». `tests/test_coverage_goals_only_need_p2_280.py` (2).
 - [x] **P2-279** (passage 180) Couverture des 12 familles : une famille « Partiel » répétait l'exigence générique (« Tirs arrêtés et relances », « Interceptions, contres, duels », « Situation des possessions / tirs ») sans dire laquelle de ses composantes manquait. FAIT (`analytics/advanced.coverage`) : « — manque : relances de la gardienne non codées », « duels non codés », « aucune exclusion codée », « contre-attaques non codées… », « occasions de supériorité non relevées… », « lignes « possession » (seules des pertes sont codées…) ». Statuts inchangés. `tests/test_coverage_missing_named_p2_279.py` (2).
 - [x] **P2-271** (passage 177) Fiche équipe : aucun cumul par joueuse (il fallait ouvrir chaque fiche joueuse). FAIT : `player_coded_stats.team_roster_totals` (réutilise `player_coded_history` avec un cache par requête : un seul `computed_stats` par match pour tout l'effectif) ; section `#rosterTotals` « Cumul par joueuse de l'effectif » (buts, tirs, passes déc., exclusions provoquées / commises, arrêts ; « (k / n) » si partiellement mesuré ; « (n à vérifier) » = matchs sous un autre bonnet, hors total) ; joueuse jamais lue omise. `tests/test_team_roster_totals_p2_271.py` (2).
 - [x] **P2-270** (passage 177) Fiche équipe (`/teams/{id}`) : seul le bilan V/N/D était donné, aucun cumul des statistiques codées / importées. FAIT : `services/team_season_stats.team_season_stats` (mêmes règles que `stats_export.teams_csv` de chaque match : vide = non mesuré, plancher « ≥ » non sommé) ; section `#teamSeason` « Cumul sur n matchs » : total + moyenne par match sur les k matchs où l'indicateur est mesuré (« k / n »), pourcentages recalculés sur les sommes (buts/tirs, arrêts/cadrés adverses, buts en sup./occasions ; arrondis à l'unité comme le rapport), durée de possession pondérée ; codage partiel (période manquante) hors cumul et dit ; indicateurs jamais mesurés non affichés ; feuilles de totaux seules non comptées (dit). `tests/test_team_season_stats_p2_270.py` (2).
@@ -6007,3 +6008,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; README du .zip adapté à un match sans vidéo ; doublon des deux chronologies.
+
+### 2026-12-10 ~23:40–00:15 UTC (passage 180)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 179. Angle : lacunes du passage 179, puis
+  couverture des 12 familles sur un journal complet SANS position des tirs (cas le plus courant d'un CSV de club).
+- Fait : P3-86 (.zip d'un match sans vidéo : README « MATCH SANS VIDÉO », fichiers vidéo à en-têtes seuls = non mesuré),
+  P1-332 (« Buts et score ◐ Partiel » sur tout match codé sans x/y alors que le score est juste → « Mesuré »), P2-279
+  (famille « Partiel » : la composante manquante est nommée), P2-280 (tirs manqués / arrêts inconnus d'une équipe « buts
+  seuls » dits même quand la famille était déjà partielle).
+- Non fait (laissé) : doublon « Chronologie codée » / « Chronologie unifiée » d'un match à journal seul — deux tests
+  existants exigent les deux blocs (`test_agent_import_pipeline` l. 339 et 378) ; piste : n'y toucher que si l'on peut
+  fusionner sans affaiblir ces tests (ex. phrase « mêmes lignes » dans le résumé de la seconde).
+- Tests : 4 nouveaux tests de couverture (3 fichiers) + 2 tests ajoutés au fichier P1-326 ; aucun test existant modifié ;
+  suite complète locale 2 081 → 2 083 → 2 085 passés avant chaque push (2 fichiers rapidocr désélectionnés, verts en CI).
+  Poussé directement sur main.
+- Lacunes : une famille finalement « Non mesuré » peut garder un « — manque : … » (ex. gardiennes d'une feuille de
+  buteuses : « manque : relances ») — exact mais redondant ; « Fautes, exclusions ● Mesuré » quand une seule équipe a des
+  exclusions codées (0 exclusion de l'autre indiscernable d'un non-codage — même ambiguïté que les penalties, laissé).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
+  P0-14 (b–d) sur vraies vidéos 1080p ; relire dans Chromium la couverture d'un match codé avec x/y et video_s.

@@ -448,12 +448,17 @@ def coverage(events, tracking=False, tracked_shots=0):
         # P1-250 : mêmes règles que le rapport. Feuille de buteuses (seuls des tirs « but », P1-243) : tirs / cadrage
         # partiels, arrêts non mesurés. Codage d'une seule équipe (P1-245) : aucune famille d'actions n'est mesurée
         # pour les deux équipes -> « Partiel » (avant : « Buts et score ● Mesuré » au-dessus d'un score « 5 – ? »).
-        if key == 'tir' and name.startswith('Tirs') and status == 'Mesuré' and not misses_known:
-            status, need = 'Partiel', 'Tirs manqués (arrêt, hors cadre, contre, poteau), pas seulement les buts'
-        if key == 'tir' and name.startswith('Tirs') and status == 'Mesuré' and team_goals_only:
-            status, need = 'Partiel', 'Tirs manqués des deux équipes (une équipe n\'a que ses buts codés)'
-        if key == 'arret_or_relance' and status == 'Mesuré' and team_goals_only:
+        # P2-280 : ces règles ne s'appliquaient qu'à une famille encore « Mesuré » ; déjà « Partiel » (tirs sans
+        # position, relances non codées), la colonne de droite taisait le manque principal (tirs manqués inconnus).
+        miss_text = ('Tirs manqués (arrêt, hors cadre, contre, poteau), pas seulement les buts' if not misses_known else
+                     'Tirs manqués des deux équipes (une équipe n\'a que ses buts codés)' if team_goals_only else '')
+        if key == 'tir' and name.startswith('Tirs') and status != 'Non mesuré' and miss_text:
+            need = miss_text if status == 'Mesuré' else f'{miss_text} ; {need}'
+            status = 'Partiel'
+        if key == 'arret_or_relance' and status != 'Non mesuré' and team_goals_only:
             status = 'Partiel'  # P1-251 : arrêts de la gardienne qui fait face à la feuille de buteuses inconnus
+            need = f'{need} — manque aussi : arrêts face à l\'équipe dont seuls les buts sont codés' if 'manque' in need \
+                else f'{need} — manque : arrêts face à l\'équipe dont seuls les buts sont codés'
         if key == 'arret_or_relance' and status != 'Non mesuré' and not misses_known:
             status = 'Partiel' if c['relance'] else 'Non mesuré'
         if key == 'situations' and sup_floored and status != 'Non mesuré':
