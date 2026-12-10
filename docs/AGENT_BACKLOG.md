@@ -5882,3 +5882,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; titre de la couverture des cartes de bibliothèque ; Chromium : pages joueuses /
   équipes reliées aux joueuses du codage (bonnets / noms importés).
+
+### 2026-12-10 ~18:40–19:20 UTC (passage 175)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 174. Angle : lacunes du passage 174
+  (couverture des cartes de bibliothèque) puis effectif / joueuses / équipes reliés aux matchs codés ou importés.
+- Fait : P3-79 (bibliothèque : « Preuves vidéo : Insuffisante · 0 % », plus de « SPARSE »), P2-264 (fiche joueuse :
+  statistiques codées match par match), P2-265 (fiche équipe : joueuses lues dans les codages proposées à l'effectif),
+  P2-266 (fiche équipe : matchs analysés + bilan V/N/D), P2-267 (bilan : codage partiel mis à part). Parcours vérifié
+  dans Chromium (import CSV → équipe → ajout joueuse → fiche) : aucune erreur JS ; texte de la page « Joueuses » mis à jour.
+- Tests : 4 nouveaux fichiers (6 tests) ; aucun test existant modifié ; suite complète locale 2 044 → 2 046 → 2 047 →
+  2 049 passés avant chaque push (2 fichiers rapidocr désélectionnés, verts en CI). Poussé directement sur main.
+- Lacunes : un codage d'une seule équipe avec < ONE_TEAM_MIN_EVENTS actions donne un score adverse « 0 » (règle
+  existante P1-246, pas « ? ») et compte au bilan ; bonnet qui change d'un match à l'autre non suivi par la fiche
+  joueuse ; « Mon équipe » reste propre à Granville.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
+  P0-14 (b–d) sur vraies vidéos 1080p ; fiche joueuse : feuille de totaux (MatchBoxScore) en plus du codage ;
+  tableau de bord (`/dashboard`) relié aux matchs codés.
