@@ -635,6 +635,20 @@ def _clock_check_html(db: Session, match: Match, coding: MatchStatCoding | None,
             f'lu par la vidéo :<ul style="margin:4px 0 0">{items}</ul></div>')
 
 
+def _import_counts(summary):
+    """Compteurs du bandeau d'import. P3-77 : « 0 événement retenu » (feuille de totaux seule, sans action datée) et
+    « 0 doublon entre fichiers ignoré » (un seul fichier) n'apprenaient rien et se lisaient comme un import raté."""
+    files, kept = int(summary.get("files", 0)), int(summary.get("kept", 0))
+    errors, dups = int(summary.get("error_count", 0)), int(summary.get("duplicates", 0))
+    parts = [nb(files, "fichier", "fichiers")]
+    if kept or not summary.get("box_players"):
+        parts.append(nb(kept, "événement retenu", "événements retenus"))
+    parts.append(f'{errors} {pl(errors, "ligne ou fichier rejeté", "lignes ou fichiers rejetés")}')
+    if dups or files > 1:
+        parts.append(nb(dups, "doublon entre fichiers ignoré", "doublons entre fichiers ignorés"))
+    return ", ".join(parts) + "."
+
+
 @router.get("/matches/{match_id}/statistiques", response_class=HTMLResponse)
 def stats_report(match_id: int, request: Request, db: Session = Depends(get_db)):
     _, match = _owned_match(match_id, request, db)
@@ -680,10 +694,7 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
                               f'les renommer si elles contiennent une information du codage) :</p><ul>{ignored_lines}</ul>')
         import_html = (f'<div role="status" style="font:14px system-ui;margin:10px 28px;padding:10px 14px;border-radius:10px;'
                        f'border:1px solid #f59e0b;background:rgba(245,158,11,.08)"><b>Import :</b> '
-                       f'{nb(int(summary.get("files", 0)), "fichier", "fichiers")}, '
-                       f'{nb(int(summary.get("kept", 0)), "événement retenu", "événements retenus")}, '
-                       f'{int(summary.get("error_count", 0))} {pl(int(summary.get("error_count", 0)), "ligne ou fichier rejeté", "lignes ou fichiers rejetés")}, '
-                       f'{nb(int(summary.get("duplicates", 0)), "doublon entre fichiers ignoré", "doublons entre fichiers ignorés")}.'
+                       f'{_import_counts(summary)}'
                        + ((lambda n: f' Feuille de totaux : {n} {"joueuse enregistrée" if n < 2 else "joueuses enregistrées"}.')(int(summary.get("box_players", 0))) if summary.get("box_players") else '') +
                        f'{"<ul>" + lines + "</ul>" if lines else ""}{f"<p>… et {more_txt}.</p>" if more > 0 else ""}'
                        f'{conflict_html}</div>')
@@ -1180,7 +1191,7 @@ async def create_match_from_stats_files(
     if not opponent.strip():
         raise HTTPException(400, detail="Adversaire requis.")
     if not [f for f in (files or []) if f is not None and (f.filename or "")]:
-        raise HTTPException(400, detail="Sélectionne au moins un fichier de statistiques (CSV ou Excel).")
+        raise HTTPException(400, detail="Sélectionne au moins un fichier de statistiques (CSV, Excel, XML ou JSON).")
     from analytics.events import parse_period_length
     from analytics.pool import parse_pool_length
     try:   # réglages vérifiés avant de créer quoi que ce soit

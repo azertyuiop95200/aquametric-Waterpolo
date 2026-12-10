@@ -302,6 +302,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   FAIT : `app_bridge.OVERLAP_MARK` marque les vrais recouvrements (« même instant que ») ; `summary.overlap_count` ; les
   autres avis listés en entier sous « Points à vérifier dans les fichiers » (`#importChecks`, 400 car.). Clé JSON
   `conflits` inchangée. `tests/test_import_checks_not_overlaps_p2_257.py` (2).
+- [x] **P3-77** (passage 173, feuille de totaux seule) Bandeau d'import : « 0 événement retenu … 0 doublon entre
+  fichiers ignoré » pour une feuille de totaux seule (lu comme un import raté) et « doublon entre fichiers » avec un seul
+  fichier. FAIT : `match_stats_routes._import_counts` (compteur d'événements omis pour une feuille seule, doublons
+  seulement à partir de 2 fichiers). Libellés des formulaires « CSV ou Excel » → tous les formats acceptés (XML
+  Sportscode / Nacsport, JSON) ; virgule manquante dans `match_new.html`. `tests/test_import_banner_counts_p3_77.py` (3).
 - [x] **P3-73** (passage 171) Catégorie affichée « Women » (valeur enregistrée) sur la page résultat, la page de capture
   d'onglet (« Match ciblé ») et le rapport portable. FAIT : `rating_labels.category_label` → « Féminin ».
   `tests/test_category_label_fr_p3_73.py` (1).
