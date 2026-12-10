@@ -74,6 +74,10 @@ def test_untagged_match_counts_are_not_shown_as_zero():
     comparison = lab.split("Comparaison brute")[1]
     assert "Tirs\t0\t0" not in comparison and "pas « 0 »" in comparison, comparison
     assert f"/matches/{match_id}/statistiques" in links
+    # P2-223 : plus de niveaux / clés internes bruts dans ce tableau.
+    for raw in ("PRELIMINARY", "SPARSE", "max swim speed", "sprint 5m s", "ULTIMATE ANALYST", "evidence-linked"):
+        assert raw not in lab, raw
+    assert "Préliminaire" in lab and "Insuffisante" in lab and "Vitesse de nage max (m/s)" in lab
 
 
 def test_tagged_events_keep_their_counts():
