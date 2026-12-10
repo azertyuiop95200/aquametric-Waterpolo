@@ -17,6 +17,7 @@ from models import (
     VisionAnalysis,
     VisionSample,
 )
+from services.candidate_text import fr_summary
 from services.media import MediaGenerationError, create_clip, create_screenshot
 from services.rating_labels import dec
 from services.tactical_engine import analyze_match_tactics
@@ -136,7 +137,7 @@ def _target(
         "start_second": round(start, 2),
         "end_second": round(end, 2),
         "title": title,
-        "summary": summary,
+        "summary": fr_summary(summary),
         "confidence": round(confidence, 3),
         "confidence_label": _confidence_label(confidence),
         "phase": phase or "",
@@ -507,7 +508,7 @@ def sequence_gallery(db, match, *, max_total: int = 72) -> list[dict]:
             "end_second": float(clip.end_second) if clip else end,
             "clip_id": clip.id if clip else None,
             "clip_url": f"/matches/{match.id}/evidence/{clip.id}" if clip else "",
-            "clip_note": clip.note if clip else "",
+            "clip_note": fr_summary(clip.note) if clip else "",
             "screenshot_urls": [f"/matches/{match.id}/evidence/{a.id}" for a in screenshots],
             "screenshot_ids": [a.id for a in screenshots],
             "external_url": remote_link,

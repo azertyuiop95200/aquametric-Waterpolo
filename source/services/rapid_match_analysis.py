@@ -15,6 +15,7 @@ from models import (
     AnalysisJob, VisionAnalysis, VisionSample,
     AutonomousAnalysis, AutonomousEventCandidate,
 )
+from services.candidate_text import whistle_summary
 from services.vision_baseline import scan_local_video, VisionBaselineError
 from services.scoreboard_ocr import sample_scoreboard_observations, ocr_available
 from services.rating_labels import dec
@@ -178,7 +179,7 @@ def run_rapid_analysis(
                     "whistle_candidate",
                     conf,
                     confidence_label(conf),
-                    f"Referee-whistle-like audio burst near {whistle.peak_hz:.0f} Hz.",
+                    whistle_summary(whistle.peak_hz),
                     {
                         "signal": "audio_spectrum",
                         "peak_hz": whistle.peak_hz,

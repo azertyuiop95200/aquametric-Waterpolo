@@ -1,4 +1,5 @@
 from __future__ import annotations
+from services.candidate_text import fr_summary
 from services.event_perspective import event_perspective
 
 import csv
@@ -320,7 +321,7 @@ def _automatic_payload(db, auto) -> dict:
             {
                 "id": c.id, "second": float(c.second or 0), "event_type": c.event_type,
                 "confidence": float(c.confidence_score or 0), "confidence_label": c.confidence_label,
-                "summary": c.summary, "evidence": _safe_json(c.evidence_json, {}), "source": c.source,
+                "summary": fr_summary(c.summary), "evidence": _safe_json(c.evidence_json, {}), "source": c.source,
             }
             for c in candidates
         ],

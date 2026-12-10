@@ -7,6 +7,7 @@ separate and all other values render as non measured.
 from __future__ import annotations
 
 from types import SimpleNamespace
+from services.candidate_text import fr_summary
 from services.measurement_report import observed_report
 
 from fastapi import Depends, Request
@@ -121,7 +122,7 @@ def _part_captures(db, match) -> dict:
         candidates = []
         if row.autonomous_id:
             candidates = [{"second": float(c.second or 0), "event_type": c.event_type,
-                           "confidence_label": c.confidence_label, "summary": c.summary}
+                           "confidence_label": c.confidence_label, "summary": fr_summary(c.summary)}
                           for c in db.scalars(select(AutonomousEventCandidate)
                                               .where(AutonomousEventCandidate.analysis_id == row.autonomous_id)
                                               .order_by(AutonomousEventCandidate.second)).all()]

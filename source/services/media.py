@@ -101,4 +101,17 @@ def create_clip(
     ], timeout=300)
     if not target.exists() or target.stat().st_size == 0:
         raise MediaGenerationError("No video clip was produced for this timestamp.")
+    # P1-324 : près de la fin de la vidéo, ffmpeg s'arrête à la dernière image — la fin annoncée (« 14,4–24,6 s » pour
+    # une vidéo de 20 s) est celle de l'extrait réellement produit, jamais la fenêtre demandée.
+    real = _clip_duration(target)
+    if real is not None and real < duration:
+        end = start + real
     return GeneratedMedia(filename, "video/mp4", start, end)
+
+
+def _clip_duration(path: Path) -> float | None:
+    try:
+        from services.video_duration import opencv_duration
+        return opencv_duration(path)
+    except Exception:  # OpenCV absent ou fichier illisible : fenêtre demandée gardée
+        return None
