@@ -15,7 +15,7 @@ def coded_stats_notice(db, match) -> dict | None:
         from match_stats_routes import _coding
         coding = _coding(db, match.id)
         if not coding or not coding.event_count:
-            return None
+            return _box_only_notice(db, match)
         summary = _stats_summary(db, match)
     except Exception:
         return None
@@ -45,6 +45,11 @@ def coded_stats_json(db, match) -> dict | None:
     def _score(value):
         return None if value in (None, "?") else int(value)
 
+    if notice.get("box_only"):
+        return {"source": "feuille de totaux par joueuse importée (sans chronologie)", "actions": 0,
+                "players": notice["players"], "teams": {"A": notice["name_a"], "B": notice["name_b"]},
+                "score": {"A": _score(notice["score_a"]), "B": _score(notice["score_b"])},
+                "shots_by_team": [], "situations": [], "report_url": f"/matches/{match.id}/statistiques"}
     return {
         "source": "codage statistique (saisi sur /codage ou importé depuis des fichiers de stats)",
         "actions": notice["count"],
@@ -55,6 +60,26 @@ def coded_stats_json(db, match) -> dict | None:
         "situations": [{"label": s["label"], "A": s["teams"][0], "B": s["teams"][1]} for s in notice["situations"]],
         "report_url": f"/matches/{match.id}/statistiques",
     }
+
+
+def _box_only_notice(db, match) -> dict | None:
+    """P1-316 : aucune action codée mais une feuille de totaux par joueuse importée — même bandeau, avec les buts de la
+    feuille (somme des lignes de joueuses ; inconnu = « ? ») au lieu d'un silence (« 0 événement », « Score tagué —–— »)."""
+    try:
+        from analysis_result_clean_v2 import _box_score_summary
+        from match_stats_routes import _coding, _names
+        box = _box_score_summary(db, match)
+        if not box:
+            return None
+        name_a, name_b = _names(match, _coding(db, match.id))
+    except Exception:
+        return None
+    goals = box.get("goals") or {}
+    return {"box_only": True, "count": 0, "players": int(box.get("players") or 0),
+            "name_a": name_a or "Équipe A", "name_b": name_b or "Équipe B",
+            "score_a": "?" if goals.get("A") is None else str(goals["A"]),
+            "score_b": "?" if goals.get("B") is None else str(goals["B"]),
+            "teams": [], "situations": []}
 
 
 def _team_rows(summary, names) -> list[dict]:
