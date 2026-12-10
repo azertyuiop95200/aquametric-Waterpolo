@@ -22,6 +22,12 @@ LABELS = {'buts': 'Buts', 'tirs': 'Tirs', 'buts_sup': 'Buts sup.', 'tirs_sup': '
           'excl_provoquees': 'Excl. prov.', 'penalties_concedes': 'Pen. concédés', 'penalties_obtenus': 'Pen. obtenus',
           'arrets': 'Arrêts', 'interceptions': 'Interc.', 'contres': 'Contres', 'pertes': 'Pertes',
           'sprints': 'Sprints', 'minutes': 'Min'}
+FULL_LABELS = {'buts_sup': 'Buts en supériorité', 'tirs_sup': 'Tirs en supériorité', 'buts_pen': 'Buts sur penalty',
+               'tirs_pen': 'Penalties tirés', 'buts_ca': 'Buts en contre-attaque', 'tirs_ca': 'Tirs en contre-attaque',
+               'passes_dec': 'Passes décisives', 'exclusions': 'Exclusions commises',
+               'excl_provoquees': 'Exclusions provoquées', 'penalties_concedes': 'Penalties concédés',
+               'penalties_obtenus': 'Penalties obtenus', 'arrets': 'Arrêts gardienne', 'interceptions': 'Interceptions',
+               'pertes': 'Pertes de balle', 'sprints': 'Sprints gagnés'}
 _SINGULAR = {'buts': 'but', 'tirs': 'tir', 'exclusions': 'exclusion'}
 
 
@@ -750,6 +756,37 @@ def minutes_checks(rows, names=None, period_s=480, overtime_s=None):
             out.append(f"{names[T]} : {fmt(round(total, 2))} min de jeu au total sur la feuille, plus que 7 joueuses en jeu "
                        f"pendant tout le match ({fmt(7 * cap)} min) — à vérifier.")
     return out
+
+def comparison_html(rows, names):
+    """P2-261 : comparatif d'équipes d'après une feuille de totaux seule (aucun codage action par action) — avant, le
+    « Comparatif des équipes » n'affichait que des « – » alors que la feuille donnait buts, tirs, exclusions… par équipe.
+
+    Une ligne par statistique fournie (somme des lignes de joueuses lues, telle qu'importée). Équipe sans la colonne =
+    « – » (jamais 0). Réussite au tir = buts / tirs seulement si TOUTES les lignes de l'équipe donnent buts et tirs
+    (sinon total partiel) et tirs > 0. Temps de jeu exclu (pas une statistique d'équipe comparable)."""
+    if not rows:
+        return ''
+    from analytics.report import cmp_row
+    tot = team_totals(rows)
+    stats = [s for s in STATS if s != 'minutes' and any(s in tot[T] for T in ('A', 'B'))]
+    if not stats:
+        return ''
+    out = [cmp_row(FULL_LABELS.get(s, LABELS[s]), tot['A'].get(s), tot['B'].get(s)) for s in stats]
+
+    def rate(T):
+        mine = [r for r in rows if r['equipe'] == T]
+        if not mine or not all('buts' in r and 'tirs' in r for r in mine):
+            return None
+        shots = sum(r['tirs'] for r in mine)
+        return round(100 * sum(r['buts'] for r in mine) / shots) if shots else None
+    ra, rb = rate('A'), rate('B')
+    if ra is not None or rb is not None:
+        out.insert(stats.index('tirs') + 1 if 'tirs' in stats else len(out),
+                   cmp_row('Réussite au tir %', ra, rb, lambda v: f'{v:g} %'))
+    return ('<div id="cmpFeuille"><p class="sub">D\'après la feuille de totaux importée (somme des lignes de joueuses, '
+            'telle qu\'importée, sans chronologie) — « – » : colonne absente pour cette équipe, jamais remplacée par zéro.</p>' + ''.join(out)
+            + '<p class="sub">Indicateurs construits sur le codage action par action (non codé pour ce match) :</p></div>')
+
 
 def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_warnings=None):
     """Section HTML « Feuille de match importée » pour le rapport statistique.

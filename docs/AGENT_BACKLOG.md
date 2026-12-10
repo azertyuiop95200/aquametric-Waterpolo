@@ -323,6 +323,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   vers les matchs que l'utilisateur a analysés contre elle. FAIT : section « Vos matchs analysés avec cette équipe »
   (`#analysedAgainst`, matchs de l'utilisateur seulement, → statistiques / ouvrir), `services/club_names.same_club`
   (déplacé de `main`, partagé avec « Mon équipe »). `tests/test_my_team_analysed_matches_p2_259.py::…p2_260`.
+- [x] **P2-261** (passage 174) Feuille de totaux par joueuse seule (aucun codage) : « Comparatif des équipes » tout en
+  « – ». FAIT : `box_score.comparison_html` (buts, tirs, exclusions… par équipe = somme des lignes lues, libellés complets ;
+  réussite au tir seulement si toutes les lignes de l'équipe ont buts ET tirs ; équipe sans colonne = « – ») inséré après
+  la légende par `match_stats_routes._box_only_comparison` UNIQUEMENT si la source du rapport n'a aucune action (jamais
+  mélangé avec un codage). `tests/test_box_only_team_comparison_p2_261.py` (4 tests).
 - [x] **P3-73** (passage 171) Catégorie affichée « Women » (valeur enregistrée) sur la page résultat, la page de capture
   d'onglet (« Match ciblé ») et le rapport portable. FAIT : `rating_labels.category_label` → « Féminin ».
   `tests/test_category_label_fr_p3_73.py` (1).

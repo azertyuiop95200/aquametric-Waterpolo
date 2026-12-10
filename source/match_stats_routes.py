@@ -571,6 +571,12 @@ def build_stats_report(db: Session, match: Match) -> str:
     check_html = _scoreboard_check_html(db, match, coding, (a, b)) + _clock_check_html(db, match, coding, (a, b))
     if check_html:
         html = html.replace("</header>", check_html + "</header>", 1)
+    cmp_box = _box_only_comparison(db, match, text, (a, b), period_s, overtime_s)
+    if cmp_box:
+        start = html.find('<section id="comparatif">')
+        end = html.find('</span></div>', start) + len('</span></div>') if start >= 0 else -1
+        if start >= 0 and end > start:  # après la légende des couleurs d'équipe
+            html = html[:end] + cmp_box + html[end:]
     box_html = _box_score_html(db, match, (a, b), coding.csv_text if coding and coding.event_count else "")
     if box_html:
         html = html.replace("</main>", box_html + "</main>", 1).replace(
@@ -941,6 +947,18 @@ def _box_only_banner(db: Session, match: Match, names: tuple[str, str]) -> str:
             "importée »). Les sections construites sur la chronologie des actions (score par période, tirs localisés, "
             "supériorités, possessions…) restent non mesurées (« – ») : coder le match ou importer le journal des "
             "actions pour les obtenir.")
+
+
+def _box_only_comparison(db: Session, match: Match, text: str, names: tuple[str, str], period_s: int,
+                         overtime_s) -> str:
+    """P2-261 : aucune action dans la source du rapport (ni codage ni événement vérifié) mais une feuille de totaux :
+    comparatif d'équipes tiré de la feuille (jamais mélangé avec un codage existant)."""
+    from analytics.events import load_events
+    if load_events(text or "", period_s=period_s, overtime_s=overtime_s)[0]:
+        return ""
+    box = _box_score(db, match.id)
+    rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
+    return box_score.comparison_html(rows, {"A": names[0], "B": names[1]})
 
 
 def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_text: str) -> str:
