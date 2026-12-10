@@ -207,7 +207,7 @@ $('#imp').onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(!
  try{const r=await fetch('/matches/'+MID+'/codage/import',{method:'POST',body:fd,headers:{accept:'application/json'},credentials:'same-origin'});const j=await r.json();
   if(!r.ok)throw new Error(j.detail||r.status);
   try{localStorage.setItem(KEY,JSON.stringify({parts:PARTS_SIG,ev:[],sync:st.sync,dirty:false}))}catch(_){}
-  alert(j.evenements+(j.evenements>1?' événements importés':' événement importé')+(j.erreurs&&j.erreurs.length?' · '+j.erreurs.length+(j.erreurs.length>1?' lignes rejetées':' ligne rejetée')+', ex. : '+j.erreurs[0]:''));location.reload()}
+  alert(j.evenements+(j.evenements>1?' événements importés':' événement importé')+(j.erreurs&&j.erreurs.length?' · '+j.erreurs.length+(j.erreurs.length>1?' lignes rejetées':' ligne rejetée')+', ex. : '+j.erreurs[0]:'')+(j.instants_video_retires&&j.instants_video_retires.length?' · à vérifier : '+j.instants_video_retires[0]:''));location.reload()}
  catch(err){if(was)save();$('#saveinfo').textContent='import refusé : '+err.message}};
 $('#undo').onclick=()=>{st.ev.pop();render();save()};
 $('#nA').onchange=$('#nB').onchange=$('#cat').onchange=save;

@@ -741,11 +741,14 @@ TECHNIQUE_COLUMNS = ('shot_type', 'shottype', 'type_de_tir', 'technique', 'techn
                      'tir_technique', 'technique_tir')
 
 
-def _apply_part_offset(row, part_offsets):
+def _apply_part_offset(row, part_offsets, part_count=None):
     """Colonne optionnelle « partie » (n° de la partie vidéo, 1 = première) : video_s y est relatif.
 
     Le décalage de la partie dans la vidéo assemblée du match (manifeste) est ajouté. Renvoie un message
     d'erreur si la partie est inconnue (la ligne est alors rejetée, aucun instant n'est deviné), sinon None.
+    P1-317 : ``part_count`` = nombre de parties vidéo du match même non calées (liens YouTube dont les durées des
+    parties précédentes ne sont pas encore relevées). Une partie qui EXISTE mais dont le début est inconnu n'invalide
+    pas l'événement (daté par période / chrono) : seul son instant vidéo est retiré (``_video_non_calee``), jamais deviné.
     """
     raw = (row.pop('_partie', '') or '').strip()
     if not raw:
@@ -757,6 +760,10 @@ def _apply_part_offset(row, part_offsets):
     except (ValueError, OverflowError):  # P1-211 : « inf » / « 1e999 » -> OverflowError, avant erreur 500 de l'import
         return f"partie « {raw[:20]} » illisible (numéro 1, 2, 3…)"
     offsets = list(part_offsets or [])
+    if len(offsets) < index <= (part_count or 0):
+        row['video_s'] = ''
+        row['_video_non_calee'] = index
+        return None
     if index > max(len(offsets), 1):
         n_off = len(offsets) or 1
         return (f"partie {index} inconnue : le match a {n_off} {'partie vidéo calée' if n_off < 2 else 'parties vidéo calées'}"
@@ -1350,7 +1357,7 @@ def _merge_assists(out):
 
 
 def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, period_s=None, overtime_s=None,
-                    scoreboard=None, video_duration_s=None):
+                    scoreboard=None, video_duration_s=None, part_count=None):
     """Fusionne un ou plusieurs CSV d'événements (ex. un fichier par période).
 
     ``files`` : liste de (nom, contenu bytes|str). Renvoie (texte CSV des seules lignes valides,
@@ -1363,7 +1370,8 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     (rien n'est inventé ni supprimé) mais signalées comme « à vérifier ».
     ``aliases`` : noms d'équipe acceptés dans la colonne equipe à la place de A/B (``team_aliases``).
     ``part_offsets`` : décalages (s) des parties d'une vidéo assemblée ; une colonne « partie » rend alors
-    video_s relatif à sa partie (voir ``_apply_part_offset``).
+    video_s relatif à sa partie (voir ``_apply_part_offset``). ``part_count`` : nombre de parties vidéo du match,
+    calées ou non (liens YouTube) ; une ligne d'une partie existante non calée est gardée sans instant vidéo (P1-317).
     ``video_duration_s`` : durée (s) de la vidéo du match si connue ; un instant vidéo au-delà est retiré (voir
     ``_drop_video_beyond``), l'événement restant compté.
     """
@@ -1437,7 +1445,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
             if hint and conflicts is not None:
                 conflicts.append(hint)
             _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots,
-                        kept, dup, readings, orphans)
+                        kept, dup, readings, orphans, part_count=part_count)
         seen |= file_keys
     _attach_orphan_assists(orphans, kept, errors)
     _merge_cross_file_saves(kept, conflicts)
@@ -1637,8 +1645,9 @@ def _board_clock(row, readings):
 
 
 def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots, kept, dup,
-                readings=None, orphans=None):
+                readings=None, orphans=None, part_count=None):
     """Valide et ajoute les lignes d'un fichier / d'une feuille (doublons inter-fichiers ignorés)."""
+    uncalibrated = []  # P1-317 : (ligne, partie) gardées sans instant vidéo (début de partie non calé)
     for n, row in rows:
         board = row.pop('_tableau', False)
         if row.get('_erreur'):
@@ -1653,7 +1662,7 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
             errors.append(f"{label}, ligne {n} : chrono « {row['chrono']} » ambigu (minutes.secondes ou minutes "
                           f"décimales ?) — écrire m:ss, ex. 7:30")
             continue
-        part_error = _apply_part_offset(row, part_offsets)
+        part_error = _apply_part_offset(row, part_offsets, part_count)
         if part_error:
             errors.append(f'{label}, ligne {n} : {part_error}')
             continue
@@ -1690,9 +1699,19 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
         row['_tab'] = e['situation'] == SHOOTOUT
         row['_tir'] = e['type'] == 'tir'
         row['_jeu'] = e['type'] not in OPPONENT_LOGGED_TYPES  # P1-301 : action de jeu (pas une faute / un temps mort)
+        if row.get('_video_non_calee'):
+            uncalibrated.append((n, row.pop('_video_non_calee')))
         kept.append(row)
         if len(kept) > MAX_EVENTS:
             raise ValueError(f"Trop d'événements (max {MAX_EVENTS}).")
+    if uncalibrated and conflicts is not None:
+        parts = sorted({p for _, p in uncalibrated})
+        lines = ', '.join(str(n) for n, _ in uncalibrated[:4]) + ('…' if len(uncalibrated) > 4 else '')
+        k = len(uncalibrated)
+        conflicts.append(f"instant vidéo : {label}, {k} {'ligne' if k < 2 else 'lignes'} ({lines}) en "
+                         f"{'partie' if len(parts) < 2 else 'parties'} {', '.join(map(str, parts))} dont le début n'est "
+                         "pas encore calé — événements gardés (période / chrono), lien vidéo retiré ; ouvrir les parties "
+                         "précédentes dans « Coder le match » relève leur durée, puis réimporter le fichier (« Remplacer le codage ») pour lier la vidéo")
 
 
 def group_rejections(errors, min_group=3, shown=4):

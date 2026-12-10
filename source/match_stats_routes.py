@@ -893,6 +893,15 @@ def _part_offsets(match: Match, db: Session | None = None) -> list[float]:
     return offsets
 
 
+def _part_count(match: Match, db: Session) -> int:
+    """P1-317 : nombre de parties vidéo du match, calées ou non (liens YouTube dont les durées ne sont pas toutes
+    relevées). 0 pour une vidéo importée : son manifeste cale toutes ses parties (``_part_offsets``)."""
+    if getattr(match, "video_path", None):
+        return 0
+    parts = _youtube_parts(db, match.id)
+    return len(parts) if len(parts) > 1 else 0
+
+
 def _video_duration(match: Match, db: Session | None = None) -> float | None:
     """P1-225 : durée (s) de la vidéo du match à laquelle se rapporte video_s, si elle est connue sans deviner :
     fichier(s) importé(s) (manifeste d'assemblage, sinon ffprobe) ou liens YouTube dont toutes les durées sont relevées.
@@ -1012,6 +1021,7 @@ async def coding_import(
         period_s, overtime_s = _period_settings(db, match.id)
         text, parsed, errors, duplicates = merge_csv_files(sources, conflicts=conflicts, aliases=aliases,
                                                            part_offsets=_part_offsets(match, db),
+                                                           part_count=_part_count(match, db),
                                                            period_s=period_s, overtime_s=overtime_s,
                                                            scoreboard=_scoreboard_readings(db, match),
                                                            video_duration_s=_video_duration(match, db))

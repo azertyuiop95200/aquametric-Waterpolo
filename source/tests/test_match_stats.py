@@ -466,11 +466,15 @@ def test_several_youtube_links_for_one_match(client):
     assert 'data-youtube-id="AAAAAAAAAAA"' in page and 'id="ytParts"' in page and "Partie 2" in page
     # P1-124 : un brouillon local non enregistré fait sur une AUTRE liste de parties n'est pas proposé à la restauration.
     assert 'const PARTS_SIG="AAAAAAAAAAA,BBBBBBBBBBB";' in page and "(s.parts||'')===PARTS_SIG" in page
-    # Sans durée relevée de la partie 1, la partie 2 n'est pas calée : la ligne est rejetée, rien n'est deviné.
+    # Sans durée relevée de la partie 1, la partie 2 n'est pas calée : rien n'est deviné. P1-317 : la ligne (datée par
+    # période / chrono) est gardée SANS instant vidéo et signalée, au lieu d'être rejetée avec son but.
     csv_text = "periode,chrono,equipe,joueur,type,issue,video_s,partie\n3,4:00,A,9,tir,but,30,2\n1,7:00,A,4,tir,but,12,1\n"
     files = [("files", ("p.csv", csv_text.encode(), "text/csv"))]
     r = client.post("/matches/3/codage/import", files=files, headers={"accept": "application/json"})
-    assert r.status_code == 200 and r.json()["evenements"] == 1 and any("partie 2" in e for e in r.json()["erreurs"])
+    assert r.status_code == 200 and r.json()["evenements"] == 2 and not r.json()["erreurs"]
+    assert any("partie 2" in c and "lien vidéo retiré" in c for c in r.json()["instants_video_retires"])
+    got = {e["periode"]: e["video_s"] for e in client.get("/api/matches/3/codage").json()["events"]}
+    assert got["3"] in (None, "") and float(got["1"]) == 12
     assert client.post("/api/matches/3/youtube/parts/1/duration", json={"duration_s": 0}).status_code == 400
     assert client.post("/api/matches/3/youtube/parts/5/duration", json={"duration_s": 60}).status_code == 404
     d = client.post("/api/matches/3/youtube/parts/1/duration", json={"duration_s": 1500.5})
