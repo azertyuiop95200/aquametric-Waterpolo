@@ -74,6 +74,12 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
     return summary
 
 
+def _timebase_notice(db, match) -> str:
+    """P1-318 : instants du codage relevés sur le lien YouTube avant l'import du fichier vidéo."""
+    from match_stats_routes import _timebase_notice as notice
+    return notice(db, match)
+
+
 def _youtube_parts(db, match) -> list[dict]:
     """Liens YouTube d'un match en plusieurs vidéos, avec leur début dans la chronologie (None = non calé)."""
     if match.video_path:
@@ -218,6 +224,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "category": getattr(match.team, "category", "") or "Non précisée",
             "video_parts": _video_parts(match),
             "stats_summary": stats_summary,
+            "timebase_notice": _timebase_notice(db, match) if stats_summary else "",
             "unified_timeline": _unified_timeline(snapshot, stats_summary, db, match),
             "box_score": _box_score_summary(db, match, snapshot),
             "video_prefix": _video_prefix(db, match),

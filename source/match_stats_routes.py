@@ -91,6 +91,7 @@ def coding_page(match_id: int, request: Request, db: Session = Depends(get_db)):
         "youtube_parts": [] if match.video_path else _youtube_parts(db, match.id),
         "review": _review_candidates(db, match, a, b),
         "board": _board_for_coding(db, match),
+        "timebase_notice": _timebase_notice(db, match, coding),
     })
 
 
@@ -202,6 +203,23 @@ def _coding_youtube_id(match: Match, db: Session | None = None) -> str:
         return parts[0]["video_id"]
     from services.video import youtube_video_id
     return youtube_video_id(getattr(match, "video_url", "") or "")
+
+
+def youtube_timebase_keys(db: Session, match: Match, coding=None) -> set[str]:
+    """P1-318 : actions codées sur le lien YouTube avant l'import du fichier vidéo (instants à vérifier)."""
+    try:
+        from services.coding_timebase import flagged_keys
+        coding = coding if coding is not None else _coding(db, match.id)
+        if not coding or not coding.event_count:
+            return set()
+        return flagged_keys(db, match, coding.csv_text, _video_duration(match, db))
+    except Exception:  # signalement facultatif : jamais bloquant
+        return set()
+
+
+def _timebase_notice(db: Session, match: Match, coding=None) -> str:
+    from services.coding_timebase import notice_text
+    return notice_text(len(youtube_timebase_keys(db, match, coding)))
 
 
 def video_link_prefix(db: Session, match: Match) -> str:
@@ -484,8 +502,12 @@ def build_stats_report(db: Session, match: Match) -> str:
     text, category, banner, (a, b) = _stats_source(db, match)
     period_s, overtime_s = _period_settings(db, match.id)
     from tracking_routes import load_tracking
-    tracking = load_tracking(db, match, coding.csv_text if coding and coding.event_count else "",
+    from services.coding_timebase import notice_text, strip_flagged
+    flagged = youtube_timebase_keys(db, match, coding)
+    tracking = load_tracking(db, match, strip_flagged(coding.csv_text, flagged) if coding and coding.event_count else "",
                              period_bounds=_detected_period_bounds(db, match))
+    if flagged:
+        banner = f"{banner} {notice_text(len(flagged))}" if banner else notice_text(len(flagged))
     length = pool_length(db, match.id)
     pool = match_pool(db, match, category)
     terrain = (f"Terrain de {pool.length:g} × {pool.width:g} m "
@@ -706,6 +728,10 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
             archive.writestr(f"{root}/07_statistiques/evenements_codes.csv", "\ufeff" + (coding.csv_text or ""))
             notes.append(f"evenements_codes.csv : {nb(int(coding.event_count), 'événement codé ou importé', 'événements codés ou importés')}, "
                          "réimportable via « Importer des fichiers de stats ».")
+            from services.coding_timebase import notice_text
+            _tb = notice_text(len(youtube_timebase_keys(db, match, coding)))
+            if _tb:
+                notes.append(f"evenements_codes.csv : {_tb}")
         else:
             # P1-316 : sans événement vérifié non plus (match créé depuis une feuille de totaux), ne pas dire que le
             # rapport « repose sur les événements vérifiés ».
@@ -731,7 +757,9 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
             notes.append(f"feuille_totaux.csv : feuille de totaux importée ({nb(int(box.player_count or 0), 'joueuse', 'joueuses')}).")
         try:
             from tracking_routes import load_tracking
-            tracking = load_tracking(db, match, coding.csv_text if coding and coding.event_count else "",
+            from services.coding_timebase import strip_flagged
+            tracking = load_tracking(db, match, strip_flagged(coding.csv_text, youtube_timebase_keys(db, match, coding))
+                                     if coding and coding.event_count else "",
                                      period_bounds=_detected_period_bounds(db, match))
         except Exception:  # suivi illisible : traité comme absent, et écrit
             tracking = None

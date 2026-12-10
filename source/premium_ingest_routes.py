@@ -323,6 +323,9 @@ def attach_match_video(
     if not uploads:
         raise HTTPException(status_code=400, detail="Sélectionne au moins un fichier vidéo.")
     video_path, parts = _store_uploads(uploads, user.id, match.team_id)
+    # P1-318 : instants du codage relevés sur le lien YouTube → « à vérifier » sur le fichier importé.
+    from services.coding_timebase import record_on_attach
+    record_on_attach(db, match, user.id)
     match.video_source, match.video_path, match.status = "upload", video_path, "analysis_queued"
     db.commit()
     _queue_upload_workflow(db, background_tasks, match, parts)

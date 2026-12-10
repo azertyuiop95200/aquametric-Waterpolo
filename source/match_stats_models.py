@@ -150,3 +150,21 @@ class MatchTracking(Base):
     message: Mapped[str] = mapped_column(Text, default="")
     result_path: Mapped[str] = mapped_column(String(500), default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class MatchCodingTimebase(Base):
+    """P1-318 : instants vidéo du codage relevés sur le(s) lien(s) YouTube AVANT l'import d'un fichier vidéo.
+
+    Clés des actions codées avec video_s au moment de l'import (JSON) et durée totale des liens si elle était relevée.
+    Tant que ces actions restent dans le codage, leurs instants sont présentés « à vérifier » sur la vidéo importée
+    (jamais recalés ni devinés). Table nouvelle (create_all).
+    """
+
+    __tablename__ = "match_coding_timebases"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), unique=True, index=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    keys_json: Mapped[str] = mapped_column(Text, default="[]")
+    link_duration_s: Mapped[float | None] = mapped_column(Float, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
