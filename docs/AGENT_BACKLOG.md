@@ -2999,6 +2999,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 - [x] **P3-80** (passage 176) Tableau de bord « Reprendre une analyse » : mention « feuille de totaux (N joueuses) » comme la liste « Vos matchs ». `main.dashboard`, `templates/dashboard.html`, `tests/test_dashboard_box_score_p3_80.py`.
 
+- [x] **P3-81** (passage 176) Score d'un codage d'une seule équipe (P1-318) marqué « <adversaire> : aucune action codée, score non mesuré » dans « Vos matchs », la fiche équipe et le tableau de bord (`data-silent-team`). `tests/test_silent_team_mark_p3_81.py`.
+
 ## Journal
 
 ### 2026-12-02 (passage 1)
@@ -5906,3 +5908,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; fiche joueuse : feuille de totaux (MatchBoxScore) en plus du codage ;
   tableau de bord (`/dashboard`) relié aux matchs codés.
+
+### 2026-12-10 ~19:40–20:05 UTC (passage 176)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 175. Angle : lacunes du passage 175
+  (feuille de totaux sur la fiche joueuse, score adverse « 0 » d'un codage d'une seule équipe compté au bilan,
+  tableau de bord).
+- Fait : P2-268 (fiche joueuse : matchs à feuille de totaux seule), P1-318 (bilan d'équipe : codage d'une seule équipe
+  hors bilan, `silent_teams`), P3-80 (tableau de bord : feuille de totaux), P3-81 (score d'équipe non codée marqué dans
+  les listes).
+- Tests : 4 nouveaux fichiers (6 tests) ; 1 test existant mis à jour (P2-266 : ONE_SIDE n'est plus une victoire 1 – 0 —
+  défaut corrigé, force égale ; dict du bilan avec la clé `one_team`) ; suite complète locale 2 053 → 2 054 passés avant
+  chaque push (2 fichiers rapidocr désélectionnés, verts en CI). Poussé directement sur main.
+- Lacunes : le score affiché d'un codage d'une seule équipe reste « 1 – 0 » (règle P1-246 pour les extraits < 20 actions,
+  désormais marqué) ; bonnet qui change d'un match à l'autre non suivi par la fiche joueuse ; « Mon équipe » propre à
+  Granville (choix produit, club de l'utilisateur).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
+  P0-14 (b–d) sur vraies vidéos 1080p ; fiche joueuse : rapprochement par nom quand le bonnet diffère d'un match à l'autre
+  (proposé « à vérifier », jamais fusionné tout seul).
