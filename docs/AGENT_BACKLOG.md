@@ -328,6 +328,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   réussite au tir seulement si toutes les lignes de l'équipe ont buts ET tirs ; équipe sans colonne = « – ») inséré après
   la légende par `match_stats_routes._box_only_comparison` UNIQUEMENT si la source du rapport n'a aucune action (jamais
   mélangé avec un codage). `tests/test_box_only_team_comparison_p2_261.py` (4 tests).
+- [x] **P3-78** (passage 174) Bandeau « Statistiques codées » (page du match…) : efficacité 2/3 = « 66,7 % » alors que le
+  rapport complet dit « 67 % ». FAIT : `templates/_coded_stats_notice.html` affiche `pct(…, 0)` (entier, moitié vers le
+  haut comme `report.r0`) ; la valeur JSON (`coded_stats_payload`) garde sa décimale. `tests/test_coded_notice_pct_rounding_p3_78.py`.
 - [x] **P3-73** (passage 171) Catégorie affichée « Women » (valeur enregistrée) sur la page résultat, la page de capture
   d'onglet (« Match ciblé ») et le rapport portable. FAIT : `rating_labels.category_label` → « Féminin ».
   `tests/test_category_label_fr_p3_73.py` (1).
