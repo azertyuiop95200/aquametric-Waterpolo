@@ -2,7 +2,9 @@
   // Executive Coach Brief · V12.2 premium match surface.
   document.documentElement.dataset.aquametricProductRelease='V12.2-ultimate-match-video-intelligence';
   const directMatch=location.pathname.match(/^\/matches\/(\d+)\/?$/);
-  if(directMatch&&!new URLSearchParams(location.search).has('workspace')){
+  // P1-331 : un lien « ▶ » d'une chronologie (#t=secondes) doit ouvrir le lecteur de cette page à l'instant voulu ;
+  // la redirection vers le rapport le perdait (aucune vidéo, aucun saut).
+  if(directMatch&&!new URLSearchParams(location.search).has('workspace')&&!/^#t=\d/.test(location.hash)){
     fetch(`/api/premium/matches/${directMatch[1]}/status`,{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(d=>{
       if(d&&d.analysis_flow&&d.result_url) location.replace(d.result_url);
     }).catch(()=>{});
