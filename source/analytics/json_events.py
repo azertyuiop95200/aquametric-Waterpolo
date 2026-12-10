@@ -316,6 +316,7 @@ def _apply_flags(item, line, sit_col, boolish=None):
 
 
 _ALIGNED_ROLES = ('type', 'issue', 'situation', 'equipe', 'periode', 'chrono')
+_CAP_ROLES = ('joueur', 'gardienne')
 
 
 def _align_keys(flat, names):
@@ -323,15 +324,24 @@ def _align_keys(flat, names):
     (« action / outcome » ici, « type / result » ailleurs), sa clé est rangée dans la colonne du fichier pour ce rôle ;
     avant, la colonne « action » n'était pas lue (« type » existe) et l'action rejetée « type inconnu '' ». Seulement
     pour les rôles sans priorité spéciale (joueuse / bonnet exclus) et si l'objet n'a pas déjà cette colonne."""
-    from analytics.app_bridge import _header_map
+    from analytics.app_bridge import _CAP_HEADERS, _canon_header, _header_map
     doc_cols = {}
     for name, role in _header_map(list(names)).items():
         if role in _ALIGNED_ROLES:
             doc_cols.setdefault(role, name)
+    # P2-235 : bonnet nommé autrement selon l'objet (« player: {number: 7} » ici, « cap: 7 » ailleurs) : avant, la
+    # 2e clé était « colonne non lue » et la joueuse de ces actions perdue. Rangé seulement de bonnet à bonnet (une clé
+    # de NOM n'est jamais versée dans la colonne bonnet : P1-54).
+    cap_cols = {}
+    for name, role in _header_map(list(names)).items():
+        if role in _CAP_ROLES and _canon_header(name) in _CAP_HEADERS:
+            cap_cols.setdefault(role, name)
     for _n, _item, (line, _clash) in flat:
         keys = [k for k in line if not isinstance(k, tuple)]
         for key, role in _header_map(keys).items():
             target = doc_cols.get(role)
+            if role in _CAP_ROLES:
+                target = cap_cols.get(role) if _canon_header(key) in _CAP_HEADERS else None
             if target and target != key and target not in line and line.get(key):
                 line[target] = line.pop(key)
 
