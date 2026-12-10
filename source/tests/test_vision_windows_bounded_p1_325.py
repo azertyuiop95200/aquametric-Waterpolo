@@ -34,3 +34,40 @@ def test_vision_page_percentages_use_french_decimals():
     html = (Path(__file__).resolve().parents[1] / "templates" / "vision.html").read_text(encoding="utf-8")
     assert "*100)|round(0)}}" not in html
     assert "dec(w.confidence*100, 0)" in html and "dec(m.score*100, 0)" in html
+
+
+
+def test_vision_page_hides_zero_percent_scoreboard_zones_p2_226():
+    """P2-226 : zones candidates du tableau à confiance arrondie à 0 % masquées (compte affiché), zones mal formées
+    écartées au lieu de faire planter la page."""
+    import json
+    import os
+    import uuid
+
+    os.environ.setdefault("DATABASE_URL", "sqlite:///./test_aquametric.db")
+    from fastapi.testclient import TestClient
+
+    from db import SessionLocal
+    from main import app
+    from models import VisionAnalysis
+
+    client = TestClient(app)
+    client.post("/register", data={"name": "Coach", "email": f"p2226-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    csv = "periode,chrono,equipe,joueur,type,issue\n1,7:30,A,4,tir,but\n"
+    r = client.post("/stats/import/new", files=[("files", ("m.csv", csv.encode(), "text/csv"))],
+                    data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "category": "Women", "opponent": "B"},
+                    follow_redirects=False)
+    assert r.status_code == 303, r.text
+    match_id = int(r.headers["location"].split("/")[2])
+    zones = [{"name": "top_left", "x": 0.1, "y": 0.05, "score": 0.42},
+             {"name": "bottom_right", "x": 0.8, "y": 0.9, "score": 0.001},
+             {"name": "broken", "x": "?", "score": 0.9}, "junk"]
+    with SessionLocal() as db:
+        db.add(VisionAnalysis(match_id=match_id, scoreboard_candidates_json=json.dumps(zones)))
+        db.commit()
+    page = client.get(f"/matches/{match_id}/vision")
+    assert page.status_code == 200, page.text[:500]
+    assert "candidate 42 %" in page.text
+    assert "candidate 0 %" not in page.text
+    assert "1 zone(s) à confiance arrondie à 0 % masquée(s)" in page.text
