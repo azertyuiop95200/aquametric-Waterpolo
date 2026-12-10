@@ -72,3 +72,17 @@ def test_statistics_page_shows_imported_names():
     assert "colonnes non lues" not in page.text or "« nom »" not in page.text
     sheet = client.get(f"/matches/{match_id}/statistiques_joueuses.csv")
     assert "Alice Martin" in sheet.text
+
+
+def test_coded_timelines_show_the_name_next_to_the_cap():
+    from analytics.app_bridge import coding_summary
+    from services.unified_timeline import unified_timeline
+    merged = _merge("periode,chrono,equipe,joueur,nom,type,issue,video_s\n1,7:00,A,4,Alice Martin,tir,but,12\n"
+                    "1,6:00,B,7,,tir,arret,30\n")
+    summary = coding_summary(merged)
+    assert [(e["joueur"], e["nom"]) for e in summary["timeline"]] == [("4", "Alice Martin"), ("7", "")]
+    rows = unified_timeline(coded=summary["timeline"], names={"A": "A", "B": "B"})["rows"]
+    assert [r["who"] for r in rows] == ["4 · Alice Martin", "7"]
+    from pathlib import Path
+    html = (Path(__file__).resolve().parents[1] / "templates" / "analysis_result_clean_v2.html").read_text(encoding="utf-8")
+    assert "{% if e.joueur and e.nom %} · {{e.nom}}{% endif %}" in html

@@ -55,7 +55,8 @@ def unified_timeline(coded=None, verified=None, candidates=None, video_actions=N
                             if x)
         rows.append(dict(second=_second(e.get("video_s")), source=SOURCE_CODED,
                          action=e.get("type") or "", coded_label=e.get("type_label") or "", team=names.get(e.get("equipe"), e.get("equipe") or ""),
-                         who=str(e.get("joueur") or ""), detail=detail,
+                         who=" · ".join(x for x in (str(e.get("joueur") or ""), str(e.get("nom") or "")) if x),  # P2-230
+                         detail=detail,
                          match_time=f"P{e.get('periode')} {e.get('chrono')}", url=""))
     for e in verified or []:
         rows.append(dict(second=_second(e.get("second")), source=SOURCE_VERIFIED,
