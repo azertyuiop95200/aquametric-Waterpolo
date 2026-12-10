@@ -9,7 +9,6 @@ from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
 class LaunchRecovery(unittest.TestCase):
-    @unittest.expectedFailure
     def test_match_is_recoverable_after_second_launch_fails(self):
         source = Path(__file__).resolve().parents[1] / "source/local_start_routes.py"
         node = next(n for n in ast.parse(source.read_text(encoding="utf-8")).body
@@ -29,7 +28,10 @@ class LaunchRecovery(unittest.TestCase):
             ns["launch_match"](db, NS(id=1), jobs, "A", "B", None)
         except RuntimeError:
             pass
-        self.assertTrue(rows, "No consolidated recovery record after partial launch")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(json.loads(rows[0].job_ids_json), [1, 2, 3, 4])
+        db.commit.assert_called_once()
+        self.assertEqual(start.call_count, 2)
 
 if __name__ == "__main__":
     unittest.main()
