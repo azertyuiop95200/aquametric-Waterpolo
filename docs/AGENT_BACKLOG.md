@@ -5301,3 +5301,26 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ; relancer les parcours (script : register → import/capture → suivre
   tous les liens `/matches/{id}/…` → texte rendu) sur d'autres formes partielles (passes seules, contres / interceptions
   seuls, entrées / sorties seules) en cherchant « 0/0 », « 0 % » et zéros sur des familles non codées.
+
+### 2026-12-10 ~00:40–01:30 UTC (passage 157)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 156. Angle (priorité notée au passage 156) :
+  rapports `analytics.cli.generate_report` sur codages partiels — passes seules, contres / interceptions / pertes seuls,
+  entrées / sorties seules, duels / relances seuls, sprints / temps morts seuls, tirs sans tireuse ni exclusion, tirs d'une
+  seule équipe — en cherchant « 0/0 », « 0 % » et zéros sur des familles non codées.
+- Fait : P1-313 (passes décisives « 0 » par joueuse sans aucun tir codé ; « Tirs localisés 0/0 » / « Tirs avec tireuse
+  0/0 » en qualité des données) ; P1-314 (aucune exclusion ni possession 6c5 codée : « supériorité 0/0 », « infériorité
+  défendue 0/0 », « Sup. 0/0 » par période → « 0/– · occasions non mesurées » ; export CSV vide au lieu de « ≥0 » ;
+  `sup_floor_brutality` vrai à tort sur liste vide corrigé).
+- Tests : `test_analytics_passes_only_p1_313.py` (3), `test_analytics_man_up_unknown_p1_314.py` (4) ; suite complète
+  locale 1 870 → 1 874 passés (2 fichiers rapidocr désélectionnés, verts en CI) ; CI v12-ci verte sur `agent/p1-313`,
+  `agent/p1-314` (et `agent/p1-314b`) avant chaque avance rapide de main.
+- Vérifié sans défaut : entrées / sorties seules, sprints / temps morts seuls, contres / interceptions seuls (« Contres 0 »
+  côté sans contre = règle P1-103 « type codé pour l'autre équipe »), pertes par période (« – » côté sans perte, P1-305),
+  « Arrêts 0/0 » d'une période sans tir adverse alors que des tirs sont codés (vrai 0/0, gardé).
+- Lacunes : « 1/≥1 » reste la forme du plancher quand des buts « superiorite » existent sans exclusion (voulu, P1-259) ;
+  parcours YouTube réel toujours non rejoué.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, vérifier P1-296 sur une vraie capture YouTube (humain),
+  P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ; poursuivre les codages partiels côté pages HTML de l'application
+  (page du match, interprétation, feuille de match) et exports JSON, pas seulement le rapport `generate_report`.
