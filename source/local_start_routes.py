@@ -268,10 +268,6 @@ def launch_match(db, user, jobs, a: str, b: str, request: Request, title: str = 
     calibration automatique ; les fichiers sont analysés l'un après l'autre puis regroupés en un seul match."""
     _schema(db)
     st = _auto_settings(jobs, a, b)
-    for job in jobs:
-        tracking.tracking_start(job.id, tracking.StartPayload(
-            team_a_name=st["a"], team_a_color=st["team_a_color"], team_b_name=st["b"],
-            team_b_color=st["team_b_color"], ball_color=st["ball_color"]), request, db)
     base = title.strip() or (jobs[0].title or "").split(" · ")[0]
     match = LocalMatch(owner_id=user.id, team_a_name=st["a"], team_b_name=st["b"],
                        title=(f"{base} · {st['a']} – {st['b']}")[:200],
@@ -279,6 +275,10 @@ def launch_match(db, user, jobs, a: str, b: str, request: Request, title: str = 
                        colors_json=json.dumps({k: v for k, v in st.items() if k not in ("a", "b")}, ensure_ascii=False))
     db.add(match)
     db.commit()
+    for job in jobs:
+        tracking.tracking_start(job.id, tracking.StartPayload(
+            team_a_name=st["a"], team_a_color=st["team_a_color"], team_b_name=st["b"],
+            team_b_color=st["team_b_color"], ball_color=st["ball_color"]), request, db)
     return match
 
 
