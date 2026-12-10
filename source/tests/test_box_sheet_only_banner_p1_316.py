@@ -59,3 +59,17 @@ def test_export_readme_says_the_report_rests_on_the_sheet():
     readme = next(z.read(n).decode() for n in z.namelist() if n.endswith("07_statistiques/README.txt"))
     assert "repose sur la feuille de totaux importée seule" in readme
     assert "repose sur les événements vérifiés" not in readme
+
+
+def test_one_team_sheet_shows_unknown_goals_for_the_absent_team():
+    client = TestClient(app)
+    client.post("/register", data={"name": "Coach", "email": f"p1316c-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    sheet = "Team,Cap,Goals,Shots,EF\nA,4,3,6,1\nA,7,2,3,0\nA,9,0,2,0\n"
+    r = client.post("/stats/import/new", files=[("files", ("feuille.csv", sheet.encode(), "text/csv"))],
+                    data={"team_name": "Granville", "category": "Women", "opponent": "Rivales"},
+                    follow_redirects=False)
+    match_id = int(r.headers["location"].split("/")[2])
+    html = client.get(f"/matches/{match_id}/statistiques").text
+    assert "3 joueuses ; buts Granville 5 – ? Rivales" in html and "équipe absente de la feuille" in html
+    assert "buts Granville 5 – 0" not in html

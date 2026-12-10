@@ -845,8 +845,11 @@ def _box_only_banner(db: Session, match: Match, names: tuple[str, str]) -> str:
         return ""
     totals = box_score.team_totals(rows)
     goals = {T: totals[T].get("buts") for T in ("A", "B")}
-    score = (f" ; buts {names[0]} {goals['A']} – {goals['B']} {names[1]} (somme des lignes de joueuses de la feuille, "
-             "telle qu'importée)" if goals["A"] is not None and goals["B"] is not None else "")
+    known = [T for T in ("A", "B") if goals[T] is not None]
+    g = {T: "?" if goals[T] is None else goals[T] for T in ("A", "B")}
+    score = (f" ; buts {names[0]} {g['A']} – {g['B']} {names[1]} (somme des lignes de joueuses de la feuille, "
+             "telle qu'importée" + ("" if len(known) == 2 else " ; « ? » : équipe absente de la feuille, buts inconnus")
+             + ")" if known else "")
     n = len(rows)
     return (f"Aucun codage action par action pour ce match : seule une feuille de totaux par joueuse est importée "
             f"({n} {'joueuse' if n < 2 else 'joueuses'}{score}), détaillée en fin de rapport (« Feuille de match "
