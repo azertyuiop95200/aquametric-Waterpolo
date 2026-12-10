@@ -888,6 +888,13 @@ def _canon_header(field):
     split = _norm_name(_CAMEL.sub(' ', str(field))).replace(' ', '_')
     return split if split != key and (split in HEADER_SYNONYMS or split in COLS) else key
 
+# P2-228 : colonne « receveuse » d'un export (passe : joueur = passeuse, joueur2 = receveuse). Avant : listée « non lue »,
+# réseau de passes et passes reçues perdus. Lue seulement sur les lignes « passe » (une receveuse n'a pas de sens sur un
+# tir, où joueur2 = passeuse décisive) ; ailleurs, la valeur n'est jamais recopiée.
+RECEIVER_HEADERS = {'receveuse', 'receveur', 'receptrice', 'recepteur', 'receiver', 'pass_receiver', 'pass_recipient',
+                    'recipient', 'receveuse_passe', 'receveur_passe'}
+HEADER_SYNONYMS.update({h: 'joueur2' for h in RECEIVER_HEADERS})
+
 
 def _header_map(fieldnames):
     """En-tête brut -> clé normalisée (accents/casse/espaces ignorés, synonymes traduits si la colonne
@@ -969,6 +976,10 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     # listée « non lue » et ses valeurs perdues (tir sans issue rejeté, contradiction jamais vue). Elle complète
     # maintenant les cases vides ; deux valeurs différentes sur une ligne = ligne rejetée, jamais tranché.
     mains = {key: raw for raw, key in header.items()}
+    receiver_only = 'joueur2' in mains and _canon_header(mains['joueur2']) in RECEIVER_HEADERS
+    # P2-228 : colonne passeuse (joueur2 des tirs) ET colonne receveuse : la receveuse complète les lignes « passe ».
+    receiver_extra = None if receiver_only or 'joueur2' not in mains else next(
+        (raw for raw, key in header.items() if key in RECEIVER_HEADERS), None)
     twins = {raw: HEADER_SYNONYMS.get(key) for raw, key in header.items()
              if HEADER_SYNONYMS.get(key) in ('type', 'issue') and key != HEADER_SYNONYMS.get(key)
              and HEADER_SYNONYMS.get(key) in mains}
@@ -989,7 +1000,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         unread_penalty = {raw for raw in flag_raws if not _flag_key(raw) and any(
             _as_bool(rec.get(raw)) and not _is_shot({'type': rec.get(type_raw) or ''}) for rec in records)}
         ignored.extend(raw.strip() for raw, key in header.items() if raw.strip() and key not in known and raw not in twins
-                       and (raw not in flag_raws or raw in unread_penalty))
+                       and (raw not in flag_raws or raw in unread_penalty) and raw != receiver_extra)
     if default_period and 'periode' not in fields:
         fields.add('periode')  # fichier / feuille « Q2 » sans colonne période : la période est celle du nom
     else:
@@ -1045,6 +1056,16 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if not any(row.get(c) for c in COLS):
             continue  # ligne vide
         clean = {c: row.get(c, '') for c in COLS}
+        if receiver_only and clean['joueur2'] and _vocab(clean['type'], TYPE_SYNONYMS) != 'passe':
+            clean['joueur2'] = ''  # P2-228 : receveuse hors ligne « passe » : jamais prise pour une passeuse décisive
+        if receiver_extra and _vocab(clean['type'], TYPE_SYNONYMS) == 'passe':
+            extra = (r.get(receiver_extra) or '').strip()
+            if extra and not clean['joueur2']:
+                clean['joueur2'] = extra
+            elif extra and _norm_name(extra) != _norm_name(clean['joueur2']):
+                clean['_erreur_colonnes'] = (f"colonnes « {mains['joueur2'].strip()} » et « {receiver_extra.strip()} » "
+                                             f"contradictoires pour la receveuse de la passe (« {clean['joueur2'][:20]} » / "
+                                             f"« {extra[:20]} ») — à corriger")
         for raw, role in twins.items():
             extra = (r.get(raw) or '').strip()
             if not extra:
