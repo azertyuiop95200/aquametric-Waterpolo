@@ -106,6 +106,11 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
         summary["names"] = names
         ocr = ((snapshot or {}).get("diagnostics") or {}).get("latest_repeated_score")
         summary["score_check"] = score_check(summary["score"], ocr, summary.get("shootout"), summary.get("missing_periods"))
+        parts = _video_parts(match)
+        if len(parts) >= 2 and summary.get("timeline"):  # P2-246 : fichier d'origine de chaque instant codé
+            summary["timeline"] = [
+                {**e, "video_part": (_with_video_part([{"second": e["video_s"]}], parts)[0].get("video_part"))}
+                if e.get("video_s") is not None else e for e in summary["timeline"]]
     return summary
 
 
@@ -218,7 +223,7 @@ def _unified_timeline(snapshot: dict, stats_summary: dict | None, db: Session | 
     """Chronologie unique (codé / vérifié / candidat à vérifier), triée par instant vidéo."""
     from services.unified_timeline import unified_timeline
     stats_summary = stats_summary or {}
-    return unified_timeline(
+    timeline = unified_timeline(
         auto_actions=_linked_auto_actions(db, match),
         coded=stats_summary.get("timeline"),
         verified=snapshot.get("verified_events"),
@@ -226,6 +231,13 @@ def _unified_timeline(snapshot: dict, stats_summary: dict | None, db: Session | 
         video_actions=(snapshot.get("video_actions") or {}).get("events"),
         names=stats_summary.get("names"),
     )
+    # P2-246 : vidéo assemblée depuis plusieurs fichiers — chaque ligne placée indique aussi le fichier d'origine et
+    # l'instant dans ce fichier (comme les candidats et extraits, P2-224). Une ligne sans instant reste sans partie.
+    parts = _video_parts(match) if match is not None else []
+    if len(parts) >= 2:
+        timeline["rows"] = [_with_video_part([r], parts)[0] if r.get("second") is not None else r
+                            for r in timeline["rows"]]
+    return timeline
 
 
 def clean_analysis_result(match_id: int, request: Request, db: Session = Depends(get_db)):
