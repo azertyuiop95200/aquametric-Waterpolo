@@ -5434,5 +5434,5 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Lacunes : pertes / fautes sans joueuse d'un côté restent deux lignes « à vérifier » (voulu, P1-321).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
-  P0-14 (b–d) sur vraies vidéos 1080p ; issue vide d'un côté (feuille « tir » sans issue) vs issue codée de l'autre ;
-  poursuivre les parcours réels multi-sources.
+  P0-14 (b–d) sur vraies vidéos 1080p ; poursuivre (vérifié : un tir sans issue est rejeté avec la raison, jamais compté en double —
+  rien à faire) ; CI v12-ci verte sur `agent/p1-322` avant l'avance rapide de main ; poursuivre les parcours réels multi-sources.
