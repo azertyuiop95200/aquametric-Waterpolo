@@ -408,7 +408,20 @@ SITUATION_SHOT_TYPES = {
                              'tir_centre')},
     **{k: 'contre_attaque' for k in ('counter_shot', 'counter_attack_shot', 'counterattack_shot', 'fast_break_shot',
                                      'tir_en_contre_attaque', 'tir_contre_attaque')},
+    # P2-238 : tir « à 5 m » = tir de penalty (penalty tiré à 5 m depuis les règles World Aquatics 2019).
+    **{k: 'penalty' for k in ('tir_a_5_m', 'tir_a_5m', 'tir_5_m', 'tir_aux_5_m', 'tir_des_5_m')},
 }
+# P2-238 : SITUATION seule codée comme TYPE (bouton « Contre-attaque », « Supériorité » avec le résultat « But » / « Arrêté »
+# dans la colonne voisine) = un tir dans cette situation, seulement si l'issue est une issue de tir. Sans issue de tir
+# (possession ? perte ?) : rejeté avec la raison, jamais deviné.
+SITUATION_ONLY_TYPES = {
+    **{k: 'contre_attaque' for k in ('contre_attaque', 'contre_attaques', 'counter_attack', 'counterattack',
+                                     'fast_break', 'counter')},
+    **{k: 'superiorite' for k in ('superiorite', 'superiorite_numerique', 'man_up', 'extra_man', 'power_play',
+                                  'extra_player', '6c5', '6_contre_5', '6_c_5', '6v5', '6_vs_5')},
+    **{k: 'inferiorite' for k in ('inferiorite', 'inferiorite_numerique', 'man_down', '5c6', '5_contre_6', '5v6')},
+}
+SITUATION_SHOT_TYPES.update(SITUATION_ONLY_TYPES)
 # P2-188 : TECHNIQUE de tir codée comme TYPE (bouton de timeline « Lob », « Backhand », « Skip shot ») = un tir dont
 # l'issue vient de la colonne issue ; la technique est gardée dans la note. Sans issue de tir : rejeté avec la raison.
 # « Skip » / « Sweep » seuls (sans « shot ») ne sont pas traduits : sens trop large.
@@ -507,6 +520,11 @@ UNCOUNTED_TYPES = {
            "interception si le ballon change d'équipe") for k in (
         'rebound', 'rebounds', 'rebond', 'rebonds', 'offensive_rebound', 'defensive_rebound', 'rebond_offensif',
         'rebond_defensif')},
+    # P2-239 : « ballon récupéré » : interception (pris à l'adversaire) ou rebond / ballon libre ? jamais deviné.
+    **{k: ("ballon récupéré : interception (ballon pris à l'adversaire) ou rebond / ballon libre ? — coder "
+           "« interception » si le ballon a changé d'équipe, sinon la possession qui suit") for k in (
+        'recuperation', 'recuperations', 'ballon_recupere', 'ballons_recuperes', 'balle_recuperee', 'balles_recuperees',
+        'recovery', 'recoveries', 'ball_recovered', 'ball_recovery', 'loose_ball', 'loose_balls')},
     **{k: ("inconduite : coder « exclusion with substitution » (EWS) si elle a eu lieu pendant le jeu (infériorité), "
            "sinon elle n'entre pas dans les statistiques de jeu") for k in ('misconduct', 'inconduite')},
 }
@@ -744,6 +762,21 @@ def _cap_label(value):
     return raw
 
 
+def _qualified_shot_issue(issue):
+    """P2-240 : issue d'un TIR écrite « Réussi » (= but : « tir réussi ») ou « Raté (arrêt) » / « Raté - hors cadre » /
+    « Manqué : poteau » (l'échec précisé par son issue réelle) -> issue canonique. Toute autre valeur rendue telle quelle
+    (« Raté » seul reste ambigu et refusé, P2-130)."""
+    if issue in ('reussie', 'reussi', 'tir_reussi'):
+        return 'but'
+    m = re.fullmatch(r'(?:rate|manque|missed|miss|echec|non_marque)_*[(:\-]*_*(.+?)[)_]*', issue or '')
+    if m:
+        rest = m.group(1).strip('_()-:')
+        rest = ISSUE_SYNONYMS.get(rest, rest)
+        if rest in SHOT_ISSUES - {'but'}:
+            return rest
+    return issue
+
+
 def _vocab(value, synonyms):
     # P2-190 : ponctuation finale d'emphase (« Goal! », « Saved. ») ignorée ; « ? » est gardé (doute = rejet).
     key = _norm_name(value).rstrip('!. ').replace(' ', '_')
@@ -862,6 +895,9 @@ HEADER_SYNONYMS = {
     'passeur_decisif': 'joueur2', 'passeuse_dec': 'joueur2',
     'stat': 'type', 'statistic': 'type', 'action_type': 'type', 'type_d_action': 'type', 'evenement': 'type',
     'team_name': 'equipe', 'nom_equipe': 'equipe',
+    # P2-241 : abréviations de feuilles (« Eq », « Éq. », « Res ») ; « Side » / « Play type » en dernier recours (``_CLUB_HEADERS``).
+    'eq': 'equipe', 'eq.': 'equipe', 'equ': 'equipe', 'eqp': 'equipe', 'side': 'equipe', 'team_side': 'equipe',
+    'play_type': 'type', 'res': 'issue', 'res.': 'issue', 'result.': 'issue',
     # P2-106 : « Club » = équipe seulement en DERNIER recours (traité après « Team » / « Équipe », voir ``_header_map``).
     'club': 'equipe', 'club_name': 'equipe', 'nom_club': 'equipe', 'nom_du_club': 'equipe',
     **{h: 'joueur' for h in ('n', 'n_', 'no.', 'n.', 'player_#', 'player_number', 'player_no', 'cap_n', 'numero_joueuse',
@@ -912,7 +948,9 @@ _CAP_HEADERS = ('cap', 'bonnet', '#', 'no', 'num', 'numero', 'cap_number', 'cap_
                 'goalkeeper_cap', 'goalkeeper_number', 'goalie_cap', 'goalie_number', 'keeper_cap', 'keeper_number')
 
 
-_CLUB_HEADERS = ('club', 'club_name', 'nom_club', 'nom_du_club')
+# P2-241 : « Side » (équipe) et « Play type » (action) traités aussi en dernier : jamais à la place d'une vraie colonne
+# « Team » / « Action » du même fichier (un « Side » gauche/droite reste alors « colonne non lue »).
+_CLUB_HEADERS = ('club', 'club_name', 'nom_club', 'nom_du_club', 'side', 'team_side', 'play_type')
 
 
 _CAMEL = re.compile(r'(?<=[a-z0-9])(?=[A-Z])')
@@ -1211,6 +1249,9 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)
         clean['situation'] = _vocab(clean['situation'], SITUATION_SYNONYMS)
+        if clean['type'] in ('tir', *SITUATION_SHOT_TYPES, *PENALTY_SHOT_TYPES, *FAILED_PENALTY_TYPES):
+            # P2-240 (technique de tir exclue : « Lob » + « Réussi » reste refusé, décision P2-188)
+            clean['issue'] = _qualified_shot_issue(clean['issue'])
         if clean['type'] == 'faute' and clean['issue']:
             _foul_kind_from_issue(clean)
         if clean['type'] in FAILED_PENALTY_TYPES and clean['situation'] in ('', 'penalty'):
@@ -1229,8 +1270,13 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                 clean['type'], clean['situation'] = 'tir', sit
             else:
                 got = f"issue « {clean['issue']} »" if clean['issue'] else 'sans issue'
-                clean['_erreur'] = (f"« {label} » {got} — préciser l'issue du tir (attendu : arret, but, contre, "
-                                    "hors_cadre, poteau)")
+                if clean['type'] in SITUATION_ONLY_TYPES:
+                    clean['_erreur'] = (f"« {label} » {got} : situation de jeu sans action — coder le tir (issue : arret, "
+                                        "but, contre, hors_cadre, poteau) ou l'action (perte, possession…) avec cette "
+                                        "situation")
+                else:
+                    clean['_erreur'] = (f"« {label} » {got} — préciser l'issue du tir (attendu : arret, but, contre, "
+                                        "hors_cadre, poteau)")
         if clean['type'] in SHOT_TECHNIQUE_TYPES:
             technique = SHOT_TECHNIQUE_TYPES[clean['type']]
             if clean['issue'] in SHOT_ISSUES:
@@ -1272,6 +1318,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if clean['type'] == 'tir' and technique and _norm_name(technique) not in _norm_name(clean['note']):
             clean['note'] = (technique + (' — ' + clean['note'] if clean['note'] else ''))[:200]
         if clean['type'] == 'tir' and not clean.get('_erreur'):
+            clean['issue'] = _qualified_shot_issue(clean['issue'])
             if clean['issue'] in AMBIGUOUS_SHOT_ISSUES:
                 # P2-130 : « Raté », « Cadré », « Off »… : arrêté ou hors cadre ? but ou arrêt ? jamais deviné, dit clairement.
                 clean['_erreur'] = (f"issue de tir « {clean['issue']} » ambiguë ({AMBIGUOUS_SHOT_ISSUES[clean['issue']]}) — "
