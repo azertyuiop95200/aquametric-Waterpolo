@@ -148,7 +148,8 @@ def player_coded_history(db, player, owner_id, cache=None):
                 S = computed_stats(db, m)
                 rows = list(csv.DictReader(io.StringIO(players_csv(S))))
                 side = _side(m, coding, team_name)
-                value = (rows, _names(m, coding)[0 if side == "A" else 1])
+                missing = list((S.get("qualite") or {}).get("periodes_non_codees") or [])
+                value = (rows, _names(m, coding)[0 if side == "A" else 1], missing)
             except Exception:
                 value = None
             if cache is not None:
@@ -157,7 +158,7 @@ def player_coded_history(db, player, owner_id, cache=None):
             value = cache[key]
         if value is None:
             continue
-        rows, label = value
+        rows, label, missing = value
         row, how = _find_row(rows, label, player)
         if not row:
             continue
@@ -170,16 +171,20 @@ def player_coded_history(db, player, owner_id, cache=None):
             "read_name": read_name,
             "name_differs": bool(read_name and how == "bonnet" and _norm(read_name) != _norm(player.name)),
             "source": "codage",
+            # P2-272 : codage arrêté avant la fin (période réglementaire sans aucune action codée) -> comptes
+            # sous-estimés : signalé sur la ligne et hors total (même règle que le cumul d'équipe P2-270).
+            "partial_periods": missing,
         })
     out += _box_only_rows(db, player, owner_id, team_name, {m.id for m in matches}, MAX_MATCHES - len(out), cache)
     out.sort(key=lambda r: r["match"].id, reverse=True)
     totals = {}
+    sure = [r for r in out if r["matched_by"] != "nom_autre_bonnet" and not r.get("partial_periods")]
     for k, _ in COLUMNS:
-        sure = [r for r in out if r["matched_by"] != "nom_autre_bonnet"]
         vals = [r["values"][k] for r in sure if r["values"][k] is not None]
         totals[k] = {"value": round(sum(vals), 1) if vals else None, "measured": len(vals), "of": len(sure)}
     to_check = sum(1 for r in out if r["matched_by"] == "nom_autre_bonnet")
-    return {"rows": out, "columns": COLUMNS, "totals": totals, "to_check": to_check}
+    partial = sum(1 for r in out if r["matched_by"] != "nom_autre_bonnet" and r.get("partial_periods"))
+    return {"rows": out, "columns": COLUMNS, "totals": totals, "to_check": to_check, "partial": partial}
 
 
 def team_coded_roster(db, team, owner_id):
@@ -241,10 +246,10 @@ def team_roster_totals(db, team, owner_id):
             h = player_coded_history(db, p, owner_id, cache)
         except Exception:
             continue
-        sure = sum(1 for r in h["rows"] if r["matched_by"] != "nom_autre_bonnet")
         if not h["rows"]:
             continue
-        out.append({"player": p, "matches": sure, "to_check": len(h["rows"]) - sure,
+        sure = sum(1 for r in h["rows"] if r["matched_by"] != "nom_autre_bonnet" and not r.get("partial_periods"))
+        out.append({"player": p, "matches": sure, "to_check": h["to_check"], "partial": h.get("partial", 0),
                     "totals": {k: h["totals"][k] for k in ROSTER_KEYS}})
     labels = dict(COLUMNS)
     return {"rows": out, "columns": [(k, labels[k]) for k in ROSTER_KEYS]}

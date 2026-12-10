@@ -8,8 +8,9 @@ import uuid
 os.environ.setdefault("DATABASE_URL", "sqlite:///./test_aquametric.db")
 
 M1 = ("periode,chrono,equipe,joueur,type,issue,nom\n1,7:00,A,3,tir,but,Alice Martin\n1,6:00,B,4,tir,but,\n"
-      "2,5:00,A,3,tir,arret,Alice Martin\n2,4:00,A,5,tir,but,\n")
-M2 = "periode,chrono,equipe,joueur,type,issue,nom\n1,7:00,A,3,tir,but,Zoé Petit\n1,6:00,B,4,tir,but,\n"
+      "2,5:00,A,3,tir,arret,Alice Martin\n2,4:00,A,5,tir,but,\n3,4:00,B,4,tir,but,\n4,3:00,B,4,tir,but,\n")
+M2 = ("periode,chrono,equipe,joueur,type,issue,nom\n1,7:00,A,3,tir,but,Zoé Petit\n1,6:00,B,4,tir,but,\n"
+      "2,5:00,B,4,tir,but,\n3,4:00,B,4,tir,but,\n4,3:00,B,4,tir,but,\n")  # P2-272 : 4 périodes codées, buts seuls
 
 
 def _text(h):

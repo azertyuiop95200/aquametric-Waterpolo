@@ -8,10 +8,11 @@ import uuid
 os.environ.setdefault("DATABASE_URL", "sqlite:///./test_aquametric.db")
 
 M1 = ("periode,chrono,equipe,joueur,type,issue,nom\n1,7:00,A,3,tir,but,Alice Martin\n1,6:00,A,3,tir,arret,Alice Martin\n"
-      "2,5:00,A,5,tir,but,Inès\n3,4:00,B,7,tir,but,\n")
+      "2,5:00,A,5,tir,but,Inès\n3,4:00,B,7,tir,but,\n4,3:00,B,7,tir,hors_cadre,\n")
 # match 2 : Alice sous le 8 (bonnet 3 absent) -> à vérifier, hors total ; Inès marque encore
 M2 = ("periode,chrono,equipe,joueur,type,issue,nom\n1,7:00,A,8,tir,but,Alice Martin\n2,5:00,A,5,tir,but,Inès\n"
-      "3,4:00,B,7,tir,but,\n")
+      "3,4:00,B,7,tir,but,\n4,3:00,B,7,tir,hors_cadre,\n")
+# (P2-272 : 4 périodes codées, sinon le match est au codage partiel et hors total)
 
 
 def _text(h):

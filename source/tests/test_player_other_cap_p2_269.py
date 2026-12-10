@@ -6,10 +6,11 @@ import uuid
 
 os.environ.setdefault("DATABASE_URL", "sqlite:///./test_aquametric.db")
 
-M1 = "periode,chrono,equipe,joueur,type,issue,nom\n1,7:00,A,3,tir,but,Alice Martin\n1,6:00,B,4,tir,but,\n"
+M1 = ("periode,chrono,equipe,joueur,type,issue,nom\n1,7:00,A,3,tir,but,Alice Martin\n1,6:00,B,4,tir,but,\n"
+      "2,5:00,B,4,tir,hors_cadre,\n3,4:00,B,4,tir,hors_cadre,\n4,3:00,B,4,tir,hors_cadre,\n")  # P2-272 : 4 périodes codées
 # match 2 : Alice porte le 8 ; le bonnet 3 n'existe pas
 M2 = ("periode,chrono,equipe,joueur,type,issue,nom\n1,7:00,A,8,tir,but,Alice MARTIN\n1,6:30,A,8,tir,but,Alice MARTIN\n"
-      "1,6:00,B,4,tir,but,\n")
+      "1,6:00,B,4,tir,but,\n2,5:00,B,4,tir,hors_cadre,\n3,4:00,B,4,tir,hors_cadre,\n4,3:00,B,4,tir,hors_cadre,\n")
 # match 3 : bonnet 3 absent, aucun nom identique -> rien
 M3 = "periode,chrono,equipe,joueur,type,issue,nom\n1,7:00,A,9,tir,but,Léa Roux\n1,6:00,B,4,tir,but,\n"
 

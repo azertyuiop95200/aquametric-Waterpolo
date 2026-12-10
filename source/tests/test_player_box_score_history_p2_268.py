@@ -7,7 +7,8 @@ import uuid
 
 os.environ.setdefault("DATABASE_URL", "sqlite:///./test_aquametric.db")
 
-CODED = "periode,chrono,equipe,joueur,type,issue,nom\n1,7:00,A,3,tir,but,Alice Martin\n1,6:00,B,4,tir,but,\n"
+CODED = ("periode,chrono,equipe,joueur,type,issue,nom\n1,7:00,A,3,tir,but,Alice Martin\n1,6:00,B,4,tir,but,\n"
+         "2,5:00,B,4,tir,hors_cadre,\n3,4:00,B,4,tir,hors_cadre,\n4,3:00,B,4,tir,hors_cadre,\n")  # P2-272 : 4 périodes codées
 BOX = "equipe,bonnet,nom,buts,tirs,exclusions\nA,3,Alice Martin,2,5,1\nA,5,Léa,0,1,0\nB,4,Rivale,1,2,0\n"
 
 
