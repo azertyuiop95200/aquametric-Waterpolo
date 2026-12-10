@@ -58,3 +58,27 @@ def test_json_goalkeeper_object_and_second_cap_column():
     events, _ = load_events(_merge([("m.csv", "periode,chrono,equipe,joueur,type,issue,gardienne,goalkeeper\n"
                                               "1,7:00,A,4,tir,arret,,3\n")]))
     assert (events[0]["gardienne"], events[0]["nom_gardienne"]) == ("3", "")
+
+
+def test_real_app_import_shows_goalkeeper_name_and_survives_coding_save():
+    import uuid
+    from fastapi.testclient import TestClient
+    from main import app
+    client = TestClient(app)
+    client.post("/register", data={"name": "Coach", "email": f"p2234-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    csv_text = ("periode,chrono,equipe,joueur,type,issue,gardienne\n"
+                "1,7:00,A,4,tir,arret,1 Martin\n1,6:00,A,5,tir,but,1\n1,5:00,B,3,tir,but,\n")
+    r = client.post("/stats/import/new", files=[("files", ("gk.csv", csv_text.encode(), "text/csv"))],
+                    data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "category": "Women", "opponent": "B"},
+                    follow_redirects=False)
+    assert r.status_code == 303, r.text
+    match_id = int(r.headers["location"].split("/")[2])
+    assert "Martin" in client.get(f"/matches/{match_id}/statistiques").text
+    assert "Martin" in client.get(f"/matches/{match_id}/statistiques_joueuses.csv").text
+    got = client.get(f"/api/matches/{match_id}/codage").json()
+    assert any(e.get("nom_gardienne") == "Martin" for e in got["events"])
+    # la page de codage renvoie ses événements tels quels : le nom reste après un enregistrement
+    saved = client.post(f"/api/matches/{match_id}/codage", json=got)
+    assert saved.status_code == 200, saved.text
+    assert "Martin" in client.get(f"/matches/{match_id}/statistiques_joueuses.csv").text
