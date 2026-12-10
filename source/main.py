@@ -406,7 +406,43 @@ def team_detail(team_id: int, request: Request, db: Session = Depends(get_db)):
         coded_roster = team_coded_roster(db, team, user.id)
     except Exception:
         coded_roster = None
-    return render(request, "team_detail.html", user=user, team=team, coded_roster=coded_roster)
+    team_matches = db.scalars(select(Match).where(Match.owner_id == user.id, Match.team_id == team.id)
+                              .order_by(Match.id.desc()).limit(30)).all()
+    coded, boxes = _coded_counts(db, [m.id for m in team_matches])
+    scores = _coded_scores(db, team_matches, coded, boxes)
+    return render(request, "team_detail.html", user=user, team=team, coded_roster=coded_roster,
+                  team_matches=team_matches, coded=coded, boxes=boxes, scores=scores,
+                  record=_team_record(team, team_matches, scores))
+
+
+def _team_record(team, matches, scores):
+    """P2-266 : bilan V / N / D et buts pour / contre de l'équipe d'après les scores codés ou importés.
+
+    Seuls les matchs dont les deux scores sont connus (entiers) et dont l'équipe est reconnue d'un côté du codage
+    comptent ; les autres sont dénombrés à part (« non comptés »), jamais supposés."""
+    from services.club_names import same_club
+    rec = {"played": 0, "won": 0, "drawn": 0, "lost": 0, "gf": 0, "ga": 0, "skipped": 0}
+    for m in matches:
+        sc = scores.get(m.id)
+        if not sc:
+            continue
+        a, b = str(sc.get("a") or ""), str(sc.get("b") or "")
+        if not (a.isdigit() and b.isdigit()):  # « ? » = score d'une équipe inconnu (codage partiel)
+            rec["skipped"] += 1
+            continue
+        a, b = int(a), int(b)
+        if same_club(sc.get("name_a"), team.name) and not same_club(sc.get("name_b"), team.name):
+            gf, ga = a, b
+        elif same_club(sc.get("name_b"), team.name) and not same_club(sc.get("name_a"), team.name):
+            gf, ga = b, a
+        else:
+            rec["skipped"] += 1
+            continue
+        rec["played"] += 1
+        rec["gf"] += gf
+        rec["ga"] += ga
+        rec["won" if gf > ga else "drawn" if gf == ga else "lost"] += 1
+    return rec
 
 
 @app.post("/teams/{team_id}/players")

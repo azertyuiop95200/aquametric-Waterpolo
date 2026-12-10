@@ -328,6 +328,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   réussite au tir seulement si toutes les lignes de l'équipe ont buts ET tirs ; équipe sans colonne = « – ») inséré après
   la légende par `match_stats_routes._box_only_comparison` UNIQUEMENT si la source du rapport n'a aucune action (jamais
   mélangé avec un codage). `tests/test_box_only_team_comparison_p2_261.py` (4 tests).
+- [x] **P2-266** (passage 175) Fiche équipe (`/teams/{id}`) : aucun match analysé ni bilan. FAIT : section
+  `#teamMatches` (30 derniers matchs de l'équipe : score codé comme « Vos matchs », actions codées / feuille → lien
+  `/statistiques`) + bilan `main._team_record` (V / N / D, buts pour – contre) sur les seuls matchs aux deux scores
+  connus et où l'équipe est reconnue d'un côté du codage (`same_club`) ; autres matchs dits « non comptés ».
+  `tests/test_team_matches_record_p2_266.py` (2). Lacune : un codage où il manque une période réglementaire compte quand
+  même (le score codé ne porte pas `missing_periods`) — piste : exposer `missing_periods` dans `coded_stats_notice`.
 - [x] **P2-265** (passage 175) Fiche équipe (`/teams/{id}`) : une équipe créée depuis des fichiers de stats avait un
   effectif vide alors que ses bonnets / noms sont lus dans ses matchs codés (et la fiche joueuse P2-264 a besoin de
   l'effectif). FAIT : `player_coded_stats.team_coded_roster` (joueuses du côté de l'équipe dans `computed_stats`, absentes
