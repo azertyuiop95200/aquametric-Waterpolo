@@ -240,6 +240,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `result_url` (`location.replace`) → instant perdu, aucune vidéo ouverte (fichier importé comme lien YouTube). FAIT : pas de
   redirection quand l'adresse porte `#t=` ; `premium-product.js?v=12.2.0.5` (cache). Vérifié Chromium : lecteur à 35 s.
   `tests/test_video_link_not_redirected_p1_331.py` (3).
+- [x] **P1-332** (passage 180) Couverture des 12 familles : un match complet codé SANS position des tirs (x, y) affichait « Buts et score ◐ Partiel » (exigence « Tirs avec issue « but » » pourtant remplie) à côté d'un score juste — la position ne sert qu'aux zones de tir. FAIT (`analytics/advanced.coverage`) : « Buts et score » mesuré dès que les buts sont codés (une seule équipe codée reste « Partiel », P1-250) ; « Tirs, cadrage, conversion » reste partiel en nommant le manque (« position des tirs (x, y) pour les zones de tir (n sur N sans position) »). `tests/test_coverage_goals_without_position_p1_332.py` (3).
 - [x] **P2-246** (passage 169, parcours réel : 2 fichiers vidéo + CSV de club avec noms / gardienne) Chronologies unifiée et
   codée (page résultat, rapport portable) : seul l'instant de la vidéo assemblée (« 00:35 ») — introuvable dans les fichiers du
   club. FAIT : « fichier 2 · 00:05 » sous chaque lien (`analysis_result_clean_v2._timeline_parts/_part_info`), aucune partie pour
@@ -3014,6 +3015,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P3-80** (passage 176) Tableau de bord « Reprendre une analyse » : mention « feuille de totaux (N joueuses) » comme la liste « Vos matchs ». `main.dashboard`, `templates/dashboard.html`, `tests/test_dashboard_box_score_p3_80.py`.
 
 - [x] **P3-81** (passage 176) Score d'un codage d'une seule équipe (P1-318) marqué « <adversaire> : aucune action codée, score non mesuré » dans « Vos matchs », la fiche équipe et le tableau de bord (`data-silent-team`). `tests/test_silent_team_mark_p3_81.py`.
+- [x] **P3-86** (passage 180) .zip d'un match sans vidéo (fichiers de stats seuls) : ~15 fichiers vidéo (`02_kpis/automatic_*`, `03_events`, `04_sequences`…) ne contenant que leurs en-têtes, sans explication (lisibles comme « 0 action »). FAIT (`services/analysis_product.build_analysis_zip`) : paragraphe « MATCH SANS VIDÉO » du `00_README.txt` (« en-têtes seuls = non mesuré, pas « aucune action » », statistiques dans 07_statistiques) ; même condition que le rapport portable (P1-326) ; absent dès qu'un lien ou une vidéo existe. 2 tests ajoutés à `tests/test_portable_report_no_video_p1_326.py`.
 
 ## Journal
 

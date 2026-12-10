@@ -419,6 +419,14 @@ def coverage(events, tracking=False, tracked_shots=0):
             status = 'Partiel'
         else:
             status = 'Mesuré'
+        # P1-332 : la position des tirs (x, y) ne sert qu'aux zones de tir ; un match complet codé sans position
+        # affichait « Buts et score : Partiel » (exigence « Tirs avec issue « but » » pourtant remplie) à côté d'un score
+        # juste. Buts et score : mesuré dès que les buts sont codés ; « Tirs… » reste partiel en nommant ce qui manque.
+        if key == 'tir' and status == 'Partiel' and partial['tir']:
+            if name == 'Buts et score':
+                status = 'Mesuré'
+            else:
+                need = f'{need} ; position des tirs (x, y) pour les zones de tir ({c["tir"] - loc} sur {c["tir"]} sans position)'
         if key == 'possession' and not have[key] and c['perte']:
             status = 'Partiel'            # pertes codées sans possessions : ni durée ni % de pertes (P1-85)
         if key == 'alternatives' and not tracking and loc:
