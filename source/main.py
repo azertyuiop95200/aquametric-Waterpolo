@@ -491,8 +491,20 @@ def match_detail(match_id: int, request: Request, db: Session = Depends(get_db))
         perspectives=PERSPECTIVES,
         latest_vision=db.scalar(select(VisionAnalysis).where(VisionAnalysis.match_id == match.id).order_by(VisionAnalysis.id.desc())),
         youtube_parts=_match_youtube_parts(db, match),
+        video_parts=_match_file_parts(match),
         coded_notice=_coded_notice(db, match),
     )
+
+
+def _match_file_parts(match: Match) -> list[dict]:
+    """P2-250 : fichiers d'origine d'une vidéo importée en plusieurs parties (les liens « ▶ » des rapports arrivent
+    ici avec ``#t=`` = instant de la vidéo assemblée) ; [] pour un seul fichier. Jamais bloquant."""
+    try:
+        from analysis_result_clean_v2 import _video_parts
+        parts = _video_parts(match)
+        return parts if len(parts) >= 2 else []
+    except Exception:  # noqa: BLE001
+        return []
 
 
 def _coded_notice(db: Session, match: Match):
