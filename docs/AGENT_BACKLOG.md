@@ -296,6 +296,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   à 100 % alors que le rapport complet dit « 1/≥2, % non mesuré ». FAIT : lignes « Buts / tirs · <situation> » + note
   `#codedNoticeSituationNote` (taux de supériorité = rapport complet). `tests/test_coded_notice_situation_label_p2_256.py`.
   Noté : arrondi « 66,7 % » (bandeau) vs « 67 % » (rapport complet) — cosmétique, non traité.
+- [x] **P2-257** (passage 173, import Sportscode XML + JSON) Bandeau d'import de `/statistiques` : tout avis d'import
+  (instant vidéo = DÉBUT de clip d'un export Sportscode, bonnet nommé deux fois, passe rattachée…) était compté et titré
+  « 1 recouvrement entre fichiers à vérifier », même avec un seul fichier, et coupé à 200 caractères au milieu d'un mot.
+  FAIT : `app_bridge.OVERLAP_MARK` marque les vrais recouvrements (« même instant que ») ; `summary.overlap_count` ; les
+  autres avis listés en entier sous « Points à vérifier dans les fichiers » (`#importChecks`, 400 car.). Clé JSON
+  `conflits` inchangée. `tests/test_import_checks_not_overlaps_p2_257.py` (2).
 - [x] **P3-73** (passage 171) Catégorie affichée « Women » (valeur enregistrée) sur la page résultat, la page de capture
   d'onglet (« Match ciblé ») et le rapport portable. FAIT : `rating_labels.category_label` → « Féminin ».
   `tests/test_category_label_fr_p3_73.py` (1).

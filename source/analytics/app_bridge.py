@@ -1064,6 +1064,7 @@ def team_from_name(label, aliases=None):
 
 
 IGNORED_PREFIX = 'colonnes non lues'
+OVERLAP_MARK = ' : même instant que '  # P2-257 : marque des vrais recouvrements entre fichiers
 
 
 def _file_rows(text, aliases=None, default_period=None, default_team=None, scoreboard=False, ignored=None, refs=None):
@@ -1956,7 +1957,7 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
         slot = (e['periode'], e['chrono'], e['equipe'], e['type'])
         first = slots.setdefault(slot, label)
         if first != label and conflicts is not None:
-            conflicts.append(f"{label}, ligne {n} : même instant que {first} (P{e['periode']} "
+            conflicts.append(f"{label}, ligne {n}{OVERLAP_MARK}{first} (P{e['periode']} "
                              f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}, {e['type']} {e['equipe']}) "
                              f"mais détails différents — à vérifier")
         row['_t'], row['_equipe'], row['_src'] = e['t'], e['equipe'], f'{label}, ligne {n} :'

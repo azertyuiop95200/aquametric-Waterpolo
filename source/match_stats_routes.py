@@ -24,7 +24,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from analytics.app_bridge import (COLS, IGNORED_PREFIX, MAX_IMPORT_BYTES, MAX_IMPORT_FILES, app_events_to_rows, group_rejections, merge_csv_files,
+from analytics.app_bridge import (COLS, IGNORED_PREFIX, OVERLAP_MARK, MAX_IMPORT_BYTES, MAX_IMPORT_FILES, app_events_to_rows, group_rejections, merge_csv_files,
                                   parse_venue, team_aliases,
                                   rows_to_csv, validate_payload)
 from html import escape
@@ -643,12 +643,22 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
     if isinstance(summary, dict):
         lines = "".join(f"<li>{escape(str(e))}</li>" for e in (summary.get("errors") or [])[:20])
         more = summary.get("error_count", 0) - min(20, len(summary.get("errors") or []))
-        conflict_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("conflicts") or [])[:20])
-        n_conf = int(summary.get("conflict_count", 0))
+        # P2-257 : seuls les messages « même instant que … » sont des recouvrements entre fichiers ; les autres
+        # (instant vidéo = début de clip, nom de bonnet contradictoire, passe rattachée…) étaient comptés et titrés
+        # « recouvrement entre fichiers » même avec UN seul fichier, et coupés à 200 caractères au milieu d'un mot.
+        all_conf = [str(c) for c in (summary.get("conflicts") or [])]
+        overlaps = [c for c in all_conf if OVERLAP_MARK in c]
+        checks = [c for c in all_conf if OVERLAP_MARK not in c]
+        n_conf = int(summary.get("overlap_count", len(overlaps)))
         more_txt = nb(more, "autre", "autres")
+        conflict_lines = "".join(f"<li>{escape(c)}</li>" for c in overlaps)
         conflict_html = (f'<p><b>{n_conf} {"recouvrement" if n_conf < 2 else "recouvrements"} entre fichiers à vérifier</b> '
                          f'(même instant et même action, détails différents ; les deux lignes sont conservées) :</p>'
                          f'<ul>{conflict_lines}</ul>') if conflict_lines else ''
+        check_lines = "".join(f"<li>{escape(c)}</li>" for c in checks)
+        if check_lines:
+            conflict_html += (f'<p id="importChecks"><b>Points à vérifier dans les fichiers</b> (lignes conservées '
+                              f'telles quelles) :</p><ul>{check_lines}</ul>')
         score_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("score_checks") or [])[:6])
         if score_lines:
             conflict_html += (f'<p id="scoreColumnChecks"><b>Écart avec la colonne score du fichier</b> (le score du '
@@ -1121,7 +1131,8 @@ async def coding_import(
     request.session["stats_import"] = {"files": len(uploads), "kept": len(parsed), "duplicates": duplicates,
                                        "box_players": len(box_rows),
                                        "error_count": len(errors), "errors": [e[:260] for e in group_rejections(errors)[:20]],
-                                       "conflict_count": len(conflicts), "conflicts": [c[:200] for c in conflicts[:20]],
+                                       "conflict_count": len(conflicts), "conflicts": [c[:400] for c in conflicts[:20]],
+                                       "overlap_count": sum(OVERLAP_MARK in c for c in conflicts),
                                        "score_checks": [c[:220] for c in score_checks[:6]],
                                        "video_checks": [c[:260] for c in video_checks[:6]],
                                        "ignored_columns": [c[:400] for c in ignored_columns[:10]],
