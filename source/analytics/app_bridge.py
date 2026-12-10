@@ -2199,6 +2199,8 @@ def coding_summary(csv_text, names=None, period_s=None, overtime_s=None, reading
         coverage=coverage,
         timeline=[dict(periode='TAB' if e['situation'] == SHOOTOUT else e['periode'], chrono=f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}",
                        equipe=e['equipe'], joueur=e['joueur'], nom=e.get('nom', ''), type=e['type'], issue=e['issue'],
+                       joueur2=e.get('joueur2', ''), nom_joueur2=e.get('nom_joueur2', ''), passeuse_deduite=bool(e.get('passeuse_deduite')),  # P2-244
+                       gardienne=e.get('gardienne', ''), nom_gardienne=e.get('nom_gardienne', ''),
                        situation=e['situation'] if e['situation'] != 'jeu_place' else '', video_s=e['video_s'],
                        type_label=coded_label(e['type'], TYPE_LABEL), issue_label=coded_label(e['issue'], ISSUE_LABEL),
                        situation_label=coded_label(e['situation'] or 'jeu_place', SITUATION_LABEL))

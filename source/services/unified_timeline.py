@@ -35,6 +35,37 @@ def _action_label(action, source) -> str:
     return event_label(text)
 
 
+# P2-244 : rôle de la 2ᵉ joueuse codée selon le type (même sens que le rapport statistique).
+_SECOND_ROLE = {"tir": "passe déc.", "passe": "vers", "exclusion": "provoquée par", "penalty": "provoqué par"}
+
+
+def _who(cap, name) -> str:
+    cap, name = str(cap or "").strip(), str(name or "").strip()
+    if not cap and not name:
+        return ""
+    return " ".join(x for x in (f"#{cap}" if cap else "", name) if x)
+
+
+def _second_player(e: dict) -> str:
+    """Passeuse décisive / receveuse / joueuse ayant provoqué la faute, et gardienne d'un tir codé (P2-244).
+
+    Avant, la chronologie unifiée n'affichait que la tireuse : la gardienne d'un arrêt codé seul (« Arrêt » de
+    #1 Marie) apparaissait « Tir Rouen — Arrêt » sans personne, et la passe décisive était perdue. Rien n'est déduit :
+    seules les colonnes codées sont reprises.
+    """
+    parts = []
+    role = _SECOND_ROLE.get(str(e.get("type") or ""))
+    second = _who(e.get("joueur2"), e.get("nom_joueur2"))
+    if e.get("type") == "tir" and e.get("situation") == "penalty":
+        second = ""  # pas de passe décisive sur un penalty
+    if role and second:
+        parts.append(f"{role} {second}" + (" (déduite des passes codées)" if e.get("passeuse_deduite") else ""))
+    keeper = _who(e.get("gardienne"), e.get("nom_gardienne"))
+    if keeper and e.get("type") == "tir":
+        parts.append(f"gardienne {keeper}")
+    return " · ".join(parts)
+
+
 def unified_timeline(coded=None, verified=None, candidates=None, video_actions=None, names=None,
                      max_rows: int = MAX_ROWS, auto_actions=None) -> dict:
     """Assemble les quatre sources en une chronologie triée par instant vidéo.
@@ -53,6 +84,9 @@ def unified_timeline(coded=None, verified=None, candidates=None, video_actions=N
         detail = " · ".join(x for x in (e.get("issue_label") or e.get("issue") or "",
                                          (e.get("situation_label") if e.get("situation") else "") or e.get("situation") or "")
                             if x)
+        extra = _second_player(e)
+        if extra:
+            detail = " · ".join(x for x in (detail, extra) if x)
         rows.append(dict(second=_second(e.get("video_s")), source=SOURCE_CODED,
                          action=e.get("type") or "", coded_label=e.get("type_label") or "", team=names.get(e.get("equipe"), e.get("equipe") or ""),
                          who=" · ".join(x for x in (str(e.get("joueur") or ""), str(e.get("nom") or "")) if x),  # P2-230
