@@ -1096,6 +1096,23 @@ def _upcoming_fixtures(fixtures, today=None):
     return [f for f in fixtures if (f.start_text or "")[:10] >= today and (f.status or "") != "finished"]
 
 
+def _same_club(a, b):
+    """P2-259 : même club ? Noms comparés sans casse, accents ni ponctuation ; l'un contenu dans l'autre seulement à
+    partir de 4 lettres (« Lille » ↔ « LUC Lille Métropole »), jamais sur un nom vide."""
+    import unicodedata
+
+    def norm(x):
+        x = unicodedata.normalize("NFKD", str(x or "")).encode("ascii", "ignore").decode().casefold()
+        return " ".join("".join(c if c.isalnum() else " " for c in x).split())
+    na, nb_ = norm(a), norm(b)
+    if not na or not nb_:
+        return False
+    if na == nb_:
+        return True
+    short, long_ = sorted((na, nb_), key=len)
+    return len(short) >= 4 and f" {short} " in f" {long_} "
+
+
 @app.get("/my-team", response_class=HTMLResponse)
 def my_team_page(request: Request, db: Session = Depends(get_db)):
     user = require_user(request, db)
@@ -1119,9 +1136,18 @@ def my_team_page(request: Request, db: Session = Depends(get_db)):
     for fixture in future_fixtures[:5]:
         opp = fixture.away_team if "granville" in fixture.home_team.lower() else fixture.home_team
         next_opponents.append({"fixture":fixture,"opponent":opp,"scout":scout_for(opp)})
+    # P2-259 : « Mon équipe » ignorait les matchs analysés par l'utilisateur (codés, importés) : onglet « Matchs
+    # analysés » (score codé, même source que « Vos matchs ») et, sur chaque prochain adversaire, les analyses déjà faites.
+    own_matches = db.scalars(select(Match).where(Match.owner_id == user.id).options(selectinload(Match.team))
+                             .order_by(Match.id.desc()).limit(60)).all()
+    own_coded, own_boxes = _coded_counts(db, [m.id for m in own_matches])
+    own_scores = _coded_scores(db, own_matches[:10], own_coded, own_boxes)
+    for row in next_opponents:
+        row["analysed"] = [m for m in own_matches if _same_club(m.opponent, row["opponent"])
+                           or _same_club(getattr(m.team, "name", ""), row["opponent"])]
     granville_scout = db.scalar(select(ScoutingTeam).where(ScoutingTeam.external_key == "club-fr-granville-w-elite"))
     granville_players = db.scalars(select(ScoutingPlayer).where(ScoutingPlayer.scouting_team_id == granville_scout.id).order_by(ScoutingPlayer.cap_number.nullslast(), ScoutingPlayer.name)).all() if granville_scout else []
-    return render(request, "my_team.html", user=user, team=team, training=training, summary=summary, upcoming=current_fixtures, next_fixture=(future_fixtures[0] if future_fixtures else None), results=results, next_opponents=next_opponents, granville_scout=granville_scout, granville_players=granville_players)
+    return render(request, "my_team.html", user=user, team=team, training=training, summary=summary, upcoming=current_fixtures, next_fixture=(future_fixtures[0] if future_fixtures else None), results=results, next_opponents=next_opponents, granville_scout=granville_scout, granville_players=granville_players, own_matches=own_matches[:10], own_coded=own_coded, own_boxes=own_boxes, own_scores=own_scores)
 
 @app.get("/scouting", response_class=HTMLResponse)
 def scouting_page(request: Request, kind: str = "club", db: Session = Depends(get_db)):

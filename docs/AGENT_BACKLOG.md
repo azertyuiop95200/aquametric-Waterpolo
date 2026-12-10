@@ -313,6 +313,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   FAIT : alerte « Feuille de totaux : N joueuses enregistrées (codage action par action inchangé) », précision dans la
   confirmation, clé `feuille_joueuses` aussi pour un import mixte. `tests/test_coding_box_import_alert_p2_258.py` (2,
   dont 1 Chromium ; NB : Playwright n'expose pas le contenu d'un fichier dans une requête interceptée → remis par le test).
+- [x] **P2-259** (passage 173, Chromium) « Mon équipe » ignorait les matchs analysés par l'utilisateur (codés, importés,
+  vidéo) : ni liste, ni lien depuis les prochains adversaires. FAIT : onglet « Matchs analysés » (10 derniers : score codé
+  comme « Vos matchs », actions codées / feuille de totaux → `/statistiques`, « Ouvrir → »), liste « Contre les prochains
+  adversaires » et mention « N match(es) analysé(s) contre cette équipe » sur la carte (pas de lien imbriqué).
+  `main._same_club` (sans casse / accents / ponctuation ; inclusion seulement ≥ 4 lettres et mot entier).
+  `tests/test_my_team_analysed_matches_p2_259.py` (3).
 - [x] **P3-73** (passage 171) Catégorie affichée « Women » (valeur enregistrée) sur la page résultat, la page de capture
   d'onglet (« Match ciblé ») et le rapport portable. FAIT : `rating_labels.category_label` → « Féminin ».
   `tests/test_category_label_fr_p3_73.py` (1).
