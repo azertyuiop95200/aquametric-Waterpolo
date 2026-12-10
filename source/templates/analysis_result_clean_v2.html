@@ -114,7 +114,7 @@
 
   <section class="report-card" id="fullStatistics">
     <h2>Statistiques complètes du match</h2>
-    {% if not stats_summary %}<p class="evidence-note">Pas encore de codage : le rapport statistique se construit en codant le match ou en important un fichier de stats (étape 2 ci-dessus).</p>{% endif %}
+    {% if not stats_summary and box_score %}<p id="boxOnlyNote" class="evidence-note">Pas encore de codage action par action : seule la feuille de totaux ci-dessous est importée. Les statistiques chronologiques (score par période, tirs localisés, supériorités, possessions) se construisent en codant le match ou en important le journal des actions (étape 2 ci-dessus).</p>{% elif not stats_summary %}<p class="evidence-note">Pas encore de codage : le rapport statistique se construit en codant le match ou en important un fichier de stats (étape 2 ci-dessus).</p>{% endif %}
     {% if stats_summary %}
     <div id="codingSummary">
       <p><strong>Codage : {{stats_summary.events}} événements</strong> · périodes {{stats_summary.periods|join(", ")}} ·

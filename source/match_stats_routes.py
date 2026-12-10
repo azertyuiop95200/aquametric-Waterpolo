@@ -455,6 +455,7 @@ def _stats_source(db: Session, match: Match):
                   "Ouvrez « Coder le match » pour un rapport complet.") if rows else (
             # P2-216 : ni codage ni événement vérifié — avant, « rapport construit à partir des événements vérifiés
             # (chronologie approximée…) » pour un rapport vide.
+            _box_only_banner(db, match, (a, b)) or
             "Aucun codage statistique ni événement vérifié pour ce match : toutes les statistiques ci-dessous sont non "
             "mesurées (« – »). Ouvrez « Coder le match » (codage pendant la lecture de la vidéo) ou importez un fichier "
             "de stats depuis la page du match pour obtenir le rapport.")
@@ -824,6 +825,27 @@ def _save_box_score(db: Session, match: Match, user: User, rows: list[dict]) -> 
     box.csv_text = box_score.to_csv(rows)
     box.player_count = len(rows)
     box.updated_at = datetime.now(timezone.utc)
+
+
+def _box_only_banner(db: Session, match: Match, names: tuple[str, str]) -> str:
+    """P1-316 : match dont la seule donnée est une feuille de totaux par joueuse (feuille officielle importée) — le
+    bandeau disait « toutes les statistiques ci-dessous sont non mesurées » et renvoyait vers l'import d'un fichier
+    déjà importé. Il dit maintenant ce que contient la feuille (buts par équipe = somme des lignes de joueuses, telle
+    qu'importée) et pourquoi les sections construites sur la chronologie des actions restent « – »."""
+    box = _box_score(db, match.id)
+    rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
+    if not rows:
+        return ""
+    totals = box_score.team_totals(rows)
+    goals = {T: totals[T].get("buts") for T in ("A", "B")}
+    score = (f" ; buts {names[0]} {goals['A']} – {goals['B']} {names[1]} (somme des lignes de joueuses de la feuille, "
+             "telle qu'importée)" if goals["A"] is not None and goals["B"] is not None else "")
+    n = len(rows)
+    return (f"Aucun codage action par action pour ce match : seule une feuille de totaux par joueuse est importée "
+            f"({n} {'joueuse' if n < 2 else 'joueuses'}{score}), détaillée en fin de rapport (« Feuille de match "
+            "importée »). Les sections construites sur la chronologie des actions (score par période, tirs localisés, "
+            "supériorités, possessions…) restent non mesurées (« – ») : coder le match ou importer le journal des "
+            "actions pour les obtenir.")
 
 
 def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_text: str) -> str:
