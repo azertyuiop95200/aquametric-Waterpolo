@@ -2648,6 +2648,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `templates/measurement_tables.html` (niveaux de couverture, méthode des possessions, tonalité, confiance, appréciation ;
   `priority_gaps[].key` → libellé de l'information). Exports CSV/JSON inchangés (clés stables).
   `tests/test_measurement_labels_p2_214.py` (2 : aucune clé sans libellé ; aucun terme brut dans le tableau rendu).
+- [x] **P3-82** (passage 177, vu dans Chromium) Fiche équipe : quand tous les matchs codés sont partiels (période sans action codée), la section « Cumul » (P2-270) disparaissait sans explication. FAIT : section affichée avec « Aucun match codé jusqu’au bout : pas de cumul » + nombre de matchs partiels. Test `test_only_partial_matches_explained`.
 - [x] **P2-271** (passage 177) Fiche équipe : aucun cumul par joueuse (il fallait ouvrir chaque fiche joueuse). FAIT : `player_coded_stats.team_roster_totals` (réutilise `player_coded_history` avec un cache par requête : un seul `computed_stats` par match pour tout l'effectif) ; section `#rosterTotals` « Cumul par joueuse de l'effectif » (buts, tirs, passes déc., exclusions provoquées / commises, arrêts ; « (k / n) » si partiellement mesuré ; « (n à vérifier) » = matchs sous un autre bonnet, hors total) ; joueuse jamais lue omise. `tests/test_team_roster_totals_p2_271.py` (2).
 - [x] **P2-270** (passage 177) Fiche équipe (`/teams/{id}`) : seul le bilan V/N/D était donné, aucun cumul des statistiques codées / importées. FAIT : `services/team_season_stats.team_season_stats` (mêmes règles que `stats_export.teams_csv` de chaque match : vide = non mesuré, plancher « ≥ » non sommé) ; section `#teamSeason` « Cumul sur n matchs » : total + moyenne par match sur les k matchs où l'indicateur est mesuré (« k / n »), pourcentages recalculés sur les sommes (buts/tirs, arrêts/cadrés adverses, buts en sup./occasions ; arrondis à l'unité comme le rapport), durée de possession pondérée ; codage partiel (période manquante) hors cumul et dit ; indicateurs jamais mesurés non affichés ; feuilles de totaux seules non comptées (dit). `tests/test_team_season_stats_p2_270.py` (2).
 - [x] **P2-269** (passage 177) Fiche joueuse : un match où la joueuse portait un autre bonnet (bonnet de l'effectif absent du match, nom lu identique) n'apparaissait pas. FAIT : `player_coded_stats._match_row` propose la ligne au nom unique (« nom_autre_bonnet ») quand le bonnet de l'effectif est absent du match ; la fiche dit « Bonnet 8 dans ce match (n° 3 dans l’effectif), rapproché par le nom : à vérifier, hors total » et le total l'exclut (« hors 1 match à vérifier »). Bonnet trouvé = prioritaire ; deux lignes au même nom = rien proposé. Jamais fusionné tout seul. `tests/test_player_other_cap_p2_269.py` (2).
@@ -5930,3 +5931,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; fiche joueuse : rapprochement par nom quand le bonnet diffère d'un match à l'autre
   (proposé « à vérifier », jamais fusionné tout seul).
+
+### 2026-12-10 ~20:40–21:45 UTC (passage 177)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111 toujours
+  ouverte, fusion humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 176. Parcours import CSV
+  (en-têtes anglais, colonne « Time » ambiguë refusée avec explication, « Clock » acceptée) et .xlsx (heure Excel) revérifiés :
+  rapport cohérent (temps en tête, séries, arrêts % recalculés à la main). Angle : fiche joueuse / fiche équipe sur
+  plusieurs matchs codés.
+- Fait : P2-269 (fiche joueuse : match sous un autre bonnet proposé à vérifier, hors total), P2-270 (fiche équipe :
+  cumul des statistiques codées, k / n matchs mesurés, % recalculés sur les sommes), P2-271 (fiche équipe : cumul par
+  joueuse de l'effectif), P3-82 (cumul vide expliqué). Vérifié dans Chromium : fiche équipe, aucune erreur JS.
+- Tests : 3 nouveaux fichiers (7 tests) ; aucun test existant modifié ; suite complète locale 2 056 → 2 058 → 2 060 →
+  2 061 passés avant chaque push (2 fichiers rapidocr désélectionnés, verts en CI). Poussé directement sur main.
+- Lacunes : le cumul d'équipe ignore les matchs à feuille de totaux seule (dit sur la page ; piste : totaux d'équipe de
+  la feuille quand ses colonnes existent, sans mélanger avec le codage) ; le cumul par joueuse compte les matchs au codage
+  partiel (comme la fiche joueuse) — à signaler par match.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
+  P0-14 (b–d) sur vraies vidéos 1080p ; cumul d'équipe depuis les feuilles de totaux ; codage partiel signalé dans le
+  « Match par match » de la fiche joueuse.

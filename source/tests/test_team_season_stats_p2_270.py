@@ -63,3 +63,26 @@ def test_season_helper_none_without_coded_match():
     from services.team_season_stats import team_season_stats
     with SessionLocal() as db:
         assert team_season_stats(db, SimpleNamespace(id=-1, name="X"), -1) is None
+
+
+def test_only_partial_matches_explained():
+    """Vu dans Chromium : un seul match, codé sur P1–P2 seulement -> la section disparaissait sans explication."""
+    from fastapi.testclient import TestClient
+    from main import app
+    from db import SessionLocal
+    from models import Match
+    client = TestClient(app)
+    client.post("/register", data={"name": "Coach", "email": f"p2270c-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    r = client.post("/stats/import/new", files=[("files", ("m.csv", M3.encode(), "text/csv"))],
+                    data={"team_name": f"Agde {uuid.uuid4().hex[:6]}", "category": "Women", "opponent": "Nice"},
+                    follow_redirects=False)
+    with SessionLocal() as db:
+        team_id = db.get(Match, int(r.headers["location"].split("/")[2])).team_id
+    html = client.get(f"/teams/{team_id}").text
+    sec = html[html.index('id="teamSeason"'):]
+    sec = sec[:sec.index("</section>")]
+    t = _text(sec)
+    assert "Aucun match codé jusqu’au bout : pas de cumul." in t
+    assert "1 match au codage partiel" in t
+    assert "data-season-key" not in sec
