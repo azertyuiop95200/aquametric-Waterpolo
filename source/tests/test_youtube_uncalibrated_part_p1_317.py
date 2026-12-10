@@ -59,7 +59,10 @@ def test_youtube_match_import_keeps_goals_of_uncalibrated_parts():
     assert body["evenements"] == 5 and not body["erreurs"], body
     assert len(body["instants_video_retires"]) == 1 and "parties 2, 3" in body["instants_video_retires"][0]
     assert client.get(f"/matches/{match_id}/report.json").json()["coded_stats"]["score"] == {"A": 2, "B": 2}
-    assert "partie 2 inconnue" not in client.get(f"/matches/{match_id}/statistiques").text
+    page = client.get(f"/matches/{match_id}/statistiques?import=1").text
+    assert "partie 2 inconnue" not in page
+    # avis d'import : titre générique (ce ne sont pas des instants « au-delà de la fin de la vidéo »)
+    assert 'id="videoBeyondEnd"' in page and "Instants vidéo retirés, à vérifier" in page and "non calées" in page
     # Une fois les durées relevées, le même fichier réimporté lie la vidéo de chaque partie.
     client.post(f"/api/matches/{match_id}/youtube/parts/1/duration", json={"duration_s": 600})
     client.post(f"/api/matches/{match_id}/youtube/parts/2/duration", json={"duration_s": 500})

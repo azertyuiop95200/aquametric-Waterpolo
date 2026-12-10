@@ -609,7 +609,8 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
                               f'<ul>{score_lines}</ul>')
         video_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("video_checks") or [])[:6])
         if video_lines:
-            conflict_html += (f'<p id="videoBeyondEnd"><b>Instants vidéo au-delà de la fin de la vidéo</b> (lien vidéo '
+            # P1-317 : aussi les lignes d'une partie YouTube non calée, pas seulement au-delà de la fin de la vidéo.
+            conflict_html += (f'<p id="videoBeyondEnd"><b>Instants vidéo retirés, à vérifier</b> (lien vidéo '
                               f'retiré, événement gardé et compté) :</p><ul>{video_lines}</ul>')
         box_check_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("box_checks") or [])[:6])
         if box_check_lines:

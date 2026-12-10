@@ -1709,9 +1709,9 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
         lines = ', '.join(str(n) for n, _ in uncalibrated[:4]) + ('…' if len(uncalibrated) > 4 else '')
         k = len(uncalibrated)
         conflicts.append(f"instant vidéo : {label}, {k} {'ligne' if k < 2 else 'lignes'} ({lines}) en "
-                         f"{'partie' if len(parts) < 2 else 'parties'} {', '.join(map(str, parts))} dont le début n'est "
-                         "pas encore calé — événements gardés (période / chrono), lien vidéo retiré ; ouvrir les parties "
-                         "précédentes dans « Coder le match » relève leur durée, puis réimporter le fichier (« Remplacer le codage ») pour lier la vidéo")
+                         f"{'partie' if len(parts) < 2 else 'parties'} {', '.join(map(str, parts))} non calée"
+                         f"{'' if len(parts) < 2 else 's'} — événements gardés, lien vidéo retiré ; ouvrir les parties "
+                         "précédentes dans « Coder le match » (durée relevée) puis réimporter en « Remplacer »")
 
 
 def group_rejections(errors, min_group=3, shown=4):
