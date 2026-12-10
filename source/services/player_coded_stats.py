@@ -221,6 +221,31 @@ def team_coded_roster(db, team, owner_id):
             nm = (names.get((t, label)) or "").strip()
             if nm:
                 rec["names"][nm] = rec["names"].get(nm, 0) + 1
+    # P2-274 : joueuses lues dans les feuilles de totaux seules (aucune action codée) de l'équipe
+    from match_stats_models import MatchBoxScore
+    from analytics import box_score
+    box_q = (select(Match).join(MatchBoxScore, MatchBoxScore.match_id == Match.id)
+             .where(Match.owner_id == owner_id, Match.team_id == team.id, MatchBoxScore.player_count > 0))
+    if matches:
+        box_q = box_q.where(Match.id.notin_([m.id for m in matches]))
+    box_matches = db.scalars(box_q.order_by(Match.id.desc()).limit(MAX_MATCHES)).all()
+    for m in box_matches:
+        box = db.scalar(select(MatchBoxScore).where(MatchBoxScore.match_id == m.id))
+        try:
+            rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
+        except Exception:
+            continue
+        coding = db.scalar(select(MatchStatCoding).where(MatchStatCoding.match_id == m.id))
+        side = _side(m, coding, team.name)
+        for r in rows:
+            label = str(r.get("joueur") or "").strip()
+            if r.get("equipe") != side or not label:
+                continue
+            rec = found.setdefault(label, {"names": {}, "matches": set()})
+            rec["matches"].add(m.id)
+            nm = (r.get("nom") or "").strip()
+            if nm:
+                rec["names"][nm] = rec["names"].get(nm, 0) + 1
     out = []
     for label, rec in found.items():
         is_cap = label.isdigit()
@@ -230,7 +255,7 @@ def team_coded_roster(db, team, owner_id):
         out.append({"cap": label if is_cap else "", "name": name, "matches": len(rec["matches"]),
                     "other_names": sorted(n for n in rec["names"] if n != name)})
     out.sort(key=lambda r: (not r["cap"], int(r["cap"]) if r["cap"] else 0, r["name"]))
-    return {"players": out, "match_count": len(matches)}
+    return {"players": out, "match_count": len(matches) + len(box_matches)}
 
 
 ROSTER_KEYS = ("buts", "tirs", "passes_decisives", "exclusions_provoquees", "exclusions_commises", "gardienne_arrets")
