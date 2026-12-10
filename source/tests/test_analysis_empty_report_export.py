@@ -17,7 +17,10 @@ def test_empty_analysis_has_diagnostic_and_no_fake_zero_in_zip():
         mid = int(created.headers["location"].split("/matches/")[1].split("/")[0])
         page = client.get(f"/matches/{mid}/analysis/result")
         assert page.status_code == 200
-        assert "Analyse sans mesures sportives" in page.text
+        # P1-327 : aucun traitement n'a eu lieu (lien seul) : diagnostic explicite « pas encore faite », et non
+        # « Analyse sans mesures sportives … La fin du traitement… ».
+        assert 'id="analysisNotRun"' in page.text and "Analyse automatique pas encore faite" in page.text
+        assert "La fin du traitement ne signifie pas" not in page.text
         assert "Rapport Vision disponible ✓" not in page.text
         from io import BytesIO
         response = client.get(f"/matches/{mid}/analysis/export.zip")

@@ -1,5 +1,18 @@
 {% if snapshot.automatic and snapshot.automatic.stale_source %}<p class="notice" id="staleScoreboard" role="status">{{ snapshot.automatic.stale_source }}</p>{% endif %}
-{% if snapshot.diagnostics %}
+{# P1-327 : aucune analyse automatique enregistrée (lien seul jamais capturé, vidéo importée pas encore analysée) :
+   avant, « Analyse sans mesures sportives … La fin du traitement ne signifie pas… » alors qu'aucun traitement n'a eu lieu. #}
+{% set never_ran = snapshot.diagnostics and snapshot.diagnostics.outcome == 'no_measurements' and not snapshot.diagnostics.observations and not snapshot.diagnostics.verified_events and not (snapshot.automatic and (snapshot.automatic.available or snapshot.automatic.observations or snapshot.automatic.candidates)) and not (snapshot.vision and snapshot.vision.available) and not snapshot.verified_events %}
+{% if never_ran %}
+<section class="report-card notice" id="analysisNotRun">
+  {% if snapshot.job and snapshot.job.status in ('queued', 'running', 'started') %}
+  <h2>Analyse automatique en cours</h2>
+  <p>La lecture du tableau de score et la recherche d’actions candidates sont en cours ; aucun résultat n’est encore enregistré.</p>
+  {% else %}
+  <h2>Analyse automatique pas encore faite</h2>
+  <p>Aucune lecture du tableau de score ni aucun candidat automatique n’est enregistré pour ce dossier : aucun traitement vidéo n’a encore eu lieu.{% if not (match is defined and match.video_path) %} Un lien seul ne fournit aucune image : importer le fichier vidéo ou faire une capture d’onglet sur ordinateur.{% endif %}</p>
+  {% endif %}
+</section>
+{% elif snapshot.diagnostics %}
 <section class="report-card status-warn notice" id="analysisMeasurements">
   <h2>{{ 'Analyse sans mesures sportives' if snapshot.diagnostics.outcome == 'no_measurements' else 'Résultats automatiques partiels' }}</h2>
   <p>{{ snapshot.diagnostics.message }}</p>
