@@ -1666,6 +1666,10 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
                  for _, r in rows]
     from collections import Counter
     crowded = {slot for slot, k in Counter(raw_slots).items() if k > 1}
+    # P1-322 : source qui ne code AUCUNE situation (colonne absente ou toujours vide) : sa situation vide veut dire
+    # « non codée », pas « jeu placé » -> complémentaire d'une situation codée dans l'autre source (tirs seulement).
+    # Une source qui code des situations ailleurs : vide = jeu placé, donc contradiction avec « supériorité ».
+    sit_open = not any(str(r.get('situation') or '').strip() for _, r in rows if not r.get('_erreur'))
     for index, (n, row) in enumerate(rows):
         board = row.pop('_tableau', False)
         if row.get('_erreur'):
@@ -1711,9 +1715,19 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
             # seule action, complétée. Plusieurs candidates ou une valeur différente = rien n'est fusionné.
             # P1-321 : tireuse absente d'un côté (feuille par équipe) = même tir (deux tirs d'une équipe dans la même
             # seconde n'existent pas en pratique) ; pour les autres actions la joueuse reste dans l'identité.
-            fields = COMPLEMENTARY + (('joueur',) if e.get('type') == 'tir' else ())
-            bare = tuple(kv for kv in key if kv[0] not in fields)
-            candidates = [entry for entry in video_index.get(bare, ()) if entry[0] != label
+            shot = e.get('type') == 'tir'
+            fields = COMPLEMENTARY + (('joueur',) if shot else ())
+            bare = tuple(kv for kv in key if kv[0] not in fields and not (shot and kv[0] == 'situation'))
+
+            def _sit_ok(entry):
+                if not shot or entry[2].get('situation') == e.get('situation'):
+                    return True
+                if SHOOTOUT in (entry[2].get('situation'), e.get('situation')):
+                    return False  # séance de tirs au but : jamais complétée (hors score du match)
+                return (entry[2].get('situation') == e.get('situation') or entry[2].get('_sit_open')
+                        or (sit_open and e.get('situation') == 'jeu_place'))
+
+            candidates = [entry for entry in video_index.get(bare, ()) if entry[0] != label and _sit_ok(entry)
                           and all(_blank(entry[2].get(f)) or _blank(e.get(f)) or entry[2].get(f) == e.get(f)
                                   for f in fields if f != 'note')]
             if len(candidates) == 1 and raw_slots[index] not in crowded:
@@ -1722,9 +1736,12 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
                     if _blank(kept_parsed.get(f)) and not _blank(e.get(f)):
                         kept_row[f] = row.get(f)
                         kept_parsed[f] = e.get(f)
+                if shot and kept_parsed.get('_sit_open') and not sit_open:
+                    kept_row['situation'] = row.get('situation')  # situation codée d'un seul côté : elle complète
+                    kept_parsed['situation'], kept_parsed['_sit_open'] = e.get('situation'), False
                 dup[0] += 1  # compté comme doublon entre fichiers (une seule action gardée)
                 continue
-            video_index.setdefault(bare, []).append((label, row, dict(e)))
+            video_index.setdefault(bare, []).append((label, row, dict(e, _sit_open=shot and sit_open)))
         file_keys.add(key)
         slot = (e['periode'], e['chrono'], e['equipe'], e['type'])
         first = slots.setdefault(slot, label)
