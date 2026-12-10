@@ -336,6 +336,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   même pour un match codé à 3 buts (non mesuré présenté comme zéro). FAIT : indicateurs affichés seulement si événements
   vérifiés ou lignes joueuses (`row.measured`), sinon « non mesurés (« – », pas 0) » ; résumé « Statistiques codées /
   importées » (actions, feuille, score) + lien `/statistiques`. `tests/test_library_unmeasured_kpis_p1_317.py`.
+- [x] **P2-263** (passage 174) Espace de travail du match (`/match-analysis/{id}`, `rapid_analysis_routes`) et séance
+  vidéo (`/analysis/video-session-elite`, `video_session_routes`) d'un match codé / importé : seulement « 0 événements
+  enregistrés » et, en séance vidéo, « Ballons touchés 0 », « Tirs / buts 0 / 0 ». FAIT : bandeau
+  `_coded_stats_notice.html` (avec lien `/statistiques`) sur les deux pages ; indicateurs de séance affichés seulement s'il
+  y a des lignes joueuses, sinon « non mesurés (« – », pas 0) ». `tests/test_workspace_session_coded_p2_263.py`.
 - [x] **P2-262** (passage 174) « Mon historique d'analyses » (`/analysis-history`, `extensions.analysis_history_page`) :
   « 0 événement codé » pour un match codé ou importé depuis des fichiers de stats (seule la table `Event` — événements
   tagués dans l'appli — était comptée), aucun lien vers `/statistiques`, et « lancez l'analyse vidéo » pour un match sans

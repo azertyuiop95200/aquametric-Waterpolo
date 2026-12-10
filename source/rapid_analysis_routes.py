@@ -130,7 +130,17 @@ def match_analysis_workspace(match_id: int, request: Request, db: Session = Depe
         "auto_limitations": auto_limitations, "periods": periods, "candidates": candidates,
         "tactical_report": analyze_match_tactics(match), "player_evaluations": player_evaluations,
         "ocr_ready": ocr_available(),
+        # P2-263 : un match codé ou importé (fichiers de stats) disait seulement « 0 événements enregistrés ».
+        "coded_notice": _coded_notice(db, match),
     })
+
+
+def _coded_notice(db, match):
+    try:
+        from services.coded_stats_notice import coded_stats_notice
+        return coded_stats_notice(db, match)
+    except Exception:
+        return None
 
 
 @router.post("/match-analysis/{match_id}/rapid-run")

@@ -171,8 +171,20 @@ def video_session_elite(
             "local_video": bool(selected and selected.video_source == "upload" and selected.video_path),
             "screenshot_count": screenshot_count,
             "playable_count": playable_count,
+            "coded_notice": _coded_notice(db, selected),
         },
     )
+
+
+def _coded_notice(db, match):
+    """P2-263 : statistiques codées / importées du match choisi (sinon « Tirs / buts 0 / 0 » seulement)."""
+    if match is None:
+        return None
+    try:
+        from services.coded_stats_notice import coded_stats_notice
+        return coded_stats_notice(db, match)
+    except Exception:
+        return None
 
 
 class SessionClip(BaseModel):
