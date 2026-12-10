@@ -1344,6 +1344,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                        f'{", ".join(map(str, missing))} sans aucun événement codé.</p>') + banner_html
     score_txt = (f"{'?' if 'A' in uncoded else A['buts']} – {'?' if 'B' in uncoded else B['buts']}" if goals_known
                  else '– – –')  # P1-244, P1-245
+    if not goals_known and not events and meta.get('score_feuille'):
+        # P2-275 : aucune action codée, feuille de totaux importée : buts = somme des lignes de joueuses de la feuille
+        score_txt = (f'{E(meta["score_feuille"])} <span class="sub" id="scoreFeuille" style="font-size:13px;'
+                     'font-weight:400">feuille de totaux</span>')
     if uncoded:
         banner_html = (f'<p class="sub warn" id="equipeNonCodee" style="margin:8px 0 0">'
                        + E(' et '.join(S['noms'][T] for T in uncoded)) + ' : aucune action codée (codage d\'une seule équipe) '

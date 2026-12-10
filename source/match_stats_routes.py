@@ -554,7 +554,8 @@ def build_stats_report(db: Session, match: Match) -> str:
                                    tracking=tracking, pool_length=length,
                                    meta={"competition": match.competition or "", "date": match.match_date or "",
                                          "video_link": video_link_prefix(db, match),
-                                         "video_parts": _assembled_video_parts(db, match)},
+                                         "video_parts": _assembled_video_parts(db, match),
+                                         "score_feuille": _box_only_score(db, match, text, period_s, overtime_s)},
                                    banner=banner, title=f"{a} – {b} · statistiques")
     from tracking_routes import linked_tactics
     tactics = linked_tactics(db, match)
@@ -947,6 +948,27 @@ def _box_only_banner(db: Session, match: Match, names: tuple[str, str]) -> str:
             "importée »). Les sections construites sur la chronologie des actions (score par période, tirs localisés, "
             "supériorités, possessions…) restent non mesurées (« – ») : coder le match ou importer le journal des "
             "actions pour les obtenir.")
+
+
+def _box_only_score(db: Session, match: Match, text: str, period_s: int, overtime_s) -> str:
+    """P2-275 : en-tête du rapport d'un match à feuille de totaux seule — il affichait « – – – » alors que la feuille
+    donne les buts des deux équipes (bandeau et listes de matchs : « 3 – 1 »). Score = somme des lignes de joueuses,
+    seulement si la feuille donne les buts de CHAQUE joueuse des deux équipes ; sinon rien (l'en-tête reste « – »)."""
+    from analytics.events import load_events
+    try:
+        if load_events(text or "", period_s=period_s, overtime_s=overtime_s)[0]:
+            return ""
+        box = _box_score(db, match.id)
+        rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
+    except Exception:
+        return ""
+    goals = []
+    for T in ("A", "B"):
+        mine = [r for r in rows if r.get("equipe") == T]
+        if not mine or not all("buts" in r for r in mine):
+            return ""
+        goals.append(sum(r["buts"] for r in mine))
+    return f"{goals[0]} – {goals[1]}"
 
 
 def _box_only_comparison(db: Session, match: Match, text: str, names: tuple[str, str], period_s: int,
