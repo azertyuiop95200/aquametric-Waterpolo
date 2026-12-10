@@ -48,5 +48,22 @@ def test_same_file_and_ambiguous_candidates_untouched():
     assert dup == 0 and len(events) == 2
     # Deux candidates possibles dans l'autre fichier : rien n'est fusionné (on ne choisit pas au hasard).
     two = "periode,chrono,equipe,joueur,type,issue,x,y\n1,7:30,A,4,tir,but,3,5\n1,7:30,A,4,tir,but,6,1\n"
-    events, _, dup, _ = _merge(("deux.csv", two), ("feuille.csv", SHEET))
-    assert dup == 0 and sum(1 for e in events if e["issue"] == "but") == 3
+    for files in ((("deux.csv", two), ("feuille.csv", SHEET)), (("feuille.csv", SHEET), ("deux.csv", two))):
+        events, _, dup, _ = _merge(*files)  # quel que soit l'ordre des fichiers
+        assert dup == 0 and sum(1 for e in events if e["issue"] == "but") == 3
+
+
+def test_team_level_shot_merges_with_named_shooter_p1_321():
+    team = "periode,chrono,equipe,joueur,type,issue\n1,7:30,A,,tir,but\n1,6:00,A,,perte,\n"
+    named = "periode,chrono,equipe,joueur,type,issue,x,y\n1,7:30,A,4,tir,but,3,5\n1,6:00,A,5,perte,,\n"
+    for files in ((("equipe.csv", team), ("video.csv", named)), (("video.csv", named), ("equipe.csv", team))):
+        events, _, dup, conflicts = _merge(*files)
+        goals = [e for e in events if e["issue"] == "but"]
+        assert len(goals) == 1 and goals[0]["joueur"] == "4" and goals[0]["x"] == 3.0
+        # Autre action (perte) : la joueuse reste dans l'identité — deux lignes gardées, signalées.
+        assert sum(1 for e in events if e["type"] == "perte") == 2 and dup == 1
+        assert any("perte A" in c for c in conflicts)
+    # Deux tireuses différentes nommées : jamais fusionnées.
+    other = "periode,chrono,equipe,joueur,type,issue\n1,7:30,A,9,tir,but\n"
+    events, _, dup, _ = _merge(("video.csv", named), ("autre.csv", other))
+    assert sum(1 for e in events if e["issue"] == "but") == 2 and dup == 0

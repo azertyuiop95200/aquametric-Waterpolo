@@ -1659,7 +1659,14 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
     P1-319 : la même action dans deux fichiers (ou codage existant + fichier en « Ajouter »), l'une SANS instant vidéo
     et l'autre avec, est une seule action : l'instant complète la ligne gardée (avant : deux lignes, but compté deux fois)."""
     uncalibrated = []  # P1-317 : (ligne, partie) gardées sans instant vidéo (début de partie non calé)
-    for n, row in rows:
+    rows = list(rows)
+    # P1-320 : plusieurs lignes de CE fichier au même instant pour la même équipe et le même type (ex. tir puis
+    # rebond) = fusion ambiguë avec l'autre source, quel que soit l'ordre des fichiers : aucune n'est fusionnée.
+    raw_slots = [tuple(str(r.get(k, '')).strip().lower() for k in ('periode', 'chrono', 'equipe', 'type'))
+                 for _, r in rows]
+    from collections import Counter
+    crowded = {slot for slot, k in Counter(raw_slots).items() if k > 1}
+    for index, (n, row) in enumerate(rows):
         board = row.pop('_tableau', False)
         if row.get('_erreur'):
             errors.append(f"{label}, ligne {n} : {row.pop('_erreur')}")
@@ -1702,13 +1709,16 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
             # P1-320 (généralise P1-319) : même action dans deux sources dont les colonnes se COMPLÈTENT (instant
             # vidéo, position x/y, passeuse, gardienne présents d'un seul côté, aucune valeur contradictoire) = une
             # seule action, complétée. Plusieurs candidates ou une valeur différente = rien n'est fusionné.
-            bare = tuple(kv for kv in key if kv[0] not in COMPLEMENTARY)
+            # P1-321 : tireuse absente d'un côté (feuille par équipe) = même tir (deux tirs d'une équipe dans la même
+            # seconde n'existent pas en pratique) ; pour les autres actions la joueuse reste dans l'identité.
+            fields = COMPLEMENTARY + (('joueur',) if e.get('type') == 'tir' else ())
+            bare = tuple(kv for kv in key if kv[0] not in fields)
             candidates = [entry for entry in video_index.get(bare, ()) if entry[0] != label
                           and all(_blank(entry[2].get(f)) or _blank(e.get(f)) or entry[2].get(f) == e.get(f)
-                                  for f in COMPLEMENTARY if f != 'note')]
-            if len(candidates) == 1:
+                                  for f in fields if f != 'note')]
+            if len(candidates) == 1 and raw_slots[index] not in crowded:
                 _, kept_row, kept_parsed = candidates[0]
-                for f in COMPLEMENTARY:
+                for f in fields:
                     if _blank(kept_parsed.get(f)) and not _blank(e.get(f)):
                         kept_row[f] = row.get(f)
                         kept_parsed[f] = e.get(f)
