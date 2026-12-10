@@ -974,6 +974,13 @@ NAME_HEADERS = {'nom', 'name', 'player', 'joueuse', 'joueur', 'player_name', 'no
                 'nom_de_la_joueuse', 'nom_du_joueur', 'joueuse_nom', 'athlete', 'athlete_name', 'full_name',
                 'nom_complet', 'nom_prenom', 'prenom_nom', 'surname', 'player_full_name'}
 
+# P2-236 : « Shooter » / « Tireuse » / « Scorer » (exports de tirs) : avant, « colonne non lue » et la tireuse perdue.
+# Seule, la colonne identifie la joueuse ; à côté d'une colonne bonnet, c'est son nom (même règle que « Player », P1-54).
+SHOOTER_HEADERS = ('shooter', 'shot_by', 'tireuse', 'tireur', 'scorer', 'goal_scorer', 'buteuse', 'buteur',
+                   'shooter_name', 'nom_tireuse', 'nom_tireur')
+HEADER_SYNONYMS.update({h: 'joueur' for h in SHOOTER_HEADERS})
+NAME_HEADERS.update(SHOOTER_HEADERS)
+
 
 REQUIRED_COLUMNS = ('periode', 'chrono', 'equipe', 'type')
 MAX_PREAMBLE_LINES = 10
