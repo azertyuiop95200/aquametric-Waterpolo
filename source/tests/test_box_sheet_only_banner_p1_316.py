@@ -49,3 +49,13 @@ def test_tagged_event_pages_and_json_point_to_the_imported_sheet():
         assert f'href="/matches/{match_id}/statistiques"' in html, page
     coded = client.get(f"/matches/{match_id}/report.json").json()["coded_stats"]
     assert coded["actions"] == 0 and coded["players"] == 4 and coded["score"] == {"A": 5, "B": 3}
+
+
+def test_export_readme_says_the_report_rests_on_the_sheet():
+    import io
+    import zipfile
+    client, match_id = _sheet_only_match()
+    z = zipfile.ZipFile(io.BytesIO(client.get(f"/matches/{match_id}/analysis/export.zip").content))
+    readme = next(z.read(n).decode() for n in z.namelist() if n.endswith("07_statistiques/README.txt"))
+    assert "repose sur la feuille de totaux importée seule" in readme
+    assert "repose sur les événements vérifiés" not in readme
