@@ -32,6 +32,8 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
    <p class="muted" id="ytNote">Codage sur le lecteur YouTube du lien du match : l'instant vidéo (video_s) de chaque événement est repris du lecteur. Rien n'est téléchargé.</p>{% endif %}
    {% if youtube_parts|length > 1 %}<div class="row" id="ytParts"><span class="muted">Vidéos du match :</span>{% for p in youtube_parts %}<button type="button" data-part="{{ loop.index0 }}">Partie {{ loop.index }}</button>{% endfor %}<span class="muted" id="ytPartInfo"></span></div>
    <p class="muted">Chronologie unique : video_s = durée des parties précédentes + instant dans la partie. La durée d'une partie est relevée par le lecteur YouTube quand elle est ouverte ; tant qu'une partie précédente n'a jamais été ouverte, l'instant vidéo n'est pas enregistré (rien n'est deviné).</p>{% endif %}
+   {% if video_src and video_parts|length > 1 %}<div class="row" id="fileParts"><span class="muted">Fichiers du match :</span>{% for p in video_parts %}<button type="button" data-file-offset="{{ p.offset }}" title="{{ p.name }}">Fichier {{ loop.index }}</button>{% endfor %}<span class="muted" id="filePartInfo"></span></div>
+   <p class="muted">Vidéo assemblée à partir de {{ video_parts|length }} fichiers : video_s est l'instant de la vidéo assemblée ; le fichier d'origine et l'instant dans ce fichier sont affichés ci-dessus.</p>{% endif %}
    {% if not video_src %}<details id="ytPartsForm"><summary>Match en plusieurs vidéos YouTube (une par période) ?</summary>
     <form method="post" action="/matches/{{ match.id }}/youtube/parts"><textarea name="links" rows="4" style="width:100%" placeholder="Un lien YouTube par ligne, dans l'ordre du match">{% for p in youtube_parts %}{{ p.url }}
 {% endfor %}</textarea><label class="muted"><input type="checkbox" name="force" value="1"> Retirer une vidéo déjà codée : vider les instants vidéo de ses événements (sinon refus)</label> <button type="submit">Enregistrer les liens</button></form>
@@ -143,6 +145,15 @@ $('#file').onchange=e=>{const f=e.target.files[0];if(f){v.src=URL.createObjectUR
 document.querySelectorAll('[data-seek]').forEach(b=>b.onclick=()=>v.seekBy(+b.dataset.seek));
 let rates=[1,.5,.25,2],ri=0;$('#slow').onclick=()=>{ri=(ri+1)%rates.length;v.playbackRate=rates[ri];$('#slow').textContent='Vitesse ×'+rates[ri]};
 const fmt=s=>{s=Math.max(0,s);return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')};
+// P2-249 : vidéo assemblée depuis plusieurs fichiers — fichier d'origine et instant dans ce fichier pendant le codage.
+const FILE_PARTS={{ (video_parts or [])|tojson }};const FILE_SRC={{ (video_src or '')|tojson }};
+function fileAt(t){for(let i=FILE_PARTS.length-1;i>=0;i--){if(t>=FILE_PARTS[i].offset)return[i,t-FILE_PARTS[i].offset]}return null}
+function showFilePart(){const el=document.getElementById('filePartInfo');if(!el||FILE_PARTS.length<2)return;
+ const own=!useYT&&FILE_SRC&&vid.currentSrc&&vid.currentSrc.endsWith(FILE_SRC);const r=own?fileAt(vid.currentTime):null;
+ el.textContent=r?'fichier '+(r[0]+1)+(FILE_PARTS[r[0]].name?' ('+FILE_PARTS[r[0]].name+')':'')+' · '+fmt(r[1]):(own?'':'autre vidéo chargée : fichiers du match non applicables');
+ document.querySelectorAll('[data-file-offset]').forEach((b,i)=>b.classList.toggle('on',!!r&&r[0]===i))}
+vid.addEventListener('timeupdate',showFilePart);vid.addEventListener('loadedmetadata',showFilePart);
+document.querySelectorAll('[data-file-offset]').forEach(b=>b.onclick=()=>{if(!useYT&&vid.currentSrc.endsWith(FILE_SRC))vid.currentTime=+b.dataset.fileOffset+0.01});
 const parse=s=>{const[m,x]=String(s).split(':');return x===undefined?+m:(+m)*60+(+x)};
 $('#sync').onclick=()=>{if(!isFinite(v.currentTime)){alert('Instant vidéo inconnu : ouvrir d\'abord les parties précédentes.');return}st.sync={video:v.currentTime,per:+$('#per').value,clock:parse($('#clock').value)};$('#syncinfo').textContent='synchronisé à '+fmt(v.currentTime)+' vidéo';save()};
 // Le chrono s'arrête souvent en match : on recalcule à partir de la synchro, ajustable à la main.

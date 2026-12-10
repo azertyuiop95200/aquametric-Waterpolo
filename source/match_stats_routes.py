@@ -89,6 +89,7 @@ def coding_page(match_id: int, request: Request, db: Session = Depends(get_db)):
         "video_src": f"/matches/{match.id}/video" if match.video_path else "",
         "youtube_id": _coding_youtube_id(match, db),
         "youtube_parts": [] if match.video_path else _youtube_parts(db, match.id),
+        "video_parts": [p for p in _assembled_video_parts(db, match) if p.get("kind") == "fichier"],  # P2-249
         "review": _review_candidates(db, match, a, b),
         "board": _board_for_coding(db, match),
         "timebase_notice": _timebase_notice(db, match, coding),
