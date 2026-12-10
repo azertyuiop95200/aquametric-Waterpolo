@@ -433,18 +433,60 @@ def _youtube_part_choice(db: Session, match: Match, raw) -> dict | None:
     return {"part": number, "url": parts[number - 1]["url"], "offset_s": float(known[number - 1])}
 
 
+def _patch_duration_field(html: str, extra: str = "") -> str:
+    """Envoie la durée ENTIÈRE de la vidéo lue par le lecteur (``d``, P1-126), distincte de la plage analysée
+    (``sourceDuration`` est bornée par une fin de portée manuelle) : c'est elle qui cale la chronologie."""
+    needle = "const f=new FormData();f.append('source_start_second',String(sourceStart));"
+    html = html.replace(needle, needle.replace("const f=new FormData();",
+                        "const f=new FormData();" + extra +
+                        "f.append('youtube_part_duration',String(window.__ytPartDuration||0));"), 1)
+    return html.replace("if(d>sourceStart+30){", "if(d>0)window.__ytPartDuration=d;if(d>sourceStart+30){", 1)
+
+
+def _single_youtube_link(db: Session, match: Match) -> bool:
+    """P2-221 : match enregistré par UN lien YouTube (sans fichier importé ni liste de plusieurs liens)."""
+    if getattr(match, "video_path", None):
+        return False
+    from match_stats_routes import _youtube_parts
+    from services.video import youtube_video_id
+    return len(_youtube_parts(db, match.id)) <= 1 and bool(youtube_video_id(getattr(match, "video_url", "") or ""))
+
+
+def _note_single_link_duration(db: Session, match: Match, owner_id: int, duration) -> None:
+    """P2-221 : durée du lien YouTube unique lue par le lecteur de la capture (comme « Coder le match »), notée
+    seulement si elle était inconnue (jamais écrasée), sous forme de liste d'une seule partie."""
+    try:
+        from datetime import datetime, timezone
+        from match_stats_models import MatchYoutubeParts
+        from match_stats_routes import _youtube_row
+        from services import youtube_parts
+        from services.video import youtube_video_id
+        seconds = youtube_parts.valid_duration(duration)
+        if seconds is None or not _single_youtube_link(db, match):
+            return
+        row = _youtube_row(db, match.id)
+        parts = youtube_parts.loads(row.parts_json) if row else []
+        if parts and parts[0].get("duration_s"):
+            return
+        if not parts:
+            parts = [{"url": match.video_url, "video_id": youtube_video_id(match.video_url), "duration_s": None}]
+        parts[0]["duration_s"] = seconds
+        if row is None:
+            row = MatchYoutubeParts(match_id=match.id, owner_id=owner_id)
+            db.add(row)
+        row.parts_json = youtube_parts.dumps(parts)
+        row.updated_at = datetime.now(timezone.utc)
+        db.commit()
+    except Exception:
+        db.rollback()
+
+
 def _patch_youtube_part(html: str, choice: dict) -> str:
     url_js = json.dumps(choice["url"]).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     html = re.sub(r'const rawVideoUrl\s*=\s*"(?:[^"\\]|\\.)*";', lambda _: f"const rawVideoUrl = {url_js};", html, count=1)
     html = re.sub(r'(id="openReplay"[^>]*?href=")[^"]*(")',
                   lambda m: m.group(1) + _html_escape(choice["url"], quote=True) + m.group(2), html, count=1)
-    needle = "const f=new FormData();f.append('source_start_second',String(sourceStart));"
-    html = html.replace(needle, needle.replace("const f=new FormData();",
-                        f"const f=new FormData();f.append('youtube_part','{int(choice['part'])}');"
-                        "f.append('youtube_part_duration',String(window.__ytPartDuration||0));"), 1)
-    # P1-126 : durée ENTIÈRE de la vidéo lue par le lecteur (``d``), distincte de la plage analysée
-    # (``sourceDuration`` est bornée par une fin de portée manuelle) : c'est elle qui cale la partie suivante.
-    html = html.replace("if(d>sourceStart+30){", "if(d>0)window.__ytPartDuration=d;if(d>sourceStart+30){", 1)
+    html = _patch_duration_field(html, f"f.append('youtube_part','{int(choice['part'])}');")
     banner = (f'<div id="youtubePartCapture" role="status" style="margin:10px 0;padding:10px 14px;border-radius:10px;'
               f'border:1px solid #f59e0b">Capture de la partie {int(choice["part"])} — début à '
               f'{int(choice["offset_s"]) // 60}:{int(choice["offset_s"]) % 60:02d} dans la chronologie du match.</div>')
@@ -460,6 +502,8 @@ def turbo_browser_capture_page(match_id: int, request: Request, db: Session = De
         html = _patch_youtube_part(html, choice)
         if not request.query_params.get("scope_start"):
             html = _patch_part_start(html, choice["url"], match.video_url)
+    elif _single_youtube_link(db, match):
+        html = _patch_duration_field(html)
     return HTMLResponse(html, status_code=response.status_code)
 
 
@@ -541,6 +585,8 @@ def turbo_create_session(
         db=db,
     )
     if not choice:
+        if youtube_part_duration and youtube_part_duration > 0 and getattr(response, "status_code", 200) < 400:
+            _note_single_link_duration(db, match, user.id, youtube_part_duration)
         return response
     payload = _body(response)
     session_id = str(payload.get("session_id") or "")

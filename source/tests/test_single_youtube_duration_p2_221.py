@@ -174,3 +174,29 @@ def test_coding_page_posts_single_link_duration_in_chromium():
     assert posted[0][0].endswith(f"/api/matches/{match_id}/youtube/parts/1/duration")
     assert '"duration_s":1799.5' in posted[0][1]
     assert now == 1
+
+
+def test_capture_page_notes_single_link_duration_once():
+    import match_stats_routes as msr
+    client = _client()
+    match_id = _youtube_match(client)
+    base = f"/matches/{match_id}/analysis/browser-capture"
+    page = client.get(base).text
+    assert "window.__ytPartDuration=d" in page and "youtube_part_duration" in page
+    assert "f.append('youtube_part'," not in page  # lien unique : pas de numéro de partie
+    client.post(base + "/session", data={"source_duration_seconds": "600", "youtube_part_duration": "0"})
+    db, _ = _match(match_id)
+    try:
+        assert msr._youtube_parts(db, match_id) == []  # durée inconnue : rien noté
+    finally:
+        db.close()
+    client.post(base + "/session", data={"source_duration_seconds": "600", "scope_mode": "manual",
+                                         "analysis_scope_end_second": "600", "youtube_part_duration": "2400"})
+    client.post(base + "/session", data={"source_duration_seconds": "600", "youtube_part_duration": "100"})
+    db, match = _match(match_id)
+    try:
+        parts = msr._youtube_parts(db, match_id)
+        assert len(parts) == 1 and parts[0]["duration_s"] == 2400  # jamais écrasée
+        assert msr._video_duration(match, db) == 2400
+    finally:
+        db.close()
