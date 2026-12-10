@@ -140,7 +140,8 @@ def _cell(row, key):
     v = row.get(key)
     flag = FLOOR_FLAGS.get(key)
     if flag and row.get(flag) and v is not None:
-        return f'≥{_fmt(v)}'
+        # P1-314 : plancher nul (aucune occasion relevée : exclusions non codées) = non mesuré, cellule vide, pas « ≥0 ».
+        return f'≥{_fmt(v)}' if v else ''
     return _fmt(v)
 
 

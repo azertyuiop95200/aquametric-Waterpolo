@@ -55,3 +55,12 @@ def test_exclusion_coded_keeps_measured_opportunities():
     assert A['sup_occasions'] == 1 and not A['sup_occasions_plancher'] and A['sup_pct'] == 0
     _, t = _text(WITH_EXCL)
     assert 'Nice — supériorité 0/1' in t and 'occasions non mesurées' not in t
+
+
+def test_csv_export_leaves_zero_floor_empty():
+    from analytics import stats_export
+    rows, _ = load_events(HEAD + NO_EXCL)
+    S = compute(rows)
+    lines = {l.split(',')[0]: l.split(',')[1:] for l in stats_export.teams_csv(S).splitlines()}
+    assert lines['Supériorités (occasions)'] == ['', '≥1']
+    assert lines['Infériorités (occasions)'] == ['≥1', '']
