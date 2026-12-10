@@ -91,6 +91,54 @@ def _with_video_part(rows, parts: list[dict]) -> list:
     return out
 
 
+def _timeline_parts(db, match) -> list[dict]:
+    """P2-246 / P2-248 : parties d'un match en plusieurs vidéos, pour situer un instant de la chronologie du match.
+
+    Fichiers importés (manifeste) → ``kind`` « fichier » ; sinon liens YouTube calés → ``kind`` « partie »
+    (seulement les parties dont le début est connu). [] pour une seule vidéo. Jamais bloquant."""
+    try:
+        parts = _video_parts(match) if match is not None else []
+        if len(parts) >= 2:
+            return [{"index": p.get("index") or i + 1, "name": p.get("name") or "", "offset": float(p.get("offset") or 0),
+                     "duration": p.get("duration"), "kind": "fichier"} for i, p in enumerate(parts)]
+        if db is None or match is None or getattr(match, "video_path", None):
+            return []
+        from match_stats_routes import _youtube_parts as stored
+        from services.youtube_parts import offsets
+        links = stored(db, match.id)
+        if len(links) < 2:
+            return []
+        known = offsets(links)
+        return [{"index": i + 1, "name": links[i].get("video_id") or "", "offset": float(known[i]),
+                 "duration": links[i].get("duration_s"), "kind": "partie"} for i in range(min(len(known), len(links)))]
+    except Exception:  # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).exception("parties vidéo non lues (match %s)", getattr(match, "id", "?"))
+        return []
+
+
+def _part_info(second, parts: list[dict]) -> dict | None:
+    """Partie contenant un instant du match et instant local ; None si hors des parties connues (jamais deviné)."""
+    if second is None or len(parts) < 2:
+        return None
+    try:
+        second = float(second)
+    except (TypeError, ValueError):
+        return None
+    for i in range(len(parts) - 1, -1, -1):
+        p = parts[i]
+        if second >= p["offset"]:
+            local = second - p["offset"]
+            try:
+                duration = float(p.get("duration")) if p.get("duration") is not None else None
+            except (TypeError, ValueError):
+                duration = None
+            if i == len(parts) - 1 and duration is not None and local > duration + 0.5:
+                return None  # au-delà de la dernière partie connue
+            return {"index": p["index"], "name": p.get("name") or "", "local_second": round(local, 3), "kind": p["kind"]}
+    return None
+
+
 def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
     """Résumé du codage statistique (score codé, couverture des 12 familles) ; None sans codage."""
     from analytics.app_bridge import coding_summary, score_check
@@ -106,11 +154,9 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
         summary["names"] = names
         ocr = ((snapshot or {}).get("diagnostics") or {}).get("latest_repeated_score")
         summary["score_check"] = score_check(summary["score"], ocr, summary.get("shootout"), summary.get("missing_periods"))
-        parts = _video_parts(match)
-        if len(parts) >= 2 and summary.get("timeline"):  # P2-246 : fichier d'origine de chaque instant codé
-            summary["timeline"] = [
-                {**e, "video_part": (_with_video_part([{"second": e["video_s"]}], parts)[0].get("video_part"))}
-                if e.get("video_s") is not None else e for e in summary["timeline"]]
+        parts = _timeline_parts(db, match)
+        if len(parts) >= 2 and summary.get("timeline"):  # P2-246 / P2-248 : vidéo d'origine de chaque instant codé
+            summary["timeline"] = [{**e, "video_part": _part_info(e.get("video_s"), parts)} for e in summary["timeline"]]
     return summary
 
 
@@ -233,10 +279,12 @@ def _unified_timeline(snapshot: dict, stats_summary: dict | None, db: Session | 
     )
     # P2-246 : vidéo assemblée depuis plusieurs fichiers — chaque ligne placée indique aussi le fichier d'origine et
     # l'instant dans ce fichier (comme les candidats et extraits, P2-224). Une ligne sans instant reste sans partie.
-    parts = _video_parts(match) if match is not None else []
+    parts = _timeline_parts(db, match)
     if len(parts) >= 2:
-        timeline["rows"] = [_with_video_part([r], parts)[0] if r.get("second") is not None else r
-                            for r in timeline["rows"]]
+        for r in timeline["rows"]:
+            info = _part_info(r.get("second"), parts)
+            if info:
+                r["video_part"] = info
     return timeline
 
 

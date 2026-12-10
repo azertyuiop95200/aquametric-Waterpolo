@@ -299,9 +299,12 @@ def _video_play(link, vs, parts=None):
     timed = sorted((p for p in parts or [] if isinstance(p.get('offset'), (int, float))), key=lambda p: p['offset'])
     if len(timed) >= 2:
         part = next((p for p in reversed(timed) if vs >= p['offset']), None)
+        local = vs - part['offset'] if part is not None else 0
+        last = part is timed[-1] if part is not None else False
+        if last and isinstance(part.get('duration'), (int, float)) and local > part['duration'] + 0.5:
+            part = None  # au-delà de la dernière partie connue : rien n'est deviné
         if part is not None:
-            local = vs - part['offset']
-            out += (f'<br><span class="sub video-part">fichier {E(str(part.get("index") or timed.index(part) + 1))} · '
+            out += (f'<br><span class="sub video-part">{E(part.get("kind") or "fichier")} {E(str(part.get("index") or timed.index(part) + 1))} · '
                     f'{int(local) // 60}:{int(local) % 60:02d}</span>')
     return out
 
