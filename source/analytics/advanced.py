@@ -411,12 +411,25 @@ def coverage(events, tracking=False, tracked_shots=0):
     sup_floored = bool(floored_args) or opps_unknown
     # P1-272 : plancher entièrement dû à une brutalité -> ce ne sont pas des exclusions qui manquent.
     sup_floor_brutality = bool(floored_args) and not opps_unknown and all(floor_from_brutality(*a) for a in floored_args)
+    # P2-279 : « Partiel » sans dire ce qui manque (exigence générique « Tirs arrêtés et relances » déjà en partie
+    # remplie) : la colonne de droite nomme maintenant la composante absente de la famille.
+    missing = {'arret_or_relance': 'relances de la gardienne non codées (lignes « relance »)' if c['relance'] == 0 else '',
+               'defense': ' et '.join(x for x, n in (('interceptions', c['interception']), ('duels', c['duel'])) if not n)
+                          + (' non codés' if not c['interception'] or not c['duel'] else ''),
+               'situations': ' ; '.join(x for x, ok in (
+                   ('occasions de supériorité non relevées (exclusions, ou situation « superiorite » / « inferiorite »)',
+                    sup_known),
+                   ('contre-attaques non codées (lignes « possession » avec une situation, ex. « contre_attaque »)',
+                    ca_known)) if not ok),
+               'faute_excl': 'aucune exclusion codée (lignes « exclusion »)'}
     rows = []
     for name, key, need in FAMILIES:
         if not have[key]:
             status = 'Non mesuré'
         elif partial.get(key):
             status = 'Partiel'
+            if missing.get(key):
+                need = f'{need} — manque : {missing[key]}'
         else:
             status = 'Mesuré'
         # P1-332 : la position des tirs (x, y) ne sert qu'aux zones de tir ; un match complet codé sans position
@@ -426,9 +439,10 @@ def coverage(events, tracking=False, tracked_shots=0):
             if name == 'Buts et score':
                 status = 'Mesuré'
             else:
-                need = f'{need} ; position des tirs (x, y) pour les zones de tir ({c["tir"] - loc} sur {c["tir"]} sans position)'
+                need = f'{need} — manque : position des tirs (x, y) pour les zones de tir ({c["tir"] - loc} sur {c["tir"]} sans position)'
         if key == 'possession' and not have[key] and c['perte']:
             status = 'Partiel'            # pertes codées sans possessions : ni durée ni % de pertes (P1-85)
+            need = f'{need} — manque : lignes « possession » (seules des pertes sont codées : ni nombre ni durée des possessions)'
         if key == 'alternatives' and not tracking and loc:
             status = 'Partiel'            # choix de tir par zone sans alternatives spatiales
         # P1-250 : mêmes règles que le rapport. Feuille de buteuses (seuls des tirs « but », P1-243) : tirs / cadrage
