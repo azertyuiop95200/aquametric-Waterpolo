@@ -30,6 +30,11 @@ def f1(v, unit='', nd=1):
     return '–' if v is None else f'{dec(v, nd)}{unit}'
 
 
+def ratio_or_none(n, total):
+    """P1-313 : couverture « n/total » ; « – (aucun tir codé) » quand le total est nul, jamais « 0/0 »."""
+    return f'{n}/{total}' if total else '– (aucun tir codé)'
+
+
 def nb(n, sing, plur=None):
     """« 1 but », « 3 buts », « 0 but » : nombre + mot accordé (P3-19 ; 0 et 1 au singulier en français)."""
     return f"{n} {sing if abs(n) < 2 else (plur or sing + 's')}"
@@ -1208,8 +1213,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     if tracking_quality:
         tq = ('<h3>Suivi vidéo</h3><table><tbody>' + ''.join(f'<tr><td>{E(str(k))}</td><td>{E(str(v))}</td></tr>' for k, v in tracking_quality.items()) + '</tbody></table>')
     secs.append('<section id="qualite"><h2>Qualité des données et méthode</h2><table><tbody>'
-                f'<tr><td>Événements codés</td><td>{q["evenements"]}</td></tr><tr><td>Tirs localisés</td><td>{q["tirs_localises"]}/{q["tirs"]}</td></tr>'
-                f'<tr><td>Tirs avec tireuse identifiée</td><td>{q["tirs_avec_tireuse"]}/{q["tirs"]}</td></tr><tr><td>Possessions codées</td><td>{q["possessions_codees"]}</td></tr>'
+                f'<tr><td>Événements codés</td><td>{q["evenements"]}</td></tr><tr><td>Tirs localisés</td><td>{ratio_or_none(q["tirs_localises"], q["tirs"])}</td></tr>'
+                f'<tr><td>Tirs avec tireuse identifiée</td><td>{ratio_or_none(q["tirs_avec_tireuse"], q["tirs"])}</td></tr><tr><td>Possessions codées</td><td>{q["possessions_codees"]}</td></tr>'
                 + (f'<tr id="situationHeritee"><td>Tirs sans situation saisie, rattachés à la situation de leur possession '
                    f'(supériorité, infériorité, contre-attaque)</td><td>{q["tirs_situation_heritee"]}/{q["tirs"]}</td></tr>'
                    if q.get('tirs_situation_heritee') else '')

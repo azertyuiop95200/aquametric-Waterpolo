@@ -863,8 +863,10 @@ def compute(events, pool=None, team_names=None):
                               or any(e['type'] == 'possession' and e['issue'] == 'penalty_obtenu' for e in events))
     # Passes décisives mesurées seulement si au moins un but porte sa passeuse (colonne joueur2) ou si des passes sont
     # codées : un codage sans passeuse affichait « 0 passe décisive » pour toutes les joueuses (P1-83).
+    # P1-313 : des passes codées SANS aucun tir codé ne mesurent pas les passes décisives (aucun but connu à
+    # attribuer) : « Passes déc. 0 » pour chaque passeuse était inventé.
     S['passes_dec_mesurees'] = (any(e['issue'] == 'but' and e['joueur2'] and e['situation'] != 'penalty' for e in shots)
-                                or any(e['type'] == 'passe' for e in events))
+                                or (bool(shots) and any(e['type'] == 'passe' for e in events)))
     # P1-105 : même règle par équipe — une équipe dont aucun but (hors penalty) ne porte la passeuse et qui n'a aucune
     # passe codée a des passes décisives inconnues (codage des passeuses pour l'autre équipe seulement), pas « 0 ».
     S['passes_dec_inconnues'] = [T for T in ('A', 'B')
