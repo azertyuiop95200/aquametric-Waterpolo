@@ -328,6 +328,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   réussite au tir seulement si toutes les lignes de l'équipe ont buts ET tirs ; équipe sans colonne = « – ») inséré après
   la légende par `match_stats_routes._box_only_comparison` UNIQUEMENT si la source du rapport n'a aucune action (jamais
   mélangé avec un codage). `tests/test_box_only_team_comparison_p2_261.py` (4 tests).
+- [x] **P3-79** (passage 175) Carte d'un match de la bibliothèque (`/analysis-library`) : étiquette « SPARSE · 0 % »
+  (valeur interne anglaise) sans dire que cette couverture ne compte que les preuves vidéo vérifiées — un match codé
+  semblait n'avoir aucune donnée. FAIT : « Preuves vidéo : Insuffisante · 0 % » (libellés de `measurement_report.LABELS`)
+  + infobulle « statistiques codées ou importées non comptées ». `tests/test_library_video_coverage_label_p3_79.py`.
 - [x] **P3-78** (passage 174) Bandeau « Statistiques codées » (page du match…) : efficacité 2/3 = « 66,7 % » alors que le
   rapport complet dit « 67 % ». FAIT : `templates/_coded_stats_notice.html` affiche `pct(…, 0)` (entier, moitié vers le
   haut comme `report.r0`) ; la valeur JSON (`coded_stats_payload`) garde sa décimale. `tests/test_coded_notice_pct_rounding_p3_78.py`.

@@ -278,6 +278,11 @@ def premium_analysis_library(
         mid = row["match"].id
         row["measured"] = bool(row["verified_events"] or row["player_rows"])
         row["coded_count"], row["box_players"], row["coded_score"] = coded.get(mid, 0), boxes.get(mid, 0), scores.get(mid)
+        # Passage 175 : « SPARSE · 0 % » (anglais brut) laissait croire que le match n'avait aucune donnée alors que la
+        # couverture ne mesure que les preuves vidéo vérifiées — même pour un match entièrement codé.
+        from services.measurement_report import LABELS as _ML
+        readiness = str((row.get("coverage") or {}).get("readiness") or "")
+        row["coverage_label"] = _ML.get(f"valeur:readiness:{readiness}", readiness)
 
     stmt = select(MatchLibraryItem).order_by(MatchLibraryItem.created_at.desc(), MatchLibraryItem.id.desc())
     if competition.strip():
