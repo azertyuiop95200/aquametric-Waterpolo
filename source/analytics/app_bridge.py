@@ -1385,7 +1385,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
         raise ValueError(f'Trop de fichiers (max {MAX_IMPORT_FILES}).')
     kept, errors, seen, dup, orphans = [], [], set(), [0], []
     slots = {}  # (periode, chrono, equipe, type) -> fichier de la 1re occurrence
-    video_index = {}  # P1-319 : action sans video_s -> (fichier, ligne gardée, video_s)
+    video_index = {}  # P1-319/P1-320 : action sans colonnes complémentaires -> [(fichier, ligne gardée, valeurs)]
     for name, raw in files:
         label = str(name or 'fichier')[:80]
         if raw is None or len(raw) > MAX_IMPORT_BYTES:
@@ -1645,6 +1645,13 @@ def _board_clock(row, readings):
     return None
 
 
+COMPLEMENTARY = ('video_s', 'x', 'y', 'joueur2', 'gardienne', 'note')
+
+
+def _blank(value):
+    return value is None or value == ''
+
+
 def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots, kept, dup,
                 readings=None, orphans=None, part_count=None, video_index=None):
     """Valide et ajoute les lignes d'un fichier / d'une feuille (doublons inter-fichiers ignorés).
@@ -1692,15 +1699,22 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
             continue
         e = parsed_row[0]
         if video_index is not None:
-            bare = tuple(kv for kv in key if kv[0] != 'video_s')
-            prev = video_index.get(bare)
-            if prev is not None and prev[0] != label and (prev[2] is None) != (e.get('video_s') is None):
-                if prev[2] is None:  # l'instant vidéo complète la ligne déjà gardée
-                    prev[1]['video_s'] = row.get('video_s')
-                    video_index[bare] = (prev[0], prev[1], e.get('video_s'))
+            # P1-320 (généralise P1-319) : même action dans deux sources dont les colonnes se COMPLÈTENT (instant
+            # vidéo, position x/y, passeuse, gardienne présents d'un seul côté, aucune valeur contradictoire) = une
+            # seule action, complétée. Plusieurs candidates ou une valeur différente = rien n'est fusionné.
+            bare = tuple(kv for kv in key if kv[0] not in COMPLEMENTARY)
+            candidates = [entry for entry in video_index.get(bare, ()) if entry[0] != label
+                          and all(_blank(entry[2].get(f)) or _blank(e.get(f)) or entry[2].get(f) == e.get(f)
+                                  for f in COMPLEMENTARY if f != 'note')]
+            if len(candidates) == 1:
+                _, kept_row, kept_parsed = candidates[0]
+                for f in COMPLEMENTARY:
+                    if _blank(kept_parsed.get(f)) and not _blank(e.get(f)):
+                        kept_row[f] = row.get(f)
+                        kept_parsed[f] = e.get(f)
                 dup[0] += 1  # compté comme doublon entre fichiers (une seule action gardée)
                 continue
-            video_index.setdefault(bare, (label, row, e.get('video_s')))
+            video_index.setdefault(bare, []).append((label, row, dict(e)))
         file_keys.add(key)
         slot = (e['periode'], e['chrono'], e['equipe'], e['type'])
         first = slots.setdefault(slot, label)
