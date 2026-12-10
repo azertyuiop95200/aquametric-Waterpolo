@@ -291,6 +291,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   10 décembre, déjà joué, date ambiguë) et « Prochains adversaires » = 5 premiers matchs de la saison (passés). FAIT :
   `main._upcoming_fixtures` (non terminés, date ≥ aujourd'hui UTC), date « JJ/MM », « Aucun match à venir » sinon ;
   le calendrier complet reste listé. `tests/test_my_team_next_fixture_p2_255.py` (2).
+- [x] **P2-256** (passage 172) Bandeau « Statistiques codées » (page du match, rapport coach, analyse approfondie,
+  tactique) : « Supériorité (6c5) 1 / 1 (100 %) » (buts / tirs dans la situation) se lisait comme un taux de conversion
+  à 100 % alors que le rapport complet dit « 1/≥2, % non mesuré ». FAIT : lignes « Buts / tirs · <situation> » + note
+  `#codedNoticeSituationNote` (taux de supériorité = rapport complet). `tests/test_coded_notice_situation_label_p2_256.py`.
+  Noté : arrondi « 66,7 % » (bandeau) vs « 67 % » (rapport complet) — cosmétique, non traité.
 - [x] **P3-73** (passage 171) Catégorie affichée « Women » (valeur enregistrée) sur la page résultat, la page de capture
   d'onglet (« Match ciblé ») et le rapport portable. FAIT : `rating_labels.category_label` → « Féminin ».
   `tests/test_category_label_fr_p3_73.py` (1).
