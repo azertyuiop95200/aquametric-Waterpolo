@@ -64,3 +64,54 @@ def test_invalid_link_is_refused_and_nothing_is_created():
                  extra_video_urls="https://example.com/x.mp4").status_code == 400
     with SessionLocal() as db:
         assert db.scalar(select(func.count(Match.id))) == before
+
+
+def _browser_submit(accept: bool):
+    """Formulaire réel dans Chromium : lien YouTube + fichier de stats choisis, clic sur « Analyser sur ordinateur »."""
+    import pytest
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        pytest.skip("playwright absent")
+    from pathlib import Path
+    html = _client().get("/matches/new").text
+    js = (Path(__file__).resolve().parents[1] / "static" / "analysis-input-mobile.js").read_text(encoding="utf-8")
+    posts = []
+
+    def handle(route):
+        req = route.request
+        if req.url.endswith("/static/analysis-input-mobile.js"):
+            return route.fulfill(body=js, content_type="application/javascript")
+        if req.method == "POST":
+            posts.append((req.url.split("http://aqua.test", 1)[-1], req.headers.get("content-type", "")))
+            return route.fulfill(body="ok")
+        if req.url == "http://aqua.test/matches/new":
+            return route.fulfill(body=html, content_type="text/html")
+        return route.fulfill(body="")
+    with sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Exception as exc:  # navigateur non installé sur la machine de test
+            pytest.skip(f"chromium indisponible : {exc}")
+        page = browser.new_page()
+        page.route("**/*", handle)
+        page.goto("http://aqua.test/matches/new")
+        page.fill("input[name=opponent]", "Rivales")
+        page.fill("#desktopVideoUrl", "https://youtu.be/AAAAAAAAAAA")
+        page.set_input_files("#statsFilesInput", files=[{"name": "ev.csv", "mimeType": "text/csv",
+                                                          "buffer": CSV.encode()}])
+        page.on("dialog", lambda d: d.accept() if accept else d.dismiss())
+        page.click("#desktopAnalyzeSubmit")
+        page.wait_for_timeout(800)
+        browser.close()
+    return posts
+
+
+def test_link_button_with_chosen_stats_files_sends_them_after_confirmation():
+    posts = _browser_submit(accept=True)
+    assert len(posts) == 1 and posts[0][0] == "/stats/import/new" and posts[0][1].startswith("multipart/form-data")
+
+
+def test_link_button_without_confirmation_saves_the_link_alone():
+    posts = _browser_submit(accept=False)
+    assert len(posts) == 1 and posts[0][0] == "/analysis/url/create"

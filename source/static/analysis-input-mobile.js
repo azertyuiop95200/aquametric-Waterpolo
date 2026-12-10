@@ -40,6 +40,19 @@
   selectMode(mobileLike ? 'phone' : 'desktop');
   $('analysisForm').addEventListener('submit', event => {
     // Enter in a URL field must follow the active source, not the outer upload action.
+    // P2-219 : fichiers de stats choisis + bouton du lien (formulaire url-encodé) = fichiers jamais envoyés, en
+    // silence. Le bouton des statistiques enregistre aussi le lien YouTube : on lui confie l'envoi.
+    const statsFiles = $('statsFilesInput');
+    const linkButtons = ['desktopAnalyzeSubmit', 'phoneLinkSubmit'];
+    if (event.submitter && linkButtons.includes(event.submitter.id) && statsFiles && statsFiles.files && statsFiles.files.length) {
+      event.preventDefault();
+      const submitter = event.submitter;
+      const keepFiles = window.confirm('Des fichiers de statistiques sont choisis : créer le match depuis ces fichiers en gardant le lien YouTube ? (Annuler : enregistrer le lien seul, sans les fichiers.)');
+      if (!keepFiles) statsFiles.value = '';
+      // Hors de l'événement en cours : un requestSubmit pendant « submit » est ignoré par le navigateur.
+      setTimeout(() => $('analysisForm').requestSubmit(keepFiles ? $('statsFilesSubmit') : submitter), 0);
+      return;
+    }
     if (!event.submitter) {
       event.preventDefault();
       const desktopTarget = $('desktopSource') && $('desktopSource').value === 'file' ? 'desktopFileSubmit' : 'desktopAnalyzeSubmit';
