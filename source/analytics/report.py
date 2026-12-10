@@ -23,6 +23,12 @@ def _pname(S, team, cap):
     return f' <span class="player-name">{E(name)}</span>' if name else ''
 
 
+def _pname_text(S, team, cap):
+    """P2-242 : même nom en texte brut (infobulle SVG <title>)."""
+    name = (S.get('noms_joueuses') or {}).get((team, cap))
+    return f' {name}' if name else ''
+
+
 def de(name):
     """« de Granville » / « d'Aix » / « d'Équipe B » (P3, passage 146 : « Meilleure période de Équipe B »)."""
     text = str(name or '')
@@ -168,7 +174,7 @@ def score_timeline_svg(S, w=720, h=180):
         for g in tl:
             if g['equipe'] == team:
                 out.append(f'<circle cx="{px(g["t"]):.1f}" cy="{py(g[team]):.1f}" r="4" fill="{col}" stroke="var(--surface)" stroke-width="2">'
-                           f'<title>{E(S["noms"][team])} #{E(g["joueur"] or "?")} → {g["A"]}-{g["B"]} ({E(SITUATION_LABEL.get(g["situation"], ""))})</title></circle>')
+                           f'<title>{E(S["noms"][team])} #{E(g["joueur"] or "?")}{E(_pname_text(S, team, g["joueur"]))} → {g["A"]}-{g["B"]} ({E(SITUATION_LABEL.get(g["situation"], ""))})</title></circle>')
     out.append('</svg>')
     return ''.join(out)
 
@@ -296,13 +302,13 @@ def goals_table(S, video_link=None):
         vs = g.get('video_s')
         play = (f'<a href="{E(link)}{vs:.0f}" title="Revoir à {vs:.0f} s">▶ {int(vs) // 60}:{int(vs) % 60:02d}</a>'
                 if link and vs is not None else '–')
-        passer = ('#' + E(g['passeuse'])) if g.get('passeuse') else '–'
+        passer = ('#' + E(g['passeuse']) + _pname(S, g['equipe'], g['passeuse'])) if g.get('passeuse') else '–'
         if g.get('passeuse') and g.get('passeuse_deduite'):  # P1-162
             passer += (' <span class="sub" title="déduite de la passe réussie codée vers la buteuse juste avant le but">'
                        '(passe codée)</span>')
         rows.append(f'<tr><td>{period_label(g["periode"])} {c // 60:02d}:{c % 60:02d}</td>'
                     f'<td><span class="chip" style="background:var(--{g["equipe"]})"></span>{E(S["noms"][g["equipe"]])}</td>'
-                    f'<td>#{E(g["joueur"] or "?")}</td><td>{passer}</td>'
+                    f'<td>#{E(g["joueur"] or "?")}{_pname(S, g["equipe"], g["joueur"])}</td><td>{passer}</td>'
                     f'<td>{E(SITUATION_LABEL.get(g["situation"], g["situation"]))}</td><td><b>{g["A"]}–{g["B"]}</b></td><td>{play}</td></tr>')
     return ('<h3 id="listeButs">Liste des buts</h3><div style="overflow-x:auto"><table><thead><tr><th>Instant</th><th>Équipe</th>'
             '<th>Buteuse</th><th>Passe déc.</th><th>Situation</th><th>Score</th><th>Vidéo</th></tr></thead><tbody>'
@@ -349,8 +355,8 @@ def fouls_table(S, video_link=None):
         kind = 'Penalty concédé' if f['type'] == 'penalty_concede' else 'Exclusion'
         rows.append(f'<tr><td>{period_label(f["periode"])} {c // 60:02d}:{c % 60:02d}</td>'
                     f'<td><span class="chip" style="background:var(--{f["equipe"]})"></span>{E(S["noms"][f["equipe"]])}</td>'
-                    f'<td>{kind}</td><td>{("#" + E(f["joueur"])) if f.get("joueur") else "–"}</td>'
-                    f'<td>{("#" + E(f["provoquee_par"])) if f.get("provoquee_par") else "–"}</td>'
+                    f'<td>{kind}</td><td>{("#" + E(f["joueur"]) + _pname(S, f["equipe"], f["joueur"])) if f.get("joueur") else "–"}</td>'
+                    f'<td>{("#" + E(f["provoquee_par"]) + _pname(S, "B" if f["equipe"] == "A" else "A", f["provoquee_par"])) if f.get("provoquee_par") else "–"}</td>'
                     f'<td>{"–" if no_shots or ("B" if f["equipe"] == "A" else "A") in uncoded else "oui" if f["but_adverse_20s"] else ("non (fin de période)" if c < 20 else "non")}</td>'
                     f'<td>{play}</td></tr>')
     return ('<h3 id="listeExclusions">Exclusions et penalties</h3><div style="overflow-x:auto"><table><thead><tr><th>Instant</th>'
@@ -1101,8 +1107,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         pz = X['passes']
         if not pz['passes']:
             return f'<div><h3>{E(X["nom"])}</h3><p class="sub">Aucune passe codée.</p></div>'
-        top = ''.join(f'<tr><td>#{E(a)} → #{E(b)}</td><td>{n}</td></tr>' for (a, b), n in pz['reseau'][:8])
-        hub = (f'Plaque tournante : #{E(pz["plaque_tournante"])} (passes réussies données + reçues).'
+        top = ''.join(f'<tr><td>#{E(a)}{_pname(S, T, a)} → #{E(b)}{_pname(S, T, b)}</td><td>{n}</td></tr>'
+                      for (a, b), n in pz['reseau'][:8])
+        hub = (f'Plaque tournante : #{E(pz["plaque_tournante"])}{_pname(S, T, pz["plaque_tournante"])} (passes réussies données + reçues).'
                if pz.get('plaque_tournante') else
                'Plaque tournante non déterminée (aucune passe réussie attribuée ou égalité entre joueuses).')
         links = (f'<table><thead><tr><th>Liaison la plus utilisée</th><th>Passes</th></tr></thead><tbody>{top}</tbody></table>'
@@ -1229,7 +1236,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 opts = '; '.join(f"partenaire à {dec(o['distance_but'])} m du but, libre de {dec(o['espace'])} m" for o in sn['options']) or 'aucune partenaire plus proche et libre'
                 free_txt = f'tireuse libre de {dec(sn["espace_tireuse"])} m'
             lab = dict(but='but', arret='arrêté', hors_cadre='hors cadre', contre='contré', poteau='poteau').get(e['issue'], e['issue'])
-            cards += (f'<div><h3>{E(S["noms"][e["equipe"]])} #{E(e["joueur"] or "?")} — {E(lab)} · {period_label(e["periode"])} '
+            cards += (f'<div><h3>{E(S["noms"][e["equipe"]])} #{E(e["joueur"] or "?")}{_pname(S, e["equipe"], e["joueur"])} — {E(lab)} · {period_label(e["periode"])} '
                       f'{int(e["chrono"]//60)}:{int(e["chrono"]%60):02d}</h3>{iso_svg(sn, pool)}'
                       f'<p class="sub">Tir à {dec(sn["distance_tir"])} m, {free_txt}. Options : {E(opts)}.</p></div>')
         secs.append('<section id="tir3d"><h2>Moment du tir en 3D et alternatives</h2>'
@@ -1270,7 +1277,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         for T in ('A', 'B'):
             shots = [d for d in so.get('detail') or [] if d['equipe'] == T]
             if shots:
-                cells = ' '.join(f"{'✓' if d['issue'] == 'but' else '✗'}{'#' + E(d['joueur']) if d['joueur'] else '?'}" for d in shots)
+                cells = ' '.join(f"{'✓' if d['issue'] == 'but' else '✗'}{'#' + E(d['joueur']) + _pname(S, T, d['joueur']) if d['joueur'] else '?'}"
+                                 for d in shots)
                 rows.append(f'<li>{E(noms[T])} : {cells}</li>')
         if not rows:
             return ''
