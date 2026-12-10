@@ -18,6 +18,7 @@ directement la base ``capture_turbo_routes``.
 """
 from __future__ import annotations
 
+from services.rating_labels import category_label  # P3-73
 import io
 import json
 import logging
@@ -206,7 +207,7 @@ def _v5_page(match_id: int, request: Request, db: Session = Depends(get_db)):
         scope_end_second=scope_end,
         scope_mode=mode,
     )
-    scope_panel = f'''<div class="capture-permission" id="matchScopeState"><b>Match ciblé</b><div>{_escape(str(match.team.name or ''))} vs {_escape(str(match.opponent or ''))} · {_escape(str(getattr(match.team, 'category', '') or 'catégorie non précisée'))}. Portée: {mode}.</div><div style="margin-top:8px">Si la vidéo contient plusieurs rencontres, AquaMetric compare les bandeaux OCR et demande une plage avant de mélanger deux matchs.</div></div>'''
+    scope_panel = f'''<div class="capture-permission" id="matchScopeState"><b>Match ciblé</b><div>{_escape(str(match.team.name or ''))} vs {_escape(str(match.opponent or ''))} · {_escape(category_label(getattr(match.team, 'category', '')) if getattr(match.team, 'category', '') else 'catégorie non précisée')}. Portée: {mode}.</div><div style="margin-top:8px">Si la vidéo contient plusieurs rencontres, AquaMetric compare les bandeaux OCR et demande une plage avant de mélanger deux matchs.</div></div>'''
     html = html.replace(
         '<div class="capture-warning"><b>Rapport prioritaire :</b>',
         '<div class="capture-permission" id="videoProofState"><b>Vidéo réelle</b><div>En attente d’une image vidéo décodée côté serveur.</div></div>\n    ' + scope_panel + '\n    <div class="capture-warning"><b>Rapport prioritaire :</b>',

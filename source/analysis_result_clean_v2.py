@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from db import get_db
 from analysis_product_routes import TEMPLATES, _owned_match
+from services.rating_labels import category_label  # P3-73
 from services.analysis_product import analysis_snapshot, youtube_segment_embed
 from services.deep_analysis_sequences import sequence_gallery, sequence_summary
 from services.video import youtube_embed
@@ -320,7 +321,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "sequence_summary": sequence_summary(sequences),
             "source_embed": source_embed,
             "capture_progress": report_progress(match, db=db),
-            "category": getattr(match.team, "category", "") or "Non précisée",
+            "category": category_label(getattr(match.team, "category", "")) if getattr(match.team, "category", "") else "Non précisée",  # P3-73
             "video_parts": video_parts,
             "stats_summary": stats_summary,
             "timebase_notice": _timebase_notice(db, match) if stats_summary else "",

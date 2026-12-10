@@ -267,6 +267,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P3-72** (passage 170) Page de codage, « Importer des fichiers de stats » : ≈ 25 lignes d'aide sur les formats
   toujours dépliées au-dessus du formulaire. FAIT : phrase courte `#importShort` + aide complète repliée
   (`<details id="importFormats">`), formulaire inchangé. `tests/test_coding_journal_labels_p2_251.py::test_import_help_is_folded_p3_72`.
+- [x] **P2-252** (passage 171, formulaire « Nouvelle analyse » par clics dans Chromium) Toute erreur d'un formulaire envoyé
+  par le navigateur (2 fichiers vidéo identiques, format refusé, lien non http, champ manquant, match introuvable…) affichait
+  le JSON brut `{"detail": …}` (64 `HTTPException(400)` concernées). FAIT : `main.py` gestionnaires `StarletteHTTPException`
+  / `RequestValidationError` → page `templates/form_error.html` (message, « Revenir au formulaire » = Referer du même site
+  via `safe_next`, sinon `/matches/new`) UNIQUEMENT pour une navigation (`Sec-Fetch-Mode: navigate`, ou `Accept: text/html`
+  sans cet en-tête) ; `fetch` / `/api/` / `.json|.csv|.zip` / clients de test gardent le JSON ; 401 → connexion inchangé.
+  `services/html_errors.py`. `tests/test_form_error_page_p2_252.py` (5).
+- [x] **P2-253** (passage 171, idem) Import de plusieurs fichiers vidéo : pendant l'assemblage en tâche de fond
+  (`video_path` vide), la page résultat disait « Aucune vidéo : facultatif si tu as un fichier de stats » et « pas encore de
+  données (importe ou capture la vidéo) ». FAIT : `#partsAssembling` (« assemblage des parties en cours, l'analyse démarre
+  ensuite »), résumé et étape 3 cohérents ; assemblage échoué → `#partsAssemblyFailed` + formulaire de réimport.
+  `tests/test_parts_assembling_state_p2_253.py` (2).
+- [x] **P3-73** (passage 171) Catégorie affichée « Women » (valeur enregistrée) sur la page résultat, la page de capture
+  d'onglet (« Match ciblé ») et le rapport portable. FAIT : `rating_labels.category_label` → « Féminin ».
+  `tests/test_category_label_fr_p3_73.py` (1).
+- [ ] **P3-74** (passage 171, vu dans Chromium) Barre latérale : fond qui s'arrête à ~720 px de haut sur une page longue
+  (`/matches/new` en 1280 px de large). Critère : fond continu sur toute la hauteur (capture Playwright pleine page).
+- [ ] **P3-75** (passage 171) Page de capture d'onglet : « Portée: auto. » (anglicisme, espace avant « : ») →
+  « Portée : automatique ». Fichier : `capture_turbo_routes_v7.py` (`scope_panel`).
 - [x] **Vérifié passage 165, rien à faire** : bloc « Analyse automatique des actions — l'administrateur doit connecter le moteur » affiché pour un lien seul (lacune du passage 164) : JUSTE, le moteur Gemini lit aussi les liens YouTube publics (`tracking3d_routes._gemini_segment` → `analyze_youtube_segment`).
 - [x] **P3-68** (passage 164, rapport statistique) Contrôle de cohérence P2-80 : « tir « jeu_place » dans une possession « superiorite » » (codes internes). FAIT : `analytics/consistency._situation_fr` → « tir « Jeu placé (6c6) » dans une possession « Supériorité (6c5) » ». `tests/test_analytics_consistency.py::test_shot_situation_contradicting_its_possession_is_flagged` (assertion sur le code remplacée par l'assertion sur les deux libellés). Vérifié : les messages de rejet à l'import citent volontairement la valeur saisie (brute).
 - [x] **P2-228** (passage 164, fichiers de stats) Colonne « Receveuse » / « Receveur » / « Receiver » / « Pass receiver » d'un export de passes : listée « non lue » → passes reçues et réseau de passes perdus (« Aucune liaison mesurée » alors que le fichier les donnait). FAIT : `analytics/app_bridge.RECEIVER_HEADERS` (synonymes de joueur2) ; `_file_rows` ne garde la receveuse que sur les lignes « passe » (jamais prise pour une passeuse décisive sur un tir) ; avec une colonne passeuse en plus, les DEUX sont lues (passeuse = joueur2 des tirs, receveuse = joueur2 des passes ; deux valeurs différentes sur une passe = ligne rejetée, jamais tranché). `tests/test_receiver_column_p2_228.py` (3).
@@ -5678,3 +5697,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; Chromium : formulaire « Nouvelle analyse » (`match_new.html` + JS mobile) de bout en
   bout par clics (fichier, plusieurs fichiers, liens YouTube multiples, fichiers de stats), page `/matches` et tableau de bord.
+
+### 2026-12-10 ~14:40–15:25 UTC (passage 171)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 170. Angle (priorité notée) : formulaire
+  « Nouvelle analyse » de bout en bout PAR CLICS dans Chromium (uvicorn + Playwright) : lien YouTube + partie 2 (options),
+  2 fichiers vidéo (identiques puis distincts, ffmpeg), puis page résultat pendant et après l'assemblage.
+- Fait : P2-252 (erreurs de formulaire = page lisible, plus de JSON brut), P2-253 (état « assemblage en cours » au lieu de
+  « Aucune vidéo »), P3-73 (catégorie en français). Vérifié sans défaut : lien YouTube + partie supplémentaire → page de
+  capture d'onglet ; 2 fichiers → manifeste (part1 00:00, part2 00:08) ; doublon détecté.
+- Tests : 3 nouveaux fichiers (8 tests) ; aucun test existant modifié ; suite complète locale 2 017 passés avant push
+  (2 fichiers rapidocr désélectionnés, verts en CI).
+- Lacunes : P3-74 (fond de la barre latérale), P3-75 (« Portée: auto. ») ; mode téléphone et fichiers de stats du
+  formulaire pas encore parcourus par clics.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
+  P0-14 (b–d) sur vraies vidéos 1080p ; Chromium : formulaire en mode téléphone (viewport mobile) et « Créer le match depuis
+  les statistiques » (CSV + xlsx + options), page `/matches` et tableau de bord.

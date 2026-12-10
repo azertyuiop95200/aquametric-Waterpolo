@@ -1,7 +1,7 @@
 <!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rapport - {{match.team.name}} - {{match.opponent}}</title>
 <style>body{max-width:900px;margin:32px auto;padding:0 20px;font:16px/1.55 system-ui,sans-serif;color:#173044}h1{font-size:28px}h2{margin-top:28px;color:#075985}table{width:100%;border-collapse:collapse}th,td{text-align:left;border-bottom:1px solid #cbd5e1;padding:9px;overflow-wrap:anywhere}.notice{background:#fff7df;padding:16px;border-left:4px solid #b77912}a{overflow-wrap:anywhere}small{color:#526374}@media print{body{margin:0;max-width:none}tr{break-inside:avoid}}</style>
-<header><small>AQUAMETRIC · RAPPORT DU DOSSIER SAUVEGARDÉ</small><h1>{{match.team.name}} - {{match.opponent}}</h1><p>{{match.competition or 'Compétition non renseignée'}} · {{match.match_date or 'Date non renseignée'}} · {{match.team.category}}</p><p>Match n°{{match.id}} · Export du {{generated_at}}</p></header>
+<header><small>AQUAMETRIC · RAPPORT DU DOSSIER SAUVEGARDÉ</small><h1>{{match.team.name}} - {{match.opponent}}</h1><p>{{match.competition or 'Compétition non renseignée'}} · {{match.match_date or 'Date non renseignée'}} · {{ category_label(match.team.category) }}</p><p>Match n°{{match.id}} · Export du {{generated_at}}</p></header>
 {% if match.video_url %}<p>Source enregistrée : <a href="{{match.video_url}}">{{match.video_url}}</a></p>{% endif %}
 {# P1-326 : match sans aucune vidéo (fichiers de stats seuls) — même règle que la page résultat (P2-217) : plus de
    « Vidéo identifiée mais non analysée », « Analyse sans mesures sportives », moteur d'actions ni mesures physiques. #}

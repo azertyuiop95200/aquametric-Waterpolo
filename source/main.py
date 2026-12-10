@@ -11,6 +11,9 @@ from fastapi import FastAPI, Request, Depends, Form, UploadFile, File, HTTPExcep
 from fastapi.responses import HTMLResponse, RedirectResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.middleware.gzip import GZipMiddleware
 from sqlalchemy.orm import Session, selectinload
@@ -172,6 +175,32 @@ def clean_text(value: str, max_len: int = 160) -> str:
 def login_required_handler(request: Request, exc: HTTPException):
     # Retour à la page demandée après connexion (chemin local seulement, P1-165).
     return RedirectResponse(login_url_for(request.url.path, request.url.query), status_code=303)
+
+
+def _form_error_page(request: Request, status_code: int, detail):
+    """P2-252 : un formulaire envoyé par le navigateur reçoit une page lisible, pas du JSON brut."""
+    from services.html_errors import back_url, readable_detail
+    with SessionLocal() as db:
+        user = current_user(request, db)
+        return render(request, "form_error.html", status_code=status_code, user=user,
+                      code=status_code, message=readable_detail(detail, status_code), back=back_url(request),
+                      is_post=request.method != "GET")
+
+
+@app.exception_handler(StarletteHTTPException)
+async def html_aware_http_exception_handler(request: Request, exc: StarletteHTTPException):
+    from services.html_errors import wants_html_page
+    if exc.status_code >= 400 and wants_html_page(request):
+        return _form_error_page(request, exc.status_code, exc.detail)
+    return await http_exception_handler(request, exc)
+
+
+@app.exception_handler(RequestValidationError)
+async def html_aware_validation_handler(request: Request, exc: RequestValidationError):
+    from services.html_errors import wants_html_page
+    if wants_html_page(request):
+        return _form_error_page(request, 422, exc.errors())
+    return await request_validation_exception_handler(request, exc)
 
 
 @app.get("/", response_class=HTMLResponse)
