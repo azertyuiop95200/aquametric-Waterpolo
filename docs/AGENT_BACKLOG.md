@@ -2648,6 +2648,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `templates/measurement_tables.html` (niveaux de couverture, méthode des possessions, tonalité, confiance, appréciation ;
   `priority_gaps[].key` → libellé de l'information). Exports CSV/JSON inchangés (clés stables).
   `tests/test_measurement_labels_p2_214.py` (2 : aucune clé sans libellé ; aucun terme brut dans le tableau rendu).
+- [x] **P2-269** (passage 177) Fiche joueuse : un match où la joueuse portait un autre bonnet (bonnet de l'effectif absent du match, nom lu identique) n'apparaissait pas. FAIT : `player_coded_stats._match_row` propose la ligne au nom unique (« nom_autre_bonnet ») quand le bonnet de l'effectif est absent du match ; la fiche dit « Bonnet 8 dans ce match (n° 3 dans l’effectif), rapproché par le nom : à vérifier, hors total » et le total l'exclut (« hors 1 match à vérifier »). Bonnet trouvé = prioritaire ; deux lignes au même nom = rien proposé. Jamais fusionné tout seul. `tests/test_player_other_cap_p2_269.py` (2).
 - [x] **P2-268** (passage 176) Fiche joueuse : les matchs dont la seule donnée est une feuille de totaux par joueuse importée (aucune action codée) apparaissent dans « Match par match », marqués « feuille de totaux importée » (valeurs telles qu'importées, colonne absente = « – »). Un match codé garde le codage. `services/player_coded_stats._box_only_rows`, `templates/player_detail.html`. `tests/test_player_box_score_history_p2_268.py`.
 
 ### P3 — nettoyage / optimisation

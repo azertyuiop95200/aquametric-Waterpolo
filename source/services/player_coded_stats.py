@@ -51,29 +51,30 @@ def _number(text):
     return int(v) if v.is_integer() else v
 
 
-def _find_row(rows, team_label, player):
-    mine = [r for r in rows if r.get("equipe") == team_label]
+def _match_row(rows, side_value, cap_key, player):
+    """Ligne de la joueuse : bonnet de l'effectif, sinon nom unique.
+
+    P2-269 : si le bonnet de l'effectif est absent de ce match mais qu'une seule ligne porte exactement le nom de la
+    joueuse, elle est proposée (« nom_autre_bonnet ») : la page la signale à vérifier et elle reste hors des totaux —
+    jamais fusionnée toute seule."""
+    mine = [r for r in rows if r.get("equipe") == side_value]
+    target = _norm(player.name)
+    by_name = [r for r in mine if target and _norm(r.get("nom")) == target]
     if player.cap_number is not None:
         for r in mine:
-            if (r.get("joueuse") or "").strip() == str(player.cap_number):
+            if str(r.get(cap_key) or "").strip() == str(player.cap_number):
                 return r, "bonnet"
-        return None, ""
-    target = _norm(player.name)
-    hits = [r for r in mine if target and _norm(r.get("nom")) == target]
-    return (hits[0], "nom") if len(hits) == 1 else (None, "")
+        return (by_name[0], "nom_autre_bonnet") if len(by_name) == 1 else (None, "")
+    return (by_name[0], "nom") if len(by_name) == 1 else (None, "")
+
+
+def _find_row(rows, team_label, player):
+    return _match_row(rows, team_label, "joueuse", player)
 
 
 def _find_box_row(rows, side, player):
     """Ligne de la joueuse dans une feuille de totaux (bonnet de l'effectif, sinon nom unique)."""
-    mine = [r for r in rows if r.get("equipe") == side]
-    if player.cap_number is not None:
-        for r in mine:
-            if str(r.get("joueur") or "").strip() == str(player.cap_number):
-                return r, "bonnet"
-        return None, ""
-    target = _norm(player.name)
-    hits = [r for r in mine if target and _norm(r.get("nom")) == target]
-    return (hits[0], "nom") if len(hits) == 1 else (None, "")
+    return _match_row(rows, side, "joueur", player)
 
 
 def _box_only_rows(db, player, owner_id, team_name, exclude_ids, limit):
@@ -155,9 +156,11 @@ def player_coded_history(db, player, owner_id):
     out.sort(key=lambda r: r["match"].id, reverse=True)
     totals = {}
     for k, _ in COLUMNS:
-        vals = [r["values"][k] for r in out if r["values"][k] is not None]
-        totals[k] = {"value": round(sum(vals), 1) if vals else None, "measured": len(vals), "of": len(out)}
-    return {"rows": out, "columns": COLUMNS, "totals": totals}
+        sure = [r for r in out if r["matched_by"] != "nom_autre_bonnet"]
+        vals = [r["values"][k] for r in sure if r["values"][k] is not None]
+        totals[k] = {"value": round(sum(vals), 1) if vals else None, "measured": len(vals), "of": len(sure)}
+    to_check = sum(1 for r in out if r["matched_by"] == "nom_autre_bonnet")
+    return {"rows": out, "columns": COLUMNS, "totals": totals, "to_check": to_check}
 
 
 def team_coded_roster(db, team, owner_id):
