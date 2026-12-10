@@ -57,6 +57,40 @@ def _video_parts(match) -> list[dict]:
     return list((manifest or {}).get("parts") or [])
 
 
+def _with_video_part(rows, parts: list[dict]) -> list:
+    """P2-224 : vidéo assemblée depuis plusieurs fichiers — chaque extrait / candidat indique le fichier d'origine et
+    l'instant dans ce fichier (sinon « 00:21 » ne se retrouve que dans la vidéo assemblée, pas dans les fichiers du
+    club). Une fenêtre qui chevauche deux fichiers est signalée."""
+    if len(parts) < 2:
+        return list(rows or [])
+    from services.video_parts import part_at
+    manifest = {"parts": parts}
+    out = []
+    for row in rows or []:
+        if not isinstance(row, dict):
+            out.append(row)
+            continue
+        try:
+            second = float(row.get("second") or 0)
+        except (TypeError, ValueError):
+            out.append(row)
+            continue
+        part = part_at(manifest, second)
+        if not part:
+            out.append(row)
+            continue
+        info = {"index": part.get("index"), "name": part.get("name") or "", "local_second": part["local_second"]}
+        end = row.get("end_second")
+        try:
+            end_part = part_at(manifest, max(second, float(end) - 0.05)) if end is not None else None
+        except (TypeError, ValueError):
+            end_part = None
+        if end_part and end_part.get("index") != part.get("index"):
+            info["spans_to"] = end_part.get("index")
+        out.append({**row, "video_part": info})
+    return out
+
+
 def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
     """Résumé du codage statistique (score codé, couverture des 12 familles) ; None sans codage."""
     from analytics.app_bridge import coding_summary, score_check
@@ -198,7 +232,11 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
     user, match = _owned_match(match_id, request, db)
     snapshot = analysis_snapshot(db, match)
     events = list(snapshot.get("verified_events") or [])
-    sequences = sequence_gallery(db, match, max_total=72)
+    video_parts = _video_parts(match)
+    sequences = _with_video_part(sequence_gallery(db, match, max_total=72), video_parts)
+    automatic = dict(snapshot.get("automatic") or {})
+    if automatic.get("candidates"):
+        automatic["candidates"] = _with_video_part(automatic["candidates"], video_parts)
     source_embed = youtube_embed(match.video_url) if match.video_url else ""
     stats_summary = _stats_summary(db, match, snapshot)
     youtube_parts = _youtube_parts(db, match)
@@ -214,7 +252,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "snapshot": snapshot,
             "interactive_report": True,
             "vision": snapshot.get("vision") or {},
-            "automatic": snapshot.get("automatic") or {},
+            "automatic": automatic,
             "for_verified": _verified_side(events, "for"),
             "against_verified": _verified_side(events, "against"),
             "period_rows": _period_rows(snapshot),
@@ -223,7 +261,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "source_embed": source_embed,
             "capture_progress": report_progress(match, db=db),
             "category": getattr(match.team, "category", "") or "Non précisée",
-            "video_parts": _video_parts(match),
+            "video_parts": video_parts,
             "stats_summary": stats_summary,
             "timebase_notice": _timebase_notice(db, match) if stats_summary else "",
             "unified_timeline": _unified_timeline(snapshot, stats_summary, db, match),

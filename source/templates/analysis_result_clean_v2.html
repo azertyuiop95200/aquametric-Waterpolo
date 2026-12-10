@@ -280,6 +280,7 @@
         <div class="candidate">
           <strong>{{"%02d:%02d"|format((c.second//60)|int,(c.second%60)|int)}} · {{ event_label(c.event_type) }}</strong>
           {% if c.partie %}<div class="confidence candidate-part">Partie YouTube {{c.partie}} (instant dans la chronologie du match){% if video_prefix %} · <a href="{{video_prefix}}{{'%.1f'|format(c.second)}}">revoir</a>{% endif %} · candidat à vérifier</div>{% endif %}
+          {% if c.video_part %}<div class="confidence video-part">Fichier {{c.video_part.index}}{% if c.video_part.name %} ({{c.video_part.name}}){% endif %} · {{"%02d:%02d"|format((c.video_part.local_second//60)|int,(c.video_part.local_second%60)|int)}} dans ce fichier</div>{% endif %}
           <div>{{c.summary}}</div><div class="confidence">Confiance : {{ confidence_label_fr(c.confidence_label) }} · {% if c.confidence is not none %}{{ dec(c.confidence, 2) }}{% else %}score non renseigné{% endif %}</div>
         </div>
         {% endfor %}
@@ -308,11 +309,12 @@
         {% for s in sequences %}
         <article class="candidate" id="sequence-{{loop.index}}">
           <strong>{{"%02d:%02d"|format((s.second//60)|int,(s.second%60)|int)}} · {{s.title}}</strong>
+          {% if s.video_part %}<div class="confidence video-part">Fichier {{s.video_part.index}}{% if s.video_part.name %} ({{s.video_part.name}}){% endif %} · {{"%02d:%02d"|format((s.video_part.local_second//60)|int,(s.video_part.local_second%60)|int)}} dans ce fichier{% if s.video_part.spans_to %} · la fenêtre se poursuit dans le fichier {{s.video_part.spans_to}}{% endif %}</div>{% endif %}
           <p>{{s.summary}}</p>
           <p class="confidence">{{'Événement confirmé' if s.kind == 'verified' else 'Séquence à vérifier'}} · confiance {% if s.confidence is not none %}{{"%.0f"|format(s.confidence*100)}} %{% else %}non renseignée{% endif %} · {{ dec(s.start_second) }}–{{ dec(s.end_second) }} s</p>
           {% if s.clip_url %}
             <video class="video-frame" controls playsinline preload="none" src="{{s.clip_url}}" {% if s.screenshot_urls %}poster="{{s.screenshot_urls[0]}}"{% endif %} aria-label="{{s.title}}"></video>
-            {% if s.clip_note %}<p class="evidence-note">{{s.clip_note}}</p>{% endif %}
+            {% if s.clip_note and s.clip_note != s.summary %}<p class="evidence-note">{{s.clip_note}}</p>{% endif %}
             <a class="btn secondary" href="/matches/{{match.id}}/evidence/{{s.clip_id}}/download">Télécharger cet extrait MP4</a>
           {% else %}
             {% if s.screenshot_urls %}<img class="video-frame" loading="lazy" src="{{s.screenshot_urls[0]}}" alt="Image de la séquence à {{s.second}} secondes">{% endif %}
