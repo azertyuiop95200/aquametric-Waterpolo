@@ -1385,6 +1385,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
         raise ValueError(f'Trop de fichiers (max {MAX_IMPORT_FILES}).')
     kept, errors, seen, dup, orphans = [], [], set(), [0], []
     slots = {}  # (periode, chrono, equipe, type) -> fichier de la 1re occurrence
+    video_index = {}  # P1-319 : action sans video_s -> (fichier, ligne gardée, video_s)
     for name, raw in files:
         label = str(name or 'fichier')[:80]
         if raw is None or len(raw) > MAX_IMPORT_BYTES:
@@ -1445,7 +1446,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
             if hint and conflicts is not None:
                 conflicts.append(hint)
             _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots,
-                        kept, dup, readings, orphans, part_count=part_count)
+                        kept, dup, readings, orphans, part_count=part_count, video_index=video_index)
         seen |= file_keys
     _attach_orphan_assists(orphans, kept, errors)
     _merge_cross_file_saves(kept, conflicts)
@@ -1645,8 +1646,11 @@ def _board_clock(row, readings):
 
 
 def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots, kept, dup,
-                readings=None, orphans=None, part_count=None):
-    """Valide et ajoute les lignes d'un fichier / d'une feuille (doublons inter-fichiers ignorés)."""
+                readings=None, orphans=None, part_count=None, video_index=None):
+    """Valide et ajoute les lignes d'un fichier / d'une feuille (doublons inter-fichiers ignorés).
+
+    P1-319 : la même action dans deux fichiers (ou codage existant + fichier en « Ajouter »), l'une SANS instant vidéo
+    et l'autre avec, est une seule action : l'instant complète la ligne gardée (avant : deux lignes, but compté deux fois)."""
     uncalibrated = []  # P1-317 : (ligne, partie) gardées sans instant vidéo (début de partie non calé)
     for n, row in rows:
         board = row.pop('_tableau', False)
@@ -1686,8 +1690,18 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
         if key in seen:
             dup[0] += 1
             continue
-        file_keys.add(key)
         e = parsed_row[0]
+        if video_index is not None:
+            bare = tuple(kv for kv in key if kv[0] != 'video_s')
+            prev = video_index.get(bare)
+            if prev is not None and prev[0] != label and (prev[2] is None) != (e.get('video_s') is None):
+                if prev[2] is None:  # l'instant vidéo complète la ligne déjà gardée
+                    prev[1]['video_s'] = row.get('video_s')
+                    video_index[bare] = (prev[0], prev[1], e.get('video_s'))
+                dup[0] += 1  # compté comme doublon entre fichiers (une seule action gardée)
+                continue
+            video_index.setdefault(bare, (label, row, e.get('video_s')))
+        file_keys.add(key)
         slot = (e['periode'], e['chrono'], e['equipe'], e['type'])
         first = slots.setdefault(slot, label)
         if first != label and conflicts is not None:
