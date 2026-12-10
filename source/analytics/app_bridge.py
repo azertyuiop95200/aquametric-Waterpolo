@@ -445,6 +445,42 @@ BRUTALITY_TYPES = {'brutality', 'brutalite', 'brutal', 'exclusion_brutalite', 'b
 # (exactement inversée). Traduite comme P2-91 : faute de l'autre équipe, joueuse de la ligne en provocatrice. Issue
 # « commise » (« Committed »…) = issue vidée. Joueuse provocatrice déjà renseignée = qui est fautive ? ligne rejetée.
 FOUL_TYPES = ('exclusion', 'penalty_concede', 'faute')
+# P1-329 : « faute » dont la colonne issue donne la NATURE de la faute (« Exclusion », « Penalty », « Ordinaire »…) :
+# avant, l'issue était gardée telle quelle et la ligne comptée comme faute ORDINAIRE (une exclusion commise disparaissait
+# des exclusions, de l'infériorité et des contrôles de cohérence). Toute autre issue inconnue était acceptée en silence.
+FOUL_ISSUE_EXCLUSION = {'exclusion', 'exclu', 'exclue', 'exclusions', 'ejection', 'major', 'major_foul', 'kick_out',
+                        'kickout', 'exclusion_20s', 'exclusion_20_s', 'exclusion_temporaire', 'faute_grave',
+                        'faute_d_exclusion', 'exclusion_foul'}
+FOUL_ISSUE_PENALTY = {'penalty', 'penalite', 'penalty_concede', 'penalty_foul', 'penalty_commis', 'penalty_concede_',
+                      '5m', '5_m', 'faute_de_penalty', 'pen', 'penalties'}
+FOUL_ISSUE_ORDINARY = {'ordinaire', 'simple', 'ordinary', 'minor', 'minor_foul', 'faute_ordinaire', 'faute_simple',
+                       'ordinary_foul', 'normale', 'faute', 'free_throw', 'coup_franc'}
+
+
+def _foul_kind_from_issue(clean):
+    issue = clean['issue']
+    if issue in COMMITTED_ISSUES or issue in DRAWN_ISSUES:
+        return
+    kind = _vocab(issue, TYPE_SYNONYMS)
+    if issue in FOUL_ISSUE_EXCLUSION or kind == 'exclusion':
+        clean['type'], clean['issue'] = 'exclusion', ''
+    elif issue in FOUL_ISSUE_PENALTY or kind == 'penalty_concede':
+        clean['type'], clean['issue'] = 'penalty_concede', ''
+    elif issue == 'exclusion_obtenue':
+        clean['type'] = 'exclusion'  # puis traduite comme une exclusion obtenue (P1-139)
+    elif issue == 'penalty_obtenu':
+        clean['type'] = 'penalty_concede'
+    elif issue in FOUL_ISSUE_ORDINARY:
+        clean['issue'] = ''
+    elif issue in BRUTALITY_TYPES or kind in BRUTALITY_TYPES:
+        clean['type'], clean['issue'] = 'brutalite', ''
+    elif issue in OFFENSIVE_FOUL_TYPES or kind in OFFENSIVE_FOUL_TYPES or issue in ('offensive', 'attaque', 'en_attaque'):
+        clean['type'], clean['issue'] = 'faute_offensive', ''
+    elif issue in EWS_TYPES or kind in EWS_TYPES:
+        clean['type'], clean['issue'] = 'ews', ''
+    else:
+        clean['_erreur'] = (f"faute d'issue « {issue} » : nature de la faute inconnue — préciser (attendu : issue vide "
+                            f"ou « ordinaire », « exclusion », « penalty », « obtenue »)")
 DRAWN_ISSUES = {'drawn', 'earned', 'gagne', 'obtenue', 'obtenu', 'obtenues', 'obtenus', 'provoquee', 'provoque',
                 'provoquees', 'subie', 'subi', 'recue', 'recu', 'received', 'won_foul', 'drawn_foul', 'fault_drawn'}
 DRAWN_ISSUE_BY_TYPE = {'exclusion': {'exclusion_obtenue'}, 'penalty_concede': {'penalty_obtenu'}, 'faute': set()}
@@ -1126,6 +1162,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)
         clean['situation'] = _vocab(clean['situation'], SITUATION_SYNONYMS)
+        if clean['type'] == 'faute' and clean['issue']:
+            _foul_kind_from_issue(clean)
         if clean['type'] in FAILED_PENALTY_TYPES and clean['situation'] in ('', 'penalty'):
             # P2-187 : « Penalty raté / manqué » : arrêté, hors cadre, contré ou poteau ? L'issue de la ligne le dit, sinon refus.
             if clean['issue'] in SHOT_ISSUES - {'but'}:
