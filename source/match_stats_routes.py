@@ -706,7 +706,14 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
             notes.append(f"evenements_codes.csv : {nb(int(coding.event_count), 'événement codé ou importé', 'événements codés ou importés')}, "
                          "réimportable via « Importer des fichiers de stats ».")
         else:
-            notes.append("evenements_codes.csv : absent — aucun codage ; le rapport repose sur les événements vérifiés.")
+            # P1-316 : sans événement vérifié non plus (match créé depuis une feuille de totaux), ne pas dire que le
+            # rapport « repose sur les événements vérifiés ».
+            from services.event_evidence import verified_events
+            box_rows = _box_score(db, match.id)
+            source = ("les événements vérifiés" if verified_events(match.events) else
+                      "la feuille de totaux importée seule (sections chronologiques non mesurées)"
+                      if box_rows and box_rows.csv_text else "aucune donnée (toutes les statistiques non mesurées)")
+            notes.append(f"evenements_codes.csv : absent — aucun codage ; le rapport repose sur {source}.")
         try:
             from analytics.stats_export import periods_csv, players_csv, teams_csv
             stats = computed_stats(db, match)
