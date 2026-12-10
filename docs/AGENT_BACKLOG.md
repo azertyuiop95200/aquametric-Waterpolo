@@ -284,6 +284,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (même source que le bandeau du rapport, `coded_stats_notice` : inconnu = « ? », rien sans codage ni si les deux scores
   sont inconnus ; noms écrits si les équipes du codage ne sont pas Équipe / Adversaire) ; colonne « Score codé » et titre
   « Équipe 3 – 2 Adversaire ». `tests/test_matches_list_score_p2_254.py` (2, dont équipe à l'extérieur non inversée).
+- [x] **P3-76** (passage 172) « État des sources » du tableau de bord : fournisseur seul (« World Aquatics » affiché deux
+  fois : calendrier et classements) et « 0 enregistrements ». FAIT : nom de la source (fournisseur en infobulle), accord
+  français comme `calendar.html`. `tests/test_dashboard_sources_p3_76.py` (1).
 - [x] **P3-73** (passage 171) Catégorie affichée « Women » (valeur enregistrée) sur la page résultat, la page de capture
   d'onglet (« Match ciblé ») et le rapport portable. FAIT : `rating_labels.category_label` → « Féminin ».
   `tests/test_category_label_fr_p3_73.py` (1).
