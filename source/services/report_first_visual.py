@@ -104,7 +104,7 @@ def publish_report_first_visual(match_id: int, root_value: str | Path, state: di
 
         signals.sort(key=lambda row: float(row.second))
         interval = source_duration / max(1, len(signals))
-        windows = _group_windows(signals, interval)
+        windows = _group_windows(signals, interval, duration=source_duration)
         moments = _interesting_moments(signals, limit=14, separation=max(4.0, source_duration / 180.0))
         avg_pool = float(np.mean([row.pool_ratio for row in signals]))
         avg_motion = float(np.mean([row.motion_score for row in signals]))

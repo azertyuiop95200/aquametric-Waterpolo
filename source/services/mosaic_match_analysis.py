@@ -266,7 +266,7 @@ def run_mosaic_analysis(
             raise VisionBaselineError("No readable frames were sampled from the parallel capture.")
         signals.sort(key=lambda row: row.second)
         interval = source_duration / max(1, len(signals))
-        windows_rel = _group_windows(signals, interval)
+        windows_rel = _group_windows(signals, interval, duration=source_duration)
         moments_rel = _interesting_moments(signals, limit=28, separation=4.0)
         rois = _scoreboard_candidates(raw_frames)
 

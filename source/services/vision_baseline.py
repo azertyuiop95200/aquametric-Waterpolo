@@ -162,7 +162,10 @@ def _scoreboard_candidates(frames: list[np.ndarray]) -> list[ScoreboardCandidate
     return ranked[:3]
 
 
-def _group_windows(samples: list[FrameSignal], interval: float, threshold: float = 0.42) -> list[dict[str, float]]:
+def _group_windows(samples: list[FrameSignal], interval: float, threshold: float = 0.42,
+                   duration: float | None = None) -> list[dict[str, float]]:
+    """Fenêtres de jeu probables ; P1-325 : bornées à la durée de la vidéo quand elle est connue (une fenêtre
+    « 00:00 → 00:20 · 20,8 s » sur une vidéo de 20 s dépassait la vidéo d'une demi-période d'échantillonnage)."""
     active = [s for s in samples if s.active_score >= threshold]
     if not active:
         return []
@@ -178,6 +181,8 @@ def _group_windows(samples: list[FrameSignal], interval: float, threshold: float
     for group in groups:
         start = max(0.0, group[0].second - half)
         end = group[-1].second + half
+        if duration and duration > 0:
+            end = min(end, float(duration))
         confidence = float(np.mean([g.active_score for g in group]))
         windows.append({
             "start": round(start, 2),
@@ -336,7 +341,7 @@ def scan_local_video(video_path: Path, evidence_dir: Path, target_samples: int =
         avg_pool = float(np.mean([s.pool_ratio for s in signals]))
         avg_motion = float(np.mean([s.motion_score for s in signals]))
         scene_cut_rate = float(np.mean([1.0 if s.scene_change >= 0.35 else 0.0 for s in signals]))
-        windows = _group_windows(signals, interval)
+        windows = _group_windows(signals, interval, duration=duration)
         active_seconds = min(duration, float(sum(w["duration"] for w in windows)))
         video_type, type_conf = _classify_video_type(duration, scene_cut_rate, active_seconds)
         candidates = _scoreboard_candidates(raw_frames)
