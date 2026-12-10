@@ -221,6 +221,10 @@
 
     <section class="report-card section-wide">
       <h2>Statistiques sportives vérifiées</h2>
+      {# P2-243 : codage présent, aucun événement confirmé — renvoi aux statistiques codées au lieu d’une colonne de « non mesuré ». #}
+      {% if stats_summary and not snapshot.verified_events %}
+      <p id="noConfirmedStats">Aucun événement confirmé sur la vidéo n’est enregistré : aucune statistique vérifiée à afficher. Les chiffres du match viennent du <a href="#codingSummary">codage / des fichiers de stats importés</a> (<a href="/matches/{{match.id}}/statistiques">rapport statistique</a>) — saisis par l’utilisateur, ils ne sont pas présentés comme vérifiés.</p>
+      {% else %}
       <table class="metric-table">
         <thead><tr><th>Mesure</th><th>{{match.team.name}}</th><th>{{match.opponent}}</th></tr></thead>
         <tbody>
@@ -233,6 +237,7 @@
         {% endfor %}
         </tbody>
       </table>
+      {% endif %}
       <p class="evidence-note">Ces nombres proviennent uniquement d’événements déjà promus comme vérifiés. Ils ne prétendent pas être des totaux complets si la couverture du match ne le permet pas.</p>
     </section>
 
