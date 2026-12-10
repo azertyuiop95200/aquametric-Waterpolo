@@ -19,6 +19,11 @@ COLUMNS = [
     ("gardienne_arrets", "Arrêts (gardienne)"), ("minutes", "Minutes"),
 ]
 MAX_MATCHES = 20
+# P2-268 : colonnes de la feuille de totaux importée (analytics.box_score) -> colonnes de la fiche.
+BOX_COLUMNS = {"buts": "buts", "tirs": "tirs", "passes_decisives": "passes_dec",
+               "exclusions_provoquees": "excl_provoquees", "exclusions_commises": "exclusions",
+               "interceptions": "interceptions", "pertes": "pertes", "contres": "contres",
+               "gardienne_arrets": "arrets", "minutes": "minutes"}
 
 
 def _norm(x):
@@ -58,8 +63,60 @@ def _find_row(rows, team_label, player):
     return (hits[0], "nom") if len(hits) == 1 else (None, "")
 
 
+def _find_box_row(rows, side, player):
+    """Ligne de la joueuse dans une feuille de totaux (bonnet de l'effectif, sinon nom unique)."""
+    mine = [r for r in rows if r.get("equipe") == side]
+    if player.cap_number is not None:
+        for r in mine:
+            if str(r.get("joueur") or "").strip() == str(player.cap_number):
+                return r, "bonnet"
+        return None, ""
+    target = _norm(player.name)
+    hits = [r for r in mine if target and _norm(r.get("nom")) == target]
+    return (hits[0], "nom") if len(hits) == 1 else (None, "")
+
+
+def _box_only_rows(db, player, owner_id, team_name, exclude_ids, limit):
+    """P2-268 : matchs de l'équipe dont la seule donnée est une feuille de totaux par joueuse (feuille officielle
+    importée, aucune action codée). Valeurs telles qu'importées ; colonne absente de la feuille = non mesuré (None)."""
+    from models import Match
+    from match_stats_models import MatchBoxScore, MatchStatCoding
+    from analytics import box_score
+
+    if limit <= 0:
+        return []
+    q = (select(Match).join(MatchBoxScore, MatchBoxScore.match_id == Match.id)
+         .where(Match.owner_id == owner_id, Match.team_id == player.team_id, MatchBoxScore.player_count > 0))
+    if exclude_ids:
+        q = q.where(Match.id.notin_(list(exclude_ids)))
+    out = []
+    for m in db.scalars(q.order_by(Match.id.desc()).limit(limit)).all():
+        box = db.scalar(select(MatchBoxScore).where(MatchBoxScore.match_id == m.id))
+        try:
+            rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
+        except Exception:
+            continue
+        coding = db.scalar(select(MatchStatCoding).where(MatchStatCoding.match_id == m.id))
+        row, how = _find_box_row(rows, _side(m, coding, team_name), player)
+        if not row:
+            continue
+        read_name = (row.get("nom") or "").strip()
+        out.append({
+            "match": m,
+            "values": {k: (row.get(src) if src in row else None) for k, src in BOX_COLUMNS.items()},
+            "matched_by": how,
+            "cap": str(row.get("joueur") or "").strip(),
+            "read_name": read_name,
+            "name_differs": bool(read_name and how == "bonnet" and _norm(read_name) != _norm(player.name)),
+            "source": "feuille",
+        })
+    return out
+
+
 def player_coded_history(db, player, owner_id):
-    """Lignes {match, values{col: nombre|None}, matched_by, read_name} + totaux sur les matchs où la colonne est mesurée."""
+    """Lignes {match, values{col: nombre|None}, matched_by, read_name, source} + totaux sur les matchs où la colonne
+    est mesurée. ``source`` : « codage » (actions codées / journal importé) ou « feuille » (P2-268 : feuille de totaux
+    seule, sans aucune action codée — un match codé garde le codage, ses écarts avec la feuille sont dans le rapport)."""
     from models import Match
     from match_stats_models import MatchStatCoding
     from match_stats_routes import computed_stats, _names
@@ -92,7 +149,10 @@ def player_coded_history(db, player, owner_id):
             "cap": (row.get("joueuse") or "").strip(),
             "read_name": read_name,
             "name_differs": bool(read_name and how == "bonnet" and _norm(read_name) != _norm(player.name)),
+            "source": "codage",
         })
+    out += _box_only_rows(db, player, owner_id, team_name, {m.id for m in matches}, MAX_MATCHES - len(out))
+    out.sort(key=lambda r: r["match"].id, reverse=True)
     totals = {}
     for k, _ in COLUMNS:
         vals = [r["values"][k] for r in out if r["values"][k] is not None]
