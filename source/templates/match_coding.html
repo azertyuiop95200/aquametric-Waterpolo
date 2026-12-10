@@ -108,7 +108,7 @@ function locate(t){for(let i=PARTS.length-1;i>=0;i--){const o=partOffset(i);if(i
 function showPart(){if(!multi)return;document.querySelectorAll('[data-part]').forEach(b=>b.classList.toggle('on',+b.dataset.part===cur));
  const o=partOffset(cur);const el=document.getElementById('ytPartInfo');if(el)el.textContent=isFinite(o)?'partie '+(cur+1)+' : début à '+fmt(o)+' de la chronologie':'partie '+(cur+1)+' : ouvrir d\'abord les parties précédentes pour caler la chronologie'}
 function loadPart(i,local){if(!yt||!yt.loadVideoById||i<0||i>=PARTS.length)return;cur=i;yt.loadVideoById({videoId:PARTS[i].video_id,startSeconds:Math.max(0,local||0)});showPart()}
-function notePartDuration(){if(!multi||!yt||!yt.getDuration)return;const d=yt.getDuration(),p=PARTS[cur];if(!(d>0)||(p.duration_s&&Math.abs(p.duration_s-d)<1))return;
+function notePartDuration(){if(!yt||!yt.getDuration)return;if(!PARTS.length&&YT_ID)PARTS.push({video_id:YT_ID,duration_s:null});if(!multi&&cur!==0)return;const d=yt.getDuration(),p=PARTS[cur];if(!p)return;if(!(d>0)||(p.duration_s&&Math.abs(p.duration_s-d)<1))return;
  p.duration_s=Math.round(d*1000)/1000;showPart();fetch('/api/matches/'+MID+'/youtube/parts/'+(cur+1)+'/duration',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({duration_s:p.duration_s})}).catch(()=>{})}
 const v={get currentTime(){if(!useYT)return vid.currentTime;const t=yt&&yt.getCurrentTime?yt.getCurrentTime():0;return multi?partOffset(cur)+t:t},
  set currentTime(t){if(!isFinite(t))return;if(useYT){if(!(yt&&yt.seekTo))return;if(multi){const[i,l]=locate(Math.max(0,t));if(i!==cur)loadPart(i,l);else yt.seekTo(Math.max(0,l),true)}else yt.seekTo(Math.max(0,t),true)}else vid.currentTime=t},

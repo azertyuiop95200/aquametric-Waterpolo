@@ -369,9 +369,19 @@ def youtube_parts_save(match_id: int, request: Request, links: str = Form(""), f
 @router.post("/api/matches/{match_id}/youtube/parts/{number}/duration")
 async def youtube_part_duration(match_id: int, number: int, request: Request, db: Session = Depends(get_db)):
     """Durée d'une partie relevée par le lecteur YouTube (cale les décalages des parties suivantes)."""
-    _, match = _owned_match(match_id, request, db)
+    user, match = _owned_match(match_id, request, db)
+    if match.video_path:
+        # Fichier vidéo importé : la chronologie est celle du fichier, plus celle des liens (P1-318).
+        raise HTTPException(409, detail="Le match a une vidéo importée : la durée des liens YouTube n'est plus relevée.")
     row = _youtube_row(db, match.id)
     parts = youtube_parts.loads(row.parts_json) if row else []
+    if not parts and number == 1:
+        # P2-221 : lien YouTube unique — sa durée est notée comme une liste d'une seule partie (comportement
+        # « lien unique » inchangé partout : les parties ne comptent qu'à partir de 2 liens).
+        from services.video import youtube_video_id
+        single = youtube_video_id(getattr(match, "video_url", "") or "")
+        if single:
+            parts = [{"url": match.video_url, "video_id": single, "duration_s": None}]
     if not 1 <= number <= len(parts):
         raise HTTPException(404, detail="Partie inconnue.")
     try:
@@ -383,6 +393,9 @@ async def youtube_part_duration(match_id: int, number: int, request: Request, db
     if duration is None:
         raise HTTPException(400, detail="Durée invalide (1 s à 6 h).")
     parts[number - 1]["duration_s"] = duration
+    if row is None:
+        row = MatchYoutubeParts(match_id=match.id, owner_id=user.id)
+        db.add(row)
     row.parts_json = youtube_parts.dumps(parts)
     row.updated_at = datetime.now(timezone.utc)
     db.commit()
