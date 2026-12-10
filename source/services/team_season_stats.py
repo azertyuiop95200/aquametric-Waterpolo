@@ -41,8 +41,62 @@ def _rows(S):
     return {k: (_num(r[1]), _num(r[2])) for k, r in zip(keys, lines) if len(r) >= 3}
 
 
+# P2-273 : colonnes d'une feuille de totaux par joueuse (analytics.box_score) -> indicateurs d'équipe. Une colonne ne
+# compte pour un match que si TOUTES les lignes de l'équipe la donnent (sinon total partiel = non mesuré).
+BOX_TO_TEAM = {"buts": "buts", "tirs": "tirs", "arrets": "arrets", "pertes": "pertes", "interceptions": "interceptions",
+               "contres": "contres", "excl_provoquees": "exclusions_obtenues", "exclusions": "exclusions_commises",
+               "penalties_obtenus": "penalties_obtenus", "penalties_concedes": "penalties_concedes",
+               "buts_sup": "sup_buts", "buts_ca": "contre_attaques_buts", "sprints": "sprints",
+               "passes_dec": "passes_decisives"}
+
+
+def _box_values(rows, side):
+    """{clé d'équipe: (valeur, None)} d'après la feuille de totaux, côté ``side`` ; {} si l'équipe n'y figure pas."""
+    mine = [r for r in rows if r.get("equipe") == side]
+    if not mine:
+        return {}
+    out = {}
+    for src, key in BOX_TO_TEAM.items():
+        if all(src in r for r in mine):
+            out[key] = (sum(r[src] for r in mine), None)
+    b, t = out.get("buts", (None,))[0], out.get("tirs", (None,))[0]
+    if b is not None and t:
+        out["pct_tir"] = (round(100 * b / t), None)
+    return out
+
+
+def _box_only_matches(db, team, owner_id, exclude_ids, limit):
+    from models import Match
+    from match_stats_models import MatchBoxScore, MatchStatCoding
+    from analytics import box_score
+    from services.player_coded_stats import _side
+
+    if limit <= 0:
+        return []
+    q = (select(Match).join(MatchBoxScore, MatchBoxScore.match_id == Match.id)
+         .where(Match.owner_id == owner_id, Match.team_id == team.id, MatchBoxScore.player_count > 0))
+    if exclude_ids:
+        q = q.where(Match.id.notin_(list(exclude_ids)))
+    out = []
+    for m in db.scalars(q.order_by(Match.id.desc()).limit(limit)).all():
+        box = db.scalar(select(MatchBoxScore).where(MatchBoxScore.match_id == m.id))
+        try:
+            rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
+        except Exception:
+            continue
+        coding = db.scalar(select(MatchStatCoding).where(MatchStatCoding.match_id == m.id))
+        vals = _box_values(rows, _side(m, coding, team.name))
+        if vals:
+            out.append(vals)
+    return out
+
+
 def team_season_stats(db, team, owner_id, scores=None):
-    """{rows: [{key, label, total, per_match, measured}], matches, partial, of} ou None sans match codé."""
+    """{rows: [{key, label, total, per_match, measured}], matches, partial, box} ou None sans match codé ni feuille.
+
+    P2-273 : un match dont la seule donnée est une feuille de totaux par joueuse (aucune action codée) compte pour les
+    indicateurs que la feuille donne pour toute l'équipe (somme des lignes, telle qu'importée) ; un match codé garde
+    le codage (jamais les deux mélangés pour un même match)."""
     from models import Match
     from match_stats_models import MatchStatCoding
     from match_stats_routes import computed_stats
@@ -54,8 +108,6 @@ def team_season_stats(db, team, owner_id, scores=None):
         .where(Match.owner_id == owner_id, Match.team_id == team.id, MatchStatCoding.event_count > 0)
         .order_by(Match.id.desc()).limit(MAX_MATCHES)
     ).all()
-    if not matches:
-        return None
     per_match, partial = [], 0
     for m in matches:
         if (scores or {}).get(m.id, {}).get("missing_periods"):
@@ -68,6 +120,10 @@ def team_season_stats(db, team, owner_id, scores=None):
             continue
         i = 0 if _side(m, coding, team.name) == "A" else 1
         per_match.append({k: (v[i], v[1 - i]) for k, v in vals.items()})
+    box = _box_only_matches(db, team, owner_id, {m.id for m in matches}, MAX_MATCHES - len(matches))
+    if not matches and not box:
+        return None
+    per_match += box
     n = len(per_match)
     out = []
     for label, key, _ in TEAM_ROWS:
@@ -98,4 +154,4 @@ def team_season_stats(db, team, owner_id, scores=None):
         out.append({"key": key, "label": label, "total": total,
                     "per_match": round(total / len(vals), 1) if vals else None, "measured": len(vals),
                     "ratio": False, "percent": False})
-    return {"rows": out, "matches": n, "partial": partial}
+    return {"rows": out, "matches": n, "partial": partial, "box": len(box)}
