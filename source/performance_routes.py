@@ -214,6 +214,7 @@ def match_performance_api(match_id: int, request: Request, db: Session = Depends
     if not match or match.owner_id != user.id:
         raise HTTPException(404)
 
+    from services.coded_stats_notice import coded_stats_json
     team_report = team_performance_report(match)
     ultimate = ultimate_match_report(match)
     players = []
@@ -296,6 +297,8 @@ def match_performance_api(match_id: int, request: Request, db: Session = Depends
         "media": media,
         "automatic_analysis": automatic,
         "measurement_matrix": measurement_matrix,
+        # P2-218 : les comptages ci-dessus lisent les événements tagués ; le codage statistique est renvoyé à part.
+        "coded_stats": coded_stats_json(db, match),
         "policy": {
             "physical_tracking": "Absolute sprint/shot-speed values are shown only when a calibrated measurement is explicitly tagged.",
             "possession": "Exact possession rates require possession=ID tags; otherwise AquaMetric shows only terminal-action proxies.",

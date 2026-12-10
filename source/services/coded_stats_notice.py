@@ -35,6 +35,28 @@ def coded_stats_notice(db, match) -> dict | None:
             "situations": _situation_rows(summary)}
 
 
+def coded_stats_json(db, match) -> dict | None:
+    """P2-218 : même renvoi que le bandeau HTML (P1-308) — sans lui, un match importé depuis des fichiers de stats
+    rendait (report.json, /api/…/performance) « Score tagué —–— » et 0 événement sans dire que son codage existe. Inconnu = null, jamais 0."""
+    notice = coded_stats_notice(db, match)
+    if not notice:
+        return None
+
+    def _score(value):
+        return None if value in (None, "?") else int(value)
+
+    return {
+        "source": "codage statistique (saisi sur /codage ou importé depuis des fichiers de stats)",
+        "actions": notice["count"],
+        "teams": {"A": notice["name_a"], "B": notice["name_b"]},
+        "score": {"A": _score(notice["score_a"]), "B": _score(notice["score_b"])},
+        "shots_by_team": [{"team": t["name"], "goals": t["goals"], "shots": t["shots"], "pct": t["pct"]}
+                          for t in notice["teams"]],
+        "situations": [{"label": s["label"], "A": s["teams"][0], "B": s["teams"][1]} for s in notice["situations"]],
+        "report_url": f"/matches/{match.id}/statistiques",
+    }
+
+
 def _team_rows(summary, names) -> list[dict]:
     """P2-215 : buts / tirs / efficacité codés par équipe (inconnu = None, mêmes règles que le rapport complet)."""
     score, shots = summary.get("score") or {}, summary.get("shots") or {}

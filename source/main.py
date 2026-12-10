@@ -956,6 +956,7 @@ def report_page(match_id: int, request: Request, db: Session = Depends(get_db)):
 
 @app.get("/matches/{match_id}/report.json")
 def report_json(match_id: int, request: Request, db: Session = Depends(get_db)):
+    from services.coded_stats_notice import coded_stats_json
     user = require_user(request, db)
     match = db.get(Match, match_id)
     if not match or match.owner_id != user.id:
@@ -974,7 +975,9 @@ def report_json(match_id: int, request: Request, db: Session = Depends(get_db)):
         "data_quality": report["data_quality"],
         "auto_summary": report["auto_summary"],
         "auto_candidates": [{"second": c.second, "event_type": c.event_type, "confidence": c.confidence_label, "summary": c.summary} for c in candidates],
+        "coded_stats": coded_stats_json(db, match),
     }
+
 
 
 @app.get("/my-team", response_class=HTMLResponse)
