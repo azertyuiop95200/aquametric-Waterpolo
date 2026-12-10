@@ -43,7 +43,9 @@ def test_team_page_lists_matches_and_record():
         assert f"/matches/{mid}/statistiques" in sec
     assert "2 – 1" in t and "1 – 1" in t
     rec = _text(re.search(r"<p data-team-record>.*?</p>", sec).group(0))
-    assert "3 matchs · 2 victoires, 1 nul, 0 défaite · buts 4 – 2" in rec, rec
+    # P1-318 : ONE_SIDE (aucune action de Lille codée) n'est plus compté comme une victoire 1 – 0 : hors bilan, signalé
+    assert "2 matchs · 1 victoire, 1 nul, 0 défaite · buts 3 – 2" in rec, rec
+    assert "1 match codé pour une seule équipe (aucune action adverse codée : score adverse non mesuré) hors bilan" in t
     assert "1 match au codage partiel (période sans aucune action codée) hors bilan" in t
     assert "partiel : périodes 2, 3, 4 non codées" in t
 
@@ -59,4 +61,5 @@ def test_team_record_skips_unknown_scores_and_unrecognised_side():
               4: {"a": "6", "b": "6", "name_a": "Lille", "name_b": "Lyon"}}
     scores[5] = {"a": "3", "b": "0", "name_a": "Lyon", "name_b": "Brest", "missing_periods": [3, 4]}
     rec = _team_record(team, ms, scores)
-    assert rec == {"played": 2, "won": 0, "drawn": 1, "lost": 1, "gf": 11, "ga": 13, "skipped": 2, "partial": 1}
+    assert rec == {"played": 2, "won": 0, "drawn": 1, "lost": 1, "gf": 11, "ga": 13, "skipped": 2, "partial": 1,
+                   "one_team": 0}

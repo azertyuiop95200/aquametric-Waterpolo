@@ -33,6 +33,8 @@ def coded_stats_notice(db, match) -> dict | None:
             "score_a": _goals("A"), "score_b": _goals("B"),
             # P2-267 : périodes réglementaires sans aucune action codée -> score partiel (bilans d'équipe)
             "missing_periods": list(summary.get("missing_periods") or []),
+            # P1-318 : équipe sans aucune action propre codée (codage d'une seule équipe) -> hors bilans d'équipe
+            "silent_teams": list(summary.get("silent_teams") or []),
             "teams": _team_rows(summary, {"A": name_a, "B": name_b}),
             "situations": _situation_rows(summary)}
 

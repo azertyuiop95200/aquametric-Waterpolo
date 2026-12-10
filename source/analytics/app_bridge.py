@@ -2193,6 +2193,9 @@ def coding_summary(csv_text, names=None, period_s=None, overtime_s=None, reading
         goals_known=goals_known,
         shots_known=misses_known,
         uncoded_teams=uncoded,
+        # P1-318 : équipe sans AUCUNE action propre codée, quel que soit le nombre d'actions de l'autre (extrait court
+        # d'une seule équipe : son « 0 » n'est pas un score mesuré -> hors bilans d'équipe).
+        silent_teams=[T for T in ('A', 'B') if not any(e['equipe'] == T and e['type'] not in _LOGGED for e in rows)],
         periods=sorted({e['periode'] for e in rows}),
         missing_periods=missing_regular_periods(rows),
         shootout=shootout_summary(shootout),
