@@ -91,3 +91,28 @@ def test_coded_timelines_show_the_name_next_to_the_cap():
 def test_camel_case_player_name_key_is_read():
     merged = _merge("period,gameClock,team,capNumber,playerName,eventType,result\n1,6:00,B,7,Zoe,shot,saved\n")
     assert [(e["joueur"], e["nom"]) for e in load_events(merged)[0]] == [("7", "Zoe")]
+
+
+def test_zip_lists_the_roster_read_from_files_p2_233():
+    import io
+    import zipfile
+    from fastapi.testclient import TestClient
+    from main import app
+    client = TestClient(app)
+    client.post("/register", data={"name": "Coach", "email": f"p2233-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    team = f"Equipe {uuid.uuid4().hex[:6]}"
+    csv = ("periode,chrono,equipe,joueur,nom,type,issue\n1,7:30,A,10,Chloe,tir,but\n1,7:00,A,4,Alice Martin,tir,arret\n"
+           "1,6:55,B,7,,tir,arret\n")
+    r = client.post("/stats/import/new", files=[("files", ("m.csv", csv.encode(), "text/csv"))],
+                    data={"team_name": team, "category": "Women", "opponent": "B"}, follow_redirects=False)
+    match_id = int(r.headers["location"].split("/")[2])
+    z = client.get(f"/matches/{match_id}/analysis/export.zip")
+    assert z.status_code == 200
+    archive = zipfile.ZipFile(io.BytesIO(z.content))
+    name = next(n for n in archive.namelist() if n.endswith("07_statistiques/effectif_lu.csv"))
+    lines = archive.read(name).decode("utf-8-sig").splitlines()
+    assert lines == ["equipe,bonnet,nom,source", f"{team},4,Alice Martin,fichier de stats importé",
+                     f"{team},10,Chloe,fichier de stats importé"]
+    readme = archive.read(next(n for n in archive.namelist() if n.endswith("07_statistiques/README.txt"))).decode()
+    assert "effectif_lu.csv : 2 joueuses nommées" in readme

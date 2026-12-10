@@ -763,6 +763,16 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
             notes.append("statistiques_equipes.csv / statistiques_joueuses.csv / statistiques_periodes.csv : "
                          "indicateurs calculés (tableur) ; "
                          "cellule vide = non mesuré, jamais zéro.")
+            roster = stats.get("noms_joueuses") or {}
+            if roster:
+                # P2-233 : effectif lu dans les fichiers importés (07_rosters ne liste que les effectifs saisis dans l'appli).
+                from analytics.stats_export import _csv
+                archive.writestr(f"{root}/07_statistiques/effectif_lu.csv", "\ufeff" + _csv(
+                    [["equipe", "bonnet", "nom", "source"]]
+                    + [[stats["noms"][t], cap, name, "fichier de stats importé"]
+                       for (t, cap), name in sorted(roster.items(), key=lambda kv: (kv[0][0], int(kv[0][1]) if kv[0][1].isdigit() else 999, kv[0][1]))]))
+                notes.append(f"effectif_lu.csv : {nb(len(roster), 'joueuse nommée', 'joueuses nommées')} dans les fichiers "
+                             "importés (bonnet + nom, tels qu'écrits ; non vérifiés contre un effectif officiel).")
         except Exception as exc:  # écrit, pas masqué
             notes.append(f"statistiques_*.csv : non générés ({type(exc).__name__}: {str(exc)[:200]}).")
         if box and box.csv_text:

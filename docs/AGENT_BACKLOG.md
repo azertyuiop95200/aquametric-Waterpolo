@@ -218,6 +218,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-231** (passage 165, fichiers de stats) Zone de tir écrite (« Centre », « Aile gauche », « 2 m », « Zone 4 ») : « colonne non lue », « Tirs non localisés ». FAIT : colonne `zone` (synonymes « zone de tir », « shot zone »…), complémentaire entre deux fichiers (P1-320) ; rapport : tableau « Zone codée (fichier) » buts/tirs/% par libellé tel qu'écrit (casse ignorée, penalties exclus, part des tirs sans zone dite), JAMAIS convertie en position x/y. Exemple P2-103 de colonne non lue remplacé (« Zone » → « Arbitre »). `tests/test_coded_shot_zone_p2_231.py` (2).
 - [x] **P2-232** (passage 165) Page résultat : chronologie codée et chronologie unifiée sans le nom importé. FAIT : `coding_summary.timeline[].nom`, « 4 · Alice Martin » (`services/unified_timeline.py`, `analysis_result_clean_v2.html`). Test dans `test_player_names_import_p2_230.py`.
 - [x] **P1-330** (passage 165, fichiers de stats) « Passe décisive » codée sur sa propre ligne à l'instant de la passe (1 s avant le but) : rejetée « sans but au même instant ». FAIT : `_attach_orphan_assists` — sans but au même instant, le SEUL but de l'équipe dans les 3 s de chrono qui suivent reçoit la passeuse, rattachement signalé « à vérifier » ; jamais pour un penalty, un but de l'autre équipe, une passe après le but, au-delà de 3 s ou avec deux buts possibles. Clé camelCase « playerName » lue comme nom. `tests/test_assist_before_goal_p1_330.py` (3).
+- [x] **P2-233** (passage 165, fichiers de stats) .zip complet : `07_rosters/team_roster.csv` vide alors que le codage importé porte des noms. FAIT : `07_statistiques/effectif_lu.csv` (équipe, bonnet, nom, source « fichier de stats importé ») + ligne du README, seulement si des noms ont été lus. `test_player_names_import_p2_230.py::test_zip_lists_the_roster_read_from_files_p2_233`.
 - [x] **Vérifié passage 165, rien à faire** : bloc « Analyse automatique des actions — l'administrateur doit connecter le moteur » affiché pour un lien seul (lacune du passage 164) : JUSTE, le moteur Gemini lit aussi les liens YouTube publics (`tracking3d_routes._gemini_segment` → `analyze_youtube_segment`).
 - [x] **P3-68** (passage 164, rapport statistique) Contrôle de cohérence P2-80 : « tir « jeu_place » dans une possession « superiorite » » (codes internes). FAIT : `analytics/consistency._situation_fr` → « tir « Jeu placé (6c6) » dans une possession « Supériorité (6c5) » ». `tests/test_analytics_consistency.py::test_shot_situation_contradicting_its_possession_is_flagged` (assertion sur le code remplacée par l'assertion sur les deux libellés). Vérifié : les messages de rejet à l'import citent volontairement la valeur saisie (brute).
 - [x] **P2-228** (passage 164, fichiers de stats) Colonne « Receveuse » / « Receveur » / « Receiver » / « Pass receiver » d'un export de passes : listée « non lue » → passes reçues et réseau de passes perdus (« Aucune liaison mesurée » alors que le fichier les donnait). FAIT : `analytics/app_bridge.RECEIVER_HEADERS` (synonymes de joueur2) ; `_file_rows` ne garde la receveuse que sur les lignes « passe » (jamais prise pour une passeuse décisive sur un tir) ; avec une colonne passeuse en plus, les DEUX sont lues (passeuse = joueur2 des tirs, receveuse = joueur2 des passes ; deux valeurs différentes sur une passe = ligne rejetée, jamais tranché). `tests/test_receiver_column_p2_228.py` (3).
@@ -5510,7 +5511,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   P0-14 (b–d) sur vraies vidéos 1080p ; continuer les parcours réels (vidéo importée + analyse terminée + codage, export
   .zip d'une vidéo en 2 fichiers, fiches joueuses depuis un codage importé).
 
-### 2026-12-10 ~08:40–09:15 UTC (passage 165)
+### 2026-12-10 ~08:40–09:20 UTC (passage 165)
 - Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
   humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 164. Angle : fichiers de stats « de club »
   réalistes (colonnes Nom / Zone / Player, faute + issue, passe décisive sur sa ligne) passés par `merge_csv_files` puis
@@ -5518,15 +5519,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Fait : P1-329 (faute d'issue « exclusion » / « penalty » dans sa vraie catégorie, issue inconnue rejetée) ; P2-230
   (noms des joueuses lus et affichés à côté du bonnet, rapport + tableur) ; P2-231 (zone de tir écrite comptée telle
   quelle) ; P2-232 (noms dans les chronologies de la page résultat) ; P1-330 (passe décisive 1–3 s avant le but rattachée,
-  signalée). Vérifié sans défaut : instants « partie » d'une vidéo en 2 fichiers corrects dans le .zip ; bloc moteur vidéo
+  signalée) ; P2-233 (effectif lu dans le .zip). Vérifié sans défaut : instants « partie » d'une vidéo en 2 fichiers corrects dans le .zip ; bloc moteur vidéo
   pour un lien seul (juste, Gemini lit YouTube).
 - Tests : `test_foul_issue_kind_p1_329.py` (3), `test_player_names_import_p2_230.py` (7), `test_coded_shot_zone_p2_231.py`
   (2), `test_assist_before_goal_p1_330.py` (3) ; deux assertions existantes adaptées au nouveau comportement voulu
   (`test_analytics_import_drawn_foul_issue.py` : « Player » lu comme nom ; `test_match_stats.py` : exemple de colonne non
-  lue « Zone » → « Arbitre ») ; suite complète locale 1 948 → 1 963 passés avant chaque push (2 fichiers rapidocr
+  lue « Zone » → « Arbitre ») ; suite complète locale 1 948 → 1 964 passés avant chaque push (2 fichiers rapidocr
   désélectionnés, verts en CI). Poussé directement sur main après suite locale verte.
-- Lacunes : nom d'une gardienne codée seulement en colonne « gardienne » perdu ; `07_rosters/team_roster.csv` du .zip vide
-  alors que le codage porte des noms (pourrait lister l'effectif lu, source « fichier importé ») ; JSON à clés
+- Lacunes : nom d'une gardienne codée seulement en colonne « gardienne » perdu (aussi absente de `effectif_lu.csv`) ; JSON à clés
   hétérogènes (« player.number » sur une ligne, « cap » sur une autre) : la 2ᵉ clé reste non lue.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
