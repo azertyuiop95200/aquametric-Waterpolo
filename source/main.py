@@ -415,7 +415,13 @@ def team_detail(team_id: int, request: Request, db: Session = Depends(get_db)):
         season = team_season_stats(db, team, user.id, scores)
     except Exception:
         season = None
+    try:  # P2-271 : cumul par joueuse de l'effectif (mêmes règles que la fiche joueuse)
+        from services.player_coded_stats import team_roster_totals
+        roster_totals = team_roster_totals(db, team, user.id) if team.players else None
+    except Exception:
+        roster_totals = None
     return render(request, "team_detail.html", user=user, team=team, coded_roster=coded_roster, season=season,
+                  roster_totals=roster_totals,
                   team_matches=team_matches, coded=coded, boxes=boxes, scores=scores,
                   record=_team_record(team, team_matches, scores))
 

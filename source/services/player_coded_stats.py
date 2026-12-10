@@ -77,7 +77,7 @@ def _find_box_row(rows, side, player):
     return _match_row(rows, side, "joueur", player)
 
 
-def _box_only_rows(db, player, owner_id, team_name, exclude_ids, limit):
+def _box_only_rows(db, player, owner_id, team_name, exclude_ids, limit, cache=None):
     """P2-268 : matchs de l'équipe dont la seule donnée est une feuille de totaux par joueuse (feuille officielle
     importée, aucune action codée). Valeurs telles qu'importées ; colonne absente de la feuille = non mesuré (None)."""
     from models import Match
@@ -92,13 +92,23 @@ def _box_only_rows(db, player, owner_id, team_name, exclude_ids, limit):
         q = q.where(Match.id.notin_(list(exclude_ids)))
     out = []
     for m in db.scalars(q.order_by(Match.id.desc()).limit(limit)).all():
-        box = db.scalar(select(MatchBoxScore).where(MatchBoxScore.match_id == m.id))
-        try:
-            rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
-        except Exception:
+        key = ("box", m.id)
+        if cache is None or key not in cache:
+            box = db.scalar(select(MatchBoxScore).where(MatchBoxScore.match_id == m.id))
+            try:
+                rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
+            except Exception:
+                rows = None
+            coding = db.scalar(select(MatchStatCoding).where(MatchStatCoding.match_id == m.id))
+            value = (rows, _side(m, coding, team_name))
+            if cache is not None:
+                cache[key] = value
+        else:
+            value = cache[key]
+        rows, side = value
+        if rows is None:
             continue
-        coding = db.scalar(select(MatchStatCoding).where(MatchStatCoding.match_id == m.id))
-        row, how = _find_box_row(rows, _side(m, coding, team_name), player)
+        row, how = _find_box_row(rows, side, player)
         if not row:
             continue
         read_name = (row.get("nom") or "").strip()
@@ -114,7 +124,7 @@ def _box_only_rows(db, player, owner_id, team_name, exclude_ids, limit):
     return out
 
 
-def player_coded_history(db, player, owner_id):
+def player_coded_history(db, player, owner_id, cache=None):
     """Lignes {match, values{col: nombre|None}, matched_by, read_name, source} + totaux sur les matchs où la colonne
     est mesurée. ``source`` : « codage » (actions codées / journal importé) ou « feuille » (P2-268 : feuille de totaux
     seule, sans aucune action codée — un match codé garde le codage, ses écarts avec la feuille sont dans le rapport)."""
@@ -131,14 +141,23 @@ def player_coded_history(db, player, owner_id):
     team_name = getattr(player.team, "name", "")
     out = []
     for m in matches:
-        coding = db.scalar(select(MatchStatCoding).where(MatchStatCoding.match_id == m.id))
-        try:
-            S = computed_stats(db, m)
-            rows = list(csv.DictReader(io.StringIO(players_csv(S))))
-        except Exception:
+        key = ("codage", m.id)  # P2-271 : cache par requête (fiche équipe : toutes les joueuses de l'effectif)
+        if cache is None or key not in cache:
+            coding = db.scalar(select(MatchStatCoding).where(MatchStatCoding.match_id == m.id))
+            try:
+                S = computed_stats(db, m)
+                rows = list(csv.DictReader(io.StringIO(players_csv(S))))
+                side = _side(m, coding, team_name)
+                value = (rows, _names(m, coding)[0 if side == "A" else 1])
+            except Exception:
+                value = None
+            if cache is not None:
+                cache[key] = value
+        else:
+            value = cache[key]
+        if value is None:
             continue
-        side = _side(m, coding, team_name)
-        label = _names(m, coding)[0 if side == "A" else 1]
+        rows, label = value
         row, how = _find_row(rows, label, player)
         if not row:
             continue
@@ -152,7 +171,7 @@ def player_coded_history(db, player, owner_id):
             "name_differs": bool(read_name and how == "bonnet" and _norm(read_name) != _norm(player.name)),
             "source": "codage",
         })
-    out += _box_only_rows(db, player, owner_id, team_name, {m.id for m in matches}, MAX_MATCHES - len(out))
+    out += _box_only_rows(db, player, owner_id, team_name, {m.id for m in matches}, MAX_MATCHES - len(out), cache)
     out.sort(key=lambda r: r["match"].id, reverse=True)
     totals = {}
     for k, _ in COLUMNS:
@@ -207,3 +226,25 @@ def team_coded_roster(db, team, owner_id):
                     "other_names": sorted(n for n in rec["names"] if n != name)})
     out.sort(key=lambda r: (not r["cap"], int(r["cap"]) if r["cap"] else 0, r["name"]))
     return {"players": out, "match_count": len(matches)}
+
+
+ROSTER_KEYS = ("buts", "tirs", "passes_decisives", "exclusions_provoquees", "exclusions_commises", "gardienne_arrets")
+
+
+def team_roster_totals(db, team, owner_id):
+    """P2-271 : cumul par joueuse de l'effectif (fiche équipe), mêmes rapprochements et règles que la fiche joueuse
+    (bonnet de l'effectif, « – » = non mesuré, matchs « à vérifier » hors total). Lignes sans aucun match omises."""
+    cache = {}
+    out = []
+    for p in sorted(team.players, key=lambda p: (p.cap_number is None, p.cap_number or 0, p.name)):
+        try:
+            h = player_coded_history(db, p, owner_id, cache)
+        except Exception:
+            continue
+        sure = sum(1 for r in h["rows"] if r["matched_by"] != "nom_autre_bonnet")
+        if not h["rows"]:
+            continue
+        out.append({"player": p, "matches": sure, "to_check": len(h["rows"]) - sure,
+                    "totals": {k: h["totals"][k] for k in ROSTER_KEYS}})
+    labels = dict(COLUMNS)
+    return {"rows": out, "columns": [(k, labels[k]) for k in ROSTER_KEYS]}
