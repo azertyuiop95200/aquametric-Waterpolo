@@ -806,6 +806,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         P1-259 : ``floor`` = occasions relevées au nombre de buts (exclusions non codées) -> « 2/≥2 · % non mesuré »."""
         if unknown:
             return snc(f"–/{opps}" + ('' if pct_value is False else f" · {label}"), sup_team)
+        if floor and not opps:
+            # P1-314 : aucune exclusion ni possession 6c5 codée : occasions non relevées, jamais « 0/0 ».
+            return snc(f"{goals}/–" + ('' if pct_value is False else " · occasions non mesurées (exclusions non codées)"), sup_team)
         if floor:
             # P1-272 : ``brutality`` = plancher expliqué par une brutalité (plusieurs buts pour une exclusion codée).
             why = 'brutalité : 4 min de surnombre' if brutality else 'exclusions non codées'

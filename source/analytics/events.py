@@ -472,6 +472,8 @@ def compute(events, pool=None, team_names=None):
     # d'arrêts » affirmés). Seuil : 3 buts sans un seul tir manqué sur un match ne se voit pas dans un codage complet.
     S['tirs_manques_mesures_equipe'] = {T: S['tirs_manques_mesures'] and not _goals_only_team(shots, T) for T in ('A', 'B')}
     sup_column_used = any(e['type'] in ('tir', 'possession') and e['situation'] in SUPERIORITY_SITUATIONS for e in events)
+    man_up_unknown = advanced.man_up_opportunities_unknown(events)  # P1-314
+    S['occasions_surnombre_inconnues'] = man_up_unknown
     for T in ('A', 'B'):
         O = other(T)
         ts = [e for e in shots if e['equipe'] == T]
@@ -524,7 +526,7 @@ def compute(events, pool=None, team_names=None):
                    advanced.situation_attempts(events, O, 'inferiorite'))  # P1-284 : tir adverse à 5c6
         mu_opps = advanced.per_period_occasions(*mu_args)
         # P1-259 : occasions relevées au nombre de buts (exclusions adverses non codées) -> % de supériorité non mesuré.
-        mu_floor = advanced.occasions_floored(*mu_args)
+        mu_floor = advanced.occasions_floored(*mu_args) or man_up_unknown  # P1-314
         # Lacune passage 71 : occasions de supériorité comptées depuis une exclusion adverse tombée à moins de 20 s de la
         # fin de la période (supériorité tronquée par la fin de période). Elles restent au dénominateur (convention des
         # feuilles officielles : toute exclusion = une occasion) mais sont dénombrées pour être signalées. Seulement dans
@@ -552,7 +554,7 @@ def compute(events, pool=None, team_names=None):
                    advanced.situation_attempts(events, O, 'superiorite'),  # P1-283
                    advanced.situation_attempts(events, T, 'inferiorite'))  # P1-284
         md_opps = advanced.per_period_occasions(*md_args)
-        md_floor = advanced.occasions_floored(*md_args)
+        md_floor = advanced.occasions_floored(*md_args) or man_up_unknown  # P1-314
         ca = [e for e in poss if e['situation'] == 'contre_attaque']
         # Chaque but codé en contre-attaque (tir) suppose une contre-attaque : jamais « 0 contre-attaque » à côté de buts
         # en contre-attaque dans le tableau par situation quand seule la ligne de tir porte la situation (P1-71).
