@@ -5401,3 +5401,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; P2-221 ; poursuivre les fusions multi-sources (feuille de match + export vidéo :
   colonnes complémentaires x/y, passeuse, gardienne sur la même action).
+
+### 2026-12-10 ~04:40–05:20 UTC (passage 161)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 160. Angle (priorités du passage 160) :
+  P2-221 puis fusions multi-sources (feuille de match + export vidéo, colonnes complémentaires).
+- Fait : P2-221 (+ suite : durée d'un lien YouTube unique relevée par « Coder le match » et par la page de capture →
+  P1-225 / P1-318 s'appliquent au lien unique) ; P1-320 (même action, colonnes complémentaires x/y, passeuse, instant,
+  gardienne dans deux sources : une seule action complétée) ; P1-321 (tir sans tireuse d'un côté, avec de l'autre : une
+  seule action ; aucune fusion si le fichier a plusieurs lignes au même instant, ordre des fichiers indifférent).
+- Tests : `test_single_youtube_duration_p2_221.py` (6, dont 1 Chromium), `test_merge_complementary_columns_p1_320.py` (5) ;
+  suite complète locale 1 909 → 1 915 passés (2 fichiers rapidocr désélectionnés, verts en CI) ; CI v12-ci verte sur
+  `agent/p2-221` avant l'avance rapide de main (puis `agent/p1-320`, `agent/p1-321`). Parcours réel TestClient
+  `/stats/import/new` feuille + export vidéo : 2 buts (et non 4), passeuse + x/y + instant réunis.
+- Lacunes : la joueuse reste dans l'identité des actions autres que les tirs (perte / faute sans joueuse d'un côté = deux
+  lignes « à vérifier », voulu par prudence) ; situation vide d'un côté et « supériorité » de l'autre = deux lignes
+  (une situation vide vaut « jeu placé » à la lecture : non traitée comme complémentaire).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
+  P0-14 (b–d) sur vraies vidéos 1080p ; situation vide vs renseignée entre deux sources (décider si complémentaire en
+  distinguant « vide » de « jeu placé » à la lecture brute) ; poursuivre les parcours réels multi-sources.
