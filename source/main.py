@@ -426,7 +426,19 @@ def player_detail(player_id: int, request: Request, db: Session = Depends(get_db
 def matches_page(request: Request, db: Session = Depends(get_db)):
     user = require_user(request, db)
     matches = db.scalars(select(Match).where(Match.owner_id == user.id).order_by(Match.id.desc())).all()
-    return render(request, "matches.html", user=user, matches=matches)
+    # P2-227 : la liste disait seulement « Sans vidéo » pour un match créé depuis des fichiers de stats (codage invisible).
+    coded, boxes = {}, {}
+    ids = [m.id for m in matches]
+    if ids:
+        try:
+            from match_stats_models import MatchBoxScore, MatchStatCoding
+            coded = {mid: int(n or 0) for mid, n in db.execute(
+                select(MatchStatCoding.match_id, MatchStatCoding.event_count).where(MatchStatCoding.match_id.in_(ids)))}
+            boxes = {mid: int(n or 0) for mid, n in db.execute(
+                select(MatchBoxScore.match_id, MatchBoxScore.player_count).where(MatchBoxScore.match_id.in_(ids)))}
+        except Exception:
+            coded, boxes = {}, {}
+    return render(request, "matches.html", user=user, matches=matches, coded=coded, boxes=boxes)
 
 
 @app.get("/matches/{match_id}/video")
