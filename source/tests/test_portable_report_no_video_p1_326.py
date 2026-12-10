@@ -48,3 +48,20 @@ def test_export_of_link_only_match_keeps_the_link_notice():
     text = client.get(f"/matches/{match_id}/analysis/report.html").text
     assert "Vidéo identifiée mais non analysée" in text
     assert 'id="noVideoAnalysis"' not in text
+
+
+def test_zip_report_is_the_portable_report_p1_328():
+    """P1-328 : le .zip complet contenait un autre rapport (« AquaMetric analysis », « Couverture Ultimate », sans le
+    codage) que « Télécharger le rapport (HTML) » ; c'est maintenant le même rapport portable."""
+    import io
+    import zipfile
+    client, match_id = _client_and_match()
+    z = client.get(f"/matches/{match_id}/analysis/export.zip")
+    assert z.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(z.content)) as archive:
+        name = next(n for n in archive.namelist() if n.endswith("/01_report/report.html"))
+        report = archive.read(name).decode()
+        readme = archive.read(next(n for n in archive.namelist() if n.endswith("00_README.txt"))).decode()
+    assert "Couverture Ultimate" not in report and "AquaMetric analysis" not in report
+    assert 'id="codingSummary"' in report and 'id="noVideoAnalysis"' in report
+    assert "officiale" not in readme and "le codage et les fichiers de stats sont dans 07_statistiques" in readme

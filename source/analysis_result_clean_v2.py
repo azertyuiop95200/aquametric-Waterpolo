@@ -274,9 +274,31 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
     )
 
 
+def portable_report_context(db, match, snapshot: dict, export_media: list) -> dict:
+    """Contexte du rapport portable (téléchargement HTML et 01_report/report.html du .zip, P1-328)."""
+    from datetime import datetime, timezone
+    stats_summary = _stats_summary(db, match, snapshot)
+    return {
+        'match': match, 'snapshot': snapshot,
+        'generated_at': datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC'),
+        'for_verified': _verified_side(snapshot['verified_events'], 'for'),
+        'against_verified': _verified_side(snapshot['verified_events'], 'against'),
+        'export_media': export_media,
+        'stats_summary': stats_summary,
+        'unified_timeline': _unified_timeline(snapshot, stats_summary, db, match),
+        'video_parts': _video_parts(match),
+        'box_score': _box_score_summary(db, match, snapshot),
+    }
+
+
+def portable_report_html(db, match, snapshot: dict, export_media: list) -> str:
+    """P1-328 : même rapport que « Télécharger le rapport (HTML) », pour le .zip complet."""
+    return TEMPLATES.get_template('analysis_report_portable.html').render(
+        portable_report_context(db, match, snapshot, export_media))
+
+
 def download_analysis_report(match_id: int, request: Request, db: Session = Depends(get_db)):
     """Portable report rebuilt from the authenticated owner's saved evidence."""
-    from datetime import datetime, timezone
     from pathlib import Path
     from analysis_product_routes import EVIDENCE_DIR
     user, match = _owned_match(match_id, request, db)
@@ -287,16 +309,6 @@ def download_analysis_report(match_id: int, request: Request, db: Session = Depe
                     for row in snapshot['artifacts'] if row.get('artifact_type') == 'clip'
                     and row.get('file_path') and (EVIDENCE_DIR / Path(row['file_path']).name).is_file()]
     attach_export_clips(snapshot['video_actions'], export_media)
-    stats_summary = _stats_summary(db, match, snapshot)
-    return TEMPLATES.TemplateResponse(request, 'analysis_report_portable.html', {
-        'match': match, 'snapshot': snapshot,
-        'generated_at': datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC'),
-        'for_verified': _verified_side(snapshot['verified_events'], 'for'),
-        'against_verified': _verified_side(snapshot['verified_events'], 'against'),
-        'export_media': export_media,
-        'stats_summary': stats_summary,
-        'unified_timeline': _unified_timeline(snapshot, stats_summary, db, match),
-        'video_parts': _video_parts(match),
-        'box_score': _box_score_summary(db, match, snapshot),
-    }, headers={'Content-Disposition': f'attachment; filename="rapport-match-{match.id}.html"',
+    return TEMPLATES.TemplateResponse(request, 'analysis_report_portable.html',
+                                      portable_report_context(db, match, snapshot, export_media), headers={'Content-Disposition': f'attachment; filename="rapport-match-{match.id}.html"',
                 'Cache-Control': 'private, no-store'})

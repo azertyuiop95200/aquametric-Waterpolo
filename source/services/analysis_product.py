@@ -583,11 +583,11 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
             "AquaMetric — dossier complet d'analyse\n"
             "====================================\n\n"
             "01_report : rapport lisible + données JSON complètes\n"
-            "02_kpis : KPI équipe/adversaire et différentiels\n"
+            "02_kpis : KPI équipe/adversaire et différentiels des événements vérifiés de la vidéo (vides = non mesuré) ; le codage et les fichiers de stats sont dans 07_statistiques\n"
             "03_events : événements vérifiés\n"
             "04_sequences : candidats automatiques et séquences tactiques\n"
             "05_evidence : clips/images locaux réellement liés aux timestamps + index des références externes\n"
-            "06_sources : référence publique/officiale éventuelle et contrat de preuve\n"
+            "06_sources : référence publique/officielle éventuelle et contrat de preuve\n"
             "07_statistiques : rapport statistique complet, codage (CSV) et feuille de totaux importée\n\n"
             "Les extraits locaux proviennent des fichiers importés ou de la capture envoyée par l'utilisateur. Un lien tiers seul ne fournit pas de fichier vidéo.\n"
         )
@@ -595,7 +595,17 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
         export_media = [{**row, "file_url": "../05_evidence/clips/" + Path(row["file_path"]).name}
                         for row in snapshot["artifacts"] if row.get("artifact_type") == "clip"
                         and row.get("file_path") and (Path(evidence_dir) / Path(row["file_path"]).name).is_file()]
-        archive.writestr(f"{root}/01_report/report.html", _html_report(match, snapshot, export_media))
+        # P1-328 : le .zip contenait un ancien rapport (« AquaMetric analysis », « Couverture Ultimate », sans le
+        # codage ni les fichiers de stats) différent du rapport téléchargé ; c'est maintenant le même rapport portable.
+        try:
+            from analysis_result_clean_v2 import portable_report_html
+            from services.video_action_report import attach_export_clips
+            if "video_actions" in snapshot:
+                attach_export_clips(snapshot["video_actions"], export_media)
+            report_html = portable_report_html(db, match, snapshot, export_media)
+        except Exception:
+            report_html = _html_report(match, snapshot, export_media)
+        archive.writestr(f"{root}/01_report/report.html", report_html)
         archive.writestr(f"{root}/01_report/analysis.json", json.dumps(snapshot, ensure_ascii=False, indent=2, default=str))
         from services.measurement_report import flatten_measurements
         auto_report = snapshot["video_actions"]
