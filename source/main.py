@@ -450,7 +450,17 @@ def player_detail(player_id: int, request: Request, db: Session = Depends(get_db
     from services.video_action_report import automatic_player_history, AUTO_LABELS
     return render(request, "player_detail.html", user=user, player=player, events=events, rating=rating, confidence=confidence, evidence=evidence,
                   player_statistics=player_statistics(events), measurement_labels=LABELS,
-                  automatic_player_history=automatic_player_history(db, player, user.id), automatic_labels=AUTO_LABELS)
+                  automatic_player_history=automatic_player_history(db, player, user.id), automatic_labels=AUTO_LABELS,
+                  coded_history=_player_coded_history(db, player, user.id))
+
+
+def _player_coded_history(db, player, owner_id):
+    """P2-264 : statistiques codées / importées de la joueuse, match par match (fiche joueuse)."""
+    try:
+        from services.player_coded_stats import player_coded_history
+        return player_coded_history(db, player, owner_id)
+    except Exception:
+        return None
 
 
 @app.get("/matches", response_class=HTMLResponse)

@@ -328,6 +328,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   réussite au tir seulement si toutes les lignes de l'équipe ont buts ET tirs ; équipe sans colonne = « – ») inséré après
   la légende par `match_stats_routes._box_only_comparison` UNIQUEMENT si la source du rapport n'a aucune action (jamais
   mélangé avec un codage). `tests/test_box_only_team_comparison_p2_261.py` (4 tests).
+- [x] **P2-264** (passage 175) Fiche joueuse de l'effectif (`/players/{id}`, `main.player_detail`) : seuls les événements
+  vérifiés de l'appli étaient lus — une joueuse dont tous les matchs sont codés ou importés (fichiers de stats) n'avait
+  aucune statistique. FAIT : `services/player_coded_stats.player_coded_history` (matchs de l'équipe avec codage, 20 max)
+  réutilise `computed_stats` + `stats_export.players_csv` (mêmes règles « non mesuré » que le tableur joueuses) ;
+  section « Match par match » (`#codedHistory`) : buts, tirs, passes déc., exclusions, interceptions, pertes, contres,
+  arrêts, minutes, « – » si non mesuré, total « (k / n matchs mesurés) » ; rapprochement par le bonnet de l'effectif (dit
+  sur la page ; sans bonnet : nom lu unique), nom lu différent signalé « à vérifier » ; côté B si le codage nomme l'équipe
+  en B. `tests/test_player_coded_history_p2_264.py` (2). Limite : un bonnet qui change d'un match à l'autre n'est pas suivi.
 - [x] **P3-79** (passage 175) Carte d'un match de la bibliothèque (`/analysis-library`) : étiquette « SPARSE · 0 % »
   (valeur interne anglaise) sans dire que cette couverture ne compte que les preuves vidéo vérifiées — un match codé
   semblait n'avoir aucune donnée. FAIT : « Preuves vidéo : Insuffisante · 0 % » (libellés de `measurement_report.LABELS`)
