@@ -1089,6 +1089,13 @@ def report_json(match_id: int, request: Request, db: Session = Depends(get_db)):
 
 
 
+def _upcoming_fixtures(fixtures, today=None):
+    """P2-255 : matchs non terminés à partir d'aujourd'hui (UTC, date « AAAA-MM-JJ » en tête de ``start_text``)."""
+    import datetime as _dt
+    today = today or _dt.datetime.now(_dt.timezone.utc).date().isoformat()
+    return [f for f in fixtures if (f.start_text or "")[:10] >= today and (f.status or "") != "finished"]
+
+
 @app.get("/my-team", response_class=HTMLResponse)
 def my_team_page(request: Request, db: Session = Depends(get_db)):
     user = require_user(request, db)
@@ -1105,13 +1112,16 @@ def my_team_page(request: Request, db: Session = Depends(get_db)):
             if key in n or n in key:
                 return value
         return None
+    # P2-255 : « Prochain match » / « Prochains adversaires » prenaient les premiers matchs de la saison, déjà joués
+    # (« 09-12 » affiché le 10 décembre). Seuls les matchs non terminés à partir d'aujourd'hui (UTC) sont « à venir ».
+    future_fixtures = _upcoming_fixtures(current_fixtures)
     next_opponents=[]
-    for fixture in current_fixtures[:5]:
+    for fixture in future_fixtures[:5]:
         opp = fixture.away_team if "granville" in fixture.home_team.lower() else fixture.home_team
         next_opponents.append({"fixture":fixture,"opponent":opp,"scout":scout_for(opp)})
     granville_scout = db.scalar(select(ScoutingTeam).where(ScoutingTeam.external_key == "club-fr-granville-w-elite"))
     granville_players = db.scalars(select(ScoutingPlayer).where(ScoutingPlayer.scouting_team_id == granville_scout.id).order_by(ScoutingPlayer.cap_number.nullslast(), ScoutingPlayer.name)).all() if granville_scout else []
-    return render(request, "my_team.html", user=user, team=team, training=training, summary=summary, upcoming=current_fixtures, results=results, next_opponents=next_opponents, granville_scout=granville_scout, granville_players=granville_players)
+    return render(request, "my_team.html", user=user, team=team, training=training, summary=summary, upcoming=current_fixtures, next_fixture=(future_fixtures[0] if future_fixtures else None), results=results, next_opponents=next_opponents, granville_scout=granville_scout, granville_players=granville_players)
 
 @app.get("/scouting", response_class=HTMLResponse)
 def scouting_page(request: Request, kind: str = "club", db: Session = Depends(get_db)):

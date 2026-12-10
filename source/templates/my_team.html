@@ -3,7 +3,7 @@
 <section class="page-head team-hero elite-hero"><div><span class="eyebrow">MON ÉQUIPE · ÉLITE FÉMININE</span><h1>{{ team.name }}</h1><p>Calendrier officiel 2026–27, planning d'entraînement publié, repérage des adversaires et suivi historique de l'effectif.</p></div><div class="trust-badge">FFN officiel · planning du club · recoupement des captures Clupik</div></section>
 <div class="kpi-grid four">
   <article class="kpi"><span>Saison</span><b>2026–27</b><small>18 rencontres de saison régulière Élite importées depuis FFN extraNat</small></article>
-  <article class="kpi"><span>Prochain match</span><b>{{ upcoming[0].start_text[5:10] if upcoming else '—' }}</b><small>{% if upcoming %}{{ upcoming[0].home_team }} vs {{ upcoming[0].away_team }}{% endif %}</small></article>
+  <article class="kpi"><span>Prochain match</span>{% set nf = next_fixture %}<b>{% if nf %}{{ nf.start_text[8:10] }}/{{ nf.start_text[5:7] }}{% else %}—{% endif %}</b><small>{% if nf %}{{ nf.home_team }} vs {{ nf.away_team }}{% else %}Aucun match à venir dans le calendrier importé{% endif %}</small></article>
   <article class="kpi"><span>Charge d'entraînement</span><b>{{ training|length }} créneau{{ 'x' if training|length >= 2 else '' }}</b><small>Lundi inclus · musculation en attente de confirmation par le staff</small></article>
   <article class="kpi"><span>2025–26</span><b>{% if summary and summary.final_position %}{{ summary.final_position }}{{ 'ʳᵉ' if summary.final_position == 1 else 'ᵉ' }}{% else %}—{% endif %}</b><small>Vice-championne N1{% if summary %} · {{ summary.won }}–{{ summary.lost }}{% endif %}</small></article>
 </div>
@@ -24,7 +24,7 @@
 
 <section data-panel="opponents" class="tab-panel">
  <div class="section-title"><div><span class="eyebrow">REPÉRAGE À VENIR</span><h2>Prochains adversaires</h2></div><a class="btn small secondary" href="/scouting">Ouvrir tout le repérage</a></div>
- <div class="opponent-grid">{% for row in next_opponents %}<a class="opponent-card" href="{% if row.scout %}/scouting/{{ row.scout.id }}{% else %}/scouting{% endif %}"><div class="opponent-date">{{ row.fixture.start_text }}</div><span class="venue-chip">{% if 'Granville' in row.fixture.home_team %}DOMICILE{% else %}EXTÉRIEUR{% endif %}</span><h3>{{ row.opponent }}</h3>{% if row.scout %}<p>{{ evidence_label(row.scout.roster_status) }}</p><small>{{ row.scout.source_note }}</small>{% else %}<p>Effectif en attente de confirmation</p>{% endif %}<div class="card-arrow">Voir le repérage →</div></a>{% endfor %}</div>
+ <div class="opponent-grid">{% for row in next_opponents %}<a class="opponent-card" href="{% if row.scout %}/scouting/{{ row.scout.id }}{% else %}/scouting{% endif %}"><div class="opponent-date">{{ row.fixture.start_text }}</div><span class="venue-chip">{% if 'Granville' in row.fixture.home_team %}DOMICILE{% else %}EXTÉRIEUR{% endif %}</span><h3>{{ row.opponent }}</h3>{% if row.scout %}<p>{{ evidence_label(row.scout.roster_status) }}</p><small>{{ row.scout.source_note }}</small>{% else %}<p>Effectif en attente de confirmation</p>{% endif %}<div class="card-arrow">Voir le repérage →</div></a>{% else %}<p class="muted" id="noUpcomingFixtures">Aucun match à venir dans le calendrier importé.</p>{% endfor %}</div>
 </section>
 
 <section data-panel="roster" class="tab-panel">

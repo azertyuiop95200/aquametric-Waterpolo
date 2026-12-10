@@ -287,6 +287,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P3-76** (passage 172) « État des sources » du tableau de bord : fournisseur seul (« World Aquatics » affiché deux
   fois : calendrier et classements) et « 0 enregistrements ». FAIT : nom de la source (fournisseur en infobulle), accord
   français comme `calendar.html`. `tests/test_dashboard_sources_p3_76.py` (1).
+- [x] **P2-255** (passage 172) « Mon équipe » : « Prochain match » = 1er match de la saison (« 09-12 » affiché le
+  10 décembre, déjà joué, date ambiguë) et « Prochains adversaires » = 5 premiers matchs de la saison (passés). FAIT :
+  `main._upcoming_fixtures` (non terminés, date ≥ aujourd'hui UTC), date « JJ/MM », « Aucun match à venir » sinon ;
+  le calendrier complet reste listé. `tests/test_my_team_next_fixture_p2_255.py` (2).
 - [x] **P3-73** (passage 171) Catégorie affichée « Women » (valeur enregistrée) sur la page résultat, la page de capture
   d'onglet (« Match ciblé ») et le rapport portable. FAIT : `rating_labels.category_label` → « Féminin ».
   `tests/test_category_label_fr_p3_73.py` (1).
