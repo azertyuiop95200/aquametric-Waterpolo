@@ -5983,3 +5983,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; Chromium : page résultat d'un match à feuille seule ; phrase générique du
   rapport portable « Aucun score final… sans couverture complète » à nuancer quand une feuille donne le score.
+
+### 2026-12-10 ~22:40–23:05 UTC (passage 179)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 178. Angle : lacunes du passage 178 (phrase
+  générique du rapport portable), puis relecture dans Chromium de la page résultat et du rapport portable pour trois
+  entrées : feuille de totaux seule (aucune erreur JS, étape 2 cohérente), lien YouTube sans données, journal CSV complet.
+- Fait : P3-83 (rapport portable : la phrase sur le score nomme sa source — feuille de totaux ou codage complet —,
+  inchangée si partiel), P2-278 (« Toutes les statistiques du match » sans événement confirmé : une phrase au lieu de
+  ~60 lignes « — · non mesuré », « 0 événement non confirmé exclu » et section individuelle vide), P3-84 (Définitions :
+  libellé « supériorité » au lieu du code brut), P3-85 (chronologie unifiée sans instant vidéo : colonne « Vidéo » vide
+  retirée, ordre réel annoncé).
+- Tests : 3 nouveaux fichiers (6 tests) ; aucun test existant modifié ; suite complète locale 2 070 → 2 074 → 2 076 passés
+  avant chaque push (2 fichiers rapidocr désélectionnés, verts en CI). Poussé directement sur main.
+- Lacunes : page résultat d'un match à journal seul = « Chronologie codée » et « Chronologie unifiée » au contenu identique
+  (toutes deux repliées ; un test existant attend la seconde — à trancher sans affaiblir le test) ; le .zip d'un match sans
+  vidéo contient ~15 fichiers vidéo vides (`automatic_*`, `events.csv`, séquences…) — dossier « complet » assumé, piste :
+  README qui dit « aucune vidéo : fichiers 02–05 vides » ; « Buts et score : Partiel » quand seuls les buts d'une équipe
+  sont codés alors que le score est juste (la famille couvre aussi les tirs manqués).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
+  P0-14 (b–d) sur vraies vidéos 1080p ; README du .zip adapté à un match sans vidéo ; doublon des deux chronologies.
