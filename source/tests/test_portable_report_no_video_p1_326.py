@@ -65,3 +65,29 @@ def test_zip_report_is_the_portable_report_p1_328():
     assert "Couverture Ultimate" not in report and "AquaMetric analysis" not in report
     assert 'id="codingSummary"' in report and 'id="noVideoAnalysis"' in report
     assert "officiale" not in readme and "le codage et les fichiers de stats sont dans 07_statistiques" in readme
+
+
+def test_zip_readme_of_stats_only_match_says_video_files_are_empty():
+    """P3-86 : le .zip d'un match sans vidéo contient ~15 fichiers vidéo vides (en-têtes seuls) ; le README le dit
+    pour qu'un fichier vide ne soit pas lu comme « aucune action »."""
+    import io
+    import zipfile
+    client, match_id = _client_and_match()
+    with zipfile.ZipFile(io.BytesIO(client.get(f"/matches/{match_id}/analysis/export.zip").content)) as archive:
+        readme = archive.read(next(n for n in archive.namelist() if n.endswith("00_README.txt"))).decode()
+    assert "MATCH SANS VIDÉO" in readme and "non mesuré" in readme and "pas « aucune action »" in readme
+
+
+def test_zip_readme_of_link_match_has_no_no_video_note():
+    import io
+    import zipfile
+    from db import SessionLocal
+    from models import Match
+    client, match_id = _client_and_match()
+    with SessionLocal() as db:
+        m = db.get(Match, match_id)
+        m.video_url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        db.commit()
+    with zipfile.ZipFile(io.BytesIO(client.get(f"/matches/{match_id}/analysis/export.zip").content)) as archive:
+        readme = archive.read(next(n for n in archive.namelist() if n.endswith("00_README.txt"))).decode()
+    assert "MATCH SANS VIDÉO" not in readme

@@ -591,6 +591,18 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
             "07_statistiques : rapport statistique complet, codage (CSV) et feuille de totaux importée\n\n"
             "Les extraits locaux proviennent des fichiers importés ou de la capture envoyée par l'utilisateur. Un lien tiers seul ne fournit pas de fichier vidéo.\n"
         )
+        # P3-86 : match sans aucune vidéo (fichiers de stats seuls) — même règle que le rapport portable (P1-326).
+        # Les fichiers 02–05 issus de la vidéo existent quand même (structure stable) mais ne contiennent que leurs
+        # en-têtes : le dire, pour qu'un « 0 ligne » ne soit pas lu comme « 0 action dans le match ».
+        has_auto = bool(snapshot["vision"].get("available") or snapshot["automatic"].get("candidates")
+                        or snapshot["verified_events"])
+        if not (has_auto or match.video_path or match.video_url):
+            readme += (
+                "\nMATCH SANS VIDÉO : aucune vidéo ni aucun lien n'est associé à ce dossier. Les fichiers issus de l'analyse "
+                "vidéo (02_kpis/automatic_*, 03_events, 04_sequences, 05_evidence) ne contiennent que leurs en-têtes : "
+                "cela veut dire « non mesuré », pas « aucune action ». Les statistiques du match sont dans 07_statistiques "
+                "et dans le rapport 01_report/report.html.\n"
+            )
         archive.writestr(f"{root}/00_README.txt", readme)
         export_media = [{**row, "file_url": "../05_evidence/clips/" + Path(row["file_path"]).name}
                         for row in snapshot["artifacts"] if row.get("artifact_type") == "clip"
