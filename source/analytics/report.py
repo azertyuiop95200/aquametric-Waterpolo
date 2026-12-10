@@ -16,6 +16,13 @@ E = html.escape
 
 
 
+
+def _pname(S, team, cap):
+    """P2-230 : nom de la joueuse lu dans les fichiers importés, à côté du bonnet (rien si seul le bonnet est connu)."""
+    name = (S.get('noms_joueuses') or {}).get((team, cap))
+    return f' <span class="player-name">{E(name)}</span>' if name else ''
+
+
 def de(name):
     """« de Granville » / « d'Aix » / « d'Équipe B » (P3, passage 146 : « Meilleure période de Équipe B »)."""
     text = str(name or '')
@@ -369,7 +376,7 @@ def player_fouls_table(S):
         cells = ''.join(f'<td>{v["periodes"].get(p, 0) or "–"}</td>' for p in pers)
         fin = v.get('definitive')
         third = f'{period_label(fin[0])} {int(fin[1] or 0) // 60:02d}:{int(fin[1] or 0) % 60:02d}' if fin else '–'
-        rows.append(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
+        rows.append(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}{_pname(S, t, j)}</td>'
                     f'{cells}<td><b>{v["total"]}</b>{" ⛔" if v["total"] >= 3 or fin else ""}</td><td>{third}</td></tr>')
     return ('<h3 id="fautesJoueusePeriode">Fautes personnelles par joueuse et par période</h3><div style="overflow-x:auto">'
             f'<table><thead><tr><th>Joueuse</th>{head}<th>Total</th><th>Exclusion définitive</th></tr></thead><tbody>'
@@ -393,7 +400,7 @@ def player_situations_table(S):
         # P1-254 : buts seuls codés (match P1-243 ou équipe P1-251) -> « 3/– », cadrés « – » (pas « 3/3 (100 %) »).
         known = shots_measured(S, t)
         cells = ''.join((f'<td>{v[s]["buts"]}/{v[s]["tirs"] if known else "–"}</td>') if s in v else '<td>–</td>' for s in sits)
-        rows.append(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
+        rows.append(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}{_pname(S, t, j)}</td>'
                     f'{cells}<td>{f"{cadres}/{tirs} ({p0(100 * cadres / tirs)})" if known else "–"}</td></tr>')
     return ('<h3 id="tirsJoueuseSituation">Tirs par joueuse et par situation</h3><div style="overflow-x:auto"><table>'
             f'<thead><tr><th>Joueuse</th>{head}<th>Cadrés</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
@@ -414,7 +421,7 @@ def player_zones_table(S):
     for (t, j), v in sorted(d.items(), key=lambda kv: (kv[0][0], -sum(c['tirs'] for c in kv[1].values()), kv[0][1])):
         known = shots_measured(S, t)  # P1-254
         cells = ''.join(f'<td>{v[z]["buts"]}/{v[z]["tirs"] if known else "–"}</td>' if z in v else '<td>–</td>' for z in zones)
-        rows.append(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>{cells}</tr>')
+        rows.append(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}{_pname(S, t, j)}</td>{cells}</tr>')
     return ('<h3 id="tirsJoueuseZone">Tirs localisés par joueuse et par zone</h3><div style="overflow-x:auto"><table>'
             f'<thead><tr><th>Joueuse</th>{head}</tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
             '<p class="sub">Buts/tirs par zone (repère du but attaqué) ; seuls les tirs localisés dont la tireuse est codée '
@@ -436,11 +443,11 @@ def goalkeepers_table(S):
         return ' · '.join(f'{E(SITUATION_LABEL.get(sit, sit))} {v[sit]["arrets"]}/{v[sit]["cadres"]}'
                           for sit in SITUATIONS if sit in v) or '–'
     # P1-251 : seuls les buts de l'adversaire codés -> arrêts, tirs cadrés subis et % inconnus (buts encaissés gardés).
-    rows = ''.join(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
+    rows = ''.join(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}{_pname(S, t, j)}</td>'
                    f'<td>{c.get("gk_arrets", 0)}</td><td>{c.get("gk_buts", 0)}</td><td>{c["gk_cadres"]}</td>'
                    f'<td>{p0(100 * c.get("gk_arrets", 0) / c["gk_cadres"])}</td><td>{gk_sits((t, j))}</td></tr>'
                    if shots_measured(S, other(t)) else
-                   f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
+                   f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}{_pname(S, t, j)}</td>'
                    f'<td>–</td><td>{c.get("gk_buts", 0)}</td><td>–</td><td>–</td><td>–</td></tr>'
                    for (t, j), c in sorted(gks, key=lambda kv: kv[0]))
     return ('<h3 id="gardiennes">Par gardienne</h3><table><thead><tr><th>Gardienne</th><th>Arrêts</th><th>Buts encaissés</th>'
@@ -456,7 +463,7 @@ def goalkeepers_zone_table(S):
         return ''
     zones = [z for z in SHOT_ZONES if any(z in v for v in d.values())]
     head = ''.join(f'<th>{E(z)}</th>' for z in zones)
-    rows = ''.join(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
+    rows = ''.join(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}{_pname(S, t, j)}</td>'
                    + ''.join(f'<td>{v[z]["arrets"]}/{v[z]["cadres"]}</td>' if z in v else '<td>–</td>' for z in zones) + '</tr>'
                    for (t, j), v in sorted(d.items()) if shots_measured(S, other(t)))  # P1-251
     if not rows:
@@ -1123,7 +1130,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         shots_ok = player_stat_measured(S, t, ('tir',))
         attempts_ok = shots_ok and shots_measured(S, t)  # P1-243, P1-251
         fouls_ok = pv(0, t, 'exclusion', 'penalty_concede') is not None
-        return (f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
+        return (f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}{_pname(S, t, j)}</td>'
                 + cell(c.get('minutes'), dec) + cell(c.get('buts', 0) if shots_ok else None)
                 + cell(c.get('tirs', 0) if attempts_ok else None)
                 + cell(100 * c['buts'] / c['tirs'] if c.get('tirs') and attempts_ok else None, p0) + cell(c.get('passes_dec', 0) if player_stat_measured(S, t, (), assist=True) else None)

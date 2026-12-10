@@ -93,8 +93,9 @@ def test_unread_columns_are_reported_p2_103():
     _, parsed, errors, _ = merge_csv_files([("m.csv", text)], conflicts=conflicts)
     assert not errors and len(parsed) == 1
     ignored = [c for c in conflicts if c.startswith('colonnes non lues')]
-    # « Player » (nom) non lu car le bonnet l'emporte ; « score » et « partie » sont lus (contrôle / vidéo).
-    assert ignored == ["colonnes non lues — m.csv : « Player », « Match ID »"]
+    # « Player » à côté du bonnet = nom de la joueuse (P2-230, avant : non lu) ; « score » et « partie » sont lus.
+    assert ignored == ["colonnes non lues — m.csv : « Match ID »"]
+    assert parsed[0]['joueur'] == '7' and parsed[0]['nom'] == 'Dupont'
     conflicts = []
     merge_csv_files([("m.csv", "periode,chrono,equipe,type,issue\n1,6:10,A,tir,but\n")], conflicts=conflicts)
     assert conflicts == []

@@ -190,7 +190,7 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
                      situation_vide=not r.get('situation', ''),
                      x=_number(r.get('x'), 'x'), y=_number(r.get('y'), 'y'),
                      video_s=_number(r.get('video_s'), 'video_s'), note=r.get('note', ''),
-                     gardienne=r.get('gardienne', '').lstrip('#'))
+                     gardienne=r.get('gardienne', '').lstrip('#'), nom=r.get('nom', ''))
             if e['video_s'] is not None and e['video_s'] < 0:
                 # P1-222 : un instant vidéo négatif n'existe pas ; avant, la ligne était gardée et le rapport affichait
                 # un lien « ▶ -1:30 » vers #t=-30 (et la reconstitution 3D du tir visait un instant impossible).
@@ -738,6 +738,8 @@ def compute(events, pool=None, team_names=None):
         S['joueuses'][k] = dict(c, minutes=sec / 60 if sec is not None else None,
                                 plus_moins=plusminus.get(k) if lineups_ok else None)
     S['temps_de_jeu_disponible'] = lineups_ok
+    # P2-230 : nom lu dans les fichiers importés (colonne « Nom » / « Player », « 7 Dupont »), rattaché au bonnet.
+    S['noms_joueuses'] = {(e['equipe'], e['joueur']): e['nom'] for e in events if e.get('nom') and e.get('joueur')}
     S['temps_de_jeu_lacune'] = lineup_gaps
 
     # Chronologie du score et séries

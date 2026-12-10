@@ -13,7 +13,7 @@ from analytics.timeline_xml import is_timeline_xml, timeline_to_csv
 from analytics.json_events import is_json_events, json_to_csv
 
 COLS = ['periode', 'chrono', 'equipe', 'joueur', 'type', 'issue', 'situation', 'x', 'y', 'joueur2', 'video_s', 'note',
-        'gardienne']
+        'gardienne', 'nom']
 MAX_EVENTS = 3000
 MAX_TIMELINE = 600
 
@@ -947,8 +947,19 @@ def _header_map(fieldnames):
         if target and target not in present:
             present.add(target)
             key = target
+        elif key in NAME_HEADERS and key not in COLS and 'nom' not in present and key not in _CAP_HEADERS:
+            present.add('nom')  # P2-230 : « Player » / « Name » à côté du bonnet = nom de la joueuse
+            key = 'nom'
         out[raw] = key
+    if 'joueur' not in present and 'nom' in present:
+        # seule une colonne de noms : elle identifie la joueuse (comme « Player » seul, P1-54)
+        out = {raw: ('joueur' if key == 'nom' else key) for raw, key in out.items()}
     return out
+
+
+NAME_HEADERS = {'nom', 'name', 'player', 'joueuse', 'joueur', 'player_name', 'nom_joueuse', 'nom_joueur',
+                'nom_de_la_joueuse', 'nom_du_joueur', 'joueuse_nom', 'athlete', 'athlete_name', 'full_name',
+                'nom_complet', 'nom_prenom', 'prenom_nom', 'surname', 'player_full_name'}
 
 
 REQUIRED_COLUMNS = ('periode', 'chrono', 'equipe', 'type')
@@ -1152,8 +1163,12 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             if re.fullmatch(r'\s*-?\d+,\d+\s*', clean[key] or ''):
                 clean[key] = clean[key].strip().replace(',', '.')
         clean['gardienne'] = clean['gardienne'] or row.get('goalkeeper', '') or row.get('gardien', '')
+        if not clean['nom']:
+            clean['nom'] = split_cap_name(clean['joueur'])[1]  # P2-230 : « 7 Dupont » -> nom gardé
         for key in ('joueur', 'joueur2', 'gardienne'):
             clean[key] = _cap_label(clean[key])
+        if _cap_label(clean['nom']) == clean['joueur'] or clean['nom'] == clean['joueur']:
+            clean['nom'] = ''  # colonne « nom » qui répète le bonnet : pas un nom
         clean['_partie'] = next((row[k] for k in PART_COLUMNS if row.get(k)), '')
         if from_board:
             clean['_tableau'] = True
@@ -1267,6 +1282,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['type'] = EARNED_TYPES[clean['type']]
             clean['equipe'] = 'B' if clean['equipe'].upper() == 'A' else 'A'
             clean['joueur'], clean['joueur2'] = '', clean['joueur']
+            clean['_nom_role'] = 'joueur2_adverse'
             clean['_obtenue'] = True
         # P2-132 : « Sprint » + issue « Lost / Perdu » = sprint perdu par l'équipe de la ligne (avant : rejeté).
         lost_sprint = clean['type'] == 'sprint' and clean['issue'] == 'perdu'
@@ -1276,6 +1292,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['equipe'] = 'B' if clean['equipe'].upper() == 'A' else 'A'
             clean['note'] = ('sprint perdu par ' + (clean['joueur'] or 'adverse') + (' — ' + clean['note'] if clean['note'] else ''))[:200]
             clean['joueur'] = ''
+            clean['_nom_role'] = ''
             clean['_sprint_perdu'] = True
         if clean['type'] in FOUL_TYPES and clean['equipe'].upper() in ('A', 'B'):
             if clean['issue'] in COMMITTED_ISSUES:
@@ -1288,6 +1305,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                 else:
                     clean['equipe'] = 'B' if clean['equipe'].upper() == 'A' else 'A'
                     clean['joueur'], clean['joueur2'], clean['issue'] = '', clean['joueur'], ''
+                    clean['_nom_role'] = 'joueur2_adverse'
                     clean['_obtenue'] = True
         keeper_issue = ('arret' if clean['type'] in SAVE_TYPES else 'but' if clean['type'] in GOAL_AGAINST_TYPES else None)
         if (keeper_issue and clean['equipe'].upper() in ('A', 'B') and clean['issue'] in ('', keeper_issue)
@@ -1295,6 +1313,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['type'], clean['issue'] = 'tir', keeper_issue
             clean['equipe'] = 'B' if clean['equipe'].upper() == 'A' else 'A'
             clean['joueur'], clean['gardienne'] = '', clean['joueur']
+            clean['_nom_role'] = 'gardienne_adverse'
             clean['_arret_gardienne'] = True
             if clean['situation'] in ('superiorite', 'inferiorite'):
                 what = 'arrêt' if keeper_issue == 'arret' else 'but encaissé'
@@ -1443,6 +1462,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     if len(files) > MAX_IMPORT_FILES:
         raise ValueError(f'Trop de fichiers (max {MAX_IMPORT_FILES}).')
     kept, errors, seen, dup, orphans = [], [], set(), [0], []
+    roster = {}  # P2-230 : (équipe, bonnet) -> nom lu dans les fichiers
     slots = {}  # (periode, chrono, equipe, type) -> fichier de la 1re occurrence
     video_index = {}  # P1-319/P1-320 : action sans colonnes complémentaires -> [(fichier, ligne gardée, valeurs)]
     for name, raw in files:
@@ -1501,6 +1521,8 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                                 "jamais déduits du temps vidéo par calcul (le chrono s'arrête à chaque sifflet)")
                     errors.append(f'{label} : {exc}{hint}')
                 continue
+            rows = list(rows)
+            _collect_names(label, rows, roster, conflicts)
             hint = _integer_minutes_hint(label, rows, period_s)
             if hint and conflicts is not None:
                 conflicts.append(hint)
@@ -1514,9 +1536,34 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     _drop_video_beyond(kept, video_duration_s, conflicts)
     if conflicts is not None:
         conflicts.extend(score_column_conflicts(kept))
+    for row in kept:
+        row['nom'] = roster.get((str(row.get('equipe', '')).upper(), row.get('joueur', '')), '') if row.get('joueur') else ''
     text = rows_to_csv(kept)
     parsed, _ = load_events(text, period_s=period_s or PERIOD_S, overtime_s=overtime_s)
     return text, parsed, errors, dup[0]
+
+
+# P2-230 : nom de la joueuse (colonne « Nom » / « Name », « Player » à côté d'une colonne bonnet, ou « 7 Dupont ») :
+# avant, toujours « colonne non lue » (P1-54 : le bonnet l'emporte) et le rapport ne montrait que « #7 ». Le nom est
+# rattaché au bonnet ET à l'équipe ; deux noms différents pour le même bonnet = le premier gardé, l'écart signalé.
+def _collect_names(label, rows, roster, conflicts):
+    for _, row in rows:
+        role = row.pop('_nom_role', 'joueur')
+        name = ' '.join(str(row.get('nom') or '').split())[:60]
+        team = str(row.get('equipe') or '').upper()
+        if not name or not role or team not in ('A', 'B') or row.get('_erreur'):
+            continue
+        if role in ('gardienne_adverse', 'joueur2_adverse'):  # ligne retournée : la joueuse est de l'AUTRE équipe
+            cap, team = row.get(role.split('_')[0], ''), ('B' if team == 'A' else 'A')
+        else:
+            cap = row.get(role, '')
+        if not cap:
+            continue
+        known = roster.setdefault((team, cap), name)
+        if _norm_name(known) != _norm_name(name) and conflicts is not None:
+            message = f"{label} : bonnet {cap} (équipe {team}) nommé « {known} » puis « {name} » — premier nom gardé, à vérifier"
+            if message not in conflicts:
+                conflicts.append(message)
 
 
 def _integer_minutes_hint(label, rows, period_s=None):
@@ -1763,7 +1810,7 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
             errors.append(f'{label}, ligne {n} : ' + (hint or row_errors[0].split(' : ', 1)[-1]))
             continue
         # Clé normalisée : « 05:00 » et « 5:00 », « a » et « A » désignent le même événement.
-        key = tuple((k, v) for k, v in sorted(parsed_row[0].items()) if k not in ('note', 't'))
+        key = tuple((k, v) for k, v in sorted(parsed_row[0].items()) if k not in ('note', 't', 'nom'))
         if key in seen:
             dup[0] += 1
             continue

@@ -170,6 +170,7 @@ def players_csv(S):
         f'{k}_{s}' for s in SITUATIONS for k in ('buts', 'tirs')]
     fouls = S.get('fautes_joueuse_periode') or {}
     foul_periods = sorted({p for v in fouls.values() for p in v['periodes']})
+    header += ['nom']  # P2-230 : nom lu dans les fichiers importés (vide si seul le bonnet est connu)
     header += [f'fautes_perso_p{p}' for p in foul_periods]  # P2-40, en fin de ligne (compatibilité)
     rows = [header]
     gk_measured = (S.get('tirs_manques_mesures') is not False  # P1-243
@@ -190,6 +191,7 @@ def players_csv(S):
                  and (s == 'jeu_place' or S.get('situations_tirs_codees', True))  # P1-315
                  and (k == 'buts' or shots_measured(S, team)) else ''
                  for s in SITUATIONS for k in ('buts', 'tirs')]
+        line.append((S.get('noms_joueuses') or {}).get((team, player), ''))
         line += [_fmt((fouls.get((team, player)) or {}).get('periodes', {}).get(p, 0)) for p in foul_periods]
         rows.append(line)
     return _csv(rows)

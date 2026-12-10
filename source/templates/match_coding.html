@@ -82,7 +82,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
   <div class="card" style="margin-top:14px" id="serverImport">
    <b>Importer des fichiers de stats</b>
    <p class="muted">Un ou plusieurs CSV (séparateur « , », « ; » ou tabulation, ex. copier-coller ou « Texte Unicode » d'Excel) ou classeurs Excel .xlsx (toutes les feuilles lues) ou timelines XML Sportscode / Nacsport (groupes de libellés « Period », « Clock », « Team », « Player », « Result »… ; le temps vidéo de chaque action est repris ; sans « Clock », période et chrono sont lus au tableau par l'analyse vidéo du match, jamais calculés) ; un CSV avec video_s sans chrono est lu de la même façon, ex. un fichier ou une feuille par période ou par partie de vidéo ; sans colonne periode, un fichier ou une feuille nommé Q1, 2nd, Période 3… prend cette période ; sans colonne equipe, un fichier ou une feuille nommé exactement comme une équipe (ou A / B) prend cette équipe ; lignes de titre au-dessus de l'en-tête ignorées ;
-   colonnes : periode, chrono, equipe (A/B ou nom exact d'une des deux équipes), joueur, type, issue, situation, x, y, joueur2, video_s, note (+ facultatif : gardienne = bonnet de la gardienne adverse sur un tir cadré).
+   colonnes : periode, chrono, equipe (A/B ou nom exact d'une des deux équipes), joueur, type, issue, situation, x, y, joueur2, video_s, note (+ facultatif : gardienne = bonnet de la gardienne adverse sur un tir cadré ; nom = nom de la joueuse du bonnet).
    En-têtes anglais acceptés (Quarter/Period, Clock, Team, Cap/Player, Action/Event, Result, Assist) ; « time » seul est refusé car il ne dit pas si le temps est écoulé ou restant (chrono = temps restant au tableau). Une colonne de temps écoulé (Elapsed, Temps écoulé) est convertie en chrono restant avec la durée de période réglée.
    Colonne facultative <code>partie</code> (1, 2, 3…) : video_s est alors compté depuis le début de cette partie de vidéo et recalé sur la vidéo assemblée.
    Séance de tirs au but : periode = TAB (hors score du match).
@@ -198,7 +198,7 @@ function render(){const tb=$('#tb');tb.innerHTML='';st.ev.slice().reverse().forE
  tr.innerHTML=`<td>${e.periode==9?'TAB':e.periode}</td><td>${e.chrono}</td><td style="color:var(--${e.equipe})">${e.equipe}</td><td>${e.joueur}</td><td>${e.type}</td><td>${e.issue}</td><td>${e.situation}</td><td><button title="Revoir">▶</button><button title="Supprimer">✕</button></td>`;
  const[bp,bd]=tr.querySelectorAll('button');bp.onclick=()=>{if(e.video_s)v.currentTime=Math.max(0,+e.video_s-3)};bd.onclick=()=>{st.ev.splice(i,1);render();save()};tb.appendChild(tr)});
  $('#count').textContent=st.ev.length+' événements'}
-const COLS=['periode','chrono','equipe','joueur','type','issue','situation','x','y','joueur2','video_s','note','gardienne'];
+const COLS=['periode','chrono','equipe','joueur','type','issue','situation','x','y','joueur2','video_s','note','gardienne','nom'];
 function toCSV(){return COLS.join(',')+'\n'+st.ev.map(e=>COLS.map(c=>{const s=String(e[c]??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(',')).join('\n')+'\n'}
 $('#csv').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+toCSV()],{type:'text/csv'}));a.download='match_'+MID+'_evenements.csv';a.click()};
 // « Importer » passe par l'import serveur (synonymes, Excel, validation, lignes rejetées listées) : plus de lecture
