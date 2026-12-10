@@ -331,6 +331,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P3-78** (passage 174) Bandeau « Statistiques codées » (page du match…) : efficacité 2/3 = « 66,7 % » alors que le
   rapport complet dit « 67 % ». FAIT : `templates/_coded_stats_notice.html` affiche `pct(…, 0)` (entier, moitié vers le
   haut comme `report.r0`) ; la valeur JSON (`coded_stats_payload`) garde sa décimale. `tests/test_coded_notice_pct_rounding_p3_78.py`.
+- [x] **P2-262** (passage 174) « Mon historique d'analyses » (`/analysis-history`, `extensions.analysis_history_page`) :
+  « 0 événement codé » pour un match codé ou importé depuis des fichiers de stats (seule la table `Event` — événements
+  tagués dans l'appli — était comptée), aucun lien vers `/statistiques`, et « lancez l'analyse vidéo » pour un match sans
+  vidéo. FAIT : actions codées / feuille de totaux / score codé (ou « buts de la feuille ») via `main._coded_counts` /
+  `_coded_scores` (mêmes règles que « Vos matchs »), libellé « événement tagué » (= traduction JS FR existante), bouton
+  « Statistiques », message « Match sans vidéo ». `tests/test_history_coded_matches_p2_262.py`. Assertion de
+  `test_rating_labels.py::test_historique_des_analyses_en_francais_p2_165` mise à jour (« 1 événement tagué » + absence de
+  « événement codé », même force) : l'ancien libellé était justement le défaut corrigé.
 - [x] **P3-73** (passage 171) Catégorie affichée « Women » (valeur enregistrée) sur la page résultat, la page de capture
   d'onglet (« Match ciblé ») et le rapport portable. FAIT : `rating_labels.category_label` → « Féminin ».
   `tests/test_category_label_fr_p3_73.py` (1).

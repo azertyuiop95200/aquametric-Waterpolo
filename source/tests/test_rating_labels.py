@@ -279,7 +279,7 @@ def test_historique_des_analyses_en_francais_p2_165():
            "engine": "vision-v1", "detail": "12 images analysées"}
     page = text(env.get_template("analysis_history.html").render(
         rows=[{"match": match, "runs": [run], "events_count": 1, "media_count": 0}], total_runs=1, web_demo_mode=True))
-    assert "1 passage enregistré" in page and "1 événement codé" in page and "0 preuve" in page
+    assert "1 passage enregistré" in page and "1 événement tagué" in page and "événement codé" not in page and "0 preuve" in page
     assert "pré-analyse terminée" in page and "vision-v1" in page and "Stockage de démonstration" in page
     for english in ("saved runs", "tagged events", "evidence items", "Open match", "baseline complete"):
         assert english not in page

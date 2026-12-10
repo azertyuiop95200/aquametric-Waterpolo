@@ -209,6 +209,11 @@ def analysis_history_page(request: Request, db: Session = Depends(get_db)):
     ).all()
     rows = []
     total_runs = 0
+    # P2-262 : un match codé ou importé depuis des fichiers de stats affichait « 0 événement codé » (seuls les événements
+    # tagués dans l'appli étaient comptés) et aucun lien vers son rapport statistique.
+    from main import _coded_counts, _coded_scores
+    coded, boxes = _coded_counts(db, [m.id for m in matches])
+    scores = _coded_scores(db, matches, coded, boxes)
     for match in matches:
         jobs = db.scalars(select(AnalysisJob).where(AnalysisJob.match_id == match.id).order_by(AnalysisJob.created_at.desc())).all()
         visions = db.scalars(select(VisionAnalysis).where(VisionAnalysis.match_id == match.id).order_by(VisionAnalysis.created_at.desc())).all()
@@ -224,7 +229,9 @@ def analysis_history_page(request: Request, db: Session = Depends(get_db)):
             runs.append({"kind": "auto", "id": item.id, "created_at": item.created_at, "status": item.status, "engine": item.engine_version, "detail": "OCR / périodes / candidats d'événements (à vérifier)"})
         runs.sort(key=lambda r: r["created_at"], reverse=True)
         total_runs += len(runs)
-        rows.append({"match": match, "runs": runs, "events_count": events_count, "media_count": media_count})
+        rows.append({"match": match, "runs": runs, "events_count": events_count, "media_count": media_count,
+                     "coded_count": coded.get(match.id, 0), "box_players": boxes.get(match.id, 0),
+                     "score": scores.get(match.id)})
     return _render(
         request, "analysis_history.html", user=user, app_name="AquaMetric",
         rows=rows, total_runs=total_runs,
