@@ -55,7 +55,9 @@
   {% if actions.segments %}<details><summary>Compte rendu de chaque séquence et interruptions</summary>
   {% for segment in actions.segments %}<p><b>{{ ('%.1f'|format(segment.start))|replace('.', ',') }}–{{ ('%.1f'|format(segment.end))|replace('.', ',') }} s</b> · {{ {'complete':'traitée','pending':'en attente','running':'en cours','failed':'à reprendre','hors_jeu':'hors jeu, non analysée'}.get(segment.status,segment.status) }} : {{ segment.summary or segment.error or 'Aucune observation disponible pour cette séquence.' }}</p>{% endfor %}
   </details>{% endif %}
-  {% if actions.families %}<details><summary>Visibilité de chaque famille de mesures</summary>
+  {# P3-67 : moteur jamais passé (non configuré, aucune séquence) : une phrase au lieu de 10 lignes identiques. #}
+  {% if actions.families and not (actions.families|selectattr('observations')|list) %}<p class="evidence-note" id="familiesNotEvaluated">Aucune des {{ actions.families|length }} familles de mesures (tirs, passes, duels, arrêts…) n’a encore été évaluée par le moteur vidéo : non mesurées, pas zéro.</p>
+  {% elif actions.families %}<details><summary>Visibilité de chaque famille de mesures</summary>
   {% for family in actions.families %}<h4>{{ family.label }}</h4>
     {% for observation in family.observations %}<p>{{ ('%.1f'|format(observation.start))|replace('.', ',') }}–{{ ('%.1f'|format(observation.end))|replace('.', ',') }} s · {{ {'visible':'visible','limited':'visibilité partielle','not_visible':'non visible'}.get(observation.status,observation.status) }} : {{ observation.reason }}</p>
     {% else %}<p>Cette famille n’a pas été évaluée par le moteur.</p>{% endfor %}
