@@ -1282,7 +1282,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                    if q.get('periodes_non_codees') else '') +
                 '</tbody></table>' + tq + coh +
                 '<h3>Définitions</h3><ul class="sub"><li>Réussite au tir = buts / tirs (penalties inclus).</li>'
-                '<li>Supériorité % = buts marqués en 6c5 / occasions de supériorité (possessions « superiorite » codées, sinon exclusions adverses).</li>'
+                '<li>Supériorité % = buts marqués en 6c5 / occasions de supériorité (possessions codées en supériorité — valeur « superiorite » du fichier —, sinon exclusions adverses).</li>'
                 '<li>% arrêts = arrêts / (arrêts + buts encaissés), tirs hors cadre et contrés exclus.</li>'
                 '<li>Zones de tir mesurées depuis la ligne de but attaquée ; axe = ±3 m (0-5 m) ou ±4 m (5-8 m) autour du centre du but.</li>'
                 '<li>Lignes : 2 m rouge, 5 m jaune, 6 m vert (règles World Aquatics). '
