@@ -16,6 +16,9 @@ ou fichiers de stats), (3) un lien YouTube.
   (`rapidocr-onnxruntime==1.4.4` introuvable pour ce Python : `test_analysis_measurement_recovery` ×3,
   `test_ocr_lazy_preprocessing` ×1) — verts en CI. Parcours de bout en bout réel (sans simulation) faisable avec
   TestClient + vidéo synthétique ffmpeg : très utile pour trouver des défauts d'affichage.
+  **Passage 169 : vérifier aussi dans Chromium** (Playwright préinstallé) : lancer `python -m uvicorn main:app --port 8765`
+  (mêmes variables d'environnement), se connecter via `page.request.post('/login', {form:…})`, puis `page.goto` ; le JS
+  (`premium-product.js` redirige `/matches/{id}` vers le rapport !) change ce que voit l'utilisateur.
 - Vérification complète = CI GitHub. Méthode utilisée : pousser une branche `agent/<item>`,
   lancer `gh api -X POST repos/azertyuiop95200/aquametric-waterpolo/actions/workflows/v12-ci.yml/dispatches -f ref=agent/<item>`,
   attendre (~2–3 min), lire la conclusion
@@ -232,6 +235,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-243** (passage 167, parcours réel : match créé depuis un CSV, rapport portable `/analysis/report.html`) Tableau « Statistiques confirmées dans le dossier » : « Buts : Non mesuré » pour les deux équipes, juste au-dessus de « score codé Granville 4 – 2 Rouen » — juste au sens strict (aucun événement vérifié) mais trompeur pour le lecteur. Critère : quand des statistiques codées / importées existent et aucun événement confirmé, le tableau est remplacé (ou titré) par une phrase renvoyant aux statistiques codées, sans jamais présenter le codage comme « confirmé ». Fichiers : générateur du rapport portable (chercher « Statistiques confirmées dans le dossier »). FAIT passage 168 : `analysis_report_portable.html` et `analysis_result_clean_v2.html` (« Statistiques sportives vérifiées », section visible seulement avec vidéo / lien) — codage présent ET aucun événement confirmé → phrase `#noConfirmedStats` qui renvoie à `#codingSummary` (« ne sont pas des événements confirmés » / « pas présentés comme vérifiés ») ; avec au moins un événement confirmé, le tableau reste. `tests/test_no_confirmed_stats_p2_243.py` (3).
 - [x] **P2-244** (passage 168, parcours réel : CSV de club avec noms) Chronologie unifiée (page résultat, rapport portable) : seule la tireuse était affichée — l'arrêt codé seul d'une gardienne apparaissait « Tir Rouen — Arrêt » sans personne, passe décisive et joueuse ayant provoqué une exclusion perdues. FAIT : `coding_summary` timeline porte `joueur2`, `nom_joueur2`, `passeuse_deduite`, `gardienne`, `nom_gardienne` ; `services/unified_timeline._second_player` ajoute au détail « passe déc. #7 Anna Martin » (« déduite des passes codées » si P1-83), « vers » (passe), « provoquée par » (exclusion / penalty), « gardienne #1 … » (tir) ; rien sur un penalty. `tests/test_timeline_second_player_p2_244.py` (3).
 - [x] **P2-245** (passage 168) Page résultat, « Chronologie codée » : une exclusion / perte sans situation codée affichait « Jeu placé (6c6) » (défaut des tirs) ; gardienne d'un arrêt codé absente. FAIT : situation affichée seulement pour tir / possession ou situation codée, sinon « — » ; « (gardienne #1 Nom) » à côté de la tireuse. `tests/test_coded_timeline_situation_p2_245.py` (2).
+- [x] **P1-331** (passage 169, parcours réel dans Chromium) Liens « ▶ » de TOUTES les chronologies / rapports
+  (`/matches/{id}#t=<s>`) : pour un match du parcours d'analyse, `static/premium-product.js` redirigeait la page du match vers
+  `result_url` (`location.replace`) → instant perdu, aucune vidéo ouverte (fichier importé comme lien YouTube). FAIT : pas de
+  redirection quand l'adresse porte `#t=` ; `premium-product.js?v=12.2.0.5` (cache). Vérifié Chromium : lecteur à 35 s.
+  `tests/test_video_link_not_redirected_p1_331.py` (3).
+- [x] **P2-246** (passage 169, parcours réel : 2 fichiers vidéo + CSV de club avec noms / gardienne) Chronologies unifiée et
+  codée (page résultat, rapport portable) : seul l'instant de la vidéo assemblée (« 00:35 ») — introuvable dans les fichiers du
+  club. FAIT : « fichier 2 · 00:05 » sous chaque lien (`analysis_result_clean_v2._timeline_parts/_part_info`), aucune partie pour
+  une ligne sans instant. `tests/test_timeline_video_part_p2_246.py` (2).
+- [x] **P2-247** (passage 169) Même manque dans le rapport statistique (liste des buts, exclusions) et son exemplaire du .zip.
+  FAIT : `analytics/report._video_play` + `meta.video_parts` (`match_stats_routes._assembled_video_parts`).
+  `tests/test_analytics_stats_video_part_p2_247.py` (2).
+- [x] **P2-248** (passage 169) Match en plusieurs liens YouTube : idem avec « partie n · m:ss » (parties calées seulement ; instant
+  au-delà de la dernière partie de durée connue = rien, jamais deviné). `tests/test_timeline_youtube_part_p2_248.py` (3).
+- [x] **P2-249** (passage 169) Page de codage d'un match en plusieurs fichiers : boutons « Fichier n » (saut au début) et
+  indicateur « fichier 2 (Periode 2.mp4) · 0:05 » en lecture (désactivé si une autre vidéo locale est chargée). Vérifié Chromium,
+  aucune erreur JS. `tests/test_coding_file_parts_p2_249.py` (2).
+- [x] **P2-250** (passage 169) Page du match (destination des liens « ▶ ») en plusieurs fichiers : liste des fichiers (début,
+  « aller au début ») + indicateur du fichier / instant local. `tests/test_match_detail_file_parts_p2_250.py` (1).
 - [x] **Vérifié passage 165, rien à faire** : bloc « Analyse automatique des actions — l'administrateur doit connecter le moteur » affiché pour un lien seul (lacune du passage 164) : JUSTE, le moteur Gemini lit aussi les liens YouTube publics (`tracking3d_routes._gemini_segment` → `analyze_youtube_segment`).
 - [x] **P3-68** (passage 164, rapport statistique) Contrôle de cohérence P2-80 : « tir « jeu_place » dans une possession « superiorite » » (codes internes). FAIT : `analytics/consistency._situation_fr` → « tir « Jeu placé (6c6) » dans une possession « Supériorité (6c5) » ». `tests/test_analytics_consistency.py::test_shot_situation_contradicting_its_possession_is_flagged` (assertion sur le code remplacée par l'assertion sur les deux libellés). Vérifié : les messages de rejet à l'import citent volontairement la valeur saisie (brute).
 - [x] **P2-228** (passage 164, fichiers de stats) Colonne « Receveuse » / « Receveur » / « Receiver » / « Pass receiver » d'un export de passes : listée « non lue » → passes reçues et réseau de passes perdus (« Aucune liaison mesurée » alors que le fichier les donnait). FAIT : `analytics/app_bridge.RECEIVER_HEADERS` (synonymes de joueur2) ; `_file_rows` ne garde la receveuse que sur les lignes « passe » (jamais prise pour une passeuse décisive sur un tir) ; avec une colonne passeuse en plus, les DEUX sont lues (passeuse = joueur2 des tirs, receveuse = joueur2 des passes ; deux valeurs différentes sur une passe = ligne rejetée, jamais tranché). `tests/test_receiver_column_p2_228.py` (3).
@@ -5603,3 +5625,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; parcours réel d'un match en 2 fichiers vidéo + codage avec gardiennes / noms
   (chronologie unifiée avec instants vidéo et liens).
+
+### 2026-12-10 ~12:40–13:15 UTC (passage 169)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 168. Angle (priorité notée au passage 168) :
+  parcours réel d'un match en 2 fichiers vidéo + CSV de club (noms, gardienne, passeuse, video_s) → page résultat,
+  `/statistiques`, rapport portable, .zip, `/codage`, page du match, puis vérification dans Chromium (uvicorn + Playwright).
+- Fait : P1-331 (liens « ▶ » redirigés vers le rapport : instant perdu — défaut majeur trouvé seulement dans un vrai
+  navigateur), P2-246 / P2-247 / P2-248 (fichier ou partie YouTube d'origine + instant local dans toutes les chronologies),
+  P2-249 (codage), P2-250 (page du match). Vérifié sans défaut : liste des buts, bilan d'exclusions, gardienne, .zip.
+- Tests : 6 nouveaux fichiers (13 tests) ; aucun test existant modifié ; suite complète locale 1 994 → 1 996 → 1 999 → 2 001
+  → 2 005 passés avant chaque push (2 fichiers rapidocr désélectionnés, verts en CI). Poussé directement sur main.
+- Lacunes : « marque autant dans chaque période » quand les DERNIÈRES périodes ne sont pas codées (décision P1-132 : seul le
+  bandeau « Score partiel » le dit ; à reconsidérer sans casser `test_analytics_insights`) ; `seekMatchVideo` sur un lien
+  YouTube seul envoie `seekTo` 400 ms après le chargement (iframe peut-être pas prête : à vérifier sur vrai navigateur avec
+  réseau) ; `evenements_codes.csv` du .zip garde l'instant global (voulu : réimportable sans double décalage).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
+  P0-14 (b–d) sur vraies vidéos 1080p ; continuer les vérifications DANS CHROMIUM (Playwright + uvicorn, cf. passage 169) :
+  JS des pages résultat / codage / statistiques (liens, sauts, formulaires) — c'est là que P1-331 se cachait.
