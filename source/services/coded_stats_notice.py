@@ -31,6 +31,8 @@ def coded_stats_notice(db, match) -> dict | None:
     name_a, name_b = names.get("A") or "Équipe A", names.get("B") or "Équipe B"
     return {"count": int(coding.event_count), "name_a": name_a, "name_b": name_b,
             "score_a": _goals("A"), "score_b": _goals("B"),
+            # P2-267 : périodes réglementaires sans aucune action codée -> score partiel (bilans d'équipe)
+            "missing_periods": list(summary.get("missing_periods") or []),
             "teams": _team_rows(summary, {"A": name_a, "B": name_b}),
             "situations": _situation_rows(summary)}
 

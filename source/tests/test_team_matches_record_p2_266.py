@@ -6,9 +6,13 @@ import uuid
 
 os.environ.setdefault("DATABASE_URL", "sqlite:///./test_aquametric.db")
 
-WIN = "periode,chrono,equipe,joueur,type,issue\n1,7:00,A,3,tir,but\n1,6:00,A,4,tir,but\n2,5:00,B,5,tir,but\n"
-DRAW = "periode,chrono,equipe,joueur,type,issue\n1,7:00,A,3,tir,but\n1,6:00,B,4,tir,but\n"
-ONE_SIDE = "periode,chrono,equipe,joueur,type,issue\n1,7:00,A,3,tir,but\n"
+H = "periode,chrono,equipe,joueur,type,issue\n"
+# P2-267 : les 4 périodes ont au moins une action (sinon score partiel, hors bilan)
+FILL = "3,5:00,A,6,tir,arret\n4,5:00,B,7,tir,arret\n"
+WIN = H + "1,7:00,A,3,tir,but\n1,6:00,A,4,tir,but\n2,5:00,B,5,tir,but\n" + FILL
+DRAW = H + "1,7:00,A,3,tir,but\n2,6:00,B,4,tir,but\n" + FILL
+ONE_SIDE = H + "1,7:00,A,3,tir,but\n2,6:00,A,3,tir,arret\n3,6:00,A,3,tir,arret\n4,6:00,A,3,tir,arret\n"
+PARTIAL = H + "1,7:00,A,3,tir,but\n1,6:00,B,4,tir,arret\n"
 
 
 def _text(h):
@@ -25,7 +29,7 @@ def test_team_page_lists_matches_and_record():
                                    "password": "password123"})
     team = f"Lyon {uuid.uuid4().hex[:6]}"
     ids = []
-    for opp, content in (("Nice", WIN), ("Sète", DRAW), ("Lille", ONE_SIDE)):
+    for opp, content in (("Nice", WIN), ("Sète", DRAW), ("Lille", ONE_SIDE), ("Brest", PARTIAL)):
         r = client.post("/stats/import/new", files=[("files", ("m.csv", content.encode(), "text/csv"))],
                         data={"team_name": team, "category": "Women", "opponent": opp}, follow_redirects=False)
         assert r.status_code == 303, r.text
@@ -40,6 +44,8 @@ def test_team_page_lists_matches_and_record():
     assert "2 – 1" in t and "1 – 1" in t
     rec = _text(re.search(r"<p data-team-record>.*?</p>", sec).group(0))
     assert "3 matchs · 2 victoires, 1 nul, 0 défaite · buts 4 – 2" in rec, rec
+    assert "1 match au codage partiel (période sans aucune action codée) hors bilan" in t
+    assert "partiel : périodes 2, 3, 4 non codées" in t
 
 
 def test_team_record_skips_unknown_scores_and_unrecognised_side():
@@ -51,5 +57,6 @@ def test_team_record_skips_unknown_scores_and_unrecognised_side():
               2: {"a": "?", "b": "3", "name_a": "Lyon", "name_b": "Sète"},
               3: {"a": "4", "b": "2", "name_a": "Équipe A", "name_b": "Équipe B"},
               4: {"a": "6", "b": "6", "name_a": "Lille", "name_b": "Lyon"}}
+    scores[5] = {"a": "3", "b": "0", "name_a": "Lyon", "name_b": "Brest", "missing_periods": [3, 4]}
     rec = _team_record(team, ms, scores)
-    assert rec == {"played": 2, "won": 0, "drawn": 1, "lost": 1, "gf": 11, "ga": 13, "skipped": 2}
+    assert rec == {"played": 2, "won": 0, "drawn": 1, "lost": 1, "gf": 11, "ga": 13, "skipped": 2, "partial": 1}

@@ -328,6 +328,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   réussite au tir seulement si toutes les lignes de l'équipe ont buts ET tirs ; équipe sans colonne = « – ») inséré après
   la légende par `match_stats_routes._box_only_comparison` UNIQUEMENT si la source du rapport n'a aucune action (jamais
   mélangé avec un codage). `tests/test_box_only_team_comparison_p2_261.py` (4 tests).
+- [x] **P2-267** (passage 175, suite de P2-266) Un codage arrêté avant la fin (période réglementaire sans aucune action)
+  comptait dans le bilan de l'équipe comme un résultat. FAIT : `coded_stats_notice` expose `missing_periods` (du
+  `coding_summary`), repris par `main._coded_scores` ; `_team_record` met ces matchs à part (`partial`, « hors bilan ») et
+  la ligne du match dit « partiel : périodes 2, 3, 4 non codées ». Données du test P2-266 complétées sur 4 périodes
+  (assertion aussi stricte) + cas partiel.
 - [x] **P2-266** (passage 175) Fiche équipe (`/teams/{id}`) : aucun match analysé ni bilan. FAIT : section
   `#teamMatches` (30 derniers matchs de l'équipe : score codé comme « Vos matchs », actions codées / feuille → lien
   `/statistiques`) + bilan `main._team_record` (V / N / D, buts pour – contre) sur les seuls matchs aux deux scores

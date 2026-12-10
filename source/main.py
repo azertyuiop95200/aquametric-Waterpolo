@@ -421,10 +421,13 @@ def _team_record(team, matches, scores):
     Seuls les matchs dont les deux scores sont connus (entiers) et dont l'équipe est reconnue d'un côté du codage
     comptent ; les autres sont dénombrés à part (« non comptés »), jamais supposés."""
     from services.club_names import same_club
-    rec = {"played": 0, "won": 0, "drawn": 0, "lost": 0, "gf": 0, "ga": 0, "skipped": 0}
+    rec = {"played": 0, "won": 0, "drawn": 0, "lost": 0, "gf": 0, "ga": 0, "skipped": 0, "partial": 0}
     for m in matches:
         sc = scores.get(m.id)
         if not sc:
+            continue
+        if sc.get("missing_periods"):  # P2-267 : codage arrêté avant la fin -> score partiel, hors bilan
+            rec["partial"] += 1
             continue
         a, b = str(sc.get("a") or ""), str(sc.get("b") or "")
         if not (a.isdigit() and b.isdigit()):  # « ? » = score d'une équipe inconnu (codage partiel)
@@ -537,7 +540,8 @@ def _coded_scores(db, matches, coded, boxes):
         same = (notice["name_a"].strip().casefold() == team_name
                 and notice["name_b"].strip().casefold() == (m.opponent or "").strip().casefold())
         out[m.id] = {"a": notice["score_a"], "b": notice["score_b"], "name_a": notice["name_a"],
-                     "name_b": notice["name_b"], "same_order": same}
+                     "name_b": notice["name_b"], "same_order": same,
+                     "missing_periods": notice.get("missing_periods") or []}
     return out
 
 
