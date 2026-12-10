@@ -86,3 +86,8 @@ def test_coded_timelines_show_the_name_next_to_the_cap():
     from pathlib import Path
     html = (Path(__file__).resolve().parents[1] / "templates" / "analysis_result_clean_v2.html").read_text(encoding="utf-8")
     assert "{% if e.joueur and e.nom %} · {{e.nom}}{% endif %}" in html
+
+
+def test_camel_case_player_name_key_is_read():
+    merged = _merge("period,gameClock,team,capNumber,playerName,eventType,result\n1,6:00,B,7,Zoe,shot,saved\n")
+    assert [(e["joueur"], e["nom"]) for e in load_events(merged)[0]] == [("7", "Zoe")]

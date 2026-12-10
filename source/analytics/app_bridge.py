@@ -922,7 +922,7 @@ def _canon_header(field):
     if key in HEADER_SYNONYMS or key in COLS:
         return key
     split = _norm_name(_CAMEL.sub(' ', str(field))).replace(' ', '_')
-    return split if split != key and (split in HEADER_SYNONYMS or split in COLS) else key
+    return split if split != key and (split in HEADER_SYNONYMS or split in COLS or split in NAME_HEADERS) else key
 
 # P2-228 : colonne « receveuse » d'un export (passe : joueur = passeuse, joueur2 = receveuse). Avant : listée « non lue »,
 # réseau de passes et passes reçues perdus. Lue seulement sur les lignes « passe » (une receveuse n'a pas de sens sur un
@@ -1533,7 +1533,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
             _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots,
                         kept, dup, readings, orphans, part_count=part_count, video_index=video_index)
         seen |= file_keys
-    _attach_orphan_assists(orphans, kept, errors)
+    _attach_orphan_assists(orphans, kept, errors, conflicts)
     _merge_cross_file_saves(kept, conflicts)
     _merge_drawn_fouls(kept, conflicts)
     _merge_lost_sprints(kept, conflicts)
@@ -2001,23 +2001,42 @@ def _merge_lost_sprints(kept, conflicts):
         kept[:] = [r for r in kept if id(r) not in drop]
 
 
-def _attach_orphan_assists(orphans, kept, errors):
+ASSIST_LEAD_S = 3.0
+
+
+def _attach_orphan_assists(orphans, kept, errors, conflicts=None):
     """P2-105 : passe décisive d'un fichier rattachée au but d'un AUTRE fichier importé (même équipe, même instant).
 
     Mêmes règles que dans un seul fichier (P2-101) : passeuse déjà portée = ignorée, un seul but libre (hors penalty,
-    autre joueuse) = rattachée, sinon rejet expliqué. Jamais devinée."""
+    autre joueuse) = rattachée, sinon rejet expliqué. Jamais devinée.
+    P1-330 : ligne « passe décisive » codée à l'instant de la PASSE, 1 à 3 s de chrono avant le but (avant : rejetée).
+    Aucun but au même instant -> le seul but de l'équipe dans les ASSIST_LEAD_S secondes qui SUIVENT, s'il n'y en a
+    qu'un (et sans autre but de l'équipe dans cette fenêtre), reçoit la passeuse ; le rattachement est signalé."""
     for label, n, row, t in orphans or []:
         team, who = row['equipe'].upper(), row['joueur']
         goals = [r for r in kept if r.get('_but') and r.get('_equipe') == team and r.get('_t') is not None
                  and abs(r['_t'] - t) < 0.05]
+        lead = None
+        if not goals:
+            later = [r for r in kept if r.get('_but') and r.get('_equipe') == team and r.get('_t') is not None
+                     and 0.05 <= r['_t'] - t <= ASSIST_LEAD_S + 0.05]
+            if len(later) == 1:
+                goals, lead = later, later[0]['_t'] - t
         if any(r.get('joueur2') == who for r in goals):
             continue
         free = [r for r in goals if not r.get('joueur2') and r.get('situation') != 'penalty' and r.get('joueur') != who]
         if len(free) == 1:
             free[0]['joueur2'] = who
+            if lead is not None and conflicts is not None:
+                conflicts.append(f"{label}, ligne {n} : passe décisive de {who or 'joueuse inconnue'} codée {lead:.0f} s "
+                                 f"avant le seul but de l'équipe qui suit (P{free[0].get('periode')} "
+                                 f"{free[0].get('chrono')}) — rattachée à ce but, à vérifier")
             continue
+        if lead is not None:
+            goals = []  # but suivant déjà attribué / penalty : même message que sans but
         errors.append(f"{label}, ligne {n} : " + (
-            "passe décisive sans but de la même équipe au même instant dans les fichiers importés" if not goals else
+            "passe décisive sans but de la même équipe au même instant (ni dans les 3 s qui suivent) dans les "
+            "fichiers importés" if not goals else
             "passe décisive : plusieurs buts possibles au même instant — la mettre en joueur2 du but" if len(free) > 1
             else "passe décisive pour un but déjà attribué à une autre passeuse, sur penalty ou de la même joueuse"))
 
