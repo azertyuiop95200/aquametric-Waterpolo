@@ -5338,8 +5338,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   par situation vides quand aucune situation n'est codée) ; P1-316 (+ suites : feuille de totaux seule — bandeaux du
   rapport statistique, de la page résultat, des pages tagués, `report.json`, README de l'export ; feuille d'une seule équipe « 5 – ? »).
 - Tests : `test_report_json_coded_stats_p2_218.py` (3), `test_export_player_situations_uncoded_p1_315.py` (2),
-  `test_box_sheet_only_banner_p1_316.py` (5) ; suite complète locale 1 877 → 1 882 passés (2 fichiers rapidocr
-  désélectionnés, verts en CI) ; CI v12-ci verte sur `agent/p1-315`, `agent/p1-316`, `agent/p1-316b`. Écart de méthode :
+  `test_box_sheet_only_banner_p1_316.py` (5) ; suite complète locale 1 877 → 1 884 passés (2 fichiers rapidocr
+  désélectionnés, verts en CI) ; CI v12-ci verte sur `agent/p1-315`, `agent/p1-316`, `agent/p1-316b`, `agent/p1-316c`. Écart de méthode :
   `P1-316 (suite)` a été poussé sur main avec le rebase avant la fin de sa CI (tests ciblés verts) — CI verte ensuite.
 - Vérifié sans défaut : codages partiels de 24 actions (tirs d'une seule équipe, exclusions, pertes, tirs sans
   position, passes + tirs, buteuses, fautes d'une équipe, tirs au but seuls, gardiennes) sur toutes les pages liées ;
