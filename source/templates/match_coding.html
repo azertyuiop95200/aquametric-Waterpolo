@@ -222,13 +222,13 @@ $('#csv').onclick=()=>{const a=document.createElement('a');a.href=URL.createObje
 // « Importer » passe par l'import serveur (synonymes, Excel, validation, lignes rejetées listées) : plus de lecture
 // naïve côté navigateur qui remplaçait le codage sans contrôle ni gestion des guillemets (P1-52).
 $('#imp').onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length)return;
- if(st.ev.length&&!confirm('Remplacer les '+st.ev.length+' événements du codage par « '+fs.map(f=>f.name).join(', ')+' » ?'))return;
+ if(st.ev.length&&!confirm('Remplacer les '+st.ev.length+' événements du codage par « '+fs.map(f=>f.name).join(', ')+' » ? (Une feuille de totaux par joueuse est enregistrée à part, sans toucher au codage.)'))return;
  const was=dirty;clearTimeout(timer);dirty=false;$('#saveinfo').textContent='import en cours…';
  const fd=new FormData();fs.forEach(f=>fd.append('files',f));fd.append('mode','remplacer');fd.append('equipe_a',$('#nA').value);fd.append('equipe_b',$('#nB').value);fd.append('categorie',$('#cat').value);if($('#venue'))fd.append('notre_equipe',$('#venue').value);
  try{const r=await fetch('/matches/'+MID+'/codage/import',{method:'POST',body:fd,headers:{accept:'application/json'},credentials:'same-origin'});const j=await r.json();
   if(!r.ok)throw new Error(j.detail||r.status);
   try{localStorage.setItem(KEY,JSON.stringify({parts:PARTS_SIG,ev:[],sync:st.sync,dirty:false}))}catch(_){}
-  alert(j.evenements+(j.evenements>1?' événements importés':' événement importé')+(j.erreurs&&j.erreurs.length?' · '+j.erreurs.length+(j.erreurs.length>1?' lignes rejetées':' ligne rejetée')+', ex. : '+j.erreurs[0]:'')+(j.instants_video_retires&&j.instants_video_retires.length?' · à vérifier : '+j.instants_video_retires[0]:''));location.reload()}
+  alert((j.feuille_joueuses&&!j.evenements?'Feuille de totaux : '+j.feuille_joueuses+(j.feuille_joueuses>1?' joueuses enregistrées':' joueuse enregistrée')+' (codage action par action inchangé)':j.evenements+(j.evenements>1?' événements importés':' événement importé')+(j.feuille_joueuses?' · feuille de totaux : '+j.feuille_joueuses+(j.feuille_joueuses>1?' joueuses':' joueuse'):''))+(j.erreurs&&j.erreurs.length?' · '+j.erreurs.length+(j.erreurs.length>1?' lignes rejetées':' ligne rejetée')+', ex. : '+j.erreurs[0]:'')+(j.instants_video_retires&&j.instants_video_retires.length?' · à vérifier : '+j.instants_video_retires[0]:''));location.reload()}
  catch(err){if(was)save();$('#saveinfo').textContent='import refusé : '+err.message}};
 $('#undo').onclick=()=>{st.ev.pop();render();save()};
 $('#nA').onchange=$('#nB').onchange=$('#cat').onchange=save;

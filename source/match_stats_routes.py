@@ -1149,7 +1149,8 @@ async def coding_import(
                                        "ignored_columns": [c[:400] for c in ignored_columns[:10]],
                                        "box_checks": [c[:400] for c in box_checks[:6]]}
     if "application/json" in (request.headers.get("accept") or ""):
-        return {"ok": True, "evenements": len(parsed), "doublons": duplicates, "erreurs": errors[:50],
+        return {"ok": True, "evenements": len(parsed), "feuille_joueuses": len(box_rows), "doublons": duplicates,
+                "erreurs": errors[:50],
                 "conflits": conflicts[:50], "ecarts_score": score_checks[:6],
                 "instants_video_retires": video_checks[:6], "colonnes_non_lues": ignored_columns[:10],
                 "ecarts_ligne_total": box_checks[:6],

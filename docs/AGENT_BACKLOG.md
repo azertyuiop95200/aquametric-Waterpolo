@@ -307,6 +307,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   fichier. FAIT : `match_stats_routes._import_counts` (compteur d'événements omis pour une feuille seule, doublons
   seulement à partir de 2 fichiers). Libellés des formulaires « CSV ou Excel » → tous les formats acceptés (XML
   Sportscode / Nacsport, JSON) ; virgule manquante dans `match_new.html`. `tests/test_import_banner_counts_p3_77.py` (3).
+- [x] **P2-258** (passage 173, Chromium) « Importer » de la page de codage avec une feuille de totaux par joueuse :
+  alerte « 0 événement importé » alors que la feuille était enregistrée et le codage intact ; confirmation « Remplacer
+  les N événements » sans dire qu'une feuille ne touche pas au codage ; JSON d'un import mixte sans nombre de joueuses.
+  FAIT : alerte « Feuille de totaux : N joueuses enregistrées (codage action par action inchangé) », précision dans la
+  confirmation, clé `feuille_joueuses` aussi pour un import mixte. `tests/test_coding_box_import_alert_p2_258.py` (2,
+  dont 1 Chromium ; NB : Playwright n'expose pas le contenu d'un fichier dans une requête interceptée → remis par le test).
 - [x] **P3-73** (passage 171) Catégorie affichée « Women » (valeur enregistrée) sur la page résultat, la page de capture
   d'onglet (« Match ciblé ») et le rapport portable. FAIT : `rating_labels.category_label` → « Féminin ».
   `tests/test_category_label_fr_p3_73.py` (1).
