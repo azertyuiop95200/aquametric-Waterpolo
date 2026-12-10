@@ -13,7 +13,7 @@ from analytics.timeline_xml import is_timeline_xml, timeline_to_csv
 from analytics.json_events import is_json_events, json_to_csv
 
 COLS = ['periode', 'chrono', 'equipe', 'joueur', 'type', 'issue', 'situation', 'x', 'y', 'joueur2', 'video_s', 'note',
-        'gardienne', 'nom']
+        'gardienne', 'nom', 'zone']
 MAX_EVENTS = 3000
 MAX_TIMELINE = 600
 
@@ -930,6 +930,10 @@ def _canon_header(field):
 RECEIVER_HEADERS = {'receveuse', 'receveur', 'receptrice', 'recepteur', 'receiver', 'pass_receiver', 'pass_recipient',
                     'recipient', 'receveuse_passe', 'receveur_passe'}
 HEADER_SYNONYMS.update({h: 'joueur2' for h in RECEIVER_HEADERS})
+# P2-231 : zone de tir écrite (« Centre », « Aile gauche », « 2 m », « Zone 4 ») : avant, « colonne non lue ». Gardée
+# telle quelle (jamais convertie en position x/y : le découpage varie d'un outil à l'autre).
+HEADER_SYNONYMS.update({h: 'zone' for h in ('zone_tir', 'zone_de_tir', 'zone_du_tir', 'shot_zone', 'shot_area',
+                                            'shot_location', 'zone_shot', 'zona', 'zona_tiro', 'zona_de_tiro')})
 
 
 def _header_map(fieldnames):
@@ -1751,7 +1755,7 @@ def _board_clock(row, readings):
     return None
 
 
-COMPLEMENTARY = ('video_s', 'x', 'y', 'joueur2', 'gardienne', 'note')
+COMPLEMENTARY = ('video_s', 'x', 'y', 'joueur2', 'gardienne', 'note', 'zone')
 
 
 def _blank(value):

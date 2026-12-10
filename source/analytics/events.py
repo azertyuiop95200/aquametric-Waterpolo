@@ -190,7 +190,8 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
                      situation_vide=not r.get('situation', ''),
                      x=_number(r.get('x'), 'x'), y=_number(r.get('y'), 'y'),
                      video_s=_number(r.get('video_s'), 'video_s'), note=r.get('note', ''),
-                     gardienne=r.get('gardienne', '').lstrip('#'), nom=r.get('nom', ''))
+                     gardienne=r.get('gardienne', '').lstrip('#'), nom=r.get('nom', ''),
+                     zone=' '.join(r.get('zone', '').split())[:40])
             if e['video_s'] is not None and e['video_s'] < 0:
                 # P1-222 : un instant vidéo négatif n'existe pas ; avant, la ligne était gardée et le rapport affichait
                 # un lien « ▶ -1:30 » vers #t=-30 (et la reconstitution 3D du tir visait un instant impossible).

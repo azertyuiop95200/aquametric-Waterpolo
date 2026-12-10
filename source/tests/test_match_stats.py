@@ -675,7 +675,8 @@ def test_import_flags_score_column_mismatch(client):
 
 def test_import_lists_columns_it_does_not_read(client):
     """P2-103 : une colonne dont aucune statistique n'est tirée est listée à part (ni erreur ni recouvrement)."""
-    text = "periode,chrono,equipe,joueur,type,issue,Match ID,Zone\n1,7:00,A,5,tir,but,12,gauche\n"
+    # « Zone » est lue depuis P2-231 (zone de tir codée) : « Arbitre » sert d'exemple de colonne sans statistique.
+    text = "periode,chrono,equipe,joueur,type,issue,Match ID,Arbitre\n1,7:00,A,5,tir,but,12,Dupont\n"
     files = [("files", ("m.csv", text.encode(), "text/csv"))]
     r = client.post("/matches/1/codage/import", files=files, data={"mode": "remplacer"},
                     headers={"accept": "application/json"})
@@ -683,7 +684,7 @@ def test_import_lists_columns_it_does_not_read(client):
     assert len(r.json()["colonnes_non_lues"]) == 1 and "« Match ID »" in r.json()["colonnes_non_lues"][0]
     r = client.post("/matches/1/codage/import", files=files, data={"mode": "remplacer"}, follow_redirects=False)
     rep = client.get(r.headers["location"]).text
-    assert 'id="ignoredColumns"' in rep and "« Zone »" in rep and "0 ligne ou fichier rejeté" in rep
+    assert 'id="ignoredColumns"' in rep and "« Arbitre »" in rep and "0 ligne ou fichier rejeté" in rep
 
 
 def test_box_score_import_lists_columns_it_does_not_read(client):

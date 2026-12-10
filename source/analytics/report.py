@@ -940,6 +940,32 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             body = ''.join(f'<tr><td>{z}</td><td>{X["par_zone"][z]["buts"]}/{X["par_zone"][z]["tirs"]}</td><td>{p0(X["par_zone"][z]["pct"])}{" <span class=sub>(n faible)</span>" if X["par_zone"][z]["tirs"] < 4 else ""}</td></tr>'
                            for z in SHOT_ZONES if z in X['par_zone'])
         return f'<table><thead><tr><th>Zone</th><th>Buts/tirs</th><th>%</th></tr></thead><tbody>{body or "<tr><td colspan=3>Tirs non localisés</td></tr>"}</tbody></table>' + ('<p class="sub">Penalties exclus des zones (comptés dans « par situation »).</p>' if body and X.get('par_situation', {}).get('penalty') else '')
+    def coded_zone_table(T):
+        # P2-231 : zone de tir ÉCRITE dans le fichier importé (« Centre », « Aile gauche », « Zone 4 ») : comptée telle
+        # quelle, jamais convertie en position (le découpage dépend de l'outil de codage). Penalties et tirs au but exclus.
+        from analytics.events import SHOOTOUT
+        rows = {}
+        for e in shots:
+            if e['equipe'] != T or not e.get('zone') or e.get('situation') in ('penalty', SHOOTOUT):
+                continue
+            r = rows.setdefault(e['zone'].casefold(), {'label': e['zone'], 'buts': 0, 'tirs': 0})
+            r['tirs'] += 1
+            r['buts'] += e['issue'] == 'but'
+        if not rows:
+            return ''
+        total = sum(1 for e in shots if e['equipe'] == T and e.get('situation') not in ('penalty', SHOOTOUT))
+        zoned = sum(r['tirs'] for r in rows.values())
+        body = ''.join(f'<tr><td>{E(r["label"])}</td>'
+                       + (f'<td>{r["buts"]}/{r["tirs"]}</td><td>{p0(100 * r["buts"] / r["tirs"])}'
+                          f'{" <span class=sub>(n faible)</span>" if r["tirs"] < 4 else ""}</td>' if shots_t[T]
+                          else f'<td>{r["buts"]}/–</td><td>–</td>') + '</tr>'
+                       for r in sorted(rows.values(), key=lambda r: (-r['tirs'], r['label'].casefold())))
+        what = 'tirs' if shots_t[T] else 'buts'
+        return (f'<table class="coded-zones"><thead><tr><th>Zone codée (fichier)</th><th>Buts/tirs</th><th>%</th></tr></thead>'
+                f'<tbody>{body}</tbody></table><p class="sub">Zones telles qu\'écrites dans le fichier importé '
+                f'({zoned} {what} sur {total} hors penalty' + (' ; les autres sans zone' if zoned < total else '')
+                + ') : non converties en position sur le terrain.</p>')
+
     def choice(T, X):
         c = X['choix_tir']
         if not c['tirs_localises'] or not shots_t[T]:
@@ -985,7 +1011,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                           '</h3><p class="sub">Aucune action codée (non mesuré).</p></div>' if T in uncoded else
                           f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])} — {shot_head(T, X)}</h3>'
                           f'{half_pool_svg([e for e in shots if e["equipe"]==T], pool, f"var(--{T})")}'
-                          f'<p class="sub">{E(issues(X))} · distance moyenne {f1(X["distance_tir_moy"]," m")} (hors penalty)</p>{zone_table(T, X)}{choice(T, X)}</div>'
+                          f'<p class="sub">{E(issues(X))} · distance moyenne {f1(X["distance_tir_moy"]," m")} (hors penalty)</p>{zone_table(T, X)}{coded_zone_table(T)}{choice(T, X)}</div>'
                           for T, X in (('A', A), ('B', B))) + '</div></section>')
 
     def sit_table(T, X):
