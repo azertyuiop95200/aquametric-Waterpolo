@@ -5353,3 +5353,26 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; P3-1 (aplatissement V6→V5/V7, V9→V10) si rien d'autre ; poursuivre les parcours
   réels sur combinaisons feuille de totaux + codage partiel + liens YouTube multiples.
+
+### 2026-12-10 ~02:40–03:20 UTC (passage 159)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 158. Angle (priorité du passage 158) :
+  parcours réels TestClient sur combinaisons feuille de totaux + codage partiel + liens YouTube multiples.
+- Fait : P1-317 (+ suite : match en plusieurs liens YouTube non calés — les lignes « partie 2, 3 » d'un fichier de
+  codage étaient REJETÉES avec leurs buts → gardées sans instant vidéo, avis « Instants vidéo retirés, à vérifier ») ;
+  P2-219 (+ suite : `/stats/import/new` enregistre le lien YouTube et ses parties saisis dans le même formulaire ; bouton
+  du lien avec fichiers de stats choisis → confirmation et envoi par le bouton des statistiques, vérifié dans Chromium).
+- Tests : `test_youtube_uncalibrated_part_p1_317.py` (5), `test_stats_import_with_youtube_p2_219.py` (5) ;
+  `test_match_stats.py::test_several_youtube_links_for_one_match` mis à jour vers le nouveau comportement (assertions
+  aussi strictes, décision dans P1-317) ; suite complète locale 1 884 → 1 894 passés (2 fichiers rapidocr désélectionnés,
+  verts en CI) ; CI v12-ci verte sur `agent/p1-317` (et `agent/p2-219` avant l'avance rapide de main).
+- Vérifié sans défaut : événements + feuille de totaux dans un même import (écarts buts / tirs par équipe et par joueuse
+  listés « à vérifier », colonnes non codées non comparées) ; issue « manqué » refusée avec la raison (ambiguë, voulu
+  P2-130) ; pages résultat / match / rapport / export HTML d'un match « stats + lien YouTube ».
+- Lacunes : la page « Coder le match » sur une partie YouTube non calée calcule `partOffset` = NaN (instant non
+  enregistré : à confirmer sur un vrai lecteur) ; « Ajouter au codage » d'un fichier déjà importé sans instant vidéo
+  puis réimporté avec instants = doublon signalé « même instant, détails différents » (d'où le conseil « Remplacer »).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
+  P0-14 (b–d) sur vraies vidéos 1080p ; vérifier dans Chromium la page « Coder le match » multi-liens (partie non calée,
+  instant NaN) ; poursuivre les parcours réels (vidéo importée + lien YouTube + fichiers de stats sur un même match).
