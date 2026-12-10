@@ -511,6 +511,10 @@ def match_vision(match_id: int, request: Request, db: Session = Depends(get_db))
         except Exception: interesting_moments = []
         try: scoreboard_candidates = json.loads(analysis.scoreboard_candidates_json or "[]")
         except Exception: scoreboard_candidates = []
+        if not isinstance(scoreboard_candidates, list):
+            scoreboard_candidates = []
+        scoreboard_candidates = [c for c in scoreboard_candidates if isinstance(c, dict)
+                                 and all(isinstance(c.get(k), (int, float)) for k in ("x", "y", "score"))]
         try: limitations = json.loads(analysis.limitations_json or "[]")
         except Exception: limitations = []
     return render(request, "vision.html", user=user, match=match, analysis=analysis, samples=samples,
@@ -917,6 +921,21 @@ def run_autonomous_analysis(match_id: int, request: Request, db: Session = Depen
     return RedirectResponse(f"/matches/{match_id}/autonomy", status_code=303)
 
 
+_AUTONOMY_LEVEL_CODE = re.compile(r"^\s*L\d+(?:\.\d+)?\s*[—–-]\s*")
+_AUTONOMY_LEVEL_OLD_FR = {
+    "scoreboard + visual + audio evidence": "Tableau d'affichage, indices visuels et sonores — à vérifier",
+    "score validé par un tableau d'affichage stable + filtre ralentis / pauses + revue visuelle":
+        "Score lu sur un tableau d'affichage stable, ralentis et pauses écartés, revue visuelle à faire",
+}
+
+
+def _autonomy_level_fr(level):
+    """P2-225 : retire le code de niveau interne (« L1.7 — ») des analyses déjà enregistrées."""
+    text = _AUTONOMY_LEVEL_CODE.sub("", str(level or "")).strip()
+    text = _AUTONOMY_LEVEL_OLD_FR.get(text, text)
+    return (text[:1].upper() + text[1:]) if text else ""
+
+
 @app.get("/matches/{match_id}/autonomy", response_class=HTMLResponse)
 def autonomy_page(match_id: int, request: Request, db: Session = Depends(get_db)):
     user = require_user(request, db)
@@ -932,6 +951,8 @@ def autonomy_page(match_id: int, request: Request, db: Session = Depends(get_db)
         except Exception: pass
         try: summary = json.loads(analysis.summary_json or "{}")
         except Exception: pass
+        if isinstance(summary, dict) and summary.get("autonomy_level"):
+            summary["autonomy_level"] = _autonomy_level_fr(summary["autonomy_level"])
         try: limitations = json.loads(analysis.limitations_json or "[]")
         except Exception: pass
         candidates = db.scalars(select(AutonomousEventCandidate).where(AutonomousEventCandidate.analysis_id == analysis.id).order_by(AutonomousEventCandidate.second)).all()

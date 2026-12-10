@@ -309,7 +309,7 @@ def build_auto_summary(observations: list[dict], periods: list[dict], candidates
         "replay_observations_ignored_for_goals": len(replay_rows),
         "break_observations_ignored_for_goals": len(break_rows),
         "final_observations_ignored_for_goals": len(final_rows),
-        "autonomy_level": "L1.7 — score validé par un tableau d'affichage stable + filtre ralentis / pauses + revue visuelle",
+        "autonomy_level": "Score lu sur un tableau d'affichage stable, ralentis et pauses écartés, revue visuelle à faire",
         "next_required_models": ["lecture fine du tableau d'affichage", "détection des joueuses / équipes", "suivi du ballon", "classification possession / événements"],
         "scientific_honesty": (
             "Un but ne peut venir que d'un passage stable à +1 au tableau d'affichage pour une seule équipe. "
