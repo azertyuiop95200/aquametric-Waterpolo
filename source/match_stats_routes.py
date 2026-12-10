@@ -222,6 +222,15 @@ def _timebase_notice(db: Session, match: Match, coding=None) -> str:
     return notice_text(len(youtube_timebase_keys(db, match, coding)))
 
 
+def _assembled_video_parts(match: Match) -> list[dict]:
+    """P2-247 : parties (index, décalage) d'une vidéo importée en plusieurs fichiers ; [] sinon (jamais bloquant)."""
+    try:
+        from analysis_result_clean_v2 import _video_parts
+        return [{"index": p.get("index"), "offset": p.get("offset")} for p in _video_parts(match)]
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def video_link_prefix(db: Session, match: Match) -> str:
     """Préfixe des liens « revoir à t » (t = instant dans la chronologie du match, secondes).
 
@@ -542,7 +551,8 @@ def build_stats_report(db: Session, match: Match) -> str:
     html, errors = generate_report(text, team_names=(a, b), categorie=category, period_s=period_s, overtime_s=overtime_s,
                                    tracking=tracking, pool_length=length,
                                    meta={"competition": match.competition or "", "date": match.match_date or "",
-                                         "video_link": video_link_prefix(db, match)},
+                                         "video_link": video_link_prefix(db, match),
+                                         "video_parts": _assembled_video_parts(match)},
                                    banner=banner, title=f"{a} – {b} · statistiques")
     from tracking_routes import linked_tactics
     tactics = linked_tactics(db, match)

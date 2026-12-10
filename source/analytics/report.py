@@ -290,7 +290,23 @@ def shot_timing_html(S):
                ' « n/– » : seuls les buts sont codés pour cette équipe (tirs manqués inconnus).') + '</p>')
 
 
-def goals_table(S, video_link=None):
+def _video_play(link, vs, parts=None):
+    """Lien « ▶ m:ss » vers l'instant vidéo codé. P2-247 : vidéo assemblée depuis plusieurs fichiers
+    (``parts`` = [{index, offset}] du manifeste) → ajoute le fichier d'origine et l'instant dans ce fichier."""
+    if not link or vs is None:
+        return '–'
+    out = f'<a href="{E(link)}{vs:.0f}" title="Revoir à {vs:.0f} s">▶ {int(vs) // 60}:{int(vs) % 60:02d}</a>'
+    timed = sorted((p for p in parts or [] if isinstance(p.get('offset'), (int, float))), key=lambda p: p['offset'])
+    if len(timed) >= 2:
+        part = next((p for p in reversed(timed) if vs >= p['offset']), None)
+        if part is not None:
+            local = vs - part['offset']
+            out += (f'<br><span class="sub video-part">fichier {E(str(part.get("index") or timed.index(part) + 1))} · '
+                    f'{int(local) // 60}:{int(local) % 60:02d}</span>')
+    return out
+
+
+def goals_table(S, video_link=None, video_parts=None):
     """Liste des buts (instant, buteuse, passeuse, situation, score) avec lien vers l'instant vidéo codé."""
     tl = S['timeline']
     if not tl:
@@ -300,8 +316,7 @@ def goals_table(S, video_link=None):
     for g in tl:
         c = int(g.get('chrono') or 0)
         vs = g.get('video_s')
-        play = (f'<a href="{E(link)}{vs:.0f}" title="Revoir à {vs:.0f} s">▶ {int(vs) // 60}:{int(vs) % 60:02d}</a>'
-                if link and vs is not None else '–')
+        play = _video_play(link, vs, video_parts)
         passer = ('#' + E(g['passeuse']) + _pname(S, g['equipe'], g['passeuse'])) if g.get('passeuse') else '–'
         if g.get('passeuse') and g.get('passeuse_deduite'):  # P1-162
             passer += (' <span class="sub" title="déduite de la passe réussie codée vers la buteuse juste avant le but">'
@@ -336,7 +351,7 @@ def assist_coverage_note(S):
             + '.</p>')
 
 
-def fouls_table(S, video_link=None):
+def fouls_table(S, video_link=None, video_parts=None):
     """Exclusions et penalties concédés (instant, fautive, provoquée par, but adverse dans les 20 s, lien vidéo)."""
     rows_in = S.get('fautes_graves') or []
     if not rows_in:
@@ -350,8 +365,7 @@ def fouls_table(S, video_link=None):
     for f in rows_in:
         c = int(f.get('chrono') or 0)
         vs = f.get('video_s')
-        play = (f'<a href="{E(link)}{vs:.0f}" title="Revoir à {vs:.0f} s">▶ {int(vs) // 60}:{int(vs) % 60:02d}</a>'
-                if link and vs is not None else '–')
+        play = _video_play(link, vs, video_parts)
         kind = 'Penalty concédé' if f['type'] == 'penalty_concede' else 'Exclusion'
         rows.append(f'<tr><td>{period_label(f["periode"])} {c // 60:02d}:{c % 60:02d}</td>'
                     f'<td><span class="chip" style="background:var(--{f["equipe"]})"></span>{E(S["noms"][f["equipe"]])}</td>'
@@ -906,7 +920,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     elif goals_known:
         secs.append(f'<section id="score"><h2>Évolution du score</h2><p class="sub">Survoler un point pour la buteuse et la situation.</p>'
                     f'{score_timeline_svg(S)}{score_flow_html(S)}<table><thead><tr><th>Équipe</th>{per}<th>Total</th></tr></thead><tbody>{tr(A)}{tr(B)}</tbody></table>'
-                    f'{goals_table(S, meta.get("video_link"))}</section>')
+                    f'{goals_table(S, meta.get("video_link"), meta.get("video_parts"))}</section>')
     else:
         secs.append('<section id="score"><h2>Évolution du score</h2><p class="sub" id="scoreNonCode">Aucun tir codé dans ce '
                     'match : buts et score non mesurés (« – », pas 0 – 0). Importer aussi la feuille des tirs / buts, ou coder '
@@ -1144,7 +1158,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + '</tbody></table><p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).'
                 + ''.join(f' Fautes ordinaires {de(S["noms"][T])} non codées (celles {de(S["noms"][other(T)])} le sont) : '
                           'jamais zéro sur un match, une faute ordinaire étant sifflée sur presque chaque possession.'
-                          for T in (S.get('fautes_inconnues') or []) if T not in uncoded) + '</p>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link')) + player_fouls_table(S) + '</section>')
+                          for T in (S.get('fautes_inconnues') or []) if T not in uncoded) + '</p>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link'), (meta or {}).get('video_parts')) + player_fouls_table(S) + '</section>')
 
     pl = sorted(S['joueuses'].items(), key=lambda kv: (kv[0][0], -kv[1].get('buts', 0)))
     def nv(value, *types):
