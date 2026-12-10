@@ -4,7 +4,7 @@ Chaque contrôle renvoie un message « à vérifier » ; aucune ligne n'est modi
 """
 from collections import Counter, defaultdict
 
-from analytics.events import DEFINITIVE_EXCLUSION_NOTES, definitive_foul, lineup_order, period_label
+from analytics.events import DEFINITIVE_EXCLUSION_NOTES, SITUATION_LABEL, definitive_foul, lineup_order, period_label
 
 PERSONAL_FOUL_TYPES = ('exclusion', 'penalty_concede')  # fautes personnelles (3 = exclusion définitive)
 MAX_PERSONAL_FOULS = 3
@@ -25,6 +25,11 @@ TIMEOUT_POSSESSION_OVER_S = 30  # P1-278 : possession terminée par un changemen
 KEEPER_LABELS = {'gb', 'gk', 'g', 'gardienne', 'gardien', 'gardien de but', 'gardienne de but', 'goalkeeper',
                  'goalie', 'keeper', 'goal'}
 
+
+
+def _situation_fr(code):
+    """P3-68 : libellé français d'une situation codée (« Jeu placé (6c6) » et non « jeu_place »)."""
+    return SITUATION_LABEL.get(code or 'jeu_place', str(code or '').replace('_', ' '))
 
 def _pl(n, sing, plur):
     """Forme accordée au nombre (P3-22 : 0 et 1 au singulier en français) : remplace les « action(s) codée(s) »."""
@@ -702,7 +707,7 @@ def checks(events, pool=None, names=None, shootout=None):
         if clash:
             e, p = clash[0]
             issues.append(f"{names[team]} : {_pl(len(clash), f'{len(clash)} tir codé', f'{len(clash)} tirs codés')} dans une autre situation que leur possession "
-                          f"(1er : {_clock(e)}, tir « {e['situation']} » dans une possession « {p['situation']} ») — "
+                          f"(1er : {_clock(e)}, tir « {_situation_fr(e['situation'])} » dans une possession « {_situation_fr(p['situation'])} ») — "
                           f"situation à vérifier ; le tableau par situation et les totaux de supériorité peuvent diverger.")
     # 4j-bis (P1-39). Temps mort demandé par une équipe alors que la dernière possession codée de la période est adverse :
     #     règle World Aquatics, seule l'équipe en possession du ballon peut demander un temps mort -> équipe du temps

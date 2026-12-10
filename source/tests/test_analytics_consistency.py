@@ -267,7 +267,7 @@ def test_shot_situation_contradicting_its_possession_is_flagged():
                  '1,6:40,B,,possession,,contre_attaque,,,,,\n1,6:35,B,7,tir,arret,,,,,,\n'
                  '1,6:30,A,,possession,,superiorite,,,,,\n1,6:25,A,9,tir,but,penalty,,,,,\n')
     msgs = [m for m in checks(rows, names={'A': 'Nice', 'B': 'Lille'}) if 'autre situation' in m]
-    assert len(msgs) == 1 and msgs[0].startswith('Nice : 1 tir codé dans une autre situation') and '« jeu_place »' in msgs[0]
+    assert len(msgs) == 1 and msgs[0].startswith('Nice : 1 tir codé dans une autre situation') and '« Jeu placé (6c6) »' in msgs[0] and '« Supériorité (6c5) »' in msgs[0]  # P3-68 : libellés, plus les codes
 
 
 def test_even_strength_shot_during_opponent_exclusion_is_flagged():
