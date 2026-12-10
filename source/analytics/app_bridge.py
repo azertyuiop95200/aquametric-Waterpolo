@@ -13,7 +13,7 @@ from analytics.timeline_xml import is_timeline_xml, timeline_to_csv
 from analytics.json_events import is_json_events, json_to_csv
 
 COLS = ['periode', 'chrono', 'equipe', 'joueur', 'type', 'issue', 'situation', 'x', 'y', 'joueur2', 'video_s', 'note',
-        'gardienne', 'nom', 'zone']
+        'gardienne', 'nom', 'zone', 'nom_gardienne']
 MAX_EVENTS = 3000
 MAX_TIMELINE = 600
 
@@ -869,6 +869,9 @@ HEADER_SYNONYMS = {
     # P1-230 : bonnet de la gardienne (JSON « goalkeeper: {cap: 1} » -> « goalkeeper cap ») ; prime sur le nom (P1-54).
     **{h: 'gardienne' for h in ('goalkeeper_cap', 'goalkeeper_number', 'goalie_cap', 'goalie_number', 'keeper_cap',
                                 'keeper_number')},
+    # P2-234 : nom de la gardienne (JSON « goalkeeper: {cap: 1, name: "Martin"} », colonne « Nom gardienne »).
+    **{h: 'nom_gardienne' for h in ('goalkeeper_name', 'goalie_name', 'keeper_name', 'nom_gardien', 'nom_du_gardien',
+                                    'nom_de_la_gardienne', 'gardienne_nom', 'gardien_nom', 'goalkeeper_full_name')},
 }
 
 
@@ -951,6 +954,9 @@ def _header_map(fieldnames):
         if target and target not in present:
             present.add(target)
             key = target
+        elif target == 'gardienne' and 'nom_gardienne' not in present and key not in _CAP_HEADERS:
+            present.add('nom_gardienne')  # P2-234 : « Goalkeeper » à côté de « Goalkeeper cap » = nom de la gardienne
+            key = 'nom_gardienne'
         elif key in NAME_HEADERS and key not in COLS and 'nom' not in present and key not in _CAP_HEADERS:
             present.add('nom')  # P2-230 : « Player » / « Name » à côté du bonnet = nom de la joueuse
             key = 'nom'
@@ -958,6 +964,9 @@ def _header_map(fieldnames):
     if 'joueur' not in present and 'nom' in present:
         # seule une colonne de noms : elle identifie la joueuse (comme « Player » seul, P1-54)
         out = {raw: ('joueur' if key == 'nom' else key) for raw, key in out.items()}
+    if 'gardienne' not in present and 'nom_gardienne' in present:
+        # P2-234 : seul le nom de la gardienne est donné : il l'identifie (même règle que pour la joueuse)
+        out = {raw: ('gardienne' if key == 'nom_gardienne' else key) for raw, key in out.items()}
     return out
 
 
@@ -1169,10 +1178,18 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         clean['gardienne'] = clean['gardienne'] or row.get('goalkeeper', '') or row.get('gardien', '')
         if not clean['nom']:
             clean['nom'] = split_cap_name(clean['joueur'])[1]  # P2-230 : « 7 Dupont » -> nom gardé
+        if _cap_label(clean['nom_gardienne']).isdigit():
+            # deuxième colonne gardienne qui porte un bonnet, pas un nom : ancien repli (bonnet si absent ailleurs)
+            clean['gardienne'] = clean['gardienne'] or clean['nom_gardienne']
+            clean['nom_gardienne'] = ''
+        if not clean['nom_gardienne']:
+            clean['nom_gardienne'] = split_cap_name(clean['gardienne'])[1]  # P2-234 : « 1 Martin » -> nom gardé
         for key in ('joueur', 'joueur2', 'gardienne'):
             clean[key] = _cap_label(clean[key])
         if _cap_label(clean['nom']) == clean['joueur'] or clean['nom'] == clean['joueur']:
             clean['nom'] = ''  # colonne « nom » qui répète le bonnet : pas un nom
+        if _cap_label(clean['nom_gardienne']) == clean['gardienne'] or clean['nom_gardienne'] == clean['gardienne']:
+            clean['nom_gardienne'] = ''
         clean['_partie'] = next((row[k] for k in PART_COLUMNS if row.get(k)), '')
         if from_board:
             clean['_tableau'] = True
@@ -1541,7 +1558,12 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     if conflicts is not None:
         conflicts.extend(score_column_conflicts(kept))
     for row in kept:
-        row['nom'] = roster.get((str(row.get('equipe', '')).upper(), row.get('joueur', '')), '') if row.get('joueur') else ''
+        team = str(row.get('equipe', '')).upper()
+        row['nom'] = roster.get((team, row.get('joueur', '')), '') if row.get('joueur') else ''
+        # P2-234 : gardienne = équipe ADVERSE de la tireuse
+        keeper_team = {'A': 'B', 'B': 'A'}.get(team)
+        row['nom_gardienne'] = (roster.get((keeper_team, row.get('gardienne', '')), '')
+                                if row.get('gardienne') and keeper_team else '')
     text = rows_to_csv(kept)
     parsed, _ = load_events(text, period_s=period_s or PERIOD_S, overtime_s=overtime_s)
     return text, parsed, errors, dup[0]
@@ -1555,19 +1577,29 @@ def _collect_names(label, rows, roster, conflicts):
         role = row.pop('_nom_role', 'joueur')
         name = ' '.join(str(row.get('nom') or '').split())[:60]
         team = str(row.get('equipe') or '').upper()
-        if not name or not role or team not in ('A', 'B') or row.get('_erreur'):
+        if team not in ('A', 'B') or row.get('_erreur'):
+            continue
+        other = 'B' if team == 'A' else 'A'
+        # P2-234 : nom de la gardienne (colonne « gardienne » « 1 Martin » ou « Nom gardienne ») : équipe adverse du tir.
+        keeper_name = ' '.join(str(row.get('nom_gardienne') or '').split())[:60]
+        if keeper_name and row.get('gardienne'):
+            _register_name(label, roster, conflicts, other, row['gardienne'], keeper_name)
+        if not name or not role:
             continue
         if role in ('gardienne_adverse', 'joueur2_adverse'):  # ligne retournée : la joueuse est de l'AUTRE équipe
-            cap, team = row.get(role.split('_')[0], ''), ('B' if team == 'A' else 'A')
+            cap, team = row.get(role.split('_')[0], ''), other
         else:
             cap = row.get(role, '')
-        if not cap:
-            continue
-        known = roster.setdefault((team, cap), name)
-        if _norm_name(known) != _norm_name(name) and conflicts is not None:
-            message = f"{label} : bonnet {cap} (équipe {team}) nommé « {known} » puis « {name} » — premier nom gardé, à vérifier"
-            if message not in conflicts:
-                conflicts.append(message)
+        if cap:
+            _register_name(label, roster, conflicts, team, cap, name)
+
+
+def _register_name(label, roster, conflicts, team, cap, name):
+    known = roster.setdefault((team, cap), name)
+    if _norm_name(known) != _norm_name(name) and conflicts is not None:
+        message = f"{label} : bonnet {cap} (équipe {team}) nommé « {known} » puis « {name} » — premier nom gardé, à vérifier"
+        if message not in conflicts:
+            conflicts.append(message)
 
 
 def _integer_minutes_hint(label, rows, period_s=None):
@@ -1814,7 +1846,7 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
             errors.append(f'{label}, ligne {n} : ' + (hint or row_errors[0].split(' : ', 1)[-1]))
             continue
         # Clé normalisée : « 05:00 » et « 5:00 », « a » et « A » désignent le même événement.
-        key = tuple((k, v) for k, v in sorted(parsed_row[0].items()) if k not in ('note', 't', 'nom'))
+        key = tuple((k, v) for k, v in sorted(parsed_row[0].items()) if k not in ('note', 't', 'nom', 'nom_gardienne'))
         if key in seen:
             dup[0] += 1
             continue
