@@ -191,7 +191,7 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
                      x=_number(r.get('x'), 'x'), y=_number(r.get('y'), 'y'),
                      video_s=_number(r.get('video_s'), 'video_s'), note=r.get('note', ''),
                      gardienne=r.get('gardienne', '').lstrip('#'), nom=r.get('nom', ''),
-                     nom_gardienne=r.get('nom_gardienne', ''),
+                     nom_gardienne=r.get('nom_gardienne', ''), nom_joueur2=r.get('nom_joueur2', ''),
                      zone=' '.join(r.get('zone', '').split())[:40])
             if e['video_s'] is not None and e['video_s'] < 0:
                 # P1-222 : un instant vidéo négatif n'existe pas ; avant, la ligne était gardée et le rapport affichait
@@ -746,6 +746,9 @@ def compute(events, pool=None, team_names=None):
     for e in events:
         if e.get('nom_gardienne') and e.get('gardienne') and e['equipe'] in ('A', 'B'):
             S['noms_joueuses'].setdefault(('B' if e['equipe'] == 'A' else 'A', e['gardienne']), e['nom_gardienne'])
+        # P2-237 : passeuse décisive d'un tir / receveuse d'une passe = même équipe.
+        if e.get('nom_joueur2') and e.get('joueur2') and e['type'] in ('tir', 'passe') and e['equipe'] in ('A', 'B'):
+            S['noms_joueuses'].setdefault((e['equipe'], e['joueur2']), e['nom_joueur2'])
     S['temps_de_jeu_lacune'] = lineup_gaps
 
     # Chronologie du score et séries

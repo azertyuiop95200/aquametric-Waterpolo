@@ -13,7 +13,7 @@ from analytics.timeline_xml import is_timeline_xml, timeline_to_csv
 from analytics.json_events import is_json_events, json_to_csv
 
 COLS = ['periode', 'chrono', 'equipe', 'joueur', 'type', 'issue', 'situation', 'x', 'y', 'joueur2', 'video_s', 'note',
-        'gardienne', 'nom', 'zone', 'nom_gardienne']
+        'gardienne', 'nom', 'zone', 'nom_gardienne', 'nom_joueur2']
 MAX_EVENTS = 3000
 MAX_TIMELINE = 600
 
@@ -933,6 +933,9 @@ def _canon_header(field):
 RECEIVER_HEADERS = {'receveuse', 'receveur', 'receptrice', 'recepteur', 'receiver', 'pass_receiver', 'pass_recipient',
                     'recipient', 'receveuse_passe', 'receveur_passe'}
 HEADER_SYNONYMS.update({h: 'joueur2' for h in RECEIVER_HEADERS})
+# P2-237 : nom de la passeuse décisive (« Assist name ») : seule colonne passeuse -> elle l'identifie (« 4 Durand »).
+HEADER_SYNONYMS.update({h: 'joueur2' for h in ('assist_name', 'assisted_by_name', 'nom_passeuse', 'nom_passeur',
+                                               'passeuse_nom', 'passeur_nom', 'assist_player', 'assist_player_name')})
 # P2-231 : zone de tir écrite (« Centre », « Aile gauche », « 2 m », « Zone 4 ») : avant, « colonne non lue ». Gardée
 # telle quelle (jamais convertie en position x/y : le découpage varie d'un outil à l'autre).
 HEADER_SYNONYMS.update({h: 'zone' for h in ('zone_tir', 'zone_de_tir', 'zone_du_tir', 'shot_zone', 'shot_area',
@@ -1060,7 +1063,9 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                  and any((rec.get(raw) or '').strip() for rec in records)}
     if ignored is not None:
         # P2-103 : colonnes dont aucune statistique n'est tirée (avant : ignorées sans le dire, ex. « Assisted by »).
-        known = set(COLS) | {'_ecoule', 'goalkeeper', 'gardien'} | set(PART_COLUMNS) | set(SCORE_COLUMNS)
+        # P3-69 : colonne de technique de tir (« Shot type ») gardée dans la note des tirs (P2-191) : plus listée non lue.
+        known = (set(COLS) | {'_ecoule', 'goalkeeper', 'gardien'} | set(PART_COLUMNS) | set(SCORE_COLUMNS)
+                 | set(TECHNIQUE_COLUMNS))
         from analytics.json_events import _is_shot
         type_raw = mains.get('type')
         # Drapeau « penalty » sur une faute / exclusion (provoqué ou concédé ?) : non lu (P2-143), colonne toujours listée.
@@ -1191,6 +1196,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['nom_gardienne'] = ''
         if not clean['nom_gardienne']:
             clean['nom_gardienne'] = split_cap_name(clean['gardienne'])[1]  # P2-234 : « 1 Martin » -> nom gardé
+        clean['_nom_joueur2'] = split_cap_name(clean['joueur2'])[1]  # P2-237 : passeuse « Durand (4) » -> nom gardé
         for key in ('joueur', 'joueur2', 'gardienne'):
             clean[key] = _cap_label(clean[key])
         if _cap_label(clean['nom']) == clean['joueur'] or clean['nom'] == clean['joueur']:
@@ -1571,6 +1577,9 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
         keeper_team = {'A': 'B', 'B': 'A'}.get(team)
         row['nom_gardienne'] = (roster.get((keeper_team, row.get('gardienne', '')), '')
                                 if row.get('gardienne') and keeper_team else '')
+        # P2-237 : passeuse d'un tir / receveuse d'une passe (même équipe)
+        row['nom_joueur2'] = (roster.get((team, row.get('joueur2', '')), '')
+                              if row.get('joueur2') and row.get('type') in ('tir', 'passe') else '')
     text = rows_to_csv(kept)
     parsed, _ = load_events(text, period_s=period_s or PERIOD_S, overtime_s=overtime_s)
     return text, parsed, errors, dup[0]
@@ -1585,12 +1594,17 @@ def _collect_names(label, rows, roster, conflicts):
         name = ' '.join(str(row.get('nom') or '').split())[:60]
         team = str(row.get('equipe') or '').upper()
         if team not in ('A', 'B') or row.get('_erreur'):
+            row.pop('_nom_joueur2', None)
             continue
         other = 'B' if team == 'A' else 'A'
         # P2-234 : nom de la gardienne (colonne « gardienne » « 1 Martin » ou « Nom gardienne ») : équipe adverse du tir.
         keeper_name = ' '.join(str(row.get('nom_gardienne') or '').split())[:60]
         if keeper_name and row.get('gardienne'):
             _register_name(label, roster, conflicts, other, row['gardienne'], keeper_name)
+        # P2-237 : passeuse décisive d'un tir / receveuse d'une passe = même équipe (seuls cas sans ambiguïté d'équipe).
+        mate_name = ' '.join(str(row.pop('_nom_joueur2', '') or '').split())[:60]
+        if mate_name and row.get('joueur2') and row.get('type') in ('tir', 'passe') and role == 'joueur':
+            _register_name(label, roster, conflicts, team, row['joueur2'], mate_name)
         if not name or not role:
             continue
         if role in ('gardienne_adverse', 'joueur2_adverse'):  # ligne retournée : la joueuse est de l'AUTRE équipe
@@ -1853,7 +1867,7 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
             errors.append(f'{label}, ligne {n} : ' + (hint or row_errors[0].split(' : ', 1)[-1]))
             continue
         # Clé normalisée : « 05:00 » et « 5:00 », « a » et « A » désignent le même événement.
-        key = tuple((k, v) for k, v in sorted(parsed_row[0].items()) if k not in ('note', 't', 'nom', 'nom_gardienne'))
+        key = tuple((k, v) for k, v in sorted(parsed_row[0].items()) if k not in ('note', 't', 'nom', 'nom_gardienne', 'nom_joueur2'))
         if key in seen:
             dup[0] += 1
             continue

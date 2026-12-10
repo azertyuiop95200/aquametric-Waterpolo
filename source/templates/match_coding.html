@@ -198,7 +198,7 @@ function render(){const tb=$('#tb');tb.innerHTML='';st.ev.slice().reverse().forE
  tr.innerHTML=`<td>${e.periode==9?'TAB':e.periode}</td><td>${e.chrono}</td><td style="color:var(--${e.equipe})">${e.equipe}</td><td>${e.joueur}</td><td>${e.type}</td><td>${e.issue}</td><td>${e.situation}</td><td><button title="Revoir">▶</button><button title="Supprimer">✕</button></td>`;
  const[bp,bd]=tr.querySelectorAll('button');bp.onclick=()=>{if(e.video_s)v.currentTime=Math.max(0,+e.video_s-3)};bd.onclick=()=>{st.ev.splice(i,1);render();save()};tb.appendChild(tr)});
  $('#count').textContent=st.ev.length+' événements'}
-const COLS=['periode','chrono','equipe','joueur','type','issue','situation','x','y','joueur2','video_s','note','gardienne','nom','zone','nom_gardienne'];
+const COLS=['periode','chrono','equipe','joueur','type','issue','situation','x','y','joueur2','video_s','note','gardienne','nom','zone','nom_gardienne','nom_joueur2'];
 function toCSV(){return COLS.join(',')+'\n'+st.ev.map(e=>COLS.map(c=>{const s=String(e[c]??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(',')).join('\n')+'\n'}
 $('#csv').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+toCSV()],{type:'text/csv'}));a.download='match_'+MID+'_evenements.csv';a.click()};
 // « Importer » passe par l'import serveur (synonymes, Excel, validation, lignes rejetées listées) : plus de lecture
