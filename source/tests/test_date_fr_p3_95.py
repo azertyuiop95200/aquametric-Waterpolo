@@ -36,3 +36,24 @@ def test_pages_du_match_date_francaise():
         assert page.status_code == 200, url
         assert "05/12/2026" in page.text and "2026-12-05" not in page.text.split("<body", 1)[-1].replace('value="2026-12-05"', ""), url
     assert "Export du " in c.get(f"/matches/{mid}/analysis/report.html").text
+
+
+def test_autres_pages_rendues_sans_erreur_avec_date():
+    """date_fr est disponible dans tous les environnements Jinja des gabarits modifiés (aucune page cassée)."""
+    from main import app
+    c = TestClient(app)
+    c.post("/register", data={"name": "D", "email": f"d{uuid.uuid4().hex[:8]}@example.com", "password": "password123"})
+    csv = "periode,chrono,equipe,joueur,type,issue\n1,7:30,A,4,tir,but\n"
+    r = c.post("/stats/import/new", data={"team_name": f"Eq {uuid.uuid4().hex[:6]}", "opponent": "Adv", "category": "Men"},
+               files={"files": ("m.csv", csv.encode(), "text/csv")}, follow_redirects=False)
+    mid = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    from db import SessionLocal
+    from models import Match
+    with SessionLocal() as db:
+        db.get(Match, mid).match_date = "2026-12-05"
+        db.commit()
+    for url in ("/calendar", "/my-team", "/analysis-history", "/analysis-library",
+                f"/analysis/video-session-elite?match_id={mid}", f"/matches/{mid}/intelligence", "/dashboard"):
+        page = c.get(url)
+        assert page.status_code == 200, (url, page.status_code)
+        assert "05/12/2026" in page.text and "2026-12-05" not in page.text, url

@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block content %}
 <section class="page-head intelligence-hero">
-  <div><span class="eyebrow">ANALYSE APPROFONDIE DU MATCH · PREUVES D’ABORD</span><h1>{{ match.team.name }} vs {{ match.opponent }}</h1><p>{{ match.competition }} · {{ match.match_date or 'date non renseignée' }}</p></div>
+  <div><span class="eyebrow">ANALYSE APPROFONDIE DU MATCH · PREUVES D’ABORD</span><h1>{{ match.team.name }} vs {{ match.opponent }}</h1><p>{{ match.competition }} · {{ date_fr(match.match_date) or 'date non renseignée' }}</p></div>
   <div class="actions compact"><a class="btn secondary" href="/matches/{{match.id}}">Page du match</a><a class="btn secondary" href="/matches/{{match.id}}/tactics">Rapport tactique</a><span class="trust-badge">{{ confidence_label_fr(report.confidence) }}</span></div>
 </section>
 {% include '_coded_stats_notice.html' %}

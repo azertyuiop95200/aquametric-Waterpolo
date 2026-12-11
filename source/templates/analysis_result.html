@@ -10,7 +10,7 @@
   <div>
     <span class="eyebrow">ULTIMATE MATCH ANALYSIS · RÉSULTATS</span>
     <h1>{{ match.team.name }} vs {{ match.opponent }}</h1>
-    <p>{{ match.competition or "Compétition non renseignée" }} · {{ match.match_date or "date non renseignée" }}</p>
+    <p>{{ match.competition or "Compétition non renseignée" }} · {{ date_fr(match.match_date) or "date non renseignée" }}</p>
     <p><b>{{ snapshot.job.status|replace('_',' ')|title }}</b>{% if snapshot.job.message %} — {{ snapshot.job.message }}{% endif %}</p>
     <div class="result-actions">
       <form method="post" action="/matches/{{match.id}}/analysis/start">{% if match.video_source == 'upload' %}<label style="display:inline-flex;gap:6px;align-items:center;margin-right:8px"><input type="checkbox" name="include_audio" value="1"> scan audio/sifflet</label>{% endif %}<button class="btn primary" type="submit">Analyser complètement / relancer</button></form>

@@ -3088,9 +3088,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 - [x] **P3-95** (passage 188) Dates à la française : `services/rating_labels.date_fr` (« 2026-12-05 » -> « 05/12/2026 »,
   texte libre gardé) dans la page résultat, l'export HTML (« Export du 11/12/2026 07:46 UTC »), la page du match, la
-  liste des matchs, le tableau de bord et l'historique. Restent en ISO : calendrier, fiches joueuses, scouting, séances
-  vidéo, intelligence (gabarits rendus par d'autres environnements Jinja : vérifier `install_rating_labels` avant).
-  `tests/test_date_fr_p3_95.py` (2 tests).
+  liste des matchs, le tableau de bord, l'historique, puis (2ᵉ commit) calendrier, Mon équipe, fiches joueuses, scouting,
+  séances vidéo, intelligence, bibliothèques (tous rendus par des environnements où `install_rating_labels` est appelé).
+  `tests/test_date_fr_p3_95.py` (3 tests, dont 7 pages vérifiées sans « 2026-12-05 »).
 
 ## Journal
 
@@ -6252,7 +6252,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   libellés de candidats anglais.
 
 
-### 2026-12-11 ~07:40–08:25 UTC (passage 188)
+### 2026-12-11 ~07:40–08:10 UTC (passage 188)
 - Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
   humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 187. Angle : lacunes du passage 187 puis
   parcours réels TestClient (2 CSV aléatoires Q1–Q2 / Q3–Q4, aller-retour export CSV -> import, feuille .xlsx de totaux
@@ -6261,11 +6261,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   virgule dans le rapport statistique : « x=9,2 m »), P3-95 (dates à la française). Balayage des libellés de candidats
   anglais (lacune du passage 187) : tous les `event_type` émis par `services/*` ont un libellé français — rien à faire.
 - Tests : 3 nouveaux fichiers (10 tests) ; aucun test existant modifié ; suite complète locale 2 157 → 2 161 → 2 165 →
-  2 167 passés avant chaque push (2 fichiers rapidocr désélectionnés, verts en CI). Poussé directement sur main.
+  2 167 → 2 168 passés avant chaque push (2 fichiers rapidocr désélectionnés, verts en CI). Poussé directement sur main.
 - Lacunes : feuille de totaux + codage d'une équipe à 2 buts seulement (< `GOALS_ONLY_TEAM_MIN`) : « 4 tirs sur la
   feuille, 2 dans le codage » signalé (seuil voulu par P1-252, à revoir si des utilisateurs s'en plaignent) ; rapport
   statistique sans codage : ligne « P1 » de tirets dans « Dynamique par période » (`events.compute` : `or [1]`, sans
-  conséquence chiffrée) ; dates ISO restantes (voir P3-95).
+  conséquence chiffrée) ; `/matches/{id}/analysis/workspace` (gabarit `match_analysis_workspace.html`) répond
+  404 : route masquée ou retirée, gabarit peut-être mort (P3).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
-  P0-14 (b–d) sur vraies vidéos 1080p ; dates ISO restantes ; parcours réel vidéo 2 fichiers + suivi.
+  P0-14 (b–d) sur vraies vidéos 1080p ; parcours réel vidéo 2 fichiers + suivi.

@@ -25,7 +25,7 @@
   <div>
     <span class="eyebrow">ESPACE DE TRAVAIL DU MATCH · DONNÉES RÉELLES</span>
     <h1 class="analysis-score">{{ match.team.name }} <span>vs</span> {{ match.opponent }}</h1>
-    <p>{{ match.competition or "Compétition non renseignée" }} · {{ match.match_date or "date non renseignée" }}</p>
+    <p>{{ match.competition or "Compétition non renseignée" }} · {{ date_fr(match.match_date) or "date non renseignée" }}</p>
     <div class="analysis-actions">
       {% if match.video_source == "upload" and match.video_path %}
       <form method="post" action="/match-analysis/{{ match.id }}/rapid-run">
