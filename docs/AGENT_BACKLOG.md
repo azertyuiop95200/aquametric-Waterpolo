@@ -6062,3 +6062,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; relire dans Chromium 390 px le multi-fichiers (2 vidéos + CSV) avec menus ouverts ;
   P3-87.
+
+### 2026-12-11 ~01:40–02:10 UTC (passage 182)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 181. Angle : lacune du passage 181, puis
+  relecture serveur réel + Chromium 390 px (menus `<details>` ouverts) du multi-fichiers (2 vidéos + CSV) — aucun
+  débordement ni erreur JS —, d'un match par 2 liens YouTube et d'un match stats seules en catégorie hommes.
+- Fait : P2-288 (pertes suivies d'une possession de la même équipe signalées dans le point clé de transition), P1-334
+  (« Club A » hommes après « Club A » femmes devenait un match « Féminin », bassin 25 m : équipe choisie par nom ET
+  catégorie), P2-289 (liste des matchs : catégorie écrite à côté des homonymes), P3-87 (4 pages hors parcours qui
+  débordaient à 390 px : corrigées, vérifiées dans Chromium).
+- Tests : 3 nouveaux fichiers (9 tests) ; aucun test existant modifié ; suite complète locale 2 102 → 2 105 → 2 107 →
+  2 111 passés avant push (2 fichiers rapidocr désélectionnés, verts en CI). Poussé directement sur main.
+- Lacunes : `analysis_match_routes._ensure_workspace_team`, `analysis_product_routes._url_team`,
+  `url_analysis_routes._analysis_team` cherchent encore l'équipe par nom seul (routes sans champ catégorie, probablement
+  masquées/historiques — à vérifier avant d'y toucher) ; un CSV avec issue de tir « manque » / « raté » est rejeté à
+  dessein (P2-130 : ambigu) — correct, le bandeau d'import le dit.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
+  P0-14 (b–d) sur vraies vidéos 1080p ; vérifier si les 3 recherches d'équipe par nom seul sont atteignables.
