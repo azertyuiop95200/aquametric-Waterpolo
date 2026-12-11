@@ -2191,6 +2191,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   mot (« Choisis »). FAIT : `services/tracking_setup.parts_failure_message` (raison commune écrite une fois :
   « parties 1 et 2 : … ») + `clip_message` (coupe sur un mot, « … ») dans `tracking_routes`.
   `tests/test_tracking_parts_failure_message_p2_301.py` (3 tests).
+- [x] **P1-342** (passage 190, banc P2-305 avec joueuses) Suivi vidéo (`analytics.pipeline.run`) : la couleur du
+  bonnet était lue sur une zone FIXE de 6 px (720p) autour de la tête ; pour un bonnet lointain de 3–4 px de rayon, la
+  zone mêlait eau et visage → 13 % des joueuses vues dans la mauvaise équipe (séparation des couleurs 6). FAIT :
+  `pipeline.cap_patch_radius` = 0,4 × côté de la boîte du bonnet détecté, jamais plus grand qu'avant (sans boîte :
+  comportement d'avant). Mesuré sur la chaîne complète calibration auto + suivi sous panoramique : équipes 87 → 99 %,
+  séparation 6 → 21 ; positions médiane 0,41 m / p90 0,53 m (bonnets rendus à 0,2 m, correction par défaut 0,12 m).
+  `tests/test_tracking_chain_p1_342.py` (1 test ~40 s, échoue sans le correctif) : PREMIER test de la chaîne P0-10
+  réelle (aucune simulation). Lacunes : 5 joueuses vues sur 12 par image en moyenne (bonnets lointains < 12 px² rejetés
+  par `local_object_tracking.detect`), d'où 2 pistes longues sur 12. `tracking3d` (module Tracking 3D) classe les
+  bonnets par masques de couleur de blob (`autocolors`), pas par zone fixe : non concerné.
 - [x] **P1-341** (passage 190, banc P2-305) Calibration automatique : `autocalib._dense_run` rendait les extrémités
   des segments rouge / jaune de la ligne d'eau arrondies aux bords de cases de 0,25° (écart ~0,15° par repère) ; la
   ligne d'eau étant une droite, la pose de caméra est mal conditionnée et ce biais devenait ~1,1° de lacet et ~0,7 m.
@@ -6340,3 +6350,27 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; rendu synthétique avec lignes et buts pour éprouver la calibration auto.
+
+
+### 2026-12-11 ~09:40–10:15 UTC (passage 190)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube) ; aucun
+  commit externe depuis le passage 189. Angle : lacunes du passage 189 — `/statistiques` muet sur un suivi en échec,
+  et surtout la piste « rendu synthétique avec lignes et buts » pour éprouver la calibration AUTOMATIQUE de P0-10 sans
+  simulation (jusqu'ici, tous les tests remplaçaient `auto_calibrate_long`). Vérifié : `match_analysis_workspace.html`
+  n'est PAS mort (servi par `rapid_analysis_routes` sur `/match-analysis/{id}`) — lacune du passage 188 close.
+- Fait : P2-304 (état du suivi en tête du rapport statistique), P2-305 (banc de calibration auto à caméra connue +
+  mesures), P1-340 (plus de « écart moyen 0,00 m » : écart réel du bord opposé, côté caméra non contrôlé dit),
+  P1-341 (extrémités de la ligne d'eau au pixel près : côté caméra 0,49 → 0,41 m), P1-342 (couleur du bonnet lue à
+  la taille du bonnet : équipes 87 → 99 % sur la chaîne complète calibration auto + suivi sous panoramique).
+- Tests : 5 nouveaux fichiers / 7 tests (les correctifs échouent sans eux) ; aucun test existant modifié ; suite
+  complète locale 2 175 → 2 178 → 2 179 → 2 180 passés avant chaque push (2 fichiers rapidocr désélectionnés, verts en
+  CI). Poussé directement sur main.
+- Lacunes : calibration auto encore biaisée de ~0,9° en lacet (ligne d'eau = droite, mal conditionnée) → buts comme
+  repères du côté proche ; `detect` rejette les bonnets lointains < 12 px² (5 joueuses vues sur 12 sur le banc) —
+  à régler seulement avec de vraies vidéos (risque de faux bonnets sur l'écume) ; `Pool.inside` garde une marge de
+  0,5 m hors du bassin (un bord sombre côté caméra donnait de fausses têtes à y = -0,3 m sur une première version du
+  banc : à surveiller sur vraie vidéo).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (suivi vidéo P0-10 : chaîne
+  automatique désormais mesurée de bout en bout sur banc ; précision réelle toujours à établir sur vraies vidéos).
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; avec le banc P2-305 : buts comme repères proches dans `autocalib` (viser lacet < 0,3°, côté caméra < 0,2 m).

@@ -28,6 +28,20 @@ def _fr(v, spec='g'):
     """Nombre à la française dans les messages (passage 188) : « 12,5 s », pas « 12.5 s »."""
     return format(v, spec).replace('.', ',')
 
+def cap_patch_radius(det, w, h):
+    """Demi-côté (px) de la zone où lire la couleur du bonnet : taille du bonnet détecté quand elle est connue.
+
+    P1-342 : la zone fixe de 6 px (720p) débordait d'un bonnet lointain de 3–4 px de rayon (eau, visage) et
+    attribuait la mauvaise équipe (13 % d'erreurs sur le banc P2-305) ; sans boîte, comportement d'avant (None)."""
+    box = det.get('bbox')
+    if not box or len(box) != 4:
+        return None
+    side = min((box[2] - box[0]) * w, (box[3] - box[1]) * h)
+    if not side > 0:
+        return None
+    return int(max(1, min(round(6 * h / 720), round(0.4 * side))))
+
+
 def read_at(cap, second):
     cap.set(cv2.CAP_PROP_POS_MSEC, second * 1000)
     ok, f = cap.read()
@@ -77,7 +91,7 @@ def run(video_path, calibration, *, step_s=0.2, start_s=0, end_s=None, progress=
             row = []
             for d, (X, Y) in zip(heads, xy):
                 if pool.inside(X, Y):
-                    c = cap_colour(f, d['x'], d['y'])
+                    c = cap_colour(f, d['x'], d['y'], r=cap_patch_radius(d, w, h))
                     colours.append(c)
                     row.append(dict(x=float(X), y=float(Y), colour=c))
             raw.append(dict(t=t, players=row, camera=q))
