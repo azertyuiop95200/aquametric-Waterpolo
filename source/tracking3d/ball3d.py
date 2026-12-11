@@ -140,6 +140,16 @@ class Flight:
             return simulate_bounce(self.p0, self.v0, ts, rb["e"], rb["k"], rb["z_eau"])
         return simulate(self.p0, self.v0, ts)
 
+    def catch_point(self, fps):
+        """P2-322 : position du ballon à l'image de RÉCEPTION (``f_end + 1``, première image tenue par la receveuse,
+        à laquelle l'ajustement est déjà contraint). Les positions du vol s'arrêtent une image avant : à 10 i/s la
+        distance d'une passe perdait jusqu'à 0,1 s de vol (0,5 à 2 m)."""
+        t = (self.f_end + 1 - self.f_start) / fps
+        rb = self.extra.get("rebond")
+        if rb:
+            return simulate_bounce(self.p0, self.v0, [t], rb["e"], rb["k"], rb["z_eau"])[0]
+        return simulate(self.p0, self.v0, [t])[0]
+
     def goal_crossing(self, gx, max_t=3.0):
         """Passage au plan du but ``x = gx`` (P2-320 : après le rebond sur l'eau s'il a lieu avant le but)."""
         rb = self.extra.get("rebond")
@@ -379,11 +389,51 @@ def compute_possession(cam, cfg, ball2d, players, fps):
         if (holder[f] < 0 and holder[f + 1] >= 0 and fast[f] and slow[f + 1] and np.isfinite(ball2d[f, 0])
                 and nearest(f) == holder[f + 1]):
             holder[f] = holder[f + 1]
+    holder = _trim_moving_edges(holder, Xh_all, P, pids, fps)
     # lissage : on comble les trous courts, on supprime les possessions trop brèves
     gap, min_len = possession_smoothing(fps)
     holder = _fill_short_gaps(holder, max_gap=gap)
     holder = _remove_short_runs(holder, min_len=min_len)
     return holder
+
+
+HELD_REL_SPEED_MS = 2.5    # P2-322 : vitesse max du ballon PAR RAPPORT à la joueuse qui le tient (m/s, à hauteur de main)
+
+
+def _trim_moving_edges(holder, Xh, P, pids, fps, thr=HELD_REL_SPEED_MS, max_s=0.5):
+    """P2-322 : un ballon TENU se déplace avec la joueuse (vecteur ballon − joueuse presque constant) ; un ballon qui
+    vient d'être lâché (passe lente) ou qui arrive vers elle s'en éloigne / s'en approche vite, même si sa vitesse
+    absolue reste sous le seuil « rapide » (4 m/s). Avant (banc, passe de 4 m à 10 i/s) : la possession de la
+    passeuse durait 2 images après le lâcher -> vol ajusté à partir d'un lâcher trop tardif (35 km/h au lieu de 21).
+    On retire, aux DEUX BOUTS de chaque possession seulement, les images où la vitesse relative dépasse ``thr``
+    (mesurée sur ~0,1 s pour ne pas réagir au bruit de détection à 25–30 i/s), au plus ``max_s`` secondes et jamais
+    toute la possession. Limite : un ballon qui monte vers la caméra peut rester, rétroprojeté à hauteur de main,
+    au contact de la passeuse (1 image de retard possible) ; candidat à vérifier comme tout le suivi."""
+    h = holder.copy()
+    n = len(h)
+    idx = {p: i for i, p in enumerate(pids)}
+    d = max(1, int(round(0.1 * fps)))
+    cap = max(1, int(round(max_s * fps)))
+    _, min_len = possession_smoothing(fps)
+
+    def rel_speed(pid, f0, f1):
+        if f0 < 0 or f1 >= n:
+            return np.nan
+        k = idx[pid]
+        r0, r1 = Xh[f0, :2] - P[k, f0], Xh[f1, :2] - P[k, f1]
+        return float(np.hypot(*(r1 - r0))) * fps / (f1 - f0)
+
+    for s, e, v in _runs(holder):
+        if v == -1 or v not in idx:
+            continue
+        a, b = s, e
+        while a - s < cap and b - a + 1 > min_len and rel_speed(v, a, a + d) > thr and a + d <= b:
+            a += 1
+        while e - b < cap and b - a + 1 > min_len and rel_speed(v, b - d, b) > thr and b - d >= a:
+            b -= 1
+        h[s:a] = -1
+        h[b + 1:e + 1] = -1
+    return h
 
 
 def possession_smoothing(fps):
@@ -693,7 +743,12 @@ def classify_flights(flights, players, cfg, fps, swapped=None):
         elif ta is not None and tb is not None:
             kind = "passe" if ta == tb else "perte/interception"
         fl.kind = kind
-        horiz = float(np.hypot(*(pos[-1, :2] - pos[0, :2])))
+        end_xy = pos[-1, :2]
+        if fl.to_player is not None and kind != "tir":
+            cp = fl.catch_point(fps)          # P2-322 : jusqu'à la réception, pas l'image d'avant
+            if np.all(np.isfinite(cp)):
+                end_xy = cp[:2]
+        horiz = float(np.hypot(*(end_xy - pos[0, :2])))
         events.append({
             "type": kind, "frame_debut": fl.f_start, "frame_fin": fl.f_end,
             "t_debut_s": round(fl.f_start / fps, 2), "duree_s": round((fl.f_end - fl.f_start) / fps, 2),

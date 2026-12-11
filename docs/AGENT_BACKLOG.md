@@ -2177,6 +2177,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_missing_periods_banner_p1_339.py` (4 tests).
 
 ### P2 — exhaustivité
+- [x] **P2-322** (passage 202, piste du passage 201 « possession prise au rebond, distance de passe sous-estimée »)
+  Distance / vitesse des passes de la page 3D (`tracking3d.ball3d`). Banc P2-305 à 10 i/s, passe à la rebondie de
+  A3 vers A1 (~4,1 m jusqu'à la réception) mesurée 2,8 m à 35 km/h (vrai ~21). Deux causes : (1) `distance_m` prise
+  entre la première et la DERNIÈRE image du vol, une image avant la réception (à 10 i/s jusqu'à 0,1 s de vol = 0,5–2 m
+  perdus sur TOUTES les passes reçues) ; (2) possession de la passeuse prolongée de 2 images après le lâcher d'une
+  passe lente (< 4 m/s : ballon rétroprojeté à hauteur de main encore à son contact). FAIT : `Flight.catch_point`
+  (position à l'image de réception, à laquelle l'ajustement est déjà contraint ; rebond compris) pour les passes /
+  pertes avec receveuse ; `_trim_moving_edges` (aux deux bouts de chaque possession seulement, ≤ 0,5 s, jamais toute la
+  possession) retire les images où le ballon bouge à > 2,5 m/s PAR RAPPORT à la joueuse (mesuré sur ~0,1 s).
+  Mesuré : 4,1 m (au lieu de 2,8), lâcher à l'image 20 (au lieu de 21), 31,8 km/h (au lieu de 35,3). ESSAYÉ ET ANNULÉ :
+  recherche d'un lâcher plus tôt par l'erreur de reprojection (1,08 → 1,02 px seulement : indécidable) ; la
+  réception « au rebond » reste indiscernable en 2D (ballon à l'eau juste devant la receveuse = même pixel que tenu).
+  RESTE : vitesse encore surestimée (~32 au lieu de ~21 km/h) car la réception est supposée à hauteur de main alors
+  que le ballon est au ras de l'eau ; candidat à vérifier comme tout le suivi.
+  `tests/test_tracking3d_pass_distance_to_catch_p2_322.py` (3 ; le 3e échoue sans le correctif).
 - [x] **P2-321** (passage 201, piste du passage 200 « passe rebondie vers une receveuse qui nage ») Passe courte
   de la page 3D (`tracking3d.ball3d.reconstruct_ball`). Banc P2-305 à 10 i/s, receveuse qui nage (trajectoires du
   banc) : passe à la rebondie de 4 m de A3 vers A1 (rebond ~1 m devant elle) → seulement 3 images de vol libre entre
@@ -6772,3 +6787,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; possession au rebond (ballon au ras de l'eau ≠ ballon tenu) ; gardienne qui plonge sur le banc.
+
+
+### 2026-12-11 ~21:40–22:15 UTC (passage 202)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 201. Angle : piste du passage 201
+  « possession au rebond / distance de passe sous-estimée ».
+- Fait : P2-322 (distance des passes mesurée jusqu'à la réception — défaut général à basse cadence ; possession coupée
+  aux bouts quand le ballon bouge vite par rapport à la joueuse).
+- Tests : 1 nouveau fichier (3 tests) ; aucun test existant modifié ; 37 fichiers 3D/ballon 167 passés ; suite complète
+  locale 2 247 passés (4 échecs rapidocr environnementaux connus, verts en CI). Poussé sur main.
+- Lacunes : vitesse d'une passe reçue au rebond surestimée (réception supposée à hauteur de main) ; gardienne qui
+  plonge absente du banc ; ricochets multiples ; vols hauts du côté opposé perdus (14 %).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; gardienne qui plonge sur le banc ; hauteur de réception (main vs ras de l'eau) déduite de la dynamique.
