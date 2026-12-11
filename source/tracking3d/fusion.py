@@ -184,6 +184,9 @@ def fuse(track_events=None, gem_actions=None, offset=None, tol=1.5, team_names=(
         elif e.get("contre") in (True, "True", "true", "1"):
             # P2-317 : tir arrêté par une défenseuse de champ (« receveur » = elle)
             row.update(type=GEMINI_LABELS["shot_blocked"], cadre=False)
+        if e.get("rebond") in (True, "True", "true", "1"):
+            # P2-320 : rebond sur l'eau ajusté par le suivi (tir « à la rebondie », passe rebondie) — candidat à vérifier
+            row["geste"] = "à la rebondie" if t["fam"] == "shot" else "rebondie"
         if i in paired_t:
             g = G[paired_t[i]]
             a = g["src"]

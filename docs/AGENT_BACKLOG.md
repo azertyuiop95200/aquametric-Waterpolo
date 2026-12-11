@@ -2177,6 +2177,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_missing_periods_banner_p1_339.py` (4 tests).
 
 ### P2 — exhaustivité
+- [x] **P2-320** (passage 200, piste du passage 199 « tirs à rebond sur l'eau sur le banc ») Tir « à la rebondie »
+  dans la page 3D (`tracking3d.ball3d`). Banc P2-305 (chaîne `pipeline.run` complète sous panoramique) avec un tir
+  de 16 m qui rebondit sur l'eau 2,5 m devant le but : UN seul arc balistique ajusté à travers le rebond → erreur
+  6–12 px, vitesse surestimée (82 au lieu de 79 km/h) et passage au plan du but extrapolé sous l'eau : 3 tirs à la
+  rebondie DANS le but sur 3 comptés « non cadrés ». FAIT : `simulate_bounce` / `bounce_state` (un rebond : restitution
+  verticale `e` ∈ [0,15 ; 0,9], part de vitesse horizontale gardée `k` ∈ [0,4 ; 1]), `fit_flight_bounce` +
+  `_try_bounce` appelés seulement si l'arc simple dépasse 2 px ; retenu seulement si l'erreur est au moins divisée
+  par 2, impact entre deux observations (≥ 1 après) et franc (≥ 1,5 m/s vertical). `Flight.positions` et
+  `Flight.goal_crossing` suivent le rebond ; événement `rebond: true` ; fusion : geste « à la rebondie ». Mesuré :
+  erreur 1,1–1,3 px, vitesse exacte (± 0,1 km/h), 2 tirs dans le but cadrés, rebond hors cadre non cadré.
+  `tests/test_tracking3d_bounce_shot_p2_320.py` (4 tests ; échouent sans le correctif). Limites : un seul rebond
+  modélisé (le « ricochet » multiple reste un arc faux) ; `_is_blocked_shot` ignore le rebond (tir rebondi contré →
+  interception, conservateur) ; seuils non validés sur vraies vidéos — candidat à vérifier comme tout le suivi.
 - [x] **P2-319** (passage 199, piste du passage 198 « tir qui entre dans le but sur le banc ») Tir cadré de la page 3D
   (`tracking3d.ball3d.classify_flights`, `_is_blocked_shot`) : le point de passage au plan du but était extrapolé à
   l'instant `(gx - x0) / vx0` (vitesse horizontale constante, traînée ignorée). Banc P2-305 avec un tir de 15–17 m
@@ -6715,3 +6728,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; gardienne qui se déplace / plonge et tirs à rebond sur l'eau (« tir à la rebondie ») sur le banc.
+
+
+### 2026-12-11 ~19:40–20:15 UTC (passage 200)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 199. Angle : piste du passage 199
+  « tirs à rebond sur l'eau sur le banc ».
+- Fait : P2-320 (tir à la rebondie dans le but compté « non cadré » 3/3 → modèle balistique à un rebond ; vitesse juste).
+- Tests : 1 nouveau fichier (4 tests, échouent sans le correctif) ; aucun test existant modifié ; suite complète locale
+  2 234 passés (2 fichiers rapidocr ignorés, verts en CI). Poussé sur main.
+- Lacunes : ricochets multiples non modélisés ; tir rebondi contré ; gardienne qui plonge toujours absente du banc ;
+  vols hauts du côté opposé perdus (14 %).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; gardienne qui se déplace / plonge sur le banc ; passe rebondie captée par une coéquipière (end_hint + rebond).

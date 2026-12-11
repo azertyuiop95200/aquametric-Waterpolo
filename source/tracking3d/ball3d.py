@@ -135,7 +135,72 @@ class Flight:
 
     def positions(self, fps):
         ts = (np.arange(self.f_start, self.f_end + 1) - self.f_start) / fps
+        rb = self.extra.get("rebond")
+        if rb:
+            return simulate_bounce(self.p0, self.v0, ts, rb["e"], rb["k"], rb["z_eau"])
         return simulate(self.p0, self.v0, ts)
+
+    def goal_crossing(self, gx, max_t=3.0):
+        """Passage au plan du but ``x = gx`` (P2-320 : après le rebond sur l'eau s'il a lieu avant le but)."""
+        rb = self.extra.get("rebond")
+        if not rb:
+            return goal_plane_crossing(self.p0, self.v0, gx, max_t)
+        cross = goal_plane_crossing(self.p0, self.v0, gx, max_t)
+        if cross is not None and cross[0] <= rb["t_s"]:
+            return cross
+        b = bounce_state(self.p0, self.v0, rb["e"], rb["k"], rb["z_eau"], rb["t_s"] + 0.05)
+        if b is None:
+            return cross
+        tb, pb, vb = b
+        c2 = goal_plane_crossing(pb, vb, gx, max(0.1, max_t - tb))
+        return None if c2 is None else (tb + c2[0], c2[1])
+
+
+BOUNCE_MIN_RMS_PX = 2.0     # P2-320 : un vol ajusté à moins de 2 px n'est jamais remis en cause
+BOUNCE_GAIN = 0.5           # P2-320 : le modèle avec rebond doit au moins diviser l'erreur par 2
+BOUNCE_MIN_VZ = 1.5         # P2-320 : vitesse verticale minimale à l'impact (m/s) — sinon le ballon glisse
+BOUNCE_E = (0.15, 0.9)      # P2-320 : restitution verticale plausible sur l'eau
+BOUNCE_K = (0.4, 1.0)       # P2-320 : part de la vitesse horizontale gardée au rebond
+
+
+def bounce_state(p0, v0, e, k, z_water, t_max, step=0.004):
+    """P2-320 : premier impact sur l'eau (centre du ballon à ``z_water`` en descendant) avant ``t_max`` :
+    ``(t, point, vitesse après rebond)`` ; None si le ballon n'y arrive pas."""
+    p0 = np.asarray(p0, float)
+    if p0[2] <= z_water:
+        return None
+    ts = np.arange(step, t_max + step / 2, step)
+    if not len(ts):
+        return None
+    path = simulate(p0, v0, ts)
+    idx = np.flatnonzero(path[:, 2] <= z_water)
+    if not len(idx):
+        return None
+    j = int(idx[0])
+    a_t, a_p = (0.0, p0) if j == 0 else (float(ts[j - 1]), path[j - 1])
+    b_t, b_p = float(ts[j]), path[j]
+    w = (a_p[2] - z_water) / (a_p[2] - b_p[2]) if a_p[2] != b_p[2] else 1.0
+    tb = a_t + w * (b_t - a_t)
+    q = simulate(p0, v0, [tb - 1e-3, tb])
+    vin = (q[1] - q[0]) / 1e-3
+    pb = np.r_[q[1][:2], z_water]
+    return tb, pb, np.array([vin[0] * k, vin[1] * k, -vin[2] * e])
+
+
+def simulate_bounce(p0, v0, ts, e, k, z_water, drag=DRAG_K):
+    """P2-320 : comme ``simulate`` avec UN rebond sur l'eau (tir « à la rebondie », passe rebondie)."""
+    ts = np.asarray(ts, float)
+    b = bounce_state(p0, v0, e, k, z_water, float(ts.max()) if len(ts) else 0.0) if len(ts) else None
+    if b is None:
+        return simulate(p0, v0, ts, drag)
+    tb, pb, vb = b
+    out = np.empty((len(ts), 3))
+    m = ts <= tb
+    if m.any():
+        out[m] = simulate(p0, v0, ts[m], drag)
+    if (~m).any():
+        out[~m] = simulate(pb, vb, ts[~m] - tb, drag)
+    return out
 
 
 BLOCK_MIN_KMH = 45.0       # P2-317 : vitesse minimale d'un tir contré (passes appuyées ~25-40 km/h, tirs 50-90)
@@ -191,6 +256,79 @@ def fit_flight(cam, frames, uv, fps, start_hint=None, end_hint=None, end_frame=N
     P = simulate(res.x[:3], res.x[3:], ts)
     rms = float(np.sqrt(np.mean(np.sum((cam.project(P) - uv) ** 2, 1))))
     return res.x[:3], res.x[3:], rms
+
+
+def fit_flight_bounce(cam, frames, uv, fps, z_water, inits, start_hint=None, end_hint=None, end_frame=None):
+    """P2-320 : ajustement d'un vol avec UN rebond sur l'eau (paramètres : départ, vitesse, restitution verticale ``e``,
+    part de vitesse horizontale gardée ``k``). ``inits`` : liste de (p0, v0) de départ. Retourne
+    (p0, v0, e, k, rms_px) du meilleur ajustement, ou None."""
+    f0 = frames[0]
+    ts = (np.asarray(frames) - f0) / fps
+    lo = np.r_[[-np.inf] * 6, BOUNCE_E[0], BOUNCE_K[0]]
+    hi = np.r_[[np.inf] * 6, BOUNCE_E[1], BOUNCE_K[1]]
+
+    def resid(x):
+        P = simulate_bounce(x[:3], x[3:6], ts, x[6], x[7], z_water)
+        with np.errstate(invalid="ignore", over="ignore"):
+            r = np.nan_to_num((cam.project(P) - uv).ravel(), nan=1e4, posinf=1e4, neginf=-1e4)
+        extra = []
+        if start_hint is not None:
+            extra.append((x[:3] - start_hint) / 0.6 * 3)
+        if end_hint is not None and end_frame is not None:
+            Pe = simulate_bounce(x[:3], x[3:6], [(end_frame - f0) / fps], x[6], x[7], z_water)[0]
+            extra.append((Pe - end_hint) / 0.8 * 3)
+        extra.append([min(0, x[2]) * 50])
+        return np.concatenate([r] + [np.ravel(e) for e in extra])
+
+    best = None
+    for p0, v0 in inits:
+        x0 = np.r_[p0, v0, 0.5, 0.8]
+        try:
+            res = least_squares(resid, x0, bounds=(lo, hi), loss="soft_l1", f_scale=3.0, max_nfev=80, xtol=1e-6)
+        except ValueError:
+            continue
+        P = simulate_bounce(res.x[:3], res.x[3:6], ts, res.x[6], res.x[7], z_water)
+        rms = float(np.sqrt(np.mean(np.sum((cam.project(P) - uv) ** 2, 1))))
+        if np.isfinite(rms) and (best is None or rms < best[-1]):
+            best = (res.x[:3], res.x[3:6], float(res.x[6]), float(res.x[7]), rms)
+    return best
+
+
+def _try_bounce(cam, cfg, fr, uv, fps, p0, v0, rms, start_hint, end_hint, end_frame):
+    """P2-320 : tir « à la rebondie » / passe rebondie. Un seul arc balistique ajusté à travers un rebond sur l'eau
+    donnait une erreur de 6 à 12 px, un vol trop rapide (≈ 80 km/h au lieu de 65) et un passage au plan du but sous
+    l'eau : 3 tirs à la rebondie dans le but sur 3 comptés « non cadrés » (banc P2-305). Le modèle avec rebond n'est
+    retenu que s'il divise l'erreur au moins par 2, si l'impact tombe ENTRE deux observations (au moins une après)
+    et s'il est franc (vitesse verticale ≥ 1,5 m/s). Renvoie (p0, v0, rms, extra) ou None."""
+    if rms < BOUNCE_MIN_RMS_PX or len(fr) < 5:
+        return None
+    inits = [(p0, v0)]
+    for m in (1, 2, 3):
+        if len(fr) - m >= 3:
+            q0, w0, _ = fit_flight(cam, fr[:-m], uv[:-m], fps, start_hint)
+            inits.append((q0, w0))
+    z = cfg.ball_radius_m
+    best = fit_flight_bounce(cam, fr, uv, fps, z, inits, start_hint, end_hint, end_frame)
+    if best is None:
+        return None
+    q0, w0, e, k, rms_b = best
+    if rms_b > BOUNCE_GAIN * rms:
+        return None
+    T = (fr[-1] - fr[0]) / fps
+    b = bounce_state(q0, w0, e, k, z, T)
+    if b is None:
+        return None
+    tb = b[0]
+    t_obs = (np.asarray(fr) - fr[0]) / fps
+    if not (t_obs[1] < tb < t_obs[-1]):
+        return None
+    vin_z = (b[2][2] / e) if e > 0 else 0.0
+    if abs(vin_z) < BOUNCE_MIN_VZ:
+        return None
+    extra = {"rebond": {"e": round(e, 3), "k": round(k, 3), "z_eau": z, "t_s": float(tb),
+                        "point": [round(float(c), 2) for c in b[1]]},
+             "rebond_frame": int(round(fr[0] + tb * fps)), "rms_sans_rebond_px": round(rms, 1)}
+    return q0, w0, rms_b, extra
 
 
 # ------------------------------------------------------------ possession
@@ -371,7 +509,12 @@ def reconstruct_ball(cam, cfg, ball2d, holder, players, fps):
             uv[0] = cam.project(start_hint)
         p0, v0, rms = fit_flight(cam, fr, uv, fps, start_hint, end_hint,
                                  end_frame=e + 1 if b != -1 else None)
+        bounce = _try_bounce(cam, cfg, fr, uv, fps, p0, v0, rms, start_hint, end_hint, e + 1 if b != -1 else None)
+        if bounce is not None:
+            p0, v0, rms, bextra = bounce
         fl = Flight(int(fr[0]), int(e), p0, v0, rms, a if a != -1 else None, b if b != -1 else None)
+        if bounce is not None:
+            fl.extra.update(bextra)
         if landed is not None:
             fl.extra["pose_sur_l_eau"] = True
         pos = fl.positions(fps)
@@ -514,7 +657,7 @@ def classify_flights(flights, players, cfg, fps, swapped=None):
                 # point de passage au plan du but (extrapolé si la gardienne a capté avant)
                 vx = fl.v0[0]
                 if abs(vx) > 0.5:
-                    cross = goal_plane_crossing(fl.p0, fl.v0, gx)     # P2-319 : traînée comprise
+                    cross = fl.goal_crossing(gx)     # P2-319 : traînée comprise ; P2-320 : après le rebond
                     tt = cross[0] if cross is not None else -1.0
                     # P2-316 : ballon retombé sur l'eau AVANT le plan du but : jamais cadré (l'extrapolation n'a de
                     # sens que si le vol atteint le but ou finit dans les mains de la gardienne)
@@ -549,5 +692,7 @@ def classify_flights(flights, players, cfg, fps, swapped=None):
             "ramasse_sur_l_eau": picked is not None and kind != "tir",
             # P2-317 : tir arrêté par une défenseuse de champ (« vers » = elle) — candidat à vérifier, jamais cadré
             "contre": blocked,
+            # P2-320 : rebond sur l'eau ajusté (tir « à la rebondie », passe rebondie) — candidat à vérifier
+            "rebond": bool(fl.extra.get("rebond")),
         })
     return events
