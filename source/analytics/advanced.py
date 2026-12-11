@@ -440,7 +440,14 @@ def coverage(events, tracking=False, tracked_shots=0):
             if name == 'Buts et score':
                 status = 'Mesuré'
             else:
-                need = f'{need} — manque : position des tirs (x, y) pour les zones de tir ({c["tir"] - loc} sur {c["tir"]} sans position)'
+                # P1-333 : un tir saisi hors du bassin (P1-155) perd sa position ; « sans position » laissait croire
+                # à une colonne vide alors que les coordonnées sont à vérifier.
+                outside = sum(1 for e in events if e['type'] == 'tir' and 'position_saisie' in e)
+                absent = c['tir'] - loc - outside
+                detail = (f'{absent} sur {c["tir"]} sans position' if absent else '') + (
+                    (', ' if absent else '') + f'{outside}{"" if absent else " sur " + str(c["tir"])} hors du bassin : '
+                    'coordonnées à vérifier' if outside else '')
+                need = f'{need} — manque : position des tirs (x, y) pour les zones de tir ({detail})'
         if key == 'possession' and not have[key] and c['perte']:
             status = 'Partiel'            # pertes codées sans possessions : ni durée ni % de pertes (P1-85)
             need = f'{need} — manque : lignes « possession » (seules des pertes sont codées : ni nombre ni durée des possessions)'

@@ -7,7 +7,7 @@ import math
 import re
 import io
 
-from analytics.events import ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, load_events, missing_regular_periods, shootout_summary, split_shootout
+from analytics.events import ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, load_events, missing_regular_periods, shootout_summary, split_shootout, drop_outside_positions
 from analytics.xlsx_import import is_xlsx, xlsx_sheets, xlsx_to_csv
 from analytics.timeline_xml import is_timeline_xml, timeline_to_csv
 from analytics.json_events import is_json_events, json_to_csv
@@ -2150,7 +2150,7 @@ def _board_checks(rows, readings, names):
     return coding_vs_board(rows, usable_readings(readings), names)
 
 
-def coding_summary(csv_text, names=None, period_s=None, overtime_s=None, readings=None):
+def coding_summary(csv_text, names=None, period_s=None, overtime_s=None, readings=None, pool=None):
     """Résumé du codage pour la page résultat : score, tirs, périodes et couverture des 12 familles.
 
     Renvoie None sans codage valide (la page ne transforme jamais l'absence de codage en zéros).
@@ -2165,6 +2165,13 @@ def coding_summary(csv_text, names=None, period_s=None, overtime_s=None, reading
         return None
     timeline_rows = rows
     rows, shootout = split_shootout(rows)
+    # P1-333 : mêmes règles que le rapport complet (cli.generate_report) — un tir saisi hors du bassin n'est pas
+    # localisé. Avant : « Tirs, cadrage, conversion ● Mesuré » ici et « ◐ Partiel » dans le rapport du même match,
+    # et l'alerte de cohérence « tirs hors du bassin » absente de la page résultat.
+    from analytics.pool import Pool
+    pool = pool or Pool()
+    coherence_rows = rows
+    rows = drop_outside_positions(rows, pool)
     shots = [e for e in rows if e['type'] == 'tir']
     coverage = advanced.coverage(rows)
     # P1-246 : mêmes règles que le rapport complet (P1-244, P1-245) pour le résumé de la page résultat et le contrôle
@@ -2199,7 +2206,7 @@ def coding_summary(csv_text, names=None, period_s=None, overtime_s=None, reading
         periods=sorted({e['periode'] for e in rows}),
         missing_periods=missing_regular_periods(rows),
         shootout=shootout_summary(shootout),
-        coherence=consistency_checks(rows, names=names, shootout=shootout) + _board_checks(rows, readings, names),
+        coherence=consistency_checks(coherence_rows, pool=pool, names=names, shootout=shootout) + _board_checks(rows, readings, names),
         coverage=coverage,
         timeline=[dict(periode='TAB' if e['situation'] == SHOOTOUT else e['periode'], chrono=f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}",
                        equipe=e['equipe'], joueur=e['joueur'], nom=e.get('nom', ''), type=e['type'], issue=e['issue'],

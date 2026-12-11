@@ -143,14 +143,15 @@ def _part_info(second, parts: list[dict]) -> dict | None:
 def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
     """Résumé du codage statistique (score codé, couverture des 12 familles) ; None sans codage."""
     from analytics.app_bridge import coding_summary, score_check
-    from match_stats_routes import _coding, _names, _period_settings
+    from match_stats_routes import _coding, _names, _period_settings, match_pool
     coding = _coding(db, match.id)
     if not coding or not coding.event_count:
         return None
     names = dict(zip(("A", "B"), _names(match, coding)))
     period_s, overtime_s = _period_settings(db, match.id)
     readings = ((snapshot or {}).get("automatic") or {}).get("observations") or []
-    summary = coding_summary(coding.csv_text, names=names, period_s=period_s, overtime_s=overtime_s, readings=readings)
+    summary = coding_summary(coding.csv_text, names=names, period_s=period_s, overtime_s=overtime_s, readings=readings,
+                             pool=match_pool(db, match))  # P1-333
     if summary:
         summary["names"] = names
         ocr = ((snapshot or {}).get("diagnostics") or {}).get("latest_repeated_score")

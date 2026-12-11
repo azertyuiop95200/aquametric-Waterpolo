@@ -604,7 +604,7 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
     if coding and coding.event_count:
         period_s, overtime_s = _period_settings(db, match.id)
         summary = coding_summary(coding.csv_text, names={"A": names[0], "B": names[1]},
-                                 period_s=period_s, overtime_s=overtime_s)
+                                 period_s=period_s, overtime_s=overtime_s, pool=match_pool(db, match))
         if summary:
             check = score_check(summary["score"], ocr, summary.get("shootout"), summary.get("missing_periods"))
     else:
