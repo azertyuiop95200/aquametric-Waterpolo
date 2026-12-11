@@ -2191,6 +2191,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   mot (« Choisis »). FAIT : `services/tracking_setup.parts_failure_message` (raison commune écrite une fois :
   « parties 1 et 2 : … ») + `clip_message` (coupe sur un mot, « … ») dans `tracking_routes`.
   `tests/test_tracking_parts_failure_message_p2_301.py` (3 tests).
+- [x] **P2-308** (passage 194, piste du passage 193 « rappel du détecteur `tracking3d` sur le banc ») Détecteur de la
+  page 3D (`tracking3d.detect.Detector`, couleurs `bleu_fonce` / `blanc`, caméra du banc connue) : rappel 0,92 seulement,
+  52 manqués sur 59 = bonnets BLANCS. Diagnostic : le blanc d'un petit bonnet entouré d'eau prend la teinte turquoise à
+  la compression (teinte médiane ~90, saturation ~15-25, même à 6 px de rayon), teinte 63-95 exclue de la plage « blanc »
+  (pour ne pas prendre les reflets turquoise de l'eau). FAIT (`tracking3d/colors.py`) : plage `[63, 0, 150, 95, 25, 255]`
+  ajoutée (blanc quasi pur seulement ; le blanc teinté S > 25 reste exclu). Mesuré : rappel blancs 0,86 → 0,99, fausses
+  détections 0,6 → 0,13 par image (c'étaient des morceaux de bonnets blancs), position médiane 0,03 m / p90 0,09 m,
+  équipes 100 %. `tests/test_tracking3d_white_caps_p2_308.py` (2 tests, échouent sans le correctif). À confirmer sur
+  vraie vidéo 1080p (P0-10 (e)) : écume / reflets très blancs dans la teinte turquoise (filtres de taille et de forme
+  inchangés).
 - [x] **P2-307** (passage 193, lacune des passages 191-192 « bonnets lointains rejetés ») Détection des têtes
   (`services/local_object_tracking.detect`, utilisée par `analytics.pipeline.run`) : sur le banc P2-305 avec joueuses,
   rappel 38 % seulement (0,38 sur 720 bonnets visibles). Diagnostic : ni la taille (≥ 12 px²) ni la forme, mais le

@@ -3,7 +3,10 @@
 CAP_COLORS = {
     # Plages élargies sur un vrai match (balance des blancs chaude, bonnets à l'ombre) :
     # blanc peu saturé dès V=115 ; foncé = toute teinte sombre (V<=100), en plus du bleu marine classique.
-    "blanc": [[0, 0, 115, 62, 62, 255], [96, 0, 115, 179, 62, 255]],
+    # P2-308 : la teinte 63-95 (turquoise) reste exclue pour le blanc PEU saturé (reflets de l'eau), sauf blanc
+    # quasi pur (S <= 25, V >= 150) : un petit bonnet blanc entouré d'eau prend la teinte de l'eau à la compression
+    # (chrominance sous-échantillonnée) — banc P2-305 : 8 % des bonnets blancs perdus sans cette plage.
+    "blanc": [[0, 0, 115, 62, 62, 255], [96, 0, 115, 179, 62, 255], [63, 0, 150, 95, 25, 255]],
     "bleu": [[100, 120, 60, 128, 255, 255]],
     "bleu_fonce": [[100, 80, 25, 130, 255, 140], [0, 0, 0, 59, 130, 100], [96, 0, 0, 179, 130, 100]],
     "noir": [[0, 0, 0, 179, 255, 55]],
