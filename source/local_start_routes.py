@@ -215,7 +215,6 @@ def _import_one(db, user, src: Path, a: str, b: str):
     job.video_name = src.name[:255]
     job.title = f"{src.parent.name} · {src.name}"[:200]
     db.add(job)
-    db.commit()
     return job
 
 
@@ -254,7 +253,12 @@ def start_local(request: Request, video_path: list[str] = Form([]), other_path: 
         try:
             jobs.append(_import_one(db, user, p, a, b))
         except ValueError as e:
+            directories = [_dir(job) for job in jobs]
+            db.rollback()
+            for directory in directories:
+                shutil.rmtree(directory, ignore_errors=True)
             return back(f"Lecture impossible : {e}")
+    db.commit()
     match = launch_match(db, user, jobs, a, b, request)
     return RedirectResponse(f"/analyser/match/{match.id}", status_code=303)
 
@@ -264,10 +268,6 @@ def launch_match(db, user, jobs, a: str, b: str, request: Request, title: str = 
     calibration automatique ; les fichiers sont analysés l'un après l'autre puis regroupés en un seul match."""
     _schema(db)
     st = _auto_settings(jobs, a, b)
-    for job in jobs:
-        tracking.tracking_start(job.id, tracking.StartPayload(
-            team_a_name=st["a"], team_a_color=st["team_a_color"], team_b_name=st["b"],
-            team_b_color=st["team_b_color"], ball_color=st["ball_color"]), request, db)
     base = title.strip() or (jobs[0].title or "").split(" · ")[0]
     match = LocalMatch(owner_id=user.id, team_a_name=st["a"], team_b_name=st["b"],
                        title=(f"{base} · {st['a']} – {st['b']}")[:200],
@@ -275,6 +275,10 @@ def launch_match(db, user, jobs, a: str, b: str, request: Request, title: str = 
                        colors_json=json.dumps({k: v for k, v in st.items() if k not in ("a", "b")}, ensure_ascii=False))
     db.add(match)
     db.commit()
+    for job in jobs:
+        tracking.tracking_start(job.id, tracking.StartPayload(
+            team_a_name=st["a"], team_a_color=st["team_a_color"], team_b_name=st["b"],
+            team_b_color=st["team_b_color"], ball_color=st["ball_color"]), request, db)
     return match
 
 

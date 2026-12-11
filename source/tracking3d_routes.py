@@ -429,7 +429,9 @@ def tracking_start(job_id: int, payload: StartPayload, request: Request, db: Ses
         raise HTTPException(status_code=400, detail="Bonnets jaunes et ballon jaune se confondent : indiquer la vraie couleur du ballon.")
     start = min(payload.start_s, max(0.0, job.duration_s - 1))
     end = payload.end_s if payload.end_s and payload.end_s > start else job.duration_s
-    end = min(end, job.duration_s or end, start + MAX_SEGMENT_S)
+    end = min(end, job.duration_s or end)
+    if WEB_DEMO_MODE or os.getenv("AQUAMETRIC_LOCAL", "0") != "1":
+        end = min(end, start + MAX_SEGMENT_S)
     # Mêmes noms d'équipes pour les deux sources : Gemini « for » = équipe A, « against » = équipe B.
     job.team_a_name = _clean_name(payload.team_a_name, job.team_a_name)
     job.team_b_name = _clean_name(payload.team_b_name, job.team_b_name)
