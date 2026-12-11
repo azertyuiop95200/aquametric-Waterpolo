@@ -396,6 +396,17 @@ def possession_smoothing(fps):
     return max(2, int(round(0.07 * fps))), max(3, int(round(0.1 * fps)))
 
 
+def min_flight_frames(cfg, fps):
+    """Nombre minimal d'images observées pour ajuster un vol, à la cadence d'analyse ``fps`` (P2-321).
+
+    ``cfg.min_flight_frames`` est réglé pour 30 i/s (4 images ≈ 0,13 s). Exprimé en durée (arrondi au-dessus, jamais
+    moins de 3 images) : inchangé à 25 et 30 i/s ; à 60 i/s (``analysis_fps`` = 0) 4 images ne faisaient que 0,07 s
+    (une saccade de détection devenait un « vol ») -> 8 ; à 10-20 i/s une passe courte (< 0,4 s de vol libre, passe
+    à la rebondie reçue juste après le rebond) n'était jamais ajustée -> 3."""
+    fps = float(fps or 30.0)
+    return max(3, int(np.ceil(cfg.min_flight_frames * fps / 30.0 - 1e-9)))
+
+
 def _runs(a):
     out, s = [], 0
     for i in range(1, len(a) + 1):
@@ -438,7 +449,8 @@ def reconstruct_ball(cam, cfg, ball2d, holder, players, fps):
             xy = players[holder[f]]["traj"][f]
             ball3d[f] = (xy[0], xy[1], cfg.hand_height_m)
             state[f] = "tenu"
-    max_len = max(cfg.min_flight_frames, int(round(getattr(cfg, "max_flight_s", 3.5) * fps)))
+    min_frames = min_flight_frames(cfg, fps)
+    max_len = max(min_frames, int(round(getattr(cfg, "max_flight_s", 3.5) * fps)))
     max_gap = max(2, int(round(0.3 * fps)))
     segments = []
     for s, e, v in _runs(holder):
@@ -497,7 +509,7 @@ def reconstruct_ball(cam, cfg, ball2d, holder, players, fps):
             state[landed:e + 1] = "libre"
             obs = obs[obs < landed]
             e, b = (int(obs[-1]) if len(obs) else int(landed)), -1
-        if len(obs) < cfg.min_flight_frames:
+        if len(obs) < min_frames:
             continue
         a = holder[s - 1] if s > 0 else -1
         start_hint = ball3d[s - 1] if a != -1 else None

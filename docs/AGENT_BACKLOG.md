@@ -2177,6 +2177,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_missing_periods_banner_p1_339.py` (4 tests).
 
 ### P2 — exhaustivité
+- [x] **P2-321** (passage 201, piste du passage 200 « passe rebondie vers une receveuse qui nage ») Passe courte
+  de la page 3D (`tracking3d.ball3d.reconstruct_ball`). Banc P2-305 à 10 i/s, receveuse qui nage (trajectoires du
+  banc) : passe à la rebondie de 4 m de A3 vers A1 (rebond ~1 m devant elle) → seulement 3 images de vol libre entre
+  les deux possessions, écartées par `cfg.min_flight_frames` = 4 IMAGES (réglé pour 30 i/s) → AUCUNE passe comptée.
+  (L'artefact « receveuse immobile non détectée » du passage 200 ne se reproduit pas avec une receveuse qui nage : la
+  passe longue A3 → A5 est juste, `rebond: true`.) FAIT : `min_flight_frames(cfg, fps)` = seuil exprimé en durée
+  (`ceil(4 × fps / 30)`, jamais < 3) : inchangé à 25 et 30 i/s (cadence de production), 3 à 10–22 i/s, 8 à 60 i/s
+  (`analysis_fps` = 0 : 4 images = 0,07 s laissaient passer une saccade de détection comme « vol »).
+  `tests/test_tracking3d_short_bounce_pass_p2_321.py` (2 tests ; échouent sans le correctif). Limite : la possession
+  est attribuée à la receveuse dès le rebond (ballon bas rétroprojeté à hauteur de main à < 1,1 m d'elle) → distance
+  de passe sous-estimée (2,8 m au lieu de ~4 m) ; candidat à vérifier comme tout le suivi.
 - [x] **P2-320** (passage 200, piste du passage 199 « tirs à rebond sur l'eau sur le banc ») Tir « à la rebondie »
   dans la page 3D (`tracking3d.ball3d`). Banc P2-305 (chaîne `pipeline.run` complète sous panoramique) avec un tir
   de 16 m qui rebondit sur l'eau 2,5 m devant le but : UN seul arc balistique ajusté à travers le rebond → erreur
@@ -6747,3 +6758,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   sans receveuse. Piste : faire nager la receveuse sur le banc avant de conclure à un défaut.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; gardienne qui se déplace / plonge sur le banc ; passe rebondie vers une receveuse qui nage (banc).
+
+
+### 2026-12-11 ~20:40–21:10 UTC (passage 201)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 200. Angle : piste du passage 200
+  « passe rebondie vers une receveuse qui nage ».
+- Fait : P2-321 (passe courte à la rebondie jamais comptée à 10 i/s : seuil de vol minimal exprimé en durée).
+- Tests : 1 nouveau fichier (2 tests, échouent sans le correctif) ; aucun test existant modifié ; 36 fichiers 3D/ballon
+  164 passés ; suite complète locale 2 244 passés (4 échecs rapidocr environnementaux connus, verts en CI). Poussé sur main.
+- Lacunes : possession prise au rebond (distance de passe sous-estimée) ; gardienne qui plonge absente du banc ;
+  ricochets multiples ; vols hauts du côté opposé perdus (14 %).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; possession au rebond (ballon au ras de l'eau ≠ ballon tenu) ; gardienne qui plonge sur le banc.
