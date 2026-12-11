@@ -220,6 +220,7 @@ def shot_timing(events, team):
     all_poss = [e for e in events if e['type'] == 'possession']
     bands = {label: dict(tirs=0, buts=0) for _, _, label in SHOT_TIMING_BANDS}
     unlinked = 0
+    opp_shots = [o for o in events if o['type'] == 'tir' and o['equipe'] != team]  # P3-90 : filtré une seule fois
     for e in events:
         if e['type'] != 'tir' or e['equipe'] != team or e['situation'] == 'penalty':
             continue
@@ -234,8 +235,7 @@ def shot_timing(events, team):
         start = last['t'] if last is not None and last['equipe'] == team else None
         # P1-90 : un tir ADVERSE codé entre le début de cette possession et le tir prouve aussi que le ballon a changé
         # de mains (possessions intermédiaires non codées) -> non rattaché, jamais rangé dans « 20 s et plus ».
-        if start is not None and any(o['type'] == 'tir' and o['equipe'] != team and o['periode'] == e['periode']
-                                     and start < o['t'] < e['t'] for o in events):
+        if start is not None and any(o['periode'] == e['periode'] and start < o['t'] < e['t'] for o in opp_shots):
             start = None
         delta = None if start is None else e['t'] - start
         band = next((label for lo, hi, label in SHOT_TIMING_BANDS if delta is not None and lo <= delta < hi), None)

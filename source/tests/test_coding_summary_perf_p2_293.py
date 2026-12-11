@@ -84,3 +84,40 @@ def test_possession_end_computed_once_per_possession(monkeypatch):
     issues = consistency.checks(rows, names={'A': 'A', 'B': 'B'})
     assert not any('possession' in i and 'supériorité' in i and 'sans exclusion' in i for i in issues)
     assert len(calls) <= 40   # une fois par possession « supériorité » (avant : 40 × 40 balayages complets)
+
+
+def test_shot_timing_unchanged_on_random_codings():
+    """P3-90 : tirs adverses filtrés une fois dans ``shot_timing`` — mêmes tranches que le calcul d'origine."""
+    from analytics import advanced
+
+    rng = random.Random(11)
+    for _ in range(150):
+        lines = ['periode,chrono,equipe,joueur,type,issue,situation']
+        for _ in range(rng.randint(2, 30)):
+            s = rng.randint(0, 480)
+            typ = rng.choice(['possession', 'tir', 'tir'])
+            issue = rng.choice(['but', 'tir_rate', 'perte']) if typ == 'possession' else rng.choice(['but', 'arret'])
+            lines.append(f'{rng.randint(1, 2)},{s // 60}:{s % 60:02d},{rng.choice("AB")},{rng.randint(1, 13)},{typ},'
+                         f'{issue},{rng.choice(["jeu_place", "penalty", "contre_attaque"])}')
+        rows, _ = app_bridge.load_events('\n'.join(lines) + '\n')
+        for team in 'AB':
+            got = advanced.shot_timing(rows, team)
+            # Référence : même calcul, tir adverse cherché dans TOUS les événements (formule d'avant P3-90).
+            if got is None:
+                continue
+            unlinked = 0
+            for e in rows:
+                if e['type'] != 'tir' or e['equipe'] != team or e['situation'] == 'penalty':
+                    continue
+                last = None
+                for p in (x for x in rows if x['type'] == 'possession' and x['periode'] == e['periode']):
+                    if p['t'] < e['t'] or (p['t'] == e['t'] and p['equipe'] == team):
+                        if last is None or p['t'] > last['t'] or (p['t'] == last['t'] and p['equipe'] == team):
+                            last = p
+                start = last['t'] if last is not None and last['equipe'] == team else None
+                if start is not None and any(o['type'] == 'tir' and o['equipe'] != team and o['periode'] == e['periode']
+                                             and start < o['t'] < e['t'] for o in rows):
+                    start = None
+                if start is None or not 0 <= e['t'] - start < 35.01:
+                    unlinked += 1
+            assert got['non_rattaches'] == unlinked
