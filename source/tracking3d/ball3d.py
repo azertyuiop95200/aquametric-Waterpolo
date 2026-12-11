@@ -26,9 +26,11 @@ def track_ball_2d(ball_dets_per_frame, fps):
     n = len(ball_dets_per_frame)
     out = np.full((n, 3), np.nan)
     last, vel, gap = None, np.zeros(2), 99
+    rej = []   # P2-318 : meilleurs candidats rejetés (hors fenêtre) des images précédentes, (f, u, v, r)
     for f, cands in enumerate(ball_dets_per_frame):
         if not cands:
             gap += 1
+            rej = []
             continue
         if last is not None and gap < int(1.5 * fps):
             pred = last + vel * gap
@@ -36,6 +38,23 @@ def track_ball_2d(ball_dets_per_frame, fps):
             d = [np.hypot(c.u - pred[0], c.v - pred[1]) for c in cands]
             j = int(np.argmin(d))
             if d[j] > gate:
+                # P2-318 : ballon réapparu ailleurs (sorti du champ, caché puis revu, passe non détectée) : s'il est
+                # revu au même endroit (± 40 px par image) sur 3 images consécutives, on le reprend et on remplit les 2
+                # images précédentes. Avant : ces images restaient sans ballon (reprise seulement après 5 rejets).
+                k = int(np.argmax([c.score for c in cands]))
+                c = cands[k]
+                chain = rej[-2:]
+                if (len(chain) == 2 and chain[0][0] == f - 2 and chain[1][0] == f - 1
+                        and np.hypot(chain[1][1] - chain[0][1], chain[1][2] - chain[0][2]) < 40
+                        and np.hypot(c.u - chain[1][1], c.v - chain[1][2]) < 40):
+                    for (fb, ub, vb, rb) in chain:
+                        out[fb] = (ub, vb, rb)
+                    p = np.array([c.u, c.v])
+                    vel = (p - np.array(chain[0][1:3])) / 2
+                    last, gap, rej = p, 1, []
+                    out[f] = (c.u, c.v, c.r_px)
+                    continue
+                rej.append((f, c.u, c.v, c.r_px))
                 if gap < 6:
                     gap += 1
                     continue
@@ -43,6 +62,7 @@ def track_ball_2d(ball_dets_per_frame, fps):
         else:
             j = int(np.argmax([c.score for c in cands]))
         c = cands[j]
+        rej = []
         p = np.array([c.u, c.v])
         if last is not None and gap < 5:
             vel = 0.6 * vel + 0.4 * (p - last) / gap
@@ -118,6 +138,8 @@ class Flight:
         return simulate(self.p0, self.v0, ts)
 
 
+BLOCK_MIN_KMH = 45.0       # P2-317 : vitesse minimale d'un tir contré (passes appuyées ~25-40 km/h, tirs 50-90)
+BLOCK_MAX_DIST_M = 13.0    # P2-317 : distance maximale au but attaqué au lâcher pour un tir contré
 PICKUP_RADIUS_M = 3.0      # P2-315 : ballon ramassé sur l'eau à moins de 3 m de son point d'arrivée
 INIT_RANGE_M = (2.0, 45.0)   # distance caméra -> ballon plausible pour l'initialisation d'un vol
 
@@ -410,6 +432,32 @@ def _trailing_rest(cam, cfg, ball2d, obs, fps, radius_m=0.35, min_s=0.5):
     return None
 
 
+def _is_blocked_shot(fl, pos, team, left_def, swapped, cfg, fps):
+    """P2-317 : vol capté par une défenseuse de CHAMP adverse alors qu'il allait au but = tir contré.
+
+    Avant : toujours « perte/interception » (tirs sous-comptés, contres comptés comme pertes de balle). Critères
+    stricts (sinon reste une interception) : lâcher à ≤ 13 m du but attaqué, vol qui s'en rapproche, ≥ 45 km/h, et la
+    trajectoire prolongée (gravité + traînée) traverse le plan du but dans le cadre élargi de 0,5 m, avant de
+    toucher l'eau. Une passe appuyée vers la pointe peut en théorie remplir ces critères : l'événement reste un
+    candidat à vérifier comme tous ceux du suivi."""
+    L, W, gw = cfg.pool.length, cfg.pool.width, cfg.pool.goal_width
+    sw = swapped is not None and 0 <= fl.f_start < len(swapped) and bool(swapped[fl.f_start])
+    gx = L if left_def[team] != sw else 0.0
+    d0, d1 = abs(pos[0, 0] - gx), abs(pos[-1, 0] - gx)
+    vx = float(fl.v0[0])
+    if d0 > BLOCK_MAX_DIST_M or d1 >= d0 or fl.speed_kmh < BLOCK_MIN_KMH or abs(vx) < 0.5:
+        return False
+    tt = (gx - fl.p0[0]) / vx
+    if tt <= 0 or tt > 2.0:
+        return False
+    ts = np.linspace(0.0, tt, 25)
+    path = simulate(fl.p0, fl.v0, ts)
+    if (path[:, 2] < 0).any():          # retombe dans l'eau avant le but : pas un tir
+        return False
+    Pg = path[-1]
+    return bool(abs(Pg[1] - W / 2) < gw / 2 + 0.5 and Pg[2] < cfg.pool.goal_height + 0.5)
+
+
 def classify_flights(flights, players, cfg, fps, swapped=None):
     """Passe / interception / tir (+ cadré).
 
@@ -447,6 +495,11 @@ def classify_flights(flights, players, cfg, fps, swapped=None):
                     if tt > 0 and not short:
                         Pg = simulate(fl.p0, fl.v0, [tt])[0]
                         on_target = abs(Pg[1] - W / 2) < gw / 2 and 0 <= Pg[2] < cfg.pool.goal_height + 0.1
+        blocked = False
+        if (not is_shot and ta is not None and fl.to_player is not None and tb is not None and tb != ta
+                and players[fl.to_player]["cls"] != "GK" and players[fl.from_player]["cls"] != "GK"):
+            blocked = _is_blocked_shot(fl, pos, ta, left_def, swapped, cfg, fps)
+            is_shot = blocked
         picked = fl.extra.get("ramasse_par") if fl.to_player is None and not is_shot else None
         if picked is not None and ta is not None:
             # P2-315 : vol retombé sur l'eau puis ramassé près du point d'arrivée — par une coéquipière = passe
@@ -464,8 +517,10 @@ def classify_flights(flights, players, cfg, fps, swapped=None):
             "t_debut_s": round(fl.f_start / fps, 2), "duree_s": round((fl.f_end - fl.f_start) / fps, 2),
             "de": fl.from_player, "vers": fl.to_player if picked is None or kind == "tir" else picked, "equipe": ta,
             "distance_m": round(horiz, 1), "hauteur_max_m": round(float(pos[:, 2].max()), 2),
-            "vitesse_kmh": round(fl.speed_kmh, 1), "cadre": bool(on_target) if kind == "tir" else None,
+            "vitesse_kmh": round(fl.speed_kmh, 1), "cadre": (bool(on_target) and not blocked) if kind == "tir" else None,
             "erreur_reproj_px": round(fl.rms_px, 1),
             "ramasse_sur_l_eau": picked is not None and kind != "tir",
+            # P2-317 : tir arrêté par une défenseuse de champ (« vers » = elle) — candidat à vérifier, jamais cadré
+            "contre": blocked,
         })
     return events

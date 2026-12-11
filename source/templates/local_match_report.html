@@ -161,7 +161,7 @@
       <tr><th class="n">Temps</th><th>Action</th><th>Équipe</th><th>De</th><th>Vers</th><th class="n">Vitesse</th></tr>
       {% for e in data.timeline %}
       <tr><td class="n">{{ (e.t_match_s // 60)|int }}:{{ '%02d'|format((e.t_match_s % 60)|int) }}</td>
-        <td>{{ {'passe':'Passe','tir':'Tir','perte/interception':'Perte / interception'}.get(e.type, e.type) }}</td>
+        <td>{{ {'passe':'Passe','tir':'Tir','perte/interception':'Perte / interception'}.get(e.type, e.type) }}{% if e.contre %} contré{% endif %}</td>
         <td>{{ e.equipe }}</td><td>{{ e.de }}</td><td>{{ e.vers }}</td><td class="n">{{ (e.vitesse_kmh ~ ' km/h') if e.vitesse_kmh else '' }}</td></tr>
       {% endfor %}
     </table>

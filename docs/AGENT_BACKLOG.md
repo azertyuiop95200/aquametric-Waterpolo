@@ -2177,6 +2177,27 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_missing_periods_banner_p1_339.py` (4 tests).
 
 ### P2 — exhaustivité
+- [x] **P2-318** (passage 198, lacune du passage 197 « ballon retrouvé ~0,5 s après une téléportation ») Suivi 2D
+  du ballon (`tracking3d.ball3d.track_ball_2d`) : un ballon revu ailleurs (sorti du champ, caché, passe non détectée)
+  était rejeté par la fenêtre de prédiction pendant 5 images avant d'être repris, sans jamais remplir ces images
+  (possession et vols de la page 3D amputés). FAIT : revu au même endroit (± 40 px par image) sur 3 images
+  consécutives hors fenêtre → repris tout de suite, les 2 images précédentes remplies. Un faux candidat isolé ou qui
+  saute reste ignoré. `tests/test_ball2d_reacquire_p2_318.py` (2 tests ; le 1er échoue sans le correctif). Bancs
+  P2-310…P2-316 inchangés (183 tests tracking verts). Limite : un faux ballon FIXE non filtré pendant que le vrai
+  ballon est perdu 3 images en vol serait repris plus tôt qu'avant (3 au lieu de 6 images) — carte des objets fixes
+  (P2-310) censée l'écarter ; non mesuré sur vraies vidéos.
+- [x] **P2-317** (passage 198, lacune des passages 196/197 « tir contré classé perte/interception ») Classement des vols
+  de la page 3D (`tracking3d.ball3d.classify_flights`) : un vol capté par une défenseuse de CHAMP adverse était
+  toujours une « perte/interception », même un tir à 60 km/h droit sur le but arrêté à 1,5 m de la tireuse — tirs
+  sous-comptés (nb_tirs, zones de tir, % de réussite) et contres comptés comme pertes de balle. FAIT :
+  `_is_blocked_shot` → « tir » avec `contre: true`, `cadre: false`, « vers » = la défenseuse, seulement si lâcher à
+  ≤ 13 m du but attaqué (`BLOCK_MAX_DIST_M`), ≥ 45 km/h (`BLOCK_MIN_KMH`), vol qui se rapproche du but et trajectoire
+  prolongée (gravité + traînée) qui traverse le plan du but dans le cadre élargi de 0,5 m sans toucher l'eau avant.
+  Fusion (`tracking3d/fusion.py`) : ligne « Tir bloqué », jamais cadrée ; rapport local : « Tir contré ».
+  `tests/test_tracking3d_blocked_shot_p2_317.py` (4 tests ; le 1er échoue sans le correctif ; garde-fous : passe
+  latérale, lob lent, tir de 15 m restent des interceptions ; arrêt de la gardienne et passe réussie inchangés).
+  Limite : seuils (45 km/h, 13 m) non validés sur vraies vidéos ; une passe très appuyée vers la pointe interceptée
+  dans l'axe peut être prise pour un contre — reste un candidat à vérifier comme tout le suivi.
 - [x] **P2-316** (passage 197, scénarios de tirs ajoutés au banc P2-305, chaîne `pipeline.run` sous panoramique)
   Ballon arrêté sur l'eau dans la page 3D (`tracking3d.ball3d`). Défauts trouvés : (1) `_trailing_rest` n'acceptait
   qu'une période immobile à la FIN du segment sans possession : un tir arrêté sur l'eau devant le but puis ramassé hors
@@ -6651,3 +6672,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; tir qui entre dans le but sur le banc (ballon dans le filet) ; reprise du ballon après sortie du champ.
+
+
+### 2026-12-11 ~17:40–18:35 UTC (passage 198)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 197. Angle : lacunes du passage 197
+  (tir contré classé perte, ballon retrouvé tard après une téléportation).
+- Fait : P2-317 (tir arrêté par une défenseuse de champ = « tir » contré, jamais cadré, au lieu d'une perte ; fusion
+  « Tir bloqué »), P2-318 (ballon revu ailleurs 3 images de suite repris tout de suite, images précédentes remplies).
+- Tests : 2 nouveaux fichiers (6 tests, 2 échouent sans les correctifs) ; aucun test existant modifié ; suite complète
+  locale 2 220 → 2 224 passés (avec P2-317 ; 2 fichiers rapidocr ignorés, verts en CI), puis relancée avec P2-318.
+- Lacunes : seuils du tir contré (45 km/h, 13 m) non validés ; tir dans le but toujours non simulé par le banc ; vols
+  hauts du côté opposé perdus (14 %).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; tir qui entre dans le but sur le banc ; contres sur le banc (défenseuse qui capte un tir).

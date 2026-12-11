@@ -181,6 +181,9 @@ def fuse(track_events=None, gem_actions=None, offset=None, tol=1.5, team_names=(
                "confiance": None, "preuve": "", "zone": "", "geste": "", "note": ""}
         if t["fam"] != "shot":
             row["cadre"] = None
+        elif e.get("contre") in (True, "True", "true", "1"):
+            # P2-317 : tir arrêté par une défenseuse de champ (« receveur » = elle)
+            row.update(type=GEMINI_LABELS["shot_blocked"], cadre=False)
         if i in paired_t:
             g = G[paired_t[i]]
             a = g["src"]
