@@ -382,6 +382,36 @@ def _drop_missing_local_media(db, match, evidence_dir: Path) -> int:
     return len(stale)
 
 
+def pending_local_media(db, match, upload_dir: Path, evidence_dir: Path, *, max_targets: int = 72,
+                        max_clips: int = 24, max_image_targets: int = 48, triple_frames: int = 18) -> int:
+    """P2-297 : nombre d'extraits / images que ``materialize_deep_sequence_pack`` découperait avec ces réglages (mêmes
+    conditions, rien n'est écrit). Sert à ne PAS découper pendant un téléchargement : 40 buts vérifiés ajoutés après
+    l'analyse = 2 min de ffmpeg dans la requête de l'export .zip (mesuré : 122 s)."""
+    if not (match.video_source == "upload" and match.video_path):
+        return 0
+    if not (Path(upload_dir) / Path(match.video_path).name).exists():
+        return 0
+    evidence_dir = Path(evidence_dir)
+    present = [
+        a for a in list(match.media_artifacts or [])
+        if not (a.artifact_type in {"clip", "screenshot"} and a.file_path
+                and str(a.source or "").startswith("analysis_deep_")
+                and not (evidence_dir / Path(a.file_path).name).is_file())
+    ]
+    view = type("_View", (), {"media_artifacts": present})()
+    missing = 0
+    for index, target in enumerate(collect_sequence_targets(db, match, max_total=max_targets)):
+        second = float(target["second"])
+        source_base = f"analysis_deep_{target['kind']}"
+        if index < max_clips and not _artifact_exists(view, source_base, "clip", second):
+            missing += 1
+        if index < max_image_targets:
+            for marker in (("pre", "focus", "post") if index < triple_frames else ("focus",)):
+                if not _artifact_exists(view, f"{source_base}_{marker}", "screenshot", second):
+                    missing += 1
+    return missing
+
+
 def _youtube_segment_embed(video_url: str, start_second: float, end_second: float) -> str:
     return segment_embed(video_url, start_second, end_second)
 

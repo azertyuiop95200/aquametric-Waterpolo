@@ -448,15 +448,17 @@ def regenerate_exact_evidence(match_id: int, request: Request, db: Session = Dep
 @router.get("/matches/{match_id}/analysis/export.zip")
 def export_complete_analysis(match_id: int, request: Request, db: Session = Depends(get_db)):
     _, match = _owned_match(match_id, request, db)
+    pending = 0
     if _is_owned_upload(match):
-        materialize_deep_sequence_pack(
-            db,
-            match,
-            UPLOAD_DIR,
-            EVIDENCE_DIR,
-            max_targets=72, max_clips=72,
-            max_image_targets=72, triple_frames=48,
-        )
+        from services.deep_analysis_sequences import pending_local_media
+        pending = pending_local_media(db, match, UPLOAD_DIR, EVIDENCE_DIR, **EXPORT_MEDIA)
+        if pending > EXPORT_INLINE_MEDIA:
+            # P2-297 : trop d'extraits à découper pour le faire pendant le téléchargement : préparés en tâche de fond,
+            # le .zip part tout de suite avec ceux qui existent et le dit (05_evidence/EXTRAITS_EN_PREPARATION.txt).
+            _start_export_media(match.id)
+        else:
+            materialize_deep_sequence_pack(db, match, UPLOAD_DIR, EVIDENCE_DIR, **EXPORT_MEDIA)
+            pending = 0
     else:
         materialize_deep_sequence_pack(
             db,
@@ -475,6 +477,16 @@ def export_complete_analysis(match_id: int, request: Request, db: Session = Depe
     append_scoring_patterns_to_zip(archive, build_team_scoring_patterns(db, match), root)
     from match_stats_routes import append_statistics_to_zip
     append_statistics_to_zip(archive, db, match, root)
+    if pending:
+        import zipfile
+        with zipfile.ZipFile(archive, "a", zipfile.ZIP_DEFLATED) as extra:
+            extra.writestr(
+                f"{root}/05_evidence/EXTRAITS_EN_PREPARATION.txt",
+                f"{pending} extraits vidéo / images de ce match n'étaient pas encore découpés au moment du "
+                "téléchargement (par exemple des événements vérifiés ajoutés après l'analyse).\n"
+                "Ils sont en préparation sur le serveur : retélécharger le dossier .zip dans quelques minutes pour les "
+                "obtenir. Les statistiques, le rapport et les données de ce dossier sont complets.\n",
+            )
     filename = f"AquaMetric_match_{match.id}_analysis.zip"
     size = archive.seek(0, 2)
     return StreamingResponse(
@@ -485,6 +497,32 @@ def export_complete_analysis(match_id: int, request: Request, db: Session = Depe
 
 
 ZIP_CHUNK = 1 << 20
+EXPORT_MEDIA = dict(max_targets=72, max_clips=72, max_image_targets=72, triple_frames=48)
+EXPORT_INLINE_MEDIA = 6  # au-delà, découpe en tâche de fond (P2-297)
+_EXPORT_MEDIA_RUNNING: set[int] = set()
+
+
+def _start_export_media(match_id: int) -> bool:
+    """Découpe en tâche de fond les extraits manquants d'un match (une seule à la fois par match)."""
+    import threading
+    if match_id in _EXPORT_MEDIA_RUNNING:
+        return False
+    _EXPORT_MEDIA_RUNNING.add(match_id)
+
+    def run():
+        from db import SessionLocal
+        try:
+            with SessionLocal() as session:
+                match = session.get(Match, match_id)
+                if match is not None:
+                    materialize_deep_sequence_pack(session, match, UPLOAD_DIR, EVIDENCE_DIR, **EXPORT_MEDIA)
+        except Exception as exc:  # la prochaine demande d'export réessaiera
+            print(f"[export-media] match {match_id} : {type(exc).__name__}: {exc}")
+        finally:
+            _EXPORT_MEDIA_RUNNING.discard(match_id)
+
+    threading.Thread(target=run, name=f"export-media-{match_id}", daemon=True).start()
+    return True
 
 
 def zip_chunks(buffer, size: int = ZIP_CHUNK):
