@@ -2177,6 +2177,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_missing_periods_banner_p1_339.py` (4 tests).
 
 ### P2 — exhaustivité
+- [x] **P2-315** (passage 197, piste du passage 195/196 « `tracking3d.pipeline.run` complet sur le banc avec ballon ») Chaîne
+  complète de la page 3D (`pipeline.run`, `CameraTrack` vraie du banc P2-305 sous panoramique, ballon) mesurée de bout en
+  bout : 7/7 vols trouvés, possession 112/112 images tenues dans la bonne équipe, lanceuses toutes justes. Défaut
+  trouvé : un vol retombé sur l'eau (P2-312 : sans receveuse) restait un « vol » sans suite même quand une joueuse
+  ramasse le ballon juste à côté → passe « mouillée » vers une coéquipière jamais comptée comme passe, ballon perdu
+  ramassé par une adversaire jamais compté comme perte (banc : 5 pertes sur 7). FAIT : `reconstruct_ball` note la
+  joueuse qui ramasse le ballon (`extra["ramasse_par"]`) si elle est à ≤ 3 m (`PICKUP_RADIUS_M`) du point d'arrivée ;
+  `classify_flights` → coéquipière = « passe », adversaire = « perte/interception », « vers » = elle, nouveau champ
+  `ramasse_sur_l_eau` (vrai seulement dans ce cas) ; un tir reste un tir (rebond), personne à côté = « vol ». Mesuré :
+  pertes 5 → 7 sur 7, chaque « de » / « vers » juste (identités vérité terrain). `tests/test_tracking3d_wet_pass_p2_315.py`
+  (2 tests, échouent sans le correctif). Limite : le seuil de 3 m n'est pas validé sur vraies vidéos.
 - [x] **P2-314** (passage 196, lacune du passage 195 « le vol commence 1–2 images avant le lâcher ») Possession de la
   page 3D (`tracking3d.ball3d.compute_possession`) : la fenêtre de vitesse regarde 2 images en avant, donc la
   possession s'arrêtait 1 à 2 images AVANT le lâcher (et reprenait 1 image après la réception). Le vol ajusté par

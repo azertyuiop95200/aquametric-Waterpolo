@@ -118,6 +118,7 @@ class Flight:
         return simulate(self.p0, self.v0, ts)
 
 
+PICKUP_RADIUS_M = 3.0      # P2-315 : ballon ramassé sur l'eau à moins de 3 m de son point d'arrivée
 INIT_RANGE_M = (2.0, 45.0)   # distance caméra -> ballon plausible pour l'initialisation d'un vol
 
 
@@ -313,6 +314,7 @@ def reconstruct_ball(cam, cfg, ball2d, holder, players, fps):
         obs = frames[np.isfinite(ball2d[frames, 0])]
         b = holder[e + 1] if e + 1 < n else -1
         landed = _trailing_rest(cam, cfg, ball2d, obs, fps)
+        pickup = (b, e + 1) if landed is not None and b != -1 else None
         if landed is not None:
             # P2-312 : passe ou tir retombé sur l'eau, ballon immobile puis ramassé : la fin immobile est « libre »,
             # le vol s'arrête à l'arrivée sur l'eau et n'a PAS de receveuse (banc P2-305 : l'ajustement d'un seul vol
@@ -344,6 +346,12 @@ def reconstruct_ball(cam, cfg, ball2d, holder, players, fps):
             state[s:e + 1] = "libre"
             continue
         pos = np.where(pos[:, 2:3] < 0, np.c_[pos[:, :2], np.zeros(len(pos))], pos)
+        if pickup is not None:
+            # P2-315 : ballon retombé sur l'eau puis ramassé par une joueuse PRÈS du point d'arrivée (passe « mouillée »
+            # ou ballon perdu) : la joueuse qui le ramasse est notée, sans en faire une receveuse du vol.
+            xy = np.asarray(players[pickup[0]]["traj"][min(pickup[1], n - 1)], float)[:2]
+            if np.all(np.isfinite(xy)) and float(np.hypot(*(xy - pos[-1, :2]))) <= PICKUP_RADIUS_M:
+                fl.extra["ramasse_par"], fl.extra["ramasse_frame"] = int(pickup[0]), int(pickup[1])
         ball3d[fl.f_start:fl.f_end + 1] = pos
         state[max(s, fl.f_start):e + 1] = "vol"
         flights.append(fl)
@@ -411,6 +419,12 @@ def classify_flights(flights, players, cfg, fps, swapped=None):
                     if tt > 0:
                         Pg = simulate(fl.p0, fl.v0, [tt])[0]
                         on_target = abs(Pg[1] - W / 2) < gw / 2 and 0 <= Pg[2] < cfg.pool.goal_height + 0.1
+        picked = fl.extra.get("ramasse_par") if fl.to_player is None and not is_shot else None
+        if picked is not None and ta is not None:
+            # P2-315 : vol retombé sur l'eau puis ramassé près du point d'arrivée — par une coéquipière = passe
+            # (« mouillée », courante au water-polo), par une adversaire = ballon perdu. Avant : « vol » sans suite,
+            # les pertes de balle sur passe dans l'eau n'étaient jamais comptées.
+            tb = players[picked]["team"]
         if is_shot:
             kind = "tir"
         elif ta is not None and tb is not None:
@@ -420,9 +434,10 @@ def classify_flights(flights, players, cfg, fps, swapped=None):
         events.append({
             "type": kind, "frame_debut": fl.f_start, "frame_fin": fl.f_end,
             "t_debut_s": round(fl.f_start / fps, 2), "duree_s": round((fl.f_end - fl.f_start) / fps, 2),
-            "de": fl.from_player, "vers": fl.to_player, "equipe": ta,
+            "de": fl.from_player, "vers": fl.to_player if picked is None or kind == "tir" else picked, "equipe": ta,
             "distance_m": round(horiz, 1), "hauteur_max_m": round(float(pos[:, 2].max()), 2),
             "vitesse_kmh": round(fl.speed_kmh, 1), "cadre": bool(on_target) if kind == "tir" else None,
             "erreur_reproj_px": round(fl.rms_px, 1),
+            "ramasse_sur_l_eau": picked is not None and kind != "tir",
         })
     return events
