@@ -1279,7 +1279,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     if tracking_quality:
         tq = ('<h3>Suivi vidéo</h3><table><tbody>' + ''.join(f'<tr><td>{E(str(k))}</td><td>{E(str(v))}</td></tr>' for k, v in tracking_quality.items()) + '</tbody></table>')
     secs.append('<section id="qualite"><h2>Qualité des données et méthode</h2><table><tbody>'
-                f'<tr><td>Événements codés</td><td>{q["evenements"]}</td></tr><tr><td>Tirs localisés</td><td>{ratio_or_none(q["tirs_localises"], q["tirs"])}</td></tr>'
+                f'<tr><td>Événements codés</td><td>{q["evenements"]}{" (hors séance de tirs au but)" if S.get("tirs_au_but") else ""}</td></tr><tr><td>Tirs localisés</td><td>{ratio_or_none(q["tirs_localises"], q["tirs"])}</td></tr>'
                 f'<tr><td>Tirs avec tireuse identifiée</td><td>{ratio_or_none(q["tirs_avec_tireuse"], q["tirs"])}</td></tr><tr><td>Possessions codées</td><td>{q["possessions_codees"]}</td></tr>'
                 + (f'<tr id="situationHeritee"><td>Tirs sans situation saisie, rattachés à la situation de leur possession '
                    f'(supériorité, infériorité, contre-attaque)</td><td>{q["tirs_situation_heritee"]}/{q["tirs"]}</td></tr>'

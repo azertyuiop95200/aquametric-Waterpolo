@@ -2152,6 +2152,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-334** (passage 182) Équipe du même nom, autre catégorie : `_resolve_team` (premium) et `_free_team` (lien YouTube) reprenaient la PREMIÈRE équipe du nom quelle que soit sa catégorie → « Club A » hommes créé après « Club A » femmes devenait un match « Féminin » (bassin 25 m au lieu de 30 m). `premium_ingest_routes._same_name_team` : équipe de même nom ET même catégorie (ou sans catégorie), sinon nouvelle équipe ; sans catégorie choisie, comportement inchangé. Couvre fichier vidéo, lien YouTube, stats seules, station. `tests/test_team_category_same_name_p1_334.py` (2 tests, échouent sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-291** (passage 183) Page résultat : « 22 événements codés » / « Codage : 22 événements » à côté d'une « Chronologie codée (26 événements) » quand une séance de tirs au but est codée (ses tirs sont hors statistiques du match mais listés). `coding_summary` renvoie `shootout_events` ; page résultat et rapport portable écrivent « 22 événements codés + 4 tirs au but » ; « Qualité des données » du rapport statistique : « 22 (hors séance de tirs au but) ». `tests/test_shootout_event_count_p2_291.py` (2 tests).
+- [x] **P2-290** (passage 183) Import : ligne « Penalty » SANS issue toujours rejetée (P2-130 : concédé ? obtenu ? tir ?), même quand le tir de penalty est codé au même instant (feuille de club : une ligne pour la faute, une pour le tir) → penalty concédé absent du tableau des fautes, « fautes probablement non codées » en contrôle. `app_bridge._resolve_bare_penalties` : exactement UN tir de penalty (hors tirs au but) au même instant dans les fichiers importés tranche — tiré par l'autre équipe = penalty concédé (joueuse = fautive), par la même équipe = penalty obtenu (provocatrice) ; faute déjà codée au même instant complétée, jamais doublée ; lecture signalée « à vérifier » ; aucun / plusieurs tirs = rejet d'origine + raison (« aucun tir de penalty au même instant… »), ordre des rejets conservé. `tests/test_bare_penalty_context_p2_290.py` (7 tests) ; P2-130 inchangé et vert.
 - [x] **P2-289** (passage 182) Liste des matchs : deux équipes du même nom (ex. « Club A » femmes / hommes, P1-334) étaient indiscernables. `main.matches_page` calcule les homonymes ; `matches.html` écrit « · Féminin / Masculin » à côté du nom, seulement dans ce cas. Test ajouté à `tests/test_team_category_same_name_p1_334.py`.
 - [x] **P2-288** (passage 182) Transition défensive : une perte suivie d'une nouvelle possession de la MÊME équipe (possession adverse non codée) sortait du dénominateur « l'adversaire marque sur x/y possessions » sans le dire. `advanced.transitions` compte `pertes_sans_possession_adverse_codee` ; le point clé l'ajoute entre parenthèses (« non comptée »). `tests/test_analytics_loss_gap_p2_288.py` (3 tests, 2 échouent sans le correctif).
 - [x] **P2-220** (passage 160, plusieurs liens YouTube) Page « Coder le match » : dans une partie dont les parties précédentes n'ont jamais été ouvertes (durées inconnues, instant de chronologie NaN), les boutons « −5 s / +5 s » et les flèches ← → ne faisaient RIEN (NaN + 5 ignoré par le lecteur) — constaté dans Chromium avec un lecteur YouTube simulé. `v.seekBy(d)` (`templates/match_coding.html`) se déplace dans la partie ; l'instant de chronologie reste non enregistré (jamais deviné). Partie calée : comportement inchangé. `tests/test_coding_seek_uncalibrated_part_p2_220.py` (2, Chromium réel, ignorés si Playwright absent).
@@ -6081,3 +6083,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; vérifier si les 3 recherches d'équipe par nom seul sont atteignables.
+
+### 2026-12-11 ~02:40–03:15 UTC (passage 183)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 182. Lacune du passage 182 vérifiée :
+  `_url_team` (analysis_product_routes) et `_analysis_team` (url_analysis_routes) sont sur `POST /analysis/url/create`,
+  masqué par `analysis_input_routes_v3` (route réelle, déjà par nom + catégorie) ; `_ensure_workspace_team`
+  (analysis_match_routes) n'a plus aucun appelant → les 3 sont inatteignables, rien à corriger (code mort, P3).
+  Angle : journal de club complet (2 équipes, exclusions, penalty, temps mort, séance de tirs au but) recalculé à la main
+  (temps en tête 14:00 / 1:00 / 17:00, plus longues disettes 11:40 / 9:00, % arrêts 29 / 14 %, cadrés 70 / 100 % : justes).
+- Fait : P2-290 (« Penalty » sans issue tranché par le tir de penalty au même instant), P2-291 (compte d'événements
+  qui nomme les tirs au but).
+- Tests : 2 nouveaux fichiers (9 tests) ; aucun test existant modifié ; suite complète locale 2 111 → 2 120 passés
+  (2 fichiers rapidocr désélectionnés, verts en CI). Poussé directement sur main.
+- Lacunes : « Pertes de balle » du comparatif = « – » pour une équipe sans perte codée alors que l'autre en a (choix
+  « non mesuré » cohérent avec la règle, mais le tableau joueuses de l'autre équipe affiche 0) — à relire ; code mort
+  `_ensure_workspace_team`, `_url_team`, `_analysis_team` (P3).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
+  P0-14 (b–d) sur vraies vidéos 1080p ; relire la cohérence « – » / 0 des pertes entre comparatif et tableau joueuses.

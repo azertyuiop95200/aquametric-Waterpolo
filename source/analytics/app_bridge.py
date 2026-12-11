@@ -1315,6 +1315,9 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['_erreur'] = (f"« penalty » {got} : tir de penalty, penalty concédé ou obtenu ? — préciser l'issue du "
                                 "tir (attendu : arret, but, contre, hors_cadre, poteau), ou « concede » / « obtenu » pour "
                                 "la faute")
+            # P2-290 : sans issue, le tir de penalty codé au MÊME instant dans les fichiers importés peut trancher
+            # (voir ``_resolve_bare_penalties``) ; sinon la ligne reste rejetée avec ce motif.
+            clean['_penalty_nu'] = not clean['issue'] and not clean['joueur2']
         technique = next((row[k] for k in TECHNIQUE_COLUMNS if row.get(k)), '')[:40]
         if clean['type'] == 'tir' and technique and _norm_name(technique) not in _norm_name(clean['note']):
             clean['note'] = (technique + (' — ' + clean['note'] if clean['note'] else ''))[:200]
@@ -1544,6 +1547,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     if len(files) > MAX_IMPORT_FILES:
         raise ValueError(f'Trop de fichiers (max {MAX_IMPORT_FILES}).')
     kept, errors, seen, dup, orphans = [], [], set(), [0], []
+    bare_penalties = []  # P2-290 : lignes « penalty » sans issue, tranchées par le tir de penalty au même instant
     roster = {}  # P2-230 : (équipe, bonnet) -> nom lu dans les fichiers
     slots = {}  # (periode, chrono, equipe, type) -> fichier de la 1re occurrence
     video_index = {}  # P1-319/P1-320 : action sans colonnes complémentaires -> [(fichier, ligne gardée, valeurs)]
@@ -1609,9 +1613,11 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
             if hint and conflicts is not None:
                 conflicts.append(hint)
             _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots,
-                        kept, dup, readings, orphans, part_count=part_count, video_index=video_index)
+                        kept, dup, readings, orphans, part_count=part_count, video_index=video_index,
+                        bare_penalties=bare_penalties)
         seen |= file_keys
     _attach_orphan_assists(orphans, kept, errors, conflicts)
+    _resolve_bare_penalties(bare_penalties, kept, errors, conflicts, period_s, overtime_s)
     _merge_cross_file_saves(kept, conflicts)
     _merge_drawn_fouls(kept, conflicts)
     _merge_lost_sprints(kept, conflicts)
@@ -1864,7 +1870,7 @@ def _blank(value):
 
 
 def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots, kept, dup,
-                readings=None, orphans=None, part_count=None, video_index=None):
+                readings=None, orphans=None, part_count=None, video_index=None, bare_penalties=None):
     """Valide et ajoute les lignes d'un fichier / d'une feuille (doublons inter-fichiers ignorés).
 
     P1-319 : la même action dans deux fichiers (ou codage existant + fichier en « Ajouter »), l'une SANS instant vidéo
@@ -1883,6 +1889,11 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
     sit_open = not any(str(r.get('situation') or '').strip() for _, r in rows if not r.get('_erreur'))
     for index, (n, row) in enumerate(rows):
         board = row.pop('_tableau', False)
+        if row.pop('_penalty_nu', False) and bare_penalties is not None and row.get('_erreur'):
+            reason = row.pop('_erreur')
+            errors.append(f"{label}, ligne {n} : {reason}")  # retiré si le tir de penalty tranche (ordre des rejets gardé)
+            _defer_bare_penalty(label, n, row, len(errors) - 1, period_s, overtime_s, bare_penalties)
+            continue
         if row.get('_erreur'):
             errors.append(f"{label}, ligne {n} : {row.pop('_erreur')}")
             continue
@@ -2020,6 +2031,74 @@ def _orphan_assist(label, n, row, period_s, overtime_s, orphans):
         return "passe décisive sans but de la même équipe au même instant dans ce fichier"
     orphans.append((label, n, row, t))
     return None
+
+
+def _defer_bare_penalty(label, n, row, error_index, period_s, overtime_s, pending):
+    """P2-290 : ligne « penalty » sans issue mise de côté avec son instant (période réglementaire ou prolongation,
+    jamais la séance de tirs au but). Faux = instant ou équipe illisible : la ligne reste rejetée avec son motif."""
+    from analytics.events import elapsed, parse_clock
+    if str(row.get('equipe', '')).upper() not in ('A', 'B') or row.get('situation') == SHOOTOUT:
+        return False
+    try:
+        period, clock = int(row.get('periode') or 0), parse_clock(row.get('chrono') or '')
+    except ValueError:
+        return False
+    if period < 1 or period >= int(SHOOTOUT_PERIOD_NUMBER) or clock is None:
+        return False
+    pending.append((label, n, row, elapsed(period, clock, period_s or PERIOD_S, overtime_s), error_index))
+    return True
+
+
+def _resolve_bare_penalties(pending, kept, errors, conflicts, period_s=None, overtime_s=None):
+    """P2-290 : « penalty » sans issue (concédé ? obtenu ? tir ?) — avant, toujours rejeté (P2-130), même quand le tir
+    de penalty est codé au même instant (feuilles de club : une ligne « Penalty » pour la faute, une ligne pour le tir).
+    Exactement UN tir de penalty (hors tirs au but) au même instant dans les fichiers importés tranche : tiré par
+    l'AUTRE équipe -> penalty concédé par l'équipe de la ligne (joueuse = fautive) ; tiré par la MÊME équipe -> penalty
+    obtenu (faute de l'adversaire, joueuse de la ligne = provocatrice). La faute déjà codée au même instant n'est pas
+    doublée (fautive / provocatrice complétées si vides). Aucun ou plusieurs tirs : rejet avec le motif d'origine.
+    La lecture est toujours signalée « à vérifier »."""
+    solved = set()
+    for label, n, row, t, index in pending or []:
+        team = row['equipe'].upper()
+        shots = [r for r in kept if r.get('_tir') and not r.get('_tab') and r.get('situation') == 'penalty'
+                 and r.get('_t') is not None and abs(r['_t'] - t) < 0.05]
+        if len(shots) != 1:
+            why = ('aucun tir de penalty au même instant dans les fichiers importés' if not shots else
+                   'plusieurs tirs de penalty au même instant')
+            errors[index] += f" ({why})"
+            continue
+        drawn = shots[0]['_equipe'] == team
+        fault_team = ('B' if team == 'A' else 'A') if drawn else team
+        new = dict(row, type='penalty_concede', issue='', situation='', equipe=fault_team)
+        if drawn:
+            new['joueur'], new['joueur2'], new['_nom_role'] = '', row.get('joueur', ''), 'joueur2_adverse'
+        parsed, row_errors = load_events(rows_to_csv([new]), period_s=period_s or PERIOD_S, overtime_s=overtime_s)
+        if row_errors:
+            continue
+        solved.add(index)
+        who = ('provoqué par ' if drawn else 'fautive ') + (f"#{row['joueur']}" if row.get('joueur') else 'inconnue')
+        what = ('penalty obtenu (tir de penalty de la même équipe au même instant)' if drawn else
+                'penalty concédé (tir de penalty adverse au même instant)')
+        same = [r for r in kept if r.get('type') == 'penalty_concede' and r.get('_equipe') == fault_team
+                and r.get('_t') is not None and abs(r['_t'] - t) < 0.05]
+        if same:
+            target = same[0]
+            for f in ('joueur', 'joueur2'):
+                if new.get(f) and not target.get(f):
+                    target[f] = new[f]
+            if conflicts is not None:
+                conflicts.append(f"{label}, ligne {n} : « penalty » sans issue = la faute de penalty déjà codée au même "
+                                 f"instant ({what}, {who}) — comptée une seule fois, à vérifier")
+            continue
+        e = parsed[0]
+        new['_t'], new['_equipe'], new['_src'] = e['t'], e['equipe'], f'{label}, ligne {n} :'
+        new['_but'] = new['_tab'] = new['_tir'] = False
+        new['_jeu'] = False
+        kept.append(new)
+        if conflicts is not None:
+            conflicts.append(f"{label}, ligne {n} : « penalty » sans issue lu comme {what}, {who} — à vérifier")
+    if solved:
+        errors[:] = [e for i, e in enumerate(errors) if i not in solved]
 
 
 def _merge_cross_file_saves(kept, conflicts):
@@ -2194,6 +2273,7 @@ def coding_summary(csv_text, names=None, period_s=None, overtime_s=None, reading
 
     return dict(
         events=len(rows),
+        shootout_events=len(shootout),  # P2-291 : tirs au but, hors « événements » du match mais listés dans la chronologie
         score={T: _count(T, True) for T in ('A', 'B')},
         shots={T: _count(T, False) for T in ('A', 'B')},
         score_known=goals_known and not uncoded,
