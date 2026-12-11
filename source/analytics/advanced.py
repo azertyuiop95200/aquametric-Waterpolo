@@ -388,8 +388,8 @@ def coverage(events, tracking=False, tracked_shots=0):
             for e in events),
         # Même critère que S['situations_codees'] (events.compute, P1-41) : exclusions codées = occasions de
         # supériorité mesurées ; sinon la couverture disait « non mesuré » à côté de chiffres affichés (P1-44).
-        'situations': c['exclusion'] > 0 or any(e['type'] in ('tir', 'possession') and e['situation'] != 'jeu_place'
-                                                for e in events),
+        'situations': c['exclusion'] > 0 or any(e['type'] in ('tir', 'possession')
+                                                and e['situation'] not in ('jeu_place', 'non_codee') for e in events),
         'entree': c['entree'] > 0, 'tracking': bool(tracking), 'alternatives': bool(tracking and tracked_shots),
     }
     # P1-168 : contre-attaques / penalties codés sans exclusion ni situation 6c5 / 5c6 -> transitions mesurées mais
@@ -400,7 +400,7 @@ def coverage(events, tracking=False, tracked_shots=0):
     # Mesuré » s'affichait au-dessus de « Interceptions (non codé) » (contres seuls, lus sur les tirs), et « Supériorité,
     # infériorité, transitions ● Mesuré » au-dessus de « Contre-attaques (non codé) » (même critère que
     # S['contre_attaques_codees'] : une possession portant une situation).
-    ca_known = any(e['type'] == 'possession' and e['situation'] != 'jeu_place' for e in events)
+    ca_known = any(e['type'] == 'possession' and e['situation'] not in ('jeu_place', 'non_codee') for e in events)
     partial = {'arret_or_relance': c['relance'] == 0, 'tir': loc < c['tir'], 'alternatives': False,
                'situations': not sup_known or not ca_known,
                'defense': c['interception'] == 0 or c['duel'] == 0,

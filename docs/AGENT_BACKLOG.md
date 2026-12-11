@@ -202,6 +202,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P1 — justesse / sécurité
 - [x] **P1-322** (passage 162, suite de P1-321) Même tir dans une source SANS situation (feuille de match) et dans une autre codé « supériorité » : deux tirs (but compté deux fois, « détails différents »), car la situation vide est lue « jeu placé ». DÉCISION : la situation vide n'est « non codée » (donc complémentaire) que si la source (fichier / feuille) ne code AUCUNE situation ; une source qui code des situations ailleurs → vide = jeu placé = contradiction, rien fusionné (signalé). Tirs seulement ; séance de tirs au but jamais complétée. FAIT : `_merge_rows` (`sit_open`, `_sit_ok`, situation copiée sur la ligne gardée). `tests/test_merge_situation_column_p1_322.py` (4, ordre des fichiers indifférent).
+- [x] **P1-345** (passage 204, multi-fichiers de stats) Fichier P1-P2 AVEC colonne « situation » + fichier P3-P4 SANS : les tirs du second comptés « Jeu placé (6c6) » (cellule vide = défaut) → tableau par situation gonflé (Granville « jeu placé 2/5 » au lieu de 1/3) et buts de P3-P4 listés « Jeu placé (6c6) ». FAIT : nouvelle valeur `events.NOT_CODED` = `non_codee` (libellé « Situation non codée », alias `inconnue`), posée par `app_bridge._mark_uncoded_situations` sur les tirs d'une source sans aucune situation quand une autre source (ou le codage existant en « Ajouter ») en code ; écart signalé dans les conflits d'import ; ligne « Situation non codée » dans le tableau par situation (somme = tirs) ; un tir `non_codee` hérite toujours de la situation 6c5/5c6/CA d'une possession (P1-77) ; critères « situation codée » (`situations_tirs_codees`, `contre_attaques_codees`, couverture, box_score, `situations_coded`) ignorent `non_codee`. Aucune source ne code de situation : inchangé. Possessions d'une source sans situation : NON traitées (toujours « jeu placé ») — piste si un vrai fichier le montre. `tests/test_uncoded_situation_source_p1_345.py` (3).
 - [x] **P1-323** (passage 163, fichier(s) de stats / tout match sans événement tagué) Page « Analyse approfondie » (`/matches/{id}/intelligence`) : le tableau JS « Analyst engineer » (`static/elite-analyst.js::renderMatchEngineer`, lu depuis `/api/…/performance`) affichait « Tirs 0, Cadrés 0, Pertes 0 », une « Comparaison brute » 0 – 0 et « 0/0 buts / tirs » par joueuse, juste sous le bandeau du score codé 2 – 1 : zéros présentés comme mesurés. FAIT : `event_count` 0 → message « non mesurés ici (pas « 0 ») » + lien `coded_stats.report_url` ; joueuse sans événement → « — » ; cache `elite-analyst.js?…&r=20261210`. Constaté : `analysis-metrics-surface.js` ne se monte plus nulle part (pas de `.result-hero` sur la page résultat actuelle) — code mort, P3. `tests/test_engineer_lab_untagged_p1_323.py` (2, Chromium ; le 1er échoue sans le correctif).
 - [x] **P1-324** (passage 163, fichier vidéo importé) Parcours réel (vidéo synthétique 20 s importée, analyse complète, page résultat dans Chromium) : le dernier extrait annonçait « 14,4–24,6 s » pour une vidéo de 20 s (`services/media.create_clip` renvoyait la fenêtre DEMANDÉE ; ffmpeg s'arrête à la dernière image). FAIT : fin = début + durée réelle de l'extrait produit (OpenCV ; illisible = fenêtre demandée). `tests/test_clip_end_and_whistle_text_p1_324.py`.
 - [x] **P2-222** (passage 163, toutes entrées vidéo) Candidat audio « Referee-whistle-like audio burst near 3000 Hz. » affiché en anglais (candidats, extraits, export). FAIT : `services/candidate_text.py` (`whistle_summary` à l'écriture dans `rapid_match_analysis`, `fr_summary` à l'affichage pour les candidats déjà enregistrés : `analysis_result_clean_v2`, `analysis_product`, `deep_analysis_sequences`) ; reste « à vérifier ». Même fichier de tests (3 au total).
@@ -6833,3 +6834,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; gardienne qui plonge sur le banc ; même audit de bout en bout pour l'entrée « lien YouTube + fichier de
   stats » et « vidéo en plusieurs fichiers » (TestClient + vidéo ffmpeg).
+
+
+### 2026-12-11 ~23:40–00:30 UTC (passage 204)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 203.
+- Parcours réel de bout en bout (TestClient) « lien YouTube en 3 parties + 2 fichiers de stats » (`p12.csv` `;` avec
+  situation/video_s/zone, `p34.csv` `,` sans situation) : 12 pages / exports → 200, aucun « None / nan / undefined ».
+  Chiffres recalculés à la main : score 3–3, cadrés 67 % / 100 %, % arrêts 25 % / 25 %, contres, arrêts par période,
+  temps en tête 22:10 / 0:00 / égalité 9:50, plus longue période sans marquer 14:50 / 21:30, supériorité 1/1 → justes,
+  SAUF le tableau par situation → P1-345 corrigé.
+- Fait : P1-345 (tirs d'une source sans situation = « situation non codée », plus « jeu placé »).
+- Tests : 1 nouveau fichier (3 tests, échouent sans le correctif) ; aucun test existant modifié ; suite complète locale
+  2 242 passés (fichiers rapidocr désélectionnés, verts en CI). Poussé sur main.
+- Lacunes : possessions d'une source sans situation toujours « jeu placé » ; « 1 tirs sur 3 » (pluriel) dans la note des
+  zones codées du rapport stats (P3).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; même audit de bout en bout « vidéo en plusieurs fichiers » (TestClient + vidéo ffmpeg).

@@ -54,6 +54,12 @@ BINARY_ISSUES = {'passe': {'reussie', 'ratee'}, 'duel': {'gagne', 'perdu'}, 'rel
 POSSESSION_ISSUES = {'but', 'tir_rate', 'perte', 'exclusion_obtenue', 'penalty_obtenu', 'fin_30s', 'fin_periode'}
 SHOT_ISSUES = {'but', 'arret', 'hors_cadre', 'contre', 'poteau'}
 SITUATIONS = ['jeu_place', 'superiorite', 'inferiorite', 'contre_attaque', 'penalty', 'centre', 'coup_franc']
+# P1-345 : tir importé d'une source qui ne code AUCUNE situation, alors qu'une autre source du même match en code (ex.
+# fichier P1-P2 avec la colonne « situation », fichier P3-P4 sans) : sa situation est inconnue, pas « jeu placé ».
+# Avant, la cellule vide valait « jeu placé » : tableau par situation gonflé, buts listés « Jeu placé (6c6) » à tort.
+NOT_CODED = 'non_codee'
+# Valeurs d'une colonne situation qui ne disent rien d'une situation spéciale (défaut ou inconnue).
+UNSPECIFIED_SITUATIONS = ('jeu_place', NOT_CODED)
 SHOOTOUT = 'tirs_au_but'
 # P1-238 : « TAB » écrit dans la colonne periode du format natif (fichier du logiciel local, CLI) = séance de tirs au
 # but, comme à l'import de l'application (app_bridge.SHOOTOUT_PERIODS) : numéro interne 9, pas de chrono pendant la
@@ -63,10 +69,12 @@ SHOOTOUT_PERIOD_NUMBER = '9'
 # P1-263 : plus grand numéro de période accepté (4 périodes + prolongations jusqu'à 8 ; 9 = séance de tirs au but).
 MAX_PERIOD = 9
 # Libellés courants d'une situation à effectifs égaux (6 contre 6) : jeu placé.
-SITUATION_ALIASES = {'egalite': 'jeu_place', 'égalité': 'jeu_place', '6c6': 'jeu_place'}
+SITUATION_ALIASES = {'egalite': 'jeu_place', 'égalité': 'jeu_place', '6c6': 'jeu_place', 'inconnue': NOT_CODED,
+                     'non_code': NOT_CODED}
 SITUATION_LABEL = {'jeu_place': 'Jeu placé (6c6)', 'superiorite': 'Supériorité (6c5)', 'inferiorite': 'Infériorité (5c6)',
                    'contre_attaque': 'Contre-attaque', 'penalty': 'Penalty', 'centre': 'Centre (2 m)',
-                   'coup_franc': 'Coup franc direct (+6 m)', SHOOTOUT: 'Tirs au but'}
+                   'coup_franc': 'Coup franc direct (+6 m)', SHOOTOUT: 'Tirs au but',
+                   NOT_CODED: 'Situation non codée'}
 # P2-206 : libellés affichés des valeurs codées (la chronologie montrait « arret », « hors_cadre », « temps_mort »).
 TYPE_LABEL = {'possession': 'Possession', 'tir': 'Tir', 'passe': 'Passe', 'duel': 'Duel', 'relance': 'Relance',
               'faute': 'Faute', 'exclusion': 'Exclusion', 'penalty_concede': 'Penalty concédé', 'perte': 'Perte de balle',
@@ -200,7 +208,7 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
             e = dict(periode=_period_number(r['periode']), chrono=parse_clock(r['chrono']), equipe=r['equipe'].upper(),
                      joueur=r.get('joueur', ''), type=r['type'].lower(), issue=r.get('issue', '').lower(),
                      situation=r.get('situation', '').lower() or 'jeu_place', joueur2=r.get('joueur2', ''),
-                     situation_vide=not r.get('situation', ''),
+                     situation_vide=r.get('situation', '').lower() in ('', NOT_CODED, 'inconnue', 'non_code'),
                      x=_number(r.get('x'), 'x'), y=_number(r.get('y'), 'y'),
                      video_s=_number(r.get('video_s'), 'video_s'), note=r.get('note', ''),
                      gardienne=r.get('gardienne', '').lstrip('#'), nom=r.get('nom', ''),
@@ -242,7 +250,7 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
                 raise ValueError(f"periode {e['periode']} hors limites (1 à 4, 5 à 8 = prolongations, "
                                  f"TAB = tirs au but)")
             e['situation'] = SITUATION_ALIASES.get(e['situation'], e['situation'])
-            if e['situation'] not in SITUATIONS and e['situation'] != SHOOTOUT:
+            if e['situation'] not in SITUATIONS and e['situation'] not in (SHOOTOUT, NOT_CODED):
                 # Situation inconnue (faute de frappe, vocabulaire d'un autre outil non traduit) : avant, gardée telle
                 # quelle -> tir compté nulle part par situation (supériorité sous-estimée) sans le dire (P1-34).
                 raise ValueError(f"situation inconnue '{e['situation']}' (attendu : {', '.join(SITUATIONS)} ou {SHOOTOUT})")
@@ -501,7 +509,7 @@ def compute(events, pool=None, team_names=None):
         on_target = [e for e in ts if e['issue'] in ('but', 'arret')]
         opp_on_target = [e for e in shots if e['equipe'] == O and e['issue'] in ('but', 'arret')]
         by_sit = {}
-        for s in SITUATIONS:
+        for s in SITUATIONS + [NOT_CODED]:
             a = [e for e in ts if e['situation'] == s]
             if a:
                 by_sit[s] = dict(tirs=len(a), buts=sum(e['issue'] == 'but' for e in a), pct=pct(sum(e['issue'] == 'but' for e in a), len(a)))
@@ -886,7 +894,7 @@ def compute(events, pool=None, team_names=None):
                                      for e in events))
     # P1-315 : colonne « situation » remplie sur au moins un tir (autre que la valeur par défaut « jeu placé ») : sinon
     # les buts / tirs par situation d'une joueuse (export CSV) sont inconnus hors jeu placé, pas 0.
-    S['situations_tirs_codees'] = any(e['situation'] != 'jeu_place' for e in shots)
+    S['situations_tirs_codees'] = any(e['situation'] not in UNSPECIFIED_SITUATIONS for e in shots)
     # Contre-attaques comptées sur les possessions « contre_attaque » : mesurées seulement si la situation est codée sur
     # au moins une possession ; possessions toutes en « jeu placé » (colonne vide) = non mesuré, pas 0 (P1-45).
     # Contres mesurés si des lignes « contre » sont codées ou si au moins un tir a l'issue « contre » (P1-46).
@@ -911,7 +919,7 @@ def compute(events, pool=None, team_names=None):
                                  and not any(e['equipe'] == T and e['joueur2'] and e['situation'] != 'penalty'
                                              for e in goals)
                                  and not any(e['type'] == 'passe' and e['equipe'] == T for e in events)]
-    S['contre_attaques_codees'] = any(e['type'] == 'possession' and e['situation'] != 'jeu_place' for e in events)
+    S['contre_attaques_codees'] = any(e['type'] == 'possession' and e['situation'] not in UNSPECIFIED_SITUATIONS for e in events)
     # P1-210 : les BUTS en contre-attaque sont mesurés dès qu'un tir porte la situation « contre_attaque » (le tableau
     # « par situation » les compte déjà) ; seul le NOMBRE de contre-attaques exige des possessions codées (P1-45, P1-84).
     # Avant, « Buts encaissés en contre-attaque – » et l'export « Buts en contre-attaque » vide contredisaient

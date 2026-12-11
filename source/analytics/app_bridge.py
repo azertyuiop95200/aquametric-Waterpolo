@@ -7,7 +7,7 @@ import math
 import re
 import io
 
-from analytics.events import ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, load_events, missing_regular_periods, shootout_summary, split_shootout, drop_outside_positions
+from analytics.events import NOT_CODED, ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, load_events, missing_regular_periods, shootout_summary, split_shootout, drop_outside_positions
 from analytics.xlsx_import import is_xlsx, xlsx_sheets, xlsx_to_csv
 from analytics.timeline_xml import is_timeline_xml, timeline_to_csv
 from analytics.json_events import is_json_events, json_to_csv
@@ -1664,6 +1664,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     _merge_drawn_fouls(kept, conflicts)
     _merge_lost_sprints(kept, conflicts)
     _drop_video_beyond(kept, video_duration_s, conflicts)
+    _mark_uncoded_situations(kept, conflicts)
     if conflicts is not None:
         conflicts.extend(score_column_conflicts(kept))
     for row in kept:
@@ -1679,6 +1680,27 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     text = rows_to_csv(kept)
     parsed, _ = load_events(text, period_s=period_s or PERIOD_S, overtime_s=overtime_s)
     return text, parsed, errors, dup[0]
+
+
+def _mark_uncoded_situations(kept, conflicts):
+    """P1-345 : tirs d'une source qui ne code AUCUNE situation (colonne absente ou toujours vide), alors qu'une autre
+    source du même import en code : situation « non codée », pas « jeu placé » (valeur par défaut d'une cellule vide).
+    Avant : fichier P1-P2 avec situations + fichier P3-P4 sans -> tous les tirs de P3-P4 comptés « Jeu placé (6c6) »
+    (tableau par situation gonflé, buts listés en jeu placé). Aucune source ne code de situation : rien ne change
+    (situations non mesurées dans tout le rapport, P1-315)."""
+    open_rows = [r for r in kept if r.pop('_sit_open', False)]
+    coded = any(str(r.get('situation') or '').strip().lower() not in ('', SHOOTOUT) for r in kept
+                if r.get('_tir') or str(r.get('type', '')).lower() == 'possession')
+    marked = [r for r in open_rows if not str(r.get('situation') or '').strip()]
+    if not coded or not marked:
+        return
+    for r in marked:
+        r['situation'] = NOT_CODED
+    if conflicts is not None:
+        sources = sorted({str(r.get('_src', '')).split(', ligne')[0] for r in marked} - {''})
+        conflicts.append(f"situation : {len(marked)} tir{'s' if len(marked) > 1 else ''} sans situation codée "
+                         f"({', '.join(sources[:4])}{'…' if len(sources) > 4 else ''}) alors qu'une autre source en code "
+                         "— comptés « situation non codée » (pas « jeu placé »)")
 
 
 # P2-230 : nom de la joueuse (colonne « Nom » / « Name », « Player » à côté d'une colonne bonnet, ou « 7 Dupont ») :
@@ -2002,6 +2024,7 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
                         kept_parsed[f] = e.get(f)
                 if shot and kept_parsed.get('_sit_open') and not sit_open:
                     kept_row['situation'] = row.get('situation')  # situation codée d'un seul côté : elle complète
+                    kept_row['_sit_open'] = False
                     kept_parsed['situation'], kept_parsed['_sit_open'] = e.get('situation'), False
                 dup[0] += 1  # compté comme doublon entre fichiers (une seule action gardée)
                 continue
@@ -2017,6 +2040,7 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
         row['_but'] = e['type'] == 'tir' and e['issue'] == 'but' and e['situation'] != SHOOTOUT
         row['_tab'] = e['situation'] == SHOOTOUT
         row['_tir'] = e['type'] == 'tir'
+        row['_sit_open'] = e['type'] == 'tir' and sit_open and e['situation'] != SHOOTOUT  # P1-345
         row['_jeu'] = e['type'] not in OPPONENT_LOGGED_TYPES  # P1-301 : action de jeu (pas une faute / un temps mort)
         if row.get('_video_non_calee'):
             uncalibrated.append((n, row.pop('_video_non_calee')))
@@ -2381,7 +2405,8 @@ def _coding_summary(csv_text, names=None, period_s=None, overtime_s=None, readin
         measured=sum(1 for r in coverage if r['statut'] == 'Mesuré'),
         partial=sum(1 for r in coverage if r['statut'] == 'Partiel'),
         situations=_coded_situations(rows, shots, uncoded, misses_known, goals_only),
-        situations_coded=any(e['type'] in ('tir', 'possession') and e['situation'] != 'jeu_place' for e in rows),
+        situations_coded=any(e['type'] in ('tir', 'possession') and e['situation'] not in ('jeu_place', 'non_codee')
+                             for e in rows),
     )
 
 

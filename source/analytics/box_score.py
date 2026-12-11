@@ -690,7 +690,7 @@ def compare_with_coding(rows, events, names=None):
     coded_sit = {'sup': 'superiorite', 'pen': 'penalty', 'ca': 'contre_attaque'}
     for T in ('A', 'B'):
         mine = [r for r in rows if r['equipe'] == T]
-        if not any(e['equipe'] == T and e.get('situation', 'jeu_place') != 'jeu_place' for e in events):
+        if not any(e['equipe'] == T and e.get('situation', 'jeu_place') not in ('jeu_place', 'non_codee') for e in events):
             continue
         # Tirs par situation : seulement si le codage contient aussi des tirs non marqués pour l'équipe (sinon il ne
         # code que les buts et tout écart de tirs serait inventé).
