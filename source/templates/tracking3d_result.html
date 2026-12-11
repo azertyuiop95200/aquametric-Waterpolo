@@ -59,7 +59,7 @@
   {% if not demo and job.mode == 'both' %}
   <div class="t3d-align">
     {% if fusion.alignment.offset is not none %}
-      <p>Chronologies alignées ({{ fusion.alignment.source }}) : <b>t YouTube = t fichier {{ '+' if fusion.alignment.offset >= 0 else '−' }} {{ '%.1f'|format(fusion.alignment.offset|abs) }} s</b>.</p>
+      <p>Chronologies alignées ({{ fusion.alignment.source }}) : <b>t YouTube = t fichier {{ '+' if fusion.alignment.offset >= 0 else '−' }} {{ ('%.1f'|format(fusion.alignment.offset|abs))|replace('.', ',') }} s</b>.</p>
     {% elif fusion.counts.tracking and fusion.counts.gemini %}
       <p class="t3d-msg t3d-warn">Alignement impossible pour l'instant : {{ fusion.alignment.reason }} Les deux sources sont listées séparément, sans fusion.</p>
     {% else %}<p class="muted">La fusion se fera quand les deux sources auront des résultats.</p>{% endif %}
@@ -80,12 +80,12 @@
   <ul class="t3d-events" id="t3d-events">
     {% for e in fusion.events %}
     <li data-t="{{ e.t_fichier if e.t_fichier is not none else '' }}" data-src="{{ e.source }}" tabindex="0" class="{% if not e.compte %}t3d-uncounted{% endif %}">
-      <span class="num">{% if e.t_fichier is not none %}{{ '%.1f'|format(e.t_fichier) }} s{% else %}YT {{ '%d:%02d'|format((e.t_youtube//60)|int, (e.t_youtube%60)|int) }}{% endif %}</span>
+      <span class="num">{% if e.t_fichier is not none %}{{ ('%.1f'|format(e.t_fichier))|replace('.', ',') }} s{% else %}YT {{ '%d:%02d'|format((e.t_youtube//60)|int, (e.t_youtube%60)|int) }}{% endif %}</span>
       <span><span class="t3d-tag t3d-tag-{{ e.famille }}">{{ e.type }}</span> <small>{{ e.equipe }}</small>
         {% if e.acteur %}{{ e.acteur }}{% if e.acteur_suggere %} <small>(n°{{ e.acteur_suggere }} ?)</small>{% endif %}{% elif e.bonnet_gemini %}n°{{ e.bonnet_gemini }}{% endif %}{% if e.receveur %} → {{ e.receveur }}{% endif %}{% if e.cadre %} · cadré{% endif %}
         <span class="t3d-srctag t3d-s-{{ e.source }}">{{ {'both': 'les deux', 'tracking': 'tracking', 'gemini': 'Gemini'}[e.source] }}</span>
         {% if e.note %}<small class="t3d-err"> {{ e.note }}</small>{% endif %}</span>
-      <span class="num">{% if e.vitesse_kmh %}{{ '%.0f'|format(e.vitesse_kmh) }} km/h · {{ '%.1f'|format(e.hauteur_max_m or 0) }} m{% elif e.confiance %}conf. {{ '%.2f'|format(e.confiance) }}{% endif %}</span>
+      <span class="num">{% if e.vitesse_kmh %}{{ '%.0f'|format(e.vitesse_kmh) }} km/h · {{ ('%.1f'|format(e.hauteur_max_m or 0))|replace('.', ',') }} m{% elif e.confiance %}conf. {{ ('%.2f'|format(e.confiance))|replace('.', ',') }}{% endif %}</span>
     </li>
     {% endfor %}
   </ul>

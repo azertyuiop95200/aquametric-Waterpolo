@@ -5,7 +5,7 @@
   <div>
     <span class="eyebrow">TRACKING 3D · RÉGLAGES</span>
     <h1>{{ job.title }}</h1>
-    <p>{{ job.width }}×{{ job.height }} · {{ '%.2f'|format(job.fps) }} images/s · {{ '%.0f'|format(job.duration_s) }} s. Aucune mesure manuelle : le bassin est calibré automatiquement pendant l'analyse (caméra fixe, qui pivote ou qui zoome).</p>
+    <p>{{ job.width }}×{{ job.height }} · {{ ('%.2f'|format(job.fps))|replace('.', ',') }} images/s · {{ '%.0f'|format(job.duration_s) }} s. Aucune mesure manuelle : le bassin est calibré automatiquement pendant l'analyse (caméra fixe, qui pivote ou qui zoome).</p>
   </div>
   <a class="btn" href="/tracking-3d">← Mes analyses</a>
 </section>

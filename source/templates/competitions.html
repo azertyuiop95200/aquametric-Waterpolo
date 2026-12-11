@@ -112,7 +112,7 @@
                 <td>{{row.team_name or '—'}}</td>
                 <td>{{row.goals}}</td>
                 <td>{{row.matches_played if row.matches_played is not none else '—'}}</td>
-                <td>{{'%.2f'|format(row.goals_per_match) if row.goals_per_match is not none else '—'}}</td>
+                <td>{{('%.2f'|format(row.goals_per_match))|replace('.', ',') if row.goals_per_match is not none else '—'}}</td>
                 <td>{{row.penalties if row.penalties is not none else '—'}}</td>
                 <td>{{row.non_penalty_goals if row.non_penalty_goals is not none else '—'}}</td>
                 <td>{% if row.source_url %}<a class="scorer-source" href="{{row.source_url}}" target="_blank" rel="noopener">preuve ↗</a>{% else %}<span class="scorer-source">{{row.source_quality|replace('_',' ')}}</span>{% endif %}</td>

@@ -99,7 +99,7 @@
       <tr><td>{{ p.equipe }}</td><td class="n"><b>{{ p.numero }}</b></td>
         <td class="n">{{ p.presence_min }} min</td><td class="n">{{ p.distance_m }} m</td>
         <td class="n">{{ p.distance_par_min if p.distance_par_min is not none else '—' }}</td>
-        <td class="n">{{ ('%.1f'|format(p.vitesse_max_ms) ~ ' m/s') if p.vitesse_max_ms is not none else '—' }}</td><td class="n">{{ p.sprints }}</td><td class="n">{{ p.possession_s }} s</td></tr>
+        <td class="n">{{ (('%.1f'|format(p.vitesse_max_ms))|replace('.', ',') ~ ' m/s') if p.vitesse_max_ms is not none else '—' }}</td><td class="n">{{ p.sprints }}</td><td class="n">{{ p.possession_s }} s</td></tr>
       {% endfor %}
     </table>
     {% else %}
@@ -118,7 +118,7 @@
           {% for t in data.teams %}{% set pe = q.par_equipe[t.nom] %}
           <td class="n">{{ ('%.0f'|format(100 * pe.possession_s / tot) ~ ' %') if tot else '—' }}</td><td class="n">{{ pe.passes }}</td><td class="n">{{ pe.tirs }}</td><td class="n">{{ pe.pertes }}</td>
           {% endfor %}
-          <td>{{ q.calibration or 'automatique' }}{% if q.erreur_m %} (± {{ '%.1f'|format(q.erreur_m) }} m){% endif %}{% if q.fiable_pct is not none %} · fiable {{ '%.0f'|format(q.fiable_pct) }} %{% endif %}{% if q.non_mesurable_pct %} · {{ '%.0f'|format(q.non_mesurable_pct) }} % exclu{% endif %}</td>
+          <td>{{ q.calibration or 'automatique' }}{% if q.erreur_m %} (± {{ ('%.1f'|format(q.erreur_m))|replace('.', ',') }} m){% endif %}{% if q.fiable_pct is not none %} · fiable {{ '%.0f'|format(q.fiable_pct) }} %{% endif %}{% if q.non_mesurable_pct %} · {{ '%.0f'|format(q.non_mesurable_pct) }} % exclu{% endif %}</td>
         {% else %}
           <td colspan="{{ 4 * data.teams|length }}" class="muted">{{ 'Échec : ' ~ q.message[:120] if q.status == 'error' else ('En cours · ' ~ q.progress ~ ' %' if q.status == 'running' else 'En attente') }}</td><td></td>
         {% endif %}
@@ -177,7 +177,7 @@
       {% for q in data.quarters %}
       <tr><td>{{ q.label }}</td>
         <td>{% if q.ok %}<span class="s-done">Intégré au match</span>{% elif q.status == 'error' %}<span class="s-error">Échec</span>{% elif q.status == 'running' %}<span class="s-run">En cours · {{ q.progress }} %</span>{% else %}En attente{% endif %}</td>
-        <td>{% if q.ok %}{{ q.calibration or 'automatique' }}{% if q.erreur_m %} (± {{ '%.1f'|format(q.erreur_m) }} m){% endif %}{% else %}<span class="muted">{{ q.message[:110] }}</span>{% endif %} · <a href="/tracking-3d/jobs/{{ q.job_id }}">détail</a></td></tr>
+        <td>{% if q.ok %}{{ q.calibration or 'automatique' }}{% if q.erreur_m %} (± {{ ('%.1f'|format(q.erreur_m))|replace('.', ',') }} m){% endif %}{% else %}<span class="muted">{{ q.message[:110] }}</span>{% endif %} · <a href="/tracking-3d/jobs/{{ q.job_id }}">détail</a></td></tr>
       {% endfor %}
     </table>
   </div>
