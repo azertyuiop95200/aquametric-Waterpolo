@@ -432,6 +432,31 @@ def _trailing_rest(cam, cfg, ball2d, obs, fps, radius_m=0.35, min_s=0.5):
     return None
 
 
+def goal_plane_crossing(p0, v0, gx, max_t=3.0, step=0.01):
+    """P2-319 : instant et point où la trajectoire (gravité + traînée) traverse le plan du but ``x = gx``.
+
+    Avant : instant estimé ``(gx - x0) / vx0`` à vitesse horizontale CONSTANTE. Avec la traînée de l'air, un tir de
+    17 m à ~70 km/h arrive au plan du but ~0,15 s plus tard : le point extrapolé était pris trop tôt, encore en
+    montée/au sommet (≈ 1,4 m au lieu de 0,55 m), et un tir dans la lucarne basse sortait « non cadré ».
+    Renvoie (t, point) ou None si le plan n'est pas atteint dans ``max_t`` secondes (ou si le vol s'en éloigne)."""
+    p0 = np.asarray(p0, float)
+    side0 = p0[0] - gx
+    if abs(side0) < 1e-9 or float(v0[0]) * side0 >= 0:
+        return None
+    ts = np.arange(step, max_t + step / 2, step)
+    path = simulate(p0, v0, ts)
+    side = path[:, 0] - gx
+    idx = np.flatnonzero(np.sign(side) != np.sign(side0))
+    if not len(idx):
+        return None
+    j = int(idx[0])
+    a_t, a_p = (0.0, p0) if j == 0 else (float(ts[j - 1]), path[j - 1])
+    b_t, b_p = float(ts[j]), path[j]
+    da, db = a_p[0] - gx, b_p[0] - gx
+    w = da / (da - db) if da != db else 1.0
+    return a_t + w * (b_t - a_t), a_p + w * (b_p - a_p)
+
+
 def _is_blocked_shot(fl, pos, team, left_def, swapped, cfg, fps):
     """P2-317 : vol capté par une défenseuse de CHAMP adverse alors qu'il allait au but = tir contré.
 
@@ -447,9 +472,10 @@ def _is_blocked_shot(fl, pos, team, left_def, swapped, cfg, fps):
     vx = float(fl.v0[0])
     if d0 > BLOCK_MAX_DIST_M or d1 >= d0 or fl.speed_kmh < BLOCK_MIN_KMH or abs(vx) < 0.5:
         return False
-    tt = (gx - fl.p0[0]) / vx
-    if tt <= 0 or tt > 2.0:
+    cross = goal_plane_crossing(fl.p0, fl.v0, gx, max_t=2.0)
+    if cross is None:
         return False
+    tt = cross[0]
     ts = np.linspace(0.0, tt, 25)
     path = simulate(fl.p0, fl.v0, ts)
     if (path[:, 2] < 0).any():          # retombe dans l'eau avant le but : pas un tir
@@ -488,12 +514,13 @@ def classify_flights(flights, players, cfg, fps, swapped=None):
                 # point de passage au plan du but (extrapolé si la gardienne a capté avant)
                 vx = fl.v0[0]
                 if abs(vx) > 0.5:
-                    tt = (gx - fl.p0[0]) / vx
+                    cross = goal_plane_crossing(fl.p0, fl.v0, gx)     # P2-319 : traînée comprise
+                    tt = cross[0] if cross is not None else -1.0
                     # P2-316 : ballon retombé sur l'eau AVANT le plan du but : jamais cadré (l'extrapolation n'a de
                     # sens que si le vol atteint le but ou finit dans les mains de la gardienne)
                     short = fl.extra.get("pose_sur_l_eau") and tt > (fl.f_end - fl.f_start + 1) / fps
                     if tt > 0 and not short:
-                        Pg = simulate(fl.p0, fl.v0, [tt])[0]
+                        Pg = cross[1]
                         on_target = abs(Pg[1] - W / 2) < gw / 2 and 0 <= Pg[2] < cfg.pool.goal_height + 0.1
         blocked = False
         if (not is_shot and ta is not None and fl.to_player is not None and tb is not None and tb != ta

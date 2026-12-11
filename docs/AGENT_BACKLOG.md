@@ -2177,6 +2177,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_missing_periods_banner_p1_339.py` (4 tests).
 
 ### P2 — exhaustivité
+- [x] **P2-319** (passage 199, piste du passage 198 « tir qui entre dans le but sur le banc ») Tir cadré de la page 3D
+  (`tracking3d.ball3d.classify_flights`, `_is_blocked_shot`) : le point de passage au plan du but était extrapolé à
+  l'instant `(gx - x0) / vx0` (vitesse horizontale constante, traînée ignorée). Banc P2-305 avec un tir de 15–17 m
+  à ~70 km/h dans le filet : vol 3D reconstruit à < 0,2 m près, mais le point pris ~0,15 s trop tôt était encore à
+  ~1,4 m de haut → 3 tirs dans le but sur 3 « non cadrés » (% de tirs cadrés faux). FAIT : `goal_plane_crossing`
+  (même modèle gravité + traînée, interpolation au plan x = but) ; aussi pour le tir contré. Tir à côté (2,3 m de
+  l'axe) et au-dessus de la barre restent non cadrés. `tests/test_tracking3d_goal_on_target_p2_319.py` (3 tests dont
+  la chaîne `pipeline.run` complète sous panoramique ; avant : [False, False, False], après : [True, True, False]).
 - [x] **P2-318** (passage 198, lacune du passage 197 « ballon retrouvé ~0,5 s après une téléportation ») Suivi 2D
   du ballon (`tracking3d.ball3d.track_ball_2d`) : un ballon revu ailleurs (sorti du champ, caché, passe non détectée)
   était rejeté par la fenêtre de prédiction pendant 5 images avant d'être repris, sans jamais remplir ces images
@@ -6687,3 +6695,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; tir qui entre dans le but sur le banc ; contres sur le banc (défenseuse qui capte un tir).
+
+
+### 2026-12-11 ~18:40–19:20 UTC (passage 199)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 198. Angle : piste du passage 198
+  « tir qui entre dans le but sur le banc » (ballon visé exactement dans le filet avec le modèle de traînée).
+- Fait : P2-319 (tirs dans le but comptés « non cadrés » : extrapolation au plan du but sans traînée → 3/3 faux ;
+  corrigé par `goal_plane_crossing`, aussi pour le tir contré).
+- Tests : 1 nouveau fichier (3 tests, échouent sans le correctif) ; aucun test existant modifié ; suite complète locale
+  2 229 passés (2 fichiers rapidocr ignorés, verts en CI). Poussé sur main.
+- Lacunes : la gardienne absente du banc (arrêt de la gardienne non mesuré de bout en bout) ; ballon dans le filet
+  vu derrière la ligne de but : état « libre » ensuite (aucun événement « but » déduit — volontaire, à garder
+  « candidat » : le suivi ne voit pas le filet) ; vols hauts du côté opposé perdus (14 %).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; gardienne (bonnet rouge) sur le banc pour mesurer arrêts / tirs cadrés captés.
