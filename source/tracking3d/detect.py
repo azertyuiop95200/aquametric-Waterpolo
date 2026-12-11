@@ -214,6 +214,11 @@ class Detector:
         # carte des objets jaunes immobiles (plots, publicités) pour ne pas les prendre pour le ballon
         self.static_cell = 6
         self.static_map = np.zeros((cam.image_size[1] // 6 + 1, cam.image_size[0] // 6 + 1), np.float32)
+        # P2-310 : caméra mobile (panoramique / zoom) — un objet jaune fixe du décor (flotteurs de la ligne d'eau,
+        # publicité) se déplace À L'IMAGE ; la carte en pixels de l'image courante ne le reconnaissait jamais
+        # (banc P2-305 : ~1,5 faux ballon par image). Avec ``static_ref`` (caméra fixe de référence, même centre),
+        # la carte est tenue dans les pixels de cette caméra (étendue d'une image de chaque côté).
+        self.static_ref = None
         self.kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
         # fermeture adaptée à la taille des bonnets : bouche les chiffres sans souder deux bonnets voisins
         r_mid = float(cam.apparent_radius_px([cfg.pool.length / 2, cfg.pool.width / 2, cfg.cap_height_m],
@@ -270,17 +275,48 @@ class Detector:
         else:
             self.cam = cam
 
-    def warmup(self, frames):
+    def use_static_reference(self, ref_cam: Camera):
+        """P2-310 : carte des objets jaunes fixes tenue dans les pixels d'une caméra fixe de référence (caméra
+        mobile de même centre optique) ; elle couvre une image de plus de chaque côté."""
+        w, h = ref_cam.image_size
+        self.static_ref = ref_cam
+        self.static_map = np.zeros((3 * (h // self.static_cell + 1), 3 * (w // self.static_cell + 1)), np.float32)
+
+    def _static_ij(self, d):
+        """Case de la carte des objets fixes pour une détection (None : hors de la carte)."""
+        if self.static_ref is None:
+            u, v, ou, ov = d.u, d.v, 0, 0
+        else:
+            if not _in_front(self.static_ref, d.X):
+                return None
+            u, v = self.static_ref.project(np.asarray(d.X, float)[None])[0]
+            if not (np.isfinite(u) and np.isfinite(v)):
+                return None
+            ou, ov = self.static_map.shape[1] // 3, self.static_map.shape[0] // 3
+        i, j = int(v) // self.static_cell + ov, int(u) // self.static_cell + ou
+        if not (0 <= i < self.static_map.shape[0] and 0 <= j < self.static_map.shape[1]):
+            return None
+        return i, j
+
+    def warmup(self, frames, cams=None):
         """Repère les objets jaunes fixes (plots, pubs) sur un échantillon d'images réparties
-        dans la vidéo : présents à la même place sur > 40 % des images -> jamais le ballon."""
+        dans la vidéo : présents à la même place sur > 40 % des images -> jamais le ballon.
+        ``cams`` (caméra mobile) : la caméra de chaque image ; à utiliser avec ``use_static_reference``."""
         cnt = np.zeros_like(self.static_map)
-        for fr in frames:
+        cam0 = self.cam
+        for idx, fr in enumerate(frames):
+            if cams is not None:
+                self.set_camera_if_moved(cams[idx])
             hsv = cv2.cvtColor(fr, cv2.COLOR_BGR2HSV)
             m = color_mask(hsv, self.cfg.ball) & self.volume_mask
             hit = np.zeros_like(cnt, bool)
             for d in self._blobs(m, "ball", self.cfg.hand_height_m, self.cfg.ball_radius_m, 30):
-                hit[int(d.v) // self.static_cell, int(d.u) // self.static_cell] = True
+                ij = self._static_ij(d)
+                if ij is not None:
+                    hit[ij] = True
             cnt += hit
+        if cams is not None:
+            self.set_camera_if_moved(cam0)
         if len(frames):
             perm = cnt > 0.4 * len(frames)
             self.static_map[perm] = 1e6
@@ -300,6 +336,14 @@ class Detector:
         cx1, cy1 = min(W0, bx + bw0 + pad), min(H0, by + bh0 + pad)
         mask = mask[cy0:cy1, cx0:cx1]
         x0, y0 = x0 + cx0, y0 + cy0
+        line_lab = line_stats = None
+        if cls == "ball":
+            # P2-310 : flotteurs jaunes d'une ligne d'eau = trait fin morcelé par la compression ; chaque morceau a
+            # la taille d'un ballon lointain (banc P2-305 : ~1,5 faux ballon par image, invisible à la carte des
+            # objets fixes dès que la caméra panoramique). Morceaux recollés (dilatation 3x3) : un morceau d'un
+            # trait long et fin n'est pas un ballon.
+            line_n, line_lab, line_stats, _ = cv2.connectedComponentsWithStats(
+                cv2.dilate(mask, np.ones((3, 3), np.uint8)), 8)
         mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, self.kernel)
         if cls != "ball" and self.close_kernel is not None:
             # boucher les chiffres du bonnet pour obtenir le disque complet (centre et rayon justes)
@@ -320,7 +364,12 @@ class Detector:
                 continue   # pixel au-dessus de l'horizon du plan visé : le point « trouvé » est derrière la caméra
             # R29 : rien hors du bassin (public, bancs, bord) — 1 m de marge pour les bonnets, 2 m pour le ballon
             mg = 2.0 if cls == "ball" else 1.0
-            if not (-mg <= X[0] <= cfg.pool.length + mg and -mg <= X[1] <= cfg.pool.width + mg):
+
+            def _inside(P):
+                return bool(np.all(np.isfinite(P)) and _in_front(self.cam, P)
+                            and -mg <= P[0] <= cfg.pool.length + mg and -mg <= P[1] <= cfg.pool.width + mg)
+
+            if not _inside(X):
                 continue
             r_exp = float(self.cam.apparent_radius_px(X, radius_m))
             ratio = r_obs / max(r_exp, 1e-3)
@@ -333,6 +382,12 @@ class Detector:
                 ok = lo < ratio < hi
             if not ok or aspect < 0.35 or fill < 0.35:
                 continue
+            if line_lab is not None:
+                li = int(line_lab[int(round(cent[i][1])), int(round(cent[i][0]))])
+                if li > 0:
+                    lw, lh = int(line_stats[li, cv2.CC_STAT_WIDTH]), int(line_stats[li, cv2.CC_STAT_HEIGHT])
+                    if max(lw, lh) > 4.0 * max(2.0 * r_exp, 4.0) and min(lw, lh) < 0.35 * max(lw, lh):
+                        continue
             score = aspect * min(fill / 0.785, 1.0) * np.exp(-abs(np.log(ratio)))
             out.append(Detection(cls, float(u), float(v), float(r_obs), float(score), X))
         out.sort(key=lambda d: -d.score)
@@ -381,7 +436,11 @@ class Detector:
         self.static_map *= 0.995
         keep = []
         for d in balls:
-            i, j = int(d.v) // self.static_cell, int(d.u) // self.static_cell
+            ij = self._static_ij(d)
+            if ij is None:
+                keep.append(d)
+                continue
+            i, j = ij
             blk = self.static_map[max(0, i - 1):i + 2, max(0, j - 1):j + 2]
             if blk.max() < 110:
                 keep.append(d)

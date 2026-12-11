@@ -82,11 +82,13 @@ def _fill(img, cam, pts, col):
 
 
 def render(path, duration_s: float = 30.0, fps: float = 10.0, length: float = 25.0, width: float = 20.0, seed: int = 5,
-           players: dict | None = None, zoom: float = 0.0):
+           players: dict | None = None, zoom: float = 0.0, ball: list | None = None):
     """Écrit la vidéo ; renvoie ``camera_at`` (vérité terrain : caméra de l'instant t).
 
     ``players`` : {(équipe, n): [(t, x, y), ...]} une position par image (ex. ``synthetic_pool_video.trajectories``) ;
-    bonnet foncé (A) ou blanc (B) à 0,2 m au-dessus de l'eau, visage dessous, de la plus éloignée à la plus proche."""
+    bonnet foncé (A) ou blanc (B) à 0,2 m au-dessus de l'eau, visage dessous, de la plus éloignée à la plus proche.
+    ``ball`` (P2-310) : [(x, y, z) ou None, ...] une position par image ; ballon jaune de 0,11 m de rayon, dessiné
+    par-dessus les joueuses (vérité terrain : ``ball_trajectory``)."""
     scene = _scene(length, width, seed)
     tex_rng = np.random.default_rng(seed + 1)
     noise = [cv2.GaussianBlur(tex_rng.normal(0, 1, (H_PX // 4, W_PX // 4)).astype(np.float32), (0, 0), 2)
@@ -120,6 +122,46 @@ def render(path, duration_s: float = 30.0, fps: float = 10.0, length: float = 25
             cv2.ellipse(img, (int(fu), int(fv + r)), (int(r * 1.3), int(r)), 0, 0, 360, (120, 160, 220), -1)
             cv2.circle(img, (int(round(u)), int(round(v))), max(2, int(round(r))),
                        (35, 20, 10) if team == "A" else (240, 240, 240), -1, cv2.LINE_AA)
+        bp = ball[k] if ball is not None and k < len(ball) else None
+        if bp is not None:
+            r = float(cam.apparent_radius_px(np.asarray(bp, float), 0.11))
+            (u, v), = cam.project(np.asarray([bp], float))
+            cv2.circle(img, (int(round(u)), int(round(v))), max(2, int(round(r))), (40, 215, 250), -1, cv2.LINE_AA)
         vw.write(img)
     vw.release()
     return lambda t: camera_at(t, duration_s, length, width, zoom)
+
+
+def ball_trajectory(players: dict, duration_s: float, fps: float):
+    """Vérité terrain du ballon (P2-310) : tenu en main (0,45 m) par une joueuse, passes en cloche (sommet ~2,5 m,
+    ~1 s de vol) vers la joueuse suivante, posé sur l'eau (0,11 m) quelques instants. Renvoie
+    ([(x, y, z), ...], [phase, ...]) avec phase « main », « vol » ou « eau » pour chaque image."""
+    order = [("B", 0), ("A", 2), ("B", 3), ("A", 5), ("B", 4), ("A", 1), ("B", 1), ("A", 4)]
+    n = int(duration_s * fps)
+    hold, fly, water = int(1.6 * fps), int(1.0 * fps), int(0.8 * fps)
+    pos, phase = [], []
+    i = 0
+    while len(pos) < n:
+        who, nxt = order[i % len(order)], order[(i + 1) % len(order)]
+        for _ in range(hold):
+            k = min(len(pos), n - 1)
+            _, x, y = players[who][k]
+            pos.append((x + 0.25, y - 0.15, 0.45))
+            phase.append("main")
+        k0 = min(len(pos), n - 1)
+        a = np.array(pos[-1])
+        k1 = min(k0 + fly, n - 1)
+        _, bx, by = players[nxt][k1]
+        b = np.array([bx + 0.25, by - 0.15, 0.45 if i % 3 else 0.11])
+        for j in range(1, fly + 1):
+            s_ = j / fly
+            p = a + (b - a) * s_
+            p[2] += 4 * 2.0 * s_ * (1 - s_)
+            pos.append(tuple(p))
+            phase.append("vol")
+        if i % 3 == 0:
+            for _ in range(water):
+                pos.append(tuple(b))
+                phase.append("eau")
+        i += 1
+    return pos[:n], phase[:n]

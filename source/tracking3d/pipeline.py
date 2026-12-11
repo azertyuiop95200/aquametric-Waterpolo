@@ -94,13 +94,16 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     # caméra mobile : le ballon est suivi dans une caméra « virtuelle » fixe (même centre optique),
     # où ses positions d'une image à l'autre restent comparables.
     vcam = _virtual_camera(track, start_s, (f_end - 1) / fps_src) if track is not None else cam
-    samples = []
+    samples, sample_cams = [], []
+    if track is not None:
+        det.use_static_reference(vcam)    # P2-310 : objets jaunes fixes repérés malgré le panoramique / zoom
     for f in np.linspace(f_start, f_end - 1, max(4, int(getattr(cfg, "warmup_samples", 40)))).astype(int):
         cap.set(cv2.CAP_PROP_POS_FRAMES, int(f))
         ok, fr = cap.read()
         if ok:
             samples.append(fr)
-    n_static = det.warmup(samples)
+            sample_cams.append(track.camera_at(f / fps_src) if track is not None else None)
+    n_static = det.warmup(samples, sample_cams if track is not None else None)
     del samples
     cap.set(cv2.CAP_PROP_POS_FRAMES, f_start)
     log(f"      {n_static} zones jaunes fixes ignorées pour le ballon")

@@ -2177,7 +2177,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_missing_periods_banner_p1_339.py` (4 tests).
 
 ### P2 — exhaustivité
-- [ ] **P2-310** EN COURS 2026-12-11 14:45 UTC (passage 195) Ballon sur le banc P2-305 : mesurer la détection du ballon de la page 3D (`tracking3d.detect.Detector`, `ball3d`).
+- [x] **P2-310** (passage 195, piste du passage 194 « ballon sur le banc ») Détection du ballon de la page 3D
+  (`tracking3d.detect.Detector`) mesurée sur le banc P2-305 : `render(ball=)` + `ball_trajectory()` (ballon jaune tenu
+  à 0,45 m, passes en cloche ~2,5 m, posé sur l'eau ; vérité par image). Mesuré AVANT : rappel tenu 1,00 / eau 1,00 /
+  vol 0,86, mais **~1,5 faux ballon par image**, tous des morceaux de la ligne d'eau jaune du bord opposé (trait fin
+  morcelé par la compression, chaque morceau a la taille d'un ballon lointain) ; la carte des objets jaunes fixes
+  (`warmup` / `filter_static`) était tenue en pixels de l'image COURANTE → inopérante dès que la caméra panoramique.
+  FAIT : (1) morceaux recollés (dilatation 3×3) : un morceau d'un trait long et fin (> 4 diamètres, aspect < 0,35)
+  n'est pas un ballon ; (2) `Detector.use_static_reference(vcam)` + `warmup(frames, cams)` : carte des objets fixes
+  tenue dans les pixels de la caméra virtuelle fixe (même centre), branchée dans `tracking3d/pipeline.py` pour la
+  caméra mobile. Mesuré APRÈS : faux ballons 1,46 → 0,10 par image, rappels inchangés, ballon tenu 0,02 m.
+  `tests/test_tracking3d_ball_bench_p2_310.py` (2 tests, échouent sans le correctif). ESSAYÉ ET ANNULÉ : accepter un
+  ballon rétroprojeté hors du bassin en essayant des hauteurs 1–4 m (vols hauts du côté opposé : rappel vol 0,86 →
+  0,99) — faux ballons 0,10 → 2,06 par image (décor jaune au-dessus du bord opposé) : la justesse prime. Limites
+  connues : ballon sur l'eau positionné à ~1,2 m (rétroprojeté à hauteur de main, 0,45 m) ; reconstruction 3D des vols
+  (`ball3d.reconstruct_ball`) non encore mesurée sur le banc.
 - [x] **P2-303** (passage 189, parcours réel 2 fichiers vidéo + suivi) Page résultat : l'étape 3 « Suivi vidéo » restait
   « Calibration automatique du bassin, puis suivi. » (classe `todo`) après un suivi terminé, en cours ou en échec. FAIT :
   `analysis_result_clean_v2._tracking_state` → « Suivi terminé … (à vérifier) » (étape `done`), « Suivi en cours (n %) »,
