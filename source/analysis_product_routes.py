@@ -417,22 +417,31 @@ def analysis_result(match_id: int, request: Request, db: Session = Depends(get_d
     )
 
 
+EVIDENCE_PACK_EXACT = dict(max_verified_events=32, max_candidates=24)
+EVIDENCE_PACK_DEEP = dict(max_targets=72, max_clips=48, max_image_targets=72, triple_frames=48)
+
+
+def _materialize_evidence_pack(db, match) -> None:
+    build_exact_evidence_pack(db, match, UPLOAD_DIR, EVIDENCE_DIR, **EVIDENCE_PACK_EXACT)
+    materialize_deep_sequence_pack(db, match, UPLOAD_DIR, EVIDENCE_DIR, **EVIDENCE_PACK_DEEP)
+
+
 @router.post("/matches/{match_id}/analysis/evidence-pack")
 def regenerate_exact_evidence(match_id: int, request: Request, db: Session = Depends(get_db)):
     _, match = _owned_match(match_id, request, db)
-    build_exact_evidence_pack(db, match, UPLOAD_DIR, EVIDENCE_DIR, max_verified_events=32, max_candidates=24)
     if _is_owned_upload(match):
-        materialize_deep_sequence_pack(
-            db,
-            match,
-            UPLOAD_DIR,
-            EVIDENCE_DIR,
-            max_targets=72,
-            max_clips=48,
-            max_image_targets=72,
-            triple_frames=48,
-        )
+        # P2-298 : « Max séquences » découpait jusqu'à ~230 extraits / images dans la requête (plusieurs minutes,
+        # coupure du proxy). Au-delà de quelques-uns : tâche de fond, la page résultat dit « en préparation ».
+        from services.analysis_product import pending_exact_evidence
+        from services.deep_analysis_sequences import pending_local_media
+        pending = pending_exact_evidence(db, match, UPLOAD_DIR, **EVIDENCE_PACK_EXACT)
+        pending += pending_local_media(db, match, UPLOAD_DIR, EVIDENCE_DIR, **EVIDENCE_PACK_DEEP)
+        if pending > EXPORT_INLINE_MEDIA:
+            _start_media_job(match.id, _materialize_evidence_pack)
+            return RedirectResponse(f"/matches/{match_id}/analysis/result#sequences", status_code=303)
+        _materialize_evidence_pack(db, match)
     else:
+        build_exact_evidence_pack(db, match, UPLOAD_DIR, EVIDENCE_DIR, **EVIDENCE_PACK_EXACT)
         materialize_deep_sequence_pack(
             db,
             match,
@@ -502,7 +511,20 @@ EXPORT_INLINE_MEDIA = 6  # au-delà, découpe en tâche de fond (P2-297)
 _EXPORT_MEDIA_RUNNING: set[int] = set()
 
 
+def media_in_preparation(match_id: int) -> bool:
+    """P2-298 : des extraits de ce match sont en cours de découpe en tâche de fond (dans ce processus)."""
+    return int(match_id) in _EXPORT_MEDIA_RUNNING
+
+
+def _export_media(session, match) -> None:
+    materialize_deep_sequence_pack(session, match, UPLOAD_DIR, EVIDENCE_DIR, **EXPORT_MEDIA)
+
+
 def _start_export_media(match_id: int) -> bool:
+    return _start_media_job(match_id, _export_media)
+
+
+def _start_media_job(match_id: int, work) -> bool:
     """Découpe en tâche de fond les extraits manquants d'un match (une seule à la fois par match)."""
     import threading
     if match_id in _EXPORT_MEDIA_RUNNING:
@@ -515,8 +537,8 @@ def _start_export_media(match_id: int) -> bool:
             with SessionLocal() as session:
                 match = session.get(Match, match_id)
                 if match is not None:
-                    materialize_deep_sequence_pack(session, match, UPLOAD_DIR, EVIDENCE_DIR, **EXPORT_MEDIA)
-        except Exception as exc:  # la prochaine demande d'export réessaiera
+                    work(session, match)
+        except Exception as exc:  # la prochaine demande réessaiera
             print(f"[export-media] match {match_id} : {type(exc).__name__}: {exc}")
         finally:
             _EXPORT_MEDIA_RUNNING.discard(match_id)

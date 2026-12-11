@@ -306,6 +306,7 @@
 
     <section class="report-card section-wide" id="sequences">
       <h2>Extraits vidéo et séquences détaillées</h2>
+      {% if media_preparing %}<p class="evidence-note" role="status">Extraits vidéo et images en cours de préparation sur le serveur : rechargez cette page dans quelques minutes pour les voir.</p>{% endif %}
       {% if capture_progress.retry_available and capture_progress.media_status != 'complete' %}
       <form action="/matches/{{match.id}}/analysis/captured-clips" method="post"><button class="btn" type="submit">Relancer les extraits de la capture</button></form>
       {% endif %}

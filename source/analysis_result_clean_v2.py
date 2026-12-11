@@ -293,6 +293,14 @@ def _unified_timeline(snapshot: dict, stats_summary: dict | None, db: Session | 
     return timeline
 
 
+def _media_preparing(match_id: int) -> bool:
+    try:
+        from analysis_product_routes import media_in_preparation
+        return media_in_preparation(match_id)
+    except Exception:
+        return False
+
+
 def clean_analysis_result(match_id: int, request: Request, db: Session = Depends(get_db)):
     user, match = _owned_match(match_id, request, db)
     snapshot = analysis_snapshot(db, match)
@@ -325,6 +333,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "sequence_summary": sequence_summary(sequences),
             "source_embed": source_embed,
             "capture_progress": report_progress(match, db=db),
+            "media_preparing": _media_preparing(match.id),  # P2-298
             "category": category_label(getattr(match.team, "category", "")) if getattr(match.team, "category", "") else "Non précisée",  # P3-73
             "video_parts": video_parts,
             "stats_summary": stats_summary,

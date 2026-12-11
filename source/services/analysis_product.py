@@ -104,6 +104,39 @@ def _artifact_exists(match, *, event_id=None, second=None, artifact_type=None, s
     return False
 
 
+def pending_exact_evidence(db, match, upload_dir: Path, *, max_verified_events: int = 16, max_candidates: int = 8) -> int:
+    """P2-298 : nombre d'extraits / images que ``build_exact_evidence_pack`` découperait (mêmes conditions, rien
+    n'est écrit). Sert à ne pas lancer jusqu'à ~110 découpes ffmpeg dans la requête « Max séquences »."""
+    if not (match.video_source == "upload" and match.video_path):
+        return 0
+    if not (Path(upload_dir) / Path(match.video_path).name).exists():
+        return 0
+    from services.event_evidence import verified_events
+    events = [
+        e for e in sorted(verified_events(match.events), key=lambda row: float(row.second or 0))
+        if e.event_type in INTERESTING_EVENT_TYPES
+    ][:max_verified_events]
+    missing = 0
+    for event in events:
+        for kind in ("clip", "screenshot"):
+            if not _artifact_exists(match, event_id=event.id, artifact_type=kind):
+                missing += 1
+    latest_auto = _latest(db, AutonomousAnalysis, match.id)
+    if latest_auto:
+        candidates = db.scalars(
+            select(AutonomousEventCandidate)
+            .where(AutonomousEventCandidate.analysis_id == latest_auto.id)
+            .order_by(AutonomousEventCandidate.confidence_score.desc(), AutonomousEventCandidate.second)
+            .limit(max_candidates)
+        ).all()
+        for candidate in candidates:
+            second = float(candidate.second or 0)
+            for kind in ("clip", "screenshot"):
+                if not _artifact_exists(match, second=second, artifact_type=kind, source_prefix="analysis_exact_candidate"):
+                    missing += 1
+    return missing
+
+
 def build_exact_evidence_pack(
     db,
     match,
