@@ -6740,5 +6740,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Lacunes : ricochets multiples non modélisés ; tir rebondi contré ; gardienne qui plonge toujours absente du banc ;
   vols hauts du côté opposé perdus (14 %).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Essai complémentaire (non commité, banc) : passe rebondie de 10 m (rebond e = 0,55, k = 0,75) captée par une
+  coéquipière IMMOBILE : rebond retrouvé 3/3 (erreur 7–9 px → 1,0–1,1 px, vitesse à ± 1 km/h), mais « passe » 1/3
+  seulement — dans les 2 autres cas le ballon tenu immobile par une receveuse immobile n'est plus détecté juste après
+  la réception (probablement la carte des objets fixes P2-310 : artefact du banc, une vraie receveuse bouge) → « vol »
+  sans receveuse. Piste : faire nager la receveuse sur le banc avant de conclure à un défaut.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
-  1080p ; gardienne qui se déplace / plonge sur le banc ; passe rebondie captée par une coéquipière (end_hint + rebond).
+  1080p ; gardienne qui se déplace / plonge sur le banc ; passe rebondie vers une receveuse qui nage (banc).
