@@ -6111,3 +6111,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p.
+
+### 2026-12-11 ~03:40–04:15 UTC (passage 184)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 183. Angle nouveau : PERFORMANCE mesurée
+  (TestClient, codages synthétiques de 475 et 2 900 lignes, 10 à 30 matchs par compte), puis lacune du passage 180
+  (exclusions d'une seule équipe).
+- Fait : P2-293 (résumé du codage en cache par contenu : « Vos matchs » 10 gros matchs 4,1 s → 0,07 s), P3-89
+  (contrôle « supériorité sans exclusion » O(n³) → O(n²), résumé 0,39 → 0,14 s), P3-90 (moment du tir : tirs adverses
+  filtrés une fois), P1-335 (exclusions codées d'un seul côté : plus de « bilan +12 », « 0 », « 0/0 » affirmés ;
+  « – », planchers, couverture « Partiel », point clé « à vérifier »), P2-294 (statistiques calculées en cache : fiche
+  équipe 30 matchs 1,3 → 0,25 s).
+- Tests : 4 nouveaux fichiers (10 tests ; équivalence aléatoire contre les anciennes formules pour P3-89 / P3-90) ;
+  aucun test existant modifié ; suite complète locale 2 123 → 2 127 → 2 128 → 2 131 → 2 132 passés avant chaque push
+  (2 fichiers rapidocr désélectionnés, verts en CI). Poussé directement sur main.
+- Lacunes : 1ᵉʳ affichage (cache froid) d'une fiche équipe à gros codages toujours lent (~0,4 s par match de 2 900 lignes :
+  lecture + contrôles de cohérence) ; caches par processus (chaque worker a le sien) ; `advanced._in_possession` balaie
+  tout le codage par possession (0,09 s) ; import limité à 3 000 actions (`app_bridge.MAX_EVENTS`, message clair) — à
+  relever seulement si un vrai codage détaillé le dépasse ; interceptions / contres codés d'un seul côté restent « 0 »
+  chez l'autre (décision P1-300 gardée : 0 plausible).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
+  P0-14 (b–d) sur vraies vidéos 1080p ; mesurer le temps des pages d'un match VIDÉO analysé (page résultat, suivi).
