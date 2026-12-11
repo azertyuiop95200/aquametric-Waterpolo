@@ -72,8 +72,9 @@ def upload_analysis_background(match_id, job_id, include_audio):
 
 def _upload_analysis(match_id, job_id, include_audio):
     from analysis_product_routes import UPLOAD_DIR, EVIDENCE_DIR
-    from services.complete_analysis_runner import run_complete_analysis
+    from services.complete_analysis_runner import EXACT_EVIDENCE, run_complete_analysis
     from services.deep_analysis_sequences import materialize_deep_sequence_pack
+    from services.analysis_product import build_exact_evidence_pack
     with SessionLocal() as db:
         match, job = db.get(Match, match_id), db.get(AnalysisJob, job_id)
         if not match or not job:
@@ -89,6 +90,13 @@ def _upload_analysis(match_id, job_id, include_audio):
             db.commit()
             materialize_deep_sequence_pack(db, match, UPLOAD_DIR, EVIDENCE_DIR,
                                            max_targets=72, max_clips=48, max_image_targets=72, triple_frames=48)
+            # P3-92 : preuves exactes après la galerie : seuls les instants qu'elle ne couvre pas sont découpés.
+            # Complément facultatif : son échec ne fait pas échouer une analyse dont statistiques et galerie existent.
+            try:
+                build_exact_evidence_pack(db, match, UPLOAD_DIR, EVIDENCE_DIR, **EXACT_EVIDENCE)
+            except Exception as exc:
+                db.rollback()
+                print(f"[upload-analysis] match {match_id} : preuves exactes non découpées : {type(exc).__name__}: {exc}")
             job.status, job.progress, job.message = "complete", 100, "Traitement terminé ; le rapport indique la couverture et les mesures disponibles."
             match.status = "analysis_ready"
         except Exception as exc:

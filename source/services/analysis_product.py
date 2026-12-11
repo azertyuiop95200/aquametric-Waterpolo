@@ -104,6 +104,24 @@ def _artifact_exists(match, *, event_id=None, second=None, artifact_type=None, s
     return False
 
 
+def _deep_covers(match, second: float, artifact_type: str, evidence_dir: Path | None = None) -> bool:
+    """P3-92 : un extrait / une image de la galerie profonde (``analysis_deep_*``, la seule affichée par le rapport)
+    existe déjà à cet instant (≤ 0,55 s, même tolérance que la galerie) : ne pas redécouper le même moment.
+    Mesuré : chaque candidat automatique avait 2 extraits + 2 images identiques (≈ 1,5 s de ffmpeg chacun)."""
+    for artifact in list(getattr(match, "media_artifacts", []) or []):
+        source = str(getattr(artifact, "source", "") or "")
+        if not source.startswith("analysis_deep_") or artifact.artifact_type != artifact_type or not artifact.file_path:
+            continue
+        if artifact_type == "screenshot" and not source.endswith("_focus"):
+            continue
+        if abs(float(artifact.second or 0) - float(second)) > 0.55:
+            continue
+        if evidence_dir is not None and not (Path(evidence_dir) / Path(artifact.file_path).name).is_file():
+            continue
+        return True
+    return False
+
+
 def pending_exact_evidence(db, match, upload_dir: Path, *, max_verified_events: int = 16, max_candidates: int = 8) -> int:
     """P2-298 : nombre d'extraits / images que ``build_exact_evidence_pack`` découperait (mêmes conditions, rien
     n'est écrit). Sert à ne pas lancer jusqu'à ~110 découpes ffmpeg dans la requête « Max séquences »."""
@@ -119,7 +137,8 @@ def pending_exact_evidence(db, match, upload_dir: Path, *, max_verified_events: 
     missing = 0
     for event in events:
         for kind in ("clip", "screenshot"):
-            if not _artifact_exists(match, event_id=event.id, artifact_type=kind):
+            if not _artifact_exists(match, event_id=event.id, artifact_type=kind) \
+                    and not _deep_covers(match, float(event.second or 0), kind):
                 missing += 1
     latest_auto = _latest(db, AutonomousAnalysis, match.id)
     if latest_auto:
@@ -132,7 +151,8 @@ def pending_exact_evidence(db, match, upload_dir: Path, *, max_verified_events: 
         for candidate in candidates:
             second = float(candidate.second or 0)
             for kind in ("clip", "screenshot"):
-                if not _artifact_exists(match, second=second, artifact_type=kind, source_prefix="analysis_exact_candidate"):
+                if not _artifact_exists(match, second=second, artifact_type=kind, source_prefix="analysis_exact_candidate") \
+                        and not _deep_covers(match, second, kind):
                     missing += 1
     return missing
 
@@ -183,7 +203,8 @@ def build_exact_evidence_pack(
         second = float(event.second or 0)
         analysis_type = _analysis_type(event.event_type)
         if local_video:
-            if not _artifact_exists(match, event_id=event.id, artifact_type="clip"):
+            if not _artifact_exists(match, event_id=event.id, artifact_type="clip") \
+                    and not _deep_covers(match, second, "clip", evidence_dir):
                 try:
                     media = create_clip(source_path, evidence_dir, second, before=3.0, after=5.0)
                     artifact = MediaArtifact(
@@ -197,7 +218,8 @@ def build_exact_evidence_pack(
                     db.add(artifact); created.append(artifact)
                 except MediaGenerationError:
                     pass
-            if not _artifact_exists(match, event_id=event.id, artifact_type="screenshot"):
+            if not _artifact_exists(match, event_id=event.id, artifact_type="screenshot") \
+                    and not _deep_covers(match, second, "screenshot", evidence_dir):
                 try:
                     media = create_screenshot(source_path, evidence_dir, second)
                     artifact = MediaArtifact(
@@ -229,7 +251,8 @@ def build_exact_evidence_pack(
             second = float(candidate.second or 0)
             label = _title(candidate.event_type, "Candidat · ")
             note = f"{candidate.summary} · {confidence_label_fr(candidate.confidence_label)}. Candidat automatique, non promu en fait confirmé."
-            if not _artifact_exists(match, second=second, artifact_type="clip", source_prefix="analysis_exact_candidate"):
+            if not _artifact_exists(match, second=second, artifact_type="clip", source_prefix="analysis_exact_candidate") \
+                    and not _deep_covers(match, second, "clip", evidence_dir):
                 try:
                     media = create_clip(source_path, evidence_dir, second, before=2.5, after=4.5)
                     artifact = MediaArtifact(
@@ -242,7 +265,8 @@ def build_exact_evidence_pack(
                     db.add(artifact); created.append(artifact)
                 except MediaGenerationError:
                     pass
-            if not _artifact_exists(match, second=second, artifact_type="screenshot", source_prefix="analysis_exact_candidate"):
+            if not _artifact_exists(match, second=second, artifact_type="screenshot", source_prefix="analysis_exact_candidate") \
+                    and not _deep_covers(match, second, "screenshot", evidence_dir):
                 try:
                     media = create_screenshot(source_path, evidence_dir, second)
                     artifact = MediaArtifact(

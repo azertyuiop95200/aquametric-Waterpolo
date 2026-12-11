@@ -422,8 +422,9 @@ EVIDENCE_PACK_DEEP = dict(max_targets=72, max_clips=48, max_image_targets=72, tr
 
 
 def _materialize_evidence_pack(db, match) -> None:
-    build_exact_evidence_pack(db, match, UPLOAD_DIR, EVIDENCE_DIR, **EVIDENCE_PACK_EXACT)
+    # Galerie d'abord : les preuves exactes ne comblent que les instants qu'elle ne couvre pas (P3-92).
     materialize_deep_sequence_pack(db, match, UPLOAD_DIR, EVIDENCE_DIR, **EVIDENCE_PACK_DEEP)
+    build_exact_evidence_pack(db, match, UPLOAD_DIR, EVIDENCE_DIR, **EVIDENCE_PACK_EXACT)
 
 
 @router.post("/matches/{match_id}/analysis/evidence-pack")
