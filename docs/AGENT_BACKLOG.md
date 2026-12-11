@@ -6086,7 +6086,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; vérifier si les 3 recherches d'équipe par nom seul sont atteignables.
 
-### 2026-12-11 ~02:40–03:15 UTC (passage 183)
+### 2026-12-11 ~02:40–03:00 UTC (passage 183)
 - Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
   humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 182. Lacune du passage 182 vérifiée :
   `_url_team` (analysis_product_routes) et `_analysis_team` (url_analysis_routes) sont sur `POST /analysis/url/create`,
