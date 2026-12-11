@@ -548,6 +548,21 @@ def sequence_gallery(db, match, *, max_total: int = 72) -> list[dict]:
                      and (evidence_dir / Path(a.file_path).name).is_file()), None)
         screenshots = [a for a in near if a.artifact_type == "screenshot" and a.file_path
                        and (evidence_dir / Path(a.file_path).name).is_file()]
+        if clip is None or not screenshots:
+            # P2-299 : au-delà du quota d'extraits de la galerie (48 sur 72 cibles), un « preuve exacte » découpé pour
+            # ce même instant (événement vérifié / candidat, P3-92) était caché : carte « extrait non disponible ».
+            exact = [
+                a for a in artifacts
+                if str(a.source or "").startswith("analysis_exact")
+                and abs(float(a.second or 0) - second) <= 0.55 and a.file_path
+                and (evidence_dir / Path(a.file_path).name).is_file()
+            ]
+            exact.sort(key=lambda a: (0 if target.get("event_id") and a.event_id == target.get("event_id") else 1,
+                                      a.id or 0))
+            if clip is None:
+                clip = next((a for a in exact if a.artifact_type == "clip"), None)
+            if not screenshots:
+                screenshots = [a for a in exact if a.artifact_type == "screenshot"][:1]
         screenshots.sort(key=lambda a: (float(a.start_second or 0), a.id or 0))
         bookmark = next((a for a in near if a.artifact_type == "bookmark" and a.external_url), None)
         start = float(target["start_second"])
