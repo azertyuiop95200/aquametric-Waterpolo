@@ -708,7 +708,7 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
     else:
         import_html = ""
     menu = ("position:absolute;z-index:20;margin-top:6px;display:grid;gap:2px;padding:6px;border:1px solid #8884;"
-            "border-radius:10px;background:Canvas;min-width:220px")
+            "border-radius:10px;background:Canvas;min-width:220px;max-width:calc(100vw - 32px);right:0")
     nav = (f'<div style="font:14px system-ui;padding:10px 28px;display:flex;gap:18px;flex-wrap:wrap;align-items:center">'
            f'<a href="/matches/{match.id}/analysis/result">← Retour au match</a>'
            f'<a href="/matches/{match.id}/codage">Coder le match</a>'

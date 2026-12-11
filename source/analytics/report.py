@@ -90,6 +90,8 @@ tr:hover td{background:color-mix(in srgb,var(--accent) 6%,transparent)}
 .cmp .lab{text-align:center;color:var(--text2)}.bar{height:12px;border-radius:0 4px 4px 0}.cmp .l .bar{border-radius:4px 0 0 4px}
 svg text{fill:var(--text2);font-size:11px}.legend{font-size:12.5px;color:var(--text2);display:flex;gap:14px;flex-wrap:wrap;margin:6px 0}
 footer{color:var(--text2);font-size:12px;text-align:center;padding:20px}
+@media(max-width:820px){main{padding:14px 12px 48px}section{padding:14px 12px}header,nav{padding-left:14px;padding-right:14px}nav{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}
+section table{display:block;max-width:100%;overflow-x:auto}.grid2>*,.tiles>*{min-width:0}.cmp{grid-template-columns:1fr 110px 1fr}}
 """
 
 SORT_JS = """document.querySelectorAll('table.sortable th').forEach((th,i)=>th.onclick=()=>{const tb=th.closest('table').tBodies[0];
