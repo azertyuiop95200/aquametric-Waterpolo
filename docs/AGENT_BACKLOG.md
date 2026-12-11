@@ -2177,6 +2177,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_missing_periods_banner_p1_339.py` (4 tests).
 
 ### P2 — exhaustivité
+- [x] **P2-313** (passage 196, piste du passage 195 « `classify_flights` non mesuré ») Classement des vols de la page 3D
+  (`tracking3d.ball3d.classify_flights`) : tout vol se terminant à moins de 2,5 m du but attaqué, dans l'axe, était un
+  « tir » — y compris la passe la plus courante du water-polo, de l'extérieur vers la pointe postée à ~2 m, RATTRAPÉE
+  par une coéquipière (tirs gonflés, passes à la pointe perdues). FAIT : vol rattrapé par une joueuse de la même équipe
+  = « passe », jamais un tir. `tests/test_tracking3d_centre_pass_p2_313.py` (2 tests ; le 1er échoue sans le correctif,
+  le 2e vérifie que le tir capté par la gardienne adverse et le tir au fond restent des tirs).
 - [x] **P2-312** (passage 195, mesuré sur le banc P2-310 avec ballon) Reconstruction 3D du ballon
   (`tracking3d.ball3d.reconstruct_ball`) : une passe retombée sur l'eau, immobile, puis ramassée par une joueuse était
   ajustée comme UN vol de la lanceuse jusqu'à cette joueuse, en passant par les images où le ballon flotte :

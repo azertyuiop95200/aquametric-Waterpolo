@@ -380,7 +380,8 @@ def classify_flights(flights, players, cfg, fps, swapped=None):
         kind = "vol"
         on_target = False
         is_shot = False
-        if ta is not None and players[fl.from_player]["cls"] != "GK":
+        # P2-313 : rattrapé par une coéquipière = passe (ex. passe à la pointe postée à 2 m du but adverse), jamais un tir
+        if ta is not None and tb != ta and players[fl.from_player]["cls"] != "GK":
             sw = swapped is not None and 0 <= fl.f_start < len(swapped) and bool(swapped[fl.f_start])
             gx = L if left_def[ta] != sw else 0.0    # but attaqué (inversé après la mi-temps)
             d0, d1 = abs(pos[0, 0] - gx), abs(pos[-1, 0] - gx)
