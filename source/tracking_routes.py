@@ -250,7 +250,8 @@ def run_tracking(match_id: int) -> None:
         db.rollback()
         row = _row(db, match_id)
         if row:
-            row.status, row.message = "failed", f"Suivi impossible : {exc}"[:500]
+            from services.tracking_setup import clip_message
+            row.status, row.message = "failed", clip_message(f"Suivi impossible : {exc}")
             row.updated_at = datetime.now(timezone.utc)
             db.commit()
     finally:
@@ -327,8 +328,8 @@ def _run_parts(db: Session, row: MatchTracking, video: Path, cal: dict, pool: Po
             failures.append({**seg, "raison": str(exc)[:300]})
         done += seg["fin_s"] - seg["debut_s"]
     if not results:
-        raise ValueError("aucune partie de la vidéo n'a pu être calibrée — " +
-                         " ; ".join(f"partie {f['partie']} : {f['raison']}" for f in failures))
+        from services.tracking_setup import parts_failure_message
+        raise ValueError(parts_failure_message(failures))
     merged = merge_segment_results(results, failures)
     errs = [p["erreur_m"] for p in per_part if p.get("erreur_m") is not None]
     cal = {**cal, "methode": "automatique par partie", "parties": per_part,

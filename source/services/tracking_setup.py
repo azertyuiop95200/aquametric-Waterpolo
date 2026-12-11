@@ -228,6 +228,33 @@ def part_segments(parts: list[dict] | None, start_s: float = 0.0, end_s: float |
     return out
 
 
+def parts_failure_message(failures: list[dict]) -> str:
+    """P2-301 : aucune partie calibrable — une raison commune n'est écrite qu'une fois (« parties 1 et 2 : … ») au lieu
+    d'être répétée par partie (message de 500+ caractères coupé au milieu d'un mot dans l'état du suivi)."""
+    groups: dict[str, list] = {}
+    for f in failures:
+        groups.setdefault(str(f.get("raison") or "raison inconnue"), []).append(f.get("partie"))
+    lines = []
+    for reason, parts in groups.items():
+        names = [str(p) for p in parts]
+        label = (f"partie {names[0]}" if len(names) == 1
+                 else "parties " + ", ".join(names[:-1]) + " et " + names[-1])
+        lines.append(f"{label} : {reason}")
+    return "aucune partie de la vidéo n'a pu être calibrée — " + " ; ".join(lines)
+
+
+def clip_message(text: str, limit: int = 500) -> str:
+    """Coupe un message d'état à ``limit`` caractères sur une fin de mot, avec « … » (jamais « Choisis »)."""
+    text = str(text)
+    if len(text) <= limit:
+        return text
+    cut = text[:limit - 1]
+    space = cut.rfind(" ")
+    if space > limit // 2:
+        cut = cut[:space]
+    return cut.rstrip(" ,;:—-") + "…"
+
+
 def _part_line(d: dict) -> str:
     span = f"{d['debut_s']:.0f}–{d['fin_s']:.0f} s"
     if d.get("statut") == "suivie":
