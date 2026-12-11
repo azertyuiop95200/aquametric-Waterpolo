@@ -6208,3 +6208,28 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; profiler `run_rapid_analysis` / OCR du tableau (≈ 17 s sur 2 min).
+
+
+### 2026-12-11 ~06:40–07:40 UTC (passage 187)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 186. Profilage de l'OCR du tableau
+  (priorité du passage 186) : 4 s sur 2 min de vidéo 720p (10 images, ~27 appels Tesseract), rien à gagner. Angle
+  retenu : parcours réels (TestClient + vidéos ffmpeg AVEC un vrai bandeau « HOME 3 - 2 AWAY Q2 7:59 » au chrono qui
+  défile) — fichier unique, 2 fichiers (Q1 « 1-0 » puis Q3 « 5-4 »), fichier avec un but au tableau (3-2 → 4-2).
+- Fait : P1-336 (périodes lues au tableau gardées : une vidéo P3–P4 n'est plus renumérotée P1–P2, complétion limitée
+  aux périodes après la dernière lue ; « Période 2 » au lieu de « 2 »), P1-337 (limite Vision « aucune lecture du
+  score » remplacée quand le tableau a été lu), P3-93 (décimaux à la virgule dans 7 gabarits), P1-338 (saut de score
+  > 2 entre deux fichiers : plus aucun but n'était repéré jusqu'à la fin de la vidéo ; période absente signalée),
+  P2-300 (« Goal candidate home » → libellé français, « 39,9 s »).
+- Tests : 6 nouveaux fichiers (12 tests, ceux des correctifs échouent sans eux) ; aucun test existant modifié ; suite
+  complète locale 2 145 → 2 150 → 2 152 → 2 155 → 2 157 passés avant chaque push (2 fichiers rapidocr désélectionnés,
+  verts en CI). Poussé directement sur main.
+- Lacunes : avec 2 fichiers Q1 + Q3, rien n'indique en tête du rapport (bandeau « Résultats partiels ») que la Q2
+  manque — seul le candidat de changement de période le dit ; le rapport statistique d'un match sans codage montre
+  une ligne « P1 » même si la vidéo ne couvre que la Q2 (aucune donnée, sans conséquence chiffrée) ; d'autres types
+  de candidats peuvent encore s'afficher via le repli « mon_type » → « Mon type » (anglais) : balayer
+  `services/*` pour les `event_type` émis sans libellé.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
+  P0-14 (b–d) sur vraies vidéos 1080p ; période(s) absente(s) dans le bandeau « Résultats partiels » ; balayage des
+  libellés de candidats anglais.
