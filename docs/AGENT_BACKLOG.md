@@ -2191,6 +2191,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   réception « au rebond » reste indiscernable en 2D (ballon à l'eau juste devant la receveuse = même pixel que tenu).
   RESTE : vitesse encore surestimée (~32 au lieu de ~21 km/h) car la réception est supposée à hauteur de main alors
   que le ballon est au ras de l'eau ; candidat à vérifier comme tout le suivi.
+  Passage 203 — ESSAYÉ ET ANNULÉ (hauteur de réception libre) : contrainte de fin remplacée par le PIXEL de réception
+  + hauteur libre dans [rayon du ballon ; 1,2 m] (+ ballon à ≤ 0,6 m de la receveuse). Même passe : 4,1 m → 3,4 m,
+  26 km/h, erreur 1,08 → 1,94 px (un seul arc ne peut pas finir bas sur une trajectoire à rebond ; le rebond n'est
+  jamais essayé sous 2 px et 3 images à 10 i/s ne le montrent pas). Variante « fin au ras de l'eau » seule : 1,06 px
+  contre 1,08 (indécidable), 24,6 km/h ; sur la passe longue A3 → A5 (rebond retenu) l'hypothèse « main » reste
+  meilleure (1,41 contre 1,65 px). Conclusion : non décidable à 10 i/s sur le banc ; à reprendre seulement à 25-30 i/s
+  ou avec une vraie vidéo (le défaut ne touche que la vitesse affichée d'une passe reçue au rebond).
   `tests/test_tracking3d_pass_distance_to_catch_p2_322.py` (3 ; le 3e échoue sans le correctif).
 - [x] **P2-321** (passage 201, piste du passage 200 « passe rebondie vers une receveuse qui nage ») Passe courte
   de la page 3D (`tracking3d.ball3d.reconstruct_ball`). Banc P2-305 à 10 i/s, receveuse qui nage (trajectoires du
@@ -6802,3 +6809,27 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; gardienne qui plonge sur le banc ; hauteur de réception (main vs ras de l'eau) déduite de la dynamique.
+
+
+### 2026-12-11 ~22:40–23:25 UTC (passage 203)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 encore ouverte ; P1-296 : vraie capture
+  YouTube ; P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 202.
+- Parcours réel de bout en bout (TestClient, sans simulation) « nouvelle analyse depuis 2 fichiers de stats »
+  (`periode1.csv` + `periode2.csv`, séparateur `;`, 36 lignes : tirs localisés toutes issues, situations, exclusions
+  d'une seule équipe) : `/statistiques`, `/analysis/result`, `/matches/{id}`, `/codage`, `report.html`,
+  `statistiques.csv` → tous 200, aucun « None / nan / undefined ». Chiffres recalculés À LA MAIN : score 5–4, % tirs
+  cadrés, % arrêts (20 % / 29 %), contres 4/2, arrêts par période, temps en tête (3:53 / 9:47 / égalité 2:20), plus
+  longue période sans marquer (8:22 / 5:45), séries, zones (somme = tirs), tirs « en supériorité » sans exclusion dans
+  les 20 s (4:55 et 5:00) → TOUS JUSTES ; périodes 3–4 manquantes et exclusions d'un seul côté bien signalées.
+- Essai P2-322 suite (hauteur de réception d'une passe au rebond) : annulé, chiffres notés sous P2-322 ; code remis
+  à l'identique.
+- Examiné sans changer : but codé à la MÊME seconde qu'une exclusion. « Exclusions suivies d'un but » et le tableau
+  des exclusions comptent `0 <= Δt` ; l'alerte P1-242 « buts en supériorité inconnus » compte `0 < Δt`. Départager
+  par l'ordre des lignes serait faux en multi-fichiers (une feuille de fautes importée après la feuille de tirs met
+  toutes les exclusions « après ») et `consistency._excl_window` admet déjà 2 s d'imprécision de saisie : laissé tel
+  quel (piste : n'agir que si une vraie feuille montre le cas).
+- Tests : aucun code modifié ; 5 tests P2-321/P2-322 passés avant et après l'essai.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; gardienne qui plonge sur le banc ; même audit de bout en bout pour l'entrée « lien YouTube + fichier de
+  stats » et « vidéo en plusieurs fichiers » (TestClient + vidéo ffmpeg).
