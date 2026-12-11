@@ -413,7 +413,8 @@ def run_mosaic_analysis(
         return {"job": job, "vision": vision, "autonomy": autonomy, "summary": summary, "candidates": candidates}
     except Exception as exc:
         job.status = "failed"
-        job.message = str(exc)
+        from services.analysis_failure import unreadable_video_message
+        job.message = unreadable_video_message(exc) or str(exc)  # P1-344
         match.status = "browser_capture_failed"
         db.commit()
         if isinstance(exc, RapidAnalysisError):

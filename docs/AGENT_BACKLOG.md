@@ -3174,6 +3174,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   séances vidéo, intelligence, bibliothèques (tous rendus par des environnements où `install_rating_labels` est appelé).
   `tests/test_date_fr_p3_95.py` (3 tests, dont 7 pages vérifiées sans « 2026-12-05 »).
 
+- [x] **P1-344** (passage 192, fichier vidéo importé) Vidéo importée dont aucune image ne se décode (fichier corrompu,
+  export incomplet, autre format renommé en .mp4 — accepté à l'import, échec en tâche de fond) : la tâche gardait le
+  texte anglais brut « Video metadata is present but frames cannot be decoded… » (ou « relance l'analyse », inutile)
+  et la page résultat affichait « Analyse automatique pas encore faite … aucun traitement vidéo n'a encore eu lieu »,
+  bloc replié sous « pas encore de données (importe ou capture la vidéo) » alors que la vidéo était importée. FAIT :
+  `services/analysis_failure.unreadable_video_message` (« Fichier vidéo illisible … Réexporte en MP4 (H.264) puis
+  importe-la de nouveau ») dans `rapid_match_analysis`, `live_frame_match_analysis`, `mosaic_match_analysis` et
+  `video_action_routes._upload_analysis` (autres erreurs : message inchangé) ; `analysis_scoreboard_evidence.html` :
+  tâche en échec = « L'analyse automatique a échoué » + message (page résultat ET rapport exporté) ; bloc ouvert avec
+  « échec de l'analyse de la vidéo importée ». `tests/test_unreadable_video_failure_p1_344.py` (2, le 2e échoue sans).
+- [x] **P3-96** (passage 192, fichiers de stats ; trouvé par un fuzzing de l'import) Fichier séparé par « | » (export de
+  base de données, tableau copié d'un wiki) : lu comme une seule colonne, refusé « colonnes obligatoires absentes ».
+  FAIT : `app_bridge.sniff_delimiter` retient « | » s'il sépare ≥ 3 colonnes ET domine strictement « , » « ; » tab
+  (un « | » dans un libellé ne change rien). `tests/test_pipe_separator_period_length_p3_96.py`.
+- [x] **P3-97** (passage 192) Durée de période « 8 min » / « 7 minutes » / « 6 mn » / « 5' » / « 480 sec » refusée avec
+  « chrono '8 min' illisible » (renvoyait à la colonne chrono). Formulaires = listes déroulantes, mais CLI, logiciel
+  local (`station_routes`) et API acceptent du texte. FAIT : `events.parse_period_length` lit ces unités ; illisible =
+  « durée de période illisible « huit » : écrire des minutes (ex. 8 ou 8 min) ou m:ss ». Même fichier de tests.
+
 ## Journal
 
 ### 2026-12-02 (passage 1)
@@ -6413,3 +6432,28 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   désormais ~0,2 m ; précision réelle à établir sur vraies vidéos).
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; repère du côté proche (poteaux de buts) pour le tangage ; détection des petits bonnets sur vraie vidéo.
+
+
+### 2026-12-11 ~11:40–12:20 UTC (passage 192)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 191. Angle : vérification indépendante
+  de la justesse et de la robustesse du parcours sans vidéo et YouTube. Outils (scratchpad, non versionnés) :
+  (1) robot qui suit tous les liens d'un match (fichier de stats + lien YouTube ; YouTube seul en 2 parties) et
+  cherche None/NaN/undefined/anglais/« {{ » et HTTP ≥ 400 : 19 et 21 pages, RIEN trouvé (le seul 404 était la
+  redirection externe vers youtu.be suivie par TestClient) ; scores identiques sur toutes les pages ;
+  (2) recalcul à la main de `statistiques_equipes.csv` sur un codage aléatoire de 56 actions (buts, tirs, cadrés,
+  arrêts et %, contres, exclusions commises / obtenues, penalties, buts en infériorité, contre-attaques) : tout juste ;
+  (3) fuzzing de l'import (230 fichiers aléatoires, séparateurs / encodages / valeurs absurdes ; 11 pages + .zip par
+  import réussi) : 0 erreur 500. Deux défauts de lecture trouvés : P3-96, P3-97. (4) import de fichiers vidéo
+  piégés (« ../../evil.mp4 », « ..\\..\\w.mp4 », nom de 300 caractères, .exe, fichier vide) : chemins sûrs, refus
+  clairs ; mais un faux .mp4 était accepté puis échouait en silence → P1-344.
+- Fait : P3-96 (séparateur « | »), P3-97 (durée de période « 8 min »), P1-344 (vidéo importée illisible : échec dit
+  en français avec la marche à suivre, plus de « aucun traitement n'a eu lieu »).
+- Tests : 2 nouveaux fichiers (16 tests, 8 échouent sans les correctifs) ; aucun test existant modifié ; suite complète
+  locale 2 182 (avant) → 2 198 passés (2 fichiers rapidocr désélectionnés, verts en CI). Poussé sur main.
+- Lacunes : aucune nouvelle côté import / rapport. La justesse des statistiques codées semble acquise ; le reste de
+  l'objectif dépend de vraies vidéos (suivi, bonnets, ballon) et d'actions humaines.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; tangage de la calibration auto (repère du côté proche : poteaux de buts, ou lignes horizontales dans la
+  profondeur), bonnets lointains < 12 px².

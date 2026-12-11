@@ -191,8 +191,8 @@
   </section>
   {% endif %}
   {% set has_auto = vision.available or automatic.candidates or snapshot.verified_events or sequences %}
-  <details class="tech-details" id="videoAnalysisDetails"{% if has_auto %} open{% endif %}>
-    <summary><b>Analyse vidéo automatique</b> <small>{% if has_auto %}lecture du tableau, candidats IA, extraits — à vérifier{% elif parts_pending and match.status != "analysis_failed" %}en attente : assemblage des fichiers vidéo en cours{% else %}pas encore de données (importe ou capture la vidéo){% endif %}</small></summary>
+  <details class="tech-details" id="videoAnalysisDetails"{% if has_auto or (match.video_path and match.status == "analysis_failed") %} open{% endif %}>
+    <summary><b>Analyse vidéo automatique</b> <small>{% if has_auto %}lecture du tableau, candidats IA, extraits — à vérifier{% elif parts_pending and match.status != "analysis_failed" %}en attente : assemblage des fichiers vidéo en cours{% elif match.video_path and match.status == "analysis_failed" %}<span id="videoAnalysisFailedHint">échec de l’analyse de la vidéo importée (détail ci-dessous)</span>{% else %}pas encore de données (importe ou capture la vidéo){% endif %}</small></summary>
   {# P2-217 : match sans aucune vidéo (fichiers de stats seuls) : avant, « La fin du traitement… », « reconnaissance des
      actions non activée », lectures du score, mesures physiques… alors qu'aucun traitement vidéo n'a eu lieu. #}
   {% if has_auto or match.video_path or match.video_url %}

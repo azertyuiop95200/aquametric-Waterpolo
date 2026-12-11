@@ -7,6 +7,10 @@
   {% if snapshot.job and snapshot.job.status in ('queued', 'running', 'started') %}
   <h2>Analyse automatique en cours</h2>
   <p>La lecture du tableau de score et la recherche d’actions candidates sont en cours ; aucun résultat n’est encore enregistré.</p>
+  {% elif snapshot.job and snapshot.job.status == 'failed' %}
+  {# P1-344 : analyse lancée puis en échec (ex. fichier illisible) — avant : « aucun traitement vidéo n’a encore eu lieu ». #}
+  <h2 id="analysisFailed">L’analyse automatique a échoué</h2>
+  <p>{{ snapshot.job.message or 'Le traitement s’est interrompu.' }} Aucune lecture du tableau de score ni aucun candidat automatique n’a été enregistré.</p>
   {% else %}
   <h2>Analyse automatique pas encore faite</h2>
   <p>Aucune lecture du tableau de score ni aucun candidat automatique n’est enregistré pour ce dossier : aucun traitement vidéo n’a encore eu lieu.{% if not (match is defined and match.video_path) %} Un lien seul ne fournit aucune image : importer le fichier vidéo ou faire une capture d’onglet sur ordinateur.{% endif %}</p>

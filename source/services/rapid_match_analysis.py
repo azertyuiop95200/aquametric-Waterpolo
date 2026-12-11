@@ -101,7 +101,8 @@ def run_rapid_analysis(
         result = scan_local_video(source_path, Path(evidence_dir), target_samples=max(48, min(360, int(visual_samples))))
     except VisionBaselineError as exc:
         job.status = "failed"
-        job.message = str(exc)
+        from services.analysis_failure import unreadable_video_message
+        job.message = unreadable_video_message(exc) or str(exc)  # P1-344
         match.status = "rapid_analysis_failed"
         db.commit()
         raise RapidAnalysisError(str(exc)) from exc

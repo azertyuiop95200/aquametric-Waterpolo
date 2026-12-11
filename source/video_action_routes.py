@@ -101,10 +101,16 @@ def _upload_analysis(match_id, job_id, include_audio):
             match.status = "analysis_ready"
         except Exception as exc:
             db.rollback()
-            job.status, job.message = "failed", "Le traitement s’est interrompu. Consulte les résultats enregistrés et relance l’analyse."
+            job.status, job.message = "failed", _failure_message(exc)
             match.status = "analysis_failed"
             print(f"[upload-analysis] match {match_id} : {type(exc).__name__}: {exc}")
         db.commit()
+
+
+def _failure_message(exc) -> str:
+    """P1-344 : vidéo illisible = message qui dit quoi faire ; autres erreurs : message historique."""
+    from services.analysis_failure import unreadable_video_message
+    return unreadable_video_message(exc) or "Le traitement s’est interrompu. Consulte les résultats enregistrés et relance l’analyse."
 
 
 def _convert_stored_video(db, match, job, upload_dir) -> bool:
