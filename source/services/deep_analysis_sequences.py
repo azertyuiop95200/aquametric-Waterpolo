@@ -361,6 +361,27 @@ def _artifact_exists(match, source: str, artifact_type: str, second: float) -> b
     )
 
 
+def _drop_missing_local_media(db, match, evidence_dir: Path) -> int:
+    """P2-296 : extraits / images dont l'enregistrement existe mais dont le fichier a disparu (dossier de preuves
+    effacé — hébergement temporaire, disque nettoyé — alors que la base est conservée). Sans ce nettoyage,
+    ``_artifact_exists`` les croyait présents : ni l'analyse relancée ni l'export .zip ne les recréaient, et la galerie
+    restait sans extrait. Seules les fiches produites par ce module (``analysis_deep_*``) sont retirées, pour être
+    recréées depuis la vidéo importée toujours présente."""
+    stale = [
+        a for a in list(match.media_artifacts or [])
+        if str(a.source or "").startswith("analysis_deep_")
+        and a.artifact_type in {"clip", "screenshot"}
+        and a.file_path
+        and not (Path(evidence_dir) / Path(a.file_path).name).is_file()
+    ]
+    for artifact in stale:
+        db.delete(artifact)
+    if stale:
+        db.flush()
+        db.expire(match, ["media_artifacts"])
+    return len(stale)
+
+
 def _youtube_segment_embed(video_url: str, start_second: float, end_second: float) -> str:
     return segment_embed(video_url, start_second, end_second)
 
@@ -394,6 +415,8 @@ def materialize_deep_sequence_pack(
         local_video = False
 
     youtube_parts = [] if local_video else _match_youtube_parts(db, match)
+    if local_video:
+        _drop_missing_local_media(db, match, evidence_dir)
     created = 0
     for index, target in enumerate(targets):
         second = float(target["second"])
