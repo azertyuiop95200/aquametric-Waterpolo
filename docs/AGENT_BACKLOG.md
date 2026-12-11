@@ -2177,6 +2177,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_missing_periods_banner_p1_339.py` (4 tests).
 
 ### P2 — exhaustivité
+- [x] **P2-303** (passage 189, parcours réel 2 fichiers vidéo + suivi) Page résultat : l'étape 3 « Suivi vidéo » restait
+  « Calibration automatique du bassin, puis suivi. » (classe `todo`) après un suivi terminé, en cours ou en échec. FAIT :
+  `analysis_result_clean_v2._tracking_state` → « Suivi terminé … (à vérifier) » (étape `done`), « Suivi en cours (n %) »,
+  « Dernier suivi en échec : <raison> », tâche bloquée > 3 h (`tracking_routes._stale`) = « suivi interrompu ».
+  `tests/test_result_tracking_state_p2_303.py` (échoue sans le correctif).
+- [x] **P2-302** (passage 189, lacune du passage 188) Rapport statistique sans aucun événement codé : « Dynamique par
+  période » montrait une ligne « P1 » de tirets (période inventée, la vidéo peut ne couvrir que la Q2). FAIT :
+  `analytics/report.py` → « Aucune action codée (non mesuré). » quand `types_codes == []`.
+  `tests/test_report_no_coding_periods_p2_302.py` (2 tests, le 1er échoue sans le correctif).
+- [x] **P2-301** (passage 189, parcours réel 2 fichiers vidéo synthétiques sans lignes de bassin) Suivi en échec sur
+  toutes les parties : la même raison (~250 caractères) répétée par partie, puis coupée à 500 caractères au milieu d'un
+  mot (« Choisis »). FAIT : `services/tracking_setup.parts_failure_message` (raison commune écrite une fois :
+  « parties 1 et 2 : … ») + `clip_message` (coupe sur un mot, « … ») dans `tracking_routes`.
+  `tests/test_tracking_parts_failure_message_p2_301.py` (3 tests).
 - [x] **P2-300** (passage 187, vidéo ffmpeg avec but au tableau 3-2 → 4-2) Le but lu au tableau s'affichait
   « Goal candidate home » dans la chronologie unifiée et les candidats (types `goal_candidate_home/away`,
   `score_change_window_*` absents de `CANDIDATE_LABELS`) ; résumé « entre 39.9s et 53.2s … ralenti/replay; ».
@@ -6270,3 +6284,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; parcours réel vidéo 2 fichiers + suivi.
+
+
+### 2026-12-11 ~08:40–09:20 UTC (passage 189)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 188. Angle : priorité du passage 188,
+  parcours réel TestClient « 2 fichiers vidéo (ffmpeg, contenus différents) → page résultat → suivi → /statistiques ».
+  Constats : doublon de fichiers bien refusé (400 explicite) ; calibration automatique en échec honnête sur la vidéo
+  synthétique (aucune ligne de bassin dessinée) ; chronologie « fichier 2 · 00:07 » juste.
+- Fait : P2-301 (raison d'échec commune du suivi écrite une fois, message jamais coupé au milieu d'un mot), P2-302
+  (pas de ligne « P1 » inventée sans codage), P2-303 (état du suivi visible à l'étape 3 de la page résultat).
+- Tests : 3 nouveaux fichiers (6 tests, ceux des correctifs échouent sans eux) ; aucun test existant modifié ; suite
+  complète locale 2 168 → 2 174 passés avant le push (2 fichiers rapidocr désélectionnés, verts en CI). Poussé sur main.
+- Lacunes : la vidéo synthétique de test (`tests/synthetic_pool_video.py`) n'a ni lignes ni buts : un parcours réel du
+  suivi AUTOMATIQUE de bout en bout est impossible sans une vraie vidéo (ou un rendu synthétique avec lignes 2/5/6 m
+  et buts — piste P2 pour tester `auto_points` + `_run_parts` sans simulation) ; `/statistiques` ne mentionne pas un
+  suivi en échec (seulement « Suivi vidéo calibré » requis dans la couverture).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
+  P0-14 (b–d) sur vraies vidéos 1080p ; rendu synthétique avec lignes et buts pour éprouver la calibration auto.

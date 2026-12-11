@@ -258,6 +258,26 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
     return {"players": len(rows), "goals": goals, "score_check": check, "goals_complete": complete}
 
 
+def _tracking_state(db: Session | None, match) -> dict | None:
+    """P2-303 : état du suivi vidéo (étape 3) sur la page résultat — terminé, en cours ou en échec avec sa raison,
+    au lieu d'une étape « à faire » muette après un suivi lancé."""
+    if db is None or match is None or not getattr(match, "video_path", None):
+        return None
+    try:
+        from match_stats_models import MatchTracking
+        from tracking_routes import _stale
+        row = db.query(MatchTracking).filter(MatchTracking.match_id == match.id).first()
+        if row is not None and row.status in ("queued", "running") and row.updated_at and _stale(row):
+            # tâche de fond perdue (redémarrage du serveur, STALE_RUN) : dit, pas « en cours » éternel
+            return {"status": "failed", "progress": int(row.progress or 0),
+                    "message": "suivi interrompu (aucune progression depuis plus de 3 h) — relancez-le depuis la page Suivi vidéo."}
+    except Exception:  # noqa: BLE001 - jamais bloquant pour la page résultat
+        return None
+    if row is None or not row.status:
+        return None
+    return {"status": row.status, "progress": int(row.progress or 0), "message": row.message or ""}
+
+
 def _linked_auto_actions(db: Session | None, match) -> list[dict]:
     """Actions de l'analyse Tracking 3D / Gemini rattachée, alignées sur la vidéo du match (P2-27) ; [] sinon."""
     if db is None or match is None:
@@ -345,6 +365,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "timebase_notice": _timebase_notice(db, match) if stats_summary else "",
             "unified_timeline": _unified_timeline(snapshot, stats_summary, db, match),
             "box_score": _box_score_summary(db, match, snapshot),
+            "tracking_state": _tracking_state(db, match),
             "video_prefix": _video_prefix(db, match),
             "youtube_parts": youtube_parts,
             "youtube_next_capture": next_capture_step(youtube_parts),

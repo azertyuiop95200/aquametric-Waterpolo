@@ -92,9 +92,9 @@
           </details>
         </div>
       </li>
-      <li class="step {{ 'todo' if match.video_path else 'locked' }}" id="stepTracking">
+      <li class="step {{ ('done' if tracking_state and tracking_state.status == 'done' else 'todo') if match.video_path else 'locked' }}" id="stepTracking">
         <div class="step-head"><span class="step-num">3</span><div><b>Suivi vidéo : distances, cartes, 3D</b>
-          <small>{% if match.video_path %}Calibration automatique du bassin, puis suivi.{% elif parts_pending and match.status != "analysis_failed" %}Disponible dès que les fichiers vidéo sont assemblés.{% elif match.video_url %}Nécessite le fichier vidéo (étape 1) — ou <a href="/tracking-3d?match_id={{match.id}}" id="trackingFromMatch">lancez une analyse Tracking 3D / Gemini du lien YouTube</a>, rattachée à ce match (actions candidates).{% else %}Nécessite le fichier vidéo (étape 1).{% endif %}</small></div></div>
+          <small>{% if match.video_path and tracking_state and tracking_state.status == 'done' %}<span id="trackingState">Suivi terminé : distances, cartes et 3D dans le rapport statistique (à vérifier).</span>{% elif match.video_path and tracking_state and tracking_state.status in ('queued', 'running') %}<span id="trackingState">Suivi en cours ({{tracking_state.progress}} %).</span>{% elif match.video_path and tracking_state and tracking_state.status == 'failed' %}<span id="trackingState">Dernier suivi en échec : {{tracking_state.message}}</span>{% elif match.video_path %}Calibration automatique du bassin, puis suivi.{% elif parts_pending and match.status != "analysis_failed" %}Disponible dès que les fichiers vidéo sont assemblés.{% elif match.video_url %}Nécessite le fichier vidéo (étape 1) — ou <a href="/tracking-3d?match_id={{match.id}}" id="trackingFromMatch">lancez une analyse Tracking 3D / Gemini du lien YouTube</a>, rattachée à ce match (actions candidates).{% else %}Nécessite le fichier vidéo (étape 1).{% endif %}</small></div></div>
         <div class="step-body"><div class="actions"><a class="btn secondary" id="trackingLink" href="/matches/{{match.id}}/suivi">Suivi vidéo (distances, cartes, 3D)</a></div></div>
       </li>
     </ol>
