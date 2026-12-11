@@ -27,8 +27,8 @@ def test_auto_points_recover_known_camera(tmp_path):
         X = np.asarray(cam.backproject_to_height(np.array([[u, v]]), 0.0)).reshape(-1)[:2]
         (far if y > pool.width / 2 else near).append(float(np.hypot(X[0] - x, X[1] - y)))
     assert far and near
-    assert max(far) < 0.3, far      # mesuré ~0,11 m (passage 190)
-    assert max(near) < 0.6, near    # mesuré ~0,41 m (0,49 m avant P1-341)
+    assert max(far) < 0.2, far      # mesuré ~0,07 m (0,11 m avant P1-343)
+    assert max(near) < 0.3, near    # mesuré ~0,16 m (0,41 m avant P1-343, 0,49 m avant P1-341)
 
 
 def test_dense_run_bounds_are_the_samples_not_bin_edges():

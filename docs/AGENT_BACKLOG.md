@@ -2191,6 +2191,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   mot (« Choisis »). FAIT : `services/tracking_setup.parts_failure_message` (raison commune écrite une fois :
   « parties 1 et 2 : … ») + `clip_message` (coupe sur un mot, « … ») dans `tracking_routes`.
   `tests/test_tracking_parts_failure_message_p2_301.py` (3 tests).
+- [x] **P1-343** (passage 191, banc P2-305) Calibration automatique : biais de ~1° de lacet / ~0,7 m en x expliqué et
+  corrigé. Diagnostic (vérité terrain du banc) : repères de la ligne d'eau justes à ~0,05 m, rotations relatives justes ;
+  avec la VRAIE verticale, la pose tombe à ~0,1 m. Coupable = la verticale : le RANSAC par COMPTAGE
+  (`_ransac_plane_normal`) préférait une verticale penchée de 0,2–0,35° (milliers de segments courts un peu obliques du
+  décor, coins de motifs fusionnés par LSD : plus d'« inliers » que la vraie à tous les seuils ; perte robuste
+  cauchy/soft_l1 ou seuils resserrés : sans effet). FAIT : `autocalib._vertical_up` (tirage, score MSAC et ajustement
+  pondérés par longueur², puis ajustement resserré à seuil/2). Mesuré sur 3 décors (graines 5/7/11) : côté caméra max
+  0,47/0,30/0,41 → 0,16/0,15/0,12 m ; bord opposé ~0,07 m ; lacet 1,09/0,53/0,64 → 0,18/0,04/0,01° ; centre x
+  0,67/0,27/0,40 → 0,14/0,06/0,03 m. Seuils du banc resserrés (bord opposé < 0,2 m, côté caméra < 0,3 m) ;
+  `tests/test_autocalib_vertical_p1_343.py` (verticaux longs contre bruit court cohérent avec une verticale penchée :
+  le comptage se trompe, `_vertical_up` < 0,05°). La piste « buts comme repères proches » n'est plus nécessaire sur le
+  banc ; elle reste utile si une vraie vidéo montre peu de verticales longues. À confirmer sur vraies vidéos (P0-10 (e)).
 - [x] **P1-342** (passage 190, banc P2-305 avec joueuses) Suivi vidéo (`analytics.pipeline.run`) : la couleur du
   bonnet était lue sur une zone FIXE de 6 px (720p) autour de la tête ; pour un bonnet lointain de 3–4 px de rayon, la
   zone mêlait eau et visage → 13 % des joueuses vues dans la mauvaise équipe (séparation des couleurs 6). FAIT :
