@@ -27,9 +27,18 @@ def analysis_diagnostics(automatic: dict, verified_events: list) -> dict:
         "no_frames": "Aucune image de capture exploitable n’est disponible.",
         "scoreboard_unreadable": "Aucune lecture exploitable du score n’a été enregistrée.",
     }
+    missing = missing_periods(candidates)
+    message = messages.get(reason, "Résultats partiels : la couverture exhaustive du match n’est pas établie.")
+    if missing:
+        # Passage 188 : une période jamais filmée (fichiers Q1 + Q3, vidéo commencée en Q3…) se voit en tête du
+        # rapport, pas seulement dans le candidat de changement de période.
+        message += (f" {'Période' if len(missing) < 2 else 'Périodes'} {', '.join(f'Q{q}' for q in missing)} "
+                    f"absente{'s' if len(missing) > 1 else ''} de la vidéo : aucune action de "
+                    f"{'cette période' if len(missing) < 2 else 'ces périodes'} n’est comptée.")
     return {
         "outcome": "partial" if observations or verified_events else "no_measurements",
-        "message": messages.get(reason, "Résultats partiels : la couverture exhaustive du match n’est pas établie."),
+        "message": message,
+        "missing_periods": missing,
         "ocr_reason": reason,
         "observations": len(observations),
         "score_readings": score_readings,
@@ -38,3 +47,26 @@ def analysis_diagnostics(automatic: dict, verified_events: list) -> dict:
         "unclassified_candidates": sum(c.get("event_type") == "unclassified_action_candidate" for c in candidates),
         "latest_repeated_score": latest,
     }
+
+
+def missing_periods(candidates: list) -> list[int]:
+    """Périodes absentes de la vidéo d'après les changements de période lus au tableau (lectures stables) :
+    périodes sautées entre deux lectures, et périodes avant la première période lue (vidéo commencée en Q3)."""
+    changes = []
+    for c in candidates or []:
+        if c.get("event_type") != "period_change_candidate":
+            continue
+        ev = c.get("evidence") or {}
+        try:
+            changes.append((float(c.get("second") or 0), int(ev.get("before_period")),
+                            [int(q) for q in ev.get("skipped_periods") or []]))
+        except (TypeError, ValueError):
+            continue
+    if not changes:
+        return []
+    changes.sort(key=lambda row: row[0])
+    first = changes[0][1]
+    missing = set(range(1, first)) if 1 < first <= 8 else set()
+    for _second, _before, skipped in changes:
+        missing.update(q for q in skipped if 1 <= q <= 8)
+    return sorted(missing)
