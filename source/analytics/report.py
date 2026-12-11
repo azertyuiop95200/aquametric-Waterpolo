@@ -668,7 +668,11 @@ def insights(S, spatial=None):
             # P1-171 : avant, « zones à faible rendement » affirmé comme un fait du match, parfois à côté de « zone la
             # plus rentable : 5-8 m aile » dans les mêmes points clés : c'est une référence générale, dite comme telle.
         if tr.get('possessions_adverses_apres_perte'):
-            out.append(f"Après une perte {de(X['nom'])}, l'adversaire marque sur {tr['buts_encaisses_apres_perte']}/{tr['possessions_adverses_apres_perte']} possessions : indicateur du repli défensif.")
+            gap = tr.get('pertes_sans_possession_adverse_codee') or 0
+            gap_txt = (f" ({gap} autre{'s' if gap > 1 else ''} perte{'s' if gap > 1 else ''} suivie{'s' if gap > 1 else ''} "
+                       f"d'une nouvelle possession {de(X['nom'])} sans possession adverse codée entre les deux : "
+                       "non comptée" + ("s" if gap > 1 else "") + ")") if gap else ""
+            out.append(f"Après une perte {de(X['nom'])}, l'adversaire marque sur {tr['buts_encaisses_apres_perte']}/{tr['possessions_adverses_apres_perte']} possessions : indicateur du repli défensif{gap_txt}.")
     if spatial:
         for T in 'AB':
             s = spatial.get(T)

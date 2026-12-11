@@ -168,7 +168,7 @@ def counter_attack_shots(events, team):
 def transitions(events, team):
     """Transition défensive : possession adverse qui suit immédiatement une perte de l'équipe."""
     poss = [e for e in events if e['type'] == 'possession']
-    after_loss, conceded_by = 0, Counter()
+    after_loss, conceded_by, same_team_next = 0, Counter(), 0
     for i, e in enumerate(poss[:-1]):
         # Perte = issue « perte » de la possession OU ligne « perte » de l'équipe pendant cette possession (P1-75 :
         # pertes codées par joueuse seulement -> l'indicateur de repli défensif n'apparaissait jamais). Une possession
@@ -178,6 +178,10 @@ def transitions(events, team):
             if nxt['equipe'] == _other(team) and nxt['periode'] == e['periode']:
                 after_loss += 1
                 conceded_by[nxt['periode']] += nxt['issue'] == 'but' or _goal_in_possession(events, poss, i + 1)
+            elif nxt['equipe'] == team and nxt['periode'] == e['periode']:
+                # P2-288 : perte suivie d'une nouvelle possession de la MÊME équipe = possession adverse non codée ;
+                # elle n'entre pas dans le dénominateur, mais le rapport le dit au lieu de le taire.
+                same_team_next += 1
     # P1-154 : jamais plus de buts encaissés après perte que de buts adverses (tirs « but ») dans la période.
     opp_goals_by = Counter(e['periode'] for e in events if e['type'] == 'tir' and e['equipe'] == _other(team)
                            and e['issue'] == 'but')
@@ -196,6 +200,7 @@ def transitions(events, team):
     opp_n, opp_goals = ca(_other(team))
     own_n, own_goals = ca(team)
     return dict(possessions_adverses_apres_perte=after_loss, buts_encaisses_apres_perte=conceded,
+                pertes_sans_possession_adverse_codee=same_team_next,
                 contre_attaques_subies=opp_n, buts_encaisses_contre_attaque=opp_goals,
                 contre_attaques=own_n, contre_attaques_buts=own_goals, pct_contre_attaque=_pct(own_goals, own_n))
 
