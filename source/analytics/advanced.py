@@ -424,6 +424,7 @@ def coverage(events, tracking=False, tracked_shots=0):
                'faute_excl': 'aucune exclusion codée (lignes « exclusion »)'}
     rows = []
     for name, key, need in FAMILIES:
+        base_need = need
         if not have[key]:
             status = 'Non mesuré'
         elif partial.get(key):
@@ -478,5 +479,9 @@ def coverage(events, tracking=False, tracked_shots=0):
             need = ('Coder aussi les actions de l\'équipe adverse (une seule équipe codée)'
                     + ('' if status == 'Mesuré' else f' ; {need}'))
             status = 'Partiel'
+        # P2-281 : une famille finalement « Non mesuré » (ex. gardiennes d'une feuille de buteuses : aucun tir manqué
+        # ni relance) gardait « — manque : relances… » issu de l'étape « Partiel » : exact mais redondant avec le statut.
+        if status == 'Non mesuré':
+            need = base_need
         rows.append(dict(famille=name, statut=status, prerequis=need))
     return rows
