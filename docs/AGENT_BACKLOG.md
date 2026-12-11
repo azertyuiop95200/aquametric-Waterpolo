@@ -2177,6 +2177,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_missing_periods_banner_p1_339.py` (4 tests).
 
 ### P2 — exhaustivité
+- [x] **P2-314** (passage 196, lacune du passage 195 « le vol commence 1–2 images avant le lâcher ») Possession de la
+  page 3D (`tracking3d.ball3d.compute_possession`) : la fenêtre de vitesse regarde 2 images en avant, donc la
+  possession s'arrêtait 1 à 2 images AVANT le lâcher (et reprenait 1 image après la réception). Le vol ajusté par
+  `reconstruct_ball` partait ballon encore en main : erreur de reprojection 13–28 px, point de lâcher ~0,8 m à côté et
+  sous l'eau, vitesse des passes / tirs surestimée de 3–9 %. FAIT : chaque possession est prolongée sur les images
+  « rapides » voisines tant que le ballon n'a pas bougé vite depuis l'image précédente (lâcher) / jusqu'à la suivante
+  (réception) et reste au contact de la même joueuse. Mesuré (banc, caméra mobile, 7 vols) : vols partant de la bonne
+  image 1/7 → 7/7, reprojection 13–28 → 0,3–1,6 px, erreur de vitesse médiane/max 4,2/9,3 % → 1,6/4,1 %, possession
+  juste 0,92 → 1,00 des images tenues. `tests/test_tracking3d_release_frame_p2_314.py` (1 test, échoue sans le correctif).
 - [x] **P2-313** (passage 196, piste du passage 195 « `classify_flights` non mesuré ») Classement des vols de la page 3D
   (`tracking3d.ball3d.classify_flights`) : tout vol se terminant à moins de 2,5 m du but attaqué, dans l'axe, était un
   « tir » — y compris la passe la plus courante du water-polo, de l'extérieur vers la pointe postée à ~2 m, RATTRAPÉE
@@ -6586,3 +6595,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; `classify_flights` et `tracking3d.pipeline.run` complet sur le banc avec ballon (CameraTrack vraie) ; bonnets
   foncés restants.
+
+
+### 2026-12-11 ~15:40–16:30 UTC (passage 196)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 195. Angle : pistes du passage 195
+  (`classify_flights` non mesuré, vol qui commence avant le lâcher).
+- Fait : P2-313 (passe à la pointe rattrapée par une coéquipière comptée comme tir → passe), P2-314 (possession
+  prolongée jusqu'au lâcher : reprojection des vols 13–28 → 0,3–1,6 px, vitesse des passes/tirs juste à 1,6 % médian).
+- Tests : 2 nouveaux fichiers (3 tests, 2 échouent sans les correctifs) ; aucun test existant modifié ; suite complète
+  locale 2 211 → 2 213 → 2 214 passés (2 fichiers rapidocr désélectionnés, verts en CI). Poussé sur main après chaque item.
+- Lacunes : tir contré par une défenseuse de champ classé « perte/interception » (pas « tir contré ») — à trancher
+  sur vraies vidéos ; vols hauts du côté opposé perdus (14 %) toujours ouverts ; bonnets foncés restants.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; `tracking3d.pipeline.run` complet sur le banc avec ballon (CameraTrack vraie) ; tir contré.

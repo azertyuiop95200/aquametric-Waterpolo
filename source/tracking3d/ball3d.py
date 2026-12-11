@@ -191,9 +191,7 @@ def compute_possession(cam, cfg, ball2d, players, fps):
         w = sp[max(0, f - 1):f + 3]
         w = w[np.isfinite(w)]
         fast[f] = len(w) >= 2 and np.median(w) > 4.0
-    for f in range(n):
-        if not np.isfinite(ball2d[f, 0]) or fast[f]:
-            continue
+    def nearest(f):
         Xh = cam.backproject_to_height(ball2d[f, :2], cfg.hand_height_m)
         d = np.hypot(P[:, f, 0] - Xh[0], P[:, f, 1] - Xh[1])
         # proximité image : le ballon tenu reste collé à la tête (quelques rayons de bonnet)
@@ -201,8 +199,25 @@ def compute_possession(cam, cfg, ball2d, players, fps):
         rcap = np.where(np.isfinite(PX[:, f, 2]), PX[:, f, 2], 10)
         ok = (d < cfg.possession_radius_m) & ((dpx < 5.0 * rcap) | ~np.isfinite(dpx))
         d = np.where(ok & np.isfinite(d), d, np.inf)
-        if np.isfinite(d.min()):
-            holder[f] = pids[int(np.argmin(d))]
+        return pids[int(np.argmin(d))] if np.isfinite(d.min()) else -1
+
+    for f in range(n):
+        if not np.isfinite(ball2d[f, 0]) or fast[f]:
+            continue
+        holder[f] = nearest(f)
+    # P2-314 : la fenêtre de vitesse regarde 2 images en avant -> la possession s'arrêtait 1-2 images AVANT le lâcher
+    # (et reprenait 1 image après la réception) : le vol ajusté commençait ballon encore en main (erreur de
+    # reprojection 13-28 px au lieu de < 1 px, vitesse surestimée de 3-9 %, point de lâcher sous l'eau). On prolonge
+    # chaque possession sur les images « rapides » voisines tant que le ballon n'a pas bougé vite DEPUIS l'image
+    # précédente (lâcher) / JUSQU'À l'image suivante (réception) et reste au contact de la même joueuse.
+    slow = np.isfinite(sp) & (sp <= 4.0)
+    for f in range(1, n):                       # en avant : jusqu'au lâcher
+        if holder[f] < 0 and holder[f - 1] >= 0 and fast[f] and slow[f] and nearest(f) == holder[f - 1]:
+            holder[f] = holder[f - 1]
+    for f in range(n - 2, -1, -1):              # en arrière : depuis la réception
+        if (holder[f] < 0 and holder[f + 1] >= 0 and fast[f] and slow[f + 1] and np.isfinite(ball2d[f, 0])
+                and nearest(f) == holder[f + 1]):
+            holder[f] = holder[f + 1]
     # lissage : on comble les trous courts, on supprime les possessions trop brèves
     gap, min_len = possession_smoothing(fps)
     holder = _fill_short_gaps(holder, max_gap=gap)
