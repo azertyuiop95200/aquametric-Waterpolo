@@ -13,7 +13,7 @@
         <div class="chips">
           <span class="chip">{{category}}</span>
           {% if match.competition %}<span class="chip">{{match.competition}}</span>{% endif %}
-          {% if match.match_date %}<span class="chip">{{match.match_date}}</span>{% endif %}
+          {% if match.match_date %}<span class="chip">{{ date_fr(match.match_date) }}</span>{% endif %}
           <span class="chip">{{ {"upload":"Vidéo importée","youtube":"Lien YouTube","url":"Lien vidéo","none":"Sans vidéo"}.get(match.video_source, match.video_source) }}</span>
         </div>
       </div>

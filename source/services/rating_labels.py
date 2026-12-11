@@ -318,6 +318,17 @@ def dec(value, decimals=1) -> str:
     return f"{v:.{d}f}".replace(".", ",")
 
 
+def date_fr(value) -> str:
+    """Date affichée à la française (passage 188) : « 2026-12-05 » -> « 05/12/2026 » ; autre texte gardé tel quel
+    (date saisie librement, « J3 », vide)."""
+    text = str(value or "").strip()
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?", text)
+    if not m:
+        return text
+    y, mo, d, h, mi = m.groups()
+    return f"{d}/{mo}/{y}" + (f" {h}:{mi}" if h else "")
+
+
 def install_rating_labels(env) -> None:
     """Rend les libellés disponibles dans tous les gabarits d'un environnement Jinja."""
     env.globals.update(
@@ -336,6 +347,7 @@ def install_rating_labels(env) -> None:
         pct=pct,
         dec=dec,
         video_type_label=video_type_label,
+        date_fr=date_fr,
     )
     try:
         from services.event_labels import event_label, phase_label

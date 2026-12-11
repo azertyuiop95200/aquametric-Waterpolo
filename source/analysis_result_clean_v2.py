@@ -359,7 +359,7 @@ def portable_report_context(db, match, snapshot: dict, export_media: list) -> di
     stats_summary = _stats_summary(db, match, snapshot)
     return {
         'match': match, 'snapshot': snapshot,
-        'generated_at': datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC'),
+        'generated_at': datetime.now(timezone.utc).strftime('%d/%m/%Y %H:%M UTC'),
         'for_verified': _verified_side(snapshot['verified_events'], 'for'),
         'against_verified': _verified_side(snapshot['verified_events'], 'against'),
         'export_media': export_media,
