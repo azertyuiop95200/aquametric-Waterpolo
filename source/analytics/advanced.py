@@ -453,6 +453,9 @@ def coverage(events, tracking=False, tracked_shots=0):
             need = f'{need} — manque : lignes « possession » (seules des pertes sont codées : ni nombre ni durée des possessions)'
         if key == 'alternatives' and not tracking and loc:
             status = 'Partiel'            # choix de tir par zone sans alternatives spatiales
+            # P2-285 : nommer la composante absente, comme les autres familles partielles (P2-279).
+            need = (f'{need} — manque : suivi vidéo calibré (positions des joueuses au moment du tir) pour les '
+                    'alternatives et la 3D ; choix de tir par zone déjà mesuré')
         # P1-250 : mêmes règles que le rapport. Feuille de buteuses (seuls des tirs « but », P1-243) : tirs / cadrage
         # partiels, arrêts non mesurés. Codage d'une seule équipe (P1-245) : aucune famille d'actions n'est mesurée
         # pour les deux équipes -> « Partiel » (avant : « Buts et score ● Mesuré » au-dessus d'un score « 5 – ? »).
