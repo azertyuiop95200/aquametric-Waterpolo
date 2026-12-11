@@ -2191,6 +2191,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   mot (« Choisis »). FAIT : `services/tracking_setup.parts_failure_message` (raison commune écrite une fois :
   « parties 1 et 2 : … ») + `clip_message` (coupe sur un mot, « … ») dans `tracking_routes`.
   `tests/test_tracking_parts_failure_message_p2_301.py` (3 tests).
+- [x] **P2-305** (passage 190, piste du passage 189) Banc d'essai de la calibration AUTOMATIQUE sans simulation :
+  `tests/synthetic_autocalib_video.py` (trépied qui panoramique ±5 m, décor fixe texturé, panneaux à bords verticaux,
+  ligne d'eau rouge/jaune/verte du bord opposé, buts ; joueuses optionnelles `players=` à 0,2 m au-dessus de l'eau ;
+  vérité : `camera_at(t)`). Avant, TOUS les tests remplaçaient `auto_calibrate_long` par un faux.
+  `tests/test_autocalib_synthetic_p2_305.py` (1 test, ~25 s) : `auto_points` réel retrouve la caméra (< 2 m), bord
+  opposé < 0,6 m, côté caméra < 1,2 m. **Mesures (pour P0-10 (e))** : focale exacte (760 ± 1), rotations relatives
+  justes, mais biais absolu constant ~1,1–1,3° en lacet + centre décalé de ~0,7–0,9 m en x → bord opposé ~0,3 m,
+  côté caméra jusqu'à ~0,8 m, alors que `erreur_m_approx` annonce 0,14 m. `_rope_pixels` ramasse beaucoup de pixels
+  colorés du décor sur les côtés du bassin (filtre de pente du haut de l'eau essayé : sans effet, annulé). Avec la
+  caméra VRAIE + `hauteur_tete_m` = hauteur réelle, `analytics.pipeline.run` sous panoramique donne ~0,05 m (la
+  compensation de caméra est juste) ; avec la calibration auto : médiane 0,73 m, p90 6 m, équipes 79 %, 2 pistes
+  longues sur 12, et 2 à 12 joueuses vues sur 12 par image (bonnets lointains de 3–5 px mal détectés). Pistes :
+  (1) chercher le biais de lacet (extrémités `_dense_run` des segments rouge/jaune, poids de la verticale) avec ce banc ;
+  (2) ajouter les buts (poteaux blancs à x = 0 et x = L) comme repères du côté proche ; (3) détection des petits bonnets.
 - [x] **P2-304** (passage 190, lacune du passage 189) Rapport statistique `/statistiques` : un suivi vidéo lancé mais
   absent du rapport (en cours, en échec avec sa raison, interrompu > 3 h, terminé mais fichier résultat illisible) était
   tu — seules les sections manquaient. `match_stats_routes._tracking_state_note` (réutilise
