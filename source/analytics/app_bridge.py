@@ -2229,7 +2229,46 @@ def _board_checks(rows, readings, names):
     return coding_vs_board(rows, usable_readings(readings), names)
 
 
+import threading as _threading
+from collections import OrderedDict as _OrderedDict
+
+_SUMMARY_CACHE = _OrderedDict()
+_SUMMARY_CACHE_SIZE = 32
+_SUMMARY_LOCK = _threading.Lock()
+
+
 def coding_summary(csv_text, names=None, period_s=None, overtime_s=None, readings=None, pool=None):
+    """Résumé du codage (voir ``_coding_summary``), mis en cache par contenu.
+
+    P2-293 : « Vos matchs », le tableau de bord et chaque page d'un match recalculaient le résumé complet (lecture,
+    contrôles de cohérence, couverture) de CHAQUE match codé à chaque affichage : ~0,4 s par match de 3 000 lignes,
+    plusieurs secondes pour la liste d'un club. Le résultat ne dépend que des arguments : clé = empreinte du texte codé
+    + réglages ; une modification du codage change l'empreinte, jamais de résumé périmé. Copie profonde rendue (les
+    appelants complètent le dictionnaire).
+    """
+    import copy
+    import hashlib
+    import json
+    try:
+        key = (hashlib.sha256((csv_text or '').encode('utf-8', 'surrogatepass')).hexdigest(),
+               json.dumps(names or {}, sort_keys=True, default=str), repr(period_s), repr(overtime_s),
+               json.dumps(readings or [], sort_keys=True, default=str), repr(pool))
+    except Exception:
+        return _coding_summary(csv_text, names, period_s, overtime_s, readings, pool)
+    with _SUMMARY_LOCK:
+        hit = _SUMMARY_CACHE.get(key)
+        if hit is not None:
+            _SUMMARY_CACHE.move_to_end(key)
+            return copy.deepcopy(hit[0])
+    summary = _coding_summary(csv_text, names, period_s, overtime_s, readings, pool)
+    with _SUMMARY_LOCK:
+        _SUMMARY_CACHE[key] = (copy.deepcopy(summary),)
+        while len(_SUMMARY_CACHE) > _SUMMARY_CACHE_SIZE:
+            _SUMMARY_CACHE.popitem(last=False)
+    return summary
+
+
+def _coding_summary(csv_text, names=None, period_s=None, overtime_s=None, readings=None, pool=None):
     """Résumé du codage pour la page résultat : score, tirs, périodes et couverture des 12 familles.
 
     Renvoie None sans codage valide (la page ne transforme jamais l'absence de codage en zéros).

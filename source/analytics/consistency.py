@@ -114,7 +114,7 @@ def _excl_window(x, e):
     return x['periode'] == e['periode'] and 0 <= e['t'] - x['t'] <= EXCLUSION_S + 2
 
 
-def _excl_covers(x, poss, events):
+def _excl_covers(x, poss, events, end=None):
     """P1-179 : l'exclusion ``x`` justifie-t-elle la situation 6c5 / 5c6 de la possession ``poss`` ? Oui si elle est
     codée dans les 20 s (+2) qui précèdent son début, ou PENDANT la possession (jusqu'à la possession suivante de la
     période, sinon 35 s) : une possession commencée à 6c6 puis jouée en surnombre après l'exclusion est souvent codée
@@ -123,10 +123,24 @@ def _excl_covers(x, poss, events):
         return True  # P1-270 : infériorité de 4 min après une brutalité
     if x['periode'] != poss['periode']:
         return False
+    end = _poss_end(poss, events) if end is None else end
+    return poss['t'] - EXCLUSION_S - 2 <= x['t'] <= max(poss['t'] + 2, end)
+
+
+def _covered(poss, excl, events):
+    """Une des exclusions ``excl`` justifie-t-elle la situation de ``poss`` (fin de fenêtre calculée une seule fois) ?"""
+    if not excl:
+        return False
+    end = _poss_end(poss, events)
+    return any(_excl_covers(x, poss, events, end) for x in excl)
+
+
+def _poss_end(poss, events):
+    """Début de la possession suivante de la même période (sinon début + 35 s) : fin de la fenêtre de ``_excl_covers``.
+    P3-89 : calculée une fois par possession (avant : à chaque couple exclusion × possession, O(n³) sur un gros codage)."""
     nxt = [o['t'] for o in events if o['type'] == 'possession' and o is not poss and o['periode'] == poss['periode']
            and o['t'] > poss['t']]
-    end = min(nxt) if nxt else poss['t'] + 35
-    return poss['t'] - EXCLUSION_S - 2 <= x['t'] <= max(poss['t'] + 2, end)
+    return min(nxt) if nxt else poss['t'] + 35
 
 
 def checks(events, pool=None, names=None, shootout=None):
@@ -414,7 +428,7 @@ def checks(events, pool=None, names=None, shootout=None):
         # L'exclusion est souvent codée à la fin de la possession précédente, au même instant ou juste avant.
         lonely_p = [e for e in events if e['type'] == 'possession' and e['equipe'] == team
                     and e['situation'] == 'superiorite'
-                    and not any(_excl_covers(x, e, events) for x in excl)]
+                    and not _covered(e, excl, events)]
         if lonely_p:
             issues.append(f"{names[team]} : {_pl(len(lonely_p), f'{len(lonely_p)} possession', f'{len(lonely_p)} possessions')} « en supériorité » sans exclusion adverse "
                           f"codée dans les {EXCLUSION_S} s précédentes ni pendant la possession (1re : {_clock(lonely_p[0])}) — occasions de "
@@ -432,7 +446,7 @@ def checks(events, pool=None, names=None, shootout=None):
                           f"{EXCLUSION_S} s précédentes (1er : {_clock(lonely[0])}) — situation ou exclusion à vérifier.")
         lonely_p = [e for e in events if e['type'] == 'possession' and e['equipe'] == team
                     and e['situation'] == 'inferiorite'
-                    and not any(_excl_covers(x, e, events) for x in own)]
+                    and not _covered(e, own, events)]
         if lonely_p:
             issues.append(f"{names[team]} : {_pl(len(lonely_p), f'{len(lonely_p)} possession', f'{len(lonely_p)} possessions')} « en infériorité » sans exclusion de l'équipe "
                           f"codée dans les {EXCLUSION_S} s précédentes ni pendant la possession (1re : {_clock(lonely_p[0])}) — situation ou "
