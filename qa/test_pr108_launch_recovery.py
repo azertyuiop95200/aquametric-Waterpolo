@@ -1,5 +1,5 @@
 """PR108: characterize partial launch failure, using actual route AST.
-Expected failure documents unresolved recovery contract; no native OS proof.
+Strict regression documents unresolved recovery contract; no native OS proof.
 """
 import ast
 import json
@@ -15,7 +15,7 @@ class LaunchRecovery(unittest.TestCase):
                     if isinstance(n, ast.FunctionDef) and n.name == "launch_match")
         node.decorator_list = []
         rows = []
-        start = Mock(side_effect=[None, RuntimeError("synthetic launch failure")])
+        start = Mock(side_effect=[None, RuntimeError("synthetic launch failure"), None, None])
         ns = dict(Request=object, json=json, _schema=lambda db: None,
                   _auto_settings=lambda *a: dict(a="A", b="B", team_a_color="blanc",
                       team_b_color="bleu", ball_color="jaune"),
@@ -31,7 +31,7 @@ class LaunchRecovery(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(json.loads(rows[0].job_ids_json), [1, 2, 3, 4])
         db.commit.assert_called_once()
-        self.assertEqual(start.call_count, 2)
+        self.assertEqual(start.call_count, 4, "remaining segments must be attempted after failure")
 
 if __name__ == "__main__":
     unittest.main()
