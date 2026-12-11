@@ -253,6 +253,54 @@ def _create_contact_sheet(frames: list[tuple[float, np.ndarray]], out_dir: Path)
     return filename
 
 
+SEQUENTIAL_MAX_GAP_S = 4.0
+
+
+class _ForwardFrameReader:
+    """P3-91 : échantillons rapprochés lus en avançant (``grab``) au lieu d'un ``set(POS_MSEC)`` par échantillon.
+
+    Chaque recherche redécode depuis l'image clé précédente (GOP de 10 s = jusqu'à 250 images) : mesuré 93 % du temps
+    de ``scan_local_video`` (vidéo 4 min, un échantillon toutes les 2 s). Quand la cible est au plus
+    ``SEQUENTIAL_MAX_GAP_S`` devant la dernière image décodée, on avance image par image jusqu'à la première image
+    dont l'horodatage atteint la cible (même règle que la recherche d'OpenCV : mêmes images, vérifié) ; sinon, ou en
+    cas d'échec, recherche classique (``read_frame_at``)."""
+
+    def __init__(self, path, cap, fps: float):
+        self.path = path
+        self.cap = cap
+        self.frame_ms = 1000.0 / max(float(fps or 0.0), 1.0)
+        self.last_ms: float | None = None  # horodatage de la dernière image décodée par ``cap``, si connu
+
+    def _seek_read(self, second: float):
+        frame = read_frame_at(self.path, second, self.cap)
+        self.last_ms = None
+        if frame is not None:
+            try:
+                self.last_ms = float(self.cap.get(cv2.CAP_PROP_POS_MSEC))
+            except Exception:
+                self.last_ms = None
+        return frame
+
+    def read(self, second: float):
+        target_ms = max(0.0, float(second)) * 1000.0
+        if self.last_ms is None or target_ms <= self.last_ms + 0.5 \
+                or target_ms - self.last_ms > SEQUENTIAL_MAX_GAP_S * 1000.0:
+            return self._seek_read(second)
+        try:
+            guard = int((target_ms - self.last_ms) / max(self.frame_ms, 1.0)) + 8
+            while self.last_ms < target_ms - 0.5:
+                if guard <= 0 or not self.cap.grab():
+                    return self._seek_read(second)
+                self.last_ms = float(self.cap.get(cv2.CAP_PROP_POS_MSEC))
+                guard -= 1
+            ok, frame = self.cap.retrieve()
+            if not ok or frame is None or getattr(frame, "size", 0) == 0:
+                return self._seek_read(second)
+            return frame
+        except Exception:
+            return self._seek_read(second)
+
+
 def scan_local_video(video_path: Path, evidence_dir: Path, target_samples: int = 180) -> VideoScanResult:
     """Scan a local video only after verifying real timeline readability.
 
@@ -299,13 +347,14 @@ def scan_local_video(video_path: Path, evidence_dir: Path, target_samples: int =
         end_second = max(0.0, duration - max(0.25, 3.0 / max(fps, 1.0)))
         times = np.linspace(0.0, end_second, sample_count)
 
+        reader = _ForwardFrameReader(analysis_path, cap, fps)
         signals: list[FrameSignal] = []
         raw_frames: list[np.ndarray] = []
         contact_frames: list[tuple[float, np.ndarray]] = []
         prev_gray = None
         prev_hist = None
         for idx, second in enumerate(times):
-            frame = read_frame_at(analysis_path, float(second), cap)
+            frame = reader.read(float(second))
             if frame is None:
                 continue
             analysis = frame
