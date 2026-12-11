@@ -6136,3 +6136,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
   P0-14 (b–d) sur vraies vidéos 1080p ; mesurer le temps des pages d'un match VIDÉO analysé (page résultat, suivi).
+
+### 2026-12-11 ~04:40–05:20 UTC (passage 185)
+- Audit : P0/P1 restants toujours bloqués (P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p ; P1-31 : PR #111, fusion
+  humaine ; P2-202 : ne pas brancher). Aucun commit externe depuis le passage 184. Angle (priorité du passage 184) :
+  temps des pages d'un match VIDÉO réellement analysé (vidéo ffmpeg 4 min 1280×720, 78 Mo, import → analyse complète
+  172 s en TestClient). Pages résultat / statistiques / codage / suivi / rapport HTML : 0,01–0,26 s (rien à faire).
+- Fait : P2-295 (.zip complet envoyé ligne par ligne : 59 s → 2,5 s), P2-296 (extraits dont le fichier a disparu
+  jamais recréés : retirés puis recréés sans doublon), P2-297 (export .zip qui découpait jusqu'à 2 min d'extraits dans
+  la requête : au-delà de 6, fond + note dans le dossier ; 122 s → 3 s).
+- Tests : 3 nouveaux fichiers (5 tests, tous échouent sans les correctifs) ; aucun test existant modifié (le test qui lit
+  la source de l'export — réglages 72/72 — reste vert) ; suite complète locale 2 132 → 2 134 → 2 135 → 2 137 passés avant
+  chaque push (2 fichiers rapidocr désélectionnés, verts en CI). Poussé directement sur main.
+- Lacunes : `POST /analysis/evidence-pack` (« régénérer les extraits ») découpe aussi dans la requête (~1–2 min sur un
+  match avec beaucoup d'événements vérifiés) — même traitement de fond possible ; la page résultat ne dit pas « extraits
+  en préparation » pendant le fond P2-297 ; lecture vidéo `scan_local_video` : 53 s sur 73 en `VideoCapture.set`
+  (GOP de 10 s) — lecture séquentielle (grab) possible quand les échantillons sont rapprochés, gain surtout sur vidéos
+  courtes ; 1ʳᵉ découpe des extraits ~89 s pour 4 min (fond, normal).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
+  P0-14 (b–d) sur vraies vidéos 1080p ; evidence-pack en fond + indication « en préparation » sur la page résultat.
