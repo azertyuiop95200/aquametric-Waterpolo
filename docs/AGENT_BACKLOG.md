@@ -3184,6 +3184,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `video_action_routes._upload_analysis` (autres erreurs : message inchangé) ; `analysis_scoreboard_evidence.html` :
   tâche en échec = « L'analyse automatique a échoué » + message (page résultat ET rapport exporté) ; bloc ouvert avec
   « échec de l'analyse de la vidéo importée ». `tests/test_unreadable_video_failure_p1_344.py` (2, le 2e échoue sans).
+- [x] **P1-345** (passage 192, multi-fichiers vidéo) 2 fichiers importés dont un illisible : l'assemblage échoue avec un
+  message précis (« Partie 2 (q2.mp4) illisible : aucune piste vidéo décodable ») que la page résultat n'affichait
+  JAMAIS (« n'ont pas pu être assemblés (voir le message de l'analyse) »), puis « Aucune vidéo pour ce match ». FAIT :
+  `analysis_result_clean_v2.html` écrit le message de la tâche en échec à l'étape 1, et « Fichiers vidéo non assemblés
+  (étape 1) » au lieu de « Aucune vidéo ». `tests/test_unreadable_video_failure_p1_344.py::test_failed_assembly_names_the_unreadable_part`.
 - [x] **P3-96** (passage 192, fichiers de stats ; trouvé par un fuzzing de l'import) Fichier séparé par « | » (export de
   base de données, tableau copié d'un wiki) : lu comme une seule colonne, refusé « colonnes obligatoires absentes ».
   FAIT : `app_bridge.sniff_delimiter` retient « | » s'il sépare ≥ 3 colonnes ET domine strictement « , » « ; » tab
@@ -6448,9 +6453,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   piégés (« ../../evil.mp4 », « ..\\..\\w.mp4 », nom de 300 caractères, .exe, fichier vide) : chemins sûrs, refus
   clairs ; mais un faux .mp4 était accepté puis échouait en silence → P1-344.
 - Fait : P3-96 (séparateur « | »), P3-97 (durée de période « 8 min »), P1-344 (vidéo importée illisible : échec dit
-  en français avec la marche à suivre, plus de « aucun traitement n'a eu lieu »).
-- Tests : 2 nouveaux fichiers (16 tests, 8 échouent sans les correctifs) ; aucun test existant modifié ; suite complète
-  locale 2 182 (avant) → 2 198 passés (2 fichiers rapidocr désélectionnés, verts en CI). Poussé sur main.
+  en français avec la marche à suivre, plus de « aucun traitement n'a eu lieu »), P1-345 (fichier illisible parmi
+  plusieurs : la page nomme enfin le fichier en cause).
+- Tests : 2 nouveaux fichiers (17 tests, 9 échouent sans les correctifs) ; aucun test existant modifié ; suite complète
+  locale 2 182 (avant) → 2 199 passés (2 fichiers rapidocr désélectionnés, verts en CI). Poussé sur main.
 - Lacunes : aucune nouvelle côté import / rapport. La justesse des statistiques codées semble acquise ; le reste de
   l'objectif dépend de vraies vidéos (suivi, bonnets, ballon) et d'actions humaines.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
