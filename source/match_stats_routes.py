@@ -539,6 +539,16 @@ def build_stats_report(db: Session, match: Match) -> str:
                   "(défaut de la catégorie ; réglable dans « Coder le match » si le bassin est différent).")
                + " Zones de tir, distances et cartes calculées sur ce terrain.")
     banner = f"{banner} {terrain}" if banner else terrain
+    if not overtime_s and text:
+        # P2-292 : prolongation codée (période 5+) sans durée réglée : comptée comme une période réglementaire (8 min)
+        # — temps en tête, disettes et totaux de temps en dépendent ; avant, rien ne le disait hors « Définitions ».
+        from analytics import events as ev
+        ot_rows, _ = ev.load_events(text, period_s=period_s)
+        if any(int(e["periode"]) >= 5 and e.get("situation") != ev.SHOOTOUT for e in ot_rows):
+            from analytics.report import _duree_min
+            banner += (f" Prolongations comptées comme des périodes de {_duree_min(period_s)} : leur durée n'est pas "
+                       "réglée pour ce match (temps en tête et périodes sans marquer en dépendent) ; la régler dans "
+                       "« Coder le match ».")
     if tracking and tracking.get("longueur_m") and abs(float(tracking["longueur_m"]) - pool.length) > 0.01:
         banner += (f" Attention : le suivi vidéo a été calculé sur un terrain de {float(tracking['longueur_m']):g} m ; "
                    "relancez le suivi pour l'aligner sur la longueur actuelle.")
