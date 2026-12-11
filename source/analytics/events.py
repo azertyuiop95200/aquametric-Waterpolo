@@ -475,6 +475,11 @@ def compute(events, pool=None, team_names=None):
     S['tirs_manques_mesures_equipe'] = {T: S['tirs_manques_mesures'] and not _goals_only_team(shots, T) for T in ('A', 'B')}
     sup_column_used = any(e['type'] in ('tir', 'possession') and e['situation'] in SUPERIORITY_SITUATIONS for e in events)
     man_up_unknown = advanced.man_up_opportunities_unknown(events)  # P1-314
+    # P1-335 : équipe sans aucune exclusion codée face à une adversaire qui en commet EXCL_ONE_SIDE_MIN ou plus :
+    # exclusions d'un seul côté probablement codées -> ses exclusions commises, les exclusions obtenues / occasions de
+    # supériorité de l'adversaire et sa propre infériorité sont inconnues (« – » / plancher), jamais « 0 » ni « 0/0 ».
+    excl_one_side = advanced.one_side_exclusions(events)
+    S['exclusions_un_seul_cote'] = excl_one_side
     S['occasions_surnombre_inconnues'] = man_up_unknown
     for T in ('A', 'B'):
         O = other(T)
@@ -528,7 +533,7 @@ def compute(events, pool=None, team_names=None):
                    advanced.situation_attempts(events, O, 'inferiorite'))  # P1-284 : tir adverse à 5c6
         mu_opps = advanced.per_period_occasions(*mu_args)
         # P1-259 : occasions relevées au nombre de buts (exclusions adverses non codées) -> % de supériorité non mesuré.
-        mu_floor = advanced.occasions_floored(*mu_args) or man_up_unknown  # P1-314
+        mu_floor = advanced.occasions_floored(*mu_args) or man_up_unknown or O in excl_one_side  # P1-314, P1-335
         # Lacune passage 71 : occasions de supériorité comptées depuis une exclusion adverse tombée à moins de 20 s de la
         # fin de la période (supériorité tronquée par la fin de période). Elles restent au dénominateur (convention des
         # feuilles officielles : toute exclusion = une occasion) mais sont dénombrées pour être signalées. Seulement dans
@@ -544,6 +549,9 @@ def compute(events, pool=None, team_names=None):
         sup_goals_unknown = (not sup_column_used and not shots) or (not sup_column_used and any(
             g['situation'] != 'penalty' and any(x['periode'] == g['periode'] and 0 < g['t'] - x['t'] <= EXCLUSION_WINDOW_S
                                                 for x in excl_against_opp) for g in tg))
+        # P1-335 : exclusions adverses non codées (une seule équipe en a) et colonne situation inutilisée pour les
+        # surnombres : les buts marqués à 6 contre 5 ne peuvent pas être repérés -> inconnus, pas « 0 ».
+        sup_goals_unknown = sup_goals_unknown or (O in excl_one_side and not sup_column_used)
         md_poss = [e for e in allposs if e['equipe'] == O and e['situation'] == 'superiorite']
         md_coded_periods = {e['periode'] for e in md_poss}
         md_late = sum(1 for x in excl_committed
@@ -556,7 +564,7 @@ def compute(events, pool=None, team_names=None):
                    advanced.situation_attempts(events, O, 'superiorite'),  # P1-283
                    advanced.situation_attempts(events, T, 'inferiorite'))  # P1-284
         md_opps = advanced.per_period_occasions(*md_args)
-        md_floor = advanced.occasions_floored(*md_args) or man_up_unknown  # P1-314
+        md_floor = advanced.occasions_floored(*md_args) or man_up_unknown or T in excl_one_side  # P1-314, P1-335
         ca = [e for e in poss if e['situation'] == 'contre_attaque']
         # Chaque but codé en contre-attaque (tir) suppose une contre-attaque : jamais « 0 contre-attaque » à côté de buts
         # en contre-attaque dans le tableau par situation quand seule la ligne de tir porte la situation (P1-71).
@@ -925,6 +933,10 @@ def player_stat_measured(S, team, types, provoked=False, received=False, assist=
         return False  # P1-299 / P1-300 : passes, duels, relances codés pour l'autre équipe seulement
     if tuple(types) == ('passe',) and team in (S.get('passes_inconnues') or []):
         return False  # P1-299 (instantané sans « inconnus_un_cote »)
+    if 'exclusion' in types and not provoked and team in (S.get('exclusions_un_seul_cote') or {}):
+        return False  # P1-335 : exclusions de l'équipe probablement non codées (l'autre : 6 ou plus, elle : aucune)
+    if 'exclusion' in types and provoked and other(team) in (S.get('exclusions_un_seul_cote') or {}):
+        return False  # P1-335 : exclusions provoquées = exclusions adverses, non codées
     if tuple(types) == ('perte',) and team in (S.get('pertes_inconnues') or []):
         return False  # P1-305 : pertes de l'équipe non mesurées (ni ligne « perte » ni possession codée, P1-298)
     coded = S.get('types_codes')

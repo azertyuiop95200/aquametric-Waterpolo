@@ -617,7 +617,13 @@ def insights(S, spatial=None):
                 else:
                     out.append(f"{head}.")
     diff = (A['exclusions_obtenues'] - B['exclusions_obtenues'])
-    if diff and not S.get('equipes_non_codees'):  # P1-245
+    one_side = S.get('exclusions_un_seul_cote') or {}
+    for T, n_other in one_side.items():
+        # P1-335 : « Bilan des exclusions favorable (+12) » affirmé alors que les exclusions d'une équipe ne sont pas codées.
+        out.append(f"Exclusions codées d'un seul côté : {E(S['noms'][other(T)])} {nb(n_other, 'exclusion')} commises, "
+                   f"{E(S['noms'][T])} aucune — celles {de(S['noms'][T])} probablement non codées : bilan des exclusions, "
+                   f"supériorités {de(S['noms'][other(T)])} et infériorités {de(S['noms'][T])} non mesurés (à vérifier).")
+    if diff and not S.get('equipes_non_codees') and not one_side:  # P1-245, P1-335
         lead = A if diff > 0 else B
         out.append(f"Bilan des exclusions favorable à <b>{E(lead['nom'])}</b> (+{abs(diff)}) : chaque exclusion offre jusqu'à 20 s de jeu à 6 contre 5 (fin anticipée sur but ou récupération du "
                        "ballon par l'équipe en infériorité), principale situation spéciale du jeu.")
@@ -841,7 +847,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         """« buts/occasions[ · %] », ou « –/occasions · buts non codés » quand les buts en surnombre sont inconnus.
         P1-259 : ``floor`` = occasions relevées au nombre de buts (exclusions non codées) -> « 2/≥2 · % non mesuré »."""
         if unknown:
-            return snc(f"–/{opps}" + ('' if pct_value is False else f" · {label}"), sup_team)
+            # P1-335 : occasions non relevées non plus (plancher nul : exclusions non codées) -> « –/– », pas « –/0 ».
+            return snc(f"–/{'–' if floor and not opps else opps}" + ('' if pct_value is False else f" · {label}"), sup_team)
         if floor and not opps:
             # P1-314 : aucune exclusion ni possession 6c5 codée : occasions non relevées, jamais « 0/0 ».
             return snc(f"{goals}/–" + ('' if pct_value is False else " · occasions non mesurées (exclusions non codées)"), sup_team)
@@ -892,6 +899,11 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         unknown_rows = lambda T, l: T in poss_unknown and (l.split(' (')[0] in ('Possessions', 'Buts / possession', 'Fins des 30 s')
                                                          or (T in loss_rows and l.split(' (')[0] == 'Pertes de balle'))
         rows = [(l, None if unknown_rows('A', l) else a, None if unknown_rows('B', l) else b, f) for l, a, b, f in rows]
+    excl_unknown = set(S.get('exclusions_un_seul_cote') or {})
+    if excl_unknown:  # P1-335 : exclusions obtenues = exclusions commises par l'adversaire, non codées -> « – », pas 0
+        rows = [(l, None if other('A') in excl_unknown and l.split(' (')[0] == 'Exclusions obtenues' else a,
+                 None if other('B') in excl_unknown and l.split(' (')[0] == 'Exclusions obtenues' else b, f)
+                for l, a, b, f in rows]
     loss_only = set(S.get('pertes_inconnues') or []) - poss_unknown
     if loss_only:  # P1-306 : lignes « perte » d'une seule équipe, aucune possession codée pour l'autre -> « – », pas 0
         rows = [(l, None if 'A' in loss_only and l.split(' (')[0] == 'Pertes de balle' else a,
@@ -1150,10 +1162,14 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     ('% arrêts', p0(A['pct_arrets']) if saves_t['A'] else '–', p0(B['pct_arrets']) if saves_t['B'] else '–'),
                     ('Contres', nc(A['contres'], 'contre'), nc(B['contres'], 'contre')),
                     ('Interceptions', nc(A['interceptions'], 'interception'), nc(B['interceptions'], 'interception')),
-                    ('Exclusions commises', nc(A['exclusions_commises'], 'exclusion'), nc(B['exclusions_commises'], 'exclusion')),
+                    ('Exclusions commises', *('–' if T in (S.get('exclusions_un_seul_cote') or {}) else nc(X['exclusions_commises'], 'exclusion')
+                                              for T, X in (('A', A), ('B', B)))),
                     ('Penalties concédés', nc(A['penalties_concedes'], 'penalty_concede'), nc(B['penalties_concedes'], 'penalty_concede')),
-                    ('Buts encaissés en infériorité', snc(A['inf_buts_encaisses']) if not B.get('sup_buts_inconnus') else '–',
-                     snc(B['inf_buts_encaisses']) if not A.get('sup_buts_inconnus') else '–'),
+                    # P1-335 : infériorités d'une équipe dont les exclusions ne sont pas codées : inconnues.
+                    ('Buts encaissés en infériorité', snc(A['inf_buts_encaisses']) if not B.get('sup_buts_inconnus')
+                     and 'A' not in (S.get('exclusions_un_seul_cote') or {}) else '–',
+                     snc(B['inf_buts_encaisses']) if not A.get('sup_buts_inconnus')
+                     and 'B' not in (S.get('exclusions_un_seul_cote') or {}) else '–'),
                     ('Duels gagnés', side_nc(f"{A['discipline']['duels_gagnes']}/{A['discipline']['duels']} ({p0(A['discipline']['pct_duels'])})", 'A', 'duel'),
                      side_nc(f"{B['discipline']['duels_gagnes']}/{B['discipline']['duels']} ({p0(B['discipline']['pct_duels'])})", 'B', 'duel')),
                     ('Actions défensives (interc. + contres + duels gagnés)', defense_sum(A['discipline']['actions_defensives'], 'A'),
@@ -1167,7 +1183,11 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + '</tbody></table><p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).'
                 + ''.join(f' Fautes ordinaires {de(S["noms"][T])} non codées (celles {de(S["noms"][other(T)])} le sont) : '
                           'jamais zéro sur un match, une faute ordinaire étant sifflée sur presque chaque possession.'
-                          for T in (S.get('fautes_inconnues') or []) if T not in uncoded) + '</p>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link'), (meta or {}).get('video_parts')) + player_fouls_table(S) + '</section>')
+                          for T in (S.get('fautes_inconnues') or []) if T not in uncoded)
+                + ''.join(f' Exclusions {de(S["noms"][T])} non codées ({E(S["noms"][other(T)])} : {n}, {E(S["noms"][T])} : '
+                          'aucune) : une équipe sans aucune exclusion face à une adversaire qui en commet autant est rare — à vérifier.'
+                          for T, n in (S.get('exclusions_un_seul_cote') or {}).items() if T not in uncoded)
+                + '</p>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link'), (meta or {}).get('video_parts')) + player_fouls_table(S) + '</section>')
 
     pl = sorted(S['joueuses'].items(), key=lambda kv: (kv[0][0], -kv[1].get('buts', 0)))
     def nv(value, *types):

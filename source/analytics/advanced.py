@@ -249,6 +249,28 @@ def shot_timing(events, team):
     return dict(tranches=bands, non_rattaches=unlinked)
 
 
+# P1-335 : nombre d'exclusions commises par une équipe au-delà duquel 0 exclusion de l'autre équipe sur le même codage est
+# tenu pour un oubli de codage (une équipe sans aucune exclusion face à une adversaire qui en commet 6 ou plus est rare).
+EXCL_ONE_SIDE_MIN = 6
+
+
+def exclusions_committed(events, team):
+    """Exclusions commises par ``team`` : lignes « exclusion » de l'équipe ou possessions adverses « exclusion_obtenue »
+    (minimum sûr période par période, même règle que le comparatif, P1-181)."""
+    opp = 'B' if team == 'A' else 'A'
+    return per_period_max([e for e in events if e['type'] == 'exclusion' and e['equipe'] == team],
+                          [e for e in events if e['type'] == 'possession' and e['equipe'] == opp
+                           and e['issue'] == 'exclusion_obtenue'])
+
+
+def one_side_exclusions(events):
+    """P1-335 : {équipe sans aucune exclusion codée: exclusions de l'autre} quand l'autre en a ``EXCL_ONE_SIDE_MIN`` ou
+    plus — exclusions d'un seul côté probablement codées (ex. seulement les exclusions obtenues par l'équipe suivie).
+    Les chiffres restent affichés, mais le bilan des exclusions n'est plus affirmé et la famille devient « Partiel »."""
+    n = {T: exclusions_committed(events, T) for T in ('A', 'B')}
+    return {T: n[O] for T, O in (('A', 'B'), ('B', 'A')) if n[T] == 0 and n[O] >= EXCL_ONE_SIDE_MIN}
+
+
 def man_up_opportunities_unknown(events):
     """P1-314 : aucune exclusion, aucune possession « exclusion_obtenue » ni possession codée en supériorité /
     infériorité dans le match : les occasions de surnombre ne sont pas relevées. Le compte qui en découle (0, ou le
@@ -385,8 +407,8 @@ def coverage(events, tracking=False, tracked_shots=0):
                # P1-182 : fautes ordinaires / penalties seuls, sans exclusion codée (ni possession « exclusion_obtenue ») :
                # « Exclusions commises – » dans le tableau défense -> famille « Partiel », pas « Mesuré ». Penalties et
                # fautes ordinaires non exigés (zéro penalty est fréquent, indiscernable d'un non-codage).
-               'faute_excl': c['exclusion'] == 0 and not any(e['type'] == 'possession' and e['issue'] == 'exclusion_obtenue'
-                                                             for e in events)}
+               'faute_excl': (c['exclusion'] == 0 and not any(e['type'] == 'possession' and e['issue'] == 'exclusion_obtenue'
+                                                              for e in events)) or bool(one_side_exclusions(events))}
     shots = [e for e in events if e['type'] == 'tir']
     misses_known = not shots or any(e['issue'] != 'but' for e in shots)
     from analytics.events import ONE_TEAM_MIN_EVENTS, OPPONENT_LOGGED_TYPES, _goals_only_team
@@ -413,7 +435,8 @@ def coverage(events, tracking=False, tracked_shots=0):
     floored_args = [_sup_args(T, O) for T, O in (('A', 'B'), ('B', 'A')) if occasions_floored(*_sup_args(T, O))]
     # P1-314 : occasions de surnombre non relevées du tout (aucune exclusion ni possession 6c5) : plancher aussi.
     opps_unknown = man_up_opportunities_unknown(events)
-    sup_floored = bool(floored_args) or opps_unknown
+    excl_one_side = one_side_exclusions(events)  # P1-335
+    sup_floored = bool(floored_args) or opps_unknown or bool(excl_one_side)
     # P1-272 : plancher entièrement dû à une brutalité -> ce ne sont pas des exclusions qui manquent.
     sup_floor_brutality = bool(floored_args) and not opps_unknown and all(floor_from_brutality(*a) for a in floored_args)
     # P2-279 : « Partiel » sans dire ce qui manque (exigence générique « Tirs arrêtés et relances » déjà en partie
@@ -426,7 +449,10 @@ def coverage(events, tracking=False, tracked_shots=0):
                     sup_known),
                    ('contre-attaques non codées (lignes « possession » avec une situation, ex. « contre_attaque »)',
                     ca_known)) if not ok),
-               'faute_excl': 'aucune exclusion codée (lignes « exclusion »)'}
+               'faute_excl': ('aucune exclusion codée (lignes « exclusion »)' if c['exclusion'] == 0 and not any(
+                   e['type'] == 'possession' and e['issue'] == 'exclusion_obtenue' for e in events) else
+                   # P1-335 : exclusions d'un seul côté (l'autre équipe : 0 face à 6 ou plus) — probablement non codées.
+                   'exclusions d\'une seule équipe codées (l\'autre : aucune, probablement non codées — à vérifier)')}
     rows = []
     for name, key, need in FAMILIES:
         base_need = need
@@ -482,6 +508,9 @@ def coverage(events, tracking=False, tracked_shots=0):
                      'codée : % de supériorité non mesuré)') if sup_floor_brutality else
                     ('Exclusions ou possessions 6c5 (aucune codée : occasions de supériorité / infériorité non relevées)'
                      if opps_unknown and not floored_args else
+                    'Exclusions des deux équipes (une équipe n\'en a aucune codée face à '
+                    f'{max(excl_one_side.values())} ou plus de l\'autre : occasions de supériorité de l\'adversaire non relevées)'
+                     if excl_one_side and not floored_args else
                     'Toutes les exclusions adverses (des buts ou tirs codés « superiorite » dépassent les exclusions codées)')
                     ) + ('' if status == 'Mesuré' else f' ; {need}')
             status = 'Partiel'

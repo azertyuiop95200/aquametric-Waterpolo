@@ -126,6 +126,13 @@ def _misses_unknown(S, team, key, types):
         return True
     if key == 'pertes' and team in (S.get('pertes_inconnues') or []):
         return True
+    # P1-335 : exclusions d'une seule équipe codées (l'autre : aucune face à 6 ou plus) -> exclusions commises et buts
+    # encaissés en infériorité de cette équipe, exclusions obtenues de l'adversaire : non mesurés, pas 0.
+    one_side = S.get('exclusions_un_seul_cote') or {}
+    if key in ('exclusions_commises', 'inf_buts_encaisses') and team in one_side:
+        return True
+    if key == 'exclusions_obtenues' and ('B' if team == 'A' else 'A') in one_side:
+        return True
     if 'tir_tentative' not in types:
         return False
     owner = ('B' if team == 'A' else 'A') if key in OPPONENT_SHOT_KEYS else team
@@ -192,7 +199,10 @@ def players_csv(S):
                  and (k == 'buts' or shots_measured(S, team)) else ''
                  for s in SITUATIONS for k in ('buts', 'tirs')]
         line.append((S.get('noms_joueuses') or {}).get((team, player), ''))
-        line += [_fmt((fouls.get((team, player)) or {}).get('periodes', {}).get(p, 0)) for p in foul_periods]
+        # P1-335 : exclusions de l'équipe non codées (l'autre en a 6 ou plus, elle aucune) -> fautes par période inconnues.
+        foul_known = team not in (S.get('exclusions_un_seul_cote') or {})
+        line += [_fmt((fouls.get((team, player)) or {}).get('periodes', {}).get(p, 0)) if foul_known else ''
+                 for p in foul_periods]
         rows.append(line)
     return _csv(rows)
 
