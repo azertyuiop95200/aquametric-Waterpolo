@@ -97,7 +97,8 @@ def complete_period_bounds(bounds, events):
     moitié d'une fenêtre moyenne) : avant, ils étaient tous mis dans la dernière période détectée à 0:00. Les périodes
     manquantes (jusqu'à 4) se partagent à parts égales le temps restant jusqu'au dernier événement (approximation, dite
     dans le bandeau). Renvoie (bornes, nombre de fenêtres ajoutées)."""
-    bounds = list(bounds or [])
+    read_numbers = getattr(bounds, 'numbers', None)
+    bounds = bounds if isinstance(bounds, PeriodBounds) else list(bounds or [])
     if not 2 <= len(bounds) < 4:
         return bounds, 0
     seconds = []
@@ -111,14 +112,40 @@ def complete_period_bounds(bounds, events):
     tail = max(seconds, default=0.0) - last_end
     if tail < 0.5 * mean:
         return bounds, 0
-    missing = 4 - len(bounds)
+    numbers = list(read_numbers or range(1, len(bounds) + 1))
+    # P1-336 : périodes numérotées au tableau (ex. P3, P4) : seules les périodes APRÈS la dernière lue manquent.
+    missing = 4 - numbers[-1]
+    if missing <= 0:
+        return bounds, 0
     q = tail / missing
-    return bounds + [(last_end + i * q, last_end + (i + 1) * q) for i in range(missing)], missing
+    out = PeriodBounds(list(bounds) + [(last_end + i * q, last_end + (i + 1) * q) for i in range(missing)])
+    out.numbers = numbers + [numbers[-1] + i + 1 for i in range(missing)]
+    return out, missing
+
+
+class PeriodBounds(list):
+    """Fenêtres vidéo [(début, fin)] des périodes détectées ; ``numbers`` = numéro de période de chaque fenêtre
+    (lu au tableau), ou None (alors la 1re fenêtre est P1, la 2e P2…)."""
+    numbers = None
+
+
+def _period_number(value):
+    """Numéro de période 1–4 d'une fenêtre détectée (« 3 », « P3 », « Q3 », « Période 3 ») ; None sinon."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if 1 <= value <= 4 else None
+    m = re.fullmatch(r'\s*(?:p|q|période|periode|period)?\s*([1-4])\s*', str(value or ''), re.I)
+    return int(m.group(1)) if m else None
 
 
 def usable_period_bounds(periods):
-    """Bornes vidéo [(début, fin)] des périodes détectées, si elles sont complètes et ordonnées ; sinon []."""
-    out = []
+    """Bornes vidéo [(début, fin)] des périodes détectées, si elles sont complètes et ordonnées ; sinon [].
+
+    P1-336 : quand chaque fenêtre porte son numéro lu au tableau (ex. vidéo de la 2e mi-temps : P3, P4), le
+    résultat (``PeriodBounds``) garde ces numéros dans ``numbers`` : avant, la 1re fenêtre devenait toujours P1."""
+    out = PeriodBounds()
+    numbers = []
     for p in periods or []:
         try:
             start, end = float(p.get('start')), float(p.get('end'))
@@ -127,7 +154,14 @@ def usable_period_bounds(periods):
         if end <= start or (out and start < out[-1][1]):
             return []
         out.append((start, end))
-    return out[:4] if len(out) >= 2 else []
+        numbers.append(_period_number(p.get('number', p.get('label'))))
+    if len(out) < 2:
+        return []
+    out = PeriodBounds(out[:4])
+    numbers = numbers[:4]
+    if all(n is not None for n in numbers) and all(b > a for a, b in zip(numbers, numbers[1:])):
+        out.numbers = numbers
+    return out
 
 
 def _clock_from_bounds(second, bounds, period_s=480):
@@ -141,7 +175,9 @@ def _clock_from_bounds(second, bounds, period_s=480):
     start, end = bounds[index]
     frac = min(1.0, max(0.0, (s - start) / (end - start)))
     rem = float(period_s) * (1 - frac)
-    return index + 1, f'{int(rem // 60)}:{int(rem % 60):02d}'
+    numbers = getattr(bounds, 'numbers', None)
+    periode = numbers[index] if numbers and len(numbers) == len(bounds) else index + 1
+    return periode, f'{int(rem // 60)}:{int(rem % 60):02d}'
 
 
 def app_events_to_rows(events, period_bounds=None, period_s=480, readings=None):
@@ -1550,7 +1586,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     bare_penalties = []  # P2-290 : lignes « penalty » sans issue, tranchées par le tir de penalty au même instant
     roster = {}  # P2-230 : (équipe, bonnet) -> nom lu dans les fichiers
     slots = {}  # (periode, chrono, equipe, type) -> fichier de la 1re occurrence
-    video_index = {}  # P1-319/P1-320 : action sans colonnes complémentaires -> [(fichier, ligne gardée, valeurs)]
+    video_index = {}  # P1-336/P1-320 : action sans colonnes complémentaires -> [(fichier, ligne gardée, valeurs)]
     for name, raw in files:
         label = str(name or 'fichier')[:80]
         if raw is None or len(raw) > MAX_IMPORT_BYTES:
@@ -1873,7 +1909,7 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
                 readings=None, orphans=None, part_count=None, video_index=None, bare_penalties=None):
     """Valide et ajoute les lignes d'un fichier / d'une feuille (doublons inter-fichiers ignorés).
 
-    P1-319 : la même action dans deux fichiers (ou codage existant + fichier en « Ajouter »), l'une SANS instant vidéo
+    P1-336 : la même action dans deux fichiers (ou codage existant + fichier en « Ajouter »), l'une SANS instant vidéo
     et l'autre avec, est une seule action : l'instant complète la ligne gardée (avant : deux lignes, but compté deux fois)."""
     uncalibrated = []  # P1-317 : (ligne, partie) gardées sans instant vidéo (début de partie non calé)
     rows = list(rows)
@@ -1932,7 +1968,7 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
             continue
         e = parsed_row[0]
         if video_index is not None:
-            # P1-320 (généralise P1-319) : même action dans deux sources dont les colonnes se COMPLÈTENT (instant
+            # P1-320 (généralise P1-336) : même action dans deux sources dont les colonnes se COMPLÈTENT (instant
             # vidéo, position x/y, passeuse, gardienne présents d'un seul côté, aucune valeur contradictoire) = une
             # seule action, complétée. Plusieurs candidates ou une valeur différente = rien n'est fusionné.
             # P1-321 : tireuse absente d'un côté (feuille par équipe) = même tir (deux tirs d'une équipe dans la même

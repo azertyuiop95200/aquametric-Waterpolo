@@ -36,8 +36,13 @@ def _period_rows(snapshot: dict) -> list[dict]:
     rows = []
     for index, raw in enumerate(snapshot.get("automatic", {}).get("periods", []) or [], start=1):
         if isinstance(raw, dict):
+            number = raw.get("period")
+            # P1-336 : numéro lu au tableau gardé à part (périodes du rapport statistique) ; affiché « Période 2 »
+            # au lieu d'un « 2 » seul, lu comme un nombre de périodes.
+            number = number if isinstance(number, int) and not isinstance(number, bool) and 1 <= number <= 4 else None
             rows.append({
-                "label": raw.get("label") or raw.get("period") or raw.get("name") or f"P{index}",
+                "number": number,
+                "label": raw.get("label") or raw.get("name") or (f"Période {number}" if number else raw.get("period")) or f"P{index}",
                 "start": raw.get("start_second", raw.get("start")),
                 "end": raw.get("end_second", raw.get("end")),
                 "confidence": raw.get("confidence_label") or raw.get("confidence") or "candidat",
