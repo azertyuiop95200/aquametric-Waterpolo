@@ -972,7 +972,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                                         else '<p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).</p>'))
     secs.append('<section id="periodes"><h2>Dynamique par période</h2><div class="grid2">'
                 + ''.join(f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])}</h3>'
-                          f'{per_table(T, X) if T not in uncoded else "<p class=sub>Aucune action codée (non mesuré).</p>"}</div>'
+                          # P2-302 : aucun événement codé du tout -> pas de ligne « P1 » de tirets inventée.
+                          f'{per_table(T, X) if T not in uncoded and S.get("types_codes") != [] else "<p class=sub>Aucune action codée (non mesuré).</p>"}</div>'
                           for T, X in (('A', A), ('B', B)))
                 + '</div></section>')
 
