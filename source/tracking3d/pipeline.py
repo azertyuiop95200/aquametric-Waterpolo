@@ -271,7 +271,12 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     prog(84, "Ballon : possession et reconstruction 3D")
     log("[3/4] Ballon : suivi, possession, reconstruction 3D")
     ball2d = track_ball_2d(ball_dets, fps)
-    holder = compute_possession(vcam, cfg, ball2d, players, fps)
+    # P2-311 : caméra mobile — le ballon est suivi dans la caméra virtuelle, les positions à l'image des joueuses
+    # (``pix``) restent celles de l'image courante (incrustation vidéo) : la possession les compare dans la MÊME
+    # caméra (banc P2-305 en panoramique : possession reconnue sur 3 % des images tenues seulement, 95 % ainsi).
+    poss_players = players if track is None else _players_in_virtual(
+        players, [track.camera_at((f_start + k * stride) / fps_src) for k in range(n)], vcam)
+    holder = compute_possession(vcam, cfg, ball2d, poss_players, fps)
     ball3d, state, flights = reconstruct_ball(vcam, cfg, ball2d, holder, players, fps)
     events = classify_flights(flights, players, cfg, fps, swapped)
     for e in events:
@@ -402,6 +407,25 @@ def _reproject(src: Camera, dst: Camera, uv):
         # la diviser donnerait un pixel en miroir, donc un faux ballon (P1-191)
         return None
     return d[:2] / d[2]
+
+
+def _players_in_virtual(players: dict, cams: list, vcam: Camera) -> dict:
+    """Copie de ``players`` dont les positions à l'image (``pix`` : u, v, rayon) sont ramenées de la caméra de
+    chaque image (``cams[k]``, même centre optique) à la caméra virtuelle fixe ``vcam`` (P2-311)."""
+    out = {}
+    for pid, p in players.items():
+        pix = np.asarray(p["pix"], float).copy()
+        for k in range(min(len(pix), len(cams))):
+            if not np.isfinite(pix[k, 0]):
+                continue
+            uv = _reproject(cams[k], vcam, pix[k, :2])
+            if uv is None:
+                pix[k] = np.nan
+                continue
+            pix[k, :2] = uv
+            pix[k, 2] = pix[k, 2] * vcam.K[0, 0] / cams[k].K[0, 0]
+        out[pid] = {**p, "pix": pix}
+    return out
 
 
 def _to_virtual(d, cam_k: Camera, vcam: Camera):

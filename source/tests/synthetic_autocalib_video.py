@@ -133,9 +133,11 @@ def render(path, duration_s: float = 30.0, fps: float = 10.0, length: float = 25
 
 
 def ball_trajectory(players: dict, duration_s: float, fps: float):
-    """Vérité terrain du ballon (P2-310) : tenu en main (0,45 m) par une joueuse, passes en cloche (sommet ~2,5 m,
-    ~1 s de vol) vers la joueuse suivante, posé sur l'eau (0,11 m) quelques instants. Renvoie
+    """Vérité terrain du ballon (P2-310) : tenu en main (0,45 m) par une joueuse, passes en cloche balistiques
+    (1 s de vol, sommet ~1,7 m) vers la joueuse suivante, posé sur l'eau (0,11 m) quelques instants. Renvoie
     ([(x, y, z), ...], [phase, ...]) avec phase « main », « vol » ou « eau » pour chaque image."""
+    from tracking3d.ball3d import simulate
+
     order = [("B", 0), ("A", 2), ("B", 3), ("A", 5), ("B", 4), ("A", 1), ("B", 1), ("A", 4)]
     n = int(duration_s * fps)
     hold, fly, water = int(1.6 * fps), int(1.0 * fps), int(0.8 * fps)
@@ -153,15 +155,17 @@ def ball_trajectory(players: dict, duration_s: float, fps: float):
         k1 = min(k0 + fly, n - 1)
         _, bx, by = players[nxt][k1]
         b = np.array([bx + 0.25, by - 0.15, 0.45 if i % 3 else 0.11])
-        for j in range(1, fly + 1):
-            s_ = j / fly
-            p = a + (b - a) * s_
-            p[2] += 4 * 2.0 * s_ * (1 - s_)
-            pos.append(tuple(p))
+        T = fly / fps
+        v0 = (b - a) / T
+        v0[2] += 0.5 * 9.81 * T
+        # vol balistique avec la traînée de l'air du modèle (le ballon tombe un peu court de la receveuse)
+        for p in simulate(a, v0, np.arange(1, fly + 1) / fps):
+            pos.append((float(p[0]), float(p[1]), max(0.11, float(p[2]))))
             phase.append("vol")
         if i % 3 == 0:
+            rest = (pos[-1][0], pos[-1][1], 0.11)
             for _ in range(water):
-                pos.append(tuple(b))
+                pos.append(rest)
                 phase.append("eau")
         i += 1
     return pos[:n], phase[:n]
