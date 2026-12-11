@@ -53,7 +53,7 @@ def _scene(length: float, width: float, seed: int):
                        [x, back - 0.02, z + dz]], col))
     # plage du bord opposé (gris clair, non saturé) puis plage côté caméra
     polys.append(([[-30, width, 0], [length + 30, width, 0], [length + 30, back, 0], [-30, back, 0]], (175, 180, 185)))
-    polys.append(([[-30, -6, 0], [length + 30, -6, 0], [length + 30, 0, 0], [-30, 0, 0]], (175, 180, 185)))
+    polys.append(([[-8, -2.5, 0], [length + 8, -2.5, 0], [length + 8, 0, 0], [-8, 0, 0]], (175, 180, 185)))
     for _ in range(500):  # texture du sol (fixe, hors de l'eau)
         x, y = rng.uniform(-28, length + 28), rng.uniform(width + 0.6, back - 0.2)
         g = int(rng.integers(90, 160))
@@ -91,7 +91,7 @@ def render(path, duration_s: float = 30.0, fps: float = 10.0, length: float = 25
     for k in range(int(duration_s * fps)):
         t = k / fps
         cam = camera_at(t, duration_s, length, width)
-        img = np.full((H_PX, W_PX, 3), (60, 80, 100), np.uint8)
+        img = np.full((H_PX, W_PX, 3), (150, 150, 150), np.uint8)  # gris neutre (ni eau, ni peau, ni bonnet)
         for pts, col in scene:
             _fill(img, cam, pts, col)
         # eau turquoise légèrement agitée (texture qui bouge : pas un repère fixe)

@@ -2191,6 +2191,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   mot (« Choisis »). FAIT : `services/tracking_setup.parts_failure_message` (raison commune écrite une fois :
   « parties 1 et 2 : … ») + `clip_message` (coupe sur un mot, « … ») dans `tracking_routes`.
   `tests/test_tracking_parts_failure_message_p2_301.py` (3 tests).
+- [x] **P1-341** (passage 190, banc P2-305) Calibration automatique : `autocalib._dense_run` rendait les extrémités
+  des segments rouge / jaune de la ligne d'eau arrondies aux bords de cases de 0,25° (écart ~0,15° par repère) ; la
+  ligne d'eau étant une droite, la pose de caméra est mal conditionnée et ce biais devenait ~1,1° de lacet et ~0,7 m.
+  FAIT : bornes = angles mesurés extrêmes à l'intérieur du bloc retenu (pixels isolés toujours ignorés). Mesuré sur le
+  banc : lacet 1,1° → 0,9°, côté caméra max 0,49 → 0,41 m, bord opposé ~0,1 m. Banc corrigé : sol et fond gris
+  (le sol coloré du bord opposé et un fond couleur peau créaient de faux repères / fausses têtes propres au rendu).
+  Test `test_dense_run_bounds_are_the_samples_not_bin_edges` (échoue sans le correctif), seuils du banc resserrés
+  (bord opposé < 0,3 m, côté caméra < 0,6 m). Reste ~0,9° de lacet : piste (2) de P2-305 (buts comme repères proches).
 - [x] **P1-340** (passage 190, mesuré sur le banc P2-305) Précision affichée de la calibration automatique trompeuse :
   les repères sont PROJETÉS depuis la caméra trouvée, donc l'écart de leur homographie (`erreur_m`,
   `calibration_error_m`, `erreur_calibration_m` de la qualité, « erreur 0.00 m » par partie) valait ~0 et s'affichait

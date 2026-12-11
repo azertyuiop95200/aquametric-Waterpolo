@@ -336,6 +336,11 @@ def _dense_run(v, bin_deg=0.25):
             if m > best[0]:
                 best = (m, ed[s], ed[i])
             s = None
+    # Bornes au pixel près (pas au bord de case de 0,25°) : sur le banc P2-305, l'arrondi aux cases décalait les
+    # extrémités rouge / jaune de ~0,15° et, la ligne d'eau étant une droite, la caméra de ~1° et ~0,8 m.
+    inside = v[(v >= best[1]) & (v <= best[2])]
+    if len(inside):
+        return float(inside.min()), float(inside.max()), best[0]
     return best[1], best[2], best[0]
 
 
