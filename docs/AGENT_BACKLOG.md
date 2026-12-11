@@ -2177,6 +2177,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_missing_periods_banner_p1_339.py` (4 tests).
 
 ### P2 — exhaustivité
+- [x] **P2-316** (passage 197, scénarios de tirs ajoutés au banc P2-305, chaîne `pipeline.run` sous panoramique)
+  Ballon arrêté sur l'eau dans la page 3D (`tracking3d.ball3d`). Défauts trouvés : (1) `_trailing_rest` n'acceptait
+  qu'une période immobile à la FIN du segment sans possession : un tir arrêté sur l'eau devant le but puis ramassé hors
+  du champ (ou suivi d'une seule fausse détection) faisait ajuster tout le segment comme UN vol — 3,5 s, 65 m,
+  178 km/h, erreur 70 px — et le tir devenait une « perte » ; (2) l'image d'arrivée (ballon déjà posé) entrait dans
+  l'ajustement : vol prolongé ~1 m au-delà du point d'arrivée (9,5 px), un tir retombé à 3,5 m du but devenait un tir
+  « cadré » à 2,4 m. FAIT : `_trailing_rest` → `(arrivée, dernière image immobile)` de la PREMIÈRE période immobile
+  après un mouvement ; ce qui suit devient un segment à part (jamais rattaché au vol) ; l'image d'arrivée est « libre »
+  et le vol finit au dernier point en l'air (`extra["pose_sur_l_eau"]`) ; un vol posé sur l'eau avant le plan du but
+  n'est jamais « cadré ». Mesuré (banc) : vols 0,4–0,6 px, positions en vol à quelques cm ; banc P2-315 inchangé
+  (7/7). `tests/test_ball3d_rest_then_moves_p2_316.py` (4 tests ; 2 échouent sans le correctif, 1 garde-fou, 1 vérifie le rayon de 3 m de P2-315).
+  Limite : le banc ne sait pas faire entrer le ballon dans le but (vol simulé arrêté à l'arrivée sur l'eau) : le tir
+  « cadré » réel n'est mesuré que par tests unitaires.
 - [x] **P2-315** (passage 197, piste du passage 195/196 « `tracking3d.pipeline.run` complet sur le banc avec ballon ») Chaîne
   complète de la page 3D (`pipeline.run`, `CameraTrack` vraie du banc P2-305 sous panoramique, ballon) mesurée de bout en
   bout : 7/7 vols trouvés, possession 112/112 images tenues dans la bonne équipe, lanceuses toutes justes. Défaut
@@ -6621,3 +6634,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; `tracking3d.pipeline.run` complet sur le banc avec ballon (CameraTrack vraie) ; tir contré.
+
+
+### 2026-12-11 ~16:40–17:25 UTC (passage 197)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 196. Angle : piste du passage 196
+  « `tracking3d.pipeline.run` complet sur le banc avec ballon (CameraTrack vraie) », puis scénarios de tirs ajoutés au banc.
+- Fait : P2-315 (ballon retombé sur l'eau puis ramassé près du point d'arrivée : passe « mouillée » / perte comptée —
+  pertes 5 → 7 sur 7, « de » / « vers » tous justes), P2-316 (période immobile au milieu du segment : plus de vol
+  fictif de 65 m / 178 km/h ; image d'arrivée exclue de l'ajustement : plus de tir court « cadré »).
+- Tests : 2 nouveaux fichiers (6 tests, 4 échouent sans les correctifs) ; aucun test existant modifié ; suite complète
+  locale 2 214 → 2 216 → 2 220 passés (2 fichiers rapidocr ignorés, verts en CI). Poussé sur main après chaque item.
+- Lacunes : après un ballon « téléporté » (sorti du champ puis revu ailleurs) le ballon tenu n'est retrouvé qu'après
+  ~0,5 s (5 images sans détection, banc) ; le banc ne fait pas entrer le ballon dans le but (tir cadré réel non mesuré
+  de bout en bout) ; tir contré toujours classé « perte/interception ».
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; tir qui entre dans le but sur le banc (ballon dans le filet) ; reprise du ballon après sortie du champ.
