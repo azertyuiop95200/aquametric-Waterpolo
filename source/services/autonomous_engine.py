@@ -196,6 +196,11 @@ def _clock_state(prev: dict, row: dict) -> str:
     return "clock_stopped"
 
 
+def _sec(value: float) -> str:
+    """Instant vidéo à la française dans les résumés affichés : « 39,9 s » (P2-300)."""
+    return f"{float(value):.1f}".replace(".", ",") + " s"
+
+
 def _score_change_candidate(
     prev: dict,
     row: dict,
@@ -223,15 +228,15 @@ def _score_change_candidate(
         event_type = f"goal_candidate_{team_label}"
         summary = (
             f"Bandeau confirmé {before_score[0]}-{before_score[1]} → {after_score[0]}-{after_score[1]} "
-            f"entre {start:.1f}s et {end:.1f}s. Le but est compté depuis le changement du bandeau, "
-            "jamais depuis une image de ralenti/replay; l'instant exact reste dans cette fenêtre."
+            f"entre {_sec(start)} et {_sec(end)}. Le but est compté depuis le changement du bandeau, "
+            "jamais depuis une image de ralenti ; l'instant exact reste dans cette fenêtre."
         )
     else:
         conf = min(0.72, ocr_conf * 0.78)
         event_type = f"score_change_window_{team_label}"
         summary = (
             f"Variation de bandeau {before_score[0]}-{before_score[1]} → {after_score[0]}-{after_score[1]} "
-            f"entre {start:.1f}s et {end:.1f}s, conservée comme fenêtre à vérifier et non comme but validé."
+            f"entre {_sec(start)} et {_sec(end)}, conservée comme fenêtre à vérifier et non comme but validé."
         )
 
     return AutoCandidate(

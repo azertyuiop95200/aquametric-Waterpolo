@@ -13,6 +13,13 @@ EVENT_TYPE_LABELS = {
 
 CANDIDATE_LABELS = {
     "goal_candidate": "But candidat",
+    # P2-300 : buts / variations lus au tableau (côté = chiffre de gauche ou de droite du bandeau, équipe à
+    # confirmer) ; affichés avant « Goal candidate home ».
+    "goal_candidate_home": "But candidat — score de gauche du bandeau",
+    "goal_candidate_away": "But candidat — score de droite du bandeau",
+    "score_change_window": "Variation du score au tableau",
+    "score_change_window_home": "Variation du score au tableau — gauche du bandeau",
+    "score_change_window_away": "Variation du score au tableau — droite du bandeau",
     "whistle_candidate": "Coup de sifflet candidat",
     "period_change_candidate": "Changement de période candidat",
     "unclassified_action_candidate": "Action non classée candidate",
