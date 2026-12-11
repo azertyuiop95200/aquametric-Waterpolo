@@ -119,10 +119,21 @@ def tracking_frame(match_id: int, request: Request, t: float = 0.0, db: Session 
     if not video:
         raise HTTPException(status_code=404, detail="Aucun fichier vidéo importé pour ce match.")
     import cv2
+    import math
     cap = cv2.VideoCapture(str(video))
     try:
-        cap.set(cv2.CAP_PROP_POS_MSEC, max(0.0, float(t)) * 1000)
+        # P2-287 : instant au-delà de la fin (instant par défaut 60 s sur une vidéo plus courte) ou non fini -> dernière
+        # image lisible au lieu d'un 404 « Image illisible » et d'un cadre vide dans le calibrage.
+        t = max(0.0, float(t)) if math.isfinite(t) else 0.0
+        fps = cap.get(cv2.CAP_PROP_FPS) or 0.0
+        frames = cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0.0
+        if fps > 0 and frames > 0:
+            t = min(t, max(0.0, frames / fps - 0.5))
+        cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
         ok, frame = cap.read()
+        if (not ok or frame is None) and t > 0:
+            cap.set(cv2.CAP_PROP_POS_MSEC, 0)
+            ok, frame = cap.read()
     finally:
         cap.release()
     if not ok or frame is None:

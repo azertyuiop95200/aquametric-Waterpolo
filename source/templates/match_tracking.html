@@ -36,7 +36,7 @@ Les pistes sont <b>anonymes</b> (aucune identité de joueuse) : distances et vit
 </div>
 
 <div class="card"><h2>Aperçu de la vidéo</h2>
-<div class="row"><label>Instant (s) <input id="t" type="number" min="0" step="1" value="{{ (calibration.image_cle_s if calibration and calibration.image_cle_s is defined else 60)|int }}" max="{{ info.duration_s|int if info.duration_s else 0 }}"></label>
+<div class="row"><label>Instant (s) <input id="t" type="number" min="0" step="1" value="{{ (calibration.image_cle_s if calibration and calibration.image_cle_s is defined else ([60, (info.duration_s or 120) / 2]|min))|int }}" max="{{ info.duration_s|int if info.duration_s else 0 }}"></label>
 <button type="button" id="load">Afficher l'image</button>
 <span class="sub">Vidéo : {{ info.width }}×{{ info.height }}, {{ (info.duration_s // 60)|int }} min {{ (info.duration_s % 60)|int }} s. Bassin : {{ '%g'|format(pool.length) }} × {{ '%g'|format(pool.width) }} m (longueur réglable dans <a href="/matches/{{ match.id }}/codage#poolLenRow">Coder le match</a>).</span></div>
 <div class="stage"><img id="frame" alt="Image de la vidéo"></div>
