@@ -19,3 +19,7 @@ PR120 tested HEAD 6a8debbf353e5a70907f056addbb0e0a53378e19. Local portable copy 
 
 ## 2026-12-09 — picker response structure
 Source 98f348c32c9445fafcd02f974e9cf7e72bd55f60; regression c915b9c303c1632e3641d62040b1d77612b9d73e. Local reconstructed copy of selection function and test: python -m unittest -v, 2/2 passed in 0.003s. Synthetic Linux mock only. Output: ordered confirmed paths or empty cancellation; malformed scalar/mapping raises actionable ValueError. Consumer I: coordinate PR106 trusted bridge and automatic submission; no OS dialog, progress/retry or Q1 validated. No milestone credit, merge or deployment.
+
+
+## 2026-12-11 — NUL regression handoff
+PR120 code HEAD 723289ba9c75e204eb5fa089bf1893c6957d2d55. Prior cycle reported 2/2 portable synthetic tests, not rerun here. Output: ordered confirmed paths; reject entire batch containing NUL. Actions lookup: push 0, pull_request 0 runs. PR106 state open, mergeable false, head c5cdba4c98fe6e6f7c8cef436b6b5b1e5184d4b3. Consumer I: coordinate trusted bridge wiring with Claude Code and CI coverage; automatic submit, per-file progress/retry, native OS and Q1 remain unvalidated. No milestone credit, merge or deployment.
