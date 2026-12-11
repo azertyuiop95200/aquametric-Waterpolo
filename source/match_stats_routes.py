@@ -548,6 +548,29 @@ def computed_stats(db: Session, match: Match) -> dict:
     return stats
 
 
+def _tracking_state_note(db: Session, match: Match) -> str:
+    """P2-304 : suivi vidéo lancé mais absent du rapport (en cours, en échec, interrompu, résultat illisible) : dit en
+    tête du rapport statistique au lieu de taire les sections de suivi ; rien si aucun suivi n'a été lancé."""
+    try:
+        from analysis_result_clean_v2 import _tracking_state
+        state = _tracking_state(db, match)
+    except Exception:  # noqa: BLE001 - jamais bloquant pour le rapport
+        return ""
+    if not state:
+        return ""
+    status, message = state.get("status"), (state.get("message") or "").strip().rstrip(".")
+    if status in ("queued", "running"):
+        return (f"Suivi vidéo en cours ({int(state.get('progress') or 0)} %) : distances, cartes et 3D apparaîtront "
+                "ici une fois le suivi terminé.")
+    if status == "failed":
+        return (f"Suivi vidéo en échec{f' : {message}' if message else ''}. Distances, cartes et 3D absentes de ce "
+                "rapport ; relancer depuis « Suivi vidéo ».")
+    if status == "done":
+        return ("Suivi vidéo terminé mais résultat illisible (fichier absent ou endommagé) : distances, cartes et 3D "
+                "absentes de ce rapport ; relancer le suivi.")
+    return ""
+
+
 def build_stats_report(db: Session, match: Match) -> str:
     """Rapport statistique complet (HTML autonome) : codage s'il existe, sinon événements vérifiés ; + feuille de totaux."""
     coding = _coding(db, match.id)
@@ -580,6 +603,10 @@ def build_stats_report(db: Session, match: Match) -> str:
     if tracking and tracking.get("longueur_m") and abs(float(tracking["longueur_m"]) - pool.length) > 0.01:
         banner += (f" Attention : le suivi vidéo a été calculé sur un terrain de {float(tracking['longueur_m']):g} m ; "
                    "relancez le suivi pour l'aligner sur la longueur actuelle.")
+    if not tracking:
+        state_note = _tracking_state_note(db, match)
+        if state_note:
+            banner = f"{banner} {state_note}" if banner else state_note
     if tracking:
         note = ("Suivi vidéo calibré inclus (occupation, bloc d'équipe, distances par piste anonyme, 3D des tirs codés "
                 "avec instant vidéo) : mesures automatiques à vérifier, qualité détaillée en fin de rapport.")

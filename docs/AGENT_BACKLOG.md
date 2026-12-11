@@ -2191,6 +2191,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   mot (« Choisis »). FAIT : `services/tracking_setup.parts_failure_message` (raison commune écrite une fois :
   « parties 1 et 2 : … ») + `clip_message` (coupe sur un mot, « … ») dans `tracking_routes`.
   `tests/test_tracking_parts_failure_message_p2_301.py` (3 tests).
+- [x] **P2-304** (passage 190, lacune du passage 189) Rapport statistique `/statistiques` : un suivi vidéo lancé mais
+  absent du rapport (en cours, en échec avec sa raison, interrompu > 3 h, terminé mais fichier résultat illisible) était
+  tu — seules les sections manquaient. `match_stats_routes._tracking_state_note` (réutilise
+  `analysis_result_clean_v2._tracking_state`, P2-303) l'écrit dans le bandeau de tête ; rien si aucun suivi lancé.
+  `tests/test_stats_tracking_state_p2_304.py` (1 test).
 - [x] **P2-300** (passage 187, vidéo ffmpeg avec but au tableau 3-2 → 4-2) Le but lu au tableau s'affichait
   « Goal candidate home » dans la chronologie unifiée et les candidats (types `goal_candidate_home/away`,
   `score_change_window_*` absents de `CANDIDATE_LABELS`) ; résumé « entre 39.9s et 53.2s … ralenti/replay; ».
