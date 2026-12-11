@@ -3,7 +3,7 @@ from pathlib import Path
 from fastapi import APIRouter, Request, Depends, HTTPException
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import select, func, or_
+from sqlalchemy import select, or_
 from sqlalchemy.orm import Session
 
 from db import get_db
@@ -11,9 +11,7 @@ from models import (
     User,
     Club,
     Team,
-    Player,
     ScoutingTeam,
-    ScoutingPlayer,
     OfficialFixture,
     OfficialStanding,
     MatchLibraryItem,
@@ -140,92 +138,6 @@ def analysis_team_catalog(db: Session, user_id: int) -> list[dict]:
         _key(item["name"]),
     ))
     return entries
-
-
-def _canonical_catalog_name(catalog: list[dict], name: str) -> str:
-    wanted = _key(name)
-    for entry in catalog:
-        if _key(entry["name"]) == wanted:
-            return entry["name"]
-    return _clean(name)
-
-
-def _find_catalog_meta(catalog: list[dict], name: str) -> dict:
-    wanted = _key(name)
-    for entry in catalog:
-        if _key(entry["name"]) == wanted:
-            return entry
-    return _catalog_entry(name, source="manual")
-
-
-def _ensure_workspace_team(db: Session, user_id: int, requested_name: str, catalog: list[dict]) -> Team:
-    name = _canonical_catalog_name(catalog, requested_name)
-    if not name:
-        raise HTTPException(400, detail="Choisir l’équipe analysée.")
-
-    existing = db.scalar(
-        select(Team).where(
-            Team.owner_id == user_id,
-            func.lower(Team.name) == name.lower(),
-        )
-    )
-    if existing:
-        return existing
-
-    meta = _find_catalog_meta(catalog, name)
-    scouting = db.scalar(
-        select(ScoutingTeam).where(func.lower(ScoutingTeam.name) == name.lower()).order_by(ScoutingTeam.id)
-    )
-    category = _clean((scouting.category if scouting else meta.get("category")) or "Mixed/Other", 30)
-    country = _clean((scouting.country if scouting else meta.get("country")) or "International", 80)
-    competition = _clean((scouting.competition if scouting else meta.get("competition")) or "", 120)
-
-    club = db.scalar(
-        select(Club)
-        .where(
-            func.lower(Club.name) == name.lower(),
-            or_(Club.owner_id.is_(None), Club.owner_id == user_id),
-        )
-        .order_by(Club.owner_id.is_(None).desc(), Club.id)
-    )
-    if not club:
-        club = Club(
-            name=name,
-            country=country,
-            division=competition,
-            category=category,
-            owner_id=user_id,
-        )
-        db.add(club)
-        db.flush()
-
-    team = Team(
-        name=name,
-        club_id=club.id,
-        owner_id=user_id,
-        category=category,
-    )
-    db.add(team)
-    db.flush()
-
-    # When the selected catalogue team has a sourced roster, make it available
-    # immediately to the normal match-analysis/player pipeline.
-    if scouting:
-        scout_players = db.scalars(
-            select(ScoutingPlayer)
-            .where(ScoutingPlayer.scouting_team_id == scouting.id)
-            .order_by(ScoutingPlayer.cap_number, ScoutingPlayer.name)
-        ).all()
-        for player in scout_players:
-            db.add(Player(
-                team_id=team.id,
-                name=player.name,
-                cap_number=player.cap_number,
-                primary_role=_clean(player.role or "AI to infer", 80),
-            ))
-        db.flush()
-
-    return team
 
 
 def _default_team_name(catalog: list[dict], local_teams: list[Team]) -> str:

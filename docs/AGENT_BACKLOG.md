@@ -2683,6 +2683,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-268** (passage 176) Fiche joueuse : les matchs dont la seule donnée est une feuille de totaux par joueuse importée (aucune action codée) apparaissent dans « Match par match », marqués « feuille de totaux importée » (valeurs telles qu'importées, colonne absente = « – »). Un match codé garde le codage. `services/player_coded_stats._box_only_rows`, `templates/player_detail.html`. `tests/test_player_box_score_history_p2_268.py`.
 
 ### P3 — nettoyage / optimisation
+- [x] **P3-88** (passage 183) Code mort : `analysis_match_routes._ensure_workspace_team` (+ `_canonical_catalog_name`, `_find_catalog_meta`, imports `func`, `Player`, `ScoutingPlayer`) n'avait plus aucun appelant depuis le retrait de `universal_create_match` (recherche d'équipe par nom seul, P1-334). Supprimé. `_url_team` / `_analysis_team` gardés : leurs routes `POST /analysis/url/create` sont masquées par `analysis_input_routes_v3`, mais `tests/test_url_reference_mode_v12_2.py` lit le source de `create_real_url_analysis` (ne pas affaiblir ce test). Suite complète verte.
 - [x] **P3-87** (passage 181 ; FAIT passage 182 : bloc mobile en fin de `static/simple.css` — tableaux défilants sans min-width propre, grilles `minmax(0,1fr)`, badges `roster-state` repliables ; 5 pages à 390 px dans Chromium, aucun débordement ; `tests/test_mobile_overflow_other_pages_p3_87.py`) Pages hors parcours d'analyse qui débordent horizontalement à 390 px : `/player-intelligence` (415 px), `/national-teams` (768), `/scouting` (414), `/transfer-watch` (719), `/analysis/video-session-elite` (766). Critère : `document.documentElement.scrollWidth` ≤ 392 dans Chromium 390×844 (script : lister les éléments dont `right` > 392 hors parent `overflow-x:auto`), tableaux dans un conteneur défilant.
 - [x] **P3-63** (passage 153) Chronologie unifiée de la page résultat : candidats automatiques affichés « confiance LOW » (code brut anglais) → `services/unified_timeline` passe par `confidence_label_fr` (« Confiance faible ») ; encadré des lectures du score : « 0 changements … 0 événements confirmés » → accord (singulier sous 2). `tests/test_timeline_confidence_french_p3_63.py` (2).
 - [x] **P3-64** (passage 154, suite de P2-213) Pages d'un match masculin (tactique, résultat, rapport coach, export `report.html`…) : « la gardienne », « les joueuses », « la rentrée de l'exclue ». FAIT : middleware ASGI `services/match_wording_middleware.py` (installé dans `main.py` juste après `install_security`, donc SOUS GZip) : réponses 200 `text/html` de `GET /matches/{id}/…` réécrites par `analytics.wording.masculinize_html` quand la catégorie du match est masculine (`match_stats_routes._default_category` : codage « hommes », sinon équipe « Men ») ; navigation `<aside>` commune au site inchangée ; en cas d'erreur la page part telle quelle. Apostrophe échappée par Jinja (`l&#39;exclue`) gérée (correctif livré avec P2-214). Reste : pages hors `/matches/{id}` (fiches joueuses, tableau de bord) — globales, laissées au féminin. `tests/test_match_pages_wording_men_p3_64.py` (3).
@@ -6094,13 +6095,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Angle : journal de club complet (2 équipes, exclusions, penalty, temps mort, séance de tirs au but) recalculé à la main
   (temps en tête 14:00 / 1:00 / 17:00, plus longues disettes 11:40 / 9:00, % arrêts 29 / 14 %, cadrés 70 / 100 % : justes).
 - Fait : P2-290 (« Penalty » sans issue tranché par le tir de penalty au même instant), P2-291 (compte d'événements
-  qui nomme les tirs au but), P2-292 (prolongations sans durée réglée annoncées dans le bandeau).
+  qui nomme les tirs au but), P2-292 (prolongations sans durée réglée annoncées dans le bandeau), P3-88 (code mort
+  `_ensure_workspace_team` supprimé).
 - Tests : 3 nouveaux fichiers (12 tests) ; aucun test existant modifié ; suite complète locale 2 111 → 2 120 → 2 123 passés
   (2 fichiers rapidocr désélectionnés, verts en CI). Poussé directement sur main.
 - Lacunes : « Pertes de balle » « – » pour une équipe sans perte codée quand l'autre en a : relu, cohérent (règle par
-  équipe, comparatif = période = joueuses) — rien à faire ; la page « Coder le match » préremplit la durée de
-  prolongation à 8 min et l'enregistre à la première sauvegarde (le bandeau P2-292 disparaît alors) ; code mort
-  `_ensure_workspace_team`, `_url_team`, `_analysis_team` (P3).
+  équipe, comparatif = période = joueuses) — rien à faire ; « Coder le match » propose « = période » (non réglé,
+  bandeau P2-292 gardé) ou 3 / 4 / 5 min — correct ; colonne « Temps » ambiguë toujours refusée (P2-87, décision
+  gardée) ; `_url_team` / `_analysis_team` : routes masquées, gardées (test qui lit leur source).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 sur une vraie capture YouTube (humain), P0-10 (e) /
-  P0-14 (b–d) sur vraies vidéos 1080p ; champ « durée de prolongation » vide par défaut dans « Coder le match ».
+  P0-14 (b–d) sur vraies vidéos 1080p.
