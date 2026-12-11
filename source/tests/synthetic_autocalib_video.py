@@ -86,7 +86,7 @@ def render(path, duration_s: float = 30.0, fps: float = 10.0, length: float = 25
     """Écrit la vidéo ; renvoie ``camera_at`` (vérité terrain : caméra de l'instant t).
 
     ``players`` : {(équipe, n): [(t, x, y), ...]} une position par image (ex. ``synthetic_pool_video.trajectories``) ;
-    bonnet foncé (A) ou blanc (B) à 0,2 m au-dessus de l'eau, visage dessous, de la plus éloignée à la plus proche.
+    bonnet foncé (A), blanc (B) ou rouge (gardienne, équipe « GK ») à 0,2 m au-dessus de l'eau, visage dessous, de la plus éloignée à la plus proche.
     ``ball`` (P2-310) : [(x, y, z) ou None, ...] une position par image ; ballon jaune de 0,11 m de rayon, dessiné
     par-dessus les joueuses (vérité terrain : ``ball_trajectory``)."""
     scene = _scene(length, width, seed)
@@ -121,7 +121,8 @@ def render(path, duration_s: float = 30.0, fps: float = 10.0, length: float = 25
             (u, v), (fu, fv) = cam.project(np.array([cap_c, [x, y, 0.05]]))
             cv2.ellipse(img, (int(fu), int(fv + r)), (int(r * 1.3), int(r)), 0, 0, 360, (120, 160, 220), -1)
             cv2.circle(img, (int(round(u)), int(round(v))), max(2, int(round(r))),
-                       (35, 20, 10) if team == "A" else (240, 240, 240), -1, cv2.LINE_AA)
+                       (35, 20, 10) if team == "A" else (30, 30, 215) if team == "GK" else (240, 240, 240), -1,
+                       cv2.LINE_AA)
         bp = ball[k] if ball is not None and k < len(ball) else None
         if bp is not None:
             r = float(cam.apparent_radius_px(np.asarray(bp, float), 0.11))

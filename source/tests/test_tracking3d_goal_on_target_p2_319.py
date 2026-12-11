@@ -105,3 +105,39 @@ def test_full_pipeline_counts_goals_as_on_target_shots(tmp_path):
         assert len(shots) == 1 and len(res["events"]) == 1
         results.append(shots[0]["cadre"])
     assert results == [True, True, False]      # avant : [False, False, False]
+
+
+def test_full_pipeline_goalkeeper_save_is_an_on_target_shot(tmp_path):
+    """Gardienne (bonnet rouge) ajoutée au banc : tir capté devant sa ligne = tir cadré « vers » la gardienne."""
+    from tracking3d.pipeline import run
+
+    cfg = _cfg()
+    L, W = cfg.pool.length, cfg.pool.width
+    gx = L if cfg.team_a.defends_left_goal else 0.0
+    sgn = 1.0 if gx > L / 2 else -1.0
+    duration = 8.0
+    n = int(duration * FPS)
+    gt = players_mod.trajectories(duration, FPS)
+    gt[("GK", 0)] = [(i / FPS, gx - sgn * 0.9, W / 2 + 0.4) for i in range(n)]
+    pos = []
+    for k in range(20):
+        _, x, y = gt[("A", 3)][k]
+        pos.append((x + 0.25, y - 0.15, 0.45))
+    a = np.array(pos[-1])
+    catch = np.array([gx - sgn * 0.9 + 0.25, W / 2 + 0.25, 0.45])
+    v0, nf = _aim(a, catch)
+    pos += [(float(p[0]), float(p[1]), max(0.11, float(p[2]))) for p in simulate(a, v0, np.arange(1, nf + 1) / FPS)]
+    pos += [tuple(catch)] * (n - len(pos))
+    video = tmp_path / "arret.mp4"
+    sv.render(video, duration_s=duration, fps=FPS, players=gt, ball=pos)
+    ts = np.arange(0.0, duration + 0.01, 0.5)
+    cams = [sv.camera_at(t, duration) for t in ts]
+    track = CameraTrack(ts, np.array([Rot.from_matrix(c.R).as_rotvec() for c in cams]),
+                        np.array([c.K[0, 0] for c in cams]), np.asarray(cams[0].center, float),
+                        tuple(cams[0].image_size), {"erreur_deg": 0.1})
+    res = run(video, track, tmp_path / "res", cfg, overlay=False, ocr=False, log=lambda *a: None)
+    gks = [p["label"] for p in res["players"].values() if p.get("cls") == "GK"]
+    assert len(gks) == 1
+    assert len(res["events"]) == 1
+    ev = res["events"][0]
+    assert (ev["type"], ev["vers"], ev["cadre"], ev["contre"]) == ("tir", gks[0], True, False)

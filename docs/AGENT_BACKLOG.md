@@ -2185,6 +2185,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (même modèle gravité + traînée, interpolation au plan x = but) ; aussi pour le tir contré. Tir à côté (2,3 m de
   l'axe) et au-dessus de la barre restent non cadrés. `tests/test_tracking3d_goal_on_target_p2_319.py` (3 tests dont
   la chaîne `pipeline.run` complète sous panoramique ; avant : [False, False, False], après : [True, True, False]).
+  Complément : gardienne (bonnet rouge, équipe « GK » du rendu `synthetic_autocalib_video.render`) ajoutée au banc —
+  tir capté devant sa ligne = « tir » cadré vers la gardienne, détectée comme seule GK (4e test).
 - [x] **P2-318** (passage 198, lacune du passage 197 « ballon retrouvé ~0,5 s après une téléportation ») Suivi 2D
   du ballon (`tracking3d.ball3d.track_ball_2d`) : un ballon revu ailleurs (sorti du champ, caché, passe non détectée)
   était rejeté par la fenêtre de prédiction pendant 5 images avant d'être repris, sans jamais remplir ces images
@@ -6705,9 +6707,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   corrigé par `goal_plane_crossing`, aussi pour le tir contré).
 - Tests : 1 nouveau fichier (3 tests, échouent sans le correctif) ; aucun test existant modifié ; suite complète locale
   2 229 passés (2 fichiers rapidocr ignorés, verts en CI). Poussé sur main.
-- Lacunes : la gardienne absente du banc (arrêt de la gardienne non mesuré de bout en bout) ; ballon dans le filet
+- Complément : gardienne au banc (bonnet rouge) — arrêt = tir cadré vers elle, mesuré de bout en bout (4e test) ;
+  suite complète 2 230 passés.
+- Lacunes : ballon dans le filet
   vu derrière la ligne de but : état « libre » ensuite (aucun événement « but » déduit — volontaire, à garder
   « candidat » : le suivi ne voit pas le filet) ; vols hauts du côté opposé perdus (14 %).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
-  1080p ; gardienne (bonnet rouge) sur le banc pour mesurer arrêts / tirs cadrés captés.
+  1080p ; gardienne qui se déplace / plonge et tirs à rebond sur l'eau (« tir à la rebondie ») sur le banc.
