@@ -2191,6 +2191,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   mot (« Choisis »). FAIT : `services/tracking_setup.parts_failure_message` (raison commune écrite une fois :
   « parties 1 et 2 : … ») + `clip_message` (coupe sur un mot, « … ») dans `tracking_routes`.
   `tests/test_tracking_parts_failure_message_p2_301.py` (3 tests).
+- [x] **P2-309** (passage 194, limite de P2-306 « tangage de la verticale mal contraint ») Calibration automatique :
+  le BORD PROCHE du bassin (y = 0) fixe désormais le tangage quand il est visible. `autocalib._near_edge_pixels`
+  (dernier pixel d'eau de chaque colonne suivi d'une bande franche de non-eau, jamais le bas de l'image) ; droite
+  ajustée par RANSAC (≥ 100 pixels, ≥ 50 % alignés, étendue ≥ 20°) ; `_pose_from_rope(near=)` exige chaque rayon dans le
+  plan (C, bord proche), poids de la verticale 3 → 1 dans ce cas. Garde-fou : la pose avec bord proche n'est retenue
+  que si le bord y est cohérent (écart médian < 0,12°) et la ligne d'eau toujours ajustée (< max(0,25°, 1,5 × sans)) ;
+  sinon pose d'avant. `quality.bord_proche` + `methode` le disent. Mesuré (banc) : zoom ×1,5 côté caméra 0,42 → 0,10 m,
+  hauteur caméra 7,2 → 7,1 m ; sans zoom 0,16 → 0,11 m (2 décors) ; bord opposé ≤ 0,15 m. Bandeau incrusté posé sur
+  le bord proche : ignoré (résultat d'avant). `tests/test_autocalib_near_edge_p2_309.py` (3 tests) ; seuils resserrés
+  (jamais relâchés) dans `test_autocalib_zoom_p2_306` (0,6 → 0,25 m) et `test_autocalib_synthetic_p2_305` (0,3 → 0,2 m).
+  À confirmer sur vraie vidéo (P0-10 (e)) : bord proche souvent hors champ ou masqué (alors rien ne change) ; ligne
+  d'eau proche, public au bord.
 - [x] **P2-308** (passage 194, piste du passage 193 « rappel du détecteur `tracking3d` sur le banc ») Détecteur de la
   page 3D (`tracking3d.detect.Detector`, couleurs `bleu_fonce` / `blanc`, caméra du banc connue) : rappel 0,92 seulement,
   52 manqués sur 59 = bonnets BLANCS. Diagnostic : le blanc d'un petit bonnet entouré d'eau prend la teinte turquoise à
@@ -6499,3 +6511,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; tangage de la calibration auto (repère du côté proche) ; rappel du détecteur `tracking3d` sur le banc.
+
+
+### 2026-12-11 ~13:40–14:30 UTC (passage 194)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 193. Angle : les deux pistes du passage
+  193, mesurées avec la vérité terrain du banc P2-305.
+- Fait : P2-308 (détecteur de la page 3D : bonnets blancs teintés turquoise par la compression — rappel 0,86 → 0,99,
+  fausses détections 0,6 → 0,13 par image), P2-309 (bord proche du bassin pour le tangage de la calibration auto —
+  côté caméra avec zoom 0,42 → 0,10 m ; bandeau sur le bord : ignoré).
+- Tests : 2 nouveaux fichiers (5 tests, tous échouent ou n'existent pas sans les correctifs) ; seuils resserrés dans 2
+  tests du banc ; suite complète locale 2 201 → 2 203 → 2 206 passés (2 fichiers rapidocr désélectionnés, verts en CI).
+  Poussé sur main après chaque item.
+- Lacunes : 7 bonnets foncés sur 360 encore manqués par le détecteur 3D (occultations du banc, non analysées) ; le
+  banc n'a ni ballon ni reflets : la détection du ballon de la page 3D n'est pas mesurée.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; ballon sur le banc (P2) pour mesurer `Detector` / `ball3d` ; bonnets foncés restants.

@@ -193,6 +193,32 @@ def _rope_pixels(bgr):
     return out
 
 
+def _near_edge_pixels(bgr):
+    """Bord PROCHE du plan d'eau (côté caméra, y = 0) : dernier pixel d'eau de chaque colonne, seulement quand du
+    non-eau le suit sur une bande franche et que ce n'est pas le bas de l'image (bord proche hors champ : rien).
+
+    P2-309 : la ligne d'eau du bord opposé est une droite ; la pose ne la contraint pas en rotation autour d'elle-même
+    (tangage), laissée à la verticale du décor (~0,4° d'erreur avec zoom -> côté caméra ~0,4 m). Le bord proche,
+    droite parallèle connue (y = 0, z = 0), fixe ce tangage quand il est visible."""
+    wm = water_mask(bgr) > 0
+    h, w = wm.shape
+    step = max(1, w // 640)
+    band = max(6, h // 48)
+    margin = max(4, h // 60)
+    out = []
+    for x in range(0, w, step):
+        col = wm[:, x]
+        if not col.any():
+            continue
+        yb = h - 1 - int(np.argmax(col[::-1]))
+        if yb >= h - margin or yb + 1 + band > h:
+            continue
+        if col[yb + 1:yb + 1 + band].any() or col[max(0, yb - band):yb].mean() < 0.9:
+            continue
+        out.append((x, yb + 0.5))
+    return out
+
+
 def _ransac_plane_normal(vecs, thr, rng, iters=3000):
     best = None
     for _ in range(iters):
@@ -375,13 +401,24 @@ def _dense_run(v, bin_deg=0.25):
     return best[1], best[2], best[0]
 
 
-def _pose_from_rope(rays, P, up, w_up=3.0):
-    """Rotation monde -> caméra de référence (M) et centre C : rayons de la ligne d'eau + verticale."""
+def _near_plane_normal(M, C):
+    """Normale (repère caméra de référence) du plan passant par C et le bord proche (droite y = 0, z = 0)."""
+    n = np.cross([1.0, 0.0, 0.0], -np.asarray(C, float))
+    return M @ (n / max(np.linalg.norm(n), 1e-9))
+
+
+def _pose_from_rope(rays, P, up, w_up=3.0, near=None, w_near=1.0):
+    """Rotation monde -> caméra de référence (M) et centre C : rayons de la ligne d'eau + verticale.
+
+    ``near`` (P2-309) : rayons du bord proche (y = 0, z = 0) ; chacun doit être dans le plan (C, bord proche)."""
     def res(p):
         M = Rot.from_rotvec(p[:3]).as_matrix(); C = p[3:]
         d = (P - C) @ M.T
         d /= np.linalg.norm(d, axis=1, keepdims=True)
-        return np.concatenate([(d - rays).ravel(), w_up * (M[:, 2] - up)])
+        r = [(d - rays).ravel(), w_up * (M[:, 2] - up)]
+        if near is not None:
+            r.append(w_near * (near @ _near_plane_normal(M, C)))
+        return np.concatenate(r)
     best = None
     for rv in Rot.random(60, random_state=1).as_rotvec():
         for C0 in ([P[:, 0].mean(), -10, 6], [P[:, 0].mean(), -5, 4]):
@@ -442,7 +479,8 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
                 sc = big.shape[1] / WORK_W
                 segs = [(np.array(a) / sc, np.array(b) / sc) for a, b in _vertical_segments(big, 12 * big.shape[1] / 1280)]
                 rope = [((x / sc, y / sc), lab) for x, y, lab in _rope_pixels(big)]
-                keys.append((idx, segs, rope))
+                near_px = [(x / sc, y / sc) for x, y in _near_edge_pixels(big)]
+                keys.append((idx, segs, rope, near_px))
             if idx % 25 == 0:
                 prog(1 + 9 * idx / n_expected, f"Calibration auto : lecture {idx}/{n_expected}")
         k += 1
@@ -524,7 +562,7 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
     prog(66, "Calibration auto : verticale et ligne d'eau")
     c = np.array([small_size[0] / 2, small_size[1] / 2])
     normals, seg_len = [], []
-    for idx, segs, _ in keys:
+    for idx, segs, _, _ in keys:
         for a, b in segs:
             r = _rays([a, b], Rs[idx], fs[idx], c)
             nv = np.cross(r[0], r[1]); nn = np.linalg.norm(nv)
@@ -538,7 +576,7 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
 
     # 4) ligne d'eau du bord opposé : repères 0 / 2 / 5-6 m de chaque côté
     D, L = [], []
-    for idx, _, rope in keys:
+    for idx, _, rope, _ in keys:
         for (x, y), lab in rope:
             D.append(_rays([[x, y]], Rs[idx], fs[idx], c)[0]); L.append(lab)
     D = np.array(D); L = np.array(L)
@@ -559,21 +597,64 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
         raise AutoCalibError("Les deux extrémités du bassin n'ont pas été vues : analyser un segment plus long.", partial)
     ext = {k: _dense_run(v) for k, v in parts.items()}
     ray = lambda a: np.cos(np.radians(a)) * e1 + np.sin(np.radians(a)) * e2
-    best = None
-    for zone in (5.0, 6.0):
-        o = [(ext["rl"][0], 0.0), (ext["rl"][1], 2.0), (ext["yl"][0], 2.0), (ext["yl"][1], zone),
-             (ext["yr"][0], length - zone), (ext["yr"][1], length - 2), (ext["rr"][0], length - 2), (ext["rr"][1], length)]
-        for sgn in (1, -1):
-            P = np.array([[x if sgn > 0 else length - x, width, 0.0] for _, x in o])
-            R_ = np.array([ray(a) for a, _ in o])
-            r = _pose_from_rope(R_, P, up)
-            if r is None:
-                continue
-            M, C, e = r
-            if not (C[1] < width and 1.0 < C[2] < 40):
-                continue
-            if best is None or e.mean() < best[3].mean():
-                best = (M, C, zone, e)
+    # 5) bord proche (P2-309) : utilisé seulement s'il forme une droite nette, parallèle à la ligne d'eau, et étendue
+    near = None
+    Dn = np.array([_rays([p], Rs[idx], fs[idx], c)[0] for idx, _, _, near_px in keys for p in near_px]).reshape(-1, 3)
+    if len(Dn) >= 100:
+        nn_, _ = _ransac_plane_normal(Dn, 0.003, rng)
+        on_n = np.abs(Dn @ nn_) < 0.003
+        # deux droites parallèles (bord opposé, bord proche) : leurs plans contiennent tous deux leur direction
+        dir_far = np.cross(nedge, nn_)
+        span = 0.0
+        if on_n.sum() >= 100 and np.linalg.norm(dir_far) > 1e-6:
+            dir_far /= np.linalg.norm(dir_far)
+            f1 = np.cross(nn_, dir_far)
+            if Dn[on_n].mean(0) @ f1 < 0:
+                f1 = -f1
+            ang = np.degrees(np.arctan2(Dn[on_n] @ dir_far, Dn[on_n] @ f1))
+            span = float(np.percentile(ang, 95) - np.percentile(ang, 5))
+        if span >= 20.0 and on_n.mean() >= 0.5:
+            sel = np.flatnonzero(on_n)
+            near = Dn[sel[np.linspace(0, len(sel) - 1, min(60, len(sel))).astype(int)]]
+        log(f"bord proche : {int(on_n.sum())}/{len(Dn)} pixels alignés, étendue {span:.0f}°"
+            + ("" if near is not None else " -> non utilisé"))
+    def _solve(near_rays):
+        best = None
+        for zone in (5.0, 6.0):
+            o = [(ext["rl"][0], 0.0), (ext["rl"][1], 2.0), (ext["yl"][0], 2.0), (ext["yl"][1], zone),
+                 (ext["yr"][0], length - zone), (ext["yr"][1], length - 2), (ext["rr"][0], length - 2),
+                 (ext["rr"][1], length)]
+            for sgn in (1, -1):
+                P = np.array([[x if sgn > 0 else length - x, width, 0.0] for _, x in o])
+                R_ = np.array([ray(a) for a, _ in o])
+                # avec le bord proche, la verticale ne fixe plus seule le tangage : poids réduit (banc P2-306 :
+                # 3,0 -> 1,0 ramène le côté caméra de 0,42 à 0,10 m avec zoom ×1,5)
+                r = _pose_from_rope(R_, P, up, near=near_rays, w_up=3.0 if near_rays is None else 1.0)
+                if r is None:
+                    continue
+                M, C, e = r
+                if not (C[1] < width and 1.0 < C[2] < 40):
+                    continue
+                if best is None or e.mean() < best[3].mean():
+                    best = (M, C, zone, e)
+        return best
+
+    best = _solve(None)
+    near_used = False
+    if near is not None and best is not None:
+        with_near = _solve(near)
+        if with_near is not None:
+            near_res = np.degrees(np.abs(near @ _near_plane_normal(with_near[0], with_near[1])))
+            # garde-fou : le bord proche doit être cohérent avec la ligne d'eau (droite parallèle à 20 m), sinon
+            # (bandeau incrusté, objet au premier plan pris pour le bord) il est ignoré
+            # (l'écart de la ligne d'eau seul ne départage pas : sur le banc avec zoom, la pose fausse de 0,4 m côté
+            # caméra l'ajuste à 0,02°, la juste à 0,10° — les deux bien en dessous du seuil de 0,25° (~0,1 m à 25 m))
+            e_plain = float(best[3].mean())
+            if float(np.median(near_res)) < 0.12 and float(with_near[3].mean()) < max(0.25, 1.5 * e_plain):
+                best, near_used = with_near, True
+            log(f"bord proche : écart médian {float(np.median(near_res)):.3f}°, "
+                f"ligne d'eau {with_near[3].mean():.3f}° (sans : {e_plain:.3f}°) -> "
+                + ("utilisé" if near_used else "ignoré"))
     if best is None:
         raise AutoCalibError("Position de la caméra incohérente.", partial)
     M, C, zone, e = best
@@ -587,7 +668,8 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
         "lignes_verticales": int(inl_up.sum()),
         "camera_m": [round(float(v), 1) for v in C],
         "zone_jaune_m": zone,
-        "methode": "automatique (décor + ligne d'eau du bord opposé)",
+        "bord_proche": "utilisé" if near_used else "non visible ou incohérent",
+        "methode": "automatique (décor + ligne d'eau du bord opposé" + (" + bord proche)" if near_used else ")"),
     }
     log(json.dumps(quality, ensure_ascii=False))
     prog(70, f"Calibration auto terminée (écart ~{quality['erreur_m_approx']} m sur le bord opposé)")

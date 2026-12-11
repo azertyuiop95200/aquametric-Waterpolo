@@ -28,4 +28,4 @@ def test_auto_calibration_follows_zoom(tmp_path):
     assert max(focal_err) < 6.0, focal_err          # mesuré ≤ 2,2 px (focale 760 -> 1140 px)
     assert far and near
     assert max(far) < 0.2, max(far)                  # mesuré ~0,11 m
-    assert max(near) < 0.6, max(near)                # mesuré ~0,42 m (0,51 sans focale dans la pondération)
+    assert max(near) < 0.25, max(near)               # mesuré ~0,10 m (0,42 avant le bord proche P2-309)
