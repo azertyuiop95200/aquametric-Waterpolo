@@ -2149,6 +2149,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 - [x] **P1-318** (passage 176) Bilan d'équipe : un codage d'une seule équipe (aucune action adverse, < ONE_TEAM_MIN_EVENTS) affichait un score adverse « 0 » compté comme victoire. `coding_summary` expose `silent_teams` (équipe sans aucune action propre), repris par `coded_stats_notice` / `main._coded_scores` ; `main._team_record` les met hors bilan (`one_team`), dénombrés sur la fiche équipe (`data-one-team`). `tests/test_team_record_one_team_p1_318.py` ; assertion de `test_team_matches_record_p2_266.py` mise à jour (ONE_SIDE n'est plus une victoire 1 – 0 : défaut corrigé, force égale).
 
+- [x] **P1-338** (passage 187, 2 fichiers importés : Q1 « 1-0 » puis Q3 « 5-4 ») Saut de score > 2 au tableau
+  (période non filmée entre deux fichiers, capture YouTube interrompue) : `_stable_score` écartait la ligne SANS
+  changer la référence → toutes les lectures suivantes étaient écartées aussi, plus aucun but repéré jusqu'à la fin
+  et aucun changement de période. Le nouveau score devient la référence s'il est relu à l'identique 2 fois juste
+  après (`_jump_confirmed` ; un pic d'OCR isolé reste écarté), jamais compté comme des buts vus ; le changement de
+  période dit « Période Q2 absente de la vidéo : bandeau 1-0 → 5-4, buts non filmés, non comptés ».
+  `tests/test_autonomy_score_gap_p1_338.py` (3).
 - [x] **P1-336** (passage 187, vidéo réelle ffmpeg avec tableau « Q2 7:59 ») Périodes détectées au tableau mais
   renumérotées : `usable_period_bounds` gardait seulement les fenêtres, `_clock_from_bounds` donnait « index + 1 » →
   une vidéo de la 2e mi-temps (P3, P4 lues) mettait les événements hors lectures en P1/P2, et `complete_period_bounds`

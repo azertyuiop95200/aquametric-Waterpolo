@@ -104,6 +104,23 @@ def _score_state_confirmed(rows: list[dict], index: int, horizon: int = 3) -> bo
     return False
 
 
+def _jump_confirmed(rows: list[dict], index: int, needed: int = 2, horizon: int = 4) -> bool:
+    """Score relu à l'identique ``needed`` fois parmi les ``horizon`` lectures suivantes, sans lecture plus basse."""
+    target = (int(rows[index]["home_score"]), int(rows[index]["away_score"]))
+    same = 0
+    for later in rows[index + 1:index + 1 + horizon]:
+        if _status_blocked(later):
+            continue
+        score = (int(later["home_score"]), int(later["away_score"]))
+        if score[0] < target[0] or score[1] < target[1]:
+            return False
+        if score == target:
+            same += 1
+            if same >= needed:
+                return True
+    return False
+
+
 def _stable_score(obs: list[dict]) -> list[dict]:
     rows = _valid_score_rows(obs)
     result: list[dict] = []
@@ -115,7 +132,15 @@ def _stable_score(obs: list[dict]) -> list[dict]:
             if current[0] < last[0] or current[1] < last[1]:
                 continue
             if current[0] - last[0] > 2 or current[1] - last[1] > 2:
-                continue
+                # P1-338 : saut de plus de 2 buts (partie du match non filmée : période absente entre deux fichiers,
+                # capture interrompue). Avant, la ligne était écartée SANS changer la référence : toutes les lectures
+                # suivantes l'étaient aussi et plus aucun but n'était repéré jusqu'à la fin de la vidéo. Le nouveau
+                # score devient la référence s'il est relu à l'identique au moins 2 fois juste après (pas un pic
+                # d'OCR) ; il n'est jamais compté comme des buts vus.
+                if _status_blocked(row) or not _jump_confirmed(rows, idx):
+                    continue
+                row["score_rebase"] = True
+                row["score_state_confirmed"] = True
         result.append(row)
         if not _status_blocked(row) and (
             last is None or current == last or bool(row.get("score_state_confirmed"))
@@ -247,14 +272,28 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict]) 
             )
             if period_changed:
                 conf = min(float(row.get("ocr_confidence", 0.5)), float(prev.get("ocr_confidence", 0.5))) * 0.85
+                summary = f"Changement de période au tableau d'affichage : Q{prev['period']} → Q{row['period']}."
+                skipped = [q for q in range(int(prev["period"]) + 1, int(row["period"]))]
+                if skipped:
+                    # P1-338 : période(s) sautée(s) = partie du match absente de la vidéo ; le score qui a changé
+                    # entre-temps n'est pas compté comme des buts vus.
+                    summary += (f" {'Période' if len(skipped) < 2 else 'Périodes'} "
+                                f"{', '.join(f'Q{q}' for q in skipped)} absente{'s' if len(skipped) > 1 else ''} de la vidéo")
+                    if (row["home_score"], row["away_score"]) != (prev["home_score"], prev["away_score"]):
+                        summary += (f" : bandeau {prev['home_score']}-{prev['away_score']} → "
+                                    f"{row['home_score']}-{row['away_score']}, buts non filmés, non comptés")
+                    summary += "."
                 candidates.append(AutoCandidate(
                     float(row["second"]), "period_change_candidate", conf, confidence_label(conf),
-                    f"Changement de période au tableau d'affichage : Q{prev['period']} → Q{row['period']}.",
+                    summary,
                     {
                         "before_period": prev["period"], "after_period": row["period"],
                         "signal": "scoreboard_ocr", "bracket_start_second": float(prev.get("second", 0)),
                         "bracket_end_second": float(row.get("second", 0)),
                         "play_state": "quarter_break_or_period_transition",
+                        "skipped_periods": skipped,
+                        "before": [prev["home_score"], prev["away_score"]],
+                        "after": [row["home_score"], row["away_score"]],
                     },
                 ))
                 prev = row
