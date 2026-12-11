@@ -130,10 +130,23 @@ def parse_period_length(value):
     """'7', '7:00', '420s' ou 420 -> secondes (minutes si ≤ 20) ; None si vide ; ValueError si hors 2-15 min."""
     if value is None or str(value).strip() == '':
         return None
-    v = str(value).strip().lower().rstrip('s').replace(',', '.')
-    secs = parse_clock(v)
-    if ':' not in v and secs <= 20:
-        secs *= 60
+    raw = str(value).strip().lower().replace(',', '.')
+    # P3-97 : « 8 min », « 8 minutes », « 8 mn », « 8' » (minutes) et « 480 s », « 480 sec » (secondes) acceptés ;
+    # illisible = message sur la DURÉE (avant : « chrono '8 min' illisible », qui renvoyait à la colonne chrono).
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(min|mins|minute|minutes|mn|'|′)", raw)
+    sec = re.fullmatch(r'(\d+(?:\.\d+)?)\s*(s|sec|secs|seconde|secondes)', raw)
+    if m:
+        secs = float(m.group(1)) * 60
+    elif sec:
+        secs = float(sec.group(1))
+    else:
+        try:
+            secs = parse_clock(raw)
+        except ValueError:
+            raise ValueError(f"durée de période illisible « {str(value).strip()[:20]} » : écrire des minutes "
+                             "(ex. 8 ou 8 min) ou m:ss (ex. 7:00)") from None
+        if ':' not in raw and secs <= 20:
+            secs *= 60
     if not 120 <= secs <= 900:
         raise ValueError('durée de période entre 2 et 15 min')
     return int(round(secs))

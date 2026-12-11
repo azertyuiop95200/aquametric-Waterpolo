@@ -231,10 +231,16 @@ def sniff_delimiter(text):
     Excel « Texte Unicode (*.txt) » et le copier-coller d'un tableur produisent des tabulations ; avant,
     le fichier était lu comme une seule colonne et refusé (« colonnes obligatoires absentes »).
     Égalité = ',' (comportement historique).
+
+    P3-96 : barre verticale « | » (exports de bases de données, tableaux copiés depuis un wiki / Markdown) — avant,
+    fichier lu comme une seule colonne et refusé « colonnes obligatoires absentes ». Retenue seulement si elle
+    sépare au moins 3 colonnes et domine strictement les autres séparateurs (un « | » dans un libellé ne change rien).
     """
     head = (text or '').lstrip('\ufeff').split('\n', 1)[0]
     counts = {',': head.count(','), ';': head.count(';'), '\t': head.count('\t')}
     best = max(counts.values())
+    if head.count('|') >= 2 and head.count('|') > best:
+        return '|'
     if not best:
         return ','
     for sep in (',', ';', '\t'):
