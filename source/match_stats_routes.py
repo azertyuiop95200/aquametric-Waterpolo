@@ -12,9 +12,13 @@ déjà saisis dans l'appli (convertis, chronologie approximée et signalée).
 """
 from __future__ import annotations
 
+import copy
 import csv
+import hashlib
 import io
 import math
+import threading
+from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -510,14 +514,38 @@ def _stats_source(db: Session, match: Match):
     return text, category, banner, (a, b)
 
 
+_COMPUTED_CACHE: "OrderedDict" = OrderedDict()
+_COMPUTED_CACHE_SIZE = 128
+_COMPUTED_LOCK = threading.Lock()
+
+
 def computed_stats(db: Session, match: Match) -> dict:
-    """Statistiques calculées (``analytics.events.compute``) depuis la même source que le rapport statistique."""
+    """Statistiques calculées (``analytics.events.compute``) depuis la même source que le rapport statistique.
+
+    P2-294 : la fiche équipe (cumul de saison + effectif codé, jusqu'à 30 matchs) et les fiches joueuses recalculaient
+    chaque match à chaque affichage (1,3 s pour 30 matchs ordinaires, 3 à 5 s pour des codages détaillés). Résultat mis
+    en cache par contenu : empreinte du texte source + catégorie, bassin, durées, noms ; toute modification du codage
+    ou d'un réglage change la clé. Copie profonde rendue.
+    """
     from analytics import events as ev
     from analytics.pool import Pool
     text, category, _banner, (a, b) = _stats_source(db, match)
     period_s, overtime_s = _period_settings(db, match.id)
+    length = pool_length(db, match.id)
+    key = (hashlib.sha256((text or "").encode("utf-8", "surrogatepass")).hexdigest(), category, repr(length),
+           repr(period_s), repr(overtime_s), a, b)
+    with _COMPUTED_LOCK:
+        hit = _COMPUTED_CACHE.get(key)
+        if hit is not None:
+            _COMPUTED_CACHE.move_to_end(key)
+            return copy.deepcopy(hit)
     rows, _errors = ev.load_events(text or "", period_s=period_s, overtime_s=overtime_s)
-    return ev.compute(rows, Pool.for_category(category, pool_length(db, match.id)), {"A": a, "B": b})
+    stats = ev.compute(rows, Pool.for_category(category, length), {"A": a, "B": b})
+    with _COMPUTED_LOCK:
+        _COMPUTED_CACHE[key] = copy.deepcopy(stats)
+        while len(_COMPUTED_CACHE) > _COMPUTED_CACHE_SIZE:
+            _COMPUTED_CACHE.popitem(last=False)
+    return stats
 
 
 def build_stats_report(db: Session, match: Match) -> str:

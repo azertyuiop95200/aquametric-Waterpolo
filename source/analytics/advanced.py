@@ -509,7 +509,7 @@ def coverage(events, tracking=False, tracked_shots=0):
                     ('Exclusions ou possessions 6c5 (aucune codée : occasions de supériorité / infériorité non relevées)'
                      if opps_unknown and not floored_args else
                     'Exclusions des deux équipes (une équipe n\'en a aucune codée face à '
-                    f'{max(excl_one_side.values())} ou plus de l\'autre : occasions de supériorité de l\'adversaire non relevées)'
+                    f'{max(excl_one_side.values())} de l\'autre : occasions de supériorité de l\'adversaire non relevées)'
                      if excl_one_side and not floored_args else
                     'Toutes les exclusions adverses (des buts ou tirs codés « superiorite » dépassent les exclusions codées)')
                     ) + ('' if status == 'Mesuré' else f' ; {need}')
