@@ -296,10 +296,20 @@ def reconstruct_ball(cam, cfg, ball2d, holder, players, fps):
     for s, e in segments:
         frames = np.arange(s, e + 1)
         obs = frames[np.isfinite(ball2d[frames, 0])]
+        b = holder[e + 1] if e + 1 < n else -1
+        landed = _trailing_rest(cam, cfg, ball2d, obs, fps)
+        if landed is not None:
+            # P2-312 : passe ou tir retombé sur l'eau, ballon immobile puis ramassé : la fin immobile est « libre »,
+            # le vol s'arrête à l'arrivée sur l'eau et n'a PAS de receveuse (banc P2-305 : l'ajustement d'un seul vol
+            # jusqu'à la joueuse qui ramasse le ballon donnait une trajectoire fausse de 10 à 20 m).
+            rest = obs[obs > landed]
+            ball3d[rest] = cam.backproject_to_height(ball2d[rest, :2], cfg.ball_radius_m)
+            state[landed + 1:e + 1] = "libre"
+            obs = obs[obs <= landed]
+            e, b = int(landed), -1
         if len(obs) < cfg.min_flight_frames:
             continue
         a = holder[s - 1] if s > 0 else -1
-        b = holder[e + 1] if e + 1 < n else -1
         start_hint = ball3d[s - 1] if a != -1 else None
         end_hint = ball3d[e + 1] if b != -1 else None
         f0 = s - 1 if a != -1 else obs[0]
@@ -323,6 +333,33 @@ def reconstruct_ball(cam, cfg, ball2d, holder, players, fps):
         state[max(s, fl.f_start):e + 1] = "vol"
         flights.append(fl)
     return ball3d, state, flights
+
+
+def _trailing_rest(cam, cfg, ball2d, obs, fps, radius_m=0.35, min_s=0.5):
+    """Image d'arrivée sur l'eau si la fin d'un segment sans possession est un ballon IMMOBILE (toutes ses positions
+    au niveau de l'eau à moins de ``radius_m`` — ou de 2 pixels au sol si c'est plus — de leur médiane, pendant au moins
+    ``min_s`` s) précédé d'un ballon en mouvement ; None sinon (P2-312). Le rayon absorbe le bruit de détection d'un
+    ballon lointain (1 px ~ 0,1 m) ; une joueuse qui garde le ballon en nageant le déplace plus."""
+    min_n = max(3, int(round(min_s * fps)))
+    if len(obs) < min_n + 2:
+        return None
+    Xw = cam.backproject_to_height(ball2d[obs, :2], cfg.ball_radius_m)[:, :2]
+    if not np.all(np.isfinite(Xw)):
+        return None
+    last = ball2d[obs[-1], :2]
+    px = cam.backproject_to_height(last + [2.0, 0.0], cfg.ball_radius_m)[:2]
+    py = cam.backproject_to_height(last + [0.0, 2.0], cfg.ball_radius_m)[:2]
+    R = max(radius_m, float(np.hypot(*(px - Xw[-1]))), float(np.hypot(*(py - Xw[-1]))))
+    i = len(obs) - 1
+    while i > 0:
+        tail = Xw[i - 1:]
+        if np.hypot(*(tail - np.median(tail, axis=0)).T).max() > R:
+            break
+        i -= 1
+    # obs[i] = première image du ballon immobile ; il faut un vrai mouvement avant (sinon : pas un vol)
+    if len(obs) - i < min_n or i < 2:
+        return None
+    return int(obs[i])
 
 
 def classify_flights(flights, players, cfg, fps, swapped=None):

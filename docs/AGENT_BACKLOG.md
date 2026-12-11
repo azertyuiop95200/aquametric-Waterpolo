@@ -2177,6 +2177,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_missing_periods_banner_p1_339.py` (4 tests).
 
 ### P2 — exhaustivité
+- [x] **P2-312** (passage 195, mesuré sur le banc P2-310 avec ballon) Reconstruction 3D du ballon
+  (`tracking3d.ball3d.reconstruct_ball`) : une passe retombée sur l'eau, immobile, puis ramassée par une joueuse était
+  ajustée comme UN vol de la lanceuse jusqu'à cette joueuse, en passant par les images où le ballon flotte :
+  trajectoire fausse de 10 à 20 m et passe « réussie » comptée. FAIT : `_trailing_rest` (fin du segment sans possession
+  où toutes les positions au niveau de l'eau restent à moins de max(0,35 m, 2 px au sol) de leur médiane pendant
+  ≥ 0,5 s, après un vrai mouvement) → images « libre » positionnées à hauteur de ballon, vol arrêté à l'arrivée sur
+  l'eau, SANS receveuse. Mesuré (banc, caméra mobile, 7 vols) : erreur 3D en vol médiane/p90 0,46/9,4 → 0,35/0,72 m ;
+  ballon sur l'eau 18/26 m → 0,03/0,47 m. `tests/test_ball3d_landed_pass_p2_312.py` (2 tests ; le 1er échoue sans le
+  correctif, le 2e vérifie qu'une passe directe garde sa receveuse). Limite : sans receveuse, la profondeur du vol est
+  peu contrainte (vitesse le long du rayon) — 0,54 m d'erreur médiane sur le test.
+- [x] **P2-311** (passage 195, mesuré sur le banc P2-310, P0-14 caméra mobile) Possession du ballon de la page 3D
+  FAUSSE avec une caméra qui panoramique : `tracking3d/pipeline.py` suit le ballon dans la caméra virtuelle fixe
+  (`_to_virtual`), mais `compute_possession` comparait ses pixels à ceux des joueuses (`pix`) dans l'image COURANTE →
+  possession reconnue sur 0–3 % des images où le ballon est tenu (donc passes, interceptions et tirs presque jamais
+  attribués). FAIT : `_players_in_virtual(players, cams, vcam)` (copie, `pix` ramenés dans la caméra virtuelle ; les
+  `pix` d'origine restent pour l'incrustation vidéo) utilisée pour la possession. Mesuré : 0,03 → 0,92 des images
+  tenues attribuées à la bonne joueuse. `tests/test_tracking3d_possession_mobile_p2_311.py` (1 test, vérifie aussi le
+  défaut sans conversion). Caméra fixe : inchangée.
 - [x] **P2-310** (passage 195, piste du passage 194 « ballon sur le banc ») Détection du ballon de la page 3D
   (`tracking3d.detect.Detector`) mesurée sur le banc P2-305 : `render(ball=)` + `ball_trajectory()` (ballon jaune tenu
   à 0,45 m, passes en cloche ~2,5 m, posé sur l'eau ; vérité par image). Mesuré AVANT : rappel tenu 1,00 / eau 1,00 /
@@ -2190,8 +2208,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking3d_ball_bench_p2_310.py` (2 tests, échouent sans le correctif). ESSAYÉ ET ANNULÉ : accepter un
   ballon rétroprojeté hors du bassin en essayant des hauteurs 1–4 m (vols hauts du côté opposé : rappel vol 0,86 →
   0,99) — faux ballons 0,10 → 2,06 par image (décor jaune au-dessus du bord opposé) : la justesse prime. Limites
-  connues : ballon sur l'eau positionné à ~1,2 m (rétroprojeté à hauteur de main, 0,45 m) ; reconstruction 3D des vols
-  (`ball3d.reconstruct_ball`) non encore mesurée sur le banc.
+  connues : ballon sur l'eau positionné à ~1,2 m par le détecteur seul (rétroprojeté à hauteur de main, 0,45 m ; corrigé en
+  aval par `reconstruct_ball`, état « libre ») ; reconstruction 3D mesurée : P2-311 / P2-312.
 - [x] **P2-303** (passage 189, parcours réel 2 fichiers vidéo + suivi) Page résultat : l'étape 3 « Suivi vidéo » restait
   « Calibration automatique du bassin, puis suivi. » (classe `todo`) après un suivi terminé, en cours ou en échec. FAIT :
   `analysis_result_clean_v2._tracking_state` → « Suivi terminé … (à vérifier) » (étape `done`), « Suivi en cours (n %) »,
@@ -6543,3 +6561,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; ballon sur le banc (P2) pour mesurer `Detector` / `ball3d` ; bonnets foncés restants.
+
+
+### 2026-12-11 ~14:40–15:30 UTC (passage 195)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 194. Angle : la piste du passage 194
+  « ballon sur le banc » — ballon jaune ajouté au banc P2-305 (tenu / passes balistiques avec traînée / sur l'eau).
+- Fait : P2-310 (faux ballons de la ligne d'eau jaune 1,46 → 0,10 par image ; carte des objets fixes suivie malgré le
+  panoramique), P2-311 (possession avec caméra mobile : 0,03 → 0,92 des images tenues — défaut de justesse réel des
+  passes / tirs de la page 3D en P0-14), P2-312 (passe retombée sur l'eau : plus de vol fictif de 10–20 m ni de
+  receveuse inventée).
+- Tests : 3 nouveaux fichiers (5 tests, 4 échouent sans les correctifs) ; aucun test existant modifié ; suite complète
+  locale 2 206 → 2 208 → 2 211 passés (2 fichiers rapidocr désélectionnés, verts en CI). Poussé sur main après chaque item.
+- Lacunes : vols hauts du côté opposé perdus par le détecteur (14 % des images de vol ; l'élargissement essayé prenait
+  le décor jaune : annulé) ; vol sans receveuse : profondeur peu contrainte (~0,5 m) ; le vol commence 1–2 images
+  avant le lâcher (possession qui s'arrête tôt) ; `classify_flights` (passe / interception / tir) non mesuré sur le banc.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; `classify_flights` et `tracking3d.pipeline.run` complet sur le banc avec ballon (CameraTrack vraie) ; bonnets
+  foncés restants.
