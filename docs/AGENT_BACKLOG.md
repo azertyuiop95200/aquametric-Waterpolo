@@ -2177,6 +2177,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_missing_periods_banner_p1_339.py` (4 tests).
 
 ### P2 — exhaustivité
+- [ ] **P2-310** EN COURS 2026-12-11 14:45 UTC (passage 195) Ballon sur le banc P2-305 : mesurer la détection du ballon de la page 3D (`tracking3d.detect.Detector`, `ball3d`).
 - [x] **P2-303** (passage 189, parcours réel 2 fichiers vidéo + suivi) Page résultat : l'étape 3 « Suivi vidéo » restait
   « Calibration automatique du bassin, puis suivi. » (classe `todo`) après un suivi terminé, en cours ou en échec. FAIT :
   `analysis_result_clean_v2._tracking_state` → « Suivi terminé … (à vérifier) » (étape `done`), « Suivi en cours (n %) »,
