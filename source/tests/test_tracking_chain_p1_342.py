@@ -34,5 +34,5 @@ def test_full_chain_auto_calibration_then_tracking_under_panning(tmp_path):
             errors.append(d)
             team_ok.append(truth[j][0] == p["team"])
     assert res["quality"]["images_perdues"] == 0 and len(errors) >= 200
-    assert np.median(errors) < 0.6 and np.percentile(errors, 90) < 1.0   # mesuré 0,41 / 0,53 m (bonnets à 0,2 m)
+    assert np.median(errors) < 0.35 and np.percentile(errors, 90) < 0.5  # mesuré 0,21 / 0,28 m (0,41 / 0,53 avant P1-343)
     assert np.mean(team_ok) >= 0.95                                       # mesuré 0,99 (0,87 avant P1-342)

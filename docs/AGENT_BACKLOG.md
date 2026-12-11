@@ -2191,6 +2191,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   mot (« Choisis »). FAIT : `services/tracking_setup.parts_failure_message` (raison commune écrite une fois :
   « parties 1 et 2 : … ») + `clip_message` (coupe sur un mot, « … ») dans `tracking_routes`.
   `tests/test_tracking_parts_failure_message_p2_301.py` (3 tests).
+- [x] **P2-306** (passage 191, P0-14 « trépied qui panoramique ET zoome ») Banc P2-305 avec zoom : `render(zoom=)` /
+  `camera_at(zoom=)` (focale ×1 → ×(1+zoom), deux cycles en 30 s). Mesuré : focale retrouvée à ≤ 2,2 px près
+  (760 → 1 140 px), bord opposé ~0,11 m, côté caméra 0,42 m (×1,5) / 0,22 m (×2). `_vertical_up` pondère désormais par
+  la longueur ANGULAIRE (px / focale) : une image zoomée ne pèse plus plus lourd (côté caméra ×1,5 : 0,51 → 0,42 m ;
+  sans zoom : identique). `tests/test_autocalib_zoom_p2_306.py`. **Limite trouvée** : le TANGAGE de la verticale
+  n'est contraint que par l'étalement en azimut des verticaux (la ligne d'eau, droite, ne fixe pas la rotation autour
+  d'elle-même) ; avec l'oracle des vrais verticaux l'erreur serait 0,01°, mais le bruit du décor l'emporte au score
+  (0,4–0,5° → hauteur caméra ~0,2–0,3 m, côté caméra ~0,4 m). Piste (P2) : un repère du côté proche (bas des poteaux
+  de buts à x = 0 / L, ou bord proche du bassin quand il est visible) pour fixer le tangage.
 - [x] **P1-343** (passage 191, banc P2-305) Calibration automatique : biais de ~1° de lacet / ~0,7 m en x expliqué et
   corrigé. Diagnostic (vérité terrain du banc) : repères de la ligne d'eau justes à ~0,05 m, rotations relatives justes ;
   avec la VRAIE verticale, la pose tombe à ~0,1 m. Coupable = la verticale : le RANSAC par COMPTAGE
@@ -6386,3 +6395,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   automatique désormais mesurée de bout en bout sur banc ; précision réelle toujours à établir sur vraies vidéos).
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; avec le banc P2-305 : buts comme repères proches dans `autocalib` (viser lacet < 0,3°, côté caméra < 0,2 m).
+
+
+### 2026-12-11 ~10:40–11:20 UTC (passage 191)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 190. Angle : priorité du passage 190,
+  biais de lacet de la calibration automatique, diagnostiqué avec la vérité terrain du banc P2-305.
+- Fait : P1-343 (verticale pondérée par la longueur des segments : côté caméra 0,47/0,30/0,41 → 0,16/0,15/0,12 m sur
+  3 décors, lacet 1,1° → 0,2° ; chaîne calibration auto + suivi sous panoramique : positions médiane 0,41 → 0,21 m,
+  p90 0,53 → 0,28 m, seuils du test P1-342 resserrés), P2-306 (banc avec zoom, pondération angulaire).
+- Tests : 2 nouveaux fichiers (2 tests) ; seuils resserrés (jamais relâchés) dans `test_autocalib_synthetic_p2_305`
+  et `test_tracking_chain_p1_342` ; suite complète locale 2 181 passés avant le 1er push, 2 182 avant le 2e
+  (2 fichiers rapidocr désélectionnés, verts en CI). Poussé directement sur main.
+- Lacunes : tangage de la verticale mal contraint (P2-306, ~0,4° avec zoom) → repère du côté proche ; bonnets lointains
+  < 12 px² toujours rejetés (5 joueuses vues sur 12 : à régler sur vraie vidéo).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (suivi vidéo : précision du banc
+  désormais ~0,2 m ; précision réelle à établir sur vraies vidéos).
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; repère du côté proche (poteaux de buts) pour le tangage ; détection des petits bonnets sur vraie vidéo.

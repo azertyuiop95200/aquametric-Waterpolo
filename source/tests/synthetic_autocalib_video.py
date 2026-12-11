@@ -10,7 +10,7 @@ retrouve une géométrie connue, de bout en bout, sans simulation de la calibrat
 """
 from __future__ import annotations
 
-from math import pi, sin
+from math import cos, pi, sin
 
 import cv2
 import numpy as np
@@ -22,10 +22,14 @@ CENTER = (12.5, -9.0, 7.0)
 FOCAL = 760.0
 
 
-def camera_at(t: float, duration_s: float, length: float = 25.0, width: float = 20.0):
-    """Panoramique lent et régulier d'un but à l'autre puis retour (une période sur la durée)."""
+def camera_at(t: float, duration_s: float, length: float = 25.0, width: float = 20.0, zoom: float = 0.0):
+    """Panoramique lent et régulier d'un but à l'autre puis retour (une période sur la durée).
+
+    ``zoom`` > 0 : la focale varie aussi pendant le panoramique (×(1 + zoom) au plus serré, deux cycles sur la durée),
+    comme la caméra sur trépied qui panoramique ET zoome de P0-14."""
     tx = length / 2 + 5.0 * sin(2 * pi * t / duration_s)
-    return look_at(CENTER, (tx, width / 2, 0.0), FOCAL, (W_PX, H_PX))
+    f = FOCAL * (1.0 + zoom * 0.5 * (1.0 - cos(4 * pi * t / duration_s)))
+    return look_at(CENTER, (tx, width / 2, 0.0), f, (W_PX, H_PX))
 
 
 def _not_water(col):
@@ -78,7 +82,7 @@ def _fill(img, cam, pts, col):
 
 
 def render(path, duration_s: float = 30.0, fps: float = 10.0, length: float = 25.0, width: float = 20.0, seed: int = 5,
-           players: dict | None = None):
+           players: dict | None = None, zoom: float = 0.0):
     """Écrit la vidéo ; renvoie ``camera_at`` (vérité terrain : caméra de l'instant t).
 
     ``players`` : {(équipe, n): [(t, x, y), ...]} une position par image (ex. ``synthetic_pool_video.trajectories``) ;
@@ -90,7 +94,7 @@ def render(path, duration_s: float = 30.0, fps: float = 10.0, length: float = 25
     vw = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (W_PX, H_PX))
     for k in range(int(duration_s * fps)):
         t = k / fps
-        cam = camera_at(t, duration_s, length, width)
+        cam = camera_at(t, duration_s, length, width, zoom)
         img = np.full((H_PX, W_PX, 3), (150, 150, 150), np.uint8)  # gris neutre (ni eau, ni peau, ni bonnet)
         for pts, col in scene:
             _fill(img, cam, pts, col)
@@ -118,4 +122,4 @@ def render(path, duration_s: float = 30.0, fps: float = 10.0, length: float = 25
                        (35, 20, 10) if team == "A" else (240, 240, 240), -1, cv2.LINE_AA)
         vw.write(img)
     vw.release()
-    return lambda t: camera_at(t, duration_s, length, width)
+    return lambda t: camera_at(t, duration_s, length, width, zoom)

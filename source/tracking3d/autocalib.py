@@ -217,7 +217,8 @@ def _vertical_up(normals, lengths, thr, rng, iters=3000):
     (``_ransac_plane_normal``) la préférait à la vraie (plus de « verticaux » à tous les seuils). Or, la ligne d'eau
     étant une droite, la pose de la caméra s'appuie sur cette verticale : 0,3° de roulis devenaient ~0,7 m en x.
     Un long segment est à la fois plus précis et presque jamais fortuit : score et ajustement pondérés par
-    longueur² (score MSAC tronqué au seuil), puis ajustement resserré à seuil/2. Mesuré : ~0,1° au lieu de 0,19–0,35°."""
+    longueur² (score MSAC tronqué au seuil), puis ajustement resserré à seuil/2. Mesuré : ~0,1° au lieu de 0,19–0,35°.
+    ``lengths`` : longueur ANGULAIRE (px / focale de l'image), pour qu'une image zoomée ne pèse pas plus (P2-306)."""
     w = np.asarray(lengths, float) ** 2
     p = w / w.sum()
     best = None
@@ -528,7 +529,7 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
             r = _rays([a, b], Rs[idx], fs[idx], c)
             nv = np.cross(r[0], r[1]); nn = np.linalg.norm(nv)
             if nn > 1e-6:
-                normals.append(nv / nn); seg_len.append(float(np.hypot(*(np.asarray(b) - np.asarray(a)))))
+                normals.append(nv / nn); seg_len.append(float(np.hypot(*(np.asarray(b) - np.asarray(a)))) / fs[idx])
     if len(normals) < 50:
         raise AutoCalibError("Pas assez de lignes verticales dans le décor pour trouver la verticale.", partial)
     up, inl_up = _vertical_up(np.array(normals), np.array(seg_len), 0.004, rng)
