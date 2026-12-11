@@ -2191,6 +2191,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   mot (« Choisis »). FAIT : `services/tracking_setup.parts_failure_message` (raison commune écrite une fois :
   « parties 1 et 2 : … ») + `clip_message` (coupe sur un mot, « … ») dans `tracking_routes`.
   `tests/test_tracking_parts_failure_message_p2_301.py` (3 tests).
+- [x] **P2-307** (passage 193, lacune des passages 191-192 « bonnets lointains rejetés ») Détection des têtes
+  (`services/local_object_tracking.detect`, utilisée par `analytics.pipeline.run`) : sur le banc P2-305 avec joueuses,
+  rappel 38 % seulement (0,38 sur 720 bonnets visibles). Diagnostic : ni la taille (≥ 12 px²) ni la forme, mais le
+  test du visage — peau cherchée dans une fenêtre FIXE de 18 px (720p) : quelques px de visage d'une joueuse lointaine
+  (bonnet 3-4 px de rayon) font < 4,5 % de la fenêtre → 1 100 rejets sur 1 115. FAIT : le visage est aussi cherché
+  juste SOUS le bonnet, en proportion de sa taille (≥ 0,3 × aire du bonnet en px de peau dans [cx ± d] × [cy, cy + 2d],
+  d = côté de la boîte) ; l'ancien critère reste valable (OU). Mesuré : rappel 0,38 → 0,98, fausses têtes 1,67 → 1,52
+  par image ; chaîne calibration auto + suivi : 5,1 → 12,0 joueuses par image (12 réelles), 382 → 900 positions,
+  médiane 0,22 m / p90 0,32 m (lointaines comprises), équipes 99,6 %. Une tache sombre ou un reflet isolés sur l'eau
+  restent rejetés. `tests/test_small_caps_p2_307.py` ; seuils resserrés dans `test_tracking_chain_p1_342`.
+  À confirmer sur vraie vidéo 1080p (P0-10 (e)) : flotteurs orange/rouges = teinte « peau », surveiller les fausses têtes.
 - [x] **P2-306** (passage 191, P0-14 « trépied qui panoramique ET zoome ») Banc P2-305 avec zoom : `render(zoom=)` /
   `camera_at(zoom=)` (focale ×1 → ×(1+zoom), deux cycles en 30 s). Mesuré : focale retrouvée à ≤ 2,2 px près
   (760 → 1 140 px), bord opposé ~0,11 m, côté caméra 0,42 m (×1,5) / 0,22 m (×2). `_vertical_up` pondère désormais par
@@ -6463,3 +6474,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; tangage de la calibration auto (repère du côté proche : poteaux de buts, ou lignes horizontales dans la
   profondeur), bonnets lointains < 12 px².
+
+
+### 2026-12-11 ~12:40–13:20 UTC (passage 193)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 192. Angle : lacune « bonnets lointains
+  rejetés » (5 joueuses vues sur 12 sur le banc), diagnostiquée rejet par rejet avec la vérité terrain du banc.
+- Fait : P2-307 (visage cherché sous le bonnet, en proportion : rappel des têtes 0,38 → 0,98 ; chaîne complète
+  5,1 → 12,0 joueuses par image, sans fausses têtes en plus).
+- Tests : 1 nouveau fichier (2 tests, 1 échoue sans le correctif) ; seuils resserrés (jamais relâchés) dans
+  `test_tracking_chain_p1_342` ; suite complète locale 2 199 → 2 201 passés (2 fichiers rapidocr désélectionnés, verts en CI). Poussé sur main.
+- Lacunes : tangage de la calibration auto (P2-306) toujours ouvert ; détecteur `tracking3d/detect.py` (page 3D) non
+  concerné, à évaluer de même sur le banc.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; tangage de la calibration auto (repère du côté proche) ; rappel du détecteur `tracking3d` sur le banc.

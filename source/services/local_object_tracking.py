@@ -31,7 +31,10 @@ def detect(frame, max_ball=12, max_heads=24):
             if not .48<=ratio<=2.1 or fill<.30:continue
             if not .025*w<cx<.98*w or not .095*h<cy<.97*h:continue
             r=max(bw,bh);wr=region_ratio(water,cx,cy,max(22*scale,r*1.6));sr=region_ratio(skin,cx,cy,max(18*scale,r*1.4))
-            if wr<(.24 if ball else .27) or (not ball and sr<.045):continue
+            # P2-307 : visage cherché aussi juste SOUS le bonnet, en proportion de sa taille (un bonnet lointain de
+            # 3-4 px de rayon a un visage de quelques px : noyé dans la fenêtre fixe de 18 px, il était rejeté).
+            sb=int(np.count_nonzero(skin[int(cy):min(h,int(cy+2*r)+1),max(0,int(cx-r)):min(w,int(cx+r)+1)]))
+            if wr<(.24 if ball else .27) or (not ball and sr<.045 and sb<.3*a):continue
             shape=min(ratio,1/ratio)*fill
             score=.50*shape+.35*wr+.15*(min(a/(120*scale**2),1) if ball else min(sr/.18,1))
             result.append(dict(kind='ball' if ball else 'head',colour=cls,x=round(cx/w,6),y=round(cy/h,6),bbox=[round(x/w,6),round(y/h,6),round((x+bw)/w,6),round((y+bh)/h,6)],ranking_score=round(score,6),status='candidate'))
