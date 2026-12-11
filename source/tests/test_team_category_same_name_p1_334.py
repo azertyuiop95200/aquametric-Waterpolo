@@ -56,3 +56,18 @@ def test_stats_only_match_men_after_women_same_name_gets_men_team():
         locs.append(r.headers["location"])
     (w_id, w_cat), (m_id, m_cat) = (_team_of(l) for l in locs)
     assert (w_cat, m_cat) == ("Women", "Men") and w_id != m_id
+
+
+def test_matches_list_names_category_of_homonym_teams_p2_289():
+    """P2-289 : la liste des matchs écrit la catégorie à côté de deux équipes du même nom, et seulement dans ce cas."""
+    client = _client()
+    name = f"Club {uuid.uuid4().hex[:6]}"
+    url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    client.post("/analysis/url/create", data={"team_name": "Seule", "category": "Women", "opponent": "Z", "video_url": url})
+    html = client.get("/matches").text
+    assert "data-team-category" not in html
+    for cat in ("Women", "Men"):
+        client.post("/analysis/url/create", data={"team_name": name, "category": cat, "opponent": "B", "video_url": url})
+    html = client.get("/matches").text
+    assert html.count("data-team-category") == 2
+    assert "· Féminin" in html and "· Masculin" in html

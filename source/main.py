@@ -528,7 +528,15 @@ def matches_page(request: Request, db: Session = Depends(get_db)):
     # P2-227 : la liste disait seulement « Sans vidéo » pour un match créé depuis des fichiers de stats (codage invisible).
     coded, boxes = _coded_counts(db, [m.id for m in matches])
     scores = _coded_scores(db, matches, coded, boxes)
-    return render(request, "matches.html", user=user, matches=matches, coded=coded, boxes=boxes, scores=scores)
+    # P2-289 : deux équipes du même nom (ex. « Club A » femmes et hommes, P1-334) : la catégorie est écrite à côté du
+    # nom, sinon les deux lignes de la liste sont indiscernables.
+    by_name = {}
+    for m in matches:
+        if m.team is not None:
+            by_name.setdefault((m.team.name or "").strip().casefold(), set()).add(m.team.id)
+    homonyms = {name for name, ids in by_name.items() if len(ids) > 1}
+    return render(request, "matches.html", user=user, matches=matches, coded=coded, boxes=boxes, scores=scores,
+                  homonyms=homonyms)
 
 
 def _coded_scores(db, matches, coded, boxes):
