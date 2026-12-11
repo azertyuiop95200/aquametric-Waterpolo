@@ -18,6 +18,11 @@ MIN_CAMERA_HEIGHT_M, MAX_CAMERA_HEIGHT_M = 1.0, 40.0
 MAX_NORM_MISMATCH = 0.15
 
 
+
+def _fr(v, spec='g'):
+    """Nombre à la française dans les messages (passage 188) : « 12,5 s », pas « 12.5 s »."""
+    return format(v, spec).replace('.', ',')
+
 def camera_from_homography(H_img_to_pool, image_size, pool_center=(12.5, 10.0)):
     """Caméra retrouvée depuis l'homographie image -> bassin. Renvoie (caméra, None) ou (None, raison).
 
@@ -58,7 +63,7 @@ def camera_from_homography(H_img_to_pool, image_size, pool_center=(12.5, 10.0)):
     C = -R.T @ t
     height = abs(float(C[2]))
     if not MIN_CAMERA_HEIGHT_M <= height <= MAX_CAMERA_HEIGHT_M:
-        return None, f"hauteur de caméra invraisemblable ({height:.1f} m)"
+        return None, f"hauteur de caméra invraisemblable ({_fr(height, '.1f')} m)"
     return {"pied": (float(C[0]), float(C[1])), "hauteur_m": height, "focale_px": float(f / s)}, None
 
 
@@ -76,6 +81,6 @@ def describe(camera, reason, head_height_m):
     """Ligne lisible pour la qualité du suivi."""
     if camera:
         x, y = camera["pied"]
-        return (f"appliquée : centre de la tête supposé à {head_height_m:.2f} m au-dessus de l'eau, caméra estimée à "
-                f"{camera['hauteur_m']:.1f} m de haut au-dessus du point ({x:.1f} ; {y:.1f}) m du bassin")
+        return (f"appliquée : centre de la tête supposé à {_fr(head_height_m, '.2f')} m au-dessus de l'eau, caméra estimée à "
+                f"{_fr(camera['hauteur_m'], '.1f')} m de haut au-dessus du point ({_fr(x, '.1f')} ; {_fr(y, '.1f')}) m du bassin")
     return f"non appliquée : {reason} (positions projetées sur le plan de l'eau, légèrement trop loin de la caméra)"

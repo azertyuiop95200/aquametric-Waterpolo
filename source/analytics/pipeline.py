@@ -23,6 +23,11 @@ from analytics.teams import assign, cap_colour, fit_team_colours
 from services.local_object_tracking import detect
 
 
+
+def _fr(v, spec='g'):
+    """Nombre à la française dans les messages (passage 188) : « 12,5 s », pas « 12.5 s »."""
+    return format(v, spec).replace('.', ',')
+
 def read_at(cap, second):
     cap.set(cv2.CAP_PROP_POS_MSEC, second * 1000)
     ok, f = cap.read()
@@ -42,7 +47,7 @@ def run(video_path, calibration, *, step_s=0.2, start_s=0, end_s=None, progress=
     key = read_at(cap, cal['image_cle_s'])
     if key is None:  # ValueError : une partie multi-fichiers devient « non mesurée » avec sa raison (P1-107)
         cap.release()
-        raise ValueError(f"Image de calibration illisible à {float(cal['image_cle_s']):.1f} s de la vidéo.")
+        raise ValueError(f"Image de calibration illisible à {_fr(float(cal['image_cle_s']), '.1f')} s de la vidéo.")
     cam = CameraMotion(key, H_key)
     # Tête au-dessus de l'eau (P0-10 e) : correction seulement si la calibration la demande et que la caméra
     # est retrouvable de façon vraisemblable ; sinon la raison est écrite dans la qualité.

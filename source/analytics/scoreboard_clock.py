@@ -15,6 +15,11 @@ TOLERANCE_S = 1.5     # lectures entières du tableau, échantillonnage de la vi
 EXACT_S = 0.5
 
 
+
+def _fr(v, spec='g'):
+    """Nombre à la française dans les messages (passage 188) : « 12,5 s », pas « 12.5 s »."""
+    return format(v, spec).replace('.', ',')
+
 def usable_readings(observations):
     """Lectures fiables [(seconde vidéo, période, chrono restant s)] triées ; replays/pauses/faible confiance écartés."""
     out = []
@@ -51,15 +56,15 @@ def clock_at(second, readings):
     prev = readings[i - 1] if i > 0 else None
     nxt = readings[i] if i < len(readings) else None
     if not prev or not nxt or s - prev[0] > MAX_GAP_S or nxt[0] - s > MAX_GAP_S:
-        return None, None, f"aucune lecture du tableau à moins de {MAX_GAP_S:g} s avant ET après {s:g} s"
+        return None, None, f"aucune lecture du tableau à moins de {_fr(MAX_GAP_S)} s avant ET après {_fr(s)} s"
     if prev[1] != nxt[1]:
-        return None, None, f"changement de période au tableau autour de {s:g} s — instant à vérifier"
+        return None, None, f"changement de période au tableau autour de {_fr(s)} s — instant à vérifier"
     dt, dc = nxt[0] - prev[0], prev[2] - nxt[2]
     if 0 <= dc <= TOLERANCE_S:
         return prev[1], float(prev[2]) - min(dc, s - prev[0]), None  # chrono arrêté (ou presque)
     if abs(dc - dt) <= TOLERANCE_S:
         return prev[1], max(0.0, float(prev[2]) - (s - prev[0])), None  # chrono qui tourne
-    return None, None, (f"lectures du tableau incohérentes autour de {s:g} s (chrono arrêté puis relancé, ou mal lu) "
+    return None, None, (f"lectures du tableau incohérentes autour de {_fr(s)} s (chrono arrêté puis relancé, ou mal lu) "
                         "— instant à vérifier")
 
 
@@ -111,7 +116,7 @@ def coding_vs_board(events, readings, names=None):
     for e, period, clock, _d in bad[:MAX_CHECK_MESSAGES]:
         who = names.get(e.get('equipe'), e.get('equipe', ''))
         out.append(f"{who} {e.get('type', '')} codé P{e['periode']} {_mmss(e['chrono'])} ; le tableau lu à "
-                   f"{float(e['video_s']):g} s de vidéo indique P{period} {_mmss(clock)} — période, chrono ou instant "
+                   f"{_fr(float(e['video_s']))} s de vidéo indique P{period} {_mmss(clock)} — période, chrono ou instant "
                    "vidéo à vérifier.")
     if len(bad) > MAX_CHECK_MESSAGES:
         out.append(f"{len(bad) - MAX_CHECK_MESSAGES} autre(s) événement(s) codé(s) en écart avec le tableau — à vérifier.")

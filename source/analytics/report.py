@@ -39,6 +39,11 @@ def dec(v, nd=1):
     return f'{v:.{nd}f}'.replace('.', ',')
 
 
+def g(v):
+    """Comme ``f'{v:g}'`` mais à la française (passage 188) : « 2,5 », pas « 2.5 »."""
+    return f'{v:g}'.replace('.', ',')
+
+
 def f1(v, unit='', nd=1):
     return '–' if v is None else f'{dec(v, nd)}{unit}'
 
@@ -499,7 +504,7 @@ def goalkeepers_zone_table(S):
             '« – » : aucun tir cadré subi dans cette zone.</p>')
 
 
-def cmp_row(label, a, b, fmt=lambda v: f'{v:g}', higher_better=True):
+def cmp_row(label, a, b, fmt=g, higher_better=True):
     av, bv = a or 0, b or 0
     m = max(av, bv, 1e-9)
     wa, wb = 100 * av / m, 100 * bv / m
@@ -919,7 +924,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     secs.append('<section id="comparatif"><h2>Comparatif des équipes</h2>'
                 f'<div class="legend"><span><span class="chip" style="background:var(--A)"></span>{E(A["nom"])}</span>'
                 f'<span><span class="chip" style="background:var(--B)"></span>{E(B["nom"])}</span></div>'
-                + ''.join(cmp_row(l, a, b, f or (lambda v: f'{v:g}')) for l, a, b, f in rows)
+                + ''.join(cmp_row(l, a, b, f or g) for l, a, b, f in rows)
                 + ''.join(f'<p class="sub bppIncoherent">Buts / possession non affiché pour {E(X["nom"])} : '
                           f'{nb(X["buts_par_possession_incoherent"][0], "but")} dans les périodes à possessions codées pour '
                           f'{nb(X["buts_par_possession_incoherent"][1], "possession")} pouvant finir par un but (les autres '
@@ -1194,7 +1199,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         """None (cellule « – ») quand aucun de ces types n'est codé dans le match : non mesuré, pas zéro."""
         return value if S.get('types_codes') is None or set(types) & coded else None
 
-    def cell(v, fmt=lambda v: f'{v:g}'):
+    def cell(v, fmt=g):
         return f'<td data-v="{-999 if v is None else v}">{"–" if v is None else fmt(v)}</td>'
     from analytics.events import player_stat_measured
 

@@ -3081,6 +3081,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P3-81** (passage 176) Score d'un codage d'une seule équipe (P1-318) marqué « <adversaire> : aucune action codée, score non mesuré » dans « Vos matchs », la fiche équipe et le tableau de bord (`data-silent-team`). `tests/test_silent_team_mark_p3_81.py`.
 - [x] **P3-86** (passage 180) .zip d'un match sans vidéo (fichiers de stats seuls) : ~15 fichiers vidéo (`02_kpis/automatic_*`, `03_events`, `04_sequences`…) ne contenant que leurs en-têtes, sans explication (lisibles comme « 0 action »). FAIT (`services/analysis_product.build_analysis_zip`) : paragraphe « MATCH SANS VIDÉO » du `00_README.txt` (« en-têtes seuls = non mesuré, pas « aucune action » », statistiques dans 07_statistiques) ; même condition que le rapport portable (P1-326) ; absent dès qu'un lien ou une vidéo existe. 2 tests ajoutés à `tests/test_portable_report_no_video_p1_326.py`.
 
+- [x] **P3-94** (passage 188) Décimaux à la virgule dans le rapport statistique (vu sur un parcours réel 2 CSV :
+  « x=9.2 m, y=2.1 m » dans la qualité des données) : `analytics/report.g` par défaut de `cmp_row` / cellules joueuses,
+  `box_score` (feuille importée), `consistency._g`, `_fr` dans `scoreboard_clock`, `timeline_xml`, `head_height`,
+  `pipeline`. `tests/test_french_decimals_analytics_p3_94.py` (4 tests).
+
 ## Journal
 
 ### 2026-12-02 (passage 1)

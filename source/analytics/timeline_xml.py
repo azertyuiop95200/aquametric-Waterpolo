@@ -27,6 +27,11 @@ STAT_COLUMNS = ('periode', 'chrono', 'equipe', 'joueur', 'joueur2', 'type', 'iss
 _FORBIDDEN = re.compile(rb'<!(?:DOCTYPE|ENTITY)', re.I)
 
 
+
+def _fr(v, spec='g'):
+    """Nombre à la française dans les messages (passage 188) : « 12,5 s », pas « 12.5 s »."""
+    return format(v, spec).replace('.', ',')
+
 def is_timeline_xml(raw) -> bool:
     """Vrai pour un document XML qui contient des balises ``<instance>`` (export timeline)."""
     head = raw[:4096] if isinstance(raw, (bytes, bytearray)) else str(raw)[:4096].encode('utf-8', 'ignore')
@@ -186,7 +191,7 @@ def timeline_to_csv(raw, rejects=None, aliases=None, notices=None, refs=None) ->
             n = len(contradictions)
             first = contradictions[0]
             notices.append(f"{n} action{'s' if n > 1 else ''} dont le libellé de période contredit le segment de période "
-                           f"de la timeline (ex. début {first[0]:g} s : libellé {first[1]}, segment {first[2]}) — "
+                           f"de la timeline (ex. début {_fr(first[0])} s : libellé {first[1]}, segment {first[2]}) — "
                            "le libellé de l'action est gardé, à vérifier")
         if notices is not None and marker_period:
             n = len(marker_period)
@@ -204,7 +209,7 @@ def timeline_to_csv(raw, rejects=None, aliases=None, notices=None, refs=None) ->
         clash = [g for g, v in values.items() if len(v) > 1 and mapped.get(g) in useful]
         if clash:
             if rejects is not None:
-                where = '' if start is None else f' (début {start:g} s)'
+                where = '' if start is None else f' (début {_fr(start)} s)'
                 rejects.append(f"action n° {number}{where} : plusieurs valeurs pour « {clash[0]} » "
                                f"({', '.join(values[clash[0]])[:60]}) — à corriger dans la timeline")
             continue
@@ -233,5 +238,5 @@ def timeline_to_csv(raw, rejects=None, aliases=None, notices=None, refs=None) ->
             line[note_group] = ' ; '.join(p for p in note_parts + [line.get(note_group, '')] if p)[:200]
         writer.writerow([line.get(c, '') for c in header])
         if refs is not None:
-            refs.append(f'action n° {number}' + ('' if start is None else f', début {start:g} s'))
+            refs.append(f'action n° {number}' + ('' if start is None else f', début {_fr(start)} s'))
     return out.getvalue()

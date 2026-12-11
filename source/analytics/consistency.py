@@ -27,6 +27,11 @@ KEEPER_LABELS = {'gb', 'gk', 'g', 'gardienne', 'gardien', 'gardien de but', 'gar
 
 
 
+def _g(v):
+    """Nombre à la française dans les messages (passage 188) : « x=9,2 m », pas « x=9.2 m »."""
+    return f'{v:g}'.replace('.', ',')
+
+
 def _situation_fr(code):
     """P3-68 : libellé français d'une situation codée (« Jeu placé (6c6) » et non « jeu_place »)."""
     return SITUATION_LABEL.get(code or 'jeu_place', str(code or '').replace('_', ' '))
@@ -359,7 +364,7 @@ def checks(events, pool=None, names=None, shootout=None):
     close = [(a, b) for a in team_goals for b in team_goals
              if a['equipe'] == b['equipe'] and a['periode'] == b['periode'] and 0 < b['t'] - a['t'] <= 3]
     for a, b in close[:3]:
-        issues.append(f"{names[a['equipe']]} : deux buts à {b['t'] - a['t']:g} s de jeu d'écart ({_clock(a)} puis {_clock(b)}) "
+        issues.append(f"{names[a['equipe']]} : deux buts à {_g(b['t'] - a['t'])} s de jeu d'écart ({_clock(a)} puis {_clock(b)}) "
                       f"alors que l'adversaire remet en jeu après un but — doublon probable (chrono mal saisi), à vérifier.")
     # 4b. Buts en supériorité plus nombreux que les supériorités codées (exclusions adverses / possessions 6c5).
     for team in ('A', 'B'):
@@ -776,7 +781,7 @@ def checks(events, pool=None, names=None, shootout=None):
         out = [e for e in events if e['type'] == 'tir' and e['x'] is not None and e['y'] is not None
                and not pool.inside(e['x'], e['y'])]
         if out:
-            issues.append(f"{_pl(len(out), f'{len(out)} tir localisé', f'{len(out)} tirs localisés')} hors du bassin {pool.length:g}×{pool.width:g} m "
+            issues.append(f"{_pl(len(out), f'{len(out)} tir localisé', f'{len(out)} tirs localisés')} hors du bassin {_g(pool.length)}×{_g(pool.width)} m "
                           f"(1er : {_clock(out[0])}) — catégorie de bassin ou coordonnées à vérifier ; ces tirs sont "
                           f"comptés mais exclus des zones, distances et cartes de tir.")
     # 6 (P1-40). Penalty localisé loin de la ligne des 5 m (tir au centre, à 5 m du but) : coordonnées ou situation à
@@ -784,8 +789,8 @@ def checks(events, pool=None, names=None, shootout=None):
     far = [e for e in events if e['type'] == 'tir' and e['situation'] == 'penalty' and e['x'] is not None
            and e['y'] is not None and (abs(e['x'] - 5) > 1.5 or abs(e['y'] - 10) > 2)]
     if far:
-        issues.append(f"{_pl(len(far), f'{len(far)} penalty localisé', f'{len(far)} penalties localisés')} loin du point des 5 m (1er : {_clock(far[0])}, x={far[0]['x']:g} m, "
-                      f"y={far[0]['y']:g} m) — coordonnées ou situation à vérifier ; zones de tir faussées.")
+        issues.append(f"{_pl(len(far), f'{len(far)} penalty localisé', f'{len(far)} penalties localisés')} loin du point des 5 m (1er : {_clock(far[0])}, x={_g(far[0]['x'])} m, "
+                      f"y={_g(far[0]['y'])} m) — coordonnées ou situation à vérifier ; zones de tir faussées.")
     if len(issues) > MAX_ISSUES:
         issues = issues[:MAX_ISSUES] + [f"… et {len(issues) - MAX_ISSUES} {_pl(len(issues) - MAX_ISSUES, 'autre point', 'autres points')}."]
     return issues
