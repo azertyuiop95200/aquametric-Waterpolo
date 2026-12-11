@@ -28,12 +28,9 @@ def _free_team(db: Session, user, name: str, competition: str, category: str) ->
     if not clean:
         raise HTTPException(status_code=400, detail="Le nom de l'équipe est obligatoire.")
     cat = _category(category)
-    team = db.scalar(
-        select(Team).where(
-            Team.owner_id == user.id,
-            func.lower(Team.name) == clean.lower(),
-        )
-    )
+    # P1-334 : même nom mais autre catégorie = autre équipe (bassin 30 m hommes / 25 m femmes).
+    from premium_ingest_routes import _same_name_team
+    team = _same_name_team(db, user, clean, cat)
     if team:
         if not (team.category or "").strip():
             team.category = cat

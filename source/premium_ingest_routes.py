@@ -49,6 +49,21 @@ def _form_category(value: str) -> str:
     return ""
 
 
+def _same_name_team(db: Session, user: User, name: str, chosen: str):
+    """Équipe de l'utilisateur portant ce nom ET compatible avec la catégorie choisie (P1-334).
+
+    Avant : la première équipe du même nom était réutilisée quelle que soit sa catégorie ; « Club A » hommes importé
+    après « Club A » femmes devenait un match féminin (bassin 25 m au lieu de 30 m, libellé « Féminin »). Une équipe
+    sans catégorie reste compatible (elle la reçoit) ; sans catégorie choisie, la plus ancienne est reprise comme avant.
+    """
+    teams = list(db.scalars(select(Team).where(Team.owner_id == user.id, func.lower(Team.name) == name.lower())
+                            .order_by(Team.id)))
+    if not chosen:
+        return teams[0] if teams else None
+    exact = next((t for t in teams if (t.category or "").strip() == chosen), None)
+    return exact or next((t for t in teams if not (t.category or "").strip()), None)
+
+
 def _resolve_team(db: Session, user: User, team_id: int | None, team_name: str, category: str = ""):
     """Resolve both legacy per-user team ids and the universal catalogue selector.
 
@@ -65,7 +80,7 @@ def _resolve_team(db: Session, user: User, team_id: int | None, team_name: str, 
     if not name:
         raise HTTPException(status_code=400, detail="Choisir une équipe AquaMetric ou saisir le nom d'une équipe du catalogue.")
     chosen = _form_category(category)
-    existing = db.scalar(select(Team).where(Team.owner_id == user.id, func.lower(Team.name) == name.lower()))
+    existing = _same_name_team(db, user, name, chosen)
     if existing:
         if chosen and not (existing.category or "").strip():
             existing.category = chosen
