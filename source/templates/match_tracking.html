@@ -30,7 +30,7 @@ Les pistes sont <b>anonymes</b> (aucune identité de joueuse) : distances et vit
 <div class="card" id="trackingState"><h2>État</h2>
 {% if tracking %}<p><b>{{ {'calibrated':'Prêt','queued':'En attente','running':'En cours','done':'Terminé','failed':'Échec'}.get(tracking.status, tracking.status) }}</b>
 {% if tracking.status in ('queued','running') %} — {{ tracking.progress }} %{% endif %} · {{ tracking.message }}</p>
-{% if tracking.calibration_error_m is not none %}<p class="sub">Calibration automatique : écart moyen {{ ('%.2f'|format(tracking.calibration_error_m))|replace('.', ',') }} m sur les repères projetés.</p>{% endif %}
+{% if tracking.calibration_error_m is not none %}<p class="sub">Calibration automatique : écart ~{{ ('%.2f'|format(tracking.calibration_error_m))|replace('.', ',') }} m sur la ligne d'eau du bord opposé ; côté caméra non contrôlé (positions à ~1 m près, à vérifier).</p>{% endif %}
 {% if tracking.status == 'done' %}<p><a href="/matches/{{ match.id }}/statistiques#spatial">Voir l'occupation, les distances et la 3D dans le rapport statistique →</a></p>{% endif %}
 {% else %}<p>Suivi pas encore lancé.</p>{% endif %}
 </div>

@@ -2191,6 +2191,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   mot (« Choisis »). FAIT : `services/tracking_setup.parts_failure_message` (raison commune écrite une fois :
   « parties 1 et 2 : … ») + `clip_message` (coupe sur un mot, « … ») dans `tracking_routes`.
   `tests/test_tracking_parts_failure_message_p2_301.py` (3 tests).
+- [x] **P1-340** (passage 190, mesuré sur le banc P2-305) Précision affichée de la calibration automatique trompeuse :
+  les repères sont PROJETÉS depuis la caméra trouvée, donc l'écart de leur homographie (`erreur_m`,
+  `calibration_error_m`, `erreur_calibration_m` de la qualité, « erreur 0.00 m » par partie) valait ~0 et s'affichait
+  « écart moyen 0,00 m » sur la page Suivi vidéo ; le banc mesure jusqu'à ~0,8 m côté caméra. FAIT :
+  `tracking_routes._auto_calibration` prend l'écart d'ajustement de la ligne d'eau du bord opposé
+  (`erreur_m_approx`, seule mesure réelle), `erreur_mesurable` = faux ; résultat du suivi (une vidéo / par partie)
+  réécrit avec cet écart ; `quality.precision_calibration` = `tracking_setup.AUTO_CALIBRATION_NOTE` (« côté caméra non
+  contrôlé… ~1 m près ») visible dans la qualité du rapport ; page Suivi : « écart ~0,23 m sur la ligne d'eau du bord
+  opposé ; côté caméra non contrôlé » ; `local_match_report.html` : « ± x m bord opposé » ; message de fin de
+  `autocalib`. `tests/test_auto_calibration_error_p1_340.py` (2 tests, échouent sans le correctif).
 - [x] **P2-305** (passage 190, piste du passage 189) Banc d'essai de la calibration AUTOMATIQUE sans simulation :
   `tests/synthetic_autocalib_video.py` (trépied qui panoramique ±5 m, décor fixe texturé, panneaux à bords verticaux,
   ligne d'eau rouge/jaune/verte du bord opposé, buts ; joueuses optionnelles `players=` à 0,2 m au-dessus de l'eau ;

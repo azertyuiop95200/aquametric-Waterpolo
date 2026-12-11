@@ -554,7 +554,7 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
         "methode": "automatique (décor + ligne d'eau du bord opposé)",
     }
     log(json.dumps(quality, ensure_ascii=False))
-    prog(70, f"Calibration auto terminée (précision ~{quality['erreur_m_approx']} m)")
+    prog(70, f"Calibration auto terminée (écart ~{quality['erreur_m_approx']} m sur le bord opposé)")
     tr = CameraTrack(np.array(times), rot, fs * (W / WORK_W), C, (W, Hh), quality)
     tr._partial, tr._M = partial, M
     return tr

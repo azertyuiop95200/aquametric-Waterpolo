@@ -59,6 +59,11 @@ def team_split_note(quality: dict | None) -> str | None:
             + ". Les mesures par équipe du suivi vidéo (occupation, bloc, distances, marquage) ne sont pas exploitables.")
 
 
+AUTO_CALIBRATION_NOTE = ("calibration automatique : « erreur_calibration_m » = écart d'ajustement sur la ligne d'eau du "
+                         "bord opposé seulement ; côté caméra non contrôlé (jusqu'à ~0,8 m d'écart mesuré sur vidéo "
+                         "synthétique) — positions et distances à ~1 m près, à vérifier")
+
+
 def auto_points(video, pool: Pool, start_s: float = 0.0, end_s: float | None = None, duration_s: float = 0.0):
     """Repères (u, v, x, y) calculés sans clic : caméra retrouvée par la calibration automatique sur une fenêtre
     du segment, puis repères du bassin projetés dans l'image clé. Retourne (image_cle_s, points, qualité).

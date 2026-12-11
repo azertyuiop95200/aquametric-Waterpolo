@@ -221,6 +221,9 @@ def run_tracking(match_id: int) -> None:
         data["mi_temps_s"] = cal.get("mi_temps_s")
         data["longueur_m"] = pool.length   # terrain du calcul : le rapport signale une longueur changée depuis
         data["quality"]["erreur_calibration_mesurable"] = bool(cal.get("erreur_mesurable"))
+        if str(cal.get("methode") or "").startswith("automatique"):
+            from services.tracking_setup import AUTO_CALIBRATION_NOTE
+            data["quality"]["precision_calibration"] = AUTO_CALIBRATION_NOTE
         from services.tracking_setup import team_split_note
         split = team_split_note(data["quality"])
         if split:
@@ -266,6 +269,12 @@ def _auto_calibration(video: Path, cal: dict, pool: Pool, info: dict, start_s: f
                                 "debut_s": start_s, "fin_s": end_s},
                                pool, (info["width"], info["height"]), info["duration_s"])
     out["methode"], out["qualite_auto"] = "automatique", quality
+    # P1-340 : les repères sont PROJETÉS depuis la caméra trouvée : l'écart de leur homographie vaut ~0 et ne mesure
+    # rien. Écart honnête = ajustement de la ligne d'eau du bord opposé (seule mesure disponible), côté caméra non
+    # contrôlé (jusqu'à ~0,8 m mesuré sur le banc synthétique P2-305).
+    err = quality.get("erreur_m_approx")
+    out["erreur_m"] = round(float(err), 3) if isinstance(err, (int, float)) else None
+    out["erreur_mesurable"] = False
     return out
 
 
@@ -298,6 +307,8 @@ def _run_single(db: Session, row: MatchTracking, video: Path, cal: dict, pool: P
     start = float(cal.get("debut_s") or 0.0)
     result = run(str(video), cal, step_s=float(cal.get("pas_s") or 0.5), start_s=start, end_s=cal.get("fin_s"),
                  progress=_progress_cb(db, row, start, None))
+    if str(cal.get("methode") or "").startswith("automatique"):
+        result.setdefault("quality", {})["erreur_calibration_m"] = cal.get("erreur_m")  # P1-340
     return result, cal
 
 
@@ -321,6 +332,7 @@ def _run_parts(db: Session, row: MatchTracking, video: Path, cal: dict, pool: Po
             res = run(str(video), seg_cal, step_s=float(cal.get("pas_s") or 0.5), start_s=seg["debut_s"],
                       end_s=seg["fin_s"],
                       progress=_progress_cb(db, row, seg["debut_s"], seg["fin_s"], done / total, share))
+            res.setdefault("quality", {})["erreur_calibration_m"] = seg_cal.get("erreur_m")  # P1-340
             results.append((seg, res))
             per_part.append({"partie": seg["partie"], "erreur_m": seg_cal.get("erreur_m"),
                              "image_cle_s": seg_cal.get("image_cle_s"), "points": seg_cal.get("points")})
