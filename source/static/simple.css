@@ -48,3 +48,6 @@
 .status-label{display:inline-block;padding:3px 9px;border-radius:999px;background:#19263a;color:#cfe0f2;font-size:12px}
 @media(max-width:700px){.step-body{margin-left:0}.menu-list{left:0;right:auto}}
 .menu-list form{margin:0}.menu-button{width:100%;text-align:left;background:none;border:0;padding:9px 10px;border-radius:7px;color:#dbe6f5;font:inherit;font-size:14px;cursor:pointer;min-height:0}.menu-button:hover{background:#19263a}
+/* P3-87 : pages hors parcours d'analyse qui débordaient horizontalement sur téléphone (grilles à largeur min-content,
+   tableau défilant qui portait lui-même min-width:680px et ne défilait donc jamais). */
+@media(max-width:900px){.transfer-table,.roster-table,.coverage-table{min-width:0!important}.aq-page,.intel-grid,.scout-grid{grid-template-columns:minmax(0,1fr)!important}.aq-page>*,.intel-card,.scout-card,.aq-hero{min-width:0}.aq-hero h1{overflow-wrap:anywhere}.intel-card{grid-template-columns:45px minmax(0,1fr)!important}.intel-card>*{min-width:0}.roster-state{width:auto;max-width:100%;white-space:normal}}
