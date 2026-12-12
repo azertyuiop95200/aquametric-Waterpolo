@@ -7072,7 +7072,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   1080p ; P3 restants (V7 → V14 facultatif).
 
 
-### 2026-12-12 ~09:40–10:25 UTC (passage 214)
+### 2026-12-12 ~09:40–10:35 UTC (passage 214)
 - Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
   P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 213.
 - Parcours réel Chromium (entrée multi-fichiers) : 2 CSV d'événements (« ; » + « , », un par mi-temps, mode Ajouter) →
@@ -7080,7 +7080,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (Total non recompté). Défaut trouvé : feuille d'une seule équipe sans colonne equipe refusée → P2-326.
 - Fait : P2-326 (équipe déclarée à l'import pour les fichiers sans colonne equipe).
 - Tests : 6 ajoutés ; suite complète locale 2 270 passés (fichiers rapidocr ignorés) ; CI `v12-ci.yml` sur la branche
-  `agent/p2-326` avant push sur main.
+  `agent/p2-326` : VERTE. Poussé sur main.
 - Lacunes : aucune nouvelle.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
