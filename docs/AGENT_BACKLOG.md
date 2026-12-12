@@ -7223,7 +7223,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 219.
 - Sonde des formats d'entrée : .ods (LibreOffice / Google Sheets) et .xlsm refusés alors que lisibles → P2-335.
 - Fait : P2-335.
-- Tests : 6 ajoutés ; suite complète locale 2 346 passés + 1 échec corrigé (texte de `match_new` attendu par P3-77, phrase gardée) ; CI `v12-ci.yml` sur `agent/p2-335` : voir commit suivant.
+- Tests : 6 ajoutés ; suite complète locale 2 346 passés + 1 échec corrigé (texte de `match_new` attendu par P3-77, phrase gardée) ; CI `v12-ci.yml` sur la branche `agent/p2-335` : VERTE. Poussé sur main.
 - Lacunes : aucune nouvelle (.xls binaire, .xlsb, .numbers restent refusés avec marche à suivre : formats binaires/propriétaires).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
