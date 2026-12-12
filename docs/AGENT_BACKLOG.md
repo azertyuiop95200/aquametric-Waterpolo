@@ -6890,5 +6890,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Lacunes : préfixes de dossiers en double dans le ZIP (07_rosters / 07_statistiques, 08_official_context /
   08_suivi_video) — cosmétique, laissé.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Complément : suivi lancé sur ce match en 3 fichiers non calibrables (mire ffmpeg) → échec explicite partie par partie
+  sur `/suivi`, `/api/matches/{id}/suivi` et en tête de `/statistiques` (« Distances, cartes et 3D absentes ») : juste.
+  Le suivi réussi sur vidéo synthétique calibrable est déjà couvert par `tests/test_tracking_routes.py`.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
-  1080p ; parcours de bout en bout « fichier unique + suivi lancé » (page /suivi → échec de calibration expliqué).
+  1080p ; parcours de bout en bout « lien YouTube seul + fichier de stats avec feuille de totaux par joueuse ».
