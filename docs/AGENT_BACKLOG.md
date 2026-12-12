@@ -2183,6 +2183,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 ### P2 — exhaustivité
 
 - [x] **P2-323** (passage 207, lien YouTube / fichier + feuille de totaux seule) « Points clés » du rapport statistique : « Pas assez de données codées » au-dessus d'un comparatif rempli par la feuille. FAIT : `analytics/box_score.key_points` (meilleure(s) buteuse(s) d'une équipe seulement si TOUTES ses lignes donnent les buts ; réussite au tir seulement si toutes donnent buts et tirs ; source « feuille de totaux importée, sans chronologie » dite ; accord masculin) injecté par `match_stats_routes` quand le comparatif de la feuille est affiché (aucun codage). `tests/test_coverage_box_sheet_p1_348.py` (2 tests). Vérifié : sections de la feuille déjà accordées au masculin par `services/match_wording_middleware` (test de régression ajouté).
+- [x] **P2-324** (passage 207) Export ZIP : la colonne « equipe » de `07_statistiques/evenements_codes.csv` et `feuille_totaux.csv` vaut A / B (codes internes, gardés pour le réimport) sans que rien ne dise à quelle équipe ils correspondent. Ligne « Colonne « equipe » … : A = Granville, B = Rivales » ajoutée au README de 07_statistiques (`match_stats_routes.append_statistics_to_zip`). `tests/test_export_team_codes_p2_324.py` (1, échoue sans le correctif).
 - [x] **P2-322** (passage 202, piste du passage 201 « possession prise au rebond, distance de passe sous-estimée »)
   Distance / vitesse des passes de la page 3D (`tracking3d.ball3d`). Banc P2-305 à 10 i/s, passe à la rebondie de
   A3 vers A1 (~4,1 m jusqu'à la réception) mesurée 2,8 m à 35 km/h (vrai ~21). Deux causes : (1) `distance_m` prise
@@ -6899,3 +6900,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Le suivi réussi sur vidéo synthétique calibrable est déjà couvert par `tests/test_tracking_routes.py`.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; parcours de bout en bout « lien YouTube seul + fichier de stats avec feuille de totaux par joueuse ».
+
+
+### 2026-12-12 ~02:40–03:15 UTC (passage 207)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 206.
+- Parcours réel de bout en bout (TestClient) « lien YouTube seul + feuille de totaux par joueuse » (puis + journal de
+  3 actions en mode « ajouter ») : toutes les pages GET du match → 200 (sauf `/video` et `/vision/contact-sheet` 404
+  attendus sans fichier, `browser-capture/status` 422 sans paramètre), aucun « None / nan / undefined » ; écarts
+  feuille / codage listés et périodes manquantes signalées ; ZIP complet relu.
+- Fait : P1-348 (couverture des 12 familles « Partiel » quand la feuille les renseigne, au lieu de « Non mesuré » sous
+  un score 5 – 3), P2-323 (points clés tirés de la feuille seule), P3-98 (tableau joueuses vide → phrase), P2-324
+  (README de l'export : A / B = noms des équipes).
+- Tests : 2 nouveaux fichiers (8 tests) ; aucun test existant modifié ; suite complète locale 2 258 puis 2 260 passés
+  (fichiers rapidocr désélectionnés, verts en CI).
+- Lacunes : `statistiques_equipes.csv` d'un match à feuille seule entièrement vide (indicateurs du codage, README le
+  dit) — un export « comparatif de la feuille » serait plus utile ; `statistiques_periodes.csv` garde des lignes P1 vides.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; tableur équipes d'une feuille de totaux seule.

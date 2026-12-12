@@ -887,6 +887,11 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
         if box and box.csv_text:
             archive.writestr(f"{root}/07_statistiques/feuille_totaux.csv", "\ufeff" + box.csv_text)
             notes.append(f"feuille_totaux.csv : feuille de totaux importée ({nb(int(box.player_count or 0), 'joueuse', 'joueuses')}).")
+        if (coding and coding.event_count) or (box and box.csv_text):
+            # P2-324 : la colonne « equipe » des CSV réimportables vaut A / B (codes internes, réimport inchangé si
+            # l'équipe est renommée) ; rien ne disait à qui ils correspondent dans l'export.
+            a, b = _names(match, coding)
+            notes.append(f"Colonne « equipe » de evenements_codes.csv / feuille_totaux.csv : A = {a}, B = {b}.")
         try:
             from tracking_routes import load_tracking
             from services.coding_timebase import strip_flagged
