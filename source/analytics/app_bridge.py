@@ -696,6 +696,30 @@ _OVERTIME = re.compile(r'^(?:ot|prol|prolongation|prolongations|overtime|extra_t
 _PERIOD_WORDS = re.compile(r'^(premier|premiere|first|deuxieme|second|seconde|troisieme|third|quatrieme|fourth)(?=_|$)')
 _PERIOD_WORD_RANK = {'premier': 1, 'premiere': 1, 'first': 1, 'deuxieme': 2, 'second': 2, 'seconde': 2,
                      'troisieme': 3, 'third': 3, 'quatrieme': 4, 'fourth': 4}
+# P2-330 : libellés de période allemands, hongrois, croates/serbes, néerlandais, espagnols, italiens, russes, grecs
+# (« 1. Viertel », « Viertel 2 », « 2. negyed », « 3. četvrtina », « 2de kwart », « 1er cuarto », « 4° tempo »,
+# « 1-я четверть », « 1η περίοδος », « Erstes Viertel », « Primo tempo ») : avant, lignes rejetées (« période
+# invalide ») et timeline XML / noms de fichier « 2. Viertel.csv » non datés. Toujours AVEC le nom de la période (un rang
+# seul — « cuarto » = quart ou quatrième ? — reste rejeté) ; « mi-temps » / « Halbzeit » / « parte » jamais traduits
+# (une mi-temps n'est pas une période).
+_FOREIGN_PERIOD_NOUNS = r'(?:viertel|negyed|cetvrtina|kwart|cuarto|tempo|cetvert|periodos)'
+_FOREIGN_PERIOD_PREFIX = re.compile(r'^' + _FOREIGN_PERIOD_NOUNS + r'[_\-. ]*(\d{1,2})$')
+_FOREIGN_PERIOD_ORDINAL = re.compile(r'^(\d{1,2})(?:\.|(?:_?(?:ste|de|e|er|o|a|ja|j|i)))?[_. ]*'
+                                     + _FOREIGN_PERIOD_NOUNS + r'$')
+_FOREIGN_PERIOD_RANK = {
+    'erstes': 1, 'erste': 1, 'erster': 1, 'zweites': 2, 'zweite': 2, 'zweiter': 2, 'drittes': 3, 'dritte': 3,
+    'dritter': 3, 'viertes': 4, 'vierte': 4, 'vierter': 4,  # allemand
+    'eerste': 1, 'tweede': 2, 'derde': 3, 'vierde': 4,  # néerlandais
+    'primer': 1, 'primero': 1, 'segundo': 2, 'tercer': 3, 'tercero': 3,  # espagnol (« cuarto cuarto » ci-dessous)
+    'primo': 1, 'secondo': 2, 'terzo': 3, 'quarto': 4,  # italien
+    'pervaja': 1, 'vtoraja': 2, 'tretja': 3, 'cetvertaja': 4,  # russe
+    'proti': 1, 'defteri': 2, 'triti': 3, 'tetarti': 4,  # grec
+    'cuarto': 4,  # « Cuarto cuarto » ; « Cuarto » seul reste rejeté (quart ou quatrième ?)
+}
+_FOREIGN_PERIOD_WORD = re.compile(r'^(' + '|'.join(sorted(_FOREIGN_PERIOD_RANK, key=len, reverse=True))
+                                  + r')_' + _FOREIGN_PERIOD_NOUNS + r'$')
+_FOREIGN_OVERTIME = re.compile(r'^(?:verlangerung|hosszabbitas|produzetak|produzeci|verlenging|prorroga|'
+                               r'supplementare|supplementari|overtajm|paratasi)[_\-. ]*(\d)?$')
 
 
 def _period_label(value):
@@ -712,6 +736,15 @@ def _period_label(value):
     m = re.fullmatch(r'(\d+)[.,]0+', raw)
     if m:
         return str(int(m.group(1)))
+    m = _FOREIGN_PERIOD_WORD.match(key)
+    if m:
+        return str(_FOREIGN_PERIOD_RANK[m.group(1)])
+    m = _FOREIGN_PERIOD_PREFIX.match(key) or _FOREIGN_PERIOD_ORDINAL.match(key)
+    if m:
+        return str(int(m.group(1)))
+    m = _FOREIGN_OVERTIME.match(key)
+    if m:
+        return str(4 + int(m.group(1) or 1))
     m = _PERIOD_WORDS.match(key)
     if m:
         key = str(_PERIOD_WORD_RANK[m.group(1)]) + key[m.end():]
