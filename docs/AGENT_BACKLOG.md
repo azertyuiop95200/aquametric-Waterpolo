@@ -6960,7 +6960,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Fait : P3-1 (h) — fusion V11 → V12 (8 fichiers de capture au lieu de 9).
 - Tests : aucun test ajouté (déplacement de code), 1 test source réorienté vers V12 (assertions inchangées) ; suite
   complète locale 2 264 passés (fichiers rapidocr ignorés) ; CI `v12-ci.yml` + `live-browser-capture-e2e.yml`
-  déclenchées sur la branche `agent/p3-1-v11` avant la poussée sur main.
+  déclenchées sur la branche `agent/p3-1-v11` : `v12-ci.yml` VERT ; `live-browser-capture-e2e.yml` rouge à l'étape
+  « Wait for this commit … on active Render » (rien d'autre exécuté) — elle exige le déploiement Render du commit, donc
+  ne peut pas juger une branche, et est rouge sur main depuis le 11/12 (P1-31). Poussé sur main.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; P3-1 suite (V13 → V14).
