@@ -5,11 +5,9 @@ on:
   push:
     branches: [main]
     paths:
-      - 'source/capture_turbo_routes_v11.py'
-      - 'source/capture_turbo_routes_v12.py'
-      - 'source/capture_turbo_routes_v13.py'
+      - 'source/capture_turbo_routes.py'
+      - 'source/capture_turbo_routes_v7.py'
       - 'source/capture_turbo_routes_v14.py'
-      - 'source/capture_turbo_routes_v15.py'
       - 'source/capture_turbo_routes_v16.py'
       - 'source/services/live_frame_match_analysis.py'
       - 'source/priority_analysis_routes.py'
