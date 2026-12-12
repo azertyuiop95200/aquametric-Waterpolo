@@ -2998,6 +2998,26 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   par lettre, serbe = latin de Gaj replié : « Шут » = « Šut » = sut) utilisé par `app_bridge._norm_name` et
   `box_score._norm` ; vocabulaire russe/grec `_P2_328_*` (setdefault, rien remplacé). Restent refusés : penalty
   (Пенальти), « Время » / « Χρόνος » (consigne « ne dit pas lequel »). Tests : `tests/test_cyrillic_greek_exports_p2_328.py` (7).
+- [x] **P2-331** (passage 217) Colonne combinée « buts/tirs » des feuilles de totaux dans les langues de P2-329
+  (« Tore/Würfe », « Gól/Lövés », « Golovi/Šutevi », « Goles/Tiros », « Reti/Tiri », « Голы/Броски », « Γκολ/Σουτ ») :
+  feuille entière non reconnue. FAIT (`analytics/box_score._GOALS_SHOTS_KEYS`). Tests : 9 cas paramétrés dans
+  `tests/test_multilang_box_score_p2_329.py`.
+- [x] **P2-330** (passage 217) Libellés de PÉRIODE multilingues (« 1. Viertel », « Viertel 2 », « 2. negyed »,
+  « 3. četvrtina », « 2de kwart », « 1er cuarto », « 4° tempo », « Primo tempo », « 1-я четверть », « 1η περίοδος »,
+  « Verlängerung ») : lignes rejetées « période invalide », segments de période de timeline XML et fichiers nommés
+  « 2. Viertel.csv » non datés (sonde du passage 217). FAIT (`analytics/app_bridge.py::_period_label`,
+  `_FOREIGN_PERIOD_*`) : toujours avec le NOM de la période (rang seul « Cuarto » / « Quarto » rejeté : quart ou
+  quatrième ?), mi-temps (« Halbzeit », « parte ») jamais traduites ; prolongations (Verlängerung, hosszabbítás,
+  produžetak, verlenging, prórroga, supplementari, овертайм, παράταση) = 5, 6. Tests :
+  `tests/test_multilang_periods_p2_330.py` (31).
+- [x] **P2-329** (passage 217) Feuilles de TOTAUX (box score) allemandes, hongroises, croates/serbes (latin et
+  cyrillique), néerlandaises, espagnoles, italiennes, russes, grecques : refusées en bloc (aucune colonne « buts »
+  reconnue ; lacune notée au passage 216). FAIT (`analytics/box_score.py`, `_P2_329_SYNONYMS` par setdefault, aucune
+  entrée existante remplacée) : équipe, joueuse, numéro de bonnet (ajouté à `_CAP_KEYS` : « Nr » + « Spieler » → le
+  numéro donne la joueuse, Spieler le nom), nom, buts, tirs, exclusions, arrêts, pertes, passes décisives, minutes ;
+  lignes de totaux (Gesamt, Összesen, Ukupno, Totaal, Totale, Итого, Σύνολο) jamais lues comme une joueuse. Restent non
+  lus (ambigus) : « Tor » seul, « Passes/Pässe/Передачи », penalty, « Zeit/Время ». Tests :
+  `tests/test_multilang_box_score_p2_329.py` (11).
 - [x] **P2-327** (passage 215) Exports d'outils/clubs allemands, hongrois, croates/serbes, néerlandais (pays majeurs du
   water-polo) : en-têtes et valeurs entièrement refusés (« colonnes obligatoires absentes », « type inconnu 'schuss' »).
   FAIT (`analytics/app_bridge.py`, `_P2_327_*`, ajoutés par `setdefault` : aucune entrée existante remplacée) : en-têtes
@@ -7127,3 +7147,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; en-têtes de feuilles de totaux multilingues (box_score) si utile.
+
+
+### 2026-12-12 ~12:40–13:30 UTC (passage 217)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 216.
+- Fait : P2-329 (feuilles de totaux multilingues, lacune du passage 216), P2-330 (libellés de période multilingues,
+  trouvé par sonde : « 1. Viertel », « 2de kwart », « Primo tempo », « 1-я четверть » rejetés), P2-331 (colonne
+  combinée buts/tirs multilingue).
+- Tests : 51 ajoutés (11 + 31 + 9) ; suite complète locale 2 334 passés (fichiers rapidocr ignorés, 9 min) ; CI
+  `v12-ci.yml` sur la branche `agent/p2-329-331` : VERTE. Poussé sur main.
+- Lacunes : aucune nouvelle (penalty / « Tor » seul / « Passes » / mi-temps restent volontairement non lus).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; sondes d'import restantes (exports Sportscode/Nacsport réels si un exemple est fourni).
