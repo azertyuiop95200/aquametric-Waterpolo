@@ -26,6 +26,11 @@ Les pistes sont <b>anonymes</b> (aucune identité de joueuse) : distances et vit
 <div class="card" id="noVideo"><h2>Fichier vidéo nécessaire</h2>
 <p>Le suivi lit la vidéo image par image : il faut le <b>fichier vidéo</b> du match. Un lien YouTube seul ne suffit pas
 (la vidéo n'est jamais téléchargée par le serveur). Importez le fichier depuis la page du rapport (« Ajouter le fichier vidéo »).</p></div>
+{% elif not info.width %}
+<div class="card" id="unreadableVideo"><h2>Fichier vidéo illisible</h2>
+<p>Aucune image n'a pu être lue dans le fichier importé (fichier corrompu, export incomplet ou format non vidéo) :
+le suivi ne peut pas être calibré ni lancé. Réexportez la vidéo en MP4 (H.264) puis importez-la de nouveau
+depuis la page du rapport.</p></div>
 {% else %}
 <div class="card" id="trackingState"><h2>État</h2>
 {% if tracking %}<p><b>{{ {'calibrated':'Prêt','queued':'En attente','running':'En cours','done':'Terminé','failed':'Échec'}.get(tracking.status, tracking.status) }}</b>
@@ -78,7 +83,7 @@ match ; sinon elles restent listées sans instant du match (jamais deviné). Exe
 {% else %}<p>Aucune analyse Tracking 3D terminée (analyse tactique ou actions détectées) dans votre compte.</p>{% endif %}
 </form>
 </div>
-{% if has_video %}
+{% if has_video and info.width %}
 <script>
 const img = document.getElementById('frame');
 function load(){ img.src = `/matches/{{ match.id }}/suivi/image?t=${encodeURIComponent(document.getElementById('t').value || 0)}`; }

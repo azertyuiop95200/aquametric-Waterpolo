@@ -161,6 +161,9 @@ def tracking_start(match_id: int, request: Request, background_tasks: Background
     # Réglages vérifiés tout de suite (mêmes règles que la calibration) ; les repères seront calculés
     # automatiquement par la tâche de fond, sans aucun clic.
     info = _video_info(video)
+    if not info.get("width"):
+        raise HTTPException(status_code=409, detail="Fichier vidéo illisible : aucune image n'a pu être lue. "
+                                                    "Réexportez la vidéo en MP4 (H.264) puis importez-la de nouveau.")
     pool = _pool(match, db)
     options = {"attaque_A": attaque_A, "mi_temps_s": mi_temps_s or None, "pas_s": pas_s or 0.5,
                "debut_s": debut_s or 0, "fin_s": fin_s or None}
