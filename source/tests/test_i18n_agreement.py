@@ -244,7 +244,7 @@ def test_english_section_eyebrows_translated_p3_30():
               "EUROPEAN CHAMPIONSHIPS", "ELITE WOMEN", "PREMIUM COACH ANALYSIS", "ANALYSIS LIBRARY",
               "TEAM STATS PUBLIÉES"]
     pages = ["coaches.html", "guest.html", "benchmarks.html", "match_analysis_workspace.html",
-             "analysis_library.html", "analysis_library_ultimate_detail.html", "premium_analysis_library.html",
+             "premium_analysis_library.html",
              "premium_analysis_library_detail.html", "premium_national_teams.html", "player_data.html"]
     found = [(p, b) for p in pages for b in banned if b in (TEMPLATES / p).read_text(encoding="utf-8")]
     assert found == []

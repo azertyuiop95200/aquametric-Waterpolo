@@ -81,13 +81,26 @@ def test_scoring_patterns_are_visible_and_evidence_first():
 
 
 def test_library_template_exposes_real_results_and_embedded_replays():
-    source = (ROOT / "templates" / "analysis_library.html").read_text(encoding="utf-8")
-    assert "Résultats réellement produits" in source
-    assert "Couverture Ultimate" in source
-    assert "ZIP complet" in source
-    assert "Replays directement lisibles" in source
-    for video_id in ("pIJu8tQT7-I", "bF-Am10VtF4", "TnZjH0VeCsQ"):
-        assert video_id in source
+    """P3-102 : vérifié sur la page bibliothèque RÉELLEMENT servie (la page premium), et non plus sur l'ancien gabarit
+    « ultimate » jamais rendu. Les replays sont ceux reliés aux matchs semés (`club_data.video_url`) : l'identifiant
+    TnZjH0VeCsQ, codé en dur dans l'ancien gabarit sans vérification de correspondance avec la finale U20 USA–ESP, n'est
+    volontairement pas exigé."""
+    import os
+    import uuid
+    os.environ.setdefault("DATABASE_URL", "sqlite:///./test_aquametric.db")
+    from fastapi.testclient import TestClient
+    from main import app
+
+    client = TestClient(app)
+    client.post("/register", data={"name": "Coach", "email": f"p3102-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    r = client.get("/analysis-library")
+    assert r.status_code == 200
+    html = r.text
+    assert "FILM ROOM" in html and "Ouvrir le dossier complet" in html
+    for video_id in ("pIJu8tQT7-I", "bF-Am10VtF4"):
+        assert f"/embed/{video_id}" in html, video_id
+    assert "TnZjH0VeCsQ" not in html
 
 
 def test_zip_contract_contains_all_analysis_folders_and_deep_manifest():

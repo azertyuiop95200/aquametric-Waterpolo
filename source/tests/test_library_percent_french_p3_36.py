@@ -17,9 +17,15 @@ def _render_cell(name, **ctx):
 
 def test_library_shot_percent_french():
     p = {"goals": 1, "shots": 3}
-    for name in ("analysis_library_detail.html", "analysis_library_ultimate_detail.html"):
-        out = _render_cell(name, p=p)
-        assert "33,3 %" in out and "33.3" not in out, (name, out)
+    # P3-102 : les deux anciens gabarits (jamais rendus) sont retirés ; la fiche servie est la page premium.
+    from services.rating_labels import pct
+
+    src = (TEMPLATES / "premium_analysis_library_detail.html").read_text(encoding="utf-8")
+    cell = re.search(r"<td>\{\{ pct\(p\.shooting_pct\) \}\}</td>", src).group(0)
+    env = Environment()
+    env.globals["pct"] = pct
+    out = env.from_string(cell).render(p={"shooting_pct": 100 / 3})
+    assert "33,3 %" in out and "33.3" not in out, out
 
 
 def test_vision_signals_french():

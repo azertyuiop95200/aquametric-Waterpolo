@@ -10,7 +10,6 @@ from services.rating_labels import install_rating_labels, pct
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = ROOT / "templates"
 FIXED = (
-    "analysis_library.html",
     "_analysis_scoring_patterns.html",
     "premium_analysis_library.html",
     "premium_analysis_library_detail.html",
@@ -24,9 +23,8 @@ FIXED = (
     "unified_player_profile.html",
     "prospect_detail.html",
     "video_session_elite.html",
-    # P3-39 : ancien rapport (masqué) et fiche bibliothèque « ultimate »
+    # P3-39 : ancien rapport (masqué) ; fiche bibliothèque « ultimate » retirée (P3-102)
     "analysis_result.html",
-    "analysis_library_ultimate_detail.html",
 )
 
 
@@ -69,7 +67,7 @@ def test_fixed_templates_no_raw_percent_suffix():
 
 
 def test_route_environments_install_pct():
-    for name in ("analysis_library_product_routes.py", "premium_product_routes.py",
+    for name in ("premium_product_routes.py",
                  "url_analysis_routes.py", "evidence_coverage_routes.py"):
         src = (ROOT / name).read_text(encoding="utf-8")
         assert "install_rating_labels(TEMPLATES.env)" in src, name

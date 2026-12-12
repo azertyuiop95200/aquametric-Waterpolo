@@ -67,7 +67,7 @@ def test_player_lists_link_to_profiles_or_safe_name_resolver():
         "templates/my_team.html": "/intelligence/player?name=",
         "templates/scouting_detail.html": "/intelligence/player?name=",
         "templates/player_data.html": "/intelligence/player?name=",
-        "templates/analysis_library_detail.html": "/intelligence/player?name=",
+        "templates/premium_analysis_library_detail.html": "/intelligence/player?name=",  # P3-102 : fiche servie
         "templates/player_intelligence.html": "/profiles/players/",
         "templates/france_intelligence.html": "/profiles/players/",
         "templates/team_detail.html": "/players/",
