@@ -7304,3 +7304,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   P3-1 (fusion V7 → V14) si rien d'autre.
+
+
+### 2026-12-12 ~20:40–21:20 UTC (passage 225)
+- Audit : les P0/P1 restants sont toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 224.
+- Sonde des noms de fichiers vidéo multi-parties (caméras courantes) : chapitres GoPro mal ordonnés → P2-336.
+  Sonde des liens YouTube (t=1h2m3s, live, app=desktop, /v/, #t=) : rien à corriger (`/e/ID`, format obscur, reste refusé).
+- Fait : P2-336.
+- Tests : 3 ajoutés ; suite complète locale 2 365 passés (fichiers rapidocr ignorés, 7 min) ; CI `v12-ci.yml` sur
+  `agent/p2-336` : VERTE. Poussé sur main.
+- Lacunes : aucune nouvelle.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  P3-1 (fusion V7 → V14) si rien d'autre.
