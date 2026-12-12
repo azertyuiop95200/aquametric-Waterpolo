@@ -1697,8 +1697,13 @@ def _mark_uncoded_situations(kept, conflicts):
     for r in marked:
         r['situation'] = NOT_CODED
     if conflicts is not None:
+        # P1-346 : possessions d'une telle source aussi (avant : « jeu placé », contre-attaques comptées comme mesurées).
+        n_shots = sum(1 for r in marked if r.get('_tir'))
+        n_poss = len(marked) - n_shots
+        what = ' et '.join(x for x in (f"{n_shots} tir{'s' if n_shots > 1 else ''}" if n_shots else '',
+                                         f"{n_poss} possession{'s' if n_poss > 1 else ''}" if n_poss else '') if x)
         sources = sorted({str(r.get('_src', '')).split(', ligne')[0] for r in marked} - {''})
-        conflicts.append(f"situation : {len(marked)} tir{'s' if len(marked) > 1 else ''} sans situation codée "
+        conflicts.append(f"situation : {what} sans situation codée "
                          f"({', '.join(sources[:4])}{'…' if len(sources) > 4 else ''}) alors qu'une autre source en code "
                          "— comptés « situation non codée » (pas « jeu placé »)")
 
@@ -2040,7 +2045,8 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
         row['_but'] = e['type'] == 'tir' and e['issue'] == 'but' and e['situation'] != SHOOTOUT
         row['_tab'] = e['situation'] == SHOOTOUT
         row['_tir'] = e['type'] == 'tir'
-        row['_sit_open'] = e['type'] == 'tir' and sit_open and e['situation'] != SHOOTOUT  # P1-345
+        # P1-345 (tirs) / P1-346 (possessions) : source sans aucune situation codée.
+        row['_sit_open'] = e['type'] in ('tir', 'possession') and sit_open and e['situation'] != SHOOTOUT
         row['_jeu'] = e['type'] not in OPPONENT_LOGGED_TYPES  # P1-301 : action de jeu (pas une faute / un temps mort)
         if row.get('_video_non_calee'):
             uncalibrated.append((n, row.pop('_video_non_calee')))
@@ -2416,7 +2422,7 @@ def _coded_situations(rows, shots, uncoded, misses_known, goals_only):
     d'inconnu que le score : équipe non codée -> None ; tirs manqués non codés (feuille de buteuses) -> tirs None.
     Possessions codées dans la situation comptées à part (supériorités jouées). Jamais fusionné avec la vidéo."""
     out = []
-    for s in SITUATIONS:
+    for s in SITUATIONS + [NOT_CODED]:  # P1-346 : tirs / possessions « non codée » listés (somme = tirs codés)
         teams = {}
         for T in ('A', 'B'):
             if T in uncoded:

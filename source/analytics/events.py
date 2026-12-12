@@ -690,6 +690,9 @@ def compute(events, pool=None, team_names=None):
             inf_occasions=md_opps, inf_occasions_fin_periode=min(md_late, md_opps), inf_buts_encaisses=md_conc, inf_pct_defendu=None if md_floor else pct(md_opps - md_conc, md_opps), inf_occasions_plancher=md_floor,
             inf_occasions_plancher_brutalite=md_floor and advanced.floor_from_brutality(*md_args),
             contre_attaques=ca_n, contre_attaques_buts=ca_goals,
+            # P1-346 : possessions de l'équipe sans situation (source qui n'en code pas) -> nombre de contre-attaques
+            # = minimum (celles de ces possessions sont inconnues), pas un total mesuré.
+            contre_attaques_possessions_non_codees=sum(1 for e in poss if e['situation'] == NOT_CODED),
             arrets=saves, pct_arrets=pct(saves, len(opp_on_target)),
             # P1-130 : un but sur penalty n'a jamais de passe décisive (règle des feuilles World Aquatics / LEN).
             passes_decisives=sum(1 for e in tg if e['joueur2'] and e['situation'] != 'penalty'),

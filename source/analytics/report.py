@@ -584,6 +584,11 @@ def insights(S, spatial=None):
             if X['contre_attaques_buts']:
                 out.append(f"{E(n)} : {nb(X['contre_attaques_buts'], 'but codé', 'buts codés')} en contre-attaque (nombre de "
                            f"contre-attaques non mesuré : situation non codée sur les possessions).")
+        elif X['contre_attaques'] and X.get('contre_attaques_possessions_non_codees'):
+            # P1-346 : une partie des possessions sans situation (fichier qui n'en code pas) : minimum, pas un total.
+            k = X['contre_attaques_possessions_non_codees']
+            out.append(f"{E(n)} : au moins {nb(X['contre_attaques'], 'contre-attaque')}, {nb(X['contre_attaques_buts'], 'but')} "
+                       f"({nb(k, 'possession', 'possessions')} sans situation codée : contre-attaques éventuelles non comptées).")
         elif X['contre_attaques']:
             out.append(f"{E(n)} : {nb(X['contre_attaques'], 'contre-attaque')}, {nb(X['contre_attaques_buts'], 'but')}.")
         if X['pertes'] and X['possessions'] and X.get('pct_pertes') is not None:
@@ -875,9 +880,15 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         return cnc(nc(value, 'possession'))
 
     def ca_ratio(X):
-        return '%s/%s' % (X['transitions']['contre_attaques_buts'], X['transitions']['contre_attaques'])
+        # P1-346 : possessions sans situation codée -> minimum, pas un total mesuré.
+        return '%s/%s%s' % (X['transitions']['contre_attaques_buts'], X['transitions']['contre_attaques'],
+                            ' (minimum)' if X.get('contre_attaques_possessions_non_codees') else '')
     if not ca_known:
         rows = [('Contre-attaques (non codé)', None, None, f) if l == 'Contre-attaques' else (l, a, b, f) for l, a, b, f in rows]
+    elif A.get('contre_attaques_possessions_non_codees') or B.get('contre_attaques_possessions_non_codees'):
+        # P1-346 : possessions sans situation codée (fichier qui n'en code pas) -> minimum.
+        rows = [('Contre-attaques (minimum : possessions sans situation)', a, b, f) if l == 'Contre-attaques'
+                 else (l, a, b, f) for l, a, b, f in rows]
     # P1-243 : seuls des buts codés (aucun tir manqué) : tirs, réussite, cadrage et arrêts non mesurés.
     if not goals_known:
         rows = [('Buts (non codé)', None, None, f) if l == 'Buts' else (l, a, b, f) for l, a, b, f in rows]
