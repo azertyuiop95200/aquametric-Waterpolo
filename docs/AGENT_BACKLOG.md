@@ -2991,6 +2991,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-269** (passage 177) Fiche joueuse : un match où la joueuse portait un autre bonnet (bonnet de l'effectif absent du match, nom lu identique) n'apparaissait pas. FAIT : `player_coded_stats._match_row` propose la ligne au nom unique (« nom_autre_bonnet ») quand le bonnet de l'effectif est absent du match ; la fiche dit « Bonnet 8 dans ce match (n° 3 dans l’effectif), rapproché par le nom : à vérifier, hors total » et le total l'exclut (« hors 1 match à vérifier »). Bonnet trouvé = prioritaire ; deux lignes au même nom = rien proposé. Jamais fusionné tout seul. `tests/test_player_other_cap_p2_269.py` (2).
 - [x] **P2-268** (passage 176) Fiche joueuse : les matchs dont la seule donnée est une feuille de totaux par joueuse importée (aucune action codée) apparaissent dans « Match par match », marqués « feuille de totaux importée » (valeurs telles qu'importées, colonne absente = « – »). Un match codé garde le codage. `services/player_coded_stats._box_only_rows`, `templates/player_detail.html`. `tests/test_player_box_score_history_p2_268.py`.
 
+- [x] **P2-328** (passage 216) Exports serbes (cyrillique), russes et grecs : `NFKD + encode('ascii','ignore')` EFFAÇAIT
+  toute lettre cyrillique/grecque → en-têtes vides (« colonnes obligatoires absentes »), « type inconnu '' », et deux noms
+  cyrilliques différents (« Петровић », « Јокић ») normalisés tous deux en « » donc comparés ÉGAUX (conflit de nom sur un
+  même bonnet jamais signalé — défaut de justesse). FAIT : `analytics/translit.py::fold_ascii` (translittération lettre
+  par lettre, serbe = latin de Gaj replié : « Шут » = « Šut » = sut) utilisé par `app_bridge._norm_name` et
+  `box_score._norm` ; vocabulaire russe/grec `_P2_328_*` (setdefault, rien remplacé). Restent refusés : penalty
+  (Пенальти), « Время » / « Χρόνος » (consigne « ne dit pas lequel »). Tests : `tests/test_cyrillic_greek_exports_p2_328.py` (7).
 - [x] **P2-327** (passage 215) Exports d'outils/clubs allemands, hongrois, croates/serbes, néerlandais (pays majeurs du
   water-polo) : en-têtes et valeurs entièrement refusés (« colonnes obligatoires absentes », « type inconnu 'schuss' »).
   FAIT (`analytics/app_bridge.py`, `_P2_327_*`, ajoutés par `setdefault` : aucune entrée existante remplacée) : en-têtes
@@ -7108,3 +7115,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; autres sondes d'import (exports grecs/serbes cyrilliques, Sportscode/Nacsport réels).
+
+
+### 2026-12-12 ~11:40–12:30 UTC (passage 216)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ouverte ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 215.
+- Sonde d'import (cyrillique / grec) : exports serbes, russes, grecs entièrement refusés ; noms cyrilliques confondus → P2-328.
+- Fait : P2-328 (translittération au lieu d'effacement + vocabulaire russe/grec).
+- Tests : 7 ajoutés ; suite complète locale 2 283 passés (fichiers rapidocr ignorés, 10 min) ; CI `v12-ci.yml` sur la branche `agent/p2-328` : VERTE. Poussé sur main.
+- Lacunes : feuilles de TOTAUX (`box_score`) en russe/grec : en-têtes non traduits (refus clair, pas de faux chiffre).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; en-têtes de feuilles de totaux multilingues (box_score) si utile.
