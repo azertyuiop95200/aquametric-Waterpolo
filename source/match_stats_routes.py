@@ -28,7 +28,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from analytics.app_bridge import (COLS, IGNORED_PREFIX, OVERLAP_MARK, MAX_IMPORT_BYTES, MAX_IMPORT_FILES, app_events_to_rows, group_rejections, merge_csv_files,
+from analytics.app_bridge import (COLS, IGNORED_PREFIX, OVERLAP_MARK, MAX_IMPORT_BYTES, MAX_IMPORT_FILES, app_events_to_rows, group_rejections, merge_csv_files, normalize_file_team,
                                   parse_venue, team_aliases,
                                   rows_to_csv, validate_payload)
 from html import escape
@@ -1165,6 +1165,7 @@ async def coding_import(
     equipe_b: str = Form(""),
     categorie: str = Form(""),
     notre_equipe: str = Form(""),
+    equipe_fichiers: str = Form(""),
     db: Session = Depends(get_db),
 ):
     """Importe un ou plusieurs CSV d'événements (ex. un par période, ou feuille exportée d'un autre outil).
@@ -1175,6 +1176,8 @@ async def coding_import(
     user, match = _owned_match(match_id, request, db)
     try:  # P2-90 : notre équipe (A) à domicile / à l'extérieur -> colonne « Home / Away » traduite
         venue = parse_venue(notre_equipe)
+        # P2-326 : équipe déclarée des fichiers sans colonne equipe (feuille d'une seule équipe), jamais devinée.
+        file_team = normalize_file_team(equipe_fichiers)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
     uploads = [f for f in (files or []) if f is not None and (f.filename or "")]
@@ -1217,7 +1220,7 @@ async def coding_import(
             box_files = [("feuille déjà importée", existing_box.csv_text)] + box_files
         try:
             box_rows, box_errors = box_score.parse_files(box_files, aliases, ignored=box_ignored, total_checks=box_checks,
-                                                         names=box_names)
+                                                         names=box_names, file_team=file_team)
         except ValueError as exc:
             raise HTTPException(400, detail=str(exc))
         if not sources:
@@ -1251,7 +1254,8 @@ async def coding_import(
                                                            part_count=_part_count(match, db),
                                                            period_s=period_s, overtime_s=overtime_s,
                                                            scoreboard=_scoreboard_readings(db, match),
-                                                           video_duration_s=_video_duration(match, db))
+                                                           video_duration_s=_video_duration(match, db),
+                                                           file_team=file_team)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
     errors = box_errors + errors
@@ -1315,6 +1319,7 @@ async def create_match_from_stats_files(
     notre_equipe: str = Form(""),
     video_url: str = Form(""),
     extra_video_urls: str = Form(""),
+    equipe_fichiers: str = Form(""),
     db: Session = Depends(get_db),
 ):
     """Nouvelle analyse depuis un ou plusieurs fichiers de stats (CSV/Excel), sans vidéo importée.
@@ -1341,6 +1346,7 @@ async def create_match_from_stats_files(
         parse_period_length(duree_periode)
         parse_pool_length(longueur_terrain)
         parse_venue(notre_equipe)
+        normalize_file_team(equipe_fichiers)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
     url, parts = "", []
@@ -1376,7 +1382,8 @@ async def create_match_from_stats_files(
     categorie = "hommes" if (getattr(team, "category", "") or "").strip().lower() == "men" else "femmes"
     try:
         return await coding_import(match.id, request, files=files, mode="remplacer", equipe_a="", equipe_b="",
-                                   categorie=categorie, notre_equipe=notre_equipe, db=db)
+                                   categorie=categorie, notre_equipe=notre_equipe,
+                                   equipe_fichiers=equipe_fichiers, db=db)
     except HTTPException:
         db.rollback()
         for model in (MatchStatCoding, MatchBoxScore, MatchStatSettings, MatchPoolSettings, MatchYoutubeParts):

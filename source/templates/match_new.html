@@ -141,6 +141,9 @@
         <label>Colonne équipe « Home / Away » ou « Blanc / Bleu » ?
           <select name="notre_equipe" id="statsVenue" aria-label="Notre équipe dans le fichier"><option value="">Domicile / extérieur / bonnet : non précisé</option><option value="domicile">Notre équipe recevait (Home / Domicile)</option><option value="exterieur">Notre équipe était à l’extérieur (Away)</option><option value="blanc">Notre équipe en bonnets blancs (White)</option><option value="fonce">Notre équipe en bonnets bleus / foncés (Dark)</option></select>
         </label>
+        <label>Fichier d’une seule équipe, sans colonne équipe ?
+          <select name="equipe_fichiers" id="statsFileTeam" aria-label="Équipe des fichiers sans colonne équipe"><option value="">Fichiers sans colonne équipe : équipe non précisée</option><option value="A">Ils concernent notre équipe</option><option value="B">Ils concernent l’adversaire</option></select>
+        </label>
       </details>
       <div class="actions compact">
         <button class="btn secondary" type="submit" id="statsFilesSubmit" formaction="/stats/import/new" formenctype="multipart/form-data" formnovalidate>Créer le match depuis les statistiques</button>

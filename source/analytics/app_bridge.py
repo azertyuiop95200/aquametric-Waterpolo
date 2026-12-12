@@ -1105,6 +1105,17 @@ def team_from_name(label, aliases=None):
     return (aliases or {}).get(_norm_name(name))
 
 
+def normalize_file_team(value):
+    """'A' / 'B' (équipe déclarée pour les fichiers sans colonne equipe, P2-326), None si non précisée ;
+    toute autre valeur est refusée (ValueError) plutôt que devinée."""
+    clean = str(value or '').strip().upper()
+    if not clean:
+        return None
+    if clean not in ('A', 'B'):
+        raise ValueError("Équipe des fichiers sans colonne equipe : choisir notre équipe (A) ou l'adversaire (B).")
+    return clean
+
+
 IGNORED_PREFIX = 'colonnes non lues'
 OVERLAP_MARK = ' : même instant que '  # P2-257 : marque des vrais recouvrements entre fichiers
 
@@ -1185,6 +1196,10 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             hint = (" (une colonne « temps » existe mais ne dit pas lequel : la renommer « chrono » si c'est le temps "
                     "RESTANT au tableau, « temps_ecoule » si c'est le temps écoulé dans la période, « video_s » si c'est "
                     "le temps de la vidéo)")
+        if missing == ['equipe'] and not hint:
+            # P2-326 : fichier d'une seule équipe sans colonne equipe : l'équipe peut être déclarée à l'import.
+            hint = (" (fichier d'une seule équipe : choisir à l'import l'équipe de ces fichiers, ou le nommer comme "
+                    "l'équipe, ex. A.csv)")
         raise ValueError('colonnes obligatoires absentes : ' + ', '.join(missing) + hint)
     fieldnames = list(reader.fieldnames or [])
     read_cols = (set(COLS) - {'note'}) | {'_ecoule', 'goalkeeper', 'gardien'} | set(PART_COLUMNS) | set(SCORE_COLUMNS)
@@ -1562,7 +1577,7 @@ def _merge_assists(out):
 
 
 def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, period_s=None, overtime_s=None,
-                    scoreboard=None, video_duration_s=None, part_count=None):
+                    scoreboard=None, video_duration_s=None, part_count=None, file_team=None):
     """Fusionne un ou plusieurs CSV d'événements (ex. un fichier par période).
 
     ``files`` : liste de (nom, contenu bytes|str). Renvoie (texte CSV des seules lignes valides,
@@ -1579,7 +1594,10 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     calées ou non (liens YouTube) ; une ligne d'une partie existante non calée est gardée sans instant vidéo (P1-317).
     ``video_duration_s`` : durée (s) de la vidéo du match si connue ; un instant vidéo au-delà est retiré (voir
     ``_drop_video_beyond``), l'événement restant compté.
+    ``file_team`` ('A'/'B') : équipe DÉCLARÉE par l'utilisateur pour les fichiers sans colonne equipe dont le nom ne
+    désigne pas une équipe (P2-326) ; jamais devinée : sans déclaration, le refus « colonnes obligatoires absentes : equipe » reste.
     """
+    file_team = normalize_file_team(file_team)
     readings = None
     if scoreboard:
         from analytics.scoreboard_clock import usable_readings
@@ -1623,7 +1641,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
             try:
                 ignored = []
                 rows = _file_rows(text, aliases, default_period=period_from_name(label),
-                                  default_team=team_from_name(label, aliases), scoreboard=bool(readings), ignored=ignored,
+                                  default_team=team_from_name(label, aliases) or file_team, scoreboard=bool(readings), ignored=ignored,
                                   refs=refs)
                 if ignored and conflicts is not None:
                     conflicts.append(f"{IGNORED_PREFIX} — {label} : " + ', '.join(f'« {c[:40]} »' for c in ignored[:12])

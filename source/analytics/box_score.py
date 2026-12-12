@@ -309,7 +309,7 @@ def is_box_score(text):
     return _is_box_header(_line_columns(head))
 
 
-def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None):
+def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None, file_team=None):
     """[(nom, texte)] -> (lignes, erreurs). Ligne : {'equipe','joueur','nom', stat: int, ...}.
 
     ``ignored`` (liste) reçoit, par fichier, les colonnes dont aucune statistique n'est tirée (« colonnes non lues — … »,
@@ -321,7 +321,12 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
     ``total_checks`` (liste) reçoit, par fichier et par équipe, les écarts entre la ligne « Total » de la feuille et la
     somme des lignes de joueuses LUES (P1-285) : une ligne rejetée ou absente rendait les totaux recalculés plus faibles
     sans le dire. Signalé « à vérifier », jamais corrigé (les totaux affichés restent ceux des lignes lues).
+
+    ``file_team`` ('A'/'B') : équipe DÉCLARÉE par l'utilisateur pour une feuille sans colonne equipe ni titre / nom de
+    fichier qui la nomme (P2-326) ; jamais appliquée à deux tableaux côte à côte (une seule équipe pour les deux).
     """
+    from analytics.app_bridge import normalize_file_team
+    file_team = normalize_file_team(file_team)
     rows, errors, seen = [], [], {}
     expanded = []
     for name, text in files:
@@ -367,14 +372,17 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
             context = titles[-1] if titles else _name_team(label, aliases)
             if context is None and not any(
                     _title_team(ln, delimiter, aliases) for ln in text.splitlines()[1:]):
-                if '› tableau ' in label:  # tableaux côte à côte : le nom du fichier ne peut pas nommer les deux
+                if file_team and '› tableau ' not in label:
+                    context = file_team  # P2-326 : équipe déclarée dans le formulaire d'import
+                elif '› tableau ' in label:  # tableaux côte à côte : le nom du fichier ne peut pas nommer les deux
                     errors.append(f'{label} : équipe inconnue — écrire le nom exact de l\'équipe (ou A/B) au-dessus '
                                   'de chaque tableau, ou ajouter une colonne equipe.')
                     continue
-                errors.append(f'{label} : colonne equipe absente (A/B ou nom exact de l\'équipe) — ajouter une '
-                              'colonne equipe, un titre avec le nom exact de l\'équipe, ou nommer le fichier '
-                              'comme l\'équipe (ex. A.csv).')
-                continue
+                else:
+                    errors.append(f'{label} : colonne equipe absente (A/B ou nom exact de l\'équipe) — ajouter une '
+                                  'colonne equipe, un titre avec le nom exact de l\'équipe, nommer le fichier '
+                                  'comme l\'équipe (ex. A.csv), ou choisir l\'équipe de ces fichiers à l\'import.')
+                    continue
         for n, values in enumerate(reader, start=skip + 2):
             raw = {h: (v or '').strip() for h, v in zip(header, values) if h}
             if not any(raw.values()):

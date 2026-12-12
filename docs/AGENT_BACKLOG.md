@@ -2991,6 +2991,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-269** (passage 177) Fiche joueuse : un match où la joueuse portait un autre bonnet (bonnet de l'effectif absent du match, nom lu identique) n'apparaissait pas. FAIT : `player_coded_stats._match_row` propose la ligne au nom unique (« nom_autre_bonnet ») quand le bonnet de l'effectif est absent du match ; la fiche dit « Bonnet 8 dans ce match (n° 3 dans l’effectif), rapproché par le nom : à vérifier, hors total » et le total l'exclut (« hors 1 match à vérifier »). Bonnet trouvé = prioritaire ; deux lignes au même nom = rien proposé. Jamais fusionné tout seul. `tests/test_player_other_cap_p2_269.py` (2).
 - [x] **P2-268** (passage 176) Fiche joueuse : les matchs dont la seule donnée est une feuille de totaux par joueuse importée (aucune action codée) apparaissent dans « Match par match », marqués « feuille de totaux importée » (valeurs telles qu'importées, colonne absente = « – »). Un match codé garde le codage. `services/player_coded_stats._box_only_rows`, `templates/player_detail.html`. `tests/test_player_box_score_history_p2_268.py`.
 
+- [x] **P2-326** (passage 214) Fichier de stats d'une seule équipe SANS colonne equipe ni titre / nom de fichier qui la
+  nomme (« feuille.xlsx », « export.csv ») : refusé, il fallait renommer le fichier (constaté en parcours réel Chromium).
+  FAIT : champ facultatif `equipe_fichiers` (A = notre équipe / B = adversaire) sur `/matches/{id}/codage/import` et
+  `/stats/import/new` (sélecteurs dans `match_coding.html`, `match_new.html`, `analysis_result_clean_v2.html`) ;
+  `merge_csv_files(file_team=)` et `box_score.parse_files(file_team=)` ne l'utilisent qu'en DERNIER recours (colonne
+  equipe, titre de bloc, nom de fichier priment), jamais pour deux tableaux côte à côte ; sans déclaration le refus reste
+  (consigne enrichie : « choisir l'équipe de ces fichiers à l'import ») ; valeur autre que A/B → 400.
+  Tests : `tests/test_file_team_declared_p2_326.py` (6).
+
 ### P3 — nettoyage / optimisation
 - [x] **P3-93** (passage 187) Décimaux affichés avec un point (« 0.0–6.1 s · moment repéré à 2.0 s » dans les
   extraits du rapport HTML, vitesses / erreurs de calibration / temps du suivi 3D, « buts par match » des
@@ -7061,3 +7070,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; P3 restants (V7 → V14 facultatif).
+
+
+### 2026-12-12 ~09:40–10:25 UTC (passage 214)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 213.
+- Parcours réel Chromium (entrée multi-fichiers) : 2 CSV d'événements (« ; » + « , », un par mi-temps, mode Ajouter) →
+  score 3–3, 11 actions, contrôles de cohérence pertinents ; feuille de totaux .xlsx avec ligne « Total » → totaux justes
+  (Total non recompté). Défaut trouvé : feuille d'une seule équipe sans colonne equipe refusée → P2-326.
+- Fait : P2-326 (équipe déclarée à l'import pour les fichiers sans colonne equipe).
+- Tests : 6 ajoutés ; suite complète locale 2 270 passés (fichiers rapidocr ignorés) ; CI `v12-ci.yml` sur la branche
+  `agent/p2-326` avant push sur main.
+- Lacunes : aucune nouvelle.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; nouveaux parcours réels Chromium pour trouver des défauts d'import (formats d'export d'autres outils).
