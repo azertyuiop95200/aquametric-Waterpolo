@@ -567,6 +567,9 @@ def insights(S, spatial=None):
                 if any(o >= b_pct for o in others) or b_pct <= avg:
                     best = None
             vol = max(z.items(), key=lambda kv: kv[1]['tirs'])
+            # P2-333 : à égalité de tirs, toutes les zones ex æquo sont citées (avant : la première du dictionnaire
+            # était seule « la plus utilisée », alors qu'une autre zone comptait autant de tirs).
+            tied = [k for k, v in z.items() if v['tirs'] == vol[1]['tirs']]
             # Penalties hors zones (P1-128) : ni « localisés », ni « non localisés » ; signalés à part.
             pen_goals = (X.get('par_situation') or {}).get('penalty', {}).get('buts', 0)
             unlocated = X['buts'] - pen_goals - located
@@ -576,7 +579,11 @@ def insights(S, spatial=None):
             # P1-253 : feuille de buteuses (≥ GOALS_ONLY_TEAM_MIN buts, aucun tir manqué) -> la zone compte des buts.
             unit = ('tir' if shots_ok[T] or (X['tirs'] < GOALS_ONLY_TEAM_MIN and S.get('tirs_manques_mesures') is False)
                     else 'but')  # P1-276 : 2 buts seuls d'une équipe signalée = des buts
-            out.append(f"{E(n)} : {where} ; zone la plus utilisée : {vol[0]} ({vol[1]['tirs']} {unit}{'s' if vol[1]['tirs'] > 1 else ''})"
+            many = vol[1]['tirs'] > 1
+            used = (f"zone la plus utilisée : {vol[0]} ({vol[1]['tirs']} {unit}{'s' if many else ''})" if len(tied) == 1
+                    else f"zones les plus utilisées, à égalité : {', '.join(tied[:-1])} et {tied[-1]} "
+                         f"({vol[1]['tirs']} {unit}{'s' if many else ''} chacune)")
+            out.append(f"{E(n)} : {where} ; {used}"
                        + (f", la plus rentable (≥ 4 tirs) : {best[0]} ({best[1]['buts']}/{best[1]['tirs']})." if best else '.'))
         if X['contre_attaques'] and S.get('contre_attaques_codees') is False:
             # P1-84 : situation codée sur les seuls tirs (aucune possession en contre-attaque) : le comparatif dit « non
