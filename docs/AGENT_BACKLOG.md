@@ -3243,6 +3243,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   tests source (`test_rating_labels`, `test_browser_capture_fast_x2`, `test_analysis_measurement_recovery`) lisent V7,
   assertions inchangées (sauf nom `def _v5_frame`). 10 → 9 fichiers. Suite possible : V11→V12… (fichiers de
   `live-browser-capture-e2e.yml` : CI e2e comme juge).
+  (h) FAIT passage 209 : couche V11 (chien de garde après /finish, marqueur `browser_capture_finalize_v11` dans
+  l'historique) fusionnée dans V12 (code déplacé tel quel ; routes V11 renommées `_v11_page` / `_v11_status` /
+  `_v11_finish`, toujours enveloppées par celles de V12 ; `_body` en double retiré) ; V13 / V14 / V15 / V16 lisent
+  `_finalize_marker` / `_close_finalize_marker` dans V12 (`v14.v12`, `v15.v14.v12`) ; `capture_turbo_routes_v11.py`
+  supprimé ; test source `test_v11_has_independent_post_finish_watchdog…` lit V12 (assertions inchangées). 9 → 8
+  fichiers. NON modifié (règle : workflows) : l'entrée `source/capture_turbo_routes_v11.py` des `paths` de
+  `live-browser-capture-e2e.yml` devient sans objet (inoffensive) — à retirer lors d'une prochaine retouche humaine du
+  workflow. Suite possible : V13 dans V14 (même méthode, CI e2e déclenchée à la main sur la branche).
 - [x] **P3-62** (passage 152) Lien YouTube « time_continue=45 » (bouton « Regarder sur YouTube » d'un lecteur intégré) :
   `services/video.timestamped_video_url` le traitait déjà comme un instant, mais `analysis_product_routes._source_start_second`
   le lisait 0 (départ de portée manuelle / lecteur incohérents) → clé `time_continue` lue après `t` / `start`.
@@ -6937,3 +6945,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; sinon P3-1 (aplatissement de la chaîne capture_turbo_routes, par étapes).
+
+
+### 2026-12-12 ~04:40–05:30 UTC (passage 209)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 208.
+- Vérification de justesse par génération aléatoire (script non versionné, 1 500 journaux d'événements aléatoires de 0
+  à 120 lignes, toutes périodes / issues / situations, positions hors bassin, séance de tirs au but) sur
+  `events.compute` + `cli.generate_report` (féminin / masculin) : aucune exception ; invariants tenus partout (buts ≤
+  tirs, cadrés ≤ tirs, Σ buts par période = buts, % entre 0 et 100, arrêts ≤ cadrés adverses, buts en supériorité ≤
+  occasions hors plancher, passes décisives ≤ buts, score final de la chronologie = buts d'équipe, chronologie triée,
+  temps en tête + adverse + égalité = durée, Σ buts des joueuses ≤ buts d'équipe, arrêts des gardiennes ≤ arrêts
+  d'équipe, minutes 0–40) ; aucun « None / nan / undefined / inf% » dans le HTML. Aucune lacune trouvée.
+- Fait : P3-1 (h) — fusion V11 → V12 (8 fichiers de capture au lieu de 9).
+- Tests : aucun test ajouté (déplacement de code), 1 test source réorienté vers V12 (assertions inchangées) ; suite
+  complète locale 2 264 passés (fichiers rapidocr ignorés) ; CI `v12-ci.yml` + `live-browser-capture-e2e.yml`
+  déclenchées sur la branche `agent/p3-1-v11` avant la poussée sur main.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; P3-1 suite (V13 → V14).
