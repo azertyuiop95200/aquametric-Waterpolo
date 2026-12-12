@@ -1188,8 +1188,9 @@ async def coding_import(
     sources = []
     for upload in uploads:
         name = Path(upload.filename or "fichier.csv").name
-        if Path(name).suffix.lower() in {".xls", ".ods", ".numbers", ".xlsm", ".xlsb"}:
-            # P2-55 : ancien Excel / LibreOffice / Numbers : dire comment faire plutôt qu'un refus sec.
+        if Path(name).suffix.lower() in {".xls", ".numbers", ".xlsb"}:
+            # P2-55 : ancien Excel / Numbers / Excel binaire : dire comment faire plutôt qu'un refus sec
+            # (P2-335 : .ods LibreOffice et .xlsm Excel avec macros sont lus).
             raise HTTPException(400, detail=f"{name} : format non lu. Ouvre-le dans ton tableur et enregistre-le "
                                             "en .xlsx (Excel) ou en CSV, puis importe ce fichier.")
         if Path(name).suffix.lower() == ".pdf":
@@ -1199,11 +1200,18 @@ async def coding_import(
                                             "Copie le tableau des joueuses dans un tableur (une ligne par joueuse : "
                                             "bonnet, buts/tirs, exclusions…) et enregistre-le en .xlsx ou CSV, "
                                             "ou demande le fichier Excel / CSV à l'organisateur.")
-        if Path(name).suffix.lower() not in {".csv", ".tsv", ".txt", ".xlsx", ".xml", ".json"}:
-            raise HTTPException(400, detail=f"{name} : seuls les fichiers .csv, .tsv, .txt, .xlsx (Excel), .xml "
+        if Path(name).suffix.lower() not in {".csv", ".tsv", ".txt", ".xlsx", ".xlsm", ".ods", ".xml", ".json"}:
+            raise HTTPException(400, detail=f"{name} : seuls les fichiers .csv, .tsv, .txt, .xlsx / .xlsm (Excel), "
+                                            ".ods (LibreOffice), .xml "
                                             "(timeline Sportscode / Nacsport) ou .json (liste d'actions) sont acceptés.")
         raw = await upload.read(MAX_IMPORT_BYTES + 1)
         await upload.close()
+        if Path(name).suffix.lower() == ".ods" and len(raw) <= MAX_IMPORT_BYTES:
+            from analytics.xlsx_import import is_ods
+            if not is_ods(raw):  # P2-335 : extension .ods mais pas un classeur OpenDocument (fichier renommé, abîmé)
+                raise HTTPException(400, detail=f"{name} : ce n'est pas un classeur LibreOffice (.ods) lisible. "
+                                                "Ouvre-le dans ton tableur et enregistre-le en .ods, .xlsx (Excel) "
+                                                "ou en CSV, puis importe ce fichier.")
         sources.append((name, raw if len(raw) <= MAX_IMPORT_BYTES else None))
     coding = _coding(db, match.id)
     default_a, default_b = _names(match, coding)

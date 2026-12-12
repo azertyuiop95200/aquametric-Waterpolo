@@ -195,6 +195,8 @@ def _open(raw: bytes):
 
 def xlsx_to_csv(raw: bytes) -> str:
     """Convertit la première feuille en texte CSV (séparateur ',') ; ValueError si illisible."""
+    if is_ods(raw):
+        return ods_sheets(raw)[0][1]
     z, shared, time_styles = _open(raw)
     with z:
         try:
@@ -209,8 +211,10 @@ def xlsx_sheets(raw: bytes) -> list[tuple[str, str]]:
 
     Un classeur « une feuille par période » (Q1, Q2…) ou précédé d'une feuille « Infos » perdait avant
     tout sauf la première feuille, sans le dire. ValueError si le fichier est illisible ou sans feuille
-    lisible ; une feuille vide est ignorée.
+    lisible ; une feuille vide est ignorée. Un classeur LibreOffice (.ods) est lu de la même façon (P2-335).
     """
+    if is_ods(raw):
+        return ods_sheets(raw)
     z, shared, time_styles = _open(raw)
     out, total_rows = [], 0
     with z:
@@ -266,6 +270,11 @@ def _sheet_to_csv(sheet, shared, time_styles) -> str:
         cells = [values.get(i, ("", False, False)) for i in range(width)]
         table.append(cells)
         overflow.append(beyond)
+    return _table_to_csv(table, overflow)
+
+
+def _table_to_csv(table, overflow) -> str:
+    """Table [(texte, case heure, affichée h:mm)] -> CSV du codage (commun .xlsx / .ods, P2-335)."""
     if not table:
         raise ValueError("feuille Excel vide")
     hidx = _header_row(table)
@@ -314,3 +323,141 @@ def _header_row(table) -> int:
         if set(REQUIRED_COLUMNS) <= set(_header_map(names).values()):
             return i
     return 0
+
+
+# --- P2-335 : classeurs OpenDocument (.ods, LibreOffice / OpenOffice / Google Sheets « Télécharger en .ods ») ---------
+
+ODS_MIMETYPE = b"application/vnd.oasis.opendocument.spreadsheet"
+ODS = {"office": "urn:oasis:names:tc:opendocument:xmlns:office:1.0",
+       "table": "urn:oasis:names:tc:opendocument:xmlns:table:1.0",
+       "text": "urn:oasis:names:tc:opendocument:xmlns:text:1.0"}
+
+
+def is_ods(raw) -> bool:
+    """Archive OpenDocument tableur : entrée « mimetype » (non compressée, en tête d'archive selon la norme)."""
+    if not is_xlsx(raw):
+        return False
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            return z.read("mimetype").strip() == ODS_MIMETYPE
+    except Exception:
+        return False
+
+
+def _ods_attr(el, ns: str, name: str, default=None):
+    return el.get(f"{{{ODS[ns]}}}{name}", default)
+
+
+def _ods_repeat(el, name: str) -> int:
+    n = _int_attr(_ods_attr(el, "table", name), 1)
+    return n if n > 0 else 1
+
+
+_ODS_DURATION = re.compile(r"^-?P(?:(\d+(?:\.\d+)?)D)?(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$")
+
+
+def _ods_duration_days(text: str):
+    """« PT00H05M30S » / « P1DT2H » -> fraction de jour (même unité qu'une case heure Excel) ; None si illisible."""
+    m = _ODS_DURATION.match((text or "").strip().upper())
+    if not m or not any(m.groups()):
+        return None
+    d, h, mi, sec = (float(g) if g else 0.0 for g in m.groups())
+    days = d + (h * 3600 + mi * 60 + sec) / 86400
+    return -days if text.strip().startswith("-") else days
+
+
+def _ods_cell_text(cell) -> str:
+    parts = []
+    for p in cell.iterfind("text:p", ODS):
+        parts.append("".join(p.itertext()))
+    return "\n".join(parts)
+
+
+def _ods_cell(cell) -> tuple[str, bool, bool]:
+    """(texte, case heure, affichée h:mm) d'une cellule ODS, comme ``_sheet_to_csv`` pour une case .xlsx."""
+    kind = _ods_attr(cell, "office", "value-type", "")
+    shown = _ods_cell_text(cell).strip()
+    if kind in ("float", "percentage", "currency"):
+        value = _ods_attr(cell, "office", "value")
+        return ((value or shown).strip(), False, False)
+    if kind == "boolean":
+        value = (_ods_attr(cell, "office", "boolean-value") or "").lower()
+        return ("1" if value == "true" else "0", False, False)
+    if kind == "time":
+        days = _ods_duration_days(_ods_attr(cell, "office", "time-value", ""))
+        if days is None:
+            return (shown, False, False)
+        # « 06:00 » affiché pour PT00H06M00S = minutes:secondes ; pour PT06H00M00S = heures:minutes (sans secondes).
+        hm = re.fullmatch(r"(\d{1,2}):(\d{2})(\s?[AaPp][Mm])?", shown)
+        total_min = round(abs(days) * 1440)
+        hours_minutes = bool(hm and int(hm.group(1)) == (total_min // 60) % 24 and int(hm.group(2)) == total_min % 60
+                             and total_min >= 60)
+        return (repr(days), True, hours_minutes)
+    if kind == "date":
+        return (shown or (_ods_attr(cell, "office", "date-value") or ""), False, False)
+    return (shown, False, False)
+
+
+def ods_sheets(raw: bytes) -> list[tuple[str, str]]:
+    """Toutes les feuilles NON vides d'un classeur .ods : [(nom, texte CSV)] ; ValueError si illisible ou vide.
+
+    Les lignes / colonnes répétées (``number-rows-repeated`` : LibreOffice écrit souvent une ligne vide répétée
+    un million de fois en fin de feuille) ne sont développées que si elles contiennent une valeur."""
+    try:
+        z = zipfile.ZipFile(io.BytesIO(raw))
+    except (zipfile.BadZipFile, NotImplementedError, OSError, EOFError) as exc:
+        raise ValueError("fichier .ods illisible") from exc
+    with z:
+        if sum(i.file_size for i in z.infolist()) > MAX_UNCOMPRESSED:
+            raise ValueError("fichier .ods trop volumineux une fois décompressé")
+        try:
+            root = ET.fromstring(_read(z, "content.xml"))
+        except KeyError as exc:
+            raise ValueError("fichier .ods illisible (contenu absent)") from exc
+        except ET.ParseError as exc:
+            raise ValueError("fichier .ods illisible") from exc
+    out, total_rows = [], 0
+    for n_sheet, sheet in enumerate(root.iterfind(".//office:spreadsheet/table:table", ODS), start=1):
+        name = _ods_attr(sheet, "table", "name") or f"Feuille {n_sheet}"
+        table, overflow = [], []
+        pending_empty = 0  # lignes vides gardées seulement si une ligne non vide suit (numéros de ligne conservés)
+        for row in sheet.iter(f"{{{ODS['table']}}}table-row"):
+            values: dict[int, tuple[str, bool, bool]] = {}
+            col, beyond = 0, False
+            for cell in row:
+                if cell.tag not in (f"{{{ODS['table']}}}table-cell", f"{{{ODS['table']}}}covered-table-cell"):
+                    continue
+                reps = _ods_repeat(cell, "number-columns-repeated")
+                content = _ods_cell(cell)
+                if content[0]:
+                    for i in range(col, col + min(reps, MAX_COLS + 1)):
+                        if i >= MAX_COLS:
+                            beyond = True
+                            break
+                        values[i] = content
+                col += reps
+            reps = _ods_repeat(row, "number-rows-repeated")
+            if not values and not beyond:
+                pending_empty += reps
+                continue
+            if len(table) + pending_empty + reps > MAX_ROWS:
+                raise ValueError(f"trop de lignes dans la feuille .ods (max {MAX_ROWS})")
+            for _ in range(pending_empty):
+                table.append([])
+                overflow.append(False)
+            pending_empty = 0
+            width = max(values) + 1 if values else 0
+            cells = [values.get(i, ("", False, False)) for i in range(width)]
+            for _ in range(reps):
+                table.append(list(cells))
+                overflow.append(beyond)
+        if not table:
+            continue
+        text = _table_to_csv(table, overflow)
+        total_rows += text.count("\n")
+        if total_rows > MAX_ROWS:
+            raise ValueError(f"trop de lignes dans le fichier .ods (max {MAX_ROWS})")
+        out.append((name, text))
+    if not out:
+        raise ValueError("feuille .ods vide")
+    return out

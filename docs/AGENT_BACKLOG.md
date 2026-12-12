@@ -3012,10 +3012,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   situation, temps en tête, séries, supériorités, possessions/durées, tirs au but et prolongations — tout juste sauf ce
   point). FAIT : `analytics/report.insights` cite toutes les zones ex æquo (« zones les plus utilisées, à égalité : 0-2 m
   et 2-5 m axe (1 tir chacune) ») ; zone unique inchangée. `tests/test_analytics_zone_tie_p2_333.py` (échoue sans le correctif).
-- [ ] **P2-335** (passage 220) EN COURS 2026-12-12 15:45 UTC — Import de statistiques : classeurs LibreOffice / OpenOffice
-  (`.ods`) et Excel avec macros (`.xlsm`, même format que .xlsx) refusés (« enregistre-le en .xlsx »). Critère : un .ods
-  (plusieurs feuilles, cellules répétées, heures « PT00H05M30S ») et un .xlsm sont lus comme un .xlsx ; `.xls`/`.numbers`/
-  `.xlsb` toujours refusés avec la marche à suivre.
+- [x] **P2-335** (passage 220) Import de statistiques : classeurs LibreOffice / OpenOffice (`.ods`, aussi « Télécharger
+  en .ods » de Google Sheets) et Excel avec macros (`.xlsm`, même format que .xlsx) refusés (« enregistre-le en .xlsx »).
+  FAIT : `analytics/xlsx_import.ods_sheets` (lecture pure Python de `content.xml` : feuilles nommées, lignes/colonnes
+  répétées développées seulement si remplies — LibreOffice écrit une ligne vide répétée ~1 million de fois —, heures en
+  durée ISO « PT00H05M30S » converties dans l'unité Excel puis relues par le même `_table_to_csv` ; « 06:00 » affiché
+  pour PT06H00M = h:mm saisi pour m:ss, comme les formats h:mm d'Excel) ; `xlsx_sheets`/`xlsx_to_csv` aiguillent un .ods
+  (entrée `mimetype`), donc fusion d'événements, feuilles de totaux et classeurs multi-feuilles marchent sans autre
+  changement. Route `coding_import` : `.ods`/`.xlsm` acceptés, faux .ods (fichier renommé) = marche à suivre ;
+  `.xls`/`.xlsb`/`.numbers` toujours refusés avec la marche à suivre. Formulaires (`match_new`, `match_coding`, page
+  résultat) : `accept` + textes. Vérifié avec un vrai .ods produit par LibreOffice (même CSV que le .xlsx source).
+  `tests/test_ods_xlsm_import_p2_335.py` (6).
 - [x] **P2-334** (passage 219) Réseau de passes : en-tête « Liaison la plus utilisée » au-dessus d'un tableau listant
   jusqu'à 8 liaisons. FAIT : pluriel dès 2 liaisons (`report.pass_block`). Test dans le même fichier.
 - [x] **P2-331** (passage 217) Colonne combinée « buts/tirs » des feuilles de totaux dans les langues de P2-329
@@ -7209,3 +7216,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; P3-1 (fusions de couches de capture V12→…, CI e2e comme juge).
+
+
+### 2026-12-12 ~15:40–16:30 UTC (passage 220)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ouverte ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 219.
+- Sonde des formats d'entrée : .ods (LibreOffice / Google Sheets) et .xlsm refusés alors que lisibles → P2-335.
+- Fait : P2-335.
+- Tests : 6 ajoutés ; suite complète locale 2 346 passés + 1 échec corrigé (texte de `match_new` attendu par P3-77, phrase gardée) ; CI `v12-ci.yml` sur `agent/p2-335` : voir commit suivant.
+- Lacunes : aucune nouvelle (.xls binaire, .xlsb, .numbers restent refusés avec marche à suivre : formats binaires/propriétaires).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; autres sondes d'entrée.
