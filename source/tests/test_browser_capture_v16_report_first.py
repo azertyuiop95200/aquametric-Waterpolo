@@ -85,7 +85,7 @@ def test_finish_publishes_100_before_optional_verification(monkeypatch):
     # The test deliberately uses an invalid WebM. Heavy verification is made a
     # no-op: report publication itself must not depend on video decode success.
     monkeypatch.setattr(v16, "_verify_after_publish", lambda *args, **kwargs: None)
-    monkeypatch.setattr(v16.v15.v14.v13, "_enrich_after_report", lambda *args, **kwargs: None)
+    monkeypatch.setattr(v16.v15.v14, "_enrich_after_report", lambda *args, **kwargs: None)
 
     match_id = _create_match()
     session = client.post(

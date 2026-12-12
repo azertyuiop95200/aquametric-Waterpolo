@@ -82,7 +82,7 @@ def test_v10_adapts_warmup_and_v16_removes_final_report_wait():
     assert "from capture_turbo_routes_v16 import" in priority
     v14 = (ROOT / "capture_turbo_routes_v14.py").read_text(encoding="utf-8")
     v16 = (ROOT / "capture_turbo_routes_v16.py").read_text(encoding="utf-8")
-    assert "import capture_turbo_routes_v13 as v13" in v14
+    assert "def _core_fast_finalize_job(" in v14  # couche V13 fusionnée dans V14 (P3-1 i)
     assert "run_live_frame_analysis" in v14
     assert "report_ready" in v16
     assert "_REPORT_MARKER" in v16

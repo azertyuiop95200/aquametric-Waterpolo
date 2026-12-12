@@ -103,7 +103,7 @@ def test_production_capture_page_contains_independent_end_guards():
         os.path.join(os.path.dirname(__file__), "..", "capture_turbo_routes_v14.py"),
         encoding="utf-8",
     ).read()
-    assert "import capture_turbo_routes_v13 as v13" in v14_source
+    assert "def _core_fast_finalize_job(" in v14_source  # couche V13 fusionnée dans V14 (P3-1 i)
 
 
 def test_server_status_forces_finish_after_real_near_end_stall():

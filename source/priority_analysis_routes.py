@@ -256,7 +256,7 @@ def regenerate_capture_clips(match_id: int, request: Request, background_tasks: 
         raise HTTPException(409, "La capture source n'est plus disponible. Il faut fournir de nouveau la vidéo.")
     if not report_progress(match, root=root)["active"]:
         import time
-        from capture_turbo_routes_v13 import _enrich_after_report
+        from capture_turbo_routes_v14 import _enrich_after_report
         state = _capture_base._read_state(root)
         state.update(media_status="queued", media_updated_at=time.time())
         write_state_atomic(root, state)
