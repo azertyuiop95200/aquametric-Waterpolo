@@ -56,3 +56,13 @@ def test_ambiguous_multilingual_headers_stay_unread():
 def test_existing_synonyms_unchanged():
     for key, value in {'n': 'joueur', 'g': 'buts', 'to': 'pertes', 'min': 'minutes', 'team': 'equipe'}.items():
         assert box_score.SYNONYMS[key] == value
+
+
+@pytest.mark.parametrize('header', ['Tore/Würfe', 'Gól/Lövés', 'Golovi/Šutevi', 'Голови/Шутеви', 'Doelpunten/Schoten',
+                                    'Goles/Tiros', 'Reti/Tiri', 'Голы/Броски', 'Γκολ/Σουτ'])
+def test_combined_goals_shots_column_multilingual_p2_331(header):
+    text = f'Team;Cap;{header}\nNice;5;3/6\nLille;4;2-5\n'
+    assert box_score.is_box_score(text)
+    rows, errors = box_score.parse_files([('f.csv', text)], ALIASES)
+    assert errors == []
+    assert [(r['joueur'], r['buts'], r['tirs']) for r in rows] == [('5', 3, 6), ('4', 2, 5)]

@@ -133,6 +133,11 @@ def _norm(value):
 GOALS_SHOTS = 'buts_tirs'
 _GOALS_SHOTS_KEYS = {'g/sh', 'g/s', 'g/a', 'goals/shots', 'goals/attempts', 'goals/shot_attempts', 'buts/tirs',
                      'but/tir', 'b/t', 'buts_tirs', 'goals_shots', 'g_sh', 'goals_attempts'}
+# P2-331 : même colonne combinée dans les langues de P2-329 (« Tore/Würfe », « Gól/Lövés », « Golovi/Šutevi »,
+# « Goles/Tiros », « Reti/Tiri », « Голы/Броски », « Γκολ/Σουτ »…).
+_GOALS_SHOTS_KEYS |= {'tore/wurfe', 'tore/schusse', 'tore/torwurfe', 'gol/loves', 'golok/lovesek', 'gol/sut',
+                      'golovi/sutevi', 'golovi/udarci', 'pogoci/sutevi', 'doelpunten/schoten', 'goles/tiros',
+                      'goles/lanzamientos', 'gol/tiros', 'reti/tiri', 'gol/tiri', 'goly/broski', 'gkol/sout'}
 _GOALS_SHOTS_CELL = re.compile(r'^(\d{1,3})\s*(?:[/\-]|of|sur)\s*(\d{1,3})$', re.I)
 
 
