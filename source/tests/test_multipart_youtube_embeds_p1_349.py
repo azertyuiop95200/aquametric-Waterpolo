@@ -79,12 +79,14 @@ def test_video_session_plays_right_part_at_local_instant(client):
     assert _embed(items[0]["embed"]) == ("BBBBBBBBBBB", 50, 60) and items[0]["embed_bounded"]
     assert _embed(items[1]["embed"]) == ("AAAAAAAAAAA", 10, 20)
     assert items[2]["embed"] == "" and items[2]["available"] is False  # rien de deviné
+    assert items[2]["unplaced"] is True and not items[0]["unplaced"] and not items[3]["unplaced"]
     assert _embed(items[3]["embed"]) == ("CCCCCCCCCCC", 30, 40)
 
 
 def test_session_player_keeps_server_bounds():
     js = open("static/video-session-builder.js", encoding="utf-8").read()
     assert "if (!item.embed_bounded)" in js
+    assert "item.unplaced" in js and "parties YouTube calées" in js
 
 
 def test_snapshot_bookmark_and_tactical_cards_use_right_part(engine):

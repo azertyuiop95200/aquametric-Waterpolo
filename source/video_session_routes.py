@@ -266,6 +266,7 @@ def get_video_session(session_id: int, request: Request, db: Session = Depends(g
         item["embed"] = (remote_links(match, item["start"], item["end"])[1]
                          if available and match.video_url else "")
         item["embed_bounded"] = bool(item["embed"])
+        item["unplaced"] = bool(available and match.video_url and not item["video"] and not item["embed"])
         item["available"] = bool(item["video"] or item["embed"])
     return data
 
