@@ -3006,6 +3006,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `youtube_embed` compare l'hôte en minuscules ; `timestamped_video_url` réécrit v= avec l'identifiant reconnu ;
   `services/benchmark_matches.youtube_video_id` valide 11 caractères). Tests : 3 dans
   `tests/test_analytics_youtube_links.py`, 1 parcours route `/analysis/url/create` dans `test_agent_import_pipeline.py`.
+- [x] **P2-333** (passage 219) Points clés : « zone la plus utilisée : 0-2 m (1 tir) » alors que « 2-5 m axe » comptait
+  aussi 1 tir (première zone du dictionnaire choisie au hasard de l'ordre). Trouvé par un match de vérité construit à la
+  main (14 événements, toutes les valeurs du rapport recalculées à la main : score, cadrage, arrêts par gardienne et par
+  situation, temps en tête, séries, supériorités, possessions/durées, tirs au but et prolongations — tout juste sauf ce
+  point). FAIT : `analytics/report.insights` cite toutes les zones ex æquo (« zones les plus utilisées, à égalité : 0-2 m
+  et 2-5 m axe (1 tir chacune) ») ; zone unique inchangée. `tests/test_analytics_zone_tie_p2_333.py` (échoue sans le correctif).
+- [x] **P2-334** (passage 219) Réseau de passes : en-tête « Liaison la plus utilisée » au-dessus d'un tableau listant
+  jusqu'à 8 liaisons. FAIT : pluriel dès 2 liaisons (`report.pass_block`). Test dans le même fichier.
 - [x] **P2-331** (passage 217) Colonne combinée « buts/tirs » des feuilles de totaux dans les langues de P2-329
   (« Tore/Würfe », « Gól/Lövés », « Golovi/Šutevi », « Goles/Tiros », « Reti/Tiri », « Голы/Броски », « Γκολ/Σουτ ») :
   feuille entière non reconnue. FAIT (`analytics/box_score._GOALS_SHOTS_KEYS`). Tests : 9 cas paramétrés dans
@@ -7183,3 +7191,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; autres sondes d'entrée.
+
+
+### 2026-12-12 ~14:40–15:20 UTC (passage 219)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 218.
+- Sonde de justesse : 3 matchs de vérité construits à la main (tirs/gardiennes/exclusions ; possessions/passes/pertes ;
+  prolongations + tirs au but), chaque chiffre du rapport recalculé à la main → tout juste, sauf 2 formulations.
+- Fait : P2-333 (zones ex æquo), P2-334 (en-tête des liaisons au pluriel).
+- Tests : 3 ajoutés ; suite complète locale verte (fichiers rapidocr ignorés) ; CI `v12-ci.yml` sur la branche
+  `agent/p2-333` avant push.
+- Lacunes : aucune nouvelle.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; P3-1 (fusions de couches de capture V12→…, CI e2e comme juge).

@@ -28,3 +28,11 @@ def test_zone_unique_inchangee():
                    '1,3:00,B,7,tir,but,jeu_place,1,10\n')
     assert 'zone la plus utilisée : 0-2 m (2 tirs)' in html
     assert 'zones les plus utilisées' not in html
+
+
+def test_p2_334_entete_liaisons_au_pluriel():
+    head = 'periode,chrono,equipe,joueur,type,issue,joueur2\n'
+    one, _ = generate_report(head + '1,7:00,A,5,passe,reussie,3\n1,6:00,A,3,tir,but,\n')
+    assert 'Liaison la plus utilisée' in one and 'Liaisons les plus utilisées' not in one
+    two, _ = generate_report(head + '1,7:00,A,5,passe,reussie,3\n1,6:50,A,3,passe,reussie,8\n1,6:00,A,8,tir,but,\n')
+    assert 'Liaisons les plus utilisées' in two and 'Liaison la plus utilisée' not in two

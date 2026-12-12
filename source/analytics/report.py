@@ -1179,7 +1179,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         hub = (f'Plaque tournante : #{E(pz["plaque_tournante"])}{_pname(S, T, pz["plaque_tournante"])} (passes réussies données + reçues).'
                if pz.get('plaque_tournante') else
                'Plaque tournante non déterminée (aucune passe réussie attribuée ou égalité entre joueuses).')
-        links = (f'<table><thead><tr><th>Liaison la plus utilisée</th><th>Passes</th></tr></thead><tbody>{top}</tbody></table>'
+        # P2-334 : jusqu'à 8 liaisons listées → en-tête au pluriel dès qu'il y en a plusieurs (avant : toujours singulier).
+        n_links = len(pz['reseau'][:8])
+        head = 'Liaison la plus utilisée' if n_links == 1 else 'Liaisons les plus utilisées'
+        links = (f'<table><thead><tr><th>{head}</th><th>Passes</th></tr></thead><tbody>{top}</tbody></table>'
                  if top else '<p class="sub">Aucune liaison mesurée : il faut une passe réussie codée avec passeuse et receveuse.</p>')
         return (f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])} — {pz["reussies"]}/{pz["passes"]} réussies ({p0(pz["pct"])})</h3>'
                 f'{network_svg(pz, f"var(--{T})")}<p class="sub">{hub}</p>{links}</div>')
