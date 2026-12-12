@@ -6920,3 +6920,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; tableur équipes d'une feuille de totaux seule.
+
+
+### 2026-12-12 ~03:40–04:05 UTC (passage 208)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 207. Angle : lacune du passage 207
+  (tableur équipes vide pour un match à feuille de totaux seule, lignes « période 1 » vides).
+- Fait : P2-325 (`box_score.teams_csv`, route `/matches/{id}/feuille_equipes.csv`, lien du menu Exporter, ZIP
+  `feuille_totaux_equipes.csv` + README ; `periods_csv` sans événement = en-tête seul).
+- Parcours réel de bout en bout (TestClient, analyse vidéo réelle) « fichier vidéo unique 20 s + CSV d'événements `;`
+  + feuille de totaux » : 10 pages / exports → 200, aucun « None / nan / undefined » ; tableur par période recalculé à
+  la main (buts, tirs, arrêts, exclusions obtenues, supériorités par période) → juste ; nouveau tableur feuille juste.
+- Tests : 1 nouveau fichier (4 tests, échouent sans le correctif) ; aucun test existant modifié ; suite complète locale
+  2 264 passés (fichiers rapidocr ignorés, verts en CI). Poussé sur main.
+- Lacunes : aucune nouvelle trouvée sur ce parcours.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; sinon P3-1 (aplatissement de la chaîne capture_turbo_routes, par étapes).
