@@ -3251,6 +3251,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   fichiers. NON modifié (règle : workflows) : l'entrée `source/capture_turbo_routes_v11.py` des `paths` de
   `live-browser-capture-e2e.yml` devient sans objet (inoffensive) — à retirer lors d'une prochaine retouche humaine du
   workflow. Suite possible : V13 dans V14 (même méthode, CI e2e déclenchée à la main sur la branche).
+  (i) FAIT passage 210 : couche V13 (horodatage des images live, finalisation accélérée depuis ces images
+  `_core_fast_finalize_job`, enrichissement `_enrich_after_report`) fusionnée dans V14 (code déplacé tel quel ; journal
+  `log13` garde le nom `aquametric.browser_capture.v13` ; route V13 /finish renommée `_v13_finish`, enveloppée par celle
+  de V14 ; statut/pages/session/morceaux = V12 directement ; `_body` en double retiré ; import
+  `materialize_deep_sequence_pack` gardé car remplacé par un test) ; V16 lit `v15.v14.v10.v7` / `v15.v14._enrich_after_report`,
+  `priority_analysis_routes` (régénération des extraits) importe `_enrich_after_report` de V14 ; tests : cibles de
+  `monkeypatch` `v14.v13` → `v14` (3 fichiers), 2 assertions de source « V14 importe V13 » → « V14 contient
+  `_core_fast_finalize_job` » (même garantie). 8 → 7 fichiers. Entrée `source/capture_turbo_routes_v13.py` des `paths`
+  de `live-browser-capture-e2e.yml` sans objet (inoffensive, workflow non modifié). Suite possible : V15 dans V16 ou
+  V12 dans V14.
 - [x] **P3-62** (passage 152) Lien YouTube « time_continue=45 » (bouton « Regarder sur YouTube » d'un lecteur intégré) :
   `services/video.timestamped_video_url` le traitait déjà comme un instant, mais `analysis_product_routes._source_start_second`
   le lisait 0 (départ de portée manuelle / lecteur incohérents) → clé `time_continue` lue après `t` / `start`.
@@ -6966,3 +6976,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; P3-1 suite (V13 → V14).
+
+
+### 2026-12-12 ~05:40–06:15 UTC (passage 210)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 209.
+- Fait : P3-1 (i) — fusion V13 → V14 (7 fichiers de capture au lieu de 8).
+- Tests : aucun test ajouté (déplacement de code) ; 3 cibles de monkeypatch et 2 assertions de source réorientées vers
+  V14 (même garantie) ; tests de capture 68 passés ; suite complète locale 2 264 passés (fichiers rapidocr ignorés) ;
+  CI `v12-ci.yml` sur la branche `agent/p3-1-v13` : VERTE. Poussé sur main.
+- Lacunes : aucune nouvelle.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; P3-1 suite (V15 → V16).
