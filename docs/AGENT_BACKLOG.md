@@ -7279,3 +7279,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   P3-1 (fusion V7 → V14) si rien d'autre.
+
+
+### 2026-12-12 ~19:40–20:10 UTC (passage 224)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 toujours ouverte ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 223.
+- Sonde de justesse des statistiques (fuzz : 400 journaux aléatoires, prolongations, tirs au but, tirs hors bassin) :
+  buts joueuses = buts équipe, buts par période / par situation / chronologie = score, arrêts = tirs adverses arrêtés,
+  cadrés = buts + arrêts, tous les pourcentages dans [0, 100] ; 120 rapports HTML (femmes/hommes) sans « nan »/« None » :
+  rien à corriger.
+- Fait : P1-349 (match en plusieurs liens YouTube : lecteurs bornés sur la bonne partie à l'instant local — séance vidéo,
+  signets de l'instantané / export .zip, cartes de séquences tactiques ; passage non plaçable expliqué).
+- Tests : 3 ajoutés (échouent sans le correctif) ; suite complète locale 2 362 passés (fichiers rapidocr ignorés, 7 min) ;
+  CI `v12-ci.yml` sur `agent/p1-349` : VERTE ×2. Poussé sur main.
+- Lacunes : aucune nouvelle.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  P3-1 (fusion V7 → V14) si rien d'autre.
