@@ -3269,6 +3269,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   importe V16 sous le nom `v15` (assertions inchangées), cibles de `monkeypatch` `v16.v15.v14` → `v16.v14` (2 fichiers).
   7 → 6 fichiers. Entrée `source/capture_turbo_routes_v15.py` de `live-browser-capture-e2e.yml` sans objet (workflow
   non modifié). Suite possible : V12 dans V14, puis V10 / V7.
+  (k) FAIT passage 212 : couche V12 (et ex-V11 qu'elle contenait : chien de garde après /finish, marqueur
+  `browser_capture_finalize_v11`, gardes de fin navigateur/serveur `_end_guard_decision`) fusionnée dans V14 (code
+  déplacé tel quel ; journal `log11` garde le nom `aquametric.browser_capture.v11` ; routes V12 statut / fin renommées
+  `_v12_status` / `_v12_finish` (`_v12_finish` et `_v11_finish` n'étaient déjà plus appelées depuis V13 — gardées car
+  « déplacement tel quel », candidates au retrait après inventaire AST) ; page et session V12 gardent leur nom public
+  `turbo_browser_capture_page` / `turbo_create_session` ; `turbo_append_chunk` / `turbo_progress_frame` lus directement
+  dans V10 ; `_body` en double retiré) ; V16 lit `v14._close_finalize_marker` ; tests : `test_browser_capture_v12_end_guard`
+  importe `_end_guard_decision` de V14, test source V11 lit V14 (assertions inchangées). 6 → 5 fichiers. Entrée
+  `source/capture_turbo_routes_v12.py` de `live-browser-capture-e2e.yml` sans objet (workflow non modifié ; les `grep`
+  `v12EndGuard` du workflow restent valides : le HTML servi est inchangé). Suite possible : retrait de `_v11_finish` /
+  `_v12_finish` mortes (inventaire AST), puis V10 / V7.
 - [x] **P3-62** (passage 152) Lien YouTube « time_continue=45 » (bouton « Regarder sur YouTube » d'un lecteur intégré) :
   `services/video.timestamped_video_url` le traitait déjà comme un instant, mais `analysis_product_routes._source_start_second`
   le lisait 0 (départ de portée manuelle / lecteur incohérents) → clé `time_continue` lue après `t` / `start`.
@@ -7010,3 +7021,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; P3-1 suite (V12 → V14).
+
+
+### 2026-12-12 ~07:40–08:20 UTC (passage 212)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 toujours ouverte ; P1-296 : vraie capture
+  YouTube ; P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 211.
+- Fait : P3-1 (k) — fusion V12 → V14 (5 fichiers de capture au lieu de 6).
+- Tests : aucun test ajouté (déplacement de code) ; 1 import et 1 lecture de source réorientés vers V14 (assertions
+  inchangées) ; tests de capture 122 passés ; suite complète locale 2 264 passés (fichiers rapidocr ignorés) ; CI
+  `v12-ci.yml` sur la branche `agent/p3-1-v12` : VERTE. Poussé sur main.
+- Lacunes : `_v11_finish` / `_v12_finish` (ex-V11/V12) sont du code mort depuis V13 (V14 enveloppe `_v13_finish`).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; P3-1 suite (retrait `_v11_finish` / `_v12_finish`, puis V10 / V7).
