@@ -7199,8 +7199,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Sonde de justesse : 3 matchs de vérité construits à la main (tirs/gardiennes/exclusions ; possessions/passes/pertes ;
   prolongations + tirs au but), chaque chiffre du rapport recalculé à la main → tout juste, sauf 2 formulations.
 - Fait : P2-333 (zones ex æquo), P2-334 (en-tête des liaisons au pluriel).
-- Tests : 3 ajoutés ; suite complète locale verte (fichiers rapidocr ignorés) ; CI `v12-ci.yml` sur la branche
-  `agent/p2-333` avant push.
+- Tests : 3 ajoutés ; suite complète locale 2 340 passés (fichiers rapidocr ignorés, 9 min) ; CI `v12-ci.yml` sur la
+  branche `agent/p2-333` : VERTE. Poussé sur main.
 - Lacunes : aucune nouvelle.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
