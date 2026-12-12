@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from db import get_db
 from analysis_product_routes import TEMPLATES, _owned_match
 from services.rating_labels import category_label  # P3-73
-from services.analysis_product import analysis_snapshot, youtube_segment_embed
+from services.analysis_product import analysis_snapshot
 from services.deep_analysis_sequences import sequence_gallery, sequence_summary
 from services.video import youtube_embed
 from services.capture_report_progress import report_progress

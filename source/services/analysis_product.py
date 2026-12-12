@@ -28,7 +28,7 @@ from services.rapid_match_analysis import run_rapid_analysis, RapidAnalysisError
 from services.tactical_engine import analyze_match_tactics
 from services.ultimate_analytics import ultimate_match_report
 from services.video import youtube_embed
-from services.video_moment import moment_url
+from services.video_moment import match_youtube_parts, moment_url, remote_links
 
 
 INTERESTING_EVENT_TYPES = {
@@ -471,6 +471,7 @@ def analysis_snapshot(db, match):
 
     artifacts = sorted(list(match.media_artifacts or []), key=lambda row: (float(row.second or 0), row.id or 0))
     artifact_rows = []
+    youtube_parts = match_youtube_parts(match, db) if match.video_url else []
     for a in artifacts:
         artifact_rows.append({
             "id": a.id, "event_id": a.event_id, "artifact_type": a.artifact_type,
@@ -479,7 +480,8 @@ def analysis_snapshot(db, match):
             "end_second": float(a.end_second or 0), "file_path": a.file_path,
             "mime_type": a.mime_type, "external_url": a.external_url,
             "downloadable": bool(a.is_downloadable), "source": a.source,
-            "segment_embed": youtube_segment_embed(match.video_url, a.start_second, a.end_second)
+            # P1-349 : partie YouTube et instant local corrects pour un match en plusieurs liens.
+            "segment_embed": remote_links(match, a.start_second, a.end_second, youtube_parts)[1]
                 if match.video_url and a.artifact_type == "bookmark" else "",
         })
 

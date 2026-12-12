@@ -11,8 +11,7 @@ from db import get_db
 from models import Match, MediaArtifact, User
 from services.media import MediaGenerationError, create_clip, create_screenshot
 from services.tactical_engine import analyze_match_tactics
-from services.video_moment import moment_url
-from services.analysis_product import youtube_segment_embed
+from services.video_moment import moment_url, remote_links
 
 BASE_DIR = Path(__file__).resolve().parent
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", BASE_DIR / "uploads"))
@@ -160,7 +159,8 @@ def enrich_sequence_cards(match: Match, report: dict, artifacts: list[MediaArtif
             "focus_second": focus,
             "review_start": timing["start"],
             "review_end": timing["review_end"],
-            "segment_embed": youtube_segment_embed(match.video_url, timing["start"], timing["review_end"]) if match.video_url else "",
+            # P1-349 : bonne partie YouTube à l'instant local (match en plusieurs liens), vide si non plaçable.
+            "segment_embed": remote_links(match, timing["start"], timing["review_end"])[1] if match.video_url else "",
         })
     return cards
 

@@ -19,6 +19,7 @@ from services.deep_analysis_sequences import sequence_gallery, sequence_summary
 from services.player_deep_metrics import player_deep_metrics, team_player_totals
 from services.team_scoring_patterns import build_team_scoring_patterns
 from services.video import youtube_embed
+from services.video_moment import remote_links
 
 router = APIRouter()
 BASE_DIR = Path(__file__).resolve().parent
@@ -260,7 +261,11 @@ def get_video_session(session_id: int, request: Request, db: Session = Depends(g
         match = db.get(Match, item["match_id"])
         available = match is not None and match.owner_id == user.id
         item["video"] = f"/matches/{match.id}/video" if available and match.video_path else ""
-        item["embed"] = youtube_embed(match.video_url) if available and match.video_url else ""
+        # P1-349 : lecteur borné de la BONNE partie à l'instant local (match en plusieurs liens YouTube) ;
+        # vide si le passage n'est dans aucune partie calée (jamais la 1re partie au mauvais moment).
+        item["embed"] = (remote_links(match, item["start"], item["end"])[1]
+                         if available and match.video_url else "")
+        item["embed_bounded"] = bool(item["embed"])
         item["available"] = bool(item["video"] or item["embed"])
     return data
 
