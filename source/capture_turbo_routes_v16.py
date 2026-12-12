@@ -149,7 +149,7 @@ def _publish_report_first(match_id: int, root: Path) -> dict:
     except Exception:
         pass
     try:
-        v15.v14.v11._close_finalize_marker(match_id, str(root))
+        v15.v14.v12._close_finalize_marker(match_id, str(root))
     except Exception:
         pass
 

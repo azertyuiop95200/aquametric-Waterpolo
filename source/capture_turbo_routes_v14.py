@@ -17,7 +17,7 @@ from fastapi import BackgroundTasks, Depends, Form, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-import capture_turbo_routes_v11 as v11
+import capture_turbo_routes_v12 as v12
 import capture_turbo_routes_v13 as v13
 from analysis_product_routes import _capture_session_dir, _owned_match
 from capture_turbo_routes import _FAST_CAPTURE_SENTINEL, _read_state, _write_state
@@ -324,7 +324,7 @@ def turbo_capture_status(match_id: int, request: Request, session_id: str, db: S
         rescued = _publish_fallback_report(match_id, str(root), reason)
         if rescued:
             try:
-                v11._close_finalize_marker(match_id, str(root))
+                v12._close_finalize_marker(match_id, str(root))
             except Exception:
                 pass
             return JSONResponse({"ok": True, "progress": rescued})
@@ -388,7 +388,7 @@ def turbo_finish_capture(
     _write_state(root, state)
 
     background_tasks.add_task(_core_finalize_job_v14, match_id, str(root), start, total_duration, rate, segments)
-    background_tasks.add_task(v11._close_finalize_marker, match_id, str(root))
+    background_tasks.add_task(v12._close_finalize_marker, match_id, str(root))
     background_tasks.add_task(v13._enrich_after_report, match_id, str(root))
 
     payload.update({

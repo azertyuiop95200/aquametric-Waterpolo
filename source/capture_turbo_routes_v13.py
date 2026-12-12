@@ -21,7 +21,6 @@ from sqlalchemy.orm import Session
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
 import capture_turbo_routes_v10 as v10
-import capture_turbo_routes_v11 as v11
 import capture_turbo_routes_v12 as v12
 from analysis_product_routes import EVIDENCE_DIR, UPLOAD_DIR, _capture_session_dir, _owned_match
 from capture_turbo_routes import _read_state, _write_state
@@ -303,7 +302,7 @@ def turbo_finish_capture(
     })
     _write_state(root, state)
     match.status = "browser_capture_finalizing"
-    marker = v11._finalize_marker(db, match_id)
+    marker = v12._finalize_marker(db, match_id)
     marker.progress = max(91, int(marker.progress or 0))
     marker.message = "Capture reçue · finalisation IA accélérée en cours"
     db.commit()
@@ -317,7 +316,7 @@ def turbo_finish_capture(
         rate,
         segments,
     )
-    background_tasks.add_task(v11._close_finalize_marker, match_id, str(root))
+    background_tasks.add_task(v12._close_finalize_marker, match_id, str(root))
     background_tasks.add_task(_enrich_after_report, match_id, str(root))
 
     return JSONResponse({
