@@ -788,6 +788,31 @@ def comparison_html(rows, names):
             + '<p class="sub">Indicateurs construits sur le codage action par action (non codé pour ce match) :</p></div>')
 
 
+def teams_csv(rows, names):
+    """P2-325 : tableur « comparatif des équipes » d'après la feuille de totaux importée (avant : seul
+    statistiques_equipes.csv, construit sur le codage action par action, donc entièrement vide pour un match à feuille
+    seule). Mêmes règles que ``comparison_html`` : somme des lignes de joueuses lues ; cellule vide = colonne absente
+    pour cette équipe (jamais 0) ; réussite au tir seulement si toutes les lignes de l'équipe donnent buts et tirs."""
+    from analytics.stats_export import _csv
+    out = [['indicateur', names['A'], names['B']]]
+    if not rows:
+        return _csv(out)
+    tot = team_totals(rows)
+    for s in STATS:
+        if s == 'minutes' or not any(s in tot[T] for T in ('A', 'B')):
+            continue
+        out.append([FULL_LABELS.get(s, LABELS[s])] + [str(tot[T][s]) if s in tot[T] else '' for T in ('A', 'B')])
+        if s == 'tirs':
+            rates = []
+            for T in ('A', 'B'):
+                mine = [r for r in rows if r['equipe'] == T]
+                shots = sum(r['tirs'] for r in mine) if mine and all('buts' in r and 'tirs' in r for r in mine) else 0
+                rates.append(str(round(100 * sum(r['buts'] for r in mine) / shots)) if shots else '')
+            if any(rates):
+                out.append(['Réussite au tir %'] + rates)
+    return _csv(out)
+
+
 def key_points(rows, names, masculine=False):
     """P2-323 : « Points clés » d'un rapport dont la seule donnée est une feuille de totaux (avant : « Pas assez de
     données codées » au-dessus d'un comparatif rempli par cette feuille). Seulement ce que la feuille établit :

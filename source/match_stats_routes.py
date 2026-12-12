@@ -785,7 +785,9 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
            f'<details style="position:relative"><summary style="cursor:pointer">Exporter ▾</summary><div style="{menu}">'
            f'<a href="/matches/{match.id}/statistiques.csv">Exporter le CSV</a>'
            f'<a href="/matches/{match.id}/statistiques_equipes.csv">Tableur équipes</a>'
-           f'<a href="/matches/{match.id}/statistiques_joueuses.csv">Tableur joueuses</a></div></details></div>')
+           f'<a href="/matches/{match.id}/statistiques_joueuses.csv">Tableur joueuses</a>'
+           + (f'<a href="/matches/{match.id}/feuille_equipes.csv">Tableur équipes (feuille de totaux)</a>'
+              if _box_rows(db, match) else '') + '</div></details></div>')
     return HTMLResponse(html.replace("<body>", "<body>" + nav + import_html, 1))
 
 
@@ -814,6 +816,16 @@ def stats_teams_csv(match_id: int, request: Request, db: Session = Depends(get_d
     _, match = _owned_match(match_id, request, db)
     return Response("\ufeff" + teams_csv(computed_stats(db, match)), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="match_{match.id}_equipes.csv"'})
+
+
+@router.get("/matches/{match_id}/feuille_equipes.csv")
+def box_teams_csv(match_id: int, request: Request, db: Session = Depends(get_db)):
+    """P2-325 : comparatif des équipes d'après la feuille de totaux importée (tableur) ; vide = colonne absente."""
+    _, match = _owned_match(match_id, request, db)
+    a, b = _names(match, _coding(db, match.id))
+    return Response("\ufeff" + box_score.teams_csv(_box_rows(db, match), {"A": a, "B": b}),
+                    media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="match_{match.id}_feuille_equipes.csv"'})
 
 
 @router.get("/matches/{match_id}/statistiques_periodes.csv")
@@ -887,6 +899,13 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
         if box and box.csv_text:
             archive.writestr(f"{root}/07_statistiques/feuille_totaux.csv", "\ufeff" + box.csv_text)
             notes.append(f"feuille_totaux.csv : feuille de totaux importée ({nb(int(box.player_count or 0), 'joueuse', 'joueuses')}).")
+            a_, b_ = _names(match, coding)
+            archive.writestr(f"{root}/07_statistiques/feuille_totaux_equipes.csv",
+                             "\ufeff" + box_score.teams_csv(_box_rows(db, match), {"A": a_, "B": b_}))
+            notes.append("feuille_totaux_equipes.csv : comparatif des équipes d'après la feuille de totaux (somme des "
+                         "lignes de joueuses, telle qu'importée ; cellule vide = colonne absente, jamais zéro)"
+                         + ("" if coding and coding.event_count else
+                            " — sans codage, statistiques_equipes.csv reste vide : utiliser ce fichier") + ".")
         if (coding and coding.event_count) or (box and box.csv_text):
             # P2-324 : la colonne « equipe » des CSV réimportables vaut A / B (codes internes, réimport inchangé si
             # l'équipe est renommée) ; rien ne disait à qui ils correspondent dans l'export.

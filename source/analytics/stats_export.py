@@ -230,6 +230,8 @@ PERIOD_COLUMNS = [
 def periods_csv(S):
     """Dynamique par période (P2-45) : une ligne par équipe et par période ; cellule vide = non mesuré, jamais zéro."""
     rows = [['equipe', 'periode'] + [c for c, _, _ in PERIOD_COLUMNS]]
+    if S.get('types_codes') is not None and not S['types_codes']:
+        return _csv(rows)  # P2-325 : aucun événement -> pas de ligne « période 1 » vide inventée
     for T in ('A', 'B'):
         for p, r in (S['equipes'][T].get('par_periode') or {}).items():
             rows.append([S['noms'][T], p] + [_cell(r, key) if _measured(S, types) and not _surplus_unknown(S, T, key, types)
