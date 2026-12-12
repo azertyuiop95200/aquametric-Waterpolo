@@ -788,6 +788,40 @@ def comparison_html(rows, names):
             + '<p class="sub">Indicateurs construits sur le codage action par action (non codé pour ce match) :</p></div>')
 
 
+def key_points(rows, names, masculine=False):
+    """P2-323 : « Points clés » d'un rapport dont la seule donnée est une feuille de totaux (avant : « Pas assez de
+    données codées » au-dessus d'un comparatif rempli par cette feuille). Seulement ce que la feuille établit :
+    meilleure(s) buteuse(s) d'une équipe si TOUTES ses lignes donnent les buts (une ligne sans buts pourrait la
+    dépasser) ; réussite au tir si toutes ses lignes donnent buts et tirs. Rien n'est daté ni déduit."""
+    out = []
+    for T in ('A', 'B'):
+        mine = [r for r in rows if r['equipe'] == T]
+        if not mine or not all('buts' in r for r in mine):
+            continue
+        best = max(r['buts'] for r in mine)
+        if best <= 0:
+            continue
+        top = [r for r in mine if r['buts'] == best]
+        who = ', '.join(f'#{E(r["joueur"])}{(" " + E(r["nom"])) if r.get("nom") else ""}' for r in top)
+        total = sum(r['buts'] for r in mine)
+        label = (('Meilleur buteur', 'Meilleurs buteurs', ' chacun') if masculine else
+                 ('Meilleure buteuse', 'Meilleures buteuses', ' chacune'))
+        out.append(f'{label[0] if len(top) < 2 else label[1]} {E(names[T])} : {who} '
+                   f'({_nb(best, "buts")}{"" if len(top) < 2 else label[2]} sur {total}).')
+    rates = []
+    for T in ('A', 'B'):
+        mine = [r for r in rows if r['equipe'] == T]
+        if mine and all('buts' in r and 'tirs' in r for r in mine):
+            goals, shots = sum(r['buts'] for r in mine), sum(r['tirs'] for r in mine)
+            if shots and goals <= shots:
+                rates.append(f'{E(names[T])} {round(100 * goals / shots)} % ({goals}/{shots})')
+    if rates:
+        out.append('Réussite au tir : ' + ', '.join(rates) + '.')
+    if out:
+        out[-1] += ' (Feuille de totaux importée, sans chronologie.)'
+    return out
+
+
 def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_warnings=None):
     """Section HTML « Feuille de match importée » pour le rapport statistique.
 

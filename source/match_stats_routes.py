@@ -621,7 +621,7 @@ def build_stats_report(db: Session, match: Match) -> str:
                                          "video_link": video_link_prefix(db, match),
                                          "video_parts": _assembled_video_parts(db, match),
                                          "score_feuille": _box_only_score(db, match, text, period_s, overtime_s)},
-                                   banner=banner, title=f"{a} – {b} · statistiques")
+                                   banner=banner, title=f"{a} – {b} · statistiques", box_rows=_box_rows(db, match))
     from tracking_routes import linked_tactics
     tactics = linked_tactics(db, match)
     if tactics:
@@ -643,6 +643,10 @@ def build_stats_report(db: Session, match: Match) -> str:
         end = html.find('</span></div>', start) + len('</span></div>') if start >= 0 else -1
         if start >= 0 and end > start:  # après la légende des couleurs d'équipe
             html = html[:end] + cmp_box + html[end:]
+        points = box_score.key_points(_box_rows(db, match), {"A": a, "B": b}, masculine=category == "hommes")
+        if points:  # P2-323 : points clés tirés de la feuille seule (avant : « Pas assez de données codées »)
+            html = html.replace("<li>Pas assez de données codées.</li>",
+                                "".join(f'<li class="box-point">{p}</li>' for p in points), 1)
     box_html = _box_score_html(db, match, (a, b), coding.csv_text if coding and coding.event_count else "")
     if box_html:
         html = html.replace("</main>", box_html + "</main>", 1).replace(
@@ -989,6 +993,15 @@ def _save_box_score(db: Session, match: Match, user: User, rows: list[dict]) -> 
     box.csv_text = box_score.to_csv(rows)
     box.player_count = len(rows)
     box.updated_at = datetime.now(timezone.utc)
+
+
+def _box_rows(db: Session, match: Match) -> list:
+    """Lignes de la feuille de totaux importée (vide si aucune ou illisible)."""
+    try:
+        box = _box_score(db, match.id)
+        return box_score.from_csv(box.csv_text) if box and box.csv_text else []
+    except Exception:
+        return []
 
 
 def _box_only_banner(db: Session, match: Match, names: tuple[str, str]) -> str:

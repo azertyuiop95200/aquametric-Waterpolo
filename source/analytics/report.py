@@ -1259,7 +1259,14 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + ', '.join(f'{period_label(p)}' for p in S['temps_de_jeu_lacune'])
                 + (' non codée' if len(S['temps_de_jeu_lacune']) < 2 else ' non codées')
                 + ' (entrées, sorties et buts inconnus pendant ce temps).</p>')
-    secs.append('<section id="joueuses"><h2>Statistiques individuelles</h2><p class="sub">Cliquer sur un en-tête pour trier. Le tableau défile horizontalement sur mobile. « – » : action non codée dans ce match (non mesuré, pas zéro).</p>' + note + blk_note
+    if not body:
+        # P3-98 : aucune action de joueuse (ex. feuille de totaux seule) : un tableau à 19 colonnes sans aucune ligne et
+        # l'alerte « temps de jeu indisponibles » s'affichaient ; une phrase dit maintenant que rien n'est mesuré.
+        secs.append('<section id="joueuses"><h2>Statistiques individuelles</h2><p class="sub" id="joueusesNonCodees">'
+                    'Aucune action de joueuse codée dans ce match : statistiques individuelles non mesurées (« – », pas '
+                    'zéro). Coder le match ou importer le journal des actions pour les obtenir.</p></section>')
+    else:
+        secs.append('<section id="joueuses"><h2>Statistiques individuelles</h2><p class="sub">Cliquer sur un en-tête pour trier. Le tableau défile horizontalement sur mobile. « – » : action non codée dans ce match (non mesuré, pas zéro).</p>' + note + blk_note
                 + '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th><th>Min</th><th>Buts</th><th>Tirs</th><th>%</th><th>Passes déc.</th>'
                   '<th title="Exclusions provoquées (joueuse codée en joueur2 de l’exclusion adverse) ; penalties : colonne « Pen. obt. »">Excl. prov.</th><th>Excl. com.</th><th title="Exclusions + penalties concédés ; 3 = exclue pour le reste du match">F. perso</th><th>Interc.</th><th>Pertes</th><th>Contres</th><th>Passes %</th><th>Passes</th>'
                   '<th>Reçues</th><th>Duels +</th><th>Fautes</th><th title="Penalties obtenus (joueuse codée en joueur2 du penalty concédé par l’adversaire)">Pen. obt.</th><th>+/-</th></tr></thead><tbody>'

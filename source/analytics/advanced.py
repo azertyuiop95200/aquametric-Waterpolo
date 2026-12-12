@@ -529,3 +529,38 @@ def coverage(events, tracking=False, tracked_shots=0):
             need = base_need
         rows.append(dict(famille=name, statut=status, prerequis=need))
     return rows
+
+
+# P1-348 : familles renseignées (sans chronologie) par une feuille de totaux par joueuse importée.
+BOX_FAMILIES = {
+    'Buts et score': ('buts',),
+    'Tirs, cadrage, conversion': ('tirs',),
+    'Passes, réussite, réseau': ('passes_dec',),
+    'Possessions, pertes, durée': ('pertes',),
+    'Gardiennes, arrêts, relances': ('arrets',),
+    'Défense, duels, pression': ('interceptions', 'contres'),
+    'Fautes, exclusions, penalties': ('exclusions', 'excl_provoquees', 'penalties_concedes', 'penalties_obtenus'),
+    'Supériorité, infériorité, transitions': ('buts_sup', 'tirs_sup', 'buts_ca', 'tirs_ca'),
+    'Temps de jeu, rotations': ('minutes',),
+}
+
+
+def with_box_sheet(rows, box_rows):
+    """P1-348 : une famille « Non mesuré » par le codage mais dont une colonne figure dans la feuille de totaux importée
+    (affichée en fin de rapport, et dans le comparatif quand il n'y a aucun codage) devient « Partiel » en nommant la
+    source et ce qui manque. Avant : « Buts et score ○ Non mesuré » au-dessus d'un en-tête « 5 – 3 » tiré de la feuille.
+    Les familles mesurées ou partielles par le codage sont inchangées (jamais mélangées avec la feuille)."""
+    if not box_rows:
+        return rows
+    from analytics.box_score import FULL_LABELS, LABELS
+    present = {k for r in box_rows for k, v in r.items() if v is not None and k not in ('equipe', 'joueur', 'nom')}
+    out = []
+    for r in rows:
+        keys = [k for k in BOX_FAMILIES.get(r['famille'], ()) if k in present]
+        if r['statut'] == 'Non mesuré' and keys:
+            names = ', '.join(FULL_LABELS.get(k, LABELS.get(k, k)).lower() for k in keys)
+            r = dict(r, statut='Partiel',
+                     prerequis=f'Feuille de totaux importée : {names} par joueuse (totaux sans chronologie) — manque : '
+                               f'codage action par action ({r["prerequis"]})')
+        out.append(r)
+    return out
