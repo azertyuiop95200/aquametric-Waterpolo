@@ -2998,6 +2998,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   par lettre, serbe = latin de Gaj replié : « Шут » = « Šut » = sut) utilisé par `app_bridge._norm_name` et
   `box_score._norm` ; vocabulaire russe/grec `_P2_328_*` (setdefault, rien remplacé). Restent refusés : penalty
   (Пенальти), « Время » / « Χρόνος » (consigne « ne dit pas lequel »). Tests : `tests/test_cyrillic_greek_exports_p2_328.py` (7).
+- [x] **P2-332** (passage 218) Liens YouTube à hôte en MAJUSCULES : « Youtube.com/watch?v=… » (majuscule ajoutée
+  par le clavier d'un téléphone), « Youtu.be/… », « HTTPS://WWW.YOUTUBE.COM/… », « www.YouTube.com/embed/… » refusés
+  « n'est pas un lien YouTube » (regex de `youtube_embed` sensibles à la casse). Aussi : « v=ID%26t=3 » (lien mal
+  encodé) donnait l'identifiant « ID&t=3 » au registre de référence et un lien « revoir à t » vers une vidéo
+  introuvable. FAIT (`services/video.py::normalize_video_url` met schéma + hôte en minuscules, chemin intact ;
+  `youtube_embed` compare l'hôte en minuscules ; `timestamped_video_url` réécrit v= avec l'identifiant reconnu ;
+  `services/benchmark_matches.youtube_video_id` valide 11 caractères). Tests : 3 dans
+  `tests/test_analytics_youtube_links.py`, 1 parcours route `/analysis/url/create` dans `test_agent_import_pipeline.py`.
 - [x] **P2-331** (passage 217) Colonne combinée « buts/tirs » des feuilles de totaux dans les langues de P2-329
   (« Tore/Würfe », « Gól/Lövés », « Golovi/Šutevi », « Goles/Tiros », « Reti/Tiri », « Голы/Броски », « Γκολ/Σουτ ») :
   feuille entière non reconnue. FAIT (`analytics/box_score._GOALS_SHOTS_KEYS`). Tests : 9 cas paramétrés dans
@@ -7161,3 +7169,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; sondes d'import restantes (exports Sportscode/Nacsport réels si un exemple est fourni).
+
+
+### 2026-12-12 ~13:40–14:20 UTC (passage 218)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 217.
+- Sonde des liens YouTube (20 variantes comparées entre `services/video`, `benchmark_matches`, `tracking3d/youtube`) :
+  hôte en majuscules refusé, identifiant mal encodé propagé → P2-332.
+- Fait : P2-332.
+- Tests : 4 ajoutés ; suite complète locale (fichiers rapidocr ignorés) : voir CI ; CI `v12-ci.yml` sur la branche
+  `agent/p2-332`.
+- Lacunes : aucune nouvelle (attribution_link, /playlist, /@chaîne restent refusés volontairement : pas une vidéo unique).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; autres sondes d'entrée.

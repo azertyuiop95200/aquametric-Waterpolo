@@ -57,3 +57,38 @@ def test_tracking3d_accepts_watch_path_links():
     """P2-85 : le module Tracking 3D lit aussi /watch/ID."""
     from tracking3d.youtube import normalize_youtube_url
     assert normalize_youtube_url("youtube.com/watch/AbCdEf12345") == "https://www.youtube.com/watch?v=AbCdEf12345"
+
+
+def test_uppercase_scheme_and_host_are_recognized():
+    """P2-332 : « Youtube.com/… » (majuscule du clavier d'un téléphone), « HTTPS://WWW.YOUTUBE.COM/… » : même vidéo ;
+    l'identifiant (sensible à la casse) n'est jamais modifié."""
+    from services.video import normalize_video_url as norm, youtube_video_id, youtube_links
+    cases = {"Youtube.com/watch?v=AbCdEf12345": "https://youtube.com/watch?v=AbCdEf12345",
+             "Youtu.be/AbCdEf12345": "https://youtu.be/AbCdEf12345",
+             "HTTPS://WWW.YOUTUBE.COM/watch?v=AbCdEf12345": "https://www.youtube.com/watch?v=AbCdEf12345",
+             "https://music.YouTube.com/watch?v=AbCdEf12345": "https://www.youtube.com/watch?v=AbCdEf12345"}
+    for raw, want in cases.items():
+        assert norm(raw) == want and youtube_video_id(norm(raw)) == "AbCdEf12345", raw
+    assert youtube_embed("https://www.YouTube.com/embed/AbCdEf12345") == \
+        "https://www.youtube.com/embed/AbCdEf12345?enablejsapi=1&playsinline=1"
+    assert youtube_links("Q1 Youtu.be/AAAAAAAAAAA Q2 WWW.YOUTUBE.COM/watch?v=BBBBBBBBBBB") == \
+        ["https://youtu.be/AAAAAAAAAAA", "https://www.youtube.com/watch?v=BBBBBBBBBBB"]
+    for url in ("https://YOUTUBE.COM.evil.example/watch?v=AbCdEf12345", "https://Evil.example/youtube.com/v/AbCdEf12345"):
+        assert youtube_video_id(norm(url)) == "", url
+
+
+def test_benchmark_video_id_ignores_badly_encoded_suffix():
+    """P2-332 : « v=ID%26t=3 » ne doit pas donner « ID&t=3 » (le match de référence serait manqué)."""
+    from services.benchmark_matches import youtube_video_id as bench_id
+    assert bench_id("https://www.youtube.com/watch?v=AbCdEf12345%26t=3") == "AbCdEf12345"
+    assert bench_id("https://youtu.be/AbCdEf12345") == "AbCdEf12345"
+    assert bench_id("https://www.youtube.com/watch?v=short") is None
+
+
+def test_timestamped_link_keeps_only_recognized_video_id():
+    """P2-332 : « v=ID%26t=3 » → lien « revoir à t » avec v=ID (pas « ID&t=3 », vidéo introuvable)."""
+    from services.video import timestamped_video_url
+    assert timestamped_video_url("https://www.youtube.com/watch?v=AbCdEf12345%26t=3", 42) == \
+        "https://www.youtube.com/watch?v=AbCdEf12345&t=42s"
+    assert timestamped_video_url("https://www.youtube.com/watch?v=AbCdEf12345&list=PLx&t=5s", 7) == \
+        "https://www.youtube.com/watch?v=AbCdEf12345&list=PLx&t=7s"

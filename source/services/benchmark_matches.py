@@ -4,6 +4,7 @@ Ground-truth values must come from authoritative sources. The benchmark registry
 is intentionally small and explicit: it is for evaluation, not for fabricating
 analysis on videos the system has not yet processed.
 """
+import re
 from urllib.parse import urlparse, parse_qs
 
 BENCHMARK_MATCHES = [
@@ -80,10 +81,14 @@ def youtube_video_id(url: str) -> str | None:
     except ValueError:
         return None
     host = (parsed.hostname or "").lower()
+    # Identifiant validé (11 caractères du jeu YouTube) : « v=ID%26t=3 » (lien mal encodé) ne doit pas donner
+    # « ID&t=3 » et manquer le match de référence (P2-332).
     if host in {"youtube.com", "www.youtube.com", "m.youtube.com"} and parse_qs(parsed.query).get("v"):
-        return parse_qs(parsed.query)["v"][0]
+        found = re.match(r"[A-Za-z0-9_-]{11}", parse_qs(parsed.query)["v"][0])
+        return found.group(0) if found else None
     if host == "youtu.be":
-        return parsed.path.strip("/").split("/")[0] or None
+        found = re.match(r"[A-Za-z0-9_-]{11}", parsed.path.strip("/").split("/")[0])
+        return found.group(0) if found else None
     # /live/, /shorts/, /embed/, /v/, /watch/ID… : même reconnaissance que le reste de l'appli (P2-85).
     from services.video import youtube_video_id as _video_id
     return _video_id(url.strip()) or None

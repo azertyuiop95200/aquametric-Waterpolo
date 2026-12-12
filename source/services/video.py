@@ -29,6 +29,10 @@ def normalize_video_url(url: str) -> str:
     link = found.group(0).rstrip(".,;)")
     if not re.match(r"^https?://", link, re.I):
         link = "https://" + link
+    # Schéma et nom d'hôte insensibles à la casse : « Youtube.com/watch?v=… » (majuscule ajoutée par le clavier d'un
+    # téléphone) ou « HTTPS://WWW.YOUTUBE.COM/… » désignent la même vidéo. Le chemin et la requête (identifiant de la
+    # vidéo, sensible à la casse) restent intacts (P2-332).
+    link = re.sub(r"^(https?://[^/?#]+)", lambda m: m.group(1).lower(), link, count=1, flags=re.I)
     return re.sub(r"^(https?://)music\.youtube\.com/", r"\1www.youtube.com/", link, flags=re.I)
 
 
@@ -51,12 +55,15 @@ def youtube_embed(url: str) -> str | None:
         r"(?:www\.)?youtube\.com/watch/([A-Za-z0-9_-]{6,})",
         r"(?:www\.)?youtube-nocookie\.com/embed/([A-Za-z0-9_-]{6,})",
     ]
-    host = (urlparse(url).hostname or "").lower()
+    parsed = urlparse(url.strip())
+    host = (parsed.hostname or "").lower()
     if host not in {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be",
                     "youtube-nocookie.com", "www.youtube-nocookie.com"}:
         return None
+    # Hôte comparé en minuscules (« www.YouTube.com/watch?v=… ») ; l'identifiant garde sa casse (P2-332).
+    target = urlunparse(parsed._replace(netloc=parsed.netloc.lower()))
     for pattern in patterns:
-        match = re.search(pattern, url)
+        match = re.search(pattern, target)
         if match:
             return f"https://www.youtube.com/embed/{match.group(1)}?enablejsapi=1&playsinline=1"
     return None
@@ -96,6 +103,10 @@ def timestamped_video_url(url: str, second: float) -> str:
         # ajouté en double était ignoré et chaque « revoir à t » ouvrait le même moment (P1-120).
         kept = [(k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True)
                 if k not in {"t", "start", "time_continue"}]
+        if video_id:
+            # « v=ID%26t=3 » (lien mal encodé) : le paramètre v garde seulement l'identifiant reconnu, sinon le lien
+            # « revoir à t » ouvrait une vidéo introuvable (P2-332).
+            kept = [(k, video_id if k == "v" else v) for k, v in kept]
         kept.append(("t", f"{seconds}s"))
         return urlunparse(parsed._replace(query=urlencode(kept, safe=":/"), fragment=""))
     return url

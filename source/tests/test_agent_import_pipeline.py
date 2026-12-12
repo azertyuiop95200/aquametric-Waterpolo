@@ -865,6 +865,19 @@ def test_youtube_link_pasted_without_scheme_is_accepted():
         assert match.video_url == "https://youtu.be/dQw4w9WgXcQ" and match.video_source == "youtube"
 
 
+def test_youtube_link_with_capitalized_host_is_accepted():
+    """P2-332 : « Youtube.com/watch?v=… » (majuscule ajoutée par le clavier d'un téléphone) est reconnu comme YouTube."""
+    client = _client()
+    r = client.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                  "video_url": "Youtube.com/watch?v=dQw4w9WgXcQ", "input_device": "phone"},
+                    follow_redirects=False)
+    assert r.status_code == 303, r.text
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    with SessionLocal() as db:
+        match = db.get(Match, match_id)
+        assert match.video_url == "https://youtube.com/watch?v=dQw4w9WgXcQ" and match.video_source == "youtube"
+
+
 def test_stats_report_checks_score_against_scoreboard_reading(monkeypatch):
     """P2-63 : le rapport /statistiques compare aussi le score codé (sinon la feuille de totaux) au tableau relu."""
     import services.analysis_product as product
