@@ -1007,7 +1007,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                           f'{" <span class=sub>(n faible)</span>" if r["tirs"] < 4 else ""}</td>' if shots_t[T]
                           else f'<td>{r["buts"]}/–</td><td>–</td>') + '</tr>'
                        for r in sorted(rows.values(), key=lambda r: (-r['tirs'], r['label'].casefold())))
-        what = 'tirs' if shots_t[T] else 'buts'
+        what = ('tir' if shots_t[T] else 'but') + ('s' if zoned > 1 else '')  # P3-90 : « 1 tir », pas « 1 tirs »
         return (f'<table class="coded-zones"><thead><tr><th>Zone codée (fichier)</th><th>Buts/tirs</th><th>%</th></tr></thead>'
                 f'<tbody>{body}</tbody></table><p class="sub">Zones telles qu\'écrites dans le fichier importé '
                 f'({zoned} {what} sur {total} hors penalty' + (' ; les autres sans zone' if zoned < total else '')

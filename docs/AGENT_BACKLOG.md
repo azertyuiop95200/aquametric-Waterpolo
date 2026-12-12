@@ -6844,11 +6844,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Chiffres recalculés à la main : score 3–3, cadrés 67 % / 100 %, % arrêts 25 % / 25 %, contres, arrêts par période,
   temps en tête 22:10 / 0:00 / égalité 9:50, plus longue période sans marquer 14:50 / 21:30, supériorité 1/1 → justes,
   SAUF le tableau par situation → P1-345 corrigé.
-- Fait : P1-345 (tirs d'une source sans situation = « situation non codée », plus « jeu placé »).
-- Tests : 1 nouveau fichier (3 tests, échouent sans le correctif) ; aucun test existant modifié ; suite complète locale
-  2 242 passés (fichiers rapidocr désélectionnés, verts en CI). Poussé sur main.
-- Lacunes : possessions d'une source sans situation toujours « jeu placé » ; « 1 tirs sur 3 » (pluriel) dans la note des
-  zones codées du rapport stats (P3).
+- Fait : P1-345 (tirs d'une source sans situation = « situation non codée », plus « jeu placé ») ; P3-90 (« 1 tir sur
+  3 hors penalty », plus « 1 tirs », note des zones codées, `report.py`).
+- Tests : 1 nouveau fichier (3 tests, échouent sans le correctif) + 1 test ajouté à `test_coded_shot_zone_p2_231.py` ;
+  aucun test existant modifié ; suite complète locale 2 243 passés (fichiers rapidocr désélectionnés, verts en CI).
+  Poussé sur main (2 commits).
+- Lacunes : possessions d'une source sans situation toujours « jeu placé ».
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; même audit de bout en bout « vidéo en plusieurs fichiers » (TestClient + vidéo ffmpeg).

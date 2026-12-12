@@ -33,3 +33,12 @@ def test_zone_from_second_file_completes_the_same_shot():
     events, _ = load_events(merged)
     assert not errors and dup == 1
     assert [(e["type"], e["zone"]) for e in events] == [("tir", "Centre")]
+
+
+
+def test_single_zoned_shot_is_singular_p3_90():
+    one = "periode,chrono,equipe,joueur,type,issue,zone\n1,7:00,A,4,tir,but,Centre\n1,6:00,A,5,tir,arret,\n"
+    merged, _, errors, _ = merge_csv_files([("m.csv", one)])
+    assert not errors
+    html, _ = generate_report(merged)
+    assert "(1 tir sur 2 hors penalty ; les autres sans zone)" in html and "1 tirs" not in html
