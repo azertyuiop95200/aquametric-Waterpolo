@@ -27,6 +27,29 @@ _ORDINAL_WORDS = {
 }
 _WORD = re.compile(r"[a-z]+")
 
+# P2-336 : fichiers découpés automatiquement par les caméras GoPro (limite ~4 Go, soit quelques minutes en 4K : un match
+# filmé d'une traite donne plusieurs « chapitres »). Le numéro de CHAPITRE précède le numéro d'ENREGISTREMENT dans le
+# nom : GX010042, GX020042 (enregistrement 42, chapitres 1 et 2), GX010043… ; ancien schéma GOPR0042 (chapitre 1),
+# GP010042 (chapitre 2), GP020042 (chapitre 3). L'ordre numérique plaçait tous les premiers chapitres avant les
+# seconds (GX010042, GX010043, GX020042) : parties assemblées dans le désordre, périodes et instants faux.
+_GOPRO_FIRST = re.compile(r"^gopr(\d{4})$")
+_GOPRO_CHAPTER = re.compile(r"^(gp|gh|gx|gs|gl)(\d{2})(\d{4})$")
+
+
+def _gopro_key(text: str) -> list | None:
+    """Clé (enregistrement, chapitre) d'un nom de fichier GoPro, ou None. Nom exact seulement (pas de suffixe)."""
+    path = Path(text)
+    stem, ext = path.stem, path.suffix
+    first = _GOPRO_FIRST.match(stem)
+    if first:
+        return ["gopro ", int(first.group(1)), " ", 1, ext]
+    chapter = _GOPRO_CHAPTER.match(stem)
+    if not chapter:
+        return None
+    prefix, number, record = chapter.group(1), int(chapter.group(2)), int(chapter.group(3))
+    # ancien schéma : GOPR = chapitre 1, GP01 = chapitre 2 ; nouveau (GH/GX/GS/GL) : GX01 = chapitre 1
+    return ["gopro ", record, " ", number + 1 if prefix == "gp" else number, ext]
+
 
 def _fold(text: str) -> str:
     """Minuscules sans accents (« Deuxième » -> « deuxieme »)."""
@@ -40,6 +63,9 @@ def natural_key(name: str) -> list:
 
     ``re.split`` avec groupe capturant alterne toujours texte / nombre : les clés restent comparables entre elles."""
     text = _fold(Path(str(name or "")).name)
+    gopro = _gopro_key(text)
+    if gopro is not None:
+        return gopro
     text = _WORD.sub(lambda m: str(_ORDINAL_WORDS[m.group(0)]) if m.group(0) in _ORDINAL_WORDS else m.group(0), text)
     parts = _DIGITS.split(text)
     return [int(t) if i % 2 else t for i, t in enumerate(parts)]

@@ -3065,6 +3065,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (consigne enrichie : « choisir l'équipe de ces fichiers à l'import ») ; valeur autre que A/B → 400.
   Tests : `tests/test_file_team_declared_p2_326.py` (6).
 
+- [x] **P2-336** (passage 225) Multi-fichiers : chapitres GoPro assemblés dans le désordre. Une GoPro découpe un
+  enregistrement long en fichiers de ~4 Go (quelques minutes en 4K) et met le n° de CHAPITRE avant le n° d'enregistrement
+  (`GX010042`, `GX020042`, `GX010043` ; ancien schéma `GOPR0042`, `GP010042`) : l'ordre naturel plaçait tous les premiers
+  chapitres avant les seconds → parties, périodes et instants faux sur un match filmé en plusieurs prises.
+  FAIT (`services/natural_order.py::_gopro_key`, nom exact seulement, clé (enregistrement, chapitre) comparable aux
+  autres clés ; sert aux 3 imports multi-fichiers + dossier local + tracking 3D).
+  Tests : `tests/test_natural_order_gopro_p2_336.py` (3).
+
 ### P3 — nettoyage / optimisation
 - [x] **P3-93** (passage 187) Décimaux affichés avec un point (« 0.0–6.1 s · moment repéré à 2.0 s » dans les
   extraits du rapport HTML, vitesses / erreurs de calibration / temps du suivi 3D, « buts par match » des
