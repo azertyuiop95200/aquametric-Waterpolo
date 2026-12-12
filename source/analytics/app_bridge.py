@@ -984,9 +984,56 @@ SITUATION_SYNONYMS.update({
 })
 
 
+# P2-327 : exports allemands, hongrois, croates/serbes, néerlandais (pays majeurs du water-polo) et compléments
+# espagnols / italiens — mêmes règles que P2-137 : uniquement des équivalences sans ambiguïté, jamais à la place d'une
+# entrée existante. « Strafwurf » / « Ötméteres » / « Peterac » / « Strafworp » (tir ou faute ?), « Ballgewinn » /
+# « Labdaszerzés » (interception ou rebond ?), « Zeit » / « Idő » / « Vrijeme » / « Tijd » (restant, écoulé ou vidéo ?)
+# restent refusés, avec la consigne habituelle.
+_P2_327_HEADERS = {
+    # allemand
+    'mannschaft': 'equipe', 'spieler': 'joueur', 'spielerin': 'joueur', 'viertel': 'periode', 'aktion': 'type',
+    'ereignis': 'type', 'ergebnis': 'issue', 'torhuter': 'gardienne', 'torhuterin': 'gardienne',
+    'torwart': 'gardienne', 'torfrau': 'gardienne', 'restzeit': 'chrono', 'kommentar': 'note',
+    # hongrois
+    'csapat': 'equipe', 'jatekos': 'joueur', 'negyed': 'periode', 'esemeny': 'type', 'eredmeny': 'issue',
+    'kapus': 'gardienne', 'hatralevo_ido': 'chrono', 'megjegyzes': 'note',
+    # croate / serbe (latin)
+    'ekipa': 'equipe', 'momcad': 'equipe', 'igrac': 'joueur', 'igracica': 'joueur', 'cetvrtina': 'periode',
+    'akcija': 'type', 'ishod': 'issue', 'vratar': 'gardienne', 'vratarka': 'gardienne', 'golman': 'gardienne',
+    'preostalo_vrijeme': 'chrono', 'preostalo_vreme': 'chrono',
+    # néerlandais
+    'ploeg': 'equipe', 'speler': 'joueur', 'speelster': 'joueur', 'kwart': 'periode', 'actie': 'type',
+    'resultaat': 'issue', 'doelverdediger': 'gardienne', 'resterende_tijd': 'chrono', 'opmerking': 'note',
+    # espagnol / italien : numéro de bonnet
+    'gorro': 'joueur', 'dorsal': 'joueur', 'calottina': 'joueur', 'calotta': 'joueur',
+}
+_P2_327_TYPES = {
+    'schuss': 'tir', 'wurf': 'tir', 'torwurf': 'tir', 'tor': 'but', 'hinausstellung': 'exclusion',
+    'ballverlust': 'perte', 'auszeit': 'temps_mort', 'zuspiel': 'passe', 'abgefangen': 'interception',
+    'loves': 'tir', 'kiallitas': 'exclusion', 'labdavesztes': 'perte', 'idokeres': 'temps_mort', 'passz': 'passe',
+    'sut': 'tir', 'udarac': 'tir', 'iskljucenje': 'exclusion', 'izgubljena_lopta': 'perte', 'dodavanje': 'passe',
+    'schot': 'tir', 'doelpunt': 'but', 'uitsluiting': 'exclusion', 'balverlies': 'perte',
+    'onderschepping': 'interception', 'intercepcion': 'interception', 'intercetto': 'interception',
+    'intercettamento': 'interception',
+}
+_P2_327_ISSUES = {
+    'tor': 'but', 'gehalten': 'arret', 'parade': 'arret', 'daneben': 'hors_cadre', 'vorbei': 'hors_cadre',
+    'pfosten': 'poteau', 'latte': 'poteau', 'geblockt': 'contre',
+    'vedes': 'arret', 'vedett': 'arret', 'melle': 'hors_cadre', 'kapufa': 'poteau', 'blokk': 'contre',
+    'blokkolt': 'contre',
+    'obrana': 'arret', 'odbrana': 'arret', 'obranjen': 'arret', 'odbranjen': 'arret', 'stativa': 'poteau',
+    'precka': 'poteau', 'blokiran': 'contre', 'blokirano': 'contre',
+    'doelpunt': 'but', 'redding': 'arret', 'gered': 'arret', 'naast': 'hors_cadre', 'paal': 'poteau', 'lat': 'poteau',
+    'geblokt': 'contre', 'geblokkeerd': 'contre',
+}
+for _src, _dst in ((_P2_327_HEADERS, HEADER_SYNONYMS), (_P2_327_TYPES, TYPE_SYNONYMS), (_P2_327_ISSUES, ISSUE_SYNONYMS)):
+    for _k, _v in _src.items():
+        _dst.setdefault(_k, _v)
+
+
 _CAP_HEADERS = ('cap', 'bonnet', '#', 'no', 'num', 'numero', 'cap_number', 'cap_no', 'cap_#', 'numero_de_bonnet',
                 'n_bonnet', 'n_de_bonnet', 'n', 'n_', 'no.', 'n.', 'player_#', 'player_number', 'player_no', 'cap_n',
-                'numero_joueuse', 'numero_joueur', 'n_joueuse', 'n_joueur', 'shirt', 'shirt_number', 'player_cap',
+                'numero_joueuse', 'numero_joueur', 'n_joueuse', 'n_joueur', 'shirt', 'shirt_number', 'player_cap', 'gorro', 'dorsal', 'calottina', 'calotta',
                 'goalkeeper_cap', 'goalkeeper_number', 'goalie_cap', 'goalie_number', 'keeper_cap', 'keeper_number')
 
 
@@ -1191,7 +1238,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             # P2-97 : minutes et secondes en deux colonnes : temps restant ou écoulé ? jamais deviné.
             hint = (" (minutes et secondes sont dans deux colonnes : les réunir en une colonne « chrono » m:ss si c'est "
                     "le temps RESTANT au tableau, ou « temps_ecoule » si c'est le temps écoulé dans la période)")
-        elif 'chrono' in missing and fields & {'time', 'temps', 'heure', 'minute', 'tiempo', 'tempo'}:
+        elif 'chrono' in missing and fields & {'time', 'temps', 'heure', 'minute', 'tiempo', 'tempo', 'zeit', 'ido',
+                                                'vrijeme', 'vreme', 'tijd', 'minuto', 'minuti', 'minuut'}:
             # P2-87 : « Time » / « Temps » ne dit pas si c'est le temps restant, écoulé ou de la vidéo : jamais deviné.
             hint = (" (une colonne « temps » existe mais ne dit pas lequel : la renommer « chrono » si c'est le temps "
                     "RESTANT au tableau, « temps_ecoule » si c'est le temps écoulé dans la période, « video_s » si c'est "

@@ -2991,6 +2991,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-269** (passage 177) Fiche joueuse : un match où la joueuse portait un autre bonnet (bonnet de l'effectif absent du match, nom lu identique) n'apparaissait pas. FAIT : `player_coded_stats._match_row` propose la ligne au nom unique (« nom_autre_bonnet ») quand le bonnet de l'effectif est absent du match ; la fiche dit « Bonnet 8 dans ce match (n° 3 dans l’effectif), rapproché par le nom : à vérifier, hors total » et le total l'exclut (« hors 1 match à vérifier »). Bonnet trouvé = prioritaire ; deux lignes au même nom = rien proposé. Jamais fusionné tout seul. `tests/test_player_other_cap_p2_269.py` (2).
 - [x] **P2-268** (passage 176) Fiche joueuse : les matchs dont la seule donnée est une feuille de totaux par joueuse importée (aucune action codée) apparaissent dans « Match par match », marqués « feuille de totaux importée » (valeurs telles qu'importées, colonne absente = « – »). Un match codé garde le codage. `services/player_coded_stats._box_only_rows`, `templates/player_detail.html`. `tests/test_player_box_score_history_p2_268.py`.
 
+- [x] **P2-327** (passage 215) Exports d'outils/clubs allemands, hongrois, croates/serbes, néerlandais (pays majeurs du
+  water-polo) : en-têtes et valeurs entièrement refusés (« colonnes obligatoires absentes », « type inconnu 'schuss' »).
+  FAIT (`analytics/app_bridge.py`, `_P2_327_*`, ajoutés par `setdefault` : aucune entrée existante remplacée) : en-têtes
+  (Mannschaft/Csapat/Ekipa/Ploeg, Spieler/Játékos/Igrač/Speler, Viertel/Negyed/Četvrtina/Kwart, Aktion/Esemény/Akcija/Actie,
+  Ergebnis/Eredmény/Ishod/Resultaat, gardiennes, « temps restant ») ; bonnet espagnol/italien (Gorro, Dorsal, Calottina) ;
+  types (Schuss, Tor, Hinausstellung, Lövés, Kiállítás, Šut, Isključenje, Schot, Doelpunt, Uitsluiting, pertes, passes,
+  temps morts, interception es/it/nl) ; issues (gehalten, daneben, Pfosten, Védés, Kapufa, Obrana, Stativa, Redding,
+  Naast, Paal…). Restent refusés (ambigus, comme P2-137) : penalty (Strafwurf, Ötméteres, Peterac, Strafworp, Penalti,
+  Rigore), « ballon gagné » (Ballgewinn, Palla recuperata), colonnes de temps non qualifiées (Zeit, Idő, Vrijeme, Tijd,
+  Minuto : consigne « ne dit pas lequel » désormais affichée). Tests : `tests/test_multilang_exports_p2_327.py` (6).
 - [x] **P2-326** (passage 214) Fichier de stats d'une seule équipe SANS colonne equipe ni titre / nom de fichier qui la
   nomme (« feuille.xlsx », « export.csv ») : refusé, il fallait renommer le fichier (constaté en parcours réel Chromium).
   FAIT : champ facultatif `equipe_fichiers` (A = notre équipe / B = adversaire) sur `/matches/{id}/codage/import` et
@@ -7085,3 +7095,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; nouveaux parcours réels Chromium pour trouver des défauts d'import (formats d'export d'autres outils).
+
+
+### 2026-12-12 ~10:40–11:15 UTC (passage 215)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ouverte ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 214.
+- Sonde d'import (exports d'autres langues) : fichiers allemands, hongrois, croates, néerlandais entièrement refusés → P2-327.
+- Fait : P2-327 (vocabulaire d'export multilingue sans ambiguïté).
+- Tests : 6 ajoutés ; suite complète locale 2 276 passés (fichiers rapidocr ignorés) ; CI `v12-ci.yml` sur la branche
+  `agent/p2-327`.
+- Lacunes : aucune nouvelle (penalty / ballon gagné / temps non qualifié restent refusés volontairement).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; autres sondes d'import (exports grecs/serbes cyrilliques, Sportscode/Nacsport réels).
