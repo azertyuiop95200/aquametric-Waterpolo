@@ -566,14 +566,14 @@ def _verify_after_publish(
             derived_dir.mkdir(parents=True, exist_ok=True)
             # Call through V7, the owner of browser-media analysis behavior, so
             # resilience hooks and regression extensions remain compatible.
-            analysis_source, media_info = v14.v10.v7.normalize_browser_capture(
+            analysis_source, media_info = v14.v7.normalize_browser_capture(
                 source_path,
                 derived_dir,
                 fast_analysis=True,
             )
             mosaic = segments >= 4 and total_duration > start + 30.0
             if mosaic:
-                result = v14.v10.v7.run_mosaic_analysis(
+                result = v14.v7.run_mosaic_analysis(
                     db,
                     match,
                     analysis_source,
@@ -586,7 +586,7 @@ def _verify_after_publish(
                 )
             else:
                 encoded_offset = (_FAST_CAPTURE_SENTINEL + start) if rate >= 1.75 else start
-                result = v14.v10.v7.run_rapid_analysis(
+                result = v14.v7.run_rapid_analysis(
                     db,
                     match,
                     analysis_source,

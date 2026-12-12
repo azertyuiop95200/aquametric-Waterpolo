@@ -18,6 +18,10 @@ code moved as is: post-/finish fetch watchdog and History marker
 guards (``_end_guard_decision``). The V12 status handler is kept as
 ``_v12_status`` (the V11/V12 finish handlers, unused since V13, were removed); the V12 page and session handlers keep their
 public names ``turbo_browser_capture_page`` / ``turbo_create_session``.
+
+Since P3-1 (m), it also contains the former V10 layer (code moved as is): adaptive YouTube warmup, bounded final
+verification budget (``_final_scan_budget``) and the video finalizer ``_fast_finalize_capture_job``. Its handlers are
+kept as ``_v10_page`` / ``_v10_status`` / ``_v10_progress_frame``; V10's finish handler (unused since V13) was removed.
 """
 
 from __future__ import annotations
@@ -32,8 +36,11 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-import capture_turbo_routes_v10 as v10
-from analysis_product_routes import EVIDENCE_DIR, _capture_session_dir, _owned_match
+import capture_turbo_routes_v7 as v7  # noqa: F401  (lu comme ``v7.x`` : points de remplacement des tests)
+from analysis_product_routes import EVIDENCE_DIR, UPLOAD_DIR, _capture_session_dir, _owned_match
+from capture_turbo_routes_v7 import turbo_append_chunk as _v7_append_chunk  # ex-V10 (P3-1 m)
+from capture_turbo_routes_v7 import turbo_browser_capture_page as _v7_page
+from capture_turbo_routes_v7 import turbo_create_session as _v7_create_session
 from capture_turbo_routes import _FAST_CAPTURE_SENTINEL, _read_state, _write_state
 from db import SessionLocal, get_db
 from models import AnalysisJob, AutonomousAnalysis, Match, VisionAnalysis
@@ -51,10 +58,270 @@ V14_VIDEO_OCR_SAMPLES = 4
 V14_MOSAIC_VISUAL_SAMPLES = 84
 V14_MOSAIC_OCR_SAMPLES = 8
 
+
+# ---- Ex-couche V10 (P3-1 m, passage 213 : fusionnée ici, code déplacé tel quel) ----
+# Préchauffage YouTube adaptatif, budget de vérification finale borné (``_final_scan_budget``) et finaliseur vidéo
+# ``_fast_finalize_capture_job`` (repli quand les images live ne suffisent pas). Routes V10 renommées
+# ``_v10_page`` / ``_v10_status`` / ``_v10_progress_frame`` (enveloppées par celles de V14) ; le /finish de V10,
+# masqué depuis V13 et jamais appelé, est retiré.
+log10 = logging.getLogger("aquametric.browser_capture.v10")
+
+
+# --- Ex-couche V9 (P3-1, passage 151 : fusionnée ici, comportement inchangé) -----------------------------------
+# - la progression IA en direct ne plafonne plus vers 85 % pendant la lecture des dernières secondes ;
+# - la progression finale 90–99 % ne suit qu'une analyse en cours, jamais un job terminé d'une capture antérieure.
+
+def _json_body(response) -> dict:
+    try:
+        import json
+        return json.loads(bytes(response.body).decode("utf-8"))
+    except Exception:
+        return {}
+
+
+def _v10_progress_frame(
+    match_id: int,
+    request: Request,
+    session_id: str = Form(...),
+    wall_second: float = Form(...),
+    frame: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    """Keep live progress moving continuously into the async handoff window."""
+    response = v7.turbo_progress_frame(
+        match_id=match_id,
+        request=request,
+        session_id=session_id,
+        wall_second=wall_second,
+        frame=frame,
+        db=db,
+    )
+    payload = _json_body(response)
+    progress = payload.get("progress") if isinstance(payload.get("progress"), dict) else None
+    if not progress:
+        return response
+
+    read = max(0.0, min(100.0, float(progress.get("read_percent") or 0.0)))
+    # The previous pre-analysis ceiling yielded ~85.1% at its 99% read cap.
+    # This value is still backed only by decoded live frames and stays below the
+    # 89% finalization handoff.
+    moving = min(87.5, read * 0.884)
+    progress["analysis_percent"] = max(float(progress.get("analysis_percent") or 0.0), round(moving, 1))
+    if read >= 98.0:
+        progress["phase"] = "dernières images live + préparation du dernier fragment"
+
+    user, match = _owned_match(match_id, request, db)
+    root = _capture_session_dir(user, match, session_id)
+    state = _read_state(root)
+    state.update(progress)
+    _write_state(root, state)
+    return JSONResponse({"ok": True, "progress": progress})
+
+
+def _v10_status(
+    match_id: int,
+    request: Request,
+    session_id: str,
+    db: Session = Depends(get_db),
+):
+    """Return session progress without inheriting stale jobs from older runs."""
+    user, match = _owned_match(match_id, request, db)
+    root = _capture_session_dir(user, match, session_id)
+    if not root.is_dir():
+        return JSONResponse({"ok": False, "status": "finished_or_expired"})
+    state = _read_state(root)
+    status = str(state.get("status") or "")
+
+    if status in {"queued_finalization", "finalizing"}:
+        job = db.scalar(
+            select(AnalysisJob)
+            .where(AnalysisJob.match_id == match_id)
+            .order_by(AnalysisJob.id.desc())
+        )
+        if job and str(job.status or "") == "running":
+            raw = max(0, min(100, int(job.progress or 0)))
+            mapped = min(99.0, 92.0 + raw * 0.07)
+            state["analysis_percent"] = max(float(state.get("analysis_percent") or 0.0), round(mapped, 1))
+            state["phase"] = job.message or state.get("phase") or "Vision/OCR final ciblé"
+            state["final_job_progress"] = raw
+    if status in {"complete", "partial"}:
+        state.setdefault("redirect", f"/matches/{match_id}/analysis/result")
+    return JSONResponse({"ok": True, "progress": state})
+
+
+
+def _final_scan_budget(state: dict, start: float, total_duration: float, segments: int) -> tuple[int, int, str]:
+    """Choose a small verification scan without pretending live samples are final stats.
+
+    The browser already sends decoded JPEG frames throughout playback. When that
+    pass is dense, the final video scan only needs to verify the full timeline and
+    materialize the canonical VisionAnalysis. Sparse/fallback captures retain a
+    larger budget.
+    """
+    span = max(0.0, float(total_duration or 0.0) - float(start or 0.0))
+    progressive = max(
+        int(state.get("progressive_samples") or 0),
+        int(state.get("saved_live_frames") or 0),
+    )
+    if progressive >= 80 and segments >= 4:
+        return 120, 24, "dense live coverage"
+    if progressive >= 40:
+        return 132, 28, "live coverage"
+    if span and span <= 1800:
+        return 136, 28, "short capture"
+    return 144, 32, "fallback verification"
+
+
+def _v10_page(match_id: int, request: Request, db: Session = Depends(get_db)):
+    response = _v7_page(match_id=match_id, request=request, db=db)
+    html = bytes(response.body).decode("utf-8")
+
+    # Do not pay a fixed startup penalty on a healthy replay. Warm at x1 (not
+    # x2), wait until every active YouTube player is ready and stable twice, then
+    # rewind to each segment start when recording actually begins. The loop is
+    # bounded to ~3 s for slow connections.
+    html = html.replace(
+        "playPlayers();await new Promise(r=>setTimeout(r,2800));pausePlayers();",
+        "playPlayers();for(let i=0;i<parallelSegments;i++){try{if(ytReady[i]&&ytPlayers[i])ytPlayers[i].setPlaybackRate(1)}catch(_){}}let warmGood=0;for(let i=0;i<12;i++){await new Promise(r=>setTimeout(r,250));const allReady=ytReady.slice(0,parallelSegments).every(Boolean);if(allReady&&!embeddedQualityPoor())warmGood++;else warmGood=0;if(i>=3&&warmGood>=2)break;}pausePlayers();",
+        1,
+    )
+
+    # A quality pause waits for recovery instead of resuming blindly after a
+    # fixed delay. It checks embedded player quality, but is capped at 6.5 s so
+    # a low-resolution source cannot freeze the analysis.
+    html = html.replace(
+        "clearTimeout(qualityRetryTimer);qualityRetryTimer=setTimeout(()=>resumeAfterQualityPause(),2200);",
+        "clearTimeout(qualityRetryTimer);const retryQuality=()=>{const waited=Date.now()-qualityPauseStarted;if(embeddedQualityPoor()&&waited<6500){qualityRetryTimer=setTimeout(retryQuality,900);return}resumeAfterQualityPause()};qualityRetryTimer=setTimeout(retryQuality,1500);",
+        1,
+    )
+    return HTMLResponse(html)
+
+
+def _fast_finalize_capture_job(match_id: int, root_value: str, start: float, total_duration: float, rate: float, segments: int) -> None:
+    """Finalize quickly while keeping V7's patch/test extension points intact."""
+    root = Path(root_value)
+    db = SessionLocal()
+    try:
+        match = db.get(Match, match_id)
+        if not match or not root.is_dir():
+            return
+        source_path = root / "capture.webm"
+        derived_dir = root / "derived"
+        derived_dir.mkdir(parents=True, exist_ok=True)
+        state = _read_state(root)
+        visual_samples, ocr_samples, budget_reason = _final_scan_budget(state, start, total_duration, segments)
+        state.update({
+            "status": "finalizing",
+            "analysis_percent": 90.0,
+            "phase": "normalisation rapide de la capture",
+            "final_visual_budget": visual_samples,
+            "final_ocr_budget": ocr_samples,
+            "final_budget_reason": budget_reason,
+        })
+        _write_state(root, state)
+
+        # Call through the V7 module rather than frozen imports. Besides keeping
+        # existing resilience hooks compatible, this centralizes media-analysis
+        # behavior in the layer that owns it.
+        analysis_source, media_info = v7.normalize_browser_capture(source_path, derived_dir, fast_analysis=True)
+        state = _read_state(root)
+        state.update({
+            "analysis_percent": 92.0,
+            "phase": f"Vision/OCR final ciblé · {visual_samples} images max · {ocr_samples} OCR max",
+            "media_normalization": media_info.get("normalization", "unknown"),
+        })
+        _write_state(root, state)
+
+        if segments >= 4 and total_duration > start + 30.0:
+            result = v7.run_mosaic_analysis(
+                db,
+                match,
+                analysis_source,
+                source_start_second=start,
+                source_duration_seconds=total_duration,
+                playback_rate=rate,
+                parallel_segments=segments,
+                visual_samples=visual_samples,
+                ocr_samples=ocr_samples,
+            )
+        else:
+            encoded_offset = (_FAST_CAPTURE_SENTINEL + start) if rate >= 1.75 else start
+            result = v7.run_rapid_analysis(
+                db,
+                match,
+                analysis_source,
+                derived_dir,
+                include_audio=False,
+                visual_samples=visual_samples,
+                ocr_samples=ocr_samples,
+                source_kind="browser_capture",
+                persist_visual_artifacts=False,
+                time_offset_seconds=encoded_offset,
+            )
+
+        match.status = "browser_capture_analyzed"
+        db.commit()
+        summary = result.get("summary", {}) or {}
+        state = _read_state(root)
+        state.update({
+            "status": "complete",
+            "analysis_percent": 100.0,
+            "read_percent": 100.0,
+            "phase": "rapport Vision prêt",
+            "redirect": f"/matches/{match_id}/analysis/result",
+            "visual_samples": int(summary.get("visual_samples") or 0),
+            "scoreboard_observations": int(summary.get("scoreboard_observations") or 0),
+            "parallel_segments": int(summary.get("parallel_segments") or segments),
+        })
+        _write_state(root, state)
+
+        try:
+            v7.materialize_deep_sequence_pack(
+                db,
+                match,
+                UPLOAD_DIR,
+                EVIDENCE_DIR,
+                max_targets=48,
+                max_clips=0,
+                max_image_targets=0,
+            )
+        except Exception as exc:
+            state = _read_state(root)
+            state["warning"] = f"Rapport principal prêt; enrichissement de séquences partiel: {exc}"
+            state["status"] = "partial"
+            _write_state(root, state)
+            match.status = "browser_capture_analyzed_partial"
+            db.commit()
+        finally:
+            v7._cleanup_pixels_keep_state(root)
+    except Exception as exc:
+        log10.exception("V10 async browser capture finalization failed match=%s", match_id)
+        try:
+            state = _read_state(root)
+            state.update({
+                "status": "failed",
+                "phase": "échec de la consolidation finale · capture conservée pour reprise",
+                "analysis_percent": max(90.0, float(state.get("analysis_percent") or 0.0)),
+                "error": str(exc),
+                "retry_available": True,
+            })
+            _write_state(root, state)
+        except Exception:
+            pass
+        try:
+            match = db.get(Match, match_id)
+            if match:
+                match.status = "browser_capture_failed"
+                db.commit()
+        except Exception:
+            db.rollback()
+    finally:
+        db.close()
+
 # Keep the proven V12 page/session lifecycle (ex-V12 layer, defined below:
 # ``turbo_browser_capture_page`` / ``turbo_create_session``) and V10 chunk upload.
 # ``turbo_progress_frame`` (ex-V13) is defined below. V14 changes final publication only.
-turbo_append_chunk = v10.turbo_append_chunk
+turbo_append_chunk = _v7_append_chunk
 
 
 def _body(response) -> dict:
@@ -200,7 +467,7 @@ def _watchdog_script(match_id: int) -> str:
 
 
 def _v11_page(match_id: int, request: Request, db: Session = Depends(get_db)):
-    response = v10.turbo_browser_capture_page(match_id=match_id, request=request, db=db)
+    response = _v10_page(match_id=match_id, request=request, db=db)
     html = bytes(response.body).decode("utf-8")
     watchdog = _watchdog_script(match_id)
     # Install before all Studio scripts so it cannot lose the /finish response.
@@ -217,7 +484,7 @@ def _v11_status(
     session_id: str,
     db: Session = Depends(get_db),
 ):
-    response = v10.turbo_capture_status(match_id=match_id, request=request, session_id=session_id, db=db)
+    response = _v10_status(match_id=match_id, request=request, session_id=session_id, db=db)
     payload = _body(response)
     progress = payload.get("progress") if isinstance(payload.get("progress"), dict) else None
     if not progress:
@@ -340,7 +607,7 @@ def turbo_create_session(
     analysis_scope_end_second: float = Form(0.0),
     db: Session = Depends(get_db),
 ):
-    response = v10.turbo_create_session(
+    response = _v7_create_session(
         match_id=match_id,
         request=request,
         source_start_second=source_start_second,
@@ -436,7 +703,7 @@ def turbo_progress_frame(
     before_count = int(before.get("saved_live_frames") or 0)
 
     # V12/V11 consumes the upload stream, so pass it through unchanged once.
-    response = v10.turbo_progress_frame(
+    response = _v10_progress_frame(
         match_id=match_id,
         request=request,
         session_id=session_id,
@@ -495,7 +762,7 @@ def _core_fast_finalize_job(
             )
             # Sparse sessions keep the proven seekable-video fallback.
             db.close()
-            v10._fast_finalize_capture_job(match_id, root_value, start, total_duration, rate, segments)
+            _fast_finalize_capture_job(match_id, root_value, start, total_duration, rate, segments)
             return
 
         started = time.monotonic()
@@ -662,7 +929,7 @@ def _v13_finish(
     start = max(0.0, float(state.get("source_start_second") or source_start_second or 0.0))
     total_duration = max(0.0, float(state.get("source_duration_seconds") or source_duration_seconds or 0.0))
     rate = max(1.0, min(4.0, float(state.get("playback_rate") or playback_rate or 1.0)))
-    segments = v10.v7._segments(state.get("parallel_segments") or parallel_segments)
+    segments = v7._segments(state.get("parallel_segments") or parallel_segments)
     coverage = live_frame_coverage(root, state)
     state.update({
         "status": "queued_finalization",
@@ -847,7 +1114,7 @@ def _bounded_video_pass(db, match: Match, root: Path, start: float, total_durati
     })
     _write_state(root, state)
 
-    analysis_source, media_info = v10.v7.normalize_browser_capture(source_path, derived_dir, fast_analysis=True)
+    analysis_source, media_info = v7.normalize_browser_capture(source_path, derived_dir, fast_analysis=True)
     state = _read_state(root)
     if _terminal(state):
         return {"terminal_already": True}
@@ -855,7 +1122,7 @@ def _bounded_video_pass(db, match: Match, root: Path, start: float, total_durati
     _write_state(root, state)
 
     if mosaic:
-        return v10.v7.run_mosaic_analysis(
+        return v7.run_mosaic_analysis(
             db,
             match,
             analysis_source,
@@ -867,7 +1134,7 @@ def _bounded_video_pass(db, match: Match, root: Path, start: float, total_durati
             ocr_samples=ocr_samples,
         )
     encoded_offset = (_FAST_CAPTURE_SENTINEL + start) if rate >= 1.75 else start
-    return v10.v7.run_rapid_analysis(
+    return v7.run_rapid_analysis(
         db,
         match,
         analysis_source,
@@ -1034,7 +1301,7 @@ def turbo_finish_capture(
     start = max(0.0, float(state.get("source_start_second") or source_start_second or 0.0))
     total_duration = max(0.0, float(state.get("source_duration_seconds") or source_duration_seconds or 0.0))
     rate = max(1.0, min(4.0, float(state.get("playback_rate") or playback_rate or 1.0)))
-    segments = v10.v7._segments(state.get("parallel_segments") or parallel_segments)
+    segments = v7._segments(state.get("parallel_segments") or parallel_segments)
     state.update({
         "v14_finalization_scheduled": True,
         "v14_finalization_started_at": time.time(),
