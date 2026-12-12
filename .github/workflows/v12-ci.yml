@@ -73,7 +73,10 @@ jobs:
           assert '/matches/{match_id}/analysis/result' in paths
           assert '/api/matches/{match_id}/performance' in paths
           assert '/api/premium/matches/{match_id}/brief' in paths
-          assert '/analysis-library' in paths
+          # P3-100 : la bibliothèque est servie par un routeur inclus (absent de la liste plate app.routes) ;
+          # vérification par résolution réelle (tests/route_resolution.py, P3-101).
+          from tests.route_resolution import served_module
+          assert served_module(app, 'GET', '/analysis-library') == 'premium_product_routes'
           assert '/coach-intelligence/{coach_id}' in paths
           assert '/profiles/players/{profile_id}' in paths
           assert '/security-status' in paths
