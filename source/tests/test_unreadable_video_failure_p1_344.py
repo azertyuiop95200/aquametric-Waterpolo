@@ -55,4 +55,6 @@ def test_failed_assembly_names_the_unreadable_part(tmp_path):
     step = html[html.index('id="partsAssemblyFailed"'):]
     step = step[:step.index("</span>")]
     assert "q2.mp4" in step and "illisible" in step and "voir le message" not in step
+    # P3-104 : pas de ponctuation doublée (« décodable. : importe-les ») entre le message et la consigne.
+    assert ". :" not in step and ". Importe-les de nouveau ci-dessous." in step
     assert "Aucune vidéo pour ce match" not in html and "Fichiers vidéo non assemblés" in html
