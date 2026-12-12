@@ -71,7 +71,52 @@ SYNONYMS = {
     'time_played': 'minutes', 'minutes_played': 'minutes', 'playing_time': 'minutes',
     'saves_made': 'arrets', 'field_blocks': 'contres', 'shot_blocks': 'contres',
 }
-TOTAL_LABELS = {'total', 'totaux', 'equipe', 'team', 'totals', 'team_total'}
+# P2-329 : en-têtes de feuilles de TOTAUX des pays majeurs du water-polo (allemand, hongrois, croate/serbe latin et
+# cyrillique translittéré, néerlandais, espagnol, italien, russe, grec), comme P2-327/328 pour les journaux
+# d'événements : avant, ces feuilles étaient refusées en bloc (aucune colonne « buts » reconnue). Uniquement des
+# équivalences sans ambiguïté, ajoutées par setdefault (aucune entrée existante remplacée). Restent non lus : « Tor »
+# seul (but ou cage ?), « Passes » / « Передачи » / « Pase » (toutes passes ou décisives ?), « penalty » dans ces
+# langues (tiré, obtenu ou concédé ?), « Zeit » / « Idő » / « Vrijeme » / « Время » (temps de jeu ou instant ?).
+_P2_329_SYNONYMS = {
+    # allemand
+    'mannschaft': 'equipe', 'spieler': 'joueur', 'spielerin': 'joueur', 'nr': 'joueur', 'nummer': 'joueur',
+    'tore': 'buts', 'wurfe': 'tirs', 'torwurfe': 'tirs', 'schusse': 'tirs', 'hinausstellungen': 'exclusions',
+    'paraden': 'arrets', 'ballverluste': 'pertes', 'spielzeit': 'minutes', 'vorlagen': 'passes_dec',
+    # hongrois
+    'csapat': 'equipe', 'jatekos': 'joueur', 'sapkaszam': 'joueur', 'nev': 'nom', 'golok': 'buts',
+    'lovesek': 'tirs', 'kiallitasok': 'exclusions', 'vedesek': 'arrets', 'labdavesztesek': 'pertes',
+    'jatekido': 'minutes', 'golpasszok': 'passes_dec',
+    # croate / serbe (latin, et cyrillique translittéré par analytics/translit.py)
+    'ekipa': 'equipe', 'momcad': 'equipe', 'igrac': 'joueur', 'igracica': 'joueur', 'broj': 'joueur', 'ime': 'nom',
+    'golovi': 'buts', 'pogoci': 'buts', 'sutevi': 'tirs', 'udarci': 'tirs', 'iskljucenja': 'exclusions',
+    'obrane': 'arrets', 'odbrane': 'arrets', 'izgubljene_lopte': 'pertes', 'asistencije': 'passes_dec',
+    'minute': 'minutes', 'minuta': 'minutes',
+    # néerlandais
+    'ploeg': 'equipe', 'speler': 'joueur', 'speelster': 'joueur', 'naam': 'nom', 'doelpunten': 'buts',
+    'schoten': 'tirs', 'uitsluitingen': 'exclusions', 'reddingen': 'arrets', 'balverlies': 'pertes',
+    'speeltijd': 'minutes',
+    # espagnol
+    'equipo': 'equipe', 'jugador': 'joueur', 'jugadora': 'joueur', 'gorro': 'joueur', 'dorsal': 'joueur',
+    'nombre': 'nom', 'goles': 'buts', 'tiros': 'tirs', 'lanzamientos': 'tirs', 'expulsiones': 'exclusions',
+    'paradas': 'arrets', 'asistencias': 'passes_dec', 'perdidas': 'pertes', 'minutos': 'minutes',
+    # italien
+    'squadra': 'equipe', 'giocatore': 'joueur', 'giocatrice': 'joueur', 'calottina': 'joueur', 'calotta': 'joueur',
+    'nome': 'nom', 'reti': 'buts', 'tiri': 'tirs', 'espulsioni': 'exclusions', 'parate': 'arrets',
+    'palle_perse': 'pertes', 'minuti': 'minutes',
+    # russe (translittéré)
+    'komanda': 'equipe', 'igrok': 'joueur', 'nomer': 'joueur', 'imja': 'nom', 'fio': 'nom', 'goly': 'buts',
+    'broski': 'tirs', 'udalenija': 'exclusions', 'sejvy': 'arrets', 'poteri': 'pertes',
+    'golevye_peredaci': 'passes_dec', 'perehvaty': 'interceptions', 'minuty': 'minutes',
+    # grec (translittéré)
+    'omada': 'equipe', 'paiktis': 'joueur', 'paiktria': 'joueur', 'arithmos': 'joueur', 'onoma': 'nom',
+    'gkol': 'buts', 'sout': 'tirs', 'apovoles': 'exclusions', 'apokrouseis': 'arrets', 'asist': 'passes_dec',
+    'chamenes_mpales': 'pertes', 'lepta': 'minutes',
+}
+for _k, _v in _P2_329_SYNONYMS.items():
+    SYNONYMS.setdefault(_k, _v)
+TOTAL_LABELS = {'total', 'totaux', 'equipe', 'team', 'totals', 'team_total',
+                # P2-329 : ligne de totaux des feuilles multilingues (sinon lue comme une joueuse « Gesamt »)
+                'gesamt', 'summe', 'osszesen', 'ukupno', 'totaal', 'totale', 'itogo', 'vsego', 'synolo'}
 MAX_ROWS = 80
 # Cases sans valeur des feuilles officielles (tiret, « n'a pas joué ») : non renseignées, jamais lues comme 0.
 EMPTY_CELLS = {'', '-', '_', 'dnp', 'n/a', 'na'}
@@ -148,7 +193,9 @@ def _column(name):
     return SYNONYMS.get(key, key)
 
 
-_CAP_KEYS = {'bonnet', 'cap', 'numero', 'no', 'num', 'n'}
+_CAP_KEYS = {'bonnet', 'cap', 'numero', 'no', 'num', 'n',
+             # P2-329 : numéro de bonnet multilingue (« Nr » + « Spieler » : le numéro donne la joueuse, Spieler le nom)
+             'nr', 'nummer', 'sapkaszam', 'broj', 'gorro', 'dorsal', 'calottina', 'calotta', 'nomer', 'arithmos'}
 
 
 def _box_header(raw_cols):
