@@ -56,32 +56,6 @@ def _latest(db: Session, model, match_id: int, date_field):
     )
 
 
-@router.get("/analysis-library", response_class=HTMLResponse)
-def operational_analysis_library(
-    request: Request,
-    competition: str = "",
-    team: str = "",
-    db: Session = Depends(get_db),
-):
-    """Compatibility route: the Ultimate product owns the library presentation.
-
-    Some nested FastAPI routers still reach this historical endpoint before a
-    direct app route. Delegating here guarantees the same evidence-rich context
-    and template regardless of which compatible route FastAPI resolves first.
-    """
-    from analysis_library_product_routes import ultimate_analysis_library
-
-    return ultimate_analysis_library(request=request, competition=competition, team=team, db=db)
-
-
-@router.get("/analysis-library/{item_id}", response_class=HTMLResponse)
-def operational_reference_detail(item_id: int, request: Request, db: Session = Depends(get_db)):
-    """Compatibility route for old library detail links."""
-    from analysis_library_product_routes import published_ultimate_detail
-
-    return published_ultimate_detail(item_id=item_id, request=request, db=db)
-
-
 @router.get("/match-analysis/{match_id}", response_class=HTMLResponse)
 def match_analysis_workspace(match_id: int, request: Request, db: Session = Depends(get_db)):
     user = _user(request, db)

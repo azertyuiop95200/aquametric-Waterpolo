@@ -34,7 +34,6 @@ from services.reference_match_rosters import roster_payload
 from services.team_scoring_patterns import build_team_scoring_patterns, append_scoring_patterns_to_zip
 from services.rapid_match_analysis import RapidAnalysisError, run_rapid_analysis
 from services.video import is_http_url, youtube_embed
-from analysis_library_product_routes import router as analysis_library_product_router
 
 BASE_DIR = Path(__file__).resolve().parent
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", BASE_DIR / "uploads"))
@@ -46,7 +45,6 @@ TEMPLATES = Jinja2Templates(directory=BASE_DIR / "templates")
 from services.rating_labels import install_rating_labels  # noqa: E402  (libellés français, P2-162)
 install_rating_labels(TEMPLATES.env)
 router = APIRouter()
-router.include_router(analysis_library_product_router)
 
 
 def _user(request: Request, db: Session):

@@ -27,24 +27,19 @@ def test_real_url_create_and_start_precede_framework_only_routes():
     assert _module(app, "POST", "/matches/1/url-analysis/start") == "analysis_product_routes"
 
 
-def _routes(app, path, method):
-    # Lecture de l'ORDRE de `app.routes` (ne voit pas les routeurs inclus) : gardée pour le seul test ci-dessous,
-    # en attente de la décision P3-100 — par résolution réelle, `/analysis-library` est servie par
-    # `premium_product_routes` (voir tests/test_route_resolution_p3_101.py).
-    return [
-        route for route in app.routes
-        if getattr(route, "path", None) == path
-        and method in (getattr(route, "methods", set()) or set())
-    ]
-
-
-def test_ultimate_library_precedes_legacy_library():
+def test_library_served_by_single_premium_implementation():
+    """P3-100 (décision) : la bibliothèque servie est la page premium (corrections P1-317, couverture en français,
+    requête bornée) ; les enregistrements « ultimate » / « operational », masqués depuis toujours, sont retirés —
+    une seule implémentation par adresse, vérifiée par résolution réelle."""
     from main import app
 
-    library_routes = _routes(app, "/analysis-library", "GET")
-    detail_routes = _routes(app, "/analysis-library/{item_id}", "GET")
-    assert library_routes and library_routes[0].endpoint.__module__ == "analysis_library_product_routes"
-    assert detail_routes and detail_routes[0].endpoint.__module__ == "analysis_library_product_routes"
+    assert _module(app, "GET", "/analysis-library") == "premium_product_routes"
+    assert _module(app, "GET", "/analysis-library/1") == "premium_product_routes"
+    library_modules = {
+        getattr(getattr(r, "endpoint", None), "__module__", None)
+        for r in app.routes if str(getattr(r, "path", "")).startswith("/analysis-library")
+    }
+    assert not library_modules & {"analysis_library_product_routes", "rapid_analysis_routes"}
 
 
 def test_youtube_evidence_is_bounded_to_exact_window():
