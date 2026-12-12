@@ -7048,3 +7048,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; P3-1 suite (V10 / V7).
+
+
+### 2026-12-12 ~08:40–09:35 UTC (passage 213)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 toujours ouverte ; P1-296 : vraie capture
+  YouTube ; P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 212.
+- Fait : P3-1 (m) — fusion V10 → V14 et retrait du /finish V10 mort (4 fichiers de capture au lieu de 5).
+- Tests : aucun test ajouté (déplacement de code) ; 1 import et 5 lectures de source réorientés vers V14, 1 assertion
+  ajustée au /finish réellement servi (89 % → 91 %) ; tests de capture 215 passés ; suite complète locale 2 264 passés
+  (fichiers rapidocr ignorés) ; CI `v12-ci.yml` sur la branche `agent/p3-1-v10` : VERTE. Poussé sur main.
+- Lacunes : aucune nouvelle. Fusion V7 → V14 jugée à faible gain (nombreux points de remplacement des tests).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; P3 restants (V7 → V14 facultatif).
