@@ -300,7 +300,7 @@ def _v15_status(
         rescued = v14._publish_fallback_report(match_id, str(root), reason)
         if rescued:
             try:
-                v14.v12._close_finalize_marker(match_id, str(root))
+                v14._close_finalize_marker(match_id, str(root))
             except Exception:
                 pass
             _clear_start_marker(root)
@@ -423,7 +423,7 @@ def _publish_report_first(match_id: int, root: Path) -> dict:
     except Exception:
         pass
     try:
-        v14.v12._close_finalize_marker(match_id, str(root))
+        v14._close_finalize_marker(match_id, str(root))
     except Exception:
         pass
 

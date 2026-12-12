@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from analysis_product_routes import _capture_session_dir
 from capture_turbo_routes import _read_state, _write_state
-from capture_turbo_routes_v12 import _end_guard_decision
+from capture_turbo_routes_v14 import _end_guard_decision  # ex-V12 fusionnée dans V14 (P3-1, passage 212)
 from db import SessionLocal
 from main import app
 from models import Match, User

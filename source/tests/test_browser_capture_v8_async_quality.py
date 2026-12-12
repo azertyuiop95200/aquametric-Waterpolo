@@ -100,8 +100,8 @@ def test_v10_adapts_warmup_and_v16_removes_final_report_wait():
 
 
 def test_v11_has_independent_post_finish_watchdog_and_history_marker():
-    # Couche V11 fusionnée dans V12 (P3-1, passage 209).
-    source = (ROOT / "capture_turbo_routes_v12.py").read_text(encoding="utf-8")
+    # Couche V11 fusionnée dans V12 (P3-1, passage 209), elle-même fusionnée dans V14 (passage 212).
+    source = (ROOT / "capture_turbo_routes_v14.py").read_text(encoding="utf-8")
     extensions = (ROOT / "extensions.py").read_text(encoding="utf-8")
     assert "aquametric-v11-final-watchdog" in source
     assert "response.clone().json()" in source
