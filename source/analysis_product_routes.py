@@ -238,12 +238,16 @@ def start_real_analysis(
     _, match = _owned_match(match_id, request, db)
     if _is_owned_upload(match):
         from models import AnalysisJob
-        from video_action_routes import upload_analysis_background, workflow_active
-        if not workflow_active(db, match.id):
-            job = AnalysisJob(match_id=match.id, stage="video_workflow", status="queued", progress=0,
-                              message="Analyse en attente : lecture du fichier vidéo.")
-            db.add(job)
-            db.commit()
+        from video_action_routes import upload_analysis_background, workflow_start_guard
+        try:  # P1-351 : vérification + création du job d'un seul tenant (clics rapprochés = une seule analyse)
+            with workflow_start_guard(db, match.id):
+                job = AnalysisJob(match_id=match.id, stage="video_workflow", status="queued", progress=0,
+                                  message="Analyse en attente : lecture du fichier vidéo.")
+                db.add(job)
+                db.commit()
+        except HTTPException:
+            job = None  # analyse déjà en cours : la page résultat la suit (comportement historique)
+        if job is not None:
             background_tasks.add_task(upload_analysis_background, match.id, job.id,
                                       include_audio.lower() in {"1", "true", "on", "yes"})
         return RedirectResponse(f"/matches/{match_id}/analysis/result", status_code=303)

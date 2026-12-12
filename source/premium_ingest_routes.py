@@ -165,6 +165,12 @@ def _store_uploads(uploads: list, user_id: int, team_id: int):
     return "", parts
 
 
+def _discard_stored(video_path: str, part_names: list) -> None:
+    for name in [video_path, *part_names]:
+        if name:
+            (UPLOAD_DIR / Path(name).name).unlink(missing_ok=True)
+
+
 def _queue_upload_workflow(db: Session, background_tasks: BackgroundTasks, match: Match, parts: list):
     # Même chemin que « Lancer l'analyse » : un AnalysisJob visible par la page résultat
     # (progression) et qui empêche un second lancement concurrent de la même vidéo.
@@ -237,10 +243,16 @@ def append_match_video(
         for name, _ in stored:
             (UPLOAD_DIR / name).unlink(missing_ok=True)
         raise HTTPException(status_code=400, detail=duplicate_message(found))
-    match.status = "analysis_queued"
-    job = AnalysisJob(match_id=match.id, stage="video_workflow", status="queued", progress=0,
-                      message="Analyse en attente : ajout des nouvelles parties vidéo.")
-    db.add(job); db.commit()
+    from video_action_routes import workflow_start_guard
+    try:  # P1-351 : double envoi = parties ajoutées une seule fois, pas d'assemblage concurrent
+        with workflow_start_guard(db, match.id):
+            match.status = "analysis_queued"
+            job = AnalysisJob(match_id=match.id, stage="video_workflow", status="queued", progress=0,
+                              message="Analyse en attente : ajout des nouvelles parties vidéo.")
+            db.add(job); db.commit()
+    except HTTPException:
+        _discard_stored("", [name for name, _ in stored])
+        raise
     background_tasks.add_task(append_parts_background, match.id, job.id,
                               [name for name, _ in stored], [orig for _, orig in stored], True, insert_before)
     return RedirectResponse(f"/matches/{match.id}/analysis/result", status_code=303)
@@ -338,10 +350,19 @@ def attach_match_video(
     if not uploads:
         raise HTTPException(status_code=400, detail="Sélectionne au moins un fichier vidéo.")
     video_path, parts = _store_uploads(uploads, user.id, match.team_id)
-    # P1-318 : instants du codage relevés sur le lien YouTube → « à vérifier » sur le fichier importé.
-    from services.coding_timebase import record_on_attach
-    record_on_attach(db, match, user.id)
-    match.video_source, match.video_path, match.status = "upload", video_path, "analysis_queued"
-    db.commit()
-    _queue_upload_workflow(db, background_tasks, match, parts)
+    from video_action_routes import workflow_start_guard
+    try:  # P1-351 : double envoi du formulaire = une seule vidéo rattachée, une seule analyse
+        with workflow_start_guard(db, match.id):
+            db.refresh(match)
+            if match.video_source == "upload" and match.video_path:
+                raise HTTPException(status_code=409, detail="Ce match a déjà une vidéo importée : utilise « Lancer / relancer l’analyse ».")
+            # P1-318 : instants du codage relevés sur le lien YouTube → « à vérifier » sur le fichier importé.
+            from services.coding_timebase import record_on_attach
+            record_on_attach(db, match, user.id)
+            match.video_source, match.video_path, match.status = "upload", video_path, "analysis_queued"
+            db.commit()
+            _queue_upload_workflow(db, background_tasks, match, parts)
+    except HTTPException:
+        _discard_stored(video_path, [stored for stored, _ in parts])
+        raise
     return RedirectResponse(f"/matches/{match.id}/analysis/result", status_code=303)

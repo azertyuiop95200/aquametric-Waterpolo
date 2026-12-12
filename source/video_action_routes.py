@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
 from pathlib import Path
-from threading import Lock
+from threading import Lock, get_ident
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
@@ -23,6 +24,11 @@ _CLIP_LOCK = Lock()
 
 _RUNNING_UPLOADS: set[int] = set()
 _RUNNING_LOCK = Lock()
+# P1-351 : fil d'exécution propriétaire de l'analyse de chaque match (+ profondeur : l'assemblage des parties appelle
+# lui-même ``upload_analysis_background`` dans le même fil). Un 2ᵉ fil ne lance JAMAIS une analyse concurrente.
+_RUNNING_OWNERS: dict[int, tuple[int, int]] = {}
+_START_LOCK = Lock()
+WORKFLOW_BUSY = "Une analyse vidéo est déjà en cours pour ce match."
 
 
 def workflow_active(db, match_id):
@@ -35,6 +41,56 @@ def workflow_active(db, match_id):
                     .order_by(AnalysisJob.id.desc()))
     return bool(job and job.status in {"running", "queued"} and
                 datetime.now(timezone.utc).timestamp() - job.created_at.replace(tzinfo=timezone.utc).timestamp() < 1200)
+
+
+@contextmanager
+def workflow_start_guard(db, match_id, detail: str = WORKFLOW_BUSY):
+    """P1-351 : vérification « aucune analyse en cours » + création du job, d'un seul tenant.
+
+    Sans ce verrou, deux clics rapprochés (« Lancer l'analyse », import, ajout de parties) passaient tous deux la
+    vérification avant que l'un ait enregistré son job : deux analyses tournaient en même temps sur le même match.
+    L'appelant crée et enregistre son job DANS le bloc ; analyse déjà en cours = HTTPException 409.
+    """
+    with _START_LOCK:
+        if workflow_active(db, match_id):
+            raise HTTPException(status_code=409, detail=detail)
+        yield
+
+
+def _claim_run(match_id) -> bool:
+    mid, me = int(match_id), get_ident()
+    with _RUNNING_LOCK:
+        owner = _RUNNING_OWNERS.get(mid)
+        if owner is not None and owner[0] != me:
+            return False
+        _RUNNING_OWNERS[mid] = (me, (owner[1] if owner else 0) + 1)
+        _RUNNING_UPLOADS.add(mid)
+        return True
+
+
+def _release_run(match_id) -> None:
+    mid = int(match_id)
+    with _RUNNING_LOCK:
+        owner = _RUNNING_OWNERS.get(mid)
+        if owner is None or owner[1] <= 1:
+            _RUNNING_OWNERS.pop(mid, None)
+            _RUNNING_UPLOADS.discard(mid)
+        else:
+            _RUNNING_OWNERS[mid] = (owner[0], owner[1] - 1)
+
+
+def _drop_duplicate_run(match_id, job_id, part_names=()) -> None:
+    """Demande arrivée pendant une analyse du même match : son job est retiré (la page résultat continue de suivre
+    l'analyse en cours) et ses fichiers de parties, jamais assemblés, supprimés. Rien n'est inventé ni écrasé."""
+    from analysis_product_routes import UPLOAD_DIR
+    for name in part_names or ():
+        (UPLOAD_DIR / Path(name).name).unlink(missing_ok=True)
+    with SessionLocal() as db:
+        job = db.get(AnalysisJob, job_id)
+        if job is not None and job.status == "queued":
+            db.delete(job)
+            db.commit()
+    print(f"[upload-analysis] match {match_id} : analyse déjà en cours, demande en double (job {job_id}) ignorée")
 
 
 def _owned(match_id, request, db):
@@ -61,13 +117,13 @@ def run_upload_actions(match_id):
 
 
 def upload_analysis_background(match_id, job_id, include_audio):
-    with _RUNNING_LOCK:
-        _RUNNING_UPLOADS.add(int(match_id))
+    if not _claim_run(match_id):
+        _drop_duplicate_run(match_id, job_id)
+        return
     try:
         _upload_analysis(match_id, job_id, include_audio)
     finally:
-        with _RUNNING_LOCK:
-            _RUNNING_UPLOADS.discard(int(match_id))
+        _release_run(match_id)
 
 
 def _upload_analysis(match_id, job_id, include_audio):
@@ -180,13 +236,13 @@ def _convert_parts(parts: list, db=None, job=None) -> list:
 
 def upload_parts_background(match_id, job_id, part_names, original_names, include_audio):
     """Plusieurs fichiers d'un même match : assemblage en une chronologie, puis workflow normal."""
-    with _RUNNING_LOCK:
-        _RUNNING_UPLOADS.add(int(match_id))
+    if not _claim_run(match_id):
+        _drop_duplicate_run(match_id, job_id, part_names)
+        return
     try:
         _assemble_then_analyse(match_id, job_id, part_names, original_names, include_audio)
     finally:
-        with _RUNNING_LOCK:
-            _RUNNING_UPLOADS.discard(int(match_id))
+        _release_run(match_id)
 
 
 def _assemble_then_analyse(match_id, job_id, part_names, original_names, include_audio):
@@ -223,13 +279,13 @@ def _assemble_then_analyse(match_id, job_id, part_names, original_names, include
 def append_parts_background(match_id, job_id, part_names, original_names, include_audio, position=None):
     """Nouvelles parties ajoutées à la fin (P2-62) ou insérées avant la partie ``position`` (P2-64, 0 = au début)
     d'une vidéo déjà importée, puis workflow normal."""
-    with _RUNNING_LOCK:
-        _RUNNING_UPLOADS.add(int(match_id))
+    if not _claim_run(match_id):
+        _drop_duplicate_run(match_id, job_id, part_names)
+        return
     try:
         _append_then_analyse(match_id, job_id, part_names, original_names, include_audio, position)
     finally:
-        with _RUNNING_LOCK:
-            _RUNNING_UPLOADS.discard(int(match_id))
+        _release_run(match_id)
 
 
 def _append_then_analyse(match_id, job_id, part_names, original_names, include_audio, position=None):
