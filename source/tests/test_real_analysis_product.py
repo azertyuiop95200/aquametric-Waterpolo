@@ -3,36 +3,39 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _routes(app, path, method):
-    return [
-        route for route in app.routes
-        if getattr(route, "path", None) == path
-        and method in (getattr(route, "methods", set()) or set())
-    ]
+def _module(app, method, path):
+    """Module de la route qui sert réellement l'adresse concrète (P3-101 : résolution réelle, routeurs inclus
+    compris, au lieu de l'ordre trompeur de `app.routes`)."""
+    from tests.route_resolution import served_module
+
+    return served_module(app, method, path)
 
 
 def test_real_analysis_routes_precede_legacy_placeholder():
     from main import app
 
-    start_routes = _routes(app, "/matches/{match_id}/analysis/start", "POST")
-    assert start_routes
-    assert start_routes[0].endpoint.__module__ == "analysis_product_routes"
-
-    paths = {getattr(route, "path", None) for route in app.routes}
-    assert "/matches/{match_id}/analysis/result" in paths
-    assert "/matches/{match_id}/analysis/evidence-pack" in paths
-    assert "/matches/{match_id}/analysis/export.zip" in paths
+    assert _module(app, "POST", "/matches/1/analysis/start") == "analysis_product_routes"
+    for method, path in (("GET", "/matches/1/analysis/result"), ("POST", "/matches/1/analysis/evidence-pack"),
+                         ("GET", "/matches/1/analysis/export.zip")):
+        assert _module(app, method, path) is not None, path
 
 
 def test_real_url_create_and_start_precede_framework_only_routes():
     from main import app
 
-    create_routes = _routes(app, "/analysis/url/create", "POST")
-    start_routes = _routes(app, "/matches/{match_id}/url-analysis/start", "POST")
-    assert create_routes and create_routes[0].endpoint.__module__ in {
-        "analysis_product_routes", "analysis_input_routes_v3"
-    }
-    assert start_routes and start_routes[0].endpoint.__module__ == "analysis_product_routes"
+    assert _module(app, "POST", "/analysis/url/create") in {"analysis_product_routes", "analysis_input_routes_v3"}
+    assert _module(app, "POST", "/matches/1/url-analysis/start") == "analysis_product_routes"
+
+
+def _routes(app, path, method):
+    # Lecture de l'ORDRE de `app.routes` (ne voit pas les routeurs inclus) : gardée pour le seul test ci-dessous,
+    # en attente de la décision P3-100 — par résolution réelle, `/analysis-library` est servie par
+    # `premium_product_routes` (voir tests/test_route_resolution_p3_101.py).
+    return [
+        route for route in app.routes
+        if getattr(route, "path", None) == path
+        and method in (getattr(route, "methods", set()) or set())
+    ]
 
 
 def test_ultimate_library_precedes_legacy_library():

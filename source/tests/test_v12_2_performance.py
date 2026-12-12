@@ -59,8 +59,9 @@ def test_player_breakdown_and_shot_preference_guardrails():
 
 def test_v12_2_routes_and_template_are_integrated():
     from main import app
-    paths = {getattr(r, "path", None) for r in app.routes}
-    assert "/api/matches/{match_id}/performance" in paths
+    from tests.route_resolution import served_route  # P3-101 : adresse réellement servie
+
+    assert served_route(app, "GET", "/api/matches/1/performance") is not None
     template = Path(__file__).resolve().parents[1] / "templates" / "match_intelligence.html"
     text = template.read_text(encoding="utf-8")
     assert 'id="performance-intelligence"' in text

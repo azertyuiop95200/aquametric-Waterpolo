@@ -40,10 +40,12 @@ def test_clean_report_uses_non_measured_instead_of_fake_zero():
 
 
 def test_clean_report_route_has_priority():
-    routes = [r for r in app.routes if getattr(r, "path", None) == "/matches/{match_id}/analysis/result" and "GET" in (getattr(r, "methods", set()) or set())]
-    assert routes
+    from tests.route_resolution import served_route
+
+    route = served_route(app, "GET", "/matches/1/analysis/result")  # P3-101 : résolution réelle
+    assert route is not None
     # The priority wrapper now owns the public route so it can recover an
     # interrupted browser-capture session before rendering. It must still
     # delegate the actual report HTML to the canonical clean V2 renderer.
-    assert routes[0].endpoint.__module__ == "priority_analysis_routes"
+    assert route.endpoint.__module__ == "priority_analysis_routes"
     assert priority_analysis_routes._clean_analysis_result_v2.__module__ == "analysis_result_clean_v2"

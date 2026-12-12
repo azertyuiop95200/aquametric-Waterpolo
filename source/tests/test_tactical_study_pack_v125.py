@@ -12,8 +12,9 @@ def read(rel):
 
 
 def test_tactical_study_pack_route_is_registered():
-    routes = [(getattr(r, "path", ""), set(getattr(r, "methods", set()) or set())) for r in app.routes]
-    assert any(path == "/matches/{match_id}/intelligence/study-pack" and "POST" in methods for path, methods in routes)
+    from tests.route_resolution import served_route  # P3-101 : adresse réellement servie
+
+    assert served_route(app, "POST", "/matches/1/intelligence/study-pack") is not None
 
 
 def test_match_intelligence_exposes_micro_clips_and_key_frames():

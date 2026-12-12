@@ -39,10 +39,10 @@ def test_postgres_urls_are_normalized_for_psycopg3():
 def test_v12_routes_and_security_headers_are_installed():
     from main import app
     from fastapi.testclient import TestClient
-    paths = {getattr(r, "path", None) for r in app.routes}
-    assert "/matches/{match_id}/intelligence" in paths
-    assert "/profiles/players/{profile_id}" in paths
-    assert "/coach-intelligence/{coach_id}" in paths
+    from tests.route_resolution import served_route  # P3-101 : adresse réellement servie
+
+    for path in ("/matches/1/intelligence", "/profiles/players/1", "/coach-intelligence/1"):
+        assert served_route(app, "GET", path) is not None, path
     r = TestClient(app).get("/health")
     assert r.status_code == 200
     assert r.headers.get("x-content-type-options") == "nosniff"
