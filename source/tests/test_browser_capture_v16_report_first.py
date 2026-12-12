@@ -85,7 +85,7 @@ def test_finish_publishes_100_before_optional_verification(monkeypatch):
     # The test deliberately uses an invalid WebM. Heavy verification is made a
     # no-op: report publication itself must not depend on video decode success.
     monkeypatch.setattr(v16, "_verify_after_publish", lambda *args, **kwargs: None)
-    monkeypatch.setattr(v16.v15.v14, "_enrich_after_report", lambda *args, **kwargs: None)
+    monkeypatch.setattr(v16.v14, "_enrich_after_report", lambda *args, **kwargs: None)
 
     match_id = _create_match()
     session = client.post(
@@ -169,7 +169,7 @@ def test_finish_publishes_100_before_optional_verification(monkeypatch):
 
 def test_youtube_part_capture_redirects_to_parts_list(tmp_path, monkeypatch):
     """P2-23 : la fin de capture d'une partie YouTube ramène à la liste des parties (partie suivante proposée)."""
-    monkeypatch.setattr(v16.v15.v14, "_publish_fallback_report", 
+    monkeypatch.setattr(v16.v14, "_publish_fallback_report", 
                         lambda match_id, root, reason: dict(_read_state(Path(root)), status="partial"))
     part_root, plain_root = tmp_path / "part", tmp_path / "plain"
     _write_state(part_root, {"youtube_part": 2, "youtube_part_offset_s": 900.0})

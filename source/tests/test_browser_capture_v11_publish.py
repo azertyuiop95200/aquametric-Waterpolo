@@ -78,7 +78,7 @@ def test_v11_history_marker_closes_when_v16_report_is_published(monkeypatch):
     # The history marker must close at report publication, independently of the
     # optional heavy enrichment that follows. A partial result is still terminal.
     monkeypatch.setattr(v16, "_verify_after_publish", lambda *args, **kwargs: None)
-    monkeypatch.setattr(v16.v15.v14, "_enrich_after_report", lambda *args, **kwargs: None)
+    monkeypatch.setattr(v16.v14, "_enrich_after_report", lambda *args, **kwargs: None)
 
     r = client.post(
         f"/matches/{match_id}/analysis/browser-capture/finish",
