@@ -633,10 +633,18 @@ def insights(S, spatial=None):
         out.append(f"Exclusions codées d'un seul côté : {E(S['noms'][other(T)])} {nb(n_other, 'exclusion')} commises, "
                    f"{E(S['noms'][T])} aucune — celles {de(S['noms'][T])} probablement non codées : bilan des exclusions, "
                    f"supériorités {de(S['noms'][other(T)])} et infériorités {de(S['noms'][T])} non mesurés (à vérifier).")
+    # P1-347 : supériorités sans exclusion codée (plancher hors brutalité) = exclusions obtenues sous-comptées.
+    missing_excl = lambda X: bool(X.get('sup_occasions_plancher') and not X.get('sup_occasions_plancher_brutalite'))
     if diff and not S.get('equipes_non_codees') and not one_side:  # P1-245, P1-335
-        lead = A if diff > 0 else B
-        out.append(f"Bilan des exclusions favorable à <b>{E(lead['nom'])}</b> (+{abs(diff)}) : chaque exclusion offre jusqu'à 20 s de jeu à 6 contre 5 (fin anticipée sur but ou récupération du "
-                       "ballon par l'équipe en infériorité), principale situation spéciale du jeu.")
+        lead, trail = (A, B) if diff > 0 else (B, A)
+        if missing_excl(trail):
+            out.append(f"Bilan des exclusions non établi : {E(lead['nom'])} en a obtenu {abs(diff)} de plus dans le codage, mais "
+                       f"{E(trail['nom'])} a des attaques en supériorité sans exclusion adverse codée (exclusions "
+                       f"{de(lead['nom'])} probablement non toutes codées) — à vérifier.")
+        else:
+            gap = f"au moins +{abs(diff)}" if missing_excl(lead) else f"+{abs(diff)}"
+            out.append(f"Bilan des exclusions favorable à <b>{E(lead['nom'])}</b> ({gap}) : chaque exclusion offre jusqu'à 20 s de jeu à 6 contre 5 (fin anticipée sur but ou récupération du "
+                           "ballon par l'équipe en infériorité), principale situation spéciale du jeu.")
     ax = S.get('apres_exclusion') or {}
     parts = [f"{E(S['noms'][T])} {r['suivies_but']}/{r['exclusions']}"
              + (f" (dont {r['fenetre_incomplete']} en fin de période, fenêtre incomplète)" if r.get('fenetre_incomplete') else '')

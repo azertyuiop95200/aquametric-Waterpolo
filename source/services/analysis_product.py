@@ -656,7 +656,15 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
             "04_sequences : candidats automatiques et séquences tactiques\n"
             "05_evidence : clips/images locaux réellement liés aux timestamps + index des références externes\n"
             "06_sources : référence publique/officielle éventuelle et contrat de preuve\n"
-            "07_statistiques : rapport statistique complet, codage (CSV) et feuille de totaux importée\n\n"
+            "07_statistiques : rapport statistique complet, codage (CSV) et feuille de totaux importée\n"
+            # P3-91 : dossiers ajoutés par d'autres modules, absents de ce sommaire jusqu'ici.
+            "07_rosters : effectifs connus (équipe et adversaire) avec leur source ; vides = non renseignés\n"
+            "08_official_context : contexte officiel public éventuel (matchs candidats, rencontres liées, classement) ; "
+            "vides = rien trouvé\n"
+            "08_suivi_video : résumé du suivi vidéo calibré, présent seulement si un suivi a été lancé (pistes anonymes, "
+            "mesures automatiques à vérifier)\n"
+            "09_tactique : analyse Tracking 3D rattachée, présente seulement si elle existe (observations et actions "
+            "détectées = candidats à vérifier, jamais comptés dans les statistiques codées)\n\n"
             "Les extraits locaux proviennent des fichiers importés ou de la capture envoyée par l'utilisateur. Un lien tiers seul ne fournit pas de fichier vidéo.\n"
         )
         # P3-86 : match sans aucune vidéo (fichiers de stats seuls) — même règle que le rapport portable (P1-326).
