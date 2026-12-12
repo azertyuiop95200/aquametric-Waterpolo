@@ -7103,7 +7103,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Sonde d'import (exports d'autres langues) : fichiers allemands, hongrois, croates, néerlandais entièrement refusés → P2-327.
 - Fait : P2-327 (vocabulaire d'export multilingue sans ambiguïté).
 - Tests : 6 ajoutés ; suite complète locale 2 276 passés (fichiers rapidocr ignorés) ; CI `v12-ci.yml` sur la branche
-  `agent/p2-327`.
+  `agent/p2-327` : VERTE. Poussé sur main.
 - Lacunes : aucune nouvelle (penalty / ballon gagné / temps non qualifié restent refusés volontairement).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
