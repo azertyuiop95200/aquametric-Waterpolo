@@ -7036,7 +7036,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   inchangées) ; tests de capture 122 passés ; suite complète locale 2 264 passés (fichiers rapidocr ignorés) ; CI
   `v12-ci.yml` sur la branche `agent/p3-1-v12` : VERTE. Poussé sur main.
 - Lacunes : `_v11_finish` / `_v12_finish` (ex-V11/V12) étaient du code mort depuis V13 → retirées (l). (l) : tests de
-  capture 124 passés, suite complète locale et CI : voir ligne suivante.
+  capture 124 passés, suite complète locale 2 264 passés, CI `v12-ci.yml` (branche `agent/p3-1-l`) VERTE. Poussé.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; P3-1 suite (V10 / V7).
