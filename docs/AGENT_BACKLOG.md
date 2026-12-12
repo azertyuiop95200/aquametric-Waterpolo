@@ -7177,8 +7177,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Sonde des liens YouTube (20 variantes comparées entre `services/video`, `benchmark_matches`, `tracking3d/youtube`) :
   hôte en majuscules refusé, identifiant mal encodé propagé → P2-332.
 - Fait : P2-332.
-- Tests : 4 ajoutés ; suite complète locale (fichiers rapidocr ignorés) : voir CI ; CI `v12-ci.yml` sur la branche
-  `agent/p2-332`.
+- Tests : 4 ajoutés ; suite complète locale 2 336 passés (fichiers rapidocr ignorés, 8 min) ; CI `v12-ci.yml` sur la
+  branche `agent/p2-332` : VERTE. Poussé sur main.
 - Lacunes : aucune nouvelle (attribution_link, /playlist, /@chaîne restent refusés volontairement : pas une vidéo unique).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
