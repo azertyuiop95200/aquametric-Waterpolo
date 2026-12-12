@@ -12,7 +12,6 @@ from services.team_evidence_coverage import team_evidence_coverage, coverage_tot
 from services.scouting_player_resources import scouting_player_resources, scouting_team_resource_summary
 from analysis_product_routes import router as analysis_product_router
 from analysis_match_routes import router as analysis_match_router
-from analysis_library_routes_v2 import router as analysis_library_router
 
 BASE_DIR = Path(__file__).resolve().parent
 TEMPLATES = Jinja2Templates(directory=BASE_DIR / "templates")
@@ -122,8 +121,7 @@ def enriched_scouting_detail(team_id: int, request: Request, db: Session = Depen
 
 
 # Route order is intentional. The real result-first analysis product must be
-# installed before both the older operational library and main.py's historical
+# installed before main.py's historical
 # placeholder routes. FastAPI resolves the first matching route.
 router.include_router(analysis_product_router)
-router.include_router(analysis_library_router)
 router.include_router(analysis_match_router)

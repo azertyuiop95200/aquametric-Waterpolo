@@ -22,7 +22,7 @@ from services.tactical_engine import analyze_match_tactics
 from services.ratings import calculate_player_rating
 from services.scoreboard_ocr import ocr_available
 from services.video import youtube_embed
-from analysis_library_routes_v2 import _quarter_review
+from services.quarter_review import quarter_review as _quarter_review
 
 BASE_DIR = Path(__file__).resolve().parent
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", BASE_DIR / "uploads"))

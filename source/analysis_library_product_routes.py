@@ -22,7 +22,7 @@ from models import (
     User,
     VisionAnalysis,
 )
-from analysis_library_routes_v2 import _quarter_review
+from services.quarter_review import quarter_review as _quarter_review
 from services.analysis_product import analysis_snapshot
 from services.video import youtube_embed
 from services.rating_labels import install_rating_labels

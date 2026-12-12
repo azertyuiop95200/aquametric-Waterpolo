@@ -11,13 +11,57 @@ from urllib.parse import urlencode
 
 from fastapi import Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from db import get_db
-from models import Match
+from models import Club, Match, Team
 from analysis_product_routes import _user
-from analysis_input_routes_v2 import _free_team
 from services.video import is_http_url, normalize_video_url, youtube_embed
+
+
+# Équipes libres (ex-`analysis_input_routes_v2`, fusionné ici, P3-99) : deux noms quelconques + une catégorie.
+def _category(value: str) -> str:
+    token = (value or "").strip().lower()
+    if token in {"women", "woman", "female", "f", "feminin", "féminin", "feminine", "féminine"}:
+        return "Women"
+    if token in {"men", "man", "male", "m", "masculin", "masculine"}:
+        return "Men"
+    return "Mixed/Other"
+
+
+def _free_team(db: Session, user, name: str, competition: str, category: str) -> Team:
+    clean = (name or "").strip()[:160]
+    if not clean:
+        raise HTTPException(status_code=400, detail="Le nom de l'équipe est obligatoire.")
+    cat = _category(category)
+    # P1-334 : même nom mais autre catégorie = autre équipe (bassin 30 m hommes / 25 m femmes).
+    from premium_ingest_routes import _same_name_team
+    team = _same_name_team(db, user, clean, cat)
+    if team:
+        if not (team.category or "").strip():
+            team.category = cat
+        return team
+    club = db.scalar(
+        select(Club).where(
+            Club.owner_id == user.id,
+            func.lower(Club.name) == clean.lower(),
+        )
+    )
+    if not club:
+        club = Club(
+            name=clean,
+            country="Analysis",
+            division=(competition or "Video analysis")[:120],
+            category=cat,
+            owner_id=user.id,
+        )
+        db.add(club)
+        db.flush()
+    team = Team(name=clean, club_id=club.id, owner_id=user.id, category=cat)
+    db.add(team)
+    db.flush()
+    return team
 
 
 def _scope_query(scope_mode: str, scope_start_second: float, scope_end_second: float) -> str:

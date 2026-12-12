@@ -69,7 +69,7 @@ def test_fixed_templates_no_raw_percent_suffix():
 
 
 def test_route_environments_install_pct():
-    for name in ("analysis_library_product_routes.py", "analysis_library_routes_v2.py", "premium_product_routes.py",
+    for name in ("analysis_library_product_routes.py", "premium_product_routes.py",
                  "url_analysis_routes.py", "evidence_coverage_routes.py"):
         src = (ROOT / name).read_text(encoding="utf-8")
         assert "install_rating_labels(TEMPLATES.env)" in src, name
