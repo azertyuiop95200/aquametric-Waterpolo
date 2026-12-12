@@ -1195,8 +1195,12 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                                             for T, X in (('A', A), ('B', B)))),
                     ('Relances de la gardienne réussies', side_nc(f"{A['discipline']['relances_reussies']}/{A['discipline']['relances']} ({p0(A['discipline']['pct_relances'])})", 'A', 'relance'),
                      side_nc(f"{B['discipline']['relances_reussies']}/{B['discipline']['relances']} ({p0(B['discipline']['pct_relances'])})", 'B', 'relance')),
-                    ('Buts encaissés en contre-attaque', ca_goals_nc(A['transitions']['buts_encaisses_contre_attaque']),
-                     ca_goals_nc(B['transitions']['buts_encaisses_contre_attaque']))))
+                    # P1-346 : possessions ADVERSES sans situation codée (fichier qui n'en code pas) -> minimum.
+                    ('Buts encaissés en contre-attaque', *(
+                        f"{ca_goals_nc(X['transitions']['buts_encaisses_contre_attaque'])}"
+                        + (' (minimum)' if S['equipes'][other(T)].get('contre_attaques_possessions_non_codees')
+                           and ca_goals_nc(0) != '–' else '')
+                        for T, X in (('A', A), ('B', B))))))
                 + '</tbody></table><p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).'
                 + ''.join(f' Fautes ordinaires {de(S["noms"][T])} non codées (celles {de(S["noms"][other(T)])} le sont) : '
                           'jamais zéro sur un match, une faute ordinaire étant sifflée sur presque chaque possession.'

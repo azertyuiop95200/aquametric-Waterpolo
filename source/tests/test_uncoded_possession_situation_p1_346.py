@@ -55,3 +55,15 @@ def test_all_possessions_coded_nothing_changes():
     assert S['equipes']['A']['contre_attaques_possessions_non_codees'] == 0
     html = build(S, events=events)
     assert 'minimum : possessions sans situation' not in html and '(minimum)' not in html
+
+
+def test_goals_conceded_on_counter_attack_is_a_minimum_when_opponent_possessions_are_uncoded():
+    text, _, _ = _merge([("p12.csv", WITH_SIT), ("p34.csv", NO_SIT)])
+    events, _ = load_events(text)
+    html = build(compute(events), events=events)
+    row = html.split('Buts encaissés en contre-attaque', 1)[1].split('</tr>', 1)[0]
+    # A : B a 1 possession sans situation -> minimum ; B : A a 1 possession sans situation -> minimum.
+    assert row.count('(minimum)') == 2, row
+    events, _ = load_events(WITH_SIT)
+    html = build(compute(events), events=events)
+    assert '(minimum)' not in html.split('Buts encaissés en contre-attaque', 1)[1].split('</tr>', 1)[0]
