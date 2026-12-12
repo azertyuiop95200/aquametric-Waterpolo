@@ -5,6 +5,8 @@ Pur Python (aucun import FastAPI/SQLAlchemy) pour rester testable isolément.
 import csv
 import math
 import re
+
+from .translit import fold_ascii
 import io
 
 from analytics.events import NOT_CODED, ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, load_events, missing_regular_periods, shootout_summary, split_shootout, drop_outside_positions
@@ -273,8 +275,7 @@ def _decode(raw):
 
 
 def _norm_name(value):
-    import unicodedata
-    text = unicodedata.normalize('NFKD', str(value or '')).encode('ascii', 'ignore').decode().lower()
+    text = fold_ascii(value)  # P2-328 : cyrillique / grec translittérés, plus effacés
     return ' '.join(text.replace('-', ' ').replace('_', ' ').split())
 
 
@@ -1031,6 +1032,35 @@ for _src, _dst in ((_P2_327_HEADERS, HEADER_SYNONYMS), (_P2_327_TYPES, TYPE_SYNO
         _dst.setdefault(_k, _v)
 
 
+# P2-328 : exports serbes (cyrillique), russes et grecs, lus après translittération (analytics/translit.py) : le serbe
+# cyrillique retombe sur le vocabulaire latin de P2-327 (« Шут » = « Šut » = sut). Mêmes règles : équivalences sans
+# ambiguïté, jamais à la place d'une entrée existante. Restent refusés : penalty (« пенальти », « πέναλτι » : tir ou
+# faute ?), « время » / « χρόνος » (temps restant, écoulé ou vidéo ?), « отбит » (arrêt ou contre ?).
+_P2_328_HEADERS = {
+    # russe
+    'komanda': 'equipe', 'igrok': 'joueur', 'cetvert': 'periode', 'dejstvie': 'type', 'sobytie': 'type',
+    'rezultat': 'issue', 'vratar': 'gardienne', 'ostavseesja_vremja': 'chrono', 'kommentarij': 'note',
+    # grec
+    'omada': 'equipe', 'paiktis': 'joueur', 'paiktria': 'joueur', 'periodos': 'periode', 'energeia': 'type',
+    'apotelesma': 'issue', 'termatofylakas': 'gardienne', 'sxolio': 'note', 'scholio': 'note',
+    # serbe cyrillique (forme translittérée absente du latin de P2-327)
+    'rezultat_akcije': 'issue',
+}
+_P2_328_TYPES = {
+    'brosok': 'tir', 'udalenie': 'exclusion', 'poterja': 'perte', 'peredaca': 'passe', 'perehvat': 'interception',
+    'tajm_aut': 'temps_mort', 'tajmaut': 'temps_mort',
+    'sout': 'tir', 'apovoli': 'exclusion', 'apoleia': 'perte', 'pasa': 'passe', 'taim_aout': 'temps_mort',
+}
+_P2_328_ISSUES = {
+    'sejv': 'arret', 'mimo': 'hors_cadre', 'stanga': 'poteau', 'perekladina': 'poteau', 'blok': 'contre',
+    'gkol': 'but', 'apokrousi': 'arret', 'aout': 'hors_cadre', 'dokari': 'poteau', 'mplok': 'contre',
+}
+_P2_328_TYPES['gkol'] = 'but'
+for _src, _dst in ((_P2_328_HEADERS, HEADER_SYNONYMS), (_P2_328_TYPES, TYPE_SYNONYMS), (_P2_328_ISSUES, ISSUE_SYNONYMS)):
+    for _k, _v in _src.items():
+        _dst.setdefault(_k, _v)
+
+
 _CAP_HEADERS = ('cap', 'bonnet', '#', 'no', 'num', 'numero', 'cap_number', 'cap_no', 'cap_#', 'numero_de_bonnet',
                 'n_bonnet', 'n_de_bonnet', 'n', 'n_', 'no.', 'n.', 'player_#', 'player_number', 'player_no', 'cap_n',
                 'numero_joueuse', 'numero_joueur', 'n_joueuse', 'n_joueur', 'shirt', 'shirt_number', 'player_cap', 'gorro', 'dorsal', 'calottina', 'calotta',
@@ -1239,7 +1269,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             hint = (" (minutes et secondes sont dans deux colonnes : les réunir en une colonne « chrono » m:ss si c'est "
                     "le temps RESTANT au tableau, ou « temps_ecoule » si c'est le temps écoulé dans la période)")
         elif 'chrono' in missing and fields & {'time', 'temps', 'heure', 'minute', 'tiempo', 'tempo', 'zeit', 'ido',
-                                                'vrijeme', 'vreme', 'tijd', 'minuto', 'minuti', 'minuut'}:
+                                                'vrijeme', 'vreme', 'tijd', 'minuto', 'minuti', 'minuut',
+                                                'vremja', 'chronos', 'xronos'}:
             # P2-87 : « Time » / « Temps » ne dit pas si c'est le temps restant, écoulé ou de la vidéo : jamais deviné.
             hint = (" (une colonne « temps » existe mais ne dit pas lequel : la renommer « chrono » si c'est le temps "
                     "RESTANT au tableau, « temps_ecoule » si c'est le temps écoulé dans la période, « video_s » si c'est "

@@ -78,8 +78,8 @@ EMPTY_CELLS = {'', '-', '_', 'dnp', 'n/a', 'na'}
 
 
 def _norm(value):
-    import unicodedata
-    text = unicodedata.normalize('NFKD', str(value or '')).encode('ascii', 'ignore').decode().lower().strip()
+    from .translit import fold_ascii
+    text = fold_ascii(value).strip()  # P2-328 : cyrillique / grec translittérés, plus effacés
     return '_'.join(text.replace('-', ' ').replace('#', ' ').replace('.', ' ').split())
 
 
