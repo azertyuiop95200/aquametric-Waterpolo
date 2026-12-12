@@ -3012,6 +3012,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   situation, temps en tête, séries, supériorités, possessions/durées, tirs au but et prolongations — tout juste sauf ce
   point). FAIT : `analytics/report.insights` cite toutes les zones ex æquo (« zones les plus utilisées, à égalité : 0-2 m
   et 2-5 m axe (1 tir chacune) ») ; zone unique inchangée. `tests/test_analytics_zone_tie_p2_333.py` (échoue sans le correctif).
+- [ ] **P2-335** (passage 220) EN COURS 2026-12-12 15:45 UTC — Import de statistiques : classeurs LibreOffice / OpenOffice
+  (`.ods`) et Excel avec macros (`.xlsm`, même format que .xlsx) refusés (« enregistre-le en .xlsx »). Critère : un .ods
+  (plusieurs feuilles, cellules répétées, heures « PT00H05M30S ») et un .xlsm sont lus comme un .xlsx ; `.xls`/`.numbers`/
+  `.xlsb` toujours refusés avec la marche à suivre.
 - [x] **P2-334** (passage 219) Réseau de passes : en-tête « Liaison la plus utilisée » au-dessus d'un tableau listant
   jusqu'à 8 liaisons. FAIT : pluriel dès 2 liaisons (`report.pass_block`). Test dans le même fichier.
 - [x] **P2-331** (passage 217) Colonne combinée « buts/tirs » des feuilles de totaux dans les langues de P2-329
