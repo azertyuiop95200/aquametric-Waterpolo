@@ -7262,3 +7262,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   P3-102 (après décision sur TnZjH0VeCsQ) ; P3-1.
+
+
+### 2026-12-12 ~18:40–19:25 UTC (passage 223)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; seul commit externe : CSS du bot (`v12.css`, déjà noté). Le dépôt a été renommé
+  `aquametric-Waterpolo` (W majuscule) : `git remote set-url` fait ; l'ancienne adresse redirige encore.
+- Fait : P3-102 (décision : TnZjH0VeCsQ non vérifié → non reporté ; module + 3 gabarits non servis retirés, dont
+  `analysis_library_detail.html` porteur de chiffres tactiques non sourcés ; tests migrés vers les pages rendues ; fiche
+  premium : buteuses reliées à leur profil).
+- Tests : 6 tests réécrits par appel réel (aucun affaibli sur ce que voit l'utilisateur) ; suite complète locale
+  2 359 passés (fichiers rapidocr ignorés, 8 min 45) ; CI `v12-ci.yml` sur `agent/p3-102` : VERTE. Poussé sur main.
+- Lacunes : aucune nouvelle. Backlog ouvert : P1-31 / P1-296 / P0-10 (e) / P0-14 (b–d) (humain), P3-1 (V7 dans V14,
+  gain faible, CI e2e comme juge).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  P3-1 (fusion V7 → V14) si rien d'autre.
