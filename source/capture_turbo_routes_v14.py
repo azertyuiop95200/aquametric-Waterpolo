@@ -15,8 +15,8 @@ The V13 finish handler is kept as ``_v13_finish`` and wrapped by V14's.
 Since P3-1 (k), it also contains the former V12 layer (itself holding V11),
 code moved as is: post-/finish fetch watchdog and History marker
 (``_finalize_marker`` / ``_close_finalize_marker``), browser and server end
-guards (``_end_guard_decision``). The V12 status/finish handlers are kept as
-``_v12_status`` / ``_v12_finish``; the V12 page and session handlers keep their
+guards (``_end_guard_decision``). The V12 status handler is kept as
+``_v12_status`` (the V11/V12 finish handlers, unused since V13, were removed); the V12 page and session handlers keep their
 public names ``turbo_browser_capture_page`` / ``turbo_create_session``.
 """
 
@@ -240,53 +240,6 @@ def _v11_status(
     return JSONResponse({"ok": True, "progress": progress})
 
 
-def _v11_finish(
-    match_id: int,
-    request: Request,
-    background_tasks: BackgroundTasks,
-    session_id: str = Form(...),
-    source_start_second: float = Form(0.0),
-    source_duration_seconds: float = Form(0.0),
-    playback_rate: float = Form(1.0),
-    parallel_segments: int = Form(1),
-    scope_mode: str = Form("auto"),
-    analysis_scope_start_second: float = Form(0.0),
-    analysis_scope_end_second: float = Form(0.0),
-    db: Session = Depends(get_db),
-):
-    user, match = _owned_match(match_id, request, db)
-    root = _capture_session_dir(user, match, session_id)
-    response = v10.turbo_finish_capture(
-        match_id=match_id,
-        request=request,
-        background_tasks=background_tasks,
-        session_id=session_id,
-        source_start_second=source_start_second,
-        source_duration_seconds=source_duration_seconds,
-        playback_rate=playback_rate,
-        parallel_segments=parallel_segments,
-        scope_mode=scope_mode,
-        analysis_scope_start_second=analysis_scope_start_second,
-        analysis_scope_end_second=analysis_scope_end_second,
-        db=db,
-    )
-    payload = _body(response)
-    if payload.get("accepted"):
-        marker = _finalize_marker(db, match_id)
-        db.commit()
-        log11.info(
-            "V11 browser capture finish accepted match=%s session=%s marker=%s",
-            match_id,
-            session_id,
-            marker.id,
-        )
-        # V10 already inserted the real finalizer into this BackgroundTasks list.
-        # This closure is appended after it and therefore records the terminal
-        # state in History once the report has actually been persisted.
-        background_tasks.add_task(_close_finalize_marker, match_id, str(root))
-    return response
-
-
 def _end_guard_decision(
     *,
     read_percent: float,
@@ -463,53 +416,6 @@ def _v12_status(
         state["v12_force_finish_read_percent"] = round(read, 3)
     _write_state(root, state)
     return JSONResponse({"ok": True, "progress": progress})
-
-
-def _v12_finish(
-    match_id: int,
-    request: Request,
-    background_tasks: BackgroundTasks,
-    session_id: str = Form(...),
-    source_start_second: float = Form(0.0),
-    source_duration_seconds: float = Form(0.0),
-    playback_rate: float = Form(1.0),
-    parallel_segments: int = Form(1),
-    scope_mode: str = Form("auto"),
-    analysis_scope_start_second: float = Form(0.0),
-    analysis_scope_end_second: float = Form(0.0),
-    client_read_percent: float = Form(100.0),
-    client_finish_reason: str = Form("normal"),
-    db: Session = Depends(get_db),
-):
-    user, match = _owned_match(match_id, request, db)
-    root = _capture_session_dir(user, match, session_id)
-    if root.is_dir():
-        state = _read_state(root)
-        read = max(0.0, min(100.0, float(client_read_percent or 0.0)))
-        reason = (client_finish_reason or "normal")[:80]
-        state["client_finish_read_percent"] = round(read, 3)
-        state["client_finish_reason"] = reason
-        if reason != "normal" and read < 99.5:
-            state["coverage_warning"] = (
-                f"Fin automatique après {read:.1f}% de lecture calculée; "
-                "le rapport conserve uniquement les preuves réellement décodées."
-            )
-        _write_state(root, state)
-
-    return _v11_finish(
-        match_id=match_id,
-        request=request,
-        background_tasks=background_tasks,
-        session_id=session_id,
-        source_start_second=source_start_second,
-        source_duration_seconds=source_duration_seconds,
-        playback_rate=playback_rate,
-        parallel_segments=parallel_segments,
-        scope_mode=scope_mode,
-        analysis_scope_start_second=analysis_scope_start_second,
-        analysis_scope_end_second=analysis_scope_end_second,
-        db=db,
-    )
 
 
 # ---- Ex-V13 layer (moved as is) ----

@@ -3280,6 +3280,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `source/capture_turbo_routes_v12.py` de `live-browser-capture-e2e.yml` sans objet (workflow non modifié ; les `grep`
   `v12EndGuard` du workflow restent valides : le HTML servi est inchangé). Suite possible : retrait de `_v11_finish` /
   `_v12_finish` mortes (inventaire AST), puis V10 / V7.
+  (l) FAIT passage 212 : `_v11_finish` / `_v12_finish` retirées de V14 (~95 lignes mortes : la route /finish servie est
+  V16 → `v14.turbo_finish_capture` → `_v13_finish`, qui enregistre lui-même le marqueur et `_close_finalize_marker`) ;
+  vérifié par grep (aucun appel ni import) ; l'assertion source `background_tasks.add_task(_close_finalize_marker` reste
+  vraie (présente dans `_v13_finish` / `turbo_finish_capture`). Suite possible : V10 dans V14 ou V7 dans V10.
 - [x] **P3-62** (passage 152) Lien YouTube « time_continue=45 » (bouton « Regarder sur YouTube » d'un lecteur intégré) :
   `services/video.timestamped_video_url` le traitait déjà comme un instant, mais `analysis_product_routes._source_start_second`
   le lisait 0 (départ de portée manuelle / lecteur incohérents) → clé `time_continue` lue après `t` / `start`.
@@ -7026,11 +7030,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 ### 2026-12-12 ~07:40–08:20 UTC (passage 212)
 - Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 toujours ouverte ; P1-296 : vraie capture
   YouTube ; P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 211.
-- Fait : P3-1 (k) — fusion V12 → V14 (5 fichiers de capture au lieu de 6).
+- Fait : P3-1 (k) — fusion V12 → V14 (5 fichiers de capture au lieu de 6) ; P3-1 (l) — retrait de `_v11_finish` /
+  `_v12_finish` mortes.
 - Tests : aucun test ajouté (déplacement de code) ; 1 import et 1 lecture de source réorientés vers V14 (assertions
   inchangées) ; tests de capture 122 passés ; suite complète locale 2 264 passés (fichiers rapidocr ignorés) ; CI
   `v12-ci.yml` sur la branche `agent/p3-1-v12` : VERTE. Poussé sur main.
-- Lacunes : `_v11_finish` / `_v12_finish` (ex-V11/V12) sont du code mort depuis V13 (V14 enveloppe `_v13_finish`).
+- Lacunes : `_v11_finish` / `_v12_finish` (ex-V11/V12) étaient du code mort depuis V13 → retirées (l). (l) : tests de
+  capture 124 passés, suite complète locale et CI : voir ligne suivante.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos
-  1080p ; P3-1 suite (retrait `_v11_finish` / `_v12_finish`, puis V10 / V7).
+  1080p ; P3-1 suite (V10 / V7).
