@@ -3667,6 +3667,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   seulement devant un bonnet numérique (ou « ? ») dans tous les tableaux, infobulles et cartes du rapport.
   `tests/test_player_name_without_cap_p3_379.py` (2 tests, échouent sans le correctif). Reste (non fait, mineur) : mêmes
   « #nom » dans les messages de contrôle (`analytics/consistency.py`, `box_score.py`, `app_bridge.py` l. ~2716).
+  → FAIT en P3-380.
+
+- [x] **P3-380** (passage 246) Reste de P3-379 : « #Dupont » dans les messages de contrôle du codage
+  (`analytics/consistency.py`), de la feuille de match (`box_score.py` : doublons, écarts feuille/codage, minutes,
+  meilleures marqueuses, tableau) et du penalty reconstitué (`app_bridge.py`). FAIT : `analytics/events.cap_ref`
+  (« #7 », « #? », sinon le nom tel quel). `tests/test_player_name_in_checks_p3_380.py` (3 tests).
+
+- [x] **P3-381** (passage 246) Pré-analyse d'une vidéo figée notée « Extrait court (probable) · Confiance modérée » (lacune
+  du passage 245). FAIT : `vision_baseline._classify_video_type` reçoit le mouvement moyen ; sous `MIN_MOTION_FOR_MOMENT`
+  → type `still_video_candidate` « Vidéo figée (aucun mouvement mesurable) », confiance faible, + limite « vérifier que le
+  bon fichier a été importé ». Vidéo animée inchangée. `tests/test_still_video_type_p3_381.py` (3 tests).
 
 ## Journal
 
@@ -7812,3 +7823,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   sondes de bout en bout sur des vidéos synthétiques ANIMÉES (joueuses mobiles) pour vérifier les candidats restants.
+
+
+### 2026-12-13 ~17:40–18:40 UTC (passage 246)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 245.
+- Fait : P3-380 (« #nom » retiré des messages de contrôle : codage, feuille de match, penalty reconstitué), P3-381 (vidéo
+  figée = « Vidéo figée (aucun mouvement mesurable) », confiance faible, au lieu de « Extrait court · Confiance modérée »).
+- Tests : 6 ajoutés (P3-380 : échouent sans le correctif ; P3-381 : type et limite absents sans le correctif) ; suite
+  complète locale 2 545 passés (fichiers rapidocr ignorés, 12 min) avant la poussée de P3-380, relancée avant P3-381 : 2 548 passés.
+- Note : `git push` signale que le dépôt a été renommé (`aquametric-Waterpolo`) ; l'ancienne adresse redirige toujours.
+- Lacunes : aucune nouvelle.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  sondes de bout en bout sur vidéos synthétiques ANIMÉES (joueuses mobiles) pour vérifier les candidats restants.

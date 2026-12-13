@@ -220,7 +220,12 @@ def _interesting_moments(samples: list[FrameSignal], limit: int = 10, separation
     } for s in chosen]
 
 
-def _classify_video_type(duration: float, scene_cut_rate: float, active_seconds: float) -> tuple[str, str]:
+def _classify_video_type(duration: float, scene_cut_rate: float, active_seconds: float,
+                         avg_motion: float | None = None) -> tuple[str, str]:
+    # P3-381 : vidéo sans mouvement mesurable (plan figé, mire, pause, diaporama sans transition) : ni extrait de jeu ni
+    # match — on le dit, avec une confiance faible, au lieu de « Extrait court (probable) · Confiance modérée ».
+    if avg_motion is not None and avg_motion < MIN_MOTION_FOR_MOMENT:
+        return "still_video_candidate", "LOW"
     if duration < 180:
         return "short_clip_candidate", "MODERATE"
     if duration < 1800 and scene_cut_rate >= 0.18:
@@ -400,7 +405,7 @@ def scan_local_video(video_path: Path, evidence_dir: Path, target_samples: int =
         scene_cut_rate = float(np.mean([1.0 if s.scene_change >= 0.35 else 0.0 for s in signals]))
         windows = _group_windows(signals, interval, duration=duration)
         active_seconds = min(duration, float(sum(w["duration"] for w in windows)))
-        video_type, type_conf = _classify_video_type(duration, scene_cut_rate, active_seconds)
+        video_type, type_conf = _classify_video_type(duration, scene_cut_rate, active_seconds, avg_motion)
         candidates = _scoreboard_candidates(raw_frames)
         moments = _interesting_moments(signals)
         contact_sheet = _create_contact_sheet(contact_frames, evidence_dir)
@@ -411,6 +416,11 @@ def scan_local_video(video_path: Path, evidence_dir: Path, target_samples: int =
             "Identité des joueuses, ballon, passes, tirs, buts, coups de sifflet et exclusions ne sont pas déduits par cette analyse.",
             "Aucun système tactique ne doit être conclu à partir de ces seuls signaux visuels.",
         ]
+        if video_type == "still_video_candidate":
+            limitations.append(
+                "Aucun mouvement mesurable dans la vidéo (image figée ou quasi figée) : aucune fenêtre de jeu ni aucun "
+                "moment d'action n'est proposé ; vérifier que le bon fichier a été importé."
+            )
         if media_info.get("normalization") not in {"not_needed", "unknown"}:
             limitations.append(
                 f"L'analyse a utilisé une copie dérivée lisible image par image ({media_info.get('normalization')}) ; le fichier importé d'origine est conservé."

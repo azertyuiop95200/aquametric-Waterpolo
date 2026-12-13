@@ -285,6 +285,7 @@ VIDEO_TYPE_LABELS = {
     "highlights_candidate": "Résumé / temps forts (probable)",
     "full_match_candidate": "Match complet (probable)",
     "partial_or_full_match_candidate": "Match partiel ou complet (probable)",
+    "still_video_candidate": "Vidéo figée (aucun mouvement mesurable)",
     "unknown": "Type inconnu",
 }
 
