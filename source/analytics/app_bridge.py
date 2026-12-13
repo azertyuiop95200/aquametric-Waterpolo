@@ -1779,6 +1779,10 @@ def _known_type_word(key):
         BRUTALITY_TYPES, OFFENSIVE_FOUL_TYPES, OFFENSIVE_EXCLUSION_TYPES, SPRINT_LOST_TYPES))
 
 
+_TYPE_LINK_WORDS = {'en', 'in', 'de', 'di', 'del', 'della', 'al', 'au', 'on', 'sur', 'par', 'from', 'im', 'su', 'da',
+                   'dal', 'with', 'con', 'avec', 'the', 'le', 'la', 'el', 'il'}
+
+
 def _type_with_issue(type_value, issue, situation=''):
     """P2-362 : tir et issue écrits dans la MÊME case de type (« Shot - Goal », « Shot (Goal) », « Tir : arrêt »,
     « Shot / Saved », « Penalty - Missed ») -> type + issue, seulement si la 1ʳᵉ partie est un tir (ou un penalty) et la
@@ -1795,9 +1799,15 @@ def _type_with_issue(type_value, issue, situation=''):
     row_sit = _vocab(situation, SITUATION_SYNONYMS) if situation else ''
     for cut in range(1, len(tokens)):
         head = _vocab('_'.join(tokens[:cut]), TYPE_SYNONYMS)
-        if head != 'tir' and head not in PENALTY_SHOT_TYPES:
+        if head != 'tir' and head != 'but' and head not in PENALTY_SHOT_TYPES:
             continue
-        for found, sit in _issue_situation_words(tokens[cut:]):
+        # P2-368 : mots de liaison entre les parties (« Gol en superioridad », « Tiro al palo », « Rete in superiorità »).
+        rest = [t for t in tokens[cut:] if t not in _TYPE_LINK_WORDS]
+        for found, sit in _issue_situation_words(rest):
+            if head == 'but':  # « Goal - Counter » : but + situation seulement (une autre issue serait contradictoire)
+                if found not in ('', 'but') or not sit:
+                    continue
+                head, found = 'tir', 'but'
             if (found and row_issue and row_issue != found) or (sit and row_sit and row_sit != sit):
                 return type_value, issue, situation  # contradiction : jamais tranchée
             if not (found or row_issue in SHOT_ISSUES):
