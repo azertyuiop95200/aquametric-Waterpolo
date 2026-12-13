@@ -2225,6 +2225,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     _merge_lost_sprints(kept, conflicts)
     _drop_video_beyond(kept, video_duration_s, conflicts)
     _mark_uncoded_situations(kept, conflicts)
+    _flag_swapped_teams(kept, conflicts)
     if conflicts is not None:
         conflicts.extend(score_column_conflicts(kept))
     for row in kept:
@@ -2739,6 +2740,40 @@ def _resolve_bare_penalties(pending, kept, errors, conflicts, period_s=None, ove
             conflicts.append(f"{label}, ligne {n} : « penalty » sans issue lu comme {what}, {who} — à vérifier")
     if solved:
         errors[:] = [e for i, e in enumerate(errors) if i not in solved]
+
+
+MIRROR_MIN = 3  # P1-384 : actions « miroir » minimales pour signaler deux fichiers aux équipes A / B inversées
+
+
+def _flag_swapped_teams(kept, conflicts):
+    """P1-384 : deux fichiers du MÊME match codés chacun avec « A = notre équipe » (staff de chaque club) : les mêmes
+    actions (même instant, bonnet, action, issue) y portent des équipes opposées. Avant, rien ne le signalait : aucune
+    ligne n'était un doublon (l'équipe diffère), tout était compté deux fois — score, tirs, exclusions doublés pour les
+    deux équipes. Signalé en tête des points à vérifier ; rien n'est inversé ni retiré d'office (le sens n'est jamais
+    deviné). Seuil : au moins ``MIRROR_MIN`` actions miroir ET la moitié des actions du plus petit des deux fichiers
+    (une double exclusion de deux n° 5 dans des fichiers par équipe reste une coïncidence isolée)."""
+    if conflicts is None:
+        return
+    by_file = {}
+    for row in kept:
+        if row.get('_t') is None or row.get('_equipe') not in ('A', 'B'):
+            continue
+        label = str(row.get('_src', '')).split(', ligne')[0]
+        key = (round(float(row['_t']), 1), row.get('type'), row.get('issue') or '', str(row.get('joueur') or ''))
+        by_file.setdefault(label, set()).add(key + (row['_equipe'],))
+    labels = list(by_file)
+    flags = []
+    for i, first in enumerate(labels):
+        for second in labels[i + 1:]:
+            a, b = by_file[first], by_file[second]
+            mirrored = sum(1 for k in b if k[:-1] + ({'A': 'B', 'B': 'A'}[k[-1]],) in a and k not in a)
+            if mirrored >= MIRROR_MIN and 2 * mirrored >= min(len(a), len(b)):
+                flags.append(f"équipes A / B probablement inversées entre « {first} » et « {second} » : {mirrored} "
+                             f"actions identiques (même instant, bonnet, action, issue) y sont attribuées à l'équipe "
+                             f"opposée et sont donc comptées deux fois (score et statistiques doublés) — corriger la "
+                             f"colonne équipe d'un des fichiers (ou écrire le nom des équipes) puis réimporter, ou "
+                             f"n'importer qu'un des deux fichiers")
+    conflicts[:0] = flags
 
 
 def _merge_cross_file_saves(kept, conflicts):
