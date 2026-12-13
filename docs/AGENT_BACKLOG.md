@@ -3105,6 +3105,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   enregistrée (import) est affichée et GARDÉE si le champ reste vide. Équipe non modifiable (elle fixe la catégorie
   et le bassin du codage). Les noms d'équipes du codage (`team_a` / `team_b`) restent ceux du codage. Vérifié dans
   Chromium (390 px). `tests/test_match_edit_p2_340.py` (4).
+- [x] **P2-341** (passage 232) **Aucun moyen de corriger une joueuse** (nom, numéro de bonnet) **ni de la retirer de
+  l'effectif**. Or le bonnet de l'effectif sert au rapprochement des statistiques codées / importées
+  (`services/player_coded_stats`) : une faute de bonnet attribuait à vie les actions d'une autre joueuse. Ajout
+  (`main.py`) : `GET/POST /players/{id}/modifier` (`player_edit_page` / `player_edit_save`, propriétaire seulement,
+  bonnet 0–99 ou vide, bonnet déjà porté par une autre joueuse de l'équipe = 409 motivé) + `POST /players/{id}/supprimer`
+  (`confirmation=supprimer` exigé ; 409 si des lignes pointent sur la joueuse — `_player_references` parcourt toutes les
+  clés étrangères `players.id` : actions saisies, évaluations) + `templates/player_edit.html` + lien « Modifier » par
+  joueuse dans la page équipe + bandeaux. Au passage : bonnet n° 0 affiché « #0 » (et non « — ») dans l'effectif.
+  `tests/test_player_edit_p2_341.py` (5).
+- [x] **P2-342** (passage 232) **Aucun moyen de renommer ni de supprimer une équipe** (faute de frappe, équipe créée en
+  double avant P2-338). Ajout (`main.py`) : `GET/POST /teams/{id}/modifier` (nom seulement : la catégorie fixe le bassin
+  des matchs déjà analysés ; même nom qu'une autre équipe du même club et de la même catégorie = 409, comparaison
+  `casefold` en Python car `lower()` SQLite ignore « É ») + `POST /teams/{id}/supprimer` (confirmation exigée ; 409 tant
+  qu'un match, une séance, une saison… — toute clé étrangère `teams.id` hors effectif — ou une action d'une de ses
+  joueuses s'y rattache ; sinon équipe + effectif supprimés) + `templates/team_edit.html` + lien « Modifier l'équipe »
+  + bandeaux. Avertissement dans le formulaire : le bilan / cumul de saison rapproche les noms d'équipes codés par le
+  nom. `tests/test_team_edit_p2_342.py` (4).
+  Lacune notée : les garde-fous de doublon de `create_team` / `add_player` (P2-338) comparent avec `func.lower` SQLite
+  → « ÉQUIPE » et « équipe » non reconnus identiques en SQLite (PostgreSQL en production : correct) — P3.
 
 ### P3 — nettoyage / optimisation
 - [x] **P3-93** (passage 187) Décimaux affichés avec un point (« 0.0–6.1 s · moment repéré à 2.0 s » dans les
