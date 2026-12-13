@@ -7541,3 +7541,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   P3-1 (fusion V7 → V14) si rien d'autre. Script de balayage : voir P3-107 (TestClient + `page.route`, ~2 min).
+
+
+### 2026-12-13 ~05:40–06:50 UTC (passage 234)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 233.
+- Sondes : (1) fuzz des statistiques (300 codages aléatoires → `events.compute`, 120 rapports HTML complets) : buts par
+  équipe exacts, aucun NaN / None / pourcentage hors 0–100, aucune exception — OK ; (2) cycle de vie : fichiers restant
+  après « Supprimer » → P2-344 ; capture navigateur en finalisation (reste de P2-343) → P2-345 ; autres tâches de fond
+  → P2-346 ; (3) formulaire « Nouvelle analyse » : vidéo + fichiers de stats choisis ensemble = fichiers de stats
+  perdus en silence → P1-356.
+- Fait : P2-344, P2-345, P2-346, P1-356.
+- Tests : 13 ajoutés (11 échouent sans leur correctif) ; suites complètes locales 2 415, 2 418 puis 2 423 passés
+  (fichiers rapidocr ignorés, ~10 min) ; CI `v12-ci.yml` VERTE sur `agent/p2-345`, `agent/p2-346`, `agent/p1-356`
+  avant chaque poussée ; vérification Chromium (uvicorn) du formulaire vidéo + CSV : page d'import « 2 événements
+  retenus », analyse vidéo terminée sur le même match.
+- Lacunes : aucune nouvelle. Remarque : production en SQLite (`render.yaml`) → les identifiants de matchs supprimés
+  sont réattribués ; tout fichier ou ligne indexé par `match_id` et oublié par la suppression réapparaîtrait sur le
+  match suivant (P2-344/345 ferment les cas connus).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  autres combinaisons du formulaire (plusieurs vidéos + stats : couvert par le même code, à sonder en Chromium) ;
+  P3-1 (fusion V7 → V14) si rien d'autre.
