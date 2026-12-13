@@ -508,6 +508,148 @@ def add_player(team_id: int, request: Request, name: str = Form(...), cap_number
     return RedirectResponse(f"/teams/{team_id}", status_code=303)
 
 
+def _owned_team(team_id: int, request: Request, db: Session):
+    user = require_user(request, db)
+    team = db.get(Team, team_id)
+    if not team or team.owner_id != user.id:
+        raise HTTPException(404)
+    return user, team
+
+
+def _team_blockers(db: Session, team: Team) -> dict:
+    """P2-342 : ce qui empêche de supprimer une équipe sans perdre de données (matchs, séances, saisons…, puis
+    actions / évaluations attribuées à ses joueuses)."""
+    from db import Base
+    rows = 0
+    for tbl in Base.metadata.tables.values():
+        if tbl.name == "players":
+            continue
+        for fk in tbl.foreign_keys:
+            if fk.column.table.name == "teams" and fk.column.name == "id":
+                rows += db.scalar(select(func.count()).select_from(tbl).where(fk.parent == team.id)) or 0
+    matches = db.scalar(select(func.count(Match.id)).where(Match.team_id == team.id)) or 0
+    player_refs = sum(_player_references(db, p.id) for p in team.players)
+    return {"matches": matches, "other": rows - matches, "player_refs": player_refs,
+            "blocked": bool(rows or player_refs)}
+
+
+@app.get("/teams/{team_id}/modifier", response_class=HTMLResponse)
+def team_edit_page(team_id: int, request: Request, db: Session = Depends(get_db)):
+    """P2-342 : corriger le nom d'une équipe, ou la supprimer si rien ne s'y rattache."""
+    user, team = _owned_team(team_id, request, db)
+    return render(request, "team_edit.html", user=user, team=team, blockers=_team_blockers(db, team))
+
+
+@app.post("/teams/{team_id}/modifier")
+def team_edit_save(team_id: int, request: Request, name: str = Form(""), db: Session = Depends(get_db)):
+    """P2-342 : nom seulement — la catégorie fixe le bassin des matchs déjà analysés. Un nom déjà porté par une autre
+    équipe du même club et de la même catégorie est refusé (deux équipes indiscernables)."""
+    user, team = _owned_team(team_id, request, db)
+    name = clean_text(name)
+    if not name:
+        raise HTTPException(400, detail="Indiquer le nom de l’équipe.")
+    siblings = db.scalars(select(Team).where(Team.owner_id == user.id, Team.id != team.id,
+                                             Team.club_id == team.club_id, Team.category == team.category)).all()
+    if any((t.name or "").strip().casefold() == name.casefold() for t in siblings):  # SQLite lower() : ASCII seul
+        raise HTTPException(409, detail="Une autre de vos équipes de ce club et de cette catégorie porte déjà ce nom.")
+    team.name = name
+    db.commit()
+    return RedirectResponse(f"/teams/{team.id}?equipe_modifiee=1", status_code=303)
+
+
+@app.post("/teams/{team_id}/supprimer")
+def team_delete(team_id: int, request: Request, confirmation: str = Form(""), db: Session = Depends(get_db)):
+    """P2-342 : supprime une équipe créée par erreur et son effectif. Refusé (409) tant qu'un match, une séance, une
+    saison… s'y rattache ou que des actions sont attribuées à une de ses joueuses (supprimer d'abord les matchs)."""
+    _user, team = _owned_team(team_id, request, db)
+    if (confirmation or "").strip().lower() != "supprimer":
+        raise HTTPException(400, detail="Confirmation manquante : l’équipe n’a pas été supprimée.")
+    b = _team_blockers(db, team)
+    if b["blocked"]:
+        raise HTTPException(409, detail=f"L’équipe {team.name} est encore utilisée ({b['matches']} match(s), "
+                                        f"{b['other']} autre(s) donnée(s), {b['player_refs']} action(s) de joueuses) : "
+                                        "supprimez d’abord ses matchs.")
+    for p in list(team.players):
+        db.delete(p)
+    db.delete(team)
+    db.commit()
+    return RedirectResponse("/teams?equipe_supprimee=1", status_code=303)
+
+
+def _owned_player(player_id: int, request: Request, db: Session):
+    user = require_user(request, db)
+    player = db.get(Player, player_id)
+    if not player or player.team is None or player.team.owner_id != user.id:
+        raise HTTPException(404)
+    return user, player
+
+
+def _player_references(db: Session, player_id: int) -> int:
+    """P2-341 : nombre de lignes (toutes tables) qui pointent sur cette joueuse (clé étrangère ``players.id``)."""
+    from db import Base
+    total = 0
+    for tbl in Base.metadata.tables.values():
+        for fk in tbl.foreign_keys:
+            if fk.column.table.name == "players" and fk.column.name == "id":
+                total += db.scalar(select(func.count()).select_from(tbl).where(fk.parent == player_id)) or 0
+    return total
+
+
+@app.get("/players/{player_id}/modifier", response_class=HTMLResponse)
+def player_edit_page(player_id: int, request: Request, db: Session = Depends(get_db)):
+    """P2-341 : corriger le nom ou le numéro de bonnet d'une joueuse, ou la retirer de l'effectif."""
+    user, player = _owned_player(player_id, request, db)
+    return render(request, "player_edit.html", user=user, player=player,
+                  references=_player_references(db, player.id))
+
+
+@app.post("/players/{player_id}/modifier")
+def player_edit_save(player_id: int, request: Request, name: str = Form(""), cap_number: str = Form(""),
+                     db: Session = Depends(get_db)):
+    """P2-341 : le bonnet de l'effectif sert au rapprochement des statistiques codées / importées : une faute de
+    bonnet attribuait les actions d'une autre joueuse. Un bonnet déjà porté par une autre joueuse de l'équipe est
+    refusé (rapprochement ambigu)."""
+    _user, player = _owned_player(player_id, request, db)
+    name = clean_text(name)
+    if not name:
+        raise HTTPException(400, detail="Indiquer le nom de la joueuse.")
+    cap = None
+    raw = (cap_number or "").strip()
+    if raw:
+        if not raw.isdigit():
+            raise HTTPException(400, detail="Le numéro de bonnet doit être un nombre.")
+        cap = int(raw)
+        if cap > 99:
+            raise HTTPException(400, detail="Le numéro de bonnet doit être compris entre 0 et 99.")
+        other = db.scalar(select(Player).where(Player.team_id == player.team_id, Player.id != player.id,
+                                               Player.cap_number == cap))
+        if other is not None:
+            raise HTTPException(409, detail=f"Le bonnet n° {cap} est déjà celui de {other.name} dans cette équipe : "
+                                            "changez d’abord son numéro (les statistiques sont rapprochées par le bonnet).")
+    player.name = name
+    player.cap_number = cap
+    db.commit()
+    return RedirectResponse(f"/teams/{player.team_id}?joueuse_modifiee=1", status_code=303)
+
+
+@app.post("/players/{player_id}/supprimer")
+def player_delete(player_id: int, request: Request, confirmation: str = Form(""), db: Session = Depends(get_db)):
+    """P2-341 : retirer une joueuse ajoutée par erreur. Refusé (409) si des actions saisies ou des évaluations lui sont
+    attribuées : les supprimer effacerait des statistiques (les statistiques codées / importées, rapprochées par le
+    bonnet, ne dépendent pas de la fiche et restent dans les matchs)."""
+    _user, player = _owned_player(player_id, request, db)
+    if (confirmation or "").strip().lower() != "supprimer":
+        raise HTTPException(400, detail="Confirmation manquante : la joueuse n’a pas été retirée.")
+    refs = _player_references(db, player.id)
+    if refs:
+        raise HTTPException(409, detail=f"{refs} action(s) ou évaluation(s) sont attribuées à {player.name} : "
+                                        "elle reste dans l’effectif (corrigez plutôt son nom ou son bonnet).")
+    team_id = player.team_id
+    db.delete(player)
+    db.commit()
+    return RedirectResponse(f"/teams/{team_id}?joueuse_retiree=1", status_code=303)
+
+
 @app.get("/players", response_class=HTMLResponse)
 def players_page(request: Request, db: Session = Depends(get_db)):
     user = require_user(request, db)
