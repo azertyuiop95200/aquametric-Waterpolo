@@ -479,6 +479,19 @@ SHOT_TECHNIQUE_TYPES = {
     **{k: 'tir frappé' for k in ('bat_shot', 'tir_frappe')},
     **{k: 'tir en suspension' for k in ('rear_back_shot', 'tir_en_suspension')},
 }
+# P2-375 : POSTE / ZONE de tir codé comme TYPE (« Tir de l'aile », « Tir pointe », « Tir de loin », « Wing shot ») = un
+# tir dont l'issue vient de la colonne issue ; le poste va dans la zone déclarée (tableau « par zone déclarée » du
+# rapport), seulement si la colonne zone est vide ou dit la même chose. Sans issue de tir : rejeté avec la raison.
+SHOT_ZONE_TYPES = {
+    **{k: 'aile' for k in ("tir_de_l'aile", 'tir_de_laile', "tir_a_l'aile", 'tir_a_laile', 'tir_aile', 'tir_ailier',
+                           'tir_ailiere', 'wing_shot', 'shot_from_wing', 'shot_from_the_wing')},
+    **{k: 'pointe' for k in ('tir_pointe', 'tir_de_pointe', 'tir_en_pointe', 'tir_du_pointe', 'point_shot',
+                             'shot_from_point', 'shot_from_the_point')},
+    **{k: 'extérieur' for k in ('tir_de_loin', 'tir_lointain', 'tir_exterieur', 'tir_de_l_exterieur',
+                                  "tir_de_l'exterieur", 'outside_shot', 'perimeter_shot', 'long_shot', 'long_range_shot',
+                                  'distance_shot')},
+    **{k: '2 m' for k in ('tir_a_2_m', 'tir_a_2m', 'tir_2m', 'tir_2_m', 'tir_des_2_m', 'tir_aux_2_m')},
+}
 # P2-91 : faute OBTENUE codée comme type (« Penalty obtenu », « Exclusion drawn ») = faute de l'AUTRE équipe, provoquée
 # par la joueuse de la ligne (joueur2) ; la fautive reste inconnue (joueur vide). Seulement si l'équipe est A/B et que
 # joueur2 / issue sont vides (sinon rien n'est réécrit : ligne rejetée et listée).
@@ -1616,6 +1629,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                 clean['issue'], clean['situation'] = _issue_with_situation(clean['issue'], clean['situation'])
             if clean['issue'] and clean['issue'] not in SHOT_ISSUES:  # P2-366
                 _issue_with_cap(clean)
+            if clean['issue'] and clean['issue'] not in SHOT_ISSUES:  # P2-373 / P2-374
+                _issue_with_blocker_or_technique(clean)
         if clean['type'] == 'faute' and clean['issue']:
             _foul_kind_from_issue(clean)
         if clean['type'] in FAILED_PENALTY_TYPES and clean['situation'] in ('', 'penalty'):
@@ -1650,6 +1665,17 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             else:
                 got = f"issue « {clean['issue']} »" if clean['issue'] else 'sans issue'
                 clean['_erreur'] = (f"tir ({technique}) {got} — préciser l'issue du tir (attendu : arret, but, contre, "
+                                    "hors_cadre, poteau)")
+        if clean['type'] in SHOT_ZONE_TYPES:
+            zone = SHOT_ZONE_TYPES[clean['type']]
+            declared = ' '.join(str(clean.get('zone') or '').split())
+            if declared and _norm_name(declared) != _norm_name(zone):
+                clean['_erreur'] = (f"tir ({zone}) contredit la zone « {declared[:40]} » — à corriger")
+            elif clean['issue'] in SHOT_ISSUES:
+                clean['type'], clean['zone'] = 'tir', declared or zone
+            else:
+                got = f"issue « {clean['issue']} »" if clean['issue'] else 'sans issue'
+                clean['_erreur'] = (f"tir ({zone}) {got} — préciser l'issue du tir (attendu : arret, but, contre, "
                                     "hors_cadre, poteau)")
         if clean['type'] in ON_TARGET_TYPES:
             if clean['issue'] in ('but', 'arret'):
@@ -1813,7 +1839,7 @@ def _known_type_word(key):
     """Type déjà compris tel quel (vocabulaire de l'appli ou mots reconnus des exports) : jamais redécoupé."""
     from analytics.events import TYPE_LABEL
     return key in TYPE_LABEL or any(key in words for words in (
-        COMPOSITE_TYPES, SITUATION_SHOT_TYPES, SHOT_TECHNIQUE_TYPES, ON_TARGET_TYPES, FAILED_PENALTY_TYPES,
+        COMPOSITE_TYPES, SITUATION_SHOT_TYPES, SHOT_TECHNIQUE_TYPES, SHOT_ZONE_TYPES, ON_TARGET_TYPES, FAILED_PENALTY_TYPES,
         PENALTY_SHOT_TYPES, UNCOUNTED_TYPES, SAVE_TYPES, GOAL_AGAINST_TYPES, ASSIST_TYPES, EWS_TYPES, EARNED_TYPES,
         BRUTALITY_TYPES, OFFENSIVE_FOUL_TYPES, OFFENSIVE_EXCLUSION_TYPES, SPRINT_LOST_TYPES))
 
@@ -1889,6 +1915,36 @@ def _issue_with_cap(clean):
         if clean[column] in ('', cap):
             clean['issue'], clean[column] = issue, cap
         return
+
+
+_BLOCKED_BY_CAP = re.compile(r'(?:blocked|block|bloque|bloquee|contre|contree)_(?:by_|par_)?(?:the_|le_|la_)?'
+                             r'(?:defender_|defenseur_|defenseuse_|joueur_|joueuse_)?(?:n_?|no_?|nr_?|num_?)?#?\(?(\d{1,2})\)?')
+
+
+def _issue_with_blocker_or_technique(clean):
+    """P2-373 : tir CONTRÉ avec le bonnet de la défenseuse dans la case issue (« Blocked by 7 », « Contré par le 4 »,
+    « Blocked (7) ») -> issue « contre », le bonnet (équipe adverse) gardé dans la note, sans l'attribuer à personne
+    (aucune colonne de contreuse dans le codage). P2-374 : issue + technique (« But (lob) », « Saved - backhand ») ->
+    issue + technique dans la note, comme le type « Lob » + issue (P2-188). Sinon rien n'est réécrit (refus listé)."""
+    key = '_'.join(_norm_name(_TYPE_ISSUE_SEPARATORS.sub(' ', clean['issue'])).split())
+    m = _BLOCKED_BY_CAP.fullmatch(key)
+    if m:
+        clean['issue'] = 'contre'
+        extra = f'contré par le bonnet {m.group(1)} adverse'
+    else:
+        # P2-374 : technique = mots de ``SHOT_TECHNIQUE_TYPES`` seulement (« Skip » seul reste non traduit, P2-188).
+        words = [w for w in key.replace('-', '_').split('_') if w]
+        found = set()
+        for cut in range(1, len(words)):
+            issue = _qualified_shot_issue(_vocab('_'.join(words[:cut]), ISSUE_SYNONYMS))
+            technique = SHOT_TECHNIQUE_TYPES.get('_'.join(words[cut:]))
+            if issue in SHOT_ISSUES and technique:
+                found.add((issue, technique))
+        if len(found) != 1:
+            return
+        clean['issue'], extra = found.pop()
+    if extra not in (clean['note'] or ''):
+        clean['note'] = (extra + (' — ' + clean['note'] if clean['note'] else ''))[:200]
 
 
 def _team_in_type(type_value, aliases):
