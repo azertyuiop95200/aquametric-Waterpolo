@@ -570,6 +570,20 @@ UNCOUNTED_TYPES = {
         'recovery', 'recoveries', 'ball_recovered', 'ball_recovery', 'loose_ball', 'loose_balls')},
     **{k: ("inconduite : coder « exclusion with substitution » (EWS) si elle a eu lieu pendant le jeu (infériorité), "
            "sinon elle n'entre pas dans les statistiques de jeu") for k in ('misconduct', 'inconduite')},
+    # P2-360 : but contre son camp. L'équipe de la ligne est, selon les exports, celle de la joueuse qui a marqué contre son
+    # camp OU celle qui bénéficie du but : jamais deviné (un but compté du mauvais côté fausse le score de deux buts).
+    **{k: ("but contre son camp : l'équipe de la ligne est-elle celle qui a marqué contre son camp ou celle qui "
+           "bénéficie du but ? jamais deviné — coder « but » pour l'équipe qui bénéficie du but, joueuse vide, note "
+           "« contre son camp » (ce but manque au score tant que la ligne n'est pas recodée)") for k in (
+        'own_goal', 'own_goals', 'og', 'but_contre_son_camp', 'buts_contre_son_camp', 'csc', 'contre_son_camp',
+        'autogoal', 'auto_goal')},
+    # P2-360 : remises en jeu et revue vidéo : aucune statistique de jeu (avant : « type inconnu »).
+    **{k: ("remise en jeu (corner, entre-deux, remise du gardien) : pas de statistique — coder la possession qui suit"
+           ) for k in ('corner', 'corners', 'corner_throw', 'neutral_throw', 'neutral_throws', 'entre_deux',
+                       'balle_a_terre', 'goal_throw', 'goal_throws', 'renvoi_de_but', 'remise_en_jeu')},
+    **{k: ("demande de revue vidéo (challenge) : non comptée dans les statistiques de jeu — coder la décision finale "
+           "(but, exclusion, penalty…)") for k in (
+        'challenge', 'challenges', 'video_challenge', 'video_review', 'var', 'revue_video', 'demande_de_revue_video')},
 }
 OFFENSIVE_EXCLUSION_TYPES = {'offensive_exclusion', 'offensive_ejection', 'offensive_kick_out', 'exclusion_offensive',
                              'exclusion_en_attaque', 'exclusion_d_attaque', "exclusion_d'attaque"}
