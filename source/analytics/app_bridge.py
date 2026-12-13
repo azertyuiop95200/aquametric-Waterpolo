@@ -569,7 +569,10 @@ UNCOUNTED_TYPES = {
     **{k: ("ballon récupéré : interception (ballon pris à l'adversaire) ou rebond / ballon libre ? — coder "
            "« interception » si le ballon a changé d'équipe, sinon la possession qui suit") for k in (
         'recuperation', 'recuperations', 'ballon_recupere', 'ballons_recuperes', 'balle_recuperee', 'balles_recuperees',
-        'recovery', 'recoveries', 'ball_recovered', 'ball_recovery', 'loose_ball', 'loose_balls')},
+        'recovery', 'recoveries', 'ball_recovered', 'ball_recovery', 'loose_ball', 'loose_balls',
+        # P2-363 : même ambiguïté en italien / espagnol / allemand / hongrois (P2-137, P2-327 : refusés, sans la raison)
+        'recupero', 'recuperi', 'palla_recuperata', 'recuperacion', 'recuperaciones', 'balon_recuperado',
+        'ballgewinn', 'ballgewinne', 'labdaszerzes')},
     **{k: ("inconduite : coder « exclusion with substitution » (EWS) si elle a eu lieu pendant le jeu (infériorité), "
            "sinon elle n'entre pas dans les statistiques de jeu") for k in ('misconduct', 'inconduite')},
     # P2-360 : but contre son camp. L'équipe de la ligne est, selon les exports, celle de la joueuse qui a marqué contre son
@@ -1049,7 +1052,10 @@ ISSUE_SYNONYMS.update({
     'gol': 'but', 'parada': 'arret', 'parado': 'arret', 'parato': 'arret', 'parata': 'arret', 'fuera': 'hors_cadre',
     'fuori': 'hors_cadre', 'poste': 'poteau', 'palo': 'poteau', 'bloqueado': 'contre', 'bloqueo': 'contre',
     'stoppato': 'contre', 'stoppata': 'contre',
+    # P2-363 : « rete » / « reti » = but (vocabulaire italien du water-polo : « 2 reti ») ; « traversa » = barre (poteau).
+    'rete': 'but', 'reti': 'but', 'traversa': 'poteau',
 })
+TYPE_SYNONYMS.update({'rete': 'but', 'reti': 'but'})  # P2-363
 SITUATION_SYNONYMS.update({
     'superioridad': 'superiorite', 'inferioridad': 'inferiorite', 'contraataque': 'contre_attaque',
     'contra_ataque': 'contre_attaque', 'superiorita': 'superiorite', 'inferiorita': 'inferiorite',

@@ -37,9 +37,12 @@ def test_headers_hungarian_and_cap_columns():
 
 def test_ambiguous_words_still_refused():
     """Penalty (tir ou faute ?) et « ballon gagné » (interception ou rebond ?) : jamais devinés."""
-    for word in ('Strafwurf', 'Ballgewinn', 'Ötméteres', 'Peterac', 'Strafworp', 'Penalti', 'Rigore'):
+    for word in ('Strafwurf', 'Ötméteres', 'Peterac', 'Strafworp', 'Penalti', 'Rigore'):
         rows, errors = _rows(f'periode;chrono;equipe;joueur;type;issue\n1;7:00;A;5;{word};\n')
         assert rows == [] and 'type inconnu' in str(errors), word
+    # P2-363 : « Ballgewinn » toujours refusé, désormais avec la raison (interception ou rebond ?)
+    rows, errors = _rows('periode;chrono;equipe;joueur;type;issue\n1;7:00;A;5;Ballgewinn;\n')
+    assert rows == [] and 'interception' in str(errors) and 'rebond' in str(errors)
 
 
 def test_ambiguous_time_column_gets_hint():
