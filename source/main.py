@@ -18,6 +18,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette.middleware.gzip import GZipMiddleware
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import select, func
+from sqlalchemy.exc import IntegrityError
 
 from db import Base, engine, get_db, SessionLocal
 from models import (User, Club, Team, Player, Match, Event, AnalysisJob, MediaArtifact, EventContext,
@@ -275,8 +276,20 @@ def register(request: Request, email: str = Form(...), password: str = Form(...)
         return render(request, "register.html", error="Cette adresse e-mail a déjà un compte : connecte-toi.", status_code=400)
     user = User(email=email, password_hash=hash_password(password), name=clean_text(name, 120))
     db.add(user)
-    db.commit()
-    db.refresh(user)
+    try:
+        db.commit()
+    except IntegrityError:
+        # P1-354 : deux envois SIMULTANÉS (double clic) passaient tous deux la vérification ci-dessus pendant le
+        # hachage du mot de passe → erreur 500 pour le second. Le navigateur affiche la réponse du dernier envoi :
+        # même e-mail et même mot de passe = même personne, on la connecte au compte que l'autre envoi vient de créer.
+        db.rollback()
+        user = db.scalar(select(User).where(User.email == email))
+        if user is None:
+            raise
+        if not verify_password(password, user.password_hash):
+            return render(request, "register.html", error="Cette adresse e-mail a déjà un compte : connecte-toi.", status_code=400)
+    else:
+        db.refresh(user)
     request.session.clear()
     request.session["user_id"] = user.id
     return RedirectResponse("/dashboard", status_code=303)
