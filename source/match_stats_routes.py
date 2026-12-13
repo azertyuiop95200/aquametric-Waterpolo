@@ -362,7 +362,13 @@ def match_delete(match_id: int, request: Request, confirmation: str = Form(""), 
         if tracking_active(db, match.id):
             raise HTTPException(status_code=409, detail="Un suivi vidéo (distances, cartes) est en cours pour ce "
                                                         "match : attendez sa fin avant de le supprimer.")
-        delete_match(db, match)
+        from services.match_activity import deleting
+        with deleting(match.id) as free:  # P2-345 : fin de capture navigateur et ses tâches de fond
+            if not free:
+                raise HTTPException(status_code=409, detail="La capture vidéo de ce match est en cours de "
+                                                            "finalisation (rapport, vérification) : attendez sa fin "
+                                                            "avant de le supprimer.")
+            delete_match(db, match)
     return RedirectResponse("/matches?supprime=1", status_code=303)
 
 

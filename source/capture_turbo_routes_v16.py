@@ -945,6 +945,27 @@ def turbo_finish_capture(
     client_finish_reason: str = Form("normal"),
     db: Session = Depends(get_db),
 ):
+    # P2-345 : la fin de capture (publication dans la requête + tâches de fond) compte comme travail en cours sur le
+    # match : sa suppression est refusée (409) tant qu'elle n'est pas terminée ; match en cours de suppression = 404.
+    from services import match_activity
+    token = match_activity.hold(match_id)
+    if token is None:
+        raise HTTPException(status_code=404, detail="Match introuvable.")
+    try:
+        return _finish_capture_held(
+            match_id, request, background_tasks, session_id, source_start_second, source_duration_seconds,
+            playback_rate, parallel_segments, scope_mode, analysis_scope_start_second, analysis_scope_end_second,
+            client_read_percent, client_finish_reason, db,
+        )
+    finally:
+        match_activity.release(match_id, token)
+
+
+def _finish_capture_held(
+    match_id, request, background_tasks, session_id, source_start_second, source_duration_seconds, playback_rate,
+    parallel_segments, scope_mode, analysis_scope_start_second, analysis_scope_end_second, client_read_percent,
+    client_finish_reason, db,
+):
     user, match = _owned_match(match_id, request, db)
     source_start_second = _finite_form(source_start_second, 0.0)
     source_duration_seconds = _finite_form(source_duration_seconds, 0.0)
@@ -1025,8 +1046,9 @@ def _finish_capture_locked(
         )
 
     _record_part_analyses_safely(match_id, root)
+    from services.match_activity import tracked
     background_tasks.add_task(
-        _verify_after_publish,
+        tracked(match_id, _verify_after_publish),
         match_id,
         str(root),
         start,
@@ -1035,8 +1057,8 @@ def _finish_capture_locked(
         segments,
     )
     from video_action_routes import run_capture_actions
-    background_tasks.add_task(run_capture_actions, match_id, str(root))
-    background_tasks.add_task(v14._enrich_after_report, match_id, str(root))
+    background_tasks.add_task(tracked(match_id, run_capture_actions), match_id, str(root))
+    background_tasks.add_task(tracked(match_id, v14._enrich_after_report), match_id, str(root))
     return JSONResponse(_finish_payload(match_id, session_id, published))
 
 
