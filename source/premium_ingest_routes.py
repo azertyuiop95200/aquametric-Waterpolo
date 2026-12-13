@@ -293,6 +293,7 @@ def premium_create_match(
     longueur_terrain: str = Form(""),
     notre_equipe: str = Form(""),
     equipe_fichiers: str = Form(""),
+    colonne_temps: str = Form(""),
     db: Session = Depends(get_db),
 ):
     user = _user(request, db)
@@ -308,7 +309,7 @@ def premium_create_match(
     stats_files = [f for f in (files or []) if f is not None and (f.filename or "").strip()]
     stats_settings = {}
     if stats_files:
-        from analytics.app_bridge import normalize_file_team, parse_venue
+        from analytics.app_bridge import normalize_file_team, normalize_time_column, parse_venue
         from analytics.events import parse_period_length
         from analytics.pool import parse_pool_length
         try:
@@ -316,6 +317,7 @@ def premium_create_match(
             parse_pool_length(longueur_terrain)
             parse_venue(notre_equipe)
             normalize_file_team(equipe_fichiers)
+            normalize_time_column(colonne_temps)  # P2-357
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
         stats_settings = {k: v for k, v in (("duree_periode", duree_periode), ("longueur_terrain", longueur_terrain))
@@ -345,7 +347,7 @@ def premium_create_match(
 
     if stats_files:
         return _import_stats_with_new_match(request, db, match, team, user, stats_files, stats_settings,
-                                            notre_equipe, equipe_fichiers)
+                                            notre_equipe, equipe_fichiers, colonne_temps)
 
     # Compatibility: many internal tools parse the match id from this canonical
     # location. The browser then auto-opens the Ultimate result via premium JS
@@ -354,7 +356,7 @@ def premium_create_match(
 
 
 def _import_stats_with_new_match(request, db, match, team, user, stats_files, stats_settings, notre_equipe,
-                                 equipe_fichiers):
+                                 equipe_fichiers, colonne_temps=""):
     """P1-356 : import des fichiers de statistiques dans le match qui vient d'être créé avec sa vidéo.
 
     Même import que ``/matches/{id}/codage/import`` (mode remplacer) : succès = page d'import (lignes rejetées
@@ -372,7 +374,8 @@ def _import_stats_with_new_match(request, db, match, team, user, stats_files, st
     try:
         return anyio.from_thread.run(partial(
             coding_import, match.id, request, files=stats_files, mode="remplacer", equipe_a="", equipe_b="",
-            categorie=categorie, notre_equipe=notre_equipe, equipe_fichiers=equipe_fichiers, db=db))
+            categorie=categorie, notre_equipe=notre_equipe, equipe_fichiers=equipe_fichiers,
+            colonne_temps=colonne_temps, db=db))
     except HTTPException as exc:
         db.rollback()
         from main import _form_error_page

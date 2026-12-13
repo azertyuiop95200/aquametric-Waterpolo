@@ -1132,9 +1132,46 @@ HEADER_SYNONYMS.update({h: 'zone' for h in ('zone_tir', 'zone_de_tir', 'zone_du_
                                             'shot_location', 'zone_shot', 'zona', 'zona_tiro', 'zona_de_tiro')})
 
 
-def _header_map(fieldnames):
+# P2-87 : en-têtes de temps qui ne disent pas s'il s'agit du temps restant, écoulé ou de la vidéo (jamais devinés).
+# « Minute » / « Heure » n'en font pas partie : une colonne « Minute » contient le plus souvent des minutes entières
+# (« 5 » = 5 min, lu 5 s comme chrono) et « Heure » l'heure du jour ; elles restent refusées (renommer la colonne).
+AMBIGUOUS_TIME_HEADERS = frozenset({'time', 'temps', 'tiempo', 'tempo', 'zeit', 'ido', 'vrijeme', 'vreme', 'tijd',
+                                    'vremja', 'chronos', 'xronos'})
+_TIME_KINDS = {'chrono': 'chrono', 'restant': 'chrono', 'temps_restant': 'chrono', 'remaining': 'chrono',
+               'temps_ecoule': '_ecoule', 'ecoule': '_ecoule', '_ecoule': '_ecoule', 'elapsed': '_ecoule',
+               'video_s': 'video_s', 'video': 'video_s'}
+
+
+def normalize_time_column(value):
+    """P2-357 : sens DÉCLARÉ par l'utilisateur d'une colonne « Temps » / « Time » ambiguë : 'chrono' (temps restant au
+    tableau), '_ecoule' (temps écoulé dans la période) ou 'video_s' (temps de la vidéo) ; None si non précisé. Toute autre
+    valeur est refusée (ValueError) plutôt que devinée."""
+    clean = _norm_name(value).replace(' ', '_')
+    if not clean:
+        return None
+    if clean not in _TIME_KINDS:
+        raise ValueError("Colonne « Temps » des fichiers : choisir temps restant au tableau, temps écoulé dans la "
+                         "période ou temps de la vidéo.")
+    return _TIME_KINDS[clean]
+
+
+def _declared_time(out, time_kind):
+    """P2-357 : une SEULE colonne de temps ambiguë et aucune colonne de temps explicite -> elle prend le sens déclaré.
+    Plusieurs colonnes ambiguës, ou une colonne explicite déjà présente : rien n'est changé (jamais deviné)."""
+    if not time_kind:
+        return out
+    present = set(out.values())
+    if present & {'chrono', '_ecoule'} or time_kind in present:
+        return out
+    ambiguous = [raw for raw, key in out.items() if key in AMBIGUOUS_TIME_HEADERS]
+    if len(ambiguous) != 1:
+        return out
+    return {raw: (time_kind if raw == ambiguous[0] else key) for raw, key in out.items()}
+
+
+def _header_map(fieldnames, time_kind=None):
     """En-tête brut -> clé normalisée (accents/casse/espaces ignorés, synonymes traduits si la colonne
-    du codage n'est pas déjà présente dans le fichier)."""
+    du codage n'est pas déjà présente dans le fichier). ``time_kind`` : voir ``_declared_time`` (P2-357)."""
     canon = {f: _canon_header(f) for f in fieldnames if f}
     present = set(canon.values())
     out = {}
@@ -1160,7 +1197,7 @@ def _header_map(fieldnames):
     if 'gardienne' not in present and 'nom_gardienne' in present:
         # P2-234 : seul le nom de la gardienne est donné : il l'identifie (même règle que pour la joueuse)
         out = {raw: ('gardienne' if key == 'nom_gardienne' else key) for raw, key in out.items()}
-    return out
+    return _declared_time(out, time_kind)
 
 
 NAME_HEADERS = {'nom', 'name', 'player', 'joueuse', 'joueur', 'player_name', 'nom_joueuse', 'nom_joueur',
@@ -1179,7 +1216,7 @@ REQUIRED_COLUMNS = ('periode', 'chrono', 'equipe', 'type')
 MAX_PREAMBLE_LINES = 10
 
 
-def _header_line(text):
+def _header_line(text, time_kind=None):
     """Index de la ligne d'en-tête quand un export commence par des lignes de titre (« Feuille de match »,
     date, lieu…) : première des 10 premières lignes qui contient les colonnes obligatoires ; 0 sinon
     (l'erreur « colonnes obligatoires absentes » reste alors celle de la 1re ligne) (P2-49)."""
@@ -1189,7 +1226,10 @@ def _header_line(text):
             cells = next(csv.reader([line], delimiter=sniff_delimiter(line)), [])
         except csv.Error:
             continue
-        if set(REQUIRED_COLUMNS) <= set(_header_map([c for c in cells if c]).values()):
+        found = set(_header_map([c for c in cells if c], time_kind).values())
+        if '_ecoule' in found:  # temps écoulé seul : le chrono en est déduit (voir ``_file_rows``)
+            found.add('chrono')
+        if set(REQUIRED_COLUMNS) <= found:
             return i
     return 0
 
@@ -1230,7 +1270,8 @@ IGNORED_PREFIX = 'colonnes non lues'
 OVERLAP_MARK = ' : même instant que '  # P2-257 : marque des vrais recouvrements entre fichiers
 
 
-def _file_rows(text, aliases=None, default_period=None, default_team=None, scoreboard=False, ignored=None, refs=None):
+def _file_rows(text, aliases=None, default_period=None, default_team=None, scoreboard=False, ignored=None, refs=None,
+               time_kind=None):
     """Lignes brutes d'un CSV d'événements (séparateur ',' ou ';'), clés normalisées sur COLS.
 
     ``aliases`` (voir ``team_aliases``) traduit une colonne equipe contenant le nom exact d'une équipe.
@@ -1238,11 +1279,11 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     ligne renvoyé devient « 3 (action n° 5, début 12.4 s) » pour que le rejet désigne l'action du fichier d'origine.
     """
     text = text.lstrip('﻿')
-    skip = _header_line(text)
+    skip = _header_line(text, time_kind)
     if skip:
         text = ''.join(text.splitlines(keepends=True)[skip:])
     reader = csv.DictReader(io.StringIO(text), delimiter=sniff_delimiter(text))
-    header = _header_map(reader.fieldnames or [])
+    header = _header_map(reader.fieldnames or [], time_kind)
     fields = set(header.values())
     # P2-150 : deuxième colonne pour le type ou l'issue (« Issue » ET « Result », exports fusionnés à la main) : avant
     # listée « non lue » et ses valeurs perdues (tir sans issue rejeté, contradiction jamais vue). Elle complète
@@ -1307,7 +1348,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             # P2-87 : « Time » / « Temps » ne dit pas si c'est le temps restant, écoulé ou de la vidéo : jamais deviné.
             hint = (" (une colonne « temps » existe mais ne dit pas lequel : la renommer « chrono » si c'est le temps "
                     "RESTANT au tableau, « temps_ecoule » si c'est le temps écoulé dans la période, « video_s » si c'est "
-                    "le temps de la vidéo)")
+                    "le temps de la vidéo" + (" — ou choisir à l'import le sens de la colonne « Temps »"
+                                              if fields & AMBIGUOUS_TIME_HEADERS else "") + ")")
         if missing == ['equipe'] and not hint:
             # P2-326 : fichier d'une seule équipe sans colonne equipe : l'équipe peut être déclarée à l'import.
             hint = (" (fichier d'une seule équipe : choisir à l'import l'équipe de ces fichiers, ou le nommer comme "
@@ -1689,7 +1731,7 @@ def _merge_assists(out):
 
 
 def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, period_s=None, overtime_s=None,
-                    scoreboard=None, video_duration_s=None, part_count=None, file_team=None):
+                    scoreboard=None, video_duration_s=None, part_count=None, file_team=None, time_column=None):
     """Fusionne un ou plusieurs CSV d'événements (ex. un fichier par période).
 
     ``files`` : liste de (nom, contenu bytes|str). Renvoie (texte CSV des seules lignes valides,
@@ -1708,8 +1750,11 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     ``_drop_video_beyond``), l'événement restant compté.
     ``file_team`` ('A'/'B') : équipe DÉCLARÉE par l'utilisateur pour les fichiers sans colonne equipe dont le nom ne
     désigne pas une équipe (P2-326) ; jamais devinée : sans déclaration, le refus « colonnes obligatoires absentes : equipe » reste.
+    ``time_column`` : sens DÉCLARÉ d'une colonne « Temps » / « Time » ambiguë (voir ``normalize_time_column``, P2-357) ;
+    sans déclaration, le refus « colonnes obligatoires absentes : chrono » reste.
     """
     file_team = normalize_file_team(file_team)
+    time_kind = normalize_time_column(time_column)
     readings = None
     if scoreboard:
         from analytics.scoreboard_clock import usable_readings
@@ -1741,7 +1786,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                 parts = [(label, json_to_csv(raw, rejects, refs=refs))]
                 errors.extend(f'{label}, {r}' for r in rejects)
             else:
-                parts = workbook_parts(label, raw)
+                parts = workbook_parts(label, raw, time_kind)
         except ValueError as exc:
             # P1-232 : toutes les actions rejetées -> « aucune action lisible » ; avant, les motifs (valeurs
             # contradictoires…) étaient perdus et le fichier refusé sans dire pourquoi.
@@ -1754,7 +1799,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                 ignored = []
                 rows = _file_rows(text, aliases, default_period=period_from_name(label),
                                   default_team=team_from_name(label, aliases) or file_team, scoreboard=bool(readings), ignored=ignored,
-                                  refs=refs)
+                                  refs=refs, time_kind=time_kind)
                 if ignored and conflicts is not None:
                     conflicts.append(f"{IGNORED_PREFIX} — {label} : " + ', '.join(f'« {c[:40]} »' for c in ignored[:12])
                                      + (f' (+{len(ignored) - 12})' if len(ignored) > 12 else ''))
@@ -1883,12 +1928,18 @@ def _integer_minutes_hint(label, rows, period_s=None):
     tomberaient alors dans les 8 dernières secondes de chaque période (frise, temps forts, possessions faussés) sans
     que rien ne le dise. Renvoie un avertissement « à vérifier » (≥ 3 lignes, ≥ 2 valeurs distinctes), sinon None."""
     limit = int((period_s or PERIOD_S) // 60)
-    vals = [str(r.get('chrono') or '').strip() for _, r in rows
-            if r.get('situation') != SHOOTOUT and str(r.get('chrono') or '').strip()]
+    # P2-357 : même contrôle pour un fichier en temps ÉCOULÉ (colonne « temps_ecoule » ou « Temps » déclarée écoulée).
+    elapsed = any(not str(r.get('chrono') or '').strip() and str(r.get('_ecoule') or '').strip() for _, r in rows)
+    vals = [str(r.get('chrono') or r.get('_ecoule') or '').strip() for _, r in rows
+            if r.get('situation') != SHOOTOUT and str(r.get('chrono') or r.get('_ecoule') or '').strip()]
     if len(vals) < 3 or len(set(vals)) < 2:
         return None
     if not all(re.fullmatch(r'\d{1,2}', v) and int(v) <= limit for v in vals):
         return None
+    if elapsed:
+        return (f"{label} : tous les temps écoulés sont des nombres entiers entre 0 et {limit} — lus comme des "
+                f"SECONDES écoulées (tous les événements dans les {limit} premières secondes de leur période). S'il "
+                f"s'agit de minutes, écrire m:ss (ex. 1:00 ou 1:30) et réimporter ; rien n'a été converti.")
     return (f"{label} : tous les chronos sont des nombres entiers entre 0 et {limit} — lus comme des SECONDES "
             f"restantes (tous les événements dans les {limit} dernières secondes de leur période). S'il s'agit de "
             f"minutes, écrire m:ss (ex. 7:00 ou 7:30) et réimporter ; rien n'a été converti.")
@@ -1998,14 +2049,14 @@ def score_column_conflicts(kept, limit=5):
     return out
 
 
-def workbook_parts(label, raw):
+def workbook_parts(label, raw, time_kind=None):
     """(nom, contenu) -> [(libellé, texte)] : un classeur Excel donne une entrée par feuille non vide
     (« fichier.xlsx › Q2 » s'il y en a plusieurs), et les feuilles de totaux par joueuse en sont exclues
     (elles sont lues à part, voir ``box_score``). Un CSV donne une seule entrée. ValueError si illisible."""
     if not is_xlsx(raw):
         return [(label, _decode(raw))]
     from analytics import box_score
-    sheets = [(n, t) for n, t in xlsx_sheets(raw) if t.replace(',', '').strip()]
+    sheets = [(n, t) for n, t in xlsx_sheets(raw, time_kind) if t.replace(',', '').strip()]
     if not sheets:
         raise ValueError('feuille Excel vide')
     events = [(n, t) for n, t in sheets if not box_score.is_box_score(t)]

@@ -206,7 +206,7 @@ def xlsx_to_csv(raw: bytes) -> str:
     return _sheet_to_csv(sheet, shared, time_styles)
 
 
-def xlsx_sheets(raw: bytes) -> list[tuple[str, str]]:
+def xlsx_sheets(raw: bytes, time_kind=None) -> list[tuple[str, str]]:
     """Toutes les feuilles NON vides du classeur : [(nom, texte CSV)] (P1-48).
 
     Un classeur « une feuille par période » (Q1, Q2…) ou précédé d'une feuille « Infos » perdait avant
@@ -214,7 +214,7 @@ def xlsx_sheets(raw: bytes) -> list[tuple[str, str]]:
     lisible ; une feuille vide est ignorée. Un classeur LibreOffice (.ods) est lu de la même façon (P2-335).
     """
     if is_ods(raw):
-        return ods_sheets(raw)
+        return ods_sheets(raw, time_kind)
     z, shared, time_styles = _open(raw)
     out, total_rows = [], 0
     with z:
@@ -224,7 +224,7 @@ def xlsx_sheets(raw: bytes) -> list[tuple[str, str]]:
             except (KeyError, ET.ParseError):
                 continue
             try:
-                text = _sheet_to_csv(sheet, shared, time_styles)
+                text = _sheet_to_csv(sheet, shared, time_styles, time_kind)
             except ValueError as exc:
                 if "vide" in str(exc):
                     continue
@@ -238,7 +238,7 @@ def xlsx_sheets(raw: bytes) -> list[tuple[str, str]]:
     return out
 
 
-def _sheet_to_csv(sheet, shared, time_styles) -> str:
+def _sheet_to_csv(sheet, shared, time_styles, time_kind=None) -> str:
     table: list[list[tuple[str, bool, bool]]] = []
     overflow: list[bool] = []  # P1-228 : la ligne a une cellule non vide au-delà de MAX_COLS
     for row in sheet.iterfind("m:sheetData/m:row", NS):
@@ -270,21 +270,21 @@ def _sheet_to_csv(sheet, shared, time_styles) -> str:
         cells = [values.get(i, ("", False, False)) for i in range(width)]
         table.append(cells)
         overflow.append(beyond)
-    return _table_to_csv(table, overflow)
+    return _table_to_csv(table, overflow, time_kind)
 
 
-def _table_to_csv(table, overflow) -> str:
+def _table_to_csv(table, overflow, time_kind=None) -> str:
     """Table [(texte, case heure, affichée h:mm)] -> CSV du codage (commun .xlsx / .ods, P2-335)."""
     if not table:
         raise ValueError("feuille Excel vide")
-    hidx = _header_row(table)
+    hidx = _header_row(table, time_kind)
     if overflow[hidx]:
         # Avant : les colonnes au-delà de la 40e étaient retirées sans le dire (joueuse, issue… perdues).
         raise ValueError(f"en-têtes au-delà de la colonne {MAX_COLS} : non lus — garder les colonnes utiles "
                          f"parmi les {MAX_COLS} premières (ou exporter en CSV)")
     headers = [h.strip().lower() for h, *_ in table[hidx]]
     from analytics.app_bridge import _header_map
-    mapping = _header_map(headers)
+    mapping = _header_map(headers, time_kind)  # P2-357 : colonne « Time » déclarée -> case heure convertie
     keys = [mapping.get(h, h) for h in headers]  # « Clock », « Time code »… reconnus pour la conversion d'heure
     from analytics.box_score import _column as box_column
     keys = ["minutes" if box_column(h) == "minutes" and k == h else k for k, h in zip(keys, headers)]
@@ -314,13 +314,16 @@ def _table_to_csv(table, overflow) -> str:
     return out.getvalue()
 
 
-def _header_row(table) -> int:
+def _header_row(table, time_kind=None) -> int:
     """Ligne d'en-tête : la 1re des 10 premières qui contient les colonnes d'un journal d'événements (ou une
     colonne chrono / video_s) ; 0 sinon."""
     from analytics.app_bridge import REQUIRED_COLUMNS, _header_map
     for i, cells in enumerate(table[:10]):
         names = [h.strip().lower() for h, *_ in cells if h.strip()]
-        if set(REQUIRED_COLUMNS) <= set(_header_map(names).values()):
+        found = set(_header_map(names, time_kind).values())
+        if '_ecoule' in found:
+            found.add('chrono')
+        if set(REQUIRED_COLUMNS) <= found:
             return i
     return 0
 
@@ -398,7 +401,7 @@ def _ods_cell(cell) -> tuple[str, bool, bool]:
     return (shown, False, False)
 
 
-def ods_sheets(raw: bytes) -> list[tuple[str, str]]:
+def ods_sheets(raw: bytes, time_kind=None) -> list[tuple[str, str]]:
     """Toutes les feuilles NON vides d'un classeur .ods : [(nom, texte CSV)] ; ValueError si illisible ou vide.
 
     Les lignes / colonnes répétées (``number-rows-repeated`` : LibreOffice écrit souvent une ligne vide répétée
@@ -453,7 +456,7 @@ def ods_sheets(raw: bytes) -> list[tuple[str, str]]:
                 overflow.append(beyond)
         if not table:
             continue
-        text = _table_to_csv(table, overflow)
+        text = _table_to_csv(table, overflow, time_kind)
         total_rows += text.count("\n")
         if total_rows > MAX_ROWS:
             raise ValueError(f"trop de lignes dans le fichier .ods (max {MAX_ROWS})")
