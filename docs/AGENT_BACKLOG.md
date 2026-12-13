@@ -3097,6 +3097,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   3D en cours (hors `workflow_active`) n'empêche pas la suppression (le fil écrit alors dans un match disparu et
   s'arrête en erreur dans les journaux) ; tâches Tracking 3D liées : seul le lien est retiré, la tâche reste dans
   « Tracking 3D » (elle a sa propre suppression).
+- [x] **P2-340** (passage 231) **Aucun moyen de corriger un match après sa création** (faute de frappe dans
+  l'adversaire, compétition ou date oubliées) : restait à vie dans la liste, le rapport et les exports. Ajout :
+  `GET/POST /matches/{id}/modifier` (`match_stats_routes.match_edit_page` / `match_edit_save`, propriétaire seulement)
+  + `templates/match_edit.html` + lien « Modifier » dans « Vos matchs » + bandeau « Match modifié ». Adversaire
+  obligatoire (160 car.), date AAAA-MM-JJ ou vide (« 31/02/2026 » refusée, 400) ; une date d'un autre format déjà
+  enregistrée (import) est affichée et GARDÉE si le champ reste vide. Équipe non modifiable (elle fixe la catégorie
+  et le bassin du codage). Les noms d'équipes du codage (`team_a` / `team_b`) restent ceux du codage. Vérifié dans
+  Chromium (390 px). `tests/test_match_edit_p2_340.py` (4).
 
 ### P3 — nettoyage / optimisation
 - [x] **P3-93** (passage 187) Décimaux affichés avec un point (« 0.0–6.1 s · moment repéré à 2.0 s » dans les
@@ -7432,3 +7440,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   P3-1 (fusion V7 → V14) si rien d'autre.
+
+
+### 2026-12-13 ~02:40–03:30 UTC (passage 231)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 230.
+- Sonde « cycle de vie des données » : aucune route ne permettait de supprimer un match (seules les tâches Tracking 3D
+  et les séances vidéo avaient une suppression) → P2-339.
+- Fait : P2-339 (suppression d'un match : route + bouton confirmé + service générique par graphe de clés étrangères,
+  fichiers propres au match seulement), P2-340 (modifier adversaire / compétition / date d'un match).
+- Tests : 8 ajoutés (échouent sans les correctifs : routes absentes) ; suite complète locale 2 395 passés (fichiers
+  rapidocr ignorés, 7 min) ; vérification Chromium 390 px (annuler / confirmer, noms avec apostrophes et guillemets,
+  pas de défilement horizontal de page) ; CI `v12-ci.yml` sur `agent/p2-340` (P2-339 + P2-340) : VERTE avant poussée sur main.
+- Lacunes : capture navigateur / suivi 3D en cours n'empêchent pas la suppression (P3 si constaté gênant) ; pas de
+  bouton de suppression sur la page du match elle-même (liste seulement).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  autres sondes de cycle de vie (renommer / supprimer une équipe, une joueuse, un club ?) ; P3-1 (V7 → V14).

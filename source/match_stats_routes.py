@@ -362,6 +362,52 @@ def match_delete(match_id: int, request: Request, confirmation: str = Form(""), 
     return RedirectResponse("/matches?supprime=1", status_code=303)
 
 
+def _iso_or_empty(value: str) -> str:
+    try:
+        return datetime.strptime((value or "").strip(), "%Y-%m-%d").date().isoformat()
+    except ValueError:
+        return ""
+
+
+def _valid_date(value: str) -> str:
+    """Date du formulaire (AAAA-MM-JJ du champ date) ; vide accepté ; toute autre forme refusée."""
+    raw = (value or "").strip()
+    if not raw:
+        return ""
+    try:
+        return datetime.strptime(raw, "%Y-%m-%d").date().isoformat()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Date invalide : utiliser le sélecteur de date (AAAA-MM-JJ).")
+
+
+@router.get("/matches/{match_id}/modifier", response_class=HTMLResponse)
+def match_edit_page(match_id: int, request: Request, db: Session = Depends(get_db)):
+    """P2-340 : corriger l'adversaire, la compétition ou la date d'un match après sa création."""
+    user, match = _owned_match(match_id, request, db)
+    from main import render
+    old = (match.match_date or "").strip()
+    iso = _iso_or_empty(old)
+    return render(request, "match_edit.html", user=user, match=match, iso_date=iso,
+                  legacy_date="" if iso or not old else old)
+
+
+@router.post("/matches/{match_id}/modifier")
+def match_edit_save(match_id: int, request: Request, opponent: str = Form(""), competition: str = Form(""),
+                    match_date: str = Form(""), db: Session = Depends(get_db)):
+    _user, match = _owned_match(match_id, request, db)
+    name = (opponent or "").strip()[:160]
+    if not name:
+        raise HTTPException(status_code=400, detail="Indiquer l’adversaire.")
+    match.opponent = name
+    match.competition = (competition or "").strip()[:160]
+    new_date = _valid_date(match_date)
+    old = (match.match_date or "").strip()
+    legacy = bool(old) and not _iso_or_empty(old)  # date d'un autre format (import) : gardée si le champ reste vide
+    match.match_date = new_date or (old if legacy else "")
+    db.commit()
+    return RedirectResponse("/matches?modifie=1", status_code=303)
+
+
 @router.post("/matches/{match_id}/youtube/parts")
 def youtube_parts_save(match_id: int, request: Request, links: str = Form(""), force: str = Form(""),
                        db: Session = Depends(get_db)):
