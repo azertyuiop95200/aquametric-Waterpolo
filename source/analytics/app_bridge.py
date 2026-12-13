@@ -1169,6 +1169,53 @@ def _declared_time(out, time_kind):
     return {raw: (time_kind if raw == ambiguous[0] else key) for raw, key in out.items()}
 
 
+# P2-97 bis : minutes et secondes en deux colonnes (« Min » + « Sec »), réunies en m:ss seulement quand le sens du temps
+# est DÉCLARÉ à l'import (P2-357) ; sans déclaration, toujours refusé (restant ou écoulé : jamais deviné).
+MINUTE_HEADERS = frozenset({'min', 'mins', 'minute', 'minutes', 'mn', 'minuto', 'minutos', 'minuti', 'minuut'})
+SECOND_HEADERS = frozenset({'sec', 'secs', 'second', 'seconds', 'seconde', 'secondes', 's', 'segundo', 'segundos',
+                            'secondi', 'seconden'})
+MERGED_TIME_COLUMN = '__min_sec__'
+
+
+def _whole(value):
+    """« 5 », « 5.0 » (case Excel) -> 5 ; None si vide ou non entier positif."""
+    text = str(value or '').strip().replace(',', '.')
+    try:
+        number = float(text)
+    except ValueError:
+        return None
+    return int(number) if number >= 0 and number.is_integer() else None
+
+
+def _min_sec_columns(header, time_kind):
+    """(colonne minutes, colonne secondes) à réunir, ou None : sens déclaré, aucune colonne de temps déjà lue, et
+    exactement UNE colonne de chaque."""
+    if not time_kind:
+        return None
+    present = set(header.values())
+    if present & {'chrono', '_ecoule', time_kind}:
+        return None
+    mins = [raw for raw, key in header.items() if key in MINUTE_HEADERS]
+    secs = [raw for raw, key in header.items() if key in SECOND_HEADERS]
+    return (mins[0], secs[0]) if len(mins) == 1 and len(secs) == 1 else None
+
+
+def _merge_min_sec(records, min_raw, sec_raw):
+    """Lignes avec la colonne réunie m:ss (ou None si une valeur n'est pas un nombre entier de minutes / de secondes
+    0–59 : le fichier reste alors refusé, rien n'est arrondi ni deviné)."""
+    merged = []
+    for rec in records:
+        m_raw, s_raw = (rec.get(min_raw) or '').strip(), (rec.get(sec_raw) or '').strip()
+        if not m_raw and not s_raw:
+            merged.append({**rec, MERGED_TIME_COLUMN: ''})
+            continue
+        m, s = _whole(m_raw), _whole(s_raw)
+        if m is None or s is None or s >= 60:
+            return None
+        merged.append({**rec, MERGED_TIME_COLUMN: f'{m}:{s:02d}'})
+    return merged
+
+
 def _header_map(fieldnames, time_kind=None):
     """En-tête brut -> clé normalisée (accents/casse/espaces ignorés, synonymes traduits si la colonne
     du codage n'est pas déjà présente dans le fichier). ``time_kind`` : voir ``_declared_time`` (P2-357)."""
@@ -1226,7 +1273,10 @@ def _header_line(text, time_kind=None):
             cells = next(csv.reader([line], delimiter=sniff_delimiter(line)), [])
         except csv.Error:
             continue
-        found = set(_header_map([c for c in cells if c], time_kind).values())
+        line_map = _header_map([c for c in cells if c], time_kind)
+        found = set(line_map.values())
+        if _min_sec_columns(line_map, time_kind):  # P2-97 bis : Min + Sec déclarés = colonne de temps
+            found.add(time_kind)
         if '_ecoule' in found:  # temps écoulé seul : le chrono en est déduit (voir ``_file_rows``)
             found.add('chrono')
         if set(REQUIRED_COLUMNS) <= found:
@@ -1284,6 +1334,14 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         text = ''.join(text.splitlines(keepends=True)[skip:])
     reader = csv.DictReader(io.StringIO(text), delimiter=sniff_delimiter(text))
     header = _header_map(reader.fieldnames or [], time_kind)
+    records = list(reader)
+    # P2-97 bis : « Min » + « Sec » avec sens du temps déclaré : réunies en une colonne m:ss de ce sens.
+    min_sec, min_sec_raws = _min_sec_columns(header, time_kind), set()
+    if min_sec:
+        merged = _merge_min_sec(records, *min_sec)
+        if merged is not None:
+            records, min_sec_raws = merged, set(min_sec)
+            header = {**header, MERGED_TIME_COLUMN: time_kind}
     fields = set(header.values())
     # P2-150 : deuxième colonne pour le type ou l'issue (« Issue » ET « Result », exports fusionnés à la main) : avant
     # listée « non lue » et ses valeurs perdues (tir sans issue rejeté, contradiction jamais vue). Elle complète
@@ -1299,7 +1357,6 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     # P1-235 : colonnes drapeaux de situation (« PowerPlay », « Counter attack », « Man down » : 1 / 0, oui / non) ;
     # avant, listées non lues et les buts de supériorité comptés en jeu placé. Lues seulement si TOUTES leurs valeurs
     # sont des drapeaux (une colonne « Counter » 1, 2, 3 n'est jamais une contre-attaque) ; contradictions refusées.
-    records = list(reader)
     from analytics.json_events import _apply_flags, _as_bool, _flag_key
     flag_raws = {raw for raw, key in header.items() if key not in COLS and _flag_key(raw, penalty=True)
                  and all(_as_bool(rec.get(raw)) is not None for rec in records if (rec.get(raw) or '').strip())
@@ -1315,7 +1372,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         unread_penalty = {raw for raw in flag_raws if not _flag_key(raw) and any(
             _as_bool(rec.get(raw)) and not _is_shot({'type': rec.get(type_raw) or ''}) for rec in records)}
         ignored.extend(raw.strip() for raw, key in header.items() if raw.strip() and key not in known and raw not in twins
-                       and (raw not in flag_raws or raw in unread_penalty) and raw != receiver_extra)
+                       and (raw not in flag_raws or raw in unread_penalty) and raw != receiver_extra
+                       and raw not in min_sec_raws)
     if default_period and 'periode' not in fields:
         fields.add('periode')  # fichier / feuille « Q2 » sans colonne période : la période est celle du nom
     else:
@@ -1340,8 +1398,11 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         elif 'chrono' in missing and fields & {'min', 'mins', 'minute', 'minutes', 'mn'} and fields & {
                 'sec', 'secs', 'second', 'seconds', 'seconde', 'secondes', 's'}:
             # P2-97 : minutes et secondes en deux colonnes : temps restant ou écoulé ? jamais deviné.
-            hint = (" (minutes et secondes sont dans deux colonnes : les réunir en une colonne « chrono » m:ss si c'est "
-                    "le temps RESTANT au tableau, ou « temps_ecoule » si c'est le temps écoulé dans la période)")
+            hint = (" (minutes et secondes sont dans deux colonnes : " + (
+                "une valeur n'est pas un nombre entier de minutes ou de secondes 0–59, rien n'est arrondi"
+                if min_sec else "choisir à l'import le sens du temps (restant au tableau ou écoulé dans la période), "
+                "ou les réunir en une colonne « chrono » m:ss si c'est le temps RESTANT au tableau, ou "
+                "« temps_ecoule » si c'est le temps écoulé dans la période") + ")")
         elif 'chrono' in missing and fields & {'time', 'temps', 'heure', 'minute', 'tiempo', 'tempo', 'zeit', 'ido',
                                                 'vrijeme', 'vreme', 'tijd', 'minuto', 'minuti', 'minuut',
                                                 'vremja', 'chronos', 'xronos'}:
