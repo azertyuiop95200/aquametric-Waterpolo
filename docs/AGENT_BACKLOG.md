@@ -7519,3 +7519,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   autres pages en 390 px (rapport statistique, codage) ; P3-1 (V7 → V14) si rien d'autre.
+
+
+### 2026-12-13 ~04:40–05:20 UTC (passage 233)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 232.
+- Sonde « pages en 390 px » (piste du passage 232) : balayage Chromium de ~50 pages (match codé importé, match vidéo
+  importé en 2 parties, tâche Tracking 3D, équipe, joueuse, pages produit) : 2 débordements → P3-107 ; aucune erreur
+  JS de page, aucune erreur 500. Sonde de cohérence des chiffres (CSV de 7 lignes, dont 2 « tir » sans issue) :
+  score 2–1 et tirs 3–1 identiques sur résultat, rapport statistique, rapport HTML, rapport simple et CSV ; lignes sans
+  issue rejetées et listées — OK. Import vidéo 2 parties (8 s + 6 s, catégorie Men) : tableau des parties juste.
+- Fait : P3-107.
+- Tests : 2 ajoutés (échouent sans le correctif) ; suite complète locale 2 410 passés (fichiers rapidocr ignorés,
+  8 min) ; CI `v12-ci.yml` sur `agent/p3-107` avant poussée.
+- Lacunes : aucune nouvelle.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  P3-1 (fusion V7 → V14) si rien d'autre ; balayage 390 px en thème sombre / anglais (`?lang=en`) possible.
