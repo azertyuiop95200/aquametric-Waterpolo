@@ -318,7 +318,8 @@ def premium_create_match(
     if video_source == "upload":
         _queue_upload_workflow(db, background_tasks, match, parts)
     elif video_url:
-        background_tasks.add_task(_run_remote_reference, match.id)
+        from services.match_activity import tracked  # P2-346 : suppression du match refusée pendant la tâche
+        background_tasks.add_task(tracked(match.id, _run_remote_reference), match.id)
 
     # Compatibility: many internal tools parse the match id from this canonical
     # location. The browser then auto-opens the Ultimate result via premium JS

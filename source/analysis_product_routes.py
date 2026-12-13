@@ -530,7 +530,11 @@ def _start_export_media(match_id: int) -> bool:
 def _start_media_job(match_id: int, work) -> bool:
     """Découpe en tâche de fond les extraits manquants d'un match (une seule à la fois par match)."""
     import threading
+    from services import match_activity  # P2-346 : suppression du match refusée pendant la découpe
     if match_id in _EXPORT_MEDIA_RUNNING:
+        return False
+    token = match_activity.hold(match_id)
+    if token is None:  # match en cours de suppression
         return False
     _EXPORT_MEDIA_RUNNING.add(match_id)
 
@@ -545,6 +549,7 @@ def _start_media_job(match_id: int, work) -> bool:
             print(f"[export-media] match {match_id} : {type(exc).__name__}: {exc}")
         finally:
             _EXPORT_MEDIA_RUNNING.discard(match_id)
+            match_activity.release(match_id, token)
 
     threading.Thread(target=run, name=f"export-media-{match_id}", daemon=True).start()
     return True

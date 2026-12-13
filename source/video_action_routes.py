@@ -399,13 +399,14 @@ def start_actions(match_id: int, request: Request, background_tasks: BackgroundT
     if not provider_configuration()["configured"]:
         raise HTTPException(503, detail=provider_configuration()["message"])
     if not run_progress(db, match)["active"]:
+        from services.match_activity import tracked  # P2-346 : suppression du match refusée pendant la tâche
         if match.video_source == "upload" and match.video_path and (UPLOAD_DIR / Path(match.video_path).name).is_file():
-            background_tasks.add_task(run_upload_actions, match.id)
+            background_tasks.add_task(tracked(match.id, run_upload_actions), match.id)
         else:
             root = latest_capture_root(match)
             if not root or not (root / "capture.webm").is_file():
                 raise HTTPException(422, detail="Aucun fichier vidéo exploitable n’est conservé pour ce dossier. Importe la vidéo ou reprends sa capture.")
-            background_tasks.add_task(run_capture_actions, match.id, str(root))
+            background_tasks.add_task(tracked(match.id, run_capture_actions), match.id, str(root))
     return RedirectResponse(f"/matches/{match.id}/analysis/result?action_queued=1", status_code=303)
 
 
