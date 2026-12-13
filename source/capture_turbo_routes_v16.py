@@ -18,6 +18,7 @@ import logging
 import os
 from pathlib import Path
 import re
+import threading
 import time
 
 from fastapi import BackgroundTasks, Depends, Form, HTTPException, Request
@@ -952,6 +953,35 @@ def turbo_finish_capture(
     analysis_scope_end_second = _finite_form(analysis_scope_end_second, 0.0)
     client_read_percent = _finite_form(client_read_percent, 0.0)  # lecture inconnue ≠ lecture complète
     root = _capture_session_dir(user, match, session_id)
+    # P1-353 : deux « Terminer » simultanés (double clic, nouvel envoi après coupure réseau) publiaient deux rapports
+    # (deux VisionAnalysis / AutonomousAnalysis) et mettaient en file deux fois la vérification, les actions IA et
+    # l'enrichissement. Un seul fin de capture par session : le second attend puis renvoie le rapport déjà publié.
+    with _finish_lock(root):
+        return _finish_capture_locked(
+            match_id, request, background_tasks, db, root, session_id,
+            source_start_second, source_duration_seconds, playback_rate, parallel_segments, scope_mode,
+            analysis_scope_start_second, analysis_scope_end_second, client_read_percent, client_finish_reason,
+        )
+
+
+_FINISH_LOCKS: dict[str, threading.Lock] = {}
+_FINISH_LOCKS_GUARD = threading.Lock()
+
+
+def _finish_lock(root: Path) -> threading.Lock:
+    key = str(Path(root).resolve())
+    with _FINISH_LOCKS_GUARD:
+        if len(_FINISH_LOCKS) > 512:   # borne mémoire : on oublie les verrous libres des sessions terminées
+            for k in [k for k, lock in _FINISH_LOCKS.items() if not lock.locked()]:
+                _FINISH_LOCKS.pop(k, None)
+        return _FINISH_LOCKS.setdefault(key, threading.Lock())
+
+
+def _finish_capture_locked(
+    match_id, request, background_tasks, db, root, session_id,
+    source_start_second, source_duration_seconds, playback_rate, parallel_segments, scope_mode,
+    analysis_scope_start_second, analysis_scope_end_second, client_read_percent, client_finish_reason,
+):
     existing = _read_report_marker(root) if root.is_dir() else {}
     if existing:
         progress = _terminal_from_marker(root, _read_state(root))

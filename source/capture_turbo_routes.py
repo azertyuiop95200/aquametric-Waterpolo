@@ -47,11 +47,11 @@ def _read_state(root: Path) -> dict:
 
 
 def _write_state(root: Path, state: dict) -> None:
-    root.mkdir(parents=True, exist_ok=True)
-    path = _state_path(root)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, path)
+    # Fichier temporaire propre à chaque écriture (P1-353) : un ``progress.tmp`` commun faisait échouer un écrivain
+    # concurrent (FileNotFoundError) dès que le remplacement par ``priority_analysis_routes`` n'était pas encore actif
+    # (module importé avant lui, ou ``from capture_turbo_routes import _write_state`` déjà résolu).
+    from services.capture_state_io import write_state_atomic
+    write_state_atomic(Path(root), state)
 
 
 def _expected_capture_seconds(state: dict) -> float:
