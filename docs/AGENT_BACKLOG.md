@@ -7597,3 +7597,28 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   P3-1 (fusion V7 → V14) si rien d'autre.
+
+
+### 2026-12-13 ~08:40–09:15 UTC (passage 237)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 236.
+- Sondes : (1) rapport complet d'un match synthétique réaliste (105 actions : exclusions, penalties, temps morts,
+  titulaires ; 8 min puis 7 min) relu en analyste — score, supériorités, infériorités défendues, % arrêts par gardienne
+  et par situation, déroulé du score (temps en tête, séries, disettes) recalculés à la main : tout juste ; (2) imports
+  métamorphiques (même match découpé par période, par équipe, au hasard en 2–5 fichiers, recouvrement ; colonnes
+  permutées, « ; » + virgule décimale, noms d'équipe au lieu de A/B, BOM + CRLF, en-têtes en majuscules, « #5 ») :
+  événements identiques au fichier unique (seule remarque : un découpage AU HASARD des titulaires d'une même équipe
+  dans deux fichiers signale « même instant… à vérifier » sur les lignes entree à 8:00 — découpage irréaliste, non
+  corrigé) ; (3) propriété des données sur les 61 routes POST/PUT/DELETE (utilisateur B puis anonyme, identifiants
+  de A, instantané de toute la base) : aucune donnée de A touchée → seule anomalie : P1-358 ; (4) fuzz des 61 routes
+  en propriétaire (NaN, inf, 1e309, 5 000 caractères, octet nul, chemins « ../ », dates impossibles ; formulaire et
+  JSON) : aucune erreur 500 ; (5) noms piégés (`<img onerror>`, `<svg onload>`) dans équipe, adversaire, compétition,
+  nom de joueuse, note, zone, nom de fichier : 20 pages HTML du match échappées ; seuls CSV / JSON contiennent le
+  texte brut (types `text/csv` en pièce jointe et `application/json`, `nosniff`) — OK.
+- Fait : P1-358.
+- Tests : 2 ajoutés (échouent sans le correctif) ; suite complète locale 2 448 passés (fichiers rapidocr ignorés,
+  9 min) ; CI `v12-ci.yml` sur `agent/p1-358` avant poussée.
+- Lacunes : aucune nouvelle.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  P3-1 (fusion V7 → V14) si rien d'autre.
