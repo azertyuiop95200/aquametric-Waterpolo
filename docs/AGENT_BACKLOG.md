@@ -3132,6 +3132,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_match_delete_p2_339.py` (2). Reste : une capture navigateur en cours ne bloque pas la suppression ; les
   fragments suivants (`capture_turbo_routes.turbo_append_chunk`, `_owned_match`) reçoivent 404, mais un `/finish` déjà
   en cours (analyse synchrone dans la requête) écrirait dans un match disparu — non testé ; P3 si constaté.
+- [x] **P3-106** (passage 232) En-tête de la page résultat sur téléphone (390 px) : le score codé « 1–0 » se coupait en
+  « 1– » / « 0 » (flex qui rétrécit le `<b>`) et le bandeau « partiel : périodes … » (classe `notice`, marges de bloc)
+  chevauchait « score codé » ; le menu « Match ▾ » ajouté par P2-343 sortait de l'écran (d'abord à droite, puis de
+  20 px à gauche une fois aligné à droite). Corrigé dans `analysis_result_clean_v2.html` (règles locales : score
+  `nowrap`, en-tête `flex-wrap`, bandeau compact ; menu « Match » dans le flux sous son bouton sous 700 px). Attention :
+  `{#` dans un `<style>` de gabarit ouvre un commentaire Jinja (page cassée) → écrire `{ #id`.
+  `tests/test_result_header_mobile_p3_106.py` (Chromium, échoue sans le correctif).
 - [x] **P3-105** (passage 232) Garde-fous de doublon P2-338 (`main.py::create_team`, `add_player`) : comparaison
   `casefold` en Python au lieu de `func.lower` (ASCII seul en SQLite : « ÉQUIPE X » / « équipe x », « ÉLODIE » /
   « Élodie » faisaient deux fiches). Test ajouté à `tests/test_create_forms_double_submit_p2_338.py` (échoue sans).
@@ -7487,3 +7494,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   autres sondes de cycle de vie (renommer / supprimer une équipe, une joueuse, un club ?) ; P3-1 (V7 → V14).
+
+
+### 2026-12-13 ~03:40–04:35 UTC (passage 232)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 231.
+- Sonde « cycle de vie des données » (suite) : aucune route pour corriger / retirer une joueuse ni renommer / supprimer
+  une équipe → P2-341, P2-342 ; lacunes du passage 231 → P2-343 ; doublons accentués en SQLite → P3-105 ; en-tête
+  mobile de la page résultat → P3-106.
+- Fait : P2-341, P2-342, P2-343, P3-105, P3-106.
+- Tests : 13 ajoutés (routes absentes ou échec sans correctif) ; suites complètes locales 2 400 puis 2 407 passés
+  (fichiers rapidocr ignorés, ~9 min ; une exécution intermédiaire a eu 4 échecs parce que j'avais cassé le gabarit
+  résultat PENDANT qu'elle tournait — ne jamais modifier `templates/` pendant une suite) ; CI `v12-ci.yml` VERTE sur
+  `agent/p2-342` et `agent/p2-343` avant poussée ; vérifications Chromium 390 px (effectif, équipe, menu Match, score).
+- Lacunes : capture navigateur `/finish` en cours pendant une suppression (P2-343, non testé).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  autres pages en 390 px (rapport statistique, codage) ; P3-1 (V7 → V14) si rien d'autre.
