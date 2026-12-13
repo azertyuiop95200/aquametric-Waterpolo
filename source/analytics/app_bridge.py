@@ -1672,6 +1672,12 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             # P2-130 : « Penalty » + « Concédé / Committed » = penalty concédé par l'équipe de la ligne ; + « Obtenu /
             # Drawn / Won » = penalty obtenu (faute de l'autre équipe, traduite plus bas comme P1-139). Sans ambiguïté.
             clean['type'] = 'penalty_concede'
+        elif clean['type'] in PENALTY_SHOT_TYPES and _qualified_shot_issue(clean['issue']) in AMBIGUOUS_SHOT_ISSUES:
+            # P2-372 : « Penalty » / « Tir 5m » + « Raté », « Cadré »… : l'issue ne qualifie qu'un tir, c'est donc un tir
+            # de penalty (pas la faute concédée / obtenue) dont l'issue reste ambiguë -> refus avec CETTE raison.
+            issue = _qualified_shot_issue(clean['issue'])
+            clean['_erreur'] = (f"tir de penalty, issue « {issue} » ambiguë ({AMBIGUOUS_SHOT_ISSUES[issue]}) — préciser "
+                                "l'issue (attendu : arret, but, contre, hors_cadre, poteau)")
         elif clean['type'] in PENALTY_SHOT_TYPES:
             # P2-130 : avant « type inconnu 'penalty' » alors que le mot est connu : dire pourquoi il est refusé.
             got = f"issue « {clean['issue']} »" if clean['issue'] else 'sans issue'
@@ -1798,6 +1804,8 @@ _TYPE_WITH_SITUATION = re.compile(r'^(.+?)\s*[(\[]\s*([^()\[\]]+?)\s*[)\]]\s*$')
 _TYPE_WITH_COUNTS = re.compile(r'^([A-Za-zÀ-ÿ][^\d]*?)[\s_-]+(\d\s*(?:x|v|vs|c|on|contre|against)\s*\d)\s*$', re.I)
 
 
+_TYPE_CONNECTOR_END = re.compile(r'[\s_-]+(?:à|a|en|in|at|during|pendant)$', re.I)
+_TYPE_CONNECTOR_START = re.compile(r'^(?:à|a|en|in|at|during|pendant)\s+', re.I)
 _TYPE_ISSUE_SEPARATORS = re.compile(r'[:/|>()\[\].–—]+')
 
 
@@ -1950,13 +1958,16 @@ def _type_situation(type_value, situation):
             return type_value, situation
     if re.match(r'^20\s*(?:s|sec|secs|seconds|secondes|")?$', m.group(2).strip().lower()):
         return m.group(1), situation  # P2-104 : « Exclusion (20 sec) » = durée réglementaire de l'exclusion, pas une situation
-    inner = _vocab(m.group(2), SITUATION_SYNONYMS)
+    # P2-371 : connecteur entre le type et la situation (« Tir à 6 contre 5 », « But en 6c5 », « Goal in 6x5 »,
+    # « Tir (en supériorité) ») : même lecture que « Tir 6c5 ». Seul le petit mot est retiré, le reste doit être connu.
+    base = _TYPE_CONNECTOR_END.sub('', m.group(1)) or m.group(1)
+    inner = _vocab(_TYPE_CONNECTOR_START.sub('', m.group(2)), SITUATION_SYNONYMS)
     inner = {'ca': 'contre_attaque', 'pen': 'penalty', 'pp': 'superiorite', 'ex': 'superiorite'}.get(inner, inner)
     if inner not in SITUATIONS and inner != SHOOTOUT:
         return type_value, situation
     if situation and _vocab(situation, SITUATION_SYNONYMS) != inner:
         return type_value, situation
-    return m.group(1), inner
+    return base, inner
 
 
 def _instant(row):
