@@ -1573,6 +1573,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if clean['type'] in ('tir', *SITUATION_SHOT_TYPES, *PENALTY_SHOT_TYPES, *FAILED_PENALTY_TYPES):
             # P2-240 (technique de tir exclue : « Lob » + « Réussi » reste refusé, décision P2-188)
             clean['issue'] = _qualified_shot_issue(clean['issue'])
+            if clean['issue'] and clean['issue'] not in SHOT_ISSUES:  # P2-365
+                clean['issue'], clean['situation'] = _issue_with_situation(clean['issue'], clean['situation'])
         if clean['type'] == 'faute' and clean['issue']:
             _foul_kind_from_issue(clean)
         if clean['type'] in FAILED_PENALTY_TYPES and clean['situation'] in ('', 'penalty'):
@@ -1792,6 +1794,16 @@ def _type_with_issue(type_value, issue, situation=''):
                 continue  # situation seule sans issue de tir : rien n'est deviné
             return head, found or issue, sit or situation
     return type_value, issue, situation
+
+
+def _issue_with_situation(issue, situation):
+    """P2-365 : issue ET situation du tir dans la case issue (« Goal - 6x5 », « Goal / Counter », « Saved (man up) »)
+    -> issue + situation, seulement si les deux sont reconnues et que la colonne situation est vide ou identique."""
+    tokens = _norm_name(_TYPE_ISSUE_SEPARATORS.sub(' ', issue)).replace(' ', '_').split('_')
+    for found, sit in _issue_situation_words(tokens):
+        if found and sit and situation in ('', sit):
+            return found, sit
+    return issue, situation
 
 
 def _issue_situation_words(tokens):
