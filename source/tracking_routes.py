@@ -16,6 +16,7 @@ import json
 import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from threading import Lock
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -174,16 +175,21 @@ def tracking_start(match_id: int, request: Request, background_tasks: Background
                                        info.get("duration_s", 0.0))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    if row is None:
-        row = MatchTracking(match_id=match.id, owner_id=user.id)
-        db.add(row)
-    keep = ("attaque", "mi_temps_s", "pas_s", "debut_s", "fin_s", "categorie", "longueur_m")
-    row.calibration_json = json.dumps({"auto": True, **{k: checked[k] for k in keep},
-                                       "attaque_A": checked["attaque"]["A"]})
-    row.calibration_error_m = None
-    row.status, row.progress, row.message = "queued", 0, "Suivi en attente (calibration automatique)."
-    row.updated_at = datetime.now(timezone.utc)
-    db.commit()
+    with _START_LOCK:  # P1-352 : double clic = un seul suivi (sinon 2 suivis concurrents, ou 500 à l'insertion)
+        db.expire_all()
+        row = _row(db, match.id)
+        if row and row.status in ("queued", "running") and not _stale(row):
+            return RedirectResponse(f"/matches/{match.id}/suivi", status_code=303)
+        if row is None:
+            row = MatchTracking(match_id=match.id, owner_id=user.id)
+            db.add(row)
+        keep = ("attaque", "mi_temps_s", "pas_s", "debut_s", "fin_s", "categorie", "longueur_m")
+        row.calibration_json = json.dumps({"auto": True, **{k: checked[k] for k in keep},
+                                           "attaque_A": checked["attaque"]["A"]})
+        row.calibration_error_m = None
+        row.status, row.progress, row.message = "queued", 0, "Suivi en attente (calibration automatique)."
+        row.updated_at = datetime.now(timezone.utc)
+        db.commit()
     background_tasks.add_task(run_tracking, match.id)
     return RedirectResponse(f"/matches/{match.id}/suivi", status_code=303)
 
@@ -198,8 +204,29 @@ def tracking_status(match_id: int, request: Request, db: Session = Depends(get_d
                          "calibration_error_m": row.calibration_error_m})
 
 
+_START_LOCK = Lock()
+_RUNNING: set[int] = set()
+_RUNNING_LOCK = Lock()
+
+
 def run_tracking(match_id: int) -> None:
-    """Tâche de fond : ``analytics.pipeline.run`` sur la vidéo importée, résultat JSON + état en base."""
+    """Tâche de fond : ``analytics.pipeline.run`` sur la vidéo importée, résultat JSON + état en base.
+
+    P1-352 : jamais deux suivis du même match en même temps dans ce processus (même fichier résultat) ; le suivi
+    déjà en cours mettra lui-même l'état à jour."""
+    with _RUNNING_LOCK:
+        if int(match_id) in _RUNNING:
+            log.warning("suivi vidéo du match %s déjà en cours : lancement en double ignoré", match_id)
+            return
+        _RUNNING.add(int(match_id))
+    try:
+        _run_tracking(match_id)
+    finally:
+        with _RUNNING_LOCK:
+            _RUNNING.discard(int(match_id))
+
+
+def _run_tracking(match_id: int) -> None:
     db = SessionLocal()
     try:
         row = _row(db, match_id)

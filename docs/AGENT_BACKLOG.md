@@ -2184,6 +2184,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-350** (passage 227) Page de suivi (`/matches/{id}/suivi`) d'un match dont le fichier vidéo importé est **illisible** (fichier corrompu, export incomplet) : **500** (gabarit `match_tracking.html` lisant `info.duration_s` sur le dict vide de `_video_info`), et `POST /suivi/lancer` mettait en file un suivi voué à l'échec. Trouvé par sonde vidéo réelle (corrompue, tronquée, 1 s, sans audio, rotation 90°, fréquence variable, .MOV sans type, fichier vide ; 34 routes GET par match balayées). FAIT : carte « Fichier vidéo illisible » (`id="unreadableVideo"`, ni aperçu ni formulaire), lancement refusé en 409 avec la consigne de réexport. `tests/test_tracking_unreadable_video_p1_350.py` (2 tests, échouent sans le correctif).
 - [x] **P1-351** (passage 228) **Deux analyses simultanées du même match** : clics rapprochés sur « Lancer l'analyse » (ou double envoi de « rattacher la vidéo » / « ajouter des parties ») passaient tous la vérification `workflow_active` avant que l'un ait enregistré son job, et la tâche de fond (`upload_analysis_background` / `upload_parts_background` / `append_parts_background`) ne vérifiait rien. Constaté sur un vrai serveur uvicorn (3 POST `/analysis/start` simultanés → 2 analyses complètes en parallèle sur le même dossier de preuves) ; invisible avec TestClient (requêtes sérialisées). FAIT : `video_action_routes.workflow_start_guard` (verrou : vérification + création du job d'un seul tenant, 409 sinon) utilisé par `/analysis/start` (comportement historique gardé : redirection sans relance), `/video/attach` (re-vérifie aussi « déjà une vidéo importée ») et `/video/append` (fichiers reçus supprimés si refus) ; tâche de fond : propriétaire par fil (`_claim_run` réentrant : l'assemblage appelle l'analyse dans le même fil), demande en double = job « en file » retiré + parties jamais assemblées supprimées, rien relancé. Limite : verrou par processus (un seul worker sur Render) ; avec plusieurs workers seule la vérification en base protège. Re-sonde uvicorn : 1 seule analyse. `tests/test_concurrent_analysis_start_p1_351.py` (3 tests, échouent sans le correctif).
   Sonde associée (rien à corriger) : 98 routes GET × 3 matchs (stats importées, vidéo importée analysée, lien YouTube) — aucune ne modifie la base ni les fichiers (hors initialisation paresseuse idempotente de `/my-team` et `/national-teams` au 1er appel).
+- [x] **P1-352** (passage 228) **Double clic sur « Lancer le suivi vidéo »** (`tracking_routes.tracking_start`) : la vérification « suivi déjà en file ? » précédait la lecture ffprobe ; deux envois simultanés la passaient tous deux → 1ᵉʳ lancement : **erreur 500** (IntegrityError, `match_trackings.match_id` unique inséré deux fois) ; ligne déjà présente : deux suivis en parallèle écrivant le même `match_{id}.json`. Constaté sur uvicorn (3 envois → [303, 500, 500]). FAIT : re-vérification + écriture de la ligne sous verrou (`_START_LOCK`, `db.expire_all()`), et `run_tracking` refuse un 2ᵉ suivi du même match en cours dans le processus (`_run_tracking` = corps historique). Re-sonde : [303, 303, 303], 1 suivi. `tests/test_tracking_double_start_p1_352.py` (2 tests ; requêtes réellement simultanées via plusieurs `TestClient` partageant le cookie).
 
 ### P2 — exhaustivité
 
@@ -7359,17 +7360,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   P3-1 (fusion V7 → V14) si rien d'autre.
 
 
-### 2026-12-12 ~23:40–00:10 UTC (passage 228)
+### 2026-12-12 ~23:40 – 12-13 00:25 UTC (passage 228)
 - Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 toujours ouverte ; P1-296 : vraie capture YouTube ;
   P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 227.
 - Sondes : (1) idempotence des 98 routes GET (instantané base + fichiers avant/après, 3 matchs : stats, vidéo, YouTube) :
   rien à corriger ; (2) concurrence réelle (uvicorn + 3 requêtes simultanées) : deux analyses en parallèle du même
   match → P1-351. Astuce : `app.routes` contient des `_IncludedRouter` (FastAPI récent) → parcourir
   `rt.original_router.routes` pour énumérer toutes les routes ; TestClient sérialise les requêtes (course invisible).
-- Fait : P1-351.
-- Tests : 3 ajoutés (échouent sans le correctif) ; suite complète locale 2 372 passés (fichiers rapidocr ignorés, 8 min).
+- Fait : P1-351, P1-352 (double clic sur « Lancer le suivi vidéo » : 500 / deux suivis concurrents).
+- Tests : 5 ajoutés (échouent sans les correctifs) ; suite complète locale 2 374 passés (fichiers rapidocr ignorés, 8 min).
+  Astuce : plusieurs `TestClient` partageant le cookie = requêtes réellement simultanées (un seul TestClient sérialise).
 - Lacunes : aucune nouvelle.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
-  sonde de concurrence sur les autres écritures (codage `/api/matches/{id}/codage` en double onglet, suivi `/suivi/lancer`) ;
+  sonde de concurrence sur les autres écritures (codage `/api/matches/{id}/codage` en double onglet, imports de stats
+  simultanés, capture navigateur `/finish` en double) ;
   P3-1 (fusion V7 → V14) si rien d'autre.
