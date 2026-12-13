@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <style>
-.analysis-workspace{display:grid;gap:18px}.analysis-hero{display:grid;grid-template-columns:1.35fr .65fr;gap:18px;align-items:stretch}
+.analysis-workspace{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}.analysis-workspace>*,.analysis-hero>*,.split-stats>*,.shot-map-shell>*{min-width:0}.analysis-score{overflow-wrap:anywhere}.analysis-hero{display:grid;grid-template-columns:1.35fr .65fr;gap:18px;align-items:stretch}
 .analysis-hero>div,.analysis-panel{border:1px solid var(--border,#294754);border-radius:22px;background:var(--panel,#0b202b);padding:20px}
 .analysis-score{font-size:clamp(30px,5vw,56px);line-height:1;margin:.2em 0}.analysis-kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 .analysis-kpi{padding:14px;border-radius:16px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}.analysis-kpi b{display:block;font-size:24px}

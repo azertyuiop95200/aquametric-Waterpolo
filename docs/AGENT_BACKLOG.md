@@ -3598,6 +3598,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   local (`station_routes`) et API acceptent du texte. FAIT : `events.parse_period_length` lit ces unités ; illisible =
   « durée de période illisible « huit » : écrire des minutes (ex. 8 ou 8 min) ou m:ss ». Même fichier de tests.
 
+- [x] **P3-107** (passage 233) Balayage Chromium 390 px de ~50 pages (match codé importé, match vidéo en 2 parties,
+  tâche Tracking 3D, équipe, joueuse, pages produit) : 2 pages débordaient encore. `/match-analysis/{id}` (« Workspace
+  détaillé » de la bibliothèque) faisait **1 467 px** de large (pistes de grille `auto` élargies par le tableau
+  `min-width:1200px` → `minmax(0,1fr)` + `min-width:0` sur les enfants de grille, titre `overflow-wrap:anywhere`) ;
+  `/matches/{id}/codage` faisait 407 px (liste « Fichiers sans colonne équipe… » → `select,input{max-width:100%}`).
+  `tests/test_mobile_overflow_workspace_coding_p3_107.py` (Chromium, 2 cas, échouent sans le correctif). Aucune erreur
+  JS de page ni erreur 500 sur les pages balayées.
+
 ## Journal
 
 ### 2026-12-02 (passage 1)
