@@ -75,7 +75,10 @@ def test_appending_to_mute_video_marks_old_parts_mute():
 def _render_parts(parts):
     src = open("templates/analysis_result_clean_v2.html", encoding="utf-8").read()
     start, end = src.index("{% set mute_parts"), src.index("</section>", src.index("{% set mute_parts"))
-    return jinja2.Environment().from_string("{% set video_parts = vp %}" + src[start:end]).render(vp=parts)
+    from services.rating_labels import install_rating_labels
+    env = jinja2.Environment()
+    install_rating_labels(env)  # P3-377 : même environnement que la page réelle (vclock)
+    return env.from_string("{% set video_parts = vp %}" + src[start:end]).render(vp=parts)
 
 
 def test_report_flags_mute_parts_as_not_measured():

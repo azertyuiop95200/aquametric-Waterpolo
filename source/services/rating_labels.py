@@ -329,6 +329,15 @@ def date_fr(value) -> str:
     return f"{d}/{mo}/{y}" + (f" {h}:{mi}" if h else "")
 
 
+def vclock(seconds) -> str:
+    """P3-377 : instant vidéo « mm:ss », « h:mm:ss » dès une heure de vidéo (plus de « 65:10 »)."""
+    try:
+        t = max(0, int(float(seconds or 0)))
+    except (TypeError, ValueError):
+        t = 0
+    return f"{t // 3600}:{t % 3600 // 60:02d}:{t % 60:02d}" if t >= 3600 else f"{t // 60:02d}:{t % 60:02d}"
+
+
 def install_rating_labels(env) -> None:
     """Rend les libellés disponibles dans tous les gabarits d'un environnement Jinja."""
     env.globals.update(
@@ -345,6 +354,7 @@ def install_rating_labels(env) -> None:
         nb=_nb,
         pl=_pl,
         pct=pct,
+        vclock=vclock,
         dec=dec,
         video_type_label=video_type_label,
         date_fr=date_fr,

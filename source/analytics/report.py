@@ -297,12 +297,18 @@ def shot_timing_html(S):
                ' « n/– » : seuls les buts sont codés pour cette équipe (tirs manqués inconnus).') + '</p>')
 
 
+def _vclock(seconds):
+    """P3-377 : « m:ss », ou « h:mm:ss » dès une heure de vidéo (plus de « ▶ 65:10 »)."""
+    t = max(0, int(seconds))
+    return f'{t // 3600}:{t % 3600 // 60:02d}:{t % 60:02d}' if t >= 3600 else f'{t // 60}:{t % 60:02d}'
+
+
 def _video_play(link, vs, parts=None):
     """Lien « ▶ m:ss » vers l'instant vidéo codé. P2-247 : vidéo assemblée depuis plusieurs fichiers
     (``parts`` = [{index, offset}] du manifeste) → ajoute le fichier d'origine et l'instant dans ce fichier."""
     if not link or vs is None:
         return '–'
-    out = f'<a href="{E(link)}{vs:.0f}" title="Revoir à {vs:.0f} s">▶ {int(vs) // 60}:{int(vs) % 60:02d}</a>'
+    out = f'<a href="{E(link)}{vs:.0f}" title="Revoir à {vs:.0f} s">▶ {_vclock(vs)}</a>'
     timed = sorted((p for p in parts or [] if isinstance(p.get('offset'), (int, float))), key=lambda p: p['offset'])
     if len(timed) >= 2:
         part = next((p for p in reversed(timed) if vs >= p['offset']), None)
@@ -312,7 +318,7 @@ def _video_play(link, vs, parts=None):
             part = None  # au-delà de la dernière partie connue : rien n'est deviné
         if part is not None:
             out += (f'<br><span class="sub video-part">{E(part.get("kind") or "fichier")} {E(str(part.get("index") or timed.index(part) + 1))} · '
-                    f'{int(local) // 60}:{int(local) % 60:02d}</span>')
+                    f'{_vclock(local)}</span>')
     return out
 
 

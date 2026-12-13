@@ -140,7 +140,7 @@
   {% if candidates %}
   <h3>Timeline des moments à revoir</h3>
   {% for c in candidates %}
-  <div class="timeline-row"><b>{{ "%02d:%02d"|format((c.second//60)|int,(c.second%60)|int) }}</b><span>{{ c.event_type|replace("_"," ") }}</span><span>{{ c.confidence_label }}</span><span>{{ c.summary }}</span></div>
+  <div class="timeline-row"><b>{{ vclock(c.second) }}</b><span>{{ c.event_type|replace("_"," ") }}</span><span>{{ c.confidence_label }}</span><span>{{ c.summary }}</span></div>
   {% endfor %}
   {% else %}<p class="coverage-note">Aucun candidat automatique enregistré pour ce match. Lance l'analyse vidéo rapide ou utilise les événements vérifiés.</p>{% endif %}
 </section>

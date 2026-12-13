@@ -16,6 +16,14 @@ SOURCE_VERIFIED = "vérifié"
 SOURCE_CANDIDATE = "candidat à vérifier"
 
 
+def video_clock(seconds, pad=False) -> str:
+    """P3-377 : instant vidéo « m:ss » (``pad`` → « mm:ss »), « h:mm:ss » dès une heure (jamais « 65:10 »)."""
+    t = max(0, int(seconds or 0))
+    if t >= 3600:
+        return f"{t // 3600}:{t % 3600 // 60:02d}:{t % 60:02d}"
+    return f"{t // 60:02d}:{t % 60:02d}" if pad else f"{t // 60}:{t % 60:02d}"
+
+
 def _second(value):
     try:
         second = float(value)
@@ -126,7 +134,7 @@ def unified_timeline(coded=None, verified=None, candidates=None, video_actions=N
     counts = {s: sum(1 for r in rows if r["source"] == s) for s in (SOURCE_CODED, SOURCE_VERIFIED, SOURCE_CANDIDATE)}
     for r in ordered:
         s = r["second"]
-        r["video_time"] = f"{int(s // 60):02d}:{int(s % 60):02d}" if s is not None else ""
+        r["video_time"] = video_clock(s, pad=True) if s is not None else ""
     return dict(rows=ordered[:max_rows], total=len(ordered), truncated=len(ordered) > max_rows,
                 counts=counts, untimed=len(untimed),
                 sources=sum(1 for v in counts.values() if v))

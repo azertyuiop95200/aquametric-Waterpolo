@@ -3648,6 +3648,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_mobile_overflow_workspace_coding_p3_107.py` (Chromium, 2 cas, échouent sans le correctif). Aucune erreur
   JS de page ni erreur 500 sur les pages balayées.
 
+- [x] **P3-377** (passage 244) Instant vidéo au-delà d'une heure affiché « 65:10 » au lieu de « 1:05:10 » (lacune du passage
+  243) : page résultat (chronologie codée/unifiée, candidats, séquences, parties), rapport portable, espace d'analyse,
+  liens « ▶ » du rapport statistique (`analytics/report._vclock`), chronologie unifiée (`unified_timeline.video_clock`),
+  tableau tactique (`tactics_link._clock`). Gabarits : fonction globale `vclock` posée par `install_rating_labels`
+  (même environnement que les pages réelles). `tests/test_video_clock_hours_p3_377.py` (5 tests) ;
+  `test_video_parts_mute_p2_196` rend désormais avec l'environnement réel.
+
 ## Journal
 
 ### 2026-12-02 (passage 1)
@@ -7761,3 +7768,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   continuer les sondes de bout en bout (formulaire réel, combinaisons vidéo + stats + lien) plutôt que le vocabulaire.
+
+
+### 2026-12-13 ~15:40–16:20 UTC (passage 244)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 243.
+- Fait : P3-377 (instant vidéo « h:mm:ss » au-delà d'une heure, partout où il s'affichait en minutes seules).
+- Tests : 5 ajoutés (échouent sans le correctif) ; suite complète locale 2 541 passés (fichiers rapidocr ignorés,
+  ~9 min) après correction d'un rendu de test (gabarit découpé rendu sans les fonctions globales réelles).
+- Lacunes : aucune nouvelle.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  sondes de bout en bout (formulaire réel dans Chromium, combinaisons vidéo + stats + lien).

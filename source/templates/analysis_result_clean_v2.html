@@ -123,7 +123,7 @@
     <p class="evidence-note">Les instants du rapport sont exprimés sur la chronologie assemblée. Correspondance avec les fichiers importés :</p>
     {% set mute_parts = video_parts|selectattr('audio', 'sameas', false)|list %}
     <table class="metric-table"><thead><tr><th>Partie</th><th>Fichier</th><th>Début dans le rapport</th><th>Durée</th>{% if mute_parts %}<th>Son</th>{% endif %}</tr></thead><tbody>
-    {% for p in video_parts %}<tr><td>{{p.index}}</td><td>{{p.name}}</td><td>{{"%02d:%02d"|format((p.offset//60)|int,(p.offset%60)|int)}}</td><td>{{"%02d:%02d"|format((p.duration//60)|int,(p.duration%60)|int)}}</td>{% if mute_parts %}<td>{% if p.audio is sameas false %}sans son{% elif p.audio %}oui{% else %}—{% endif %}</td>{% endif %}</tr>{% endfor %}
+    {% for p in video_parts %}<tr><td>{{p.index}}</td><td>{{p.name}}</td><td>{{vclock(p.offset)}}</td><td>{{vclock(p.duration)}}</td>{% if mute_parts %}<td>{% if p.audio is sameas false %}sans son{% elif p.audio %}oui{% else %}—{% endif %}</td>{% endif %}</tr>{% endfor %}
     </tbody></table>
     {% if mute_parts and mute_parts|length == video_parts|length %}<p class="evidence-note">Aucun des fichiers n’a de piste son : la détection des sifflets n’est pas possible sur ce match (non mesuré, pas « aucun sifflet »).</p>
     {% elif mute_parts %}<p class="evidence-note">{{mute_parts|length}} fichier{{'s' if mute_parts|length > 1 else ''}} sans piste son : un silence y a été ajouté pour garder le son des autres parties aligné. Aucun sifflet ne peut être détecté dans ces parties (non mesuré, pas « aucun sifflet »).</p>{% endif %}
@@ -152,7 +152,7 @@
       {% set has_video = match.video_path or match.video_url %}
       <details id="codedTimeline"><summary>Chronologie codée ({{stats_summary.timeline|length}}{% if stats_summary.timeline_truncated %} premiers{% endif %} événements)</summary>
         <table class="metric-table"><thead><tr><th>Période</th><th>Chrono</th><th>Équipe</th><th>Joueur·se</th><th>Action</th><th>Issue</th><th>Situation</th><th>Vidéo</th></tr></thead><tbody>
-        {% for e in stats_summary.timeline %}<tr><td>{{e.periode}}</td><td>{{e.chrono}}</td><td>{{stats_summary.names[e.equipe]}}</td><td>{{e.joueur or "—"}}{% if e.joueur and e.nom %} · {{e.nom}}{% endif %}{% if e.type == "tir" and e.gardienne %} <small>(gardienne #{{e.gardienne}}{% if e.nom_gardienne %} {{e.nom_gardienne}}{% endif %})</small>{% endif %}</td><td>{{e.type_label or e.type}}</td><td>{{e.issue_label or e.issue or "—"}}</td>{# P2-245 : « Jeu placé (6c6) » seulement pour un tir / une possession (situation non saisie = jeu placé) ou une situation codée ; une exclusion ou une perte sans situation codée = « — ». #}<td>{% if e.situation or e.type in ("tir", "possession") %}{{e.situation_label or e.situation or "jeu placé"}}{% else %}—{% endif %}</td><td>{% if e.video_s is not none and has_video %}<a href="{{video_prefix or ('/matches/%d#t=' % match.id)}}{{'%.1f'|format(e.video_s)}}">▶ {{"%02d:%02d"|format((e.video_s//60)|int,(e.video_s%60)|int)}}</a>{% else %}—{% endif %}{% if e.video_part %}<br><small class="video-part">{{e.video_part.kind or "fichier"}} {{e.video_part.index}} · {{"%02d:%02d"|format((e.video_part.local_second//60)|int,(e.video_part.local_second%60)|int)}}</small>{% endif %}</td></tr>{% endfor %}
+        {% for e in stats_summary.timeline %}<tr><td>{{e.periode}}</td><td>{{e.chrono}}</td><td>{{stats_summary.names[e.equipe]}}</td><td>{{e.joueur or "—"}}{% if e.joueur and e.nom %} · {{e.nom}}{% endif %}{% if e.type == "tir" and e.gardienne %} <small>(gardienne #{{e.gardienne}}{% if e.nom_gardienne %} {{e.nom_gardienne}}{% endif %})</small>{% endif %}</td><td>{{e.type_label or e.type}}</td><td>{{e.issue_label or e.issue or "—"}}</td>{# P2-245 : « Jeu placé (6c6) » seulement pour un tir / une possession (situation non saisie = jeu placé) ou une situation codée ; une exclusion ou une perte sans situation codée = « — ». #}<td>{% if e.situation or e.type in ("tir", "possession") %}{{e.situation_label or e.situation or "jeu placé"}}{% else %}—{% endif %}</td><td>{% if e.video_s is not none and has_video %}<a href="{{video_prefix or ('/matches/%d#t=' % match.id)}}{{'%.1f'|format(e.video_s)}}">▶ {{vclock(e.video_s)}}</a>{% else %}—{% endif %}{% if e.video_part %}<br><small class="video-part">{{e.video_part.kind or "fichier"}} {{e.video_part.index}} · {{vclock(e.video_part.local_second)}}</small>{% endif %}</td></tr>{% endfor %}
         </tbody></table>
         <p class="evidence-note">Chrono = temps restant dans la période (tableau d’affichage). Le lien vidéo n’apparaît que si l’instant vidéo (video_s) a été codé.</p>
       </details>
@@ -162,7 +162,7 @@
     {% set ut = unified_timeline %}{% set ut_novideo = (ut.untimed or 0) >= ut.total %}{# P3-85 #}
     <details id="unifiedTimeline"{% if ut.sources > 1 %} open{% endif %}><summary>Chronologie unifiée : {{ut.total}} {{ pl(ut.total, 'ligne', 'lignes') }} ({{ut.counts["codé"]}} {{ pl(ut.counts["codé"], "codée", "codées") }} · {{ut.counts["vérifié"]}} {{ pl(ut.counts["vérifié"], "vérifiée", "vérifiées") }} · {{ut.counts["candidat à vérifier"]}} {{ pl(ut.counts["candidat à vérifier"], "candidat", "candidats") }} à vérifier){% if ut.truncated %} — {{ut.rows|length}} premières affichées{% endif %}</summary>
       <table class="metric-table"><thead><tr>{% if not ut_novideo %}<th>Vidéo</th>{% endif %}<th>Source</th><th>Action</th><th>Équipe</th><th>Qui</th><th>Temps de jeu</th><th>Détail</th></tr></thead><tbody>
-      {% for r in ut.rows %}<tr data-source="{{r.source}}">{% if not ut_novideo %}<td>{% if r.video_time and (match.video_path or match.video_url) %}<a href="{{video_prefix or ('/matches/%d#t=' % match.id)}}{{'%.1f'|format(r.second)}}">▶ {{r.video_time}}</a>{% else %}{{r.video_time or "—"}}{% endif %}{% if r.video_part %}<br><small class="video-part">{{r.video_part.kind or "fichier"}} {{r.video_part.index}} · {{"%02d:%02d"|format((r.video_part.local_second//60)|int,(r.video_part.local_second%60)|int)}}</small>{% endif %}</td>{% endif %}<td>{% if r.source == "candidat à vérifier" %}<span class="notice">{{r.source}}</span>{% else %}{{r.source}}{% endif %}</td><td>{{r.action_label or r.action}}</td><td>{{r.team or "—"}}</td><td>{{r.who or "—"}}</td><td>{{r.match_time or "—"}}</td><td>{{r.detail}}{% if r.url %} <a href="{{r.url}}">clip</a>{% endif %}</td></tr>{% endfor %}
+      {% for r in ut.rows %}<tr data-source="{{r.source}}">{% if not ut_novideo %}<td>{% if r.video_time and (match.video_path or match.video_url) %}<a href="{{video_prefix or ('/matches/%d#t=' % match.id)}}{{'%.1f'|format(r.second)}}">▶ {{r.video_time}}</a>{% else %}{{r.video_time or "—"}}{% endif %}{% if r.video_part %}<br><small class="video-part">{{r.video_part.kind or "fichier"}} {{r.video_part.index}} · {{vclock(r.video_part.local_second)}}</small>{% endif %}</td>{% endif %}<td>{% if r.source == "candidat à vérifier" %}<span class="notice">{{r.source}}</span>{% else %}{{r.source}}{% endif %}</td><td>{{r.action_label or r.action}}</td><td>{{r.team or "—"}}</td><td>{{r.who or "—"}}</td><td>{{r.match_time or "—"}}</td><td>{{r.detail}}{% if r.url %} <a href="{{r.url}}">clip</a>{% endif %}</td></tr>{% endfor %}
       </tbody></table>
       <p class="evidence-note" id="unifiedTimelineOrder">{% if ut_novideo %}Aucune ligne n’a d’instant vidéo : ordre du match (période, chrono).{% else %}Triée par instant vidéo ; {{ut.untimed}} {{ 'ligne' if (ut.untimed or 0) < 2 else 'lignes' }} sans instant vidéo à la fin.{% endif %} Les sources ne sont jamais fusionnées automatiquement : un candidat proche d’un événement codé reste une ligne séparée, à confirmer. Les candidats (détections automatiques) ne sont pas des statistiques validées.</p>
     </details>
@@ -287,7 +287,7 @@
         <div class="event-list">
           {% for e in snapshot.verified_events %}
           <div class="event-row">
-            <b>{{"%02d:%02d"|format((e.second//60)|int,(e.second%60)|int)}}</b>
+            <b>{{vclock(e.second)}}</b>
             <div><strong>{{ event_label(e.event_type) }}</strong>{% if e.player %} · {{e.player}}{% endif %}{% if e.note %}<div class="evidence-note">{{e.note}}</div>{% endif %}</div>
             <span class="confidence">{{e.confidence or ""}} · {{e.source or ""}}</span>
           </div>
@@ -301,9 +301,9 @@
       {% if automatic.candidates %}
         {% for c in automatic.candidates[:30] %}
         <div class="candidate">
-          <strong>{{"%02d:%02d"|format((c.second//60)|int,(c.second%60)|int)}} · {{ event_label(c.event_type) }}</strong>
+          <strong>{{vclock(c.second)}} · {{ event_label(c.event_type) }}</strong>
           {% if c.partie %}<div class="confidence candidate-part">Partie YouTube {{c.partie}} (instant dans la chronologie du match){% if video_prefix %} · <a href="{{video_prefix}}{{'%.1f'|format(c.second)}}">revoir</a>{% endif %} · candidat à vérifier</div>{% endif %}
-          {% if c.video_part %}<div class="confidence video-part">Fichier {{c.video_part.index}}{% if c.video_part.name %} ({{c.video_part.name}}){% endif %} · {{"%02d:%02d"|format((c.video_part.local_second//60)|int,(c.video_part.local_second%60)|int)}} dans ce fichier</div>{% endif %}
+          {% if c.video_part %}<div class="confidence video-part">Fichier {{c.video_part.index}}{% if c.video_part.name %} ({{c.video_part.name}}){% endif %} · {{vclock(c.video_part.local_second)}} dans ce fichier</div>{% endif %}
           <div>{{c.summary}}</div><div class="confidence">Confiance : {{ confidence_label_fr(c.confidence_label) }} · {% if c.confidence is not none %}{{ dec(c.confidence, 2) }}{% else %}score non renseigné{% endif %}</div>
         </div>
         {% endfor %}
@@ -316,7 +316,7 @@
       <p class="evidence-note">Aucun nom ni numéro fourni manuellement n’est imposé au moteur. Les identités doivent venir de preuves visuelles. Si un numéro de bonnet ou une identité n’est pas suffisamment lisible : <b>indéterminé</b>.</p>
       {% set named = snapshot.verified_events|selectattr("player")|list %}
       {% if named %}
-        {% for e in named[:20] %}<div class="candidate">{{e.player}} · {{ event_label(e.event_type) }} · {{"%02d:%02d"|format((e.second//60)|int,(e.second%60)|int)}}</div>{% endfor %}
+        {% for e in named[:20] %}<div class="candidate">{{e.player}} · {{ event_label(e.event_type) }} · {{vclock(e.second)}}</div>{% endfor %}
         {% if named|length > 20 %}<p class="evidence-note">20 premières actions attribuées affichées sur {{named|length}} (voir la chronologie vérifiée).</p>{% endif %}
       {% else %}<p class="unmeasured">— · aucune identité individuelle suffisamment vérifiée</p>{% endif %}
     </section>
@@ -332,8 +332,8 @@
         <div class="report-grid">
         {% for s in sequences %}
         <article class="candidate" id="sequence-{{loop.index}}">
-          <strong>{{"%02d:%02d"|format((s.second//60)|int,(s.second%60)|int)}} · {{s.title}}</strong>
-          {% if s.video_part %}<div class="confidence video-part">Fichier {{s.video_part.index}}{% if s.video_part.name %} ({{s.video_part.name}}){% endif %} · {{"%02d:%02d"|format((s.video_part.local_second//60)|int,(s.video_part.local_second%60)|int)}} dans ce fichier{% if s.video_part.spans_to %} · la fenêtre se poursuit dans le fichier {{s.video_part.spans_to}}{% endif %}</div>{% endif %}
+          <strong>{{vclock(s.second)}} · {{s.title}}</strong>
+          {% if s.video_part %}<div class="confidence video-part">Fichier {{s.video_part.index}}{% if s.video_part.name %} ({{s.video_part.name}}){% endif %} · {{vclock(s.video_part.local_second)}} dans ce fichier{% if s.video_part.spans_to %} · la fenêtre se poursuit dans le fichier {{s.video_part.spans_to}}{% endif %}</div>{% endif %}
           <p>{{s.summary}}</p>
           <p class="confidence">{{'Événement confirmé' if s.kind == 'verified' else 'Séquence à vérifier'}} · confiance {% if s.confidence is not none %}{{"%.0f"|format(s.confidence*100)}} %{% else %}non renseignée{% endif %} · {{ dec(s.start_second) }}–{{ dec(s.end_second) }} s</p>
           {% if s.clip_url %}

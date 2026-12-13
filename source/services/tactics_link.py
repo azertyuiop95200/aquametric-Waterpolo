@@ -83,8 +83,8 @@ SOURCE_LABELS = {"both": "suivi + Gemini", "tracking": "suivi", "gemini": "Gemin
 def _clock(seconds) -> str:
     if not isinstance(seconds, (int, float)):
         return "–"
-    s = max(0.0, float(seconds))
-    return f"{int(s // 60)}:{int(s % 60):02d}"
+    t = int(max(0.0, float(seconds)))  # P3-377 : « h:mm:ss » dès une heure de vidéo
+    return f"{t // 3600}:{t % 3600 // 60:02d}:{t % 60:02d}" if t >= 3600 else f"{t // 60}:{t % 60:02d}"
 
 
 def _confidence(value) -> str:
