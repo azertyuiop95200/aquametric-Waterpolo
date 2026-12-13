@@ -7745,3 +7745,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   le vocabulaire des fichiers de stats arrive à saturation : privilégier des sondes de bout en bout (rapport multi-fichiers
   vidéo + stats) plutôt que de nouveaux mots.
+
+
+### 2026-12-13 ~14:40–15:15 UTC (passage 243)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 242.
+- Sondes de bout en bout (TestClient, vidéos synthétiques ffmpeg, analyse réelle non simulée) : (1) 2 vidéos + 2 fichiers
+  de stats P1-P2 / P3-P4 dans le même formulaire → P1-376 ; (2) lien YouTube + fichier de stats anglais avec colonne
+  « Video » → P2-376. Vérifié sans défaut : garde-fou des vidéos en double, colonne « Time » ambiguë refusée avec raison,
+  décalage des instants par « Partie », chronologie unifiée (candidats séparés des événements codés).
+- Fait : P1-376 (penalty ≠ situation codée), P2-376 (instant vidéo « Timecode » / « Video 0:45 » lu, jamais deviné).
+- Tests : 13 ajoutés (9 échouent sans le correctif) ; suite complète locale 2 532 passés (fichiers rapidocr ignorés,
+  7,5 min) ; CI `v12-ci.yml` VERTE sur `agent/p1-376` avant poussée.
+- Lacunes (P3) : lien ▶ affiché « 65:10 » au lieu de « 1:05:10 » au-delà d'une heure de vidéo (lisible, cosmétique).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  continuer les sondes de bout en bout (formulaire réel, combinaisons vidéo + stats + lien) plutôt que le vocabulaire.
