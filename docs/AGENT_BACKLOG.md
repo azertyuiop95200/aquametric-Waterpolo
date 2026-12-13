@@ -2211,6 +2211,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P2 — exhaustivité
 
+- [x] **P2-383** (passage 248) Impression / « Enregistrer en PDF » (Ctrl+P) du rapport statistique et des pages de l'application : aucune feuille `@media print`. Sonde Chromium (PDF A4) : barres du comparatif et pastilles d'équipe absentes (fonds non imprimés), colonne « Données nécessaires » de la couverture coupée au bord droit (`td{white-space:nowrap}`), menus / liens d'export / navigation de sections imprimés, thème sombre du système appliqué au papier ; page résultat : lien « Aller au contenu », barre latérale, sélecteur de langue, champ fichier et boutons imprimés, texte clair du thème sombre. FAIT : `analytics/report.py::CSS` (thème clair forcé, nav masquée, cellules qui reviennent à la ligne, tableaux non défilants, `print-color-adjust:exact` sur barres / pastilles / SVG, pas de coupure dans une ligne / tuile / graphique), barre de liens de `/statistiques` marquée `noprint` ; `static/simple.css` (feuille d'impression commune : chrome de l'appli masqué, texte noir sur blanc). Écran inchangé. `tests/test_report_print_p2_383.py` (3 tests, échouent sans le correctif).
 - [x] **P2-323** (passage 207, lien YouTube / fichier + feuille de totaux seule) « Points clés » du rapport statistique : « Pas assez de données codées » au-dessus d'un comparatif rempli par la feuille. FAIT : `analytics/box_score.key_points` (meilleure(s) buteuse(s) d'une équipe seulement si TOUTES ses lignes donnent les buts ; réussite au tir seulement si toutes donnent buts et tirs ; source « feuille de totaux importée, sans chronologie » dite ; accord masculin) injecté par `match_stats_routes` quand le comparatif de la feuille est affiché (aucun codage). `tests/test_coverage_box_sheet_p1_348.py` (2 tests). Vérifié : sections de la feuille déjà accordées au masculin par `services/match_wording_middleware` (test de régression ajouté).
 - [x] **P2-324** (passage 207) Export ZIP : la colonne « equipe » de `07_statistiques/evenements_codes.csv` et `feuille_totaux.csv` vaut A / B (codes internes, gardés pour le réimport) sans que rien ne dise à quelle équipe ils correspondent. Ligne « Colonne « equipe » … : A = Granville, B = Rivales » ajoutée au README de 07_statistiques (`match_stats_routes.append_statistics_to_zip`). `tests/test_export_team_codes_p2_324.py` (1, échoue sans le correctif).
 - [x] **P2-325** (passage 208) Match à feuille de totaux seule : `statistiques_equipes.csv` (codage action par action) entièrement vide et `statistiques_periodes.csv` avec une ligne « période 1 » vide inventée par équipe. Ajout de `analytics/box_score.teams_csv` (somme des lignes de joueuses, vide = colonne absente, réussite seulement si toutes les lignes donnent buts et tirs), route `GET /matches/{id}/feuille_equipes.csv` (propriétaire), lien « Tableur équipes (feuille de totaux) » dans le menu Exporter quand une feuille existe, `07_statistiques/feuille_totaux_equipes.csv` dans le ZIP + README (« sans codage, statistiques_equipes.csv reste vide : utiliser ce fichier ») ; `stats_export.periods_csv` : aucun événement → en-tête seul. `tests/test_box_teams_csv_p2_325.py` (4).
@@ -7860,3 +7861,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p
   (le banc synthétique n'a ni lignes ni buts : la calibration automatique ne peut pas y être éprouvée de bout en bout).
+
+
+### 2026-12-13 ~19:40–20:20 UTC (passage 248)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ouverte ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 247.
+- Sonde nouvelle (jamais faite) : impression PDF A4 dans Chromium du rapport statistique et de la page résultat d'un match
+  importé (CSV 61 lignes) → P2-383 (barres du comparatif perdues, colonne coupée, menus imprimés, thème sombre).
+- Fait : P2-383.
+- Tests : 3 ajoutés (échouent sans le correctif) ; suite complète locale verte (fichiers rapidocr ignorés).
+- Lacunes : aucune nouvelle ; pistes : vérifier l'impression des autres pages longues (codage, suivi vidéo) si demandé.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.

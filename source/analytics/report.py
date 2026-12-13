@@ -105,6 +105,14 @@ svg text{fill:var(--text2);font-size:11px}.legend{font-size:12.5px;color:var(--t
 footer{color:var(--text2);font-size:12px;text-align:center;padding:20px}
 @media(max-width:820px){main{padding:14px 12px 48px}section{padding:14px 12px}header,nav{padding-left:14px;padding-right:14px}nav{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}
 section table{display:block;max-width:100%;overflow-x:auto}.grid2>*,.tiles>*{min-width:0}.cmp{grid-template-columns:1fr 110px 1fr}}
+@media print{:root{--bg:#fff;--surface:#fff;--text:#111;--text2:#444;--grid:#ccc;--line:#999;--A:#257de0;--B:#f47230;
+--water:#e8f3f7;--good:#0a7d32;--bad:#c0392b;--accent:#0b5cad}
+body{background:#fff;color:#111;font-size:12px}nav,.noprint{display:none!important}header{border:0;padding:0 0 8px}
+main{max-width:none;padding:0}section{border:1px solid #ccc;padding:10px 12px;margin:10px 0}
+section table{display:table;max-width:none;overflow:visible}div[style*="overflow"]{overflow:visible!important}
+td:not(:first-child){white-space:normal}tr:hover td{background:none}
+h2,h3{break-after:avoid}tr,.tile,.cmp,svg,.insights li,.warn{break-inside:avoid}
+.bar,.chip,.warn,.tile,svg,svg *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 """
 
 SORT_JS = """document.querySelectorAll('table.sortable th').forEach((th,i)=>th.onclick=()=>{const tb=th.closest('table').tBodies[0];
