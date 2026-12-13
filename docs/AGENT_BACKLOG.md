@@ -7404,3 +7404,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   garde-fou double envoi des autres formulaires de création ; P3-1 (fusion V7 → V14) si rien d'autre.
+
+
+### 2026-12-13 ~01:40–02:40 UTC (passage 230)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 229.
+- Fait : P2-338 (piste du passage 229 : double envoi des formulaires de création équipe / joueuse — garde-fou serveur
+  contre les doublons exacts + garde-fou générique `app.js` pour tout formulaire POST classique). Séances vidéo :
+  déjà protégées (`busy` dans `video-session-builder.js`) ; clubs : déjà dédoublonnés côté serveur.
+- Tests : 5 ajoutés (4 échouent sans le correctif) ; suite complète locale 2 387 passés (fichiers rapidocr ignorés,
+  8 min 30) ; CI `v12-ci.yml` sur `agent/p2-338` : VERTE (~12 min, plus lente qu'avant). Poussé sur main.
+- Lacunes : aucune nouvelle.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  P3-1 (fusion V7 → V14) si rien d'autre.
