@@ -391,6 +391,67 @@ def _import_stats_with_new_match(request, db, match, team, user, stats_files, st
         return _form_error_page(request, status, message)
 
 
+@router.post("/matches/{match_id}/video/replace")
+def replace_unreadable_match_video(
+    match_id: int,
+    background_tasks: BackgroundTasks,
+    request: Request,
+    video_file: list[UploadFile] | None = File(None),
+    db: Session = Depends(get_db),
+):
+    """P1-359 : remplace le fichier vidéo importé d'un match quand il est ILLISIBLE (aucune image décodable).
+
+    Avant : la page disait « réexporte la vidéo puis importe-la de nouveau », mais l'import était refusé (409 « ce match
+    a déjà une vidéo importée ») et « Ajouter des parties » assemblait avec le fichier illisible : seule issue, recréer le
+    match (codage, fichiers de stats et réglages perdus). Une vidéo lisible n'est jamais remplacée ici (ses instants
+    codés, son suivi et ses candidats s'y rapportent)."""
+    from analysis_product_routes import _owned_match
+    from services.video_readable import video_decodes
+    from video_action_routes import workflow_active, workflow_start_guard
+    user, match = _owned_match(match_id, request, db)
+    current = UPLOAD_DIR / Path(match.video_path or "").name if match.video_path else None
+    if not (match.video_source == "upload" and current is not None):
+        raise HTTPException(status_code=409, detail="Ce match n’a pas de vidéo importée à remplacer : utilise « Importer la vidéo ».")
+    if workflow_active(db, match.id):
+        raise HTTPException(status_code=409, detail="Une analyse vidéo est déjà en cours pour ce match.")
+    if video_decodes(current):
+        raise HTTPException(status_code=409, detail=(
+            "La vidéo importée de ce match est lisible : elle n’est pas remplacée (les instants codés et analysés s’y "
+            "rapportent). Pour compléter le match, utilise « Ajouter des parties » ; pour un autre match, crée une "
+            "nouvelle analyse."))
+    uploads = _video_uploads(video_file)
+    if not uploads:
+        raise HTTPException(status_code=400, detail="Sélectionne au moins un fichier vidéo.")
+    video_path, parts = _store_uploads(uploads, user.id, match.team_id)
+    old = match.video_path
+    try:  # P1-351 : double envoi = un seul remplacement, une seule analyse
+        with workflow_start_guard(db, match.id):
+            db.refresh(match)
+            if match.video_path != old:
+                raise HTTPException(status_code=409, detail="La vidéo de ce match vient déjà d’être remplacée.")
+            match.video_path, match.status = video_path, "analysis_queued"
+            db.commit()
+            _queue_upload_workflow(db, background_tasks, match, parts)
+    except HTTPException:
+        _discard_stored(video_path, [stored for stored, _ in parts])
+        raise
+    _discard_unreadable(db, match.id, old)
+    return RedirectResponse(f"/matches/{match.id}/analysis/result", status_code=303)
+
+
+def _discard_unreadable(db: Session, match_id: int, old_name: str) -> None:
+    """Efface l'ancien fichier illisible (et son manifeste de parties) s'il n'est référencé par aucun autre match."""
+    from services.video_parts import manifest_path
+    name = Path(old_name or "").name
+    if not name:
+        return
+    if db.scalar(select(Match.id).where(Match.id != match_id, Match.video_path.in_([old_name, name]))) is not None:
+        return
+    old = UPLOAD_DIR / name
+    old.unlink(missing_ok=True)
+    manifest_path(old).unlink(missing_ok=True)
+
+
 @router.post("/matches/{match_id}/video/attach")
 def attach_match_video(
     match_id: int,

@@ -326,6 +326,14 @@ def _media_preparing(match_id: int) -> bool:
         return False
 
 
+def _video_unreadable(match, snapshot: dict) -> bool:
+    """P1-359 : dernière analyse de la vidéo importée en échec « fichier illisible » → proposer de remplacer le fichier."""
+    from services.analysis_failure import UNREADABLE_VIDEO_FR
+    job = snapshot.get("job") or {}
+    return bool(match.video_source == "upload" and match.video_path and match.status == "analysis_failed"
+                and job.get("status") == "failed" and UNREADABLE_VIDEO_FR in str(job.get("message") or ""))
+
+
 def clean_analysis_result(match_id: int, request: Request, db: Session = Depends(get_db)):
     user, match = _owned_match(match_id, request, db)
     snapshot = analysis_snapshot(db, match)
@@ -361,6 +369,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "media_preparing": _media_preparing(match.id),  # P2-298
             "category": category_label(getattr(match.team, "category", "")) if getattr(match.team, "category", "") else "Non précisée",  # P3-73
             "video_parts": video_parts,
+            "video_unreadable": _video_unreadable(match, snapshot),  # P1-359
             "stats_summary": stats_summary,
             "timebase_notice": _timebase_notice(db, match) if stats_summary else "",
             "unified_timeline": _unified_timeline(snapshot, stats_summary, db, match),
