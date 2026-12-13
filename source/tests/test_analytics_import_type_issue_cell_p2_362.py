@@ -27,7 +27,8 @@ def test_penalty_with_outcome_in_one_cell_is_a_penalty_shot():
 
 
 def test_contradictions_and_unknown_halves_are_never_guessed():
-    parsed, errors = _rows([("Shot - Goal", "Saved"), ("Shot - Man up", "Goal"), ("Pass - Goal", ""),
+    parsed, errors = _rows([("Shot - Goal", "Saved"), ("Shot - Dupont", "Goal"), ("Pass - Goal", ""),  # « Shot - Man up » : lu depuis P2-364
+                           
                             ("Exclusion - Goal", "")])
     assert parsed == [] and len(errors) == 4, (parsed, errors)
 

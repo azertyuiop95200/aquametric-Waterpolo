@@ -1565,7 +1565,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['_tableau'] = True
         clean['_score'] = next((row[k] for k in SCORE_COLUMNS if row.get(k)), '')
         clean['type'], clean['situation'] = _type_situation(clean['type'], clean['situation'])
-        clean['type'], clean['issue'] = _type_with_issue(clean['type'], clean['issue'])  # P2-362
+        clean['type'], clean['issue'], clean['situation'] = _type_with_issue(  # P2-362 / P2-364
+            clean['type'], clean['issue'], clean['situation'])
         clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)
         clean['situation'] = _vocab(clean['situation'], SITUATION_SYNONYMS)
@@ -1766,26 +1767,52 @@ def _known_type_word(key):
         BRUTALITY_TYPES, OFFENSIVE_FOUL_TYPES, OFFENSIVE_EXCLUSION_TYPES, SPRINT_LOST_TYPES))
 
 
-def _type_with_issue(type_value, issue):
+def _type_with_issue(type_value, issue, situation=''):
     """P2-362 : tir et issue écrits dans la MÊME case de type (« Shot - Goal », « Shot (Goal) », « Tir : arrêt »,
     « Shot / Saved », « Penalty - Missed ») -> type + issue, seulement si la 1ʳᵉ partie est un tir (ou un penalty) et la
     seconde une issue de tir connue, et si la colonne issue est vide ou dit la même chose. Sinon rien n'est réécrit (la
-    ligne garde son type et la validation la rejette, listée)."""
+    ligne garde son type et la validation la rejette, listée).
+
+    P2-364 : la case peut aussi dire la SITUATION (« Shot - Man up » + issue « Goal », « Shot - Goal - Counter »,
+    « Tir / 6c5 / but ») ; colonne situation vide ou identique, sinon rien n'est réécrit."""
     raw = str(type_value or '')
     if not raw.strip() or _known_type_word(_vocab(raw, TYPE_SYNONYMS)):
-        return type_value, issue
+        return type_value, issue, situation
     tokens = _norm_name(_TYPE_ISSUE_SEPARATORS.sub(' ', raw)).replace(' ', '_').split('_')
+    row_issue = _vocab(issue, ISSUE_SYNONYMS) if issue else ''
+    row_sit = _vocab(situation, SITUATION_SYNONYMS) if situation else ''
     for cut in range(1, len(tokens)):
         head = _vocab('_'.join(tokens[:cut]), TYPE_SYNONYMS)
         if head != 'tir' and head not in PENALTY_SHOT_TYPES:
             continue
-        found = _vocab('_'.join(tokens[cut:]), ISSUE_SYNONYMS)
-        if found not in SHOT_ISSUES:
-            continue
-        if issue and _vocab(issue, ISSUE_SYNONYMS) != found:
-            return type_value, issue  # contradiction : jamais tranchée
-        return head, found
-    return type_value, issue
+        for found, sit in _issue_situation_words(tokens[cut:]):
+            if (found and row_issue and row_issue != found) or (sit and row_sit and row_sit != sit):
+                return type_value, issue, situation  # contradiction : jamais tranchée
+            if not (found or row_issue in SHOT_ISSUES):
+                continue  # situation seule sans issue de tir : rien n'est deviné
+            return head, found or issue, sit or situation
+    return type_value, issue, situation
+
+
+def _issue_situation_words(tokens):
+    """Lectures possibles de la fin de la case : issue, situation, ou les deux (dans un ordre ou l'autre)."""
+    def as_issue(words):
+        found = _vocab('_'.join(words), ISSUE_SYNONYMS)
+        return found if found in SHOT_ISSUES else ''
+
+    def as_situation(words):
+        found = _vocab('_'.join(words), SITUATION_SYNONYMS)
+        return found if found in SITUATIONS else ''
+    if as_issue(tokens):
+        yield as_issue(tokens), ''
+    if as_situation(tokens):
+        yield '', as_situation(tokens)
+    for cut in range(1, len(tokens)):
+        first, second = tokens[:cut], tokens[cut:]
+        if as_issue(first) and as_situation(second):
+            yield as_issue(first), as_situation(second)
+        if as_situation(first) and as_issue(second):
+            yield as_issue(second), as_situation(first)
 
 
 def _type_situation(type_value, situation):
