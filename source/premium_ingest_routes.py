@@ -288,6 +288,11 @@ def premium_create_match(
     match_date: str = Form(""),
     video_url: str = Form(""),
     video_file: list[UploadFile] | None = File(None),
+    files: list[UploadFile] | None = File(None),
+    duree_periode: str = Form(""),
+    longueur_terrain: str = Form(""),
+    notre_equipe: str = Form(""),
+    equipe_fichiers: str = Form(""),
     db: Session = Depends(get_db),
 ):
     user = _user(request, db)
@@ -298,6 +303,23 @@ def premium_create_match(
     video_url = (video_url or "").strip()
     if video_url and not is_http_url(video_url):
         raise HTTPException(status_code=400, detail="Seuls les liens vidéo http/https sont acceptés.")
+    # P1-356 : fichiers de statistiques choisis dans le même formulaire que la vidéo (champ « files ») : avant,
+    # perdus en silence. Réglages vérifiés AVANT de créer quoi que ce soit (même règle que /stats/import/new).
+    stats_files = [f for f in (files or []) if f is not None and (f.filename or "").strip()]
+    stats_settings = {}
+    if stats_files:
+        from analytics.app_bridge import normalize_file_team, parse_venue
+        from analytics.events import parse_period_length
+        from analytics.pool import parse_pool_length
+        try:
+            parse_period_length(duree_periode)
+            parse_pool_length(longueur_terrain)
+            parse_venue(notre_equipe)
+            normalize_file_team(equipe_fichiers)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        stats_settings = {k: v for k, v in (("duree_periode", duree_periode), ("longueur_terrain", longueur_terrain))
+                          if (v or "").strip()}
 
     uploads = _video_uploads(video_file)
     video_source = "none"; video_path = ""; parts = []
@@ -321,10 +343,49 @@ def premium_create_match(
         from services.match_activity import tracked  # P2-346 : suppression du match refusée pendant la tâche
         background_tasks.add_task(tracked(match.id, _run_remote_reference), match.id)
 
+    if stats_files:
+        return _import_stats_with_new_match(request, db, match, team, user, stats_files, stats_settings,
+                                            notre_equipe, equipe_fichiers)
+
     # Compatibility: many internal tools parse the match id from this canonical
     # location. The browser then auto-opens the Ultimate result via premium JS
     # whenever analysis is queued/running/ready.
     return RedirectResponse(f"/matches/{match.id}", status_code=303)
+
+
+def _import_stats_with_new_match(request, db, match, team, user, stats_files, stats_settings, notre_equipe,
+                                 equipe_fichiers):
+    """P1-356 : import des fichiers de statistiques dans le match qui vient d'être créé avec sa vidéo.
+
+    Même import que ``/matches/{id}/codage/import`` (mode remplacer) : succès = page d'import (lignes rejetées
+    listées). Refus = le match et sa vidéo sont gardés (l'analyse vidéo part quand même : la réponse est une page,
+    pas une exception, pour que les tâches de fond s'exécutent) et la page d'erreur dit quoi faire."""
+    from functools import partial
+
+    import anyio
+    from match_stats_routes import _save_period_settings, _save_pool_length, coding_import
+    if stats_settings:
+        _save_period_settings(db, match, user.id, stats_settings)
+        _save_pool_length(db, match, user.id, stats_settings)
+        db.commit()
+    categorie = "hommes" if (getattr(team, "category", "") or "").strip().lower() == "men" else "femmes"
+    try:
+        return anyio.from_thread.run(partial(
+            coding_import, match.id, request, files=stats_files, mode="remplacer", equipe_a="", equipe_b="",
+            categorie=categorie, notre_equipe=notre_equipe, equipe_fichiers=equipe_fichiers, db=db))
+    except HTTPException as exc:
+        db.rollback()
+        from main import _form_error_page
+        from services.html_errors import wants_html_page
+        detail = exc.detail if isinstance(exc.detail, str) else "fichiers non lus."
+        message = (f"Le match est créé{' et sa vidéo est en cours d’analyse' if match.video_source == 'upload' else ''}, "
+                   f"mais les fichiers de statistiques n’ont pas été importés : {detail} "
+                   f"Corrige-les puis importe-les depuis la page du match : /matches/{match.id}/analysis/result")
+        status = exc.status_code if exc.status_code >= 400 else 400
+        if not wants_html_page(request):
+            from fastapi.responses import JSONResponse
+            return JSONResponse({"detail": message, "match_id": match.id}, status_code=status)
+        return _form_error_page(request, status, message)
 
 
 @router.post("/matches/{match_id}/video/attach")
