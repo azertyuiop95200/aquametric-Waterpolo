@@ -3122,8 +3122,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   joueuses s'y rattache ; sinon équipe + effectif supprimés) + `templates/team_edit.html` + lien « Modifier l'équipe »
   + bandeaux. Avertissement dans le formulaire : le bilan / cumul de saison rapproche les noms d'équipes codés par le
   nom. `tests/test_team_edit_p2_342.py` (4).
-  Lacune notée : les garde-fous de doublon de `create_team` / `add_player` (P2-338) comparent avec `func.lower` SQLite
-  → « ÉQUIPE » et « équipe » non reconnus identiques en SQLite (PostgreSQL en production : correct) — P3.
+  Lacune notée : les garde-fous de doublon de `create_team` / `add_player` (P2-338) comparaient avec `func.lower` SQLite
+  → « ÉQUIPE » et « équipe » non reconnus identiques en SQLite → P3-105.
+- [x] **P3-105** (passage 232) Garde-fous de doublon P2-338 (`main.py::create_team`, `add_player`) : comparaison
+  `casefold` en Python au lieu de `func.lower` (ASCII seul en SQLite : « ÉQUIPE X » / « équipe x », « ÉLODIE » /
+  « Élodie » faisaient deux fiches). Test ajouté à `tests/test_create_forms_double_submit_p2_338.py` (échoue sans).
 
 ### P3 — nettoyage / optimisation
 - [x] **P3-93** (passage 187) Décimaux affichés avec un point (« 0.0–6.1 s · moment repéré à 2.0 s » dans les

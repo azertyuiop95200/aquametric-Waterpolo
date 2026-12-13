@@ -404,9 +404,10 @@ def create_team(request: Request, name: str = Form(...), club_id: int = Form(...
         raise HTTPException(400, detail="Indiquer le nom de l’équipe.")
     category = category if category in {"Women", "Men", "Mixed/Other"} else "Mixed/Other"
     # P2-338 : un double envoi (ou un 2ᵉ clic) ne crée pas une 2ᵉ équipe identique (même club, nom, catégorie)
-    existing = db.scalar(select(Team).where(Team.owner_id == user.id, Team.club_id == club_id,
-                                            Team.category == category,
-                                            (Team.name == name) | (func.lower(Team.name) == name.lower())))
+    # P3 (passage 232) : comparaison casefold en Python — lower() SQLite ne connaît que l'ASCII (« ÉQUIPE » ≠ « équipe »)
+    existing = next((t for t in db.scalars(select(Team).where(Team.owner_id == user.id, Team.club_id == club_id,
+                                                               Team.category == category)).all()
+                     if (t.name or "").strip().casefold() == name.casefold()), None)
     if existing:
         return RedirectResponse(f"/teams/{existing.id}", status_code=303)
     db.add(Team(name=name, club_id=club_id, owner_id=user.id, category=category))
@@ -500,9 +501,8 @@ def add_player(team_id: int, request: Request, name: str = Form(...), cap_number
     # P2-338 : même joueuse (nom + bonnet) déjà dans l'effectif → pas de doublon (ses statistiques seraient
     # partagées entre deux fiches)
     same = select(Player).where(Player.team_id == team.id,
-                                (Player.name == name) | (func.lower(Player.name) == name.lower()),
                                 Player.cap_number.is_(None) if cap is None else Player.cap_number == cap)
-    if db.scalar(same) is None:
+    if not any((p.name or "").strip().casefold() == name.casefold() for p in db.scalars(same).all()):
         db.add(Player(team_id=team.id, name=name, cap_number=cap))
         db.commit()
     return RedirectResponse(f"/teams/{team_id}", status_code=303)

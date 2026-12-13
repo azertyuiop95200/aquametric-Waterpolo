@@ -72,6 +72,24 @@ def test_same_player_posted_twice_is_added_once():
     assert caps == [("Léa Martin", 7), ("Léa Martin", 9), ("Sans Bonnet", -1)]
 
 
+def test_accented_case_variants_are_duplicates():
+    """Passage 232 : lower() SQLite ne connaît que l'ASCII — « ÉQUIPE X » et « équipe x » faisaient deux équipes,
+    « ÉLODIE » et « Élodie » deux fiches de la même joueuse."""
+    client = _client()
+    club_id = _club(client)
+    tag = uuid.uuid4().hex[:6]
+    for name in (f"Équipe {tag}", f"ÉQUIPE {tag.upper()}"):
+        client.post("/teams", data={"name": name, "club_id": str(club_id), "category": "Women"})
+    with SessionLocal() as db:
+        teams = db.scalars(select(Team).where(Team.club_id == club_id)).all()
+        assert len(teams) == 1
+        team_id = teams[0].id
+    for name in ("Élodie Durand", "ÉLODIE DURAND"):
+        client.post(f"/teams/{team_id}/players", data={"name": name, "cap_number": "4"})
+    with SessionLocal() as db:
+        assert len(db.scalars(select(Player).where(Player.team_id == team_id)).all()) == 1
+
+
 PAGE = """<!doctype html><html><body>
 <form id="classic" method="post" action="/teams"><input name="name" value="A"><button id="b1">Créer</button></form>
 <form id="js" method="post" action="/api/x"><button id="b2">Envoyer</button></form>
