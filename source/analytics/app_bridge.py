@@ -1428,6 +1428,12 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         fields.add('equipe')  # un fichier / une feuille par équipe, nommé exactement comme elle
     else:
         default_team = None
+    if aliases and 'equipe' not in fields and 'type' in mains:
+        # P2-367 bis : AUCUNE colonne équipe mais le nom d'équipe du match dans la case de type (« Lille Goal ») pour au
+        # moins la moitié des actions : lignes lues une par une (`_team_in_type`), les autres refusées et listées.
+        named = [rec.get(mains['type']) for rec in records if (rec.get(mains['type']) or '').strip()]
+        if named and 2 * sum(1 for value in named if _team_in_type(value, aliases)[0]) >= len(named):
+            fields.add('equipe')
     elapsed_only = '_ecoule' in fields and 'chrono' not in fields
     if elapsed_only:
         fields.add('chrono')

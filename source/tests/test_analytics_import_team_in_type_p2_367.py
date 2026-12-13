@@ -26,3 +26,15 @@ def test_ambiguous_or_contradictory_team_words_are_never_guessed():
     assert parsed == [] and len(errors) == 3, (parsed, errors)
     _, parsed, errors, _ = merge_csv_files([("x.csv", "Period,Clock,Team,Cap,Event\n1,7:00,,4,Lille Goal\n")])
     assert parsed == [] and errors  # sans noms d'équipe du match : rien n'est lu
+
+
+def test_file_without_team_column_reads_team_names_in_the_type_cell():
+    """P2-367 bis : aucune colonne équipe, nom d'équipe dans la case de type pour au moins la moitié des actions."""
+    text = "Period,Clock,Cap,Event\n1,5:30,4,Lille Goal\n1,5:00,7,Nice Shot - Saved\n1,4:00,9,Turnover\n"
+    _, parsed, errors, _ = merge_csv_files([("x.csv", text)], aliases=ALIASES)
+    assert [(e['equipe'], e['type'], e['issue']) for e in parsed] == [('A', 'tir', 'but'), ('B', 'tir', 'arret')]
+    assert len(errors) == 1 and 'ligne 4' in errors[0]  # action sans équipe : refusée, jamais attribuée
+    # Minorité de noms d'équipe : fichier d'une seule équipe probable → refus d'en-tête inchangé (déclarer l'équipe).
+    text = "Period,Clock,Cap,Event,Result\n1,5:30,4,Shot,Goal\n1,5:00,7,Lille Shot,Saved\n1,4:00,9,Turnover,\n"
+    _, parsed, errors, _ = merge_csv_files([("x.csv", text)], aliases=ALIASES)
+    assert parsed == [] and 'colonnes obligatoires absentes : equipe' in errors[0]
