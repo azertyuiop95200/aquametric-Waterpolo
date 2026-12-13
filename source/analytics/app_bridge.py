@@ -1575,6 +1575,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['issue'] = _qualified_shot_issue(clean['issue'])
             if clean['issue'] and clean['issue'] not in SHOT_ISSUES:  # P2-365
                 clean['issue'], clean['situation'] = _issue_with_situation(clean['issue'], clean['situation'])
+            if clean['issue'] and clean['issue'] not in SHOT_ISSUES:  # P2-366
+                _issue_with_cap(clean)
         if clean['type'] == 'faute' and clean['issue']:
             _foul_kind_from_issue(clean)
         if clean['type'] in FAILED_PENALTY_TYPES and clean['situation'] in ('', 'penalty'):
@@ -1804,6 +1806,32 @@ def _issue_with_situation(issue, situation):
         if found and sit and situation in ('', sit):
             return found, sit
     return issue, situation
+
+
+_SAVED_BY_CAP = re.compile(r'(?:saved|save|arret|arrete|parade|stopped)_(?:by_|par_)?((?:the_)?(?:gk|goalkeeper|goalie|'
+                           r'keeper|gardien|gardienne|g)_)?(?:n_|no_|nr_)?#?(\d{1,2})')
+GOALKEEPER_CAPS = ('1', '13', '15')  # bonnets réglementaires des gardiennes (World Aquatics : 1 et 13 ; 15 en 15 joueuses)
+_GOAL_ASSIST_CAP = re.compile(r'(?:goal|but|scored)_(?:assist|assisted_by|ast|passe_decisive|passe_de|passeuse|pd)_'
+                              r'(?:by_|de_)?(?:n_|no_|nr_)?#?(\d{1,2})')
+
+
+def _issue_with_cap(clean):
+    """P2-366 : bonnet de la GARDIENNE (« Saved by 1 », « Saved (GK 1) ») ou de la PASSEUSE (« Goal (assist 5) ») écrit
+    dans la case issue -> issue + gardienne / passeuse, seulement si la colonne correspondante est vide ou dit le même
+    bonnet. Sinon rien n'est réécrit (issue inconnue, ligne refusée et listée)."""
+    key = '_'.join(_norm_name(_TYPE_ISSUE_SEPARATORS.sub(' ', clean['issue'])).split())
+    for pattern, issue, column in ((_SAVED_BY_CAP, 'arret', 'gardienne'), (_GOAL_ASSIST_CAP, 'but', 'joueur2')):
+        m = pattern.fullmatch(key)
+        if not m:
+            continue
+        cap = m.group(m.lastindex)
+        if column == 'gardienne' and not m.group(1) and cap not in GOALKEEPER_CAPS:
+            return  # « Saved by 7 » sans « GK » : gardienne ou défenseuse qui contre ? jamais deviné
+        if column == 'joueur2' and cap == clean['joueur']:
+            return  # passeuse = tireuse : incohérent, jamais réécrit
+        if clean[column] in ('', cap):
+            clean['issue'], clean[column] = issue, cap
+        return
 
 
 def _issue_situation_words(tokens):
