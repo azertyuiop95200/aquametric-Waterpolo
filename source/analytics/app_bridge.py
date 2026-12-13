@@ -461,8 +461,10 @@ SITUATION_ONLY_TYPES = {
     **{k: 'contre_attaque' for k in ('contre_attaque', 'contre_attaques', 'counter_attack', 'counterattack',
                                      'fast_break', 'counter')},
     **{k: 'superiorite' for k in ('superiorite', 'superiorite_numerique', 'man_up', 'extra_man', 'power_play',
-                                  'extra_player', '6c5', '6_contre_5', '6_c_5', '6v5', '6_vs_5')},
-    **{k: 'inferiorite' for k in ('inferiorite', 'inferiorite_numerique', 'man_down', '5c6', '5_contre_6', '5v6')},
+                                  'extra_player', '6c5', '6_contre_5', '6_c_5', '6v5', '6_vs_5',
+                                  '6_on_5', '6on5', '6x5', '6_x_5')},  # P2-361 : « 6 on 5 »
+    **{k: 'inferiorite' for k in ('inferiorite', 'inferiorite_numerique', 'man_down', '5c6', '5_contre_6', '5v6',
+                                  '5_vs_6', '5_on_6', '5on6', '5x6', '5_x_6')},
 }
 SITUATION_SHOT_TYPES.update(SITUATION_ONLY_TYPES)
 # P2-188 : TECHNIQUE de tir codée comme TYPE (bouton de timeline « Lob », « Backhand », « Skip shot ») = un tir dont
@@ -584,6 +586,30 @@ UNCOUNTED_TYPES = {
     **{k: ("demande de revue vidéo (challenge) : non comptée dans les statistiques de jeu — coder la décision finale "
            "(but, exclusion, penalty…)") for k in (
         'challenge', 'challenges', 'video_challenge', 'video_review', 'var', 'revue_video', 'demande_de_revue_video')},
+    # P2-361 : repères de timeline (début / fin de période, mi-temps) : pas des actions — les limites de période viennent
+    # de la colonne période et des durées du match, jamais de ces lignes.
+    **{k: ("repère de début / fin de période ou de match : pas une action, rien à compter — la période vient de la "
+           "colonne période et des durées du match") for k in (
+        'start', 'end', 'start_of_period', 'end_of_period', 'period_start', 'period_end', 'start_period', 'end_period',
+        'start_of_quarter', 'end_of_quarter', 'quarter_start', 'quarter_end', 'debut_de_periode', 'fin_de_periode',
+        'debut_periode', 'fin_periode', 'debut_de_quart_temps', 'fin_de_quart_temps', 'half_time', 'halftime',
+        'mi_temps', 'game_start', 'game_end', 'start_of_game', 'end_of_game', 'match_start', 'match_end',
+        'debut_du_match', 'fin_du_match', 'debut_de_match', 'fin_de_match', 'kick_off', 'coup_d_envoi',
+        "coup_d'envoi", 'whistle', 'coup_de_sifflet')},
+    # P2-361 : remplacement sans sens (entrée ou sortie ?) : jamais deviné (P2-113), mais la raison est donnée.
+    **{k: ("remplacement : entrée ou sortie ? — coder une ligne « entrée » pour la joueuse qui entre et une ligne "
+           "« sortie » pour celle qui sort (temps de jeu)") for k in (
+        'substitution', 'substitutions', 'remplacement', 'remplacements', 'changement', 'changements', 'sub', 'subs',
+        'goalkeeper_change', 'goalie_change', 'keeper_change', 'changement_de_gardien', 'changement_de_gardienne',
+        'changement_gardien', 'changement_gardienne')},
+    **{k: ("arrêt de jeu (blessure, bonnet perdu, remise à zéro des 30 s) : pas de statistique de jeu") for k in (
+        'injury', 'injuries', 'blessure', 'blessures', 'lost_cap', 'cap_lost', 'bonnet_perdu', 'shot_clock_reset',
+        'reset_30', 'reset_20', 'remise_a_zero_30_s', 'remise_a_zero_des_30_s', 'stoppage', 'arret_de_jeu')},
+    # P2-361 : séance de tirs au but codée comme TYPE : la période dit TAB (SHOOTOUT_PERIODS), le type « tir ».
+    **{k: ("séance de tirs au but codée comme type : mettre « TAB » (ou « Shootout ») dans la colonne période et coder "
+           "chaque tir « tir » avec son issue (hors score du match)") for k in (
+        'penalty_shootout', 'shootout', 'shoot_out', 'penalty_shoot_out', 'tirs_au_but', 'tir_au_but',
+        'seance_de_tirs_au_but', 'pso')},
 }
 OFFENSIVE_EXCLUSION_TYPES = {'offensive_exclusion', 'offensive_ejection', 'offensive_kick_out', 'exclusion_offensive',
                              'exclusion_en_attaque', 'exclusion_d_attaque', "exclusion_d'attaque"}
