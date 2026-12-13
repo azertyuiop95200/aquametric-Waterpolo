@@ -7531,8 +7531,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   issue rejetées et listées — OK. Import vidéo 2 parties (8 s + 6 s, catégorie Men) : tableau des parties juste.
 - Fait : P3-107.
 - Tests : 2 ajoutés (échouent sans le correctif) ; suite complète locale 2 410 passés (fichiers rapidocr ignorés,
-  8 min) ; CI `v12-ci.yml` sur `agent/p3-107` avant poussée.
+  8 min) ; CI `v12-ci.yml` sur `agent/p3-107` : VERTE avant poussée ; balayage 390 px refait en russe et en français
+  (langue posée dans `localStorage['aquametric.language']`) : aucun débordement.
 - Lacunes : aucune nouvelle.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
-  P3-1 (fusion V7 → V14) si rien d'autre ; balayage 390 px en thème sombre / anglais (`?lang=en`) possible.
+  P3-1 (fusion V7 → V14) si rien d'autre. Script de balayage : voir P3-107 (TestClient + `page.route`, ~2 min).
