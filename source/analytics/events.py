@@ -897,7 +897,10 @@ def compute(events, pool=None, team_names=None):
                                      for e in events))
     # P1-315 : colonne « situation » remplie sur au moins un tir (autre que la valeur par défaut « jeu placé ») : sinon
     # les buts / tirs par situation d'une joueuse (export CSV) sont inconnus hors jeu placé, pas 0.
-    S['situations_tirs_codees'] = any(e['situation'] not in UNSPECIFIED_SITUATIONS for e in shots)
+    # P1-376 : un tir de penalty (situation tirée du TYPE d'action, que tout codage note) ne prouve pas que les
+    # situations de jeu sont codées : sinon contre-attaque / supériorité « 0 » mesurés pour chaque joueuse.
+    S['situations_tirs_codees'] = any(e['situation'] not in UNSPECIFIED_SITUATIONS + ('penalty',) for e in shots)
+    S['tirs_penalty_codes'] = any(e['situation'] == 'penalty' for e in shots)
     # Contre-attaques comptées sur les possessions « contre_attaque » : mesurées seulement si la situation est codée sur
     # au moins une possession ; possessions toutes en « jeu placé » (colonne vide) = non mesuré, pas 0 (P1-45).
     # Contres mesurés si des lignes « contre » sont codées ou si au moins un tir a l'issue « contre » (P1-46).

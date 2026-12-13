@@ -1406,6 +1406,29 @@ def normalize_file_team(value):
     return clean
 
 
+# P2-376 : colonne d'instant VIDÉO des exports (« Timecode », « Video TC », « Temps de la vidéo ») : avant, listée
+# « non lue » et aucun lien vers l'instant de la vidéo / du lien YouTube. Synonymes sans ambiguïté.
+HEADER_SYNONYMS.update({h: 'video_s' for h in (
+    'timecode', 'time_code', 'video_timecode', 'video_tc', 'tc_video', 'temps_de_la_video', 'instant_video',
+    'video_timestamp', 'timestamp_video', 'video_position', 'position_video', 'horodatage_video', 'temps_dans_la_video')})
+# « Video » / « Vidéo » seule peut contenir un instant (0:45, 1:05:10), un numéro de partie (1, 2) ou un nom de fichier :
+# lue comme instant vidéo seulement si TOUTES ses valeurs sont au format h:mm:ss / m:ss.
+LOOSE_VIDEO_HEADERS = ('video', 'videos')
+
+
+def _video_time_column(header, records):
+    if 'video_s' in header.values():
+        return header
+    for raw, key in header.items():
+        if key not in LOOSE_VIDEO_HEADERS:
+            continue
+        values = [(rec.get(raw) or '').strip() for rec in records]
+        values = [v for v in values if v]
+        if values and all(':' in v and _video_seconds(v) != v.replace(',', '.') for v in values):
+            return {**header, raw: 'video_s'}
+    return header
+
+
 IGNORED_PREFIX = 'colonnes non lues'
 OVERLAP_MARK = ' : même instant que '  # P2-257 : marque des vrais recouvrements entre fichiers
 
@@ -1432,6 +1455,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if merged is not None:
             records, min_sec_raws = merged, set(min_sec)
             header = {**header, MERGED_TIME_COLUMN: time_kind}
+    header = _video_time_column(header, records)
     fields = set(header.values())
     # P2-150 : deuxième colonne pour le type ou l'issue (« Issue » ET « Result », exports fusionnés à la main) : avant
     # listée « non lue » et ses valeurs perdues (tir sans issue rejeté, contradiction jamais vue). Elle complète
@@ -2222,7 +2246,7 @@ def _mark_uncoded_situations(kept, conflicts):
     (tableau par situation gonflé, buts listés en jeu placé). Aucune source ne code de situation : rien ne change
     (situations non mesurées dans tout le rapport, P1-315)."""
     open_rows = [r for r in kept if r.pop('_sit_open', False)]
-    coded = any(str(r.get('situation') or '').strip().lower() not in ('', SHOOTOUT) for r in kept
+    coded = any(str(r.get('situation') or '').strip().lower() not in ('', SHOOTOUT, 'penalty') for r in kept
                 if r.get('_tir') or str(r.get('type', '')).lower() == 'possession')
     marked = [r for r in open_rows if not str(r.get('situation') or '').strip()]
     if not coded or not marked:
@@ -2494,7 +2518,9 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
     # P1-322 : source qui ne code AUCUNE situation (colonne absente ou toujours vide) : sa situation vide veut dire
     # « non codée », pas « jeu placé » -> complémentaire d'une situation codée dans l'autre source (tirs seulement).
     # Une source qui code des situations ailleurs : vide = jeu placé, donc contradiction avec « supériorité ».
-    sit_open = not any(str(r.get('situation') or '').strip() for _, r in rows if not r.get('_erreur'))
+    # P1-376 : un penalty (situation tirée du type d'action) ne dit pas que la source code les situations de jeu.
+    sit_open = not any(str(r.get('situation') or '').strip().lower() not in ('', 'penalty', SHOOTOUT)
+                       for _, r in rows if not r.get('_erreur'))
     for index, (n, row) in enumerate(rows):
         board = row.pop('_tableau', False)
         if row.pop('_penalty_nu', False) and bare_penalties is not None and row.get('_erreur'):
@@ -2950,7 +2976,8 @@ def _coding_summary(csv_text, names=None, period_s=None, overtime_s=None, readin
         measured=sum(1 for r in coverage if r['statut'] == 'Mesuré'),
         partial=sum(1 for r in coverage if r['statut'] == 'Partiel'),
         situations=_coded_situations(rows, shots, uncoded, misses_known, goals_only),
-        situations_coded=any(e['type'] in ('tir', 'possession') and e['situation'] not in ('jeu_place', 'non_codee')
+        situations_coded=any(e['type'] in ('tir', 'possession')  # P1-376 : penalty = type d'action, pas situation codée
+                             and e['situation'] not in ('jeu_place', 'non_codee', 'penalty')
                              for e in rows),
     )
 

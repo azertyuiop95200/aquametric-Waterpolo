@@ -337,7 +337,17 @@ def goals_table(S, video_link=None, video_parts=None):
                     f'<td>{E(SITUATION_LABEL.get(g["situation"], g["situation"]))}</td><td><b>{g["A"]}–{g["B"]}</b></td><td>{play}</td></tr>')
     return ('<h3 id="listeButs">Liste des buts</h3><div style="overflow-x:auto"><table><thead><tr><th>Instant</th><th>Équipe</th>'
             '<th>Buteuse</th><th>Passe déc.</th><th>Situation</th><th>Score</th><th>Vidéo</th></tr></thead><tbody>'
-            + ''.join(rows) + '</tbody></table></div>' + assist_coverage_note(S))
+            + ''.join(rows) + '</tbody></table></div>' + assist_coverage_note(S) + uncoded_situations_note(S))
+
+
+def uncoded_situations_note(S):
+    """P1-376 : aucune situation de jeu codée (hors penalties) -> « Jeu placé (6c6) » n'est que la valeur par défaut
+    d'une colonne vide : le dire, au lieu de laisser croire que chaque but a été vérifié en 6 contre 6."""
+    if S.get('situations_tirs_codees', True) or not any(g.get('situation') == 'jeu_place' for g in S['timeline']):
+        return ''
+    return ('<p class="sub" id="situationsJeuPlaceDefaut">Aucune situation de jeu n\'est codée (supériorité, contre-attaque…, '
+            'hors penalties) : « Jeu placé (6c6) » est la valeur par défaut d\'une colonne vide, non vérifiée. '
+            'Coder la colonne « situation » pour distinguer les phases.</p>')
 
 
 def assist_coverage_note(S):

@@ -195,7 +195,8 @@ def players_csv(S):
         # P1-242 : supériorité / infériorité jamais codées sur les tirs alors que des exclusions le sont -> vide, pas 0.
         line += [_fmt(sit.get(s, {}).get(k, 0)) if _measured(S, {'tir'}) and player_stat_measured(S, team, ('tir',))
                  and not (s in SUPERIORITY_SITUATIONS and _any_surplus_unknown(S))
-                 and (s == 'jeu_place' or S.get('situations_tirs_codees', True))  # P1-315
+                 and (s == 'jeu_place' or S.get('situations_tirs_codees', True)  # P1-315
+                      or (s == 'penalty' and S.get('tirs_penalty_codes')))  # P1-376 : penalties toujours mesurés
                  and (k == 'buts' or shots_measured(S, team)) else ''
                  for s in SITUATIONS for k in ('buts', 'tirs')]
         line.append((S.get('noms_joueuses') or {}).get((team, player), ''))

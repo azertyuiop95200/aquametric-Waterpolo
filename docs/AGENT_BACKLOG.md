@@ -2192,6 +2192,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-354** (passage 229) **Double clic sur « Créer mon compte »** (`main.register`) : les envois simultanés passaient tous la vérification « e-mail déjà pris ? » pendant le hachage du mot de passe → **erreur 500** (IntegrityError, `users.email` unique) pour le second, page affichée par le navigateur (réponse du dernier envoi). Constaté : 3 envois → [303, 500, 500]. FAIT : `IntegrityError` intercepté ; même e-mail ET même mot de passe = même personne → connectée au compte créé par l'autre envoi ; autre mot de passe → refus 400 « déjà un compte », jamais connecté. Le refus d'une inscription SÉQUENTIELLE sur un e-mail existant (test P3-12) est gardé. `tests/test_register_double_submit_p1_354.py` (2 tests, échouent sans le correctif).
 - [x] **P1-355** (passage 229) **Double envoi des formulaires « liens YouTube du match » (`match_stats_routes.youtube_parts_save`) et « lier l'analyse tactique » (`tracking_routes.tactics_link`)** : routes synchrones « lire puis insérer la ligne unique du match » ; envois simultanés → **erreur 500** (IntegrityError, `match_id` unique). Constaté : 4 envois de la liste de liens → [303, 500, 500, 500]. FAIT : `services/match_write_lock.match_write_lock(kind, match_id, db)` (64 verrous rayés, mémoire bornée, relecture fraîche `expire_all`) autour du corps (`_youtube_parts_save`, `_tactics_link_save`). Re-sonde : [303 ×4]. Recensement des autres insertions « une ligne par match » (`MatchStatCoding`, `MatchBoxScore`, `MatchStatSettings`, `MatchPoolSettings`, `MatchCodingTimebase`, station) : routes `async def` sans `await` entre lecture et écriture (atomiques sur la boucle unique d'uvicorn) ou déjà sous verrou (P1-351/352/353). `tests/test_double_submit_unique_rows_p1_355.py` (2 tests, échouent sans le correctif).
 
+- [x] **P1-376** (passage 243) Un tir de penalty faisait croire qu'une source code les situations de jeu. Sonde de bout
+  en bout (2 vidéos + 2 fichiers de stats sans colonne « situation », P1-P2 / P3-P4, le second avec une ligne « penalty ») :
+  buts de P1-P2 « Situation non codée », buts de P3-P4 « Jeu placé (6c6) » (incohérent ; jeu placé inventé), résumé
+  tactique sans l'avertissement « aucune situation codée » ; un seul fichier avec un penalty : `buts_contre_attaque` /
+  `buts_superiorite` = 0 exportés comme mesurés. Corrigé (`analytics/app_bridge.py` : `sit_open`, `_mark_uncoded_situations`,
+  `situations_coded` ignorent « penalty » ; `analytics/events.py` : `situations_tirs_codees` hors penalty + nouveau
+  `tirs_penalty_codes` ; `stats_export.py` : colonne penalty toujours mesurée ; `report.py` : note `#situationsNonCodees`
+  sous la liste des buts quand « Jeu placé » n'est que la valeur par défaut). Test : `tests/test_penalty_not_situation_coding_p1_376.py`
+  (4 tests, 3 échouent sans le correctif).
+
 ### P2 — exhaustivité
 
 - [x] **P2-323** (passage 207, lien YouTube / fichier + feuille de totaux seule) « Points clés » du rapport statistique : « Pas assez de données codées » au-dessus d'un comparatif rempli par la feuille. FAIT : `analytics/box_score.key_points` (meilleure(s) buteuse(s) d'une équipe seulement si TOUTES ses lignes donnent les buts ; réussite au tir seulement si toutes donnent buts et tirs ; source « feuille de totaux importée, sans chronologie » dite ; accord masculin) injecté par `match_stats_routes` quand le comparatif de la feuille est affiché (aucun codage). `tests/test_coverage_box_sheet_p1_348.py` (2 tests). Vérifié : sections de la feuille déjà accordées au masculin par `services/match_wording_middleware` (test de régression ajouté).
@@ -3167,6 +3177,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P3-105** (passage 232) Garde-fous de doublon P2-338 (`main.py::create_team`, `add_player`) : comparaison
   `casefold` en Python au lieu de `func.lower` (ASCII seul en SQLite : « ÉQUIPE X » / « équipe x », « ÉLODIE » /
   « Élodie » faisaient deux fiches). Test ajouté à `tests/test_create_forms_double_submit_p2_338.py` (échoue sans).
+
+- [x] **P2-376** (passage 243) Colonne d'instant VIDÉO d'un export non lue. Sonde lien YouTube + fichier de stats
+  anglais (« Video » = 0:45, 1:05:10…) : colonne listée « non lue », aucun lien ▶ vers l'instant de la vidéo YouTube
+  dans la liste des buts. Corrigé (`analytics/app_bridge.py` : synonymes sans ambiguïté « Timecode », « Video TC »,
+  « Temps de la vidéo »… -> `video_s` ; `_video_time_column` : « Video » / « Vidéo » seule lue seulement si TOUTES ses
+  valeurs sont au format h:mm:ss / m:ss — numéro de partie « 1 », nom de fichier, URL jamais pris pour des secondes,
+  colonne toujours listée non lue). Test : `tests/test_video_time_column_p2_376.py` (9 tests, 6 échouent sans le correctif).
 
 ### P3 — nettoyage / optimisation
 - [x] **P3-93** (passage 187) Décimaux affichés avec un point (« 0.0–6.1 s · moment repéré à 2.0 s » dans les
