@@ -67,6 +67,33 @@ def _has_audio(path: Path) -> bool:
     return out.returncode == 0 and bool(out.stdout.strip())
 
 
+def _rotation(path: Path) -> int:
+    """Rotation d'affichage de la piste vidéo (degrés, 0 si inconnue) : matrice d'affichage des vidéos de téléphone
+    (ou ancienne étiquette « rotate »). Lue par ffprobe seulement ; sans ffprobe, 0."""
+    exe = shutil.which("ffprobe")
+    if not exe:
+        return 0
+    try:
+        out = subprocess.run([exe, "-v", "error", "-select_streams", "v:0", "-show_entries",
+                              "stream_side_data=rotation:stream_tags=rotate", "-of", "json", str(path)],
+                             capture_output=True, text=True, timeout=60)
+        streams = json.loads(out.stdout or "{}").get("streams") or []
+    except (subprocess.TimeoutExpired, OSError, ValueError):
+        return 0
+    for stream in streams[:1]:
+        for side in stream.get("side_data_list") or []:
+            if "rotation" in side:
+                try:
+                    return int(round(float(side["rotation"]))) % 360
+                except (TypeError, ValueError):
+                    return 0
+        try:
+            return int(round(float((stream.get("tags") or {}).get("rotate") or 0))) % 360
+        except (TypeError, ValueError):
+            return 0
+    return 0
+
+
 AUDIO_NORM = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
 
 
@@ -246,8 +273,10 @@ def concat_parts(parts: list[Path], target: Path, *, names: list[str] | None = N
         metas.append(meta)
         # Présence du son dans la signature : la copie de flux d'un mélange avec / sans son perd le son
         # de tout le match quand la première partie est muette.
+        # P1-386 : rotation d'affichage dans la signature : la copie de flux garde UNE seule matrice d'affichage pour
+        # tout le fichier, une partie filmée téléphone retourné (180°) ou en portrait ressortait à l'envers / couchée.
         signatures.add((part.suffix.lower(), meta.get("width"), meta.get("height"), round(float(meta.get("fps") or 0), 2),
-                        sounds[index]))
+                        sounds[index], _rotation(part)))
         if not meta.get("ok") or float(meta.get("duration") or 0) <= 0:
             raise VideoPartsError(f"Partie {index + 1} ({names[index]}) illisible : aucune piste vidéo décodable.")
         duration = float(meta["duration"])
