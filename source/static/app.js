@@ -128,3 +128,17 @@ window.addEventListener('DOMContentLoaded',()=>{
   },true);
   document.querySelectorAll('video').forEach(v=>flag(v,false));
 })();
+
+// P2-338 : un seul envoi par formulaire POST classique (double clic = un seul club / équipe / joueuse / séance).
+// Écouteur sur window (dernier de la remontée) : les formulaires gérés en JavaScript (preventDefault) et ceux qui ont
+// leur propre garde-fou (« Nouvelle analyse », data-sending) passent avant et ne sont pas touchés. Le bouton n'est pas
+// désactivé (il sortirait des données envoyées). Libéré au retour arrière (pageshow) et après 15 s (téléchargement).
+window.addEventListener('submit',e=>{
+  const form=e.target;
+  if(e.defaultPrevented||!(form instanceof HTMLFormElement))return;
+  if((form.getAttribute('method')||'get').toLowerCase()!=='post'||form.target||form.hasAttribute('data-allow-resubmit'))return;
+  if(form.dataset.oneSubmit){e.preventDefault();return;}
+  form.dataset.oneSubmit='1';form.setAttribute('aria-busy','true');
+  setTimeout(()=>{delete form.dataset.oneSubmit;form.removeAttribute('aria-busy');},15000);
+});
+window.addEventListener('pageshow',()=>document.querySelectorAll('form[data-one-submit]').forEach(f=>{delete f.dataset.oneSubmit;f.removeAttribute('aria-busy');}));

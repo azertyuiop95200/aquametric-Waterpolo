@@ -3082,6 +3082,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   autres clés ; sert aux 3 imports multi-fichiers + dossier local + tracking 3D).
   Tests : `tests/test_natural_order_gopro_p2_336.py` (3).
 
+- [x] **P2-338** (passage 230) **Double envoi des autres formulaires de création** (club, équipe, joueuse, séance… ; suite de P2-337) : deux clics sur « Créer » (équipe) ou « Ajouter » (joueuse) créaient deux équipes / deux fiches de la même joueuse (statistiques codées ensuite partagées entre deux fiches). FAIT : (1) serveur (`main.py::create_team`, `add_player`) : pas de doublon exact (même propriétaire + club + nom + catégorie → redirection vers l'équipe existante ; même équipe + nom + bonnet, ou sans bonnet → rien ajouté) — deux joueuses de même nom et bonnets différents restent possibles ; (2) `static/app.js` : un seul envoi par chargement de page de tout formulaire POST classique (écouteur sur `window`, donc après les gestionnaires des formulaires gérés en JavaScript : `defaultPrevented` = ignoré ; formulaires `target` ou `data-allow-resubmit` exclus ; libéré au `pageshow` et après 15 s, pour un formulaire qui télécharge un fichier), `aria-busy` ; cache `app.js` relevé (`r=20261213`, test P2-121 rendu tolérant à toute date ≥ 20261206). `tests/test_create_forms_double_submit_p2_338.py` (5 tests dont 2 Chromium ; 4 échouent sans le correctif).
+
 ### P3 — nettoyage / optimisation
 - [x] **P3-93** (passage 187) Décimaux affichés avec un point (« 0.0–6.1 s · moment repéré à 2.0 s » dans les
   extraits du rapport HTML, vitesses / erreurs de calibration / temps du suivi 3D, « buts par match » des

@@ -403,6 +403,12 @@ def create_team(request: Request, name: str = Form(...), club_id: int = Form(...
     if not name:
         raise HTTPException(400, detail="Indiquer le nom de l’équipe.")
     category = category if category in {"Women", "Men", "Mixed/Other"} else "Mixed/Other"
+    # P2-338 : un double envoi (ou un 2ᵉ clic) ne crée pas une 2ᵉ équipe identique (même club, nom, catégorie)
+    existing = db.scalar(select(Team).where(Team.owner_id == user.id, Team.club_id == club_id,
+                                            Team.category == category,
+                                            (Team.name == name) | (func.lower(Team.name) == name.lower())))
+    if existing:
+        return RedirectResponse(f"/teams/{existing.id}", status_code=303)
     db.add(Team(name=name, club_id=club_id, owner_id=user.id, category=category))
     db.commit()
     return RedirectResponse("/teams", status_code=303)
@@ -491,8 +497,14 @@ def add_player(team_id: int, request: Request, name: str = Form(...), cap_number
         cap = int(cap_number)
         if cap < 0 or cap > 99:
             raise HTTPException(400, detail="Le numéro de bonnet doit être compris entre 0 et 99.")
-    db.add(Player(team_id=team.id, name=name, cap_number=cap))
-    db.commit()
+    # P2-338 : même joueuse (nom + bonnet) déjà dans l'effectif → pas de doublon (ses statistiques seraient
+    # partagées entre deux fiches)
+    same = select(Player).where(Player.team_id == team.id,
+                                (Player.name == name) | (func.lower(Player.name) == name.lower()),
+                                Player.cap_number.is_(None) if cap is None else Player.cap_number == cap)
+    if db.scalar(same) is None:
+        db.add(Player(team_id=team.id, name=name, cap_number=cap))
+        db.commit()
     return RedirectResponse(f"/teams/{team_id}", status_code=303)
 
 

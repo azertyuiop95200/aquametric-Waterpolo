@@ -16,7 +16,9 @@ def test_app_js_has_french_playback_notice_p2_121():
 
 def test_base_template_busts_app_js_cache_p2_121():
     base = (ROOT / "templates" / "base.html").read_text(encoding="utf-8")
-    assert "app.js?v=12.2.0&r=20261206" in base
+    import re
+    m = re.search(r"app\.js\?v=12\.2\.0&r=(\d{8})", base)
+    assert m and int(m.group(1)) >= 20261206  # P2-338 : relevé à chaque modification d'app.js
 
 
 def test_playback_notice_behaviour_with_node_p2_121():
