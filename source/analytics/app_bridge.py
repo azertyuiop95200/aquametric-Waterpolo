@@ -1559,6 +1559,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['_tableau'] = True
         clean['_score'] = next((row[k] for k in SCORE_COLUMNS if row.get(k)), '')
         clean['type'], clean['situation'] = _type_situation(clean['type'], clean['situation'])
+        clean['type'], clean['issue'] = _type_with_issue(clean['type'], clean['issue'])  # P2-362
         clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)
         clean['situation'] = _vocab(clean['situation'], SITUATION_SYNONYMS)
@@ -1745,6 +1746,40 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
 
 _TYPE_WITH_SITUATION = re.compile(r'^(.+?)\s*[(\[]\s*([^()\[\]]+?)\s*[)\]]\s*$')
 _TYPE_WITH_COUNTS = re.compile(r'^([A-Za-zÀ-ÿ][^\d]*?)[\s_-]+(\d\s*(?:x|v|vs|c|on|contre|against)\s*\d)\s*$', re.I)
+
+
+_TYPE_ISSUE_SEPARATORS = re.compile(r'[:/|>()\[\].–—]+')
+
+
+def _known_type_word(key):
+    """Type déjà compris tel quel (vocabulaire de l'appli ou mots reconnus des exports) : jamais redécoupé."""
+    from analytics.events import TYPE_LABEL
+    return key in TYPE_LABEL or any(key in words for words in (
+        COMPOSITE_TYPES, SITUATION_SHOT_TYPES, SHOT_TECHNIQUE_TYPES, ON_TARGET_TYPES, FAILED_PENALTY_TYPES,
+        PENALTY_SHOT_TYPES, UNCOUNTED_TYPES, SAVE_TYPES, GOAL_AGAINST_TYPES, ASSIST_TYPES, EWS_TYPES, EARNED_TYPES,
+        BRUTALITY_TYPES, OFFENSIVE_FOUL_TYPES, OFFENSIVE_EXCLUSION_TYPES, SPRINT_LOST_TYPES))
+
+
+def _type_with_issue(type_value, issue):
+    """P2-362 : tir et issue écrits dans la MÊME case de type (« Shot - Goal », « Shot (Goal) », « Tir : arrêt »,
+    « Shot / Saved », « Penalty - Missed ») -> type + issue, seulement si la 1ʳᵉ partie est un tir (ou un penalty) et la
+    seconde une issue de tir connue, et si la colonne issue est vide ou dit la même chose. Sinon rien n'est réécrit (la
+    ligne garde son type et la validation la rejette, listée)."""
+    raw = str(type_value or '')
+    if not raw.strip() or _known_type_word(_vocab(raw, TYPE_SYNONYMS)):
+        return type_value, issue
+    tokens = _norm_name(_TYPE_ISSUE_SEPARATORS.sub(' ', raw)).replace(' ', '_').split('_')
+    for cut in range(1, len(tokens)):
+        head = _vocab('_'.join(tokens[:cut]), TYPE_SYNONYMS)
+        if head != 'tir' and head not in PENALTY_SHOT_TYPES:
+            continue
+        found = _vocab('_'.join(tokens[cut:]), ISSUE_SYNONYMS)
+        if found not in SHOT_ISSUES:
+            continue
+        if issue and _vocab(issue, ISSUE_SYNONYMS) != found:
+            return type_value, issue  # contradiction : jamais tranchée
+        return head, found
+    return type_value, issue
 
 
 def _type_situation(type_value, situation):
