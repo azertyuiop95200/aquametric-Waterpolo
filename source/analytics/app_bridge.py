@@ -9,7 +9,7 @@ import re
 from .translit import fold_ascii
 import io
 
-from analytics.events import NOT_CODED, ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, load_events, missing_regular_periods, shootout_summary, split_shootout, drop_outside_positions
+from analytics.events import NOT_CODED, cap_ref, ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, load_events, missing_regular_periods, shootout_summary, split_shootout, drop_outside_positions
 from analytics.xlsx_import import is_xlsx, xlsx_sheets, xlsx_to_csv
 from analytics.timeline_xml import is_timeline_xml, timeline_to_csv
 from analytics.json_events import is_json_events, json_to_csv
@@ -2713,7 +2713,7 @@ def _resolve_bare_penalties(pending, kept, errors, conflicts, period_s=None, ove
         if row_errors:
             continue
         solved.add(index)
-        who = ('provoqué par ' if drawn else 'fautive ') + (f"#{row['joueur']}" if row.get('joueur') else 'inconnue')
+        who = ('provoqué par ' if drawn else 'fautive ') + (cap_ref(row['joueur']) if row.get('joueur') else 'inconnue')
         what = ('penalty obtenu (tir de penalty de la même équipe au même instant)' if drawn else
                 'penalty concédé (tir de penalty adverse au même instant)')
         same = [r for r in kept if r.get('type') == 'penalty_concede' and r.get('_equipe') == fault_team

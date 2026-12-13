@@ -4,7 +4,7 @@ Chaque contrôle renvoie un message « à vérifier » ; aucune ligne n'est modi
 """
 from collections import Counter, defaultdict
 
-from analytics.events import DEFINITIVE_EXCLUSION_NOTES, SITUATION_LABEL, definitive_foul, lineup_order, period_label
+from analytics.events import DEFINITIVE_EXCLUSION_NOTES, cap_ref, SITUATION_LABEL, definitive_foul, lineup_order, period_label
 
 PERSONAL_FOUL_TYPES = ('exclusion', 'penalty_concede')  # fautes personnelles (3 = exclusion définitive)
 MAX_PERSONAL_FOULS = 3
@@ -242,7 +242,7 @@ def checks(events, pool=None, names=None, shootout=None):
         later = [e for e in events if e['equipe'] == team and e['joueur'] == player and e['t'] > third['t']
                  and e['type'] not in ('sortie',)]
         if later:
-            issues.append(f"{names[team]} #{player} : {len(later)} {_pl(len(later), 'action codée', 'actions codées')} après sa 3e faute personnelle "
+            issues.append(f"{names[team]} {cap_ref(player)} : {len(later)} {_pl(len(later), 'action codée', 'actions codées')} après sa 3e faute personnelle "
                           f"({_clock(third)}) alors qu'elle est exclue pour le reste du match — numéro ou équipe à vérifier.")
     # 1a (P1-240). Actions après une exclusion pour le reste du match codée comme telle (brutalité, exclusion avec
     #     remplacement : notes posées par app_bridge), avant toute 3e faute personnelle (déjà signalée ci-dessus).
@@ -259,7 +259,7 @@ def checks(events, pool=None, names=None, shootout=None):
         later = [e for e in events if (e['equipe'], e['joueur']) == k and e['t'] > x['t'] and e['type'] != 'sortie']
         if later:
             why = 'brutalité' if note.startswith('brutalité') else 'exclusion avec remplacement'
-            issues.append(f"{names[x['equipe']]} #{x['joueur']} : {len(later)} {_pl(len(later), 'action codée', 'actions codées')} après son "
+            issues.append(f"{names[x['equipe']]} {cap_ref(x['joueur'])} : {len(later)} {_pl(len(later), 'action codée', 'actions codées')} après son "
                           f"exclusion pour le reste du match ({why}, {_clock(x)}) — numéro ou équipe à vérifier.")
     # 1b (P1-56). Action d'une joueuse exclue pendant ses 20 s d'exclusion (même période), sans but ni changement de
     #     possession codé entre les deux (tir adverse, perte adverse, possession / interception / relance de son
@@ -284,7 +284,7 @@ def checks(events, pool=None, names=None, shootout=None):
     if early:
         x, e = early[0]
         issues.append(f"{len(early)} {_pl(len(early), 'action', 'actions')} d'une joueuse pendant ses {EXCLUSION_S} s d'exclusion, sans but ni changement "
-                      f"de possession codé entre les deux (1re : {names[x['equipe']]} #{x['joueur']}, exclue à {_clock(x)}, "
+                      f"de possession codé entre les deux (1re : {names[x['equipe']]} {cap_ref(x['joueur'])}, exclue à {_clock(x)}, "
                       f"{e['type']} à {_clock(e)}) — numéro, équipe ou instant à vérifier.")
     # 2. Bonnets hors 1–14.
     bad_caps = Counter()
@@ -588,7 +588,7 @@ def checks(events, pool=None, names=None, shootout=None):
                      or (e['joueur2'] and e['joueur'].lstrip('#').lower() == e['joueur2'].lstrip('#').lower()))]
         if same:
             issues.append(f"{names[team]} : {_pl(len(same), f'{len(same)} tir ou passe', f'{len(same)} tirs ou passes')} où la passeuse est la même joueuse que la tireuse "
-                          f"ou la receveuse (1re : {_clock(same[0])}, #{same[0]['joueur']}) — passeuse / receveuse "
+                          f"ou la receveuse (1re : {_clock(same[0])}, {cap_ref(same[0]['joueur'])}) — passeuse / receveuse "
                           f"non comptée (inconnue), numéro à vérifier.")
     # 4g bis (P1-130). But sur penalty codé avec une passeuse : jamais compté comme passe décisive (aucune passe
     # décisive sur penalty) ; souvent la joueuse qui a provoqué le penalty, à coder sur la faute adverse.
@@ -597,7 +597,7 @@ def checks(events, pool=None, names=None, shootout=None):
                and e['situation'] == 'penalty' and e['joueur2']]
         if pen:
             issues.append(f"{names[team]} : {len(pen)} {_pl(len(pen), 'but sur penalty codé', 'buts sur penalty codés')} avec une passeuse (1er : {_clock(pen[0])}, "
-                          f"#{pen[0]['joueur2']}) — {_pl(len(pen), 'non compté', 'non comptés')} comme passe décisive ; la joueuse qui a provoqué le "
+                          f"{cap_ref(pen[0]['joueur2'])}) — {_pl(len(pen), 'non compté', 'non comptés')} comme passe décisive ; la joueuse qui a provoqué le "
                           f"penalty se code en joueur2 de la faute « penalty_concede » adverse.")
     # 4h. Entrées / sorties : plus de 7 joueuses en jeu (6 + gardienne) ou sortie sans entrée -> temps de jeu et +/- faux.
     for team in ('A', 'B'):
@@ -643,17 +643,17 @@ def checks(events, pool=None, names=None, shootout=None):
         if early_sub:
             e, x = early_sub
             gap = int(e['t'] - x['t'])
-            issues.append(f"{names[team]} : {MAX_ON_WATER} joueuses en jeu à {_clock(e)} (entrée de #{e['joueur']}), "
-                          f"{gap // 60}:{gap % 60:02d} de jeu après la brutalité de #{x['joueur']} ({_clock(x)}) alors que "
+            issues.append(f"{names[team]} : {MAX_ON_WATER} joueuses en jeu à {_clock(e)} (entrée de {cap_ref(e['joueur'])}), "
+                          f"{gap // 60}:{gap % 60:02d} de jeu après la brutalité de {cap_ref(x['joueur'])} ({_clock(x)}) alors que "
                           f"l'équipe joue à {MAX_ON_WATER - 1} pendant 4 min de jeu effectif (World Aquatics) — sortie non "
                           f"codée, instant ou brutalité à vérifier ; temps de jeu et +/- faussés.")
         if orphan:
             issues.append(f"{names[team]} : {len(orphan)} {_pl(len(orphan), 'sortie', 'sorties')} sans entrée préalable (1re : {_clock(orphan[0])}, "
-                          f"#{orphan[0]['joueur']}) — entrée non codée ; temps de jeu de cette joueuse non compté.")
+                          f"{cap_ref(orphan[0]['joueur'])}) — entrée non codée ; temps de jeu de cette joueuse non compté.")
         if again:
             # P1-43 / P1-138 : temps de jeu et +/- comptés en continu depuis la 1re entrée (aucune sortie devinée) : signalé.
             issues.append(f"{names[team]} : {len(again)} {_pl(len(again), 'entrée', 'entrées')} d'une joueuse déjà en jeu (1re : {_clock(again[0])}, "
-                          f"#{again[0]['joueur']}) — sortie non codée ou entrée en double ; temps de jeu et +/- comptés "
+                          f"{cap_ref(again[0]['joueur'])}) — sortie non codée ou entrée en double ; temps de jeu et +/- comptés "
                           f"en continu depuis la 1re entrée, à vérifier.")
     # 4h-bis (P1-36). Entrée/sortie sans bonnet : acceptée à l'import mais ignorée par le temps de jeu et le +/-.
     for team in ('A', 'B'):
@@ -679,7 +679,7 @@ def checks(events, pool=None, names=None, shootout=None):
                 benched.append(e)
         if benched:
             issues.append(f"{names[team]} : {len(benched)} {_pl(len(benched), 'action codée', 'actions codées')} pour une joueuse qui n'est pas en jeu d'après "
-                          f"les entrées/sorties (1re : {_clock(benched[0])}, #{benched[0]['joueur']}, {benched[0]['type']}) — "
+                          f"les entrées/sorties (1re : {_clock(benched[0])}, {cap_ref(benched[0]['joueur'])}, {benched[0]['type']}) — "
                           f"numéro, équipe ou entrée/sortie à vérifier ; temps de jeu et +/- faussés.")
     # 4j. Possessions codées : tir d'une équipe alors que la dernière possession codée (même période) est celle de
     #     l'adversaire -> possession de la tireuse probablement non codée (possessions, buts/possession, moment du tir

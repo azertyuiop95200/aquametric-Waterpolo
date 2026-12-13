@@ -13,6 +13,7 @@ import re
 from html import escape as E
 
 from analytics.app_bridge import sniff_delimiter
+from analytics.events import cap_ref
 
 # Colonnes reconnues (clé normalisée -> statistique). Valeurs : entiers ≥ 0.
 STATS = ['buts', 'tirs', 'buts_sup', 'tirs_sup', 'buts_pen', 'tirs_pen', 'buts_ca', 'tirs_ca', 'passes_dec', 'exclusions', 'excl_provoquees', 'penalties_concedes', 'penalties_obtenus',
@@ -546,7 +547,7 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                 labels, first = seen[key]
                 first_label = labels[0]
                 if label in labels:
-                    errors.append(f"{label}, ligne {n} : {team} #{row['joueur']} déjà présente ({label}) — ligne ignorée.")
+                    errors.append(f"{label}, ligne {n} : {team} {cap_ref(row['joueur'])} déjà présente ({label}) — ligne ignorée.")
                     continue
                 # P2-82 : même joueuse dans un AUTRE fichier (ex. buts dans un fichier, exclusions dans un autre) :
                 # colonnes complémentaires réunies ; une même colonne aux valeurs différentes = ligne ignorée et
@@ -554,13 +555,13 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                 clash = [s for s in STATS if s in row and s in first and row[s] != first[s]]
                 if clash:
                     detail = ', '.join(f"{LABELS[s].lower()} {first[s]} / {row[s]}" for s in clash)
-                    errors.append(f"{label}, ligne {n} : {team} #{row['joueur']} déjà présente ({first_label}) avec des "
+                    errors.append(f"{label}, ligne {n} : {team} {cap_ref(row['joueur'])} déjà présente ({first_label}) avec des "
                                   f"valeurs différentes ({detail}) — ligne ignorée.")
                     continue
                 merged = {s: row[s] for s in STATS if s in row and s not in first}
                 if 'buts' in (merged.keys() | first.keys()) and 'tirs' in (merged.keys() | first.keys()) \
                         and {**first, **merged}['buts'] > {**first, **merged}['tirs']:
-                    errors.append(f"{label}, ligne {n} : {team} #{row['joueur']} : buts et tirs réunis depuis deux fichiers "
+                    errors.append(f"{label}, ligne {n} : {team} {cap_ref(row['joueur'])} : buts et tirs réunis depuis deux fichiers "
                                   f"incohérents (buts > tirs) — ligne ignorée.")
                     continue
                 first.update(merged)
@@ -796,7 +797,7 @@ def compare_with_coding(rows, events, names=None):
                 n = unattributed.get((r['equipe'], stat), 0)
                 coded_word = 'codé' + ('e' if stat == 'exclusions' else '') + ('s' if n > 1 else '')
                 note = f" ({_nb(n, label)} de l'équipe {coded_word} sans joueuse)" if n and r[stat] > c[stat] else ''
-                out.append(f"{names[r['equipe']]} #{r['joueur']} : {_nb(r[stat], label)} sur la feuille, {c[stat]} dans le codage{note}.")
+                out.append(f"{names[r['equipe']]} {cap_ref(r['joueur'])} : {_nb(r[stat], label)} sur la feuille, {c[stat]} dans le codage{note}.")
     return out[:30]
 
 
@@ -807,7 +808,7 @@ def minutes_checks(rows, names=None, period_s=480, overtime_s=None):
     names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
     cap = (4 * (period_s or 480) + 2 * (overtime_s or 180)) / 60
     fmt = lambda v: f'{v:g}' if float(v) == int(v) else fmt_minutes(v)  # entier ou mm:ss : jamais de point
-    out = [f"{names[r['equipe']]} #{r['joueur']} : {fmt(r['minutes'])} min de jeu sur la feuille, plus que la durée "
+    out = [f"{names[r['equipe']]} {cap_ref(r['joueur'])} : {fmt(r['minutes'])} min de jeu sur la feuille, plus que la durée "
            f"maximale du match ({fmt(cap)} min, prolongations comprises) — à vérifier."
            for r in rows if r.get('minutes') is not None and r['minutes'] > cap + 0.01]
     for T in ('A', 'B'):
@@ -887,7 +888,7 @@ def key_points(rows, names, masculine=False):
         if best <= 0:
             continue
         top = [r for r in mine if r['buts'] == best]
-        who = ', '.join(f'#{E(r["joueur"])}{(" " + E(r["nom"])) if r.get("nom") else ""}' for r in top)
+        who = ', '.join(f'{E(cap_ref(r["joueur"]))}{(" " + E(r["nom"])) if r.get("nom") else ""}' for r in top)
         total = sum(r['buts'] for r in mine)
         label = (('Meilleur buteur', 'Meilleurs buteurs', ' chacun') if masculine else
                  ('Meilleure buteuse', 'Meilleures buteuses', ' chacune'))
@@ -919,7 +920,7 @@ def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_w
     fmt = lambda v: '–' if v is None else (f'{v:g}'.replace('.', ',') if isinstance(v, float) else str(v))
     cell = lambda s, v: fmt_minutes(v) if s == 'minutes' else fmt(v)
     body = ''.join(
-        f'<tr><td><span class="chip" style="background:var(--{r["equipe"]})"></span>{E(names[r["equipe"]])} #{E(r["joueur"])}'
+        f'<tr><td><span class="chip" style="background:var(--{r["equipe"]})"></span>{E(names[r["equipe"]])} {E(cap_ref(r["joueur"]))}'
         f'{(" " + E(r["nom"])) if r.get("nom") else ""}</td>' + ''.join(f'<td>{cell(s, r.get(s))}</td>' for s in cols) + '</tr>'
         for r in sorted(rows, key=lambda r: (r['equipe'], -r.get('buts', 0))))
     foot = ''.join(f'<tr><td><b>Total {E(names[T])}</b></td>' + ''.join(f'<td><b>{cell(s, tot[T].get(s))}</b></td>' for s in cols) + '</tr>'

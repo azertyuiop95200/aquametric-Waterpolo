@@ -38,6 +38,13 @@ SUPERIORITY_SITUATIONS = {'superiorite', 'inferiorite'}
 ONE_TEAM_MIN_EVENTS = 20
 # P1-301 : types qu'un codage limité à une équipe enregistre aussi au nom de l'adversaire.
 OPPONENT_LOGGED_TYPES = {'exclusion', 'penalty_concede', 'faute', 'temps_mort'}
+def cap_ref(cap):
+    """P3-380 : référence d'une joueuse dans un message : « #7 » pour un numéro de bonnet (ou « #? »), le NOM tel quel
+    sinon. Un fichier qui ne donne que le nom (« Dupont ») produisait « #Dupont » dans les messages de contrôle."""
+    text = str(cap if cap is not None else '').strip()
+    return f'#{text}' if (text == '?' or re.fullmatch(r'\d{1,3}(?:[.,]\d+)?', text)) else text
+
+
 def period_label(p):
     """P2-122 : « P1 »…« P4 », puis « Prol. 1 », « Prol. 2 »… (périodes 5+ = prolongations, comme les feuilles officielles)."""
     try:
