@@ -26,10 +26,10 @@ def dropped_video_paths(event):
     error = "Chemin local indisponible : utilisez la sélection native."
     if not isinstance(event, dict):
         raise ValueError(error)
-    transfer = event.get("dataTransfer", {})
+    transfer = event.get("dataTransfer")
     if not isinstance(transfer, dict):
         raise ValueError(error)
-    files = transfer.get("files", [])
+    files = transfer.get("files")
     if not isinstance(files, (list, tuple)):
         raise ValueError(error)
     paths = []
