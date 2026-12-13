@@ -48,7 +48,10 @@ MAX_SEGMENT_S = float(os.getenv("TRACKING3D_MAX_SEGMENT_S", "90" if WEB_DEMO_MOD
 # Le calcul Gemini se fait chez Google : seule la durée totale demandée est bornée.
 MAX_YOUTUBE_S = float(os.getenv("TRACKING3D_MAX_YOUTUBE_S", str(3 * 3600)))
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi", ".ogv", ".ogg"}  # P2-205 : formats directs de l'import du site
-MODES = {"youtube": "Lien YouTube · Gemini", "tracking": "Fichier · Tracking 3D", "both": "Les deux"}
+MODES = {"youtube": "Lien YouTube · Gemini", "tracking": "Fichier · Tracking 3D", "both": "Les deux",
+         "actions": "Fichier · actions (sans tracking)"}
+# Chemins SANS tracking 3D : seules les actions qualifiées par Gemini (lien YouTube, ou fichier importé).
+NO_TRACKING = ("youtube", "actions")
 RESULT_FILES = {
     "joueuses.csv": "text/csv", "evenements.csv": "text/csv", "trajectoires.csv": "text/csv",
     "ballon.csv": "text/csv", "resume.json": "application/json", "scene3d.json": "application/json",
@@ -408,7 +411,7 @@ async def tracking_new(request: Request, mode: str = Form("tracking"), title: st
                        youtube_url: str = Form(""), yt_start: str = Form(""), yt_end: str = Form(""),
                        offset: str = Form(""), team_a_name: str = Form("Blancs"), team_b_name: str = Form("Bleus"),
                        video: list[UploadFile] | None = File(None), match_id: str = Form(""),
-                       db: Session = Depends(get_db)):
+                       file_actions: str = Form(""), db: Session = Depends(get_db)):
     user = _user(request, db)
     from tracking3d.youtube import YouTubeLinkError, normalize_youtube_url, parse_clock
     if mode not in MODES:
@@ -426,6 +429,8 @@ async def tracking_new(request: Request, mode: str = Form("tracking"), title: st
                                              target_match=target_match)
     if mode == "both" and len(files) > 1:
         raise HTTPException(status_code=400, detail="Le chemin « les deux » prend un seul fichier vidéo.")
+    if mode == "actions":
+        return await _new_actions_from_uploads(db, user, files, title, team_a_name, team_b_name, target_match)
     video = files[0] if files else None
     has_file = video is not None
     job = Tracking3DJob(owner_id=user.id, token=uuid.uuid4().hex, mode=mode,
@@ -459,16 +464,74 @@ async def tracking_new(request: Request, mode: str = Form("tracking"), title: st
     job.title = (title or (video.filename if has_file else "") or job.youtube_url or "Analyse")[:200]
     if mode == "youtube":
         job.status, job.message = "gemini_only", ""
+    # Fichier seul : les actions (buts, tirs, passes, fautes, exclusions…) sont qualifiées par Gemini à partir
+    # du FICHIER lui-même, découpé en séquences côté serveur. Même chronologie que le tracking : décalage nul.
+    file_gemini = mode == "tracking" and has_file and file_actions.strip() in ("1", "on", "true") \
+        and bool(_gemini_config().get("configured"))
+    if file_gemini:
+        job.offset_s = 0.0
     db.add(job)
     db.commit()
     if target_match is not None:
         _link_job_to_match(db, target_match, job)
-    if mode in ("youtube", "both"):
+    if mode in ("youtube", "both") or file_gemini:
         db.add(Tracking3DGeminiRun(job_id=job.id, status="queued", message="En file d'attente",
                                    model=_gemini_config().get("model", ""), updated_at=time.time()))
         db.commit()
         _submit_gemini(job.id)
     target = f"/tracking-3d/jobs/{job.id}" + ("/calibrate" if mode != "youtube" else "")
+    return RedirectResponse(target, status_code=303)
+
+
+async def _new_actions_from_uploads(db, user, files, title, team_a_name, team_b_name, target_match=None):
+    """Chemin « fichier · actions » : SANS tracking 3D. Chaque fichier (ex. les 4 quart-temps) est découpé en
+    séquences de 60 s envoyées à Gemini, qui qualifie les actions (buts, tirs, passes, pertes, fautes,
+    exclusions) ; le rapport statistique est celui du chemin YouTube, dans la chronologie du fichier."""
+    gem = _gemini_config()
+    if not gem.get("configured"):
+        raise HTTPException(status_code=409, detail=gem.get("message") or "Gemini n'est pas activé sur ce serveur.")
+    if not files:
+        raise HTTPException(status_code=400, detail="Joindre le ou les fichiers vidéo du match.")
+    if target_match is not None and len(files) > 1:
+        raise HTTPException(status_code=400, detail="Une analyse rattachée à un match prend un seul fichier vidéo.")
+    a, b = _clean_name(team_a_name, "Blancs"), _clean_name(team_b_name, "Bleus")
+    if a == b:
+        raise HTTPException(status_code=400, detail="Les deux équipes doivent avoir des noms différents.")
+    from services.natural_order import natural_key
+    jobs = []
+    try:
+        for f in sorted(files, key=lambda f: natural_key(f.filename or "")):     # Q2 avant Q10
+            job = Tracking3DJob(owner_id=user.id, token=uuid.uuid4().hex, mode="actions", team_a_name=a, team_b_name=b)
+            try:
+                meta = await _store_video(f, _dir(job))
+            except HTTPException as exc:
+                raise HTTPException(status_code=exc.status_code, detail=f"{f.filename} : {exc.detail}") from None
+            except BaseException:
+                shutil.rmtree(_dir(job), ignore_errors=True)    # transfert interrompu : pas de vidéo orpheline
+                raise
+            for k, v in meta.items():
+                setattr(job, k, v)
+            t = title.strip()
+            job.title = ((f"{t} · {f.filename}" if len(files) > 1 else t) if t else f.filename)[:200]
+            job.status, job.message, job.offset_s = "gemini_only", "", 0.0
+            db.add(job)
+            db.commit()
+            jobs.append(job)
+    except BaseException:
+        for job in jobs:      # tout ou rien, comme le chemin « fichier »
+            shutil.rmtree(_dir(job), ignore_errors=True)
+            db.delete(job)
+        db.commit()
+        raise
+    for job in jobs:
+        db.add(Tracking3DGeminiRun(job_id=job.id, status="queued", message="En file d'attente",
+                                   model=gem.get("model", ""), updated_at=time.time()))
+    db.commit()
+    if target_match is not None:
+        _link_job_to_match(db, target_match, jobs[0])
+    for job in jobs:
+        _submit_gemini(job.id)
+    target = f"/tracking-3d/jobs/{jobs[0].id}" if len(jobs) == 1 else "/tracking-3d?actions=" + str(len(jobs))
     return RedirectResponse(target, status_code=303)
 
 
@@ -496,13 +559,18 @@ async def _new_match_from_uploads(request, db, user, files, title, team_a_name, 
                 meta = await _store_video(f, _dir(job))
             except HTTPException as exc:
                 raise HTTPException(status_code=exc.status_code, detail=f"{f.filename} : {exc.detail}") from None
+            except BaseException:
+                # Transfert interrompu (fenêtre fermée, navigateur qui abandonne un envoi de plusieurs Go…) : la
+                # vidéo à moitié copiée restait sur le disque sans analyse (constaté : 2,3 Go orphelins).
+                shutil.rmtree(_dir(job), ignore_errors=True)
+                raise
             for k, v in meta.items():
                 setattr(job, k, v)
             job.title = (f"{title.strip()} · {f.filename}" if title.strip() else f.filename)[:200]
             db.add(job)
             db.commit()
             jobs.append(job)
-    except HTTPException:
+    except BaseException:
         # P2-198 : un fichier illisible au milieu de la sélection laissait les analyses des fichiers précédents
         # (« uploaded », sans match) dans la liste, avec leurs vidéos sur le disque. Tout ou rien.
         for job in jobs:
@@ -522,14 +590,14 @@ async def tracking_upload(request: Request, video: UploadFile = File(...), title
     """Compatibilité : chemin « fichier · Tracking 3D » seul."""
     return await tracking_new(request, mode="tracking", title=title, youtube_url="", yt_start="", yt_end="",
                               offset="", team_a_name="Blancs", team_b_name="Bleus", video=[video], match_id="",
-                              db=db)
+                              file_actions="", db=db)
 
 
 @router.get("/tracking-3d/jobs/{job_id}/calibrate", response_class=HTMLResponse)
 def tracking_calibrate_page(job_id: int, request: Request, db: Session = Depends(get_db)):
     user = _user(request, db)
     job = _job(db, user, job_id)
-    if job.mode == "youtube":
+    if job.mode in NO_TRACKING:
         return RedirectResponse(f"/tracking-3d/jobs/{job.id}", status_code=303)
     # Page « Réglages » : aucune mesure manuelle, la calibration du bassin est calculée pendant l'analyse.
     return _render(request, "tracking3d_calibrate.html", user=user, job=job,
@@ -590,8 +658,8 @@ class StartPayload(BaseModel):
 def tracking_start(job_id: int, payload: StartPayload, request: Request, db: Session = Depends(get_db)):
     user = _user(request, db)
     job = _job(db, user, job_id)
-    if job.mode == "youtube":
-        raise HTTPException(status_code=409, detail="Ce chemin n'a pas de fichier vidéo à analyser.")
+    if job.mode in NO_TRACKING:
+        raise HTTPException(status_code=409, detail="Ce chemin n'a pas de tracking 3D à lancer.")
     if job.status in ("queued", "running") and job.id in _ACTIVE:
         raise HTTPException(status_code=409, detail="Analyse déjà en cours.")
     if payload.team_a_color not in CAP_COLORS or payload.team_b_color not in CAP_COLORS:
@@ -675,8 +743,12 @@ def tracking_offset(job_id: int, request: Request, offset: str = Form(""), db: S
 
 def _fusion_for(job, run):
     from tracking3d.fusion import fuse
-    return fuse(_tracking_events(job), _gemini_actions(run) if run else None, offset=job.offset_s,
-                team_names=(job.team_a_name or "Équipe A", job.team_b_name or "Équipe B"))
+    result = fuse(_tracking_events(job), _gemini_actions(run) if run else None,
+                  offset=0.0 if (run and not job.youtube_url) else job.offset_s,
+                  team_names=(job.team_a_name or "Équipe A", job.team_b_name or "Équipe B"))
+    if run and not job.youtube_url:     # Gemini a lu le fichier lui-même : chronologies identiques
+        result.setdefault("alignment", {})["source"] = "même fichier"
+    return result
 
 
 @router.get("/tracking-3d/jobs/{job_id}", response_class=HTMLResponse)
@@ -684,11 +756,11 @@ def tracking_result(job_id: int, request: Request, db: Session = Depends(get_db)
     user = _user(request, db)
     job = _job(db, user, job_id)
     run = _gemini_run(db, job)
-    if job.mode != "youtube" and job.status in ("uploaded", "calibrated", "error") and not job.params_json \
+    if job.mode not in NO_TRACKING and job.status in ("uploaded", "calibrated", "error") and not job.params_json \
             and not run:
         return RedirectResponse(f"/tracking-3d/jobs/{job.id}/calibrate", status_code=303)
     out = _dir(job) / "resultats"
-    tracking_done = job.mode != "youtube" and job.status == "done"
+    tracking_done = job.mode not in NO_TRACKING and job.status == "done"
     summary = {}
     if tracking_done and (out / "resume.json").exists():
         summary = json.loads((out / "resume.json").read_text(encoding="utf-8"))
@@ -701,7 +773,7 @@ def tracking_result(job_id: int, request: Request, db: Session = Depends(get_db)
         files["actions_fusionnees.csv"] = f"/tracking-3d/jobs/{job.id}/fusion.csv"
         files["actions_fusionnees.json"] = f"/tracking-3d/jobs/{job.id}/fusion.json"
     return _render(request, "tracking3d_result.html", user=user, job=job, demo=False, summary=summary,
-                   fusion=fusion, gemini=gemini, has_tracking=job.mode != "youtube", has_gemini=run is not None,
+                   fusion=fusion, gemini=gemini, has_tracking=job.mode not in NO_TRACKING, has_gemini=run is not None,
                    tracking_done=tracking_done, linked_match=linked_match,
                    link_matches=[] if linked_match else _owned_matches(db, user),
                    scene_url=base + "scene3d.json" if tracking_done and (out / "scene3d.json").exists() else None,
@@ -1052,6 +1124,26 @@ def _gemini_segment(url, segment, team, opponent):
                 "error": "Cette séquence n'a pas pu être traitée ; elle pourra être reprise."}
 
 
+def _gemini_file_segment(source, segment, team, opponent):
+    """Séquence du FICHIER importé : extraite et compressée localement (960 px, 8 i/s), puis envoyée à Gemini.
+    Les temps rendus sont ramenés à la chronologie du fichier (normalize_observations)."""
+    import tempfile
+    from services.video_action_provider import VideoActionError, analyze_video_segment
+    from services.video_action_runner import _ENCODE_LOCK, encode_segment, normalize_observations
+    try:
+        with tempfile.TemporaryDirectory(prefix="t3d-gemini-") as folder:
+            target = Path(folder) / "segment.mp4"
+            with _ENCODE_LOCK:      # un seul encodage à la fois (instance à 1 cœur)
+                encode_segment(Path(source), target, segment, timeout=180)
+            payload = analyze_video_segment(target, team=team, opponent=opponent, timeout=90)
+            return {"status": "complete", "result": normalize_observations(payload, segment)}
+    except VideoActionError as exc:
+        return {"status": "failed", "error_code": exc.code, "error": str(exc)}
+    except Exception:
+        return {"status": "failed", "error_code": "processing",
+                "error": "Cette séquence n'a pas pu être traitée ; elle pourra être reprise."}
+
+
 def _run_gemini(job_id: int):
     """Séquences de 60 s (+2 s de contexte) ; chaque action n'est retenue que dans la séquence
     qui « possède » son instant (normalize_observations), les séquences terminées sont gardées
@@ -1064,11 +1156,21 @@ def _run_gemini(job_id: int):
         if not job or not run:
             return
         url, team, opponent = job.youtube_url, job.team_a_name, job.team_b_name
-        start, end = job.yt_start_s, job.yt_end_s
+        source = None if url else _video_path(job)
+        if url:
+            start, end = job.yt_start_s, job.yt_end_s
+        else:   # fichier seul : tout le fichier, dans sa propre chronologie
+            start, end = 0.0, min(float(job.duration_s or 0.0), MAX_YOUTUBE_S)
         plan = json.loads(run.segments_json or "[]")
         cfg = _gemini_config()
         if not cfg.get("configured"):
             run.status, run.message, run.updated_at = "not_configured", cfg.get("message", ""), time.time()
+            db.commit()
+            return
+        if not url and (source is None or end <= 0):
+            run.status, run.updated_at = "failed", time.time()
+            run.message = ("Fichier vidéo introuvable : actions non analysées." if source is None else
+                           "Durée du fichier inconnue : les actions ne peuvent pas être découpées en séquences.")
             db.commit()
             return
         if not plan:
@@ -1076,8 +1178,9 @@ def _run_gemini(job_id: int):
         for s in plan:
             if s.get("status") != "complete":
                 s["status"] = "pending"
-        run.status, run.message, run.segments_json, run.updated_at = "running", "Analyse Gemini de la vidéo YouTube", \
-            json.dumps(plan), time.time()
+        run.status, run.updated_at = "running", time.time()
+        run.message = "Analyse Gemini de la vidéo YouTube" if url else "Analyse Gemini des actions du fichier"
+        run.segments_json = json.dumps(plan)
         db.commit()
         pending = iter([s for s in plan if s["status"] != "complete"])
         stop = False
@@ -1089,7 +1192,10 @@ def _run_gemini(job_id: int):
                     if seg is None:
                         break
                     seg["status"] = "running"
-                    active[pool.submit(_gemini_segment, url, dict(seg), team, opponent)] = seg
+                    if url:
+                        active[pool.submit(_gemini_segment, url, dict(seg), team, opponent)] = seg
+                    else:
+                        active[pool.submit(_gemini_file_segment, source, dict(seg), team, opponent)] = seg
                 if not active:
                     break
                 done, _ = wait(active, timeout=5, return_when=FIRST_COMPLETED)

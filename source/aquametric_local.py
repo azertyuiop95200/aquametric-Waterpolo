@@ -86,6 +86,10 @@ def local_environment(root: Path, settings: dict) -> dict:
         "MAX_UPLOAD_MB": str(settings.get("max_upload_mb") or 20000),   # matchs entiers : pas de transfert internet
         "AQUAMETRIC_SETTINGS": str(root / "settings.json"),
     }
+    key = str(settings.get("gemini_api_key") or "").strip()
+    if key:     # chemin « fichier · actions » (et YouTube) : la seule partie qui sort du PC, des extraits de 60 s
+        env["GEMINI_API_KEY"] = key
+        env["AQUAMETRIC_VIDEO_ACTIONS"] = "1"
     model = settings.get("yolo_model")
     if model:
         env["AQUAMETRIC_YOLO_MODEL"] = str(model)

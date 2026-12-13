@@ -460,7 +460,7 @@ def _job_actions(t3d, db: Session, job) -> list[dict]:
     try:
         run = t3d._gemini_run(db, job)
         state = t3d._gemini_state(run)
-        if not ((job.mode != "youtube" and job.status == "done") or (state and state["completed"])):
+        if not ((job.mode not in t3d.NO_TRACKING and job.status == "done") or (state and state["completed"])):
             return []
         return list(t3d._fusion_for(job, run).get("events") or [])
     except Exception:  # noqa: BLE001 - une fusion illisible = absente, jamais bloquante
