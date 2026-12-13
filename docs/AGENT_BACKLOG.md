@@ -7674,3 +7674,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   P3-1 (fusion V7 → V14) si rien d'autre.
+
+
+### 2026-12-13 ~11:40–12:30 UTC (passage 240)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 toujours ouverte ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 239.
+- Sondes : (1) performance de l'import de stats à la limite (2 990 lignes, 1 fichier) : `merge_csv_files` 0,25 s, au-delà
+  de 3 000 refus explicite — OK ; (2) vocabulaire « penalty » des exports étrangers (lacune laissée au passage 239) et
+  fautes commises / provoquées dans ces langues → P2-369, P2-370.
+- Fait : P2-369, P2-370 (règle tenue : « penalti » seul reste refusé comme « penalty » seul ; « recibido » / « subito »
+  ambigus jamais lus).
+- Tests : 30 ajoutés (27 échouent sans le correctif) ; 2 assertions complétées (`test_multilang_exports_p2_327`,
+  `test_cyrillic_greek_exports_p2_328` : refus toujours exigé, raison désormais vérifiée) ; suite complète locale
+  2 508 passés (fichiers rapidocr ignorés, 7 min) ; CI `v12-ci.yml` sur `agent/p2-369-370` avant poussée.
+- Lacunes (P3, non faites) : « Blocked by 7 », « Gol en contra » (inchangées, ambiguës).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  P3-1 (fusion V7 → V14) si rien d'autre.
