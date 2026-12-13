@@ -3083,6 +3083,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Tests : `tests/test_natural_order_gopro_p2_336.py` (3).
 
 - [x] **P2-338** (passage 230) **Double envoi des autres formulaires de création** (club, équipe, joueuse, séance… ; suite de P2-337) : deux clics sur « Créer » (équipe) ou « Ajouter » (joueuse) créaient deux équipes / deux fiches de la même joueuse (statistiques codées ensuite partagées entre deux fiches). FAIT : (1) serveur (`main.py::create_team`, `add_player`) : pas de doublon exact (même propriétaire + club + nom + catégorie → redirection vers l'équipe existante ; même équipe + nom + bonnet, ou sans bonnet → rien ajouté) — deux joueuses de même nom et bonnets différents restent possibles ; (2) `static/app.js` : un seul envoi par chargement de page de tout formulaire POST classique (écouteur sur `window`, donc après les gestionnaires des formulaires gérés en JavaScript : `defaultPrevented` = ignoré ; formulaires `target` ou `data-allow-resubmit` exclus ; libéré au `pageshow` et après 15 s, pour un formulaire qui télécharge un fichier), `aria-busy` ; cache `app.js` relevé (`r=20261213`, test P2-121 rendu tolérant à toute date ≥ 20261206). `tests/test_create_forms_double_submit_p2_338.py` (5 tests dont 2 Chromium ; 4 échouent sans le correctif).
+- [x] **P2-339** (passage 231) **Aucun moyen de supprimer un match** (mauvais fichier importé, essai, doublon) : il
+  restait pour toujours dans « Vos matchs » et sa vidéo sur le disque. Ajout : `POST /matches/{id}/supprimer`
+  (`match_stats_routes.match_delete`, propriétaire seulement, `confirmation=supprimer` exigé, 409 pendant une analyse
+  vidéo — `video_action_routes.workflow_active`) + bouton « Supprimer » avec boîte de confirmation dans la liste
+  (`templates/matches.html`, texte dans `data-confirm` : noms avec apostrophes/guillemets sûrs) + bandeau « Match
+  supprimé ». `services/match_deletion.delete_match` : lignes retrouvées par le graphe des clés étrangères
+  (`Base.metadata`, second rang compris : contextes d'événements, candidats autonomes, images vision — 21 tables
+  aujourd'hui, toute table future couverte) ; fichiers effacés seulement s'ils sont dans `UPLOAD_DIR` / `EVIDENCE_DIR`
+  ET non référencés par un autre match (vidéo, parties `u…_t…_m{id}_parts*`, preuves, sessions de capture
+  `.browser_capture_sessions/u{uid}_m{id}_*`), après le commit. Vérifié dans Chromium (390 px : annuler = rien,
+  confirmer = supprimé). `tests/test_match_delete_p2_339.py` (4). Limites connues : une capture navigateur / un suivi
+  3D en cours (hors `workflow_active`) n'empêche pas la suppression (le fil écrit alors dans un match disparu et
+  s'arrête en erreur dans les journaux) ; tâches Tracking 3D liées : seul le lien est retiré, la tâche reste dans
+  « Tracking 3D » (elle a sa propre suppression).
 
 ### P3 — nettoyage / optimisation
 - [x] **P3-93** (passage 187) Décimaux affichés avec un point (« 0.0–6.1 s · moment repéré à 2.0 s » dans les

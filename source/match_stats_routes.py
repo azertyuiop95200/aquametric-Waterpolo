@@ -340,6 +340,28 @@ def _tactics_link_row(db: Session, match_id: int):
     return _tactics_link(db, match_id)
 
 
+_DELETE_LOCK = threading.Lock()
+
+
+@router.post("/matches/{match_id}/supprimer")
+def match_delete(match_id: int, request: Request, confirmation: str = Form(""), db: Session = Depends(get_db)):
+    """P2-339 : suppression d'un match par son propriétaire (lignes + fichiers propres au match).
+
+    ``confirmation=supprimer`` exigé (le bouton de la liste le joint après une boîte de confirmation) : un envoi sans
+    lui ne supprime rien. Refusée (409) pendant une analyse vidéo du match, qui écrirait dans un match disparu."""
+    _user, match = _owned_match(match_id, request, db)
+    if (confirmation or "").strip().lower() != "supprimer":
+        raise HTTPException(status_code=400, detail="Confirmation manquante : le match n'a pas été supprimé.")
+    from services.match_deletion import delete_match
+    from video_action_routes import workflow_active
+    with _DELETE_LOCK:
+        if workflow_active(db, match.id):
+            raise HTTPException(status_code=409, detail="Une analyse vidéo est en cours pour ce match : "
+                                                        "attendez sa fin avant de le supprimer.")
+        delete_match(db, match)
+    return RedirectResponse("/matches?supprime=1", status_code=303)
+
+
 @router.post("/matches/{match_id}/youtube/parts")
 def youtube_parts_save(match_id: int, request: Request, links: str = Form(""), force: str = Form(""),
                        db: Session = Depends(get_db)):
