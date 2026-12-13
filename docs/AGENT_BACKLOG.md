@@ -3124,6 +3124,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   nom. `tests/test_team_edit_p2_342.py` (4).
   Lacune notée : les garde-fous de doublon de `create_team` / `add_player` (P2-338) comparaient avec `func.lower` SQLite
   → « ÉQUIPE » et « équipe » non reconnus identiques en SQLite → P3-105.
+- [ ] **P2-344** EN COURS 2026-12-13 05:50 UTC (passage 234) Suppression d'un match : fichiers dérivés laissés sur le disque (images/extraits de preuve `MediaArtifact.file_path` cherchés dans UPLOAD_DIR au lieu d'EVIDENCE_DIR, planche contact vision, résultat du suivi `.tracking/match_{id}.json`, copie normalisée `_normalized_video/<vidéo>`).
 - [x] **P2-343** (passage 232) Suites de P2-339 (lacunes du passage 231) : (1) un **suivi vidéo en cours** (fil de fond
   `tracking_routes.run_tracking`, qui écrit dans `match_trackings` et son fichier résultat) n'empêchait pas la suppression
   du match → `tracking_routes.tracking_active` (fil en cours dans ce processus, ou ligne `queued`/`running` non périmée) ;
