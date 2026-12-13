@@ -1564,6 +1564,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if from_board:
             clean['_tableau'] = True
         clean['_score'] = next((row[k] for k in SCORE_COLUMNS if row.get(k)), '')
+        if aliases and not clean['equipe'].strip():  # P2-367
+            clean['equipe'], clean['type'] = _team_in_type(clean['type'], aliases)
         clean['type'], clean['situation'] = _type_situation(clean['type'], clean['situation'])
         clean['type'], clean['issue'], clean['situation'] = _type_with_issue(  # P2-362 / P2-364
             clean['type'], clean['issue'], clean['situation'])
@@ -1832,6 +1834,25 @@ def _issue_with_cap(clean):
         if clean[column] in ('', cap):
             clean['issue'], clean[column] = issue, cap
         return
+
+
+def _team_in_type(type_value, aliases):
+    """P2-367 : colonne équipe VIDE (ou absente) et nom d'équipe écrit dans la case de type (« Lille Goal », « Shot -
+    Nice », « Home: Turnover » si le domicile est déclaré) -> équipe + type, comme les boutons de timeline (P2-135),
+    seulement si le début ou la fin de la case est EXACTEMENT le nom d'une des deux équipes du match et que la lecture
+    est unique. « A » / « B » seuls ne sont pas lus ici (« A shot » : article anglais ?). Sinon rien n'est réécrit."""
+    raw = str(type_value or '')
+    if not raw.strip() or _known_type_word(_vocab(raw, TYPE_SYNONYMS)):
+        return '', type_value
+    words = [w for w in _norm_name(_TYPE_ISSUE_SEPARATORS.sub(' ', raw)).split() if w not in ('-', '/')]
+    found = set()
+    for cut in range(1, len(words)):
+        head, tail = ' '.join(words[:cut]), ' '.join(words[cut:])
+        if aliases.get(head) in ('A', 'B') and head not in ('a', 'b'):
+            found.add((aliases[head], tail))
+        if aliases.get(tail) in ('A', 'B') and tail not in ('a', 'b'):
+            found.add((aliases[tail], head))
+    return found.pop() if len(found) == 1 else ('', type_value)
 
 
 def _issue_situation_words(tokens):
