@@ -50,7 +50,7 @@
       event.preventDefault();
       const submitter = event.submitter;
       const keepFiles = window.confirm('Des fichiers de statistiques sont choisis : créer le match depuis ces fichiers en gardant le lien YouTube ? (Annuler : enregistrer le lien seul, sans les fichiers.)');
-      if (!keepFiles) statsFiles.value = '';
+      if (!keepFiles) { statsFiles.value = ''; statsFiles.dispatchEvent(new Event('change')); }  // P2-385 : cases d'inversion retirées
       // Hors de l'événement en cours : un requestSubmit pendant « submit » est ignoré par le navigateur.
       setTimeout(() => $('analysisForm').requestSubmit(keepFiles ? $('statsFilesSubmit') : submitter), 0);
       return;

@@ -294,6 +294,7 @@ def premium_create_match(
     notre_equipe: str = Form(""),
     equipe_fichiers: str = Form(""),
     colonne_temps: str = Form(""),
+    fichiers_inverses: list[str] = Form([]),
     db: Session = Depends(get_db),
 ):
     user = _user(request, db)
@@ -347,7 +348,8 @@ def premium_create_match(
 
     if stats_files:
         return _import_stats_with_new_match(request, db, match, team, user, stats_files, stats_settings,
-                                            notre_equipe, equipe_fichiers, colonne_temps)
+                                            notre_equipe, equipe_fichiers, colonne_temps,
+                                            fichiers_inverses=fichiers_inverses)
 
     # Compatibility: many internal tools parse the match id from this canonical
     # location. The browser then auto-opens the Ultimate result via premium JS
@@ -356,7 +358,7 @@ def premium_create_match(
 
 
 def _import_stats_with_new_match(request, db, match, team, user, stats_files, stats_settings, notre_equipe,
-                                 equipe_fichiers, colonne_temps=""):
+                                 equipe_fichiers, colonne_temps="", fichiers_inverses=()):
     """P1-356 : import des fichiers de statistiques dans le match qui vient d'être créé avec sa vidéo.
 
     Même import que ``/matches/{id}/codage/import`` (mode remplacer) : succès = page d'import (lignes rejetées
@@ -375,7 +377,7 @@ def _import_stats_with_new_match(request, db, match, team, user, stats_files, st
         return anyio.from_thread.run(partial(
             coding_import, match.id, request, files=stats_files, mode="remplacer", equipe_a="", equipe_b="",
             categorie=categorie, notre_equipe=notre_equipe, equipe_fichiers=equipe_fichiers,
-            colonne_temps=colonne_temps, db=db))
+            colonne_temps=colonne_temps, fichiers_inverses=list(fichiers_inverses or []), db=db))
     except HTTPException as exc:
         db.rollback()
         from main import _form_error_page

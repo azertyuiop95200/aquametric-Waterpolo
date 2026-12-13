@@ -1434,12 +1434,15 @@ OVERLAP_MARK = ' : même instant que '  # P2-257 : marque des vrais recouvrement
 
 
 def _file_rows(text, aliases=None, default_period=None, default_team=None, scoreboard=False, ignored=None, refs=None,
-               time_kind=None):
+               time_kind=None, swapped=None):
     """Lignes brutes d'un CSV d'événements (séparateur ',' ou ';'), clés normalisées sur COLS.
 
     ``aliases`` (voir ``team_aliases``) traduit une colonne equipe contenant le nom exact d'une équipe.
     ``refs`` : références des actions d'un export XML / JSON converti (une par ligne de données) ; P1-279, le numéro de
     ligne renvoyé devient « 3 (action n° 5, début 12.4 s) » pour que le rejet désigne l'action du fichier d'origine.
+    ``swapped`` (liste) : fichier DÉCLARÉ par l'utilisateur comme codé avec A / B inversées (P2-385) ; seules les lettres
+    A / B écrites dans la colonne equipe sont inversées (un nom d'équipe, Home / Away ou l'équipe du nom de fichier
+    désignent déjà la bonne équipe), ainsi que la colonne de score « x-y » ; une entrée est ajoutée par ligne inversée.
     """
     text = text.lstrip('﻿')
     skip = _header_line(text, time_kind)
@@ -1641,6 +1644,12 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if from_board:
             clean['_tableau'] = True
         clean['_score'] = next((row[k] for k in SCORE_COLUMNS if row.get(k)), '')
+        if swapped is not None and not default_team and clean['equipe'].strip().upper() in ('A', 'B'):
+            clean['equipe'] = {'A': 'B', 'B': 'A'}[clean['equipe'].strip().upper()]  # P2-385 : inversion déclarée
+            pair = _SCORE.match(clean['_score'] or '')
+            if pair:
+                clean['_score'] = f'{pair.group(2)}-{pair.group(1)}'
+            swapped.append(1)
         if aliases and not clean['equipe'].strip():  # P2-367
             clean['equipe'], clean['type'] = _team_in_type(clean['type'], aliases)
         clean['type'], clean['situation'] = _type_situation(clean['type'], clean['situation'])
@@ -2116,7 +2125,8 @@ def _merge_assists(out):
 
 
 def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, period_s=None, overtime_s=None,
-                    scoreboard=None, video_duration_s=None, part_count=None, file_team=None, time_column=None):
+                    scoreboard=None, video_duration_s=None, part_count=None, file_team=None, time_column=None,
+                    swapped_files=None):
     """Fusionne un ou plusieurs CSV d'événements (ex. un fichier par période).
 
     ``files`` : liste de (nom, contenu bytes|str). Renvoie (texte CSV des seules lignes valides,
@@ -2137,8 +2147,14 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     désigne pas une équipe (P2-326) ; jamais devinée : sans déclaration, le refus « colonnes obligatoires absentes : equipe » reste.
     ``time_column`` : sens DÉCLARÉ d'une colonne « Temps » / « Time » ambiguë (voir ``normalize_time_column``, P2-357) ;
     sans déclaration, le refus « colonnes obligatoires absentes : chrono » reste.
+    ``swapped_files`` : noms des fichiers DÉCLARÉS codés avec A / B inversées (P2-385, ex. fichier du staff adverse où
+    « A » est son équipe) ; leurs lettres A / B sont inversées avant la fusion. Un nom absent de ``files`` est refusé.
     """
     file_team = normalize_file_team(file_team)
+    swap_names = {str(n) for n in (swapped_files or ()) if str(n or '').strip()}
+    unknown = swap_names - {str(name or 'fichier') for name, _ in (files or ())}
+    if unknown:
+        raise ValueError('Fichier(s) à inverser absent(s) de l\'import : ' + ', '.join(sorted(unknown))[:300])
     time_kind = normalize_time_column(time_column)
     readings = None
     if scoreboard:
@@ -2179,12 +2195,13 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
             errors.append(f'{label} : {exc}')
             continue
         file_keys = set()
+        swapped = [] if str(name or 'fichier') in swap_names else None
         for label, text in parts:
             try:
                 ignored = []
                 rows = _file_rows(text, aliases, default_period=period_from_name(label),
                                   default_team=team_from_name(label, aliases) or file_team, scoreboard=bool(readings), ignored=ignored,
-                                  refs=refs, time_kind=time_kind)
+                                  refs=refs, time_kind=time_kind, swapped=swapped)
                 if ignored and conflicts is not None:
                     conflicts.append(f"{IGNORED_PREFIX} — {label} : " + ', '.join(f'« {c[:40]} »' for c in ignored[:12])
                                      + (f' (+{len(ignored) - 12})' if len(ignored) > 12 else ''))
@@ -2218,6 +2235,10 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                         kept, dup, readings, orphans, part_count=part_count, video_index=video_index,
                         bare_penalties=bare_penalties)
         seen |= file_keys
+        if swapped is not None and not swapped and conflicts is not None:
+            conflicts.append(f"{str(name or 'fichier')[:80]} : inversion A / B demandée mais aucune ligne n'y porte la "
+                             "lettre A ou B dans la colonne équipe (noms d'équipe, domicile / extérieur ou équipe du nom "
+                             "de fichier : déjà attribués) — rien n'a été inversé")
     _attach_orphan_assists(orphans, kept, errors, conflicts)
     _resolve_bare_penalties(bare_penalties, kept, errors, conflicts, period_s, overtime_s)
     _merge_cross_file_saves(kept, conflicts)
@@ -2771,8 +2792,9 @@ def _flag_swapped_teams(kept, conflicts):
                 flags.append(f"équipes A / B probablement inversées entre « {first} » et « {second} » : {mirrored} "
                              f"actions identiques (même instant, bonnet, action, issue) y sont attribuées à l'équipe "
                              f"opposée et sont donc comptées deux fois (score et statistiques doublés) — corriger la "
-                             f"colonne équipe d'un des fichiers (ou écrire le nom des équipes) puis réimporter, ou "
-                             f"n'importer qu'un des deux fichiers")
+                             f"colonne équipe d'un des fichiers (ou écrire le nom des équipes) puis réimporter, réimporter "
+                             f"en cochant « A / B inversées » pour l'un des deux fichiers, ou n'importer qu'un des deux "
+                             f"fichiers")
     conflicts[:0] = flags
 
 

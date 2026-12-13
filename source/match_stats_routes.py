@@ -1251,6 +1251,7 @@ async def coding_import(
     notre_equipe: str = Form(""),
     equipe_fichiers: str = Form(""),
     colonne_temps: str = Form(""),
+    fichiers_inverses: list[str] = Form([]),
     db: Session = Depends(get_db),
 ):
     """Importe un ou plusieurs CSV d'événements (ex. un par période, ou feuille exportée d'un autre outil).
@@ -1305,6 +1306,19 @@ async def coding_import(
     aliases = team_aliases(equipe_a.strip() or default_a, equipe_b.strip() or default_b, venue)
     # Feuilles de totaux par joueuse (buts, tirs… sans chronologie) : enregistrées à part, jamais datées.
     sources, box_files = _split_box_scores(sources)
+    # P2-385 : fichiers DÉCLARÉS codés avec A / B inversées (staff adverse : « A » = son équipe) ; jamais deviné.
+    if not isinstance(fichiers_inverses, (list, tuple)):  # appel direct sans le paramètre (défaut Form)
+        fichiers_inverses = []
+    swap_names = sorted({Path(n).name for n in fichiers_inverses if (n or "").strip()})
+    box_names_set = {n for n, _ in box_files}
+    if [n for n in swap_names if n in box_names_set]:
+        raise HTTPException(400, detail="Inversion A / B : non prise en charge pour une feuille de totaux par joueuse "
+                                        "(" + ", ".join(n for n in swap_names if n in box_names_set)[:200] + ") — "
+                                        "corriger sa colonne équipe ou écrire le nom des équipes.")
+    unknown = [n for n in swap_names if n not in {name for name, _ in sources}]
+    if unknown:
+        raise HTTPException(400, detail="Inversion A / B demandée pour un fichier absent de l'import : "
+                                        + ", ".join(unknown)[:300])
     box_rows, box_errors, box_ignored, box_checks = [], [], [], []
     box_names = {"A": equipe_a.strip() or default_a or "Équipe A", "B": equipe_b.strip() or default_b or "Équipe B"}
     if box_files:
@@ -1350,7 +1364,8 @@ async def coding_import(
                                                            period_s=period_s, overtime_s=overtime_s,
                                                            scoreboard=_scoreboard_readings(db, match),
                                                            video_duration_s=_video_duration(match, db),
-                                                           file_team=file_team, time_column=time_column)
+                                                           file_team=file_team, time_column=time_column,
+                                                           swapped_files=swap_names)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
     errors = box_errors + errors
@@ -1395,6 +1410,7 @@ async def coding_import(
                 "conflits": conflicts[:50], "ecarts_score": score_checks[:6],
                 "instants_video_retires": video_checks[:6], "colonnes_non_lues": ignored_columns[:10],
                 "ecarts_ligne_total": box_checks[:6],
+                "fichiers_inverses": swap_names,
                 "revision": coding.revision}
     return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)
 
@@ -1416,6 +1432,7 @@ async def create_match_from_stats_files(
     extra_video_urls: str = Form(""),
     equipe_fichiers: str = Form(""),
     colonne_temps: str = Form(""),
+    fichiers_inverses: list[str] = Form([]),
     db: Session = Depends(get_db),
 ):
     """Nouvelle analyse depuis un ou plusieurs fichiers de stats (CSV/Excel), sans vidéo importée.
@@ -1480,7 +1497,8 @@ async def create_match_from_stats_files(
     try:
         return await coding_import(match.id, request, files=files, mode="remplacer", equipe_a="", equipe_b="",
                                    categorie=categorie, notre_equipe=notre_equipe,
-                                   equipe_fichiers=equipe_fichiers, colonne_temps=colonne_temps, db=db)
+                                   equipe_fichiers=equipe_fichiers, colonne_temps=colonne_temps,
+                                   fichiers_inverses=fichiers_inverses, db=db)
     except HTTPException:
         db.rollback()
         for model in (MatchStatCoding, MatchBoxScore, MatchStatSettings, MatchPoolSettings, MatchYoutubeParts):

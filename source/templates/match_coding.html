@@ -93,7 +93,8 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
    Feuille de totaux par joueuse (colonnes equipe, bonnet/joueur, buts, tirs, exclusions… ou Team, Cap, Goals, Shots, EF… ; une colonne combinée « G/Sh » ou « Buts/Tirs » au format 2/5 est aussi lue ; sans colonne equipe, l'équipe est lue sur un titre de bloc qui la nomme exactement — feuille officielle en un bloc par équipe — ou sur le nom du fichier, ex. A.csv, sinon sur l'équipe choisie à l'import) : reconnue automatiquement, enregistrée à part sans inventer de chronologie et comparée au codage ; une même joueuse dans plusieurs fichiers (ex. buts dans l'un, exclusions dans l'autre) est réunie sur une ligne, « Ajouter » complète la feuille déjà importée, et une valeur différente pour la même colonne est refusée et listée.
    Les lignes invalides sont rejetées et listées ; les doublons exacts entre fichiers ne sont comptés qu'une fois.</p></details>
    <form method="post" action="/matches/{{ match.id }}/codage/import" enctype="multipart/form-data" class="row">
-    <input type="file" name="files" accept=".csv,.tsv,.txt,.xlsx,.xml,.json,.xlsm,.ods,application/json,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet" multiple required>
+    <input type="file" name="files" accept=".csv,.tsv,.txt,.xlsx,.xml,.json,.xlsm,.ods,application/json,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet" multiple required data-swap-target="codingSwapFiles">
+    <div id="codingSwapFiles" class="swap-files" hidden></div>
     <select name="mode"><option value="remplacer">Remplacer le codage</option><option value="ajouter">Ajouter au codage</option></select>
     <select name="notre_equipe" id="venue" aria-label="Notre équipe dans le fichier"><option value="">Domicile / extérieur / bonnet : non précisé</option><option value="domicile">Notre équipe recevait (Home / Domicile)</option><option value="exterieur">Notre équipe était à l’extérieur (Away)</option><option value="blanc">Notre équipe en bonnets blancs (White)</option><option value="fonce">Notre équipe en bonnets bleus / foncés (Dark)</option></select>
     <select name="equipe_fichiers" id="fileTeam" aria-label="Équipe des fichiers sans colonne équipe"><option value="">Fichiers sans colonne équipe : équipe non précisée</option><option value="A">Ils concernent notre équipe</option><option value="B">Ils concernent l’adversaire</option></select>
@@ -103,6 +104,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
   </div>
  </div>
 </div>
+<script src="/static/stats-swap-files.js" defer></script>
 <script>
 const $=s=>document.querySelector(s);const vid=$('#v');
 // Lecteur unique : <video> (fichier) ou lecteur YouTube (lien du match), même interface pour le codage.

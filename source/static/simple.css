@@ -65,3 +65,7 @@ a{text-decoration:none!important}
 h1,h2,h3{break-after:avoid}
 details:not([open])>*:not(summary){display:none}
 }
+
+/* P2-385 : cases « A / B inversées » par fichier de stats importé */
+.swap-files{display:flex;flex-direction:column;gap:4px;margin:6px 0}
+.swap-files .swap-file{display:flex;gap:6px;align-items:center;font-weight:400}
