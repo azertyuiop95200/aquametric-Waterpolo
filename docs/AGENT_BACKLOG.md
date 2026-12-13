@@ -2202,6 +2202,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   sous la liste des buts quand « Jeu placé » n'est que la valeur par défaut). Test : `tests/test_penalty_not_situation_coding_p1_376.py`
   (4 tests, 3 échouent sans le correctif).
 
+- [x] **P1-378** (passage 245) **« Forte activité visuelle détectée » sur une vidéo immobile.** Sonde Chromium (formulaire
+  réel : 2 vidéos + 2 CSV ; lien YouTube + 2 CSV ; téléphone 390 px vidéo + CSV) : sur des vidéos d'un plan d'eau figé
+  (mouvement nul), le rapport listait 4 candidats « Action non classée · Forte activité visuelle détectée » (confiance
+  0,20–0,25). Cause : `vision_baseline._interesting_moments` classait par score d'action, qui garde 0,34 × présence d'eau
+  sans aucun mouvement. FAIT : mouvement minimal exigé (`MIN_MOTION_FOR_MOMENT` = 0,01 ≈ 0,55 niveau de gris moyen) ;
+  vidéo animée inchangée. `tests/test_static_video_no_activity_p1_378.py` (3 tests, 2 échouent sans le correctif).
+
 ### P2 — exhaustivité
 
 - [x] **P2-323** (passage 207, lien YouTube / fichier + feuille de totaux seule) « Points clés » du rapport statistique : « Pas assez de données codées » au-dessus d'un comparatif rempli par la feuille. FAIT : `analytics/box_score.key_points` (meilleure(s) buteuse(s) d'une équipe seulement si TOUTES ses lignes donnent les buts ; réussite au tir seulement si toutes donnent buts et tirs ; source « feuille de totaux importée, sans chronologie » dite ; accord masculin) injecté par `match_stats_routes` quand le comparatif de la feuille est affiché (aucun codage). `tests/test_coverage_box_sheet_p1_348.py` (2 tests). Vérifié : sections de la feuille déjà accordées au masculin par `services/match_wording_middleware` (test de régression ajouté).

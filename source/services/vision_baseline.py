@@ -193,11 +193,19 @@ def _group_windows(samples: list[FrameSignal], interval: float, threshold: float
     return windows
 
 
+# P1-378 : mouvement minimal (écart moyen d'environ 0,55 niveau de gris entre deux images échantillonnées) pour parler
+# d'« activité visuelle ». Sans ce seuil, une image fixe d'eau (plan figé, mire, pause) suffisait : le score d'action
+# gardait 0,34 × présence d'eau, et le rapport affichait « Forte activité visuelle détectée » sur une vidéo immobile.
+MIN_MOTION_FOR_MOMENT = 0.01
+
+
 def _interesting_moments(samples: list[FrameSignal], limit: int = 10, separation: float = 8.0) -> list[dict[str, Any]]:
     ranked = sorted(samples, key=lambda s: s.action_score, reverse=True)
     chosen: list[FrameSignal] = []
     for sample in ranked:
         if sample.active_score < 0.34:
+            continue
+        if sample.motion_score < MIN_MOTION_FOR_MOMENT:
             continue
         if any(abs(sample.second - other.second) < separation for other in chosen):
             continue
