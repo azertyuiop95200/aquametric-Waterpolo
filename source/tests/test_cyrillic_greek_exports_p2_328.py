@@ -42,7 +42,8 @@ def test_greek_export_read():
 
 def test_ambiguous_still_refused_with_readable_value():
     rows, errors = _rows('periode;chrono;equipe;joueur;type;issue\n1;7:00;A;5;Пенальти;\n')
-    assert rows == [] and "type inconnu 'penalti'" in str(errors)  # avant : « type inconnu '' »
+    # avant : « type inconnu '' » ; P2-369 : « penalti » lu comme « penalty », toujours refusé seul, avec la raison.
+    assert rows == [] and 'sans issue' in str(errors) and 'concédé ou obtenu' in str(errors)
     for col in ('Время', 'Χρόνος'):
         rows, errors = _rows(f'periode;{col};equipe;joueur;type;issue\n1;7:00;A;5;tir;but\n')
         assert rows == [] and 'ne dit pas lequel' in str(errors), col

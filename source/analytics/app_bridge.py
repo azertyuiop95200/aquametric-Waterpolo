@@ -1115,6 +1115,31 @@ for _k, _v in {'uberzahl': 'superiorite', 'unterzahl': 'inferiorite', 'konter': 
                'konterangriff': 'contre_attaque', 'emberelony': 'superiorite', 'emberhatrany': 'inferiorite',
                'igrac_vise': 'superiorite', 'igrac_manje': 'inferiorite', 'kontranapad': 'contre_attaque'}.items():
     SITUATION_SYNONYMS.setdefault(_k, _v)
+# P2-369 : « penalty » dans les autres langues (espagnol penalti / penal, italien rigore, allemand Strafwurf, hongrois
+# ötös / ötméteres, croate peterac, néerlandais strafworp). Lu EXACTEMENT comme « penalty » : seul, sans issue, il reste refusé (tir, faute
+# concédée ou obtenue ?) ; « Gol de penalti », « Rigore parato », « Strafwurf Tor » deviennent des tirs de penalty.
+_P2_369_PENALTY = ('penalti', 'penal', 'rigore', 'strafwurf', 'otos', 'otmeteres', 'peterac', 'strafworp')
+for _k in _P2_369_PENALTY:
+    TYPE_SYNONYMS.setdefault(_k, 'penalty')
+    SITUATION_SYNONYMS.setdefault(_k, 'penalty')
+PENALTY_SHOT_TYPES.update({'tiro_de_penalti', 'tiro_penalti', 'tiro_di_rigore', 'tiro_rigore'})
+# P2-370 : penalty / exclusion « commis » ou « provoqué » écrits dans la langue de l'export (« Penalti cometido »,
+# « Rigore procurato », « Expulsión provocada », « Strafwurf herausgeholt »). Seuls les participes sans ambiguïté :
+# « recibido » (es) et « subito » (it) disent, selon les feuilles, la faute subie OU la sanction reçue -> jamais lus.
+_P2_370_BASES = {'penalty_concede': ('penalti', 'penal', 'rigore', 'strafwurf', 'peterac', 'strafworp'),
+                 'exclusion': ('expulsion', 'exclusion', 'espulsione', 'hinausstellung', 'iskljucenje', 'uitsluiting')}
+_P2_370_COMMITTED = ('cometido', 'cometida', 'commesso', 'commessa', 'verursacht', 'skrivljen', 'skrivljeno',
+                     'veroorzaakt')
+_P2_370_DRAWN = ('provocado', 'provocada', 'procurato', 'procurata', 'guadagnato', 'guadagnata', 'herausgeholt',
+                 'izboren', 'izborena', 'izboreno', 'gekregen')
+for _dst, _bases in _P2_370_BASES.items():
+    for _b in _bases:
+        for _p in _P2_370_COMMITTED:
+            TYPE_SYNONYMS.setdefault(f'{_b}_{_p}', _dst)
+        for _p in _P2_370_DRAWN:
+            EARNED_TYPES.setdefault(f'{_b}_{_p}', _dst)
+# Colonne période « Penaltis » / « Rigori » : séance de tirs au but, comme « Penalties » (P2-117).
+SHOOTOUT_PERIODS.update({'penaltis', 'rigori', 'tanda_de_penaltis', 'serie_di_rigori'})
 
 
 # P2-328 : exports serbes (cyrillique), russes et grecs, lus après translittération (analytics/translit.py) : le serbe

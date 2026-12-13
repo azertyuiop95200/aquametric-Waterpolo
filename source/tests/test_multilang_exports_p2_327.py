@@ -39,7 +39,8 @@ def test_ambiguous_words_still_refused():
     """Penalty (tir ou faute ?) et « ballon gagné » (interception ou rebond ?) : jamais devinés."""
     for word in ('Strafwurf', 'Ötméteres', 'Peterac', 'Strafworp', 'Penalti', 'Rigore'):
         rows, errors = _rows(f'periode;chrono;equipe;joueur;type;issue\n1;7:00;A;5;{word};\n')
-        assert rows == [] and 'type inconnu' in str(errors), word
+        # P2-369 : toujours refusé (tir, faute concédée ou obtenue ?), désormais avec la raison, comme « penalty » seul.
+        assert rows == [] and 'sans issue' in str(errors) and 'concédé ou obtenu' in str(errors), word
     # P2-363 : « Ballgewinn » toujours refusé, désormais avec la raison (interception ou rebond ?)
     rows, errors = _rows('periode;chrono;equipe;joueur;type;issue\n1;7:00;A;5;Ballgewinn;\n')
     assert rows == [] and 'interception' in str(errors) and 'rebond' in str(errors)
