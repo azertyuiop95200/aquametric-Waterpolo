@@ -604,6 +604,12 @@ def linked_tactics(db: Session, match: Match) -> dict | None:
 @router.post("/matches/{match_id}/tactique/lier")
 def tactics_link(match_id: int, request: Request, job_id: str = Form(""), offset_s: str = Form(""),
                  team_a_is: str = Form(""), db: Session = Depends(get_db)):
+    from services.match_write_lock import match_write_lock
+    with match_write_lock("tactics_link", match_id, db):    # P1-355 : double envoi = plus d'erreur 500
+        return _tactics_link_save(match_id, request, job_id, offset_s, team_a_is, db)
+
+
+def _tactics_link_save(match_id: int, request: Request, job_id: str, offset_s: str, team_a_is: str, db: Session):
     user, match = _owned(match_id, request, db)
     link = _tactics_link(db, match.id)
     from services.tactics_link import parse_offset

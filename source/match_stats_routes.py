@@ -343,6 +343,12 @@ def _tactics_link_row(db: Session, match_id: int):
 @router.post("/matches/{match_id}/youtube/parts")
 def youtube_parts_save(match_id: int, request: Request, links: str = Form(""), force: str = Form(""),
                        db: Session = Depends(get_db)):
+    from services.match_write_lock import match_write_lock
+    with match_write_lock("youtube_parts", match_id, db):   # P1-355 : double envoi = plus d'erreur 500
+        return _youtube_parts_save(match_id, request, links, force, db)
+
+
+def _youtube_parts_save(match_id: int, request: Request, links: str, force: str, db: Session):
     """Enregistre plusieurs liens YouTube (une vidéo par période/partie) pour un même match, dans l'ordre.
 
     Aucune vidéo n'est téléchargée. Une liste invalide (lien non YouTube, doublon) n'est pas enregistrée.
