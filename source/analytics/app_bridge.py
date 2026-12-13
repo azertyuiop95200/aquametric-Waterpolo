@@ -1512,9 +1512,17 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     missing = [c for c in REQUIRED_COLUMNS if c not in fields]
     if missing:
         hint = ''
+        temps_cols = fields & {'time', 'temps', 'heure', 'minute', 'tiempo', 'tempo', 'zeit', 'ido', 'vrijeme', 'vreme',
+                               'tijd', 'minuto', 'minuti', 'minuut', 'vremja', 'chronos', 'xronos'}
+        temps_hint = ("une colonne « temps » existe mais ne dit pas lequel : la renommer « chrono » si c'est le temps "
+                      "RESTANT au tableau, « temps_ecoule » si c'est le temps écoulé dans la période, « video_s » si c'est "
+                      "le temps de la vidéo" + (" — ou choisir à l'import le sens de la colonne « Temps »"
+                                                if fields & AMBIGUOUS_TIME_HEADERS else ""))
         if 'chrono' in missing and 'video_s' in fields:
             hint = (" (le fichier a un temps vidéo : une fois l'analyse vidéo du match terminée avec lecture du tableau, "
-                    "la période et le chrono y sont lus à chaque instant)")
+                    "la période et le chrono y sont lus à chaque instant" + (
+                        # P3-382 : colonne « Temps » ambiguë À CÔTÉ du temps vidéo : la piste la plus directe était tue.
+                        " ; " + temps_hint if temps_cols else "") + ")")
         elif 'chrono' in missing and fields & {'min', 'mins', 'minute', 'minutes', 'mn'} and fields & {
                 'sec', 'secs', 'second', 'seconds', 'seconde', 'secondes', 's'}:
             # P2-97 : minutes et secondes en deux colonnes : temps restant ou écoulé ? jamais deviné.
@@ -1523,14 +1531,9 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                 if min_sec else "choisir à l'import le sens du temps (restant au tableau ou écoulé dans la période), "
                 "ou les réunir en une colonne « chrono » m:ss si c'est le temps RESTANT au tableau, ou "
                 "« temps_ecoule » si c'est le temps écoulé dans la période") + ")")
-        elif 'chrono' in missing and fields & {'time', 'temps', 'heure', 'minute', 'tiempo', 'tempo', 'zeit', 'ido',
-                                                'vrijeme', 'vreme', 'tijd', 'minuto', 'minuti', 'minuut',
-                                                'vremja', 'chronos', 'xronos'}:
+        elif 'chrono' in missing and temps_cols:
             # P2-87 : « Time » / « Temps » ne dit pas si c'est le temps restant, écoulé ou de la vidéo : jamais deviné.
-            hint = (" (une colonne « temps » existe mais ne dit pas lequel : la renommer « chrono » si c'est le temps "
-                    "RESTANT au tableau, « temps_ecoule » si c'est le temps écoulé dans la période, « video_s » si c'est "
-                    "le temps de la vidéo" + (" — ou choisir à l'import le sens de la colonne « Temps »"
-                                              if fields & AMBIGUOUS_TIME_HEADERS else "") + ")")
+            hint = " (" + temps_hint + ")"
         if missing == ['equipe'] and not hint:
             # P2-326 : fichier d'une seule équipe sans colonne equipe : l'équipe peut être déclarée à l'import.
             hint = (" (fichier d'une seule équipe : choisir à l'import l'équipe de ces fichiers, ou le nommer comme "

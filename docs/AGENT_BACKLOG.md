@@ -3678,6 +3678,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   du passage 245). FAIT : `vision_baseline._classify_video_type` reçoit le mouvement moyen ; sous `MIN_MOTION_FOR_MOMENT`
   → type `still_video_candidate` « Vidéo figée (aucun mouvement mesurable) », confiance faible, + limite « vérifier que le
   bon fichier a été importé ». Vidéo animée inchangée. `tests/test_still_video_type_p3_381.py` (3 tests).
+- [x] **P3-382** (passage 247) Fichier de stats avec une colonne « Temps » ambiguë ET une colonne « Video » (sans analyse
+  du tableau) : le refus ne parlait que du temps vidéo (« une fois l'analyse terminée… ») et taisait la piste directe
+  (choisir à l'import le sens de « Temps »). FAIT : `app_bridge` (colonnes obligatoires absentes) ajoute l'indication
+  « Temps » au message vidéo ; messages « vidéo seule » et « Temps seul » inchangés. Vérifié par l'API : avec
+  `colonne_temps=chrono` le même fichier est importé (Lyon 1 – 0 Nice). `tests/test_ambiguous_time_beside_video_p3_382.py`
+  (3 tests, 1 échoue sans le correctif).
 
 ## Journal
 
@@ -7837,3 +7843,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   sondes de bout en bout sur vidéos synthétiques ANIMÉES (joueuses mobiles) pour vérifier les candidats restants.
+
+
+### 2026-12-13 ~18:40–19:20 UTC (passage 247)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 246.
+- Sondes de bout en bout (TestClient, analyse réelle non simulée) : (1) vidéo synthétique ANIMÉE 40 s (12 joueuses mobiles,
+  panoramique lent) → 4 candidats « action non classée », confiance faible, à vérifier, aucune mesure inventée ; suivi
+  vidéo : calibration automatique refusée avec raison explicite (vidéo sans lignes ni buts) — honnête ; (2) classeur .xlsx
+  à deux feuilles nommées comme les équipes → match créé, score / tirs / cadrage / arrêts / temps en tête recalculés à la
+  main : justes ; page résultat, rapport HTML, ZIP (dossier 07_statistiques), tableurs CSV cohérents ; (3) CSV avec
+  « Temps » ambigu + colonne « Video » → P3-382.
+- Fait : P3-382 (message de refus : la piste « choisir le sens de la colonne Temps » n'était plus citée à côté d'un temps vidéo).
+- Tests : 3 ajoutés (1 échoue sans le correctif) ; suite complète locale 2 551 passés (fichiers rapidocr ignorés, 8 min).
+- Lacunes : aucune nouvelle.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p
+  (le banc synthétique n'a ni lignes ni buts : la calibration automatique ne peut pas y être éprouvée de bout en bout).
