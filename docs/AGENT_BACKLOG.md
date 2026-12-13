@@ -7370,9 +7370,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Fait : P1-351, P1-352 (double clic sur « Lancer le suivi vidéo » : 500 / deux suivis concurrents).
 - Tests : 5 ajoutés (échouent sans les correctifs) ; suite complète locale 2 374 passés (fichiers rapidocr ignorés, 8 min).
   Astuce : plusieurs `TestClient` partageant le cookie = requêtes réellement simultanées (un seul TestClient sérialise).
+  Attention : ces TestClient ont chacun leur boucle d'événements → une route `async def` (ex. `coding_import`) y paraît
+  sujette aux mises à jour perdues (4 imports « ajouter » simultanés → 3 événements au lieu de 5) alors que sur uvicorn
+  (une seule boucle, aucun `await` entre lecture et écriture du codage) le résultat est juste (5/5, vérifié ×3) :
+  toujours confirmer une course sur uvicorn avant de « corriger ».
 - Lacunes : aucune nouvelle.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
-  sonde de concurrence sur les autres écritures (codage `/api/matches/{id}/codage` en double onglet, imports de stats
-  simultanés, capture navigateur `/finish` en double) ;
+  sonde de concurrence sur les autres écritures (codage `/api/matches/{id}/codage` en double onglet — route synchrone,
+  donc en parallèle dans le pool de fils ; capture navigateur `/finish` en double) ; imports de stats simultanés : OK ;
   P3-1 (fusion V7 → V14) si rien d'autre.
