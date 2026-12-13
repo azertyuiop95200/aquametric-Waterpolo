@@ -209,6 +209,16 @@ _RUNNING: set[int] = set()
 _RUNNING_LOCK = Lock()
 
 
+def tracking_active(db: Session, match_id: int) -> bool:
+    """Passage 232 : suivi vidéo de ce match en cours (dans ce processus, ou en file / en cours et non périmé en base).
+    Sert à refuser la suppression du match pendant que le fil de suivi écrit dans ses lignes et son fichier résultat."""
+    with _RUNNING_LOCK:
+        if int(match_id) in _RUNNING:
+            return True
+    row = _row(db, int(match_id))
+    return bool(row and row.status in ("queued", "running") and not _stale(row))
+
+
 def run_tracking(match_id: int) -> None:
     """Tâche de fond : ``analytics.pipeline.run`` sur la vidéo importée, résultat JSON + état en base.
 

@@ -3124,6 +3124,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   nom. `tests/test_team_edit_p2_342.py` (4).
   Lacune notée : les garde-fous de doublon de `create_team` / `add_player` (P2-338) comparaient avec `func.lower` SQLite
   → « ÉQUIPE » et « équipe » non reconnus identiques en SQLite → P3-105.
+- [x] **P2-343** (passage 232) Suites de P2-339 (lacunes du passage 231) : (1) un **suivi vidéo en cours** (fil de fond
+  `tracking_routes.run_tracking`, qui écrit dans `match_trackings` et son fichier résultat) n'empêchait pas la suppression
+  du match → `tracking_routes.tracking_active` (fil en cours dans ce processus, ou ligne `queued`/`running` non périmée) ;
+  `match_delete` répond 409 motivé ; (2) **modifier / supprimer depuis la page du match** (`analysis_result_clean_v2.html`,
+  menu « Match ▾ » à côté d'« Exporter ▾ », même confirmation que la liste). Tests ajoutés à
+  `tests/test_match_delete_p2_339.py` (2). Reste : une capture navigateur en cours ne bloque pas la suppression ; les
+  fragments suivants (`capture_turbo_routes.turbo_append_chunk`, `_owned_match`) reçoivent 404, mais un `/finish` déjà
+  en cours (analyse synchrone dans la requête) écrirait dans un match disparu — non testé ; P3 si constaté.
 - [x] **P3-105** (passage 232) Garde-fous de doublon P2-338 (`main.py::create_team`, `add_player`) : comparaison
   `casefold` en Python au lieu de `func.lower` (ASCII seul en SQLite : « ÉQUIPE X » / « équipe x », « ÉLODIE » /
   « Élodie » faisaient deux fiches). Test ajouté à `tests/test_create_forms_double_submit_p2_338.py` (échoue sans).

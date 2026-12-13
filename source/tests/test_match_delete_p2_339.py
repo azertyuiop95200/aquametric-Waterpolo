@@ -128,6 +128,37 @@ def test_delete_refused_while_video_analysis_runs():
         assert db.get(Match, mid) is not None
 
 
+def test_delete_refused_while_tracking_runs():
+    """Passage 232 : un suivi vidéo en cours (fil de fond qui écrit dans la ligne de suivi et son fichier résultat)
+    bloque aussi la suppression ; un suivi terminé ne la bloque pas."""
+    from match_stats_models import MatchTracking
+    client, uid = _client()
+    mid, _ = _match(uid)
+    with SessionLocal() as db:
+        db.add(MatchTracking(match_id=mid, owner_id=uid, status="running", updated_at=datetime.now(timezone.utc)))
+        db.commit()
+    r = client.post(f"/matches/{mid}/supprimer", data={"confirmation": "supprimer"}, follow_redirects=False)
+    assert r.status_code == 409 and "suivi" in r.text
+    with SessionLocal() as db:
+        assert db.get(Match, mid) is not None
+        db.scalar(select(MatchTracking).where(MatchTracking.match_id == mid)).status = "done"
+        db.commit()
+    r = client.post(f"/matches/{mid}/supprimer", data={"confirmation": "supprimer"}, follow_redirects=False)
+    assert r.status_code == 303
+    with SessionLocal() as db:
+        assert db.get(Match, mid) is None
+
+
+def test_result_page_offers_edit_and_delete():
+    """Passage 232 : modifier / supprimer depuis la page du match elle-même (avant : depuis la liste seulement)."""
+    client, uid = _client()
+    mid, _ = _match(uid, opponent="L'Étoile \"B\"")
+    page = client.get(f"/matches/{mid}/analysis/result").text
+    assert 'id="matchMenu"' in page
+    assert f'href="/matches/{mid}/modifier"' in page and f'action="/matches/{mid}/supprimer"' in page
+    assert "L&#39;Étoile &#34;B&#34;" in page or "L&#39;Étoile &quot;B&quot;" in page
+
+
 def test_files_outside_storage_folders_are_never_touched(tmp_path):
     client, uid = _client()
     outside = tmp_path / "personnel.mp4"

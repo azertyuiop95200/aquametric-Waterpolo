@@ -358,6 +358,10 @@ def match_delete(match_id: int, request: Request, confirmation: str = Form(""), 
         if workflow_active(db, match.id):
             raise HTTPException(status_code=409, detail="Une analyse vidéo est en cours pour ce match : "
                                                         "attendez sa fin avant de le supprimer.")
+        from tracking_routes import tracking_active
+        if tracking_active(db, match.id):
+            raise HTTPException(status_code=409, detail="Un suivi vidéo (distances, cartes) est en cours pour ce "
+                                                        "match : attendez sa fin avant de le supprimer.")
         delete_match(db, match)
     return RedirectResponse("/matches?supprime=1", status_code=303)
 

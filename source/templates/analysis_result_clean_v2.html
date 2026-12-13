@@ -32,6 +32,13 @@
             {% if local_mode %}<form method="post" action="/matches/{{match.id}}/station/send" id="stationSendForm"><button type="submit" class="menu-button">Envoyer au site en ligne (résultats, sans la vidéo)</button></form>{% endif %}
           </div>
         </details>
+        <style>@media(max-width:700px){ #matchMenu .menu-list{left:auto;right:0;min-width:0;width:min(260px,calc(100vw - 48px))}}</style>
+        <details class="menu" id="matchMenu"><summary class="btn secondary">Match ▾</summary>
+          <div class="menu-list">
+            <a href="/matches/{{match.id}}/modifier" data-edit-match-link>Modifier (adversaire, compétition, date)</a>
+            <form method="post" action="/matches/{{match.id}}/supprimer" data-delete-match data-confirm="Supprimer définitivement ce match ({{ match.team.name if match.team else '' }} – {{ match.opponent }}) avec ses statistiques, analyses et fichiers importés ?" onsubmit="return confirm(this.dataset.confirm)"><input type="hidden" name="confirmation" value="supprimer"><button type="submit" class="menu-button">Supprimer le match</button></form>
+          </div>
+        </details>
       </div>
     </div>
   </section>
