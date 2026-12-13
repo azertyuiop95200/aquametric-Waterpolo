@@ -3662,6 +3662,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (même environnement que les pages réelles). `tests/test_video_clock_hours_p3_377.py` (5 tests) ;
   `test_video_parts_mute_p2_196` rend désormais avec l'environnement réel.
 
+- [x] **P3-379** (passage 245) Fichier de stats donnant seulement le NOM de la joueuse (colonne joueur = « Dupont ») : le
+  rapport statistique affichait « Granville #Dupont », comme un numéro de bonnet. FAIT : `analytics/report._hash` — « # »
+  seulement devant un bonnet numérique (ou « ? ») dans tous les tableaux, infobulles et cartes du rapport.
+  `tests/test_player_name_without_cap_p3_379.py` (2 tests, échouent sans le correctif). Reste (non fait, mineur) : mêmes
+  « #nom » dans les messages de contrôle (`analytics/consistency.py`, `box_score.py`, `app_bridge.py` l. ~2716).
+
 ## Journal
 
 ### 2026-12-02 (passage 1)
@@ -7787,3 +7793,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   sondes de bout en bout (formulaire réel dans Chromium, combinaisons vidéo + stats + lien).
+
+
+### 2026-12-13 ~16:40–17:20 UTC (passage 245)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ouverte ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 244.
+- Sonde Chromium du formulaire réel « Nouvelle analyse » (uvicorn) : (A) ordinateur, 2 vidéos + 2 CSV → rapport stats
+  « 2 fichiers, 5 événements », page résultat avec correspondance des parties et chronologie unifiée ; (B) lien YouTube +
+  2 CSV via « Créer le match depuis les statistiques » ; (C) téléphone 390 px, 1 vidéo + 1 CSV (score partiel P3-P4
+  signalé). Chiffres du rapport recalculés à la main (temps en tête, séries, % arrêts, supériorité) : justes. Aucune
+  erreur JS. Défaut trouvé → P1-378. Sonde fichiers de stats (noms seuls, « 7 - Dupont », Quart/Min/Sec, colonne Score) →
+  P3-379.
+- Fait : P1-378 (pas de « forte activité visuelle » sur une vidéo immobile), P3-379 (« #Dupont »).
+- Tests : 5 ajoutés (4 échouent sans les correctifs) ; suite complète locale verte avant chaque poussée (fichiers rapidocr
+  ignorés, ~7,5 min).
+- Lacunes (mineures) : « #nom » restant dans les messages de contrôle (voir P3-379) ; pré-analyse d'une vidéo figée
+  encore notée « Confiance modérée » (type « short_clip_candidate », sans incidence sur les statistiques).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  sondes de bout en bout sur des vidéos synthétiques ANIMÉES (joueuses mobiles) pour vérifier les candidats restants.

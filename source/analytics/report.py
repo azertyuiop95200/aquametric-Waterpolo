@@ -1,5 +1,6 @@
 """Rapport HTML autonome (aucune dépendance externe, SVG inline, clair/sombre)."""
 import math
+import re
 import html
 from datetime import date
 
@@ -21,6 +22,13 @@ def _pname(S, team, cap):
     """P2-230 : nom de la joueuse lu dans les fichiers importés, à côté du bonnet (rien si seul le bonnet est connu)."""
     name = (S.get('noms_joueuses') or {}).get((team, cap))
     return f' <span class="player-name">{E(name)}</span>' if name else ''
+
+
+def _hash(cap):
+    """P3-379 : « # » devant un numéro de bonnet seulement. Un fichier qui ne donne que le NOM de la joueuse (« Dupont »)
+    affichait « #Dupont », comme s'il s'agissait d'un numéro de bonnet."""
+    text = str(cap if cap is not None else '').strip()
+    return '#' if (text == '?' or re.fullmatch(r'\d{1,3}(?:[.,]\d+)?', text)) else ''
 
 
 def _pname_text(S, team, cap):
@@ -121,7 +129,7 @@ def half_pool_svg(shots, pool, colour, w=360):
         if e['x'] is None:
             continue
         cx, cy = e['y'] * s, 14 + min(e['x'], depth) * s
-        tip = E(f"#{e['joueur'] or '?'} · {SHOT_ISSUE_LABEL.get(e['issue'], e['issue'])} · {SITUATION_LABEL.get(e['situation'], e['situation'])} · {period_label(e['periode'])} {int(e['chrono']//60)}:{int(e['chrono']%60):02d}")
+        tip = E(f"{_hash(e['joueur'] or '?')}{e['joueur'] or '?'} · {SHOT_ISSUE_LABEL.get(e['issue'], e['issue'])} · {SITUATION_LABEL.get(e['situation'], e['situation'])} · {period_label(e['periode'])} {int(e['chrono']//60)}:{int(e['chrono']%60):02d}")
         if e['issue'] == 'but':
             out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="6" fill="{colour}" stroke="var(--surface)" stroke-width="2"><title>{tip}</title></circle>')
         elif e['issue'] == 'arret':
@@ -181,7 +189,7 @@ def score_timeline_svg(S, w=720, h=180):
         for g in tl:
             if g['equipe'] == team:
                 out.append(f'<circle cx="{px(g["t"]):.1f}" cy="{py(g[team]):.1f}" r="4" fill="{col}" stroke="var(--surface)" stroke-width="2">'
-                           f'<title>{E(S["noms"][team])} #{E(g["joueur"] or "?")}{E(_pname_text(S, team, g["joueur"]))} → {g["A"]}-{g["B"]} ({E(SITUATION_LABEL.get(g["situation"], ""))})</title></circle>')
+                           f'<title>{E(S["noms"][team])} {_hash(g["joueur"] or "?")}{E(g["joueur"] or "?")}{E(_pname_text(S, team, g["joueur"]))} → {g["A"]}-{g["B"]} ({E(SITUATION_LABEL.get(g["situation"], ""))})</title></circle>')
     out.append('</svg>')
     return ''.join(out)
 
@@ -333,13 +341,13 @@ def goals_table(S, video_link=None, video_parts=None):
         c = int(g.get('chrono') or 0)
         vs = g.get('video_s')
         play = _video_play(link, vs, video_parts)
-        passer = ('#' + E(g['passeuse']) + _pname(S, g['equipe'], g['passeuse'])) if g.get('passeuse') else '–'
+        passer = (_hash(g['passeuse']) + E(g['passeuse']) + _pname(S, g['equipe'], g['passeuse'])) if g.get('passeuse') else '–'
         if g.get('passeuse') and g.get('passeuse_deduite'):  # P1-162
             passer += (' <span class="sub" title="déduite de la passe réussie codée vers la buteuse juste avant le but">'
                        '(passe codée)</span>')
         rows.append(f'<tr><td>{period_label(g["periode"])} {c // 60:02d}:{c % 60:02d}</td>'
                     f'<td><span class="chip" style="background:var(--{g["equipe"]})"></span>{E(S["noms"][g["equipe"]])}</td>'
-                    f'<td>#{E(g["joueur"] or "?")}{_pname(S, g["equipe"], g["joueur"])}</td><td>{passer}</td>'
+                    f'<td>{_hash(g["joueur"] or "?")}{E(g["joueur"] or "?")}{_pname(S, g["equipe"], g["joueur"])}</td><td>{passer}</td>'
                     f'<td>{E(SITUATION_LABEL.get(g["situation"], g["situation"]))}</td><td><b>{g["A"]}–{g["B"]}</b></td><td>{play}</td></tr>')
     return ('<h3 id="listeButs">Liste des buts</h3><div style="overflow-x:auto"><table><thead><tr><th>Instant</th><th>Équipe</th>'
             '<th>Buteuse</th><th>Passe déc.</th><th>Situation</th><th>Score</th><th>Vidéo</th></tr></thead><tbody>'
@@ -395,8 +403,8 @@ def fouls_table(S, video_link=None, video_parts=None):
         kind = 'Penalty concédé' if f['type'] == 'penalty_concede' else 'Exclusion'
         rows.append(f'<tr><td>{period_label(f["periode"])} {c // 60:02d}:{c % 60:02d}</td>'
                     f'<td><span class="chip" style="background:var(--{f["equipe"]})"></span>{E(S["noms"][f["equipe"]])}</td>'
-                    f'<td>{kind}</td><td>{("#" + E(f["joueur"]) + _pname(S, f["equipe"], f["joueur"])) if f.get("joueur") else "–"}</td>'
-                    f'<td>{("#" + E(f["provoquee_par"]) + _pname(S, "B" if f["equipe"] == "A" else "A", f["provoquee_par"])) if f.get("provoquee_par") else "–"}</td>'
+                    f'<td>{kind}</td><td>{(_hash(f["joueur"]) + E(f["joueur"]) + _pname(S, f["equipe"], f["joueur"])) if f.get("joueur") else "–"}</td>'
+                    f'<td>{(_hash(f["provoquee_par"]) + E(f["provoquee_par"]) + _pname(S, "B" if f["equipe"] == "A" else "A", f["provoquee_par"])) if f.get("provoquee_par") else "–"}</td>'
                     f'<td>{"–" if no_shots or ("B" if f["equipe"] == "A" else "A") in uncoded else "oui" if f["but_adverse_20s"] else ("non (fin de période)" if c < 20 else "non")}</td>'
                     f'<td>{play}</td></tr>')
     return ('<h3 id="listeExclusions">Exclusions et penalties</h3><div style="overflow-x:auto"><table><thead><tr><th>Instant</th>'
@@ -422,7 +430,7 @@ def player_fouls_table(S):
         cells = ''.join(f'<td>{v["periodes"].get(p, 0) or "–"}</td>' for p in pers)
         fin = v.get('definitive')
         third = f'{period_label(fin[0])} {int(fin[1] or 0) // 60:02d}:{int(fin[1] or 0) % 60:02d}' if fin else '–'
-        rows.append(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}{_pname(S, t, j)}</td>'
+        rows.append(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} {_hash(j)}{E(j)}{_pname(S, t, j)}</td>'
                     f'{cells}<td><b>{v["total"]}</b>{" ⛔" if v["total"] >= 3 or fin else ""}</td><td>{third}</td></tr>')
     return ('<h3 id="fautesJoueusePeriode">Fautes personnelles par joueuse et par période</h3><div style="overflow-x:auto">'
             f'<table><thead><tr><th>Joueuse</th>{head}<th>Total</th><th>Exclusion définitive</th></tr></thead><tbody>'
@@ -446,7 +454,7 @@ def player_situations_table(S):
         # P1-254 : buts seuls codés (match P1-243 ou équipe P1-251) -> « 3/– », cadrés « – » (pas « 3/3 (100 %) »).
         known = shots_measured(S, t)
         cells = ''.join((f'<td>{v[s]["buts"]}/{v[s]["tirs"] if known else "–"}</td>') if s in v else '<td>–</td>' for s in sits)
-        rows.append(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}{_pname(S, t, j)}</td>'
+        rows.append(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} {_hash(j)}{E(j)}{_pname(S, t, j)}</td>'
                     f'{cells}<td>{f"{cadres}/{tirs} ({p0(100 * cadres / tirs)})" if known else "–"}</td></tr>')
     return ('<h3 id="tirsJoueuseSituation">Tirs par joueuse et par situation</h3><div style="overflow-x:auto"><table>'
             f'<thead><tr><th>Joueuse</th>{head}<th>Cadrés</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
@@ -467,7 +475,7 @@ def player_zones_table(S):
     for (t, j), v in sorted(d.items(), key=lambda kv: (kv[0][0], -sum(c['tirs'] for c in kv[1].values()), kv[0][1])):
         known = shots_measured(S, t)  # P1-254
         cells = ''.join(f'<td>{v[z]["buts"]}/{v[z]["tirs"] if known else "–"}</td>' if z in v else '<td>–</td>' for z in zones)
-        rows.append(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}{_pname(S, t, j)}</td>{cells}</tr>')
+        rows.append(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} {_hash(j)}{E(j)}{_pname(S, t, j)}</td>{cells}</tr>')
     return ('<h3 id="tirsJoueuseZone">Tirs localisés par joueuse et par zone</h3><div style="overflow-x:auto"><table>'
             f'<thead><tr><th>Joueuse</th>{head}</tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
             '<p class="sub">Buts/tirs par zone (repère du but attaqué) ; seuls les tirs localisés dont la tireuse est codée '
@@ -489,11 +497,11 @@ def goalkeepers_table(S):
         return ' · '.join(f'{E(SITUATION_LABEL.get(sit, sit))} {v[sit]["arrets"]}/{v[sit]["cadres"]}'
                           for sit in SITUATIONS if sit in v) or '–'
     # P1-251 : seuls les buts de l'adversaire codés -> arrêts, tirs cadrés subis et % inconnus (buts encaissés gardés).
-    rows = ''.join(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}{_pname(S, t, j)}</td>'
+    rows = ''.join(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} {_hash(j)}{E(j)}{_pname(S, t, j)}</td>'
                    f'<td>{c.get("gk_arrets", 0)}</td><td>{c.get("gk_buts", 0)}</td><td>{c["gk_cadres"]}</td>'
                    f'<td>{p0(100 * c.get("gk_arrets", 0) / c["gk_cadres"])}</td><td>{gk_sits((t, j))}</td></tr>'
                    if shots_measured(S, other(t)) else
-                   f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}{_pname(S, t, j)}</td>'
+                   f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} {_hash(j)}{E(j)}{_pname(S, t, j)}</td>'
                    f'<td>–</td><td>{c.get("gk_buts", 0)}</td><td>–</td><td>–</td><td>–</td></tr>'
                    for (t, j), c in sorted(gks, key=lambda kv: kv[0]))
     return ('<h3 id="gardiennes">Par gardienne</h3><table><thead><tr><th>Gardienne</th><th>Arrêts</th><th>Buts encaissés</th>'
@@ -509,7 +517,7 @@ def goalkeepers_zone_table(S):
         return ''
     zones = [z for z in SHOT_ZONES if any(z in v for v in d.values())]
     head = ''.join(f'<th>{E(z)}</th>' for z in zones)
-    rows = ''.join(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}{_pname(S, t, j)}</td>'
+    rows = ''.join(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} {_hash(j)}{E(j)}{_pname(S, t, j)}</td>'
                    + ''.join(f'<td>{v[z]["arrets"]}/{v[z]["cadres"]}</td>' if z in v else '<td>–</td>' for z in zones) + '</tr>'
                    for (t, j), v in sorted(d.items()) if shots_measured(S, other(t)))  # P1-251
     if not rows:
@@ -696,7 +704,7 @@ def insights(S, spatial=None):
         pz, c, tr = X.get('passes', {}), X.get('choix_tir', {}), X.get('transitions', {})
         if pz.get('passes'):
             # Passes codées sans passeuse : aucune plaque tournante mesurée -> on ne l'invente pas (« #? », P3-6).
-            hub = f", jeu articulé autour de la #{E(pz['plaque_tournante'])}" if pz.get('plaque_tournante') else ''
+            hub = f", jeu articulé autour de la {_hash(pz['plaque_tournante'])}{E(pz['plaque_tournante'])}" if pz.get('plaque_tournante') else ''
             out.append(f"{E(X['nom'])} : {pz['reussies']}/{pz['passes']} passes réussies ({p0(pz['pct'])}){hub}.")
         if not shots_ok[T]:
             pass  # P1-253 : buts seuls codés pour cette équipe -> ni finition ni part de « tirs » (ce sont des buts)
@@ -1181,7 +1189,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         out = [f'<svg viewBox="0 0 {w} {w}" width="100%" style="max-width:{w}px">']
         for (a, b), n in links:
             (x1, y1), (x2, y2) = pos[a], pos[b]
-            out.append(f'<line x1="{x1:.0f}" y1="{y1:.0f}" x2="{x2:.0f}" y2="{y2:.0f}" stroke="{colour}" stroke-width="{1 + 4 * n / mx:.1f}" opacity=".55"><title>#{E(a)} → #{E(b)} : {nb(n, 'passe')}</title></line>')
+            out.append(f'<line x1="{x1:.0f}" y1="{y1:.0f}" x2="{x2:.0f}" y2="{y2:.0f}" stroke="{colour}" stroke-width="{1 + 4 * n / mx:.1f}" opacity=".55"><title>{_hash(a)}{E(a)} → {_hash(b)}{E(b)} : {nb(n, 'passe')}</title></line>')
         for n_, (x, y) in pos.items():
             out.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="13" fill="var(--surface)" stroke="{colour}" stroke-width="2"/><text x="{x:.0f}" y="{y+4:.0f}" text-anchor="middle" style="fill:var(--text);font-size:11px">{E(n_)}</text>')
         out.append('</svg>')
@@ -1190,9 +1198,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         pz = X['passes']
         if not pz['passes']:
             return f'<div><h3>{E(X["nom"])}</h3><p class="sub">Aucune passe codée.</p></div>'
-        top = ''.join(f'<tr><td>#{E(a)}{_pname(S, T, a)} → #{E(b)}{_pname(S, T, b)}</td><td>{n}</td></tr>'
+        top = ''.join(f'<tr><td>{_hash(a)}{E(a)}{_pname(S, T, a)} → {_hash(b)}{E(b)}{_pname(S, T, b)}</td><td>{n}</td></tr>'
                       for (a, b), n in pz['reseau'][:8])
-        hub = (f'Plaque tournante : #{E(pz["plaque_tournante"])}{_pname(S, T, pz["plaque_tournante"])} (passes réussies données + reçues).'
+        hub = (f'Plaque tournante : {_hash(pz["plaque_tournante"])}{E(pz["plaque_tournante"])}{_pname(S, T, pz["plaque_tournante"])} (passes réussies données + reçues).'
                if pz.get('plaque_tournante') else
                'Plaque tournante non déterminée (aucune passe réussie attribuée ou égalité entre joueuses).')
         # P2-334 : jusqu'à 8 liaisons listées → en-tête au pluriel dès qu'il y en a plusieurs (avant : toujours singulier).
@@ -1261,7 +1269,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         shots_ok = player_stat_measured(S, t, ('tir',))
         attempts_ok = shots_ok and shots_measured(S, t)  # P1-243, P1-251
         fouls_ok = pv(0, t, 'exclusion', 'penalty_concede') is not None
-        return (f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}{_pname(S, t, j)}</td>'
+        return (f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} {_hash(j)}{E(j)}{_pname(S, t, j)}</td>'
                 + cell(c.get('minutes'), dec) + cell(c.get('buts', 0) if shots_ok else None)
                 + cell(c.get('tirs', 0) if attempts_ok else None)
                 + cell(100 * c['buts'] / c['tirs'] if c.get('tirs') and attempts_ok else None, p0) + cell(c.get('passes_dec', 0) if player_stat_measured(S, t, (), assist=True) else None)
@@ -1341,7 +1349,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 opts = '; '.join(f"partenaire à {dec(o['distance_but'])} m du but, libre de {dec(o['espace'])} m" for o in sn['options']) or 'aucune partenaire plus proche et libre'
                 free_txt = f'tireuse libre de {dec(sn["espace_tireuse"])} m'
             lab = dict(but='but', arret='arrêté', hors_cadre='hors cadre', contre='contré', poteau='poteau').get(e['issue'], e['issue'])
-            cards += (f'<div><h3>{E(S["noms"][e["equipe"]])} #{E(e["joueur"] or "?")}{_pname(S, e["equipe"], e["joueur"])} — {E(lab)} · {period_label(e["periode"])} '
+            cards += (f'<div><h3>{E(S["noms"][e["equipe"]])} {_hash(e["joueur"] or "?")}{E(e["joueur"] or "?")}{_pname(S, e["equipe"], e["joueur"])} — {E(lab)} · {period_label(e["periode"])} '
                       f'{int(e["chrono"]//60)}:{int(e["chrono"]%60):02d}</h3>{iso_svg(sn, pool)}'
                       f'<p class="sub">Tir à {dec(sn["distance_tir"])} m, {free_txt}. Options : {E(opts)}.</p></div>')
         secs.append('<section id="tir3d"><h2>Moment du tir en 3D et alternatives</h2>'
@@ -1382,7 +1390,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         for T in ('A', 'B'):
             shots = [d for d in so.get('detail') or [] if d['equipe'] == T]
             if shots:
-                cells = ' '.join(f"{'✓' if d['issue'] == 'but' else '✗'}{'#' + E(d['joueur']) + _pname(S, T, d['joueur']) if d['joueur'] else '?'}"
+                cells = ' '.join(f"{'✓' if d['issue'] == 'but' else '✗'}{_hash(d['joueur']) + E(d['joueur']) + _pname(S, T, d['joueur']) if d['joueur'] else '?'}"
                                  for d in shots)
                 rows.append(f'<li>{E(noms[T])} : {cells}</li>')
         if not rows:
@@ -1394,7 +1402,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             X = (so.get('gardiennes') or {}).get(T) or {}
             if not X.get('cadres_subis'):
                 continue
-            per = ', '.join(f"#{E(g)} {v['arrets']}/{v['cadres']}" for g, v in sorted(
+            per = ', '.join(f"{_hash(g)}{E(g)} {v['arrets']}/{v['cadres']}" for g, v in sorted(
                 (X.get('par_gardienne') or {}).items(), key=lambda kv: (len(kv[0]), kv[0])))
             gk.append(f"{E(noms[T])} {X.get('arrets', 0)} arrêt{'s' if X.get('arrets', 0) > 1 else ''} sur "
                       f"{X.get('cadres_subis', 0)} tir{'s' if X.get('cadres_subis', 0) > 1 else ''} cadré"
