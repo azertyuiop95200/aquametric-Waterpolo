@@ -16,6 +16,11 @@ from models import OfficialDataSource, OfficialFixture, OfficialStanding, Offici
 from services.official_fixture_evidence import promote_official_fixtures
 
 REQUEST_TIMEOUT = float(os.getenv("OFFICIAL_DATA_HTTP_TIMEOUT", "10"))
+# P1-358 : « actualisation forcée » demandée par n'importe quel compte (inscription libre) : sans délai minimal, chaque
+# envoi relançait jusqu'à 30 téléchargements séquentiels vers les sites des fédérations (fil serveur bloqué, trafic
+# répété vers des sites tiers, une ligne DataRefreshRun de plus à chaque fois). Une source vérifiée il y a moins de ce
+# délai n'est pas retéléchargée, même forcée.
+FORCE_COOLDOWN_MINUTES = max(1, int(os.getenv("OFFICIAL_DATA_FORCE_COOLDOWN_MIN", "15") or 15))
 USER_AGENT = "AquaMetric/0.4 official-water-polo-data (+research/analysis platform)"
 
 SEED_SOURCES = [
@@ -293,11 +298,19 @@ def source_is_due(source: OfficialDataSource, now: datetime | None = None) -> bo
     return source.last_checked_at + timedelta(hours=max(1, source.refresh_interval_hours)) <= now
 
 
+def checked_recently(source: OfficialDataSource, now: datetime | None = None) -> bool:
+    """Source vérifiée il y a moins de FORCE_COOLDOWN_MINUTES (P1-358) : une actualisation forcée l'ignore."""
+    if not source.last_checked_at:
+        return False
+    now = now or utcnow()
+    return now - source.last_checked_at < timedelta(minutes=FORCE_COOLDOWN_MINUTES)
+
+
 def refresh_due_sources(db: Session, force: bool = False, max_sources: int = 20) -> list[DataRefreshRun]:
     sources = db.scalars(select(OfficialDataSource).where(OfficialDataSource.enabled == True).order_by(OfficialDataSource.id)).all()
     runs = []
     for source in sources[:max_sources]:
-        if force or source_is_due(source):
+        if (force and not checked_recently(source)) or source_is_due(source):
             runs.append(refresh_source(db, source))
     # Promote every final structured women's result after a refresh pass. This is
     # idempotent and deliberately creates match/team evidence only, never fake players.
