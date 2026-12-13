@@ -1109,6 +1109,12 @@ _P2_327_ISSUES = {
 for _src, _dst in ((_P2_327_HEADERS, HEADER_SYNONYMS), (_P2_327_TYPES, TYPE_SYNONYMS), (_P2_327_ISSUES, ISSUE_SYNONYMS)):
     for _k, _v in _src.items():
         _dst.setdefault(_k, _v)
+# P2-368 bis : situations allemandes, hongroises, croates / serbes (supériorité, infériorité, contre-attaque) — termes
+# usuels du water-polo, sans ambiguïté ; jamais à la place d'une entrée existante.
+for _k, _v in {'uberzahl': 'superiorite', 'unterzahl': 'inferiorite', 'konter': 'contre_attaque',
+               'konterangriff': 'contre_attaque', 'emberelony': 'superiorite', 'emberhatrany': 'inferiorite',
+               'igrac_vise': 'superiorite', 'igrac_manje': 'inferiorite', 'kontranapad': 'contre_attaque'}.items():
+    SITUATION_SYNONYMS.setdefault(_k, _v)
 
 
 # P2-328 : exports serbes (cyrillique), russes et grecs, lus après translittération (analytics/translit.py) : le serbe

@@ -22,3 +22,13 @@ def test_link_words_and_goal_with_situation_are_read():
 def test_goal_against_or_contradictions_are_never_read():
     parsed, errors = _rows([("Gol en contra", ""), ("Goal - Saved", ""), ("Goal - Counter", "Saved")])
     assert parsed == [] and len(errors) == 3, (parsed, errors)
+
+
+def test_german_hungarian_croatian_situations_are_read():
+    """P2-368 bis : « Überzahl » / « Unterzahl » / « Konter », « Emberelőny », « Igrač više / manje »."""
+    text = ("Period,Clock,Team,Cap,Event,Result,Situation\n1,7:00,A,5,Tor in Überzahl,,\n1,6:00,A,5,Schuss,Tor,Unterzahl\n"
+            "1,5:00,A,5,Wurf,Tor,Konter\n1,4:00,A,5,Lövés,Gól,Emberelőny\n1,3:00,A,5,Šut,Gol,Igrač manje\n")
+    _, parsed, errors, _ = merge_csv_files([("x.csv", text)])
+    assert not errors, errors
+    assert [e['situation'] for e in parsed] == ['superiorite', 'inferiorite', 'contre_attaque', 'superiorite',
+                                                'inferiorite']
