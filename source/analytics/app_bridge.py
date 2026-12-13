@@ -1785,7 +1785,7 @@ def _type_with_issue(type_value, issue, situation=''):
     if not raw.strip() or _known_type_word(_vocab(raw, TYPE_SYNONYMS)):
         return type_value, issue, situation
     tokens = _norm_name(_TYPE_ISSUE_SEPARATORS.sub(' ', raw)).replace(' ', '_').split('_')
-    row_issue = _vocab(issue, ISSUE_SYNONYMS) if issue else ''
+    row_issue = _issue_head(issue) if issue else ''
     row_sit = _vocab(situation, SITUATION_SYNONYMS) if situation else ''
     for cut in range(1, len(tokens)):
         head = _vocab('_'.join(tokens[:cut]), TYPE_SYNONYMS)
@@ -1853,6 +1853,20 @@ def _team_in_type(type_value, aliases):
         if aliases.get(tail) in ('A', 'B') and tail not in ('a', 'b'):
             found.add((aliases[tail], head))
     return found.pop() if len(found) == 1 else ('', type_value)
+
+
+def _issue_head(issue):
+    """Issue de tir annoncée en tête de la case issue (« Goal », « Goal (assist 4) », « Saved by 1 », P2-365 / P2-366) ;
+    sinon la valeur normalisée telle quelle."""
+    whole = _vocab(issue, ISSUE_SYNONYMS)
+    if whole in SHOT_ISSUES:
+        return whole
+    tokens = _norm_name(_TYPE_ISSUE_SEPARATORS.sub(' ', str(issue))).split()
+    for cut in range(len(tokens) - 1, 0, -1):
+        head = _vocab(' '.join(tokens[:cut]), ISSUE_SYNONYMS)
+        if head in SHOT_ISSUES:
+            return head
+    return whole
 
 
 def _issue_situation_words(tokens):
