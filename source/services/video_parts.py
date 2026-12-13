@@ -94,6 +94,39 @@ def _rotation(path: Path) -> int:
     return 0
 
 
+def _audio_format(path: Path) -> tuple:
+    """Format de la piste son (codec, fréquence d'échantillonnage, canaux), ``()`` si inconnu (sans ffprobe).
+
+    P1-387 : la copie de flux d'un assemblage garde UN seul format son pour tout le fichier ; une partie à 44,1 kHz
+    jointe à une partie à 48 kHz était relue trop vite (son raccourci de 8 %, sifflets décalés dans le temps)."""
+    exe = shutil.which("ffprobe")
+    if not exe:
+        return ()
+    try:
+        out = subprocess.run([exe, "-v", "error", "-select_streams", "a:0", "-show_entries",
+                              "stream=codec_name,sample_rate,channels", "-of", "json", str(path)],
+                             capture_output=True, text=True, timeout=60)
+        streams = json.loads(out.stdout or "{}").get("streams") or []
+    except (subprocess.TimeoutExpired, OSError, ValueError):
+        return ()
+    for stream in streams[:1]:
+        return (str(stream.get("codec_name") or ""), str(stream.get("sample_rate") or ""), int(stream.get("channels") or 0))
+    return ()
+
+
+def _audio_duration(path: Path) -> float | None:
+    """Durée de la piste son d'un fichier (ffprobe), None si inconnue ou sans son."""
+    exe = shutil.which("ffprobe")
+    if not exe:
+        return None
+    try:
+        out = subprocess.run([exe, "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=duration",
+                              "-of", "csv=p=0", str(path)], capture_output=True, text=True, timeout=60)
+        return float((out.stdout or "").strip().splitlines()[0])
+    except (subprocess.TimeoutExpired, OSError, ValueError, IndexError):
+        return None
+
+
 AUDIO_NORM = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
 
 
@@ -276,7 +309,7 @@ def concat_parts(parts: list[Path], target: Path, *, names: list[str] | None = N
         # P1-386 : rotation d'affichage dans la signature : la copie de flux garde UNE seule matrice d'affichage pour
         # tout le fichier, une partie filmée téléphone retourné (180°) ou en portrait ressortait à l'envers / couchée.
         signatures.add((part.suffix.lower(), meta.get("width"), meta.get("height"), round(float(meta.get("fps") or 0), 2),
-                        sounds[index], _rotation(part)))
+                        sounds[index], _rotation(part), _audio_format(part) if sounds[index] else ()))
         if not meta.get("ok") or float(meta.get("duration") or 0) <= 0:
             raise VideoPartsError(f"Partie {index + 1} ({names[index]}) illisible : aucune piste vidéo décodable.")
         duration = float(meta["duration"])
@@ -297,7 +330,10 @@ def concat_parts(parts: list[Path], target: Path, *, names: list[str] | None = N
         ok = len(signatures) == 1 and _run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0",
                    "-i", str(listing), "-c", "copy", "-movflags", "+faststart", str(target)], timeout)
         got = float(ffprobe_video(target).get("duration") or 0) if ok else 0.0
-        if not ok or abs(got - expected) > max(DURATION_TOLERANCE_S, 0.01 * expected):
+        # P1-387 : son copié plus court que prévu (format son hétérogène non détecté) = sifflets décalés → réencodage.
+        sound = _audio_duration(target) if ok and any(sounds) else None
+        sound_short = sound is not None and all(sounds) and expected - sound > max(DURATION_TOLERANCE_S, 0.01 * expected)
+        if not ok or sound_short or abs(got - expected) > max(DURATION_TOLERANCE_S, 0.01 * expected):
             # Encodages différents (téléphone + caméra, résolutions…) : réencodage commun.
             method = "reencode"
             if target.suffix.lower() not in {".mp4", ".m4v", ".mov"}:

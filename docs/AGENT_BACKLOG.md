@@ -202,6 +202,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P1 — justesse / sécurité
 - [x] **P1-384** (passage 249, sonde multi-fichiers de stats) Deux fichiers d'un même match codés chacun avec « A = notre équipe » (staff de chaque club) : les mêmes actions (même instant, bonnet, action, issue) y portent des équipes opposées ; aucune n'était reconnue comme doublon (l'équipe diffère) → score, tirs, exclusions DOUBLÉS pour les deux équipes, sans aucun signalement. FAIT : `analytics/app_bridge.py::_flag_swapped_teams` (appelée en fin de `merge_csv_files`) : ≥ 3 actions miroir ET ≥ la moitié des actions du plus petit fichier → message en TÊTE des « Points à vérifier dans les fichiers » (inversion probable, statistiques comptées deux fois, comment corriger). Rien n'est inversé ni retiré d'office (le sens n'est jamais deviné). Fichiers par équipe avec une coïncidence isolée, fichiers identiques ou à moitié recouvrants : non signalés. `tests/test_swapped_teams_between_files_p1_384.py` (5 tests, 2 échouent sans le correctif). Piste : proposer à l'import un bouton « inverser A/B de ce fichier » (réglage déclaré, comme `equipe_fichiers`) plutôt qu'une correction manuelle du fichier.
+- [x] **P1-387** (passage 252, sonde multi-fichiers vidéo) Parties d'un même match de MÊME encodage image mais de
+  FRÉQUENCE D'ÉCHANTILLONNAGE du son différente (48 kHz + 44,1 kHz : deux téléphones / caméra + téléphone) : copie de
+  flux choisie (la signature ne regardait que la présence du son) → un seul format son gardé, la partie 44,1 kHz relue
+  trop vite (vérifié : 2 × 10 s → son de 18,4 s, la 2ᵉ partie raccourcie de 8 %, tonalité faussée) ; la durée VIDÉO
+  restant juste, le contrôle de durée ne voyait rien ; sifflets de la partie décalés (≈ 40 s d'écart en fin de période
+  de 8 min). FAIT : `services/video_parts._audio_format` (codec, fréquence, canaux, ffprobe) dans la signature de
+  `concat_parts` (sert aussi à `append_parts`) + garde-fou `_audio_duration` : son copié plus court que prévu au-delà
+  de la tolérance → réencodage (son rééchantillonné à 48 kHz, déjà en place). Même format : copie gardée.
+  `tests/test_video_parts_audio_rate_p1_387.py` (3 ; le test 44,1 / 48 kHz échoue sans le correctif).
 - [x] **P1-386** (passage 251, sonde multi-fichiers vidéo) Parties d'un même match de MÊME encodage (conteneur,
   taille, cadence, son) mais de rotation d'affichage différente (téléphone retourné à 180° pour une période, matrice
   d'affichage des vidéos de téléphone) : copie de flux choisie, qui ne garde qu'une matrice pour tout le fichier → la
@@ -7924,6 +7933,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Fait : P1-386.
 - Tests : 3 ajoutés (échouent sans le correctif) ; tests d'assemblage existants verts ; suite complète locale 2 570 passés
   (fichiers rapidocr ignorés, 10 min).
+- Lacunes : aucune nouvelle.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.
+
+
+### 2026-12-13 ~23:40–00:20 UTC (passage 252)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 251.
+- Sonde nouvelle (suite du passage 251) : assemblage de parties vidéo de format son différent → P1-387 (son de la partie
+  44,1 kHz raccourci dans la vidéo assemblée, sifflets décalés). Résolution / cadence / rotation différentes : déjà gérées.
+- Fait : P1-387.
+- Tests : 3 ajoutés ; tests d'assemblage existants verts (32) ; suite complète locale verte (fichiers rapidocr ignorés).
 - Lacunes : aucune nouvelle.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.
