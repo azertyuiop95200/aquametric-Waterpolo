@@ -7648,3 +7648,27 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   P3-1 (fusion V7 → V14) si rien d'autre.
+
+
+### 2026-12-13 ~10:40–11:30 UTC (passage 239)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 238.
+- Sondes : (1) import multi-fichiers vidéo dont une partie est un faux .mp4 (TestClient, analyse réelle) : échec
+  « Partie 2 (Q2.mp4) illisible » affiché, formulaire de réimport proposé — OK, rien à corriger ; (2) vocabulaire des
+  fichiers de stats (~120 écritures : buts contre son camp, remises en jeu, challenge, repères de timeline, remplacements,
+  tir + issue / situation / bonnet dans une même case, nom d'équipe dans la case de type, italien / espagnol / allemand /
+  hongrois / croate) → 9 lacunes, toutes corrigées ; (3) vérification de bout en bout (« Nouvelle analyse » depuis un CSV
+  mêlant ces écritures) : score 3 – 1 attendu, refus expliqués affichés — a révélé la combinaison P2-366 bis.
+- Fait : P2-360, P2-361, P2-362, P2-363, P2-364, P2-365, P2-366 (+ bis), P2-367 (+ bis), P2-368 (+ bis).
+  Règle tenue partout : une écriture n'est lue que si elle est sans ambiguïté et sans contradiction avec les autres
+  colonnes ; le but contre son camp, « Saved by 7 » sans « GK », « A shot », « Gol en contra » ne sont jamais devinés.
+- Tests : 26 ajoutés (chaque fichier échoue sans son correctif) ; 1 assertion complétée (`test_multilang_exports_p2_327` :
+  « Ballgewinn » toujours refusé, désormais avec la raison) ; suites complètes locales 2 454, 2 465, 2 475 puis 2 478 passés
+  (fichiers rapidocr ignorés, ~11 min) ; CI `v12-ci.yml` VERTE sur `agent/p2-360-362`, `agent/p2-363`, `agent/p2-364-367`
+  et `agent/p2-368` avant chaque poussée de main.
+- Lacunes (non faites, P3) : « Blocked by 7 » (bonnet de la défenseuse dans l'issue : pas de place sur la ligne du tir),
+  « Gol de penalti » (« penalti » seul ambigu), « Gol en contra » (but encaissé ou contre son camp ?), fichier d'une équipe
+  déclarée dont la case de type porte aussi le nom d'équipe.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  P3-1 (fusion V7 → V14) si rien d'autre.
