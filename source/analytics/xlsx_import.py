@@ -104,6 +104,11 @@ def _time_styles(z: zipfile.ZipFile) -> dict[int, bool]:
 
 def _sheet_paths(z: zipfile.ZipFile) -> list[tuple[str, str]]:
     """[(nom de la feuille, chemin XML)] dans l'ordre du classeur ; repli sur sheet1.xml."""
+    return [(name, path) for name, path, _ in _sheet_entries(z)]
+
+
+def _sheet_entries(z: zipfile.ZipFile) -> list[tuple[str, str, bool]]:
+    """[(nom, chemin XML, masquée)] : ``state="hidden"`` / ``"veryHidden"`` = feuille masquée (P1-391)."""
     out = []
     try:
         wb = ET.fromstring(_read(z, "xl/workbook.xml"))
@@ -113,10 +118,11 @@ def _sheet_paths(z: zipfile.ZipFile) -> list[tuple[str, str]]:
             target = targets.get(sheet.get(f"{{{NS['r']}}}id"))
             if target:
                 out.append((sheet.get("name") or f"Feuille {len(out) + 1}",
-                            target if target.startswith("xl/") else "xl/" + target))
+                            target if target.startswith("xl/") else "xl/" + target,
+                            (sheet.get("state") or "visible") in ("hidden", "veryHidden")))
     except (KeyError, AttributeError, ET.ParseError):
         pass
-    return out or [("Feuille 1", "xl/worksheets/sheet1.xml")]
+    return out or [("Feuille 1", "xl/worksheets/sheet1.xml", False)]
 
 
 def _first_sheet_path(z: zipfile.ZipFile) -> str:
@@ -206,19 +212,30 @@ def xlsx_to_csv(raw: bytes) -> str:
     return _sheet_to_csv(sheet, shared, time_styles)
 
 
-def xlsx_sheets(raw: bytes, time_kind=None) -> list[tuple[str, str]]:
+def _hidden_only(hidden: list[str]) -> ValueError:
+    names = ", ".join(f"« {n[:40]} »" for n in hidden[:6])
+    return ValueError(f"seules des feuilles masquées contiennent des données ({names}) : les afficher dans le "
+                      "classeur (clic droit sur un onglet › Afficher) puis réimporter")
+
+
+def xlsx_sheets(raw: bytes, time_kind=None, hidden=None) -> list[tuple[str, str]]:
     """Toutes les feuilles NON vides du classeur : [(nom, texte CSV)] (P1-48).
 
     Un classeur « une feuille par période » (Q1, Q2…) ou précédé d'une feuille « Infos » perdait avant
     tout sauf la première feuille, sans le dire. ValueError si le fichier est illisible ou sans feuille
     lisible ; une feuille vide est ignorée. Un classeur LibreOffice (.ods) est lu de la même façon (P2-335).
+
+    P1-391 : les feuilles MASQUÉES (listes déroulantes, feuille « Exemple » d'un modèle) ne sont pas lues — leurs
+    lignes d'exemple comptaient comme des buts du match. Les noms des feuilles masquées non vides sont ajoutés à
+    ``hidden`` (liste fournie par l'appelant) pour être signalés ; si seules des feuilles masquées ont des données,
+    ValueError explicite.
     """
     if is_ods(raw):
-        return ods_sheets(raw, time_kind)
+        return ods_sheets(raw, time_kind, hidden)
     z, shared, time_styles = _open(raw)
-    out, total_rows = [], 0
+    out, total_rows, masked = [], 0, []
     with z:
-        for name, path in _sheet_paths(z):
+        for name, path, is_hidden in _sheet_entries(z):
             try:
                 sheet = ET.fromstring(_read(z, path))
             except (KeyError, ET.ParseError):
@@ -228,11 +245,22 @@ def xlsx_sheets(raw: bytes, time_kind=None) -> list[tuple[str, str]]:
             except ValueError as exc:
                 if "vide" in str(exc):
                     continue
+                if is_hidden:  # feuille masquée trop large / trop longue : non lue, signalée
+                    masked.append(name)
+                    continue
                 raise
+            if is_hidden:
+                if text.replace(",", "").strip():
+                    masked.append(name)
+                continue
             total_rows += text.count("\n")
             if total_rows > MAX_ROWS:
                 raise ValueError(f"trop de lignes dans le fichier Excel (max {MAX_ROWS})")
             out.append((name, text))
+    if hidden is not None:
+        hidden.extend(masked)
+    if not out and masked:
+        raise _hidden_only(masked)
     if not out:
         raise ValueError("feuille Excel vide")
     return out
@@ -401,7 +429,20 @@ def _ods_cell(cell) -> tuple[str, bool, bool]:
     return (shown, False, False)
 
 
-def ods_sheets(raw: bytes, time_kind=None) -> list[tuple[str, str]]:
+def _ods_hidden_styles(root) -> set:
+    """Styles de table « table:display=false » : feuille masquée dans LibreOffice (P1-391)."""
+    out = set()
+    style_ns = "urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+    for style in root.iter(f"{{{style_ns}}}style"):
+        if style.get(f"{{{style_ns}}}family") != "table":
+            continue
+        for props in style.iter(f"{{{style_ns}}}table-properties"):
+            if (props.get(f"{{{ODS['table']}}}display") or "").lower() == "false":
+                out.add(style.get(f"{{{style_ns}}}name"))
+    return out
+
+
+def ods_sheets(raw: bytes, time_kind=None, hidden=None) -> list[tuple[str, str]]:
     """Toutes les feuilles NON vides d'un classeur .ods : [(nom, texte CSV)] ; ValueError si illisible ou vide.
 
     Les lignes / colonnes répétées (``number-rows-repeated`` : LibreOffice écrit souvent une ligne vide répétée
@@ -419,9 +460,11 @@ def ods_sheets(raw: bytes, time_kind=None) -> list[tuple[str, str]]:
             raise ValueError("fichier .ods illisible (contenu absent)") from exc
         except ET.ParseError as exc:
             raise ValueError("fichier .ods illisible") from exc
-    out, total_rows = [], 0
+    out, total_rows, masked = [], 0, []
+    hidden_styles = _ods_hidden_styles(root)
     for n_sheet, sheet in enumerate(root.iterfind(".//office:spreadsheet/table:table", ODS), start=1):
         name = _ods_attr(sheet, "table", "name") or f"Feuille {n_sheet}"
+        is_hidden = _ods_attr(sheet, "table", "style-name") in hidden_styles
         table, overflow = [], []
         pending_empty = 0  # lignes vides gardées seulement si une ligne non vide suit (numéros de ligne conservés)
         for row in sheet.iter(f"{{{ODS['table']}}}table-row"):
@@ -457,10 +500,18 @@ def ods_sheets(raw: bytes, time_kind=None) -> list[tuple[str, str]]:
         if not table:
             continue
         text = _table_to_csv(table, overflow, time_kind)
+        if is_hidden:
+            if text.replace(",", "").strip():
+                masked.append(name)
+            continue
         total_rows += text.count("\n")
         if total_rows > MAX_ROWS:
             raise ValueError(f"trop de lignes dans le fichier .ods (max {MAX_ROWS})")
         out.append((name, text))
+    if hidden is not None:
+        hidden.extend(masked)
+    if not out and masked:
+        raise _hidden_only(masked)
     if not out:
         raise ValueError("feuille .ods vide")
     return out

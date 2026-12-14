@@ -2198,7 +2198,11 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                 parts = [(label, json_to_csv(raw, rejects, refs=refs))]
                 errors.extend(f'{label}, {r}' for r in rejects)
             else:
-                parts = workbook_parts(label, raw, time_kind)
+                hidden = []
+                parts = workbook_parts(label, raw, time_kind, hidden=hidden)
+                # P1-391 : feuilles masquées (listes déroulantes, « Exemple » d'un modèle) non lues — dit, jamais compté.
+                errors.extend(f'{label} › {n[:40]} : feuille masquée non lue (listes, exemple…) — l\'afficher dans '
+                              f'le classeur pour l\'importer' for n in hidden)
         except ValueError as exc:
             # P1-232 : toutes les actions rejetées -> « aucune action lisible » ; avant, les motifs (valeurs
             # contradictoires…) étaient perdus et le fichier refusé sans dire pourquoi.
@@ -2543,14 +2547,14 @@ def score_column_conflicts(kept, limit=5):
     return out
 
 
-def workbook_parts(label, raw, time_kind=None):
+def workbook_parts(label, raw, time_kind=None, hidden=None):
     """(nom, contenu) -> [(libellé, texte)] : un classeur Excel donne une entrée par feuille non vide
     (« fichier.xlsx › Q2 » s'il y en a plusieurs), et les feuilles de totaux par joueuse en sont exclues
     (elles sont lues à part, voir ``box_score``). Un CSV donne une seule entrée. ValueError si illisible."""
     if not is_xlsx(raw):
         return [(label, _decode(raw))]
     from analytics import box_score
-    sheets = [(n, t) for n, t in xlsx_sheets(raw, time_kind) if t.replace(',', '').strip()]
+    sheets = [(n, t) for n, t in xlsx_sheets(raw, time_kind, hidden) if t.replace(',', '').strip()]
     if not sheets:
         raise ValueError('feuille Excel vide')
     events = [(n, t) for n, t in sheets if not box_score.is_box_score(t)]
