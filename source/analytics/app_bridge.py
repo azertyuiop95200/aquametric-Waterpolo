@@ -1483,11 +1483,26 @@ def _header_line(text, time_kind=None):
     return 0
 
 
+# P2-401 : marques de COPIE ajoutées par le système, le navigateur ou le drive à un nom de fichier (« Q2 (1).csv » —
+# fichier téléchargé deux fois —, « Copie de Q2 », « Copy of Nice », « Q2 - copie ») : avant, « Q2 (1).csv » ne donnait
+# plus de période (lignes sans période refusées) ni « Nice (1).csv » d'équipe. Retirées avant de lire le nom.
+_COPY_SUFFIX = re.compile(r'\s*\(\s*\d{1,3}\s*\)$')
+_COPY_PREFIX = re.compile(r'^(copie de|copy of)\s+', re.I)
+
+
+def _file_stem(label):
+    """Nom d'un fichier / d'une feuille sans dossier de classeur, extension ni marque de copie."""
+    name = str(label or '').rsplit(' › ', 1)[-1]
+    # .xlsm / .ods (acceptés depuis P2-335) manquaient : « Q2.ods » à une seule feuille ne donnait pas de période.
+    name = re.sub(r'\.(csv|tsv|txt|xlsx|xlsm|ods|xml|json)$', '', name.strip(), flags=re.I).strip()
+    name = _COPY_PREFIX.sub('', _COPY_SUFFIX.sub('', name)).strip()
+    return name
+
+
 def period_from_name(label):
     """Numéro de période porté par un nom de fichier / de feuille sans ambiguïté (« Q2.csv »,
     « match.xlsx › 3rd », « Période 1 ») ; None sinon (« 2.csv », « Feuil1 », « match_q2 ») (P2-51)."""
-    name = str(label or '').rsplit(' › ', 1)[-1]
-    name = re.sub(r'\.(csv|tsv|txt|xlsx|xml|json)$', '', name.strip(), flags=re.I)
+    name = _file_stem(label)
     number = _period_number_label(name)
     if number:
         return number
@@ -1511,8 +1526,7 @@ def _period_number_label(name):
 def team_from_name(label, aliases=None):
     """'A'/'B' quand le nom du fichier / de la feuille est EXACTEMENT celui d'une des deux équipes (« Granville.csv »,
     « match.xlsx › Nice », ou « A », « B ») ; None sinon (P2-53)."""
-    name = str(label or '').rsplit(' › ', 1)[-1]
-    name = re.sub(r'\.(csv|tsv|txt|xlsx|xml|json)$', '', name.strip(), flags=re.I)
+    name = _file_stem(label)
     if name.upper() in ('A', 'B'):
         return name.upper()
     return (aliases or {}).get(_norm_name(name))
