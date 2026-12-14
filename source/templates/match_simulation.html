@@ -43,13 +43,13 @@
     <div class="panel">
       <span class="eyebrow">SEULE SAISIE MANUELLE</span><h2>Absences · <span id="absenceTitleA">{{ result.team_a }}</span></h2>
       <p class="muted">Ajoute uniquement les joueuses indisponibles. Leur impact dépend automatiquement du poste et des données documentées.</p>
-      <div class="sim-input-row"><input id="absenceA" list="rosterAList" autocomplete="off" placeholder="Nom de la joueuse absente"><button id="addA" class="btn secondary" type="button">Ajouter</button></div>
+      <div class="sim-input-row"><input id="absenceA" aria-label="Joueuse absente de {{ result.team_a }}" list="rosterAList" autocomplete="off" placeholder="Nom de la joueuse absente"><button id="addA" class="btn secondary" type="button">Ajouter</button></div>
       <datalist id="rosterAList"></datalist><div id="chipsA" class="sim-chips"></div><small id="absenceImpactA" class="muted"></small>
     </div>
     <div class="panel">
       <span class="eyebrow">SEULE SAISIE MANUELLE</span><h2>Absences · <span id="absenceTitleB">{{ result.team_b }}</span></h2>
       <p class="muted">Une absence connue peut être confirmée ici. Le moteur recalcule ensuite force, rotation et probabilités.</p>
-      <div class="sim-input-row"><input id="absenceB" list="rosterBList" autocomplete="off" placeholder="Nom de la joueuse absente"><button id="addB" class="btn secondary" type="button">Ajouter</button></div>
+      <div class="sim-input-row"><input id="absenceB" aria-label="Joueuse absente de {{ result.team_b }}" list="rosterBList" autocomplete="off" placeholder="Nom de la joueuse absente"><button id="addB" class="btn secondary" type="button">Ajouter</button></div>
       <datalist id="rosterBList"></datalist><div id="chipsB" class="sim-chips"></div><small id="absenceImpactB" class="muted"></small>
     </div>
   </section>

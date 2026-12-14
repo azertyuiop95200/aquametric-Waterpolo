@@ -162,7 +162,7 @@ def heatmap_svg(grid, pool, colour, w=520):
     lines = ''.join(f'<line x1="{x*s:.1f}" x2="{x*s:.1f}" y1="0" y2="{h:.1f}" stroke="{c}" stroke-dasharray="4 3"/>'
                     for x, c in ((2, '#ec4647'), (5, '#f2a600'), (6, '#0aac23'), (pool.length / 2, 'var(--text2)'),
                                  (pool.length - 6, '#0aac23'), (pool.length - 5, '#f2a600'), (pool.length - 2, '#ec4647')))
-    return (f'<svg viewBox="0 0 {w} {h:.0f}" width="100%"><rect width="{w}" height="{h:.0f}" fill="var(--water)" rx="4"/>'
+    return (f'<svg viewBox="0 0 {w} {h:.0f}" width="100%" role="img" aria-label="Carte d\'occupation du bassin (part du temps passé par zone)"><rect width="{w}" height="{h:.0f}" fill="var(--water)" rx="4"/>'
             f'{"".join(cells)}{lines}</svg>')
 
 
@@ -173,7 +173,7 @@ def score_timeline_svg(S, w=720, h=180):
     mx = max([1] + [max(g['A'], g['B']) for g in tl])
     px = lambda t: 34 + (w - 44) * t / T
     py = lambda v: h - 22 - (h - 40) * v / mx
-    out = [f'<svg viewBox="0 0 {w} {h}" width="100%">']
+    out = [f'<svg viewBox="0 0 {w} {h}" width="100%" role="img" aria-label="Évolution du score au fil du match">']
     for p in S['periodes']:
         x = px(bornes[p][0])
         out.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="10" y2="{h-22}" stroke="var(--grid)"/><text x="{x+4:.1f}" y="{h-6}">{period_label(p)}</text>')
@@ -1194,7 +1194,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         R, c = w / 2 - 28, w / 2
         pos = {n: (c + R * math.cos(2 * math.pi * i / len(nodes) - math.pi / 2), c + R * math.sin(2 * math.pi * i / len(nodes) - math.pi / 2)) for i, n in enumerate(nodes)}
         mx = max(n for _, n in links)
-        out = [f'<svg viewBox="0 0 {w} {w}" width="100%" style="max-width:{w}px">']
+        out = [f'<svg viewBox="0 0 {w} {w}" width="100%" style="max-width:{w}px" role="img" aria-label="Réseau de passes (épaisseur = nombre de passes)">']
         for (a, b), n in links:
             (x1, y1), (x2, y2) = pos[a], pos[b]
             out.append(f'<line x1="{x1:.0f}" y1="{y1:.0f}" x2="{x2:.0f}" y2="{y2:.0f}" stroke="{colour}" stroke-width="{1 + 4 * n / mx:.1f}" opacity=".55"><title>{_hash(a)}{E(a)} → {_hash(b)}{E(b)} : {nb(n, 'passe')}</title></line>')

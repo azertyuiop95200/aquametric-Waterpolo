@@ -4,7 +4,7 @@
 
 {% include "video_session_builder.html" %}
 <section class="aq-section"><div class="aq-section-head"><div><span class="aq-eyebrow">MATCH DE TRAVAIL</span><h2>Choisir la vidéo analysée</h2></div><p>Jusqu’à 72 séquences peuvent être utilisées dans la séance. Les vidéos locales produisent de vrais clips/captures ; les sources tierces restent embarquées et horodatées.</p></div>
-<form method="get" class="filter-bar"><select name="match_id" required><option value="">Choisir un match</option>{% for m in matches %}<option value="{{m.id}}" {% if selected and m.id==selected.id %}selected{% endif %}>{{m.team.name}} vs {{m.opponent}} · {{m.competition or 'Match'}} · {{ date_fr(m.match_date) or 'date —' }}</option>{% endfor %}</select><button class="btn primary">Charger la séance</button></form>
+<form method="get" class="filter-bar"><select name="match_id" aria-label="Match à charger" required><option value="">Choisir un match</option>{% for m in matches %}<option value="{{m.id}}" {% if selected and m.id==selected.id %}selected{% endif %}>{{m.team.name}} vs {{m.opponent}} · {{m.competition or 'Match'}} · {{ date_fr(m.match_date) or 'date —' }}</option>{% endfor %}</select><button class="btn primary">Charger la séance</button></form>
 {% if not selected %}<div class="aq-empty">Aucun match disponible. <a href="/matches/new">Importer une vidéo et lancer une analyse</a>.</div>{% endif %}</section>
 
 {% if selected %}
