@@ -105,6 +105,9 @@ def parse_clock(s):
     s = str(s).strip()
     if not s:
         return None
+    # P1-392 : « -0:10 » était lu 0:10 (int('-0') == 0, signe perdu) : un chrono de tableau n'est jamais négatif.
+    if s.startswith(('-', '\u2212')):
+        raise ValueError(f"chrono '{s}' négatif : un temps de jeu n'est jamais négatif (écrire m:ss, ex. 7:30)")
     if ':' in s:
         m, sec = s.split(':', 1)
         # « 0:05,3 » : dixièmes du tableau avec la virgule décimale française (P1-150) ; sans deux-points, « 7,30 »
