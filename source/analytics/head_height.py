@@ -23,13 +23,23 @@ def _fr(v, spec='g'):
     """Nombre à la française dans les messages (passage 188) : « 12,5 s », pas « 12.5 s »."""
     return format(v, spec).replace('.', ',')
 
-def camera_from_homography(H_img_to_pool, image_size, pool_center=(12.5, 10.0)):
+def camera_from_homography(H_img_to_pool, image_size, pool_center=(12.5, 10.0), pixel_aspect=1.0):
     """Caméra retrouvée depuis l'homographie image -> bassin. Renvoie (caméra, None) ou (None, raison).
 
-    caméra = {"pied": (x, y) en mètres dans le repère du bassin, "hauteur_m": float, "focale_px": float}."""
+    caméra = {"pied": (x, y) en mètres dans le repère du bassin, "hauteur_m": float, "focale_px": float}.
+    ``pixel_aspect`` (P1-411) : rapport d'aspect des pixels stockés (4/3 pour un HDV 1440×1080). Le modèle suppose
+    des pixels carrés : les x image sont d'abord étirés de ce rapport (focale rendue en pixels carrés)."""
     w, h = image_size
     try:
-        G = np.linalg.inv(np.asarray(H_img_to_pool, np.float64))
+        aspect = float(pixel_aspect or 1.0)
+    except (TypeError, ValueError):
+        aspect = 1.0
+    if not np.isfinite(aspect) or aspect <= 0:
+        aspect = 1.0
+    try:
+        H_sq = np.asarray(H_img_to_pool, np.float64) @ np.diag([1.0 / aspect, 1.0, 1.0])
+        w = w * aspect
+        G = np.linalg.inv(H_sq)
     except np.linalg.LinAlgError:
         return None, "homographie non inversible"
     s = 1.0 / max(w, h)

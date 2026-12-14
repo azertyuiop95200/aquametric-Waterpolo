@@ -42,6 +42,19 @@ def cap_patch_radius(det, w, h):
     return int(max(1, min(round(6 * h / 720), round(0.4 * side))))
 
 
+def _pixel_aspect(video_path):
+    """P1-411 : rapport d'aspect des pixels stockés (1.0 si carrés ou inconnu), lu par ffmpeg."""
+    try:
+        from services.video_duration import sample_aspect
+        ratio = sample_aspect(video_path)
+    except Exception:  # pragma: no cover - outil CLI sans services/
+        return 1.0
+    if not ratio:
+        return 1.0
+    num, den = (int(x) for x in ratio.split(':'))
+    return num / den
+
+
 def read_at(cap, second):
     cap.set(cv2.CAP_PROP_POS_MSEC, second * 1000)
     ok, f = cap.read()
@@ -69,7 +82,8 @@ def run(video_path, calibration, *, step_s=0.2, start_s=0, end_s=None, progress=
     camera, head_note = None, None
     if head_h > 0:
         camera, why = head_height.camera_from_homography(H_key, (key.shape[1], key.shape[0]),
-                                                         (pool.length / 2.0, pool.width / 2.0))
+                                                         (pool.length / 2.0, pool.width / 2.0),
+                                                         pixel_aspect=_pixel_aspect(video_path))
         head_note = head_height.describe(camera, why, head_h)
 
     raw, colours, lost = [], [], 0

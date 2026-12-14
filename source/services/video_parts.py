@@ -67,6 +67,27 @@ def _has_audio(path: Path) -> bool:
     return out.returncode == 0 and bool(out.stdout.strip())
 
 
+def audio_only(path: Path) -> bool:
+    """P3-412 : vrai seulement si ffmpeg lit l'en-tête et n'y trouve QUE du son (aucune piste d'images ; une pochette
+    d'album « attached pic » ne compte pas). Fichier illisible ou ffmpeg absent : False (rien n'est deviné)."""
+    try:
+        exe = _ffmpeg()
+        out = subprocess.run([exe, "-hide_banner", "-i", str(path)], capture_output=True, text=True, timeout=60)
+    except (VideoPartsError, subprocess.TimeoutExpired, OSError):
+        return False
+    streams = [line for line in (out.stderr or "").splitlines() if "Stream #" in line]
+    video = [line for line in streams if ": Video:" in line and "attached pic" not in line]
+    audio = [line for line in streams if ": Audio:" in line]
+    return bool(audio) and not video
+
+
+def audio_only_message(names: list[str]) -> str:
+    listed = ", ".join(f"« {n} »" for n in names)
+    verb = "ne contient" if len(names) == 1 else "ne contiennent"
+    return (f"{listed} {verb} que du son, aucune image : l'analyse a besoin de la vidéo du match. "
+            "Importe le fichier vidéo (MP4, MOV…) à la place.")
+
+
 def _rotation(path: Path) -> int:
     """Rotation d'affichage de la piste vidéo (degrés, 0 si inconnue) : matrice d'affichage des vidéos de téléphone
     (ou ancienne étiquette « rotate »). Lue par ffprobe seulement ; sans ffprobe, 0."""
@@ -167,9 +188,25 @@ def _target_size(metas: list[dict]) -> tuple[int, int]:
     return (1920, 1080) if tallest >= 1000 else (1280, 720)
 
 
+def _sample_aspect(path: Path) -> str:
+    """Rapport d'aspect des pixels (« 4:3 » pour un HDV 1440×1080 ; « » pour des pixels carrés ou inconnus).
+
+    P1-410 : la copie de flux garde UN seul rapport pour tout le fichier ; deux parties de même taille mais de pixels
+    différents ne doivent pas être jointes par copie (la seconde serait affichée étirée ou écrasée)."""
+    from services.video_duration import sample_aspect
+    return sample_aspect(path)
+
+
 def _norm(size: tuple[int, int]) -> str:
+    """Normalisation d'un segment dans le cadre commun.
+
+    P1-410 : pixels non carrés (HDV 1440×1080 en 4:3, DV, exports anamorphiques) d'abord ramenés en pixels carrés
+    (largeur × rapport d'aspect des pixels) : sans cela la mise à l'échelle prenait la taille STOCKÉE, l'image d'une
+    caméra HDV ressortait écrasée de 25 % en largeur (1440 px au lieu de 1920 dans le cadre 16:9), bassin et
+    distances faux sur cette partie. Sans effet pour des pixels carrés (rapport 1 ou inconnu)."""
     w, h = size
-    return (f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,"
+    return ("scale=trunc(iw*sar/2)*2:ih,setsar=1,"
+            f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,"
             "setsar=1,fps=25,format=yuv420p")
 
 
@@ -309,7 +346,8 @@ def concat_parts(parts: list[Path], target: Path, *, names: list[str] | None = N
         # P1-386 : rotation d'affichage dans la signature : la copie de flux garde UNE seule matrice d'affichage pour
         # tout le fichier, une partie filmée téléphone retourné (180°) ou en portrait ressortait à l'envers / couchée.
         signatures.add((part.suffix.lower(), meta.get("width"), meta.get("height"), round(float(meta.get("fps") or 0), 2),
-                        sounds[index], _rotation(part), _audio_format(part) if sounds[index] else ()))
+                        sounds[index], _rotation(part), _audio_format(part) if sounds[index] else (),
+                        _sample_aspect(part)))
         if not meta.get("ok") or float(meta.get("duration") or 0) <= 0:
             raise VideoPartsError(f"Partie {index + 1} ({names[index]}) illisible : aucune piste vidéo décodable.")
         duration = float(meta["duration"])

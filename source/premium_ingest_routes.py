@@ -141,8 +141,13 @@ def _video_uploads(video_file) -> list:
 
 def _store_uploads(uploads: list, user_id: int, team_id: int):
     """Enregistre un fichier (chemin direct) ou plusieurs parties (assemblées plus tard)."""
+    from services.video_parts import audio_only, audio_only_message
     if len(uploads) == 1:
-        return _save_upload(uploads[0], user_id, team_id), []
+        stored = _save_upload(uploads[0], user_id, team_id)
+        if audio_only(UPLOAD_DIR / stored):  # P3-412 : fichier son seul → refus clair avant de créer le match
+            (UPLOAD_DIR / stored).unlink(missing_ok=True)
+            raise HTTPException(status_code=400, detail=audio_only_message([Path(uploads[0].filename or "fichier").name]))
+        return stored, []
     # Plusieurs parties du même match : l'ordre de sélection d'un navigateur n'est pas fiable,
     # elles sont donc triées par nom de fichier en ordre naturel (Q1, Q2 … Q10), puis
     # assemblées en tâche de fond.
@@ -156,6 +161,11 @@ def _store_uploads(uploads: list, user_id: int, team_id: int):
         for stored, _ in parts:
             (UPLOAD_DIR / stored).unlink(missing_ok=True)
         raise
+    sound = [name for stored, name in parts if audio_only(UPLOAD_DIR / stored)]
+    if sound:  # P3-412 : une partie « son seul » faisait échouer l'assemblage en tâche de fond, match déjà créé
+        for stored, _ in parts:
+            (UPLOAD_DIR / stored).unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail=audio_only_message(sound))
     from services.video_parts import duplicate_message, duplicate_parts
     found = duplicate_parts([(UPLOAD_DIR / stored, name) for stored, name in parts])
     if found:  # P1-295 : même fichier sélectionné deux fois → durée et actions doublées

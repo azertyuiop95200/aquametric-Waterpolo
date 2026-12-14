@@ -948,6 +948,17 @@ def _run_job_inner(job_id: int):
             ecart = f"{cadence['derive_s']:.1f}".replace(".", ",")
             done_note = (f" (vidéo à cadence d'images variable — écart jusqu'à {ecart} s — "
                          "convertie à cadence fixe : instants recalés sur la vidéo)")
+        # P1-410 : pixels non carrés (HDV 1440×1080…) : le modèle de caméra suppose des pixels carrés (une focale).
+        from services.video_duration import ensure_square_pixels
+        try:
+            pixels = ensure_square_pixels(video)
+        except ValueError as e:
+            raise RuntimeError(str(e)) from None
+        if pixels["convertie"]:
+            video = pixels["chemin"]
+            (d / "camera_track.json").unlink(missing_ok=True)  # calibration calculée sur l'image écrasée
+            done_note += (f" (pixels non carrés — rapport {pixels['rapport']} — "
+                          "image convertie en pixels carrés pour la calibration)")
         cfg = _config_from_params(params)
         last = {"p": -1}
         eta_ref = {}

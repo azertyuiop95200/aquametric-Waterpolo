@@ -8,6 +8,7 @@ réécrit la durée et l'index. Si la durée reste inconnue, elle vaut 0 (« inc
 from __future__ import annotations
 
 import math
+import re
 import subprocess
 from pathlib import Path
 
@@ -160,3 +161,93 @@ def ensure_constant_frame_rate(path: Path, timeout: float = 3600) -> dict:
     raise ValueError(f"vidéo à cadence d'images variable (écart jusqu'à {ecart} s entre le numéro d'image et "
                      "l'instant réel) et conversion à cadence fixe impossible : les instants seraient faux. "
                      "Réexporter la vidéo à cadence fixe (ex. 25 ou 30 images/s) puis la réimporter.")
+
+
+# P1-410 : pixels non carrés (HDV 1440×1080 en 4:3, DV 720×576, exports anamorphiques). Le Tracking 3D modélise la
+# caméra avec UNE focale (pixels carrés, ``tracking3d/autocalib.py``) : sur une image stockée écrasée, orientation,
+# focale et positions dans le bassin sont faussées. La copie analysée est ramenée en pixels carrés (largeur × rapport),
+# instants inchangés ; si c'est impossible, l'analyse est refusée avec la raison.
+_SAR = re.compile(r"Video:.*?\bSAR (\d+):(\d+)")
+
+
+def sample_aspect(path: Path) -> str:
+    """Rapport d'aspect des pixels de la première piste vidéo, lu dans l'en-tête par ffmpeg seul (pas de ffprobe sur le
+    serveur) : « 4:3 », « 16:15 »… ; « » pour des pixels carrés, un rapport non renseigné ou un fichier illisible."""
+    from services.media import ffmpeg_executable
+    ffmpeg = ffmpeg_executable()
+    if not ffmpeg:
+        return ""
+    try:
+        err = subprocess.run([ffmpeg, "-hide_banner", "-i", str(path)], capture_output=True, text=True,
+                             timeout=60).stderr or ""
+    except (subprocess.SubprocessError, OSError):
+        return ""
+    for line in err.splitlines():
+        if "Stream #" in line and "Video:" in line:
+            m = _SAR.search(line)
+            if not m:
+                return ""
+            num, den = int(m.group(1)), int(m.group(2))
+            if num <= 0 or den <= 0 or num == den:
+                return ""
+            g = math.gcd(num, den)
+            return f"{num // g}:{den // g}"
+    return ""
+
+
+def ensure_square_pixels(path: Path, timeout: float = 3600) -> dict:
+    """Réencode EN PLACE en pixels carrés une copie importée à pixels non carrés (instants conservés).
+
+    Renvoie ``{"rapport": str, "convertie": bool, "chemin": Path}`` (``chemin`` toujours en .mp4 après conversion).
+    Lève ValueError si les pixels ne sont pas carrés et que la conversion échoue."""
+    path = Path(path)
+    ratio = sample_aspect(path)
+    if not ratio:
+        return {"rapport": "", "convertie": False, "chemin": path}
+    from services.media import ffmpeg_executable
+    ffmpeg = ffmpeg_executable()
+    fixed = path.with_name(path.stem + "_carre.mp4")
+    try:
+        subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(path), "-map", "0:v:0",
+                        "-map", "0:a:0?", "-vf", "scale=trunc(iw*sar/2)*2:ih,setsar=1", "-fps_mode", "passthrough",
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                        "-movflags", "+faststart", str(fixed)], capture_output=True, timeout=timeout, check=True)
+    except (subprocess.SubprocessError, OSError, TypeError):
+        fixed.unlink(missing_ok=True)
+        fixed = None
+    if fixed is not None and fixed.exists() and not sample_aspect(fixed):
+        target = path.with_suffix(".mp4")
+        fixed.replace(target)
+        if target != path:
+            path.unlink(missing_ok=True)
+        return {"rapport": ratio, "convertie": True, "chemin": target}
+    if fixed is not None:
+        fixed.unlink(missing_ok=True)
+    raise ValueError(f"vidéo à pixels non carrés (rapport {ratio}) et conversion en pixels carrés impossible : "
+                     "la calibration de la caméra serait faussée. Réexporter la vidéo en pixels carrés "
+                     "(ex. 1920×1080) puis la réimporter.")
+
+
+def square_pixel_window(video, start_s: float, end_s: float, workdir) -> tuple:
+    """P1-411 : (source, décalage_s, rapport) pour une calibration qui suppose des pixels carrés.
+
+    Pixels carrés ou rapport inconnu : (video, 0.0, 1.0), rien n'est copié. Sinon copie TEMPORAIRE de la fenêtre
+    [start_s, end_s] dans ``workdir``, en pixels carrés (instant 0 = ``start_s``) ; la vidéo du match n'est jamais
+    modifiée (repères cliqués, extraits et lecture du tableau restent en pixels stockés). ValueError si la copie échoue."""
+    ratio = sample_aspect(Path(video))
+    if not ratio:
+        return video, 0.0, 1.0
+    num, den = (int(x) for x in ratio.split(":"))
+    from services.media import ffmpeg_executable
+    out = Path(workdir) / "fenetre_pixels_carres.mp4"
+    try:
+        subprocess.run([ffmpeg_executable(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{float(start_s):.3f}",
+                        "-i", str(video), "-t", f"{max(0.0, float(end_s) - float(start_s)):.3f}", "-map", "0:v:0", "-an",
+                        "-vf", "scale=trunc(iw*sar/2)*2:ih,setsar=1", "-c:v", "libx264", "-preset", "veryfast",
+                        "-crf", "18", "-pix_fmt", "yuv420p", str(out)], capture_output=True, timeout=1800, check=True)
+    except (subprocess.SubprocessError, OSError, TypeError):
+        out = None
+    if out is None or not out.exists() or out.stat().st_size == 0:
+        raise ValueError(f"Calibration automatique impossible : vidéo à pixels non carrés (rapport {ratio}) et "
+                         "conversion en pixels carrés impossible.")
+    return out, float(start_s), num / den

@@ -74,18 +74,28 @@ def auto_points(video, pool: Pool, start_s: float = 0.0, end_s: float | None = N
     end = min(x for x in (end_s, duration_s or None, start_s + AUTO_WINDOW_S) if x)
     if end <= start_s:
         raise ValueError("Plage d'analyse invalide.")
-    try:
-        track = auto_calibrate_long(str(video), start_s, end, pool.length, pool.width)
-    except AutoCalibError as exc:
-        raise ValueError(f"Calibration automatique impossible : {exc} Choisissez une plage où les lignes et les "
-                         "buts du bassin sont visibles (plan large).") from None
+    # P1-411 : pixels non carrés (HDV 1440×1080 en 4:3…) : la calibration automatique modélise une caméra à pixels
+    # carrés. Elle tourne alors sur une copie temporaire de la fenêtre en pixels carrés ; les repères sont ramenés
+    # dans l'image stockée (x ÷ rapport), celle que lisent le suivi et les clics.
+    import tempfile
+    from services.video_duration import square_pixel_window
     key_s = float(start_s + min(10.0, (end - start_s) / 2))
-    cam = track.camera_at(key_s)
+    with tempfile.TemporaryDirectory() as tmp:
+        source, shift, aspect = square_pixel_window(video, start_s, end, tmp)
+        try:
+            track = auto_calibrate_long(str(source), start_s - shift, end - shift, pool.length, pool.width)
+        except AutoCalibError as exc:
+            raise ValueError(f"Calibration automatique impossible : {exc} Choisissez une plage où les lignes et les "
+                             "buts du bassin sont visibles (plan large).") from None
+    cam = track.camera_at(key_s - shift)
     w, h = (int(v) for v in track.image_size)
     marks = landmarks(pool)
     X = np.array([[m["x"], m["y"], 0.0] for m in marks], float)
     depth = (X @ cam.R.T + cam.t)[:, 2]
-    uv = cam.project(X)
+    uv = np.asarray(cam.project(X), float)
+    if aspect != 1.0:
+        uv[:, 0] /= aspect
+        w = int(round(w / aspect))
     points = [[round(float(u), 2), round(float(v), 2), m["x"], m["y"]]
               for (u, v), z, m in zip(uv, depth, marks) if z > 0 and 2 <= u <= w - 2 and 2 <= v <= h - 2]
     if len(points) < 4:
