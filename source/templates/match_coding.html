@@ -71,7 +71,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
   <div class="card" style="margin-top:14px">
    <div class="row"><b>Journal</b><span class="muted" id="count"></span>
     <button id="undo">Annuler <kbd>Ctrl+Z</kbd></button><button id="csv">Exporter CSV</button>
-    <label class="muted"><input type="file" id="imp" accept=".csv,.tsv,.txt,.xlsx,.xml,.json,.xlsm,.ods,.xls,application/json,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet,application/vnd.ms-excel" multiple hidden><u style="cursor:pointer">Importer</u></label>
+    <input type="file" id="imp" accept=".csv,.tsv,.txt,.xlsx,.xml,.json,.xlsm,.ods,.xls,application/json,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet,application/vnd.ms-excel" multiple hidden aria-label="Importer des fichiers de codage"><button type="button" id="impBtn" title="Importer un ou plusieurs fichiers de codage (CSV, Excel…)">Importer</button>
     <span class="muted" id="saveinfo"></span><a href="/matches/{{ match.id }}/statistiques"><b>Voir le rapport</b></a></div>
    <div class="log"><table><thead><tr><th>P</th><th>Chrono</th><th>Éq.</th><th>#</th><th>Type</th><th>Issue</th><th>Sit.</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
   </div>
@@ -225,6 +225,7 @@ function toCSV(){return COLS.join(',')+'\n'+st.ev.map(e=>COLS.map(c=>{const s=St
 $('#csv').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+toCSV()],{type:'text/csv'}));a.download='match_'+MID+'_evenements.csv';a.click()};
 // « Importer » passe par l'import serveur (synonymes, Excel, validation, lignes rejetées listées) : plus de lecture
 // naïve côté navigateur qui remplaçait le codage sans contrôle ni gestion des guillemets (P1-52).
+$('#impBtn').onclick=()=>$('#imp').click();
 $('#imp').onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length)return;
  if(st.ev.length&&!confirm('Remplacer les '+st.ev.length+' événements du codage par « '+fs.map(f=>f.name).join(', ')+' » ? (Une feuille de totaux par joueuse est enregistrée à part, sans toucher au codage.)'))return;
  const was=dirty;clearTimeout(timer);dirty=false;$('#saveinfo').textContent='import en cours…';
