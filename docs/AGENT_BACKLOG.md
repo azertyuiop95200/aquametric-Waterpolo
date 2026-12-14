@@ -3370,6 +3370,36 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   que .xlsx (« Short Time » = h:mm → m:ss saisi, P1-111) ; DOCTYPE / ENTITY refusés comme `timeline_xml`. Les
   timelines Sportscode / Nacsport restent détectées AVANT (aucun changement). Test :
   `tests/test_import_spreadsheetml_p2_422.py` (5 tests).
+- [x] **P2-426** (passage 272, entrées 1/2 « fichier(s) de stats » — langue jamais sondée) Exports **portugais**
+  (Brésil, Portugal : « Quarto / Equipa / Jogador / Ação / Resultado / Situação », « Remate », « Chute », « Golo »,
+  « Defesa », « Fora », « Trave », « Perda de bola », « Exclusão », « Superioridade », « Penalidade ») : fichier ENTIER
+  refusé (« colonnes obligatoires absentes : periode, equipe, type »). FAIT : `analytics/app_bridge._P2_426_*` (mêmes
+  règles que P2-327 : `setdefault`, jamais à la place d'une entrée existante ; « Touca » = colonne bonnet ;
+  « Exclusão provocada » = exclusion de l'autre équipe obtenue par la joueuse). Non lus : « Time » (équipe au Brésil mais
+  « temps » en anglais), « sofrido » (faute subie ou sanction reçue ?, comme « recibido »). Test :
+  `tests/test_portuguese_exports_p2_426.py` (5).
+- [x] **P2-427** (passage 272, entrées 1/2) Exports **tchèques / slovaques** (« Čtvrtina / Družstvo / Hráč / Akce /
+  Výsledek », « Střela », « Branka », « Zákrok », « Vedle », « Tyč », « Vyloučení », « Přesilovka », « Oslabení ») :
+  fichier entier refusé ; en Windows-1250 (Excel tchèque), noms abîmés (« ř » lu « ø », « ě » lu « ì », limite connue
+  de P2-417). FAIT : en-têtes / actions / issues / situations ajoutés (mêmes règles) ; « Čas » = colonne de temps
+  ambiguë (refus avec la consigne, comme « Zeit ») ; `_central_european` vote aussi tchèque pour « ř » suivi de
+  í / á / é (« při », « Jiří », « Dvořák » — jamais en danois / norvégien) et « ě » au milieu d'un mot (« ì » italien
+  toujours en fin de mot). Test : `tests/test_czech_exports_p2_427.py` (4 ; danois, norvégien, italien jamais pris pour du
+  Windows-1250 ; P2-417 inchangé).
+- [x] **P2-428** (passage 272, entrées 1/2) Colonne du **nom de la joueuse dans les autres langues** lues (« Nombre »,
+  « Nome », « Név », « Ime », « Naam », « Jméno », « Имя », « Όνομα », et « Jugador » / « Giocatrice » / « Spieler » /
+  « Jogadora » à côté d'une colonne bonnet) : « colonne non lue », nom perdu (rapport limité à « #7 ») ; « Broj » /
+  « Sapka » / « Číslo » (bonnet en croate / hongrois / tchèque) non lus → le NOM devenait la joueuse. FAIT :
+  `NAME_HEADERS` et `_CAP_HEADERS` complétés (même règle que « Player » P1-54 / P2-230 : à côté du bonnet = nom ; seule
+  = identifie la joueuse). Test : `tests/test_foreign_name_headers_p2_428.py` (14).
+- [x] **P2-429** (passage 272, entrées 1/2) Exports **roumains** (« Sfert / Echipă / Jucător / Cască / Nume / Acțiune /
+  Rezultat / Situație », « Aruncare », « Apărat », « Pe lângă », « Bară », « Eliminare », « Superioritate »,
+  « Contraatac ») : fichier entier refusé. FAIT : mêmes règles que P2-327 ; « Timp » = colonne de temps ambiguë (refus
+  avec la consigne). Test : `tests/test_romanian_exports_p2_429.py` (2). Limite : roumain en Windows-1250 (« ă » =
+  octet du « ã » portugais, « ş » / « ţ » = « º » / « þ ») non détecté — exports UTF-8 seulement.
+- [x] **P3-425** (passage 272, lacune notée au passage 271) « Importer » de la barre du journal de codage
+  (`<label><input type=file hidden><u>`) inaccessible au clavier → vrai `<button type="button" id="impBtn">` qui ouvre
+  le sélecteur de fichiers (champ nommé par `aria-label`). Test : `tests/test_coding_import_button_p3_425.py`.
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D
@@ -8430,5 +8460,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Tests : 5 ajoutés (le balayage P3-423 échoue sans le correctif) ; suite complète locale 2 831 passés, 22 sautés en 11 min 05 (fichiers rapidocr ignorés).
 - Lacunes : lien « Importer » de la barre de codage (`<label><input type=file hidden><u>`) inaccessible au clavier
   (l'import du formulaire plus bas de la même page l'est) — non traité, faible gain.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.
+
+
+### 2026-12-14 ~19:40–20:20 UTC (passage 272)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 271.
+- Sondes nouvelles (jamais faites) : (1) **langues d'export non couvertes** (portugais, tchèque / slovaque, roumain :
+  pays de water-polo) → fichier ENTIER refusé → P2-426, P2-427, P2-429 ; (2) **colonne du nom en langue étrangère**
+  (« Nombre », « Nome », « Név », « Ime », « Имя »…) perdue à côté du bonnet, « Broj » / « Sapka » non lus → P2-428 ;
+  (3) tchèque en Windows-1250 (lacune P2-417) → P2-427 ; lacune « Importer » au clavier (passage 271) → P3-425.
+- Fait : P3-425, P2-426, P2-427, P2-428, P2-429.
+- Tests : 26 ajoutés ; suite complète locale 2 832 passés, 22 sautés en 9 min 10 avec P3-425 (fichiers rapidocr ignorés) ;
+  2 857 passés, 22 sautés en 8 min 50 avec P2-426 → P2-429.
+- Lacunes : roumain / polonais en Windows-1250 non détectés (UTF-8 seulement) ; polonais, turc, japonais non couverts.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.

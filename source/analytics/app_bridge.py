@@ -326,7 +326,16 @@ def _central_european(raw):
             nxt = raw[i + 1] if i + 1 < len(raw) else 0x20
             alpha = chr(nxt).isalpha() if nxt < 0x80 else True
             caron += 1 if (nxt in _ASCII_VOWELS or not alpha) else -1
-    if ce + max(caron, 0) <= west:
+    # P2-427 : tchèque — « ř » (octet du « ø » danois) suivi de í / á / é (« při », « Jiří », « Dvořák », jamais en
+    # danois / norvégien) et « ě » (octet du « ì » italien, toujours en fin de mot en italien) au milieu d'un mot.
+    czech = 0
+    for i, b in enumerate(raw[:-1]):
+        nxt = raw[i + 1]
+        if b in (0xf8, 0xd8) and nxt in (0xed, 0xe1, 0xe9, 0xcd, 0xc1, 0xc9):
+            czech += 1
+        elif b == 0xec and i and chr(raw[i - 1]).isalpha() and nxt < 0x80 and chr(nxt).isalpha():
+            czech += 1
+    if ce + max(caron, 0) + czech <= west:
         return None
     try:
         return raw.decode('cp1250')
@@ -1448,9 +1457,75 @@ for _src, _dst in ((_P2_328_HEADERS, HEADER_SYNONYMS), (_P2_328_TYPES, TYPE_SYNO
         _dst.setdefault(_k, _v)
 
 
+# P2-426 : exports PORTUGAIS (Brésil, Portugal — « Equipa / Jogador / Ação / Resultado », « Remate », « Golo »,
+# « Defesa ») : fichier entier refusé avant (« colonnes obligatoires absentes : periode, equipe, type »). Mêmes règles
+# que P2-327 : équivalences sans ambiguïté, jamais à la place d'une entrée existante. « Time » (équipe au Brésil, mais
+# « temps » en anglais) n'est pas lu ; « sofrido » (faute subie ou sanction reçue ?) non plus, comme « recibido ».
+_P2_426_HEADERS = {
+    'equipa': 'equipe', 'jogador': 'joueur', 'jogadora': 'joueur', 'touca': 'joueur', 'numero_da_touca': 'joueur',
+    'quarto': 'periode', 'acao': 'type', 'lance': 'type', 'evento': 'type', 'goleiro': 'gardienne',
+    'goleira': 'gardienne', 'guarda_redes': 'gardienne', 'observacao': 'note', 'observacoes': 'note',
+    'situacao': 'situation',
+}
+_P2_426_TYPES = {
+    'remate': 'tir', 'chute': 'tir', 'arremesso': 'tir', 'golo': 'but', 'exclusao': 'exclusion',
+    'perda_de_bola': 'perte', 'perda_de_posse': 'perte', 'intercecao': 'interception', 'intercepcao': 'interception',
+    'interceptacao': 'interception', 'pedido_de_tempo': 'temps_mort', 'tempo_tecnico': 'temps_mort',
+    'exclusao_cometida': 'exclusion',
+}
+_P2_426_ISSUES = {
+    'golo': 'but', 'defesa': 'arret', 'defendido': 'arret', 'defendida': 'arret', 'fora': 'hors_cadre',
+    'para_fora': 'hors_cadre', 'trave': 'poteau', 'travessao': 'poteau', 'bloqueio': 'contre', 'bloqueada': 'contre',
+}
+for _src, _dst in ((_P2_426_HEADERS, HEADER_SYNONYMS), (_P2_426_TYPES, TYPE_SYNONYMS), (_P2_426_ISSUES, ISSUE_SYNONYMS)):
+    for _k, _v in _src.items():
+        _dst.setdefault(_k, _v)
+for _k, _v in {'superioridade': 'superiorite', 'superioridade_numerica': 'superiorite', 'inferioridade': 'inferiorite',
+               'inferioridade_numerica': 'inferiorite', 'contra_ataque': 'contre_attaque',
+               'igualdade_numerica': 'jeu_place', 'ataque_posicional': 'jeu_place'}.items():
+    SITUATION_SYNONYMS.setdefault(_k, _v)
+for _k in ('penalidade', 'penalidade_maxima'):
+    TYPE_SYNONYMS.setdefault(_k, 'penalty')
+    SITUATION_SYNONYMS.setdefault(_k, 'penalty')
+EARNED_TYPES.setdefault('exclusao_provocada', 'exclusion')
+
+# P2-427 : exports TCHÈQUES / SLOVAQUES (« Družstvo / Hráč / Čtvrtina / Akce / Výsledek », « Střela », « Vyloučení »,
+# « Zákrok ») : fichier entier refusé avant. Mêmes règles : sans ambiguïté, jamais à la place d'une entrée existante.
+# « Čas » (restant, écoulé ou vidéo ?) et « penalta » (tir ou faute ?) restent refusés.
+for _src, _dst in (({'tym': 'equipe', 'druzstvo': 'equipe', 'hrac': 'joueur', 'hracka': 'joueur', 'ctvrtina': 'periode',
+                     'akce': 'type', 'udalost': 'type', 'vysledek': 'issue', 'brankar': 'gardienne',
+                     'brankarka': 'gardienne', 'poznamka': 'note', 'zbyvajici_cas': 'chrono', 'situace': 'situation',
+                     'cislo_hrace': 'joueur', 'cislo': 'joueur', 'cepicka': 'joueur', 'broj': 'joueur',
+                     'broj_kape': 'joueur', 'kapa': 'joueur', 'sapka': 'joueur', 'sapkaszam': 'joueur'}, HEADER_SYNONYMS),
+                   ({'strela': 'tir', 'vylouceni': 'exclusion', 'vylucenie': 'exclusion', 'ztrata_mice': 'perte',
+                     'strata_lopty': 'perte', 'prihravka': 'passe', 'oddechovy_cas': 'temps_mort',
+                     'zachyceni': 'interception', 'branka': 'but'}, TYPE_SYNONYMS),
+                   ({'branka': 'but', 'zakrok': 'arret', 'chycena': 'arret', 'chyceno': 'arret', 'vedle': 'hors_cadre',
+                     'tyc': 'poteau', 'brevno': 'poteau', 'zablokovano': 'contre', 'zablokovana': 'contre'},
+                    ISSUE_SYNONYMS),
+                   ({'presilovka': 'superiorite', 'oslabeni': 'inferiorite', 'protiutok': 'contre_attaque'},
+                    SITUATION_SYNONYMS)):
+    for _k, _v in _src.items():
+        _dst.setdefault(_k, _v)
+# P2-429 : exports ROUMAINS (« Sfert / Echipă / Jucător / Acțiune / Rezultat », « Aruncare », « Apărat », « Pe lângă »,
+# « Bară », « Eliminare », « Superioritate ») : fichier entier refusé avant. Mêmes règles ; « Timp » reste ambigu.
+for _src, _dst in (({'echipa': 'equipe', 'jucator': 'joueur', 'jucatoare': 'joueur', 'casca': 'joueur',
+                     'sfert': 'periode', 'actiune': 'type', 'portar': 'gardienne', 'timp_ramas': 'chrono',
+                     'observatii': 'note', 'situatie': 'situation'}, HEADER_SYNONYMS),
+                   ({'aruncare': 'tir', 'eliminare': 'exclusion', 'minge_pierduta': 'perte', 'interceptie': 'interception',
+                     'minut_de_pauza': 'temps_mort'}, TYPE_SYNONYMS),
+                   ({'aparat': 'arret', 'aparata': 'arret', 'parat': 'arret', 'pe_langa': 'hors_cadre', 'afara': 'hors_cadre',
+                     'bara': 'poteau', 'blocat': 'contre', 'blocata': 'contre'}, ISSUE_SYNONYMS),
+                   ({'superioritate': 'superiorite', 'inferioritate': 'inferiorite', 'contraatac': 'contre_attaque'},
+                    SITUATION_SYNONYMS)):
+    for _k, _v in _src.items():
+        _dst.setdefault(_k, _v)
+
+
 _CAP_HEADERS = ('cap', 'bonnet', '#', 'no', 'num', 'numero', 'cap_number', 'cap_no', 'cap_#', 'numero_de_bonnet',
                 'n_bonnet', 'n_de_bonnet', 'n', 'n_', 'no.', 'n.', 'player_#', 'player_number', 'player_no', 'cap_n',
-                'numero_joueuse', 'numero_joueur', 'n_joueuse', 'n_joueur', 'shirt', 'shirt_number', 'player_cap', 'gorro', 'dorsal', 'calottina', 'calotta',
+                'numero_joueuse', 'numero_joueur', 'n_joueuse', 'n_joueur', 'shirt', 'shirt_number', 'player_cap', 'gorro', 'dorsal', 'calottina', 'calotta', 'touca', 'numero_da_touca',
+                'broj', 'broj_kape', 'kapa', 'sapka', 'sapkaszam', 'cislo', 'cislo_hrace', 'cepicka', 'casca',
                 'goalkeeper_cap', 'goalkeeper_number', 'goalie_cap', 'goalie_number', 'keeper_cap', 'keeper_number')
 
 
@@ -1490,7 +1565,7 @@ HEADER_SYNONYMS.update({h: 'zone' for h in ('zone_tir', 'zone_de_tir', 'zone_du_
 # « Minute » / « Heure » n'en font pas partie : une colonne « Minute » contient le plus souvent des minutes entières
 # (« 5 » = 5 min, lu 5 s comme chrono) et « Heure » l'heure du jour ; elles restent refusées (renommer la colonne).
 AMBIGUOUS_TIME_HEADERS = frozenset({'time', 'temps', 'tiempo', 'tempo', 'zeit', 'ido', 'vrijeme', 'vreme', 'tijd',
-                                    'vremja', 'chronos', 'xronos'})
+                                    'vremja', 'chronos', 'xronos', 'cas', 'timp'})  # P2-427 / P2-429 : « Čas », « Timp »
 _TIME_KINDS = {'chrono': 'chrono', 'restant': 'chrono', 'temps_restant': 'chrono', 'remaining': 'chrono',
                'temps_ecoule': '_ecoule', 'ecoule': '_ecoule', '_ecoule': '_ecoule', 'elapsed': '_ecoule',
                'video_s': 'video_s', 'video': 'video_s'}
@@ -1611,6 +1686,17 @@ SHOOTER_HEADERS = ('shooter', 'shot_by', 'tireuse', 'tireur', 'scorer', 'goal_sc
                    'shooter_name', 'nom_tireuse', 'nom_tireur')
 HEADER_SYNONYMS.update({h: 'joueur' for h in SHOOTER_HEADERS})
 NAME_HEADERS.update(SHOOTER_HEADERS)
+# P2-428 : colonne du NOM dans les autres langues lues (« Nombre », « Nome », « Név », « Ime », « Naam », « Jméno »,
+# « Имя », « Όνομα ») et « Jugador » / « Giocatore » / « Spieler »… À CÔTÉ d'une colonne bonnet : avant, « colonne non
+# lue » et le nom perdu (rapport limité à « #7 ») ; seule, la colonne identifie la joueuse (même règle que « Player »).
+NAME_HEADERS.update({
+    'nombre', 'nombre_jugador', 'nombre_jugadora', 'nombre_y_apellido', 'nombre_completo', 'apellido', 'nome',
+    'nome_giocatore', 'nome_giocatrice', 'nome_atleta', 'nome_e_cognome', 'cognome', 'nome_jogador', 'nome_jogadora',
+    'nome_completo', 'spielername', 'spielerinname', 'nachname', 'nev', 'jatekos_neve', 'ime', 'ime_i_prezime',
+    'prezime', 'ime_igraca', 'ime_igracice', 'naam', 'naam_speler', 'achternaam', 'jmeno', 'jmeno_hrace', 'prijmeni',
+    'imja', 'familija', 'fio', 'onoma', 'onomateponymo', 'eponymo', 'nume', 'nume_jucator', 'prenume',
+    'jugador', 'jugadora', 'giocatore', 'giocatrice', 'spieler', 'spielerin', 'jatekos', 'igrac', 'igracica', 'speler',
+    'speelster', 'igrok', 'paiktis', 'paiktria', 'jogador', 'jogadora', 'hrac', 'hracka', 'jucator', 'jucatoare'})
 
 
 REQUIRED_COLUMNS = ('periode', 'chrono', 'equipe', 'type')
@@ -1955,7 +2041,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     if missing:
         hint = ''
         temps_cols = fields & {'time', 'temps', 'heure', 'minute', 'tiempo', 'tempo', 'zeit', 'ido', 'vrijeme', 'vreme',
-                               'tijd', 'minuto', 'minuti', 'minuut', 'vremja', 'chronos', 'xronos'}
+                               'tijd', 'minuto', 'minuti', 'minuut', 'vremja', 'chronos', 'xronos', 'cas', 'timp'}
         temps_hint = ("une colonne « temps » existe mais ne dit pas lequel : la renommer « chrono » si c'est le temps "
                       "RESTANT au tableau, « temps_ecoule » si c'est le temps écoulé dans la période, « video_s » si c'est "
                       "le temps de la vidéo" + (" — ou choisir à l'import le sens de la colonne « Temps »"
