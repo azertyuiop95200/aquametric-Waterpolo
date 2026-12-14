@@ -227,6 +227,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   pixels carrés, repères ramenés en pixels stockés (x ÷ rapport) — la vidéo du match n'est jamais modifiée (repères
   cliqués, extraits, OCR) ; écart max 0,25 m comme en pixels carrés ; (b) paramètre `pixel_aspect` (lu par ffmpeg dans
   `pipeline._pixel_aspect`). `tests/test_anamorphic_tracking_p1_411.py` (3 ; le test (a) échoue sans le correctif).
+- [x] **P1-414** (passage 268, entrée 2 « plusieurs fichiers vidéo ») Parties de même taille / cadence / son mais de
+  CODEC différent (H.264 + HEVC : téléphone « le plus compatible » + « haute efficacité », ou deux téléphones ; H.264
+  8 bits 4:2:0 + 4:4:4 / 10 bits) jointes par COPIE de flux (`concat_parts` : codec absent de la signature) : fichier de
+  la bonne durée (contrôle passé) mais seconde partie INDÉCODABLE (mesuré : 100 images sur 200, 129 erreurs « no
+  frame! ») → moitié du match jamais analysée, sans message. FAIT : `services/video_duration.video_format` (codec,
+  profil, format de pixels lus dans l'en-tête par ffmpeg seul) ajouté à la signature de copie
+  (`video_parts._video_format`) → réencodage commun ; parties identiques toujours copiées. L'ajout de parties passe par
+  `concat_parts` (couvert), l'insertion réencode déjà. `tests/test_video_parts_codec_mix_p1_414.py` (4 ; les 2 cas
+  mélangés échouent sans le correctif).
+- [x] **P2-413** (passage 268, entrées 1/2 « fichier(s) vidéo ») .mp4 / .mov / .m4v / .webm dans un codec qu'AUCUN
+  navigateur ne lit (ProRes d'iPhone ou de montage, DNxHD, MPEG-2, MPEG-4 partie 2, MJPEG, ou H.264 High 10 / 4:2:2 /
+  4:4:4) gardé tel quel : l'analyse (OpenCV) passait mais le lecteur du rapport restait noir (avis P2-121 seulement) et
+  une partie 4:4:4 était même remuxée telle quelle. FAIT : `services/video_convert.needs_conversion` sonde le codec
+  (ffprobe) de ces extensions et `browser_unplayable` décide (H.264 8 bits 4:2:0, VP8/VP9/AV1 gardés ; HEVC gardé :
+  décision P2-121) ; `convert_to_mp4` ne remuxe plus un H.264 illisible (réencodage H.264 yuv420p) ; message de
+  progression « Conversion de la vidéo .mov (codec prores) en H.264 » et refus motivé si le réencodage échoue.
+  `tests/test_browser_unplayable_codecs_p2_413.py` (6, dont parcours réel fichier unique ProRes et 2 parties dont une 4:4:4).
 - [x] **P1-388** (passage 253, sonde sécurité) Le seul audit de propriété des données datait du passage 41 (lecture de
   code par sous-agent) ; plus de 200 passages ont ajouté des routes depuis, sans test qui les couvre toutes. Sonde
   dynamique : un 2ᵉ utilisateur connecté appelle CHAQUE route servie portant `{match_id}` ou `{team_id}` (76 couples

@@ -20,6 +20,13 @@ from pathlib import Path
 CONVERT_EXTENSIONS = {".mkv", ".avi", ".wmv", ".flv", ".mpg", ".mpeg", ".ts", ".mts", ".m2ts", ".3gp"}
 MP4_VIDEO_CODECS = {"h264", "hevc", "vp9", "av1"}
 MP4_AUDIO_CODECS = {"aac", "mp3", "opus"}
+# P2-413 : codecs vidéo qu'un navigateur courant décode dans <video> (HEVC gardé : décision P2-121, lu par Safari et
+# par le décodage matériel). Un .mp4 / .mov dans un autre codec (ProRes, DNxHD, MPEG-2, MPEG-4 partie 2, MJPEG…) ou en
+# H.264 hors 8 bits 4:2:0 (High 10, 4:2:2, 4:4:4 : aucun navigateur) est réencodé en H.264 à l'import, sinon le
+# lecteur du rapport reste noir alors que l'analyse (OpenCV) a pu le lire.
+BROWSER_VIDEO_CODECS = {"h264", "hevc", "vp8", "vp9", "av1"}
+BROWSER_H264_PIX_FMTS = {"yuv420p", "yuvj420p"}
+PLAYABLE_CHECK_EXTENSIONS = {".mp4", ".m4v", ".mov", ".webm"}
 PROGRESS_INTERVAL_S = 2.0
 
 
@@ -27,8 +34,47 @@ class VideoConvertError(RuntimeError):
     pass
 
 
+def browser_unplayable(info: dict) -> bool:
+    """Vrai si la piste vidéo décrite par :func:`probe_streams` n'est lisible par aucun navigateur courant."""
+    codec = (info or {}).get("video")
+    if not codec:
+        return False  # illisible ou inconnu : rien n'est décidé ici (les contrôles d'import refusent ailleurs)
+    if codec not in BROWSER_VIDEO_CODECS:
+        return True
+    pix = (info or {}).get("pix_fmt") or ""
+    return codec == "h264" and bool(pix) and pix not in BROWSER_H264_PIX_FMTS
+
+
+def codec_label(info: dict) -> str:
+    """« prores », « h264 yuv422p10le »… pour les messages (codec et format de pixels si utile)."""
+    codec = (info or {}).get("video") or "inconnu"
+    pix = (info or {}).get("pix_fmt") or ""
+    return f"{codec} {pix}" if codec == "h264" and pix and pix not in BROWSER_H264_PIX_FMTS else codec
+
+
+def conversion_label(path: Path | str) -> str:
+    """Libellé de progression : « .avi en .mp4 » ou « .mov (codec prores) en H.264 »."""
+    path = Path(path)
+    if path.suffix.lower() in PLAYABLE_CHECK_EXTENSIONS:
+        try:
+            info = probe_streams(path)
+        except VideoConvertError:
+            info = {}
+        return f"{path.suffix} (codec {codec_label(info)}) en H.264"
+    return f"{path.suffix} en .mp4"
+
+
 def needs_conversion(path: Path | str) -> bool:
-    return Path(path).suffix.lower() in CONVERT_EXTENSIONS
+    path = Path(path)
+    suffix = path.suffix.lower()
+    if suffix in CONVERT_EXTENSIONS:
+        return True
+    if suffix in PLAYABLE_CHECK_EXTENSIONS and path.is_file():
+        try:
+            return browser_unplayable(probe_streams(path))
+        except VideoConvertError:  # pas de ffprobe : comportement historique (aucune conversion)
+            return False
+    return False
 
 
 def _tool(name: str) -> str:
@@ -48,7 +94,7 @@ def probe_streams(path: Path) -> dict:
     """Codecs et durée (ffprobe). ``{}`` si le fichier n'est pas lisible."""
     try:
         out = subprocess.run([_tool("ffprobe"), "-v", "error", "-show_entries",
-                              "stream=codec_type,codec_name:format=duration", "-of", "json", str(path)],
+                              "stream=codec_type,codec_name,pix_fmt:format=duration", "-of", "json", str(path)],
                              capture_output=True, text=True, timeout=120)
     except (subprocess.TimeoutExpired, OSError):
         return {}
@@ -59,13 +105,14 @@ def probe_streams(path: Path) -> dict:
     except ValueError:
         return {}
     streams = data.get("streams") or []
-    video = next((s.get("codec_name") for s in streams if s.get("codec_type") == "video"), None)
+    first_video = next((s for s in streams if s.get("codec_type") == "video"), {})
+    video = first_video.get("codec_name")
     audio = next((s.get("codec_name") for s in streams if s.get("codec_type") == "audio"), None)
     try:
         duration = float((data.get("format") or {}).get("duration") or 0)
     except (TypeError, ValueError):
         duration = 0.0
-    return {"video": video, "audio": audio, "duration": duration}
+    return {"video": video, "audio": audio, "duration": duration, "pix_fmt": first_video.get("pix_fmt") or ""}
 
 
 def _run(cmd: list[str], timeout: float, duration: float = 0.0, progress=None) -> bool:
@@ -121,7 +168,7 @@ def convert_to_mp4(source: Path, *, timeout: float = 3600, remove_source: bool =
     base = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(source), "-map", "0:v:0", "-map", "0:a:0?",
             "-sn", "-dn"]
     method = ""
-    if info["video"] in MP4_VIDEO_CODECS:
+    if info["video"] in MP4_VIDEO_CODECS and not browser_unplayable(info):
         audio = ["-c:a", "copy"] if (info.get("audio") in MP4_AUDIO_CODECS or not info.get("audio")) else \
             ["-c:a", "aac", "-b:a", "128k"]
         tag = ["-tag:v", "hvc1"] if info["video"] == "hevc" else []
@@ -136,6 +183,10 @@ def convert_to_mp4(source: Path, *, timeout: float = 3600, remove_source: bool =
     expected = float(info.get("duration") or 0)
     if not written.get("video") or (expected > 1 and float(written.get("duration") or 0) < expected * 0.97 - 1):
         target.unlink(missing_ok=True)
+        if source.suffix.lower() in PLAYABLE_CHECK_EXTENSIONS:
+            raise VideoConvertError(f"réencodage en H.264 impossible pour la vidéo « {source.suffix} » (codec "
+                                    f"{codec_label(info)} illisible dans un navigateur, fichier peut-être endommagé) : "
+                                    "exporte-la en .mp4 H.264 puis réimporte-la.")
         raise VideoConvertError(f"conversion du fichier « {source.suffix} » en .mp4 impossible "
                                 "(fichier endommagé ou codec non pris en charge) : exporte-le en .mp4 puis réimporte-le.")
     if remove_source:

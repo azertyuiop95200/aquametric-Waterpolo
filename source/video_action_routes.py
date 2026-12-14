@@ -181,7 +181,8 @@ def _convert_stored_video(db, match, job, upload_dir) -> bool:
             from services.video_duration import ensure_known_duration
             ensure_known_duration(source)
         return True
-    base_message = f"Conversion de la vidéo {source.suffix} en .mp4 (lecture dans le rapport)"
+    from services.video_convert import conversion_label
+    base_message = f"Conversion de la vidéo {conversion_label(source)} (lecture dans le rapport)"
     job.message = base_message + "."
     db.commit()
 
@@ -222,7 +223,10 @@ def _convert_parts(parts: list, db=None, job=None) -> list:
                 continue
             progress = None
             if db is not None and job is not None:
-                text = f"Conversion de la partie {index + 1}/{len(parts)} ({part.suffix}) en .mp4"
+                from services.video_convert import CONVERT_EXTENSIONS, conversion_label
+                text = (f"Conversion de la partie {index + 1}/{len(parts)} ({part.suffix}) en .mp4"
+                        if part.suffix.lower() in CONVERT_EXTENSIONS
+                        else f"Conversion de la partie {index + 1}/{len(parts)} ({conversion_label(part)})")
                 progress = _job_progress(db, job, text)
                 progress(0.0)
             converted.append(convert_to_mp4(part, progress=progress)[0])
