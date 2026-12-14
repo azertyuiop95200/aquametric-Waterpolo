@@ -1428,6 +1428,8 @@ _P2_328_HEADERS = {
     # grec
     'omada': 'equipe', 'paiktis': 'joueur', 'paiktria': 'joueur', 'periodos': 'periode', 'energeia': 'type',
     'apotelesma': 'issue', 'termatofylakas': 'gardienne', 'sxolio': 'note', 'scholio': 'note',
+    # P2-419 : temps RESTANT en grec (sans ambiguïté, contrairement à « Χρόνος » seul)
+    'chronos_pou_apomenei': 'chrono', 'ypoloipos_chronos': 'chrono', 'enapomeinas_chronos': 'chrono',
     # serbe cyrillique (forme translittérée absente du latin de P2-327)
     'rezultat_akcije': 'issue',
 }

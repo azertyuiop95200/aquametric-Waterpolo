@@ -33,3 +33,18 @@ def test_cyrillic_cp1251_csv_is_imported_like_utf8(text, encoding, names):
                                   "Ålesund, Øyvind, Søren\n", "Ève, Éloïse, À CÔTÉ, ÉTÉ\n"])
 def test_western_text_is_never_taken_for_cyrillic_or_greek(text):
     assert _decode(text.encode("cp1252")) == text
+
+
+@pytest.mark.parametrize("header", ["Χρόνος που απομένει", "Υπόλοιπος χρόνος"])
+@pytest.mark.parametrize("encoding", ["utf-8", "cp1253"])
+def test_greek_remaining_time_header_is_chrono_p2_419(header, encoding):
+    text = f"Περίοδος;Ομάδα;Παίκτρια;Ενέργεια;Αποτέλεσμα;{header}\n1;A;7 Παπαδοπούλου;Σουτ;Γκολ;7:30\n"
+    _, parsed, errors, _ = merge_csv_files([("gr.csv", text.encode(encoding))])
+    assert not errors, errors
+    assert [(e["type"], e["issue"], e.get("nom")) for e in parsed] == [("tir", "but", "Παπαδοπούλου")]
+
+
+def test_greek_bare_time_header_still_refused_as_ambiguous():
+    text = "Περίοδος;Ομάδα;Παίκτρια;Ενέργεια;Αποτέλεσμα;Χρόνος\n1;A;7;Σουτ;Γκολ;7:30\n"
+    _, parsed, errors, _ = merge_csv_files([("gr.csv", text.encode("utf-8"))])
+    assert not parsed and "chrono" in errors[0]

@@ -3339,8 +3339,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   l'Ouest), Windows-1251 / 1253 essayés ; retenu celui dont ≥ 90 % des lettres sont dans l'alphabet et la proportion
   de voyelles la plus naturelle. Test : `tests/test_import_cyrillic_greek_p2_418.py` (10 tests, 6 échouent sans le
   correctif ; import russe / serbe identique à l'UTF-8 ; français, allemand, scandinave jamais touchés).
-  Lacune notée (non traitée) : en-tête grec « Χρόνος που απομένει » (temps RESTANT, sans ambiguïté) non reconnu
-  comme `chrono` (seul « Χρόνος » est volontairement refusé, P2-328).
+- [x] **P2-419** (passage 269) En-tête grec « Χρόνος που απομένει » / « Υπόλοιπος χρόνος » (temps RESTANT, sans
+  ambiguïté) non reconnu comme `chrono` : fichier grec refusé. Ajouté aux synonymes de P2-328 ; « Χρόνος » seul reste
+  refusé comme ambigu. Tests : 5 dans `tests/test_import_cyrillic_greek_p2_418.py`.
 
 ### P3 — nettoyage / optimisation
 - [x] **P3-93** (passage 187) Décimaux affichés avec un point (« 0.0–6.1 s · moment repéré à 2.0 s » dans les
