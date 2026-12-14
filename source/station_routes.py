@@ -35,6 +35,8 @@ from services.accords import nb
 
 router = APIRouter()
 templates = Jinja2Templates(directory=Path(__file__).resolve().parent / "templates")
+from services.rating_labels import heure_fr as _heure_fr  # noqa: E402  (P2-424 : heures à l'heure de Paris)
+templates.env.globals["heure_fr"] = _heure_fr
 MAX_IMPORT_BYTES = 40 * 1024 * 1024       # résultats (codage + suivi), jamais de vidéo
 TOKEN_PREFIX = "aqs_"
 

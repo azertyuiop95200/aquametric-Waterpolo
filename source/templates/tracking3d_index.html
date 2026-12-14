@@ -72,7 +72,7 @@
         <td>{{ modes.get(j.mode or 'tracking') }}</td>
         <td>{% if j.mode == 'youtube' %}—{% else %}<span class="t3d-status t3d-{{ j.status }}">{{ {'uploaded':'à lancer','calibrated':'à lancer','queued':'en attente','running':'en cours','done':'terminée','error':'erreur'}.get(j.status, j.status) }}</span>{% if j.status in ['queued','running'] %} {{ j.progress }} %{% endif %}{% endif %}</td>
         <td class="num">{% if j.mode == 'youtube' %}—{% else %}{{ '%.0f'|format(j.duration_s) }} s{% endif %}</td>
-        <td>{{ j.created_at.strftime('%d/%m/%Y %H:%M') if j.created_at else '' }}</td>
+        <td>{{ heure_fr(j.created_at) }}</td>
         <td><a class="mini-link" href="/tracking-3d/jobs/{{ j.id }}{% if j.mode != 'youtube' and j.status in ['uploaded','calibrated'] %}/calibrate{% endif %}">Ouvrir →</a></td>
       </tr>
     {% endfor %}

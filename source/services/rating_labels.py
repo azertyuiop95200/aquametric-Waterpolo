@@ -330,6 +330,22 @@ def date_fr(value) -> str:
     return f"{d}/{mo}/{y}" + (f" {h}:{mi}" if h else "")
 
 
+def heure_fr(value, with_time=True) -> str:
+    """P2-424 : horodatage enregistré par le serveur (UTC, souvent sans fuseau dans la base) affiché à l'heure de Paris
+    (« 14/12/2026 19:40 » pour 18:40 UTC en hiver, 20:40 en été). Sans base de fuseaux sur le serveur : heure UTC
+    écrite « UTC » (jamais une heure fausse sans le dire). Vide / non daté : « »."""
+    from datetime import datetime, timezone
+    if not isinstance(value, datetime):
+        return ""
+    dt = value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    try:
+        from zoneinfo import ZoneInfo
+        local, suffix = dt.astimezone(ZoneInfo("Europe/Paris")), ""
+    except Exception:  # base de fuseaux absente
+        local, suffix = dt.astimezone(timezone.utc), " UTC"
+    return local.strftime("%d/%m/%Y %H:%M") + suffix if with_time else local.strftime("%d/%m/%Y")
+
+
 def vclock(seconds) -> str:
     """P3-377 : instant vidéo « mm:ss », « h:mm:ss » dès une heure de vidéo (plus de « 65:10 »)."""
     try:
@@ -359,6 +375,7 @@ def install_rating_labels(env) -> None:
         dec=dec,
         video_type_label=video_type_label,
         date_fr=date_fr,
+        heure_fr=heure_fr,
     )
     try:
         from services.event_labels import event_label, phase_label

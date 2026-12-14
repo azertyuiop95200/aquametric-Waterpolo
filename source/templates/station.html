@@ -25,7 +25,7 @@
       {% if new_token %}<p class="notice" id="newStationToken">Nouvelle clé (copie-la maintenant) : <code>{{ new_token }}</code></p>{% endif %}
       <form method="post" action="/station/tokens" class="actions inline-form"><label>Nom de l’ordinateur <input name="label" placeholder="PC du club"></label><button class="btn secondary" type="submit">Créer une clé</button></form>
       {% if tokens %}<table class="metric-table"><thead><tr><th>Ordinateur</th><th>Créée</th><th>Dernier envoi</th><th></th></tr></thead><tbody>
-      {% for t in tokens %}<tr><td>{{ t.label }}</td><td>{{ t.created_at.strftime('%d/%m/%Y') if t.created_at else '' }}</td><td>{{ t.last_used_at.strftime('%d/%m/%Y %H:%M') if t.last_used_at else '—' }}</td>
+      {% for t in tokens %}<tr><td>{{ t.label }}</td><td>{{ heure_fr(t.created_at, False) }}</td><td>{{ heure_fr(t.last_used_at) or '—' }}</td>
         <td>{% if t.revoked %}révoquée{% else %}<form method="post" action="/station/tokens/{{ t.id }}/revoke"><button class="btn secondary" type="submit">Révoquer</button></form>{% endif %}</td></tr>{% endfor %}
       </tbody></table>{% endif %}
     </div>

@@ -3370,8 +3370,28 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   que .xlsx (« Short Time » = h:mm → m:ss saisi, P1-111) ; DOCTYPE / ENTITY refusés comme `timeline_xml`. Les
   timelines Sportscode / Nacsport restent détectées AVANT (aucun changement). Test :
   `tests/test_import_spreadsheetml_p2_422.py` (5 tests).
+- [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
+  `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
+  locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D
+  (`match_tracking.html`) → « 18:40 » lu comme l'heure de Paris (19:40 en hiver, 20:40 en été ; date du lendemain
+  après 22 h / 23 h UTC). Corrigé : `services/rating_labels.heure_fr` (naïf = UTC → Europe/Paris, heure d'été comprise ;
+  sans base de fuseaux sur le serveur : « … UTC » écrit, jamais une heure fausse sans le dire), global Jinja de tous
+  les environnements concernés (`install_rating_labels` + `station_routes`, `tracking3d_routes`, `tracking_routes`) ;
+  `dashboard.html` (« … UTC ») passé aussi à l'heure de Paris pour la cohérence. Restent en UTC ÉCRIT : « généré le … UTC »
+  du rapport. Test : `tests/test_heure_paris_p2_424.py` (3 tests).
 
 ### P3 — nettoyage / optimisation
+
+- [x] **P3-423** (passage 271, accessibilité — jamais sondée) Champs de formulaire SANS nom accessible (lecteur d'écran :
+  « zone de texte » sans plus) : page de codage `/codage` ×9 (vidéo locale, liens YouTube, période, temps restant, noms
+  des équipes A / B, catégorie, fichiers de stats, mode d'import), `/simulation` ×2 (joueuse absente),
+  `/player-intelligence` (recherche), `/analysis-library` + `/static/elite-video-atlas.html` (filtres),
+  `/analysis/video-session-elite` (choix du match) ; graphiques SVG du rapport statistique sans nom (évolution du score,
+  occupation du bassin, réseau de passes) ; bassin cliquable du codage ; libellé anglais de `tactical_chess.html`.
+  Corrigé par `aria-label` (aucun changement visuel : `label{display:grid}` global de `style.css` aurait cassé les
+  lignes « Période … Restant … »). Test : `tests/test_form_labels_p3_423.py` (balaye TOUTES les pages HTML GET sans
+  paramètre ou avec l'identifiant du match — routeurs inclus via `original_router` — : chaque champ visible a un
+  label / aria-label / title, chaque image un alt, `lang="fr"` ; graphiques nommés). Le 1er test échoue sans le correctif.
 - [x] **P3-93** (passage 187) Décimaux affichés avec un point (« 0.0–6.1 s · moment repéré à 2.0 s » dans les
   extraits du rapport HTML, vitesses / erreurs de calibration / temps du suivi 3D, « buts par match » des
   compétitions, début des séquences tactiques) au milieu d'un rapport en virgules : `|replace('.', ',')` sur 11
@@ -8395,5 +8415,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   avec P2-420 ; 2 826 passés en 12 min 34 avec P2-420 → P2-422 (fichiers rapidocr ignorés).
 - Lacunes : `.xlsb` (Excel binaire 2007+) et `.numbers` toujours refusés avec la marche à suivre ; tchèque en
   Windows-1250 toujours lu en Windows-1252 (P2-417).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.
+
+
+### 2026-12-14 ~18:40–19:20 UTC (passage 271)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 270.
+- Sondes nouvelles (jamais faites) : (1) **accessibilité** de TOUTES les pages HTML GET (routeurs inclus) : `lang`,
+  nom accessible des champs, `alt` des images, boutons vides, identifiants en double, graphiques SVG → P3-423 ;
+  (2) **fuseau horaire** des heures affichées → P2-424 ; (3) liens YouTube exotiques (live, music, shorts, nocookie,
+  `/v/`, `app=desktop`, playlist seule, chaîne `/@club/live`) : justes (lien sans https:// normalisé avant, P2-56).
+- Fait : P3-423, P2-424.
+- Tests : 5 ajoutés (le balayage P3-423 échoue sans le correctif) ; suite complète locale 2 831 passés, 22 sautés en 11 min 05 (fichiers rapidocr ignorés).
+- Lacunes : lien « Importer » de la barre de codage (`<label><input type=file hidden><u>`) inaccessible au clavier
+  (l'import du formulaire plus bas de la même page l'est) — non traité, faible gain.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.

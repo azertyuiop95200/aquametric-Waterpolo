@@ -34,6 +34,8 @@ from services.tracking_setup import (auto_points, compact, halftime_from_coding,
 log = logging.getLogger(__name__)
 router = APIRouter()
 templates = Jinja2Templates(directory=Path(__file__).resolve().parent / "templates")
+from services.rating_labels import heure_fr as _heure_fr  # noqa: E402  (P2-424 : heures à l'heure de Paris)
+templates.env.globals["heure_fr"] = _heure_fr
 STALE_RUN = timedelta(hours=3)
 
 
