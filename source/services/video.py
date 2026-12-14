@@ -41,6 +41,13 @@ def youtube_links(text: str) -> list[str]:
     return [normalize_video_url(m.group(0)) for m in _YT_LINK.finditer(text or "")]
 
 
+# P2-398 : chemins du lecteur intégré qui ressemblent à un identifiant de 11 caractères mais désignent le DIRECT d'une
+# chaîne (« /embed/live_stream?channel=UC… », code d'intégration du site d'un club) ou une liste de lecture
+# (« /embed/videoseries?list=… »). Avant, « live_stream » était pris pour l'identifiant d'une vidéo : lecteur du rapport
+# vide (paramètre channel perdu), liens horodatés « watch?v=live_stream&t=… » morts. Traités comme une liste de lecture.
+_EMBED_PSEUDO_IDS = {"live_stream", "videoseries"}
+
+
 def youtube_embed(url: str) -> str | None:
     if not url or not is_http_url(url):
         return None
@@ -65,6 +72,8 @@ def youtube_embed(url: str) -> str | None:
     for pattern in patterns:
         match = re.search(pattern, target)
         if match:
+            if match.group(1).lower() in _EMBED_PSEUDO_IDS:
+                return None  # P2-398 : direct d'une chaîne / liste de lecture, pas une vidéo précise
             return f"https://www.youtube.com/embed/{match.group(1)}?enablejsapi=1&playsinline=1"
     return None
 

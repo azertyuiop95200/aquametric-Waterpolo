@@ -2690,6 +2690,9 @@ def _elapsed_to_clock(row, period_s=None, overtime_s=None):
     raw = row.pop('_ecoule', '')
     if row.get('situation') == SHOOTOUT:
         return None  # séance de tirs au but : chrono déjà mis à 0:00
+    if re.search(r'\b(?:rest|reste|restante?s?|remaining|left)\b', raw, re.I):
+        # P2-399 : parse_clock retire « restant » d'un chrono ; ici la colonne est un temps ÉCOULÉ : contradiction.
+        return f"temps écoulé « {raw[:20]} » marqué « restant » — le mettre dans une colonne chrono (temps restant)"
     if re.match(r'^\d{1,2}[.,]\d{2}$', raw):
         return f"temps écoulé « {raw} » ambigu (minutes.secondes ou minutes décimales ?) — écrire m:ss, ex. 0:30"
     try:

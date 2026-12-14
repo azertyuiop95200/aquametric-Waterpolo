@@ -101,10 +101,20 @@ def coded_label(value, table) -> str:
     return table.get(key) or (key.replace('_', ' ')[:1].upper() + key.replace('_', ' ')[1:])
 
 
+# P2-399 : « 7:00 restant », « reste 7:00 », « 7:00 rest. » (le mot répète que le chrono est le temps RESTANT, comme
+# ce format l'attend) et le deux-points pleine chasse « 7：00 » (clavier asiatique ; les chiffres pleine chasse étaient
+# déjà lus) étaient refusés « illisible ». Le mot n'est retiré que s'il entoure un temps ; « écoulé » n'est jamais traduit.
+_REMAINING_WORDS = re.compile(r'^(?:reste|restant|remaining)\s*:?\s*(?P<a>.+?)$|^(?P<b>.+?)\s*(?:restante?s?|rest\.?|remaining|left)$',
+                              re.I)
+
+
 def parse_clock(s):
-    s = str(s).strip()
+    s = str(s).strip().replace('\uff1a', ':')
     if not s:
         return None
+    marked = _REMAINING_WORDS.match(s)
+    if marked and re.search(r'\d', marked.group('a') or marked.group('b')):
+        s = (marked.group('a') or marked.group('b')).strip()
     # P1-392 : « -0:10 » était lu 0:10 (int('-0') == 0, signe perdu) : un chrono de tableau n'est jamais négatif.
     if s.startswith(('-', '\u2212')):
         raise ValueError(f"chrono '{s}' négatif : un temps de jeu n'est jamais négatif (écrire m:ss, ex. 7:30)")
