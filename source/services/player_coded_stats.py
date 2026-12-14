@@ -8,7 +8,7 @@ fichiers, s'il est unique) : il est dit sur la fiche, et un nom lu différent es
 """
 import csv
 import io
-import unicodedata
+from analytics.translit import fold_ascii
 
 from sqlalchemy import select
 
@@ -27,7 +27,7 @@ BOX_COLUMNS = {"buts": "buts", "tirs": "tirs", "passes_decisives": "passes_dec",
 
 
 def _norm(x):
-    x = unicodedata.normalize("NFKD", str(x or "")).encode("ascii", "ignore").decode().casefold()
+    x = fold_ascii(x)  # P2-430 : un nom cyrillique / grec n'est plus réduit à « » (toutes égales entre elles)
     return " ".join("".join(c if c.isalnum() else " " for c in x).split())
 
 

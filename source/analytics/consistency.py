@@ -42,8 +42,8 @@ def _pl(n, sing, plur):
 
 
 def _norm_label(value):
-    import unicodedata
-    v = unicodedata.normalize('NFKD', value or '').encode('ascii', 'ignore').decode().lower()
+    from .translit import fold_ascii
+    v = fold_ascii(value)  # P2-430
     return ' '.join(v.replace('.', '').replace('_', ' ').split())
 
 

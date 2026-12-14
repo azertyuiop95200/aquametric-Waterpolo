@@ -3400,6 +3400,30 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P3-425** (passage 272, lacune notée au passage 271) « Importer » de la barre du journal de codage
   (`<label><input type=file hidden><u>`) inaccessible au clavier → vrai `<button type="button" id="impBtn">` qui ouvre
   le sélecteur de fichiers (champ nommé par `aria-label`). Test : `tests/test_coding_import_button_p3_425.py`.
+- [x] **P2-430** (passage 273, entrées 1/2 + fiches joueuses / clubs) Lettres latines **sans décomposition Unicode**
+  (ł đ ı ø æ œ ß þ ð…) EFFACÉES par le repli ASCII : « Słupek » → « supek », « Takım » → « takm », « Đorđević » →
+  « orevic » (≠ « Ђорђевић » → « djordjevic »), « Weiß » → « wei ». Et trois normalisations hors `fold_ascii`
+  (`services/club_names.same_club`, `services/player_coded_stats._norm`, `analytics/consistency._norm_label`)
+  effaçaient encore le cyrillique / grec : « VK Партизан » = « VK Црвена звезда » (même club !), tout nom cyrillique
+  de l'effectif plié en « » (joueuse codée hors effectif comptée dans l'effectif, nom différent non signalé).
+  FAIT : table `_LATIN` dans `analytics/translit.py` (« đ » → « dj » comme « ђ », latin de Gaj) ; les trois
+  normalisations passent par `fold_ascii`. Test : `tests/test_fold_latin_letters_p2_430.py` (11).
+- [x] **P2-431** (passage 273, entrées 1/2) Exports **polonais** (« Kwarta / Drużyna / Czepek / Zawodniczka / Akcja /
+  Wynik / Sytuacja », « Rzut », « Bramka », « Obroniony », « Niecelny », « Słupek », « Wykluczenie », « Strata piłki »,
+  « Przewaga », « Osłabienie », « Kontratak ») : fichier ENTIER refusé. FAIT : mêmes règles que P2-327 ; « Czas » =
+  colonne de temps ambiguë (refus avec consigne) ; « Obrona » (défense en général) non lu comme arrêt ; noms
+  « Imię i nazwisko » / « Nazwisko » lus à côté du bonnet. Windows-1250 polonais déjà détecté (P2-417) — vérifié.
+- [x] **P2-432** (passage 273, entrées 1/2) Exports **turcs** (« Periyot / Takım / Bone / İsim / Aksiyon / Sonuç /
+  Durum », « Şut », « Atış », « Kurtarış », « Dışarı », « Direk », « İhraç », « Top kaybı », « Sayısal üstünlük »)
+  refusés ; en **Windows-1254** (Excel turc) lus en Windows-1250 (« Takým », « Ayţe »). FAIT : vocabulaire (mêmes
+  règles ; « Süre » ambigu) + `_turkish()` dans `_decode_bytes` : « ş / Ş / İ » présents et AUCUN octet propre au
+  tchèque / slovaque / croate / polonais / roumain → Windows-1254. Limite : islandais (« þ ») lu comme turc — il
+  était déjà mal lu avant (Windows-1250 à cause de « ð »).
+- [x] **P2-433** (passage 273, lacune P2-429) **Roumain en Windows-1250** non détecté (« Echipă » lu « Echipã »,
+  « Ţurcanu » « Þurcanu »). FAIT : vote roumain dans `_central_european` (« ş » = octet du « º » entre / autour de lettres,
+  jamais « Nº » / « nº » / « 1º » ; « ţ » avec « ă ») ; portugais Windows-1252 (« São », « Situação », « Nº ») inchangé.
+  Test P2-431 → P2-433 : `tests/test_polish_turkish_exports_p2_431.py` (12). Lacune connue (avant ce passage aussi) :
+  un court texte tchèque sans « ř » + í/á/é (« Střela » seul) reste lu en Windows-1252.
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D
@@ -8475,5 +8499,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Tests : 26 ajoutés ; suite complète locale 2 832 passés, 22 sautés en 9 min 10 avec P3-425 (fichiers rapidocr ignorés) ;
   2 857 passés, 22 sautés en 8 min 50 avec P2-426 → P2-429.
 - Lacunes : roumain / polonais en Windows-1250 non détectés (UTF-8 seulement) ; polonais, turc, japonais non couverts.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.
+
+
+### 2026-12-14 ~20:40–21:20 UTC (passage 273)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 272.
+- Sondes nouvelles : (1) **lettres latines sans décomposition** (ł đ ı ø ß…) effacées par le repli ASCII, et trois
+  normalisations hors `fold_ascii` qui effaçaient encore le cyrillique (clubs « VK Партизан » = « VK Црвена звезда »,
+  noms d'effectif cyrilliques tous égaux) → P2-430 ; (2) langues polonaise / turque (lacune du passage 272) → P2-431,
+  P2-432 (+ Windows-1254) ; (3) roumain en Windows-1250 (lacune P2-429) → P2-433.
+- Fait : P2-430, P2-431, P2-432, P2-433.
+- Tests : 23 ajoutés ; suite complète locale 2 880 passés, 22 sautés en 10 min 00 (fichiers rapidocr ignorés).
+- Lacunes : islandais Windows-1252 mal lu (déjà avant, désormais en Windows-1254 au lieu de 1250) ; court texte
+  tchèque sans « ř » + voyelle longue lu en Windows-1252 ; japonais / chinois non couverts (water-polo marginal en
+  exports CSV).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.

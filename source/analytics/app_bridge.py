@@ -293,6 +293,11 @@ def _decode_bytes(raw):
     non_latin = _cyrillic_or_greek(raw, win)
     if non_latin is not None:
         return non_latin
+    # P2-432 : Excel turc enregistre en Windows-1254 : lu en Windows-1250 / 1252, « Takım » devenait « Takým », « Şut »
+    # « Ţut » / « Þut » (colonnes obligatoires « absentes », fichier entier refusé) et « Ayşe » « Ayţe ».
+    turkish = _turkish(raw)
+    if turkish is not None:
+        return turkish
     mac = raw.decode('mac_roman')
     central = _central_european(raw)
     # P2-417 : Excel en croate / serbe / hongrois / tchèque / polonais enregistre en Windows-1250 : lu en Windows-1252,
@@ -309,6 +314,24 @@ def _decode_bytes(raw):
 _CE_BYTES = frozenset(b'\xe6\xc6\xf0\xd0\xb3\xa3\xb9\xa5\xf5\xd5\xfb\xdb\xbc\xbe')
 _WEST_BYTES = frozenset(b'\xe0\xc0\xf9\xd9\xea\xca\xf1\xd1\xe3\xc3\xe5\xc5')
 _ASCII_VOWELS = frozenset(b'aeiouyAEIOUY')
+
+
+# « ş Ş İ » en Windows-1254 = « þ Þ Ý » islandais en Windows-1252 et « ţ Ţ Ý » en Windows-1250 ; ces lettres décident
+# du turc SAUF si un octet propre au tchèque, slovaque, croate, polonais ou roumain est présent (š ž ř ě č ů ł ą ć ş ă…).
+_TURKISH_BYTES = frozenset(b'\xfe\xde\xdd')
+_NOT_TURKISH_BYTES = frozenset(b'\x8a\x9a\x8e\x9e\xf8\xd8\xec\xcc\xe8\xc8\xf9\xd9\xb3\xa3\xb9\xa5\xe6\xc6'
+                               b'\xba\xaa\xe3\xc3\xbe\xbc\xf5\xfb\x9d\x8d\xef\xcf\xf2\xd2')
+
+
+def _turkish(raw):
+    """P2-432 : texte décodé en Windows-1254 si « ş / Ş / İ » y figurent sans lettre d'une autre langue, sinon None."""
+    present = set(raw)
+    if not (present & _TURKISH_BYTES) or present & _NOT_TURKISH_BYTES:
+        return None
+    try:
+        return raw.decode('cp1254')
+    except UnicodeDecodeError:
+        return None
 
 
 def _central_european(raw):
@@ -335,7 +358,24 @@ def _central_european(raw):
             czech += 1
         elif b == 0xec and i and chr(raw[i - 1]).isalpha() and nxt < 0x80 and chr(nxt).isalpha():
             czech += 1
-    if ce + max(caron, 0) + czech <= west:
+    # P2-433 : roumain — « ş » (octet du « º » ordinal, jamais entre deux lettres en Europe de l'Ouest) et « ţ » (octet du
+    # « þ » islandais) avec « ă » (octet du « ã » portugais) : le roumain l'emporte sur le portugais / l'islandais.
+    romanian = 0
+    has_breve = any(b in (0xe3, 0xc3) for b in high)
+    for i, b in enumerate(raw):
+        prev = chr(raw[i - 1]) if i else ' '
+        nxt = chr(raw[i + 1]) if i + 1 < len(raw) else ' '
+        prev2 = chr(raw[i - 2]) if i > 1 else ' '
+        # entre deux lettres, en début de mot (« Ştefan »), ou en fin d'un mot d'au moins deux lettres (« Mureş ») —
+        # jamais « Nº » / « nº » / « 1º » (numéro, ordinal)
+        if b in (0xba, 0xaa) and ((prev.isalpha() and nxt.isalpha()) or (nxt.isalpha() and not prev.isalnum())
+                                  or (prev.isalpha() and prev2.isalpha() and prev.islower())):
+            romanian += 2
+        elif b in (0xfe, 0xde) and has_breve:
+            romanian += 2
+    if romanian:
+        west -= sum(1 for b in high if b in (0xe3, 0xc3))
+    if ce + max(caron, 0) + czech + romanian <= west:
         return None
     try:
         return raw.decode('cp1250')
@@ -1521,11 +1561,49 @@ for _src, _dst in (({'echipa': 'equipe', 'jucator': 'joueur', 'jucatoare': 'joue
     for _k, _v in _src.items():
         _dst.setdefault(_k, _v)
 
+# P2-431 : exports POLONAIS (« Kwarta / Drużyna / Zawodniczka / Akcja / Wynik », « Rzut », « Bramka », « Obroniony »,
+# « Słupek », « Wykluczenie », « Przewaga », « Osłabienie ») : fichier entier refusé avant (et « Słupek » plié en
+# « supek » avant P2-430). Mêmes règles que P2-327 ; « Czas » (restant, écoulé ou vidéo ?) reste refusé avec la consigne ;
+# « Obrona » (défense en général) n'est pas lu comme un arrêt.
+for _src, _dst in (({'kwarta': 'periode', 'czesc': 'periode', 'druzyna': 'equipe', 'zespol': 'equipe',
+                     'zawodnik': 'joueur', 'zawodniczka': 'joueur', 'czepek': 'joueur', 'numer_czepka': 'joueur',
+                     'akcja': 'type', 'zdarzenie': 'type', 'wynik': 'issue', 'bramkarz': 'gardienne',
+                     'bramkarka': 'gardienne', 'uwagi': 'note', 'pozostaly_czas': 'chrono', 'sytuacja': 'situation'},
+                    HEADER_SYNONYMS),
+                   ({'rzut': 'tir', 'strzal': 'tir', 'bramka': 'but', 'wykluczenie': 'exclusion', 'strata': 'perte',
+                     'strata_pilki': 'perte', 'przechwyt': 'interception', 'przechwyt_pilki': 'interception',
+                     'czas_dla_druzyny': 'temps_mort', 'podanie': 'passe', 'rzut_karny': 'penalty'}, TYPE_SYNONYMS),
+                   ({'bramka': 'but', 'obroniony': 'arret', 'obroniona': 'arret', 'obronione': 'arret',
+                     'niecelny': 'hors_cadre', 'niecelna': 'hors_cadre', 'obok': 'hors_cadre', 'aut': 'hors_cadre',
+                     'slupek': 'poteau', 'poprzeczka': 'poteau', 'zablokowany': 'contre', 'zablokowana': 'contre'},
+                    ISSUE_SYNONYMS),
+                   ({'przewaga': 'superiorite', 'oslabienie': 'inferiorite', 'kontratak': 'contre_attaque',
+                     'kontra': 'contre_attaque', 'rzut_karny': 'penalty'}, SITUATION_SYNONYMS)):
+    for _k, _v in _src.items():
+        _dst.setdefault(_k, _v)
+# P2-432 : exports TURCS (« Periyot / Takım / Oyuncu / Bone / Aksiyon / Sonuç », « Şut », « Atış », « Kurtarış »,
+# « Direk », « İhraç », « Top kaybı », « Sayısal üstünlük ») : fichier entier refusé avant (« Takım » plié « takm »
+# avant P2-430). Mêmes règles ; « Süre » (restant, écoulé ou vidéo ?) reste refusé avec la consigne.
+for _src, _dst in (({'periyot': 'periode', 'ceyrek': 'periode', 'takim': 'equipe', 'oyuncu': 'joueur',
+                     'bone': 'joueur', 'bone_no': 'joueur', 'forma_no': 'joueur', 'aksiyon': 'type', 'olay': 'type',
+                     'eylem': 'type', 'sonuc': 'issue', 'kaleci': 'gardienne', 'aciklama': 'note',
+                     'kalan_sure': 'chrono', 'durum': 'situation'}, HEADER_SYNONYMS),
+                   ({'atis': 'tir', 'ihrac': 'exclusion', 'top_kaybi': 'perte', 'top_calma': 'interception',
+                     'mola': 'temps_mort', 'pas': 'passe'}, TYPE_SYNONYMS),
+                   ({'kurtaris': 'arret', 'kurtarildi': 'arret', 'disari': 'hors_cadre', 'auta': 'hors_cadre',
+                     'direk': 'poteau', 'direkten_dondu': 'poteau', 'bloklandi': 'contre'}, ISSUE_SYNONYMS),
+                   ({'sayisal_ustunluk': 'superiorite', 'ustunluk': 'superiorite', 'sayisal_eksiklik': 'inferiorite',
+                     'eksik_oyuncu': 'inferiorite', 'kontra_atak': 'contre_attaque', 'hizli_hucum': 'contre_attaque',
+                     'esit_oyun': 'jeu_place'}, SITUATION_SYNONYMS)):
+    for _k, _v in _src.items():
+        _dst.setdefault(_k, _v)
+
 
 _CAP_HEADERS = ('cap', 'bonnet', '#', 'no', 'num', 'numero', 'cap_number', 'cap_no', 'cap_#', 'numero_de_bonnet',
                 'n_bonnet', 'n_de_bonnet', 'n', 'n_', 'no.', 'n.', 'player_#', 'player_number', 'player_no', 'cap_n',
                 'numero_joueuse', 'numero_joueur', 'n_joueuse', 'n_joueur', 'shirt', 'shirt_number', 'player_cap', 'gorro', 'dorsal', 'calottina', 'calotta', 'touca', 'numero_da_touca',
                 'broj', 'broj_kape', 'kapa', 'sapka', 'sapkaszam', 'cislo', 'cislo_hrace', 'cepicka', 'casca',
+                'czepek', 'numer_czepka', 'bone', 'bone_no', 'forma_no',
                 'goalkeeper_cap', 'goalkeeper_number', 'goalie_cap', 'goalie_number', 'keeper_cap', 'keeper_number')
 
 
@@ -1565,7 +1643,7 @@ HEADER_SYNONYMS.update({h: 'zone' for h in ('zone_tir', 'zone_de_tir', 'zone_du_
 # « Minute » / « Heure » n'en font pas partie : une colonne « Minute » contient le plus souvent des minutes entières
 # (« 5 » = 5 min, lu 5 s comme chrono) et « Heure » l'heure du jour ; elles restent refusées (renommer la colonne).
 AMBIGUOUS_TIME_HEADERS = frozenset({'time', 'temps', 'tiempo', 'tempo', 'zeit', 'ido', 'vrijeme', 'vreme', 'tijd',
-                                    'vremja', 'chronos', 'xronos', 'cas', 'timp'})  # P2-427 / P2-429 : « Čas », « Timp »
+                                    'vremja', 'chronos', 'xronos', 'cas', 'timp', 'czas', 'sure'})  # P2-427 / P2-429 / P2-431 / P2-432
 _TIME_KINDS = {'chrono': 'chrono', 'restant': 'chrono', 'temps_restant': 'chrono', 'remaining': 'chrono',
                'temps_ecoule': '_ecoule', 'ecoule': '_ecoule', '_ecoule': '_ecoule', 'elapsed': '_ecoule',
                'video_s': 'video_s', 'video': 'video_s'}
@@ -1696,7 +1774,10 @@ NAME_HEADERS.update({
     'prezime', 'ime_igraca', 'ime_igracice', 'naam', 'naam_speler', 'achternaam', 'jmeno', 'jmeno_hrace', 'prijmeni',
     'imja', 'familija', 'fio', 'onoma', 'onomateponymo', 'eponymo', 'nume', 'nume_jucator', 'prenume',
     'jugador', 'jugadora', 'giocatore', 'giocatrice', 'spieler', 'spielerin', 'jatekos', 'igrac', 'igracica', 'speler',
-    'speelster', 'igrok', 'paiktis', 'paiktria', 'jogador', 'jogadora', 'hrac', 'hracka', 'jucator', 'jucatoare'})
+    'speelster', 'igrok', 'paiktis', 'paiktria', 'jogador', 'jogadora', 'hrac', 'hracka', 'jucator', 'jucatoare',
+    # P2-431 / P2-432 : polonais, turc
+    'imie', 'imie_i_nazwisko', 'nazwisko', 'zawodnik', 'zawodniczka', 'isim', 'ad_soyad', 'adi_soyadi',
+    'oyuncu_adi', 'soyad', 'oyuncu'})
 
 
 REQUIRED_COLUMNS = ('periode', 'chrono', 'equipe', 'type')
@@ -2041,7 +2122,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     if missing:
         hint = ''
         temps_cols = fields & {'time', 'temps', 'heure', 'minute', 'tiempo', 'tempo', 'zeit', 'ido', 'vrijeme', 'vreme',
-                               'tijd', 'minuto', 'minuti', 'minuut', 'vremja', 'chronos', 'xronos', 'cas', 'timp'}
+                               'tijd', 'minuto', 'minuti', 'minuut', 'vremja', 'chronos', 'xronos', 'cas', 'timp', 'czas', 'sure'}
         temps_hint = ("une colonne « temps » existe mais ne dit pas lequel : la renommer « chrono » si c'est le temps "
                       "RESTANT au tableau, « temps_ecoule » si c'est le temps écoulé dans la période, « video_s » si c'est "
                       "le temps de la vidéo" + (" — ou choisir à l'import le sens de la colonne « Temps »"

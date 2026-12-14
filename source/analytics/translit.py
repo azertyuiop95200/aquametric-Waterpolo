@@ -21,6 +21,15 @@ _GREEK = {
     'μ': 'm', 'ν': 'n', 'ξ': 'x', 'ο': 'o', 'π': 'p', 'ρ': 'r', 'σ': 's', 'ς': 's', 'τ': 't', 'υ': 'y', 'φ': 'f',
     'χ': 'ch', 'ψ': 'ps', 'ω': 'o',
 }
+# P2-430 : lettres latines SANS décomposition Unicode (NFKD ne les sépare pas de leur signe) : avant, effacées par
+# ``encode('ascii', 'ignore')`` — « Słupek » (poteau, polonais) donnait « supek », « Đorđević » « orevic », « Takım »
+# « takm », « Weiß » « wei », « Sørensen » « srensen ». « đ » suit le cyrillique « ђ » (« dj ») comme le veut le latin
+# de Gaj (« Đorđević » = « Ђорђевић » = « djordjevic »).
+_LATIN = {
+    'ł': 'l', 'đ': 'dj', 'ı': 'i', 'ø': 'o', 'æ': 'ae', 'œ': 'oe', 'ß': 'ss', 'þ': 'th', 'ð': 'd', 'ħ': 'h',
+    'ŀ': 'l', 'ŧ': 't', 'ƒ': 'f', 'ĸ': 'k', 'ŋ': 'ng',
+}
+_LATIN_TABLE = str.maketrans(_LATIN)
 _CYR_TABLE = str.maketrans(_CYRILLIC)
 _GREEK_TABLE = str.maketrans(_GREEK)
 
@@ -31,5 +40,5 @@ def fold_ascii(value):
     text = unicodedata.normalize('NFC', str(value or '')).lower().translate(_CYR_TABLE)
     text = ''.join(c for c in unicodedata.normalize('NFKD', text) if not unicodedata.combining(c))
     # Grec après la décomposition (accents retirés) ; « ου » se lit « ou » (Σουτ -> sout, άουτ -> aout).
-    text = text.replace('ου', 'ou').translate(_GREEK_TABLE)
+    text = text.replace('ου', 'ou').translate(_GREEK_TABLE).translate(_LATIN_TABLE)
     return text.encode('ascii', 'ignore').decode()
