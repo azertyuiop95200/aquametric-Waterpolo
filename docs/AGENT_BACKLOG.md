@@ -8581,3 +8581,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   sans colonne période reste sans période (refus motivé existant, aucune période inventée).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.
+
+
+### 2026-12-14 ~22:40–23:30 UTC (passage 275)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 274.
+- Sondes nouvelles : (1) **valeurs de période** des langues ajoutées aux passages 272–273 (polonais, turc, tchèque,
+  portugais) + hongrois / croate en toutes lettres → lignes rejetées → P2-439 (et 2ᵉ période grecque rejetée, défaut
+  P2-330) ; (2) **parties vidéo nommées par un rang étranger** (« Primo / Secondo tempo »…) → ordre alphabétique →
+  P2-440 ; (3) écritures anglaises de période : « **2OT** » lu 2ᵉ période (FAUX, silencieux) → P1-441, « Qtr 2 » → P2-442.
+- Fait : P2-439, P2-440, P1-441, P2-442.
+- Tests : 63 cas ajoutés ; suite complète locale 2 977 passés, 22 sautés (P2-439/440) puis 2 994 passés, 22 sautés en
+  9 min 07 (fichiers rapidocr ignorés).
+- Lacunes : « 1/4 » / « 2P » (période en fraction / lettre P après le chiffre) toujours rejetés (ambigus : date ?
+  2ᵉ période ou 2 points ?) — refus motivé existant, rien d'inventé.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.
