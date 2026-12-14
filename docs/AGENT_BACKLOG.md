@@ -3301,6 +3301,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   valeurs sont au format h:mm:ss / m:ss — numéro de partie « 1 », nom de fichier, URL jamais pris pour des secondes,
   colonne toujours listée non lue). Test : `tests/test_video_time_column_p2_376.py` (9 tests, 6 échouent sans le correctif).
 
+- [x] **P2-416** (passage 269, entrées 1/2 « fichier(s) de stats ») CSV enregistré par **Excel pour Mac** (format
+  « Valeurs séparées par des virgules » = encodage **Mac Roman**, jamais sondé) : `_decode` essayait UTF-8 puis
+  Windows-1252 puis Latin-1 → « arrêt » lu « arrt », « à côté » « ct » (tirs REJETÉS « issue de tir inconnue » :
+  3 actions sur 5 perdues sur l'échantillon) et « 7 Léa Hébert » lu « 7 La Hbert » (bonnet non séparé du nom).
+  Corrigé (`analytics/app_bridge.py::_decode` + `_accent_score`) : hors UTF-8, les décodages Windows-1252 et Mac Roman
+  sont comparés par plausibilité (lettre accentuée de casse cohérente au milieu d'un mot ; symbole / contrôle /
+  majuscule au milieu d'un mot en minuscules = −1 ; ponctuation typographique neutre) ; égalité = Windows-1252
+  (comportement d'avant). (b) Format « CSV Macintosh » (fins de ligne **CR seules**) : TOUT le fichier refusé avec
+  le message anglais de Python « new-line character seen in unquoted field… », et une feuille de totaux par joueuse
+  levait une exception (`box_score.parse_files`) → CR seuls ramenés à LF dans `_decode` (octets et texte) et dans
+  `box_score.parse_files`. Test : `tests/test_import_mac_roman_p2_416.py` (20 tests dont un par la route
+  `/codage/import` + `/statistiques` ; 9 échouent sans le correctif : français, capitales accentuées, allemand,
+  espagnol, scandinave dans les deux encodages ; + CR seuls).
+  Non retenu : XML de timeline sans déclaration d'encodage et non UTF-8 (les exports Sportscode / Nacsport sont UTF-8) ;
+  vidéo HDR HLG d'iPhone (HEVC 10 bits BT.2020) lue par OpenCV sans conversion : teintes conservées (écart ≤ 1),
+  saturation / luminosité −25 à −30 % mais toujours dans les masques d'eau (S ≥ 30–60, V ≥ 40–60) → pas de défaut
+  démontré ; à revoir sur vraie vidéo HDR si les détections de bonnets blancs (V 190 au lieu de 255) faiblissent.
+
 ### P3 — nettoyage / optimisation
 - [x] **P3-93** (passage 187) Décimaux affichés avec un point (« 0.0–6.1 s · moment repéré à 2.0 s » dans les
   extraits du rapport HTML, vitesses / erreurs de calibration / temps du suivi 3D, « buts par match » des

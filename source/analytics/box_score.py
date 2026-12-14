@@ -388,6 +388,8 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
         label = str(name or 'fichier')[:100]
         file_totals, file_read = {}, {}
         text = (text or '').lstrip('﻿')
+        if '\r' in text:  # P2-416 : fins de ligne « CR » seules (Excel pour Mac) -> « LF »
+            text = re.sub(r'\r(?!\n)', '\n', text)
         original = text
         skip = _header_index(text)
         if skip:

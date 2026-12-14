@@ -251,7 +251,17 @@ def sniff_delimiter(text):
     return ','
 
 
+_LONE_CR = re.compile(r'\r(?!\n)')
+
+
 def _decode(raw):
+    """Octets d'un fichier de stats -> texte ; fins de ligne « CR » seules (Excel pour Mac « CSV Macintosh »,
+    P2-416) ramenées à « LF », sinon le lecteur CSV refusait tout le fichier (« new-line character seen… »)."""
+    text = _decode_bytes(raw)
+    return _LONE_CR.sub('\n', text) if '\r' in text else text
+
+
+def _decode_bytes(raw):
     if isinstance(raw, str):
         return raw
     # Excel « Texte Unicode » = UTF-16 (avec BOM). Sans ce cas, cp1252 « réussissait » et donnait un texte
@@ -266,12 +276,46 @@ def _decode(raw):
             return raw.decode('utf-16-le')
         except UnicodeDecodeError:
             pass
-    for enc in ('utf-8-sig', 'cp1252', 'latin-1'):
-        try:
-            return raw.decode(enc)
-        except UnicodeDecodeError:
+    try:
+        return raw.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        pass
+    # P2-416 : hors UTF-8, le fichier est en Windows-1252 (Excel Windows « CSV ») OU en Mac Roman (Excel pour Mac
+    # « Valeurs séparées par des virgules ») ; les deux décodent sans erreur (ou presque), mais le mauvais choix
+    # transforme « arrêt » en « arrt » / « à côté » en « ct » (ligne rejetée) et « Léa Hébert » en « La Hbert ».
+    # Choix par plausibilité : lettres accentuées de la bonne casse au milieu des mots ; égalité = Windows-1252.
+    try:
+        win = raw.decode('cp1252')
+    except UnicodeDecodeError:
+        win = raw.decode('latin-1')
+    mac = raw.decode('mac_roman')
+    return mac if _accent_score(mac) > max(_accent_score(win), 0) else win
+
+
+# Ponctuation typographique courante (Windows-1252) : neutre dans le score de plausibilité.
+_TYPO_PUNCT = set('’‘“”–—…€«»°·•\xa0')
+
+
+def _accent_score(text):
+    """Plausibilité d'un décodage 8 bits : +1 par caractère non ASCII qui est une lettre de casse cohérente avec
+    ses voisines (minuscule entre minuscules), −1 par symbole, caractère de contrôle ou majuscule au milieu d'un mot
+    en minuscules ; ponctuation typographique neutre."""
+    score = 0
+    n = len(text)
+    for i, ch in enumerate(text):
+        if ord(ch) < 128 or ch in _TYPO_PUNCT:
             continue
-    return raw.decode('utf-8', errors='replace')
+        if not ch.isalpha():
+            score -= 1
+            continue
+        prev = text[i - 1] if i else ''
+        nxt = text[i + 1] if i + 1 < n else ''
+        in_lower_word = (prev.isalpha() and prev.islower()) or (nxt.isalpha() and nxt.islower())
+        upper_wrong = in_lower_word and ch.isupper() and prev.isalpha()
+        # minuscule en tête d'un mot en capitales (« ƒQUIPE » = « ÉQUIPE » Mac Roman lu en Windows-1252)
+        lower_wrong = ch.islower() and nxt.isalpha() and nxt.isupper() and (not prev.isalpha() or prev.isupper())
+        score += -1 if (upper_wrong or lower_wrong) else 1
+    return score
 
 
 def _norm_name(value):
