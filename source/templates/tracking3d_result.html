@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block content %}
 <link rel="stylesheet" href="/static/tracking3d.css?v=2">
-{% set modes = {'youtube': 'Lien YouTube · Gemini', 'tracking': 'Fichier · Tracking 3D', 'both': 'Les deux sources'} %}
+{% set modes = {'youtube': 'Lien YouTube · Gemini', 'tracking': 'Fichier · Tracking 3D', 'both': 'Les deux sources', 'actions': 'Fichier · actions (sans tracking)'} %}
 <section class="page-head">
   <div>
     <span class="eyebrow">ANALYSE VIDÉO · {% if demo %}DÉMO{% else %}{{ modes.get(job.mode or 'tracking')|upper }}{% endif %}</span>
@@ -30,7 +30,7 @@
   {% endif %}
   {% if has_gemini and gemini %}
   <section class="panel t3d-src">
-    <h2>Gemini <small class="muted">lien YouTube</small></h2>
+    <h2>Gemini <small class="muted">{% if job.youtube_url %}lien YouTube{% else %}actions du fichier{% endif %}</small></h2>
     <div class="t3d-progress"><div class="t3d-bar"><span id="t3d-gbar" style="width:{{ gemini.progress }}%"></span></div>
       <p id="t3d-gmsg" role="status" aria-live="polite">{{ gemini.completed }}/{{ gemini.total }} séquences · {{ gemini.message }}</p></div>
     {% if not gemini.active and gemini.status in ['partial', 'failed', 'interrupted'] %}

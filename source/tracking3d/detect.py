@@ -223,7 +223,12 @@ class Detector:
         # fermeture adaptée à la taille des bonnets : bouche les chiffres sans souder deux bonnets voisins
         r_mid = float(cam.apparent_radius_px([cfg.pool.length / 2, cfg.pool.width / 2, cfg.cap_height_m],
                                              cfg.cap_radius_m))
-        k = int(round(0.7 * r_mid)) | 1
+        # Calibration aberrante (caméra « derrière » le bassin, rayon apparent infini ou gigantesque) : le noyau
+        # demandait 1,9 Po de mémoire et l'analyse d'un quart-temps entier tombait (cv2 OutOfMemoryError,
+        # logiciel local). Un bonnet ne dépasse jamais ~60 px de rayon à l'image : noyau borné.
+        if not np.isfinite(r_mid) or r_mid <= 0:
+            r_mid = 0.0
+        k = int(round(0.7 * min(r_mid, 60.0))) | 1
         self.close_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)) if k >= 5 else None
         self._refresh_geometry()
         self.yolo = None

@@ -235,8 +235,9 @@
         el.hidden = !on;
         el.querySelectorAll("input").forEach(function (i) { i.disabled = !on; });
       });
-      form.querySelector("input[name=youtube_url]").required = m !== "tracking";
-      form.querySelector("input[name=yt_end]").required = m !== "tracking";
+      var yt = m === "youtube" || m === "both";
+      form.querySelector("input[name=youtube_url]").required = yt;
+      form.querySelector("input[name=yt_end]").required = yt;
       form.querySelector("input[name=video]").required = m !== "youtube";
     }
     form.querySelectorAll("input[name=mode]").forEach(function (r) { r.addEventListener("change", sync); });

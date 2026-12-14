@@ -318,7 +318,7 @@ def group_existing(request: Request, job_id: list[int] = Form([]), db: Session =
     user = local_user(request, db)
     _schema(db)
     jobs = [db.get(Tracking3DJob, i) for i in dict.fromkeys(job_id)]
-    jobs = [j for j in jobs if j is not None and j.owner_id == user.id and j.mode != "youtube"]
+    jobs = [j for j in jobs if j is not None and j.owner_id == user.id and j.mode not in tracking.NO_TRACKING]
     if not jobs:
         raise HTTPException(status_code=400, detail="Choisir au moins une analyse vidéo.")
     jobs.sort(key=lambda j: natural_key(j.video_name or ""))
