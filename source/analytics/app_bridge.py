@@ -1604,6 +1604,56 @@ def _video_time_column(header, records):
     return header
 
 
+# P3-405 : cases « vides » écrites avec un tiret, un point… (jamais lues comme une valeur illisible).
+_PLACEHOLDER = re.compile(r'[-–—_./\\|*?…\s]*')
+_TOTAL_ROW = re.compile(r'^(total|totaux|totals?|sous[- ]total|grand total|sum|somme|cumul)\b', re.I)
+
+
+def _repeated_headers(records, fieldnames, first_line):
+    """P2-404 : en-tête RÉPÉTÉ au milieu d'un fichier (exports collés bout à bout : Q1 puis Q2… dans un seul CSV).
+
+    Avant : la ligne d'en-tête répétée était rejetée « periode illisible « periode » » et, sur une colonne drapeau
+    (« PowerPlay » 1 / 0), sa valeur « PowerPlay » empêchait de lire la colonne (situations perdues sans le dire) ; un
+    bloc dont les colonnes sont dans un AUTRE ordre était lu avec les valeurs dans les mauvaises colonnes.
+    Renvoie (lignes, refus) : la ligne d'en-tête répétée devient une ligne vide (numéros de ligne inchangés) ; un bloc
+    dont l'en-tête a les mêmes colonnes dans un autre ordre est remis dans l'ordre du premier en-tête ; un bloc dont
+    les colonnes diffèrent est refusé ligne par ligne avec la raison (``refus`` : index -> motif), jamais réaligné au
+    hasard. ``first_line`` : numéro (1-based) de la ligne de la première donnée, pour citer l'en-tête répété.
+    """
+    names = [f for f in (fieldnames or []) if f]
+    canon = [_canon_header(f) for f in names]
+    known = set(canon)
+    if len(names) < 2 or len(known) != len(canon):
+        return records, {}
+    out, refused, order, blocked = [], {}, None, None
+    for i, rec in enumerate(records):
+        vals = [(rec.get(f) or '').strip() for f in names]
+        filled = [(j, _canon_header(v)) for j, v in enumerate(vals) if v]
+        if (len(filled) >= max(2, (len(names) + 1) // 2) and all(c in known for _, c in filled)
+                and len({c for _, c in filled}) == len(filled)):
+            if all(canon[j] == c for j, c in filled):
+                order, blocked = None, None  # même en-tête, même ordre : simple répétition
+            elif len(filled) == len(names):
+                order, blocked = {j: names[canon.index(c)] for j, c in filled}, None
+            else:
+                order, blocked = None, i + first_line
+            out.append({f: '' for f in rec})
+            continue
+        if order is not None:
+            moved = {order[j]: vals[j] for j in range(len(names))}
+            out.append({**{f: moved.get(f, rec.get(f)) for f in rec}})
+            continue
+        first = next((v for v in vals if v), '')
+        if _TOTAL_ROW.match(first):
+            refused[i] = ("ligne de totaux : non lue (les totaux du rapport sont recalculés à partir des actions, "
+                          "jamais repris d'une ligne de total)")
+        elif blocked is not None and any(vals):
+            refused[i] = (f"en-tête répété ligne {blocked} avec des colonnes différentes du premier en-tête : bloc non lu "
+                          "(jamais réaligné au hasard) — mettre ce bloc dans un fichier séparé")
+        out.append(rec)
+    return out, refused
+
+
 IGNORED_PREFIX = 'colonnes non lues'
 OVERLAP_MARK = ' : même instant que '  # P2-257 : marque des vrais recouvrements entre fichiers
 
@@ -1625,7 +1675,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         text = ''.join(text.splitlines(keepends=True)[skip:])
     reader = csv.DictReader(io.StringIO(text), delimiter=sniff_delimiter(text))
     header = _header_map(reader.fieldnames or [], time_kind)
-    records = list(reader)
+    records, refused_rows = _repeated_headers(list(reader), reader.fieldnames, skip + 2)
     # P2-97 bis : « Min » + « Sec » avec sens du temps déclaré : réunies en une colonne m:ss de ce sens.
     min_sec, min_sec_raws = _min_sec_columns(header, time_kind), set()
     if min_sec:
@@ -1772,6 +1822,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['_erreur_colonnes'] = (f"deux colonnes « {doubled[0]} » contradictoires (« {doubled[1][:20]} » / "
                                          f"« {doubled[2][:20]} ») — à corriger")
         surplus = [v.strip() for v in (r.get(None) or []) if v and v.strip()]
+        if i in refused_rows:
+            clean['_erreur_colonnes'] = refused_rows[i]  # P2-404 : prime sur tout autre motif (cause première)
         if surplus and free_last:
             # Dernière colonne = texte libre (note ou colonne non lue) : le surplus en est la suite (« lob, en extension »),
             # les colonnes statistiques sont à leur place -> rien de décalé ; la note est recomposée.
@@ -1830,9 +1882,14 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         clean['type'], clean['situation'] = _type_situation(clean['type'], clean['situation'])
         clean['type'], clean['issue'], clean['situation'] = _type_with_issue(  # P2-362 / P2-364
             clean['type'], clean['issue'], clean['situation'])
+        raw_type, raw_issue = clean['type'].strip(), clean['issue'].strip()
         clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)
         clean['situation'] = _vocab(clean['situation'], SITUATION_SYNONYMS)
+        if raw_type and not clean['type'] and not _PLACEHOLDER.fullmatch(raw_type) and not clean.get('_erreur'):
+            # P3-405 : type écrit en symbole / émoji (« ⚽ », « ✓ ») : avant « type inconnu '' » (valeur effacée du message).
+            clean['_erreur'] = (f"type illisible « {raw_type[:20]} » (symbole : écrire l'action en toutes lettres, "
+                                "ex. tir, exclusion, perte)")
         goal_shot = _goal_as_shot_type(clean['type'])
         if goal_shot and clean['issue'] in ('', 'but'):  # P2-402 : « But de loin » = « Tir de loin » + issue but
             clean['type'], clean['issue'] = goal_shot, 'but'
@@ -1948,6 +2005,11 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                 # P2-130 : « Raté », « Cadré », « Off »… : arrêté ou hors cadre ? but ou arrêt ? jamais deviné, dit clairement.
                 clean['_erreur'] = (f"issue de tir « {clean['issue']} » ambiguë ({AMBIGUOUS_SHOT_ISSUES[clean['issue']]}) — "
                                     "préciser l'issue (attendu : arret, but, contre, hors_cadre, poteau)")
+            elif not clean['issue'] and raw_issue and not _PLACEHOLDER.fullmatch(raw_issue):
+                # P3-405 : issue en symbole (« ✓ », « ✗ ») : avant « issue du tir manquante » alors qu'elle est écrite ;
+                # jamais traduite (un ✓ peut vouloir dire but ou tir cadré selon la feuille).
+                clean['_erreur'] = (f"issue du tir illisible « {raw_issue[:20]} » (symbole : écrire l'issue en toutes "
+                                    "lettres — attendu : arret, but, contre, hors_cadre, poteau)")
             elif not clean['issue']:
                 clean['_erreur'] = "issue du tir manquante (attendu : arret, but, contre, hors_cadre, poteau)"
         clean['periode'] = _period_label(clean['periode'])
