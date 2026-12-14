@@ -3444,6 +3444,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   avec la dernière partie en premier (périodes, instants faux). FAIT : `services/natural_order.natural_key` ramène
   « H.MM(.SS) AM/PM » (séparateurs . : _ h -, « p.m. ») sur 24 h ; « 12 AM » = 0 h ; noms sans AM/PM inchangés.
   `tests/test_natural_order_12h_p2_437.py` (7 cas, 3 échouent sans le correctif).
+- [x] **P2-438** (passage 274, entrée 2) Parties « **Prolongation** » / « Overtime » / « Extra time » / « Penalties » /
+  « Tirs au but » / « Shootout » à côté de « Q1 … Q4 », « Quart 1 … 4 », « Quarter 1 … 4 » : rangées AVANT les
+  quart-temps (« o » / « p » < « q ») → assemblées en tête du match. FAIT : `natural_key` range ces mots entiers après tout
+  autre mot (prolongation avant tirs au but) ; « penalty » singulier (clips) et mots partiels inchangés.
+  `tests/test_natural_order_overtime_p2_438.py` (7 cas, 4 échouent sans le correctif).
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D

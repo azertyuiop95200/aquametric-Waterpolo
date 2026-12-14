@@ -33,6 +33,13 @@ _WORD = re.compile(r"[a-z]+")
 _TWELVE_HOUR = re.compile(r"(?<![\d.:])(\d{1,2})([.:_h-])(\d{2})((?:\2\d{2})?)\s*([ap])\.?m\.?(?![a-z])")
 
 
+# P2-438 : prolongation et tirs au but nommés en toutes lettres à côté de « Q1 … Q4 » / « Quart 1 … 4 » / « Quarter 1 … 4 » :
+# « Prolongation », « Overtime », « Penalties » passaient AVANT (« o » / « p » < « q ») — assemblés en tête du match. Rangés
+# après tout autre mot (caractère « \uffff »), prolongation avant tirs au but.
+_OVERTIME = re.compile(r"(?<![a-z])(?:prolongations?|overtime|extra[ -]?time)(?![a-z])")
+_SHOOTOUT = re.compile(r"(?<![a-z])(?:seance de tirs au but|tirs? au but|penalt(?:ies|ys)|shoot[ -]?outs?)(?![a-z])")
+
+
 def _to_24h(match: re.Match) -> str:
     hour = int(match.group(1))
     if not 1 <= hour <= 12:
@@ -88,6 +95,7 @@ def natural_key(name: str) -> list:
     path = Path(text)
     stem, ext = (path.stem, path.suffix) if text else ("", "")
     stem = _TWELVE_HOUR.sub(_to_24h, stem)
+    stem = _SHOOTOUT.sub("\uffff2", _OVERTIME.sub("\uffff1", stem))
     stem = _WORD.sub(lambda m: str(_ORDINAL_WORDS[m.group(0)]) if m.group(0) in _ORDINAL_WORDS else m.group(0), stem)
     parts = _DIGITS.split(stem)
     return [[int(t) if i % 2 else t for i, t in enumerate(parts)], ext]
