@@ -201,6 +201,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-389** (passage 254, entrées 1/2 « fichier(s) de stats ») Colonne « chrono » (temps RESTANT au tableau) qui contient en réalité le temps ÉCOULÉ (exports « Clock » / « Time » d'outils qui comptent en montant, colonne « Temps » déclarée restante par erreur) : lue comme restante, chaque période était jouée À L'ENVERS (déroulé du score, temps en tête, buts de fin de période, suites d'exclusion / temps mort, contre-attaques faussés) sans aucun avertissement. Maintenant `analytics/app_bridge._rising_clock_hint` (appelé par fichier dans `merge_csv_files`, comme P1-265) signale « à vérifier » un fichier rangé dans l'ordre du match (périodes jamais décroissantes, instants vidéo jamais décroissants) dont ≥ 85 % des paires consécutives de même période (≥ 6 paires à chronos différents) ont un chrono qui AUGMENTE ; message : périodes concernées, preuve vidéo s'il y en a, marche à suivre (« temps_ecoule » ou choix à l'import). Symétrique : colonne « temps_ecoule » (ou « Temps » déclarée écoulée) qui DIMINUE = chrono restant mal nommé, signalé de même. Jamais converti d'office (fichier trié par période puis chrono croissant possible). Vraie colonne temps écoulé, fichier en désordre, périodes décroissantes, vidéo qui recule : rien. `tests/test_rising_clock_p1_389.py` (10, 4 échouent sans le correctif ; avertissement vu sur le rapport après « Nouvelle analyse » depuis un fichier de stats).
 - [x] **P1-388** (passage 253, sonde sécurité) Le seul audit de propriété des données datait du passage 41 (lecture de
   code par sous-agent) ; plus de 200 passages ont ajouté des routes depuis, sans test qui les couvre toutes. Sonde
   dynamique : un 2ᵉ utilisateur connecté appelle CHAQUE route servie portant `{match_id}` ou `{team_id}` (76 couples
@@ -7978,5 +7979,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Tests : 1 ajouté (vérifié qu'il échoue avec une route fuyante temporaire) ; suite complète locale 2 574 passés
   (fichiers rapidocr ignorés, 9 min 37).
 - Lacunes : aucune nouvelle (piste `{job_id}` notée dans P1-388 : contrôlée par lecture, `_job()` partout).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.
+
+
+### 2026-12-14 ~01:40–02:30 UTC (passage 254)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 253.
+- Sonde nouvelle (entrées 1/2 fichier(s) de stats) : colonne « chrono » contenant un temps qui MONTE (temps écoulé mal
+  nommé) → P1-389 (chaque période rangée à l'envers sans avertissement), et le cas symétrique (temps écoulé qui descend).
+- Fait : P1-389.
+- Tests : 10 ajoutés (4 échouent sans le correctif) ; tests d'import du temps (P1-265, P2-357, P2-97 bis) verts ; suite
+  complète locale verte (fichiers rapidocr ignorés).
+- Lacunes : aucune nouvelle.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.

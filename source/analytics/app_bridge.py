@@ -2231,6 +2231,9 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
             hint = _integer_minutes_hint(label, rows, period_s)
             if hint and conflicts is not None:
                 conflicts.append(hint)
+            hint = _rising_clock_hint(label, rows)
+            if hint and conflicts is not None:
+                conflicts.append(hint)
             _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots,
                         kept, dup, readings, orphans, part_count=part_count, video_index=video_index,
                         bare_penalties=bare_penalties)
@@ -2350,6 +2353,79 @@ def _integer_minutes_hint(label, rows, period_s=None):
     return (f"{label} : tous les chronos sont des nombres entiers entre 0 et {limit} — lus comme des SECONDES "
             f"restantes (tous les événements dans les {limit} dernières secondes de leur période). S'il s'agit de "
             f"minutes, écrire m:ss (ex. 7:00 ou 7:30) et réimporter ; rien n'a été converti.")
+
+
+RISING_CLOCK_MIN_PAIRS = 6
+RISING_CLOCK_SHARE = 0.85
+
+
+def _rising_clock_hint(label, rows):
+    """P1-389 : colonne « chrono » (temps RESTANT au tableau) qui AUGMENTE d'une ligne à l'autre dans chaque période d'un
+    fichier rangé dans l'ordre du match = probablement un temps ÉCOULÉ nommé « chrono » (« Clock », « Time » déclaré
+    restant…). Lu comme restant, chaque période est jouée À L'ENVERS : déroulé du score, temps en tête, buts de fin de
+    période, suites d'exclusion et de temps mort, contre-attaques faussés, sans rien dire. Jamais converti d'office
+    (un fichier trié par période puis chrono croissant est aussi possible) : avertissement « à vérifier ».
+
+    Lignes considérées : chrono lu (pas un temps écoulé, pas la séance de tirs au but), période entière. Fichier rangé
+    dans l'ordre du match : périodes jamais décroissantes d'une ligne à l'autre, et instants vidéo (s'il y en a) jamais
+    décroissants. Il faut ≥ RISING_CLOCK_MIN_PAIRS paires consécutives de même période à chronos différents, dont
+    ≥ RISING_CLOCK_SHARE croissantes ; sinon None."""
+    from analytics.events import parse_clock
+    seq = []
+    for _, r in rows:
+        if r.get('_erreur') or r.get('_erreur_colonnes') or r.get('situation') == SHOOTOUT:
+            continue
+        raw = str(r.get('chrono') or '').strip()
+        sign = 1
+        if not raw:
+            # Temps ÉCOULÉ (colonne « temps_ecoule » ou « Temps » déclarée écoulée) qui DIMINUE : chrono restant mal
+            # nommé, même défaut dans l'autre sens (valeur négée : le même contrôle « croissant » s'applique).
+            raw, sign = str(r.get('_ecoule') or '').strip(), -1
+        if not raw:
+            continue
+        try:
+            period = int(float(str(r.get('periode') or '').strip().replace(',', '.')))
+            clock = parse_clock(raw)
+        except (TypeError, ValueError):
+            continue
+        if clock is None:
+            continue
+        try:
+            video = float(str(r.get('video_s') or '').strip().replace(',', '.'))
+        except ValueError:
+            video = None
+        seq.append((period, sign * clock, video, sign))
+    if len(seq) < RISING_CLOCK_MIN_PAIRS + 1:
+        return None
+    if any(b[0] < a[0] for a, b in zip(seq, seq[1:])):
+        return None  # périodes non rangées dans l'ordre du match : l'ordre des lignes ne dit rien du temps
+    if len({x[3] for x in seq}) > 1:
+        return None  # chronos restants et temps écoulés mêlés dans le fichier : pas de sens unique à contrôler
+    elapsed_file = seq[0][3] < 0
+    videos = [x[2] for x in seq if x[2] is not None]
+    if any(b < a for a, b in zip(videos, videos[1:])):
+        return None  # fichier non rangé par instant vidéo croissant
+    pairs = [(a, b) for a, b in zip(seq, seq[1:]) if a[0] == b[0] and a[1] != b[1]]
+    if len(pairs) < RISING_CLOCK_MIN_PAIRS:
+        return None
+    rising = sum(1 for a, b in pairs if b[1] > a[1])
+    if rising < RISING_CLOCK_SHARE * len(pairs):
+        return None
+    periods = sorted({a[0] for a, _ in pairs})
+    from analytics.events import period_label
+    where = ', '.join(period_label(p) for p in periods[:6]) + ('…' if len(periods) > 6 else '')
+    proof = " et les instants vidéo avancent dans le même sens" if len(videos) >= 2 else ""
+    if elapsed_file:
+        return (f"{label} : les temps écoulés DIMINUENT d'une ligne à l'autre ({rising} fois sur {len(pairs)}, {where})"
+                f"{proof} — le temps écoulé augmente pendant la période : s'il s'agit du temps RESTANT au tableau, "
+                "chaque période est rangée à l'envers (déroulé du score, temps en tête, fins de période faux). Renommer "
+                "alors la colonne « chrono » (ou choisir « temps restant » à l'import de la colonne « Temps ») et "
+                "réimporter ; rien n'a été converti.")
+    return (f"{label} : les chronos AUGMENTENT d'une ligne à l'autre ({rising} fois sur {len(pairs)}, {where}){proof} — "
+            "le chrono est lu comme le temps RESTANT au tableau (il diminue pendant la période) : s'il s'agit du temps "
+            "ÉCOULÉ, chaque période est rangée à l'envers (déroulé du score, temps en tête, fins de période faux). "
+            "Renommer alors la colonne « temps_ecoule » (ou choisir « temps écoulé » à l'import de la colonne « Temps ») "
+            "et réimporter ; rien n'a été converti.")
 
 
 VIDEO_END_TOLERANCE_S = 2.0
