@@ -389,6 +389,10 @@ TYPE_SYNONYMS = {
     'exclusion_definitive': 'exclusion', 'exclusions_definitives': 'exclusion',
     # P2-189 : terminologie américaine (NFHS / NCAA) : « major foul » = faute d'exclusion, « minor foul » = faute ordinaire.
     'major_foul': 'exclusion', 'major_fouls': 'exclusion', 'minor_foul': 'faute', 'minor_fouls': 'faute',
+    # P2-395 : participes / abréviations des feuilles de club françaises (« Exclu », « TM » = temps mort, « Engagement gagné »
+    # comme « engagement » = sprint). « EX » reste refusé : ailleurs « EX » = extra (supériorité), ambigu.
+    'exclu': 'exclusion', 'exclue': 'exclusion', 'exclus': 'exclusion', 'exclues': 'exclusion',
+    'tm': 'temps_mort', 'tms': 'temps_mort', 'engagement_gagne': 'sprint', 'engagements_gagnes': 'sprint',
 }
 # P2-99 : sprint PERDU codé sur la ligne de la perdante = sprint gagné par l'AUTRE équipe (gagnante inconnue : joueur vide).
 SPRINT_LOST_TYPES = {'sprint_lost', 'sprints_lost', 'swim_off_lost', 'swimoff_lost', 'sprint_perdu', 'sprints_perdus'}
@@ -407,6 +411,9 @@ COMPOSITE_TYPES = {
     'penalty_goal': ('tir', 'but', 'penalty'), 'but_sur_penalty': ('tir', 'but', 'penalty'),
     'counter_attack_goal': ('tir', 'but', 'contre_attaque'), 'counterattack_goal': ('tir', 'but', 'contre_attaque'),
     'but_en_contre_attaque': ('tir', 'but', 'contre_attaque'),
+    # P2-395 : « Tir réussi » (type) = but ; « Contre-attaque but » / « But contre-attaque ».
+    'tir_reussi': ('tir', 'but', ''), 'tirs_reussis': ('tir', 'but', ''),
+    'contre_attaque_but': ('tir', 'but', 'contre_attaque'), 'but_contre_attaque': ('tir', 'but', 'contre_attaque'),
     # P2-113 : « Tir non cadré » / « Tir à côté » = tir hors cadre.
     'tir_non_cadre': ('tir', 'hors_cadre', ''), 'tirs_non_cadres': ('tir', 'hors_cadre', ''),
     'tir_a_cote': ('tir', 'hors_cadre', ''), 'tir_dehors': ('tir', 'hors_cadre', ''),
@@ -821,7 +828,25 @@ def _period_label(value):
     m = _OVERTIME.match(key)
     if m:
         return str(4 + int(m.group(1) or 1))
+    # P2-394 : écritures encore refusées alors que sans ambiguïté : « 1T » / « 2°T » (tempo / tiempo), chiffres romains
+    # « I » à « IV » (feuilles d'Europe centrale, « III. negyed » déjà lu en toutes lettres), « 1re prolongation ».
+    m = _TEMPO_SHORT.match(key.replace('°', ''))
+    if m:
+        return m.group(1)
+    m = _ROMAN_PERIOD.match(key)
+    if m:
+        return str(_ROMAN_RANK[m.group(1)])
+    m = _OVERTIME_ORDINAL.match(key)
+    if m:
+        return str(4 + int(m.group(1)))
     return raw
+
+
+_TEMPO_SHORT = re.compile(r'^([1-4])_*o?_*t$')
+_ROMAN_RANK = {'i': 1, 'ii': 2, 'iii': 3, 'iv': 4}
+_ROMAN_PERIOD = re.compile(r'^(iv|iii|ii|i)\.?(?:[_. ]*(?:q|qt|quarter|period|periode|quart|quart_temps|periodo|tempo))?$')
+_OVERTIME_ORDINAL = re.compile(r'^([1-9])_*(?:st|nd|rd|th|e|er|re|eme|ere|o|a)?_*(?:prol|prolongation|ot|overtime|'
+                               r'extra_time|tempo_supplementare)\.?$')
 
 
 _CLOCK_MARKS = re.compile(r"^(\d{1,2})\s*(?:'|’|′|m|mn|min)\s*(\d{1,2}(?:[.,]\d+)?)\s*(?:''|’’|\"|″|”|s|sec)?$", re.I)
@@ -881,9 +906,21 @@ _CAP_NAME = re.compile(r'^(?:#|n°|nº|no\.?)?\s*0*(?P<cap>\d{1,2})\s*(?:[-–.)
 _NAME_CAP = re.compile(r'^[^\W\d_][\w\'’ .-]*?\s*(?:\(\s*(?:#|n°|nº|no\.?)?\s*0*(?P<cap>\d{1,2})\s*\)|#\s*0*(?P<cap2>\d{1,2}))$', re.I)
 
 
+# P1-393 : marque de capitaine / gardienne collée au bonnet (« 7 (C) », « 7C », « 7* », « 1 (GK) », « Dupont (7) (C) ») :
+# avant, « 7 (C) » restait un joueur DISTINCT de « 7 » (stats de la capitaine coupées en deux lignes, sans avertissement).
+_ROLE_MARK = re.compile(r'(?:\s*\(\s*(?:c|cap|capt|capitaine|captain|k|gk|g|gb|gdb|goal|gardienne?)\s*\.?\s*\)|\s*\*|(?<=\d)\s*c)$',
+                        re.I)
+
+
+def _strip_role_mark(raw):
+    """Retire UNE marque de rôle finale si ce qui reste contient un bonnet (« 7 (C) » -> « 7 ») ; sinon inchangé."""
+    bare = _ROLE_MARK.sub('', raw).strip()
+    return bare if bare != raw and re.search(r'\d', bare) else raw
+
+
 def split_cap_name(value):
     """« 7 Dupont » / « Dupont (7) » -> ('7', 'Dupont') ; sinon (_cap_label(value), '')."""
-    raw = (value or '').strip()
+    raw = _strip_role_mark((value or '').strip())
     for pattern in (_CAP_NAME, _NAME_CAP):
         m = pattern.match(raw)
         if m:
@@ -898,6 +935,11 @@ def _cap_label(value):
     apparaissait sur deux lignes (« #4 » et « 4 ») quand les fichiers viennent d'outils différents. Un nom ou une
     autre écriture est conservé tel quel."""
     raw = (value or '').strip()
+    bare = _strip_role_mark(raw)
+    if bare != raw:
+        label = _cap_label(bare)
+        if label.isdigit():
+            return label
     for pattern in (_CAP, _CAP_NAME, _NAME_CAP):
         m = pattern.match(raw)
         if m:
