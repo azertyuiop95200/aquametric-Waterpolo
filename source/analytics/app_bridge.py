@@ -1654,6 +1654,103 @@ def _repeated_headers(records, fieldnames, first_line):
     return out, refused
 
 
+# P2-408 : feuille « Bilan » d'un classeur (une ligne par équipe : Équipe, Buts…) — pas une liste d'actions.
+_TEAM_SHEET_TEAM = {'equipe', 'team', 'club', 'equipes', 'teams'}
+_TEAM_SHEET_GOALS = {'buts', 'but', 'goals', 'goal', 'score', 'total_buts', 'buts_marques', 'goals_scored', 'total',
+                     'final', 'score_final', 'final_score'}
+_TEAM_SHEET_ACTION = {'periode', 'chrono', 'type', 'joueur', 'joueuse', 'bonnet', 'cap', 'player', 'temps', 'time',
+                      'action', 'nom', 'name', 'numero', 'no', 'n'}
+
+
+def team_goal_sheet(text, aliases=None):
+    """P2-408 : feuille de totaux PAR ÉQUIPE (« Bilan » : Équipe | Buts [| Tirs…], une ligne par équipe) ->
+    {'A': buts, 'B': buts}, sinon None. Jamais importée comme actions (les totaux sont recalculés à partir des actions) :
+    elle sert seulement à contrôler le score codé. Équipe non reconnue (ni A / B ni un des deux noms du match),
+    buts illisibles, plus de deux lignes d'équipe, colonne de joueuse / chrono / type : None (rien deviné)."""
+    lines = [l for l in str(text or '').splitlines() if l.strip()]
+    if len(lines) < 2 or len(lines) > 5:
+        return None
+    try:
+        delim = csv.Sniffer().sniff(lines[0], delimiters=',;\t').delimiter
+    except csv.Error:
+        delim = ','
+    table = list(csv.reader(lines, delimiter=delim))
+    head = [_canon_header(h) for h in table[0]]
+    if set(head) & _TEAM_SHEET_ACTION:
+        return None
+    t_col = next((i for i, h in enumerate(head) if h in _TEAM_SHEET_TEAM), None)
+    g_col = next((i for i, h in enumerate(head) if h in _TEAM_SHEET_GOALS), None)
+    # Colonnes de période (« Q1 », « P2 », « 3e quart », « Prol. ») : score par période, contrôlé lui aussi.
+    p_cols = {i: period_from_name(h) for i, h in enumerate(table[0]) if i not in (t_col, g_col)}
+    p_cols = {i: int(p) for i, p in p_cols.items() if p and str(p).isdigit()}
+    if len(set(p_cols.values())) != len(p_cols):
+        p_cols = {}
+    if t_col is None or (g_col is None and not p_cols):
+        return None
+    out, periods = {}, {}
+    for row in table[1:]:
+        if not any(c.strip() for c in row):
+            continue
+        team = (row[t_col] if t_col < len(row) else '').strip()
+        goals = (row[g_col] if g_col is not None and g_col < len(row) else '').strip()
+        if _TOTAL_ROW.match(team):
+            continue
+        side = team.upper() if team.upper() in ('A', 'B') else (
+            (aliases or {}).get(_norm_name(team)) or short_team_name(team, aliases or {}))
+        cells = {p: (row[i] if i < len(row) else '').strip() for i, p in p_cols.items()}
+        if (side not in ('A', 'B') or side in out or (g_col is not None and not re.fullmatch(r'\d{1,2}', goals))
+                or not all(re.fullmatch(r'\d{1,2}', v) for v in cells.values() if v)):
+            return None
+        if g_col is None and any(not v for p, v in cells.items() if p <= 4):
+            return None  # total déduit des périodes : une période régulière vide le fausserait
+        for p, v in cells.items():
+            periods.setdefault(p, {})[side] = int(v) if v else None  # case vide (prolongation non jouée) : non lue
+        out[side] = int(goals) if g_col is not None else sum(int(v) for v in cells.values() if v)
+    if len(out) != 2:
+        return None
+    periods = {p: v for p, v in periods.items() if v.get('A') is not None and v.get('B') is not None}
+    if g_col is None and not periods:
+        return None
+    if periods:
+        out['periodes'] = periods
+    return out
+
+
+def team_sheet_conflicts(sheets, kept):
+    """P2-408 : écart entre le score d'une feuille « Bilan » par équipe et les buts codés (hors tirs au but).
+    Rien n'est corrigé : l'écart est dit. Aucun tir codé : rien à contrôler. Équipe sans aucune action codée (codage
+    d'une seule équipe) : seule l'autre équipe est contrôlée."""
+    if not sheets or not any(r.get('_tir') for r in kept if not r.get('_tab')):
+        return []
+    def period(r):
+        try:
+            return int(str(r.get('periode') or '').strip())
+        except ValueError:
+            return None
+
+    coded = {T: sum(1 for r in kept if r.get('_but') and r.get('_equipe') == T) for T in ('A', 'B')}
+    active = {T for T in ('A', 'B') if any(r.get('_equipe') == T and not r.get('_tab') for r in kept)}
+    out = []
+    for label, sheet in sheets:
+        gaps = [T for T in sorted(active) if sheet[T] != coded[T]]
+        details = []
+        for p, score in sorted((sheet.get('periodes') or {}).items()):
+            got = {T: sum(1 for r in kept if r.get('_but') and r.get('_equipe') == T and period(r) == p)
+                   for T in ('A', 'B')}
+            if any(score[T] != got[T] for T in active):
+                name = f'P{p}' if p <= 4 else f'Prol. {p - 4}'
+                details.append(f"{name} : feuille A {score['A']} – {score['B']} B, codé A {got['A']} – {got['B']} B")
+        if gaps or details:
+            where = f" ; par période — {' ; '.join(details)}" if details else ''
+            out.append(f"{label} : feuille de totaux par équipe (non importée, les totaux du rapport sont recalculés à "
+                       f"partir des actions) — buts de la feuille A {sheet['A']} – {sheet['B']} B, buts codés "
+                       f"A {coded['A']} – {coded['B']} B"
+                       + (f" : écart pour l'équipe {' et '.join(gaps)} (but manquant, en trop ou mal attribué ?)"
+                          if gaps else " : même score final mais répartition par période différente")
+                       + f"{where} — à vérifier")
+    return out
+
+
 IGNORED_PREFIX = 'colonnes non lues'
 OVERLAP_MARK = ' : même instant que '  # P2-257 : marque des vrais recouvrements entre fichiers
 
@@ -2446,6 +2543,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     if len(files) > MAX_IMPORT_FILES:
         raise ValueError(f'Trop de fichiers (max {MAX_IMPORT_FILES}).')
     kept, errors, seen, dup, orphans = [], [], set(), [0], []
+    team_sheets = []  # P2-408 : feuilles « Bilan » par équipe (nom, {'A': buts, 'B': buts})
     bare_penalties = []  # P2-290 : lignes « penalty » sans issue, tranchées par le tir de penalty au même instant
     roster = {}  # P2-230 : (équipe, bonnet) -> nom lu dans les fichiers
     slots = {}  # (periode, chrono, equipe, type) -> fichier de la 1re occurrence
@@ -2491,7 +2589,9 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                     conflicts.append(f"{IGNORED_PREFIX} — {label} : " + ', '.join(f'« {c[:40]} »' for c in ignored[:12])
                                      + (f' (+{len(ignored) - 12})' if len(ignored) > 12 else ''))
             except (ValueError, csv.Error) as exc:
-                if len(parts) > 1:  # feuille annexe d'un classeur (Infos, Effectif…) : dite, pas bloquante
+                if len(parts) > 1 and team_goal_sheet(text, aliases) is not None:
+                    team_sheets.append((label, team_goal_sheet(text, aliases)))  # P2-408 : contrôle du score
+                elif len(parts) > 1:  # feuille annexe d'un classeur (Infos, Effectif…) : dite, pas bloquante
                     errors.append(f'{label} : feuille ignorée — {exc}')
                 else:
                     hint = ''
@@ -2537,6 +2637,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     _flag_swapped_teams(kept, conflicts)
     if conflicts is not None:
         conflicts.extend(score_column_conflicts(kept))
+        conflicts.extend(team_sheet_conflicts(team_sheets, kept))
     for row in kept:
         team = str(row.get('equipe', '')).upper()
         row['nom'] = roster.get((team, row.get('joueur', '')), '') if row.get('joueur') else ''
