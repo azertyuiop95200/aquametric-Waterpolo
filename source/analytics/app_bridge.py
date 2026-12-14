@@ -289,7 +289,44 @@ def _decode_bytes(raw):
     except UnicodeDecodeError:
         win = raw.decode('latin-1')
     mac = raw.decode('mac_roman')
-    return mac if _accent_score(mac) > max(_accent_score(win), 0) else win
+    central = _central_european(raw)
+    # P2-417 : Excel en croate / serbe / hongrois / tchèque / polonais enregistre en Windows-1250 : lu en Windows-1252,
+    # « Momčad » / « Igrač » / « Četvrtina » devenaient « Momèad » / « Igraè » / « Èetvrtina » (colonnes obligatoires
+    # « absentes », fichier entier refusé) et « Đorđević » « Ðorðeviæ ».
+    scores = {'win': _accent_score(win), 'mac': _accent_score(mac)}
+    if central is not None and _accent_score(central) >= max(scores.values()):
+        return central
+    return mac if scores['mac'] > max(scores['win'], 0) else win
+
+
+# Octets de lettres courantes en Europe centrale mais rares en Europe de l'Ouest (ć đ ł ą ő ű et capitales) et
+# l'inverse (à ù ê ñ ã et capitales) : vote Windows-1250 / Windows-1252 (P2-417).
+_CE_BYTES = frozenset(b'\xe6\xc6\xf0\xd0\xb3\xa3\xb9\xa5\xf5\xd5\xfb\xdb\xbc\xbe')
+_WEST_BYTES = frozenset(b'\xe0\xc0\xf9\xd9\xea\xca\xf1\xd1\xe3\xc3\xe5\xc5')
+_ASCII_VOWELS = frozenset(b'aeiouyAEIOUY')
+
+
+def _central_european(raw):
+    """Texte décodé en Windows-1250 si les octets accentués l'indiquent nettement, sinon None."""
+    high = [b for b in raw if b >= 0x80]
+    if not high:
+        return None
+    ce = sum(1 for b in high if b in _CE_BYTES)
+    west = sum(1 for b in high if b in _WEST_BYTES)
+    # « č » (octet de « è ») suivi d'une voyelle ou en fin de mot : courant en croate / serbe / tchèque (« ča »,
+    # « Igrač »), jamais en français où « è » précède toujours une consonne (« père », « très »).
+    caron = 0
+    for i, b in enumerate(raw):
+        if b in (0xe8, 0xc8):
+            nxt = raw[i + 1] if i + 1 < len(raw) else 0x20
+            alpha = chr(nxt).isalpha() if nxt < 0x80 else True
+            caron += 1 if (nxt in _ASCII_VOWELS or not alpha) else -1
+    if ce + max(caron, 0) <= west:
+        return None
+    try:
+        return raw.decode('cp1250')
+    except UnicodeDecodeError:
+        return None
 
 
 # Ponctuation typographique courante (Windows-1252) : neutre dans le score de plausibilité.

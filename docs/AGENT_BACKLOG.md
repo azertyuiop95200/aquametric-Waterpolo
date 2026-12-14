@@ -3319,6 +3319,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   saturation / luminosité −25 à −30 % mais toujours dans les masques d'eau (S ≥ 30–60, V ≥ 40–60) → pas de défaut
   démontré ; à revoir sur vraie vidéo HDR si les détections de bonnets blancs (V 190 au lieu de 255) faiblissent.
 
+- [x] **P2-417** (passage 269, entrées 1/2 « fichier(s) de stats ») CSV d'Excel en **croate / serbe / hongrois /
+  polonais** (encodage Windows-1250 ; en-têtes croates gérés depuis P2-327) : lu en Windows-1252, « Momčad » /
+  « Igrač » / « Četvrtina » devenaient « Momèad » / « Igraè » / « Èetvrtina » → « colonnes obligatoires absentes :
+  periode, equipe », fichier ENTIER refusé ; noms « Đorđević » → « Ðorðeviæ », « Szőke » → « Szõke ».
+  Corrigé (`analytics/app_bridge.py::_central_european`) : vote sur les octets (ć đ ł ą ő ű ľ et capitales = Europe
+  centrale ; à ù ê ñ ã å = Ouest ; « č » compté quand il précède une voyelle ou finit un mot — « è » français précède
+  toujours une consonne) ; Windows-1250 retenu seulement si le vote l'indique ET que son décodage est au moins aussi
+  plausible (`_accent_score`) que Windows-1252 et Mac Roman. Test : `tests/test_import_cp1250_p2_417.py` (16 textes ×
+  3 encodages + import croate complet ; français, allemand, espagnol, italien, portugais, danois jamais pris pour du
+  Windows-1250). Limite connue : tchèque en Windows-1250 (« ř » = octet de « ø » danois) reste lu en Windows-1252
+  (noms approchés ; aucun mot-clé tchèque reconnu de toute façon).
+
 ### P3 — nettoyage / optimisation
 - [x] **P3-93** (passage 187) Décimaux affichés avec un point (« 0.0–6.1 s · moment repéré à 2.0 s » dans les
   extraits du rapport HTML, vitesses / erreurs de calibration / temps du suivi 3D, « buts par match » des
