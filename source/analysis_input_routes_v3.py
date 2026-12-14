@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from db import get_db
 from models import Club, Match, Team
 from analysis_product_routes import _user
-from services.video import is_http_url, normalize_video_url, youtube_embed
+from services.video import is_http_url, normalize_video_url, youtube_embed, youtube_links
 
 
 # Équipes libres (ex-`analysis_input_routes_v2`, fusionné ici, P3-99) : deux noms quelconques + une catégorie.
@@ -131,6 +131,12 @@ def create_flexible_url_analysis(
 
     if input_device not in {"desktop", "phone"}:
         raise HTTPException(status_code=400, detail="Mode d’appareil invalide.")
+    # P2-407 : tous les liens collés dans le champ PRINCIPAL (« Q1 lien ; Q2 lien », un par ligne…) : avant, seul le 1er
+    # était gardé et les autres parties du match perdues sans le dire. Les suivants passent avant les liens « autres
+    # parties » (même ordre que dans le texte ; doublon = 400 comme ailleurs).
+    main_links = youtube_links(video_url)
+    if len(main_links) > 1:
+        extra_video_urls = "\n".join(main_links[1:]) + "\n" + (extra_video_urls or "")
     parts = _youtube_parts_from_form(url, extra_video_urls)
 
     team = _free_team(db, user, team_name, competition, category)

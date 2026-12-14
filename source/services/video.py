@@ -1,5 +1,5 @@
 import re
-from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+from urllib.parse import parse_qs, parse_qsl, unquote, urlencode, urlparse, urlunparse
 
 
 def is_http_url(url: str) -> bool:
@@ -12,8 +12,65 @@ def is_http_url(url: str) -> bool:
         return False
 
 
-_YT_LINK = re.compile(r"(?<![\w./-])(?:https?://)?(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be|youtube-nocookie\.com)/[^\s<>\"'«»]+",
+# « ; », « | » et « … » ne font jamais partie d'un lien YouTube : séparateurs de liens collés sur une ligne (P2-407).
+_YT_LINK = re.compile(r"(?<![\w./-])(?:https?://)?(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be|youtube-nocookie\.com)/[^\s<>\"'«»;|…]+",
                       re.I)
+
+
+# P2-406 : liens « enveloppés » copiés tels quels depuis un résultat Google, un message Facebook / Messenger, la page de
+# consentement aux cookies de YouTube (fréquente en Europe), un ancien lien de partage « attribution_link » ou YouTube
+# Studio (club qui a mis le match en ligne). Avant, la vidéo n'était pas reconnue (« v%3D… » encodé, hôte inconnu) :
+# lien refusé (400) alors qu'il désigne une vidéo précise. Seule la cible YouTube est extraite, jamais l'enveloppe.
+_ZERO_WIDTH = re.compile("[\u200b\u200c\u200d\u2060\ufeff]")
+_ANY_URL = re.compile(r"(?:https?://)?[A-Za-z0-9.-]+\.[A-Za-z]{2,}/[^\s<>\"'«»]*", re.I)
+
+
+def _unwrap_link(token: str, depth: int = 0) -> str:
+    """Cible YouTube d'un lien enveloppé (redirection Google / Facebook, consentement, attribution, Studio), sinon ''."""
+    if depth > 3:
+        return ""
+    link = token if re.match(r"^https?://", token, re.I) else "https://" + token
+    try:
+        parsed = urlparse(link)
+    except ValueError:
+        return ""
+    host = (parsed.hostname or "").lower()
+    path = parsed.path or ""
+    if host == "studio.youtube.com":
+        found = re.match(r"^/video/([A-Za-z0-9_-]{11})(?:/|$)", path)
+        return f"https://www.youtube.com/watch?v={found.group(1)}" if found else ""
+    is_wrapper = (
+        (re.match(r"^(?:www\.)?google\.[a-z.]{2,6}$", host) and path == "/url")
+        or (host in {"l.facebook.com", "lm.facebook.com", "l.messenger.com", "l.instagram.com"} and path == "/l.php")
+        or host == "consent.youtube.com"
+        or (host in {"youtube.com", "www.youtube.com", "m.youtube.com"} and path == "/attribution_link")
+        or (host in {"youtube.com", "www.youtube.com", "m.youtube.com"} and path == "/redirect")
+    )
+    if not is_wrapper:
+        return ""
+    params = parse_qs(parsed.query)
+    for key in ("q", "url", "u", "continue", "next"):
+        for value in params.get(key, []):
+            target = unquote(value).strip() if "%" in value else value.strip()
+            if target.startswith("/") and host.endswith("youtube.com"):
+                target = "https://www.youtube.com" + target  # attribution_link?u=/watch%3Fv%3D…
+            inner = _unwrap_link(target, depth + 1) or target
+            if re.match(r"^https?://(?:www\.|m\.)?(?:youtube\.com|youtu\.be)/", inner, re.I):
+                return inner
+    return ""
+
+
+def _unwrap_text(text: str) -> str:
+    """Texte collé avec ses liens enveloppés remplacés par la vidéo YouTube qu'ils désignent (P2-406)."""
+    text = _ZERO_WIDTH.sub("", text or "").replace("&amp;", "&")
+    # P2-407 : deux liens collés sans espace (« …youtu.be/AAAAAAAAAAAhttps://youtu.be/BBBBBBBBBBB ») : avant, un seul
+    # lien d'identifiant faux (« AAAAAAAAAAAhttps ») et la 2e vidéo perdue sans le dire. Séparés, sauf derrière « = » ou
+    # « / » (paramètre d'une redirection, chemin d'un autre site : inchangés).
+    text = re.sub(r"(?<=[^\s=/(\[<\"'«:])(?=https?://)", " ", text)
+    if not re.search(r"google\.|facebook\.com|messenger\.com|instagram\.com|consent\.youtube|attribution_link|"
+                     r"studio\.youtube|youtube\.com/redirect", text, re.I):
+        return text
+    return _ANY_URL.sub(lambda m: _unwrap_link(m.group(0)) or m.group(0), text)
 
 
 def normalize_video_url(url: str) -> str:
@@ -22,11 +79,11 @@ def normalize_video_url(url: str) -> str:
     « www.youtube.com/watch?v=… » / « youtu.be/… » sans https:// (copié d'une barre d'adresse ou d'un message)
     reçoit https:// ; « music.youtube.com » devient www.youtube.com (même vidéo) ; un lien YouTube entouré de texte
     (« Match Q1 : https://youtu.be/… ») est extrait. Tout autre texte est rendu inchangé (la validation le refuse)."""
-    raw = (url or "").strip()
+    raw = _unwrap_text((url or "").strip()).strip()
     found = _YT_LINK.search(raw)
     if not found:
         return raw
-    link = found.group(0).rstrip(".,;)")
+    link = found.group(0).rstrip(".,;)…")
     if not re.match(r"^https?://", link, re.I):
         link = "https://" + link
     # Schéma et nom d'hôte insensibles à la casse : « Youtube.com/watch?v=… » (majuscule ajoutée par le clavier d'un
@@ -38,7 +95,7 @@ def normalize_video_url(url: str) -> str:
 
 def youtube_links(text: str) -> list[str]:
     """Tous les liens YouTube d'un texte (plusieurs par ligne possibles), normalisés, dans l'ordre."""
-    return [normalize_video_url(m.group(0)) for m in _YT_LINK.finditer(text or "")]
+    return [normalize_video_url(m.group(0)) for m in _YT_LINK.finditer(_unwrap_text(text or ""))]
 
 
 # P2-398 : chemins du lecteur intégré qui ressemblent à un identifiant de 11 caractères mais désignent le DIRECT d'une
