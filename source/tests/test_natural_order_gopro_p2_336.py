@@ -19,7 +19,7 @@ def test_old_gopro_scheme_gopr_is_first_chapter():
 
 def test_non_gopro_names_unchanged_and_keys_comparable():
     # un nom qui ressemble sans correspondre exactement garde l'ordre naturel habituel
-    assert natural_key("GX010042 copie.MP4") == ["gx", 10042, " copie.mp", 4, ""]
+    assert natural_key("GX010042 copie.MP4") == [["gx", 10042, " copie"], ".mp4"]  # P1-400 : [nom, extension]
     assert sorted(["Q10.mp4", "Q2.mp4"], key=natural_key) == ["Q2.mp4", "Q10.mp4"]
     # mélange GoPro / autres noms : pas d'erreur de comparaison
     mixed = ["Q2.mp4", "GX010042.MP4", "1 periode.mp4", "GOPR0001.MP4"]

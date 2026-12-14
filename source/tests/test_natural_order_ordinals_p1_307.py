@@ -22,8 +22,8 @@ def test_ordinal_words_mix_with_numbers_and_whole_words_only():
     # un ordinal en lettres et le même rang en chiffres donnent la même clé
     assert natural_key("Première période.mp4") == natural_key("1 periode.mp4")
     # mot entier seulement : « seconds » ou « firstteam » ne sont pas des ordinaux
-    assert natural_key("seconds.mp4") == ["seconds.mp", 4, ""]
-    assert natural_key("firstteam.mp4")[0] == "firstteam.mp"
+    assert natural_key("seconds.mp4") == [["seconds"], ".mp4"]  # P1-400 : [nom, extension]
+    assert natural_key("firstteam.mp4")[0][0] == "firstteam"
     # numéros ordinaires inchangés (Q2 avant Q10)
     assert sorted(["Q10.mp4", "Q2.mp4"], key=natural_key) == ["Q2.mp4", "Q10.mp4"]
 

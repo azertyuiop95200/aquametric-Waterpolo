@@ -42,13 +42,13 @@ def _gopro_key(text: str) -> list | None:
     stem, ext = path.stem, path.suffix
     first = _GOPRO_FIRST.match(stem)
     if first:
-        return ["gopro ", int(first.group(1)), " ", 1, ext]
+        return [["gopro ", int(first.group(1)), " ", 1, ""], ext]
     chapter = _GOPRO_CHAPTER.match(stem)
     if not chapter:
         return None
     prefix, number, record = chapter.group(1), int(chapter.group(2)), int(chapter.group(3))
     # ancien schéma : GOPR = chapitre 1, GP01 = chapitre 2 ; nouveau (GH/GX/GS/GL) : GX01 = chapitre 1
-    return ["gopro ", record, " ", number + 1 if prefix == "gp" else number, ext]
+    return [["gopro ", record, " ", number + 1 if prefix == "gp" else number, ""], ext]
 
 
 def _fold(text: str) -> str:
@@ -61,11 +61,19 @@ def natural_key(name: str) -> list:
     """Clé de tri : chiffres comparés comme des nombres, lettres sans casse ni accents, ordinaux en toutes lettres
     lus comme leur numéro (mot entier seulement), sur le nom seul (pas le dossier).
 
-    ``re.split`` avec groupe capturant alterne toujours texte / nombre : les clés restent comparables entre elles."""
+    P1-400 : le nom SANS extension est comparé d'abord, l'extension ensuite. Comparer le nom complet plaçait
+    « match (1).mp4 » avant « match.mp4 » (« ( » / espace < « . ») : les copies numérotées par le navigateur ou le
+    téléphone (« match.mp4 », « match (1).mp4 », « match (2).mp4 ») et les suites (« Q1.mp4 », « Q1-suite.mp4 »)
+    étaient assemblées avec la première partie en DERNIER — périodes et instants faux.
+
+    ``re.split`` avec groupe capturant alterne toujours texte / nombre : les clés restent comparables entre elles
+    (clé = [parties du nom, extension])."""
     text = _fold(Path(str(name or "")).name)
     gopro = _gopro_key(text)
     if gopro is not None:
         return gopro
-    text = _WORD.sub(lambda m: str(_ORDINAL_WORDS[m.group(0)]) if m.group(0) in _ORDINAL_WORDS else m.group(0), text)
-    parts = _DIGITS.split(text)
-    return [int(t) if i % 2 else t for i, t in enumerate(parts)]
+    path = Path(text)
+    stem, ext = (path.stem, path.suffix) if text else ("", "")
+    stem = _WORD.sub(lambda m: str(_ORDINAL_WORDS[m.group(0)]) if m.group(0) in _ORDINAL_WORDS else m.group(0), stem)
+    parts = _DIGITS.split(stem)
+    return [[int(t) if i % 2 else t for i, t in enumerate(parts)], ext]
