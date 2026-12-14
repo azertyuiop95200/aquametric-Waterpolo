@@ -27,6 +27,19 @@ _ORDINAL_WORDS = {
 }
 _WORD = re.compile(r"[a-z]+")
 
+# P2-437 : heures sur 12 h dans le nom (« WhatsApp Video 2026-12-14 at 1.10.44 PM », « Screen Recording … at 12.50.03
+# PM », téléphones et Mac en anglais) : l'ordre naturel plaçait « 1.10 PM » avant « 11.55 AM » et « 12.50 PM » — un match
+# filmé autour de midi assemblé avec la DERNIÈRE partie en premier. Heure ramenée sur 24 h dans la clé.
+_TWELVE_HOUR = re.compile(r"(?<![\d.:])(\d{1,2})([.:_h-])(\d{2})((?:\2\d{2})?)\s*([ap])\.?m\.?(?![a-z])")
+
+
+def _to_24h(match: re.Match) -> str:
+    hour = int(match.group(1))
+    if not 1 <= hour <= 12:
+        return match.group(0)
+    hour = hour % 12 + (12 if match.group(5) == "p" else 0)
+    return f"{hour:02d}{match.group(2)}{match.group(3)}{match.group(4)}"
+
 # P2-336 : fichiers découpés automatiquement par les caméras GoPro (limite ~4 Go, soit quelques minutes en 4K : un match
 # filmé d'une traite donne plusieurs « chapitres »). Le numéro de CHAPITRE précède le numéro d'ENREGISTREMENT dans le
 # nom : GX010042, GX020042 (enregistrement 42, chapitres 1 et 2), GX010043… ; ancien schéma GOPR0042 (chapitre 1),
@@ -74,6 +87,7 @@ def natural_key(name: str) -> list:
         return gopro
     path = Path(text)
     stem, ext = (path.stem, path.suffix) if text else ("", "")
+    stem = _TWELVE_HOUR.sub(_to_24h, stem)
     stem = _WORD.sub(lambda m: str(_ORDINAL_WORDS[m.group(0)]) if m.group(0) in _ORDINAL_WORDS else m.group(0), stem)
     parts = _DIGITS.split(stem)
     return [[int(t) if i % 2 else t for i, t in enumerate(parts)], ext]

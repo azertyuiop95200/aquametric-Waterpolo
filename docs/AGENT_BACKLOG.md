@@ -3438,6 +3438,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « Out-File », Bloc-notes), non reconnu comme JSON (lu comme CSV, refusé). FAIT : `json_events.json_to_csv` utilise
   `app_bridge._decode_bytes` (même détection que les CSV) ; `is_json_events` reconnaît le BOM UTF-16.
   `tests/test_json_encodings_p2_436.py` (6 cas, 4 échouent sans le correctif).
+- [x] **P2-437** (passage 274, entrée 2 « plusieurs fichiers vidéo ») Parties nommées avec une **heure sur 12 h**
+  (« WhatsApp Video 2026-12-14 at 1.10.44 PM », « Screen Recording … at 12.50.03 PM » : téléphones / Mac réglés en
+  anglais) : l'ordre naturel rangeait « 1.10 PM » avant « 11.55 AM » et « 12.50 PM » → match filmé autour de midi assemblé
+  avec la dernière partie en premier (périodes, instants faux). FAIT : `services/natural_order.natural_key` ramène
+  « H.MM(.SS) AM/PM » (séparateurs . : _ h -, « p.m. ») sur 24 h ; « 12 AM » = 0 h ; noms sans AM/PM inchangés.
+  `tests/test_natural_order_12h_p2_437.py` (7 cas, 3 échouent sans le correctif).
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D
