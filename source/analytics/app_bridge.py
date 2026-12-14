@@ -295,6 +295,10 @@ def _decode_bytes(raw):
         return non_latin
     # P2-432 : Excel turc enregistre en Windows-1254 : lu en Windows-1250 / 1252, « Takım » devenait « Takým », « Şut »
     # « Ţut » / « Þut » (colonnes obligatoires « absentes », fichier entier refusé) et « Ayşe » « Ayţe ».
+    # P2-434 : islandais (Windows-1252) — « þ ð » sont aussi les octets de « ş ğ » turcs et « ţ đ » d'Europe centrale :
+    # « Þórður » devenait « Şórğur » (Windows-1254) et « Guðrún » « Guđrún » (Windows-1250).
+    if _icelandic(raw):
+        return win
     turkish = _turkish(raw)
     if turkish is not None:
         return turkish
@@ -321,6 +325,21 @@ _ASCII_VOWELS = frozenset(b'aeiouyAEIOUY')
 _TURKISH_BYTES = frozenset(b'\xfe\xde\xdd')
 _NOT_TURKISH_BYTES = frozenset(b'\x8a\x9a\x8e\x9e\xf8\xd8\xec\xcc\xe8\xc8\xf9\xd9\xb3\xa3\xb9\xa5\xe6\xc6'
                                b'\xba\xaa\xe3\xc3\xbe\xbc\xf5\xfb\x9d\x8d\xef\xcf\xf2\xd2')
+
+
+# Islandais : « þ ð » (octets FE DE F0 D0) avec voyelles à accent aigu (á é í ó ú, jamais en turc) et sans aucune
+# lettre propre au turc (ı İ ç) ni à l'Europe centrale (š ž č ř ě ł ą ş ă ő ű ť ď ň…).
+_ICELANDIC_BYTES = frozenset(b'\xfe\xde\xf0\xd0')
+_ACUTE_BYTES = frozenset(b'\xe1\xe9\xed\xf3\xfa\xc1\xc9\xcd\xd3\xda')
+_NOT_ICELANDIC_BYTES = frozenset(b'\xfd\xdd\xe7\xc7') | (_NOT_TURKISH_BYTES - frozenset(b'\xe6\xc6'))
+
+
+def _icelandic(raw):
+    """P2-434 : vrai si le texte 8 bits est de l'islandais en Windows-1252 (et non du turc / de l'Europe centrale)."""
+    present = set(raw)
+    if not (present & _ICELANDIC_BYTES) or present & _NOT_ICELANDIC_BYTES:
+        return False
+    return any(b in _ACUTE_BYTES for b in raw)
 
 
 def _turkish(raw):
