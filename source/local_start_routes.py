@@ -65,7 +65,7 @@ def _auto_settings(jobs, a: str, b: str) -> dict:
     colors, errors = None, []
     for job in jobs:
         try:
-            colors = infer_colors(_dir(job) / f"video{Path(job.video_name or '.mp4').suffix.lower() or '.mp4'}",
+            colors = infer_colors(tracking._video_path(job) or _dir(job) / "video.mp4",
                                   tracking.CAP_COLORS, tracking.BALL_COLORS, 0.0, job.duration_s or None)
             break
         except (OSError, ValueError) as e:

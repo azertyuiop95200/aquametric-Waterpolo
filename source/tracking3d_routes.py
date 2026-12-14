@@ -932,7 +932,22 @@ def _run_job_inner(job_id: int):
     finally:
         db.close()
     _update(job_id, status="running", progress=1, message="Préparation")
+    done_note = ""
     try:
+        # P1-409 : le suivi date les images par « numéro / cadence » ; une vidéo à cadence variable est d'abord
+        # ramenée à cadence fixe (copie de l'analyse seulement), sinon refus motivé — jamais d'instants décalés.
+        from services.video_duration import ensure_constant_frame_rate
+        _update(job_id, progress=1, message="Vérification de la cadence d'images")
+        try:
+            cadence = ensure_constant_frame_rate(video)
+        except ValueError as e:
+            raise RuntimeError(str(e)) from None
+        if cadence["convertie"]:
+            video = cadence["chemin"]
+            (d / "camera_track.json").unlink(missing_ok=True)  # calibration datée sur l'ancienne numérotation
+            ecart = f"{cadence['derive_s']:.1f}".replace(".", ",")
+            done_note = (f" (vidéo à cadence d'images variable — écart jusqu'à {ecart} s — "
+                         "convertie à cadence fixe : instants recalés sur la vidéo)")
         cfg = _config_from_params(params)
         last = {"p": -1}
         eta_ref = {}
@@ -1001,7 +1016,7 @@ def _run_job_inner(job_id: int):
         summary = json.loads((out / "resume.json").read_text(encoding="utf-8"))
         brief = {k: summary.get(k) for k in ("duree_s", "nb_passes", "nb_tirs", "nb_pertes", "ballon_detecte_pct")}
         brief["nb_joueuses"] = len(summary.get("joueuses", []))
-        _update(job_id, status="done", progress=100, message="Analyse terminée", summary_json=json.dumps(brief))
+        _update(job_id, status="done", progress=100, message="Analyse terminée" + done_note, summary_json=json.dumps(brief))
     except Exception as e:  # noqa: BLE001 - message affiché au propriétaire
         _update(job_id, status="error", message=f"Échec de l'analyse : {e}")
         # Trace complète gardée dans le dossier de l'analyse (diagnostic d'une panne).
