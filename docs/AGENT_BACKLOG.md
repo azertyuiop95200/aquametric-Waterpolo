@@ -3331,6 +3331,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Windows-1250). Limite connue : tchèque en Windows-1250 (« ř » = octet de « ø » danois) reste lu en Windows-1252
   (noms approchés ; aucun mot-clé tchèque reconnu de toute façon).
 
+- [x] **P2-418** (passage 269, entrées 1/2 « fichier(s) de stats ») CSV d'Excel en **russe / serbe cyrillique /
+  bulgare** (Windows-1251) ou en **grec** (Windows-1253) : en-têtes lus depuis P2-328 mais seulement en UTF-8 ; lu en
+  Windows-1252, « Команда » devenait « Êîìàíäà » → fichier entier refusé. Corrigé
+  (`analytics/app_bridge.py::_cyrillic_or_greek`) : quand le décodage Windows-1252 n'est qu'une « soupe » (≥ 60 % des
+  lettres accentuées dans des mots de ≥ 3 lettres sans aucune lettre ASCII — impossible en langue d'Europe de
+  l'Ouest), Windows-1251 / 1253 essayés ; retenu celui dont ≥ 90 % des lettres sont dans l'alphabet et la proportion
+  de voyelles la plus naturelle. Test : `tests/test_import_cyrillic_greek_p2_418.py` (10 tests, 6 échouent sans le
+  correctif ; import russe / serbe identique à l'UTF-8 ; français, allemand, scandinave jamais touchés).
+  Lacune notée (non traitée) : en-tête grec « Χρόνος που απομένει » (temps RESTANT, sans ambiguïté) non reconnu
+  comme `chrono` (seul « Χρόνος » est volontairement refusé, P2-328).
+
 ### P3 — nettoyage / optimisation
 - [x] **P3-93** (passage 187) Décimaux affichés avec un point (« 0.0–6.1 s · moment repéré à 2.0 s » dans les
   extraits du rapport HTML, vitesses / erreurs de calibration / temps du suivi 3D, « buts par match » des

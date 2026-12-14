@@ -288,6 +288,11 @@ def _decode_bytes(raw):
         win = raw.decode('cp1252')
     except UnicodeDecodeError:
         win = raw.decode('latin-1')
+    # P2-418 : Excel en russe / serbe cyrillique / bulgare (Windows-1251) ou en grec (Windows-1253) : en-têtes lus
+    # depuis P2-328 en UTF-8 seulement ; lus en Windows-1252, « Команда » devenait « Êîìàíäà » (fichier refusé).
+    non_latin = _cyrillic_or_greek(raw, win)
+    if non_latin is not None:
+        return non_latin
     mac = raw.decode('mac_roman')
     central = _central_european(raw)
     # P2-417 : Excel en croate / serbe / hongrois / tchèque / polonais enregistre en Windows-1250 : lu en Windows-1252,
@@ -327,6 +332,35 @@ def _central_european(raw):
         return raw.decode('cp1250')
     except UnicodeDecodeError:
         return None
+
+
+_WORD = re.compile(r'[^\W\d_]+')
+_SCRIPTS = (('cp1251', 0x0400, 0x04FF, set('аеиоуыэюяёАЕИОУЫЭЮЯЁ')),
+            ('cp1253', 0x0370, 0x03FF, set('αεηιουωάέήίόύώϊϋΐΰΑΕΗΙΟΥΩΆΈΉΊΌΎΏ')))
+
+
+def _cyrillic_or_greek(raw, win):
+    """Texte décodé en Windows-1251 (cyrillique) ou Windows-1253 (grec) quand le décodage Windows-1252 n'est qu'une
+    « soupe » de lettres accentuées (mots entiers sans aucune lettre ASCII, impossibles en langue d'Europe de l'Ouest),
+    sinon None. Entre les deux alphabets : celui qui donne la proportion de voyelles la plus naturelle (≈ 40 %)."""
+    accented = sum(1 for c in win if ord(c) >= 128 and c.isalpha())
+    soup = sum(len(w) for w in _WORD.findall(win) if len(w) >= 3 and all(ord(c) >= 128 for c in w))
+    if accented < 4 or soup < 0.6 * accented:
+        return None
+    best, best_gap = None, None
+    for enc, lo, hi, vowels in _SCRIPTS:
+        try:
+            text = raw.decode(enc)
+        except UnicodeDecodeError:
+            continue
+        letters = [c for c in text if ord(c) >= 128 and c.isalpha()]
+        in_script = [c for c in letters if lo <= ord(c) <= hi]
+        if not letters or len(in_script) < 0.9 * len(letters):
+            continue
+        gap = abs(sum(1 for c in in_script if c in vowels) / len(in_script) - 0.42)
+        if best_gap is None or gap < best_gap:
+            best, best_gap = text, gap
+    return best
 
 
 # Ponctuation typographique courante (Windows-1252) : neutre dans le score de plausibilité.
