@@ -8542,3 +8542,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   exports CSV).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.
+
+
+### 2026-12-14 ~21:40–22:30 UTC (passage 274)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 273.
+- Sondes nouvelles : (1) détection d'encodage sur 12 langues d'Europe en Windows-1252 : seul l'islandais faux
+  (régression P2-432) → P2-434 ; (2) timeline XML hors UTF-8 (lacune des passages 269–273) → P2-435 ; même sonde sur les
+  exports JSON → P2-436 (accents remplacés par « � » sans alerte, UTF-16 non reconnu) ; (3) noms de parties vidéo de
+  téléphones / Mac en anglais (heure AM/PM) → P2-437 ; parties « Prolongation / Overtime / Tirs au but » à côté de
+  « Q1 … Q4 » → P2-438 (la période des FICHIERS DE STATS « Prolongation.csv » était déjà lue juste : 5).
+- Fait : P2-434, P2-435, P2-436, P2-437, P2-438.
+- Tests : 35 cas ajoutés ; suite complète locale 2 895 passés, 22 sautés en 11 min 57 avec P2-434 / P2-435 (fichiers
+  rapidocr ignorés) ; 2 915 passés, 22 sautés en 11 min 36 avec P2-436 → P2-438.
+- Lacunes : compteur iPhone qui repasse de IMG_9999 à IMG_0001 au milieu d'un match (rare) non traité ; « Tirs au but.csv »
+  sans colonne période reste sans période (refus motivé existant, aucune période inventée).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.
