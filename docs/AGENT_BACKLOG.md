@@ -3493,6 +3493,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « Full strength » (6 contre 6), « Direct free throw » (coup franc), « Numerical advantage / superiority / inferiority /
   disadvantage » refusées « situation inconnue ». `SITUATION_SYNONYMS`. `tests/test_situation_slash_strength_p2_447.py`
   (11 cas, 8 échouent sans le correctif). Restent refusés : « Advantage » (règle de l'avantage ?), « Set play », « PP ».
+- [x] **P2-448** (passage 276, JUSTESSE des stats par joueuse) Bonnet écrit « Bonnet 7 » (français), « Nr. 7 » /
+  « Nummer 12 » (allemand / néerlandais) gardé tel quel : joueuse DISTINCTE de « 7 » (buts éclatés sur deux lignes) ;
+  « 1 GK » / « 13 Goalie » / « 1 Gardienne » (marque de gardienne sans parenthèses) lu bonnet 1 nommé « GK ».
+  `_CAP` (préfixes `bonnet`, `nr`, `nummer`), `_ROLE_MARK` (marque après un chiffre et un espace).
+  `tests/test_cap_prefix_goalie_mark_p2_448.py` (11 cas). Limite assumée : une joueuse nommée « Bonnet » écrite
+  « Bonnet 7 » perd son nom (bonnet 7 gardé, identité inchangée). « GK » seul reste un nom (bonnet inconnu).
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D

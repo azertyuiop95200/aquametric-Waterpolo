@@ -1250,7 +1250,8 @@ def _clock_label(value):
 
 # « 7.0 » / « 7,0 » : colonne de bonnets exportée en nombres décimaux (pandas, LibreOffice) = bonnet 7 (P1-151) ; sinon
 # « 7.0 » et « 7 » faisaient deux joueuses distinctes (buts, passes décisives éclatés). « 7.5 » reste tel quel.
-_CAP = re.compile(r'^(?:#|n°|n º|no\.?|nº|num(?:ero|éro)?\.?|cap)?\s*0*(\d{1,2})(?:[.,]0+)?$', re.I)
+# P2-448 : « Bonnet 7 » (français), « Nr. 7 » / « Nummer 7 » (allemand, néerlandais) aussi.
+_CAP = re.compile(r'^(?:#|n°|n º|no\.?|nº|num(?:ero|éro)?\.?|cap|bonnet|nr\.?|nummer)?\s*0*(\d{1,2})(?:[.,]0+)?$', re.I)
 
 
 # P1-153 : bonnet ET nom dans la même case (« 7 Dupont », « #7 - Dupont », « Dupont (7) », « Dupont #7 ») = bonnet 7,
@@ -1262,8 +1263,9 @@ _NAME_CAP = re.compile(r'^[^\W\d_][\w\'’ .-]*?\s*(?:\(\s*(?:#|n°|nº|no\.?)?\
 
 # P1-393 : marque de capitaine / gardienne collée au bonnet (« 7 (C) », « 7C », « 7* », « 1 (GK) », « Dupont (7) (C) ») :
 # avant, « 7 (C) » restait un joueur DISTINCT de « 7 » (stats de la capitaine coupées en deux lignes, sans avertissement).
-_ROLE_MARK = re.compile(r'(?:\s*\(\s*(?:c|cap|capt|capitaine|captain|k|gk|g|gb|gdb|goal|gardienne?)\s*\.?\s*\)|\s*\*|(?<=\d)\s*c)$',
-                        re.I)
+# P2-448 : « 1 GK » / « 13 Goalie » (marque de gardienne SANS parenthèses après le bonnet) : avant, joueuse « 1 » nommée « GK ».
+_ROLE_MARK = re.compile(r'(?:\s*\(\s*(?:c|cap|capt|capitaine|captain|k|gk|g|gb|gdb|goal|gardienne?)\s*\.?\s*\)|\s*\*|(?<=\d)\s*c'
+                        r'|(?<=\d)\s+(?:gk|gb|gdb|goalie|goalkeeper|gardienne?))$', re.I)
 
 
 def _strip_role_mark(raw):
