@@ -201,6 +201,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-388** (passage 253, sonde sécurité) Le seul audit de propriété des données datait du passage 41 (lecture de
+  code par sous-agent) ; plus de 200 passages ont ajouté des routes depuis, sans test qui les couvre toutes. Sonde
+  dynamique : un 2ᵉ utilisateur connecté appelle CHAQUE route servie portant `{match_id}` ou `{team_id}` (76 couples
+  méthode/adresse, routeurs inclus compris via `original_router`), sur le match d'un autre (créé par import de stats).
+  Résultat : aucune fuite (aucune réponse 2xx ne contient le nom d'équipe témoin), aucune écriture acceptée, match et
+  codage intacts. Seules réponses 2xx : `/scouting/{team_id}` et `/api/scouting/{team_id}/…` = catalogue de scouting
+  PARTAGÉ (table `ScoutingTeam`, pas l'équipe de l'utilisateur ; ses matchs propres y restent filtrés par
+  `owner_id`) — voulu. FAIT : sonde transformée en garde permanente `tests/test_route_ownership_sweep_p1_388.py`
+  (≈ 4 s) : toute nouvelle route sans contrôle de propriété la fait échouer sans modification du test (vérifié en
+  ajoutant une route fuyante temporaire : détectée) ; garde contre une énumération cassée (≥ 30 routes GET de match).
+  Étendu dans le même passage aux joueuses (`{player_id}`, créée par `/teams/{id}/players`) et sessions vidéo
+  (`{session_id}`, `/api/video-sessions`) du propriétaire : aucune fuite, aucune écriture. Piste : `{job_id}` des
+  tâches 3D (`tracking3d_routes`, il faut une vidéo) et `/analyser/couleurs/{job_id}` (station locale) : contrôlés
+  par lecture (`_job()` / `owner_id` sur chaque route), à couvrir dynamiquement si une vidéo de test légère est disponible.
 - [x] **P1-384** (passage 249, sonde multi-fichiers de stats) Deux fichiers d'un même match codés chacun avec « A = notre équipe » (staff de chaque club) : les mêmes actions (même instant, bonnet, action, issue) y portent des équipes opposées ; aucune n'était reconnue comme doublon (l'équipe diffère) → score, tirs, exclusions DOUBLÉS pour les deux équipes, sans aucun signalement. FAIT : `analytics/app_bridge.py::_flag_swapped_teams` (appelée en fin de `merge_csv_files`) : ≥ 3 actions miroir ET ≥ la moitié des actions du plus petit fichier → message en TÊTE des « Points à vérifier dans les fichiers » (inversion probable, statistiques comptées deux fois, comment corriger). Rien n'est inversé ni retiré d'office (le sens n'est jamais deviné). Fichiers par équipe avec une coïncidence isolée, fichiers identiques ou à moitié recouvrants : non signalés. `tests/test_swapped_teams_between_files_p1_384.py` (5 tests, 2 échouent sans le correctif). Piste : proposer à l'import un bouton « inverser A/B de ce fichier » (réglage déclaré, comme `equipe_fichiers`) plutôt qu'une correction manuelle du fichier.
 - [x] **P1-387** (passage 252, sonde multi-fichiers vidéo) Parties d'un même match de MÊME encodage image mais de
   FRÉQUENCE D'ÉCHANTILLONNAGE du son différente (48 kHz + 44,1 kHz : deux téléphones / caméra + téléphone) : copie de
@@ -7946,5 +7960,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Fait : P1-387.
 - Tests : 3 ajoutés ; tests d'assemblage existants verts (32) ; suite complète locale verte (fichiers rapidocr ignorés).
 - Lacunes : aucune nouvelle.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.
+
+
+### 2026-12-14 ~00:40–01:10 UTC (passage 253)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ; P0-10 (e) /
+  P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 252.
+- Sondes : (1) rapport statistique d'un match synthétique (14 actions : supériorités, exclusion en fin de période,
+  penalty, temps mort, but à 0:05) — chiffres recalculés à la main (temps en tête 17:42 / 0:55 / 13:23, % cadrés,
+  % arrêts, distances moyennes, zones, choix de tir) : tous justes ; (2) but marqué EN INFÉRIORITÉ puis but adverse dans
+  les 20 s de l'exclusion : « non » dans la colonne « But adverse ≤ 20 s » = conforme (l'équipe exclue a récupéré la
+  balle, l'exclusion a pris fin) ; (3) formes de liens YouTube (live, shorts, embed, nocookie, music, sans https) :
+  reconnues (sans https : normalisé à l'entrée, P2-56) ; (4) NOUVELLE : propriété des données par balayage dynamique de
+  toutes les routes à identifiant → P1-388 (aucune fuite ; garde permanente ajoutée).
+- Fait : P1-388.
+- Tests : 1 ajouté (vérifié qu'il échoue avec une route fuyante temporaire) ; suite complète locale 2 574 passés
+  (fichiers rapidocr ignorés, 9 min 37).
+- Lacunes : aucune nouvelle (piste `{job_id}` notée dans P1-388 : contrôlée par lecture, `_job()` partout).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.
