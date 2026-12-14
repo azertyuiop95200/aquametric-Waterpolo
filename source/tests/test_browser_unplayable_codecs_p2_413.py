@@ -132,3 +132,46 @@ def test_upload_of_prores_mov_and_444_part_ends_with_playable_video(tmp_path, mo
     info = probe_streams(video)
     assert info["video"] == "h264" and info["pix_fmt"] == "yuv420p" and abs(info["duration"] - 4) < 0.6
     assert [p["name"] for p in read_manifest(video)["parts"]] == ["Q1.mp4", "Q2.mp4"]
+
+
+# P2-415 : vidéo entrelacée (caméscope AVCHD / HDV 1080i) désentrelacée à l'import, instants inchangés.
+
+def _interlaced(path):
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                    "testsrc=size=320x240:rate=50:duration=2", "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
+                    "-vf", "tinterlace=interleave_top,fieldorder=tff", "-r", "25", "-c:v", "libx264", "-flags",
+                    "+ildct+ilme", "-x264opts", "tff=1", "-pix_fmt", "yuv420p", "-c:a", "aac", str(path)], check=True)
+    return path
+
+
+def _field_order(path):
+    return subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=field_order",
+                           "-of", "default=nw=1:nk=1", str(path)], capture_output=True, text=True).stdout.strip()
+
+
+@pytest.mark.parametrize("name", ["camescope.mts", "camescope.mp4"])
+def test_interlaced_video_is_deinterlaced_with_same_timing(tmp_path, name):
+    src = tmp_path / name
+    if src.suffix == ".mts":
+        _interlaced(tmp_path / "raw.mp4")
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(tmp_path / "raw.mp4"), "-c", "copy", str(src)],
+                       check=True)
+    else:
+        _interlaced(src)
+    info = probe_streams(src)
+    assert info["interlaced"] and needs_conversion(src) and "entrelacée" in codec_label(info)
+    out, method = convert_to_mp4(src)
+    written = probe_streams(out)
+    assert method == "reencode" and not written["interlaced"] and _field_order(out) in {"progressive", ""}
+    assert abs(written["duration"] - info["duration"]) < 0.15 and not src.exists()
+
+
+def test_interlaced_fallback_keeps_the_original_when_reencoding_fails(tmp_path, monkeypatch):
+    import services.video_convert as vc
+    src = _interlaced(tmp_path / "camescope.mp4")
+    before = src.read_bytes()
+    real = vc._run
+    monkeypatch.setattr(vc, "_run", lambda cmd, *a, **kw: False if "libx264" in cmd else real(cmd, *a, **kw))
+    out, method = vc.convert_to_mp4(src)
+    assert (out, method) == (src, "unchanged") and src.read_bytes() == before
+    assert not (tmp_path / "camescope_conv.mp4").exists()

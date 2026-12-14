@@ -244,6 +244,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   décision P2-121) ; `convert_to_mp4` ne remuxe plus un H.264 illisible (réencodage H.264 yuv420p) ; message de
   progression « Conversion de la vidéo .mov (codec prores) en H.264 » et refus motivé si le réencodage échoue.
   `tests/test_browser_unplayable_codecs_p2_413.py` (6, dont parcours réel fichier unique ProRes et 2 parties dont une 4:4:4).
+- [x] **P2-415** (passage 268, entrées 1/2 « fichier(s) vidéo ») Vidéo ENTRELACÉE (caméscope AVCHD .mts / HDV / .mp4
+  1080i 50i, très courant en club) : remuxée telle quelle → chaque image mêle deux instants à 20 ms d'écart ; ni OpenCV
+  ni les navigateurs ne désentrelacent : peignes sur les joueuses en mouvement et ballon dédoublé pour la détection, le
+  suivi et le lecteur. FAIT : `probe_streams` lit `field_order` (tt / bb / tb / bt = entrelacé) ; `browser_unplayable`
+  → conversion ; réencodage H.264 avec `yadif=mode=0:deint=1` (une image par image : instants inchangés ; seules les
+  images marquées entrelacées traitées) ; délai du réencodage proportionnel à la durée (3 × durée, min. 1 h) ; si le
+  réencodage échoue alors que le codec est lisible : comportement d'avant (remux, ou .mp4 gardé tel quel :
+  `(source, "unchanged")`), rien n'est perdu. 3 tests dans `tests/test_browser_unplayable_codecs_p2_413.py`.
+  À mesurer sur Render : temps de réencodage d'une heure de 1080i (progression affichée, P2-123).
 - [x] **P1-388** (passage 253, sonde sécurité) Le seul audit de propriété des données datait du passage 41 (lecture de
   code par sous-agent) ; plus de 200 passages ont ajouté des routes depuis, sans test qui les couvre toutes. Sonde
   dynamique : un 2ᵉ utilisateur connecté appelle CHAQUE route servie portant `{match_id}` ou `{team_id}` (76 couples
@@ -8266,5 +8275,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Tests : 11 ajoutés (le test de calibration automatique échoue sans le correctif : écarts 5–8 m) ; suite complète locale
   2 718 passés en 11 min 43 avant P1-411, 2 724 passés en 12 min 08 avec P1-410 + P1-411, 2 726 passés en 12 min 51 avec P3-412 (fichiers rapidocr ignorés).
 - Lacunes : aucune nouvelle bloquante. Message d'un fichier AUDIO seul juste mais vague → P3-412.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.
+
+
+### 2026-12-14 ~15:40–16:25 UTC (passage 268)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 267.
+- Sondes nouvelles (jamais faites) : (1) parties .ts à horodatage de départ non nul (100 s, 200 s) : assemblage juste ;
+  (2) **codecs des parties** : H.264 + HEVC de même taille joints par copie = seconde moitié indécodable → P1-414 ;
+  H.264 Baseline + High (même format de pixels) : SPS réinséré, décodage complet (copie gardée, profil quand même mis
+  dans la signature par prudence) ; (3) **codecs illisibles par les navigateurs** en .mp4 / .mov (ProRes, H.264 4:4:4 /
+  10 bits) gardés tels quels → P2-413 ; (4) **vidéo entrelacée** (1080i de caméscope) jamais désentrelacée → P2-415.
+- Fait : P1-414, P2-413, P2-415.
+- Tests : 13 ajoutés (les 2 cas mélangés de P1-414 échouent sans le correctif) ; suite complète locale 2 736 passés en
+  9 min 48 avec P1-414 + P2-413 ; 2 739 passés en 9 min 42 avec P2-415 (fichiers rapidocr ignorés). NB : la suite dépasse désormais
+  10 min → la lancer en arrière-plan (`nohup … &`) et relire la sortie, l'outil coupe à 10 min.
+- Lacunes : à mesurer sur Render : temps de réencodage d'1 h de 1080i ou de ProRes (progression affichée).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.

@@ -27,6 +27,11 @@ MP4_AUDIO_CODECS = {"aac", "mp3", "opus"}
 BROWSER_VIDEO_CODECS = {"h264", "hevc", "vp8", "vp9", "av1"}
 BROWSER_H264_PIX_FMTS = {"yuv420p", "yuvj420p"}
 PLAYABLE_CHECK_EXTENSIONS = {".mp4", ".m4v", ".mov", ".webm"}
+# P2-415 : vidéo ENTRELACÉE (caméscope AVCHD / HDV 1080i 50i) : chaque image mêle deux instants séparés de 20 ms ;
+# ni les navigateurs ni OpenCV ne désentrelacent → peignes sur les joueuses en mouvement et ballon dédoublé dans
+# l'analyse et le lecteur. Désentrelacée à l'import (yadif, une image par image : instants inchangés).
+INTERLACED_FIELD_ORDERS = {"tt", "bb", "tb", "bt"}
+DEINTERLACE = ["-vf", "yadif=mode=0:deint=1"]
 PROGRESS_INTERVAL_S = 2.0
 
 
@@ -39,6 +44,8 @@ def browser_unplayable(info: dict) -> bool:
     codec = (info or {}).get("video")
     if not codec:
         return False  # illisible ou inconnu : rien n'est décidé ici (les contrôles d'import refusent ailleurs)
+    if (info or {}).get("interlaced"):
+        return True  # P2-415 : désentrelacement nécessaire (lecteur et analyse)
     if codec not in BROWSER_VIDEO_CODECS:
         return True
     pix = (info or {}).get("pix_fmt") or ""
@@ -49,7 +56,8 @@ def codec_label(info: dict) -> str:
     """« prores », « h264 yuv422p10le »… pour les messages (codec et format de pixels si utile)."""
     codec = (info or {}).get("video") or "inconnu"
     pix = (info or {}).get("pix_fmt") or ""
-    return f"{codec} {pix}" if codec == "h264" and pix and pix not in BROWSER_H264_PIX_FMTS else codec
+    label = f"{codec} {pix}" if codec == "h264" and pix and pix not in BROWSER_H264_PIX_FMTS else codec
+    return label + (" entrelacée" if (info or {}).get("interlaced") else "")
 
 
 def conversion_label(path: Path | str) -> str:
@@ -94,7 +102,7 @@ def probe_streams(path: Path) -> dict:
     """Codecs et durée (ffprobe). ``{}`` si le fichier n'est pas lisible."""
     try:
         out = subprocess.run([_tool("ffprobe"), "-v", "error", "-show_entries",
-                              "stream=codec_type,codec_name,pix_fmt:format=duration", "-of", "json", str(path)],
+                              "stream=codec_type,codec_name,pix_fmt,field_order:format=duration", "-of", "json", str(path)],
                              capture_output=True, text=True, timeout=120)
     except (subprocess.TimeoutExpired, OSError):
         return {}
@@ -112,7 +120,8 @@ def probe_streams(path: Path) -> dict:
         duration = float((data.get("format") or {}).get("duration") or 0)
     except (TypeError, ValueError):
         duration = 0.0
-    return {"video": video, "audio": audio, "duration": duration, "pix_fmt": first_video.get("pix_fmt") or ""}
+    return {"video": video, "audio": audio, "duration": duration, "pix_fmt": first_video.get("pix_fmt") or "",
+            "interlaced": (first_video.get("field_order") or "") in INTERLACED_FIELD_ORDERS}
 
 
 def _run(cmd: list[str], timeout: float, duration: float = 0.0, progress=None) -> bool:
@@ -168,17 +177,28 @@ def convert_to_mp4(source: Path, *, timeout: float = 3600, remove_source: bool =
     base = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(source), "-map", "0:v:0", "-map", "0:a:0?",
             "-sn", "-dn"]
     method = ""
-    if info["video"] in MP4_VIDEO_CODECS and not browser_unplayable(info):
-        audio = ["-c:a", "copy"] if (info.get("audio") in MP4_AUDIO_CODECS or not info.get("audio")) else \
-            ["-c:a", "aac", "-b:a", "128k"]
-        tag = ["-tag:v", "hvc1"] if info["video"] == "hevc" else []
-        if _run([*base, "-c:v", "copy", *tag, *audio, "-movflags", "+faststart", str(target)], timeout):
-            method = "remux"
+    interlaced = bool(info.get("interlaced"))
+    codec_ok = info["video"] in MP4_VIDEO_CODECS and not browser_unplayable({**info, "interlaced": False})
+    audio = ["-c:a", "copy"] if (info.get("audio") in MP4_AUDIO_CODECS or not info.get("audio")) else \
+        ["-c:a", "aac", "-b:a", "128k"]
+    tag = ["-tag:v", "hvc1"] if info["video"] == "hevc" else []
+    remux = [*base, "-c:v", "copy", *tag, *audio, "-movflags", "+faststart", str(target)]
+    if codec_ok and not interlaced and _run(remux, timeout):
+        method = "remux"
     if not method:
-        if _run([*base, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
-                 "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(target)], timeout,
-                float(info.get("duration") or 0), progress):
+        deinterlace = DEINTERLACE if interlaced else []
+        # Un match entier se réencode en plusieurs dizaines de minutes : délai proportionnel à la durée.
+        if _run([*base, *deinterlace, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+                 "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(target)],
+                max(timeout, 3 * float(info.get("duration") or 0)), float(info.get("duration") or 0), progress):
             method = "reencode"
+    if not method and codec_ok and interlaced:
+        # P2-415 : désentrelacement impossible (délai, mémoire) : comportement d'avant, rien n'est perdu.
+        target.unlink(missing_ok=True)
+        if source.suffix.lower() in PLAYABLE_CHECK_EXTENSIONS:
+            return source, "unchanged"
+        if _run(remux, timeout):
+            method = "remux"
     written = probe_streams(target) if method else {}
     expected = float(info.get("duration") or 0)
     if not written.get("video") or (expected > 1 and float(written.get("duration") or 0) < expected * 0.97 - 1):
