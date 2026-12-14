@@ -3499,6 +3499,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `_CAP` (préfixes `bonnet`, `nr`, `nummer`), `_ROLE_MARK` (marque après un chiffre et un espace).
   `tests/test_cap_prefix_goalie_mark_p2_448.py` (11 cas). Limite assumée : une joueuse nommée « Bonnet » écrite
   « Bonnet 7 » perd son nom (bonnet 7 gardé, identité inchangée). « GK » seul reste un nom (bonnet inconnu).
+- [x] **P2-449** (passage 276) En-têtes anglais : « Jersey » / « Jersey # » (bonnet, prioritaire sur « Player » comme
+  « Cap »), « Comments » / « Remarks » / « Notes » (note), « Opp GK » / « Opponent goalkeeper » (gardienne) ignorés SANS
+  le dire ; « Period # » / « Quarter # » / « Clock (remaining) » faisaient rejeter tout le fichier (colonnes obligatoires
+  absentes). `HEADER_SYNONYMS`, `_CAP_HEADERS`. `tests/test_english_headers_p2_449.py` (3). Restent non lus (ambigus) :
+  « Number » (bonnet ou n° de ligne ?), « Event name », « Location », « Squad ».
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D

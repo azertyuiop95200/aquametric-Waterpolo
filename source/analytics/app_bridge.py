@@ -1451,6 +1451,17 @@ HEADER_SYNONYMS = {
                                     'nom_de_la_gardienne', 'gardienne_nom', 'gardien_nom', 'goalkeeper_full_name')},
 }
 
+# P2-449 : en-têtes anglais encore ignorés SANS le dire (« Jersey », « Comments », « Remarks », « Opp GK ») ou qui
+# faisaient rejeter le fichier (« Period # », « Quarter # », « Clock (remaining) »). « Number » seul (bonnet ou numéro
+# de ligne ?), « Event name » (nom de la compétition ?), « Location » (lieu ou zone ?), « Squad » restent non lus.
+HEADER_SYNONYMS.update({
+    **{h: 'joueur' for h in ('jersey', 'jersey_#', 'jersey_number', 'jersey_no', 'shirt_#', 'shirt_no')},
+    **{h: 'periode' for h in ('period_#', 'quarter_#', 'period_no', 'quarter_no', 'period_number', 'quarter_number')},
+    **{h: 'chrono' for h in ('clock_(remaining)', 'time_(remaining)', 'remaining_clock', 'game_clock_remaining')},
+    **{h: 'note' for h in ('comments', 'remarks', 'remark', 'notes', 'commentaires', 'remarques')},
+    **{h: 'gardienne' for h in ('opp_gk', 'opp_goalie', 'opp_goalkeeper', 'opponent_goalkeeper', 'opposing_goalkeeper',
+                                'opponent_goalie')},
+})
 
 # P2-137 : exports espagnols / italiens (Nacsport, feuilles de clubs) — uniquement des équivalences sans ambiguïté.
 # « Tiempo » / « Tempo » (restant, écoulé ou vidéo ?), « Penalti » / « Rigore » (tir ou faute ?), « Recuperación » /
@@ -1702,7 +1713,8 @@ _CAP_HEADERS = ('cap', 'bonnet', '#', 'no', 'num', 'numero', 'cap_number', 'cap_
                 'numero_joueuse', 'numero_joueur', 'n_joueuse', 'n_joueur', 'shirt', 'shirt_number', 'player_cap', 'gorro', 'dorsal', 'calottina', 'calotta', 'touca', 'numero_da_touca',
                 'broj', 'broj_kape', 'kapa', 'sapka', 'sapkaszam', 'cislo', 'cislo_hrace', 'cepicka', 'casca',
                 'czepek', 'numer_czepka', 'bone', 'bone_no', 'forma_no',
-                'goalkeeper_cap', 'goalkeeper_number', 'goalie_cap', 'goalie_number', 'keeper_cap', 'keeper_number')
+                'goalkeeper_cap', 'goalkeeper_number', 'goalie_cap', 'goalie_number', 'keeper_cap', 'keeper_number',
+                'jersey', 'jersey_#', 'jersey_number', 'jersey_no', 'shirt_#', 'shirt_no')  # P2-449
 
 
 # P2-241 : « Side » (équipe) et « Play type » (action) traités aussi en dernier : jamais à la place d'une vraie colonne
