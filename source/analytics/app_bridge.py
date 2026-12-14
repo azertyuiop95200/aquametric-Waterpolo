@@ -686,6 +686,14 @@ COMPOSITE_TYPES = {
     'transversale': ('tir', 'poteau', ''), 'tir_capte': ('tir', 'arret', ''), 'penalty_capte': ('tir', 'arret', 'penalty'),
     'but_ca': ('tir', 'but', 'contre_attaque'), 'but_en_ca': ('tir', 'but', 'contre_attaque'),
     'buts_ca': ('tir', 'but', 'contre_attaque'),
+    # P2-443 : boutons de timeline anglophones « Wide » (tir à côté, même lecture que « Miss »), « Hit the post / bar ».
+    'wide': ('tir', 'hors_cadre', ''), 'shot_wide_of_goal': ('tir', 'hors_cadre', ''),
+    'hit_the_post': ('tir', 'poteau', ''), 'shot_hit_the_post': ('tir', 'poteau', ''), 'hit_the_bar': ('tir', 'poteau', ''),
+    'hit_the_crossbar': ('tir', 'poteau', ''), 'shot_hit_the_bar': ('tir', 'poteau', ''),
+    # P2-445 : mêmes écritures en TYPE (bouton « Post/bar », « Rebound goal », « But sur rebond »).
+    'post/bar': ('tir', 'poteau', ''), 'post_bar': ('tir', 'poteau', ''), 'poteau/barre': ('tir', 'poteau', ''),
+    'rebound_goal': ('tir', 'but', ''), 'goal_rebound': ('tir', 'but', ''), 'goal_(rebound)': ('tir', 'but', ''),
+    'but_sur_rebond': ('tir', 'but', ''), 'but_rebond': ('tir', 'but', ''),
 }
 # P2-186 : « Shot on target » / « Tir cadré » codé comme TYPE : un tir, dont l'issue (but ou arrêt) doit venir de la colonne
 # issue. Sans issue, ou avec une issue non cadrée (hors cadre, contre, poteau), rejeté avec la raison — jamais deviné.
@@ -767,6 +775,11 @@ EARNED_TYPES = {
     # P2-190 : faute ORDINAIRE obtenue (même lecture que l'issue « obtenue » de P1-139 sur une faute).
     'foul_drawn': 'faute', 'fouls_drawn': 'faute', 'drawn_foul': 'faute', 'earned_foul': 'faute', 'foul_earned': 'faute',
     'ordinary_foul_drawn': 'faute', 'faute_obtenue': 'faute', 'faute_provoquee': 'faute', 'faute_subie': 'faute',
+    # P2-443 : « Kickout drawn » (sans tiret bas), « Drew exclusion / penalty / foul » (verbe au passé, feuilles anglophones).
+    'kickout_drawn': 'exclusion', 'kickouts_drawn': 'exclusion', 'kick_outs_drawn': 'exclusion',
+    'kickout_earned': 'exclusion', 'drew_exclusion': 'exclusion', 'drew_ejection': 'exclusion',
+    'drew_kickout': 'exclusion', 'drew_kick_out': 'exclusion', 'drew_penalty': 'penalty_concede',
+    'drew_5m': 'penalty_concede', 'drew_foul': 'faute',
 }
 # P2-92 : brutalité (règles World Aquatics : exclusion pour le reste du match + penalty pour l'adversaire) = DEUX
 # événements de la même équipe au même instant : exclusion et penalty concédé, chacun noté « brutalité ».
@@ -1009,6 +1022,12 @@ SITUATION_SYNONYMS.update({
 # P2-193 : « poteau rentrant » / « post and in » : le ballon touche le poteau ET entre = but (avant : issue inconnue).
 ISSUE_SYNONYMS.update({k: 'but' for k in ('poteau_rentrant', 'barre_rentrante', 'poteau_et_but', 'post_in', 'post_and_in',
                                           'off_the_post_in', 'bar_and_in', 'crossbar_and_in')})
+# P2-445 : « Post/bar » (montant ou barre : les deux = poteau), « Rebound goal » / « Goal (rebound) » / « But sur rebond »
+# (but marqué sur rebond = but ; la situation n'est pas déduite). « Stopped » / « High » restent refusés (ambigus).
+ISSUE_SYNONYMS.update({k: 'poteau' for k in ('post/bar', 'bar/post', 'post_bar', 'post_or_bar', 'post_/_bar',
+                                             'poteau/barre', 'poteau_barre', 'poteau_ou_barre', 'poteau_/_barre')})
+ISSUE_SYNONYMS.update({k: 'but' for k in ('rebound_goal', 'goal_rebound', 'goal_(rebound)', 'goal_on_rebound',
+                                          'goal_off_rebound', 'but_sur_rebond', 'but_rebond', 'but_(rebond)')})
 # P1-236 : écritures sans ambiguïté encore rejetées (« situation inconnue ») alors que les mêmes mots sont lus comme
 # drapeaux JSON (FLAG_SITUATIONS) : « Extra man », « Man advantage », « Short handed », « Penalty kill », « Fast break »,
 # « Penalty shot », « 6-5 » / « 6:5 ». Abréviations « PP » / « EV » / « MD » volontairement non lues (non standard).
@@ -1155,6 +1174,11 @@ _OVERTIME_ORDINAL = re.compile(r'^([1-9])_*(?:st|nd|rd|th|e|er|re|eme|ere|o|a)?_
 _CLOCK_MARKS = re.compile(r"^(\d{1,2})\s*(?:'|’|′|m|mn|min)\s*(\d{1,2}(?:[.,]\d+)?)\s*(?:''|’’|\"|″|”|s|sec)?$", re.I)
 
 
+# P2-444 : secondes restantes suivies de leur unité (« 465 s », « 45sec », « 30 secondes ») : même lecture que « 465 »
+# (secondes, déjà acceptées sans unité) ; avant, « chrono '465s' illisible ».
+_CLOCK_SECONDS_UNIT = re.compile(r'^(\d{1,3}(?:[.,]\d+)?)\s*(?:s|sec|secs|seconde|secondes|second|seconds)\.?$', re.I)
+
+
 # « h:mm:ss » d'un tableur (Google Sheets, CSV enregistré depuis Excel) (P2-87).
 _CLOCK_HMS = re.compile(r'^(\d{1,2}):([0-5]\d):([0-5]\d(?:\.\d+)?)$')
 
@@ -1190,6 +1214,9 @@ def _clock_label(value):
         if float(ss) == 0:
             return f"{h}:{mm}"  # « 7:30:00 » : « 7:30 » tapé m:ss, lu comme 7 h 30 par le tableur (P2-87)
         return raw  # vraie durée en heures : laissée, la validation la refuse
+    unit = _CLOCK_SECONDS_UNIT.match(raw)
+    if unit:
+        return unit.group(1).replace(',', '.')
     m = _CLOCK_MARKS.match(raw)
     if not m:
         return raw

@@ -3471,6 +3471,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   FAIT : `app_bridge._OT_SUFFIX` sur le texte brut (lettre O, jamais « ° » / « º ») → 4 + n ; « 2°T », « 2ºT » inchangés.
 - [x] **P2-442** (passage 275) Abréviation « **Qtr** » (« Qtr 2 », « 1st Qtr », « 2nd Qtr. ») rejetée → lue.
   Test P1-441 / P2-442 : `tests/test_overtime_suffix_p1_441.py` (17 cas, 11 échouent sans le correctif).
+- [x] **P2-443** (passage 276, entrée 1/2 fichiers de stats) Écritures anglaises rejetées « type inconnu » : « Kickout
+  drawn » (sans tiret bas), « Drew exclusion / ejection / kickout / penalty / 5m / foul » (faute OBTENUE → faute de
+  l'autre équipe, joueuse de la ligne en provocatrice, comme P2-91), boutons « Wide » (tir hors cadre, comme « Miss ») et
+  « Hit the post / bar / crossbar » (poteau). `analytics/app_bridge.py` (`EARNED_TYPES`, `COMPOSITE_TYPES`).
+  `tests/test_english_drawn_and_wide_p2_443.py` (8 cas, tous échouent sans le correctif). Restent refusés (ambigus) :
+  « Center foul » (exclusion ou faute ordinaire au centre ?), « Fouled out » (statut, pas un événement), « Drive goal ».
+- [x] **P2-444** (passage 276) Chrono en secondes restantes écrit avec son unité (« 465 s », « 45sec », « 30 secondes »,
+  « 45,5 s ») refusé « illisible » alors que « 465 » est lu → même lecture que le nombre seul (`_CLOCK_SECONDS_UNIT` dans
+  `_clock_label`) ; au-delà de la période, toujours refusé. `tests/test_clock_seconds_unit_p2_444.py` (7 cas). « 7h45 »
+  et « 7:45 PM » restent refusés (heure du jour, pas un chrono).
+- [x] **P2-445** (passage 276) Issue « Post/bar » / « Poteau/barre » (= poteau) et « Rebound goal » / « Goal (rebound) » /
+  « But sur rebond » (= but, situation non déduite) refusées ; mêmes mots en type aussi. `ISSUE_SYNONYMS`,
+  `COMPOSITE_TYPES`. `tests/test_post_bar_rebound_goal_p2_445.py` (11 cas). « Stopped » / « High » restent refusés.
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D
