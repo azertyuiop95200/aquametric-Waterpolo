@@ -3489,6 +3489,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   alors que « Fourth quarter », « IV », « Prol. » étaient lus. `_period_label` (`_PERIOD_CARDINAL`, `_PREFIX_ROMAN`,
   `_DEGREE_ORDINAL`, « prolong » dans `_OVERTIME`). `tests/test_period_cardinal_roman_degree_p2_446.py` (15 cas).
   Restent refusés : « 5° » (prolongation ? hors 4 périodes), « Half 2 » (mi-temps), « 1/4 », « Q1 (8') ».
+- [x] **P2-447** (passage 276) Situations « 6/5 », « 5/6 », « 6 / 5 » (barre oblique, comme « 6-5 »), « Even strength » /
+  « Full strength » (6 contre 6), « Direct free throw » (coup franc), « Numerical advantage / superiority / inferiority /
+  disadvantage » refusées « situation inconnue ». `SITUATION_SYNONYMS`. `tests/test_situation_slash_strength_p2_447.py`
+  (11 cas, 8 échouent sans le correctif). Restent refusés : « Advantage » (règle de l'avantage ?), « Set play », « PP ».
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D

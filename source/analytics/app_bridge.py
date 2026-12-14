@@ -1043,6 +1043,16 @@ SITUATION_SYNONYMS.update({
 # P2-402 : « CA » dans la colonne situation (feuilles de club françaises) = contre-attaque, comme en type (« Tir CA »,
 # « But CA », P2-396) ; avant : « situation inconnue 'ca' ». « Contre » seul (contre-attaque ou tir contré ?) reste refusé.
 SITUATION_SYNONYMS.update({'ca': 'contre_attaque', 'c_a': 'contre_attaque', 'c.a': 'contre_attaque'})
+# P2-447 : « 6/5 » / « 5/6 » (barre oblique, comme « 6-5 » / « 6:5 »), « Even strength » / « Full strength » (= 6 contre 6),
+# « Direct free throw » (coup franc direct), « Numerical advantage / inferiority ». « Advantage » seul (règle de
+# l'avantage ?), « Set play » (jeu placé ou combinaison ?), « PP » restent refusés.
+SITUATION_SYNONYMS.update({
+    **{f'{a}{sep}{b}': ('superiorite' if a > b else 'inferiorite' if a < b else 'jeu_place')
+       for a in (4, 5, 6) for b in (4, 5, 6) for sep in ('/', '_/_')},
+    'even_strength': 'jeu_place', 'full_strength': 'jeu_place', 'direct_free_throw': 'coup_franc',
+    'numerical_advantage': 'superiorite', 'numerical_superiority': 'superiorite',
+    'numerical_inferiority': 'inferiorite', 'numerical_disadvantage': 'inferiorite',
+})
 PENALTY_SHOT_TYPES = {'penalty', 'penalties', 'penalty_shot', 'penalty_shots', 'tir_penalty', 'tir_de_penalty',
                       'penalty_5m', '5m', '5_m', 'penalty_throw', 'tir_5m', '5m_penalty', '5_m_penalty', 'penalty_5_m',
                       '5_metre_penalty', '5_meter_penalty', 'penalty_de_5_m', 'penalty_5_metres',
