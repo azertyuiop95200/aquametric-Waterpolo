@@ -195,6 +195,32 @@ def sample_aspect(path: Path) -> str:
     return ""
 
 
+def video_format(path: Path) -> tuple:
+    """(codec, profil, format de pixels) de la première piste vidéo, lus dans l'en-tête par ffmpeg seul :
+    ``("h264", "High", "yuv420p")``, ``("hevc", "Main 10", "yuv420p10le")`` ; ``()`` si illisible.
+
+    P1-414 : la copie de flux d'un assemblage garde UNE description de codec pour tout le fichier ; une partie H.264
+    jointe à une partie HEVC (téléphone « le plus compatible » / « haute efficacité ») de même taille et cadence
+    donnait un fichier de la bonne durée dont la seconde moitié n'était plus décodable (match analysé à moitié)."""
+    from services.media import ffmpeg_executable
+    ffmpeg = ffmpeg_executable()
+    if not ffmpeg:
+        return ()
+    try:
+        err = subprocess.run([ffmpeg, "-hide_banner", "-i", str(path)], capture_output=True, text=True,
+                             timeout=60).stderr or ""
+    except (subprocess.SubprocessError, OSError):
+        return ()
+    for line in err.splitlines():
+        if "Stream #" in line and "Video:" in line:
+            head = line.split("Video:", 1)[1].strip()
+            m = re.match(r"(\w+)(?: \(([^)]*)\))?", head)
+            chunks = head.split(", ")
+            pix = re.match(r"\w+", chunks[1]) if len(chunks) > 1 else None
+            return (m.group(1) if m else "", (m.group(2) or "") if m else "", pix.group(0) if pix else "")
+    return ()
+
+
 def ensure_square_pixels(path: Path, timeout: float = 3600) -> dict:
     """Réencode EN PLACE en pixels carrés une copie importée à pixels non carrés (instants conservés).
 

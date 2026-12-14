@@ -197,6 +197,13 @@ def _sample_aspect(path: Path) -> str:
     return sample_aspect(path)
 
 
+def _video_format(path: Path) -> tuple:
+    """P1-414 : (codec, profil, format de pixels) dans la signature de copie : une partie H.264 et une partie HEVC
+    (ou 8 / 10 bits, 4:2:0 / 4:4:4) de même taille ne se joignent pas par copie de flux (seconde partie indécodable)."""
+    from services.video_duration import video_format
+    return video_format(path)
+
+
 def _norm(size: tuple[int, int]) -> str:
     """Normalisation d'un segment dans le cadre commun.
 
@@ -347,7 +354,7 @@ def concat_parts(parts: list[Path], target: Path, *, names: list[str] | None = N
         # tout le fichier, une partie filmée téléphone retourné (180°) ou en portrait ressortait à l'envers / couchée.
         signatures.add((part.suffix.lower(), meta.get("width"), meta.get("height"), round(float(meta.get("fps") or 0), 2),
                         sounds[index], _rotation(part), _audio_format(part) if sounds[index] else (),
-                        _sample_aspect(part)))
+                        _sample_aspect(part), _video_format(part)))
         if not meta.get("ok") or float(meta.get("duration") or 0) <= 0:
             raise VideoPartsError(f"Partie {index + 1} ({names[index]}) illisible : aucune piste vidéo décodable.")
         duration = float(meta["duration"])
