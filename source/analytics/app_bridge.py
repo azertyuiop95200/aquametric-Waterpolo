@@ -405,6 +405,9 @@ TYPE_SYNONYMS = {
     'violation_30s': 'perte', 'violation_des_30_s': 'perte', 'sprint_won': 'sprint', 'sprints_won': 'sprint',
     'swim_off_won': 'sprint', 'swimoff_won': 'sprint', 'shot_on_goal': 'tir', 'shot_at_goal': 'tir',
     'shots_on_goal': 'tir',
+    # P2-402 : « Field block » (contre d'une joueuse de champ, feuilles NCAA / USA WP), « Shot attempt » (tir, issue en
+    # colonne issue). « Attempt » seul (tir ou passe ?) reste refusé.
+    'field_block': 'contre', 'field_blocks': 'contre', 'shot_attempt': 'tir', 'shot_attempts': 'tir',
     # P2-113 : écritures françaises de feuilles de club. « Bloc » = contre (anglicisme courant) ; « But marqué » = but ;
     # « Exclusion définitive » (faute grave, remplacement après 20 s) = une exclusion (la brutalité, qui donne aussi un
     # penalty, reste un type à part). « Tir cadré » (but ou arrêt ?), « ballon récupéré » (interception ou rebond ?) et
@@ -464,6 +467,11 @@ COMPOSITE_TYPES = {
     'centre_goal': ('tir', 'but', 'centre'), 'center_goal': ('tir', 'but', 'centre'),
     'centre_forward_goal': ('tir', 'but', 'centre'), 'center_forward_goal': ('tir', 'but', 'centre'),
     'counter_goal': ('tir', 'but', 'contre_attaque'),
+    # P2-402 : but sur coup franc direct (tir au-delà de 6 m sur coup franc) écrit en type, comme « But coup franc ».
+    'free_throw_goal': ('tir', 'but', 'coup_franc'), 'free_throw_goals': ('tir', 'but', 'coup_franc'),
+    'direct_free_throw_goal': ('tir', 'but', 'coup_franc'), 'free_shot_goal': ('tir', 'but', 'coup_franc'),
+    'coup_franc_but': ('tir', 'but', 'coup_franc'), 'but_sur_coup_franc': ('tir', 'but', 'coup_franc'),
+    'but_coup_franc_direct': ('tir', 'but', 'coup_franc'),
     # P2-138 : « Miss » / « Missed shot » codé comme TYPE (bouton de timeline) = tir hors cadre, même lecture que l'issue
     # « Miss » / « Missed » (ISSUE_SYNONYMS) ; avant : « type inconnu 'miss' ».
     'miss': ('tir', 'hors_cadre', ''), 'missed': ('tir', 'hors_cadre', ''), 'missed_shot': ('tir', 'hors_cadre', ''),
@@ -566,6 +574,8 @@ EARNED_TYPES = {
     'exclusion_obtenue': 'exclusion', 'exclusion_provoquee': 'exclusion', 'exclusion_drawn': 'exclusion',
     'exclusion_earned': 'exclusion', 'earned_exclusion': 'exclusion', 'drawn_exclusion': 'exclusion',
     'kick_out_drawn': 'exclusion', 'ejection_drawn': 'exclusion', 'exclusion_subie': 'exclusion',
+    'drawn_ejection': 'exclusion', 'earned_ejection': 'exclusion', 'ejection_earned': 'exclusion',
+    'ejections_drawn': 'exclusion', 'ejections_earned': 'exclusion',  # P2-402 : « ejection » = exclusion (anglais US)
     'penalty_obtenu': 'penalty_concede', 'penalty_provoque': 'penalty_concede', 'penalty_drawn': 'penalty_concede',
     'penalty_earned': 'penalty_concede', 'earned_penalty': 'penalty_concede', 'drawn_penalty': 'penalty_concede',
     'penalty_foul_drawn': 'penalty_concede', 'penalty_subi': 'penalty_concede',
@@ -704,7 +714,8 @@ OFFENSIVE_EXCLUSION_TYPES = {'offensive_exclusion', 'offensive_ejection', 'offen
 # avec l'explication. Réécrit seulement si équipe A/B, issue vide ou « arrêt », joueur2 et gardienne vides ; sinon ligne
 # rejetée et listée.
 SAVE_TYPES = {'save', 'saves', 'arret', 'arrets', 'parade', 'parades', 'goalkeeper_save', 'gk_save', 'keeper_save',
-              'arret_gardienne', 'arret_gardien', 'arret_du_gardien', 'arret_de_la_gardienne'}
+              'arret_gardienne', 'arret_gardien', 'arret_du_gardien', 'arret_de_la_gardienne',
+              'goalie_save', 'goalie_saves'}  # P2-402
 # P2-107 : BUT ENCAISSÉ codé sur la ligne de l'équipe qui encaisse (« Goal against », souvent sur la ligne de la
 # gardienne) = but de l'AUTRE équipe, joueuse de la ligne en gardienne ; fusionné avec le but déjà codé au même instant
 # (même fichier ou autre fichier, comme les arrêts P2-94 / P1-140) au lieu de compter un second but.
@@ -757,6 +768,8 @@ ISSUE_SYNONYMS = {
     'wide_left': 'hors_cadre', 'wide_right': 'hors_cadre', 'missed_left': 'hors_cadre', 'missed_right': 'hors_cadre',
     'out_left': 'hors_cadre', 'out_right': 'hors_cadre', 'blocked_by_defender': 'contre',
     'blocked_by_field_player': 'contre', 'contre_par_la_defense': 'contre',
+    # P2-402 : équivalents anglais de « GB » / « gardienne » (tir arrêté par la gardienne de but, P2-396).
+    'goalie_save': 'arret', 'goalie': 'arret', 'goalkeeper': 'arret', 'gk': 'arret', 'keeper': 'arret',
 }
 SITUATION_SYNONYMS = {
     'jeu_place_6c6': 'jeu_place', 'egalite': 'jeu_place', 'even': 'jeu_place', '6c6': 'jeu_place', '6v6': 'jeu_place',
@@ -806,9 +819,15 @@ SITUATION_SYNONYMS.update({
     **{f'{a}{sep}{b}': ('superiorite' if a > b else 'inferiorite' if a < b else 'jeu_place')
        for a in (4, 5, 6) for b in (4, 5, 6) for sep in ('_', ':')},
 })
+# P2-402 : « CA » dans la colonne situation (feuilles de club françaises) = contre-attaque, comme en type (« Tir CA »,
+# « But CA », P2-396) ; avant : « situation inconnue 'ca' ». « Contre » seul (contre-attaque ou tir contré ?) reste refusé.
+SITUATION_SYNONYMS.update({'ca': 'contre_attaque', 'c_a': 'contre_attaque', 'c.a': 'contre_attaque'})
 PENALTY_SHOT_TYPES = {'penalty', 'penalties', 'penalty_shot', 'penalty_shots', 'tir_penalty', 'tir_de_penalty',
                       'penalty_5m', '5m', '5_m', 'penalty_throw', 'tir_5m', '5m_penalty', '5_m_penalty', 'penalty_5_m',
-                      '5_metre_penalty', '5_meter_penalty', 'penalty_de_5_m', 'penalty_5_metres'}
+                      '5_metre_penalty', '5_meter_penalty', 'penalty_de_5_m', 'penalty_5_metres',
+                      # P2-402 : « 5 meter » / « 5 metre » / « 5 meter shot » écrits en toutes lettres (comme « 5m »).
+                      '5_meter', '5_metre', '5_meters', '5_metres', '5_meter_shot', '5_metre_shot', 'five_meter',
+                      'five_metre', 'five_meter_shot', 'five_metre_shot', 'five_meter_penalty', 'five_metre_penalty'}
 # Période libellée « TAB » / « shootout » : séance de tirs au but (numéro interne 9, jamais affiché
 # comme période de jeu, la situation tirs_au_but l'exclut du score du match).
 # P2-117 : « Penalties » / « Shoot-out » / « Séance de tirs au but » écrits dans la colonne période (avant : période illisible).
@@ -1795,6 +1814,9 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)
         clean['situation'] = _vocab(clean['situation'], SITUATION_SYNONYMS)
+        goal_shot = _goal_as_shot_type(clean['type'])
+        if goal_shot and clean['issue'] in ('', 'but'):  # P2-402 : « But de loin » = « Tir de loin » + issue but
+            clean['type'], clean['issue'] = goal_shot, 'but'
         if clean['type'] in ('tir', *SITUATION_SHOT_TYPES, *PENALTY_SHOT_TYPES, *FAILED_PENALTY_TYPES, *FAILED_SHOT_TYPES):
             # P2-240 (technique de tir exclue : « Lob » + « Réussi » reste refusé, décision P2-188)
             clean['issue'] = _qualified_shot_issue(clean['issue'])
@@ -2008,6 +2030,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
 
 _TYPE_WITH_SITUATION = re.compile(r'^(.+?)\s*[(\[]\s*([^()\[\]]+?)\s*[)\]]\s*$')
 _TYPE_WITH_COUNTS = re.compile(r'^([A-Za-zÀ-ÿ][^\d]*?)[\s_-]+(\d\s*(?:x|v|vs|c|on|contre|against)\s*\d)\s*$', re.I)
+# P2-402 : effectifs écrits AVANT le type (« 6v5 Goal », « 6x5 Shot », « 5v6 Goal ») : boutons d'applis anglophones.
+_COUNTS_THEN_TYPE = re.compile(r'^(\d\s*(?:x|v|vs|c|on|contre|against)\s*\d)[\s_-]+([A-Za-zÀ-ÿ][^\d]*?)\s*$', re.I)
 
 
 _TYPE_CONNECTOR_END = re.compile(r'[\s_-]+(?:à|a|en|in|at|during|pendant)$', re.I)
@@ -2191,19 +2215,45 @@ def _type_situation(type_value, situation):
         # même lecture que « Goal (6x5) ». Seulement un rapport d'effectifs explicite (chiffre-x/v/c/on-chiffre).
         m = _TYPE_WITH_COUNTS.match(str(type_value or ''))
         if not m:
-            return type_value, situation
-    if re.match(r'^20\s*(?:s|sec|secs|seconds|secondes|")?$', m.group(2).strip().lower()):
-        return m.group(1), situation  # P2-104 : « Exclusion (20 sec) » = durée réglementaire de l'exclusion, pas une situation
+            m = _COUNTS_THEN_TYPE.match(str(type_value or ''))
+            if not m:
+                return type_value, situation
+            head, tail = m.group(2), m.group(1)  # P2-402 : « 6v5 Goal » = « Goal 6v5 »
+        else:
+            head, tail = m.group(1), m.group(2)
+    else:
+        head, tail = m.group(1), m.group(2)
+    if re.match(r'^20\s*(?:s|sec|secs|seconds|secondes|")?$', tail.strip().lower()):
+        return head, situation  # P2-104 : « Exclusion (20 sec) » = durée réglementaire de l'exclusion, pas une situation
     # P2-371 : connecteur entre le type et la situation (« Tir à 6 contre 5 », « But en 6c5 », « Goal in 6x5 »,
     # « Tir (en supériorité) ») : même lecture que « Tir 6c5 ». Seul le petit mot est retiré, le reste doit être connu.
-    base = _TYPE_CONNECTOR_END.sub('', m.group(1)) or m.group(1)
-    inner = _vocab(_TYPE_CONNECTOR_START.sub('', m.group(2)), SITUATION_SYNONYMS)
+    base = _TYPE_CONNECTOR_END.sub('', head) or head
+    inner = _vocab(_TYPE_CONNECTOR_START.sub('', tail), SITUATION_SYNONYMS)
     inner = {'ca': 'contre_attaque', 'pen': 'penalty', 'pp': 'superiorite', 'ex': 'superiorite'}.get(inner, inner)
     if inner not in SITUATIONS and inner != SHOOTOUT:
         return type_value, situation
     if situation and _vocab(situation, SITUATION_SYNONYMS) != inner:
         return type_value, situation
     return base, inner
+
+
+def _goal_as_shot_type(type_value):
+    """P2-402 : BUT qualifié par sa zone, sa technique ou sa situation, codé comme TYPE (« But de loin », « But à 2 m »,
+    « But en lob », « Lob goal », « Wing goal ») = le tir qualifié correspondant (« Tir de loin »…) avec l'issue but.
+    Seulement si la forme « tir » / « shot » est déjà connue (SHOT_ZONE_TYPES, SHOT_TECHNIQUE_TYPES,
+    SITUATION_SHOT_TYPES) ; sinon rien (la ligne reste « type inconnu »)."""
+    key = str(type_value or '')
+    if key in TYPE_SYNONYMS or key in COMPOSITE_TYPES:
+        return ''
+    candidates = []
+    if key.startswith('but_'):
+        candidates.append('tir_' + key[4:])
+    if key.endswith('_goal'):
+        candidates.append(key[:-5] + '_shot')
+    for cand in candidates:
+        if cand in SHOT_ZONE_TYPES or cand in SHOT_TECHNIQUE_TYPES or cand in SITUATION_SHOT_TYPES:
+            return cand
+    return ''
 
 
 def _instant(row):
