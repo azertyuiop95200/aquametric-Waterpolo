@@ -705,6 +705,22 @@ UNCOUNTED_TYPES = {
         'penalty_shootout', 'shootout', 'shoot_out', 'penalty_shoot_out', 'tirs_au_but', 'tir_au_but',
         'seance_de_tirs_au_but', 'pso')},
 }
+# P2-403 : double exclusion (une joueuse de CHAQUE équipe, égalité numérique) : avant « type inconnu ». Jamais convertie en
+# deux exclusions : chacune ouvrirait une occasion de supériorité qui n'a pas existé.
+UNCOUNTED_TYPES.update({k: (
+    "double exclusion (une joueuse de chaque équipe, pas de supériorité) : non comptée automatiquement — si les fautes "
+    "personnelles doivent être suivies, coder une ligne « exclusion » par joueuse et relire les occasions de supériorité"
+) for k in ('double_exclusion', 'double_exclusions', 'exclusion_double', 'exclusions_doubles', 'double_ejection',
+            'double_ejections', 'double_kick_out', 'double_exclusion_20_s')})
+# P2-403 : jet neutre (= entre-deux, déjà expliqué) : avant « type inconnu ».
+UNCOUNTED_TYPES.update({k: UNCOUNTED_TYPES['entre_deux'] for k in (
+    'neutre', 'ballon_neutre', 'jet_neutre', 'lancer_neutre', 'remise_neutre', 'neutral', 'neutral_ball')})
+# P2-403 : dépassement des 30 s codé comme TYPE (« 30 secondes », « 30 s », « Shot clock ») = perte de balle de l'équipe de
+# la ligne, comme « Shot clock violation » (P2-99) ; avant « type inconnu ».
+TYPE_SYNONYMS.update({k: 'perte' for k in (
+    '30_s', '30s', '30_sec', '30_secondes', '30_seconds', '30_second_violation', 'violation_30_s', 'violation_30_secondes',
+    'violation_des_30_secondes', 'depassement_30_s', 'depassement_des_30_s', 'depassement_30_secondes',
+    'depassement_des_30_secondes', 'shot_clock', 'shot_clock_expired', 'shot_clock_expiry')})
 OFFENSIVE_EXCLUSION_TYPES = {'offensive_exclusion', 'offensive_ejection', 'offensive_kick_out', 'exclusion_offensive',
                              'exclusion_en_attaque', 'exclusion_d_attaque', "exclusion_d'attaque"}
 # P2-94 : ARRÊT codé comme type (« Save », « Arrêt », « Parade ») sur la ligne de la GARDIENNE = tir ARRÊTÉ de l'AUTRE
@@ -796,7 +812,10 @@ AMBIGUOUS_SHOT_ISSUES = {
     'sauve': 'arrêté par la gardienne ou contré ?', 'echec': 'arrêté, hors cadre ou contré ?',
     'no_goal': 'arrêté, hors cadre ou contré ?', 'non_marque': 'arrêté, hors cadre ou contré ?',
     'repousse': 'arrêté par la gardienne ou contré ?', 'devie': 'but, arrêté, contré ou hors cadre ?',  # P2-396
+    # P2-403 : « stoppé » = même incertitude que « sauvé » (avant : « issue inconnue », sans la raison).
+    'stoppe': 'arrêté par la gardienne ou contré ?', 'stoppee': 'arrêté par la gardienne ou contré ?',
 }
+PENALTY_KEEPER_ONLY_ISSUES = {'sauve', 'stoppe', 'stoppee', 'repousse'}
 # P2-131 : « 6 on 5 », « 6 vs 5 », « 5 contre 6 », « 4 against 6 » (avant : situation inconnue, ligne rejetée).
 # Même lecture que « 6c5 » / « 6x5 » : plus de joueuses = supériorité, moins = infériorité, autant = égalité (jeu placé).
 SITUATION_SYNONYMS.update({
@@ -1889,6 +1908,12 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             if clean['issue'] in ('', c_issue) and (not c_sit or clean['situation'] in ('', c_sit)):
                 clean['type'], clean['issue'] = c_type, c_issue
                 clean['situation'] = clean['situation'] or c_sit
+        # P2-403 : sur un tir de PENALTY, seule la gardienne défend (règlement : aucune défenseuse entre la tireuse et le
+        # but) : « sauvé », « stoppé », « repoussé » n'y ont qu'un sens, l'arrêt. Ailleurs, toujours refusés (contré ?).
+        if (_qualified_shot_issue(clean['issue']) in PENALTY_KEEPER_ONLY_ISSUES
+                and ((clean['type'] in PENALTY_SHOT_TYPES and clean['situation'] in ('', 'penalty'))
+                     or (clean['type'] == 'tir' and clean['situation'] == 'penalty'))):
+            clean['issue'] = 'arret'
         # P2-88 : « Penalty » + issue de tir (« Goal », « Saved », « Missed ») = tir de penalty. Sans issue de tir, le mot
         # reste ambigu (penalty concédé ? obtenu ?) : rejeté et listé, jamais deviné.
         if (clean['type'] in PENALTY_SHOT_TYPES and clean['issue'] in SHOT_ISSUES
