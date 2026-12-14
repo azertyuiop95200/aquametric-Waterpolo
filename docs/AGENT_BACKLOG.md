@@ -3424,6 +3424,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   jamais « Nº » / « nº » / « 1º » ; « ţ » avec « ă ») ; portugais Windows-1252 (« São », « Situação », « Nº ») inchangé.
   Test P2-431 → P2-433 : `tests/test_polish_turkish_exports_p2_431.py` (12). Lacune connue (avant ce passage aussi) :
   un court texte tchèque sans « ř » + í/á/é (« Střela » seul) reste lu en Windows-1252.
+- [x] **P2-434** (passage 274, régression P2-432) **Islandais en Windows-1252** lu en Windows-1254 (« Þórður » →
+  « Şórğur ») ou Windows-1250 (« Guðrún » → « Guđrún »). FAIT : `app_bridge._icelandic` (octets þ / ð + voyelle à accent
+  aigu, sans ı İ ç turcs ni lettre d'Europe centrale) vérifié avant le turc. Turc, croate, roumain, hongrois inchangés.
+  `tests/test_icelandic_cp1252_p2_434.py` (9 cas, 4 échouent sans le correctif).
+- [x] **P2-435** (passage 274, lacune des passages 269–273) **Timeline XML en 8 bits** (Windows-1252 / 1250) sans
+  déclaration d'encodage, ou déclarée « utf-8 » à tort : fichier ENTIER refusé (« XML illisible (not well-formed) ») au
+  premier nom accentué. FAIT : `timeline_xml._reparse_8bit` — seulement si les octets ne sont pas de l'UTF-8 valide,
+  décodage par la même détection que les CSV puis relecture ; XML structurellement cassé toujours refusé avec la raison ;
+  DTD / ENTITY toujours refusées avant. `tests/test_timeline_xml_8bit_p2_435.py` (6 cas, 3 échouent sans le correctif).
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D

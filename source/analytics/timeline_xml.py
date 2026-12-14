@@ -85,6 +85,29 @@ def _split_team_button(code, aliases):
 _CAP_BUTTON = re.compile(r'^\s*(?:#|n°|nº|no\.?)?\s*\d{1,2}\b|\(\s*#?\s*\d{1,2}\s*\)\s*$|#\s*\d{1,2}\s*$', re.I)
 
 
+_XML_DECL = re.compile(rb'^\s*<\?xml[^>]*\?>', re.I)
+
+
+def _reparse_8bit(data):
+    """P2-435 : timeline enregistrée en 8 bits (Windows-1252, 1250…) sans déclaration d'encodage, ou avec une
+    déclaration « UTF-8 » fausse : l'analyseur XML refusait le fichier entier (« not well-formed ») dès le premier
+    nom accentué. Octets non UTF-8 seulement : décodés comme un CSV (même détection), puis relus. None sinon."""
+    body = data.lstrip(b'\xef\xbb\xbf')
+    if body[:2] in (b'\xff\xfe', b'\xfe\xff'):
+        return None
+    try:
+        body.decode('utf-8')
+        return None  # UTF-8 valide : l'erreur vient de la structure, pas de l'encodage
+    except UnicodeDecodeError:
+        pass
+    from analytics.app_bridge import _decode_bytes
+    text = _decode_bytes(_XML_DECL.sub(b'', body, count=1))
+    try:
+        return ET.fromstring(text.encode('utf-8'))
+    except ET.ParseError:
+        return None
+
+
 def timeline_to_csv(raw, rejects=None, aliases=None, notices=None, refs=None) -> str:
     """Export XML -> texte CSV (une ligne par instance, triées par début). ValueError si illisible ou vide.
 
@@ -100,7 +123,9 @@ def timeline_to_csv(raw, rejects=None, aliases=None, notices=None, refs=None) ->
     try:
         root = ET.fromstring(data)
     except ET.ParseError as exc:
-        raise ValueError(f'XML illisible ({exc})') from None
+        root = _reparse_8bit(data)
+        if root is None:
+            raise ValueError(f'XML illisible ({exc})') from None
     from analytics.app_bridge import _header_map
     instances = [n for n in root.iter() if _local(n.tag) == 'instance']
     if not instances:
