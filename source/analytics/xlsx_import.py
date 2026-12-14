@@ -53,6 +53,43 @@ def is_xlsx(raw) -> bool:
     return isinstance(raw, (bytes, bytearray)) and bytes(raw[:4]) == b"PK\x03\x04"
 
 
+OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+
+
+def is_xls(raw) -> bool:
+    """Conteneur OLE2 : classeur Excel 97-2003 (.xls) — ou .xlsx protégé par mot de passe (P2-420)."""
+    return isinstance(raw, (bytes, bytearray)) and bytes(raw[:8]) == OLE_MAGIC
+
+
+_HTML_START = re.compile(rb"^(?:\xef\xbb\xbf)?\s*<", re.S)
+_HTML_TABLE = re.compile(rb"<table\b[^>]*>.*?<tr\b", re.I | re.S)
+
+
+def is_html_table(raw) -> bool:
+    """Page web contenant un tableau : « Exporter vers Excel » de nombreux sites écrit en réalité du HTML nommé
+    « .xls » (P2-421). UTF-8 / Windows-1252 seulement (un export UTF-16 n'a pas été rencontré)."""
+    if not isinstance(raw, (bytes, bytearray)):
+        return False
+    head = bytes(raw[:2_000_000])
+    return bool(_HTML_START.match(head)) and bool(_HTML_TABLE.search(head))
+
+
+SSML_NS = "urn:schemas-microsoft-com:office:spreadsheet"
+
+
+def is_spreadsheetml(raw) -> bool:
+    """« Classeur XML 2003 » d'Excel (SpreadsheetML, P2-422) : enregistré en .xml ou renommé .xls par des exports."""
+    if not isinstance(raw, (bytes, bytearray)):
+        return False
+    head = bytes(raw[:4096])
+    return bool(_HTML_START.match(head)) and SSML_NS.encode() in head and b"Workbook" in head
+
+
+def is_workbook(raw) -> bool:
+    """Classeur lu feuille par feuille (.xlsx / .xlsm / .ods / .xls / tableau HTML / XML 2003) plutôt qu'en CSV."""
+    return is_xlsx(raw) or is_xls(raw) or is_spreadsheetml(raw) or is_html_table(raw)
+
+
 def _col_index(ref: str, default: int = 0) -> int:
     """Colonne (0 = A) d'une référence « B7 ». Sans référence (attribut ``r`` facultatif dans le format :
     certains générateurs l'omettent), ``default`` = colonne qui suit la cellule précédente (P1-95)."""
@@ -232,6 +269,12 @@ def xlsx_sheets(raw: bytes, time_kind=None, hidden=None) -> list[tuple[str, str]
     """
     if is_ods(raw):
         return ods_sheets(raw, time_kind, hidden)
+    if is_xls(raw):
+        return xls_sheets(raw, time_kind, hidden)
+    if is_spreadsheetml(raw):
+        return spreadsheetml_sheets(raw, time_kind, hidden)
+    if is_html_table(raw):
+        return html_sheets(raw, time_kind)
     z, shared, time_styles = _open(raw)
     out, total_rows, masked = [], 0, []
     with z:
@@ -514,4 +557,313 @@ def ods_sheets(raw: bytes, time_kind=None, hidden=None) -> list[tuple[str, str]]
         raise _hidden_only(masked)
     if not out:
         raise ValueError("feuille .ods vide")
+    return out
+
+
+# --- Excel 97-2003 (.xls, format binaire BIFF) — P2-420 -------------------------------------------------------------
+# Avant : refusé (« enregistre-le en .xlsx ou CSV »). Or les feuilles de match des fédérations / logiciels de
+# table de marque et les vieux modèles de club sont souvent encore en .xls. Lu avec ``xlrd`` (valeurs mises en
+# cache par Excel, formats d'heure, feuilles masquées), puis converti par le même ``_table_to_csv`` que .xlsx / .ods :
+# mêmes colonnes, mêmes règles de validation, rien d'inventé.
+
+def _xls_number(value: float) -> str:
+    if not math.isfinite(value):
+        return ""
+    return str(int(value)) if value.is_integer() and abs(value) < 1e15 else repr(value)
+
+
+def _xls_time_format(book, xf_index) -> tuple[bool, bool]:
+    """(case au format heure, affichée h:mm sans secondes) d'après le format de la cellule."""
+    try:
+        xf = book.xf_list[xf_index]
+        fmt = book.format_map.get(xf.format_key)
+    except (IndexError, AttributeError, TypeError):
+        return False, False
+    if fmt is None:
+        return False, False
+    if xf.format_key in BUILTIN_TIME_FORMATS:
+        return True, xf.format_key in HOURS_MINUTES_FORMATS
+    code = re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', "", (fmt.format_str or "").lower())
+    if re.search(r"[hms]", code) and "0.0" not in code:
+        return True, "h" in code and "s" not in code and not re.search(r"[dy]", code)
+    return False, False
+
+
+def xls_sheets(raw: bytes, time_kind=None, hidden=None) -> list[tuple[str, str]]:
+    """Toutes les feuilles NON vides d'un classeur .xls : [(nom, texte CSV)] ; ValueError si illisible ou vide."""
+    try:
+        import xlrd
+    except ImportError as exc:  # dépendance absente : même consigne qu'avant P2-420
+        raise ValueError("format .xls non lu sur ce serveur — ouvre le fichier dans ton tableur et enregistre-le "
+                         "en .xlsx (Excel) ou en CSV") from exc
+    if b"E\x00n\x00c\x00r\x00y\x00p\x00t\x00e\x00d\x00P\x00a\x00c\x00k\x00a\x00g\x00e" in bytes(raw[:1_000_000]) \
+            or b"EncryptedPackage" in bytes(raw[:1_000_000]):
+        raise ValueError("classeur Excel protégé par mot de passe : non lu — l'ouvrir dans Excel, retirer le mot de "
+                         "passe (Fichier › Informations › Protéger le classeur) et l'enregistrer à nouveau")
+    log = io.StringIO()
+    book = None
+    for formatting in (True, False):  # formats d'heure si possible ; sinon valeurs seules
+        try:
+            book = xlrd.open_workbook(file_contents=bytes(raw), formatting_info=formatting, logfile=log,
+                                      verbosity=0, on_demand=False)
+            break
+        except Exception as exc:  # BIFF endommagé, OLE sans classeur (Word, .msg…), structure tronquée
+            last = exc
+    if book is None:
+        if "encrypt" in str(last).lower():
+            raise ValueError("classeur Excel protégé par mot de passe : non lu — l'ouvrir dans Excel, retirer le mot "
+                             "de passe et l'enregistrer à nouveau") from last
+        raise ValueError("fichier Excel .xls illisible (endommagé, ou pas un classeur Excel) — le rouvrir dans Excel "
+                         "et l'enregistrer en .xlsx ou en CSV") from last
+    out, total_rows, masked = [], 0, []
+    try:
+        for index in range(book.nsheets):
+            sheet = book.sheet_by_index(index)
+            name = sheet.name or f"Feuille {index + 1}"
+            is_hidden = bool(getattr(sheet, "visibility", 0))
+            if sheet.nrows > MAX_ROWS:
+                raise ValueError(f"trop de lignes dans la feuille Excel (max {MAX_ROWS})")
+            table, overflow = [], []
+            for r in range(sheet.nrows):
+                values: dict[int, tuple[str, bool, bool]] = {}
+                beyond = False
+                for c in range(sheet.row_len(r)):
+                    cell = sheet.cell(r, c)
+                    ctype, value = cell.ctype, cell.value
+                    is_time = hours_minutes = False
+                    if ctype in (xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK, xlrd.XL_CELL_ERROR):
+                        continue
+                    if ctype == xlrd.XL_CELL_TEXT:
+                        text = str(value).strip()
+                    elif ctype == xlrd.XL_CELL_BOOLEAN:
+                        text = "1" if value else "0"
+                    elif ctype in (xlrd.XL_CELL_NUMBER, xlrd.XL_CELL_DATE):
+                        text = _xls_number(float(value))
+                        if ctype == xlrd.XL_CELL_DATE:
+                            is_time = True
+                            hours_minutes = _xls_time_format(book, cell.xf_index)[1] if cell.xf_index is not None else False
+                        elif cell.xf_index is not None:
+                            is_time, hours_minutes = _xls_time_format(book, cell.xf_index)
+                    else:
+                        continue
+                    if not text:
+                        continue
+                    if c >= MAX_COLS:
+                        beyond = True
+                        continue
+                    values[c] = (text, is_time, hours_minutes)
+                width = max(values) + 1 if values else 0
+                table.append([values.get(i, ("", False, False)) for i in range(width)])
+                overflow.append(beyond)
+            while table and not table[-1] and not overflow[-1]:
+                table.pop()
+                overflow.pop()
+            if not table:
+                continue
+            try:
+                text = _table_to_csv(table, overflow, time_kind)
+            except ValueError as exc:
+                if "vide" in str(exc):
+                    continue
+                if is_hidden:
+                    masked.append(name)
+                    continue
+                raise
+            if is_hidden:
+                if text.replace(",", "").strip():
+                    masked.append(name)
+                continue
+            total_rows += text.count("\n")
+            if total_rows > MAX_ROWS:
+                raise ValueError(f"trop de lignes dans le fichier Excel (max {MAX_ROWS})")
+            out.append((name, text))
+    finally:
+        book.release_resources()
+    if hidden is not None:
+        hidden.extend(masked)
+    if not out and masked:
+        raise _hidden_only(masked)
+    if not out:
+        raise ValueError("feuille Excel vide")
+    return out
+
+
+# --- Tableau HTML enregistré en « .xls » (export web) — P2-421 --------------------------------------------------------
+
+def _html_text(raw: bytes) -> str:
+    m = re.search(rb"<meta[^>]+charset\s*=\s*[\"']?([\w-]+)", raw[:4096], re.I)
+    if m:
+        try:
+            return raw.decode(m.group(1).decode("ascii"), errors="strict")
+        except (LookupError, UnicodeDecodeError):
+            pass
+    from analytics.app_bridge import _decode
+    return _decode(raw)
+
+
+def html_sheets(raw: bytes, time_kind=None) -> list[tuple[str, str]]:
+    """Chaque tableau NON vide d'une page web : [(nom, texte CSV)], comme les feuilles d'un classeur.
+
+    Fusions de colonnes (colspan) recopiées sur les colonnes couvertes, comme un tableur ouvrant la page ; un
+    tableau imbriqué n'est lu qu'une fois (au niveau le plus interne). ValueError si aucun tableau lisible."""
+    from bs4 import BeautifulSoup
+    soup = BeautifulSoup(_html_text(bytes(raw)), "html.parser")
+    out, total_rows = [], 0
+    tables = [t for t in soup.find_all("table") if not t.find("table")]
+    for n, tbl in enumerate(tables, start=1):
+        caption = tbl.find("caption")
+        name = (caption.get_text(" ", strip=True) if caption else "") or f"Tableau {n}"
+        table, overflow = [], []
+        for tr in tbl.find_all("tr"):
+            if len(table) >= MAX_ROWS:
+                raise ValueError(f"trop de lignes dans le tableau (max {MAX_ROWS})")
+            values: dict[int, tuple[str, bool, bool]] = {}
+            col, beyond = 0, False
+            for cell in tr.find_all(["td", "th"], recursive=False):
+                text = re.sub(r"\s+", " ", cell.get_text(" ", strip=True)).strip()
+                try:
+                    span = max(1, min(int(cell.get("colspan", 1)), MAX_COLS + 1))
+                except (TypeError, ValueError):
+                    span = 1
+                for i in range(col, col + span):
+                    if i >= MAX_COLS:
+                        beyond = beyond or bool(text)
+                        break
+                    if text:
+                        values[i] = (text, False, False)
+                col += span
+            width = max(values) + 1 if values else 0
+            table.append([values.get(i, ("", False, False)) for i in range(width)])
+            overflow.append(beyond)
+        while table and not table[-1] and not overflow[-1]:
+            table.pop()
+            overflow.pop()
+        if not any(table):
+            continue
+        try:
+            text = _table_to_csv(table, overflow, time_kind)
+        except ValueError as exc:
+            if "vide" in str(exc):
+                continue
+            raise
+        total_rows += text.count("\n")
+        if total_rows > MAX_ROWS:
+            raise ValueError(f"trop de lignes dans le fichier (max {MAX_ROWS})")
+        out.append((name[:60], text))
+    if not out:
+        raise ValueError("aucun tableau lisible dans cette page web")
+    return out
+
+
+# --- « Classeur XML 2003 » (SpreadsheetML) — P2-422 -----------------------------------------------------------------
+_SS = "{%s}" % SSML_NS
+_XL_EXCEL_EPOCH_ORDINAL = 693594  # date(1899, 12, 30).toordinal() : jour 0 des numéros de série Excel
+
+
+def _ssml_datetime(text: str):
+    """« 1899-12-31T00:07:30.000 » -> fraction de jour Excel (comme une case heure .xlsx) ; None si illisible."""
+    import datetime as _dt
+    try:
+        value = _dt.datetime.fromisoformat(text.strip().rstrip("Z"))
+    except ValueError:
+        return None
+    days = value.toordinal() - _XL_EXCEL_EPOCH_ORDINAL
+    return days + (value.hour * 3600 + value.minute * 60 + value.second + value.microsecond / 1e6) / 86400
+
+
+def spreadsheetml_sheets(raw: bytes, time_kind=None, hidden=None) -> list[tuple[str, str]]:
+    """Toutes les feuilles NON vides d'un Classeur XML 2003 : [(nom, texte CSV)] ; ValueError si illisible ou vide."""
+    if re.search(rb"<!(?:DOCTYPE|ENTITY)", bytes(raw), re.I):  # comme timeline_xml : pas d'entités (bombe XML)
+        raise ValueError("classeur XML refusé (déclarations DOCTYPE / ENTITY non lues)")
+    try:
+        root = ET.fromstring(bytes(raw))
+    except ET.ParseError as exc:
+        raise ValueError("classeur XML 2003 illisible — l'ouvrir dans Excel et l'enregistrer en .xlsx ou en CSV") from exc
+    styles = {}
+    for st in root.iter(f"{_SS}Style"):
+        fmt = st.find(f"{_SS}NumberFormat")
+        code = (fmt.get(f"{_SS}Format") or "") if fmt is not None else ""
+        low = re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', "", code.lower())
+        if low in ("short time", "medium time", "long time") or (re.search(r"[hms]", low) and "0.0" not in low):
+            hm = low in ("short time",) or ("h" in low and "s" not in low and not re.search(r"[dy]", low))
+            styles[st.get(f"{_SS}ID")] = hm
+    out, total_rows, masked = [], 0, []
+    for n_sheet, ws in enumerate(root.iter(f"{_SS}Worksheet"), start=1):
+        name = ws.get(f"{_SS}Name") or f"Feuille {n_sheet}"
+        visible = ws.find(".//{urn:schemas-microsoft-com:office:excel}Visible")
+        is_hidden = visible is not None and (visible.text or "").strip() in ("SheetHidden", "SheetVeryHidden")
+        table, overflow = [], []
+        for tbl in ws.iter(f"{_SS}Table"):
+            r_index = 0
+            for row in tbl.iter(f"{_SS}Row"):
+                try:
+                    r_index = max(r_index + 1, int(row.get(f"{_SS}Index") or 0))
+                except ValueError:
+                    r_index += 1
+                if r_index > MAX_ROWS:
+                    raise ValueError(f"trop de lignes dans la feuille Excel (max {MAX_ROWS})")
+                while len(table) < r_index - 1:
+                    table.append([])
+                    overflow.append(False)
+                values: dict[int, tuple[str, bool, bool]] = {}
+                col, beyond = 0, False
+                for cell in row.iter(f"{_SS}Cell"):
+                    try:
+                        col = max(col + 1, int(cell.get(f"{_SS}Index") or 0))
+                    except ValueError:
+                        col += 1
+                    data = cell.find(f"{_SS}Data")
+                    kind = data.get(f"{_SS}Type", "String") if data is not None else ""
+                    text = "".join(data.itertext()).strip() if data is not None else ""
+                    is_time = hours_minutes = False
+                    style = cell.get(f"{_SS}StyleID")
+                    if kind == "DateTime":
+                        serial = _ssml_datetime(text)
+                        if serial is not None:
+                            text, is_time, hours_minutes = repr(serial), True, bool(styles.get(style, False))
+                    elif kind == "Number" and style in styles:
+                        is_time, hours_minutes = True, bool(styles[style])
+                    elif kind == "Boolean":
+                        text = "1" if text in ("1", "true", "TRUE") else "0"
+                    elif kind == "Error":
+                        text = ""
+                    if text and col - 1 >= MAX_COLS:
+                        beyond = True
+                    elif text:
+                        values[col - 1] = (text, is_time, hours_minutes)
+                    try:
+                        col += max(0, int(cell.get(f"{_SS}MergeAcross") or 0))
+                    except ValueError:
+                        pass
+                width = max(values) + 1 if values else 0
+                table.append([values.get(i, ("", False, False)) for i in range(width)])
+                overflow.append(beyond)
+        while table and not table[-1] and not overflow[-1]:
+            table.pop()
+            overflow.pop()
+        if not any(table):
+            continue
+        try:
+            text = _table_to_csv(table, overflow, time_kind)
+        except ValueError as exc:
+            if "vide" in str(exc):
+                continue
+            if is_hidden:
+                masked.append(name)
+                continue
+            raise
+        if is_hidden:
+            if text.replace(",", "").strip():
+                masked.append(name)
+            continue
+        total_rows += text.count("\n")
+        if total_rows > MAX_ROWS:
+            raise ValueError(f"trop de lignes dans le fichier Excel (max {MAX_ROWS})")
+        out.append((name, text))
+    if hidden is not None:
+        hidden.extend(masked)
+    if not out and masked:
+        raise _hidden_only(masked)
+    if not out:
+        raise ValueError("feuille Excel vide")
     return out

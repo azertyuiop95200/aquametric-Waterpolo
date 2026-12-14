@@ -3342,6 +3342,34 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-419** (passage 269) En-tête grec « Χρόνος που απομένει » / « Υπόλοιπος χρόνος » (temps RESTANT, sans
   ambiguïté) non reconnu comme `chrono` : fichier grec refusé. Ajouté aux synonymes de P2-328 ; « Χρόνος » seul reste
   refusé comme ambigu. Tests : 5 dans `tests/test_import_cyrillic_greek_p2_418.py`.
+- [x] **P2-420** (passage 270, entrées 1/2 « fichier(s) de stats ») Classeur **Excel 97-2003 (.xls, BIFF)** : refusé
+  depuis P2-55 (« enregistre-le en .xlsx ou CSV ») alors que feuilles de table de marque, de fédération et vieux
+  modèles de club sont souvent en .xls. Lu maintenant (`analytics/xlsx_import.py::xls_sheets`, dépendance `xlrd`
+  ajoutée à `requirements.txt`, pure Python) : toutes les feuilles visibles, feuilles masquées signalées (P1-391),
+  cases au format heure converties comme en .xlsx (h:mm = chrono m:ss, P1-111), ligne de titre sautée, conversion
+  par le même `_table_to_csv` ; `is_workbook` (= .xlsx / .ods / .xls) remplace `is_xlsx` aux deux aiguillages
+  (`app_bridge.workbook_parts`, `match_stats_routes._split_box_scores` : feuilles de totaux .xls lues aussi) ;
+  `period_from_name` reconnaît « Q3.xls ». Route : « .xls » texte (export tabulé d'un site) lu comme CSV ; page HTML,
+  « Classeur XML 2003 » ou binaire tronqué renommés .xls = 400 avec la marche à suivre ; OLE endommagé = « illisible »,
+  .xlsx chiffré (conteneur OLE « EncryptedPackage ») = « protégé par mot de passe ». Formulaires : `accept` + texte.
+  `.xlsb` / `.numbers` toujours refusés avec la marche à suivre. Test : `tests/test_import_xls_p2_420.py` (14 tests ;
+  fichiers BIFF8 écrits par xlwt dans `tests/data_xls/`, relus aussi après passage par LibreOffice : identiques).
+- [x] **P2-421** (passage 270) « Exporter vers Excel » de nombreux sites (outils de stats en ligne, extranets) écrit
+  une **page HTML nommée .xls** : refusée. Lue maintenant tableau par tableau comme les feuilles d'un classeur
+  (`analytics/xlsx_import.py::is_html_table` / `html_sheets`, BeautifulSoup déjà dépendance) : jeu de caractères
+  déclaré (`<meta charset>`) sinon détection d'octets `_decode`, colspan recopié, tableau de mise en page lu une
+  seule fois (niveau le plus interne), `<caption>` = nom de feuille, retours à la ligne dans une case = espace.
+  Détection stricte (commence par « < » ET `<table…<tr`) : un CSV avec « <table> » dans une note n'est jamais pris
+  pour du HTML. Page sans tableau (session expirée) = 400 avec la marche à suivre.
+  Test : `tests/test_import_html_xls_p2_421.py` (6 tests).
+- [x] **P2-422** (passage 270) **« Classeur XML 2003 » d'Excel (SpreadsheetML)** — « Enregistrer sous › Feuille de
+  calcul XML 2003 » (extension .xml) ou renommé .xls par des exports .NET : en .xml refusé comme timeline illisible,
+  en .xls refusé. Lu maintenant (`analytics/xlsx_import.py::is_spreadsheetml` / `spreadsheetml_sheets`) : feuilles
+  visibles, feuille masquée signalée (`x:Visible SheetHidden`), `ss:Index` de ligne / de case (lignes et cases
+  sautées : numéros de ligne conservés), `MergeAcross`, `DateTime` → fraction de jour puis même conversion d'heure
+  que .xlsx (« Short Time » = h:mm → m:ss saisi, P1-111) ; DOCTYPE / ENTITY refusés comme `timeline_xml`. Les
+  timelines Sportscode / Nacsport restent détectées AVANT (aucun changement). Test :
+  `tests/test_import_spreadsheetml_p2_422.py` (5 tests).
 
 ### P3 — nettoyage / optimisation
 - [x] **P3-93** (passage 187) Décimaux affichés avec un point (« 0.0–6.1 s · moment repéré à 2.0 s » dans les
@@ -8351,5 +8379,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Tests : 62 ajoutés (+ 22 cas sautés : caractère absent de l'encodage) ; suite complète locale 2 796 passés en 10 min 46 avec P2-416 → P2-418 (fichiers rapidocr ignorés) ; 2 801 passés en 11 min 50 avec P2-419.
 - Lacunes : tchèque en Windows-1250 lu en Windows-1252 (noms approchés, « ř » = octet du « ø » danois) ; XML de
   timeline non UTF-8 sans déclaration (exports réels en UTF-8) — non traités.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.
+
+
+### 2026-12-14 ~17:40–18:15 UTC (passage 270)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 encore ouverte ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 269.
+- Sondes nouvelles (formats de classeurs jamais lus) : (1) **Excel 97-2003 .xls** refusé depuis P2-55 → P2-420 (lu avec
+  `xlrd`, nouvelle dépendance pure Python) ; (2) **page HTML nommée .xls** (« Exporter vers Excel » des sites) →
+  P2-421 ; (3) **Classeur XML 2003** (SpreadsheetML, .xml ou .xls) → P2-422 ; fuzz : 1 500 .xls altérés + 3 000
+  HTML / XML altérés → uniquement des refus motivés (ValueError), aucune exception serveur.
+- Fait : P2-420, P2-421, P2-422.
+- Tests : 25 ajoutés (fichiers BIFF8 de test dans `tests/data_xls/`) ; suite complète locale 2 815 passés en 12 min 44
+  avec P2-420 ; 2 826 passés en 12 min 34 avec P2-420 → P2-422 (fichiers rapidocr ignorés).
+- Lacunes : `.xlsb` (Excel binaire 2007+) et `.numbers` toujours refusés avec la marche à suivre ; tchèque en
+  Windows-1250 toujours lu en Windows-1252 (P2-417).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.

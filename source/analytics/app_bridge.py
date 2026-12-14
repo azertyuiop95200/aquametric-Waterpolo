@@ -10,7 +10,7 @@ from .translit import fold_ascii
 import io
 
 from analytics.events import NOT_CODED, cap_ref, ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, load_events, missing_regular_periods, shootout_summary, split_shootout, drop_outside_positions
-from analytics.xlsx_import import is_xlsx, xlsx_sheets, xlsx_to_csv
+from analytics.xlsx_import import is_workbook, is_xlsx, xlsx_sheets, xlsx_to_csv
 from analytics.timeline_xml import is_timeline_xml, timeline_to_csv
 from analytics.json_events import is_json_events, json_to_csv
 
@@ -1649,7 +1649,7 @@ def _file_stem(label):
     """Nom d'un fichier / d'une feuille sans dossier de classeur, extension ni marque de copie."""
     name = str(label or '').rsplit(' › ', 1)[-1]
     # .xlsm / .ods (acceptés depuis P2-335) manquaient : « Q2.ods » à une seule feuille ne donnait pas de période.
-    name = re.sub(r'\.(csv|tsv|txt|xlsx|xlsm|ods|xml|json)$', '', name.strip(), flags=re.I).strip()
+    name = re.sub(r'\.(csv|tsv|txt|xlsx|xlsm|xls|ods|xml|json)$', '', name.strip(), flags=re.I).strip()
     name = _COPY_PREFIX.sub('', _COPY_SUFFIX.sub('', name)).strip()
     return name
 
@@ -3039,7 +3039,7 @@ def workbook_parts(label, raw, time_kind=None, hidden=None):
     """(nom, contenu) -> [(libellé, texte)] : un classeur Excel donne une entrée par feuille non vide
     (« fichier.xlsx › Q2 » s'il y en a plusieurs), et les feuilles de totaux par joueuse en sont exclues
     (elles sont lues à part, voir ``box_score``). Un CSV donne une seule entrée. ValueError si illisible."""
-    if not is_xlsx(raw):
+    if not is_workbook(raw):  # P2-420 : .xls (Excel 97-2003) lu comme les classeurs .xlsx / .ods
         return [(label, _decode(raw))]
     from analytics import box_score
     sheets = [(n, t) for n, t in xlsx_sheets(raw, time_kind, hidden) if t.replace(',', '').strip()]

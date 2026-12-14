@@ -1067,13 +1067,13 @@ def _box_score(db: Session, match_id: int) -> MatchBoxScore | None:
 def _split_box_scores(sources: list) -> tuple[list, list]:
     """Sépare les journaux d'événements des feuilles de totaux par joueuse (détectées à l'en-tête)."""
     from analytics.app_bridge import _decode
-    from analytics.xlsx_import import is_xlsx, xlsx_sheets
+    from analytics.xlsx_import import is_workbook, xlsx_sheets
     events, boxes = [], []
     for name, raw in sources:
         if raw is None:
             events.append((name, raw))  # rejet signalé par la fusion
             continue
-        if is_xlsx(raw):
+        if is_workbook(raw):
             # Toutes les feuilles du classeur (P1-48) : feuilles de totaux à part, le classeur entier va à la
             # fusion d'événements s'il contient au moins une autre feuille non vide (qui y sera lue ou signalée).
             try:
@@ -1276,9 +1276,9 @@ async def coding_import(
     sources = []
     for upload in uploads:
         name = Path(upload.filename or "fichier.csv").name
-        if Path(name).suffix.lower() in {".xls", ".numbers", ".xlsb"}:
-            # P2-55 : ancien Excel / Numbers / Excel binaire : dire comment faire plutôt qu'un refus sec
-            # (P2-335 : .ods LibreOffice et .xlsm Excel avec macros sont lus).
+        if Path(name).suffix.lower() in {".numbers", ".xlsb"}:
+            # P2-55 : Numbers / Excel binaire : dire comment faire plutôt qu'un refus sec
+            # (P2-335 : .ods LibreOffice et .xlsm Excel avec macros sont lus ; P2-420 : .xls Excel 97-2003 lu).
             raise HTTPException(400, detail=f"{name} : format non lu. Ouvre-le dans ton tableur et enregistre-le "
                                             "en .xlsx (Excel) ou en CSV, puis importe ce fichier.")
         if Path(name).suffix.lower() == ".pdf":
@@ -1288,8 +1288,8 @@ async def coding_import(
                                             "Copie le tableau des joueuses dans un tableur (une ligne par joueuse : "
                                             "bonnet, buts/tirs, exclusions…) et enregistre-le en .xlsx ou CSV, "
                                             "ou demande le fichier Excel / CSV à l'organisateur.")
-        if Path(name).suffix.lower() not in {".csv", ".tsv", ".txt", ".xlsx", ".xlsm", ".ods", ".xml", ".json"}:
-            raise HTTPException(400, detail=f"{name} : seuls les fichiers .csv, .tsv, .txt, .xlsx / .xlsm (Excel), "
+        if Path(name).suffix.lower() not in {".csv", ".tsv", ".txt", ".xlsx", ".xlsm", ".xls", ".ods", ".xml", ".json"}:
+            raise HTTPException(400, detail=f"{name} : seuls les fichiers .csv, .tsv, .txt, .xlsx / .xlsm / .xls (Excel), "
                                             ".ods (LibreOffice), .xml "
                                             "(timeline Sportscode / Nacsport) ou .json (liste d'actions) sont acceptés.")
         raw = await upload.read(MAX_IMPORT_BYTES + 1)
@@ -1300,6 +1300,21 @@ async def coding_import(
                 raise HTTPException(400, detail=f"{name} : ce n'est pas un classeur LibreOffice (.ods) lisible. "
                                                 "Ouvre-le dans ton tableur et enregistre-le en .ods, .xlsx (Excel) "
                                                 "ou en CSV, puis importe ce fichier.")
+        if Path(name).suffix.lower() == ".xls" and len(raw) <= MAX_IMPORT_BYTES:
+            from analytics.xlsx_import import is_workbook
+            # P2-420 : un vrai .xls (Excel 97-2003) est lu ; un « .xls » texte (export tabulé d'un site) est lu comme
+            # un CSV ; une page HTML ou un « Classeur XML 2003 » renommés .xls ne sont pas lus : le dire.
+            # P2-421 : une page web AVEC tableau (« Exporter vers Excel » de nombreux sites) est lue tableau par tableau.
+            head = raw[:512].lstrip(b"\xef\xbb\xbf\xff\xfe\x00 \t\r\n").lower()
+            if not is_workbook(raw) and (head.startswith(b"<") or b"<\x00" == head[:2]):
+                raise HTTPException(400, detail=f"{name} : ce « .xls » est en réalité une page web sans tableau ou un "
+                                                "classeur XML (export d'un site). Ouvre-le dans ton tableur et "
+                                                "enregistre-le en .xlsx (Excel) ou en CSV, puis importe ce fichier.")
+            utf16 = raw[:2] in (b"\xff\xfe", b"\xfe\xff") or (raw[1:2] == b"\x00" and raw[3:4] == b"\x00")
+            if not is_workbook(raw) and (raw[:4] == b"\xd0\xcf\x11\xe0" or (b"\x00" in raw[:4096] and not utf16)):
+                raise HTTPException(400, detail=f"{name} : fichier Excel .xls illisible (tronqué ou endommagé). "
+                                                "Ouvre-le dans ton tableur et enregistre-le en .xlsx (Excel) ou en "
+                                                "CSV, puis importe ce fichier.")
         sources.append((name, raw if len(raw) <= MAX_IMPORT_BYTES else None))
     coding = _coding(db, match.id)
     default_a, default_b = _names(match, coding)
