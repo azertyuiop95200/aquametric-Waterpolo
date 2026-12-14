@@ -335,6 +335,17 @@ def venue_hint(value):
     return ''
 
 
+def unknown_team_hint(value):
+    """P2-390 : colonne equipe remplie d'un nom qui n'est ni A / B ni le nom exact d'une des deux équipes saisies pour
+    le match (match créé « Marseille – Toulouse », fichier écrit « Lyon » / « Nice ») : « equipe doit être A ou B » ne
+    disait pas que c'est le NOM qui ne correspondait pas. Rien n'est deviné : la ligne reste refusée."""
+    v = str(value or '').strip()
+    if not v or _norm_name(v) in ('a', 'b'):
+        return ''
+    return (f"équipe « {v[:40]} » : ni A / B ni le nom exact d'une des deux équipes saisies pour le match — corriger "
+            "les noms d'équipe du match (ou la colonne équipe du fichier) puis réimporter ; jamais deviné")
+
+
 # Vocabulaire d'autres outils / feuilles (accents, espaces, anglais) -> vocabulaire du codage.
 # Seules des équivalences sans ambiguïté sont listées ; toute autre valeur est conservée telle quelle
 # et la validation la rejette (ligne listée), rien n'est deviné.
@@ -2657,7 +2668,8 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
             continue
         parsed_row, row_errors = load_events(rows_to_csv([row]), period_s=period_s or PERIOD_S, overtime_s=overtime_s)
         if row_errors:
-            hint = venue_hint(row.get('equipe', '')) if 'equipe' in row_errors[0] else ''
+            hint = ((venue_hint(row.get('equipe', '')) or unknown_team_hint(row.get('equipe', '')))
+                    if 'equipe' in row_errors[0] else '')
             errors.append(f'{label}, ligne {n} : ' + (hint or row_errors[0].split(' : ', 1)[-1]))
             continue
         # Clé normalisée : « 05:00 » et « 5:00 », « a » et « A » désignent le même événement.
