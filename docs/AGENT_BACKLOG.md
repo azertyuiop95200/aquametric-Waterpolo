@@ -8336,3 +8336,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Lacunes : à mesurer sur Render : temps de réencodage d'1 h de 1080i ou de ProRes (progression affichée).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.
+
+
+### 2026-12-14 ~16:40–17:30 UTC (passage 269)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 268.
+- Sondes nouvelles (jamais faites) : (1) vidéo HDR HLG d'iPhone (HEVC 10 bits BT.2020) : teintes conservées,
+  saturation / luminosité −25 à −30 %, toujours dans les masques d'eau → pas de défaut démontré (noté sous P2-416) ;
+  (2) **encodages des fichiers de stats hors UTF-8** : Mac Roman (Excel pour Mac) → P2-416 ; fins de ligne CR seules
+  (« CSV Macintosh ») → P2-416 (b) ; Windows-1250 (croate, serbe, hongrois, polonais) → P2-417 ; Windows-1251 /
+  1253 (russe, serbe cyrillique, grec) → P2-418 ; en-tête grec du temps restant → P2-419 ; (3) variantes CSV
+  (« sep=; », séparateur final, note sur deux lignes, tout entre guillemets, espaces, insécable, « | ») : justes.
+- Fait : P2-416, P2-417, P2-418, P2-419.
+- Tests : 62 ajoutés (+ 22 cas sautés : caractère absent de l'encodage) ; suite complète locale 2 796 passés en 10 min 46 avec P2-416 → P2-418 (fichiers rapidocr ignorés) ; 2 801 passés en 11 min 50 avec P2-419.
+- Lacunes : tchèque en Windows-1250 lu en Windows-1252 (noms approchés, « ř » = octet du « ø » danois) ; XML de
+  timeline non UTF-8 sans déclaration (exports réels en UTF-8) — non traités.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.
