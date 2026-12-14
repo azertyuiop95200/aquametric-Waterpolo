@@ -1038,8 +1038,9 @@ SHOOTOUT_PERIODS = {'tab', 'shootout', 'so', 'tirs_au_but', 'pso', 'penalty_shoo
 SHOOTOUT_PERIOD_NUMBER = '9'
 
 
-_PERIOD_PREFIX = re.compile(r'^(?:q|p|qt|per|period|periode|quarter|quart|quart_temps|periodo)[_\-. ]*(\d{1,2})$')
-_PERIOD_ORDINAL = re.compile(r'^(\d{1,2})[_ ]*(?:st|nd|rd|th|e|er|re|eme|ere|o|a)?(?:[_ ]*(?:q|qt|quarter|period|periode|quart|quart_temps))?$')
+# P2-442 : abréviation anglaise « Qtr » (« Qtr 2 », « 1st Qtr », « 2nd Qtr. ») : ligne rejetée « période invalide ».
+_PERIOD_PREFIX = re.compile(r'^(?:q|p|qt|qtr|per|period|periode|quarter|quart|quart_temps|periodo)[_\-. ]*(\d{1,2})$')
+_PERIOD_ORDINAL = re.compile(r'^(\d{1,2})[_ ]*(?:st|nd|rd|th|e|er|re|eme|ere|o|a)?(?:[_ ]*(?:q|qt|qtr|quarter|period|periode|quart|quart_temps))?$')
 _OVERTIME = re.compile(r'^(?:ot|prol|prolongation|prolongations|overtime|extra_time|et)[_\-. ]*(\d)?$')
 # P1-307 : rang écrit en toutes lettres (« Deuxième période », « second quarter », « Troisieme ») = numéro de période.
 # Limité aux 4 périodes réglementaires (un « cinquième » est ambigu : prolongation ?) ; « Première mi-temps » reste
@@ -1053,7 +1054,11 @@ _PERIOD_WORD_RANK = {'premier': 1, 'premiere': 1, 'first': 1, 'deuxieme': 2, 'se
 # invalide ») et timeline XML / noms de fichier « 2. Viertel.csv » non datés. Toujours AVEC le nom de la période (un rang
 # seul — « cuarto » = quart ou quatrième ? — reste rejeté) ; « mi-temps » / « Halbzeit » / « parte » jamais traduits
 # (une mi-temps n'est pas une période).
-_FOREIGN_PERIOD_NOUNS = r'(?:viertel|negyed|cetvrtina|kwart|cuarto|tempo|cetvert|periodos)'
+# P2-439 : polonais « 1. kwarta », turc « 2. çeyrek » / « Birinci periyot », tchèque « 1. čtvrtina » / « perioda »,
+# portugais « 3º quarto », italien / espagnol « 1° periodo », allemand / néerlandais « 2. Periode » : lignes rejetées
+# (« période invalide ») alors que l'en-tête de ces langues était lu (P2-431, P2-432) — toujours AVEC le nom de la période.
+_FOREIGN_PERIOD_NOUNS = (r'(?:viertel|negyed|cetvrtina|ctvrtina|kwart|kwarta|cuarto|quarto|tempo|cetvert|periodos|'
+                         r'periodo|periode|perioda|periyot|ceyrek|tetarto)')
 _FOREIGN_PERIOD_PREFIX = re.compile(r'^' + _FOREIGN_PERIOD_NOUNS + r'[_\-. ]*(\d{1,2})$')
 _FOREIGN_PERIOD_ORDINAL = re.compile(r'^(\d{1,2})(?:\.|(?:_?(?:ste|de|e|er|o|a|ja|j|i)))?[_. ]*'
                                      + _FOREIGN_PERIOD_NOUNS + r'$')
@@ -1066,11 +1071,25 @@ _FOREIGN_PERIOD_RANK = {
     'pervaja': 1, 'vtoraja': 2, 'tretja': 3, 'cetvertaja': 4,  # russe
     'proti': 1, 'defteri': 2, 'triti': 3, 'tetarti': 4,  # grec
     'cuarto': 4,  # « Cuarto cuarto » ; « Cuarto » seul reste rejeté (quart ou quatrième ?)
+    # P2-439 : rangs en toutes lettres d'autres langues de water-polo (toujours suivis du nom de la période).
+    'primera': 1, 'segunda': 2, 'tercera': 3, 'cuarta': 4,  # espagnol / portugais au féminin
+    'primeiro': 1, 'primeira': 1, 'terceiro': 3, 'terceira': 3, 'quarta': 4,  # portugais
+    'prima': 1, 'seconda': 2, 'terza': 3,  # italien au féminin
+    'elso': 1, 'masodik': 2, 'harmadik': 3, 'negyedik': 4,  # hongrois
+    'prva': 1, 'prvi': 1, 'druga': 2, 'drugi': 2, 'treca': 3, 'treci': 3, 'cetvrta': 4, 'cetvrti': 4,  # croate / serbe
+    'pierwsza': 1, 'pierwszy': 1, 'trzecia': 3, 'trzeci': 3, 'czwarta': 4, 'czwarty': 4,  # polonais
+    'prvni': 1, 'druha': 2, 'druhy': 2, 'treti': 3, 'ctvrta': 4, 'ctvrty': 4,  # tchèque / slovaque
+    'birinci': 1, 'ikinci': 2, 'ucuncu': 3, 'dorduncu': 4,  # turc
+    'ersten': 1, 'zweiten': 2, 'dritten': 3, 'vierten': 4,  # allemand (« im ersten Viertel »)
+    # grec : « Δεύτερη » se translittère « deyteri » (« ευ » lettre par lettre) — « Δεύτερη περίοδος » était rejetée
+    # alors que « Πρώτη / Τρίτη / Τέταρτη περίοδος » étaient lues ; « Πρώτο τέταρτο » (premier quart) au neutre.
+    'deyteri': 2, 'proto': 1, 'deytero': 2, 'trito': 3, 'tetarto': 4,
 }
 _FOREIGN_PERIOD_WORD = re.compile(r'^(' + '|'.join(sorted(_FOREIGN_PERIOD_RANK, key=len, reverse=True))
                                   + r')_' + _FOREIGN_PERIOD_NOUNS + r'$')
 _FOREIGN_OVERTIME = re.compile(r'^(?:verlangerung|hosszabbitas|produzetak|produzeci|verlenging|prorroga|'
-                               r'supplementare|supplementari|overtajm|paratasi)[_\-. ]*(\d)?$')
+                               r'supplementare|supplementari|overtajm|paratasi|dogrywka|uzatma|prodlouzeni|prorrogacao|prolongamento|'
+                               r'prelungire)[_\-. ]*(\d)?$')
 
 
 def _period_label(value):
@@ -1107,6 +1126,12 @@ def _period_label(value):
         return str(4 + int(m.group(1) or 1))
     # P2-394 : écritures encore refusées alors que sans ambiguïté : « 1T » / « 2°T » (tempo / tiempo), chiffres romains
     # « I » à « IV » (feuilles d'Europe centrale, « III. negyed » déjà lu en toutes lettres), « 1re prolongation ».
+    # P1-441 : « 2OT » / « 1 OT » / « 3OT » (2ᵉ prolongation, feuilles nord-américaines) étaient lus comme « 2°T »
+    # (2ᵉ tempo) — les buts de prolongation comptés en 2ᵉ PÉRIODE, sans alerte. La lettre O (et non « ° » / « º »)
+    # désigne la prolongation.
+    m = _OT_SUFFIX.match(raw)
+    if m:
+        return str(4 + int(m.group(1)))
     m = _TEMPO_SHORT.match(key.replace('°', ''))
     if m:
         return m.group(1)
@@ -1120,6 +1145,7 @@ def _period_label(value):
 
 
 _TEMPO_SHORT = re.compile(r'^([1-4])_*o?_*t$')
+_OT_SUFFIX = re.compile(r'^\s*([1-9])\s*-?\s*[oO][tT]\.?\s*$')
 _ROMAN_RANK = {'i': 1, 'ii': 2, 'iii': 3, 'iv': 4}
 _ROMAN_PERIOD = re.compile(r'^(iv|iii|ii|i)\.?(?:[_. ]*(?:q|qt|quarter|period|periode|quart|quart_temps|periodo|tempo))?$')
 _OVERTIME_ORDINAL = re.compile(r'^([1-9])_*(?:st|nd|rd|th|e|er|re|eme|ere|o|a)?_*(?:prol|prolongation|ot|overtime|'

@@ -3449,6 +3449,28 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   quart-temps (« o » / « p » < « q ») → assemblées en tête du match. FAIT : `natural_key` range ces mots entiers après tout
   autre mot (prolongation avant tirs au but) ; « penalty » singulier (clips) et mots partiels inchangés.
   `tests/test_natural_order_overtime_p2_438.py` (7 cas, 4 échouent sans le correctif).
+- [x] **P2-439** (passage 275, entrées 1/2 « fichier(s) de stats ») Valeurs de PÉRIODE polonaises, turques, tchèques,
+  portugaises, hongroises, croates (« 1. kwarta », « Pierwsza kwarta », « 2. çeyrek », « Birinci periyot », « 1. čtvrtina »,
+  « 3º quarto », « Primeiro quarto », « Első negyed », « Treća četvrtina », « 1° periodo », « 2. Periode », « Dogrywka »,
+  « Uzatma », « Prodloužení », « Prorrogação ») : lignes rejetées « période invalide » alors que les en-têtes de ces
+  langues étaient lus (P2-431/432). Et la 2ᵉ période GRECQUE « Δεύτερη περίοδος » rejetée (translittérée « deyteri », table
+  P2-330 en « defteri ») ; « Πρώτο τέταρτο » lu. FAIT : `analytics/app_bridge._FOREIGN_PERIOD_NOUNS / _RANK /
+  _FOREIGN_OVERTIME` ; toujours avec le nom de la période (« Kwarta », « Druga », « Τέταρτο » seuls, « 1. połowa »,
+  « Első félidő » rejetés). `tests/test_multilang_periods_p2_439.py` (46 cas, 37 échouent sans le correctif).
+- [x] **P2-440** (passage 275, entrée 2 « plusieurs fichiers vidéo ») Parties nommées par un rang en toutes lettres d'une
+  AUTRE langue (« Primo / Secondo / Terzo / Quarto tempo », « Erstes … Viertes Viertel », « Eerste … Vierde kwart »,
+  « Első … Negyedik negyed », « Prva … Četvrta četvrtina », « Pierwsza … Czwarta kwarta », « Birinci … Dördüncü çeyrek »,
+  « Первая … Четвёртая четверть », « Πρώτη … Τέταρτη περίοδος ») assemblées dans l'ordre ALPHABÉTIQUE (« Primo, Quarto,
+  Secondo, Terzo ») ; « Verlängerung », « Prórroga », « Tempi supplementari », « Dogrywka », « Rigori »,
+  « Fünfmeterwerfen »… rangés en tête. FAIT : `services/natural_order` (rangs translittérés par `fold_ascii`, mots
+  entiers en toute écriture ; « cuarto » / « quarto » = 4, ordre juste pour « Primer cuarto … Cuarto cuarto » comme pour
+  « Cuarto 1 … 4 ») ; prolongations / tirs au but étrangers après les quarts. `tests/test_natural_order_foreign_ordinals_p2_440.py`
+  (16 cas, 11 échouent sans le correctif).
+- [x] **P1-441** (passage 275, entrées 1/2, JUSTESSE) « **2OT** » / « 1 OT » / « 3OT » (prolongations numérotées, feuilles
+  nord-américaines) lus comme « 2°T » (2ᵉ tempo, P2-394) : buts de prolongation comptés en 2ᵉ PÉRIODE, sans alerte.
+  FAIT : `app_bridge._OT_SUFFIX` sur le texte brut (lettre O, jamais « ° » / « º ») → 4 + n ; « 2°T », « 2ºT » inchangés.
+- [x] **P2-442** (passage 275) Abréviation « **Qtr** » (« Qtr 2 », « 1st Qtr », « 2nd Qtr. ») rejetée → lue.
+  Test P1-441 / P2-442 : `tests/test_overtime_suffix_p1_441.py` (17 cas, 11 échouent sans le correctif).
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D
