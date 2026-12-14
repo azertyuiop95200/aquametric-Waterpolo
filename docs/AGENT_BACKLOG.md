@@ -3433,6 +3433,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   premier nom accentué. FAIT : `timeline_xml._reparse_8bit` — seulement si les octets ne sont pas de l'UTF-8 valide,
   décodage par la même détection que les CSV puis relecture ; XML structurellement cassé toujours refusé avec la raison ;
   DTD / ENTITY toujours refusées avant. `tests/test_timeline_xml_8bit_p2_435.py` (6 cas, 3 échouent sans le correctif).
+- [x] **P2-436** (passage 274, même sonde que P2-435) **Export JSON hors UTF-8** : en Windows-1252 / 1250, décodé
+  « utf-8 avec remplacement » → noms « L�a H�bert » dans le rapport SANS alerte ; en UTF-16 avec BOM (PowerShell
+  « Out-File », Bloc-notes), non reconnu comme JSON (lu comme CSV, refusé). FAIT : `json_events.json_to_csv` utilise
+  `app_bridge._decode_bytes` (même détection que les CSV) ; `is_json_events` reconnaît le BOM UTF-16.
+  `tests/test_json_encodings_p2_436.py` (6 cas, 4 échouent sans le correctif).
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D

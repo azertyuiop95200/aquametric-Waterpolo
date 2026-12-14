@@ -45,6 +45,8 @@ _LIST_KEYS = ('events', 'actions', 'evenements', 'événements', 'instances', 'd
 def is_json_events(raw) -> bool:
     """Vrai pour un document qui commence (après BOM / blancs) par « [ » ou « { »."""
     head = raw[:64] if isinstance(raw, (bytes, bytearray)) else str(raw)[:64].encode('utf-8', 'ignore')
+    if head[:2] in (b'\xff\xfe', b'\xfe\xff'):  # P2-436 : JSON en UTF-16 (PowerShell « Out-File », Bloc-notes)
+        head = head.decode('utf-16', 'ignore').encode('utf-8', 'ignore')
     head = head.lstrip(b'\xef\xbb\xbf').lstrip()
     return head[:1] in (b'[', b'{')
 
@@ -351,7 +353,13 @@ def json_to_csv(raw, rejects=None, refs=None) -> str:
 
     ``refs`` (liste) reçoit, pour chaque ligne CSV écrite, la référence de l'objet dans le fichier (« action n° 3 ») :
     P1-279, les rejets de l'import la citent au lieu d'un numéro de ligne interne."""
-    text = raw.decode('utf-8-sig', 'replace') if isinstance(raw, (bytes, bytearray)) else str(raw).lstrip('﻿')
+    # P2-436 : décodage partagé avec les CSV (UTF-16, UTF-8, sinon Windows-1252 / 1250 / Mac Roman… détecté) ; avant,
+    # un JSON enregistré en Windows-1252 était lu avec des « � » à la place des accents (« L�a H�bert », sans alerte).
+    if isinstance(raw, (bytes, bytearray)):
+        from analytics.app_bridge import _decode_bytes
+        text = _decode_bytes(bytes(raw)).lstrip('﻿')
+    else:
+        text = str(raw).lstrip('﻿')
     try:
         doc = json.loads(text)
     except (ValueError, RecursionError) as exc:
