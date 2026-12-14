@@ -3484,6 +3484,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-445** (passage 276) Issue « Post/bar » / « Poteau/barre » (= poteau) et « Rebound goal » / « Goal (rebound) » /
   « But sur rebond » (= but, situation non déduite) refusées ; mêmes mots en type aussi. `ISSUE_SYNONYMS`,
   `COMPOSITE_TYPES`. `tests/test_post_bar_rebound_goal_p2_445.py` (11 cas). « Stopped » / « High » restent refusés.
+- [x] **P2-446** (passage 276) Périodes « Quarter Four » / « Period two » (cardinal anglais après le mot), « Q IV » /
+  « Quarter III » (romain après le mot), « 4° » (ordinal italien seul ; « 3º » déjà lu) et « Prolong. 1 » rejetées
+  alors que « Fourth quarter », « IV », « Prol. » étaient lus. `_period_label` (`_PERIOD_CARDINAL`, `_PREFIX_ROMAN`,
+  `_DEGREE_ORDINAL`, « prolong » dans `_OVERTIME`). `tests/test_period_cardinal_roman_degree_p2_446.py` (15 cas).
+  Restent refusés : « 5° » (prolongation ? hors 4 périodes), « Half 2 » (mi-temps), « 1/4 », « Q1 (8') ».
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D

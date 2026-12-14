@@ -1060,7 +1060,7 @@ SHOOTOUT_PERIOD_NUMBER = '9'
 # P2-442 : abréviation anglaise « Qtr » (« Qtr 2 », « 1st Qtr », « 2nd Qtr. ») : ligne rejetée « période invalide ».
 _PERIOD_PREFIX = re.compile(r'^(?:q|p|qt|qtr|per|period|periode|quarter|quart|quart_temps|periodo)[_\-. ]*(\d{1,2})$')
 _PERIOD_ORDINAL = re.compile(r'^(\d{1,2})[_ ]*(?:st|nd|rd|th|e|er|re|eme|ere|o|a)?(?:[_ ]*(?:q|qt|qtr|quarter|period|periode|quart|quart_temps))?$')
-_OVERTIME = re.compile(r'^(?:ot|prol|prolongation|prolongations|overtime|extra_time|et)[_\-. ]*(\d)?$')
+_OVERTIME = re.compile(r'^(?:ot|prol|prolong|prolongation|prolongations|overtime|extra_time|et)[_\-. ]*(\d)?$')
 # P1-307 : rang écrit en toutes lettres (« Deuxième période », « second quarter », « Troisieme ») = numéro de période.
 # Limité aux 4 périodes réglementaires (un « cinquième » est ambigu : prolongation ?) ; « Première mi-temps » reste
 # rejeté (une mi-temps n'est pas une période).
@@ -1118,6 +1118,9 @@ def _period_label(value):
     (ligne listée). La séance de tirs au but est traitée à part (SHOOTOUT_PERIODS)."""
     raw = (value or '').strip()
     key = _norm_name(raw).replace(' ', '_').rstrip('.')
+    m = _DEGREE_ORDINAL.match(raw)  # P2-446 : « 4° » (le signe degré disparaît de la clé normalisée)
+    if m:
+        return m.group(1)
     if not key or key.isdigit():
         return raw
     # P1-149 : « 1.0 » / « 2,0 » (colonne numérique exportée par pandas, LibreOffice…) = période 1 / 2 ; avant, ligne
@@ -1160,7 +1163,18 @@ def _period_label(value):
     m = _OVERTIME_ORDINAL.match(key)
     if m:
         return str(4 + int(m.group(1)))
+    # P2-446 : « Quarter Four » / « Period two » (rang cardinal anglais après le mot), « Q IV » (chiffre romain après Q),
+    # « 4° » / « 3º » (ordinal italien / espagnol seul). Limité aux 4 périodes réglementaires.
+    m = _PERIOD_CARDINAL.match(key) or _PREFIX_ROMAN.match(key)
+    if m:
+        return str(_CARDINAL_RANK.get(m.group(1)) or _ROMAN_RANK[m.group(1)])
     return raw
+
+
+_CARDINAL_RANK = {'one': 1, 'two': 2, 'three': 3, 'four': 4}
+_PERIOD_CARDINAL = re.compile(r'^(?:q|qt|qtr|quarter|per|period)[_\-. ]*(one|two|three|four)$')
+_PREFIX_ROMAN = re.compile(r'^(?:q|qt|qtr|quarter|per|period|periode|quart|periodo)[_\-. ]*(iv|iii|ii|i)$')
+_DEGREE_ORDINAL = re.compile(r'^\s*([1-4])\s*[°º]\s*$')
 
 
 _TEMPO_SHORT = re.compile(r'^([1-4])_*o?_*t$')
