@@ -6,10 +6,13 @@ def choose_video_paths(window, webview):
     """Return confirmed paths, or an empty list on cancellation; never read bytes."""
     dialog = getattr(webview, 'FileDialog', None)
     mode = dialog.OPEN if dialog is not None else webview.OPEN_DIALOG
-    selected = window.create_file_dialog(
-        mode, allow_multiple=True,
-        file_types=('Vidéos (*.mp4;*.mov;*.m4v;*.webm;*.mkv;*.avi)',),
-    )
+    try:
+        selected = window.create_file_dialog(
+            mode, allow_multiple=True,
+            file_types=('Vidéos (*.mp4;*.mov;*.m4v;*.webm;*.mkv;*.avi)',),
+        )
+    except RuntimeError as exc:
+        raise ValueError('Sélection native impossible : réessayez ou utilisez le glisser-déposer.') from exc
     if selected is None:
         return []
     if isinstance(selected, str):
