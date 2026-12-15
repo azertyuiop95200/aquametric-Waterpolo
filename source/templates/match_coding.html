@@ -135,7 +135,7 @@ if(useYT){vid.style.display='none';setInterval(()=>{if(useYT&&yt){notePartDurati
   events:{onReady:showPart,onStateChange:e=>{if(multi&&e.data===0&&cur+1<PARTS.length)loadPart(cur+1,0)}}})};
  const tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';document.head.appendChild(tag)}
 const BOARD={{ board|tojson }};const MID={{ match.id }};const KEY='aquametric_codage_'+MID;const PARTS_SIG={{ (youtube_parts|map(attribute='video_id')|join(','))|tojson }};
-let st={team:'A',cap:'',sit:'jeu_place',shot:null,sync:null,ev:{{ events|tojson }},rev:{{ revision }}};
+let st={team:'A',cap:'',sit:'jeu_place',shot:null,repos:null,sync:null,ev:{{ events|tojson }},rev:{{ revision }}};
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s){st.sync=s.sync||null;if(s.dirty&&s.ev&&s.ev.length>st.ev.length&&(s.parts||'')===PARTS_SIG&&confirm('Un codage non enregistré plus récent existe sur cet appareil. Le restaurer ?'))st.ev=s.ev}}catch(e){}
 let timer=null,dirty=false;
 function save(){dirty=true;try{localStorage.setItem(KEY,JSON.stringify({parts:PARTS_SIG,ev:st.ev,sync:st.sync,dirty:true}))}catch(e){}
@@ -195,6 +195,12 @@ const S=17,P=$('#pool');
 P.innerHTML=`<rect x="0" y="10" width="340" height="${10*S}" fill="var(--w)" rx="4"/>`+[[2,'#ec4647'],[5,'#f2a600'],[6,'#0aac23']].map(([d,c])=>`<line x1="0" x2="340" y1="${10+d*S}" y2="${10+d*S}" stroke="${c}" stroke-dasharray="5 4"/><text x="336" y="${8+d*S}" text-anchor="end">${d} m</text>`).join('')+
  `<rect x="${8.5*S}" y="3" width="${3*S}" height="7" fill="none" stroke="var(--t)" stroke-width="2"/><circle id="mk" r="6" fill="none" stroke="var(--acc)" stroke-width="2" visibility="hidden"/>`;
 P.onclick=e=>{const r=P.getBoundingClientRect(),sx=(e.clientX-r.left)*340/r.width,sy=(e.clientY-r.top)*190/r.height;
+ // P2-486 : position d'un tir déjà codé corrigée par un clic sur le demi-bassin (bouton ⌖ de la ligne) ; le tir en
+ // cours de saisie (st.shot, repère) n'est pas touché ; clic hors de l'eau refusé ; zone notée gardée telle quelle.
+ if(st.repos){const t=st.repos;if(!st.ev.includes(t)){st.repos=null;msg('Action supprimée entre-temps : position non corrigée.');return}
+  if(sy<10||sy>10+10*S||sx<0||sx>340){msg('Cliquer dans l\'eau du demi-bassin (Échap pour annuler).');return}
+  const nx=+((sy-10)/S).toFixed(1),ny=+(sx/S).toFixed(1);st.repos=null;t.x=nx;t.y=ny;render();save();
+  msg('Position du tir corrigée : '+nx+' m du but, '+ny+' m en largeur'+(t.zone?' (zone notée « '+t.zone+' » gardée telle quelle : à vérifier)':'')+'.');return}
  st.shot={x:+((sy-10)/S).toFixed(1),y:+(sx/S).toFixed(1)};const m=$('#mk');m.setAttribute('cx',sx);m.setAttribute('cy',sy);m.setAttribute('visibility','visible');
  msg(`Position du tir : ${st.shot.x} m du but, ${st.shot.y} m en largeur. Choisir l'issue du tir.`)};
 function msg(t){$('#msg').textContent=t}
@@ -216,11 +222,35 @@ function add(k){let[type,issue]=k.split(':');issue=issue||'';let x='',y='';
 const TYPE_FR={tir:'Tir',possession:'Possession',passe:'Passe',duel:'Duel',relance:'Relance gardienne',faute:'Faute ordinaire',exclusion:'Exclusion (fautive)',penalty_concede:'Penalty concédé',perte:'Perte de balle',interception:'Interception',contre:'Contre (défense)',sprint:'Sprint gagné',temps_mort:'Temps mort',entree:'Entrée',sortie:'Sortie'};
 const ISSUE_FR={but:'but',arret:'arrêt',hors_cadre:'hors cadre',contre:'contré',poteau:'poteau',tir_rate:'tir sans but',perte:'perte',exclusion_obtenue:'exclusion obtenue',penalty_obtenu:'penalty obtenu',fin_30s:'temps écoulé',fin_periode:'fin de période',reussie:'réussie',ratee:'ratée',gagne:'gagné',perdu:'perdu'};
 const ISSUES_OF={tir:['but','arret','hors_cadre','contre','poteau'],possession:PISS.concat(['fin_periode']),passe:['reussie','ratee'],duel:['gagne','perdu'],relance:['reussie','ratee']};
+const FOUL_TYPES=['faute','exclusion','penalty_concede'];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const lab=(m,k)=>k?`<span title="${esc(k)}">${esc(m[k]||k)}</span>`:'';
 function render(){const tb=$('#tb');tb.innerHTML='';st.ev.slice().reverse().forEach((e,ri)=>{const i=st.ev.length-1-ri;const tr=document.createElement('tr');
- tr.innerHTML=`<td>${e.periode==9?'TAB':esc(e.periode)}</td><td class="evClock"${e.periode==9?'':' title="Cliquer pour corriger la période et le chrono" style="cursor:pointer"'}>${esc(e.chrono)}</td><td class="evTeam" title="Cliquer pour changer d'équipe" style="cursor:pointer;color:var(--${e.equipe==='B'?'B':'A'})">${esc(e.equipe)}</td><td class="evCap" title="Cliquer pour corriger le bonnet" style="cursor:pointer">${esc(e.joueur)||'<span class="muted">–</span>'}${e.nom?' <small>'+esc(e.nom)+'</small>':''}</td><td>${lab(TYPE_FR,e.type)}</td><td class="evIssue"${ISSUES_OF[e.type]?' title="Cliquer pour corriger l\'issue" style="cursor:pointer"':''}>${lab(ISSUE_FR,e.issue)}${e.note?' <small class="evNote" title="Note codée">'+esc(e.note)+'</small>':''}</td><td>${lab({...SIT,non_codee:'Non codée'},e.situation)}</td><td><button title="Revoir">▶</button><button title="Note (ajouter, modifier, retirer)" class="evNoteBtn">✎</button><button title="Supprimer">✕</button></td>`;
- const[bp,bn,bd]=tr.querySelectorAll('button');bp.onclick=()=>{if(e.video_s)v.currentTime=Math.max(0,+e.video_s-3)};
+ tr.innerHTML=`<td>${e.periode==9?'TAB':esc(e.periode)}</td><td class="evClock"${e.periode==9?'':' title="Cliquer pour corriger la période et le chrono" style="cursor:pointer"'}>${esc(e.chrono)}</td><td class="evTeam" title="Cliquer pour changer d'équipe" style="cursor:pointer;color:var(--${e.equipe==='B'?'B':'A'})">${esc(e.equipe)}</td><td class="evCap" title="Cliquer pour corriger le bonnet" style="cursor:pointer">${esc(e.joueur)||'<span class="muted">–</span>'}${e.nom?' <small>'+esc(e.nom)+'</small>':''}</td><td class="evType"${FOUL_TYPES.includes(e.type)?' title="Cliquer pour corriger le type de faute" style="cursor:pointer"':''}>${lab(TYPE_FR,e.type)}${e.type==='tir'?` <button class="evPos" title="${e.x!==''&&e.x!=null&&e.y!==''&&e.y!=null?'Position codée : '+esc(e.x)+' m du but, '+esc(e.y)+' m en largeur — ':'Aucune position codée — '}cliquer puis cliquer la position sur le demi-bassin">⌖</button>`:''}</td><td class="evIssue"${ISSUES_OF[e.type]?' title="Cliquer pour corriger l\'issue" style="cursor:pointer"':''}>${lab(ISSUE_FR,e.issue)}${e.note?' <small class="evNote" title="Note codée">'+esc(e.note)+'</small>':''}</td><td class="evSit"${['tir','possession'].includes(e.type)&&e.periode!=9?' title="Cliquer pour corriger la situation de jeu" style="cursor:pointer"':''}>${lab({...SIT,non_codee:'Non codée'},e.situation)}</td><td><button title="Revoir">▶</button><button title="Note (ajouter, modifier, retirer)" class="evNoteBtn">✎</button><button title="Supprimer">✕</button></td>`;
+ const[bp,bn,bd]=tr.lastElementChild.querySelectorAll('button');
+ // P2-486 : bouton ⌖ des tirs → le prochain clic sur le demi-bassin corrige la position (re-clic ou Échap = annuler).
+ const bpos=tr.querySelector('.evPos');if(bpos)bpos.onclick=()=>{if(st.repos===e){st.repos=null;msg('Correction de la position annulée.');return}
+  st.repos=e;msg('Cliquer la nouvelle position de ce tir ('+e.periode+' '+e.chrono+(e.joueur?' #'+e.joueur:'')+') sur le demi-bassin (Échap pour annuler).')};bp.onclick=()=>{if(e.video_s)v.currentTime=Math.max(0,+e.video_s-3)};
+ // P2-488 : situation de jeu (jeu placé, supériorité…) corrigée sur place pour les tirs / possessions hors TAB ; code
+ // ou libellé accepté ; « tirs au but » exclu (période TAB) ; tir passé en penalty = passeuse décisive retirée (jamais
+ // de passe décisive sur penalty, P1-130).
+ tr.querySelector('.evSit').onclick=()=>{if(!['tir','possession'].includes(e.type)||e.periode==9)return;
+  const opts=Object.keys(SIT).filter(k=>k!=='tirs_au_but').concat(['non_codee']);const L={...SIT,non_codee:'Non codée'};
+  const r=prompt('Situation de jeu : '+opts.map(k=>L[k]).join(' / '),L[e.situation]||e.situation||'');if(r===null)return;
+  const t=r.trim().toLowerCase();const n=opts.find(k=>k===t.replace(/[\s-]+/g,'_')||L[k].toLowerCase()===t);
+  if(!n){msg('Situation refusée : '+opts.map(k=>L[k]).join(' / ')+'.');return}if(n===(e.situation||''))return;
+  e.situation=n;const extra=[];if(e.type==='tir'&&n==='penalty'&&e.joueur2){extra.push('passeuse décisive #'+e.joueur2+' retirée : pas de passe décisive sur penalty');e.joueur2='';delete e.nom_joueur2}
+  render();save();msg('Situation corrigée : '+L[n]+(extra.length?' ('+extra.join(', ')+')':'')+'.')};
+ // P2-489 : faute mal typée (faute ordinaire / exclusion / penalty concédé) corrigée sur place : mêmes champs (bonnet
+ // obligatoire) ; vers « faute ordinaire » la joueuse qui a provoqué est retirée (lue seulement pour exclusion / penalty) ;
+ // note de faute grave (brutalité…) gardée mais signalée à revoir. Autres types : pas de clic (champs différents).
+ tr.querySelector('.evType').onclick=ev=>{if(!FOUL_TYPES.includes(e.type)||ev.target.closest('button'))return;
+  const L=t=>TYPE_FR[t];const r=prompt('Type de faute : '+FOUL_TYPES.map(L).join(' / '),L(e.type));if(r===null)return;
+  const t=r.trim().toLowerCase();const n=FOUL_TYPES.find(k=>k===t.replace(/[\s-]+/g,'_')||L(k).toLowerCase()===t||(k==='faute'&&t==='faute')||(k==='exclusion'&&t==='exclusion')||(k==='penalty_concede'&&t==='penalty'));
+  if(!n){msg('Type refusé : '+FOUL_TYPES.map(L).join(' / ')+'.');return}if(n===e.type)return;
+  e.type=n;const extra=[];if(n==='faute'&&e.joueur2){extra.push('joueuse #'+e.joueur2+' qui a provoqué retirée');e.joueur2='';delete e.nom_joueur2}
+  if(e.note&&/brutalit|remplacement/i.test(e.note))extra.push('note « '+e.note.slice(0,40)+' » à revoir');
+  render();save();msg('Type corrigé : '+L(n)+(extra.length?' ('+extra.join(', ')+')':'')+'.')};
  // P2-481 : note facultative (raison d'une perte, précision…) saisie ou modifiée ici ; écrite dans la colonne note du CSV.
  bn.onclick=()=>{const r=prompt('Note de cette action (200 caractères max., vide = retirer) :',e.note||'');if(r===null)return;const n=r.replace(/[\r\n]+/g,' ').trim().slice(0,200);if(n===(e.note||''))return;if(n)e.note=n;else delete e.note;render();save();msg(n?'Note enregistrée.':'Note retirée.')};
  // P2-482 : bonnet mal saisi corrigé sur place (instant vidéo, position, issue gardés) au lieu de supprimer et recoder.
@@ -237,6 +267,11 @@ function render(){const tb=$('#tb');tb.innerHTML='';st.ev.slice().reverse().forE
   const was=e.issue;e.issue=n;const extra=[];
   if(e.type==='tir'&&was==='but'&&n!=='but'&&e.joueur2){extra.push('passeuse décisive #'+e.joueur2+' retirée');e.joueur2='';delete e.nom_joueur2}
   if(e.type==='tir'&&!['but','arret'].includes(n)&&e.gardienne){extra.push('gardienne retirée');e.gardienne='';delete e.nom_gardienne}
+  // P2-487 : tir devenu but / cadré → passeuse décisive et gardienne adverse DEMANDÉES (comme à la saisie), jamais
+  // remplies d'office : Annuler ou vide = inconnue ; bonnet invalide ignoré (dit dans le message).
+  const askCap=q=>{const a=prompt(q,'');if(a===null)return'';const c=a.trim().replace(/^#/,'');if(!c)return'';if(/^[0-9A-Za-z]{1,4}$/.test(c))return c;extra.push('bonnet « '+a.trim().slice(0,10)+' » ignoré');return''};
+  if(e.type==='tir'&&n==='but'&&was!=='but'&&!e.joueur2&&e.situation!=='penalty'&&+e.periode!==9){const c=askCap('Passeuse décisive (n° bonnet, vide si aucune ou inconnue) ?');if(c){e.joueur2=c;delete e.nom_joueur2;extra.push('passeuse #'+c)}}
+  if(e.type==='tir'&&['but','arret'].includes(n)&&!e.gardienne){const c=askCap('Bonnet de la gardienne adverse (vide si inconnue) ?');if(c){e.gardienne=c;delete e.nom_gardienne;extra.push('gardienne #'+c)}}
   render();save();msg('Issue corrigée : '+(ISSUE_FR[n]||n)+(extra.length?' ('+extra.join(', ')+')':'')+'.')};
  // P2-484 : période / chrono restant corrigés sur place (instant vidéo gardé) ; chrono ≤ durée de la période
  // (prolongation 5+ = durée de prolongation), tirs au but (TAB) exclus dans les deux sens.
@@ -274,6 +309,7 @@ $('#undo').onclick=()=>{st.ev.pop();render();save()};
 $('#nA').onchange=$('#nB').onchange=$('#cat').onchange=save;
 document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;
  if(e.key==='Escape'&&st.pendingPass){st.pendingPass=null;msg('Passe annulée.');return}
+ if(e.key==='Escape'&&st.repos){st.repos=null;msg('Correction de la position annulée.');return}
  if(e.ctrlKey&&e.key==='z'){$('#undo').click();e.preventDefault();return}
  if(e.key===' '){v.paused?v.play():v.pause();e.preventDefault();return}
  if(e.key==='ArrowLeft'){v.seekBy(-5);return}if(e.key==='ArrowRight'){v.seekBy(5);return}

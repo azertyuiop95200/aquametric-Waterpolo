@@ -3696,6 +3696,30 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `07_statistiques/README.txt` dit maintenant que `buts_jeu_place` / `tirs_jeu_place` du tableur par joueuse réunissent
   tous les tirs hors penalty (convention P1-315), sans vérification du 6 contre 6 (`match_stats_routes`, notes du
   README). `tests/test_export_default_situation_readme_p2_475.py` (2 tests).
+- [x] **P2-489** (passage 287, lacune du passage 286, entrées 1/2/3) Page de codage : type d'une faute mal saisi (faute
+  ordinaire / exclusion / penalty concédé : mêmes champs, bonnet obligatoire) corrigé sur place (clic sur le type,
+  `FOUL_TYPES`) ; vers faute ordinaire la joueuse qui a provoqué est retirée ; note de faute grave (brutalité, exclusion
+  avec remplacement) gardée mais signalée « à revoir » ; bouton ⌖ non capté. Les autres types restent non modifiables
+  (champs attendus différents : supprimer + recoder). Vérifié dans Chromium. `tests/test_coding_foul_type_edit_p2_489.py` (2).
+- [x] **P2-488** (passage 287, entrées 1/2/3) Page de codage : situation de jeu (jeu placé / supériorité / contre-attaque /
+  penalty…) d'un tir ou d'une possession non modifiable → supprimer et recoder (tableaux par situation, supériorité
+  faussés). Clic sur la situation (`.evSit`) : code ou libellé, situations du moteur (`events.SITUATIONS`, testé) +
+  « Non codée », « tirs au but » exclu (période TAB), autres types sans clic ; tir passé en penalty = passeuse décisive
+  retirée et dit (jamais de passe décisive sur penalty, P1-130). Vérifié dans Chromium (saisie invalide refusée,
+  supériorité puis penalty enregistrés, perte sans effet). `tests/test_coding_situation_edit_p2_488.py` (2).
+- [x] **P2-487** (passage 287, lacune du passage 286, entrées 1/2/3) Page de codage : issue d'un tir corrigée en but /
+  arrêt dans la liste (P2-483) → la passeuse décisive et la gardienne adverse restaient vides (statistiques de passes
+  décisives et de gardiennes incomplètes). Maintenant DEMANDÉES comme à la saisie : passeuse seulement pour un nouveau
+  but hors penalty / TAB sans passeuse déjà codée, gardienne seulement si inconnue ; proposées vides (jamais remplies
+  d'office, pas de `#gkA` / `#gkB`), Annuler / vide = inconnue, bonnet invalide ignoré et dit. Vérifié dans Chromium
+  (arrêt → but : passeuse #8, gardienne #1 enregistrées côté serveur). `tests/test_coding_issue_edit_asks_p2_487.py` (2).
+- [x] **P2-486** (passage 287, piste du passage 286, entrées 1/2/3) Page de codage : position d'un tir mal cliquée →
+  supprimer et recoder (instant vidéo, issue, passeuse perdus). Bouton ⌖ dans la cellule type des tirs (titre = position
+  codée), puis clic sur le demi-bassin → `x` / `y` corrigés (`st.repos`), le tir en cours de saisie (`st.shot`, repère)
+  intact, clic hors de l'eau refusé, re-clic ⌖ ou Échap = annuler, action supprimée entre-temps = rien ; zone notée
+  (import) gardée telle quelle et signalée « à vérifier ». Boutons revoir / note / supprimer lus dans la dernière cellule
+  (`tr.lastElementChild`). Vérifié dans Chromium (position 3/10 → 6/5 relue après rechargement, aucune erreur JS).
+  `tests/test_coding_shot_position_edit_p2_486.py` (3).
 - [x] **P2-485** (passage 286, entrées 1/2/3) Page de codage : action codée pour la mauvaise équipe passée à l'autre sur
   place (clic sur l'équipe, confirmation nommant l'action et l'équipe) ; noms importés (joueuse, joueuse 2) et
   gardienne adverse retirés car ils désignaient l'autre camp, bonnets gardés mais « à vérifier » dans le message ;
@@ -9092,3 +9116,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : correction de la position d'un tir (re-clic sur le demi-bassin) depuis la liste de codage.
+
+
+### 2026-12-15 ~10:40–11:40 UTC (passage 287)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 286.
+- Fait (corrections sur place dans la liste de codage, suite des passages 285–286) : P2-486 (position d'un tir, bouton ⌖
+  puis clic sur le demi-bassin), P2-487 (issue corrigée en but / arrêt → passeuse et gardienne demandées), P2-488
+  (situation de jeu), P2-489 (type de faute : ordinaire / exclusion / penalty concédé). Les quatre vérifiés dans
+  Chromium (serveur complet `main:app`, enregistrement relu après rechargement, aucune erreur JS).
+- Tests : 9 cas ajoutés (33 tests de la page de codage passés) ; suite complète locale (fichiers rapidocr ignorés) :
+  3 296 passés / 22 sautés en 12 min 53 (P2-486 ; template modifié en cours de route), puis 656 passés / 22 sautés
+  (113 fichiers de tests liés au codage, état final P2-486 à P2-489).
+- Lacunes : types hors fautes toujours non modifiables (supprimer + recoder, voulu : champs différents) ; suite locale
+  lente ce passage (~45 min au lieu de ~10, serveur + Chromium en parallèle) : arrêter le serveur avant la suite.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : sonde de bout en bout du rapport statistique après corrections sur place (position / situation modifiées →
+  tableaux par zone / situation à jour).
