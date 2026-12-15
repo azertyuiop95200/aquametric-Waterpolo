@@ -3712,6 +3712,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   comparatif / tableur équipes, ni comparé au codage ; conservé à l'enregistrement (`to_csv` / `from_csv`) et réuni entre
   deux fichiers (valeurs différentes = ligne refusée). Case illisible = ligne refusée (« entier signé »). Une colonne +/-
   seule ne fait pas une feuille de totaux. `tests/test_box_plus_minus_p2_504.py` (5).
+- [x] **P2-519** (passage 300, lacune des passages 297–299) Feuilles de totaux par joueuse par période : case DÉCLARÉE
+  « une joueuse absente d'une feuille n'a pas joué cette période » (`periodes_absentes_zero`, jamais cochée par défaut,
+  affichée dès 2 fichiers). Cochée : la joueuse absente compte 0 en Pn pour les seules colonnes que la feuille Pn donne
+  (fautes de la période à 0 seulement si la feuille donne les fautes) ; case vide ou colonne absente de la feuille :
+  toujours non additionnée ; chaque zéro compté est dit dans « points à vérifier ». Valeur non reconnue : 400.
+  `analytics/box_score.sum_periods(absent_is_zero=)`, `match_stats_routes._parse_absent_zero` (import codage + nouvelle
+  analyse depuis fichiers), `static/stats-swap-files.js`. `tests/test_box_score_absent_zero_p2_519.py` (3).
 - [x] **P2-518** (passage 299, lacune du passage 298) Fautes personnelles par période du codage : colonnes `fautes_perso_pN` du tableur joueuses et colonnes du tableau « Fautes personnelles par joueuse et par période » pour TOUTES les périodes codées dès qu'au moins une faute nominative est codée (période codée sans faute = 0 mesuré, « – » dans le rapport) ; aucune faute nominative = aucune colonne (jamais 0 supposé) ; exclusions d'un seul côté (P1-335) : cellules toujours vides. `analytics/stats_export.players_csv`, `analytics/report.player_fouls_table`. `tests/test_analytics_player_fouls.py` (+3) ; `test_player_foul_periods_p2_517` renforcé (P1 0 · P2 1 · P3 0 · P4 0).
 - [x] **P2-517** (passage 298, lacune du passage 296) Fiche joueuse : fautes personnelles PAR PÉRIODE de chaque match
   affichées sous le match (« Fautes perso. par période : P1 1 · P3 1 », prol. 1/2 pour P5/P6), lues dans la feuille de
@@ -9524,3 +9531,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : case à cocher « joueuse absente = 0 » pour les feuilles par période, ou P3-1 une fois la CI mobile verte.
+
+
+### 2026-12-15 ~23:40–00:15 UTC (passage 300)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ouverte, non fusionnée ; P1-296 : vraie capture
+  YouTube ; P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 299.
+- Fait (entrées 1/2 « fichier(s) de stats », piste du passage 299) : P2-519 (option déclarée « joueuse absente d'une
+  feuille de période = 0 », jamais par défaut, chaque zéro signalé).
+- Tests : 3 cas ajoutés (1 fichier) ; suite complète locale (fichiers rapidocr ignorés) : 3 403 passés / 22 sautés
+  (10 min 59, avant push).
+- Lacunes : l'import rapide du bouton « Importer » de la page de codage (`match_coding.html`, FormData manuel) n'envoie
+  ni périodes déclarées ni inversions A / B (seul le formulaire d'import les envoie) — acceptable, piste P3.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : P3-1 une fois la CI mobile verte, ou bouton « Importer » du codage aligné sur le formulaire d'import.

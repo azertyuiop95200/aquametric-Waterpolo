@@ -1375,6 +1375,16 @@ def _video_duration(match: Match, db: Session | None = None) -> float | None:
     return None
 
 
+def _parse_absent_zero(value) -> bool:
+    """P2-519 : case « joueuse absente d'une feuille de période = n'a pas joué (0) » : cochée ou non, jamais devinée."""
+    v = (value if isinstance(value, str) else "").strip().lower()
+    if v in ("", "0", "non", "false", "off"):
+        return False
+    if v in ("1", "oui", "true", "on"):
+        return True
+    raise ValueError("Option « joueuse absente = 0 » : valeur non reconnue (cocher ou décocher la case).")
+
+
 @router.post("/matches/{match_id}/codage/import")
 async def coding_import(
     match_id: int,
@@ -1389,6 +1399,7 @@ async def coding_import(
     colonne_temps: str = Form(""),
     fichiers_inverses: list[str] = Form([]),
     periodes_fichiers: list[str] = Form([]),
+    periodes_absentes_zero: str = Form(""),
     db: Session = Depends(get_db),
 ):
     """Importe un ou plusieurs CSV d'événements (ex. un par période, ou feuille exportée d'un autre outil).
@@ -1407,6 +1418,8 @@ async def coding_import(
         if not isinstance(periodes_fichiers, (list, tuple)):  # appel direct sans le paramètre (défaut Form)
             periodes_fichiers = []
         declared_periods = team_sheet_mod.parse_declared_periods(periodes_fichiers)
+        # P2-519 : « joueuse absente d'une feuille de période = 0 » : choix DÉCLARÉ (case à cocher), jamais par défaut.
+        absent_zero = _parse_absent_zero(periodes_absentes_zero)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
     uploads = [f for f in (files or []) if f is not None and (f.filename or "")]
@@ -1489,7 +1502,8 @@ async def coding_import(
         if period_boxes:
             summed, box_period_errors, box_period_unread = box_score.sum_periods(
                 period_boxes, aliases, names={"A": equipe_a.strip() or default_a or "Équipe A",
-                                              "B": equipe_b.strip() or default_b or "Équipe B"}, file_team=file_team)
+                                              "B": equipe_b.strip() or default_b or "Équipe B"}, file_team=file_team,
+                absent_is_zero=absent_zero)
             if summed is None:
                 raise HTTPException(400, detail=" · ".join(box_period_errors)[:1500])
             box_period_files = {n.split(" › ")[0] for n, _, _ in period_boxes}
@@ -1679,6 +1693,7 @@ async def create_match_from_stats_files(
     colonne_temps: str = Form(""),
     fichiers_inverses: list[str] = Form([]),
     periodes_fichiers: list[str] = Form([]),
+    periodes_absentes_zero: str = Form(""),
     db: Session = Depends(get_db),
 ):
     """Nouvelle analyse depuis un ou plusieurs fichiers de stats (CSV/Excel), sans vidéo importée.
@@ -1708,6 +1723,7 @@ async def create_match_from_stats_files(
         normalize_file_team(equipe_fichiers)
         normalize_time_column(colonne_temps)
         team_sheet_mod.parse_declared_periods(periodes_fichiers if isinstance(periodes_fichiers, (list, tuple)) else [])
+        _parse_absent_zero(periodes_absentes_zero)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
     url, parts = "", []
@@ -1745,7 +1761,8 @@ async def create_match_from_stats_files(
         return await coding_import(match.id, request, files=files, mode="remplacer", equipe_a="", equipe_b="",
                                    categorie=categorie, notre_equipe=notre_equipe,
                                    equipe_fichiers=equipe_fichiers, colonne_temps=colonne_temps,
-                                   fichiers_inverses=fichiers_inverses, periodes_fichiers=periodes_fichiers, db=db)
+                                   fichiers_inverses=fichiers_inverses, periodes_fichiers=periodes_fichiers,
+                                   periodes_absentes_zero=periodes_absentes_zero, db=db)
     except HTTPException:
         db.rollback()
         for model in (MatchStatCoding, MatchBoxScore, MatchStatSettings, MatchPoolSettings, MatchYoutubeParts,

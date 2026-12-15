@@ -906,7 +906,7 @@ def _total_row_gaps(label, file_totals, file_read, names=None):
 _PERIOD_NAMES = {1: 'P1', 2: 'P2', 3: 'P3', 4: 'P4', 5: 'Prolongation 1', 6: 'Prolongation 2'}
 
 
-def sum_periods(declared, aliases=None, names=None, file_team=None):
+def sum_periods(declared, aliases=None, names=None, file_team=None, absent_is_zero=False):
     """P2-516 : feuilles de totaux PAR JOUEUSE d'une seule période DÉCLARÉE (un fichier par période) -> (lignes du match,
     erreurs, non additionnés) ou (None, [raison], []).
 
@@ -915,7 +915,12 @@ def sum_periods(declared, aliases=None, names=None, file_team=None):
     jamais comptée zéro. Par joueuse, une colonne n'est additionnée que si elle est renseignée pour TOUTES les périodes
     (joueuse absente d'une feuille de période, ou case vide : non additionnée, dit). Les fautes personnelles d'une
     feuille de période deviennent aussi les fautes de cette période (« F. perso. P3 »). Une feuille de période qui
-    donne elle-même des fautes d'une autre période est refusée (période déclarée contredite)."""
+    donne elle-même des fautes d'une autre période est refusée (période déclarée contredite).
+
+    P2-519 : ``absent_is_zero`` = choix DÉCLARÉ par l'utilisateur (« joueuse absente d'une feuille de période = elle
+    n'a pas joué cette période ») : une joueuse ABSENTE d'une feuille de période y compte 0, mais seulement pour les
+    colonnes que cette feuille donne (colonne absente de la feuille : toujours non additionnée) ; une case VIDE reste
+    non additionnée. Chaque zéro ainsi compté est dit (« comptée 0 en P3, option déclarée »). Jamais par défaut."""
     by_period = {}
     for name, p, text in declared:
         by_period.setdefault(p, []).append((name, text))
@@ -951,6 +956,8 @@ def sum_periods(declared, aliases=None, names=None, file_team=None):
     out, unread, order = [], [], []
     for p in periods:
         order += [k for k in per[p] if k not in order]
+    # colonnes données par chaque feuille de période (pour une joueuse absente : 0 seulement là, si option déclarée)
+    sheet_cols = {p: {s for r in per[p].values() for s in r} for p in periods}
     for key in order:
         present = [p for p in periods if key in per[p]]
         row = {'equipe': key[0], 'joueur': key[1],
@@ -958,17 +965,33 @@ def sum_periods(declared, aliases=None, names=None, file_team=None):
         for p in present:  # fautes de la période : propres à cette période, jamais additionnées
             if f'fautes_perso_p{p}' in per[p][key]:
                 row[f'fautes_perso_p{p}'] = per[p][key][f'fautes_perso_p{p}']
+        zero_periods = [p for p in periods if p not in present] if absent_is_zero else []
+        for p in zero_periods:  # P2-519 : absente déclarée = 0 faute de la période, si la feuille donne les fautes
+            if 'fautes_perso' in sheet_cols[p] or f'fautes_perso_p{p}' in sheet_cols[p]:
+                row[f'fautes_perso_p{p}'] = 0
         cols = [s for s in STATS + SIGNED if any(s in per[p][key] for p in present)]
-        skipped = []
+        skipped, zeroed = [], False
+
+        def value(p, s):
+            if p in present:
+                return per[p][key].get(s)
+            return 0 if (absent_is_zero and s in sheet_cols[p]) else None
         for s in cols:
-            if len(present) == len(periods) and all(s in per[p][key] for p in periods):
-                total = sum(per[p][key][s] for p in periods)
+            vals = [value(p, s) for p in periods]
+            if all(v is not None for v in vals):
+                total = sum(vals)
                 row[s] = round(total, 2) if s == 'minutes' else total
+                zeroed = zeroed or bool(zero_periods)
             else:
                 skipped.append(LABELS[s].lower())
+        if zero_periods and zeroed:
+            unread.append(f"{key[0]} {cap_ref(key[1])}{' ' + row['nom'] if row['nom'] and row['nom'] != key[1] else ''}"
+                          f" : absente de la feuille {', '.join(_PERIOD_NAMES[p] for p in zero_periods)} — comptée 0 "
+                          "pour cette période (option « joueuse absente = n'a pas joué » cochée)")
         if skipped:
             absent = [_PERIOD_NAMES[p] for p in periods if key not in per[p]]
-            why = (f"absente de la feuille {', '.join(absent)}" if absent
+            why = (f"absente de la feuille {', '.join(absent)}" if absent and not absent_is_zero
+                   else 'colonne absente d\'une feuille de période ou case vide' if absent
                    else 'case vide dans au moins une période')
             unread.append(f"{key[0]} {cap_ref(key[1])}{' ' + row['nom'] if row['nom'] and row['nom'] != key[1] else ''}"
                           f" : {why} — {', '.join(skipped)} non additionné(s)")

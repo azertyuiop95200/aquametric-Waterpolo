@@ -38,6 +38,19 @@
       plabel.appendChild(sel);
       box.appendChild(plabel);
     });
+    if (files.length >= 2) {
+      // P2-519 : feuilles par joueuse d'une période : une joueuse ABSENTE d'une feuille n'a pas joué cette période
+      // -> 0 pour les colonnes de cette feuille. Choix déclaré, jamais coché par défaut (sinon : non additionné, dit).
+      var zlabel = document.createElement('label');
+      zlabel.className = 'period-absent-zero';
+      var zcb = document.createElement('input');
+      zcb.type = 'checkbox';
+      zcb.name = 'periodes_absentes_zero';
+      zcb.value = '1';
+      zlabel.appendChild(zcb);
+      zlabel.appendChild(document.createTextNode(' Feuilles par joueuse par période : une joueuse absente d’une feuille n’a pas joué cette période (comptée 0, signalé dans les points à vérifier)'));
+      box.appendChild(zlabel);
+    }
     box.hidden = false;
   }
   function init() {
