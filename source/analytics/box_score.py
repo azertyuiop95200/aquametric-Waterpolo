@@ -14,6 +14,7 @@ from html import escape as E
 
 from analytics.app_bridge import sniff_delimiter
 from analytics.events import cap_ref
+from analytics.rounding import half_up
 
 # Colonnes reconnues (clé normalisée -> statistique). Valeurs : entiers ≥ 0.
 STATS = ['buts', 'tirs', 'buts_sup', 'tirs_sup', 'buts_pen', 'tirs_pen', 'buts_ca', 'tirs_ca', 'passes_dec', 'exclusions', 'excl_provoquees', 'penalties_concedes', 'penalties_obtenus',
@@ -854,7 +855,7 @@ def comparison_html(rows, names):
         if not mine or not all('buts' in r and 'tirs' in r for r in mine):
             return None
         shots = sum(r['tirs'] for r in mine)
-        return round(100 * sum(r['buts'] for r in mine) / shots) if shots else None
+        return half_up(100 * sum(r['buts'] for r in mine) / shots) if shots else None  # P2-462
     ra, rb = rate('A'), rate('B')
     if ra is not None or rb is not None:
         out.insert(stats.index('tirs') + 1 if 'tirs' in stats else len(out),
@@ -883,7 +884,7 @@ def teams_csv(rows, names):
             for T in ('A', 'B'):
                 mine = [r for r in rows if r['equipe'] == T]
                 shots = sum(r['tirs'] for r in mine) if mine and all('buts' in r and 'tirs' in r for r in mine) else 0
-                rates.append(str(round(100 * sum(r['buts'] for r in mine) / shots)) if shots else '')
+                rates.append(str(half_up(100 * sum(r['buts'] for r in mine) / shots)) if shots else '')  # P2-462
             if any(rates):
                 out.append(['Réussite au tir %'] + rates)
     return _csv(out)
@@ -915,7 +916,7 @@ def key_points(rows, names, masculine=False):
         if mine and all('buts' in r and 'tirs' in r for r in mine):
             goals, shots = sum(r['buts'] for r in mine), sum(r['tirs'] for r in mine)
             if shots and goals <= shots:
-                rates.append(f'{E(names[T])} {round(100 * goals / shots)} % ({goals}/{shots})')
+                rates.append(f'{E(names[T])} {half_up(100 * goals / shots)} % ({goals}/{shots})')  # P2-462
     if rates:
         out.append('Réussite au tir : ' + ', '.join(rates) + '.')
     if out:

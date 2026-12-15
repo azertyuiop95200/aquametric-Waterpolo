@@ -3587,6 +3587,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   exact tranche ; rien → None : match hors cumul / hors fiche, DIT sur la page (`data-season-unidentified`,
   `data-unidentified-team`), jamais attribué au hasard. Noms par défaut (codage sans noms : équipe / adversaire du match)
   → A comme avant. `tests/test_team_side_not_guessed_p1_461.py` (3, échouent sans le correctif).
+- [x] **P2-462** (passage 279, arrondis) Réussite au tir d'une FEUILLE DE TOTAUX arrondie au pair par `round()` :
+  1 but / 8 tirs = « 12 % » dans le comparatif (`box_score.comparison_html`), le tableur `feuille_equipes.csv`
+  (`teams_csv`) et les points clés (`key_points`), alors que le rapport et la fiche équipe disent 13 % (P2-192, P2-459).
+  Maintenant `half_up`. `tests/test_box_percent_half_up_p2_462.py` (2, échouent sans le correctif).
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D
