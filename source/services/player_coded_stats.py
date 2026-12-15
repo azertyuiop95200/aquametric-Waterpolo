@@ -13,14 +13,17 @@ from analytics.translit import fold_ascii
 from sqlalchemy import select
 
 COLUMNS = [
-    ("buts", "Buts"), ("tirs", "Tirs"), ("passes_decisives", "Passes déc."),
+    ("buts", "Buts"), ("tirs", "Tirs"), ("tirs_cadres", "Tirs cadrés"), ("passes_decisives", "Passes déc."),
     ("exclusions_provoquees", "Excl. provoquées"), ("exclusions_commises", "Excl. commises"),
     ("interceptions", "Interceptions"), ("pertes", "Pertes"), ("contres", "Contres"),
-    ("gardienne_arrets", "Arrêts (gardienne)"), ("minutes", "Minutes"),
+    ("gardienne_arrets", "Arrêts (gardienne)"), ("gardienne_buts_encaisses", "Buts encaissés (gardienne)"),
+    ("minutes", "Minutes"),
 ]
 MAX_MATCHES = 20
 # P2-268 : colonnes de la feuille de totaux importée (analytics.box_score) -> colonnes de la fiche.
-BOX_COLUMNS = {"buts": "buts", "tirs": "tirs", "passes_decisives": "passes_dec",
+# P2-496 : tirs cadrés et buts encaissés de la gardienne (feuille P2-494, tableur joueuses du codage).
+BOX_COLUMNS = {"buts": "buts", "tirs": "tirs", "tirs_cadres": "tirs_cadres", "passes_decisives": "passes_dec",
+               "gardienne_buts_encaisses": "buts_encaisses",
                "exclusions_provoquees": "excl_provoquees", "exclusions_commises": "exclusions",
                "interceptions": "interceptions", "pertes": "pertes", "contres": "contres",
                "gardienne_arrets": "arrets", "minutes": "minutes"}

@@ -46,8 +46,8 @@ def test_player_page_includes_box_score_only_match():
     assert sec.count("data-box-source") == 1
     rows = re.findall(r"<tr>(.*?)</tr>", sec[sec.index("<tbody>"):sec.index("</tbody>")])
     box_row = _text(next(r for r in rows if f"/matches/{ids[1]}/" in r))
-    # Buts 2, Tirs 5, Passes déc. –, Excl. provoquées –, Excl. commises 1, puis non mesuré
-    assert "feuille de totaux importée 2 5 – – 1 – – – – –" in box_row, box_row
+    # Buts 2, Tirs 5, Tirs cadrés – (P2-496), Passes déc. –, Excl. provoquées –, Excl. commises 1, puis non mesuré
+    assert "feuille de totaux importée 2 5 – – – 1 – – – – – – " in box_row, box_row
     foot = _text(sec[sec.index("<tfoot>"):])
     # buts : 1 (codage) + 2 (feuille) = 3 sur 2 matchs ; tirs : 5 sur 1 match (codage : aucun tir de A hors but -> 1)
     assert foot.startswith(" Total 3 "), foot

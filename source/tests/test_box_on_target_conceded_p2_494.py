@@ -130,3 +130,36 @@ def test_conceded_not_compared_when_a_goal_lacks_goalkeeper():
     coded = CODED + "2,7:00,B,7,tir,but,\n"  # but de Lille sans gardienne notée
     rows, _ = _parse("Equipe,Bonnet,Buts,Buts encaissés\nGranville,1,0,2\nLille,7,2,\n")
     assert not any("encaissé" in m for m in compare_with_coding(rows, _events(coded), NAMES))
+
+
+def test_player_page_shows_on_target_and_conceded():
+    import re
+    import uuid
+    from fastapi.testclient import TestClient
+    from main import app
+    from db import SessionLocal
+    from models import Match
+    client = TestClient(app)
+    client.post("/register", data={"name": "Coach", "email": f"p2496-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    team = f"Lyon {uuid.uuid4().hex[:6]}"
+    sheet = ("Equipe,Bonnet,Nom,Buts,Tirs,Tirs cadrés,Arrêts,Buts encaissés\n"
+             f"{team},1,Zoé Gardienne,0,0,0,7,4\n{team},3,Alice Martin,2,5,3,,\nSète,9,X,4,14,11,,\n")
+    r = client.post("/stats/import/new", files=[("files", ("feuille.csv", sheet.encode(), "text/csv"))],
+                    data={"team_name": team, "category": "Women", "opponent": "Sète"}, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    with SessionLocal() as db:
+        team_id = db.get(Match, int(r.headers["location"].split("/")[2])).team_id
+    for name, cap in (("Zoé Gardienne", "1"), ("Alice Martin", "3")):
+        client.post(f"/teams/{team_id}/players", data={"name": name, "cap_number": cap}, follow_redirects=False)
+    page = client.get(f"/teams/{team_id}").text
+    texts = {}
+    for pid in set(re.findall(r'href="/players/(\d+)"', page)):
+        html = client.get(f"/players/{pid}").text
+        sec = html[html.index('id="codedHistory"'):]
+        sec = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", sec[:sec.index("</tbody>")]))
+        texts["gk" if "Zoé" in html else "field"] = sec
+    assert "Tirs cadrés" in texts["field"] and "Buts encaissés (gardienne)" in texts["gk"]
+    # Buts 2, Tirs 5, Tirs cadrés 3 ; gardienne : arrêts 7, buts encaissés 4
+    assert "feuille de totaux importée 2 5 3 " in texts["field"], texts["field"]
+    assert " 7 4 – " in texts["gk"], texts["gk"]
