@@ -96,7 +96,8 @@ def find_markers(bgr_small, water):
 
 
 # couleur -> distances possibles depuis la ligne de but (règlement : rouge 2 m et 5 m, jaune 5-6 m, vert 6 m)
-_COLOR_X = {0: (2.0, 5.0), 1: (5.0, 6.0), 2: (6.0,), 3: MARKERS_X}
+# Le vert varie selon les clubs : à Granville (Q1 réel) le plot vert est à 5 m et le jaune à 6 m.
+_COLOR_X = {0: (2.0, 5.0), 1: (5.0, 6.0), 2: (5.0, 6.0), 3: MARKERS_X}
 
 
 def _hue_class(h):
