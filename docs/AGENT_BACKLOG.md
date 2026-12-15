@@ -9326,3 +9326,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : import d'un tableau de totaux par équipe seul (score / tirs / exclusions par équipe, jamais converti en
   actions), ou +/- par joueuse hors totaux d'équipe.
+
+
+### 2026-12-15 ~16:40–17:15 UTC (passage 293)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 292.
+- Fait (entrées 1/2 « fichier(s) de stats », piste du passage 292) : P2-504 (+/- par joueuse lu dans la feuille de
+  totaux comme entier signé, hors `STATS` : jamais sommé en total d'équipe, ni comparé ; conservé à l'enregistrement,
+  réuni entre deux fichiers), P2-505 (colonne « +/- » de la fiche joueuse, codage ou feuille).
+- Tests : 6 cas ajoutés (2 fichiers) ; suite complète locale (fichiers rapidocr ignorés) : 3 363 passés / 22 sautés
+  (~11 min 20). pip fonctionne (requirements installés en début de passage).
+- Lacunes : fautes personnelles par période toujours non lues ; tableau de totaux par équipe importé SEUL toujours
+  refusé (expliqué) — gros item : il faudrait un stockage dédié (pas de lignes joueuses) et une section de rapport
+  « totaux d'équipe importés » sans chronologie ni actions ; le remote GitHub annonce un déplacement vers
+  `aquametric-Waterpolo` (casse) : push toujours accepté.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : import d'un tableau de totaux par équipe seul (score / tirs / exclusions par équipe, jamais converti en
+  actions), découpé : (a) lecture pure + tests, (b) stockage + section de rapport.
