@@ -198,7 +198,10 @@ def generate(a):
             for yy in (-1.4, W + 1.4):
                 c = cam.project([xx, yy, 0.15]).astype(int)
                 rr = max(3, int(cam.apparent_radius_px([xx, yy, 0.15], 0.15)))
-                cv2.circle(bg, tuple(c), rr, col, -1)
+                # cône : triangle posé sur la plage
+                tri = np.array([[c[0], c[1] - 2 * rr], [c[0] - rr, c[1] + rr // 2], [c[0] + rr, c[1] + rr // 2]],
+                               np.int32)
+                cv2.fillPoly(bg, [tri], col)
     texture = [cv2.GaussianBlur(rngimg.normal(0, 1, (h // 4, w // 4)).astype(np.float32), (0, 0), 2)
                for _ in range(4)]
     fourcc = cv2.VideoWriter_fourcc(*"mp4v")

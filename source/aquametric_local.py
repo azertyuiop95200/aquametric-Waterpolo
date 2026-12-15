@@ -129,9 +129,15 @@ def main(argv: list[str] | None = None) -> int:
     settings = load_settings(root)
     os.environ.update(local_environment(root, settings))
     if "--wait-port" in argv:          # redémarrage demandé depuis l'appli : attendre que l'ancien serveur libère le port
-        deadline = time.monotonic() + 30
+        # jusqu'à 2 min (un calcul lourd peut retarder l'arrêt) ; on ne change jamais de port au redémarrage :
+        # la page ouverte sur l'ancien port doit retrouver le logiciel
+        deadline = time.monotonic() + 120
         while time.monotonic() < deadline and free_port(settings["port"]) != settings["port"]:
             time.sleep(0.5)
+        if free_port(settings["port"]) != settings["port"]:
+            print("L'ancienne version d'AquaMetric occupe encore le port : fermez sa fenêtre puis relancez AquaMetric.")
+            time.sleep(30)
+            return 1
     port = free_port(settings["port"])
     url = f"http://127.0.0.1:{port}"
     print(f"AquaMetric local : {url}\nDonnées : {root}\nFermer cette fenêtre arrête AquaMetric.")

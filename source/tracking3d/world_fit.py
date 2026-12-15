@@ -82,6 +82,14 @@ def find_markers(bgr_small, water):
             ring = ring[~inside]
             if len(ring) < 8 or np.median(ring[:, 1]) > 60 or np.median(ring[:, 2]) < 130:
                 continue
+            if bh >= 5:
+                # un plot est un cône : plus large en bas qu'en haut (écarte les logos ronds des panneaux,
+                # ex. le « k » rouge de Komilfo pris pour un plot rouge sur le Q1 réel)
+                blob = lab[y:y + bh, x:x + bw] == i
+                k = max(1, bh // 3)
+                top, bot = blob[:k].sum(1).mean(), blob[-k:].sum(1).mean()
+                if bot < 1.2 * max(top, 1.0):
+                    continue
             hue = float(np.median(hsv[lab == i][:, 0]))
             out.append([cen[i][0], cen[i][1], _hue_class(hue)])
     return np.array(out, float).reshape(-1, 3)
