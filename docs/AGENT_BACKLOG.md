@@ -3696,6 +3696,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `07_statistiques/README.txt` dit maintenant que `buts_jeu_place` / `tirs_jeu_place` du tableur par joueuse réunissent
   tous les tirs hors penalty (convention P1-315), sans vérification du 6 contre 6 (`match_stats_routes`, notes du
   README). `tests/test_export_default_situation_readme_p2_475.py` (2 tests).
+- [x] **P2-477** (passage 284, lacune du passage 283, entrées 1/2) Raison écrite dans la colonne issue d'un type sans
+  issue (perte « mauvaise passe », perte « Ballon perdu (marcher) », exclusion « coup de coude ») : signalée « issue non
+  utilisée » depuis P3-451 (bavard, et la raison restait dans une colonne qui ne la lit pas). Maintenant
+  `app_bridge._issue_reasons_as_note` (appelée par `_flag_unused_issues`) : issue de ≥ 2 mots, hors de tout code d'issue
+  connu (`_KNOWN_ISSUE_CODES`), sur un type hors `ISSUE_TYPES` → reprise TELLE QU'ÉCRITE (`_issue_brute`, accents
+  gardés) en note « raison : … », ajoutée APRÈS une note existante (« brutalité » / « exclusion avec remplacement »
+  doivent rester en tête : lues par `events` / `consistency`, P1-239), issue vidée, plus d'avertissement. Un seul mot
+  (« perte » sur une exclusion, « but » sur une interception, « marcher ») reste signalé (colonne peut-être décalée).
+  Faute avec raison inconnue (« passage en force ») : toujours REFUSÉE (nature ordinaire / exclusion / penalty
+  indispensable) — inchangé, volontaire. `tests/test_issue_reason_as_note_p2_477.py` (4).
 - [x] **P2-476** (passage 283, lacune du passage 281, entrées 1/2) Colonnes « Prénom gardienne » + « Nom gardienne »
   séparées (« Goalkeeper first name » + « Goalkeeper name », « Vorname Torwart »…) : seul le nom de famille de la
   gardienne était lu, « Prénom gardienne » listée non lue (deux gardiennes de même nom confondues). Réunies en « Prénom
@@ -8992,3 +9002,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : raison d'une perte / faute écrite dans la colonne issue → lue comme note (au lieu d'un simple avertissement).
+
+
+### 2026-12-15 ~07:40–08:10 UTC (passage 284)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 283.
+- Fait : P2-477 (raison de perte / exclusion écrite dans la colonne issue → note « raison : … », plus d'avertissement ;
+  un mot seul reste signalé). Piège évité : la raison est ajoutée après une note « brutalité » existante (sinon
+  l'exclusion définitive n'était plus reconnue).
+- Tests : 4 cas ajoutés ; analytics 980 passés ; suite complète locale (fichiers rapidocr ignorés) : 3 277 passés /
+  22 sautés en 8 min 50.
+- Lacunes : faute avec raison descriptive (« passage en force », « tenue ») toujours refusée (ligne perdue des
+  statistiques, message clair) — volontaire tant que la nature (ordinaire / exclusion / penalty) ne peut être déduite ;
+  piste prudente : vocabulaire explicite des fautes ordinaires (« tenue », « coulée »…) seulement si un export réel le
+  montre. Dossiers du .zip numérotés en double toujours P3 cosmétique (non renommés : scripts aval éventuels).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : sondes de bout en bout (TestClient) d'un import XML timeline avec raisons de perte en libellés.

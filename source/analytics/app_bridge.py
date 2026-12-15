@@ -2488,6 +2488,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         clean['type'], clean['issue'], clean['situation'] = _type_with_issue(  # P2-362 / P2-364
             clean['type'], clean['issue'], clean['situation'])
         raw_type, raw_issue = clean['type'].strip(), clean['issue'].strip()
+        clean['_issue_brute'] = raw_issue  # P2-477 : raison écrite (« mauvaise passe ») reprise telle quelle en note
         clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)
         clean['situation'] = _vocab(clean['situation'], SITUATION_SYNONYMS)
@@ -3176,10 +3177,15 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
 # load_events). Sur les autres (exclusion, faute, perte, interception, contre…), une issue écrite n'est utilisée nulle
 # part : l'action est comptée, l'issue seulement affichée. Avant, « exclusion,perte » passait sans un mot.
 ISSUE_TYPES = frozenset({'tir', 'passe', 'duel', 'relance', 'possession', 'sprint'})
+# P2-477 : codes d'issue reconnus (tous types) ; une issue hors de cette liste sur un type sans issue est une raison écrite.
+_KNOWN_ISSUE_CODES = frozenset({'but', 'arret', 'hors_cadre', 'contre', 'poteau', 'tir_rate', 'perte', 'exclusion_obtenue',
+                                'penalty_obtenu', 'fin_30s', 'fin_periode', 'reussie', 'ratee', 'gagne', 'perdu',
+                                'ordinaire', 'exclusion', 'penalty', 'obtenue'}) | frozenset(ISSUE_SYNONYMS.values())
 
 
 def _flag_unused_issues(kept, conflicts):
     """P3-451 : issue non vide sur un type sans issue -> avertissement groupé (jamais de rejet : l'action reste comptée)."""
+    _issue_reasons_as_note(kept)
     if conflicts is None:
         return
     # « réussie » / « gagné » sur un contre ou une interception redisent l'action : pas d'avertissement.
@@ -3193,6 +3199,30 @@ def _flag_unused_issues(kept, conflicts):
     n = len(odd)
     conflicts.append(f"issue non utilisée : {n} action{'s' if n > 1 else ''} d'un type sans issue ({shown}{more}) — "
                      "l'action est comptée, l'issue n'entre dans aucune statistique : à vérifier (type ou colonne décalée ?)")
+
+
+def _issue_reasons_as_note(kept):
+    """P2-477 : sur un type sans issue (perte, faute déjà interprétée, interception…), une issue de PLUSIEURS mots qui
+    n'est aucun code connu (« mauvaise passe », « ballon perdu (marcher) ») est la raison de l'action notée par
+    l'export : reprise telle qu'écrite dans la note (« raison : … ») et retirée de l'issue — plus d'avertissement
+    « issue non utilisée » pour elle. Un seul mot (« perte » sur une exclusion, « but » sur une interception) reste
+    signalé : colonne peut-être décalée."""
+    for r in kept:
+        typ = str(r.get('type') or '').strip().lower()
+        issue = str(r.get('issue') or '').strip().lower()
+        raw = str(r.get('_issue_brute') or '').strip()
+        if not issue or typ in ISSUE_TYPES or issue in _KNOWN_ISSUE_CODES:
+            continue
+        words = [w for w in re.split(r'[\s_]+', raw or issue.replace('_', ' ')) if re.search(r'[^\W\d_]', w)]
+        if len(words) < 2:
+            continue
+        reason = 'raison : ' + (raw or issue.replace('_', ' '))
+        note = str(r.get('note') or '').strip()
+        if reason.lower() not in note.lower():
+            # ajoutée APRÈS une note existante : « brutalité » / « exclusion avec remplacement » doivent rester en tête
+            # (lues par events.personal_foul_out / consistency, P1-239).
+            r['note'] = ((note + ' — ' + reason) if note else reason)[:200]
+        r['issue'] = ''
 
 
 def _mark_uncoded_situations(kept, conflicts):
