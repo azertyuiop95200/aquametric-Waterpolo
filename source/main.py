@@ -347,7 +347,7 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
     structured_records = sum(s.records_count for s in sources)
     coded, _boxes = _coded_counts(db, [m.id for m in matches])  # P2-229 : actions codées visibles dans « Reprendre »
     scores = _coded_scores(db, matches, coded, _boxes)  # P2-254 : score codé dans « Reprendre »
-    return render(request, "dashboard.html", user=user, teams=teams, matches=matches, sources=sources, structured_records=structured_records, match_count=match_count, team_count=team_count, coded=coded, boxes=_boxes, scores=scores)  # P3-80 : feuille de totaux
+    return render(request, "dashboard.html", user=user, teams=teams, matches=matches, sources=sources, structured_records=structured_records, match_count=match_count, team_count=team_count, coded=coded, boxes=_boxes, scores=scores, sheets=_team_sheet_ids(db, [m.id for m in matches]))  # P3-80 : feuille de totaux
 
 
 @app.get("/teams", response_class=HTMLResponse)
@@ -430,12 +430,7 @@ def team_detail(team_id: int, request: Request, db: Session = Depends(get_db)):
                               .order_by(Match.id.desc()).limit(30)).all()
     coded, boxes = _coded_counts(db, [m.id for m in team_matches])
     scores = _coded_scores(db, team_matches, coded, boxes)
-    try:  # P2-510 : matchs à tableau de totaux par équipe importé (colonne « Statistiques »)
-        from match_stats_models import MatchTeamSheet
-        sheets = set(db.scalars(select(MatchTeamSheet.match_id).where(
-            MatchTeamSheet.match_id.in_([m.id for m in team_matches])))) if team_matches else set()
-    except Exception:
-        sheets = set()
+    sheets = _team_sheet_ids(db, [m.id for m in team_matches])  # P2-510 : colonne « Statistiques »
     try:  # P2-270 : cumul des statistiques codées / importées de l'équipe
         from services.team_season_stats import team_season_stats
         season = team_season_stats(db, team, user.id, scores)
@@ -713,7 +708,18 @@ def matches_page(request: Request, db: Session = Depends(get_db)):
             by_name.setdefault((m.team.name or "").strip().casefold(), set()).add(m.team.id)
     homonyms = {name for name, ids in by_name.items() if len(ids) > 1}
     return render(request, "matches.html", user=user, matches=matches, coded=coded, boxes=boxes, scores=scores,
-                  homonyms=homonyms)
+                  homonyms=homonyms, sheets=_team_sheet_ids(db, [m.id for m in matches]))
+
+
+def _team_sheet_ids(db, ids):
+    """P2-512 : ids des matchs ayant un tableau de totaux par équipe importé (colonne « Statistiques » des listes)."""
+    if not ids:
+        return set()
+    try:
+        from match_stats_models import MatchTeamSheet
+        return set(db.scalars(select(MatchTeamSheet.match_id).where(MatchTeamSheet.match_id.in_(list(ids)))))
+    except Exception:
+        return set()
 
 
 def _coded_scores(db, matches, coded, boxes):
@@ -726,12 +732,7 @@ def _coded_scores(db, matches, coded, boxes):
     """
     from services.coded_stats_notice import coded_stats_notice
     out = {}
-    try:  # P2-508 : match dont la seule donnée est un tableau de totaux par équipe importé
-        from match_stats_models import MatchTeamSheet
-        ids = [m.id for m in matches]
-        sheets = set(db.scalars(select(MatchTeamSheet.match_id).where(MatchTeamSheet.match_id.in_(ids)))) if ids else set()
-    except Exception:
-        sheets = set()
+    sheets = _team_sheet_ids(db, [m.id for m in matches])  # P2-508 : tableau de totaux par équipe importé seul
     for m in matches:
         if not ((coded or {}).get(m.id) or (boxes or {}).get(m.id) or m.id in sheets):
             continue

@@ -3712,6 +3712,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   comparatif / tableur équipes, ni comparé au codage ; conservé à l'enregistrement (`to_csv` / `from_csv`) et réuni entre
   deux fichiers (valeurs différentes = ligne refusée). Case illisible = ligne refusée (« entier signé »). Une colonne +/-
   seule ne fait pas une feuille de totaux. `tests/test_box_plus_minus_p2_504.py` (5).
+- [x] **P2-512** (passage 295, suite de P2-510) « Vos matchs » et « Reprendre une analyse » (tableau de bord) : un match
+  à tableau d'équipes seul affichait « — » (ou rien) dans la colonne / ligne des statistiques alors que son score y était
+  (P2-508). FAIT : `main._team_sheet_ids` (une requête groupée, partagée avec `_coded_scores` et la fiche équipe) ;
+  mention « tableau d'équipes » (lien vers le rapport dans « Vos matchs »). Test ajouté à
+  `tests/test_team_season_team_sheet_p2_510.py`.
+- [x] **P2-511** (passage 295, lacune du passage 294) Plusieurs tableaux de totaux par équipe d'un même match importés
+  ensemble (récapitulatif officiel + tableur de l'appli, tableau des tirs + tableau des exclusions…) : avant, seul le cas
+  « un fichier » était lu, le reste refusé. FAIT : `analytics.team_sheet.merge` — scores identiques exigés (sinon refus
+  400 expliqué : « tableaux de périodes ou d'un autre match ? rien n'est additionné ni choisi ») ; indicateur donné avec
+  la même valeur = gardé, valeurs différentes = NON LU (dit avec les valeurs de chaque fichier), même règle période par
+  période ; contrôles internes recalculés. `coding_import` : si TOUS les fichiers sont des tableaux d'équipes (match
+  sans action codée) ; « Ajouter » réunit avec le tableau déjà importé, « Remplacer » le remplace. Jamais converti en
+  actions. `tests/test_team_sheet_merge_p2_511.py` (4).
 - [x] **P2-510** (passage 295, piste du passage 294) Cumul de saison de la fiche équipe : les matchs à tableau de
   totaux par équipe SEUL (P2-507) en étaient absents alors que leur score entrait au bilan. FAIT :
   `team_season_stats._team_sheet_matches` / `_sheet_values` (côté de l'équipe par `_side`, jamais « A » supposé ;
@@ -9394,3 +9407,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : cumul de saison incluant les matchs à tableau d'équipes seul (score / tirs par équipe), puis plusieurs
   tableaux d'équipes dans un même import (un par période ?).
+
+
+### 2026-12-15 ~18:40–19:25 UTC (passage 295)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 294.
+- Fait (entrées 1/2 « fichier(s) de stats », pistes du passage 294) : P2-510 (cumul de saison de la fiche équipe avec
+  les matchs à tableau d'équipes seul), P2-511 (plusieurs tableaux d'équipes d'un même match réunis ; valeurs
+  différentes non lues, scores différents refusés et expliqués ; « Ajouter » réunit avec le tableau déjà importé),
+  P2-512 (« tableau d'équipes » dans « Vos matchs » et le tableau de bord).
+- Tests : 8 cas ajoutés (2 fichiers) ; suite complète locale (fichiers rapidocr ignorés) : 3 379 passés / 22 sautés
+  (P2-510, 12 min 12), puis 3 384 passés / 22 sautés (P2-511 + P2-512, avant push, 11 min 57).
+- Lacunes : tableaux d'équipes PAR PÉRIODE (un fichier par période, scores partiels) toujours refusés (expliqué :
+  rien n'est additionné sans période déclarée) — piste : déclarer la période de chaque fichier dans le formulaire,
+  puis additionner seulement si les 4 périodes sont présentes une fois ; fautes personnelles par période non lues.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : tableaux d'équipes par période déclarée, ou fautes personnelles par période de l'export joueuses.

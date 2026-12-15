@@ -83,3 +83,17 @@ def test_team_match_list_names_team_sheet():
     sec = html[html.index('id="teamMatches"'):]
     sec = _text(sec[:sec.index("</section>")])
     assert "7 – 4" in sec and "tableau d’équipes" in sec
+
+
+def test_match_lists_name_team_sheet_p2_512():
+    """P2-512 : « Vos matchs » et le tableau de bord disaient « — » / rien pour un match à tableau d'équipes seul."""
+    from fastapi.testclient import TestClient
+    from main import app
+    client = TestClient(app)
+    client.post("/register", data={"name": "Coach", "email": f"p2512-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    team = f"Nantes {uuid.uuid4().hex[:6]}"
+    _import(client, team, "Sète", "bilan.csv", f"Statistique;{team};Sète\nButs;7;4\nTirs;20;12\n")
+    listing = client.get("/matches").text
+    assert "data-team-sheet" in listing and "tableau d’équipes" in listing
+    assert "tableau d’équipes" in client.get("/dashboard").text
