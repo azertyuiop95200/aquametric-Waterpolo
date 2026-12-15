@@ -895,7 +895,9 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
            f'<a href="/matches/{match.id}/statistiques_equipes.csv">Tableur équipes</a>'
            f'<a href="/matches/{match.id}/statistiques_joueuses.csv">Tableur joueuses</a>'
            + (f'<a href="/matches/{match.id}/feuille_equipes.csv">Tableur équipes (feuille de totaux)</a>'
-              if _box_rows(db, match) else '') + '</div></details></div>')
+              if _box_rows(db, match) else '')
+           + (f'<a href="/matches/{match.id}/tableau_equipes.csv">Tableau d\'équipes importé</a>'
+              if _team_sheet(db, match) else '') + '</div></details></div>')
     return HTMLResponse(html.replace("<body>", "<body>" + nav + import_html, 1))
 
 
@@ -924,6 +926,18 @@ def stats_teams_csv(match_id: int, request: Request, db: Session = Depends(get_d
     _, match = _owned_match(match_id, request, db)
     return Response("\ufeff" + teams_csv(computed_stats(db, match)), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="match_{match.id}_equipes.csv"'})
+
+
+@router.get("/matches/{match_id}/tableau_equipes.csv")
+def team_sheet_csv(match_id: int, request: Request, db: Session = Depends(get_db)):
+    """P2-509 : tableau de totaux par équipe importé, tel qu'importé (réimportable) ; 404 s'il n'y en a pas."""
+    _, match = _owned_match(match_id, request, db)
+    sheet = _team_sheet(db, match)
+    if not sheet:
+        raise HTTPException(404, detail="Aucun tableau de totaux par équipe importé pour ce match.")
+    a, b = _names(match, _coding(db, match.id))
+    return Response("\ufeff" + team_sheet_mod.teams_csv(sheet, {"A": a, "B": b}), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="match_{match.id}_tableau_equipes.csv"'})
 
 
 @router.get("/matches/{match_id}/feuille_equipes.csv")
@@ -1010,6 +1024,16 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
                              "importés (bonnet + nom, tels qu'écrits ; non vérifiés contre un effectif officiel).")
         except Exception as exc:  # écrit, pas masqué
             notes.append(f"statistiques_*.csv : non générés ({type(exc).__name__}: {str(exc)[:200]}).")
+        sheet = _team_sheet(db, match)
+        if sheet:  # P2-509 : tableau de totaux par équipe importé, tel qu'importé
+            a_, b_ = _names(match, coding)
+            archive.writestr(f"{root}/07_statistiques/tableau_equipes_importe.csv",
+                             "\ufeff" + team_sheet_mod.teams_csv(sheet, {"A": a_, "B": b_}))
+            notes.append("tableau_equipes_importe.csv : tableau de totaux par équipe importé, tel qu'importé (sans "
+                         "joueuses ni chronologie ; cellule vide = indicateur absent, jamais zéro)"
+                         + ("" if coding and coding.event_count else
+                            " — sans codage, statistiques_equipes.csv reste vide : utiliser ce fichier")
+                         + (" ; à vérifier : " + " ; ".join(sheet.get("verifier")) if sheet.get("verifier") else "") + ".")
         if box and box.csv_text:
             archive.writestr(f"{root}/07_statistiques/feuille_totaux.csv", "\ufeff" + box.csv_text)
             notes.append(f"feuille_totaux.csv : feuille de totaux importée ({nb(int(box.player_count or 0), 'joueuse', 'joueuses')}).")

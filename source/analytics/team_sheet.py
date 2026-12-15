@@ -193,3 +193,24 @@ def periods_text(sheet, names):
         return ''
     parts = [f"{'P' + str(p) if p <= 4 else 'Prol. ' + str(p - 4)} {v['A']} – {v['B']}" for p, v in sorted(per.items())]
     return f"Score par période ({names['A']} – {names['B']}) : " + ' · '.join(parts)
+
+
+def _label(stat):
+    """Libellé lisible ET relu à l'identique au réimport (sinon la clé de l'appli, ex. « buts_sup »)."""
+    for label in (box_score.FULL_LABELS.get(stat), box_score.LABELS.get(stat), stat):
+        if label and box_score._column(label) == stat:
+            return label
+    return stat
+
+
+def teams_csv(sheet, names):
+    """P2-509 : tableau d'équipes importé -> tableur « indicateur | A | B » (relu à l'identique par ``read_team_sheet``) ;
+    cellule vide = indicateur absent du tableau pour cette équipe, jamais 0."""
+    from analytics.stats_export import _csv
+    out = [['indicateur', names['A'], names['B']], ['Buts', str(sheet['A']['buts']), str(sheet['B']['buts'])]]
+    for s in TEAM_STATS:
+        if s in sheet['A'] or s in sheet['B']:
+            out.append([_label(s)] + [str(sheet[T][s]) if s in sheet[T] else '' for T in ('A', 'B')])
+    for p, v in sorted((sheet.get('periodes') or {}).items()):
+        out.append([f'P{p}' if p <= 4 else f'Prolongation {p - 4}', str(v['A']), str(v['B'])])
+    return _csv(out)

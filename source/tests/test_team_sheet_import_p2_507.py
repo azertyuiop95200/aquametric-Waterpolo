@@ -73,3 +73,37 @@ def test_result_page_and_lists_show_team_sheet_score_p2_508():
         m = db.get(Match, match_id)
         score = _coded_scores(db, [m], {}, {}).get(match_id)
     assert score and (score["a"], score["b"]) == ("9", "7")
+
+
+def test_team_sheet_csv_and_zip_export_p2_509():
+    import io
+    import zipfile
+    client = _client()
+    r = _new(client, SHEET)
+    match_id = int(r.headers["location"].split("/")[2])
+    assert "tableau_equipes.csv" in client.get(f"/matches/{match_id}/statistiques").text
+    export = client.get(f"/matches/{match_id}/tableau_equipes.csv")
+    assert export.status_code == 200
+    text = export.content.decode("utf-8-sig")
+    assert text.splitlines()[:3] == ["indicateur,Rouen,Nice", "Buts,9,7", "Tirs,25,6"]
+    from analytics.team_sheet import read_team_sheet
+    from analytics.app_bridge import team_aliases
+    back = read_team_sheet(text, team_aliases("Rouen", "Nice"))
+    assert back["A"] == {"buts": 9, "tirs": 25} and back["periodes"][4] == {"A": 2, "B": 2}
+    from db import SessionLocal
+    from match_stats_routes import append_statistics_to_zip
+    from models import Match
+    buf = io.BytesIO()
+    with SessionLocal() as db:
+        append_statistics_to_zip(buf, db, db.get(Match, match_id), "x")
+    names = zipfile.ZipFile(buf).namelist()
+    assert "x/07_statistiques/tableau_equipes_importe.csv" in names
+
+
+def test_team_sheet_csv_404_without_sheet_p2_509():
+    client = _client()
+    r = client.post("/stats/import/new",
+                    files=[("files", ("m.csv", b"periode,chrono,equipe,type,issue\n1,7:00,A,tir,but\n", "text/csv"))],
+                    data={"team_name": "Rouen", "category": "Women", "opponent": "Nice"}, follow_redirects=False)
+    match_id = int(r.headers["location"].split("/")[2])
+    assert client.get(f"/matches/{match_id}/tableau_equipes.csv").status_code == 404

@@ -47,3 +47,11 @@ def test_json_round_trip_and_comparison():
     html = comparison_html(back, {'A': 'Granville', 'B': 'Lille'})
     assert 'Réussite au tir %' in html and 'Tirs cadrés' in html
     assert from_json('pas du json') is None
+
+
+def test_teams_csv_round_trip_with_situation_columns():
+    from analytics.team_sheet import teams_csv
+    t = 'Statistique;Granville;Lille\nButs;9;7\nTirs;25;30\nButs sup;3;2\nTirs sup;6;5\nButs pen;1;0\nQ1;2;1\nQ2;3;2\nQ3;2;2\nQ4;2;2\n'
+    s = read_team_sheet(t, AL)
+    back = read_team_sheet(teams_csv(s, {'A': 'Granville', 'B': 'Lille'}).lstrip('﻿'), AL)
+    assert back['A'] == s['A'] and back['B'] == s['B'] and back['periodes'] == s['periodes']
