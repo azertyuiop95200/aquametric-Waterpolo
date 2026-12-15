@@ -230,7 +230,8 @@ def merge(named_sheets):
     if len(scores) > 1:
         detail = ', '.join(f"{n} {score(s)}" for n, s in named_sheets)
         return None, (f"scores différents entre les tableaux d'équipes ({detail}) : tableaux de périodes ou d'un "
-                      "autre match ? Rien n'est additionné ni choisi : importer un seul tableau du match complet.")
+                      "autre match ? Rien n'est additionné ni choisi : pour des tableaux par période, déclarer la période de "
+                      "chaque fichier ; sinon importer un seul tableau du match complet.")
     out = {'A': {}, 'B': {}}
     unread = []
     for T in ('A', 'B'):
@@ -259,4 +260,87 @@ def merge(named_sheets):
         unread += [f"{n} : {u}" for u in s.get('non_lus') or []]
     out['non_lus'] = unread
     out['verifier'] = checks(out)
+    return out, None
+
+
+PERIOD_LABELS = {1: 'P1', 2: 'P2', 3: 'P3', 4: 'P4', 5: 'Prolongation 1', 6: 'Prolongation 2'}
+
+
+def parse_declared_periods(values):
+    """P2-513 : déclarations « nom_du_fichier=période » (une par fichier, envoyées par le formulaire) -> {nom: période}.
+    Vide = match complet (non déclaré). Période hors 1–6, fichier déclaré deux fois avec deux périodes : ValueError."""
+    out = {}
+    for item in values or []:
+        item = str(item or '').strip()
+        if not item or '=' not in item:
+            continue
+        name, _, p = item.rpartition('=')
+        name, p = name.strip(), p.strip()
+        if not name or not p:
+            continue
+        if not p.isdigit() or int(p) not in PERIOD_LABELS:
+            raise ValueError(f"période déclarée « {p[:10]} » pour {name[:80]} : P1 à P4 ou prolongation 1 / 2 attendues.")
+        if name in out and out[name] != int(p):
+            raise ValueError(f"{name[:80]} : deux périodes déclarées pour le même fichier.")
+        out[name] = int(p)
+    return out
+
+
+def sum_periods(declared):
+    """P2-513 : tableaux d'équipes PAR PÉRIODE déclarée (un fichier par période, scores partiels) -> (tableau du match,
+    None), ou (None, raison).
+
+    Rien n'est additionné sans période déclarée : ``declared`` = [(nom, période, tableau lu)]. Plusieurs fichiers pour
+    une même période sont d'abord réunis (``merge`` : même score exigé). Les 4 périodes doivent être présentes (les
+    prolongations sont facultatives, une prolongation 2 sans prolongation 1 est refusée) : une période manquante n'est
+    jamais remplacée par zéro. Buts : somme des périodes (score par période = score de chaque tableau). Autre
+    indicateur : additionné seulement s'il est donné pour TOUTES les périodes (sinon non lu, dit). Un tableau de période
+    qui détaille lui-même d'autres périodes est refusé (période déclarée contredite)."""
+    by_period = {}
+    for name, p, sheet in declared:
+        if not sheet:
+            continue
+        other = [q for q in (sheet.get('periodes') or {}) if q != p]
+        if other:
+            return None, (f"{name} : déclaré {PERIOD_LABELS[p]} mais il détaille aussi "
+                          + ', '.join(PERIOD_LABELS.get(q, str(q)) for q in sorted(other))
+                          + " — est-ce un tableau du match complet ? Rien n'est additionné.")
+        by_period.setdefault(p, []).append((name, sheet))
+    if not by_period:
+        return None, 'aucun tableau de période'
+    missing = [PERIOD_LABELS[p] for p in (1, 2, 3, 4) if p not in by_period]
+    if 6 in by_period and 5 not in by_period:
+        missing.append(PERIOD_LABELS[5])
+    if missing:
+        return None, ("tableaux d'équipes par période : " + ', '.join(missing) + " manquante(s). Rien n'est "
+                      "additionné (une période absente n'est jamais comptée zéro) : importer un tableau pour chaque "
+                      "période, ou un seul tableau du match complet.")
+    sheets = {}
+    unread = []
+    for p, items in sorted(by_period.items()):
+        if len(items) == 1:
+            sheets[p] = items[0][1]
+        else:
+            merged, why = merge(items)
+            if merged is None:
+                return None, f"{PERIOD_LABELS[p]} : {why}"
+            sheets[p] = merged
+        unread += [f"{PERIOD_LABELS[p]} — {u}" for u in sheets[p].get('non_lus') or []]
+    out = {'A': {}, 'B': {}}
+    for T in ('A', 'B'):
+        out[T]['buts'] = sum(s[T]['buts'] for s in sheets.values())
+        stats = []
+        for s in sheets.values():
+            stats += [k for k in s[T] if k != 'buts' and k not in stats]
+        for stat in stats:
+            absent = [PERIOD_LABELS[p] for p, s in sorted(sheets.items()) if stat not in s[T]]
+            if absent:
+                unread.append(f"{box_score.LABELS.get(stat, stat)} ({T}) : absent de " + ', '.join(absent)
+                              + ', non additionné')
+            else:
+                out[T][stat] = sum(s[T][stat] for s in sheets.values())
+    out['periodes'] = {p: {'A': s['A']['buts'], 'B': s['B']['buts']} for p, s in sorted(sheets.items())}
+    out['non_lus'] = unread
+    out['verifier'] = checks(out) + [f"{PERIOD_LABELS[p]} — {c}" for p, s in sorted(sheets.items())
+                                     for c in s.get('verifier') or []]
     return out, None

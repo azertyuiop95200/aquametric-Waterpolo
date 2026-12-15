@@ -8,7 +8,7 @@
     var files = Array.prototype.slice.call(input.files || []);
     if (!files.length) { box.hidden = true; return; }
     var intro = document.createElement('small');
-    intro.textContent = 'Fichier codé par l’autre équipe (sa colonne équipe met « A » pour elle) ? Coche-le : ses A / B seront inversés.';
+    intro.textContent = 'Fichier codé par l’autre équipe (sa colonne équipe met « A » pour elle) ? Coche-le : ses A / B seront inversés. Tableau de totaux par équipe d’une seule période ? Choisis sa période (additionnée seulement si P1 à P4 sont toutes importées).';
     box.appendChild(intro);
     files.forEach(function (f) {
       var label = document.createElement('label');
@@ -20,6 +20,23 @@
       label.appendChild(cb);
       label.appendChild(document.createTextNode(' A / B inversées dans « ' + f.name + ' »'));
       box.appendChild(label);
+      // P2-513 : tableau de totaux par équipe d'UNE période (scores partiels) : période déclarée, jamais devinée ;
+      // les tableaux de période ne sont additionnés que si P1 à P4 sont toutes importées.
+      var plabel = document.createElement('label');
+      plabel.className = 'period-file';
+      plabel.appendChild(document.createTextNode(' Tableau d’équipes de « ' + f.name + ' » : '));
+      var sel = document.createElement('select');
+      sel.name = 'periodes_fichiers';
+      [['', 'match complet (ou fichier d’actions)'], ['1', 'P1 seulement'], ['2', 'P2 seulement'],
+       ['3', 'P3 seulement'], ['4', 'P4 seulement'], ['5', 'prolongation 1'], ['6', 'prolongation 2']]
+        .forEach(function (o) {
+          var opt = document.createElement('option');
+          opt.value = o[0] ? f.name + '=' + o[0] : '';
+          opt.textContent = o[1];
+          sel.appendChild(opt);
+        });
+      plabel.appendChild(sel);
+      box.appendChild(plabel);
     });
     box.hidden = false;
   }

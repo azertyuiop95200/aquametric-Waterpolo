@@ -1388,6 +1388,7 @@ async def coding_import(
     equipe_fichiers: str = Form(""),
     colonne_temps: str = Form(""),
     fichiers_inverses: list[str] = Form([]),
+    periodes_fichiers: list[str] = Form([]),
     db: Session = Depends(get_db),
 ):
     """Importe un ou plusieurs CSV d'événements (ex. un par période, ou feuille exportée d'un autre outil).
@@ -1402,11 +1403,18 @@ async def coding_import(
         file_team = normalize_file_team(equipe_fichiers)
         # P2-357 : sens déclaré d'une colonne « Temps » / « Time » ambiguë (restant, écoulé, vidéo), jamais deviné.
         time_column = normalize_time_column(colonne_temps)
+        # P2-513 : période DÉCLARÉE d'un tableau d'équipes (un fichier par période), jamais devinée.
+        if not isinstance(periodes_fichiers, (list, tuple)):  # appel direct sans le paramètre (défaut Form)
+            periodes_fichiers = []
+        declared_periods = team_sheet_mod.parse_declared_periods(periodes_fichiers)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
     uploads = [f for f in (files or []) if f is not None and (f.filename or "")]
     if not uploads:
         raise HTTPException(400, detail="Sélectionne au moins un fichier CSV.")
+    absent = [n for n in declared_periods if n not in {Path(f.filename or "").name for f in uploads}]
+    if absent:
+        raise HTTPException(400, detail="Période déclarée pour un fichier absent de l'import : " + ", ".join(absent)[:300])
     if len(uploads) > MAX_IMPORT_FILES:
         raise HTTPException(400, detail=f"Trop de fichiers (max {MAX_IMPORT_FILES}).")
     sources = []
@@ -1478,6 +1486,15 @@ async def coding_import(
         # indicateur par indicateur, valeurs différentes non lues ; scores différents : refus expliqué.
         read = [(name, _read_team_sheet_source(raw, aliases)) for name, raw in sources]
         if all(sheet is not None for _, sheet in read):
+            label = " + ".join(name for name, _ in read)
+            if declared_periods:
+                # P2-513 : tableaux d'équipes PAR PÉRIODE déclarée : additionnés seulement si P1–P4 sont toutes là.
+                summed, why = team_sheet_mod.sum_periods([(n, declared_periods[n], s) for n, s in read
+                                                          if n in declared_periods])
+                if summed is None:
+                    raise HTTPException(400, detail=why[:1500])
+                read = ([("tableaux par période", summed)]
+                        + [(n, s) for n, s in read if n not in declared_periods])
             if mode == "ajouter" and _team_sheet(db, match):
                 read.insert(0, ("tableau déjà importé", _team_sheet(db, match)))
             if len(read) == 1:
@@ -1486,7 +1503,11 @@ async def coding_import(
                 team_sheet, why = team_sheet_mod.merge(read)
                 if team_sheet is None:
                     raise HTTPException(400, detail=why[:1500])
-            team_sheet_label, sources = " + ".join(name for name, _ in read), []
+            team_sheet_label, sources = label, []
+    if declared_periods and team_sheet is None:
+        raise HTTPException(400, detail="Période déclarée par fichier : seulement pour des tableaux de totaux par "
+                                        "équipe importés sans actions codées (" + ", ".join(declared_periods)[:200]
+                                        + "). Pour un fichier d'actions, la période vient de sa colonne « période ».")
     box_rows, box_errors, box_ignored, box_checks = [], [], [], []
     box_warnings: list[str] = []
     box_names = {"A": equipe_a.strip() or default_a or "Équipe A", "B": equipe_b.strip() or default_b or "Équipe B"}
@@ -1632,6 +1653,7 @@ async def create_match_from_stats_files(
     equipe_fichiers: str = Form(""),
     colonne_temps: str = Form(""),
     fichiers_inverses: list[str] = Form([]),
+    periodes_fichiers: list[str] = Form([]),
     db: Session = Depends(get_db),
 ):
     """Nouvelle analyse depuis un ou plusieurs fichiers de stats (CSV/Excel), sans vidéo importée.
@@ -1660,6 +1682,7 @@ async def create_match_from_stats_files(
         parse_venue(notre_equipe)
         normalize_file_team(equipe_fichiers)
         normalize_time_column(colonne_temps)
+        team_sheet_mod.parse_declared_periods(periodes_fichiers if isinstance(periodes_fichiers, (list, tuple)) else [])
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
     url, parts = "", []
@@ -1697,7 +1720,7 @@ async def create_match_from_stats_files(
         return await coding_import(match.id, request, files=files, mode="remplacer", equipe_a="", equipe_b="",
                                    categorie=categorie, notre_equipe=notre_equipe,
                                    equipe_fichiers=equipe_fichiers, colonne_temps=colonne_temps,
-                                   fichiers_inverses=fichiers_inverses, db=db)
+                                   fichiers_inverses=fichiers_inverses, periodes_fichiers=periodes_fichiers, db=db)
     except HTTPException:
         db.rollback()
         for model in (MatchStatCoding, MatchBoxScore, MatchStatSettings, MatchPoolSettings, MatchYoutubeParts,
