@@ -338,8 +338,11 @@ def _match_geometry(db, job, include_self=False):
                         continue
                     chk = getattr(tr, "check", {}) or {}
                     bq = (tr.quality or {}).get("bassin") or {}
+                    # une géométrie recopiée d'un autre quart (R36) n'est pas une référence : on préfère celle
+                    # calée librement sur le plan d'eau et les plots, la plus récente à score égal
                     score = float(chk.get("fiable_pct") or 0) - 10.0 * float(bq.get("ecart_bord_px") or 0) \
-                        - (200 if bq.get("verdict") == "faux" else 0)
+                        - (200 if bq.get("verdict") == "faux" else 0) \
+                        - (100 if "R36" in str(bq.get("methode_bassin", "")) else 0) + f.stat().st_mtime / 1e10
                     if best is None or score > best[0]:
                         best = (score, geo, tr, other, f)
         if best is None:
