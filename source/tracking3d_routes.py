@@ -345,7 +345,9 @@ def _match_geometry(db, job, include_self=False):
         if best is None:
             return None
         geo = best[1]
-        if not geo.get("plots"):
+        if os.getenv("AQUAMETRIC_CONE_MAP", "0") != "1":
+            geo["plots"] = None          # règlement : la carte apprise sur une calibration imparfaite s'étalait
+        elif not geo.get("plots"):
             # carte des plots apprise une fois sur le fichier de référence (mise en cache)
             _, _, tr, other, f = best
             cache = _dir(other) / "banc" / f"plots_{f.stem}.json"

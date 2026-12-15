@@ -97,9 +97,10 @@ def find_markers(bgr_small, water):
 
 
 # couleur -> distances possibles depuis la ligne de but (règlement : rouge 2 m et 5 m, jaune 5-6 m, vert 6 m)
-# Le vert varie selon les clubs : à Granville (Q1 réel) le plot vert est à 5 m et le jaune à 6 m.
-# Rouge : 2 m et 5 m, et aussi sur la ligne de but à Granville (plot rouge vu à la ligne de but, Q1 et Q4).
-_COLOR_X = {0: (0.0, 2.0, 5.0), 1: (5.0, 6.0), 2: (5.0, 6.0), 3: MARKERS_X}
+# Règlement World Aquatics (en vigueur) : blanc à la ligne de but et à mi-distance, rouge à 2 m, rouge à 5 m
+# (penalty), jaune à 6 m. À Granville, des plots sont aussi posés sur la ligne de but (zone rectangulaire autour
+# des buts, confirmé par l'utilisatrice) : rouge possible à 0 m. Le vert n'est pas au règlement : 5 ou 6 m.
+_COLOR_X = {0: (0.0, 2.0, 5.0), 1: (6.0,), 2: (5.0, 6.0), 3: MARKERS_X}
 
 
 def _hue_class(h):
