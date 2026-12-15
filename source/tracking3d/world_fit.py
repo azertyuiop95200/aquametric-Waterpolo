@@ -222,6 +222,9 @@ def sample_frames(video, times, scale_w=WORK_W):
             if f.water > 0.08:                       # image où l'on voit vraiment de l'eau
                 small = cv2.resize(fr, (f.w, f.h), interpolation=cv2.INTER_AREA)
                 f.markers = find_markers(small, f.mask)
+                # image grise réduite (décor au-dessus de l'eau) : mesure du panoramique entre deux images (R36)
+                f.gray = cv2.cvtColor(cv2.resize(small, (f.w // 2, f.h // 2), interpolation=cv2.INTER_AREA),
+                                      cv2.COLOR_BGR2GRAY)
                 out.append((float(t), f, scale))
     finally:
         cap.release()
@@ -744,7 +747,34 @@ def _look_at_pool(C, L, W):
     return np.array([right, np.cross(fwd, right), fwd])
 
 
-def _solve_frame(fr, sc, C, size, R0, f0, L, W, outline, margins, goals, search=False, f_ref=None):
+def _pan_shift(fa, fb):
+    """Décalage horizontal (px de l'image de travail) du décor au-dessus de l'eau entre deux images
+    (corrélation de phase), ou None s'il n'est pas mesurable."""
+    ga, gb = getattr(fa, "gray", None), getattr(fb, "gray", None)
+    if ga is None or gb is None or ga.shape != gb.shape:
+        return None
+    h = ga.shape[0]
+    rows = []
+    for fr in (fa, fb):
+        top = getattr(fr, "top", None)
+        if top is None:
+            m = cv2.resize(fr.mask, (ga.shape[1], h), interpolation=cv2.INTER_NEAREST)
+            frac = (m > 0).mean(1)
+            top = int(np.argmax(frac > 0.3)) if (frac > 0.3).any() else h
+        rows.append(top)
+    band = min(rows) - 2
+    if band < 12:
+        return None
+    a = ga[:band].astype(np.float32)
+    b = gb[:band].astype(np.float32)
+    win = cv2.createHanningWindow((a.shape[1], a.shape[0]), cv2.CV_32F)
+    (dx, dy), resp = cv2.phaseCorrelate(a, b, win)
+    if resp < 0.08 or abs(dx) > 0.4 * a.shape[1]:
+        return None
+    return 2.0 * dx            # image grise à la moitié de l'image de travail
+
+
+def _solve_frame(fr, sc, C, size, R0, f0, L, W, outline, margins, goals, search=False, f_ref=None, yaw_prior=None):
     """Orientation et focale d'une image (centre fixé). Renvoie (R, f, écart au bord px, écart plots m)."""
     from .bench import marker_error
     w, h = size
@@ -775,8 +805,15 @@ def _solve_frame(fr, sc, C, size, R0, f0, L, W, outline, margins, goals, search=
         def res(x, Rs=Rs, fs=fs):
             R = Rot.from_rotvec(x[:3]).as_matrix() @ Rs
             cam = cam_of(R, fs * np.exp(x[3]))
+            pri = [5.0 * x[3]]
+            if yaw_prior is not None:
+                # panoramique mesuré sur le décor depuis l'image clé voisine : seul le bord opposé ne dit pas où
+                # l'on est le long du bassin (glissement de 2 à 4 m vu sur Q2)
+                Rr, a = yaw_prior
+                yaw = Rot.from_matrix(Rr.T @ R).as_rotvec()[2]
+                pri += [3.0 * fs * sc * (yaw - a)] * 3
             return np.r_[_edge_residuals(cam, fr, outline, sc), _marker_residuals(cam, fr, sc, L, W, margins, goals),
-                         5.0 * x[3]]
+                         pri]
         try:
             sol = least_squares(res, np.zeros(4), loss="soft_l1", f_scale=4.0, max_nfev=60)
         except Exception:  # noqa: BLE001
@@ -818,17 +855,38 @@ def keyframe_calibrate(video, L, W, geo, start_s, end_s, step_s=1.0, log=lambda 
     def good(e, mk):
         return e <= GOOD_EDGE_PX and (mk is None or mk <= 1.0)
 
+    grays = {}           # t -> image (décor) des images clés justes, pour mesurer le panoramique
+
     def nearest_good(t):
         cand = [(abs(tt - t), tt) for tt, r in rows.items() if r[3]]
-        return rows[min(cand)[1]] if cand else None
+        return (min(cand)[1], rows[min(cand)[1]]) if cand else (None, None)
+
+    def yaw_from_shift(Rr, f, dx_work, sc):
+        """Panoramique (rad, autour de la verticale du trépied) qui décale l'image de dx pixels."""
+        cam0 = Camera(np.array([[f, 0, size[0] / 2], [0, f, size[1] / 2], [0, 0, 1.0]]), Rr, -Rr @ C, tuple(size))
+        P = C + Rr.T @ np.array([0.0, 0.0, 20.0])
+        eps = 1e-3
+        R1 = Rr @ Rot.from_euler("z", eps).as_matrix()
+        cam1 = Camera(cam0.K, R1, -R1 @ C, tuple(size))
+        du = (cam1.project(P[None])[0, 0] - cam0.project(P[None])[0, 0]) / eps
+        return (dx_work / sc) / du if abs(du) > 1e-6 else None
 
     def solve_times(times, label):
         frames = sample_frames(video, times)
         for k, (t, fr, sc) in enumerate(frames):
-            ref = nearest_good(t)
+            tref, ref = nearest_good(t)
             over = _time.time() - t_start > budget
-            R, f, e, mk = _solve_frame(fr, sc, C, size, ref[0] if ref else None, ref[1] if ref else f_ref, L, W,
-                                       outline, margins, goals, search=False, f_ref=f_ref) if ref else (None, None, 99.0, None)
+            prior = None
+            R0 = ref[0] if ref else None
+            if ref is not None and abs(t - tref) <= 1.1 and tref in grays:
+                dx = _pan_shift(grays[tref], fr)
+                if dx is not None:
+                    a = yaw_from_shift(ref[0], ref[1], dx, sc)
+                    if a is not None and abs(a) < 0.6:
+                        prior = (ref[0], a)
+                        R0 = ref[0] @ Rot.from_euler("z", a).as_matrix()
+            R, f, e, mk = _solve_frame(fr, sc, C, size, R0, ref[1] if ref else f_ref, L, W, outline, margins, goals,
+                                       search=False, f_ref=f_ref, yaw_prior=prior) if ref else (None, None, 99.0, None)
             if not good(e, mk) and not over:
                 R2, f2, e2, mk2 = _solve_frame(fr, sc, C, size, R, f or f_ref, L, W, outline, margins, goals,
                                                search=True, f_ref=f_ref)
@@ -836,6 +894,13 @@ def keyframe_calibrate(video, L, W, geo, start_s, end_s, step_s=1.0, log=lambda 
                     R, f, e, mk = R2, f2, e2, mk2
             if R is not None:
                 rows[round(float(t), 3)] = (R, f, e, good(e, mk))
+                if good(e, mk) and getattr(fr, "gray", None) is not None:
+                    # mémoire : seulement l'image grise réduite et la hauteur du bord de l'eau
+                    from types import SimpleNamespace
+                    m = cv2.resize(fr.mask, (fr.gray.shape[1], fr.gray.shape[0]), interpolation=cv2.INTER_NEAREST)
+                    frac = (m > 0).mean(1)
+                    grays[round(float(t), 3)] = SimpleNamespace(
+                        gray=fr.gray, top=int(np.argmax(frac > 0.3)) if (frac > 0.3).any() else fr.gray.shape[0])
             if progress and k % 20 == 0:
                 progress(int(100 * (_time.time() - t_start) / max(budget, 1)), f"{label} : {k}/{len(frames)}")
 
