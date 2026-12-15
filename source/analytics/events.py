@@ -254,6 +254,8 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
                 raise ValueError('position du tir : renseigner x ET y (ou aucun des deux)')
             if e['gardienne'] and e['type'] != 'tir':
                 raise ValueError('gardienne renseignée seulement sur un tir')
+            if not e['type']:  # P2-456 : case vide / « - » : avant « type inconnu '' » (rien à corriger visible)
+                raise ValueError("type manquant (case vide ou « - ») : écrire l'action, ex. tir, exclusion, perte")
             if e['type'] not in TYPES:
                 raise ValueError(f"type inconnu '{e['type']}'")
             if e['equipe'] not in ('A', 'B'):

@@ -32,3 +32,20 @@ def test_real_negative_clock_still_negative(clock):
 @pytest.mark.parametrize('clock,secs', [('7:30', 450), ('0:00', 0), ('7:30 restant', 450)])
 def test_real_clock_unchanged(clock, secs):
     assert parse_clock(clock) == secs
+
+
+@pytest.mark.parametrize('value', ['-', '?', 'n/a'])
+def test_placeholder_elapsed_says_not_noted(value):
+    _, _, errors, _ = merge_csv_files([('x.csv', f'periode;temps_ecoule;equipe;joueur;type;issue\n1;{value};A;7;tir;but\n')])
+    assert len(errors) == 1 and 'non relevé' in errors[0] and 'illisible' not in errors[0]
+
+
+def test_unreadable_elapsed_still_unreadable():
+    _, _, errors, _ = merge_csv_files([('x.csv', 'periode;temps_ecoule;equipe;joueur;type;issue\n1;abc;A;7;tir;but\n')])
+    assert len(errors) == 1 and 'illisible' in errors[0]
+
+
+@pytest.mark.parametrize('value', ['', '-', '—'])
+def test_missing_type_says_missing(value):
+    _, _, errors, _ = merge_csv_files([('x.csv', f'periode;chrono;equipe;joueur;type;issue\n1;5:00;A;7;{value};but\n')])
+    assert len(errors) == 1 and 'type manquant' in errors[0] and "''" not in errors[0]
