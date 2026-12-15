@@ -35,7 +35,7 @@ from .video import open_video
 # (0 m), à 2 m, à 5 m, à 6 m et à mi-distance. Leur position le long du bassin fixe la longueur et l'origine
 # du terrain, que le seul contour de l'eau laisse libres (marges d'eau inconnues derrière les buts).
 MARKERS_X = (0.0, 2.0, 5.0, 6.0)
-DECK_Y = 0.4            # plots posés au bord, juste au-delà de l'eau (m)
+DECK_Y = 0.4            # plots posés au bord, juste au-delà de l'eau (m) : valeur de départ, ajustée
 MARKER_CAP_PX = 12.0
 GOOD_EDGE_PX = 6.0      # écart médian (image de 640 px) en dessous duquel le calage est jugé bon
 CAP_PX = 30.0
@@ -51,14 +51,33 @@ def find_markers(bgr_small, water):
     sat = cv2.inRange(hsv, (0, 120, 90), (179, 255, 255))
     notwater = cv2.bitwise_not(cv2.inRange(hsv, (65, 40, 50), (105, 255, 255)))
     sat = cv2.bitwise_and(sat, notwater)
-    band = cv2.dilate(cv2.morphologyEx(water, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)),
-                      cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17)))
+    # bande du bord : les plots sont posés sur la plage, juste au-delà de l'eau ; sur le match réel ils sont
+    # 10 à 25 px (image de 640) au-dessus du bord d'eau opposé. On cherche donc au-dessus de l'eau (bord opposé)
+    # et en dessous (bord proche), sur une hauteur proportionnelle à l'image.
+    reach = max(12, h // 10)
+    up = np.zeros_like(water)
+    up[:-reach] = water[reach:]
+    down = np.zeros_like(water)
+    down[reach:] = water[:-reach]
+    band = cv2.bitwise_and(cv2.bitwise_or(cv2.dilate(water, np.ones((3, 3), np.uint8)), cv2.bitwise_or(
+        cv2.max(up, water), cv2.max(down, water))), cv2.bitwise_not(water))
+    band = cv2.bitwise_or(band, cv2.dilate(cv2.morphologyEx(water, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)),
+                                            np.ones((5, 5), np.uint8)))
     sat = cv2.bitwise_and(sat, band)
     n, lab, st, cen = cv2.connectedComponentsWithStats(sat, 8)
     out = []
     for i in range(1, n):
         x, y, bw, bh, a = st[i]
         if 3 <= a <= 120 and bw <= 14 and bh <= 18 and a >= 0.35 * bw * bh and x > 1 and x + bw < w - 1:
+            # un plot est posé sur la plage : autour, du gris clair peu saturé (pas un panneau publicitaire,
+            # pas un spectateur)
+            r = max(3, max(bw, bh))
+            y0, y1, x0, x1 = max(0, y - r), min(h, y + bh + r), max(0, x - r), min(w, x + bw + r)
+            ring = hsv[y0:y1, x0:x1].reshape(-1, 3)
+            inside = (lab[y0:y1, x0:x1] == i).reshape(-1)
+            ring = ring[~inside]
+            if len(ring) < 8 or np.median(ring[:, 1]) > 60 or np.median(ring[:, 2]) < 130:
+                continue
             hue = float(np.median(hsv[lab == i][:, 0]))
             out.append([cen[i][0], cen[i][1], _hue_class(hue)])
     return np.array(out, float).reshape(-1, 3)
