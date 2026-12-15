@@ -3696,6 +3696,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `07_statistiques/README.txt` dit maintenant que `buts_jeu_place` / `tirs_jeu_place` du tableur par joueuse réunissent
   tous les tirs hors penalty (convention P1-315), sans vérification du 6 contre 6 (`match_stats_routes`, notes du
   README). `tests/test_export_default_situation_readme_p2_475.py` (2 tests).
+- [x] **P2-490** (passage 288, sonde « réimporter ses propres exports », entrées 1/2 « fichier(s) de stats ») Tableau de
+  totaux PAR ÉQUIPE (une ligne par indicateur, une colonne par équipe : export « Tableur équipes » de l'appli, récapitulatif
+  officiel) ou totaux par période et par équipe (export `statistiques_periodes.csv`) importés comme fichier de stats :
+  refus réduit à « colonnes obligatoires absentes : periode, chrono, equipe, type ». Le refus explique maintenant que ce
+  n'est pas un fichier action par action et rappelle les deux formats acceptés (`app_bridge.TEAM_TOTALS_FIRST_HEADERS`,
+  `TOTAL_STAT_HEADERS`, indice ajouté au refus). Rien n'est importé ni inventé. Lacune : import réel d'un tableau de totaux
+  par équipe (score, tirs, exclusions sans joueuse) non fait — à faire seulement comme « feuille de totaux » sans chronologie
+  (box_score suppose une ligne par joueuse). `tests/test_team_totals_refusal_hint_p2_490.py` (4).
+- [x] **P3-490** (passage 288, sonde de bout en bout du rapport après corrections sur place) `GET /api/matches/{id}/codage`
+  renvoyait `duree_prolongation` = durée de la PÉRIODE quand aucune prolongation n'est réglée : un aller-retour GET → POST
+  (client de l'API) enregistrait une prolongation de 8:00 inventée, affichée dans le rapport (« Périodes de 8:00,
+  prolongations de 8:00 (paramètre du codage) »). Renvoie maintenant `""` (= « = période » de la page, qui n'était pas
+  touchée). Sonde : situation / position / équipe corrigées puis enregistrées → score, zones et situations du rapport à
+  jour ; export CSV réimporté → rapport identique. `tests/test_coding_api_overtime_roundtrip_p3_490.py` (2).
 - [x] **P2-489** (passage 287, lacune du passage 286, entrées 1/2/3) Page de codage : type d'une faute mal saisi (faute
   ordinaire / exclusion / penalty concédé : mêmes champs, bonnet obligatoire) corrigé sur place (clic sur le type,
   `FOUL_TYPES`) ; vers faute ordinaire la joueuse qui a provoqué est retirée ; note de faute grave (brutalité, exclusion

@@ -1971,6 +1971,10 @@ def keeper_first_name_column(fieldnames, header):
 
 
 REQUIRED_COLUMNS = ('periode', 'chrono', 'equipe', 'type')
+# P2-490 : premier en-tête d'un tableau de totaux par équipe (une ligne par indicateur) ; en-têtes de totaux par période.
+TEAM_TOTALS_FIRST_HEADERS = frozenset({'indicateur', 'indicateurs', 'statistique', 'statistiques',
+                                       'statistic', 'statistics', 'indicator', 'indicators', 'metric', 'metrique'})
+TOTAL_STAT_HEADERS = frozenset({'buts', 'tirs', 'encaisses', 'pct_tir', 'goals', 'shots', 'sup_buts', 'arrets'})
 MAX_PREAMBLE_LINES = 10
 
 
@@ -2350,6 +2354,18 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         elif 'chrono' in missing and temps_cols:
             # P2-87 : « Time » / « Temps » ne dit pas si c'est le temps restant, écoulé ou de la vidéo : jamais deviné.
             hint = " (" + temps_hint + ")"
+        keys = list(header.values())
+        if not hint and 'type' in missing and keys and keys[0] in TEAM_TOTALS_FIRST_HEADERS:
+            # P2-490 : tableau de totaux PAR ÉQUIPE (une ligne par indicateur, une colonne par équipe), ex. l'export
+            # « Tableur équipes » de l'appli ou un récapitulatif officiel : avant, refus muet sur les colonnes manquantes.
+            hint = (" (tableau de totaux par équipe — une ligne par indicateur, une colonne par équipe — : ce n'est pas "
+                    "un fichier action par action ; l'application importe les actions datées (période, chrono, équipe, "
+                    "type) ou une feuille de totaux par joueuse (une ligne par joueuse : équipe, bonnet, buts, tirs…))")
+        elif not hint and 'type' in missing and 'periode' in keys and 'equipe' in keys and set(keys) & TOTAL_STAT_HEADERS:
+            # P2-490 : totaux par période et par équipe (ex. l'export « statistiques_periodes.csv ») : pas des actions.
+            hint = (" (totaux par période et par équipe (buts, tirs…) : ce n'est pas un fichier action par action ; "
+                    "l'application importe les actions datées (période, chrono, équipe, type) ou une feuille de totaux "
+                    "par joueuse (une ligne par joueuse : équipe, bonnet, buts, tirs…))")
         if missing == ['equipe'] and not hint:
             # P2-326 : fichier d'une seule équipe sans colonne equipe : l'équipe peut être déclarée à l'import.
             hint = (" (fichier d'une seule équipe : choisir à l'import l'équipe de ces fichiers, ou le nommer comme "
