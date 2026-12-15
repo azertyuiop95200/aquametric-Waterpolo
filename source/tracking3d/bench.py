@@ -38,7 +38,11 @@ def marker_error(cam, fr, sc, L=25.0, W=20.0, m=(1.0, 1.0, 0.3, 0.3)):
         base = _COLOR_X.get(int(c))
         xs = np.array(sorted(set(list(base) + [L - v for v in base] + ([L / 2] if int(c) == 3 else []))))
         P = cam.backproject_to_height(np.array([x / sc, y / sc]), 0.15)
-        if not np.all(np.isfinite(P)) or not (-5 < P[0] < L + 5) or not (P[1] > W - 2 or P[1] < 2):
+        # plot sur la plage, à moins de 3 m du bord d'eau (un panneau publicitaire sur le mur du fond retombe
+        # bien plus loin quand on le ramène sur ce plan)
+        far = W + m[3] - 0.5 <= P[1] <= W + m[3] + 3.0
+        near = -m[2] - 3.0 <= P[1] <= -m[2] + 0.5
+        if not np.all(np.isfinite(P)) or not (-3 < P[0] < L + 3) or not (far or near):
             continue
         errs.append(float(np.min(np.abs(xs - P[0]))))
     return float(np.median(errs)) if errs else None
