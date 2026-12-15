@@ -537,7 +537,7 @@ def coverage(events, tracking=False, tracked_shots=0):
 BOX_FAMILIES = {
     'Buts et score': ('buts',),
     'Tirs, cadrage, conversion': ('tirs', 'tirs_cadres'),
-    'Passes, réussite, réseau': ('passes_dec',),
+    'Passes, réussite, réseau': ('passes_dec', 'passes_tot'),
     'Possessions, pertes, durée': ('pertes',),
     'Gardiennes, arrêts, relances': ('arrets', 'buts_encaisses', 'relances'),
     'Défense, duels, pression': ('interceptions', 'contres', 'duels'),

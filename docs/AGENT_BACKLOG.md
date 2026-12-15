@@ -3706,6 +3706,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   arrêts + encaissés > tirs cadrés adverses. « GA » seul reste non lu (ambigu avec « G/A » buts/tirs).
   `gardienne_tirs_cadres_subis` reste non lue (= arrêts + encaissés, redondante).
   `tests/test_box_on_target_conceded_p2_494.py` (9) ; test P2-493 mis à jour (colonnes désormais lues).
+- [x] **P2-503** (passage 292) Feuille de totaux : passes (`passes_tot`), passes réussies, passes reçues lues (export de
+  l'appli `passes` / `passes_reussies` / `passes_recues`, « Passes totales », « Completed passes »…). « Passes » seul
+  reste NON LU (toutes passes ou décisives ?) sauf si la même feuille a aussi « passes réussies » ou « passes
+  décisives » (`box_score._box_header`, ambiguïté levée). Réussies > passes = ligne refusée et expliquée ; famille
+  « Passes » de la couverture ; fiche joueuse (3 colonnes) ; écarts avec le codage sur passes / réussies seulement si
+  une passe codée nomme la passeuse dans l'équipe ; passes reçues JAMAIS comparées (receveuse rarement codée à chaque
+  passe → écarts inventés). `tests/test_box_passes_p2_503.py` (5).
 - [x] **P2-502** (passage 291) Feuille de totaux : relances de la gardienne et relances réussies lues (export de l'appli
   `relances` / `relances_reussies`), affichées (tableau, comparatif, fiche joueuse), famille « Gardiennes » de la
   couverture, réussies > relances = ligne refusée et expliquée, écarts avec le codage seulement si une relance codée

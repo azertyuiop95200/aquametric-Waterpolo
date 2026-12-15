@@ -18,6 +18,7 @@ COLUMNS = [
     ("fautes_ordinaires", "Fautes ord."),  # P2-499
     ("interceptions", "Interceptions"), ("pertes", "Pertes"), ("contres", "Contres"),
     ("duels", "Duels"), ("duels_gagnes", "Duels gagnés"),  # P2-500
+    ("passes", "Passes"), ("passes_reussies", "Passes réussies"), ("passes_recues", "Passes reçues"),  # P2-503
     ("gardienne_arrets", "Arrêts (gardienne)"), ("gardienne_buts_encaisses", "Buts encaissés (gardienne)"),
     ("relances", "Relances"), ("relances_reussies", "Relances réussies"),  # P2-502
     ("minutes", "Minutes"),
@@ -31,6 +32,7 @@ BOX_COLUMNS = {"buts": "buts", "tirs": "tirs", "tirs_cadres": "tirs_cadres", "pa
                "fautes_ordinaires": "fautes_ord",  # P2-499 : feuille P2-498
                "interceptions": "interceptions", "pertes": "pertes", "contres": "contres",
                "duels": "duels", "duels_gagnes": "duels_gagnes",  # P2-500
+               "passes": "passes_tot", "passes_reussies": "passes_reussies", "passes_recues": "passes_recues",  # P2-503
                "relances": "relances", "relances_reussies": "relances_reussies",  # P2-502
                "gardienne_arrets": "arrets", "minutes": "minutes"}
 

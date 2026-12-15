@@ -18,13 +18,14 @@ from analytics.rounding import half_up
 
 # Colonnes reconnues (clé normalisée -> statistique). Valeurs : entiers ≥ 0.
 STATS = ['buts', 'tirs', 'tirs_cadres', 'buts_sup', 'tirs_sup', 'buts_pen', 'tirs_pen', 'buts_ca', 'tirs_ca', 'passes_dec', 'exclusions', 'excl_provoquees', 'penalties_concedes', 'penalties_obtenus',
-         'fautes_ord', 'arrets', 'buts_encaisses', 'interceptions', 'contres', 'pertes', 'sprints', 'duels', 'duels_gagnes', 'relances', 'relances_reussies', 'minutes']
+         'fautes_ord', 'arrets', 'buts_encaisses', 'interceptions', 'contres', 'pertes', 'sprints', 'duels', 'duels_gagnes', 'relances', 'relances_reussies', 'passes_tot', 'passes_reussies', 'passes_recues', 'minutes']
 LABELS = {'buts': 'Buts', 'tirs': 'Tirs', 'tirs_cadres': 'Tirs cadrés', 'buts_encaisses': 'Buts encaissés', 'buts_sup': 'Buts sup.', 'tirs_sup': 'Tirs sup.', 'buts_pen': 'Buts pen.',
           'tirs_pen': 'Tirs pen.', 'buts_ca': 'Buts c-a.', 'tirs_ca': 'Tirs c-a.', 'passes_dec': 'Passes déc.', 'exclusions': 'Excl. com.',
           'excl_provoquees': 'Excl. prov.', 'penalties_concedes': 'Pen. concédés', 'penalties_obtenus': 'Pen. obtenus', 'fautes_ord': 'Fautes ord.',
           'arrets': 'Arrêts', 'interceptions': 'Interc.', 'contres': 'Contres', 'pertes': 'Pertes',
           'sprints': 'Sprints', 'duels': 'Duels', 'duels_gagnes': 'Duels gagnés', 'relances': 'Relances',
-          'relances_reussies': 'Relances réussies', 'minutes': 'Min'}
+          'relances_reussies': 'Relances réussies', 'passes_tot': 'Passes', 'passes_reussies': 'Passes réussies',
+          'passes_recues': 'Passes reçues', 'minutes': 'Min'}
 FULL_LABELS = {'buts_sup': 'Buts en supériorité', 'tirs_sup': 'Tirs en supériorité', 'buts_pen': 'Buts sur penalty',
                'tirs_pen': 'Penalties tirés', 'buts_ca': 'Buts en contre-attaque', 'tirs_ca': 'Tirs en contre-attaque',
                'passes_dec': 'Passes décisives', 'exclusions': 'Exclusions commises',
@@ -34,7 +35,8 @@ FULL_LABELS = {'buts_sup': 'Buts en supériorité', 'tirs_sup': 'Tirs en supéri
                'pertes': 'Pertes de balle', 'sprints': 'Sprints gagnés'}
 _SINGULAR = {'buts': 'but', 'tirs': 'tir', 'exclusions': 'exclusion', 'tirs cadrés': 'tir cadré',
              'buts encaissés': 'but encaissé', 'duels': 'duel', 'duels gagnés': 'duel gagné',
-             'relances': 'relance', 'relances réussies': 'relance réussie'}
+             'relances': 'relance', 'relances réussies': 'relance réussie', 'passes': 'passe',
+             'passes réussies': 'passe réussie', 'passes reçues': 'passe reçue'}
 
 
 def _nb(n, label):
@@ -165,6 +167,15 @@ for _k, _v in {'duel': 'duels', 'duels_disputes': 'duels', 'duels_gagne': 'duels
 for _k, _v in {'relance': 'relances', 'relances_reussie': 'relances_reussies', 'relance_reussie': 'relances_reussies',
                'relances_ok': 'relances_reussies'}.items():
     SYNONYMS.setdefault(_k, _v)
+# P2-503 : passes (export de l'appli « passes » / « passes_reussies » / « passes_recues »). « Passes » seul reste ambigu
+# (toutes passes ou décisives ?) : lu comme TOUTES les passes uniquement quand la même feuille a aussi une colonne
+# « passes réussies » ou « passes décisives » distincte (voir `_box_header`) ; sinon toujours « non lu ».
+_PASSES_AMBIGUOUS = 'passes'
+for _k, _v in {'passes_totales': 'passes_tot', 'total_passes': 'passes_tot', 'passes_tentees': 'passes_tot',
+               'passes_reussie': 'passes_reussies', 'passes_ok': 'passes_reussies', 'passes_completees': 'passes_reussies',
+               'completed_passes': 'passes_reussies', 'passes_completed': 'passes_reussies',
+               'passes_recue': 'passes_recues', 'passes_received': 'passes_recues', 'received_passes': 'passes_recues'}.items():
+    SYNONYMS.setdefault(_k, _v)
 
 
 def _shot_order_error(row):
@@ -175,6 +186,9 @@ def _shot_order_error(row):
     if 'relances_reussies' in row and 'relances' in row and row['relances_reussies'] > row['relances']:
         return (f"{row['relances_reussies']} relances réussies pour {row['relances']} relances "
                 "(relances réussies ≤ relances)")
+    if 'passes_reussies' in row and 'passes_tot' in row and row['passes_reussies'] > row['passes_tot']:
+        return (f"{row['passes_reussies']} passes réussies pour {row['passes_tot']} passes "
+                "(passes réussies ≤ passes)")
     on = row.get('tirs_cadres')
     if on is None:
         return None
@@ -299,6 +313,8 @@ def _box_header(raw_cols):
         for i, k in enumerate(keys):
             if header[i] == 'joueur' and k not in _CAP_KEYS:
                 header[i] = 'nom' if 'nom' not in header else ''
+    if _PASSES_AMBIGUOUS in header and ({'passes_reussies', 'passes_dec'} & set(header)) and 'passes_tot' not in header:
+        header = ['passes_tot' if h == _PASSES_AMBIGUOUS else h for h in header]  # P2-503 : levée d'ambiguïté
     return header
 
 
@@ -862,7 +878,7 @@ def compare_with_coding(rows, events, names=None):
         return []
     compared = ('buts', 'tirs', 'exclusions', 'passes_dec', 'arrets', 'excl_provoquees', 'penalties_concedes',
                 'penalties_obtenus', 'tirs_cadres', 'buts_encaisses', 'fautes_ord', 'duels', 'duels_gagnes', 'relances',
-                'relances_reussies')
+                'relances_reussies', 'passes_tot', 'passes_reussies')
     other = {'A': 'B', 'B': 'A'}
     coded = {}
     # P1-247 : une équipe sans AUCUNE action codée (codage de sa seule équipe, P1-245) n'est pas comparée sur ses propres
@@ -914,6 +930,9 @@ def compare_with_coding(rows, events, names=None):
         elif e['type'] == 'relance' and e.get('joueur'):
             attributed['relances'].add(T)  # P2-502
             attributed['relances_reussies'].add(T)
+        elif e['type'] == 'passe' and e.get('joueur'):
+            attributed['passes_tot'].add(T)  # P2-503 : passes comparées seulement si le codage nomme la passeuse
+            attributed['passes_reussies'].add(T)  # passes reçues non comparées : receveuse rarement codée à chaque passe
         if not e.get('joueur'):
             continue
         c = slot(T, e['joueur'])
@@ -933,6 +952,9 @@ def compare_with_coding(rows, events, names=None):
         elif e['type'] == 'relance':
             c['relances'] += 1
             c['relances_reussies'] += e['issue'] == 'reussie'
+        elif e['type'] == 'passe':
+            c['passes_tot'] += 1
+            c['passes_reussies'] += e['issue'] == 'reussie'
     # P1-252 : équipe sans AUCUN tir manqué codé (feuille de buteuses, P1-243 / P1-251) : ses tirs et les arrêts de la
     # gardienne adverse ne sont pas codés -> pas de comparaison (avant : « 5 tirs sur la feuille, 2 dans le codage » et
     # « 6 arrêts sur la feuille, 0 dans le codage » pour chaque joueuse, des écarts inventés par un codage partiel).
