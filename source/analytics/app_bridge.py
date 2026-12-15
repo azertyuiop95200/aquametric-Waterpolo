@@ -1952,6 +1952,24 @@ def join_first_last(first, last):
     return f'{first} {last}'
 
 
+# P2-476 : « Prénom gardienne » + « Nom gardienne » séparés (même idée que P2-472 pour la tireuse) : avant, seul le nom
+# de famille de la gardienne était lu (« Prénom gardienne » listée non lue) — deux gardiennes sœurs confondues.
+_KEEPER_WORDS = ('gardienne', 'gardien', 'goalkeeper', 'goalie', 'keeper', 'gk', 'torwart', 'torhueterin', 'torhuterin',
+                 'portera', 'portero', 'portiere', 'golman', 'vratarka')
+KEEPER_FIRST_NAME_HEADERS = frozenset(
+    form for first in FIRST_NAME_HEADERS for kw in _KEEPER_WORDS
+    for form in (f'{first}_{kw}', f'{kw}_{first}', f'{first}_de_la_{kw}', f'{first}_du_{kw}', f'{first}_de_{kw}',
+                 f'{first}_of_{kw}', f'{kw}s_{first}', f'{kw}_s_{first}', f'{kw}_({first})', f'{first}_({kw})'))
+
+
+def keeper_first_name_column(fieldnames, header):
+    """(colonne prénom de la gardienne, colonne nom de la gardienne) quand le fichier en a EXACTEMENT une de chaque ;
+    None sinon (rien de deviné). ``header`` : en-tête brut -> colonne lue (``_header_map``)."""
+    firsts = [f for f in fieldnames if f and _canon_header(f) in KEEPER_FIRST_NAME_HEADERS]
+    lasts = [raw for raw, key in header.items() if key == 'nom_gardienne']
+    return (firsts[0], lasts[0]) if len(firsts) == 1 and len(lasts) == 1 else None
+
+
 REQUIRED_COLUMNS = ('periode', 'chrono', 'equipe', 'type')
 MAX_PREAMBLE_LINES = 10
 
@@ -2235,10 +2253,17 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     if first_last:  # P2-472 : « Prénom » + « Nom » réunis dans une colonne « Nom complet » (lue comme le nom)
         fieldnames = [JOINED_NAME_COLUMN if f == first_last[1] else f for f in fieldnames if f != first_last[0]]
     header = _header_map(fieldnames, time_kind)
+    keeper_first_last = keeper_first_name_column(fieldnames, header)
+    if keeper_first_last:  # P2-476 : prénom de la gardienne réuni à son nom (colonne nom gardée, prénom retiré)
+        fieldnames = [f for f in fieldnames if f != keeper_first_last[0]]
+        header = _header_map(fieldnames, time_kind)
     records, refused_rows = _repeated_headers(list(reader), reader.fieldnames, skip + 2)
     if first_last:
         records = [{**rec, JOINED_NAME_COLUMN: join_first_last(rec.get(first_last[0]), rec.get(first_last[1]))}
                    for rec in records]
+    if keeper_first_last:
+        records = [{**rec, keeper_first_last[1]: join_first_last(rec.get(keeper_first_last[0]),
+                                                                 rec.get(keeper_first_last[1]))} for rec in records]
     # P2-97 bis : « Min » + « Sec » avec sens du temps déclaré : réunies en une colonne m:ss de ce sens.
     min_sec, min_sec_raws = _min_sec_columns(header, time_kind), set()
     if min_sec:
@@ -3126,6 +3151,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     _merge_lost_sprints(kept, conflicts)
     _drop_video_beyond(kept, video_duration_s, conflicts)
     _mark_uncoded_situations(kept, conflicts)
+    _flag_unused_issues(kept, conflicts)
     _flag_swapped_teams(kept, conflicts)
     if conflicts is not None:
         conflicts.extend(score_column_conflicts(kept))
@@ -3144,6 +3170,29 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     text = rows_to_csv(kept)
     parsed, _ = load_events(text, period_s=period_s or PERIOD_S, overtime_s=overtime_s)
     return text, parsed, errors, dup[0]
+
+
+# P3-451 : types dont l'issue est lue par les statistiques (tir, passe, duel, relance, possession, sprint : contrôlée par
+# load_events). Sur les autres (exclusion, faute, perte, interception, contre…), une issue écrite n'est utilisée nulle
+# part : l'action est comptée, l'issue seulement affichée. Avant, « exclusion,perte » passait sans un mot.
+ISSUE_TYPES = frozenset({'tir', 'passe', 'duel', 'relance', 'possession', 'sprint'})
+
+
+def _flag_unused_issues(kept, conflicts):
+    """P3-451 : issue non vide sur un type sans issue -> avertissement groupé (jamais de rejet : l'action reste comptée)."""
+    if conflicts is None:
+        return
+    # « réussie » / « gagné » sur un contre ou une interception redisent l'action : pas d'avertissement.
+    odd = [r for r in kept if str(r.get('issue') or '').strip().lower() not in ('', 'reussie', 'gagne')
+           and str(r.get('type') or '').strip().lower() not in ISSUE_TYPES]
+    if not odd:
+        return
+    shown = '; '.join(f"{str(r.get('_src') or '').rstrip(' :') or 'ligne ?'} {r.get('type')} « {str(r.get('issue'))[:30]} »"
+                      for r in odd[:5])
+    more = f" (+{len(odd) - 5})" if len(odd) > 5 else ''
+    n = len(odd)
+    conflicts.append(f"issue non utilisée : {n} action{'s' if n > 1 else ''} d'un type sans issue ({shown}{more}) — "
+                     "l'action est comptée, l'issue n'entre dans aucune statistique : à vérifier (type ou colonne décalée ?)")
 
 
 def _mark_uncoded_situations(kept, conflicts):

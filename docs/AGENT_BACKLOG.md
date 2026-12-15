@@ -3511,11 +3511,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (coche « l'action a eu lieu ») toujours accepté. `_file_rows`. `tests/test_symbol_issue_sprint_possession_p1_450.py`
   (13 cas, 8 échouent sans le correctif). Lacune vue : issue arbitraire (« perte ») acceptée sans alerte sur une
   exclusion → P2-451.
-- [ ] **P3-451** (passage 276, rétrogradé de P2 après examen) Issue non vide et inconnue sur un type dont l'issue n'a pas
+- [x] **P3-451** (passage 276, rétrogradé de P2 après examen ; FAIT passage 283) Issue non vide et inconnue sur un type dont l'issue n'a pas
   de sens (exclusion, faute, interception, contre…) acceptée sans alerte (ex. exclusion « perte ») : `events.load_events`
   ne contrôle l'issue que pour tir / passe / duel / relance / possession / sprint. Aucune statistique n'utilise cette issue
   (l'action est comptée, l'issue s'affiche telle quelle dans le tableau du codage) → pas de chiffre faux ; piste :
   avertissement (jamais de rejet, pour ne pas perdre l'action).
+  Passage 283 : `app_bridge._flag_unused_issues` (après `_mark_uncoded_situations`) : issue écrite sur un type hors
+  `ISSUE_TYPES` (tir, passe, duel, relance, possession, sprint) → UN avertissement groupé « issue non utilisée : N actions… »
+  (5 premières lignes citées) dans « Points à vérifier dans les fichiers » ; action gardée et comptée. « réussie » /
+  « gagné » (contre, interception) et issues de faute / exclusion déjà interprétées (vidées à la lecture) : rien.
+  `tests/test_unused_issue_warning_p3_451.py` (2).
 - [x] **P2-452** (passage 276) « Ausschluss » / « Ausschlüsse » / « Herausstellung » (exclusion, allemand courant à côté
   de « Hinausstellung »), « Pogodak » / « Zgoditak » (but, croate / slovène), « Gol atılan » (but, turc) refusés « type
   inconnu » ; « Fünfmeter(wurf) » lu exactement comme « penalty » (seul : refusé avec la raison ; « Fünfmeter » + « Tor »
@@ -3691,6 +3696,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `07_statistiques/README.txt` dit maintenant que `buts_jeu_place` / `tirs_jeu_place` du tableur par joueuse réunissent
   tous les tirs hors penalty (convention P1-315), sans vérification du 6 contre 6 (`match_stats_routes`, notes du
   README). `tests/test_export_default_situation_readme_p2_475.py` (2 tests).
+- [x] **P2-476** (passage 283, lacune du passage 281, entrées 1/2) Colonnes « Prénom gardienne » + « Nom gardienne »
+  séparées (« Goalkeeper first name » + « Goalkeeper name », « Vorname Torwart »…) : seul le nom de famille de la
+  gardienne était lu, « Prénom gardienne » listée non lue (deux gardiennes de même nom confondues). Réunies en « Prénom
+  Nom » quand le fichier a EXACTEMENT une colonne prénom de gardienne et une colonne lue `nom_gardienne`
+  (`app_bridge.KEEPER_FIRST_NAME_HEADERS`, `keeper_first_name_column`, même `join_first_last` que P2-472) ; sans colonne
+  nom de gardienne : rien deviné (toujours « non lue »). `tests/test_keeper_first_last_name_p2_476.py` (2). Reste : feuille
+  de totaux (`box_score`) non concernée (pas de colonne gardienne par ligne).
 
 ### P3 — nettoyage / optimisation
 
@@ -8961,3 +8973,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : sondes « Ajouter » un fichier à un
   match codé dans l'application (situations par défaut de l'interface de codage vs fichier sans situation).
+
+
+### 2026-12-15 ~06:40–07:10 UTC (passage 283)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 282.
+- Sonde (piste du passage 282) : « Ajouter » un fichier sans colonne situation à un match codé dans l'application :
+  déjà correct (P1-345 : tirs du fichier « situation non codée », avertissement) — rien à corriger. L'interface de
+  codage n'écrit jamais d'issue sur exclusion / faute / perte / interception / contre (vérifié dans `match_coding.html`).
+- Fait : P3-451 (issue écrite sur un type sans issue → avertissement groupé, action gardée), P2-476 (« Prénom
+  gardienne » + « Nom gardienne » réunis).
+- Tests : 4 cas ajoutés ; suite complète locale (fichiers rapidocr ignorés) : 3 271 passés / 22 sautés en 10 min 47
+  (P3-451), puis 3 273 passés / 22 sautés en 11 min 41 (P3-451 + P2-476).
+- Lacunes : issue descriptive sur une perte / faute (« mauvaise passe ») maintenant signalée « issue non utilisée » —
+  exact, mais pourrait être bavard sur des exports qui notent la raison ; à surveiller (piste : lire ces raisons comme
+  note). Dossiers du .zip numérotés en double (`07_rosters` / `07_statistiques`…) toujours P3 cosmétique (11 tests à
+  renommer, pas fait).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : raison d'une perte / faute écrite dans la colonne issue → lue comme note (au lieu d'un simple avertissement).
