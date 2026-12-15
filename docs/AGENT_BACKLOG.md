@@ -8795,3 +8795,26 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut, sondes de cohérence entre pages (fiche joueuse / cumul effectif ↔ rapport du match, export .zip ↔ pages).
+
+
+### 2026-12-15 ~02:40–03:20 UTC (passage 279)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 278.
+- Sondes nouvelles : (1) **feuille de totaux, cases « non relevées »** (piste P1-453/457 étendue à `box_score`) : « ? »,
+  « / », « * », « none », « n.c. », « DNS », « abs. » rejetaient la ligne entière (buts perdus) → P1-460 ; (2) **côté de
+  l'équipe dans le cumul / les fiches joueuses** (piste « cohérence entre pages » du passage 278) : noms d'import qui ne
+  nomment pas l'équipe → « A » supposé, buts de l'ADVERSAIRE comptés au cumul, alors que le bilan du même écran excluait
+  le match → P1-461 ; (3) arrondi au pair de la réussite au tir des feuilles de totaux (1/8 = 12 %) → P2-462 ;
+  (4) **joueuses sans bonnet** : feuille sans colonne bonnet non importable, bonnet « - » + nom confondus → P2-463 ;
+  même cas dans le journal d'actions (nom effacé) → P2-464.
+- Fait : P1-460, P1-461, P2-462, P2-463 (+ libellé fiche joueuse), P2-464.
+- Tests : 36 cas ajoutés ; suite complète locale (fichiers rapidocr ignorés) : 3 181 passés, 22 sautés en 10 min 59
+  (P1-460 → P2-463, poussés), puis 3 184 passés, 22 sautés en 11 min 29 (P2-464 + libellé fiche joueuse).
+- Lacunes : « x » / « aucun » dans une case de feuille de totaux toujours refusés (ambigus : coche ? zéro ?) ; une
+  joueuse désignée par son nom dans un fichier et par son bonnet SANS nom dans un autre reste en deux lignes (aucun
+  moyen sûr de les relier ; les totaux d'équipe d'une même colonne peuvent alors compter double si les deux fichiers
+  la donnent — rare, piste : avertir quand une équipe mélange lignes nommées sans bonnet et bonnets sans nom).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : avertissement « lignes sans bonnet + bonnets sans nom » (lacune ci-dessus), sondes d'en-têtes de feuilles
+  de totaux sans bonnet (« Name », « Player » seuls) dans les autres langues.
