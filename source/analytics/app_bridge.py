@@ -2032,6 +2032,28 @@ def period_from_name(label):
     return found.pop() if len(found_segments) == 1 else None
 
 
+def _period_name_hint(label, generic=True):
+    """P2-492 : colonne période absente et nom de fichier / de feuille qui CONTIENT une période non lue faute d'être sans
+    ambiguïté (« Q1 Granville.csv », « match_q2.csv », « P3_stats.csv », « Q1-Q2.csv ») : avant, seulement « colonnes
+    obligatoires absentes : periode », sans dire que le nom n'est pas lu ni comment le renommer. La période n'est
+    jamais déduite ici (P2-51) : le refus est seulement expliqué. Sinon : rappel des deux façons de la donner."""
+    stem = _file_stem(label.split(' › ')[-1])
+    tokens = [t for t in re.split(r'[\s_\-–—.,;+&/]+', stem) if t and not t.isdigit()]
+    found = sorted({t for t in tokens if _period_number_label(t)}, key=tokens.index)
+    what = 'la feuille' if ' › ' in label else 'le fichier'
+    if len(found) > 1:
+        shown = ', '.join(f'« {t[:12]} »' for t in found[:3])
+        return (f" (le nom contient plusieurs périodes ({shown}) : ajouter une colonne periode, ou un fichier par période "
+                f"nommé Q1.csv, Q2.csv…)")
+    if found:
+        t = found[0][:12]
+        ext = '' if ' › ' in label else '.csv'
+        return (f" (le nom contient « {t} » mais n'est lu comme période que s'il l'est entièrement ou dans un seul segment "
+                f"séparé par « - » entouré d'espaces : renommer {what} « {t}{ext} » ou « match - {t}{ext} », ou ajouter "
+                f"une colonne periode)")
+    return " (ajouter une colonne periode, ou importer un fichier par période nommé Q1.csv, Q2.csv…)" if generic else ''
+
+
 def _period_number_label(name):
     number = _period_label(name)
     if number == name or not number.isdigit() or int(number) < 1:
@@ -3210,7 +3232,11 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                     # fichiers d'actions (avant : rejeté « colonnes obligatoires absentes »).
                     team_sheets.append((label, team_goal_sheet(text, aliases)))
                 elif len(parts) > 1:  # feuille annexe d'un classeur (Infos, Effectif…) : dite, pas bloquante
-                    errors.append(f'{label} : feuille ignorée — {exc}')
+                    gone = re.search(r'colonnes obligatoires absentes : ([a-z_, ]+)$', str(exc))
+                    gone = set(gone.group(1).replace(' ', '').split(',')) if gone else set()
+                    # P2-492 : feuille « Q1 Nice » sans colonne période : nom non lu, expliqué (rien de déduit).
+                    tip = _period_name_hint(label, generic=False) if 'periode' in gone and gone <= {'periode', 'equipe'} else ''
+                    errors.append(f'{label} : feuille ignorée — {exc}{tip}')
                 else:
                     hint = ''
                     missing = re.search(r'colonnes obligatoires absentes : ([a-z_, ]+)', str(exc))
@@ -3227,6 +3253,8 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                                 "au tableau) dans la timeline, ou un fichier par période nommé Q1.xml, Q2.xml…, ou lancer "
                                 "d'abord l'analyse vidéo du match (lecture du tableau) ; la période et le chrono ne sont "
                                 "jamais déduits du temps vidéo par calcul (le chrono s'arrête à chaque sifflet)")
+                    elif 'periode' in missing and missing <= {'periode', 'equipe'} and not hint and '(' not in str(exc):
+                        hint = _period_name_hint(label, generic=missing == {'periode'})
                     errors.append(f'{label} : {exc}{hint}')
                 continue
             rows = list(rows)

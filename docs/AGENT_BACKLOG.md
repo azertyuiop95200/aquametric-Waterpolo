@@ -3696,6 +3696,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `07_statistiques/README.txt` dit maintenant que `buts_jeu_place` / `tirs_jeu_place` du tableur par joueuse réunissent
   tous les tirs hors penalty (convention P1-315), sans vérification du 6 contre 6 (`match_stats_routes`, notes du
   README). `tests/test_export_default_situation_readme_p2_475.py` (2 tests).
+- [x] **P2-492** (passage 289, sonde des noms de fichiers par période, entrée 2 « plusieurs fichiers de stats ») Fichier
+  ou feuille SANS colonne période dont le nom contient une période non lue (« Q1 Granville.csv », « match_q2.csv »,
+  « P3_stats.csv », feuilles « Q1 Nice » / « Q2 Nice » d'un classeur) : refus réduit à « colonnes obligatoires
+  absentes : periode » (feuilles : « feuille ignorée — … »), sans dire que le nom n'est pas lu ni comment le renommer.
+  Le refus l'explique maintenant (`app_bridge._period_name_hint` : « renommer le fichier « Q1.csv » ou « match -
+  Q1.csv », ou ajouter une colonne periode » ; plusieurs périodes dans le nom « Q1-Q2 » : colonne periode ou un fichier
+  par période ; aucun indice : rappel des deux façons). La période n'est JAMAIS déduite de ces noms (P2-51 / P2-396
+  inchangés). Conseil donné seulement quand il manque la période (et au plus l'équipe) : refus d'un fichier quelconque
+  inchangé. `tests/test_period_name_hint_p2_492.py` (5 ; 4 échouaient sans le correctif).
 - [x] **P2-491** (passage 289, lacune du passage 288, entrée 2 « plusieurs fichiers de stats ») Tableau de totaux PAR
   ÉQUIPE importé comme FICHIER à côté des fichiers d'actions (export « Tableur équipes » de l'appli, récapitulatif
   officiel « Statistique | Granville | Lille », feuille « Équipe | Buts », totaux par période et par équipe
