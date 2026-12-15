@@ -129,6 +129,15 @@ _P2_329_SYNONYMS = {
 }
 for _k, _v in _P2_329_SYNONYMS.items():
     SYNONYMS.setdefault(_k, _v)
+# P2-493 : colonnes de l'export « statistiques_joueuses.csv » de l'appli elle-même (réimporté comme feuille de totaux) :
+# avant, arrêts de la gardienne et buts / tirs par situation listés « non lus » et perdus. Même sens exact qu'à l'export
+# (situation codée sur le tir) ; jeu placé, infériorité, centre, coup franc, tirs cadrés, passes… restent non lus (aucune
+# colonne de la feuille de totaux ne les porte).
+for _k, _v in {'gardienne_arrets': 'arrets', 'gardien_arrets': 'arrets',
+               'buts_superiorite': 'buts_sup', 'tirs_superiorite': 'tirs_sup',
+               'buts_penalty': 'buts_pen', 'tirs_penalty': 'tirs_pen',
+               'buts_contre_attaque': 'buts_ca', 'tirs_contre_attaque': 'tirs_ca'}.items():
+    SYNONYMS.setdefault(_k, _v)
 TOTAL_LABELS = {'total', 'totaux', 'equipe', 'team', 'totals', 'team_total',
                 # P2-329 : ligne de totaux des feuilles multilingues (sinon lue comme une joueuse « Gesamt »)
                 'gesamt', 'summe', 'osszesen', 'ukupno', 'totaal', 'totale', 'itogo', 'vsego', 'synolo'}

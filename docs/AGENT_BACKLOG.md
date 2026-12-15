@@ -3696,6 +3696,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `07_statistiques/README.txt` dit maintenant que `buts_jeu_place` / `tirs_jeu_place` du tableur par joueuse réunissent
   tous les tirs hors penalty (convention P1-315), sans vérification du 6 contre 6 (`match_stats_routes`, notes du
   README). `tests/test_export_default_situation_readme_p2_475.py` (2 tests).
+- [x] **P2-493** (passage 289, sonde « réimporter ses propres exports », entrées 1/2 « fichier(s) de stats ») Export
+  `statistiques_joueuses.csv` de l'appli réimporté comme feuille de totaux : « gardienne_arrets » et les buts / tirs par
+  situation (« buts_superiorite », « tirs_superiorite », « buts_penalty », « tirs_penalty », « buts_contre_attaque »,
+  « tirs_contre_attaque ») listés « colonnes non lues » et perdus (arrêts de la gardienne et supériorités absents du
+  rapport de la feuille). Lus maintenant (synonymes exacts dans `analytics/box_score.py`, contrôle buts de situation ≤
+  buts inchangé). Restent non lus, faute d'équivalent dans la feuille de totaux : plus_moins, tirs_cadres, fautes,
+  passes, duels, relances, gardienne_tirs_cadres_subis / buts_encaisses, jeu placé, infériorité, centre, coup franc
+  (lacune P2, à faire seulement en ajoutant ces colonnes au modèle de la feuille). `tests/test_box_own_export_columns_p2_493.py`
+  (3 ; tous échouaient sans le correctif).
 - [x] **P2-492** (passage 289, sonde des noms de fichiers par période, entrée 2 « plusieurs fichiers de stats ») Fichier
   ou feuille SANS colonne période dont le nom contient une période non lue (« Q1 Granville.csv », « match_q2.csv »,
   « P3_stats.csv », feuilles « Q1 Nice » / « Q2 Nice » d'un classeur) : refus réduit à « colonnes obligatoires
@@ -9186,3 +9195,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : import d'un tableau de totaux par équipe comme feuille de totaux (score / tirs / exclusions par équipe).
+
+
+### 2026-12-15 ~12:40–13:25 UTC (passage 289)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 288.
+- Fait (entrée 2 « plusieurs fichiers de stats », piste du passage 288) : P2-491 (tableau de totaux par équipe —
+  transposé « Indicateur | équipe | équipe », par période, ou « Bilan » — importé à côté des actions : contrôle du score
+  au lieu d'un rejet ; allers-retours réels avec les exports « Tableur équipes » et `statistiques_periodes.csv`),
+  P2-492 (nom de fichier / de feuille contenant une période non lue : refus expliqué, période jamais déduite),
+  P2-493 (export joueuses de l'appli réimporté : arrêts de la gardienne et buts / tirs par situation lus).
+- Sondes vérifiées justes : export joueuses réimporté avec les actions (feuille enregistrée à part, aucun rejet) ;
+  « Nice - Q1.csv » sans colonne équipe toujours non attribué (choix du passage 262 gardé).
+- Tests : 17 cas ajoutés (3 fichiers) ; suite complète locale (fichiers rapidocr ignorés) : 3 313, 3 322 puis 3 325
+  passés / 22 sautés (~9 min 30 chacune, avant chaque push).
+- Lacunes : colonnes de l'export joueuses sans équivalent dans la feuille de totaux (tirs cadrés, +/-, passes, duels,
+  buts encaissés de la gardienne…) toujours non lues (P2, modèle de feuille à étendre) ; un tableau de totaux par équipe
+  importé SEUL reste refusé (expliqué) : aucune feuille de totaux sans joueuses.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : lire tirs cadrés et arrêts / buts encaissés de la gardienne dans la feuille de totaux (nouvelles colonnes du
+  modèle `box_score.STATS`, affichage et contrôles), ou sonde d'un classeur officiel FFN réel.
