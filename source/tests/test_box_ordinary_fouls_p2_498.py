@@ -33,11 +33,14 @@ def test_english_and_app_export_headers():
 
 
 def test_ambiguous_fouls_header_not_read():
-    for header in ("Fautes", "Fouls", "Fautes personnelles"):
+    for header in ("Fautes", "Fouls"):
         ignored = []
         rows, _ = _parse(f"Equipe,Bonnet,Buts,{header}\nGranville,4,2,3\n", ignored)
         assert "fautes_ord" not in rows[0], header
         assert ignored, header  # colonne signalée « non lue », jamais devinée
+    # P2-514 : « Fautes personnelles » est lue, mais comme fautes PERSONNELLES (jamais comme fautes ordinaires)
+    rows, _ = _parse("Equipe,Bonnet,Buts,Fautes personnelles\nGranville,4,2,3\n")
+    assert "fautes_ord" not in rows[0] and rows[0]["fautes_perso"] == 3
 
 
 CODED = ("periode,chrono,equipe,joueur,type,issue\n"

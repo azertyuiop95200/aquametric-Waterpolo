@@ -18,10 +18,10 @@ from analytics.rounding import half_up
 
 # Colonnes reconnues (clé normalisée -> statistique). Valeurs : entiers ≥ 0.
 STATS = ['buts', 'tirs', 'tirs_cadres', 'buts_sup', 'tirs_sup', 'buts_pen', 'tirs_pen', 'buts_ca', 'tirs_ca', 'passes_dec', 'exclusions', 'excl_provoquees', 'penalties_concedes', 'penalties_obtenus',
-         'fautes_ord', 'arrets', 'buts_encaisses', 'interceptions', 'contres', 'pertes', 'sprints', 'duels', 'duels_gagnes', 'relances', 'relances_reussies', 'passes_tot', 'passes_reussies', 'passes_recues', 'minutes']
+         'fautes_ord', 'fautes_perso', 'arrets', 'buts_encaisses', 'interceptions', 'contres', 'pertes', 'sprints', 'duels', 'duels_gagnes', 'relances', 'relances_reussies', 'passes_tot', 'passes_reussies', 'passes_recues', 'minutes']
 LABELS = {'buts': 'Buts', 'tirs': 'Tirs', 'tirs_cadres': 'Tirs cadrés', 'buts_encaisses': 'Buts encaissés', 'buts_sup': 'Buts sup.', 'tirs_sup': 'Tirs sup.', 'buts_pen': 'Buts pen.',
           'tirs_pen': 'Tirs pen.', 'buts_ca': 'Buts c-a.', 'tirs_ca': 'Tirs c-a.', 'passes_dec': 'Passes déc.', 'exclusions': 'Excl. com.',
-          'excl_provoquees': 'Excl. prov.', 'penalties_concedes': 'Pen. concédés', 'penalties_obtenus': 'Pen. obtenus', 'fautes_ord': 'Fautes ord.',
+          'excl_provoquees': 'Excl. prov.', 'penalties_concedes': 'Pen. concédés', 'penalties_obtenus': 'Pen. obtenus', 'fautes_ord': 'Fautes ord.', 'fautes_perso': 'Fautes perso.',
           'arrets': 'Arrêts', 'interceptions': 'Interc.', 'contres': 'Contres', 'pertes': 'Pertes',
           'sprints': 'Sprints', 'duels': 'Duels', 'duels_gagnes': 'Duels gagnés', 'relances': 'Relances',
           'relances_reussies': 'Relances réussies', 'passes_tot': 'Passes', 'passes_reussies': 'Passes réussies',
@@ -34,7 +34,7 @@ FULL_LABELS = {'buts_sup': 'Buts en supériorité', 'tirs_sup': 'Tirs en supéri
                'tirs_pen': 'Penalties tirés', 'buts_ca': 'Buts en contre-attaque', 'tirs_ca': 'Tirs en contre-attaque',
                'passes_dec': 'Passes décisives', 'exclusions': 'Exclusions commises',
                'excl_provoquees': 'Exclusions provoquées', 'penalties_concedes': 'Penalties concédés',
-               'penalties_obtenus': 'Penalties obtenus', 'fautes_ord': 'Fautes ordinaires', 'arrets': 'Arrêts gardienne', 'buts_encaisses': 'Buts encaissés (gardienne)',
+               'penalties_obtenus': 'Penalties obtenus', 'fautes_ord': 'Fautes ordinaires', 'fautes_perso': 'Fautes personnelles', 'arrets': 'Arrêts gardienne', 'buts_encaisses': 'Buts encaissés (gardienne)',
                'interceptions': 'Interceptions',
                'pertes': 'Pertes de balle', 'sprints': 'Sprints gagnés'}
 _SINGULAR = {'buts': 'but', 'tirs': 'tir', 'exclusions': 'exclusion', 'tirs cadrés': 'tir cadré',
@@ -162,6 +162,13 @@ for _k, _v in {'tirs_cadres': 'tirs_cadres', 'cadres': 'tirs_cadres', 'tir_cadre
 # ni « fautes personnelles » (total dérivé des exclusions et penalties, déjà lus à part).
 for _k, _v in {'fautes_ordinaires': 'fautes_ord', 'faute_ordinaire': 'fautes_ord', 'fautes_simples': 'fautes_ord',
                'faute_simple': 'fautes_ord', 'ordinary_fouls': 'fautes_ord', 'ordinary_foul': 'fautes_ord'}.items():
+    SYNONYMS.setdefault(_k, _v)
+# P2-514 : fautes personnelles (export de l'appli « fautes_personnelles », feuilles « Personal fouls ») : avant, colonne
+# « non lue ». Total par joueuse lu tel quel (aucune ligne refusée : une brutalité peut compter double selon la feuille,
+# règle non confirmée), jamais comparé au codage ; 3 ou plus = « ⛔ » comme dans le tableau du codage.
+# Les colonnes PAR PÉRIODE (« fautes_perso_p1 »…) restent non lues (listées). « Fautes » / « Fouls » / « PF » seuls : non lus.
+for _k, _v in {'fautes_personnelles': 'fautes_perso', 'faute_personnelle': 'fautes_perso', 'fautes_perso': 'fautes_perso',
+               'personal_fouls': 'fautes_perso', 'personal_foul': 'fautes_perso'}.items():
     SYNONYMS.setdefault(_k, _v)
 # P2-500 : duels (export de l'appli « duels » / « duels_gagnes », feuilles « Duels won ») : avant, colonnes « non lues ».
 for _k, _v in {'duel': 'duels', 'duels_disputes': 'duels', 'duels_gagne': 'duels_gagnes', 'duel_gagne': 'duels_gagnes',
@@ -1307,7 +1314,7 @@ def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_w
                          if s in SIGNED else fmt(v))
     body = ''.join(
         f'<tr><td><span class="chip" style="background:var(--{r["equipe"]})"></span>{E(names[r["equipe"]])} {E(cap_ref(r["joueur"]))}'
-        f'{(" " + E(r["nom"])) if r.get("nom") and r["nom"] != r["joueur"] else ""}</td>'  + ''.join(f'<td>{cell(s, r.get(s))}</td>' for s in cols) + '</tr>'
+        f'{(" " + E(r["nom"])) if r.get("nom") and r["nom"] != r["joueur"] else ""}</td>'  + ''.join(f'<td>{cell(s, r.get(s))}{" ⛔" if s == "fautes_perso" and (r.get(s) or 0) >= 3 else ""}</td>' for s in cols) + '</tr>'
         for r in sorted(rows, key=lambda r: (r['equipe'], -r.get('buts', 0))))
     foot = ''.join(f'<tr><td><b>Total {E(names[T])}</b></td>' + ''.join(f'<td><b>{"" if s in SIGNED else cell(s, tot[T].get(s))}</b></td>' for s in cols) + '</tr>'
                    for T in ('A', 'B') if tot[T])
@@ -1326,6 +1333,8 @@ def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_w
             'Colonne vide = non fournie, jamais remplacée par zéro.'
             + (' +/- : écart de buts pendant la présence de la joueuse dans l\'eau, tel qu\'importé (propre à chaque '
                'joueuse : pas de total d\'équipe, non comparé au codage).' if 'plus_moins' in cols else '')
+            + (' Fautes perso. : fautes personnelles telles qu\'importées (non comparées au codage) ; ⛔ = 3 ou plus '
+               '(exclue pour le reste du match).' if 'fautes_perso' in cols else '')
             + '</p>' + disc +
             '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th>'
             + ''.join(f'<th>{LABELS[s]}{" (min:s)" if s == "minutes" else ""}</th>' for s in cols) + f'</tr></thead><tbody>{body}{foot}</tbody></table></div></section>')

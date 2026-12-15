@@ -16,6 +16,7 @@ COLUMNS = [
     ("buts", "Buts"), ("tirs", "Tirs"), ("tirs_cadres", "Tirs cadrés"), ("passes_decisives", "Passes déc."),
     ("exclusions_provoquees", "Excl. provoquées"), ("exclusions_commises", "Excl. commises"),
     ("fautes_ordinaires", "Fautes ord."),  # P2-499
+    ("fautes_personnelles", "Fautes perso."),  # P2-514 : tableur joueuses du codage ou feuille importée
     ("interceptions", "Interceptions"), ("pertes", "Pertes"), ("contres", "Contres"),
     ("duels", "Duels"), ("duels_gagnes", "Duels gagnés"),  # P2-500
     ("passes", "Passes"), ("passes_reussies", "Passes réussies"), ("passes_recues", "Passes reçues"),  # P2-503
@@ -31,6 +32,7 @@ BOX_COLUMNS = {"buts": "buts", "tirs": "tirs", "tirs_cadres": "tirs_cadres", "pa
                "gardienne_buts_encaisses": "buts_encaisses",
                "exclusions_provoquees": "excl_provoquees", "exclusions_commises": "exclusions",
                "fautes_ordinaires": "fautes_ord",  # P2-499 : feuille P2-498
+               "fautes_personnelles": "fautes_perso",  # P2-514
                "interceptions": "interceptions", "pertes": "pertes", "contres": "contres",
                "duels": "duels", "duels_gagnes": "duels_gagnes",  # P2-500
                "passes": "passes_tot", "passes_reussies": "passes_reussies", "passes_recues": "passes_recues",  # P2-503

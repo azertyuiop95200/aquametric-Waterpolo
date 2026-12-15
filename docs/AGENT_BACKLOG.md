@@ -3712,6 +3712,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   comparatif / tableur équipes, ni comparé au codage ; conservé à l'enregistrement (`to_csv` / `from_csv`) et réuni entre
   deux fichiers (valeurs différentes = ligne refusée). Case illisible = ligne refusée (« entier signé »). Une colonne +/-
   seule ne fait pas une feuille de totaux. `tests/test_box_plus_minus_p2_504.py` (5).
+- [x] **P2-514** (passage 296, lacune des passages 290–295) Feuille de totaux : fautes PERSONNELLES par joueuse lues
+  (export de l'appli `fautes_personnelles`, « Fautes personnelles », « Personal fouls ») : avant, colonne « non lue ».
+  Clé `fautes_perso` dans `box_score.STATS` (tableau, total d'équipe, comparatif / tableur équipes, famille « Fautes… »
+  de la couverture, fiche joueuse « Fautes perso. »), ⛔ à 3 ou plus ; lues telles quelles (aucune ligne refusée :
+  brutalité comptée double ou non selon la feuille, règle non confirmée), JAMAIS comparées au codage. Colonnes par
+  période (`fautes_perso_p1`…) toujours listées non lues. « Fautes » / « Fouls » / « PF » seuls : non lus.
+  `tests/test_box_personal_fouls_p2_514.py` (3) ; `test_box_ordinary_fouls_p2_498` adapté (« Fautes personnelles »
+  n'est plus « non lue » : lue comme fautes personnelles, toujours jamais comme fautes ordinaires).
+- [x] **P2-513** (passage 296, lacune du passage 295) Tableaux de totaux par équipe PAR PÉRIODE (un fichier par période,
+  scores partiels) : avant refusés (« scores différents »). FAIT : période DÉCLARÉE par fichier (liste « Tableau
+  d'équipes de « … » : match complet / P1 … P4 / prolongation » de `static/stats-swap-files.js`, champ
+  `periodes_fichiers` = « nom=période », `/stats/import/new` et `/matches/{id}/codage/import`) ;
+  `analytics.team_sheet.sum_periods` : additionnés seulement si P1–P4 toutes présentes (prolongation 2 exige la 1),
+  période absente = refus (jamais zéro), plusieurs fichiers d'une même période réunis (`merge`), indicateur absent d'une
+  période = non additionné (dit non lu), tableau déclaré P1 qui détaille d'autres périodes = refus ; score par période =
+  score de chaque tableau ; peut être réuni avec un tableau du match complet (même score exigé). Période déclarée pour
+  un fichier absent ou un fichier d'actions / feuille joueuses = 400 expliqué. Le refus « scores différents » suggère de
+  déclarer les périodes. `tests/test_team_sheet_periods_p2_513.py` (3).
 - [x] **P2-512** (passage 295, suite de P2-510) « Vos matchs » et « Reprendre une analyse » (tableau de bord) : un match
   à tableau d'équipes seul affichait « — » (ou rien) dans la colonne / ligne des statistiques alors que son score y était
   (P2-508). FAIT : `main._team_sheet_ids` (une requête groupée, partagée avec `_coded_scores` et la fiche équipe) ;

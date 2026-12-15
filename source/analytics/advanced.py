@@ -541,7 +541,7 @@ BOX_FAMILIES = {
     'Possessions, pertes, durée': ('pertes',),
     'Gardiennes, arrêts, relances': ('arrets', 'buts_encaisses', 'relances'),
     'Défense, duels, pression': ('interceptions', 'contres', 'duels'),
-    'Fautes, exclusions, penalties': ('exclusions', 'excl_provoquees', 'penalties_concedes', 'penalties_obtenus', 'fautes_ord'),
+    'Fautes, exclusions, penalties': ('exclusions', 'excl_provoquees', 'penalties_concedes', 'penalties_obtenus', 'fautes_ord', 'fautes_perso'),
     'Supériorité, infériorité, transitions': ('buts_sup', 'tirs_sup', 'buts_ca', 'tirs_ca'),
     'Temps de jeu, rotations': ('minutes',),
 }
