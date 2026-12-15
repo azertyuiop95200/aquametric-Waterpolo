@@ -295,8 +295,15 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None, center_hint=No
     C0 = np.asarray(track.center, float) if hint is None else hint.copy()
     x0 = np.r_[np.zeros(3 * np_), C0, 0.0, (0.5, 0.5) if pool_fixed else (1.0, 1.0), 0.5, 0.5]
     e_before = score(x0)
-    lo = np.r_[np.full(3 * np_, -0.6), [-15, -40, 0.5], -0.4, 0, 0, 0, 0]
+    lo = np.r_[np.full(3 * np_, -0.6), [-15, -40, 2.0], -0.4, 0, 0, 0, 0]
     hi = np.r_[np.full(3 * np_, 0.6), [40, 5, 30], 0.4, 5, 5, 5, 5]
+    if hint is not None:
+        # a priori dur : les a priori doux étaient noyés sous les centaines d'écarts au bord (Q2 réel : caméra
+        # à 0,5 m de haut malgré eux)
+        lo[3 * np_:3 * np_ + 3] = hint - [1.5, 1.5, 1.0]
+        hi[3 * np_:3 * np_ + 3] = hint + [1.5, 1.5, 1.0]
+        C0 = np.clip(C0, lo[3 * np_:3 * np_ + 3] + 1e-3, hi[3 * np_:3 * np_ + 3] - 1e-3)
+        x0[3 * np_:3 * np_ + 3] = C0
     starts = [x0]
     # départs multiples : la calibration d'origine peut être loin (lignes du bassin à côté du vrai bassin)
     for dy in (-0.25, 0.25):
