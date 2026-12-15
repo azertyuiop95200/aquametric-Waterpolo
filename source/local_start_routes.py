@@ -748,8 +748,9 @@ def bench_start(job_id: int, variante: str, request: Request, debut: float = 0.0
     if job is None or job.owner_id != user.id or variante not in ("actuelle", "monde", "repare", "cles"):
         raise HTTPException(status_code=404, detail="Analyse ou variante inconnue.")
     from tracking3d_routes import _match_geometry, _sibling_center
-    hint = _match_geometry(db, job) if variante == "cles" else \
-        (_sibling_center(db, job, geometry=True) or _sibling_center(db, job))
+    # « cles » : géométrie complète du match ; « monde »/« repare » : seulement le centre du trépied (le quart de
+    # référence recale librement ses lignes de but sur les plots)
+    hint = _match_geometry(db, job) if variante == "cles" else _sibling_center(db, job)
     started = run_variant(_dir(job), tracking._video_path(job), variante, float(debut), float(fin),
                           remeasure=bool(remesure), center_hint=hint)
     return {"lance": started}
