@@ -611,6 +611,28 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
     extra -= set(ts)
     if extra:
         run(np.array(sorted(extra)), "Contrôle resserré")
+    # Vérification ENTRE les contrôles : la correction est interpolée d'un contrôle au suivant ; si la
+    # calibration de base est saccadée (Q2 réel), l'instant intermédiaire peut être faux alors que les deux
+    # contrôles sont justes. Milieux vérifiés (3 niveaux, jusqu'à ~0,1 s) et recalés si besoin.
+    for _level in range(3):
+        kt_ = sorted(rows)
+        tmp = CorrectedTrack(track, kt_, [rows[t][0] for t in kt_], [rows[t][1] for t in kt_],
+                             [1.0] * len(kt_), C, {}, [0.0] * len(kt_))
+        mids = []
+        for a, c in zip(kt_[:-1], kt_[1:]):
+            if c - a < 0.1:
+                continue
+            da = Rot.from_rotvec(rows[a][0]) * Rot.from_rotvec(rows[c][0]).inv()
+            if da.magnitude() > 0.005 or max(rows[a][3], rows[c][3]) > GOOD_EDGE_PX or rows[a][2] > GOOD_EDGE_PX \
+                    or rows[c][2] > GOOD_EDGE_PX:
+                mids.append(round((a + c) / 2, 3))
+        if not mids:
+            break
+        bad = [t for t, fr, sc in sample_frames(video, np.array(mids))
+               if edge_error(tmp.camera_at(t), fr, L, W, sc, margins) > GOOD_EDGE_PX]
+        if not bad:
+            break
+        run(np.array(bad), "Vérification entre les contrôles")
     kt = sorted(rows)
     rv = [rows[t][0] for t in kt]
     lf = [rows[t][1] for t in kt]
