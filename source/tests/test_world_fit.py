@@ -50,5 +50,5 @@ def test_bench_measures_a_true_and_a_wrong_calibration(tmp_path):
     bad = CameraTrack(ts, np.array([Rot.from_matrix(Rw).as_rotvec()] * 4), np.full(4, cam.K[0, 0]),
                       np.asarray(cam.center, float), (960, 540), {"bassin": {"marges_eau_m": [2, 2, 1, 1]}})
     mg, mb = measure(good, out / "video.mp4", 0, 6, n=6), measure(bad, out / "video.mp4", 0, 6, n=6)
-    assert mg["bonnes_pct"] == 100 and mg["bord_px_median"] < 2 and mg["plots_px_median"] < 3
+    assert mg["bonnes_pct"] == 100 and mg["bord_px_median"] < 2 and mg["plots_m_median"] < 0.3
     assert mb["bonnes_pct"] == 0 and mb["bord_px_median"] > 6

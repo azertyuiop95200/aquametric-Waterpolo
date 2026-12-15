@@ -740,14 +740,15 @@ def match_file(match_id: int, name: str, request: Request, db: Session = Depends
 
 @router.post("/analyser/banc/{job_id}/{variante}")
 def bench_start(job_id: int, variante: str, request: Request, debut: float = 0.0, fin: float = 240.0,
-                db: Session = Depends(get_db)):
+                remesure: int = 0, db: Session = Depends(get_db)):
     """Banc d'essai de la calibration sur un extrait réel (variante « actuelle » ou « monde »)."""
     from tracking3d.bench import run_variant
     user = local_user(request, db)
     job = db.get(Tracking3DJob, job_id)
     if job is None or job.owner_id != user.id or variante not in ("actuelle", "monde"):
         raise HTTPException(status_code=404, detail="Analyse ou variante inconnue.")
-    started = run_variant(_dir(job), tracking._video_path(job), variante, float(debut), float(fin))
+    started = run_variant(_dir(job), tracking._video_path(job), variante, float(debut), float(fin),
+                          remeasure=bool(remesure))
     return {"lance": started}
 
 

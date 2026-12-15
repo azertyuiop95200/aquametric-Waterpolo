@@ -2,9 +2,10 @@
 
 Mesures sans aucune annotation manuelle, calculées sur des images réparties dans un extrait :
   * bord_px   : écart médian entre le contour du bassin projeté et le bord de l'eau vu (image de 640 px) ;
-  * plots_px  : écart médian entre les plots colorés vus sur la plage et le repère réglementaire le plus proche ;
+  * plots_m   : écart médian (m, le long du bassin) entre les plots vus sur la plage et le repère réglementaire
+                le plus proche de leur couleur ;
   * iou       : recouvrement plan d'eau projeté / plan d'eau vu ;
-  * bonne     : image où bord_px ≤ 6 et (plots_px ≤ 8 ou aucun plot vu).
+  * bonne     : image où bord_px ≤ 6 et (plots_m ≤ 0,5 ou aucun plot vu).
 Objectif de l'étape A : au moins 95 % d'images « bonnes ». Le contrôle visuel final reste l'image de
 diagnostic (lignes du bassin tracées sur l'image).
 """
@@ -21,25 +22,25 @@ from .calib_check import WORK_W, edge_error, iou
 from .world_fit import _COLOR_X, DECK_Y, find_markers, sample_frames
 
 GOOD_EDGE = 6.0
-GOOD_MARK = 8.0
+GOOD_MARK = 0.5          # m, le long du bassin
 _RUNNING: dict[str, threading.Thread] = {}
 
 
 def marker_error(cam, fr, sc, L=25.0, W=20.0, m=(1.0, 1.0, 0.3, 0.3)):
+    """Écart (m) le long du bassin entre chaque plot vu et le repère réglementaire le plus proche de sa
+    couleur. Le plot est ramené sur le plan horizontal de la plage : la distance du plot au bord (inconnue,
+    plots posés plus ou moins loin de l'eau) ne compte pas, seule sa position le long du bassin."""
     obs = getattr(fr, "markers", None)
     if obs is None or not len(obs):
         return None
     errs = []
     for x, y, c in obs:
         base = _COLOR_X.get(int(c))
-        xs = sorted(set(list(base) + [L - v for v in base] + ([L / 2] if int(c) == 3 else [])))
-        pts = np.array([[v, W + m[3] + DECK_Y, 0.15] for v in xs] + [[v, -m[2] - DECK_Y, 0.15] for v in xs])
-        Xc = pts @ cam.R.T + cam.t
-        ok = Xc[:, 2] > 0.5
-        if not ok.any():
+        xs = np.array(sorted(set(list(base) + [L - v for v in base] + ([L / 2] if int(c) == 3 else []))))
+        P = cam.backproject_to_height(np.array([x / sc, y / sc]), 0.15)
+        if not np.all(np.isfinite(P)) or not (-5 < P[0] < L + 5) or not (P[1] > W - 2 or P[1] < 2):
             continue
-        uv = cam.project(pts[ok]) * sc
-        errs.append(float(np.min(np.linalg.norm(uv - [x, y], axis=1))))
+        errs.append(float(np.min(np.abs(xs - P[0]))))
     return float(np.median(errs)) if errs else None
 
 
@@ -53,18 +54,18 @@ def measure(track, video, t0, t1, n=32, L=25.0, W=20.0):
         mk = marker_error(cam, fr, sc, L, W, margins)
         j = iou(cam, fr, L, W, sc, margins)
         good = e <= GOOD_EDGE and (mk is None or mk <= GOOD_MARK)
-        rows.append({"t": round(t, 1), "bord_px": round(e, 1), "plots_px": None if mk is None else round(mk, 1),
+        rows.append({"t": round(t, 1), "bord_px": round(e, 1), "plots_m": None if mk is None else round(mk, 2),
                      "plots_vus": int(len(fr.markers)), "iou": round(j, 3), "bonne": bool(good)})
     if not rows:
         return {"images": 0}
     b = [r["bord_px"] for r in rows]
-    p = [r["plots_px"] for r in rows if r["plots_px"] is not None]
+    p = [r["plots_m"] for r in rows if r["plots_m"] is not None]
     return {"images": len(rows), "bonnes_pct": round(100 * sum(r["bonne"] for r in rows) / len(rows), 1),
-            "bord_px_median": round(float(np.median(b)), 1), "plots_px_median": round(float(np.median(p)), 1) if p else None,
+            "bord_px_median": round(float(np.median(b)), 1), "plots_m_median": round(float(np.median(p)), 2) if p else None,
             "iou_median": round(float(np.median([r["iou"] for r in rows])), 3), "detail": rows}
 
 
-def run_variant(job_dir: Path, video, variant: str, t0: float, t1: float, L=25.0, W=20.0):
+def run_variant(job_dir: Path, video, variant: str, t0: float, t1: float, L=25.0, W=20.0, remeasure=False):
     """Calcule la calibration d'une variante sur l'extrait [t0, t1] et ses mesures, en tâche de fond.
     Résultats : <dossier>/banc/<variante>.json (trajectoire) et <variante>_mesures.json."""
     key = f"{job_dir}:{variant}"
@@ -84,6 +85,17 @@ def run_variant(job_dir: Path, video, variant: str, t0: float, t1: float, L=25.0
         t_start = time.time()
         try:
             write(etat="calibration", pct=0, debut=t0, fin=t1)
+            if remeasure and (out / f"{variant}.json").exists():
+                track = load_track(json.loads((out / f"{variant}.json").read_text(encoding="utf-8")))
+                old = json.loads((out / f"{variant}_mesures.json").read_text(encoding="utf-8")) \
+                    if (out / f"{variant}_mesures.json").exists() else {}
+                res = measure(track, video, t0, t1, n=32, L=L, W=W)
+                res.update({k: old[k] for k in ("duree_calibration_s", "calage") if k in old})
+                res.update({"variante": variant, "debut": t0, "fin": t1,
+                            "camera_m": [round(float(v), 2) for v in np.asarray(track.center)]})
+                (out / f"{variant}_mesures.json").write_text(json.dumps(res, ensure_ascii=False), encoding="utf-8")
+                write(etat="fini", pct=100)
+                return
             base_f = out / f"base_{int(t0)}_{int(t1)}.json"
             if base_f.exists():
                 track = load_track(json.loads(base_f.read_text(encoding="utf-8")))
