@@ -509,7 +509,9 @@ def coding_get(match_id: int, request: Request, db: Session = Depends(get_db)):
     period_s, overtime_s = _period_settings(db, match.id)
     return {"events": _rows(coding.csv_text) if coding else [], "equipes": [a, b],
             "revision": coding.revision if coding else 0, "categorie": _default_category(match, coding),
-            "duree_periode": period_s / 60, "duree_prolongation": (overtime_s or period_s) / 60,
+            # P3-490 : prolongation non réglée = "" (« = période » de la page) ; avant, la durée de la période était
+            # renvoyée et un aller-retour GET → POST inventait un réglage « prolongations de 8:00 » dans le rapport.
+            "duree_periode": period_s / 60, "duree_prolongation": overtime_s / 60 if overtime_s else "",
             "longueur_terrain": pool_length(db, match.id)}
 
 
