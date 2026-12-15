@@ -8652,3 +8652,26 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   2ᵉ période ou 2 points ?) — refus motivé existant, rien d'inventé.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p.
+
+
+### 2026-12-14 ~23:40 – 2026-12-15 ~00:30 UTC (passage 276)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 275.
+- Sondes nouvelles : (1) **valeurs « vides » écrites dans les colonnes joueuse / passeuse / gardienne** (« - », « none »,
+  « n/a », « ? ») → joueuses fictives et passes décisives inventées (FAUX, silencieux) → P1-453 ; (2) **issue en symbole**
+  (✗ / ✓) sur sprint / possession → sprint perdu compté gagné (FAUX, silencieux) → P1-450 ; (3) vocabulaire anglais
+  d'exports (« Kickout drawn », « Drew penalty », « Wide », « Post/bar », « Rebound goal ») → P2-443, P2-445 ; (4) chrono
+  « 465 s » → P2-444 ; (5) périodes « Quarter Four », « Q IV », « 4° », « Prolong. 1 » → P2-446 ; (6) situations « 6/5 »,
+  « Even strength » → P2-447 ; (7) bonnets « Bonnet 7 », « Nr. 7 », « 1 GK » (joueuse dédoublée) → P2-448 ; (8) en-têtes
+  « Jersey », « Period # », « Clock (remaining) », « Comments », « Opp GK » → P2-449 ; (9) mots allemands / croates /
+  turcs (« Ausschluss », « Pogodak », « Fünfmeter ») → P2-452. Liens YouTube (live, shorts, nocookie, music,
+  attribution_link) et écritures de tirs au but : tous déjà lus, rien à corriger.
+- Fait : P2-443, P2-444, P2-445, P2-446, P2-447, P2-448, P2-449, P1-450, P2-452, P1-453. P2-451 examiné → rétrogradé P3-451
+  (issue libre sur exclusion / interception : aucune statistique ne l'utilise).
+- Tests : 98 cas ajoutés ; suite complète locale (fichiers rapidocr ignorés) : 3 002 passés (P2-443), 3 035 passés
+  (→ P2-446), 3 060 passés (→ P2-449), puis passage final sur P1-450 → P1-453 (voir commit suivant), 22 sautés à chaque fois.
+- Lacunes : « x » dans une colonne passeuse (coche ou initiale ?) gardé ; « Number » seul en en-tête (bonnet ou n° de
+  ligne ?) non lu ; sigles d'équipe (« GRA » pour Granville) toujours refusés (décision P2-397).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut, continuer les sondes de JUSTESSE (valeurs sentinelles dans d'autres colonnes : zone, x / y « - », note).
