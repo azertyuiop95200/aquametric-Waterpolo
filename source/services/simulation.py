@@ -159,6 +159,14 @@ def _norm(value):
     return " ".join(text.split())
 
 
+def _player_key(value):
+    """P3-474 : nom de joueuse rapproché sans tenir compte de l'ordre des mots (« DUPONT Marie » = « Marie Dupont »),
+    de la casse, des accents ni de la ponctuation (même clé que l'import, ``app_bridge.person_key``) ; les mots de noms
+    de club (« wp », « club »…) retirés par ``_norm`` ne sont pas retirés d'un nom de personne."""
+    from analytics.app_bridge import person_key
+    return person_key(value)
+
+
 def _same_team(a, b):
     na, nb = _norm(a), _norm(b)
     if not na or not nb:
@@ -333,12 +341,12 @@ def _roster_info(db, team_name):
     ]
     merged = {}
     for p in players:
-        merged[_norm(p.name)] = {
+        merged[_player_key(p.name)] = {
             "name": p.name, "role": p.role or "Role to confirm",
             "source": p.source_quality or "roster",
         }
     for p in profiles:
-        merged.setdefault(_norm(p.canonical_name), {
+        merged.setdefault(_player_key(p.canonical_name), {
             "name": p.canonical_name, "role": p.role or "Role to confirm",
             "source": "player intelligence",
         })
@@ -346,7 +354,8 @@ def _roster_info(db, team_name):
     stat_rows = _safe_all(db, LibraryPlayerMatchStat)
     enriched = []
     for item in merged.values():
-        related = [x for x in stat_rows if _norm(x.player_name) == _norm(item["name"])]
+        key = _player_key(item["name"])
+        related = [x for x in stat_rows if _player_key(x.player_name) == key]
         matches = len({x.library_match_id for x in related})
         goals = sum(int(x.goals or 0) for x in related)
         assists = sum(int(x.assists or 0) for x in related)

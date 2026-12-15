@@ -482,14 +482,20 @@ def checks(events, pool=None, names=None, shootout=None):
                 for o in events)
 
         placed = [e for e in events if e['type'] == 'tir' and e['equipe'] == team and e['situation'] == 'jeu_place']
+        # P2-474 : aucune situation de jeu codée dans le match -> « jeu placé » = valeur par défaut, pas une saisie.
+        saisi = any(e['type'] in ('tir', 'possession')
+                    and e['situation'] not in ('', 'jeu_place', 'non_codee', 'penalty', 'tirs_au_but') for e in events)
+        what = (lambda n: _pl(n, f'{n} tir saisi', f'{n} tirs saisis') + ' « jeu placé »') if saisi else (
+            lambda n: _pl(n, f'{n} tir', f'{n} tirs') + ' sans situation codée (« jeu placé » par défaut : aucune situation '
+            'de jeu codée dans le match)')
         even = [e for e in placed if any(_still_man_up(x, e) for x in excl if not _is_brutality(x))]
         brutal = [e for e in placed if e not in even and any(_still_man_up(x, e) for x in excl if _is_brutality(x))]
         if brutal:
-            issues.append(f"{names[team]} : {_pl(len(brutal), f'{len(brutal)} tir saisi', f'{len(brutal)} tirs saisis')} « jeu placé » dans les 4 min de jeu qui "
+            issues.append(f"{names[team]} : {what(len(brutal))} dans les 4 min de jeu qui "
                           f"suivent une brutalité adverse (remplaçante seulement après 4 min, même après un but) sans "
                           f"exclusion de l'équipe qui tire (1er : {_clock(brutal[0])}) — supériorité probable : situation à vérifier.")
         if even:
-            issues.append(f"{names[team]} : {_pl(len(even), f'{len(even)} tir saisi', f'{len(even)} tirs saisis')} « jeu placé » dans les {EXCLUSION_S} s qui suivent "
+            issues.append(f"{names[team]} : {what(len(even))} dans les {EXCLUSION_S} s qui suivent "
                           f"une exclusion adverse, sans but ni ballon adverse codé entre les deux (1er : {_clock(even[0])}) "
                           "— supériorité probable : situation à vérifier.")
     # 4c. Tirs de penalty plus nombreux que les fautes de penalty adverses codées.

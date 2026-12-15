@@ -120,7 +120,16 @@ const rows=[...tb.rows];const dir=th.dataset.d=th.dataset.d==='1'?'-1':'1';rows.
 y=b.cells[i].dataset.v??b.cells[i].innerText;const nx=parseFloat(x),ny=parseFloat(y);return (isNaN(nx)||isNaN(ny)?x.localeCompare(y):nx-ny)*dir});rows.forEach(r=>tb.appendChild(r))});"""
 
 
-def half_pool_svg(shots, pool, colour, w=360):
+def situation_text(S, code):
+    """P2-474 : libellé de situation d'un tir / but pour les infobulles. Aucune situation de jeu codée dans le match
+    (colonne absente ou vide, hors penalties) : « Jeu placé (6c6) » n'est que la valeur par défaut d'une cellule vide,
+    jamais présentée comme saisie -> « situation non codée »."""
+    if code in (None, '', 'jeu_place') and not S.get('situations_tirs_codees', True):
+        return 'situation non codée'
+    return SITUATION_LABEL.get(code, code or '')
+
+
+def half_pool_svg(shots, pool, colour, w=360, S=None):
     """Demi-bassin vu du but attaqué (but en haut). x = distance au but, y = largeur."""
     depth = pool.length / 2
     s = w / pool.width
@@ -137,7 +146,7 @@ def half_pool_svg(shots, pool, colour, w=360):
         if e['x'] is None:
             continue
         cx, cy = e['y'] * s, 14 + min(e['x'], depth) * s
-        tip = E(f"{_hash(e['joueur'] or '?')}{e['joueur'] or '?'} · {SHOT_ISSUE_LABEL.get(e['issue'], e['issue'])} · {SITUATION_LABEL.get(e['situation'], e['situation'])} · {period_label(e['periode'])} {int(e['chrono']//60)}:{int(e['chrono']%60):02d}")
+        tip = E(f"{_hash(e['joueur'] or '?')}{e['joueur'] or '?'} · {SHOT_ISSUE_LABEL.get(e['issue'], e['issue'])} · {situation_text(S or {}, e['situation'])} · {period_label(e['periode'])} {int(e['chrono']//60)}:{int(e['chrono']%60):02d}")
         if e['issue'] == 'but':
             out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="6" fill="{colour}" stroke="var(--surface)" stroke-width="2"><title>{tip}</title></circle>')
         elif e['issue'] == 'arret':
@@ -197,7 +206,7 @@ def score_timeline_svg(S, w=720, h=180):
         for g in tl:
             if g['equipe'] == team:
                 out.append(f'<circle cx="{px(g["t"]):.1f}" cy="{py(g[team]):.1f}" r="4" fill="{col}" stroke="var(--surface)" stroke-width="2">'
-                           f'<title>{E(S["noms"][team])} {_hash(g["joueur"] or "?")}{E(g["joueur"] or "?")}{E(_pname_text(S, team, g["joueur"]))} → {g["A"]}-{g["B"]} ({E(SITUATION_LABEL.get(g["situation"], ""))})</title></circle>')
+                           f'<title>{E(S["noms"][team])} {_hash(g["joueur"] or "?")}{E(g["joueur"] or "?")}{E(_pname_text(S, team, g["joueur"]))} → {g["A"]}-{g["B"]} ({E(situation_text(S, g["situation"]))})</title></circle>')
     out.append('</svg>')
     return ''.join(out)
 
@@ -372,6 +381,18 @@ def uncoded_situations_note(S):
             'Coder la colonne « situation » pour distinguer les phases.</p>')
 
 
+def situations_default_note(S, goals_known=True):
+    """P2-474 : tableau « Situation / Buts/tirs » d'un match où aucune situation de jeu n'est codée : la ligne « Jeu
+    placé (6c6) » réunit tous les tirs hors penalty (valeur par défaut d'une cellule vide), pas des tirs vérifiés à 6
+    contre 6 — le dire sous le tableau."""
+    if not goals_known or S.get('situations_tirs_codees', True):
+        return ''
+    return ('<p class="sub" id="situationsTirsParDefaut">Aucune situation de jeu n\'est codée sur les tirs (supériorité, '
+            'contre-attaque…, hors penalties) : la ligne « Jeu placé (6c6) » réunit tous les tirs hors penalty (valeur par '
+            'défaut d\'une colonne vide), sans vérification du 6 contre 6. Coder la colonne « situation » pour distinguer '
+            'les phases.</p>')
+
+
 def assist_coverage_note(S):
     """P2-120 : part des buts (hors penalties / tirs au but) portant une passe décisive, par équipe dont les passes
     décisives sont mesurées. Un but sans passeuse peut être une passe non codée OU une action individuelle : le
@@ -466,7 +487,11 @@ def player_situations_table(S):
                     f'{cells}<td>{f"{cadres}/{tirs} ({p0(100 * cadres / tirs)})" if known else "–"}</td></tr>')
     return ('<h3 id="tirsJoueuseSituation">Tirs par joueuse et par situation</h3><div style="overflow-x:auto"><table>'
             f'<thead><tr><th>Joueuse</th>{head}<th>Cadrés</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
-            '<p class="sub">Buts/tirs par situation codée (situation non saisie = jeu placé) ; cadrés = buts + arrêts. '
+            '<p class="sub">Buts/tirs par situation codée (situation non saisie = jeu placé'
+            + ('' if S.get('situations_tirs_codees', True) else  # P2-474
+               ' ; aucune situation de jeu n\'est codée dans ce match : la colonne « Jeu placé (6c6) » réunit tous les '
+               'tirs hors penalty, sans vérification du 6 contre 6')
+            + ') ; cadrés = buts + arrêts. '
             'Seuls les tirs dont la tireuse est codée sont comptés ; « – » : aucun tir de la joueuse dans cette situation.'
             + ('' if all(shots_measured(S, T) for T in ('A', 'B')) else
                ' « n/– » : seuls les buts sont codés pour cette équipe (tirs manqués inconnus).') + '</p>')
@@ -502,7 +527,7 @@ def goalkeepers_table(S):
 
     def gk_sits(k):
         v = gsit.get(k) or {}
-        return ' · '.join(f'{E(SITUATION_LABEL.get(sit, sit))} {v[sit]["arrets"]}/{v[sit]["cadres"]}'
+        return ' · '.join(f'{E(situation_text(S, sit))} {v[sit]["arrets"]}/{v[sit]["cadres"]}'  # P2-474
                           for sit in SITUATIONS if sit in v) or '–'
     # P1-251 : seuls les buts de l'adversaire codés -> arrêts, tirs cadrés subis et % inconnus (buts encaissés gardés).
     rows = ''.join(f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} {_hash(j)}{E(j)}{_pname(S, t, j)}</td>'
@@ -1115,7 +1140,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + ''.join(f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])}'
                           '</h3><p class="sub">Aucune action codée (non mesuré).</p></div>' if T in uncoded else
                           f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])} — {shot_head(T, X)}</h3>'
-                          f'{half_pool_svg([e for e in shots if e["equipe"]==T], pool, f"var(--{T})")}'
+                          f'{half_pool_svg([e for e in shots if e["equipe"]==T], pool, f"var(--{T})", S=S)}'
                           f'<p class="sub">{E(issues(X))} · distance moyenne {f1(X["distance_tir_moy"]," m")} (hors penalty)</p>{zone_table(T, X)}{coded_zone_table(T)}{choice(T, X)}</div>'
                           for T, X in (('A', A), ('B', B))) + '</div></section>')
 
@@ -1157,6 +1182,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                              '<p class="sub">Aucune action codée (non mesuré).</p>' if T in uncoded else
                              '<p class="sub">Aucun tir codé : buts et tirs par situation non mesurés.</p>')
                           + '</div>' for T, X in (('A', A), ('B', B))) + '</div>'
+                + situations_default_note(S, goals_known)
                 + after_timeouts_html(S) + after_exclusions_html(S) + '</section>')
 
     def poss_table(X):

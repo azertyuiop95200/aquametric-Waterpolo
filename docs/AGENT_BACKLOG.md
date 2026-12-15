@@ -3677,7 +3677,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   ignorés, aucune initiale devinée) ; ajout à l'effectif (`main.py`, P2-338) : « DUPONT Marie » au même bonnet que
   « Marie Dupont » n'est plus une 2e fiche. `tests/test_player_name_word_order_p2_473.py` (5 tests).
 
+- [x] **P2-474** (passage 282, justesse d'affichage, entrées 1/2 « fichier(s) de stats ») Match où AUCUNE situation de jeu
+  n'est codée (colonne « situation » absente ou vide, hors penalties) : « Jeu placé (6c6) » (valeur par défaut d'une
+  cellule vide) présenté comme saisi — infobulles du graphique du score (« → 1-0 (Jeu placé (6c6)) ») et de la carte
+  des tirs, tableau « Situation / Buts/tirs » sans explication, arrêts par gardienne « Jeu placé (6c6) 1/2 », contrôle
+  de cohérence « 12 tirs saisis « jeu placé » dans les 20 s… ». FAIT : `analytics/report.situation_text` (« situation
+  non codée » dans les infobulles et la colonne gardienne), note `#situationsTirsParDefaut` sous le tableau par
+  situation, note du tableau par joueuse, `consistency` 4b4 « N tirs sans situation codée (« jeu placé » par défaut…) ».
+  Libellés inchangés dès qu'une situation est codée ; export CSV inchangé (convention P1-315 documentée).
+  `tests/test_default_situation_not_presented_p2_474.py` (4 tests).
+
 ### P3 — nettoyage / optimisation
+
+- [x] **P3-474** (passage 282, lacune du passage 281) `services/simulation` (scouting) : joueuses rapprochées par
+  `_norm` (sensible à l'ordre des mots, retirait « wp » / « club » au MILIEU d'un nom de personne) → nouvelle clé
+  `_player_key` = `app_bridge.person_key` (« DUPONT Marie » = « Marie Dupont », accents ignorés).
+  `tests/test_simulation_player_key_p3_474.py` (2 tests).
 
 - [x] **P3-423** (passage 271, accessibilité — jamais sondée) Champs de formulaire SANS nom accessible (lecteur d'écran :
   « zone de texte » sans plus) : page de codage `/codage` ×9 (vidéo locale, liens YouTube, période, temps restant, noms
@@ -8921,3 +8936,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : sondes de cohérence fiche joueuse ↔ rapport du match ↔ export .zip sur un import multi-fichiers réel
   (TestClient), noms translittérés différemment (« Jelena Petrović » / « Petrovic Jelena ») dans le cumul d'équipe.
+
+
+### 2026-12-15 ~05:40–06:25 UTC (passage 282)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 281.
+- Sondes de bout en bout (TestClient, piste du passage 281) : import de 2 fichiers (« Jelena Petrović » / « Petrovic
+  Jelena », « DUPONT Marie » / « Marie Dupont ») → page statistiques, tableurs, export .zip (07_statistiques identique
+  au tableur de la page, rapport du dossier 4 – 2 cohérent, chronologie et durées en tête vérifiées à la main) : aucun
+  écart ; import de 2 × 480 actions : pages en ≤ 0,2 s. Écart trouvé : match sans AUCUNE situation codée → « Jeu placé
+  (6c6) » présenté comme saisi (infobulles, tableau par situation, gardiennes, contrôle « tirs saisis ») → P2-474.
+- Fait : P2-474, P3-474 (clé de nom de joueuse du scouting insensible à l'ordre des mots).
+- Tests : 6 cas ajoutés ; suite complète locale (fichiers rapidocr ignorés) : 3 264 passés / 22 sautés en 10 min 37
+  (P2-474 sans la colonne gardiennes), puis analytics + simulation + tests ciblés : 1 116 passés.
+- Lacunes : export CSV par joueuse garde `buts_jeu_place` = total quand aucune situation n'est codée (convention P1-315,
+  testée et documentée — piste : en-tête explicatif dans le README de 07_statistiques) ; numérotation des dossiers du
+  .zip en double (`07_rosters` / `07_statistiques`, `08_official_context` / `08_suivi_video`) — P3 cosmétique.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : README de 07_statistiques (situation vide = jeu placé dans le tableur), sondes « Ajouter » un fichier à un
+  match codé dans l'application (situations par défaut de l'interface de codage vs fichier sans situation).
