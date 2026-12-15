@@ -88,3 +88,16 @@ def test_one_window_far_off_is_rescued_alone(tmp_path):
     new, q = fit_track(tr, out / "video.mp4", L=29.0, end_s=6, n_frames=16)
     err = np.median(np.linalg.norm(new.camera_at(5.0).project(P + [2.0, 0, 0]) - cam.project(P), axis=1))
     assert err < 10, err
+
+
+def test_repair_finds_a_frame_from_scratch_when_far_off(tmp_path):
+    from tracking3d.world_fit import repair_track
+    out, cam = _setup(tmp_path)
+    ts = np.linspace(0, 6, 13)
+    rv = [Rot.from_matrix(cam.R @ Rot.from_euler("z", 25, degrees=True).as_matrix()).as_rotvec()] * len(ts)
+    tr = CameraTrack(ts, np.array(rv), np.full(len(ts), cam.K[0, 0] * 1.2), np.asarray(cam.center, float), (960, 540),
+                     {"bassin": {"marges_eau_m": [2, 2, 1, 1]}})
+    P = np.array([[x, y, 0] for x in np.linspace(0, 25, 6) for y in np.linspace(0, 20, 5)], float)
+    err = lambda c: np.median(np.linalg.norm(c.project(P) - cam.project(P), axis=1))
+    fixed, q = repair_track(tr, out / "video.mp4", start_s=0, end_s=6, step_s=1.0)
+    assert err(tr.camera_at(2.25)) > 100 and err(fixed.camera_at(2.25)) < 10, (err(fixed.camera_at(2.25)), q)

@@ -508,6 +508,47 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
                 e1 = edge_error(Camera(K, R, -R @ C, b.image_size), fr, L, W, sc, margins)
                 if best is None or e1 < best[0]:
                     best = (e1, sol.x)
+            if (best is None or best[0] > GOOD_EDGE_PX) and e0 > 20.0:
+                # R35 : fenêtre entière fausse (Q2 et Q4 réels) : recherche globale de l'orientation de cette
+                # image (panoramique ±40°, inclinaison, zoom), notée sur le bord de l'eau et les plots, puis
+                # affinage des trois meilleures.
+                Rref = last_good[0] if last_good is not None else b.R
+                fref = last_good[1] if last_good is not None else b.K[0, 0]
+                grid = []
+                for yaw in np.arange(-0.7, 0.701, 0.05):
+                    Ry = Rref @ Rot.from_euler("z", yaw).as_matrix()
+                    for tilt in (-0.06, 0.0, 0.06):
+                        Rt = Rot.from_euler("x", tilt).as_matrix() @ Ry
+                        for fk in (0.75, 0.9, 1.0, 1.15, 1.35):
+                            K = b.K.copy()
+                            K[0, 0] = K[1, 1] = fref * fk
+                            cam = Camera(K, Rt, -Rt @ C, b.image_size)
+                            r = np.r_[_edge_residuals(cam, fr, outline, sc),
+                                      _marker_residuals(cam, fr, sc, L, W, margins, goals)]
+                            grid.append((float(np.sum(np.minimum(np.abs(r), 8.0))), Rt, fref * fk))
+                grid.sort(key=lambda g: g[0])
+                for _, Rt, f in grid[:3]:
+                    x0 = np.r_[Rot.from_matrix(Rt @ b.R.T).as_rotvec(), np.log(f / b.K[0, 0])]
+
+                    def res2(x, x0=x0):
+                        R = Rot.from_rotvec(x[:3]).as_matrix() @ b.R
+                        K = b.K.copy()
+                        K[0, 0] *= np.exp(x[3])
+                        K[1, 1] *= np.exp(x[3])
+                        cam = Camera(K, R, -R @ C, b.image_size)
+                        return np.r_[_edge_residuals(cam, fr, outline, sc),
+                                     _marker_residuals(cam, fr, sc, L, W, margins, goals), 5.0 * (x[3] - x0[3])]
+                    try:
+                        sol = least_squares(res2, x0, loss="soft_l1", f_scale=4.0, max_nfev=80)
+                    except Exception:  # noqa: BLE001
+                        continue
+                    R = Rot.from_rotvec(sol.x[:3]).as_matrix() @ b.R
+                    K = b.K.copy()
+                    K[0, 0] *= np.exp(sol.x[3])
+                    K[1, 1] *= np.exp(sol.x[3])
+                    e1 = edge_error(Camera(K, R, -R @ C, b.image_size), fr, L, W, sc, margins)
+                    if best is None or e1 < best[0]:
+                        best = (e1, sol.x)
             if best is not None and best[0] < 0.5 * e0:
                 dR, dlf, e = best[1][:3], float(best[1][3]), best[0]
         Rn = Rot.from_rotvec(dR).as_matrix() @ b.R
