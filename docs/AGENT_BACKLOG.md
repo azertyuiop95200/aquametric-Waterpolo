@@ -3558,6 +3558,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   rapport : « – ». Trouvé par une sonde de cohérence des 3 tableurs (3 000 codages aléatoires : somme des périodes =
   total pour buts, tirs, possessions, exclusions, pertes, arrêts, supériorités ; somme joueuses ≤ équipe) — seul écart.
   `tests/test_one_side_exclusions_per_period_p1_458.py` (3, 2 échouent sans le correctif).
+- [x] **P1-459** (passage 278, JUSTESSE des pourcentages hors rapport, entrées 1/2/3) (1) Bandeau « Statistiques codées »
+  de la page du match (`templates/_coded_stats_notice.html`) : efficacité arrondie d'abord à 1 décimale
+  (`coded_stats_notice._team_rows`, `app_bridge._coded_situations`) puis à l'entier par `pct(…, 0)` = DOUBLE arrondi :
+  5 buts / 11 tirs = 45,45 % → 45,5 → « 46 % » alors que le rapport statistique dit 45 % (200 couples buts/tirs ≤ 100
+  concernés : 5/11, 5/13, 10/22…). Le gabarit recalcule maintenant depuis buts / tirs (lignes équipes et situations) ;
+  les données (1 décimale, utilisées aussi par la lecture tactique) inchangées. (2) **P2-459** Cumul de la fiche équipe
+  (`services/team_season_stats`) : `round()` (au pair) → 1 but / 8 tirs = « 12 % » (rapport : 13 %, P2-192), moyenne
+  1,25 → « 1,2 » ; maintenant `half_up` / `_half_up_dec` (pourcentages, moyennes / match, buts par possession, durée
+  moyenne pondérée). `tests/test_percent_double_rounding_p1_459.py` (3, 2 échouent sans le correctif).
+  Restent (P3, non statistiques) : indices de confiance `pct(x * 100, 0)` sur valeurs déjà arrondies (profils, scouting).
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D

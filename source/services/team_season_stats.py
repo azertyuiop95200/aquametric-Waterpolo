@@ -12,7 +12,15 @@ import io
 
 from sqlalchemy import select
 
+from analytics.rounding import half_up
+
 MAX_MATCHES = 30
+
+
+def _half_up_dec(v, decimals):
+    """P2-459 : arrondi décimal moitié vers le haut (5 / 4 = 1,25 -> 1,3 ; round() donnait 1,2)."""
+    f = 10 ** decimals
+    return half_up(v * f) / f
 # indicateur -> (numérateur, dénominateur, facteur) ; dénominateur ("adv", clé) = colonne de l'adversaire
 RATIOS = {
     "pct_tir": ("buts", "tirs", 100),
@@ -61,7 +69,7 @@ def _box_values(rows, side):
             out[key] = (sum(r[src] for r in mine), None)
     b, t = out.get("buts", (None,))[0], out.get("tirs", (None,))[0]
     if b is not None and t:
-        out["pct_tir"] = (round(100 * b / t), None)
+        out["pct_tir"] = (half_up(100 * b / t), None)
     return out
 
 
@@ -133,7 +141,7 @@ def team_season_stats(db, team, owner_id, scores=None):
                 pairs = [(d[key][0], d["possessions"][0]) for d in per_match
                          if d.get(key, (None,))[0] is not None and d.get("possessions", (None,))[0]]
                 den = sum(p for _, p in pairs)
-                total = round(sum(v * p for v, p in pairs) / den, 1) if den else None
+                total = _half_up_dec(sum(v * p for v, p in pairs) / den, 1) if den else None
             else:
                 num_k, den_k, factor = spec
                 pairs = []
@@ -144,14 +152,15 @@ def team_season_stats(db, team, owner_id, scores=None):
                         pairs.append((a, b))
                 den = sum(b for _, b in pairs)
                 # pourcentages arrondis à l'unité comme le rapport (P3-78 : 67 %, pas 66,7 %)
-                total = (round(100 * sum(a for a, _ in pairs) / den) if factor == 100
-                         else round(sum(a for a, _ in pairs) / den, 2)) if den else None
+                # P2-459 : moitié vers le haut (1/8 = 13 %, comme le rapport), pas l'arrondi au pair de round()
+                total = (half_up(100 * sum(a for a, _ in pairs) / den) if factor == 100
+                         else _half_up_dec(sum(a for a, _ in pairs) / den, 2)) if den else None
             out.append({"key": key, "label": label, "total": total, "per_match": None, "measured": len(pairs),
                         "ratio": True, "percent": key != "buts_par_possession" and key != "duree_possession_moy"})
             continue
         vals = [d[key][0] for d in per_match if d.get(key, (None,))[0] is not None]
         total = sum(vals) if vals else None
         out.append({"key": key, "label": label, "total": total,
-                    "per_match": round(total / len(vals), 1) if vals else None, "measured": len(vals),
+                    "per_match": _half_up_dec(total / len(vals), 1) if vals else None, "measured": len(vals),
                     "ratio": False, "percent": False})
     return {"rows": out, "matches": n, "partial": partial, "box": len(box)}
