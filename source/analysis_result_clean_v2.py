@@ -258,6 +258,18 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
     return {"players": len(rows), "goals": goals, "score_check": check, "goals_complete": complete}
 
 
+def _team_sheet_summary(db, match) -> dict | None:
+    """P2-508 : tableau de totaux par équipe importé (score tel qu'importé), None sinon."""
+    try:
+        from match_stats_routes import _team_sheet
+        sheet = _team_sheet(db, match)
+    except Exception:
+        return None
+    if not sheet:
+        return None
+    return {"goals": {"A": sheet["A"]["buts"], "B": sheet["B"]["buts"]}, "checks": len(sheet.get("verifier") or [])}
+
+
 def _tracking_state(db: Session | None, match) -> dict | None:
     """P2-303 : état du suivi vidéo (étape 3) sur la page résultat — terminé, en cours ou en échec avec sa raison,
     au lieu d'une étape « à faire » muette après un suivi lancé."""
@@ -374,6 +386,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "timebase_notice": _timebase_notice(db, match) if stats_summary else "",
             "unified_timeline": _unified_timeline(snapshot, stats_summary, db, match),
             "box_score": _box_score_summary(db, match, snapshot),
+            "team_sheet": _team_sheet_summary(db, match),
             "tracking_state": _tracking_state(db, match),
             "video_prefix": _video_prefix(db, match),
             "youtube_parts": youtube_parts,

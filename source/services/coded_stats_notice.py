@@ -15,7 +15,7 @@ def coded_stats_notice(db, match) -> dict | None:
         from match_stats_routes import _coding
         coding = _coding(db, match.id)
         if not coding or not coding.event_count:
-            return _box_only_notice(db, match)
+            return _box_only_notice(db, match) or _team_sheet_notice(db, match)
         summary = _stats_summary(db, match)
     except Exception:
         return None
@@ -49,6 +49,11 @@ def coded_stats_json(db, match) -> dict | None:
     def _score(value):
         return None if value in (None, "?") else int(value)
 
+    if notice.get("team_sheet_only"):  # P2-508
+        return {"source": "tableau de totaux par équipe importé (sans joueuses ni chronologie)", "actions": 0,
+                "players": 0, "teams": {"A": notice["name_a"], "B": notice["name_b"]},
+                "score": {"A": _score(notice["score_a"]), "B": _score(notice["score_b"])},
+                "shots_by_team": [], "situations": [], "report_url": f"/matches/{match.id}/statistiques"}
     if notice.get("box_only"):
         return {"source": "feuille de totaux par joueuse importée (sans chronologie)", "actions": 0,
                 "players": notice["players"], "teams": {"A": notice["name_a"], "B": notice["name_b"]},
@@ -83,6 +88,23 @@ def _box_only_notice(db, match) -> dict | None:
             "name_a": name_a or "Équipe A", "name_b": name_b or "Équipe B",
             "score_a": "?" if goals.get("A") is None else str(goals["A"]),
             "score_b": "?" if goals.get("B") is None else str(goals["B"]),
+            "teams": [], "situations": []}
+
+
+def _team_sheet_notice(db, match) -> dict | None:
+    """P2-508 : aucune action codée ni feuille par joueuse, mais un tableau de totaux par équipe importé : score du
+    tableau (tel qu'importé) au lieu d'un silence dans les listes de matchs et sur la page résultat."""
+    try:
+        from match_stats_routes import _coding, _names, _team_sheet
+        sheet = _team_sheet(db, match)
+        if not sheet:
+            return None
+        name_a, name_b = _names(match, _coding(db, match.id))
+    except Exception:
+        return None
+    return {"team_sheet_only": True, "box_only": False, "count": 0, "players": 0,
+            "name_a": name_a or "Équipe A", "name_b": name_b or "Équipe B",
+            "score_a": str(sheet["A"]["buts"]), "score_b": str(sheet["B"]["buts"]),
             "teams": [], "situations": []}
 
 

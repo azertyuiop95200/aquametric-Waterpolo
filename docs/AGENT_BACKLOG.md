@@ -3712,6 +3712,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   comparatif / tableur équipes, ni comparé au codage ; conservé à l'enregistrement (`to_csv` / `from_csv`) et réuni entre
   deux fichiers (valeurs différentes = ligne refusée). Case illisible = ligne refusée (« entier signé »). Une colonne +/-
   seule ne fait pas une feuille de totaux. `tests/test_box_plus_minus_p2_504.py` (5).
+- [x] **P2-508** (passage 294, suite de P2-507) Match à tableau d'équipes seul : score dans les listes de matchs
+  (`main._coded_scores`, requête groupée `MatchTeamSheet`), bandeau « statistiques codées ou importées »
+  (`services/coded_stats_notice._team_sheet_notice`, JSON `coded_stats_json` source « tableau de totaux par équipe »),
+  page résultat : score d'en-tête `#heroScoreTeamSheet`, étape 2 faite `#stepStatsTeamSheet`, note `#teamSheetOnlyNote`
+  (nombre de points à vérifier). `tests/test_team_sheet_import_p2_507.py` (+1) ; suite complète : 3 373 passés / 22 sautés. Reste : export .zip / CSV équipes.
 - [x] **P2-506** (passage 294) Lecture PURE d'un tableau de totaux par équipe (`analytics/team_sheet.py`) : score et
   score par période via `app_bridge.team_goal_sheet` (même lecture que le contrôle du score), autres indicateurs
   reconnus (mêmes noms de colonnes que la feuille par joueuse : tirs, cadrés, exclusions commises / provoquées,
@@ -9363,13 +9368,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
   P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 293.
 - Fait (entrées 1/2 « fichier(s) de stats », piste du passage 293) : P2-506 (lecture pure du tableau de totaux par
-  équipe), P2-507 (import seul enregistré + section de rapport, score d'en-tête, écart avec un codage ultérieur).
+  équipe), P2-507 (import seul enregistré + section de rapport, score d'en-tête, écart avec un codage ultérieur),
+  P2-508 (score du tableau dans les listes de matchs, le bandeau et la page résultat).
 - Tests : 9 cas ajoutés (2 fichiers) ; 1 test adapté au nouveau comportement voulu (P2-490 : réimport SEUL de
   l'export « Tableur équipes » / « statistiques_periodes » de l'appli n'est plus refusé : il est enregistré et le score
   1 – 0 revient, sans aucune action fabriquée — les refus expliqués de la fusion d'actions restent testés) ; suite
   complète locale (fichiers rapidocr ignorés) : 3 371 passés / 1 échec (ce test, adapté puis vert) / 22 sautés (~12 min 45).
-- Lacunes : P2-508 (score du tableau d'équipes dans les listes de matchs et sur la page résultat ; export .zip / CSV
-  équipes) ; plusieurs tableaux d'équipes dans un même import (seul le cas « un fichier » est lu seul).
+- Lacunes : export .zip / « Tableur équipes » d'un match à tableau d'équipes seul (vide) ; plusieurs tableaux
+  d'équipes dans un même import (seul le cas « un fichier » est lu seul) ; cumul de saison n'inclut pas ces matchs.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
-  à défaut : P2-508.
+  à défaut : export « Tableur équipes » / .zip d'un match à tableau d'équipes seul, puis cumul de saison.

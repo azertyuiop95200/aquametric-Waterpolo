@@ -720,8 +720,14 @@ def _coded_scores(db, matches, coded, boxes):
     """
     from services.coded_stats_notice import coded_stats_notice
     out = {}
+    try:  # P2-508 : match dont la seule donnée est un tableau de totaux par équipe importé
+        from match_stats_models import MatchTeamSheet
+        ids = [m.id for m in matches]
+        sheets = set(db.scalars(select(MatchTeamSheet.match_id).where(MatchTeamSheet.match_id.in_(ids)))) if ids else set()
+    except Exception:
+        sheets = set()
     for m in matches:
-        if not ((coded or {}).get(m.id) or (boxes or {}).get(m.id)):
+        if not ((coded or {}).get(m.id) or (boxes or {}).get(m.id) or m.id in sheets):
             continue
         try:
             notice = coded_stats_notice(db, m)

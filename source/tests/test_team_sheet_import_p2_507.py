@@ -56,3 +56,20 @@ def test_unrecognised_teams_still_refused():
     client = _client()
     r = _new(client, "Statistique;Lyon;Paris\nButs;9;7\n")
     assert r.status_code == 400
+
+
+def test_result_page_and_lists_show_team_sheet_score_p2_508():
+    client = _client()
+    r = _new(client, SHEET)
+    match_id = int(r.headers["location"].split("/")[2])
+    html = client.get(f"/matches/{match_id}/analysis/result").text
+    assert '<b>9 – 7</b> <small id="heroScoreTeamSheet">' in html
+    assert 'id="stepStatsTeamSheet"' in html and 'id="teamSheetOnlyNote"' in html
+    assert "1 point à vérifier" in html
+    from main import _coded_scores
+    from db import SessionLocal
+    from models import Match
+    with SessionLocal() as db:
+        m = db.get(Match, match_id)
+        score = _coded_scores(db, [m], {}, {}).get(match_id)
+    assert score and (score["a"], score["b"]) == ("9", "7")
