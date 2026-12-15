@@ -31,7 +31,8 @@ FULL_LABELS = {'buts_sup': 'Buts en supériorité', 'tirs_sup': 'Tirs en supéri
                'penalties_obtenus': 'Penalties obtenus', 'arrets': 'Arrêts gardienne', 'buts_encaisses': 'Buts encaissés (gardienne)',
                'interceptions': 'Interceptions',
                'pertes': 'Pertes de balle', 'sprints': 'Sprints gagnés'}
-_SINGULAR = {'buts': 'but', 'tirs': 'tir', 'exclusions': 'exclusion'}
+_SINGULAR = {'buts': 'but', 'tirs': 'tir', 'exclusions': 'exclusion', 'tirs cadrés': 'tir cadré',
+             'buts encaissés': 'but encaissé'}
 
 
 def _nb(n, label):
@@ -838,7 +839,7 @@ def compare_with_coding(rows, events, names=None):
     if not rows or not events:
         return []
     compared = ('buts', 'tirs', 'exclusions', 'passes_dec', 'arrets', 'excl_provoquees', 'penalties_concedes',
-                'penalties_obtenus')
+                'penalties_obtenus', 'tirs_cadres', 'buts_encaisses')
     other = {'A': 'B', 'B': 'A'}
     coded = {}
     # P1-247 : une équipe sans AUCUNE action codée (codage de sa seule équipe, P1-245) n'est pas comparée sur ses propres
@@ -862,6 +863,7 @@ def compare_with_coding(rows, events, names=None):
         if e['type'] == 'tir':
             if e.get('joueur'):
                 attributed['tirs'].add(T)
+                attributed['tirs_cadres'].add(T)  # P2-494 : cadré = but ou arrêt (même définition que le rapport)
             if e['issue'] == 'but' and e.get('joueur2') and e.get('situation') != 'penalty':  # P1-130
                 slot(T, e['joueur2'])['passes_dec'] += 1
                 attributed['passes_dec'].add(T)
@@ -869,6 +871,8 @@ def compare_with_coding(rows, events, names=None):
                 attributed['arrets'].add(other[T])
                 if e['issue'] == 'arret':
                     slot(other[T], e['gardienne'])['arrets'] += 1
+                else:
+                    slot(other[T], e['gardienne'])['buts_encaisses'] += 1
         elif e['type'] in ('exclusion', 'penalty_concede'):
             if e.get('joueur2'):
                 # P1-78 : penalty provoqué compté à part ; ajouté aux exclusions provoquées seulement pour une feuille
@@ -885,6 +889,7 @@ def compare_with_coding(rows, events, names=None):
         if e['type'] == 'tir':
             c['tirs'] += 1
             c['buts'] += e['issue'] == 'but'
+            c['tirs_cadres'] += e['issue'] in ('but', 'arret')
         elif e['type'] == 'exclusion':
             c['exclusions'] += 1
         elif e['type'] == 'penalty_concede':
@@ -901,7 +906,15 @@ def compare_with_coding(rows, events, names=None):
     for T in ('A', 'B'):
         if not misses[T]:
             attributed['tirs'].discard(T)
+            attributed['tirs_cadres'].discard(T)
             attributed['arrets'].discard(other[T])
+    # P2-494 : buts encaissés par gardienne comparés seulement si TOUS les buts adverses codés nomment la gardienne
+    # (sinon un but sans gardienne notée ferait signaler « 3 buts encaissés sur la feuille, 2 dans le codage »).
+    for T in ('A', 'B'):
+        if T not in attributed['arrets'] or any(e['equipe'] == other[T] and e['issue'] == 'but' and not e.get('gardienne')
+                                                for e in coded_shots):
+            continue
+        attributed['buts_encaisses'].add(T)
     out = []
     for T in ('A', 'B'):
         mine = [r for r in rows if r['equipe'] == T]

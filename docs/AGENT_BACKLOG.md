@@ -3704,9 +3704,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   colonnes viennent de deux fichiers) ; `box_score.conceded_checks` (branché dans `/statistiques`) signale « à vérifier »
   si les buts encaissés des gardiennes ≠ buts adverses (seulement si TOUTES les lignes adverses donnent les buts) ou si
   arrêts + encaissés > tirs cadrés adverses. « GA » seul reste non lu (ambigu avec « G/A » buts/tirs).
-  `gardienne_tirs_cadres_subis` reste non lue (= arrêts + encaissés, redondante). Pas encore comparés au codage
-  (`compare_with_coding`) : à faire si besoin (définition « cadré » = but + arrêt à vérifier côté codage).
-  `tests/test_box_on_target_conceded_p2_494.py` (8) ; test P2-493 mis à jour (colonnes désormais lues).
+  `gardienne_tirs_cadres_subis` reste non lue (= arrêts + encaissés, redondante).
+  `tests/test_box_on_target_conceded_p2_494.py` (9) ; test P2-493 mis à jour (colonnes désormais lues).
+- [x] **P2-495** (passage 290, suite de P2-494) Écarts feuille / codage (`box_score.compare_with_coding`) étendus aux
+  tirs cadrés par joueuse (cadré = but ou arrêt, même définition que le rapport ; mêmes conditions que les tirs :
+  tireuse codée, équipe avec tirs manqués codés — P1-252) et aux buts encaissés par gardienne (seulement si TOUS les
+  buts adverses codés nomment la gardienne, sinon un but sans gardienne notée inventerait un écart). Singulier
+  « 1 tir cadré », « 1 but encaissé ». 2 tests dans `tests/test_box_on_target_conceded_p2_494.py`.
 - [x] **P2-493** (passage 289, sonde « réimporter ses propres exports », entrées 1/2 « fichier(s) de stats ») Export
   `statistiques_joueuses.csv` de l'appli réimporté comme feuille de totaux : « gardienne_arrets » et les buts / tirs par
   situation (« buts_superiorite », « tirs_superiorite », « buts_penalty », « tirs_penalty », « buts_contre_attaque »,

@@ -98,3 +98,35 @@ def test_season_box_values_include_on_target():
     assert _box_values(rows, "A")["cadres"] == (4, None)
     rows, _ = _parse("Equipe,Bonnet,Buts,Tirs,Tirs cadrés\nGranville,4,2,5,3\nGranville,5,1,2,\n")
     assert "cadres" not in _box_values(rows, "A")  # une ligne sans la colonne : total partiel, non mesuré
+
+
+def _events(text):
+    from analytics.events import load_events
+    return load_events(text)[0]
+
+
+CODED = ("periode,chrono,equipe,joueur,type,issue,gardienne\n"
+         "1,7:00,A,4,tir,but,1\n1,6:00,A,4,tir,arret,1\n1,5:00,A,4,tir,hors_cadre,\n"
+         "1,4:00,B,7,tir,but,1\n1,3:00,B,7,tir,arret,1\n")
+
+
+def test_coding_comparison_on_target_and_conceded():
+    from analytics.box_score import compare_with_coding
+    sheet = ("Equipe,Bonnet,Buts,Tirs,Tirs cadrés,Arrêts,Buts encaissés\n"
+             "Granville,4,1,3,2,,\nGranville,1,0,0,0,1,1\nLille,7,1,2,2,,\nLille,1,0,0,0,1,1\n")
+    rows, errors = _parse(sheet)
+    assert not errors
+    assert compare_with_coding(rows, _events(CODED), NAMES) == []
+    wrong = sheet.replace("Granville,4,1,3,2", "Granville,4,1,3,3").replace("Lille,1,0,0,0,1,1", "Lille,1,0,0,0,1,2")
+    rows, _ = _parse(wrong)
+    msgs = compare_with_coding(rows, _events(CODED), NAMES)
+    assert "Granville 4 : 3 tirs cadrés sur la feuille, 2 dans le codage." in " ".join(msgs) or \
+        any("3 tirs cadrés sur la feuille, 2 dans le codage" in m for m in msgs), msgs
+    assert any("2 buts encaissés sur la feuille, 1 dans le codage" in m for m in msgs), msgs
+
+
+def test_conceded_not_compared_when_a_goal_lacks_goalkeeper():
+    from analytics.box_score import compare_with_coding
+    coded = CODED + "2,7:00,B,7,tir,but,\n"  # but de Lille sans gardienne notée
+    rows, _ = _parse("Equipe,Bonnet,Buts,Buts encaissés\nGranville,1,0,2\nLille,7,2,\n")
+    assert not any("encaissé" in m for m in compare_with_coding(rows, _events(coded), NAMES))
