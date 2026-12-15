@@ -40,6 +40,18 @@ BOX_COLUMNS = {"buts": "buts", "tirs": "tirs", "tirs_cadres": "tirs_cadres", "pa
                "gardienne_arrets": "arrets", "plus_moins": "plus_moins", "minutes": "minutes"}
 
 
+def _foul_periods(row):
+    """P2-517 : fautes personnelles PAR PÉRIODE de la joueuse dans ce match ([(libellé, n)], P5/P6 = prolongations),
+    lues dans le tableur joueuses du codage (P2-40) ou la feuille de totaux importée (P2-515/516). Case vide ou colonne
+    absente = période non mesurée, jamais 0 ; aucun total sur les matchs (une période sans colonne peut cacher des fautes)."""
+    out = []
+    for p in range(1, 7):
+        v = _number(row.get(f"fautes_perso_p{p}"))
+        if isinstance(v, int) and v >= 0:
+            out.append((f"P{p}" if p <= 4 else f"prol. {p - 4}", v))
+    return out
+
+
 def _norm(x):
     x = fold_ascii(x)  # P2-430 : un nom cyrillique / grec n'est plus réduit à « » (toutes égales entre elles)
     # P2-473 : mots triés — « DUPONT Marie » (feuilles officielles : nom de famille d'abord) = « Marie Dupont » de
@@ -139,6 +151,7 @@ def _box_only_rows(db, player, owner_id, team_name, exclude_ids, limit, cache=No
             "read_name": read_name,
             "name_differs": bool(read_name and how == "bonnet" and _norm(read_name) != _norm(player.name)),
             "source": "feuille",
+            "foul_periods": _foul_periods(row),
         })
     return out
 
@@ -194,6 +207,7 @@ def player_coded_history(db, player, owner_id, cache=None):
             "read_name": read_name,
             "name_differs": bool(read_name and how == "bonnet" and _norm(read_name) != _norm(player.name)),
             "source": "codage",
+            "foul_periods": _foul_periods(row),
             # P2-272 : codage arrêté avant la fin (période réglementaire sans aucune action codée) -> comptes
             # sous-estimés : signalé sur la ligne et hors total (même règle que le cumul d'équipe P2-270).
             "partial_periods": missing,

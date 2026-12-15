@@ -3712,6 +3712,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   comparatif / tableur équipes, ni comparé au codage ; conservé à l'enregistrement (`to_csv` / `from_csv`) et réuni entre
   deux fichiers (valeurs différentes = ligne refusée). Case illisible = ligne refusée (« entier signé »). Une colonne +/-
   seule ne fait pas une feuille de totaux. `tests/test_box_plus_minus_p2_504.py` (5).
+- [x] **P2-517** (passage 298, lacune du passage 296) Fiche joueuse : fautes personnelles PAR PÉRIODE de chaque match
+  affichées sous le match (« Fautes perso. par période : P1 1 · P3 1 », prol. 1/2 pour P5/P6), lues dans la feuille de
+  totaux importée (P2-515/516) ou le tableur joueuses du codage (P2-40 : colonnes des seules périodes où une faute est
+  codée). Case vide / colonne absente = période non affichée (jamais 0 supposé) ; aucun total sur les matchs.
+  `services/player_coded_stats._foul_periods`, `templates/player_detail.html` (`data-foul-periods`).
+  `tests/test_player_foul_periods_p2_517.py` (2).
 - [x] **P2-516** (passage 297, lacune du passage 296) Feuilles de totaux PAR JOUEUSE d'une seule période (un fichier
   par période) : avant, lignes aux valeurs différentes ignorées (« déjà présente avec des valeurs différentes »). FAIT :
   période DÉCLARÉE (même liste `periodes_fichiers` que P2-513, libellé « Période de « fichier » ») →
@@ -9489,3 +9495,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : nettoyage P3-1 (chaîne capture_turbo v4…v15) ou affichage des fautes par période dans la fiche joueuse.
+
+
+### 2026-12-15 ~21:40–22:15 UTC (passage 298)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 297.
+- Fait (entrées 1/2 « fichier(s) de stats », lacune du passage 296) : P2-517 (fautes personnelles par période sur la
+  fiche joueuse, match par match, feuille importée ou codage ; jamais 0 supposé, aucun total).
+- Tests : 2 cas ajoutés (1 fichier) ; suite complète locale (fichiers rapidocr ignorés) : 3 397 passés / 22 sautés
+  (12 min 19, avant push).
+- Lacunes : tableur joueuses du codage n'a de colonnes `fautes_perso_pN` que pour les périodes où une faute est codée
+  (P1 sans aucune faute : non affichée plutôt que « 0 ») — acceptable, piste : colonnes des 4 périodes codées.
+  Le chantier P3-1 (aplatir capture_turbo v5…v16) reste risqué sans CI « Mobile Regression » verte (P1-31).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : colonnes de fautes par période pour toutes les périodes codées, ou option déclarée « joueuse absente = 0 ».
