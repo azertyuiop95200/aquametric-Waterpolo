@@ -3084,6 +3084,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     if conflicts is not None:
         conflicts.extend(score_column_conflicts(kept))
         conflicts.extend(team_sheet_conflicts(team_sheets, kept))
+    _join_name_only_players(kept, roster, conflicts)
     for row in kept:
         team = str(row.get('equipe', '')).upper()
         row['nom'] = roster.get((team, row.get('joueur', '')), '') if row.get('joueur') else ''
@@ -3153,6 +3154,48 @@ def _collect_names(label, rows, roster, conflicts):
             cap = row.get(role, '')
         if cap:
             _register_name(label, roster, conflicts, team, cap, name)
+
+
+def _join_name_only_players(kept, roster, conflicts):
+    """P1-470 : une joueuse désignée par son NOM seul dans un fichier (journal sans bonnet, P1-153 / P2-464) et par bonnet
+    + même nom dans un autre : avant, deux lignes dans le tableau des joueuses (« Dupont » 1 but, « #7 Dupont » 1 tir),
+    ses statistiques coupées en deux. Le nom est relié au bonnet quand UN SEUL bonnet de l'équipe porte ce nom (sinon
+    rien n'est deviné, signalé) ; chaque rapprochement est listé « à vérifier »."""
+    by_name = {}
+    for (team, cap), name in roster.items():
+        if name and any(ch.isdigit() for ch in str(cap)):
+            by_name.setdefault((team, _norm_name(name)), set()).add(cap)
+    if not by_name:
+        return
+    joined, ambiguous = {}, set()
+    other = {'A': 'B', 'B': 'A'}
+    for row in kept:
+        team = str(row.get('equipe', '')).upper()
+        if team not in other:
+            continue
+        mate_team = (team if row.get('type') in ('tir', 'passe')
+                     else other[team] if row.get('type') in ('exclusion', 'penalty_concede') else None)
+        for field, side in (('joueur', team), ('gardienne', other[team]), ('joueur2', mate_team)):
+            player = str(row.get(field) or '').strip()
+            if not side or not player or any(ch.isdigit() for ch in player) or (side, player) in roster:
+                continue
+            caps = by_name.get((side, _norm_name(player)))
+            if not caps:
+                continue
+            if len(caps) > 1:
+                ambiguous.add((side, player, tuple(sorted(caps, key=lambda c: (len(c), c)))))
+                continue
+            cap = next(iter(caps))
+            row[field] = cap
+            joined[(side, player)] = cap
+    if conflicts is None:
+        return
+    for (side, player), cap in sorted(joined.items()):
+        conflicts.append(f"« {player[:40]} » (équipe {side}, nom sans bonnet dans un fichier) relié au bonnet {cap} "
+                         "qui porte ce nom dans un autre fichier — une seule joueuse, à vérifier")
+    for side, player, caps in sorted(ambiguous):
+        conflicts.append(f"« {player[:40]} » (équipe {side}, nom sans bonnet) : nom porté par plusieurs bonnets "
+                         f"({', '.join(caps)}) — non relié, compté à part, à vérifier")
 
 
 def _register_name(label, roster, conflicts, team, cap, name):

@@ -3606,6 +3606,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   rattaché à un bonnet) : but compté sans buteuse, joueuse absente du tableau. Maintenant la joueuse est désignée par
   son nom (comme un fichier sans colonne bonnet, P1-153) ; idem gardienne + `nom_gardienne`. Bonnet et nom non relevés :
   joueuse inconnue (P1-453). `tests/test_events_name_without_cap_p2_464.py` (2, échouent sans le correctif).
+- [x] **P1-469** (passage 280, JUSTESSE des totaux, entrée 2) « Ajouter » une feuille de totaux à une feuille déjà
+  importée où une joueuse était sans bonnet (stockée joueur = nom) : la feuille relue ne passait pas par le
+  rapprochement par nom (P2-463) → la même joueuse au bonnet + nom du nouveau fichier comptée DEUX fois (buts d'équipe
+  gonflés). Corrigé dans `box_score.parse_files` (ligne joueur = nom sans chiffre → traitée comme nom seul).
+  `tests/test_box_add_mode_name_only_p1_469.py` (2 tests, échouent sans le correctif, dont un de bout en bout).
+- [x] **P1-470** (passage 280, JUSTESSE des stats par joueuse, entrée 2) Journal d'actions : une joueuse désignée par
+  son NOM seul dans un fichier (colonne « Joueuse » = noms) et par bonnet + même nom dans un autre → DEUX lignes dans
+  le tableau des joueuses (« Dupont » 1 but / « #7 Dupont » 1 tir : tirs, réussite, classement faux). Maintenant
+  `app_bridge._join_name_only_players` relie le nom au bonnet quand UN SEUL bonnet de l'équipe porte ce nom (tireuse,
+  gardienne adverse, passeuse / joueuse provoquant la faute) ; plusieurs bonnets pour ce nom : rien n'est deviné ;
+  chaque rapprochement est listé « à vérifier ». `tests/test_events_name_only_joined_to_cap_p1_470.py` (4 tests).
 - [x] **P2-465** (passage 280, JUSTESSE des totaux d'équipe, entrée 2) Feuille de totaux : une équipe désignée par des
   noms SANS bonnet dans un fichier et par des bonnets SANS nom dans un autre → aucun moyen sûr de relier les lignes ; si
   ce sont les mêmes joueuses, les totaux d'équipe comptent double, sans rien dire. Maintenant : point à vérifier
@@ -3627,6 +3638,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   codées au nom seul + colonnes nom / nom_joueur2 / nom_gardienne du codage) ; nom donné à un AUTRE bonnet dans le
   codage : comparaison sautée (jamais devinée) ; vrais écarts toujours signalés.
   `tests/test_box_compare_by_name_p2_467.py` (5 tests).
+- [x] **P2-468** (passage 280, exhaustivité de l'import, entrées 1/2) En-têtes de nom composés : « Nom et prénom »,
+  « Prénom et nom », « Nombre y apellidos » (pluriel), « Name of player », « Player's name », « Joueuse (nom) »,
+  « Player (name) »… → journal d'actions : « colonne non lue », but SANS buteuse ; feuille de totaux : refusée en bloc
+  (sans colonne bonnet) ou nom perdu. Ajoutés à `NAME_HEADERS` (journal) et aux `SYNONYMS` de `box_score`.
+  `tests/test_compound_name_headers_p2_468.py` (21 cas). Lacune : colonnes « Nom » + « Prénom » séparées → seul le nom
+  de famille est lu (« Prénom » listée « non lue ») ; les réunir changerait la clé de rapprochement par nom (« Dupont » ≠
+  « Marie Dupont » ≠ « Dupont Marie ») — à traiter avec un rapprochement insensible à l'ordre, pas fait.
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D
@@ -8839,3 +8857,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : avertissement « lignes sans bonnet + bonnets sans nom » (lacune ci-dessus), sondes d'en-têtes de feuilles
   de totaux sans bonnet (« Name », « Player » seuls) dans les autres langues.
+
+
+### 2026-12-15 ~03:40–04:35 UTC (passage 280)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 279.
+- Sondes nouvelles (pistes du passage 279 : joueuses sans bonnet, en-têtes de nom) : (1) noms sans bonnet dans un
+  fichier + bonnets sans nom dans un autre (double compte possible, muet) → P2-465 ; (2) colonne « Player » / « Joueuse »
+  / « Spieler » remplie de NOMS sans colonne bonnet : nom pris pour un bonnet → P2-466 ; (3) écarts feuille ↔ codage
+  bonnet+nom contre nom seul : faux écarts pour chaque joueuse → P2-467 ; (4) en-têtes « Nom et prénom », « Nombre y
+  apellidos », « Name of player », « Joueuse (nom) »… non lus → P2-468 ; (5) « Ajouter » une feuille après une feuille
+  sans bonnets : joueuse comptée deux fois → P1-469 ; (6) journal d'actions : même joueuse au nom seul dans un fichier et
+  au bonnet + nom dans un autre → deux lignes au tableau des joueuses → P1-470.
+- Fait : P2-465, P2-466, P2-467, P2-468, P1-469, P1-470.
+- Tests : 56 cas ajoutés ; suite complète locale (fichiers rapidocr ignorés) : 3 189 passés / 22 sautés (P2-465),
+  3 213 / 22 (P2-466 + P2-467), 3 236 / 22 (P2-468 + P1-469), 3 240 / 22 (P1-470), en ~10 min 15 chacune.
+- Lacunes : colonnes « Nom » + « Prénom » séparées → seul le nom de famille lu (P2-468) ; rapprochement par nom exact
+  normalisé (« Dupont M. » ≠ « Dupont Marie », « Marie Dupont » ≠ « Dupont Marie ») — piste : comparaison insensible
+  à l'ordre des mots, sans initiales devinées.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : rapprochement par nom insensible à l'ordre des mots (« Marie Dupont » = « Dupont Marie ») dans
+  `_norm_name`-based matching (feuille, journal, fiches), colonnes Nom + Prénom réunies.
