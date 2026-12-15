@@ -193,7 +193,7 @@ def generate(a):
     water_mask = np.zeros((h, w), np.uint8); cv2.fillPoly(water_mask, [wp], 255)
     water = np.zeros((h, w, 3), np.uint8); water[:] = (165, 160, 40)   # BGR turquoise
     # marquages : plots colorés sur le bord (dont jaunes), lignes de flotteurs
-    for x, col in ((2, (40, 40, 220)), (5, (30, 210, 230)), (6, (60, 180, 60))):
+    for x, col in ((2, (40, 40, 220)), (6, (30, 210, 230)), (5, (60, 180, 60))):      # Granville : vert 5 m, jaune 6 m
         for xx in (x, L - x):
             for yy in (-1.4, W + 1.4):
                 c = cam.project([xx, yy, 0.15]).astype(int)
