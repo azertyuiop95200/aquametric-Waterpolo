@@ -214,3 +214,49 @@ def teams_csv(sheet, names):
     for p, v in sorted((sheet.get('periodes') or {}).items()):
         out.append([f'P{p}' if p <= 4 else f'Prolongation {p - 4}', str(v['A']), str(v['B'])])
     return _csv(out)
+
+
+def merge(named_sheets):
+    """P2-511 : plusieurs tableaux de totaux par équipe d'un MÊME match (récapitulatif officiel + tableur de l'appli,
+    tableau des tirs + tableau des exclusions…) -> (tableau réuni, None), ou (None, raison) si les scores diffèrent
+    (tableaux par période ou d'un autre match : jamais additionnés ni choisis).
+
+    Un indicateur donné par plusieurs tableaux avec la même valeur est gardé ; avec des valeurs différentes, il n'est
+    PAS lu (dit « non lu », jamais choisi) ; score par période : même règle, période par période."""
+    named_sheets = [(str(n), s) for n, s in named_sheets if s]
+    if not named_sheets:
+        return None, 'aucun tableau'
+    scores = {(s['A']['buts'], s['B']['buts']) for _, s in named_sheets}
+    if len(scores) > 1:
+        detail = ', '.join(f"{n} {score(s)}" for n, s in named_sheets)
+        return None, (f"scores différents entre les tableaux d'équipes ({detail}) : tableaux de périodes ou d'un "
+                      "autre match ? Rien n'est additionné ni choisi : importer un seul tableau du match complet.")
+    out = {'A': {}, 'B': {}}
+    unread = []
+    for T in ('A', 'B'):
+        stats = []
+        for _, s in named_sheets:
+            stats += [k for k in s[T] if k not in stats]
+        for stat in stats:
+            vals = [(n, s[T][stat]) for n, s in named_sheets if stat in s[T]]
+            if len({v for _, v in vals}) == 1:
+                out[T][stat] = vals[0][1]
+            else:
+                unread.append(f"{box_score.LABELS.get(stat, stat)} ({T}) : "
+                              + ', '.join(f"{v} dans {n}" for n, v in vals) + ', non lu')
+    periods = {}
+    for p in sorted({p for _, s in named_sheets for p in (s.get('periodes') or {})}):
+        vals = [(n, (s['periodes'][p]['A'], s['periodes'][p]['B'])) for n, s in named_sheets
+                if p in (s.get('periodes') or {})]
+        if len({v for _, v in vals}) == 1:
+            periods[p] = {'A': vals[0][1][0], 'B': vals[0][1][1]}
+        else:
+            unread.append(f"score de la période {p} : " + ', '.join(f"{a} – {b} dans {n}" for n, (a, b) in vals)
+                          + ', non lu')
+    if periods:
+        out['periodes'] = periods
+    for n, s in named_sheets:
+        unread += [f"{n} : {u}" for u in s.get('non_lus') or []]
+    out['non_lus'] = unread
+    out['verifier'] = checks(out)
+    return out, None

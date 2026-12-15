@@ -1473,10 +1473,20 @@ async def coding_import(
     # P2-507 : tableau de totaux PAR ÉQUIPE importé seul (aucune action codée, aucun fichier d'actions) : enregistré à
     # part (score, périodes, indicateurs par équipe), jamais converti en actions. Avec un codage : contrôle du score.
     team_sheet = team_sheet_label = None
-    if len(sources) == 1 and not (coding and coding.event_count):
-        team_sheet = _read_team_sheet_source(sources[0][1], aliases)
-        if team_sheet is not None:
-            team_sheet_label, sources = sources[0][0], []
+    if sources and not (coding and coding.event_count):
+        # P2-511 : plusieurs tableaux d'équipes d'un même match (ou « Ajouter » à un tableau déjà importé) : réunis
+        # indicateur par indicateur, valeurs différentes non lues ; scores différents : refus expliqué.
+        read = [(name, _read_team_sheet_source(raw, aliases)) for name, raw in sources]
+        if all(sheet is not None for _, sheet in read):
+            if mode == "ajouter" and _team_sheet(db, match):
+                read.insert(0, ("tableau déjà importé", _team_sheet(db, match)))
+            if len(read) == 1:
+                team_sheet = read[0][1]
+            else:
+                team_sheet, why = team_sheet_mod.merge(read)
+                if team_sheet is None:
+                    raise HTTPException(400, detail=why[:1500])
+            team_sheet_label, sources = " + ".join(name for name, _ in read), []
     box_rows, box_errors, box_ignored, box_checks = [], [], [], []
     box_warnings: list[str] = []
     box_names = {"A": equipe_a.strip() or default_a or "Équipe A", "B": equipe_b.strip() or default_b or "Équipe B"}
