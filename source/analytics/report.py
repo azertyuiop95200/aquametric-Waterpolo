@@ -1019,7 +1019,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 '<th>Excl. obtenues</th><th title="Buts en supériorité / occasions (possessions 6c5 codées, sinon exclusions adverses)">Sup.</th><th>Pertes</th>'
                 '<th title="Arrêts de la gardienne / tirs cadrés adverses de la période">Arrêts</th></tr></thead><tbody>'
                 + ''.join(f'<tr><td>{period_label(p)}</td><td>{r["buts"] if goals_known else "–"}</td><td>{r["encaisses"] if goals_known and not uncoded else "–"}</td><td>{r["tirs"] if shots_t[T] and goals_known else "–"}</td><td>{p0(r["pct"]) if shots_t[T] else "–"}</td>'
-                          f'<td>{nc(r["possessions"], "possession") if T not in poss_unknown else "–"}</td><td>{nc(r["exclusions_obtenues"], "exclusion") if not uncoded or excl_obtained_known(T) else "–"}</td>'
+                          f'<td>{nc(r["possessions"], "possession") if T not in poss_unknown else "–"}</td><td>{nc(r["exclusions_obtenues"], "exclusion") if (not uncoded or excl_obtained_known(T)) and other(T) not in excl_unknown else "–"}</td>'
                           f'<td>{sup_cell(X.get("sup_buts_inconnus"), r["sup_buts"], r["sup_occasions"], False, floor=r.get("sup_occasions_plancher"), sup_team=T)}</td>'
                           f'<td>{nc(r["pertes"], "perte", "possession") if T not in (S.get("pertes_inconnues") or []) else "–"}</td>'
                           f'<td>{saves_cell(r, T)}</td></tr>'

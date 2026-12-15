@@ -734,7 +734,7 @@ def compute(events, pool=None, team_names=None):
 
     for T in ('A', 'B'):
         S['equipes'][T].update(passes=advanced.passing(events, T), transitions=advanced.transitions(events, T),
-                               par_periode=advanced.per_period(events, T, periods),
+                               par_periode=advanced.per_period(events, T, periods, other(T) in excl_one_side),
                                choix_tir=advanced.shot_selection(events, T, pool), discipline=advanced.discipline(events, T),
                                moment_tir=advanced.shot_timing(events, T))
         # Actions défensives : contres comptés comme le total d'équipe (lignes ou tirs adverses contrés, P1-46).

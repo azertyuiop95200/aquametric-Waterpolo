@@ -3549,6 +3549,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   instant vidéo (relatif à une partie inconnue) est retiré et signalé dans « Points à vérifier » (jamais deviné) ; match
   d'une seule vidéo : instant gardé (décalage nul). Valeur illisible réelle (« deux ») toujours refusée.
   `analytics/app_bridge._apply_part_offset`, `_merge_rows` (`unknown_part`). `tests/test_placeholder_part_p1_457.py` (10 cas).
+- [x] **P1-458** (passage 278, JUSTESSE du détail par période, entrées 1/2) Exclusions codées pour une seule équipe
+  (l'autre : aucune face à 6 ou plus, cas P1-335) : le total d'équipe était bien « non mesuré » pour les exclusions
+  obtenues / supériorités de l'équipe dont l'adversaire n'a aucune faute codée, mais le DÉTAIL PAR PÉRIODE affirmait
+  encore « 0 » : colonne « Excl. obtenues » du tableau par période du rapport, colonne `sup_occasions` de
+  `statistiques_periodes.csv` (somme des périodes ≠ total). Maintenant `advanced.per_period(…, opps_floored)` reçoit la
+  même règle que le total (`other(T) in exclusions_un_seul_cote`) → occasions = plancher (vide si 0, « ≥n » sinon) ;
+  rapport : « – ». Trouvé par une sonde de cohérence des 3 tableurs (3 000 codages aléatoires : somme des périodes =
+  total pour buts, tirs, possessions, exclusions, pertes, arrêts, supériorités ; somme joueuses ≤ équipe) — seul écart.
+  `tests/test_one_side_exclusions_per_period_p1_458.py` (3, 2 échouent sans le correctif).
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D

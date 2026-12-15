@@ -298,9 +298,11 @@ def _powerplay(ev, team):
     return dict(sup_buts=goals, sup_occasions=max(poss or excl, floor), sup_occasions_plancher=floor > (poss or excl))
 
 
-def per_period(events, team, periods):
+def per_period(events, team, periods, opps_floored=False):
+    """P1-458 : ``opps_floored`` = exclusions adverses non codées (P1-335) : occasions de la période = plancher, comme
+    le total d'équipe (avant : « 0 » supériorité par période dans le tableur alors que le total était « non mesuré »)."""
     rows = {}
-    opps_unknown = man_up_opportunities_unknown(events)  # P1-314
+    opps_unknown = man_up_opportunities_unknown(events) or opps_floored  # P1-314, P1-458
     for p in periods:
         ev = [e for e in events if e['periode'] == p]
         sh = [e for e in ev if e['type'] == 'tir' and e['equipe'] == team]
