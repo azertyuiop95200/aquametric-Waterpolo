@@ -8698,3 +8698,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut, continuer les sondes de JUSTESSE (valeurs sentinelles d'autres colonnes : gardienne nom, note ; périodes « - »).
+
+
+### 2026-12-15 ~00:40–01:20 UTC (passage 277)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 276.
+- Sondes nouvelles (valeurs « non relevées » des colonnes restantes, piste du passage 276) : (1) **partie vidéo « - » /
+  « ? » / « n/a »** → ligne rejetée, BUT perdu du score (FAUX, entrées 1/2) → P1-457 ; (2) chrono « - » / « --:-- » refusé
+  « négatif » (motif faux), case vide « chrono invalide » muet, temps écoulé « - » « illisible », type vide « type inconnu
+  '' » → P2-456. Sondés sans défaut : période « - » (refus motivé), équipe « - » / « ? » (refus motivé, jamais deviné),
+  colonne score « - » / « n/a » (ignorée), note « - », chronos « 00:05:30 », « 5'30'' », « 5min30s » (lus), doublons
+  entre fichiers « 5:00 » / « 05:00 » / « Q1 ; Goal ; #7 » (fusionnés), buts à 1 s d'écart (signalés par le contrôle 4a).
+- Fait : P2-456, P1-457.
+- Tests : 33 cas ajoutés ; suite complète locale (fichiers rapidocr ignorés) : 3 125 passés, 22 sautés en 9 min 24
+  (P2-456), puis 3 142 passés, 22 sautés en 9 min 20 (P2-456 bis + P1-457).
+- Lacunes : « x » en colonne passeuse (coche ?) crée toujours une passeuse « x » (décision P1-453 maintenue : ambigu) ;
+  un chrono non relevé fait toujours perdre l'action (sans temps, elle ne peut pas être placée — refus motivé).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut, sondes de justesse hors import CSV (rapport : arrondis / pourcentages, exports .zip / tableur).
