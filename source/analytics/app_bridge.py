@@ -9,7 +9,7 @@ import re
 from .translit import fold_ascii
 import io
 
-from analytics.events import NOT_CODED, cap_ref, ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, load_events, missing_regular_periods, shootout_summary, split_shootout, drop_outside_positions
+from analytics.events import NOT_CODED, cap_ref, ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, POSSESSION_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, load_events, missing_regular_periods, shootout_summary, split_shootout, drop_outside_positions
 from analytics.xlsx_import import is_workbook, is_xlsx, xlsx_sheets, xlsx_to_csv
 from analytics.timeline_xml import is_timeline_xml, timeline_to_csv
 from analytics.json_events import is_json_events, json_to_csv
@@ -2503,6 +2503,15 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                                     "lettres — attendu : arret, but, contre, hors_cadre, poteau)")
             elif not clean['issue']:
                 clean['_erreur'] = "issue du tir manquante (attendu : arret, but, contre, hors_cadre, poteau)"
+        elif (clean['type'] in ('sprint', 'possession') and not clean.get('_erreur') and raw_issue
+              and not _PLACEHOLDER.fullmatch(raw_issue) and not _norm_name(raw_issue)):
+            # P1-450 : issue en symbole (« ✗ », « ❌ », « ✓ ») sur un sprint / une possession : vidée sans le dire, un sprint
+            # PERDU (« ✗ ») était compté GAGNÉ par l'équipe de la ligne. Jamais traduite (comme le tir, P3-405).
+            attendu = ("issue vide ou « gagne » sur la ligne de l'équipe qui GAGNE, « perdu » sur celle qui perd"
+                       if clean['type'] == 'sprint' else 'attendu : ' + ', '.join(sorted(POSSESSION_ISSUES)))
+            quoi = 'du sprint' if clean['type'] == 'sprint' else 'de la possession'
+            clean['_erreur'] = (f"issue {quoi} illisible « {raw_issue[:20]} » (symbole : écrire l'issue en "
+                                f"toutes lettres — {attendu})")
         clean['periode'] = _period_label(clean['periode'])
         # Lacune P2-144 : chrono ET temps écoulé en colonnes (JSON aux clés variables selon l'action) : une ligne sans
         # chrono prend son temps écoulé (avant : « chrono invalide ») ; une ligne qui porte les deux garde le chrono.

@@ -3504,6 +3504,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   le dire ; « Period # » / « Quarter # » / « Clock (remaining) » faisaient rejeter tout le fichier (colonnes obligatoires
   absentes). `HEADER_SYNONYMS`, `_CAP_HEADERS`. `tests/test_english_headers_p2_449.py` (3). Restent non lus (ambigus) :
   « Number » (bonnet ou n° de ligne ?), « Event name », « Location », « Squad ».
+- [x] **P1-450** (passage 276, JUSTESSE, entrées 1/2) Issue en SYMBOLE (« ✗ », « ❌ », « ✓ », « ✔ ») sur un sprint ou une
+  possession : vidée sans le dire → un sprint PERDU coché « ✗ » était compté GAGNÉ par l'équipe de la ligne (inversé) ;
+  une possession « ✗ » perdait son issue en silence. Maintenant refusé avec la raison, comme le tir (P3-405) ; jamais
+  traduit. « - » / « — » (case vide) et les mots (« Lost », « Won ») inchangés ; symbole sur une exclusion / interception
+  (coche « l'action a eu lieu ») toujours accepté. `_file_rows`. `tests/test_symbol_issue_sprint_possession_p1_450.py`
+  (13 cas, 8 échouent sans le correctif). Lacune vue : issue arbitraire (« perte ») acceptée sans alerte sur une
+  exclusion → P2-451.
+- [ ] **P2-451** (passage 276) Issue non vide et inconnue sur un type dont l'issue n'a pas de sens (exclusion, faute,
+  interception, contre…) acceptée sans alerte (ex. exclusion « perte »). Vérifier dans `events.validate` quelles issues
+  ces types acceptent ; piste : avertissement (pas de rejet) pour ne pas perdre l'action.
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D
