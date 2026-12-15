@@ -3568,6 +3568,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   1,25 → « 1,2 » ; maintenant `half_up` / `_half_up_dec` (pourcentages, moyennes / match, buts par possession, durée
   moyenne pondérée). `tests/test_percent_double_rounding_p1_459.py` (3, 2 échouent sans le correctif).
   Restent (P3, non statistiques) : indices de confiance `pct(x * 100, 0)` sur valeurs déjà arrondies (profils, scouting).
+- [x] **P1-460** (passage 279, JUSTESSE des totaux, entrées 1/2) Feuille de TOTAUX par joueuse (`analytics/box_score`) :
+  case de statistique « non relevée » écrite « ? », « / », « * », « none », « n.c. » / « NC », « DNS », « abs. »,
+  « inconnu », « non renseigné » → la LIGNE ENTIÈRE de la joueuse rejetée (« doit être un entier ≥ 0 ») : ses buts / tirs
+  disparaissaient des totaux d'équipe, de la fiche joueuse et du cumul (même famille que P1-453/454/457 côté événements ;
+  seuls « - », « DNP », « n/a » étaient lus comme vides). Maintenant `_empty_cell` (même motif de ponctuation que
+  `app_bridge._PLACEHOLDER` + `NOT_NOTED_WORDS`) pour toutes les cases : statistiques, « G/Sh », situations, types
+  d'exclusion World Aquatics. Case non renseignée, jamais 0. « x » (coche ?), « aucun » (zéro ?), « 2? », « -1 »
+  toujours refusés. `tests/test_box_placeholder_cells_p1_460.py` (23 cas, 16 échouent sans le correctif).
+- [x] **P1-461** (passage 279, JUSTESSE des cumuls, entrées 1/2/3) Côté de l'équipe dans un codage dont les noms
+  d'équipes saisis à l'import ne la nomment pas (`services/player_coded_stats._side`) : aucun côté reconnu → « A »
+  SUPPOSÉ. Ex. équipe « Metz », import avec équipe A = « Nice » (l'adversaire), équipe B = « FCM » : les 3 buts de NICE
+  comptés dans le cumul de la fiche équipe, et la fiche joueuse n° 4 recevait les stats du n° 4 ADVERSE — alors que le
+  bilan V / N / D du même écran (`main._team_record`) ne comptait pas ce match (incohérence entre deux blocs). Maintenant
+  `services/club_names.team_side` partagé par le cumul (`team_season_stats`), les fiches joueuses, le cumul par joueuse,
+  les joueuses à ajouter (`team_coded_roster`) et le bilan : équipe reconnue d'un seul côté ; sinon adversaire du match
+  reconnu d'un seul côté → l'autre côté ; deux équipes du même club (« CN Marseille » / « CN Marseille 2 ») → seul le nom
+  exact tranche ; rien → None : match hors cumul / hors fiche, DIT sur la page (`data-season-unidentified`,
+  `data-unidentified-team`), jamais attribué au hasard. Noms par défaut (codage sans noms : équipe / adversaire du match)
+  → A comme avant. `tests/test_team_side_not_guessed_p1_461.py` (3, échouent sans le correctif).
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D

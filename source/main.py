@@ -451,7 +451,7 @@ def _team_record(team, matches, scores):
 
     Seuls les matchs dont les deux scores sont connus (entiers) et dont l'équipe est reconnue d'un côté du codage
     comptent ; les autres sont dénombrés à part (« non comptés »), jamais supposés."""
-    from services.club_names import same_club
+    from services.club_names import team_side
     rec = {"played": 0, "won": 0, "drawn": 0, "lost": 0, "gf": 0, "ga": 0, "skipped": 0, "partial": 0, "one_team": 0}
     for m in matches:
         sc = scores.get(m.id)
@@ -468,9 +468,11 @@ def _team_record(team, matches, scores):
             rec["skipped"] += 1
             continue
         a, b = int(a), int(b)
-        if same_club(sc.get("name_a"), team.name) and not same_club(sc.get("name_b"), team.name):
+        # P1-461 : même règle que le cumul et les fiches joueuses (adversaire reconnu, homonymes du même club)
+        side = team_side(sc.get("name_a"), sc.get("name_b"), team.name, getattr(m, "opponent", None))
+        if side == "A":
             gf, ga = a, b
-        elif same_club(sc.get("name_b"), team.name) and not same_club(sc.get("name_a"), team.name):
+        elif side == "B":
             gf, ga = b, a
         else:
             rec["skipped"] += 1

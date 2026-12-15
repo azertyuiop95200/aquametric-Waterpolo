@@ -32,13 +32,12 @@ def _norm(x):
 
 
 def _side(match, coding, team_name):
-    """'A' ou 'B' : côté de l'équipe de la joueuse dans le codage (A par défaut = équipe du match)."""
-    from services.club_names import same_club
-    a = (coding.team_a or "") if coding else ""
-    b = (coding.team_b or "") if coding else ""
-    if b and same_club(b, team_name) and not (a and same_club(a, team_name)):
-        return "B"
-    return "A"
+    """'A', 'B' ou None : côté de l'équipe de la joueuse dans le codage (noms du rapport : ceux du codage, sinon équipe
+    / adversaire du match). P1-461 : None quand aucun côté n'est reconnu — le match est mis à part, jamais « A » supposé."""
+    from services.club_names import team_side
+    from match_stats_routes import _names
+    a, b = _names(match, coding)
+    return team_side(a, b, team_name, getattr(match, "opponent", None))
 
 
 def _number(text):
@@ -77,7 +76,7 @@ def _find_box_row(rows, side, player):
     return _match_row(rows, side, "joueur", player)
 
 
-def _box_only_rows(db, player, owner_id, team_name, exclude_ids, limit, cache=None):
+def _box_only_rows(db, player, owner_id, team_name, exclude_ids, limit, cache=None, unidentified=None):
     """P2-268 : matchs de l'équipe dont la seule donnée est une feuille de totaux par joueuse (feuille officielle
     importée, aucune action codée). Valeurs telles qu'importées ; colonne absente de la feuille = non mesuré (None)."""
     from models import Match
@@ -107,6 +106,10 @@ def _box_only_rows(db, player, owner_id, team_name, exclude_ids, limit, cache=No
             value = cache[key]
         rows, side = value
         if rows is None:
+            continue
+        if side is None:  # P1-461 : équipe non reconnue dans ce match
+            if unidentified is not None:
+                unidentified.add(m.id)
             continue
         row, how = _find_box_row(rows, side, player)
         if not row:
@@ -140,6 +143,7 @@ def player_coded_history(db, player, owner_id, cache=None):
     ).all()
     team_name = getattr(player.team, "name", "")
     out = []
+    unidentified = set()
     for m in matches:
         key = ("codage", m.id)  # P2-271 : cache par requête (fiche équipe : toutes les joueuses de l'effectif)
         if cache is None or key not in cache:
@@ -149,7 +153,7 @@ def player_coded_history(db, player, owner_id, cache=None):
                 rows = list(csv.DictReader(io.StringIO(players_csv(S))))
                 side = _side(m, coding, team_name)
                 missing = list((S.get("qualite") or {}).get("periodes_non_codees") or [])
-                value = (rows, _names(m, coding)[0 if side == "A" else 1], missing)
+                value = (rows, _names(m, coding)[0 if side == "A" else 1] if side else None, missing)
             except Exception:
                 value = None
             if cache is not None:
@@ -159,6 +163,9 @@ def player_coded_history(db, player, owner_id, cache=None):
         if value is None:
             continue
         rows, label, missing = value
+        if label is None:  # P1-461 : équipe non reconnue dans le codage de ce match
+            unidentified.add(m.id)
+            continue
         row, how = _find_row(rows, label, player)
         if not row:
             continue
@@ -175,7 +182,8 @@ def player_coded_history(db, player, owner_id, cache=None):
             # sous-estimés : signalé sur la ligne et hors total (même règle que le cumul d'équipe P2-270).
             "partial_periods": missing,
         })
-    out += _box_only_rows(db, player, owner_id, team_name, {m.id for m in matches}, MAX_MATCHES - len(out), cache)
+    out += _box_only_rows(db, player, owner_id, team_name, {m.id for m in matches}, MAX_MATCHES - len(out), cache,
+                          unidentified)
     out.sort(key=lambda r: r["match"].id, reverse=True)
     totals = {}
     sure = [r for r in out if r["matched_by"] != "nom_autre_bonnet" and not r.get("partial_periods")]
@@ -184,7 +192,8 @@ def player_coded_history(db, player, owner_id, cache=None):
         totals[k] = {"value": round(sum(vals), 1) if vals else None, "measured": len(vals), "of": len(sure)}
     to_check = sum(1 for r in out if r["matched_by"] == "nom_autre_bonnet")
     partial = sum(1 for r in out if r["matched_by"] != "nom_autre_bonnet" and r.get("partial_periods"))
-    return {"rows": out, "columns": COLUMNS, "totals": totals, "to_check": to_check, "partial": partial}
+    return {"rows": out, "columns": COLUMNS, "totals": totals, "to_check": to_check, "partial": partial,
+            "unidentified": len(unidentified)}
 
 
 def team_coded_roster(db, team, owner_id):
@@ -211,6 +220,8 @@ def team_coded_roster(db, team, owner_id):
         except Exception:
             continue
         side = _side(m, coding, team.name)
+        if side is None:  # P1-461 : équipe non reconnue dans le codage
+            continue
         names = S.get("noms_joueuses") or {}
         for (t, label) in (S.get("joueuses") or {}):
             label = str(label or "").strip()
@@ -237,6 +248,8 @@ def team_coded_roster(db, team, owner_id):
             continue
         coding = db.scalar(select(MatchStatCoding).where(MatchStatCoding.match_id == m.id))
         side = _side(m, coding, team.name)
+        if side is None:
+            continue
         for r in rows:
             label = str(r.get("joueur") or "").strip()
             if r.get("equipe") != side or not label:
