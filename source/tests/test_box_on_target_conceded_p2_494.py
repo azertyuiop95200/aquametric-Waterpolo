@@ -163,3 +163,14 @@ def test_player_page_shows_on_target_and_conceded():
     # Buts 2, Tirs 5, Tirs cadrés 3 ; gardienne : arrêts 7, buts encaissés 4
     assert "feuille de totaux importée 2 5 3 " in texts["field"], texts["field"]
     assert " 7 4 – " in texts["gk"], texts["gk"]
+
+
+def test_save_rate_only_when_both_columns_complete():
+    from analytics.box_score import save_rate
+    rows, _ = _parse("Equipe,Bonnet,Buts,Arrêts,Buts encaissés\nGranville,1,0,6,2\nGranville,13,0,1,1\n"
+                     "Granville,4,3,,\nLille,1,0,5,\n")
+    assert save_rate(rows, "A") == 70  # 7 arrêts / 10 cadrés subis ; joueuse de champ sans les colonnes ignorée
+    assert save_rate(rows, "B") is None  # buts encaissés non fournis : jamais 100 %
+    html = comparison_html(rows, NAMES)
+    assert "Arrêts %" in html and "70 %" in html
+    assert "Arrêts %,70," in teams_csv(rows, NAMES)

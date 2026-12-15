@@ -3706,6 +3706,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   arrêts + encaissés > tirs cadrés adverses. « GA » seul reste non lu (ambigu avec « G/A » buts/tirs).
   `gardienne_tirs_cadres_subis` reste non lue (= arrêts + encaissés, redondante).
   `tests/test_box_on_target_conceded_p2_494.py` (9) ; test P2-493 mis à jour (colonnes désormais lues).
+- [x] **P2-497** (passage 290, suite de P2-494) « Arrêts % » des gardiennes d'après la feuille seule (comparatif et
+  tableur équipes) : arrêts / (arrêts + buts encaissés), seulement si chaque ligne donnant l'un donne aussi l'autre
+  (`box_score.save_rate`), sinon « – » (jamais 100 % faute de buts encaissés). 1 test.
 - [x] **P2-496** (passage 290, suite de P2-494) Fiche joueuse (`services/player_coded_stats.COLUMNS` / `BOX_COLUMNS`) :
   colonnes « Tirs cadrés » et « Buts encaissés (gardienne) », lues du tableur joueuses du codage (`tirs_cadres`,
   `gardienne_buts_encaisses`) ou de la feuille de totaux importée ; « – » si non mesuré, jamais 0. Test P2-268 adapté
@@ -9243,13 +9246,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Fait (entrées 1/2 « fichier(s) de stats », piste du passage 289) : P2-494 (tirs cadrés et buts encaissés de la
   gardienne lus dans la feuille de totaux, affichés au tableau / comparatif / tableur / cumul de saison, contrôles
   buts ≤ cadrés ≤ tirs et encaissés = buts adverses « à vérifier »), P2-495 (écarts feuille / codage sur ces deux
-  colonnes, sans écart inventé quand une gardienne n'est pas notée), P2-496 (fiche joueuse : deux colonnes en plus).
+  colonnes, sans écart inventé quand une gardienne n'est pas notée), P2-496 (fiche joueuse : deux colonnes en plus),
+  P2-497 (« Arrêts % » d'après la feuille seule).
 - Tests : 14 cas ajoutés (1 fichier) + 2 tests adaptés (P2-493 : colonnes désormais lues ; P2-268 : ordre des colonnes) ;
   suite complète locale (fichiers rapidocr ignorés) avant chaque push : 3 333 puis 3 336 passés / 22 sautés (~9 min),
-  puis 3 337 passés / 22 sautés (P2-496).
+  puis 3 337 (P2-496) et 3 338 passés / 22 sautés (P2-497).
 - Lacunes : colonnes de l'export joueuses toujours non lues (+/-, fautes ordinaires, passes, duels, relances, jeu placé,
   infériorité) ; « GA » seul volontairement non lu (ambigu).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
-  à défaut : « Arrêts % » de la gardienne dans le comparatif d'une feuille seule (arrêts / (arrêts + encaissés), seulement
-  si toutes les lignes gardiennes donnent les deux), ou fautes ordinaires / +/- dans la feuille de totaux.
+  à défaut : fautes ordinaires / +/- dans la feuille de totaux, ou sonde d'un classeur officiel FFN réel.

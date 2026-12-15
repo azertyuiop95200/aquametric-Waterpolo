@@ -1096,6 +1096,17 @@ def conceded_checks(rows, names):
     return out
 
 
+def save_rate(rows, T):
+    """P2-497 : % d'arrêts des gardiennes d'une équipe = arrêts / (arrêts + buts encaissés), seulement si CHAQUE ligne qui
+    donne l'un des deux donne aussi l'autre (sinon total partiel) et le dénominateur > 0 ; sinon None (jamais 0)."""
+    gks = [r for r in rows if r['equipe'] == T and ('arrets' in r or 'buts_encaisses' in r)]
+    if not gks or not all('arrets' in r and 'buts_encaisses' in r for r in gks):
+        return None
+    saves = sum(r['arrets'] for r in gks)
+    faced = saves + sum(r['buts_encaisses'] for r in gks)
+    return half_up(100 * saves / faced) if faced else None
+
+
 def comparison_html(rows, names):
     """P2-261 : comparatif d'équipes d'après une feuille de totaux seule (aucun codage action par action) — avant, le
     « Comparatif des équipes » n'affichait que des « – » alors que la feuille donnait buts, tirs, exclusions… par équipe.
@@ -1118,6 +1129,9 @@ def comparison_html(rows, names):
             return None
         shots = sum(r['tirs'] for r in mine)
         return half_up(100 * sum(r['buts'] for r in mine) / shots) if shots else None  # P2-462
+    sa, sb = save_rate(rows, 'A'), save_rate(rows, 'B')
+    if (sa is not None or sb is not None) and 'buts_encaisses' in stats:
+        out.insert(stats.index('buts_encaisses') + 1, cmp_row('Arrêts %', sa, sb, lambda v: f'{v:g} %'))
     ra, rb = rate('A'), rate('B')
     if ra is not None or rb is not None:
         out.insert(stats.index('tirs') + 1 if 'tirs' in stats else len(out),
@@ -1149,6 +1163,10 @@ def teams_csv(rows, names):
                 rates.append(str(half_up(100 * sum(r['buts'] for r in mine) / shots)) if shots else '')  # P2-462
             if any(rates):
                 out.append(['Réussite au tir %'] + rates)
+        if s == 'buts_encaisses':
+            saves = [save_rate(rows, T) for T in ('A', 'B')]
+            if any(v is not None for v in saves):
+                out.append(['Arrêts %'] + ['' if v is None else str(v) for v in saves])
     return _csv(out)
 
 
