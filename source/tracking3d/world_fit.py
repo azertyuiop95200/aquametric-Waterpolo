@@ -471,7 +471,7 @@ def fit_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, n_frames=48
     return fit_world(track, frames, L, W, log, center_hint=center_hint)
 
 
-def _marker_residuals(cam, fr, sc, L, W, m, goals=None):
+def _marker_residuals(cam, fr, sc, L, W, m, goals=None, w=0.5):
     obs = getattr(fr, "markers", None)
     out = np.zeros(MAX_MARKERS)
     if obs is None or not len(obs):
@@ -487,7 +487,7 @@ def _marker_residuals(cam, fr, sc, L, W, m, goals=None):
         if ok.any():
             uv = cam.project(mk[ok]) * sc
             d[sel] = np.minimum(np.linalg.norm(obs[sel, None, :2] - uv[None, :, :], axis=2).min(1), MARKER_CAP_PX)
-    out[:min(len(d), MAX_MARKERS)] = 0.5 * d[:MAX_MARKERS]
+    out[:min(len(d), MAX_MARKERS)] = w * d[:MAX_MARKERS]
     return out
 
 
@@ -812,8 +812,10 @@ def _solve_frame(fr, sc, C, size, R0, f0, L, W, outline, margins, goals, search=
                 Rr, a = yaw_prior
                 yaw = Rot.from_matrix(Rr.T @ R).as_rotvec()[2]
                 pri += [3.0 * fs * sc * (yaw - a)] * 3
-            return np.r_[_edge_residuals(cam, fr, outline, sc), _marker_residuals(cam, fr, sc, L, W, margins, goals),
-                         pri]
+            # plots pesés comme au calage du bassin (MARKER_W) : avec 0,5 ils ne pesaient rien face aux 80 points
+            # du bord et l'image glissait de 0,5 à 0,9 m le long du bassin (Q1, R36)
+            return np.r_[_edge_residuals(cam, fr, outline, sc),
+                         _marker_residuals(cam, fr, sc, L, W, margins, goals, w=MARKER_W), pri]
         try:
             sol = least_squares(res, np.zeros(4), loss="soft_l1", f_scale=4.0, max_nfev=60)
         except Exception:  # noqa: BLE001
