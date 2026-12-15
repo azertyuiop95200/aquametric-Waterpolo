@@ -26,7 +26,7 @@ GOOD_MARK = 0.5          # m, le long du bassin
 _RUNNING: dict[str, threading.Thread] = {}
 
 
-def marker_error(cam, fr, sc, L=25.0, W=20.0, m=(1.0, 1.0, 0.3, 0.3), goals=None):
+def marker_error(cam, fr, sc, L=25.0, W=20.0, m=(1.0, 1.0, 0.3, 0.3), goals=None, details=None):
     """Écart (m) le long du bassin entre chaque plot vu et le repère réglementaire le plus proche de sa
     couleur. Le plot est ramené sur le plan horizontal de la plage : la distance du plot au bord (inconnue,
     plots posés plus ou moins loin de l'eau) ne compte pas, seule sa position le long du bassin."""
@@ -43,9 +43,12 @@ def marker_error(cam, fr, sc, L=25.0, W=20.0, m=(1.0, 1.0, 0.3, 0.3), goals=None
         # bien plus loin quand on le ramène sur ce plan)
         far = W + m[3] - 0.5 <= P[1] <= W + m[3] + 2.0
         near = -m[2] - 2.0 <= P[1] <= -m[2] + 0.5
-        if not np.all(np.isfinite(P)) or not (-3 < P[0] < L + 3) or not (far or near):
+        # derrière une ligne de but il n'y a pas de repère du terrain (objets posés près des buts)
+        if not np.all(np.isfinite(P)) or not (g0 - 0.7 < P[0] < g1 + 0.7) or not (far or near):
             continue
         errs.append(float(np.min(np.abs(xs - P[0]))))
+        if details is not None:
+            details.append([round(float(x), 1), round(float(y), 1), int(c), round(float(P[0]), 2), round(errs[-1], 2)])
     if not errs:
         return None
     # Les détections à plus de 1,5 m de tout repère de leur couleur ne sont pas des plots (logo, objet posé
@@ -65,11 +68,12 @@ def measure(track, video, t0, t1, n=32, L=25.0, W=20.0):
     for t, fr, sc in frames:
         cam = track.camera_at(t)
         e = edge_error(cam, fr, L, W, sc, margins)
-        mk = marker_error(cam, fr, sc, L, W, margins, goal_lines(track, L))
+        dets = []
+        mk = marker_error(cam, fr, sc, L, W, margins, goal_lines(track, L), dets)
         j = iou(cam, fr, L, W, sc, margins)
         good = e <= GOOD_EDGE and (mk is None or mk <= GOOD_MARK)
         rows.append({"t": round(t, 1), "bord_px": round(e, 1), "plots_m": None if mk is None else round(mk, 2),
-                     "plots_vus": int(len(fr.markers)), "iou": round(j, 3), "bonne": bool(good)})
+                     "plots_vus": int(len(fr.markers)), "plots": dets, "iou": round(j, 3), "bonne": bool(good)})
     if not rows:
         return {"images": 0}
     b = [r["bord_px"] for r in rows]
