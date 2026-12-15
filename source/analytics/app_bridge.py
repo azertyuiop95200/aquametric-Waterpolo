@@ -1556,6 +1556,15 @@ for _k in _P2_369_PENALTY:
     TYPE_SYNONYMS.setdefault(_k, 'penalty')
     SITUATION_SYNONYMS.setdefault(_k, 'penalty')
 PENALTY_SHOT_TYPES.update({'tiro_de_penalti', 'tiro_penalti', 'tiro_di_rigore', 'tiro_rigore'})
+# P2-452 : « Ausschluss » / « Herausstellung » (allemand courant, à côté de « Hinausstellung »), « Pogodak » / « Zgoditak »
+# (but, croate / serbe / slovène), « Gol atılan » (but marqué, turc) ; « Fünfmeter(wurf) » lu exactement comme « penalty »
+# (refusé seul : tir, faute concédée ou obtenue ?).
+for _k, _v in {'ausschluss': 'exclusion', 'ausschlusse': 'exclusion', 'herausstellung': 'exclusion',
+               'herausstellungen': 'exclusion', 'pogodak': 'but', 'pogoci': 'but', 'zgoditak': 'but', 'zgoditek': 'but',
+               'gol_atilan': 'but', 'funfmeter': 'penalty', 'funfmeterwurf': 'penalty', '5_meter_wurf': 'penalty'}.items():
+    TYPE_SYNONYMS.setdefault(_k, _v)
+for _k in ('funfmeter', 'funfmeterwurf'):
+    SITUATION_SYNONYMS.setdefault(_k, 'penalty')
 # P2-370 : penalty / exclusion « commis » ou « provoqué » écrits dans la langue de l'export (« Penalti cometido »,
 # « Rigore procurato », « Expulsión provocada », « Strafwurf herausgeholt »). Seuls les participes sans ambiguïté :
 # « recibido » (es) et « subito » (it) disent, selon les feuilles, la faute subie OU la sanction reçue -> jamais lus.

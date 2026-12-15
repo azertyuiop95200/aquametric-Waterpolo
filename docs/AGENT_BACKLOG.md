@@ -3511,9 +3511,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (coche « l'action a eu lieu ») toujours accepté. `_file_rows`. `tests/test_symbol_issue_sprint_possession_p1_450.py`
   (13 cas, 8 échouent sans le correctif). Lacune vue : issue arbitraire (« perte ») acceptée sans alerte sur une
   exclusion → P2-451.
-- [ ] **P2-451** (passage 276) Issue non vide et inconnue sur un type dont l'issue n'a pas de sens (exclusion, faute,
-  interception, contre…) acceptée sans alerte (ex. exclusion « perte »). Vérifier dans `events.validate` quelles issues
-  ces types acceptent ; piste : avertissement (pas de rejet) pour ne pas perdre l'action.
+- [ ] **P3-451** (passage 276, rétrogradé de P2 après examen) Issue non vide et inconnue sur un type dont l'issue n'a pas
+  de sens (exclusion, faute, interception, contre…) acceptée sans alerte (ex. exclusion « perte ») : `events.load_events`
+  ne contrôle l'issue que pour tir / passe / duel / relance / possession / sprint. Aucune statistique n'utilise cette issue
+  (l'action est comptée, l'issue s'affiche telle quelle dans le tableau du codage) → pas de chiffre faux ; piste :
+  avertissement (jamais de rejet, pour ne pas perdre l'action).
+- [x] **P2-452** (passage 276) « Ausschluss » / « Ausschlüsse » / « Herausstellung » (exclusion, allemand courant à côté
+  de « Hinausstellung »), « Pogodak » / « Zgoditak » (but, croate / slovène), « Gol atılan » (but, turc) refusés « type
+  inconnu » ; « Fünfmeter(wurf) » lu exactement comme « penalty » (seul : refusé avec la raison ; « Fünfmeter » + « Tor »
+  = tir de penalty marqué). `TYPE_SYNONYMS`, `SITUATION_SYNONYMS`. `tests/test_german_croatian_words_p2_452.py` (7).
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D
