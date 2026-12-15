@@ -10,7 +10,7 @@ def _handler():
     start = SRC.index("function render(){")
     block = SRC[start:SRC.index("$('#count')", start)]
     assert 'class="evClock"' in block
-    return block[block.index("querySelector('.evClock').onclick="):block.index("bd.onclick=")]
+    return block[block.index("querySelector('.evClock').onclick="):block.index("// P2-485")]
 
 
 def test_clock_handler_validates_period_and_length():

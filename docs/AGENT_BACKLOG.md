@@ -3696,6 +3696,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `07_statistiques/README.txt` dit maintenant que `buts_jeu_place` / `tirs_jeu_place` du tableur par joueuse réunissent
   tous les tirs hors penalty (convention P1-315), sans vérification du 6 contre 6 (`match_stats_routes`, notes du
   README). `tests/test_export_default_situation_readme_p2_475.py` (2 tests).
+- [x] **P2-485** (passage 286, entrées 1/2/3) Page de codage : action codée pour la mauvaise équipe passée à l'autre sur
+  place (clic sur l'équipe, confirmation nommant l'action et l'équipe) ; noms importés (joueuse, joueuse 2) et
+  gardienne adverse retirés car ils désignaient l'autre camp, bonnets gardés mais « à vérifier » dans le message ;
+  instant vidéo, période, chrono, issue inchangés. Vérifié dans Chromium (annulation sans effet, enregistrement relu).
+  `tests/test_coding_team_edit_p2_485.py` (1).
 - [x] **P2-484** (passage 286, entrées 1/2/3) Page de codage : période / chrono d'une action corrigés sur place (clic sur
   le chrono, saisie « 2 5:30 ») ; période 1 à 5, chrono ≤ durée de la période (prolongation 5+ = durée de prolongation
   réglée), tirs au but exclus ; instant vidéo, joueuse, issue inchangés. Le moteur refuse de même un chrono trop long
@@ -9072,16 +9077,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   à défaut : champ « note » facultatif dans l'interface de codage (saisie + modification), écrit dans `note` du CSV.
 
 
-### 2026-12-15 ~09:40–10:30 UTC (passage 286)
+### 2026-12-15 ~09:40–10:20 UTC (passage 286)
 - Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
   P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 285.
 - Fait (piste du passage 285, corrections dans la liste des actions de la page de codage) : P2-481 (note saisie /
   modifiée / retirée, bouton ✎), P2-482 (bonnet corrigé sur place), P2-483 (issue corrigée sur place, passeuse /
-  gardienne devenues incohérentes retirées), P2-484 (période / chrono corrigés sur place). Les quatre vérifiés dans Chromium (serveur minimal match_stats_routes,
+  gardienne devenues incohérentes retirées), P2-484 (période / chrono corrigés sur place), P2-485 (équipe changée sur
+  place). Les cinq vérifiés dans Chromium (serveur minimal match_stats_routes,
   enregistrement côté serveur relu).
-- Tests : 8 cas ajoutés ; suite complète locale (fichiers rapidocr ignorés) : 3 292 passés / 22 sautés en 9 min 03 (P2-481 à P2-484).
-- Lacunes : équipe et type d'une action toujours non modifiables (supprimer + recoder) ; correction
+- Tests : 8 cas ajoutés ; suite complète locale (fichiers rapidocr ignorés) : 3 292 passés / 22 sautés en 9 min 03 (P2-481 à P2-484), puis 3 293 passés / 22 sautés en 9 min 30 (P2-485).
+- Lacunes : type d'une action toujours non modifiable (supprimer + recoder ; changer le type change les champs
+  attendus) ; position d'un tir non modifiable ; correction
   d'un but en arrêt ne redemande pas la gardienne (vide = inconnue, voulu).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
-  à défaut : correction de l'équipe d'une action (A ↔ B ; bonnet et nom à revoir) dans la liste de codage.
+  à défaut : correction de la position d'un tir (re-clic sur le demi-bassin) depuis la liste de codage.
