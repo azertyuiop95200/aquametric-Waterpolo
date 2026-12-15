@@ -649,7 +649,8 @@ def _config_from_params(params: dict):
 
 @router.get("/tracking-3d/jobs/{job_id}/diagnostic")
 def tracking_diagnostic(job_id: int, request: Request, t: float = 60.0, masque: str = "",
-                        a: str = "", b: str = "", ballon: str = "", brut: int = 0, db: Session = Depends(get_db)):
+                        a: str = "", b: str = "", ballon: str = "", brut: int = 0, variante: str = "",
+                        db: Session = Depends(get_db)):
     """Image de contrôle à l'instant t : lignes du bassin projetées avec la calibration automatique (si déjà
     calculée), bonnets et ballon détectés avec les réglages de l'analyse. Sert à vérifier la précision sur
     la vraie vidéo. masque=A|B|GK|ball : affiche le masque de couleur brut à la place."""
@@ -679,6 +680,8 @@ def tracking_diagnostic(job_id: int, request: Request, t: float = 60.0, masque: 
         return Response(content=buf.tobytes(), media_type="image/jpeg")
     cam = None
     track_file = _dir(job) / "camera_track.json"
+    if variante:      # calibration d'essai du banc (tracking3d/bench.py)
+        track_file = _dir(job) / "banc" / f"{''.join(ch for ch in variante if ch.isalnum() or ch in '_-')}.json"
     if track_file.exists():
         from tracking3d.calib_check import load_track
         track = load_track(json.loads(track_file.read_text(encoding="utf-8")))

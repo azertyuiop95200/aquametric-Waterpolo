@@ -38,3 +38,17 @@ def test_wrong_yaw_is_pulled_back_onto_the_pool(tmp_path):
     new, q = fit_track(tr, out / "video.mp4", end_s=6, n_frames=10)
     after = np.median(np.linalg.norm(new.camera_at(3).project(P) - cam.project(P), axis=1))
     assert before > 50 and after < 0.25 * before and q["applique"]
+
+
+def test_bench_measures_a_true_and_a_wrong_calibration(tmp_path):
+    from tracking3d.bench import measure
+    out, cam = _setup(tmp_path)
+    ts = np.linspace(0, 6, 4)
+    good = CameraTrack(ts, np.array([Rot.from_matrix(cam.R).as_rotvec()] * 4), np.full(4, cam.K[0, 0]),
+                       np.asarray(cam.center, float), (960, 540), {"bassin": {"marges_eau_m": [2, 2, 1, 1]}})
+    Rw = cam.R @ Rot.from_euler("z", 6, degrees=True).as_matrix()
+    bad = CameraTrack(ts, np.array([Rot.from_matrix(Rw).as_rotvec()] * 4), np.full(4, cam.K[0, 0]),
+                      np.asarray(cam.center, float), (960, 540), {"bassin": {"marges_eau_m": [2, 2, 1, 1]}})
+    mg, mb = measure(good, out / "video.mp4", 0, 6, n=6), measure(bad, out / "video.mp4", 0, 6, n=6)
+    assert mg["bonnes_pct"] == 100 and mg["bord_px_median"] < 2 and mg["plots_px_median"] < 3
+    assert mb["bonnes_pct"] == 0 and mb["bord_px_median"] > 6

@@ -738,6 +738,40 @@ def match_file(match_id: int, name: str, request: Request, db: Session = Depends
                         filename=f"match_{m.id}_{name}" if name.endswith((".csv", ".html", ".json")) else None)
 
 
+@router.post("/analyser/banc/{job_id}/{variante}")
+def bench_start(job_id: int, variante: str, request: Request, debut: float = 0.0, fin: float = 240.0,
+                db: Session = Depends(get_db)):
+    """Banc d'essai de la calibration sur un extrait réel (variante « actuelle » ou « monde »)."""
+    from tracking3d.bench import run_variant
+    user = local_user(request, db)
+    job = db.get(Tracking3DJob, job_id)
+    if job is None or job.owner_id != user.id or variante not in ("actuelle", "monde"):
+        raise HTTPException(status_code=404, detail="Analyse ou variante inconnue.")
+    started = run_variant(_dir(job), tracking._video_path(job), variante, float(debut), float(fin))
+    return {"lance": started}
+
+
+@router.get("/analyser/banc/{job_id}")
+def bench_state(job_id: int, request: Request, detail: int = 0, db: Session = Depends(get_db)):
+    user = local_user(request, db)
+    job = db.get(Tracking3DJob, job_id)
+    if job is None or job.owner_id != user.id:
+        raise HTTPException(status_code=404, detail="Analyse inconnue.")
+    d = _dir(job) / "banc"
+    out = {}
+    for f in sorted(d.glob("*_etat.json")) if d.exists() else []:
+        v = f.name[:-len("_etat.json")]
+        item = {"etat": json.loads(f.read_text(encoding="utf-8"))}
+        m = d / f"{v}_mesures.json"
+        if m.exists():
+            res = json.loads(m.read_text(encoding="utf-8"))
+            if not detail:
+                res.pop("detail", None)
+            item["mesures"] = res
+        out[v] = item
+    return out
+
+
 @router.get("/analyser/etat")
 def local_state():
     """État du logiciel local (lecture des numéros, version) — pour vérifier l'installation."""
