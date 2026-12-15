@@ -3526,6 +3526,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   joueuses, gardienne « ? ». Maintenant = joueuse inconnue (case vide). `_file_rows` (`_PLACEHOLDER`,
   `NO_PLAYER_WORDS`). `tests/test_placeholder_player_p1_453.py` (13 cas, 12 échouent sans le correctif). « x » reste
   gardé (coche ou initiale ?).
+- [ ] **P1-454** (vu passage 276, à faire) x / y « - », « n/a », « ? » (position non relevée écrite) : la ligne de TIR
+  entière est rejetée (« x illisible ») → le BUT disparaît du score. Piste : même traitement que P1-453 (`_PLACEHOLDER`,
+  `NO_PLAYER_WORDS`) pour x / y avant la conversion ; position vide, tir gardé. Critère : « 1;5:00;A;7;tir;but;-;- »
+  importé sans erreur, x / y vides.
+- [ ] **P2-455** (vu passage 276, à faire) Situation « ? » / « n/a » → ligne rejetée (but perdu) alors que « - » est lu
+  comme vide ; zone « - » gardée comme zone déclarée « - » (ligne « - » dans le tableau par zone déclarée ?). Piste :
+  situation sentinelle = `non_codee` (P1-345), zone sentinelle = vide.
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D
@@ -8674,4 +8681,4 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   ligne ?) non lu ; sigles d'équipe (« GRA » pour Granville) toujours refusés (décision P2-397).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
-  à défaut, continuer les sondes de JUSTESSE (valeurs sentinelles dans d'autres colonnes : zone, x / y « - », note).
+  à défaut, P1-454 puis P2-455 (valeurs sentinelles « - » / « n/a » / « ? » en x / y, situation, zone).
