@@ -9299,3 +9299,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : passes de l'export de l'appli (en-têtes exacts `passes_reussies` / `passes_recues` seulement), ou import
   d'un tableau de totaux par équipe seul (score / tirs / exclusions par équipe, jamais converti en actions).
+
+
+### 2026-12-15 ~15:40–16:25 UTC (passage 292)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 291.
+- Fait (entrées 1/2 « fichier(s) de stats », piste du passage 291) : P2-503 (passes / passes réussies / passes reçues de
+  l'export de l'appli lues ; « Passes » seul toujours non lu sauf ambiguïté levée par une colonne « passes réussies » ou
+  « passes décisives » ; réussies ≤ passes contrôlé ; écarts avec le codage sur passes / réussies seulement, jamais sur
+  les passes reçues).
+- Tests : 5 cas ajoutés (1 fichier) ; suite complète locale (fichiers rapidocr ignorés) : 3 357 passés / 22 sautés
+  (~12 min 20 : la suite s'allonge, compter ~13 min dans le budget d'un passage).
+- Lacunes : +/- (valeurs négatives : sommé à tort dans les totaux d'équipe si ajouté tel quel à `STATS` → à traiter
+  comme colonne par joueuse seulement, hors totaux / comparatif) ; fautes personnelles par période ; tableau de totaux
+  par équipe importé SEUL toujours refusé (expliqué).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : import d'un tableau de totaux par équipe seul (score / tirs / exclusions par équipe, jamais converti en
+  actions), ou +/- par joueuse hors totaux d'équipe.
