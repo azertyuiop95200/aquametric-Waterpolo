@@ -2374,6 +2374,12 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             if clean.get(key) and (_PLACEHOLDER.fullmatch(clean[key]) or _norm_name(clean[key]) in NO_PLAYER_WORDS):
                 clean[key] = ''
         clean['gardienne'] = clean['gardienne'] or row.get('goalkeeper', '') or row.get('gardien', '')
+        # P2-464 : bonnet vide / non relevé (« - », « ? ») mais nom écrit : la joueuse est désignée par son nom, comme
+        # dans un fichier sans colonne bonnet (avant : le nom était effacé — buteuse perdue, but compté sans joueuse).
+        if not clean['joueur'] and clean['nom']:
+            clean['joueur'], clean['nom'] = clean['nom'], ''
+        if not clean['gardienne'] and clean['nom_gardienne'] and not _cap_label(clean['nom_gardienne']).isdigit():
+            clean['gardienne'], clean['nom_gardienne'] = clean['nom_gardienne'], ''
         if not clean['nom']:
             clean['nom'] = split_cap_name(clean['joueur'])[1]  # P2-230 : « 7 Dupont » -> nom gardé
         if _cap_label(clean['nom_gardienne']).isdigit():

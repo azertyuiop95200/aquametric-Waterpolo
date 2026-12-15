@@ -3601,6 +3601,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   toujours refusée. `tests/test_box_name_only_players_p2_463.py` (5). Lacune : sur la fiche joueuse, une ligne sans
   bonnet rapprochée par le nom d'une joueuse de l'effectif qui a un bonnet est « à vérifier, hors total » avec le texte
   « Bonnet Dupont dans ce match » (prudent, libellé à reformuler — P3).
+- [x] **P2-464** (passage 279, JUSTESSE des stats par joueuse, entrées 1/2) Journal d'actions importé avec colonnes bonnet
+  ET nom : bonnet vide / « - » / « ? » et nom écrit (« -, Dupont ») → le nom était EFFACÉ (`_file_rows` : nom seulement
+  rattaché à un bonnet) : but compté sans buteuse, joueuse absente du tableau. Maintenant la joueuse est désignée par
+  son nom (comme un fichier sans colonne bonnet, P1-153) ; idem gardienne + `nom_gardienne`. Bonnet et nom non relevés :
+  joueuse inconnue (P1-453). `tests/test_events_name_without_cap_p2_464.py` (2, échouent sans le correctif).
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D
