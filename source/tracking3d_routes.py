@@ -689,19 +689,21 @@ def tracking_diagnostic(job_id: int, request: Request, t: float = 60.0, masque: 
     img = frame.copy()
     if cam is not None:
         L, W = cfg.pool.length, cfg.pool.width
-        lines = [[(x, 0), (x, W)] for x in (0, 2, 5, 6, L / 2, L - 6, L - 5, L - 2, L)] + \
+        from tracking3d.world_fit import goal_lines
+        g0, g1 = goal_lines(track, L)
+        lines = [[(x, 0), (x, W)] for x in (g0, g0 + 2, g0 + 5, g0 + 6, (g0 + g1) / 2, g1 - 6, g1 - 5, g1 - 2, g1)] + \
                 [[(0, y), (L, y)] for y in (0, W)]
         for (x0, y0), (x1, y1) in lines:
             pts = np.array([[x0 + (x1 - x0) * k / 20, y0 + (y1 - y0) * k / 20, 0] for k in range(21)], float)
             P = cam.project(pts)
             ok_ = np.all(np.isfinite(P), axis=1) & (np.abs(P).max(axis=1) < 1e5)
-            col = (0, 0, 255) if x0 in (0, L) and x1 in (0, L) and y0 == y1 else (0, 255, 255)
+            col = (0, 0, 255) if (x0 in (g0, g1, 0, L) and x0 == x1) or y0 == y1 else (0, 255, 255)
             for a, b in zip(P[:-1][ok_[:-1] & ok_[1:]], P[1:][ok_[:-1] & ok_[1:]]):
                 cv2.line(img, tuple(int(v) for v in a), tuple(int(v) for v in b), col, 2)
         if masque == "plots":
             # banc de calibration : plots vus (ronds) et repères attendus (croix), image de 640 px agrandie
             from tracking3d.calib_check import water_mask
-            from tracking3d.world_fit import _marker_points, find_markers
+            from tracking3d.world_fit import _marker_points, find_markers, goal_lines
             sc = 640.0 / frame.shape[1]
             small = cv2.resize(frame, (640, int(round(frame.shape[0] * sc))), interpolation=cv2.INTER_AREA)
             mk = find_markers(small, water_mask(small))
@@ -709,7 +711,8 @@ def tracking_diagnostic(job_id: int, request: Request, t: float = 60.0, masque: 
             for x, y, c in mk:
                 cv2.circle(img, (int(x / sc), int(y / sc)), 18, pal[int(c)], 3)
             for c in range(4):
-                for P in _marker_points(L, W, (1.0, 1.0, 0.3, 0.3), c):
+                bq = (getattr(track, "quality", None) or {}).get("bassin") or {}
+                for P in _marker_points(L, W, bq.get("marges_eau_m") or (1.0, 1.0, 0.3, 0.3), c, goal_lines(track, L)):
                     q = cam.project(np.array([P]))[0]
                     if np.all(np.isfinite(q)) and abs(q[0]) < 1e5:
                         cv2.drawMarker(img, (int(q[0]), int(q[1])), pal[c], cv2.MARKER_CROSS, 22, 2)

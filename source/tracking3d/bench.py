@@ -19,14 +19,14 @@ from pathlib import Path
 import numpy as np
 
 from .calib_check import WORK_W, edge_error, iou
-from .world_fit import _COLOR_X, DECK_Y, find_markers, sample_frames
+from .world_fit import _COLOR_X, DECK_Y, find_markers, goal_lines, sample_frames
 
 GOOD_EDGE = 6.0
 GOOD_MARK = 0.5          # m, le long du bassin
 _RUNNING: dict[str, threading.Thread] = {}
 
 
-def marker_error(cam, fr, sc, L=25.0, W=20.0, m=(1.0, 1.0, 0.3, 0.3)):
+def marker_error(cam, fr, sc, L=25.0, W=20.0, m=(1.0, 1.0, 0.3, 0.3), goals=None):
     """Écart (m) le long du bassin entre chaque plot vu et le repère réglementaire le plus proche de sa
     couleur. Le plot est ramené sur le plan horizontal de la plage : la distance du plot au bord (inconnue,
     plots posés plus ou moins loin de l'eau) ne compte pas, seule sa position le long du bassin."""
@@ -36,7 +36,8 @@ def marker_error(cam, fr, sc, L=25.0, W=20.0, m=(1.0, 1.0, 0.3, 0.3)):
     errs = []
     for x, y, c in obs:
         base = _COLOR_X.get(int(c))
-        xs = np.array(sorted(set(list(base) + [L - v for v in base] + ([L / 2] if int(c) == 3 else []))))
+        g0, g1 = goals if goals is not None else (0.0, L)
+        xs = np.array(sorted(set([g0 + v for v in base] + [g1 - v for v in base] + ([(g0 + g1) / 2] if int(c) == 3 else []))))
         P = cam.backproject_to_height(np.array([x / sc, y / sc]), 0.15)
         # plot sur la plage, à moins de 3 m du bord d'eau (un panneau publicitaire sur le mur du fond retombe
         # bien plus loin quand on le ramène sur ce plan)
@@ -55,7 +56,7 @@ def measure(track, video, t0, t1, n=32, L=25.0, W=20.0):
     for t, fr, sc in frames:
         cam = track.camera_at(t)
         e = edge_error(cam, fr, L, W, sc, margins)
-        mk = marker_error(cam, fr, sc, L, W, margins)
+        mk = marker_error(cam, fr, sc, L, W, margins, goal_lines(track, L))
         j = iou(cam, fr, L, W, sc, margins)
         good = e <= GOOD_EDGE and (mk is None or mk <= GOOD_MARK)
         rows.append({"t": round(t, 1), "bord_px": round(e, 1), "plots_m": None if mk is None else round(mk, 2),

@@ -35,9 +35,11 @@ def test_wrong_yaw_is_pulled_back_onto_the_pool(tmp_path):
     tr = CameraTrack(ts, np.array([Rot.from_matrix(Rw).as_rotvec()] * 4), np.full(4, cam.K[0, 0]),
                      np.asarray(cam.center, float), (960, 540), {})
     before = np.median(np.linalg.norm(tr.camera_at(3).project(P) - cam.project(P), axis=1))
-    new, q = fit_track(tr, out / "video.mp4", end_s=6, n_frames=10)
-    after = np.median(np.linalg.norm(new.camera_at(3).project(P) - cam.project(P), axis=1))
+    # bassin de synthèse : 29 m d'eau, lignes de but à 2 m des bords ; repère du bassin = bord de l'eau
+    new, q = fit_track(tr, out / "video.mp4", L=29.0, end_s=6, n_frames=10)
+    after = np.median(np.linalg.norm(new.camera_at(3).project(P + [2.0, 0, 0]) - cam.project(P), axis=1))
     assert before > 50 and after < 0.25 * before and q["applique"]
+    assert abs(q["lignes_de_but_m"][0] - 2.0) < 0.6 and abs(q["lignes_de_but_m"][1] - 27.0) < 0.6
 
 
 def test_bench_measures_a_true_and_a_wrong_calibration(tmp_path):

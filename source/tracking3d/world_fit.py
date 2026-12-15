@@ -23,6 +23,8 @@ réelles (bords + plots + buts, plusieurs orientations de la caméra) avant tout
 from __future__ import annotations
 
 import cv2
+import os
+
 import numpy as np
 from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation as Rot
@@ -37,6 +39,7 @@ from .video import open_video
 MARKERS_X = (0.0, 2.0, 5.0, 6.0)
 DECK_Y = 0.4            # plots posés au bord, juste au-delà de l'eau (m) : valeur de départ, ajustée
 MARKER_CAP_PX = 12.0
+FOCAL_W = float(os.environ.get("AQUAMETRIC_FOCAL_W", "200"))   # focale de l'autocalibration (rotations) : fiable
 GOOD_EDGE_PX = 6.0      # écart médian (image de 640 px) en dessous duquel le calage est jugé bon
 CAP_PX = 30.0
 MAX_MARKERS = 12
@@ -123,15 +126,36 @@ def _edge_residuals(cam, fr, outline, sc):
     if ok.sum() < 4:
         out[:len(obs)] = CAP_PX
         return out
-    uv = cam.project(outline[ok]) * sc
-    d = np.sqrt(((obs[:, None, :] - uv[None, :, :]) ** 2).sum(2)).min(1)
+    # distance au contour projeté en SEGMENTS (et non aux points échantillonnés tous les 0,5 m : au fond du
+    # bassin 0,5 m vaut 10 px et la distance aux points faisait des dents de scie de 5 px qui biaisaient
+    # l'ajustement et créaient de faux minima)
+    uv = np.full((len(outline), 2), np.nan)
+    uv[ok] = cam.project(outline[ok]) * sc
+    seg = (np.linalg.norm(np.diff(outline[:, :2], axis=0), axis=1) < 1.5) & ok[:-1] & ok[1:]
+    A, B = uv[:-1][seg], uv[1:][seg]
+    if not len(A):
+        out[:len(obs)] = CAP_PX
+        return out
+    AB = B - A
+    den = np.maximum((AB ** 2).sum(1), 1e-9)
+    tt = np.clip(((obs[:, None, :] - A[None]) * AB[None]).sum(2) / den[None], 0, 1)
+    Pp = A[None] + tt[..., None] * AB[None]
+    d = np.sqrt(((obs[:, None, :] - Pp) ** 2).sum(2)).min(1)
     out[:len(obs)] = np.minimum(d, CAP_PX)
     return out
 
 
-def _marker_points(L, W, m, cls=3):
+def goal_lines(track, L):
+    """Lignes de but (x en m dans le repère du bassin) : calées par le plan d'eau si disponible, sinon les
+    extrémités du bassin."""
+    g = ((getattr(track, "quality", None) or {}).get("bassin") or {}).get("lignes_de_but_m")
+    return (float(g[0]), float(g[1])) if g else (0.0, float(L))
+
+
+def _marker_points(L, W, m, cls=3, goals=None):
     base = _COLOR_X.get(int(cls), MARKERS_X)
-    xs = sorted(set(list(base) + [L - x for x in base] + ([L / 2] if cls == 3 else [])))
+    g0, g1 = goals if goals is not None else (0.0, L)
+    xs = sorted(set([g0 + x for x in base] + [g1 - x for x in base] + ([(g0 + g1) / 2] if cls == 3 else [])))
     far = [[x, W + m[3] + DECK_Y, 0.15] for x in xs]
     near = [[x, -m[2] - DECK_Y, 0.15] for x in xs]
     return np.array(far + near, float)
@@ -188,6 +212,12 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None):
     outline_pts = _outline(L, W, 0.5, (0, 0, 0, 0))
     n_out = len(outline_pts)
 
+    # R35 : la longueur du bassin est connue (paramètre « longueur du bassin ») : le plan d'eau va de x = 0 à
+    # x = L, et les lignes de but (repères des plots 2/5/6 m) sont un peu en retrait, de g0 et g1. Laisser
+    # libres les marges derrière les buts rendait l'échelle ambiguë (Q1 réel : 27,6 m d'eau trouvés pour un
+    # bassin de 25 m, plots du fond décalés de près d'un mètre).
+    pool_fixed = os.environ.get("AQUAMETRIC_POOL_FIXED", "1") != "0"
+
     def unpack(x):
         Qs = [Rot.from_rotvec(x[3 * k:3 * k + 3]).as_matrix() for k in range(np_)]
         C = x[3 * np_:3 * np_ + 3]
@@ -195,11 +225,18 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None):
         m = (x[3 * np_ + 4], x[3 * np_ + 5], x[3 * np_ + 7], x[3 * np_ + 6])
         return Qs, C, s, m
 
+    def water(m):
+        """(marges du plan d'eau, lignes de but)"""
+        if pool_fixed:
+            return (0.0, 0.0, m[2], m[3]), (m[0], L - m[1])
+        return m, (0.0, L)
+
     def res(x):
         Qs, C, s, m = unpack(x)
-        pts = _outline(L, W, 0.5, m)
+        wm, goals = water(m)
+        pts = _outline(L, W, 0.5, wm)
         out = []
-        mks = {c: _marker_points(L, W, m, c) for c in range(4)}
+        mks = {c: _marker_points(L, W, wm, c, goals) for c in range(4)}
         for (t, fr, sc), i, b in zip(frames, idx, bases):
             cam = _cam(b, Qs[i], C, s)
             out.append(_edge_residuals(cam, fr, pts, sc))
@@ -223,18 +260,20 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None):
             else:
                 out.append(np.zeros(MAX_MARKERS))
         # garde-fous doux : caméra du côté proche, au-dessus de l'eau, focale proche de l'estimation
-        pri = [3.0 * max(0.0, C[1] - 0.0), 3.0 * max(0.0, 1.0 - C[2]), 20.0 * x[3 * np_ + 3],
+        pri = [3.0 * max(0.0, C[1] - 0.0), 3.0 * max(0.0, 1.0 - C[2]), FOCAL_W * x[3 * np_ + 3],
                # marges d'eau usuelles : ~1 m derrière les lignes de but, ~0,3 m le long des bords
-               0.5 * (m[0] - 1.0), 0.5 * (m[1] - 1.0), 0.5 * (m[2] - 0.3), 0.5 * (m[3] - 0.3)]
+               (0.1 if pool_fixed else 0.5) * (m[0] - (0.5 if pool_fixed else 1.0)), (0.1 if pool_fixed else 0.5) * (m[1] - (0.5 if pool_fixed else 1.0)),
+               0.5 * (m[2] - 0.3), 0.5 * (m[3] - 0.3)]
         return np.concatenate(out + [np.array(pri)])
 
     def score(x):
         Qs, C, s, m = unpack(x)
-        e = [edge_error(_cam(b, Qs[i], C, s), fr, L, W, sc, m) for (t, fr, sc), i, b in zip(frames, idx, bases)]
+        wm = water(m)[0]
+        e = [edge_error(_cam(b, Qs[i], C, s), fr, L, W, sc, wm) for (t, fr, sc), i, b in zip(frames, idx, bases)]
         return float(np.median(e))
 
     C0 = np.asarray(track.center, float)
-    x0 = np.r_[np.zeros(3 * np_), C0, 0.0, 1.0, 1.0, 0.5, 0.5]
+    x0 = np.r_[np.zeros(3 * np_), C0, 0.0, (0.5, 0.5) if pool_fixed else (1.0, 1.0), 0.5, 0.5]
     e_before = score(x0)
     lo = np.r_[np.full(3 * np_, -0.6), [-15, -40, 0.5], -0.4, 0, 0, 0, 0]
     hi = np.r_[np.full(3 * np_, 0.6), [40, 5, 30], 0.4, 5, 5, 5, 5]
@@ -268,12 +307,14 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None):
     c_after, xb = best
     e_after = score(xb)
     Qs, C, s, m = unpack(xb)
+    m, goals = water(m)
     ious = [iou(_cam(b, Qs[i], C, s), fr, L, W, sc, m) for (t, fr, sc), i, b in zip(frames, idx, bases)]
     quality = {"methode_bassin": "plan d'eau sur toute la vidéo", "images_controle": len(frames),
                "ecart_bord_avant_px": round(e_before, 1), "ecart_bord_px": round(e_after, 1),
                "iou_median": round(float(np.median(ious)), 3) if ious else None,
                "camera_m": [round(float(v), 1) for v in C], "focale_facteur": round(s, 3),
                "marges_eau_m": [round(float(v), 2) for v in m],
+               "lignes_de_but_m": [round(float(v), 2) for v in goals],
                "verdict": "bon" if e_after <= GOOD_EDGE_PX else ("douteux" if e_after <= 2.5 * GOOD_EDGE_PX else "faux")}
     log(f"calage plan d'eau : écart au bord {e_before:.1f} -> {e_after:.1f} px, caméra {quality['camera_m']}, "
         f"focale ×{s:.3f}, verdict {quality['verdict']}")
@@ -315,7 +356,7 @@ def fit_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, n_frames=48
     return fit_world(track, frames, L, W, log)
 
 
-def _marker_residuals(cam, fr, sc, L, W, m):
+def _marker_residuals(cam, fr, sc, L, W, m, goals=None):
     obs = getattr(fr, "markers", None)
     out = np.zeros(MAX_MARKERS)
     if obs is None or not len(obs):
@@ -325,7 +366,7 @@ def _marker_residuals(cam, fr, sc, L, W, m):
         sel = obs[:, 2] == c
         if not sel.any():
             continue
-        mk = _marker_points(L, W, m, c)
+        mk = _marker_points(L, W, m, c, goals)
         Xc = mk @ cam.R.T + cam.t
         ok = Xc[:, 2] > 0.5
         if ok.any():
@@ -347,6 +388,7 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
     t0 = max(float(start_s), float(track.times[0]))
     t1 = min(float(end_s) if end_s is not None else float(track.times[-1]), float(track.times[-1]))
     outline = _outline(L, W, 0.5, margins)
+    goals = goal_lines(track, L)
     C = np.asarray(track.center, float)
 
     def fix(t, fr, sc, last_good):
@@ -367,7 +409,7 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
                     K[0, 0] *= np.exp(x[3])
                     K[1, 1] *= np.exp(x[3])
                     cam = Camera(K, R, -R @ C, b.image_size)
-                    return np.r_[_edge_residuals(cam, fr, outline, sc), _marker_residuals(cam, fr, sc, L, W, margins),
+                    return np.r_[_edge_residuals(cam, fr, outline, sc), _marker_residuals(cam, fr, sc, L, W, margins, goals),
                                  20.0 * (x[3] - x0[3])]
                 try:
                     sol = least_squares(res, x0, loss="soft_l1", f_scale=4.0, max_nfev=80)
@@ -421,7 +463,8 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
     n_fix = sum(1 for t in kt if rows[t][3] > GOOD_EDGE_PX and rows[t][2] < rows[t][3])
     n_bad = sum(1 for e in errs if e > GOOD_EDGE_PX)
     n = max(1, len(kt))
-    quality = {"controle": "réparation image par image", "images": len(kt), "corrigees": n_fix,
+    quality = {**(getattr(track, "quality", None) or {}),
+               "controle": "réparation image par image", "images": len(kt), "corrigees": n_fix,
                "non_mesurable_pct": round(100 * n_bad / n, 1), "seuil_px": round(2.5 * GOOD_EDGE_PX, 1),
                "fiable_pct": round(100 * (1 - n_bad / n), 1)}
     log(f"réparation : {n_fix} image(s) recalée(s), {n_bad} encore fausse(s) sur {len(kt)}")
