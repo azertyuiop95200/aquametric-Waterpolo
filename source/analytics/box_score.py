@@ -121,6 +121,19 @@ TOTAL_LABELS = {'total', 'totaux', 'equipe', 'team', 'totals', 'team_total',
 MAX_ROWS = 80
 # Cases sans valeur des feuilles officielles (tiret, « n'a pas joué ») : non renseignées, jamais lues comme 0.
 EMPTY_CELLS = {'', '-', '_', 'dnp', 'n/a', 'na'}
+# P1-460 : autres façons d'écrire « non relevé » dans une case de statistique (« ? », « / », « * », « none »,
+# « n.c. » = non communiqué, « DNS », « abs. »…) : avant, la LIGNE ENTIÈRE de la joueuse était rejetée (« doit être un
+# entier ≥ 0 ») et ses buts disparaissaient des totaux. Case non renseignée, jamais lue comme 0. « x » (coche ?) et
+# « aucun » (zéro ?) restent refusés : ambigus.
+_PLACEHOLDER_CELL = re.compile(r'[-–—_./\\|*?…\s]*')
+NOT_NOTED_WORDS = {'none', 'nil', 'null', 'unknown', 'inconnu', 'inconnue', 'non_renseigne', 'non_renseignee',
+                   'nc', 'n_c', 'nr', 'n_r', 'non_communique', 'dns', 'abs', 'absent', 'absente', 'n_a'}
+
+
+def _empty_cell(value):
+    """Case sans valeur écrite (tiret, « DNP », « ? », « n.c. »…) : non renseignée, jamais 0."""
+    text = str(value or '').strip()
+    return bool(_PLACEHOLDER_CELL.fullmatch(text)) or _norm(text) in EMPTY_CELLS or _norm(text) in NOT_NOTED_WORDS
 
 
 def _norm(value):
@@ -475,7 +488,7 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                 continue
             row = {'equipe': team, 'joueur': player[:40], 'nom': raw.get('nom', '')[:80]}
             combined = raw.get(GOALS_SHOTS, '')
-            if _norm(combined) not in EMPTY_CELLS:  # « - », « — », « DNP » : non renseignée
+            if not _empty_cell(combined):  # « - », « — », « DNP » : non renseignée
                 m = _GOALS_SHOTS_CELL.match(combined)
                 if not m:
                     errors.append(f"{label}, ligne {n} : buts/tirs « {combined[:20]} » illisible (écrire buts/tirs, ex. 2/5).")
@@ -490,7 +503,7 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                 raw['sprints'] = sprint.group(1)
             situation_error = None
             for h in [h for h in raw if h.startswith(_WA_SITUATION_PREFIX)]:
-                if _norm(raw[h]) in EMPTY_CELLS:
+                if _empty_cell(raw[h]):
                     continue
                 m = _GOALS_SHOTS_CELL.match(raw[h])
                 if not m or int(m.group(1)) > int(m.group(2)):
@@ -504,8 +517,8 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                 continue
             parts = [h for h in raw if h.startswith(_WA_EXCLUSION_PREFIX)]
             if parts:  # types d'exclusion World Aquatics -> exclusions commises (somme), cases vides non lues
-                if any(_norm(raw[h]) not in EMPTY_CELLS and not raw[h].isdigit() for h in parts):
-                    bad = next(raw[h] for h in parts if _norm(raw[h]) not in EMPTY_CELLS and not raw[h].isdigit())
+                if any(not _empty_cell(raw[h]) and not raw[h].isdigit() for h in parts):
+                    bad = next(raw[h] for h in parts if not _empty_cell(raw[h]) and not raw[h].isdigit())
                     errors.append(f"{label}, ligne {n} : type d'exclusion « {bad[:20]} » : doit être un entier ≥ 0.")
                     continue
                 filled = [int(raw[h]) for h in parts if raw[h].isdigit()]
@@ -514,7 +527,7 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
             try:
                 for stat in STATS:
                     cell = raw.get(stat, '').strip()
-                    if _norm(cell) in EMPTY_CELLS:
+                    if _empty_cell(cell):
                         continue  # « - », « DNP » : case non renseignée (jamais lue comme 0)
                     try:
                         value = (_playing_minutes(cell) if stat == 'minutes' and ':' in cell
