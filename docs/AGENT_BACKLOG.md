@@ -9018,4 +9018,6 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   montre. Dossiers du .zip numérotés en double toujours P3 cosmétique (non renommés : scripts aval éventuels).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
-  à défaut : sondes de bout en bout (TestClient) d'un import XML timeline avec raisons de perte en libellés.
+  à défaut : sondes de bout en bout (TestClient) de la page codage / statistiques affichant la note « raison : … ».
+- Sonde faite en fin de passage : export XML timeline (Action « Turnover », Result « Bad pass » / « Offensive foul »)
+  → perte, issue vide, note « raison : Bad pass » : correct, rien à corriger.
