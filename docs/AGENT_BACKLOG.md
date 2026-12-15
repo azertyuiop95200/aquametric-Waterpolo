@@ -3591,6 +3591,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   1 but / 8 tirs = « 12 % » dans le comparatif (`box_score.comparison_html`), le tableur `feuille_equipes.csv`
   (`teams_csv`) et les points clés (`key_points`), alors que le rapport et la fiche équipe disent 13 % (P2-192, P2-459).
   Maintenant `half_up`. `tests/test_box_percent_half_up_p2_462.py` (2, échouent sans le correctif).
+- [x] **P2-463** (passage 279, EXHAUSTIVITÉ + JUSTESSE, entrées 1/2) Feuille de totaux SANS bonnets (colonne nom seule)
+  : non reconnue comme feuille de totaux (`_is_box_header` exigeait une colonne bonnet / joueuse) et chaque ligne
+  rejetée « bonnet / joueuse manquant » ; bonnet « - » / « ? » + nom : deux joueuses confondues sous la clé « - », la 2e
+  rejetée « déjà présente » et ses buts PERDUS des totaux. Maintenant : bonnet vide / non relevé + nom écrit → joueuse
+  désignée par son nom ; même nom avec bonnet dans un autre fichier → une seule joueuse (`_merge_name_only` : colonnes
+  complémentaires réunies, valeurs égales = doublon, valeurs différentes ou nom porté par plusieurs bonnets → ligne sans
+  bonnet ignorée et listée), jamais comptée deux fois. Affichage « Dupont » (plus « Dupont Dupont »). Ni bonnet ni nom :
+  toujours refusée. `tests/test_box_name_only_players_p2_463.py` (5). Lacune : sur la fiche joueuse, une ligne sans
+  bonnet rapprochée par le nom d'une joueuse de l'effectif qui a un bonnet est « à vérifier, hors total » avec le texte
+  « Bonnet Dupont dans ce match » (prudent, libellé à reformuler — P3).
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D

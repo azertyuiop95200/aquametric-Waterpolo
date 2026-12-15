@@ -242,7 +242,8 @@ def _is_box_header(cols):
     # P2-82 : une feuille sans colonne buts (ex. fichier des seules exclusions ou des arrêts, complément d'une feuille
     # de buts) est aussi une feuille de totaux dès qu'elle a une colonne de statistique comptée (temps de jeu seul exclu).
     counted = {'buts', GOALS_SHOTS} | (set(STATS) - {'minutes'})
-    return bool(counted & cols) and 'joueur' in cols and not ({'periode', 'chrono', 'type'} & cols)
+    # P2-463 : colonne « nom » seule (feuille sans bonnets) acceptée aussi
+    return bool(counted & cols) and bool({'joueur', 'nom'} & cols) and not ({'periode', 'chrono', 'type'} & cols)
 
 
 def _header_index(text):
@@ -395,6 +396,7 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
     from analytics.app_bridge import normalize_file_team
     file_team = normalize_file_team(file_team)
     rows, errors, seen = [], [], {}
+    name_only = []
     expanded = []
     for name, text in files:
         expanded.extend(_split_side_by_side(str(name or 'fichier')[:80], text))
@@ -484,7 +486,15 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
             player, cell_name = split_cap_name(raw.get('joueur', '').lstrip('#').strip())
             if cell_name and not raw.get('nom'):
                 raw['nom'] = cell_name  # P1-153 : « 7 Dupont » = bonnet 7, nom Dupont
-            if not player:
+            if _empty_cell(raw.get('nom')):
+                raw['nom'] = ''
+            if (not player or _empty_cell(player)) and raw.get('nom'):
+                # P2-463 : bonnet absent (« », « - », « ? ») mais nom écrit : la joueuse est désignée par son nom (avant :
+                # ligne rejetée « bonnet manquant » — une feuille sans colonne bonnet ne s'importait pas du tout — ou
+                # deux joueuses au bonnet « - » confondues, la 2e rejetée « déjà présente » et ses buts perdus).
+                player = raw['nom'].strip()
+                name_only.append((team, player))
+            if not player or _empty_cell(player):
                 errors.append(f'{label}, ligne {n} : bonnet / joueuse manquant.')
                 continue
             row = {'equipe': team, 'joueur': player[:40], 'nom': raw.get('nom', '')[:80]}
@@ -591,7 +601,48 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                 raise ValueError(f'Trop de lignes de joueuses (max {MAX_ROWS}).')
         if total_checks is not None:
             total_checks.extend(_total_row_gaps(label, file_totals, file_read, names))
+    if name_only:
+        rows = _merge_name_only(rows, errors)
     return rows, errors
+
+
+def _merge_name_only(rows, errors):
+    """P2-463 : une joueuse désignée seulement par son nom (sans bonnet) dans un fichier et par bonnet + même nom dans
+    un autre : une seule joueuse (colonnes complémentaires réunies, valeurs égales = doublon), jamais comptée deux fois.
+    Valeurs différentes pour une même colonne : la ligne au bonnet est gardée, l'autre ignorée et listée. Nom porté par
+    plusieurs bonnets de l'équipe : rien n'est deviné, la ligne sans bonnet est ignorée et listée."""
+    from analytics.app_bridge import _norm_name
+    capped = {}
+    for r in rows:
+        if r['joueur'] != r['nom'] and r['nom']:
+            capped.setdefault((r['equipe'], _norm_name(r['nom'])), []).append(r)
+    out = []
+    for r in rows:
+        if r['joueur'] != r['nom'] or not r['nom']:
+            out.append(r)
+            continue
+        same = capped.get((r['equipe'], _norm_name(r['nom'])), [])
+        if not same:
+            out.append(r)
+            continue
+        if len(same) > 1:
+            errors.append(f"{r['nom'][:40]} (équipe {r['equipe']}, sans bonnet) : nom porté par plusieurs bonnets "
+                          f"({', '.join(c['joueur'] for c in same)}) — ligne ignorée.")
+            continue
+        first = same[0]
+        clash = [s for s in STATS if s in r and s in first and r[s] != first[s]]
+        if clash:
+            detail = ', '.join(f"{LABELS[s].lower()} {first[s]} / {r[s]}" for s in clash)
+            errors.append(f"{r['nom'][:40]} (équipe {r['equipe']}) : sans bonnet dans un fichier, {cap_ref(first['joueur'])} "
+                          f"dans un autre, valeurs différentes ({detail}) — ligne sans bonnet ignorée.")
+            continue
+        merged = {**first, **{s: r[s] for s in STATS if s in r and s not in first}}
+        if 'buts' in merged and 'tirs' in merged and merged['buts'] > merged['tirs']:
+            errors.append(f"{r['nom'][:40]} (équipe {r['equipe']}) : buts et tirs réunis depuis deux lignes incohérents "
+                          "(buts > tirs) — ligne sans bonnet ignorée.")
+            continue
+        first.update(merged)
+    return out
 
 
 def _note_total_row(raw, context, aliases, file_totals):
@@ -904,7 +955,7 @@ def key_points(rows, names, masculine=False):
         if best <= 0:
             continue
         top = [r for r in mine if r['buts'] == best]
-        who = ', '.join(f'{E(cap_ref(r["joueur"]))}{(" " + E(r["nom"])) if r.get("nom") else ""}' for r in top)
+        who = ', '.join(f'{E(cap_ref(r["joueur"]))}{(" " + E(r["nom"])) if r.get("nom") and r["nom"] != r["joueur"] else ""}' for r in top)
         total = sum(r['buts'] for r in mine)
         label = (('Meilleur buteur', 'Meilleurs buteurs', ' chacun') if masculine else
                  ('Meilleure buteuse', 'Meilleures buteuses', ' chacune'))
@@ -937,7 +988,7 @@ def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_w
     cell = lambda s, v: fmt_minutes(v) if s == 'minutes' else fmt(v)
     body = ''.join(
         f'<tr><td><span class="chip" style="background:var(--{r["equipe"]})"></span>{E(names[r["equipe"]])} {E(cap_ref(r["joueur"]))}'
-        f'{(" " + E(r["nom"])) if r.get("nom") else ""}</td>' + ''.join(f'<td>{cell(s, r.get(s))}</td>' for s in cols) + '</tr>'
+        f'{(" " + E(r["nom"])) if r.get("nom") and r["nom"] != r["joueur"] else ""}</td>'  + ''.join(f'<td>{cell(s, r.get(s))}</td>' for s in cols) + '</tr>'
         for r in sorted(rows, key=lambda r: (r['equipe'], -r.get('buts', 0))))
     foot = ''.join(f'<tr><td><b>Total {E(names[T])}</b></td>' + ''.join(f'<td><b>{cell(s, tot[T].get(s))}</b></td>' for s in cols) + '</tr>'
                    for T in ('A', 'B') if tot[T])
