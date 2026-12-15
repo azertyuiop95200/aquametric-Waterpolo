@@ -3712,6 +3712,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   comparatif / tableur équipes, ni comparé au codage ; conservé à l'enregistrement (`to_csv` / `from_csv`) et réuni entre
   deux fichiers (valeurs différentes = ligne refusée). Case illisible = ligne refusée (« entier signé »). Une colonne +/-
   seule ne fait pas une feuille de totaux. `tests/test_box_plus_minus_p2_504.py` (5).
+- [x] **P2-506** (passage 294) Lecture PURE d'un tableau de totaux par équipe (`analytics/team_sheet.py`) : score et
+  score par période via `app_bridge.team_goal_sheet` (même lecture que le contrôle du score), autres indicateurs
+  reconnus (mêmes noms de colonnes que la feuille par joueuse : tirs, cadrés, exclusions commises / provoquées,
+  penalties, arrêts…) en disposition transposée (« Statistique | A | B ») ou une ligne par équipe ; case vide / « - » =
+  non lu (jamais 0), illisible = listé « non lu », ligne en double = non lue ; incohérences (buts > tirs, cadrés > tirs,
+  somme des périodes ≠ score…) listées « à vérifier », rien corrigé. `tests/test_team_sheet_p2_506.py` (6).
+- [x] **P2-507** (passage 294) Tableau de totaux par équipe importé SEUL (match sans action codée) : avant refusé
+  (400) ; maintenant enregistré (table `match_team_sheets`, create_all, `MatchTeamSheet`) depuis `/stats/import/new` et
+  `/matches/{id}/codage/import` (aussi avec une feuille par joueuse) ; rapport : bandeau, score d'en-tête marqué
+  « tableau d'équipes », section `#tableauEquipes` (comparatif tel qu'importé, score par période, à vérifier, non lus) ;
+  si un codage existe ensuite, écart score du tableau / buts codés dit « à vérifier ». Jamais converti en actions.
+  `tests/test_team_sheet_import_p2_507.py` (3) ; `test_team_totals_refusal_hint_p2_490` adapté (réimport seul accepté). Reste (P2-508) : score dans les listes de matchs / page résultat,
+  export .zip / CSV équipes du tableau importé.
 - [x] **P2-505** (passage 293, suite de P2-504) Fiche joueuse : colonne « +/- » (tableur joueuses du codage quand les
   compositions sont sûres, ou feuille importée) ; « – » si non mesuré ; total = somme des matchs mesurés.
   `tests/test_player_plus_minus_p2_505.py` (1, de bout en bout : rapport statistique + fiche).
@@ -9344,3 +9357,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : import d'un tableau de totaux par équipe seul (score / tirs / exclusions par équipe, jamais converti en
   actions), découpé : (a) lecture pure + tests, (b) stockage + section de rapport.
+
+
+### 2026-12-15 ~17:40–18:30 UTC (passage 294)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 293.
+- Fait (entrées 1/2 « fichier(s) de stats », piste du passage 293) : P2-506 (lecture pure du tableau de totaux par
+  équipe), P2-507 (import seul enregistré + section de rapport, score d'en-tête, écart avec un codage ultérieur).
+- Tests : 9 cas ajoutés (2 fichiers) ; 1 test adapté au nouveau comportement voulu (P2-490 : réimport SEUL de
+  l'export « Tableur équipes » / « statistiques_periodes » de l'appli n'est plus refusé : il est enregistré et le score
+  1 – 0 revient, sans aucune action fabriquée — les refus expliqués de la fusion d'actions restent testés) ; suite
+  complète locale (fichiers rapidocr ignorés) : 3 371 passés / 1 échec (ce test, adapté puis vert) / 22 sautés (~12 min 45).
+- Lacunes : P2-508 (score du tableau d'équipes dans les listes de matchs et sur la page résultat ; export .zip / CSV
+  équipes) ; plusieurs tableaux d'équipes dans un même import (seul le cas « un fichier » est lu seul).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : P2-508.

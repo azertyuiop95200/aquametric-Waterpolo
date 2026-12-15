@@ -39,6 +39,21 @@ class MatchBoxScore(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 
+class MatchTeamSheet(Base):
+    """P2-507 : tableau de totaux PAR ÉQUIPE importé (score, score par période, tirs, exclusions… par équipe), sans
+    joueuses ni chronologie ; JSON de ``analytics.team_sheet.to_json``. Jamais converti en actions. Table nouvelle
+    (create_all)."""
+
+    __tablename__ = "match_team_sheets"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), unique=True, index=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    sheet_json: Mapped[str] = mapped_column(Text, default="")
+    source_name: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
 class MatchYoutubeParts(Base):
     """Liens YouTube d'un match découpé en plusieurs vidéos (JSON ordonné, durées relevées par le lecteur).
 

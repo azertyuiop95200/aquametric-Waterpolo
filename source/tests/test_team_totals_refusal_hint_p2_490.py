@@ -33,7 +33,9 @@ def test_other_refusals_unchanged():
     assert err and "totaux" not in err[0]
 
 
-def test_app_own_team_export_reimported_is_refused_with_explanation():
+def test_app_own_team_export_reimported_alone_keeps_score_without_actions():
+    """P2-507 : importé SEUL, le tableau d'équipes n'est plus refusé : enregistré tel quel (score, périodes), jamais
+    converti en actions (le refus expliqué de P2-490 reste celui de la fusion d'actions, testé ci-dessus)."""
     from fastapi.testclient import TestClient
     from main import app
     client = TestClient(app)
@@ -45,10 +47,13 @@ def test_app_own_team_export_reimported_is_refused_with_explanation():
                     follow_redirects=False)
     assert r.status_code == 303, r.text
     match_id = int(r.headers["location"].split("/")[2])
-    for path, words in (("statistiques_equipes.csv", "tableau de totaux par équipe"),
-                        ("statistiques_periodes.csv", "totaux par période et par équipe")):
+    for path in ("statistiques_equipes.csv", "statistiques_periodes.csv"):
         export = client.get(f"/matches/{match_id}/{path}")
         assert export.status_code == 200
         r = client.post("/stats/import/new", files=[("files", (path, export.content, "text/csv"))], data=data,
                         follow_redirects=False)
-        assert r.status_code == 400 and words in r.json()["detail"], r.text
+        assert r.status_code == 303, (path, r.text)
+        new_id = int(r.headers["location"].split("/")[2])
+        html = client.get(f"/matches/{new_id}/statistiques").text
+        assert 'id="tableauEquipes"' in html and "1 – 0" in html, path
+        assert client.get(f"/matches/{new_id}/statistiques.csv").text.count("\n") <= 1  # aucune action fabriquée

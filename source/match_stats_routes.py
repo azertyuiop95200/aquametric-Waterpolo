@@ -33,9 +33,11 @@ from analytics.app_bridge import (COLS, IGNORED_PREFIX, OVERLAP_MARK, MAX_IMPORT
                                   rows_to_csv, validate_payload)
 from html import escape
 from analytics import box_score
+from analytics import team_sheet as team_sheet_mod
 from analytics.cli import generate_report
 from db import get_db
-from match_stats_models import MatchBoxScore, MatchPoolSettings, MatchStatCoding, MatchStatSettings, MatchYoutubeParts
+from match_stats_models import (MatchBoxScore, MatchPoolSettings, MatchStatCoding, MatchStatSettings, MatchTeamSheet,
+                                MatchYoutubeParts)
 from services import youtube_parts
 from services.accords import nb, pl
 from models import Match, User
@@ -587,7 +589,7 @@ def _stats_source(db: Session, match: Match):
                   "Ouvrez « Coder le match » pour un rapport complet.") if rows else (
             # P2-216 : ni codage ni événement vérifié — avant, « rapport construit à partir des événements vérifiés
             # (chronologie approximée…) » pour un rapport vide.
-            _box_only_banner(db, match, (a, b)) or
+            _box_only_banner(db, match, (a, b)) or _team_sheet_banner(db, match, (a, b)) or
             "Aucun codage statistique ni événement vérifié pour ce match : toutes les statistiques ci-dessous sont non "
             "mesurées (« – »). Ouvrez « Coder le match » (codage pendant la lecture de la vidéo) ou importez un fichier "
             "de stats depuis la page du match pour obtenir le rapport.")
@@ -706,7 +708,9 @@ def build_stats_report(db: Session, match: Match) -> str:
                                    meta={"competition": match.competition or "", "date": match.match_date or "",
                                          "video_link": video_link_prefix(db, match),
                                          "video_parts": _assembled_video_parts(db, match),
-                                         "score_feuille": _box_only_score(db, match, text, period_s, overtime_s)},
+                                         "score_feuille": _box_only_score(db, match, text, period_s, overtime_s)
+                                         or _team_sheet_only_score(db, match, text, period_s, overtime_s),
+                                         "score_feuille_source": "" if _box_rows(db, match) else "tableau d'équipes"},
                                    banner=banner, title=f"{a} – {b} · statistiques", box_rows=_box_rows(db, match))
     from tracking_routes import linked_tactics
     tactics = linked_tactics(db, match)
@@ -733,6 +737,14 @@ def build_stats_report(db: Session, match: Match) -> str:
         if points:  # P2-323 : points clés tirés de la feuille seule (avant : « Pas assez de données codées »)
             html = html.replace("<li>Pas assez de données codées.</li>",
                                 "".join(f'<li class="box-point">{p}</li>' for p in points), 1)
+    sheet = _team_sheet(db, match)
+    if sheet:  # P2-507 : tableau de totaux par équipe importé, tel qu'importé, à part des sections du codage
+        from analytics.events import load_events, split_shootout
+        events, _ = split_shootout(load_events(text or "", period_s=period_s, overtime_s=overtime_s)[0])
+        coded = ({T: sum(1 for e in events if e["equipe"] == T and e["type"] == "tir" and e.get("issue") == "but")
+                  for T in ("A", "B")} if any(e["type"] == "tir" for e in events) else None)
+        html = html.replace("</main>", _team_sheet_section(sheet, (a, b), coded) + "</main>", 1).replace(
+            '<a href="#qualite">', '<a href="#tableauEquipes">Tableau d\'équipes</a><a href="#qualite">', 1)
     box_html = _box_score_html(db, match, (a, b), coding.csv_text if coding and coding.event_count else "")
     if box_html:
         html = html.replace("</main>", box_html + "</main>", 1).replace(
@@ -803,7 +815,7 @@ def _import_counts(summary):
     files, kept = int(summary.get("files", 0)), int(summary.get("kept", 0))
     errors, dups = int(summary.get("error_count", 0)), int(summary.get("duplicates", 0))
     parts = [nb(files, "fichier", "fichiers")]
-    if kept or not summary.get("box_players"):
+    if kept or not (summary.get("box_players") or summary.get("team_sheet")):
         parts.append(nb(kept, "événement retenu", "événements retenus"))
     parts.append(f'{errors} {pl(errors, "ligne ou fichier rejeté", "lignes ou fichiers rejetés")}')
     if dups or files > 1:
@@ -855,6 +867,10 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
             # P2-465 : noms sans bonnet dans un fichier, bonnets sans nom dans un autre (double compte possible)
             conflict_html += (f'<p id="boxNameCapChecks"><b>Feuille de totaux : joueuses à relier</b> (lignes '
                               f'conservées telles quelles) :</p><ul>{box_warn_lines}</ul>')
+        team_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("team_sheet_checks") or [])[:10])
+        if team_lines:  # P2-507 : incohérences internes du tableau d'équipes importé, rien n'est corrigé
+            conflict_html += (f'<p id="teamSheetChecks"><b>Tableau de totaux par équipe : à vérifier</b> (valeurs '
+                              f'conservées telles quelles) :</p><ul>{team_lines}</ul>')
         ignored_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("ignored_columns") or [])[:10])
         if ignored_lines:
             conflict_html += (f'<p id="ignoredColumns"><b>Colonnes non lues</b> (aucune statistique n\'en est tirée ; '
@@ -863,6 +879,7 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
                        f'border:1px solid #f59e0b;background:rgba(245,158,11,.08)"><b>Import :</b> '
                        f'{_import_counts(summary)}'
                        + ((lambda n: f' Feuille de totaux : {n} {"joueuse enregistrée" if n < 2 else "joueuses enregistrées"}.')(int(summary.get("box_players", 0))) if summary.get("box_players") else '') +
+                       (f' {escape(str(summary["team_sheet"]))}.' if summary.get("team_sheet") else '') +
                        f'{"<ul>" + lines + "</ul>" if lines else ""}{f"<p>… et {more_txt}.</p>" if more > 0 else ""}'
                        f'{conflict_html}</div>')
     else:
@@ -1116,6 +1133,64 @@ def _save_box_score(db: Session, match: Match, user: User, rows: list[dict]) -> 
     box.updated_at = datetime.now(timezone.utc)
 
 
+def _read_team_sheet_source(raw, aliases):
+    """P2-507 : octets d'un fichier importé -> tableau de totaux par équipe lu (``analytics.team_sheet``), sinon None.
+    Classeur : seulement s'il n'a qu'une feuille non vide."""
+    if raw is None:
+        return None
+    from analytics.app_bridge import _decode
+    from analytics.xlsx_import import is_workbook, xlsx_sheets
+    try:
+        if is_workbook(raw):
+            sheets = [t for _, t in xlsx_sheets(raw) if t.replace(",", "").strip()]
+            if len(sheets) != 1:
+                return None
+            text = sheets[0]
+        else:
+            text = _decode(raw)
+        return team_sheet_mod.read_team_sheet(text, aliases)
+    except Exception:
+        return None
+
+
+def _save_team_sheet(db: Session, match: Match, user: User, sheet: dict, label: str) -> None:
+    row = db.scalar(select(MatchTeamSheet).where(MatchTeamSheet.match_id == match.id))
+    if not row:
+        row = MatchTeamSheet(match_id=match.id, owner_id=user.id)
+        db.add(row)
+    row.sheet_json = team_sheet_mod.to_json(sheet)
+    row.source_name = str(label or "")[:200]
+    row.updated_at = datetime.now(timezone.utc)
+
+
+def _team_sheet(db: Session, match: Match) -> dict | None:
+    """P2-507 : tableau de totaux par équipe importé (None si aucun ou illisible)."""
+    try:
+        row = db.scalar(select(MatchTeamSheet).where(MatchTeamSheet.match_id == match.id))
+        return team_sheet_mod.from_json(row.sheet_json) if row else None
+    except Exception:
+        return None
+
+
+def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict | None) -> str:
+    """P2-507 : section « Tableau d'équipes importé » du rapport : comparatif tel qu'importé, score par période,
+    incohérences internes et, s'il y a un codage, écart de score avec les buts codés — tous « à vérifier »."""
+    label = {"A": names[0], "B": names[1]}
+    notes = list(sheet.get("verifier") or [])
+    if coded_goals is not None and (coded_goals["A"], coded_goals["B"]) != (sheet["A"]["buts"], sheet["B"]["buts"]):
+        notes.append(f"score du tableau {team_sheet_mod.score(sheet)}, buts codés {coded_goals['A']} – "
+                     f"{coded_goals['B']} : but manquant, en trop ou mal attribué ?")
+    per = team_sheet_mod.periods_text(sheet, label)
+    return ('<section id="tableauEquipes"><h2>Tableau de totaux par équipe importé</h2>'
+            f'<p class="sub">Score {escape(names[0])} {escape(team_sheet_mod.score(sheet))} {escape(names[1])} (tel qu\'importé).'
+            + (f" {escape(per)}." if per else "") + '</p>'
+            + team_sheet_mod.comparison_html(sheet, label)
+            + ('<p class="sub">À vérifier : ' + escape(" ; ".join(notes)) + '</p>' if notes else '')
+            + ('<p class="sub">Non lu : ' + escape(" ; ".join(sheet.get("non_lus") or [])) + '</p>'
+               if sheet.get("non_lus") else '')
+            + '</section>')
+
+
 def _box_rows(db: Session, match: Match) -> list:
     """Lignes de la feuille de totaux importée (vide si aucune ou illisible)."""
     try:
@@ -1147,6 +1222,29 @@ def _box_only_banner(db: Session, match: Match, names: tuple[str, str]) -> str:
             "importée »). Les sections construites sur la chronologie des actions (score par période, tirs localisés, "
             "supériorités, possessions…) restent non mesurées (« – ») : coder le match ou importer le journal des "
             "actions pour les obtenir.")
+
+
+def _team_sheet_banner(db: Session, match: Match, names: tuple[str, str]) -> str:
+    """P2-507 : match dont la seule donnée est un tableau de totaux par équipe importé."""
+    sheet = _team_sheet(db, match)
+    if not sheet:
+        return ""
+    return (f"Aucun codage action par action pour ce match : seul un tableau de totaux par équipe est importé (score "
+            f"{names[0]} {team_sheet_mod.score(sheet)} {names[1]}, tel qu'importé), détaillé en fin de rapport "
+            "(« Tableau de totaux par équipe importé »). Les sections construites sur les actions ou les joueuses "
+            "(chronologie, tirs localisés, supériorités, fiches joueuses…) restent non mesurées (« – ») : coder le "
+            "match ou importer le journal des actions pour les obtenir.")
+
+
+def _team_sheet_only_score(db: Session, match: Match, text: str, period_s: int, overtime_s) -> str:
+    """P2-507 : score d'en-tête d'un match sans action codée, d'après le tableau d'équipes importé."""
+    from analytics.events import load_events
+    try:
+        if load_events(text or "", period_s=period_s, overtime_s=overtime_s)[0]:
+            return ""
+    except Exception:
+        return ""
+    return team_sheet_mod.score(_team_sheet(db, match))
 
 
 def _box_only_score(db: Session, match: Match, text: str, period_s: int, overtime_s) -> str:
@@ -1348,6 +1446,13 @@ async def coding_import(
     if unknown:
         raise HTTPException(400, detail="Inversion A / B demandée pour un fichier absent de l'import : "
                                         + ", ".join(unknown)[:300])
+    # P2-507 : tableau de totaux PAR ÉQUIPE importé seul (aucune action codée, aucun fichier d'actions) : enregistré à
+    # part (score, périodes, indicateurs par équipe), jamais converti en actions. Avec un codage : contrôle du score.
+    team_sheet = team_sheet_label = None
+    if len(sources) == 1 and not (coding and coding.event_count):
+        team_sheet = _read_team_sheet_source(sources[0][1], aliases)
+        if team_sheet is not None:
+            team_sheet_label, sources = sources[0][0], []
     box_rows, box_errors, box_ignored, box_checks = [], [], [], []
     box_warnings: list[str] = []
     box_names = {"A": equipe_a.strip() or default_a or "Équipe A", "B": equipe_b.strip() or default_b or "Équipe B"}
@@ -1366,6 +1471,8 @@ async def coding_import(
             if not box_rows:
                 raise HTTPException(400, detail=("Aucune ligne valide dans la feuille de totaux. " + " · ".join(box_errors[:5]))[:1500])
             _save_box_score(db, match, user, box_rows)
+            if team_sheet is not None:
+                _save_team_sheet(db, match, user, team_sheet, team_sheet_label)
             if equipe_a.strip() or equipe_b.strip():
                 if not coding:
                     coding = MatchStatCoding(match_id=match.id, owner_id=user.id, csv_text="", event_count=0,
@@ -1385,6 +1492,30 @@ async def coding_import(
                         "colonnes_non_lues": box_ignored[:10], "ecarts_ligne_total": box_checks[:6],
                         "points_a_verifier_feuille": box_warnings[:4]}
             return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)
+    if team_sheet is not None and not box_files:
+        _save_team_sheet(db, match, user, team_sheet, team_sheet_label)
+        if equipe_a.strip() or equipe_b.strip():
+            if not coding:
+                coding = MatchStatCoding(match_id=match.id, owner_id=user.id, csv_text="", event_count=0,
+                                         category=_default_category(match, None))
+                db.add(coding)
+            coding.team_a = equipe_a.strip()[:80] or coding.team_a
+            coding.team_b = equipe_b.strip()[:80] or coding.team_b
+        db.commit()
+        request.session["stats_import"] = {"files": len(uploads), "kept": 0, "duplicates": 0, "box_players": 0,
+                                           "team_sheet": f"{team_sheet_label} : tableau de totaux par équipe importé "
+                                                         f"(score {team_sheet_mod.score(team_sheet)})"[:300],
+                                           "error_count": 0, "errors": [], "conflict_count": 0, "conflicts": [],
+                                           "ignored_columns": [],
+                                           "team_sheet_checks": [c[:400] for c in (team_sheet.get("verifier") or [])[:6]]
+                                           + [c[:400] for c in (team_sheet.get("non_lus") or [])[:4]]}
+        if "application/json" in (request.headers.get("accept") or ""):
+            return {"ok": True, "evenements": 0, "feuille_joueuses": 0,
+                    "tableau_equipes": {"A": team_sheet["A"], "B": team_sheet["B"],
+                                        "periodes": team_sheet.get("periodes") or {}},
+                    "points_a_verifier_tableau": team_sheet.get("verifier") or [],
+                    "non_lus": team_sheet.get("non_lus") or []}
+        return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)
     if mode == "ajouter" and coding and coding.csv_text:
         sources.insert(0, ("codage existant", coding.csv_text))
     conflicts: list[str] = []
@@ -1535,7 +1666,8 @@ async def create_match_from_stats_files(
                                    fichiers_inverses=fichiers_inverses, db=db)
     except HTTPException:
         db.rollback()
-        for model in (MatchStatCoding, MatchBoxScore, MatchStatSettings, MatchPoolSettings, MatchYoutubeParts):
+        for model in (MatchStatCoding, MatchBoxScore, MatchStatSettings, MatchPoolSettings, MatchYoutubeParts,
+                      MatchTeamSheet):
             row = db.scalar(select(model).where(model.match_id == match.id))
             if row:
                 db.delete(row)
