@@ -52,3 +52,22 @@ def test_bench_measures_a_true_and_a_wrong_calibration(tmp_path):
     mg, mb = measure(good, out / "video.mp4", 0, 6, n=6), measure(bad, out / "video.mp4", 0, 6, n=6)
     assert mg["bonnes_pct"] == 100 and mg["bord_px_median"] < 2 and mg["plots_m_median"] < 0.3
     assert mb["bonnes_pct"] == 0 and mb["bord_px_median"] > 6
+
+
+def test_repair_fixes_a_short_wrong_stretch_and_reloads(tmp_path):
+    from tracking3d.calib_check import load_track
+    from tracking3d.world_fit import repair_track
+    out, cam = _setup(tmp_path)
+    ts = np.linspace(0, 6, 13)
+    bad = {5, 6, 7}                                    # 2,5 à 3,5 s : décroché de 7°
+    rv = [Rot.from_matrix(cam.R @ (Rot.from_euler("z", 7, degrees=True).as_matrix() if i in bad else np.eye(3))).as_rotvec()
+          for i in range(len(ts))]
+    tr = CameraTrack(ts, np.array(rv), np.full(len(ts), cam.K[0, 0]), np.asarray(cam.center, float), (960, 540),
+                     {"bassin": {"marges_eau_m": [2, 2, 1, 1]}})
+    P = np.array([[x, y, 0] for x in np.linspace(0, 25, 6) for y in np.linspace(0, 20, 5)], float)
+    err = lambda c: np.median(np.linalg.norm(c.project(P) - cam.project(P), axis=1))
+    fixed, q = repair_track(tr, out / "video.mp4", start_s=0, end_s=6, step_s=0.5)
+    assert err(tr.camera_at(3.0)) > 50 and err(fixed.camera_at(3.0)) < 10 and q["corrigees"] >= 2
+    assert err(fixed.camera_at(0.5)) < 1.0
+    back = load_track(json.loads(json.dumps(fixed.to_dict())))
+    assert abs(err(back.camera_at(3.0)) - err(fixed.camera_at(3.0))) < 1e-6

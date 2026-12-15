@@ -109,9 +109,18 @@ def run_variant(job_dir: Path, video, variant: str, t0: float, t1: float, L=25.0
                 base_f.write_text(json.dumps(track.to_dict()), encoding="utf-8")
             t_cal = time.time() - t_start
             q = {}
-            if variant == "monde":
+            if variant in ("monde", "repare"):
                 write(etat="calage du bassin", pct=80)
-                track, q = fit_track(track, video, L, W, t0, t1, n_frames=40)
+                mf = out / "monde.json"
+                if variant == "repare" and mf.exists():
+                    track = load_track(json.loads(mf.read_text(encoding="utf-8")))
+                else:
+                    track, q = fit_track(track, video, L, W, t0, t1, n_frames=40)
+            if variant == "repare":
+                from .world_fit import repair_track
+                write(etat="réparation", pct=85)
+                track, q2 = repair_track(track, video, L, W, t0, t1)
+                q = {**q, "reparation": q2}
             (out / f"{variant}.json").write_text(json.dumps(track.to_dict()), encoding="utf-8")
             write(etat="mesures", pct=90)
             res = measure(track, video, t0, t1, n=32, L=L, W=W)

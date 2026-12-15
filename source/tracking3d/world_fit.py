@@ -313,3 +313,94 @@ def fit_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, n_frames=48
     if progress:
         progress(40, "Calage du bassin sur le plan d'eau")
     return fit_world(track, frames, L, W, log)
+
+
+def _marker_residuals(cam, fr, sc, L, W, m):
+    obs = getattr(fr, "markers", None)
+    out = np.zeros(MAX_MARKERS)
+    if obs is None or not len(obs):
+        return out
+    d = np.full(len(obs), MARKER_CAP_PX)
+    for c in range(4):
+        sel = obs[:, 2] == c
+        if not sel.any():
+            continue
+        mk = _marker_points(L, W, m, c)
+        Xc = mk @ cam.R.T + cam.t
+        ok = Xc[:, 2] > 0.5
+        if ok.any():
+            uv = cam.project(mk[ok]) * sc
+            d[sel] = np.minimum(np.linalg.norm(obs[sel, None, :2] - uv[None, :, :], axis=2).min(1), MARKER_CAP_PX)
+    out[:min(len(d), MAX_MARKERS)] = 0.5 * d[:MAX_MARKERS]
+    return out
+
+
+def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1.0, log=lambda *a: None,
+                 progress=None):
+    """R34 : réparation image par image. Lors d'un mouvement rapide de la caméra (contre-attaque suivie en
+    panoramique), l'enchaînement des rotations décroche et le bassin projeté part en biais (vu sur le Q1 réel,
+    t = 16-24 s). Toutes les `step_s` secondes, on mesure l'écart au bord de l'eau ; là où il est trop grand,
+    la rotation et la focale de l'image sont recalées sur le bord de l'eau et les plots, en partant de l'image
+    voisine juste. Les instants qui restent faux sont déclarés non mesurables (aucune position fausse)."""
+    from .calib_check import CorrectedTrack
+    margins = tuple((getattr(track, "quality", {}).get("bassin") or {}).get("marges_eau_m") or (1.0, 1.0, 0.3, 0.3))
+    t0 = max(float(start_s), float(track.times[0]))
+    t1 = min(float(end_s) if end_s is not None else float(track.times[-1]), float(track.times[-1]))
+    times = np.arange(t0 + 0.25, t1, step_s)
+    frames = sample_frames(video, times)
+    outline = _outline(L, W, 0.5, margins)
+    C = np.asarray(track.center, float)
+    kt, rv, lf, ious, errs = [], [], [], [], []
+    last_good = None                       # (R, f) de la dernière image juste
+    n_fix = n_bad = 0
+    for k, (t, fr, sc) in enumerate(frames):
+        b = track.camera_at(t)
+        b = Camera(b.K, b.R, -b.R @ C, b.image_size, b.reproj_error_px)
+        e0 = edge_error(b, fr, L, W, sc, margins)
+        dR, dlf, e = np.zeros(3), 0.0, e0
+        if e0 > GOOD_EDGE_PX:
+            starts = [b.R]
+            if last_good is not None:
+                starts.insert(0, last_good[0])
+            best = None
+            for R0 in starts:
+                f0 = b.K[0, 0] if last_good is None else last_good[1]
+                x0 = np.r_[Rot.from_matrix(R0 @ b.R.T).as_rotvec(), np.log(f0 / b.K[0, 0])]
+
+                def res(x):
+                    R = Rot.from_rotvec(x[:3]).as_matrix() @ b.R
+                    K = b.K.copy()
+                    K[0, 0] *= np.exp(x[3])
+                    K[1, 1] *= np.exp(x[3])
+                    cam = Camera(K, R, -R @ C, b.image_size)
+                    return np.r_[_edge_residuals(cam, fr, outline, sc), _marker_residuals(cam, fr, sc, L, W, margins),
+                                 20.0 * (x[3] - x0[3])]
+                try:
+                    sol = least_squares(res, x0, loss="soft_l1", f_scale=4.0, max_nfev=80)
+                except Exception:  # noqa: BLE001
+                    continue
+                R = Rot.from_rotvec(sol.x[:3]).as_matrix() @ b.R
+                K = b.K.copy()
+                K[0, 0] *= np.exp(sol.x[3])
+                K[1, 1] *= np.exp(sol.x[3])
+                e1 = edge_error(Camera(K, R, -R @ C, b.image_size), fr, L, W, sc, margins)
+                if best is None or e1 < best[0]:
+                    best = (e1, sol.x)
+            if best is not None and best[0] < 0.5 * e0:
+                dR, dlf, e = best[1][:3], float(best[1][3]), best[0]
+                n_fix += 1
+        Rn = Rot.from_rotvec(dR).as_matrix() @ b.R
+        if e <= GOOD_EDGE_PX:
+            last_good = (Rn, b.K[0, 0] * np.exp(dlf))
+        else:
+            n_bad += 1
+        kt.append(t); rv.append(dR); lf.append(dlf); errs.append(e)
+        ious.append(1.0 if e <= 2.5 * GOOD_EDGE_PX else 0.0)
+        if progress and k % 20 == 0:
+            progress(int(100 * k / max(1, len(frames))), f"Réparation de la calibration : {k}/{len(frames)}")
+    n = max(1, len(kt))
+    quality = {"controle": "réparation image par image", "images": len(kt), "corrigees": n_fix,
+               "non_mesurable_pct": round(100 * n_bad / n, 1), "seuil_px": round(2.5 * GOOD_EDGE_PX, 1),
+               "fiable_pct": round(100 * (1 - n_bad / n), 1)}
+    log(f"réparation : {n_fix} image(s) recalée(s), {n_bad} encore fausse(s) sur {len(kt)}")
+    return CorrectedTrack(track, kt, rv, lf, ious, C, quality, errs), quality
