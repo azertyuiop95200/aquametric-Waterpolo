@@ -140,3 +140,33 @@ def test_cone_map_is_learned_from_a_good_calibration(tmp_path):
     cmap = learn_cone_map(tr, out / "video.mp4", 25.0, 20.0, 0.0, 6.0, n=12)
     red = sorted(cmap["0"].get("far", []) + cmap["0"].get("near", []))
     assert any(abs(x - 2.0) < 0.4 for x in red) and any(abs(x - 23.0) < 0.4 for x in red), cmap
+
+
+def test_lens_distortion_is_estimated(tmp_path):
+    import cv2
+    from tracking3d.world_fit import undistort_points, undistort_image
+    out, cam = _setup(tmp_path)
+    k1 = -0.12                     # barillet d'un grand angle
+    cap = cv2.VideoCapture(str(out / "video.mp4"))
+    w, h = int(cap.get(3)), int(cap.get(4))
+    ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+    src = undistort_points(np.stack([xs.ravel(), ys.ravel()], -1), k1, w, h).astype(np.float32)
+    mx, my = src[:, 0].reshape(h, w), src[:, 1].reshape(h, w)
+    vw = cv2.VideoWriter(str(tmp_path / "dist.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 25, (w, h))
+    while True:
+        ok, fr = cap.read()
+        if not ok:
+            break
+        vw.write(cv2.remap(fr, mx, my, cv2.INTER_LINEAR))
+    vw.release()
+    C = np.asarray(cam.center, float) + [2.0, 0, 0]
+    tr = CameraTrack(np.linspace(0, 6, 4), np.array([Rot.from_matrix(cam.R).as_rotvec()] * 4),
+                     np.full(4, cam.K[0, 0]), C, (960, 540), {})
+    new, q = fit_track(tr, tmp_path / "dist.mp4", L=29.0, end_s=6, n_frames=10)
+    assert abs(q["distorsion_k1"] - k1) < 0.05, q
+    # l'image redressée revient à l'image d'origine
+    fr = cv2.imread(str(out / "frame_check.png")) if (out / "frame_check.png").exists() else None
+    if fr is None:
+        cap = cv2.VideoCapture(str(out / "video.mp4")); _, fr = cap.read()
+    back = undistort_image(cv2.remap(fr, mx, my, cv2.INTER_LINEAR), k1)
+    assert np.median(np.abs(back[100:-100, 150:-150].astype(int) - fr[100:-100, 150:-150].astype(int))) < 6

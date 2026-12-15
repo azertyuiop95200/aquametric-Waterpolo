@@ -762,6 +762,9 @@ def tracking_diagnostic(job_id: int, request: Request, t: float = 60.0, masque: 
         from tracking3d.calib_check import load_track
         track = load_track(json.loads(track_file.read_text(encoding="utf-8")))
         cam = track.camera_at(float(t))
+    if cam is not None:
+        from tracking3d.world_fit import track_k1, undistort_image
+        frame = undistort_image(frame, track_k1(track))      # image redressée comme pour l'analyse (R37)
     img = frame.copy()
     if cam is not None:
         L, W = cfg.pool.length, cfg.pool.width

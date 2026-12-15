@@ -116,6 +116,51 @@ def _hue_class(h):
 N_EDGE = 80
 
 
+def undistort_points(pts, k1, w, h):
+    """Points (n,2) de l'image (déformée par l'objectif) -> image idéale (sténopé). Modèle radial à un
+    coefficient, rayon normalisé par la demi-largeur : p_d = c + (p_u - c)(1 + k1 r_u²)."""
+    pts = np.asarray(pts, float)
+    if not k1 or not len(pts):
+        return pts
+    c = np.array([w / 2.0, h / 2.0])
+    d = (pts - c) / (w / 2.0)
+    u = d.copy()
+    for _ in range(6):
+        u = d / (1.0 + k1 * (u ** 2).sum(-1, keepdims=True))
+    return c + u * (w / 2.0)
+
+
+def distort_points(pts, k1, w, h):
+    pts = np.asarray(pts, float)
+    if not k1 or not len(pts):
+        return pts
+    c = np.array([w / 2.0, h / 2.0])
+    u = (pts - c) / (w / 2.0)
+    return c + u * (1.0 + k1 * (u ** 2).sum(-1, keepdims=True)) * (w / 2.0)
+
+
+_UNDIST_MAPS = {}
+
+
+def undistort_image(img, k1):
+    """Image redressée (objectif grand angle) pour un coefficient k1 donné ; cartes mises en cache."""
+    if not k1:
+        return img
+    h, w = img.shape[:2]
+    key = (w, h, round(float(k1), 5))
+    if key not in _UNDIST_MAPS:
+        ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+        src = distort_points(np.stack([xs.ravel(), ys.ravel()], -1), k1, w, h).astype(np.float32)
+        _UNDIST_MAPS.clear()
+        _UNDIST_MAPS[key] = (src[:, 0].reshape(h, w), src[:, 1].reshape(h, w))
+    mx, my = _UNDIST_MAPS[key]
+    return cv2.remap(img, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+
+def track_k1(track):
+    return float(((getattr(track, "quality", None) or {}).get("bassin") or {}).get("distorsion_k1") or 0.0)
+
+
 def edge_points(fr):
     """Pixels du bord de l'eau vus (hors bords de l'image), N_EDGE au plus, répartis régulièrement."""
     if getattr(fr, "_edge_pts", None) is None:
@@ -127,10 +172,10 @@ def edge_points(fr):
     return fr._edge_pts
 
 
-def _edge_residuals(cam, fr, outline, sc):
+def _edge_residuals(cam, fr, outline, sc, k1=0.0):
     """Distance de chaque point du bord de l'eau VU au contour du bassin projeté (sens données -> modèle :
     un contour projeté hors de l'image ne peut pas « tricher »). Taille fixe N_EDGE."""
-    obs = edge_points(fr)
+    obs = undistort_points(edge_points(fr), k1, fr.w, fr.h)
     out = np.full(N_EDGE, 0.0)
     if not len(obs):
         return out
@@ -190,7 +235,7 @@ def learn_cone_map(track, video, L, W, start_s, end_s, n=80, log=lambda *a: None
     Granville : vert à 5 m, jaune à 6 m, rouge sur la ligne de but, ce que le règlement seul ne dit pas)."""
     margins = tuple(((getattr(track, "quality", None) or {}).get("bassin") or {}).get("marges_eau_m") or (0, 0, 0.3, 0.3))
     pts = {}
-    frames = sample_frames(video, np.linspace(start_s + 0.5, end_s - 0.5, n))
+    frames = sample_frames(video, np.linspace(start_s + 0.5, end_s - 0.5, n), k1=track_k1(track))
     used = 0
     for t, fr, sc in frames:
         if hasattr(track, "valid_at") and not track.valid_at(t):
@@ -250,7 +295,7 @@ def _cam(base: Camera, Q, C, s):
     return Camera(K, R, -R @ C, base.image_size, base.reproj_error_px)
 
 
-def sample_frames(video, times, scale_w=WORK_W):
+def sample_frames(video, times, scale_w=WORK_W, k1=0.0):
     cap = open_video(video)
     out = []
     fps = float(cap.get(5) or 0.0) or 25.0           # CAP_PROP_FPS
@@ -273,6 +318,8 @@ def sample_frames(video, times, scale_w=WORK_W):
             pos += 1
             if not ok:
                 continue
+            if k1:
+                fr = undistort_image(fr, k1)
             scale = scale_w / fr.shape[1]
             f = _Frame(fr, scale)
             if f.water > 0.08:                       # image où l'on voit vraiment de l'eau
@@ -311,6 +358,9 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None, center_hint=No
         m = (x[3 * np_ + 4], x[3 * np_ + 5], x[3 * np_ + 7], x[3 * np_ + 6])
         return Qs, C, s, m
 
+    def k1_of(x):
+        return float(x[3 * np_ + 8]) if fit_k1 else 0.0
+
     def water(m):
         """(marges du plan d'eau, lignes de but)"""
         if pool_fixed:
@@ -326,9 +376,10 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None, center_hint=No
         for k in use:
             (t, fr, sc), i, b = frames[k], idx[k], bases[k]
             cam = _cam(b, Qs[i], C, s)
-            out.append(_edge_residuals(cam, fr, pts, sc))
+            out.append(_edge_residuals(cam, fr, pts, sc, k1_of(x)))
             obs = getattr(fr, "markers", None)
             if obs is not None and len(obs):
+                obs = np.c_[undistort_points(obs[:, :2], k1_of(x), fr.w, fr.h), obs[:, 2]]
                 d = np.full(len(obs), MARKER_CAP_PX)
                 for c in range(4):
                     sel = obs[:, 2] == c
@@ -352,6 +403,8 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None, center_hint=No
                # marges d'eau usuelles : ~1 m derrière les lignes de but, ~0,3 m le long des bords
                (0.1 if pool_fixed else 0.5) * (m[0] - (0.3 if pool_fixed else 1.0)), (0.1 if pool_fixed else 0.5) * (m[1] - (0.3 if pool_fixed else 1.0)),
                0.5 * (m[2] - 0.3), 0.5 * (m[3] - 0.3)]
+        if fit_k1:
+            pri.append(2.0 * x[3 * np_ + 8])
         if hint is not None:
             # même trépied pour tout le match : centre connu par un autre fichier déjà calé (Q2 réel : sans
             # lui, caméra trouvée à 0,7 m de haut et lignes de but à 17 m l'une de l'autre)
@@ -366,14 +419,22 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None, center_hint=No
 
     geo = center_hint if isinstance(center_hint, dict) else None
     cmap_fit = (geo or {}).get("plots")
+    fit_k1 = os.environ.get("AQUAMETRIC_FIT_K1", "1") != "0"
+    k1_hint = float((geo or {}).get("k1") or 0.0)
     if geo is not None:
         center_hint = geo.get("center")
     hint = None if center_hint is None else np.asarray(center_hint, float)
     C0 = np.asarray(track.center, float) if hint is None else hint.copy()
     x0 = np.r_[np.zeros(3 * np_), C0, 0.0, (0.3, 0.3) if pool_fixed else (1.0, 1.0), 0.5, 0.5]
-    e_before = score(x0)
     lo = np.r_[np.full(3 * np_, -0.6), [-15, -40, 2.0], -0.4, 0, 0, 0, 0]
     hi = np.r_[np.full(3 * np_, 0.6), [40, 5, 30], 0.4, 5, 5, 5, 5]
+    if fit_k1:
+        # R37 : déformation de l'objectif (grand angle) : sans elle, les plots des deux bouts du bassin ne
+        # pouvaient pas tomber juste ensemble (Q1 réel : jaune à 5 m d'un côté, à 6 m de l'autre)
+        x0 = np.r_[x0, k1_hint]
+        lo = np.r_[lo, -0.35]
+        hi = np.r_[hi, 0.35]
+    e_before = score(x0)
     if hint is not None:
         # a priori dur : les a priori doux étaient noyés sous les centaines d'écarts au bord (Q2 réel : caméra
         # à 0,5 m de haut malgré eux)
@@ -387,7 +448,8 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None, center_hint=No
         # ajustés (Q2 réel : calée seule, sa géométrie partait à la dérive).
         g0, g1 = geo["goals"]
         mm = geo["margins"]
-        fixed = np.r_[hint, np.nan, g0, L - g1, mm[3], mm[2]]
+        fixed = np.r_[hint, np.nan, g0, L - g1, mm[3], mm[2]] if not fit_k1 else \
+            np.r_[hint, np.nan, g0, L - g1, mm[3], mm[2], k1_hint if geo.get("k1") is not None else np.nan]
         for j, v in enumerate(fixed):
             if np.isfinite(v):
                 lo[3 * np_ + j], hi[3 * np_ + j] = v - 0.02, v + 0.02
@@ -488,6 +550,7 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None, center_hint=No
                "marges_eau_m": [round(float(v), 2) for v in m],
                "lignes_de_but_m": [round(float(v), 2) for v in goals],
                "plots_appris": cmap_fit,
+               "distorsion_k1": round(k1_of(xb), 4),
                "verdict": "bon" if e_after <= GOOD_EDGE_PX else ("douteux" if e_after <= 2.5 * GOOD_EDGE_PX else "faux")}
     log(f"calage plan d'eau : écart au bord {e_before:.1f} -> {e_after:.1f} px, caméra {quality['camera_m']}, "
         f"focale ×{s:.3f}, verdict {quality['verdict']}")
@@ -563,6 +626,7 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
     outline = _outline(L, W, SEG_STEP, margins)
     goals = goal_lines(track, L)
     cmap = (((getattr(track, "quality", None) or {}).get("bassin") or {}).get("plots_appris"))
+    k1 = track_k1(track)
     C = np.asarray(track.center, float)
 
     def fix(t, fr, sc, last_good):
@@ -665,7 +729,7 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
     budget = float(os.environ.get("AQUAMETRIC_REPAIR_BUDGET_S", "0") or 0) or max(120.0, 0.5 * (t1 - t0))
 
     def run(times, label):
-        frames = sample_frames(video, times)
+        frames = sample_frames(video, times, k1=k1)
         last_good = None
         for k, (t, fr, sc) in enumerate(frames):
             prev = [r for tt, r in rows.items() if tt < t and r[2] <= GOOD_EDGE_PX]
@@ -717,7 +781,7 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
                 mids.append(round((a + c) / 2, 3))
         if not mids:
             break
-        bad = [t for t, fr, sc in sample_frames(video, np.array(mids))
+        bad = [t for t, fr, sc in sample_frames(video, np.array(mids), k1=k1)
                if edge_error(tmp.camera_at(t), fr, L, W, sc, margins) > GOOD_EDGE_PX]
         if not bad:
             break
@@ -796,7 +860,7 @@ def match_geometry(track, L):
     f = float(np.median([track.camera_at(t).K[0, 0] for t in ts]))
     return {"center": [float(v) for v in np.asarray(track.center, float)], "goals": list(bq["lignes_de_but_m"]),
             "margins": list(bq["marges_eau_m"]), "focal": f, "image_size": list(track.image_size),
-            "plots": bq.get("plots_appris")}
+            "plots": bq.get("plots_appris"), "k1": bq.get("distorsion_k1")}
 
 
 def _look_at_pool(C, L, W):
@@ -905,6 +969,7 @@ def keyframe_calibrate(video, L, W, geo, start_s, end_s, step_s=1.0, log=lambda 
     margins = tuple(geo["margins"])
     f_ref = float(geo["focal"])
     cmap = geo.get("plots")
+    k1 = float(geo.get("k1") or 0.0)
     cap = open_video(video)
     size = (int(cap.get(3)), int(cap.get(4)))
     dur = float(cap.get(7) or 0) / float(cap.get(5) or 25.0)
@@ -936,7 +1001,7 @@ def keyframe_calibrate(video, L, W, geo, start_s, end_s, step_s=1.0, log=lambda 
         return (dx_work / sc) / du if abs(du) > 1e-6 else None
 
     def solve_times(times, label):
-        frames = sample_frames(video, times)
+        frames = sample_frames(video, times, k1=k1)
         for k, (t, fr, sc) in enumerate(frames):
             tref, ref = nearest_good(t)
             over = _time.time() - t_start > budget
@@ -1001,7 +1066,7 @@ def keyframe_calibrate(video, L, W, geo, start_s, end_s, step_s=1.0, log=lambda 
     n_ok = int(sum(rows[t][3] for t in kt))
     bassin = {"methode_bassin": "géométrie du match (R36)", "camera_m": [round(float(v), 2) for v in C],
               "marges_eau_m": list(margins), "lignes_de_but_m": list(goals), "verdict": "bon",
-              "plots_appris": cmap}
+              "plots_appris": cmap, "distorsion_k1": k1}
     base = CameraTrack(np.array(kt), Rot.from_matrix(Rs).as_rotvec(), fs, C, size,
                        {"methode": "images clés absolues (R36)", "bassin": bassin})
     check = {"controle": "images clés absolues", "images": len(kt), "fiable_pct": round(100 * n_ok / len(kt), 1),

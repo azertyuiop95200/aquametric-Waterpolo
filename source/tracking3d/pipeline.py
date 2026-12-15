@@ -36,6 +36,8 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     out.mkdir(parents=True, exist_ok=True)
     # calib : fichier/Camera (caméra fixe) ou CameraTrack (caméra mobile, calibration automatique)
     track = calib if hasattr(calib, "camera_at") else None
+    from .world_fit import track_k1, undistort_image
+    k1 = track_k1(track) if track is not None else 0.0
     if track is not None:
         cam = track.camera_at(start_s)
     else:
@@ -67,7 +69,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         cap.set(cv2.CAP_PROP_POS_FRAMES, int(f))
         ok, fr = cap.read()
         if ok:
-            samples.append(fr)
+            samples.append(undistort_image(fr, k1))
     n_static = det.warmup(samples)
     del samples
     cap.set(cv2.CAP_PROP_POS_FRAMES, f_start)
@@ -105,7 +107,8 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                 ok, frame = cap.read()
                 if not ok:
                     return
-                frames_q.put((k, frame))
+                # R37 : image redressée (objectif grand angle) pour que le modèle de caméra soit juste
+                frames_q.put((k, undistort_image(frame, k1)))
         finally:
             frames_q.put(None)
 
@@ -323,6 +326,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
             ok, frame = cap.read()
             if not ok:
                 break
+            frame = undistort_image(frame, k1)
             if track is None:
                 vw.write(draw_overlay(frame, f, players, ball2d, ball3d, state, cam, cfg, fps))
             else:

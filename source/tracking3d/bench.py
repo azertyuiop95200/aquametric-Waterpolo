@@ -62,7 +62,8 @@ def marker_error(cam, fr, sc, L=25.0, W=20.0, m=(1.0, 1.0, 0.3, 0.3), goals=None
 
 
 def measure(track, video, t0, t1, n=32, L=25.0, W=20.0):
-    frames = sample_frames(video, np.linspace(t0 + 0.5, t1 - 0.5, n))
+    from .world_fit import track_k1
+    frames = sample_frames(video, np.linspace(t0 + 0.5, t1 - 0.5, n), k1=track_k1(track))
     margins = (track.quality.get("bassin") or {}).get("marges_eau_m") or (1.0, 1.0, 0.3, 0.3)
     rows = []
     for t, fr, sc in frames:
