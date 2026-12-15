@@ -346,22 +346,16 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
     margins = tuple((getattr(track, "quality", {}).get("bassin") or {}).get("marges_eau_m") or (1.0, 1.0, 0.3, 0.3))
     t0 = max(float(start_s), float(track.times[0]))
     t1 = min(float(end_s) if end_s is not None else float(track.times[-1]), float(track.times[-1]))
-    times = np.arange(t0 + 0.25, t1, step_s)
-    frames = sample_frames(video, times)
     outline = _outline(L, W, 0.5, margins)
     C = np.asarray(track.center, float)
-    kt, rv, lf, ious, errs = [], [], [], [], []
-    last_good = None                       # (R, f) de la dernière image juste
-    n_fix = n_bad = 0
-    for k, (t, fr, sc) in enumerate(frames):
+
+    def fix(t, fr, sc, last_good):
         b = track.camera_at(t)
         b = Camera(b.K, b.R, -b.R @ C, b.image_size, b.reproj_error_px)
         e0 = edge_error(b, fr, L, W, sc, margins)
         dR, dlf, e = np.zeros(3), 0.0, e0
         if e0 > GOOD_EDGE_PX:
-            starts = [b.R]
-            if last_good is not None:
-                starts.insert(0, last_good[0])
+            starts = [b.R] if last_good is None else [last_good[0], b.R]
             best = None
             for R0 in starts:
                 f0 = b.K[0, 0] if last_good is None else last_good[1]
@@ -388,16 +382,44 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
                     best = (e1, sol.x)
             if best is not None and best[0] < 0.5 * e0:
                 dR, dlf, e = best[1][:3], float(best[1][3]), best[0]
-                n_fix += 1
         Rn = Rot.from_rotvec(dR).as_matrix() @ b.R
-        if e <= GOOD_EDGE_PX:
-            last_good = (Rn, b.K[0, 0] * np.exp(dlf))
-        else:
-            n_bad += 1
-        kt.append(t); rv.append(dR); lf.append(dlf); errs.append(e)
-        ious.append(1.0 if e <= 2.5 * GOOD_EDGE_PX else 0.0)
-        if progress and k % 20 == 0:
-            progress(int(100 * k / max(1, len(frames))), f"Réparation de la calibration : {k}/{len(frames)}")
+        return dR, dlf, e, e0, (Rn, b.K[0, 0] * np.exp(dlf))
+
+    rows = {}                                  # t -> (dR, dlf, e, e0)
+
+    def run(times, label):
+        frames = sample_frames(video, times)
+        last_good = None
+        for k, (t, fr, sc) in enumerate(frames):
+            prev = [r for tt, r in rows.items() if tt < t and r[2] <= GOOD_EDGE_PX]
+            if prev and last_good is None:
+                last_good = max(((tt, r) for tt, r in rows.items() if tt < t and r[2] <= GOOD_EDGE_PX))[1][4]
+            dR, dlf, e, e0, cam = fix(t, fr, sc, last_good)
+            rows[round(float(t), 3)] = (dR, dlf, e, e0, cam)
+            if e <= GOOD_EDGE_PX:
+                last_good = cam
+            if progress and k % 20 == 0:
+                progress(int(100 * k / max(1, len(frames))), f"{label} : {k}/{len(frames)}")
+
+    run(np.arange(t0 + 0.25, t1, step_s), "Contrôle de la calibration")
+    # Un panoramique rapide peut décrocher entre deux contrôles : autour de chaque image recalée ou fausse,
+    # contrôle resserré tous les quarts de seconde.
+    ts = sorted(rows)
+    extra = set()
+    for a, c in zip(ts[:-1], ts[1:]):
+        ra, rc = rows[a], rows[c]
+        if max(ra[3], rc[3]) > GOOD_EDGE_PX:
+            extra.update(np.round(np.arange(a + step_s / 4, c - 1e-6, step_s / 4), 3).tolist())
+    extra -= set(ts)
+    if extra:
+        run(np.array(sorted(extra)), "Contrôle resserré")
+    kt = sorted(rows)
+    rv = [rows[t][0] for t in kt]
+    lf = [rows[t][1] for t in kt]
+    errs = [rows[t][2] for t in kt]
+    ious = [1.0 if e <= 2.5 * GOOD_EDGE_PX else 0.0 for e in errs]
+    n_fix = sum(1 for t in kt if rows[t][3] > GOOD_EDGE_PX and rows[t][2] < rows[t][3])
+    n_bad = sum(1 for e in errs if e > GOOD_EDGE_PX)
     n = max(1, len(kt))
     quality = {"controle": "réparation image par image", "images": len(kt), "corrigees": n_fix,
                "non_mesurable_pct": round(100 * n_bad / n, 1), "seuil_px": round(2.5 * GOOD_EDGE_PX, 1),
