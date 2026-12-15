@@ -3712,6 +3712,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   comparatif / tableur équipes, ni comparé au codage ; conservé à l'enregistrement (`to_csv` / `from_csv`) et réuni entre
   deux fichiers (valeurs différentes = ligne refusée). Case illisible = ligne refusée (« entier signé »). Une colonne +/-
   seule ne fait pas une feuille de totaux. `tests/test_box_plus_minus_p2_504.py` (5).
+- [x] **P2-516** (passage 297, lacune du passage 296) Feuilles de totaux PAR JOUEUSE d'une seule période (un fichier
+  par période) : avant, lignes aux valeurs différentes ignorées (« déjà présente avec des valeurs différentes »). FAIT :
+  période DÉCLARÉE (même liste `periodes_fichiers` que P2-513, libellé « Période de « fichier » ») →
+  `box_score.sum_periods` (pur) : P1–P4 obligatoires (prolongation 2 sans 1 refusée), une période absente n'est jamais
+  comptée zéro ; par joueuse, une colonne n'est additionnée que si elle est renseignée dans TOUTES les périodes
+  (joueuse absente d'une feuille ou case vide : non additionnée, listée dans « points à vérifier ») ; les fautes perso.
+  de chaque feuille deviennent `fautes_perso_pN` ; fautes d'une autre période dans une feuille de période = refus.
+  Résultat relu comme une feuille du match complet (`to_csv` → `parse_files` : mêmes contrôles, « Ajouter » réunit).
+  `match_stats_routes.coding_import` ; `static/stats-swap-files.js`. `tests/test_box_score_periods_p2_516.py` (3).
 - [x] **P2-515** (passage 296, suite de P2-514) Feuille de totaux : fautes personnelles PAR PÉRIODE de la joueuse lues
   (export de l'appli `fautes_perso_p1`…`p6`, « Fautes personnelles P1 », « Personal fouls Q1 ») : `box_score.FOUL_PERIODS`
   (dans `ROW_STATS`, hors `STATS` : affichées par joueuse « F. perso. P1 » / « prol. 1 », jamais de total d'équipe, ni
@@ -9465,3 +9474,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : feuilles de totaux par joueuse par période déclarée.
+
+
+### 2026-12-15 ~20:40–21:20 UTC (passage 297)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 296.
+- Fait (entrées 1/2 « fichier(s) de stats », piste du passage 296) : P2-516 (feuilles par joueuse par période déclarée,
+  additionnées colonne par colonne seulement si P1–P4 présentes, jamais de zéro supposé).
+- Tests : 3 cas ajoutés (1 fichier) ; tests ciblés import/période/feuilles : 987 passés / 22 sautés ; suite complète
+  locale (fichiers rapidocr ignorés) : 3 395 passés / 22 sautés (12 min 37, avant push).
+- Lacunes : fautes personnelles par période pas encore croisées avec le codage (volontaire : règle non confirmée) ;
+  feuille par période d'une joueuse qui n'a pas joué une période (absente de la feuille) → totaux non additionnés :
+  piste possible (option déclarée « joueuse absente = 0 ») seulement si l'utilisateur la coche, jamais par défaut.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : nettoyage P3-1 (chaîne capture_turbo v4…v15) ou affichage des fautes par période dans la fiche joueuse.

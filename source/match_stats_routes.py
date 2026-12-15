@@ -1478,6 +1478,24 @@ async def coding_import(
     if unknown:
         raise HTTPException(400, detail="Inversion A / B demandée pour un fichier absent de l'import : "
                                         + ", ".join(unknown)[:300])
+    # P2-516 : feuilles de totaux PAR JOUEUSE d'une seule période DÉCLARÉE : additionnées seulement si P1–P4 sont
+    # toutes là (colonne par colonne, joueuse par joueuse), puis lues comme une feuille du match complet.
+    box_period_files: set[str] = set()
+    box_period_errors: list[str] = []
+    box_period_unread: list[str] = []
+    if declared_periods and box_files:
+        period_boxes = [(n, declared_periods[n.split(" › ")[0]], t) for n, t in box_files
+                        if n.split(" › ")[0] in declared_periods]
+        if period_boxes:
+            summed, box_period_errors, box_period_unread = box_score.sum_periods(
+                period_boxes, aliases, names={"A": equipe_a.strip() or default_a or "Équipe A",
+                                              "B": equipe_b.strip() or default_b or "Équipe B"}, file_team=file_team)
+            if summed is None:
+                raise HTTPException(400, detail=" · ".join(box_period_errors)[:1500])
+            box_period_files = {n.split(" › ")[0] for n, _, _ in period_boxes}
+            label = "feuilles par période (" + ", ".join(sorted({n for n, _, _ in period_boxes})) + ")"
+            box_files = [(label[:100], box_score.to_csv(summed))] + [
+                (n, t) for n, t in box_files if n.split(" › ")[0] not in declared_periods]
     # P2-507 : tableau de totaux PAR ÉQUIPE importé seul (aucune action codée, aucun fichier d'actions) : enregistré à
     # part (score, périodes, indicateurs par équipe), jamais converti en actions. Avec un codage : contrôle du score.
     team_sheet = team_sheet_label = None
@@ -1504,9 +1522,11 @@ async def coding_import(
                 if team_sheet is None:
                     raise HTTPException(400, detail=why[:1500])
             team_sheet_label, sources = label, []
-    if declared_periods and team_sheet is None:
+    leftover = [n for n in declared_periods if n not in box_period_files] if team_sheet is None else []
+    if leftover:
         raise HTTPException(400, detail="Période déclarée par fichier : seulement pour des tableaux de totaux par "
-                                        "équipe importés sans actions codées (" + ", ".join(declared_periods)[:200]
+                                        "équipe importés sans actions codées, ou des feuilles de totaux par joueuse ("
+                                        + ", ".join(leftover)[:200]
                                         + "). Pour un fichier d'actions, la période vient de sa colonne « période ».")
     box_rows, box_errors, box_ignored, box_checks = [], [], [], []
     box_warnings: list[str] = []
@@ -1520,6 +1540,11 @@ async def coding_import(
         try:
             box_rows, box_errors = box_score.parse_files(box_files, aliases, ignored=box_ignored, total_checks=box_checks,
                                                          names=box_names, file_team=file_team, warnings=box_warnings)
+            box_errors = box_period_errors + box_errors
+            if box_period_unread:
+                box_warnings.insert(0, f"{len(box_period_unread)} joueuse(s) : colonnes non additionnées sur les "
+                                       "périodes — " + " ; ".join(box_period_unread[:8])
+                                    + (f" (+{len(box_period_unread) - 8})" if len(box_period_unread) > 8 else ""))
         except ValueError as exc:
             raise HTTPException(400, detail=str(exc))
         if not sources:

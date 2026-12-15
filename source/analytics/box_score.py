@@ -903,6 +903,82 @@ def _total_row_gaps(label, file_totals, file_read, names=None):
     return out
 
 
+_PERIOD_NAMES = {1: 'P1', 2: 'P2', 3: 'P3', 4: 'P4', 5: 'Prolongation 1', 6: 'Prolongation 2'}
+
+
+def sum_periods(declared, aliases=None, names=None, file_team=None):
+    """P2-516 : feuilles de totaux PAR JOUEUSE d'une seule période DÉCLARÉE (un fichier par période) -> (lignes du match,
+    erreurs, non additionnés) ou (None, [raison], []).
+
+    ``declared`` = [(nom, période, texte)]. Rien n'est additionné sans période déclarée. P1 à P4 doivent toutes être
+    présentes (prolongations facultatives ; prolongation 2 sans prolongation 1 refusée) : une période absente n'est
+    jamais comptée zéro. Par joueuse, une colonne n'est additionnée que si elle est renseignée pour TOUTES les périodes
+    (joueuse absente d'une feuille de période, ou case vide : non additionnée, dit). Les fautes personnelles d'une
+    feuille de période deviennent aussi les fautes de cette période (« F. perso. P3 »). Une feuille de période qui
+    donne elle-même des fautes d'une autre période est refusée (période déclarée contredite)."""
+    by_period = {}
+    for name, p, text in declared:
+        by_period.setdefault(p, []).append((name, text))
+    missing = [_PERIOD_NAMES[p] for p in (1, 2, 3, 4) if p not in by_period]
+    if 6 in by_period and 5 not in by_period:
+        missing.append(_PERIOD_NAMES[5])
+    if missing:
+        return None, ["feuilles par joueuse par période : " + ', '.join(missing) + " manquante(s). Rien n'est "
+                      "additionné (une période absente n'est jamais comptée zéro) : importer une feuille pour chaque "
+                      "période, ou une seule feuille du match complet."], []
+    errors, per = [], {}
+    for p, files in sorted(by_period.items()):
+        rows, errs = parse_files(files, aliases, names=names, file_team=file_team)
+        errors += [f"{_PERIOD_NAMES[p]} — {e}" for e in errs]
+        for r in rows:
+            other = [s for s in FOUL_PERIODS if s in r and s != f'fautes_perso_p{p}']
+            if other:
+                return None, [f"{_PERIOD_NAMES[p]} : {r['equipe']} {cap_ref(r['joueur'])} a des fautes d'une autre "
+                              "période (" + ', '.join(LABELS[s] for s in other) + ") — est-ce une feuille du match "
+                              "complet ? Rien n'est additionné."], []
+            if 'fautes_perso' in r:
+                if f'fautes_perso_p{p}' in r and r[f'fautes_perso_p{p}'] != r['fautes_perso']:
+                    return None, [f"{_PERIOD_NAMES[p]} : {r['equipe']} {cap_ref(r['joueur'])} : fautes personnelles "
+                                  f"{r['fautes_perso']} et {r[f'fautes_perso_p{p}']} pour la même période — rien n'est "
+                                  "additionné."], []
+                r[f'fautes_perso_p{p}'] = r['fautes_perso']
+            per.setdefault(p, {})[(r['equipe'], r['joueur'])] = r
+    periods = sorted(per)
+    if [p for p in by_period if p not in per]:
+        empty = [_PERIOD_NAMES[p] for p in sorted(by_period) if p not in per]
+        return None, [f"feuilles par joueuse par période : aucune ligne lue pour {', '.join(empty)} — rien n'est "
+                      "additionné."] + errors[:5], []
+    out, unread, order = [], [], []
+    for p in periods:
+        order += [k for k in per[p] if k not in order]
+    for key in order:
+        present = [p for p in periods if key in per[p]]
+        row = {'equipe': key[0], 'joueur': key[1],
+               'nom': next((per[p][key]['nom'] for p in present if per[p][key].get('nom')), '')}
+        for p in present:  # fautes de la période : propres à cette période, jamais additionnées
+            if f'fautes_perso_p{p}' in per[p][key]:
+                row[f'fautes_perso_p{p}'] = per[p][key][f'fautes_perso_p{p}']
+        cols = [s for s in STATS + SIGNED if any(s in per[p][key] for p in present)]
+        skipped = []
+        for s in cols:
+            if len(present) == len(periods) and all(s in per[p][key] for p in periods):
+                total = sum(per[p][key][s] for p in periods)
+                row[s] = round(total, 2) if s == 'minutes' else total
+            else:
+                skipped.append(LABELS[s].lower())
+        if skipped:
+            absent = [_PERIOD_NAMES[p] for p in periods if key not in per[p]]
+            why = (f"absente de la feuille {', '.join(absent)}" if absent
+                   else 'case vide dans au moins une période')
+            unread.append(f"{key[0]} {cap_ref(key[1])}{' ' + row['nom'] if row['nom'] and row['nom'] != key[1] else ''}"
+                          f" : {why} — {', '.join(skipped)} non additionné(s)")
+        if 'tirs' in row and row.get('buts', 0) > row['tirs']:
+            row.pop('buts'), row.pop('tirs')
+            unread.append(f"{key[0]} {cap_ref(key[1])} : buts > tirs une fois additionnés — non lus")
+        out.append(row)
+    return out, errors, unread
+
+
 def to_csv(rows):
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=['equipe', 'joueur', 'nom'] + ROW_STATS, extrasaction='ignore', lineterminator='\n')

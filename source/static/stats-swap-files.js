@@ -8,7 +8,7 @@
     var files = Array.prototype.slice.call(input.files || []);
     if (!files.length) { box.hidden = true; return; }
     var intro = document.createElement('small');
-    intro.textContent = 'Fichier codé par l’autre équipe (sa colonne équipe met « A » pour elle) ? Coche-le : ses A / B seront inversés. Tableau de totaux par équipe d’une seule période ? Choisis sa période (additionnée seulement si P1 à P4 sont toutes importées).';
+    intro.textContent = 'Fichier codé par l’autre équipe (sa colonne équipe met « A » pour elle) ? Coche-le : ses A / B seront inversés. Tableau de totaux par équipe ou feuille par joueuse d’une seule période ? Choisis sa période (additionnée seulement si P1 à P4 sont toutes importées).';
     box.appendChild(intro);
     files.forEach(function (f) {
       var label = document.createElement('label');
@@ -24,7 +24,7 @@
       // les tableaux de période ne sont additionnés que si P1 à P4 sont toutes importées.
       var plabel = document.createElement('label');
       plabel.className = 'period-file';
-      plabel.appendChild(document.createTextNode(' Tableau d’équipes de « ' + f.name + ' » : '));
+      plabel.appendChild(document.createTextNode(' Période de « ' + f.name + ' » : '));
       var sel = document.createElement('select');
       sel.name = 'periodes_fichiers';
       [['', 'match complet (ou fichier d’actions)'], ['1', 'P1 seulement'], ['2', 'P2 seulement'],
