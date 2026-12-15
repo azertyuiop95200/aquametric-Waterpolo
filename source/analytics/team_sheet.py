@@ -1,0 +1,195 @@
+"""P2-506 : tableau de totaux PAR ÉQUIPE importé seul (récapitulatif officiel « Statistique | Granville | Lille »,
+export « Tableur équipes » de l'appli, feuille « Équipe | Buts | Tirs | Exclusions | Q1… »).
+
+Avant : refusé seul (« ce n'est pas un fichier action par action »), lu seulement pour contrôler le score d'un codage.
+Lecture PURE (aucune base) : le score (et le score par période) vient de ``app_bridge.team_goal_sheet`` — exactement
+la même lecture que le contrôle du score ; les autres indicateurs reconnus (mêmes noms de colonnes que la feuille de
+totaux par joueuse : tirs, tirs cadrés, exclusions commises / provoquées, penalties, arrêts…) sont lus tels quels.
+
+Règles de justesse : jamais converti en actions (aucune chronologie, aucun tireur, aucune position) ; case vide, « - »
+ou illisible = indicateur NON LU pour cette équipe (jamais 0) ; incohérence (buts > tirs, cadrés > tirs, somme des
+périodes ≠ score) dite « à vérifier », rien n'est corrigé ; « Passes » seul, « Total » ambigu : non lus.
+"""
+from __future__ import annotations
+
+import csv
+import json
+import re
+
+from analytics import box_score
+from analytics.app_bridge import (_TEAM_SHEET_TEAM, _TOTAL_ROW, TEAM_TOTALS_FIRST_HEADERS, _canon_header, _decode,
+                                  _norm_name, short_team_name, team_goal_sheet)
+
+# Indicateurs d'équipe lus (hors buts, lus par ``team_goal_sheet``). Temps de jeu, +/-, passes reçues : propres à
+# une joueuse, jamais lus pour une équipe.
+TEAM_STATS = [s for s in box_score.STATS if s not in ('buts', 'minutes', 'passes_recues')]
+_CELL = re.compile(r'^\d{1,3}$')
+
+
+def _rows(text):
+    lines = [l for l in str(text or '').lstrip('﻿').splitlines() if l.strip()]
+    if not lines:
+        return []
+    try:
+        delim = csv.Sniffer().sniff(lines[0], delimiters=',;\t').delimiter
+    except csv.Error:
+        delim = ','
+    return list(csv.reader(lines, delimiter=delim))
+
+
+def _side(team, aliases):
+    team = (team or '').strip()
+    if team.upper() in ('A', 'B'):
+        return team.upper()
+    return (aliases or {}).get(_norm_name(team)) or short_team_name(team, aliases or {})
+
+
+def _value(cell, stat, side, out, unread):
+    cell = (cell or '').strip()
+    if box_score._empty_cell(cell):
+        return
+    if not _CELL.match(cell):
+        unread.append(f"{box_score.LABELS.get(stat, stat)} ({side}) : « {cell[:20]} » illisible, non lu")
+        return
+    out.setdefault(side, {})[stat] = int(cell)
+
+
+def read_team_sheet(text, aliases=None):
+    """Texte d'un tableau de totaux par équipe -> {'A': {stat: n}, 'B': {...}, 'periodes': {p: {'A', 'B'}},
+    'non_lus': [...], 'verifier': [...]}, ou None si ce n'est pas un tel tableau (score illisible, équipes non
+    reconnues, colonnes d'actions…). ``buts`` est toujours présent pour les deux équipes."""
+    goals = team_goal_sheet(text, aliases)
+    if goals is None:
+        return None
+    table = _rows(text)
+    out = {'A': {'buts': goals['A']}, 'B': {'buts': goals['B']}}
+    unread = []
+    head = table[0] if table else []
+    if head and _canon_header(head[0]) in TEAM_TOTALS_FIRST_HEADERS and len(head) == 3:
+        sides = [_side(t, aliases) for t in head[1:]]
+        seen = set()
+        for row in table[1:]:
+            stat = box_score._column(row[0] if row else '')
+            if stat not in TEAM_STATS:
+                continue
+            if stat in seen:  # deux lignes pour le même indicateur : aucune retenue (jamais choisi)
+                for T in ('A', 'B'):
+                    out[T].pop(stat, None)
+                unread.append(f"{box_score.LABELS.get(stat, stat)} : deux lignes, non lu")
+                continue
+            seen.add(stat)
+            for i, T in enumerate(sides, start=1):
+                _value(row[i] if i < len(row) else '', stat, T, out, unread)
+    else:
+        keys = [_canon_header(h) for h in head]
+        t_col = next((i for i, k in enumerate(keys) if k in _TEAM_SHEET_TEAM), None)
+        cols = {}
+        for i, h in enumerate(head):
+            stat = box_score._column(h)
+            if i != t_col and stat in TEAM_STATS:
+                if stat in cols.values():
+                    cols = {j: s for j, s in cols.items() if s != stat}
+                    unread.append(f"{box_score.LABELS.get(stat, stat)} : deux colonnes, non lu")
+                    continue
+                cols[i] = stat
+        if t_col is not None:
+            for row in table[1:]:
+                team = row[t_col] if t_col < len(row) else ''
+                if not any(c.strip() for c in row) or _TOTAL_ROW.match(team.strip()):
+                    continue
+                T = _side(team, aliases)
+                if T not in ('A', 'B'):
+                    continue
+                for i, stat in cols.items():
+                    _value(row[i] if i < len(row) else '', stat, T, out, unread)
+    if goals.get('periodes'):
+        out['periodes'] = {int(p): {'A': v['A'], 'B': v['B']} for p, v in goals['periodes'].items()}
+    out['non_lus'] = unread
+    out['verifier'] = checks(out)
+    return out
+
+
+def checks(sheet):
+    """Incohérences internes du tableau, dites « à vérifier » (rien n'est corrigé)."""
+    out = []
+    for T in ('A', 'B'):
+        s = sheet.get(T) or {}
+        if 'tirs' in s and s['buts'] > s['tirs']:
+            out.append(f"équipe {T} : {s['buts']} buts pour {s['tirs']} tirs (buts > tirs)")
+        if 'tirs' in s and 'tirs_cadres' in s and s['tirs_cadres'] > s['tirs']:
+            out.append(f"équipe {T} : {s['tirs_cadres']} tirs cadrés pour {s['tirs']} tirs")
+        if 'tirs_cadres' in s and s['buts'] > s['tirs_cadres']:
+            out.append(f"équipe {T} : {s['buts']} buts pour {s['tirs_cadres']} tirs cadrés")
+        for made, tried in (('buts_sup', 'tirs_sup'), ('buts_pen', 'tirs_pen'), ('buts_ca', 'tirs_ca'),
+                            ('duels_gagnes', 'duels'), ('passes_reussies', 'passes_tot'),
+                            ('relances_reussies', 'relances')):
+            if made in s and tried in s and s[made] > s[tried]:
+                out.append(f"équipe {T} : {box_score.LABELS[made]} {s[made]} > {box_score.LABELS[tried]} {s[tried]}")
+    per = sheet.get('periodes') or {}
+    if per and all(p in per for p in (1, 2, 3, 4)):
+        for T in ('A', 'B'):
+            total = sum(v[T] for v in per.values())
+            if total != sheet[T]['buts']:
+                out.append(f"équipe {T} : somme des buts par période {total} ≠ score {sheet[T]['buts']}")
+    return out
+
+
+def is_team_sheet(raw, aliases=None):
+    """Vrai si le fichier (octets ou texte) est un tableau de totaux par équipe lisible."""
+    try:
+        return read_team_sheet(_decode(raw), aliases) is not None
+    except Exception:
+        return False
+
+
+def to_json(sheet):
+    return json.dumps({'A': sheet['A'], 'B': sheet['B'], 'periodes': {str(p): v for p, v in
+                                                                       (sheet.get('periodes') or {}).items()},
+                       'non_lus': sheet.get('non_lus') or [], 'verifier': sheet.get('verifier') or []},
+                      ensure_ascii=False)
+
+
+def from_json(text):
+    try:
+        data = json.loads(text or '')
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(data, dict) or 'A' not in data or 'B' not in data:
+        return None
+    data['periodes'] = {int(p): v for p, v in (data.get('periodes') or {}).items()}
+    return data
+
+
+def score(sheet):
+    return f"{sheet['A']['buts']} – {sheet['B']['buts']}" if sheet else ''
+
+
+def comparison_html(sheet, names):
+    """Comparatif d'équipes d'après le tableau importé : une ligne par indicateur fourni ; « – » = non fourni pour
+    cette équipe (jamais 0). Réussite au tir = buts / tirs seulement si l'équipe donne ses tirs (> 0)."""
+    if not sheet:
+        return ''
+    from analytics.report import cmp_row
+    from analytics.rounding import half_up
+    stats = ['buts'] + [s for s in TEAM_STATS if s in sheet['A'] or s in sheet['B']]
+    rows = [cmp_row(box_score.FULL_LABELS.get(s, box_score.LABELS[s]), sheet['A'].get(s), sheet['B'].get(s))
+            for s in stats]
+
+    def rate(T):
+        s = sheet[T]
+        return half_up(100 * s['buts'] / s['tirs']) if s.get('tirs') else None
+    ra, rb = rate('A'), rate('B')
+    if ra is not None or rb is not None:
+        rows.insert(stats.index('tirs') + 1 if 'tirs' in stats else len(rows),
+                    cmp_row('Réussite au tir %', ra, rb, lambda v: f'{v:g} %'.replace('.', ',')))
+    return ('<div id="cmpTableauEquipes"><p class="sub">D\'après le tableau de totaux par équipe importé (tel qu\'importé, '
+            'sans chronologie ni joueuses) — « – » : indicateur absent du tableau pour cette équipe, jamais remplacé '
+            'par zéro.</p>' + ''.join(rows) + '</div>')
+
+
+def periods_text(sheet, names):
+    per = sheet.get('periodes') or {}
+    if not per:
+        return ''
+    parts = [f"{'P' + str(p) if p <= 4 else 'Prol. ' + str(p - 4)} {v['A']} – {v['B']}" for p, v in sorted(per.items())]
+    return f"Score par période ({names['A']} – {names['B']}) : " + ' · '.join(parts)
