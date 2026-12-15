@@ -599,6 +599,9 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
 
     rows = {}                                  # t -> (dR, dlf, e, e0)
 
+    t_start = __import__("time").time()
+    budget = float(os.environ.get("AQUAMETRIC_REPAIR_BUDGET_S", "0") or 0) or max(120.0, 0.5 * (t1 - t0))
+
     def run(times, label):
         frames = sample_frames(video, times)
         last_good = None
@@ -606,7 +609,15 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
             prev = [r for tt, r in rows.items() if tt < t and r[2] <= GOOD_EDGE_PX]
             if prev and last_good is None:
                 last_good = max(((tt, r) for tt, r in rows.items() if tt < t and r[2] <= GOOD_EDGE_PX))[1][4]
-            dR, dlf, e, e0, cam = fix(t, fr, sc, last_good)
+            if __import__("time").time() - t_start > budget:
+                # budget de temps dépassé (calibration de base très fausse) : plus de recherche ; l'instant
+                # garde la calibration de base s'il est juste, sinon il est déclaré non mesurable
+                bb = track.camera_at(t)
+                bb = Camera(bb.K, bb.R, -bb.R @ C, bb.image_size, bb.reproj_error_px)
+                e0 = edge_error(bb, fr, L, W, sc, margins)
+                dR, dlf, e, cam = np.zeros(3), 0.0, (e0 if e0 <= GOOD_EDGE_PX else 99.0), (bb.R, bb.K[0, 0])
+            else:
+                dR, dlf, e, e0, cam = fix(t, fr, sc, last_good)
             rows[round(float(t), 3)] = (dR, dlf, e, e0, cam)
             if e <= GOOD_EDGE_PX:
                 last_good = cam
@@ -629,6 +640,8 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
     # calibration de base est saccadée (Q2 réel), l'instant intermédiaire peut être faux alors que les deux
     # contrôles sont justes. Milieux vérifiés (3 niveaux, jusqu'à ~0,1 s) et recalés si besoin.
     for _level in range(3):
+        if __import__("time").time() - t_start > budget:
+            break
         kt_ = sorted(rows)
         tmp = CorrectedTrack(track, kt_, [rows[t][0] for t in kt_], [rows[t][1] for t in kt_],
                              [1.0] * len(kt_), C, {}, [0.0] * len(kt_))
@@ -657,6 +670,7 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
     n = max(1, len(kt))
     quality = {**(getattr(track, "quality", None) or {}),
                "controle": "réparation image par image", "images": len(kt), "corrigees": n_fix,
+               "budget_depasse": bool(__import__("time").time() - t_start > budget),
                "non_mesurable_pct": round(100 * n_bad / n, 1), "seuil_px": REPAIR_MAX_PX,
                "fiable_pct": round(100 * (1 - n_bad / n), 1)}
     log(f"réparation : {n_fix} image(s) recalée(s), {n_bad} encore fausse(s) sur {len(kt)}")
