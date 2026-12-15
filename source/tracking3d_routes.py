@@ -698,6 +698,21 @@ def tracking_diagnostic(job_id: int, request: Request, t: float = 60.0, masque: 
             col = (0, 0, 255) if x0 in (0, L) and x1 in (0, L) and y0 == y1 else (0, 255, 255)
             for a, b in zip(P[:-1][ok_[:-1] & ok_[1:]], P[1:][ok_[:-1] & ok_[1:]]):
                 cv2.line(img, tuple(int(v) for v in a), tuple(int(v) for v in b), col, 2)
+        if masque == "plots":
+            # banc de calibration : plots vus (ronds) et repères attendus (croix), image de 640 px agrandie
+            from tracking3d.calib_check import water_mask
+            from tracking3d.world_fit import _marker_points, find_markers
+            sc = 640.0 / frame.shape[1]
+            small = cv2.resize(frame, (640, int(round(frame.shape[0] * sc))), interpolation=cv2.INTER_AREA)
+            mk = find_markers(small, water_mask(small))
+            pal = {0: (0, 0, 255), 1: (0, 255, 255), 2: (0, 200, 0), 3: (255, 0, 255)}
+            for x, y, c in mk:
+                cv2.circle(img, (int(x / sc), int(y / sc)), 18, pal[int(c)], 3)
+            for c in range(4):
+                for P in _marker_points(L, W, (1.0, 1.0, 0.3, 0.3), c):
+                    q = cam.project(np.array([P]))[0]
+                    if np.all(np.isfinite(q)) and abs(q[0]) < 1e5:
+                        cv2.drawMarker(img, (int(q[0]), int(q[1])), pal[c], cv2.MARKER_CROSS, 22, 2)
         det = Detector(cam, cfg)
         hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
         if masque in ("A", "B", "GK", "ball"):
