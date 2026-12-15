@@ -15,6 +15,7 @@ from sqlalchemy import select
 COLUMNS = [
     ("buts", "Buts"), ("tirs", "Tirs"), ("tirs_cadres", "Tirs cadrés"), ("passes_decisives", "Passes déc."),
     ("exclusions_provoquees", "Excl. provoquées"), ("exclusions_commises", "Excl. commises"),
+    ("fautes_ordinaires", "Fautes ord."),  # P2-499
     ("interceptions", "Interceptions"), ("pertes", "Pertes"), ("contres", "Contres"),
     ("gardienne_arrets", "Arrêts (gardienne)"), ("gardienne_buts_encaisses", "Buts encaissés (gardienne)"),
     ("minutes", "Minutes"),
@@ -25,6 +26,7 @@ MAX_MATCHES = 20
 BOX_COLUMNS = {"buts": "buts", "tirs": "tirs", "tirs_cadres": "tirs_cadres", "passes_decisives": "passes_dec",
                "gardienne_buts_encaisses": "buts_encaisses",
                "exclusions_provoquees": "excl_provoquees", "exclusions_commises": "exclusions",
+               "fautes_ordinaires": "fautes_ord",  # P2-499 : feuille P2-498
                "interceptions": "interceptions", "pertes": "pertes", "contres": "contres",
                "gardienne_arrets": "arrets", "minutes": "minutes"}
 

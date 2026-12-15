@@ -56,3 +56,32 @@ def test_fouls_not_compared_when_coding_has_no_named_foul():
     rows, _ = _parse("Equipe,Bonnet,Buts,Fautes ordinaires\nGranville,4,1,2\nLille,7,1,4\n")
     coded = "periode,chrono,equipe,joueur,type,issue\n1,7:00,A,4,tir,but\n1,4:00,B,7,tir,but\n"
     assert not any("faute" in m for m in compare_with_coding(rows, _events(coded), NAMES))
+
+
+def test_player_page_shows_ordinary_fouls_p2_499():
+    import re
+    import uuid
+    from fastapi.testclient import TestClient
+    from main import app
+    from db import SessionLocal
+    from models import Match
+    client = TestClient(app)
+    client.post("/register", data={"name": "Coach", "email": f"p2499-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    team = f"Lyon {uuid.uuid4().hex[:6]}"
+    sheet = f"Equipe,Bonnet,Nom,Buts,Exclusions,Fautes ordinaires\n{team},3,Alice Martin,2,1,4\nSète,9,X,4,0,2\n"
+    r = client.post("/stats/import/new", files=[("files", ("feuille.csv", sheet.encode(), "text/csv"))],
+                    data={"team_name": team, "category": "Women", "opponent": "Sète"}, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    match_id = int(r.headers["location"].split("/")[2])
+    with SessionLocal() as db:
+        team_id = db.get(Match, match_id).team_id
+    assert "Fautes ord." in client.get(f"/matches/{match_id}/statistiques").text
+    client.post(f"/teams/{team_id}/players", data={"name": "Alice Martin", "cap_number": "3"}, follow_redirects=False)
+    pid = re.findall(r'href="/players/(\d+)"', client.get(f"/teams/{team_id}").text)[0]
+    html = client.get(f"/players/{pid}").text
+    sec = html[html.index('id="codedHistory"'):]
+    sec = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", sec[:sec.index("</tbody>")]))
+    assert "Fautes ord." in sec
+    # Buts 2, Tirs –, Tirs cadrés –, Passes déc. –, Excl. provoquées –, Excl. commises 1, Fautes ord. 4
+    assert "feuille de totaux importée 2 – – – – 1 4 " in sec, sec
