@@ -32,7 +32,8 @@ def test_headers_and_period_columns():
     rows, _ = _parse("equipe,joueuse,buts,fautes_personnelles,fautes_perso_p1,fautes_perso_p2\nGranville,4,1,2,1,1\n",
                      ignored)
     assert rows[0]["fautes_perso"] == 2
-    assert any("fautes_perso_p1" in c for c in ignored), ignored  # par période : signalé non lu, jamais deviné
+    assert not ignored, ignored  # P2-515 : colonnes par période désormais lues (avant : listées non lues)
+    assert rows[0]["fautes_perso_p1"] == 1 and rows[0]["fautes_perso_p2"] == 1
 
 
 def test_personal_fouls_never_compared_with_coding():

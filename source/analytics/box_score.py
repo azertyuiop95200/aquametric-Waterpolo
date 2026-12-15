@@ -25,11 +25,15 @@ LABELS = {'buts': 'Buts', 'tirs': 'Tirs', 'tirs_cadres': 'Tirs cadrés', 'buts_e
           'arrets': 'Arrêts', 'interceptions': 'Interc.', 'contres': 'Contres', 'pertes': 'Pertes',
           'sprints': 'Sprints', 'duels': 'Duels', 'duels_gagnes': 'Duels gagnés', 'relances': 'Relances',
           'relances_reussies': 'Relances réussies', 'passes_tot': 'Passes', 'passes_reussies': 'Passes réussies',
-          'passes_recues': 'Passes reçues', 'minutes': 'Min', 'plus_moins': '+/-'}
+          'passes_recues': 'Passes reçues', 'minutes': 'Min', 'plus_moins': '+/-',
+          **{f'fautes_perso_p{p}': f'F. perso. P{p}' if p <= 4 else f'F. perso. prol. {p - 4}' for p in range(1, 7)}}
 # P2-504 : +/- par joueuse (export de l'appli « plus_moins », « +/- », « Plus/Minus »). Entier SIGNÉ, propre à la
 # joueuse : jamais additionné en total d'équipe, jamais comparé d'équipe à équipe ni au codage (hors `STATS`).
 SIGNED = ['plus_moins']
-ROW_STATS = STATS + SIGNED
+# P2-515 : fautes personnelles PAR PÉRIODE de la joueuse (export de l'appli « fautes_perso_p1 »… P5/P6 = prolongations) :
+# propres à la joueuse (hors STATS : pas de total d'équipe, ni comparatif, ni comparaison au codage).
+FOUL_PERIODS = [f'fautes_perso_p{p}' for p in range(1, 7)]
+ROW_STATS = STATS + FOUL_PERIODS + SIGNED
 FULL_LABELS = {'buts_sup': 'Buts en supériorité', 'tirs_sup': 'Tirs en supériorité', 'buts_pen': 'Buts sur penalty',
                'tirs_pen': 'Penalties tirés', 'buts_ca': 'Buts en contre-attaque', 'tirs_ca': 'Tirs en contre-attaque',
                'passes_dec': 'Passes décisives', 'exclusions': 'Exclusions commises',
@@ -166,7 +170,10 @@ for _k, _v in {'fautes_ordinaires': 'fautes_ord', 'faute_ordinaire': 'fautes_ord
 # P2-514 : fautes personnelles (export de l'appli « fautes_personnelles », feuilles « Personal fouls ») : avant, colonne
 # « non lue ». Total par joueuse lu tel quel (aucune ligne refusée : une brutalité peut compter double selon la feuille,
 # règle non confirmée), jamais comparé au codage ; 3 ou plus = « ⛔ » comme dans le tableau du codage.
-# Les colonnes PAR PÉRIODE (« fautes_perso_p1 »…) restent non lues (listées). « Fautes » / « Fouls » / « PF » seuls : non lus.
+# Colonnes PAR PÉRIODE (« fautes_perso_p1 »…) : P2-515. « Fautes » / « Fouls » / « PF » seuls : non lus.
+for _p in range(1, 7):  # P2-515 : export de l'appli, « Fautes personnelles P1 »
+    for _k in (f'fautes_perso_p{_p}', f'fautes_personnelles_p{_p}', f'personal_fouls_p{_p}', f'personal_fouls_q{_p}'):
+        SYNONYMS.setdefault(_k, f'fautes_perso_p{_p}')
 for _k, _v in {'fautes_personnelles': 'fautes_perso', 'faute_personnelle': 'fautes_perso', 'fautes_perso': 'fautes_perso',
                'personal_fouls': 'fautes_perso', 'personal_foul': 'fautes_perso'}.items():
     SYNONYMS.setdefault(_k, _v)
@@ -692,6 +699,13 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                     if not math.isfinite(value) or value < 0 or (stat != 'minutes' and value != int(value)):
                         raise ValueError(stat, cell)
                     row[stat] = value if stat == 'minutes' else int(value)
+                for stat in FOUL_PERIODS:  # P2-515 : entiers ≥ 0, propres à la joueuse
+                    cell = raw.get(stat, '').strip()
+                    if _empty_cell(cell):
+                        continue
+                    if not cell.isdigit() or len(cell) > 3:
+                        raise ValueError(stat, cell)
+                    row[stat] = int(cell)
                 for stat in SIGNED:  # P2-504 : +/- signé, propre à la joueuse
                     cell = raw.get(stat, '').strip()
                     if _empty_cell(cell):
@@ -711,6 +725,13 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                 continue
             if 'tirs' in row and row.get('buts', 0) > row['tirs']:
                 errors.append(f"{label}, ligne {n} : {row['buts']} buts pour {row['tirs']} tirs (buts ≤ tirs).")
+                continue
+            per = sum(row[s] for s in FOUL_PERIODS if s in row)
+            if 'fautes_perso' in row and per > row['fautes_perso']:
+                # P2-515 : plus de fautes sur les périodes que de fautes personnelles au total : contradiction (une
+                # période sans colonne peut cacher des fautes, donc seul « plus » est refusé, jamais « moins »).
+                errors.append(f"{label}, ligne {n} : {per} fautes personnelles sur les périodes pour "
+                              f"{row['fautes_perso']} au total — ligne ignorée.")
                 continue
             order = _shot_order_error(row)
             if order:
@@ -1316,7 +1337,7 @@ def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_w
         f'<tr><td><span class="chip" style="background:var(--{r["equipe"]})"></span>{E(names[r["equipe"]])} {E(cap_ref(r["joueur"]))}'
         f'{(" " + E(r["nom"])) if r.get("nom") and r["nom"] != r["joueur"] else ""}</td>'  + ''.join(f'<td>{cell(s, r.get(s))}{" ⛔" if s == "fautes_perso" and (r.get(s) or 0) >= 3 else ""}</td>' for s in cols) + '</tr>'
         for r in sorted(rows, key=lambda r: (r['equipe'], -r.get('buts', 0))))
-    foot = ''.join(f'<tr><td><b>Total {E(names[T])}</b></td>' + ''.join(f'<td><b>{"" if s in SIGNED else cell(s, tot[T].get(s))}</b></td>' for s in cols) + '</tr>'
+    foot = ''.join(f'<tr><td><b>Total {E(names[T])}</b></td>' + ''.join(f'<td><b>{"" if s in SIGNED or s in FOUL_PERIODS else cell(s, tot[T].get(s))}</b></td>' for s in cols) + '</tr>'
                    for T in ('A', 'B') if tot[T])
     disc = ''
     if discrepancies:

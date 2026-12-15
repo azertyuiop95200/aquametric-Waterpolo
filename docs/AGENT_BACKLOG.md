@@ -3712,12 +3712,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   comparatif / tableur équipes, ni comparé au codage ; conservé à l'enregistrement (`to_csv` / `from_csv`) et réuni entre
   deux fichiers (valeurs différentes = ligne refusée). Case illisible = ligne refusée (« entier signé »). Une colonne +/-
   seule ne fait pas une feuille de totaux. `tests/test_box_plus_minus_p2_504.py` (5).
+- [x] **P2-515** (passage 296, suite de P2-514) Feuille de totaux : fautes personnelles PAR PÉRIODE de la joueuse lues
+  (export de l'appli `fautes_perso_p1`…`p6`, « Fautes personnelles P1 », « Personal fouls Q1 ») : `box_score.FOUL_PERIODS`
+  (dans `ROW_STATS`, hors `STATS` : affichées par joueuse « F. perso. P1 » / « prol. 1 », jamais de total d'équipe, ni
+  comparatif / tableur équipes, ni comparaison au codage ; enregistrées et relues à l'identique). Plus de fautes sur les
+  périodes qu'au total = ligne refusée et expliquée ; moins = acceptée (une période sans colonne peut cacher des fautes).
+  `tests/test_box_personal_fouls_periods_p2_515.py` (2) ; test P2-514 adapté (colonnes par période désormais lues).
 - [x] **P2-514** (passage 296, lacune des passages 290–295) Feuille de totaux : fautes PERSONNELLES par joueuse lues
   (export de l'appli `fautes_personnelles`, « Fautes personnelles », « Personal fouls ») : avant, colonne « non lue ».
   Clé `fautes_perso` dans `box_score.STATS` (tableau, total d'équipe, comparatif / tableur équipes, famille « Fautes… »
   de la couverture, fiche joueuse « Fautes perso. »), ⛔ à 3 ou plus ; lues telles quelles (aucune ligne refusée :
   brutalité comptée double ou non selon la feuille, règle non confirmée), JAMAIS comparées au codage. Colonnes par
-  période (`fautes_perso_p1`…) toujours listées non lues. « Fautes » / « Fouls » / « PF » seuls : non lus.
+  période : P2-515. « Fautes » / « Fouls » / « PF » seuls : non lus.
   `tests/test_box_personal_fouls_p2_514.py` (3) ; `test_box_ordinary_fouls_p2_498` adapté (« Fautes personnelles »
   n'est plus « non lue » : lue comme fautes personnelles, toujours jamais comme fautes ordinaires).
 - [x] **P2-513** (passage 296, lacune du passage 295) Tableaux de totaux par équipe PAR PÉRIODE (un fichier par période,
@@ -9442,3 +9448,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : tableaux d'équipes par période déclarée, ou fautes personnelles par période de l'export joueuses.
+
+
+### 2026-12-15 ~19:40–20:30 UTC (passage 296)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 toujours ouverte ; P1-296 : vraie capture
+  YouTube ; P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 295.
+- Fait (entrées 1/2 « fichier(s) de stats », pistes du passage 295) : P2-513 (tableaux d'équipes par période DÉCLARÉE,
+  additionnés seulement si P1–P4 présentes), P2-514 (fautes personnelles par joueuse lues), P2-515 (fautes
+  personnelles par période de la joueuse lues, contrôle périodes ≤ total).
+- Tests : 8 cas ajoutés (3 fichiers) ; 2 tests adaptés au nouveau comportement voulu (« Fautes personnelles » et
+  `fautes_perso_p1` ne sont plus « non lues ») ; suite complète locale (fichiers rapidocr ignorés) : 3 387 passés /
+  22 sautés (P2-513), 3 390 passés / 22 sautés (P2-514), 3 392 passés / 22 sautés (P2-515, avant push, 13 min).
+- Lacunes : feuilles de totaux PAR JOUEUSE par période (un fichier par période) toujours refusées quand les valeurs
+  diffèrent — piste : réutiliser `periodes_fichiers` (déjà envoyé par le formulaire) et additionner seulement si P1–P4
+  sont présentes, comme `team_sheet.sum_periods` ; fautes personnelles par période non affichées sur la fiche joueuse.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : feuilles de totaux par joueuse par période déclarée.
