@@ -377,7 +377,7 @@ def is_box_score(text):
     return _is_box_header(_line_columns(head))
 
 
-def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None, file_team=None):
+def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None, file_team=None, warnings=None):
     """[(nom, texte)] -> (lignes, erreurs). Ligne : {'equipe','joueur','nom', stat: int, ...}.
 
     ``ignored`` (liste) reçoit, par fichier, les colonnes dont aucune statistique n'est tirée (« colonnes non lues — … »,
@@ -389,6 +389,10 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
     ``total_checks`` (liste) reçoit, par fichier et par équipe, les écarts entre la ligne « Total » de la feuille et la
     somme des lignes de joueuses LUES (P1-285) : une ligne rejetée ou absente rendait les totaux recalculés plus faibles
     sans le dire. Signalé « à vérifier », jamais corrigé (les totaux affichés restent ceux des lignes lues).
+
+    ``warnings`` (liste) reçoit les points à vérifier qui ne rejettent aucune ligne (P2-465 : une équipe désignée par
+    des noms SANS bonnet dans un fichier et par des bonnets SANS nom dans un autre — impossible de savoir si ce sont les
+    mêmes joueuses ; si oui, les totaux d'équipe comptent double).
 
     ``file_team`` ('A'/'B') : équipe DÉCLARÉE par l'utilisateur pour une feuille sans colonne equipe ni titre / nom de
     fichier qui la nomme (P2-326) ; jamais appliquée à deux tableaux côte à côte (une seule équipe pour les deux).
@@ -603,7 +607,40 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
             total_checks.extend(_total_row_gaps(label, file_totals, file_read, names))
     if name_only:
         rows = _merge_name_only(rows, errors)
+        if warnings is not None:
+            warnings.extend(_name_cap_split_warnings(rows, seen, names))
     return rows, errors
+
+
+def _name_cap_split_warnings(rows, seen, names=None):
+    """P2-465 : par équipe, lignes désignées seulement par un nom (sans bonnet) d'un côté et seulement par un bonnet
+    (sans nom) de l'autre, venant de fichiers différents : aucun moyen sûr de les relier. Si ce sont les mêmes
+    joueuses, chacune est comptée deux fois dans les totaux d'équipe — signalé, rien n'est deviné ni retiré."""
+    labels_of = {id(row): labels for labels, row in seen.values()}
+    out = []
+    for team in ('A', 'B'):
+        named = [r for r in rows if r['equipe'] == team and r['nom'] and r['joueur'] == r['nom']]
+        capped = [r for r in rows if r['equipe'] == team and not r['nom']]
+        if not named or not capped:
+            continue
+        files_named = {lab for r in named for lab in labels_of.get(id(r), [])}
+        files_capped = {lab for r in capped for lab in labels_of.get(id(r), [])}
+        if files_named == files_capped and len(files_named) == 1:
+            continue  # un seul fichier : une même joueuse n'y figure pas deux fois
+        common = sorted({s for r in named for s in STATS if s in r} & {s for r in capped for s in STATS if s in r},
+                        key=STATS.index)
+        team_name = (names or {}).get(team) or f'équipe {team}'
+        detail = (f" ; colonnes données des deux côtés : {', '.join(LABELS[s].lower() for s in common)}"
+                  if common else '')
+        out.append(f"{team_name} : {nb_word(len(named), 'joueuse désignée par son nom seul', 'joueuses désignées par leur nom seul')} "
+                   f"({', '.join(sorted(files_named))[:120]}) et {nb_word(len(capped), 'par son bonnet seul', 'par leur bonnet seul')} "
+                   f"({', '.join(sorted(files_capped))[:120]}) — si ce sont les mêmes joueuses, elles sont comptées deux "
+                   f"fois dans les totaux de l'équipe{detail}. Ajouter les bonnets ou les noms pour les relier.")
+    return out
+
+
+def nb_word(n, one, many):
+    return f'{n} {one if n < 2 else many}'
 
 
 def _merge_name_only(rows, errors):

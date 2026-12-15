@@ -848,6 +848,11 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
             conflict_html += (f'<p id="boxTotalChecks"><b>Écart avec la ligne Total de la feuille de totaux</b> (les '
                               f'totaux du rapport sont recalculés depuis les lignes de joueuses lues) :</p>'
                               f'<ul>{box_check_lines}</ul>')
+        box_warn_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("box_warnings") or [])[:4])
+        if box_warn_lines:
+            # P2-465 : noms sans bonnet dans un fichier, bonnets sans nom dans un autre (double compte possible)
+            conflict_html += (f'<p id="boxNameCapChecks"><b>Feuille de totaux : joueuses à relier</b> (lignes '
+                              f'conservées telles quelles) :</p><ul>{box_warn_lines}</ul>')
         ignored_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("ignored_columns") or [])[:10])
         if ignored_lines:
             conflict_html += (f'<p id="ignoredColumns"><b>Colonnes non lues</b> (aucune statistique n\'en est tirée ; '
@@ -1335,6 +1340,7 @@ async def coding_import(
         raise HTTPException(400, detail="Inversion A / B demandée pour un fichier absent de l'import : "
                                         + ", ".join(unknown)[:300])
     box_rows, box_errors, box_ignored, box_checks = [], [], [], []
+    box_warnings: list[str] = []
     box_names = {"A": equipe_a.strip() or default_a or "Équipe A", "B": equipe_b.strip() or default_b or "Équipe B"}
     if box_files:
         existing_box = _box_score(db, match.id) if mode == "ajouter" else None
@@ -1344,7 +1350,7 @@ async def coding_import(
             box_files = [("feuille déjà importée", existing_box.csv_text)] + box_files
         try:
             box_rows, box_errors = box_score.parse_files(box_files, aliases, ignored=box_ignored, total_checks=box_checks,
-                                                         names=box_names, file_team=file_team)
+                                                         names=box_names, file_team=file_team, warnings=box_warnings)
         except ValueError as exc:
             raise HTTPException(400, detail=str(exc))
         if not sources:
@@ -1363,10 +1369,12 @@ async def coding_import(
                                                "box_players": len(box_rows), "error_count": len(box_errors),
                                                "errors": [e[:160] for e in box_errors[:20]], "conflict_count": 0, "conflicts": [],
                                                "ignored_columns": [c[:400] for c in box_ignored[:10]],
-                                               "box_checks": [c[:400] for c in box_checks[:6]]}
+                                               "box_checks": [c[:400] for c in box_checks[:6]],
+                                       "box_warnings": [c[:500] for c in box_warnings[:4]]}
             if "application/json" in (request.headers.get("accept") or ""):
                 return {"ok": True, "evenements": 0, "feuille_joueuses": len(box_rows), "erreurs": box_errors[:50],
-                        "colonnes_non_lues": box_ignored[:10], "ecarts_ligne_total": box_checks[:6]}
+                        "colonnes_non_lues": box_ignored[:10], "ecarts_ligne_total": box_checks[:6],
+                        "points_a_verifier_feuille": box_warnings[:4]}
             return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)
     if mode == "ajouter" and coding and coding.csv_text:
         sources.insert(0, ("codage existant", coding.csv_text))
@@ -1418,13 +1426,15 @@ async def coding_import(
                                        "score_checks": [c[:220] for c in score_checks[:6]],
                                        "video_checks": [c[:260] for c in video_checks[:6]],
                                        "ignored_columns": [c[:400] for c in ignored_columns[:10]],
-                                       "box_checks": [c[:400] for c in box_checks[:6]]}
+                                       "box_checks": [c[:400] for c in box_checks[:6]],
+                                       "box_warnings": [c[:500] for c in box_warnings[:4]]}
     if "application/json" in (request.headers.get("accept") or ""):
         return {"ok": True, "evenements": len(parsed), "feuille_joueuses": len(box_rows), "doublons": duplicates,
                 "erreurs": errors[:50],
                 "conflits": conflicts[:50], "ecarts_score": score_checks[:6],
                 "instants_video_retires": video_checks[:6], "colonnes_non_lues": ignored_columns[:10],
                 "ecarts_ligne_total": box_checks[:6],
+                "points_a_verifier_feuille": box_warnings[:4],
                 "fichiers_inverses": swap_names,
                 "revision": coding.revision}
     return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)
