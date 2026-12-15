@@ -18,17 +18,17 @@ from analytics.rounding import half_up
 
 # Colonnes reconnues (clé normalisée -> statistique). Valeurs : entiers ≥ 0.
 STATS = ['buts', 'tirs', 'tirs_cadres', 'buts_sup', 'tirs_sup', 'buts_pen', 'tirs_pen', 'buts_ca', 'tirs_ca', 'passes_dec', 'exclusions', 'excl_provoquees', 'penalties_concedes', 'penalties_obtenus',
-         'arrets', 'buts_encaisses', 'interceptions', 'contres', 'pertes', 'sprints', 'minutes']
+         'fautes_ord', 'arrets', 'buts_encaisses', 'interceptions', 'contres', 'pertes', 'sprints', 'minutes']
 LABELS = {'buts': 'Buts', 'tirs': 'Tirs', 'tirs_cadres': 'Tirs cadrés', 'buts_encaisses': 'Buts encaissés', 'buts_sup': 'Buts sup.', 'tirs_sup': 'Tirs sup.', 'buts_pen': 'Buts pen.',
           'tirs_pen': 'Tirs pen.', 'buts_ca': 'Buts c-a.', 'tirs_ca': 'Tirs c-a.', 'passes_dec': 'Passes déc.', 'exclusions': 'Excl. com.',
-          'excl_provoquees': 'Excl. prov.', 'penalties_concedes': 'Pen. concédés', 'penalties_obtenus': 'Pen. obtenus',
+          'excl_provoquees': 'Excl. prov.', 'penalties_concedes': 'Pen. concédés', 'penalties_obtenus': 'Pen. obtenus', 'fautes_ord': 'Fautes ord.',
           'arrets': 'Arrêts', 'interceptions': 'Interc.', 'contres': 'Contres', 'pertes': 'Pertes',
           'sprints': 'Sprints', 'minutes': 'Min'}
 FULL_LABELS = {'buts_sup': 'Buts en supériorité', 'tirs_sup': 'Tirs en supériorité', 'buts_pen': 'Buts sur penalty',
                'tirs_pen': 'Penalties tirés', 'buts_ca': 'Buts en contre-attaque', 'tirs_ca': 'Tirs en contre-attaque',
                'passes_dec': 'Passes décisives', 'exclusions': 'Exclusions commises',
                'excl_provoquees': 'Exclusions provoquées', 'penalties_concedes': 'Penalties concédés',
-               'penalties_obtenus': 'Penalties obtenus', 'arrets': 'Arrêts gardienne', 'buts_encaisses': 'Buts encaissés (gardienne)',
+               'penalties_obtenus': 'Penalties obtenus', 'fautes_ord': 'Fautes ordinaires', 'arrets': 'Arrêts gardienne', 'buts_encaisses': 'Buts encaissés (gardienne)',
                'interceptions': 'Interceptions',
                'pertes': 'Pertes de balle', 'sprints': 'Sprints gagnés'}
 _SINGULAR = {'buts': 'but', 'tirs': 'tir', 'exclusions': 'exclusion', 'tirs cadrés': 'tir cadré',
@@ -148,6 +148,12 @@ for _k, _v in {'tirs_cadres': 'tirs_cadres', 'cadres': 'tirs_cadres', 'tir_cadre
                'buts_encaisses': 'buts_encaisses', 'encaisses': 'buts_encaisses', 'but_encaisse': 'buts_encaisses',
                'gardienne_buts_encaisses': 'buts_encaisses', 'gardien_buts_encaisses': 'buts_encaisses',
                'goals_against': 'buts_encaisses', 'goals_conceded': 'buts_encaisses'}.items():
+    SYNONYMS.setdefault(_k, _v)
+# P2-498 : fautes ordinaires (export de l'appli « fautes_ordinaires », feuilles « Ordinary fouls ») : avant, colonne
+# « non lue ». « Fautes » / « Fouls » seuls NE SONT PAS lus (fautes ordinaires ou personnelles = exclusions + penalties ?),
+# ni « fautes personnelles » (total dérivé des exclusions et penalties, déjà lus à part).
+for _k, _v in {'fautes_ordinaires': 'fautes_ord', 'faute_ordinaire': 'fautes_ord', 'fautes_simples': 'fautes_ord',
+               'faute_simple': 'fautes_ord', 'ordinary_fouls': 'fautes_ord', 'ordinary_foul': 'fautes_ord'}.items():
     SYNONYMS.setdefault(_k, _v)
 
 
@@ -839,7 +845,7 @@ def compare_with_coding(rows, events, names=None):
     if not rows or not events:
         return []
     compared = ('buts', 'tirs', 'exclusions', 'passes_dec', 'arrets', 'excl_provoquees', 'penalties_concedes',
-                'penalties_obtenus', 'tirs_cadres', 'buts_encaisses')
+                'penalties_obtenus', 'tirs_cadres', 'buts_encaisses', 'fautes_ord')
     other = {'A': 'B', 'B': 'A'}
     coded = {}
     # P1-247 : une équipe sans AUCUNE action codée (codage de sa seule équipe, P1-245) n'est pas comparée sur ses propres
@@ -883,6 +889,8 @@ def compare_with_coding(rows, events, names=None):
                 attributed['excl_provoquees'].add(other[T])
             if e['type'] == 'penalty_concede' and e.get('joueur'):
                 attributed['penalties_concedes'].add(T)
+        elif e['type'] == 'faute' and e.get('joueur'):
+            attributed['fautes_ord'].add(T)  # P2-498 : fautes ordinaires comparées seulement si le codage nomme la fautive
         if not e.get('joueur'):
             continue
         c = slot(T, e['joueur'])
@@ -894,6 +902,8 @@ def compare_with_coding(rows, events, names=None):
             c['exclusions'] += 1
         elif e['type'] == 'penalty_concede':
             c['penalties_concedes'] += 1
+        elif e['type'] == 'faute':
+            c['fautes_ord'] += 1
     # P1-252 : équipe sans AUCUN tir manqué codé (feuille de buteuses, P1-243 / P1-251) : ses tirs et les arrêts de la
     # gardienne adverse ne sont pas codés -> pas de comparaison (avant : « 5 tirs sur la feuille, 2 dans le codage » et
     # « 6 arrêts sur la feuille, 0 dans le codage » pour chaque joueuse, des écarts inventés par un codage partiel).

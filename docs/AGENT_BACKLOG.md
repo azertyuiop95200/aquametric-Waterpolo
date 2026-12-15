@@ -3706,6 +3706,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   arrêts + encaissés > tirs cadrés adverses. « GA » seul reste non lu (ambigu avec « G/A » buts/tirs).
   `gardienne_tirs_cadres_subis` reste non lue (= arrêts + encaissés, redondante).
   `tests/test_box_on_target_conceded_p2_494.py` (9) ; test P2-493 mis à jour (colonnes désormais lues).
+- [x] **P2-498** (passage 291) Feuille de totaux : fautes ordinaires lues (`box_score.STATS` clé `fautes_ord` —
+  PAS `fautes`, sinon l'en-tête ambigu « Fautes » serait lu tel quel ; synonymes « Fautes ordinaires / simples »,
+  « Ordinary fouls », export `fautes_ordinaires`), affichées (tableau, comparatif, tableur), famille « Fautes » de la
+  couverture, écarts avec le codage seulement si une faute codée nomme la fautive dans l'équipe. « Fautes », « Fouls »,
+  « Fautes personnelles » restent non lus (signalés). 5 tests (`tests/test_box_ordinary_fouls_p2_498.py`).
 - [x] **P2-497** (passage 290, suite de P2-494) « Arrêts % » des gardiennes d'après la feuille seule (comparatif et
   tableur équipes) : arrêts / (arrêts + buts encaissés), seulement si chaque ligne donnant l'un donne aussi l'autre
   (`box_score.save_rate`), sinon « – » (jamais 100 % faute de buts encaissés). 1 test.
