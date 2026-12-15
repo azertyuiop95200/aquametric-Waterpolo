@@ -8736,3 +8736,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut, sondes de justesse hors import CSV (rapport : arrondis / pourcentages, exports .zip / tableur).
+
+
+### 2026-12-15 ~01:40–02:30 UTC (passage 278)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 277.
+- Sondes nouvelles (piste du passage 277 : cohérence des chiffres hors import CSV) : (1) **cohérence des 3 tableurs**
+  (`statistiques_equipes/joueuses/periodes.csv`, 3 000 codages aléatoires) : somme des périodes = total d'équipe, somme
+  des joueuses ≤ équipe → seul écart : supériorités par période « 0 » quand les exclusions ne sont codées que d'un côté
+  → P1-458 ; (2) **rapport HTML ↔ tableurs** (tableau par période : buts, encaissés, tirs, possessions, exclusions
+  obtenues, sup., pertes, arrêts ; comparatif des équipes ; tableau des joueuses, ~200 000 cellules) : vide ⇔ « – » et
+  valeurs égales — même écart P1-458 (« Excl. obtenues » 0 par période) sinon aucun ; (3) **arrondis hors rapport** :
+  bandeau « statistiques codées » en double arrondi (5/11 → 46 %) → P1-459, cumul fiche équipe au pair (1/8 → 12 %) → P2-459.
+- Fait : P1-458, P1-459 (+ P2-459).
+- Tests : 6 cas ajoutés ; suite complète locale (fichiers rapidocr ignorés) : 3 145 passés, 22 sautés en 9 min 06
+  (P1-458), puis 3 148 passés, 22 sautés en 9 min 03 (P1-459).
+- Lacunes : possession du Tracking 3D (`tracking3d_result.html`, `p.pct|round|int`) arrondie au pair sur une valeur à
+  1 décimale — laissé tel quel (au pair, les deux équipes somment à 100 ; moitié vers le haut donnerait 101 %) ;
+  indices de confiance `pct(x * 100, 0)` des pages profils / scouting sur valeurs déjà arrondies (P3, non statistiques).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut, sondes de cohérence entre pages (fiche joueuse / cumul effectif ↔ rapport du match, export .zip ↔ pages).
