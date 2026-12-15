@@ -197,10 +197,24 @@ def _cam(base: Camera, Q, C, s):
 def sample_frames(video, times, scale_w=WORK_W):
     cap = open_video(video)
     out = []
+    fps = float(cap.get(5) or 0.0) or 25.0           # CAP_PROP_FPS
+    pos = None                                       # index de la prochaine image lue
     try:
-        for t in times:
-            cap.set(0, float(t) * 1000.0)            # CAP_PROP_POS_MSEC
+        for t in sorted(float(x) for x in times):
+            k = int(round(t * fps))
+            # Vitesse : se positionner (seek) décode depuis l'image clé précédente, soit jusqu'à plusieurs
+            # secondes de vidéo à chaque fois. Pour un instant proche devant, on avance image par image
+            # sans décoder (grab), bien plus rapide quand les instants sont serrés (réparation).
+            if pos is not None and 0 <= k - pos <= int(4 * fps):
+                while pos < k:
+                    if not cap.grab():
+                        break
+                    pos += 1
+            else:
+                cap.set(1, k)                        # CAP_PROP_POS_FRAMES
+                pos = k
             ok, fr = cap.read()
+            pos += 1
             if not ok:
                 continue
             scale = scale_w / fr.shape[1]
