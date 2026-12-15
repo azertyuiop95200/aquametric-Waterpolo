@@ -462,6 +462,13 @@ def _norm_name(value):
     return ' '.join(text.replace('-', ' ').replace('_', ' ').split())
 
 
+def person_key(value):
+    """P2-471 : clé de rapprochement d'un NOM de joueuse insensible à l'ordre des mots et à la ponctuation de liste :
+    « Marie Dupont », « DUPONT Marie », « Dupont, Marie » -> « dupont marie ». Aucune initiale n'est devinée
+    (« Dupont M. » reste différent de « Dupont Marie »)."""
+    return ' '.join(sorted(_norm_name(str(value or '').replace(',', ' ').replace(';', ' ')).replace('.', ' ').split()))
+
+
 # P2-90 : colonne equipe « Home / Away » (« Domicile / Extérieur »…) : traduite seulement quand l'utilisateur a dit
 # si SON équipe (A) recevait ; sans cette information, jamais devinée (ligne rejetée avec l'explication).
 HOME_WORDS = ('home', 'domicile', 'dom', 'recevant', 'recevante', 'local', 'locaux', 'home team', 'hote', 'hotes')
@@ -1913,6 +1920,38 @@ NAME_HEADERS.update({
     'name_(player)', 'nom_(joueuse)', 'nom_(joueur)', 'first_and_last_name', 'last_name_first_name'})
 
 
+# P2-472 : colonnes « Nom » + « Prénom » séparées (« Last name » + « First name », « Nachname » + « Vorname »,
+# « Apellido » + « Nombre »…) : avant, seul le nom de famille était lu (« Prénom » listée non lue) — deux sœurs de
+# la même équipe confondues en une joueuse. Réunies en « Prénom Nom » (rapprochement insensible à l'ordre, P2-471).
+FIRST_NAME_HEADERS = {'prenom', 'prenoms', 'first_name', 'firstname', 'given_name', 'givenname', 'forename', 'vorname',
+                      'voornaam', 'prenume', 'imie', 'nombre', 'nome', 'ime', 'jmeno', 'imja', 'isim'}
+LAST_NAME_HEADERS = {'nom', 'name', 'last_name', 'lastname', 'surname', 'family_name', 'familyname', 'nachname',
+                     'achternaam', 'nume', 'nazwisko', 'apellido', 'apellidos', 'cognome', 'prezime', 'prijmeni',
+                     'familija', 'soyad', 'nom_de_famille'}
+
+
+JOINED_NAME_COLUMN = 'Nom complet'
+
+
+def first_last_name_columns(canon_by_raw):
+    """(colonne prénom, colonne nom de famille) quand le fichier en a EXACTEMENT une de chaque ; None sinon (rien de
+    deviné). ``canon_by_raw`` : en-tête brut -> en-tête normalisé."""
+    firsts = [raw for raw, key in canon_by_raw.items() if key in FIRST_NAME_HEADERS]
+    lasts = [raw for raw, key in canon_by_raw.items() if key in LAST_NAME_HEADERS]
+    return (firsts[0], lasts[0]) if len(firsts) == 1 and len(lasts) == 1 else None
+
+
+def join_first_last(first, last):
+    """« Marie » + « Dupont » -> « Marie Dupont » ; prénom vide ou déjà écrit dans le nom -> nom inchangé ; nom vide ->
+    prénom seul."""
+    first, last = str(first or '').strip(), str(last or '').strip()
+    if not first or not last:
+        return last or first
+    if set(person_key(first).split()) <= set(person_key(last).split()):
+        return last
+    return f'{first} {last}'
+
+
 REQUIRED_COLUMNS = ('periode', 'chrono', 'equipe', 'type')
 MAX_PREAMBLE_LINES = 10
 
@@ -2191,8 +2230,15 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     if skip:
         text = ''.join(text.splitlines(keepends=True)[skip:])
     reader = csv.DictReader(io.StringIO(text), delimiter=sniff_delimiter(text))
-    header = _header_map(reader.fieldnames or [], time_kind)
+    fieldnames = list(reader.fieldnames or [])
+    first_last = first_last_name_columns({f: _canon_header(f) for f in fieldnames if f})
+    if first_last:  # P2-472 : « Prénom » + « Nom » réunis dans une colonne « Nom complet » (lue comme le nom)
+        fieldnames = [JOINED_NAME_COLUMN if f == first_last[1] else f for f in fieldnames if f != first_last[0]]
+    header = _header_map(fieldnames, time_kind)
     records, refused_rows = _repeated_headers(list(reader), reader.fieldnames, skip + 2)
+    if first_last:
+        records = [{**rec, JOINED_NAME_COLUMN: join_first_last(rec.get(first_last[0]), rec.get(first_last[1]))}
+                   for rec in records]
     # P2-97 bis : « Min » + « Sec » avec sens du temps déclaré : réunies en une colonne m:ss de ce sens.
     min_sec, min_sec_raws = _min_sec_columns(header, time_kind), set()
     if min_sec:
@@ -3156,15 +3202,54 @@ def _collect_names(label, rows, roster, conflicts):
             _register_name(label, roster, conflicts, team, cap, name)
 
 
+def _name_only_fields(row):
+    """(champ, équipe) des joueuses d'un événement : tireuse / auteure, gardienne adverse, 2e joueuse (passeuse de la
+    même équipe, ou joueuse adverse pour une exclusion / un penalty provoqués)."""
+    other = {'A': 'B', 'B': 'A'}
+    team = str(row.get('equipe', '')).upper()
+    if team not in other:
+        return ()
+    mate_team = (team if row.get('type') in ('tir', 'passe')
+                 else other[team] if row.get('type') in ('exclusion', 'penalty_concede') else None)
+    return (('joueur', team), ('gardienne', other[team]), ('joueur2', mate_team))
+
+
+def _unify_name_only_spellings(kept, roster, conflicts):
+    """P2-471 : une joueuse sans bonnet écrite « Marie Dupont » dans un fichier et « DUPONT Marie » (ou « Dupont,
+    Marie ») dans un autre : avant, deux lignes au tableau des joueuses, ses statistiques coupées en deux. Les écritures
+    d'un même nom (mêmes mots, ordre / casse / ponctuation de liste ignorés) sont réunies sous la PREMIÈRE rencontrée ;
+    chaque réunion est listée « à vérifier ». Aucune initiale n'est devinée (« Dupont M. » reste à part)."""
+    first, merged = {}, {}
+    for row in kept:
+        for field, side in _name_only_fields(row):
+            player = str(row.get(field) or '').strip()
+            if not side or not player or any(ch.isdigit() for ch in player) or (side, player) in roster:
+                continue
+            key = (side, person_key(player))
+            if not key[1]:
+                continue
+            canon = first.setdefault(key, player)
+            if canon != player:
+                row[field] = canon
+                merged.setdefault((side, canon), set()).add(player)
+    if conflicts is None:
+        return
+    for (side, canon), others in sorted(merged.items()):
+        spelled = ', '.join(f'« {o[:40]} »' for o in sorted(others))
+        conflicts.append(f"{spelled} (équipe {side}, nom sans bonnet) réuni avec « {canon[:40]} » — mêmes mots dans un "
+                         "autre ordre ou une autre casse, une seule joueuse, à vérifier")
+
+
 def _join_name_only_players(kept, roster, conflicts):
     """P1-470 : une joueuse désignée par son NOM seul dans un fichier (journal sans bonnet, P1-153 / P2-464) et par bonnet
     + même nom dans un autre : avant, deux lignes dans le tableau des joueuses (« Dupont » 1 but, « #7 Dupont » 1 tir),
     ses statistiques coupées en deux. Le nom est relié au bonnet quand UN SEUL bonnet de l'équipe porte ce nom (sinon
     rien n'est deviné, signalé) ; chaque rapprochement est listé « à vérifier »."""
+    _unify_name_only_spellings(kept, roster, conflicts)
     by_name = {}
     for (team, cap), name in roster.items():
         if name and any(ch.isdigit() for ch in str(cap)):
-            by_name.setdefault((team, _norm_name(name)), set()).add(cap)
+            by_name.setdefault((team, person_key(name)), set()).add(cap)
     if not by_name:
         return
     joined, ambiguous = {}, set()
@@ -3179,7 +3264,7 @@ def _join_name_only_players(kept, roster, conflicts):
             player = str(row.get(field) or '').strip()
             if not side or not player or any(ch.isdigit() for ch in player) or (side, player) in roster:
                 continue
-            caps = by_name.get((side, _norm_name(player)))
+            caps = by_name.get((side, person_key(player)))
             if not caps:
                 continue
             if len(caps) > 1:
@@ -3200,7 +3285,7 @@ def _join_name_only_players(kept, roster, conflicts):
 
 def _register_name(label, roster, conflicts, team, cap, name):
     known = roster.setdefault((team, cap), name)
-    if _norm_name(known) != _norm_name(name) and conflicts is not None:
+    if person_key(known) != person_key(name) and conflicts is not None:
         message = f"{label} : bonnet {cap} (équipe {team}) nommé « {known} » puis « {name} » — premier nom gardé, à vérifier"
         if message not in conflicts:
             conflicts.append(message)

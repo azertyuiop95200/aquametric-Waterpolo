@@ -12,7 +12,7 @@ import math
 import re
 from html import escape as E
 
-from analytics.app_bridge import sniff_delimiter
+from analytics.app_bridge import person_key, sniff_delimiter
 from analytics.events import cap_ref
 from analytics.rounding import half_up
 
@@ -276,6 +276,9 @@ def _header_index(text):
 _TEAM_PREFIXES = ('equipe ', 'team ', 'club ')
 
 
+
+_FIRST_NAME_KEY = '__prenom__'  # P2-472 : colonne « Prénom » réunie au nom de famille
+
 def _label_team(value, aliases):
     """« A », « Équipe B », « Team A » ou nom exact saisi (alias) -> 'A'/'B' ; None sinon (aucune devinette)."""
     from analytics.app_bridge import _norm_name
@@ -434,8 +437,17 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
         reader = csv.reader(io.StringIO(text), delimiter=delimiter)
         raw_cols = next(reader, [])
         header = _wa_fouls(raw_cols, _box_header(raw_cols))
+        from analytics.app_bridge import first_last_name_columns, join_first_last
+        first_last = first_last_name_columns({i: _norm(c) for i, c in enumerate(raw_cols) if str(c).strip()})
+        first_idx = None
+        if first_last and header[first_last[1]] in ('nom', _norm(raw_cols[first_last[1]])) \
+                and 'nom' not in [h for i, h in enumerate(header) if i not in first_last]:
+            # P2-472 : « Nom » + « Prénom » séparés : avant, seul le nom de famille lu (deux sœurs confondues).
+            first_idx = first_last[0]
+            header[first_idx] = _FIRST_NAME_KEY
+            header[first_last[1]] = 'nom'
         if ignored is not None:
-            known = set(STATS) | {'equipe', 'joueur', 'nom', GOALS_SHOTS}
+            known = set(STATS) | {'equipe', 'joueur', 'nom', GOALS_SHOTS, _FIRST_NAME_KEY}
             unread = [str(c).strip()[:40] + (f" ({_UNREAD_HINTS[_norm(c)]})" if _norm(c) in _UNREAD_HINTS else '')
                       for c, h in zip(raw_cols, header)
                       if str(c).strip() and h not in known
@@ -477,6 +489,8 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
             raw = {h: (v or '').strip() for h, v in zip(header, values) if h}
             if not any(raw.values()):
                 continue
+            if first_idx is not None:
+                raw['nom'] = join_first_last(raw.pop(_FIRST_NAME_KEY, ''), raw.get('nom'))
             if 'equipe' not in header:
                 switch = _cells_team([v for v in values if (v or '').strip()], aliases)
                 if switch:
@@ -599,6 +613,10 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                 continue
             file_read.setdefault(team, []).append(dict(row))
             key = (team, row['joueur'])
+            if row['nom'] and row['joueur'] == row['nom'] and not any(c.isdigit() for c in row['joueur']):
+                # P2-471 : joueuse sans bonnet désignée « Marie Dupont » dans un fichier, « DUPONT Marie » dans un autre :
+                # une seule joueuse (ordre des mots et casse ignorés), plus deux lignes comptées deux fois.
+                key = (team, '\x00nom:' + person_key(row['nom']))
             if key in seen:
                 labels, first = seen[key]
                 first_label = labels[0]
@@ -674,17 +692,17 @@ def _merge_name_only(rows, errors):
     un autre : une seule joueuse (colonnes complémentaires réunies, valeurs égales = doublon), jamais comptée deux fois.
     Valeurs différentes pour une même colonne : la ligne au bonnet est gardée, l'autre ignorée et listée. Nom porté par
     plusieurs bonnets de l'équipe : rien n'est deviné, la ligne sans bonnet est ignorée et listée."""
-    from analytics.app_bridge import _norm_name
+    from analytics.app_bridge import person_key
     capped = {}
     for r in rows:
         if r['joueur'] != r['nom'] and r['nom']:
-            capped.setdefault((r['equipe'], _norm_name(r['nom'])), []).append(r)
+            capped.setdefault((r['equipe'], person_key(r['nom'])), []).append(r)
     out = []
     for r in rows:
         if r['joueur'] != r['nom'] or not r['nom']:
             out.append(r)
             continue
-        same = capped.get((r['equipe'], _norm_name(r['nom'])), [])
+        same = capped.get((r['equipe'], person_key(r['nom'])), [])
         if not same:
             out.append(r)
             continue
@@ -946,12 +964,12 @@ def _coded_keys_by_name(events, coded):
     """P2-467 : (équipe, nom normalisé) -> joueuses du codage (clés de ``coded``) : une joueuse codée par son NOM seul
     (journal sans bonnet, P1-153 / P2-464) et une joueuse codée par bonnet + nom (colonnes nom / nom_gardienne /
     nom_joueur2)."""
-    from analytics.app_bridge import _norm_name
+    from analytics.app_bridge import person_key
     other = {'A': 'B', 'B': 'A'}
     out = {}
     for (T, player) in coded:
         if not _is_cap(player):
-            out.setdefault((T, _norm_name(player)), set()).add((T, player))
+            out.setdefault((T, person_key(player)), set()).add((T, player))
     for e in events:
         T = e.get('equipe')
         for field, name_field, team in (('joueur', 'nom', T), ('joueur2', 'nom_joueur2', other.get(T)),
@@ -960,7 +978,7 @@ def _coded_keys_by_name(events, coded):
             if field == 'joueur2' and e.get('type') == 'tir':
                 team = T  # passeuse : même équipe que la tireuse
             if player and name and _is_cap(player) and (team, player) in coded:
-                out.setdefault((team, _norm_name(name)), set()).add((team, player))
+                out.setdefault((team, person_key(name)), set()).add((team, player))
     return out
 
 
@@ -969,11 +987,11 @@ def _coded_keys_for_row(r, coded, by_name):
     plus la même joueuse codée par son nom. Avant (P2-467), une feuille bonnet + nom comparée à un journal codé par
     noms seuls (ou l'inverse) signalait « 1 but sur la feuille, 0 dans le codage » pour chaque joueuse. Nom porté par
     plusieurs bonnets codés différents de celui de la ligne : None (comparaison sautée, jamais devinée)."""
-    from analytics.app_bridge import _norm_name
+    from analytics.app_bridge import person_key
     T = r['equipe']
     keys = {(T, r['joueur'])} & set(coded)
     if r.get('nom'):
-        found = by_name.get((T, _norm_name(r['nom'])), set())
+        found = by_name.get((T, person_key(r['nom'])), set())
         caps = {k for k in found if _is_cap(k[1])}
         if _is_cap(r['joueur']):
             if caps - {(T, r['joueur'])}:
