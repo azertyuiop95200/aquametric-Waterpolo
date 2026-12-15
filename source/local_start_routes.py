@@ -747,8 +747,9 @@ def bench_start(job_id: int, variante: str, request: Request, debut: float = 0.0
     job = db.get(Tracking3DJob, job_id)
     if job is None or job.owner_id != user.id or variante not in ("actuelle", "monde", "repare"):
         raise HTTPException(status_code=404, detail="Analyse ou variante inconnue.")
+    from tracking3d_routes import _sibling_center
     started = run_variant(_dir(job), tracking._video_path(job), variante, float(debut), float(fin),
-                          remeasure=bool(remesure))
+                          remeasure=bool(remesure), center_hint=_sibling_center(db, job))
     return {"lance": started}
 
 

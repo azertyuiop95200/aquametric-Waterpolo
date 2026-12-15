@@ -214,7 +214,7 @@ def sample_frames(video, times, scale_w=WORK_W):
     return out
 
 
-def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None):
+def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None, center_hint=None):
     """Ajuste rotations de fenêtre, centre, focale et marges sur le bord de l'eau. Renvoie
     (nouvelle trajectoire, qualité) ; la trajectoire d'origine est rendue si rien n'est meilleur."""
     pieces = _pieces(track)
@@ -274,10 +274,15 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None):
             else:
                 out.append(np.zeros(MAX_MARKERS))
         # garde-fous doux : caméra du côté proche, au-dessus de l'eau, focale proche de l'estimation
-        pri = [3.0 * max(0.0, C[1] - 0.0), 3.0 * max(0.0, 1.0 - C[2]), FOCAL_W * x[3 * np_ + 3],
+        # caméra sur une tribune ou un trépied : au moins 2 m au-dessus de l'eau
+        pri = [3.0 * max(0.0, C[1] - 0.0), 3.0 * max(0.0, 2.0 - C[2]), FOCAL_W * x[3 * np_ + 3],
                # marges d'eau usuelles : ~1 m derrière les lignes de but, ~0,3 m le long des bords
                (0.1 if pool_fixed else 0.5) * (m[0] - (0.5 if pool_fixed else 1.0)), (0.1 if pool_fixed else 0.5) * (m[1] - (0.5 if pool_fixed else 1.0)),
                0.5 * (m[2] - 0.3), 0.5 * (m[3] - 0.3)]
+        if hint is not None:
+            # même trépied pour tout le match : centre connu par un autre fichier déjà calé (Q2 réel : sans
+            # lui, caméra trouvée à 0,7 m de haut et lignes de but à 17 m l'une de l'autre)
+            pri += list(3.0 * (C - hint))
         return np.concatenate(out + [np.array(pri)])
 
     def score(x):
@@ -286,7 +291,8 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None):
         e = [edge_error(_cam(b, Qs[i], C, s), fr, L, W, sc, wm) for (t, fr, sc), i, b in zip(frames, idx, bases)]
         return float(np.median(e))
 
-    C0 = np.asarray(track.center, float)
+    hint = None if center_hint is None else np.asarray(center_hint, float)
+    C0 = np.asarray(track.center, float) if hint is None else hint.copy()
     x0 = np.r_[np.zeros(3 * np_), C0, 0.0, (0.5, 0.5) if pool_fixed else (1.0, 1.0), 0.5, 0.5]
     e_before = score(x0)
     lo = np.r_[np.full(3 * np_, -0.6), [-15, -40, 0.5], -0.4, 0, 0, 0, 0]
@@ -411,7 +417,7 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None):
 
 
 def fit_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, n_frames=48, log=lambda *a: None,
-              progress=None):
+              progress=None, center_hint=None):
     t0 = max(float(start_s), float(track.times[0]))
     t1 = float(end_s) if end_s is not None else float(track.times[-1])
     t1 = min(t1, float(track.times[-1]))
@@ -424,7 +430,7 @@ def fit_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, n_frames=48
         return track, {"methode_bassin": "non applicable", "images_controle": len(frames)}
     if progress:
         progress(40, "Calage du bassin sur le plan d'eau")
-    return fit_world(track, frames, L, W, log)
+    return fit_world(track, frames, L, W, log, center_hint=center_hint)
 
 
 def _marker_residuals(cam, fr, sc, L, W, m, goals=None):
@@ -578,12 +584,12 @@ class GoalFrameTrack:
         return self.track.to_dict()
 
 
-def calibrate_world(track, video, L, W, start_s, end_s, log=lambda *a: None, progress=None):
+def calibrate_world(track, video, L, W, start_s, end_s, log=lambda *a: None, progress=None, center_hint=None):
     """Chaîne complète (R35) : calage du bassin sur le plan d'eau et les plots, puis réparation image par
     image. Renvoie (trajectoire dans le repère du bassin, lignes de but, qualité)."""
     p = progress or (lambda *a: None)
     fitted, q = fit_track(track, video, L, W, start_s, end_s, n_frames=40, log=log,
-                          progress=lambda k, m: p(int(k * 0.6), m))
+                          progress=lambda k, m: p(int(k * 0.6), m), center_hint=center_hint)
     if not q.get("applique") or q.get("verdict") == "faux":
         raise RuntimeError(f"calage du bassin non retenu ({q.get('verdict')})")
     fixed, q2 = repair_track(fitted, video, L, W, start_s, end_s, log=log,

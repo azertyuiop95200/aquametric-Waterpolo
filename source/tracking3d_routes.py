@@ -278,13 +278,20 @@ def _sibling_center(db, job):
                 other = db.get(Tracking3DJob, jid)
                 if other is None:
                     continue
-                f = _dir(other) / "camera_track.json"
-                if not f.exists():
-                    continue
-                d = json.loads(f.read_text(encoding="utf-8")).get("correction_eau") or {}
-                q = d.get("quality") or {}
-                if d.get("center") and (q.get("fiable_pct") or 0) >= 60 and (best is None or q["fiable_pct"] > best[0]):
-                    best = (q["fiable_pct"], d["center"])
+                # R35 d'abord (repère du bassin calé sur le plan d'eau et les plots) : analyse, puis banc
+                for f, bonus in ((_dir(other) / "camera_track.json", 0), (_dir(other) / "banc" / "repare.json", 0)):
+                    if not f.exists():
+                        continue
+                    try:
+                        raw = json.loads(f.read_text(encoding="utf-8"))
+                    except ValueError:
+                        continue
+                    d = raw.get("correction_eau") or {}
+                    q = d.get("quality") or {}
+                    r35 = bool((q.get("bassin") or {}).get("lignes_de_but_m")) or raw.get("version") == "R35"
+                    score = (q.get("fiable_pct") or 0) + (100 if r35 else 0) + bonus
+                    if d.get("center") and (q.get("fiable_pct") or 0) >= 60 and (best is None or score > best[0]):
+                        best = (score, d["center"])
             return best[1] if best else None
     except Exception:  # noqa: BLE001
         return None
@@ -868,7 +875,8 @@ def _run_job_inner(job_id: int):
                 from tracking3d.world_fit import calibrate_world
                 cam, _goals, _q = calibrate_world(cam, video, cfg.pool.length, cfg.pool.width, params["start_s"],
                                                   params["end_s"],
-                                                  progress=lambda p, m: progress(40 + int(p * 0.05), m))
+                                                  progress=lambda p, m: progress(40 + int(p * 0.05), m),
+                                                  center_hint=_sibling_center(db, job))
                 saved = cam.to_dict()
                 saved["bassin"] = [cfg.pool.length, cfg.pool.width]
                 saved["version"] = CALIB_VERSION

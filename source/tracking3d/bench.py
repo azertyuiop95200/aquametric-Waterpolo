@@ -91,7 +91,8 @@ def measure(track, video, t0, t1, n=32, L=25.0, W=20.0):
             "iou_median": round(float(np.median([r["iou"] for r in rows])), 3), "detail": rows}
 
 
-def run_variant(job_dir: Path, video, variant: str, t0: float, t1: float, L=25.0, W=20.0, remeasure=False):
+def run_variant(job_dir: Path, video, variant: str, t0: float, t1: float, L=25.0, W=20.0, remeasure=False,
+                center_hint=None):
     """Calcule la calibration d'une variante sur l'extrait [t0, t1] et ses mesures, en tâche de fond.
     Résultats : <dossier>/banc/<variante>.json (trajectoire) et <variante>_mesures.json."""
     key = f"{job_dir}:{variant}"
@@ -137,7 +138,7 @@ def run_variant(job_dir: Path, video, variant: str, t0: float, t1: float, L=25.0
                 if variant == "repare" and mf.exists():
                     track = load_track(json.loads(mf.read_text(encoding="utf-8")))
                 else:
-                    track, q = fit_track(track, video, L, W, t0, t1, n_frames=40)
+                    track, q = fit_track(track, video, L, W, t0, t1, n_frames=40, center_hint=center_hint)
             if variant == "repare":
                 from .world_fit import repair_track
                 write(etat="réparation", pct=85)
