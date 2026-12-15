@@ -108,6 +108,11 @@ _REMAINING_WORDS = re.compile(r'^(?:reste|restant|remaining)\s*:?\s*(?P<a>.+?)$|
                               re.I)
 
 
+_CLOCK_PLACEHOLDER = re.compile(r'[-\u2013\u2014\u2212_./\\|*?\u2026:\s]+')
+_CLOCK_NOT_NOTED = {'n/a', 'na', 'n.a', 'nc', 'n.c', 'nd', 'n.d', 'none', 'null', 'nil', 'unknown', 'inconnu', 'tbd',
+                    'xx:xx', 'x:xx', '??:??'}
+
+
 def parse_clock(s):
     s = str(s).strip().replace('\uff1a', ':')
     if not s:
@@ -115,6 +120,12 @@ def parse_clock(s):
     marked = _REMAINING_WORDS.match(s)
     if marked and re.search(r'\d', marked.group('a') or marked.group('b')):
         s = (marked.group('a') or marked.group('b')).strip()
+    # P2-456 : case « non relevée » écrite (« - », « --:-- », « ? », « n/a ») : avant « chrono '-' négatif » (faux, le
+    # temps n'a pas été noté) ou « illisible ». La ligne reste refusée (sans temps, l'action ne peut pas être placée dans
+    # le match, jamais inventé), avec la vraie raison.
+    if _CLOCK_PLACEHOLDER.fullmatch(s) or s.lower().strip('. ') in _CLOCK_NOT_NOTED:
+        raise ValueError(f"chrono « {s[:20]} » non relevé : sans temps de jeu l'action ne peut pas être placée dans le "
+                         "match — écrire le temps restant au tableau (m:ss, ex. 7:30)")
     # P1-392 : « -0:10 » était lu 0:10 (int('-0') == 0, signe perdu) : un chrono de tableau n'est jamais négatif.
     if s.startswith(('-', '\u2212')):
         raise ValueError(f"chrono '{s}' négatif : un temps de jeu n'est jamais négatif (écrire m:ss, ex. 7:30)")
@@ -291,7 +302,8 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
                                  "(ou la situation tirs_au_but) ; prolongations = 5 à 8")
             length = period_length(e['periode'], period_s, overtime_s)
             if e['chrono'] is None or not 0 <= e['chrono'] <= length:
-                raise ValueError('chrono invalide' if e['chrono'] is None or e['chrono'] < 0
+                raise ValueError(('chrono manquant : écrire le temps restant au tableau (m:ss, ex. 7:30)'  # P2-456
+                                  if e['chrono'] is None else 'chrono invalide') if e['chrono'] is None or e['chrono'] < 0
                                  else f'chrono invalide (période de {length // 60}:{length % 60:02d})')
             e['t'] = elapsed(e['periode'], e['chrono'], period_s, overtime_s)
             e['fin_periode_t'] = elapsed(e['periode'], 0, period_s, overtime_s)

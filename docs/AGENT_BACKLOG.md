@@ -3534,6 +3534,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (but perdu du score) ; zone « - » / « ? » gardée comme zone déclarée « - ». Maintenant situation = `non_codee`
   (jamais « jeu placé », P1-345) et zone vide ; « - » en situation reste une case vide (inchangé).
   `tests/test_placeholder_situation_zone_p2_455.py` (10 cas).
+- [x] **P2-456** (passage 277, message FAUX) Chrono « non relevé » écrit (« - », « — », « --:-- », « ? », « n/a »,
+  « xx:xx ») refusé « chrono '-' négatif : un temps de jeu n'est jamais négatif » (motif faux : le temps n'a pas été noté)
+  ou « illisible » ; case chrono vide refusée « chrono invalide » sans dire quoi écrire. Maintenant « chrono « - » non
+  relevé : sans temps de jeu l'action ne peut pas être placée dans le match — écrire le temps restant au tableau » et
+  « chrono manquant : écrire … m:ss ». La ligne reste refusée (jamais de temps inventé) ; vrai négatif « -1:00 » inchangé.
+  `analytics/events.py::parse_clock` (`_CLOCK_PLACEHOLDER`, `_CLOCK_NOT_NOTED`), `load_events`.
+  `tests/test_clock_not_noted_p2_456.py` (16 cas).
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D
