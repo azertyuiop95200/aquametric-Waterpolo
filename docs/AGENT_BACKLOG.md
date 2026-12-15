@@ -3600,7 +3600,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   bonnet ignorée et listée), jamais comptée deux fois. Affichage « Dupont » (plus « Dupont Dupont »). Ni bonnet ni nom :
   toujours refusée. `tests/test_box_name_only_players_p2_463.py` (5). Lacune : sur la fiche joueuse, une ligne sans
   bonnet rapprochée par le nom d'une joueuse de l'effectif qui a un bonnet est « à vérifier, hors total » avec le texte
-  « Bonnet Dupont dans ce match » (prudent, libellé à reformuler — P3).
+  « Bonnet Dupont dans ce match » → corrigé même passage : « Sans bonnet dans ce match (n° 7 dans l'effectif) » (+1 test).
 - [x] **P2-464** (passage 279, JUSTESSE des stats par joueuse, entrées 1/2) Journal d'actions importé avec colonnes bonnet
   ET nom : bonnet vide / « - » / « ? » et nom écrit (« -, Dupont ») → le nom était EFFACÉ (`_file_rows` : nom seulement
   rattaché à un bonnet) : but compté sans buteuse, joueuse absente du tableau. Maintenant la joueuse est désignée par

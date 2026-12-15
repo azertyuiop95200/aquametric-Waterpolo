@@ -58,3 +58,26 @@ def test_name_only_sheet_import_end_to_end():
     assert r.status_code == 303, r.text
     page = client.get(r.headers["location"]).text
     assert "Dupont" in page and "Martin" in page and "Leroy" in page
+
+
+def test_player_page_says_no_cap_for_name_only_row():
+    from fastapi.testclient import TestClient
+    from main import app
+    from db import SessionLocal
+    from models import Match, Player
+    client = TestClient(app)
+    client.post("/register", data={"name": "Coach", "email": f"p2463b-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    text = "equipe;nom;buts;tirs\nA;Dupont;2;4\nB;Leroy;1;5\n"
+    r = client.post("/stats/import/new", files=[("files", ("feuille.csv", text.encode(), "text/csv"))],
+                    data={"team_name": f"Metz {uuid.uuid4().hex[:6]}", "category": "Women", "opponent": "Nice"},
+                    follow_redirects=False)
+    with SessionLocal() as db:
+        m = db.get(Match, int(r.headers["location"].split("/")[2]))
+        p = Player(team_id=m.team_id, name="Dupont", cap_number=7)
+        db.add(p)
+        db.commit()
+        pid = p.id
+    page = client.get(f"/players/{pid}").text
+    assert "Sans bonnet dans ce match (n° 7 dans l’effectif), rapproché par le nom" in page
+    assert "Bonnet Dupont" not in page
