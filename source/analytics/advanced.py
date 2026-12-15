@@ -539,7 +539,7 @@ BOX_FAMILIES = {
     'Tirs, cadrage, conversion': ('tirs', 'tirs_cadres'),
     'Passes, réussite, réseau': ('passes_dec',),
     'Possessions, pertes, durée': ('pertes',),
-    'Gardiennes, arrêts, relances': ('arrets', 'buts_encaisses'),
+    'Gardiennes, arrêts, relances': ('arrets', 'buts_encaisses', 'relances'),
     'Défense, duels, pression': ('interceptions', 'contres', 'duels'),
     'Fautes, exclusions, penalties': ('exclusions', 'excl_provoquees', 'penalties_concedes', 'penalties_obtenus', 'fautes_ord'),
     'Supériorité, infériorité, transitions': ('buts_sup', 'tirs_sup', 'buts_ca', 'tirs_ca'),

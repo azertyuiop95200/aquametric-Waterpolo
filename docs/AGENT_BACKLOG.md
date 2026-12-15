@@ -3706,6 +3706,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   arrêts + encaissés > tirs cadrés adverses. « GA » seul reste non lu (ambigu avec « G/A » buts/tirs).
   `gardienne_tirs_cadres_subis` reste non lue (= arrêts + encaissés, redondante).
   `tests/test_box_on_target_conceded_p2_494.py` (9) ; test P2-493 mis à jour (colonnes désormais lues).
+- [x] **P2-502** (passage 291) Feuille de totaux : relances de la gardienne et relances réussies lues (export de l'appli
+  `relances` / `relances_reussies`), affichées (tableau, comparatif, fiche joueuse), famille « Gardiennes » de la
+  couverture, réussies > relances = ligne refusée et expliquée, écarts avec le codage seulement si une relance codée
+  nomme la gardienne dans l'équipe. `tests/test_box_outlets_p2_502.py` (2).
 - [x] **P2-501** (passage 291, suite de P2-500) Écarts feuille / codage (`compare_with_coding`) étendus aux duels et duels
   gagnés, seulement pour une équipe dont le codage nomme la joueuse d'au moins un duel (sinon non comparé, jamais « 0 dans
   le codage ») ; accord au singulier (« 0 duel gagné »). 2 tests dans `tests/test_box_duels_p2_500.py`.

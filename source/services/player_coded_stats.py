@@ -19,6 +19,7 @@ COLUMNS = [
     ("interceptions", "Interceptions"), ("pertes", "Pertes"), ("contres", "Contres"),
     ("duels", "Duels"), ("duels_gagnes", "Duels gagnés"),  # P2-500
     ("gardienne_arrets", "Arrêts (gardienne)"), ("gardienne_buts_encaisses", "Buts encaissés (gardienne)"),
+    ("relances", "Relances"), ("relances_reussies", "Relances réussies"),  # P2-502
     ("minutes", "Minutes"),
 ]
 MAX_MATCHES = 20
@@ -30,6 +31,7 @@ BOX_COLUMNS = {"buts": "buts", "tirs": "tirs", "tirs_cadres": "tirs_cadres", "pa
                "fautes_ordinaires": "fautes_ord",  # P2-499 : feuille P2-498
                "interceptions": "interceptions", "pertes": "pertes", "contres": "contres",
                "duels": "duels", "duels_gagnes": "duels_gagnes",  # P2-500
+               "relances": "relances", "relances_reussies": "relances_reussies",  # P2-502
                "gardienne_arrets": "arrets", "minutes": "minutes"}
 
 
