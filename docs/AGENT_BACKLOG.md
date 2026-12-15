@@ -3696,6 +3696,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `07_statistiques/README.txt` dit maintenant que `buts_jeu_place` / `tirs_jeu_place` du tableur par joueuse réunissent
   tous les tirs hors penalty (convention P1-315), sans vérification du 6 contre 6 (`match_stats_routes`, notes du
   README). `tests/test_export_default_situation_readme_p2_475.py` (2 tests).
+- [x] **P2-480** (passage 285, entrées 1/2/3) Page de codage : la liste des actions n'affichait pas la note (raison
+  d'une perte importée, « brutalité »…), visible seulement à l'export. `templates/match_coding.html::render` : note en
+  petit (`.evNote`, échappée par `esc`) dans la cellule issue. Vérifié dans Chromium (aucune erreur JS).
+  `tests/test_coding_list_shows_note_p2_480.py` (1). Reste : l'interface de codage ne permet pas de SAISIR une note.
 - [x] **P2-479** (passage 285, entrées 1/2/3) Notes codées (raison d'une perte « mauvaise passe », « vu en vidéo »,
   « faute offensive »…) absentes du rapport statistique (page `/statistiques`, rapport du .zip) : seulement dans le CSV.
   `report.annotated_actions` : section « Actions annotées » (instant, équipe, joueuse, action · issue, note TELLE QUE
@@ -9033,3 +9037,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   à défaut : sondes de bout en bout (TestClient) de la page codage / statistiques affichant la note « raison : … ».
 - Sonde faite en fin de passage : export XML timeline (Action « Turnover », Result « Bad pass » / « Offensive foul »)
   → perte, issue vide, note « raison : Bad pass » : correct, rien à corriger.
+
+
+### 2026-12-15 ~08:40–09:45 UTC (passage 285)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 284.
+- Sonde (piste du passage 284, TestClient + Chromium) : la note « raison : … » n'apparaissait que dans le CSV / l'export,
+  ni dans le rapport statistique ni dans la liste de la page de codage.
+- Fait : P2-478 (colonne « Précision codée » des exclusions : note + exclusion pour le reste du match), P2-479 (section
+  « Actions annotées »), P2-480 (note visible dans la liste de codage).
+- Tests : 7 cas ajoutés ; suite complète locale (fichiers rapidocr ignorés) : 3 283 passés / 22 sautés en 11 min 13
+  (P2-478 + P2-479), puis 3 284 passés / 22 sautés en 10 min 44 (P2-480).
+- Lacunes : saisie d'une note impossible dans l'interface de codage (champ à ajouter, P2) ; colonne « Précision
+  codée » et « Actions annotées » se recoupent pour les exclusions notées (voulu : la liste des exclusions doit se suffire).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : champ « note » facultatif dans l'interface de codage (saisie + modification), écrit dans `note` du CSV.
