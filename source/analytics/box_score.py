@@ -32,7 +32,7 @@ FULL_LABELS = {'buts_sup': 'Buts en supériorité', 'tirs_sup': 'Tirs en supéri
                'interceptions': 'Interceptions',
                'pertes': 'Pertes de balle', 'sprints': 'Sprints gagnés'}
 _SINGULAR = {'buts': 'but', 'tirs': 'tir', 'exclusions': 'exclusion', 'tirs cadrés': 'tir cadré',
-             'buts encaissés': 'but encaissé'}
+             'buts encaissés': 'but encaissé', 'duels': 'duel', 'duels gagnés': 'duel gagné'}
 
 
 def _nb(n, label):
@@ -852,7 +852,7 @@ def compare_with_coding(rows, events, names=None):
     if not rows or not events:
         return []
     compared = ('buts', 'tirs', 'exclusions', 'passes_dec', 'arrets', 'excl_provoquees', 'penalties_concedes',
-                'penalties_obtenus', 'tirs_cadres', 'buts_encaisses', 'fautes_ord')
+                'penalties_obtenus', 'tirs_cadres', 'buts_encaisses', 'fautes_ord', 'duels', 'duels_gagnes')
     other = {'A': 'B', 'B': 'A'}
     coded = {}
     # P1-247 : une équipe sans AUCUNE action codée (codage de sa seule équipe, P1-245) n'est pas comparée sur ses propres
@@ -898,6 +898,9 @@ def compare_with_coding(rows, events, names=None):
                 attributed['penalties_concedes'].add(T)
         elif e['type'] == 'faute' and e.get('joueur'):
             attributed['fautes_ord'].add(T)  # P2-498 : fautes ordinaires comparées seulement si le codage nomme la fautive
+        elif e['type'] == 'duel' and e.get('joueur'):
+            attributed['duels'].add(T)  # P2-501 : duels comparés seulement si le codage nomme la joueuse du duel
+            attributed['duels_gagnes'].add(T)
         if not e.get('joueur'):
             continue
         c = slot(T, e['joueur'])
@@ -911,6 +914,9 @@ def compare_with_coding(rows, events, names=None):
             c['penalties_concedes'] += 1
         elif e['type'] == 'faute':
             c['fautes_ord'] += 1
+        elif e['type'] == 'duel':
+            c['duels'] += 1
+            c['duels_gagnes'] += e['issue'] == 'gagne'
     # P1-252 : équipe sans AUCUN tir manqué codé (feuille de buteuses, P1-243 / P1-251) : ses tirs et les arrêts de la
     # gardienne adverse ne sont pas codés -> pas de comparaison (avant : « 5 tirs sur la feuille, 2 dans le codage » et
     # « 6 arrêts sur la feuille, 0 dans le codage » pour chaque joueuse, des écarts inventés par un codage partiel).
