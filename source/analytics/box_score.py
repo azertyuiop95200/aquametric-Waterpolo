@@ -18,12 +18,12 @@ from analytics.rounding import half_up
 
 # Colonnes reconnues (clé normalisée -> statistique). Valeurs : entiers ≥ 0.
 STATS = ['buts', 'tirs', 'tirs_cadres', 'buts_sup', 'tirs_sup', 'buts_pen', 'tirs_pen', 'buts_ca', 'tirs_ca', 'passes_dec', 'exclusions', 'excl_provoquees', 'penalties_concedes', 'penalties_obtenus',
-         'fautes_ord', 'arrets', 'buts_encaisses', 'interceptions', 'contres', 'pertes', 'sprints', 'minutes']
+         'fautes_ord', 'arrets', 'buts_encaisses', 'interceptions', 'contres', 'pertes', 'sprints', 'duels', 'duels_gagnes', 'minutes']
 LABELS = {'buts': 'Buts', 'tirs': 'Tirs', 'tirs_cadres': 'Tirs cadrés', 'buts_encaisses': 'Buts encaissés', 'buts_sup': 'Buts sup.', 'tirs_sup': 'Tirs sup.', 'buts_pen': 'Buts pen.',
           'tirs_pen': 'Tirs pen.', 'buts_ca': 'Buts c-a.', 'tirs_ca': 'Tirs c-a.', 'passes_dec': 'Passes déc.', 'exclusions': 'Excl. com.',
           'excl_provoquees': 'Excl. prov.', 'penalties_concedes': 'Pen. concédés', 'penalties_obtenus': 'Pen. obtenus', 'fautes_ord': 'Fautes ord.',
           'arrets': 'Arrêts', 'interceptions': 'Interc.', 'contres': 'Contres', 'pertes': 'Pertes',
-          'sprints': 'Sprints', 'minutes': 'Min'}
+          'sprints': 'Sprints', 'duels': 'Duels', 'duels_gagnes': 'Duels gagnés', 'minutes': 'Min'}
 FULL_LABELS = {'buts_sup': 'Buts en supériorité', 'tirs_sup': 'Tirs en supériorité', 'buts_pen': 'Buts sur penalty',
                'tirs_pen': 'Penalties tirés', 'buts_ca': 'Buts en contre-attaque', 'tirs_ca': 'Tirs en contre-attaque',
                'passes_dec': 'Passes décisives', 'exclusions': 'Exclusions commises',
@@ -155,10 +155,17 @@ for _k, _v in {'tirs_cadres': 'tirs_cadres', 'cadres': 'tirs_cadres', 'tir_cadre
 for _k, _v in {'fautes_ordinaires': 'fautes_ord', 'faute_ordinaire': 'fautes_ord', 'fautes_simples': 'fautes_ord',
                'faute_simple': 'fautes_ord', 'ordinary_fouls': 'fautes_ord', 'ordinary_foul': 'fautes_ord'}.items():
     SYNONYMS.setdefault(_k, _v)
+# P2-500 : duels (export de l'appli « duels » / « duels_gagnes », feuilles « Duels won ») : avant, colonnes « non lues ».
+for _k, _v in {'duel': 'duels', 'duels_disputes': 'duels', 'duels_gagne': 'duels_gagnes', 'duel_gagne': 'duels_gagnes',
+               'duels_won': 'duels_gagnes', 'duel_won': 'duels_gagnes'}.items():
+    SYNONYMS.setdefault(_k, _v)
 
 
 def _shot_order_error(row):
-    """P2-494 : buts ≤ tirs cadrés ≤ tirs (colonnes fournies seulement) ; message d'erreur ou None."""
+    """P2-494 : buts ≤ tirs cadrés ≤ tirs (colonnes fournies seulement) ; message d'erreur ou None.
+    P2-500 : aussi duels gagnés ≤ duels."""
+    if 'duels_gagnes' in row and 'duels' in row and row['duels_gagnes'] > row['duels']:
+        return f"{row['duels_gagnes']} duels gagnés pour {row['duels']} duels (duels gagnés ≤ duels)"
     on = row.get('tirs_cadres')
     if on is None:
         return None

@@ -3706,6 +3706,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   arrêts + encaissés > tirs cadrés adverses. « GA » seul reste non lu (ambigu avec « G/A » buts/tirs).
   `gardienne_tirs_cadres_subis` reste non lue (= arrêts + encaissés, redondante).
   `tests/test_box_on_target_conceded_p2_494.py` (9) ; test P2-493 mis à jour (colonnes désormais lues).
+- [x] **P2-500** (passage 291) Feuille de totaux : duels et duels gagnés lus (export de l'appli `duels` /
+  `duels_gagnes`, « Duels won »), affichés (tableau, comparatif, tableur, fiche joueuse), famille « Défense, duels » de
+  la couverture ; duels gagnés > duels = ligne refusée et expliquée (`_shot_order_error`). Pas encore comparés au
+  codage (lacune). `tests/test_box_duels_p2_500.py` (4).
 - [x] **P2-499** (passage 291, suite de P2-498) Fiche joueuse (`services/player_coded_stats.COLUMNS` / `BOX_COLUMNS`) :
   colonne « Fautes ord. » (après « Excl. commises »), lue du tableur joueuses du codage (`fautes_ordinaires`) ou de la
   feuille de totaux importée (`fautes_ord`) ; « – » si non mesuré. 1 test de bout en bout.
