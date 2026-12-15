@@ -1905,6 +1905,12 @@ NAME_HEADERS.update({
     # P2-431 / P2-432 : polonais, turc
     'imie', 'imie_i_nazwisko', 'nazwisko', 'zawodnik', 'zawodniczka', 'isim', 'ad_soyad', 'adi_soyadi',
     'oyuncu_adi', 'soyad', 'oyuncu'})
+# P2-468 : en-têtes de nom composés encore « colonne non lue » (joueuse perdue, but sans buteuse) : « Nom et prénom »,
+# « Prénom et nom », « Nombre y apellidos » (pluriel), « Name of player », « Joueuse (nom) », « Player (name) »…
+NAME_HEADERS.update({
+    'nom_et_prenom', 'prenom_et_nom', 'nom_prenoms', 'nombre_y_apellidos', 'nombre_apellidos', 'apellidos',
+    'name_of_player', 'player_s_name', "player's_name", 'players_name', 'joueuse_(nom)', 'joueur_(nom)', 'player_(name)',
+    'name_(player)', 'nom_(joueuse)', 'nom_(joueur)', 'first_and_last_name', 'last_name_first_name'})
 
 
 REQUIRED_COLUMNS = ('periode', 'chrono', 'equipe', 'type')

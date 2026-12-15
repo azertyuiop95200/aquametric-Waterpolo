@@ -80,6 +80,11 @@ SYNONYMS = {
     'nombre_jugador': 'nom', 'nome_e_cognome': 'nom', 'nome_giocatrice': 'nom', 'nome_giocatore': 'nom',
     'ime_i_prezime': 'nom', 'ime_igraca': 'nom', 'ime_igracice': 'nom', 'jatekos_neve': 'nom', 'naam_speler': 'nom',
     'naam_speelster': 'nom',
+    # P2-468 : mêmes en-têtes composés que le journal d'actions
+    'nom_prenoms': 'nom', 'nombre_apellidos': 'nom', 'apellidos': 'nom', 'player_s_name': 'nom', "player's_name": 'nom',
+    'players_name': 'nom', 'joueuse_(nom)': 'nom', 'joueur_(nom)': 'nom', 'player_(name)': 'nom',
+    'name_(player)': 'nom', 'nom_(joueuse)': 'nom', 'nom_(joueur)': 'nom', 'first_and_last_name': 'nom',
+    'last_name_first_name': 'nom', 'nome_atleta': 'nom', 'nombre_completo': 'nom', 'nome_completo': 'nom',
 }
 # P2-329 : en-têtes de feuilles de TOTAUX des pays majeurs du water-polo (allemand, hongrois, croate/serbe latin et
 # cyrillique translittéré, néerlandais, espagnol, italien, russe, grec), comme P2-327/328 pour les journaux
@@ -513,6 +518,11 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                 # ligne rejetée « bonnet manquant » — une feuille sans colonne bonnet ne s'importait pas du tout — ou
                 # deux joueuses au bonnet « - » confondues, la 2e rejetée « déjà présente » et ses buts perdus).
                 player = raw['nom'].strip()
+                name_only.append((team, player))
+            elif player and raw.get('nom') and player.strip() == raw['nom'].strip() and not any(c.isdigit() for c in player):
+                # P1-469 : ligne « joueur = nom » (feuille DÉJÀ IMPORTÉE relue par « Ajouter » : une joueuse sans bonnet y
+                # est enregistrée joueur = nom) : avant, jamais reliée à la même joueuse au bonnet + nom du nouveau
+                # fichier — buts comptés deux fois. Même traitement que P2-463.
                 name_only.append((team, player))
             if not player or _empty_cell(player):
                 errors.append(f'{label}, ligne {n} : bonnet / joueuse manquant.')
