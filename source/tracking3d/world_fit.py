@@ -39,6 +39,7 @@ from .video import open_video
 MARKERS_X = (0.0, 2.0, 5.0, 6.0)
 DECK_Y = 0.4            # plots posés au bord, juste au-delà de l'eau (m) : valeur de départ, ajustée
 MARKER_CAP_PX = 12.0
+SEG_STEP = 2.0          # m : contour en segments (une droite se projette en droite), peu de sommets suffisent
 FOCAL_W = float(os.environ.get("AQUAMETRIC_FOCAL_W", "200"))   # focale de l'autocalibration (rotations) : fiable
 GOOD_EDGE_PX = 6.0      # écart médian (image de 640 px) en dessous duquel le calage est jugé bon
 CAP_PX = 30.0
@@ -131,7 +132,7 @@ def _edge_residuals(cam, fr, outline, sc):
     # l'ajustement et créaient de faux minima)
     uv = np.full((len(outline), 2), np.nan)
     uv[ok] = cam.project(outline[ok]) * sc
-    seg = (np.linalg.norm(np.diff(outline[:, :2], axis=0), axis=1) < 1.5) & ok[:-1] & ok[1:]
+    seg = (np.linalg.norm(np.diff(outline[:, :2], axis=0), axis=1) < 5.0) & ok[:-1] & ok[1:]
     A, B = uv[:-1][seg], uv[1:][seg]
     if not len(A):
         out[:len(obs)] = CAP_PX
@@ -217,6 +218,7 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None):
     # libres les marges derrière les buts rendait l'échelle ambiguë (Q1 réel : 27,6 m d'eau trouvés pour un
     # bassin de 25 m, plots du fond décalés de près d'un mètre).
     pool_fixed = os.environ.get("AQUAMETRIC_POOL_FIXED", "1") != "0"
+    use = list(range(len(frames)))
 
     def unpack(x):
         Qs = [Rot.from_rotvec(x[3 * k:3 * k + 3]).as_matrix() for k in range(np_)]
@@ -234,10 +236,11 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None):
     def res(x):
         Qs, C, s, m = unpack(x)
         wm, goals = water(m)
-        pts = _outline(L, W, 0.5, wm)
+        pts = _outline(L, W, SEG_STEP, wm)
         out = []
         mks = {c: _marker_points(L, W, wm, c, goals) for c in range(4)}
-        for (t, fr, sc), i, b in zip(frames, idx, bases):
+        for k in use:
+            (t, fr, sc), i, b = frames[k], idx[k], bases[k]
             cam = _cam(b, Qs[i], C, s)
             out.append(_edge_residuals(cam, fr, pts, sc))
             obs = getattr(fr, "markers", None)
@@ -292,18 +295,32 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None):
     def cost(x):
         r = res(x)
         return float(np.sum(np.where(np.abs(r) < 4.0, 0.5 * r ** 2, 4.0 * np.abs(r) - 8.0)))
-    best = (cost(x0), x0)
-    c_before = best[0]
-    for x in starts:
+    def solve(x, nfev):
         x = np.clip(x, lo + 1e-6, hi - 1e-6)
         try:
-            sol = least_squares(res, x, bounds=(lo, hi), loss="soft_l1", f_scale=4.0, max_nfev=120, x_scale="jac")
+            return least_squares(res, x, bounds=(lo, hi), loss="soft_l1", f_scale=4.0, max_nfev=nfev,
+                                 x_scale="jac").x
         except Exception as e:  # noqa: BLE001
             log(f"calage plan d'eau : départ abandonné ({e})")
-            continue
-        c = cost(sol.x)
-        if c < best[0]:
-            best = (c, sol.x)
+            return None
+
+    # 1) tous les départs sur une image sur trois (rapide), 2) les deux meilleurs affinés sur toutes les images
+    use = list(range(0, len(frames), 3))
+    cand = [(cost(x0), x0)]
+    for x in starts:
+        sx = solve(x, 60)
+        if sx is not None:
+            cand.append((cost(sx), sx))
+    cand.sort(key=lambda c: c[0])
+    use = list(range(len(frames)))
+    best = (cost(x0), x0)
+    c_before = best[0]
+    for _, x in cand[:2]:
+        sx = solve(x, 100)
+        if sx is not None:
+            c = cost(sx)
+            if c < best[0]:
+                best = (c, sx)
     c_after, xb = best
     e_after = score(xb)
     Qs, C, s, m = unpack(xb)
@@ -387,7 +404,7 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
     margins = tuple((getattr(track, "quality", {}).get("bassin") or {}).get("marges_eau_m") or (1.0, 1.0, 0.3, 0.3))
     t0 = max(float(start_s), float(track.times[0]))
     t1 = min(float(end_s) if end_s is not None else float(track.times[-1]), float(track.times[-1]))
-    outline = _outline(L, W, 0.5, margins)
+    outline = _outline(L, W, SEG_STEP, margins)
     goals = goal_lines(track, L)
     C = np.asarray(track.center, float)
 
