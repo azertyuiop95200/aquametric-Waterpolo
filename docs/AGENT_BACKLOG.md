@@ -3712,6 +3712,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   comparatif / tableur équipes, ni comparé au codage ; conservé à l'enregistrement (`to_csv` / `from_csv`) et réuni entre
   deux fichiers (valeurs différentes = ligne refusée). Case illisible = ligne refusée (« entier signé »). Une colonne +/-
   seule ne fait pas une feuille de totaux. `tests/test_box_plus_minus_p2_504.py` (5).
+- [x] **P2-518** (passage 299, lacune du passage 298) Fautes personnelles par période du codage : colonnes `fautes_perso_pN` du tableur joueuses et colonnes du tableau « Fautes personnelles par joueuse et par période » pour TOUTES les périodes codées dès qu'au moins une faute nominative est codée (période codée sans faute = 0 mesuré, « – » dans le rapport) ; aucune faute nominative = aucune colonne (jamais 0 supposé) ; exclusions d'un seul côté (P1-335) : cellules toujours vides. `analytics/stats_export.players_csv`, `analytics/report.player_fouls_table`. `tests/test_analytics_player_fouls.py` (+3) ; `test_player_foul_periods_p2_517` renforcé (P1 0 · P2 1 · P3 0 · P4 0).
 - [x] **P2-517** (passage 298, lacune du passage 296) Fiche joueuse : fautes personnelles PAR PÉRIODE de chaque match
   affichées sous le match (« Fautes perso. par période : P1 1 · P3 1 », prol. 1/2 pour P5/P6), lues dans la feuille de
   totaux importée (P2-515/516) ou le tableur joueuses du codage (P2-40 : colonnes des seules périodes où une faute est
@@ -9510,3 +9511,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : colonnes de fautes par période pour toutes les périodes codées, ou option déclarée « joueuse absente = 0 ».
+
+
+### 2026-12-15 ~22:40–23:20 UTC (passage 299)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ouverte, non fusionnée ; P1-296 : vraie capture
+  YouTube ; P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 298.
+- Fait (entrées 1/2, lacune du passage 298) : P2-518 (colonnes de fautes par période pour toutes les périodes codées).
+- Tests : 3 cas ajoutés (1 fichier), 1 test P2-517 adapté au comportement voulu (assertion plus stricte) ; suite complète
+  locale (fichiers rapidocr ignorés) : 3 399 passés / 22 sautés + le test adapté vert (9 min 32, avant push).
+- Lacunes : option déclarée « joueuse absente d'une période = 0 » (P2-516) non faite volontairement (jamais par défaut ;
+  demande un choix utilisateur explicite dans le formulaire).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : case à cocher « joueuse absente = 0 » pour les feuilles par période, ou P3-1 une fois la CI mobile verte.

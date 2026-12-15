@@ -490,7 +490,7 @@ def player_fouls_table(S):
     d = S.get('fautes_joueuse_periode') or {}
     if not d:
         return ''
-    pers = sorted({p for v in d.values() for p in v['periodes']})
+    pers = sorted({p for v in d.values() for p in v['periodes']} | set(S.get('periodes') or []))  # P2-518 : toutes les périodes codées
     head = ''.join(f'<th>{period_label(p)}</th>' for p in pers)
     rows = []
     for (t, j), v in sorted(d.items(), key=lambda kv: (kv[0][0], -kv[1]['total'], kv[0][1])):

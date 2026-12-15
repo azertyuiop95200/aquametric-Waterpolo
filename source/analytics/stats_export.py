@@ -177,6 +177,11 @@ def players_csv(S):
         f'{k}_{s}' for s in SITUATIONS for k in ('buts', 'tirs')]
     fouls = S.get('fautes_joueuse_periode') or {}
     foul_periods = sorted({p for v in fouls.values() for p in v['periodes']})
+    # P2-518 : fautes nominatives codées dans le match -> une colonne pour CHAQUE période codée (une période codée sans
+    # faute vaut 0 mesuré, comme une joueuse sans faute dans une période qui en a) ; aucune faute nominative : aucune
+    # colonne (fautes peut-être non codées, jamais 0 supposé).
+    if foul_periods:
+        foul_periods = sorted(set(foul_periods) | set(S.get('periodes') or []))
     header += ['nom']  # P2-230 : nom lu dans les fichiers importés (vide si seul le bonnet est connu)
     header += [f'fautes_perso_p{p}' for p in foul_periods]  # P2-40, en fin de ligne (compatibilité)
     rows = [header]

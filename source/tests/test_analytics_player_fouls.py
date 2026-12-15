@@ -49,3 +49,27 @@ def test_video_time_going_backwards_is_flagged():
     rows, _ = ev.load_events(head + '1,7:00,A,4,tir,but,600\n2,7:00,A,4,tir,but,120\n2,6:00,A,4,tir,but,\n')
     msgs = [c for c in ev.compute(rows)['coherence'] if 'qui recul' in c]
     assert len(msgs) == 1 and msgs[0].startswith('1 instant vidéo qui recule') and 'P2 07:00 à 120 s' in msgs[0]
+
+
+def test_players_csv_fouls_columns_for_every_coded_period():
+    """P2-518 : période codée sans aucune faute -> colonne présente à 0 (mesuré), jamais absente."""
+    from analytics.stats_export import players_csv
+    rows, _ = ev.load_events(HEAD + '1,7:00,A,4,tir,but,\n2,6:00,A,4,exclusion,,\n4,3:00,B,7,tir,arret,\n')
+    lines = players_csv(ev.compute(rows)).splitlines()
+    head = lines[0].split(',')
+    assert head[-3:] == ['fautes_perso_p1', 'fautes_perso_p2', 'fautes_perso_p4'] and 'fautes_perso_p3' not in head
+    a4 = next(l.split(',') for l in lines[1:] if l.split(',')[1] == '4')
+    assert a4[-3:] == ['0', '1', '0']
+
+
+def test_players_csv_no_named_foul_no_columns():
+    from analytics.stats_export import players_csv
+    rows, _ = ev.load_events(HEAD + '1,7:00,A,4,tir,but,\n2,6:00,A,,exclusion,,\n')
+    assert 'fautes_perso_p' not in players_csv(ev.compute(rows)).splitlines()[0]
+
+
+def test_report_table_lists_every_coded_period():
+    """P2-518 : P4 codée sans faute apparaît dans le tableau (« – »), pas masquée."""
+    html, _ = generate_report(HEAD + BODY + '4,3:00,B,7,tir,arret,\n')
+    part = html.split('id="fautesJoueusePeriode"')[1].split('</table>')[0]
+    assert '<th>P4</th>' in part

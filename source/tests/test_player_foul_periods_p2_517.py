@@ -52,6 +52,7 @@ def test_player_page_shows_foul_periods_per_match():
     box_row = _text(next(r for r in rows if f"/matches/{ids[1]}/" in r))
     assert "Fautes perso. par période : P1 1 · P3 1" in box_row, box_row
     coded_row = _text(next(r for r in rows if f"/matches/{ids[0]}/" in r))
-    assert "Fautes perso. par période : P2 1 " in coded_row, coded_row  # colonnes du codage : périodes avec faute
+    # P2-518 : colonnes du codage pour TOUTES les périodes codées (faute nominative codée dans le match -> 0 mesuré)
+    assert "Fautes perso. par période : P1 0 · P2 1 · P3 0 · P4 0 " in coded_row, coded_row
     lea = client.get(f"/players/{pids['Léa']}").text
     assert "data-foul-periods" not in lea  # cases vides : rien d'affiché, jamais 0 supposé
