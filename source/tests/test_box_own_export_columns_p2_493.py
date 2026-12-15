@@ -31,7 +31,11 @@ def test_own_export_columns_are_read():
     unread = " ".join(ignored)
     for col in ("gardienne_arrets", "buts_superiorite", "tirs_penalty", "buts_contre_attaque"):
         assert col not in unread
-    for col in ("tirs_cadres", "buts_jeu_place", "gardienne_buts_encaisses"):
+    # P2-494 : tirs cadrés et buts encaissés de la gardienne lus à leur tour (avant : non lus)
+    assert by[("A", "4")]["tirs_cadres"] == 2 and by[("A", "1")]["buts_encaisses"] == 1
+    for col in ("tirs_cadres", "gardienne_buts_encaisses"):
+        assert f"« {col} »" not in unread
+    for col in ("buts_jeu_place", "gardienne_tirs_cadres_subis"):
         assert col in unread
 
 

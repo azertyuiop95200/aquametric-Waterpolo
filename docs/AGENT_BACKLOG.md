@@ -3696,6 +3696,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `07_statistiques/README.txt` dit maintenant que `buts_jeu_place` / `tirs_jeu_place` du tableur par joueuse réunissent
   tous les tirs hors penalty (convention P1-315), sans vérification du 6 contre 6 (`match_stats_routes`, notes du
   README). `tests/test_export_default_situation_readme_p2_475.py` (2 tests).
+- [x] **P2-494** (passage 290, suite de P2-493, entrées 1/2 « fichier(s) de stats ») Feuille de totaux : « tirs cadrés »
+  (« Tirs cadrés », « SOG », « Shots on target / on goal », export `tirs_cadres`) et « buts encaissés » de la gardienne
+  (« Buts encaissés », « Goals against / conceded », export `gardienne_buts_encaisses`) listés « non lus » et perdus.
+  Ajoutés au modèle (`box_score.STATS`, libellés, tableau, comparatif, tableur équipes, familles P1-348 de
+  `advanced.BOX_FAMILIES`, cumul de saison `team_season_stats.BOX_TO_TEAM` → « Tirs cadrés »). Contrôles : ligne avec buts > cadrés ou cadrés > tirs ignorée et listée (aussi quand les
+  colonnes viennent de deux fichiers) ; `box_score.conceded_checks` (branché dans `/statistiques`) signale « à vérifier »
+  si les buts encaissés des gardiennes ≠ buts adverses (seulement si TOUTES les lignes adverses donnent les buts) ou si
+  arrêts + encaissés > tirs cadrés adverses. « GA » seul reste non lu (ambigu avec « G/A » buts/tirs).
+  `gardienne_tirs_cadres_subis` reste non lue (= arrêts + encaissés, redondante). Pas encore comparés au codage
+  (`compare_with_coding`) : à faire si besoin (définition « cadré » = but + arrêt à vérifier côté codage).
+  `tests/test_box_on_target_conceded_p2_494.py` (8) ; test P2-493 mis à jour (colonnes désormais lues).
 - [x] **P2-493** (passage 289, sonde « réimporter ses propres exports », entrées 1/2 « fichier(s) de stats ») Export
   `statistiques_joueuses.csv` de l'appli réimporté comme feuille de totaux : « gardienne_arrets » et les buts / tirs par
   situation (« buts_superiorite », « tirs_superiorite », « buts_penalty », « tirs_penalty », « buts_contre_attaque »,

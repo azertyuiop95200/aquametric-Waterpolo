@@ -51,7 +51,7 @@ def _rows(S):
 
 # P2-273 : colonnes d'une feuille de totaux par joueuse (analytics.box_score) -> indicateurs d'équipe. Une colonne ne
 # compte pour un match que si TOUTES les lignes de l'équipe la donnent (sinon total partiel = non mesuré).
-BOX_TO_TEAM = {"buts": "buts", "tirs": "tirs", "arrets": "arrets", "pertes": "pertes", "interceptions": "interceptions",
+BOX_TO_TEAM = {"buts": "buts", "tirs": "tirs", "tirs_cadres": "cadres", "arrets": "arrets", "pertes": "pertes", "interceptions": "interceptions",
                "contres": "contres", "excl_provoquees": "exclusions_obtenues", "exclusions": "exclusions_commises",
                "penalties_obtenus": "penalties_obtenus", "penalties_concedes": "penalties_concedes",
                "buts_sup": "sup_buts", "buts_ca": "contre_attaques_buts", "sprints": "sprints",

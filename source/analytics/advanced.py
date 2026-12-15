@@ -536,10 +536,10 @@ def coverage(events, tracking=False, tracked_shots=0):
 # P1-348 : familles renseignées (sans chronologie) par une feuille de totaux par joueuse importée.
 BOX_FAMILIES = {
     'Buts et score': ('buts',),
-    'Tirs, cadrage, conversion': ('tirs',),
+    'Tirs, cadrage, conversion': ('tirs', 'tirs_cadres'),
     'Passes, réussite, réseau': ('passes_dec',),
     'Possessions, pertes, durée': ('pertes',),
-    'Gardiennes, arrêts, relances': ('arrets',),
+    'Gardiennes, arrêts, relances': ('arrets', 'buts_encaisses'),
     'Défense, duels, pression': ('interceptions', 'contres'),
     'Fautes, exclusions, penalties': ('exclusions', 'excl_provoquees', 'penalties_concedes', 'penalties_obtenus'),
     'Supériorité, infériorité, transitions': ('buts_sup', 'tirs_sup', 'buts_ca', 'tirs_ca'),

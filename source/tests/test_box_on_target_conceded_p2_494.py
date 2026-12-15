@@ -1,0 +1,100 @@
+"""P2-494 : feuille de totaux — tirs cadrés (buts ≤ cadrés ≤ tirs) et buts encaissés de la gardienne lus, affichés et
+contrôlés ; avant, colonnes « non lues ». « GA » seul reste non lu (ambigu avec « G/A » = buts/tirs)."""
+from analytics.app_bridge import team_aliases
+from analytics.box_score import comparison_html, parse_files, render_html, teams_csv
+
+ALIASES = team_aliases("Granville", "Lille")
+NAMES = {"A": "Granville", "B": "Lille"}
+
+
+def _parse(text, ignored=None):
+    return parse_files([("f.csv", text)], aliases=ALIASES, ignored=ignored)
+
+
+def test_on_target_and_goals_against_read_and_shown():
+    text = ("Equipe,Bonnet,Buts,Tirs,Tirs cadrés,Arrêts,Buts encaissés\n"
+            "Granville,4,2,5,3,,\nGranville,1,0,0,0,6,4\nLille,7,3,6,5,,\nLille,1,,,,4,2\n")
+    ignored = []
+    rows, errors = _parse(text, ignored)
+    assert not errors and not ignored, (errors, ignored)
+    by = {(r["equipe"], r["joueur"]): r for r in rows}
+    assert by[("A", "4")]["tirs_cadres"] == 3 and by[("A", "1")]["buts_encaisses"] == 4
+    assert "buts_encaisses" not in by[("A", "4")]  # case vide = non renseignée, jamais 0
+    html = render_html(rows, NAMES)
+    assert "Tirs cadrés" in html and "Buts encaissés" in html
+    assert "Tirs cadrés" in comparison_html(rows, NAMES)
+    csv_text = teams_csv(rows, NAMES)
+    assert "Tirs cadrés,3,5" in csv_text and "Buts encaissés (gardienne),4,2" in csv_text
+
+
+def test_english_synonyms():
+    rows, errors = _parse("Team,Cap,Goals,Shots,SOG,Saves,Goals against\nGranville,1,,,,5,3\nGranville,3,1,4,2,,\n")
+    assert not errors
+    by = {r["joueur"]: r for r in rows}
+    assert by["1"]["buts_encaisses"] == 3 and by["3"]["tirs_cadres"] == 2
+
+
+def test_inconsistent_on_target_rejected_never_corrected():
+    rows, errors = _parse("Equipe,Bonnet,Buts,Tirs,Tirs cadrés\nGranville,4,3,5,2\nGranville,5,1,2,3\nGranville,6,1,3,2\n")
+    assert [r["joueur"] for r in rows] == ["6"]
+    assert any("buts ≤ tirs cadrés" in e for e in errors) and any("tirs cadrés ≤ tirs" in e for e in errors)
+
+
+def test_inconsistent_on_target_across_two_files_rejected():
+    rows, errors = parse_files([("buts.csv", "Equipe,Bonnet,Buts,Tirs\nGranville,4,3,5\n"),
+                                ("cadres.csv", "Equipe,Bonnet,Tirs cadrés\nGranville,4,2\n")], aliases=ALIASES)
+    assert rows[0].get("tirs_cadres") is None
+    assert any("tirs cadrés" in e for e in errors)
+
+
+def test_bare_ga_column_not_read():
+    ignored = []
+    rows, errors = _parse("Equipe,Bonnet,Buts,GA\nGranville,1,0,3\n", ignored)
+    assert "buts_encaisses" not in rows[0]
+    assert any("GA" in i for i in ignored)
+
+
+def test_conceded_checks_flag_mismatch_only():
+    from analytics.box_score import conceded_checks
+    ok = ("Equipe,Bonnet,Buts,Tirs,Tirs cadrés,Arrêts,Buts encaissés\n"
+          "Granville,4,2,5,3,,\nGranville,1,0,0,0,2,3\nLille,7,3,6,5,,\nLille,1,0,0,0,1,2\n")
+    rows, _ = _parse(ok)
+    assert conceded_checks(rows, NAMES) == []
+    bad = ok.replace("Granville,1,0,0,0,2,3", "Granville,1,0,0,0,3,1").replace("Lille,1,0,0,0,1,2", "Lille,1,0,0,0,4,2")
+    rows, _ = _parse(bad)
+    msgs = conceded_checks(rows, NAMES)
+    assert any("Granville : buts encaissés par les gardiennes 1, buts de Lille 3" in m for m in msgs)
+    assert any("4 arrêts + 2 buts encaissés pour 3 tirs cadrés de Granville" in m for m in msgs)
+
+
+def test_conceded_checks_silent_when_opponent_goals_partial():
+    from analytics.box_score import conceded_checks
+    rows, _ = _parse("Equipe,Bonnet,Buts,Buts encaissés\nGranville,1,,5\nLille,7,3,\nLille,8,,\n")
+    assert conceded_checks(rows, NAMES) == []  # une ligne de Lille sans buts : total adverse inconnu
+
+
+def test_report_shows_columns_and_conceded_warning():
+    import uuid
+    from fastapi.testclient import TestClient
+    from main import app
+    client = TestClient(app)
+    client.post("/register", data={"name": "Coach", "email": f"p2494-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    sheet = ("Equipe,Bonnet,Buts,Tirs,Tirs cadrés,Arrêts,Buts encaissés\n"
+             "Granville,4,2,5,3,0,0\nGranville,1,0,0,0,2,1\nLille,7,3,6,5,0,0\nLille,1,0,0,0,1,2\n")
+    data = {"team_name": "Granville", "category": "Women", "opponent": "Lille"}
+    r = client.post("/stats/import/new", files=[("files", ("feuille.csv", sheet.encode(), "text/csv"))], data=data,
+                    follow_redirects=False)
+    assert r.status_code == 303, r.text
+    match_id = int(r.headers["location"].split("/")[2])
+    page = client.get(f"/matches/{match_id}/statistiques").text
+    assert "Tirs cadrés" in page and "Buts encaissés" in page
+    assert "buts encaissés par les gardiennes 1, buts de Lille 3" in page
+
+
+def test_season_box_values_include_on_target():
+    from services.team_season_stats import _box_values
+    rows, _ = _parse("Equipe,Bonnet,Buts,Tirs,Tirs cadrés\nGranville,4,2,5,3\nGranville,5,1,2,1\n")
+    assert _box_values(rows, "A")["cadres"] == (4, None)
+    rows, _ = _parse("Equipe,Bonnet,Buts,Tirs,Tirs cadrés\nGranville,4,2,5,3\nGranville,5,1,2,\n")
+    assert "cadres" not in _box_values(rows, "A")  # une ligne sans la colonne : total partiel, non mesuré

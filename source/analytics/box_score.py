@@ -17,9 +17,9 @@ from analytics.events import cap_ref
 from analytics.rounding import half_up
 
 # Colonnes reconnues (clé normalisée -> statistique). Valeurs : entiers ≥ 0.
-STATS = ['buts', 'tirs', 'buts_sup', 'tirs_sup', 'buts_pen', 'tirs_pen', 'buts_ca', 'tirs_ca', 'passes_dec', 'exclusions', 'excl_provoquees', 'penalties_concedes', 'penalties_obtenus',
-         'arrets', 'interceptions', 'contres', 'pertes', 'sprints', 'minutes']
-LABELS = {'buts': 'Buts', 'tirs': 'Tirs', 'buts_sup': 'Buts sup.', 'tirs_sup': 'Tirs sup.', 'buts_pen': 'Buts pen.',
+STATS = ['buts', 'tirs', 'tirs_cadres', 'buts_sup', 'tirs_sup', 'buts_pen', 'tirs_pen', 'buts_ca', 'tirs_ca', 'passes_dec', 'exclusions', 'excl_provoquees', 'penalties_concedes', 'penalties_obtenus',
+         'arrets', 'buts_encaisses', 'interceptions', 'contres', 'pertes', 'sprints', 'minutes']
+LABELS = {'buts': 'Buts', 'tirs': 'Tirs', 'tirs_cadres': 'Tirs cadrés', 'buts_encaisses': 'Buts encaissés', 'buts_sup': 'Buts sup.', 'tirs_sup': 'Tirs sup.', 'buts_pen': 'Buts pen.',
           'tirs_pen': 'Tirs pen.', 'buts_ca': 'Buts c-a.', 'tirs_ca': 'Tirs c-a.', 'passes_dec': 'Passes déc.', 'exclusions': 'Excl. com.',
           'excl_provoquees': 'Excl. prov.', 'penalties_concedes': 'Pen. concédés', 'penalties_obtenus': 'Pen. obtenus',
           'arrets': 'Arrêts', 'interceptions': 'Interc.', 'contres': 'Contres', 'pertes': 'Pertes',
@@ -28,7 +28,8 @@ FULL_LABELS = {'buts_sup': 'Buts en supériorité', 'tirs_sup': 'Tirs en supéri
                'tirs_pen': 'Penalties tirés', 'buts_ca': 'Buts en contre-attaque', 'tirs_ca': 'Tirs en contre-attaque',
                'passes_dec': 'Passes décisives', 'exclusions': 'Exclusions commises',
                'excl_provoquees': 'Exclusions provoquées', 'penalties_concedes': 'Penalties concédés',
-               'penalties_obtenus': 'Penalties obtenus', 'arrets': 'Arrêts gardienne', 'interceptions': 'Interceptions',
+               'penalties_obtenus': 'Penalties obtenus', 'arrets': 'Arrêts gardienne', 'buts_encaisses': 'Buts encaissés (gardienne)',
+               'interceptions': 'Interceptions',
                'pertes': 'Pertes de balle', 'sprints': 'Sprints gagnés'}
 _SINGULAR = {'buts': 'but', 'tirs': 'tir', 'exclusions': 'exclusion'}
 
@@ -138,6 +139,29 @@ for _k, _v in {'gardienne_arrets': 'arrets', 'gardien_arrets': 'arrets',
                'buts_penalty': 'buts_pen', 'tirs_penalty': 'tirs_pen',
                'buts_contre_attaque': 'buts_ca', 'tirs_contre_attaque': 'tirs_ca'}.items():
     SYNONYMS.setdefault(_k, _v)
+# P2-494 : tirs cadrés (buts ≤ cadrés ≤ tirs) et buts encaissés de la gardienne : avant, colonnes « non lues » (export de
+# l'appli, feuilles officielles « SOG », « Goals against »). « GA » seul n'est PAS lu (ambigu avec « G/A » buts/tirs).
+for _k, _v in {'tirs_cadres': 'tirs_cadres', 'cadres': 'tirs_cadres', 'tir_cadre': 'tirs_cadres',
+               'tirs_cadre': 'tirs_cadres', 'shots_on_target': 'tirs_cadres', 'shots_on_goal': 'tirs_cadres',
+               'on_target': 'tirs_cadres', 'sog': 'tirs_cadres',
+               'buts_encaisses': 'buts_encaisses', 'encaisses': 'buts_encaisses', 'but_encaisse': 'buts_encaisses',
+               'gardienne_buts_encaisses': 'buts_encaisses', 'gardien_buts_encaisses': 'buts_encaisses',
+               'goals_against': 'buts_encaisses', 'goals_conceded': 'buts_encaisses'}.items():
+    SYNONYMS.setdefault(_k, _v)
+
+
+def _shot_order_error(row):
+    """P2-494 : buts ≤ tirs cadrés ≤ tirs (colonnes fournies seulement) ; message d'erreur ou None."""
+    on = row.get('tirs_cadres')
+    if on is None:
+        return None
+    if 'buts' in row and row['buts'] > on:
+        return f"{row['buts']} buts pour {on} tirs cadrés (buts ≤ tirs cadrés)"
+    if 'tirs' in row and on > row['tirs']:
+        return f"{on} tirs cadrés pour {row['tirs']} tirs (tirs cadrés ≤ tirs)"
+    return None
+
+
 TOTAL_LABELS = {'total', 'totaux', 'equipe', 'team', 'totals', 'team_total',
                 # P2-329 : ligne de totaux des feuilles multilingues (sinon lue comme une joueuse « Gesamt »)
                 'gesamt', 'summe', 'osszesen', 'ukupno', 'totaal', 'totale', 'itogo', 'vsego', 'synolo'}
@@ -614,6 +638,10 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
             if 'tirs' in row and row.get('buts', 0) > row['tirs']:
                 errors.append(f"{label}, ligne {n} : {row['buts']} buts pour {row['tirs']} tirs (buts ≤ tirs).")
                 continue
+            order = _shot_order_error(row)
+            if order:
+                errors.append(f"{label}, ligne {n} : {order} — ligne ignorée.")
+                continue
             over = [s for s in ('sup', 'pen', 'ca') if row.get(f'buts_{s}', 0) > row['buts'] or
                     row.get(f'tirs_{s}', 0) > row.get('tirs', row.get(f'tirs_{s}', 0))] if 'buts' in row else []
             if over:  # une situation ne peut pas dépasser le total de la joueuse
@@ -646,6 +674,11 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                         and {**first, **merged}['buts'] > {**first, **merged}['tirs']:
                     errors.append(f"{label}, ligne {n} : {team} {cap_ref(row['joueur'])} : buts et tirs réunis depuis deux fichiers "
                                   f"incohérents (buts > tirs) — ligne ignorée.")
+                    continue
+                order = _shot_order_error({**first, **merged})
+                if order:
+                    errors.append(f"{label}, ligne {n} : {team} {cap_ref(row['joueur'])} : colonnes réunies depuis deux "
+                                  f"fichiers incohérentes ({order}) — ligne ignorée.")
                     continue
                 first.update(merged)
                 labels.append(label)
@@ -1029,6 +1062,26 @@ def minutes_checks(rows, names=None, period_s=480, overtime_s=None):
             out.append(f"{names[T]} : {fmt(round(total, 2))} min de jeu au total sur la feuille, plus que 7 joueuses en jeu "
                        f"pendant tout le match ({fmt(7 * cap)} min) — à vérifier.")
     return out
+
+def conceded_checks(rows, names):
+    """P2-494 : buts encaissés des gardiennes d'une équipe (somme de ses lignes) comparés aux buts de l'adversaire, seulement
+    si TOUTES les lignes adverses donnent les buts. Écart = « à vérifier » (but dans le but vide, gardienne non notée,
+    erreur de saisie) ; rien n'est corrigé. Tirs cadrés de l'adversaire < arrêts + buts encaissés : signalé aussi."""
+    out = []
+    tot = team_totals(rows)
+    for T, O in (('A', 'B'), ('B', 'A')):
+        if 'buts_encaisses' not in tot[T]:
+            continue
+        theirs = [r for r in rows if r['equipe'] == O]
+        if theirs and all('buts' in r for r in theirs) and tot[T]['buts_encaisses'] != tot[O]['buts']:
+            out.append(f"{names[T]} : buts encaissés par les gardiennes {tot[T]['buts_encaisses']}, buts de {names[O]} "
+                       f"{tot[O]['buts']} sur la feuille — à vérifier (but dans le but vide ? gardienne non notée ?).")
+        if 'arrets' in tot[T] and theirs and all('tirs_cadres' in r for r in theirs) \
+                and tot[T]['arrets'] + tot[T]['buts_encaisses'] > tot[O]['tirs_cadres']:
+            out.append(f"{names[T]} : {tot[T]['arrets']} arrêts + {tot[T]['buts_encaisses']} buts encaissés pour "
+                       f"{tot[O]['tirs_cadres']} tirs cadrés de {names[O]} sur la feuille — à vérifier.")
+    return out
+
 
 def comparison_html(rows, names):
     """P2-261 : comparatif d'équipes d'après une feuille de totaux seule (aucun codage action par action) — avant, le
