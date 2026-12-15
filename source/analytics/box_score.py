@@ -72,6 +72,14 @@ SYNONYMS = {
     'lost_balls': 'pertes', 'ball_losses': 'pertes', 'balls_lost': 'pertes', 'ball_lost': 'pertes',
     'time_played': 'minutes', 'minutes_played': 'minutes', 'playing_time': 'minutes',
     'saves_made': 'arrets', 'field_blocks': 'contres', 'shot_blocks': 'contres',
+    # P2-466 : en-têtes de NOM longs (feuille refusée en bloc avant : aucune colonne joueuse reconnue)
+    'nom_de_la_joueuse': 'nom', 'nom_du_joueur': 'nom', 'nom_de_joueuse': 'nom', 'nom_de_joueur': 'nom',
+    'nom_et_prenom': 'nom', 'nom_prenom': 'nom', 'prenom_nom': 'nom', 'prenom_et_nom': 'nom', 'nom_complet': 'nom',
+    'player_name': 'nom', 'name_of_player': 'nom', 'full_name': 'nom', 'athlete': 'nom', 'athlete_name': 'nom',
+    'spielername': 'nom', 'spielerinname': 'nom', 'nombre_y_apellidos': 'nom', 'nombre_jugadora': 'nom',
+    'nombre_jugador': 'nom', 'nome_e_cognome': 'nom', 'nome_giocatrice': 'nom', 'nome_giocatore': 'nom',
+    'ime_i_prezime': 'nom', 'ime_igraca': 'nom', 'ime_igracice': 'nom', 'jatekos_neve': 'nom', 'naam_speler': 'nom',
+    'naam_speelster': 'nom',
 }
 # P2-329 : en-têtes de feuilles de TOTAUX des pays majeurs du water-polo (allemand, hongrois, croate/serbe latin et
 # cyrillique translittéré, néerlandais, espagnol, italien, russe, grec), comme P2-327/328 pour les journaux
@@ -213,6 +221,8 @@ def _column(name):
     return SYNONYMS.get(key, key)
 
 
+# P2-466 : au moins deux lettres d'affilée (un nom, pas un bonnet « 7 », « 1A », « #4 »)
+_NAME_NOT_CAP = re.compile(r'[^\W\d_]{2,}')
 _CAP_KEYS = {'bonnet', 'cap', 'numero', 'no', 'num', 'n',
              # P2-329 : numéro de bonnet multilingue (« Nr » + « Spieler » : le numéro donne la joueuse, Spieler le nom)
              'nr', 'nummer', 'sapkaszam', 'broj', 'gorro', 'dorsal', 'calottina', 'calotta', 'nomer', 'arithmos'}
@@ -492,6 +502,12 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                 raw['nom'] = cell_name  # P1-153 : « 7 Dupont » = bonnet 7, nom Dupont
             if _empty_cell(raw.get('nom')):
                 raw['nom'] = ''
+            if player and not raw['nom'] and _NAME_NOT_CAP.search(player) and not any(c.isdigit() for c in player):
+                # P2-466 : colonne « Player » / « Joueuse » / « Spieler » SANS colonne bonnet, remplie de noms : avant, le
+                # nom était pris pour un BONNET (« bonnet Dupont », nom vide) — jamais relié à la même joueuse écrite
+                # avec bonnet + nom dans un autre fichier (comptée deux fois). C'est un nom : traité comme P2-463.
+                raw['nom'] = player
+                player = ''
             if (not player or _empty_cell(player)) and raw.get('nom'):
                 # P2-463 : bonnet absent (« », « - », « ? ») mais nom écrit : la joueuse est désignée par son nom (avant :
                 # ligne rejetée « bonnet manquant » — une feuille sans colonne bonnet ne s'importait pas du tout — ou
@@ -886,8 +902,15 @@ def compare_with_coding(rows, events, names=None):
                     out.append(f"{names[T]} : {_nb(box_total, stat)} en {_SITUATION_NAMES[sit]} sur la feuille importée, "
                                f"{coded_total} dans le codage.")
     has_pen_col = {T: any('penalties_obtenus' in r for r in rows if r['equipe'] == T) for T in ('A', 'B')}
+    by_name = _coded_keys_by_name(events, coded)
     for r in rows:
-        c = dict(coded.get((r['equipe'], r['joueur']), dict.fromkeys(compared, 0)))
+        keys = _coded_keys_for_row(r, coded, by_name)
+        if keys is None:
+            continue  # nom porté par plusieurs bonnets codés : rien n'est deviné
+        c = dict.fromkeys(compared, 0)
+        for k in keys:
+            for stat in compared:
+                c[stat] += coded[k][stat]
         if not has_pen_col[r['equipe']]:
             # Feuille sans colonne « penalties obtenus » : ses exclusions provoquées regroupent exclusions ET penalties
             # provoqués (convention historique du codage) ; avec la colonne, chacun est comparé séparément (P1-78 : un
@@ -903,6 +926,54 @@ def compare_with_coding(rows, events, names=None):
                 note = f" ({_nb(n, label)} de l'équipe {coded_word} sans joueuse)" if n and r[stat] > c[stat] else ''
                 out.append(f"{names[r['equipe']]} {cap_ref(r['joueur'])} : {_nb(r[stat], label)} sur la feuille, {c[stat]} dans le codage{note}.")
     return out[:30]
+
+
+def _is_cap(player):
+    return any(ch.isdigit() for ch in str(player or ''))
+
+
+def _coded_keys_by_name(events, coded):
+    """P2-467 : (équipe, nom normalisé) -> joueuses du codage (clés de ``coded``) : une joueuse codée par son NOM seul
+    (journal sans bonnet, P1-153 / P2-464) et une joueuse codée par bonnet + nom (colonnes nom / nom_gardienne /
+    nom_joueur2)."""
+    from analytics.app_bridge import _norm_name
+    other = {'A': 'B', 'B': 'A'}
+    out = {}
+    for (T, player) in coded:
+        if not _is_cap(player):
+            out.setdefault((T, _norm_name(player)), set()).add((T, player))
+    for e in events:
+        T = e.get('equipe')
+        for field, name_field, team in (('joueur', 'nom', T), ('joueur2', 'nom_joueur2', other.get(T)),
+                                        ('gardienne', 'nom_gardienne', other.get(T))):
+            player, name = e.get(field), (e.get(name_field) or '').strip()
+            if field == 'joueur2' and e.get('type') == 'tir':
+                team = T  # passeuse : même équipe que la tireuse
+            if player and name and _is_cap(player) and (team, player) in coded:
+                out.setdefault((team, _norm_name(name)), set()).add((team, player))
+    return out
+
+
+def _coded_keys_for_row(r, coded, by_name):
+    """Joueuses du codage correspondant à une ligne de feuille : même bonnet (ou même nom écrit à la place du bonnet),
+    plus la même joueuse codée par son nom. Avant (P2-467), une feuille bonnet + nom comparée à un journal codé par
+    noms seuls (ou l'inverse) signalait « 1 but sur la feuille, 0 dans le codage » pour chaque joueuse. Nom porté par
+    plusieurs bonnets codés différents de celui de la ligne : None (comparaison sautée, jamais devinée)."""
+    from analytics.app_bridge import _norm_name
+    T = r['equipe']
+    keys = {(T, r['joueur'])} & set(coded)
+    if r.get('nom'):
+        found = by_name.get((T, _norm_name(r['nom'])), set())
+        caps = {k for k in found if _is_cap(k[1])}
+        if _is_cap(r['joueur']):
+            if caps - {(T, r['joueur'])}:
+                return None if not keys else keys  # le codage donne ce nom à un AUTRE bonnet : pas de rapprochement
+            keys |= found
+        else:
+            if len(caps) > 1:
+                return None
+            keys |= found
+    return keys
 
 
 def minutes_checks(rows, names=None, period_s=480, overtime_s=None):

@@ -3606,6 +3606,27 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   rattaché à un bonnet) : but compté sans buteuse, joueuse absente du tableau. Maintenant la joueuse est désignée par
   son nom (comme un fichier sans colonne bonnet, P1-153) ; idem gardienne + `nom_gardienne`. Bonnet et nom non relevés :
   joueuse inconnue (P1-453). `tests/test_events_name_without_cap_p2_464.py` (2, échouent sans le correctif).
+- [x] **P2-465** (passage 280, JUSTESSE des totaux d'équipe, entrée 2) Feuille de totaux : une équipe désignée par des
+  noms SANS bonnet dans un fichier et par des bonnets SANS nom dans un autre → aucun moyen sûr de relier les lignes ; si
+  ce sont les mêmes joueuses, les totaux d'équipe comptent double, sans rien dire. Maintenant : point à vérifier
+  (`box_score.parse_files(warnings=…)`, `_name_cap_split_warnings`), bandeau d'import « Feuille de totaux : joueuses à
+  relier » (`#boxNameCapChecks`) + JSON `points_a_verifier_feuille` ; rien n'est retiré ni deviné ; un seul fichier
+  mélangeant les deux n'est pas signalé. `tests/test_box_name_cap_split_warning_p2_465.py` (5 tests).
+- [x] **P2-466** (passage 280, JUSTESSE des stats par joueuse, entrées 1/2) Feuille de totaux SANS colonne bonnet dont la
+  colonne « Player » / « Joueuse » / « Spieler » / « Jugadora »… contient des NOMS : le nom était pris pour un bonnet
+  (« Dupont » bonnet, nom vide) → jamais relié à la même joueuse écrite bonnet + nom dans un autre fichier (buts comptés
+  deux fois), et P2-465 l'aurait compté « bonnet seul ». Maintenant une valeur sans chiffre avec ≥ 2 lettres d'affilée
+  est un nom (traité comme P2-463) ; « 7 », « #7 », « 1A », « N°4 » restent des bonnets. En-têtes de nom longs ajoutés
+  (« Nom de la joueuse », « Player Name », « Full name », « Athlete », « Nom et prénom », « Nombre y apellidos »,
+  « Nome e cognome », « Ime i prezime »…) : la feuille était refusée en bloc. « Swimmer » non ajouté (hors water-polo).
+  `tests/test_box_names_in_player_column_p2_466.py` (19 cas).
+- [x] **P2-467** (passage 280, JUSTESSE des contrôles, entrée 2) Écarts « feuille de totaux ↔ codage » quand l'une
+  désigne les joueuses par bonnet + nom et l'autre par le NOM seul (journal « Joueuse » = noms, ou feuille sans
+  bonnets) : clés différentes (« 7 » / « Dupont ») → « #7 : 1 but sur la feuille, 0 dans le codage » pour CHAQUE
+  joueuse (faux écarts). Maintenant `compare_with_coding` rapproche par nom normalisé (`_coded_keys_by_name` : joueuses
+  codées au nom seul + colonnes nom / nom_joueur2 / nom_gardienne du codage) ; nom donné à un AUTRE bonnet dans le
+  codage : comparaison sautée (jamais devinée) ; vrais écarts toujours signalés.
+  `tests/test_box_compare_by_name_p2_467.py` (5 tests).
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D
