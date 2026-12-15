@@ -262,7 +262,7 @@ def _clean_name(value, default):
 CALIB_VERSION = "R35"
 
 
-def _sibling_center(db, job):
+def _sibling_center(db, job, geometry=False):
     """Centre de caméra fiable d'un autre fichier du même match (analyse à la chaîne des quart-temps)."""
     try:
         from local_start_routes import LocalMatch, _schema
@@ -289,9 +289,17 @@ def _sibling_center(db, job):
                     d = raw.get("correction_eau") or {}
                     q = d.get("quality") or {}
                     r35 = bool((q.get("bassin") or {}).get("lignes_de_but_m")) or raw.get("version") == "R35"
-                    score = (q.get("fiable_pct") or 0) + (100 if r35 else 0) + bonus
+                    bq0 = q.get("bassin") or {}
+                    # le quart dont le bassin colle le mieux au plan d'eau sert de référence pour le match
+                    score = (q.get("fiable_pct") or 0) + (100 if r35 else 0) + bonus \
+                        - 10.0 * float(bq0.get("ecart_bord_px") or 0) - (200 if bq0.get("verdict") == "faux" else 0)
                     if d.get("center") and (q.get("fiable_pct") or 0) >= 60 and (best is None or score > best[0]):
-                        best = (score, d["center"])
+                        bq = q.get("bassin") or {}
+                        if geometry and bq.get("lignes_de_but_m") and bq.get("marges_eau_m"):
+                            best = (score, {"center": d["center"], "goals": bq["lignes_de_but_m"],
+                                            "margins": bq["marges_eau_m"]})
+                        elif not geometry:
+                            best = (score, d["center"])
             return best[1] if best else None
     except Exception:  # noqa: BLE001
         return None
@@ -876,7 +884,7 @@ def _run_job_inner(job_id: int):
                 cam, _goals, _q = calibrate_world(cam, video, cfg.pool.length, cfg.pool.width, params["start_s"],
                                                   params["end_s"],
                                                   progress=lambda p, m: progress(40 + int(p * 0.05), m),
-                                                  center_hint=_sibling_center(db, job))
+                                                  center_hint=_sibling_center(db, job, geometry=True) or _sibling_center(db, job))
                 saved = cam.to_dict()
                 saved["bassin"] = [cfg.pool.length, cfg.pool.width]
                 saved["version"] = CALIB_VERSION

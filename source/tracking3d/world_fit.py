@@ -291,6 +291,9 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None, center_hint=No
         e = [edge_error(_cam(b, Qs[i], C, s), fr, L, W, sc, wm) for (t, fr, sc), i, b in zip(frames, idx, bases)]
         return float(np.median(e))
 
+    geo = center_hint if isinstance(center_hint, dict) else None
+    if geo is not None:
+        center_hint = geo.get("center")
     hint = None if center_hint is None else np.asarray(center_hint, float)
     C0 = np.asarray(track.center, float) if hint is None else hint.copy()
     x0 = np.r_[np.zeros(3 * np_), C0, 0.0, (0.5, 0.5) if pool_fixed else (1.0, 1.0), 0.5, 0.5]
@@ -304,6 +307,17 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None, center_hint=No
         hi[3 * np_:3 * np_ + 3] = hint + [1.5, 1.5, 1.0]
         C0 = np.clip(C0, lo[3 * np_:3 * np_ + 3] + 1e-3, hi[3 * np_:3 * np_ + 3] - 1e-3)
         x0[3 * np_:3 * np_ + 3] = C0
+    if geo is not None and pool_fixed and geo.get("goals") and geo.get("margins") and hint is not None:
+        # R35 : même bassin et même trépied pour tout le match. La géométrie calée sur un autre quart (centre,
+        # lignes de but, marges d'eau) est reprise telle quelle ; seules les orientations et le zoom sont
+        # ajustés (Q2 réel : calée seule, sa géométrie partait à la dérive).
+        g0, g1 = geo["goals"]
+        mm = geo["margins"]
+        fixed = np.r_[hint, np.nan, g0, L - g1, mm[3], mm[2]]
+        for j, v in enumerate(fixed):
+            if np.isfinite(v):
+                lo[3 * np_ + j], hi[3 * np_ + j] = v - 0.02, v + 0.02
+                x0[3 * np_ + j] = v
     starts = [x0]
     # départs multiples : la calibration d'origine peut être loin (lignes du bassin à côté du vrai bassin)
     for dy in (-0.25, 0.25):

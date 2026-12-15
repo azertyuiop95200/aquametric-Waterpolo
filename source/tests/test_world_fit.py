@@ -101,3 +101,15 @@ def test_repair_finds_a_frame_from_scratch_when_far_off(tmp_path):
     err = lambda c: np.median(np.linalg.norm(c.project(P) - cam.project(P), axis=1))
     fixed, q = repair_track(tr, out / "video.mp4", start_s=0, end_s=6, step_s=1.0)
     assert err(tr.camera_at(2.25)) > 100 and err(fixed.camera_at(2.25)) < 10, (err(fixed.camera_at(2.25)), q)
+
+
+def test_match_geometry_from_another_quarter_is_kept(tmp_path):
+    out, cam = _setup(tmp_path)
+    Rw = cam.R @ Rot.from_euler("z", 6, degrees=True).as_matrix()
+    C = np.asarray(cam.center, float) + [2.0, 0, 0]
+    tr = CameraTrack(np.linspace(0, 6, 4), np.array([Rot.from_matrix(Rw).as_rotvec()] * 4), np.full(4, cam.K[0, 0]),
+                     C + [0.5, -0.5, 0.3], (960, 540), {})
+    geo = {"center": C.tolist(), "goals": [2.0, 27.0], "margins": [0, 0, 1.0, 1.0]}
+    new, q = fit_track(tr, out / "video.mp4", L=29.0, end_s=6, n_frames=10, center_hint=geo)
+    assert abs(q["lignes_de_but_m"][0] - 2.0) < 0.05 and abs(q["lignes_de_but_m"][1] - 27.0) < 0.05
+    assert np.linalg.norm(np.asarray(new.center) - C) < 0.1 and q["ecart_bord_px"] < 3
