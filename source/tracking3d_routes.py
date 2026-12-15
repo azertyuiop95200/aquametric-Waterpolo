@@ -259,7 +259,7 @@ def _clean_name(value, default):
 
 # Version de la calibration : une calibration enregistrée par une version antérieure (moins juste) est
 # recalculée au lieu d'être réutilisée.
-CALIB_VERSION = "R32"
+CALIB_VERSION = "R35"
 
 
 def _sibling_center(db, job):
@@ -859,7 +859,25 @@ def _run_job_inner(job_id: int):
             saved["bassin"] = [cfg.pool.length, cfg.pool.width]
             saved["version"] = CALIB_VERSION
             track_file.write_text(json.dumps(saved), encoding="utf-8")
-        if not isinstance(cam, CorrectedTrack) and os.getenv("AQUAMETRIC_CALIB_CHECK", "1") != "0":
+        world_done = False
+        if not isinstance(cam, CorrectedTrack) and os.getenv("AQUAMETRIC_WORLD_FIT", "1") != "0":
+            # R35 : calage du bassin sur le plan d'eau ET les plots colorés (longueur d'eau connue, lignes de
+            # but retrouvées), puis réparation image par image des panoramiques rapides. Banc Q1 réel :
+            # 97 % d'images justes (bord < 6 px, plots < 0,5 m) contre 75 % avant.
+            try:
+                from tracking3d.world_fit import calibrate_world
+                cam, _goals, _q = calibrate_world(cam, video, cfg.pool.length, cfg.pool.width, params["start_s"],
+                                                  params["end_s"],
+                                                  progress=lambda p, m: progress(40 + int(p * 0.05), m))
+                saved = cam.to_dict()
+                saved["bassin"] = [cfg.pool.length, cfg.pool.width]
+                saved["version"] = CALIB_VERSION
+                track_file.write_text(json.dumps(saved), encoding="utf-8")
+                world_done = True
+            except Exception:  # noqa: BLE001 - repli sur le contrôle R29
+                world_done = False
+        if not world_done and not isinstance(cam, CorrectedTrack) and \
+                os.getenv("AQUAMETRIC_CALIB_CHECK", "1") != "0":
             # Contrôle par le plan d'eau (R29) : les instants mal calibrés sont corrigés, ou déclarés non
             # mesurables (aucune position produite) plutôt que de placer les joueuses hors du bassin.
             try:
@@ -872,6 +890,16 @@ def _run_job_inner(job_id: int):
                 track_file.write_text(json.dumps(saved), encoding="utf-8")
             except Exception:  # noqa: BLE001 - le contrôle ne doit jamais faire échouer l'analyse
                 pass
+        # Repère du terrain : x = 0 sur la ligne de but retrouvée par les plots, longueur = distance entre
+        # les lignes de but (les zones 2/5/6 m et les distances de tir partent des vraies lignes de but).
+        try:
+            from tracking3d.world_fit import GoalFrameTrack, goal_lines
+            g0, g1 = goal_lines(cam, cfg.pool.length)
+            if (g0, g1) != (0.0, float(cfg.pool.length)) and 15.0 < g1 - g0 <= cfg.pool.length:
+                cam = GoalFrameTrack(cam, g0)
+                cfg.pool = __import__("dataclasses").replace(cfg.pool, length=round(g1 - g0, 2))
+        except Exception:  # noqa: BLE001
+            pass
         t_calib_end = __import__("time").time()
         inner = progress
         progress = lambda p, m: inner(45 + int(p * 0.55), m)  # noqa: E731

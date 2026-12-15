@@ -284,6 +284,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         "duree_s": round(n / fps, 1), "duree_traitement_s": round(time.time() - t0, 1),
         "calibration_erreur_px": cam.reproj_error_px if track is None else None,
         "calibration": track.quality if track is not None else {"methode": "manuelle"},
+        "terrain_m": [float(cfg.pool.length), float(cfg.pool.width)],
         "images_non_mesurables_pct": round(100 * n_skipped / max(n, 1), 1),
         "lecture_numeros": _ocr_state(ocr),
         "possession_equipes": team_possession(holder, players, fps),

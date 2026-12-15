@@ -60,9 +60,22 @@ def build(quarters: list[dict], out_dir: Path, team_a: str, team_b: str, length=
     traj_out, ball_out, ev_out = [], [], []
     offset = 0.0
     flips = {}
+    # R35 : chaque fichier est analysé dans le repère du terrain (lignes de but retrouvées par les plots) ;
+    # longueur commune = médiane des fichiers, chaque fichier y est ramené.
+    lq = {}
+    for q in quarters:
+        try:
+            sm = json.loads((Path(q["dir"]) / "resume.json").read_text(encoding="utf-8"))
+            if sm.get("terrain_m"):
+                lq[q["label"]] = float(sm["terrain_m"][0])
+        except (OSError, ValueError, TypeError, IndexError):
+            pass
+    if lq:
+        length = float(np.median(list(lq.values())))
     for q in quarters:
         d = Path(q["dir"])
         summ = json.loads((d / "resume.json").read_text(encoding="utf-8")) if (d / "resume.json").exists() else {}
+        kx = length / lq.get(q["label"], length)
         t0 = _f(summ.get("debut_s"), 0.0)
         players = {int(r["id"]): r for r in _read(d / "joueuses.csv", ";") if r.get("id")}
         traj = _read(d / "trajectoires.csv")
@@ -70,7 +83,8 @@ def build(quarters: list[dict], out_dir: Path, team_a: str, team_b: str, length=
         flip = left is False                       # l'équipe A défend à droite dans ce fichier : on retourne
         flips[q["label"]] = flip
 
-        def tr(x, y):
+        def tr(x, y, kx=kx, flip=flip):
+            x = x * kx
             return (length - x, width - y) if flip else (x, y)
 
         def gid(pid):

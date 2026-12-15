@@ -505,3 +505,42 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
                "fiable_pct": round(100 * (1 - n_bad / n), 1)}
     log(f"réparation : {n_fix} image(s) recalée(s), {n_bad} encore fausse(s) sur {len(kt)}")
     return CorrectedTrack(track, kt, rv, lf, ious, C, quality, errs), quality
+
+
+class GoalFrameTrack:
+    """Trajectoire vue dans le repère du TERRAIN : x = 0 sur la première ligne de but (calée par les plots),
+    x = longueur du terrain sur la seconde. Le calage, lui, est fait dans le repère du bassin (0 à la longueur
+    d'eau) ; les statistiques (distance au but, zones 2/5/6 m) doivent partir des vraies lignes de but."""
+
+    def __init__(self, track, dx):
+        self.track, self.dx = track, float(dx)
+        self.image_size = track.image_size
+        self.center = np.asarray(track.center, float) - [self.dx, 0.0, 0.0]
+        self.times = getattr(track, "times", None)
+        self.quality = dict(getattr(track, "quality", {}) or {})
+        self.quality["repere"] = f"terrain (lignes de but), décalage {self.dx:.2f} m depuis le bord de l'eau"
+
+    def camera_at(self, t):
+        c = self.track.camera_at(t)
+        return Camera(c.K, c.R, c.t + c.R @ np.array([self.dx, 0.0, 0.0]), c.image_size, c.reproj_error_px)
+
+    def valid_at(self, t):
+        v = getattr(self.track, "valid_at", None)
+        return True if v is None else v(t)
+
+    def to_dict(self):
+        return self.track.to_dict()
+
+
+def calibrate_world(track, video, L, W, start_s, end_s, log=lambda *a: None, progress=None):
+    """Chaîne complète (R35) : calage du bassin sur le plan d'eau et les plots, puis réparation image par
+    image. Renvoie (trajectoire dans le repère du bassin, lignes de but, qualité)."""
+    p = progress or (lambda *a: None)
+    fitted, q = fit_track(track, video, L, W, start_s, end_s, n_frames=40, log=log,
+                          progress=lambda k, m: p(int(k * 0.6), m))
+    if not q.get("applique") or q.get("verdict") == "faux":
+        raise RuntimeError(f"calage du bassin non retenu ({q.get('verdict')})")
+    fixed, q2 = repair_track(fitted, video, L, W, start_s, end_s, log=log,
+                             progress=lambda k, m: p(60 + int(k * 0.4), m))
+    return fixed, goal_lines(fitted, L), {**q, "reparation": {k: v for k, v in q2.items() if k in (
+        "images", "corrigees", "non_mesurable_pct", "seuil_px", "fiable_pct")}}
