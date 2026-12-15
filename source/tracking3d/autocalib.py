@@ -885,12 +885,20 @@ def auto_calibrate_long(video, start_s=0.0, end_s=None, length=25.0, width=20.0,
         if inl.sum() >= 1:
             Cm = np.median(cs[inl], axis=0)
         log(f"centre caméra par fenêtre : {[list(np.round(c, 1)) for c in cs]} -> {list(np.round(Cm, 1))}")
+        before = list(results)
         for i, (a, b, r) in enumerate(results):
             if isinstance(r, CameraTrack) and not _refit_fixed_center(r, Cm, log):
                 _reject(i, f"position de caméra incompatible avec le trépied ({np.round(r.center, 1).tolist()})")
         ok = [r for r in results if isinstance(r[2], CameraTrack)]
         if not ok:
-            raise AutoCalibError("aucune fenêtre cohérente avec une caméra fixe.")
+            if os.getenv("AQUAMETRIC_WORLD_FIT", "1") == "0":
+                raise AutoCalibError("aucune fenêtre cohérente avec une caméra fixe.")
+            # R35 : aucune fenêtre n'accepte le centre commun (Q4 réel : deux fenêtres à plus de 3 m l'une de
+            # l'autre). Les rotations de chaque fenêtre restent bonnes : on les garde, et le calage du
+            # bassin (plan d'eau + plots) retrouve ensuite un centre unique pour tout le fichier.
+            log("centres des fenêtres incohérents : gardés, le calage du bassin fixera le centre")
+            results = before
+            ok = [r for r in results if isinstance(r[2], CameraTrack)]
     feats, rng = _Features(), np.random.default_rng(0)
     pieces = []
     for a, b, r in results:
