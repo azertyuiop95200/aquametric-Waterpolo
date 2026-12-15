@@ -3526,10 +3526,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   joueuses, gardienne « ? ». Maintenant = joueuse inconnue (case vide). `_file_rows` (`_PLACEHOLDER`,
   `NO_PLAYER_WORDS`). `tests/test_placeholder_player_p1_453.py` (13 cas, 12 échouent sans le correctif). « x » reste
   gardé (coche ou initiale ?).
-- [ ] **P1-454** (vu passage 276, à faire) x / y « - », « n/a », « ? » (position non relevée écrite) : la ligne de TIR
-  entière est rejetée (« x illisible ») → le BUT disparaît du score. Piste : même traitement que P1-453 (`_PLACEHOLDER`,
-  `NO_PLAYER_WORDS`) pour x / y avant la conversion ; position vide, tir gardé. Critère : « 1;5:00;A;7;tir;but;-;- »
-  importé sans erreur, x / y vides.
+- [x] **P1-454** (passage 276, JUSTESSE du score) x / y / video_s « - », « — », « n/a », « ? » (valeur non relevée écrite) :
+  la ligne de TIR entière était rejetée (« x illisible ») → le BUT disparaissait du score. Maintenant position / instant
+  vidéo vides, tir gardé (même boucle que P1-453 dans `_file_rows`). Une seule coordonnée sentinelle (« - » et y = 4)
+  reste refusée (règle P1-73) ; « abc » toujours refusé. `tests/test_placeholder_position_video_p1_454.py` (6 cas).
 - [ ] **P2-455** (vu passage 276, à faire) Situation « ? » / « n/a » → ligne rejetée (but perdu) alors que « - » est lu
   comme vide ; zone « - » gardée comme zone déclarée « - » (ligne « - » dans le tableau par zone déclarée ?). Piste :
   situation sentinelle = `non_codee` (P1-345), zone sentinelle = vide.
@@ -8673,7 +8673,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « Jersey », « Period # », « Clock (remaining) », « Comments », « Opp GK » → P2-449 ; (9) mots allemands / croates /
   turcs (« Ausschluss », « Pogodak », « Fünfmeter ») → P2-452. Liens YouTube (live, shorts, nocookie, music,
   attribution_link) et écritures de tirs au but : tous déjà lus, rien à corriger.
-- Fait : P2-443, P2-444, P2-445, P2-446, P2-447, P2-448, P2-449, P1-450, P2-452, P1-453. P2-451 examiné → rétrogradé P3-451
+- Fait : P2-443, P2-444, P2-445, P2-446, P2-447, P2-448, P2-449, P1-450, P2-452, P1-453, P1-454. P2-451 examiné → rétrogradé P3-451
   (issue libre sur exclusion / interception : aucune statistique ne l'utilise).
 - Tests : 98 cas ajoutés ; suite complète locale (fichiers rapidocr ignorés) : 3 002 passés (P2-443), 3 035 passés
   (→ P2-446), 3 060 passés (→ P2-449), puis passage final sur P1-450 → P1-453 (voir commit suivant), 22 sautés à chaque fois.
@@ -8681,4 +8681,4 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   ligne ?) non lu ; sigles d'équipe (« GRA » pour Granville) toujours refusés (décision P2-397).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
-  à défaut, P1-454 puis P2-455 (valeurs sentinelles « - » / « n/a » / « ? » en x / y, situation, zone).
+  à défaut, P2-455 (situation / zone sentinelles « ? » / « n/a » / « - »).

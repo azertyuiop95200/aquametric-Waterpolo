@@ -2354,7 +2354,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         for key in ('x', 'y'):
             if re.fullmatch(r'\s*-?\d+,\d+\s*', clean[key] or ''):
                 clean[key] = clean[key].strip().replace(',', '.')
-        for key in ('joueur', 'joueur2', 'gardienne', 'nom', 'nom_gardienne'):
+        for key in ('joueur', 'joueur2', 'gardienne', 'nom', 'nom_gardienne', 'x', 'y', 'video_s'):  # P1-454 : x, y, video_s
             # P1-453 : case « vide » écrite (« - », « — », « ? », « / », « n/a », « none », « inconnu »…) = joueuse INCONNUE.
             # Avant, « - » / « none » devenaient une joueuse : passe décisive créditée à « none », buteuse « - » dans le
             # tableau des joueuses, but « avec passe décisive » alors qu'aucune n'était codée.
