@@ -21,6 +21,7 @@ COLUMNS = [
     ("passes", "Passes"), ("passes_reussies", "Passes réussies"), ("passes_recues", "Passes reçues"),  # P2-503
     ("gardienne_arrets", "Arrêts (gardienne)"), ("gardienne_buts_encaisses", "Buts encaissés (gardienne)"),
     ("relances", "Relances"), ("relances_reussies", "Relances réussies"),  # P2-502
+    ("plus_moins", "+/-"),  # P2-505 : tableur joueuses du codage (compositions sûres) ou feuille importée (P2-504)
     ("minutes", "Minutes"),
 ]
 MAX_MATCHES = 20
@@ -34,7 +35,7 @@ BOX_COLUMNS = {"buts": "buts", "tirs": "tirs", "tirs_cadres": "tirs_cadres", "pa
                "duels": "duels", "duels_gagnes": "duels_gagnes",  # P2-500
                "passes": "passes_tot", "passes_reussies": "passes_reussies", "passes_recues": "passes_recues",  # P2-503
                "relances": "relances", "relances_reussies": "relances_reussies",  # P2-502
-               "gardienne_arrets": "arrets", "minutes": "minutes"}
+               "gardienne_arrets": "arrets", "plus_moins": "plus_moins", "minutes": "minutes"}
 
 
 def _norm(x):

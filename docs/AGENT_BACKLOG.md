@@ -3706,6 +3706,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   arrêts + encaissés > tirs cadrés adverses. « GA » seul reste non lu (ambigu avec « G/A » buts/tirs).
   `gardienne_tirs_cadres_subis` reste non lue (= arrêts + encaissés, redondante).
   `tests/test_box_on_target_conceded_p2_494.py` (9) ; test P2-493 mis à jour (colonnes désormais lues).
+- [x] **P2-504** (passage 293) Feuille de totaux : +/- par joueuse lu (export de l'appli `plus_moins`, « +/- »,
+  « ± », « Plus/Minus ») comme entier SIGNÉ (« +3 », « -2 », « −1 », tiret seul = non renseigné). Hors `STATS`
+  (`box_score.SIGNED` / `ROW_STATS`) : affiché par joueuse (« +3 »), JAMAIS additionné en total d'équipe, ni dans le
+  comparatif / tableur équipes, ni comparé au codage ; conservé à l'enregistrement (`to_csv` / `from_csv`) et réuni entre
+  deux fichiers (valeurs différentes = ligne refusée). Case illisible = ligne refusée (« entier signé »). Une colonne +/-
+  seule ne fait pas une feuille de totaux. `tests/test_box_plus_minus_p2_504.py` (5).
+- [x] **P2-505** (passage 293, suite de P2-504) Fiche joueuse : colonne « +/- » (tableur joueuses du codage quand les
+  compositions sont sûres, ou feuille importée) ; « – » si non mesuré ; total = somme des matchs mesurés.
+  `tests/test_player_plus_minus_p2_505.py` (1, de bout en bout : rapport statistique + fiche).
 - [x] **P2-503** (passage 292) Feuille de totaux : passes (`passes_tot`), passes réussies, passes reçues lues (export de
   l'appli `passes` / `passes_reussies` / `passes_recues`, « Passes totales », « Completed passes »…). « Passes » seul
   reste NON LU (toutes passes ou décisives ?) sauf si la même feuille a aussi « passes réussies » ou « passes

@@ -25,7 +25,11 @@ LABELS = {'buts': 'Buts', 'tirs': 'Tirs', 'tirs_cadres': 'Tirs cadrés', 'buts_e
           'arrets': 'Arrêts', 'interceptions': 'Interc.', 'contres': 'Contres', 'pertes': 'Pertes',
           'sprints': 'Sprints', 'duels': 'Duels', 'duels_gagnes': 'Duels gagnés', 'relances': 'Relances',
           'relances_reussies': 'Relances réussies', 'passes_tot': 'Passes', 'passes_reussies': 'Passes réussies',
-          'passes_recues': 'Passes reçues', 'minutes': 'Min'}
+          'passes_recues': 'Passes reçues', 'minutes': 'Min', 'plus_moins': '+/-'}
+# P2-504 : +/- par joueuse (export de l'appli « plus_moins », « +/- », « Plus/Minus »). Entier SIGNÉ, propre à la
+# joueuse : jamais additionné en total d'équipe, jamais comparé d'équipe à équipe ni au codage (hors `STATS`).
+SIGNED = ['plus_moins']
+ROW_STATS = STATS + SIGNED
 FULL_LABELS = {'buts_sup': 'Buts en supériorité', 'tirs_sup': 'Tirs en supériorité', 'buts_pen': 'Buts sur penalty',
                'tirs_pen': 'Penalties tirés', 'buts_ca': 'Buts en contre-attaque', 'tirs_ca': 'Tirs en contre-attaque',
                'passes_dec': 'Passes décisives', 'exclusions': 'Exclusions commises',
@@ -178,6 +182,19 @@ for _k, _v in {'passes_totales': 'passes_tot', 'total_passes': 'passes_tot', 'pa
     SYNONYMS.setdefault(_k, _v)
 
 
+for _k in ('+/', '+_/', 'plus/minus', 'plus_minus', 'plus/moins', 'plusminus', 'plus_/_minus', 'plus_/_moins'):
+    SYNONYMS.setdefault(_k, 'plus_moins')
+_SIGNED_CELL = re.compile(r'^([+\-−–]?)\s*(\d{1,3})$')
+
+
+def _signed_value(cell):
+    """« +3 », « -2 », « −1 » (signe moins typographique), « 0 » -> entier ; sinon ValueError."""
+    m = _SIGNED_CELL.match(cell.strip())
+    if not m:
+        raise ValueError(cell)
+    return -int(m.group(2)) if m.group(1) in ('-', '−', '–') else int(m.group(2))
+
+
 def _shot_order_error(row):
     """P2-494 : buts ≤ tirs cadrés ≤ tirs (colonnes fournies seulement) ; message d'erreur ou None.
     P2-500 : aussi duels gagnés ≤ duels."""
@@ -290,6 +307,8 @@ def fmt_minutes(value):
 
 
 def _column(name):
+    if str(name or '').strip() in ('±', '+/−', '+/–'):
+        return 'plus_moins'  # P2-504 : « ± » effacé par la normalisation
     key = _norm(name)
     if key.replace('_/_', '/').replace('_/', '/').replace('/_', '/') in _GOALS_SHOTS_KEYS:
         return GOALS_SHOTS
@@ -519,7 +538,7 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
             header[first_idx] = _FIRST_NAME_KEY
             header[first_last[1]] = 'nom'
         if ignored is not None:
-            known = set(STATS) | {'equipe', 'joueur', 'nom', GOALS_SHOTS, _FIRST_NAME_KEY}
+            known = set(ROW_STATS) | {'equipe', 'joueur', 'nom', GOALS_SHOTS, _FIRST_NAME_KEY}
             unread = [str(c).strip()[:40] + (f" ({_UNREAD_HINTS[_norm(c)]})" if _norm(c) in _UNREAD_HINTS else '')
                       for c, h in zip(raw_cols, header)
                       if str(c).strip() and h not in known
@@ -666,13 +685,22 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                     if not math.isfinite(value) or value < 0 or (stat != 'minutes' and value != int(value)):
                         raise ValueError(stat, cell)
                     row[stat] = value if stat == 'minutes' else int(value)
+                for stat in SIGNED:  # P2-504 : +/- signé, propre à la joueuse
+                    cell = raw.get(stat, '').strip()
+                    if _empty_cell(cell):
+                        continue  # tiret seul, « DNP » : non renseigné (jamais 0)
+                    try:
+                        row[stat] = _signed_value(cell)
+                    except ValueError:
+                        raise ValueError(stat, cell) from None
             except ValueError as exc:
                 stat, cell = exc.args[0], exc.args[1] if len(exc.args) > 1 else ''
                 hint = (' (ou min:s, ex. 24:35)' if stat == 'minutes'
                         else ' (buts et tirs dans la même case : nommer la colonne « G/Sh » ou « buts/tirs »)'
                         if stat in ('buts', 'tirs') and '/' in cell else '')
                 errors.append(f"{label}, ligne {n} : {LABELS.get(stat, stat).lower()} « {cell[:20]} » : doit être un "
-                              f"{'nombre' if stat == 'minutes' else 'entier'} ≥ 0{hint}.")
+                              + ("entier signé (ex. +2, -1, 0)." if stat in SIGNED else
+                                 f"{'nombre' if stat == 'minutes' else 'entier'} ≥ 0{hint}."))
                 continue
             if 'tirs' in row and row.get('buts', 0) > row['tirs']:
                 errors.append(f"{label}, ligne {n} : {row['buts']} buts pour {row['tirs']} tirs (buts ≤ tirs).")
@@ -702,13 +730,13 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                 # P2-82 : même joueuse dans un AUTRE fichier (ex. buts dans un fichier, exclusions dans un autre) :
                 # colonnes complémentaires réunies ; une même colonne aux valeurs différentes = ligne ignorée et
                 # listée (aucune addition ni choix deviné), valeurs égales = doublon sans effet.
-                clash = [s for s in STATS if s in row and s in first and row[s] != first[s]]
+                clash = [s for s in ROW_STATS if s in row and s in first and row[s] != first[s]]
                 if clash:
                     detail = ', '.join(f"{LABELS[s].lower()} {first[s]} / {row[s]}" for s in clash)
                     errors.append(f"{label}, ligne {n} : {team} {cap_ref(row['joueur'])} déjà présente ({first_label}) avec des "
                                   f"valeurs différentes ({detail}) — ligne ignorée.")
                     continue
-                merged = {s: row[s] for s in STATS if s in row and s not in first}
+                merged = {s: row[s] for s in ROW_STATS if s in row and s not in first}
                 if 'buts' in (merged.keys() | first.keys()) and 'tirs' in (merged.keys() | first.keys()) \
                         and {**first, **merged}['buts'] > {**first, **merged}['tirs']:
                     errors.append(f"{label}, ligne {n} : {team} {cap_ref(row['joueur'])} : buts et tirs réunis depuis deux fichiers "
@@ -792,13 +820,13 @@ def _merge_name_only(rows, errors):
                           f"({', '.join(c['joueur'] for c in same)}) — ligne ignorée.")
             continue
         first = same[0]
-        clash = [s for s in STATS if s in r and s in first and r[s] != first[s]]
+        clash = [s for s in ROW_STATS if s in r and s in first and r[s] != first[s]]
         if clash:
             detail = ', '.join(f"{LABELS[s].lower()} {first[s]} / {r[s]}" for s in clash)
             errors.append(f"{r['nom'][:40]} (équipe {r['equipe']}) : sans bonnet dans un fichier, {cap_ref(first['joueur'])} "
                           f"dans un autre, valeurs différentes ({detail}) — ligne sans bonnet ignorée.")
             continue
-        merged = {**first, **{s: r[s] for s in STATS if s in r and s not in first}}
+        merged = {**first, **{s: r[s] for s in ROW_STATS if s in r and s not in first}}
         if 'buts' in merged and 'tirs' in merged and merged['buts'] > merged['tirs']:
             errors.append(f"{r['nom'][:40]} (équipe {r['equipe']}) : buts et tirs réunis depuis deux lignes incohérents "
                           "(buts > tirs) — ligne sans bonnet ignorée.")
@@ -849,10 +877,10 @@ def _total_row_gaps(label, file_totals, file_read, names=None):
 
 def to_csv(rows):
     buf = io.StringIO()
-    w = csv.DictWriter(buf, fieldnames=['equipe', 'joueur', 'nom'] + STATS, extrasaction='ignore', lineterminator='\n')
+    w = csv.DictWriter(buf, fieldnames=['equipe', 'joueur', 'nom'] + ROW_STATS, extrasaction='ignore', lineterminator='\n')
     w.writeheader()
     for r in rows:
-        w.writerow({k: r.get(k, '') for k in ['equipe', 'joueur', 'nom'] + STATS})
+        w.writerow({k: (f"{r[k]:+d}" if k in SIGNED and k in r else r.get(k, '')) for k in ['equipe', 'joueur', 'nom'] + ROW_STATS})
     return buf.getvalue()
 
 
@@ -1272,15 +1300,16 @@ def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_w
     codage non : les écarts sont alors dits possiblement dus au codage incomplet (jamais corrigés)."""
     if not rows:
         return ''
-    cols = [s for s in STATS if any(s in r for r in rows)]
+    cols = [s for s in ROW_STATS if any(s in r for r in rows)]
     tot = team_totals(rows)
     fmt = lambda v: '–' if v is None else (f'{v:g}'.replace('.', ',') if isinstance(v, float) else str(v))
-    cell = lambda s, v: fmt_minutes(v) if s == 'minutes' else fmt(v)
+    cell = lambda s, v: (fmt_minutes(v) if s == 'minutes' else ('–' if v is None else f'{v:+d}'.replace('+0', '0'))
+                         if s in SIGNED else fmt(v))
     body = ''.join(
         f'<tr><td><span class="chip" style="background:var(--{r["equipe"]})"></span>{E(names[r["equipe"]])} {E(cap_ref(r["joueur"]))}'
         f'{(" " + E(r["nom"])) if r.get("nom") and r["nom"] != r["joueur"] else ""}</td>'  + ''.join(f'<td>{cell(s, r.get(s))}</td>' for s in cols) + '</tr>'
         for r in sorted(rows, key=lambda r: (r['equipe'], -r.get('buts', 0))))
-    foot = ''.join(f'<tr><td><b>Total {E(names[T])}</b></td>' + ''.join(f'<td><b>{cell(s, tot[T].get(s))}</b></td>' for s in cols) + '</tr>'
+    foot = ''.join(f'<tr><td><b>Total {E(names[T])}</b></td>' + ''.join(f'<td><b>{"" if s in SIGNED else cell(s, tot[T].get(s))}</b></td>' for s in cols) + '</tr>'
                    for T in ('A', 'B') if tot[T])
     disc = ''
     if discrepancies:
@@ -1294,6 +1323,9 @@ def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_w
         disc += ('<ul class="warn" id="boxMinutesCheck">' + ''.join(f'<li>{E(m)}</li>' for m in minutes_warnings) + '</ul>')
     return ('<section id="feuilleTotaux"><h2>Feuille de match importée (totaux)</h2>'
             '<p class="sub">Totaux par joueuse tels qu\'importés (sans chronologie : ils ne sont pas transformés en événements datés). '
-            'Colonne vide = non fournie, jamais remplacée par zéro.</p>' + disc +
+            'Colonne vide = non fournie, jamais remplacée par zéro.'
+            + (' +/- : écart de buts pendant la présence de la joueuse dans l\'eau, tel qu\'importé (propre à chaque '
+               'joueuse : pas de total d\'équipe, non comparé au codage).' if 'plus_moins' in cols else '')
+            + '</p>' + disc +
             '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th>'
             + ''.join(f'<th>{LABELS[s]}{" (min:s)" if s == "minutes" else ""}</th>' for s in cols) + f'</tr></thead><tbody>{body}{foot}</tbody></table></div></section>')
