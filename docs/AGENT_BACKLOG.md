@@ -3712,6 +3712,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   comparatif / tableur équipes, ni comparé au codage ; conservé à l'enregistrement (`to_csv` / `from_csv`) et réuni entre
   deux fichiers (valeurs différentes = ligne refusée). Case illisible = ligne refusée (« entier signé »). Une colonne +/-
   seule ne fait pas une feuille de totaux. `tests/test_box_plus_minus_p2_504.py` (5).
+- [x] **P2-510** (passage 295, piste du passage 294) Cumul de saison de la fiche équipe : les matchs à tableau de
+  totaux par équipe SEUL (P2-507) en étaient absents alors que leur score entrait au bilan. FAIT :
+  `team_season_stats._team_sheet_matches` / `_sheet_values` (côté de l'équipe par `_side`, jamais « A » supposé ;
+  match à feuille de totaux par joueuse ou codé : exclu, il garde sa propre source) : indicateurs tels qu'importés
+  (`SHEET_TO_TEAM` = buts + `BOX_TO_TEAM`), valeur adverse gardée (arrêts % = arrêts / tirs cadrés adverses du tableau),
+  réussite au tir recalculée ; indicateur absent = non mesuré. Page : « Dont n match à tableau de totaux par équipe
+  seul… » ; colonne « Statistiques » de la liste des matchs : « tableau d'équipes » (avant « — »).
+  `tests/test_team_season_team_sheet_p2_510.py` (3).
 - [x] **P2-509** (passage 294, suite de P2-508) Export du tableau d'équipes importé : `GET /matches/{id}/tableau_equipes.csv`
   (404 sans tableau ; lien « Tableau d'équipes importé » du menu Exporter), `analytics.team_sheet.teams_csv` relu à
   l'identique au réimport (libellés choisis pour revenir à la même clé, sinon la clé de l'appli), et

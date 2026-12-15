@@ -104,6 +104,52 @@ def _box_only_matches(db, team, owner_id, exclude_ids, limit, unidentified=None)
     return out
 
 
+# P2-510 : indicateurs d'un tableau de totaux PAR ÉQUIPE importé seul (analytics.team_sheet) -> indicateurs d'équipe.
+SHEET_TO_TEAM = {"buts": "buts", **BOX_TO_TEAM}
+
+
+def _sheet_values(sheet, side):
+    """{clé d'équipe: (valeur de l'équipe, valeur adverse)} d'après le tableau d'équipes, tel qu'importé ; un
+    indicateur absent pour l'équipe = non mesuré (jamais 0). Réussite au tir et arrêts % recalculés sur le tableau."""
+    other = "B" if side == "A" else "A"
+    mine, adv = sheet.get(side) or {}, sheet.get(other) or {}
+    out = {key: (mine[src], adv.get(src)) for src, key in SHEET_TO_TEAM.items() if mine.get(src) is not None}
+    if mine.get("tirs"):
+        out["pct_tir"] = (half_up(100 * mine["buts"] / mine["tirs"]), None)
+    if mine.get("arrets") is not None and adv.get("tirs_cadres"):
+        out["pct_arrets"] = (half_up(100 * mine["arrets"] / adv["tirs_cadres"]), None)
+    return out
+
+
+def _team_sheet_matches(db, team, owner_id, exclude_ids, limit, unidentified=None):
+    """P2-510 : matchs dont la seule donnée est un tableau de totaux par équipe importé (ni action codée, ni feuille de
+    totaux par joueuse) : avant, absents du cumul alors que leur score figure au bilan."""
+    from models import Match
+    from match_stats_models import MatchBoxScore, MatchTeamSheet
+    from analytics import team_sheet as team_sheet_mod
+    from services.player_coded_stats import _side
+
+    if limit <= 0:
+        return []
+    boxed = select(MatchBoxScore.match_id).where(MatchBoxScore.player_count > 0)
+    q = (select(Match, MatchTeamSheet.sheet_json).join(MatchTeamSheet, MatchTeamSheet.match_id == Match.id)
+         .where(Match.owner_id == owner_id, Match.team_id == team.id, Match.id.notin_(boxed)))
+    if exclude_ids:
+        q = q.where(Match.id.notin_(list(exclude_ids)))
+    out = []
+    for m, raw in db.execute(q.order_by(Match.id.desc()).limit(limit)).all():
+        sheet = team_sheet_mod.from_json(raw)
+        if not sheet:
+            continue
+        side = _side(m, None, team.name)
+        if side is None:  # P1-461 : équipe non reconnue (jamais « A » supposé)
+            if unidentified is not None:
+                unidentified.append(m.id)
+            continue
+        out.append(_sheet_values(sheet, side))
+    return out
+
+
 def team_season_stats(db, team, owner_id, scores=None):
     """{rows: [{key, label, total, per_match, measured}], matches, partial, box} ou None sans match codé ni feuille.
 
@@ -138,9 +184,11 @@ def team_season_stats(db, team, owner_id, scores=None):
         i = 0 if side == "A" else 1
         per_match.append({k: (v[i], v[1 - i]) for k, v in vals.items()})
     box = _box_only_matches(db, team, owner_id, {m.id for m in matches}, MAX_MATCHES - len(matches), unidentified)
-    if not matches and not box and not unidentified:
+    sheets = _team_sheet_matches(db, team, owner_id, {m.id for m in matches},
+                                 MAX_MATCHES - len(matches) - len(box), unidentified)
+    if not matches and not box and not sheets and not unidentified:
         return None
-    per_match += box
+    per_match += box + sheets
     n = len(per_match)
     out = []
     for label, key, _ in TEAM_ROWS:
@@ -172,4 +220,4 @@ def team_season_stats(db, team, owner_id, scores=None):
         out.append({"key": key, "label": label, "total": total,
                     "per_match": _half_up_dec(total / len(vals), 1) if vals else None, "measured": len(vals),
                     "ratio": False, "percent": False})
-    return {"rows": out, "matches": n, "partial": partial, "box": len(box), "unidentified": len(unidentified)}
+    return {"rows": out, "matches": n, "partial": partial, "box": len(box), "sheet": len(sheets), "unidentified": len(unidentified)}
