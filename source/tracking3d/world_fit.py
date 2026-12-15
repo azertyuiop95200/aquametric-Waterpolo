@@ -97,10 +97,10 @@ def find_markers(bgr_small, water):
 
 
 # couleur -> distances possibles depuis la ligne de but (règlement : rouge 2 m et 5 m, jaune 5-6 m, vert 6 m)
-# Règlement World Aquatics (en vigueur) : blanc à la ligne de but et à mi-distance, rouge à 2 m, rouge à 5 m
-# (penalty), jaune à 6 m. À Granville, des plots sont aussi posés sur la ligne de but (zone rectangulaire autour
-# des buts, confirmé par l'utilisatrice) : rouge possible à 0 m. Le vert n'est pas au règlement : 5 ou 6 m.
-_COLOR_X = {0: (0.0, 2.0, 5.0), 1: (6.0,), 2: (5.0, 6.0), 3: MARKERS_X}
+# Plots de Granville (mesurés sur les images de Q1, Q2 et Q4 une fois l'échelle juste) : rouge à 2 m (et sur la
+# ligne de but, qui ferme la zone autour des buts), JAUNE À 5 m, VERT À 6 m (anciennes couleurs FINA : jaune
+# 2-5 m, vert au-delà). Rouge 5 m (penalty, règle 2023) gardé possible.
+_COLOR_X = {0: (0.0, 2.0, 5.0), 1: (5.0,), 2: (6.0,), 3: MARKERS_X}
 
 
 def _hue_class(h):
@@ -350,7 +350,7 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None, center_hint=No
         # caméra sur une tribune ou un trépied : au moins 2 m au-dessus de l'eau
         pri = [3.0 * max(0.0, C[1] - 0.0), 3.0 * max(0.0, 2.0 - C[2]), FOCAL_W * x[3 * np_ + 3],
                # marges d'eau usuelles : ~1 m derrière les lignes de but, ~0,3 m le long des bords
-               (0.1 if pool_fixed else 0.5) * (m[0] - (0.5 if pool_fixed else 1.0)), (0.1 if pool_fixed else 0.5) * (m[1] - (0.5 if pool_fixed else 1.0)),
+               (0.1 if pool_fixed else 0.5) * (m[0] - (0.3 if pool_fixed else 1.0)), (0.1 if pool_fixed else 0.5) * (m[1] - (0.3 if pool_fixed else 1.0)),
                0.5 * (m[2] - 0.3), 0.5 * (m[3] - 0.3)]
         if hint is not None:
             # même trépied pour tout le match : centre connu par un autre fichier déjà calé (Q2 réel : sans
@@ -370,7 +370,7 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None, center_hint=No
         center_hint = geo.get("center")
     hint = None if center_hint is None else np.asarray(center_hint, float)
     C0 = np.asarray(track.center, float) if hint is None else hint.copy()
-    x0 = np.r_[np.zeros(3 * np_), C0, 0.0, (0.5, 0.5) if pool_fixed else (1.0, 1.0), 0.5, 0.5]
+    x0 = np.r_[np.zeros(3 * np_), C0, 0.0, (0.3, 0.3) if pool_fixed else (1.0, 1.0), 0.5, 0.5]
     e_before = score(x0)
     lo = np.r_[np.full(3 * np_, -0.6), [-15, -40, 2.0], -0.4, 0, 0, 0, 0]
     hi = np.r_[np.full(3 * np_, 0.6), [40, 5, 30], 0.4, 5, 5, 5, 5]
