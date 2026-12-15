@@ -98,7 +98,8 @@ def find_markers(bgr_small, water):
 
 # couleur -> distances possibles depuis la ligne de but (règlement : rouge 2 m et 5 m, jaune 5-6 m, vert 6 m)
 # Le vert varie selon les clubs : à Granville (Q1 réel) le plot vert est à 5 m et le jaune à 6 m.
-_COLOR_X = {0: (2.0, 5.0), 1: (5.0, 6.0), 2: (5.0, 6.0), 3: MARKERS_X}
+# Rouge : 2 m et 5 m, et aussi sur la ligne de but à Granville (plot rouge vu à la ligne de but, Q1 et Q4).
+_COLOR_X = {0: (0.0, 2.0, 5.0), 1: (5.0, 6.0), 2: (5.0, 6.0), 3: MARKERS_X}
 
 
 def _hue_class(h):
@@ -332,6 +333,49 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None):
             if c < best[0]:
                 best = (c, sx)
     c_after, xb = best
+    # Une fenêtre peut rester loin (Q4 réel : deuxième fenêtre à 60 px) : rotation de cette seule fenêtre
+    # recherchée à partir de plusieurs panoramiques/inclinaisons, le reste fixé.
+    xb = xb.copy()
+    Qs_, C_, s_, m_ = unpack(xb)
+    wm_ = water(m_)[0]
+    for k in range(np_):
+        fk = [j for j in range(len(frames)) if idx[j] == k]
+        if len(fk) < 2:
+            continue
+
+        def ek(x):
+            Qk = Rot.from_rotvec(x[3 * k:3 * k + 3]).as_matrix()
+            return float(np.median([edge_error(_cam(bases[j], Qk, C_, s_), frames[j][1], L, W, frames[j][2], wm_)
+                                    for j in fk]))
+        e0k = ek(xb)
+        if e0k <= GOOD_EDGE_PX:
+            continue
+        use = fk
+        bestk = (e0k, None)
+        Q0 = Rot.from_rotvec(xb[3 * k:3 * k + 3]).as_matrix()
+
+        def res_k(q, k=k):
+            x = xb.copy()
+            x[3 * k:3 * k + 3] = q
+            return res(x)
+        for yaw in (0.0, 0.08, -0.08, 0.16, -0.16, 0.3, -0.3):
+            for tilt in (0.0, 0.05, -0.05):
+                q0 = Rot.from_matrix(Q0 @ Rot.from_euler("zx", [yaw, tilt]).as_matrix()).as_rotvec()
+                try:
+                    sol = least_squares(res_k, q0, loss="soft_l1", f_scale=4.0, max_nfev=40)
+                except Exception:  # noqa: BLE001
+                    continue
+                x = xb.copy()
+                x[3 * k:3 * k + 3] = sol.x
+                e = ek(x)
+                if e < bestk[0]:
+                    bestk = (e, x)
+            if bestk[0] <= GOOD_EDGE_PX:
+                break
+        if bestk[1] is not None:
+            log(f"calage plan d'eau : fenêtre {k + 1} reprise seule, écart {e0k:.1f} -> {bestk[0]:.1f} px")
+            xb[3 * k:3 * k + 3] = bestk[1][3 * k:3 * k + 3]
+    use = list(range(len(frames)))
     e_after = score(xb)
     Qs, C, s, m = unpack(xb)
     m, goals = water(m)
@@ -425,6 +469,8 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
         dR, dlf, e = np.zeros(3), 0.0, e0
         if e0 > GOOD_EDGE_PX:
             starts = [b.R] if last_good is None else [last_good[0], b.R]
+            if e0 > 20.0:      # très loin : quelques panoramiques autour de l'image (rotation verticale)
+                starts += [b.R @ Rot.from_euler("z", a).as_matrix() for a in (0.08, -0.08, 0.16, -0.16)]
             best = None
             for R0 in starts:
                 f0 = b.K[0, 0] if last_good is None else last_good[1]

@@ -73,3 +73,18 @@ def test_repair_fixes_a_short_wrong_stretch_and_reloads(tmp_path):
     assert err(fixed.camera_at(0.5)) < 1.0
     back = load_track(json.loads(json.dumps(fixed.to_dict())))
     assert abs(err(back.camera_at(3.0)) - err(fixed.camera_at(3.0))) < 1e-6
+
+
+def test_one_window_far_off_is_rescued_alone(tmp_path):
+    from tracking3d.autocalib import PiecewiseTrack
+    out, cam = _setup(tmp_path)
+    P = np.array([[x, y, 0] for x in np.linspace(0, 25, 6) for y in np.linspace(0, 20, 5)], float)
+    rv_ok = Rot.from_matrix(cam.R).as_rotvec()
+    rv_bad = Rot.from_matrix(cam.R @ Rot.from_euler("z", 14, degrees=True).as_matrix()).as_rotvec()
+    C = np.asarray(cam.center, float) + [2.0, 0, 0]
+    p1 = CameraTrack(np.linspace(0, 3, 4), np.array([rv_ok] * 4), np.full(4, cam.K[0, 0]), C, (960, 540), {})
+    p2 = CameraTrack(np.linspace(3, 6, 4), np.array([rv_bad] * 4), np.full(4, cam.K[0, 0]), C, (960, 540), {})
+    tr = PiecewiseTrack([p1, p2])
+    new, q = fit_track(tr, out / "video.mp4", L=29.0, end_s=6, n_frames=16)
+    err = np.median(np.linalg.norm(new.camera_at(5.0).project(P + [2.0, 0, 0]) - cam.project(P), axis=1))
+    assert err < 10, err
