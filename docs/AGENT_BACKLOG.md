@@ -3520,6 +3520,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   de « Hinausstellung »), « Pogodak » / « Zgoditak » (but, croate / slovène), « Gol atılan » (but, turc) refusés « type
   inconnu » ; « Fünfmeter(wurf) » lu exactement comme « penalty » (seul : refusé avec la raison ; « Fünfmeter » + « Tor »
   = tir de penalty marqué). `TYPE_SYNONYMS`, `SITUATION_SYNONYMS`. `tests/test_german_croatian_words_p2_452.py` (7).
+- [x] **P1-453** (passage 276, JUSTESSE des stats par joueuse, entrées 1/2) Case joueuse / passeuse / gardienne « vide »
+  ÉCRITE (« - », « — », « ? », « / », « n/a », « none », « Unknown », « Inconnu(e) », « No assist »…) devenait une joueuse :
+  passe décisive créditée à « none » / « - » (but compté « avec passe décisive »), buteuse « - » dans le tableau des
+  joueuses, gardienne « ? ». Maintenant = joueuse inconnue (case vide). `_file_rows` (`_PLACEHOLDER`,
+  `NO_PLAYER_WORDS`). `tests/test_placeholder_player_p1_453.py` (13 cas, 12 échouent sans le correctif). « x » reste
+  gardé (coche ou initiale ?).
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D

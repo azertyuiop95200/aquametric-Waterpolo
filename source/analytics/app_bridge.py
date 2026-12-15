@@ -2009,6 +2009,9 @@ def _video_time_column(header, records):
 
 # P3-405 : cases « vides » écrites avec un tiret, un point… (jamais lues comme une valeur illisible).
 _PLACEHOLDER = re.compile(r'[-–—_./\\|*?…\s]*')
+# P1-453 : mots d'une case joueuse / passeuse / gardienne « sans valeur » (aucune joueuse, inconnue).
+NO_PLAYER_WORDS = {'none', 'n/a', 'n.a', 'n.a.', 'nil', 'null', 'unknown', 'inconnu', 'inconnue', 'aucun', 'aucune',
+                   'nobody', 'personne', 'no assist', 'sans passe', 'pas de passe', 'non renseigne', 'non renseignee'}
 _TOTAL_ROW = re.compile(r'^(total|totaux|totals?|sous[- ]total|grand total|sum|somme|cumul)\b', re.I)
 
 
@@ -2351,6 +2354,12 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         for key in ('x', 'y'):
             if re.fullmatch(r'\s*-?\d+,\d+\s*', clean[key] or ''):
                 clean[key] = clean[key].strip().replace(',', '.')
+        for key in ('joueur', 'joueur2', 'gardienne', 'nom', 'nom_gardienne'):
+            # P1-453 : case « vide » écrite (« - », « — », « ? », « / », « n/a », « none », « inconnu »…) = joueuse INCONNUE.
+            # Avant, « - » / « none » devenaient une joueuse : passe décisive créditée à « none », buteuse « - » dans le
+            # tableau des joueuses, but « avec passe décisive » alors qu'aucune n'était codée.
+            if clean.get(key) and (_PLACEHOLDER.fullmatch(clean[key]) or _norm_name(clean[key]) in NO_PLAYER_WORDS):
+                clean[key] = ''
         clean['gardienne'] = clean['gardienne'] or row.get('goalkeeper', '') or row.get('gardien', '')
         if not clean['nom']:
             clean['nom'] = split_cap_name(clean['joueur'])[1]  # P2-230 : « 7 Dupont » -> nom gardé
