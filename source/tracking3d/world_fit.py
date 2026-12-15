@@ -714,3 +714,170 @@ def calibrate_world(track, video, L, W, start_s, end_s, log=lambda *a: None, pro
                              progress=lambda k, m: p(60 + int(k * 0.4), m))
     return fixed, goal_lines(fitted, L), {**q, "reparation": {k: v for k, v in q2.items() if k in (
         "images", "corrigees", "non_mesurable_pct", "seuil_px", "fiable_pct")}}
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# R36 : calibration par IMAGES CLÉS ABSOLUES, sans calibration de base.
+# Le bassin et le trépied sont connus (géométrie du match : centre, lignes de but, marges d'eau, focale typique).
+# Chaque image clé (toutes les secondes) est orientée directement sur le bord de l'eau et les plots, en partant de
+# l'image clé précédente (suivi) ou, si elle est perdue, d'une recherche globale. Entre deux images clés,
+# l'orientation est interpolée ; les milieux sont vérifiés et recalés là où la caméra a bougé vite.
+# ---------------------------------------------------------------------------------------------------------------
+
+def match_geometry(track, L):
+    """Géométrie du match tirée d'une trajectoire calée (R35/R36) : centre, lignes de but, marges, focale."""
+    q = (getattr(track, "quality", None) or {})
+    bq = q.get("bassin") or (q.get("controle_eau") or {}).get("bassin") or {}
+    if not bq.get("lignes_de_but_m") or not bq.get("marges_eau_m"):
+        return None
+    ts = np.linspace(float(track.times[0]), float(track.times[-1]), 25)
+    f = float(np.median([track.camera_at(t).K[0, 0] for t in ts]))
+    return {"center": [float(v) for v in np.asarray(track.center, float)], "goals": list(bq["lignes_de_but_m"]),
+            "margins": list(bq["marges_eau_m"]), "focal": f, "image_size": list(track.image_size)}
+
+
+def _look_at_pool(C, L, W):
+    fwd = np.array([L / 2, W / 2, 0.0]) - C
+    fwd /= np.linalg.norm(fwd)
+    right = np.cross(fwd, [0.0, 0.0, 1.0])
+    right /= np.linalg.norm(right)
+    return np.array([right, np.cross(fwd, right), fwd])
+
+
+def _solve_frame(fr, sc, C, size, R0, f0, L, W, outline, margins, goals, search=False, f_ref=None):
+    """Orientation et focale d'une image (centre fixé). Renvoie (R, f, écart au bord px, écart plots m)."""
+    from .bench import marker_error
+    w, h = size
+
+    def cam_of(R, f):
+        K = np.array([[f, 0, w / 2], [0, f, h / 2], [0, 0, 1.0]])
+        return Camera(K, R, -R @ C, tuple(size))
+
+    starts = []
+    if R0 is not None:
+        starts.append((R0, f0))
+    if search or R0 is None:
+        fr_ = f_ref or f0
+        Rref = _look_at_pool(C, L, W)
+        grid = []
+        for yaw in np.arange(-1.2, 1.201, 0.05):
+            Ry = Rref @ Rot.from_euler("z", yaw).as_matrix()
+            for tilt in (-0.15, -0.08, 0.0, 0.08, 0.15):
+                Rt = Rot.from_euler("x", tilt).as_matrix() @ Ry
+                for fk in (0.65, 0.8, 1.0, 1.25, 1.55):
+                    cam = cam_of(Rt, fr_ * fk)
+                    r = np.r_[_edge_residuals(cam, fr, outline, sc), _marker_residuals(cam, fr, sc, L, W, margins, goals)]
+                    grid.append((float(np.sum(np.minimum(np.abs(r), 8.0))), Rt, fr_ * fk))
+        grid.sort(key=lambda g: g[0])
+        starts += [(g[1], g[2]) for g in grid[:4]]
+    best = None
+    for Rs, fs in starts:
+        def res(x, Rs=Rs, fs=fs):
+            R = Rot.from_rotvec(x[:3]).as_matrix() @ Rs
+            cam = cam_of(R, fs * np.exp(x[3]))
+            return np.r_[_edge_residuals(cam, fr, outline, sc), _marker_residuals(cam, fr, sc, L, W, margins, goals),
+                         5.0 * x[3]]
+        try:
+            sol = least_squares(res, np.zeros(4), loss="soft_l1", f_scale=4.0, max_nfev=60)
+        except Exception:  # noqa: BLE001
+            continue
+        R = Rot.from_rotvec(sol.x[:3]).as_matrix() @ Rs
+        f = fs * float(np.exp(sol.x[3]))
+        e = edge_error(cam_of(R, f), fr, L, W, sc, margins)
+        if best is None or e < best[2]:
+            best = (R, f, e)
+        if e <= GOOD_EDGE_PX * 0.5:
+            break
+    if best is None:
+        return None, None, 99.0, None
+    mk = marker_error(cam_of(best[0], best[1]), fr, sc, L, W, margins, goals)
+    return best[0], best[1], best[2], mk
+
+
+def keyframe_calibrate(video, L, W, geo, start_s, end_s, step_s=1.0, log=lambda *a: None, progress=None):
+    """Calibration complète d'un fichier par images clés absolues (R36). Renvoie une trajectoire avec
+    valid_at(t) (CorrectedTrack sur une CameraTrack d'images clés)."""
+    import time as _time
+    from .autocalib import CameraTrack
+    from .calib_check import CorrectedTrack
+    C = np.asarray(geo["center"], float)
+    goals = tuple(geo["goals"])
+    margins = tuple(geo["margins"])
+    f_ref = float(geo["focal"])
+    cap = open_video(video)
+    size = (int(cap.get(3)), int(cap.get(4)))
+    dur = float(cap.get(7) or 0) / float(cap.get(5) or 25.0)
+    cap.release()
+    t1 = min(float(end_s), dur) if dur > 0 else float(end_s)
+    t0 = float(start_s)
+    outline = _outline(L, W, SEG_STEP, margins)
+    t_start = _time.time()
+    budget = float(os.environ.get("AQUAMETRIC_REPAIR_BUDGET_S", "0") or 0) or max(150.0, 0.5 * (t1 - t0))
+    rows = {}            # t -> (R, f, e_bord, ok)
+
+    def good(e, mk):
+        return e <= GOOD_EDGE_PX and (mk is None or mk <= 1.0)
+
+    def nearest_good(t):
+        cand = [(abs(tt - t), tt) for tt, r in rows.items() if r[3]]
+        return rows[min(cand)[1]] if cand else None
+
+    def solve_times(times, label):
+        frames = sample_frames(video, times)
+        for k, (t, fr, sc) in enumerate(frames):
+            ref = nearest_good(t)
+            over = _time.time() - t_start > budget
+            R, f, e, mk = _solve_frame(fr, sc, C, size, ref[0] if ref else None, ref[1] if ref else f_ref, L, W,
+                                       outline, margins, goals, search=False, f_ref=f_ref) if ref else (None, None, 99.0, None)
+            if not good(e, mk) and not over:
+                R2, f2, e2, mk2 = _solve_frame(fr, sc, C, size, R, f or f_ref, L, W, outline, margins, goals,
+                                               search=True, f_ref=f_ref)
+                if R2 is not None and (R is None or (good(e2, mk2) and not good(e, mk)) or e2 < e):
+                    R, f, e, mk = R2, f2, e2, mk2
+            if R is not None:
+                rows[round(float(t), 3)] = (R, f, e, good(e, mk))
+            if progress and k % 20 == 0:
+                progress(int(100 * (_time.time() - t_start) / max(budget, 1)), f"{label} : {k}/{len(frames)}")
+
+    solve_times(np.arange(t0 + 0.25, t1, step_s), "Images clés")
+    for _level in range(3):          # milieux entre images clés : là où la caméra a tourné vite ou une clé est fausse
+        if _time.time() - t_start > budget:
+            break
+        kt = sorted(rows)
+        mids = []
+        for a, c in zip(kt[:-1], kt[1:]):
+            if c - a < 0.12:
+                continue
+            ra, rc = rows[a], rows[c]
+            ang = Rot.from_matrix(ra[0] @ rc[0].T).magnitude()
+            if not (ra[3] and rc[3]) or ang > np.radians(1.5) or abs(np.log(ra[1] / rc[1])) > 0.03:
+                mids.append(round((a + c) / 2, 3))
+        if not mids:
+            break
+        solve_times(np.array(mids), "Vérification entre images clés")
+    kt = sorted(rows)
+    if len(kt) < 2:
+        raise RuntimeError("calibration par images clés impossible (bassin introuvable)")
+    goodt = [t for t in kt if rows[t][3]]
+    if not goodt:
+        raise RuntimeError("calibration par images clés : aucune image juste")
+
+    def pick(t):
+        # image clé fausse : orientation de l'image juste la plus proche (elle ne tire pas l'interpolation des
+        # voisines ; l'instant reste non mesurable)
+        return rows[t] if rows[t][3] else rows[min(goodt, key=lambda g: abs(g - t))]
+    Rs = np.array([pick(t)[0] for t in kt])
+    fs = np.array([pick(t)[1] for t in kt])
+    errs = np.array([rows[t][2] if rows[t][3] else 99.0 for t in kt])
+    n_ok = int(sum(rows[t][3] for t in kt))
+    bassin = {"methode_bassin": "géométrie du match (R36)", "camera_m": [round(float(v), 2) for v in C],
+              "marges_eau_m": list(margins), "lignes_de_but_m": list(goals), "verdict": "bon"}
+    base = CameraTrack(np.array(kt), Rot.from_matrix(Rs).as_rotvec(), fs, C, size,
+                       {"methode": "images clés absolues (R36)", "bassin": bassin})
+    check = {"controle": "images clés absolues", "images": len(kt), "fiable_pct": round(100 * n_ok / len(kt), 1),
+             "non_mesurable_pct": round(100 * (1 - n_ok / len(kt)), 1), "seuil_px": REPAIR_MAX_PX,
+             "duree_s": round(_time.time() - t_start, 1), "bassin": bassin,
+             "budget_depasse": bool(_time.time() - t_start > budget)}
+    log(f"images clés : {len(kt)}, justes {check['fiable_pct']} %, {check['duree_s']} s")
+    return CorrectedTrack(base, kt, np.zeros((len(kt), 3)), np.zeros(len(kt)),
+                          [1.0 if e <= REPAIR_MAX_PX else 0.0 for e in errs], C, check, errs)

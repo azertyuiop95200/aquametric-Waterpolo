@@ -113,3 +113,18 @@ def test_match_geometry_from_another_quarter_is_kept(tmp_path):
     new, q = fit_track(tr, out / "video.mp4", L=29.0, end_s=6, n_frames=10, center_hint=geo)
     assert abs(q["lignes_de_but_m"][0] - 2.0) < 0.05 and abs(q["lignes_de_but_m"][1] - 27.0) < 0.05
     assert np.linalg.norm(np.asarray(new.center) - C) < 0.1 and q["ecart_bord_px"] < 3
+
+
+def test_keyframe_calibration_from_match_geometry_alone(tmp_path):
+    from tracking3d.world_fit import keyframe_calibrate
+    out, cam = _setup(tmp_path)
+    C = np.asarray(cam.center, float) + [2.0, 0, 0]
+    geo = {"center": C.tolist(), "goals": [2.0, 27.0], "margins": [0, 0, 1.0, 1.0], "focal": float(cam.K[0, 0]) * 1.1}
+    tr = keyframe_calibrate(out / "video.mp4", 29.0, 20.0, geo, 0.0, 6.0)
+    P = np.array([[x, y, 0] for x in np.linspace(0, 25, 6) for y in np.linspace(0, 20, 5)], float)
+    for t in (1.0, 3.3, 5.0):
+        err = np.median(np.linalg.norm(tr.camera_at(t).project(P + [2.0, 0, 0]) - cam.project(P), axis=1))
+        assert err < 6 and tr.valid_at(t), (t, err)
+    from tracking3d.calib_check import load_track
+    back = load_track(json.loads(json.dumps(tr.to_dict())))
+    assert np.allclose(back.camera_at(3.3).R, tr.camera_at(3.3).R) and back.valid_at(3.3)

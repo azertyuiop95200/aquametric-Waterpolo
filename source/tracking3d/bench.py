@@ -123,6 +123,23 @@ def run_variant(job_dir: Path, video, variant: str, t0: float, t1: float, L=25.0
                 (out / f"{variant}_mesures.json").write_text(json.dumps(res, ensure_ascii=False), encoding="utf-8")
                 write(etat="fini", pct=100)
                 return
+            if variant == "cles":
+                # R36 : images clés absolues depuis la géométrie du match, sans calibration de base
+                from .world_fit import keyframe_calibrate
+                if not isinstance(center_hint, dict) or "focal" not in center_hint:
+                    raise RuntimeError("géométrie du match inconnue : caler d'abord un autre quart")
+                write(etat="calibration", pct=5)
+                track = keyframe_calibrate(video, L, W, center_hint, t0, t1,
+                                           progress=lambda p, m: write(etat="calibration", pct=min(85, p), message=m))
+                (out / f"{variant}.json").write_text(json.dumps(track.to_dict()), encoding="utf-8")
+                write(etat="mesures", pct=90)
+                res = measure(track, video, t0, t1, n=32, L=L, W=W)
+                res.update({"variante": variant, "debut": t0, "fin": t1, "duree_calibration_s": round(time.time() - t_start, 1),
+                            "duree_totale_s": round(time.time() - t_start, 1), "calage": track.check,
+                            "geometrie": center_hint, "camera_m": [round(float(v), 2) for v in np.asarray(track.center)]})
+                (out / f"{variant}_mesures.json").write_text(json.dumps(res, ensure_ascii=False), encoding="utf-8")
+                write(etat="fini", pct=100)
+                return
             base_f = out / f"base_{int(t0)}_{int(t1)}.json"
             if base_f.exists():
                 track = load_track(json.loads(base_f.read_text(encoding="utf-8")))

@@ -306,6 +306,47 @@ def _sibling_center(db, job, geometry=False):
     return None
 
 
+def _match_geometry(db, job, include_self=False):
+    """R36 : géométrie du match (centre du trépied, lignes de but, marges d'eau, focale typique) tirée du fichier
+    du même match le mieux calé (analyse R35/R36 ou banc d'essai)."""
+    try:
+        from local_start_routes import LocalMatch, _schema
+        from tracking3d.calib_check import load_track
+        from tracking3d.world_fit import match_geometry
+        _schema(db)
+        best = None
+        for m in db.query(LocalMatch).filter(LocalMatch.owner_id == job.owner_id).all():
+            ids = json.loads(m.job_ids_json or "[]")
+            if job.id not in ids:
+                continue
+            for jid in ids:
+                if jid == job.id and not include_self:
+                    continue
+                other = db.get(Tracking3DJob, jid)
+                if other is None:
+                    continue
+                for f in (_dir(other) / "camera_track.json", _dir(other) / "banc" / "repare.json",
+                          _dir(other) / "banc" / "cles.json"):
+                    if not f.exists():
+                        continue
+                    try:
+                        tr = load_track(json.loads(f.read_text(encoding="utf-8")))
+                    except (ValueError, KeyError):
+                        continue
+                    geo = match_geometry(tr, 25.0)
+                    if geo is None:
+                        continue
+                    chk = getattr(tr, "check", {}) or {}
+                    bq = (tr.quality or {}).get("bassin") or {}
+                    score = float(chk.get("fiable_pct") or 0) - 10.0 * float(bq.get("ecart_bord_px") or 0) \
+                        - (200 if bq.get("verdict") == "faux" else 0)
+                    if best is None or score > best[0]:
+                        best = (score, geo)
+        return best[1] if best else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _ocr_state_safe():
     try:
         from tracking3d.ocr import ocr_status
