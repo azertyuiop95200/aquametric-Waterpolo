@@ -3655,6 +3655,28 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `dashboard.html` (« … UTC ») passé aussi à l'heure de Paris pour la cohérence. Restent en UTC ÉCRIT : « généré le … UTC »
   du rapport. Test : `tests/test_heure_paris_p2_424.py` (3 tests).
 
+- [x] **P2-471** (passage 281, exhaustivité / justesse des stats par joueuse, entrées 1/2) Rapprochement des noms
+  sensible à l'ordre des mots : « Marie Dupont » (journal / feuille sans bonnet) ≠ « DUPONT Marie » ≠ « Dupont, Marie »
+  (autre fichier) → deux lignes pour la même joueuse (stats coupées en deux), faux écarts feuille ↔ codage, faux
+  conflit « bonnet 7 nommé … puis … ». Nouveau `app_bridge.person_key` (mots triés, casse / accents / virgule ignorés,
+  aucune initiale devinée : « Dupont M. » reste à part), utilisé par `_register_name`, `_join_name_only_players`,
+  nouveau `_unify_name_only_spellings` (écritures d'un même nom sans bonnet réunies sous la première, listé « à
+  vérifier »), `box_score._merge_name_only`, clé de doublon des lignes sans bonnet de `parse_files`,
+  `_coded_keys_by_name` / `_coded_keys_for_row`. `tests/test_name_word_order_p2_471.py` (8 tests).
+- [x] **P2-472** (passage 281, suite de la lacune P2-468) Colonnes « Nom » + « Prénom » séparées (« Last name » +
+  « First name », « Nachname » + « Vorname », « Apellido » + « Nombre », « Nume » + « Prenume »…) : avant, seul le nom
+  de famille lu (« Prénom » non lue) → deux sœurs de la même équipe confondues en une joueuse. Réunies en « Prénom Nom »
+  quand le fichier a EXACTEMENT une colonne de chaque (`app_bridge.first_last_name_columns` / `join_first_last` ;
+  journal : colonne « Nom complet » ; feuille de totaux : colonne `nom`) ; prénom déjà écrit dans le nom : pas répété.
+  Rapprochement avec un autre fichier « DUPONT Marie » via P2-471. `tests/test_first_last_name_columns_p2_472.py`
+  (8 tests). Limite : un fichier « Nom » seul (« Dupont ») n'est PAS relié à « Marie Dupont » (rien deviné).
+- [x] **P2-473** (passage 281, cohérence entre pages : fiche joueuse / effectif) `services/player_coded_stats._norm`
+  sensible à l'ordre des mots : joueuse de l'effectif « Marie Dupont » jamais retrouvée dans un match importé où elle
+  est écrite « DUPONT Marie » (feuilles officielles FFN / World Aquatics : nom de famille d'abord) — fiche joueuse sans
+  ce match, ligne « hors effectif » au cumul de l'équipe. `_norm` trie maintenant les mots (casse, accents, ponctuation
+  ignorés, aucune initiale devinée) ; ajout à l'effectif (`main.py`, P2-338) : « DUPONT Marie » au même bonnet que
+  « Marie Dupont » n'est plus une 2e fiche. `tests/test_player_name_word_order_p2_473.py` (5 tests).
+
 ### P3 — nettoyage / optimisation
 
 - [x] **P3-423** (passage 271, accessibilité — jamais sondée) Champs de formulaire SANS nom accessible (lecteur d'écran :
@@ -8879,3 +8901,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : rapprochement par nom insensible à l'ordre des mots (« Marie Dupont » = « Dupont Marie ») dans
   `_norm_name`-based matching (feuille, journal, fiches), colonnes Nom + Prénom réunies.
+
+
+### 2026-12-15 ~04:40–05:20 UTC (passage 281)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 280.
+- Sondes nouvelles (pistes du passage 280) : (1) noms identiques écrits dans un autre ordre (« Marie Dupont » /
+  « DUPONT Marie » / « Dupont, Marie ») entre deux fichiers → deux joueuses, faux écarts, faux conflits → P2-471 ;
+  (2) colonnes « Nom » + « Prénom » séparées → prénom perdu, sœurs confondues → P2-472 ; (3) même défaut d'ordre des
+  mots entre l'effectif de l'équipe et les matchs importés (fiche joueuse, cumul « hors effectif », doublon à l'ajout
+  d'une joueuse) → P2-473.
+- Fait : P2-471, P2-472, P2-473.
+- Tests : 21 cas ajoutés ; suite complète locale (fichiers rapidocr ignorés) : 3 256 passés / 22 sautés en 11 min 19
+  (P2-471 + P2-472, poussés), puis 3 261 passés / 22 sautés en 12 min 23 (P2-473).
+- Lacunes : un fichier « Nom » seul (« Dupont ») n'est pas relié à « Marie Dupont » d'un autre fichier (volontaire :
+  sœurs) ; `services/simulation._norm` (scouting) toujours sensible à l'ordre des mots (P3) ; « Prénom gardienne » /
+  « Nom gardienne » séparés non réunis (rare).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : sondes de cohérence fiche joueuse ↔ rapport du match ↔ export .zip sur un import multi-fichiers réel
+  (TestClient), noms translittérés différemment (« Jelena Petrović » / « Petrovic Jelena ») dans le cumul d'équipe.

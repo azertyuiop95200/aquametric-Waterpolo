@@ -28,7 +28,9 @@ BOX_COLUMNS = {"buts": "buts", "tirs": "tirs", "passes_decisives": "passes_dec",
 
 def _norm(x):
     x = fold_ascii(x)  # P2-430 : un nom cyrillique / grec n'est plus réduit à « » (toutes égales entre elles)
-    return " ".join("".join(c if c.isalnum() else " " for c in x).split())
+    # P2-473 : mots triés — « DUPONT Marie » (feuilles officielles : nom de famille d'abord) = « Marie Dupont » de
+    # l'effectif ; avant, la joueuse n'était jamais retrouvée par son nom (fiche joueuse vide, ligne « hors effectif »).
+    return " ".join(sorted("".join(c if c.isalnum() else " " for c in x).split()))
 
 
 def _side(match, coding, team_name):

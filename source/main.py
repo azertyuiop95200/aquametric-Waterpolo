@@ -504,7 +504,9 @@ def add_player(team_id: int, request: Request, name: str = Form(...), cap_number
     # partagées entre deux fiches)
     same = select(Player).where(Player.team_id == team.id,
                                 Player.cap_number.is_(None) if cap is None else Player.cap_number == cap)
-    if not any((p.name or "").strip().casefold() == name.casefold() for p in db.scalars(same).all()):
+    # P2-473 : « DUPONT Marie » = « Marie Dupont » (ordre des mots, casse, accents ignorés)
+    from services.player_coded_stats import _norm as _player_key
+    if not any(_player_key(p.name) == _player_key(name) for p in db.scalars(same).all()):
         db.add(Player(team_id=team.id, name=name, cap_number=cap))
         db.commit()
     return RedirectResponse(f"/teams/{team_id}", status_code=303)
