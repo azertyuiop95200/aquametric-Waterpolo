@@ -9148,3 +9148,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : sonde de bout en bout du rapport statistique après corrections sur place (position / situation modifiées →
   tableaux par zone / situation à jour).
+
+
+### 2026-12-15 ~11:40–12:30 UTC (passage 288)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ; P1-296 : vraie capture YouTube ;
+  P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 287.
+- Sonde (piste du passage 287, TestClient) : situation, position et équipe corrigées puis enregistrées via l'API du
+  codage → score, zones de tir et situations du rapport statistique à jour (correct). Export CSV d'un match réimporté
+  dans un nouveau match → rapport identique (correct). Feuille par joueuse exportée réimportée → feuille de totaux,
+  score juste (correct).
+- Fait : P3-490 (aller-retour GET → POST de l'API du codage n'invente plus une prolongation de 8:00), P2-490 (tableau de
+  totaux par équipe / par période importé : refus expliqué, formats acceptés rappelés).
+- Tests : 6 cas ajoutés ; analytics 984 passés ; suite complète locale (fichiers rapidocr ignorés) : 3 308 passés /
+  22 sautés en 12 min 39 (P3-490 + P2-490).
+- Lacunes : import réel d'un tableau de totaux par équipe (sans joueuses) non fait (P2, à faire comme feuille de totaux
+  sans chronologie, jamais converti en actions datées).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : import d'un tableau de totaux par équipe comme feuille de totaux (score / tirs / exclusions par équipe).
