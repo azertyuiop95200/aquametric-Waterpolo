@@ -3687,6 +3687,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Libellés inchangés dès qu'une situation est codée ; export CSV inchangé (convention P1-315 documentée).
   `tests/test_default_situation_not_presented_p2_474.py` (4 tests).
 
+- [x] **P2-475** (passage 282, suite de P2-474, entrées 1/2) Dossier .zip d'un match sans aucune situation de jeu codée :
+  `07_statistiques/README.txt` dit maintenant que `buts_jeu_place` / `tirs_jeu_place` du tableur par joueuse réunissent
+  tous les tirs hors penalty (convention P1-315), sans vérification du 6 contre 6 (`match_stats_routes`, notes du
+  README). `tests/test_export_default_situation_readme_p2_475.py` (2 tests).
+
 ### P3 — nettoyage / optimisation
 
 - [x] **P3-474** (passage 282, lacune du passage 281) `services/simulation` (scouting) : joueuses rapprochées par
@@ -8946,13 +8951,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   au tableur de la page, rapport du dossier 4 – 2 cohérent, chronologie et durées en tête vérifiées à la main) : aucun
   écart ; import de 2 × 480 actions : pages en ≤ 0,2 s. Écart trouvé : match sans AUCUNE situation codée → « Jeu placé
   (6c6) » présenté comme saisi (infobulles, tableau par situation, gardiennes, contrôle « tirs saisis ») → P2-474.
-- Fait : P2-474, P3-474 (clé de nom de joueuse du scouting insensible à l'ordre des mots).
-- Tests : 6 cas ajoutés ; suite complète locale (fichiers rapidocr ignorés) : 3 264 passés / 22 sautés en 10 min 37
-  (P2-474 sans la colonne gardiennes), puis analytics + simulation + tests ciblés : 1 116 passés.
+- Fait : P2-474, P3-474 (clé de nom de joueuse du scouting insensible à l'ordre des mots), P2-475 (README du .zip).
+- Tests : 8 cas ajoutés ; suite complète locale (fichiers rapidocr ignorés) : 3 264 passés / 22 sautés en 10 min 37
+  (P2-474 sans la colonne gardiennes), analytics + simulation : 1 116 passés, puis 3 269 passés / 22 sautés en 10 min 26 (P2-475).
 - Lacunes : export CSV par joueuse garde `buts_jeu_place` = total quand aucune situation n'est codée (convention P1-315,
-  testée et documentée — piste : en-tête explicatif dans le README de 07_statistiques) ; numérotation des dossiers du
+  testée ; maintenant dite dans le README, P2-475) ; numérotation des dossiers du
   .zip en double (`07_rosters` / `07_statistiques`, `08_official_context` / `08_suivi_video`) — P3 cosmétique.
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
-  à défaut : README de 07_statistiques (situation vide = jeu placé dans le tableur), sondes « Ajouter » un fichier à un
+  à défaut : sondes « Ajouter » un fichier à un
   match codé dans l'application (situations par défaut de l'interface de codage vs fichier sans situation).

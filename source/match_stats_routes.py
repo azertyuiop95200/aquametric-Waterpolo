@@ -973,6 +973,12 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
             notes.append("statistiques_equipes.csv / statistiques_joueuses.csv / statistiques_periodes.csv : "
                          "indicateurs calculés (tableur) ; "
                          "cellule vide = non mesuré, jamais zéro.")
+            if stats.get("situations_tirs_codees") is False and any(stats.get("tirs_joueuse_situation") or {}):
+                # P2-475 : convention P1-315 (situation vide = jeu placé) dite dans le dossier, comme dans le rapport.
+                notes.append("statistiques_joueuses.csv : aucune situation de jeu n'est codée dans ce match — les colonnes "
+                             "buts_jeu_place / tirs_jeu_place réunissent tous les tirs hors penalty (situation vide = jeu "
+                             "placé par convention), sans vérification du 6 contre 6 ; les autres situations restent vides "
+                             "(non mesurées).")
             roster = stats.get("noms_joueuses") or {}
             if roster:
                 # P2-233 : effectif lu dans les fichiers importés (07_rosters ne liste que les effectifs saisis dans l'appli).
