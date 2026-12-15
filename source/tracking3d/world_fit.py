@@ -39,6 +39,7 @@ from .video import open_video
 MARKERS_X = (0.0, 2.0, 5.0, 6.0)
 DECK_Y = 0.4            # plots posés au bord, juste au-delà de l'eau (m) : valeur de départ, ajustée
 MARKER_CAP_PX = 12.0
+REPAIR_MAX_PX = 9.0     # au-delà (bord de l'eau, image de 640 px), l'instant est déclaré non mesurable
 SEG_STEP = 2.0          # m : contour en segments (une droite se projette en droite), peu de sommets suffisent
 FOCAL_W = float(os.environ.get("AQUAMETRIC_FOCAL_W", "200"))   # focale de l'autocalibration (rotations) : fiable
 GOOD_EDGE_PX = 6.0      # écart médian (image de 640 px) en dessous duquel le calage est jugé bon
@@ -451,6 +452,15 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
             if best is not None and best[0] < 0.5 * e0:
                 dR, dlf, e = best[1][:3], float(best[1][3]), best[0]
         Rn = Rot.from_rotvec(dR).as_matrix() @ b.R
+        # contrôle indépendant par les plots : bord de l'eau juste mais plots à plus d'un mètre = l'image a
+        # glissé le long du bassin (vue serrée où seul le bord opposé est visible) -> non mesurable
+        from .bench import marker_error
+        K = b.K.copy()
+        K[0, 0] *= np.exp(dlf)
+        K[1, 1] *= np.exp(dlf)
+        mk = marker_error(Camera(K, Rn, -Rn @ C, b.image_size), fr, sc, L, W, margins, goals)
+        if mk is not None and mk > 1.0:
+            e = max(e, 99.0)
         return dR, dlf, e, e0, (Rn, b.K[0, 0] * np.exp(dlf))
 
     rows = {}                                  # t -> (dR, dlf, e, e0)
@@ -485,13 +495,13 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
     rv = [rows[t][0] for t in kt]
     lf = [rows[t][1] for t in kt]
     errs = [rows[t][2] for t in kt]
-    ious = [1.0 if e <= 2.5 * GOOD_EDGE_PX else 0.0 for e in errs]
+    ious = [1.0 if e <= REPAIR_MAX_PX else 0.0 for e in errs]
     n_fix = sum(1 for t in kt if rows[t][3] > GOOD_EDGE_PX and rows[t][2] < rows[t][3])
     n_bad = sum(1 for e in errs if e > GOOD_EDGE_PX)
     n = max(1, len(kt))
     quality = {**(getattr(track, "quality", None) or {}),
                "controle": "réparation image par image", "images": len(kt), "corrigees": n_fix,
-               "non_mesurable_pct": round(100 * n_bad / n, 1), "seuil_px": round(2.5 * GOOD_EDGE_PX, 1),
+               "non_mesurable_pct": round(100 * n_bad / n, 1), "seuil_px": REPAIR_MAX_PX,
                "fiable_pct": round(100 * (1 - n_bad / n), 1)}
     log(f"réparation : {n_fix} image(s) recalée(s), {n_bad} encore fausse(s) sur {len(kt)}")
     return CorrectedTrack(track, kt, rv, lf, ious, C, quality, errs), quality

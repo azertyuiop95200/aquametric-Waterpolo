@@ -72,13 +72,21 @@ def measure(track, video, t0, t1, n=32, L=25.0, W=20.0):
         mk = marker_error(cam, fr, sc, L, W, margins, goal_lines(track, L), dets)
         j = iou(cam, fr, L, W, sc, margins)
         good = e <= GOOD_EDGE and (mk is None or mk <= GOOD_MARK)
+        # instant déclaré « non mesurable » par la calibration : aucune position n'y est publiée, il n'est
+        # donc ni bon ni faux, mais compté à part (il doit rester rare)
+        valid = bool(track.valid_at(t)) if hasattr(track, "valid_at") else True
         rows.append({"t": round(t, 1), "bord_px": round(e, 1), "plots_m": None if mk is None else round(mk, 2),
-                     "plots_vus": int(len(fr.markers)), "plots": dets, "iou": round(j, 3), "bonne": bool(good)})
+                     "plots_vus": int(len(fr.markers)), "plots": dets, "iou": round(j, 3), "bonne": bool(good),
+                     "mesurable": valid})
     if not rows:
         return {"images": 0}
     b = [r["bord_px"] for r in rows]
     p = [r["plots_m"] for r in rows if r["plots_m"] is not None]
+    meas = [r for r in rows if r["mesurable"]]
     return {"images": len(rows), "bonnes_pct": round(100 * sum(r["bonne"] for r in rows) / len(rows), 1),
+            "bonnes_parmi_mesurables_pct": round(100 * sum(r["bonne"] for r in meas) / max(1, len(meas)), 1),
+            "fausses_publiees": sum(1 for r in meas if not r["bonne"]),
+            "non_mesurables_pct": round(100 * (len(rows) - len(meas)) / len(rows), 1),
             "bord_px_median": round(float(np.median(b)), 1), "plots_m_median": round(float(np.median(p)), 2) if p else None,
             "iou_median": round(float(np.median([r["iou"] for r in rows])), 3), "detail": rows}
 
