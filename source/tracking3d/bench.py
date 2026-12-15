@@ -46,7 +46,16 @@ def marker_error(cam, fr, sc, L=25.0, W=20.0, m=(1.0, 1.0, 0.3, 0.3), goals=None
         if not np.all(np.isfinite(P)) or not (-3 < P[0] < L + 3) or not (far or near):
             continue
         errs.append(float(np.min(np.abs(xs - P[0]))))
-    return float(np.median(errs)) if errs else None
+    if not errs:
+        return None
+    # Les détections à plus de 1,5 m de tout repère de leur couleur ne sont pas des plots (logo, objet posé
+    # près du but) : écartées, à condition qu'au moins la moitié des détections soient retrouvées. Sinon
+    # (calibration fausse, ou plots introuvables), l'écart brut est rendu : l'image comptera comme mauvaise.
+    e = np.array(errs)
+    ok = e <= 1.5
+    if ok.sum() >= max(2, 0.5 * len(e)):
+        return float(np.median(e[ok]))
+    return float(np.median(e))
 
 
 def measure(track, video, t0, t1, n=32, L=25.0, W=20.0):
