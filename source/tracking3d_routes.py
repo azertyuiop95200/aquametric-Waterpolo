@@ -341,8 +341,23 @@ def _match_geometry(db, job, include_self=False):
                     score = float(chk.get("fiable_pct") or 0) - 10.0 * float(bq.get("ecart_bord_px") or 0) \
                         - (200 if bq.get("verdict") == "faux" else 0)
                     if best is None or score > best[0]:
-                        best = (score, geo)
-        return best[1] if best else None
+                        best = (score, geo, tr, other, f)
+        if best is None:
+            return None
+        geo = best[1]
+        if not geo.get("plots"):
+            # carte des plots apprise une fois sur le fichier de référence (mise en cache)
+            _, _, tr, other, f = best
+            cache = _dir(other) / "banc" / f"plots_{f.stem}.json"
+            try:
+                geo["plots"] = json.loads(cache.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                from tracking3d.world_fit import learn_cone_map
+                t0, t1 = float(tr.times[0]), float(tr.times[-1])
+                geo["plots"] = learn_cone_map(tr, _video_path(other), 25.0, 20.0, t0, t1)
+                cache.parent.mkdir(exist_ok=True)
+                cache.write_text(json.dumps(geo["plots"]), encoding="utf-8")
+        return geo
     except Exception:  # noqa: BLE001
         return None
 
@@ -768,7 +783,8 @@ def tracking_diagnostic(job_id: int, request: Request, t: float = 60.0, masque: 
                 cv2.circle(img, (int(x / sc), int(y / sc)), 18, pal[int(c)], 3)
             for c in range(4):
                 bq = (getattr(track, "quality", None) or {}).get("bassin") or {}
-                for P in _marker_points(L, W, bq.get("marges_eau_m") or (1.0, 1.0, 0.3, 0.3), c, goal_lines(track, L)):
+                for P in _marker_points(L, W, bq.get("marges_eau_m") or (1.0, 1.0, 0.3, 0.3), c, goal_lines(track, L),
+                                        bq.get("plots_appris")):
                     q = cam.project(np.array([P]))[0]
                     if np.all(np.isfinite(q)) and abs(q[0]) < 1e5:
                         cv2.drawMarker(img, (int(q[0]), int(q[1])), pal[c], cv2.MARKER_CROSS, 22, 2)

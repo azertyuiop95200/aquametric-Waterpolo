@@ -26,7 +26,7 @@ GOOD_MARK = 0.5          # m, le long du bassin
 _RUNNING: dict[str, threading.Thread] = {}
 
 
-def marker_error(cam, fr, sc, L=25.0, W=20.0, m=(1.0, 1.0, 0.3, 0.3), goals=None, details=None):
+def marker_error(cam, fr, sc, L=25.0, W=20.0, m=(1.0, 1.0, 0.3, 0.3), goals=None, details=None, cmap=None):
     """Écart (m) le long du bassin entre chaque plot vu et le repère réglementaire le plus proche de sa
     couleur. Le plot est ramené sur le plan horizontal de la plage : la distance du plot au bord (inconnue,
     plots posés plus ou moins loin de l'eau) ne compte pas, seule sa position le long du bassin."""
@@ -35,9 +35,7 @@ def marker_error(cam, fr, sc, L=25.0, W=20.0, m=(1.0, 1.0, 0.3, 0.3), goals=None
         return None
     errs = []
     for x, y, c in obs:
-        base = _COLOR_X.get(int(c))
         g0, g1 = goals if goals is not None else (0.0, L)
-        xs = np.array(sorted(set([g0 + v for v in base] + [g1 - v for v in base] + ([(g0 + g1) / 2] if int(c) == 3 else []))))
         P = cam.backproject_to_height(np.array([x / sc, y / sc]), 0.15)
         # plot sur la plage, à moins de 3 m du bord d'eau (un panneau publicitaire sur le mur du fond retombe
         # bien plus loin quand on le ramène sur ce plan)
@@ -46,6 +44,8 @@ def marker_error(cam, fr, sc, L=25.0, W=20.0, m=(1.0, 1.0, 0.3, 0.3), goals=None
         # derrière une ligne de but il n'y a pas de repère du terrain (objets posés près des buts)
         if not np.all(np.isfinite(P)) or not (g0 - 0.7 < P[0] < g1 + 0.7) or not (far or near):
             continue
+        from .world_fit import _cone_xs
+        xs = np.array(_cone_xs(L, int(c), goals, cmap, ("far" if far else "near") if cmap else None) or [1e9])
         errs.append(float(np.min(np.abs(xs - P[0]))))
         if details is not None:
             details.append([round(float(x), 1), round(float(y), 1), int(c), round(float(P[0]), 2), round(errs[-1], 2)])
@@ -69,7 +69,8 @@ def measure(track, video, t0, t1, n=32, L=25.0, W=20.0):
         cam = track.camera_at(t)
         e = edge_error(cam, fr, L, W, sc, margins)
         dets = []
-        mk = marker_error(cam, fr, sc, L, W, margins, goal_lines(track, L), dets)
+        cmap = ((track.quality or {}).get("bassin") or {}).get("plots_appris")
+        mk = marker_error(cam, fr, sc, L, W, margins, goal_lines(track, L), dets, cmap=cmap)
         j = iou(cam, fr, L, W, sc, margins)
         good = e <= GOOD_EDGE and (mk is None or mk <= GOOD_MARK)
         # instant déclaré « non mesurable » par la calibration : aucune position n'y est publiée, il n'est

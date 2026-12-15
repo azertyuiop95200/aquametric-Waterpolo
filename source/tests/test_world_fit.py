@@ -128,3 +128,13 @@ def test_keyframe_calibration_from_match_geometry_alone(tmp_path):
     from tracking3d.calib_check import load_track
     back = load_track(json.loads(json.dumps(tr.to_dict())))
     assert np.allclose(back.camera_at(3.3).R, tr.camera_at(3.3).R) and back.valid_at(3.3)
+
+
+def test_cone_map_is_learned_from_a_good_calibration(tmp_path):
+    from tracking3d.world_fit import learn_cone_map
+    out, cam = _setup(tmp_path)
+    tr = CameraTrack(np.linspace(0, 6, 4), np.array([Rot.from_matrix(cam.R).as_rotvec()] * 4), np.full(4, cam.K[0, 0]),
+                     np.asarray(cam.center, float), (960, 540), {"bassin": {"marges_eau_m": [2, 2, 1, 1]}})
+    cmap = learn_cone_map(tr, out / "video.mp4", 25.0, 20.0, 0.0, 6.0, n=12)
+    red = sorted(cmap["0"].get("far", []) + cmap["0"].get("near", []))
+    assert any(abs(x - 2.0) < 0.4 for x in red) and any(abs(x - 23.0) < 0.4 for x in red), cmap

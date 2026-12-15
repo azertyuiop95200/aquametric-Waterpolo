@@ -164,13 +164,68 @@ def goal_lines(track, L):
     return (float(g[0]), float(g[1])) if g else (0.0, float(L))
 
 
-def _marker_points(L, W, m, cls=3, goals=None):
+def _cone_xs(L, cls, goals=None, cmap=None, side=None):
+    """Positions (x, m) attendues des plots d'une couleur : celles APPRISES sur ce bassin (carte des plots,
+    R36) si disponibles, sinon le règlement."""
+    if cmap and str(int(cls)) in cmap:
+        c = cmap[str(int(cls))]
+        if side is None:
+            return sorted(set(c.get("near", []) + c.get("far", [])))
+        return list(c.get(side, []))
     base = _COLOR_X.get(int(cls), MARKERS_X)
     g0, g1 = goals if goals is not None else (0.0, L)
-    xs = sorted(set([g0 + x for x in base] + [g1 - x for x in base] + ([(g0 + g1) / 2] if cls == 3 else [])))
-    far = [[x, W + m[3] + DECK_Y, 0.15] for x in xs]
-    near = [[x, -m[2] - DECK_Y, 0.15] for x in xs]
-    return np.array(far + near, float)
+    return sorted(set([g0 + x for x in base] + [g1 - x for x in base] + ([(g0 + g1) / 2] if cls == 3 else [])))
+
+
+def _marker_points(L, W, m, cls=3, goals=None, cmap=None):
+    far = [[x, W + m[3] + DECK_Y, 0.15] for x in _cone_xs(L, cls, goals, cmap, "far" if cmap else None)]
+    near = [[x, -m[2] - DECK_Y, 0.15] for x in _cone_xs(L, cls, goals, cmap, "near" if cmap else None)]
+    return np.array(far + near, float).reshape(-1, 3)
+
+
+def learn_cone_map(track, video, L, W, start_s, end_s, n=80, log=lambda *a: None):
+    """Carte des plots de CE bassin : chaque plot vu sur des images bien calées est ramené sur la plage,
+    regroupé par couleur et par côté ; les groupes vus souvent donnent la position réelle des plots (à
+    Granville : vert à 5 m, jaune à 6 m, rouge sur la ligne de but, ce que le règlement seul ne dit pas)."""
+    margins = tuple(((getattr(track, "quality", None) or {}).get("bassin") or {}).get("marges_eau_m") or (0, 0, 0.3, 0.3))
+    pts = {}
+    frames = sample_frames(video, np.linspace(start_s + 0.5, end_s - 0.5, n))
+    used = 0
+    for t, fr, sc in frames:
+        if hasattr(track, "valid_at") and not track.valid_at(t):
+            continue
+        cam = track.camera_at(t)
+        if edge_error(cam, fr, L, W, sc, margins) > GOOD_EDGE_PX:
+            continue
+        used += 1
+        for x, y, c in getattr(fr, "markers", np.zeros((0, 3))):
+            P = cam.backproject_to_height(np.array([x / sc, y / sc]), 0.15)
+            if not np.all(np.isfinite(P)) or not (-1 < P[0] < L + 1):
+                continue
+            if W + margins[3] - 0.5 <= P[1] <= W + margins[3] + 2.0:
+                side = "far"
+            elif -margins[2] - 2.0 <= P[1] <= -margins[2] + 0.5:
+                side = "near"
+            else:
+                continue
+            pts.setdefault((int(c), side), []).append(float(P[0]))
+    cmap = {}
+    min_n = max(3, int(0.08 * used))
+    for (c, side), xs in pts.items():
+        xs = np.sort(np.array(xs))
+        groups, cur = [], [xs[0]]
+        for v in xs[1:]:
+            if v - cur[-1] <= 0.6:
+                cur.append(v)
+            else:
+                groups.append(cur)
+                cur = [v]
+        groups.append(cur)
+        keep = [round(float(np.median(g)), 2) for g in groups if len(g) >= min_n]
+        if keep:
+            cmap.setdefault(str(c), {})[side] = keep
+    log(f"carte des plots : {cmap} ({used} images)")
+    return cmap
 
 
 def _pieces(track):
@@ -266,7 +321,7 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None, center_hint=No
         wm, goals = water(m)
         pts = _outline(L, W, SEG_STEP, wm)
         out = []
-        mks = {c: _marker_points(L, W, wm, c, goals) for c in range(4)}
+        mks = {c: _marker_points(L, W, wm, c, goals, cmap_fit) for c in range(4)}
         for k in use:
             (t, fr, sc), i, b = frames[k], idx[k], bases[k]
             cam = _cam(b, Qs[i], C, s)
@@ -309,6 +364,7 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None, center_hint=No
         return float(np.median(e))
 
     geo = center_hint if isinstance(center_hint, dict) else None
+    cmap_fit = (geo or {}).get("plots")
     if geo is not None:
         center_hint = geo.get("center")
     hint = None if center_hint is None else np.asarray(center_hint, float)
@@ -430,6 +486,7 @@ def fit_world(track, frames, L=25.0, W=20.0, log=lambda *a: None, center_hint=No
                "camera_m": [round(float(v), 1) for v in C], "focale_facteur": round(s, 3),
                "marges_eau_m": [round(float(v), 2) for v in m],
                "lignes_de_but_m": [round(float(v), 2) for v in goals],
+               "plots_appris": cmap_fit,
                "verdict": "bon" if e_after <= GOOD_EDGE_PX else ("douteux" if e_after <= 2.5 * GOOD_EDGE_PX else "faux")}
     log(f"calage plan d'eau : écart au bord {e_before:.1f} -> {e_after:.1f} px, caméra {quality['camera_m']}, "
         f"focale ×{s:.3f}, verdict {quality['verdict']}")
@@ -471,7 +528,7 @@ def fit_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, n_frames=48
     return fit_world(track, frames, L, W, log, center_hint=center_hint)
 
 
-def _marker_residuals(cam, fr, sc, L, W, m, goals=None, w=0.5):
+def _marker_residuals(cam, fr, sc, L, W, m, goals=None, w=0.5, cmap=None):
     obs = getattr(fr, "markers", None)
     out = np.zeros(MAX_MARKERS)
     if obs is None or not len(obs):
@@ -481,7 +538,7 @@ def _marker_residuals(cam, fr, sc, L, W, m, goals=None, w=0.5):
         sel = obs[:, 2] == c
         if not sel.any():
             continue
-        mk = _marker_points(L, W, m, c, goals)
+        mk = _marker_points(L, W, m, c, goals, cmap)
         Xc = mk @ cam.R.T + cam.t
         ok = Xc[:, 2] > 0.5
         if ok.any():
@@ -504,6 +561,7 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
     t1 = min(float(end_s) if end_s is not None else float(track.times[-1]), float(track.times[-1]))
     outline = _outline(L, W, SEG_STEP, margins)
     goals = goal_lines(track, L)
+    cmap = (((getattr(track, "quality", None) or {}).get("bassin") or {}).get("plots_appris"))
     C = np.asarray(track.center, float)
 
     def fix(t, fr, sc, last_good):
@@ -526,7 +584,7 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
                     K[0, 0] *= np.exp(x[3])
                     K[1, 1] *= np.exp(x[3])
                     cam = Camera(K, R, -R @ C, b.image_size)
-                    return np.r_[_edge_residuals(cam, fr, outline, sc), _marker_residuals(cam, fr, sc, L, W, margins, goals),
+                    return np.r_[_edge_residuals(cam, fr, outline, sc), _marker_residuals(cam, fr, sc, L, W, margins, goals, cmap=cmap),
                                  20.0 * (x[3] - x0[3])]
                 try:
                     sol = least_squares(res, x0, loss="soft_l1", f_scale=4.0, max_nfev=80)
@@ -561,7 +619,7 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
                             K[0, 0] = K[1, 1] = fref * fk
                             cam = Camera(K, Rt, -Rt @ C, b.image_size)
                             r = np.r_[_edge_residuals(cam, fr, outline, sc),
-                                      _marker_residuals(cam, fr, sc, L, W, margins, goals)]
+                                      _marker_residuals(cam, fr, sc, L, W, margins, goals, cmap=cmap)]
                             grid.append((float(np.sum(np.minimum(np.abs(r), 8.0))), Rt, fref * fk))
                 grid.sort(key=lambda g: g[0])
                 for _, Rt, f in grid[:4]:
@@ -574,7 +632,7 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
                         K[1, 1] *= np.exp(x[3])
                         cam = Camera(K, R, -R @ C, b.image_size)
                         return np.r_[_edge_residuals(cam, fr, outline, sc),
-                                     _marker_residuals(cam, fr, sc, L, W, margins, goals), 5.0 * (x[3] - x0[3])]
+                                     _marker_residuals(cam, fr, sc, L, W, margins, goals, cmap=cmap), 5.0 * (x[3] - x0[3])]
                     try:
                         sol = least_squares(res2, x0, loss="soft_l1", f_scale=4.0, max_nfev=80)
                     except Exception:  # noqa: BLE001
@@ -595,7 +653,7 @@ def repair_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=1
         K = b.K.copy()
         K[0, 0] *= np.exp(dlf)
         K[1, 1] *= np.exp(dlf)
-        mk = marker_error(Camera(K, Rn, -Rn @ C, b.image_size), fr, sc, L, W, margins, goals)
+        mk = marker_error(Camera(K, Rn, -Rn @ C, b.image_size), fr, sc, L, W, margins, goals, cmap=cmap)
         if mk is not None and mk > 1.0:
             e = max(e, 99.0)
         return dR, dlf, e, e0, (Rn, b.K[0, 0] * np.exp(dlf))
@@ -736,7 +794,8 @@ def match_geometry(track, L):
     ts = np.linspace(float(track.times[0]), float(track.times[-1]), 25)
     f = float(np.median([track.camera_at(t).K[0, 0] for t in ts]))
     return {"center": [float(v) for v in np.asarray(track.center, float)], "goals": list(bq["lignes_de_but_m"]),
-            "margins": list(bq["marges_eau_m"]), "focal": f, "image_size": list(track.image_size)}
+            "margins": list(bq["marges_eau_m"]), "focal": f, "image_size": list(track.image_size),
+            "plots": bq.get("plots_appris")}
 
 
 def _look_at_pool(C, L, W):
@@ -774,7 +833,8 @@ def _pan_shift(fa, fb):
     return 2.0 * dx            # image grise à la moitié de l'image de travail
 
 
-def _solve_frame(fr, sc, C, size, R0, f0, L, W, outline, margins, goals, search=False, f_ref=None, yaw_prior=None):
+def _solve_frame(fr, sc, C, size, R0, f0, L, W, outline, margins, goals, search=False, f_ref=None, yaw_prior=None,
+                 cmap=None):
     """Orientation et focale d'une image (centre fixé). Renvoie (R, f, écart au bord px, écart plots m)."""
     from .bench import marker_error
     w, h = size
@@ -796,7 +856,7 @@ def _solve_frame(fr, sc, C, size, R0, f0, L, W, outline, margins, goals, search=
                 Rt = Rot.from_euler("x", tilt).as_matrix() @ Ry
                 for fk in (0.65, 0.8, 1.0, 1.25, 1.55):
                     cam = cam_of(Rt, fr_ * fk)
-                    r = np.r_[_edge_residuals(cam, fr, outline, sc), _marker_residuals(cam, fr, sc, L, W, margins, goals)]
+                    r = np.r_[_edge_residuals(cam, fr, outline, sc), _marker_residuals(cam, fr, sc, L, W, margins, goals, cmap=cmap)]
                     grid.append((float(np.sum(np.minimum(np.abs(r), 8.0))), Rt, fr_ * fk))
         grid.sort(key=lambda g: g[0])
         starts += [(g[1], g[2]) for g in grid[:4]]
@@ -815,7 +875,7 @@ def _solve_frame(fr, sc, C, size, R0, f0, L, W, outline, margins, goals, search=
             # plots pesés comme au calage du bassin (MARKER_W) : avec 0,5 ils ne pesaient rien face aux 80 points
             # du bord et l'image glissait de 0,5 à 0,9 m le long du bassin (Q1, R36)
             return np.r_[_edge_residuals(cam, fr, outline, sc),
-                         _marker_residuals(cam, fr, sc, L, W, margins, goals, w=MARKER_W), pri]
+                         _marker_residuals(cam, fr, sc, L, W, margins, goals, w=MARKER_W, cmap=cmap), pri]
         try:
             sol = least_squares(res, np.zeros(4), loss="soft_l1", f_scale=4.0, max_nfev=60)
         except Exception:  # noqa: BLE001
@@ -829,7 +889,7 @@ def _solve_frame(fr, sc, C, size, R0, f0, L, W, outline, margins, goals, search=
             break
     if best is None:
         return None, None, 99.0, None
-    mk = marker_error(cam_of(best[0], best[1]), fr, sc, L, W, margins, goals)
+    mk = marker_error(cam_of(best[0], best[1]), fr, sc, L, W, margins, goals, cmap=cmap)
     return best[0], best[1], best[2], mk
 
 
@@ -843,6 +903,7 @@ def keyframe_calibrate(video, L, W, geo, start_s, end_s, step_s=1.0, log=lambda 
     goals = tuple(geo["goals"])
     margins = tuple(geo["margins"])
     f_ref = float(geo["focal"])
+    cmap = geo.get("plots")
     cap = open_video(video)
     size = (int(cap.get(3)), int(cap.get(4)))
     dur = float(cap.get(7) or 0) / float(cap.get(5) or 25.0)
@@ -888,10 +949,10 @@ def keyframe_calibrate(video, L, W, geo, start_s, end_s, step_s=1.0, log=lambda 
                         prior = (ref[0], a)
                         R0 = ref[0] @ Rot.from_euler("z", a).as_matrix()
             R, f, e, mk = _solve_frame(fr, sc, C, size, R0, ref[1] if ref else f_ref, L, W, outline, margins, goals,
-                                       search=False, f_ref=f_ref, yaw_prior=prior) if ref else (None, None, 99.0, None)
+                                       search=False, f_ref=f_ref, yaw_prior=prior, cmap=cmap) if ref else (None, None, 99.0, None)
             if not good(e, mk) and not over:
                 R2, f2, e2, mk2 = _solve_frame(fr, sc, C, size, R, f or f_ref, L, W, outline, margins, goals,
-                                               search=True, f_ref=f_ref)
+                                               search=True, f_ref=f_ref, cmap=cmap)
                 if R2 is not None and (R is None or (good(e2, mk2) and not good(e, mk)) or e2 < e):
                     R, f, e, mk = R2, f2, e2, mk2
             if R is not None:
@@ -938,7 +999,8 @@ def keyframe_calibrate(video, L, W, geo, start_s, end_s, step_s=1.0, log=lambda 
     errs = np.array([rows[t][2] if rows[t][3] else 99.0 for t in kt])
     n_ok = int(sum(rows[t][3] for t in kt))
     bassin = {"methode_bassin": "géométrie du match (R36)", "camera_m": [round(float(v), 2) for v in C],
-              "marges_eau_m": list(margins), "lignes_de_but_m": list(goals), "verdict": "bon"}
+              "marges_eau_m": list(margins), "lignes_de_but_m": list(goals), "verdict": "bon",
+              "plots_appris": cmap}
     base = CameraTrack(np.array(kt), Rot.from_matrix(Rs).as_rotvec(), fs, C, size,
                        {"methode": "images clés absolues (R36)", "bassin": bassin})
     check = {"controle": "images clés absolues", "images": len(kt), "fiable_pct": round(100 * n_ok / len(kt), 1),
