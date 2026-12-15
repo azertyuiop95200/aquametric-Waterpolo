@@ -1363,6 +1363,14 @@ def _apply_part_offset(row, part_offsets, part_count=None):
     raw = (row.pop('_partie', '') or '').strip()
     if not raw:
         return None
+    if _PLACEHOLDER.fullmatch(raw) or _norm_name(raw) in NO_PLAYER_WORDS:
+        # P1-457 : partie « non relevée » écrite (« - », « ? », « n/a ») : avant, la ligne entière était rejetée
+        # (« partie illisible ») -> le BUT disparaissait du score. L'événement reste daté par période / chrono ; dans un
+        # match en plusieurs parties, son instant vidéo (relatif à une partie inconnue) est retiré, jamais deviné.
+        if (row.get('video_s') or '').strip() and max(len(part_offsets or []), part_count or 0) > 1:
+            row['video_s'] = ''
+            row['_video_partie_inconnue'] = 1
+        return None
     try:
         index = int(float(raw.replace(',', '.')))
         if index != float(raw.replace(',', '.')) or index < 1:
@@ -3376,7 +3384,10 @@ def _elapsed_to_clock(row, period_s=None, overtime_s=None):
     try:
         spent = parse_clock(raw)
         period = int(row.get('periode') or 0)
-    except ValueError:
+    except ValueError as exc:
+        if 'non relevé' in str(exc):  # P2-456 : « - » / « ? » / « n/a » = temps non noté, pas une valeur illisible
+            return (f"temps écoulé « {raw[:20]} » non relevé : sans temps de jeu l'action ne peut pas être placée dans "
+                    "le match — écrire m:ss, ex. 0:30")
         return f"temps écoulé « {raw[:20]} » illisible — écrire m:ss, ex. 0:30"
     if spent is None or period < 1:
         return 'temps écoulé ou période manquant'
@@ -3423,6 +3434,7 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
 
     P1-336 : la même action dans deux fichiers (ou codage existant + fichier en « Ajouter »), l'une SANS instant vidéo
     et l'autre avec, est une seule action : l'instant complète la ligne gardée (avant : deux lignes, but compté deux fois)."""
+    unknown_part = []  # P1-457 : lignes gardées sans instant vidéo (partie « - » / « ? » non relevée)
     uncalibrated = []  # P1-317 : (ligne, partie) gardées sans instant vidéo (début de partie non calé)
     rows = list(rows)
     # P1-320 : plusieurs lignes de CE fichier au même instant pour la même équipe et le même type (ex. tir puis
@@ -3532,9 +3544,17 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
         row['_jeu'] = e['type'] not in OPPONENT_LOGGED_TYPES  # P1-301 : action de jeu (pas une faute / un temps mort)
         if row.get('_video_non_calee'):
             uncalibrated.append((n, row.pop('_video_non_calee')))
+        if row.pop('_video_partie_inconnue', None):
+            unknown_part.append(n)
         kept.append(row)
         if len(kept) > MAX_EVENTS:
             raise ValueError(f"Trop d'événements (max {MAX_EVENTS}).")
+    if unknown_part and conflicts is not None:
+        k = len(unknown_part)
+        lines = ', '.join(str(n) for n in unknown_part[:4]) + ('…' if k > 4 else '')
+        conflicts.append(f"instant vidéo : {label}, {k} {'ligne' if k < 2 else 'lignes'} ({lines}) sans numéro de partie "
+                         "vidéo (« - » / « ? ») dans un match en plusieurs parties — événements gardés, lien vidéo retiré ; "
+                         "écrire le numéro de partie puis réimporter en « Remplacer »")
     if uncalibrated and conflicts is not None:
         parts = sorted({p for _, p in uncalibrated})
         lines = ', '.join(str(n) for n, _ in uncalibrated[:4]) + ('…' if len(uncalibrated) > 4 else '')

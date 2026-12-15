@@ -3539,8 +3539,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   ou « illisible » ; case chrono vide refusée « chrono invalide » sans dire quoi écrire. Maintenant « chrono « - » non
   relevé : sans temps de jeu l'action ne peut pas être placée dans le match — écrire le temps restant au tableau » et
   « chrono manquant : écrire … m:ss ». La ligne reste refusée (jamais de temps inventé) ; vrai négatif « -1:00 » inchangé.
-  `analytics/events.py::parse_clock` (`_CLOCK_PLACEHOLDER`, `_CLOCK_NOT_NOTED`), `load_events`.
-  `tests/test_clock_not_noted_p2_456.py` (16 cas).
+  Même motif pour la colonne temps écoulé (avant « illisible ») ; type vide / « - » : « type manquant : écrire
+  l'action » (avant « type inconnu '' », valeur effacée).
+  `analytics/events.py::parse_clock` (`_CLOCK_PLACEHOLDER`, `_CLOCK_NOT_NOTED`), `load_events`,
+  `app_bridge._elapsed_to_clock`. `tests/test_clock_not_noted_p2_456.py` (23 cas).
+- [x] **P1-457** (passage 277, JUSTESSE du score, entrées 1/2) Colonne « partie » (n° de partie vidéo) écrite « - », « — »,
+  « ? », « n/a », « none » (non relevée) : la ligne entière était rejetée « partie illisible » → le BUT disparaissait du
+  score. Maintenant l'événement est gardé (daté par période / chrono) ; dans un match en plusieurs parties vidéo, son
+  instant vidéo (relatif à une partie inconnue) est retiré et signalé dans « Points à vérifier » (jamais deviné) ; match
+  d'une seule vidéo : instant gardé (décalage nul). Valeur illisible réelle (« deux ») toujours refusée.
+  `analytics/app_bridge._apply_part_offset`, `_merge_rows` (`unknown_part`). `tests/test_placeholder_part_p1_457.py` (10 cas).
 - [x] **P2-424** (passage 271, fuseau horaire — jamais sondé) Heures enregistrées par le serveur (UTC, colonnes
   `DateTime` sans fuseau) affichées SANS fuseau : historique des analyses (`analysis_history.html`), jetons de la station
   locale (`station.html`), liste du Tracking 3D (`tracking3d_index.html`), choix d'une tâche Tracking 3D
