@@ -3696,6 +3696,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `07_statistiques/README.txt` dit maintenant que `buts_jeu_place` / `tirs_jeu_place` du tableur par joueuse réunissent
   tous les tirs hors penalty (convention P1-315), sans vérification du 6 contre 6 (`match_stats_routes`, notes du
   README). `tests/test_export_default_situation_readme_p2_475.py` (2 tests).
+- [x] **P2-491** (passage 289, lacune du passage 288, entrée 2 « plusieurs fichiers de stats ») Tableau de totaux PAR
+  ÉQUIPE importé comme FICHIER à côté des fichiers d'actions (export « Tableur équipes » de l'appli, récapitulatif
+  officiel « Statistique | Granville | Lille », feuille « Équipe | Buts », totaux par période et par équipe
+  `statistiques_periodes.csv`) : avant, rejeté « colonnes obligatoires absentes » (compté comme erreur d'import) et son
+  score jamais comparé ; une feuille transposée d'un classeur était « feuille ignorée ». Maintenant lu comme feuille de
+  contrôle du score (P2-408) : `team_goal_sheet` lit aussi la forme transposée (`_transposed_team_sheet` : seule la ligne
+  Buts et les lignes Q1/P2…) et la forme par période (`_period_team_sheet` : seule la colonne buts, total = somme des
+  périodes) ; un écart avec les buts codés est dit « à vérifier » (par période si possible), jamais corrigé ni converti
+  en actions. Seul, le fichier reste refusé (explication P2-490). Équipe non reconnue, buts vides / illisibles, période
+  incomplète ou en double : non lu (refus inchangé). Aide de l'import (rapport) mise à jour.
+  `tests/test_team_totals_transposed_p2_491.py` (9, dont 2 allers-retours réels avec les exports de l'appli).
 - [x] **P2-490** (passage 288, sonde « réimporter ses propres exports », entrées 1/2 « fichier(s) de stats ») Tableau de
   totaux PAR ÉQUIPE (une ligne par indicateur, une colonne par équipe : export « Tableur équipes » de l'appli, récapitulatif
   officiel) ou totaux par période et par équipe (export `statistiques_periodes.csv`) importés comme fichier de stats :

@@ -2148,13 +2148,20 @@ def team_goal_sheet(text, aliases=None):
     {'A': buts, 'B': buts}, sinon None. Jamais importée comme actions (les totaux sont recalculés à partir des actions) :
     elle sert seulement à contrôler le score codé. Équipe non reconnue (ni A / B ni un des deux noms du match),
     buts illisibles, plus de deux lignes d'équipe, colonne de joueuse / chrono / type : None (rien deviné)."""
-    lines = [l for l in str(text or '').splitlines() if l.strip()]
-    if len(lines) < 2 or len(lines) > 5:
-        return None
+    lines = [l for l in str(text or '').lstrip('\ufeff').splitlines() if l.strip()]
     try:
-        delim = csv.Sniffer().sniff(lines[0], delimiters=',;\t').delimiter
+        delim = csv.Sniffer().sniff(lines[0], delimiters=',;\t').delimiter if lines else ','
     except csv.Error:
         delim = ','
+    if 2 <= len(lines) <= 80:
+        table = list(csv.reader(lines, delimiter=delim))
+        transposed = _transposed_team_sheet(table, aliases)
+        if transposed is None:
+            transposed = _period_team_sheet(table, aliases)
+        if transposed is not None:
+            return transposed
+    if len(lines) < 2 or len(lines) > 5:
+        return None
     table = list(csv.reader(lines, delimiter=delim))
     head = [_canon_header(h) for h in table[0]]
     if set(head) & _TEAM_SHEET_ACTION:
@@ -2195,6 +2202,81 @@ def team_goal_sheet(text, aliases=None):
     if periods:
         out['periodes'] = periods
     return out
+
+
+def _transposed_team_sheet(table, aliases=None):
+    """P2-491 : tableau de totaux par équipe TRANSPOSÉ (une ligne par indicateur, une colonne par équipe : export
+    « Tableur équipes » de l'appli, récapitulatif officiel « Statistique | Granville | Lille ») -> même résultat que
+    ``team_goal_sheet`` ({'A': buts, 'B': buts[, 'periodes': …]}), sinon None. Seules la ligne des buts et les lignes de
+    période (« Q1 », « P2 »…) sont lues ; les autres indicateurs (tirs, exclusions…) ne sont jamais importés. En-tête
+    qui n'est pas « indicateur / statistique », deux colonnes d'équipe non reconnues, ligne des buts absente, vide ou
+    illisible, deux lignes de buts : None (rien deviné)."""
+    if not table or len(table[0]) != 3 or _canon_header(table[0][0]) not in TEAM_TOTALS_FIRST_HEADERS:
+        return None
+    sides = []
+    for team in table[0][1:]:
+        team = team.strip()
+        sides.append(team.upper() if team.upper() in ('A', 'B') else (
+            (aliases or {}).get(_norm_name(team)) or short_team_name(team, aliases or {})))
+    if sorted(str(s) for s in sides) != ['A', 'B']:
+        return None
+    goals, periods = None, {}
+    for row in table[1:]:
+        label = (row[0] if row else '').strip()
+        cells = [(row[i] if i < len(row) else '').strip() for i in (1, 2)]
+        period = period_from_name(label)
+        key = _canon_header(label)
+        if key in _TEAM_SHEET_GOALS and key not in ('total',):
+            if goals is not None or not all(re.fullmatch(r'\d{1,2}', c) for c in cells):
+                return None
+            goals = {sides[0]: int(cells[0]), sides[1]: int(cells[1])}
+        elif period and str(period).isdigit() and all(re.fullmatch(r'\d{1,2}', c) for c in cells):
+            if int(period) in periods:
+                return None
+            periods[int(period)] = {sides[0]: int(cells[0]), sides[1]: int(cells[1])}
+    if goals is None:
+        return None
+    if periods:
+        goals['periodes'] = periods
+    return goals
+
+
+_PERIOD_SHEET_OTHER = {'chrono', 'type', 'joueur', 'joueuse', 'bonnet', 'cap', 'player', 'temps', 'time', 'action',
+                       'nom', 'name', 'numero', 'issue'}
+
+
+def _period_team_sheet(table, aliases=None):
+    """P2-491 : totaux par période ET par équipe (une ligne par équipe et par période : export
+    « statistiques_periodes.csv » de l'appli, feuille « Équipe | Période | Buts | Tirs… ») -> même résultat que
+    ``team_goal_sheet`` (buts par période et total = leur somme), sinon None. Seule la colonne des buts est lue. Colonne
+    d'action (chrono, type, joueuse…), équipe non reconnue, période illisible ou en double, buts vides ou illisibles,
+    période sans ses deux équipes : None (rien deviné, jamais converti en actions)."""
+    if not table:
+        return None
+    head = [_canon_header(h) for h in table[0]]
+    if set(head) & _PERIOD_SHEET_OTHER:
+        return None
+    t_col = next((i for i, h in enumerate(head) if h in _TEAM_SHEET_TEAM), None)
+    p_col = next((i for i, h in enumerate(head) if h in ('periode', 'period', 'quart', 'quarter', 'periodo')), None)
+    g_col = next((i for i, h in enumerate(head) if h in ('buts', 'but', 'goals', 'goal')), None)
+    if None in (t_col, p_col, g_col):
+        return None
+    periods = {}
+    for row in table[1:]:
+        if not any(c.strip() for c in row):
+            continue
+        cell = lambda i: (row[i] if i < len(row) else '').strip()
+        team, raw_p, goals = cell(t_col), cell(p_col), cell(g_col)
+        side = team.upper() if team.upper() in ('A', 'B') else (
+            (aliases or {}).get(_norm_name(team)) or short_team_name(team, aliases or {}))
+        p = raw_p if raw_p.isdigit() else period_from_name(raw_p)
+        if (side not in ('A', 'B') or not p or not str(p).isdigit() or not re.fullmatch(r'\d{1,2}', goals)
+                or side in periods.get(int(p), {})):
+            return None
+        periods.setdefault(int(p), {})[side] = int(goals)
+    if not periods or any(set(v) != {'A', 'B'} for v in periods.values()):
+        return None
+    return {'A': sum(v['A'] for v in periods.values()), 'B': sum(v['B'] for v in periods.values()), 'periodes': periods}
 
 
 def team_sheet_conflicts(sheets, kept):
@@ -3123,8 +3205,10 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                     conflicts.append(f"{IGNORED_PREFIX} — {label} : " + ', '.join(f'« {c[:40]} »' for c in ignored[:12])
                                      + (f' (+{len(ignored) - 12})' if len(ignored) > 12 else ''))
             except (ValueError, csv.Error) as exc:
-                if len(parts) > 1 and team_goal_sheet(text, aliases) is not None:
-                    team_sheets.append((label, team_goal_sheet(text, aliases)))  # P2-408 : contrôle du score
+                if (len(parts) > 1 or len(files) > 1) and team_goal_sheet(text, aliases) is not None:
+                    # P2-408 : contrôle du score ; P2-491 : aussi un FICHIER de totaux par équipe importé à côté des
+                    # fichiers d'actions (avant : rejeté « colonnes obligatoires absentes »).
+                    team_sheets.append((label, team_goal_sheet(text, aliases)))
                 elif len(parts) > 1:  # feuille annexe d'un classeur (Infos, Effectif…) : dite, pas bloquante
                     errors.append(f'{label} : feuille ignorée — {exc}')
                 else:
