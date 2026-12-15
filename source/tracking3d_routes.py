@@ -259,7 +259,7 @@ def _clean_name(value, default):
 
 # Version de la calibration : une calibration enregistrée par une version antérieure (moins juste) est
 # recalculée au lieu d'être réutilisée.
-CALIB_VERSION = "R35"
+CALIB_VERSION = "R36"
 
 
 def _sibling_center(db, job, geometry=False):
@@ -927,6 +927,23 @@ def _run_job_inner(job_id: int):
                     cam = tr
             except (ValueError, KeyError):
                 cam = None
+        if cam is None and os.getenv("AQUAMETRIC_KEYFRAMES", "1") != "0":
+            # R36 : un autre fichier du match est déjà calé (même bassin, même trépied) : chaque seconde de ce
+            # fichier est orientée directement sur le bord de l'eau et les plots, sans suivi du décor (plus
+            # rapide, et juste même quand la caméra balaie tout le bassin).
+            geo = _match_geometry(db, job, include_self=True)
+            if geo is not None:
+                try:
+                    from tracking3d.world_fit import keyframe_calibrate
+                    cam = keyframe_calibrate(video, cfg.pool.length, cfg.pool.width, geo, params["start_s"],
+                                             params["end_s"],
+                                             progress=lambda p, m: progress(int(min(p, 100) * 0.45), m))
+                    saved = cam.to_dict()
+                    saved["bassin"] = [cfg.pool.length, cfg.pool.width]
+                    saved["version"] = CALIB_VERSION
+                    track_file.write_text(json.dumps(saved), encoding="utf-8")
+                except Exception:  # noqa: BLE001 - repli sur la calibration complète
+                    cam = None
         if cam is None:
             try:
                 cam = auto_calibrate_long(video, params["start_s"], params["end_s"], cfg.pool.length,
