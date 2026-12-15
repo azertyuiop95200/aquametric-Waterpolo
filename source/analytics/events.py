@@ -838,9 +838,11 @@ def compute(events, pool=None, team_names=None):
     # Exclusions et penalties concédés, dans l'ordre, avec la suite factuelle (but adverse dans les 20 s suivantes,
     # même période : durée d'une exclusion) — calculée depuis le codage, jamais devinée.
     S['fautes_graves'] = []
-    for e in events:
+    grave_fouls = Counter()  # P2-478 : exclusion définitive (3e faute, brutalité…) repérée dans l'ordre du jeu
+    for e in sorted(events, key=lambda x: x['t']):
         if e['type'] not in ('exclusion', 'penalty_concede'):
             continue
+        definitive = definitive_foul(e, grave_fouls)
         # P1-136 : pour une exclusion, un but sur penalty ne compte pas (il suit une AUTRE faute, qui a sa propre ligne)
         # — même règle que « Exclusions adverses suivies d'un but (hors penalty) » ; avant, les deux sections se
         # contredisaient. Pour un penalty concédé, tout but adverse compte (le penalty converti en premier).
@@ -856,7 +858,9 @@ def compute(events, pool=None, team_names=None):
             after = [first] if first is not None and first['equipe'] == other(e['equipe']) else []
         S['fautes_graves'].append(dict(t=e['t'], periode=e['periode'], chrono=e['chrono'], equipe=e['equipe'],
                                        type=e['type'], joueur=e['joueur'], provoquee_par=e['joueur2'],
-                                       video_s=e['video_s'], but_adverse_20s=bool(after)))
+                                       video_s=e['video_s'], but_adverse_20s=bool(after),
+                                       note=(e.get('note') or '').strip(), definitive=definitive,
+                                       fautes_perso=grave_fouls[(e['equipe'], e['joueur'])] if e['joueur'] else 0))
     from analytics import consistency
     for k, rec in consistency.personal_fouls(events).items():
         if k in S['joueuses']:

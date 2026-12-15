@@ -3696,6 +3696,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `07_statistiques/README.txt` dit maintenant que `buts_jeu_place` / `tirs_jeu_place` du tableur par joueuse réunissent
   tous les tirs hors penalty (convention P1-315), sans vérification du 6 contre 6 (`match_stats_routes`, notes du
   README). `tests/test_export_default_situation_readme_p2_475.py` (2 tests).
+- [x] **P2-479** (passage 285, entrées 1/2/3) Notes codées (raison d'une perte « mauvaise passe », « vu en vidéo »,
+  « faute offensive »…) absentes du rapport statistique (page `/statistiques`, rapport du .zip) : seulement dans le CSV.
+  `report.annotated_actions` : section « Actions annotées » (instant, équipe, joueuse, action · issue, note TELLE QUE
+  codée et échappée, lien vidéo), ordre du jeu, entrée de navigation avant « Qualité des données » ; aucune note =
+  ni section ni lien. `tests/test_annotated_actions_p2_479.py` (3). Vérifié sur la vraie route (TestClient).
+- [x] **P2-478** (passage 285, sonde du passage 284, entrées 1/2/3) La note d'une exclusion / d'un penalty concédé
+  (« brutalité », « raison : coup de coude » de P2-477, saisie libre du codage) n'apparaissait nulle part dans le rapport
+  statistique (seulement dans le CSV / l'export) et l'exclusion pour le reste du match (3e faute personnelle,
+  brutalité) n'était pas indiquée dans la liste « Exclusions et penalties ». `events.compute` : `fautes_graves` porte
+  `note`, `definitive` (même `definitive_foul` que le temps de jeu, ordre chronologique) et `fautes_perso` ;
+  `report.fouls_table` : colonne « Précision codée » affichée SEULEMENT si au moins une ligne en a une (sinon tableau
+  inchangé). `tests/test_fouls_precision_column_p2_478.py` (3).
 - [x] **P2-477** (passage 284, lacune du passage 283, entrées 1/2) Raison écrite dans la colonne issue d'un type sans
   issue (perte « mauvaise passe », perte « Ballon perdu (marcher) », exclusion « coup de coude ») : signalée « issue non
   utilisée » depuis P3-451 (bavard, et la raison restait dans une colonne qui ne la lit pas). Maintenant

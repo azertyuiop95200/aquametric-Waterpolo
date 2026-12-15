@@ -425,6 +425,17 @@ def fouls_table(S, video_link=None, video_parts=None):
     types = S.get('types_codes')
     no_shots = types is not None and 'tir' not in types
     uncoded = set(S.get('equipes_non_codees') or [])
+    # P2-478 : précision codée (note : « brutalité », « raison : coup de coude ») et exclusion pour le reste du match
+    # (3e faute personnelle, brutalité…) — colonne affichée seulement si au moins une ligne en a une.
+    def precision(f):
+        parts = []
+        if f.get('definitive'):
+            parts.append('exclue pour le reste du match (3e faute personnelle)' if f.get('fautes_perso', 0) >= 3
+                         else 'exclue pour le reste du match')
+        if f.get('note'):
+            parts.append(f['note'])
+        return ' — '.join(parts)
+    show_precision = any(precision(f) for f in rows_in)
     for f in rows_in:
         c = int(f.get('chrono') or 0)
         vs = f.get('video_s')
@@ -435,16 +446,43 @@ def fouls_table(S, video_link=None, video_parts=None):
                     f'<td>{kind}</td><td>{(_hash(f["joueur"]) + E(f["joueur"]) + _pname(S, f["equipe"], f["joueur"])) if f.get("joueur") else "–"}</td>'
                     f'<td>{(_hash(f["provoquee_par"]) + E(f["provoquee_par"]) + _pname(S, "B" if f["equipe"] == "A" else "A", f["provoquee_par"])) if f.get("provoquee_par") else "–"}</td>'
                     f'<td>{"–" if no_shots or ("B" if f["equipe"] == "A" else "A") in uncoded else "oui" if f["but_adverse_20s"] else ("non (fin de période)" if c < 20 else "non")}</td>'
-                    f'<td>{play}</td></tr>')
+                    + (f'<td>{E(precision(f)) or "–"}</td>' if show_precision else '')
+                    + f'<td>{play}</td></tr>')
     return ('<h3 id="listeExclusions">Exclusions et penalties</h3><div style="overflow-x:auto"><table><thead><tr><th>Instant</th>'
-            '<th>Équipe fautive</th><th>Faute</th><th>Fautive</th><th>Provoquée par</th><th>But adverse ≤ 20 s</th><th>Vidéo</th>'
-            '</tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
+            '<th>Équipe fautive</th><th>Faute</th><th>Fautive</th><th>Provoquée par</th><th>But adverse ≤ 20 s</th>'
+            + ('<th>Précision codée</th>' if show_precision else '') + '<th>Vidéo</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
             '<p class="sub">« But adverse ≤ 20 s » : but codé de l\'équipe adverse dans les 20 s suivantes de la même période '
             '(durée maximale d\'une exclusion ; après une exclusion, seul le premier but compte — un but met fin à l\'exclusion — '
             'et les buts sur penalty sont exclus : ils suivent une autre faute ; pour un penalty concédé, tout but adverse '
             'de la fenêtre compte, à commencer par le penalty converti) ; '
             '« non (fin de période) » : faute à moins de 20 s de la fin de la période, fenêtre incomplète ; '
             '« – » = non codé.</p>')
+
+
+def annotated_actions(S, events, video_link=None, video_parts=None):
+    """P2-479 : actions dont le codage porte une note (raison d'une perte, « brutalité », « vu en vidéo »…), dans l'ordre
+    du jeu. Avant, ces notes n'apparaissaient que dans le CSV / l'export : jamais dans le rapport. Texte repris tel que
+    codé, rien n'est déduit ; '' si aucune note."""
+    from analytics.events import ISSUE_LABEL, TYPE_LABEL, coded_label
+    rows_in = sorted((e for e in events or [] if str(e.get('note') or '').strip()), key=lambda e: e.get('t') or 0)
+    if not rows_in:
+        return ''
+    link = str(video_link or '')
+    rows = []
+    for e in rows_in:
+        c = int(e.get('chrono') or 0)
+        T = e.get('equipe')
+        team = (f'<span class="chip" style="background:var(--{T})"></span>{E(S["noms"][T])}' if T in ('A', 'B') else '–')
+        who = ((_hash(e['joueur']) + E(e['joueur']) + (_pname(S, T, e['joueur']) if T in ('A', 'B') else ''))
+               if e.get('joueur') else '–')
+        action = coded_label(e.get('type'), TYPE_LABEL) + (f' · {coded_label(e.get("issue"), ISSUE_LABEL)}' if e.get('issue') else '')
+        rows.append(f'<tr><td>{period_label(e["periode"])} {c // 60:02d}:{c % 60:02d}</td><td>{team}</td><td>{who}</td>'
+                    f'<td>{E(action)}</td><td>{E(str(e["note"]).strip())}</td>'
+                    f'<td>{_video_play(link, e.get("video_s"), video_parts)}</td></tr>')
+    return ('<section id="annotees"><h2>Actions annotées</h2><p class="sub">Notes saisies au codage ou dans le fichier '
+            'importé (raison d\'une perte, nature d\'une faute…), reprises telles quelles, dans l\'ordre du jeu.</p>'
+            '<div style="overflow-x:auto"><table><thead><tr><th>Instant</th><th>Équipe</th><th>Joueuse</th><th>Action</th>'
+            '<th>Note</th><th>Vidéo</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div></section>')
 
 
 def player_fouls_table(S):
@@ -834,6 +872,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         nav.append(('spatial', 'Occupation & physique'))
     if snaps:
         nav.append(('tir3d', 'Tirs en 3D'))
+    annotated = annotated_actions(S, events, meta.get('video_link'), meta.get('video_parts'))
+    if annotated:
+        nav.append(('annotees', 'Actions annotées'))
     nav.append(('qualite', 'Qualité des données'))
 
     ins = insights(S, spatial)
@@ -1394,6 +1435,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     f'. Trait plein : tir ; pointillés : passes possibles. Pistes de relecture, pas un jugement automatique.</p>'
                     f'<div class="grid2">{cards}</div></section>')
 
+    if annotated:
+        secs.append(annotated)
     q = S['qualite']
     coh_items = S.get('coherence') or []
     coh = ('<h3 id="coherence">Contrôles de cohérence</h3>' + (
