@@ -1045,6 +1045,21 @@ async def ball_board_answers(job_id: int, request: Request, db: Session = Depend
     return {"enregistres": n}
 
 
+@router.post("/tracking-3d/jobs/{job_id}/rejouer-ballon")
+def replay_ball_route(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """Rejoue la reconstruction du ballon d'une analyse terminée (quelques secondes, sans refaire le suivi)."""
+    import traceback
+    from tracking3d.pipeline import replay_ball
+    job = _job(db, _user(request, db), job_id)
+    res = _dir(job) / "resultats"
+    if not (res / "etape_ballon.pkl").exists():
+        raise HTTPException(status_code=409, detail="Analyse antérieure à la sauvegarde d'étape : relancer l'analyse.")
+    try:
+        return replay_ball(res, log=lambda *a: None)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=traceback.format_exc()[-1500:]) from exc
+
+
 @router.get("/tracking-3d/fichier-modele/{nom}")
 def model_file(nom: str, request: Request, db: Session = Depends(get_db)):
     """Télécharge un fichier de models/ (jeux d'apprentissage) pour l'entraînement hors application."""

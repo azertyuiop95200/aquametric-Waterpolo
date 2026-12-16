@@ -276,6 +276,16 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         f"({sum(p['number'] is not None for p in players.values())} avec numéro lu ; {n_ocr} lectures OCR)")
 
     phases["identification"] = round(time.time() - _tp, 1); _tp = time.time()
+    try:
+        # R39 : étape mise de côté pour rejouer la reconstruction du ballon en quelques secondes (replay_ball)
+        # sans refaire les 40 minutes de détection et de suivi
+        import copy as _copy
+        import pickle as _pickle
+        (out / "etape_ballon.pkl").write_bytes(_pickle.dumps({
+            "ball_dets": ball_dets, "players": _copy.deepcopy(players), "vcam": vcam, "cfg": _copy.deepcopy(cfg),
+            "fps": fps, "fps_src": fps_src, "f_start": f_start, "stride": stride, "start_s": start_s, "n": n}))
+    except Exception as exc:  # noqa: BLE001
+        log(f"      (étape ballon non sauvegardée : {exc})")
     prog(84, "Ballon : possession et reconstruction 3D")
     log("[3/4] Ballon : suivi, possession, reconstruction 3D")
     ball2d = track_ball_2d(ball_dets, fps)
@@ -528,3 +538,46 @@ def _write_csv(path, rows):
         wr.writeheader()
         for r in rows:
             wr.writerow(r)
+
+
+def replay_ball(out_dir, log=print):
+    """R39 : rejoue seulement la partie ballon (suivi 2D, possession, vols, événements) à partir de
+    etape_ballon.pkl. Réécrit ballon.csv et evenements.csv et met à jour les compteurs de resume.json.
+    Les statistiques par joueuse (joueuses.csv) ne sont pas recalculées."""
+    import pickle
+    out = Path(out_dir)
+    c = pickle.loads((out / "etape_ballon.pkl").read_bytes())
+    cfg, vcam, players, fps = c["cfg"], c["vcam"], c["players"], c["fps"]
+    n, f_start, stride, fps_src, start_s = c["n"], c["f_start"], c["stride"], c["fps_src"], c["start_s"]
+    ball2d = track_ball_2d(c["ball_dets"], fps)
+    holder = compute_possession(vcam, cfg, ball2d, players, fps)
+    ball3d, state, flights = reconstruct_ball(vcam, cfg, ball2d, holder, players, fps)
+    _auto_sides(players, cfg, log)
+    events = classify_flights(flights, players, cfg, fps)
+    for e in events:
+        e["de"] = players[e["de"]]["label"] if e["de"] is not None else None
+        e["vers"] = players[e["vers"]]["label"] if e["vers"] is not None else None
+        e["t_debut_s"] = round(e["t_debut_s"] + start_s, 2)
+    _write_csv(out / "evenements.csv", events)
+    with open(out / "ballon.csv", "w", newline="", encoding="utf-8") as fh:
+        wr = csv.writer(fh)
+        wr.writerow(["frame", "t_s", "u_px", "v_px", "x_m", "y_m", "z_m", "etat", "porteuse"])
+        for f in range(n):
+            b = ball3d[f]
+            wr.writerow([f_start + f * stride, round((f_start + f * stride) / fps_src, 3),
+                         *(round(x, 1) if np.isfinite(x) else "" for x in ball2d[f, :2]),
+                         *(round(x, 3) if np.isfinite(x) else "" for x in b), state[f],
+                         players[holder[f]]["label"] if holder[f] != -1 else ""])
+    res = out / "resume.json"
+    summary = json.loads(res.read_text(encoding="utf-8")) if res.exists() else {}
+    summary.update({
+        "ballon_detecte_pct": round(100 * float(np.isfinite(ball2d[:, 0]).mean()), 1),
+        "ballon_localise_pct": round(100 * float(np.isfinite(ball3d[:, 0]).mean()), 1),
+        "nb_passes": sum(e["type"] == "passe" for e in events),
+        "nb_tirs": sum(e["type"] == "tir" for e in events),
+        "nb_pertes": sum(e["type"] == "perte/interception" for e in events),
+        "possession_equipes": team_possession(holder, players, fps),
+        "ballon_rejoue": time.strftime("%Y-%m-%d %H:%M:%S"),
+    })
+    res.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
+    return {k: summary[k] for k in ("ballon_detecte_pct", "ballon_localise_pct", "nb_passes", "nb_tirs", "nb_pertes")}
