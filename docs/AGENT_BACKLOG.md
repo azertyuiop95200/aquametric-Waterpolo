@@ -1643,6 +1643,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   + le nombre qui suit (≤ 29). Prudence : « EXCL CNM 3 2 GWP » ne donne plus de score (rien deviné). Lectures sans
   exclusion inchangées. Libellé COLLÉ au nombre (« EXCL15 CNM4 1GWP Q1 2:00 », lecture Tesseract RÉELLE d'un bandeau
   rendu) : 15–4 fabriqué avant → 4–1. `tests/test_exclusion_count_no_colon_p1_555.py` (11 ; 6 échouent sans le correctif).
+- [x] **P1-557** (passage 324, découverte et FAIT, sonde « bandeau TIMEOUT intermittent ») Décompte de temps mort / revue
+  vidéo lu comme le chrono de la période : « Q2 3:12 CNM 2-1 GWP TIMEOUT 0:52 » → chrono 0:52 au lieu de 3:12 ; bandeau
+  seul « TIMEOUT CNM 1:00 », « TEMPS MORT CNM 0:30 », « VAR REVIEW 0:30 » → faux chrono ; « TIMEOUT CNM 2 Q2 3:12 CNM 2 1 GWP »
+  (temps morts restants avec équipe) → FAUX 2–2. FAIT : `scoreboard_ocr._TIMEOUT_TIMER_RE` (libellé + ≤ 3 mots non
+  période/non nombre + décompte ≤ 2:59) et `_TEAM_TIMEOUT_COUNTER_RE` (libellé + équipe + UN nombre non suivi d'un autre) dans
+  `_strip_shot_clock`. « TIMEOUT Q4 1:30 … » (période après le libellé) et « TIMEOUT CNM 2 1 GWP » (ambigu) inchangés ;
+  « TOULOUSE » inchangé. Sonde OCR RÉELLE (Tesseract, 8 bandeaux × fond sombre/clair) : 4/16 justes avant → 16/16 après.
+  `tests/test_timeout_countdown_not_clock_p1_557.py` (18 ; 10 échouent sans le correctif).
+
 - [x] **P1-556** (passage 323, découverte et FAIT, même parcours) Compteurs ÉTIQUETÉS placés avant le score lus comme le
   score de l'équipe à domicile : « TIMEOUT 1 CNM 3 2 GWP » → 1–3, « TO 2 … », « T.O. 1 », « TEMPS MORT 1 », « FAUTES 4 »,
   « FOULS 4 2 », « PEN 1 », marqueur « 5M », compteur entre parenthèses « CNM (2) 3 2 (1) GWP » → 2–3. FAIT :

@@ -347,8 +347,28 @@ _FIVE_METRE_RE = re.compile(r"(?<![A-Z0-9])5\s?M(?![A-Z0-9])", re.I)
 _PAREN_COUNTER_RE = re.compile(r"\(\s*\d{1,2}\s*\)")
 
 
+# P1-557 : décompte de temps mort / revue vidéo (« TIMEOUT CNM 1:00 », « TIME OUT GWP 0:45 », « TEMPS MORT CNM 0:30 »,
+# « VAR REVIEW 0:30 ») : lu comme le chrono de la période (« Q2 3:12 CNM 2-1 GWP TIMEOUT 0:52 » → 0:52 au lieu de 3:12 ;
+# bandeau seul → faux chrono 1:00). Libellé + au plus trois mots (équipe, jamais une période ni un nombre) + décompte
+# ≤ 2:59 retirés. Le vrai chrono reste lu ailleurs dans la même lecture ; sinon aucun chrono (rien deviné).
+_TIMEOUT_TIMER_RE = re.compile(
+    r"(?<![A-Z0-9])(?:TEAM\s+)?(?:TIME\s*-?\s*OUTS?|TEMPS\s+MORTS?|T\.\s*O\.?|TO|(?:VAR|VIDEO)\s+REVIEW|REVIEW|CHALLENGE)"
+    r"(?:\s+(?!(?:Q|P|PER|OT)\s*\d\b)(?:[A-Z][^\s:.]*)){0,3}?\s*[:\-]?\s*(?:[0-2]\s*)?[:.]\s*[0-5]\d(?![\d:.])",
+    re.I,
+)
+# P1-557 (b) : temps morts restants avec le nom d'équipe entre le libellé et le compteur (« TIMEOUT CNM 2 Q2 3:12 CNM 2 1
+# GWP » → faux 2–2) : libellé + équipe + UN nombre retirés, seulement si ce nombre n'est pas suivi d'un autre nombre ou
+# d'un tiret (« TIMEOUT CNM 2 1 GWP » reste lu comme avant : disposition ambiguë, rien deviné de plus).
+_TEAM_TIMEOUT_COUNTER_RE = re.compile(
+    r"(?<![A-Z0-9])(?:TIME\s*-?\s*OUTS?(?:\s+LEFT)?|TEMPS\s+MORTS?)\s+[A-Z]{2,}\s*:?\s*\d(?![\d:.,])(?!\s*[-–—]?\s*\d)",
+    re.I,
+)
+
+
 def _strip_shot_clock(text: str) -> str:
-    text = _EXCLUSION_TIMER_RE.sub(" ", text or "")
+    text = _TIMEOUT_TIMER_RE.sub(" ", text or "")
+    text = _TEAM_TIMEOUT_COUNTER_RE.sub(" ", text)
+    text = _EXCLUSION_TIMER_RE.sub(" ", text)
     text = _EXCLUSION_COUNT_RE.sub(" ", text)
     text = _LABELLED_COUNTER_RE.sub(" ", text)
     text = _PAREN_COUNTER_RE.sub(" ", _FIVE_METRE_RE.sub(" ", text))
