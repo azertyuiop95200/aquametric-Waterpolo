@@ -187,6 +187,7 @@ def analyze(traj, team_a: str, team_b: str, length=25.0, width=20.0, parts=None)
     shape = {tm: {"attaque": defaultdict(list), "defense": defaultdict(list)} for tm in (team_a, team_b)}
     zone2 = {team_a: 0.0, team_b: 0.0}
     zone5 = {team_a: 0.0, team_b: 0.0}
+    att_frames = {team_a: 0, team_b: 0}
     man_up_raw = []
     lab_at = dict(zip(times, labels))
     for t in times:
@@ -206,11 +207,12 @@ def analyze(traj, team_a: str, team_b: str, length=25.0, width=20.0, parts=None)
             d["compacite"].append(float(np.mean(np.linalg.norm(arr - c, axis=1))))
             d["x_moyen"].append(float(c[0] if tm == team_a else L - c[0]))   # distance au but défendu
             if role == "attaque":
+                att_frames[tm] += 1
                 gx = (L - arr[:, 0]) if tm == team_a else arr[:, 0]          # distance au but adverse
                 if (gx <= 2.0).any():
-                    zone2[tm] += dt_med
+                    zone2[tm] += 1
                 if (gx <= 5.0).any():
-                    zone5[tm] += dt_med
+                    zone5[tm] += 1
         if lab in attack_s:
             other = team_b if lab == team_a else team_a
             half = (lambda x: x > L / 2) if lab == team_a else (lambda x: x < L / 2)
@@ -248,8 +250,8 @@ def analyze(traj, team_a: str, team_b: str, length=25.0, width=20.0, parts=None)
             "contre_attaques": len(counters[tm]),
             "contre_attaques_detail": counters[tm][:40],
             "superiorites_candidates": sum(1 for m in man_up if m["equipe"] == tm),
-            "zone_2m_pct_attaque": round(100 * zone2[tm] / attack_s[tm], 1) if attack_s[tm] > 30 else None,
-            "zone_5m_pct_attaque": round(100 * zone5[tm] / attack_s[tm], 1) if attack_s[tm] > 30 else None,
+            "zone_2m_pct_attaque": round(100 * zone2[tm] / att_frames[tm], 1) if att_frames[tm] * dt_med > 30 else None,
+            "zone_5m_pct_attaque": round(100 * zone5[tm] / att_frames[tm], 1) if att_frames[tm] * dt_med > 30 else None,
             "forme": {role: {k: med(v) for k, v in d.items()} for role, d in shape[tm].items()},
             "physique": phys.get(tm, {}),
         }
