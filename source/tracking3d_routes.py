@@ -999,7 +999,7 @@ def set_ball_color(job_id: int, request: Request, c: str, db: Session = Depends(
 
 @router.post("/tracking-3d/jobs/{job_id}/planches")
 def ball_boards(job_id: int, request: Request, nb: int = 4, lignes: int = 6, cases: int = 10, graine: int = 0,
-                db: Session = Depends(get_db)):
+                suivi: int = 0, db: Session = Depends(get_db)):
     """Génère nb planches d'étiquetage (lignes images × cases candidats) dans models/planches/ (JPEG + JSON)."""
     import traceback
     from tracking3d import ball_review
@@ -1010,13 +1010,18 @@ def ball_boards(job_id: int, request: Request, nb: int = 4, lignes: int = 6, cas
     made = []
     try:
         for i in range(min(max(nb, 1), 10)):
-            jpg, meta = ball_review.make_board(_dir(job), _video_path(job), _config_from_params(params),
-                                               n_frames=min(max(lignes, 1), 10), k=min(max(cases, 2), 14),
-                                               seed=graine * 1000 + i + job_id * 7919,
-                                               ball_color=params.get("ball_color", "jaune"))
+            if suivi:
+                jpg, meta = ball_review.make_track_board(_dir(job), _video_path(job), _config_from_params(params),
+                                                         n_frames=min(max(lignes, 1), 10),
+                                                         seed=graine * 1000 + i + job_id * 7919)
+            else:
+                jpg, meta = ball_review.make_board(_dir(job), _video_path(job), _config_from_params(params),
+                                                   n_frames=min(max(lignes, 1), 10), k=min(max(cases, 2), 14),
+                                                   seed=graine * 1000 + i + job_id * 7919,
+                                                   ball_color=params.get("ball_color", "jaune"))
             if jpg is None:
                 continue
-            name = f"j{job_id}_g{graine}_{i}"
+            name = f"j{job_id}_{'s' if suivi else 'g'}{graine}_{i}"
             (out / f"{name}.jpg").write_bytes(jpg)
             (out / f"{name}.json").write_text(json.dumps(meta), encoding="utf-8")
             made.append(name)

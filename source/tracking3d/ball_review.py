@@ -388,3 +388,42 @@ def record_board(job_dir, meta, choices, source="claude"):
             record(job_dir, {"frame": m["frame"], "verdict": "bon", "candidat": cand, "mode": source})
         n += 1
     return n
+
+
+def make_track_board(job_dir, video, cfg, n_frames=8, seed=None):
+    """Planche de contrôle du ballon SUIVI (analyse complète) : par ligne, la vue d'ensemble et deux zooms
+    (contexte large et serré) autour de la position retenue, avec l'état (tenu, vol, libre, estimé)."""
+    import copy
+    rows_meta = sample_tracked(job_dir, video, copy.deepcopy(cfg), n=n_frames, seed=seed)
+    _, k1, _ = ball_learn.job_context(job_dir, copy.deepcopy(cfg))
+    rows, meta = [], []
+    for m in rows_meta:
+        img, _, _ = _read(video, m["frame"], k1)
+        if img is None:
+            continue
+        ov_w = 4 * TILE
+        s = ov_w / img.shape[1]
+        ov = cv2.resize(img, (ov_w, int(img.shape[0] * s)), interpolation=cv2.INTER_AREA)
+        b = m["best"]
+        if b:
+            cv2.circle(ov, (int(b["u"] * s), int(b["v"] * s)), 7, (0, 140, 255), 2, cv2.LINE_AA)
+            big = _tile_ctx(img, b["u"], b["v"], 110)
+            big = cv2.resize(big, (2 * TILE, 2 * TILE), interpolation=cv2.INTER_CUBIC)
+            cv2.circle(big, (TILE, TILE), 18, (0, 140, 255), 1, cv2.LINE_AA)
+            small = cv2.resize(_tile_ctx(img, b["u"], b["v"], 40), (2 * TILE, 2 * TILE), interpolation=cv2.INTER_CUBIC)
+            txt = b.get("etat", "")
+        else:
+            big = small = np.zeros((2 * TILE, 2 * TILE, 3), np.uint8)
+            txt = "aucun ballon suivi"
+        ov = cv2.resize(ov, (ov_w, 2 * TILE), interpolation=cv2.INTER_AREA)
+        row = np.hstack([ov, big, small])
+        cv2.rectangle(row, (0, 0), (row.shape[1], 18), (0, 0, 0), -1)
+        cv2.putText(row, f"{'ABCDEFGHIJ'[len(meta)]}  t={m['t']:.1f}s  {txt}"[:110], (4, 13),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 1, cv2.LINE_AA)
+        rows.append(row)
+        meta.append(m)
+    if not rows:
+        return None, []
+    board = np.vstack([np.vstack([r, np.full((4, r.shape[1], 3), 60, np.uint8)]) for r in rows])
+    ok, buf = cv2.imencode(".jpg", board, [cv2.IMWRITE_JPEG_QUALITY, 88])
+    return (buf.tobytes() if ok else None), meta
