@@ -375,32 +375,38 @@ def sample_scoreboard_observations(
         times = np.linspace(0.0, end, n)
         observations: list[ScoreboardObservation] = []
         for second in times:
-            cap.set(cv2.CAP_PROP_POS_MSEC, float(second) * 1000.0)
-            ok, frame = cap.read()
-            if not ok or frame is None:
-                continue
-            best = None
-            for roi_idx, roi_info in enumerate(candidates):
-                rect = tuple(float(roi_info[k]) for k in ("x", "y", "w", "h"))
-                text, confidence = ocr_image(_roi(frame, rect))
-                parsed = parse_scoreboard_text(text)
-                useful = parsed["clock_seconds"] is not None or parsed["period"] is not None or (parsed["home_score"] is not None)
-                if not useful:
-                    continue
-                obs = ScoreboardObservation(
-                    second=round(float(second), 2), roi_name=str(roi_info.get("name", "candidate")),
-                    raw_text=text, normalized_text=parsed["normalized_text"],
-                    ocr_confidence=round(confidence, 3), period=parsed["period"],
-                    clock_seconds=parsed["clock_seconds"], numbers=parsed["numbers"],
-                    home_score=parsed["home_score"], away_score=parsed["away_score"],
-                    is_replay=bool(parsed["is_replay"]), is_break=bool(parsed["is_break"]), is_final=bool(parsed["is_final"]),
-                )
-                if best is None or obs.ocr_confidence > best.ocr_confidence:
-                    best = obs
-                if roi_idx == 0 and confidence >= 0.45 and parsed["clock_seconds"] is not None:
-                    break
+            best = read_frame_observation(cap, float(second), candidates)
             if best:
                 observations.append(best)
         return observations
     finally:
         cap.release()
+
+
+def read_frame_observation(cap, second: float, candidates: list[dict]) -> ScoreboardObservation | None:
+    """Lit le bandeau sur l'image à ``second`` (zones candidates de la première passe) ; ``None`` sans lecture utile."""
+    cap.set(cv2.CAP_PROP_POS_MSEC, float(second) * 1000.0)
+    ok, frame = cap.read()
+    if not ok or frame is None:
+        return None
+    best = None
+    for roi_idx, roi_info in enumerate(candidates):
+        rect = tuple(float(roi_info[k]) for k in ("x", "y", "w", "h"))
+        text, confidence = ocr_image(_roi(frame, rect))
+        parsed = parse_scoreboard_text(text)
+        useful = parsed["clock_seconds"] is not None or parsed["period"] is not None or (parsed["home_score"] is not None)
+        if not useful:
+            continue
+        obs = ScoreboardObservation(
+            second=round(float(second), 2), roi_name=str(roi_info.get("name", "candidate")),
+            raw_text=text, normalized_text=parsed["normalized_text"],
+            ocr_confidence=round(confidence, 3), period=parsed["period"],
+            clock_seconds=parsed["clock_seconds"], numbers=parsed["numbers"],
+            home_score=parsed["home_score"], away_score=parsed["away_score"],
+            is_replay=bool(parsed["is_replay"]), is_break=bool(parsed["is_break"]), is_final=bool(parsed["is_final"]),
+        )
+        if best is None or obs.ocr_confidence > best.ocr_confidence:
+            best = obs
+        if roi_idx == 0 and confidence >= 0.45 and parsed["clock_seconds"] is not None:
+            break
+    return best

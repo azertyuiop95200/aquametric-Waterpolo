@@ -10,6 +10,7 @@ from dataclasses import asdict
 from pathlib import Path
 import copy
 import json
+import os
 
 from models import (
     AnalysisJob, VisionAnalysis, VisionSample,
@@ -18,6 +19,7 @@ from models import (
 from services.candidate_text import whistle_summary
 from services.vision_baseline import scan_local_video, VisionBaselineError
 from services.scoreboard_ocr import sample_scoreboard_observations, ocr_available
+from services.scoreboard_refine import refine_video_observations
 from services.rating_labels import dec
 from services.accords import nb
 from services.autonomous_engine import infer_periods, infer_candidates, build_auto_summary, AutoCandidate, confidence_label
@@ -53,6 +55,13 @@ def _map_times(value, offset: float, scale: float = 1.0):
                 mapped[key] = _map_times(item, offset, scale)
         return mapped
     return value
+
+
+def _refine_budget() -> int:
+    try:
+        return max(0, min(96, int(os.getenv("AQUAMETRIC_OCR_REFINE_BUDGET", "32"))))
+    except ValueError:
+        return 32
 
 
 def run_rapid_analysis(
@@ -164,6 +173,11 @@ def run_rapid_analysis(
             max_samples=max(12, min(96, int(ocr_samples))),
         )
     ]
+    first_pass_count = len(observations)
+    # P2-541 : relecture dense (dichotomie) du bandeau dans les écarts où le score change : fenêtres de but de quelques
+    # secondes au lieu de ~25–50 s, et deux buts entre deux lectures séparés. Lectures réelles uniquement.
+    observations = refine_video_observations(source_path, rois, observations, budget=_refine_budget())
+    refined_count = len(observations) - first_pass_count
     periods = infer_periods(observations, result.duration_seconds)
     candidates = infer_candidates(observations, result.interesting_moments)
 
@@ -218,6 +232,7 @@ def run_rapid_analysis(
         "visual_samples": len(result.samples),
         "ocr_samples_cap": max(12, min(96, int(ocr_samples))),
         "scoreboard_observations": len(observations),
+        "scoreboard_refined_observations": refined_count,
         "whistle_candidates": len(whistle_rows),
         "audio_scan": audio_state,
         "speed_strategy": "2x browser ingest + source-timeline remap" if time_scale != 1.0 else "sparse visual sampling + bounded scoreboard OCR; no frame-by-frame full decode",

@@ -1489,6 +1489,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   échouait aussi : aucune fenêtre). Limite : un pic d'OCR « des deux côtés » donne deux fenêtres à vérifier (même
   règle qu'un pic d'un seul côté, déjà gardé à vérifier).
 
+- [x] **P2-541** (passage 313, entrées fichier / multi-fichiers / capture YouTube transformée en vidéo : toutes passent
+  par `services/rapid_match_analysis.run_rapid_analysis`) Première passe OCR bornée à 96 images sur toute la vidéo
+  (~1 lecture / 25–50 s) : chaque fenêtre de but aussi large, deux buts entre deux lectures inséparables (P1-541).
+  FAIT : `services/scoreboard_refine.py` — relecture RÉELLE du bandeau par dichotomie au milieu de l'écart le plus large
+  entre deux lectures en jeu dont le score diffère (puis aux quarts si l'image ne donne rien ; écart abandonné sinon),
+  budget `AQUAMETRIC_OCR_REFINE_BUDGET` (32 par défaut, ≤ 96) ; lectures marquées `refined` ; écrans de pause / ralenti
+  jamais pris comme bornes ; `scoreboard_ocr.read_frame_observation` factorisé (même lecture que la 1ʳᵉ passe) ; résumé
+  `scoreboard_refined_observations`. Le moteur de score garde toutes ses règles (rien n'est compté sans bandeau relu).
+  `tests/test_scoreboard_dense_refine_p2_541.py` (5, dont 1 sur VRAIE vidéo OpenCV + Tesseract 120 s : 8 lectures
+  espacées de 17 s, buts à 47 s et 63 s → deux fenêtres « ordre inconnu » avant ; après : 2 buts séparés, fenêtres
+  ≤ 5 s contenant les vrais instants). Non branché (volontairement) : captures navigateur par images (`live_frame`,
+  `mosaic` : pas de vidéo relisible).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
@@ -9956,20 +9969,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   déplace le bandeau, ou P3-1.
 
 
-### 2026-12-16 ~12:40–13:30 UTC (passage 313)
+### 2026-12-16 ~12:40–13:35 UTC (passage 313)
 - Audit : CI « AquaMetric V12.2 CI » de main VERTE (a63b55d) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
   yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
 - Sonde (suggestion du passage 312) : temps mort plein écran masquant le bandeau plusieurs minutes, au niveau du moteur
   (lectures synthétiques) : pas de but → rien (juste) ; but avant le temps mort → compté, fenêtre large mais vraie ;
   +2 d'un côté → fenêtre à vérifier ; **+1 de chaque côté → aucune trace** et chrono remonté sans période lue → aucune
   trace → P1-541.
-- Fait : P1-541.
-- Tests : 4 ajoutés (3 échouent sans le correctif) ; 284 tests moteur / tableau de score verts (4 échecs
+- Fait : P1-541, P2-541 (relecture dense du bandeau dans les écarts où le score change).
+- Tests : 4 + 5 ajoutés (3 échouent sans P1-541 ; P2-541 : module nouveau) ; 284 tests moteur / tableau de score verts (4 échecs
   environnementaux connus : rapidocr absent) ; suite complète locale Python 3.12 avant push : 3 439 passés, 54 sautés,
-  4 échecs environnementaux connus (rapidocr absent), 11 min 42.
-- Lacunes : aucune nouvelle bloquante. Densité OCR (48 images max sur un match entier : ~1 lecture / 50 s) rend les
-  fenêtres larges ; un rééchantillonnage dense autour des changements de score serait un gain de précision (P2 à évaluer).
+  4 échecs environnementaux connus (rapidocr absent), 11 min 42 (P1-541) ; puis 3 444 passés, 54 sautés, mêmes 4
+  échecs environnementaux, 12 min 05 (P2-541).
+- Lacunes : relecture dense non disponible pour les captures par images (`live_frame`, `mosaic`) ; à évaluer sur vraies
+  vidéos 1080p (temps ajouté : ≤ 32 lectures OCR).
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
-  à défaut vérifier si les fenêtres de score sont relues plus densément (rapid / live_frame / mosaic) et sinon ajouter un
-  rééchantillonnage OCR dense dans chaque fenêtre, ou P3-1.
+  à défaut sonde réelle de bout en bout (TestClient, vidéo 3–4 min avec plusieurs buts) pour vérifier l'affichage des
+  fenêtres resserrées dans le rapport, ou P3-1.

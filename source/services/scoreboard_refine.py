@@ -1,0 +1,122 @@
+"""P2-541 : relecture dense du bandeau autour des changements de score.
+
+La première passe OCR lit au plus 96 images réparties sur toute la vidéo (une lecture toutes les ~25–50 s sur un
+match complet) : chaque fenêtre de but est aussi large que l'écart entre deux lectures, et deux buts marqués entre deux
+lectures (un de chaque côté) ne peuvent pas être séparés. Ici, on relit le bandeau au MILIEU de l'écart le plus large
+entre deux lectures en jeu dont le score diffère, puis on recommence (dichotomie), dans un budget borné d'images.
+
+Aucune lecture n'est inventée : seules des images réellement décodées et lues par l'OCR sont ajoutées ; le moteur de
+score (``autonomous_engine``) applique ensuite ses règles habituelles (ralentis, pauses, pics d'OCR).
+"""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Callable, Iterable
+
+from services.broadcast_status import BREAK_RE, FINAL_RE, REPLAY_RE, fold
+
+DEFAULT_BUDGET = 32
+MIN_GAP_SECONDS = 4.0
+
+
+def _blocked(row: dict) -> bool:
+    if row.get("is_replay") or row.get("is_break") or row.get("is_final"):
+        return True
+    text = fold(str(row.get("normalized_text") or row.get("raw_text") or ""))
+    return bool(REPLAY_RE.search(text) or FINAL_RE.search(text) or BREAK_RE.search(text))
+
+
+def _score(row: dict):
+    h, a = row.get("home_score"), row.get("away_score")
+    if h is None or a is None:
+        return None
+    try:
+        return int(h), int(a)
+    except (TypeError, ValueError):
+        return None
+
+
+def score_gaps(observations: list[dict], min_gap: float = MIN_GAP_SECONDS) -> list[tuple[float, float]]:
+    """Écarts (début, fin) entre deux lectures en jeu consécutives dont le score diffère, plus larges que ``min_gap``."""
+    live = [r for r in sorted(observations, key=lambda r: float(r.get("second", 0) or 0))
+            if _score(r) is not None and not _blocked(r)]
+    gaps = []
+    for prev, row in zip(live, live[1:]):
+        if _score(prev) == _score(row):
+            continue
+        start, end = float(prev.get("second", 0) or 0), float(row.get("second", 0) or 0)
+        if end - start > min_gap:
+            gaps.append((start, end))
+    return gaps
+
+
+def refine_observations(
+    observations: list[dict],
+    read_at: Callable[[float], dict | None],
+    *,
+    budget: int = DEFAULT_BUDGET,
+    min_gap: float = MIN_GAP_SECONDS,
+) -> list[dict]:
+    """Ajoute des lectures réelles par dichotomie dans les écarts où le score change. ``read_at(second)`` renvoie une
+    observation (dict) ou ``None`` si l'image n'a pas donné de lecture exploitable. Retourne la liste complète triée."""
+    rows = [dict(r) for r in observations]
+    failed: set[tuple[float, float]] = set()
+    spent = 0
+    while spent < max(0, int(budget)):
+        gaps = [g for g in score_gaps(rows, min_gap) if g not in failed]
+        if not gaps:
+            break
+        start, end = max(gaps, key=lambda g: g[1] - g[0])
+        mid = round((start + end) / 2.0, 2)
+        spent += 1
+        obs = read_at(mid)
+        if not obs or _score(obs) is None:
+            # Image sans lecture (bandeau masqué, plan large) : on essaie les quarts avant d'abandonner l'écart.
+            found = None
+            for second in (round(start + (end - start) / 4.0, 2), round(end - (end - start) / 4.0, 2)):
+                if spent >= budget:
+                    break
+                spent += 1
+                cand = read_at(second)
+                if cand and _score(cand) is not None:
+                    found = cand
+                    break
+            if found is None:
+                failed.add((start, end))
+                continue
+            obs = found
+        obs = dict(obs)
+        obs["refined"] = True
+        rows.append(obs)
+        if _blocked(obs):
+            # Lecture d'écran de pause / ralenti : utile au moteur mais ne réduit pas l'écart en jeu.
+            failed.add((start, end))
+    return sorted(rows, key=lambda r: float(r.get("second", 0) or 0))
+
+
+def refine_video_observations(
+    video_path: Path,
+    rois: Iterable[dict],
+    observations: list[dict],
+    *,
+    budget: int = DEFAULT_BUDGET,
+) -> list[dict]:
+    """Relecture dense sur une vidéo locale (mêmes zones de bandeau que la première passe)."""
+    from services.scoreboard_ocr import ocr_available, read_frame_observation
+
+    candidates = list(rois)[:2]
+    if not candidates or not observations or not ocr_available():
+        return list(observations)
+    import cv2
+
+    cap = cv2.VideoCapture(str(video_path))
+    if not cap.isOpened():
+        return list(observations)
+    try:
+        def read_at(second: float):
+            obs = read_frame_observation(cap, second, candidates)
+            return obs.to_dict() if obs is not None else None
+
+        return refine_observations(observations, read_at, budget=budget)
+    finally:
+        cap.release()
