@@ -1519,7 +1519,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (« Q1 » mal lu par Tesseract, fréquent sur la sonde) : le chiffre des minutes du chrono devenait la période (période 3
   en pleine Q1 → faux changement de période, fenêtres de but cassées). FAIT : un chiffre suivi de « :ss » / « .ss » n'est
   jamais une période. Tests paramétrés dans `test_split_scoreboard_p1_542.py`.
-- [~] **P2-544** (passage 314, découverte) Sur la sonde, Tesseract lit souvent « Q1 » comme « Q71 » / « QT » / « QI »
+- [x] **P2-544** (passage 314, découverte ; (a) FAIT passage 317) Sur la sonde, Tesseract lit souvent « Q1 » comme « Q71 » / « QT » / « QI »
   (période inconnue) et confond 5 et 9/3 dans le chrono (« 9:48 » pour 5:48) : le moteur garde alors le but en « fenêtre à
   vérifier » (honnête) mais signale à tort « chrono remonté, nouvelle période probable ». Piste : liste blanche de
   caractères Tesseract (`-c tessedit_char_whitelist`) pour la zone chrono seule, ou vote sur 2 images voisines ; mesurer
@@ -1536,6 +1536,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « er a1 5:37 icwe 1 », MAIS sur la vraie lecture « er “a1 5:37 icwe 1 9! > » le « 9 » parasite devenait le 2ᵉ nombre :
   faux score 1–9 (le test réel de P2-548 « aucun nombre > 2 » l'a refusé). Piste : n'appliquer la normalisation que si
   elle laisse EXACTEMENT deux nombres, ou relire la zone du chrono seule avec une liste blanche de caractères.
+  (a) FAIT passage 317 : `scoreboard_ocr.parse_scoreboard_text` — « A1 / @1 / QI / QL / Q| » (ponctuation devant tolérée)
+  JUSTE devant un chrono m:ss, sans vrai libellé de période ailleurs (`_REAL_PERIOD_LABEL_RE`), jamais après « SERIE »
+  → « Q1 » (période 1, le « 1 » n'est plus un nombre). Score alors retenu SEULEMENT avec exactement deux nombres
+  « propres » (`_extract_number_tokens` : chiffres entourés d'espaces / tirets / bords) : « CNM 2 a1 5:40 Gwe 1 » → 2–1
+  Q1 ; « er a1 5:37 icwe 1 » → période 1, pas de score (avant faux 1–1) ; « er “a1 5:37 icwe 1 9! > » → pas de score
+  (jamais 1–9). Lectures avec un vrai « Q1 » inchangées ; « QT » toujours période inconnue (pas deviné).
+  `tests/test_misread_period_label_p2_544a.py` (10, 8 échouent sans le correctif). Reste : confusion 5 ↔ 9/3 dans le
+  chrono (non traitée, à mesurer sur vraies diffusions).
 
 - [x] **P1-545** (passage 314 découverte, FAIT passage 315) `scoreboard_ocr._normalize_labels` : catégorie d'âge collée au
   « U » (`\bU(?:[89]|1\d|2[0-3])\b`, insensible à la casse) retirée avant l'extraction des nombres — « FRA U18 2 - 1 ESP U18
@@ -10111,3 +10119,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut P2-544 (a) (« a1 »/« QT » pour Q1 : relire la zone du chrono seule, liste blanche de caractères), sonde avec
   score au centre et chronos aux deux coins, ou P3-1.
+
+
+### 2026-12-16 ~16:40–17:35 UTC (passage 317)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (b1e9a48) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Fait : P2-544 (a) — « Q1 » mal lu (« a1 », « QI », « Q| »…) juste devant le chrono → période 1, jamais un nombre du
+  score ; score retenu seulement avec exactement deux nombres isolés (faux 1–1 et 1–9 de la sonde du passage 316 supprimés).
+- Tests : 10 ajoutés (8 échouent sans le correctif) ; suite complète locale Python 3.12 avant push : 3 505 passés,
+  54 sautés, 4 échecs environnementaux connus (rapidocr absent), 15 min 05. NB : lancer la suite en arrière-plan
+  (nohup … > out.txt &) : un appel au premier plan dépasse les 10 min de l'outil.
+- Lacunes : confusion 5 ↔ 9/3 dans le chrono non traitée (à mesurer sur vraies diffusions).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut sonde réelle avec score au centre et chronos aux deux coins, ou P3-1.

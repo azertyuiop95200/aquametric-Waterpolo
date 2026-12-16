@@ -214,6 +214,12 @@ _GLUED_PERIOD_CLOCK_RE = re.compile(r"\b(Q|P|PER)([1-4])([0-9])\s*([:.])\s*([0-5
 # P1-545 : catégorie d'âge collée au « U » dans le nom d'équipe (« FRA U18 2 - 1 ESP U18 ») : jamais un score.
 # « U 18 » (séparé) reste ambigu : on ne devine pas.
 _AGE_CATEGORY_RE = re.compile(r"\bU(?:[89]|1\d|2[0-3])\b", re.I)
+# P2-544 (a) : « Q1 » mal lu juste devant un chrono m:ss (« A1 5:37 », « “A1 5:37 », « QI 5:40 »). Jamais après
+# « SERIE » (« SERIE A1 », nom de championnat).
+_REAL_PERIOD_LABEL_RE = re.compile(r"\b(?:Q|P|PER)\s*[1-4]\b|\b[1-4]\s*(?:ST|ND|RD|TH)\b")
+_MISREAD_Q1_RE = re.compile(
+    r"(?<![A-Z0-9])(?<!SERIE )[^\sA-Z0-9:.]?(?:A|@|Q)[1IL|](?=\s+\d{1,2}\s*[:.]\s*\d{2}(?!\d))"
+)
 
 
 def _normalize_labels(text: str) -> str:
@@ -239,6 +245,12 @@ def _canonical_numeric_tokens(text: str) -> str:
 
 
 def _extract_numbers(text: str) -> list[int]:
+    return [n for n, _clean in _extract_number_tokens(text)]
+
+
+def _extract_number_tokens(text: str) -> list[tuple[int, bool]]:
+    """Nombres candidats au score, avec un drapeau « propre » : chiffres isolés (espaces, tirets ou bords autour).
+    « 9! » ou « A1 » ne sont pas propres (bruit OCR probable)."""
     cleaned = _canonical_numeric_tokens(text)
     # Chrono « m:ss » éventuellement suivi des dixièmes (« 0:45.3 »), puis
     # chrono de dernière minute « 45.3 » : jamais lus comme des scores.
@@ -247,10 +259,13 @@ def _extract_numbers(text: str) -> list[int]:
     cleaned = re.sub(r"\b(?:Q|P|PER)\s*[1-4]\b", " ", cleaned, flags=re.I)
     cleaned = re.sub(r"\b[1-4]\s*(?:Q|ST|ND|RD|TH)\b", " ", cleaned, flags=re.I)
     values = []
-    for token in re.findall(r"(?<!\d)\d{1,2}(?!\d)", cleaned):
-        n = int(token)
+    for m in re.finditer(r"(?<!\d)\d{1,2}(?!\d)", cleaned):
+        n = int(m.group(0))
         if 0 <= n <= 40:
-            values.append(n)
+            before = cleaned[m.start() - 1] if m.start() > 0 else " "
+            after = cleaned[m.end()] if m.end() < len(cleaned) else " "
+            clean = before in " -–—" and after in " -–—"
+            values.append((n, clean))
     return values[:8]
 
 
@@ -273,12 +288,23 @@ _STATUS_SCORE_RE = re.compile(r"(?<![\d:.'])\d{1,2}\s*[-–—]\s*\d{1,2}(?![\d:
 def parse_scoreboard_text(text: str) -> dict:
     normalized = " ".join((text or "").replace("\n", " ").split())
     canonical = _normalize_labels(_strip_shot_clock(_canonical_numeric_tokens(normalized)))
+    # P2-544 (a) : « Q1 » mal lu (« A1 », « @1 », « QI », « QL », « Q| ») JUSTE devant le chrono, sans vrai libellé de
+    # période ailleurs : période 1, et le « 1 » n'est jamais un score (« ER A1 5:37 ICWE 1 » donnait un faux 1–1).
+    misread_period = not _REAL_PERIOD_LABEL_RE.search(canonical) and bool(_MISREAD_Q1_RE.search(canonical))
+    if misread_period:
+        canonical = _MISREAD_Q1_RE.sub(" Q1 ", canonical)
     period = _parse_period(canonical)
     clock = _parse_clock(canonical)
     numbers = _extract_numbers(canonical)
     replay, break_flag, final = _broadcast_status(normalized)
     home = away = None
-    if (period is not None or clock is not None) and len(numbers) >= 2:
+    if misread_period:
+        # Lecture douteuse : score retenu seulement avec EXACTEMENT deux nombres propres (chiffres isolés) —
+        # « … ICWE 1 9! » ne devient jamais 1–9.
+        tokens = _extract_number_tokens(canonical)
+        if len(tokens) == 2 and all(clean for _n, clean in tokens):
+            home, away = numbers[0], numbers[1]
+    elif (period is not None or clock is not None) and len(numbers) >= 2:
         home, away = numbers[0], numbers[1]
     elif (final or break_flag) and not replay and len(numbers) == 2 and _STATUS_SCORE_RE.search(canonical):
         # P1-539 : écran de fin / pause sans période ni chrono (« GRANVILLE 10 - 9 CNM FINAL ») : le score n'était jamais
