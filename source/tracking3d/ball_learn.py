@@ -94,36 +94,58 @@ def export_set(job_dir, video, cfg, out, n=400, cam=None):
             "pas_ballon": int(len(Y) - sum(Y))}
 
 
+_GEOM = None
+
+
+def _geom():
+    global _GEOM
+    if _GEOM is None:
+        yy, xx = np.mgrid[:PATCH, :PATCH]
+        rr = np.hypot(yy - PATCH / 2 + 0.5, xx - PATCH / 2 + 0.5)
+        _GEOM = (rr < PATCH * 0.22, (rr > PATCH * 0.3) & (rr < PATCH * 0.48))
+    return _GEOM
+
+
+def _hist(vals, bins, hi):
+    """Histogrammes normalisés ligne par ligne (vals : n × k entiers)."""
+    idx = np.minimum((vals.astype(np.int32) * bins) // hi, bins - 1)
+    n = len(vals)
+    out = np.zeros((n, bins), np.float32)
+    np.add.at(out, (np.repeat(np.arange(n), vals.shape[1]), idx.ravel()), 1.0)
+    return out / vals.shape[1]
+
+
 def features(patches):
     """Descripteurs d'une vignette 32×32 BGR : histogrammes HSV du centre et de l'anneau, gradients (HOG
-    grossier 4×4 cellules × 8 orientations), contraste centre/anneau. Rapide, sans réseau."""
+    grossier 4×4 cellules × 8 orientations), contraste centre/anneau. Vectorisé sur toutes les vignettes."""
     P = np.asarray(patches, np.uint8).reshape(-1, PATCH, PATCH, 3)
-    yy, xx = np.mgrid[:PATCH, :PATCH]
-    rr = np.hypot(yy - PATCH / 2 + 0.5, xx - PATCH / 2 + 0.5)
-    centre, ring = rr < PATCH * 0.22, (rr > PATCH * 0.3) & (rr < PATCH * 0.48)
-    out = []
-    for p in P:
-        hsv = cv2.cvtColor(p, cv2.COLOR_BGR2HSV)
-        f = []
-        for m in (centre, ring):
-            h = hsv[m]
-            f += list(np.histogram(h[:, 0], 12, (0, 180))[0] / max(1, len(h)))
-            f += list(np.histogram(h[:, 1], 6, (0, 256))[0] / max(1, len(h)))
-            f += list(np.histogram(h[:, 2], 6, (0, 256))[0] / max(1, len(h)))
-        g = cv2.cvtColor(p, cv2.COLOR_BGR2GRAY).astype(np.float32)
-        gx, gy = cv2.Sobel(g, cv2.CV_32F, 1, 0), cv2.Sobel(g, cv2.CV_32F, 0, 1)
-        mag, ang = np.hypot(gx, gy), (np.arctan2(gy, gx) % np.pi)
-        b = np.minimum((ang / np.pi * 8).astype(int), 7)
-        hog = np.zeros((4, 4, 8), np.float32)
-        for cy in range(4):
-            for cx in range(4):
-                sl = (slice(cy * 8, cy * 8 + 8), slice(cx * 8, cx * 8 + 8))
-                hog[cy, cx] = np.bincount(b[sl].ravel(), mag[sl].ravel(), 8)
-        hog = hog.ravel()
-        f += list(hog / (np.linalg.norm(hog) + 1e-6))
-        f += [float(g[centre].mean() - g[ring].mean()) / 255.0, float(hsv[centre][:, 1].mean() - hsv[ring][:, 1].mean()) / 255.0]
-        out.append(f)
-    return np.array(out, np.float32)
+    n = len(P)
+    if n == 0:
+        return np.zeros((0, 2 * 24 + 128 + 2), np.float32)
+    centre, ring = _geom()
+    hsv = cv2.cvtColor(P.reshape(n * PATCH, PATCH, 3), cv2.COLOR_BGR2HSV).reshape(n, PATCH, PATCH, 3)
+    parts = []
+    for m in (centre, ring):
+        h = hsv[:, m]                                   # n × k × 3
+        parts += [_hist(h[..., 0], 12, 180), _hist(h[..., 1], 6, 256), _hist(h[..., 2], 6, 256)]
+    g = cv2.cvtColor(P.reshape(n * PATCH, PATCH, 3), cv2.COLOR_BGR2GRAY).astype(np.float32).reshape(n, PATCH, PATCH)
+    # Sobel 3×3 vignette par vignette (bord en miroir, comme cv2.Sobel), vectorisé
+    q = np.pad(g, ((0, 0), (1, 1), (1, 1)), mode="reflect")
+    dx = q[:, :, 2:] - q[:, :, :-2]
+    dy = q[:, 2:, :] - q[:, :-2, :]
+    gx = dx[:, :-2] + 2 * dx[:, 1:-1] + dx[:, 2:]
+    gy = dy[:, :, :-2] + 2 * dy[:, :, 1:-1] + dy[:, :, 2:]
+    mag, ang = np.hypot(gx, gy), np.arctan2(gy, gx) % np.pi
+    b = np.minimum((ang / np.pi * 8).astype(np.int32), 7)
+    cell = (np.arange(PATCH) // 8)
+    cid = (cell[:, None] * 4 + cell[None, :])           # 32 × 32 -> 0..15
+    flat = (np.arange(n)[:, None, None] * 128 + cid[None] * 8 + b).ravel()
+    hog = np.bincount(flat, mag.ravel(), n * 128).reshape(n, 128).astype(np.float32)
+    hog /= (np.linalg.norm(hog, axis=1, keepdims=True) + 1e-6)
+    parts.append(hog)
+    parts.append(np.stack([(g[:, centre].mean(1) - g[:, ring].mean(1)) / 255.0,
+                           (hsv[:, centre][..., 1].mean(1) - hsv[:, ring][..., 1].mean(1)) / 255.0], 1))
+    return np.concatenate(parts, 1).astype(np.float32)
 
 
 class BallClassifier:
@@ -206,10 +228,13 @@ class Sorter:
         self.clf = clf
 
     def score(self, frame, balls):
-        out = []
-        for d in balls:
-            pt = _patch(frame, d.u, d.v, d.r_px)
-            out.append(float(self.clf.proba(features([pt]))[0]) if pt is not None else 0.5)
+        pts = [_patch(frame, d.u, d.v, d.r_px) for d in balls]
+        ok = [i for i, p in enumerate(pts) if p is not None]
+        out = [0.5] * len(balls)
+        if ok:
+            pr = self.clf.proba(features([pts[i] for i in ok]))
+            for i, p in zip(ok, pr):
+                out[i] = float(p)
         return out
 
 
