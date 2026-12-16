@@ -1414,6 +1414,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   exécuté. L'agent ne modifie pas ce workflow (téléchargement YouTube = décision humaine / CGU) : soit retirer l'étape
   yt-dlp / bgutil du workflow, soit le désactiver. Les autres CI de main sont vertes (hors P1-31 mobile, P1-530 Render).
 
+- [x] **P1-535** (passage 310, entrée 1 « fichier vidéo » et capture YouTube, lecture du tableau) Sonde de
+  `parse_scoreboard_text` sur 21 bandeaux de changement de période / pause / prolongation : (a) période écrite en toutes
+  lettres lue comme le score de l'équipe à domicile : « PERIOD 2 3 2 4:12 » → 2-3, « QUART 2 … », « 2E PÉRIODE … »
+  (bandeaux français) idem ; (b) « OT1 2:00 10 10 » → 1-10 ; (c) numéro de bonnet « EXCLUSION #7 Q2 4:12 3 2 » → 7-3 ;
+  (d) « END OF Q1 », « END OF 1ST QUARTER », « FIN DU 1ER QUART », « MI-TEMPS » jamais reconnus comme pauses (le motif
+  exigeait une fin de mot après « Q »). FAIT : `scoreboard_ocr._normalize_labels` ramène les libellés de période à « Qn »,
+  retire prolongation (« OT », « PROL ») et « #n » ; motifs ralenti / pause / fin partagés dans
+  `services/broadcast_status.py` (utilisés par `scoreboard_ocr` ET `autonomous_engine._status_kind`, avant dupliqués).
+  `tests/test_scoreboard_period_labels_p1_535.py` (5 ; 4 échouent sans le correctif).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :

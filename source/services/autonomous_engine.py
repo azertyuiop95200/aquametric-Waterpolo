@@ -11,6 +11,8 @@ from dataclasses import dataclass, asdict
 from typing import Any
 import re
 
+from services.broadcast_status import BREAK_RE, FINAL_RE, REPLAY_RE, fold
+
 
 @dataclass
 class AutoCandidate:
@@ -63,12 +65,12 @@ def _status_kind(row: dict) -> str:
         return "break"
     if row.get("is_final"):
         return "final"
-    text = " ".join(str(row.get("normalized_text") or row.get("raw_text") or "").upper().split())
-    if re.search(r"\b(?:REPLAY|RALENTI|SLOW\s*MOTION|SLOWMO)\b", text):
+    text = fold(str(row.get("normalized_text") or row.get("raw_text") or ""))
+    if REPLAY_RE.search(text):
         return "replay"
-    if re.search(r"\b(?:FINAL|FULL\s*TIME|FIN\s+DU\s+MATCH|MATCH\s+TERMINE|FT)\b", text):
+    if FINAL_RE.search(text):
         return "final"
-    if re.search(r"\b(?:BREAK|PAUSE|INTERVAL|HALF\s*TIME|HALFTIME|END\s+OF\s+(?:Q|QUARTER|PERIOD)|QUARTER\s+BREAK)\b", text):
+    if BREAK_RE.search(text):
         return "break"
     return "live_or_unknown"
 

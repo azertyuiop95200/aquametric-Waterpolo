@@ -15,6 +15,8 @@ import logging
 from functools import lru_cache
 from threading import Lock
 
+from services.broadcast_status import BREAK_RE, FINAL_RE, REPLAY_RE, fold
+
 import cv2
 import numpy as np
 
@@ -187,11 +189,28 @@ def _parse_period(text: str) -> int | None:
 
 
 def _broadcast_status(text: str) -> tuple[bool, bool, bool]:
-    upper = " ".join((text or "").upper().replace("É", "E").replace("È", "E").split())
-    replay = bool(re.search(r"\b(?:REPLAY|RALENTI|SLOW\s*MOTION|SLOWMO)\b", upper))
-    break_flag = bool(re.search(r"\b(?:BREAK|PAUSE|INTERVAL|HALF\s*TIME|HALFTIME|END\s+OF\s+(?:Q|QUARTER|PERIOD)|QUARTER\s+BREAK)\b", upper))
-    final = bool(re.search(r"\b(?:FINAL|FULL\s*TIME|FIN\s+DU\s+MATCH|MATCH\s+TERMINE|FT)\b", upper))
-    return replay, break_flag, final
+    upper = fold(text)
+    return bool(REPLAY_RE.search(upper)), bool(BREAK_RE.search(upper)), bool(FINAL_RE.search(upper))
+
+
+# P1-535 : libellés de période en toutes lettres (« PERIOD 2 », « QUART 2 », « 2E PÉRIODE », « 1ST QUARTER »)
+# ramenés à « Q2 » ; sinon le numéro de période était lu comme le score de l'équipe à domicile (« PERIOD 2 3 2 »
+# → 2-3). Prolongation (« OT1 », « PROL 2 ») et numéro de bonnet (« #7 ») retirés : jamais un score.
+_PERIOD_BEFORE_RE = re.compile(
+    r"\b([1-4])\s*(?:ST|ND|RD|TH|EME|ERE|ER|E)?\s+(?:THE\s+)?(?:PERI[O0]DE?|QUART(?:ER)?)\b"
+)
+_PERIOD_AFTER_RE = re.compile(r"\b(?:PERI[O0]DE?|QUART(?:ER)?)\s*([1-4])\b")
+_OVERTIME_RE = re.compile(r"\b(?:[O0]T|PR[O0]L(?:[O0]NGATI[O0]N)?)\s*[1-9]?\b")
+_CAP_NUMBER_RE = re.compile(r"#\s*\d{1,2}(?!\d)")
+
+
+def _normalize_labels(text: str) -> str:
+    out = fold(text)
+    out = _PERIOD_BEFORE_RE.sub(lambda m: f" Q{m.group(1)} ", out)
+    out = _PERIOD_AFTER_RE.sub(lambda m: f" Q{m.group(1)} ", out)
+    out = _OVERTIME_RE.sub(" ", out)
+    out = _CAP_NUMBER_RE.sub(" ", out)
+    return " ".join(out.split())
 
 
 def _canonical_numeric_tokens(text: str) -> str:
@@ -234,7 +253,7 @@ def _strip_shot_clock(text: str) -> str:
 
 def parse_scoreboard_text(text: str) -> dict:
     normalized = " ".join((text or "").replace("\n", " ").split())
-    canonical = _strip_shot_clock(_canonical_numeric_tokens(normalized))
+    canonical = _normalize_labels(_strip_shot_clock(_canonical_numeric_tokens(normalized)))
     period = _parse_period(canonical)
     clock = _parse_clock(canonical)
     numbers = _extract_numbers(canonical)
