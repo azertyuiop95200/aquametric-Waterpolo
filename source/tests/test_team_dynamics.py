@@ -36,3 +36,39 @@ def test_phases_counterattack_and_man_up():
     assert a["zone_5m_pct_attaque"] > 50
     assert a["physique"]["distance_m"] > 0 and a["physique"]["distance_par_min_m"] is not None
     assert len(res["par_partie"]) == 2
+
+
+def test_goal_restart_swim_off_and_exclusion():
+    """0–12 s : sprint de mise en jeu (B arrive au centre la première) puis A attaque jusqu'à 40 s ; de 15 à 25 s
+    une joueuse de B est dans son coin de réintégration (exclusion) ; 40–50 s : remise en jeu au centre (but de
+    A) ; puis B attaque jusqu'à 80 s."""
+    rows = []
+    rng = np.random.default_rng(2)
+    for k in range(0, 80 * 5):
+        t = k / 5
+        for team in ("A", "B"):
+            for j in range(7):
+                if t < 6:                      # alignées sur les lignes de but puis sprint vers le centre
+                    x = (1 + 2.0 * t) if team == "A" else (24 - 2.3 * t)
+                    if j:
+                        x = (1 + 1.0 * t) if team == "A" else (24 - 1.0 * t)
+                    y = 10 if j == 0 else 2 + 2.5 * j
+                elif t < 40:
+                    x = 18 + 3 * np.sin(j + 0.3 * t)
+                    y = 2 + 2.5 * j
+                    if team == "B" and j == 6 and 15 <= t < 25:
+                        x, y = 24.3, 0.6
+                elif t < 50:
+                    x = (6 if team == "A" else 19) + 2 * np.sin(j)
+                    y = 2 + 2.5 * j
+                else:
+                    x = 6 + 3 * np.sin(j + 0.3 * t)
+                    y = 2 + 2.5 * j
+                rows.append({"t_s": t, "id": f"{team}{j}", "equipe": team, "x_m": x + rng.normal(0, 0.05),
+                             "y_m": y + rng.normal(0, 0.05)})
+    res = analyze(rows, "A", "B", 25.0, 20.0, parts=[("Q1", 0, 80)])
+    a, b = res["equipes"]["A"], res["equipes"]["B"]
+    assert a["buts_probables"] == 1 and b["buts_probables"] == 0, res["buts_probables"]
+    assert res["sprints_mise_en_jeu"] and res["sprints_mise_en_jeu"][0]["equipe"] == "B"
+    assert b["exclusions_probables_subies"] == 1 and a["exclusions_probables_subies"] == 0
+    assert res["buts_par_partie"][0]["A"] == 1

@@ -111,6 +111,85 @@ def _physical(rows):
     return res
 
 
+RESTART_MIN_S = 3.0      # remise en jeu au centre : chaque équipe regroupée dans sa moitié au moins 3 s ...
+RESTART_MAX_S = 40.0     # ... et moins de 40 s (au-delà : temps mort ou fin de période)
+RESTART_FRAC = 0.8
+
+
+def _restarts(times, frames, team_a, team_b, L, att_segs, part_starts, dt):
+    """Buts probables sans le ballon : après un but, les deux équipes repartent chacune dans sa moitié et le jeu
+    reprend au centre. Le but revient à l'équipe qui attaquait juste avant. Les débuts de période (sprint de
+    mise en jeu) sont écartés."""
+    flags = []
+    for t in times:
+        fa, fb = frames[t][team_a], frames[t][team_b]
+        if len(fa) < 4 or len(fb) < 4:
+            flags.append(None)
+            continue
+        a_home = np.mean([p[0] < L / 2 - 1.0 for p in fa])      # A défend le but de gauche
+        b_home = np.mean([p[0] > L / 2 + 1.0 for p in fb])
+        flags.append(bool(a_home >= RESTART_FRAC and b_home >= RESTART_FRAC))
+    out = []
+    i = 0
+    n = len(times)
+    while i < n:
+        if not flags[i]:
+            i += 1
+            continue
+        j = i
+        while j + 1 < n and (flags[j + 1] or flags[j + 1] is None) and times[j + 1] - times[j] <= 1.5:
+            j += 1
+        dur = times[j] - times[i] + dt
+        t0 = times[i]
+        near_start = any(0 <= t0 - ps <= 25.0 for ps in part_starts)
+        if RESTART_MIN_S <= dur <= RESTART_MAX_S and not near_start:
+            prev = [seg for seg in att_segs if seg[1] <= t0 + 1.0 and t0 - seg[1] <= 25.0]
+            if prev:
+                scorer = prev[-1][2]
+                out.append({"equipe": scorer, "t_s": round(t0, 1), "duree_s": round(dur, 1)})
+        i = j + 1
+    return out
+
+
+def _swim_offs(times, frames, team_a, team_b, L, W, part_starts):
+    """Sprint de mise en jeu à chaque début de période : première équipe à arriver au centre du bassin."""
+    res = []
+    for k, ps in enumerate(part_starts):
+        win = [t for t in times if ps <= t <= ps + 15.0]
+        winner = None
+        for t in win:
+            for tm in (team_a, team_b):
+                if any(abs(p[0] - L / 2) <= 1.5 and abs(p[1] - W / 2) <= 3.0 for p in frames[t][tm]):
+                    winner = tm
+                    break
+            if winner:
+                res.append({"periode": k + 1, "equipe": winner, "t_s": round(t - ps, 1)})
+                break
+    return res
+
+
+def _reentry(times, frames, team_a, team_b, L, W, lab_at, dt):
+    """Exclusions probables : une défenseuse reste au moins 5 s dans le coin de réintégration (contre sa propre
+    ligne de but, le long d'un bord) pendant que l'adversaire attaque."""
+    out = []
+    for tm, other in ((team_a, team_b), (team_b, team_a)):
+        own_x = (lambda x: x <= 2.0) if tm == team_a else (lambda x: x >= L - 2.0)
+        run = None
+        for t in times:
+            pts = frames[t][tm]
+            inside = lab_at.get(t) == other and any(own_x(p[0]) and (p[1] <= 1.5 or p[1] >= W - 1.5) for p in pts)
+            if inside:
+                if run and t - run[1] <= 1.5:
+                    run[1] = t
+                else:
+                    if run and run[1] - run[0] >= 5.0:
+                        out.append({"equipe_exclue": tm, "t_s": round(run[0], 1), "duree_s": round(run[1] - run[0], 1)})
+                    run = [t, t]
+        if run and run[1] - run[0] >= 5.0:
+            out.append({"equipe_exclue": tm, "t_s": round(run[0], 1), "duree_s": round(run[1] - run[0], 1)})
+    return sorted(out, key=lambda e: e["t_s"])
+
+
 def analyze(traj, team_a: str, team_b: str, length=25.0, width=20.0, parts=None) -> dict:
     """traj : lignes {t_s, id, equipe, x_m, y_m} (équipe A attaque vers x = length).
     parts : [(étiquette, début_s, fin_s)] pour le détail par quart-temps."""
@@ -266,6 +345,24 @@ def analyze(traj, team_a: str, team_b: str, length=25.0, width=20.0, parts=None)
                 "attaque_pct", "contre_attaques", "superiorites_candidates")} | {
                 "distance_par_min_m": sa["equipes"][tm]["physique"].get("distance_par_min_m"),
                 "sprints": sa["equipes"][tm]["physique"].get("sprints")} for tm in (team_a, team_b)}})
+    part_starts = [a for _, a, _ in (parts or [])] or [times[0]]
+    goals = _restarts(times, frames, team_a, team_b, L, att_segs, part_starts, dt_med)
+    swims = _swim_offs(times, frames, team_a, team_b, L, W, part_starts)
+    excl = _reentry(times, frames, team_a, team_b, L, W, lab_at, dt_med)
+    # exclusion « probable » quand la sortie vers le coin coïncide avec une supériorité de l'adversaire
+    for e in excl:
+        e["confirmee_par_superiorite"] = any(m["equipe"] != e["equipe_exclue"] and abs(m["debut_s"] - e["t_s"]) <= 12
+                                             for m in man_up)
+    for tm in (team_a, team_b):
+        teams[tm]["buts_probables"] = sum(1 for g in goals if g["equipe"] == tm)
+        teams[tm]["sprints_mise_en_jeu_gagnes"] = sum(1 for w in swims if w["equipe"] == tm)
+        teams[tm]["exclusions_probables_subies"] = sum(1 for e in excl if e["equipe_exclue"] == tm)
+    by_part = []
+    for lab, a, b in parts or []:
+        by_part.append({"partie": lab, **{tm: sum(1 for g in goals if g["equipe"] == tm and a <= g["t_s"] < b)
+                                          for tm in (team_a, team_b)}})
     return {"mesure": True, "equipes": teams, "phases": phases, "superiorites": man_up,
+            "buts_probables": goals, "buts_par_partie": by_part, "sprints_mise_en_jeu": swims,
+            "exclusions_probables": excl,
             "duree_mesuree_s": round(sum(1 for lab in labels if lab is not None) * dt_med, 1),
             "par_partie": per_part}
