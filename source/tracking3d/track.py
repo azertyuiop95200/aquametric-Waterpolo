@@ -156,7 +156,9 @@ def stitch_tracks(tracks, cfg, fps):
                 if gap <= 0 or gap > cfg.stitch_max_gap_s:
                     continue
                 dist = np.hypot(st[1] - end[1], st[2] - end[2])
-                if dist > 0.8 + cfg.max_speed_ms * gap:
+                # au-delà de 3 s de perte, vitesse moyenne de nage réaliste (1,8 m/s) et non la pointe
+                vmax = cfg.max_speed_ms if gap <= 3.0 else min(cfg.max_speed_ms, 1.8)
+                if dist > 0.8 + vmax * gap:
                     continue
                 # pas de chevauchement avec d'autres membres du groupe j
                 cost = dist + 0.5 * gap

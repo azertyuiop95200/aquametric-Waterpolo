@@ -76,6 +76,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     log(f"      {n_static} zones jaunes fixes ignorées pour le ballon")
     trk = MultiTracker(cfg, fps)
     ball_dets = []
+    ball_world = _BallWorldFilter(cfg.pool.length, cfg.pool.width)
     t0 = time.time()
     n_ocr = 0
     cpu = os.cpu_count() or 2
@@ -164,6 +165,8 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
             k, frame, cam_k, fut = pending.popleft()
             caps, balls = fut.result()
             balls = det.filter_static(balls)
+            if cam_k is not None:
+                balls = ball_world.filter(balls, cam_k)
             dets = caps + balls
             trk.step(k, dets)
             if track is not None:
@@ -374,6 +377,43 @@ def _reproject(src: Camera, dst: Camera, uv):
     p = np.array([uv[0], uv[1], 1.0])
     d = dst.K @ dst.R @ src.R.T @ np.linalg.inv(src.K) @ p
     return d[:2] / d[2]
+
+
+class _BallWorldFilter:
+    """R37 : écarte les « ballons » posés hors de l'eau ou immobiles DANS LE BASSIN. Avec une caméra qui
+    pivote, le filtre en pixels ne voit pas qu'un plot jaune est fixe : sur Q1 réel, 88 % des détections de
+    ballon étaient les plots jaunes de la plage (5–6 m) et les flotteurs jaunes de la ligne d'eau."""
+    CELL = 0.5
+
+    def __init__(self, L, W):
+        self.L, self.W = float(L), float(W)
+        self.x0, self.y0 = -3.0, -3.0
+        self.grid = np.zeros((int((L + 6) / self.CELL) + 1, int((W + 8) / self.CELL) + 1), np.float32)
+
+    def filter(self, balls, cam):
+        self.grid *= 0.985                         # mémoire d'environ 65 images analysées
+        keep = []
+        for d in balls:
+            try:
+                P = cam.backproject_to_height(np.array([d.u, d.v], float), 0.1)
+            except Exception:  # noqa: BLE001
+                keep.append(d)
+                continue
+            if not np.all(np.isfinite(P)):
+                keep.append(d)
+                continue
+            x, y = float(P[0]), float(P[1])
+            if not (-0.5 <= x <= self.L + 0.5 and -0.8 <= y <= self.W + 0.3):
+                continue                           # sur la plage ou derrière le bord : pas le ballon en jeu
+            i, j = int((x - self.x0) / self.CELL), int((y - self.y0) / self.CELL)
+            if not (0 <= i < self.grid.shape[0] and 0 <= j < self.grid.shape[1]):
+                continue
+            blk = self.grid[max(0, i - 1):i + 2, max(0, j - 1):j + 2]
+            self.grid[i, j] += 1.0
+            if blk.max() > 25:                     # vu au même endroit dans plus de ~40 % des images récentes
+                continue
+            keep.append(d)
+        return keep
 
 
 def _to_virtual(d, cam_k: Camera, vcam: Camera):

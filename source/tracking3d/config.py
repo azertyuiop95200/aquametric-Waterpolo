@@ -58,7 +58,7 @@ class Config:
     gate_m: float = 1.6           # distance max d'association (m)
     confirm_hits: int = 4
     max_lost_s: float = 2.0
-    stitch_max_gap_s: float = 4.0
+    stitch_max_gap_s: float = 10.0    # R37 : Q1 réel, pistes de 11 s en médiane (pertes sous les éclaboussures)
     max_speed_ms: float = 2.6     # vitesse de nage max plausible
     max_players_per_team: int = 7
 
