@@ -63,3 +63,29 @@ def test_unknown_ball_colour_uses_contrast_and_no_yellow_model(tmp_path):
     assert ball_learn.choose_model(tmp_path, "rose") is None      # jamais le modèle « jaune » pour un autre ballon
     (tmp_path / "ballon_tri.npz").write_bytes(b"x")
     assert ball_learn.choose_model(tmp_path, "rose") == tmp_path / "ballon_tri.npz"
+
+
+def test_review_sample_picture_and_manual_labels(tmp_path):
+    from tracking3d import ball_review
+    out = tmp_path / "synth"
+    generate(SimpleNamespace(out=str(out), seconds=2, fps=25, width=960, height=540, focal=615,
+                             cam=[12.5, -13.0, 9.0], target=[12.5, 9.5, 0.0], seed=3))
+    pts = json.loads((out / "calib_points.json").read_text())
+    cam = calibrate_from_points(pts["image_points"], pts["pool_points"], tuple(pts["image_size"]))
+    jd = tmp_path / "job"; jd.mkdir()
+    ctx = lambda job_dir, cfg, cam_=None: (ball_learn._Fixed(cam), 0.0, cfg)
+    orig = ball_learn.job_context
+    ball_learn.job_context = ctx
+    try:
+        s = ball_review.sample(jd, out / "video.mp4", Config(), n=3, seed=1)
+        assert len(s) == 3 and s[0]["w"] == 960
+        b = next(x for x in s if x["best"])
+        jpg = ball_review.picture(jd, out / "video.mp4", Config(), b["frame"], b["best"]["u"], b["best"]["v"], b["best"]["r"])
+        assert jpg[:2] == b"\xff\xd8"
+        ball_review.record(jd, {"frame": b["frame"], "verdict": "bon", "candidat": b["best"]})
+        ball_review.record(jd, {"frame": s[1]["frame"], "verdict": "ici", "candidat": None, "u": 400.0, "v": 300.0})
+        X, y = ball_review.manual_set(jd, out / "video.mp4", Config())
+        assert list(y) == [1, 1] and X.shape[1:] == (32, 32, 3)
+        assert ball_review.summary([jd])["total"] == 2
+    finally:
+        ball_learn.job_context = orig

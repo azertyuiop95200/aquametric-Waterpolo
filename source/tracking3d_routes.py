@@ -755,12 +755,28 @@ def learn_ball(request: Request, jobs: str, n: int = 400, db: Session = Depends(
             job = _job(db, user, jid)
             cfg = _config_from_params(json.loads(job.params_json or "{}"))
             out = _dir(job) / "jeu_ballon.npz"
-            info[jid] = ball_learn.export_set(_dir(job), _video_path(job), cfg, out, n=n)
+            res = _dir(job) / "resultats" / "ballon.csv"
+            if out.exists() and res.exists() and out.stat().st_mtime > res.stat().st_mtime:
+                import numpy as np
+                y_ = np.load(out)["y"]
+                info[jid] = {"fichier": str(out), "reutilise": True, "ballon": int(y_.sum()), "vignettes": len(y_)}
+            else:
+                info[jid] = ball_learn.export_set(_dir(job), _video_path(job), cfg, out, n=n)
             if info[jid]["ballon"] >= 5:
                 sets.append(out)
         if not sets:
             raise HTTPException(status_code=409, detail="Pas assez de ballons retenus par l'analyse pour apprendre.")
-        clf, stats = ball_learn.train(sets)
+        from tracking3d import ball_review
+        mX, my = [], []
+        for jid in ids:
+            job = _job(db, user, jid)
+            x_, y_ = ball_review.manual_set(_dir(job), _video_path(job),
+                                            _config_from_params(json.loads(job.params_json or "{}")))
+            mX.append(x_); my.append(y_)
+        import numpy as np
+        manual = (np.concatenate(mX), np.concatenate(my)) if mX else None
+        clf, stats = ball_learn.train(sets, manual=manual)
+        stats["avis_a_la_main"] = int(len(manual[1])) if manual is not None else 0
         for jid in ids:
             clf.save(_dir(_job(db, user, jid)) / "ballon_tri.npz")
         return {"quarts": info, "modele": stats}
@@ -768,6 +784,125 @@ def learn_ball(request: Request, jobs: str, n: int = 400, db: Session = Depends(
         raise
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=traceback.format_exc()[-1500:]) from exc
+
+
+_VERIF_HTML = r"""<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Vérifier le ballon</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#0f1720;color:#e8eef4}
+header{padding:10px 16px;background:#16212d;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+#img{display:block;max-width:100%;cursor:crosshair;margin:0 auto}
+.bar{display:flex;gap:10px;justify-content:center;padding:12px;flex-wrap:wrap}
+button{font-size:17px;padding:10px 16px;border:0;border-radius:8px;cursor:pointer;color:#fff}
+.ok{background:#1f9d55}.ko{background:#c0392b}.in{background:#64748b}.ap{background:#2563eb}
+#msg{padding:4px 16px;color:#fbbf24;text-align:center;min-height:22px}
+.k{opacity:.7;font-size:13px}
+</style></head><body>
+<header><b>Vérifier le ballon</b><span id="info"></span><span id="score"></span>
+<button class="ap" onclick="apprendre()">Réapprendre avec mes réponses</button></header>
+<div id="msg">Chargement des images…</div>
+<img id="img" alt="">
+<div class="bar">
+<button class="ok" onclick="send('bon')">✅ C'est le ballon <span class="k">(B)</span></button>
+<button class="ko" onclick="send('faux')">❌ Pas le ballon <span class="k">(X)</span></button>
+<button class="in" onclick="send('invisible')">🚫 Ballon pas visible <span class="k">(I)</span></button>
+</div>
+<div style="text-align:center" class="k">Si le cercle n'est pas sur le ballon et que tu le vois : <b>clique sur le ballon</b> dans l'image.
+Le zoom en haut à droite montre le candidat. Retour arrière impossible : en cas d'erreur, continue, une erreur isolée ne gêne pas.</div>
+<script>
+const JOBS = "__JOBS__".split(",").map(Number);
+let queue = [], cur = null, busy = false;
+const W = 1280;
+async function fill(){
+  while (queue.length < 4){
+    const j = JOBS[Math.floor(Math.random()*JOBS.length)];
+    const r = await fetch(`/tracking-3d/jobs/${j}/ballon-echantillon?n=3`);
+    if (!r.ok){ document.getElementById('msg').textContent = 'Erreur : ' + (await r.text()).slice(0,300); return; }
+    (await r.json()).forEach(s => { s.job = j; queue.push(s); });
+  }
+}
+function src(s){ const b = s.best; let q = `/tracking-3d/jobs/${s.job}/ballon-image?frame=${s.frame}`;
+  if (b) q += `&u=${b.u}&v=${b.v}&r=${b.r}`; return q; }
+async function next(){
+  if (!queue.length){ document.getElementById('msg').textContent = 'Chargement des images…'; await fill(); }
+  cur = queue.shift();
+  const img = document.getElementById('img'); img.src = src(cur);
+  document.getElementById('info').textContent = `Quart ${JOBS.indexOf(cur.job)+1} · ${Math.floor(cur.t/60)} min ${Math.round(cur.t%60)} s`;
+  document.getElementById('msg').textContent = cur.best ? `Le détecteur pense que le ballon est dans le cercle orange (sûr à ${Math.round(cur.best.p*100)} %).`
+     : "Le détecteur ne trouve pas de ballon sur cette image. Clique dessus si tu le vois, sinon « pas visible ».";
+  busy = false; fill(); score();
+}
+async function send(verdict, u, v){
+  if (busy || !cur) return; busy = true;
+  await fetch(`/tracking-3d/jobs/${cur.job}/ballon-avis`, {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({frame: cur.frame, verdict, candidat: cur.best, u, v})});
+  next();
+}
+document.getElementById('img').addEventListener('click', e => {
+  if (!cur) return; const im = e.target, k = cur.w / im.clientWidth;
+  send('ici', e.offsetX * k, e.offsetY * k);
+});
+document.addEventListener('keydown', e => { const m = {b:'bon', x:'faux', i:'invisible'}[e.key.toLowerCase()]; if (m) send(m); });
+async function score(){ const r = await fetch(`/tracking-3d/ballon-bilan?jobs=${JOBS}`); if (!r.ok) return; const s = await r.json();
+  document.getElementById('score').textContent = s.total ? `${s.total} réponses · détecteur juste ${s.justes_pct} %` : ''; }
+async function apprendre(){
+  document.getElementById('msg').textContent = 'Apprentissage en cours (quelques minutes)…';
+  const r = await fetch(`/tracking-3d/apprendre-ballon?jobs=${JOBS}`, {method:'POST'});
+  document.getElementById('msg').textContent = r.ok ? 'Modèle réappris : les nouvelles images utilisent tes réponses.' : 'Erreur : ' + (await r.text()).slice(0,300);
+  queue = []; next();
+}
+next();
+</script></body></html>"""
+
+
+@router.get("/tracking-3d/ballon-verif", response_class=HTMLResponse)
+def ball_review_page(request: Request, jobs: str, db: Session = Depends(get_db)):
+    """Page interactive : la personne dit si le cercle est sur le ballon, ou clique dessus."""
+    user = _user(request, db)
+    ids = [int(x) for x in jobs.split(",") if x.strip().isdigit()]
+    for jid in ids:
+        _job(db, user, jid)
+    return HTMLResponse(_VERIF_HTML.replace("__JOBS__", ",".join(map(str, ids))))
+
+
+@router.get("/tracking-3d/jobs/{job_id}/ballon-echantillon")
+def ball_review_sample(job_id: int, request: Request, n: int = 3, db: Session = Depends(get_db)):
+    from tracking3d import ball_review
+    job = _job(db, _user(request, db), job_id)
+    params = json.loads(job.params_json or "{}")
+    return ball_review.sample(_dir(job), _video_path(job), _config_from_params(params), n=min(max(n, 1), 8),
+                              ball_color=params.get("ball_color", "jaune"))
+
+
+@router.get("/tracking-3d/jobs/{job_id}/ballon-image")
+def ball_review_image(job_id: int, request: Request, frame: int, u: float | None = None, v: float | None = None,
+                      r: float | None = None, db: Session = Depends(get_db)):
+    from tracking3d import ball_review
+    job = _job(db, _user(request, db), job_id)
+    jpg = ball_review.picture(_dir(job), _video_path(job), _config_from_params(json.loads(job.params_json or "{}")),
+                              frame, u, v, r)
+    if jpg is None:
+        raise HTTPException(status_code=404, detail="Image illisible.")
+    return Response(content=jpg, media_type="image/jpeg")
+
+
+@router.post("/tracking-3d/jobs/{job_id}/ballon-avis")
+async def ball_review_answer(job_id: int, request: Request, db: Session = Depends(get_db)):
+    from tracking3d import ball_review
+    job = _job(db, _user(request, db), job_id)
+    body = await request.json()
+    if body.get("verdict") not in ("bon", "faux", "invisible", "ici"):
+        raise HTTPException(status_code=422, detail="Réponse inconnue.")
+    entry = {k: body.get(k) for k in ("frame", "verdict", "candidat", "u", "v")}
+    entry["frame"] = int(entry["frame"])
+    return ball_review.record(_dir(job), entry)
+
+
+@router.get("/tracking-3d/ballon-bilan")
+def ball_review_summary(request: Request, jobs: str, db: Session = Depends(get_db)):
+    from tracking3d import ball_review
+    user = _user(request, db)
+    ids = [int(x) for x in jobs.split(",") if x.strip().isdigit()]
+    return ball_review.summary([_dir(_job(db, user, j)) for j in ids])
 
 
 @router.get("/tracking-3d/fichier-modele/{nom}")

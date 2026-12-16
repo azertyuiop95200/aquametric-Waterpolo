@@ -34,6 +34,24 @@ class _Fixed:
         return self.cam
 
 
+def job_context(job_dir, cfg, cam=None):
+    """Caméra (par instant), distorsion et configuration dans le repère de l'analyse (x = 0 sur la ligne de but)."""
+    from tracking3d.calib_check import load_track
+    from tracking3d.world_fit import track_k1
+    job_dir = Path(job_dir)
+    if cam is not None:
+        return _Fixed(cam), 0.0, cfg
+    import dataclasses
+    from tracking3d.world_fit import GoalFrameTrack, goal_lines
+    track = load_track(json.loads((job_dir / "camera_track.json").read_text(encoding="utf-8")))
+    k1 = track_k1(track)
+    g0, g1 = goal_lines(track, cfg.pool.length)
+    if (g0, g1) != (0.0, float(cfg.pool.length)) and 15.0 < g1 - g0 <= cfg.pool.length:
+        track = GoalFrameTrack(track, g0)
+        cfg.pool = dataclasses.replace(cfg.pool, length=round(g1 - g0, 2))
+    return track, k1, cfg
+
+
 def export_set(job_dir, video, cfg, out, n=400, cam=None):
     from tracking3d.calib_check import load_track
     from tracking3d.detect import Detector
@@ -196,7 +214,7 @@ def cross_validate(F, y, groups, k=4):
     return P
 
 
-def train(sets, rounds=2, hi=0.8, lo=0.3):
+def train(sets, rounds=2, hi=0.8, lo=0.3, manual=None, manual_weight=5):
     """Entraîne sur des jeux exportés, avec auto-correction des étiquettes : le suivi du ballon se trompe
     parfois de cible (vu sur GWP–CNM : beaucoup de vignettes « pas ballon » montraient en fait le ballon tenu
     par une joueuse). Après un premier passage, les vignettes « pas ballon » jugées ballon avec certitude
@@ -205,14 +223,23 @@ def train(sets, rounds=2, hi=0.8, lo=0.3):
     for k, s in enumerate(sets):
         z = np.load(s)
         Xs.append(z["X"]); ys.append(z["y"]); gs.append(k * 1_000_000 + z["meta"][:, 0])
+    fixed = [np.zeros(len(v), bool) for v in ys]
+    if manual is not None and len(manual[1]):
+        # avis donnés à la main (page « Vérifier le ballon ») : jamais corrigés, comptés plusieurs fois
+        mX, my = manual
+        for r in range(manual_weight):
+            Xs.append(mX); ys.append(np.asarray(my)); gs.append(np.full(len(my), -1 - r, float) - 1e7)
+            fixed.append(np.ones(len(my), bool))
     X, y, g = np.concatenate(Xs), np.concatenate(ys).astype(int), np.concatenate(gs)
+    fixed = np.concatenate(fixed)
     F = features(X)
     keep = np.ones(len(y), bool)
     for _ in range(rounds):
         P = cross_validate(F[keep], y[keep], g[keep], k=5)
         yk = y[keep].copy()
-        flip = (yk == 0) & (P > hi)
-        unsure = (yk == 0) & (P > lo) & (P <= hi)
+        fk = fixed[keep]
+        flip = (yk == 0) & (P > hi) & ~fk
+        unsure = (yk == 0) & (P > lo) & (P <= hi) & ~fk
         yk[flip] = 1
         idx = np.where(keep)[0]
         y[idx] = yk
