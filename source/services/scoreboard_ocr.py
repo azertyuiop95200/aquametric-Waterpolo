@@ -235,10 +235,18 @@ _GLUED_TEAM_PAIR_RE = re.compile(r"([A-Za-z]{2,})([0-9Oo]{1,2})([-–—]+)([0-9
 _JUNK_PREFIXED_PERIOD_RE = re.compile(r"(?<!\S)[^\s\d:.]{1,2}(Q[1-4])(?=\s+\d{1,2}\s*[:.]\s*\d{2}(?!\d))")
 
 
+# P1-553 : score d'un nom d'équipe suivi d'un libellé de période SANS numéro juste devant le chrono (« CNM 3 Qt 5:31 »,
+# « CNM 3 Q 5:31 » : « Q1 » dont le 1 est mal lu ou perdu, bandeau en deux lignes lu d'un bloc) : le score 3 devenait la
+# période 3 (fausse période 3 d'une lecture dans la frise des périodes, en pleine Q1). Le libellé orphelin est retiré :
+# période inconnue, rien deviné. « 3RD QTR », « 3Q », « Q3 », « PERIOD 3 » inchangés.
+_ORPHAN_PERIOD_LABEL_RE = re.compile(r"(?<=[A-Z]{2} )(\d{1,2})\s+QT?(?=\s*\d{1,2}\s*[:.]\s*\d{2}(?!\d))")
+
+
 def _normalize_labels(text: str) -> str:
     out = fold(text)
     out = _JUNK_PREFIXED_PERIOD_RE.sub(lambda m: f" {m.group(1)} ", out)
     out = _GLUED_PERIOD_CLOCK_RE.sub(lambda m: f" {m.group(1)}{m.group(2)} {m.group(3)}{m.group(4)}{m.group(5)} ", out)
+    out = _ORPHAN_PERIOD_LABEL_RE.sub(lambda m: f"{m.group(1)} ", out)
     out = _APOSTROPHE_CLOCK_RE.sub(lambda m: f" {m.group(1)}:{m.group(2)} ", out)
     out = _PERIOD_OUT_OF_FOUR_RE.sub(lambda m: f" Q{m.group(1)} ", out)
     out = _PERIOD_BEFORE_RE.sub(lambda m: f" Q{m.group(1)} ", out)
@@ -305,8 +313,20 @@ _SHOT_CLOCK_RE = re.compile(
 )
 
 
+# P1-553 (b) : bandeau d'exclusion temporaire (« EXCL CNM #7 0:07 », « EXCLUSION GWP 0:15 », « EJECTION #4 :12 ») :
+# son décompte de 20 s était lu comme le chrono de la période (lecture « chrono 0:07 » seule retenue quand le vrai
+# tableau était illisible ; sur un bandeau unique, le dernier chrono lu — celui de l'exclusion — remplaçait le vrai).
+# Libellé, puis au plus trois mots (équipe, « #7 »), puis le décompte « 0:ss » / « :ss » (≤ 29 s) : retirés. Sans « : »
+# (« EXCL 15 ») : rien retiré, rien deviné.
+_EXCLUSION_TIMER_RE = re.compile(
+    r"\b(?:EXCL\w*|EJECT\w*|EXPUL\w*|KICK\s*OUT)\b(?:\s+[^\s:.]+){0,3}?\s+(?:0\s*)?[:.]\s*[0-2]\d(?![\d:.])",
+    re.I,
+)
+
+
 def _strip_shot_clock(text: str) -> str:
-    return " ".join(_SHOT_CLOCK_RE.sub(" ", text or "").split())
+    text = _EXCLUSION_TIMER_RE.sub(" ", text or "")
+    return " ".join(_SHOT_CLOCK_RE.sub(" ", text).split())
 
 
 def _adjacent_pair_after_name(canonical: str) -> tuple[int, int] | None:

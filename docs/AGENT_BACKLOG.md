@@ -1635,6 +1635,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   bandeaux » : bandeau de fautes « FOULS a b » en bas à droite → aucune lecture, aucun faux score (OK) ; score placé à
   24–36 % de hauteur hors de toute zone candidate (placement peu réaliste, non traité).
 
+- [x] **P1-553** (passage 321, découverte et FAIT) Sonde RÉELLE « score en haut à gauche sur deux lignes (« CNM h » /
+  « GWP a », chrono « Q1 m:ss » à droite, 3–12 % de hauteur, public qui défile) + bandeau d'exclusion intermittent en bas
+  (« EXCL CNM #7 0:ss ») » (vidéo H.264 150 s 1280×720, 12 joueuses mobiles, 4 buts à 30 / 64 / 70 / 121 s ; moteur réel
+  `scan_local_video` → OCR Tesseract → relecture dense → `infer_candidates` → `infer_periods`). Avant : (a) « CNM 3 Qt 5:31 »
+  (bloc lu d'une traite, « Q1 » mal lu) → **fausse période 3** dans la frise des périodes (le score pris pour la période) ;
+  (b) « EXCL CNM #7 0:07 » retenu comme lecture « chrono 0:07 » (vrai tableau illisible à cet instant) ; vérifié hors
+  sonde : « Q1 5:31 CNM 2 - 1 GWP EXCL 0:15 » → chrono 0:15 au lieu de 5:31 (le dernier chrono lu gagnait) ;
+  « CNM 2 GWP 1 QT 5:31 » → période 1 fausse et AUCUN score. 4 buts sur 4 mais le dernier resté « fenêtre à vérifier ».
+  FAIT (`scoreboard_ocr`) : `_ORPHAN_PERIOD_LABEL_RE` (nombre après un nom d'équipe puis « Q »/« QT » SANS numéro juste
+  devant le chrono → libellé retiré, période inconnue ; appliqué après `_GLUED_PERIOD_CLOCK_RE`, « Q15:40 » intact ;
+  « 3RD QTR », « 3Q », « Q3 », « 2 QT 3:22 » inchangés) ; `_EXCLUSION_TIMER_RE` dans `_strip_shot_clock` (EXCL…/EJECT…/
+  EXPUL…/KICK OUT + ≤ 3 mots + décompte « 0:ss » / « :ss » ≤ 29 s précédé d'un espace ; « EXCLUSION #7 Q2 4:12 3 2 »
+  intact ; « PENALTY » non concerné ; « EXCL 15 » sans « : » non deviné). Sonde rejouée : aucune fausse période (une seule
+  période 1, 18 lectures), aucune lecture d'exclusion, **4 buts sur 4 confirmés** (40,8 / 64,7 / 71,5 / 122,5 s).
+  `tests/test_orphan_period_exclusion_timer_p1_553.py` (17, dont 9 échouent sans le correctif). Reste : bloc deux lignes
+  « CNM 0 / GWP 0 » parfois lu « CNM Ogi » (aucun score → première fenêtre de but 10–41 s) ; lecture isolée « CNM 3 7 Q1
+  5:31 » → 3–7 (une seule lecture en fin de vidéo, aucun but créé).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
