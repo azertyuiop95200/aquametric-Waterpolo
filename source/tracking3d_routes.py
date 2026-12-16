@@ -810,12 +810,13 @@ button{font-size:17px;padding:10px 16px;border:0;border-radius:8px;cursor:pointe
 Le zoom en haut à droite montre le candidat. Retour arrière impossible : en cas d'erreur, continue, une erreur isolée ne gêne pas.</div>
 <script>
 const JOBS = "__JOBS__".split(",").map(Number);
+const MODE = new URLSearchParams(location.search).get('mode') || 'image';
 let queue = [], cur = null, busy = false;
 const W = 1280;
 async function fill(){
   while (queue.length < 4){
     const j = JOBS[Math.floor(Math.random()*JOBS.length)];
-    const r = await fetch(`/tracking-3d/jobs/${j}/ballon-echantillon?n=3`);
+    const r = await fetch(`/tracking-3d/jobs/${j}/ballon-echantillon?n=3&mode=${MODE}`);
     if (!r.ok){ document.getElementById('msg').textContent = 'Erreur : ' + (await r.text()).slice(0,300); return; }
     (await r.json()).forEach(s => { s.job = j; queue.push(s); });
   }
@@ -827,14 +828,16 @@ async function next(){
   cur = queue.shift();
   const img = document.getElementById('img'); img.src = src(cur);
   document.getElementById('info').textContent = `Quart ${JOBS.indexOf(cur.job)+1} · ${Math.floor(cur.t/60)} min ${Math.round(cur.t%60)} s`;
-  document.getElementById('msg').textContent = cur.best ? `Le détecteur pense que le ballon est dans le cercle orange (sûr à ${Math.round(cur.best.p*100)} %).`
+  document.getElementById('msg').textContent = (cur.suivi && cur.best) ? `Analyse complète : le ballon est suivi ici (cercle orange, état « ${cur.best.etat} »).`
+     : cur.suivi ? "Analyse complète : pas de ballon suivi à cet instant. Clique dessus si tu le vois, sinon « pas visible »."
+     : cur.best ? `Le détecteur pense que le ballon est dans le cercle orange (sûr à ${Math.round(cur.best.p*100)} %).`
      : "Le détecteur ne trouve pas de ballon sur cette image. Clique dessus si tu le vois, sinon « pas visible ».";
   busy = false; fill(); score();
 }
 async function send(verdict, u, v){
   if (busy || !cur) return; busy = true;
   await fetch(`/tracking-3d/jobs/${cur.job}/ballon-avis`, {method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({frame: cur.frame, verdict, candidat: cur.best, u, v})});
+    body: JSON.stringify({frame: cur.frame, verdict, candidat: cur.best, u, v, mode: MODE})});
   next();
 }
 document.getElementById('img').addEventListener('click', e => {
@@ -842,8 +845,9 @@ document.getElementById('img').addEventListener('click', e => {
   send('ici', e.offsetX * k, e.offsetY * k);
 });
 document.addEventListener('keydown', e => { const m = {b:'bon', x:'faux', i:'invisible'}[e.key.toLowerCase()]; if (m) send(m); });
-async function score(){ const r = await fetch(`/tracking-3d/ballon-bilan?jobs=${JOBS}`); if (!r.ok) return; const s = await r.json();
-  document.getElementById('score').textContent = s.total ? `${s.total} réponses · détecteur juste ${s.justes_pct} %` : ''; }
+const DEBUT = new Date(Date.now() - new Date().getTimezoneOffset()*60000).toISOString().slice(0,19).replace('T',' ');
+async function score(){ const r = await fetch(`/tracking-3d/ballon-bilan?jobs=${JOBS}&mode=${MODE}&depuis=${encodeURIComponent(DEBUT)}`); if (!r.ok) return; const s = await r.json();
+  document.getElementById('score').textContent = s.total ? `cette série : ${s.total} réponses · juste ${s.justes_pct} %` : ''; }
 async function apprendre(){
   document.getElementById('msg').textContent = 'Apprentissage en cours (quelques minutes)…';
   const r = await fetch(`/tracking-3d/apprendre-ballon?jobs=${JOBS}&auto=${new URLSearchParams(location.search).get('auto') || 0}`, {method:'POST'});
@@ -865,10 +869,12 @@ def ball_review_page(request: Request, jobs: str, db: Session = Depends(get_db))
 
 
 @router.get("/tracking-3d/jobs/{job_id}/ballon-echantillon")
-def ball_review_sample(job_id: int, request: Request, n: int = 3, db: Session = Depends(get_db)):
+def ball_review_sample(job_id: int, request: Request, n: int = 3, mode: str = "image", db: Session = Depends(get_db)):
     from tracking3d import ball_review
     job = _job(db, _user(request, db), job_id)
     params = json.loads(job.params_json or "{}")
+    if mode == "suivi":
+        return ball_review.sample_tracked(_dir(job), _video_path(job), _config_from_params(params), n=min(max(n, 1), 8))
     return ball_review.sample(_dir(job), _video_path(job), _config_from_params(params), n=min(max(n, 1), 8),
                               ball_color=params.get("ball_color", "jaune"))
 
@@ -892,17 +898,18 @@ async def ball_review_answer(job_id: int, request: Request, db: Session = Depend
     body = await request.json()
     if body.get("verdict") not in ("bon", "faux", "invisible", "ici"):
         raise HTTPException(status_code=422, detail="Réponse inconnue.")
-    entry = {k: body.get(k) for k in ("frame", "verdict", "candidat", "u", "v")}
+    entry = {k: body.get(k) for k in ("frame", "verdict", "candidat", "u", "v", "mode")}
     entry["frame"] = int(entry["frame"])
     return ball_review.record(_dir(job), entry)
 
 
 @router.get("/tracking-3d/ballon-bilan")
-def ball_review_summary(request: Request, jobs: str, db: Session = Depends(get_db)):
+def ball_review_summary(request: Request, jobs: str, mode: str | None = None, depuis: str | None = None,
+                        db: Session = Depends(get_db)):
     from tracking3d import ball_review
     user = _user(request, db)
     ids = [int(x) for x in jobs.split(",") if x.strip().isdigit()]
-    return ball_review.summary([_dir(_job(db, user, j)) for j in ids])
+    return ball_review.summary([_dir(_job(db, user, j)) for j in ids], mode=mode, since=depuis)
 
 
 @router.get("/tracking-3d/ballon-diagnostic")

@@ -93,6 +93,40 @@ def sample(job_dir, video, cfg, n=6, seed=None, ball_color="jaune"):
     return out
 
 
+def sample_tracked(job_dir, video, cfg, n=6, seed=None):
+    """Mode « suivi » : images au hasard de l'analyse terminée, avec la position du ballon retenue par le suivi
+    complet (ballon.csv, repère terrain) reprojetée dans l'image. Mesure le résultat final, pas l'image seule."""
+    import copy
+    import csv
+    track, k1, cfg = ball_learn.job_context(job_dir, copy.deepcopy(cfg))
+    res = Path(job_dir) / "resultats" / "ballon.csv"
+    rows = list(csv.DictReader(open(res, encoding="utf-8")))
+    if not rows:
+        return []
+    seen = {a["frame"] for a in avis(job_dir)}
+    rng = np.random.default_rng(seed)
+    out = []
+    for _ in range(8 * n):
+        if len(out) >= n:
+            break
+        r = rows[int(rng.integers(0, len(rows)))]
+        fr = int(r["frame"])
+        if fr in seen:
+            continue
+        seen.add(fr)
+        t = float(r["t_s"])
+        best = None
+        if r.get("x_m"):
+            X = np.array([float(r["x_m"]), float(r["y_m"]), float(r["z_m"] or 0.0)])
+            uv = track.camera_at(t).project(X.reshape(1, 3)).reshape(-1)
+            if np.all(np.isfinite(uv)):
+                rad = float(track.camera_at(t).apparent_radius_px(X, cfg.ball_radius_m))
+                best = {"u": float(uv[0]), "v": float(uv[1]), "r": max(3.0, 0.7 * rad), "p": 1.0,
+                        "etat": r.get("etat", "")}
+        out.append({"frame": fr, "t": round(t, 2), "w": 1920, "h": 1080, "best": best, "autres": [], "suivi": True})
+    return out
+
+
 def picture(job_dir, video, cfg, frame, u=None, v=None, r=None):
     """JPEG de l'image (largeur 1280) avec le candidat entouré et un zoom ×3 en haut à droite."""
     _, k1, _ = ball_learn.job_context(job_dir, cfg)
@@ -164,10 +198,14 @@ def manual_set(job_dir, video, cfg, default_r=6.0):
     return np.array(X, np.uint8).reshape(-1, ball_learn.PATCH, ball_learn.PATCH, 3), np.array(y, np.int8)
 
 
-def summary(job_dirs):
+def summary(job_dirs, mode=None, since=None):
     tot = {"bon": 0, "faux": 0, "ici": 0, "invisible": 0, "rien_bon": 0}
     for d in job_dirs:
         for a in avis(d):
+            if mode and (a.get("mode") or "image") != mode:
+                continue
+            if since and a.get("quand", "") < since:
+                continue
             k = a["verdict"]
             if k == "invisible" and not a.get("candidat"):
                 k = "rien_bon"                         # pas de candidat et pas de ballon : bonne réponse
