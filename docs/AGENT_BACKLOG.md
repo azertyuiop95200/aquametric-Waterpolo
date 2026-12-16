@@ -3734,6 +3734,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   comparatif / tableur équipes, ni comparé au codage ; conservé à l'enregistrement (`to_csv` / `from_csv`) et réuni entre
   deux fichiers (valeurs différentes = ligne refusée). Case illisible = ligne refusée (« entier signé »). Une colonne +/-
   seule ne fait pas une feuille de totaux. `tests/test_box_plus_minus_p2_504.py` (5).
+- [x] **P3-524** (passage 303, lacune notée au même passage) « Importer » › « Remplacer » effaçait la copie locale des
+  actions non enregistrées AVANT l'envoi : import refusé (400) ou fichier qui n'est qu'une feuille de totaux par joueuse
+  (codage laissé intact, révision inchangée) = actions perdues sans rien dire. FAIT (`templates/match_coding.html`) : la
+  copie est gardée, marquée `replacing` avec la révision de base ; au retour sur le codage, révision changée = codage bien
+  remplacé → copie oubliée sans question ; révision inchangée → proposée (« l'import « Remplacer » n'a pas modifié le
+  codage »), puis enregistrée si acceptée. Rien de non enregistré = copie vidée comme avant.
+  `tests/test_coding_replace_keeps_unsaved_p3_524.py` (2 tests Chromium ; le cas feuille de totaux échoue sans le correctif).
 - [x] **P2-523** (passage 303, entrées 1/2/3 « codage manuel ») Codage modifié hors ligne SANS ajout (action corrigée,
   arrêt → but, action supprimée) puis page quittée avant l'enregistrement différé (réseau coupé au bord du bassin) : au
   retour, la copie de l'appareil n'était proposée que si elle comptait PLUS d'actions → correction perdue sans rien dire ;
@@ -9630,8 +9637,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   renvoyée au serveur).
 - Tests : 5 ajoutés (2 fichiers, Chromium ; 3 échouent sans les correctifs) ; suite complète locale (rapidocr ignoré) :
   3 409 passés / 22 sautés (11 min 27) + 201 tests « codage » relancés sur la version finale du gabarit (avant push).
-- Lacunes : « Remplacer » efface la copie locale AVANT l'envoi : si l'import est refusé, les actions non enregistrées
-  sont perdues (le codage serveur, lui, est intact) — piste P3 : n'effacer qu'après succès.
+- Fait aussi : P3-524 (« Remplacer » garde la copie des actions non enregistrées jusqu'à ce que le codage soit vraiment
+  remplacé ; import refusé ou feuille de totaux seule = actions proposées au retour). 2 tests Chromium ajoutés ; suite
+  complète relancée avant ce 2ᵉ push : 3 414 passés / 22 sautés (11 min 05).
+- Lacunes : la copie gardée n'est proposée qu'en revenant sur la page de codage (le rapport ne la signale pas).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
-  à défaut : copie locale gardée jusqu'au succès d'un import « Remplacer », ou P3-1 une fois la CI mobile verte.
+  à défaut : P3-1 une fois la CI mobile verte, ou nouvelles sondes sur l'entrée YouTube (plusieurs parties).
