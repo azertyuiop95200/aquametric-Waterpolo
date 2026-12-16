@@ -284,6 +284,20 @@ def reconstruct_ball(cam, cfg, ball2d, holder, players, fps):
                                  end_frame=e + 1 if b != -1 else None)
         fl = Flight(int(fr[0]), int(e), p0, v0, rms, a if a != -1 else None, b if b != -1 else None)
         pos = fl.positions(fps)
+        L, W = cfg.pool.length, cfg.pool.width
+        inside = (pos[:, 0] > -2.5) & (pos[:, 0] < L + 2.5) & (pos[:, 1] > -1.5) & (pos[:, 1] < W + 1.5) & \
+            (pos[:, 2] < 8.0)
+        if rms > 12.0 or not inside.all():
+            # R39 : vol impossible (sort du bassin, monte à plus de 8 m, ou ne passe pas par les observations) :
+            # vu sur Q2 (ballon tricolore), des « vols » partaient à 50 m du bassin et faisaient croire à un
+            # ballon suivi la moitié du temps. On garde seulement les observations, posées à hauteur de main,
+            # et seulement celles qui tombent dans le bassin.
+            for f in obs:
+                Xo = cam.backproject_to_height(ball2d[f, :2], cfg.hand_height_m)
+                if np.all(np.isfinite(Xo)) and -1.0 < Xo[0] < L + 1.0 and -0.5 < Xo[1] < W + 0.5:
+                    ball3d[f] = Xo
+                    state[f] = "libre"
+            continue
         vmax = np.ptp(ball2d[obs, :2], axis=0).max() if len(obs) > 1 else 0
         if np.max(pos[:, 2]) < 0.25 and vmax < 15:
             # ballon libre posé sur l'eau

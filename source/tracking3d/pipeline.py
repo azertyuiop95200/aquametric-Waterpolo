@@ -329,6 +329,8 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         "lecture_numeros": _ocr_state(ocr),
         "possession_equipes": team_possession(holder, players, fps),
         "ballon_detecte_pct": round(100 * float(np.isfinite(ball2d[:, 0]).mean()), 1),
+        # temps où le ballon a une position plausible (vu, tenu ou vol cohérent) — R39
+        "ballon_localise_pct": round(100 * float(np.isfinite(ball3d[:, 0]).mean()), 1),
         "nb_passes": sum(e["type"] == "passe" for e in events),
         "nb_tirs": sum(e["type"] == "tir" for e in events),
         "nb_pertes": sum(e["type"] == "perte/interception" for e in events),
