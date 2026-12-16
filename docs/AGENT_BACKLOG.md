@@ -1501,6 +1501,31 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   espacées de 17 s, buts à 47 s et 63 s → deux fenêtres « ordre inconnu » avant ; après : 2 buts séparés, fenêtres
   ≤ 5 s contenant les vrais instants). Non branché (volontairement) : captures navigateur par images (`live_frame`,
   `mosaic` : pas de vidéo relisible).
+- [x] **P1-542** (passage 314, entrées fichier / multi-fichiers / capture transformée en vidéo, `services/scoreboard_ocr.py`
+  `read_frame_observation` / `_split_scoreboard`, `scoreboard_refine.py`) Sonde RÉELLE de bout en bout (TestClient, vidéo
+  ffmpeg 210 s 1280×720, 12 joueuses mobiles, bandeau SCINDÉ : « CNM n / GWP n » sur deux lignes en haut à gauche, « Q1 m:ss »
+  en haut à droite, 5 buts dont deux à 6 s d'écart) : **0 lecture du score, 0 but** sur un tableau parfaitement net. Cause :
+  seules les 2 premières zones candidates étaient lues (`top_left`, `top_wide` qui s'arrête à 72 % de la largeur), aucune ne
+  contenait le chrono, et une zone « deux nombres sans chrono ni période » n'est jamais un score (P1-532). FAIT : la 3ᵉ zone
+  candidate est passée à la lecture (1ʳᵉ passe et relecture dense) mais lue SEULEMENT pour compléter un bandeau scindé ;
+  assemblage d'UNE partie « exactement deux nombres, ni chrono ni période » et d'UNE partie « chrono ou période, sans
+  score » lues sur la même image et le même bord (haut / bas) ; chaque partie analysée SEULE (concaténées, « GWP 2 » +
+  « QT 9:35 » donnaient « 2 QT » = période 2) ; texte brut « score | chrono » ; confiance = moyenne pondérée par mot (comme une
+  zone unique). Une zone qui donne chrono sans score ne coupe plus la lecture (la zone suivante est lue). Sonde rejouée :
+  21 lectures, 5 buts candidats sur 5 (fenêtres contenant les vrais instants), dernier score relu cohérent.
+  `tests/test_split_scoreboard_p1_542.py` (7 + 7 paramétrés, 7 échouent sans le correctif, dont 1 sur VRAIE vidéo
+  OpenCV + Tesseract).
+- [x] **P1-543** (passage 314, `scoreboard_ocr._parse_period`, `_PERIOD_AFTER_RE`) « QT 3:22 » / « Q 3:22 » / « P 2:15 »
+  (« Q1 » mal lu par Tesseract, fréquent sur la sonde) : le chiffre des minutes du chrono devenait la période (période 3
+  en pleine Q1 → faux changement de période, fenêtres de but cassées). FAIT : un chiffre suivi de « :ss » / « .ss » n'est
+  jamais une période. Tests paramétrés dans `test_split_scoreboard_p1_542.py`.
+- [ ] **P2-544** (passage 314, découverte) Sur la sonde, Tesseract lit souvent « Q1 » comme « Q71 » / « QT » / « QI »
+  (période inconnue) et confond 5 et 9/3 dans le chrono (« 9:48 » pour 5:48) : le moteur garde alors le but en « fenêtre à
+  vérifier » (honnête) mais signale à tort « chrono remonté, nouvelle période probable ». Piste : liste blanche de
+  caractères Tesseract (`-c tessedit_char_whitelist`) pour la zone chrono seule, ou vote sur 2 images voisines ; mesurer
+  sur vraies diffusions 1080p avant de changer quoi que ce soit. « Dernier score relu » ignore les lectures < 65 % même
+  répétées 4 fois (3–2 lu 4 fois à 54–64 % → affiché 2–2) : à évaluer (seuil, ou mention « lectures plus récentes moins
+  sûres »).
 
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
@@ -4702,6 +4727,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   noms toujours ASCII. `tests/test_export_names_accents_p3_528.py` (2 tests, échouent sans le correctif).
 
 ## Journal
+
+> EN COURS 2026-12-16 13:42 UTC (passage 314) : sonde de bout en bout (rapport réel, fenêtres de but).
 
 ### 2026-12-02 (passage 1)
 - Audit initial, création de ce backlog.

@@ -176,8 +176,10 @@ def _parse_clock(text: str) -> int | None:
 
 
 def _parse_period(text: str) -> int | None:
+    # P1-543 : « QT 3:22 » / « Q 3:22 » (Q1 mal lu, ou libellé séparé du numéro) : le chiffre des minutes du chrono
+    # était pris pour la période (période 3 en pleine Q1). Un chiffre suivi de « :ss » / « .ss » n'est jamais une période.
     patterns = [
-        r"\bQ\s*([1-4])\b", r"\bP\s*([1-4])\b", r"\bPER\s*([1-4])\b",
+        r"\bQ\s*([1-4])\b(?![:.,'’]\d)", r"\bP\s*([1-4])\b(?![:.,'’]\d)", r"\bPER\s*([1-4])\b(?![:.,'’]\d)",
         r"\b([1-4])\s*(?:Q|ST|ND|RD|TH)\b",
     ]
     upper = text.upper().replace("O", "0")
@@ -199,7 +201,7 @@ def _broadcast_status(text: str) -> tuple[bool, bool, bool]:
 _PERIOD_BEFORE_RE = re.compile(
     r"\b([1-4])\s*(?:ST|ND|RD|TH|EME|ERE|ER|E)?\s+(?:THE\s+)?(?:PERI[O0]DE?|QUART(?:ER)?|QTR|QT)\b"
 )
-_PERIOD_AFTER_RE = re.compile(r"\b(?:PERI[O0]DE?|QUART(?:ER)?|QTR|QT)\s*([1-4])\b")
+_PERIOD_AFTER_RE = re.compile(r"\b(?:PERI[O0]DE?|QUART(?:ER)?|QTR|QT)\s*([1-4])\b(?![:.,'’]\d)")
 # P1-537 : « 2/4 » (période sur 4) et chrono à l'apostrophe « 4'12 » / « 4'12'' » (bandeaux européens) lus comme
 # des scores (2-4, 4-12).
 _PERIOD_OUT_OF_FOUR_RE = re.compile(r"(?<![\d/])([1-4])\s*/\s*4(?![\d/])")
@@ -367,7 +369,7 @@ def sample_scoreboard_observations(
     if not cap.isOpened() or duration_seconds <= 0:
         return []
     try:
-        candidates = list(rois)[:2]
+        candidates = list(rois)[:3]
         if not candidates:
             return []
         n = max(8, min(max_samples, max(8, int(duration_seconds / 12))))
@@ -383,30 +385,98 @@ def sample_scoreboard_observations(
         cap.release()
 
 
+def _observation(second: float, roi_name: str, text: str, confidence: float, parsed: dict) -> ScoreboardObservation:
+    return ScoreboardObservation(
+        second=round(float(second), 2), roi_name=roi_name,
+        raw_text=text, normalized_text=parsed["normalized_text"],
+        ocr_confidence=round(confidence, 3), period=parsed["period"],
+        clock_seconds=parsed["clock_seconds"], numbers=parsed["numbers"],
+        home_score=parsed["home_score"], away_score=parsed["away_score"],
+        is_replay=bool(parsed["is_replay"]), is_break=bool(parsed["is_break"]), is_final=bool(parsed["is_final"]),
+    )
+
+
+def _same_edge(a: dict, b: dict) -> bool:
+    return abs(float(a["y"]) - float(b["y"])) < 0.05 and abs(float(a["h"]) - float(b["h"])) < 0.05
+
+
+def _split_scoreboard(second: float, reads: list[tuple[dict, str, float, dict]], frame: np.ndarray,
+                      extra: list[dict]) -> ScoreboardObservation | None:
+    """P1-542 : bandeau scindé — score des deux équipes d'un côté (souvent sur deux lignes, sans chrono) et
+    période + chrono de l'autre côté de l'image. Aucune zone ne contenait les deux : 0 lecture du score sur une
+    vidéo au tableau net. On assemble UNE partie « exactement deux nombres, ni chrono ni période » et UNE partie
+    « chrono ou période, sans score » lues sur la même image, sur le même bord (haut ou bas). Jamais deviné : les
+    deux textes sont des lectures réelles ; confiance = moyenne pondérée par le nombre de mots, comme pour une zone
+    unique (moyenne des confiances des mots lus)."""
+    def score_part(parsed):
+        return parsed["clock_seconds"] is None and parsed["period"] is None and len(parsed["numbers"]) == 2
+
+    def clock_part(parsed):
+        return (parsed["clock_seconds"] is not None or parsed["period"] is not None) and parsed["home_score"] is None
+
+    scores = [r for r in reads if score_part(r[3])]
+    if not scores:
+        return None
+    score_roi, score_text, score_conf, _ = max(scores, key=lambda r: r[2])
+    clocks = [r for r in reads if clock_part(r[3]) and r[0] is not score_roi and _same_edge(r[0], score_roi)]
+    if not clocks:
+        for roi_info in extra:
+            if not _same_edge(roi_info, score_roi):
+                continue
+            rect = tuple(float(roi_info[k]) for k in ("x", "y", "w", "h"))
+            text, confidence = ocr_image(_roi(frame, rect))
+            parsed = parse_scoreboard_text(text)
+            if clock_part(parsed):
+                clocks.append((roi_info, text, confidence, parsed))
+                break
+    if not clocks:
+        return None
+    clock_roi, clock_text, clock_conf, clock_parsed = max(clocks, key=lambda r: r[2])
+    score_parsed = parse_scoreboard_text(score_text)
+    # Chaque partie est analysée SEULE : concaténées, « GWP 2 » + « QT 9:35 » donnaient « 2 QT » = période 2.
+    merged = f"{score_text} | {clock_text}"
+    parsed = {
+        "normalized_text": f"{score_parsed['normalized_text']} | {clock_parsed['normalized_text']}",
+        "period": clock_parsed["period"],
+        "clock_seconds": clock_parsed["clock_seconds"],
+        "numbers": list(score_parsed["numbers"]),
+        "home_score": score_parsed["numbers"][0],
+        "away_score": score_parsed["numbers"][1],
+        "is_replay": score_parsed["is_replay"] or clock_parsed["is_replay"],
+        "is_break": score_parsed["is_break"] or clock_parsed["is_break"],
+        "is_final": score_parsed["is_final"] or clock_parsed["is_final"],
+    }
+    name = f"{score_roi.get('name', 'candidate')}+{clock_roi.get('name', 'candidate')}"
+    ws, wc = max(1, len(score_text.split())), max(1, len(clock_text.split()))
+    return _observation(second, name, merged, (score_conf * ws + clock_conf * wc) / (ws + wc), parsed)
+
+
 def read_frame_observation(cap, second: float, candidates: list[dict]) -> ScoreboardObservation | None:
-    """Lit le bandeau sur l'image à ``second`` (zones candidates de la première passe) ; ``None`` sans lecture utile."""
+    """Lit le bandeau sur l'image à ``second`` (zones candidates de la première passe) ; ``None`` sans lecture utile.
+
+    Les deux premières zones sont lues ; les suivantes ne servent qu'à compléter un bandeau scindé (P1-542)."""
     cap.set(cv2.CAP_PROP_POS_MSEC, float(second) * 1000.0)
     ok, frame = cap.read()
     if not ok or frame is None:
         return None
     best = None
-    for roi_idx, roi_info in enumerate(candidates):
+    reads: list[tuple[dict, str, float, dict]] = []
+    primary = candidates[:2]
+    for roi_idx, roi_info in enumerate(primary):
         rect = tuple(float(roi_info[k]) for k in ("x", "y", "w", "h"))
         text, confidence = ocr_image(_roi(frame, rect))
         parsed = parse_scoreboard_text(text)
+        reads.append((roi_info, text, confidence, parsed))
         useful = parsed["clock_seconds"] is not None or parsed["period"] is not None or (parsed["home_score"] is not None)
         if not useful:
             continue
-        obs = ScoreboardObservation(
-            second=round(float(second), 2), roi_name=str(roi_info.get("name", "candidate")),
-            raw_text=text, normalized_text=parsed["normalized_text"],
-            ocr_confidence=round(confidence, 3), period=parsed["period"],
-            clock_seconds=parsed["clock_seconds"], numbers=parsed["numbers"],
-            home_score=parsed["home_score"], away_score=parsed["away_score"],
-            is_replay=bool(parsed["is_replay"]), is_break=bool(parsed["is_break"]), is_final=bool(parsed["is_final"]),
-        )
+        obs = _observation(second, str(roi_info.get("name", "candidate")), text, confidence, parsed)
         if best is None or obs.ocr_confidence > best.ocr_confidence:
             best = obs
-        if roi_idx == 0 and confidence >= 0.45 and parsed["clock_seconds"] is not None:
+        if roi_idx == 0 and confidence >= 0.45 and parsed["clock_seconds"] is not None and parsed["home_score"] is not None:
             break
+    if best is None or best.home_score is None:
+        split = _split_scoreboard(second, reads, frame, list(candidates[2:]))
+        if split is not None:
+            return split
     return best

@@ -104,7 +104,7 @@ def refine_video_observations(
     """Relecture dense sur une vidéo locale (mêmes zones de bandeau que la première passe)."""
     from services.scoreboard_ocr import ocr_available, read_frame_observation
 
-    candidates = list(rois)[:2]
+    candidates = list(rois)[:3]  # 3ᵉ zone : complément d'un bandeau scindé (P1-542)
     if not candidates or not observations or not ocr_available():
         return list(observations)
     import cv2
