@@ -113,7 +113,7 @@ def _physical(rows):
 
 RESTART_MIN_S = 3.0      # remise en jeu au centre : chaque équipe regroupée dans sa moitié au moins 3 s ...
 RESTART_MAX_S = 40.0     # ... et moins de 40 s (au-delà : temps mort ou fin de période)
-RESTART_FRAC = 0.8
+RESTART_FRAC = 0.7      # suivi imparfait : 70 % de chaque équipe dans sa moitié
 
 
 def _restarts(times, frames, team_a, team_b, L, att_segs, part_starts, dt):
@@ -173,11 +173,13 @@ def _reentry(times, frames, team_a, team_b, L, W, lab_at, dt):
     ligne de but, le long d'un bord) pendant que l'adversaire attaque."""
     out = []
     for tm, other in ((team_a, team_b), (team_b, team_a)):
-        own_x = (lambda x: x <= 2.0) if tm == team_a else (lambda x: x >= L - 2.0)
+        # coin de réintégration : SUR ou derrière sa propre ligne de but, contre un bord (une défenseuse qui
+        # marque l'ailière reste devant la ligne : sur le match réel, le seuil à 2 m comptait la défense normale)
+        own_x = (lambda x: x <= 0.5) if tm == team_a else (lambda x: x >= L - 0.5)
         run = None
         for t in times:
             pts = frames[t][tm]
-            inside = lab_at.get(t) == other and any(own_x(p[0]) and (p[1] <= 1.5 or p[1] >= W - 1.5) for p in pts)
+            inside = lab_at.get(t) == other and any(own_x(p[0]) and (p[1] <= 2.0 or p[1] >= W - 2.0) for p in pts)
             if inside:
                 if run and t - run[1] <= 1.5:
                     run[1] = t
@@ -296,7 +298,9 @@ def analyze(traj, team_a: str, team_b: str, length=25.0, width=20.0, parts=None)
             other = team_b if lab == team_a else team_a
             half = (lambda x: x > L / 2) if lab == team_a else (lambda x: x < L / 2)
             na = sum(1 for p in frames[t][lab] if half(p[0]))
-            nd = sum(1 for p in frames[t][other] if half(p[0]))
+            # la joueuse exclue attend dans son coin de réintégration : elle ne défend pas
+            corner = (lambda p: p[0] <= 0.5) if other == team_a else (lambda p: p[0] >= L - 0.5)
+            nd = sum(1 for p in frames[t][other] if half(p[0]) and not (corner(p) and (p[1] <= 2.0 or p[1] >= W - 2.0)))
             man_up_raw.append((t, lab, na - nd, na, nd))
     # supériorités : écart ≥ 1 tenu au moins MAN_UP_MIN_S (médiane glissante pour ignorer les pertes de suivi)
     man_up = []
@@ -356,7 +360,8 @@ def analyze(traj, team_a: str, team_b: str, length=25.0, width=20.0, parts=None)
     for tm in (team_a, team_b):
         teams[tm]["buts_probables"] = sum(1 for g in goals if g["equipe"] == tm)
         teams[tm]["sprints_mise_en_jeu_gagnes"] = sum(1 for w in swims if w["equipe"] == tm)
-        teams[tm]["exclusions_probables_subies"] = sum(1 for e in excl if e["equipe_exclue"] == tm)
+        teams[tm]["exclusions_probables_subies"] = sum(1 for e in excl if e["equipe_exclue"] == tm
+                                                       and e["confirmee_par_superiorite"])
     by_part = []
     for lab, a, b in parts or []:
         by_part.append({"partie": lab, **{tm: sum(1 for g in goals if g["equipe"] == tm and a <= g["t_s"] < b)

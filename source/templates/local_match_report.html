@@ -92,11 +92,11 @@
     {% set nbuts = (ch.score_estime or {}).values()|sum if ch.score_estime else 0 %}
     {% set dg = (ch.dynamique or {}) %}
     {% if ch.score_estime and nbuts == 0 and not data.official and dg.buts_probables %}
-    <p style="font-size:20px;margin:4px 0"><b>{% for t in data.teams %}{{ t.nom }} {{ dg.equipes[t.nom].buts_probables }}{% if not loop.last %} – {% endif %}{% endfor %}</b>
-      <span class="muted" style="font-size:14px">score estimé, à confirmer</span></p>
-    <p class="muted">Estimé sans le ballon : après un but, les deux équipes repartent chacune dans leur moitié et le jeu
-      reprend au centre ; le but revient à l'équipe qui attaquait. Un but suivi d'un temps mort ou d'une fin de période
-      peut manquer. Par quart-temps : {% for p in dg.buts_par_partie %}{{ p.partie }} {{ p[data.teams[0].nom] }}–{{ p[data.teams[1].nom] }}{{ ', ' if not loop.last else '.' }}{% endfor %}</p>
+    <p><b>Score non mesuré.</b> Buts repérés dans la vidéo (au moins) :
+      <b>{% for t in data.teams %}{{ t.nom }} {{ dg.equipes[t.nom].buts_probables }}{% if not loop.last %} – {% endif %}{% endfor %}</b></p>
+    <p class="muted">Repérés sans le ballon : après un but, les deux équipes repartent chacune dans leur moitié et le jeu
+      reprend au centre ; le but revient à l'équipe qui attaquait. Beaucoup de remises en jeu échappent au suivi
+      (caméra sur le centre, joueuses groupées) : c'est un minimum, pas le score. Score à reprendre de la feuille de match. Par quart-temps : {% for p in dg.buts_par_partie %}{{ p.partie }} {{ p[data.teams[0].nom] }}–{{ p[data.teams[1].nom] }}{{ ', ' if not loop.last else '.' }}{% endfor %}</p>
     {% elif ch.score_estime and nbuts == 0 and not data.official %}
     <p><b>Score non mesuré.</b> Aucun but n'a pu être reconnu dans la vidéo (le ballon n'est suivi qu'une petite partie
       du temps, les tirs rapides échappent au suivi) : « 0 – 0 » serait faux. Score à reprendre de la feuille de match.</p>
@@ -201,10 +201,10 @@
       {{ row("Temps en attaque (min)", '%.1f'|format(ea.attaque_s / 60), '%.1f'|format(eb.attaque_s / 60)) }}
       {{ row("Récupérations du jeu (passage en attaque)", ea.transitions_gagnees, eb.transitions_gagnees) }}
       {{ row("Contre-attaques rapides (moins de 7 s)", ea.contre_attaques, eb.contre_attaques) }}
-      {{ row("Buts probables (remise en jeu au centre)", ea.buts_probables, eb.buts_probables) }}
+      {{ row("Buts repérés par la remise en jeu au centre (minimum)", ea.buts_probables, eb.buts_probables) }}
       {{ row("Sprints de mise en jeu gagnés", ea.sprints_mise_en_jeu_gagnes, eb.sprints_mise_en_jeu_gagnes) }}
       {{ row("Supériorités numériques probables (à vérifier)", ea.superiorites_candidates, eb.superiorites_candidates) }}
-      {{ row("Exclusions probables subies (joueuse au coin de réintégration)", ea.exclusions_probables_subies, eb.exclusions_probables_subies) }}
+      {{ row("Exclusions probables subies (coin de réintégration + supériorité adverse)", ea.exclusions_probables_subies, eb.exclusions_probables_subies) }}
       {{ row("Attaque : temps avec une joueuse dans les 2 m", ea.zone_2m_pct_attaque, eb.zone_2m_pct_attaque, ' %') }}
       {{ row("Attaque : temps avec une joueuse dans les 5 m", ea.zone_5m_pct_attaque, eb.zone_5m_pct_attaque, ' %') }}
       {{ row("Largeur en attaque (m)", ea.forme.attaque.largeur, eb.forme.attaque.largeur) }}

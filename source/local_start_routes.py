@@ -340,7 +340,7 @@ def ensure_chain(m, jobs, quarters) -> dict:
     d = chain_dir(m)
     stamp = d / "fichiers.json"
     # la version des calculs du match entier fait partie de la clé : une mise à jour reconstruit les résultats
-    key = [j.id for _, j in done] + (["R38"] if done else [])
+    key = [j.id for _, j in done] + (["R38b"] if done else [])
     try:
         built = json.loads(stamp.read_text(encoding="utf-8"))
     except (OSError, ValueError):

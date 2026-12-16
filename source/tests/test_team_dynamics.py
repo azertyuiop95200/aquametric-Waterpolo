@@ -57,7 +57,7 @@ def test_goal_restart_swim_off_and_exclusion():
                     x = 18 + 3 * np.sin(j + 0.3 * t)
                     y = 2 + 2.5 * j
                     if team == "B" and j == 6 and 15 <= t < 25:
-                        x, y = 24.3, 0.6
+                        x, y = 24.7, 0.6
                 elif t < 50:
                     x = (6 if team == "A" else 19) + 2 * np.sin(j)
                     y = 2 + 2.5 * j
