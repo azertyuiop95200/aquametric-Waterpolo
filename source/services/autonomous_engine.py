@@ -368,6 +368,28 @@ def _trailing_status_score_window(
     return None
 
 
+_RESET_NOTE = (" Le chrono a remonté entre les deux lectures (nouvelle période probable, période illisible) : "
+               "à vérifier sur la vidéo.")
+
+
+def _both_sides_scored(dh: int, da: int) -> bool:
+    """Les deux côtés du bandeau ont augmenté (au plus 2 chacun, 3 au total) entre deux lectures."""
+    return 1 <= dh <= 2 and 1 <= da <= 2 and dh + da <= 3
+
+
+def _both_sides_windows(prev: dict, row: dict, dh: int, da: int, interesting_moments: list[dict]) -> list[AutoCandidate]:
+    """P1-541 : une fenêtre à vérifier PAR côté (jamais un but compté : l'ordre des buts et le score intermédiaire sont
+    inconnus). ``before`` / ``after`` gardent les deux scores lus réellement."""
+    out = []
+    for side, delta in (("home", dh), ("away", da)):
+        cand = _score_change_candidate(prev, row, side, delta, interesting_moments, strict_goal=False)
+        cand.summary += (" Les deux équipes ont marqué entre ces deux lectures : ordre des buts et score intermédiaire "
+                         "inconnus.")
+        cand.evidence["both_sides_changed"] = True
+        out.append(cand)
+    return out
+
+
 def infer_candidates(observations: list[dict], interesting_moments: list[dict]) -> list[AutoCandidate]:
     candidates: list[AutoCandidate] = []
     stable = _stable_score(observations)
@@ -418,7 +440,17 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict]) 
                 ))
                 dh = int(row["home_score"]) - int(prev["home_score"])
                 da = int(row["away_score"]) - int(prev["away_score"])
-                if not skipped and not _status_blocked(prev) and dh >= 0 and da >= 0 and 0 < dh + da <= 2 and (dh == 0 or da == 0):
+                if not skipped and not _status_blocked(prev) and _both_sides_scored(dh, da):
+                    # P1-541 : les deux équipes ont marqué entre la dernière lecture d'une période et la première de la
+                    # suivante : deux fenêtres à vérifier (jamais comptées), rattachées à la période qui se termine.
+                    for cand in _both_sides_windows(prev, narrowed, dh, da, interesting_moments):
+                        cand.summary += (f" Changement vu de part et d'autre de la fin de la période Q{prev['period']} : "
+                                         "à vérifier sur la vidéo.")
+                        cand.second = float(prev.get("second", 0) or 0)
+                        cand.evidence["period"] = prev["period"]
+                        cand.evidence["time_precision"] = "score_bracket_across_period_end"
+                        candidates.append(cand)
+                elif not skipped and not _status_blocked(prev) and dh >= 0 and da >= 0 and 0 < dh + da <= 2 and (dh == 0 or da == 0):
                     # P1-536 : score changé entre la dernière lecture d'une période et la première de la suivante
                     # (but à la sirène, ou correction du bandeau pendant la pause) : jamais compté comme but (règle
                     # « truth gate v7 »), mais gardé comme fenêtre à vérifier au lieu de disparaître sans trace.
@@ -451,6 +483,20 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict]) 
             elif not reset_like and ((dh in (1, 2) and da == 0) or (da in (1, 2) and dh == 0)):
                 side, delta = ("home", dh) if dh else ("away", da)
                 candidates.append(_score_change_candidate(prev, narrowed, side, delta, interesting_moments, strict_goal=False))
+            elif not row.get("score_rebase") and _both_sides_scored(dh, da):
+                # P1-541 : 3-2 → 4-3 entre deux lectures (bandeau masqué pendant un temps mort plein écran, lectures
+                # espacées d'un long match) : avant, AUCUNE trace et le score final lu différait des buts listés.
+                for cand in _both_sides_windows(prev, narrowed, dh, da, interesting_moments):
+                    if reset_like:
+                        cand.summary += _RESET_NOTE
+                    candidates.append(cand)
+            elif reset_like and not row.get("score_rebase") and ((dh in (1, 2) and da == 0) or (da in (1, 2) and dh == 0)):
+                # P1-541 : chrono remonté sans période lue (nouvelle période probable, but à la sirène) : avant, le
+                # changement de score disparaissait sans trace. Fenêtre à vérifier, jamais comptée.
+                side, delta = ("home", dh) if dh else ("away", da)
+                cand = _score_change_candidate(prev, narrowed, side, delta, interesting_moments, strict_goal=False)
+                cand.summary += _RESET_NOTE
+                candidates.append(cand)
         prev = row
 
     trailing = _trailing_status_score_window(prev, skipped_status_rows, interesting_moments)

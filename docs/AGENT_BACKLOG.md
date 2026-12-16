@@ -1476,6 +1476,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   57,0 s », 1 seul but. Limite : un ralenti dont le chrono est déjà plus bas que la dernière lecture en jeu reste
   indiscernable (rare : elle précède le but). `tests/test_replay_clock_rewind_p1_540.py` (4 ; 2 échouent sans le correctif).
 
+- [x] **P1-541** (passage 313, entrée vidéo / capture, moteur de score `autonomous_engine.infer_candidates`, sonde
+  du moteur : temps mort plein écran qui masque le bandeau plusieurs minutes) (a) Les DEUX équipes marquent entre deux
+  lectures (3-2 → 4-3 : bandeau masqué, ou lectures espacées de ~50 s sur un match de 40 min avec 48 images OCR) →
+  AUCUNE trace, dans la période comme de part et d'autre d'une fin de période ; le score final lu différait des buts
+  listés sans explication. (b) Chrono qui remonte sans période lue (nouvelle période, but à la sirène) avec +1 d'un
+  côté → aucune trace (`reset_like` écartait tout). FAIT : `_both_sides_scored` (+1/+2 de chaque côté, 3 au total) →
+  une fenêtre `score_change_window_*` PAR côté (`evidence.both_sides_changed`, résumé « ordre des buts et score
+  intermédiaire inconnus »), JAMAIS un but compté ; fin de période : rattachées à la période qui se termine ; chrono
+  remonté sans période : fenêtre à vérifier avec mention. Saut +2/+2, score rebasé (P1-338) ou inchangé : rien.
+  `tests/test_both_sides_score_change_p1_541.py` (4 ; 3 échouent sans le correctif ; le cas (a) dans la période
+  échouait aussi : aucune fenêtre). Limite : un pic d'OCR « des deux côtés » donne deux fenêtres à vérifier (même
+  règle qu'un pic d'un seul côté, déjà gardé à vérifier).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
@@ -9941,3 +9954,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut sonde réelle d'un temps mort plein écran (bandeau masqué plusieurs minutes) ou d'un changement de caméra qui
   déplace le bandeau, ou P3-1.
+
+
+### 2026-12-16 ~12:40–13:30 UTC (passage 313)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (a63b55d) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde (suggestion du passage 312) : temps mort plein écran masquant le bandeau plusieurs minutes, au niveau du moteur
+  (lectures synthétiques) : pas de but → rien (juste) ; but avant le temps mort → compté, fenêtre large mais vraie ;
+  +2 d'un côté → fenêtre à vérifier ; **+1 de chaque côté → aucune trace** et chrono remonté sans période lue → aucune
+  trace → P1-541.
+- Fait : P1-541.
+- Tests : 4 ajoutés (3 échouent sans le correctif) ; 284 tests moteur / tableau de score verts (4 échecs
+  environnementaux connus : rapidocr absent) ; suite complète locale Python 3.12 avant push : 3 439 passés, 54 sautés,
+  4 échecs environnementaux connus (rapidocr absent), 11 min 42.
+- Lacunes : aucune nouvelle bloquante. Densité OCR (48 images max sur un match entier : ~1 lecture / 50 s) rend les
+  fenêtres larges ; un rééchantillonnage dense autour des changements de score serait un gain de précision (P2 à évaluer).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut vérifier si les fenêtres de score sont relues plus densément (rapid / live_frame / mosaic) et sinon ajouter un
+  rééchantillonnage OCR dense dans chaque fenêtre, ou P3-1.
