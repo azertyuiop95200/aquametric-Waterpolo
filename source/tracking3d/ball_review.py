@@ -282,3 +282,100 @@ def montage(tiles, per_row=8):
             for i in range(0, len(tiles), per_row)]
     ok, buf = cv2.imencode(".jpg", np.vstack(rows), [cv2.IMWRITE_JPEG_QUALITY, 88])
     return buf.tobytes() if ok else None
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Planches d'étiquetage : plusieurs images, chacune réduite à ses candidats ballon numérotés (vignettes avec un peu
+# de contexte). Un relecteur (personne ou Claude) désigne le numéro du ballon par ligne, ou « aucun ». Bien plus
+# rapide qu'une image entière, et c'est exactement le choix que doit apprendre le tri.
+# ---------------------------------------------------------------------------------------------------------------
+TILE = 112
+
+
+def _tile_ctx(img, u, v, half):
+    half = int(max(20, half))
+    x0, y0 = int(u) - half, int(v) - half
+    H, W = img.shape[:2]
+    t = np.zeros((2 * half, 2 * half, 3), np.uint8)
+    xs0, ys0, xs1, ys1 = max(0, x0), max(0, y0), min(W, x0 + 2 * half), min(H, y0 + 2 * half)
+    if xs1 > xs0 and ys1 > ys0:
+        t[ys0 - y0:ys1 - y0, xs0 - x0:xs1 - x0] = img[ys0:ys1, xs0:xs1]
+    t = cv2.resize(t, (TILE, TILE), interpolation=cv2.INTER_CUBIC)
+    c = TILE // 2
+    cv2.line(t, (c - 14, c), (c - 8, c), (0, 255, 255), 1)
+    cv2.line(t, (c + 8, c), (c + 14, c), (0, 255, 255), 1)
+    cv2.line(t, (c, c - 14), (c, c - 8), (0, 255, 255), 1)
+    cv2.line(t, (c, c + 8), (c, c + 14), (0, 255, 255), 1)
+    return t
+
+
+def make_board(job_dir, video, cfg, n_frames=6, k=10, seed=None, ball_color="jaune"):
+    """Planche JPEG + description (images, candidats) : lignes A, B, C… = images ; cases 0…k-1 = candidats triés
+    par note décroissante. Une vue réduite de l'image entière (avec les cases repérées) ouvre chaque ligne."""
+    import copy
+    from .detect import Detector
+    track, k1, cfg = ball_learn.job_context(job_dir, copy.deepcopy(cfg))
+    _, fps, total = _read(video, 0, k1)
+    sorter = ball_learn.load_sorter(ball_learn.choose_model(job_dir, ball_color))
+    seen = {a["frame"] for a in avis(job_dir)}
+    rng = np.random.default_rng(seed)
+    rows, meta = [], []
+    tries = 0
+    while len(meta) < n_frames and tries < 6 * n_frames:
+        tries += 1
+        fr = int(rng.integers(0, max(1, total - 1)))
+        if fr in seen:
+            continue
+        seen.add(fr)
+        img, _, _ = _read(video, fr, k1)
+        if img is None:
+            continue
+        det = Detector(track.camera_at(fr / fps), cfg)
+        _, balls = det.detect_raw(img)
+        if not balls:
+            continue
+        radii = [ball_learn.ball_radius(det.cam, cfg, b) for b in balls]
+        ps = sorter.score(img, balls, radii) if sorter is not None else [b.score for b in balls]
+        order = np.argsort(-np.asarray(ps))[:k]
+        cands = [{"u": float(balls[i].u), "v": float(balls[i].v), "r": float(radii[i]), "p": round(float(ps[i]), 3)}
+                 for i in order]
+        # vue d'ensemble : image réduite avec les numéros des candidats
+        ov_w = 2 * TILE * 2
+        s = ov_w / img.shape[1]
+        ov = cv2.resize(img, (ov_w, int(img.shape[0] * s)), interpolation=cv2.INTER_AREA)
+        for j, c in enumerate(cands):
+            cv2.putText(ov, str(j), (int(c["u"] * s) - 4, int(c["v"] * s) + 4), cv2.FONT_HERSHEY_SIMPLEX, 0.4,
+                        (0, 255, 255), 1, cv2.LINE_AA)
+        ov = cv2.resize(ov, (ov_w, TILE), interpolation=cv2.INTER_AREA) if ov.shape[0] != TILE else ov
+        tiles = []
+        for j, c in enumerate(cands):
+            t = _tile_ctx(img, c["u"], c["v"], 2.6 * c["r"])
+            cv2.rectangle(t, (0, 0), (22, 16), (0, 0, 0), -1)
+            cv2.putText(t, str(j), (3, 13), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+            tiles.append(t)
+        tiles += [np.zeros((TILE, TILE, 3), np.uint8)] * (k - len(tiles))
+        lab = np.zeros((TILE, 28, 3), np.uint8)
+        cv2.putText(lab, "ABCDEFGHIJ"[len(meta)], (5, TILE // 2 + 8), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
+        rows.append(np.hstack([lab, ov] + tiles))
+        meta.append({"frame": fr, "t": round(fr / fps, 2), "candidats": cands})
+    if not rows:
+        return None, []
+    board = np.vstack([np.vstack([r, np.full((4, r.shape[1], 3), 60, np.uint8)]) for r in rows])
+    ok, buf = cv2.imencode(".jpg", board, [cv2.IMWRITE_JPEG_QUALITY, 90])
+    return (buf.tobytes() if ok else None), meta
+
+
+def record_board(job_dir, meta, choices, source="claude"):
+    """choices[i] : numéro du candidat qui est le ballon sur la ligne i, None = aucun candidat n'est le ballon,
+    "?" = incertain (ignoré)."""
+    n = 0
+    for m, c in zip(meta, choices):
+        if c == "?" or c == "":
+            continue
+        if c is None or c == "-":
+            record(job_dir, {"frame": m["frame"], "verdict": "faux", "candidat": None, "mode": source})
+        else:
+            cand = m["candidats"][int(c)]
+            record(job_dir, {"frame": m["frame"], "verdict": "bon", "candidat": cand, "mode": source})
+        n += 1
+    return n
