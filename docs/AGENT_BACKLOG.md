@@ -1401,6 +1401,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   concerné ; le logiciel local (Tesseract installé, mode « auto ») l'est. `tests/test_two_line_scoreboard_tesseract_p1_532.py`
   (2, échouent sans le correctif ; le 1er avec vrai Tesseract, sauté s'il est absent).
 
+- [x] **P1-533** (passage 309, entrée 1 « fichier vidéo » et capture YouTube, lecture du tableau) Le chrono des tirs /
+  de possession (30 s puis 20 s), présent sur la plupart des tableaux de water-polo, était lu comme un score quand il est
+  étiqueté : « SHOT 23 Q3 5:12 4 3 » → score 23-4 (fabriqué) ; « SHOT CLOCK 9.4 P4 … » → chrono de période 9 s.
+  FAIT : `scoreboard_ocr._strip_shot_clock` retire « SHOT / SHOT CLOCK / SHOTCLOCK / POSS / POSSESSION + nombre » avant
+  période, chrono et scores (toutes les lectures passent par `parse_scoreboard_text` : Tesseract, RapidOCR, capture
+  navigateur, mosaïque). Nombre NON étiqueté : toujours ambigu, non deviné ; « SC » (abréviation de club) non touché.
+  Tolère « SH0T » / « P0SS » (O lu comme zéro). `tests/test_shot_clock_not_score_p1_533.py` (3 ; 2 échouent sans le correctif).
+- [ ] **P1-534 CI « AquaMetric Reference Match Video Smoke » rouge depuis au moins le 11/12 (humain)** (passage 309)
+  Échec dans l'étape d'installation : `yt-dlp: command not found` (jamais présent dans `requirements.txt` ni
+  `install_dependencies.py` : le téléchargement YouTube côté serveur est volontairement absent). Aucun test du produit
+  exécuté. L'agent ne modifie pas ce workflow (téléchargement YouTube = décision humaine / CGU) : soit retirer l'étape
+  yt-dlp / bgutil du workflow, soit le désactiver. Les autres CI de main sont vertes (hors P1-31 mobile, P1-530 Render).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
@@ -9798,3 +9811,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (humain, Render), PR #111 (humain), P0-10 (e) / P0-14 (b–d) ; à défaut sondes réelles de
   l'entrée vidéo (tableau à une ligne / chrono en dixièmes / tableau en bas de l'image) ou P3-1.
+
+
+### 2026-12-16 ~08:40–09:25 UTC (passage 309)
+- Audit : CI « AquaMetric V12.2 CI » et « Full Integration » de main VERTES (0583dcb) ; « Mobile Regression » rouge
+  (P1-31, PR #111 ouverte), « Verify live Render » rouge (P1-530) ; découverte : « Reference Match Video Smoke » rouge à
+  chaque push depuis ≥ 11/12 (yt-dlp absent, rien testé) → P1-534 (humain).
+- Sondes : `parse_scoreboard_text` sur 14 formats de bandeau (chrono en dixièmes, « 4TH », « PER 2 », score avant le
+  chrono, chrono des tirs) → P1-533 ; vidéo réelle 90 s (5 i/s, joueuses en mouvement) avec bandeau UNE ligne EN BAS À
+  DROITE et chrono de dernière minute en dixièmes (« 52.3 ») : zone détectée (`bottom_right`), période 4, 2 buts candidats
+  justes (fenêtres 38,5–51,3 s et 64,1–76,9 s ; vrais 40 s / 70 s) ; même vidéo bandeau en haut + « SHOT nn » qui défile :
+  2 buts justes, aucun score fabriqué. Limite notée (non corrigée, risque de confusion avec un score « 7.6 ») : chrono
+  « 6.1 » (< 10 s, un seul chiffre) non lu comme chrono ; scores toujours lus.
+- Fait : P1-533.
+- Tests : 3 ajoutés ; suite complète locale Python 3.12 (rapidocr ignoré) : 3 406 passés / 54 sautés (14 min 10, avant push).
+- Lacunes : P1-534 (CI hors produit, humain).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534 (workflow yt-dlp), P0-10 (e) / P0-14 (b–d) sur vraies
+  vidéos 1080p ; à défaut sondes réelles (changement de période / pause « END OF Q1 » / ralentis) ou P3-1.

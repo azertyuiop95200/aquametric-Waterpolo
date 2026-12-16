@@ -219,9 +219,22 @@ def _extract_numbers(text: str) -> list[int]:
     return values[:8]
 
 
+# P1-533 : chrono des tirs / de possession (30 s puis 20 s) affiché à côté du score sur la plupart des tableaux
+# de water-polo. Étiqueté (« SHOT 23 », « POSS 18 », « SHOT CLOCK 9.4 »), il était lu comme le score de l'équipe à
+# domicile (« SHOT 23 Q3 5:12 4 3 » → 23-4) ou comme le chrono de période. Retiré avant toute lecture ; un nombre
+# NON étiqueté reste ambigu et n'est pas deviné.
+_SHOT_CLOCK_RE = re.compile(
+    r"\b(?:SH[O0]T\s*CL[O0]CK|SH[O0]TCL[O0]CK|SH[O0]T|P[O0]SS(?:ESSI[O0]N)?)\s*[:\-]?\s*\d{1,2}(?:[.,]\d)?(?!\d)", re.I
+)
+
+
+def _strip_shot_clock(text: str) -> str:
+    return " ".join(_SHOT_CLOCK_RE.sub(" ", text or "").split())
+
+
 def parse_scoreboard_text(text: str) -> dict:
     normalized = " ".join((text or "").replace("\n", " ").split())
-    canonical = _canonical_numeric_tokens(normalized)
+    canonical = _strip_shot_clock(_canonical_numeric_tokens(normalized))
     period = _parse_period(canonical)
     clock = _parse_clock(canonical)
     numbers = _extract_numbers(canonical)
