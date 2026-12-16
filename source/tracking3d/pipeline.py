@@ -130,7 +130,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                 # ballon multicolore (beaucoup de candidats : visages, bonnets, flotteurs) : seuil plus strict et 3
                 # meilleurs seulement — mesuré sur les planches : ballon ≥ 0,8 dans 21 cas sur 27, fausse
                 # alerte ≥ 0,8 dans 4 images sans ballon sur 20
-                thr_ = 0.75 if len(cfg.ball.ranges) >= 2 else 0.35
+                thr_ = 0.7 if len(cfg.ball.ranges) >= 2 else 0.35
                 balls_ = sorted((replace(b_, score=p_) for b_, p_ in zip(balls_, ps) if p_ >= thr_),
                                 key=lambda b_: -b_.score)[:3 if len(cfg.ball.ranges) >= 2 else None]
             except Exception:  # noqa: BLE001

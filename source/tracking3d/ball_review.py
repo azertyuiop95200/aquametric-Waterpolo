@@ -121,8 +121,12 @@ def sample_tracked(job_dir, video, cfg, n=6, seed=None):
             uv = track.camera_at(t).project(X.reshape(1, 3)).reshape(-1)
             if np.all(np.isfinite(uv)):
                 rad = float(track.camera_at(t).apparent_radius_px(X, cfg.ball_radius_m))
-                best = {"u": float(uv[0]), "v": float(uv[1]), "r": max(3.0, 0.7 * rad), "p": 1.0,
-                        "etat": r.get("etat", "")}
+                etat = r.get("etat", "")
+                if etat == "tenu" and not r.get("u_px"):
+                    etat = f"tenu, pas vu : placé sur la joueuse {r.get('porteuse', '')}".strip()
+                elif etat == "vol" and not r.get("u_px"):
+                    etat = "vol, pas vu : position calculée par la trajectoire"
+                best = {"u": float(uv[0]), "v": float(uv[1]), "r": max(3.0, 0.7 * rad), "p": 1.0, "etat": etat}
         out.append({"frame": fr, "t": round(t, 2), "w": 1920, "h": 1080, "best": best, "autres": [], "suivi": True})
     return out
 
