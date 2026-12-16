@@ -1532,6 +1532,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   209,8 s. Non retenu comme score : à vérifier ». Le contrôle du score codé (`score_check`) n'en tient pas compte (inchangé).
   `tests/test_later_uncertain_score_p2_544.py` (4). (a) chrono / période mal lus : reste à faire sur vraies diffusions.
 
+- [ ] **P1-545** (passage 314, découverte, NON traité faute de temps — prêt à faire) `scoreboard_ocr.parse_scoreboard_text` :
+  catégorie d'âge dans le nom d'équipe lue comme score — « FRA U18 2 - 1 ESP U18 Q1 6:00 » → 18–2, « U20 3 4 Q2 5:00 » →
+  20–3 (matchs jeunes très courants). Correctif proposé : dans `_normalize_labels`, retirer `\bU(?:[89]|1\d|2[0-3])\b`
+  (sans espace ; « U 18 » reste ambigu, ne pas deviner). « LYON2 3 1 » → 2–3 aussi (chiffre collé au nom) : plus risqué
+  (« CNM2 GWP1 » collé par l'OCR est lu juste aujourd'hui) — à laisser ou à traiter seulement si ≥ 3 nombres.
+  Critère : tests paramétrés (U18/U20 → bon score ; « CNM 2 GWP 1 Q1 6:00 » inchangé).
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
@@ -10032,8 +10038,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Tests : 14 + 4 ajoutés (7 échouent sans P1-542/543) ; suite complète locale Python 3.12 avant le 1er push : 3 458 passés,
   54 sautés, 4 échecs environnementaux connus (rapidocr absent, identiques sans le correctif), 16 min 36 ; avant le
   2ᵉ push (P2-544 b) : 3 462 passés, 54 sautés, mêmes 4 échecs environnementaux, 15 min 46.
-- Lacunes : P2-544 (a) (Tesseract : « Q1 » → « Q71 »/« QT », 5 → 9/3 dans le chrono) ; à mesurer sur vraies diffusions.
+- Lacunes : P1-545 (« U18 » lu comme score, découvert en fin de passage) ; P2-544 (a) (Tesseract : « Q1 » → « Q71 »/« QT », 5 → 9/3 dans le chrono) ; à mesurer sur vraies diffusions.
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut autres dispositions de bandeau en sonde réelle (score au centre et chronos aux deux coins, bandeau en bas scindé,
-  noms d'équipes avec chiffres « U18 »), ou P2-544 (a), ou P3-1.
+  noms d'équipes avec chiffres), P1-545 (prêt à faire), ou P2-544 (a), ou P3-1.
