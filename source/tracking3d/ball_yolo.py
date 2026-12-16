@@ -32,7 +32,10 @@ def model_path() -> Path:
 def get():
     """Détecteur partagé (None si le modèle ou onnxruntime manque, ou si désactivé)."""
     global _INSTANCE
-    if os.environ.get("AQUAMETRIC_BALL_YOLO", "1") == "0":
+    # R38 : essai sur le match réel (Q2, 40 images) : 2 détections, toutes deux fausses (plots de la plage). Le
+    # modèle généraliste ne reconnaît pas le ballon de water-polo vu de loin : désactivé tant qu'il n'est pas
+    # affiné sur nos images.
+    if os.environ.get("AQUAMETRIC_BALL_YOLO", "0") != "1":
         return None
     with _LOCK:
         if _INSTANCE is None:
