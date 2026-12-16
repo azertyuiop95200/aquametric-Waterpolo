@@ -70,7 +70,7 @@ def test_report_rejects_impossible_actions_and_explains_unmeasured_values():
     assert d["quarters"][1]["message"] == "erreur technique (mémoire), corrigée : à relancer"
     assert not any("OpenCV" in w or "alloc" in w for w in d["warnings"])
     txt = " ".join(d["synthese"])
-    assert "Possession non mesurée" in txt and "candidats à vérifier" in txt and "± 1.1 m" in txt
+    assert "Possession du ballon non mesurée" in txt and "candidats à vérifier" in txt and "± 1.1 m" in txt
 
 
 def test_autocolors_finds_synthetic_caps_and_ball(tmp_path):

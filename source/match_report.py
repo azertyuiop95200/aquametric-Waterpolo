@@ -22,7 +22,8 @@ MAX_KMH = {"passe": 90.0, "tir": 110.0, "perte/interception": 110.0}
 MAX_SWIM_MS = 2.5          # vitesse de nage maximale plausible (grille de contrôle)
 MIN_POSSESSION_S = 60.0    # en dessous, la possession n'est pas mesurée de façon exploitable
 MIN_PRESENCE_S = 60.0      # joueuses suivies moins d'une minute : non présentées
-MIN_TRACK_S = 10.0         # pistes plus courtes : fragments, hors totaux d'équipe
+MIN_TRACK_S = 10.0
+MIN_BALL_PCT = 40.0        # ballon suivi moins souvent : possession non mesurée (biaisée vers les moments visibles)         # pistes plus courtes : fragments, hors totaux d'équipe
 
 
 def event_ok(e: dict) -> bool:
@@ -172,6 +173,11 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
         rows.append(row)
         offset += _f(q.get("duration_s")) or _f(r.get("duree_s"))
     poss_tot = sum(t["possession_s"] for t in teams.values()) or 0.0
+    # R37 : la possession « mesurée » demande un ballon suivi une bonne partie du temps ; à 15–25 % elle ne
+    # reflète que les moments où le ballon est visible (match GWP–CNM : 63/37 contre 50/50 au placement)
+    ball_ok = [_f(r.get("ballon_pct"), 0) for r in rows if r.get("ok")]
+    if not ball_ok or sum(ball_ok) / len(ball_ok) < MIN_BALL_PCT:
+        poss_tot = 0.0
     for t in teams.values():
         t["possession_pct"] = round(100 * t["possession_s"] / poss_tot, 1) if poss_tot >= MIN_POSSESSION_S else None
         t["possession_s"] = round(t["possession_s"], 1)
@@ -190,7 +196,7 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
     for row in rows:
         if row["ok"]:
             poss_q = sum(v["possession_s"] for v in row["par_equipe"].values())
-            row["possession_mesuree"] = poss_q >= MIN_POSSESSION_S / 4
+            row["possession_mesuree"] = poss_q >= MIN_POSSESSION_S / 4 and _f(row.get("ballon_pct"), 0) >= MIN_BALL_PCT
     synth = synthesis(names, teams, rows, plist, done, len(quarters), analysed_s, poss_tot, rejected)
     return {"synthese": synth, "rejetees": rejected, "joueuses_courtes": len(short),"teams": [dict(nom=n, **teams[n]) for n in names], "quarters": rows, "players": plist,
             "done": done, "total": len(quarters), "pending": pending, "analysed_min": round(analysed_s / 60, 1),
@@ -208,7 +214,8 @@ def synthesis(names, teams, rows, plist, done, total, analysed_s, poss_tot, reje
         a, b = (teams[n].get("possession_pct") for n in names)
         out.append(f"Possession : {names[0]} {a:.0f} % – {names[1]} {b:.0f} %.")
     else:
-        out.append("Possession non mesurée : le ballon n'est pas suivi assez longtemps.")
+        out.append("Possession du ballon non mesurée (ballon suivi trop peu de temps) ; voir le temps en attaque, "
+                   "déduit des placements, dans « Dynamique du jeu ».")
     nums = sum(1 for p in plist)
     out.append(f"{nums} joueuse(s) reconnue(s) par leur numéro sur au moins une minute." if nums
                else "Aucune joueuse reconnue par son numéro : statistiques individuelles non mesurées.")

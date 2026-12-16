@@ -89,7 +89,11 @@
     <p style="font-size:22px;margin:4px 0"><b>{{ o.domicile }} {{ o.score_domicile }} – {{ o.score_exterieur }} {{ o.exterieur }}</b></p>
     <p class="muted">Score officiel FFN · {{ o.competition }} {{ o.saison }} · {{ o.date }}</p>
     {% endif %}
-    {% if ch.score_estime %}
+    {% set nbuts = (ch.score_estime or {}).values()|sum if ch.score_estime else 0 %}
+    {% if ch.score_estime and nbuts == 0 and not data.official %}
+    <p><b>Score non mesuré.</b> Aucun but n'a pu être reconnu dans la vidéo (le ballon n'est suivi qu'une petite partie
+      du temps, les tirs rapides échappent au suivi) : « 0 – 0 » serait faux. Score à reprendre de la feuille de match.</p>
+    {% elif ch.score_estime %}
     <p{% if data.official %} class="muted"{% endif %}>Buts détectés dans la vidéo : {% for t in data.teams %}<b>{{ t.nom }} {{ ch.score_estime.get(t.nom, 0) }}</b>{% if not loop.last %} – {% endif %}{% endfor %}</p>
     <p class="muted">Un but est compté quand un tir cadré est suivi d'un arrêt de jeu puis d'une remise en jeu au centre par l'adversaire. Les buts non filmés ou sans remise en jeu visible manquent : {{ 'le score officiel fait foi.' if data.official else 'à confirmer avec la feuille de match.' }}</p>
     {% elif not data.official %}<p class="muted">Score disponible quand le match entier est analysé.</p>{% endif %}
@@ -116,7 +120,7 @@
         <div class="kpi"><span>Pertes de balle (candidates)</span><b>{{ t.pertes }}</b></div>
         {% set dphys = ((data.chain.dynamique or {}).get('equipes') or {}).get(t.nom, {}).get('physique') if data.chain.dynamique else none %}
         <div class="kpi"><span>Distance nagée, toute l'équipe</span><b>{{ '{:,}'.format(dphys.distance_m if dphys and dphys.distance_m is not none else t.distance_m).replace(',', ' ') }} m</b></div>
-        <div class="kpi"><span>Joueuses reconnues par leur numéro</span><b>{{ t.identifiees }}</b></div>
+        <div class="kpi"><span>Joueuses reconnues par leur numéro (≥ 1 min)</span><b>{{ data.players|selectattr('equipe', 'equalto', t.nom)|list|length }}</b></div>
       </div>
       {% endfor %}
     </div>
