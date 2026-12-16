@@ -1463,6 +1463,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   entre 32,0 s et 42,7 s … but probable à la sirène : à vérifier » ; le « dernier score lu » du diagnostic devient 10-9
   (lu deux fois). Tests 4–6 du même fichier.
 
+- [x] **P1-540** (passage 312, entrée vidéo / capture, moteur de score, sonde vidéo RÉELLE PIL + ffmpeg 100 s : Q2
+  « P2 5:00 » 3-2, but à 30 s, chrono arrêté 4:30 à 4-2, puis RALENTI SANS mention « REPLAY » rediffusant l'action avec
+  le bandeau d'origine (3-2, chrono 4:45 → 4:30), reprise 4-2 ; `scan_local_video` + Tesseract + `infer_candidates` non
+  simulés) Fenêtre du but « entre 42,8 s et 57,0 s » (lecture du ralenti prise pour une lecture en jeu) : le vrai but
+  (30 s) hors de la fenêtre, extrait montrant le ralenti. Variante (ralenti après UNE lecture du nouveau score) : le
+  vrai but rétrogradé en « fenêtre non confirmée » et un 2ᵉ but compté pendant le ralenti. FAIT :
+  `autonomous_engine._mark_clock_rewind_replays` — lecture marquée ralenti (`replay_reason = clock_rewind_old_score`)
+  seulement si même période LUE des deux côtés, ≤ 45 s après la dernière lecture en jeu, chrono strictement plus haut
+  ET score pas plus haut ; `_score_state_confirmed` ne compte plus les lectures bloquées dans son horizon. Pic d'OCR
+  (chrono qui décompte ou arrêté) toujours démenti ; période illisible : rien supposé. Sonde rejouée : « entre 28,5 s et
+  57,0 s », 1 seul but. Limite : un ralenti dont le chrono est déjà plus bas que la dernière lecture en jeu reste
+  indiscernable (rare : elle précède le but). `tests/test_replay_clock_rewind_p1_540.py` (4 ; 2 échouent sans le correctif).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
@@ -9913,3 +9926,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut sonde réelle d'un temps mort affiché en plein écran (bandeau masqué) ou d'un ralenti sans mention « REPLAY »,
   ou P3-1.
+
+
+### 2026-12-16 ~11:40–12:20 UTC (passage 312)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (d214f21) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde (suggestion du passage 311) : ralenti sans mention « REPLAY » avec l'ancien bandeau incrusté → P1-540 (sonde
+  synthétique du moteur puis vidéo réelle 100 s).
+- Fait : P1-540.
+- Tests : 4 ajoutés (2 échouent sans le correctif) ; 272 tests moteur / tableau de score verts ; suite complète locale
+  Python 3.12 avant push : 3 435 passés, 54 sautés, 4 échecs environnementaux connus (rapidocr absent), 16 min 41.
+- Lacunes : aucune nouvelle bloquante.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut sonde réelle d'un temps mort plein écran (bandeau masqué plusieurs minutes) ou d'un changement de caméra qui
+  déplace le bandeau, ou P3-1.

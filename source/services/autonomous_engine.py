@@ -90,9 +90,15 @@ def _score_state_confirmed(rows: list[dict], index: int, horizon: int = 3) -> bo
     row = rows[index]
     h, a = int(row["home_score"]), int(row["away_score"])
     period = row.get("period")
-    for later in rows[index + 1:index + 1 + max(1, horizon)]:
+    seen = 0
+    for later in rows[index + 1:]:
+        if seen >= max(1, horizon):
+            break
         if _status_blocked(later):
+            # P1-540 : un ralenti / une pause ne consomme pas l'horizon (avant, trois images de ralenti juste après le
+            # but suffisaient à rendre le but « non confirmé »).
             continue
+        seen += 1
         lp = later.get("period")
         if period is not None and lp is not None and int(lp) != int(period):
             break
@@ -123,8 +129,50 @@ def _jump_confirmed(rows: list[dict], index: int, needed: int = 2, horizon: int 
     return False
 
 
+REWIND_WINDOW_S = 45.0
+
+
+def _clock(row: dict):
+    try:
+        return None if row.get("clock_seconds") is None else int(row["clock_seconds"])
+    except (TypeError, ValueError):
+        return None
+
+
+def _mark_clock_rewind_replays(rows: list[dict]) -> None:
+    """P1-540 : ralenti SANS mention « REPLAY » qui rediffuse l'image d'origine avec son bandeau incrusté.
+
+    Juste après un but (bandeau 4-2, chrono arrêté à 4:35), le ralenti montre l'action d'avant : chrono PLUS HAUT
+    (4:45, le chrono de période décompte) et ANCIEN score (3-2). Avant, ces images étaient prises pour des lectures en
+    jeu : elles « démentaient » le nouveau score (but non confirmé, gardé comme simple fenêtre) puis devenaient la
+    référence, et le but était compté une seconde fois avec une fenêtre fausse (pendant le ralenti).
+    Une lecture est marquée ralenti seulement si, dans la même période LUE des deux côtés et dans les 45 s qui suivent
+    la dernière lecture en jeu, son chrono est strictement plus haut ET son score n'est pas plus haut (plus bas : ralenti
+    après la 1re lecture du nouveau score ; identique : ralenti avant elle, qui sinon ouvrait la fenêtre du but pendant
+    le ralenti). Une simple erreur d'OCR du score (chrono qui continue de décompter ou arrêté) n'est pas concernée et
+    continue de démentir le pic ; une lecture écartée à tort ne fait qu'élargir la fenêtre (jamais un but inventé).
+    """
+    ref = None
+    for row in rows:
+        if _status_blocked(row):
+            continue
+        if ref is not None:
+            rc, pc = _clock(row), _clock(ref)
+            same_period = row.get("period") is not None and ref.get("period") is not None and int(row["period"]) == int(ref["period"])
+            # Score plus bas OU identique : un ralenti diffusé AVANT la première lecture du nouveau score montre aussi
+            # l'ancien score ; pris comme lecture en jeu, il déplaçait le début de la fenêtre du but pendant le ralenti.
+            not_higher = int(row["home_score"]) <= int(ref["home_score"]) and int(row["away_score"]) <= int(ref["away_score"])
+            recent = float(row.get("second", 0) or 0) - float(ref.get("second", 0) or 0) <= REWIND_WINDOW_S
+            if same_period and recent and not_higher and rc is not None and pc is not None and rc > pc:
+                row["is_replay"] = True
+                row["replay_reason"] = "clock_rewind_old_score"
+                continue
+        ref = row
+
+
 def _stable_score(obs: list[dict]) -> list[dict]:
     rows = _valid_score_rows(obs)
+    _mark_clock_rewind_replays(rows)
     result: list[dict] = []
     last: tuple[int, int] | None = None
     for idx, row in enumerate(rows):
