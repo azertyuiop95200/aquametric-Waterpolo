@@ -21,8 +21,29 @@ DRAG_K = 0.024   # 0.5*rho*Cd*A/m pour un ballon de water-polo (~0.43 kg, 0.21 m
 
 
 # ---------------------------------------------------------------- suivi 2D
+def drop_persistent(ball_dets_per_frame, cell=14, frac=0.03, min_frames=150):
+    """R39 : écarte les candidats qui reviennent au même endroit (repère stabilisé) dans une grande partie des
+    images : sac de ballons de réserve au bord du bassin, flotteur fixe… (vu sur Q2 : le sac, reconnu comme
+    « ballon » par le tri, était suivi). Un vrai ballon ne reste pas des minutes à la même place."""
+    from collections import Counter
+    n = len(ball_dets_per_frame)
+    cnt = Counter()
+    for cands in ball_dets_per_frame:
+        seen = {(int(c.u // cell), int(c.v // cell)) for c in cands}
+        cnt.update(seen)
+    lim = max(min_frames, frac * n)
+    bad = set()
+    for (i, j), k in cnt.items():
+        if k > lim:
+            bad.update((i + di, j + dj) for di in (-1, 0, 1) for dj in (-1, 0, 1))
+    if not bad:
+        return ball_dets_per_frame
+    return [[c for c in cands if (int(c.u // cell), int(c.v // cell)) not in bad] for cands in ball_dets_per_frame]
+
+
 def track_ball_2d(ball_dets_per_frame, fps):
     """Choisit au plus un candidat ballon par image -> tableau (n,3) u,v,r (NaN si absent)."""
+    ball_dets_per_frame = drop_persistent(ball_dets_per_frame)
     n = len(ball_dets_per_frame)
     out = np.full((n, 3), np.nan)
     last, vel, gap = None, np.zeros(2), 99
@@ -319,6 +340,16 @@ def reconstruct_ball(cam, cfg, ball2d, holder, players, fps):
             ball3d[f] = Xo
             if state[f] == "inconnu":
                 state[f] = "libre"
+    # trous courts entre deux positions connues (≤ 0,7 s et ≤ 4 m) : interpolation linéaire, état « estimé »
+    known = np.flatnonzero(np.isfinite(ball3d[:, 0]))
+    max_gap_f = max(2, int(round(0.7 * fps)))
+    for a, b in zip(known[:-1], known[1:]):
+        if 1 < b - a <= max_gap_f and np.hypot(*(ball3d[b, :2] - ball3d[a, :2])) <= 4.0:
+            w = (np.arange(a + 1, b) - a) / (b - a)
+            ball3d[a + 1:b] = ball3d[a] + w[:, None] * (ball3d[b] - ball3d[a])
+            for f in range(a + 1, b):
+                if state[f] == "inconnu":
+                    state[f] = "estime"
     return ball3d, state, flights
 
 
