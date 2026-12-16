@@ -4034,6 +4034,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   nom de gardienne : rien deviné (toujours « non lue »). `tests/test_keeper_first_last_name_p2_476.py` (2). Reste : feuille
   de totaux (`box_score`) non concernée (pas de colonne gardienne par ligne).
 
+- [x] **P2-527** (passage 305, entrée 2 « plusieurs fichiers vidéo », sonde de bout en bout réelle 2 × 20 s) Dossier
+  `.zip` d'un match importé en plusieurs fichiers : tous les instants (`second`, `start_second`…) sont ceux de la vidéo
+  assemblée, sans aucune correspondance avec les fichiers du club (le rapport l'affiche depuis P2-224, pas le dossier).
+  Ajouté : `06_sources/video_parts.csv` (partie, fichier, début, durée, son), colonnes `fichier_partie` /
+  `instant_fichier_s` dans `03_events/events.csv`, `automatic_video_actions.csv`, `04_sequences/auto_candidates.csv`,
+  `05_evidence/evidence_index.csv`, paragraphe dans `00_README.txt` (`services/analysis_product.py::_with_file_part`).
+  Un seul fichier : rien ne change. Instants des preuves arrondis au ms (« 0.08999999999999986 » → 0.09).
+  `tests/test_export_zip_file_parts_p2_527.py` (3, échouent sans le correctif).
+
 ### P3 — nettoyage / optimisation
 
 - [x] **P3-474** (passage 282, lacune du passage 281) `services/simulation` (scouting) : joueuses rapprochées par
@@ -9672,3 +9681,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : P3-1 (aplatissement capture v10…v16) une fois la CI mobile verte, ou sondes Chromium de l'entrée fichier
   multi-parties (lecture par partie dans le rapport).
+
+
+### 2026-12-16 ~04:40–05:20 UTC (passage 305)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (853ed9f) ; PR #111 (P1-31) toujours ouverte ; P1-296, P0-10 (e) /
+  P0-14 (b–d) bloqués côté humain. Sonde réelle de l'entrée « plusieurs fichiers vidéo » (2 vidéos synthétiques de 20 s,
+  analyse non simulée ; doublon exact refusé à l'import comme attendu) : page résultat, rapport portable et `.zip`
+  cohérents, sauf le `.zip` qui n'avait aucune correspondance instants ↔ fichiers (P2-527).
+- Fait : P2-527 (correspondance des fichiers dans le `.zip` + colonnes par ligne ; instants des preuves arrondis).
+- Tests : 3 ajoutés (échouent sans le correctif) ; 132 tests « export » ciblés verts ; suite complète locale (rapidocr
+  ignoré) : 3 422 passés / 22 sautés (10 min 06, avant push).
+- Lacunes : aucune nouvelle bloquante.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : P3-1 (aplatissement capture v10…v16) une fois la CI mobile verte, ou sondes des exports CSV (tableurs) d'un
+  match multi-fichiers codé.

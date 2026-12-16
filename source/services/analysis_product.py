@@ -599,6 +599,31 @@ def _csv_text(headers, rows) -> str:
     return buffer.getvalue()
 
 
+PART_COLS = ["fichier_partie", "instant_fichier_s"]
+
+
+def _with_file_part(rows, parts: list[dict]) -> list:
+    """P2-527 : ajoute ``fichier_partie`` (n° · nom) et ``instant_fichier_s`` (instant dans ce fichier) à chaque ligne
+    d'un CSV d'export quand la vidéo est assemblée depuis plusieurs fichiers. Instant illisible = colonnes vides."""
+    if not parts:
+        return list(rows or [])
+    from services.video_parts import part_at
+    manifest = {"parts": parts}
+    out = []
+    for row in rows or []:
+        extra = {"fichier_partie": "", "instant_fichier_s": ""}
+        try:
+            second = float(row.get("second"))
+        except (TypeError, ValueError, AttributeError):
+            second = None
+        part = part_at(manifest, second) if second is not None and second >= 0 else None
+        if part:
+            extra = {"fichier_partie": f"{part.get('index')} · {part.get('name') or ''}".strip(" ·"),
+                     "instant_fichier_s": part["local_second"]}
+        out.append({**(row if isinstance(row, dict) else {}), **extra})
+    return out
+
+
 def _html_report(match, snapshot, export_media=None) -> str:
     from services.video_action_report import attach_export_clips
     if "video_actions" in snapshot:
@@ -681,6 +706,22 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
                 "cela veut dire « non mesuré », pas « aucune action ». Les statistiques du match sont dans 07_statistiques "
                 "et dans le rapport 01_report/report.html.\n"
             )
+        # P2-527 : vidéo assemblée depuis plusieurs fichiers — les instants du dossier sont ceux de la vidéo assemblée ;
+        # sans la correspondance, « 00:21 » ne se retrouvait pas dans les fichiers du club (le rapport l'affiche déjà).
+        try:
+            from analysis_result_clean_v2 import _video_parts
+            file_parts = _video_parts(match)
+        except Exception:
+            file_parts = []
+        if len(file_parts) < 2:
+            file_parts = []
+        if file_parts:
+            readme += (
+                f"\nVIDÉO ASSEMBLÉE À PARTIR DE {len(file_parts)} FICHIERS : les instants (second, start_second…) sont "
+                "exprimés sur la vidéo assemblée. 06_sources/video_parts.csv donne le début de chaque fichier ; les colonnes "
+                "fichier_partie / instant_fichier_s des CSV d'événements, de candidats, d'actions automatiques et de preuves situent l'instant de chaque ligne (colonne second) dans "
+                "son fichier d'origine.\n"
+            )
         archive.writestr(f"{root}/00_README.txt", readme)
         export_media = [{**row, "file_url": "../05_evidence/clips/" + Path(row["file_path"]).name}
                         for row in snapshot["artifacts"] if row.get("artifact_type") == "clip"
@@ -700,7 +741,8 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
         from services.measurement_report import flatten_measurements
         auto_report = snapshot["video_actions"]
         archive.writestr(f"{root}/03_events/automatic_video_actions.csv", _csv_text(
-            ["key", "second", "event_type", "side", "cap_number", "confidence", "counted", "phase", "period", "zone", "cage_zone", "hand", "shot_type", "pass_type", "cause", "pressure", "decision", "evidence", "identity_evidence", "team_evidence", "clip_url"], auto_report["events"]))
+            ["key", "second", "event_type", "side", "cap_number", "confidence", "counted", "phase", "period", "zone", "cage_zone", "hand", "shot_type", "pass_type", "cause", "pressure", "decision", "evidence", "identity_evidence", "team_evidence", "clip_url"] + (PART_COLS if file_parts else []),
+            _with_file_part(auto_report["events"], file_parts)))
         archive.writestr(f"{root}/02_kpis/automatic_team_measurements.csv", _csv_text(
             ["perspective", "scope", "metric", "value"], [
                 {"perspective": side, "scope": "automatic_detections", **row}
@@ -732,12 +774,14 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
         )
         archive.writestr(
             f"{root}/03_events/events.csv",
-            _csv_text(["id", "match_id", "second", "event_type", "player_id", "player", "perspective", "phase", "confidence", "source", "note"], snapshot["verified_events"]),
+            _csv_text(["id", "match_id", "second", "event_type", "player_id", "player", "perspective", "phase", "confidence", "source", "note"]
+                      + (PART_COLS if file_parts else []), _with_file_part(snapshot["verified_events"], file_parts)),
         )
         archive.writestr(
             f"{root}/04_sequences/auto_candidates.csv",
             _csv_text(["id", "second", "event_type", "confidence", "confidence_label", "summary", "source"]
-                      + (["partie"] if snapshot.get("youtube_capture_parts") else []), snapshot["automatic"]["candidates"]),
+                      + (["partie"] if snapshot.get("youtube_capture_parts") else []) + (PART_COLS if file_parts else []),
+                      _with_file_part(snapshot["automatic"]["candidates"], file_parts)),
         )
         archive.writestr(
             f"{root}/04_sequences/tactical_sequences.json",
@@ -748,7 +792,8 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
         external_rows = []
         evidence_dir = Path(evidence_dir)
         for row in snapshot["artifacts"]:
-            evidence_rows.append({k: row.get(k) for k in ("id", "event_id", "artifact_type", "analysis_type", "title", "second", "start_second", "end_second", "source")})
+            evidence_rows.append({k: (round(row[k], 3) if k.endswith("second") and isinstance(row.get(k), float) else row.get(k))
+                                  for k in ("id", "event_id", "artifact_type", "analysis_type", "title", "second", "start_second", "end_second", "source")})
             if row.get("file_path"):
                 path = evidence_dir / Path(row["file_path"]).name
                 if path.exists() and path.is_file():
@@ -762,7 +807,8 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
                 })
         archive.writestr(
             f"{root}/05_evidence/evidence_index.csv",
-            _csv_text(["id", "event_id", "artifact_type", "analysis_type", "title", "second", "start_second", "end_second", "source"], evidence_rows),
+            _csv_text(["id", "event_id", "artifact_type", "analysis_type", "title", "second", "start_second", "end_second", "source"]
+                      + (PART_COLS if file_parts else []), _with_file_part(evidence_rows, file_parts)),
         )
         archive.writestr(
             f"{root}/05_evidence/external_segments.csv",
@@ -786,5 +832,12 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
             f"{root}/06_sources/source.txt",
             f"video_source={match.video_source}\nvideo_url={match.video_url or ''}\ncompetition={match.competition or ''}\ndate={match.match_date or ''}\n",
         )
+        if file_parts:
+            archive.writestr(f"{root}/06_sources/video_parts.csv", _csv_text(
+                ["partie", "fichier", "debut_s", "duree_s", "son"],
+                [{"partie": p.get("index") or i + 1, "fichier": p.get("name") or "", "debut_s": p.get("offset"),
+                  "duree_s": p.get("duration"),
+                  "son": "" if p.get("audio") is None else ("oui" if p.get("audio") else "non")}
+                 for i, p in enumerate(file_parts)]))
     buffer.seek(0)
     return buffer
