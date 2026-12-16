@@ -223,6 +223,11 @@ _MISREAD_Q1_RE = re.compile(
 # P2-549 : score à zéro lu avec la lettre O collée au tiret (« CNM O-—O GWP », « O-O ») : le 0–0 initial n'était
 # jamais lu, si bien que le premier but du match (0–0 → 1–0) n'avait aucune lecture « avant » et disparaissait.
 _SCORE_PAIR_TOKEN_RE = re.compile(r"[0-9Oo]{1,2}(?:[-–—]+[0-9Oo]{1,2})+")
+# P1-552 : score collé aux DEUX noms d'équipe avec la lettre O pour zéro (« CNMO-OGWP », « CNMO-1GWP », « CNM1-OGWP »,
+# sonde réelle bandeau en bas encadré) : le O n'était pas un chiffre → 0–0 jamais lu, et « CNMO-1GWP SC 17 » donnait
+# un faux 1–17 (chrono de possession pris pour le score). Séparé en « CNM 0-1 GWP » (noms d'au moins 2 lettres des
+# deux côtés et tiret obligatoires ; un seul côté collé ou pas de tiret : inchangé, rien deviné).
+_GLUED_TEAM_PAIR_RE = re.compile(r"([A-Za-z]{2,})([0-9Oo]{1,2})([-–—]+)([0-9Oo]{1,2})([A-Za-z]{2,})")
 
 
 # P1-551 : vrai libellé « Q1 » précédé d'un ou deux caractères parasites collés, juste devant le chrono (« JQ1 7:33 »,
@@ -250,6 +255,11 @@ def _canonical_numeric_tokens(text: str) -> str:
         # P1-551 : « CNM 1. 1 GWP » (point parasite collé au chiffre, hors chrono) : le 1 n'était pas un nombre propre.
         if re.fullmatch(r"[0-9Oo]{1,2}[.,]", token):
             token = token[:-1]
+        glued = _GLUED_TEAM_PAIR_RE.fullmatch(token)
+        if glued and re.search(r"[Oo]", glued.group(2) + glued.group(4)):
+            left, home, dash, away, right = glued.groups()
+            out.extend([left, f"{home}{dash}{away}".upper().replace("O", "0"), right])
+            continue
         if re.fullmatch(r"[0-9Oo]{1,2}", token) or _SCORE_PAIR_TOKEN_RE.fullmatch(token):
             token = token.upper().replace("O", "0")
         out.append(token)

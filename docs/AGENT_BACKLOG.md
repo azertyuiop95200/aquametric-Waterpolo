@@ -1622,6 +1622,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   échec sans le correctif). Reste : « 27 CNM 0 @) GWP » (deux nombres seulement, 0 de l'adversaire illisible) → 27–0 non
   deviné (écarté ici par (d)) ; chrono « T3335 » illisible ponctuellement.
 
+- [x] **P1-552** (passage 320, découverte et FAIT) Sonde RÉELLE « bandeau encadré en bas + chrono de possession étiqueté à
+  droite » (vidéo H.264 150 s 1280×720, public qui défile en haut, 12 joueuses mobiles, bandeau « Q1 m:ss  CNM h - a GWP
+  SC nn » encadré en bas au centre, 4 buts à 30 / 64 / 70 / 121 s ; moteur réel `scan_local_video` → OCR Tesseract →
+  relecture dense → `infer_candidates`). Avant : 4 buts sur 4 mais « CNMO-OGWP » (score collé aux deux noms, O pour zéro)
+  jamais lu (0–0 à 13,6 / 27,2 s perdus) ; vérifié hors sonde : « CNMO-1GWP SC 17 » (0–1) → FAUX 1–17, « CNM1-OGWP SC 9 »
+  → faux 1–9. FAIT (`scoreboard_ocr._GLUED_TEAM_PAIR_RE`) : jeton « LETTRES(≥2) a TIRET b LETTRES(≥2) » contenant un O
+  dans la paire → « LETTRES a-b LETTRES » (chiffres seuls déjà gérés, « GO-OGWP » / « GOAL-OGWP » intacts). Sonde rejouée :
+  20 lectures toutes justes, 4 buts sur 4 (30,6 / 64,7 / 71,5 / 122,5 s). `tests/test_glued_team_score_pair_p1_552.py`
+  (8, dont 5 échouent sans le correctif). Reste : un seul côté collé (« CNMO-1 GWP SC 17 » → 1–17) non deviné (« MONACO-1 »
+  ambigu) ; « SC nn » (chrono de possession abrégé) non retiré par `_SHOT_CLOCK_RE` (équipe « SC » possible). Sonde « deux
+  bandeaux » : bandeau de fautes « FOULS a b » en bas à droite → aucune lecture, aucun faux score (OK) ; score placé à
+  24–36 % de hauteur hors de toute zone candidate (placement peu réaliste, non traité).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
@@ -10212,3 +10225,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut sonde « bandeau en bas encadré + possession à droite » ou deux bandeaux (score + fautes), ou P3-1.
+
+
+### 2026-12-16 ~19:40–20:20 UTC (passage 320)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (980869a) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sondes RÉELLES : bandeau encadré en bas + « SC nn » à droite : 4 buts sur 4 mais 0–0 collé « CNMO-OGWP » perdu et faux
+  1–17 possible → **P1-552** → 20 lectures justes, 4/4 ; deux bandeaux (score + fautes) : bandeau de fautes jamais lu comme
+  score (OK).
+- Fait : P1-552.
+- Tests : 8 ajoutés (5 échouent sans le correctif) ; suite complète locale Python 3.12 avant push : 3 554 passés,
+  54 sautés, 4 échecs environnementaux connus (rapidocr absent), 15 min 35.
+- Lacunes : score collé d'un seul côté ; « SC nn » non retiré.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut sonde score en haut à gauche (3–12 %) + bandeau de fautes « EXCL » en bas, ou P3-1.
