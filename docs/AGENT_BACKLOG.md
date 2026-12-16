@@ -1532,12 +1532,28 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   209,8 s. Non retenu comme score : à vérifier ». Le contrôle du score codé (`score_check`) n'en tient pas compte (inchangé).
   `tests/test_later_uncertain_score_p2_544.py` (4). (a) chrono / période mal lus : reste à faire sur vraies diffusions.
 
-- [ ] **P1-545** (passage 314, découverte, NON traité faute de temps — prêt à faire) `scoreboard_ocr.parse_scoreboard_text` :
-  catégorie d'âge dans le nom d'équipe lue comme score — « FRA U18 2 - 1 ESP U18 Q1 6:00 » → 18–2, « U20 3 4 Q2 5:00 » →
-  20–3 (matchs jeunes très courants). Correctif proposé : dans `_normalize_labels`, retirer `\bU(?:[89]|1\d|2[0-3])\b`
-  (sans espace ; « U 18 » reste ambigu, ne pas deviner). « LYON2 3 1 » → 2–3 aussi (chiffre collé au nom) : plus risqué
-  (« CNM2 GWP1 » collé par l'OCR est lu juste aujourd'hui) — à laisser ou à traiter seulement si ≥ 3 nombres.
-  Critère : tests paramétrés (U18/U20 → bon score ; « CNM 2 GWP 1 Q1 6:00 » inchangé).
+- [x] **P1-545** (passage 314 découverte, FAIT passage 315) `scoreboard_ocr._normalize_labels` : catégorie d'âge collée au
+  « U » (`\bU(?:[89]|1\d|2[0-3])\b`, insensible à la casse) retirée avant l'extraction des nombres — « FRA U18 2 - 1 ESP U18
+  Q1 6:00 » → 2–1 (avant 18–2), « U20 3 4 Q2 5:00 » → 3–4. « U 18 » séparé et « U25 » inchangés (pas deviné) ; « CNM2 GWP1 »
+  inchangé. `tests/test_age_category_score_p1_545.py` (9, 5 échouent sans le correctif).
+- [x] **P1-546** (passage 315, sonde « autres dispositions de bandeau ») (a) `vision_baseline._scoreboard_candidates` :
+  avec un public / une tribune texturé(e) en haut de l'image qui défile (caméra qui panoramique), les 3 zones retenues
+  étaient TOUJOURS celles du haut (score de contours saturé) → bandeau en bas (scindé ou centré) jamais lu : 0 lecture.
+  FAIT : `_persistent_region_score` — même mesure, mais sur les seuls contours présents sur ≥ 50 % des images (≥ 3 images)
+  et le contraste de l'image MÉDIANE (une texture qui bouge s'y efface, une incrustation reste). Caméra fixe / décor
+  immobile : score identique à avant (testé). (b) `scoreboard_ocr._ocr_utility` : une lecture sans chrono, sans période et
+  avec < 2 nombres ne vaut plus que ½ confiance — « C 2 » (86 %, une ligne d'un score sur deux lignes) battait la lecture en
+  bloc « CNM 2 > GWP 1 » (55 %). Sonde : bandeau bas scindé → 2–1 Q1 5:40 ; bas centré → 2–1 Q2 5:40 (avant : rien).
+  `tests/test_scoreboard_zone_ranking_p1_546.py` (dont 2 lectures RÉELLES Tesseract).
+- [x] **P1-547** (passage 315, vu en CI locale Python 3.12 / OpenCV 4.14) « Q15:40 » (période collée au chrono par l'OCR)
+  lu « chrono 15:40, période inconnue » (impossible : période ≤ 8 min). FAIT : `_GLUED_PERIOD_CLOCK_RE` (Q/P/PER + chiffre
+  1–4 + UN chiffre de minutes + :ss) → « Q1 5:40 ». « Q3 15:00 » (espace) inchangé. Tests paramétrés dans le fichier P1-546.
+- [ ] **P2-548** (passage 315, découverte) Bandeau en haut à gauche ENTOURÉ d'un public texturé dans la même zone
+  candidate (0–42 % × 0–20 %) : Tesseract lit le public (texte poubelle) et en tire parfois un faux score (« 7 7 … 15:40 »,
+  confiance ≈ 0,3). Piste : recadrer la zone sur le rectangle sombre/uni de l'incrustation (contours fixes, P1-546) avant
+  l'OCR ; vérifier que les filtres de confiance aval écartent bien ces lectures. Le cas extrême « bruit blanc » en haut
+  reste non résolu (synthétique irréaliste).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
@@ -10043,3 +10059,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut autres dispositions de bandeau en sonde réelle (score au centre et chronos aux deux coins, bandeau en bas scindé,
   noms d'équipes avec chiffres), P1-545 (prêt à faire), ou P2-544 (a), ou P3-1.
+
+
+### 2026-12-16 ~14:40–15:30 UTC (passage 315)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (188a9a7) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Fait : P1-545 (catégorie d'âge « U18 » jamais lue comme score) ; sonde « autres dispositions de bandeau » (public texturé
+  qui défile en haut, bandeau en BAS scindé ou centré) : **0 lecture** → P1-546 (classement des zones sur les contours
+  fixes + lecture en bloc d'un score sur deux lignes préférée à une ligne isolée) ; P1-547 (« Q15:40 » → Q1 5:40, vu avec
+  OpenCV 4.14 en environnement CI).
+- Tests : 9 + 16 ajoutés ; suite complète locale Python 3.12 avant push : 3 487 passés, 54 sautés, 4 échecs
+  environnementaux connus (rapidocr absent), 16 min 07.
+- Lacunes : P2-548 (public texturé DANS la zone d'un bandeau en haut à gauche → texte poubelle, recadrer sur
+  l'incrustation) ; P2-544 (a) toujours ouvert.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut P2-548, sonde de bout en bout (TestClient) avec bandeau en bas + public, ou P2-544 (a), ou P3-1.

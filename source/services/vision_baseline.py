@@ -146,17 +146,58 @@ _SCOREBOARD_REGIONS: dict[str, tuple[float, float, float, float]] = {
 }
 
 
+# P1-546 : part minimale des images où un contour doit être présent pour compter comme « incrustation fixe ».
+_PERSISTENT_EDGE_SHARE = 0.5
+
+
+def _persistent_region_score(frames: list[np.ndarray], rect: tuple[float, float, float, float]) -> float:
+    """P1-546 : même mesure que ``_region_score`` mais sur les seuls contours PRÉSENTS sur au moins la moitié des
+    images. Un bandeau incrusté reste au même endroit ; tribune, public, reflets et vagues changent d'une image à
+    l'autre (caméra qui panoramique, mouvement). Avant, une tribune très texturée en haut de l'image saturait le
+    score des trois zones du haut et le bandeau du bas n'était jamais lu (0 lecture du score). Caméra fixe et décor
+    immobile : contours identiques sur toutes les images → même score qu'avant."""
+    h, w = frames[0].shape[:2]
+    x, y, rw, rh = rect
+    x1, y1 = int(x * w), int(y * h)
+    x2, y2 = max(x1 + 1, int((x + rw) * w)), max(y1 + 1, int((y + rh) * h))
+    counts = None
+    grays = []
+    used = 0
+    for frame in frames:
+        if frame.shape[:2] != (h, w):
+            continue
+        roi = frame[y1:y2, x1:x2]
+        if roi.size == 0:
+            return 0.0
+        gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
+        edges = cv2.Canny(gray, 80, 180) > 0
+        counts = edges.astype(np.uint16) if counts is None else counts + edges
+        grays.append(gray)
+        used += 1
+    if counts is None or used == 0:
+        return 0.0
+    persistent = counts >= max(2, int(math.ceil(used * _PERSISTENT_EDGE_SHARE)))
+    edge_density = float(np.count_nonzero(persistent) / persistent.size)
+    # Contraste de l'image MÉDIANE : une texture qui bouge s'y efface, une incrustation fixe y reste.
+    contrast = _clamp(float(np.median(np.stack(grays), axis=0).std()) / 80.0)
+    return _clamp(edge_density * 2.4 + contrast * 0.35)
+
+
 def _scoreboard_candidates(frames: list[np.ndarray]) -> list[ScoreboardCandidate]:
     if not frames:
         return []
+    sample = frames[: min(40, len(frames))]
     accum = {name: [] for name in _SCOREBOARD_REGIONS}
-    for frame in frames[: min(40, len(frames))]:
+    for frame in sample:
         for name, rect in _SCOREBOARD_REGIONS.items():
             accum[name].append(_region_score(frame, rect))
     ranked = []
     for name, values in accum.items():
         rect = _SCOREBOARD_REGIONS[name]
-        score = float(np.mean(values)) if values else 0.0
+        if len(sample) >= 3:
+            score = _persistent_region_score(sample, rect)
+        else:
+            score = float(np.mean(values)) if values else 0.0
         ranked.append(ScoreboardCandidate(name, *rect, round(score, 3)))
     ranked.sort(key=lambda x: x.score, reverse=True)
     return ranked[:3]

@@ -208,16 +208,24 @@ _PERIOD_OUT_OF_FOUR_RE = re.compile(r"(?<![\d/])([1-4])\s*/\s*4(?![\d/])")
 _APOSTROPHE_CLOCK_RE = re.compile(r"(?<!\d)(\d{1,2})\s*['’′]\s*(\d{2})(?:\s*(?:''|['’′\"”″]))?(?!\d)")
 _OVERTIME_RE = re.compile(r"\b(?:[O0]T|PR[O0]L(?:[O0]NGATI[O0]N)?)\s*[1-9]?\b")
 _CAP_NUMBER_RE = re.compile(r"#\s*\d{1,2}(?!\d)")
+# P1-547 : période collée au chrono par l'OCR (« Q15:40 » pour « Q1 5:40 ») : lu « chrono 15:40, période inconnue »
+# (une période de water-polo dure au plus 8 min). Un seul chiffre de minutes après le chiffre de période.
+_GLUED_PERIOD_CLOCK_RE = re.compile(r"\b(Q|P|PER)([1-4])([0-9])\s*([:.])\s*([0-5]\d)(?!\d)", re.I)
+# P1-545 : catégorie d'âge collée au « U » dans le nom d'équipe (« FRA U18 2 - 1 ESP U18 ») : jamais un score.
+# « U 18 » (séparé) reste ambigu : on ne devine pas.
+_AGE_CATEGORY_RE = re.compile(r"\bU(?:[89]|1\d|2[0-3])\b", re.I)
 
 
 def _normalize_labels(text: str) -> str:
     out = fold(text)
+    out = _GLUED_PERIOD_CLOCK_RE.sub(lambda m: f" {m.group(1)}{m.group(2)} {m.group(3)}{m.group(4)}{m.group(5)} ", out)
     out = _APOSTROPHE_CLOCK_RE.sub(lambda m: f" {m.group(1)}:{m.group(2)} ", out)
     out = _PERIOD_OUT_OF_FOUR_RE.sub(lambda m: f" Q{m.group(1)} ", out)
     out = _PERIOD_BEFORE_RE.sub(lambda m: f" Q{m.group(1)} ", out)
     out = _PERIOD_AFTER_RE.sub(lambda m: f" Q{m.group(1)} ", out)
     out = _OVERTIME_RE.sub(" ", out)
     out = _CAP_NUMBER_RE.sub(" ", out)
+    out = _AGE_CATEGORY_RE.sub(" ", out)
     return " ".join(out.split())
 
 
@@ -354,6 +362,10 @@ def ocr_image(img: np.ndarray) -> tuple[str, float]:
 
 def _ocr_utility(text: str, conf: float) -> float:
     p = parse_scoreboard_text(text)
+    if p["clock_seconds"] is None and not p["period"] and len(p["numbers"]) < 2:
+        # P1-546 : ni chrono, ni période, ni deux nombres = rien d'exploitable. « C 2 » lu à 86 % (une seule ligne
+        # d'un score sur deux lignes) l'emportait sur la lecture en bloc « CNM 2 > GWP 1 » à 55 % : score jamais lu.
+        return conf * 0.5
     return conf + (0.18 if p["clock_seconds"] is not None else 0) + (0.12 if p["period"] else 0) + (0.08 if len(p["numbers"]) >= 2 else 0)
 
 
