@@ -1531,6 +1531,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (page résultat + rapport portable) : « Lectures plus récentes, moins sûres (confiance < 65 %) : 3–2 relu 4 fois, jusqu'à
   209,8 s. Non retenu comme score : à vérifier ». Le contrôle du score codé (`score_check`) n'en tient pas compte (inchangé).
   `tests/test_later_uncertain_score_p2_544.py` (4). (a) chrono / période mal lus : reste à faire sur vraies diffusions.
+  (a) ESSAI ANNULÉ passage 316 : normaliser « a1 / @1 / QI / Ql / Q| » placé JUSTE devant un chrono m:ss en « Q1 »
+  (`_normalize_labels`) corrigeait « CNM 2 a1 5:40 Gwe 1 » (2–1, période 1) et supprimait le faux 1–1 de
+  « er a1 5:37 icwe 1 », MAIS sur la vraie lecture « er “a1 5:37 icwe 1 9! > » le « 9 » parasite devenait le 2ᵉ nombre :
+  faux score 1–9 (le test réel de P2-548 « aucun nombre > 2 » l'a refusé). Piste : n'appliquer la normalisation que si
+  elle laisse EXACTEMENT deux nombres, ou relire la zone du chrono seule avec une liste blanche de caractères.
 
 - [x] **P1-545** (passage 314 découverte, FAIT passage 315) `scoreboard_ocr._normalize_labels` : catégorie d'âge collée au
   « U » (`\bU(?:[89]|1\d|2[0-3])\b`, insensible à la casse) retirée avant l'extraction des nombres — « FRA U18 2 - 1 ESP U18
@@ -10100,7 +10105,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   : 26 lectures justes sur 26, 5 buts sur 5 (confirmation sur vraie vidéo compressée).
 - Tests : 8 ajoutés (2 échouent sans (b), module sans (a)) ; 104 tests tableau de score / vision verts ; suite complète
   locale Python 3.12 avant push : 3 495 passés, 54 sautés, 4 échecs environnementaux connus (rapidocr absent), 17 min 34.
-- Lacunes : lecture isolée « a1 5:37 icwe 1 » → 1–1 (Q1 mal lu comme nombre, relève de P2-544 a).
+- Lacunes : lecture isolée « a1 5:37 icwe 1 » → 1–1 (Q1 mal lu comme nombre) ; essai P2-544 (a) annulé (1–9 parasite,
+  voir l'item).
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut P2-544 (a) (« a1 »/« QT » pour Q1 : relire la zone du chrono seule, liste blanche de caractères), sonde avec
