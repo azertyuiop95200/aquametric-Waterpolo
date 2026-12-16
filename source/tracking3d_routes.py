@@ -827,7 +827,7 @@ async function next(){
   if (!queue.length){ document.getElementById('msg').textContent = 'Chargement des images…'; await fill(); }
   cur = queue.shift();
   const img = document.getElementById('img'); img.src = src(cur);
-  document.getElementById('info').textContent = `Quart ${JOBS.indexOf(cur.job)+1} · ${Math.floor(cur.t/60)} min ${Math.round(cur.t%60)} s`;
+  document.getElementById('info').textContent = `${cur.titre || ('Fichier ' + cur.job)} · ${Math.floor(cur.t/60)} min ${Math.round(cur.t%60)} s`;
   document.getElementById('msg').textContent = (cur.suivi && cur.best) ? `Analyse complète : le ballon est suivi ici (cercle orange, état « ${cur.best.etat} »).`
      : cur.suivi ? "Analyse complète : pas de ballon suivi à cet instant. Clique dessus si tu le vois, sinon « pas visible »."
      : cur.best ? `Le détecteur pense que le ballon est dans le cercle orange (sûr à ${Math.round(cur.best.p*100)} %).`
@@ -874,9 +874,11 @@ def ball_review_sample(job_id: int, request: Request, n: int = 3, mode: str = "i
     job = _job(db, _user(request, db), job_id)
     params = json.loads(job.params_json or "{}")
     if mode == "suivi":
-        return ball_review.sample_tracked(_dir(job), _video_path(job), _config_from_params(params), n=min(max(n, 1), 8))
-    return ball_review.sample(_dir(job), _video_path(job), _config_from_params(params), n=min(max(n, 1), 8),
-                              ball_color=params.get("ball_color", "jaune"))
+        out = ball_review.sample_tracked(_dir(job), _video_path(job), _config_from_params(params), n=min(max(n, 1), 8))
+        return [dict(x, titre=job.title or "") for x in out]
+    out = ball_review.sample(_dir(job), _video_path(job), _config_from_params(params), n=min(max(n, 1), 8),
+                             ball_color=params.get("ball_color", "jaune"))
+    return [dict(x, titre=job.title or "") for x in out]
 
 
 @router.get("/tracking-3d/jobs/{job_id}/ballon-image")
