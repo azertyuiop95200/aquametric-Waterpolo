@@ -1424,6 +1424,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `services/broadcast_status.py` (utilisés par `scoreboard_ocr` ET `autonomous_engine._status_kind`, avant dupliqués).
   `tests/test_scoreboard_period_labels_p1_535.py` (5 ; 4 échouent sans le correctif).
 
+- [x] **P1-536** (passage 310, entrée vidéo / capture, moteur de score `autonomous_engine.infer_candidates`) But à la
+  sirène : le bandeau change (3-2 → 4-2) d'abord sur l'écran de pause (« END OF Q1 4-2 », reconnu comme pause depuis
+  P1-535) ou au début de la période suivante. (a) Une ligne de ralenti / pause / fin devenait la référence de
+  comparaison (`prev = row`) : la reprise 4-2 était comparée à « END OF Q1 4-2 » → aucune trace du changement ; idem
+  pour un temps mort affiché DANS une période (but réel perdu). (b) Changement de score de part et d'autre d'une fin de
+  période : seul un « changement de période » était créé, sans mention du score. FAIT : les lignes bloquées ne sont plus
+  jamais la référence (comparaison entre lectures en jeu) ; à un changement de période sans période sautée, +1/+2 d'un
+  seul côté → `score_change_window_*` (JAMAIS un but : règle « truth gate v7 » `test_score_difference_across_quarter_
+  boundary_never_becomes_goal` respectée) rattachée à la période qui se termine, résumé « but probable à la sirène : à
+  vérifier ». `tests/test_buzzer_goal_across_break_p1_536.py` (5 ; 3 échouent sans le correctif).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :

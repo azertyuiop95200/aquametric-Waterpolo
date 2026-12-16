@@ -271,6 +271,11 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict]) 
     stable = _stable_score(observations)
     prev = None
     for row in stable:
+        # P1-536 : une ligne de ralenti / pause / fin ne devient jamais la référence de comparaison. Avant, le
+        # bandeau « END OF Q1 4-2 » (but à la sirène affiché pendant la pause) remplaçait la dernière lecture en
+        # jeu (3-2) puis la reprise 4-2 était comparée à lui : le but disparaissait sans trace.
+        if prev is not None and _status_blocked(row):
+            continue
         if prev is not None:
             period_changed = (
                 row.get("period") is not None
@@ -303,6 +308,21 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict]) 
                         "after": [row["home_score"], row["away_score"]],
                     },
                 ))
+                dh = int(row["home_score"]) - int(prev["home_score"])
+                da = int(row["away_score"]) - int(prev["away_score"])
+                if not skipped and not _status_blocked(prev) and dh >= 0 and da >= 0 and 0 < dh + da <= 2 and (dh == 0 or da == 0):
+                    # P1-536 : score changé entre la dernière lecture d'une période et la première de la suivante
+                    # (but à la sirène, ou correction du bandeau pendant la pause) : jamais compté comme but (règle
+                    # « truth gate v7 »), mais gardé comme fenêtre à vérifier au lieu de disparaître sans trace.
+                    side, delta = ("home", dh) if dh else ("away", da)
+                    cand = _score_change_candidate(prev, row, side, delta, interesting_moments, strict_goal=False)
+                    cand.summary += (f" Changement vu de part et d'autre de la fin de la période Q{prev['period']} "
+                                     "(but probable à la sirène) : à vérifier sur la vidéo.")
+                    # Rattaché à la période qui se termine (le but n'a pas pu être marqué pendant la pause).
+                    cand.second = float(prev.get("second", 0) or 0)
+                    cand.evidence["period"] = prev["period"]
+                    cand.evidence["time_precision"] = "score_bracket_across_period_end"
+                    candidates.append(cand)
                 prev = row
                 continue
 
