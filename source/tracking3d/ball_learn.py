@@ -43,13 +43,21 @@ def export_set(job_dir, video, cfg, out, n=400, cam=None):
     if cam is not None:
         track, k1 = _Fixed(cam), 0.0
     else:
+        import dataclasses
+        from tracking3d.world_fit import GoalFrameTrack, goal_lines
         track = load_track(json.loads((job_dir / "camera_track.json").read_text(encoding="utf-8")))
         k1 = track_k1(track)
+        # même repère que l'analyse : x = 0 sur la ligne de but (ballon.csv est en mètres terrain)
+        g0, g1 = goal_lines(track, cfg.pool.length)
+        if (g0, g1) != (0.0, float(cfg.pool.length)) and 15.0 < g1 - g0 <= cfg.pool.length:
+            track = GoalFrameTrack(track, g0)
+            cfg.pool = dataclasses.replace(cfg.pool, length=round(g1 - g0, 2))
     ball = {}
-    with open(job_dir / "ballon.csv", encoding="utf-8") as f:
+    res = job_dir / "resultats" if (job_dir / "resultats" / "ballon.csv").exists() else job_dir
+    with open(res / "ballon.csv", encoding="utf-8") as f:
         for r in csv.DictReader(f):
-            if r.get("u_px") and r.get("v_px"):
-                ball[int(r["frame"])] = (float(r["u_px"]), float(r["v_px"]))
+            if r.get("x_m") and r.get("y_m"):
+                ball[int(r["frame"])] = (float(r["x_m"]), float(r["y_m"]))
     frames = sorted(ball)
     pick = frames[:: max(1, len(frames) // max(1, n))]
     cap = open_video(video)
@@ -63,10 +71,14 @@ def export_set(job_dir, video, cfg, out, n=400, cam=None):
         img = undistort_image(img, k1)
         det = Detector(track.camera_at(fr_i / fps), cfg)
         _, balls = det.detect_raw(img)
-        bu, bv = ball[fr_i]
+        bx, by = ball[fr_i]
         for d in balls:
-            dist = float(np.hypot(d.u - bu, d.v - bv))
-            lab = 1 if dist <= max(6.0, 1.2 * d.r_px) else (0 if dist >= 40.0 else -1)
+            if not np.all(np.isfinite(d.X)):
+                continue
+            # étiquette par la position en mètres (ballon.csv est en coordonnées terrain, l'image de
+            # l'analyse peut être une caméra virtuelle stabilisée : les pixels ne se comparent pas)
+            dist = float(np.hypot(d.X[0] - bx, d.X[1] - by))
+            lab = 1 if dist <= 0.8 else (0 if dist >= 3.0 else -1)
             pt = _patch(img, d.u, d.v, d.r_px) if lab >= 0 else None
             if pt is None:
                 continue
@@ -160,3 +172,67 @@ def cross_validate(F, y, groups, k=4):
         if te.any() and len(np.unique(y[tr])) == 2:
             P[te] = BallClassifier().fit(F[tr], y[tr]).proba(F[te])
     return P
+
+
+def train(sets, rounds=2, hi=0.8, lo=0.3):
+    """Entraîne sur des jeux exportés, avec auto-correction des étiquettes : le suivi du ballon se trompe
+    parfois de cible (vu sur GWP–CNM : beaucoup de vignettes « pas ballon » montraient en fait le ballon tenu
+    par une joueuse). Après un premier passage, les vignettes « pas ballon » jugées ballon avec certitude
+    (> hi, en validation croisée) deviennent « ballon », celles entre lo et hi sont mises de côté."""
+    Xs, ys, gs = [], [], []
+    for k, s in enumerate(sets):
+        z = np.load(s)
+        Xs.append(z["X"]); ys.append(z["y"]); gs.append(k * 1_000_000 + z["meta"][:, 0])
+    X, y, g = np.concatenate(Xs), np.concatenate(ys).astype(int), np.concatenate(gs)
+    F = features(X)
+    keep = np.ones(len(y), bool)
+    for _ in range(rounds):
+        P = cross_validate(F[keep], y[keep], g[keep], k=5)
+        yk = y[keep].copy()
+        flip = (yk == 0) & (P > hi)
+        unsure = (yk == 0) & (P > lo) & (P <= hi)
+        yk[flip] = 1
+        idx = np.where(keep)[0]
+        y[idx] = yk
+        keep[idx[unsure]] = False
+    clf = BallClassifier().fit(F[keep], y[keep])
+    return clf, {"vignettes": int(keep.sum()), "ballon": int(y[keep].sum())}
+
+
+class Sorter:
+    """Tri appris appliqué pendant l'analyse : probabilité « ballon » de chaque candidat jaune."""
+
+    def __init__(self, clf: BallClassifier):
+        self.clf = clf
+
+    def score(self, frame, balls):
+        out = []
+        for d in balls:
+            pt = _patch(frame, d.u, d.v, d.r_px)
+            out.append(float(self.clf.proba(features([pt]))[0]) if pt is not None else 0.5)
+        return out
+
+
+def model_path():
+    import os
+    return Path(os.environ.get("AQUAMETRIC_BALL_SORTER") or Path(__file__).resolve().parent.parent / "models" / "ballon_tri.npz")
+
+
+_SORTER = None
+
+
+def get():
+    global _SORTER
+    import os
+    if os.environ.get("AQUAMETRIC_BALL_SORTER_OFF") == "1":
+        return None
+    if _SORTER is None:
+        p = model_path()
+        if p.exists():
+            try:
+                _SORTER = Sorter(BallClassifier.load(p))
+            except Exception:  # noqa: BLE001
+                _SORTER = False
+        else:
+            _SORTER = False
+    return _SORTER or None

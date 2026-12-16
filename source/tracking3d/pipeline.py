@@ -122,6 +122,15 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         if cam_k is not None:
             d.set_camera_if_moved(cam_k)
         caps_, balls_ = d.detect_raw(frame)
+        if balls_ and sorter is not None:
+            # R38 : tri appris du ballon (vignettes du match, cf. ball_learn) : écarte plots, flotteurs et
+            # publicités jaunes, et donne au vrai ballon (souvent tenu, à moitié caché) la meilleure note
+            try:
+                ps = sorter.score(frame, balls_)
+                balls_ = sorted((replace(b_, score=p_) for b_, p_ in zip(balls_, ps) if p_ >= 0.35),
+                                key=lambda b_: -b_.score)
+            except Exception:  # noqa: BLE001
+                pass
         if not balls_ and yolo is not None and cam_k is not None:
             # R38 : le détecteur par couleur ne voit rien : réseau appris, centré sur le jeu (médiane des bonnets)
             ctr = (float(np.median([c.u for c in caps_])), float(np.median([c.v for c in caps_]))) if caps_ else None
@@ -134,9 +143,13 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                 pass
         return caps_, balls_
 
-    from . import ball_yolo
+    from dataclasses import replace
+    from . import ball_learn, ball_yolo
     from . import detect as det_mod
     yolo = ball_yolo.get()
+    sorter = ball_learn.get()
+    if sorter is not None:
+        log("      ballon : tri appris (vignettes du match) sur les candidats jaunes")
     if yolo is not None:
         log("      ballon : réseau appris YOLO11n en complément de la couleur")
     det_pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="t3d-detect")
@@ -180,7 +193,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                 break
             k, frame, cam_k, fut = pending.popleft()
             caps, balls = fut.result()
-            balls = det.filter_static(balls)
+            balls = det.filter_static(balls, trust=0.85 if sorter is not None else None)
             if cam_k is not None:
                 balls = ball_world.filter(balls, cam_k)
             dets = caps + balls

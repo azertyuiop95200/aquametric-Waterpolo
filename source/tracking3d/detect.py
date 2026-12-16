@@ -361,14 +361,15 @@ class Detector:
         balls = self._blobs(mBall, "ball", cfg.hand_height_m, cfg.ball_radius_m, 8, x0, y0)
         return dets, balls
 
-    def filter_static(self, balls):
-        """Écarte les objets jaunes immobiles. État temporel : à appeler dans l'ordre des images."""
+    def filter_static(self, balls, trust=None):
+        """Écarte les objets jaunes immobiles. État temporel : à appeler dans l'ordre des images.
+        trust : note au-delà de laquelle le tri appris a reconnu le ballon (tenu immobile par une joueuse)."""
         self.static_map *= 0.995
         keep = []
         for d in balls:
             i, j = int(d.v) // self.static_cell, int(d.u) // self.static_cell
             blk = self.static_map[max(0, i - 1):i + 2, max(0, j - 1):j + 2]
-            if blk.max() < 110:
+            if blk.max() < 110 or (trust is not None and d.score >= trust):
                 keep.append(d)
             self.static_map[i, j] += 1.0
         return keep[:5]
