@@ -286,6 +286,9 @@ def _strip_shot_clock(text: str) -> str:
 
 
 _STATUS_SCORE_RE = re.compile(r"(?<![\d:.'])\d{1,2}\s*[-–—]\s*\d{1,2}(?![\d:.'])")
+# P2-550 : paire « a - b » (tirets multiples tolérés : « 3 —-— 1 ») et paire coupée en fin de lecture (« CNM 1 - »).
+_SCORE_DASH_PAIR_RE = re.compile(r"(?<![\d:.'])\d{1,2}\s*[-–—]+\s*\d{1,2}(?![\d:.'])")
+_TRUNCATED_PAIR_RE = re.compile(r"(?<![\d:.'])\d{1,2}\s*[-–—]+\s*$")
 
 
 def parse_scoreboard_text(text: str) -> dict:
@@ -309,11 +312,20 @@ def parse_scoreboard_text(text: str) -> dict:
             home, away = numbers[0], numbers[1]
     elif (period is not None or clock is not None) and len(numbers) >= 2:
         home, away = numbers[0], numbers[1]
+        # P2-550 : chrono de possession NON étiqueté entre le chrono et le score (« Q1 7:34 28 CNM 0-0 GWP ») : lu 28–0.
+        # Plus de deux nombres et UNE seule paire « a - b » : cette paire est le score affiché.
+        pairs = list(_SCORE_DASH_PAIR_RE.finditer(canonical)) if len(numbers) > 2 else []
+        if len(pairs) == 1:
+            home, away = (int(x) for x in re.findall(r"\d{1,2}", pairs[0].group(0)))
     elif (final or break_flag) and not replay and len(numbers) == 2 and _STATUS_SCORE_RE.search(canonical):
         # P1-539 : écran de fin / pause sans période ni chrono (« GRANVILLE 10 - 9 CNM FINAL ») : le score n'était jamais
         # lu, la ligne était jetée et un but à la sirène finale disparaissait. Seulement deux nombres séparés par un
         # tiret ; ces lignes ne créent jamais de but (elles bornent seulement une fenêtre à vérifier).
         home, away = numbers[0], numbers[1]
+    # P2-550 (b) : zone qui coupe le bandeau au milieu du score (« Q1 7:28 28 CNM 1 - ») : le score est tronqué, le
+    # chrono de possession devenait le score à domicile (faux 28–1, 24–1…). Aucun score sur une paire coupée.
+    if home is not None and (period is not None or clock is not None) and _TRUNCATED_PAIR_RE.search(canonical):
+        home = away = None
     return {
         "normalized_text": normalized,
         "period": period,
@@ -530,7 +542,9 @@ def read_frame_observation(cap, second: float, candidates: list[dict]) -> Scoreb
         if not useful:
             continue
         obs = _observation(second, str(roi_info.get("name", "candidate")), text, confidence, parsed)
-        if best is None or obs.ocr_confidence > best.ocr_confidence:
+        # P2-550 : une lecture AVEC score passe avant une lecture chrono seul (zone qui coupe le bandeau), puis confiance.
+        if best is None or (obs.home_score is not None, obs.ocr_confidence) > (best.home_score is not None,
+                                                                               best.ocr_confidence):
             best = obs
         if roi_idx == 0 and confidence >= 0.45 and parsed["clock_seconds"] is not None and parsed["home_score"] is not None:
             break

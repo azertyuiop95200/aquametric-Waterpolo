@@ -1590,6 +1590,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Chrono de possession hors zone lue (zone `top_wide` 0–69 %) : pas de parasite. `tests/test_zero_score_letter_o_p2_549.py`
   (9, dont 8 échouent sans le correctif). Reste : chrono mal lu 5:36 → 3:23 (confusion 5↔3, sans effet sur le score).
 
+- [x] **P1-550** (passage 318, découverte et FAIT) Sonde RÉELLE « bandeau en ligne » (même vidéo que P2-549 mais un seul
+  bandeau « Q1 m:ss  28  CNM h - a GWP » en haut, chrono de possession 30 s NON étiqueté entre chrono et score) : zones
+  `top_left` (0–42 %, coupe le bandeau au milieu du score) puis `top_wide`. Avant : **0 vrai but, 49 lectures quasi toutes
+  fausses** (« Q1 7:28 28 CNM 1 - » → 28–1, 24–1, 17–0…), 3 fenêtres fantômes. FAIT (`scoreboard_ocr`) :
+  (a) plus de deux nombres et UNE seule paire « a - b » (tirets multiples tolérés, `_SCORE_DASH_PAIR_RE`) → cette paire est
+  le score (« Q1 7:34 28 CNM 0-0 GWP » → 0–0) ; deux paires ou aucune : règle historique, rien deviné ;
+  (b) paire coupée en fin de lecture (« CNM 1 - », `_TRUNCATED_PAIR_RE`) avec chrono/période → aucun score (aussi en
+  lecture douteuse « }a1 6:02 2 CNM 2 - ») ; (c) `read_frame_observation` : une lecture AVEC score passe avant une lecture
+  chrono seul de plus forte confiance (zone coupée), puis confiance. Sonde rejouée : 27 lectures toutes justes (0–0 → 3–2),
+  **5 buts sur 5** aux bons instants, 0 fenêtre fantôme. `tests/test_unlabeled_shot_clock_dash_pair_p2_550.py` (12, dont 9
+  échouent sans le correctif). Reste : chrono de possession non étiqueté SANS tiret dans le score (« 28 CNM 1 0 GWP »)
+  toujours ambigu (non deviné, lu 28–1) — piste : zone recadrée qui ne coupe pas le bandeau (`_refine_overlay_rect`).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
