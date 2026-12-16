@@ -3734,6 +3734,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   comparatif / tableur équipes, ni comparé au codage ; conservé à l'enregistrement (`to_csv` / `from_csv`) et réuni entre
   deux fichiers (valeurs différentes = ligne refusée). Case illisible = ligne refusée (« entier signé »). Une colonne +/-
   seule ne fait pas une feuille de totaux. `tests/test_box_plus_minus_p2_504.py` (5).
+- [x] **P2-523** (passage 303, entrées 1/2/3 « codage manuel ») Codage modifié hors ligne SANS ajout (action corrigée,
+  arrêt → but, action supprimée) puis page quittée avant l'enregistrement différé (réseau coupé au bord du bassin) : au
+  retour, la copie de l'appareil n'était proposée que si elle comptait PLUS d'actions → correction perdue sans rien dire ;
+  et une copie restaurée n'était pas renvoyée au serveur (`dirty` restait faux). FAIT (`templates/match_coding.html`) :
+  `save()` mémorise la révision de base (`rev`) ; au chargement, copie locale non enregistrée proposée si plus longue
+  (comme avant) OU si la révision serveur n'a pas bougé et que le contenu diffère (message : « N actions, contre M
+  enregistrées ; actions corrigées ou supprimées ») ; restaurée = enregistrée (save()). Révision serveur différente
+  (enregistré ailleurs) et même longueur : pas proposée (pas d'écrasement). `tests/test_coding_offline_edit_restore_p2_523.py`
+  (3 tests Chromium, 2 échouent sans le correctif).
+- [x] **P3-522** (passage 303, lacune des passages 301–302) Test navigateur « Importer » › « Ajouter » avec une action
+  codée non enregistrée : l'enregistrement part AVANT l'import et l'action survit (filet `beforeunload` neutralisé dans le
+  test pour vérifier le vrai mécanisme ; le test échoue si l'enregistrement préalable est retiré). Au passage :
+  l'enregistrement au départ de la page (`beforeunload`) utilisait un fetch ordinaire, annulé par les navigateurs avec le
+  document → `push(true)` = `keepalive` (si corps < 60 000 o, limite navigateur de 64 Ko ; au-delà la copie de
+  l'appareil reste proposée au retour). `tests/test_coding_append_unsaved_browser_p3_522.py` (2).
 - [x] **P3-520** (passage 301, lacune du passage 300) Bouton « Importer » du journal de codage aligné sur le formulaire
   d'import : les fichiers choisis passent (DataTransfer) dans le formulaire complet `#serverImport`, ce qui affiche les
   options par fichier (A / B inversées, période déclarée, « joueuse absente = 0 ») et reprend les noms d'équipes /
@@ -9605,3 +9620,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : vérifier que la CI de main est verte au début de chaque passage ; PR #111 (humain) pour P1-31,
   P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ; à défaut : test navigateur « Ajouter » + codage non
   enregistré, ou P3-1 une fois la CI mobile verte.
+
+
+### 2026-12-16 ~02:40–03:15 UTC (passage 303)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE sur d8a0b93 (P1-521 réglé) ; « Mobile Regression » et « Verify live
+  Render » toujours rouges (P1-31, PR #111 ouverte non fusionnée) ; P1-296, P0-10 (e) / P0-14 (b–d) bloqués côté humain.
+- Fait (codage manuel, toutes entrées) : P3-522 (test navigateur « Ajouter » + action non enregistrée ; enregistrement
+  au départ de la page en `keepalive`) et P2-523 (correction / suppression hors ligne enfin proposée au retour et
+  renvoyée au serveur).
+- Tests : 5 ajoutés (2 fichiers, Chromium ; 3 échouent sans les correctifs) ; suite complète locale (rapidocr ignoré) :
+  3 409 passés / 22 sautés (11 min 27) + 201 tests « codage » relancés sur la version finale du gabarit (avant push).
+- Lacunes : « Remplacer » efface la copie locale AVANT l'envoi : si l'import est refusé, les actions non enregistrées
+  sont perdues (le codage serveur, lui, est intact) — piste P3 : n'effacer qu'après succès.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : copie locale gardée jusqu'au succès d'un import « Remplacer », ou P3-1 une fois la CI mobile verte.
