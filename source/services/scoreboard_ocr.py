@@ -317,15 +317,41 @@ _SHOT_CLOCK_RE = re.compile(
 # son décompte de 20 s était lu comme le chrono de la période (lecture « chrono 0:07 » seule retenue quand le vrai
 # tableau était illisible ; sur un bandeau unique, le dernier chrono lu — celui de l'exclusion — remplaçait le vrai).
 # Libellé, puis au plus trois mots (équipe, « #7 »), puis le décompte « 0:ss » / « :ss » (≤ 29 s) : retirés. Sans « : »
-# (« EXCL 15 ») : rien retiré, rien deviné.
+# (« EXCL 15 ») : voir P1-555 ci-dessous.
 _EXCLUSION_TIMER_RE = re.compile(
     r"\b(?:EXCL\w*|EJECT\w*|EXPUL\w*|KICK\s*OUT)\b(?:\s+[^\s:.]+){0,3}?\s+(?:0\s*)?[:.]\s*[0-2]\d(?![\d:.])",
     re.I,
 )
+# P1-555 : décompte d'exclusion SANS « : » (« EXCL 15 CNM 3 2 GWP » → 15-3 fabriqué ; « EJECTION GWP 12 … CNM 5 6 »
+# → 12-5). Le nombre qui suit le libellé d'exclusion — directement ou après au plus trois mots qui ne sont NI des
+# nombres NI des périodes (équipe, « #7 ») — est un décompte ou un numéro de bonnet, jamais un score : retiré avec le
+# libellé (aussi collé : « EXCL15 », lecture Tesseract réelle). Un nombre isolé ensuite n'est pas deviné
+# (« EXCL CNM 3 2 GWP » ne donne plus de score : prudence).
+_EXCLUSION_COUNT_RE = re.compile(
+    r"\b(?:EXCL[A-Z]*|EJECT[A-Z]*|EXPUL[A-Z]*|KICK\s*OUT)(?![A-Z])"
+    r"(?:(?:\s+(?!(?:Q|P|PER|OT)\s*\d\b)(?:[A-Z][^\s:.]*|#\s*\d{1,2})){1,3}?\s+|\s*)[0-2]?\d(?![\d:.,])",
+    re.I,
+)
+
+
+# P1-556 : compteurs étiquetés affichés près du score — temps morts restants (« TIMEOUT 1 », « TO 2 », « T.O. 1 »,
+# « TEMPS MORT 1 »), fautes / exclusions cumulées (« FOULS 4 2 », « FAUTES 4 »), pénalties (« PEN 3 »), marqueur
+# « 5M », compteur entre parenthèses (« CNM (2) 3 2 (1) GWP ») : placés AVANT le score, ils étaient lus comme le score
+# de l'équipe à domicile (« TIMEOUT 1 CNM 3 2 GWP » → 1–3). Libellé + un ou deux nombres retirés ; rien deviné.
+_LABELLED_COUNTER_RE = re.compile(
+    r"(?<![A-Z0-9])(?:TIME\s*-?\s*OUTS?|T\.\s*O\.?|TO|TEMPS\s+MORTS?|FOULS?|FAUTES?|PEN(?:ALT(?:Y|IES))?|PENALTIES)"
+    r"\s*[:\-]?\s*\d{1,2}(?:\s+\d{1,2})?(?![\d:.,])",
+    re.I,
+)
+_FIVE_METRE_RE = re.compile(r"(?<![A-Z0-9])5\s?M(?![A-Z0-9])", re.I)
+_PAREN_COUNTER_RE = re.compile(r"\(\s*\d{1,2}\s*\)")
 
 
 def _strip_shot_clock(text: str) -> str:
     text = _EXCLUSION_TIMER_RE.sub(" ", text or "")
+    text = _EXCLUSION_COUNT_RE.sub(" ", text)
+    text = _LABELLED_COUNTER_RE.sub(" ", text)
+    text = _PAREN_COUNTER_RE.sub(" ", _FIVE_METRE_RE.sub(" ", text))
     return " ".join(_SHOT_CLOCK_RE.sub(" ", text).split())
 
 

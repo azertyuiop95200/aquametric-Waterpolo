@@ -1635,6 +1635,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   bandeaux » : bandeau de fautes « FOULS a b » en bas à droite → aucune lecture, aucun faux score (OK) ; score placé à
   24–36 % de hauteur hors de toute zone candidate (placement peu réaliste, non traité).
 
+- [x] **P1-555** (passage 323, découverte et FAIT, entrée 1 « fichier vidéo » et capture YouTube, lecture du tableau)
+  Lacune notée aux passages 321–322 : décompte d'exclusion SANS « : » (« EXCL 15 ») jamais retiré → score FABRIQUÉ quand le
+  bandeau précède le score : « EXCL 15 CNM 3 2 GWP Q2 5:31 » → 15–3, « EJECTION GWP 12 Q3 4:00 CNM 5 6 GWP » → 12–5,
+  « KICK OUT 9 … » idem. FAIT : `scoreboard_ocr._EXCLUSION_COUNT_RE` (appliqué dans `_strip_shot_clock`, donc à toutes les
+  lectures) retire le libellé d'exclusion + au plus trois mots qui ne sont ni des nombres ni des périodes (équipe, « #7 »)
+  + le nombre qui suit (≤ 29). Prudence : « EXCL CNM 3 2 GWP » ne donne plus de score (rien deviné). Lectures sans
+  exclusion inchangées. Libellé COLLÉ au nombre (« EXCL15 CNM4 1GWP Q1 2:00 », lecture Tesseract RÉELLE d'un bandeau
+  rendu) : 15–4 fabriqué avant → 4–1. `tests/test_exclusion_count_no_colon_p1_555.py` (11 ; 6 échouent sans le correctif).
+- [x] **P1-556** (passage 323, découverte et FAIT, même parcours) Compteurs ÉTIQUETÉS placés avant le score lus comme le
+  score de l'équipe à domicile : « TIMEOUT 1 CNM 3 2 GWP » → 1–3, « TO 2 … », « T.O. 1 », « TEMPS MORT 1 », « FAUTES 4 »,
+  « FOULS 4 2 », « PEN 1 », marqueur « 5M », compteur entre parenthèses « CNM (2) 3 2 (1) GWP » → 2–3. FAIT :
+  `scoreboard_ocr._LABELLED_COUNTER_RE` / `_FIVE_METRE_RE` / `_PAREN_COUNTER_RE` (dans `_strip_shot_clock`) retirent
+  libellé + un ou deux nombres ; noms d'équipe proches (« TOULOUSE », « TOURCOING », « PENTA ») inchangés. Prudence :
+  « PEN 4 3 » (tirs au but) ne donne plus de score (rien deviné). Sonde OCR RÉELLE (Tesseract, 8 bandeaux rendus × fond
+  sombre/clair) : 16/16 scores justes, 0 fabriqué. `tests/test_labelled_counters_not_score_p1_556.py` (14 ; 8 échouent
+  sans le correctif).
+
 - [x] **P1-554** (passage 322, découverte et FAIT) Sonde RÉELLE « bloc score sur deux lignes (« CNM h » / « GWP a ») + chrono
   « Q1 m:ss » à droite dans la MÊME incrustation en haut à gauche, public qui défile » (vidéo H.264 150 s 1280×720,
   12 joueuses mobiles, 4 buts à 30 / 64 / 70 / 121 s ; moteur réel `scan_local_video` → OCR Tesseract → relecture dense →
@@ -10307,3 +10324,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut sonde bloc deux lignes SOUS le chrono (chrono au-dessus, scores dessous) ou tableau à fond clair, ou P3-1.
+
+
+### 2026-12-16 ~22:40–23:10 UTC (passage 323)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (a9fcc89) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde `parse_scoreboard_text` sur les compteurs affichés près du score + sonde OCR RÉELLE (Tesseract sur bandeaux
+  rendus) : « EXCL 15 » sans « : » (lacune des passages 321–322) et compteurs étiquetés (temps morts, fautes, pénalties,
+  « 5M », « (2) ») placés AVANT le score → scores fabriqués (15–3, 1–3, 2–3, 15–4 réel) → **P1-555**, **P1-556** →
+  16/16 lectures OCR réelles justes, 0 fabriqué.
+- Fait : P1-555, P1-556.
+- Tests : 25 ajoutés (14 échouent sans les correctifs) ; suite complète locale Python 3.12 avant push : 3 617 passés,
+  54 sautés, 4 échecs environnementaux connus (rapidocr absent), 12 min 55.
+- Lacunes : score sans chrono ni période (« CNM 3 2 GWP » seul) jamais lu (comportement historique voulu, prudence) ;
+  « PEN 4 3 » de tirs au but ignoré (pas de score de séance de tirs au but).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut sonde vidéo réelle (`scan_local_video`) avec bandeau « TIMEOUT » intermittent, ou P3-1.
+
