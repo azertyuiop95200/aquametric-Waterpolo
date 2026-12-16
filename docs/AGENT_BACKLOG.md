@@ -1603,6 +1603,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   échouent sans le correctif). Reste : chrono de possession non étiqueté SANS tiret dans le score (« 28 CNM 1 0 GWP »)
   toujours ambigu (non deviné, lu 28–1) — piste : zone recadrée qui ne coupe pas le bandeau (`_refine_overlay_rect`).
 
+- [x] **P1-551** (passage 319, découverte et FAIT) Sonde RÉELLE « bandeau en ligne SANS tiret » (vidéo H.264 150 s
+  1280×720, public peu contrasté qui défile en haut, 12 joueuses mobiles, bandeau encadré « Q1 m:ss  28  CNM h  a GWP » avec
+  chrono de possession NON étiqueté, 4 buts à 30 / 64 / 70 / 121 s ; moteur réel `scan_local_video` → OCR Tesseract →
+  relecture dense → `infer_candidates`). Avant : **0 but sur 4**, 44 lectures quasi toutes fausses (28–1, 25–2, 1–29…) :
+  zone `top_left` coupant le bandeau entre les deux nombres du score, `top_wide` lisant « 28 CNM 1 0 GWP » → 28–1, marge
+  verticale ramenant le public (« | | | »). FAIT : (a) `vision_baseline._refine_overlay_rect_info` signale une zone qui
+  COUPE l'incrustation (contours fixes dans une bande de 5 % de la largeur au-delà d'un bord intérieur de la zone, sur les
+  lignes de l'incrustation) ; `_scoreboard_candidates` la remplace par la plus petite zone non coupée qui la contient ;
+  (b) incrustation ENCADRÉE (ligne de contour fixe ± 1 px sur ≥ 60 % du bord) : pas de marge au-delà du cadre ;
+  (c) `scoreboard_ocr` : exactement trois nombres propres, le premier (≤ 30) avant tout nom d'équipe, les deux autres côte à
+  côte après un nom d'équipe (≥ 3 lettres) → la paire est le score (aussi en lecture « QI » douteuse) ; « CNM 3 GWP 2 12 »
+  et « HOME 28 CNM 1 0 » gardent la règle historique ; « JQ1 7:33 » / « §Q1 » → période 1 ; « 1. » → 1 ;
+  (d) `autonomous_engine._stable_score` : une première lecture (référence d'office) contredite juste après par une lecture
+  plus basse RELUE est écartée (avant : 10–0 lu en premier → toutes les vraies lectures écartées, 0 but du match).
+  Sonde rejouée : **4 buts sur 4** aux bons instants (fenêtres 27,2–30,6 / 61,3–64,7 / 68,1–71,5 / 119,1–122,5 s), aucune
+  fenêtre fantôme. `tests/test_inline_band_no_dash_p1_551.py` (20, dont 1 lecture RÉELLE Tesseract ; module entier en
+  échec sans le correctif). Reste : « 27 CNM 0 @) GWP » (deux nombres seulement, 0 de l'adversaire illisible) → 27–0 non
+  deviné (écarté ici par (d)) ; chrono « T3335 » illisible ponctuellement.
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
@@ -10176,3 +10195,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut sonde « bandeau en ligne SANS tiret » + zones qui ne coupent pas l'incrustation, ou P3-1.
+
+
+### 2026-12-16 ~18:40–19:25 UTC (passage 319)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (a5ccee9) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde RÉELLE « bandeau en ligne SANS tiret » (vidéo H.264 150 s, public peu contrasté qui défile, possession non
+  étiquetée, 4 buts ; moteur réel `scan_local_video` → OCR Tesseract → relecture dense → `infer_candidates`) : **0 but sur 4**,
+  44 lectures quasi toutes fausses → **P1-551** → **4 buts sur 4**, aucune fenêtre fantôme.
+- Fait : P1-551 (zone qui coupe l'incrustation remplacée, pas de marge au-delà d'un bandeau encadré, paire côte à côte
+  après le nom d'équipe = score, « JQ1 » / « 1. », première lecture fausse plus jamais référence d'office).
+- Tests : 20 ajoutés (module en échec sans le correctif) ; suite complète locale Python 3.12 avant push : 3 546 passés,
+  54 sautés, 4 échecs environnementaux connus (rapidocr absent), 12 min 13.
+- Lacunes : « 27 CNM 0 @) GWP » (deux nombres, l'un illisible) non deviné ; 4 nombres (« O17 5:51 1 CNM 2 2 GWP ») → 17–1
+  isolé (sans effet sur les buts ici).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut sonde « bandeau en bas encadré + possession à droite » ou deux bandeaux (score + fautes), ou P3-1.

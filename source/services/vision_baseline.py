@@ -198,13 +198,67 @@ def _refine_overlay_rect(frames: list[np.ndarray], rect: tuple[float, float, flo
     (présents sur ≥ 80 % des images ; points isolés ignorés), élargi d'une marge (chrono dont les secondes changent).
     Zone inchangée si moins de 3 images, aucun contour fixe, ou si le cadre recadré couvre déjà ≥ 70 % de la zone
     (caméra fixe, décor immobile : rien à gagner, rien deviné)."""
+    return _refine_overlay_rect_info(frames, rect)[0]
+
+
+# P1-551 : largeur (part de la largeur de l'image) de la bande examinée au-delà d'un bord INTÉRIEUR de la zone.
+_CUT_MARGIN_SHARE = 0.05
+_CUT_MIN_PX = 6
+_TOL_KERNEL = np.ones((3, 3), np.uint8)
+_FRAME_LINE_SHARE = 0.6  # bord d'incrustation encadrée : contour fixe sur ≥ 60 % de la largeur / hauteur  # pixels de contour fixe dans la bande pour dire « l'incrustation continue »
+
+
+def _overlay_continues_outside(frames: list[np.ndarray], zone_px: tuple[int, int, int, int],
+                               box_px: tuple[int, int, int, int], size: tuple[int, int], used: int) -> bool:
+    """P1-551 : l'incrustation fixe trouvée dans la zone continue-t-elle au-delà d'un bord intérieur de la zone (bord
+    qui n'est pas celui de l'image) ? On cherche des contours FIXES (même règle : ≥ 80 % des images) dans une bande
+    juste au-delà de ce bord, sur les lignes (ou colonnes) de l'incrustation. Le bord peut tomber entre deux
+    caractères (« CNM 1 | 0 GWP ») : on ne demande pas que le contour touche le bord."""
+    x1, y1, x2, y2 = zone_px
+    bx1, by1, bx2, by2 = box_px
+    w, h = size
+    m = max(8, int(round(w * _CUT_MARGIN_SHARE)))
+    strips = []
+    if x2 < w and bx2 >= (x2 - x1) - m:
+        strips.append((x2, y1 + by1, min(w, x2 + m), y1 + by2))
+    if x1 > 0 and bx1 <= m:
+        strips.append((max(0, x1 - m), y1 + by1, x1, y1 + by2))
+    if y2 < h and by2 >= (y2 - y1) - m:
+        strips.append((x1 + bx1, y2, x1 + bx2, min(h, y2 + m)))
+    if y1 > 0 and by1 <= m:
+        strips.append((x1 + bx1, max(0, y1 - m), x1 + bx2, y1))
+    need = max(3, int(math.ceil(used * _REFINE_EDGE_SHARE)))
+    for sx1, sy1, sx2, sy2 in strips:
+        if sx2 - sx1 < 2 or sy2 - sy1 < 2:
+            continue
+        # Canny sur la bande élargie d'un pixel de chaque côté (le gradient du bord lui-même n'est pas un contour).
+        ex1, ey1, ex2, ey2 = max(0, sx1 - 1), max(0, sy1 - 1), min(w, sx2 + 1), min(h, sy2 + 1)
+        counts = None
+        for frame in frames:
+            if frame.shape[:2] != (h, w):
+                continue
+            edges = cv2.Canny(cv2.cvtColor(frame[ey1:ey2, ex1:ex2], cv2.COLOR_BGR2GRAY), 80, 180) > 0
+            counts = edges.astype(np.uint16) if counts is None else counts + edges
+        if counts is None:
+            continue
+        inner = counts[sy1 - ey1:sy2 - ey1, sx1 - ex1:sx2 - ex1]
+        if int(np.count_nonzero(inner >= need)) >= _CUT_MIN_PX:
+            return True
+    return False
+
+
+def _refine_overlay_rect_info(frames: list[np.ndarray], rect: tuple[float, float, float, float]
+                              ) -> tuple[tuple[float, float, float, float], bool]:
+    """Comme ``_refine_overlay_rect`` ; renvoie aussi ``cut`` = l'incrustation fixe touche un bord intérieur de la
+    zone (zone « haut gauche » 0–42 % qui coupe un bandeau en ligne au milieu du score, P1-551)."""
     if len(frames) < 3:
-        return rect
+        return rect, False
     h, w = frames[0].shape[:2]
     x, y, rw, rh = rect
     x1, y1 = int(x * w), int(y * h)
     x2, y2 = max(x1 + 1, int((x + rw) * w)), max(y1 + 1, int((y + rh) * h))
     counts = None
+    counts_tol = None
     grays = []
     used = 0
     for frame in frames:
@@ -212,39 +266,59 @@ def _refine_overlay_rect(frames: list[np.ndarray], rect: tuple[float, float, flo
             continue
         roi = frame[y1:y2, x1:x2]
         if roi.size == 0:
-            return rect
+            return rect, False
         gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
         edges = cv2.Canny(gray, 80, 180) > 0
         counts = edges.astype(np.uint16) if counts is None else counts + edges
+        near = cv2.dilate(edges.astype(np.uint8), _TOL_KERNEL) > 0
+        counts_tol = near.astype(np.uint16) if counts_tol is None else counts_tol + near
         grays.append(gray)
         used += 1
     if counts is None or used < 3:
-        return rect
+        return rect, False
     persistent = (counts >= max(3, int(math.ceil(used * _REFINE_EDGE_SHARE)))).astype(np.uint8)
     n0, labels0, stats0, _ = cv2.connectedComponentsWithStats(persistent, connectivity=8)
     small = [i for i in range(1, n0) if stats0[i, cv2.CC_STAT_AREA] < _REFINE_MIN_SPECK_PX]
     if small:
         persistent[np.isin(labels0, small)] = 0
     if not persistent.any():
-        return rect
+        return rect, False
     # Relie les lettres d'un même mot / d'une même incrustation ; ignore les points isolés du décor.
     kx = max(9, int(round(w * 0.012)))
     ky = max(5, int(round(h * 0.008)))
     merged = cv2.dilate(persistent, cv2.getStructuringElement(cv2.MORPH_RECT, (kx, ky)))
     n, labels, stats, _ = cv2.connectedComponentsWithStats(merged, connectivity=8)
     if n <= 1:
-        return rect
+        return rect, False
     areas = stats[1:, cv2.CC_STAT_AREA]
     keep = [i + 1 for i, a in enumerate(areas) if a >= areas.max() * _REFINE_MIN_COMPONENT_SHARE]
     # Cadre des contours fixes eux-mêmes (pas de la dilatation, qui déborderait sur le décor).
     ys, xs = np.nonzero(persistent.astype(bool) & np.isin(labels, keep))
     if xs.size == 0:
-        return rect
+        return rect, False
     bx1, by1, bx2, by2 = int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
+    cut = _overlay_continues_outside(frames, (x1, y1, x2, y2), (bx1, by1, bx2, by2), (w, h), used)
     pad_x = max(24, int(round(w * 0.03)))
     pad_y = max(12, int(round(h * 0.02)))
     px1, py1 = max(0, bx1 - pad_x), max(0, by1 - pad_y)
     px2, py2 = min(x2 - x1, bx2 + pad_x), min(y2 - y1, by2 + pad_y)
+    # P1-551 : incrustation ENCADRÉE (bord du bandeau = ligne de contour fixe sur ≥ 60 % de sa largeur / hauteur) :
+    # la marge au-delà de ce bord ne rapporte que du décor (public peu contrasté, que l'écart-type ne retire pas) et
+    # Tesseract en tirait des « | | | » et de faux nombres. Le chrono est à l'intérieur du cadre : pas de marge.
+    # Le bord d'un cadre oscille d'un pixel d'une image à l'autre (bruit, compression) : contours tolérés à ± 1 px.
+    tol = counts_tol >= max(3, int(math.ceil(used * _REFINE_EDGE_SHARE)))
+    rows = [r for r in range(py1, by1 + 1) if tol[r, bx1:bx2].mean() >= _FRAME_LINE_SHARE]
+    if rows:
+        py1 = rows[0]
+    rows = [r for r in range(by2 - 1, py2) if tol[r, bx1:bx2].mean() >= _FRAME_LINE_SHARE]
+    if rows:
+        py2 = rows[-1] + 1
+    cols = [c for c in range(px1, bx1 + 1) if tol[by1:by2, c].mean() >= _FRAME_LINE_SHARE]
+    if cols:
+        px1 = cols[0]
+    cols = [c for c in range(bx2 - 1, px2) if tol[by1:by2, c].mean() >= _FRAME_LINE_SHARE]
+    if cols:
+        px2 = cols[-1] + 1
     # La marge ne doit pas rapporter le décor qui bouge : on retire les colonnes / lignes de marge dont l'écart-type
     # temporel médian est élevé (public qui défile). Le cadre des contours fixes n'est jamais entamé ; une marge sur
     # un fond stable (eau, incrustation sans cadre) est gardée pour les secondes du chrono.
@@ -259,10 +333,10 @@ def _refine_overlay_rect(frames: list[np.ndarray], rect: tuple[float, float, flo
         py2 -= 1
     rx, ry, rx2, ry2 = x1 + px1, y1 + py1, x1 + px2, y1 + py2
     if (rx2 - rx) * (ry2 - ry) >= _REFINE_MAX_AREA_SHARE * (x2 - x1) * (y2 - y1):
-        return rect
+        return rect, cut
     if (rx2 - rx) < 16 or (ry2 - ry) < 10:
-        return rect
-    return (round(rx / w, 4), round(ry / h, 4), round((rx2 - rx) / w, 4), round((ry2 - ry) / h, 4))
+        return rect, cut
+    return (round(rx / w, 4), round(ry / h, 4), round((rx2 - rx) / w, 4), round((ry2 - ry) / h, 4)), cut
 
 
 def _inside_share(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> float:
@@ -294,12 +368,26 @@ def _scoreboard_candidates(frames: list[np.ndarray]) -> list[ScoreboardCandidate
         return ranked[:3]
     # P2-548 : zones recadrées sur l'incrustation fixe ; une zone recadrée contenue (≥ 80 %) dans une zone déjà
     # retenue (même incrustation, ou un bout de celle-ci) n'est pas relue : la zone suivante prend sa place.
+    # P1-551 : une zone qui COUPE l'incrustation (bandeau en ligne « Q1 7:28  28  CNM 1 0 GWP » coupé au milieu du
+    # score par la zone « haut gauche ») est remplacée par une zone non coupée qui la contient (« haut large ») :
+    # lue coupée, elle donnait « Q1 7:28 28 CNM 1 » → faux 28–1 à chaque image.
+    refined = {c.name: _refine_overlay_rect_info(sample, (c.x, c.y, c.w, c.h)) for c in ranked}
     top: list[ScoreboardCandidate] = []
     for cand in ranked:
-        rect = _refine_overlay_rect(sample, (cand.x, cand.y, cand.w, cand.h))
+        rect, cut = refined[cand.name]
+        name = cand.name
+        if cut:
+            area = rect[2] * rect[3]
+            containers = [(other.name, orect) for other in ranked
+                          for orect, ocut in [refined[other.name]]
+                          if other.name != cand.name and not ocut and orect[2] * orect[3] > area
+                          and _inside_share(rect, orect) >= 0.8]
+            if containers:
+                # La plus petite zone non coupée qui contient l'incrustation.
+                name, rect = min(containers, key=lambda nr: nr[1][2] * nr[1][3])
         if any(_inside_share(rect, (k.x, k.y, k.w, k.h)) >= 0.8 for k in top):
             continue
-        top.append(ScoreboardCandidate(cand.name, *rect, cand.score))
+        top.append(ScoreboardCandidate(name, *rect, cand.score))
         if len(top) == 3:
             break
     return top

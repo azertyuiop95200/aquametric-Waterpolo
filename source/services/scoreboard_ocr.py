@@ -225,8 +225,14 @@ _MISREAD_Q1_RE = re.compile(
 _SCORE_PAIR_TOKEN_RE = re.compile(r"[0-9Oo]{1,2}(?:[-–—]+[0-9Oo]{1,2})+")
 
 
+# P1-551 : vrai libellé « Q1 » précédé d'un ou deux caractères parasites collés, juste devant le chrono (« JQ1 7:33 »,
+# « §Q1 7:37 ») : le « 1 » devenait un nombre du score (faux 1–21). Ramené à « Q1 ».
+_JUNK_PREFIXED_PERIOD_RE = re.compile(r"(?<!\S)[^\s\d:.]{1,2}(Q[1-4])(?=\s+\d{1,2}\s*[:.]\s*\d{2}(?!\d))")
+
+
 def _normalize_labels(text: str) -> str:
     out = fold(text)
+    out = _JUNK_PREFIXED_PERIOD_RE.sub(lambda m: f" {m.group(1)} ", out)
     out = _GLUED_PERIOD_CLOCK_RE.sub(lambda m: f" {m.group(1)}{m.group(2)} {m.group(3)}{m.group(4)}{m.group(5)} ", out)
     out = _APOSTROPHE_CLOCK_RE.sub(lambda m: f" {m.group(1)}:{m.group(2)} ", out)
     out = _PERIOD_OUT_OF_FOUR_RE.sub(lambda m: f" Q{m.group(1)} ", out)
@@ -241,6 +247,9 @@ def _normalize_labels(text: str) -> str:
 def _canonical_numeric_tokens(text: str) -> str:
     out = []
     for token in (text or "").split():
+        # P1-551 : « CNM 1. 1 GWP » (point parasite collé au chiffre, hors chrono) : le 1 n'était pas un nombre propre.
+        if re.fullmatch(r"[0-9Oo]{1,2}[.,]", token):
+            token = token[:-1]
         if re.fullmatch(r"[0-9Oo]{1,2}", token) or _SCORE_PAIR_TOKEN_RE.fullmatch(token):
             token = token.upper().replace("O", "0")
         out.append(token)
@@ -251,9 +260,7 @@ def _extract_numbers(text: str) -> list[int]:
     return [n for n, _clean in _extract_number_tokens(text)]
 
 
-def _extract_number_tokens(text: str) -> list[tuple[int, bool]]:
-    """Nombres candidats au score, avec un drapeau « propre » : chiffres isolés (espaces, tirets ou bords autour).
-    « 9! » ou « A1 » ne sont pas propres (bruit OCR probable)."""
+def _score_clean_text(text: str) -> str:
     cleaned = _canonical_numeric_tokens(text)
     # Chrono « m:ss » éventuellement suivi des dixièmes (« 0:45.3 »), puis
     # chrono de dernière minute « 45.3 » : jamais lus comme des scores.
@@ -261,6 +268,13 @@ def _extract_number_tokens(text: str) -> list[tuple[int, bool]]:
     cleaned = re.sub(r"(?<![\d:.,])\d{2}[.,]\d(?![\d.,:])", " ", cleaned)
     cleaned = re.sub(r"\b(?:Q|P|PER)\s*[1-4]\b", " ", cleaned, flags=re.I)
     cleaned = re.sub(r"\b[1-4]\s*(?:Q|ST|ND|RD|TH)\b", " ", cleaned, flags=re.I)
+    return cleaned
+
+
+def _extract_number_tokens(text: str) -> list[tuple[int, bool]]:
+    """Nombres candidats au score, avec un drapeau « propre » : chiffres isolés (espaces, tirets ou bords autour).
+    « 9! » ou « A1 » ne sont pas propres (bruit OCR probable)."""
+    cleaned = _score_clean_text(text)
     values = []
     for m in re.finditer(r"(?<!\d)\d{1,2}(?!\d)", cleaned):
         n = int(m.group(0))
@@ -283,6 +297,26 @@ _SHOT_CLOCK_RE = re.compile(
 
 def _strip_shot_clock(text: str) -> str:
     return " ".join(_SHOT_CLOCK_RE.sub(" ", text or "").split())
+
+
+def _adjacent_pair_after_name(canonical: str) -> tuple[int, int] | None:
+    tokens = _score_clean_text(canonical).split()
+    idx = [i for i, t in enumerate(tokens) if re.fullmatch(r"\d{1,2}", t)]
+    if len(idx) != 3 or any(int(tokens[i]) > 40 for i in idx):
+        return None
+    i0, i1, i2 = idx
+    if i2 != i1 + 1 or i1 - i0 < 2:
+        return None
+    # Nom d'équipe (≥ 3 lettres) entre le nombre isolé et la paire, et AUCUN avant le nombre isolé : « CNM 3 GWP 2 12 »
+    # (chrono de possession après le score) garde la règle historique 3–2.
+    if not any(re.fullmatch(r"[A-Z]{3,}", t) for t in tokens[i0 + 1:i1]):
+        return None
+    if any(re.fullmatch(r"[A-Z]{3,}", t) for t in tokens[:i0]) or int(tokens[i0]) > 30:
+        return None
+    # Le nombre isolé doit bien être un mot à part (pas « A1 », « 9! » : extraction propre exigée).
+    if len(_extract_number_tokens(canonical)) != 3 or not all(c for _n, c in _extract_number_tokens(canonical)):
+        return None
+    return int(tokens[i1]), int(tokens[i2])
 
 
 _STATUS_SCORE_RE = re.compile(r"(?<![\d:.'])\d{1,2}\s*[-–—]\s*\d{1,2}(?![\d:.'])")
@@ -310,6 +344,11 @@ def parse_scoreboard_text(text: str) -> dict:
         tokens = _extract_number_tokens(canonical)
         if len(tokens) == 2 and all(clean for _n, clean in tokens):
             home, away = numbers[0], numbers[1]
+        else:
+            # P1-551 : « QI 7:40 28 CNM 1 0 GWP » (chrono de possession non étiqueté) : même règle stricte que plus bas.
+            adjacent = _adjacent_pair_after_name(canonical)
+            if adjacent is not None:
+                home, away = adjacent
     elif (period is not None or clock is not None) and len(numbers) >= 2:
         home, away = numbers[0], numbers[1]
         # P2-550 : chrono de possession NON étiqueté entre le chrono et le score (« Q1 7:34 28 CNM 0-0 GWP ») : lu 28–0.
@@ -317,6 +356,13 @@ def parse_scoreboard_text(text: str) -> dict:
         pairs = list(_SCORE_DASH_PAIR_RE.finditer(canonical)) if len(numbers) > 2 else []
         if len(pairs) == 1:
             home, away = (int(x) for x in re.findall(r"\d{1,2}", pairs[0].group(0)))
+        elif not pairs:
+            # P1-551 : même disposition SANS tiret (« Q1 7:28 28 CNM 1 0 GWP ») : lu 28–1. Exactement trois nombres
+            # propres, le premier séparé des deux autres par un nom d'équipe, les deux autres côte à côte : ce sont
+            # eux le score. Toute autre disposition : règle historique, rien deviné.
+            adjacent = _adjacent_pair_after_name(canonical)
+            if adjacent is not None:
+                home, away = adjacent
     elif (final or break_flag) and not replay and len(numbers) == 2 and _STATUS_SCORE_RE.search(canonical):
         # P1-539 : écran de fin / pause sans période ni chrono (« GRANVILLE 10 - 9 CNM FINAL ») : le score n'était jamais
         # lu, la ligne était jetée et un but à la sirène finale disparaissait. Seulement deux nombres séparés par un

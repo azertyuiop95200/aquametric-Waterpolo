@@ -112,6 +112,24 @@ def _score_state_confirmed(rows: list[dict], index: int, horizon: int = 3) -> bo
     return False
 
 
+def _initial_spike(rows: list[dict], index: int, horizon: int = 3) -> bool:
+    """Lecture (avant toute référence) contredite juste après par une lecture plus basse RELUE à l'identique (pas une
+    lecture plus basse isolée, qui serait elle-même un pic d'OCR)."""
+    h, a = int(rows[index]["home_score"]), int(rows[index]["away_score"])
+    seen = 0
+    for j in range(index + 1, len(rows)):
+        later = rows[j]
+        if _status_blocked(later):
+            continue
+        seen += 1
+        if seen > horizon:
+            break
+        lh, la = int(later["home_score"]), int(later["away_score"])
+        if (lh < h or la < a) and _jump_confirmed(rows, j, needed=1, horizon=horizon):
+            return True
+    return False
+
+
 def _jump_confirmed(rows: list[dict], index: int, needed: int = 2, horizon: int = 4) -> bool:
     """Score relu à l'identique ``needed`` fois parmi les ``horizon`` lectures suivantes, sans lecture plus basse."""
     target = (int(rows[index]["home_score"]), int(rows[index]["away_score"]))
@@ -178,6 +196,11 @@ def _stable_score(obs: list[dict]) -> list[dict]:
     for idx, row in enumerate(rows):
         current = (int(row["home_score"]), int(row["away_score"]))
         row["score_state_confirmed"] = _score_state_confirmed(rows, idx) or idx == 0
+        if last is None and _initial_spike(rows, idx):
+            # P1-551 : première lecture fausse (« 10) CNM 0 O GWP » → 10–0) confirmée d'office (idx == 0) : elle
+            # devenait la référence, toutes les vraies lectures 0–0, 1–0… plus basses étaient écartées et AUCUN but du
+            # match n'était repéré. Écartée quand une lecture plus basse, elle-même relue, la contredit juste après.
+            continue
         if last is not None:
             if current[0] < last[0] or current[1] < last[1]:
                 continue
