@@ -460,7 +460,8 @@ def match_report_download(match_id: int, request: Request, db: Session = Depends
         data[key] = base64.b64encode(f.read_bytes()).decode() if f.exists() else ""
     resp = _render(request, "local_match_report.html", match=m, data=data, export=True,
                    color_labels=tracking.COLOR_LABELS, ball_labels=tracking.BALL_LABELS)
-    safe = re.sub(r"[^A-Za-z0-9_-]+", "_", m.title)[:60] or "match"
+    from services.analysis_product import ascii_fold
+    safe = re.sub(r"[^A-Za-z0-9_-]+", "_", ascii_fold(m.title)).strip("_")[:60] or "match"
     resp.headers["Content-Disposition"] = f'attachment; filename="rapport_{safe}.html"'
     return resp
 

@@ -4552,6 +4552,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `colonne_temps=chrono` le même fichier est importé (Lyon 1 – 0 Nice). `tests/test_ambiguous_time_beside_video_p3_382.py`
   (3 tests, 1 échoue sans le correctif).
 
+- [x] **P3-528** (passage 306) Dossier du `.zip` d'un match « Granville vs Saint-Étienne » nommé
+  `AquaMetric_Granville_vs_Saint-_tienne_…` (chaque lettre accentuée effacée en « _ » ; idem nom du rapport local
+  téléchargé). FAIT : `services/analysis_product.ascii_fold` (NFKD sans diacritiques + ligatures Œ/Æ/ß) utilisé par
+  `_slug` (partagé avec `analysis_product_routes._zip_root`, doublon supprimé) et `local_start_routes` → `Saint-Etienne`,
+  noms toujours ASCII. `tests/test_export_names_accents_p3_528.py` (2 tests, échouent sans le correctif).
+
 ## Journal
 
 ### 2026-12-02 (passage 1)
@@ -9696,3 +9702,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : P3-1 (aplatissement capture v10…v16) une fois la CI mobile verte, ou sondes des exports CSV (tableurs) d'un
   match multi-fichiers codé.
+
+
+### 2026-12-16 ~05:40–06:25 UTC (passage 306)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (3d3671c) ; « Full Integration » ROUGE sur 3d3671c pour une cause
+  d'infrastructure (dépôt apt `packages.microsoft.com` 403 sur le runner Ubuntu 26.04 pendant `apt-get update`, aucun
+  test exécuté) → tâche relancée (`rerun-failed-jobs`) : VERTE à la 2ᵉ tentative (panne apt passagère). PR #111 (P1-31) toujours ouverte ; P1-296, P0-10 (e) /
+  P0-14 (b–d) bloqués côté humain.
+- Sondes (TestClient) : (1) match YouTube en 2 liens codé par 2 fichiers de stats (P1-P2 / P3-P4, noms de joueuses) :
+  `statistiques.csv`, `_equipes`, `_joueuses`, `_periodes` justes et cohérents entre eux (buts, tirs cadrés, arrêts %,
+  supériorités, fautes personnelles par période) ; (2) noms d'équipe en majuscules / sans accent / espace final / « ; » +
+  latin-1 : reconnus ; abréviation « St-Étienne » refusée avec message clair (jamais deviné, voulu) ; dossier du `.zip`
+  « Saint-_tienne » → P3-528.
+- Fait : P3-528.
+- Tests : 2 ajoutés (échouent sans le correctif) ; 49 tests ciblés verts ; suite complète locale Python 3.12 (rapidocr
+  ignoré) : 3 392 passés / 54 sautés (16 min 56, avant push).
+- Lacunes : aucune nouvelle bloquante.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : si « Full Integration » rouge sur `apt-get update` (403 packages.microsoft.com) : relancer la tâche ;
+  PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ; à défaut P3-1.

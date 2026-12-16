@@ -55,8 +55,18 @@ def _latest(db, model, match_id: int):
     )
 
 
+def ascii_fold(value: str) -> str:
+    """« Saint-Étienne » → « Saint-Etienne » : noms de dossiers/fichiers ASCII sans perdre les lettres accentuées
+    (avant : « Saint-_tienne »)."""
+    import unicodedata
+    value = unicodedata.normalize("NFKD", value or "")
+    for lig, plain in (("Œ", "OE"), ("œ", "oe"), ("Æ", "AE"), ("æ", "ae"), ("ß", "ss")):
+        value = value.replace(lig, plain)
+    return "".join(ch for ch in value if not unicodedata.combining(ch))
+
+
 def _slug(value: str) -> str:
-    value = re.sub(r"[^A-Za-z0-9._-]+", "_", value or "")
+    value = re.sub(r"[^A-Za-z0-9._-]+", "_", ascii_fold(value))
     return value.strip("_")[:80] or "match"
 
 

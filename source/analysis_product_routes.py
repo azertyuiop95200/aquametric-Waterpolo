@@ -92,9 +92,7 @@ def _template_side(report: dict) -> dict:
 
 
 def _zip_root(match: Match) -> str:
-    def slug(value: str) -> str:
-        value = re.sub(r"[^A-Za-z0-9._-]+", "_", value or "").strip("_")
-        return value[:80] or "match"
+    from services.analysis_product import _slug as slug
     return f"AquaMetric_{slug(match.team.name)}_vs_{slug(match.opponent)}_{match.id}"
 
 
