@@ -1367,6 +1367,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   ratée / vers une autre joueuse / plus tard ignorée. `tests/test_analytics_assist_same_second_p1_214.py` (4 tests, 2
   échouent sans le correctif).
 
+- [ ] **P1-530 SITE EN LIGNE FIGÉ DEPUIS 3 MOIS — action humaine Render** (passage 307) Le contrôle « Verify live
+  AquaMetric V12.2 Render » (`live-render.yml`) lit `https://aquametric-polo-coach.onrender.com/health` : le site sert
+  `git_commit` = **bb1b3ce** (« Persist truthful V16 report publication latency », 15/09/2026), **1 328 commits derrière
+  main** (bc6b14f, 16/12). Dernier succès du contrôle : 04/09/2026. Aucune correction des ~300 passages de l'agent
+  (import de stats, multi-fichiers, YouTube en plusieurs liens…) n'est donc visible des utilisateurs du site.
+  L'image Docker se construit (« AquaMetric V12.2 Web Smoke » VERT sur chaque commit) : la cause est côté tableau de bord
+  Render (déploiement automatique coupé, service suspendu, branche ou dépôt différent, minutes de build gratuites
+  épuisées…), inaccessible depuis la session de l'agent (hôte onrender.com refusé par le proxy). **À faire par un
+  humain** : tableau de bord Render → service `aquametric-polo-coach` → onglet Events (dernier déploiement et son erreur),
+  Settings → Build & Deploy (branche `main`, Auto-Deploy « On Commit »), puis « Manual Deploy → Deploy latest commit ».
+  Critère : `/health` renvoie le commit de main et `live-render.yml` redevient vert. L'agent ne touche ni `render.yaml`
+  ni les workflows de déploiement (règle). `live-browser-capture-e2e.yml` (étape « Wait for this commit … on active
+  Render ») rouge pour la même raison.
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
@@ -4033,6 +4047,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (`app_bridge.KEEPER_FIRST_NAME_HEADERS`, `keeper_first_name_column`, même `join_first_last` que P2-472) ; sans colonne
   nom de gardienne : rien deviné (toujours « non lue »). `tests/test_keeper_first_last_name_p2_476.py` (2). Reste : feuille
   de totaux (`box_score`) non concernée (pas de colonne gardienne par ligne).
+
+- [x] **P2-529** (passage 307, entrées 1/2 « fichier(s) de stats », sonde : fichier « temps_ecoule » avec un but à
+  « 0:00 » écoulé) Tir codé dans les 3 premières secondes d'une période (chrono = durée de la période) accepté sans
+  remarque alors que chaque période s'ouvre par le sprint : faute de frappe ou temps écoulé noté comme temps restant
+  (score, temps en tête et fenêtres d'exclusion faussés). FAIT : contrôle de cohérence 4a bis
+  (`analytics/consistency.py`, `EARLY_SHOT_S` = 3, durée réelle de la période : jeunes, prolongations réglées) —
+  signalé dans « Qualité des données », jamais corrigé. `tests/test_analytics_early_shot_p2_529.py` (3, 2 échouent sans
+  le correctif).
 
 - [x] **P2-527** (passage 305, entrée 2 « plusieurs fichiers vidéo », sonde de bout en bout réelle 2 × 20 s) Dossier
   `.zip` d'un match importé en plusieurs fichiers : tous les instants (`second`, `start_second`…) sont ceux de la vidéo
@@ -9721,3 +9743,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : si « Full Integration » rouge sur `apt-get update` (403 packages.microsoft.com) : relancer la tâche ;
   PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ; à défaut P3-1.
+
+
+### 2026-12-16 ~06:40–07:20 UTC (passage 307)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (bc6b14f) ; PR #111 (P1-31) toujours ouverte. **Découverte** : le site
+  vérifié par `live-render.yml` (`aquametric-polo-coach.onrender.com`) sert bb1b3ce du 15/09 (1 328 commits de retard,
+  dernier contrôle vert le 04/09) → P1-530 (action humaine Render, notification envoyée).
+- Sondes (TestClient, rien à corriger) : fichier d'événements français (chrono restant, penalty, contre, contre-attaque,
+  temps mort) et anglais (« Quarter / Time / Cap / Event / Outcome », Power Play, Penalty Foul, Steal, Turnover) : tous les
+  totaux, périodes, joueuses, temps en tête vérifiés à la main = justes ; prolongations + séance TAB justes (bandeau
+  « prolongations comptées comme 8 min » présent) ; balayage propriété des 69 routes `{match_id}` par un autre compte :
+  aucune fuite. Lacune trouvée : but à « 0:00 » écoulé (début de période) accepté sans remarque → P2-529.
+- Fait : P2-529 (contrôle de cohérence « tir dans les 3 premières secondes d'une période »).
+- Tests : 3 ajoutés ; 980 tests `analytics` verts ; suite complète locale Python 3.12 (rapidocr ignoré) : 3 395 passés /
+  54 sautés (12 min 49, avant push).
+- Lacunes : aucune nouvelle dans le dépôt ; P1-530 hors dépôt (Render).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % — mais 0 % de ces progrès en
+  ligne tant que P1-530 n'est pas réglé.
+- Prochaines priorités : P1-530 (humain, Render), PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos
+  1080p ; à défaut sondes de l'entrée vidéo réelle ou P3-1.

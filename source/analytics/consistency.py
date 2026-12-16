@@ -16,6 +16,7 @@ BRUTALITY_MAN_DOWN_S = 240  # brutalité : remplaçante après 4 min de jeu effe
 MAX_ON_WATER = 7  # 6 joueuses de champ + 1 gardienne
 VIDEO_BACK_TOLERANCE_S = 3  # recul toléré de l'instant vidéo (saisie à la main)
 MAX_TIMEOUTS_REGULAR = 2  # temps morts par équipe en temps réglementaire (World Aquatics ; règlements locaux variables)
+EARLY_SHOT_S = 3  # P2-529 : aucun tir possible dans les 3 premières secondes d'une période (sprint au centre)
 SPRINT_LATE_TOLERANCE_S = 3  # P1-274 : avance tolérée d'une action sur le sprint (saisie à la main)
 SPRINT_IGNORED_TYPES = {'sprint', 'temps_mort', 'entree', 'sortie'}
 MAX_TIMEOUTS_EXTRA = 1  # temps morts par équipe pour l'ensemble des prolongations (World Aquatics)
@@ -366,6 +367,17 @@ def checks(events, pool=None, names=None, shootout=None):
     for a, b in close[:3]:
         issues.append(f"{names[a['equipe']]} : deux buts à {_g(b['t'] - a['t'])} s de jeu d'écart ({_clock(a)} puis {_clock(b)}) "
                       f"alors que l'adversaire remet en jeu après un but — doublon probable (chrono mal saisi), à vérifier.")
+    # 4a bis (P2-529). Tir codé dans les toutes premières secondes d'une période (chrono = durée de la période, « 0:00 »
+    #     écoulé) : chaque période s'ouvre par le sprint au centre, aucun tir n'est possible avant. Chrono mal saisi
+    #     (temps écoulé noté dans une colonne « temps restant », ou l'inverse) -> score, temps en tête et fenêtres de
+    #     supériorité faussés. Signalé seulement, jamais corrigé.
+    early = [e for e in events if e['type'] == 'tir' and 'debut_periode_t' in e and e.get('t') is not None
+             and 0 <= e['t'] - e['debut_periode_t'] < EARLY_SHOT_S]
+    if early:
+        n = len(early)
+        issues.append(f"{_pl(n, f'{n} tir codé', f'{n} tirs codés')} dans les {EARLY_SHOT_S} premières secondes d'une "
+                      f"période (1er : {_clock(early[0])}, {names[early[0]['equipe']]}) alors que chaque période commence "
+                      f"par le sprint — chrono mal saisi (temps écoulé et temps restant inversés ?), à vérifier.")
     # 4b. Buts en supériorité plus nombreux que les supériorités codées (exclusions adverses / possessions 6c5).
     for team in ('A', 'B'):
         opp = 'B' if team == 'A' else 'A'
