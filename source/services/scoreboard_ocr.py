@@ -279,17 +279,34 @@ def ocr_image(img: np.ndarray) -> tuple[str, float]:
         return "", 0.0
     text, conf = _ocr_once(first, "--psm 7")
     parsed = parse_scoreboard_text(text)
-    if text and (parsed["clock_seconds"] is not None or parsed["period"] is not None or len(parsed["numbers"]) >= 2):
+    # P1-532 : deux nombres sans chrono ni période (« GRANVILLE 1 - 0 CNM », ligne du haut d'un tableau sur deux
+    # lignes) ne donnent aucun score exploitable (``parse_scoreboard_text`` exige période ou chrono) : on continue.
+    if text and (parsed["clock_seconds"] is not None or (parsed["period"] is not None and len(parsed["numbers"]) >= 2)):
         return text, min(1.0, conf)
     best_text, best_conf, best_utility = text, conf, conf
     from itertools import islice
+    tried = [first]
     for variant in islice(variants, 2):
+        tried.append(variant)
         t, c = _ocr_once(variant, "--psm 7")
-        p = parse_scoreboard_text(t)
-        utility = c + (0.18 if p["clock_seconds"] is not None else 0) + (0.12 if p["period"] else 0) + (0.08 if len(p["numbers"]) >= 2 else 0)
+        utility = _ocr_utility(t, c)
         if utility > best_utility:
             best_text, best_conf, best_utility = t, c, utility
+    # P1-532 : « --psm 7 » ne lit qu'UNE ligne. Un tableau sur deux lignes (noms + score en haut, période + chrono en
+    # bas — affichage le plus courant) n'était jamais lu par Tesseract (logiciel local, Tesseract installé) :
+    # « 0 lecture du score » sur une vidéo au tableau parfaitement net. Sans chrono lu, on relit en bloc multi-lignes.
+    if parse_scoreboard_text(best_text)["clock_seconds"] is None:
+        for variant in tried[:2]:
+            t, c = _ocr_once(variant, "--psm 6")
+            utility = _ocr_utility(t, c)
+            if utility > best_utility:
+                best_text, best_conf, best_utility = t, c, utility
     return best_text, min(1.0, max(0.0, best_conf))
+
+
+def _ocr_utility(text: str, conf: float) -> float:
+    p = parse_scoreboard_text(text)
+    return conf + (0.18 if p["clock_seconds"] is not None else 0) + (0.12 if p["period"] else 0) + (0.08 if len(p["numbers"]) >= 2 else 0)
 
 
 def sample_scoreboard_observations(

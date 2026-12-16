@@ -1381,6 +1381,26 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   ni les workflows de déploiement (règle). `live-browser-capture-e2e.yml` (étape « Wait for this commit … on active
   Render ») rouge pour la même raison.
 
+- [x] **P1-531** (passage 308, entrée 1 « fichier vidéo », sonde réelle : vidéo de 90 s plan fixe sur l'eau + tableau de
+  score, analyse non simulée) La page résultat disait « Aucun mouvement mesurable … aucun moment d'action n'est proposé »
+  (P3-381) mais la galerie « Extraits vidéo et séquences détaillées » listait 19 « Pic d'activité visuelle » toutes les
+  4 s (« mouvement 0,00 », confiance 68 %), avec 19 extraits MP4 découpés : `deep_analysis_sequences.collect_sequence_targets`
+  ne filtrait les échantillons Vision que sur `active_score` (≈ couleur de l'eau), pas sur le mouvement, contrairement à
+  `vision_baseline._interesting_moments` (P1-378). FAIT : même seuil `MIN_MOTION_FOR_MOMENT` appliqué aux pics de la
+  galerie (et donc aux extraits du `.zip`) ; même vidéo : « Fenêtre de jeu actif · 90 s » proposée malgré la même
+  limite → `vision_baseline.scan_local_video` ne garde aucune fenêtre active pour un `still_video_candidate`.
+  `tests/test_vision_peak_motion_p1_531.py` (3, échouent sans le correctif).
+- [x] **P1-532** (passage 308, entrée 1 « fichier vidéo », même sonde, logiciel local / serveur sans RapidOCR) Tableau de
+  score sur DEUX lignes (« GRANVILLE 1 - 0 CNM » / « P1 7:15 », l'affichage le plus courant) jamais lu par Tesseract :
+  `scoreboard_ocr.ocr_image` lisait en « --psm 7 » (une seule ligne) → « CRATE 0 CNM », « 0 lecture du score, 0
+  changement de score » sur une vidéo au tableau parfaitement net ; et une ligne du haut bien lue (2 nombres, sans
+  chrono ni période, donc sans score exploitable) arrêtait la recherche. FAIT : arrêt anticipé seulement si chrono lu
+  (ou période + 2 nombres) ; sans chrono après les lectures une ligne, relecture en bloc « --psm 6 » (2 appels au plus,
+  seulement dans ce cas). Sonde rejouée : période 1 détectée, buts candidats 0-0 → 1-0 à 40,8 s et 1-0 → 1-1 à 71,4 s
+  (vrais : 40 s et 70 s), toujours « à vérifier ». Le site (RapidOCR, `AQUAMETRIC_OCR_BACKEND=rapidocr`) n'est pas
+  concerné ; le logiciel local (Tesseract installé, mode « auto ») l'est. `tests/test_two_line_scoreboard_tesseract_p1_532.py`
+  (2, échouent sans le correctif ; le 1er avec vrai Tesseract, sauté s'il est absent).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
@@ -9703,7 +9723,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   capture partie 2/3 non calée = 409 HTML-aware, rapport, exports) : cohérente, une incohérence de texte (P3-526).
 - Fait : P2-525 (avis « codage non enregistré sur cet appareil » sur le rapport statistique et la page résultat, lacune
   du passage 303) ; P3-526 (texte « début non calé » : la capture terminée cale aussi la partie suivante).
-- Tests : 5 ajoutés (3 Chromium ; échouent sans les correctifs) ; suite complète locale (rapidocr ignoré) avant push.
+- Tests : 5 ajoutés (3 Chromium ; échouent sans les correctifs) ; suite complète locale (rapidocr ignoré) : 3 435 passés / 22 sautés (12 min 42, avant push).
 - Lacunes : aucune nouvelle bloquante ; l'avis P2-525 dépend du même appareil/navigateur (par construction).
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
@@ -9762,3 +9782,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   ligne tant que P1-530 n'est pas réglé.
 - Prochaines priorités : P1-530 (humain, Render), PR #111 (humain) pour P1-31, P0-10 (e) / P0-14 (b–d) sur vraies vidéos
   1080p ; à défaut sondes de l'entrée vidéo réelle ou P3-1.
+
+
+### 2026-12-16 ~07:40–08:30 UTC (passage 308)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (746b6e4) ; P1-530 (Render figé, humain), PR #111 (P1-31, humain),
+  P0-10 (e) / P0-14 (b–d) (vraies vidéos 1080p) toujours bloqués côté humain.
+- Sonde RÉELLE de l'entrée « fichier vidéo » (TestClient, vidéo ffmpeg 90 s, plan fixe sur l'eau, tableau sur deux
+  lignes avec buts à 40 s et 70 s, analyse non simulée, Tesseract local) : 0 lecture du score (P1-532) ; 19 « pics
+  d'activité » + 1 « fenêtre de jeu active » sur une vidéo déclarée figée (P1-531). Rapport statistique et statut cohérents.
+- Fait : P1-531, P1-532 (sonde rejouée : 2 buts candidats justes, aucun pic fabriqué).
+- Tests : 5 ajoutés (échouent sans les correctifs) ; tests OCR / vision ciblés verts ; suite complète locale (rapidocr
+  ignoré) : 3 435 passés / 22 sautés (12 min 42, avant push).
+- Lacunes : aucune nouvelle bloquante. Piste : une vidéo réelle en plan large très calme pourrait passer sous le seuil de
+  mouvement (0,55 niveau de gris moyen) — à vérifier sur vraie vidéo (même condition que P0-10 (e)).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (humain, Render), PR #111 (humain), P0-10 (e) / P0-14 (b–d) ; à défaut sondes réelles de
+  l'entrée vidéo (tableau à une ligne / chrono en dixièmes / tableau en bas de l'image) ou P3-1.

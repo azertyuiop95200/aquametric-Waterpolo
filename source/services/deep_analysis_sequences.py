@@ -21,6 +21,7 @@ from services.candidate_text import fr_summary
 from services.media import MediaGenerationError, create_clip, create_screenshot
 from services.rating_labels import dec
 from services.tactical_engine import analyze_match_tactics
+from services.vision_baseline import MIN_MOTION_FOR_MOMENT
 from services.video_moment import match_youtube_parts, remote_links, segment_embed
 
 
@@ -310,6 +311,10 @@ def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
         selected: list[VisionSample] = []
         for sample in samples:
             if float(sample.active_score or 0) < 0.34:
+                continue
+            # P1-531 : même règle que ``vision_baseline._interesting_moments`` (P1-378) — sans mouvement mesurable
+            # (plan figé, eau immobile), un « pic d'activité » ne reflète que la couleur de l'eau : jamais proposé.
+            if float(sample.motion_score or 0) < MIN_MOTION_FOR_MOMENT:
                 continue
             if any(abs(float(sample.second or 0) - float(other.second or 0)) < 4.0 for other in selected):
                 continue

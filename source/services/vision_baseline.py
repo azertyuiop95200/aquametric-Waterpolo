@@ -406,6 +406,10 @@ def scan_local_video(video_path: Path, evidence_dir: Path, target_samples: int =
         windows = _group_windows(signals, interval, duration=duration)
         active_seconds = min(duration, float(sum(w["duration"] for w in windows)))
         video_type, type_conf = _classify_video_type(duration, scene_cut_rate, active_seconds, avg_motion)
+        if video_type == "still_video_candidate":
+            # P1-531 : la limite ci-dessous dit « aucune fenêtre de jeu n'est proposée » ; une fenêtre « active » tirée de
+            # la seule couleur de l'eau (« Fenêtre de jeu actif · 90 s » sur un plan figé) la contredisait.
+            windows, active_seconds = [], 0.0
         candidates = _scoreboard_candidates(raw_frames)
         moments = _interesting_moments(signals)
         contact_sheet = _create_contact_sheet(contact_frames, evidence_dir)
