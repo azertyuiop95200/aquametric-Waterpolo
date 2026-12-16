@@ -1578,6 +1578,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_scoreboard_overlay_crop_p2_548.py` (8, dont 1 lecture RÉELLE Tesseract ; 2 échouent sans (b), le module
   entier sans (a)). Reste : lectures isolées « a1 » → période/nombre (P2-544 a) ; « bruit blanc » en haut non résolu.
 
+- [x] **P2-549** (passage 318, découverte et FAIT) Sonde RÉELLE « score au centre du bandeau » (vidéo H.264 210 s 1280×720,
+  « CNM h - a GWP » au centre en haut, « Q1 m:ss » en haut à gauche, chrono de possession 30 s en haut à droite, 5 buts à
+  30 / 64 / 70 / 121 / 170 s ; moteur réel `scan_local_video` → OCR → relecture dense → `infer_candidates`) : **4 buts sur 5**
+  — (a) le 0–0 initial lu « CNM O-—O GWP » / « O-O » (lettre O collée au tiret) n'était jamais retenu → aucune lecture
+  avant le premier but, but de 30 s perdu ; (b) « O1 6:15 CNM 2-1 GWP » (Q1 mal lu) donnait un score INVERSÉ 1–2, et
+  « QO1 » perdait la période. FAIT (`scoreboard_ocr`) : jeton purement chiffres/O séparés par des tirets
+  (`_SCORE_PAIR_TOKEN_RE`, « O-O », « 1—0O », « 1O-9 ») converti en chiffres (« GO-O » intact) ; `_MISREAD_Q1_RE` accepte
+  « O1 », « 01 », « QO1 », « Q01 » juste devant le chrono (même règle stricte : exactement deux nombres propres).
+  Sonde rejouée : 27 lectures, **5 buts sur 5** (fenêtre 29,5–32,8 s pour le but de 30 s), aucune lecture inversée.
+  Chrono de possession hors zone lue (zone `top_wide` 0–69 %) : pas de parasite. `tests/test_zero_score_letter_o_p2_549.py`
+  (9, dont 8 échouent sans le correctif). Reste : chrono mal lu 5:36 → 3:23 (confusion 5↔3, sans effet sur le score).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :

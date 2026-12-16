@@ -218,8 +218,11 @@ _AGE_CATEGORY_RE = re.compile(r"\bU(?:[89]|1\d|2[0-3])\b", re.I)
 # « SERIE » (« SERIE A1 », nom de championnat).
 _REAL_PERIOD_LABEL_RE = re.compile(r"\b(?:Q|P|PER)\s*[1-4]\b|\b[1-4]\s*(?:ST|ND|RD|TH)\b")
 _MISREAD_Q1_RE = re.compile(
-    r"(?<![A-Z0-9])(?<!SERIE )[^\sA-Z0-9:.]?(?:A|@|Q)[1IL|](?=\s+\d{1,2}\s*[:.]\s*\d{2}(?!\d))"
+    r"(?<![A-Z0-9])(?<!SERIE )[^\sA-Z0-9:.]?(?:A|@|Q[O0]?|[O0])[1IL|](?=\s+\d{1,2}\s*[:.]\s*\d{2}(?!\d))"
 )
+# P2-549 : score à zéro lu avec la lettre O collée au tiret (« CNM O-—O GWP », « O-O ») : le 0–0 initial n'était
+# jamais lu, si bien que le premier but du match (0–0 → 1–0) n'avait aucune lecture « avant » et disparaissait.
+_SCORE_PAIR_TOKEN_RE = re.compile(r"[0-9Oo]{1,2}(?:[-–—]+[0-9Oo]{1,2})+")
 
 
 def _normalize_labels(text: str) -> str:
@@ -238,7 +241,7 @@ def _normalize_labels(text: str) -> str:
 def _canonical_numeric_tokens(text: str) -> str:
     out = []
     for token in (text or "").split():
-        if re.fullmatch(r"[0-9Oo]{1,2}", token):
+        if re.fullmatch(r"[0-9Oo]{1,2}", token) or _SCORE_PAIR_TOKEN_RE.fullmatch(token):
             token = token.upper().replace("O", "0")
         out.append(token)
     return " ".join(out)
