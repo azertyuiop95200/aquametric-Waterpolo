@@ -309,6 +309,16 @@ def reconstruct_ball(cam, cfg, ball2d, holder, players, fps):
         ball3d[fl.f_start:fl.f_end + 1] = pos
         state[max(s, fl.f_start):e + 1] = "vol"
         flights.append(fl)
+    # R39 : toute observation du ballon sans position (segment trop court pour un vol, vol rejeté…) reçoit sa
+    # position vue, à hauteur de main, si elle tombe dans le bassin — avant, ces images comptaient « pas de
+    # ballon » alors que le détecteur l'avait vu (contrôle sur planches, Q2)
+    L, W = cfg.pool.length, cfg.pool.width
+    for f in np.flatnonzero(np.isfinite(ball2d[:, 0]) & ~np.isfinite(ball3d[:, 0])):
+        Xo = cam.backproject_to_height(ball2d[f, :2], cfg.hand_height_m)
+        if np.all(np.isfinite(Xo)) and -1.0 < Xo[0] < L + 1.0 and -0.5 < Xo[1] < W + 0.5:
+            ball3d[f] = Xo
+            if state[f] == "inconnu":
+                state[f] = "libre"
     return ball3d, state, flights
 
 
