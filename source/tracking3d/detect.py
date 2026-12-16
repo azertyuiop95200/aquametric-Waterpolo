@@ -247,7 +247,9 @@ class Detector:
                 continue
             r_exp = float(self.cam.apparent_radius_px(X, radius_m))
             ratio = r_obs / max(r_exp, 1e-3)
-            if white and cls != "ball" and ratio >= hi:
+            aspect0 = min(bw, bh) / max(bw, bh)
+            fill0 = area / float(bw * bh)
+            if white and cls != "ball" and (ratio >= hi or aspect0 < 0.5 or fill0 < 0.5):
                 # R37 : un bonnet blanc se colle au corps clair, aux bras et à l'écume en une seule grande tache
                 # (Q2 réel : 2 bonnets blancs trouvés sur 6). On cherche dans la tache des disques pleins de la
                 # taille d'un bonnet (maxima de la transformée de distance).
@@ -269,14 +271,28 @@ class Detector:
                     dist[max(0, py - rr):py + rr + 1, max(0, px - rr):px + rr + 1] = 0
                     if dmax > 1.8 * re:
                         continue                   # tache pleine bien plus grosse qu'un bonnet : écume
-                    if not (-mg <= Xs[0] <= cfg.pool.length + mg and -0.3 <= Xs[1] <= cfg.pool.width + mg):
+                    if not (0.0 <= Xs[0] <= cfg.pool.length and 0.0 <= Xs[1] <= cfg.pool.width):
+                        continue                   # strictement dans l'eau (plage, poteaux de but exclus)
+                    if hsv is None:
                         continue
-                    if hsv is not None:
-                        oy, ox = int(vv_) - hy0, int(uu) - hx0
-                        r0 = int(max(1, re))
-                        patch = hsv[max(0, oy - r0):oy + r0 + 1, max(0, ox - r0):ox + r0 + 1, 2]
-                        if patch.size and (patch >= 250).mean() > 0.8:
-                            continue               # reflet saturé
+                    oy, ox = int(vv_) - hy0, int(uu) - hx0
+                    r0 = int(max(1, re))
+                    patch = hsv[max(0, oy - r0):oy + r0 + 1, max(0, ox - r0):ox + r0 + 1, 2]
+                    if patch.size and (patch >= 250).mean() > 0.8:
+                        continue                   # reflet saturé
+                    # un bonnet est entouré d'eau : couronne de 2 à 3 rayons majoritairement bleu-vert saturé
+                    R3 = int(3 * re) + 1
+                    ring = hsv[max(0, oy - R3):oy + R3 + 1, max(0, ox - R3):ox + R3 + 1]
+                    if ring.size == 0:
+                        continue
+                    yy, xx = np.mgrid[0:ring.shape[0], 0:ring.shape[1]]
+                    rr2 = (yy - (oy - max(0, oy - R3))) ** 2 + (xx - (ox - max(0, ox - R3))) ** 2
+                    sel = (rr2 >= (2 * re) ** 2) & (rr2 <= (3 * re) ** 2)
+                    if sel.sum() < 6:
+                        continue
+                    hh, ss = ring[..., 0][sel], ring[..., 1][sel]
+                    if ((hh >= 70) & (hh <= 110) & (ss >= 50)).mean() < 0.35:
+                        continue
                     sc_ = 0.6 * float(np.exp(-abs(np.log(max(dmax, 1e-3) / re))))
                     out.append(Detection(cls, uu, vv_, re, sc_, Xs))
                 continue
