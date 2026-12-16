@@ -10158,3 +10158,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut sonde réelle avec score au centre et chronos aux deux coins, ou P3-1.
+
+
+### 2026-12-16 ~17:40–18:30 UTC (passage 318)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (68ffe0e) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sondes RÉELLES (vidéos H.264 210 s 1280×720, 12 joueuses mobiles, 5 buts à 30 / 64 / 70 / 121 / 170 s ; moteur réel
+  `scan_local_video` → OCR Tesseract → relecture dense → `infer_candidates`) :
+  score au centre + chrono à gauche + possession à droite : 4 buts sur 5 (0–0 lu « O-O » jamais retenu) → **P2-549** → 5/5 ;
+  bandeau en ligne « Q1 m:ss 28 CNM h - a GWP » (possession non étiquetée) : **0 vrai but, ~47 faux scores** → **P1-550** →
+  5/5, 27 lectures toutes justes.
+- Fait : P2-549, P1-550.
+- Tests : 9 + 12 ajoutés (8 et 9 échouent sans les correctifs) ; suite complète locale Python 3.12 avant push : 3 526
+  passés, 54 sautés, 4 échecs environnementaux connus (rapidocr absent), 19 min 31.
+- Lacunes : possession non étiquetée SANS tiret dans le score (« 28 CNM 1 0 GWP ») toujours lue 28–1 si une zone coupe le
+  bandeau (piste : `_refine_overlay_rect` ne doit pas couper une incrustation) ; confusion 5↔3 dans le chrono.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut sonde « bandeau en ligne SANS tiret » + zones qui ne coupent pas l'incrustation, ou P3-1.
