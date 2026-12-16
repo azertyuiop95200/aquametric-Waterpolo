@@ -1435,6 +1435,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   boundary_never_becomes_goal` respectée) rattachée à la période qui se termine, résumé « but probable à la sirène : à
   vérifier ». `tests/test_buzzer_goal_across_break_p1_536.py` (5 ; 3 échouent sans le correctif).
 
+- [x] **P1-537** (passage 310, même sonde que P1-535, 16 autres bandeaux) Chrono à l'apostrophe (« Q2 4'12 3 2 »,
+  fréquent sur les diffusions européennes) → chrono absent et score 4-12 ; période « 2/4 » → 2-4 (et « PERIOD 2/4 » →
+  4-3) ; « 1ER QT », « 3RD QTR » → 1-3. FAIT : `_normalize_labels` convertit « m'ss » / « m'ss'' » en « m:ss », « n/4 » et
+  « QT / QTR n » en « Qn ». Non traité (volontairement) : « T2 » / « 2T » (abréviation ambiguë, peut être un nom
+  d'équipe), laissé sans période. `tests/test_scoreboard_clock_formats_p1_537.py` (4 ; 3 échouent sans le correctif).
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
@@ -9850,3 +9856,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534 (workflow yt-dlp), P0-10 (e) / P0-14 (b–d) sur vraies
   vidéos 1080p ; à défaut sondes réelles (changement de période / pause « END OF Q1 » / ralentis) ou P3-1.
+
+
+### 2026-12-16 ~09:40–10:25 UTC (passage 310)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (20c2ea1) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sondes : `parse_scoreboard_text` sur 37 bandeaux (changement de période, pause, prolongation, formats européens /
+  français) → P1-535, P1-537 ; moteur de score sur but à la sirène / écran de pause / temps mort / ralenti → P1-536.
+- Fait : P1-535 (période en toutes lettres, OT, « #n », END OF Q1 / FIN DU 1ER QUART = pause ; motifs partagés dans
+  `services/broadcast_status.py`), P1-536 (écran de pause jamais référence du score ; changement à travers une fin de
+  période = fenêtre à vérifier, jamais un but), P1-537 (chrono « 4'12 », période « 2/4 », « QT »).
+- Tests : 14 ajoutés (10 échouent sans les correctifs) ; suite complète locale Python 3.12 (rapidocr ignoré) avant chaque
+  push : 3 411 / 3 416 / 3 420 passés, 54 sautés, 0 échec.
+- Lacunes : « T2 » / « 2T » (abréviation de période ambiguë) laissé sans période ; à valider sur vraies diffusions.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut sonde réelle (vidéo ffmpeg) d'une fin de période avec écran « END OF Q1 » et but à la sirène, ou P3-1.

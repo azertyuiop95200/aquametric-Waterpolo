@@ -197,15 +197,21 @@ def _broadcast_status(text: str) -> tuple[bool, bool, bool]:
 # ramenés à « Q2 » ; sinon le numéro de période était lu comme le score de l'équipe à domicile (« PERIOD 2 3 2 »
 # → 2-3). Prolongation (« OT1 », « PROL 2 ») et numéro de bonnet (« #7 ») retirés : jamais un score.
 _PERIOD_BEFORE_RE = re.compile(
-    r"\b([1-4])\s*(?:ST|ND|RD|TH|EME|ERE|ER|E)?\s+(?:THE\s+)?(?:PERI[O0]DE?|QUART(?:ER)?)\b"
+    r"\b([1-4])\s*(?:ST|ND|RD|TH|EME|ERE|ER|E)?\s+(?:THE\s+)?(?:PERI[O0]DE?|QUART(?:ER)?|QTR|QT)\b"
 )
-_PERIOD_AFTER_RE = re.compile(r"\b(?:PERI[O0]DE?|QUART(?:ER)?)\s*([1-4])\b")
+_PERIOD_AFTER_RE = re.compile(r"\b(?:PERI[O0]DE?|QUART(?:ER)?|QTR|QT)\s*([1-4])\b")
+# P1-537 : « 2/4 » (période sur 4) et chrono à l'apostrophe « 4'12 » / « 4'12'' » (bandeaux européens) lus comme
+# des scores (2-4, 4-12).
+_PERIOD_OUT_OF_FOUR_RE = re.compile(r"(?<![\d/])([1-4])\s*/\s*4(?![\d/])")
+_APOSTROPHE_CLOCK_RE = re.compile(r"(?<!\d)(\d{1,2})\s*['’′]\s*(\d{2})(?:\s*(?:''|['’′\"”″]))?(?!\d)")
 _OVERTIME_RE = re.compile(r"\b(?:[O0]T|PR[O0]L(?:[O0]NGATI[O0]N)?)\s*[1-9]?\b")
 _CAP_NUMBER_RE = re.compile(r"#\s*\d{1,2}(?!\d)")
 
 
 def _normalize_labels(text: str) -> str:
     out = fold(text)
+    out = _APOSTROPHE_CLOCK_RE.sub(lambda m: f" {m.group(1)}:{m.group(2)} ", out)
+    out = _PERIOD_OUT_OF_FOUR_RE.sub(lambda m: f" Q{m.group(1)} ", out)
     out = _PERIOD_BEFORE_RE.sub(lambda m: f" Q{m.group(1)} ", out)
     out = _PERIOD_AFTER_RE.sub(lambda m: f" Q{m.group(1)} ", out)
     out = _OVERTIME_RE.sub(" ", out)
