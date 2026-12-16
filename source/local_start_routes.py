@@ -339,7 +339,8 @@ def ensure_chain(m, jobs, quarters) -> dict:
     done = [(q, j) for q, j in zip(quarters, jobs) if q["status"] == "done"]
     d = chain_dir(m)
     stamp = d / "fichiers.json"
-    key = [j.id for _, j in done]
+    # la version des calculs du match entier fait partie de la clé : une mise à jour reconstruit les résultats
+    key = [j.id for _, j in done] + (["R37"] if done else [])
     try:
         built = json.loads(stamp.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -364,8 +365,14 @@ def ensure_chain(m, jobs, quarters) -> dict:
             _CHAIN_RUNNING.add(m.id)
         __import__("threading").Thread(target=work, daemon=True, name=f"match-chain-{m.id}").start()
         state["building"] = True
+    if not key:
+        return state            # aucun fichier terminé : pas de résultats d'une analyse précédente
     if d.exists():
         state["files"] = {n: (d / n).exists() for n in CHAIN_FILES}
+        try:
+            state["dynamique"] = json.loads((d / "dynamique.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
         try:
             tj = json.loads((d / "tactique.json").read_text(encoding="utf-8"))
             state["observations"] = tj.get("observations") or []

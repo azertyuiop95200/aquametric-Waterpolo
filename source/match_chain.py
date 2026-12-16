@@ -60,6 +60,7 @@ def build(quarters: list[dict], out_dir: Path, team_a: str, team_b: str, length=
     traj_out, ball_out, ev_out = [], [], []
     offset = 0.0
     flips = {}
+    parts = []                                    # (étiquette, début, fin) en temps de match
     # R35 : chaque fichier est analysé dans le repère du terrain (lignes de but retrouvées par les plots) ;
     # longueur commune = médiane des fichiers, chaque fichier y est ramené.
     lq = {}
@@ -135,7 +136,9 @@ def build(quarters: list[dict], out_dir: Path, team_a: str, team_b: str, length=
                 if e.get(k) in label_to_gid:
                     e[k] = meta[label_to_gid[e[k]]]["joueuse"]
             ev_out.append(e)
-        offset += _f(q.get("duration_s"), 0.0) or _f(summ.get("duree_s"), 0.0)
+        dq = _f(q.get("duration_s"), 0.0) or _f(summ.get("duree_s"), 0.0)
+        parts.append((q["label"], offset, offset + dq))
+        offset += dq
     rows = sorted(meta.values(), key=lambda m: (m["equipe"], m["numero"] if m["numero"] is not None else 999, m["id"]))
     for m in rows:
         m["temps_presence_s"] = round(m["temps_presence_s"], 1)
@@ -158,6 +161,15 @@ def build(quarters: list[dict], out_dir: Path, team_a: str, team_b: str, length=
                "nb_passes": sum(e.get("type") == "passe" for e in ev_out),
                "nb_tirs": sum(e.get("type") == "tir" for e in ev_out),
                "nb_pertes": sum(e.get("type") == "perte/interception" for e in ev_out)}
+    try:
+        # R37 : dynamique d'équipe sans le ballon (phases, contre-attaques, supériorités, forme, physique)
+        from team_dynamics import analyze
+        dyn = analyze(traj_out, team_a, team_b, length, width, parts=parts)
+        (out / "dynamique.json").write_text(json.dumps(dyn, ensure_ascii=False), encoding="utf-8")
+        summary["dynamique"] = bool(dyn.get("mesure"))
+    except Exception as e:  # noqa: BLE001
+        log(f"dynamique d'équipe impossible : {e}")
+    summary["terrain_m"] = [round(length, 2), width]
     (out / "resume.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
     _maps(out, traj_out, rows, team_a, team_b, length, width)
     try:
