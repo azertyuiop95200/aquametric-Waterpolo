@@ -31,11 +31,22 @@ def ball_radius(cam, cfg, d):
 
 
 def _patch(img, u, v, r):
+    """Vignette centrée sur (u, v). Près du bord de l'image, la partie manquante est complétée en miroir (avant :
+    pas de vignette, et le candidat recevait une note neutre de 0,5 qui le faisait gagner — vu sur les avis)."""
+    if not (np.isfinite(u) and np.isfinite(v) and np.isfinite(r)):
+        return None
     s = int(max(8, 2.5 * r))
     x0, y0 = int(u) - s, int(v) - s
-    if x0 < 0 or y0 < 0 or x0 + 2 * s > img.shape[1] or y0 + 2 * s > img.shape[0]:
+    H, W = img.shape[:2]
+    if x0 + 2 * s <= 0 or y0 + 2 * s <= 0 or x0 >= W or y0 >= H:
         return None
-    return cv2.resize(img[y0:y0 + 2 * s, x0:x0 + 2 * s], (PATCH, PATCH), interpolation=cv2.INTER_AREA)
+    if x0 < 0 or y0 < 0 or x0 + 2 * s > W or y0 + 2 * s > H:
+        crop = img[max(0, y0):min(H, y0 + 2 * s), max(0, x0):min(W, x0 + 2 * s)]
+        crop = cv2.copyMakeBorder(crop, max(0, -y0), max(0, y0 + 2 * s - H), max(0, -x0), max(0, x0 + 2 * s - W),
+                                  cv2.BORDER_REFLECT_101 if min(crop.shape[:2]) > 1 else cv2.BORDER_REPLICATE)
+    else:
+        crop = img[y0:y0 + 2 * s, x0:x0 + 2 * s]
+    return cv2.resize(crop, (PATCH, PATCH), interpolation=cv2.INTER_AREA)
 
 
 class _Fixed:
@@ -151,7 +162,7 @@ def features(patches):
     P = np.asarray(patches, np.uint8).reshape(-1, PATCH, PATCH, 3)
     n = len(P)
     if n == 0:
-        return np.zeros((0, 2 * 24 + 128 + 2), np.float32)
+        return np.zeros((0, 2 * 24 + 128 + 12 + 2), np.float32)
     centre, ring = _geom()
     hsv = cv2.cvtColor(P.reshape(n * PATCH, PATCH, 3), cv2.COLOR_BGR2HSV).reshape(n, PATCH, PATCH, 3)
     parts = []
@@ -173,6 +184,17 @@ def features(patches):
     hog = np.bincount(flat, mag.ravel(), n * 128).reshape(n, 128).astype(np.float32)
     hog /= (np.linalg.norm(hog, axis=1, keepdims=True) + 1e-6)
     parts.append(hog)
+    # proportions de couleurs franches (centre / anneau) : rouge-rose, blanc, bleu, eau, peau, jaune — un ballon
+    # tricolore = rouge + blanc + bleu ensemble ; un bonnet rouge = rouge seul ; un visage = peau
+    H_, S_, V_ = hsv[..., 0].astype(np.int16), hsv[..., 1].astype(np.int16), hsv[..., 2].astype(np.int16)
+    cols = [((H_ >= 155) | (H_ <= 6)) & (S_ >= 60) & (V_ >= 70),
+            (S_ < 45) & (V_ >= 150),
+            (H_ >= 100) & (H_ <= 140) & (S_ >= 50) & (V_ >= 40),
+            (H_ >= 65) & (H_ <= 99) & (S_ >= 50),
+            (H_ >= 5) & (H_ <= 20) & (S_ >= 40) & (S_ < 170) & (V_ >= 90),
+            (H_ >= 21) & (H_ <= 35) & (S_ >= 100)]
+    for m in (centre, ring):
+        parts.append(np.stack([c[:, m].mean(1) for c in cols], 1).astype(np.float32))
     parts.append(np.stack([(g[:, centre].mean(1) - g[:, ring].mean(1)) / 255.0,
                            (hsv[:, centre][..., 1].mean(1) - hsv[:, ring][..., 1].mean(1)) / 255.0], 1))
     return np.concatenate(parts, 1).astype(np.float32)
@@ -244,6 +266,17 @@ def train(sets, rounds=2, hi=0.8, lo=0.3, manual=None, manual_weight=5):
             fixed.append(np.ones(len(my), bool))
     X, y, g = np.concatenate(Xs), np.concatenate(ys).astype(int), np.concatenate(gs)
     fixed = np.concatenate(fixed)
+    # le ballon est rond : ses vignettes tournées / retournées sont encore des ballons (5 copies de plus des
+    # vignettes « ballon » ; même groupe d'image pour la validation croisée)
+    pos = np.where(y == 1)[0]
+    if len(pos):
+        P = X[pos]
+        aug = [np.flip(P, 2), np.rot90(P, 1, (1, 2)), np.rot90(P, 2, (1, 2)), np.rot90(P, 3, (1, 2)),
+               np.flip(np.rot90(P, 1, (1, 2)), 2)]
+        X = np.concatenate([X] + [np.ascontiguousarray(a) for a in aug])
+        y = np.concatenate([y] + [y[pos]] * len(aug))
+        g = np.concatenate([g] + [g[pos]] * len(aug))
+        fixed = np.concatenate([fixed] + [fixed[pos]] * len(aug))
     F = features(X)
     keep = np.ones(len(y), bool)
     for _ in range(rounds):
@@ -270,7 +303,7 @@ class Sorter:
         radii = radii if radii is not None else [d.r_px for d in balls]
         pts = [_patch(frame, d.u, d.v, r) for d, r in zip(balls, radii)]
         ok = [i for i, p in enumerate(pts) if p is not None]
-        out = [0.5] * len(balls)
+        out = [0.0] * len(balls)
         if ok:
             pr = self.clf.proba(features([pts[i] for i in ok]))
             for i, p in zip(ok, pr):
@@ -279,7 +312,8 @@ class Sorter:
 
 
 SHIPPED = Path(__file__).resolve().parent.parent / "models" / "ballon_tri.npz"
-SHIPPED_COLOR = "jaune"          # le modèle livré a été appris sur un ballon jaune (GWP–CNM)
+SHIPPED_COLOR = "jaune"          # modèle livré éventuel (aucun aujourd'hui : celui appris sur GWP–CNM suivait en
+                                 # fait des objets jaunes, le ballon du match étant tricolore — retiré)
 _CACHE: dict = {}
 
 
@@ -304,7 +338,9 @@ def load_sorter(path):
     path = str(path)
     if path not in _CACHE:
         try:
-            _CACHE[path] = Sorter(BallClassifier.load(path))
+            clf = BallClassifier.load(path)
+            n_feat = features(np.zeros((1, PATCH, PATCH, 3), np.uint8)).shape[1]
+            _CACHE[path] = Sorter(clf) if clf.w.shape[0] == n_feat else None   # modèle d'une version antérieure
         except Exception:  # noqa: BLE001
             _CACHE[path] = None
     return _CACHE[path]

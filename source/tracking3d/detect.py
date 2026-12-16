@@ -258,9 +258,17 @@ class Detector:
             if not np.all(np.isfinite(X)):
                 continue
             # R29 : rien hors du bassin (public, bancs, bord) — 1 m de marge pour les bonnets, 2 m pour le ballon
-            mg = 3.0 if cls == "ball" else 1.0
-            # bord proche (côté caméra) : les têtes des arbitres et des entraîneurs y passent -> 0,3 m seulement
-            if not (-mg <= X[0] <= cfg.pool.length + mg and -(0.3 if cls != "ball" else mg) <= X[1] <= cfg.pool.width + mg):
+            mg = 1.0
+            if cls == "ball" and partial:
+                # ballon multicolore : ballons de réserve, panneaux et tableau d'affichage sont sur la plage -> ballon
+                # dans l'eau seulement (en x, l'eau dépasse les lignes de but d'environ 1 à 2,5 m)
+                inside = -2.7 <= X[0] <= cfg.pool.length + 2.7 and -0.4 <= X[1] <= cfg.pool.width + 0.4
+            elif cls == "ball":
+                inside = -3.0 <= X[0] <= cfg.pool.length + 3.0 and -3.0 <= X[1] <= cfg.pool.width + 3.0
+            else:
+                # bord proche (côté caméra) : les têtes des arbitres et des entraîneurs y passent -> 0,3 m seulement
+                inside = -mg <= X[0] <= cfg.pool.length + mg and -0.3 <= X[1] <= cfg.pool.width + mg
+            if not inside:
                 continue
             r_exp = float(self.cam.apparent_radius_px(X, radius_m))
             ratio = r_obs / max(r_exp, 1e-3)

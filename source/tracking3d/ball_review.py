@@ -89,7 +89,7 @@ def sample(job_dir, video, cfg, n=6, seed=None, ball_color="jaune"):
         if img is None:
             continue
         out.append({"frame": fr, "t": round(fr / fps, 2), "w": img.shape[1], "h": img.shape[0],
-                    "best": c[0] if c and c[0]["p"] >= 0.35 else None, "autres": c[1:4]})
+                    "best": c[0] if c and c[0]["p"] >= 0.7 else None, "autres": c[1:4]})
     return out
 
 
