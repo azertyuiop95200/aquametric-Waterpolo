@@ -6,7 +6,9 @@ def choose_video_paths(window, webview):
     """Return confirmed paths, or an empty list on cancellation; never read bytes."""
     try:
         dialog = getattr(webview, 'FileDialog', None)
-        mode = dialog.OPEN if dialog is not None else webview.OPEN_DIALOG
+        mode = getattr(dialog, 'OPEN', None)
+        if mode is None:
+            mode = webview.OPEN_DIALOG
         selected = window.create_file_dialog(
             mode, allow_multiple=True,
             file_types=('Vidéos (*.mp4;*.mov;*.m4v;*.webm;*.mkv;*.avi)',),
