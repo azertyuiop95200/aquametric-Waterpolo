@@ -10258,3 +10258,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut sonde score en haut à gauche (3–12 %) + bandeau de fautes « EXCL » en bas, ou P3-1.
+
+
+### 2026-12-16 ~20:40–21:20 UTC (passage 321)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (b4439e8) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde RÉELLE « score en haut à gauche sur deux lignes + bandeau d'exclusion intermittent en bas » (vidéo H.264 150 s,
+  4 buts ; moteur réel `scan_local_video` → OCR Tesseract → relecture dense → `infer_candidates` / `infer_periods`) :
+  fausse période 3 (« CNM 3 Qt 5:31 ») et décompte d'exclusion lu comme chrono → **P1-553** → une seule période, aucune
+  lecture d'exclusion, 4 buts sur 4 confirmés (le dernier n'était qu'une fenêtre à vérifier).
+- Fait : P1-553.
+- Tests : 17 ajoutés (9 échouent sans le correctif) ; suite complète locale Python 3.12 avant push : 3 571 passés,
+  54 sautés, 4 échecs environnementaux connus (rapidocr absent), 13 min 50.
+- Lacunes : bloc deux lignes « CNM 0 / GWP 0 » lu « CNM Ogi » (première fenêtre de but large, 10–41 s) ; lecture isolée
+  « CNM 3 7 Q1 5:31 » → 3–7 (sans but créé) ; « EXCL 15 » sans « : » non retiré.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut lecture d'un bloc score deux lignes (relire chaque ligne séparément quand le bloc ne donne qu'un nombre), ou P3-1.
