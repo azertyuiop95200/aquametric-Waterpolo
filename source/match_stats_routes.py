@@ -79,6 +79,36 @@ def _rows(csv_text: str) -> list[dict]:
     return [dict(r) for r in csv.DictReader(io.StringIO(csv_text or ""))]
 
 
+def unsaved_coding_notice(db: Session, match: Match) -> str:
+    """P2-525 : avis (caché par défaut) « codage non enregistré sur cet appareil » pour le rapport et la page résultat.
+
+    La copie locale de « Coder le match » (``localStorage['aquametric_codage_<id>']``, P2-523 / P3-524) n'était
+    proposée qu'en revenant sur la page de codage : le rapport affichait des statistiques sans ces actions sans le
+    dire. Le script applique EXACTEMENT la règle de la page de codage (copie modifiée, même liste de liens YouTube,
+    plus longue que le codage enregistré ou différente à révision inchangée, copie d'un « Remplacer » abouti ignorée)
+    après lecture du codage enregistré (``GET /api/matches/{id}/codage``) ; il n'enregistre et ne restaure rien.
+    """
+    sig = "" if match.video_path else ",".join(p.get("video_id", "") for p in _youtube_parts(db, match.id))
+    import json as _json
+    sig_js = _json.dumps(sig).replace("<", "\\u003c")
+    mid = int(match.id)
+    return (
+        f'<div id="unsavedCodingNotice" role="alert" hidden style="font:14px system-ui;margin:10px 0;padding:10px 14px;'
+        f'border-radius:10px;border:1px solid #dc2626;background:rgba(220,38,38,.08)"><b>Codage non enregistré sur cet '
+        f'appareil :</b> <span data-unsaved-text></span> Ces statistiques ne les comptent pas. '
+        f'<a href="/matches/{mid}/codage">Ouvrir « Coder le match » pour le restaurer et l\'enregistrer</a>.</div>'
+        "<script>(function(){try{var s=JSON.parse(localStorage.getItem('aquametric_codage_" + str(mid) + "')||'null');"
+        f"if(!s||!s.dirty||!Array.isArray(s.ev)||(s.parts||'')!=={sig_js})return;"
+        f"fetch('/api/matches/{mid}/codage',{{credentials:'same-origin'}}).then(function(r){{return r.ok?r.json():null}})"
+        ".then(function(j){if(!j||!Array.isArray(j.events))return;var n=j.events.length,rev=j.revision;"
+        "if(s.replacing&&s.rev!==rev)return;"
+        "if(!(s.ev.length>n||(s.rev===rev&&JSON.stringify(s.ev)!==JSON.stringify(j.events))))return;"
+        "var el=document.getElementById('unsavedCodingNotice');if(!el)return;"
+        "el.querySelector('[data-unsaved-text]').textContent=s.ev.length+(s.ev.length>1?' actions':' action')+' sur cet "
+        "appareil contre '+n+' enregistrée'+(n>1?'s':'')+(s.ev.length<=n?' (actions corrigées ou supprimées)':'')+'.';"
+        "el.hidden=false}).catch(function(){})}catch(e){}})();</script>")
+
+
 @router.get("/matches/{match_id}/codage", response_class=HTMLResponse)
 def coding_page(match_id: int, request: Request, db: Session = Depends(get_db)):
     _, match = _owned_match(match_id, request, db)
@@ -898,7 +928,8 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
               if _box_rows(db, match) else '')
            + (f'<a href="/matches/{match.id}/tableau_equipes.csv">Tableau d\'équipes importé</a>'
               if _team_sheet(db, match) else '') + '</div></details></div>')
-    return HTMLResponse(html.replace("<body>", "<body>" + nav + import_html, 1))
+    notice = unsaved_coding_notice(db, match).replace('margin:10px 0;', 'margin:10px 28px;', 1)  # P2-525
+    return HTMLResponse(html.replace("<body>", "<body>" + nav + notice + import_html, 1))
 
 
 @router.get("/matches/{match_id}/statistiques.csv")

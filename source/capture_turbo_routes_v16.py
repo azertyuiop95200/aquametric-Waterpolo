@@ -703,8 +703,8 @@ def _youtube_part_choice(db: Session, match: Match, raw) -> dict | None:
     known = offsets(parts)
     if number > len(known):
         raise HTTPException(status_code=409, detail=(
-            f"Début de la partie {number} inconnu : ouvrez d'abord chaque partie précédente dans la page de codage "
-            "pour que le lecteur YouTube relève sa durée."))
+            f"Début de la partie {number} inconnu : ouvrez d'abord chaque partie précédente dans la page de codage, "
+            "ou terminez sa capture, pour que le lecteur YouTube relève sa durée."))
     return {"part": number, "url": parts[number - 1]["url"], "offset_s": float(known[number - 1])}
 
 

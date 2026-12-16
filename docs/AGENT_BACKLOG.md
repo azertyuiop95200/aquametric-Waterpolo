@@ -3734,6 +3734,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   comparatif / tableur équipes, ni comparé au codage ; conservé à l'enregistrement (`to_csv` / `from_csv`) et réuni entre
   deux fichiers (valeurs différentes = ligne refusée). Case illisible = ligne refusée (« entier signé »). Une colonne +/-
   seule ne fait pas une feuille de totaux. `tests/test_box_plus_minus_p2_504.py` (5).
+- [x] **P3-526** (passage 304, sonde entrée YouTube en plusieurs liens) Partie YouTube « début non calé » : la page
+  résultat, la fiche match et le refus 409 de `/analysis/browser-capture?partie=n` ne citaient que « Coder le match »
+  pour relever la durée des parties précédentes, alors que terminer leur capture la relève aussi (P0-9,
+  `_note_part_duration`) — seul le bloc « Partie suivante » le disait. Textes alignés. Test dans
+  `tests/test_unsaved_coding_notice_p2_525.py`.
+- [x] **P2-525** (passage 304, lacune du passage 303, entrées 1/2/3 « codage manuel ») Copie de codage restée non
+  enregistrée sur l'appareil (`localStorage['aquametric_codage_<id>']`) : seule la page de codage la proposait ; le
+  rapport `/statistiques` et la page résultat affichaient des statistiques SANS ces actions sans le dire. FAIT
+  (`match_stats_routes.unsaved_coding_notice`, injecté dans `/statistiques` et `analysis_result_clean_v2.html` section
+  « Statistiques complètes ») : avis caché par défaut, affiché après lecture de `GET /api/matches/{id}/codage` avec
+  EXACTEMENT la règle de la page de codage (copie modifiée, même liste de liens YouTube, plus longue, ou différente à
+  révision inchangée ; « Remplacer » abouti ignoré) ; « N actions sur cet appareil contre M enregistrées … Ces statistiques
+  ne les comptent pas » + lien « Coder le match ». N'enregistre ni ne restaure rien (aucun POST).
+  `tests/test_unsaved_coding_notice_p2_525.py` (4 : 3 Chromium + échappement de la signature des liens).
 - [x] **P3-524** (passage 303, lacune notée au même passage) « Importer » › « Remplacer » effaçait la copie locale des
   actions non enregistrées AVANT l'envoi : import refusé (400) ou fichier qui n'est qu'une feuille de totaux par joueuse
   (codage laissé intact, révision inchangée) = actions perdues sans rien dire. FAIT (`templates/match_coding.html`) : la
@@ -9644,3 +9658,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : P3-1 une fois la CI mobile verte, ou nouvelles sondes sur l'entrée YouTube (plusieurs parties).
+
+
+### 2026-12-16 ~03:40–04:25 UTC (passage 304)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (dfb0bf0) ; PR #111 (P1-31) toujours ouverte ; P1-296, P0-10 (e) /
+  P0-14 (b–d) bloqués côté humain. Sonde TestClient de l'entrée YouTube en 3 liens (création, page résultat, codage,
+  capture partie 2/3 non calée = 409 HTML-aware, rapport, exports) : cohérente, une incohérence de texte (P3-526).
+- Fait : P2-525 (avis « codage non enregistré sur cet appareil » sur le rapport statistique et la page résultat, lacune
+  du passage 303) ; P3-526 (texte « début non calé » : la capture terminée cale aussi la partie suivante).
+- Tests : 5 ajoutés (3 Chromium ; échouent sans les correctifs) ; suite complète locale (rapidocr ignoré) avant push.
+- Lacunes : aucune nouvelle bloquante ; l'avis P2-525 dépend du même appareil/navigateur (par construction).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : P3-1 (aplatissement capture v10…v16) une fois la CI mobile verte, ou sondes Chromium de l'entrée fichier
+  multi-parties (lecture par partie dans le rapport).
