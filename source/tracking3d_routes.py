@@ -740,6 +740,36 @@ def export_training_set(job_id: int, request: Request, n: int = 400, db: Session
         raise HTTPException(status_code=500, detail=traceback.format_exc()[-1500:]) from exc
 
 
+@router.post("/tracking-3d/apprendre-ballon")
+def learn_ball(request: Request, jobs: str, n: int = 400, db: Session = Depends(get_db)):
+    """Apprend le tri du ballon sur les quarts d'UN match (jobs=10,11,12,13), quelle que soit la couleur du
+    ballon : vignettes auto-étiquetées par l'analyse déjà faite, puis modèle écrit dans chaque quart
+    (ballon_tri.npz), utilisé à la prochaine analyse de ces fichiers."""
+    import traceback
+    from tracking3d import ball_learn
+    user = _user(request, db)
+    ids = [int(x) for x in jobs.split(",") if x.strip().isdigit()]
+    try:
+        sets, info = [], {}
+        for jid in ids:
+            job = _job(db, user, jid)
+            cfg = _config_from_params(json.loads(job.params_json or "{}"))
+            out = _dir(job) / "jeu_ballon.npz"
+            info[jid] = ball_learn.export_set(_dir(job), _video_path(job), cfg, out, n=n)
+            if info[jid]["ballon"] >= 5:
+                sets.append(out)
+        if not sets:
+            raise HTTPException(status_code=409, detail="Pas assez de ballons retenus par l'analyse pour apprendre.")
+        clf, stats = ball_learn.train(sets)
+        for jid in ids:
+            clf.save(_dir(_job(db, user, jid)) / "ballon_tri.npz")
+        return {"quarts": info, "modele": stats}
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=traceback.format_exc()[-1500:]) from exc
+
+
 @router.get("/tracking-3d/fichier-modele/{nom}")
 def model_file(nom: str, request: Request, db: Session = Depends(get_db)):
     """Télécharge un fichier de models/ (jeux d'apprentissage) pour l'entraînement hors application."""
@@ -1072,9 +1102,11 @@ def _run_job_inner(job_id: int):
 
         # Logiciel local avec le module IA installé : détection réseau (YOLO) fusionnée avec la couleur.
         yolo = os.getenv("AQUAMETRIC_YOLO_MODEL") or None
+        from tracking3d import ball_learn
+        sorter_path = ball_learn.choose_model(d, params.get("ball_color", "jaune"))
         run(video, cam, d / "resultats", cfg, start_s=params["start_s"], end_s=params["end_s"],
             overlay=params.get("overlay", True), ocr=params.get("ocr", True), yolo=yolo, log=lambda *a: None,
-            progress=progress)
+            progress=progress, ball_sorter=sorter_path)
         out = d / "resultats"
         raw = out / "video_annotee.mp4"
         t_conv = __import__("time").time()

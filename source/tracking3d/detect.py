@@ -124,6 +124,22 @@ def goal_mask(cam: Camera, cfg: Config, margin_m=0.25):
     return m
 
 
+def contrast_mask(bgr, water, caps, thr=38.0):
+    """Ballon de couleur inconnue : pixels nettement différents de l'eau (teinte ou luminosité, en Lab), hors
+    bonnets. Couvre ballons multicolores, orange, bleus, blancs rayés… ; le tri appris choisit ensuite."""
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
+    w = lab[::4, ::4][water[::4, ::4] > 0]
+    if len(w) < 50:
+        return np.zeros(bgr.shape[:2], np.uint8)
+    ref = np.median(w, axis=0).astype(np.float32)
+    d = cv2.absdiff(lab, np.full_like(lab, ref.astype(np.uint8))).astype(np.float32)
+    dist = 0.4 * d[..., 0] + d[..., 1] + d[..., 2]
+    m = (dist > thr).astype(np.uint8) * 255
+    excl = cv2.dilate(caps, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
+    m = cv2.bitwise_and(m, cv2.bitwise_not(excl))
+    return cv2.morphologyEx(m, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))
+
+
 class Detector:
     def __init__(self, cam: Camera, cfg: Config, yolo_model: str | None = None):
         self.cam, self.cfg = cam, cfg
@@ -341,8 +357,10 @@ class Detector:
         dets = []
         seg = getattr(self, "_segmenter", None)
         if seg is None:
-            seg = self._segmenter = ColorSegmenter({"A": cfg.team_a.cap, "B": cfg.team_b.cap,
-                                                    "GK": cfg.goalkeeper_cap, "ball": cfg.ball})
+            cols = {"A": cfg.team_a.cap, "B": cfg.team_b.cap, "GK": cfg.goalkeeper_cap}
+            if cfg.ball.ranges:
+                cols["ball"] = cfg.ball
+            seg = self._segmenter = ColorSegmenter(cols)
         cm = seg.masks(hsv)
         mA = cm["A"] & cap_mask
         mB = cm["B"] & cap_mask
@@ -357,7 +375,10 @@ class Detector:
             # Fusion : le réseau retrouve des joueuses dont le bonnet est mal segmenté (reflets, contre-jour) ;
             # la couleur garde celles que le réseau rate (têtes seules hors de l'eau). Doublons fusionnés.
             dets = merge_detections(dets, self._detect_yolo(full, hsv))
-        mBall = cm["ball"] & volume
+        if cfg.ball.ranges:
+            mBall = cm["ball"] & volume
+        else:
+            mBall = contrast_mask(frame, water, cm["A"] | cm["B"] | cm["GK"]) & volume
         balls = self._blobs(mBall, "ball", cfg.hand_height_m, cfg.ball_radius_m, 8, x0, y0)
         return dets, balls
 

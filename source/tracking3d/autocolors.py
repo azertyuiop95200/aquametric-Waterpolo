@@ -84,11 +84,16 @@ def choose(cap_scores: dict, ball_scores: dict) -> dict:
     share = (cap_scores[a] + cap_scores[b]) / tot
     balance = min(cap_scores[a], cap_scores[b]) / max(1, max(cap_scores[a], cap_scores[b]))
     ball_rank = sorted(ball_scores, key=lambda k: -ball_scores[k])
-    ball = next((k for k in ball_rank if k not in (a, b)), ball_rank[0])
+    ball = next((k for k in ball_rank if k not in (a, b) and ball_scores[k]), None) or \
+        next((k for k in ball_rank if k not in (a, b)), ball_rank[0])
     warnings = []
     if ball in (a, b):
         warnings.append(f"Ballon et bonnets « {ball} » de même couleur : détection du ballon peu fiable.")
-    if not ball_scores.get(ball):
+    if not ball_scores.get(ball) and "autre" in ball_scores:
+        # aucune couleur de ballon connue n'apparaît : ballon d'une autre couleur -> repérage par contraste
+        ball = "autre"
+        warnings.append("Couleur du ballon non reconnue : repérage par contraste avec l'eau puis tri appris.")
+    elif not ball_scores.get(ball):
         warnings.append("Ballon presque jamais vu dans les images échantillonnées.")
     confidence = "bonne" if share >= 0.6 and balance >= 0.3 else ("moyenne" if share >= 0.4 else "faible")
     if confidence != "bonne":

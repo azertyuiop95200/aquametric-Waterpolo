@@ -27,7 +27,7 @@ from .track import (MultiTracker, stitch_tracks, merge_by_number, group_trajecto
 
 
 def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=True,
-        ocr=True, identities=None, yolo=None, log=print, progress=None):
+        ocr=True, identities=None, yolo=None, log=print, progress=None, ball_sorter=None):
     """progress(pct 0-100, message) : rappel optionnel pour suivre l'avancement (site web)."""
     def prog(pct, msg):
         if progress:
@@ -147,7 +147,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     from . import ball_learn, ball_yolo
     from . import detect as det_mod
     yolo = ball_yolo.get()
-    sorter = ball_learn.get()
+    sorter = ball_learn.load_sorter(ball_sorter)
     if sorter is not None:
         log("      ballon : tri appris (vignettes du match) sur les candidats jaunes")
     if yolo is not None:

@@ -11,6 +11,10 @@ CAP_COLORS = {
     "jaune": [[18, 80, 110, 35, 255, 255]],
 }
 COLOR_LABELS = {"blanc": "Blanc", "bleu": "Bleu", "bleu_fonce": "Bleu foncé", "noir": "Noir", "vert": "Vert", "jaune": "Jaune"}
-# Couleur du ballon : jaune (classique) ou rose/magenta (ballons récents).
-BALL_COLORS = {"jaune": [[18, 110, 120, 34, 255, 255]], "rose": [[145, 50, 90, 165, 255, 255]]}
-BALL_LABELS = {"jaune": "Jaune", "rose": "Rose / magenta"}
+# Couleur du ballon : jaune (classique), rose/magenta (ballons récents), orange ; « autre » = couleur inconnue ou
+# ballon multicolore : repérage par contraste avec l'eau (tout objet compact qui n'est ni l'eau ni un bonnet),
+# le tri appris du match (ball_learn) faisant ensuite le choix.
+BALL_COLORS = {"jaune": [[18, 110, 120, 34, 255, 255]], "rose": [[145, 50, 90, 165, 255, 255]],
+               "orange": [[5, 130, 130, 17, 255, 255]], "autre": []}
+BALL_LABELS = {"jaune": "Jaune", "rose": "Rose / magenta", "orange": "Orange",
+               "autre": "Autre / inconnue (contraste avec l'eau + tri appris)"}

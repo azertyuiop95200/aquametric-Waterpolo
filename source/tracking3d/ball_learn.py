@@ -213,26 +213,33 @@ class Sorter:
         return out
 
 
-def model_path():
-    import os
-    return Path(os.environ.get("AQUAMETRIC_BALL_SORTER") or Path(__file__).resolve().parent.parent / "models" / "ballon_tri.npz")
+SHIPPED = Path(__file__).resolve().parent.parent / "models" / "ballon_tri.npz"
+SHIPPED_COLOR = "jaune"          # le modèle livré a été appris sur un ballon jaune (GWP–CNM)
+_CACHE: dict = {}
 
 
-_SORTER = None
-
-
-def get():
-    global _SORTER
+def choose_model(job_dir, ball_color):
+    """Modèle du tri à utiliser : celui appris sur CE match (job_dir/ballon_tri.npz) d'abord ; sinon le modèle
+    livré, seulement si le ballon est de la même couleur que celui sur lequel il a été appris. Un ballon d'une
+    autre couleur n'est jamais trié par un modèle « jaune »."""
     import os
     if os.environ.get("AQUAMETRIC_BALL_SORTER_OFF") == "1":
         return None
-    if _SORTER is None:
-        p = model_path()
-        if p.exists():
-            try:
-                _SORTER = Sorter(BallClassifier.load(p))
-            except Exception:  # noqa: BLE001
-                _SORTER = False
-        else:
-            _SORTER = False
-    return _SORTER or None
+    own = Path(job_dir) / "ballon_tri.npz"
+    if own.exists():
+        return own
+    if ball_color == SHIPPED_COLOR and SHIPPED.exists():
+        return SHIPPED
+    return None
+
+
+def load_sorter(path):
+    if not path:
+        return None
+    path = str(path)
+    if path not in _CACHE:
+        try:
+            _CACHE[path] = Sorter(BallClassifier.load(path))
+        except Exception:  # noqa: BLE001
+            _CACHE[path] = None
+    return _CACHE[path]

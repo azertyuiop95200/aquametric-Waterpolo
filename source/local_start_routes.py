@@ -78,8 +78,8 @@ def _auto_settings(jobs, a: str, b: str) -> dict:
     if a == b:
         b = b + " (2)"
     if colors["ball_color"] == "jaune" and "jaune" in (colors["team_a_color"], colors["team_b_color"]):
-        colors["ball_color"] = "rose"
-        colors.setdefault("warnings", []).append("Bonnets jaunes : ballon cherché en rose/magenta.")
+        colors["ball_color"] = "autre"
+        colors.setdefault("warnings", []).append("Bonnets jaunes : ballon repéré par contraste et tri appris.")
     return {"a": a[:40], "b": b[:40], **colors}
 
 LOCAL_EMAIL = "local@aquametric.local"

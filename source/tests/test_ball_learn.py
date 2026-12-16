@@ -39,3 +39,27 @@ def test_export_set_on_synthetic_clip(tmp_path):
     assert r["ballon"] > 10
     z = np.load(tmp_path / "jeu.npz")
     assert z["X"].shape[1:] == (32, 32, 3) and len(z["y"]) == r["vignettes"]
+
+
+def test_unknown_ball_colour_uses_contrast_and_no_yellow_model(tmp_path):
+    from tracking3d.colors import BALL_COLORS
+    from tracking3d.detect import Detector
+    from tracking3d.config import ColorRange
+    out = tmp_path / "synth"
+    generate(SimpleNamespace(out=str(out), seconds=2, fps=25, width=960, height=540, focal=615,
+                             cam=[12.5, -13.0, 9.0], target=[12.5, 9.5, 0.0], seed=3))
+    pts = json.loads((out / "calib_points.json").read_text())
+    cam = calibrate_from_points(pts["image_points"], pts["pool_points"], tuple(pts["image_size"]))
+    truth = json.loads((out / "verite.json").read_text())
+    cfg = Config(); cfg.ball = ColorRange(BALL_COLORS["autre"])
+    cap = cv2.VideoCapture(str(out / "video.mp4"))
+    found = 0
+    for f in range(0, 50, 5):
+        cap.set(cv2.CAP_PROP_POS_FRAMES, f); ok, img = cap.read()
+        _, balls = Detector(cam, cfg).detect_raw(img)
+        B = np.array(truth["ball"][f])
+        found += any(np.hypot(*(b.X[:2] - B[:2])) < 1.0 for b in balls if np.all(np.isfinite(b.X)))
+    assert found >= 6                                   # ballon repéré sans connaître sa couleur
+    assert ball_learn.choose_model(tmp_path, "rose") is None      # jamais le modèle « jaune » pour un autre ballon
+    (tmp_path / "ballon_tri.npz").write_bytes(b"x")
+    assert ball_learn.choose_model(tmp_path, "rose") == tmp_path / "ballon_tri.npz"
