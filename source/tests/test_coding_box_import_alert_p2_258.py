@@ -76,14 +76,20 @@ def test_box_sheet_quick_import_alert_in_browser(tmp_path):
         page.goto(f"http://aqua.test/matches/{match_id}/codage")
         page.wait_for_timeout(300)
         page.set_input_files("#imp", str(box))
-        page.wait_for_timeout(1500)
+        page.wait_for_timeout(300)
+        # P3-520 : « Importer » passe le fichier au formulaire d'import complet (options par fichier), puis l'envoi
+        # mène au bandeau d'import du rapport (plus complet que l'ancienne alerte).
         info = page.inner_text('#saveinfo')
+        assert "1 fichier prêt" in info, info
+        assert page.locator("#codingSwapFiles input[name=fichiers_inverses]").count() == 1
+        page.click("#serverImport button[type=submit]")
+        page.wait_for_timeout(1500)
+        banner = page.inner_text("body")
         browser.close()
     assert not errors, errors
     confirm = [m for t, m in dialogs if t == "confirm"]
-    alert = [m for t, m in dialogs if t == "alert"]
     assert confirm and "feuille de totaux par joueuse est enregistrée à part" in confirm[0]
-    assert alert and alert[0].startswith("Feuille de totaux : 2 joueuses enregistrées (codage action par action inchangé)"), (alert, info)
-    assert "0 événement" not in alert[0]
+    assert "Feuille de totaux : 2 joueuses enregistrées." in banner, banner[:600]
+    assert "0 événement" not in banner
     # le codage est intact
     assert client.get(f"/matches/{match_id}/statistiques.csv").text.count("\n") >= 3

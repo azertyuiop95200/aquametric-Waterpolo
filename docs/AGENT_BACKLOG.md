@@ -3712,6 +3712,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   comparatif / tableur équipes, ni comparé au codage ; conservé à l'enregistrement (`to_csv` / `from_csv`) et réuni entre
   deux fichiers (valeurs différentes = ligne refusée). Case illisible = ligne refusée (« entier signé »). Une colonne +/-
   seule ne fait pas une feuille de totaux. `tests/test_box_plus_minus_p2_504.py` (5).
+- [x] **P3-520** (passage 301, lacune du passage 300) Bouton « Importer » du journal de codage aligné sur le formulaire
+  d'import : les fichiers choisis passent (DataTransfer) dans le formulaire complet `#serverImport`, ce qui affiche les
+  options par fichier (A / B inversées, période déclarée, « joueuse absente = 0 ») et reprend les noms d'équipes /
+  catégorie saisis sur la page (champs cachés) ; l'envoi mène au bandeau d'import du rapport (erreurs, contrôles de la
+  feuille, plus complet que l'ancienne alerte). L'envoi direct en JSON ne reste qu'en secours (navigateur sans
+  DataTransfer). Soumission du formulaire : « Remplacer » demande confirmation et coupe l'enregistrement automatique en
+  attente ; « Ajouter » enregistre d'abord le codage non enregistré (sinon perdu). Vérifié dans Chromium (2 CSV → 2
+  événements, noms d'équipe transmis). `templates/match_coding.html`. `tests/test_coding_import_handoff_p3_520.py` (2) ;
+  `test_coding_box_import_alert_p2_258` (navigateur) adapté au nouveau parcours, aussi strict (confirmation + bandeau
+  « Feuille de totaux : 2 joueuses enregistrées. », jamais « 0 événement », codage intact).
 - [x] **P2-519** (passage 300, lacune des passages 297–299) Feuilles de totaux par joueuse par période : case DÉCLARÉE
   « une joueuse absente d'une feuille n'a pas joué cette période » (`periodes_absentes_zero`, jamais cochée par défaut,
   affichée dès 2 fichiers). Cochée : la joueuse absente compte 0 en Pn pour les seules colonnes que la feuille Pn donne
@@ -9545,3 +9555,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : P3-1 une fois la CI mobile verte, ou bouton « Importer » du codage aligné sur le formulaire d'import.
+
+
+### 2026-12-16 ~00:40–01:25 UTC (passage 301)
+- Audit : P0/P1 restants toujours bloqués côté humain (P1-31 : PR #111 ouverte, non fusionnée ; P1-296 : vraie capture
+  YouTube ; P0-10 (e) / P0-14 (b–d) : vraies vidéos 1080p) ; aucun commit externe depuis le passage 300.
+- Fait (entrées 1/2 « fichier(s) de stats », lacune du passage 300) : P3-520 (« Importer » du codage → formulaire
+  d'import complet avec options par fichier ; secours JSON conservé).
+- Tests : 2 cas ajoutés (1 fichier), 1 test navigateur P2-258 adapté au parcours voulu (aussi strict) ; suite complète
+  locale (fichiers rapidocr ignorés) : 3 405 passés / 22 sautés (10 min 39, avant push).
+- Lacunes : aucune nouvelle côté import ; le parcours « Ajouter » avec codage non enregistré n'a pas de test navigateur.
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : test navigateur « Ajouter » + codage non enregistré, ou P3-1 une fois la CI mobile verte.

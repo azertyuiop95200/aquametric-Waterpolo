@@ -296,7 +296,21 @@ $('#csv').onclick=()=>{const a=document.createElement('a');a.href=URL.createObje
 // « Importer » passe par l'import serveur (synonymes, Excel, validation, lignes rejetées listées) : plus de lecture
 // naïve côté navigateur qui remplaçait le codage sans contrôle ni gestion des guillemets (P1-52).
 $('#impBtn').onclick=()=>$('#imp').click();
+// P3-520 : les fichiers choisis par « Importer » passent dans le formulaire d'import complet (options par fichier :
+// A / B inversées, période déclarée, « joueuse absente = 0 ») ; l'envoi direct ne reste qu'en secours (navigateur ancien).
+const SF=document.querySelector('#serverImport form'),SFF=SF&&SF.querySelector('input[type=file][name=files]');
+function handOff(fs){if(!SF||!SFF||typeof DataTransfer!=='function')return false;try{const dt=new DataTransfer();fs.forEach(f=>dt.items.add(f));SFF.files=dt.files}catch(_){return false}
+ if(!SFF.files||SFF.files.length!==fs.length)return false;SFF.dispatchEvent(new Event('change',{bubbles:true}));
+ [['equipe_a','#nA'],['equipe_b','#nB'],['categorie','#cat']].forEach(([n,q])=>{let h=SF.querySelector('input[type=hidden][name='+n+']');if(!h){h=document.createElement('input');h.type='hidden';h.name=n;SF.appendChild(h)}h.value=$(q).value});
+ $('#serverImport').scrollIntoView({block:'start'});const b=SF.querySelector('button[type=submit]');if(b)b.focus();
+ $('#saveinfo').textContent=fs.length+(fs.length>1?' fichiers prêts':' fichier prêt')+' : vérifier les options ci-dessous puis « Importer et voir le rapport »';return true}
+if(SF)SF.addEventListener('submit',async e=>{const m=SF.querySelector('select[name=mode]'),rep=!m||m.value==='remplacer';
+ if(rep){if(st.ev.length&&!confirm('Remplacer les '+st.ev.length+' événements du codage par les fichiers importés ? (Une feuille de totaux par joueuse est enregistrée à part, sans toucher au codage.)')){e.preventDefault();return}
+  clearTimeout(timer);dirty=false;try{localStorage.setItem(KEY,JSON.stringify({parts:PARTS_SIG,ev:[],sync:st.sync,dirty:false}))}catch(_){}return}
+ // « Ajouter » : le codage non encore enregistré est d'abord enregistré, sinon il serait perdu.
+ if(dirty){e.preventDefault();clearTimeout(timer);await push();if(!dirty)SF.submit()}});
 $('#imp').onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length)return;
+ if(handOff(fs))return;
  if(st.ev.length&&!confirm('Remplacer les '+st.ev.length+' événements du codage par « '+fs.map(f=>f.name).join(', ')+' » ? (Une feuille de totaux par joueuse est enregistrée à part, sans toucher au codage.)'))return;
  const was=dirty;clearTimeout(timer);dirty=false;$('#saveinfo').textContent='import en cours…';
  const fd=new FormData();fs.forEach(f=>fd.append('files',f));fd.append('mode','remplacer');if($('#fileTeam'))fd.append('equipe_fichiers',$('#fileTeam').value);if($('#timeColumn'))fd.append('colonne_temps',$('#timeColumn').value);fd.append('equipe_a',$('#nA').value);fd.append('equipe_b',$('#nB').value);fd.append('categorie',$('#cat').value);if($('#venue'))fd.append('notre_equipe',$('#venue').value);
