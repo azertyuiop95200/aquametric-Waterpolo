@@ -724,99 +724,31 @@ def _config_from_params(params: dict):
 
 
 @router.post("/tracking-3d/jobs/{job_id}/jeu-apprentissage")
-def export_training_set(job_id: int, request: Request, n: int = 300, db: Session = Depends(get_db)):
-    """R38 : jeu d'apprentissage tiré de CE match, sans annotation à la main. Chaque détection candidate (bonnets
-    et ballon, seuils de couleur élargis pour le ballon) est découpée en vignette 32 × 32 et étiquetée par
-    l'analyse déjà faite : bonnet « vrai » s'il tombe sur une piste longue, ballon « vrai » s'il tombe sur le
-    ballon suivi (trajectoire physique) ; « faux » s'il est loin de tout. Enregistré dans models/ pour
-    entraîner un tri appris."""
-    import csv as _csv
-    from collections import defaultdict
-    import cv2
-    import numpy as np
-    from tracking3d.calib_check import load_track
-    from tracking3d.detect import Detector
-    from tracking3d.video import open_video
-    from tracking3d.world_fit import GoalFrameTrack, goal_lines, track_k1, undistort_image
+def export_training_set(job_id: int, request: Request, n: int = 400, db: Session = Depends(get_db)):
+    """R38 : jeu d'apprentissage du ballon tiré de CE match, sans annotation à la main. Chaque candidat jaune
+    (seuils de couleur de l'analyse) est découpé en vignette 32 × 32 et étiqueté par l'analyse déjà faite :
+    « ballon » s'il tombe sur le ballon retenu (filtres monde + trajectoire), « pas ballon » s'il en est loin.
+    Enregistré dans models/ pour entraîner un tri appris du ballon."""
+    import traceback
+    from tracking3d import ball_learn
     job = _job(db, _user(request, db), job_id)
-    d = _dir(job)
-    params = json.loads(job.params_json or "{}")
-    cfg = _config_from_params(params)
-    base = load_track(json.loads((d / "camera_track.json").read_text(encoding="utf-8")))
-    L0 = float(params.get("pool_length", 25.0))
-    g0, g1 = goal_lines(base, L0)
-    track = GoalFrameTrack(base, g0) if (g0, g1) != (0.0, L0) else base
-    k1 = track_k1(base)
-    # pistes longues et ballon suivi, par image
-    traj = defaultdict(list)
-    dur = defaultdict(lambda: [1e9, -1e9])
-    with open(d / "trajectoires.csv", encoding="utf-8") as f:
-        rows = list(_csv.DictReader(f))
-    for r in rows:
-        dd = dur[r["id"]]
-        t = float(r["t_s"])
-        dd[0], dd[1] = min(dd[0], t), max(dd[1], t)
-    for r in rows:
-        if dur[r["id"]][1] - dur[r["id"]][0] >= 30:
-            traj[int(r["frame"])].append((float(r["x_m"]), float(r["y_m"])))
-    ball = {}
-    with open(d / "ballon.csv", encoding="utf-8") as f:
-        for r in _csv.DictReader(f):
-            if r.get("x_m") and r.get("etat") in ("libre", "vol", "tenu"):
-                ball[int(r["frame"])] = (float(r["x_m"]), float(r["y_m"]))
-    cap = open_video(_video_path(job))
-    fps = float(cap.get(5) or 25.0)
-    frames_b = sorted(ball)
-    frames_t = sorted(traj)
-    pick = sorted(set(frames_b[:: max(1, len(frames_b) // (n // 2 or 1))] + frames_t[:: max(1, len(frames_t) // (n // 2 or 1))]))
-    X, Y, C = [], [], []
+    cfg = _config_from_params(json.loads(job.params_json or "{}"))
+    out = Path(__file__).resolve().parent / "models" / f"jeu_ballon_{job_id}.npz"
+    try:
+        return ball_learn.export_set(_dir(job), _video_path(job), cfg, out, n=n)
+    except Exception as exc:  # diagnostic lisible plutôt qu'une erreur 500 muette
+        raise HTTPException(status_code=500, detail=traceback.format_exc()[-1500:]) from exc
 
-    def patch(img, u, v, r):
-        s_ = int(max(8, 2.5 * r))
-        x0, y0 = int(u) - s_, int(v) - s_
-        if x0 < 0 or y0 < 0 or x0 + 2 * s_ > img.shape[1] or y0 + 2 * s_ > img.shape[0]:
-            return None
-        return cv2.resize(img[y0:y0 + 2 * s_, x0:x0 + 2 * s_], (32, 32), interpolation=cv2.INTER_AREA)
 
-    for fr_i in pick:
-        cap.set(1, fr_i)
-        ok, img = cap.read()
-        if not ok:
-            continue
-        img = undistort_image(img, k1)
-        t = fr_i / fps
-        cam = track.camera_at(t)
-        det = Detector(cam, cfg)
-        caps, balls = det.detect_raw(img)
-        for dt_ in caps:
-            if dt_.cls not in ("A", "B", "GK") or not np.all(np.isfinite(dt_.X)):
-                continue
-            ds = [np.hypot(dt_.X[0] - x, dt_.X[1] - y) for x, y in traj.get(fr_i, [])]
-            if not traj.get(fr_i):
-                continue
-            lab = 1 if min(ds) <= 0.7 else (0 if min(ds) >= 2.0 else -1)
-            pt = patch(img, dt_.u, dt_.v, dt_.r_px)
-            if lab >= 0 and pt is not None:
-                X.append(pt); Y.append(lab); C.append({"A": 0, "B": 1, "GK": 2}[dt_.cls])
-        if fr_i in ball:
-            bx, by = ball[fr_i]
-            for dt_ in balls:
-                if not np.all(np.isfinite(dt_.X)):
-                    continue
-                dist = np.hypot(dt_.X[0] - bx, dt_.X[1] - by)
-                lab = 1 if dist <= 0.6 else (0 if dist >= 3.0 else -1)
-                pt = patch(img, dt_.u, dt_.v, dt_.r_px)
-                if lab >= 0 and pt is not None:
-                    X.append(pt); Y.append(lab); C.append(3)
-    cap.release()
-    out = Path(__file__).resolve().parent / "models"
-    out.mkdir(exist_ok=True)
-    f = out / f"jeu_apprentissage_{job_id}.npz"
-    np.savez_compressed(f, X=np.array(X, np.uint8), y=np.array(Y, np.int8), cls=np.array(C, np.int8))
-    yy, cc = np.array(Y), np.array(C)
-    return {"fichier": str(f), "vignettes": len(Y),
-            "par_classe": {k: [int(((cc == i) & (yy == 1)).sum()), int(((cc == i) & (yy == 0)).sum())]
-                           for i, k in enumerate(("A", "B", "GK", "ballon"))}}
+@router.get("/tracking-3d/fichier-modele/{nom}")
+def model_file(nom: str, request: Request, db: Session = Depends(get_db)):
+    """Télécharge un fichier de models/ (jeux d'apprentissage) pour l'entraînement hors application."""
+    _user(request, db)
+    nom = "".join(ch for ch in nom if ch.isalnum() or ch in "._-")
+    f = Path(__file__).resolve().parent / "models" / nom
+    if not f.is_file() or not nom.endswith(".npz"):
+        raise HTTPException(status_code=404, detail="Fichier introuvable.")
+    return Response(content=f.read_bytes(), media_type="application/octet-stream")
 
 
 @router.get("/tracking-3d/jobs/{job_id}/ballon-test")
