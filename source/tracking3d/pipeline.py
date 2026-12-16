@@ -126,7 +126,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
             # R38 : tri appris du ballon (vignettes du match, cf. ball_learn) : écarte plots, flotteurs et
             # publicités jaunes, et donne au vrai ballon (souvent tenu, à moitié caché) la meilleure note
             try:
-                ps = sorter.score(frame, balls_)
+                ps = sorter.score(frame, balls_, [ball_learn.ball_radius(d.cam, cfg, b_) for b_ in balls_])
                 balls_ = sorted((replace(b_, score=p_) for b_, p_ in zip(balls_, ps) if p_ >= 0.35),
                                 key=lambda b_: -b_.score)
             except Exception:  # noqa: BLE001

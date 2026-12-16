@@ -18,6 +18,18 @@ import numpy as np
 PATCH = 32
 
 
+def ball_radius(cam, cfg, d):
+    """Rayon apparent du ballon (px) à l'endroit du candidat : la vignette est cadrée sur le ballon entier, même
+    quand le candidat n'est qu'un panneau coloré (ballon multicolore)."""
+    try:
+        r = 0.7 * float(cam.apparent_radius_px(d.X, cfg.ball_radius_m))
+        if np.isfinite(r) and r > 1:
+            return max(r, float(d.r_px))
+    except Exception:  # noqa: BLE001
+        pass
+    return float(d.r_px)
+
+
 def _patch(img, u, v, r):
     s = int(max(8, 2.5 * r))
     x0, y0 = int(u) - s, int(v) - s
@@ -220,7 +232,7 @@ def train(sets, rounds=2, hi=0.8, lo=0.3, manual=None, manual_weight=5):
     par une joueuse). Après un premier passage, les vignettes « pas ballon » jugées ballon avec certitude
     (> hi, en validation croisée) deviennent « ballon », celles entre lo et hi sont mises de côté."""
     Xs, ys, gs = [], [], []
-    for k, s in enumerate(sets):
+    for k, s in enumerate(sets or []):
         z = np.load(s)
         Xs.append(z["X"]); ys.append(z["y"]); gs.append(k * 1_000_000 + z["meta"][:, 0])
     fixed = [np.zeros(len(v), bool) for v in ys]
@@ -254,8 +266,9 @@ class Sorter:
     def __init__(self, clf: BallClassifier):
         self.clf = clf
 
-    def score(self, frame, balls):
-        pts = [_patch(frame, d.u, d.v, d.r_px) for d in balls]
+    def score(self, frame, balls, radii=None):
+        radii = radii if radii is not None else [d.r_px for d in balls]
+        pts = [_patch(frame, d.u, d.v, r) for d, r in zip(balls, radii)]
         ok = [i for i, p in enumerate(pts) if p is not None]
         out = [0.5] * len(balls)
         if ok:

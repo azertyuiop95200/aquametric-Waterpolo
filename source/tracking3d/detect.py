@@ -224,7 +224,8 @@ class Detector:
         return int(perm.sum()) if len(frames) else 0
 
     # ----------------------------------------------------------------------------
-    def _blobs(self, mask, cls, z, radius_m, max_n, x0=0, y0=0, hsv=None, white=False):
+    def _blobs(self, mask, cls, z, radius_m, max_n, x0=0, y0=0, hsv=None, white=False, partial=False):
+        """partial : ballon multicolore (panneaux) — la couleur cherchée ne couvre qu'une partie du disque."""
         cfg = self.cfg
         hx0, hy0 = x0, y0                       # origine de « hsv » (cadre de détection)
         # R28 : ne travailler que sur le cadre englobant les pixels de la couleur (souvent une petite partie de
@@ -257,7 +258,7 @@ class Detector:
             if not np.all(np.isfinite(X)):
                 continue
             # R29 : rien hors du bassin (public, bancs, bord) — 1 m de marge pour les bonnets, 2 m pour le ballon
-            mg = 2.0 if cls == "ball" else 1.0
+            mg = 3.0 if cls == "ball" else 1.0
             # bord proche (côté caméra) : les têtes des arbitres et des entraîneurs y passent -> 0,3 m seulement
             if not (-mg <= X[0] <= cfg.pool.length + mg and -(0.3 if cls != "ball" else mg) <= X[1] <= cfg.pool.width + mg):
                 continue
@@ -314,12 +315,15 @@ class Detector:
                 continue
             fill = area / float(bw * bh)
             aspect = min(bw, bh) / max(bw, bh)
-            if cls == "ball":
+            if cls == "ball" and partial:
+                # seul un panneau peut être visible (≈ 15 % du disque) ; le tri appris fait le reste
+                ok = 0.15 < ratio < hi * 1.6
+            elif cls == "ball":
                 # le ballon en l'air est plus proche de la caméra -> peut paraître plus gros
                 ok = lo * 0.8 < ratio < hi * 1.6
             else:
                 ok = lo < ratio < hi
-            if not ok or aspect < 0.35 or fill < 0.35:
+            if not ok or aspect < (0.25 if partial else 0.35) or fill < (0.25 if partial else 0.35):
                 continue
             if white:
                 # R33 : bonnets blancs contre reflets et écume (vus sur le match réel) : un bonnet est un disque
@@ -379,7 +383,16 @@ class Detector:
             mBall = cm["ball"] & volume
         else:
             mBall = contrast_mask(frame, water, cm["A"] | cm["B"] | cm["GK"]) & volume
-        balls = self._blobs(mBall, "ball", cfg.hand_height_m, cfg.ball_radius_m, 8, x0, y0)
+        multi = len(cfg.ball.ranges) >= 2
+        if multi:
+            # les bonnets rouges des gardiennes ne sont pas le ballon : on efface seulement les gardiennes
+            # réellement détectées (le rouge du ballon a la même teinte que leur bonnet)
+            mBall = mBall.copy()
+            for d_ in dets:
+                if d_.cls == "GK":
+                    cv2.circle(mBall, (int(d_.u - x0), int(d_.v - y0)), int(1.3 * d_.r_px) + 2, 0, -1)
+        balls = self._blobs(mBall, "ball", cfg.hand_height_m, cfg.ball_radius_m, 40 if multi else 8, x0, y0,
+                            partial=multi)
         return dets, balls
 
     def filter_static(self, balls, trust=None):

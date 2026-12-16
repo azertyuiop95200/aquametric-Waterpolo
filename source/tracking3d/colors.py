@@ -15,6 +15,10 @@ COLOR_LABELS = {"blanc": "Blanc", "bleu": "Bleu", "bleu_fonce": "Bleu foncé", "
 # ballon multicolore : repérage par contraste avec l'eau (tout objet compact qui n'est ni l'eau ni un bonnet),
 # le tri appris du match (ball_learn) faisant ensuite le choix.
 BALL_COLORS = {"jaune": [[18, 110, 120, 34, 255, 255]], "rose": [[145, 50, 90, 165, 255, 255]],
-               "orange": [[5, 130, 130, 17, 255, 255]], "autre": []}
-BALL_LABELS = {"jaune": "Jaune", "rose": "Rose / magenta", "orange": "Orange",
+               "orange": [[5, 130, 130, 17, 255, 255]],
+               # ballon tricolore blanc / rouge-rose / bleu (type Mikasa, GWP–CNM) : on cherche les panneaux
+               # rouge-rose (teinte 160-180 ou 0-6) et bleu marine ; le blanc seul se confond avec les bonnets.
+               "tricolore": [[155, 60, 70, 179, 255, 255], [0, 110, 90, 6, 255, 255]],
+               "autre": []}
+BALL_LABELS = {"jaune": "Jaune", "rose": "Rose / magenta", "orange": "Orange", "tricolore": "Blanc / rouge / bleu (tricolore)",
                "autre": "Autre / inconnue (contraste avec l'eau + tri appris)"}

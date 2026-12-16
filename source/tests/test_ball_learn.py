@@ -85,7 +85,7 @@ def test_review_sample_picture_and_manual_labels(tmp_path):
         ball_review.record(jd, {"frame": b["frame"], "verdict": "bon", "candidat": b["best"]})
         ball_review.record(jd, {"frame": s[1]["frame"], "verdict": "ici", "candidat": None, "u": 400.0, "v": 300.0})
         X, y = ball_review.manual_set(jd, out / "video.mp4", Config())
-        assert list(y) == [1, 1] and X.shape[1:] == (32, 32, 3)
+        assert int(y.sum()) >= 2 and X.shape[1:] == (32, 32, 3)
         assert ball_review.summary([jd])["total"] == 2
     finally:
         ball_learn.job_context = orig

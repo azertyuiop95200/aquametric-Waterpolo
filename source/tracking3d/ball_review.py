@@ -60,9 +60,11 @@ def candidates(job_dir, video, cfg, frame, ball_color="jaune"):
     img, fps, _ = _read(video, frame, k1)
     if img is None:
         return None, []
-    _, balls = Detector(track.camera_at(frame / fps), cfg).detect_raw(img)
+    det = Detector(track.camera_at(frame / fps), cfg)
+    _, balls = det.detect_raw(img)
     sorter = ball_learn.load_sorter(ball_learn.choose_model(job_dir, ball_color))
-    ps = sorter.score(img, balls) if (sorter is not None and balls) else [b.score for b in balls]
+    radii = [ball_learn.ball_radius(det.cam, cfg, b) for b in balls]
+    ps = sorter.score(img, balls, radii) if (sorter is not None and balls) else [b.score for b in balls]
     cands = sorted(({"u": float(b.u), "v": float(b.v), "r": float(b.r_px), "p": round(float(p), 3)}
                     for b, p in zip(balls, ps)), key=lambda c: -c["p"])
     return img, cands
@@ -118,22 +120,45 @@ def picture(job_dir, video, cfg, frame, u=None, v=None, r=None):
 
 
 def manual_set(job_dir, video, cfg, default_r=6.0):
-    """Vignettes étiquetées à partir des avis : bon -> ballon ; faux / pas visible -> pas ballon ; « ici » ->
-    le candidat est faux ET le point cliqué est le ballon."""
-    track, k1, _ = ball_learn.job_context(job_dir, cfg)
+    """Vignettes étiquetées à partir des avis. Sur chaque image vue : candidats du détecteur près du ballon
+    cliqué (< 15 px) = ballon, loin (> 40 px) = pas ballon ; le point cliqué lui-même = ballon ; « faux » et
+    « pas visible » : tous les candidats = pas ballon ; « bon » : le candidat montré = ballon."""
+    import copy
+    from .detect import Detector
+    track, k1, cfg = ball_learn.job_context(job_dir, copy.deepcopy(cfg))
     X, y = [], []
     for a in avis(job_dir):
-        img, _, _ = _read(video, a["frame"], k1)
+        img, fps, _ = _read(video, a["frame"], k1)
         if img is None:
             continue
-        c = a.get("candidat") or {}
-        r = float(c.get("r") or default_r)
-        if c:
-            pt = ball_learn._patch(img, c["u"], c["v"], r)
+        det = Detector(track.camera_at(a["frame"] / fps), cfg)
+        _, balls = det.detect_raw(img)
+        verdict, c = a["verdict"], a.get("candidat") or {}
+        click = (float(a["u"]), float(a["v"])) if verdict == "ici" and a.get("u") is not None else None
+        shown = (float(c["u"]), float(c["v"])) if c else None
+        for b in balls:
+            r = ball_learn.ball_radius(det.cam, cfg, b)
+            if click is not None:
+                dd = float(np.hypot(b.u - click[0], b.v - click[1]))
+                lab = 1 if dd < 15 else (0 if dd > 40 else -1)
+            elif verdict == "bon":
+                lab = 1 if shown and np.hypot(b.u - shown[0], b.v - shown[1]) < 6 else -1
+            else:
+                lab = 0
+            pt = ball_learn._patch(img, b.u, b.v, r) if lab >= 0 else None
             if pt is not None:
-                X.append(pt); y.append(1 if a["verdict"] == "bon" else 0)
-        if a["verdict"] == "ici" and a.get("u") is not None:
-            pt = ball_learn._patch(img, a["u"], a["v"], r)
+                X.append(pt); y.append(lab)
+        if click is not None:
+            Xc = det.cam.backproject_to_height(list(click), cfg.hand_height_m)
+            try:
+                r = 0.7 * float(det.cam.apparent_radius_px(Xc, cfg.ball_radius_m))
+            except Exception:  # noqa: BLE001
+                r = default_r
+            pt = ball_learn._patch(img, click[0], click[1], r if np.isfinite(r) and r > 1 else default_r)
+            if pt is not None:
+                X.append(pt); y.append(1)
+        if verdict == "bon" and shown is not None:
+            pt = ball_learn._patch(img, shown[0], shown[1], float(c.get("r") or default_r))
             if pt is not None:
                 X.append(pt); y.append(1)
     return np.array(X, np.uint8).reshape(-1, ball_learn.PATCH, ball_learn.PATCH, 3), np.array(y, np.int8)
@@ -150,3 +175,72 @@ def summary(job_dirs):
     n = sum(tot.values())
     ok = tot["bon"] + tot["rien_bon"]
     return {**tot, "total": n, "justes_pct": round(100 * ok / n, 1) if n else None}
+
+
+def diagnose(job_dir, video, cfg, ball_color="jaune", essai=None):
+    """Pour chaque avis « ici » / « faux » : qu'avait le détecteur près du vrai ballon ? (candidat brut présent
+    mais mal noté par le tri, ou aucun candidat : couleur, taille ou masque d'eau). Renvoie aussi des vignettes
+    96×96 centrées sur le clic et sur le candidat refusé, pour une planche."""
+    import copy
+    from .detect import Detector
+    track, k1, cfg = ball_learn.job_context(job_dir, copy.deepcopy(cfg))
+    sorter = ball_learn.load_sorter(ball_learn.choose_model(job_dir, ball_color))
+    if essai:                                      # essai d'une autre couleur de ballon, sans tri appris
+        from .colors import BALL_COLORS
+        from .config import ColorRange
+        cfg.ball = ColorRange(BALL_COLORS[essai])
+        sorter = None
+    rows, tiles = [], []
+    for a in avis(job_dir):
+        img, fps, _ = _read(video, a["frame"], k1)
+        if img is None:
+            continue
+        det = Detector(track.camera_at(a["frame"] / fps), cfg)
+        _, balls = det.detect_raw(img)
+        radii = [ball_learn.ball_radius(det.cam, cfg, b) for b in balls]
+        ps = sorter.score(img, balls, radii) if (sorter is not None and balls) else [b.score for b in balls]
+        row = {"frame": a["frame"], "verdict": a["verdict"], "candidat": a.get("candidat"), "n_cand": len(balls)}
+        if a["verdict"] == "ici" and a.get("u") is not None:
+            u, v = float(a["u"]), float(a["v"])
+            near = sorted(((float(np.hypot(b.u - u, b.v - v)), float(p), float(b.r_px)) for b, p in zip(balls, ps)))
+            row["plus_proche_px"] = round(near[0][0], 1) if near else None
+            row["p_plus_proche"] = round(near[0][1], 3) if near else None
+            row["r_plus_proche"] = round(near[0][2], 1) if near else None
+            # couleur au clic : médiane HSV d'un disque de 4 px
+            hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+            yy, xx = np.ogrid[:img.shape[0], :img.shape[1]]
+            m = (yy - v) ** 2 + (xx - u) ** 2 <= 16
+            row["hsv_clic"] = [int(x) for x in np.median(hsv[m], axis=0)] if m.any() else None
+            # dans l'eau / volume ?
+            iv, iu = int(round(v)), int(round(u))
+            if 0 <= iv < img.shape[0] and 0 <= iu < img.shape[1]:
+                row["dans_volume"] = bool(det.volume_mask[iv, iu])
+                row["dans_eau"] = bool(det.water_mask[iv, iu])
+            tiles.append(_tile(img, u, v, (0, 255, 0)))
+        if a.get("candidat"):
+            c = a["candidat"]
+            tiles.append(_tile(img, c["u"], c["v"], (0, 0, 255)))
+        rows.append(row)
+    return rows, tiles
+
+
+def _tile(img, u, v, col, z=48):
+    x0, y0 = int(u) - z, int(v) - z
+    t = np.zeros((2 * z, 2 * z, 3), np.uint8)
+    xs0, ys0 = max(0, x0), max(0, y0)
+    xs1, ys1 = min(img.shape[1], x0 + 2 * z), min(img.shape[0], y0 + 2 * z)
+    if xs1 > xs0 and ys1 > ys0:
+        t[ys0 - y0:ys1 - y0, xs0 - x0:xs1 - x0] = img[ys0:ys1, xs0:xs1]
+    t = cv2.resize(t, (192, 192), interpolation=cv2.INTER_NEAREST)
+    cv2.rectangle(t, (0, 0), (191, 191), col, 3)
+    return t
+
+
+def montage(tiles, per_row=8):
+    if not tiles:
+        return None
+    blank = np.zeros_like(tiles[0])
+    rows = [np.hstack(tiles[i:i + per_row] + [blank] * (per_row - len(tiles[i:i + per_row])))
+            for i in range(0, len(tiles), per_row)]
+    ok, buf = cv2.imencode(".jpg", np.vstack(rows), [cv2.IMWRITE_JPEG_QUALITY, 88])
+    return buf.tobytes() if ok else None

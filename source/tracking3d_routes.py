@@ -741,7 +741,7 @@ def export_training_set(job_id: int, request: Request, n: int = 400, db: Session
 
 
 @router.post("/tracking-3d/apprendre-ballon")
-def learn_ball(request: Request, jobs: str, n: int = 400, db: Session = Depends(get_db)):
+def learn_ball(request: Request, jobs: str, n: int = 400, auto: int = 1, db: Session = Depends(get_db)):
     """Apprend le tri du ballon sur les quarts d'UN match (jobs=10,11,12,13), quelle que soit la couleur du
     ballon : vignettes auto-étiquetées par l'analyse déjà faite, puis modèle écrit dans chaque quart
     (ballon_tri.npz), utilisé à la prochaine analyse de ces fichiers."""
@@ -751,7 +751,7 @@ def learn_ball(request: Request, jobs: str, n: int = 400, db: Session = Depends(
     ids = [int(x) for x in jobs.split(",") if x.strip().isdigit()]
     try:
         sets, info = [], {}
-        for jid in ids:
+        for jid in ids if auto else []:
             job = _job(db, user, jid)
             cfg = _config_from_params(json.loads(job.params_json or "{}"))
             out = _dir(job) / "jeu_ballon.npz"
@@ -764,8 +764,6 @@ def learn_ball(request: Request, jobs: str, n: int = 400, db: Session = Depends(
                 info[jid] = ball_learn.export_set(_dir(job), _video_path(job), cfg, out, n=n)
             if info[jid]["ballon"] >= 5:
                 sets.append(out)
-        if not sets:
-            raise HTTPException(status_code=409, detail="Pas assez de ballons retenus par l'analyse pour apprendre.")
         from tracking3d import ball_review
         mX, my = [], []
         for jid in ids:
@@ -775,6 +773,8 @@ def learn_ball(request: Request, jobs: str, n: int = 400, db: Session = Depends(
             mX.append(x_); my.append(y_)
         import numpy as np
         manual = (np.concatenate(mX), np.concatenate(my)) if mX else None
+        if not sets and (manual is None or int(manual[1].sum()) < 5):
+            raise HTTPException(status_code=409, detail="Pas assez de ballons (analyse ou avis) pour apprendre.")
         clf, stats = ball_learn.train(sets, manual=manual)
         stats["avis_a_la_main"] = int(len(manual[1])) if manual is not None else 0
         for jid in ids:
@@ -846,7 +846,7 @@ async function score(){ const r = await fetch(`/tracking-3d/ballon-bilan?jobs=${
   document.getElementById('score').textContent = s.total ? `${s.total} réponses · détecteur juste ${s.justes_pct} %` : ''; }
 async function apprendre(){
   document.getElementById('msg').textContent = 'Apprentissage en cours (quelques minutes)…';
-  const r = await fetch(`/tracking-3d/apprendre-ballon?jobs=${JOBS}`, {method:'POST'});
+  const r = await fetch(`/tracking-3d/apprendre-ballon?jobs=${JOBS}&auto=${new URLSearchParams(location.search).get('auto') || 0}`, {method:'POST'});
   document.getElementById('msg').textContent = r.ok ? 'Modèle réappris : les nouvelles images utilisent tes réponses.' : 'Erreur : ' + (await r.text()).slice(0,300);
   queue = []; next();
 }
@@ -903,6 +903,89 @@ def ball_review_summary(request: Request, jobs: str, db: Session = Depends(get_d
     user = _user(request, db)
     ids = [int(x) for x in jobs.split(",") if x.strip().isdigit()]
     return ball_review.summary([_dir(_job(db, user, j)) for j in ids])
+
+
+@router.get("/tracking-3d/ballon-diagnostic")
+def ball_review_diagnostic(request: Request, jobs: str, planche: int = 0, essai: str | None = None,
+                           db: Session = Depends(get_db)):
+    """Analyse des avis donnés à la main : ce que le détecteur avait près du vrai ballon. planche=1 : image JPEG
+    (vert = clic sur le vrai ballon, rouge = candidat retenu à tort)."""
+    from tracking3d import ball_review
+    user = _user(request, db)
+    rows, tiles = [], []
+    for jid in [int(x) for x in jobs.split(",") if x.strip().isdigit()]:
+        job = _job(db, user, jid)
+        params = json.loads(job.params_json or "{}")
+        r_, t_ = ball_review.diagnose(_dir(job), _video_path(job), _config_from_params(params),
+                                      params.get("ball_color", "jaune"), essai=essai if essai in BALL_COLORS else None)
+        rows += [dict(x, job=jid) for x in r_]
+        tiles += t_
+    if planche:
+        jpg = ball_review.montage(tiles)
+        if jpg is None:
+            raise HTTPException(status_code=404, detail="Aucun avis.")
+        return Response(content=jpg, media_type="image/jpeg")
+    return rows
+
+
+@router.post("/tracking-3d/ballon-clics-export")
+def ball_clicks_export(request: Request, jobs: str, db: Session = Depends(get_db)):
+    """Exporte dans models/clics_ballon.npz des découpes 96×96 (pleine résolution) autour des ballons cliqués et
+    des candidats refusés, pour régler la détection hors application."""
+    import numpy as np
+    from tracking3d import ball_learn, ball_review
+    user = _user(request, db)
+    C, L, M = [], [], []
+    for jid in [int(x) for x in jobs.split(",") if x.strip().isdigit()]:
+        job = _job(db, user, jid)
+        cfg = _config_from_params(json.loads(job.params_json or "{}"))
+        _, k1, _ = ball_learn.job_context(_dir(job), cfg)
+        for a in ball_review.avis(_dir(job)):
+            img, _, _ = ball_review._read(_video_path(job), a["frame"], k1)
+            if img is None:
+                continue
+            pts = []
+            if a["verdict"] == "ici" and a.get("u") is not None:
+                pts.append((a["u"], a["v"], 1))
+            if a.get("candidat"):
+                pts.append((a["candidat"]["u"], a["candidat"]["v"], 1 if a["verdict"] == "bon" else 0))
+            for u, v, lab in pts:
+                x0, y0 = int(u) - 48, int(v) - 48
+                if x0 < 0 or y0 < 0 or x0 + 96 > img.shape[1] or y0 + 96 > img.shape[0]:
+                    continue
+                C.append(img[y0:y0 + 96, x0:x0 + 96]); L.append(lab); M.append([jid, a["frame"], u, v])
+    out = Path(__file__).resolve().parent / "models" / "clics_ballon.npz"
+    np.savez_compressed(out, X=np.array(C, np.uint8), y=np.array(L, np.int8), meta=np.array(M, np.float32))
+    # images entières + caméra et réglages de chaque avis : pour rejouer la détection hors application
+    import pickle
+    import cv2
+    full = []
+    for jid in [int(x) for x in jobs.split(",") if x.strip().isdigit()]:
+        job = _job(db, user, jid)
+        cfg = _config_from_params(json.loads(job.params_json or "{}"))
+        track, k1, cfg = ball_learn.job_context(_dir(job), cfg)
+        for a in ball_review.avis(_dir(job)):
+            img, fps, _ = ball_review._read(_video_path(job), a["frame"], k1)
+            if img is None:
+                continue
+            ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 92])
+            full.append({"job": jid, "avis": a, "jpg": buf.tobytes(), "cam": track.camera_at(a["frame"] / fps),
+                         "cfg": cfg})
+    (out.parent / "clics_ballon_images.pkl").write_bytes(pickle.dumps(full))
+    return {"fichier": str(out), "n": len(L), "images": len(full)}
+
+
+@router.post("/tracking-3d/jobs/{job_id}/couleur-ballon")
+def set_ball_color(job_id: int, request: Request, c: str, db: Session = Depends(get_db)):
+    """Change la couleur du ballon d'un fichier (prise en compte par la vérification et la prochaine analyse)."""
+    if c not in BALL_COLORS:
+        raise HTTPException(status_code=422, detail="Couleur de ballon inconnue.")
+    job = _job(db, _user(request, db), job_id)
+    params = json.loads(job.params_json or "{}")
+    params["ball_color"] = c
+    job.params_json = json.dumps(params)
+    db.commit()
+    return {"job": job_id, "ball_color": c}
 
 
 @router.get("/tracking-3d/fichier-modele/{nom}")
