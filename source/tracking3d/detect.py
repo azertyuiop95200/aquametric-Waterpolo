@@ -242,10 +242,44 @@ class Detector:
                 continue
             # R29 : rien hors du bassin (public, bancs, bord) — 1 m de marge pour les bonnets, 2 m pour le ballon
             mg = 2.0 if cls == "ball" else 1.0
-            if not (-mg <= X[0] <= cfg.pool.length + mg and -mg <= X[1] <= cfg.pool.width + mg):
+            # bord proche (côté caméra) : les têtes des arbitres et des entraîneurs y passent -> 0,3 m seulement
+            if not (-mg <= X[0] <= cfg.pool.length + mg and -(0.3 if cls != "ball" else mg) <= X[1] <= cfg.pool.width + mg):
                 continue
             r_exp = float(self.cam.apparent_radius_px(X, radius_m))
             ratio = r_obs / max(r_exp, 1e-3)
+            if white and cls != "ball" and ratio >= hi:
+                # R37 : un bonnet blanc se colle au corps clair, aux bras et à l'écume en une seule grande tache
+                # (Q2 réel : 2 bonnets blancs trouvés sur 6). On cherche dans la tache des disques pleins de la
+                # taille d'un bonnet (maxima de la transformée de distance).
+                top, left = stats[i, cv2.CC_STAT_TOP], stats[i, cv2.CC_STAT_LEFT]
+                comp = (lab[top:top + bh, left:left + bw] == i).astype(np.uint8)
+                dist = cv2.distanceTransform(comp, cv2.DIST_L2, 3)
+                for _ in range(4):
+                    k = int(np.argmax(dist))
+                    py, px = divmod(k, dist.shape[1])
+                    dmax = float(dist[py, px])
+                    uu, vv_ = float(px + left + x0), float(py + top + y0)
+                    Xs = self.cam.backproject_to_height([uu, vv_], z)
+                    if not np.all(np.isfinite(Xs)):
+                        break
+                    re = float(self.cam.apparent_radius_px(Xs, radius_m))
+                    if dmax < 0.7 * re:
+                        break
+                    rr = int(max(1, round(1.4 * re)))
+                    dist[max(0, py - rr):py + rr + 1, max(0, px - rr):px + rr + 1] = 0
+                    if dmax > 1.8 * re:
+                        continue                   # tache pleine bien plus grosse qu'un bonnet : écume
+                    if not (-mg <= Xs[0] <= cfg.pool.length + mg and -0.3 <= Xs[1] <= cfg.pool.width + mg):
+                        continue
+                    if hsv is not None:
+                        oy, ox = int(vv_) - hy0, int(uu) - hx0
+                        r0 = int(max(1, re))
+                        patch = hsv[max(0, oy - r0):oy + r0 + 1, max(0, ox - r0):ox + r0 + 1, 2]
+                        if patch.size and (patch >= 250).mean() > 0.8:
+                            continue               # reflet saturé
+                    sc_ = 0.6 * float(np.exp(-abs(np.log(max(dmax, 1e-3) / re))))
+                    out.append(Detection(cls, uu, vv_, re, sc_, Xs))
+                continue
             fill = area / float(bw * bh)
             aspect = min(bw, bh) / max(bw, bh)
             if cls == "ball":
