@@ -248,6 +248,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     ball2d = track_ball_2d(ball_dets, fps)
     holder = compute_possession(vcam, cfg, ball2d, players, fps)
     ball3d, state, flights = reconstruct_ball(vcam, cfg, ball2d, holder, players, fps)
+    _auto_sides(players, cfg, log)
     events = classify_flights(flights, players, cfg, fps)
     for e in events:
         e["de"] = players[e["de"]]["label"] if e["de"] is not None else None
@@ -377,6 +378,35 @@ def _reproject(src: Camera, dst: Camera, uv):
     p = np.array([uv[0], uv[1], 1.0])
     d = dst.K @ dst.R @ src.R.T @ np.linalg.inv(src.K) @ p
     return d[:2] / d[2]
+
+
+def _auto_sides(players, cfg, log=lambda *a: None):
+    """R37 : quel but chaque équipe défend dans CE fichier, d'après la vidéo (les équipes changent de côté à la
+    mi-temps ; le réglage par défaut « A défend à gauche » rendait les tirs de la mi-temps faux). Gardienne
+    d'abord (médiane de ses positions), sinon toute l'équipe (indice plus faible)."""
+    L = cfg.pool.length
+    med = {}
+    for team in ("A", "B"):
+        gk, allx = [], []
+        for p in players.values():
+            if p.get("team") != team:
+                continue
+            xs = np.asarray(p["traj"], float)[:, 0]
+            xs = xs[np.isfinite(xs)]
+            (gk if p.get("cls") == "GK" else allx).extend(xs.tolist())
+        src = gk if len(gk) > 100 else allx
+        if src:
+            med[team] = float(np.median(src))
+    if "A" in med and "B" in med and abs(med["A"] - med["B"]) > 0.5:
+        a_left = med["A"] < med["B"]
+    elif "A" in med:
+        a_left = med["A"] < L / 2
+    else:
+        return
+    if a_left != cfg.team_a.defends_left_goal:
+        log(f"      sens du jeu lu sur la vidéo : l'équipe A défend le but de {'gauche' if a_left else 'droite'}")
+    cfg.team_a.defends_left_goal = a_left
+    cfg.team_b.defends_left_goal = not a_left
 
 
 class _BallWorldFilter:
