@@ -1548,11 +1548,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-547** (passage 315, vu en CI locale Python 3.12 / OpenCV 4.14) « Q15:40 » (période collée au chrono par l'OCR)
   lu « chrono 15:40, période inconnue » (impossible : période ≤ 8 min). FAIT : `_GLUED_PERIOD_CLOCK_RE` (Q/P/PER + chiffre
   1–4 + UN chiffre de minutes + :ss) → « Q1 5:40 ». « Q3 15:00 » (espace) inchangé. Tests paramétrés dans le fichier P1-546.
-- [ ] **P2-548** (passage 315, découverte) Bandeau en haut à gauche ENTOURÉ d'un public texturé dans la même zone
-  candidate (0–42 % × 0–20 %) : Tesseract lit le public (texte poubelle) et en tire parfois un faux score (« 7 7 … 15:40 »,
-  confiance ≈ 0,3). Piste : recadrer la zone sur le rectangle sombre/uni de l'incrustation (contours fixes, P1-546) avant
-  l'OCR ; vérifier que les filtres de confiance aval écartent bien ces lectures. Le cas extrême « bruit blanc » en haut
-  reste non résolu (synthétique irréaliste).
+- [x] **P2-548** (passage 315 découverte, FAIT passage 316) Bandeau en haut à gauche (score sur deux lignes + « Q1 m:ss » à
+  droite dans la même incrustation) ENTOURÉ d'un public texturé qui défile, dans la même zone candidate (0–42 % × 0–20 %) :
+  Tesseract lisait le public → sur 12 images, 9 faux scores (7–2, 7–4, 2–34, 0–9…, ≈ 0,25), 2 justes ; sonde RÉELLE
+  (vidéo H.264 210 s, 5 buts) : 44 lectures toutes fausses, 0 vrai but, 3 fenêtres fantômes. FAIT :
+  (a) `vision_baseline._refine_overlay_rect` recadre chaque zone retenue sur le cadre des contours présents sur ≥ 80 % des
+  images (points fixes < 8 px ignorés, composantes reliées par dilatation, ≥ 15 % de la plus grande), marge 3 % × 2 % de
+  l'image retirée là où le décor bouge (écart-type temporel médian > 25) ; zone inchangée si < 3 images, rien de fixe, ou
+  cadre ≥ 70 % de la zone (caméra fixe). Une zone recadrée contenue à ≥ 80 % dans une zone déjà retenue n'est pas relue
+  (la suivante prend sa place). (b) `scoreboard_ocr.ocr_image` : chrono lu avec UN seul autre nombre (« Ms 2 ar 5:38 »,
+  score sur deux lignes à moitié lu) ne coupe plus la lecture ; si aucun score n'est lu, lecture « texte épars »
+  (`--psm 11`, 2 prétraitements) retenue seulement avec EXACTEMENT deux nombres (« CNM 2 5 GWP 1 » dédoublé → jamais
+  2–5). Zone du chrono seule : toujours 1 seul appel. Résultat : synthétique 11 justes / 1 fausse (1–1 à 0,54, lue par
+  psm 7) ; sonde réelle : 34 lectures, 5 buts candidats sur 5 aux bons instants (32,8 / 75,4 / 111,4 / 116,3 / 170,4 s pour
+  30 / 70 / 110 / 116 / 170), 1 fenêtre « à vérifier » parasite (104,9 s, lecture 1–2 à 0,65).
+  `tests/test_scoreboard_overlay_crop_p2_548.py` (8, dont 1 lecture RÉELLE Tesseract ; 2 échouent sans (b), le module
+  entier sans (a)). Reste : lectures isolées « a1 » → période/nombre (P2-544 a) ; « bruit blanc » en haut non résolu.
 
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
@@ -10075,3 +10086,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut P2-548, sonde de bout en bout (TestClient) avec bandeau en bas + public, ou P2-544 (a), ou P3-1.
+
+
+### 2026-12-16 ~15:40–16:30 UTC (passage 316)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (45c6ce2) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Fait : P2-548 — (a) zones du bandeau recadrées sur l'incrustation fixe (public qui défile autour exclu), (b) score sur
+  deux lignes à moitié lu : lecture « texte épars » (psm 11) gardée seulement avec exactement deux nombres.
+- Sondes RÉELLES (vidéos H.264 210 s 1280×720, 12 joueuses mobiles, public texturé qui défile en haut, 5 buts dont deux à
+  6 s d'écart ; moteur réel `scan_local_video` → OCR → relecture dense → `infer_candidates`) :
+  bandeau en haut à gauche dans le public : avant 44 lectures toutes fausses, 0 vrai but ; après 34 lectures, 5 buts sur 5
+  aux bons instants + 1 fenêtre « à vérifier » parasite (lecture isolée, comportement voulu). Bandeau en bas scindé (P1-546)
+  : 26 lectures justes sur 26, 5 buts sur 5 (confirmation sur vraie vidéo compressée).
+- Tests : 8 ajoutés (2 échouent sans (b), module sans (a)) ; 104 tests tableau de score / vision verts ; suite complète
+  locale Python 3.12 avant push : 3 495 passés, 54 sautés, 4 échecs environnementaux connus (rapidocr absent), 17 min 34.
+- Lacunes : lecture isolée « a1 5:37 icwe 1 » → 1–1 (Q1 mal lu comme nombre, relève de P2-544 a).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut P2-544 (a) (« a1 »/« QT » pour Q1 : relire la zone du chrono seule, liste blanche de caractères), sonde avec
+  score au centre et chronos aux deux coins, ou P3-1.

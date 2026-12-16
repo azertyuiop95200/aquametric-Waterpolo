@@ -337,7 +337,11 @@ def ocr_image(img: np.ndarray) -> tuple[str, float]:
     parsed = parse_scoreboard_text(text)
     # P1-532 : deux nombres sans chrono ni période (« GRANVILLE 1 - 0 CNM », ligne du haut d'un tableau sur deux
     # lignes) ne donnent aucun score exploitable (``parse_scoreboard_text`` exige période ou chrono) : on continue.
-    if text and (parsed["clock_seconds"] is not None or (parsed["period"] is not None and len(parsed["numbers"]) >= 2)):
+    # P2-548 : un chrono lu avec UN seul autre nombre (« Ms 2 ar 5:38 ») est un score sur deux lignes à moitié lu :
+    # on continue (autres prétraitements, lecture en bloc, texte épars) au lieu de s'arrêter sans score.
+    half_score = parsed["home_score"] is None and len(parsed["numbers"]) == 1
+    if text and ((parsed["clock_seconds"] is not None and not half_score)
+                 or (parsed["period"] is not None and len(parsed["numbers"]) >= 2)):
         return text, min(1.0, conf)
     best_text, best_conf, best_utility = text, conf, conf
     from itertools import islice
@@ -354,6 +358,20 @@ def ocr_image(img: np.ndarray) -> tuple[str, float]:
     if parse_scoreboard_text(best_text)["clock_seconds"] is None:
         for variant in tried[:2]:
             t, c = _ocr_once(variant, "--psm 6")
+            utility = _ocr_utility(t, c)
+            if utility > best_utility:
+                best_text, best_conf, best_utility = t, c, utility
+    # P2-548 : score sur deux lignes à gauche et chrono à droite DANS la même incrustation : « --psm 7 » mélange les
+    # lignes (« oN at 5:3 ») et « --psm 6 » en perd une (« fete Q1 5:39 GWP 1 ») ; le mode « texte épars » (psm 11)
+    # lit chaque bloc (« CNM 2 GWP 1 Q1 5:39 », 92 %). Tenté seulement si aucun score n'est encore lu ; la lecture
+    # gardée reste celle de meilleure utilité (le score exige toujours chrono ou période, P1-532).
+    if parse_scoreboard_text(best_text)["home_score"] is None:
+        for variant in tried[:2]:
+            t, c = _ocr_once(variant, "--psm 11")
+            # Le mode épars peut dédoubler un chiffre (« CNM 2 5 GWP 1 Q1 5:36 ») : retenu seulement avec EXACTEMENT
+            # deux nombres hors chrono (aucun choix à deviner entre trois nombres).
+            if len(parse_scoreboard_text(t)["numbers"]) != 2:
+                continue
             utility = _ocr_utility(t, c)
             if utility > best_utility:
                 best_text, best_conf, best_utility = t, c, utility

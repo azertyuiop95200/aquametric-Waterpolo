@@ -183,6 +183,96 @@ def _persistent_region_score(frames: list[np.ndarray], rect: tuple[float, float,
     return _clamp(edge_density * 2.4 + contrast * 0.35)
 
 
+# P2-548 : recadrage d'une zone candidate sur l'incrustation fixe qu'elle contient.
+_REFINE_MAX_AREA_SHARE = 0.7      # au-delà, la zone est déjà « pleine » : inchangée
+_REFINE_MIN_COMPONENT_SHARE = 0.15  # composantes gardées : ≥ 15 % de la plus grande
+_REFINE_EDGE_SHARE = 0.8          # contour « fixe » pour le recadrage : présent sur ≥ 80 % des images
+_REFINE_MOVING_STD = 25.0        # marge « qui bouge » : écart-type temporel médian (niveaux de gris)
+_REFINE_MIN_SPECK_PX = 8          # points fixes isolés (hasard d'une texture qui défile) ignorés
+
+
+def _refine_overlay_rect(frames: list[np.ndarray], rect: tuple[float, float, float, float]
+                         ) -> tuple[float, float, float, float]:
+    """P2-548 : un bandeau en haut à gauche entouré d'un public texturé qui défile faisait lire le public à Tesseract
+    (texte poubelle, faux scores « 7–2 », « 7–4 »). On recadre la zone sur le rectangle englobant des contours FIXES
+    (présents sur ≥ 80 % des images ; points isolés ignorés), élargi d'une marge (chrono dont les secondes changent).
+    Zone inchangée si moins de 3 images, aucun contour fixe, ou si le cadre recadré couvre déjà ≥ 70 % de la zone
+    (caméra fixe, décor immobile : rien à gagner, rien deviné)."""
+    if len(frames) < 3:
+        return rect
+    h, w = frames[0].shape[:2]
+    x, y, rw, rh = rect
+    x1, y1 = int(x * w), int(y * h)
+    x2, y2 = max(x1 + 1, int((x + rw) * w)), max(y1 + 1, int((y + rh) * h))
+    counts = None
+    grays = []
+    used = 0
+    for frame in frames:
+        if frame.shape[:2] != (h, w):
+            continue
+        roi = frame[y1:y2, x1:x2]
+        if roi.size == 0:
+            return rect
+        gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
+        edges = cv2.Canny(gray, 80, 180) > 0
+        counts = edges.astype(np.uint16) if counts is None else counts + edges
+        grays.append(gray)
+        used += 1
+    if counts is None or used < 3:
+        return rect
+    persistent = (counts >= max(3, int(math.ceil(used * _REFINE_EDGE_SHARE)))).astype(np.uint8)
+    n0, labels0, stats0, _ = cv2.connectedComponentsWithStats(persistent, connectivity=8)
+    small = [i for i in range(1, n0) if stats0[i, cv2.CC_STAT_AREA] < _REFINE_MIN_SPECK_PX]
+    if small:
+        persistent[np.isin(labels0, small)] = 0
+    if not persistent.any():
+        return rect
+    # Relie les lettres d'un même mot / d'une même incrustation ; ignore les points isolés du décor.
+    kx = max(9, int(round(w * 0.012)))
+    ky = max(5, int(round(h * 0.008)))
+    merged = cv2.dilate(persistent, cv2.getStructuringElement(cv2.MORPH_RECT, (kx, ky)))
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(merged, connectivity=8)
+    if n <= 1:
+        return rect
+    areas = stats[1:, cv2.CC_STAT_AREA]
+    keep = [i + 1 for i, a in enumerate(areas) if a >= areas.max() * _REFINE_MIN_COMPONENT_SHARE]
+    # Cadre des contours fixes eux-mêmes (pas de la dilatation, qui déborderait sur le décor).
+    ys, xs = np.nonzero(persistent.astype(bool) & np.isin(labels, keep))
+    if xs.size == 0:
+        return rect
+    bx1, by1, bx2, by2 = int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
+    pad_x = max(24, int(round(w * 0.03)))
+    pad_y = max(12, int(round(h * 0.02)))
+    px1, py1 = max(0, bx1 - pad_x), max(0, by1 - pad_y)
+    px2, py2 = min(x2 - x1, bx2 + pad_x), min(y2 - y1, by2 + pad_y)
+    # La marge ne doit pas rapporter le décor qui bouge : on retire les colonnes / lignes de marge dont l'écart-type
+    # temporel médian est élevé (public qui défile). Le cadre des contours fixes n'est jamais entamé ; une marge sur
+    # un fond stable (eau, incrustation sans cadre) est gardée pour les secondes du chrono.
+    motion = np.stack(grays).astype(np.float32).std(axis=0)
+    while px1 < bx1 and float(np.median(motion[py1:py2, px1])) > _REFINE_MOVING_STD:
+        px1 += 1
+    while px2 > bx2 and float(np.median(motion[py1:py2, px2 - 1])) > _REFINE_MOVING_STD:
+        px2 -= 1
+    while py1 < by1 and float(np.median(motion[py1, px1:px2])) > _REFINE_MOVING_STD:
+        py1 += 1
+    while py2 > by2 and float(np.median(motion[py2 - 1, px1:px2])) > _REFINE_MOVING_STD:
+        py2 -= 1
+    rx, ry, rx2, ry2 = x1 + px1, y1 + py1, x1 + px2, y1 + py2
+    if (rx2 - rx) * (ry2 - ry) >= _REFINE_MAX_AREA_SHARE * (x2 - x1) * (y2 - y1):
+        return rect
+    if (rx2 - rx) < 16 or (ry2 - ry) < 10:
+        return rect
+    return (round(rx / w, 4), round(ry / h, 4), round((rx2 - rx) / w, 4), round((ry2 - ry) / h, 4))
+
+
+def _inside_share(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> float:
+    """Part de la surface de ``a`` comprise dans ``b`` (rectangles x, y, l, h)."""
+    ix = max(0.0, min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0]))
+    iy = max(0.0, min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1]))
+    area = a[2] * a[3]
+    return (ix * iy / area) if area > 0 else 1.0
+
+
 def _scoreboard_candidates(frames: list[np.ndarray]) -> list[ScoreboardCandidate]:
     if not frames:
         return []
@@ -200,7 +290,19 @@ def _scoreboard_candidates(frames: list[np.ndarray]) -> list[ScoreboardCandidate
             score = float(np.mean(values)) if values else 0.0
         ranked.append(ScoreboardCandidate(name, *rect, round(score, 3)))
     ranked.sort(key=lambda x: x.score, reverse=True)
-    return ranked[:3]
+    if len(sample) < 3:
+        return ranked[:3]
+    # P2-548 : zones recadrées sur l'incrustation fixe ; une zone recadrée contenue (≥ 80 %) dans une zone déjà
+    # retenue (même incrustation, ou un bout de celle-ci) n'est pas relue : la zone suivante prend sa place.
+    top: list[ScoreboardCandidate] = []
+    for cand in ranked:
+        rect = _refine_overlay_rect(sample, (cand.x, cand.y, cand.w, cand.h))
+        if any(_inside_share(rect, (k.x, k.y, k.w, k.h)) >= 0.8 for k in top):
+            continue
+        top.append(ScoreboardCandidate(cand.name, *rect, cand.score))
+        if len(top) == 3:
+            break
+    return top
 
 
 def _group_windows(samples: list[FrameSignal], interval: float, threshold: float = 0.42,
