@@ -130,7 +130,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                 # ballon multicolore (beaucoup de candidats : visages, bonnets, flotteurs) : seuil plus strict et 3
                 # meilleurs seulement — mesuré sur les planches : ballon ≥ 0,8 dans 21 cas sur 27, fausse
                 # alerte ≥ 0,8 dans 4 images sans ballon sur 20
-                thr_ = 0.7 if len(cfg.ball.ranges) >= 2 else 0.35
+                thr_ = 0.8 if len(cfg.ball.ranges) >= 2 else 0.35
                 balls_ = sorted((replace(b_, score=p_) for b_, p_ in zip(balls_, ps) if p_ >= thr_),
                                 key=lambda b_: -b_.score)[:3 if len(cfg.ball.ranges) >= 2 else None]
             except Exception:  # noqa: BLE001
@@ -540,7 +540,7 @@ def _write_csv(path, rows):
             wr.writerow(r)
 
 
-def replay_ball(out_dir, log=print):
+def replay_ball(out_dir, log=print, min_score=None):
     """R39 : rejoue seulement la partie ballon (suivi 2D, possession, vols, événements) à partir de
     etape_ballon.pkl. Réécrit ballon.csv et evenements.csv et met à jour les compteurs de resume.json.
     Les statistiques par joueuse (joueuses.csv) ne sont pas recalculées."""
@@ -549,7 +549,10 @@ def replay_ball(out_dir, log=print):
     c = pickle.loads((out / "etape_ballon.pkl").read_bytes())
     cfg, vcam, players, fps = c["cfg"], c["vcam"], c["players"], c["fps"]
     n, f_start, stride, fps_src, start_s = c["n"], c["f_start"], c["stride"], c["fps_src"], c["start_s"]
-    ball2d = track_ball_2d(c["ball_dets"], fps)
+    dets = c["ball_dets"]
+    if min_score is not None:
+        dets = [[b for b in fr if b.score >= min_score] for fr in dets]
+    ball2d = track_ball_2d(dets, fps)
     holder = compute_possession(vcam, cfg, ball2d, players, fps)
     ball3d, state, flights = reconstruct_ball(vcam, cfg, ball2d, holder, players, fps)
     _auto_sides(players, cfg, log)
