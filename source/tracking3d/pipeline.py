@@ -121,8 +121,24 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
             d = local.det = det.clone()        # copie par fil : la caméra et les masques lui sont propres
         if cam_k is not None:
             d.set_camera_if_moved(cam_k)
-        return d.detect_raw(frame)
+        caps_, balls_ = d.detect_raw(frame)
+        if not balls_ and yolo is not None and cam_k is not None:
+            # R38 : le détecteur par couleur ne voit rien : réseau appris, centré sur le jeu (médiane des bonnets)
+            ctr = (float(np.median([c.u for c in caps_])), float(np.median([c.v for c in caps_]))) if caps_ else None
+            try:
+                for u, v, r, sc in yolo.detect(frame, ctr):
+                    X = cam_k.backproject_to_height(np.array([u, v], float), cfg.hand_height_m)
+                    if np.all(np.isfinite(X)):
+                        balls_.append(det_mod.Detection("ball", u, v, max(r, 2.0), 0.8 * sc, X))
+            except Exception:  # noqa: BLE001 - le réseau ne doit jamais casser l'analyse
+                pass
+        return caps_, balls_
 
+    from . import ball_yolo
+    from . import detect as det_mod
+    yolo = ball_yolo.get()
+    if yolo is not None:
+        log("      ballon : réseau appris YOLO11n en complément de la couleur")
     det_pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="t3d-detect")
     ocr_pool = ThreadPoolExecutor(max_workers=ocr_workers, thread_name_prefix="t3d-ocr") if ocr else None
     ocr_pending: deque = deque()          # (piste, image, future)

@@ -697,6 +697,41 @@ def match_csv(match_id: int, kind: str, request: Request, db: Session = Depends(
                     headers={"Content-Disposition": f'attachment; filename="{kind}_match_{m.id}.csv"'})
 
 
+@router.get("/analyser/modele-ballon")
+def ball_model_status():
+    from tracking3d import ball_yolo
+    p = ball_yolo.model_path()
+    return {"present": p.exists(), "taille": p.stat().st_size if p.exists() else 0, "chemin": str(p),
+            "source": ball_yolo.MODEL_URL}
+
+
+@router.post("/analyser/modele-ballon")
+def ball_model_download():
+    """Télécharge le détecteur de ballon YOLO11n (ONNX, ~10,7 Mo) depuis Hugging Face, une seule fois."""
+    import urllib.request
+    from tracking3d import ball_yolo
+    p = ball_yolo.model_path()
+    if p.exists() and p.stat().st_size > 5_000_000:
+        return {"ok": True, "deja_present": True, "taille": p.stat().st_size}
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".part")
+    with urllib.request.urlopen(ball_yolo.MODEL_URL, timeout=120) as r, open(tmp, "wb") as f:
+        n = 0
+        while True:
+            b = r.read(1 << 20)
+            if not b:
+                break
+            n += len(b)
+            if n > 40_000_000:
+                raise HTTPException(status_code=502, detail="fichier inattendu (trop gros)")
+            f.write(b)
+    if n < 5_000_000:
+        tmp.unlink(missing_ok=True)
+        raise HTTPException(status_code=502, detail=f"fichier inattendu ({n} octets)")
+    tmp.replace(p)
+    return {"ok": True, "taille": n}
+
+
 @router.post("/analyser/redemarrer")
 def restart_local(request: Request):
     """Redémarre le logiciel local (nouvelle version installée) : relance un serveur qui attend le port, puis

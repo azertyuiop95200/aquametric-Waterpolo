@@ -723,6 +723,46 @@ def _config_from_params(params: dict):
     return cfg
 
 
+@router.get("/tracking-3d/jobs/{job_id}/ballon-test")
+def ball_detector_test(job_id: int, request: Request, n: int = 40, debut: float = 30.0, fin: float = 600.0,
+                       db: Session = Depends(get_db)):
+    """Compare, sur n images du fichier, le détecteur de ballon par couleur et le réseau appris (R38)."""
+    from tracking3d import ball_yolo
+    from tracking3d.calib_check import load_track
+    from tracking3d.detect import Detector
+    from tracking3d.video import open_video
+    from tracking3d.world_fit import track_k1, undistort_image
+    import numpy as np
+    job = _job(db, _user(request, db), job_id)
+    tf = _dir(job) / "camera_track.json"
+    track = load_track(json.loads(tf.read_text(encoding="utf-8")))
+    yolo = ball_yolo.get()
+    cfg = _config_from_params(json.loads(job.params_json or "{}"))
+    cap = open_video(_video_path(job))
+    fps = float(cap.get(5) or 25.0)
+    k1 = track_k1(track)
+    rows = []
+    for t in np.linspace(debut, fin, n):
+        cap.set(1, int(t * fps))
+        ok, fr = cap.read()
+        if not ok:
+            continue
+        fr = undistort_image(fr, k1)
+        cam = track.camera_at(t)
+        det = Detector(cam, cfg)
+        caps, balls = det.detect_raw(fr)
+        ctr = (float(np.median([c.u for c in caps])), float(np.median([c.v for c in caps]))) if caps else None
+        yb = yolo.detect(fr, ctr) if yolo is not None else []
+        rows.append({"t": round(float(t), 1), "couleur": len(balls), "reseau": len(yb),
+                     "reseau_pos": [[round(u), round(v), round(sc, 2)] for u, v, _, sc in yb]})
+    cap.release()
+    return {"modele": yolo is not None, "images": len(rows),
+            "couleur_pct": round(100 * sum(r["couleur"] > 0 for r in rows) / max(1, len(rows)), 1),
+            "reseau_pct": round(100 * sum(r["reseau"] > 0 for r in rows) / max(1, len(rows)), 1),
+            "union_pct": round(100 * sum((r["couleur"] > 0) or (r["reseau"] > 0) for r in rows) / max(1, len(rows)), 1),
+            "detail": rows}
+
+
 @router.get("/tracking-3d/jobs/{job_id}/diagnostic")
 def tracking_diagnostic(job_id: int, request: Request, t: float = 60.0, masque: str = "",
                         a: str = "", b: str = "", ballon: str = "", brut: int = 0, variante: str = "",
