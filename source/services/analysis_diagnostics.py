@@ -20,6 +20,23 @@ def analysis_diagnostics(automatic: dict, verified_events: list) -> dict:
                and float(old["second"]) < float(row["second"])
                for old in scores[:index]):
             latest = {"left": pair[0], "right": pair[1], "second": row["second"]}
+    # P2-544 : lectures en jeu PLUS RÉCENTES que le dernier score retenu, sous le seuil de 65 %, mais relues au moins deux
+    # fois à l'identique (bandeau 3–2 relu 4 fois à 54–64 % → seul « 2–2 » était affiché, sans mention). Jamais retenues
+    # comme score : signalées « moins sûres, à vérifier ».
+    later_uncertain = None
+    after = float(latest["second"]) if latest else -1.0
+    weak = [r for r in _valid_score_rows(observations)
+            if _status_kind(r) not in {"replay", "break"} and float(r.get("second") or 0) > after
+            and float(r.get("ocr_confidence") or 0) < .65]
+    pairs: dict = {}
+    for row in weak:
+        pair = (int(row["home_score"]), int(row["away_score"]))
+        info = pairs.setdefault(pair, {"left": pair[0], "right": pair[1], "count": 0, "second": 0.0})
+        info["count"] += 1
+        info["second"] = max(info["second"], float(row["second"]))
+    repeated = [v for k, v in pairs.items() if v["count"] >= 2 and (not latest or k != (latest["left"], latest["right"]))]
+    if repeated:
+        later_uncertain = max(repeated, key=lambda v: v["second"])
     reason = summary.get("ocr_reason") or ("scoreboard_unreadable" if not observations else "")
     messages = {
         "ocr_unavailable": "Le moteur de lecture du score est indisponible sur le serveur.",
@@ -46,6 +63,7 @@ def analysis_diagnostics(automatic: dict, verified_events: list) -> dict:
         "goal_candidates": sum(str(c.get("event_type", "")).startswith("goal_candidate_") for c in candidates),
         "unclassified_candidates": sum(c.get("event_type") == "unclassified_action_candidate" for c in candidates),
         "latest_repeated_score": latest,
+        "later_uncertain_score": later_uncertain,
     }
 
 
