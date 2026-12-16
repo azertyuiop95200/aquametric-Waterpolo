@@ -393,6 +393,13 @@ class Detector:
             mBall = contrast_mask(frame, water, cm["A"] | cm["B"] | cm["GK"]) & volume
         multi = len(cfg.ball.ranges) >= 2
         if multi:
+            # ballon multicolore : seulement sur l'eau ou juste au-dessus (plots, ballons de réserve, tribune et
+            # publicités exclus — vus sur les planches d'étiquetage)
+            wd = getattr(self, "_water_dil", None)
+            if wd is None or wd[0] is not water:
+                wd = (water, cv2.dilate(water, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (31, 31))))
+                self._water_dil = wd
+            mBall = cv2.bitwise_and(mBall, wd[1])
             # les bonnets rouges des gardiennes ne sont pas le ballon : on efface seulement les gardiennes
             # réellement détectées (le rouge du ballon a la même teinte que leur bonnet)
             mBall = mBall.copy()

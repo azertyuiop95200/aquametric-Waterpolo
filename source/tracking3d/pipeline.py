@@ -127,8 +127,12 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
             # publicités jaunes, et donne au vrai ballon (souvent tenu, à moitié caché) la meilleure note
             try:
                 ps = sorter.score(frame, balls_, [ball_learn.ball_radius(d.cam, cfg, b_) for b_ in balls_])
-                balls_ = sorted((replace(b_, score=p_) for b_, p_ in zip(balls_, ps) if p_ >= 0.35),
-                                key=lambda b_: -b_.score)
+                # ballon multicolore (beaucoup de candidats : visages, bonnets, flotteurs) : seuil plus strict et 3
+                # meilleurs seulement — mesuré sur les planches : ballon ≥ 0,8 dans 21 cas sur 27, fausse
+                # alerte ≥ 0,8 dans 4 images sans ballon sur 20
+                thr_ = 0.75 if len(cfg.ball.ranges) >= 2 else 0.35
+                balls_ = sorted((replace(b_, score=p_) for b_, p_ in zip(balls_, ps) if p_ >= thr_),
+                                key=lambda b_: -b_.score)[:3 if len(cfg.ball.ranges) >= 2 else None]
             except Exception:  # noqa: BLE001
                 pass
         if not balls_ and yolo is not None and cam_k is not None:

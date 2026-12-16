@@ -175,8 +175,13 @@ def manual_set(job_dir, video, cfg, default_r=6.0):
             if click is not None:
                 dd = float(np.hypot(b.u - click[0], b.v - click[1]))
                 lab = 1 if dd < 15 else (0 if dd > 40 else -1)
+            elif verdict == "bon" and shown is not None:
+                # autres panneaux du même ballon : proches -> ballon ; un peu plus loin -> ignorés ; loin -> pas ballon
+                dd = float(np.hypot(b.u - shown[0], b.v - shown[1]))
+                rb = float(c.get("r") or default_r)
+                lab = 1 if dd < max(8.0, rb) else (-1 if dd < max(25.0, 2.5 * rb) else 0)
             elif verdict == "bon":
-                lab = 1 if shown and np.hypot(b.u - shown[0], b.v - shown[1]) < 6 else -1
+                lab = -1
             else:
                 lab = 0
             pt = ball_learn._patch(img, b.u, b.v, r) if lab >= 0 else None
