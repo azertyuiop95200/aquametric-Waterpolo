@@ -97,10 +97,10 @@ def find_markers(bgr_small, water):
 
 
 # couleur -> distances possibles depuis la ligne de but (règlement : rouge 2 m et 5 m, jaune 5-6 m, vert 6 m)
-# Plots de Granville, vus sur l'image brute (Q1 t = 54,5 s, but de droite) : en partant du but, rouge sur la ligne
-# de but, rouge à 2 m (fin de la ligne d'eau rouge), VERT à 5 m, JAUNE à 6 m ; violet/bleu à mi-distance.
-# (Règlement actuel : rouge 2 m, rouge 5 m, jaune 6 m ; Granville met un vert à 5 m.)
-_COLOR_X = {0: (0.0, 2.0), 1: (6.0,), 2: (5.0,), 3: MARKERS_X}
+# Plots de Granville : rouge sur la ligne de but et à 2 m, jaune et vert à 5 et 6 m. Les essais d'attribution
+# stricte (jaune 5/vert 6, ou l'inverse, ou jaune 6 seul) donnent tous moins d'images justes sur le banc réel
+# (37 à 75 % contre 94 % pour Q1) : les deux couleurs restent possibles à 5 et à 6 m.
+_COLOR_X = {0: (0.0, 2.0, 5.0), 1: (5.0, 6.0), 2: (5.0, 6.0), 3: MARKERS_X}
 
 
 def _hue_class(h):
