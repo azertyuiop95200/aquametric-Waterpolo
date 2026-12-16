@@ -19,11 +19,15 @@ needs_ffmpeg = pytest.mark.skipif(not FFMPEG, reason="ffmpeg absent")
 def _segment(path, colour, rate, seconds):
     subprocess.run([FFMPEG, "-loglevel", "error", "-y", "-f", "lavfi", "-i",
                     f"color=c={colour}:size=160x120:rate={rate}:duration={seconds}", "-c:v", "libx264",
-                    "-pix_fmt", "yuv420p", str(path)], check=True)
+                    "-pix_fmt", "yuv420p", "-video_track_timescale", "15360", str(path)], check=True)
 
 
 def _vfr_video(tmp_path, name="vfr.mp4"):
-    """10 s rouge à 30 i/s, 10 s vert à 5 i/s, 10 s bleu à 30 i/s, assemblées sans réencodage (cadence variable)."""
+    """10 s rouge à 30 i/s, 10 s vert à 5 i/s, 10 s bleu à 30 i/s, assemblées sans réencodage (cadence variable).
+
+    Les trois segments partagent la même base de temps MP4 (``-video_track_timescale``) : avec des bases différentes,
+    la concaténation par copie de ffmpeg ≥ 8 (CI ubuntu-latest) produit des horodatages incohérents (segment vert
+    daté au tic près) — fichier cassé, pas une vraie vidéo à cadence variable (constaté passage 302)."""
     parts = []
     for i, (c, r) in enumerate((("red", 30), ("green", 5), ("blue", 30))):
         p = tmp_path / f"seg{i}.mp4"

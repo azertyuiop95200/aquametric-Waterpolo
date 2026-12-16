@@ -45,6 +45,14 @@ def _mask(hsv, ranges):
     return m
 
 
+# P1-521 : surface minimale (pixels, image ramenée à 960 de large) d'une tache comptée comme ballon. Toute vidéo réelle
+# est compressée (H.264 4:2:0 : couleur stockée par blocs de 2×2 pixels) ; les franges colorées au bord des objets
+# rouges ou sombres donnent des taches de 1 à 4 pixels dans la plage « rose », assez nombreuses pour faire choisir un
+# ballon rose à la place du ballon jaune réellement présent (constaté sur la vidéo synthétique réencodée en H.264).
+# Un ballon (22 cm) au fond d'un bassin de 25 m filmé en 960 px de large fait au moins ~3 px de diamètre (> 6 px²).
+BALL_MIN_AREA = 6
+
+
 def score_frame(bgr, cap_colors: dict, ball_colors: dict):
     h0, w0 = bgr.shape[:2]
     if w0 > WORK_W:
@@ -55,7 +63,7 @@ def score_frame(bgr, cap_colors: dict, ball_colors: dict):
     inside = cv2.bitwise_and(zone, cv2.bitwise_not(water))
     scale = (bgr.shape[1] / 960.0) ** 2
     caps = {k: _blobs(_mask(hsv, v) & inside, 6 * scale, 400 * scale) for k, v in cap_colors.items()}
-    balls = {k: _blobs(_mask(hsv, v) & inside, 3 * scale, 120 * scale) for k, v in ball_colors.items()}
+    balls = {k: _blobs(_mask(hsv, v) & inside, BALL_MIN_AREA * scale, 120 * scale) for k, v in ball_colors.items()}
     return caps, balls
 
 

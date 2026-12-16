@@ -19,6 +19,12 @@ ou fichiers de stats), (3) un lien YouTube.
   **Passage 169 : vérifier aussi dans Chromium** (Playwright préinstallé) : lancer `python -m uvicorn main:app --port 8765`
   (mêmes variables d'environnement), se connecter via `page.request.post('/login', {form:…})`, puis `page.goto` ; le JS
   (`premium-product.js` redirige `/matches/{id}` vers le rapport !) change ce que voit l'utilisateur.
+- **Passage 302 : la CI de main était ROUGE depuis 1,5 jour sans être vue** (ffmpeg 8 sur le runner, 6.1 en local).
+  Au début de CHAQUE passage : `gh api "repos/azertyuiop95200/aquametric-waterpolo/actions/workflows/v12-ci.yml/runs?branch=main&per_page=1" --jq '.workflow_runs[0].conclusion'`
+  → si `failure`, c'est la priorité n°1 (lire les lignes `FAILED` du job). Environnement proche de la CI : `uv venv -p
+  /usr/bin/python3.12 $TMP/v312` + `uv pip install -r source/requirements.txt pytest`, ffmpeg 9 extrait de la roue
+  `imageio-ffmpeg==0.8.2` (`pip download --no-deps`, dézipper, copier le binaire sous le nom `ffmpeg` dans un dossier mis
+  en tête du PATH).
 - Vérification complète = CI GitHub. Méthode utilisée : pousser une branche `agent/<item>`,
   lancer `gh api -X POST repos/azertyuiop95200/aquametric-waterpolo/actions/workflows/v12-ci.yml/dispatches -f ref=agent/<item>`,
   attendre (~2–3 min), lire la conclusion
@@ -1375,6 +1381,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   3 déc.) : le test déplie « Plus d'outils » (24 liens), exige le défilement puis la visibilité du dernier lien — assertion
   conservée, pas affaiblie ; ses contrôles `test-mobile-and-core` et `test-integrated-source` sont VERTS. **Reste : fusion
   de la PR #111 par un humain** (l'agent ne fusionne pas de PR).
+
+- [x] **P1-521** (passage 302) **CI « AquaMetric V12.2 CI » de main ROUGE depuis le 14 déc. (992328c, P1-409)** sans que les
+  passages le voient (suite locale verte : ffmpeg 6.1 local ≠ ffmpeg 8.0.1 du runner ubuntu-latest). Deux échecs :
+  (1) `test_tracking3d_vfr_p1_409` : la vidéo VFR du test était assemblée (concat `-c copy`) à partir de segments de bases
+  de temps MP4 différentes → avec ffmpeg ≥ 8, horodatages du segment vert incohérents (fichier cassé, pas une vraie VFR) ;
+  segments générés avec la même base (`-video_track_timescale 15360`), assertion inchangée. (2) `test_local_match_report`
+  (depuis 2d5d0cf, P2-413 : la vidéo synthétique MPEG-4 est désormais réencodée en H.264 à l'import) : **vrai défaut
+  produit** — `tracking3d/autocolors.score_frame` comptait comme ballon des taches de 3–4 px ; les franges de chrominance
+  H.264 (blocs 2×2) au bord des objets rouges en donnaient des dizaines dans la plage « rose » → ballon « rose » choisi à
+  la place du ballon jaune visible (égalité avec ffmpeg 9, victoire du rose avec ffmpeg 8) ; or toute vraie vidéo est
+  compressée. Seuil `BALL_MIN_AREA` = 6 px² (image à 960 px ; ballon au fond d'un bassin de 25 m ≥ ~3 px de diamètre).
+  `tests/test_autocolors_compression_p1_521.py` (2 tests, échouent sans le correctif). Reproduction locale fidèle :
+  venv Python 3.12 (`uv venv -p /usr/bin/python3.12`) + ffmpeg 9 de la roue `imageio-ffmpeg==0.8.2` placé en tête du
+  PATH. **Leçon : après chaque push, lire la conclusion de la CI « AquaMetric V12.2 CI » de main** (`gh api
+  "repos/azertyuiop95200/aquametric-waterpolo/actions/workflows/v12-ci.yml/runs?branch=main&per_page=1"`) et, si rouge,
+  lire le job (`/actions/jobs/{id}/logs`, lignes `FAILED`) ; ne pas se fier à la seule suite locale.
 
 - [x] **P1-191** (passage 92) Caméra mobile, ballon suivi dans la caméra virtuelle fixe (`tracking3d/pipeline._reproject`) :
   une direction derrière la caméra de référence (panoramique > 90° depuis l'orientation médiane du segment) était divisée
@@ -9568,3 +9590,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
 - Prochaines priorités : PR #111 (humain) pour P1-31, P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : test navigateur « Ajouter » + codage non enregistré, ou P3-1 une fois la CI mobile verte.
+
+
+### 2026-12-16 ~01:40–02:35 UTC (passage 302)
+- Audit : **CI « AquaMetric V12.2 CI » de main rouge depuis le 14 déc. 14:00 UTC (992328c)**, invisible pour les passages
+  précédents (suite locale verte, ffmpeg 6.1 local ≠ ffmpeg 8.0.1 du runner) → P1-521 pris en priorité. P1-31 (PR #111),
+  P1-296, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Fait : P1-521 (fixture VFR rendue valide avec ffmpeg ≥ 8 ; vrai défaut produit corrigé : franges de compression H.264
+  comptées comme ballon « rose » → ballon jaune remplacé dans les réglages automatiques).
+- Tests : 2 ajoutés (échouent sans le correctif) ; suite complète en environnement proche CI (Python 3.12 + ffmpeg 9) :
+  3 392 passés / 45 sautés / 4 échecs environnementaux connus rapidocr (14 min, avant push).
+- Lacunes : la suite locale doit tourner avec un ffmpeg récent pour refléter la CI (procédure notée dans « Environnement »).
+- Avancement estimé : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 %.
+- Prochaines priorités : vérifier que la CI de main est verte au début de chaque passage ; PR #111 (humain) pour P1-31,
+  P1-296 (humain), P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ; à défaut : test navigateur « Ajouter » + codage non
+  enregistré, ou P3-1 une fois la CI mobile verte.
