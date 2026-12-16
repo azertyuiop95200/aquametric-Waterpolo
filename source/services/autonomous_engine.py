@@ -260,22 +260,82 @@ def _score_change_candidate(
             "time_precision": "score_bracket_only",
             "play_state": clock_state,
             "score_state_confirmed": bool(row.get("score_state_confirmed")),
+            "bracket_end_source": row.get("bracket_end_from_status_screen") or "live_scoreboard",
             "replay_guard": "visual peaks never create/count goals; replay/break/final rows are excluded",
             "counting_rule": "one-team +1 scoreboard increment only" if strict_goal else "not counted as a confirmed goal",
         },
     )
 
 
+def _narrow_bracket_end(prev: dict, row: dict, status_rows: list[dict]) -> dict:
+    """Première lecture de pause / ralenti entre ``prev`` et ``row`` qui montre déjà le score de ``row``.
+
+    Ne sert qu'à resserrer la fin de la fenêtre (le score affiché à cet instant est déjà le nouveau) ; la ligne en jeu
+    ``row`` reste la confirmation. Période différente de celle de ``prev`` (pause de la période suivante) : ignorée.
+    """
+    target = (int(row["home_score"]), int(row["away_score"]))
+    for status in status_rows:
+        if (int(status["home_score"]), int(status["away_score"])) != target:
+            continue
+        if not _same_period(prev, status):
+            continue
+        out = dict(row)
+        out["second"] = float(status.get("second", row.get("second", 0)) or 0)
+        out["bracket_end_from_status_screen"] = _status_kind(status)
+        return out
+    return row
+
+
+def _trailing_status_score_window(
+    prev: dict | None, status_rows: list[dict], interesting_moments: list[dict]
+) -> AutoCandidate | None:
+    """P1-539 : la vidéo se termine sur un écran de fin / pause qui montre un score plus élevé que la dernière lecture en
+    jeu (but à la sirène finale : « FINAL 10-9 » après « Q4 0:03 9-9 »). Avant, ces lignes étaient écartées et le but
+    disparaissait sans trace. Gardé comme fenêtre à vérifier (JAMAIS un but compté), seulement si le même score est lu
+    au moins deux fois (pas un pic d'OCR), d'un seul côté, +1 ou +2, dans la même période (ou période illisible).
+    """
+    if prev is None or not status_rows:
+        return None
+    base = (int(prev["home_score"]), int(prev["away_score"]))
+    for status in status_rows:
+        target = (int(status["home_score"]), int(status["away_score"]))
+        dh, da = target[0] - base[0], target[1] - base[1]
+        if dh < 0 or da < 0 or not (0 < dh + da <= 2) or (dh and da) or not _same_period(prev, status):
+            continue
+        same = [r for r in status_rows if (int(r["home_score"]), int(r["away_score"])) == target]
+        lower = [r for r in status_rows if int(r["home_score"]) < target[0] or int(r["away_score"]) < target[1]]
+        if len(same) < 2 or any(float(r.get("second", 0)) > float(status.get("second", 0)) for r in lower):
+            continue
+        side, delta = ("home", dh) if dh else ("away", da)
+        end_row = dict(status)
+        end_row["bracket_end_from_status_screen"] = _status_kind(status)
+        cand = _score_change_candidate(prev, end_row, side, delta, interesting_moments, strict_goal=False)
+        cand.summary += (" Nouveau score lu seulement sur l'écran de fin / de pause qui termine la vidéo "
+                         "(but probable à la sirène) : à vérifier sur la vidéo.")
+        cand.second = float(prev.get("second", 0) or 0)
+        if prev.get("period") is not None:
+            cand.evidence["period"] = prev["period"]
+        cand.evidence["time_precision"] = "score_bracket_until_end_screen"
+        return cand
+    return None
+
+
 def infer_candidates(observations: list[dict], interesting_moments: list[dict]) -> list[AutoCandidate]:
     candidates: list[AutoCandidate] = []
     stable = _stable_score(observations)
     prev = None
+    skipped_status_rows: list[dict] = []
     for row in stable:
         # P1-536 : une ligne de ralenti / pause / fin ne devient jamais la référence de comparaison. Avant, le
         # bandeau « END OF Q1 4-2 » (but à la sirène affiché pendant la pause) remplaçait la dernière lecture en
         # jeu (3-2) puis la reprise 4-2 était comparée à lui : le but disparaissait sans trace.
         if prev is not None and _status_blocked(row):
+            skipped_status_rows.append(row)
             continue
+        # P1-538 : un écran de pause / temps mort / ralenti qui affiche DÉJÀ le nouveau score borne la fenêtre plus tôt
+        # que la reprise du jeu (but à la sirène : « END OF Q1 4-2 » lu bien avant le début de Q2).
+        narrowed = _narrow_bracket_end(prev, row, skipped_status_rows) if prev is not None else row
+        skipped_status_rows = []
         if prev is not None:
             period_changed = (
                 row.get("period") is not None
@@ -315,7 +375,7 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict]) 
                     # (but à la sirène, ou correction du bandeau pendant la pause) : jamais compté comme but (règle
                     # « truth gate v7 »), mais gardé comme fenêtre à vérifier au lieu de disparaître sans trace.
                     side, delta = ("home", dh) if dh else ("away", da)
-                    cand = _score_change_candidate(prev, row, side, delta, interesting_moments, strict_goal=False)
+                    cand = _score_change_candidate(prev, narrowed, side, delta, interesting_moments, strict_goal=False)
                     cand.summary += (f" Changement vu de part et d'autre de la fin de la période Q{prev['period']} "
                                      "(but probable à la sirène) : à vérifier sur la vidéo.")
                     # Rattaché à la période qui se termine (le but n'a pas pu être marqué pendant la pause).
@@ -336,14 +396,18 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict]) 
             reset_like = clock_state in {"period_reset", "clock_reset_or_inconsistent"}
             if not reset_like and dh == 1 and da == 0:
                 strict = bool(row.get("score_state_confirmed"))
-                candidates.append(_score_change_candidate(prev, row, "home", 1, interesting_moments, strict_goal=strict))
+                candidates.append(_score_change_candidate(prev, narrowed, "home", 1, interesting_moments, strict_goal=strict))
             elif not reset_like and da == 1 and dh == 0:
                 strict = bool(row.get("score_state_confirmed"))
-                candidates.append(_score_change_candidate(prev, row, "away", 1, interesting_moments, strict_goal=strict))
+                candidates.append(_score_change_candidate(prev, narrowed, "away", 1, interesting_moments, strict_goal=strict))
             elif not reset_like and ((dh in (1, 2) and da == 0) or (da in (1, 2) and dh == 0)):
                 side, delta = ("home", dh) if dh else ("away", da)
-                candidates.append(_score_change_candidate(prev, row, side, delta, interesting_moments, strict_goal=False))
+                candidates.append(_score_change_candidate(prev, narrowed, side, delta, interesting_moments, strict_goal=False))
         prev = row
+
+    trailing = _trailing_status_score_window(prev, skipped_status_rows, interesting_moments)
+    if trailing is not None:
+        candidates.append(trailing)
 
     for item in interesting_moments[:16]:
         sec = float(item.get("second", 0))

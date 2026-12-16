@@ -257,6 +257,9 @@ def _strip_shot_clock(text: str) -> str:
     return " ".join(_SHOT_CLOCK_RE.sub(" ", text or "").split())
 
 
+_STATUS_SCORE_RE = re.compile(r"(?<![\d:.'])\d{1,2}\s*[-–—]\s*\d{1,2}(?![\d:.'])")
+
+
 def parse_scoreboard_text(text: str) -> dict:
     normalized = " ".join((text or "").replace("\n", " ").split())
     canonical = _normalize_labels(_strip_shot_clock(_canonical_numeric_tokens(normalized)))
@@ -266,6 +269,11 @@ def parse_scoreboard_text(text: str) -> dict:
     replay, break_flag, final = _broadcast_status(normalized)
     home = away = None
     if (period is not None or clock is not None) and len(numbers) >= 2:
+        home, away = numbers[0], numbers[1]
+    elif (final or break_flag) and not replay and len(numbers) == 2 and _STATUS_SCORE_RE.search(canonical):
+        # P1-539 : écran de fin / pause sans période ni chrono (« GRANVILLE 10 - 9 CNM FINAL ») : le score n'était jamais
+        # lu, la ligne était jetée et un but à la sirène finale disparaissait. Seulement deux nombres séparés par un
+        # tiret ; ces lignes ne créent jamais de but (elles bornent seulement une fenêtre à vérifier).
         home, away = numbers[0], numbers[1]
     return {
         "normalized_text": normalized,

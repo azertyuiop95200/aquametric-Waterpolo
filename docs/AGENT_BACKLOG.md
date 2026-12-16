@@ -1441,6 +1441,28 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « QT / QTR n » en « Qn ». Non traité (volontairement) : « T2 » / « 2T » (abréviation ambiguë, peut être un nom
   d'équipe), laissé sans période. `tests/test_scoreboard_clock_formats_p1_537.py` (4 ; 3 échouent sans le correctif).
 
+- [x] **P1-538** (passage 311, entrée vidéo / capture, sonde vidéo RÉELLE ffmpeg 120 s : Q1 « P1 0:40 » 3-2, but à la
+  sirène, écran « END OF Q1 4-2 » 15 s, Q2 « P2 8:00 » 4-2 puis 4-3 ; analyse visuelle + Tesseract + moteur de score
+  non simulés) Fenêtre « but probable à la sirène » juste mais trop large : « entre 26,6 s et 66,5 s » alors que
+  l'écran de pause affichait déjà 4-2 dès 39,9 s (idem pour un but suivi d'un temps mort affichant le nouveau score).
+  FAIT : `autonomous_engine._narrow_bracket_end` — la fin de fenêtre est la première lecture de pause / ralenti / fin
+  (même période) qui montre DÉJÀ le nouveau score ; la lecture en jeu reste la confirmation ; `evidence.bracket_end_source`
+  (`live_scoreboard` / `break` / `replay` / `final`). Écran montrant l'ancien score : rien ne change. Sonde rejouée :
+  « entre 26,6 s et 39,9 s », but 4-2 → 4-3 de Q2 compté (fenêtre 79,8–93,1 s), aucun but fabriqué.
+  `tests/test_bracket_end_status_screen_p1_538.py` (3 premiers tests, échouent sans le correctif).
+- [x] **P1-539** (passage 311, même moteur) But à la sirène FINALE (ou dernier but avant une pause qui termine la
+  vidéo / la partie importée) : « Q4 0:01 9-9 » puis « FINAL 10-9 » ×2 → aucune trace (les lignes de fin étaient
+  écartées et rien ne les comparait après la boucle) ; le score final lu différait silencieusement des buts listés.
+  FAIT : `autonomous_engine._trailing_status_score_window` — fenêtre `score_change_window_*` (JAMAIS un but, règle
+  « truth gate v7 » respectée), seulement si le même score est lu ≥ 2 fois sur l'écran de fin, +1/+2 d'un seul côté,
+  même période (ou illisible) ; une seule lecture, saut > 2 ou score inchangé : rien. Sonde vidéo RÉELLE (75 s,
+  « P4 0:40 9-9 » puis « GRANVILLE 10 — 9 CNM FINAL ») : l'écran de fin n'était même pas lu comme un score
+  (`parse_scoreboard_text` exigeait période ou chrono) → ligne jetée. FAIT aussi : écran de fin / pause SANS période ni
+  chrono → score lu seulement si exactement deux nombres séparés par un tiret (`_STATUS_SCORE_RE`) ; « HALF TIME 4 3 »,
+  « FULL TIME 2026 3 », « REPLAY 3-2 », bandeau sans statut : toujours sans score. Sonde rejouée : fenêtre « 9-9 → 10-9
+  entre 32,0 s et 42,7 s … but probable à la sirène : à vérifier » ; le « dernier score lu » du diagnostic devient 10-9
+  (lu deux fois). Tests 4–6 du même fichier.
+
 - [ ] **P1-31 CI « Mobile Regression » et « Verify live Render » rouges AVANT ce passage** (déjà rouges sur 0c7a96d et
   plus tôt) : Mobile Regression échoue sur « sidebar navigation is not vertically scrollable » (probablement le menu
   simplifié de P0-12, trop court pour défiler) ; Verify live = site Render (hors dépôt). Ne pas affaiblir le test :
@@ -9872,3 +9894,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut sonde réelle (vidéo ffmpeg) d'une fin de période avec écran « END OF Q1 » et but à la sirène, ou P3-1.
+
+
+### 2026-12-16 ~10:40–11:30 UTC (passage 311)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (70c43a1) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde RÉELLE (suggestion du passage 310) : vidéo ffmpeg 120 s, 12 joueuses en mouvement, tableau deux lignes,
+  fin de Q1 avec but à la sirène, écran « END OF Q1 4-2 », reprise Q2 et but 4-3 ; `scan_local_video` +
+  `sample_scoreboard_observations` (Tesseract) + `infer_periods` / `infer_candidates` non simulés. Résultat : périodes
+  Q1/Q2 justes, « END OF Q1 » lu comme pause, but Q2 compté juste, but à la sirène gardé « à vérifier » (P1-536 OK)
+  mais fenêtre trop large → P1-538 ; 2ᵉ sonde réelle (fin de Q4 + écran « … 10 — 9 CNM FINAL ») : écran de fin jamais
+  lu comme score, but à la sirène finale perdu sans trace → P1-539.
+- Fait : P1-538, P1-539.
+- Tests : 6 ajoutés (5 échouent sans les correctifs) ; tests du moteur et de la lecture du score verts ; suite complète locale
+  Python 3.12 (rapidocr ignoré) avant push : 3 423 passés, 54 sautés, 0 échec (16 min 47).
+- Lacunes : aucune nouvelle bloquante. « T2 » / « 2T » toujours sans période (ambigu).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut sonde réelle d'un temps mort affiché en plein écran (bandeau masqué) ou d'un ralenti sans mention « REPLAY »,
+  ou P3-1.
