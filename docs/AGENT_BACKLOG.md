@@ -1635,6 +1635,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   bandeaux » : bandeau de fautes « FOULS a b » en bas à droite → aucune lecture, aucun faux score (OK) ; score placé à
   24–36 % de hauteur hors de toute zone candidate (placement peu réaliste, non traité).
 
+- [x] **P1-554** (passage 322, découverte et FAIT) Sonde RÉELLE « bloc score sur deux lignes (« CNM h » / « GWP a ») + chrono
+  « Q1 m:ss » à droite dans la MÊME incrustation en haut à gauche, public qui défile » (vidéo H.264 150 s 1280×720,
+  12 joueuses mobiles, 4 buts à 30 / 64 / 70 / 121 s ; moteur réel `scan_local_video` → OCR Tesseract → relecture dense →
+  `infer_candidates`). Avant : Tesseract lisait le bloc d'une traite (« CNM 1 7:26 cweo @! 7 » → FAUX 1–7, « CNM To 7.08 »,
+  « Eo 6:25 GWP 1 ») → premier but jamais confirmé (simple fenêtre 0-0 → 1-1 à 38 s), 3 buts sur 4, but 1–1 situé à 69,6 s
+  au lieu de 64 s, chrono 3:58 lu pour 5:58. Banc de 48 images fixes : 19 sans score, 1 FAUX score (3–2 lu 2–1 depuis
+  « CNM Soy 5.15 we 2 C1 »), chronos faux (5:25 → 5:05). FAIT (`scoreboard_ocr`) : `_layout_lines` (composantes de la
+  taille d'un caractère → mots → panneaux séparés par un écart ≥ 1,5 hauteur de texte → lignes de chaque panneau ; None
+  sans panneau à ≥ 2 lignes empilées, donc aucun appel OCR de plus pour un bandeau sur une ligne), `_layout_line_read`
+  (chaque ligne binarisée localement, texte noir sur blanc, marge, « --psm 7 »), `_clean_score_read` (score + chrono/période
+  et EXACTEMENT deux nombres propres). `ocr_image` : la lecture rapide n'est plus acceptée d'office quand son score vient de
+  nombres douteux (« C1 », « Soy ») ou qu'elle n'a pas de score ; la relecture ligne par ligne n'est retenue que si elle est
+  propre, sinon chemin historique inchangé. Après : banc 48/48 (score ET chrono justes), sonde **20 lectures sur 20 justes,
+  4 buts sur 4 confirmés** (30,6 / 64,7 / 71,5 / 122,5 s, fenêtres de 3,4 s), une seule période.
+  `tests/test_two_line_block_layout_p1_554.py` (21, dont 14 échouent sans le correctif). Reste : coût CV (~ms) à chaque
+  lecture sans score propre ; mise en page à plus de 10 mots non traitée.
+
 - [x] **P1-553** (passage 321, découverte et FAIT) Sonde RÉELLE « score en haut à gauche sur deux lignes (« CNM h » /
   « GWP a », chrono « Q1 m:ss » à droite, 3–12 % de hauteur, public qui défile) + bandeau d'exclusion intermittent en bas
   (« EXCL CNM #7 0:ss ») » (vidéo H.264 150 s 1280×720, 12 joueuses mobiles, 4 buts à 30 / 64 / 70 / 121 s ; moteur réel
@@ -10275,3 +10292,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut lecture d'un bloc score deux lignes (relire chaque ligne séparément quand le bloc ne donne qu'un nombre), ou P3-1.
+
+
+### 2026-12-16 ~21:40–22:30 UTC (passage 322)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (fed0725) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde RÉELLE « bloc score deux lignes + chrono à côté dans la même incrustation » (piste du passage 321) : 3 buts sur 4,
+  faux 1–7, chrono 3:58 → **P1-554** (relecture ligne par ligne d'après la mise en page) → 20/20 lectures justes, 4 buts sur 4.
+- Fait : P1-554.
+- Tests : 21 ajoutés (14 échouent sans le correctif) ; suite complète locale Python 3.12 avant push : 3 592 passés,
+  54 sautés, 4 échecs environnementaux connus (rapidocr absent), 18 min 30. Bancs supplémentaires (fond clair ; chrono
+  au-dessus des deux lignes de score) : 48/48 chacun.
+- Lacunes : « EXCL 15 » sans « : » non retiré ; mise en page > 10 mots non relue ligne par ligne.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut sonde bloc deux lignes SOUS le chrono (chrono au-dessus, scores dessous) ou tableau à fond clair, ou P3-1.

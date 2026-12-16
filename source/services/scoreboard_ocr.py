@@ -439,6 +439,97 @@ def _ocr_once(variant: np.ndarray, config: str = "--psm 7") -> tuple[str, float]
     return " ".join(parts), (float(np.mean(confs) / 100.0) if confs else 0.0)
 
 
+# P1-554 : bloc score sur deux lignes (« CNM 0 » / « GWP 0 ») avec le chrono à côté (« Q1 5:31 ») dans la même
+# incrustation : Tesseract lit le bloc d'une traite et mélange les lignes (« Sit gat 5:30 », « CNM Soy 5.15 we 2 C1 »).
+# Sonde (incrustation en haut à gauche, public qui défile, 48 images) : 19 lectures sans score, 1 FAUX score (3–2 lu
+# 2–1) et des chronos faux (5:25 lu 5:05). Ici la mise en page est retrouvée (composantes de la taille d'un caractère →
+# mots → panneaux séparés par un grand écart horizontal → lignes d'un même panneau) et chaque ligne est relue seule,
+# binarisée localement : 48/48 scores et chronos justes. Utilisé seulement quand un panneau a au moins deux lignes
+# empilées ; la relecture n'est retenue qu'avec score + chrono/période et EXACTEMENT deux nombres propres.
+def _layout_lines(img: np.ndarray):
+    if img is None or img.size == 0 or img.ndim not in (2, 3):
+        return None
+    height, width = img.shape[:2]
+    if height < 16 or width < 32:
+        return None
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.ndim == 3 else img
+    mask = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]
+    if (mask > 0).mean() > 0.5:
+        mask = cv2.bitwise_not(mask)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, 8)
+    chars = [i for i in range(1, count)
+             if 0.1 * height <= stats[i][3] <= 0.6 * height and stats[i][2] <= 0.25 * width and stats[i][4] >= 8]
+    if len(chars) < 4:
+        return None
+    text_h = float(np.median([stats[i][3] for i in chars]))
+    keep = np.isin(labels, chars).astype(np.uint8) * 255
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (max(3, int(text_h * 0.8)), 1))
+    count2, _, stats2, _ = cv2.connectedComponentsWithStats(cv2.morphologyEx(keep, cv2.MORPH_CLOSE, kernel), 8)
+    words = sorted((tuple(int(v) for v in s[:4]) for s in stats2[1:] if s[3] >= 0.6 * text_h), key=lambda b: b[0])
+    if not 2 <= len(words) <= 10:
+        return None
+    panels = [[words[0]]]
+    right = words[0][0] + words[0][2]
+    for box in words[1:]:
+        if box[0] - right >= 1.5 * text_h:
+            panels.append([box])
+        else:
+            panels[-1].append(box)
+        right = max(right, box[0] + box[2])
+    lines, stacked = [], False
+    for panel in panels:
+        rows: list[list] = []
+        for box in sorted(panel, key=lambda b: b[1] + b[3] / 2):
+            cy = box[1] + box[3] / 2
+            if rows and abs(cy - rows[-1][0]) < 0.5 * text_h:
+                rows[-1][1].append(box)
+            else:
+                rows.append([cy, [box]])
+        stacked = stacked or len(rows) >= 2
+        for _cy, row in rows:
+            x1, y1 = min(b[0] for b in row), min(b[1] for b in row)
+            x2, y2 = max(b[0] + b[2] for b in row), max(b[1] + b[3] for b in row)
+            lines.append((x1, y1, x2 - x1, y2 - y1))
+    if not stacked:
+        return None
+    return lines, text_h, gray
+
+
+def _layout_line_read(img: np.ndarray) -> tuple[str, float] | None:
+    layout = _layout_lines(img)
+    if layout is None:
+        return None
+    lines, text_h, gray = layout
+    pad = max(8, int(text_h))
+    texts, confs = [], []
+    for x, y, w, h in lines:
+        crop = gray[max(0, y - 3):y + h + 3, max(0, x - 3):x + w + 3]
+        factor = max(1.0, 48.0 / max(1, h))
+        crop = cv2.resize(crop, None, fx=factor, fy=factor, interpolation=cv2.INTER_CUBIC)
+        binary = cv2.threshold(crop, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]
+        edge = np.concatenate([binary[0], binary[-1], binary[:, 0], binary[:, -1]])
+        if (edge > 0).mean() < 0.5:  # fond sombre : texte noir sur blanc pour Tesseract
+            binary = cv2.bitwise_not(binary)
+        binary = cv2.copyMakeBorder(binary, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=255)
+        text, conf = _ocr_once(binary, "--psm 7")
+        if text:
+            texts.append(text)
+            confs.append(conf)
+    if not texts:
+        return None
+    return " ".join(texts), float(np.mean(confs))
+
+
+def _clean_score_read(text: str) -> bool:
+    """Score lu avec chrono ou période et EXACTEMENT deux nombres propres (chiffres isolés)."""
+    parsed = parse_scoreboard_text(text)
+    if parsed["home_score"] is None or (parsed["clock_seconds"] is None and parsed["period"] is None):
+        return False
+    canonical = _normalize_labels(_strip_shot_clock(_canonical_numeric_tokens(parsed["normalized_text"])))
+    tokens = _extract_number_tokens(canonical)
+    return len(tokens) == 2 and all(clean for _n, clean in tokens)
+
+
 def ocr_image(img: np.ndarray) -> tuple[str, float]:
     # Small hosted instances can use the bounded in-process backend instead of
     # starting many Tesseract subprocesses for every cropped scoreboard.
@@ -457,8 +548,16 @@ def ocr_image(img: np.ndarray) -> tuple[str, float]:
     # P2-548 : un chrono lu avec UN seul autre nombre (« Ms 2 ar 5:38 ») est un score sur deux lignes à moitié lu :
     # on continue (autres prétraitements, lecture en bloc, texte épars) au lieu de s'arrêter sans score.
     half_score = parsed["home_score"] is None and len(parsed["numbers"]) == 1
-    if text and ((parsed["clock_seconds"] is not None and not half_score)
-                 or (parsed["period"] is not None and len(parsed["numbers"]) >= 2)):
+    fast = bool(text) and ((parsed["clock_seconds"] is not None and not half_score)
+                           or (parsed["period"] is not None and len(parsed["numbers"]) >= 2))
+    if fast and _clean_score_read(text):
+        return text, min(1.0, conf)
+    # P1-554 : pas de score (chrono seul : « Sie $ at 5:20 »), ou score tiré de nombres douteux (« C1 », « Soy ») :
+    # relecture ligne par ligne si l'image est un bloc sur deux lignes (sinon aucun appel OCR de plus). Retenue seulement si elle donne un score propre avec chrono ou période.
+    layout = _layout_line_read(img)
+    if layout is not None and _clean_score_read(layout[0]):
+        return layout[0], min(1.0, max(0.0, layout[1]))
+    if fast:
         return text, min(1.0, conf)
     best_text, best_conf, best_utility = text, conf, conf
     from itertools import islice
