@@ -12,7 +12,10 @@ import os
 import re
 import shutil
 import logging
+from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import lru_cache
+import unicodedata
 from threading import Lock
 
 from services.broadcast_status import COMPETITION_STAGE_RE, BREAK_RE, REPLAY_RE, UPCOMING_RE, fold, is_final_status
@@ -369,6 +372,123 @@ def _strip_label_before_stacked_teams(canonical: str) -> str:
     return " ".join(canonical[clock.start():clock.end()] if t == marker else t for t in tokens)
 
 
+# P1-576 : grille 2×2 lue ligne par ligne avec le libellé de période intercalé entre les deux équipes
+# (« 3:12 CNM 4 PART 2 GWP 3 », « CNM 4 KWARTA 2 GWP 3 3:12 ») : le numéro de la période devenait le score à l'extérieur
+# (4–2 fabriqué). Sans connaître les équipes, « PART » ne se distingue pas d'un nom d'équipe : rien n'est deviné. Avec
+# les noms du match (``known_team_names``, posé par les analyses vidéo), le numéro est retiré seulement si : chaque
+# équipe est reconnue par EXACTEMENT un mot suivi d'un nombre, il reste un SEUL autre nombre (1–4), précédé d'un mot
+# qui n'est ni une équipe ni un libellé de statistique (≥ 3 lettres ou « SET »). Période laissée inconnue.
+_KNOWN_TEAMS: ContextVar[tuple[frozenset, frozenset] | None] = ContextVar("scoreboard_known_teams", default=None)
+_TEAM_STOPWORDS = frozenset({"DE", "DES", "DU", "D", "LA", "LE", "LES", "L", "ET", "AND", "THE", "OF", "&"})
+_TEAM_GENERIC = frozenset({"WATER", "POLO", "WATERPOLO", "CLUB", "NATATION", "ASSOCIATION", "SPORT", "SPORTS",
+                           "SPORTIF", "SPORTIVE", "TEAM", "EQUIPE", "VILLE", "CERCLE", "NAGEURS", "OLYMPIQUE"})
+
+
+def _ascii_fold(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", text or "")
+    return "".join(c for c in decomposed if not unicodedata.combining(c)).upper()
+
+
+def _team_aliases(name: str) -> frozenset:
+    words = re.findall(r"[A-Z]+", _ascii_fold(name))
+    significant = [w for w in words if w not in _TEAM_STOPWORDS]
+    aliases = {w for w in significant if len(w) >= 2 and w not in _TEAM_GENERIC}
+    if len(significant) >= 2:
+        aliases.add("".join(w[0] for w in significant))
+    if len(words) >= 2:
+        aliases.add("".join(w[0] for w in words))
+    # Un alias qui ressemble à un libellé de statistique (« SC », « TO ») n'identifie jamais une équipe.
+    return frozenset(a for a in aliases if len(a) >= 2 and not _STAT_LABEL_RE.fullmatch(a))
+
+
+def _side_aliases(names) -> frozenset:
+    if names is None or isinstance(names, str):
+        names = [names or ""]
+    aliases: set = set()
+    for name in names:
+        aliases |= _team_aliases(str(name or ""))
+    return frozenset(aliases)
+
+
+def match_team_names(match) -> tuple[list[str], list[str]]:
+    """Noms connus des deux équipes d'un ``Match`` : (équipe suivie + son club, adversaire). Ordre sans importance."""
+    team = getattr(match, "team", None)
+    club = getattr(team, "club", None) if team is not None else None
+    own = [n for n in (getattr(team, "name", ""), getattr(club, "name", "")) if (n or "").strip()]
+    opponent = [n for n in (getattr(match, "opponent", ""),) if (n or "").strip()]
+    return own, opponent
+
+
+@contextmanager
+def known_team_names(home, away):
+    """Noms des équipes du match (texte ou liste de textes par équipe) pour lever les ambiguïtés de lecture du tableau
+    (P1-576). L'ordre des deux équipes n'a pas d'importance : le score reste lu dans l'ordre du bandeau."""
+    home_aliases, away_aliases = _side_aliases(home), _side_aliases(away)
+    usable = bool(home_aliases) and bool(away_aliases) and not (home_aliases & away_aliases)
+    token = _KNOWN_TEAMS.set((home_aliases, away_aliases) if usable else None)
+    try:
+        yield
+    finally:
+        _KNOWN_TEAMS.reset(token)
+
+
+def _matches_team(token: str, aliases: frozenset) -> bool:
+    word = _ascii_fold(token)
+    if not re.fullmatch(r"[A-Z]{2,}", word):
+        return False
+    return word in aliases or (len(word) >= 4 and any(len(a) > len(word) and a.startswith(word) for a in aliases))
+
+
+def _strip_label_between_known_teams(canonical: str) -> tuple[str, tuple[int, int] | None]:
+    """Retourne (lecture, paire attendue). Paire attendue = nombres suivant les deux noms reconnus, dans l'ordre du
+    bandeau : les heuristiques sans noms ne s'appliquent plus et aucun autre score n'est accepté."""
+    teams = _KNOWN_TEAMS.get()
+    if teams is None:
+        return canonical, None
+    home_aliases, away_aliases = teams
+    clock_spans = [m.span() for m in _LEADING_CLOCK_RE.finditer(canonical)]
+    if len(clock_spans) > 1:
+        return canonical, None
+    marker = "\x00"
+    if clock_spans:
+        start, end = clock_spans[0]
+        tokens = (canonical[:start] + f" {marker} " + canonical[end:]).split()
+    else:
+        tokens = canonical.split()
+
+    def team_index(aliases, other):
+        hits = [i for i, t in enumerate(tokens) if _matches_team(t, aliases)]
+        if len(hits) != 1 or _matches_team(tokens[hits[0]], other):
+            return None
+        i = hits[0]
+        return i if i + 1 < len(tokens) and re.fullmatch(r"\d{1,2}", tokens[i + 1]) else None
+
+    home_i, away_i = team_index(home_aliases, away_aliases), team_index(away_aliases, home_aliases)
+    if home_i is None or away_i is None:
+        return canonical, None
+    score_positions = {home_i + 1, away_i + 1}
+    first, second = sorted(score_positions)
+    expected = (int(tokens[first]), int(tokens[second]))
+    others = [i for i, t in enumerate(tokens) if t != marker and re.search(r"\d", t) and i not in score_positions]
+    if len(others) != 1 or others[0] == 0:
+        return canonical, expected
+    idx = others[0]
+    label = tokens[idx - 1]
+    if idx - 1 in (home_i, away_i) or not re.fullmatch(r"[^\W\d_]+", label):
+        return canonical, expected
+    if _STAT_LABEL_RE.fullmatch(label):
+        # Statistique intercalée (« CNM 4 TOL 2 GWP 3 ») : jamais un score non plus.
+        if not re.fullmatch(r"\d{1,2}", tokens[idx]):
+            return canonical, expected
+    elif not (_UNKNOWN_LABEL_DIGIT_RE.fullmatch(tokens[idx]) and (len(label) >= 3 or label == "SET")):
+        return canonical, expected
+    del tokens[idx]
+    if clock_spans:
+        start, end = clock_spans[0]
+        return " ".join(canonical[start:end] if t == marker else t for t in tokens), expected
+    return " ".join(tokens), expected
+
+
 # P1-574 (b) : sonde Tesseract réelle « ΠΕΡΙΟΔΟΣ 3 CNM 4 3 GWP » lu « NEPIOAO2 3 CNM 4 3 GWP » (Σ final lu « 2 » collé
 # au mot) → faux 2–3. Chiffre collé à la fin d'un mot d'au moins 4 lettres, suivi du numéro 1–4 puis d'une paire encadrée
 # par deux noms : bruit de lecture, retiré. « GRANVILLE4 3 CNM » (score collé au nom, sans paire derrière) inchangé.
@@ -610,8 +730,11 @@ def parse_scoreboard_text(text: str) -> dict:
     if misread_period:
         canonical = _MISREAD_Q1_RE.sub(" Q1 ", canonical)
     period = _parse_period(canonical)
+    expected_pair = None
     if period is None and not misread_period:
-        canonical = _strip_label_before_stacked_teams(_strip_unknown_period_number(canonical))
+        canonical, expected_pair = _strip_label_between_known_teams(canonical)
+        if expected_pair is None:
+            canonical = _strip_label_before_stacked_teams(_strip_unknown_period_number(canonical))
     clock = _parse_clock(canonical)
     numbers = _extract_numbers(canonical)
     replay, break_flag, final = _broadcast_status(normalized)
@@ -666,6 +789,10 @@ def parse_scoreboard_text(text: str) -> dict:
     # P2-550 (b) : zone qui coupe le bandeau au milieu du score (« Q1 7:28 28 CNM 1 - ») : le score est tronqué, le
     # chrono de possession devenait le score à domicile (faux 28–1, 24–1…). Aucun score sur une paire coupée.
     if home is not None and (period is not None or clock is not None) and _TRUNCATED_PAIR_RE.search(canonical):
+        home = away = None
+    # P1-576 : équipes du match reconnues sur le bandeau : seul le score qui suit leurs noms est accepté (« CNM 4 PART 7
+    # GWP 3 » ne devient jamais 4–7).
+    if expected_pair is not None and home is not None and (home, away) != expected_pair:
         home = away = None
     return {
         "normalized_text": normalized,

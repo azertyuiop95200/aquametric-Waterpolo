@@ -18,7 +18,7 @@ from models import (
 )
 from services.candidate_text import whistle_summary
 from services.vision_baseline import scan_local_video, VisionBaselineError
-from services.scoreboard_ocr import sample_scoreboard_observations, ocr_available
+from services.scoreboard_ocr import known_team_names, match_team_names, sample_scoreboard_observations, ocr_available
 from services.scoreboard_refine import refine_video_observations
 from services.rating_labels import dec
 from services.accords import nb
@@ -164,19 +164,21 @@ def run_rapid_analysis(
     db.commit()
 
     rois = [asdict(c) for c in result.scoreboard_candidates]
-    observations = [
-        obs.to_dict()
-        for obs in sample_scoreboard_observations(
-            source_path,
-            rois,
-            result.duration_seconds,
-            max_samples=max(12, min(96, int(ocr_samples))),
-        )
-    ]
-    first_pass_count = len(observations)
-    # P2-541 : relecture dense (dichotomie) du bandeau dans les écarts où le score change : fenêtres de but de quelques
-    # secondes au lieu de ~25–50 s, et deux buts entre deux lectures séparés. Lectures réelles uniquement.
-    observations = refine_video_observations(source_path, rois, observations, budget=_refine_budget())
+    # P1-576 : noms des équipes du match pour lever les ambiguïtés de lecture du bandeau (libellé intercalé).
+    with known_team_names(*match_team_names(match)):
+        observations = [
+            obs.to_dict()
+            for obs in sample_scoreboard_observations(
+                source_path,
+                rois,
+                result.duration_seconds,
+                max_samples=max(12, min(96, int(ocr_samples))),
+            )
+        ]
+        first_pass_count = len(observations)
+        # P2-541 : relecture dense (dichotomie) du bandeau dans les écarts où le score change : fenêtres de but de
+        # quelques secondes au lieu de ~25–50 s, et deux buts entre deux lectures séparés. Lectures réelles uniquement.
+        observations = refine_video_observations(source_path, rois, observations, budget=_refine_budget())
     refined_count = len(observations) - first_pass_count
     periods = infer_periods(observations, result.duration_seconds)
     candidates = infer_candidates(observations, result.interesting_moments, time_scale=time_scale)

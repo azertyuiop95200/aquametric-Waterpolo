@@ -30,7 +30,7 @@ from services.autonomous_engine import infer_periods, infer_candidates, build_au
 from services.mosaic_match_analysis import _pane, _signal
 from services.rapid_match_analysis import RapidAnalysisError, _map_times
 from services.rating_labels import dec
-from services.scoreboard_ocr import ScoreboardObservation, ocr_image, parse_scoreboard_text, ocr_available, _roi
+from services.scoreboard_ocr import ScoreboardObservation, known_team_names, match_team_names, ocr_image, parse_scoreboard_text, ocr_available, _roi
 from services.vision_baseline import (
     VisionBaselineError,
     _classify_video_type,
@@ -306,16 +306,17 @@ def run_live_frame_analysis(
         job.message = f"Passage visuel des images capturées terminé : {len(signals)} échantillons sur la chronologie de la vidéo."
         db.commit()
 
-        observations_rel, ocr_meta = _focused_ocr_from_live_frames(
-            records,
-            rois,
-            source_duration=source_duration,
-            playback_rate=rate,
-            segments=segments,
-            moments=moments_rel,
-            max_samples=ocr_samples,
-            budget_seconds=180.0,
-        )
+        with known_team_names(*match_team_names(match)):  # P1-576
+            observations_rel, ocr_meta = _focused_ocr_from_live_frames(
+                records,
+                rois,
+                source_duration=source_duration,
+                playback_rate=rate,
+                segments=segments,
+                moments=moments_rel,
+                max_samples=ocr_samples,
+                budget_seconds=180.0,
+            )
         periods_rel = infer_periods(observations_rel, source_duration)
         candidates_rel = infer_candidates(observations_rel, moments_rel)
 

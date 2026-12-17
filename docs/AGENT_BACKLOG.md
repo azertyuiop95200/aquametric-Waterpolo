@@ -1723,6 +1723,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   paragraphe `#shootoutRead` dans `analysis_scoreboard_evidence.html` (« jamais comptés comme buts du match, à vérifier ») ;
   anciens instantanés sans la clé : rien affiché. `tests/test_shootout_read_notice_p2_565.py` (3).
 
+- [x] **P1-576** (passage 337, FAIT, entrées 1 « fichier vidéo », 2 « multi-fichiers » et capture YouTube, lecture du
+  tableau ; piste du passage 336) Grille 2×2 lue ligne par ligne avec le libellé de période INTERCALÉ entre les équipes :
+  « 3:12 CNM 4 PART 2 GWP 3 », « CNM 4 KWARTA 2 GWP 3 3:12 » → **4–2 fabriqué** ; « CNM 4 TOL 2 GWP 3 » → 4–2 ;
+  « KWARTA 2 3:12 CNM 4 GWP 3 28 » → 2–4 ; « GRANVILLE 4 PART 2 MARSEILLE 3 » → 2–3 (P1-575 prenait GRANVILLE pour un
+  libellé). Sans les noms, rien ne distingue « PART 2 » d'une équipe. FAIT : `scoreboard_ocr.known_team_names(a, b)`
+  (gestionnaire de contexte, `ContextVar`, noms via `match_team_names(match)` = équipe suivie + nom du club / adversaire —
+  ATTENTION : `Match` n'a PAS de `home_team` / `away_team`, seuls `OfficialFixture` en ont) posé autour de la lecture du tableau dans `rapid_match_analysis` (fichier,
+  multi-fichiers, capture YouTube encodée), `live_frame_match_analysis`, `mosaic_match_analysis` et la relecture de
+  `main.py`. Alias d'équipe : mots significatifs (hors WATER / POLO / CLUB…), initiales (« Cercle des Nageurs de Marseille »
+  → CNM, « Granville Water Polo » → GWP), préfixe ≥ 4 lettres ; jamais un alias de statistique (SC, TO…) ni partagé entre
+  les deux équipes. `_strip_label_between_known_teams` (période non lue) : chaque équipe reconnue par EXACTEMENT un mot
+  suivi d'un nombre → le seul autre nombre (1–4 après un libellé ≥ 3 lettres / « SET », ou toute valeur après un libellé
+  de statistique) est retiré, les heuristiques sans noms (P1-573/575) ne s'appliquent plus, et seul le score qui suit les
+  deux noms est accepté (sinon aucun score : « CNM 4 PART 7 GWP 3 » → rien). Ordre du bandeau conservé (gauche = 1er nombre,
+  comme partout). Noms absents / non reconnus sur le bandeau : comportement inchangé.
+  `tests/test_known_teams_interleaved_label_p1_576.py` (28, dont lecture du vrai modèle `Match`).
+  Reste : sans noms de match (champs vides), « 3:12 CNM 4 PART 2 GWP 3 » reste 4–2 et « GRANVILLE 4 PART 2 MARSEILLE 3 »
+  reste 2–3 (P1-575) — ambigu par nature.
+
 - [x] **P1-575** (passage 336, découverte et FAIT, entrées 1 « fichier vidéo », 2 « multi-fichiers » et capture YouTube,
   lecture du tableau ; piste du passage 335 « bandeaux à deux lignes avec libellé étranger ») Bandeau en DEUX LIGNES,
   équipes empilées « CNM 4 » / « GWP 3 » + panneau libellé / chrono. Sonde Tesseract RÉELLE (`ocr_image`, 6 bandeaux ×
@@ -10801,3 +10820,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut noms d'équipe connus passés à la lecture du tableau (lève les ambiguïtés restantes de P1-573/574/575).
+
+
+### 2026-12-17 ~12:40–13:30 UTC (passage 337)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (efe3cde) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Fait (piste du passage 336) : **P1-576** — noms d'équipe du match passés à la lecture du tableau (libellé intercalé entre
+  les équipes : 4–2 / 2–4 / 2–3 fabriqués → score juste ou aucun score).
+- Tests : 28 ajoutés (fichier non importable sans le correctif) ; tests ciblés lecture du tableau / moteur / pipelines :
+  850 passés ; suite complète locale Python 3.12 avant push : 4 101 passés,
+  54 sautés, 2 fichiers rapidocr ignorés (environnement), 13 min 34.
+- Lacunes : sans noms d'équipe saisis, la lecture intercalée reste ambiguë (4–2). Vérifié : le score vidéo reste
+  présenté « gauche / droite du bandeau, équipes à confirmer » (`analysis_scoreboard_evidence.html`) — honnête. Piste P2 :
+  avec `match_team_names`, quand les noms lus sur le bandeau reconnaissent les deux équipes de façon constante sur
+  plusieurs lectures, dire quelle équipe est à gauche (preuve : texte lu) au lieu de « équipes à confirmer ».
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut la piste P2 ci-dessus (côté du bandeau de chaque équipe, prouvé par les noms lus).

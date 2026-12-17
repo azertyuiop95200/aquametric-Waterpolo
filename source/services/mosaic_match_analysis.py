@@ -20,7 +20,7 @@ import numpy as np
 
 from models import AnalysisJob, VisionAnalysis, VisionSample, AutonomousAnalysis, AutonomousEventCandidate
 from services.autonomous_engine import infer_periods, infer_candidates, build_auto_summary
-from services.scoreboard_ocr import ScoreboardObservation, ocr_image, parse_scoreboard_text, ocr_available, _roi
+from services.scoreboard_ocr import ScoreboardObservation, known_team_names, match_team_names, ocr_image, parse_scoreboard_text, ocr_available, _roi
 from services.vision_baseline import (
     FrameSignal,
     VisionBaselineError,
@@ -275,17 +275,18 @@ def run_mosaic_analysis(
         db.commit()
 
         focus_seconds = [float(moment.get("second", 0.0) or 0.0) for moment in moments_rel]
-        observations_rel, ocr_meta = _ocr_observations(
-            source_path,
-            rois,
-            capture_duration=capture_duration,
-            source_start=source_start,
-            source_duration=source_duration,
-            playback_rate=rate,
-            segments=segments,
-            max_samples=ocr_samples,
-            focus_seconds=focus_seconds,
-        )
+        with known_team_names(*match_team_names(match)):  # P1-576
+            observations_rel, ocr_meta = _ocr_observations(
+                source_path,
+                rois,
+                capture_duration=capture_duration,
+                source_start=source_start,
+                source_duration=source_duration,
+                playback_rate=rate,
+                segments=segments,
+                max_samples=ocr_samples,
+                focus_seconds=focus_seconds,
+            )
         periods_rel = infer_periods(observations_rel, source_duration)
         candidates_rel = infer_candidates(observations_rel, moments_rel)
 

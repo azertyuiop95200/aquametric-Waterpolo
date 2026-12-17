@@ -39,7 +39,7 @@ from services.tactical_engine import analyze_match_tactics
 from services.official_data import seed_official_sources, refresh_due_sources, recurring_refresh_loop
 from services.benchmark_matches import BENCHMARK_MATCHES
 from services.vision_baseline import scan_local_video, VisionBaselineError
-from services.scoreboard_ocr import sample_scoreboard_observations, ocr_available
+from services.scoreboard_ocr import known_team_names, match_team_names, sample_scoreboard_observations, ocr_available
 from services.autonomous_engine import infer_periods, infer_candidates, build_auto_summary
 from services.reporting import build_match_report
 from services.audio_whistle import detect_whistle_candidates, ffmpeg_available as audio_ffmpeg_available
@@ -1239,7 +1239,8 @@ def run_autonomous_analysis(match_id: int, request: Request, db: Session = Depen
         moments = json.loads(vision.interesting_moments_json or "[]")
     except Exception:
         rois, moments = [], []
-    observations = [o.to_dict() for o in sample_scoreboard_observations(source_path, rois, vision.duration_seconds)]
+    with known_team_names(*match_team_names(match)):  # P1-576
+        observations = [o.to_dict() for o in sample_scoreboard_observations(source_path, rois, vision.duration_seconds)]
     periods = infer_periods(observations, vision.duration_seconds)
     candidates = infer_candidates(observations, moments)
     whistles = detect_whistle_candidates(source_path) if audio_ffmpeg_available() else []
