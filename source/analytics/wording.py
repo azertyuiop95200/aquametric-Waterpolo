@@ -16,7 +16,12 @@ NOUNS = {
     'joueuse': 'joueur', 'buteuse': 'buteur', 'gardienne': 'gardien', 'passeuse': 'passeur', 'tireuse': 'tireur',
     'défenseuse': 'défenseur', 'attaquante': 'attaquant', 'ailière': 'ailier', 'remplaçante': 'remplaçant',
     'partenaire': 'partenaire',  # épicène : seul l'article change (« une partenaire libre » → « un partenaire libre »)
+    # P3-583 : la joueuse fautive / provocatrice d'une faute (colonne « Fautive » de la table des exclusions) ;
+    # « équipe fautive » (adjectif accordé avec équipe) reste au féminin, voir _ADJ_OF_TEAM.
+    'fautive': 'fautif', 'provocatrice': 'provocateur', 'émettrice': 'émetteur', 'receveuse': 'receveur',
 }
+# « l'équipe fautive », « quelle équipe est fautive » : adjectif de l'équipe, jamais accordé au masculin.
+_ADJ_OF_TEAM = re.compile(r'[ée]quipes?\s+(?:(?:est|sont|était|reste)\s+)?$', re.IGNORECASE)
 _NOUN_RE = '|'.join(sorted((re.escape(k) for k in NOUNS if ' ' not in k), key=len, reverse=True))
 # Déterminants / adjectifs placés avant le nom et accordés avec lui.
 BEFORE = {'une même': 'un même', 'la même': 'le même', 'la': 'le', 'une': 'un', 'cette': 'ce', 'aucune': 'aucun', 'seule': 'seul', 'meilleure': 'meilleur',
@@ -55,6 +60,9 @@ _PHRASE = re.compile(
 
 
 def _phrase(m):
+    if (m.group('noun').lower().startswith(('fautive', 'provocatrice')) and not m.group('prep') and not m.group('before')
+            and _ADJ_OF_TEAM.search(m.string[max(0, m.start() - 30):m.start()])):
+        return m.group(0)
     out = ''
     if m.group('prep'):
         prep = m.group('prep')
@@ -73,6 +81,9 @@ def _phrase(m):
 _QUOTED = re.compile(r'«\s?[\w’\'-]+\s?»')
 
 
+# P3-583 : « #11 – exclue pour le reste du match », « Alpha #4, exclue à P4 03:09 », « alors qu'elle est exclue » :
+# toujours la joueuse (le nom n'est pas écrit, seul le bonnet) -> accordé au masculin.
+_EXCLUE_PLAYER = re.compile(r"((?:qu['’]elle est\s+)?)(?<![\w-])exclue(s?)(?=\s+(?:pour le reste du match|à\s+(?:P\d|TAB|\d)))")
 _EXCLUE = re.compile(r"(?<![\w-])([lL](?:['’]|&#39;|&#x27;|&apos;))exclue(s?)(?![\w-])")  # HTML échappé compris
 
 
@@ -81,6 +92,7 @@ def masculinize_text(text):
     if not text:
         return text
     text = _EXCLUE.sub(lambda m: m.group(1) + 'exclu' + m.group(2), text)  # « la rentrée de l'exclue » (le joueur exclu)
+    text = _EXCLUE_PLAYER.sub(lambda m: (m.group(1) and m.group(1).replace('elle', 'il')) + 'exclu' + m.group(2), text)
     parts, last = [], 0
     for q in _QUOTED.finditer(text):
         parts.append(_PHRASE.sub(_phrase, text[last:q.start()]))
