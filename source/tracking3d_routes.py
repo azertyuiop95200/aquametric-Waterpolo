@@ -1130,6 +1130,9 @@ def learn_caps(request: Request, jobs: str, db: Session = Depends(get_db)):
         s = cap_learn.train(X, y)
         for jid in ids:
             s.save(_dir(_job(db, user, jid)) / "bonnets_tri.npz")
+        mdir = Path(__file__).resolve().parent / "models"
+        s.save(mdir / "bonnets_tri_dernier.npz")                     # copie pour les essais hors application
+        np.savez_compressed(mdir / "bonnets_jeu.npz", X=X, y=y, g=g)
         return {"etiquettes": {c: int((y == c).sum()) for c in ("A", "B", "GK", "-")}, "validation": cv}
     except HTTPException:
         raise
