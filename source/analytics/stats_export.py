@@ -219,9 +219,16 @@ def teams_csv(S):
     for label, key, types in TEAM_ROWS:
         ok = _measured(S, types)
         rows.append([label] + [_cell(S['equipes'][T], key) if ok and not _surplus_unknown(S, T, key, types)
-                               and not _depends_on_uncoded(S, T, key) and not _misses_unknown(S, T, key, types) else ''
+                               and not _depends_on_uncoded(S, T, key) and not _misses_unknown(S, T, key, types)
+                               and not _assists_unknown(S, T, key) else ''
                                for T in ('A', 'B')])
     return _csv(rows)
+
+
+def _assists_unknown(S, team, key):
+    """P1-580 : passes décisives de l'équipe inconnues (aucun de ses buts hors penalty ne porte la passeuse, aucune passe
+    codée pour elle, P1-105) -> cellule vide, comme les colonnes joueuses ; avant, la ligne d'équipe écrivait « 0 »."""
+    return key == 'passes_decisives' and team in (S.get('passes_dec_inconnues') or [])
 
 
 PERIOD_COLUMNS = [

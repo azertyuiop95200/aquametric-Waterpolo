@@ -1723,6 +1723,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   paragraphe `#shootoutRead` dans `analysis_scoreboard_evidence.html` (« jamais comptés comme buts du match, à vérifier ») ;
   anciens instantanés sans la clé : rien affiché. `tests/test_shootout_read_notice_p2_565.py` (3).
 
+- [x] **P1-580** (passage 341, FAIT, entrées 1 et 2 — fichiers de stats / codage, tableur équipes + cumul de saison)
+  Sonde (codage aléatoire, cohérence joueuses / équipes / périodes) : une équipe qui marque sans passeuse codée et sans
+  passe codée a des passes décisives INCONNUES (P1-105 : colonnes joueuses vides, rapport « – »), mais la ligne « Passes
+  décisives » de `statistiques_equipes.csv` écrivait « 0 » → cumul de saison (`team_season_stats._rows`) compté à 0 pour
+  ce match. FAIT : `stats_export._assists_unknown` (cellule vide si l'équipe est dans `passes_dec_inconnues`) ; vrai 0
+  (seul but = penalty) conservé. Ancienne attente « ['1', '0'] » de `test_analytics_assists_measured` (P1-83, antérieure à
+  P1-105) corrigée en « ['1', ''] ». `tests/test_team_assists_unknown_p1_580.py` (4, 2 échouent sans le correctif).
+  Sondes sans écart : somme des colonnes joueuses ≤ ligne d'équipe (400 codages × 12 indicateurs), somme par période =
+  total d'équipe (400 codages × 8 indicateurs).
+
 - [x] **P2-579** (passage 340, FAIT, entrées 1, 2 et capture YouTube, export + chronologie unifiée + codage ; piste du
   passage 339) Le côté prouvé (`side_team`, P2-578) n'était visible que dans la liste des candidats de la page résultat et du
   rapport portable : l'export `.zip` (`04_sequences/auto_candidates.csv`) et la chronologie unifiée (colonne équipe « — »)
@@ -10912,3 +10922,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut sondes OCR restantes du bandeau, ou côté prouvé dans l'export CSV de la page `/statistiques`.
+
+
+### 2026-12-17 ~16:40–17:30 UTC (passage 341)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (7066af3) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sondes de cohérence des statistiques calculées (joueuses ↔ équipes ↔ périodes, codages aléatoires) → **P1-580** (passes
+  décisives inconnues écrites « 0 » dans le tableur équipes et le cumul de saison).
+- Fait : P1-580.
+- Tests : 4 ajoutés (2 échouent sans le correctif), 1 attente ancienne corrigée ; tests ciblés stats / exports : 422 passés ;
+  suite complète locale Python 3.12 avant push : 4 136 passés, 54 sautés, 2 fichiers rapidocr ignorés (environnement), 19 min 24.
+- Lacunes : la ligne « Passes décisives (hors penalties) » du rapport HTML ne cite pas l'équipe dont les passeuses ne sont
+  pas codées (elle est simplement omise) — piste P3 : l'écrire « passeuses non codées ».
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut autres sondes de cohérence aléatoires (rapport HTML ↔ tableurs, feuille de totaux ↔ codage).

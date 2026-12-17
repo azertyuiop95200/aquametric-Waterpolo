@@ -46,4 +46,5 @@ def test_assists_measured_when_one_goal_has_a_passer():
     S = compute(rows, team_names={'A': 'Nice', 'B': 'Lille'})
     assert S['passes_dec_mesurees'] is True
     t = {r[0]: r[1:] for r in _table(teams_csv(S))}
-    assert t['Passes décisives'] == ['1', '0']
+    # P1-580 : Lille marque sans passeuse codée et sans passe codée -> passes décisives inconnues (P1-105), vide, pas 0.
+    assert t['Passes décisives'] == ['1', '']
