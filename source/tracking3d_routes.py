@@ -594,7 +594,11 @@ def _submit_job(job_id: int):
     if RUN_SYNC:
         _run_job(job_id)
     else:
-        EXECUTOR.submit(_run_job, job_id)
+        try:
+            EXECUTOR.submit(_run_job, job_id)
+        except Exception:
+            _ACTIVE.discard(job_id)
+            raise
 
 
 def resume_interrupted(db, owner_id: int) -> list[int]:
