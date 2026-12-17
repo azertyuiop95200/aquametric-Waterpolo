@@ -88,12 +88,12 @@ def record(job_dir, rows):
     return len(rows)
 
 
-def labelled_set(job_dir, video, cfg):
+def labelled_set(job_dir, video, cfg, with_groups=False):
     """Vignettes étiquetées depuis bonnets_avis.jsonl : (X, y) avec y dans {"A","B","GK","-"}."""
     import copy
     from .ball_review import _read
     _, k1, _ = ball_learn.job_context(job_dir, copy.deepcopy(cfg))
-    X, y = [], []
+    X, y, g = [], [], []
     by_frame = {}
     for a in avis(job_dir):
         by_frame.setdefault(a["frame"], []).append(a)
@@ -106,8 +106,9 @@ def labelled_set(job_dir, video, cfg):
                 continue
             p = _patch(img, a["u"], a["v"], max(4.0, float(a["r"])) * 1.15)
             if p is not None:
-                X.append(p); y.append(a["label"])
-    return np.array(X, np.uint8).reshape(-1, ball_learn.PATCH, ball_learn.PATCH, 3), np.array(y)
+                X.append(p); y.append(a["label"]); g.append(fr)
+    X = np.array(X, np.uint8).reshape(-1, ball_learn.PATCH, ball_learn.PATCH, 3)
+    return (X, np.array(y), np.array(g)) if with_groups else (X, np.array(y))
 
 
 def _augment(X, y):

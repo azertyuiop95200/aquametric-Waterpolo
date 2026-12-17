@@ -1114,16 +1114,23 @@ def learn_caps(request: Request, jobs: str, db: Session = Depends(get_db)):
         Xs, ys, gs = [], [], []
         for jid in ids:
             job = _job(db, user, jid)
-            X, y = cap_learn.labelled_set(_dir(job), _video_path(job),
-                                          _config_from_params(json.loads(job.params_json or "{}")))
-            Xs.append(X); ys.append(y)
-        X, y = np.concatenate(Xs), np.concatenate(ys)
+            X, y, g = cap_learn.labelled_set(_dir(job), _video_path(job),
+                                             _config_from_params(json.loads(job.params_json or "{}")), with_groups=True)
+            Xs.append(X); ys.append(y); gs.append(g + jid * 1_000_000)
+        X, y, g = np.concatenate(Xs), np.concatenate(ys), np.concatenate(gs)
         if len(y) < 30:
             raise HTTPException(status_code=409, detail="Pas assez d'étiquettes de bonnets.")
+        # validation croisée par image : exactitude et précision par classe (avant d'écrire le modèle)
+        pred = cap_learn.cross_validate(X, y, g)
+        cv = {"exactitude": round(float((pred == y).mean()), 3)}
+        for c in ("A", "B", "GK"):
+            sel = pred == c
+            cv[c] = {"precision": round(float((y[sel] == c).mean()), 3) if sel.any() else None,
+                     "rappel": round(float((pred[y == c] == c).mean()), 3) if (y == c).any() else None}
         s = cap_learn.train(X, y)
         for jid in ids:
             s.save(_dir(_job(db, user, jid)) / "bonnets_tri.npz")
-        return {"etiquettes": {c: int((y == c).sum()) for c in ("A", "B", "GK", "-")}}
+        return {"etiquettes": {c: int((y == c).sum()) for c in ("A", "B", "GK", "-")}, "validation": cv}
     except HTTPException:
         raise
     except Exception as exc:  # noqa: BLE001
