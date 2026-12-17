@@ -157,7 +157,13 @@ def _variants(img: np.ndarray) -> list[np.ndarray]:
 
 
 def _parse_clock(text: str) -> int | None:
-    matches = re.findall(r"(?<!\d)(\d{1,2})\s*[:.]\s*(\d{2})(?!\d)", text)
+    # P1-563 : « Q2 :31 » (zéro des minutes perdu par l'OCR) était lu 2:31 — le numéro de période devenait les minutes.
+    # Un chiffre collé à un libellé de période et séparé du « : » par un espace n'est jamais les minutes du chrono.
+    matches = [
+        (m.group(1), m.group(3))
+        for m in re.finditer(r"(?<!\d)(\d{1,2})(\s*)[:.]\s*(\d{2})(?!\d)", text or "")
+        if not (m.group(2) and re.search(r"(?:\bQ|\bP|\bPER|\bQT)\s*$", text[:m.start(1)], re.I))
+    ]
     best = None
     for mm, ss in matches:
         m, s = int(mm), int(ss)
@@ -206,7 +212,19 @@ _PERIOD_AFTER_RE = re.compile(r"\b(?:PERI[O0]DE?|QUART(?:ER)?|QTR|QT)\s*([1-4])\
 # des scores (2-4, 4-12).
 _PERIOD_OUT_OF_FOUR_RE = re.compile(r"(?<![\d/])([1-4])\s*/\s*4(?![\d/])")
 _APOSTROPHE_CLOCK_RE = re.compile(r"(?<!\d)(\d{1,2})\s*['’′]\s*(\d{2})(?:\s*(?:''|['’′\"”″]))?(?!\d)")
-_OVERTIME_RE = re.compile(r"\b(?:[O0]T|PR[O0]L(?:[O0]NGATI[O0]N)?)\s*[1-9]?\b")
+# P1-562 : libellés de prolongation encore lus comme score / période ou mangeant le chrono : « ET1 2:00 CNM 10 9 GWP »,
+# « OVERTIME 1 … », « EXTRA TIME 1 … » → faux 1–10 ; « 2OT » → 2–10 ; « P5 » / « PER 5 » / « Q5 » → 5–10 ; « 1ST OT » →
+# période 1 + faux 0–10 ; « OT 2:00 », « PROL 2:00 », « PROLONGATION 2:00 » : le « 2 » du chrono pris pour le numéro de
+# prolongation → chrono et score perdus. Le libellé (ordinal ou chiffre collé devant, numéro après) est retiré, jamais
+# le chiffre des minutes du chrono (numéro suivi de « : » / « . » refusé). Période inconnue en prolongation : rien deviné.
+_OT_NUMBER = r"(?:\s*[1-9](?!\d|\s*[:.,]\s*\d))?"
+_OVERTIME_RE = re.compile(
+    r"(?<![A-Z0-9])(?:[1-9](?=[O0]T\b)|[1-9]\s*(?:ST|ND|RD|TH|EME|ERE|ER|E)\s*(?=[O0]T\b|OVER|EXTRA|PR[O0]L))?"
+    r"(?:[O0]T|OVER\s*-?\s*TIME(?:\s+PERI[O0]DE?)?|EXTRA\s*-?\s*TIME|PR[O0]L(?:[O0]NGATI[O0]NS?)?\.?)" + _OT_NUMBER
+    + r"(?![A-Z0-9])"
+    r"|(?<![A-Z0-9])ET\s*[1-9](?!\d|\s*[:.,]\s*\d)(?![A-Z0-9])"
+    r"|(?<![A-Z0-9])(?:Q|P|PER)\s*[5-9](?![\dA-Z]|\s*[:.,]\s*\d)"
+)
 _CAP_NUMBER_RE = re.compile(r"#\s*\d{1,2}(?!\d)")
 # P1-547 : période collée au chrono par l'OCR (« Q15:40 » pour « Q1 5:40 ») : lu « chrono 15:40, période inconnue »
 # (une période de water-polo dure au plus 8 min). Un seul chiffre de minutes après le chiffre de période.
@@ -244,6 +262,7 @@ _ORPHAN_PERIOD_LABEL_RE = re.compile(r"(?<=[A-Z]{2} )(\d{1,2})\s+QT?(?=\s*\d{1,2
 
 def _normalize_labels(text: str) -> str:
     out = fold(text)
+    out = _OVERTIME_RE.sub(" ", out)
     out = _JUNK_PREFIXED_PERIOD_RE.sub(lambda m: f" {m.group(1)} ", out)
     out = _GLUED_PERIOD_CLOCK_RE.sub(lambda m: f" {m.group(1)}{m.group(2)} {m.group(3)}{m.group(4)}{m.group(5)} ", out)
     out = _ORPHAN_PERIOD_LABEL_RE.sub(lambda m: f"{m.group(1)} ", out)
@@ -251,7 +270,6 @@ def _normalize_labels(text: str) -> str:
     out = _PERIOD_OUT_OF_FOUR_RE.sub(lambda m: f" Q{m.group(1)} ", out)
     out = _PERIOD_BEFORE_RE.sub(lambda m: f" Q{m.group(1)} ", out)
     out = _PERIOD_AFTER_RE.sub(lambda m: f" Q{m.group(1)} ", out)
-    out = _OVERTIME_RE.sub(" ", out)
     out = _CAP_NUMBER_RE.sub(" ", out)
     out = _AGE_CATEGORY_RE.sub(" ", out)
     return " ".join(out.split())
