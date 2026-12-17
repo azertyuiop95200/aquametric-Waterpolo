@@ -1734,6 +1734,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   buts du tableur = buts de la frise (300), stats gardienne : cadrés subis = arrêts + buts, Σ arrêts ≤ arrêts d'équipe,
   Σ buts encaissés ≤ buts adverses (800), avec prolongations et tirs au but.
 
+- [x] **P3-596** (passage 346, FAIT, entrée 3 — page « Analyse du lien » `/matches/{id}/url-analysis`, tag rapide) Types
+  d'événements affichés en anglais (`e|replace('_',' ')|title` → « Shot On Target », « Pass Complete »…), décision
+  « Pauvre », contrat « good/neutral/poor ». FAIT : `services/event_labels.event_label` (libellés du reste du site),
+  « Mauvaise », « bonne / neutre / mauvaise ». `tests/test_url_analysis_french_labels_p3_596.py` (1, échoue sans le correctif).
+
 - [x] **P1-595** (passage 346, FAIT, entrées 1/2/3 — import de stats depuis la page de résultat) Le formulaire
   « Importer un fichier de stats » de la page de résultat a « Remplacer le codage » par défaut et l'envoyait sans
   confirmation : les événements déjà codés (codage manuel, ou 1ᵉʳ fichier de stats importé) étaient effacés en silence
@@ -11134,3 +11139,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut autres réglages affichés dans des listes fermées qui pourraient écraser une valeur enregistrée (même famille
   que P1-591) sur les autres pages (suivi, sessions vidéo).
+
+
+### 2026-12-17 ~21:40–22:45 UTC (passage 346)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (63adefb) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Piste du passage 345 (listes fermées qui écrasent un réglage enregistré, hors page de codage) : **P3-593** (relance du
+  suivi : pas et plage remis à 0,5 s / vidéo entière), **P1-594** (Tracking 3D : bassin 25 × 20 m présélectionné même
+  pour un match masculin 30 m rattaché ; relance = tous réglages remis aux défauts). Trouvés en plus : **P1-595**
+  (« Remplacer le codage » par défaut sans confirmation depuis la page de résultat : 2ᵉ fichier de stats effaçait le
+  1ᵉʳ), **P3-596** (page « Analyse du lien » en anglais).
+- Sondes sans écart : autres listes fermées (création d'équipe / club, sessions vidéo, simulation, bibliothèque, fiche
+  match) — formulaires de création, aucun réglage enregistré écrasé ; champs `step="1"` pré-remplis (entiers seulement).
+- Tests : 8 ajoutés (tous échouent sans leur correctif, dont 1 Chromium) ; suite complète locale Python 3.12 (avec
+  playwright 1.63 installé dans le venv : tests navigateur exécutés, 29 sautés au lieu de 54) : 4 222 passés avant le
+  push de P3-593 / P1-594 / P1-595, puis 4 223 passés avant celui de P3-596 ; 2 fichiers rapidocr ignorés (environnement).
+- Lacunes : mi-temps du suivi pré-remplie en secondes entières (`|int`, écart < 1 s, laissé) ; page « Analyse du lien »
+  d'origine ancienne (anglicismes « Catch & shoot », « One more », « Skip » gardés : vocabulaire d'entraîneur).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut autres formulaires d'import qui remplacent des données sans confirmation (vidéo : remplacement de partie,
+  rattachement Tracking 3D qui remplace l'analyse rattachée) et libellés anglais restants des pages anciennes.

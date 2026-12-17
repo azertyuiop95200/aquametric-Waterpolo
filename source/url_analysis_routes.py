@@ -20,6 +20,8 @@ from services.rating_labels import install_rating_labels  # noqa: E402
 install_rating_labels(TEMPLATES.env)  # pct() et libellés français (P3-38)
 router = APIRouter()
 
+from services.event_labels import event_label  # noqa: E402 - P3-596
+
 QUICK_EVENT_TYPES = (
     "goal", "shot_on_target", "shot_off_target", "shot_blocked",
     "pass_complete", "assist", "key_pass", "bad_pass", "turnover",
@@ -226,7 +228,7 @@ def url_analysis_result(match_id: int, request: Request, db: Session = Depends(g
         {"key": "possessions", "label": "Possessions", "detail": "but/possession · tir/possession · perte/possession · durée observée", "available": bool(team["possessions"].get("available"))},
         {"key": "transition", "label": "Transitions", "detail": "D→A première passe/tir · A→D reconstruction · sprint si mesuré", "available": any(performance["transition_timing"]["samples"].values())},
         {"key": "periods", "label": "Quarts / phases", "detail": "Q1–Q4 · 6v6 · 6v5 · 5v6 · contre · repli · centre", "available": bool(team["periods"]["rows"] or team["phases"])},
-        {"key": "decision", "label": "Décision / pression", "detail": "good/neutral/poor · faible/moyenne/forte · impact sur passe/tir/perte", "available": bool(team["decisions"]["total"] or team["pressure"]["tagged"])},
+        {"key": "decision", "label": "Décision / pression", "detail": "bonne / neutre / mauvaise · faible/moyenne/forte · impact sur passe/tir/perte", "available": bool(team["decisions"]["total"] or team["pressure"]["tagged"])},
         {"key": "players", "label": "Joueuses / postes", "detail": "mêmes métriques individuellement + lecture qualitative par poste", "available": any(row["report"]["basic"]["events"] for row in player_rows)},
     ]
 
@@ -235,5 +237,6 @@ def url_analysis_result(match_id: int, request: Request, db: Session = Depends(g
         {"request": request, "app_name": "AquaMetric", "user": user, "match": match,
          "embed": youtube_embed(match.video_url), "ultimate": ultimate, "performance": performance,
          "player_rows": player_rows, "minimum_contract": minimum_contract,
-         "quick_event_types": QUICK_EVENT_TYPES, "job": job},
+         "quick_event_types": QUICK_EVENT_TYPES, "job": job,
+         "event_label": event_label},  # P3-596 : libellés français (avant : « Shot On Target », « Pass Complete »…)
     )
