@@ -3604,16 +3604,23 @@ def _fmt_video(seconds):
     return f"{h}:{rest // 60:02d}:{rest % 60:02d}" if h else f"{rest // 60}:{rest % 60:02d}"
 
 
+# P1-587 : plafond absolu d'un instant vidéo quand la durée de la vidéo du match est inconnue (aucun match filmé ne dure
+# 24 h) : « 1e300 », des millisecondes ou un horodatage collés dans video_s donnaient un lien « ▶ » et un instant de
+# 300 chiffres dans le rapport et la chronologie.
+MAX_VIDEO_S = 24 * 3600
+
+
 def _drop_video_beyond(kept, duration, conflicts=None, limit=5):
     """P1-225 : instant vidéo au-delà de la fin de la vidéo du match (mauvaise vidéo, partie oubliée, décalage) :
     le lien « ▶ » mènerait dans le vide. L'instant est retiré (l'événement, daté par période/chrono, reste compté) et
-    chaque retrait est signalé « à vérifier » — aucun instant n'est deviné. Durée inconnue : rien n'est touché."""
+    chaque retrait est signalé « à vérifier » — aucun instant n'est deviné. Durée inconnue : seul un instant au-delà de
+    24 h (P1-587, impossible pour un match) est retiré ; les autres ne sont pas touchés."""
     try:
         duration = float(duration)
     except (TypeError, ValueError):
-        return 0
-    if not math.isfinite(duration) or duration <= 0:
-        return 0
+        duration = None
+    known = duration is not None and math.isfinite(duration) and duration > 0
+    ceiling = duration + VIDEO_END_TOLERANCE_S if known else MAX_VIDEO_S
     dropped = []
     for r in kept:
         raw = str(r.get('video_s') or '').strip()
@@ -3623,18 +3630,20 @@ def _drop_video_beyond(kept, duration, conflicts=None, limit=5):
             value = float(raw)
         except ValueError:
             continue
-        if value > duration + VIDEO_END_TOLERANCE_S:
+        if value > ceiling:
             r['video_s'] = ''
             dropped.append((r, value))
+    end = (f"au-delà de la fin de la vidéo du match ({_fmt_video(duration)})" if known
+           else "au-delà de 24 h (aucune vidéo de match n'est aussi longue : millisecondes ?)")
     if conflicts is not None:
         for r, value in dropped[:limit]:
-            conflicts.append(f"instant vidéo P{r.get('periode')} {r.get('chrono')} {r.get('type')} : {_fmt_video(value)} "
-                             f"au-delà de la fin de la vidéo du match ({_fmt_video(duration)}) — lien vidéo retiré, "
-                             "événement gardé : vidéo, partie ou décalage à vérifier")
+            shown = _fmt_video(value) if value <= 10 * MAX_VIDEO_S else f"« {str(value)[:20]} s »"
+            conflicts.append(f"instant vidéo P{r.get('periode')} {r.get('chrono')} {r.get('type')} : {shown} "
+                             f"{end} — lien vidéo retiré, événement gardé : vidéo, partie ou décalage à vérifier")
         if len(dropped) > limit:
             n_more = len(dropped) - limit
-            conflicts.append(f"instant vidéo : {n_more} {'autre ligne' if n_more < 2 else 'autres lignes'} au-delà de la "
-                             "fin de la vidéo — lien vidéo retiré, à vérifier")
+            conflicts.append(f"instant vidéo : {n_more} {'autre ligne' if n_more < 2 else 'autres lignes'} "
+                             f"{'au-delà de la fin de la vidéo' if known else 'au-delà de 24 h'} — lien vidéo retiré, à vérifier")
     return len(dropped)
 
 
