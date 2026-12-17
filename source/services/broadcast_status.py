@@ -64,9 +64,17 @@ UPCOMING_RE = re.compile(
     r"\b(?:(?:RE)?STARTS?\s+IN|BEGINS?\s+IN|WARM\s*-?\s*UP|PRE\s*-?\s*(?:MATCH|GAME)|ECHAUFFEMENT"
     r"|(?:REPRISE|DEBUT|COUP\s+D\W?ENVOI)\s+DANS|" + _NEXT_PERIOD + r")(?![A-Z])"
 )
+# P1-570 : « 1ÈRE MI-TEMPS » / « 2E MI-TEMPS 3:12 » = PÉRIODE d'un match en mi-temps (comme « 2ND HALF »), pas la pause :
+# chaque lecture en jeu d'une diffusion française était prise pour un écran de pause (score et chrono jamais utilisés,
+# aucun but). « LERE » / « IERE » : « 1 » mal lu par l'OCR. « MI-TEMPS » seul reste la pause. Gabarit placé devant chaque « MI-TEMPS » de BREAK_RE.
+_NOT_AFTER_HALF_ORDINAL = "".join(
+    rf"(?<!{o} )(?<!{o})" if o[-1].isalpha() and o[0].isdigit() else rf"(?<!{o} )"
+    for o in ("1ERE", "1RE", "1ER", "2E", "2EME", "2ND", "2NDE", "1ST", "PREMIERE", "SECONDE", "DEUXIEME", "SECOND",
+              "FIRST", "LERE", "IERE", "LRE", "IRE")
+)
 # P1-558 (b) : « END Q1 » (sans « OF ») et « FIN DU 2E QT » n'étaient pas des écrans de pause.
 BREAK_RE = re.compile(
-    r"\b(?:BREAK|PAUSE|INTERVAL|HALF\s*TIME|HALFTIME|MI[\s-]*TEMPS|QUARTER\s+BREAK"
+    r"\b(?:BREAK|PAUSE|INTERVAL|HALF\s*TIME|HALFTIME|" + _NOT_AFTER_HALF_ORDINAL + r"MI[\s-]*TEMPS|QUARTER\s+BREAK"
     r"|END\s+(?:OF\s+)?(?:THE\s+)?(?:[1-4]\s*(?:ST|ND|RD|TH)\s+)?(?:QUARTER|PERIOD|Q)"
     r"|FIN\s+D[UE]\s+(?:LA\s+)?(?:[1-4]\s*(?:ER|RE|ERE|E|EME)\s+)?(?:QUART|QTR|QT|PERIODE|Q\s*[1-4]|P\s*[1-4])"
     r"|(?:RE)?STARTS?\s+IN|BEGINS?\s+IN|WARM\s*-?\s*UP|PRE\s*-?\s*(?:MATCH|GAME)|ECHAUFFEMENT"
@@ -79,7 +87,7 @@ BREAK_RE = re.compile(
     r"|\b(?:(?:QUARTER|QTR|PERIODE|PERIOD|HALF)\s*(?:B(?:R[A-Z]{0,3})?|TI[A-Z]{0,2}|IN[A-Z]{1,4}|PA[A-Z]{0,2})"
     r"|END\s+OF(?:\s+THE)?|END\s+(?:OF\s+)?(?:THE\s+)?(?:[1-4]\s*(?:ST|ND|RD|TH)\s+)?(?:QU[A-Z]{0,5}|PER[A-Z]{0,3})"
     r"|FIN\s+D[UE](?:\s+LA)?|FIN\s+D[UE]\s+(?:LA\s+)?(?:[1-4]\s*(?:ER|RE|ERE|E|EME)\s+)?(?:QU[A-Z]{0,3}|PER[A-Z]{0,4})"
-    r"|MI[\s-]*TE[MPS]{0,3})(?=[^A-Z0-9]*$)"
+    r"|" + _NOT_AFTER_HALF_ORDINAL + r"MI[\s-]*TE[MPS]{0,3})(?=[^A-Z0-9]*$)"
 )
 
 

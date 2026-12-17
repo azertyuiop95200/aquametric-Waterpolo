@@ -1723,6 +1723,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   paragraphe `#shootoutRead` dans `analysis_scoreboard_evidence.html` (« jamais comptés comme buts du match, à vérifier ») ;
   anciens instantanés sans la clé : rien affiché. `tests/test_shootout_read_notice_p2_565.py` (3).
 
+- [x] **P1-570** (passage 333, découverte et FAIT, entrées 1 « fichier vidéo », 2 « multi-fichiers » et capture YouTube,
+  lecture du tableau) Match joué en deux MI-TEMPS affiché en français (« 1ÈRE MI-TEMPS 5:40 », « 2E MI-TEMPS 3:12 ») :
+  `BREAK_RE` prenait chaque lecture EN JEU pour l'écran de pause (« MI-TEMPS ») → score et chrono jamais utilisés, AUCUN
+  but trouvé de toute la vidéo (alors que l'anglais « 2ND HALF 5:40 » était lu en jeu) ; et sans tiret le numéro de la
+  mi-temps devenait un score (« 2E MI-TEMPS 3:12 CNM 4 3 GWP » → **2–4 fabriqué**). FAIT : `broadcast_status.
+  _NOT_AFTER_HALF_ORDINAL` (ordinal juste avant « MI-TEMPS » : 1ERE / 1RE / 1ER / 2E / 2EME / 2ND(E) / 1ST / PREMIERE /
+  SECONDE / DEUXIEME / SECOND / FIRST, et « LERE » / « IERE » = « 1 » mal lu) devant les deux « MI-TEMPS » de `BREAK_RE`
+  (pause complète et statut coupé P1-560) ; `scoreboard_ocr._HALF_PERIOD_LABEL_RE` retire le libellé avant la lecture des
+  nombres. Période laissée INCONNUE (une mi-temps n'est pas un quart-temps : rien deviné). « MI-TEMPS » seul reste la
+  pause. Sonde OCR Tesseract RÉELLE (6 bandeaux × fond sombre/clair) : 10/12 lectures en jeu prises pour la pause et 2/12
+  scores fabriqués avant → 12/12 justes, 0 fabriqué ; moteur `refine_observations` + `infer_candidates` sur un match en
+  mi-temps à 3 buts : 0 → 3 fenêtres. `tests/test_french_half_label_p1_570.py` (17 ; 9+ échouent sans le correctif).
+  Décision du même passage : « HALF » SEUL (« CNM 4-3 GWP HALF », lacune notée passages 326–332) reste NON LU — essayé
+  puis annulé : un « 1ST HALF » dont l'ordinal est perdu par l'OCR serait pris pour la pause, et la décision P1-560
+  (test `test_ambiguous_cut_status_gives_no_score`) l'interdit ; ne pas retenter sans vraie vidéo. Reste (non traité) :
+  « 2ND HALF » est lu période 2 (= Q2 pour le moteur, alors que c'est la 2e mi-temps) ; « 1ERE MI-TEMPS » sans tiret au
+  score ni chrono : score non lu (règle historique, prudence).
+
 - [x] **P2-569** (passage 332, découverte et FAIT, entrées 2 « multi-fichiers » surtout, aussi 1 « fichier vidéo » et
   capture YouTube ; piste laissée par P1-568) Morceau du match absent de la vidéo À L'INTÉRIEUR d'une période filmée
   SANS changement de score : signalé nulle part (P1-568 ne le disait que si un but y tombait) → le rapport laissait croire
@@ -10647,3 +10665,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut vérifier les durées « couvertes » face aux morceaux absents, « CNM 4-3 GWP HALF », ou P3-1.
+
+
+### 2026-12-17 ~08:40–09:30 UTC (passage 333)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (66d5e85) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Vérifié (piste du passage 332) : durées « couvertes » face aux morceaux absents → aucune affirmation fausse : la page ne
+  montre que des durées de VIDÉO (« s de capture décodable », durée de chaque partie), et `scoreboard_clock.clock_at` refuse
+  d'interpoler le chrono à travers un morceau absent (« lectures incohérentes » → rien affirmé). Rien à corriger.
+- « CNM 4-3 GWP HALF » : essayé puis annulé (voir décision dans P1-570) — lacune close, ne pas retenter sans vraie vidéo.
+- Sonde nouvelle : libellés français de mi-temps → **P1-570** (match en mi-temps : 0 but trouvé, 2–4 fabriqué sans tiret).
+- Fait : P1-570.
+- Tests : 17 ajoutés ; suite complète locale Python 3.12 avant push : 3 959 passés, 54 sautés, 2 fichiers rapidocr ignorés (environnement), 13 min 30.
+- Lacunes : « 2ND HALF » lu période 2 (Q2 pour le moteur) ; « SECOND HALF » / « FIRST HALF » : période inconnue (cohérent).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut matchs en mi-temps de bout en bout (frise des périodes, `missing_periods` avec « 2ND HALF » = 2), ou P3-1.

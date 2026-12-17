@@ -207,6 +207,14 @@ def _broadcast_status(text: str) -> tuple[bool, bool, bool]:
 _PERIOD_BEFORE_RE = re.compile(
     r"\b([1-4])\s*(?:ST|ND|RD|TH|EME|ERE|ER|E)?\s+(?:THE\s+)?(?:PERI[O0]DE?|QUART(?:ER)?|QTR|QT)\b"
 )
+# P1-570 : mi-temps d'un match joué en deux périodes (« 1ÈRE MI-TEMPS », « 2E MI-TEMPS 3:12 ») : le numéro de la
+# mi-temps était lu comme un score (« 2E MI-TEMPS 3:12 CNM 4 3 GWP » → 2–4). Libellé retiré ; période laissée inconnue
+# (une mi-temps n'est pas un quart-temps : rien deviné). « LERE » / « IERE » : « 1 » lu « L » / « I » par l'OCR (sonde
+# Tesseract réelle).
+_HALF_PERIOD_LABEL_RE = re.compile(
+    r"(?:\b[12]\s*(?:ERE|RE|ER|EME|NDE|ND|ST|E)|\b[LI|]\s*(?:ERE|RE)|\b(?:PREMIERE|SECONDE|DEUXIEME))"
+    r"\s*MI[\s-]*TE[MPS]{0,3}\b"
+)
 _PERIOD_AFTER_RE = re.compile(r"\b(?:PERI[O0]DE?|QUART(?:ER)?|QTR|QT)\s*([1-4])\b(?![:.,'’]\d)")
 # P1-537 : « 2/4 » (période sur 4) et chrono à l'apostrophe « 4'12 » / « 4'12'' » (bandeaux européens) lus comme
 # des scores (2-4, 4-12).
@@ -263,6 +271,7 @@ _ORPHAN_PERIOD_LABEL_RE = re.compile(r"(?<=[A-Z]{2} )(\d{1,2})\s+QT?(?=\s*\d{1,2
 def _normalize_labels(text: str) -> str:
     out = fold(text)
     out = _OVERTIME_RE.sub(" ", out)
+    out = _HALF_PERIOD_LABEL_RE.sub(" ", out)
     out = _JUNK_PREFIXED_PERIOD_RE.sub(lambda m: f" {m.group(1)} ", out)
     out = _GLUED_PERIOD_CLOCK_RE.sub(lambda m: f" {m.group(1)}{m.group(2)} {m.group(3)}{m.group(4)}{m.group(5)} ", out)
     out = _ORPHAN_PERIOD_LABEL_RE.sub(lambda m: f"{m.group(1)} ", out)
