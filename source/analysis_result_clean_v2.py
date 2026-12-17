@@ -160,7 +160,9 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
     if summary:
         summary["names"] = names
         ocr = ((snapshot or {}).get("diagnostics") or {}).get("latest_repeated_score")
-        summary["score_check"] = score_check(summary["score"], ocr, summary.get("shootout"), summary.get("missing_periods"))
+        from services.analysis_diagnostics import coded_team_side
+        summary["score_check"] = score_check(summary["score"], ocr, summary.get("shootout"), summary.get("missing_periods"),
+                                             a_side=coded_team_side(names, ocr))  # P2-577
         parts = _timeline_parts(db, match)
         if len(parts) >= 2 and summary.get("timeline"):  # P2-246 / P2-248 : vidéo d'origine de chaque instant codé
             summary["timeline"] = [{**e, "video_part": _part_info(e.get("video_s"), parts)} for e in summary["timeline"]]
@@ -251,7 +253,10 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
     if goals["A"] is not None and goals["B"] is not None:
         from analytics.app_bridge import score_check
         ocr = ((snapshot or {}).get("diagnostics") or {}).get("latest_repeated_score")
-        check = score_check(goals, ocr, source="feuille")
+        from match_stats_routes import _names
+        from services.analysis_diagnostics import coded_team_side
+        check = score_check(goals, ocr, source="feuille",
+                            a_side=coded_team_side(dict(zip(("A", "B"), _names(match, None))), ocr))  # P2-577
     # P2-276 : score de l'en-tête seulement si la feuille donne les buts de CHAQUE joueuse des deux équipes
     complete = all(any(r["equipe"] == T for r in rows) and all("buts" in r for r in rows if r["equipe"] == T)
                    for T in ("A", "B"))

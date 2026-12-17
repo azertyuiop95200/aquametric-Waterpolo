@@ -4324,13 +4324,15 @@ def _coded_situations(rows, shots, uncoded, misses_known, goals_only):
     return out
 
 
-def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, source="codage"):
+def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, source="codage", a_side=None):
     """Compare le score codé ({'A','B'}) au dernier score relu au tableau ({'left','right','second'}).
 
     L'ordre gauche/droite du bandeau n'est pas relié aux équipes : seule la paire non ordonnée est
     comparée. Le dernier score relu n'est pas forcément le score final : un écart est un signal
     « à vérifier », jamais une correction automatique. Renvoie None si une des deux sources manque.
     ``source="feuille"`` : mêmes règles pour les buts d'une feuille de totaux importée (P1-61).
+    P2-577 : ``a_side`` (« left » / « right ») = côté du bandeau de l'équipe A, PROUVÉ par les noms lus sur le bandeau ;
+    la paire est alors comparée dans l'ordre (un score inversé devient un écart à vérifier).
     """
     lab = "total de la feuille importée" if source == "feuille" else "score codé"
     where = "dans la feuille de totaux" if source == "feuille" else "dans le codage"
@@ -4353,6 +4355,15 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
             return dict(status='concordant', message=f"Le tableau ({read[0]}–{read[1]}{at}) correspond au score codé "
                                                      f"tirs au but inclus ; score du match codé : {coded_score['A']}–{coded_score['B']} "
                                                      f"(ordre des équipes à confirmer).")
+    if coded == read and a_side in ("left", "right"):
+        l, r, a, b = int(ocr_score['left']), int(ocr_score['right']), int(coded_score['A']), int(coded_score['B'])
+        read_a, read_b = (l, r) if a_side == "left" else (r, l)
+        if (read_a, read_b) == (a, b):
+            return dict(status='concordant', message=f"Le {lab} correspond au dernier score relu au tableau{at} "
+                                                     f"({l}–{r}, équipes placées d'après leurs noms lus sur le bandeau).")
+        return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at} ; d'après les noms lus "
+                                            f"sur le bandeau, cela fait {read_a}–{read_b} dans l'ordre du {lab} "
+                                            f"({a}–{b}) : les buts semblent attribués à l'équipe inverse {where}.")
     if coded == read:
         return dict(status='concordant', message=f"Le {lab} correspond au dernier score relu au tableau{at} "
                                                  f"({read[0]}–{read[1]}, ordre des équipes à confirmer).")

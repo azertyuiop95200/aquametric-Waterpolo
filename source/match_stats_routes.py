@@ -789,6 +789,7 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
     Rien n'est affiché si le tableau n'a pas été relu de façon répétée ou s'il n'y a ni codage ni feuille.
     """
     from analytics.app_bridge import coding_summary, score_check
+    from services.analysis_diagnostics import coded_team_side
     try:
         from services import analysis_product
         snapshot = analysis_product.cached_snapshot(db, match)
@@ -803,7 +804,8 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
         summary = coding_summary(coding.csv_text, names={"A": names[0], "B": names[1]},
                                  period_s=period_s, overtime_s=overtime_s, pool=match_pool(db, match))
         if summary:
-            check = score_check(summary["score"], ocr, summary.get("shootout"), summary.get("missing_periods"))
+            check = score_check(summary["score"], ocr, summary.get("shootout"), summary.get("missing_periods"),
+                                a_side=coded_team_side({"A": names[0], "B": names[1]}, ocr))  # P2-577
     else:
         box = _box_score(db, match.id)
         rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
@@ -811,7 +813,8 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
             totals = box_score.team_totals(rows)
             goals = {T: totals[T].get("buts") for T in ("A", "B")}
             if goals["A"] is not None and goals["B"] is not None:  # buts absents ≠ zéro : pas de contrôle
-                check = score_check(goals, ocr, source="feuille")
+                check = score_check(goals, ocr, source="feuille",
+                                    a_side=coded_team_side({"A": names[0], "B": names[1]}, ocr))  # P2-577
     if not check:
         return ""
     status = escape(str(check.get("status", "")))

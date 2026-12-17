@@ -1,8 +1,68 @@
 """User-visible outcomes derived from saved evidence, including legacy reports."""
+import re
+
 from services.autonomous_engine import _valid_score_rows, _status_kind, unfilmed_gaps
 
 
-def analysis_diagnostics(automatic: dict, verified_events: list) -> dict:
+def scoreboard_sides(observations: list, team_names=None, *, min_readings: int = 3) -> dict | None:
+    """P2-577 : côté du bandeau de chaque équipe, PROUVÉ par les noms lus sur le bandeau.
+
+    ``team_names`` = ((noms de l'équipe suivie…), (noms de l'adversaire…)) ; le premier nom de chaque côté sert de
+    libellé. Retenu seulement si, sur les lectures où un score a été reconnu en jeu (confiance ≥ 65 %), les deux équipes
+    sont reconnues par leur nom au moins ``min_readings`` fois, TOUJOURS dans le même ordre (une seule lecture dans
+    l'ordre inverse → rien n'est dit). Sinon None : l'ordre gauche/droite reste « équipes à confirmer »."""
+    if not team_names or len(team_names) != 2:
+        return None
+    from services.scoreboard_ocr import _matches_team, _side_aliases
+    own_names, opp_names = ([n for n in ([s] if isinstance(s, str) else (s or [])) if (n or "").strip()]
+                            for s in team_names)
+    if not own_names or not opp_names:
+        return None
+    own, opp = _side_aliases(own_names), _side_aliases(opp_names)
+    if not own or not opp or own & opp:
+        return None
+    orders: list = []
+    example = None
+    for row in _valid_score_rows(observations or []):
+        if _status_kind(row) in {"replay", "break"} or float(row.get("ocr_confidence") or 0) < .65:
+            continue
+        text = str(row.get("raw_text") or row.get("normalized_text") or "")
+        tokens = [t for t in re.split(r"[^\w]+", text) if t]
+        own_hits = [i for i, t in enumerate(tokens) if _matches_team(t, own)]
+        opp_hits = [i for i, t in enumerate(tokens) if _matches_team(t, opp)]
+        if not own_hits or not opp_hits or set(own_hits) & set(opp_hits):
+            continue
+        if max(own_hits) < min(opp_hits):
+            orders.append("own_left")
+        elif max(opp_hits) < min(own_hits):
+            orders.append("own_right")
+        else:
+            orders.append("mixed")
+        example = example or text.strip()
+    if len(orders) < min_readings or len(set(orders)) != 1 or orders[0] == "mixed":
+        return None
+    own_label, opp_label = own_names[0].strip(), opp_names[0].strip()
+    left, right = (own_label, opp_label) if orders[0] == "own_left" else (opp_label, own_label)
+    return {"left": left, "right": right, "own_side": "left" if orders[0] == "own_left" else "right",
+            "readings": len(orders), "example": example}
+
+
+def coded_team_side(names: dict | None, ocr: dict | None) -> str | None:
+    """P2-577 : côté du bandeau (« left » / « right ») de l'équipe A du codage, quand le dernier score relu porte les
+    équipes lues sur le bandeau (``left_team`` / ``right_team``) et que les noms A / B s'y reconnaissent sans ambiguïté."""
+    if not names or not ocr or not ocr.get("left_team") or not ocr.get("right_team"):
+        return None
+    from services.scoreboard_ocr import _side_aliases
+    a, b = _side_aliases(str(names.get("A") or "")), _side_aliases(str(names.get("B") or ""))
+    left, right = _side_aliases(str(ocr["left_team"])), _side_aliases(str(ocr["right_team"]))
+    if (a & left) and (b & right) and not (a & right) and not (b & left):
+        return "left"
+    if (a & right) and (b & left) and not (a & left) and not (b & right):
+        return "right"
+    return None
+
+
+def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None) -> dict:
     observations = automatic.get("observations") or []
     candidates = automatic.get("candidates") or []
     summary = automatic.get("summary") or {}
@@ -24,6 +84,9 @@ def analysis_diagnostics(automatic: dict, verified_events: list) -> dict:
     # fois à l'identique (bandeau 3–2 relu 4 fois à 54–64 % → seul « 2–2 » était affiché, sans mention). Jamais retenues
     # comme score : signalées « moins sûres, à vérifier ».
     later_uncertain = None
+    sides = scoreboard_sides(observations, team_names)
+    if latest and sides:
+        latest["left_team"], latest["right_team"] = sides["left"], sides["right"]  # P2-577
     after = float(latest["second"]) if latest else -1.0
     weak = [r for r in _valid_score_rows(observations)
             if _status_kind(r) not in {"replay", "break"} and float(r.get("second") or 0) > after
@@ -79,6 +142,7 @@ def analysis_diagnostics(automatic: dict, verified_events: list) -> dict:
         "latest_repeated_score": latest,
         "later_uncertain_score": later_uncertain,
         "shootout_read": shootout,
+        "scoreboard_sides": sides,
     }
 
 

@@ -397,6 +397,9 @@ def _team_aliases(name: str) -> frozenset:
         aliases.add("".join(w[0] for w in significant))
     if len(words) >= 2:
         aliases.add("".join(w[0] for w in words))
+    if len(significant) >= 2 and any(len(w) <= 3 for w in significant):
+        # P2-577 : sigle déjà abrégé dans le nom (« CN Marseille » → « CNM », « SO Rouen » → « SOR »).
+        aliases.add("".join(w if len(w) <= 3 else w[0] for w in significant))
     # Un alias qui ressemble à un libellé de statistique (« SC », « TO ») n'identifie jamais une équipe.
     return frozenset(a for a in aliases if len(a) >= 2 and not _STAT_LABEL_RE.fullmatch(a))
 

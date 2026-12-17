@@ -1723,6 +1723,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   paragraphe `#shootoutRead` dans `analysis_scoreboard_evidence.html` (« jamais comptés comme buts du match, à vérifier ») ;
   anciens instantanés sans la clé : rien affiché. `tests/test_shootout_read_notice_p2_565.py` (3).
 
+- [x] **P2-577** (passage 338, FAIT, entrées 1, 2 et capture YouTube, rapport + contrôle du score ; piste du passage 337)
+  Le rapport disait toujours « Ordre gauche/droite du bandeau, équipes à confirmer » et `score_check` comparait la paire NON
+  ordonnée : codage 2–3 contre tableau « GWP 3 CNM 2 » = « concordant » alors que les buts sont attribués à l'équipe inverse.
+  FAIT : `analysis_diagnostics.scoreboard_sides(observations, team_names)` (noms via `match_team_names(match)` passés par
+  `analysis_product.analysis_snapshot`) : côté de chaque équipe retenu seulement si, sur les lectures de score en jeu
+  (≥ 65 %), les DEUX noms sont reconnus ≥ 3 fois, TOUJOURS dans le même ordre (une seule lecture inverse → rien). Exposé
+  `diagnostics.scoreboard_sides` + `latest_repeated_score.left_team/right_team` ; `analysis_scoreboard_evidence.html`
+  affiche « Gauche du bandeau : X, droite : Y — noms lus … sur N lectures (ex. « texte lu ») », sinon inchangé.
+  `coded_team_side(names A/B, ocr)` → `score_check(..., a_side=)` compare dans l'ordre : inversion = « écart à vérifier
+  (équipe inverse) » ; appelé par `analysis_result_clean_v2` (codage + feuille) et `match_stats_routes._scoreboard_check_html`.
+  Alias ajouté : sigle déjà abrégé dans le nom (« CN Marseille » → CNM, « SO Rouen » → SOR).
+  `tests/test_scoreboard_sides_p2_577.py` (15). Reste : écarts « partiel » / « au-dessus » toujours comparés sans ordre.
+
 - [x] **P1-576** (passage 337, FAIT, entrées 1 « fichier vidéo », 2 « multi-fichiers » et capture YouTube, lecture du
   tableau ; piste du passage 336) Grille 2×2 lue ligne par ligne avec le libellé de période INTERCALÉ entre les équipes :
   « 3:12 CNM 4 PART 2 GWP 3 », « CNM 4 KWARTA 2 GWP 3 3:12 » → **4–2 fabriqué** ; « CNM 4 TOL 2 GWP 3 » → 4–2 ;
@@ -10837,3 +10850,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut la piste P2 ci-dessus (côté du bandeau de chaque équipe, prouvé par les noms lus).
+
+
+### 2026-12-17 ~13:40–14:40 UTC (passage 338)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (516cfe7) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Fait (piste du passage 337) : **P2-577** — côté du bandeau de chaque équipe prouvé par les noms lus (rapport), et
+  contrôle codage / feuille contre tableau fait dans l'ordre quand les côtés sont prouvés (inversion détectée).
+- Tests : 15 ajoutés (fichier non importable sans le correctif) ; tests ciblés score / tableau / rapport : 712 passés ;
+  suite complète locale Python 3.12 avant push : 4 116 passés,
+  54 sautés, 2 fichiers rapidocr ignorés (environnement), 14 min 17.
+- Lacunes : contrôles « partiel » / « au-dessus du codage » encore sans ordre (piste P2 : les rendre ordonnés avec a_side).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut contrôles partiel / écart ordonnés avec `a_side`, ou côté prouvé utilisé pour libeller les buts candidats
+  (« But candidat — score de gauche du bandeau » → nom de l'équipe).

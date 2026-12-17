@@ -540,7 +540,9 @@ def analysis_snapshot(db, match):
             for item in (snapshot["vision"].get("limitations") or [])
         ]
     from services.analysis_diagnostics import analysis_diagnostics
-    snapshot["diagnostics"] = analysis_diagnostics(snapshot["automatic"], snapshot["verified_events"])
+    from services.scoreboard_ocr import match_team_names
+    snapshot["diagnostics"] = analysis_diagnostics(snapshot["automatic"], snapshot["verified_events"],
+                                                   team_names=match_team_names(match))  # P2-577
     from services.measurement_report import match_statistics
     snapshot["statistics"] = match_statistics(match)
     from services.video_action_report import action_report
