@@ -140,11 +140,14 @@ def unified_timeline(coded=None, verified=None, candidates=None, video_actions=N
     for r in rows:  # P2-206 : libellé français affiché ; `action` garde la valeur d'origine
         r["action_label"] = r.pop("coded_label", "") or _action_label(r["action"], r["source"])
     counts = {s: sum(1 for r in rows if r["source"] == s) for s in (SOURCE_CODED, SOURCE_VERIFIED, SOURCE_CANDIDATE)}
+    # P3-589 : lignes AVEC instant par source, comptées avant la troncature à ``max_rows`` (la liste des candidats à revoir
+    # du codage affichait sinon un total plafonné par la chronologie tronquée).
+    timed_counts = {s: sum(1 for r in timed if r["source"] == s) for s in counts}
     for r in ordered:
         s = r["second"]
         r["video_time"] = video_clock(s, pad=True) if s is not None else ""
     return dict(rows=ordered[:max_rows], total=len(ordered), truncated=len(ordered) > max_rows,
-                counts=counts, untimed=len(untimed),
+                counts=counts, timed_counts=timed_counts, untimed=len(untimed),
                 sources=sum(1 for v in counts.values() if v))
 
 
@@ -175,4 +178,6 @@ def review_candidates(timeline: dict | None, team_a: str = "", team_b: str = "",
                         action_label=r.get("action_label") or r.get("action") or "",
                         team=r.get("team") or "", who=r.get("who") or "", detail=r.get("detail") or "",
                         side=side_of.get(norm(r.get("team")), ""), cap=cap))
-    return dict(rows=out, total=len(rows), truncated=len(rows) > max_rows)
+    # P3-589 : total réel des candidats placés, même si la chronologie reçue est déjà tronquée.
+    total = max(len(rows), int(((timeline or {}).get("timed_counts") or {}).get(SOURCE_CANDIDATE) or 0))
+    return dict(rows=out, total=total, truncated=total > len(out))
