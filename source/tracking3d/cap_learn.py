@@ -25,8 +25,13 @@ def cap_patch(img, d):
 class CapSorter:
     """Un modèle « un contre tous » par classe ; renvoie (classe, proba) ou (None, proba max)."""
 
-    def __init__(self, models, thr=0.6):
-        self.models, self.thr = models, thr
+    # seuils par classe (validation croisée, 581 étiquettes GWP–CNM) : bonnets blancs 0,85 -> précision ~0,85 pour
+    # un rappel ~0,66 (l'écume ressemble au bonnet blanc) ; foncés et gardiennes 0,6
+    THR = {"A": 0.85, "B": 0.6, "GK": 0.6}
+
+    def __init__(self, models, thr=None):
+        self.models = models
+        self.thr = dict(self.THR) if thr is None or not isinstance(thr, dict) else thr
 
     def classify(self, img, dets):
         pts = [cap_patch(img, d) for d in dets]
@@ -38,7 +43,7 @@ class CapSorter:
         P = np.stack([self.models[c].proba(F) for c in CLASSES], 1)
         for i, row in zip(ok, P):
             j = int(np.argmax(row))
-            out[i] = (CLASSES[j], float(row[j])) if row[j] >= self.thr else (None, float(row[j]))
+            out[i] = (CLASSES[j], float(row[j])) if row[j] >= self.thr[CLASSES[j]] else (None, float(row[j]))
         return out
 
     def save(self, path):
@@ -46,7 +51,7 @@ class CapSorter:
         for c in CLASSES:
             m = self.models[c]
             d.update({f"{c}_w": m.w, f"{c}_b": m.b, f"{c}_mu": m.mu, f"{c}_sd": m.sd})
-        np.savez(path, thr=self.thr, **d)
+        np.savez(path, thr=np.array([self.thr[c] for c in CLASSES]), **d)
 
     @classmethod
     def load(cls, path):
@@ -55,7 +60,8 @@ class CapSorter:
         n_feat = features(np.zeros((1, ball_learn.PATCH, ball_learn.PATCH, 3), np.uint8)).shape[1]
         if models["A"].w.shape[0] != n_feat:
             return None
-        return cls(models, float(z["thr"]))
+        t = np.atleast_1d(z["thr"])
+        return cls(models, {c: float(t[i]) for i, c in enumerate(CLASSES)} if t.size == 3 else None)
 
 
 _CACHE: dict = {}
@@ -116,14 +122,14 @@ def _augment(X, y):
     return np.concatenate([X] + rot), np.concatenate([y, y])
 
 
-def train(X, y, thr=0.6):
+def train(X, y, thr=None):
     X, y = _augment(X, y)
     F = features(X)
     models = {c: BallClassifier().fit(F, (y == c).astype(int)) for c in CLASSES}
     return CapSorter(models, thr)
 
 
-def cross_validate(X, y, groups, k=5, thr=0.6):
+def cross_validate(X, y, groups, k=5, thr=None):
     """Exactitude par vignette en validation croisée par image (groups = numéro d'image)."""
     ug = np.unique(groups)
     fold = {g: i % k for i, g in enumerate(ug)}
@@ -136,5 +142,5 @@ def cross_validate(X, y, groups, k=5, thr=0.6):
         s = train(X[tr], y[tr], thr)
         F = features(X[te])
         P = np.stack([s.models[c].proba(F) for c in CLASSES], 1)
-        pred[te] = [CLASSES[int(np.argmax(r))] if r.max() >= thr else "-" for r in P]
+        pred[te] = [CLASSES[int(np.argmax(r))] if r.max() >= s.thr[CLASSES[int(np.argmax(r))]] else "-" for r in P]
     return pred
