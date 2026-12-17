@@ -214,6 +214,12 @@ _PERIOD_BEFORE_RE = re.compile(
 _HALF_PERIOD_LABEL_RE = re.compile(
     r"(?:\b[12]\s*(?:ERE|RE|ER|EME|NDE|ND|ST|E)|\b[LI|]\s*(?:ERE|RE)|\b(?:PREMIERE|SECONDE|DEUXIEME))"
     r"\s*MI[\s-]*TE[MPS]{0,3}\b"
+    # P1-571 : même chose en anglais et en abrégé (« 1ST HALF », « 2NDHALF », « HALF 2 », « H2 », « 2H ») : « 2ND HALF »
+    # devenait la période 2 = Q2 (rapport statistique : 2e mi-temps codée en Q2, avant le changement de côté, Q3 / Q4
+    # « sans événement ») et « HALF 2 3:12 CNM 4 3 GWP » / « H2 … » fabriquaient 2–4. Numéro suivi de « :ss » (minutes du
+    # chrono) jamais retiré.
+    r"|\b(?:[12]\s*(?:ST|ND)|FIRST|SECOND)\s*HALF\b"
+    r"|\bHALF\s*[12]\b(?!\s*[:.,]\s*\d)|\bH\s?[12]\b(?!\s*[:.,]\s*\d)|\b[12]H\b"
 )
 _PERIOD_AFTER_RE = re.compile(r"\b(?:PERI[O0]DE?|QUART(?:ER)?|QTR|QT)\s*([1-4])\b(?![:.,'’]\d)")
 # P1-537 : « 2/4 » (période sur 4) et chrono à l'apostrophe « 4'12 » / « 4'12'' » (bandeaux européens) lus comme

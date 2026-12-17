@@ -1723,6 +1723,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   paragraphe `#shootoutRead` dans `analysis_scoreboard_evidence.html` (« jamais comptés comme buts du match, à vérifier ») ;
   anciens instantanés sans la clé : rien affiché. `tests/test_shootout_read_notice_p2_565.py` (3).
 
+- [x] **P1-571** (passage 334, découverte et FAIT, entrées 1 « fichier vidéo », 2 « multi-fichiers » et capture YouTube,
+  lecture du tableau + rapport statistique ; reste laissé par P1-570) Match en deux MI-TEMPS affiché en anglais / abrégé :
+  « 1ST HALF » / « 2ND HALF » étaient lus périodes 1 / 2 = Q1 / Q2 → frise « Période 1 / Période 2 », et surtout
+  `usable_period_bounds` (rapport statistique codé depuis la vidéo) plaçait la 2e mi-temps en Q2 (avant le changement de
+  côté, chrono par quart de 8 min, Q3 / Q4 « sans événement codé ») ; et sans tiret « HALF 2 3:12 CNM 4 3 GWP », « H2 … »,
+  « 2H … », « 2NDHALF … » fabriquaient **2–4**, « HALF 1 5:40 CNM 1 0 GWP » **1–1**. FAIT : `scoreboard_ocr.
+  _HALF_PERIOD_LABEL_RE` étendu (« 1ST / 2ND / FIRST / SECOND HALF », « HALF 1/2 », « H1/H2 », « 1H/2H » ; numéro suivi de
+  « :ss » jamais retiré, « H2O » intact) → libellé retiré, période INCONNUE comme en français (décision P1-570 : une
+  mi-temps n'est pas un quart-temps) ; le rapport statistique retombe sur le découpage par défaut, déjà signalé dans son
+  bandeau. « HALF TIME » reste la pause, « HALF » seul reste non lu (P1-560). Sonde OCR Tesseract RÉELLE (6 bandeaux × fond
+  sombre/clair) : 4/12 scores fabriqués + 8/12 périodes Q1/Q2 → 12/12 justes. Moteur : match en mi-temps à 3 buts avec
+  « 1ST/2ND HALF », « HALF 1/2 », « H1/H2 » → 3 fenêtres, aucune période Q inventée.
+  `tests/test_english_half_label_p1_571.py` (23 ; 13 échouent sans le correctif). Reste : un vrai modèle « match en
+  mi-temps » (périodes MT1 / MT2 dans la frise et le codage) n'existe pas — à faire seulement si un utilisateur code des
+  matchs en mi-temps (le codage est en 4 quarts partout).
+
 - [x] **P1-570** (passage 333, découverte et FAIT, entrées 1 « fichier vidéo », 2 « multi-fichiers » et capture YouTube,
   lecture du tableau) Match joué en deux MI-TEMPS affiché en français (« 1ÈRE MI-TEMPS 5:40 », « 2E MI-TEMPS 3:12 ») :
   `BREAK_RE` prenait chaque lecture EN JEU pour l'écran de pause (« MI-TEMPS ») → score et chrono jamais utilisés, AUCUN
@@ -10681,3 +10697,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut matchs en mi-temps de bout en bout (frise des périodes, `missing_periods` avec « 2ND HALF » = 2), ou P3-1.
+
+
+### 2026-12-17 ~09:40–10:20 UTC (passage 334)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (a32951d) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde (piste du passage 333) : match en mi-temps à libellés anglais / abrégés → **P1-571** (« 2ND HALF » = Q2 dans la
+  frise et le rapport statistique ; 2–4 / 1–1 fabriqués avec « HALF 2 », « H2 », « 2H », « HALF 1 »).
+- Fait : P1-571.
+- Tests : 23 ajoutés (13 échouent sans le correctif) ; tests ciblés lecture du tableau / moteur : 627 passés ; suite
+  complète locale Python 3.12 avant push : 3 982 passés, 54 sautés, 2 fichiers rapidocr ignorés (environnement), 13 min 08.
+- Lacunes : aucun modèle « match en mi-temps » dans le codage (4 quarts partout) — non traité, pas de demande.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut autres libellés de bandeau (« PER. 2 », « 2ND PER », allemand / espagnol / italien), ou P3-1.
