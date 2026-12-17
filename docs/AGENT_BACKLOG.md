@@ -1715,7 +1715,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `goal_candidates` (tous les consommateurs filtrent `startswith("goal_candidate")`). Inchangés : but unique à la sirène,
   égalisation à la sirène (gardée comme but, la séance commence après), fins de Q1–Q3, chrono qui tourne entre deux buts.
   `tests/test_shootout_frozen_clock_p1_564.py` (6). Reste : bandeau qui affiche le score de la SÉANCE à la place du score
-  du match (« Q4 0:00 CNM 1-0 GWP » après 10-10) non sondé ; rapport : pas de section « séance de tirs au but » dédiée.
+  du match (« Q4 0:00 CNM 1-0 GWP » après 10-10) sondé passage 328 : aucun candidat (baisse du score ignorée), rien fabriqué.
+
+- [x] **P2-565** (passage 328, suite de P1-564, page résultat + rapport portable) « Dernier score relu : 13–13 » affiché
+  sans dire que la séance de tirs au but y était incluse (score du match 10–10). FAIT : `analysis_diagnostics._shootout_read`
+  (`shootout_read` : score du match avant la séance, tirs au but réussis par côté du bandeau, nombre de changements) +
+  paragraphe `#shootoutRead` dans `analysis_scoreboard_evidence.html` (« jamais comptés comme buts du match, à vérifier ») ;
+  anciens instantanés sans la clé : rien affiché. `tests/test_shootout_read_notice_p2_565.py` (3).
 
 - [x] **P1-559** (passage 325, découverte et FAIT, sonde « écran d'annonce entre deux périodes ») Sonde RÉELLE (vidéo
   H.264 160 s 1280×720, 12 joueuses mobiles, public qui défile, bandeau « Qn m:ss CNM h - a GWP » en haut à gauche, pause
@@ -10506,17 +10512,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   ou P3-1.
 
 
-### 2026-12-17 ~03:40–04:30 UTC (passage 328)
+### 2026-12-17 ~03:40–04:20 UTC (passage 328)
 - Audit : CI « AquaMetric V12.2 CI » de main VERTE (721babf) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
   yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
 - Sonde nouvelle (bandeaux de prolongation / séance de tirs au but) : libellés de prolongation lus comme score ou période,
   ou mangeant le chrono → **P1-562** (OCR réel 2/16 → 16/16, 10 → 0 fabriqués) ; « Q2 :31 » lu 2:31 → **P1-563** ;
   séance de tirs au but au chrono figé « Q4 0:00 » : 6 buts du match fabriqués → **P1-564** (0). Séance sans chrono
   (« PENALTY SHOOTOUT CNM 3-2 ») et écran « FINAL 14-13 (PEN) » : rien de fabriqué — vérifié, rien changé.
-- Fait : P1-562, P1-563, P1-564.
-- Tests : 56 ajoutés ; suite complète locale Python 3.12 avant push : 3 798 passés, 54 sautés, 4 échecs environnementaux connus (rapidocr absent), 13 min 01.
+- Fait : P1-562, P1-563, P1-564, P2-565.
+- Tests : 59 ajoutés ; suite complète locale Python 3.12 avant push : 3 798 passés (P1-562…564) puis 3 801 passés (P2-565), 54 sautés, 4 échecs environnementaux connus (rapidocr absent), 13–14 min.
 - Lacunes : prolongation = période inconnue (ni 5 ni 6) ; bandeau affichant le score de la séance à la place du score du
-  match non sondé ; pas de section « tirs au but » dans le rapport.
+  match : rien fabriqué (vérifié).
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut sonde vidéo réelle (`scan_local_video`) d'une fin de match avec prolongation puis tirs au but, ou P3-1.

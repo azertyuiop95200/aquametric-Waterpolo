@@ -37,6 +37,7 @@ def analysis_diagnostics(automatic: dict, verified_events: list) -> dict:
     repeated = [v for k, v in pairs.items() if v["count"] >= 2 and (not latest or k != (latest["left"], latest["right"]))]
     if repeated:
         later_uncertain = max(repeated, key=lambda v: v["second"])
+    shootout = _shootout_read(candidates)
     reason = summary.get("ocr_reason") or ("scoreboard_unreadable" if not observations else "")
     messages = {
         "ocr_unavailable": "Le moteur de lecture du score est indisponible sur le serveur.",
@@ -64,7 +65,32 @@ def analysis_diagnostics(automatic: dict, verified_events: list) -> dict:
         "unclassified_candidates": sum(c.get("event_type") == "unclassified_action_candidate" for c in candidates),
         "latest_repeated_score": latest,
         "later_uncertain_score": later_uncertain,
+        "shootout_read": shootout,
     }
+
+
+def _shootout_read(candidates: list) -> dict | None:
+    """P2-565 : séance de tirs au but lue au bandeau (P1-564) : score du match avant la séance et tirs au but réussis
+    par côté du bandeau. Le « dernier score relu » inclut alors la séance : la page le dit au lieu de le laisser passer
+    pour le score du match."""
+    shots = [c for c in candidates or [] if str(c.get("event_type", "")).startswith("shootout_goal_candidate_")]
+    if not shots:
+        return None
+    start = None
+    left = right = 0
+    for c in sorted(shots, key=lambda c: float(c.get("second") or 0)):
+        ev = c.get("evidence") or {}
+        if start is None and len(ev.get("shootout_start_score") or []) == 2:
+            start = [int(v) for v in ev["shootout_start_score"]]
+        delta = int(ev.get("delta") or 1)
+        if str(c.get("event_type")).endswith("_home"):
+            left += delta
+        else:
+            right += delta
+    if start is None:
+        return None
+    return {"match_left": start[0], "match_right": start[1], "shootout_left": left, "shootout_right": right,
+            "count": len(shots), "second": float(shots[0].get("second") or 0)}
 
 
 def missing_periods(candidates: list) -> list[int]:
