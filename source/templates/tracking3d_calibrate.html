@@ -21,28 +21,32 @@
 <form id="t3d-start" class="t3d-start">
       <h2>Analyse</h2>
       <div class="t3d-row">
-        <label>Bassin <select id="t3d-pool"><option value="25x20">25 × 20 m (féminines)</option><option value="30x20">30 × 20 m (masculins)</option><option value="custom">Autre…</option></select></label>
-        <label class="t3d-custom" hidden>Longueur (m) <input id="t3d-L" type="number" min="10" max="40" step="0.5" value="25"></label>
-        <label class="t3d-custom" hidden>Largeur (m) <input id="t3d-W" type="number" min="8" max="30" step="0.5" value="20"></label>
+        {# P1-594 : réglages de l'analyse précédente (relance) ou bassin du match rattaché, sinon défauts #}
+        {% set pf = prefill or {} %}{% set pl = (pf.pool_length or 25)|float %}{% set pw = (pf.pool_width or 20)|float %}
+        {% set pool_key = '25x20' if (pl == 25 and pw == 20) else ('30x20' if (pl == 30 and pw == 20) else 'custom') %}
+        <label>Bassin <select id="t3d-pool"><option value="25x20"{% if pool_key == '25x20' %} selected{% endif %}>25 × 20 m (féminines)</option><option value="30x20"{% if pool_key == '30x20' %} selected{% endif %}>30 × 20 m (masculins)</option><option value="custom"{% if pool_key == 'custom' %} selected{% endif %}>Autre…</option></select></label>
+        <label class="t3d-custom"{% if pool_key != 'custom' %} hidden{% endif %}>Longueur (m) <input id="t3d-L" type="number" min="10" max="40" step="0.5" value="{{ '%g'|format(pl) }}"></label>
+        <label class="t3d-custom"{% if pool_key != 'custom' %} hidden{% endif %}>Largeur (m) <input id="t3d-W" type="number" min="8" max="30" step="0.5" value="{{ '%g'|format(pw) }}"></label>
       </div>
       <div class="t3d-row">
-        <label>Début (s) <input id="t3d-s" type="number" min="0" step="1" value="0"></label>
-        <label>Fin (s) <input id="t3d-e" type="number" min="1" step="1" value="{{ [job.duration_s, max_segment]|min|int }}"></label>
+        <label>Début (s) <input id="t3d-s" type="number" min="0" step="any" value="{{ '%g'|format(pf.start_s|float) if pf.start_s else 0 }}"></label>
+        <label>Fin (s) <input id="t3d-e" type="number" min="1" step="any" value="{{ '%g'|format(pf.end_s|float) if pf.end_s else [job.duration_s, max_segment]|min|int }}"></label>
       </div>
       {% if max_segment < 900 %}<p class="muted t3d-note">Segment limité à {{ max_segment|int }} s sur l'hébergement gratuit. Un quart-temps complet s'analyse avec la version locale.</p>{% endif %}
       <div class="t3d-row">
         <label>Équipe A <input id="t3d-an" maxlength="40" value="{{ job.team_a_name or 'Blancs' }}"></label>
-        <label>Bonnets <select id="t3d-ac">{% for k, v in colors.items() %}<option value="{{ k }}" {% if k == 'blanc' %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+        <label>Bonnets <select id="t3d-ac">{% for k, v in colors.items() %}<option value="{{ k }}" {% if k == (pf.team_a_color or 'blanc') %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
       </div>
       <div class="t3d-row">
         <label>Équipe B <input id="t3d-bn" maxlength="40" value="{{ job.team_b_name or 'Bleus' }}"></label>
-        <label>Bonnets <select id="t3d-bc">{% for k, v in colors.items() %}<option value="{{ k }}" {% if k == 'bleu' %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+        <label>Bonnets <select id="t3d-bc">{% for k, v in colors.items() %}<option value="{{ k }}" {% if k == (pf.team_b_color or 'bleu') %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
       </div>
-      <label>But défendu par l'équipe A au début du segment <select id="t3d-side"><option value="left">But de gauche (sur l'image)</option><option value="right">But de droite</option></select></label>
-      <label>Mi-temps (changement de côté), en secondes de vidéo — si le segment la contient <input id="t3d-ht" type="number" min="0" step="1" placeholder="inconnue"{% if suggested_halftime %} value="{{ suggested_halftime.value|round|int }}"{% endif %}></label>{% if suggested_halftime %}<p class="muted t3d-note" id="t3d-ht-note">Mi-temps {{ suggested_halftime.label }}.</p>{% endif %}
-      <label class="t3d-check"><input type="checkbox" id="t3d-ocr" checked> Lire les numéros de bonnet</label>
-      <label class="t3d-check"><input type="checkbox" id="t3d-ov" checked> Produire la vidéo annotée</label>
-      <label>Couleur du ballon <select id="t3d-ball">{% for k, v in (ball_colors or {"jaune": "Jaune"}).items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+      <label>But défendu par l'équipe A au début du segment <select id="t3d-side"><option value="left">But de gauche (sur l'image)</option><option value="right"{% if pf.team_a_defends_left is defined and not pf.team_a_defends_left %} selected{% endif %}>But de droite</option></select></label>
+      <label>Mi-temps (changement de côté), en secondes de vidéo — si le segment la contient <input id="t3d-ht" type="number" min="0" step="any" placeholder="inconnue"{% if (prefill or {}).halftime_s is defined %} value="{{ '%g'|format((prefill or {}).halftime_s|float) }}"{% elif suggested_halftime %} value="{{ suggested_halftime.value|round|int }}"{% endif %}></label>{% if suggested_halftime and (prefill or {}).halftime_s is not defined %}<p class="muted t3d-note" id="t3d-ht-note">Mi-temps {{ suggested_halftime.label }}.</p>{% endif %}
+      <label class="t3d-check"><input type="checkbox" id="t3d-ocr"{% if pf.ocr is not defined or pf.ocr %} checked{% endif %}> Lire les numéros de bonnet</label>
+      <label class="t3d-check"><input type="checkbox" id="t3d-ov"{% if pf.overlay is not defined or pf.overlay %} checked{% endif %}> Produire la vidéo annotée</label>
+      <label>Couleur du ballon <select id="t3d-ball">{% for k, v in (ball_colors or {"jaune": "Jaune"}).items() %}<option value="{{ k }}"{% if k == pf.ball_color %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+      {% if pf.get('from') == 'previous' %}<p class="muted t3d-note" id="t3d-prev-note">Réglages repris de l'analyse précédente.</p>{% elif pf.get('from') == 'match' %}<p class="muted t3d-note" id="t3d-pool-note">Bassin repris du match rattaché ({{ '%g'|format(pl) }} × {{ '%g'|format(pw) }} m).</p>{% endif %}
       <p class="muted t3d-note">Gardiennes : bonnets rouges, détectées automatiquement.</p>
       <button class="btn primary" type="submit">Lancer l'analyse</button>
     </form>

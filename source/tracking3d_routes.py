@@ -536,7 +536,34 @@ def tracking_calibrate_page(job_id: int, request: Request, db: Session = Depends
     # Page « Réglages » : aucune mesure manuelle, la calibration du bassin est calculée pendant l'analyse.
     return _render(request, "tracking3d_calibrate.html", user=user, job=job,
                    colors=COLOR_LABELS, ball_colors=BALL_LABELS, max_segment=MAX_SEGMENT_S,
-                   suggested_halftime=_suggested_halftime(db, user, job))
+                   suggested_halftime=_suggested_halftime(db, user, job), prefill=_settings_prefill(db, user, job))
+
+
+def _settings_prefill(db: Session, user, job) -> dict:
+    """P1-594 : réglages pré-remplis de la page « Réglages ». Relance : ceux de l'analyse précédente (avant : bassin
+    25 × 20, bonnets blancs / bleus, segment entier… remis en silence). Première analyse d'une tâche rattachée à un
+    match : bassin du match (catégorie + longueur réglée, comme le rapport) — avant, un match masculin (30 m) était
+    analysé sur 25 m par défaut, positions, distances et zones fausses. Rien de deviné sinon (défauts du formulaire)."""
+    out: dict = {}
+    try:
+        params = json.loads(job.params_json) if job.params_json else {}
+    except ValueError:
+        params = {}
+    if isinstance(params, dict) and params:
+        keep = ("pool_length", "pool_width", "start_s", "end_s", "team_a_color", "team_b_color", "team_a_defends_left",
+                "halftime_s", "ocr", "overlay", "ball_color")
+        out = {k: params[k] for k in keep if params.get(k) is not None}
+        out["from"] = "previous"
+        return out
+    match = _linked_match(db, user, job)
+    if match is not None:
+        try:
+            from tracking_routes import _pool
+            pool = _pool(match, db)
+            out = {"pool_length": float(pool.length), "pool_width": float(pool.width), "from": "match"}
+        except Exception:  # noqa: BLE001 - application réduite : défauts du formulaire
+            out = {}
+    return out
 
 
 def _suggested_halftime(db: Session, user, job) -> dict | None:
