@@ -9,6 +9,30 @@ import re
 
 REPLAY_RE = re.compile(r"\b(?:REPLAY|RALENTI|SLOW\s*MOTION|SLOWMO)\b")
 FINAL_RE = re.compile(r"\b(?:FINAL|FULL\s*TIME|FIN\s+DU\s+MATCH|MATCH\s+TERMINE|FT)\b")
+# P1-561 : nom de la PHASE de compétition affiché en permanence sur le bandeau d'un match à élimination (« SEMI-FINAL »,
+# « QUARTER FINAL », « 1/4 FINAL », « 1/2 FINALE », « GRAND FINAL », « FINAL FOUR », « EURO 2026 FINAL Q2 5:31 ») : lu
+# comme « fin de match » sur CHAQUE image → toutes les lectures bloquées (ralenti/pause/fin), relecture dense arrêtée et
+# 3 buts sur 4 perdus (sonde : 4 → 1). La phase n'est jamais un statut ; « FINAL » seul n'est un statut de fin que sans
+# chrono de période en cours (« FINAL CNM 9-7 GWP », « Q4 0:00 FINAL » restent des fins de match).
+COMPETITION_STAGE_RE = re.compile(
+    r"(?<![A-Z0-9])(?:(?:SEMI|QUARTER|EIGHTH|GRAND|SUPER|PLAY\s*-?\s*OFFS?"
+    r"|1\s*/\s*(?:2|4|8|16)\s*(?:EME|E|TH|ST|ND)?(?:\s+DE)?)\s*-?\s*FINAL(?:E|ES|S)?"
+    r"|FINAL\s*-?\s*(?:FOUR|EIGHT|SIX|4|6|8)(?![\d:.])|(?:PETITE|GRANDE)\s+FINALE)(?![A-Z])"
+)
+_STRICT_FINAL_RE = re.compile(r"\b(?:FULL\s*TIME|FIN\s+DU\s+MATCH|MATCH\s+TERMINE|FT|FINAL\s+SCORE)\b")
+_LIVE_PERIOD_RE = re.compile(r"(?<![A-Z0-9])(?:Q|P|PER)\s*[1-4](?![A-Z0-9])|(?<![A-Z0-9])[1-4]\s*(?:ST|ND|RD|TH)(?![A-Z])")
+_LIVE_CLOCK_RE = re.compile(r"(?<![\d:.])([0-9])\s*[:.]\s*([0-5]\d)(?![\d:.])")
+
+
+def is_final_status(text: str | None) -> bool:
+    """Statut « fin de match » (P1-561) : phase de compétition retirée, « FINAL » seul ignoré si chrono en cours."""
+    folded = COMPETITION_STAGE_RE.sub(" ", fold(text))
+    if not FINAL_RE.search(folded):
+        return False
+    if _STRICT_FINAL_RE.search(folded):
+        return True
+    running = any(int(m.group(1)) * 60 + int(m.group(2)) > 0 for m in _LIVE_CLOCK_RE.finditer(folded))
+    return not (running and _LIVE_PERIOD_RE.search(folded))
 # P1-559 : annonce de la période suivante (« NEXT: Q2 1:30 », « UP NEXT 3RD QUARTER », « COMING UP: Q3 2:00 »,
 # « À SUIVRE : 2E PÉRIODE », « PROCHAIN QT 2 ») : la période annoncée commençait pendant la pause (frise des périodes) et
 # le compte à rebours était lu comme son chrono. « NEXT » seul reste ignoré (ambigu) : il faut un libellé de période juste

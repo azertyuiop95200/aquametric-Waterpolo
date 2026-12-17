@@ -1666,6 +1666,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   4 buts. `tests/test_cut_break_status_p1_560.py` (25 ; 14 échouent sans le correctif).
   Reste : « HALF » seul et score sans tiret sur un écran de pause coupé (« CNM 3 2 GWP HALF TI ») non lus (prudence).
 
+- [x] **P1-561** (passage 327, découverte et FAIT, entrée 1 « fichier vidéo » et capture YouTube, lecture du tableau)
+  Sonde `parse_scoreboard_text` + moteur `infer_candidates` sur des bandeaux de matchs à élimination / de championnat :
+  (a) la PHASE de compétition affichée en permanence (« SEMI-FINAL », « QUARTER FINAL », « 1/4 FINAL », « GRAND FINAL »,
+  « EURO 2026 FINAL », « PLAY-OFF FINAL ») était lue comme « fin de match » (`FINAL_RE`) sur CHAQUE image → toutes les
+  lectures bloquées par `_status_blocked` / `scoreboard_refine._blocked` → **4 buts → 1** sur une période simulée ;
+  « 1/8 FINAL » → faux 1–8, « 1/4 FINAL » → période 1 ; (b) numéro de rencontre / journée / poule (« MATCH 12 », « GAME 23 »,
+  « ROUND 2 », « DAY 3 », « J7 », « JOURNÉE 7 », « LEG 2 », « POOL 2 », « GROUP 4 », « SEMI 1 », « MATCH N°12 ») lu comme
+  le score à domicile (12–1, 23–2 fabriqués). FAIT : `broadcast_status.COMPETITION_STAGE_RE` + `is_final_status` (phase
+  retirée ; « FINAL » seul n'est une fin de match que sans chrono de période en cours ; « FULL TIME », « FIN DU MATCH »,
+  « FINAL SCORE », « Q4 0:00 FINAL » restent des fins) utilisé par `scoreboard_ocr`, `autonomous_engine._status_kind` et
+  `scoreboard_refine._blocked` ; `scoreboard_ocr._FIXTURE_LABEL_RE` / `_strip_competition_labels` (libellé + numéro retirés
+  seulement si le numéro n'est suivi ni d'un nombre ni d'un tiret : « FIN DU MATCH 9 7 », « DAY 3-2 » inchangés). Sonde OCR
+  Tesseract RÉELLE (8 bandeaux × fond sombre/clair) : **6/16 justes avant → 16/16, 0 fabriqué**.
+  `tests/test_competition_stage_labels_p1_561.py` (40 ; 30 échouent sans le correctif).
+  Reste : « FINAL » seul + chrono figé non nul sur un écran de fin (« FINAL Q4 0:12 ») lu comme en cours (rare) ;
+  « G1 » / « R2 » (abréviations ambiguës) non retirés.
+
 - [x] **P1-559** (passage 325, découverte et FAIT, sonde « écran d'annonce entre deux périodes ») Sonde RÉELLE (vidéo
   H.264 160 s 1280×720, 12 joueuses mobiles, public qui défile, bandeau « Qn m:ss CNM h - a GWP » en haut à gauche, pause
   60–85 s avec « CNM h-a GWP NEXT: Q2 m:ss » / « 2ND QUARTER STARTS IN m:ss » / « QUARTER BREAK m:ss », buts à 58 / 59,5 /
@@ -10438,3 +10455,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut sonde vidéo réelle (`scan_local_video`) avec écran de pause débordant la zone apprise, ou P3-1.
+
+
+### 2026-12-17 ~02:40–03:30 UTC (passage 327)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (950a03c) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde nouvelle (bandeaux de coupe / championnat) : phase « SEMI-FINAL » / « 1/4 FINAL » / « GRAND FINAL » lue comme fin
+  de match sur chaque image (4 buts → 1), « MATCH 12 » / « GAME 23 » lus comme score → **P1-561** (OCR réel 6/16 → 16/16).
+- Fait : P1-561.
+- Tests : 40 ajoutés (30 échouent sans le correctif) ; suite complète locale Python 3.12 avant push : 3 742 passés, 54 sautés,
+  4 échecs environnementaux connus (rapidocr absent), 11 min 32.
+- Lacunes : « FINAL Q4 0:12 » (écran de fin à chrono figé non nul) lu comme en cours ; « G1 » / « R2 » non retirés.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut sonde vidéo réelle (`scan_local_video`) d'un match de coupe (bandeau « SEMI-FINAL » + écran « FINAL » de fin),
+  ou P3-1.

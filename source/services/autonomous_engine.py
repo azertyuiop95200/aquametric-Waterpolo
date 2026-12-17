@@ -11,7 +11,7 @@ from dataclasses import dataclass, asdict
 from typing import Any
 import re
 
-from services.broadcast_status import BREAK_RE, FINAL_RE, REPLAY_RE, fold
+from services.broadcast_status import BREAK_RE, REPLAY_RE, fold, is_final_status
 
 
 @dataclass
@@ -68,7 +68,7 @@ def _status_kind(row: dict) -> str:
     text = fold(str(row.get("normalized_text") or row.get("raw_text") or ""))
     if REPLAY_RE.search(text):
         return "replay"
-    if FINAL_RE.search(text):
+    if is_final_status(text):
         return "final"
     if BREAK_RE.search(text):
         return "break"

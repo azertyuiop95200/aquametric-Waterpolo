@@ -15,7 +15,7 @@ import logging
 from functools import lru_cache
 from threading import Lock
 
-from services.broadcast_status import BREAK_RE, FINAL_RE, REPLAY_RE, UPCOMING_RE, fold
+from services.broadcast_status import COMPETITION_STAGE_RE, BREAK_RE, REPLAY_RE, UPCOMING_RE, fold, is_final_status
 
 import cv2
 import numpy as np
@@ -192,7 +192,7 @@ def _parse_period(text: str) -> int | None:
 
 def _broadcast_status(text: str) -> tuple[bool, bool, bool]:
     upper = fold(text)
-    return bool(REPLAY_RE.search(upper)), bool(BREAK_RE.search(upper)), bool(FINAL_RE.search(upper))
+    return bool(REPLAY_RE.search(upper)), bool(BREAK_RE.search(upper)), is_final_status(upper)
 
 
 # P1-535 : libellés de période en toutes lettres (« PERIOD 2 », « QUART 2 », « 2E PÉRIODE », « 1ST QUARTER »)
@@ -365,7 +365,28 @@ _TEAM_TIMEOUT_COUNTER_RE = re.compile(
 )
 
 
+# P1-561 (b) : numéro de rencontre / journée / poule affiché sur le bandeau (« MATCH 12 », « GAME 23 », « ROUND 2 »,
+# « DAY 3 », « J7 », « JOURNÉE 7 », « LEG 2 », « POOL 2 », « GROUP 4 », « SEMI 1 », « MATCH N°12 ») : lu comme le score de
+# l'équipe à domicile (« MATCH 12 Q1 6:00 CNM 1 0 GWP » → 12–1 fabriqué). Libellé + numéro retirés, seulement si le
+# numéro n'est suivi ni d'un autre nombre ni d'un tiret (« FIN DU MATCH 9 7 », « DAY 3-2 » : inchangés, rien deviné).
+_FIXTURE_LABEL_RE = re.compile(
+    r"(?<![A-Z0-9])(?:(?:MATCH(?:DAY)?|GAME|ROUND|RND|DAY|JOURN[EÉ]E|LEG|GROUPE?|POOL|POULE|SPIEL|JORNADA|GIORNATA"
+    r"|RONDE|TOUR|(?:SEMI|QUARTER)\s*-?\s*FINALS?|SEMI)\s*(?:#|N\s*[°º]|N[O0R]\.?\s)?\s*|(?:J|MD|SF|QF)(?=\d))"
+    r"\d{1,3}(?![\d:.,'’])(?!\s*[-–—]?\s*\d)",
+    re.I,
+)
+
+
+def _strip_competition_labels(text: str) -> str:
+    # P1-561 (a) : phase de compétition (« 1/8 FINAL » → faux 1–8, « 1/4 FINAL » → période 1) : jamais un nombre lu.
+    folded = (text or "").upper().replace("É", "E").replace("È", "E")
+    if len(folded) == len(text or ""):
+        text = COMPETITION_STAGE_RE.sub(" ", folded)
+    return _FIXTURE_LABEL_RE.sub(" ", text or "")
+
+
 def _strip_shot_clock(text: str) -> str:
+    text = _strip_competition_labels(text or "")
     text = _TIMEOUT_TIMER_RE.sub(" ", text or "")
     text = _TEAM_TIMEOUT_COUNTER_RE.sub(" ", text)
     text = _EXCLUSION_TIMER_RE.sub(" ", text)

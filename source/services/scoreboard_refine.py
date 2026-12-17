@@ -13,7 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable, Iterable
 
-from services.broadcast_status import BREAK_RE, FINAL_RE, REPLAY_RE, fold
+from services.broadcast_status import BREAK_RE, REPLAY_RE, fold, is_final_status
 
 DEFAULT_BUDGET = 32
 MIN_GAP_SECONDS = 4.0
@@ -23,7 +23,7 @@ def _blocked(row: dict) -> bool:
     if row.get("is_replay") or row.get("is_break") or row.get("is_final"):
         return True
     text = fold(str(row.get("normalized_text") or row.get("raw_text") or ""))
-    return bool(REPLAY_RE.search(text) or FINAL_RE.search(text) or BREAK_RE.search(text))
+    return bool(REPLAY_RE.search(text) or is_final_status(text) or BREAK_RE.search(text))
 
 
 def _replay(row: dict) -> bool:
