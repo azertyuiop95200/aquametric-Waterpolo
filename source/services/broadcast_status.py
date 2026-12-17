@@ -33,6 +33,15 @@ BREAK_RE = re.compile(
     r"|FIN\s+D[UE]\s+(?:LA\s+)?(?:[1-4]\s*(?:ER|RE|ERE|E|EME)\s+)?(?:QUART|QTR|QT|PERIODE|Q\s*[1-4]|P\s*[1-4])"
     r"|(?:RE)?STARTS?\s+IN|BEGINS?\s+IN|WARM\s*-?\s*UP|PRE\s*-?\s*(?:MATCH|GAME)|ECHAUFFEMENT"
     r"|(?:REPRISE|DEBUT|COUP\s+D\W?ENVOI)\s+DANS|" + _NEXT_PERIOD + r")(?![A-Z])"
+    # P1-560 : écran de pause plus large que la zone apprise : le statut est COUPÉ en fin de lecture (« CNM 1-1 GWP
+    # QUARTER BRI », « HALF TI », « END OF QUA », « FIN DU 1ER QU », « END OF », « FIN DU », « MI-TEM »). Le score de l'écran de pause n'était
+    # jamais lu (relecture dense arrêtée, buts fondus dans de larges fenêtres). Seulement en FIN de texte (rien d'autre
+    # que de la ponctuation après) et seulement après un libellé de période complet ; un mot coupé ambigu (« QUARTER I »
+    # = « QUARTER 1 » mal lu, « QUARTER T ») n'est jamais un statut.
+    r"|\b(?:(?:QUARTER|QTR|PERIODE|PERIOD|HALF)\s*(?:B(?:R[A-Z]{0,3})?|TI[A-Z]{0,2}|IN[A-Z]{1,4}|PA[A-Z]{0,2})"
+    r"|END\s+OF(?:\s+THE)?|END\s+(?:OF\s+)?(?:THE\s+)?(?:[1-4]\s*(?:ST|ND|RD|TH)\s+)?(?:QU[A-Z]{0,5}|PER[A-Z]{0,3})"
+    r"|FIN\s+D[UE](?:\s+LA)?|FIN\s+D[UE]\s+(?:LA\s+)?(?:[1-4]\s*(?:ER|RE|ERE|E|EME)\s+)?(?:QU[A-Z]{0,3}|PER[A-Z]{0,4})"
+    r"|MI[\s-]*TE[MPS]{0,3})(?=[^A-Z0-9]*$)"
 )
 
 

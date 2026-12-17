@@ -407,6 +407,10 @@ _UPCOMING_COUNTDOWN_RE = re.compile(
 )
 
 
+# P1-560 : numéro de la période terminée sur un écran de pause (« FIN DU 1ER QUART », « END OF 2ND QUARTER »).
+_BREAK_ORDINAL_RE = re.compile(r"(?<![\dA-Z])[1-4]\s*(?:ST|ND|RD|TH|EME|ERE|ER|RE|E)(?=\s+(?:QU|PER|Q\b)|\s*$)", re.I)
+
+
 def parse_scoreboard_text(text: str) -> dict:
     normalized = " ".join((text or "").replace("\n", " ").split())
     canonical = _normalize_labels(_strip_shot_clock(_canonical_numeric_tokens(normalized)))
@@ -427,6 +431,12 @@ def parse_scoreboard_text(text: str) -> dict:
         # le score affiché sur l'écran de pause n'était plus lu (« CNM 1-1 GWP NEXT: Q2 0:2 » → aucun score) : la
         # relecture dense s'arrêtait sur la pause et trois buts autour d'elle restaient deux fenêtres de 40 s.
         status_text = _UPCOMING_COUNTDOWN_RE.sub(" ", canonical)
+        status_numbers = _extract_numbers(status_text)
+    elif break_flag and not replay and period is None and clock is None:
+        # P1-560 : écran de pause coupé par la zone (« CNM 0-1 GWP MI-TEMPS 3:0 », « FIN DU 1ER QU ») : le décompte
+        # coupé et le numéro de la période terminée comptaient dans les nombres et le score de la pause n'était
+        # jamais lu. Mêmes garde-fous : exactement deux nombres séparés par un tiret.
+        status_text = _UPCOMING_COUNTDOWN_RE.sub(" ", _BREAK_ORDINAL_RE.sub(" ", canonical))
         status_numbers = _extract_numbers(status_text)
     else:
         status_text, status_numbers = canonical, numbers

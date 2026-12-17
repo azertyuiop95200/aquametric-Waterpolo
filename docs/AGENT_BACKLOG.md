@@ -1652,6 +1652,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   jamais créateur de but). Sonde OCR RÉELLE (Tesseract, 8 écrans × fond sombre/clair) : 6/16 justes avant → 16/16.
   `tests/test_upcoming_countdown_break_p1_558.py` (19 ; 13 échouent sans le correctif).
 
+- [x] **P1-560** (passage 326, découverte et FAIT, piste du passage 325 « écran de pause plus large que la zone apprise »)
+  Statut de pause COUPÉ par la zone en fin de lecture (« CNM 1-1GWP QUARTER BRI », « HALF TIM », « END OF », « FIN DU »,
+  « FIN DU 1ER QUA », « MI-TEMPS 3:0 ») : ni pause reconnue ni score lu → relecture dense arrêtée sur la pause, buts autour
+  fondus dans de larges fenêtres. Sonde OCR Tesseract RÉELLE (8 écrans de pause rendus puis coupés × fond sombre/clair) :
+  **0/16 scores lus avant → 14/16 après, 0 fabriqué**. FAIT : `broadcast_status.BREAK_RE` reconnaît un statut coupé
+  seulement en FIN de texte et seulement après un libellé complet (QUARTER/QTR/PERIOD(E)/HALF + « B », « BR… », « TI… »,
+  « IN… », « PA… » ; « END OF », « END OF QU… », « FIN DU », « FIN DU 1ER QU… », « MI-TE… ») ; « QUARTER I » / « QUARTER T »
+  (« QUARTER 1 » mal lu) et « HALF » seul (« 1ST HALF » coupé possible) jamais un statut ; `scoreboard_ocr` retire, sur un
+  écran de pause sans période ni chrono, le décompte coupé et le numéro de la période terminée avant de compter les
+  nombres (`_BREAK_ORDINAL_RE`, `_UPCOMING_COUNTDOWN_RE`) ; mêmes garde-fous (exactement deux nombres séparés par un tiret,
+  aucun but créé par une ligne de pause). Sur la vidéo simulée du passage 325 avec « QUARTER BRI » : 4 fenêtres ≤ 4 s pour
+  4 buts. `tests/test_cut_break_status_p1_560.py` (25 ; 14 échouent sans le correctif).
+  Reste : « HALF » seul et score sans tiret sur un écran de pause coupé (« CNM 3 2 GWP HALF TI ») non lus (prudence).
+
 - [x] **P1-559** (passage 325, découverte et FAIT, sonde « écran d'annonce entre deux périodes ») Sonde RÉELLE (vidéo
   H.264 160 s 1280×720, 12 joueuses mobiles, public qui défile, bandeau « Qn m:ss CNM h - a GWP » en haut à gauche, pause
   60–85 s avec « CNM h-a GWP NEXT: Q2 m:ss » / « 2ND QUARTER STARTS IN m:ss » / « QUARTER BREAK m:ss », buts à 58 / 59,5 /
@@ -10411,3 +10425,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut zone de bandeau élargie quand un écran de pause déborde (lecture « QUARTER BRI »), ou P3-1.
+
+
+### 2026-12-17 ~01:40–02:35 UTC (passage 326)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (53ce1a2) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde OCR RÉELLE (piste du passage 325) « écran de pause plus large que la zone, statut coupé » : 0/16 scores lus →
+  **P1-560** → 14/16, 0 fabriqué.
+- Fait : P1-560.
+- Tests : 25 ajoutés (14 échouent sans le correctif) ; suite complète locale Python 3.12 avant push : 3 702 passés, 54 sautés, 4 échecs environnementaux connus (rapidocr absent), 23 min.
+- Lacunes : « HALF » seul en fin de lecture non lu (ambigu) ; score sans tiret sur écran de pause coupé non lu.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut sonde vidéo réelle (`scan_local_video`) avec écran de pause débordant la zone apprise, ou P3-1.
