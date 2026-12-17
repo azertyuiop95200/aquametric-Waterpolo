@@ -1723,6 +1723,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   paragraphe `#shootoutRead` dans `analysis_scoreboard_evidence.html` (« jamais comptés comme buts du match, à vérifier ») ;
   anciens instantanés sans la clé : rien affiché. `tests/test_shootout_read_notice_p2_565.py` (3).
 
+- [x] **P1-575** (passage 336, découverte et FAIT, entrées 1 « fichier vidéo », 2 « multi-fichiers » et capture YouTube,
+  lecture du tableau ; piste du passage 335 « bandeaux à deux lignes avec libellé étranger ») Bandeau en DEUX LIGNES,
+  équipes empilées « CNM 4 » / « GWP 3 » + panneau libellé / chrono. Sonde Tesseract RÉELLE (`ocr_image`, 6 bandeaux ×
+  fond sombre/clair) : « KWARTA 2 CNM 4 3:12 GWP 3 », « SET 2 CNM 4 3:12 GWP 3 » → **2–4 fabriqué** ; « CNM 4 GWP 3 TEMPO 2
+  3:12 » → **4–2** et « … TEMPO 1 5:40 » → **4–1** (le score 3 de l'extérieur pris pour l'ordinal de « 3 TEMPO » et retiré).
+  FAIT : (a) `_UNKNOWN_PERIOD_LABEL_RE` : l'ordinal devant TEMPO n'est plus retiré quand TEMPO a son propre numéro ;
+  (b) `scoreboard_ocr._strip_label_before_stacked_teams` (période non lue) : chrono mis à part (un seul), lecture exactement
+  « LIBELLÉ(S) n NOM a NOM b » (n 1–4 seul nombre du libellé, un mot ≥ 4 lettres ou « SET » qui n'est pas un des noms, noms
+  ≥ 2 lettres et pas des libellés de statistique SHOTS / EXCL / TOL…) → numéro retiré. Gardes : « CNM 2 3:12 GWP 4 SHOTS 3 »,
+  « HOME 2 3:12 AWAY 1 », « CNM 3 3:12 GWP 2 12 » inchangés. Sonde réelle : 10/12 scores fabriqués → 2.
+  `tests/test_stacked_teams_foreign_label_p1_575.py` (25 ; 13 échouent sans le correctif).
+  Reste (ambigu, non traité) : lecture ligne par ligne d'une grille 2×2 qui intercale le libellé ENTRE les équipes
+  (« 3:12 CNM 4 PART 2 GWP 3 » → 4–2, réel) — sans connaître les noms d'équipe, rien ne distingue « PART 2 » d'une équipe ;
+  piste : passer les noms d'équipe du match à la lecture. « KWARTA 2 3:12 CNM 4 GWP 3 28 » (possession non étiquetée en
+  plus) → 2–4 ; « GRANVILLE 2 3:12 CNM 4 SHOTS 3 » choisi 2–4 (statistique reconnue).
+
 - [x] **P1-574** (passage 335, découverte et FAIT, entrées 1 « fichier vidéo », 2 « multi-fichiers » et capture YouTube,
   lecture du tableau ; suite de P1-573) Libellé de période non reconnu + numéro placé AVANT le bandeau, chrono ailleurs :
   « KWARTA 2 CNM 4 3 GWP 3:12 », « 3:12 SET 2 CNM 4 3 GWP », « NEPUOD 2 CNM 4 3 GWP 3:12 » (« ПЕРИОД 2 », lecture
@@ -10770,3 +10786,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut P3-1 (code mort `capture_turbo_routes_v4…v15`) ou bandeaux à deux lignes avec libellé étranger.
+
+
+### 2026-12-17 ~11:40–12:30 UTC (passage 336)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (7c13e50) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain. P3-1 : déjà soldé en pratique (inventaire AST passage 150,
+  plus aucune fonction morte ; restent 4 couches vivantes).
+- Sonde (piste du passage 335) : bandeaux à deux lignes avec libellé étranger → **P1-575** (2–4 / 4–2 / 4–1 fabriqués, réel).
+- Fait : P1-575.
+- Tests : 25 ajoutés (13 échouent sans le correctif) ; tests ciblés lecture du tableau / moteur : 741 passés ; suite complète
+  locale Python 3.12 avant push : 4 073 passés, 54 sautés, 2 fichiers rapidocr ignorés (environnement), 16 min 11.
+- Lacunes : grille 2×2 lue ligne par ligne avec libellé intercalé (« 3:12 CNM 4 PART 2 GWP 3 ») : il faudrait les noms
+  d'équipe du match dans `parse_scoreboard_text`.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut noms d'équipe connus passés à la lecture du tableau (lève les ambiguïtés restantes de P1-573/574/575).

@@ -231,8 +231,11 @@ _FOREIGN_QUARTER = r"(?:PERI[O0]D[O0]|CUARTO|VIERTEL|NEGYED|[CČ]ETVRTINA)"
 _FOREIGN_QUARTER_AFTER_RE = re.compile(r"\b" + _FOREIGN_QUARTER + r"\s*([1-4])\b(?![:.,'’]\d)")
 _FOREIGN_QUARTER_BEFORE_RE = re.compile(
     r"(?<![\d.,:])([1-4])\s*(?:[º°.]|ST|ND|RD|TH|EME|ERE|ER|E|O|A)?\s*" + _FOREIGN_QUARTER + r"\b")
+# P1-575 (a) : « CNM 4 GWP 3 TEMPO 2 3:12 » (bandeau en deux lignes, libellé après les scores) : le score « 3 » de
+# l'équipe à l'extérieur était pris pour l'ordinal de « 3 TEMPO » et retiré (faux 4–2). L'ordinal devant TEMPO n'est
+# plus retiré quand TEMPO a son propre numéro (non suivi de « :ss »).
 _UNKNOWN_PERIOD_LABEL_RE = re.compile(
-    r"(?<![\d.,:])[1-4]\s*(?:[º°.]|O|A)?\s*TEMPO\b|\bTEMPO\s*[1-4]\b(?![:.,'’]\d)"
+    r"(?<![\d.,:])[1-4]\s*(?:[º°.]|O|A)?\s*TEMPO\b(?!\s*[1-4]\b(?!\s*[:.,]\s*\d))|\bTEMPO\s*[1-4]\b(?![:.,'’]\d)"
     r"|(?<![\d.,:])\b[1-4]\s*(?:EME|ERE|ER|E)\b(?=\s*\d{1,2}\s*[:.]\s*\d{2}(?!\d))"
 )
 # P1-537 : « 2/4 » (période sur 4) et chrono à l'apostrophe « 4'12 » / « 4'12'' » (bandeaux européens) lus comme
@@ -324,6 +327,46 @@ def _strip_unknown_period_number(canonical: str) -> str:
     head.remove(numeric[0])
     head = [t[:-1] if t in glued else t for t in head]
     return " ".join(head + [canonical[clock.start():clock.end()], tail])
+
+
+# P1-575 (b) : bandeau en DEUX LIGNES lu panneau par panneau (`_layout_line_read`) : libellé de période non reconnu
+# + numéro, puis les équipes empilées « NOM a » / « NOM b » : « KWARTA 2 3:12 CNM 4 GWP 3 », « 3:12 PART 2 CNM 4 GWP 3 »,
+# « NEPUOG 2 CNM 4 GWP 3 3:12 » → le numéro de la période devenait le score à domicile (2–4 fabriqué à chaque lecture).
+# Le numéro (1–4) est retiré seulement si, chrono mis à part (un seul chrono), la lecture est exactement
+# « LIBELLÉ(S) n NOM a NOM b » : un seul nombre dans le libellé, un mot d'au moins 4 lettres (ou « SET ») qui n'est pas
+# un des deux noms, les deux noms d'au moins 2 lettres et pas des libellés de statistique (« SHOTS 3 », « EXCL 2 »…).
+# Garde-fou volontaire : un nom d'équipe de 3 lettres devant (« CNM 2 3:12 GWP 4 TOL 3 ») ne déclenche rien. Période
+# laissée inconnue : rien deviné.
+_STAT_LABEL_RE = re.compile(
+    r"(?:SHOTS?|TIRS?|EXCL\w*|FOULS?|FAUTES?|TO|TOL|T\.?O\.?|TIME\W?OUTS?|TM|PEN\w*|SC|POSS\w*|EXC|EX|PF|TF)")
+
+
+def _strip_label_before_stacked_teams(canonical: str) -> str:
+    clocks = list(_LEADING_CLOCK_RE.finditer(canonical))
+    if len(clocks) != 1:
+        return canonical
+    clock = clocks[0]
+    marker = "\x00"
+    tokens = (canonical[:clock.start()] + f" {marker} " + canonical[clock.end():]).split()
+    seq = [t for t in tokens if t != marker]
+    if len(seq) < 6:
+        return canonical
+    head, tail = seq[:-4], seq[-4:]
+    if not (re.fullmatch(r"[^\W\d_]{2,}", tail[0]) and re.fullmatch(r"\d{1,2}", tail[1])
+            and re.fullmatch(r"[^\W\d_]{2,}", tail[2]) and re.fullmatch(r"\d{1,2}", tail[3])):
+        return canonical
+    if any(_STAT_LABEL_RE.fullmatch(name) for name in (tail[0], tail[2])) or tail[0] == tail[2]:
+        return canonical
+    numeric = [t for t in head if re.search(r"\d", t)]
+    words = [t for t in head if t not in numeric]
+    if len(numeric) != 1 or not _UNKNOWN_LABEL_DIGIT_RE.fullmatch(numeric[0]):
+        return canonical
+    if not all(re.fullmatch(r"[^\W\d_]+", w) for w in words) or any(w in (tail[0], tail[2]) for w in words):
+        return canonical
+    if not any(len(w) >= 4 or w == "SET" for w in words):
+        return canonical
+    tokens.remove(numeric[0])
+    return " ".join(canonical[clock.start():clock.end()] if t == marker else t for t in tokens)
 
 
 # P1-574 (b) : sonde Tesseract réelle « ΠΕΡΙΟΔΟΣ 3 CNM 4 3 GWP » lu « NEPIOAO2 3 CNM 4 3 GWP » (Σ final lu « 2 » collé
@@ -568,7 +611,7 @@ def parse_scoreboard_text(text: str) -> dict:
         canonical = _MISREAD_Q1_RE.sub(" Q1 ", canonical)
     period = _parse_period(canonical)
     if period is None and not misread_period:
-        canonical = _strip_unknown_period_number(canonical)
+        canonical = _strip_label_before_stacked_teams(_strip_unknown_period_number(canonical))
     clock = _parse_clock(canonical)
     numbers = _extract_numbers(canonical)
     replay, break_flag, final = _broadcast_status(normalized)
