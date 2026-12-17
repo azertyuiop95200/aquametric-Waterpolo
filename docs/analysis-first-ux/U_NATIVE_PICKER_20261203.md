@@ -30,3 +30,7 @@ Code HEAD 26418eea1d9b534c592a63421a4d3871cc791047; source blob a1f9ab99df2a8908
 
 ## 2026-12-17 — OS error handoff
 Source commit 4192523d3292101f87777e73fa729d9d4d5863a2; regression commit 11732ca52c54809261ff3e1c5a2229bf06507e5a. Native OSError now maps to actionable ValueError with original cause; retry preserves ordered paths. Previous local synthetic test reported pass; new committed test not executed in this cycle. Consumer I: run regression CI and coordinate trusted bridge with PR106; no launcher edits, real Q1 or OS dialog validation. No milestone credit or merge/deploy.
+
+
+## 2026-12-17 — exact regression execution
+Tested PR120 HEAD 49750671b993b2f66b77cca81dd999104f9ef718: reconstructed source and committed test from PR diff, verified Git blob prefixes 9afdca764 and e20bca48b. Python unittest -v test_native_oserror: 1/1 passed in 0.001s, checks original cause and ordered retry. Synthetic mock, not native OS. Direct git ls-remote failed: Could not resolve host: github.com; connector read succeeded. Actions push and pull_request: zero runs. Consumer I: arrange CI and trusted bridge integration; no launcher edits, Q1 or milestone credit.
