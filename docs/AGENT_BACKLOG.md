@@ -1734,6 +1734,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   buts du tableur = buts de la frise (300), stats gardienne : cadrés subis = arrêts + buts, Σ arrêts ≤ arrêts d'équipe,
   Σ buts encaissés ≤ buts adverses (800), avec prolongations et tirs au but.
 
+- [x] **P1-597** (passage 347, FAIT, entrées 1/2/3 → Tracking 3D — suite de la piste du passage 346 « rattachement
+  Tracking 3D qui remplace l'analyse rattachée ») Rattacher une analyse Tracking 3D à un match (page de la tâche, liste
+  « Rattacher à un match du site ») ou en lancer une depuis un match remplaçait l'analyse déjà rattachée à ce match — et
+  effaçait le décalage vidéo réglé à la main — sans dire laquelle (« éventuellement rattachée ») ni demander confirmation.
+  FAIT : `tracking3d_routes._replaced_links` ; option « — déjà rattaché à l'analyse n° X » + confirmation dans le
+  navigateur (titre de l'analyse remplacée, décalage effacé) ; page « nouvelle analyse pour ce match » : analyse remplacée
+  nommée avec lien (`#t3dForMatchReplaces`). Serveur inchangé (le remplacement reste possible).
+  `tests/test_tracking3d_link_replace_warning_p1_597.py` (3 dont 1 Chromium, échouent sans le correctif).
+
 - [x] **P3-596** (passage 346, FAIT, entrée 3 — page « Analyse du lien » `/matches/{id}/url-analysis`, tag rapide) Types
   d'événements affichés en anglais (`e|replace('_',' ')|title` → « Shot On Target », « Pass Complete »…), décision
   « Pauvre », contrat « good/neutral/poor ». FAIT : `services/event_labels.event_label` (libellés du reste du site),

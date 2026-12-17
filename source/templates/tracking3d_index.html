@@ -22,7 +22,7 @@
 <section class="panel">
   <div class="section-head"><div><span class="eyebrow">NOUVELLE ANALYSE</span><h2>Choisir le chemin</h2></div></div>
   {% if not gemini_ready %}<p class="t3d-msg t3d-warn">Gemini n'est pas activé sur ce serveur : les chemins 1 et 3 sont indisponibles. {{ gemini_message }}</p>{% endif %}
-  {% if for_match %}<p class="t3d-msg" id="t3dForMatch">Analyse rattachée au match <a href="/matches/{{ for_match.id }}/analysis/result">{{ for_match.label }}</a> : dès qu'elle sera terminée, ses actions détectées (candidats à vérifier) et son analyse tactique apparaîtront dans le rapport de ce match. Elle remplace l'analyse Tracking 3D qui y était éventuellement rattachée.</p>{% endif %}
+  {% if for_match %}<p class="t3d-msg" id="t3dForMatch">Analyse rattachée au match <a href="/matches/{{ for_match.id }}/analysis/result">{{ for_match.label }}</a> : dès qu'elle sera terminée, ses actions détectées (candidats à vérifier) et son analyse tactique apparaîtront dans le rapport de ce match.{% if for_match.replaces %} <b id="t3dForMatchReplaces">Elle remplacera l'analyse n° <a href="/tracking-3d/jobs/{{ for_match.replaces.job_id }}">{{ for_match.replaces.job_id }}</a>{% if for_match.replaces.title %} (« {{ for_match.replaces.title }} »){% endif %} rattachée aujourd'hui à ce match{% if for_match.replaces.offset %}, et son décalage vidéo réglé sera effacé{% endif %}</b> (elle restera dans la liste ci-dessous).{% endif %}</p>{% endif %}
   <form class="t3d-new" method="post" action="/tracking-3d/new" enctype="multipart/form-data" id="t3d-new">
     {% if for_match %}<input type="hidden" name="match_id" value="{{ for_match.id }}">{% endif %}
     <fieldset class="t3d-modes">

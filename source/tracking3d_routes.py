@@ -353,15 +353,39 @@ def _linked_match(db: Session, user, job):
         return None
 
 
-def _owned_matches(db: Session, user) -> list[dict]:
-    """Matchs du compte proposés pour rattacher une tâche (50 plus récents) ; [] si indisponible."""
+def _replaced_links(db: Session, user, match_ids, job_id: int | None = None) -> dict:
+    """P1-597 : {match_id: {"job_id", "title", "offset"}} des matchs déjà rattachés à UNE AUTRE analyse Tracking 3D
+    (rattacher la nouvelle la remplace et efface le décalage réglé) ; {} si indisponible."""
+    ids = [int(i) for i in match_ids if i is not None]
+    if not ids:
+        return {}
+    try:
+        from match_stats_models import MatchTacticsLink
+        links = db.scalars(select(MatchTacticsLink).where(MatchTacticsLink.match_id.in_(ids),
+                                                          MatchTacticsLink.owner_id == user.id)).all()
+        out = {}
+        for link in links:
+            if link.job_id is None or link.job_id == job_id:
+                continue
+            other = db.get(Tracking3DJob, link.job_id)
+            title = (other.title or other.video_name or "").strip() if other and other.owner_id == user.id else ""
+            out[link.match_id] = {"job_id": link.job_id, "title": title[:80], "offset": link.offset_s is not None}
+        return out
+    except Exception:  # noqa: BLE001 - table absente (application réduite) : aucun avertissement possible
+        return {}
+
+
+def _owned_matches(db: Session, user, job_id: int | None = None) -> list[dict]:
+    """Matchs du compte proposés pour rattacher une tâche (50 plus récents) ; [] si indisponible.
+    `replaces` : analyse Tracking 3D déjà rattachée au match (remplacée si on rattache celle-ci), sinon None."""
     try:
         from models import Match
         rows = db.scalars(select(Match).where(Match.owner_id == user.id).order_by(Match.id.desc()).limit(50)).all()
-        return [{"id": m.id, "label": " – ".join(x for x in (getattr(m.team, "name", "") or "", m.opponent or "") if x)
-                 + (f" ({m.match_date})" if m.match_date else "")} for m in rows]
     except Exception:  # noqa: BLE001 - application réduite sans table des matchs
         return []
+    replaced = _replaced_links(db, user, [m.id for m in rows], job_id)
+    return [{"id": m.id, "label": " – ".join(x for x in (getattr(m.team, "name", "") or "", m.opponent or "") if x)
+             + (f" ({m.match_date})" if m.match_date else ""), "replaces": replaced.get(m.id)} for m in rows]
 
 
 @router.post("/tracking-3d/jobs/{job_id}/match")
@@ -381,6 +405,8 @@ def tracking_link_match(job_id: int, request: Request, match_id: str = Form(""),
 def tracking_home(request: Request, match_id: str = "", db: Session = Depends(get_db)):
     user = _optional_user(request, db)
     for_match = _match_prefill(db, _match_for_link(db, user, match_id)) if (user and match_id) else None
+    if for_match:  # P1-597 : nommer l'analyse rattachée qui sera remplacée (au lieu d'un « éventuellement »)
+        for_match["replaces"] = _replaced_links(db, user, [for_match["id"]]).get(for_match["id"])
     jobs = []
     if user:
         jobs = db.scalars(select(Tracking3DJob).where(Tracking3DJob.owner_id == user.id)
@@ -732,7 +758,7 @@ def tracking_result(job_id: int, request: Request, db: Session = Depends(get_db)
     return _render(request, "tracking3d_result.html", user=user, job=job, demo=False, summary=summary,
                    fusion=fusion, gemini=gemini, has_tracking=job.mode != "youtube", has_gemini=run is not None,
                    tracking_done=tracking_done, linked_match=linked_match,
-                   link_matches=[] if linked_match else _owned_matches(db, user),
+                   link_matches=[] if linked_match else _owned_matches(db, user, job.id),
                    scene_url=base + "scene3d.json" if tracking_done and (out / "scene3d.json").exists() else None,
                    files=files,
                    heatmap_url=base + "cartes_chaleur.png" if tracking_done and (out / "cartes_chaleur.png").exists() else None,
