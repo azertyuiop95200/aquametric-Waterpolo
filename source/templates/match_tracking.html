@@ -53,9 +53,12 @@ depuis la page du rapport.</p></div>
 <select name="attaque_A"><option value="droite">droite</option><option value="gauche"{% if calibration and calibration.attaque and calibration.attaque.A == 'gauche' %} selected{% endif %}>gauche</option></select></label></div>
 <div class="row"><label>Début de la 2e mi-temps (s, facultatif) <input name="mi_temps_s" type="number" min="0" step="1" value="{{ calibration.mi_temps_s|int if calibration and calibration.mi_temps_s else '' }}"></label>
 <span class="sub">Sinon déduit du codage (instants vidéo des périodes) ; inconnu = cartes non retournées après la mi-temps.</span></div>
-<div class="row"><label>Pas d'analyse <select name="pas_s"><option value="0.5">0,5 s (recommandé)</option><option value="1">1 s (plus rapide)</option><option value="0.2">0,2 s (plus précis, lent)</option></select></label>
-<label>De (s) <input name="debut_s" type="number" min="0" step="1" value="0"></label>
-<label>à (s, vide = fin) <input name="fin_s" type="number" min="0" step="1"></label></div>
+{# P3-593 : « Relancer le suivi » reprend le pas et la plage du suivi précédent (avant : 0,5 s et vidéo entière remis
+   en silence, la relance ne refaisait pas la même analyse) — même famille que P1-591. #}
+{% set prev_step = (calibration.pas_s|float if calibration and calibration.pas_s is defined and calibration.pas_s else 0.5) %}
+<div class="row"><label>Pas d'analyse <select name="pas_s"><option value="0.5"{% if prev_step == 0.5 %} selected{% endif %}>0,5 s (recommandé)</option><option value="1"{% if prev_step == 1.0 %} selected{% endif %}>1 s (plus rapide)</option><option value="0.2"{% if prev_step == 0.2 %} selected{% endif %}>0,2 s (plus précis, lent)</option></select></label>
+<label>De (s) <input name="debut_s" type="number" min="0" step="any" value="{{ '%g'|format(calibration.debut_s|float) if calibration and calibration.debut_s else 0 }}"></label>
+<label>à (s, vide = fin) <input name="fin_s" type="number" min="0" step="any" value="{{ '%g'|format(calibration.fin_s|float) if calibration and calibration.fin_s is not none and calibration.fin_s is defined else '' }}"></label></div>
 {% if not tracking or tracking.status not in ('queued','running') %}<div class="row"><button class="primary" type="submit">{% if tracking and tracking.status in ('done','failed') %}Relancer le suivi{% else %}Lancer le suivi{% endif %}</button></div>{% endif %}
 </form>
 {% endif %}
