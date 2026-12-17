@@ -1063,7 +1063,7 @@ def replay_ball_route(job_id: int, request: Request, seuil: float | None = None,
 
 @router.post("/tracking-3d/jobs/{job_id}/planches-bonnets")
 def cap_boards(job_id: int, request: Request, nb: int = 3, lignes: int = 5, cases: int = 12, graine: int = 0,
-               actuel: int = 0, db: Session = Depends(get_db)):
+               actuel: int = 0, classe: str | None = None, db: Session = Depends(get_db)):
     """Planches d'étiquetage des bonnets (A / B / gardienne / rien) dans models/planches/."""
     import traceback
     from tracking3d import ball_review
@@ -1076,10 +1076,11 @@ def cap_boards(job_id: int, request: Request, nb: int = 3, lignes: int = 5, case
         for i in range(min(max(nb, 1), 10)):
             jpg, meta = ball_review.make_cap_board(_dir(job), _video_path(job), _config_from_params(params),
                                                    n_frames=min(max(lignes, 1), 8), k=min(max(cases, 2), 14),
-                                                   seed=graine * 1000 + i + job_id * 7919, current=bool(actuel))
+                                                   seed=graine * 1000 + i + job_id * 7919, current=bool(actuel),
+                                                   only=classe if classe in ("A", "B", "GK") else None)
             if jpg is None:
                 continue
-            name = f"b{job_id}_{'c' if actuel else 'g'}{graine}_{i}"
+            name = f"b{job_id}_{'c' if actuel else 'g'}{graine}{classe or ''}_{i}"
             (out / f"{name}.jpg").write_bytes(jpg)
             (out / f"{name}.json").write_text(json.dumps(meta), encoding="utf-8")
             made.append(name)

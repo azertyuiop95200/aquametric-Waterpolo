@@ -140,6 +140,20 @@ def contrast_mask(bgr, water, caps, thr=38.0):
     return cv2.morphologyEx(m, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))
 
 
+def _widen(cr):
+    """Plage de couleur de bonnet élargie : sombre -> V max + 27 (jusqu'à 85) ; clair peu saturé -> S max + 10."""
+    from .config import ColorRange
+    out = []
+    for r in cr.ranges:
+        h0, s0, v0, h1, s1, v1 = r
+        if v1 <= 100:
+            v1 = min(85, v1 + 27)
+        if s1 <= 80 and v0 >= 90:
+            s1 = min(80, s1 + 10)
+        out.append([h0, s0, v0, h1, s1, v1])
+    return ColorRange(out)
+
+
 class Detector:
     def __init__(self, cam: Camera, cfg: Config, yolo_model: str | None = None):
         self.cam, self.cfg = cam, cfg
@@ -370,6 +384,12 @@ class Detector:
         seg = getattr(self, "_segmenter", None)
         if seg is None:
             cols = {"A": cfg.team_a.cap, "B": cfg.team_b.cap, "GK": cfg.goalkeeper_cap}
+            if getattr(self, "cap_sorter", None) is not None:
+                # R41 : avec le tri appris, plages de couleur élargies (le tri rejette le surplus). Mesuré sur
+                # 124 bonnets étiquetés : bonnets foncés V médian 63 (10e centile 57) alors que « noir »
+                # s'arrêtait à 55 ; bonnets blancs S jusqu'à 54-70 (liseré jaune, ombre).
+                cols["A"] = _widen(cfg.team_a.cap)
+                cols["B"] = _widen(cfg.team_b.cap)
             if cfg.ball.ranges:
                 cols["ball"] = cfg.ball
             seg = self._segmenter = ColorSegmenter(cols)

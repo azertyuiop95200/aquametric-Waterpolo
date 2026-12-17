@@ -436,7 +436,7 @@ class _KeepAll:
         return [(d.cls, 1.0) for d in dets]
 
 
-def make_cap_board(job_dir, video, cfg, n_frames=5, k=12, seed=None, current=False):
+def make_cap_board(job_dir, video, cfg, n_frames=5, k=12, seed=None, current=False, only=None):
     """Planche d'étiquetage des bonnets : lignes = images, cases = candidats (lettre = couleur détectée, ou
     décision du tri appris si current=True). Le relecteur donne pour chaque case A / B / G / - / ?."""
     import copy
@@ -460,7 +460,7 @@ def make_cap_board(job_dir, video, cfg, n_frames=5, k=12, seed=None, current=Fal
         det = Detector(track.camera_at(fr / fps), cfg)
         det.cap_sorter = cap_learn.load_sorter(job_dir) if current else _KeepAll()
         caps, _ = det.detect_raw(img)
-        caps = [d for d in caps if d.cls in ("A", "B", "GK")]
+        caps = [d for d in caps if d.cls in ((only,) if only else ("A", "B", "GK"))]
         if not caps:
             continue
         rng.shuffle(caps)
