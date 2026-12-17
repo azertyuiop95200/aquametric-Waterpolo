@@ -248,7 +248,7 @@ function render(){const tb=$('#tb');tb.innerHTML='';st.ev.slice().reverse().forE
   const r=prompt('Situation de jeu : '+opts.map(k=>L[k]).join(' / '),L[e.situation]||e.situation||'');if(r===null)return;
   const t=r.trim().toLowerCase();const n=opts.find(k=>k===t.replace(/[\s-]+/g,'_')||L[k].toLowerCase()===t);
   if(!n){msg('Situation refusée : '+opts.map(k=>L[k]).join(' / ')+'.');return}if(n===(e.situation||''))return;
-  e.situation=n;const extra=[];if(e.type==='tir'&&n==='penalty'&&e.joueur2){extra.push('passeuse décisive #'+e.joueur2+' retirée : pas de passe décisive sur penalty');e.joueur2='';delete e.nom_joueur2}
+  e.situation=n;const extra=[];if(e.type==='tir'&&n==='penalty'&&e.joueur2){extra.push('retrait de la passeuse décisive #'+e.joueur2+' : pas de passe décisive sur penalty');e.joueur2='';delete e.nom_joueur2}
   render();save();msg('Situation corrigée : '+L[n]+(extra.length?' ('+extra.join(', ')+')':'')+'.')};
  // P2-489 : faute mal typée (faute ordinaire / exclusion / penalty concédé) corrigée sur place : mêmes champs (bonnet
  // obligatoire) ; vers « faute ordinaire » la joueuse qui a provoqué est retirée (lue seulement pour exclusion / penalty) ;
@@ -257,7 +257,7 @@ function render(){const tb=$('#tb');tb.innerHTML='';st.ev.slice().reverse().forE
   const L=t=>TYPE_FR[t];const r=prompt('Type de faute : '+FOUL_TYPES.map(L).join(' / '),L(e.type));if(r===null)return;
   const t=r.trim().toLowerCase();const n=FOUL_TYPES.find(k=>k===t.replace(/[\s-]+/g,'_')||L(k).toLowerCase()===t||(k==='faute'&&t==='faute')||(k==='exclusion'&&t==='exclusion')||(k==='penalty_concede'&&t==='penalty'));
   if(!n){msg('Type refusé : '+FOUL_TYPES.map(L).join(' / ')+'.');return}if(n===e.type)return;
-  e.type=n;const extra=[];if(n==='faute'&&e.joueur2){extra.push('joueuse #'+e.joueur2+' qui a provoqué retirée');e.joueur2='';delete e.nom_joueur2}
+  e.type=n;const extra=[];if(n==='faute'&&e.joueur2){extra.push('retrait de la joueuse #'+e.joueur2+' qui a provoqué');e.joueur2='';delete e.nom_joueur2}
   if(e.note&&/brutalit|remplacement/i.test(e.note))extra.push('note « '+e.note.slice(0,40)+' » à revoir');
   render();save();msg('Type corrigé : '+L(n)+(extra.length?' ('+extra.join(', ')+')':'')+'.')};
  // P2-481 : note facultative (raison d'une perte, précision…) saisie ou modifiée ici ; écrite dans la colonne note du CSV.
@@ -274,8 +274,8 @@ function render(){const tb=$('#tb');tb.innerHTML='';st.ev.slice().reverse().forE
   const n=r.trim().toLowerCase().replace(/\s+/g,'_');if(n===(e.issue||''))return;
   if(!ok.includes(n)){msg('Issue refusée : '+ok.join(' / ')+'.');return}
   const was=e.issue;e.issue=n;const extra=[];
-  if(e.type==='tir'&&was==='but'&&n!=='but'&&e.joueur2){extra.push('passeuse décisive #'+e.joueur2+' retirée');e.joueur2='';delete e.nom_joueur2}
-  if(e.type==='tir'&&!['but','arret'].includes(n)&&e.gardienne){extra.push('gardienne retirée');e.gardienne='';delete e.nom_gardienne}
+  if(e.type==='tir'&&was==='but'&&n!=='but'&&e.joueur2){extra.push('retrait de la passeuse décisive #'+e.joueur2);e.joueur2='';delete e.nom_joueur2}
+  if(e.type==='tir'&&!['but','arret'].includes(n)&&e.gardienne){extra.push('retrait de la gardienne');e.gardienne='';delete e.nom_gardienne}
   // P2-487 : tir devenu but / cadré → passeuse décisive et gardienne adverse DEMANDÉES (comme à la saisie), jamais
   // remplies d'office : Annuler ou vide = inconnue ; bonnet invalide ignoré (dit dans le message).
   const askCap=q=>{const a=prompt(q,'');if(a===null)return'';const c=a.trim().replace(/^#/,'');if(!c)return'';if(/^[0-9A-Za-z]{1,4}$/.test(c))return c;extra.push('bonnet « '+a.trim().slice(0,10)+' » ignoré');return''};
@@ -295,7 +295,7 @@ function render(){const tb=$('#tb');tb.innerHTML='';st.ev.slice().reverse().forE
  // gardienne adverse retirés car ils désignaient des joueuses de l'autre équipe).
  tr.querySelector('.evTeam').onclick=()=>{const to=e.equipe==='B'?'A':'B';
   if(!confirm('Passer cette action ('+lab(TYPE_FR,e.type).replace(/<[^>]+>/g,'')+(e.joueur?' #'+e.joueur:'')+') à l\'équipe '+to+' ('+$(to==='A'?'#nA':'#nB').value+') ?'))return;
-  e.equipe=to;delete e.nom;delete e.nom_joueur2;const extra=[];if(e.gardienne){extra.push('gardienne retirée');e.gardienne='';delete e.nom_gardienne}
+  e.equipe=to;delete e.nom;delete e.nom_joueur2;const extra=[];if(e.gardienne){extra.push('retrait de la gardienne');e.gardienne='';delete e.nom_gardienne}
   render();save();msg('Action passée à l\'équipe '+to+(e.joueur||e.joueur2?' : vérifier le(s) bonnet(s)':'')+(extra.length?' ('+extra.join(', ')+')':'')+'.')};
  bd.onclick=()=>{st.ev.splice(i,1);render();save()};tb.appendChild(tr)});
  $('#count').textContent=st.ev.length+' événements'}
