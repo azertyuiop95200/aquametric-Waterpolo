@@ -30,7 +30,8 @@ BEFORE = {'une même': 'un même', 'la même': 'le même', 'la': 'le', 'une': 'u
 AFTER = {'exclue': 'exclu', 'seule': 'seul', 'identifiée': 'identifié', 'saisie': 'saisi', 'comprise': 'compris',
          'codée': 'codé', 'retenue': 'retenu', 'isolée': 'isolé', 'adverse': 'adverse', 'entrée': 'entré',
          'sortie': 'sorti', 'concernée': 'concerné', 'inconnue': 'inconnu', 'absente': 'absent', 'libre': 'libre',
-         'renseignée': 'renseigné', 'attribuée': 'attribué', 'la plus dangereuse': 'le plus dangereux', 'comptée': 'compté', 'comptées': 'comptés', 'la même': 'le même', 'exclues': 'exclus', 'identifiées': 'identifiés', 'codées': 'codés', 'concernées': 'concernés'}
+         'renseignée': 'renseigné', 'attribuée': 'attribué', 'la plus dangereuse': 'le plus dangereux', 'comptée': 'compté', 'comptées': 'comptés', 'la même': 'le même', 'exclues': 'exclus', 'identifiées': 'identifiés', 'codées': 'codés', 'concernées': 'concernés',
+         'décisive': 'décisif', 'décisives': 'décisifs'}  # P3-585 : « passeuse décisive » -> « passeur décisif »
 
 _W = r'(?<![\w-])'  # début de mot (« d’une joueuse » : l'apostrophe sépare bien les mots)
 _E = r'(?![\w-])'

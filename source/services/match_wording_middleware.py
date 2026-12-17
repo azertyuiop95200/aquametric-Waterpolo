@@ -21,6 +21,21 @@ def masculinize_page(html: str) -> str:
     return "".join(p if i % 2 else masculinize_html(p) for i, p in enumerate(parts))
 
 
+_MEN_SCRIPT = '<script src="/static/wording-men.js" defer></script>'
+_BODY_END = re.compile(r"</body\s*>", re.I)
+
+
+def inject_men_script(html: str) -> str:
+    """P3-585 : textes écrits ensuite par JavaScript (tableau des actions, messages, prompt / confirm) accordés eux aussi
+    (``static/wording-men.js``, même règles que ``analytics.wording``). Inséré avant le dernier ``</body>`` d'une page
+    complète ; un fragment HTML (sans ``</body>``) reste tel quel."""
+    found = list(_BODY_END.finditer(html))
+    if not found or _MEN_SCRIPT in html:
+        return html
+    at = found[-1].start()
+    return html[:at] + _MEN_SCRIPT + html[at:]
+
+
 def match_is_men(match_id: int) -> bool:
     try:
         from db import SessionLocal
@@ -70,7 +85,7 @@ class MatchWordingMiddleware:
                 body = b"".join(chunks)
                 try:
                     if match_is_men(int(m.group(1))):
-                        body = masculinize_page(body.decode("utf-8")).encode("utf-8")
+                        body = inject_men_script(masculinize_page(body.decode("utf-8"))).encode("utf-8")
                 except Exception:
                     pass  # en cas de doute, la page part telle quelle
                 headers = [(k, v) for k, v in start.get("headers", []) if k.lower() != b"content-length"]

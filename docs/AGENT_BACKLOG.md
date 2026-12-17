@@ -1734,6 +1734,34 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   buts du tableur = buts de la frise (300), stats gardienne : cadrés subis = arrêts + buts, Σ arrêts ≤ arrêts d'équipe,
   Σ buts encaissés ≤ buts adverses (800), avec prolongations et tirs au but.
 
+- [x] **P1-584** (passage 343, FAIT, toutes entrées — robustesse HTTP) Fuzzing des routes d'import et des routes à
+  identifiant : ~1 300 couples nom de fichier × contenu (traversée de chemin, NUL, 300 « é », UTF-16/32 sans BOM, zip /
+  .ods / .xls factices, JSON 1e309, 200 000 lignes…) sur `/codage/import`, 1 900 combinaisons de champs de formulaire
+  (`periodes_fichiers`, `fichiers_inverses`, `colonne_temps`…) sur `/codage/import` et `/stats/import/new`, 1 500 sur
+  `/analysis/url/create` (`scope_*_second` = inf / nan…), 400 sur `POST /matches` avec vidéos factices : AUCUN 500, sauf
+  un identifiant hors plage 64 bits (« 999999999999999999999 ») : `db.get` levait OverflowError (« Python int too large to
+  convert to SQLite INTEGER ») → **500 sur 42 routes** (`/matches/{id}`, résultat, progression, rapport, export.zip,
+  `/teams/{id}`, `/players/{id}`…), sur `team_id` de `POST /matches` et `/stats/import/new`, `club_id` de `POST /teams`,
+  `?match_id=` de `/analysis/video-session-elite`. FAIT : `security.oversized_numeric_segment` (segment entier > 2⁶³−1,
+  hors `/static/`) → 404 « Introuvable. » dans le middleware de sécurité (en-têtes de sécurité gardés) ;
+  `security.sql_id_in_range` pour les identifiants de formulaire / requête (→ 400 / 404 habituels). Après correctif :
+  198 routes (routeurs inclus aplatis, démarrage complet `with TestClient`), identifiants de chemin + paramètres entiers de
+  formulaire / requête énormes : 0 erreur 500. `tests/test_oversized_ids_p1_584.py` (16).
+  Limite notée : sous PostgreSQL (non déployé : Render = SQLite), une colonne `Integer` (int4) refuserait déjà 2³¹ ≤ id <
+  2⁶³ (DataError) — à traiter si l'application passe un jour à PostgreSQL.
+
+- [x] **P3-585** (passage 343, FAIT, pages d'un match masculin — lacune notée passage ~200) Les textes écrits par
+  JavaScript (tableau des actions de la page de codage, messages, invites `prompt` / `confirm` : « Bonnet de la joueuse
+  pour cette action », « passeuse décisive #7 retirée », « gardienne retirée ») restaient au féminin, le middleware ne
+  réécrivant que le HTML serveur. FAIT : `static/wording-men.js` (port fidèle de `analytics.wording.masculinize_text` :
+  MutationObserver sur les nœuds texte / attributs title-aria-label-alt-placeholder hors script/style/aside/textarea, et
+  message de prompt / confirm / alert — jamais la valeur proposée) injecté par `services/match_wording_middleware`
+  (`inject_men_script`, avant `</body>` d'une page complète, jamais dans un fragment, jamais deux fois) ; page de codage :
+  inactif si la catégorie choisie n'est plus « hommes ». « passeuse décisive » → « passeur décisif » (Python et JS).
+  `tests/test_wording_men_js_p3_585.py` (4) : sortie JS IDENTIQUE à Python sur 358 chaînes (toutes les chaînes des gabarits
+  / scripts contenant un mot accordé + cas limites), via node (sauté si node absent). Vérifié dans Chromium : page de
+  codage d'un match masculin sans mot féminin, invite accordée, aucune erreur JS.
+
 - [x] **P3-583** (passage 342, FAIT, rapport d'un match masculin) Sonde du texte visible des rapports « hommes » (200
   codages) : « Fautive » (en-tête de la table des exclusions), « codés avec la fautive », « fautive ni provocatrice »,
   « Passes avec émettrice et receveuse », « #11 – exclue pour le reste du match », « Alpha #4, exclue à P4 03:09 »,
@@ -10979,3 +11007,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut fuzzing des routes HTTP d'import (noms de fichiers, encodages, multipart), ou sondes d'accord masculin des pages
   de match (codage, résultat) au-delà du rapport.
+
+
+### 2026-12-17 ~18:40–19:35 UTC (passage 343)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (c6520aa) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Fuzzing des routes HTTP (piste du passage 342) : import de stats (noms de fichiers, encodages, champs), création par
+  lien YouTube, `POST /matches` avec vidéos factices, ajout de parties vidéo (positions extrêmes, vraies vidéos ffmpeg),
+  39 routes POST de capture / clips (JSON et multipart aléatoires) → seul défaut : identifiants hors plage 64 bits.
+- Fait : **P1-584** (identifiant énorme → 500 sur 42 routes), **P3-585** (textes JavaScript d'un match masculin accordés,
+  lacune ouverte depuis le passage ~200).
+- Outil : `app.routes` contient des `_IncludedRouter` (FastAPI récent) — aplatir via `.original_router.routes` et démarrer
+  l'application (`with TestClient(app)`) pour balayer TOUTES les routes (198 au lieu de 50).
+- Tests : 20 ajoutés ; tests ciblés wording / masculin : 167 passés ; suite complète locale Python 3.12 avant chaque push :
+  4 161 passés / 54 sautés (P1-584, 15 min 50), puis 4 164 passés / 54 sautés (P3-585, 18 min 50) ; 2 fichiers rapidocr
+  ignorés (environnement). Vérification Chromium de la page de codage masculine : aucun mot féminin, aucune erreur JS.
+- Lacunes : « passeur décisif #7 retirée » (participe non adjacent au nom, resté au féminin — piste P3 mineure) ; limite
+  PostgreSQL int4 notée dans P1-584.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut sondes de cohérence des pages de résultat vidéo (candidats ↔ chronologie ↔ export) ou accord des participes
+  non adjacents dans les messages de la page de codage.
