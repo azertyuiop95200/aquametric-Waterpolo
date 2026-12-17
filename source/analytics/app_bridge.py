@@ -4351,6 +4351,19 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
                               int(coded_score['B']) + int(shootout['B']['buts'])))
         except (KeyError, TypeError, ValueError):
             with_so = None
+        if with_so == read and a_side in ("left", "right"):
+            # P2-578 : côtés prouvés par les noms lus → la paire tirs au but inclus est comparée dans l'ordre.
+            l, r = int(ocr_score['left']), int(ocr_score['right'])
+            read_a, read_b = (l, r) if a_side == "left" else (r, l)
+            so_a = int(coded_score['A']) + int(shootout['A']['buts'])
+            so_b = int(coded_score['B']) + int(shootout['B']['buts'])
+            if (read_a, read_b) == (so_a, so_b):
+                return dict(status='concordant', message=f"Le tableau ({l}–{r}{at}) correspond au score codé tirs au but "
+                                                         f"inclus ; score du match codé : {coded_score['A']}–{coded_score['B']} "
+                                                         f"(équipes placées d'après leurs noms lus sur le bandeau).")
+            return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at} ; d'après les noms lus "
+                                                f"sur le bandeau, cela fait {read_a}–{read_b} dans l'ordre du {lab} tirs au but "
+                                                f"inclus ({so_a}–{so_b}) : les buts semblent attribués à l'équipe inverse {where}.")
         if with_so == read:
             return dict(status='concordant', message=f"Le tableau ({read[0]}–{read[1]}{at}) correspond au score codé "
                                                      f"tirs au but inclus ; score du match codé : {coded_score['A']}–{coded_score['B']} "
@@ -4368,6 +4381,21 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
         return dict(status='concordant', message=f"Le {lab} correspond au dernier score relu au tableau{at} "
                                                  f"({read[0]}–{read[1]}, ordre des équipes à confirmer).")
     l, r, a, b = int(ocr_score['left']), int(ocr_score['right']), int(coded_score['A']), int(coded_score['B'])
+    if a_side in ("left", "right"):
+        # P2-578 : côtés prouvés par les noms lus → « partiel » / « au-dessus » jugés dans l'ordre des équipes : un score
+        # lu sous le score codé mais pour l'équipe inverse n'est pas une lecture arrêtée tôt, c'est un écart.
+        read_a, read_b = (l, r) if a_side == "left" else (r, l)
+        placed = (f"d'après les noms lus sur le bandeau, cela fait {read_a}–{read_b} dans l'ordre du {lab} ({a}–{b})")
+        if read_a <= a and read_b <= b:
+            return dict(status='partiel', message=f"Dernier score relu au tableau{at} : {l}–{r} ; {placed}, en dessous "
+                                                  f"pour chaque équipe : la lecture du tableau peut s'arrêter avant la fin du match.")
+        if missing_periods and read_a >= a and read_b >= b:
+            periods = ', '.join(map(str, missing_periods))
+            return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at} ; {placed}, au-dessus "
+                                                f"pour chaque équipe ; {'période' if len(missing_periods) < 2 else 'périodes'} "
+                                                f"{periods} sans événement codé : le codage incomplet peut l'expliquer.")
+        return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at} ; {placed} : des buts "
+                                            f"manquent ou sont attribués à la mauvaise équipe {where}.")
     if (l <= a and r <= b) or (l <= b and r <= a):
         return dict(status='partiel', message=f"Dernier score relu au tableau{at} : {l}–{r}, en dessous du {lab} "
                                               f"({a}–{b}) : la lecture du tableau peut s'arrêter avant la fin du match.")

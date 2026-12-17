@@ -1723,6 +1723,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   paragraphe `#shootoutRead` dans `analysis_scoreboard_evidence.html` (« jamais comptés comme buts du match, à vérifier ») ;
   anciens instantanés sans la clé : rien affiché. `tests/test_shootout_read_notice_p2_565.py` (3).
 
+- [x] **P2-578** (passage 339, FAIT, entrées 1, 2 et capture YouTube, contrôle du score + rapport ; pistes du passage 338)
+  (a) `score_check` ne mettait les côtés prouvés (`a_side`, P2-577) que dans le cas « même paire » : un tableau 3–1 avec
+  l'équipe A À DROITE contre un codage 5–2 était dit « partiel » (lecture arrêtée tôt) alors que B aurait 3 buts lus pour 2
+  codés ; « au-dessus + périodes non codées » excusait de même un score inversé ; la séance de tirs au but comparait la paire
+  non ordonnée. FAIT : avec `a_side`, partiel = chaque équipe en dessous DANS L'ORDRE, « codage incomplet » seulement si
+  chaque équipe est au-dessus dans l'ordre, sinon écart « mauvaise équipe » ; tirs au but inclus comparés dans l'ordre
+  (inverse = écart). Sans `a_side` : inchangé (paire non ordonnée).
+  (b) Buts candidats / variations / tirs au but lus au tableau : « — gauche / droite du bandeau » complété par « côté de
+  <équipe> (nom lu sur le bandeau) » quand `scoreboard_sides` a prouvé les côtés (`analysis_diagnostics.label_candidate_sides`
+  → `side_team`, appliqué dans `analysis_product.analysis_snapshot` sur des copies) ; page résultat + rapport portable.
+  Le candidat reste « à vérifier ». `tests/test_score_check_ordered_p2_578.py` (13, 4 échouent sans (a)).
+
 - [x] **P2-577** (passage 338, FAIT, entrées 1, 2 et capture YouTube, rapport + contrôle du score ; piste du passage 337)
   Le rapport disait toujours « Ordre gauche/droite du bandeau, équipes à confirmer » et `score_check` comparait la paire NON
   ordonnée : codage 2–3 contre tableau « GWP 3 CNM 2 » = « concordant » alors que les buts sont attribués à l'équipe inverse.
@@ -10865,3 +10877,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut contrôles partiel / écart ordonnés avec `a_side`, ou côté prouvé utilisé pour libeller les buts candidats
   (« But candidat — score de gauche du bandeau » → nom de l'équipe).
+
+
+### 2026-12-17 ~14:40–15:30 UTC (passage 339)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (508245f) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Fait (pistes du passage 338) : **P2-578** — contrôles partiel / au-dessus / tirs au but du score faits dans l'ordre quand
+  les côtés du bandeau sont prouvés ; buts candidats libellés avec le nom de l'équipe de ce côté (preuve : noms lus).
+- Tests : 13 ajoutés (4 échouent sans le correctif) ; tests ciblés score / tableau : 78 passés ; suite complète locale
+  Python 3.12 avant push : 4 129 passés, 54 sautés, 2 fichiers rapidocr ignorés (environnement), 16 min 38.
+- Lacunes : aucune nouvelle.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut côté prouvé dans la frise des buts / export CSV des candidats (`side_team`), ou sondes OCR restantes.

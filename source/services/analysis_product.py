@@ -543,6 +543,11 @@ def analysis_snapshot(db, match):
     from services.scoreboard_ocr import match_team_names
     snapshot["diagnostics"] = analysis_diagnostics(snapshot["automatic"], snapshot["verified_events"],
                                                    team_names=match_team_names(match))  # P2-577
+    from services.analysis_diagnostics import label_candidate_sides
+    sides = (snapshot["diagnostics"] or {}).get("scoreboard_sides")
+    if sides and snapshot["automatic"].get("candidates"):
+        snapshot["automatic"] = dict(snapshot["automatic"],
+                                     candidates=label_candidate_sides(snapshot["automatic"]["candidates"], sides))  # P2-578
     from services.measurement_report import match_statistics
     snapshot["statistics"] = match_statistics(match)
     from services.video_action_report import action_report

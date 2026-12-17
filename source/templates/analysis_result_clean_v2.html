@@ -304,7 +304,7 @@
       {% if automatic.candidates %}
         {% for c in automatic.candidates[:30] %}
         <div class="candidate">
-          <strong>{{vclock(c.second)}} · {{ event_label(c.event_type) }}</strong>
+          <strong>{{vclock(c.second)}} · {{ event_label(c.event_type) }}</strong>{% if c.side_team %} · <span class="side-team">côté de {{ c.side_team }} (nom lu sur le bandeau)</span>{% endif %}
           {% if c.partie %}<div class="confidence candidate-part">Partie YouTube {{c.partie}} (instant dans la chronologie du match){% if video_prefix %} · <a href="{{video_prefix}}{{'%.1f'|format(c.second)}}">revoir</a>{% endif %} · candidat à vérifier</div>{% endif %}
           {% if c.video_part %}<div class="confidence video-part">Fichier {{c.video_part.index}}{% if c.video_part.name %} ({{c.video_part.name}}){% endif %} · {{vclock(c.video_part.local_second)}} dans ce fichier</div>{% endif %}
           <div>{{c.summary}}</div><div class="confidence">Confiance : {{ confidence_label_fr(c.confidence_label) }} · {% if c.confidence is not none %}{{ dec(c.confidence, 2) }}{% else %}score non renseigné{% endif %}</div>

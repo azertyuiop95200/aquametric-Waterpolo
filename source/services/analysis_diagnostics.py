@@ -62,6 +62,24 @@ def coded_team_side(names: dict | None, ocr: dict | None) -> str | None:
     return None
 
 
+SIDED_CANDIDATE_PREFIXES = ("goal_candidate_", "score_change_window_", "shootout_goal_candidate_")
+
+
+def label_candidate_sides(candidates: list, sides: dict | None) -> list:
+    """P2-578 : candidats lus au tableau (« … — gauche / droite du bandeau ») complétés par le NOM de l'équipe de ce
+    côté (``side_team``), seulement quand ``scoreboard_sides`` a prouvé les côtés par les noms lus. Le candidat reste
+    « à vérifier » : seul le côté du bandeau est relié à une équipe. Nouvelles copies, la liste source n'est pas modifiée."""
+    if not sides or not sides.get("left") or not sides.get("right"):
+        return list(candidates or [])
+    out = []
+    for c in candidates or []:
+        kind = str((c or {}).get("event_type") or "") if isinstance(c, dict) else ""
+        if kind.startswith(SIDED_CANDIDATE_PREFIXES) and kind.endswith(("_home", "_away")):
+            c = dict(c, side_team=sides["left"] if kind.endswith("_home") else sides["right"])
+        out.append(c)
+    return out
+
+
 def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None) -> dict:
     observations = automatic.get("observations") or []
     candidates = automatic.get("candidates") or []
