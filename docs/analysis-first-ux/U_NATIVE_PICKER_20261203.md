@@ -26,3 +26,7 @@ PR120 code HEAD 723289ba9c75e204eb5fa089bf1893c6957d2d55. Prior cycle reported 2
 
 ## 2026-12-13 — missing drop payload handoff
 Code HEAD 26418eea1d9b534c592a63421a4d3871cc791047; source blob a1f9ab99df2a890800a225caa1dff8482a2c1524. Previous cycle executed 3/3 portable synthetic regression tests (missing transfer/files, empty selection, stable order/deduplication); not rerun in this handoff. Output: actionable ValueError for missing payload, [] only for explicit empty files. Current Actions lookup on exact SHA: zero push and pull_request runs. PR106 remains open/non-mergeable at c5cdba4c98fe6e6f7c8cef436b6b5b1e5184d4b3. Consumer I: resolve launcher conflict with Claude Code, arrange CI and wire trusted bridge; no competing launcher edits. Automatic submission, per-file progress/retry, native OS and Q1 remain unvalidated. No milestone credit or merge/deploy.
+
+
+## 2026-12-17 — OS error handoff
+Source commit 4192523d3292101f87777e73fa729d9d4d5863a2; regression commit 11732ca52c54809261ff3e1c5a2229bf06507e5a. Native OSError now maps to actionable ValueError with original cause; retry preserves ordered paths. Previous local synthetic test reported pass; new committed test not executed in this cycle. Consumer I: run regression CI and coordinate trusted bridge with PR106; no launcher edits, real Q1 or OS dialog validation. No milestone credit or merge/deploy.
