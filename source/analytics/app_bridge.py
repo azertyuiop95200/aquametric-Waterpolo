@@ -3553,7 +3553,7 @@ def _rising_clock_hint(label, rows):
         try:
             period = int(float(str(r.get('periode') or '').strip().replace(',', '.')))
             clock = parse_clock(raw)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):  # P1-582 : période « 1e309 » / « inf » -> erreur 500 de l'import
             continue
         if clock is None:
             continue
