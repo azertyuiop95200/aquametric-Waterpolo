@@ -401,6 +401,12 @@ _SCORE_DASH_PAIR_RE = re.compile(r"(?<![\d:.'])\d{1,2}\s*[-–—]+\s*\d{1,2}(?!
 _TRUNCATED_PAIR_RE = re.compile(r"(?<![\d:.'])\d{1,2}\s*[-–—]+\s*$")
 
 
+# P1-559 (b) : décompte d'un écran d'attente, entier ou coupé en fin de zone (« 1:30 », « 0:2 », « 0: »).
+_UPCOMING_COUNTDOWN_RE = re.compile(
+    r"(?<![\dA-Z-])(?:\d{1,2}\s*[:.]\s*\d{0,2}|O\s*[:.]\s*\d{1,2})(?![\d-])", re.I
+)
+
+
 def parse_scoreboard_text(text: str) -> dict:
     normalized = " ".join((text or "").replace("\n", " ").split())
     canonical = _normalize_labels(_strip_shot_clock(_canonical_numeric_tokens(normalized)))
@@ -417,6 +423,13 @@ def parse_scoreboard_text(text: str) -> dict:
         # P1-558 : compte à rebours avant la reprise : ni la période annoncée ni le décompte ne sont lus (la période 2
         # de la frise commençait pendant la pause). Le score éventuel est lu comme sur un écran de pause.
         period = clock = None
+        # P1-559 (b) : le décompte (souvent coupé par la zone : « NEXT: Q2 0:2 », « O:1 ») comptait dans les nombres et
+        # le score affiché sur l'écran de pause n'était plus lu (« CNM 1-1 GWP NEXT: Q2 0:2 » → aucun score) : la
+        # relecture dense s'arrêtait sur la pause et trois buts autour d'elle restaient deux fenêtres de 40 s.
+        status_text = _UPCOMING_COUNTDOWN_RE.sub(" ", canonical)
+        status_numbers = _extract_numbers(status_text)
+    else:
+        status_text, status_numbers = canonical, numbers
     home = away = None
     if misread_period:
         # Lecture douteuse : score retenu seulement avec EXACTEMENT deux nombres propres (chiffres isolés) —
@@ -443,11 +456,11 @@ def parse_scoreboard_text(text: str) -> dict:
             adjacent = _adjacent_pair_after_name(canonical)
             if adjacent is not None:
                 home, away = adjacent
-    elif (final or break_flag) and not replay and len(numbers) == 2 and _STATUS_SCORE_RE.search(canonical):
+    elif (final or break_flag) and not replay and len(status_numbers) == 2 and _STATUS_SCORE_RE.search(status_text):
         # P1-539 : écran de fin / pause sans période ni chrono (« GRANVILLE 10 - 9 CNM FINAL ») : le score n'était jamais
         # lu, la ligne était jetée et un but à la sirène finale disparaissait. Seulement deux nombres séparés par un
         # tiret ; ces lignes ne créent jamais de but (elles bornent seulement une fenêtre à vérifier).
-        home, away = numbers[0], numbers[1]
+        home, away = status_numbers[0], status_numbers[1]
     # P2-550 (b) : zone qui coupe le bandeau au milieu du score (« Q1 7:28 28 CNM 1 - ») : le score est tronqué, le
     # chrono de possession devenait le score à domicile (faux 28–1, 24–1…). Aucun score sur une paire coupée.
     if home is not None and (period is not None or clock is not None) and _TRUNCATED_PAIR_RE.search(canonical):

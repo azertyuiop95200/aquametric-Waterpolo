@@ -1652,6 +1652,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   jamais créateur de but). Sonde OCR RÉELLE (Tesseract, 8 écrans × fond sombre/clair) : 6/16 justes avant → 16/16.
   `tests/test_upcoming_countdown_break_p1_558.py` (19 ; 13 échouent sans le correctif).
 
+- [x] **P1-559** (passage 325, découverte et FAIT, sonde « écran d'annonce entre deux périodes ») Sonde RÉELLE (vidéo
+  H.264 160 s 1280×720, 12 joueuses mobiles, public qui défile, bandeau « Qn m:ss CNM h - a GWP » en haut à gauche, pause
+  60–85 s avec « CNM h-a GWP NEXT: Q2 m:ss » / « 2ND QUARTER STARTS IN m:ss » / « QUARTER BREAK m:ss », buts à 58 / 59,5 /
+  87 / 140 s ; moteur réel `scan_local_video` → OCR Tesseract → relecture dense → `infer_periods` / `infer_candidates`).
+  Avant : (a) « NEXT: Q2 1:30 », « UP NEXT 3RD QUARTER », « COMING UP: Q3 », « À SUIVRE : 2E PÉRIODE », « PROCHAIN QT 2 »
+  lus comme période annoncée + chrono → période 2 commencée à 66,6 s en pleine pause (vraie reprise 85 s) ; (b) le score de
+  l'écran de pause n'était pas lu quand le décompte était coupé par la zone (« CNM 1-1GWP NEXT: Q2 0:2 ») ; (c) la relecture
+  dense abandonnait tout l'écart dès qu'elle tombait sur la pause → **0-0 → 2-1 sur 53–93 s : deux fenêtres de 40 s pour
+  trois buts** (le 2ᵉ but à domicile n'existait que comme « delta 2 » dans la preuve, aucun but confirmé). FAIT : (a) `broadcast_status._NEXT_PERIOD` (« NEXT »/« UP NEXT »/« COMING UP »/« À SUIVRE »/
+  « PROCHAIN(E) » + libellé de période juste après, dans `UPCOMING_RE` et `BREAK_RE` ; « NEXT » seul = nom d'équipe
+  possible, inchangé) ; (b) `scoreboard_ocr._UPCOMING_COUNTDOWN_RE` : décompte entier ou coupé retiré avant de compter les
+  nombres d'un écran d'attente (toujours exactement deux nombres séparés par un tiret) ; (c) `scoreboard_refine._anchor_gaps` :
+  un écran de pause / fin AVEC score borne l'écart (la partie en jeu de chaque côté est relue), ralentis exclus, écart entre
+  deux écrans de pause jamais relu ; ces lignes ne créent toujours aucun but (règles du moteur inchangées). Après (même
+  vidéo) : **4 fenêtres pour 4 buts** (56,6–59,9 s ×2 à vérifier — deux buts à 1,5 s d'écart —, 86,5–89,9 s et 139,8–143,1 s
+  confirmés), période 2 à 86,5 s. `tests/test_next_period_announcement_p1_559.py` (23 ; 16 échouent sans le correctif).
+  Reste : bandeau de pause plus large que la zone apprise (« CNM 1-1GWP QUARTER BRI », statut coupé) → score sans chrono
+  ni statut jamais lu (prudence historique) : dans ce cas, fenêtres larges inchangées.
+
 - [x] **P1-557** (passage 324, découverte et FAIT, sonde « bandeau TIMEOUT intermittent ») Décompte de temps mort / revue
   vidéo lu comme le chrono de la période : « Q2 3:12 CNM 2-1 GWP TIMEOUT 0:52 » → chrono 0:52 au lieu de 3:12 ; bandeau
   seul « TIMEOUT CNM 1:00 », « TEMPS MORT CNM 0:30 », « VAR REVIEW 0:30 » → faux chrono ; « TIMEOUT CNM 2 Q2 3:12 CNM 2 1 GWP »
@@ -10377,3 +10396,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut sonde vidéo réelle (`scan_local_video`) avec écran « STARTS IN » entre deux périodes, ou P3-1.
+
+
+### 2026-12-17 ~00:40–01:45 UTC (passage 325)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (2c83e21) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde vidéo RÉELLE (piste du passage 324) « écran d'annonce / de pause entre Q1 et Q2 » : période 2 commencée en pleine
+  pause, score de l'écran de pause non lu, relecture dense arrêtée par la pause → trois buts fondus dans deux fenêtres de 40 s → **P1-559** →
+  4 fenêtres pour 4 buts, période 2 à 1,5 s de la vraie reprise.
+- Fait : P1-559.
+- Tests : 23 ajoutés (16 échouent sans le correctif) ; suite complète locale Python 3.12 avant push : 3 677 passés, 54 sautés, 4 échecs environnementaux connus (rapidocr absent), 13 min 25.
+- Lacunes : bandeau de pause plus large que la zone apprise (statut coupé, « QUARTER BRI ») → score jamais lu, fenêtres
+  larges inchangées dans ce cas (vérifié : un saut 0-0 → 2-1 garde bien « delta 2 » dans la preuve, rien de perdu).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut zone de bandeau élargie quand un écran de pause déborde (lecture « QUARTER BRI »), ou P3-1.
