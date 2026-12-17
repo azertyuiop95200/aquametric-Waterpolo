@@ -9,7 +9,7 @@ personnes servent de candidats et la couleur du haut de la boîte décide de la 
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import cv2
 import numpy as np
@@ -377,12 +377,25 @@ class Detector:
         mA = cm["A"] & cap_mask
         mB = cm["B"] & cap_mask
         mG = cm["GK"] & water
-        dA = self._blobs(mA, "A", cfg.cap_height_m, cfg.cap_radius_m, 12, x0, y0, hsv=hsv, white=_is_white(cfg.team_a.cap.ranges))
-        dB = self._blobs(mB, "B", cfg.cap_height_m, cfg.cap_radius_m, 12, x0, y0, hsv=hsv, white=_is_white(cfg.team_b.cap.ranges))
+        cap_sorter = getattr(self, "cap_sorter", None)
+        nmax = 25 if cap_sorter is not None else 12
+        dA = self._blobs(mA, "A", cfg.cap_height_m, cfg.cap_radius_m, nmax, x0, y0, hsv=hsv, white=_is_white(cfg.team_a.cap.ranges))
+        dB = self._blobs(mB, "B", cfg.cap_height_m, cfg.cap_radius_m, nmax, x0, y0, hsv=hsv, white=_is_white(cfg.team_b.cap.ranges))
         dA, dB = same_team_nms(dA), same_team_nms(dB)
+        dG = [d for d in self._blobs(mG, "GK", cfg.cap_height_m, cfg.cap_radius_m, 6, x0, y0)
+              if in_goalkeeper_zone(d.X, cfg.pool)][:4]
+        if cap_sorter is not None:
+            # R41 : tri appris des bonnets (écume, lignes du fond, maillots… écartés ; équipe corrigée)
+            cand = dA + dB + dG
+            keep = []
+            for d, (c, p) in zip(cand, cap_sorter.classify(full, cand)):
+                if c is not None:
+                    keep.append(replace(d, cls=c, score=p))
+            dA = same_team_nms([d for d in keep if d.cls == "A"])
+            dB = same_team_nms([d for d in keep if d.cls == "B"])
+            dG = [d for d in keep if d.cls == "GK"][:2]
         dets += suppress_cap_numbers(dA, dB) + suppress_cap_numbers(dB, dA)
-        dets += [d for d in self._blobs(mG, "GK", cfg.cap_height_m, cfg.cap_radius_m, 6, x0, y0)
-                 if in_goalkeeper_zone(d.X, cfg.pool)][:4]
+        dets += dG
         if self.yolo is not None:
             # Fusion : le réseau retrouve des joueuses dont le bonnet est mal segmenté (reflets, contre-jour) ;
             # la couleur garde celles que le réseau rate (têtes seules hors de l'eau). Doublons fusionnés.

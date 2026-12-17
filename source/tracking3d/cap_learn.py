@@ -1,0 +1,139 @@
+"""R41 : tri appris des bonnets (équipe A / équipe B / gardienne / rien), appris sur le match lui-même.
+
+Les masques de couleur (blanc, foncé, rouge) proposent beaucoup de candidats faux : écume et reflets blancs,
+lignes noires du fond du bassin, maillots foncés, lignes d'eau. Un relecteur (personne ou Claude) étiquette des
+planches de candidats ; un classifieur (mêmes descripteurs que le ballon) décide ensuite pour chaque candidat.
+"""
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+
+from . import ball_learn
+from .ball_learn import BallClassifier, _patch, features
+
+CLASSES = ("A", "B", "GK")
+
+
+def cap_patch(img, d):
+    return _patch(img, d.u, d.v, max(4.0, float(d.r_px)) * 1.15)
+
+
+class CapSorter:
+    """Un modèle « un contre tous » par classe ; renvoie (classe, proba) ou (None, proba max)."""
+
+    def __init__(self, models, thr=0.6):
+        self.models, self.thr = models, thr
+
+    def classify(self, img, dets):
+        pts = [cap_patch(img, d) for d in dets]
+        ok = [i for i, p in enumerate(pts) if p is not None]
+        out = [(None, 0.0)] * len(dets)
+        if not ok:
+            return out
+        F = features([pts[i] for i in ok])
+        P = np.stack([self.models[c].proba(F) for c in CLASSES], 1)
+        for i, row in zip(ok, P):
+            j = int(np.argmax(row))
+            out[i] = (CLASSES[j], float(row[j])) if row[j] >= self.thr else (None, float(row[j]))
+        return out
+
+    def save(self, path):
+        d = {}
+        for c in CLASSES:
+            m = self.models[c]
+            d.update({f"{c}_w": m.w, f"{c}_b": m.b, f"{c}_mu": m.mu, f"{c}_sd": m.sd})
+        np.savez(path, thr=self.thr, **d)
+
+    @classmethod
+    def load(cls, path):
+        z = np.load(path)
+        models = {c: BallClassifier(z[f"{c}_w"], float(z[f"{c}_b"]), z[f"{c}_mu"], z[f"{c}_sd"]) for c in CLASSES}
+        n_feat = features(np.zeros((1, ball_learn.PATCH, ball_learn.PATCH, 3), np.uint8)).shape[1]
+        if models["A"].w.shape[0] != n_feat:
+            return None
+        return cls(models, float(z["thr"]))
+
+
+_CACHE: dict = {}
+
+
+def load_sorter(job_dir):
+    p = Path(job_dir) / "bonnets_tri.npz"
+    if not p.exists():
+        return None
+    key = (str(p), p.stat().st_mtime)
+    if key not in _CACHE:
+        try:
+            _CACHE[key] = CapSorter.load(p)
+        except Exception:  # noqa: BLE001
+            _CACHE[key] = None
+    return _CACHE[key]
+
+
+def avis(job_dir):
+    f = Path(job_dir) / "bonnets_avis.jsonl"
+    if not f.exists():
+        return []
+    return [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
+
+
+def record(job_dir, rows):
+    with open(Path(job_dir) / "bonnets_avis.jsonl", "a", encoding="utf-8") as f:
+        for r in rows:
+            f.write(json.dumps(dict(r, quand=time.strftime("%Y-%m-%d %H:%M:%S")), ensure_ascii=False) + "\n")
+    return len(rows)
+
+
+def labelled_set(job_dir, video, cfg):
+    """Vignettes étiquetées depuis bonnets_avis.jsonl : (X, y) avec y dans {"A","B","GK","-"}."""
+    import copy
+    from .ball_review import _read
+    _, k1, _ = ball_learn.job_context(job_dir, copy.deepcopy(cfg))
+    X, y = [], []
+    by_frame = {}
+    for a in avis(job_dir):
+        by_frame.setdefault(a["frame"], []).append(a)
+    for fr, rows in by_frame.items():
+        img, _, _ = _read(video, fr, k1)
+        if img is None:
+            continue
+        for a in rows:
+            if a["label"] not in ("A", "B", "GK", "-"):
+                continue
+            p = _patch(img, a["u"], a["v"], max(4.0, float(a["r"])) * 1.15)
+            if p is not None:
+                X.append(p); y.append(a["label"])
+    return np.array(X, np.uint8).reshape(-1, ball_learn.PATCH, ball_learn.PATCH, 3), np.array(y)
+
+
+def _augment(X, y):
+    rot = [np.ascontiguousarray(np.flip(X, 2))]           # retournement gauche-droite seulement (numéros)
+    return np.concatenate([X] + rot), np.concatenate([y, y])
+
+
+def train(X, y, thr=0.6):
+    X, y = _augment(X, y)
+    F = features(X)
+    models = {c: BallClassifier().fit(F, (y == c).astype(int)) for c in CLASSES}
+    return CapSorter(models, thr)
+
+
+def cross_validate(X, y, groups, k=5, thr=0.6):
+    """Exactitude par vignette en validation croisée par image (groups = numéro d'image)."""
+    ug = np.unique(groups)
+    fold = {g: i % k for i, g in enumerate(ug)}
+    fid = np.array([fold[g] for g in groups])
+    pred = np.empty(len(y), object)
+    for i in range(k):
+        tr, te = fid != i, fid == i
+        if not te.any():
+            continue
+        s = train(X[tr], y[tr], thr)
+        F = features(X[te])
+        P = np.stack([s.models[c].proba(F) for c in CLASSES], 1)
+        pred[te] = [CLASSES[int(np.argmax(r))] if r.max() >= thr else "-" for r in P]
+    return pred

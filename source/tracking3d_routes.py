@@ -1061,6 +1061,75 @@ def replay_ball_route(job_id: int, request: Request, seuil: float | None = None,
         raise HTTPException(status_code=500, detail=traceback.format_exc()[-1500:]) from exc
 
 
+@router.post("/tracking-3d/jobs/{job_id}/planches-bonnets")
+def cap_boards(job_id: int, request: Request, nb: int = 3, lignes: int = 5, cases: int = 12, graine: int = 0,
+               actuel: int = 0, db: Session = Depends(get_db)):
+    """Planches d'étiquetage des bonnets (A / B / gardienne / rien) dans models/planches/."""
+    import traceback
+    from tracking3d import ball_review
+    job = _job(db, _user(request, db), job_id)
+    params = json.loads(job.params_json or "{}")
+    out = Path(__file__).resolve().parent / "models" / "planches"
+    out.mkdir(parents=True, exist_ok=True)
+    made = []
+    try:
+        for i in range(min(max(nb, 1), 10)):
+            jpg, meta = ball_review.make_cap_board(_dir(job), _video_path(job), _config_from_params(params),
+                                                   n_frames=min(max(lignes, 1), 8), k=min(max(cases, 2), 14),
+                                                   seed=graine * 1000 + i + job_id * 7919, current=bool(actuel))
+            if jpg is None:
+                continue
+            name = f"b{job_id}_{'c' if actuel else 'g'}{graine}_{i}"
+            (out / f"{name}.jpg").write_bytes(jpg)
+            (out / f"{name}.json").write_text(json.dumps(meta), encoding="utf-8")
+            made.append(name)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=traceback.format_exc()[-1500:]) from exc
+    return {"planches": made}
+
+
+@router.post("/tracking-3d/jobs/{job_id}/planche-bonnets-avis")
+async def cap_board_answers(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """{"planche": nom, "lignes": ["AB-A?G", …]} : une lettre par case."""
+    from tracking3d import ball_review
+    job = _job(db, _user(request, db), job_id)
+    body = await request.json()
+    name = "".join(ch for ch in str(body.get("planche", "")) if ch.isalnum() or ch in "_-")
+    f = Path(__file__).resolve().parent / "models" / "planches" / f"{name}.json"
+    if not f.exists():
+        raise HTTPException(status_code=404, detail="Planche inconnue.")
+    meta = json.loads(f.read_text(encoding="utf-8"))
+    return {"enregistres": ball_review.record_cap_board(_dir(job), meta, body.get("lignes") or [])}
+
+
+@router.post("/tracking-3d/apprendre-bonnets")
+def learn_caps(request: Request, jobs: str, db: Session = Depends(get_db)):
+    """Apprend le tri des bonnets sur les étiquettes des quarts d'un match ; modèle écrit dans chaque quart."""
+    import traceback
+    import numpy as np
+    from tracking3d import cap_learn
+    user = _user(request, db)
+    ids = [int(x) for x in jobs.split(",") if x.strip().isdigit()]
+    try:
+        Xs, ys, gs = [], [], []
+        for jid in ids:
+            job = _job(db, user, jid)
+            X, y = cap_learn.labelled_set(_dir(job), _video_path(job),
+                                          _config_from_params(json.loads(job.params_json or "{}")))
+            Xs.append(X); ys.append(y)
+        X, y = np.concatenate(Xs), np.concatenate(ys)
+        if len(y) < 30:
+            raise HTTPException(status_code=409, detail="Pas assez d'étiquettes de bonnets.")
+        s = cap_learn.train(X, y)
+        for jid in ids:
+            s.save(_dir(_job(db, user, jid)) / "bonnets_tri.npz")
+        return {"etiquettes": {c: int((y == c).sum()) for c in ("A", "B", "GK", "-")}}
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=traceback.format_exc()[-1500:]) from exc
+
+
 @router.get("/tracking-3d/fichier-modele/{nom}")
 def model_file(nom: str, request: Request, db: Session = Depends(get_db)):
     """Télécharge un fichier de models/ (jeux d'apprentissage) pour l'entraînement hors application."""

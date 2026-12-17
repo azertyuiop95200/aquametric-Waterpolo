@@ -427,3 +427,81 @@ def make_track_board(job_dir, video, cfg, n_frames=8, seed=None):
     board = np.vstack([np.vstack([r, np.full((4, r.shape[1], 3), 60, np.uint8)]) for r in rows])
     ok, buf = cv2.imencode(".jpg", board, [cv2.IMWRITE_JPEG_QUALITY, 88])
     return (buf.tobytes() if ok else None), meta
+
+
+class _KeepAll:
+    """Tri des bonnets neutre : garde tous les candidats avec leur couleur (planches d'étiquetage)."""
+
+    def classify(self, img, dets):
+        return [(d.cls, 1.0) for d in dets]
+
+
+def make_cap_board(job_dir, video, cfg, n_frames=5, k=12, seed=None, current=False):
+    """Planche d'étiquetage des bonnets : lignes = images, cases = candidats (lettre = couleur détectée, ou
+    décision du tri appris si current=True). Le relecteur donne pour chaque case A / B / G / - / ?."""
+    import copy
+    from . import cap_learn
+    from .detect import Detector
+    track, k1, cfg = ball_learn.job_context(job_dir, copy.deepcopy(cfg))
+    _, fps, total = _read(video, 0, k1)
+    rng = np.random.default_rng(seed)
+    seen = {a["frame"] for a in cap_learn.avis(job_dir)}
+    rows, meta = [], []
+    tries = 0
+    while len(meta) < n_frames and tries < 6 * n_frames:
+        tries += 1
+        fr = int(rng.integers(0, max(1, total - 1)))
+        if fr in seen:
+            continue
+        seen.add(fr)
+        img, _, _ = _read(video, fr, k1)
+        if img is None:
+            continue
+        det = Detector(track.camera_at(fr / fps), cfg)
+        det.cap_sorter = cap_learn.load_sorter(job_dir) if current else _KeepAll()
+        caps, _ = det.detect_raw(img)
+        caps = [d for d in caps if d.cls in ("A", "B", "GK")]
+        if not caps:
+            continue
+        rng.shuffle(caps)
+        caps = caps[:k]
+        cands = [{"u": float(d.u), "v": float(d.v), "r": float(d.r_px), "det": d.cls} for d in caps]
+        ov_w = 2 * TILE * 2
+        s = ov_w / img.shape[1]
+        ov = cv2.resize(img, (ov_w, int(img.shape[0] * s)), interpolation=cv2.INTER_AREA)
+        for j, c in enumerate(cands):
+            cv2.putText(ov, str(j), (int(c["u"] * s) - 4, int(c["v"] * s) + 4), cv2.FONT_HERSHEY_SIMPLEX, 0.4,
+                        (0, 255, 255), 1, cv2.LINE_AA)
+        ov = cv2.resize(ov, (ov_w, TILE), interpolation=cv2.INTER_AREA)
+        tiles = []
+        for j, c in enumerate(cands):
+            t = _tile_ctx(img, c["u"], c["v"], max(16.0, 3.0 * c["r"]))
+            cv2.rectangle(t, (0, 0), (40, 16), (0, 0, 0), -1)
+            cv2.putText(t, f"{j}{c['det'][0]}", (3, 13), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+            tiles.append(t)
+        tiles += [np.zeros((TILE, TILE, 3), np.uint8)] * (k - len(tiles))
+        lab = np.zeros((TILE, 28, 3), np.uint8)
+        cv2.putText(lab, "ABCDEFGHIJ"[len(meta)], (5, TILE // 2 + 8), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
+        rows.append(np.hstack([lab, ov] + tiles))
+        meta.append({"frame": fr, "t": round(fr / fps, 2), "candidats": cands})
+    if not rows:
+        return None, []
+    board = np.vstack([np.vstack([r, np.full((4, r.shape[1], 3), 60, np.uint8)]) for r in rows])
+    ok, buf = cv2.imencode(".jpg", board, [cv2.IMWRITE_JPEG_QUALITY, 90])
+    return (buf.tobytes() if ok else None), meta
+
+
+def record_cap_board(job_dir, meta, labels, source="claude"):
+    """labels[i] : chaîne d'une lettre par case (A, B, G, -, ?), ex. « AB-A?G »."""
+    from . import cap_learn
+    rows = []
+    for m, lab in zip(meta, labels):
+        for c, ch in zip(m["candidats"], str(lab or "")):
+            ch = ch.upper()
+            if ch == "?":
+                continue
+            l_ = {"A": "A", "B": "B", "G": "GK", "-": "-"}.get(ch)
+            if l_:
+                rows.append({"frame": m["frame"], "u": c["u"], "v": c["v"], "r": c["r"], "det": c["det"],
+                             "label": l_, "source": source})
+    return cap_learn.record(job_dir, rows)

@@ -61,6 +61,13 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         raise ValueError(f"Calibration faite en {cam.image_size}, vidéo en {(w, h)} : recalibrer.")
 
     det = Detector(cam, cfg, yolo)
+    try:
+        from . import cap_learn
+        det.cap_sorter = cap_learn.load_sorter(Path(out_dir).parent)   # R41 : tri appris des bonnets du match
+        if det.cap_sorter is not None:
+            log("      bonnets : tri appris (planches étiquetées)")
+    except Exception:  # noqa: BLE001
+        det.cap_sorter = None
     # caméra mobile : le ballon est suivi dans une caméra « virtuelle » fixe (même centre optique),
     # où ses positions d'une image à l'autre restent comparables.
     vcam = _virtual_camera(track, start_s, (f_end - 1) / fps_src) if track is not None else cam
