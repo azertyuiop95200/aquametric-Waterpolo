@@ -11102,8 +11102,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Sondes sans écart : réglages extrêmes (durée de période nan / inf / 1e3 / chiffres non latins, longueur de bassin),
   numéros de bonnet « #4 » / « 4.0 » / « 04 » d'un CSV (déjà normalisés en « 4 » à l'import), réglages envoyés par la
   station, sélection du rattachement Tracking 3D.
-- Tests : 18 ajoutés ; ciblés : 1 004 analytics + 28 chronologie + 2 page de codage ; suite complète locale Python 3.12
-  avant push : 4 195 passés, 54 sautés, 4 échecs rapidocr attendus (environnement), 12 min 20.
+- Tests : 21 ajoutés ; ciblés : 1 004 analytics + 28 chronologie + 2 page de codage + 14 suivi ; suite complète locale Python 3.12
+  avant chaque push : 4 195 puis 4 198 passés (P3-592), 54 sautés, 4 échecs rapidocr attendus (environnement), ~12 min.
 - Lacunes : « 7.30 » lu 7,3 min (ambigu, laissé). Listes fermées de la page de codage passées en revue (catégorie,
   période d'action, durées) : seule la durée était concernée (P1-591).
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
