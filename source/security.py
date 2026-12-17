@@ -8,6 +8,33 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import PlainTextResponse
 
 
+# P1-584 : plus grand identifiant qu'une base SQL (SQLite INTEGER, BIGINT) peut contenir. Au-delà, ``db.get`` levait
+# OverflowError (« Python int too large to convert to SQLite INTEGER ») -> erreur 500 sur ~40 routes au lieu d'un 404.
+MAX_SQL_ID = 2 ** 63 - 1
+
+
+def oversized_numeric_segment(path: str) -> bool:
+    """Vrai si un segment de chemin est un entier (signe facultatif) hors de la plage d'un identifiant SQL.
+
+    Un tel segment ne peut désigner aucune ligne : la ressource n'existe pas (404), jamais une erreur serveur.
+    Les fichiers statiques ne sont pas concernés (noms libres)."""
+    if path.startswith("/static/"):
+        return False
+    for seg in path.split("/"):
+        digits = seg[1:] if seg[:1] in "+-" else seg
+        if len(digits) >= 19 and digits.isascii() and digits.isdigit() and int(digits) > MAX_SQL_ID:
+            return True
+    return False
+
+
+def sql_id_in_range(value) -> bool:
+    """P1-584 : identifiant reçu d'un formulaire utilisable dans une requête SQL (sinon : « introuvable »)."""
+    try:
+        return -MAX_SQL_ID <= int(value) <= MAX_SQL_ID
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
 class AquaMetricSecurityMiddleware(BaseHTTPMiddleware):
     """Dependency-light hardening for AquaMetric web deployments.
 
@@ -75,7 +102,10 @@ class AquaMetricSecurityMiddleware(BaseHTTPMiddleware):
         if not self._origin_is_valid(request):
             return PlainTextResponse("Cross-site request blocked.", status_code=403)
 
-        response = await call_next(request)
+        if oversized_numeric_segment(request.url.path):
+            response = PlainTextResponse("Introuvable.", status_code=404)
+        else:
+            response = await call_next(request)
         self._record_auth_result(request, response.status_code)
 
         csp = (

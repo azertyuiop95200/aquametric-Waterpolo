@@ -71,7 +71,8 @@ def _resolve_team(db: Session, user: User, team_id: int | None, team_name: str, 
     match events, players and analysis remain isolated from other accounts.
     """
     if team_id:
-        team = db.get(Team, team_id)
+        from security import sql_id_in_range  # P1-584 : identifiant hors plage = équipe introuvable, pas une erreur 500
+        team = db.get(Team, team_id) if sql_id_in_range(team_id) else None
         if team and team.owner_id == user.id:
             return team
         raise HTTPException(status_code=400, detail="L'équipe choisie n'est pas disponible dans cet espace.")

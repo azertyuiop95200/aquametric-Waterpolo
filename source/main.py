@@ -396,7 +396,8 @@ def create_club(
 @app.post("/teams")
 def create_team(request: Request, name: str = Form(...), club_id: int = Form(...), category: str = Form("Women"), db: Session = Depends(get_db)):
     user = require_user(request, db)
-    club = db.get(Club, club_id)
+    from security import sql_id_in_range  # P1-584 : identifiant hors plage = club introuvable, pas une erreur 500
+    club = db.get(Club, club_id) if sql_id_in_range(club_id) else None
     if not club or (club.owner_id is not None and club.owner_id != user.id):
         raise HTTPException(400, detail="Le club choisi n’existe pas ou n’est pas accessible.")
     name = clean_text(name)

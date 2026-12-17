@@ -115,7 +115,8 @@ def video_session_elite(
 
     selected = None
     if match_id is not None:
-        selected = db.get(Match, match_id)
+        from security import sql_id_in_range  # P1-584 : identifiant hors plage = match introuvable, pas une erreur 500
+        selected = db.get(Match, match_id) if sql_id_in_range(match_id) else None
         if not selected or selected.owner_id != user.id:
             raise HTTPException(status_code=404, detail="Match introuvable.")
     if selected is None:
