@@ -391,6 +391,61 @@ def _trailing_status_score_window(
     return None
 
 
+UNFILMED_GAP_TOLERANCE_S = 20.0
+
+
+def _clocks_agree(earlier: dict, later: dict, rate: float = 1.0) -> bool:
+    """Deux lectures en jeu de la même période LUE dont les chronos sont cohérents avec le temps vidéo écoulé :
+    le chrono de période décompte, s'arrête souvent, mais n'avance jamais plus vite que la vidéo (± 3 s d'OCR)."""
+    if earlier.get("period") is None or later.get("period") is None or int(earlier["period"]) != int(later["period"]):
+        return False
+    ce, cl = _clock(earlier), _clock(later)
+    if ce is None or cl is None:
+        return False
+    elapsed = float(later.get("second", 0) or 0) - float(earlier.get("second", 0) or 0)
+    return elapsed >= 0 and -3 <= ce - cl <= elapsed * rate + 3
+
+
+def _unfilmed_gap(stable: list[dict], index_prev: int, index_row: int, rate: float = 1.0) -> dict | None:
+    """P1-568 : partie du match absente de la vidéo ENTRE deux lectures en jeu de la même période.
+
+    Le chrono de période ne peut pas avancer plus vite que le temps vidéo. Quand il descend nettement plus que la vidéo
+    n'avance (« Q2 5:00 » à 120 s puis « Q2 3:00 » à 130 s : 2 min de jeu en 10 s de vidéo), un morceau du match manque :
+    jonction de deux fichiers / parties qui ne se suivent pas, coupure de la diffusion ou de la capture. Avant, un but
+    marqué pendant ce morceau était compté comme but VU, avec une fenêtre (120–130 s) qui ne le montre pas.
+    Exigé pour éviter une erreur d'OCR du chrono : chacune des deux lectures est corroborée par sa voisine (lecture en
+    jeu précédente pour ``prev``, suivante pour ``row``) au chrono cohérent avec le temps vidéo.
+    ``rate`` : secondes de la source par seconde de la vidéo lue (capture d'onglet accélérée ×2 : 2).
+    """
+    prev, row = stable[index_prev], stable[index_row]
+    if prev.get("period") is None or row.get("period") is None or int(prev["period"]) != int(row["period"]):
+        return None
+    pc, rc = _clock(prev), _clock(row)
+    if pc is None or rc is None:
+        return None
+    elapsed = float(row.get("second", 0) or 0) - float(prev.get("second", 0) or 0)
+    missing = (pc - rc) - max(0.0, elapsed) * rate
+    if missing <= UNFILMED_GAP_TOLERANCE_S:
+        return None
+    before = next((r for r in reversed(stable[:index_prev]) if not _status_blocked(r) and _clock(r) is not None), None)
+    after = next((r for r in stable[index_row + 1:] if not _status_blocked(r) and _clock(r) is not None), None)
+    if before is None or after is None or not _clocks_agree(before, prev, rate) or not _clocks_agree(row, after, rate):
+        return None
+    return {"clock_before": pc, "clock_after": rc, "video_elapsed_s": round(max(0.0, elapsed) * rate, 2),
+            "missing_play_s": round(missing, 1)}
+
+
+def _mmss(seconds: int) -> str:
+    return f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
+
+
+def _unfilmed_note(gap: dict) -> str:
+    return (f" Chrono passé de {_mmss(gap['clock_before'])} à {_mmss(gap['clock_after'])} alors que la vidéo n'avance que "
+            f"de {_sec(gap['video_elapsed_s'])} : environ {int(round(gap['missing_play_s']))} s de jeu absentes de la "
+            "vidéo (fichiers / parties qui ne se suivent pas, coupure de diffusion ou de capture). Le but a pu être marqué "
+            "hors de la vidéo : non compté, à vérifier.")
+
+
 _RESET_NOTE = (" Le chrono a remonté entre les deux lectures (nouvelle période probable, période illisible) : "
                "à vérifier sur la vidéo.")
 
@@ -504,12 +559,16 @@ def _relabel_explicit_shootout(rows: list[dict], candidates: list[AutoCandidate]
             _mark_shootout(cand, "libellé de séance de tirs au but lu au bandeau", "penalty_shootout_label", start)
 
 
-def infer_candidates(observations: list[dict], interesting_moments: list[dict]) -> list[AutoCandidate]:
+def infer_candidates(observations: list[dict], interesting_moments: list[dict], *,
+                     time_scale: float = 1.0) -> list[AutoCandidate]:
+    """``time_scale`` : secondes de la source par seconde de ``second`` (capture accélérée ×2 lue avant remise à
+    l'échelle : 2). Sert seulement à reconnaître un morceau du match absent de la vidéo (P1-568)."""
     candidates: list[AutoCandidate] = []
     stable = _stable_score(observations)
     prev = None
+    prev_index = -1
     skipped_status_rows: list[dict] = []
-    for row in stable:
+    for index, row in enumerate(stable):
         # P1-536 : une ligne de ralenti / pause / fin ne devient jamais la référence de comparaison. Avant, le
         # bandeau « END OF Q1 4-2 » (but à la sirène affiché pendant la pause) remplaçait la dernière lecture en
         # jeu (3-2) puis la reprise 4-2 était comparée à lui : le but disparaissait sans trace.
@@ -577,22 +636,25 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict]) 
                     cand.evidence["period"] = prev["period"]
                     cand.evidence["time_precision"] = "score_bracket_across_period_end"
                     candidates.append(cand)
-                prev = row
+                prev, prev_index = row, index
                 continue
 
             if _status_blocked(prev) or _status_blocked(row):
-                prev = row
+                prev, prev_index = row, index
                 continue
 
             dh = row["home_score"] - prev["home_score"]
             da = row["away_score"] - prev["away_score"]
             clock_state = _clock_state(prev, row)
             reset_like = clock_state in {"period_reset", "clock_reset_or_inconsistent"}
+            # P1-568 : morceau du match absent de la vidéo entre les deux lectures (jamais un but vu).
+            gap = _unfilmed_gap(stable, prev_index, index, max(1.0, float(time_scale or 1.0))) if (dh or da) and not reset_like and prev_index >= 0 else None
+            before_count = len(candidates)
             if not reset_like and dh == 1 and da == 0:
-                strict = bool(row.get("score_state_confirmed"))
+                strict = bool(row.get("score_state_confirmed")) and gap is None
                 candidates.append(_score_change_candidate(prev, narrowed, "home", 1, interesting_moments, strict_goal=strict))
             elif not reset_like and da == 1 and dh == 0:
-                strict = bool(row.get("score_state_confirmed"))
+                strict = bool(row.get("score_state_confirmed")) and gap is None
                 candidates.append(_score_change_candidate(prev, narrowed, "away", 1, interesting_moments, strict_goal=strict))
             elif not reset_like and ((dh in (1, 2) and da == 0) or (da in (1, 2) and dh == 0)):
                 side, delta = ("home", dh) if dh else ("away", da)
@@ -604,6 +666,11 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict]) 
                     if reset_like:
                         cand.summary += _RESET_NOTE
                     candidates.append(cand)
+            if gap is not None:
+                for cand in candidates[before_count:]:
+                    cand.summary += _unfilmed_note(gap)
+                    cand.evidence["unfilmed_gap"] = gap
+                    cand.evidence["counting_rule"] = "not counted as a confirmed goal"
             elif reset_like and not row.get("score_rebase") and ((dh in (1, 2) and da == 0) or (da in (1, 2) and dh == 0)):
                 # P1-541 : chrono remonté sans période lue (nouvelle période probable, but à la sirène) : avant, le
                 # changement de score disparaissait sans trace. Fenêtre à vérifier, jamais comptée.
@@ -611,7 +678,7 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict]) 
                 cand = _score_change_candidate(prev, narrowed, side, delta, interesting_moments, strict_goal=False)
                 cand.summary += _RESET_NOTE
                 candidates.append(cand)
-        prev = row
+        prev, prev_index = row, index
 
     trailing = _trailing_status_score_window(prev, skipped_status_rows, interesting_moments)
     if trailing is not None:

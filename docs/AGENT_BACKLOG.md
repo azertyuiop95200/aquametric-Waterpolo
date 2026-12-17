@@ -1723,6 +1723,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   paragraphe `#shootoutRead` dans `analysis_scoreboard_evidence.html` (« jamais comptés comme buts du match, à vérifier ») ;
   anciens instantanés sans la clé : rien affiché. `tests/test_shootout_read_notice_p2_565.py` (3).
 
+- [x] **P1-568** (passage 331, découverte et FAIT, entrées 2 « multi-fichiers » surtout, aussi 1 « fichier vidéo » et
+  capture YouTube, moteur `infer_candidates`) Morceau du match ABSENT de la vidéo entre deux lectures de la même période :
+  deux fichiers / parties qui ne se suivent pas (partie 1 finit à « Q2 4:01 », partie 2 commence à « Q2 3:00 »), coupure de
+  diffusion ou de capture. Un but marqué pendant ce morceau était compté comme but VU (`goal_candidate`), avec une fenêtre
+  vidéo de quelques secondes autour de la jonction qui ne le montre pas. P1-338 ne traitait que les PÉRIODES sautées.
+  FAIT : `autonomous_engine._unfilmed_gap` — le chrono de période n'avance jamais plus vite que la vidéo ; s'il descend de
+  plus de (temps vidéo écoulé × `time_scale`) + 20 s, ET que chacune des deux lectures est corroborée par sa voisine
+  (`_clocks_agree` : précédente pour l'ancienne, suivante pour la nouvelle ; protège d'un chrono mal lu), le changement de
+  score devient une fenêtre à vérifier jamais comptée (`score_change_window_*`, `evidence.unfilmed_gap`, résumé « Chrono
+  passé de 4:01 à 2:57 alors que la vidéo n'avance que de 3,3 s : environ 61 s de jeu absentes de la vidéo … non compté »).
+  `infer_candidates(..., time_scale=)` : la capture d'onglet ×2 (`rapid_match_analysis`, lue avant remise à l'échelle) passe
+  2, sinon une fenêtre normale aurait été prise pour une coupure. Sonde RÉELLE (2 fichiers H.264 assemblés par
+  `concat_parts`, `scan_local_video` → OCR Tesseract → relecture dense) : but de la jonction compté vu → fenêtre à vérifier ;
+  but réellement filmé dans la partie 2 toujours compté. `tests/test_unfilmed_gap_p1_568.py` (12 ; 5 échouent sans le
+  correctif). Limite assumée : vidéo de résumé (« highlights ») coupée avant chaque but → ces buts deviennent des fenêtres
+  à vérifier (jamais comptés à tort). Reste : morceau absent SANS changement de score non signalé dans le rapport
+  (piste : diagnostic « couverture du match » qui liste les morceaux absents).
+
 - [x] **P1-567** (passage 330, découverte et FAIT, entrées 1 « fichier vidéo », 2 « multi-fichiers » et capture YouTube,
   lecture du tableau) Sonde `parse_scoreboard_text` (5 dispositions × 17 libellés) : score SECONDAIRE étiqueté des
   rencontres aller-retour / en séries affiché à côté du score du match — cumul (« AGG 12-10 », « AGG. », « AGGREGATE »,
@@ -10586,3 +10604,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut durée / temps de jeu quand deux parties vidéo se recouvrent (doublée ?), ou P3-1.
+
+
+### 2026-12-17 ~06:40–07:30 UTC (passage 331)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (d73626b) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde nouvelle (piste du passage 330, parties vidéo qui ne se suivent pas) : morceau du match absent entre deux fichiers
+  de la même période → but marqué pendant ce morceau compté comme but VU, fenêtre vidéo qui ne le montre pas → **P1-568**
+  (sonde RÉELLE 2 fichiers assemblés, OCR Tesseract : 1 but « vu » fabriqué → fenêtre à vérifier ; but filmé toujours compté).
+  Parties qui se recouvrent : rien de doublé dans les buts ni les périodes (vérifié au passage 330, inchangé).
+- Fait : P1-568.
+- Tests : 12 ajoutés (5 échouent sans le correctif) ; suite complète locale Python 3.12 avant push : 3 932 passés, 54 sautés,
+  2 fichiers rapidocr ignorés (environnement), 14 min 37.
+- Lacunes : morceau absent sans changement de score non signalé dans le rapport ; vidéo de résumé coupée avant chaque but →
+  buts en fenêtres à vérifier (assumé : jamais compté à tort).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut diagnostic « morceaux du match absents de la vidéo » (même détection, sans changement de score), ou P3-1.

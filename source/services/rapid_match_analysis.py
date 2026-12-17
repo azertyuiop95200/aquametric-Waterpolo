@@ -179,7 +179,7 @@ def run_rapid_analysis(
     observations = refine_video_observations(source_path, rois, observations, budget=_refine_budget())
     refined_count = len(observations) - first_pass_count
     periods = infer_periods(observations, result.duration_seconds)
-    candidates = infer_candidates(observations, result.interesting_moments)
+    candidates = infer_candidates(observations, result.interesting_moments, time_scale=time_scale)
 
     whistle_rows = []
     audio_state = "skipped_fast_mode"
