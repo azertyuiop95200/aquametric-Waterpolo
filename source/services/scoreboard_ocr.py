@@ -15,7 +15,7 @@ import logging
 from functools import lru_cache
 from threading import Lock
 
-from services.broadcast_status import BREAK_RE, FINAL_RE, REPLAY_RE, fold
+from services.broadcast_status import BREAK_RE, FINAL_RE, REPLAY_RE, UPCOMING_RE, fold
 
 import cv2
 import numpy as np
@@ -413,6 +413,10 @@ def parse_scoreboard_text(text: str) -> dict:
     clock = _parse_clock(canonical)
     numbers = _extract_numbers(canonical)
     replay, break_flag, final = _broadcast_status(normalized)
+    if UPCOMING_RE.search(fold(normalized)):
+        # P1-558 : compte à rebours avant la reprise : ni la période annoncée ni le décompte ne sont lus (la période 2
+        # de la frise commençait pendant la pause). Le score éventuel est lu comme sur un écran de pause.
+        period = clock = None
     home = away = None
     if misread_period:
         # Lecture douteuse : score retenu seulement avec EXACTEMENT deux nombres propres (chiffres isolés) —

@@ -1643,6 +1643,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   + le nombre qui suit (≤ 29). Prudence : « EXCL CNM 3 2 GWP » ne donne plus de score (rien deviné). Lectures sans
   exclusion inchangées. Libellé COLLÉ au nombre (« EXCL15 CNM4 1GWP Q1 2:00 », lecture Tesseract RÉELLE d'un bandeau
   rendu) : 15–4 fabriqué avant → 4–1. `tests/test_exclusion_count_no_colon_p1_555.py` (11 ; 6 échouent sans le correctif).
+- [x] **P1-558** (passage 324, découverte et FAIT, sonde écrans de pause / d'attente) (a) Compte à rebours avant la reprise
+  lu comme le chrono de la période annoncée : « 2ND QUARTER STARTS IN 1:30 » → période 2 à 1:30 PENDANT la pause (la
+  période 2 de la frise `infer_periods` commençait trop tôt), « WARM UP 4:00 », « PRE-MATCH 10:00 », « REPRISE DANS 1:30 » →
+  faux chrono ; (b) « END Q1 » (sans « OF ») et « FIN DU 2E QT » non reconnus comme écrans de pause (« END OF Q2 » l'était).
+  FAIT : `broadcast_status.UPCOMING_RE` (+ ajouté à `BREAK_RE`, avec « END Q1 » et « QT/QTR ») ; `parse_scoreboard_text`
+  ignore période et décompte sur ces écrans (score lu seulement comme sur un écran de pause : deux nombres avec tiret,
+  jamais créateur de but). Sonde OCR RÉELLE (Tesseract, 8 écrans × fond sombre/clair) : 6/16 justes avant → 16/16.
+  `tests/test_upcoming_countdown_break_p1_558.py` (19 ; 13 échouent sans le correctif).
+
 - [x] **P1-557** (passage 324, découverte et FAIT, sonde « bandeau TIMEOUT intermittent ») Décompte de temps mort / revue
   vidéo lu comme le chrono de la période : « Q2 3:12 CNM 2-1 GWP TIMEOUT 0:52 » → chrono 0:52 au lieu de 3:12 ; bandeau
   seul « TIMEOUT CNM 1:00 », « TEMPS MORT CNM 0:30 », « VAR REVIEW 0:30 » → faux chrono ; « TIMEOUT CNM 2 Q2 3:12 CNM 2 1 GWP »
@@ -10351,3 +10360,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut sonde vidéo réelle (`scan_local_video`) avec bandeau « TIMEOUT » intermittent, ou P3-1.
 
+
+### 2026-12-16 ~23:40 – 2026-12-17 ~00:40 UTC (passage 324)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (baebd0d) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain. Note : le dépôt annonce un déplacement vers
+  `azertyuiop95200/aquametric-Waterpolo` (même dépôt, casse différente ; le push fonctionne).
+- Sonde `parse_scoreboard_text` + sonde OCR RÉELLE (Tesseract sur bandeaux rendus) « bandeau TIMEOUT » (piste du passage
+  323) : décompte de temps mort pris pour le chrono, « TIMEOUT CNM 2 » → faux 2–2 → **P1-557** (4/16 → 16/16). Sonde écrans
+  de pause / d'attente : « 2ND QUARTER STARTS IN 1:30 » → période 2 commencée pendant la pause, « END Q1 » non vu comme
+  pause → **P1-558** (6/16 → 16/16).
+- Fait : P1-557, P1-558.
+- Tests : 37 ajoutés (23 échouent sans les correctifs) ; suite complète locale Python 3.12 avant chaque push : 3 635 passés
+  (P1-557) puis 3 654 passés (P1-558), 54 sautés, 4 échecs environnementaux connus (rapidocr absent).
+- Lacunes : « NEXT: Q3 2:00 » (annonce sans « STARTS IN ») toujours lu période 3 à 2:00 — non corrigé (« NEXT » trop
+  ambigu) ; « TEAM TIMEOUT GWP 1:00 CNM 2 1 GWP » ne donne plus de score (aucun chrono restant : prudence historique).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut sonde vidéo réelle (`scan_local_video`) avec écran « STARTS IN » entre deux périodes, ou P3-1.
