@@ -1734,6 +1734,29 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   buts du tableur = buts de la frise (300), stats gardienne : cadrés subis = arrêts + buts, Σ arrêts ≤ arrêts d'équipe,
   Σ buts encaissés ≤ buts adverses (800), avec prolongations et tirs au but.
 
+- [x] **P1-588** (passage 344, FAIT, toutes entrées — chronologie unifiée, robustesse) `unified_timeline._second` gardait
+  un instant infini (`float('inf') >= 0`) : `video_clock` levait OverflowError et toute la chronologie (page résultat,
+  candidats à revoir de la page de codage) tombait. Sources actuelles déjà filtrées (import : P1-222/P1-587 ; Gemini :
+  `isfinite`), mais aucune garde à l'affichage. FAIT : instant non fini → ligne gardée « sans instant ».
+  `tests/test_timeline_infinite_second_p1_588.py` (1, échoue sans le correctif).
+
+- [x] **P1-587** (passage 344, FAIT, entrées 1 et 2 — fichier(s) de stats) Instant vidéo absurde (« 1e300 », un instant
+  en millisecondes ou un horodatage collé dans `video_s`) importé alors que la durée de la vidéo du match est INCONNUE
+  (match sans vidéo, lien YouTube sans durée relevée) : P1-225 ne touchait à rien, le rapport statistique écrivait
+  « 1000…(300 chiffres) s après P1 07:30 » et la chronologie unifiée « 2777…:36:00 » (`video_clock`). FAIT :
+  `analytics/app_bridge.MAX_VIDEO_S` (24 h) — `_drop_video_beyond` applique ce plafond quand la durée est inconnue :
+  instant retiré, événement gardé et compté, signalé « au-delà de 24 h (… millisecondes ?) — à vérifier » (message court,
+  jamais 300 chiffres). Durée connue : règle P1-225 inchangée. `tests/test_video_s_too_large_p1_587.py` (2) ; test P1-225
+  « durée inconnue = rien n'est touché » conservé avec un instant plausible (50 000 s) au lieu de 1e9 s (31 ans), décision
+  documentée ici (même intention, valeur impossible désormais traitée).
+
+- [x] **P3-586** (passage 344, FAIT, page de codage d'un match masculin — lacune du passage 343) Messages JavaScript de
+  correction « passeuse décisive #7 retirée », « joueuse #4 qui a provoqué retirée », « gardienne retirée » : le participe
+  (non adjacent au nom, ou absent de la table `AFTER`) restait au féminin après accord (« passeur décisif #7 retirée »,
+  « gardien retirée »). FAIT : formulation « retrait de la passeuse décisive #7 / de la joueuse #4 qui a provoqué / de la
+  gardienne » (`templates/match_coding.html`), accordée « retrait du passeur décisif #7 / du gardien » par le moteur commun
+  (Python et `wording-men.js`). `tests/test_coding_messages_men_p3_586.py` (2, échouent sans le correctif).
+
 - [x] **P1-584** (passage 343, FAIT, toutes entrées — robustesse HTTP) Fuzzing des routes d'import et des routes à
   identifiant : ~1 300 couples nom de fichier × contenu (traversée de chemin, NUL, 300 « é », UTF-16/32 sans BOM, zip /
   .ods / .xls factices, JSON 1e309, 200 000 lignes…) sur `/codage/import`, 1 900 combinaisons de champs de formulaire
@@ -11028,3 +11051,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut sondes de cohérence des pages de résultat vidéo (candidats ↔ chronologie ↔ export) ou accord des participes
   non adjacents dans les messages de la page de codage.
+
+
+### 2026-12-17 ~19:40–20:35 UTC (passage 344)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (a3e39e4) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Fait : **P3-586** (lacune du passage 343 : participes « retirée » des messages de codage d'un match masculin ; « gardien
+  retirée » trouvé en plus), **P1-587** (instant vidéo 1e300 / millisecondes importé sans durée connue → instant de 300
+  chiffres dans le rapport), **P1-588** (instant infini → chronologie unifiée entière en erreur).
+- Tests : 5 ajoutés (tous échouent sans leur correctif), 2 attentes P1-225 adaptées (voir P1-587) ; tests ciblés analytics
+  + import + chronologie : 991 + 495 + 52 passés ; suite complète locale Python 3.12 avant push : 4 177 passés, 54 sautés,
+  4 échecs rapidocr attendus (environnement), 15 min 56.
+- Lacunes : `review_candidates.total` = lignes de la chronologie déjà tronquée à 2 000 (sous-compte seulement au-delà de
+  2 000 candidats — piste P3 mineure).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut valeurs extrêmes plausibles mais fausses des autres colonnes numériques importées (x / y hors bassin déjà
+  traités, chrono > durée de période déjà traité) et des réglages de match (durée de période, longueur de bassin).
