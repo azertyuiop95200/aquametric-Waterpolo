@@ -41,8 +41,11 @@ def drop_persistent(ball_dets_per_frame, cell=14, frac=0.03, min_frames=150):
     return [[c for c in cands if (int(c.u // cell), int(c.v // cell)) not in bad] for cands in ball_dets_per_frame]
 
 
-def track_ball_2d(ball_dets_per_frame, fps):
-    """Choisit au plus un candidat ballon par image -> tableau (n,3) u,v,r (NaN si absent)."""
+def track_ball_2d(ball_dets_per_frame, fps, start_min=None):
+    """Choisit au plus un candidat ballon par image -> tableau (n,3) u,v,r (NaN si absent).
+    start_min (R40, hystérésis) : note minimale pour (re)commencer une piste ; une fois le ballon suivi, un
+    candidat plus faible est accepté s'il est là où la piste l'attend (ballon lointain, petit ou flou : vu sur
+    les avis du 17/12, notes 0,5–0,6 sur des ballons nets mais éloignés)."""
     ball_dets_per_frame = drop_persistent(ball_dets_per_frame)
     n = len(ball_dets_per_frame)
     out = np.full((n, 3), np.nan)
@@ -51,17 +54,23 @@ def track_ball_2d(ball_dets_per_frame, fps):
         if not cands:
             gap += 1
             continue
+        strong = [c for c in cands if start_min is None or c.score >= start_min]
         if last is not None and gap < int(1.5 * fps):
             pred = last + vel * gap
             gate = 70 + 25 * gap
             d = [np.hypot(c.u - pred[0], c.v - pred[1]) for c in cands]
             j = int(np.argmin(d))
             if d[j] > gate:
-                if gap < 6:
+                if gap < 6 or not strong:
                     gap += 1
                     continue
+                cands = strong
                 j = int(np.argmax([c.score for c in cands]))
         else:
+            if not strong:
+                gap += 1
+                continue
+            cands = strong
             j = int(np.argmax([c.score for c in cands]))
         c = cands[j]
         p = np.array([c.u, c.v])

@@ -130,9 +130,9 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                 # ballon multicolore (beaucoup de candidats : visages, bonnets, flotteurs) : seuil plus strict et 3
                 # meilleurs seulement — mesuré sur les planches : ballon ≥ 0,8 dans 21 cas sur 27, fausse
                 # alerte ≥ 0,8 dans 4 images sans ballon sur 20
-                thr_ = 0.8 if len(cfg.ball.ranges) >= 2 else 0.35
+                thr_ = 0.5 if len(cfg.ball.ranges) >= 2 else 0.35     # R40 : 0,5 gardé, 0,8 pour démarrer
                 balls_ = sorted((replace(b_, score=p_) for b_, p_ in zip(balls_, ps) if p_ >= thr_),
-                                key=lambda b_: -b_.score)[:3 if len(cfg.ball.ranges) >= 2 else None]
+                                key=lambda b_: -b_.score)[:4 if len(cfg.ball.ranges) >= 2 else None]
             except Exception:  # noqa: BLE001
                 pass
         if not balls_ and yolo is not None and cam_k is not None:
@@ -288,7 +288,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         log(f"      (étape ballon non sauvegardée : {exc})")
     prog(84, "Ballon : possession et reconstruction 3D")
     log("[3/4] Ballon : suivi, possession, reconstruction 3D")
-    ball2d = track_ball_2d(ball_dets, fps)
+    ball2d = track_ball_2d(ball_dets, fps, start_min=0.8 if (sorter is not None and len(cfg.ball.ranges) >= 2) else None)
     holder = compute_possession(vcam, cfg, ball2d, players, fps)
     ball3d, state, flights = reconstruct_ball(vcam, cfg, ball2d, holder, players, fps)
     _auto_sides(players, cfg, log)
@@ -540,7 +540,7 @@ def _write_csv(path, rows):
             wr.writerow(r)
 
 
-def replay_ball(out_dir, log=print, min_score=None):
+def replay_ball(out_dir, log=print, min_score=None, start_min=0.8):
     """R39 : rejoue seulement la partie ballon (suivi 2D, possession, vols, événements) à partir de
     etape_ballon.pkl. Réécrit ballon.csv et evenements.csv et met à jour les compteurs de resume.json.
     Les statistiques par joueuse (joueuses.csv) ne sont pas recalculées."""
@@ -552,7 +552,8 @@ def replay_ball(out_dir, log=print, min_score=None):
     dets = c["ball_dets"]
     if min_score is not None:
         dets = [[b for b in fr if b.score >= min_score] for fr in dets]
-    ball2d = track_ball_2d(dets, fps)
+    multi = len(cfg.ball.ranges) >= 2
+    ball2d = track_ball_2d(dets, fps, start_min=start_min if multi else None)
     holder = compute_possession(vcam, cfg, ball2d, players, fps)
     ball3d, state, flights = reconstruct_ball(vcam, cfg, ball2d, holder, players, fps)
     _auto_sides(players, cfg, log)
