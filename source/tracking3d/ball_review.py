@@ -505,3 +505,49 @@ def record_cap_board(job_dir, meta, labels, source="claude"):
                 rows.append({"frame": m["frame"], "u": c["u"], "v": c["v"], "r": c["r"], "det": c["det"],
                              "label": l_, "source": source})
     return cap_learn.record(job_dir, rows)
+
+
+def make_players_board(job_dir, video, cfg, n_frames=4, seed=None):
+    """Planche de contrôle des joueuses SUIVIES (analyse complète) : chaque ligne = une image entière (1280 px),
+    chaque joueuse de trajectoires.csv reprojetée (cercle blanc = équipe A, noir = équipe B, rouge = gardienne)
+    avec son étiquette. Sert à compter justes / fausses / manquées à l'œil."""
+    import copy
+    import csv as _csv
+    track, k1, cfg = ball_learn.job_context(job_dir, copy.deepcopy(cfg))
+    res = Path(job_dir) / "resultats" / "trajectoires.csv"
+    by = {}
+    with open(res, encoding="utf-8") as f:
+        for r in _csv.DictReader(f):
+            by.setdefault(int(r["frame"]), []).append(r)
+    frames = sorted(by)
+    rng = np.random.default_rng(seed)
+    pick = sorted(rng.choice(frames, size=min(n_frames, len(frames)), replace=False)) if frames else []
+    rows, meta = [], []
+    team_a = cfg.team_a.name
+    for fr in pick:
+        img, fps, _ = _read(video, int(fr), k1)
+        if img is None:
+            continue
+        cam = track.camera_at(fr / fps)
+        s = 1280 / img.shape[1]
+        v = cv2.resize(img, (1280, int(img.shape[0] * s)), interpolation=cv2.INTER_AREA)
+        for r in by[fr]:
+            X = np.array([[float(r["x_m"]), float(r["y_m"]), cfg.cap_height_m]])
+            uv = cam.project(X).reshape(-1)
+            if not np.all(np.isfinite(uv)):
+                continue
+            u, vv = int(uv[0] * s), int(uv[1] * s)
+            gk = "GK" in (r.get("joueuse") or "") or "gard" in (r.get("joueuse") or "").lower()
+            col = (0, 0, 255) if gk else ((255, 255, 255) if r["equipe"] == team_a else (20, 20, 20))
+            cv2.circle(v, (u, vv), 11, col, 2, cv2.LINE_AA)
+            cv2.putText(v, (r.get("joueuse") or "")[:6], (u + 10, vv - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 255, 255), 1,
+                        cv2.LINE_AA)
+        cv2.rectangle(v, (0, 0), (160, 18), (0, 0, 0), -1)
+        cv2.putText(v, f"{'ABCDEFGH'[len(meta)]}  t={fr / fps:.1f}s", (4, 13), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 1)
+        rows.append(v)
+        meta.append({"frame": int(fr), "n": len(by[fr])})
+    if not rows:
+        return None, []
+    board = np.vstack([np.vstack([r, np.full((4, r.shape[1], 3), 60, np.uint8)]) for r in rows])
+    ok, buf = cv2.imencode(".jpg", board, [cv2.IMWRITE_JPEG_QUALITY, 88])
+    return (buf.tobytes() if ok else None), meta
