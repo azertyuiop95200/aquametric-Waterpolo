@@ -1758,6 +1758,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « durée inconnue = rien n'est touché » conservé avec un instant plausible (50 000 s) au lieu de 1e9 s (31 ans), décision
   documentée ici (même intention, valeur impossible désormais traitée).
 
+- [x] **P3-592** (passage 345, FAIT — page de suivi, lacune trouvée ce passage) Tâche Tracking 3D rattachée au match mais
+  absente de la liste des tâches exploitables (en échec, pas encore calibrée, ou terminée hors des 50 plus récentes) :
+  toujours affichée « (en cours) ». FAIT : état réel (« terminée », « en échec », « à calibrer », « non lancée », sinon « en
+  cours ») ; rattachement inchangé. `tests/test_tracking_linked_job_state_p3_592.py` (3, 2 échouent sans le correctif).
+
 - [x] **P3-589** (passage 345, FAIT — lacune du passage 344) `review_candidates.total` comptait les lignes de la
   chronologie déjà tronquée à 2 000 : « Candidats à vérifier (2000) » pour 2 500 candidats placés. FAIT :
   `unified_timeline` renvoie `timed_counts` (lignes avec instant par source, avant troncature) ; total réel et
@@ -11088,20 +11093,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   traités, chrono > durée de période déjà traité) et des réglages de match (durée de période, longueur de bassin).
 
 
-### 2026-12-17 ~20:40–21:20 UTC (passage 345)
+### 2026-12-17 ~20:40–21:30 UTC (passage 345)
 - Audit : CI « AquaMetric V12.2 CI » de main VERTE (41c1a7e) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
   yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
 - Fait : **P3-589** (lacune du passage 344 : total des candidats à revoir plafonné à 2 000), **P3-590** (durée « 7 min
   30 » / « 7'30 » refusée), **P1-591** (durée de période hors liste — 7 min 30 importée — écrasée par 8 min au premier
-  enregistrement de la page de codage).
+  enregistrement de la page de codage), **P3-592** (tâche Tracking 3D rattachée toujours « (en cours) »).
 - Sondes sans écart : réglages extrêmes (durée de période nan / inf / 1e3 / chiffres non latins, longueur de bassin),
   numéros de bonnet « #4 » / « 4.0 » / « 04 » d'un CSV (déjà normalisés en « 4 » à l'import), réglages envoyés par la
   station, sélection du rattachement Tracking 3D.
 - Tests : 18 ajoutés ; ciblés : 1 004 analytics + 28 chronologie + 2 page de codage ; suite complète locale Python 3.12
   avant push : 4 195 passés, 54 sautés, 4 échecs rapidocr attendus (environnement), 12 min 20.
-- Lacunes : tâche Tracking 3D rattachée, terminée mais hors des 50 plus récentes : affichée « (en cours) » sur la page
-  de suivi (libellé faux, rattachement conservé — piste P3 mineure) ; « 7.30 » lu 7,3 min (ambigu, laissé).
+- Lacunes : « 7.30 » lu 7,3 min (ambigu, laissé). Listes fermées de la page de codage passées en revue (catégorie,
+  période d'action, durées) : seule la durée était concernée (P1-591).
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut autres réglages affichés dans des listes fermées qui pourraient écraser une valeur enregistrée (même famille
-  que P1-591), libellé « (en cours) » de la page de suivi.
+  que P1-591) sur les autres pages (suivi, sessions vidéo).
