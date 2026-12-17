@@ -97,7 +97,7 @@
           <div class="actions"><a class="btn {{ 'secondary' if stats_summary else '' }}" href="/matches/{{match.id}}/codage">{{ 'Continuer le codage' if stats_summary else 'Coder le match' }}</a></div>
     {% if source_embed and not match.video_path %}<p class="evidence-note" id="youtubeCodingHint">Le codage se fait sur le lecteur YouTube du lien : chaque événement garde son instant vidéo. Match en plusieurs vidéos : ajoute les autres liens depuis la page de codage.</p>{% endif %}
           <details class="inline-details" id="statsImport"><summary>Importer un fichier de stats</summary>
-    <form method="post" action="/matches/{{match.id}}/codage/import" enctype="multipart/form-data" class="actions" style="margin-top:12px;align-items:center">
+    <form method="post" action="/matches/{{match.id}}/codage/import" enctype="multipart/form-data" class="actions" style="margin-top:12px;align-items:center" id="statsImportForm" data-coded="{{ ((stats_summary.events or 0) + (stats_summary.shootout_events or 0)) if stats_summary else 0 }}">
       <label>Fichiers de stats (CSV, Excel .xlsx / .xls, LibreOffice .ods, timeline XML Sportscode / Nacsport ou JSON ; un ou plusieurs) <input type="file" name="files" accept=".csv,.tsv,.txt,.xlsx,.xml,.json,.xlsm,.ods,.xls,application/json,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet,application/vnd.ms-excel" multiple required data-swap-target="resultSwapFiles"></label>
       <div id="resultSwapFiles" class="swap-files" hidden></div>
       <select name="mode" aria-label="Mode d’import"><option value="remplacer">Remplacer le codage</option><option value="ajouter">Ajouter au codage</option></select>
@@ -106,6 +106,9 @@
       <select name="colonne_temps" id="timeColumnSelect" aria-label="Sens de la colonne Temps des fichiers"><option value="">Colonne « Temps » / « Time » (ou « Min » + « Sec ») : sens non précisé</option><option value="chrono">C’est le temps restant au tableau</option><option value="temps_ecoule">C’est le temps écoulé dans la période</option><option value="video_s">C’est le temps de la vidéo</option></select>
       <button class="btn secondary" type="submit">Importer</button>
     </form>
+    {# P1-595 : « Remplacer le codage » (choix par défaut) effaçait sans prévenir les événements déjà codés depuis cette
+       page — la page de codage, elle, demande confirmation. Même confirmation ici. #}
+    <script>(function(){var f=document.getElementById('statsImportForm');if(!f)return;f.addEventListener('submit',function(e){var n=+f.getAttribute('data-coded')||0,m=f.querySelector('select[name=mode]');if(n>0&&m&&m.value==='remplacer'&&!confirm('Remplacer les '+n+' événement'+(n>1?'s':'')+' du codage par les fichiers importés ? (Choisir « Ajouter au codage » pour les garder.)'))e.preventDefault();});})();</script>
     <p class="evidence-note">Lignes invalides rejetées et listées ; doublons exacts entre fichiers comptés une seule fois. Une feuille de totaux par joueuse (colonnes équipe, bonnet, buts, tirs…) est reconnue et enregistrée à part. Un tableau de totaux par équipe importé avec les actions sert seulement à contrôler le score codé (écart signalé, jamais converti en actions).</p>
           </details>
         </div>

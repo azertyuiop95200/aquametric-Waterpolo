@@ -1734,6 +1734,30 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   buts du tableur = buts de la frise (300), stats gardienne : cadrés subis = arrêts + buts, Σ arrêts ≤ arrêts d'équipe,
   Σ buts encaissés ≤ buts adverses (800), avec prolongations et tirs au but.
 
+- [x] **P1-595** (passage 346, FAIT, entrées 1/2/3 — import de stats depuis la page de résultat) Le formulaire
+  « Importer un fichier de stats » de la page de résultat a « Remplacer le codage » par défaut et l'envoyait sans
+  confirmation : les événements déjà codés (codage manuel, ou 1ᵉʳ fichier de stats importé) étaient effacés en silence
+  — typique du parcours « plusieurs fichiers de stats » importés l'un après l'autre. La page de codage, elle, demande
+  confirmation. FAIT : même confirmation (« Remplacer les N événements du codage… ? »), N = événements + tirs au but
+  codés (`data-coded`), aucune question en mode « Ajouter » ni sans codage. `tests/test_result_import_replace_confirm_p1_595.py`
+  (2 dont 1 Chromium, échouent sans le correctif).
+
+- [x] **P1-594** (passage 346, FAIT, entrées 1 et 2 → Tracking 3D — page « Réglages », même famille que P1-591) La page
+  « Réglages » d'une analyse Tracking 3D présélectionnait toujours un bassin 25 × 20 m (et bonnets blancs / bleus,
+  segment entier, OCR et vidéo annotée cochés). (a) Tâche rattachée à un match masculin (30 m) ou à longueur réglée
+  (28 m…) : analyse lancée sans y penser sur 25 m → positions, distances et zones fausses, sans message. (b) Relance
+  (après échec, arrêt, ou pour refaire) : tous les réglages précédents remis aux défauts en silence. FAIT :
+  `tracking3d_routes._settings_prefill` → relance = réglages de `params_json` ; sinon bassin du match rattaché (même
+  calcul que le rapport : `tracking_routes._pool`) ; sinon défauts. Note visible (« Réglages repris de l'analyse
+  précédente » / « Bassin repris du match rattaché »). Champs instants en `step="any"` (une valeur décimale reprise
+  bloquait sinon la validation du navigateur). `tests/test_tracking3d_settings_prefill_p1_594.py` (4, échouent sans le
+  correctif).
+
+- [x] **P3-593** (passage 346, FAIT — page de suivi du match, même famille que P1-591) « Relancer le suivi » remettait le
+  pas d'analyse à 0,5 s et la plage à « vidéo entière » alors que le but attaqué et la mi-temps étaient repris : relancer
+  sans tout ressaisir refaisait une AUTRE analyse. FAIT : pas, début et fin repris de la calibration enregistrée
+  (`templates/match_tracking.html`). `tests/test_tracking_relaunch_settings_p3_593.py` (1, échoue sans le correctif).
+
 - [x] **P1-591** (passage 345, FAIT, entrées 1 et 2 — page de codage) Durée de période (ou de prolongation) réglée hors
   de la liste déroulante de la page de codage (8/7/6/5 min ; 3/4/5 min) — 7 min 30 importée par `/stats/import/new`,
   10 min par l'API ou la station : aucune option sélectionnée, le navigateur prenait la première (8 min) et le PREMIER
