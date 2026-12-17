@@ -174,7 +174,12 @@ def parse_period_length(value):
     # illisible = message sur la DURÉE (avant : « chrono '8 min' illisible », qui renvoyait à la colonne chrono).
     m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(min|mins|minute|minutes|mn|'|′)", raw)
     sec = re.fullmatch(r'(\d+(?:\.\d+)?)\s*(s|sec|secs|seconde|secondes)', raw)
-    if m:
+    # P3-590 : minutes ET secondes écrites en toutes lettres (« 7 min 30 », « 7'30 », « 7m30s », « 7 min 30 s ») : avant,
+    # refusées comme illisibles. Secondes de 0 à 59 seulement (« 7'75 » reste refusé).
+    ms = re.fullmatch(r"(\d+)\s*(?:min|mins|minute|minutes|mn|m|'|′)\s*([0-5]?\d)\s*(?:s|sec|secs|seconde|secondes|\"|″)?", raw)
+    if ms:
+        secs = int(ms.group(1)) * 60 + int(ms.group(2))
+    elif m:
         secs = float(m.group(1)) * 60
     elif sec:
         secs = float(sec.group(1))
@@ -183,7 +188,7 @@ def parse_period_length(value):
             secs = parse_clock(raw)
         except ValueError:
             raise ValueError(f"durée de période illisible « {str(value).strip()[:20]} » : écrire des minutes "
-                             "(ex. 8 ou 8 min) ou m:ss (ex. 7:00)") from None
+                             "(ex. 8 ou 8 min), m:ss (ex. 7:00) ou 7 min 30") from None
         if ':' not in raw and secs <= 20:
             secs *= 60
     if not 120 <= secs <= 900:
