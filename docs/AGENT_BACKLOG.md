@@ -1734,6 +1734,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   buts du tableur = buts de la frise (300), stats gardienne : cadrés subis = arrêts + buts, Σ arrêts ≤ arrêts d'équipe,
   Σ buts encaissés ≤ buts adverses (800), avec prolongations et tirs au but.
 
+- [x] **P1-598** (passage 347, FAIT, Tracking 3D — trouvé en cherchant les formulaires destructeurs sans confirmation)
+  « Supprimer cette analyse » (page d'une tâche Tracking 3D) effaçait vidéo, résultats et fichiers SANS confirmation, même
+  pour une analyse reprise dans le rapport d'un match ; et le rattachement au match (`MatchTacticsLink`) restait en base,
+  orphelin : une base qui réutilise le numéro (SQLite après suppression de la dernière ligne) rattachait alors en silence
+  une AUTRE analyse au match. FAIT : confirmation (`#t3dDelete`, nomme le match rattaché) ;
+  `tracking3d_routes._drop_match_links` retire les rattachements de la tâche (sauf rattachement à un match local entier
+  P2-32, qui a sa propre chaîne). `tests/test_tracking3d_delete_confirm_p1_598.py` (2, échouent sans le correctif).
+
+- [x] **P3-599** (passage 347, FAIT — lacune du passage 346) « Début de la 2e mi-temps » repris d'un suivi précédent tronqué
+  à la seconde (`|int`, `step="1"`) : relancer sans y toucher décalait le changement de côté. FAIT : valeur à 0,01 s près,
+  `step="any"` (`templates/match_tracking.html`). `tests/test_tracking_halftime_decimals_p3_599.py` (1, échoue sans).
+
 - [x] **P1-597** (passage 347, FAIT, entrées 1/2/3 → Tracking 3D — suite de la piste du passage 346 « rattachement
   Tracking 3D qui remplace l'analyse rattachée ») Rattacher une analyse Tracking 3D à un match (page de la tâche, liste
   « Rattacher à un match du site ») ou en lancer une depuis un match remplaçait l'analyse déjà rattachée à ce match — et
@@ -11169,3 +11181,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut autres formulaires d'import qui remplacent des données sans confirmation (vidéo : remplacement de partie,
   rattachement Tracking 3D qui remplace l'analyse rattachée) et libellés anglais restants des pages anciennes.
+
+
+### 2026-12-17 ~22:40–23:55 UTC (passage 347)
+- Audit : CI « AquaMetric V12.2 CI » de main en cours sur 0efc3a8 au démarrage ; P1-530 (Render figé), PR #111 (P1-31),
+  P1-534 (workflow yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Piste du passage 346 (formulaires qui remplacent des données sans confirmation) : **P1-597** (rattachement Tracking 3D
+  qui remplaçait l'analyse rattachée et son décalage sans la nommer). Trouvé en plus : **P1-598** (suppression d'une
+  analyse Tracking 3D sans confirmation + rattachement orphelin). Lacune du passage 346 : **P3-599** (mi-temps tronquée).
+- Sondes sans écart : remplacement de vidéo (réservé à une vidéo illisible, codage gardé), ajout de parties (rien
+  remplacé), liste des liens YouTube (refus 409 + `force` explicite), autres formulaires de suppression (match, équipe,
+  joueuse : confirmés), messages d'erreur serveur (tous en français).
+- Tests : 6 ajoutés (tous échouent sans leur correctif, dont 1 Chromium) ; suite complète locale Python 3.12 + playwright :
+  4 226 passés / 29 sautés avant le push de P1-597 (14 min), puis 4 229 passés / 29 sautés avant celui de P1-598 / P3-599 ; 2 fichiers
+  rapidocr ignorés (environnement).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : autres pages Tracking 3D / match local (`local_start_routes`) — suppressions et relances sans confirmation,
+  rattachements orphelins après suppression d'un match local.

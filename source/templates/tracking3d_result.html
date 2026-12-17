@@ -144,7 +144,7 @@
 {% if files or not demo %}
 <section class="panel"><div class="section-head"><div><span class="eyebrow">DONNÉES</span><h2>Télécharger</h2></div></div>
   <div class="t3d-actions">{% for name, url in files.items() %}<a class="btn" href="{{ url }}">{{ name }}</a>{% endfor %}</div>
-  {% if not demo %}<form method="post" action="/tracking-3d/jobs/{{ job.id }}/delete" class="t3d-del"><button class="btn" type="submit">Supprimer cette analyse</button></form>{% endif %}
+  {% if not demo %}<form method="post" action="/tracking-3d/jobs/{{ job.id }}/delete" class="t3d-del" id="t3dDelete" data-confirm="Supprimer définitivement cette analyse (vidéo, résultats et fichiers téléchargeables) ?{% if linked_match %} Elle ne sera plus reprise dans le rapport du match {{ linked_match.opponent and ('contre ' ~ linked_match.opponent) or ('n° ' ~ linked_match.id) }} (actions détectées, analyse tactique).{% endif %}" onsubmit="return confirm(this.dataset.confirm)"><button class="btn" type="submit">Supprimer cette analyse</button></form>{% endif %}
 </section>
 {% endif %}
 <script defer src="/static/tracking3d.js?v=3"></script>

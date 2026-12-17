@@ -51,7 +51,7 @@ depuis la page du rapport.</p></div>
 <form class="card" method="post" action="/matches/{{ match.id }}/suivi/lancer"><h2>Réglages du suivi</h2>
 <div class="row"><label>But attaqué par {{ match.team.name if match.team else 'notre équipe' }} (équipe A) en 1re mi-temps
 <select name="attaque_A"><option value="droite">droite</option><option value="gauche"{% if calibration and calibration.attaque and calibration.attaque.A == 'gauche' %} selected{% endif %}>gauche</option></select></label></div>
-<div class="row"><label>Début de la 2e mi-temps (s, facultatif) <input name="mi_temps_s" type="number" min="0" step="1" value="{{ calibration.mi_temps_s|int if calibration and calibration.mi_temps_s else '' }}"></label>
+<div class="row"><label>Début de la 2e mi-temps (s, facultatif) <input name="mi_temps_s" type="number" min="0" step="any" value="{% if calibration and calibration.mi_temps_s %}{% set mt = calibration.mi_temps_s|float|round(2) %}{{ mt|int if mt == mt|int else mt }}{% endif %}"></label>
 <span class="sub">Sinon déduit du codage (instants vidéo des périodes) ; inconnu = cartes non retournées après la mi-temps.</span></div>
 {# P3-593 : « Relancer le suivi » reprend le pas et la plage du suivi précédent (avant : 0,5 s et vidéo entière remis
    en silence, la relance ne refaisait pas la même analyse) — même famille que P1-591. #}

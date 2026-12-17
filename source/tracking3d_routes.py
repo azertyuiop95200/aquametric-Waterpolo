@@ -817,9 +817,23 @@ def tracking_delete(job_id: int, request: Request, db: Session = Depends(get_db)
     shutil.rmtree(_dir(job), ignore_errors=True)
     if run:
         db.delete(run)
+    _drop_match_links(db, user, job.id)
     db.delete(job)
     db.commit()
     return RedirectResponse("/tracking-3d", status_code=303)
+
+
+def _drop_match_links(db: Session, user, job_id: int) -> None:
+    """P1-598 : rattachements de matchs à la tâche supprimée retirés (sinon lien orphelin, et une base qui réutilise le
+    numéro — SQLite après suppression de la dernière ligne — rattacherait en silence une AUTRE analyse au match)."""
+    try:
+        from match_stats_models import MatchTacticsLink
+        for link in db.scalars(select(MatchTacticsLink).where(MatchTacticsLink.job_id == job_id,
+                                                              MatchTacticsLink.owner_id == user.id)).all():
+            if getattr(link, "local_match_id", None) is None:  # match local entier (P2-32) : chaîne propre, gardée
+                db.delete(link)
+    except Exception:  # noqa: BLE001 - table absente (application réduite) : rien à retirer
+        pass
 
 
 # ------------------------------------------------------------------ worker tracking
