@@ -1723,6 +1723,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   paragraphe `#shootoutRead` dans `analysis_scoreboard_evidence.html` (« jamais comptés comme buts du match, à vérifier ») ;
   anciens instantanés sans la clé : rien affiché. `tests/test_shootout_read_notice_p2_565.py` (3).
 
+- [x] **P1-574** (passage 335, découverte et FAIT, entrées 1 « fichier vidéo », 2 « multi-fichiers » et capture YouTube,
+  lecture du tableau ; suite de P1-573) Libellé de période non reconnu + numéro placé AVANT le bandeau, chrono ailleurs :
+  « KWARTA 2 CNM 4 3 GWP 3:12 », « 3:12 SET 2 CNM 4 3 GWP », « NEPUOD 2 CNM 4 3 GWP 3:12 » (« ПЕРИОД 2 », lecture
+  Tesseract RÉELLE) → **2–4 fabriqué** ; « NEPIOAO2 3 CNM 4 3 GWP » (« ΠΕΡΙΟΔΟΣ 3 », Σ lu « 2 » collé) → **2–3**. FAIT :
+  `scoreboard_ocr._adjacent_pair_after_name` accepte un mot devant le numéro isolé quand celui-ci vaut 1–4 ET que la paire
+  est ENCADRÉE par deux noms (nom ≥ 3 lettres juste après) ; `_GLUED_LABEL_NOISE_RE` retire le chiffre collé à la fin d'un
+  mot ≥ 4 lettres seulement devant « n NOM a b NOM ». Gardes : « CNM 3 GWP 2 12 » (possession non étiquetée),
+  « GRANVILLE4 3 CNM » inchangés. Période inconnue (rien deviné). Sonde OCR Tesseract RÉELLE (4 bandeaux × 2 fonds) :
+  2/8 scores fabriqués → 0. `tests/test_label_before_team_score_p1_574.py` (11 ; 7 échouent sans le correctif).
+  Reste : « NEPUOG 2 / CNM 4 / GWP 3 » (bandeau en colonnes, scores non côte à côte) : ambigu, non traité.
+
 - [x] **P1-573** (passage 335, découverte et FAIT, entrées 1 « fichier vidéo », 2 « multi-fichiers » et capture YouTube,
   lecture du tableau ; restes de P1-572) Bandeau dont le libellé de période est dans une langue NON reconnue : cyrillique /
   grec lus en lettres latines par Tesseract (sonde RÉELLE : « ПЕРИОД 2 » → « NEPUOG 2 », « 2-Я ЧЕТВЕРТЬ » → « 2-A YMETBEPTb »,
@@ -10745,12 +10756,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   à défaut libellés grecs / cyrilliques, « 4O CUARTO », ou P3-1.
 
 
-### 2026-12-17 ~10:40–11:30 UTC (passage 335)
+### 2026-12-17 ~10:40–11:50 UTC (passage 335)
 - Audit : CI « AquaMetric V12.2 CI » de main VERTE (3617ddf) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
   yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
-- Sonde (piste du passage 334) : libellés grecs / cyrilliques, « 4O CUARTO », langues non reconnues → **P1-573**.
-- Fait : P1-573.
-- Tests : 29 ajoutés (17 échouent sans le correctif) ; tests ciblés lecture du tableau / moteur : 1 281 passés ; suite
+- Sonde (piste du passage 334) : libellés grecs / cyrilliques, « 4O CUARTO », langues non reconnues → **P1-573** ; même
+  libellé placé avant le bandeau, chrono ailleurs → **P1-574**.
+- Fait : P1-573, P1-574.
+- Tests : P1-574 : 11 ajoutés (7 échouent sans le correctif) ; tests ciblés 1 319 passés ; suite complète locale Python 3.12
+  avant push : 4 048 passés, 54 sautés, 2 fichiers rapidocr ignorés (environnement), 13 min 16.
+  P1-573 : 29 ajoutés (17 échouent sans le correctif) ; tests ciblés lecture du tableau / moteur : 1 281 passés ; suite
   complète locale Python 3.12 avant push : 4 037 passés, 54 sautés, 2 fichiers rapidocr ignorés (environnement), 13 min 58.
 - Lacunes : aucune nouvelle ; « match en mi-temps » toujours absent du codage (pas de demande).
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).

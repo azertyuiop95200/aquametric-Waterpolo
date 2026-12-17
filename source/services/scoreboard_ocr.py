@@ -326,6 +326,13 @@ def _strip_unknown_period_number(canonical: str) -> str:
     return " ".join(head + [canonical[clock.start():clock.end()], tail])
 
 
+# P1-574 (b) : sonde Tesseract réelle « ΠΕΡΙΟΔΟΣ 3 CNM 4 3 GWP » lu « NEPIOAO2 3 CNM 4 3 GWP » (Σ final lu « 2 » collé
+# au mot) → faux 2–3. Chiffre collé à la fin d'un mot d'au moins 4 lettres, suivi du numéro 1–4 puis d'une paire encadrée
+# par deux noms : bruit de lecture, retiré. « GRANVILLE4 3 CNM » (score collé au nom, sans paire derrière) inchangé.
+_GLUED_LABEL_NOISE_RE = re.compile(
+    r"\b([^\W\d_]{4,})\d(?=\s+[1-4]\s+[^\W\d_]{3,}\s+\d{1,2}\s+\d{1,2}\s+[^\W\d_]{3,})")
+
+
 def _normalize_labels(text: str) -> str:
     out = fold(text)
     out = _OVERTIME_RE.sub(" ", out)
@@ -342,6 +349,7 @@ def _normalize_labels(text: str) -> str:
     out = _PERIOD_AFTER_RE.sub(lambda m: f" Q{m.group(1)} ", out)
     out = _CAP_NUMBER_RE.sub(" ", out)
     out = _AGE_CATEGORY_RE.sub(" ", out)
+    out = _GLUED_LABEL_NOISE_RE.sub(lambda m: m.group(1), out)
     return " ".join(out.split())
 
 
@@ -514,7 +522,12 @@ def _adjacent_pair_after_name(canonical: str) -> tuple[int, int] | None:
     # (chrono de possession après le score) garde la règle historique 3–2.
     if not any(re.fullmatch(r"[A-Z]{3,}", t) for t in tokens[i0 + 1:i1]):
         return None
-    if any(re.fullmatch(r"[A-Z]{3,}", t) for t in tokens[:i0]) or int(tokens[i0]) > 30:
+    # P1-574 : … sauf libellé de période non reconnu + numéro 1–4 devant une paire ENCADRÉE par deux noms (« KWARTA 2
+    # CNM 4 3 GWP 3:12 », « NEPUOG 2 CNM 4 3 GWP ») : le numéro devenait le score à domicile (2–4 fabriqué). Un nom
+    # d'au moins 3 lettres juste après la paire exigé : « CNM 3 GWP 2 12 » garde la règle historique.
+    framed_label = (int(tokens[i0]) <= 4 and i2 + 1 < len(tokens)
+                    and re.fullmatch(r"[^\W\d_]{3,}", tokens[i2 + 1]) is not None)
+    if (any(re.fullmatch(r"[A-Z]{3,}", t) for t in tokens[:i0]) and not framed_label) or int(tokens[i0]) > 30:
         return None
     # Le nombre isolé doit bien être un mot à part (pas « A1 », « 9! » : extraction propre exigée).
     if len(_extract_number_tokens(canonical)) != 3 or not all(c for _n, c in _extract_number_tokens(canonical)):
