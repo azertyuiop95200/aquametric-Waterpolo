@@ -413,6 +413,68 @@ def _both_sides_windows(prev: dict, row: dict, dh: int, da: int, interesting_mom
     return out
 
 
+def _frozen_end_stretches(rows: list[dict]) -> list[tuple[float, float]]:
+    """Plages où le bandeau reste à « 0:00 » en fin de match (Q4, ou période inconnue après Q4 : prolongation)."""
+    stretches: list[tuple[float, float]] = []
+    last_period = None
+    start = end = None
+    for row in rows:
+        if _status_blocked(row):
+            continue
+        period = row.get("period")
+        if period is not None:
+            last_period = int(period)
+        clock = row.get("clock_seconds")
+        end_period = (period is not None and int(period) >= 4) or (period is None and (last_period or 0) >= 4)
+        if clock is not None and int(clock) == 0 and end_period:
+            second = float(row.get("second", 0) or 0)
+            start = second if start is None else start
+            end = second
+        elif clock is not None or (period is not None and int(period) < 4):
+            if start is not None:
+                stretches.append((start, end))
+            start = end = None
+    if start is not None:
+        stretches.append((start, end))
+    return stretches
+
+
+def _relabel_shootout(rows: list[dict], candidates: list[AutoCandidate]) -> None:
+    """P1-564 : séance de tirs au but affichée au bandeau avec le chrono figé à « 0:00 » en fin de match.
+
+    Avant, chaque tir au but réussi devenait un « but candidat » confirmé (10-10 → 13-13 : 6 buts du match fabriqués).
+    Plusieurs changements de score pendant que le chrono de Q4 (ou de la prolongation) reste à 0:00, à partir d'une
+    égalité = séance de tirs au but : ces changements sont gardés comme « tir au but de la séance », jamais comptés
+    comme buts du match. Un seul changement (but à la sirène) ou un changement qui amène l'égalité reste inchangé.
+    """
+    for t0, t1 in _frozen_end_stretches(rows):
+        inside = sorted(
+            (c for c in candidates
+             if c.event_type.startswith(("goal_candidate", "score_change_window"))
+             and t0 <= float(c.evidence.get("bracket_start_second", -1)) and float(c.evidence.get("bracket_end_second", 1e12)) <= t1),
+            key=lambda c: float(c.evidence.get("bracket_start_second", 0)),
+        )
+        first_tied = next((i for i, c in enumerate(inside)
+                           if len(c.evidence.get("before") or []) == 2 and c.evidence["before"][0] == c.evidence["before"][1]), None)
+        if first_tied is None or len(inside) - first_tied < 2:
+            continue
+        shootout = inside[first_tied:]
+        tied = shootout[0].evidence["before"]
+        for cand in shootout:
+            side = cand.evidence.get("side") or ("home" if cand.event_type.endswith("home") else "away")
+            cand.event_type = f"shootout_goal_candidate_{side}"
+            cand.confidence = min(float(cand.confidence), 0.6)
+            cand.confidence_label = confidence_label(cand.confidence)
+            cand.summary = (
+                f"Séance de tirs au but probable (chrono figé à 0:00 en fin de match depuis {tied[0]}-{tied[1]}, "
+                f"{len(shootout)} changements du bandeau) : tir au but réussi, jamais compté comme but du match — "
+                f"à vérifier. {cand.summary}"
+            )
+            cand.evidence["counting_rule"] = "penalty shootout: never a match goal"
+            cand.evidence["play_state"] = "penalty_shootout_frozen_clock"
+            cand.evidence["shootout_start_score"] = list(tied)
+
+
 def infer_candidates(observations: list[dict], interesting_moments: list[dict]) -> list[AutoCandidate]:
     candidates: list[AutoCandidate] = []
     stable = _stable_score(observations)
@@ -525,6 +587,7 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict]) 
     trailing = _trailing_status_score_window(prev, skipped_status_rows, interesting_moments)
     if trailing is not None:
         candidates.append(trailing)
+    _relabel_shootout(stable, candidates)
 
     for item in interesting_moments[:16]:
         sec = float(item.get("second", 0))

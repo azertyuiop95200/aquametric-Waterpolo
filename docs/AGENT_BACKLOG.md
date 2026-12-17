@@ -1683,6 +1683,40 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Reste : « FINAL » seul + chrono figé non nul sur un écran de fin (« FINAL Q4 0:12 ») lu comme en cours (rare) ;
   « G1 » / « R2 » (abréviations ambiguës) non retirés.
 
+- [x] **P1-562** (passage 328, découverte et FAIT, entrée 1 « fichier vidéo » et capture YouTube, lecture du tableau)
+  Sonde `parse_scoreboard_text` sur 19 bandeaux de PROLONGATION : (a) libellé lu comme score / période : « ET1 2:00 CNM 10 9
+  GWP », « OVERTIME 1 … », « EXTRA TIME 1 … » → faux 1–10 ; « 2OT » → 2–10 ; « P5 » / « PER 5 » / « Q5 » → 5–10 ; « 1ST OT » →
+  période 1 (en fin de match !) + faux 0–10 ; (b) « OT 2:00 », « PROL 2:00 », « PROLONGATION 2:00 », « CNM 10 9 GWP OT 2:00 » :
+  l'ancien `_OVERTIME_RE` mangeait le « 2 » du chrono comme numéro de prolongation → chrono ET score perdus (aucune lecture
+  de toute la prolongation). FAIT : `scoreboard_ocr._OVERTIME_RE` (OT / OVERTIME [PERIOD] / EXTRA TIME / PROL[ONGATION][S] /
+  ET n / Q|P|PER 5-9, chiffre collé devant « 2OT » ou ordinal « 1ST OT » / « 1ERE PROLONGATION », numéro après jamais suivi
+  de « : » / « . » + chiffres) appliqué EN PREMIER dans `_normalize_labels` (sinon « OVERTIME PERIOD 1 » devenait Q1).
+  Période inconnue en prolongation (rien deviné, décision P1-535 inchangée). Sonde OCR Tesseract RÉELLE (8 bandeaux × fond
+  sombre/clair) : **2/16 justes et 10 fabriqués avant → 16/16, 0 fabriqué** ; moteur `refine_observations` +
+  `infer_candidates` sur une prolongation à 3 buts : 3 fenêtres pour chacun des 7 libellés (« 1ST OT » échouait).
+  `tests/test_overtime_labels_p1_562.py` (39 ; 26 échouent sans le correctif).
+  Reste : séance de tirs au but affichée avec un chrono « Q4 0:00 » et un score cumulé qui monte (non sondé sur vraie
+  vidéo ; sans chrono les lignes « PENALTY SHOOTOUT CNM 3-2 » ne sont déjà pas lues, l'écran « FINAL 14-13 (PEN) » ne crée
+  aucun but — vérifié).
+
+- [x] **P1-563** (passage 328, découverte et FAIT, même sonde) Zéro des minutes perdu par l'OCR : « Q2 :31 » (pour « Q2
+  0:31 ») lu chrono 2:31 — le numéro de période devenait les minutes (instant faux de 2 min dans la frise des périodes).
+  FAIT : `scoreboard_ocr._parse_clock` refuse un chiffre collé à un libellé Q / P / PER / QT et séparé du « : » par un
+  espace → chrono inconnu (« 0 » jamais deviné : « 5 » a pu être perdu aussi) ; « Q2 5 :31 », « QT 3:22 » inchangés.
+  `tests/test_period_digit_not_clock_minutes_p1_563.py` (11).
+
+- [x] **P1-564** (passage 328, découverte et FAIT, entrée 1 « fichier vidéo » et capture YouTube, moteur `infer_candidates`)
+  Séance de TIRS AU BUT affichée au bandeau avec le chrono de Q4 (ou de la prolongation) figé à « 0:00 » et le score qui
+  monte : chaque tir au but réussi devenait un « but candidat » CONFIRMÉ (sonde : 10-10 → 13-13 = **6 buts du match
+  fabriqués**). FAIT : `autonomous_engine._frozen_end_stretches` / `_relabel_shootout` — au moins deux changements du
+  bandeau pendant que le chrono reste à 0:00 en fin de match (Q4, ou période inconnue après Q4), à partir d'une égalité →
+  type `shootout_goal_candidate_{home,away}` (« Tir au but réussi (séance, hors score du match) — à vérifier »,
+  `event_labels`), confiance ≤ 0,6, `counting_rule` « penalty shootout: never a match goal » ; plus compté dans
+  `goal_candidates` (tous les consommateurs filtrent `startswith("goal_candidate")`). Inchangés : but unique à la sirène,
+  égalisation à la sirène (gardée comme but, la séance commence après), fins de Q1–Q3, chrono qui tourne entre deux buts.
+  `tests/test_shootout_frozen_clock_p1_564.py` (6). Reste : bandeau qui affiche le score de la SÉANCE à la place du score
+  du match (« Q4 0:00 CNM 1-0 GWP » après 10-10) non sondé ; rapport : pas de section « séance de tirs au but » dédiée.
+
 - [x] **P1-559** (passage 325, découverte et FAIT, sonde « écran d'annonce entre deux périodes ») Sonde RÉELLE (vidéo
   H.264 160 s 1280×720, 12 joueuses mobiles, public qui défile, bandeau « Qn m:ss CNM h - a GWP » en haut à gauche, pause
   60–85 s avec « CNM h-a GWP NEXT: Q2 m:ss » / « 2ND QUARTER STARTS IN m:ss » / « QUARTER BREAK m:ss », buts à 58 / 59,5 /
@@ -10470,3 +10504,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut sonde vidéo réelle (`scan_local_video`) d'un match de coupe (bandeau « SEMI-FINAL » + écran « FINAL » de fin),
   ou P3-1.
+
+
+### 2026-12-17 ~03:40–04:30 UTC (passage 328)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (721babf) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde nouvelle (bandeaux de prolongation / séance de tirs au but) : libellés de prolongation lus comme score ou période,
+  ou mangeant le chrono → **P1-562** (OCR réel 2/16 → 16/16, 10 → 0 fabriqués) ; « Q2 :31 » lu 2:31 → **P1-563** ;
+  séance de tirs au but au chrono figé « Q4 0:00 » : 6 buts du match fabriqués → **P1-564** (0). Séance sans chrono
+  (« PENALTY SHOOTOUT CNM 3-2 ») et écran « FINAL 14-13 (PEN) » : rien de fabriqué — vérifié, rien changé.
+- Fait : P1-562, P1-563, P1-564.
+- Tests : 56 ajoutés ; suite complète locale Python 3.12 avant push : 3 798 passés, 54 sautés, 4 échecs environnementaux connus (rapidocr absent), 13 min 01.
+- Lacunes : prolongation = période inconnue (ni 5 ni 6) ; bandeau affichant le score de la séance à la place du score du
+  match non sondé ; pas de section « tirs au but » dans le rapport.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut sonde vidéo réelle (`scan_local_video`) d'une fin de match avec prolongation puis tirs au but, ou P3-1.

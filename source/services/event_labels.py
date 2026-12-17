@@ -20,6 +20,9 @@ CANDIDATE_LABELS = {
     "score_change_window": "Variation du score au tableau",
     "score_change_window_home": "Variation du score au tableau — gauche du bandeau",
     "score_change_window_away": "Variation du score au tableau — droite du bandeau",
+    # P1-564 : séance de tirs au but (chrono figé à 0:00 en fin de match) : jamais un but du match.
+    "shootout_goal_candidate_home": "Tir au but réussi (séance, hors score du match) — gauche du bandeau",
+    "shootout_goal_candidate_away": "Tir au but réussi (séance, hors score du match) — droite du bandeau",
     "whistle_candidate": "Coup de sifflet candidat",
     "period_change_candidate": "Changement de période candidat",
     "unclassified_action_candidate": "Action non classée candidate",
