@@ -398,10 +398,15 @@ def assist_coverage_note(S):
     décisives sont mesurées. Un but sans passeuse peut être une passe non codée OU une action individuelle : le
     codage ne permet pas de trancher, le rapport le dit au lieu de laisser lire « 0 passe déc. » comme un fait."""
     from analytics.events import SHOOTOUT, player_stat_measured
-    parts = []
+    parts, uncoded = [], []
     for T in 'AB':
         goals = [g for g in S.get('timeline') or [] if g['equipe'] == T and g.get('situation') not in ('penalty', SHOOTOUT)]
-        if not goals or not player_stat_measured(S, T, (), assist=True):
+        if not goals:
+            continue
+        if not player_stat_measured(S, T, (), assist=True):
+            # P3-581 : équipe dont aucune passeuse n'est codée -> citée (sinon simplement omise, lue comme oubli).
+            uncoded.append(f'{E(S["noms"][T])} : passeuses non codées ({len(goals)} but{"s" if len(goals) > 1 else ""}'
+                           ' sans mesure de passe décisive)')
             continue
         with_pass = sum(1 for g in goals if g.get('passeuse'))
         missing = len(goals) - with_pass
@@ -410,7 +415,7 @@ def assist_coverage_note(S):
                         if missing else ''))
     if not parts:
         return ''
-    return ('<p class="sub" id="couverturePassesDec">Passes décisives (hors penalties) — ' + ' · '.join(parts)
+    return ('<p class="sub" id="couverturePassesDec">Passes décisives (hors penalties) — ' + ' · '.join(parts + uncoded)
             + '.</p>')
 
 
