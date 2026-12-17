@@ -9,6 +9,8 @@ trancher. Les lignes sans instant vidéo sont placées après les autres, dans l
 """
 from __future__ import annotations
 
+import math
+
 MAX_ROWS = 800
 
 SOURCE_CODED = "codé"
@@ -29,7 +31,9 @@ def _second(value):
         second = float(value)
     except (TypeError, ValueError):
         return None
-    return second if second >= 0 else None
+    # P1-588 : « inf » (instant non borné d'une source externe) faisait planter video_clock (OverflowError) et toute la
+    # chronologie ; un instant non fini n'est pas un instant : ligne gardée, rangée « sans instant ».
+    return second if math.isfinite(second) and second >= 0 else None
 
 
 def _action_label(action, source) -> str:
