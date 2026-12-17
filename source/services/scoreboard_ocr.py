@@ -395,11 +395,29 @@ _FIXTURE_LABEL_RE = re.compile(
 )
 
 
+# P1-567 : score SECONDAIRE étiqueté affiché à côté du score du match dans les rencontres aller-retour / en séries —
+# cumul (« AGG 12-10 », « AGG. 12-10 », « AGGREGATE », « ON AGG », « CUMUL 12-10 », « (AGG 12-10) »), série
+# (« SERIES 1-1 », « SÉRIE 1-0 »), match aller (« 1ST LEG 9-8 », « FIRST LEG », « ALLER 9-8 », « MATCH ALLER »,
+# « RETOUR »). Avec un score du match SANS tiret (« Q3 4:12 CNM 5 4 GWP AGG 12-10 »), la seule paire « a-b » était prise
+# pour le score (règle P2-550) : faux 12–10 ; une série / un match aller FIGÉ (1-1, 9-8) faisait disparaître tous les buts.
+# Libellé + paire (avec ou sans tiret, entre parenthèses ou non) retirés ; jamais un nombre lu.
+_SECONDARY_SCORE_RE = re.compile(
+    r"\(?\s*(?<![A-Z0-9])(?:(?:ON\s+)?AGG(?:REGATE)?\.?|CUMUL(?:E|ES)?|S[EÉ]RIES?"
+    r"|(?:1\s*ST|2\s*ND|FIRST|SECOND)\s+LEG|(?:MATCH\s+)?(?:ALLER|RETOUR))"
+    r"\s*[:.]?\s*\d{1,2}\s*[-–—:]?\s*\d{1,2}(?![\d:.,])\s*\)?",
+    re.I,
+)
+# P1-567 : paire entre parenthèses SANS libellé (« CNM 5 4 GWP (12-10) ») : retirée seulement si deux autres nombres
+# restent pour le score (voir `parse_scoreboard_text`).
+_PAREN_PAIR_RE = re.compile(r"\(\s*\d{1,2}\s*[-–—:]\s*\d{1,2}\s*\)")
+
+
 def _strip_competition_labels(text: str) -> str:
     # P1-561 (a) : phase de compétition (« 1/8 FINAL » → faux 1–8, « 1/4 FINAL » → période 1) : jamais un nombre lu.
     folded = (text or "").upper().replace("É", "E").replace("È", "E")
     if len(folded) == len(text or ""):
         text = COMPETITION_STAGE_RE.sub(" ", folded)
+    text = _SECONDARY_SCORE_RE.sub(" ", text or "")
     return _FIXTURE_LABEL_RE.sub(" ", text or "")
 
 
@@ -453,6 +471,12 @@ _BREAK_ORDINAL_RE = re.compile(r"(?<![\dA-Z])[1-4]\s*(?:ST|ND|RD|TH|EME|ERE|ER|R
 def parse_scoreboard_text(text: str) -> dict:
     normalized = " ".join((text or "").replace("\n", " ").split())
     canonical = _normalize_labels(_strip_shot_clock(_canonical_numeric_tokens(normalized)))
+    if _PAREN_PAIR_RE.search(canonical):
+        # P1-567 : paire entre parenthèses sans libellé (cumul aller-retour, score d'une autre rencontre) : retirée
+        # seulement si deux autres nombres restent pour le score du match ; sinon rien changé.
+        without_pairs = " ".join(_PAREN_PAIR_RE.sub(" ", canonical).split())
+        if len(_extract_numbers(without_pairs)) >= 2:
+            canonical = without_pairs
     # P2-544 (a) : « Q1 » mal lu (« A1 », « @1 », « QI », « QL », « Q| ») JUSTE devant le chrono, sans vrai libellé de
     # période ailleurs : période 1, et le « 1 » n'est jamais un score (« ER A1 5:37 ICWE 1 » donnait un faux 1–1).
     misread_period = not _REAL_PERIOD_LABEL_RE.search(canonical) and bool(_MISREAD_Q1_RE.search(canonical))

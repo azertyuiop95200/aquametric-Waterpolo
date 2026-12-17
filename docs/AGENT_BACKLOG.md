@@ -1723,6 +1723,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   paragraphe `#shootoutRead` dans `analysis_scoreboard_evidence.html` (« jamais comptés comme buts du match, à vérifier ») ;
   anciens instantanés sans la clé : rien affiché. `tests/test_shootout_read_notice_p2_565.py` (3).
 
+- [x] **P1-567** (passage 330, découverte et FAIT, entrées 1 « fichier vidéo », 2 « multi-fichiers » et capture YouTube,
+  lecture du tableau) Sonde `parse_scoreboard_text` (5 dispositions × 17 libellés) : score SECONDAIRE étiqueté des
+  rencontres aller-retour / en séries affiché à côté du score du match — cumul (« AGG 12-10 », « AGG. », « AGGREGATE »,
+  « ON AGG », « (AGG 12-10) », « CUMUL »), série (« SERIES 1-1 », « SÉRIE 1-0 »), match aller (« 1ST LEG 9-8 », « FIRST LEG »,
+  « ALLER », « MATCH ALLER », « RETOUR »), paire entre parenthèses seule (« (12-10) ») : avec un score du match SANS tiret
+  (« Q3 4:12 CNM 5 4 GWP AGG 12-10 »), la seule paire « a-b » était prise pour le score (règle P2-550) → **faux 12–10 ;
+  série / match aller FIGÉS (1-1, 9-8) = score constant → tous les buts du match perdus** ; libellé AVANT un score avec
+  tiret (« AGG 12-10 Q3 … CNM 5-4 ») → 12–10 aussi ; « CNM 5 4 GWP 1ST LEG 9-8 » → période 1 + 9–8. 46 lectures fausses.
+  FAIT : `scoreboard_ocr._SECONDARY_SCORE_RE` (libellé + paire avec ou sans tiret, parenthèses comprises, retirés dans
+  `_strip_competition_labels`) ; `_PAREN_PAIR_RE` (paire entre parenthèses sans libellé retirée seulement s'il reste deux
+  autres nombres pour le score : « CNM (5-4) GWP » inchangé). Bonus : « CNM 5-4 GWP FINAL (AGG 12-10) » (score final non
+  lu avant) → 5–4. Sonde après : 0 fausse ; moteur `refine_observations` + `infer_candidates` : 4 buts sur 4 avec « SERIES
+  1-1 » / « 1ST LEG 9-8 » / « AGG 12-10 » (avant 0 ou faux) ; OCR Tesseract RÉELLE (4 bandeaux × fond sombre/clair) : 0 faux.
+  `tests/test_secondary_score_labels_p1_567.py` (101 ; 69 échouent sans le correctif).
+  Reste : « TOTAL 12-10 » laissé tel quel (ambigu : colonne « TOTAL » d'un tableau par période = vrai score) ; « SERIE A »
+  (nom de championnat) inchangé, vérifié.
+
 - [x] **P1-566** (passage 329, découverte et FAIT, entrées 1 « fichier vidéo », 2 « multi-fichiers » et capture YouTube,
   moteur `infer_candidates`) Vidéo, partie ou extrait qui COMMENCE à la séance de tirs au but avec un libellé explicite au
   bandeau (« PSO 0:00 CNM 10-10 GWP », « SHOOT-OUT 0:00 », « SO 0:00 », « PENALTY SHOOTOUT », « TIRS AU BUT ») : aucune ligne
@@ -10553,3 +10570,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut sonde vidéo réelle (`scan_local_video`) d'une partie qui commence en prolongation / séance, ou P3-1.
+
+
+### 2026-12-17 ~05:40–06:20 UTC (passage 330)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (c0c26af) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde nouvelle (rencontres aller-retour / séries) : score cumulé / de série / du match aller lu comme score du match
+  quand le score du match n'a pas de tiret → **P1-567** (46 lectures fausses → 0 ; 4 buts sur 4 retrouvés au moteur).
+  Sondes sans défaut : prolongation « OT1 / OT2 » (période inconnue, score juste), « G1 » / « R2 » / « BEST OF 3 » (score
+  juste), parties vidéo qui se RECOUVRENT (score qui redescend au début de la partie 2 : ignoré, aucun but compté deux fois
+  — lecture du code `_stable_score` / `_mark_clock_rewind_replays`).
+- Fait : P1-567.
+- Tests : 101 ajoutés (69 échouent sans le correctif) ; suite complète locale Python 3.12 avant push : 3 920 passés, 54 sautés, 2 fichiers rapidocr ignorés (environnement), 13 min 56.
+- Lacunes : « TOTAL 12-10 » ambigu (non traité) ; « CNM 4-3 GWP HALF » (« HALF » seul en fin) toujours non lu.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut durée / temps de jeu quand deux parties vidéo se recouvrent (doublée ?), ou P3-1.
