@@ -1723,6 +1723,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   paragraphe `#shootoutRead` dans `analysis_scoreboard_evidence.html` (« jamais comptés comme buts du match, à vérifier ») ;
   anciens instantanés sans la clé : rien affiché. `tests/test_shootout_read_notice_p2_565.py` (3).
 
+- [x] **P2-569** (passage 332, découverte et FAIT, entrées 2 « multi-fichiers » surtout, aussi 1 « fichier vidéo » et
+  capture YouTube ; piste laissée par P1-568) Morceau du match absent de la vidéo À L'INTÉRIEUR d'une période filmée
+  SANS changement de score : signalé nulle part (P1-568 ne le disait que si un but y tombait) → le rapport laissait croire
+  que la vidéo couvrait la période en continu. FAIT : `autonomous_engine.unfilmed_gaps(observations, rate)` (même détection
+  que `_unfilmed_gap` : chrono qui descend plus vite que la vidéo + 20 s, lectures corroborées par leurs voisines, période
+  identique ; copie des observations, jamais modifiées) ; `analysis_diagnostics` → `unfilmed_gaps` (période, chronos,
+  positions vidéo, durée de jeu absente, libellé français) + phrase dans le message en tête (« N morceau(x) de jeu
+  absent(s) … environ X s de jeu au chrono : aucune action de ces moments n'est vue ») ; bloc
+  `analysis_scoreboard_evidence.html` `#unfilmedGaps` (liste). Calculé à l'affichage depuis les observations enregistrées
+  (déjà remises à l'échelle de la source : `rate` = 1) → vaut aussi pour les anciens rapports.
+  `tests/test_unfilmed_gaps_report_p2_569.py` (10 ; tous échouent sans le correctif). Reste : le temps de jeu / durée
+  « couverte » affichés ailleurs ne retranchent pas ces morceaux (à vérifier s'ils prétendent couvrir le match).
+
 - [x] **P1-568** (passage 331, découverte et FAIT, entrées 2 « multi-fichiers » surtout, aussi 1 « fichier vidéo » et
   capture YouTube, moteur `infer_candidates`) Morceau du match ABSENT de la vidéo entre deux lectures de la même période :
   deux fichiers / parties qui ne se suivent pas (partie 1 finit à « Q2 4:01 », partie 2 commence à « Q2 3:00 »), coupure de
@@ -10621,3 +10634,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut diagnostic « morceaux du match absents de la vidéo » (même détection, sans changement de score), ou P3-1.
+
+
+### 2026-12-17 ~07:40–08:20 UTC (passage 332)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (661e56d) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde (piste du passage 331) : morceau du match absent de la vidéo sans changement de score → rien dans le rapport →
+  **P2-569** (liste des morceaux absents + message en tête du bloc des lectures du tableau).
+- Fait : P2-569.
+- Tests : 10 ajoutés (10 échouent sans le correctif) ; suite complète locale Python 3.12 avant push : 3 942 passés, 54 sautés, 2 fichiers rapidocr ignorés (environnement), 13 min 56.
+- Lacunes : durée / temps de jeu « couverts » affichés ailleurs sans retrancher ces morceaux (non vérifié).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut vérifier les durées « couvertes » face aux morceaux absents, « CNM 4-3 GWP HALF », ou P3-1.

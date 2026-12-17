@@ -1,5 +1,5 @@
 """User-visible outcomes derived from saved evidence, including legacy reports."""
-from services.autonomous_engine import _valid_score_rows, _status_kind
+from services.autonomous_engine import _valid_score_rows, _status_kind, unfilmed_gaps
 
 
 def analysis_diagnostics(automatic: dict, verified_events: list) -> dict:
@@ -53,10 +53,23 @@ def analysis_diagnostics(automatic: dict, verified_events: list) -> dict:
         message += (f" {'Période' if len(missing) < 2 else 'Périodes'} {', '.join(f'Q{q}' for q in missing)} "
                     f"absente{'s' if len(missing) > 1 else ''} de la vidéo : aucune action de "
                     f"{'cette période' if len(missing) < 2 else 'ces périodes'} n’est comptée.")
+    # P2-569 : morceaux du match absents DANS une période filmée (fichiers / parties qui ne se suivent pas, coupure de
+    # diffusion ou de capture), même sans changement de score.
+    gaps = unfilmed_gaps(observations)
+    for g in gaps:
+        g["label"] = (f"Q{g['period']} : chrono {_mmss(g['clock_before'])} → {_mmss(g['clock_after'])} entre "
+                      f"{_sec_fr(g['second_before'])} et {_sec_fr(g['second_after'])} de la vidéo, environ "
+                      f"{int(round(float(g['missing_play_s'])))} s de jeu absentes")
+    if gaps:
+        total = int(round(sum(float(g["missing_play_s"]) for g in gaps)))
+        message += (f" {len(gaps)} morceau{'x' if len(gaps) > 1 else ''} de jeu absent{'s' if len(gaps) > 1 else ''} "
+                    f"de la vidéo à l’intérieur des périodes filmées (environ {total} s de jeu au chrono) : "
+                    "aucune action de ces moments n’est vue.")
     return {
         "outcome": "partial" if observations or verified_events else "no_measurements",
         "message": message,
         "missing_periods": missing,
+        "unfilmed_gaps": gaps,
         "ocr_reason": reason,
         "observations": len(observations),
         "score_readings": score_readings,
@@ -67,6 +80,15 @@ def analysis_diagnostics(automatic: dict, verified_events: list) -> dict:
         "later_uncertain_score": later_uncertain,
         "shootout_read": shootout,
     }
+
+
+def _mmss(seconds) -> str:
+    seconds = int(seconds)
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+def _sec_fr(second) -> str:
+    return f"{float(second):.1f}".replace(".", ",") + " s"
 
 
 def _shootout_read(candidates: list) -> dict | None:

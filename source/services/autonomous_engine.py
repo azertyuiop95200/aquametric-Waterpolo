@@ -435,6 +435,31 @@ def _unfilmed_gap(stable: list[dict], index_prev: int, index_row: int, rate: flo
             "missing_play_s": round(missing, 1)}
 
 
+def unfilmed_gaps(observations: list[dict], rate: float = 1.0) -> list[dict]:
+    """P2-569 : TOUS les morceaux du match absents de la vidéo entre deux lectures en jeu de la même période (même
+    détection que P1-568, y compris quand le score ne change pas). Avant, un morceau absent sans but n'était signalé
+    nulle part : le rapport laissait croire que la vidéo couvrait le match en continu (temps de jeu, actions…).
+    Chaque morceau : position dans la vidéo (``second_before`` → ``second_after``), période, chronos et durée de jeu
+    manquante estimée. ``rate`` : secondes de la source par seconde de ``second`` (observations enregistrées déjà
+    remises à l'échelle de la source : 1)."""
+    stable = _stable_score([dict(o) for o in observations or []])
+    gaps: list[dict] = []
+    prev_index = -1
+    for index, row in enumerate(stable):
+        if _status_blocked(row):
+            continue
+        if prev_index >= 0:
+            gap = _unfilmed_gap(stable, prev_index, index, max(1.0, float(rate or 1.0)))
+            if gap is not None:
+                gap = dict(gap)
+                gap.update({"period": int(row["period"]),
+                            "second_before": float(stable[prev_index].get("second", 0) or 0),
+                            "second_after": float(row.get("second", 0) or 0)})
+                gaps.append(gap)
+        prev_index = index
+    return gaps
+
+
 def _mmss(seconds: int) -> str:
     return f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
 
