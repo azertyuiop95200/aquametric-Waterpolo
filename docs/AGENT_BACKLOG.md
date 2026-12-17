@@ -1723,6 +1723,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   paragraphe `#shootoutRead` dans `analysis_scoreboard_evidence.html` (« jamais comptés comme buts du match, à vérifier ») ;
   anciens instantanés sans la clé : rien affiché. `tests/test_shootout_read_notice_p2_565.py` (3).
 
+- [x] **P2-579** (passage 340, FAIT, entrées 1, 2 et capture YouTube, export + chronologie unifiée + codage ; piste du
+  passage 339) Le côté prouvé (`side_team`, P2-578) n'était visible que dans la liste des candidats de la page résultat et du
+  rapport portable : l'export `.zip` (`04_sequences/auto_candidates.csv`) et la chronologie unifiée (colonne équipe « — »)
+  l'omettaient, et la page de codage ne pré-sélectionnait pas l'équipe. FAIT : colonne `side_team` (seulement si au moins un
+  candidat a un côté prouvé) + paragraphe « CÔTÉS DU BANDEAU PROUVÉS » dans `00_README.txt` (`analysis_product.build_analysis_zip`) ;
+  `unified_timeline` met l'équipe et écrit « équipe = côté du bandeau où son nom a été lu » dans le détail → `review_candidates`
+  pré-sélectionne A/B (indice, jamais un événement). Candidat toujours « à vérifier ».
+  `tests/test_export_candidate_side_p2_579.py` (3).
+
 - [x] **P2-578** (passage 339, FAIT, entrées 1, 2 et capture YouTube, contrôle du score + rapport ; pistes du passage 338)
   (a) `score_check` ne mettait les côtés prouvés (`a_side`, P2-577) que dans le cas « même paire » : un tableau 3–1 avec
   l'équipe A À DROITE contre un codage 5–2 était dit « partiel » (lecture arrêtée tôt) alors que B aurait 3 buts lus pour 2
@@ -10890,3 +10899,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut côté prouvé dans la frise des buts / export CSV des candidats (`side_team`), ou sondes OCR restantes.
+
+
+### 2026-12-17 ~15:40–16:30 UTC (passage 340)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (4266faa) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Fait (piste du passage 339) : **P2-579** — côté prouvé du bandeau dans l'export `.zip` des candidats, la chronologie
+  unifiée et la pré-sélection d'équipe de la page de codage.
+- Tests : 3 ajoutés ; tests ciblés export / chronologie / score : 27 passés ; suite complète locale Python 3.12 avant push :
+  4 132 passés, 54 sautés, 2 fichiers rapidocr ignorés (environnement), 17 min 22.
+- Lacunes : aucune nouvelle.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut sondes OCR restantes du bandeau, ou côté prouvé dans l'export CSV de la page `/statistiques`.

@@ -739,6 +739,16 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
                 "fichier_partie / instant_fichier_s des CSV d'événements, de candidats, d'actions automatiques et de preuves situent l'instant de chaque ligne (colonne second) dans "
                 "son fichier d'origine.\n"
             )
+        # P2-579 : buts candidats lus au tableau dont le côté du bandeau est prouvé par les noms lus (P2-578) — le rapport
+        # affiche « côté de <équipe> », l'export CSV l'omettait : la colonne side_team le porte (vide = côté non prouvé).
+        sided_candidates = any((c or {}).get("side_team") for c in snapshot["automatic"].get("candidates") or []
+                               if isinstance(c, dict))
+        if sided_candidates:
+            readme += (
+                "\nCÔTÉS DU BANDEAU PROUVÉS : la colonne side_team de 04_sequences/auto_candidates.csv donne l'équipe dont le "
+                "nom a été lu de ce côté du tableau d'affichage (au moins 3 lectures concordantes) ; vide = côté non relié à "
+                "une équipe. Le candidat reste à vérifier : seul le côté du bandeau est relié à une équipe.\n"
+            )
         archive.writestr(f"{root}/00_README.txt", readme)
         export_media = [{**row, "file_url": "../05_evidence/clips/" + Path(row["file_path"]).name}
                         for row in snapshot["artifacts"] if row.get("artifact_type") == "clip"
@@ -797,6 +807,7 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
         archive.writestr(
             f"{root}/04_sequences/auto_candidates.csv",
             _csv_text(["id", "second", "event_type", "confidence", "confidence_label", "summary", "source"]
+                      + (["side_team"] if sided_candidates else [])
                       + (["partie"] if snapshot.get("youtube_capture_parts") else []) + (PART_COLS if file_parts else []),
                       _with_file_part(snapshot["automatic"]["candidates"], file_parts)),
         )

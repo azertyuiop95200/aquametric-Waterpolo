@@ -109,9 +109,13 @@ def unified_timeline(coded=None, verified=None, candidates=None, video_actions=N
         if label:  # P3-63 : « confiance LOW » brut -> libellé français (« Confiance faible »)
             from services.rating_labels import confidence_label_fr
             label = confidence_label_fr(label)
+        # P2-579 : but candidat dont le côté du bandeau est prouvé par les noms lus (P2-578) → équipe de ce côté, avec sa
+        # provenance écrite ; le candidat reste « à vérifier ».
+        side_team = str(c.get("side_team") or "").strip()
         rows.append(dict(second=_second(c.get("second")), source=SOURCE_CANDIDATE,
-                         action=c.get("event_type") or "", team="", who="",
-                         detail=" · ".join(x for x in (c.get("summary") or "", (label if label.lower().startswith("confiance") else f"confiance {label.lower()}") if label else "") if x),
+                         action=c.get("event_type") or "", team=side_team, who="",
+                         detail=" · ".join(x for x in (c.get("summary") or "", (label if label.lower().startswith("confiance") else f"confiance {label.lower()}") if label else "",
+                                                       "équipe = côté du bandeau où son nom a été lu" if side_team else "") if x),
                          match_time="", url=""))
     for a in video_actions or []:
         conf = a.get("confidence")
