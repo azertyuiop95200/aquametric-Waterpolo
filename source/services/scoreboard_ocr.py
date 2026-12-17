@@ -287,6 +287,45 @@ _JUNK_PREFIXED_PERIOD_RE = re.compile(r"(?<!\S)[^\s\d:.]{1,2}(Q[1-4])(?=\s+\d{1,
 _ORPHAN_PERIOD_LABEL_RE = re.compile(r"(?<=[A-Z]{2} )(\d{1,2})\s+QT?(?=\s*\d{1,2}\s*[:.]\s*\d{2}(?!\d))")
 
 
+# P1-573 (a) : ordinal « º » / « ° » lu « O » / « 0 » COLLÉ au numéro (« 4O CUARTO », « 3O PERIODO », « 20 TEMPO ») :
+# « 4O » devenait le nombre 40 (faux 40–4). Ramené à « 4º » quand le libellé de période suit, sans numéro après lui.
+_GLUED_ORDINAL_ZERO_RE = re.compile(
+    r"(?<![\w.,:])([1-4])[O0]\s*(?=(?:PERI[O0]D[O0]|CUARTO|TEMPO|PERI[O0]DE?|QUART(?:ER)?)\b(?!\s*[1-4]\b(?!\s*[:.,]\s*\d)))", re.I)
+# P1-573 (b) : libellé de période dans une langue NON reconnue (cyrillique / grec lu en lettres latines par l'OCR,
+# « NEPMOA 2 », « NEPIOAOE 2 » ; « SET 2 », « PART 2 », « KWARTA 2 », « 2E KWART », « 2-Я ЧЕТВЕРТЬ »…) juste devant le
+# chrono, puis le bandeau classique « ÉQUIPE a b ÉQUIPE » : le numéro de la période devenait le score à domicile (2–4
+# fabriqué). Le numéro est retiré seulement si : c'est le SEUL nombre avant le chrono, un mot d'au moins 3 lettres
+# l'accompagne, et après le chrono vient exactement « NOM a b NOM » ou « NOM a-b » (rien d'autre de numérique).
+# « CNM 4 3:12 3 GWP » (score de part et d'autre du chrono) et « CNM 3 3:12 GWP 2 12 » (chrono de possession non
+# étiqueté) restent inchangés. Période laissée inconnue : rien deviné.
+_LEADING_CLOCK_RE = re.compile(r"(?<![\d:.,])\d{1,2}\s*[:.]\s*\d{2}(?![\d])")
+_UNKNOWN_LABEL_DIGIT_RE = re.compile(r"[1-4](?:[º°.]|-?[^\W\d_]{1,3})?")
+_SCOREBOARD_TAIL_RE = re.compile(
+    r"(?:[^\W\d_]+\s+)*[^\W\d_]{2,}\s+(?:\d{1,2}\s+\d{1,2}(?:\s+[^\W\d_]+)*\s+[^\W\d_]{2,}"
+    r"|\d{1,2}\s*[-–—]+\s*\d{1,2}(?:\s+[^\W\d_]+)*)"
+)
+
+
+def _strip_unknown_period_number(canonical: str) -> str:
+    clock = _LEADING_CLOCK_RE.search(canonical)
+    if not clock:
+        return canonical
+    head, tail = canonical[:clock.start()].split(), canonical[clock.end():].strip()
+    # Sonde Tesseract réelle : « ΠΕΡΙΟΔΟΣ 2 » lu « NEPIOAO2 2 » (Σ final lu « 2 », collé au mot) → faux 2–2. Un chiffre
+    # collé à la fin d'un mot d'au moins 4 lettres est du bruit de lecture, jamais un score : retiré avec le libellé.
+    glued = [t for t in head if re.fullmatch(r"[^\W\d_]{4,}\d", t)]
+    numeric = [t for t in head if re.search(r"\d", t) and t not in glued]
+    if len(numeric) != 1 or not _UNKNOWN_LABEL_DIGIT_RE.fullmatch(numeric[0]):
+        return canonical
+    if not any(re.fullmatch(r"[^\W\d_]{3,}", t) or t in glued for t in head):
+        return canonical
+    if not _SCOREBOARD_TAIL_RE.fullmatch(tail):
+        return canonical
+    head.remove(numeric[0])
+    head = [t[:-1] if t in glued else t for t in head]
+    return " ".join(head + [canonical[clock.start():clock.end()], tail])
+
+
 def _normalize_labels(text: str) -> str:
     out = fold(text)
     out = _OVERTIME_RE.sub(" ", out)
@@ -501,7 +540,8 @@ _BREAK_ORDINAL_RE = re.compile(r"(?<![\dA-Z])[1-4]\s*(?:ST|ND|RD|TH|EME|ERE|ER|R
 
 def parse_scoreboard_text(text: str) -> dict:
     normalized = " ".join((text or "").replace("\n", " ").split())
-    canonical = _normalize_labels(_strip_shot_clock(_canonical_numeric_tokens(normalized)))
+    canonical = _normalize_labels(_strip_shot_clock(_canonical_numeric_tokens(
+        _GLUED_ORDINAL_ZERO_RE.sub(lambda m: f"{m.group(1)}º ", normalized))))
     if _PAREN_PAIR_RE.search(canonical):
         # P1-567 : paire entre parenthèses sans libellé (cumul aller-retour, score d'une autre rencontre) : retirée
         # seulement si deux autres nombres restent pour le score du match ; sinon rien changé.
@@ -514,6 +554,8 @@ def parse_scoreboard_text(text: str) -> dict:
     if misread_period:
         canonical = _MISREAD_Q1_RE.sub(" Q1 ", canonical)
     period = _parse_period(canonical)
+    if period is None and not misread_period:
+        canonical = _strip_unknown_period_number(canonical)
     clock = _parse_clock(canonical)
     numbers = _extract_numbers(canonical)
     replay, break_flag, final = _broadcast_status(normalized)

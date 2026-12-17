@@ -1723,6 +1723,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   paragraphe `#shootoutRead` dans `analysis_scoreboard_evidence.html` (« jamais comptés comme buts du match, à vérifier ») ;
   anciens instantanés sans la clé : rien affiché. `tests/test_shootout_read_notice_p2_565.py` (3).
 
+- [x] **P1-573** (passage 335, découverte et FAIT, entrées 1 « fichier vidéo », 2 « multi-fichiers » et capture YouTube,
+  lecture du tableau ; restes de P1-572) Bandeau dont le libellé de période est dans une langue NON reconnue : cyrillique /
+  grec lus en lettres latines par Tesseract (sonde RÉELLE : « ПЕРИОД 2 » → « NEPUOG 2 », « 2-Я ЧЕТВЕРТЬ » → « 2-A YMETBEPTb »,
+  « ΠΕΡΙΟΔΟΣ 2 » → « NEPIOAO2 2 »), « SET 2 », « PART 2 », « KWARTA 2 », « 2E KWART », « SFERT 2 »… devant le chrono puis
+  « CNM 4 3 GWP » : **2–4 fabriqué** à chaque lecture (2–2 pour le grec, Σ lu « 2 ») ; « 4O CUARTO » (º lu « O » collé) :
+  **40–4**. FAIT : `scoreboard_ocr._strip_unknown_period_number` (période non lue seulement) retire le numéro quand il est
+  le SEUL nombre avant le chrono, accompagné d'un mot ≥ 3 lettres, et que la suite du chrono est exactement « NOM a b NOM »
+  ou « NOM a-b » (chiffre collé à la fin d'un mot ≥ 4 lettres = bruit, retiré aussi) ; `_GLUED_ORDINAL_ZERO_RE` ramène
+  « 4O / 30 + PERIODO / CUARTO / TEMPO / PERIODE / QUART » à « 4º » (jamais si le libellé a son propre numéro). Gardes :
+  « CNM 4 3:12 3 GWP », « CNM 3 3:12 GWP 2 12 », « HOME 2 3:12 AWAY 1 » inchangés. Période laissée inconnue (rien deviné).
+  Sonde OCR Tesseract RÉELLE (8 bandeaux × fond sombre/clair) : 2/16 scores fabriqués → 0. Moteur : match « NEPUOG 1/2 » à
+  3 buts → 3 fenêtres. `tests/test_unknown_period_label_p1_573.py` (29 ; 17 échouent sans le correctif). Reste : « 42 CUARTO »
+  (º lu « 2 ») → période inconnue (score juste) ; « ABCD2 3:12 CNM 4 3 GWP » (seul chiffre collé au mot) inchangé, ambigu.
+
 - [x] **P1-572** (passage 334, découverte et FAIT, entrées 1 « fichier vidéo », 2 « multi-fichiers » et capture YouTube,
   lecture du tableau) Bandeaux ÉTRANGERS (Italie, Espagne, Allemagne, Hongrie, Serbie / Croatie, pays majeurs du
   water-polo) : « PERIODO 2 3:12 CNM 4 3 GWP », « 3° PERIODO … », « 2º CUARTO … », « CUARTO 2 … », « VIERTEL 2 … »,
@@ -10729,3 +10743,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut libellés grecs / cyrilliques, « 4O CUARTO », ou P3-1.
+
+
+### 2026-12-17 ~10:40–11:30 UTC (passage 335)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (3617ddf) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde (piste du passage 334) : libellés grecs / cyrilliques, « 4O CUARTO », langues non reconnues → **P1-573**.
+- Fait : P1-573.
+- Tests : 29 ajoutés (17 échouent sans le correctif) ; tests ciblés lecture du tableau / moteur : 1 281 passés ; suite
+  complète locale Python 3.12 avant push : 4 037 passés, 54 sautés, 2 fichiers rapidocr ignorés (environnement), 13 min 58.
+- Lacunes : aucune nouvelle ; « match en mi-temps » toujours absent du codage (pas de demande).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut P3-1 (code mort `capture_turbo_routes_v4…v15`) ou bandeaux à deux lignes avec libellé étranger.
