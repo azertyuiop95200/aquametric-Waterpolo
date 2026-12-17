@@ -24,6 +24,20 @@ _LIVE_PERIOD_RE = re.compile(r"(?<![A-Z0-9])(?:Q|P|PER)\s*[1-4](?![A-Z0-9])|(?<!
 _LIVE_CLOCK_RE = re.compile(r"(?<![\d:.])([0-9])\s*[:.]\s*([0-5]\d)(?![\d:.])")
 
 
+# P1-566 : libellé EXPLICITE de séance de tirs au but (« PSO 0:00 », « SHOOT-OUT », « PENALTY SHOOTOUT », « TIRS AU BUT »,
+# « SÉANCE DE TIRS », « SO 0:00 »). Une vidéo (ou une partie, ou un extrait YouTube) qui commence à la séance n'a aucune
+# ligne de Q4 avant : chaque tir au but réussi devenait un but du match (sonde : 6 buts fabriqués). « SO » seul n'est
+# retenu que juste devant un chrono ; « PENALTY » / « PEN » seuls (penalty de 5 m pendant le jeu) ne le sont jamais.
+SHOOTOUT_RE = re.compile(
+    r"(?<![A-Z0-9])(?:PSO|SHOOT\s*-?\s*OUTS?|TIRS?\s+AU\s+BUT|SEANCE\s+DE\s+TIRS"
+    r"|SO\s*[1-9]?(?=\s+\d{1,2}\s*[:.]\s*\d{2}(?!\d)))(?![A-Z])"
+)
+
+
+def is_shootout_status(text: str | None) -> bool:
+    return bool(SHOOTOUT_RE.search(fold(text)))
+
+
 def is_final_status(text: str | None) -> bool:
     """Statut « fin de match » (P1-561) : phase de compétition retirée, « FINAL » seul ignoré si chrono en cours."""
     folded = COMPETITION_STAGE_RE.sub(" ", fold(text))

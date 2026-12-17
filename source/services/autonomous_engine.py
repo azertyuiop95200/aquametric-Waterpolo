@@ -11,7 +11,7 @@ from dataclasses import dataclass, asdict
 from typing import Any
 import re
 
-from services.broadcast_status import BREAK_RE, REPLAY_RE, fold, is_final_status
+from services.broadcast_status import BREAK_RE, REPLAY_RE, fold, is_final_status, is_shootout_status
 
 
 @dataclass
@@ -447,6 +447,7 @@ def _relabel_shootout(rows: list[dict], candidates: list[AutoCandidate]) -> None
     égalité = séance de tirs au but : ces changements sont gardés comme « tir au but de la séance », jamais comptés
     comme buts du match. Un seul changement (but à la sirène) ou un changement qui amène l'égalité reste inchangé.
     """
+    _relabel_explicit_shootout(rows, candidates)
     for t0, t1 in _frozen_end_stretches(rows):
         inside = sorted(
             (c for c in candidates
@@ -460,19 +461,47 @@ def _relabel_shootout(rows: list[dict], candidates: list[AutoCandidate]) -> None
             continue
         shootout = inside[first_tied:]
         tied = shootout[0].evidence["before"]
+        reason = (f"chrono figé à 0:00 en fin de match depuis {tied[0]}-{tied[1]}, "
+                  f"{len(shootout)} changements du bandeau")
         for cand in shootout:
-            side = cand.evidence.get("side") or ("home" if cand.event_type.endswith("home") else "away")
-            cand.event_type = f"shootout_goal_candidate_{side}"
-            cand.confidence = min(float(cand.confidence), 0.6)
-            cand.confidence_label = confidence_label(cand.confidence)
-            cand.summary = (
-                f"Séance de tirs au but probable (chrono figé à 0:00 en fin de match depuis {tied[0]}-{tied[1]}, "
-                f"{len(shootout)} changements du bandeau) : tir au but réussi, jamais compté comme but du match — "
-                f"à vérifier. {cand.summary}"
-            )
-            cand.evidence["counting_rule"] = "penalty shootout: never a match goal"
-            cand.evidence["play_state"] = "penalty_shootout_frozen_clock"
-            cand.evidence["shootout_start_score"] = list(tied)
+            _mark_shootout(cand, reason, "penalty_shootout_frozen_clock", tied)
+
+
+def _mark_shootout(cand: AutoCandidate, reason: str, play_state: str, start_score) -> None:
+    side = cand.evidence.get("side") or ("home" if cand.event_type.endswith("home") else "away")
+    cand.event_type = f"shootout_goal_candidate_{side}"
+    cand.confidence = min(float(cand.confidence), 0.6)
+    cand.confidence_label = confidence_label(cand.confidence)
+    cand.summary = (
+        f"Séance de tirs au but probable ({reason}) : tir au but réussi, jamais compté comme but du match — "
+        f"à vérifier. {cand.summary}"
+    )
+    cand.evidence["counting_rule"] = "penalty shootout: never a match goal"
+    cand.evidence["play_state"] = play_state
+    if start_score is not None:
+        cand.evidence["shootout_start_score"] = list(start_score)
+
+
+def _relabel_explicit_shootout(rows: list[dict], candidates: list[AutoCandidate]) -> None:
+    """P1-566 : changement de score lu sur un bandeau qui AFFICHE la séance (« PSO 0:00 », « SHOOT-OUT », « TIRS AU BUT »).
+
+    Une vidéo, une partie ou un extrait qui commence à la séance n'a aucune ligne de Q4 avant (`_frozen_end_stretches`
+    ne la voit pas) : chaque tir au but réussi devenait un but du match. Le libellé suffit : ni égalité de départ ni
+    nombre minimal de changements exigés. Le libellé doit être lu dans l'intervalle du changement (avant ou après).
+    """
+    labelled = [float(r.get("second", 0) or 0) for r in rows
+                if is_shootout_status(str(r.get("normalized_text") or r.get("raw_text") or ""))]
+    if not labelled:
+        return
+    for cand in candidates:
+        if not cand.event_type.startswith(("goal_candidate", "score_change_window")):
+            continue
+        t0 = float(cand.evidence.get("bracket_start_second", cand.second))
+        t1 = float(cand.evidence.get("bracket_end_second", cand.second))
+        if any(t0 <= s <= t1 for s in labelled):
+            before = cand.evidence.get("before")
+            start = before if isinstance(before, (list, tuple)) and len(before) == 2 else None
+            _mark_shootout(cand, "libellé de séance de tirs au but lu au bandeau", "penalty_shootout_label", start)
 
 
 def infer_candidates(observations: list[dict], interesting_moments: list[dict]) -> list[AutoCandidate]:

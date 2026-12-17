@@ -1723,6 +1723,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   paragraphe `#shootoutRead` dans `analysis_scoreboard_evidence.html` (« jamais comptés comme buts du match, à vérifier ») ;
   anciens instantanés sans la clé : rien affiché. `tests/test_shootout_read_notice_p2_565.py` (3).
 
+- [x] **P1-566** (passage 329, découverte et FAIT, entrées 1 « fichier vidéo », 2 « multi-fichiers » et capture YouTube,
+  moteur `infer_candidates`) Vidéo, partie ou extrait qui COMMENCE à la séance de tirs au but avec un libellé explicite au
+  bandeau (« PSO 0:00 CNM 10-10 GWP », « SHOOT-OUT 0:00 », « SO 0:00 », « PENALTY SHOOTOUT », « TIRS AU BUT ») : aucune ligne
+  de Q4 avant → `_frozen_end_stretches` (P1-564) ne voyait rien et **chaque tir au but réussi devenait un but du match
+  confirmé (sonde : 6 buts fabriqués, que la séance parte de 0-0 ou de 10-10)**. FAIT : `broadcast_status.SHOOTOUT_RE` /
+  `is_shootout_status` (« SO » seul seulement juste devant un chrono ; « PENALTY » / « PEN » seuls — penalty de 5 m en jeu —
+  jamais) ; `autonomous_engine._relabel_explicit_shootout` (libellé lu dans l'intervalle du changement → même type
+  `shootout_goal_candidate_*`, `play_state` « penalty_shootout_label », confiance ≤ 0,6, à vérifier ; ni égalité de départ ni
+  nombre minimal de changements exigés), corps commun `_mark_shootout`. Égalisation à la sirène en Q4 avant une séance
+  libellée : toujours un but. Sonde OCR Tesseract RÉELLE (4 bandeaux × fond sombre/clair) : libellé lu 8/8.
+  `tests/test_shootout_label_p1_566.py` (26 ; 14 échouent sans le correctif).
+  Reste : « FINAL Q4 0:12 » (écran de fin à chrono figé non nul) toujours ambigu avec une finale de compétition en cours —
+  laissé tel quel (impact : aucun but créé, seul le score final est relu).
+
 - [x] **P1-559** (passage 325, découverte et FAIT, sonde « écran d'annonce entre deux périodes ») Sonde RÉELLE (vidéo
   H.264 160 s 1280×720, 12 joueuses mobiles, public qui défile, bandeau « Qn m:ss CNM h - a GWP » en haut à gauche, pause
   60–85 s avec « CNM h-a GWP NEXT: Q2 m:ss » / « 2ND QUARTER STARTS IN m:ss » / « QUARTER BREAK m:ss », buts à 58 / 59,5 /
@@ -10526,3 +10540,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut sonde vidéo réelle (`scan_local_video`) d'une fin de match avec prolongation puis tirs au but, ou P3-1.
+
+
+### 2026-12-17 ~04:40–05:20 UTC (passage 329)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (8f80ca1) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde nouvelle (piste du passage 328, séance de tirs au but) : vidéo / partie / extrait qui commence à la séance avec un
+  libellé « PSO » / « SHOOT-OUT » / « SO 0:00 » → 6 buts du match fabriqués → **P1-566** (0 ; libellé OCR réel 8/8).
+- Fait : P1-566.
+- Tests : 26 ajoutés (14 échouent sans le correctif) ; suite complète locale Python 3.12 avant push : 3 819 passés, 54 sautés, 12 désélectionnés (fichiers rapidocr absents), 12 min 26.
+- Lacunes : « FINAL Q4 0:12 » laissé ambigu (sans effet sur les buts) ; séance sans libellé ni chrono déjà non lue.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut sonde vidéo réelle (`scan_local_video`) d'une partie qui commence en prolongation / séance, ou P3-1.
