@@ -1723,6 +1723,30 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   paragraphe `#shootoutRead` dans `analysis_scoreboard_evidence.html` (« jamais comptés comme buts du match, à vérifier ») ;
   anciens instantanés sans la clé : rien affiché. `tests/test_shootout_read_notice_p2_565.py` (3).
 
+- [x] **P1-582** (passage 342, FAIT, entrées 1 et 2 — import de fichiers de stats) Sonde par fuzzing de l'import
+  (`merge_csv_files` + `generate_report`, 2 000 jeux CSV aléatoires) : une période « 1e309 » / « inf » / « 1E999 » faisait
+  planter l'import (OverflowError dans `app_bridge._rising_clock_hint`, non attrapée → erreur 500, aucun fichier importé).
+  FAIT : OverflowError attrapée (la ligne était déjà rejetée « periode illisible » par la validation, seul le contrôle du
+  chrono croissant plantait). `tests/test_analytics_import_overflow_period.py` (4, tous échouent sans le correctif).
+  Sondes sans plantage : 2 000 fichiers JSON aléatoires, 1 500 classeurs .xlsx aléatoires (dates, heures, durées, erreurs
+  Excel), 3 000 feuilles de totaux / tableaux d'équipes aléatoires (`box_score.parse_files`, `team_sheet`).
+  Sondes de cohérence sans écart : comparatif HTML du rapport = `statistiques_equipes.csv` (600 codages, arrondi des %),
+  buts du tableur = buts de la frise (300), stats gardienne : cadrés subis = arrêts + buts, Σ arrêts ≤ arrêts d'équipe,
+  Σ buts encaissés ≤ buts adverses (800), avec prolongations et tirs au but.
+
+- [x] **P3-583** (passage 342, FAIT, rapport d'un match masculin) Sonde du texte visible des rapports « hommes » (200
+  codages) : « Fautive » (en-tête de la table des exclusions), « codés avec la fautive », « fautive ni provocatrice »,
+  « Passes avec émettrice et receveuse », « #11 – exclue pour le reste du match », « Alpha #4, exclue à P4 03:09 »,
+  « alors qu'elle est exclue » restaient au féminin. FAIT (`analytics/wording.py`) : noms fautive / provocatrice /
+  émettrice / receveuse ; « exclue » suivi de « pour le reste du match » ou « à P… » ; « équipe fautive » / « quelle
+  équipe est fautive » (adjectif de l'équipe) laissés au féminin (`_ADJ_OF_TEAM`), noms de colonnes cités inchangés.
+  `tests/test_report_wording_men_fautive_p3_583.py` (4).
+
+- [x] **P3-581** (passage 342, FAIT, piste du passage 341) La ligne « Passes décisives (hors penalties) » du rapport omettait
+  l'équipe dont aucune passeuse n'est codée (lu comme un oubli). FAIT : `report.assist_coverage_note` la cite « <équipe> :
+  passeuses non codées (N buts sans mesure de passe décisive) » quand l'autre équipe a des passeuses codées (aucune note si
+  aucune équipe n'en a, inchangé). `tests/test_analytics_assist_coverage.py` (+1).
+
 - [x] **P1-580** (passage 341, FAIT, entrées 1 et 2 — fichiers de stats / codage, tableur équipes + cumul de saison)
   Sonde (codage aléatoire, cohérence joueuses / équipes / périodes) : une équipe qui marque sans passeuse codée et sans
   passe codée a des passes décisives INCONNUES (P1-105 : colonnes joueuses vides, rapport « – »), mais la ligne « Passes
@@ -10937,3 +10961,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut autres sondes de cohérence aléatoires (rapport HTML ↔ tableurs, feuille de totaux ↔ codage).
+
+
+### 2026-12-17 ~17:40–18:25 UTC (passage 342)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (26c1df5) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Fait : **P3-581** (piste du passage 341), **P1-582** (plantage 500 de l'import trouvé par fuzzing), **P3-583** (rapport
+  masculin : fautif / provocateur / émetteur / receveur / exclu).
+- Sondes sans écart (détail dans P1-582) : fuzzing CSV / JSON / .xlsx / feuilles de totaux / tableaux d'équipes,
+  comparatif HTML ↔ tableur équipes, frise ↔ buts, cohérence gardienne.
+- Tests : 9 ajoutés ; tests ciblés analytics + accord masculin : 1 002 passés ; suite complète locale Python 3.12 (P3-581 +
+  P1-582) : 4 148 passés, 47 sautés, 2 fichiers rapidocr ignorés (environnement), 13 min 08 ; relancée avec P3-583 avant push : 4 152 passés, 47 sautés, 14 min 02.
+- Outil : pour éditer pendant que la suite complète tourne, travailler dans un `git worktree` du scratchpad puis
+  `cherry-pick` (la suite lit le dépôt principal).
+- Lacunes : aucune nouvelle.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut fuzzing des routes HTTP d'import (noms de fichiers, encodages, multipart), ou sondes d'accord masculin des pages
+  de match (codage, résultat) au-delà du rapport.
