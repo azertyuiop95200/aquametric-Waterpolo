@@ -1734,6 +1734,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   buts du tableur = buts de la frise (300), stats gardienne : cadrés subis = arrêts + buts, Σ arrêts ≤ arrêts d'équipe,
   Σ buts encaissés ≤ buts adverses (800), avec prolongations et tirs au but.
 
+- [x] **P1-591** (passage 345, FAIT, entrées 1 et 2 — page de codage) Durée de période (ou de prolongation) réglée hors
+  de la liste déroulante de la page de codage (8/7/6/5 min ; 3/4/5 min) — 7 min 30 importée par `/stats/import/new`,
+  10 min par l'API ou la station : aucune option sélectionnée, le navigateur prenait la première (8 min) et le PREMIER
+  enregistrement automatique du codage écrasait la vraie durée (chronos et temps de jeu recalculés sur 8 min, sans
+  message). FAIT : option « 7 min 30 (réglée) » ajoutée et sélectionnée (valeur en minutes décimales, lue telle quelle par
+  le serveur et le JS de correction de chrono). `tests/test_coding_page_custom_period_p1_591.py` (2, le 1ᵉʳ échoue sans
+  le correctif).
+
 - [x] **P1-588** (passage 344, FAIT, toutes entrées — chronologie unifiée, robustesse) `unified_timeline._second` gardait
   un instant infini (`float('inf') >= 0`) : `video_clock` levait OverflowError et toute la chronologie (page résultat,
   candidats à revoir de la page de codage) tombait. Sources actuelles déjà filtrées (import : P1-222/P1-587 ; Gemini :
@@ -1749,6 +1757,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   jamais 300 chiffres). Durée connue : règle P1-225 inchangée. `tests/test_video_s_too_large_p1_587.py` (2) ; test P1-225
   « durée inconnue = rien n'est touché » conservé avec un instant plausible (50 000 s) au lieu de 1e9 s (31 ans), décision
   documentée ici (même intention, valeur impossible désormais traitée).
+
+- [x] **P3-589** (passage 345, FAIT — lacune du passage 344) `review_candidates.total` comptait les lignes de la
+  chronologie déjà tronquée à 2 000 : « Candidats à vérifier (2000) » pour 2 500 candidats placés. FAIT :
+  `unified_timeline` renvoie `timed_counts` (lignes avec instant par source, avant troncature) ; total réel et
+  `truncated` calculé sur ce total. `tests/test_review_candidates_total_p3_589.py` (3).
+
+- [x] **P3-590** (passage 345, FAIT) Durée de période écrite « 7 min 30 », « 7'30 », « 7m30s », « 7 min 30 s » refusée
+  comme illisible (import de stats, API). FAIT : `parse_period_length` accepte minutes + secondes (0–59) ; « 7'75 » reste
+  refusé ; message d'erreur cite ce format. Non traité (ambigu, documenté) : « 7.30 » reste lu 7,3 min (438 s).
+  `tests/test_period_length_min_sec_p3_590.py` (13).
 
 - [x] **P3-586** (passage 344, FAIT, page de codage d'un match masculin — lacune du passage 343) Messages JavaScript de
   correction « passeuse décisive #7 retirée », « joueuse #4 qui a provoqué retirée », « gardienne retirée » : le participe
