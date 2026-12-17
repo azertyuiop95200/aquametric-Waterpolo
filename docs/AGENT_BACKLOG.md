@@ -1723,6 +1723,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   paragraphe `#shootoutRead` dans `analysis_scoreboard_evidence.html` (« jamais comptés comme buts du match, à vérifier ») ;
   anciens instantanés sans la clé : rien affiché. `tests/test_shootout_read_notice_p2_565.py` (3).
 
+- [x] **P1-572** (passage 334, découverte et FAIT, entrées 1 « fichier vidéo », 2 « multi-fichiers » et capture YouTube,
+  lecture du tableau) Bandeaux ÉTRANGERS (Italie, Espagne, Allemagne, Hongrie, Serbie / Croatie, pays majeurs du
+  water-polo) : « PERIODO 2 3:12 CNM 4 3 GWP », « 3° PERIODO … », « 2º CUARTO … », « CUARTO 2 … », « VIERTEL 2 … »,
+  « 2° TEMPO … », « TEMPO 2 … », « 2ÈME 3:12 … » fabriquaient **2–4** (le numéro de la période devenait le score de
+  l'équipe à domicile, à chaque lecture du match) ; « 2. VIERTEL », « 2. NEGYED », « 2. ČETVRTINA » : période inconnue.
+  FAIT : `scoreboard_ocr._FOREIGN_QUARTER_AFTER_RE` / `_FOREIGN_QUARTER_BEFORE_RE` (PERIODO, CUARTO, VIERTEL, NEGYED,
+  ČETVRTINA, ordinal « º ° . O A ST ND… » accepté) → « Q{n} » ; `_UNKNOWN_PERIOD_LABEL_RE` retire « TEMPO n » / « n° TEMPO »
+  (quart en water-polo italien mais mi-temps au football : période inconnue, rien deviné) et un ordinal seul juste devant le
+  chrono (« 2ÈME 3:12 », « 1ER 5:40 ») ; numéro suivi de « :ss » jamais pris. Sonde OCR Tesseract RÉELLE (6 bandeaux ×
+  fond sombre/clair) : 8/12 scores fabriqués → 0, périodes 10/10 justes (TEMPO inconnue). Moteur : match « PERIODO 1/2 » à
+  3 buts → 3 fenêtres, périodes [1, 2], plus aucun score fabriqué. `tests/test_foreign_quarter_label_p1_572.py` (26 ; 16
+  échouent sans le correctif). Reste : « 4O CUARTO » (º lu « O » collé au chiffre → « 40 ») non traité ; grec / cyrillique
+  non sondés.
+
 - [x] **P1-571** (passage 334, découverte et FAIT, entrées 1 « fichier vidéo », 2 « multi-fichiers » et capture YouTube,
   lecture du tableau + rapport statistique ; reste laissé par P1-570) Match en deux MI-TEMPS affiché en anglais / abrégé :
   « 1ST HALF » / « 2ND HALF » étaient lus périodes 1 / 2 = Q1 / Q2 → frise « Période 1 / Période 2 », et surtout
@@ -10699,15 +10713,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   à défaut matchs en mi-temps de bout en bout (frise des périodes, `missing_periods` avec « 2ND HALF » = 2), ou P3-1.
 
 
-### 2026-12-17 ~09:40–10:20 UTC (passage 334)
+### 2026-12-17 ~09:40–10:40 UTC (passage 334)
 - Audit : CI « AquaMetric V12.2 CI » de main VERTE (a32951d) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
   yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
 - Sonde (piste du passage 333) : match en mi-temps à libellés anglais / abrégés → **P1-571** (« 2ND HALF » = Q2 dans la
   frise et le rapport statistique ; 2–4 / 1–1 fabriqués avec « HALF 2 », « H2 », « 2H », « HALF 1 »).
-- Fait : P1-571.
-- Tests : 23 ajoutés (13 échouent sans le correctif) ; tests ciblés lecture du tableau / moteur : 627 passés ; suite
+- Sonde nouvelle : bandeaux étrangers (italien, espagnol, allemand, hongrois, serbo-croate) → **P1-572** (« PERIODO 2 »,
+  « CUARTO 2 », « VIERTEL 2 », « TEMPO 2 »… : 2–4 fabriqué à chaque lecture).
+- Fait : P1-571, P1-572.
+- Tests : P1-572 : 26 ajoutés (16 échouent sans le correctif) ; suite complète locale Python 3.12 avant push : 4 008 passés,
+  54 sautés, 2 fichiers rapidocr ignorés (environnement), 13 min 53.
+  P1-571 : 23 ajoutés (13 échouent sans le correctif) ; tests ciblés lecture du tableau / moteur : 627 passés ; suite
   complète locale Python 3.12 avant push : 3 982 passés, 54 sautés, 2 fichiers rapidocr ignorés (environnement), 13 min 08.
 - Lacunes : aucun modèle « match en mi-temps » dans le codage (4 quarts partout) — non traité, pas de demande.
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
-  à défaut autres libellés de bandeau (« PER. 2 », « 2ND PER », allemand / espagnol / italien), ou P3-1.
+  à défaut libellés grecs / cyrilliques, « 4O CUARTO », ou P3-1.

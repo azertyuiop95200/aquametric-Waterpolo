@@ -222,6 +222,19 @@ _HALF_PERIOD_LABEL_RE = re.compile(
     r"|\bHALF\s*[12]\b(?!\s*[:.,]\s*\d)|\bH\s?[12]\b(?!\s*[:.,]\s*\d)|\b[12]H\b"
 )
 _PERIOD_AFTER_RE = re.compile(r"\b(?:PERI[O0]DE?|QUART(?:ER)?|QTR|QT)\s*([1-4])\b(?![:.,'’]\d)")
+# P1-572 : bandeaux étrangers (« PERIODO 2 », « 3° PERIODO », « 2º CUARTO », « CUARTO 2 », « VIERTEL 2 », « 2. VIERTEL »,
+# « 2. NEGYED », « 2. ČETVRTINA ») : le numéro de la période devenait le score de l'équipe à domicile (2–4 fabriqué) ou la
+# période restait inconnue. Quart-temps nommé → « Q2 ». « TEMPO » (quart en water-polo italien, mi-temps au football) et
+# un ordinal seul devant le chrono (« 2ÈME 3:12 ») : libellé retiré, période inconnue (rien deviné). Numéro suivi de
+# « :ss » (minutes du chrono) jamais pris.
+_FOREIGN_QUARTER = r"(?:PERI[O0]D[O0]|CUARTO|VIERTEL|NEGYED|[CČ]ETVRTINA)"
+_FOREIGN_QUARTER_AFTER_RE = re.compile(r"\b" + _FOREIGN_QUARTER + r"\s*([1-4])\b(?![:.,'’]\d)")
+_FOREIGN_QUARTER_BEFORE_RE = re.compile(
+    r"(?<![\d.,:])([1-4])\s*(?:[º°.]|ST|ND|RD|TH|EME|ERE|ER|E|O|A)?\s*" + _FOREIGN_QUARTER + r"\b")
+_UNKNOWN_PERIOD_LABEL_RE = re.compile(
+    r"(?<![\d.,:])[1-4]\s*(?:[º°.]|O|A)?\s*TEMPO\b|\bTEMPO\s*[1-4]\b(?![:.,'’]\d)"
+    r"|(?<![\d.,:])\b[1-4]\s*(?:EME|ERE|ER|E)\b(?=\s*\d{1,2}\s*[:.]\s*\d{2}(?!\d))"
+)
 # P1-537 : « 2/4 » (période sur 4) et chrono à l'apostrophe « 4'12 » / « 4'12'' » (bandeaux européens) lus comme
 # des scores (2-4, 4-12).
 _PERIOD_OUT_OF_FOUR_RE = re.compile(r"(?<![\d/])([1-4])\s*/\s*4(?![\d/])")
@@ -283,6 +296,9 @@ def _normalize_labels(text: str) -> str:
     out = _ORPHAN_PERIOD_LABEL_RE.sub(lambda m: f"{m.group(1)} ", out)
     out = _APOSTROPHE_CLOCK_RE.sub(lambda m: f" {m.group(1)}:{m.group(2)} ", out)
     out = _PERIOD_OUT_OF_FOUR_RE.sub(lambda m: f" Q{m.group(1)} ", out)
+    out = _UNKNOWN_PERIOD_LABEL_RE.sub(" ", out)
+    out = _FOREIGN_QUARTER_AFTER_RE.sub(lambda m: f" Q{m.group(1)} ", out)
+    out = _FOREIGN_QUARTER_BEFORE_RE.sub(lambda m: f" Q{m.group(1)} ", out)
     out = _PERIOD_BEFORE_RE.sub(lambda m: f" Q{m.group(1)} ", out)
     out = _PERIOD_AFTER_RE.sub(lambda m: f" Q{m.group(1)} ", out)
     out = _CAP_NUMBER_RE.sub(" ", out)
