@@ -13,7 +13,7 @@ def choose_video_paths(window, webview):
             mode, allow_multiple=True,
             file_types=('Vidéos (*.mp4;*.mov;*.m4v;*.webm;*.mkv;*.avi)',),
         )
-    except (AttributeError, RuntimeError) as exc:
+    except (AttributeError, RuntimeError, OSError) as exc:
         raise ValueError('Sélection native impossible : réessayez ou utilisez le glisser-déposer.') from exc
     if selected is None:
         return []
