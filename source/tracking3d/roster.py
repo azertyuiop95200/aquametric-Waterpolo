@@ -88,19 +88,17 @@ class _Slot:
     seg = None            # numéro de période de jeu par image (entre deux arrêts de jeu), voir stoppages()
 
     def cost(self, pc, fps):
-        """Coût d'ajout du morceau (None = impossible). Deux numéros différents dans une même place : impossible
-        dans la même période de jeu (une joueuse ne change pas de numéro), possible après un arrêt de jeu
-        (remplacement), mais pénalisé."""
+        """Coût d'ajout du morceau (None = impossible). Deux numéros différents dans une même place = un
+        remplacement : permis à tout moment (règlement : remplacements aussi en cours de jeu), seulement plus
+        probable pendant un arrêt de jeu (habitude, pas une règle) : pénalité plus faible après un arrêt."""
         penalty = 0.0
         if pc["num"] is not None:
             other = [q for q in self.pieces if q["num"] is not None and q["num"] != pc["num"]]
             if other:
-                if self.seg is None:
-                    return None
-                s0 = self.seg[int(pc["idx"][0])]
-                if any(self.seg[int(q["idx"][0])] == s0 or self.seg[int(q["idx"][-1])] == s0 for q in other):
-                    return None
-                penalty = 6.0
+                s0 = self.seg[int(pc["idx"][0])] if self.seg is not None else 0
+                same = self.seg is None or any(self.seg[int(q["idx"][0])] == s0 or self.seg[int(q["idx"][-1])] == s0
+                                               for q in other)
+                penalty = 8.0 if same else 3.0
         idx = pc["idx"]
         a, b = int(idx[0]), int(idx[-1])
         if self.occ[idx].any():
@@ -221,44 +219,29 @@ def stoppages(players, fps, n, slow=0.35, min_s=4.0, with_still=False):
 
 
 def _number_groups(slot, gk):
-    """Place de l'effectif séparée par numéro lu. Une période de jeu sans numéro lu garde la joueuse de la
-    période précédente (pas de remplacement sans arrêt), sinon celle de la suivante. Gardienne : 1 ou 13,
-    le 1 si rien n'est lu. Le numéro lu sur un morceau vaut pour tout le suivi de la joueuse, même avant."""
+    """Place de l'effectif séparée par numéro lu. Un morceau non lu prend le numéro du morceau lu le plus proche
+    dans le temps (même période de jeu d'abord), donc le numéro lu vaut aussi pour le suivi d'avant la lecture.
+    Gardienne : 1 ou 13, le 1 si rien n'est lu."""
     key = "gnum" if gk else "num"
     valid = (lambda v: v in GK_NUMBERS) if gk else (lambda v: isinstance(v, int))
-    pcs = sorted(slot.pieces, key=lambda q: int(q["idx"][0]))
     seg = slot.seg
-    segs = {}
-    for q in pcs:
-        segs.setdefault(int(seg[int(q["idx"][0])]) if seg is not None else 0, []).append(q)
-    order = sorted(segs)
-    num_of = {}
-    for k in order:
-        nums = [q[key] for q in segs[k] if valid(q.get(key))]
-        num_of[k] = max(set(nums), key=nums.count) if nums else None
-    last = None
-    for k in order:                       # report vers l'avant : la joueuse continue
-        if num_of[k] is None:
-            num_of[k] = last
-        last = num_of[k]
-    nxt = None
-    for k in reversed(order):             # début du quart-temps : numéro lu plus tard
-        if num_of[k] is None:
-            num_of[k] = nxt
-        nxt = num_of[k]
+    pcs = sorted(slot.pieces, key=lambda q: int(q["idx"][0]))
+    known = [(int(q["idx"][0]), int(q["idx"][-1]), q[key]) for q in pcs if valid(q.get(key))]
     by = {}
-    for k in order:
-        known = [(int(q["idx"][0]), int(q["idx"][-1]), q[key]) for q in segs[k] if valid(q.get(key))]
-        for q in segs[k]:
-            num = q[key] if valid(q.get(key)) else None
-            if num is None and known:          # dans la période : le morceau lu le plus proche dans le temps
-                a0, b0 = int(q["idx"][0]), int(q["idx"][-1])
-                num = min(known, key=lambda t: max(t[0] - b0, a0 - t[1], 0))[2]
-            if num is None:
-                num = num_of[k]
-            if num is None and gk:
-                num = 1
-            by.setdefault(num, []).append(q)
+    for q in pcs:
+        num = q[key] if valid(q.get(key)) else None
+        if num is None and known:
+            a0, b0 = int(q["idx"][0]), int(q["idx"][-1])
+            s0 = seg[a0] if seg is not None else 0
+
+            def dist(t):
+                gap = max(t[0] - b0, a0 - t[1], 0)
+                other_period = seg is not None and seg[t[0]] != s0 and seg[t[1]] != s0
+                return gap + (10 ** 6 if other_period else 0)
+            num = min(known, key=dist)[2]
+        if num is None and gk:
+            num = 1
+        by.setdefault(num, []).append(q)
     return sorted(by.items(), key=lambda t: (t[0] is None, t[0] or 0))
 
 
@@ -275,6 +258,34 @@ def _gk_groups(slot):
             num = min(known, key=lambda t: max(t[0] - b, a - t[1], 0))[2]
         by.setdefault(num if num is not None else 1, []).append(q)
     return sorted(by.items())
+
+
+def _play_mask(pcs, groups, seg, stop, n):
+    """R47 : temps de jeu d'une joueuse. Sa place est occupée de la première à la dernière période de jeu où
+    une joueuse de cette place est vue (hors champ = toujours dans l'eau). Chaque instant revient à la joueuse
+    de la place vue le plus près dans le temps (un remplacement coupe donc la place au bon moment) ; les arrêts
+    de jeu ne comptent pas."""
+    allp = [q for _, g in groups for q in g]
+    ks = [int(seg[int(q["idx"][0])]) for q in allp] + [int(seg[int(q["idx"][-1])]) for q in allp]
+    span = (seg >= min(ks)) & (seg <= max(ks))
+    mine = np.zeros(n, bool)
+    for q in pcs:
+        mine[q["idx"]] = True
+    obs_any = np.zeros(n, bool)
+    for q in allp:
+        obs_any[q["idx"]] = True
+    f_all = np.flatnonzero(obs_any)
+    f_mine = np.flatnonzero(mine)
+    if len(f_mine) == 0:
+        return np.zeros(n, bool)
+    t = np.arange(n)
+    k = np.clip(np.searchsorted(f_all, t), 1, len(f_all) - 1) if len(f_all) > 1 else np.zeros(n, int)
+    if len(f_all) > 1:
+        left, right = f_all[k - 1], f_all[k]
+        near = np.where(np.abs(t - left) <= np.abs(right - t), left, right)
+    else:
+        near = np.full(n, f_all[0])
+    return span & mine[near] & ~stop
 
 
 def consolidate(players, cfg, fps, n, numbers=None, log=print):
@@ -352,10 +363,7 @@ def consolidate(players, cfg, fps, n, numbers=None, log=print):
                         label = f"G{tc.label}{num}" if gk else f"{tc.label}{num}"
                     else:
                         label = f"{tc.label}?{k}"
-                    # R47 : temps de jeu = toutes les périodes de jeu entre la première et la dernière où la
-                    # joueuse est vue (hors champ = toujours dans l'eau ; on ne sort qu'aux arrêts), arrêts exclus
-                    ks = [int(seg[int(q["idx"][0])]) for q in pcs] + [int(seg[int(q["idx"][-1])]) for q in pcs]
-                    jeu = (seg >= min(ks)) & (seg <= max(ks)) & ~stop
+                    jeu = _play_mask(pcs, groups, seg, stop, n)
                     out[gid] = {"jeu": jeu, "cls": "GK" if gk else team, "team": team, "team_name": tc.name, "number": num,
                                 "label": label, "traj": tr, "pix": pix,
                                 "track_ids": [t for q in pcs for t in q["track_ids"]],

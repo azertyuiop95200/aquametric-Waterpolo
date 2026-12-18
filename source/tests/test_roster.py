@@ -121,3 +121,20 @@ def test_playing_time_counts_out_of_view_but_not_stoppages():
     (p,) = [q for q in out.values() if q["team"] == "A"]
     jeu_s = p["jeu"].sum() / fps
     assert 100 < jeu_s < 115, jeu_s                 # 120 s moins l'arrêt (environ 10 s)
+
+
+def test_substitution_during_play_is_allowed():
+    """Remplacement sans arrêt de jeu (permis par le règlement) : la n°4 puis la n°9 sur la même place."""
+    fps, n = 5, 600
+    cfg = types.SimpleNamespace(team_a=types.SimpleNamespace(label="G", name="Granville"),
+                                team_b=types.SimpleNamespace(label="C", name="CNM"))
+    t = np.arange(n) / fps
+    path = np.c_[10 + 3 * np.sin(t / 3), 10 + 3 * np.cos(t / 4)]
+    players = {}
+    for i, (a, b) in enumerate([(0, 140), (150, 290), (310, 440), (445, 599)], start=1):
+        tr = np.full((n, 2), np.nan); tr[a:b] = path[a:b]
+        players[i] = {"team": "A", "cls": "A", "traj": tr, "pix": None, "track_ids": [i]}
+    players[99] = _witness(n, fps, stop=(0, 0))
+    out, _ = consolidate(players, cfg, fps, n, numbers={"1": 4, "4": 9}, log=lambda *a: None)
+    lab = {p["label"]: p["pistes"] for p in out.values() if p["team"] == "A"}
+    assert set(lab) == {"G4", "G9"} and {1, 2} <= set(lab["G4"]) and 4 in lab["G9"], lab
