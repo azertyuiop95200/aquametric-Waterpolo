@@ -1750,6 +1750,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   l'ajout d'une partie pendant le calcul du match entier, qui démarre dès l'ouverture de la page du match : la carte
   « Ajouter une partie » était inutilisable juste après l'ouverture (même gêne que P2-608). FAIT : refus retiré (le calcul
   en cours porte sur l'ancienne liste, la page suivante le relance). Test `test_add_accepted_while_whole_match_is_computing`.
+- [x] **P3-612** (passage 353, FAIT, logiciel local — vérification Chromium demandée au passage 352) Rapport du match
+  local vu dans Chromium (390 px) : carte « Parties du match » OK (ajouter / descendre / confirmation « Retirer » /
+  retrait), mais le tableau « Par quart-temps » (10 colonnes) élargissait TOUTE la page (scrollWidth 667 px pour 390) et
+  les boutons Retirer / Monter / Descendre / Supprimer ce match étaient des boutons bruts. FAIT : tableaux des cartes
+  défilants sous 720 px, `button.sec` stylé ; décimales à la française (« 12,5 min de jeu », « 57,3 % », présence,
+  m/min, possession). Contrôle Chromium après correctif : 390 px sur `/analyser/match/1`, `/analyser`, `/tracking-3d`,
+  `/tracking-3d/jobs/{1,2}`. Tests `tests/test_local_match_report_mobile_p3_612.py`.
+- [x] **P3-613** (passage 353, FAIT, logiciel local) CSV « Joueuses / Chronologie (Excel / CSV) » séparés par « ; »
+  (Excel français) mais nombres avec un point : Excel FR lit « 6.4 » comme une date (6 avril) ou du texte → colonnes
+  présence, m/min, vitesse, temps inutilisables. FAIT : virgule décimale pour les flottants (neutralisation des formules
+  P1-163 conservée). Hors périmètre, laissé tel quel : `statistiques_*.csv` du site (séparateur « , » + point, cohérent,
+  relu par l'import), `fusion.csv` Tracking 3D (« ; » + point : même défaut possible, mais fichier aussi utilisé comme
+  donnée brute — à trancher). Test `test_local_excel_csv_uses_decimal_comma`.
 - [x] **P3-611** (passage 352, FAIT, logiciel local) « Supprimer ce match » pendant le calcul du match entier (lancé dès
   l'ouverture de la page) était refusé (409, page d'erreur « réessayer dans quelques instants ») : bouton inutilisable
   juste après l'ouverture, comme P2-608 / P2-610. FAIT : suppression acceptée ; le calcul en cours, une fois
@@ -11375,3 +11388,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   à défaut : P3-1 (fusion V6→V7 avec `live-browser-capture-e2e.yml` vert). Sonde faite sans écart : Tracking 3D
   (décalage, rattachement à un match du site) n'a aucun refus « en cours » ; la suppression d'une analyse en cours reste
   refusée à juste titre (bouton « Arrêter » disponible).
+
+
+### 2026-12-18 ~04:40–05:40 UTC (passage 353)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (d3c77e7) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Piste du passage 352 traitée : carte « Parties du match » vue dans Chromium (système `/usr/bin/python3` + Playwright
+  préinstallé, serveur uvicorn du venv avec les seuls routeurs local / Tracking 3D, analyses non lancées) : ajout,
+  descente, confirmation « Retirer », retrait fonctionnent. Trouvé : **P3-612** (page élargie à 667 px sur téléphone
+  par le tableau « Par quart-temps », boutons bruts, décimales avec un point), **P3-613** (CSV « Excel » à « ; » avec
+  un point décimal → dates / texte dans Excel français).
+- Tests : 3 ajoutés (échouent sans leur correctif) ; ciblés rapport local : 12 passés ; suite complète locale
+  Python 3.12 (rapidocr ignoré, Chromium non installé dans ce venv) : 4 223 passés / 56 sautés (16 min 03), puis
+  4 225 passés / 56 sautés (16 min 17) avec P3-613 avant le push.
+- Lacunes : `fusion.csv` Tracking 3D (« ; » + point décimal) — même défaut possible côté Excel FR, laissé (voir P3-613).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : vérifier à 390 px dans Chromium les autres pages du site (`/matches/new`, rapport `/analysis/result`,
+  `/statistiques`) avec l'application complète ; trancher `fusion.csv`.

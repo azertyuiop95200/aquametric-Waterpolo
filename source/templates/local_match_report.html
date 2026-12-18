@@ -32,7 +32,9 @@
   .warn { background:#fff7e0; border:1px solid #f0d78c; color:var(--warn); padding:10px 14px; border-radius:8px; margin:0 0 8px; font-size:14px; }
   .muted { color:var(--muted); font-size:13px; }
   a { color:var(--accent); }
-  @media (max-width:720px){ .teams{grid-template-columns:1fr;} }
+  @media (max-width:720px){ .teams{grid-template-columns:1fr;} .card table{display:block; overflow-x:auto; -webkit-overflow-scrolling:touch;} }
+  button.sec { background:#e8eef4; color:#14212e; border:1px solid var(--line); border-radius:8px; padding:7px 12px; font:inherit; font-size:13px; font-weight:600; cursor:pointer; margin:2px 2px 2px 0; }
+  button.sec:hover { background:#dbe5ee; }
   .dl { display:flex; gap:10px; flex-wrap:wrap; margin:0 0 18px; }
   .dl a { background:#0a6ebd; color:#fff; text-decoration:none; padding:9px 14px; border-radius:8px; font-weight:600; font-size:14px; }
   .dl a.sec { background:#e8eef4; color:#14212e; }
@@ -44,7 +46,7 @@
 <main>
   <h1>{{ match.title }}</h1>
   <p class="sub">
-    Rapport du match entier · {{ data.analysed_min }} min de jeu filmé mesurées
+    Rapport du match entier · {{ data.analysed_min|string|replace('.', ',') }} min de jeu filmé mesurées
     {% if not data.complete %} · {{ data.done }}/{{ data.total }} fichiers intégrés{% if data.pending %}, calcul en cours (page mise à jour toutes les 30 s){% endif %}{% endif %}
   </p>
 
@@ -71,7 +73,7 @@
     <h2>Équipes</h2>
     {% set t0 = data.teams[0] %}{% set t1 = data.teams[1] %}
     {% if t0.possession_pct is not none %}
-    <div class="bar" role="img" aria-label="Possession {{ t0.nom }} {{ t0.possession_pct }} %, {{ t1.nom }} {{ t1.possession_pct }} %">
+    <div class="bar" role="img" aria-label="Possession {{ t0.nom }} {{ t0.possession_pct|string|replace('.', ',') }} %, {{ t1.nom }} {{ t1.possession_pct|string|replace('.', ',') }} %">
       <span style="width:{{ t0.possession_pct }}%;background:#0a6ebd"></span><span style="width:{{ t1.possession_pct }}%;background:#d98b00"></span>
     </div>
     <p class="muted">Possession mesurée (temps où une joueuse identifiée tient le ballon)</p>
@@ -80,7 +82,7 @@
       {% for t in data.teams %}
       <div class="team">
         <h3>{{ t.nom }}</h3>
-        <div class="kpi"><span>Possession</span><b>{{ t.possession_pct if t.possession_pct is not none else '—' }}{% if t.possession_pct is not none %} %{% endif %}</b></div>
+        <div class="kpi"><span>Possession</span><b>{{ t.possession_pct|string|replace('.', ',') if t.possession_pct is not none else '—' }}{% if t.possession_pct is not none %} %{% endif %}</b></div>
         <div class="kpi"><span>Passes réussies</span><b>{{ t.passes }}</b></div>
         <div class="kpi"><span>Tirs</span><b>{{ t.tirs }}</b></div>
         <div class="kpi"><span>Pertes de balle / interceptions subies</span><b>{{ t.pertes }}</b></div>
@@ -98,9 +100,9 @@
       <tr><th>Équipe</th><th class="n">N°</th><th class="n">Présence</th><th class="n">Distance</th><th class="n">m / min</th><th class="n">Vitesse max</th><th class="n">Sprints</th><th class="n">Possession</th></tr>
       {% for p in data.players %}
       <tr><td>{{ p.equipe }}</td><td class="n"><b>{{ p.numero }}</b></td>
-        <td class="n">{{ p.presence_min }} min</td><td class="n">{{ p.distance_m }} m</td>
-        <td class="n">{{ p.distance_par_min if p.distance_par_min is not none else '—' }}</td>
-        <td class="n">{{ (('%.1f'|format(p.vitesse_max_ms))|replace('.', ',') ~ ' m/s') if p.vitesse_max_ms is not none else '—' }}</td><td class="n">{{ p.sprints }}</td><td class="n">{{ p.possession_s }} s</td></tr>
+        <td class="n">{{ p.presence_min|string|replace('.', ',') }} min</td><td class="n">{{ p.distance_m }} m</td>
+        <td class="n">{{ p.distance_par_min|string|replace('.', ',') if p.distance_par_min is not none else '—' }}</td>
+        <td class="n">{{ (('%.1f'|format(p.vitesse_max_ms))|replace('.', ',') ~ ' m/s') if p.vitesse_max_ms is not none else '—' }}</td><td class="n">{{ p.sprints }}</td><td class="n">{{ p.possession_s|string|replace('.', ',') }} s</td></tr>
       {% endfor %}
     </table>
     {% else %}

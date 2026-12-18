@@ -747,7 +747,9 @@ def match_csv(match_id: int, kind: str, request: Request, db: Session = Depends(
             self.inner = inner
 
         def writerow(self, row):
-            self.inner.writerow(safe_row(row))
+            # P3-613 : séparateur « ; » = Excel français, qui lit « 6.4 » comme une date ou du texte : virgule décimale
+            self.inner.writerow(safe_row([format(v, "g").replace(".", ",") if isinstance(v, float) else v
+                                          for v in row]))
     w = _SafeWriter(csv.writer(buf, delimiter=";"))
     if kind == "joueuses":
         w.writerow(["equipe", "numero", "presence_min", "distance_m", "distance_par_min", "vitesse_max_ms",
