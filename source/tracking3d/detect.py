@@ -516,8 +516,9 @@ class Detector:
         keep = [replace(d, cls=c, score=p) for d, (c, p) in zip(cand, res) if c is not None]
         out = []
         for d in sorted(keep, key=lambda d: -d.score):          # une tête = une détection, toutes équipes
-            # R46 : 2,5 rayons (1,6 laissait 2 à 4 cercles sur une même tête, vu sur les réponses de l'utilisatrice)
-            if all(np.hypot(d.u - o.u, d.v - o.v) >= 2.5 * max(d.r_px, o.r_px) for o in out):
+            # R46 : 3 rayons (1,6 laissait 2 à 4 cercles sur une même tête, vu sur les réponses de l'utilisatrice ;
+            # 3 plutôt que 2,5 : moins de cercles sur le bras ou le maillot voisin, même rappel à 1 point près)
+            if all(np.hypot(d.u - o.u, d.v - o.v) >= 3.0 * max(d.r_px, o.r_px) for o in out):
                 out.append(d)
         gk = [d for d in out if d.cls == "GK"][:2]
         return [d for d in out if d.cls != "GK"] + gk

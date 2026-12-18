@@ -77,10 +77,11 @@ CTX_SCALE = 2.6       # R46 : 2e vignette, 2,6 rayons : la tête dans son entour
 class MLPSorter:
     """R46 — tri des bonnets de 3e génération : petit réseau de neurones (une couche cachée, ReLU) sur les
     caractéristiques de deux vignettes (la tête, puis la tête dans son entourage). Appris hors du PC
-    (scikit-learn) sur 20 images entières de Q2 GWP–CNM (12 pointées par Claude, 8 par l'utilisateur sur la
-    page joueuses-verif, corrigées par Claude) ; ici seulement l'inférence, en numpy.
-    Image retirée de l'apprentissage, seuil 0,6, une tête = une détection (2,5 rayons) : 83 % des bonnets
-    trouvés, 82 % des cercles justes, équipe juste 93 % (2e génération : 85 % / 49 %)."""
+    (scikit-learn) sur 40 images entières de Q2 GWP–CNM (397 bonnets : 32 images pointées ou relues par Claude,
+    8 par l'utilisatrice sur la page joueuses-verif, corrigées par Claude) ; les vrais candidats proches d'un
+    bonnet servent aussi d'exemples. Ici seulement l'inférence, en numpy.
+    Image retirée de l'apprentissage, seuil 0,7, une tête = une détection (3 rayons), détection comptée juste à
+    moins d'une taille de tête : 88 % des bonnets trouvés, 90 % des cercles justes, équipe juste 95 %."""
 
     LABELS = ("-",) + tuple(CLASSES)
 
