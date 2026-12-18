@@ -1164,13 +1164,14 @@ def ball_boards(job_id: int, request: Request, nb: int = 4, lignes: int = 6, cas
 
 
 @router.post("/tracking-3d/jobs/{job_id}/exporter-avis-joueuses")
-def export_player_answers(job_id: int, request: Request, db: Session = Depends(get_db)):
+def export_player_answers(job_id: int, request: Request, source: str = "joueuses", db: Session = Depends(get_db)):
     """Images entières des réponses de la page joueuses-verif (+ les réponses) vers models/planches, pour
     réapprendre le tri des bonnets hors du PC."""
     import traceback
     from tracking3d import ball_review
     job = _job(db, _user(request, db), job_id)
-    f = _dir(job) / "joueuses_avis.jsonl"
+    f = _dir(job) / ("test_complet.jsonl" if source == "test" else "joueuses_avis.jsonl")
+    pre = "tc" if source == "test" else "av"
     if not f.exists():
         return {"images": []}
     rows = [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
@@ -1178,10 +1179,10 @@ def export_player_answers(job_id: int, request: Request, db: Session = Depends(g
     params = json.loads(job.params_json or "{}")
     try:
         names = ball_review.export_frames(_dir(job), _video_path(job), _config_from_params(params), out,
-                                          prefix=f"av{job_id}", forced=[r["frame"] for r in rows])
+                                          prefix=f"{pre}{job_id}", forced=[r["frame"] for r in rows])
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=traceback.format_exc()[-1500:]) from exc
-    (out / f"av{job_id}_reponses.json").write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+    (out / f"{pre}{job_id}_reponses.json").write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
     return {"images": names, "reponses": len(rows)}
 
 
@@ -1624,7 +1625,7 @@ input{font-size:15px;width:60px}</style></head><body>
 <h2>Test complet : calibration, ballon, bonnets, équipes, numéros</h2>
 <div class="row"><small>Lignes jaunes = bassin calculé (bords, 2 m, 5 m, 6 m, milieu, lignes de but). Cercle blanc = Granville (B), noir = CNM (N), rouge = gardienne, anneau jaune = ballon.<br>
 <b>Clic sur un cercle</b> : juste → faux (rouge barré) → mauvaise équipe (orange) → juste. Le cercle cliqué est sélectionné : tape son numéro puis Entrée.<br>
-<b>Clic ailleurs</b> : bonnet oublié de l'équipe choisie.</small></div>
+<b>Clic ailleurs</b> : bonnet oublié de l'équipe choisie. Un numéro déjà affiché vient du suivi (numéro lu sur la joueuse à un autre moment) : corrige-le s'il est faux.</small></div>
 <div class="row">Bonnet oublié : <button id="bA" class="on" onclick="pick('A')">Blanc</button><button id="bB" onclick="pick('B')">Noir</button><button id="bG" onclick="pick('GK')">Gardienne</button>
 &nbsp; Numéro du cercle sélectionné : <input id="num" placeholder="n°" onkeydown="if(event.key=='Enter')setNum()"> <button onclick="undo()">Annuler</button></div>
 <div class="row">Lignes du bassin : <button id="c_ok" onclick="cal('juste')">justes</button><button id="c_dec" onclick="cal('decalees')">un peu décalées</button><button id="c_faux" onclick="cal('fausses')">fausses</button>
@@ -1651,7 +1652,7 @@ else{const m={u,v,label:team};miss.push(m);hist.push(['m',m]);}draw();};
 function setNum(){if(!sel)return;const v=document.getElementById('num').value.trim();hist.push(['n',sel,sel.numero]);sel.numero=v?parseInt(v):null;draw();}
 function undo(){const h=hist.pop();if(!h)return;if(h[0]=='d')h[1].etat=h[2];else if(h[0]=='n')h[1].numero=h[2];else miss.splice(miss.indexOf(h[1]),1);draw();}
 async function load(){document.getElementById('sc').textContent='Image suivante…';const r=await fetch('/tracking-3d/jobs/'+JOB+'/test-image');if(!r.ok){document.getElementById('sc').textContent='Erreur '+r.status;return;}
-D=await r.json();D.dets.forEach(d=>{d.etat='juste';d.numero=null;});miss=[];hist=[];sel=null;cal(null);bal(null);img.onload=()=>{cv.width=img.width;cv.height=img.height;draw();show();};img.src='data:image/jpeg;base64,'+D.img;}
+D=await r.json();D.dets.forEach(d=>{d.etat='juste';d.numero=d.numero_suivi||null;});miss=[];hist=[];sel=null;cal(null);bal(null);img.onload=()=>{cv.width=img.width;cv.height=img.height;draw();show();};img.src='data:image/jpeg;base64,'+D.img;}
 function show(){const s=D.bilan;document.getElementById('sc').innerHTML=s.images?`Jusqu'ici (${s.images} images) : cercles justes <b>${s.justes_pct}%</b> · bonnets trouvés <b>${s.trouves_pct}%</b> · bonne équipe <b>${s.equipe_pct}%</b> · lignes justes <b>${s.lignes_pct}%</b> · ballon juste <b>${s.ballon_pct}%</b> · numéros saisis ${s.numeros}`:'Première image : juge les lignes, le ballon, chaque cercle, puis valide.';}
 async function send(){const body={frame:D.frame,scale:D.scale,lignes:calv,ballon:balv,dets:D.dets.map(d=>({u:d.u,v:d.v,r:d.r,cls:d.cls,p:d.p,faux:d.etat=='faux',mauvaise_equipe:d.etat=='equipe',numero:d.numero})),oublies:miss};
 await fetch('/tracking-3d/jobs/'+JOB+'/test-avis',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});load();}
@@ -1718,8 +1719,19 @@ def full_test_image(job_id: int, request: Request, db: Session = Depends(get_db)
     L, W = cfg.pool.length, cfg.pool.width
     g0, g1 = goal_lines(track, L)
     xs = [0.0, L, g0, g1, g0 + 2, g0 + 5, g0 + 6, (g0 + g1) / 2, g1 - 6, g1 - 5, g1 - 2]
+    # R48 : identités du suivi (dernière analyse) : une joueuse dont le numéro a été lu une fois le porte à
+    # chaque image où le suivi la retrouve
+    import csv as _csv
+    by_fr = {}
+    tf = _dir(job) / "resultats" / "trajectoires.csv"
+    if tf.exists():
+        with open(tf, encoding="utf-8") as fh:
+            for r in _csv.DictReader(fh):
+                if r.get("present", "1") in ("1", "True", "true", ""):
+                    by_fr.setdefault(int(r["frame"]), []).append(r)
+    frames_tr = sorted(by_fr)
     for _try in range(6):
-        fr = random.randint(int(0.02 * total), max(1, int(0.98 * total)))
+        fr = random.choice(frames_tr) if frames_tr else random.randint(int(0.02 * total), max(1, int(0.98 * total)))
         img, _, _ = _read(_video_path(job), fr, k1)
         if img is None:
             continue
@@ -1727,6 +1739,19 @@ def full_test_image(job_id: int, request: Request, db: Session = Depends(get_db)
         det = Detector(cam, cfg)
         det.cap_sorter = sorter
         dets, balls = det.detect_raw(img)
+        ident = {}
+        for r in by_fr.get(fr, []):
+            try:
+                uv = cam.project(np.array([[float(r["x_m"]), float(r["y_m"]), cfg.cap_height_m]])).reshape(-1)
+            except (KeyError, ValueError):
+                continue
+            if not np.all(np.isfinite(uv)):
+                continue
+            j = min(range(len(dets)), key=lambda i: np.hypot(dets[i].u - uv[0], dets[i].v - uv[1]), default=None)
+            if j is not None and np.hypot(dets[j].u - uv[0], dets[j].v - uv[1]) < 3 * max(dets[j].r_px, 8):
+                num = "".join(ch for ch in str(r.get("joueuse", "")) if ch.isdigit())
+                if num and str(r.get("joueuse", ""))[-1:].isdigit() and "?" not in str(r.get("joueuse", "")):
+                    ident[j] = int(num)
         sure = []
         if balls and bs is not None:
             try:
@@ -1751,7 +1776,8 @@ def full_test_image(job_id: int, request: Request, db: Session = Depends(get_db)
         ok, jpg = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 88])
         return {"frame": fr, "scale": s, "img": base64.b64encode(jpg.tobytes()).decode(), "lignes": lines,
                 "ballons": [{"u": b.u * s, "v": b.v * s, "r": b.r_px * s, "p": round(float(b.score), 3)} for b in sure],
-                "dets": [{"u": d.u * s, "v": d.v * s, "r": d.r_px * s, "cls": d.cls, "p": round(float(d.score), 3)} for d in dets],
+                "dets": [{"u": d.u * s, "v": d.v * s, "r": d.r_px * s, "cls": d.cls, "p": round(float(d.score), 3),
+                          "numero_suivi": ident.get(i)} for i, d in enumerate(dets)],
                 "bilan": _full_test_score(_dir(job))}
     raise HTTPException(status_code=500, detail="Image illisible.")
 
