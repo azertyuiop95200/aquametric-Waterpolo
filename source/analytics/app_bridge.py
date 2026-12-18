@@ -2662,6 +2662,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['equipe'], clean['type'] = _team_in_type(clean['type'], aliases)
         # P2-655 : lieu de la faute lu AVANT la situation entre parenthèses (« Exclusion (Centre) » = « Exclusion - Centre »,
         # lieu en note ; avant, « centre » / « contre-attaque » était posé comme situation de l'exclusion).
+        clean['type'] = _type_without_brackets(clean['type'])
         clean['type'], place = _exclusion_place(clean['type'])
         clean['type'], clean['situation'] = _type_situation(clean['type'], clean['situation'])
         if place:  # P2-651 : « Centre Exclusion », « Exclusion - Centre », « Field Exclusion » (catégories World Aquatics)
@@ -3169,6 +3170,21 @@ _EXCLUSION_PLACES = (('centre_forward', 'exclusion au centre'), ('center_forward
 
 def _is_exclusion_word(key):
     return bool(key) and (TYPE_SYNONYMS.get(key, key) == 'exclusion' or EARNED_TYPES.get(key) == 'exclusion')
+
+
+def _type_without_brackets(type_value):
+    """P2-658 : complément entre parenthèses qui, sans elles, forme un type DÉJÀ connu (« Sprint (Won) » = « Sprint
+    Won », « Steal (Ball) » = « Steal Ball », « Exclusion (Drawn) ») : lu comme ce type. Sinon rien n'est réécrit (les
+    règles situation / lieu / issue entre parenthèses s'appliquent ensuite)."""
+    raw = str(type_value or '')
+    if not re.search(r'[(\[]', raw):
+        return type_value
+    key = _norm_name(re.sub(r'[()\[\]]+', ' ', raw)).replace(' ', '_').strip('_')
+    while '__' in key:
+        key = key.replace('__', '_')
+    if key and (key in TYPE_SYNONYMS or _known_type_word(key)):
+        return key
+    return type_value
 
 
 def _is_penalty_foul_word(key):
