@@ -26,6 +26,7 @@ import csv
 import json
 import math
 from collections import Counter, defaultdict
+from html import escape as _esc
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -754,7 +755,7 @@ def _svg_formation(r, pool, title):
     W, H, s = 340, 230, 14.0
     def P(d, y):
         return 170 + y * s, 20 + d * s
-    el = [f'<svg viewBox="0 0 {W} {H}" width="{W}" height="{H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{title}">',
+    el = [f'<svg viewBox="0 0 {W} {H}" width="{W}" height="{H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{_esc(str(title))}">',
           f'<rect x="0" y="0" width="{W}" height="{H}" fill="#e6f4f7"/>',
           f'<line x1="0" y1="{20 + 2 * s}" x2="{W}" y2="{20 + 2 * s}" stroke="#d33" stroke-dasharray="4 3"/>',
           f'<line x1="0" y1="{20 + 5 * s}" x2="{W}" y2="{20 + 5 * s}" stroke="#d9a400" stroke-dasharray="4 3"/>',
@@ -800,7 +801,7 @@ def write_report(result, out_dir):
                  f'({result.get("mi_temps_source") or "réglage"}) : la 2e mi-temps est analysée dans le bon sens.</p>')
     if result.get("observations"):
         h.append('<div class="card"><b>À retenir pour la préparation</b><ul class="obs">' +
-                 "".join(f"<li>{o}</li>" for o in result["observations"]) + "</ul></div>")
+                 "".join(f"<li>{_esc(str(o))}</li>" for o in result["observations"]) + "</ul></div>")
     if seq_html:
         h.append('<h2>Séquences parlantes en 3D</h2><p class="muted">Séquences choisies automatiquement pour illustrer chaque constat '
                  '(la plus longue séquence stable de chaque type). Reconstitution à partir des positions mesurées ; '
@@ -808,7 +809,7 @@ def write_report(result, out_dir):
     if map_html:
         h.append('<h2>Cartographies : placement et actions</h2>' + map_html)
     for tm, r in result["equipes"].items():
-        h.append(f'<h2>{tm}</h2><p>Possession estimée : <b>{r["possession_estimee_pct"]:.0f} %</b></p>')
+        h.append(f'<h2>{_esc(str(tm))}</h2><p>Possession estimée : <b>{r["possession_estimee_pct"]:.0f} %</b></p>')
         h.append("<h3>Situations de jeu en attaque</h3><table>")
         for k, v in r["situations_attaque_pct"].items():
             h.append(f'<tr><td>{k}</td><td style="width:50%"><div class="bar" style="width:{v:.0f}%"></div></td><td>{v:.0f} %</td></tr>')
@@ -821,7 +822,7 @@ def write_report(result, out_dir):
         if r.get("postes_offensifs"):
             h.append("<h3>Postes occupés en attaque placée</h3><table><tr><th>Joueuse</th><th>Poste principal</th><th>Part</th></tr>")
             for p in r["postes_offensifs"]:
-                h.append(f'<tr><td>{p["joueuse"]}</td><td>{p["poste_principal"]}</td><td>{p["part_pct"]:.0f} %</td></tr>')
+                h.append(f'<tr><td>{_esc(str(p["joueuse"]))}</td><td>{p["poste_principal"]}</td><td>{p["part_pct"]:.0f} %</td></tr>')
             h.append("</table>" + _svg_formation(r, None, "Positions moyennes par poste en attaque placée") +
                      '<p class="muted">Points pleins : positions moyennes mesurées (distance à la ligne de but). Cercles pointillés : gabarit 3-3 de référence.</p>')
         if r["systemes_defensifs"]:
@@ -840,7 +841,7 @@ def write_report(result, out_dir):
                 h.append('<p class="muted">Indicateurs moyens : ' + " · ".join(
                     f"{names.get(k, (k, ''))[0]} {v:.1f}{names.get(k, (k, ''))[1]}" for k, v in ind.items()) + "</p>")
         if r.get("defense_sur_pointe"):
-            h.append("<p>Défense sur l'avant-centre : " + ", ".join(f'{d["joueuse"]} ({d["part_pct"]:.0f} %)' for d in r["defense_sur_pointe"]) + "</p>")
+            h.append("<p>Défense sur l'avant-centre : " + ", ".join(f'{_esc(str(d["joueuse"]))} ({d["part_pct"]:.0f} %)' for d in r["defense_sur_pointe"]) + "</p>")
         if r.get("forme_attaque_placee"):
             f = r["forme_attaque_placee"]
             h.append(f'<p class="muted">Forme en attaque placée : profondeur {f["profondeur_m"]} m · largeur {f["largeur_m"]} m · '
@@ -856,7 +857,7 @@ def write_report(result, out_dir):
         h.append("<h2>Chronologie tactique</h2><table><tr><th>Temps</th><th>Attaque</th><th>Situation</th><th>Formation</th><th>Défense adverse</th></tr>")
         for sg in result["chronologie"]:
             m0, s0 = divmod(int(sg["debut_s"]), 60); m1, s1 = divmod(int(sg["fin_s"]), 60)
-            h.append(f'<tr><td>{m0}:{s0:02d}–{m1}:{s1:02d}</td><td>{sg["attaque"]}</td><td>{sg["situation"]}</td>'
+            h.append(f'<tr><td>{m0}:{s0:02d}–{m1}:{s1:02d}</td><td>{_esc(str(sg["attaque"]))}</td><td>{sg["situation"]}</td>'
                      f'<td>{sg["formation"] or "–"}</td><td>{sg["defense_adverse"] or "–"}</td></tr>')
         h.append("</table>")
     h.append('<h2>Méthode et références</h2><p class="muted">Situations de jeu et arrangements : Lupo, Condello & Tessitore (2012), '

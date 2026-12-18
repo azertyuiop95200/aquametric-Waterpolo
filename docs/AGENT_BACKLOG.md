@@ -1746,6 +1746,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   après l'ouverture de la page, qui lance ce calcul). `match_data` expose `position` par partie.
   `tests/test_local_match_remove_part_p2_608.py` (2 tests).
 
+- [x] **P1-621** (passage 356, FAIT, sécurité — piste du passage 355, sonde des JSON / HTML téléchargés)
+  `rapport_tactique.html` (Tracking 3D, match local, export ZIP `09_tactique/`) est téléchargé puis ouvert HORS du site
+  (scripts intégrés actifs) : noms d'équipes / de joueuses saisis insérés bruts dans les titres, tableaux, observations,
+  libellés SVG et dans le bloc `<script type="application/json">` des séquences 3D (« </script> » fermait le bloc).
+  FAIT : `html.escape` sur tous les textes issus de noms (`tactics.write_report`, `tactics_viz.sequences_html` /
+  `maps_html` / titres SVG), JSON des séquences encodé `\u003c` / `\u003e` / `\u0026` (`_json_in_script`, relu à
+  l'identique par `JSON.parse`). `scene3d.json` / `tactique.json` / `actions_fusionnees.json` : servis en
+  `application/json`, jamais rendus en HTML par le site (vérifié : aucun `|safe` / `Markup` sur ces données).
+  `tests/test_tactics_report_escape_p1_621.py` (échoue sans le correctif).
 - [x] **P1-620** (passage 355, FAIT, sécurité — sonde des téléchargements restants) `trajectoires.csv` / `ballon.csv`
   (Tracking 3D) et `trajectoires.csv` du match local servis bruts (`FileResponse`) alors que « equipe » / « joueuse » /
   « porteuse » sont des noms saisis (« =HYPERLINK(…) » exécuté à l'ouverture). FAIT : neutralisés à l'envoi
