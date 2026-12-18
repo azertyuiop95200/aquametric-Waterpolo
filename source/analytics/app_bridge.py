@@ -963,6 +963,18 @@ TYPE_SYNONYMS.update({k: 'perte' for k in (
     '30_s', '30s', '30_sec', '30_secondes', '30_seconds', '30_second_violation', 'violation_30_s', 'violation_30_secondes',
     'violation_des_30_secondes', 'depassement_30_s', 'depassement_des_30_s', 'depassement_30_secondes',
     'depassement_des_30_secondes', 'shot_clock', 'shot_clock_expired', 'shot_clock_expiry')})
+# P2-657 : « Fastbreak » en un mot (feuilles US) = « Fast break » ; « Defensive Exclusion » = exclusion ordinaire (faute
+# de la défenseuse, cas par défaut) ; « Simultaneous Exclusion » = double exclusion (même refus expliqué).
+COMPOSITE_TYPES.setdefault('fastbreak_goal', ('tir', 'but', 'contre_attaque'))
+SITUATION_SHOT_TYPES.setdefault('fastbreak_shot', 'contre_attaque')
+SITUATION_ONLY_TYPES.setdefault('fastbreak', 'contre_attaque')
+SITUATION_SHOT_TYPES.setdefault('fastbreak', 'contre_attaque')  # copie faite par SITUATION_SHOT_TYPES.update
+for _k in ('defensive_exclusion', 'exclusion_defensive', 'defensive_ejection', 'ejection_defensive',
+           'exclusion_en_defense', 'exclusion_defense'):
+    TYPE_SYNONYMS.setdefault(_k, 'exclusion')
+for _k in ('simultaneous_exclusion', 'simultaneous_exclusions', 'exclusion_simultanee', 'exclusions_simultanees',
+           'simultaneous_ejection', 'simultaneous_ejections'):
+    UNCOUNTED_TYPES.setdefault(_k, UNCOUNTED_TYPES['double_exclusion'])
 OFFENSIVE_EXCLUSION_TYPES = {'offensive_exclusion', 'offensive_ejection', 'offensive_kick_out', 'exclusion_offensive',
                              'exclusion_en_attaque', 'exclusion_d_attaque', "exclusion_d'attaque"}
 # P2-94 : ARRÊT codé comme type (« Save », « Arrêt », « Parade ») sur la ligne de la GARDIENNE = tir ARRÊTÉ de l'AUTRE
@@ -2936,8 +2948,10 @@ def _zone_after_shot(head, rest, row_issue):
     (SHOT_ZONE_TYPES, forme « <zone> shot ») suivie d'une issue de tir connue (ou rien pour un but) ; issue
     contradictoire avec la colonne = None (rien n'est réécrit). Sinon None."""
     for n in range(len(rest), 0, -1):
-        zone = '_'.join(rest[:n]) + '_shot'
-        if zone not in SHOT_ZONE_TYPES:
+        words = rest[:n]
+        zone = '_'.join(words) + ('' if words[-1] == 'shot' else '_shot')
+        # P2-657 : technique aussi (« Goal - Lob », « Shot - Skip - Saved », « Goal - Backhand »)
+        if zone not in SHOT_ZONE_TYPES and zone not in SHOT_TECHNIQUE_TYPES:
             continue
         tail = [t for t in rest[n:] if t not in _TYPE_LINK_WORDS]
         found = ''
