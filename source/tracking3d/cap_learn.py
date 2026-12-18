@@ -83,12 +83,15 @@ def _load_cached(p):
 
 
 def load_sorter(job_dir):
-    """Tri des bonnets : celui du match s'il est de 2e génération (R44), sinon le modèle R44 livré, sinon
-    l'ancien tri du match. R44 : appris sur 9 images entières de GWP–CNM étiquetées par Claude + 581 vignettes."""
+    """Tri des bonnets d'un match étiqueté : le sien s'il est de 2e génération (R44), sinon le modèle R44 livré,
+    sinon son ancien tri. R44 : appris sur 9 images entières de GWP–CNM étiquetées par Claude + 581 vignettes."""
     p = Path(job_dir) / "bonnets_tri.npz"
     own = _load_cached(p) if p.exists() else None
     if own is not None and getattr(own, "gen", 1) >= 2:
         return own
+    if own is None:
+        return None                 # match jamais étiqueté : détection couleur seule (le modèle R44 est appris
+                                    # sur GWP–CNM, bonnets blancs / foncés)
     if V2_PATH.exists():
         v2 = _load_cached(V2_PATH)
         if v2 is not None:
