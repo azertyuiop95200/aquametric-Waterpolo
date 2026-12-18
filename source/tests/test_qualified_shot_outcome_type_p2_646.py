@@ -49,3 +49,26 @@ def test_situation_without_shot_outcome_still_refused():
     rows, errors = _merge("1,7:30,A,5,Man Up Exclusion,,\n1,7:00,A,5,Action Shot Turnover,,\n")
     assert rows == []
     assert len(errors) == 2
+
+
+def test_technique_or_position_shot_with_outcome_in_type_cell():
+    rows, errors = _merge("1,7:00,B,4,Backhand Shot Saved,,\n1,6:50,B,4,Skip Shot Missed,,\n1,6:40,A,9,Wing Shot Blocked,,\n")
+    assert errors == []
+    assert [(r['type'], r['issue']) for r in rows] == [('tir', 'arret'), ('tir', 'hors_cadre'), ('tir', 'contre')]
+    assert 'revers' in rows[0].get('note', '') and 'rebond' in rows[1].get('note', '')
+
+
+def test_turnover_with_reason_in_type_cell_and_team_timeout():
+    rows, errors = _merge("1,7:00,A,4,Turnover - Bad Pass,,\n1,6:50,A,4,Turnover - shot clock,,\n"
+                          "1,6:40,A,4,Perte (mauvaise passe),,\n1,6:20,B,,Team Time-out,,\n1,6:10,B,,Team Timeout,,\n")
+    assert errors == []
+    got = [(r['type'], r.get('issue', ''), r.get('note', '')) for r in rows]
+    assert got[0] == ('perte', '', 'raison : bad pass')
+    assert got[1][:2] == ('perte', 'fin_30s')
+    assert got[2] == ('perte', '', 'raison : mauvaise passe')
+    assert [g[0] for g in got[3:]] == ['temps_mort', 'temps_mort']
+
+
+def test_turnover_followed_by_situation_or_with_issue_column_is_not_rewritten():
+    rows, errors = _merge("1,7:00,A,4,Turnover - Counter,,\n1,6:50,A,4,Turnover - Bad Pass,Steal,\n")
+    assert len(errors) == 2 and rows == []

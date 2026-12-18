@@ -572,7 +572,8 @@ def unknown_team_hint(value):
 TYPE_SYNONYMS = {
     'shot': 'tir', 'tirs': 'tir', 'pass': 'passe', 'passes': 'passe', 'turnover': 'perte', 'balle_perdue': 'perte',
     'steal': 'interception', 'block': 'contre', 'blocked_shot': 'contre', 'timeout': 'temps_mort',
-    'time_out': 'temps_mort', 'exclusion_foul': 'exclusion', 'ordinary_foul': 'faute', 'foul': 'faute',
+    'time_out': 'temps_mort', 'team_timeout': 'temps_mort', 'team_time_out': 'temps_mort',  # P2-646
+    'exclusion_foul': 'exclusion', 'ordinary_foul': 'faute', 'foul': 'faute',
     'swim_off': 'sprint', 'sprint_gagne': 'sprint', 'penalty_foul': 'penalty_concede', 'penalty_concede': 'penalty_concede',
     # P2-50 : autres écritures courantes (pluriels d'export, anglais, français long). « goal » = « but » = tir réussi.
     'goal': 'but', 'goals': 'but', 'shots': 'tir', 'turnovers': 'perte', 'perte_de_balle': 'perte',
@@ -2896,12 +2897,21 @@ def _type_with_issue(type_value, issue, situation=''):
     row_sit = _vocab(situation, SITUATION_SYNONYMS) if situation else ''
     for cut in range(1, len(tokens)):
         head = _vocab('_'.join(tokens[:cut]), TYPE_SYNONYMS)
-        if head in SITUATION_SHOT_TYPES and head not in PENALTY_SHOT_TYPES:
+        if head == 'perte' and cut < len(tokens) and not str(issue or '').strip():
+            # P2-646 : perte et sa RAISON dans la même case (« Turnover - Bad Pass », « Perte (mauvaise passe) ») ->
+            # perte + issue (raison gardée en note, P2-477, ou issue reconnue comme fin_30s). Une situation seule après
+            # la perte n'est pas une raison : rien n'est réécrit.
+            rest_words = [t for t in tokens[cut:] if t]
+            if rest_words and not (_vocab('_'.join(rest_words), SITUATION_SYNONYMS) in SITUATIONS):
+                return head, ' '.join(rest_words), situation
+            continue
+        technique_head = head in SHOT_TECHNIQUE_TYPES or head in SHOT_ZONE_TYPES
+        if (head in SITUATION_SHOT_TYPES and head not in PENALTY_SHOT_TYPES) or technique_head:
             # P2-646 : tir QUALIFIÉ par sa situation et son issue dans la même case (feuilles de match World Aquatics :
             # « Action Shot Missed », « Centre Shot Saved », « Extra Player Shot - Blocked ») -> type qualifié + issue ;
             # la situation est ensuite posée (et sa contradiction refusée) par la règle P2-189. Issue de tir obligatoire.
             rest = [t for t in tokens[cut:] if t not in _TYPE_LINK_WORDS]
-            sit_of_head = SITUATION_SHOT_TYPES[head]
+            sit_of_head = SITUATION_SHOT_TYPES.get(head, '')  # technique / poste (« Backhand Shot Saved ») : issue seule
             for found, sit in _issue_situation_words(rest):
                 if not found or sit not in ('', sit_of_head):
                     continue
