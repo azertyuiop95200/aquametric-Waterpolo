@@ -11807,3 +11807,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : P1-644 (masque « clair » nettoyé autour des visages, mesuré sur le banc P2-307) ; cartes de chaleur contre
   la vérité du banc ; bonnets de même couleur séparés à < 17 px (petits bonnets lointains).
+
+### 2026-12-18 ~15:40–16:30 UTC (passage 364)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (20b8277). Le passage 363 avait laissé `agent/p1-643` (CI encore en
+  cours) sans avancer main : CI verte constatée → main avancée sur 9064df0, puis travail de ce passage rebasé dessus
+  (mon item, d'abord numéroté P1-643 en parallèle, renuméroté **P1-645**). Branches : nom `agent/p1-643` déjà pris →
+  toujours vérifier `git ls-remote` avant de nommer une branche. P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) /
+  P0-14 (b–d) toujours bloqués côté humain.
+- Pistes traitées : (1) cartes de chaleur contre la vérité du banc (pas 0,2 / 0,5 s) : justes (écart 3–4,5 % en cases
+  de 1 m) ; (2) paires de bonnets sondées sous toutes les dispositions → **P1-645** (adverses côte à côte fusionnées,
+  corrigé) ; paire collée « dans l'autre sens » (bonnet de derrière mieux classé) : 0 erreur sur 174 cas ; (3)
+  **P1-644** partiel (paires claires sous JPEG : 26/32 au lieu de 11/32 ; banc H.264 P2-307 : rappel 0,993, fausses
+  têtes 0,82 / image au lieu de 1,38).
+- Tests : 14 ajoutés (13 échouent sans leur correctif, dont 2 de bout en bout sur vidéo synthétique) ; ciblés détection
+  / suivi / Tracking 3D / bancs ×28 fichiers : 98 passés ; CI GitHub complète avant l'avance de main.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : fin de P1-644 (6 cas de paire claire JPEG encore fusionnés : `_split_touching_caps` sur le masque nettoyé ?) ;
+  bonnets de même couleur séparés à < 17 px (8 cas sur 66 côte à côte) ; bonnets ROUGES (gardiennes) dans les mêmes
+  sondes de paires.
