@@ -650,7 +650,9 @@ def calib_info(job_id: int, request: Request, db: Session = Depends(get_db)):
         errs = np.asarray(ce.get("errs") or [], float)
         kt = np.asarray(ce.get("times") or [], float)
         bad = [round(float(t), 1) for t, e in zip(kt, errs) if e > float(q.get("seuil_px", 99))]
-        return {"existe": True, "controle": q, "images_cles": len(kt), "images_cles_fausses": len(bad),
+        bq = (((saved.get("base") or {}).get("quality") or {}).get("bassin") or {})
+        return {"existe": True, "controle": q, "geometrie": {k: v for k, v in bq.items() if k != "plots_appris"},
+                "images_cles": len(kt), "images_cles_fausses": len(bad),
                 "instants_faux_s": bad[:200], "version": saved.get("version"), "version_attendue": CALIB_VERSION,
                 "bassin": saved.get("bassin"), "debut_s": times[0] if times else None,
                 "fin_s": times[-1] if times else None, "cles": sorted(saved)[:12]}
@@ -1828,18 +1830,22 @@ def full_test_image(job_id: int, request: Request, frame: int = -1, db: Session 
                 pass
         s = 1280 / img.shape[1]
         H, Wi = img.shape[:2]
-        lines = []
+        lines, names = [], []
         segs = [[(x, 0.0), (x, W)] for x in xs] + [[(0.0, y), (L, y)] for y in (0.0, W)]
-        for (xa, ya), (xb, yb) in segs:
+        nm = ["bord 0", f"bord {L:g}", "but G", "but D", "2 m G", "5 m G", "6 m G", "milieu", "6 m D", "5 m D", "2 m D",
+              "côté caméra", "côté opposé"]
+        for k_, ((xa, ya), (xb, yb)) in enumerate(segs):
             pts = np.c_[np.linspace(xa, xb, 40), np.linspace(ya, yb, 40), np.zeros(40)]
             Xc = pts @ cam.R.T + cam.t
             uv = cam.project(pts)
             ok = (Xc[:, 2] > 0) & np.all(np.isfinite(uv), 1) & (np.abs(uv[:, 0]) < 3 * Wi) & (np.abs(uv[:, 1]) < 3 * H)
             if ok.sum() >= 2:
                 lines.append([[float(u * s), float(v * s)] for u, v in uv[ok]])
+                names.append(nm[k_])
         small = cv2.resize(img, (1280, int(H * s)), interpolation=cv2.INTER_AREA)
         ok, jpg = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 88])
         return {"frame": fr, "scale": s, "img": base64.b64encode(jpg.tobytes()).decode(), "lignes": lines,
+                "noms_lignes": names, "buts_m": [g0, g1],
                 "ballons": [{"u": b.u * s, "v": b.v * s, "r": b.r_px * s, "p": round(float(b.score), 3)} for b in sure],
                 "dets": [{"u": d.u * s, "v": d.v * s, "r": d.r_px * s, "cls": d.cls, "p": round(float(d.score), 3),
                           "numero_suivi": ident.get(i)} for i, d in enumerate(dets)],
