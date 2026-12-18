@@ -87,7 +87,7 @@ header{background:var(--surface);border-bottom:1px solid var(--grid);padding:20p
 .score{display:flex;align-items:center;gap:22px;flex-wrap:wrap}.score .team{font-size:20px;font-weight:600}
 .score .num{font-size:44px;font-weight:700;font-variant-numeric:tabular-nums}.chip{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:middle}
 nav{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--grid);padding:8px 28px;display:flex;gap:16px;flex-wrap:wrap;font-size:13px}
-nav a{color:var(--text2);text-decoration:none}nav a:hover{color:var(--accent)}
+a{color:var(--accent)}nav a{color:var(--text2);text-decoration:none}nav a:hover{color:var(--accent)}
 main{max-width:1180px;margin:0 auto;padding:20px 28px 60px}
 section{background:var(--surface);border:1px solid var(--grid);border-radius:10px;padding:18px 22px;margin:18px 0;overflow-x:auto}
 h2{font-size:18px;margin:0 0 4px}h3{font-size:15px;margin:16px 0 6px}.sub{color:var(--text2);font-size:13px;margin:0 0 12px}

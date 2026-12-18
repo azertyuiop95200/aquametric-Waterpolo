@@ -10,6 +10,9 @@
 h1{font-size:18px;margin:0 0 6px}h2{font-size:15px;margin:0 0 8px}
 button,select,input{font:inherit;padding:6px 9px;border:1px solid var(--g);border-radius:6px;background:var(--s);color:var(--t)}
 button{cursor:pointer}button.primary{background:var(--acc);color:#fff;border-color:var(--acc)}
+/* P2-630 : sans couleur de lien, thème sombre = bleu navigateur #00e sur fond #121417 (contraste 1,9) */
+a{color:var(--acc)}
+@media (prefers-color-scheme:dark){button.primary{color:#0d1b2a}}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
 .stage{position:relative;display:inline-block;max-width:100%}
 .stage img{max-width:100%;display:block;border-radius:8px}

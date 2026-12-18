@@ -1746,6 +1746,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   après l'ouverture de la page, qui lance ce calcul). `match_data` expose `position` par partie.
   `tests/test_local_match_remove_part_p2_608.py` (2 tests).
 
+- [x] **P2-630** (passage 359, FAIT — sonde Chromium de contraste, thèmes clair et sombre, 13 pages d'un match vidéo)
+  pages autonomes `/suivi`, `/codage`, `/statistiques` en thème sombre (`prefers-color-scheme: dark`, fond #121417) :
+  aucune couleur de lien → bleu navigateur #0000ee, contraste 1,8–2,0 (« ← Rapport du match », « Coder le match »,
+  « Suivi vidéo », « Tracking 3D »… quasi invisibles) ; bouton « Lancer le suivi » blanc sur #5aa2f0 (2,7). FAIT :
+  `a{color:var(--acc|--accent)}` dans `match_tracking.html`, `match_coding.html`, `analytics/report.CSS` (donc aussi
+  le rapport HTML téléchargé) ; texte sombre du bouton principal en thème sombre ; menu Exporter des statistiques sur
+  `var(--surface,Canvas)` (sinon liens clairs sur fond blanc). `tests/test_dark_links_contrast_p2_630.py` (2 tests,
+  contraste ≥ 3 mesuré dans Chromium ; échouent sans correctif).
 - [x] **P2-629** (passage 359, FAIT — sonde Chromium sur un match avec analyse vidéo réelle, vidéo synthétique) page
   résultat à 360 px : le menu « Exporter ▾ » de l'en-tête (calé sur le bouton, largeur minimale 260 px) s'ouvrait de
   184 à 444 px quand le bouton principal est court (« Coder le match », match sans statistiques) : liens rapport HTML,
