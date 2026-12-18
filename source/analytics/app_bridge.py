@@ -1683,6 +1683,19 @@ for _k, _v in {'ausschluss': 'exclusion', 'ausschlusse': 'exclusion', 'herausste
     TYPE_SYNONYMS.setdefault(_k, _v)
 for _k in ('funfmeter', 'funfmeterwurf'):
     SITUATION_SYNONYMS.setdefault(_k, 'penalty')
+# P2-673 : hongrois « büntető » / « büntetődobás » (penalty, mot le plus courant des feuilles hongroises) lu exactement
+# comme « penalty » (seul : refusé, tir / faute ?) ; néerlandais « gestopt » / « gehouden » = arrêté ; poteau / barre
+# seuls en TYPE (« Pfosten », « Latte », « Kapufa », « Paal ») = tir sur le poteau, comme « Barre » / « Palo » ;
+# situation hongroise « kontra » / « kontratámadás » (= contre-attaque, comme « Konter »).
+for _k in ('bunteto', 'buntetodobas', 'buntetok'):
+    TYPE_SYNONYMS.setdefault(_k, 'penalty')
+    SITUATION_SYNONYMS.setdefault(_k, 'penalty')
+for _k in ('gestopt', 'gehouden'):
+    ISSUE_SYNONYMS.setdefault(_k, 'arret')
+for _k in ('pfosten', 'latte', 'kapufa', 'paal', 'lattentreffer', 'pfostentreffer'):  # « Lat » seul : latéral ?
+    COMPOSITE_TYPES.setdefault(_k, ('tir', 'poteau', ''))
+for _k in ('kontra', 'kontratamadas', 'kontratamadasbol'):
+    SITUATION_SYNONYMS.setdefault(_k, 'contre_attaque')
 # P2-370 : penalty / exclusion « commis » ou « provoqué » écrits dans la langue de l'export (« Penalti cometido »,
 # « Rigore procurato », « Expulsión provocada », « Strafwurf herausgeholt »). Seuls les participes sans ambiguïté :
 # « recibido » (es) et « subito » (it) disent, selon les feuilles, la faute subie OU la sanction reçue -> jamais lus.
