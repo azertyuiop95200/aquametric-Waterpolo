@@ -486,8 +486,8 @@ class Detector:
             for yy, xx in zip(ys, xs):
                 u, vv = float(xx + x0), float(yy + y0)
                 X = self.cam.backproject_to_height([u, vv], cfg.cap_height_m)
-                if not np.all(np.isfinite(X)) or not (-1.0 <= X[0] <= L + 1.0 and -0.3 <= X[1] <= W + 1.0):
-                    continue
+                if not np.all(np.isfinite(X)) or not (-0.5 <= X[0] <= L + 0.5 and 0.0 <= X[1] <= W + 0.3):
+                    continue                      # dans l'eau seulement (panneaux, banc, arbitres exclus)
                 r = float(self.cam.apparent_radius_px(X, cfg.cap_radius_m)) * self.CAP_R_SCALE
                 dd = float(d[yy, xx])
                 if not np.isfinite(r) or r <= 2 or dd < 0.3 * r or dd > 2.2 * r:
