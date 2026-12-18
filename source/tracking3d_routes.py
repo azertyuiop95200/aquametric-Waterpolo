@@ -1051,7 +1051,7 @@ async def ball_board_answers(job_id: int, request: Request, db: Session = Depend
 
 @router.post("/tracking-3d/jobs/{job_id}/rejouer-ballon")
 def replay_ball_route(job_id: int, request: Request, seuil: float | None = None, depart: float = 0.8,
-                      numeros: int = 1, db: Session = Depends(get_db)):
+                      numeros: int = 1, effectif: int = 1, db: Session = Depends(get_db)):
     """Rejoue la reconstruction du ballon d'une analyse terminée (quelques secondes, sans refaire le suivi)."""
     import traceback
     from tracking3d.pipeline import replay_ball
@@ -1065,7 +1065,8 @@ def replay_ball_route(job_id: int, request: Request, seuil: float | None = None,
         if numeros:
             # numéros lus sur les pistes (page « Numéros des joueuses », planches) : réunion des pistes par numéro
             nums = {pid: a.get("numero") for pid, a in num_learn.labels(_dir(job)).items()}
-        out = replay_ball(res, log=lambda *a: None, min_score=seuil, start_min=depart, numbers=nums)
+        out = replay_ball(res, log=lambda *a: None, min_score=seuil, start_min=depart, numbers=nums,
+                          effectif=bool(effectif))
         out["joueuses"] = len(json.loads((res / "resume.json").read_text(encoding="utf-8")).get("joueuses", []))
         out["numeros_appliques"] = sum(isinstance(v, int) for v in (nums or {}).values())
         return out

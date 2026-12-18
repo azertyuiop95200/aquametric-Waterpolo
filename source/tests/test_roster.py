@@ -1,0 +1,46 @@
+import types
+
+import numpy as np
+
+from tracking3d.roster import consolidate
+
+
+def _scene(seed=0, fps=5, n=600):
+    rng = np.random.default_rng(seed)
+    t = np.arange(n) / fps
+    true = [np.c_[5 + k * 3 + 2 * np.sin(t / 7 + k), 10 + 5 * np.sin(t / 11 + 2 * k)] for k in range(6)]
+    players, pid = {}, 0
+
+    def add(tr):
+        nonlocal pid
+        pid += 1
+        players[pid] = {"team": "A", "cls": "A", "traj": tr, "pix": None, "track_ids": [pid]}
+
+    for k in range(6):
+        s = 0
+        while s < n:
+            e = min(n, s + int(rng.integers(20, 80)))
+            tr = np.full((n, 2), np.nan)
+            tr[s:e] = true[k][s:e] + rng.normal(0, .1, (e - s, 2))
+            add(tr)
+            s = e + int(rng.integers(0, 10))
+    for k in range(3):                                   # doublons
+        tr = np.full((n, 2), np.nan); tr[100:160] = true[k][100:160] + 0.3; add(tr)
+    for g in range(4):                                   # fantômes (7e joueuse au même instant)
+        tr = np.full((n, 2), np.nan); a = 50 + g * 100; tr[a:a + 40] = (24.0, 1.0); add(tr)
+    tr = np.full((n, 2), np.nan); tr[300:340] = true[0][300:340]; tr[340:380] = true[5][340:380]; add(tr)  # piste mélangée
+    return players, true, fps, n
+
+
+def test_consolidate_gives_six_pure_field_players():
+    players, true, fps, n = _scene()
+    cfg = types.SimpleNamespace(team_a=types.SimpleNamespace(label="G", name="Granville"),
+                                team_b=types.SimpleNamespace(label="C", name="CNM"))
+    out, st = consolidate(players, cfg, fps, n, log=lambda *a: None)
+    assert st["joueuses"] == 6
+    for p in out.values():
+        ok = np.isfinite(p["traj"][:, 0])
+        d = np.array([np.hypot(*(p["traj"][ok] - tr[ok]).T) for tr in true])
+        assert np.bincount(d.argmin(0)).max() / ok.sum() > 0.95
+    occ = np.sum([np.isfinite(p["traj"][:, 0]) for p in out.values()], axis=0)
+    assert occ.max() <= 6

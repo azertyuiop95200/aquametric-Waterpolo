@@ -1,0 +1,220 @@
+"""R43 : effectif cohérent. En water-polo il y a au plus 7 joueuses par équipe dans l'eau (6 de champ + 1
+gardienne), moins pendant une exclusion temporaire ou quand une joueuse sort du champ de la caméra.
+
+Le suivi produit des dizaines de pistes courtes par équipe, dont certaines passent d'une joueuse à une autre
+(saut de position) et d'autres suivent deux fois la même joueuse. Ici :
+1. chaque piste est coupée là où la position saute plus vite qu'une nageuse ne peut aller ;
+2. les doublons (même endroit, même moment qu'un morceau déjà placé) sont écartés ;
+3. les morceaux sont rangés, du plus long au plus court, dans 6 « places » de champ + 1 place de gardienne
+   par équipe : un morceau ne peut aller que dans une place libre à ce moment-là, joignable à la nage depuis
+   la position précédente de la place et vers la suivante, et de même numéro si les deux sont connus ;
+4. un morceau qui ne trouve aucune place (une 8e joueuse au même instant) est un fantôme : écarté.
+
+Résultat : au plus 14 joueuses, avec à chaque instant au plus 7 positions par équipe.
+"""
+from __future__ import annotations
+
+import numpy as np
+
+FIELD_SLOTS = 6
+SWIM_MAX = 2.5        # m/s : vitesse maximale crédible d'une nageuse (sprint ~2 m/s)
+JUMP_TOL = 1.2        # m : imprécision de position tolérée en plus
+DUP_DIST = 1.0        # m : deux morceaux à moins de 1 m au même moment suivent la même joueuse
+
+
+def _segments(traj, fps):
+    """Indices des positions observées, coupés aux sauts impossibles."""
+    idx = np.where(np.isfinite(traj[:, 0]))[0]
+    if len(idx) == 0:
+        return []
+    cuts = [0]
+    for k in range(1, len(idx)):
+        dt = (idx[k] - idx[k - 1]) / fps
+        d = float(np.hypot(*(traj[idx[k]] - traj[idx[k - 1]])))
+        if d > JUMP_TOL + SWIM_MAX * dt:
+            cuts.append(k)
+    cuts.append(len(idx))
+    return [idx[a:b] for a, b in zip(cuts[:-1], cuts[1:])]
+
+
+def split_pieces(players, fps, numbers=None, min_obs=None):
+    """Morceaux continus de chaque piste. Le numéro lu sur une piste va à son plus long morceau."""
+    numbers = numbers or {}
+    min_obs = min_obs if min_obs is not None else max(3, int(0.5 * fps))
+    pieces = []
+    for pid, p in players.items():
+        tr = np.asarray(p["traj"], float)
+        segs = _segments(tr, fps)
+        if not segs:
+            continue
+        num = numbers.get(str(pid), p.get("number"))
+        num = num if isinstance(num, int) else None
+        longest = max(range(len(segs)), key=lambda i: len(segs[i]))
+        for i, s in enumerate(segs):
+            pnum = num if i == longest else None
+            if len(s) < min_obs and pnum is None:
+                continue
+            pieces.append({"pid": pid, "team": p["team"], "gk": p.get("cls") == "GK", "num": pnum,
+                           "idx": s, "xy": tr[s], "pix": (np.asarray(p["pix"])[s] if p.get("pix") is not None else None),
+                           "track_ids": list(p.get("track_ids", []))})
+    return pieces
+
+
+class _Slot:
+    def __init__(self, n):
+        self.occ = np.zeros(n, bool)
+        self.xy = np.full((n, 2), np.nan)
+        self.pix = None
+        self.num = None
+        self.track_ids = []
+        self.pids = set()
+        self.frames = []          # indices observés, triés
+        self.pieces = []
+
+    def _neighbours(self, a, b):
+        f = np.asarray(self.frames)
+        if len(f) == 0:
+            return None, None
+        k = np.searchsorted(f, a)
+        before = int(f[k - 1]) if k > 0 else None
+        k2 = np.searchsorted(f, b, side="right")
+        after = int(f[k2]) if k2 < len(f) else None
+        return before, after
+
+    def cost(self, pc, fps):
+        """Coût d'ajout du morceau (None = impossible)."""
+        if pc["num"] is not None and self.num is not None and pc["num"] != self.num:
+            return None
+        idx = pc["idx"]
+        a, b = int(idx[0]), int(idx[-1])
+        if self.occ[idx].any():
+            return None
+        before, after = self._neighbours(a, b)
+        if before is None and after is None:
+            return 8.0                              # place vide : à n'utiliser que faute de mieux
+        c = 0.0
+        for nb, f in ((before, a), (after, b)):
+            if nb is None:
+                continue
+            dt = abs(f - nb) / fps
+            p_xy = pc["xy"][0] if f == a else pc["xy"][-1]
+            d = float(np.hypot(*(self.xy[nb] - p_xy)))
+            if d > JUMP_TOL + SWIM_MAX * dt:
+                return None
+            c += d + 0.15 * min(dt, 20.0)
+        if pc["num"] is not None and self.num == pc["num"]:
+            c -= 5.0                                # même numéro lu : fortement préféré
+        return c
+
+    def add(self, pc):
+        idx = pc["idx"]
+        self.occ[idx] = True
+        self.xy[idx] = pc["xy"]
+        if pc["pix"] is not None:
+            if self.pix is None:
+                self.pix = np.full((len(self.occ), pc["pix"].shape[1]), np.nan)
+            self.pix[idx] = pc["pix"]
+        if pc["num"] is not None:
+            self.num = pc["num"]
+        self.track_ids += [t for t in pc["track_ids"] if t not in self.track_ids]
+        self.pids.add(pc["pid"])
+        self.frames = sorted(set(self.frames) | set(int(i) for i in idx))
+        self.pieces.append(pc)
+
+    def remove(self, pc):
+        idx = pc["idx"]
+        self.occ[idx] = False
+        self.xy[idx] = np.nan
+        if self.pix is not None:
+            self.pix[idx] = np.nan
+        self.pieces = [q for q in self.pieces if q is not pc]
+        self.frames = sorted(set(self.frames) - set(int(i) for i in idx))
+        nums = [q["num"] for q in self.pieces if q["num"] is not None]
+        self.num = nums[-1] if nums else None
+        self.pids = {q["pid"] for q in self.pieces}
+        self.track_ids = [t for q in self.pieces for t in q["track_ids"]]
+
+
+def _weakest_overlap(pc, slots, fps):
+    """Morceau déjà placé, plus court que pc, qui le gêne seul dans sa place (pour l'échanger)."""
+    idx = pc["idx"]
+    best = None
+    for s in slots:
+        blocking = [q for q in s.pieces if s.occ[idx].any() and np.intersect1d(q["idx"], idx).size]
+        if len(blocking) != 1 or blocking[0]["num"] is not None:
+            continue
+        q = blocking[0]
+        if len(q["idx"]) < len(idx) and (best is None or len(q["idx"]) < len(best[1]["idx"])):
+            best = (s, q)
+    return best
+
+
+def _duplicate(pc, slots):
+    """Le morceau suit-il une joueuse déjà placée (même endroit au même moment) ?"""
+    idx = pc["idx"]
+    for s in slots:
+        m = s.occ[idx]
+        if m.sum() < 0.5 * len(idx):
+            continue
+        d = np.hypot(*(s.xy[idx[m]] - pc["xy"][m]).T)
+        if np.median(d) < DUP_DIST:
+            return True
+    return False
+
+
+def consolidate(players, cfg, fps, n, numbers=None, log=print):
+    """Ramène les pistes à un effectif de water-polo (au plus 6 de champ + 1 gardienne par équipe)."""
+    teams = {"A": cfg.team_a, "B": cfg.team_b}
+    pieces = split_pieces(players, fps, numbers)
+    out, stats = {}, {"pistes": len(players), "morceaux": len(pieces), "doublons": 0, "fantomes": 0}
+    gid = 0
+    for team in ("A", "B"):
+        tc = teams[team]
+        for gk in (False, True):
+            ps = [p for p in pieces if p["team"] == team and p["gk"] == gk]
+            # rangement dans l'ordre du temps (comme un suivi) : chaque morceau continue la place libre
+            # dont la dernière position est la plus proche, joignable à la nage
+            ps.sort(key=lambda p: int(p["idx"][0]))
+            slots = [_Slot(n) for _ in range(1 if gk else FIELD_SLOTS)]
+            for pc in ps:
+                if _duplicate(pc, slots):
+                    stats["doublons"] += 1
+                    continue
+                best, bc = None, None
+                for s in slots:
+                    c = s.cost(pc, fps)
+                    if c is not None and (bc is None or c < bc):
+                        best, bc = s, c
+                if best is None:
+                    # 7e joueuse au même instant : on garde le plus long des deux (l'autre est le fantôme)
+                    rival = _weakest_overlap(pc, slots, fps)
+                    if rival is None:
+                        stats["fantomes"] += 1
+                        continue
+                    s, old = rival
+                    s.remove(old)
+                    stats["fantomes"] += 1
+                    if s.cost(pc, fps) is None:
+                        s.add(old)
+                        continue
+                    best = s
+                best.add(pc)
+            k = 0
+            for s in slots:
+                if not s.occ.any():
+                    continue
+                gid += 1
+                k += 1
+                tr = np.full((n, 2), np.nan)
+                tr[s.occ] = s.xy[s.occ]
+                if s.num is not None:
+                    label = f"G{tc.label}{s.num}" if gk else f"{tc.label}{s.num}"
+                else:
+                    label = f"G{tc.label}" if gk else f"{tc.label}?{k}"
+                out[gid] = {"cls": "GK" if gk else team, "team": team, "team_name": tc.name, "number": s.num,
+                            "label": label, "traj": tr, "pix": s.pix, "track_ids": s.track_ids,
+                            "pistes": sorted(s.pids, key=str)}
+    stats["joueuses"] = len(out)
+    log(f"      effectif : {stats['pistes']} pistes -> {stats['morceaux']} morceaux -> {stats['joueuses']} joueuses "
+        f"({stats['doublons']} doublons, {stats['fantomes']} fantômes écartés)")
+    return out, stats

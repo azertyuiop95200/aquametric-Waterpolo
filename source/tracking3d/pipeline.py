@@ -293,6 +293,11 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
             "fps": fps, "fps_src": fps_src, "f_start": f_start, "stride": stride, "start_s": start_s, "n": n}))
     except Exception as exc:  # noqa: BLE001
         log(f"      (étape ballon non sauvegardée : {exc})")
+    try:
+        from tracking3d.roster import consolidate
+        players, _roster = consolidate(players, cfg, fps, n, log=log)
+    except Exception as exc:  # noqa: BLE001
+        log(f"      (effectif non consolidé : {exc})")
     prog(84, "Ballon : possession et reconstruction 3D")
     log("[3/4] Ballon : suivi, possession, reconstruction 3D")
     ball2d = track_ball_2d(ball_dets, fps, start_min=0.8 if (sorter is not None and len(cfg.ball.ranges) >= 2) else None)
@@ -576,7 +581,7 @@ def apply_numbers(players, numbers, cfg):
     return out
 
 
-def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None):
+def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None, effectif=True):
     """R39 : rejoue seulement la partie ballon (suivi 2D, possession, vols, événements) à partir de
     etape_ballon.pkl. Réécrit ballon.csv et evenements.csv et met à jour les compteurs de resume.json.
     Les statistiques par joueuse (joueuses.csv) ne sont pas recalculées."""
@@ -585,7 +590,12 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None)
     c = pickle.loads((out / "etape_ballon.pkl").read_bytes())
     cfg, vcam, players, fps = c["cfg"], c["vcam"], c["players"], c["fps"]
     n, f_start, stride, fps_src, start_s = c["n"], c["f_start"], c["stride"], c["fps_src"], c["start_s"]
-    if numbers:
+    roster = None
+    if effectif:
+        # R43 : au plus 6 de champ + 1 gardienne par équipe ; numéros lus pris en compte dans le rangement
+        from tracking3d.roster import consolidate
+        players, roster = consolidate(players, cfg, fps, n, numbers=numbers, log=log)
+    elif numbers:
         n0 = len(players)
         players = apply_numbers(players, numbers, cfg)
         log(f"      numéros appliqués : {n0} pistes -> {len(players)} joueuses")
@@ -642,5 +652,10 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None)
         "possession_equipes": team_possession(holder, players, fps),
         "ballon_rejoue": time.strftime("%Y-%m-%d %H:%M:%S"),
     })
+    if roster:
+        summary["effectif"] = roster
     res.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
-    return {k: summary[k] for k in ("ballon_detecte_pct", "ballon_localise_pct", "nb_passes", "nb_tirs", "nb_pertes")}
+    res_out = {k: summary[k] for k in ("ballon_detecte_pct", "ballon_localise_pct", "nb_passes", "nb_tirs", "nb_pertes")}
+    if roster:
+        res_out["effectif"] = roster
+    return res_out
