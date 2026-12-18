@@ -68,9 +68,31 @@ def test_goalkeeper_substitution_1_to_13():
                                 team_b=types.SimpleNamespace(label="C", name="CNM"))
     players = {}
     for i, (a, b, num) in enumerate([(0, 90, 1), (100, 190, None), (210, 290, 13), (300, 399, None)], start=1):
-        tr = np.full((n, 2), np.nan); tr[a:b] = (1.0, 10.0)
+        tr = np.full((n, 2), np.nan)
+        tt = np.arange(a, b) / fps
+        tr[a:b] = np.c_[1.0 + 0.5 * np.sin(tt), 10.0 + 1.5 * np.sin(tt / 2)]   # la gardienne bouge
         players[i] = {"team": "A", "cls": "GK", "traj": tr, "pix": None, "track_ids": [i]}
     nums = {"1": 1, "3": 13}
     out, _ = consolidate(players, cfg, fps, n, numbers=nums, log=lambda *a: None)
     lab = {p["label"]: p["pistes"] for p in out.values()}
     assert lab == {"GG1": [1, 2], "GG13": [3, 4]}
+
+
+def test_substitution_after_stoppage_keeps_identities():
+    """Une place : la n°4 joue, arrêt de jeu (tout le monde immobile), la n°9 entre. Le numéro lu une fois
+    vaut pour tout le suivi de la joueuse, même avant la lecture."""
+    fps, n = 5, 600
+    cfg = types.SimpleNamespace(team_a=types.SimpleNamespace(label="G", name="Granville"),
+                                team_b=types.SimpleNamespace(label="C", name="CNM"))
+    t = np.arange(n) / fps
+    path = np.c_[10 + 3 * np.sin(t / 3), 10 + 3 * np.cos(t / 4)]
+    path[250:300] = path[250]                       # arrêt de jeu de 10 s : plus personne ne bouge
+    players = {}
+    spans = [(0, 100, None), (105, 240, 4), (310, 420, None), (425, 599, 9)]
+    for i, (a, b, num) in enumerate(spans, start=1):
+        tr = np.full((n, 2), np.nan); tr[a:b] = path[a:b]
+        players[i] = {"team": "A", "cls": "A", "traj": tr, "pix": None, "track_ids": [i]}
+    out, st = consolidate(players, cfg, fps, n, numbers={"2": 4, "4": 9}, log=lambda *a: None)
+    lab = {p["label"]: p["pistes"] for p in out.values()}
+    assert lab == {"G4": [1, 2], "G9": [3, 4]}, lab
+    assert st["arrets_de_jeu"] >= 1

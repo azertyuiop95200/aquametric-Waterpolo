@@ -85,10 +85,22 @@ class _Slot:
         after = int(f[k2]) if k2 < len(f) else None
         return before, after
 
+    seg = None            # numéro de période de jeu par image (entre deux arrêts de jeu), voir stoppages()
+
     def cost(self, pc, fps):
-        """Coût d'ajout du morceau (None = impossible)."""
-        if pc["num"] is not None and self.num is not None and pc["num"] != self.num:
-            return None
+        """Coût d'ajout du morceau (None = impossible). Deux numéros différents dans une même place : impossible
+        dans la même période de jeu (une joueuse ne change pas de numéro), possible après un arrêt de jeu
+        (remplacement), mais pénalisé."""
+        penalty = 0.0
+        if pc["num"] is not None:
+            other = [q for q in self.pieces if q["num"] is not None and q["num"] != pc["num"]]
+            if other:
+                if self.seg is None:
+                    return None
+                s0 = self.seg[int(pc["idx"][0])]
+                if any(self.seg[int(q["idx"][0])] == s0 or self.seg[int(q["idx"][-1])] == s0 for q in other):
+                    return None
+                penalty = 6.0
         idx = pc["idx"]
         a, b = int(idx[0]), int(idx[-1])
         if self.occ[idx].any():
@@ -108,7 +120,7 @@ class _Slot:
             c += d + 0.15 * min(dt, 20.0)
         if pc["num"] is not None and self.num == pc["num"]:
             c -= 5.0                                # même numéro lu : fortement préféré
-        return c
+        return c + penalty
 
     def add(self, pc):
         idx = pc["idx"]
@@ -166,6 +178,73 @@ def _duplicate(pc, slots):
     return False
 
 
+def stoppages(players, fps, n, slow=0.35, min_s=4.0):
+    """R47 : périodes de jeu. Un arrêt de jeu = au moins `min_s` secondes où les joueuses vues bougent à peine
+    (vitesse médiane < `slow` m/s) ou où personne n'est vu. Les remplacements se font aux arrêts : entre deux
+    arrêts, une place de l'effectif garde la même joueuse. Renvoie un numéro de période par image."""
+    sp = np.full((max(1, len(players)), n), np.nan)
+    for i, p in enumerate(players.values()):
+        tr = np.asarray(p["traj"], float)
+        v = np.hypot(*np.diff(tr, axis=0).T) * fps
+        sp[i, 1:] = v
+    with np.errstate(all="ignore"):
+        med = np.nanmedian(sp, axis=0)
+    w = max(1, int(round(2 * fps)))
+    m = np.where(np.isfinite(med), med, 0.0)
+    sm = np.convolve(m, np.ones(w) / w, mode="same")
+    still = sm < slow
+    seg = np.zeros(n, int)
+    k, run = 0, 0
+    for f in range(n):
+        run = run + 1 if still[f] else 0
+        if run == int(min_s * fps):
+            k += 1
+        seg[f] = k
+    return seg
+
+
+def _number_groups(slot, gk):
+    """Place de l'effectif séparée par numéro lu. Une période de jeu sans numéro lu garde la joueuse de la
+    période précédente (pas de remplacement sans arrêt), sinon celle de la suivante. Gardienne : 1 ou 13,
+    le 1 si rien n'est lu. Le numéro lu sur un morceau vaut pour tout le suivi de la joueuse, même avant."""
+    key = "gnum" if gk else "num"
+    valid = (lambda v: v in GK_NUMBERS) if gk else (lambda v: isinstance(v, int))
+    pcs = sorted(slot.pieces, key=lambda q: int(q["idx"][0]))
+    seg = slot.seg
+    segs = {}
+    for q in pcs:
+        segs.setdefault(int(seg[int(q["idx"][0])]) if seg is not None else 0, []).append(q)
+    order = sorted(segs)
+    num_of = {}
+    for k in order:
+        nums = [q[key] for q in segs[k] if valid(q.get(key))]
+        num_of[k] = max(set(nums), key=nums.count) if nums else None
+    last = None
+    for k in order:                       # report vers l'avant : la joueuse continue
+        if num_of[k] is None:
+            num_of[k] = last
+        last = num_of[k]
+    nxt = None
+    for k in reversed(order):             # début du quart-temps : numéro lu plus tard
+        if num_of[k] is None:
+            num_of[k] = nxt
+        nxt = num_of[k]
+    by = {}
+    for k in order:
+        known = [(int(q["idx"][0]), int(q["idx"][-1]), q[key]) for q in segs[k] if valid(q.get(key))]
+        for q in segs[k]:
+            num = q[key] if valid(q.get(key)) else None
+            if num is None and known:          # dans la période : le morceau lu le plus proche dans le temps
+                a0, b0 = int(q["idx"][0]), int(q["idx"][-1])
+                num = min(known, key=lambda t: max(t[0] - b0, a0 - t[1], 0))[2]
+            if num is None:
+                num = num_of[k]
+            if num is None and gk:
+                num = 1
+            by.setdefault(num, []).append(q)
+    return sorted(by.items(), key=lambda t: (t[0] is None, t[0] or 0))
+
+
 def _gk_groups(slot):
     """Place de gardienne séparée par numéro (1 titulaire, 13 remplaçante). Un morceau non lu prend le numéro
     du morceau lu le plus proche dans le temps (un changement de gardienne est rare) ; aucun lu : le 1."""
@@ -184,6 +263,7 @@ def _gk_groups(slot):
 def consolidate(players, cfg, fps, n, numbers=None, log=print):
     """Ramène les pistes à un effectif de water-polo (au plus 6 de champ + 1 gardienne par équipe)."""
     teams = {"A": cfg.team_a, "B": cfg.team_b}
+    seg = stoppages(players, fps, n)
     pieces = split_pieces(players, fps, numbers)
     out, stats = {}, {"pistes": len(players), "morceaux": len(pieces), "doublons": 0, "fantomes": 0}
     gid = 0
@@ -199,6 +279,8 @@ def consolidate(players, cfg, fps, n, numbers=None, log=print):
                 # sans contrainte de numéro, puis on sépare la place par numéro lu (plus bas)
                 ps = [{**p, "gnum": p["num"], "num": None} for p in ps]
             slots = [_Slot(n) for _ in range(1 if gk else FIELD_SLOTS)]
+            for sl in slots:
+                sl.seg = seg
             for pc in ps:
                 if _duplicate(pc, slots):
                     stats["doublons"] += 1
@@ -206,16 +288,15 @@ def consolidate(players, cfg, fps, n, numbers=None, log=print):
                 best, bc = None, None
                 cand = slots
                 if pc["num"] is not None:
-                    # un numéro = une seule joueuse : la place qui le porte déjà, sinon une place sans numéro
-                    owner = [s for s in slots if s.num == pc["num"]]
+                    # un numéro = une seule joueuse : la place qui le porte déjà ; sinon toute place (une place
+                    # déjà numérotée ne l'accepte qu'après un arrêt de jeu : remplacement, voir _Slot.cost)
+                    owner = [s for s in slots if any(q["num"] == pc["num"] for q in s.pieces)]
                     if owner:
                         cand = owner if owner[0].cost(pc, fps) is not None else []
                         if not cand:
                             pc = {**pc, "num": None}     # numéro incompatible avec la place : on l'ignore
                             stats["numeros_ignores"] = stats.get("numeros_ignores", 0) + 1
                             cand = slots
-                    else:
-                        cand = [s for s in slots if s.num is None]
                 for s in cand:
                     c = s.cost(pc, fps)
                     if c is not None and (bc is None or c < bc):
@@ -238,7 +319,7 @@ def consolidate(players, cfg, fps, n, numbers=None, log=print):
             for s in slots:
                 if not s.occ.any():
                     continue
-                groups = _gk_groups(s) if gk else [(s.num, s.pieces)]
+                groups = _number_groups(s, gk)
                 for num, pcs in groups:
                     gid += 1
                     k += 1
@@ -259,6 +340,7 @@ def consolidate(players, cfg, fps, n, numbers=None, log=print):
                                 "track_ids": [t for q in pcs for t in q["track_ids"]],
                                 "pistes": sorted({q["pid"] for q in pcs}, key=str)}
     stats["joueuses"] = len(out)
+    stats["arrets_de_jeu"] = int(seg.max()) if len(seg) else 0
     stats["composition"] = {p["label"]: [str(q) for q in p["pistes"]] for p in out.values()}
     log(f"      effectif : {stats['pistes']} pistes -> {stats['morceaux']} morceaux -> {stats['joueuses']} joueuses "
         f"({stats['doublons']} doublons, {stats['fantomes']} fantômes écartés)")
