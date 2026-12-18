@@ -2640,8 +2640,12 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if aliases and not clean['equipe'].strip():  # P2-367
             clean['equipe'], clean['type'] = _team_in_type(clean['type'], aliases)
         clean['type'], clean['situation'] = _type_situation(clean['type'], clean['situation'])
+        type_cell, issue_cell = clean['type'], clean['issue']
         clean['type'], clean['issue'], clean['situation'] = _type_with_issue(  # P2-362 / P2-364
             clean['type'], clean['issue'], clean['situation'])
+        if (not str(issue_cell or '').strip() and clean['issue'] and clean['type'] != type_cell
+                and _vocab(clean['type'], TYPE_SYNONYMS) == 'perte'):
+            clean['_raison_case_type'] = True  # P2-650 : raison de la perte lue dans la case type (« Turnover - Steal »)
         raw_type, raw_issue = clean['type'].strip(), clean['issue'].strip()
         clean['_issue_brute'] = raw_issue  # P2-477 : raison écrite (« mauvaise passe ») reprise telle quelle en note
         clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
@@ -3406,10 +3410,16 @@ def _issue_reasons_as_note(kept):
         typ = str(r.get('type') or '').strip().lower()
         issue = str(r.get('issue') or '').strip().lower()
         raw = str(r.get('_issue_brute') or '').strip()
+        from_type_cell = r.pop('_raison_case_type', False)
+        if from_type_cell and typ == 'perte' and issue == 'perte':
+            r['issue'] = ''  # P2-650 : « Turnover - Lost Ball » : la raison redit l'action
+            continue
         if not issue or typ in ISSUE_TYPES or issue in _KNOWN_ISSUE_CODES:
             continue
         words = [w for w in re.split(r'[\s_]+', raw or issue.replace('_', ' ')) if re.search(r'[^\W\d_]', w)]
-        if len(words) < 2:
+        if len(words) < 2 and not from_type_cell:
+            # P2-650 : un seul mot reste signalé (colonne issue peut-être décalée) SAUF s'il vient de la case type
+            # (« Turnover - Contrafault », « 30 sec violation ») : c'est alors la raison écrite par la feuille.
             continue
         reason = 'raison : ' + (raw or issue.replace('_', ' '))
         note = str(r.get('note') or '').strip()
