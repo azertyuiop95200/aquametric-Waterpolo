@@ -626,6 +626,7 @@ class _Spy:
 
     def __init__(self, inner):
         self.inner, self.seen = inner, []
+        self.gen = getattr(inner, "gen", 1)
 
     def classify(self, img, dets):
         out = self.inner.classify(img, dets) if self.inner is not None else [(d.cls, 1.0) for d in dets]

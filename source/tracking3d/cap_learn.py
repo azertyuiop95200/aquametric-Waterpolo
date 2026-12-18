@@ -29,8 +29,9 @@ class CapSorter:
     # un rappel ~0,66 (l'écume ressemble au bonnet blanc) ; foncés et gardiennes 0,6
     THR = {"A": 0.85, "B": 0.6, "GK": 0.6}
 
-    def __init__(self, models, thr=None):
+    def __init__(self, models, thr=None, gen=1):
         self.models = models
+        self.gen = gen          # 2 : appris sur les candidats du générateur R44 (tous les objets non-eau)
         self.thr = dict(self.THR) if thr is None or not isinstance(thr, dict) else thr
 
     def classify(self, img, dets):
@@ -51,7 +52,7 @@ class CapSorter:
         for c in CLASSES:
             m = self.models[c]
             d.update({f"{c}_w": m.w, f"{c}_b": m.b, f"{c}_mu": m.mu, f"{c}_sd": m.sd})
-        np.savez(path, thr=np.array([self.thr[c] for c in CLASSES]), **d)
+        np.savez(path, thr=np.array([self.thr[c] for c in CLASSES]), gen=np.array(self.gen), **d)
 
     @classmethod
     def load(cls, path):
@@ -61,16 +62,17 @@ class CapSorter:
         if models["A"].w.shape[0] != n_feat:
             return None
         t = np.atleast_1d(z["thr"])
-        return cls(models, {c: float(t[i]) for i, c in enumerate(CLASSES)} if t.size == 3 else None)
+        gen = int(z["gen"]) if "gen" in z.files else 1
+        return cls(models, {c: float(t[i]) for i, c in enumerate(CLASSES)} if t.size == 3 else None, gen=gen)
 
 
 _CACHE: dict = {}
 
 
-def load_sorter(job_dir):
-    p = Path(job_dir) / "bonnets_tri.npz"
-    if not p.exists():
-        return None
+V2_PATH = Path(__file__).resolve().parent / "data" / "bonnets_tri_v2.npz"
+
+
+def _load_cached(p):
     key = (str(p), p.stat().st_mtime)
     if key not in _CACHE:
         try:
@@ -78,6 +80,20 @@ def load_sorter(job_dir):
         except Exception:  # noqa: BLE001
             _CACHE[key] = None
     return _CACHE[key]
+
+
+def load_sorter(job_dir):
+    """Tri des bonnets : celui du match s'il est de 2e génération (R44), sinon le modèle R44 livré, sinon
+    l'ancien tri du match. R44 : appris sur 9 images entières de GWP–CNM étiquetées par Claude + 581 vignettes."""
+    p = Path(job_dir) / "bonnets_tri.npz"
+    own = _load_cached(p) if p.exists() else None
+    if own is not None and getattr(own, "gen", 1) >= 2:
+        return own
+    if V2_PATH.exists():
+        v2 = _load_cached(V2_PATH)
+        if v2 is not None:
+            return v2
+    return own
 
 
 def avis(job_dir):

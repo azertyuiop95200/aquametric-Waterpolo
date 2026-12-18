@@ -207,6 +207,7 @@ class Detector:
 
     def set_camera(self, cam: Camera):
         self.cam = cam
+        self._r_mid = None
         self.water_mask, self.volume_mask = field_masks(cam, self.cfg)
         self.cap_mask = cv2.bitwise_and(self.water_mask, cv2.bitwise_not(goal_mask(cam, self.cfg)))
         self._refresh_geometry()
@@ -394,10 +395,14 @@ class Detector:
                 cols["ball"] = cfg.ball
             seg = self._segmenter = ColorSegmenter(cols)
         cm = seg.masks(hsv)
+        cap_sorter = getattr(self, "cap_sorter", None)
+        if cap_sorter is not None and getattr(cap_sorter, "gen", 1) >= 2:
+            # R44 : tous les objets non-eau de la taille d'une tête sont candidats ; le tri appris décide
+            dets += self._caps_v2(full, hsv, cap_mask, x0, y0, cap_sorter)
+            return self._finish(dets, frame, full, hsv, cm, water, volume, x0, y0)
         mA = cm["A"] & cap_mask
         mB = cm["B"] & cap_mask
         mG = cm["GK"] & water
-        cap_sorter = getattr(self, "cap_sorter", None)
         nmax = 25 if cap_sorter is not None else 12
         dA = self._blobs(mA, "A", cfg.cap_height_m, cfg.cap_radius_m, nmax, x0, y0, hsv=hsv, white=_is_white(cfg.team_a.cap.ranges))
         dB = self._blobs(mB, "B", cfg.cap_height_m, cfg.cap_radius_m, nmax, x0, y0, hsv=hsv, white=_is_white(cfg.team_b.cap.ranges))
@@ -416,6 +421,10 @@ class Detector:
             dG = [d for d in keep if d.cls == "GK"][:2]
         dets += suppress_cap_numbers(dA, dB) + suppress_cap_numbers(dB, dA)
         dets += dG
+        return self._finish(dets, frame, full, hsv, cm, water, volume, x0, y0)
+
+    def _finish(self, dets, frame, full, hsv, cm, water, volume, x0, y0):
+        cfg = self.cfg
         if self.yolo is not None:
             # Fusion : le réseau retrouve des joueuses dont le bonnet est mal segmenté (reflets, contre-jour) ;
             # la couleur garde celles que le réseau rate (têtes seules hors de l'eau). Doublons fusionnés.
@@ -442,6 +451,62 @@ class Detector:
         balls = self._blobs(mBall, "ball", cfg.hand_height_m, cfg.ball_radius_m, 40 if multi else 8, x0, y0,
                             partial=multi)
         return dets, balls
+
+    CAP_R_SCALE = 0.75     # R44 : rayon apparent des bonnets mesuré à l'image ≈ 0,75 × rayon calculé
+
+    def _caps_v2(self, full, hsv, cap_mask, x0, y0, sorter):
+        """R44 : candidats bonnets = maxima de la transformée de distance de trois masques larges (clair peu
+        saturé, sombre, rouge) dans l'eau, à l'échelle d'une tête ; le tri appris (2e génération) classe.
+        Mesuré sur 9 images entières de Q2 GWP–CNM (91 bonnets visibles, étiquetés par Claude, évaluation
+        image retirée) : 80 % des bonnets trouvés (ancienne détection couleur : 29 %), équipe juste 9 fois
+        sur 10, ~3 fausses détections par image (écartées ensuite par le suivi et l'effectif)."""
+        cfg = self.cfg
+        h, s_, v = cv2.split(hsv)
+        masks = (((s_ < 75) & (v > 95)), ((v < 115) & (s_ < 110)), (((h < 8) | (h > 165)) & (s_ > 90) & (v > 70)))
+        r_mid = getattr(self, "_r_mid", None)
+        if r_mid is None:
+            try:
+                r_mid = float(self.cam.apparent_radius_px([cfg.pool.length / 2, cfg.pool.width / 2, cfg.cap_height_m],
+                                                          cfg.cap_radius_m)) * self.CAP_R_SCALE
+            except Exception:  # noqa: BLE001
+                r_mid = 12.0
+            r_mid = r_mid if np.isfinite(r_mid) and 2 < r_mid < 200 else 12.0
+            self._r_mid = r_mid
+        k = int(max(5, r_mid)) | 1
+        ker = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
+        L, W = cfg.pool.length, cfg.pool.width
+        peaks = []
+        for m in masks:
+            m = cv2.morphologyEx(m.astype(np.uint8) * 255, cv2.MORPH_OPEN, self.kernel) & cap_mask
+            if not cv2.countNonZero(m):
+                continue
+            d = cv2.distanceTransform(m, cv2.DIST_L2, 3)
+            mx = cv2.dilate(d, ker)
+            ys, xs = np.where((d >= mx - 1e-6) & (d > 0.25 * r_mid))
+            for yy, xx in zip(ys, xs):
+                u, vv = float(xx + x0), float(yy + y0)
+                X = self.cam.backproject_to_height([u, vv], cfg.cap_height_m)
+                if not np.all(np.isfinite(X)) or not (-1.0 <= X[0] <= L + 1.0 and -0.3 <= X[1] <= W + 1.0):
+                    continue
+                r = float(self.cam.apparent_radius_px(X, cfg.cap_radius_m)) * self.CAP_R_SCALE
+                dd = float(d[yy, xx])
+                if not np.isfinite(r) or r <= 2 or dd < 0.3 * r or dd > 2.2 * r:
+                    continue
+                peaks.append((dd, u, vv, r, X))
+        peaks.sort(key=lambda t: -t[0])
+        cand = []
+        for dd, u, vv, r, X in peaks:
+            if all((u - c.u) ** 2 + (vv - c.v) ** 2 > (0.9 * r) ** 2 for c in cand):
+                cand.append(Detection("?", u, vv, r, 0.0, X))
+        if not cand:
+            return []
+        keep = [replace(d, cls=c, score=p) for d, (c, p) in zip(cand, sorter.classify(full, cand)) if c is not None]
+        out = []
+        for d in sorted(keep, key=lambda d: -d.score):          # une tête = une détection, toutes équipes
+            if all(np.hypot(d.u - o.u, d.v - o.v) > 1.6 * max(d.r_px, o.r_px) for o in out):
+                out.append(d)
+        gk = [d for d in out if d.cls == "GK"][:2]
+        return [d for d in out if d.cls != "GK"] + gk
 
     def filter_static(self, balls, trust=None):
         """Écarte les objets jaunes immobiles. État temporel : à appeler dans l'ordre des images.
