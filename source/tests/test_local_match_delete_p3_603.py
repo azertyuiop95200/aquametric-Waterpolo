@@ -34,3 +34,36 @@ def test_delete_local_match_keeps_analyses_and_detaches_site_link(local_web, tmp
     assert not ls.chain_dir(ls.LocalMatch(id=mid)).parent.exists()
     assert client.get(f"/analyser/match/{mid}").status_code == 404
     assert "supprimé" in client.get(r.headers["location"]).text
+
+
+def test_delete_accepted_while_whole_match_is_computing(local_web, tmp_path, monkeypatch):  # noqa: F811
+    """P3-611 : le calcul du match entier démarre à l'ouverture de la page ; « Supprimer ce match » répondait alors un
+    409 en JSON brut. La suppression est acceptée et le calcul, une fois fini, n'abandonne aucun dossier orphelin."""
+    import threading
+    import local_start_routes as ls
+    import match_chain
+    import tracking3d_routes as tr
+    from tests.test_local_match_deleted_part_p1_600 import _finish, _two_parts
+    client, factory, started = local_web
+    mid = _two_parts(client, tmp_path)
+    for j in started:
+        _finish(factory, tr, j, 1.0)
+    go, entered = threading.Event(), threading.Event()
+
+    def slow_build(spec, d, a, b):
+        entered.set()
+        go.wait(20)
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "tactique.json").write_text("{}", encoding="utf-8")
+
+    monkeypatch.setattr(match_chain, "build", slow_build)
+    client.get(f"/analyser/match/{mid}")                       # l'ouverture de la page lance le calcul
+    assert entered.wait(10) and mid in ls._CHAIN_RUNNING
+    r = client.post(f"/analyser/match/{mid}/supprimer", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/analyser?ok="), r.text
+    go.set()
+    for t in threading.enumerate():
+        if t.name == f"match-chain-{mid}":
+            t.join(10)
+    assert mid not in ls._CHAIN_RUNNING and mid not in ls._CHAIN_DELETED
+    assert not ls.chain_dir(ls.LocalMatch(id=mid)).parent.exists()

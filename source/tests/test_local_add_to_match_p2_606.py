@@ -92,3 +92,19 @@ def test_match_report_offers_compatible_analyses_only(local_web, tmp_path, monke
     r = client.post("/analyser/match/ajouter", data={"match_id": str(m1), "job_id": q2_job}, follow_redirects=False)
     assert r.headers["location"] == f"/analyser/match/{m1}"
     assert 'id="lmAddPart"' not in client.get(f"/analyser/match/{m1}").text
+
+
+def test_add_accepted_while_whole_match_is_computing(local_web, tmp_path, monkeypatch):  # noqa: F811
+    """P2-610 : le calcul du match entier démarre dès l'ouverture de la page du match ; l'ajout d'une partie était
+    refusé pendant ce calcul (bouton inutilisable juste après l'ouverture). Il est accepté, le calcul suivant porte
+    sur la nouvelle liste."""
+    import local_start_routes as lsr
+    client, factory, started = local_web
+    m1, _ = _import(client, tmp_path, "Q1.mp4", 3)
+    _import(client, tmp_path, "Q2.mp4", 4)
+    q1_job, q2_job = started
+    monkeypatch.setattr(lsr, "_CHAIN_RUNNING", {m1})
+    r = client.post("/analyser/match/ajouter", data={"match_id": str(m1), "job_id": q2_job}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == f"/analyser/match/{m1}", unquote(r.headers["location"])
+    data = client.get(f"/analyser/match/{m1}/donnees.json").json()
+    assert [q["label"] for q in data["quarters"]] == ["Q1", "Q2"]

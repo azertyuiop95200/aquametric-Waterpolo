@@ -448,8 +448,8 @@ def add_job_to_match(request: Request, match_id: str = Form(""), job_id: int = F
     found = duplicate_parts([(v, n) for v, n in videos if v is not None])
     if found:  # P1-295 : la même vidéo deux fois dans le match → durée et actions doublées
         return refuse(duplicate_message(found))
-    if m.id in _CHAIN_RUNNING:
-        return refuse("Résultats du match entier en cours de calcul : réessayer dans quelques instants.")
+    # P2-610 : pas de refus pendant le calcul du match entier (même raison que P2-608) : il porte sur l'ancienne liste
+    # (empreinte ``fichiers.json`` différente), la page suivante le relance avec la nouvelle partie une fois terminé.
     key = natural_key(job.video_name or "")
     pos = len(entries)
     for k, e in enumerate(entries):
@@ -526,6 +526,7 @@ def _match_or_404(db, user, match_id: int) -> LocalMatch:
 
 _CHAIN_LOCK = __import__("threading").Lock()
 _CHAIN_RUNNING: set[int] = set()
+_CHAIN_DELETED: set[int] = set()  # P3-611 : matchs supprimés pendant leur calcul (résultats à effacer à la fin)
 CHAIN_FILES = {"cartes_equipes.png": "image/png", "cartes_joueuses.png": "image/png",
                "rapport_tactique.html": "text/html", "tactique.json": "application/json",
                "joueuses.csv": "text/csv", "evenements.csv": "text/csv", "trajectoires.csv": "text/csv"}
@@ -571,6 +572,10 @@ def ensure_chain(m, jobs, quarters) -> dict:
             finally:
                 with _CHAIN_LOCK:
                     _CHAIN_RUNNING.discard(mid)
+                    orphan = mid in _CHAIN_DELETED
+                    _CHAIN_DELETED.discard(mid)
+                if orphan:  # P3-611 : match supprimé pendant le calcul → aucun dossier de résultats orphelin
+                    shutil.rmtree(d.parent, ignore_errors=True)
         with _CHAIN_LOCK:
             _CHAIN_RUNNING.add(m.id)
         __import__("threading").Thread(target=work, daemon=True, name=f"match-chain-{m.id}").start()
@@ -678,9 +683,11 @@ def delete_local_match(match_id: int, request: Request, db: Session = Depends(ge
     from urllib.parse import quote
     user = local_user(request, db)
     m = _match_or_404(db, user, match_id)
-    if m.id in _CHAIN_RUNNING:
-        raise HTTPException(status_code=409, detail="Résultats du match entier en cours de calcul : réessayer dans "
-                                                    "quelques instants.")
+    # P3-611 : le calcul du match entier démarre à l'ouverture de la page : le refuser (409) rendait le bouton
+    # inutilisable juste après. Le calcul en cours finit seul et efface alors ses résultats orphelins.
+    with _CHAIN_LOCK:
+        if m.id in _CHAIN_RUNNING:
+            _CHAIN_DELETED.add(m.id)
     try:
         from match_stats_models import MatchTacticsLink
         for link in db.scalars(select(MatchTacticsLink).where(MatchTacticsLink.owner_id == user.id)).all():

@@ -1746,6 +1746,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   après l'ouverture de la page, qui lance ce calcul). `match_data` expose `position` par partie.
   `tests/test_local_match_remove_part_p2_608.py` (2 tests).
 
+- [x] **P2-610** (passage 352, FAIT, logiciel local — piste du passage 351) `POST /analyser/match/ajouter` refusait
+  l'ajout d'une partie pendant le calcul du match entier, qui démarre dès l'ouverture de la page du match : la carte
+  « Ajouter une partie » était inutilisable juste après l'ouverture (même gêne que P2-608). FAIT : refus retiré (le calcul
+  en cours porte sur l'ancienne liste, la page suivante le relance). Test `test_add_accepted_while_whole_match_is_computing`.
+- [x] **P3-611** (passage 352, FAIT, logiciel local) « Supprimer ce match » pendant le calcul du match entier (lancé dès
+  l'ouverture de la page) était refusé (409, page d'erreur « réessayer dans quelques instants ») : bouton inutilisable
+  juste après l'ouverture, comme P2-608 / P2-610. FAIT : suppression acceptée ; le calcul en cours, une fois
+  fini, efface ses résultats (`_CHAIN_DELETED`) → aucun dossier `matchs/{id}/resultats` orphelin. Test
+  `test_delete_accepted_while_whole_match_is_computing` (calcul bloqué par un faux `match_chain.build`).
+
 - [x] **P2-609** (passage 351, FAIT, logiciel local) L'ordre des parties d'un match local suivait seulement le nom des
   fichiers (faux pour « match.mp4 », « match (1).mp4 », « IMG_0042.mp4 ») sans moyen de le corriger → chronologie et
   résultats du match entier faux. FAIT : `POST /analyser/match/{id}/deplacer` (`position`, `sens=haut|bas`, échange avec
@@ -11348,3 +11358,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : `POST /analyser/match/ajouter` refuse encore pendant le calcul du match entier (même gêne que P2-608, à
   lever de la même façon) ; vérifier dans Chromium la carte « Parties du match ».
+
+
+### 2026-12-18 ~03:40–04:05 UTC (passage 352)
+- Audit : CI « AquaMetric V12.2 CI » ROUGE sur eac92e2 (2 tests P2-608 : refus « calcul en cours » instable), déjà
+  corrigée par a4e1017 (VERTE au démarrage). P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow yt-dlp),
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Piste du passage 351 traitée : **P2-610** (ajout d'une partie accepté pendant le calcul du match entier). Trouvé en
+  plus : **P3-611** (suppression d'un match local refusée pendant ce même calcul ; acceptée, résultats orphelins effacés
+  à la fin du calcul).
+- Tests : 2 ajoutés (échouent sans leur correctif) ; ciblés logiciel local : 10 passés ; suite complète locale
+  Python 3.12 (rapidocr ignoré, Chromium non installé dans ce venv) : 4 222 passés / 56 sautés (14 min 12).
+- Lacunes : carte « Parties du match » toujours pas vue dans Chromium (rendu serveur testé ; aucun JS propre).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : autres refus « en cours » qui bloquent un bouton juste après l'ouverture d'une page (Tracking 3D : décalage,
+  rattachement) ; P3-1 (fusion V6→V7 avec `live-browser-capture-e2e.yml` vert).
