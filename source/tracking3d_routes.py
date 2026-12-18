@@ -1135,6 +1135,11 @@ def _run_job_inner(job_id: int):
                 track_file.write_text(json.dumps(saved), encoding="utf-8")
             except Exception:  # noqa: BLE001 - le contrôle ne doit jamais faire échouer l'analyse
                 pass
+        # P1-635 : longueur de bassin réglée contrôlée par la ligne d'eau (signalée, jamais appliquée)
+        from services.tracking_setup import POOL_LENGTH_FIX_T3D, pool_length_note
+        length_note = pool_length_note(getattr(cam, "quality", None), cfg.pool.length, POOL_LENGTH_FIX_T3D)
+        if length_note:
+            done_note += f" — {length_note}"
         inner = progress
         progress = lambda p, m: inner(45 + int(p * 0.55), m)  # noqa: E731
 

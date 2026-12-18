@@ -7,6 +7,8 @@ d'eau du bord opposé (repères 0 / 2 / 5 m de chaque côté) s'ajuste nettement
 suspecte est SIGNALÉE (suivi, rapport statistique), jamais appliquée à la place de l'utilisateur."""
 import numpy as np
 
+from tests.test_tracking3d_v1 import web  # noqa: F401  (fixture)
+
 from services.tracking_setup import pool_length_note
 from tracking3d import autocalib
 
@@ -80,3 +82,51 @@ def test_synthetic_pool_25m_read_as_30m_is_flagged(tmp_path):
     assert q_men.get("longueur_suspecte_m") == 25.0, q_men.get("longueur_controle")
     _, _, q_women = auto_points(video, Pool(25.0, 20.0), 0.0, None, 30.0)
     assert "longueur_suspecte_m" not in q_women, q_women.get("longueur_controle")
+
+
+def test_tracking3d_note_names_its_own_settings():
+    from services.tracking_setup import POOL_LENGTH_FIX_T3D
+    note = pool_length_note({"longueur_suspecte_m": 25.0, "longueur_controle": {}}, 30.0, POOL_LENGTH_FIX_T3D)
+    assert "réglages de l'analyse Tracking 3D" in note and "Coder le match" not in note
+
+
+def test_tracking3d_job_reports_suspect_length(web, tmp_path, monkeypatch):
+    """Tâche Tracking 3D de bout en bout (calibration simulée qui signale 25 m, bassin réglé à 30 m) : l'avertissement
+    suit « Analyse terminée » ; rien n'est signalé quand la longueur réglée est la bonne."""
+    import json as _json
+
+    import tracking3d.autocalib as ac
+    from scipy.spatial.transform import Rotation as Rot
+
+    from tests.test_tracking3d_v1 import _synth
+    from tracking3d.camera import calibrate_from_points
+    client, _ = web
+    out = _synth(tmp_path, seconds=3)
+    pts = _json.loads((out / "calib_points.json").read_text())
+    cam = calibrate_from_points(np.array(pts["image_points"], float), np.array(pts["pool_points"], float), (960, 540))
+
+    def fake(video, start_s=0.0, end_s=None, length=25.0, width=20.0, progress=None, **kw):
+        rv = Rot.from_matrix(cam.R).as_rotvec()
+        q = {"methode": "automatique (test)", "erreur_deg": 0.1, "erreur_m_approx": 0.1}
+        if length != 25.0:
+            q["longueur_suspecte_m"] = 25.0
+        return ac.CameraTrack(np.array([start_s, end_s or 60.0]), np.array([rv, rv]), np.array([cam.K[0, 0]] * 2),
+                              np.asarray(cam.center, float), (960, 540), q)
+    monkeypatch.setattr(ac, "auto_calibrate_long", fake)
+    monkeypatch.setenv("AQUAMETRIC_CALIB_CHECK", "0")
+    client.post("/test-login/1")
+    messages = {}
+    for length in (30, 25):
+        r = client.post("/tracking-3d/upload", data={"title": f"L{length}"},
+                        files={"video": ("q1.mp4", (out / "video.mp4").read_bytes(), "video/mp4")},
+                        follow_redirects=False)
+        job_id = int(r.headers["location"].split("/")[3])
+        assert client.post(f"/tracking-3d/jobs/{job_id}/start", json={"start_s": 0, "end_s": 3, "ocr": False,
+                                                                      "overlay": False,
+                                                                      "pool_length": length}).status_code == 200
+        st = client.get(f"/tracking-3d/jobs/{job_id}/status").json()
+        assert st["status"] == "done", st
+        messages[length] = st["message"]
+    assert messages[30].startswith("Analyse terminée") and "Longueur du terrain à vérifier" in messages[30]
+    assert "25 m qu'aux 30 m réglés" in messages[30] and "réglages de l'analyse Tracking 3D" in messages[30]
+    assert "Longueur du terrain" not in messages[25]

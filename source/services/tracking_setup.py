@@ -59,7 +59,11 @@ def team_split_note(quality: dict | None) -> str | None:
             + ". Les mesures par équipe du suivi vidéo (occupation, bloc, distances, marquage) ne sont pas exploitables.")
 
 
-def pool_length_note(cal: dict | None, length_m: float) -> str | None:
+POOL_LENGTH_FIX_MATCH = "corrigez la longueur dans « Coder le match » puis relancez le suivi"
+POOL_LENGTH_FIX_T3D = "corrigez la longueur du bassin dans les réglages de l'analyse Tracking 3D puis relancez-la"
+
+
+def pool_length_note(cal: dict | None, length_m: float, fix: str = POOL_LENGTH_FIX_MATCH) -> str | None:
     """P1-635 : avertissement si la ligne d'eau du bord opposé s'ajuste nettement mieux à une autre longueur de
     terrain que celle réglée (calibration seule ou majorité des parties d'une vidéo en plusieurs fichiers)."""
     cal = cal or {}
@@ -79,8 +83,7 @@ def pool_length_note(cal: dict | None, length_m: float) -> str | None:
     fmt = lambda v: f"{v:g}".replace(".", ",")
     return (f"Longueur du terrain à vérifier : la ligne d'eau du bord opposé correspond nettement mieux à un terrain "
             f"de {fmt(suspect)} m qu'aux {fmt(float(length_m))} m réglés. Si le bassin mesure {fmt(suspect)} m, "
-            "corrigez la longueur dans « Coder le match » puis relancez le suivi : avec une longueur fausse, "
-            "positions, distances, cartes et zones sont faussées.")
+            f"{fix} : avec une longueur fausse, positions, distances, cartes et zones sont faussées.")
 
 
 AUTO_CALIBRATION_NOTE = ("calibration automatique : « erreur_calibration_m » = écart d'ajustement sur la ligne d'eau du "

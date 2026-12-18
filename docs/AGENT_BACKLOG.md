@@ -3358,6 +3358,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (majorité des parties d'une vidéo multi-fichiers), `tracking_routes.py` (message de l'état du suivi + qualité
   `longueur_bassin`), `match_stats_routes.py` (bandeau du rapport statistique). SIGNALÉ seulement, jamais appliqué.
   `tests/test_pool_length_check_p1_635.py` (6 tests dont 1 de bout en bout sur vidéo synthétique, sans simulation).
+  Étendu à la tâche Tracking 3D (`tracking3d_routes._run_job_inner` : avertissement après « Analyse terminée », renvoi
+  vers ses propres réglages ; test web de bout en bout avec calibration simulée, échoue sans le correctif).
   Reste : seuils à confirmer sur vraies vidéos 1080p (même condition que P0-10 (e)).
 
 ### P2 — exhaustivité
