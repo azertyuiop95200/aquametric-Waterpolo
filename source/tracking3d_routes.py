@@ -1624,10 +1624,11 @@ button.on{background:#2a6;border-color:#2a6}#c{max-width:100%;cursor:crosshair;b
 input{font-size:15px;width:60px}</style></head><body>
 <h2>Test complet : calibration, ballon, bonnets, équipes, numéros</h2>
 <div class="row"><small>Lignes jaunes = bassin calculé (bords, 2 m, 5 m, 6 m, milieu, lignes de but). Cercle blanc = Granville (B), noir = CNM (N), rouge = gardienne, anneau jaune = ballon.<br>
-<b>Clic sur un cercle</b> : juste → faux (rouge barré) → mauvaise équipe (orange) → juste. Le cercle cliqué est sélectionné : tape son numéro puis Entrée.<br>
+<b>Clic sur un cercle</b> : il est sélectionné (cercle épais). Puis bouton <b>Faux</b> (touche F), <b>Mauvaise équipe</b> (touche E) ou <b>Juste</b> (touche J), et/ou tape son numéro puis Entrée.<br>
 <b>Clic ailleurs</b> : bonnet oublié de l'équipe choisie. Un numéro déjà affiché vient du suivi (numéro lu sur la joueuse à un autre moment) : corrige-le s'il est faux.</small></div>
 <div class="row">Bonnet oublié : <button id="bA" class="on" onclick="pick('A')">Blanc</button><button id="bB" onclick="pick('B')">Noir</button><button id="bG" onclick="pick('GK')">Gardienne</button>
-&nbsp; Numéro du cercle sélectionné : <input id="num" placeholder="n°" onkeydown="if(event.key=='Enter')setNum()"> <button onclick="undo()">Annuler</button></div>
+<br>Cercle sélectionné : <button onclick="etat('faux')">Faux (F)</button><button onclick="etat('equipe')">Mauvaise équipe (E)</button><button onclick="etat('juste')">Juste (J)</button>
+ numéro : <input id="num" placeholder="n°" onkeydown="if(event.key=='Enter'){setNum();event.preventDefault();}"> <button onclick="setNum()">OK</button> <button onclick="undo()">Annuler</button></div>
 <div class="row">Lignes du bassin : <button id="c_ok" onclick="cal('juste')">justes</button><button id="c_dec" onclick="cal('decalees')">un peu décalées</button><button id="c_faux" onclick="cal('fausses')">fausses</button>
 &nbsp; Ballon : <button id="b_ok" onclick="bal('juste')">bien placé</button><button id="b_faux" onclick="bal('faux')">mal placé / pas un ballon</button><button id="b_oub" onclick="bal('oublie')">ballon visible non trouvé</button><button id="b_none" onclick="bal('aucun')">pas de ballon visible</button>
 &nbsp; <button onclick="send()" style="background:#264">Valider et image suivante</button></div>
@@ -1647,8 +1648,10 @@ cx.fillStyle='#ff0';cx.font='bold 14px sans-serif';cx.fillText((d.cls=='GK'?'G':
 for(const m of miss){cx.strokeStyle='#ff0';cx.lineWidth=3;cx.beginPath();cx.moveTo(m.u-10,m.v);cx.lineTo(m.u+10,m.v);cx.moveTo(m.u,m.v-10);cx.lineTo(m.u,m.v+10);cx.stroke();cx.fillStyle='#ff0';cx.fillText(LET[m.label],m.u+8,m.v-8);}}
 cv.onclick=e=>{const r=cv.getBoundingClientRect(),u=(e.clientX-r.left)*cv.width/r.width,v=(e.clientY-r.top)*cv.height/r.height;
 let hit=D.dets.find(d=>Math.hypot(d.u-u,d.v-v)<Math.max(10,d.r*1.4));
-if(hit){const prev=hit.etat;hit.etat=prev=='juste'?'faux':prev=='faux'?'equipe':'juste';hist.push(['d',hit,prev]);sel=hit;document.getElementById('num').value=hit.numero||'';document.getElementById('num').focus();}
+if(hit){sel=hit;document.getElementById('num').value=hit.numero||'';}
 else{const m={u,v,label:team};miss.push(m);hist.push(['m',m]);}draw();};
+function etat(v){if(!sel)return;hist.push(['d',sel,sel.etat]);sel.etat=v;draw();}
+document.addEventListener('keydown',e=>{if(e.target.tagName=='INPUT')return;const k=e.key.toLowerCase();if(k=='f')etat('faux');else if(k=='e')etat('equipe');else if(k=='j')etat('juste');});
 function setNum(){if(!sel)return;const v=document.getElementById('num').value.trim();hist.push(['n',sel,sel.numero]);sel.numero=v?parseInt(v):null;draw();}
 function undo(){const h=hist.pop();if(!h)return;if(h[0]=='d')h[1].etat=h[2];else if(h[0]=='n')h[1].numero=h[2];else miss.splice(miss.indexOf(h[1]),1);draw();}
 async function load(){document.getElementById('sc').textContent='Image suivante…';const r=await fetch('/tracking-3d/jobs/'+JOB+'/test-image');if(!r.ok){document.getElementById('sc').textContent='Erreur '+r.status;return;}
@@ -1699,7 +1702,7 @@ def _full_test_score(job_dir):
 
 
 @router.get("/tracking-3d/jobs/{job_id}/test-image")
-def full_test_image(job_id: int, request: Request, db: Session = Depends(get_db)):
+def full_test_image(job_id: int, request: Request, frame: int = -1, db: Session = Depends(get_db)):
     import base64
     import copy
     import random
@@ -1732,6 +1735,8 @@ def full_test_image(job_id: int, request: Request, db: Session = Depends(get_db)
     frames_tr = sorted(by_fr)
     for _try in range(6):
         fr = random.choice(frames_tr) if frames_tr else random.randint(int(0.02 * total), max(1, int(0.98 * total)))
+        if frame >= 0:
+            fr = frame
         img, _, _ = _read(_video_path(job), fr, k1)
         if img is None:
             continue
