@@ -751,7 +751,7 @@ def tracking_result(job_id: int, request: Request, db: Session = Depends(get_db)
     files = {k: base + k for k in RESULT_FILES if tracking_done and (out / k).exists() and k.endswith((".csv", ".json"))}
     for k in ("joueuses.csv", "evenements.csv"):  # P3-619 : version lisible par Excel français (virgule décimale)
         if k in files:
-            files[f"{k[:-4]} (Excel)"] = base + k + "?excel=1"
+            files[f"{k[:-4]} (Excel FR)"] = base + k + "?excel=1"
     gemini = _gemini_state(run)
     fusion = _fusion_for(job, run) if (tracking_done or (gemini and gemini["completed"])) else None
     linked_match = _linked_match(db, user, job)
