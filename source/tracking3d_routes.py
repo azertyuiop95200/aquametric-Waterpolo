@@ -937,6 +937,42 @@ def ball_review_diagnostic(request: Request, jobs: str, planche: int = 0, essai:
     return rows
 
 
+def _boards_dir(keep=30):
+    """Dossier des planches. Les images (JPEG, NPZ) ne servent qu'à être lues une fois : on ne garde que les
+    `keep` plus récentes ; les .json (petits, nécessaires pour enregistrer les réponses) restent."""
+    out = Path(__file__).resolve().parent / "models" / "planches"
+    out.mkdir(parents=True, exist_ok=True)
+    imgs = sorted([f for f in out.iterdir() if f.suffix in (".jpg", ".npz")], key=lambda f: f.stat().st_mtime)
+    for f in imgs[:-keep] if keep else imgs:
+        try:
+            f.unlink()
+        except OSError:
+            pass
+    return out
+
+
+@router.post("/tracking-3d/nettoyer")
+def cleanup_storage(request: Request, db: Session = Depends(get_db)):
+    """Supprime les fichiers de travail inutiles : images des planches, images entières des clics sur le ballon,
+    modèle YOLO désactivé. Les réponses (jsonl des matchs, .json des planches) et les modèles appris restent."""
+    _user(request, db)
+    models = Path(__file__).resolve().parent / "models"
+    freed, n = 0, 0
+    targets = [models / "clics_ballon_images.pkl", models / "yolo11n.onnx"]
+    pl = models / "planches"
+    if pl.exists():
+        targets += [f for f in pl.iterdir() if f.suffix in (".jpg", ".npz")]
+    for f in targets:
+        try:
+            if f.exists():
+                freed += f.stat().st_size
+                f.unlink()
+                n += 1
+        except OSError:
+            pass
+    return {"fichiers_supprimes": n, "mo_liberes": round(freed / 1e6, 1)}
+
+
 @router.post("/tracking-3d/ballon-clics-export")
 def ball_clicks_export(request: Request, jobs: str, db: Session = Depends(get_db)):
     """Exporte dans models/clics_ballon.npz des découpes 96×96 (pleine résolution) autour des ballons cliqués et
@@ -965,23 +1001,7 @@ def ball_clicks_export(request: Request, jobs: str, db: Session = Depends(get_db
                 C.append(img[y0:y0 + 96, x0:x0 + 96]); L.append(lab); M.append([jid, a["frame"], u, v])
     out = Path(__file__).resolve().parent / "models" / "clics_ballon.npz"
     np.savez_compressed(out, X=np.array(C, np.uint8), y=np.array(L, np.int8), meta=np.array(M, np.float32))
-    # images entières + caméra et réglages de chaque avis : pour rejouer la détection hors application
-    import pickle
-    import cv2
-    full = []
-    for jid in [int(x) for x in jobs.split(",") if x.strip().isdigit()]:
-        job = _job(db, user, jid)
-        cfg = _config_from_params(json.loads(job.params_json or "{}"))
-        track, k1, cfg = ball_learn.job_context(_dir(job), cfg)
-        for a in ball_review.avis(_dir(job)):
-            img, fps, _ = ball_review._read(_video_path(job), a["frame"], k1)
-            if img is None:
-                continue
-            ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 92])
-            full.append({"job": jid, "avis": a, "jpg": buf.tobytes(), "cam": track.camera_at(a["frame"] / fps),
-                         "cfg": cfg})
-    (out.parent / "clics_ballon_images.pkl").write_bytes(pickle.dumps(full))
-    return {"fichier": str(out), "n": len(L), "images": len(full)}
+    return {"fichier": str(out), "n": len(L)}
 
 
 @router.post("/tracking-3d/jobs/{job_id}/couleur-ballon")
@@ -1005,7 +1025,7 @@ def ball_boards(job_id: int, request: Request, nb: int = 4, lignes: int = 6, cas
     from tracking3d import ball_review
     job = _job(db, _user(request, db), job_id)
     params = json.loads(job.params_json or "{}")
-    out = Path(__file__).resolve().parent / "models" / "planches"
+    out = _boards_dir()
     out.mkdir(parents=True, exist_ok=True)
     made = []
     try:
@@ -1045,7 +1065,7 @@ def export_images(job_id: int, request: Request, nb: int = 6, graine: int = 0, d
     from tracking3d import ball_review
     job = _job(db, _user(request, db), job_id)
     params = json.loads(job.params_json or "{}")
-    out = Path(__file__).resolve().parent / "models" / "planches"
+    out = _boards_dir()
     out.mkdir(parents=True, exist_ok=True)
     try:
         names = ball_review.export_frames(_dir(job), _video_path(job), _config_from_params(params), out,
@@ -1103,7 +1123,7 @@ def cap_boards(job_id: int, request: Request, nb: int = 3, lignes: int = 5, case
     from tracking3d import ball_review
     job = _job(db, _user(request, db), job_id)
     params = json.loads(job.params_json or "{}")
-    out = Path(__file__).resolve().parent / "models" / "planches"
+    out = _boards_dir()
     out.mkdir(parents=True, exist_ok=True)
     made = []
     try:
@@ -1183,7 +1203,7 @@ def number_boards(job_id: int, request: Request, nb: int = 2, lignes: int = 4, c
     from tracking3d import ball_review
     job = _job(db, _user(request, db), job_id)
     params = json.loads(job.params_json or "{}")
-    out = Path(__file__).resolve().parent / "models" / "planches"
+    out = _boards_dir()
     out.mkdir(parents=True, exist_ok=True)
     made = []
     try:
@@ -1261,7 +1281,7 @@ def player_boards(job_id: int, request: Request, nb: int = 2, lignes: int = 6, c
     from tracking3d import num_learn
     job = _job(db, _user(request, db), job_id)
     params = json.loads(job.params_json or "{}")
-    out = Path(__file__).resolve().parent / "models" / "planches"
+    out = _boards_dir()
     out.mkdir(parents=True, exist_ok=True)
     made = []
     try:
@@ -1630,7 +1650,7 @@ def views_boards(job_id: int, request: Request, nb: int = 2, db: Session = Depen
     from tracking3d import num_learn
     job = _job(db, _user(request, db), job_id)
     params = json.loads(job.params_json or "{}")
-    out = Path(__file__).resolve().parent / "models" / "planches"
+    out = _boards_dir()
     out.mkdir(parents=True, exist_ok=True)
     made = []
     try:

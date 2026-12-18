@@ -87,10 +87,12 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     t0 = time.time()
     n_ocr = 0
     cpu = os.cpu_count() or 2
-    workers = int(getattr(cfg, "detect_workers", 0) or min(8, max(1, cpu - 1)))
+    # R45 : 3 fils au plus — avec 7 fils, le PC de l'utilisateur a manqué de mémoire vive (« Could not allocate
+    # memory », navigateur bloqué) pendant l'analyse de Q2
+    workers = int(getattr(cfg, "detect_workers", 0) or min(3, max(1, cpu - 1)))
     if det.yolo is not None:
         workers = 1                      # modèle réseau : un seul fil (non partagé entre fils)
-    ocr_workers = int(getattr(cfg, "ocr_workers", 0) or min(4, max(1, cpu // 2)))
+    ocr_workers = int(getattr(cfg, "ocr_workers", 0) or min(2, max(1, cpu // 2)))
     ocr_every = max(1, int(round(getattr(cfg, "ocr_every_s", cfg.ocr_every_n_frames / 25.0) * fps)))
     ocr_backoff_after = max(1, int(getattr(cfg, "ocr_backoff_after", 12)))
     ocr_backoff_every = max(ocr_every, int(round(getattr(cfg, "ocr_backoff_every_s", 5.0) * fps)))
@@ -100,7 +102,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         f"sur {fps_src:.2f}, {workers} fil(s) de détection, {ocr_workers} fil(s) OCR)")
 
     # Lecture dans un fil séparé (le décodage chevauche la détection), une image sur `stride`.
-    frames_q: queue.Queue = queue.Queue(maxsize=max(4, 3 * workers))
+    frames_q: queue.Queue = queue.Queue(maxsize=max(4, 2 * workers))
     stop = threading.Event()
 
     def reader():
