@@ -3379,6 +3379,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   sprint de 2 s à 2 m/s reste mesuré 2,0) ; tuile du rapport « vitesse moy. / max (tenue ≥ 1 s) ». La colonne CSV
   `vitesse_max_m_s` garde son nom. Reste : avec un bruit réel > 10 cm la max reste surestimée (+40 % à 10 cm) — à
   chiffrer sur vraies vidéos (P0-10 e).
+- [x] **P1-642 Défenseuse collée à l'attaquante effacée du suivi** (passage 362) Banc `synthetic_pool_video` rendu dans
+  l'ordre de profondeur, paire A/B nageant côte à côte à 0,6 m (pointe + défenseuse, cas courant) : la joueuse de
+  derrière n'était JAMAIS détectée (suppression des doublons de `detect` à 17 px toutes couleurs confondues) → 5
+  joueuses par image au lieu de 6, distance de son équipe -23 %. FAIT : `services/local_object_tracking._same_object`
+  — couleurs différentes = même objet seulement si un centre est dans l'autre bonnet (numéro sur bonnet) ou si le
+  candidat est SOUS le bonnet retenu (bord du visage, banc P2-307 : faux positifs inchangés). Après : 6 + 6 par image,
+  distances à -3 % (= bords de piste). Limite : si le bonnet de derrière est mieux classé que celui de devant, c'est
+  encore celui de devant qui disparaît (comme avant) — non observé sur le banc. Croisements A/B ou A/A en diagonale :
+  justes avant et après (aucune erreur d'équipe). 3D du tir (`shot_context`) comparée à la vérité du banc : tireuse
+  retrouvée à < 15 cm, distance, espace, options exacts (132 tirs, pas 0,2 et 0,5 s) — rien à corriger.
 
 ### P2 — exhaustivité
 
@@ -11733,3 +11743,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (y chiffrer le bruit réel de position pour P1-641) ; à défaut : même comparaison à la vérité pour la 3D du tir
   (`shot_context` : espace de la tireuse, options de passe) et les cartes de chaleur ; banc avec occlusions
   (joueuses qui se croisent) pour la liaison des pistes et l'attribution d'équipe.
+
+### 2026-12-18 ~13:40–14:35 UTC (passage 362)
+- Audit : CI « AquaMetric V12.2 CI » de main verte au dernier run terminé (0c6164a ; e2ffcf8 en cours) ; P1-530 (Render
+  figé), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Pistes du passage 361 traitées : (1) 3D du tir (`shot_context`) contre la vérité du banc : exacte (aucun item) ;
+  (2) banc avec occlusions (croisements A/B, A/A, paire collée) → **P1-642** (défenseuse derrière l'attaquante jamais
+  détectée). Constat : le banc `synthetic_pool_video.render` dessine les joueuses sans ordre de profondeur (le visage
+  d'une joueuse lointaine peut recouvrir le bonnet d'une plus proche) — irréaliste pour les occlusions ; le test
+  P1-642 rend dans l'ordre de profondeur.
+- Tests : 3 ajoutés (2 échouent sans le correctif ; dont 1 de bout en bout sur vidéo synthétique) ; ciblés détection /
+  suivi / Tracking 3D / bancs ×80 fichiers : 334 passés ; CI GitHub complète sur `agent/p1-642` avant l'avance de main.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : cartes de chaleur contre la vérité du banc ; paire collée dans l'autre sens (bonnet de derrière mieux
+  classé) et paires de même couleur (deux bonnets foncés qui se touchent = une seule composante connexe).

@@ -42,12 +42,28 @@ def detect(frame, max_ball=12, max_heads=24):
     for kind,limit in [('ball',max_ball),('head',max_heads)]:
         kept=[]
         for p in sorted((p for p in result if p['kind']==kind),key=lambda p:-p['ranking_score']):
-            if any(hypot((p['x']-q['x'])*w,(p['y']-q['y'])*h)<(9 if kind=='ball' else 17)*scale for q in kept):continue
+            if any(_same_object(p,q,kind,w,h,scale) for q in kept):continue
             kept.append(p)
             if len(kept)>=limit:break
         if kind=='head':kept=_drop_chin_rims(kept,w,h)
         out.extend(kept)
     return out
+
+def _same_object(p,q,kind,w,h,scale):
+    """Doublon à supprimer ? Ballon : < 9 px (720p). Bonnets de MÊME couleur : < 17 px. P1-642 : deux bonnets de
+    couleurs DIFFÉRENTES (foncé / clair / rouge) à moins de 17 px étaient aussi fusionnés : l'adversaire collée à la
+    pointe (défenseuse à ~0,6 m derrière l'attaquante, cas courant) disparaissait du suivi pendant tout le marquage
+    (banc synthétique : 1 joueuse sur 6 jamais vue, distance de son équipe -23 %). Couleurs différentes = même objet
+    seulement si un centre tombe DANS l'autre bonnet (numéro foncé sur bonnet clair, bonnet rouge sombre vu foncé), ou
+    si le candidat (moins bien classé) est SOUS le bonnet retenu : bord clair du menton/visage sous un bonnet foncé
+    (même joueuse, banc P2-307). Seul un bonnet AU-DESSUS (plus loin, en partie caché par celui de devant) est gardé."""
+    d=hypot((p['x']-q['x'])*w,(p['y']-q['y'])*h)
+    if kind=='ball':return d<9*scale
+    if d>=17*scale:return False
+    if p['colour']==q['colour']:return True
+    def radius(o):
+        x0,y0,x1,y1=o['bbox'];return max((x1-x0)*w,(y1-y0)*h)/2
+    return d<max(radius(p),radius(q)) or p['y']>=q['y']
 
 def _drop_chin_rims(heads,w,h):
     """P1-639 : le bord clair sous un visage (menton/épaules, désaturé par la compression) formait un 2e « bonnet »
