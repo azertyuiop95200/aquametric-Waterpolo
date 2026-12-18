@@ -547,7 +547,36 @@ def _write_csv(path, rows):
             wr.writerow(r)
 
 
-def replay_ball(out_dir, log=print, min_score=None, start_min=0.8):
+def apply_numbers(players, numbers, cfg):
+    """R42 : numéros lus (par une personne, Claude ou le lecteur appris) sur des pistes : chaque piste prend son
+    numéro, puis les pistes d'une même équipe portant le même numéro sont réunies en une seule joueuse (la plus
+    longue garde ses positions quand deux pistes se recouvrent). « melange » : piste laissée telle quelle."""
+    teams = {"A": cfg.team_a, "B": cfg.team_b}
+    by_key = {}
+    for pid, p in players.items():
+        num = numbers.get(str(pid))
+        if isinstance(num, int):
+            by_key.setdefault((p["team"], p["cls"] == "GK", num), []).append(pid)
+    out = {pid: p for pid, p in players.items()}
+    for (team, gk, num), pids in by_key.items():
+        pids = sorted(pids, key=lambda q: -int(np.isfinite(players[q]["traj"][:, 0]).sum()))
+        keep = out[pids[0]]
+        tr, px = keep["traj"].copy(), keep["pix"].copy() if keep.get("pix") is not None else None
+        tids = list(keep.get("track_ids", []))
+        for q in pids[1:]:
+            o = out.pop(q)
+            m = ~np.isfinite(tr[:, 0]) & np.isfinite(o["traj"][:, 0])
+            tr[m] = o["traj"][m]
+            if px is not None and o.get("pix") is not None:
+                px[m] = o["pix"][m]
+            tids += list(o.get("track_ids", []))
+        tc = teams[team]
+        keep.update({"traj": tr, "pix": px, "track_ids": tids, "number": num,
+                     "label": (f"G{tc.label}{num}" if gk else f"{tc.label}{num}")})
+    return out
+
+
+def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None):
     """R39 : rejoue seulement la partie ballon (suivi 2D, possession, vols, événements) à partir de
     etape_ballon.pkl. Réécrit ballon.csv et evenements.csv et met à jour les compteurs de resume.json.
     Les statistiques par joueuse (joueuses.csv) ne sont pas recalculées."""
@@ -556,6 +585,10 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8):
     c = pickle.loads((out / "etape_ballon.pkl").read_bytes())
     cfg, vcam, players, fps = c["cfg"], c["vcam"], c["players"], c["fps"]
     n, f_start, stride, fps_src, start_s = c["n"], c["f_start"], c["stride"], c["fps_src"], c["start_s"]
+    if numbers:
+        n0 = len(players)
+        players = apply_numbers(players, numbers, cfg)
+        log(f"      numéros appliqués : {n0} pistes -> {len(players)} joueuses")
     dets = c["ball_dets"]
     if min_score is not None:
         dets = [[b for b in fr if b.score >= min_score] for fr in dets]
@@ -579,8 +612,27 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8):
                          *(round(x, 1) if np.isfinite(x) else "" for x in ball2d[f, :2]),
                          *(round(x, 3) if np.isfinite(x) else "" for x in b), state[f],
                          players[holder[f]]["label"] if holder[f] != -1 else ""])
+    # statistiques par joueuse et trajectoires (recalculées : les numéros peuvent avoir réuni des pistes)
+    attack_right = {"A": cfg.team_a.defends_left_goal, "B": cfg.team_b.defends_left_goal}
+    rows = []
+    for pid, p in players.items():
+        st, tf, present = player_stats(pid, p, cfg, fps, holder, attack_right)
+        p["traj_filled"], p["present"] = tf, present
+        rows.append({"id": pid, **st})
+    rows.sort(key=lambda r: (r["equipe"], r["numero"] if r["numero"] is not None else 99))
+    _write_csv(out / "joueuses.csv", rows)
+    with open(out / "trajectoires.csv", "w", newline="", encoding="utf-8") as fh:
+        wr = csv.writer(fh)
+        wr.writerow(["frame", "t_s", "id", "joueuse", "equipe", "x_m", "y_m", "z_m"])
+        for f in range(n):
+            for pid, p in players.items():
+                xy = p["traj_filled"][f]
+                if p["present"][f] and np.isfinite(xy[0]):
+                    wr.writerow([f_start + f * stride, round((f_start + f * stride) / fps_src, 3), pid, p["label"],
+                                 p["team_name"], round(xy[0], 3), round(xy[1], 3), cfg.cap_height_m])
     res = out / "resume.json"
     summary = json.loads(res.read_text(encoding="utf-8")) if res.exists() else {}
+    summary["joueuses"] = rows
     summary.update({
         "ballon_detecte_pct": round(100 * float(np.isfinite(ball2d[:, 0]).mean()), 1),
         "ballon_localise_pct": round(100 * float(np.isfinite(ball3d[:, 0]).mean()), 1),
