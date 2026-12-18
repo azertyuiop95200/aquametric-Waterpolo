@@ -3401,7 +3401,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   qu'avant. Essai écarté : seuil de fusion même couleur en rayons au lieu de 17 px (+0,5 fausse tête / image : bord
   clair sous le visage). Limite restante : deux bonnets de même couleur SÉPARÉS mais à < 17 px (petits bonnets
   lointains de 6 px de rayon à ~2,6 rayons) restent fusionnés, comme avant.
-- [~] **P1-644 Paire de bonnets CLAIRS perdue sous compression JPEG forte** EN COURS 2026-12-18 16:45 UTC (passage 365) (passage 363, constaté ; PARTIEL passage 364, voir ci-dessous) Deux
+- [~] **P1-644 Paire de bonnets CLAIRS perdue sous compression JPEG forte** (passage 363, constaté ; PARTIEL passages 364 et 365, voir ci-dessous) Deux
   joueuses à bonnet blanc l'une derrière l'autre (1,2 à 2,6 rayons d'écart), image JPEG qualité 70–85 : souvent 0
   bonnet détecté (ni l'une ni l'autre), avant comme après P1-643 ; un bonnet blanc seul est vu. Cause probable : le
   liseré clair (désaturé par le sous-échantillonnage de la chrominance) autour des visages relie les deux bonnets et
@@ -3416,6 +3416,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   banc P2-307 (H.264) rappel 0,978 → 0,993, fausses têtes 1,38 → 0,82 par image. Essai écarté : retirer TOUT voisin
   de peau (casse la paire claire non compressée de P1-643, r = 8, k = 1,3). `tests/test_light_pair_jpeg_p1_644.py`
   (3 tests, échouent tous sans le correctif). Reste : les 6 cas à 1 bonnet (critère complet non atteint).
+  SUITE (passage 365, travail parallèle rebasé sur 364) : seconde chance dans `detect` pour les formes claires
+  ALLONGÉES (≥ 1,3) non coupées (rejetées ou acceptées comme un seul bonnet) : TOUT voisin de peau (3×3) retiré de
+  cette seule forme, composantes refaites, `_split_touching_caps(cover=.65)` (disques rétrécis par le retrait) ; la
+  forme n'est remplacée que si DEUX bonnets ou plus y sont trouvés (une tache rejetée ne devient jamais un bonnet ;
+  essai sur toutes les formes rejetées : +3 fausses têtes en haut d'image sur le banc → écarté). Sonde 30 cas (r = 6-10,
+  k = 1,3-2,6, q 70/85) : 14 faux → 9 ; r = 8-10 : tous justes dès k = 1,6 (k = 1,9 réparé). Banc P2-307 : détections
+  IDENTIQUES image par image (rappel 0,993, fausses têtes 0,82). `tests/test_light_pair_retry_p1_644.py` (3 tests, celui
+  de la paire échoue sans la seconde chance). RESTE (critère complet non atteint) : k = 1,3 (bonnets presque superposés,
+  3 cas r = 8-10) ; r = 6 relève de la fusion même couleur < 17 px (P1-643). Non vérifié sur vraie vidéo H.264.
 - [x] **P1-645 Deux bonnets adverses côte à côte fusionnés en un** (passage 364) Sonde `detect` : paire A/B à la même
   profondeur, centres à 13-17 px (≈ 0,5 m au fond du bassin, 720p) → 1 seul bonnet (20 cas sur 198) : la règle de
   P1-642 « candidat SOUS le bonnet retenu = bord du visage » s'appliquait dès 0 px de décalage vertical. Bout en bout
@@ -11828,3 +11837,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   avec foncé / clair (côte à côte et l'une derrière l'autre) : 0 erreur sur 224 — rien à faire.
   NB : le passage 365 a pris P1-644 (EN COURS 16:45) pendant la CI de ce passage ; mon correctif partiel y est arrivé
   après coup (même fichier `detect`) : repartir de main.
+
+### 2026-12-18 ~16:40–18:10 UTC (passage 365)
+- Audit : CI « AquaMetric V12.2 CI » de main verte ; P1-530 (Render figé), PR #111 (P1-31), P1-534, P0-10 (e) /
+  P0-14 (b–d) toujours bloqués côté humain.
+- Conflit : P1-644 marqué EN COURS à 16:45 par ce passage, mais le passage 364 (encore en cours, CI longue) a poussé un
+  correctif partiel du même item à 16:08 (commit arrivé après la marque). Mon travail (seconde chance de découpe) a été
+  refait par-dessus le sien : les deux sont complémentaires (sonde : 29/30 faux avant tout → 14 avec 364 → 9 avec 365).
+  Leçon : quand le dernier journal du backlog est absent mais qu'un commit d'item a < 1 h, un passage tourne encore —
+  choisir un AUTRE item que les « prochaines priorités » qu'il va probablement prendre.
+- Traité : **P1-644** suite (voir l'item ; reste k = 1,3).
+- Tests : 3 ajoutés (1 échoue sans le correctif) ; ciblés détection P1-639/642/643/644/645/P2-307 : voir ci-dessous ;
+  suite « suivi / pipeline / tracking » ×60 fichiers : 266 passés (avant rebase) ; CI GitHub complète sur
+  `agent/p1-644-retry` avant l'avance de main.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p
+  (y vérifier P1-644 en H.264) ; à défaut : bonnets de même couleur séparés à < 17 px (petits bonnets lointains) ;
+  paire claire presque superposée (k = 1,3) ; banc de suivi bout en bout encodé en H.264 au lieu de MJPG.
