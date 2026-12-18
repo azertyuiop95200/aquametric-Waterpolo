@@ -181,7 +181,19 @@ def consolidate(players, cfg, fps, n, numbers=None, log=print):
                     stats["doublons"] += 1
                     continue
                 best, bc = None, None
-                for s in slots:
+                cand = slots
+                if pc["num"] is not None:
+                    # un numéro = une seule joueuse : la place qui le porte déjà, sinon une place sans numéro
+                    owner = [s for s in slots if s.num == pc["num"]]
+                    if owner:
+                        cand = owner if owner[0].cost(pc, fps) is not None else []
+                        if not cand:
+                            pc = {**pc, "num": None}     # numéro incompatible avec la place : on l'ignore
+                            stats["numeros_ignores"] = stats.get("numeros_ignores", 0) + 1
+                            cand = slots
+                    else:
+                        cand = [s for s in slots if s.num is None]
+                for s in cand:
                     c = s.cost(pc, fps)
                     if c is not None and (bc is None or c < bc):
                         best, bc = s, c

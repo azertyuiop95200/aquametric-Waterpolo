@@ -44,3 +44,19 @@ def test_consolidate_gives_six_pure_field_players():
         assert np.bincount(d.argmin(0)).max() / ok.sum() > 0.95
     occ = np.sum([np.isfinite(p["traj"][:, 0]) for p in out.values()], axis=0)
     assert occ.max() <= 6
+
+
+def test_number_owned_by_one_player():
+    players, true, fps, n = _scene(seed=1)
+    nums = {}
+    for pid, p in players.items():
+        ok = np.isfinite(p["traj"][:, 0])
+        if ok.sum() > 40:
+            d = [np.nanmean(np.hypot(*(p["traj"][ok] - tr[ok]).T)) for tr in true]
+            if min(d) < 0.5:
+                nums[str(pid)] = int(np.argmin(d)) + 1
+    cfg = types.SimpleNamespace(team_a=types.SimpleNamespace(label="G", name="Granville"),
+                                team_b=types.SimpleNamespace(label="C", name="CNM"))
+    out, _ = consolidate(players, cfg, fps, n, numbers=nums, log=lambda *a: None)
+    labels = [p["label"] for p in out.values()]
+    assert len(labels) == len(set(labels))
