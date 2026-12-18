@@ -45,8 +45,24 @@ def detect(frame, max_ball=12, max_heads=24):
             if any(hypot((p['x']-q['x'])*w,(p['y']-q['y'])*h)<(9 if kind=='ball' else 17)*scale for q in kept):continue
             kept.append(p)
             if len(kept)>=limit:break
+        if kind=='head':kept=_drop_chin_rims(kept,w,h)
         out.extend(kept)
     return out
+
+def _drop_chin_rims(heads,w,h):
+    """P1-639 : le bord clair sous un visage (menton/épaules, désaturé par la compression) formait un 2e « bonnet »
+    ~2 rayons SOUS un vrai bonnet (décalé jusqu'à 1,3 rayon : largeur du visage) : 1 joueuse comptée 2 fois, d'une
+    couleur d'équipe souvent fausse (bloc, marquage, surnombre faussés). Retiré seulement s'il est plus PETIT que le
+    bonnet au-dessus de lui : une joueuse plus proche de la caméra (donc plus bas dans l'image) a un bonnet plus grand
+    que celle qui est derrière, et reste comptée."""
+    def geom(p):
+        x0,y0,x1,y1=p['bbox'];bw,bh=(x1-x0)*w,(y1-y0)*h
+        return p['x']*w,p['y']*h,max(bw,bh)/2,bw*bh
+    g=[geom(p) for p in heads];drop=set()
+    for i,(x,y,r,a) in enumerate(g):
+        for j,(qx,qy,qr,qa) in enumerate(g):
+            if i!=j and 0<y-qy<=2.2*qr and abs(x-qx)<=1.3*qr and a<.6*qa:drop.add(i);break
+    return [p for i,p in enumerate(heads) if i not in drop]
 
 class Tracker:
     """Mutual-nearest detection association. No bridging across missed samples/cuts.
