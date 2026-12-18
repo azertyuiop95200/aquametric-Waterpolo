@@ -45,3 +45,25 @@ def test_match_stats_routes_offer_excel_variant():
     assert f'/matches/{match_id}/statistiques_joueuses.csv?excel=1' in page
     result = client.get(f"/matches/{match_id}/analysis/result").text
     assert f'/matches/{match_id}/statistiques_equipes.csv?excel=1' in result
+
+
+def test_export_zip_contains_excel_fr_copies():
+    import zipfile
+    from fastapi.testclient import TestClient
+    from main import app
+    client = TestClient(app)
+    client.post("/register", data={"name": "Coach", "email": f"p3624z-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    events = "periode,chrono,equipe,joueur,type,issue\n1,7:30,A,4,tir,but\n1,6:10,A,4,tir,manque\n1,5:00,B,5,tir,but\n"
+    r = client.post("/stats/import/new", files=[("files", ("codage.csv", events.encode(), "text/csv"))],
+                    data={"team_name": "Granville", "category": "Women", "opponent": "Rivales"}, follow_redirects=False)
+    match_id = int(r.headers["location"].split("/")[2])
+    z = zipfile.ZipFile(io.BytesIO(client.get(f"/matches/{match_id}/analysis/export.zip").content))
+    names = z.namelist()
+    xl = [n for n in names if "/07_statistiques/excel_fr/" in n]
+    assert sorted(n.rsplit("/", 1)[1] for n in xl) == ["statistiques_equipes.csv", "statistiques_joueuses.csv",
+                                                       "statistiques_periodes.csv"]
+    teams = z.read(next(n for n in xl if n.endswith("equipes.csv"))).decode("utf-8")
+    std = z.read(next(n for n in names if n.endswith("07_statistiques/statistiques_equipes.csv"))).decode("utf-8")
+    assert teams.startswith("\ufeff") and len(teams.splitlines()) == len(std.splitlines())
+    assert "Réussite au tir %;" in teams and ";" not in std

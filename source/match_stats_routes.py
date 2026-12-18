@@ -1051,9 +1051,14 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
             archive.writestr(f"{root}/07_statistiques/statistiques_equipes.csv", "\ufeff" + teams_csv(stats))
             archive.writestr(f"{root}/07_statistiques/statistiques_joueuses.csv", "\ufeff" + players_csv(stats))
             archive.writestr(f"{root}/07_statistiques/statistiques_periodes.csv", "\ufeff" + periods_csv(stats))
+            from analytics.csv_safe import excel_fr_csv_text   # P3-624 : copies lisibles par Excel en français
+            for name, fn in (("equipes", teams_csv), ("joueuses", players_csv), ("periodes", periods_csv)):
+                archive.writestr(f"{root}/07_statistiques/excel_fr/statistiques_{name}.csv",
+                                 excel_fr_csv_text(fn(stats), ",", ";"))
             notes.append("statistiques_equipes.csv / statistiques_joueuses.csv / statistiques_periodes.csv : "
                          "indicateurs calculés (tableur) ; "
-                         "cellule vide = non mesuré, jamais zéro.")
+                         "cellule vide = non mesuré, jamais zéro. Copies pour Excel en français (point-virgule, "
+                         "virgule décimale) dans excel_fr/.")
             if stats.get("situations_tirs_codees") is False and any(stats.get("tirs_joueuse_situation") or {}):
                 # P2-475 : convention P1-315 (situation vide = jeu placé) dite dans le dossier, comme dans le rapport.
                 notes.append("statistiques_joueuses.csv : aucune situation de jeu n'est codée dans ce match — les colonnes "
