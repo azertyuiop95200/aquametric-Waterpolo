@@ -18,7 +18,8 @@ module.exports = async function verifySessions(page, base, assert) {
   const exported = await page.request.get(new URL(await page.locator('#session-export').getAttribute('href'), base).href);
   assert(exported.ok(), 'session export failed');
   assert((await exported.json()).objective === 'Correction mise à jour', 'export does not contain updated notes');
-  page.once('dialog', dialog => dialog.accept());
+  // confirm() remplacé dans la page : évite la course « No dialog is showing » de Playwright en CI.
+  await page.evaluate(() => { window.confirm = () => true; });
   await page.locator('#session-delete').click();
   await page.locator('#session-status').filter({hasText: 'Séance supprimée.'}).waitFor();
   assert(await page.locator(`#session-list option[value="${savedId}"]`).count() === 0, 'deleted session remains in library');
