@@ -3427,8 +3427,12 @@ def _flag_unused_issues(kept, conflicts):
     if conflicts is None:
         return
     # « réussie » / « gagné » sur un contre ou une interception redisent l'action : pas d'avertissement.
+    # P2-653 : « fin_30s » sur une perte (« Turnover - shot clock », « perte,fin_30s ») = la raison de la perte (temps de
+    # possession écoulé), pas une colonne décalée : pas d'avertissement.
     odd = [r for r in kept if str(r.get('issue') or '').strip().lower() not in ('', 'reussie', 'gagne')
-           and str(r.get('type') or '').strip().lower() not in ISSUE_TYPES]
+           and str(r.get('type') or '').strip().lower() not in ISSUE_TYPES
+           and not (str(r.get('type') or '').strip().lower() == 'perte'
+                    and str(r.get('issue') or '').strip().lower() == 'fin_30s')]
     if not odd:
         return
     shown = '; '.join(f"{str(r.get('_src') or '').rstrip(' :') or 'ligne ?'} {r.get('type')} « {str(r.get('issue'))[:30]} »"
