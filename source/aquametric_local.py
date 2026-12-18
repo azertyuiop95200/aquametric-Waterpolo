@@ -92,6 +92,35 @@ def local_environment(root: Path, settings: dict) -> dict:
     return env
 
 
+def stop_stale_processes() -> int:
+    """R45 : au lancement, arrête les Python d'AquaMetric restés ouverts (serveur bloqué, calculs d'une analyse
+    plantée) : ils gardaient la mémoire vive et le port. Seulement les Python de l'environnement d'AquaMetric,
+    jamais ce processus-ci. Windows seulement ; sans effet ailleurs."""
+    if os.name != "nt":
+        return 0
+    import subprocess
+    venv = str(Path(sys.executable).resolve().parent.parent).replace("'", "''")
+    keep = f"{os.getpid()},{os.getppid()}"
+    # Python d'AquaMetric : lancés depuis son environnement ou sur son code ; plus leurs processus enfants
+    # (calculs de calibration en processus séparés). Ce lanceur et son parent sont épargnés.
+    ps = ("$keep=@(" + keep + ");"
+          "$all=Get-CimInstance Win32_Process -Filter \"Name='python.exe' OR Name='pythonw.exe'\";"
+          "$ids=@($all | Where-Object { $_.ExecutablePath -like '" + venv + "*' -or $_.CommandLine -like '*AquaMetric*' }"
+          " | ForEach-Object { $_.ProcessId });"
+          "$ids+=@($all | Where-Object { $ids -contains $_.ParentProcessId } | ForEach-Object { $_.ProcessId });"
+          "$n=0;foreach($i in ($ids | Sort-Object -Unique)){ if($keep -notcontains $i){"
+          " Stop-Process -Id $i -Force -ErrorAction SilentlyContinue; $n++ } };$n")
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+                           capture_output=True, text=True, timeout=60)
+        n = int((r.stdout or "0").strip().splitlines()[-1] or 0)
+    except Exception:  # noqa: BLE001
+        return 0
+    if n:
+        print(f"{n} ancien(s) processus AquaMetric arrêté(s) (mémoire libérée).")
+    return n
+
+
 def free_port(preferred: int) -> int:
     """Le port préféré s'il est libre, sinon un port libre attribué par le système."""
     for port in (preferred, 0):
@@ -138,6 +167,8 @@ def main(argv: list[str] | None = None) -> int:
             print("L'ancienne version d'AquaMetric occupe encore le port : fermez sa fenêtre puis relancez AquaMetric.")
             time.sleep(30)
             return 1
+    if "--wait-port" not in argv:
+        stop_stale_processes()
     port = free_port(settings["port"])
     url = f"http://127.0.0.1:{port}"
     print(f"AquaMetric local : {url}\nDonnées : {root}\nFermer cette fenêtre arrête AquaMetric.")

@@ -1940,8 +1940,8 @@ def _submit_job(job_id: int):
 
 
 def resume_interrupted(db, owner_id: int) -> list[int]:
-    """Relance, dans l'ordre, les analyses interrompues par un redémarrage du logiciel (la calibration déjà
-    calculée est réutilisée : camera_track.json). Retourne les identifiants relancés."""
+    """Analyses interrompues par un arrêt du logiciel : marquées « interrompue » (plus relancées automatiquement,
+    R45). Retourne leurs identifiants."""
     rows = db.scalars(select(Tracking3DJob).where(Tracking3DJob.owner_id == owner_id,
                                                   Tracking3DJob.status.in_(("queued", "running")))
                       .order_by(Tracking3DJob.id)).all()
@@ -1956,10 +1956,13 @@ def resume_interrupted(db, owner_id: int) -> list[int]:
             job.status, job.progress, job.message = "done", 100, "Analyse terminée (vidéo annotée non produite)"
             db.commit()
             continue
-        job.status, job.progress = "queued", 0
-        job.message = "Reprise après redémarrage du logiciel (calibration déjà faite réutilisée)"
+        # R45 : plus de reprise automatique. Ouvrir la page du match relançait l'analyse interrompue à chaque
+        # démarrage du logiciel ; sur le PC de l'utilisateur, ces relances successives ont saturé la mémoire vive
+        # (navigateur bloqué, PC planté). L'analyse est marquée interrompue : on la relance à la main.
+        job.status = "error"
+        job.message = ("Analyse interrompue (logiciel arrêté). Relancer quand le PC est libre : "
+                       "la calibration déjà faite sera réutilisée.")
         db.commit()
-        _submit_job(job.id)
         out.append(job.id)
     return out
 
