@@ -11473,3 +11473,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : `feuille_totaux.csv` (même traitement que P1-617, relecture `box_score`), CSV « Excel » (virgule
   décimale) pour `joueuses.csv` Tracking 3D.
+
+
+### 2026-12-18 ~06:40–07:35 UTC (passage 355)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (c857d1a) au démarrage ; P1-530 (Render figé), PR #111 (P1-31),
+  P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Pistes du passage 354 traitées : **P1-618** (`feuille_totaux.csv` de l'export ZIP neutralisée, relecture
+  `box_score` sans l'apostrophe → réimport identique), **P3-619** (variante « Excel » à virgule décimale de
+  `joueuses.csv` / `evenements.csv` Tracking 3D, brut inchangé). Trouvé par sonde des téléchargements restants :
+  **P1-620** (`trajectoires.csv` / `ballon.csv` servis bruts avec noms saisis).
+- Tests : 5 ajoutés / complétés (échouent sans leur correctif) ; ciblés export / feuille / Tracking 3D : 457 + 20 passés ;
+  suite complète locale Python 3.12 (rapidocr ignoré → 4 échecs environnementaux attendus) : 4 242 passés / 56 sautés
+  (20 min 48) avant P1-618, 4 244 passés / 56 sautés (19 min 06) avant P3-619 + P1-620.
+- Incident évité : un `git stash` pendant une suite complète en cours a retiré le code testé ; suite relancée
+  (ne JAMAIS stasher dans l'arbre où tourne une suite : utiliser un `git worktree`).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : sonde des JSON téléchargés (`scene3d.json`, `tactique.json`, `actions_fusionnees.json` : sûrs pour Excel,
+  vérifier qu'aucun n'est rendu en HTML sans échappement) ; contrôle Chromium du lien « joueuses (Excel) ».
