@@ -25,14 +25,18 @@ def detect(frame, max_ball=12, max_heads=24):
     def region_ratio(mask,x,y,r):
         x,y,r=int(x),int(y),max(3,int(r));roi=mask[max(0,y-r):min(h,y+r+1),max(0,x-r):min(w,x+r+1)]
         return float(np.mean(roi>0)) if roi.size else 0.
-    for cls,mask in [('ball_candidate',pink),('cap_dark',dark),('cap_light',light),('cap_red',red)]:
+    pending_light=None
+    work=[('ball_candidate',pink,''),('cap_dark',dark,''),('cap_light',light,''),('cap_red',red,'')]
+    while work:
+        cls,mask,tag=work.pop(0);start=len(result)
         n,labels,stats,centres=cv2.connectedComponentsWithStats(mask,connectivity=8)
-        blobs=[]
+        blobs=[];kept_comps=set();split_comps=set()
         for i in range(1,n):
             blob=(*map(int,stats[i]),*map(float,centres[i]))
-            parts=[blob] if cls=='ball_candidate' else _split_touching_caps(labels,i,blob,scale,skin)
-            blobs.extend((*b,(cls,i) if len(parts)>1 else None) for b in parts)
-        for x,y,bw,bh,a,cx,cy,split in blobs:
+            parts=[blob] if cls=='ball_candidate' else _split_touching_caps(labels,i,blob,scale,skin,.65 if tag else .75)
+            if len(parts)>1:split_comps.add(i)
+            blobs.extend((*b,(cls+tag,i) if len(parts)>1 else None,i) for b in parts)
+        for x,y,bw,bh,a,cx,cy,split,comp in blobs:
             ball=cls=='ball_candidate'
             if not ((5 if ball else 12)*scale**2<=a<=(600 if ball else 1250)*scale**2 and 2*scale<=bw<= (35 if ball else 52)*scale and 2*scale<=bh<=(35 if ball else 52)*scale):continue
             ratio=bw/bh;fill=a/(bw*bh)
@@ -45,7 +49,33 @@ def detect(frame, max_ball=12, max_heads=24):
             if wr<(.24 if ball else .27) or (not ball and sr<.045 and sb<.3*a):continue
             shape=min(ratio,1/ratio)*fill
             score=.50*shape+.35*wr+.15*(min(a/(120*scale**2),1) if ball else min(sr/.18,1))
-            result.append(dict(kind='ball' if ball else 'head',colour=cls,x=round(cx/w,6),y=round(cy/h,6),bbox=[round(x/w,6),round(y/h,6),round((x+bw)/w,6),round((y+bh)/h,6)],ranking_score=round(score,6),status='candidate',_split=split))
+            kept_comps.add(comp)
+            result.append(dict(kind='ball' if ball else 'head',colour=cls,x=round(cx/w,6),y=round(cy/h,6),bbox=[round(x/w,6),round(y/h,6),round((x+bw)/w,6),round((y+bh)/h,6)],ranking_score=round(score,6),status='candidate',_split=split,_comp=comp if cls=='cap_light' and not tag else None))
+        if cls=='cap_light' and not tag:
+            # P1-644 : deux bonnets CLAIRS l'un derrière l'autre, image compressée (JPEG/H.264 qualité 70-85) : le liseré
+            # clair autour des visages (chrominance sous-échantillonnée) reliait les deux bonnets et le visage de devant
+            # en une seule forme, trop grande pour trouver un visage autour : 0 bonnet sur 2. Seconde chance, UNIQUEMENT
+            # pour les formes claires qui n'ont donné AUCUN bonnet : on retire les pixels clairs collés à la peau (le
+            # liseré) et on refait les composantes. Une forme déjà acceptée n'est jamais retraitée (pas de doublon, cas
+            # sans compression inchangés).
+            # Seconde chance aussi pour une forme acceptée comme UN bonnet alors qu'elle est allongée (≥ 1,3) et n'a pas
+            # été coupée. Dans les deux cas, la seconde chance ne sert qu'à COUPER une forme allongée en deux bonnets :
+            # elle ne retient que DEUX bonnets ou plus trouvés dans la même forme (coupée, ou séparée une fois le liseré
+            # retiré) ; une tache claire rejetée ne devient pas un bonnet en perdant son bord.
+            longs={c for c in range(1,n) if c not in split_comps and max(stats[c][2],stats[c][3])>=1.3*min(stats[c][2],stats[c][3])}
+            if longs:
+                rim=cv2.dilate(skin,np.ones((3,3),np.uint8))>0
+                retry=np.isin(labels,list(longs))&(mask>0)&~rim
+                if retry.any():
+                    pending_light=(labels,longs)
+                    work.append(('cap_light',retry.astype(np.uint8)*255,'_rim'))
+        if tag=='_rim' and pending_light:
+            labels0,longs=pending_light
+            new=[];drop_old=set()
+            for c in longs:
+                inside=[q for q in result[start:] if labels0[min(h-1,int(q['y']*h)),min(w-1,int(q['x']*w))]==c]
+                if len(inside)>=2:drop_old.add(c);new.extend(inside)
+            result[:]=[q for q in result[:start] if q.get('_comp') not in drop_old]+new
     out=[]
     for kind,limit in [('ball',max_ball),('head',max_heads)]:
         kept=[]
@@ -54,10 +84,10 @@ def detect(frame, max_ball=12, max_heads=24):
             kept.append(p)
             if len(kept)>=limit:break
         if kind=='head':kept=_drop_chin_rims(kept,w,h)
-        out.extend({k:v for k,v in p.items() if k!='_split'} for p in kept)
+        out.extend({k:v for k,v in p.items() if k not in ('_split','_comp')} for p in kept)
     return out
 
-def _split_touching_caps(labels,i,blob,scale,skin=None):
+def _split_touching_caps(labels,i,blob,scale,skin=None,cover=.75):
     """P1-643 : deux bonnets de MÊME couleur qui se touchent (coéquipières l'une derrière l'autre, à moins de ~2 rayons
     à l'image : ~0,6-0,9 m dans la profondeur) formaient UNE seule composante connexe, donc un seul bonnet au centre
     des deux : 1 joueuse perdue (banc synthétique : 5 joueuses sur 6 par image, distance de l'équipe -20 %). Une
@@ -94,7 +124,7 @@ def _split_touching_caps(labels,i,blob,scale,skin=None):
         discs=np.zeros_like(filled)
         for (py,px),r in [(p1,r1),(p2,r2)]:cv2.circle(discs,(int(px),int(py)),int(round(r)),1,-1)
         both=float(np.count_nonzero(discs&filled))
-        if both<.75*np.count_nonzero(filled) or both<.75*np.count_nonzero(discs):return [blob]
+        if both<cover*np.count_nonzero(filled) or both<.75*np.count_nonzero(discs):return [blob]
         if skin is not None:
             sk=skin[y:y+bh,x:x+bw]>0
             for (py,px),r in [(p1,r1),(p2,r2)]:
