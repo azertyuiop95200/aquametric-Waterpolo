@@ -3401,14 +3401,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   qu'avant. Essai écarté : seuil de fusion même couleur en rayons au lieu de 17 px (+0,5 fausse tête / image : bord
   clair sous le visage). Limite restante : deux bonnets de même couleur SÉPARÉS mais à < 17 px (petits bonnets
   lointains de 6 px de rayon à ~2,6 rayons) restent fusionnés, comme avant.
-- [ ] **P1-644 Paire de bonnets CLAIRS perdue sous compression JPEG forte** EN COURS 2026-12-18 16:45 UTC (passage 365) (passage 363, constaté, NON corrigé) Deux
-  joueuses à bonnet blanc l'une derrière l'autre (1,2 à 2,6 rayons d'écart), image JPEG qualité 70–85 : souvent 0
-  bonnet détecté (ni l'une ni l'autre), avant comme après P1-643 ; un bonnet blanc seul est vu. Cause probable : le
-  liseré clair (désaturé par le sous-échantillonnage de la chrominance) autour des visages relie les deux bonnets et
-  les visages en une forme qui échoue aux filtres (taille / remplissage / rapport). En MJPG (banc du suivi) le cas est
-  juste. Piste : retirer du masque « clair » les pixels voisins de la peau avant les composantes, ou ouvrir
-  (morphologie) le masque clair ; mesurer sur le banc P2-307 (rappel / fausses têtes) et sur une vraie vidéo H.264.
-  Critère : paire claire JPEG 70 → 2 bonnets pour r = 8–10 px, banc P2-307 inchangé.
+- [x] **P1-644 Paire de bonnets CLAIRS perdue sous compression JPEG forte** (constaté passage 363, corrigé passage 365)
+  Deux joueuses à bonnet blanc l'une derrière l'autre, image JPEG qualité 70–85 : 29 cas sur 30 faux (r = 6-10 px,
+  écart 1,3-2,6 rayons) — 0 bonnet (forme rejetée : trop grande pour y trouver un visage) ou 1 seul bonnet au milieu.
+  Cause : le liseré clair (chrominance sous-échantillonnée) autour du visage de devant relie les deux bonnets en une
+  forme. FAIT : `services/local_object_tracking.detect` — seconde chance pour les formes claires ALLONGÉES (≥ 1,3) non
+  coupées (rejetées ou acceptées comme un bonnet) : pixels clairs collés à la peau (dilatation 3×3) retirés, composantes
+  refaites, `_split_touching_caps(cover=.65)` (le retrait du liseré rétrécit les disques) ; la forme n'est remplacée que
+  si DEUX bonnets ou plus y sont trouvés (une tache rejetée ne devient jamais un bonnet). Après : 10/30 faux, paire
+  retrouvée pour r = 8-10 px dès 1,6 rayon (JPEG 70 et 85). Banc P2-307 : détections IDENTIQUES image par image
+  (rappel 0,978, fausses têtes 1,38). Essais écartés : retrait global du liseré (casse la paire claire SANS compression
+  à 1,3 rayon, P1-643) ; seconde chance sur toutes les formes rejetées (+3 fausses têtes en haut d'image sur le banc).
+  `tests/test_light_pair_jpeg_p1_644.py` (3 tests, celui de la paire échoue sans le correctif). Limites restantes :
+  bonnets presque superposés (1,3 rayon) et petits bonnets r = 6 px (fusion même couleur < 17 px, voir P1-643).
+  Non vérifié sur vraie vidéo H.264 (P0-10 (e)).
 - [x] **P1-645 Deux bonnets adverses côte à côte fusionnés en un** (passage 364) Sonde `detect` : paire A/B à la même
   profondeur, centres à 13-17 px (≈ 0,5 m au fond du bassin, 720p) → 1 seul bonnet (20 cas sur 198) : la règle de
   P1-642 « candidat SOUS le bonnet retenu = bord du visage » s'appliquait dès 0 px de décalage vertical. Bout en bout
@@ -11800,3 +11806,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : P1-644 (masque « clair » nettoyé autour des visages, mesuré sur le banc P2-307) ; cartes de chaleur contre
   la vérité du banc ; bonnets de même couleur séparés à < 17 px (petits bonnets lointains).
+
+### 2026-12-18 ~16:40–17:30 UTC (passage 365)
+- Audit : CI « AquaMetric V12.2 CI » de main verte au dernier run terminé (9064df0 ; 0a305ea en cours) ; P1-530 (Render
+  figé), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain. Journal du passage 364
+  (P1-645) absent : l'item est coché dans le backlog, journal non écrit par ce passage-là.
+- Traité : **P1-644** (paire de bonnets clairs sous JPEG : 29/30 → 10/30 faux ; r = 8-10 px retrouvés dès 1,6 rayon).
+- Tests : 3 ajoutés (1 échoue sans le correctif) ; détection P1-639/642/643/645/P2-307 + suivi ciblés : voir CI
+  `agent/p1-644` (verte avant l'avance de main).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p
+  (y vérifier P1-644 en H.264) ; à défaut : bonnets de même couleur séparés à < 17 px (petits bonnets lointains,
+  r ≈ 6 px) ; paire claire presque superposée (1,3 rayon) ; bench de suivi bout en bout encodé en JPEG/H.264 au lieu
+  de MJPG.
