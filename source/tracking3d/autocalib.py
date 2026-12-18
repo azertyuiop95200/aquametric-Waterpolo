@@ -823,7 +823,7 @@ def auto_calibrate_long(video, start_s=0.0, end_s=None, length=25.0, width=20.0,
     from concurrent.futures import ThreadPoolExecutor
     workers = int(os.getenv("AQUAMETRIC_CALIB_WORKERS", "0") or 0) or min(3, max(1, (os.cpu_count() or 2) // 2))
     proc_workers = int(os.getenv("AQUAMETRIC_CALIB_WORKERS", "0") or 0) or \
-        max(1, min(len(bounds), (os.cpu_count() or 2) - 1, 6))
+        max(1, min(len(bounds), (os.cpu_count() or 2) - 1, 2))     # R45 : 2 processus au plus (mémoire vive)
     done = {i: 0.0 for i in range(len(bounds))}
     lock = threading.Lock()
 

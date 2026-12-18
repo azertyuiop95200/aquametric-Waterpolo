@@ -519,6 +519,65 @@ class StartPayload(BaseModel):
     pool_width: float = Field(20.0, ge=8, le=30)
 
 
+MIN_FREE_RAM_GB = 2.0
+
+
+def _ram_gb():
+    """(totale, libre) en Go, ou (None, None) si inconnu. Windows : GlobalMemoryStatusEx ; sinon /proc/meminfo."""
+    try:
+        import ctypes
+        if os.name == "nt":
+            class _MS(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                            ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                            ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                            ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+            m = _MS()
+            m.dwLength = ctypes.sizeof(_MS)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
+                return m.ullTotalPhys / 1e9, m.ullAvailPhys / 1e9
+        else:
+            info = {}
+            for line in open("/proc/meminfo", encoding="utf-8"):
+                k, v = line.split(":", 1)
+                info[k] = float(v.split()[0]) * 1024 / 1e9
+            return info.get("MemTotal"), info.get("MemAvailable")
+    except Exception:  # noqa: BLE001
+        pass
+    return None, None
+
+
+def _free_ram_gb():
+    return _ram_gb()[1]
+
+
+@router.get("/tracking-3d/memoire")
+def ram_status(request: Request, db: Session = Depends(get_db)):
+    """Mémoire vive du PC (Go) et seuil demandé pour lancer une analyse."""
+    _user(request, db)
+    tot, free = _ram_gb()
+    return {"totale_go": round(tot, 1) if tot else None, "libre_go": round(free, 1) if free else None,
+            "minimum_pour_analyser_go": MIN_FREE_RAM_GB}
+
+
+@router.get("/tracking-3d/jobs/{job_id}/calibration-info")
+def calib_info(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """La calibration enregistrée sera-t-elle réutilisée (sinon l'analyse la recalcule, ce qui coûte de la mémoire) ?"""
+    job = _job(db, _user(request, db), job_id)
+    f = _dir(job) / "camera_track.json"
+    if not f.exists():
+        return {"existe": False}
+    try:
+        saved = json.loads(f.read_text(encoding="utf-8"))
+        times = saved.get("times") or saved.get("t") or []
+        return {"existe": True, "version": saved.get("version"), "version_attendue": CALIB_VERSION,
+                "bassin": saved.get("bassin"), "debut_s": times[0] if times else None,
+                "fin_s": times[-1] if times else None, "cles": sorted(saved)[:12]}
+    except Exception as exc:  # noqa: BLE001
+        return {"existe": True, "illisible": str(exc)}
+
+
 @router.post("/tracking-3d/jobs/{job_id}/start")
 def tracking_start(job_id: int, payload: StartPayload, request: Request, db: Session = Depends(get_db)):
     user = _user(request, db)
@@ -535,6 +594,13 @@ def tracking_start(job_id: int, payload: StartPayload, request: Request, db: Ses
         raise HTTPException(status_code=400, detail="Couleur de ballon inconnue.")
     if payload.ball_color == "jaune" and "jaune" in (payload.team_a_color, payload.team_b_color):
         raise HTTPException(status_code=400, detail="Bonnets jaunes et ballon jaune se confondent : indiquer la vraie couleur du ballon.")
+    free_gb = _free_ram_gb()
+    if free_gb is not None and free_gb < MIN_FREE_RAM_GB:
+        # R45 : sur le PC de l'utilisateur, une analyse lancée avec trop peu de mémoire vive a bloqué le
+        # navigateur puis fait planter le PC (« MemoryError », « Could not allocate memory »)
+        raise HTTPException(status_code=409, detail=(
+            f"Mémoire vive libre insuffisante : {free_gb:.1f} Go (il faut au moins {MIN_FREE_RAM_GB:.1f} Go). "
+            "Fermer des onglets ou des logiciels, puis relancer."))
     start = min(payload.start_s, max(0.0, job.duration_s - 1))
     end = payload.end_s if payload.end_s and payload.end_s > start else job.duration_s
     end = min(end, job.duration_s or end, start + MAX_SEGMENT_S)
