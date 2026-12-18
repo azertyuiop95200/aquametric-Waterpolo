@@ -1746,6 +1746,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   après l'ouverture de la page, qui lance ce calcul). `match_data` expose `position` par partie.
   `tests/test_local_match_remove_part_p2_608.py` (2 tests).
 
+- [x] **P1-618** (passage 355, FAIT, sécurité — reste de P1-617) `07_statistiques/feuille_totaux.csv` de l'export ZIP
+  (feuille de totaux importée, réimportable) écrivait tel quel un nom importé « =HYPERLINK(…) ». FAIT : export
+  neutralisé (`safe_csv_text`) ET `box_score.parse_files` retire l'apostrophe ajoutée (`unsafe_cell`) → réimport
+  identique. Tests `tests/test_box_sheet_csv_safe_p1_618.py` (2 tests, échouent sans le correctif).
 - [x] **P1-617** (passage 354, FAIT, sécurité — sonde « noms hostiles » sur l'application complète) Codage brut
   `/matches/{id}/statistiques.csv` et `07_statistiques/evenements_codes.csv` de l'export ZIP : nom importé « =1+2 »
   écrit tel quel (exception assumée de P1-163 : l'apostrophe aurait cassé l'aller-retour). FAIT : export neutralisé

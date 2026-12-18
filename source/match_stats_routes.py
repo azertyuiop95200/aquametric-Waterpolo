@@ -1073,7 +1073,8 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
                             " — sans codage, statistiques_equipes.csv reste vide : utiliser ce fichier")
                          + (" ; à vérifier : " + " ; ".join(sheet.get("verifier")) if sheet.get("verifier") else "") + ".")
         if box and box.csv_text:
-            archive.writestr(f"{root}/07_statistiques/feuille_totaux.csv", "\ufeff" + box.csv_text)
+            # P1-618 : noms importés « =… » jamais exécutés (relecture box_score : apostrophe retirée)
+            archive.writestr(f"{root}/07_statistiques/feuille_totaux.csv", "\ufeff" + safe_csv_text(box.csv_text))
             notes.append(f"feuille_totaux.csv : feuille de totaux importée ({nb(int(box.player_count or 0), 'joueuse', 'joueuses')}).")
             a_, b_ = _names(match, coding)
             archive.writestr(f"{root}/07_statistiques/feuille_totaux_equipes.csv",

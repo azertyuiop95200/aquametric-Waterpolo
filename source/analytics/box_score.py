@@ -13,6 +13,7 @@ import re
 from html import escape as E
 
 from analytics.app_bridge import person_key, sniff_delimiter
+from analytics.csv_safe import unsafe_cell
 from analytics.events import cap_ref
 from analytics.rounding import half_up
 
@@ -591,7 +592,8 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                                   'comme l\'équipe (ex. A.csv), ou choisir l\'équipe de ces fichiers à l\'import.')
                     continue
         for n, values in enumerate(reader, start=skip + 2):
-            raw = {h: (v or '').strip() for h, v in zip(header, values) if h}
+            # P1-618 : feuille_totaux.csv exportée (formules neutralisées) réimportée à l'identique.
+            raw = {h: unsafe_cell((v or '').strip()) for h, v in zip(header, values) if h}
             if not any(raw.values()):
                 continue
             if first_idx is not None:
