@@ -551,3 +551,71 @@ def make_players_board(job_dir, video, cfg, n_frames=4, seed=None):
     board = np.vstack([np.vstack([r, np.full((4, r.shape[1], 3), 60, np.uint8)]) for r in rows])
     ok, buf = cv2.imencode(".jpg", board, [cv2.IMWRITE_JPEG_QUALITY, 88])
     return (buf.tobytes() if ok else None), meta
+
+
+def make_number_board(job_dir, video, cfg, n_frames=4, k=10, seed=None, min_r=6.0):
+    """Planche de lecture des numéros : bonnets retenus par le tri appris, zoom serré (lettre d'équipe en coin).
+    Le relecteur donne par case le numéro lu, « - » (pas un bonnet) ou « ? » (illisible)."""
+    import copy
+    from . import cap_learn
+    from .detect import Detector
+    track, k1, cfg = ball_learn.job_context(job_dir, copy.deepcopy(cfg))
+    _, fps, total = _read(video, 0, k1)
+    rng = np.random.default_rng(seed)
+    rows, meta = [], []
+    tries = 0
+    big = 128
+    while len(meta) < n_frames and tries < 8 * n_frames:
+        tries += 1
+        fr = int(rng.integers(0, max(1, total - 1)))
+        img, _, _ = _read(video, fr, k1)
+        if img is None:
+            continue
+        det = Detector(track.camera_at(fr / fps), cfg)
+        det.cap_sorter = cap_learn.load_sorter(job_dir)
+        caps, _ = det.detect_raw(img)
+        caps = sorted([d for d in caps if d.cls in ("A", "B", "GK") and d.r_px >= min_r], key=lambda d: -d.r_px)[:k]
+        if not caps:
+            continue
+        cands = [{"u": float(d.u), "v": float(d.v), "r": float(d.r_px), "det": d.cls} for d in caps]
+        tiles = []
+        for j, c in enumerate(cands):
+            t = _tile_ctx(img, c["u"], c["v"], max(10.0, 1.7 * c["r"]))
+            t = cv2.resize(t, (big, big), interpolation=cv2.INTER_CUBIC)
+            cv2.rectangle(t, (0, 0), (34, 16), (0, 0, 0), -1)
+            cv2.putText(t, f"{j}{c['det'][0]}", (3, 13), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+            tiles.append(t)
+        tiles += [np.zeros((big, big, 3), np.uint8)] * (k - len(tiles))
+        lab = np.zeros((big, 28, 3), np.uint8)
+        cv2.putText(lab, "ABCDEFGHIJ"[len(meta)], (5, big // 2 + 8), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
+        rows.append(np.hstack([lab] + tiles))
+        meta.append({"frame": fr, "t": round(fr / fps, 2), "candidats": cands})
+    if not rows:
+        return None, []
+    board = np.vstack([np.vstack([r, np.full((4, r.shape[1], 3), 60, np.uint8)]) for r in rows])
+    ok, buf = cv2.imencode(".jpg", board, [cv2.IMWRITE_JPEG_QUALITY, 92])
+    return (buf.tobytes() if ok else None), meta
+
+
+def record_number_board(job_dir, meta, rows, source="claude"):
+    """rows[i] : liste de jetons par case : « 7 », « 12 », « - » (pas un bonnet), « ? » (illisible)."""
+    import json as _json
+    import time as _time
+    out = []
+    for m, toks in zip(meta, rows):
+        for c, tok in zip(m["candidats"], toks or []):
+            tok = str(tok).strip()
+            if tok in ("", "?"):
+                lab = "?"
+            elif tok == "-":
+                lab = "-"
+            elif tok.isdigit() and 0 < int(tok) < 30:
+                lab = int(tok)
+            else:
+                continue
+            out.append({"frame": m["frame"], "u": c["u"], "v": c["v"], "r": c["r"], "equipe": c["det"], "numero": lab,
+                        "source": source, "quand": _time.strftime("%Y-%m-%d %H:%M:%S")})
+    with open(Path(job_dir) / "numeros_avis.jsonl", "a", encoding="utf-8") as f:
+        for r in out:
+            f.write(_json.dumps(r, ensure_ascii=False) + "\n")
+    return len(out)

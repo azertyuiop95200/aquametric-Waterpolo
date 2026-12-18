@@ -1145,6 +1145,47 @@ def learn_caps(request: Request, jobs: str, db: Session = Depends(get_db)):
         raise HTTPException(status_code=500, detail=traceback.format_exc()[-1500:]) from exc
 
 
+@router.post("/tracking-3d/jobs/{job_id}/planches-numeros")
+def number_boards(job_id: int, request: Request, nb: int = 2, lignes: int = 4, cases: int = 10, graine: int = 0,
+                  db: Session = Depends(get_db)):
+    """Planches de lecture des numéros de bonnet (zoom serré sur les bonnets retenus) dans models/planches/."""
+    import traceback
+    from tracking3d import ball_review
+    job = _job(db, _user(request, db), job_id)
+    params = json.loads(job.params_json or "{}")
+    out = Path(__file__).resolve().parent / "models" / "planches"
+    out.mkdir(parents=True, exist_ok=True)
+    made = []
+    try:
+        for i in range(min(max(nb, 1), 10)):
+            jpg, meta = ball_review.make_number_board(_dir(job), _video_path(job), _config_from_params(params),
+                                                      n_frames=min(max(lignes, 1), 8), k=min(max(cases, 2), 14),
+                                                      seed=graine * 1000 + i + job_id * 7919)
+            if jpg is None:
+                continue
+            name = f"n{job_id}_g{graine}_{i}"
+            (out / f"{name}.jpg").write_bytes(jpg)
+            (out / f"{name}.json").write_text(json.dumps(meta), encoding="utf-8")
+            made.append(name)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=traceback.format_exc()[-1500:]) from exc
+    return {"planches": made}
+
+
+@router.post("/tracking-3d/jobs/{job_id}/planche-numeros-avis")
+async def number_board_answers(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """{"planche": nom, "lignes": [["7","?","-","12"], …]}"""
+    from tracking3d import ball_review
+    job = _job(db, _user(request, db), job_id)
+    body = await request.json()
+    name = "".join(ch for ch in str(body.get("planche", "")) if ch.isalnum() or ch in "_-")
+    f = Path(__file__).resolve().parent / "models" / "planches" / f"{name}.json"
+    if not f.exists():
+        raise HTTPException(status_code=404, detail="Planche inconnue.")
+    meta = json.loads(f.read_text(encoding="utf-8"))
+    return {"enregistres": ball_review.record_number_board(_dir(job), meta, body.get("lignes") or [])}
+
+
 @router.get("/tracking-3d/fichier-modele/{nom}")
 def model_file(nom: str, request: Request, db: Session = Depends(get_db)):
     """Télécharge un fichier de models/ (jeux d'apprentissage) pour l'entraînement hors application."""
