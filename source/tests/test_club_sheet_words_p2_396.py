@@ -50,7 +50,8 @@ def test_ambiguous_still_refused_with_reason():
         rows, errors = _one(action, issue)
         assert not rows and errors and 'type inconnu' not in errors[0], (action, errors)
     rows, errors = _one('Tir sauvé')
-    assert not rows and "type inconnu 'tir_sauve'" in errors[0]
+    # P2-666 : toujours refusé, désormais AVEC la raison (avant : « type inconnu 'tir_sauve' »).
+    assert not rows and 'type inconnu' not in errors[0] and "« sauve » ambiguë (arrêté par la gardienne ou contré ?)" in errors[0]
 
 
 def test_shot_issue_words():
