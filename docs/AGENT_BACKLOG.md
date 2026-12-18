@@ -3425,11 +3425,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   IDENTIQUES image par image (rappel 0,993, fausses têtes 0,82). `tests/test_light_pair_retry_p1_644.py` (3 tests, celui
   de la paire échoue sans la seconde chance). RESTE (critère complet non atteint) : k = 1,3 (bonnets presque superposés,
   3 cas r = 8-10) ; r = 6 relève de la fusion même couleur < 17 px (P1-643). Non vérifié sur vraie vidéo H.264.
-- [ ] **P1-649 Deux coéquipières CÔTE À CÔTE (bonnets de même couleur séparés à < 17 px) comptées comme une seule**
-  EN COURS 2026-12-18 19:50 UTC (passage 368) (passage 368, constaté) Sonde `detect` : paire de même couleur à la
+- [x] **P1-655 Deux coéquipières CÔTE À CÔTE (bonnets de même couleur séparés à < 17 px) comptées comme une seule**
+  (passage 368) Sonde `detect` : paire de même couleur à la
   même profondeur (dy = -2..2 px), r = 5-8 px, centres à 2,1 r - 17 px, foncée / claire, sans compression / JPEG 85 / 70 :
   202 cas sur 360 → 1 seul bonnet (toujours la fusion « même couleur < 17 px » de `_same_object`). Côté lointain du
-  bassin, deux coéquipières à ~0,5 m l'une de l'autre = une joueuse effacée du suivi.
+  bassin, deux coéquipières à ~0,5 m l'une de l'autre = une joueuse effacée du suivi (banc, paire A côte à côte à 0,5 m
+  pendant 8 s : 6 joueuses A par image sur 7). FAIT : `services/local_object_tracking._same_object` — même couleur =
+  deux bonnets si même hauteur (< ½ rayon), tailles voisines (≥ 0,6) et centres à ≥ 1,7 rayon ; sinon fusion comme
+  avant (bord de visage plus bas, protection d'oreille plus petite). Après : 3 cas sur 360 (JPEG 70, r = 5-7).
+  Banc P2-307 (H.264) identique : rappel 0,993, fausses têtes 0,817 / image. Bout en bout : 7 joueuses A par image,
+  distance de l'équipe ≥ 85 % de la vérité. `tests/test_same_colour_side_by_side_p1_655.py` (23 tests, 13 échouent
+  sans le correctif dont le bout en bout).
+  SUITE (même passage) : coéquipière un peu DERRIÈRE et sur le côté (diagonale : dy = -0,6 à -1,5 r, dx ≥ r, centres
+  à 2,2 r - 17 px) : 69 cas sur 80 → 1 bonnet. Même règle étendue : décalage horizontal ≥ 1,4 rayon suffit aussi (un
+  bord de visage est SOUS le visage, à ≤ 1,3 rayon de côté : P1-639). Après : 6 / 80 ; côte à côte toujours 3 / 360 ;
+  banc P2-307 identique (rappel 0,993, fausses têtes 0,817) ; détection / suivi ×10 fichiers : 63 passés. Tests
+  diagonale ajoutés (8). Reste : bonnets presque superposés (< 1,7 rayon, une seule composante non allongée).
 - [x] **P1-645 Deux bonnets adverses côte à côte fusionnés en un** (passage 364) Sonde `detect` : paire A/B à la même
   profondeur, centres à 13-17 px (≈ 0,5 m au fond du bassin, 720p) → 1 seul bonnet (20 cas sur 198) : la règle de
   P1-642 « candidat SOUS le bonnet retenu = bord du visage » s'appliquait dès 0 px de décalage vertical. Bout en bout
@@ -11974,4 +11985,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   à défaut : « Exclusion (Centre) » (situation `centre` posée sur une exclusion, P2-95) à harmoniser avec la note de
   P2-651 ; « Penalty Foul - Centre » / « Centre Penalty » ; « Steal - Ball » ; « 6m Shot / Goal » (sens de « 6m » à
   établir sur une vraie feuille) ; sonde des feuilles LEN et des box scores World Aquatics en .xlsx.
-
+### 2026-12-18 ~19:40–20:40 UTC (passage 368)
+- Audit : CI « AquaMetric V12.2 CI » de main verte au dernier run terminé (3b4434b ; 36b917b en cours au départ). Le
+  passage 367 (P2-648 poussé à 18:44) tournait encore (journal et P2-650…654 poussés à 19:49) : j'ai évité l'import de
+  feuilles (`analytics/app_bridge.py`) et pris la détection — aucun conflit de code. P1-530 (Render), PR #111 (P1-31),
+  P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Traité : **P1-655** (numéro P1-649 d'abord pris, renuméroté : le passage 367 a créé P2-649 en parallèle ; coéquipières côte à côte et en diagonale, bonnets de même couleur à < 17 px : 202 / 360 et
+  69 / 80 cas fusionnés → 3 / 360 et 6 / 80 ; banc P2-307 identique).
+- Sonde sans défaut : suivi de bout en bout sur vidéo ré-encodée en H.264 (CRF 23 / 30 / 35, preset veryfast) au lieu de
+  MJPG : 6,0 joueuses par équipe et par image, distances identiques à celles calculées sur les positions EXACTES (12 s :
+  -3,4 % au pas 0,2 s, -7,5 % au pas 0,5 s ; 48 s : -1,2 % / -2,8 %). L'écart restant vient du lissage aux bords des
+  pistes et des cordes au pas 0,5 s (P1-640), pas de la détection ni de la compression — rien à corriger.
+- Tests : 31 ajoutés (21 échouent sans le correctif, dont le bout en bout) ; détection / suivi / Tracking 3D ×23
+  fichiers : 63 + 49 passés ; CI GitHub complète sur `agent/p1-649` et `agent/p1-649-diag` (nom de travail) avant l'avance de main.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p
+  (y vérifier P1-644 / P1-655 sur de vrais bonnets avec protections d'oreille) ; à défaut : bonnets presque
+  superposés (< 1,7 rayon, une seule composante ronde).

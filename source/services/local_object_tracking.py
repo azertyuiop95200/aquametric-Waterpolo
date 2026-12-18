@@ -154,7 +154,13 @@ def _same_object(p,q,kind,w,h,scale):
     def radius(o):
         x0,y0,x1,y1=o['bbox'];return max((x1-x0)*w,(y1-y0)*h)/2
     if p['_split'] is not None and p['_split']==q['_split']:return False
-    if p['colour']==q['colour']:return True
+    if p['colour']==q['colour']:
+        # P1-655 : deux coéquipières CÔTE À CÔTE (même profondeur, ~0,5 m d'écart, côté lointain : bonnets de 5-7 px de
+        # rayon à 11-16 px) n'étaient plus qu'une. Deux bonnets distincts seulement s'ils sont à la même hauteur (< ½
+        # rayon : un bord de visage ou une protection d'oreille est plus bas), de tailles voisines (même profondeur) et
+        # assez écartés pour ne pas se recouvrir (≥ 1,7 rayon) ; tout autre cas reste fusionné comme avant.
+        rp,rq=radius(p),radius(q);big=max(rp,rq)
+        return not (min(rp,rq)>=.6*big and d>=1.7*big and (abs(p['y']-q['y'])*h<.5*big or abs(p['x']-q['x'])*w>=1.4*big))
     # P1-645 : « SOUS » = au moins un demi-rayon plus bas. Deux bonnets côte à côte à la même hauteur (défenseuse à
     # ~0,5 m sur le côté de l'attaquante, côté lointain du bassin : 13-17 px) n'étaient plus qu'un seul.
     return d<max(radius(p),radius(q)) or (p['y']-q['y'])*h>=.5*radius(q)
