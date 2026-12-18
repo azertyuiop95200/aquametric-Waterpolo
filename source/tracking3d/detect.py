@@ -455,6 +455,7 @@ class Detector:
                             partial=multi)
         return dets, balls
 
+    MAX_CAND = 1500
     CAP_R_SCALE = 0.75     # R44 : rayon apparent des bonnets mesuré à l'image ≈ 0,75 × rayon calculé
 
     def _caps_v2(self, full, hsv, cap_mask, x0, y0, sorter):
@@ -501,10 +502,18 @@ class Detector:
         cand = []
         for dd, u, vv, r, X in peaks:
             if all((u - c.u) ** 2 + (vv - c.v) ** 2 > (0.9 * r) ** 2 for c in cand):
-                cand.append(Detection("?", u, vv, r, 0.0, X))
+                cand.append(Detection("?", u, vv, r, dd / r, X))     # score provisoire : épaisseur / rayon
         if not cand:
             return []
-        keep = [replace(d, cls=c, score=p) for d, (c, p) in zip(cand, sorter.classify(full, cand)) if c is not None]
+        # mémoire bornée (PC de l'utilisateur : « Could not allocate memory » avec plusieurs fils de détection) :
+        # classement par paquets de 96 (mémoire bornée par fil) ; au-delà de MAX_CAND, les plus « ronds » seulement
+        if len(cand) > self.MAX_CAND:
+            cand = sorted(cand, key=lambda c: abs(np.log(max(c.score, 1e-3) / 0.7)))
+            cand = cand[:self.MAX_CAND]
+        res = []
+        for i in range(0, len(cand), 96):
+            res += sorter.classify(full, cand[i:i + 96])
+        keep = [replace(d, cls=c, score=p) for d, (c, p) in zip(cand, res) if c is not None]
         out = []
         for d in sorted(keep, key=lambda d: -d.score):          # une tête = une détection, toutes équipes
             if all(np.hypot(d.u - o.u, d.v - o.v) > 1.6 * max(d.r_px, o.r_px) for o in out):
