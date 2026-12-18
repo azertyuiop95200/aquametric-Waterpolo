@@ -20,7 +20,7 @@ def test_qualified_shot_with_ambiguous_outcome_refused_with_reason(label):
     rows, errors = _read(label)
     assert rows == [] and len(errors) == 1
     assert 'type inconnu' not in errors[0]
-    assert 'préciser l\'issue du tir' in errors[0]
+    assert "préciser l'issue" in errors[0] and ('« rate »' in errors[0] or '« manque »' in errors[0])
 
 
 def test_same_as_issue_column():

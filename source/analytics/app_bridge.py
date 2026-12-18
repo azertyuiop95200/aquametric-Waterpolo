@@ -1090,6 +1090,8 @@ AMBIGUOUS_SHOT_ISSUES = {
     'repousse': 'arrêté par la gardienne ou contré ?', 'devie': 'but, arrêté, contré ou hors cadre ?',  # P2-396
     # P2-403 : « stoppé » = même incertitude que « sauvé » (avant : « issue inconnue », sans la raison).
     'stoppe': 'arrêté par la gardienne ou contré ?', 'stoppee': 'arrêté par la gardienne ou contré ?',
+    # P2-666 : « raté » des feuilles espagnoles / italiennes (« Tiro - Fallado », « Tiro sbagliato »).
+    'fallado': 'arrêté ou hors cadre ?', 'sbagliato': 'arrêté ou hors cadre ?',
 }
 PENALTY_KEEPER_ONLY_ISSUES = {'sauve', 'stoppe', 'stoppee', 'repousse'}
 # P2-131 : « 6 on 5 », « 6 vs 5 », « 5 contre 6 », « 4 against 6 » (avant : situation inconnue, ligne rejetée).
@@ -3087,6 +3089,15 @@ def _type_with_issue(type_value, issue, situation=''):
             if not (found or row_issue in SHOT_ISSUES):
                 continue  # situation seule sans issue de tir : rien n'est deviné
             return head, found or issue, sit or situation
+        if head == 'tir' and rest and not row_issue:
+            # P2-666 : « Shot - Missed or saved », « Tir 6c5 - Raté », « Tir - Raté - CA » : avant « type inconnu ». Issue
+            # ambiguë (seule ou avec une situation connue) rendue à sa colonne : refusée ensuite AVEC la raison.
+            for amb_words, sit_words in [(rest, [])] + [(rest[c:], rest[:c]) for c in range(1, len(rest))] + \
+                    [(rest[:c], rest[c:]) for c in range(1, len(rest))]:
+                amb = _vocab('_'.join(amb_words), ISSUE_SYNONYMS)
+                sit = _vocab('_'.join(sit_words), SITUATION_SYNONYMS) if sit_words else ''
+                if amb in AMBIGUOUS_SHOT_ISSUES and (not sit_words or (sit in SITUATIONS and row_sit in ('', sit))):
+                    return 'tir', amb, sit or situation
     return type_value, issue, situation
 
 
