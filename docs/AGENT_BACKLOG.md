@@ -11950,3 +11950,28 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p
   (y vérifier P1-644 en H.264) ; à défaut : bonnets de même couleur séparés à < 17 px (petits bonnets lointains) ;
   paire claire presque superposée (k = 1,3) ; banc de suivi bout en bout encodé en H.264 au lieu de MJPG.
+
+### 2026-12-18 ~18:40–19:40 UTC (passage 367)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (3b4434b, 6a91d76, b5f6015). Aucun item marqué EN COURS ; détection
+  (P1-644) laissée aux passages 364/365 ; P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours
+  bloqués côté humain.
+- Sonde : ~140 libellés anglophones de feuilles play-by-play (World Aquatics / OMEGA, US) dans la case type via
+  `merge_csv_files` → **P2-648** (Violent Action, Ejection with substitution, Contra Foul, cartons d'entraîneur,
+  inconduite écrite avec son exclusion), **P2-649** (Off target / Scored / Bar ; Saved / Blocked seuls refusés AVEC la
+  raison), **P2-650** (raison d'un mot d'une perte en note, sans faux avertissement), **P2-651** (Centre / Field /
+  Counterattack Exclusion, forme obtenue, lieu en note), **P2-652** (Goal - Drive, Timeout (Team), Ball under water,
+  Violent Action Exclusion), **P2-653** (perte fin des 30 s sans faux avertissement), **P2-654** (Save - Penalty, GK Save -
+  5m, Goal Against - Penalty). Bout en bout `/stats/import/new` (TestClient, 14 lignes mélangées) : score 2 – 1 juste,
+  brutalité = exclusion + penalty concédé « exclue pour le reste du match », lieu « exclusion au centre » affiché en
+  « Précision codée », 2 refus motivés (carton d'entraîneur, « Saved » seul).
+- Tests : 20 ajoutés (7 fichiers, chacun échoue sans son correctif) ; ciblés import / statistiques ×334 fichiers :
+  1 947 passés ; CI GitHub complète sur `agent/p2-648` (main avancée) puis `agent/p2-654` (contient les 7 items ; CI
+  intermédiaires annulées pour libérer les exécuteurs).
+- Leçon : lancer une CI par item en parallèle sature les exécuteurs (6 runs simultanés) ; mieux vaut une CI sur la
+  dernière branche cumulée, plus une sur le premier item pour avancer main tôt.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : « Exclusion (Centre) » (situation `centre` posée sur une exclusion, P2-95) à harmoniser avec la note de
+  P2-651 ; « Penalty Foul - Centre » / « Centre Penalty » ; « Steal - Ball » ; « 6m Shot / Goal » (sens de « 6m » à
+  établir sur une vraie feuille) ; sonde des feuilles LEN et des box scores World Aquatics en .xlsx.
+
