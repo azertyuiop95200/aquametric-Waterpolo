@@ -3361,6 +3361,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Étendu à la tâche Tracking 3D (`tracking3d_routes._run_job_inner` : avertissement après « Analyse terminée », renvoi
   vers ses propres réglages ; test web de bout en bout avec calibration simulée, échoue sans le correctif).
   Reste : seuils à confirmer sur vraies vidéos 1080p (même condition que P0-10 (e)).
+- [x] **P1-639 Bord clair sous un visage compté comme un 2e bonnet** (passage 361) Banc `synthetic_pool_video`
+  (6 + 6 joueuses) comparé à la vérité : 7 images sur 48 (pas 0,5 s) avec 7 « joueuses » B, la fantôme ~0,7 m devant
+  une joueuse A (croissant clair désaturé au bas du visage, `cap_light`, 6×6 px, 18 px sous le bonnet, juste au-delà
+  de la fusion à 17 px) → bloc B : profondeur 5,31 m (vérité 4,33), surface 30,9 m² (25,3), « libres » 98 % (100 %).
+  FAIT : `services/local_object_tracking._drop_chin_rims` (tête candidate retirée si ≤ 2,2 rayons SOUS un bonnet, à
+  ≤ 1,3 rayon latéral, et de surface < 60 % : une joueuse plus proche, donc plus bas dans l'image, a un bonnet plus
+  grand et reste comptée). Après : 6 + 6 sur toutes les images, bloc/marquage = vérité à ±4 %.
+  `tests/test_chin_rim_p1_639.py` (4 tests, le test de banc échoue sans le correctif ; P2-307 inchangé).
+- [x] **P1-640 Lissage des pistes en nombre d'images fixe (5)** (passage 361) = 1 s au pas 0,2 s mais 2 s au pas 0,5 s
+  de la page Suivi : distances suivies sous-estimées (positions exactes : -4,5 % sur 2 min, -7,7 % sur 24 s). FAIT :
+  `analytics/spatial.smooth_window` (impair, ~1 s selon le pas médian de la piste ; `smooth=` explicite conservé) →
+  -2 % au pas 0,5 s. `tests/test_smooth_window_p1_640.py`.
+- [x] **P1-641 « Vitesse max » = pic d'un seul pas, dominé par le bruit** (passage 361) Banc, vérité 0,73 m/s : 1,34 m/s
+  avec 10 cm de bruit de position au pas 0,2 s, 1,78 avec 20 cm (au-dessus du seuil de sprint). FAIT :
+  `analytics/spatial._sustained_max` = meilleure vitesse moyenne sur ≥ 1 s de pas valides (1,04 / 1,25 m/s ; un vrai
+  sprint de 2 s à 2 m/s reste mesuré 2,0) ; tuile du rapport « vitesse moy. / max (tenue ≥ 1 s) ». La colonne CSV
+  `vitesse_max_m_s` garde son nom. Reste : avec un bruit réel > 10 cm la max reste surestimée (+40 % à 10 cm) — à
+  chiffrer sur vraies vidéos (P0-10 e).
 
 ### P2 — exhaustivité
 
@@ -11696,3 +11714,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (y confirmer aussi les seuils de P1-635) ; à défaut : comparer les autres mesures du suivi (distances par équipe,
   vitesses, bloc) à la vérité terrain du banc synthétique avec la BONNE longueur (25 m) — écarts encore non chiffrés
   dans le rapport.
+
+### 2026-12-18 ~12:40–13:40 UTC (passage 361)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (0c6164a) ; P1-530 (Render figé), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Piste du passage 360 traitée : mesures du suivi (bloc, marquage, 6 m, distances, vitesses, sprints) comparées à la
+  vérité du banc `synthetic_pool_video` avec la BONNE longueur, aux pas 0,2 et 0,5 s, avec et sans bruit de position
+  ajouté → **P1-639** (2e « bonnet » fantôme sous un visage : bloc B +22 %), **P1-640** (lissage de 2 s au pas 0,5 s :
+  distances -4,5 à -7,7 %), **P1-641** (vitesse max = pic de bruit). Largeur, étirement, joueuses dans les 6 m :
+  justes à ±1 % dès le départ ; sprints ≥ 1 s : aucun faux sprint jusqu'à 30 cm de bruit (robustes).
+- Tests : 8 ajoutés (échouent sans leur correctif) ; ciblés suivi / détection / spatial / rapport : 13 + 92 + 425
+  passés ; CI GitHub complète sur `agent/p1-639`, `agent/p1-640`, `agent/p1-641` avant l'avance de main (suite locale
+  complète trop longue ici : > 10 min pour 103 fichiers de suivi).
+- Leçon : `git checkout <fichier>` pour annuler une modification temporaire efface AUSSI le correctif non commité :
+  commiter avant toute vérification « échoue sans le correctif », ou modifier une copie.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p
+  (y chiffrer le bruit réel de position pour P1-641) ; à défaut : même comparaison à la vérité pour la 3D du tir
+  (`shot_context` : espace de la tireuse, options de passe) et les cartes de chaleur ; banc avec occlusions
+  (joueuses qui se croisent) pour la liaison des pistes et l'attribution d'équipe.
