@@ -3409,6 +3409,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   juste. Piste : retirer du masque « clair » les pixels voisins de la peau avant les composantes, ou ouvrir
   (morphologie) le masque clair ; mesurer sur le banc P2-307 (rappel / fausses têtes) et sur une vraie vidéo H.264.
   Critère : paire claire JPEG 70 → 2 bonnets pour r = 8–10 px, banc P2-307 inchangé.
+- [x] **P1-645 Deux bonnets adverses côte à côte fusionnés en un** (passage 364) Sonde `detect` : paire A/B à la même
+  profondeur, centres à 13-17 px (≈ 0,5 m au fond du bassin, 720p) → 1 seul bonnet (20 cas sur 198) : la règle de
+  P1-642 « candidat SOUS le bonnet retenu = bord du visage » s'appliquait dès 0 px de décalage vertical. Bout en bout
+  (banc, paire côte à côte à 0,5 m pendant 8 s) : 5 joueuses B par image au lieu de 6, distance de l'équipe B -33 %.
+  FAIT : `services/local_object_tracking._same_object` — « sous » = au moins ½ rayon plus bas. Après : 0/198, 6 + 6
+  par image, distances = vérité à -10 % (bords de piste, comme A). `tests/test_side_by_side_caps_p1_645.py` (11 tests,
+  10 échouent sans le correctif dont le bout en bout). Cartes de chaleur comparées à la vérité du banc (pas 0,2 et
+  0,5 s) : écart total 3-4,5 % en cases de 1 m, 1,5-2 % en cases de 2 m (= bruit de position ~0,2 m) — rien à
+  corriger. Reste : bonnets de MÊME couleur séparés à < 17 px (voir P1-643) toujours fusionnés.
 
 ### P2 — exhaustivité
 

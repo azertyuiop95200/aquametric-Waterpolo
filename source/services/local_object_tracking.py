@@ -122,7 +122,9 @@ def _same_object(p,q,kind,w,h,scale):
         x0,y0,x1,y1=o['bbox'];return max((x1-x0)*w,(y1-y0)*h)/2
     if p['_split'] is not None and p['_split']==q['_split']:return False
     if p['colour']==q['colour']:return True
-    return d<max(radius(p),radius(q)) or p['y']>=q['y']
+    # P1-645 : « SOUS » = au moins un demi-rayon plus bas. Deux bonnets côte à côte à la même hauteur (défenseuse à
+    # ~0,5 m sur le côté de l'attaquante, côté lointain du bassin : 13-17 px) n'étaient plus qu'un seul.
+    return d<max(radius(p),radius(q)) or (p['y']-q['y'])*h>=.5*radius(q)
 
 def _drop_chin_rims(heads,w,h):
     """P1-639 : le bord clair sous un visage (menton/épaules, désaturé par la compression) formait un 2e « bonnet »
