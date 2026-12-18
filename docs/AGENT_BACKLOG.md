@@ -5594,6 +5594,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `static/wording-men.js` (« Partie 1 : suivie » inchangé). `tests/test_wording_men_tracked_p3_636.py` + 2 cas ajoutés à
   la comparaison Python / JS de `test_wording_men_js_p3_585.py`.
 
+- [x] **P3-637** (passage 360, reste du passage 357) Rapport statistique à 360 px : colonne joueuse du tableau
+  individuel sur 3 lignes (« ■ Granville / #4 ») et invisible dès que le tableau défile vers la droite. FAIT :
+  `analytics/report.py::CSS` (mobile seulement) : 1re colonne de `#joueuses` large d'au moins 8,5 em, collée à gauche,
+  fond opaque. Contrôlé dans Chromium (thèmes clair et sombre, tableau défilé de 120 px : nom toujours visible, 1 ligne).
+  `tests/test_report_player_column_mobile_p3_637.py`.
+
 ## Journal
 
 
