@@ -3428,6 +3428,28 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P2 — exhaustivité
 
+- [x] **P2-646** (passage 366, entrées 1/2 « fichier(s) de stats », feuille de match type World Aquatics / FINA) Sonde
+  play-by-play anglophone (colonnes Period / Time / Score / Team / Cap / Name / Action, codes pays SRB / GRE) : 3 lignes
+  sur 15 refusées « type inconnu » quand la case Action réunit le TIR QUALIFIÉ et son ISSUE (« Action Shot Missed »,
+  « Centre Shot Saved », « Extra Player Shot - Blocked », « Backhand Shot Saved », « Wing Shot Blocked ») ou la catégorie
+  « Drive » (« Drive Goal », « Drive Shot »), et aussi « Turnover - Bad Pass » / « Perte (mauvaise passe) » (perte + raison)
+  et « Team Timeout ». FAIT : `analytics/app_bridge._type_with_issue` — tête = tir qualifié par sa situation
+  (`SITUATION_SHOT_TYPES`), sa technique ou son poste + issue de tir reconnue → type qualifié + issue (la règle P2-189 /
+  P2-188 / P2-375 pose ensuite situation, note ou zone ; contradiction avec la colonne issue ou situation = refus listé,
+  jamais tranché) ; tête « perte » + raison (colonne issue vide, la suite n'est pas une situation) → perte + raison en note
+  (P2-477) ou `fin_30s` ; « drive_shot » / « drive_goal » = jeu placé ; « team_timeout » = temps mort. Bout en bout
+  (`/stats/import/new`, 4 périodes, 60 lignes) : 0 refus, rapport statistique cohérent (arrêts % = arrêts / tirs cadrés
+  adverses vérifiés à la main). `tests/test_qualified_shot_outcome_type_p2_646.py` (7 tests, 4 échouent sans le correctif).
+  Restent refusés volontairement (ambigus) : « Saved » seul en type (tir arrêté de la tireuse ou arrêt de la gardienne ?),
+  « Field Goal ».
+- [x] **P2-647** (passage 366, suite de P2-646) Séance de tirs au but d'une feuille play-by-play : « Shootout Goal »,
+  « Shootout Missed », « Tir au but arrêté » (période SO / TAB) refusés « type inconnu ». FAIT : même règle dans
+  `_type_with_issue` (mots `_SHOOTOUT_TYPE_WORDS` + issue de tir → tir + issue + situation tirs_au_but ; colonne issue ou
+  situation contraire = refus). « Shootout » seul garde son refus explicatif (P2-361). Essai ÉCARTÉ : refuser la situation
+  tirs_au_but hors période 9 (« le but sort du score sans rien dire ») — faux : des codages légitimes écrivent la séance en
+  période 4 (chrono 0:00) ou 5, et P1-266 signale déjà une séance codée avant la fin du match (11 tests existants le
+  vérifient). `tests/test_shootout_outcome_type_p2_647.py` (2 tests).
+
 - [x] **P2-383** (passage 248) Impression / « Enregistrer en PDF » (Ctrl+P) du rapport statistique et des pages de l'application : aucune feuille `@media print`. Sonde Chromium (PDF A4) : barres du comparatif et pastilles d'équipe absentes (fonds non imprimés), colonne « Données nécessaires » de la couverture coupée au bord droit (`td{white-space:nowrap}`), menus / liens d'export / navigation de sections imprimés, thème sombre du système appliqué au papier ; page résultat : lien « Aller au contenu », barre latérale, sélecteur de langue, champ fichier et boutons imprimés, texte clair du thème sombre. FAIT : `analytics/report.py::CSS` (thème clair forcé, nav masquée, cellules qui reviennent à la ligne, tableaux non défilants, `print-color-adjust:exact` sur barres / pastilles / SVG, pas de coupure dans une ligne / tuile / graphique), barre de liens de `/statistiques` marquée `noprint` ; `static/simple.css` (feuille d'impression commune : chrome de l'appli masqué, texte noir sur blanc). Écran inchangé. `tests/test_report_print_p2_383.py` (3 tests, échouent sans le correctif).
 - [x] **P2-323** (passage 207, lien YouTube / fichier + feuille de totaux seule) « Points clés » du rapport statistique : « Pas assez de données codées » au-dessus d'un comparatif rempli par la feuille. FAIT : `analytics/box_score.key_points` (meilleure(s) buteuse(s) d'une équipe seulement si TOUTES ses lignes donnent les buts ; réussite au tir seulement si toutes donnent buts et tirs ; source « feuille de totaux importée, sans chronologie » dite ; accord masculin) injecté par `match_stats_routes` quand le comparatif de la feuille est affiché (aucun codage). `tests/test_coverage_box_sheet_p1_348.py` (2 tests). Vérifié : sections de la feuille déjà accordées au masculin par `services/match_wording_middleware` (test de régression ajouté).
 - [x] **P2-324** (passage 207) Export ZIP : la colonne « equipe » de `07_statistiques/evenements_codes.csv` et `feuille_totaux.csv` vaut A / B (codes internes, gardés pour le réimport) sans que rien ne dise à quelle équipe ils correspondent. Ligne « Colonne « equipe » … : A = Granville, B = Rivales » ajoutée au README de 07_statistiques (`match_stats_routes.append_statistics_to_zip`). `tests/test_export_team_codes_p2_324.py` (1, échoue sans le correctif).

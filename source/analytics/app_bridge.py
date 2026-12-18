@@ -2877,6 +2877,8 @@ def _known_type_word(key):
         BRUTALITY_TYPES, OFFENSIVE_FOUL_TYPES, OFFENSIVE_EXCLUSION_TYPES, SPRINT_LOST_TYPES))
 
 
+_SHOOTOUT_TYPE_WORDS = {'shootout', 'shoot_out', 'penalty_shootout', 'penalty_shoot_out', 'pso', 'tirs_au_but',
+                        'tir_au_but', 'tab'}
 _TYPE_LINK_WORDS = {'en', 'in', 'de', 'di', 'del', 'della', 'al', 'au', 'on', 'sur', 'par', 'from', 'im', 'su', 'da',
                    'dal', 'with', 'con', 'avec', 'the', 'le', 'la', 'el', 'il'}
 
@@ -2904,6 +2906,14 @@ def _type_with_issue(type_value, issue, situation=''):
             rest_words = [t for t in tokens[cut:] if t]
             if rest_words and not (_vocab('_'.join(rest_words), SITUATION_SYNONYMS) in SITUATIONS):
                 return head, ' '.join(rest_words), situation
+            continue
+        if head in _SHOOTOUT_TYPE_WORDS:
+            # P1-647 : « Shootout Goal », « PSO Missed », « Tir au but arrêté » = tir de la séance + issue ; la situation
+            # tirs_au_but n'est acceptée qu'avec la période TAB (sinon ligne rejetée par load_events, jamais déplacée).
+            rest = [t for t in tokens[cut:] if t not in _TYPE_LINK_WORDS]
+            found = next((f for f, sit in _issue_situation_words(rest) if f and not sit), '')
+            if found and (not row_issue or row_issue == found) and row_sit in ('', SHOOTOUT):
+                return 'tir', found, SHOOTOUT
             continue
         technique_head = head in SHOT_TECHNIQUE_TYPES or head in SHOT_ZONE_TYPES
         if (head in SITUATION_SHOT_TYPES and head not in PENALTY_SHOT_TYPES) or technique_head:
