@@ -3565,8 +3565,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des 30 s » sous « Pertes de balle » (« – » pour une équipe sans ligne perte ; affichée seulement si > 0). Décision :
   5 attendus mis à jour (`test_analytics_import_drawn_foul_issue`, `test_analytics_import_shot_wordings` ×2,
   `test_turnover_one_word_reason_p2_650`, `test_type_brackets_p2_660`) : l'issue passe de '' / note à fin_30s, aucune
-  autre lecture changée. `tests/test_turnover_shot_clock_p2_661.py` (6, échouent sans le correctif). Reste : colonne
-  CSV `stats_export.TEAM_ROWS` non ajoutée (« Pertes de balle » y reste juste).
+  autre lecture changée. `tests/test_turnover_shot_clock_p2_661.py` (7, échouent sans le correctif). Export
+  `statistiques` équipes (`stats_export.TEAM_ROWS`) : ligne « dont dépassements des 30 s (lignes perte) », vide pour une
+  équipe sans ligne perte.
 - [x] **P2-662** (passage 370) « Parada », « Parata », « Parada portero » (arrêt), « Tiro - Exterior - Parado », « Gol -
   Exterior », « Tiro da fuori » (zone extérieure), « Interception (balle) », « Temps mort (équipe) » refusés « type
   inconnu ». FAIT : `SAVE_TYPES`, `SHOT_ZONE_TYPES` (extérieur : `exterior_shot`, `tiro_exterior`, `tiro_esterno`,

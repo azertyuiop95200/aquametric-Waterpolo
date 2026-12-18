@@ -28,7 +28,9 @@ TEAM_ROWS = [
     ('Tirs cadrés', 'cadres', {'tir', 'tir_tentative'}), ('Arrêts', 'arrets', {'tir', 'tir_tentative'}), ('Arrêts %', 'pct_arrets', {'tir', 'tir_tentative'}),
     ('Possessions', 'possessions', {'possession'}), ('Buts / possession', 'buts_par_possession', {'possession'}),
     ('Durée moyenne de possession (s)', 'duree_possession_moy', {'possession'}),
-    ('Pertes de balle', 'pertes', {'perte', 'possession'}), ('Fins des 30 s (hors pertes)', 'fins_30s', {'possession'}),
+    ('Pertes de balle', 'pertes', {'perte', 'possession'}),
+    ('dont dépassements des 30 s (lignes perte)', 'pertes_30s', {'perte'}),  # P2-661
+    ('Fins des 30 s (hors pertes)', 'fins_30s', {'possession'}),
     ('Interceptions', 'interceptions', {'interception'}),
     ('Contres', 'contres', {'contre', 'contre_tir'}), ('Exclusions obtenues', 'exclusions_obtenues', {'exclusion', 'exclusion_poss'}),
     ('Exclusions commises', 'exclusions_commises', {'exclusion', 'exclusion_poss'}), ('Penalties obtenus', 'penalties_obtenus', {'penalty_concede', 'penalty_tir'}),
@@ -126,6 +128,8 @@ def _misses_unknown(S, team, key, types):
         return True
     if key == 'pertes' and team in (S.get('pertes_inconnues') or []):
         return True
+    if key == 'pertes_30s' and not (S['equipes'][team].get('pertes_lignes') or 0):
+        return True  # P2-661 : aucune ligne « perte » de l'équipe : rien de mesuré, cellule vide (pas 0)
     # P1-335 : exclusions d'une seule équipe codées (l'autre : aucune face à 6 ou plus) -> exclusions commises et buts
     # encaissés en infériorité de cette équipe, exclusions obtenues de l'adversaire : non mesurés, pas 0.
     one_side = S.get('exclusions_un_seul_cote') or {}

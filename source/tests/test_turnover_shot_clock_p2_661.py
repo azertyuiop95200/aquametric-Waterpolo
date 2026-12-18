@@ -67,3 +67,13 @@ def test_report_dash_for_team_without_turnover_lines():
 def test_no_row_without_shot_clock_turnover():
     rows, _ = load_events(HEADER + "1,7:00,A,5,perte,,\n1,4:00,B,4,tir,but,\n")
     assert 'dépassements des 30 s' not in build(compute(rows), events=rows)
+
+
+def test_teams_csv_shot_clock_turnovers():
+    import csv
+    import io
+    from analytics.stats_export import teams_csv
+    rows, _ = load_events(HEADER + "1,7:00,A,5,perte,fin_30s,\n1,6:00,A,6,perte,,\n1,4:00,B,4,tir,but,\n")
+    table = {r[0]: r[1:] for r in csv.reader(io.StringIO(teams_csv(compute(rows)).lstrip('\ufeff')))}
+    label = next(k for k in table if k.startswith('dont dépassements des 30 s'))
+    assert table[label] == ['1', '']
