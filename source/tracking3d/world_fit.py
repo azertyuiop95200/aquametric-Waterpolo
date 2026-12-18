@@ -898,9 +898,47 @@ def _pan_shift(fa, fb):
     return 2.0 * dx            # image grise à la moitié de l'image de travail
 
 
+def _end_residuals(cam, fr, sc, L, W, margins, n=24, cap=20.0):
+    """R49 : sens modèle -> image pour les deux BOUTS du bassin (murs derrière les buts). Le bord de l'eau vu
+    ne disait pas où l'on est le long du bassin (une image recalée « collait » au bord en glissant de 2 à 3 m :
+    ligne de but tracée sur la plage, test de l'utilisatrice) : chaque point du mur projeté dans l'image doit
+    tomber sur un bord d'eau vu (distance au bord le plus proche, plafonnée)."""
+    out = np.zeros(2 * n)
+    k = 0
+    for x in (-margins[0], L + margins[1]):
+        pts = np.c_[np.full(n, x), np.linspace(-margins[2], W + margins[3], n), np.zeros(n)]
+        Xc = pts @ cam.R.T + cam.t
+        ok = Xc[:, 2] > 0.5
+        uv = np.full((n, 2), np.nan)
+        uv[ok] = cam.project(pts[ok]) * sc
+        for i in range(n):
+            u, v = uv[i]
+            if np.isfinite(u) and 3 <= u < fr.w - 3 and 3 <= v < fr.h - 3:
+                out[k + i] = min(float(fr.dist[int(v), int(u)]), cap)
+        k += n
+    return out
+
+
+# un mètre d'écart moyen aux plots vaut 3 px d'écart au bord pour départager les solutions (R49)
+MARKER_SCORE_PX_PER_M = 3.0
+
+
+def _frame_score(e, mk, fr):
+    """Score d'un calage (plus petit = meilleur) : écart au bord (px) + écart aux plots (m, 3 px par m). Des
+    plots vus dont AUCUN ne retombe sur la plage le long du bassin signalent une solution fausse (vue miroir,
+    Q2 image 20500) : comptés comme 2 m d'écart."""
+    seen = getattr(fr, "markers", None)
+    mk_s = mk if mk is not None else (2.0 if seen is not None and len(seen) >= 2 else 0.0)
+    return float(e) + MARKER_SCORE_PX_PER_M * min(float(mk_s), 2.0)
+
+
 def _solve_frame(fr, sc, C, size, R0, f0, L, W, outline, margins, goals, search=False, f_ref=None, yaw_prior=None,
-                 cmap=None):
-    """Orientation et focale d'une image (centre fixé). Renvoie (R, f, écart au bord px, écart plots m)."""
+                 cmap=None, end_w=0.0, exhaustive=False):
+    """Orientation et focale d'une image (centre fixé). Renvoie (R, f, écart au bord px, écart plots m).
+    exhaustive (R49) : essaie TOUS les départs et garde le meilleur au score bord + plots. Sans cela, une image
+    dont le départ « collait » déjà au bord (< 3 px) gardait une solution glissée de 2 à 3 m le long du bassin
+    (ligne de but tracée sur la plage, Q2 image 13419) alors qu'une solution meilleure en bord ET en plots
+    existait."""
     from .bench import marker_error
     w, h = size
 
@@ -939,8 +977,9 @@ def _solve_frame(fr, sc, C, size, R0, f0, L, W, outline, margins, goals, search=
                 pri += [3.0 * fs * sc * (yaw - a)] * 3
             # plots pesés comme au calage du bassin (MARKER_W) : avec 0,5 ils ne pesaient rien face aux 80 points
             # du bord et l'image glissait de 0,5 à 0,9 m le long du bassin (Q1, R36)
+            ends = end_w * _end_residuals(cam, fr, sc, L, W, margins) if end_w else []
             return np.r_[_edge_residuals(cam, fr, outline, sc),
-                         _marker_residuals(cam, fr, sc, L, W, margins, goals, w=MARKER_W, cmap=cmap), pri]
+                         _marker_residuals(cam, fr, sc, L, W, margins, goals, w=MARKER_W, cmap=cmap), pri, ends]
         try:
             sol = least_squares(res, np.zeros(4), loss="soft_l1", f_scale=4.0, max_nfev=60)
         except Exception:  # noqa: BLE001
@@ -948,12 +987,22 @@ def _solve_frame(fr, sc, C, size, R0, f0, L, W, outline, margins, goals, search=
         R = Rot.from_rotvec(sol.x[:3]).as_matrix() @ Rs
         f = fs * float(np.exp(sol.x[3]))
         e = edge_error(cam_of(R, f), fr, L, W, sc, margins)
+        if exhaustive:
+            mk = marker_error(cam_of(R, f), fr, sc, L, W, margins, goals, cmap=cmap)
+            # des plots vus dont AUCUN ne retombe sur la plage le long du bassin : solution fausse (vue miroir,
+            # Q2 image 20500), comptée comme 2 m d'écart
+            score = _frame_score(e, mk, fr)
+            if best is None or score < best[3]:
+                best = (R, f, e, score, mk)
+            continue
         if best is None or e < best[2]:
             best = (R, f, e)
         if e <= GOOD_EDGE_PX * 0.5:
             break
     if best is None:
         return None, None, 99.0, None
+    if exhaustive:
+        return best[0], best[1], best[2], best[4]
     mk = marker_error(cam_of(best[0], best[1]), fr, sc, L, W, margins, goals, cmap=cmap)
     return best[0], best[1], best[2], mk
 
@@ -1079,7 +1128,7 @@ def keyframe_calibrate(video, L, W, geo, start_s, end_s, step_s=1.0, log=lambda 
 
 
 def refine_keyframes(track, video, L, W, scale_w=1280, chunk=24, log=lambda *a: None, progress=None,
-                     budget_s=1800.0, stop=None):
+                     budget_s=1800.0, stop=None, exhaustive=False):
     """R49 : affinage des images clés à plus haute résolution (1280 px au lieu de 640). Le calage R36 se
     contente d'un écart médian de 6 à 9 px sur une image de 640 px, soit 18 à 27 px sur la vidéo : les lignes
     tracées sur l'image paraissaient décalées (test de l'utilisatrice). Chaque image clé repart de son
@@ -1115,6 +1164,23 @@ def refine_keyframes(track, video, L, W, scale_w=1280, chunk=24, log=lambda *a: 
             if i is None:
                 continue
             R0 = Rot.from_rotvec(rv[i]).as_matrix()
+            if exhaustive:
+                # R49 : recherche complète (tous les départs), départagée par bord + plots ; on garde la nouvelle
+                # solution si son score est meilleur que celui de l'image clé actuelle mesuré sur la même image
+                w_, h_ = size
+                cam0 = Camera(np.array([[fs[i], 0, w_ / 2], [0, fs[i], h_ / 2], [0, 0, 1.0]]), R0, -R0 @ C, size)
+                e0 = edge_error(cam0, fr, L, W, sc, margins)
+                from .bench import marker_error
+                mk0 = marker_error(cam0, fr, sc, L, W, margins, goals, cmap=cmap)
+                R, f, e, mk = _solve_frame(fr, sc, C, size, R0, fs[i], L, W, outline, margins, goals,
+                                           search=True, f_ref=fs[i], cmap=cmap, exhaustive=True)
+                n_done += 1
+                if R is not None and _frame_score(e, mk, fr) < _frame_score(e0, mk0, fr) - 0.2:
+                    rv[i] = Rot.from_matrix(R).as_rotvec()
+                    fs[i] = f
+                    errs[i] = e * k640
+                    n_better += 1
+                continue
             R, f, e, mk = _solve_frame(fr, sc, C, size, R0, fs[i], L, W, outline, margins, goals,
                                        search=False, f_ref=fs[i], cmap=cmap)
             n_done += 1

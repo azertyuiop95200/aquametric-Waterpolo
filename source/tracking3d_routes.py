@@ -585,7 +585,7 @@ _REFINE = {}
 
 
 @router.post("/tracking-3d/jobs/{job_id}/affiner-calibration")
-def refine_calibration(job_id: int, request: Request, budget: int = 2400, db: Session = Depends(get_db)):
+def refine_calibration(job_id: int, request: Request, budget: int = 2400, complet: int = 0, db: Session = Depends(get_db)):
     """R49 : affine la calibration enregistrée à 1280 px (bord de l'eau + plots), en tâche de fond, un seul fil.
     L'ancienne calibration est gardée dans camera_track_avant_affinage.json."""
     import shutil
@@ -611,10 +611,10 @@ def refine_calibration(job_id: int, request: Request, budget: int = 2400, db: Se
         try:
             saved = json.loads(tf.read_text(encoding="utf-8"))
             tr = load_track(saved)
-            bk = d / "camera_track_avant_affinage.json"
+            bk = d / ("camera_track_avant_recalage.json" if complet else "camera_track_avant_affinage.json")
             if not bk.exists():
                 shutil.copyfile(tf, bk)
-            tr = refine_keyframes(tr, video, L, W, budget_s=float(budget),
+            tr = refine_keyframes(tr, video, L, W, budget_s=float(budget), exhaustive=bool(complet),
                                   progress=lambda p, m: st.update(progression=p, message=m),
                                   log=lambda m: st.update(message=m))
             out = tr.to_dict()
@@ -632,6 +632,85 @@ def refine_calibration(job_id: int, request: Request, budget: int = 2400, db: Se
 def refine_calibration_state(job_id: int, request: Request, db: Session = Depends(get_db)):
     _job(db, _user(request, db), job_id)
     return _REFINE.get(job_id, {"etat": "aucun"})
+
+
+@router.get("/tracking-3d/jobs/{job_id}/calage-essai")
+def calib_trial(job_id: int, request: Request, frame: int, k1: float = None, cx: float = None, cy: float = None,
+                cz: float = None, bouts: float = 0.0, complet: int = 0, db: Session = Depends(get_db)):
+    """R49 (diagnostic) : recale UNE image avec une déformation d'objectif (k1) et/ou une position de caméra
+    données, et renvoie l'image redressée, les lignes du bassin et les écarts (bord de l'eau, plots)."""
+    import base64
+    import cv2
+    import numpy as np
+    from scipy.spatial.transform import Rotation as Rot
+    from tracking3d.calib_check import _outline, load_track
+    from tracking3d.video import open_video
+    from tracking3d.world_fit import SEG_STEP, _solve_frame, sample_frames
+    job = _job(db, _user(request, db), job_id)
+    saved = json.loads((_dir(job) / "camera_track.json").read_text(encoding="utf-8"))
+    tr = load_track(saved)
+    bq = ((getattr(tr.base, "quality", {}) or {}).get("bassin") or {})
+    params = json.loads(job.params_json or "{}")
+    L, W = float(params.get("pool_length", 25)), float(params.get("pool_width", 20))
+    margins = tuple(bq.get("marges_eau_m") or (0, 0, 0, 0))
+    goals = tuple(bq.get("lignes_de_but_m") or (0.0, L))
+    cmap = bq.get("plots_appris")
+    k1v = float(bq.get("distorsion_k1") or 0.0) if k1 is None else float(k1)
+    C = np.asarray(tr.center if hasattr(tr, "center") else tr.base.center, float).copy()
+    if cx is not None:
+        C[0] = cx
+    if cy is not None:
+        C[1] = cy
+    if cz is not None:
+        C[2] = cz
+    cap = open_video(_video_path(job))
+    fps = float(cap.get(5) or 25.0)
+    cap.release()
+    t = frame / fps
+    cam0 = tr.camera_at(t)
+    frs = sample_frames(_video_path(job), [t], scale_w=1280, k1=k1v)
+    if not frs:
+        raise HTTPException(status_code=404, detail="image sans eau")
+    _, fr, sc = frs[0]
+    size = tuple(tr.image_size)
+    outline = _outline(L, W, SEG_STEP, margins)
+    R, f, e, mk = _solve_frame(fr, sc, C, size, cam0.R, cam0.K[0, 0], L, W, outline, margins, goals, search=True,
+                               f_ref=cam0.K[0, 0], cmap=cmap, end_w=float(bouts), exhaustive=bool(complet))
+    from tracking3d.camera import Camera
+    w, h = size
+    cam = Camera(np.array([[f, 0, w / 2], [0, f, h / 2], [0, 0, 1.0]]), R, -R @ C, size)
+    g0, g1 = goals
+    xs = {"bord 0": 0.0, "but G": g0, "2 m G": g0 + 2, "5 m G": g0 + 5, "6 m G": g0 + 6, "milieu": (g0 + g1) / 2,
+          "6 m D": g1 - 6, "5 m D": g1 - 5, "2 m D": g1 - 2, "but D": g1, f"bord {L:g}": L}
+    lines, names = [], []
+    for name, x in list(xs.items()) + [("côté caméra", None), ("côté opposé", None)]:
+        if x is None:
+            y = 0.0 if name == "côté caméra" else W
+            pts = np.c_[np.linspace(0, L, 60), np.full(60, y), np.zeros(60)]
+        else:
+            pts = np.c_[np.full(40, x), np.linspace(0, W, 40), np.zeros(40)]
+        Xc = pts @ cam.R.T + cam.t
+        uv = cam.project(pts) * sc
+        ok = (Xc[:, 2] > 0) & np.all(np.isfinite(uv), 1)
+        if ok.sum() >= 2:
+            lines.append(uv[ok].tolist())
+            names.append(name)
+    from tracking3d.world_fit import edge_points
+    edge_pts = edge_points(fr)[::4]
+    img = fr.img if hasattr(fr, "img") else None
+    if img is None:
+        cap = open_video(_video_path(job))
+        cap.set(1, frame)
+        ok, raw = cap.read()
+        cap.release()
+        from tracking3d.world_fit import undistort_image
+        img = cv2.resize(undistort_image(raw, k1v), (fr.w, fr.h), interpolation=cv2.INTER_AREA)
+    okj, jpg = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 85])
+    return {"k1": k1v, "centre": C.tolist(), "ecart_bord_px_1280": round(float(e), 2),
+            "ecart_plots_m": None if mk is None else round(float(mk), 2), "focale": round(float(f), 1),
+            "lignes": lines, "noms": names, "img": base64.b64encode(jpg.tobytes()).decode(),
+            "bord_eau": edge_pts.tolist(),
+            "plots_vus": [[float(a), float(b), int(c)] for a, b, c in (getattr(fr, "markers", None) if getattr(fr, "markers", None) is not None else [])]}
 
 
 @router.get("/tracking-3d/jobs/{job_id}/calibration-info")
