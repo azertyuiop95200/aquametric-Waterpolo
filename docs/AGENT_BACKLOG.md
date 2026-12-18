@@ -11850,3 +11850,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   avec foncé / clair (côte à côte et l'une derrière l'autre) : 0 erreur sur 224 — rien à faire.
   NB : le passage 365 a pris P1-644 (EN COURS 16:45) pendant la CI de ce passage ; mon correctif partiel y est arrivé
   après coup (même fichier `detect`) : repartir de main.
+
+### 2026-12-18 ~17:40–18:35 UTC (passage 366)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (6b6af0f). « AquaMetric local (Windows / macOS) » rouge sur 6b6af0f :
+  job macOS ANNULÉ au bout de 15 min sans étape en échec (Windows vert ; même chose ponctuellement sur 31e260c) =
+  incident d'exécuteur, pas de code (le commit ne touche que la détection) — à surveiller si cela se répète. Passage 365
+  en cours sur P1-644 (`agent/p1-644`, même fichier `detect`) : je n'ai pas touché à la détection.
+- Sonde nouvelle : feuille play-by-play anglophone type World Aquatics (Period / Time / Score / Team / Cap / Name /
+  Action, codes pays) importée par `/stats/import/new` → **P2-646** (tir qualifié + issue, Drive, perte + raison, Team
+  Timeout) et **P2-647** (tir de la séance + issue) corrigés. Bout en bout : 0 refus sur 60 lignes, rapport statistique
+  cohérent (comparatif, arrêts %, liste des buts, dynamique par période vérifiés à la main). Score de la colonne « Score »
+  et ordre des équipes (A = équipe à droite du tiret) : aucun faux conflit.
+- Tests : 9 ajoutés (6 échouent sans leur correctif) ; ciblés import / statistiques ×512 fichiers : 2 652 passés hors
+  essai écarté (P2-647) ; CI GitHub complète sur `agent/p2-646` avant l'avance de main.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : fin de P1-644 si le passage 365 ne l'a pas fini ; autres exports réels de feuilles de match (box score
+  World Aquatics par joueuse en .xlsx / PDF converti, feuilles LEN), « Saved » seul en type (refus ambigu : préciser le
+  message selon que la ligne porte une gardienne n° 1 / 13 ?).
