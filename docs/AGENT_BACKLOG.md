@@ -1746,6 +1746,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   après l'ouverture de la page, qui lance ce calcul). `match_data` expose `position` par partie.
   `tests/test_local_match_remove_part_p2_608.py` (2 tests).
 
+- [x] **P2-622** (passage 357, FAIT — piste du passage 356, textes saisis dans les PNG des cartographies)
+  `cv2.putText` d'OpenCV 4.x (production : `opencv-python-headless>=4.10,<5` ; la session locale a OpenCV 5 qui, lui,
+  dessine l'Unicode : défaut invisible en local) remplace chaque caractère non ASCII par « ?? » : TOUS les titres de
+  `cartes_equipes.png` (« Équipe · X » → « ??quipe ?? X »), `cartes_joueuses.png` (« n°7 » → « n??7 »),
+  `cartes_chaleur.png` et les étiquettes de la vidéo annotée avec des noms accentués étaient illisibles (vérifié avec
+  OpenCV 4.14). FAIT : `tracking3d.render.ascii_text` (accents retirés NFKD, « · » → « - », « ° » → « o », œ → oe…)
+  appliqué aux 3 `putText` de `render.py`. Les autres `putText` du dépôt n'écrivent que de l'ASCII.
+  `tests/test_tracking3d_ascii_labels.py` (2 tests, échouent sans le correctif).
 - [x] **P1-621** (passage 356, FAIT, sécurité — piste du passage 355, sonde des JSON / HTML téléchargés)
   `rapport_tactique.html` (Tracking 3D, match local, export ZIP `09_tactique/`) est téléchargé puis ouvert HORS du site
   (scripts intégrés actifs) : noms d'équipes / de joueuses saisis insérés bruts dans les titres, tableaux, observations,
