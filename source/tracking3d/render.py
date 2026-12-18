@@ -71,6 +71,19 @@ def draw_overlay(frame, f, players, ball2d, ball3d, state, cam, cfg, fps, trail=
     return img
 
 
+def _fit_title(text, max_w, scale=0.55, min_scale=0.4):
+    """Titre de carte tenant dans sa vignette (P2-623) : un long nom d'équipe débordait sur le titre de la vignette
+    voisine. On réduit la police jusqu'à ``min_scale`` puis on tronque avec « ... »."""
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    while scale > min_scale and cv2.getTextSize(text, font, scale, 1)[0][0] > max_w:
+        scale = round(scale - 0.05, 2)
+    if cv2.getTextSize(text, font, scale, 1)[0][0] <= max_w:
+        return text, scale
+    while len(text) > 1 and cv2.getTextSize(text + "...", font, scale, 1)[0][0] > max_w:
+        text = text[:-1]
+    return text.rstrip() + "...", scale
+
+
 def save_heatmaps(heatmaps, cfg, path_png, tile_w=300, cols=4):
     """Planche de cartes de chaleur (une par joueuse), dessinée avec OpenCV."""
     L, W = cfg.pool.length, cfg.pool.width
@@ -93,7 +106,8 @@ def save_heatmaps(heatmaps, cfg, path_png, tile_w=300, cols=4):
             xp = x0 + int(x / L * tile_w)
             cv2.line(sheet, (xp, y0 + 24), (xp, y0 + 24 + ph - 1), (230, 230, 230), 1)
         cv2.rectangle(sheet, (x0, y0 + 24), (x0 + tile_w - 1, y0 + 24 + ph - 1), (200, 200, 200), 1)
-        cv2.putText(sheet, ascii_text(name), (x0 + 6, y0 + 18), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (20, 30, 40), 1, cv2.LINE_AA)
+        title, scale = _fit_title(ascii_text(name), tile_w - 12)
+        cv2.putText(sheet, title, (x0 + 6, y0 + 18), cv2.FONT_HERSHEY_SIMPLEX, scale, (20, 30, 40), 1, cv2.LINE_AA)
     cv2.imwrite(str(path_png), sheet)
 
 

@@ -30,3 +30,13 @@ def test_cartes_de_chaleur_titres_ascii(tmp_path, monkeypatch):
     assert (tmp_path / "cartes.png").exists()
     assert drawn == ["Equipe - Nimes", "Sete no7"]
     assert all(t.isascii() for t in drawn)
+
+
+def test_titre_long_tient_dans_sa_vignette():
+    """P2-623 : un long nom d'équipe ne déborde plus sur la vignette voisine."""
+    import cv2
+    from tracking3d.render import _fit_title
+    text, scale = _fit_title("Equipe - Club Nautique Universitaire de Montpellier Agglomeration", 288)
+    assert text.endswith("...") and 0.4 <= scale <= 0.55
+    assert cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, 1)[0][0] <= 288
+    assert _fit_title("Equipe - Sete", 288) == ("Equipe - Sete", 0.55)

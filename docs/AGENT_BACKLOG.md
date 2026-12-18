@@ -1746,6 +1746,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   après l'ouverture de la page, qui lance ce calcul). `match_data` expose `position` par partie.
   `tests/test_local_match_remove_part_p2_608.py` (2 tests).
 
+- [x] **P2-623** (passage 357, FAIT — trouvé en traitant P2-622) titre d'une vignette de `cartes_equipes.png` /
+  `cartes_chaleur.png` : un nom d'équipe long (> ~28 caractères pour 300 px) débordait sur le titre de la vignette
+  voisine. FAIT : `render._fit_title` (police réduite jusqu'à 0,4 puis « ... »). Test `test_titre_long_tient_dans_sa_vignette`.
 - [x] **P2-622** (passage 357, FAIT — piste du passage 356, textes saisis dans les PNG des cartographies)
   `cv2.putText` d'OpenCV 4.x (production : `opencv-python-headless>=4.10,<5` ; la session locale a OpenCV 5 qui, lui,
   dessine l'Unicode : défaut invisible en local) remplace chaque caractère non ASCII par « ?? » : TOUS les titres de
