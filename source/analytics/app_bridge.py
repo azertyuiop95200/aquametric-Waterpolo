@@ -3182,7 +3182,7 @@ def _type_without_brackets(type_value):
     key = _norm_name(re.sub(r'[()\[\]]+', ' ', raw)).replace(' ', '_').strip('_')
     while '__' in key:
         key = key.replace('__', '_')
-    head = _norm_name(re.split(r'[(\[]', raw, 1)[0]).replace(' ', '_').strip('_')
+    head = _norm_name(re.split(r'[(\[]', raw, maxsplit=1)[0]).replace(' ', '_').strip('_')
     if _vocab(head, TYPE_SYNONYMS) == 'perte':
         return type_value  # « Perte (30 s) », « Turnover (30s) » : raison de la perte lue par P2-646, jamais effacée
     if key and (key in TYPE_SYNONYMS or _known_type_word(key)):
