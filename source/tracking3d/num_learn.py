@@ -246,7 +246,7 @@ def make_views_board(job_dir, video, cfg, n_players=6, k=10, tile=112):
         tiles += [np.zeros((tile, tile, 3), np.uint8)] * (k - len(tiles))
         lab = np.zeros((tile, 90, 3), np.uint8)
         a = labs[pid]
-        cv2.putText(lab, "ABCDEFGH"[len(meta)], (4, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2)
+        cv2.putText(lab, "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[len(meta) % 26], (4, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2)
         cv2.putText(lab, f"n {a['numero']}", (4, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
         cv2.putText(lab, str(a.get("equipe") or "")[:8], (4, 85), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (200, 200, 200), 1)
         rows.append(np.hstack([lab] + tiles))
