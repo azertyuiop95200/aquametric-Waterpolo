@@ -11586,3 +11586,26 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : contrôle Chromium du menu Exporter à 360 px (2 entrées ajoutées) ; autres divergences de versions
   locale / production (`pip freeze` local vs `requirements.txt`) pouvant masquer un défaut visible.
+
+
+### 2026-12-18 ~09:40–10:30 UTC (passage 358)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (52051c2) ; P1-530 (Render figé), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Piste du passage 357 (contrôle Chromium du menu Exporter à 360 px) étendue en sonde Chromium 360 / 900 / 1280 px
+  (défilement horizontal de page + cellules de valeurs hors écran au chargement) sur ~30 pages : **P2-625** (menu
+  Exporter du rapport statistique hors écran à 360 px ; page entière défilant horizontalement sur ordinateur ; lien Excel
+  FR de la feuille de totaux), **P2-626** (valeurs du tableau « Qualité des données » invisibles à 360 px), **P2-627**
+  (liste « Vos matchs » : score, statistiques, actions hors écran → cartes sur mobile), **P2-628** (petits tableaux à
+  largeur minimale 720 px : valeurs de « Codage | A | B » et du classement des nations hors écran).
+- Tests : 6 ajoutés (échouent sans leur correctif) ; ciblés rapport statistique ×175 fichiers : 879 passés / 8 sautés ;
+  liste des matchs ×37 fichiers : 176 passés ; base / premium ×17 : 90 passés ; nations : 140 passés. CI GitHub complète
+  verte sur `agent/p2-625`, `agent/p2-626`, `agent/p2-627` (et `agent/p2-628` avant son avance de main) ; suite locale
+  complète non relancée (CI utilisée).
+- Leçon : un `<style>` dans un gabarit Jinja ne doit jamais contenir « {# » (début de commentaire Jinja → erreur 500) :
+  écrire « { #id ».
+- Restes vus, non traités (P3) : à 360 px la 1re colonne « ■ Granville #4 » du tableau individuel passe sur 3 lignes ;
+  tableaux larges (Tracking 3D démo, joueuses) défilent comme prévu.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : même sonde Chromium sur les pages avec analyse vidéo réelle (vidéo synthétique ffmpeg : résultat, suivi,
+  Tracking 3D d'un match) et en thème clair ; P3 colonne joueuse du tableau individuel.
