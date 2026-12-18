@@ -1599,6 +1599,14 @@ COMPOSITE_TYPES.update({k: ('tir', 'poteau', '') for k in ('larguero', 'traversa
 ASSIST_TYPES.update({'asistencia', 'asistencias', 'assistenza', 'assistenze'})
 ISSUE_SYNONYMS.update({'bloccato': 'contre', 'bloccata': 'contre', 'larguero': 'poteau'})
 SITUATION_SYNONYMS.update({'controfuga': 'contre_attaque'})
+# P2-672 : perte / balle volée espagnoles et italiennes sans ambiguïté (« Perdita », « Balón perdido », « Palla rubata »
+# = balle volée = interception). « Recupero » / « Recuperación » restent refusés (P2-137).
+TYPE_SYNONYMS.update({
+    'perdita': 'perte', 'perdite': 'perte', 'perdita_di_palla': 'perte', 'perdite_di_palla': 'perte',
+    'balon_perdido': 'perte', 'balones_perdidos': 'perte', 'perdida_de_balon': 'perte', 'perdidas_de_balon': 'perte',
+    'palla_rubata': 'interception', 'palle_rubate': 'interception', 'balon_robado': 'interception',
+    'balones_robados': 'interception',
+})
 SITUATION_SYNONYMS.update({
     'superioridad': 'superiorite', 'inferioridad': 'inferiorite', 'contraataque': 'contre_attaque',
     'contra_ataque': 'contre_attaque', 'superiorita': 'superiorite', 'inferiorita': 'inferiorite',
@@ -2982,6 +2990,8 @@ def _known_type_word(key):
 
 _SHOOTOUT_TYPE_WORDS = {'shootout', 'shoot_out', 'penalty_shootout', 'penalty_shoot_out', 'pso', 'tirs_au_but',
                         'tir_au_but', 'tab'}
+# P2-672 : mots qui ne font que redire « perte » après le type (« de balle », « of possession », « di palla »).
+_TURNOVER_BALL_WORDS = {'balle', 'ballon', 'ball', 'balon', 'palla', 'pelota', 'posesion', 'possession', 'possesso'}
 _TYPE_LINK_WORDS = {'en', 'in', 'de', 'di', 'del', 'della', 'al', 'au', 'on', 'sur', 'par', 'from', 'im', 'su', 'da',
                    'dal', 'with', 'con', 'avec', 'the', 'le', 'la', 'el', 'il', 'alla', 'allo'}  # P2-668 : « Tiro alla traversa »
 
@@ -3058,6 +3068,17 @@ def _type_with_issue(type_value, issue, situation=''):
             # perte + issue (raison gardée en note, P2-477, ou issue reconnue comme fin_30s). Une situation seule après
             # la perte n'est pas une raison : rien n'est réécrit.
             rest_words = [t for t in tokens[cut:] if t]
+            # P2-672 : « Perte de balle (mauvaise passe) », « Pérdida de balón », « Perdita di palla » : le complément
+            # « de balle / de posesión » redit l'action, ce n'est pas la raison (avant : note « raison : de balon »).
+            # Le mot « balle » n'est retiré qu'après « de / of / di » ou seul (« Perte - Balle tenue » garde sa raison).
+            filler = 0
+            while filler < len(rest_words) and rest_words[filler] in _TYPE_LINK_WORDS | {'du', 'of'}:
+                filler += 1
+            if filler < len(rest_words) and rest_words[filler] in _TURNOVER_BALL_WORDS and \
+                    (filler or len(rest_words) == 1):
+                rest_words = rest_words[filler + 1:]
+            if not rest_words:
+                return head, '', situation
             if rest_words and not (_vocab('_'.join(rest_words), SITUATION_SYNONYMS) in SITUATIONS):
                 return head, ' '.join(rest_words), situation
             continue
