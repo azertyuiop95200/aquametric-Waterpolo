@@ -1549,7 +1549,19 @@ def next_player(job_id: int, request: Request, db: Session = Depends(get_db)):
         res = _NUM_RESERVED.setdefault(job_id, {})
         for k in [k for k, v in res.items() if now - v > 300]:
             res.pop(k)
-        order = [p for p in sorted(by, key=lambda p: -len(by[p])) if p not in done and p not in res and len(by[p]) >= 40]
+        # R45 : pas les gardiennes (1 ou 13, règle) ; d'abord les pistes d'une joueuse de l'effectif dont le numéro
+        # n'est pas encore connu (une joueuse = plusieurs pistes : on ne redemande pas une joueuse déjà lue)
+        slot_of, slot_num = {}, {}
+        eff = d / "resultats" / "effectif.json"
+        if eff.exists():
+            comp = json.loads(eff.read_text(encoding="utf-8")).get("composition", {})
+            for lab, pids in comp.items():
+                for q in pids:
+                    slot_of[str(q)] = lab
+                    if isinstance(done.get(str(q), {}).get("numero"), int):
+                        slot_num[lab] = True
+        cand = [p for p in by if p not in done and p not in res and len(by[p]) >= 40 and not by[p][0].get("gk")]
+        order = sorted(cand, key=lambda p: (slot_of.get(p) is None, slot_num.get(slot_of.get(p), False), -len(by[p])))
         if not order:
             return Response(status_code=204)
         track, k1, cfg2 = ball_learn.job_context(d, copy.deepcopy(cfg))
@@ -1588,8 +1600,27 @@ async def player_answer(job_id: int, request: Request, db: Session = Depends(get
     tok = str(b.get("numero", "")).strip()
     num = int(tok) if tok.isdigit() else ("melange" if tok.lower() == "x" else None)
     _NUM_RESERVED.get(job_id, {}).pop(str(b.get("id")), None)
-    return {"enregistres": num_learn.record(_dir(job), [{"id": str(b.get("id")), "equipe": b.get("equipe"), "numero": num,
-                                                         "propose": b.get("propose"), "source": b.get("source", "")}])}
+    n = num_learn.record(_dir(job), [{"id": str(b.get("id")), "equipe": b.get("equipe"), "numero": num,
+                                      "propose": b.get("propose"), "source": b.get("source", "")}])
+    try:
+        num_learn.freeze_labels(_dir(job))      # ancres : la lecture survit à une nouvelle analyse
+    except Exception:  # noqa: BLE001
+        pass
+    return {"enregistres": n}
+
+
+@router.post("/tracking-3d/jobs/{job_id}/figer-numeros")
+def freeze_numbers(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """Ajoute des ancres (image, position) aux numéros lus, pour les reporter après une nouvelle analyse."""
+    from tracking3d import num_learn
+    job = _job(db, _user(request, db), job_id)
+    n = num_learn.freeze_labels(_dir(job))
+    lab = num_learn._raw_labels(_dir(job))
+    return {"ancres_ajoutees": n, "lectures": len(lab),
+            "numeros": sorted({(a.get("equipe"), a.get("numero")) for a in lab.values() if isinstance(a.get("numero"), int)},
+                              key=str),
+            "melange": sum(a.get("numero") == "melange" for a in lab.values()),
+            "illisibles": sum(a.get("numero") is None for a in lab.values())}
 
 
 @router.post("/tracking-3d/jobs/{job_id}/planches-vues")

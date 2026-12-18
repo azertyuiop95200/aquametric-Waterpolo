@@ -36,7 +36,7 @@ def player_rows(job_dir):
             tr = p["traj"]
             ok = np.flatnonzero(np.isfinite(tr[:, 0]))
             by[str(pid)] = [{"frame": f0 + f * st, "t_s": (f0 + f * st) / fs, "x_m": tr[f, 0], "y_m": tr[f, 1],
-                             "joueuse": p["label"], "equipe": p["team_name"]} for f in ok]
+                             "joueuse": p["label"], "equipe": p["team_name"], "gk": p.get("cls") == "GK"} for f in ok]
         return by
     by = {}
     with open(res / "trajectoires.csv", encoding="utf-8") as f:
@@ -91,7 +91,10 @@ def player_crops(job_dir, video, cfg, rows, k=10, size=48, rng=None, track=None,
     return out
 
 
-def labels(job_dir):
+GK_NUMBERS = (1, 13)     # règle du water-polo : la gardienne porte le 1 (titulaire) ou le 13 (remplaçante)
+
+
+def _raw_labels(job_dir):
     f = Path(job_dir) / "numeros_joueuses.jsonl"
     out = {}
     if f.exists():
@@ -99,6 +102,74 @@ def labels(job_dir):
             if line.strip():
                 a = json.loads(line)
                 out[str(a["id"])] = a
+    return out
+
+
+def _stage(job_dir):
+    import pickle
+    pk = Path(job_dir) / "resultats" / "etape_ballon.pkl"
+    if not pk.exists():
+        return None, None
+    return pickle.loads(pk.read_bytes()), str(int(pk.stat().st_mtime))
+
+
+def freeze_labels(job_dir, n_anchor=30):
+    """R45 : chaque numéro lu garde des points d'ancrage (image, position du bonnet à l'image) pris sur la piste
+    de l'analyse courante. Après une nouvelle analyse, les pistes changent de numéro interne : les ancres
+    permettent de retrouver la ou les nouvelles pistes de la même joueuse (labels())."""
+    c, sig = _stage(job_dir)
+    if c is None:
+        return 0
+    raw = _raw_labels(job_dir)
+    n = 0
+    for pid, a in raw.items():
+        if a.get("ancres") or a.get("sig") not in (None, sig):
+            continue
+        p = c["players"].get(int(pid)) if pid.isdigit() else None
+        if p is None or p.get("pix") is None:
+            continue
+        pix = np.asarray(p["pix"], float)
+        ok = np.flatnonzero(np.isfinite(pix[:, 0]))
+        if len(ok) == 0:
+            continue
+        pick = ok[np.linspace(0, len(ok) - 1, min(n_anchor, len(ok))).astype(int)]
+        a["ancres"] = [[int(c["f_start"] + f * c["stride"]), float(pix[f, 0]), float(pix[f, 1]), float(pix[f, 2])] for f in pick]
+        a["sig"] = sig
+        n += 1
+    f = Path(job_dir) / "numeros_joueuses.jsonl"
+    with open(f, "w", encoding="utf-8") as fh:
+        for a in raw.values():
+            fh.write(json.dumps(a, ensure_ascii=False) + "\n")
+    return n
+
+
+def labels(job_dir):
+    """Numéros lus, par piste de l'analyse COURANTE. Les lectures faites sur une analyse précédente sont
+    reportées sur les nouvelles pistes grâce à leurs ancres (vote : toute nouvelle piste qui passe sur au moins
+    20 % des ancres, à moins de 1,5 rayon)."""
+    raw = _raw_labels(job_dir)
+    c, sig = _stage(job_dir)
+    out = {}
+    stale = []
+    for pid, a in raw.items():
+        if a.get("sig") in (None, sig) and not (a.get("sig") is None and a.get("ancres")):
+            out[pid] = a
+        elif a.get("ancres"):
+            stale.append(a)
+    if c is None or not stale:
+        return out
+    f0, st = c["f_start"], c["stride"]
+    pix = {pid: np.asarray(p["pix"], float) for pid, p in c["players"].items() if p.get("pix") is not None}
+    for a in stale:
+        votes = {}
+        for fr, u, v, r in a["ancres"]:
+            k = int(round((fr - f0) / st))
+            for pid, P in pix.items():
+                if 0 <= k < len(P) and np.isfinite(P[k, 0]) and np.hypot(P[k, 0] - u, P[k, 1] - v) < 1.5 * max(r, 8.0):
+                    votes[pid] = votes.get(pid, 0) + 1
+        for pid, nv in votes.items():
+            if nv >= max(2, 0.2 * len(a["ancres"])) and str(pid) not in out:
+                out[str(pid)] = dict(a, id=str(pid), reporte=True)
     return out
 
 

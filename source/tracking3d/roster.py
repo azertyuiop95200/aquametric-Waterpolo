@@ -20,6 +20,7 @@ FIELD_SLOTS = 6
 SWIM_MAX = 2.5        # m/s : vitesse maximale crédible d'une nageuse (sprint ~2 m/s)
 JUMP_TOL = 1.2        # m : imprécision de position tolérée en plus
 DUP_DIST = 1.0        # m : deux morceaux à moins de 1 m au même moment suivent la même joueuse
+GK_NUMBERS = (1, 13)  # la gardienne porte le 1 (titulaire) ou le 13 (remplaçante)
 
 
 def _segments(traj, fps):
@@ -54,7 +55,10 @@ def split_pieces(players, fps, numbers=None, min_obs=None):
             pnum = num if i == longest else None
             if len(s) < min_obs and pnum is None:
                 continue
-            pieces.append({"pid": pid, "team": p["team"], "gk": p.get("cls") == "GK", "num": pnum,
+            gk = p.get("cls") == "GK" or (pnum in GK_NUMBERS)     # 1 ou 13 : c'est la gardienne
+            if gk and pnum is not None and pnum not in GK_NUMBERS:
+                pnum = None                                        # une gardienne ne porte que le 1 ou le 13
+            pieces.append({"pid": pid, "team": p["team"], "gk": gk, "num": pnum,
                            "idx": s, "xy": tr[s], "pix": (np.asarray(p["pix"])[s] if p.get("pix") is not None else None),
                            "track_ids": list(p.get("track_ids", []))})
     return pieces
@@ -219,14 +223,16 @@ def consolidate(players, cfg, fps, n, numbers=None, log=print):
                 k += 1
                 tr = np.full((n, 2), np.nan)
                 tr[s.occ] = s.xy[s.occ]
-                if s.num is not None:
-                    label = f"G{tc.label}{s.num}" if gk else f"{tc.label}{s.num}"
+                num = s.num if s.num is not None else (1 if gk else None)   # gardienne non lue : le 1 (titulaire)
+                if num is not None:
+                    label = f"G{tc.label}{num}" if gk else f"{tc.label}{num}"
                 else:
-                    label = f"G{tc.label}" if gk else f"{tc.label}?{k}"
-                out[gid] = {"cls": "GK" if gk else team, "team": team, "team_name": tc.name, "number": s.num,
+                    label = f"{tc.label}?{k}"
+                out[gid] = {"cls": "GK" if gk else team, "team": team, "team_name": tc.name, "number": num,
                             "label": label, "traj": tr, "pix": s.pix, "track_ids": s.track_ids,
                             "pistes": sorted(s.pids, key=str)}
     stats["joueuses"] = len(out)
+    stats["composition"] = {p["label"]: [str(q) for q in p["pistes"]] for p in out.values()}
     log(f"      effectif : {stats['pistes']} pistes -> {stats['morceaux']} morceaux -> {stats['joueuses']} joueuses "
         f"({stats['doublons']} doublons, {stats['fantomes']} fantômes écartés)")
     return out, stats

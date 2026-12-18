@@ -295,7 +295,13 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         log(f"      (étape ballon non sauvegardée : {exc})")
     try:
         from tracking3d.roster import consolidate
-        players, _roster = consolidate(players, cfg, fps, n, log=log)
+        try:   # numéros déjà lus sur une analyse précédente, reportés sur les nouvelles pistes (ancres)
+            from tracking3d import num_learn
+            _nums = {k: a.get("numero") for k, a in num_learn.labels(out.parent).items()}
+        except Exception:  # noqa: BLE001
+            _nums = None
+        players, _roster = consolidate(players, cfg, fps, n, numbers=_nums, log=log)
+        (out / "effectif.json").write_text(json.dumps(_roster, ensure_ascii=False), encoding="utf-8")
     except Exception as exc:  # noqa: BLE001
         log(f"      (effectif non consolidé : {exc})")
     prog(84, "Ballon : possession et reconstruction 3D")
@@ -595,6 +601,7 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None,
         # R43 : au plus 6 de champ + 1 gardienne par équipe ; numéros lus pris en compte dans le rangement
         from tracking3d.roster import consolidate
         players, roster = consolidate(players, cfg, fps, n, numbers=numbers, log=log)
+        (out / "effectif.json").write_text(json.dumps(roster, ensure_ascii=False), encoding="utf-8")
     elif numbers:
         n0 = len(players)
         players = apply_numbers(players, numbers, cfg)
@@ -653,9 +660,9 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None,
         "ballon_rejoue": time.strftime("%Y-%m-%d %H:%M:%S"),
     })
     if roster:
-        summary["effectif"] = roster
+        summary["effectif"] = {k: v for k, v in roster.items() if k != "composition"}
     res.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
     res_out = {k: summary[k] for k in ("ballon_detecte_pct", "ballon_localise_pct", "nb_passes", "nb_tirs", "nb_pertes")}
     if roster:
-        res_out["effectif"] = roster
+        res_out["effectif"] = summary["effectif"]
     return res_out
