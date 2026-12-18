@@ -1617,6 +1617,163 @@ def _players_check_score(job_dir):
             "justes": ok, "faux": bad, "oublies": miss}
 
 
+_TEST_HTML = r"""<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Test complet AquaMetric</title>
+<style>body{font-family:system-ui,sans-serif;margin:10px;background:#111;color:#eee}button{font-size:14px;margin:2px;padding:5px 10px;border-radius:6px;border:1px solid #666;background:#222;color:#eee;cursor:pointer}
+button.on{background:#2a6;border-color:#2a6}#c{max-width:100%;cursor:crosshair;border:1px solid #444}.row{margin:4px 0}small{color:#aaa}#sc{font-size:16px;margin:6px 0}
+input{font-size:15px;width:60px}</style></head><body>
+<h2>Test complet : calibration, ballon, bonnets, équipes, numéros</h2>
+<div class="row"><small>Lignes jaunes = bassin calculé (bords, 2 m, 5 m, 6 m, milieu, lignes de but). Cercle blanc = Granville (B), noir = CNM (N), rouge = gardienne, anneau jaune = ballon.<br>
+<b>Clic sur un cercle</b> : juste → faux (rouge barré) → mauvaise équipe (orange) → juste. Le cercle cliqué est sélectionné : tape son numéro puis Entrée.<br>
+<b>Clic ailleurs</b> : bonnet oublié de l'équipe choisie.</small></div>
+<div class="row">Bonnet oublié : <button id="bA" class="on" onclick="pick('A')">Blanc</button><button id="bB" onclick="pick('B')">Noir</button><button id="bG" onclick="pick('GK')">Gardienne</button>
+&nbsp; Numéro du cercle sélectionné : <input id="num" placeholder="n°" onkeydown="if(event.key=='Enter')setNum()"> <button onclick="undo()">Annuler</button></div>
+<div class="row">Lignes du bassin : <button id="c_ok" onclick="cal('juste')">justes</button><button id="c_dec" onclick="cal('decalees')">un peu décalées</button><button id="c_faux" onclick="cal('fausses')">fausses</button>
+&nbsp; Ballon : <button id="b_ok" onclick="bal('juste')">bien placé</button><button id="b_faux" onclick="bal('faux')">mal placé / pas un ballon</button><button id="b_oub" onclick="bal('oublie')">ballon visible non trouvé</button><button id="b_none" onclick="bal('aucun')">pas de ballon visible</button>
+&nbsp; <button onclick="send()" style="background:#264">Valider et image suivante</button></div>
+<div id="sc">Chargement…</div><canvas id="c"></canvas>
+<script>
+const JOB=__JOB__;let D=null,img=new Image(),team='A',miss=[],hist=[],sel=null,calv=null,balv=null;const cv=document.getElementById('c'),cx=cv.getContext('2d');
+const COL={A:'#fff',B:'#000',GK:'#f22'},LET={A:'B',B:'N',GK:'G'};
+function pick(t){team=t;for(const [k,id] of [['A','bA'],['B','bB'],['GK','bG']])document.getElementById(id).className=k==t?'on':'';}
+function cal(v){calv=v;for(const [k,id] of [['juste','c_ok'],['decalees','c_dec'],['fausses','c_faux']])document.getElementById(id).className=k==v?'on':'';}
+function bal(v){balv=v;for(const [k,id] of [['juste','b_ok'],['faux','b_faux'],['oublie','b_oub'],['aucun','b_none']])document.getElementById(id).className=k==v?'on':'';}
+function draw(){cx.drawImage(img,0,0);cx.lineWidth=1.5;cx.strokeStyle='rgba(255,230,0,.8)';
+for(const L of D.lignes){cx.beginPath();L.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.stroke();}
+for(const b of D.ballons){cx.strokeStyle='#ff0';cx.lineWidth=3;cx.beginPath();cx.arc(b.u,b.v,Math.max(9,b.r*1.6),0,7);cx.stroke();}
+for(const d of D.dets){const r=Math.max(8,d.r*1.3);cx.lineWidth=d===sel?5:3;cx.strokeStyle=d.etat=='equipe'?'#f90':COL[d.cls];cx.beginPath();cx.arc(d.u,d.v,r,0,7);cx.stroke();
+if(d.etat=='faux'){cx.strokeStyle='#f00';cx.lineWidth=4;cx.beginPath();cx.moveTo(d.u-12,d.v-12);cx.lineTo(d.u+12,d.v+12);cx.stroke();}
+cx.fillStyle='#ff0';cx.font='bold 14px sans-serif';cx.fillText((d.cls=='GK'?'G':LET[d.cls])+(d.numero||'?'),d.u+r+2,d.v-4);}
+for(const m of miss){cx.strokeStyle='#ff0';cx.lineWidth=3;cx.beginPath();cx.moveTo(m.u-10,m.v);cx.lineTo(m.u+10,m.v);cx.moveTo(m.u,m.v-10);cx.lineTo(m.u,m.v+10);cx.stroke();cx.fillStyle='#ff0';cx.fillText(LET[m.label],m.u+8,m.v-8);}}
+cv.onclick=e=>{const r=cv.getBoundingClientRect(),u=(e.clientX-r.left)*cv.width/r.width,v=(e.clientY-r.top)*cv.height/r.height;
+let hit=D.dets.find(d=>Math.hypot(d.u-u,d.v-v)<Math.max(10,d.r*1.4));
+if(hit){const prev=hit.etat;hit.etat=prev=='juste'?'faux':prev=='faux'?'equipe':'juste';hist.push(['d',hit,prev]);sel=hit;document.getElementById('num').value=hit.numero||'';document.getElementById('num').focus();}
+else{const m={u,v,label:team};miss.push(m);hist.push(['m',m]);}draw();};
+function setNum(){if(!sel)return;const v=document.getElementById('num').value.trim();hist.push(['n',sel,sel.numero]);sel.numero=v?parseInt(v):null;draw();}
+function undo(){const h=hist.pop();if(!h)return;if(h[0]=='d')h[1].etat=h[2];else if(h[0]=='n')h[1].numero=h[2];else miss.splice(miss.indexOf(h[1]),1);draw();}
+async function load(){document.getElementById('sc').textContent='Image suivante…';const r=await fetch('/tracking-3d/jobs/'+JOB+'/test-image');if(!r.ok){document.getElementById('sc').textContent='Erreur '+r.status;return;}
+D=await r.json();D.dets.forEach(d=>{d.etat='juste';d.numero=null;});miss=[];hist=[];sel=null;cal(null);bal(null);img.onload=()=>{cv.width=img.width;cv.height=img.height;draw();show();};img.src='data:image/jpeg;base64,'+D.img;}
+function show(){const s=D.bilan;document.getElementById('sc').innerHTML=s.images?`Jusqu'ici (${s.images} images) : cercles justes <b>${s.justes_pct}%</b> · bonnets trouvés <b>${s.trouves_pct}%</b> · bonne équipe <b>${s.equipe_pct}%</b> · lignes justes <b>${s.lignes_pct}%</b> · ballon juste <b>${s.ballon_pct}%</b> · numéros saisis ${s.numeros}`:'Première image : juge les lignes, le ballon, chaque cercle, puis valide.';}
+async function send(){const body={frame:D.frame,scale:D.scale,lignes:calv,ballon:balv,dets:D.dets.map(d=>({u:d.u,v:d.v,r:d.r,cls:d.cls,p:d.p,faux:d.etat=='faux',mauvaise_equipe:d.etat=='equipe',numero:d.numero})),oublies:miss};
+await fetch('/tracking-3d/jobs/'+JOB+'/test-avis',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});load();}
+load();</script></body></html>"""
+
+
+@router.get("/tracking-3d/test-complet", response_class=HTMLResponse)
+def full_test_page(request: Request, job: int, db: Session = Depends(get_db)):
+    """R48 : page de test de tout ce que le logiciel reconnaît sur une image (lignes du bassin, ballon, bonnets,
+    équipes, numéros saisis par l'utilisatrice)."""
+    _job(db, _user(request, db), job)
+    return HTMLResponse(_TEST_HTML.replace("__JOB__", str(int(job))))
+
+
+def _full_test_score(job_dir):
+    f = Path(job_dir) / "test_complet.jsonl"
+    ok = bad = miss = n = team_bad = nums = 0
+    cal = {"juste": 0, "decalees": 0, "fausses": 0}
+    ball = {"juste": 0, "faux": 0, "oublie": 0, "aucun": 0}
+    if f.exists():
+        for line in f.read_text(encoding="utf-8").splitlines():
+            try:
+                a = json.loads(line)
+            except ValueError:
+                continue
+            n += 1
+            for d in a["dets"]:
+                if d.get("faux"):
+                    bad += 1
+                else:
+                    ok += 1
+                    team_bad += bool(d.get("mauvaise_equipe"))
+                nums += d.get("numero") is not None
+            miss += len(a["oublies"])
+            if a.get("lignes") in cal:
+                cal[a["lignes"]] += 1
+            if a.get("ballon") in ball:
+                ball[a["ballon"]] += 1
+    nb = ball["juste"] + ball["faux"] + ball["oublie"]
+    return {"images": n, "justes_pct": round(100 * ok / max(1, ok + bad)), "trouves_pct": round(100 * ok / max(1, ok + miss)),
+            "equipe_pct": round(100 * (ok - team_bad) / max(1, ok)), "lignes_pct": round(100 * cal["juste"] / max(1, sum(cal.values()))),
+            "ballon_pct": round(100 * ball["juste"] / max(1, nb)), "numeros": nums, "lignes": cal, "ballon": ball,
+            "justes": ok, "faux": bad, "oublies": miss, "mauvaise_equipe": team_bad}
+
+
+@router.get("/tracking-3d/jobs/{job_id}/test-image")
+def full_test_image(job_id: int, request: Request, db: Session = Depends(get_db)):
+    import base64
+    import copy
+    import random
+    import cv2
+    import numpy as np
+    from dataclasses import replace as _rep
+    from tracking3d import ball_learn, cap_learn
+    from tracking3d.ball_review import _read
+    from tracking3d.detect import Detector
+    from tracking3d.world_fit import goal_lines
+    job = _job(db, _user(request, db), job_id)
+    params = json.loads(job.params_json or "{}")
+    track, k1, cfg = ball_learn.job_context(_dir(job), copy.deepcopy(_config_from_params(params)))
+    _, fps, total = _read(_video_path(job), 0, k1)
+    sorter = cap_learn.load_sorter(_dir(job))
+    bs = ball_learn.load_sorter(ball_learn.choose_model(_dir(job), params.get("ball_color", "jaune")))
+    L, W = cfg.pool.length, cfg.pool.width
+    g0, g1 = goal_lines(track, L)
+    xs = [0.0, L, g0, g1, g0 + 2, g0 + 5, g0 + 6, (g0 + g1) / 2, g1 - 6, g1 - 5, g1 - 2]
+    for _try in range(6):
+        fr = random.randint(int(0.02 * total), max(1, int(0.98 * total)))
+        img, _, _ = _read(_video_path(job), fr, k1)
+        if img is None:
+            continue
+        cam = track.camera_at(fr / fps)
+        det = Detector(cam, cfg)
+        det.cap_sorter = sorter
+        dets, balls = det.detect_raw(img)
+        sure = []
+        if balls and bs is not None:
+            try:
+                ps = bs.score(img, balls, [ball_learn.ball_radius(cam, cfg, b) for b in balls])
+                scored = [_rep(b, score=p) for b, p in zip(balls, ps)]
+                dets = Detector.drop_caps_on_ball(dets, scored)
+                sure = sorted([b for b in scored if b.score >= 0.8], key=lambda b: -b.score)[:1]
+            except Exception:  # noqa: BLE001
+                pass
+        s = 1280 / img.shape[1]
+        H, Wi = img.shape[:2]
+        lines = []
+        segs = [[(x, 0.0), (x, W)] for x in xs] + [[(0.0, y), (L, y)] for y in (0.0, W)]
+        for (xa, ya), (xb, yb) in segs:
+            pts = np.c_[np.linspace(xa, xb, 40), np.linspace(ya, yb, 40), np.zeros(40)]
+            Xc = pts @ cam.R.T + cam.t
+            uv = cam.project(pts)
+            ok = (Xc[:, 2] > 0) & np.all(np.isfinite(uv), 1) & (np.abs(uv[:, 0]) < 3 * Wi) & (np.abs(uv[:, 1]) < 3 * H)
+            if ok.sum() >= 2:
+                lines.append([[float(u * s), float(v * s)] for u, v in uv[ok]])
+        small = cv2.resize(img, (1280, int(H * s)), interpolation=cv2.INTER_AREA)
+        ok, jpg = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 88])
+        return {"frame": fr, "scale": s, "img": base64.b64encode(jpg.tobytes()).decode(), "lignes": lines,
+                "ballons": [{"u": b.u * s, "v": b.v * s, "r": b.r_px * s, "p": round(float(b.score), 3)} for b in sure],
+                "dets": [{"u": d.u * s, "v": d.v * s, "r": d.r_px * s, "cls": d.cls, "p": round(float(d.score), 3)} for d in dets],
+                "bilan": _full_test_score(_dir(job))}
+    raise HTTPException(status_code=500, detail="Image illisible.")
+
+
+@router.post("/tracking-3d/jobs/{job_id}/test-avis")
+async def full_test_answer(job_id: int, request: Request, db: Session = Depends(get_db)):
+    import time as _time
+    job = _job(db, _user(request, db), job_id)
+    b = await request.json()
+    s = float(b.get("scale") or 1.0)
+    row = {"frame": int(b["frame"]), "quand": _time.strftime("%Y-%m-%d %H:%M:%S"), "lignes": b.get("lignes"),
+           "ballon": b.get("ballon"),
+           "dets": [{"u": d["u"] / s, "v": d["v"] / s, "r": d["r"] / s, "cls": d["cls"], "p": d.get("p"),
+                     "faux": bool(d.get("faux")), "mauvaise_equipe": bool(d.get("mauvaise_equipe")),
+                     "numero": d.get("numero") if isinstance(d.get("numero"), int) else None} for d in b.get("dets", [])],
+           "oublies": [{"u": m["u"] / s, "v": m["v"] / s, "label": m["label"]} for m in b.get("oublies", [])
+                       if m.get("label") in ("A", "B", "GK")]}
+    with open(_dir(job) / "test_complet.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return _full_test_score(_dir(job))
+
+
 @router.get("/tracking-3d/jobs/{job_id}/joueuses-image")
 def players_check_image(job_id: int, request: Request, db: Session = Depends(get_db)):
     """Une image du quart-temps au hasard et les bonnets reconnus (coordonnées à l'échelle de l'image envoyée)."""
