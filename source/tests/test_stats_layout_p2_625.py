@@ -1,0 +1,34 @@
+"""P2-625 : mise en page du rapport statistique.
+- à 360 px le menu « Exporter » (calé à droite) sortait par la gauche de l'écran : liens illisibles ;
+- sur ordinateur (900–1280 px) le tableau « Couverture » (colonne sans retour à la ligne) et les tableaux par période
+  (10 colonnes dans une demi-largeur) faisaient défiler toute la page horizontalement (vérifié dans Chromium)."""
+import os
+import uuid
+
+os.environ.setdefault("DATABASE_URL", "sqlite:///./test_aquametric.db")
+
+from analytics import report
+
+
+def test_report_css_never_scrolls_page_horizontally():
+    css = report.CSS
+    assert "margin:18px 0;overflow-x:auto}" in css            # une section trop large défile seule
+    assert ".grid2>*{min-width:0;overflow-x:auto}" in css      # idem pour une colonne de grille
+    assert "section,.grid2>*{overflow:visible}" in css         # impression : rien n'est coupé
+
+
+def test_stats_export_menu_left_aligned_on_mobile_and_offers_excel_box_sheet():
+    from fastapi.testclient import TestClient
+    from main import app
+    client = TestClient(app)
+    client.post("/register", data={"name": "Coach", "email": f"p2625-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    sheet = "equipe,bonnet,buts,tirs,exclusions\nA,4,3,6,1\nB,5,1,4,2\n"
+    r = client.post("/stats/import/new", files=[("files", ("feuille.csv", sheet.encode(), "text/csv"))],
+                    data={"team_name": "Granville", "category": "Women", "opponent": "Rivales"}, follow_redirects=False)
+    match_id = int(r.headers["location"].split("/")[2])
+    page = client.get(f"/matches/{match_id}/statistiques").text
+    assert "@media(max-width:700px){.stats-export-menu{left:0!important;right:auto!important}}" in page
+    assert 'class="stats-export-menu"' in page
+    assert f'/matches/{match_id}/feuille_equipes.csv?excel=1' in page
+    assert 'Couverture des 12 familles' not in page or 'white-space:normal' in page

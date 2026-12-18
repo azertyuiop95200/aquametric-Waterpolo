@@ -1746,6 +1746,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   après l'ouverture de la page, qui lance ce calcul). `match_data` expose `position` par partie.
   `tests/test_local_match_remove_part_p2_608.py` (2 tests).
 
+- [x] **P2-625** (passage 358, FAIT — piste du passage 357, contrôle Chromium du menu Exporter à 360 px) page
+  `/matches/{id}/statistiques` : (a) à 360 px le menu « Exporter » (`right:0`, déroulé sous un lien replié à gauche)
+  sortait par la GAUCHE de l'écran (liens à x = −103 px : illisibles, vérifié Chromium) → `.stats-export-menu` calé à
+  gauche sous 700 px ; (b) sur ordinateur (900 et 1280 px) TOUTE la page défilait horizontalement (scrollWidth 1330 /
+  1380) : tableau « Couverture des 12 familles » (colonne « Données nécessaires » en `nowrap`) et tableaux « Dynamique
+  par période » (10 colonnes dans une demi-largeur) → retour à la ligne de la colonne de texte, `section` et colonnes
+  `.grid2` défilent seules (`overflow-x:auto`, `min-width:0`), rien de coupé à l'impression. Même CSS pour le
+  `rapport.html` téléchargé. (c) le menu proposait la feuille de totaux mais pas sa variante Excel FR (route `?excel=1`
+  déjà servie, P3-624) → lien ajouté. Résultat / codage déjà sans défilement (360 / 900 / 1280 px).
+  `tests/test_stats_layout_p2_625.py` (2 tests, échouent sans le correctif).
 - [x] **P3-624** (passage 357, FAIT — même lacune que P3-619, côté match) les tableurs calculés du match
   (`statistiques_joueuses.csv`, `statistiques_equipes.csv`, `statistiques_periodes.csv`, `feuille_equipes.csv` :
   « , » + point décimal, format réimportable) s'ouvrent dans Excel français en une seule colonne A et « 56.7 » y devient

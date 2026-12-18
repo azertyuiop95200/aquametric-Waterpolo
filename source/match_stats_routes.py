@@ -924,13 +924,17 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
            f'<a href="/matches/{match.id}/analysis/result">← Retour au match</a>'
            f'<a href="/matches/{match.id}/codage">Coder le match</a>'
            f'<a href="/matches/{match.id}/suivi">Suivi vidéo (distances, cartes, 3D)</a>'
-           f'<details style="position:relative"><summary style="cursor:pointer">Exporter ▾</summary><div style="{menu}">'
+           # P2-625 : à 360 px le menu calé à droite (right:0) sortait par la gauche de l'écran (liens illisibles).
+           f'<style>@media(max-width:700px){{.stats-export-menu{{left:0!important;right:auto!important}}}}</style>'
+           f'<details style="position:relative"><summary style="cursor:pointer">Exporter ▾</summary>'
+           f'<div class="stats-export-menu" style="{menu}">'
            f'<a href="/matches/{match.id}/statistiques.csv">Exporter le CSV</a>'
            f'<a href="/matches/{match.id}/statistiques_equipes.csv">Tableur équipes</a>'
            f'<a href="/matches/{match.id}/statistiques_joueuses.csv">Tableur joueuses</a>'
            f'<a href="/matches/{match.id}/statistiques_equipes.csv?excel=1">Tableur équipes (Excel FR)</a>'
            f'<a href="/matches/{match.id}/statistiques_joueuses.csv?excel=1">Tableur joueuses (Excel FR)</a>'
            + (f'<a href="/matches/{match.id}/feuille_equipes.csv">Tableur équipes (feuille de totaux)</a>'
+              f'<a href="/matches/{match.id}/feuille_equipes.csv?excel=1">Tableur équipes (feuille de totaux, Excel FR)</a>'
               if _box_rows(db, match) else '')
            + (f'<a href="/matches/{match.id}/tableau_equipes.csv">Tableau d\'équipes importé</a>'
               if _team_sheet(db, match) else '') + '</div></details></div>')

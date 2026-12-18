@@ -89,9 +89,9 @@ header{background:var(--surface);border-bottom:1px solid var(--grid);padding:20p
 nav{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--grid);padding:8px 28px;display:flex;gap:16px;flex-wrap:wrap;font-size:13px}
 nav a{color:var(--text2);text-decoration:none}nav a:hover{color:var(--accent)}
 main{max-width:1180px;margin:0 auto;padding:20px 28px 60px}
-section{background:var(--surface);border:1px solid var(--grid);border-radius:10px;padding:18px 22px;margin:18px 0}
+section{background:var(--surface);border:1px solid var(--grid);border-radius:10px;padding:18px 22px;margin:18px 0;overflow-x:auto}
 h2{font-size:18px;margin:0 0 4px}h3{font-size:15px;margin:16px 0 6px}.sub{color:var(--text2);font-size:13px;margin:0 0 12px}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}@media(max-width:820px){.grid2{grid-template-columns:1fr}}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}.grid2>*{min-width:0;overflow-x:auto}@media(max-width:820px){.grid2{grid-template-columns:1fr}}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
 .tile{border:1px solid var(--grid);border-radius:8px;padding:10px 12px}.tile .k{font-size:12px;color:var(--text2)}.tile .v{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums}
 table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}th,td{padding:6px 8px;border-bottom:1px solid var(--grid);text-align:right}
@@ -109,7 +109,7 @@ section table{display:block;max-width:100%;overflow-x:auto}.grid2>*,.tiles>*{min
 --water:#e8f3f7;--good:#0a7d32;--bad:#c0392b;--accent:#0b5cad}
 body{background:#fff;color:#111;font-size:12px}nav,.noprint{display:none!important}header{border:0;padding:0 0 8px}
 main{max-width:none;padding:0}section{border:1px solid #ccc;padding:10px 12px;margin:10px 0}
-section table{display:table;max-width:none;overflow:visible}div[style*="overflow"]{overflow:visible!important}
+section,.grid2>*{overflow:visible}section table{display:table;max-width:none;overflow:visible}div[style*="overflow"]{overflow:visible!important}
 td:not(:first-child){white-space:normal}tr:hover td{background:none}
 h2,h3{break-after:avoid}tr,.tile,.cmp,svg,.insights li,.warn{break-inside:avoid}
 .bar,.chip,.warn,.tile,svg,svg *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
@@ -891,7 +891,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     '<p class="sub">Une valeur non mesurée n\'est jamais remplacée par zéro. Colonne de droite : ce qu\'il faut coder ou mesurer pour la compléter.</p>'
                     '<table><thead><tr><th>Famille</th><th style="text-align:left">Statut</th><th style="text-align:left">Données nécessaires</th></tr></thead><tbody>'
                     + ''.join(f'<tr><td>{E(r["famille"])}</td><td style="text-align:left;color:{badge[r["statut"]][0]}">{badge[r["statut"]][1]} {r["statut"]}</td>'
-                              f'<td style="text-align:left">{E(r["prerequis"])}</td></tr>' for r in coverage) + '</tbody></table></section>')
+                              f'<td style="text-align:left;white-space:normal">{E(r["prerequis"])}</td></tr>' for r in coverage) + '</tbody></table></section>')
 
     rows = [('Buts', A['buts'], B['buts'], None), ('Tirs', A['tirs'], B['tirs'], None),
             ('Réussite au tir %', A['pct_tir'], B['pct_tir'], p0),
