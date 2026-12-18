@@ -1093,6 +1093,9 @@ AMBIGUOUS_SHOT_ISSUES = {
     # P2-666 : « raté » des feuilles espagnoles / italiennes (« Tiro - Fallado », « Tiro sbagliato »).
     'fallado': 'arrêté ou hors cadre ?', 'sbagliato': 'arrêté ou hors cadre ?',
 }
+# P2-667 : issues ambiguës qui disent seulement « non marqué » (compatibles avec arrêt, hors cadre, contré, poteau).
+_FAILED_SHOT_WORDS = frozenset({'rate', 'manque', 'missed_or_saved', 'echec', 'no_goal', 'non_marque', 'fallado',
+                                'sbagliato'})
 PENALTY_KEEPER_ONLY_ISSUES = {'sauve', 'stoppe', 'stoppee', 'repousse'}
 # P2-131 : « 6 on 5 », « 6 vs 5 », « 5 contre 6 », « 4 against 6 » (avant : situation inconnue, ligne rejetée).
 # Même lecture que « 6c5 » / « 6x5 » : plus de joueuses = supériorité, moins = infériorité, autant = égalité (jeu placé).
@@ -3089,7 +3092,7 @@ def _type_with_issue(type_value, issue, situation=''):
             if not (found or row_issue in SHOT_ISSUES):
                 continue  # situation seule sans issue de tir : rien n'est deviné
             return head, found or issue, sit or situation
-        if head == 'tir' and rest and not row_issue:
+        if head == 'tir' and rest and (not row_issue or row_issue in SHOT_ISSUES - {'but'}):
             # P2-666 : « Shot - Missed or saved », « Tir 6c5 - Raté », « Tir - Raté - CA » : avant « type inconnu ». Issue
             # ambiguë (seule ou avec une situation connue) rendue à sa colonne : refusée ensuite AVEC la raison.
             for amb_words, sit_words in [(rest, [])] + [(rest[c:], rest[:c]) for c in range(1, len(rest))] + \
@@ -3097,7 +3100,13 @@ def _type_with_issue(type_value, issue, situation=''):
                 amb = _vocab('_'.join(amb_words), ISSUE_SYNONYMS)
                 sit = _vocab('_'.join(sit_words), SITUATION_SYNONYMS) if sit_words else ''
                 if amb in AMBIGUOUS_SHOT_ISSUES and (not sit_words or (sit in SITUATIONS and row_sit in ('', sit))):
-                    return 'tir', amb, sit or situation
+                    if not row_issue:
+                        return 'tir', amb, sit or situation
+                    if amb in _FAILED_SHOT_WORDS:
+                        # P2-667 : « Tir 6c5 - Raté » + issue « Arrêté » = tir arrêté en 6c5, comme « Tir - Raté » +
+                        # « Arrêté » (P2-396). Seulement un « raté » (jamais « cadré », « off »…) et une issue non-but.
+                        return 'tir', issue, sit or situation
+                    break
     return type_value, issue, situation
 
 
