@@ -1076,3 +1076,68 @@ def keyframe_calibrate(video, L, W, geo, start_s, end_s, step_s=1.0, log=lambda 
     log(f"images clés : {len(kt)}, justes {check['fiable_pct']} %, {check['duree_s']} s")
     return CorrectedTrack(base, kt, np.zeros((len(kt), 3)), np.zeros(len(kt)),
                           [1.0 if e <= REPAIR_MAX_PX else 0.0 for e in errs], C, check, errs)
+
+
+def refine_keyframes(track, video, L, W, scale_w=1280, chunk=24, log=lambda *a: None, progress=None,
+                     budget_s=1800.0, stop=None):
+    """R49 : affinage des images clés à plus haute résolution (1280 px au lieu de 640). Le calage R36 se
+    contente d'un écart médian de 6 à 9 px sur une image de 640 px, soit 18 à 27 px sur la vidéo : les lignes
+    tracées sur l'image paraissaient décalées (test de l'utilisatrice). Chaque image clé repart de son
+    orientation et de sa focale et se recale sur le bord de l'eau et les plots (2 m rouge, 5 m jaune, 6 m vert)
+    vus à 1280 px ; on garde le nouveau calage seulement s'il colle mieux. Lit la vidéo par paquets (mémoire)."""
+    import time as _time
+    base = track.base
+    if not (hasattr(base, "rotvecs") and hasattr(base, "focals")) or len(base.times) != len(track.kt):
+        raise RuntimeError("affinage : calibration par images clés (R36) attendue")
+    bq = (getattr(base, "quality", {}) or {}).get("bassin") or {}
+    margins = tuple(bq.get("marges_eau_m") or (0.0, 0.0, 0.0, 0.0))
+    goals = tuple(bq.get("lignes_de_but_m") or (0.0, float(L)))
+    cmap = bq.get("plots_appris")
+    k1 = float(bq.get("distorsion_k1") or 0.0)
+    C = np.asarray(base.center, float)
+    size = tuple(base.image_size)
+    outline = _outline(L, W, SEG_STEP, margins)
+    kt = np.asarray(track.kt, float)
+    rv = np.array(base.rotvecs, float)
+    fs = np.array(base.focals, float)
+    errs = np.array(track.errs, float)
+    k640 = 640.0 / scale_w
+    t0 = _time.time()
+    n_better = n_done = 0
+    for a in range(0, len(kt), chunk):
+        if _time.time() - t0 > budget_s or (stop is not None and stop()):
+            break
+        idx = list(range(a, min(len(kt), a + chunk)))
+        frames = sample_frames(video, kt[idx], scale_w=scale_w, k1=k1)
+        pos = {round(float(t), 3): i for i, t in zip(idx, kt[idx])}
+        for t, fr, sc in frames:
+            i = pos.get(round(float(t), 3))
+            if i is None:
+                continue
+            R0 = Rot.from_rotvec(rv[i]).as_matrix()
+            R, f, e, mk = _solve_frame(fr, sc, C, size, R0, fs[i], L, W, outline, margins, goals,
+                                       search=False, f_ref=fs[i], cmap=cmap)
+            n_done += 1
+            if R is not None and e * k640 < errs[i] - 0.3 and (mk is None or mk <= 1.0):
+                rv[i] = Rot.from_matrix(R).as_rotvec()
+                fs[i] = f
+                errs[i] = e * k640
+                n_better += 1
+        del frames
+        if progress:
+            progress(int(100 * min(1.0, (a + chunk) / len(kt))), f"Affinage de la calibration : {min(len(kt), a + chunk)}/{len(kt)}")
+    base.rotvecs, base.focals = rv, fs
+    if hasattr(base, "_slerp"):
+        del base._slerp
+    track.errs = errs
+    thr = float(track.check.get("seuil_px", REPAIR_MAX_PX))
+    track.ious = np.where(errs <= thr, 1.0, 0.0)
+    ok = float(np.mean(errs <= thr)) if len(errs) else 0.0
+    track.check = dict(track.check, affinage_1280={"images": n_done, "ameliorees": n_better,
+                                                   "fiable_pct": round(100 * ok, 1),
+                                                   "ecart_median_px_640": round(float(np.median(errs)), 2),
+                                                   "duree_s": round(_time.time() - t0, 1)})
+    track.quality["controle_eau"] = track.check
+    log(f"affinage 1280 px : {n_better}/{n_done} images clés améliorées, écart médian "
+        f"{np.median(errs):.2f} px (640), fiable {100 * ok:.1f} %")
+    return track

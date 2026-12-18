@@ -581,9 +581,63 @@ def top_processes(request: Request, db: Session = Depends(get_db)):
     return {"processus": [{"nom": x["n"], "nb": x["c"], "mo": x["mo"]} for x in (rows if isinstance(rows, list) else [rows])]}
 
 
+_REFINE = {}
+
+
+@router.post("/tracking-3d/jobs/{job_id}/affiner-calibration")
+def refine_calibration(job_id: int, request: Request, budget: int = 2400, db: Session = Depends(get_db)):
+    """R49 : affine la calibration enregistrée à 1280 px (bord de l'eau + plots), en tâche de fond, un seul fil.
+    L'ancienne calibration est gardée dans camera_track_avant_affinage.json."""
+    import shutil
+    import threading
+    from tracking3d.calib_check import load_track
+    from tracking3d.world_fit import refine_keyframes
+    job = _job(db, _user(request, db), job_id)
+    if _REFINE.get(job_id, {}).get("etat") == "en cours":
+        return _REFINE[job_id]
+    if job.id in _ACTIVE:
+        raise HTTPException(status_code=409, detail="Une analyse est en cours sur cette vidéo.")
+    free = _free_ram_gb()
+    if free is not None and free < 0.6:
+        raise HTTPException(status_code=409, detail=f"Mémoire vive libre insuffisante ({free:.1f} Go).")
+    d = _dir(job)
+    tf = d / "camera_track.json"
+    params = json.loads(job.params_json or "{}")
+    L, W = float(params.get("pool_length", 25)), float(params.get("pool_width", 20))
+    video = _video_path(job)
+    st = _REFINE[job_id] = {"etat": "en cours", "progression": 0, "message": "démarrage"}
+
+    def run():
+        try:
+            saved = json.loads(tf.read_text(encoding="utf-8"))
+            tr = load_track(saved)
+            bk = d / "camera_track_avant_affinage.json"
+            if not bk.exists():
+                shutil.copyfile(tf, bk)
+            tr = refine_keyframes(tr, video, L, W, budget_s=float(budget),
+                                  progress=lambda p, m: st.update(progression=p, message=m),
+                                  log=lambda m: st.update(message=m))
+            out = tr.to_dict()
+            out.update({k: v for k, v in saved.items() if k not in out})
+            tf.write_text(json.dumps(out), encoding="utf-8")
+            st.update(etat="fini", progression=100, resultat=tr.check.get("affinage_1280"))
+        except Exception as exc:  # noqa: BLE001
+            st.update(etat="erreur", message=str(exc)[:500])
+
+    threading.Thread(target=run, daemon=True, name="t3d-affinage").start()
+    return st
+
+
+@router.get("/tracking-3d/jobs/{job_id}/affiner-calibration")
+def refine_calibration_state(job_id: int, request: Request, db: Session = Depends(get_db)):
+    _job(db, _user(request, db), job_id)
+    return _REFINE.get(job_id, {"etat": "aucun"})
+
+
 @router.get("/tracking-3d/jobs/{job_id}/calibration-info")
 def calib_info(job_id: int, request: Request, db: Session = Depends(get_db)):
     """La calibration enregistrée sera-t-elle réutilisée (sinon l'analyse la recalcule, ce qui coûte de la mémoire) ?"""
+    import numpy as np
     job = _job(db, _user(request, db), job_id)
     f = _dir(job) / "camera_track.json"
     if not f.exists():
@@ -591,7 +645,13 @@ def calib_info(job_id: int, request: Request, db: Session = Depends(get_db)):
     try:
         saved = json.loads(f.read_text(encoding="utf-8"))
         times = saved.get("times") or saved.get("t") or []
-        return {"existe": True, "version": saved.get("version"), "version_attendue": CALIB_VERSION,
+        ce = saved.get("correction_eau") or {}
+        q = {k: v for k, v in (ce.get("quality") or {}).items() if not isinstance(v, (list, dict))}
+        errs = np.asarray(ce.get("errs") or [], float)
+        kt = np.asarray(ce.get("times") or [], float)
+        bad = [round(float(t), 1) for t, e in zip(kt, errs) if e > float(q.get("seuil_px", 99))]
+        return {"existe": True, "controle": q, "images_cles": len(kt), "images_cles_fausses": len(bad),
+                "instants_faux_s": bad[:200], "version": saved.get("version"), "version_attendue": CALIB_VERSION,
                 "bassin": saved.get("bassin"), "debut_s": times[0] if times else None,
                 "fin_s": times[-1] if times else None, "cles": sorted(saved)[:12]}
     except Exception as exc:  # noqa: BLE001
