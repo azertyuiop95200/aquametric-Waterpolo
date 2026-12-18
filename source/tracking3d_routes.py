@@ -1322,6 +1322,141 @@ def learn_numbers(request: Request, jobs: str, par_joueuse: int = 30, db: Sessio
         raise HTTPException(status_code=500, detail=traceback.format_exc()[-1500:]) from exc
 
 
+_NUM_HTML = r"""<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Numéros des joueuses</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#0f1720;color:#e8eef4}
+header{padding:10px 16px;background:#16212d;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+#grid{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:10px}
+#grid img{width:170px;height:170px;border-radius:6px;background:#000}
+.bar{display:flex;gap:10px;justify-content:center;align-items:center;padding:10px;flex-wrap:wrap}
+button{font-size:17px;padding:10px 16px;border:0;border-radius:8px;cursor:pointer;color:#fff}
+input{font-size:22px;width:90px;padding:8px;border-radius:8px;border:0;text-align:center}
+.ok{background:#1f9d55}.ko{background:#c0392b}.in{background:#64748b}.pr{background:#2563eb}
+#msg{padding:4px 16px;color:#fbbf24;text-align:center;min-height:22px}
+.k{opacity:.7;font-size:13px}
+</style></head><body>
+<header><b>Numéros des joueuses</b><span id="info"></span><span id="score"></span></header>
+<div id="msg">Chargement…</div>
+<div id="grid"></div>
+<div class="bar">
+<span>Numéro lu :</span><input id="num" inputmode="numeric" autocomplete="off">
+<button class="ok" onclick="send(document.getElementById('num').value)">Valider <span class="k">(Entrée)</span></button>
+<button class="pr" id="prop" onclick="send(cur.propose_num)" style="display:none"></button>
+<button class="in" onclick="send('?')">Illisible <span class="k">(I)</span></button>
+<button class="ko" onclick="send('x')">Plusieurs joueuses <span class="k">(X)</span></button>
+</div>
+<div style="text-align:center" class="k">Chaque ligne d'images = UNE joueuse suivie par le logiciel à différents moments du quart-temps.
+Tape le numéro du bonnet s'il est lisible sur au moins une image. « Plusieurs joueuses » si les images montrent des bonnets différents.</div>
+<script>
+const JOBS = "__JOBS__".split(",").map(Number);
+let cur = null, next = null, done = 0, ok = 0, busy = false;
+async function fetchOne(){
+  for (const j of JOBS){
+    const r = await fetch(`/tracking-3d/jobs/${j}/joueuse-suivante`);
+    if (r.status === 204) continue;
+    if (!r.ok){ document.getElementById('msg').textContent = 'Erreur : ' + (await r.text()).slice(0,300); return null; }
+    const d = await r.json(); d.job = j; return d;
+  }
+  return null;
+}
+async function show(){
+  if (!next) next = await fetchOne();
+  cur = next; next = null;
+  if (!cur){ document.getElementById('msg').textContent = 'Plus de joueuse à lire. Merci !'; document.getElementById('grid').innerHTML=''; return; }
+  document.getElementById('grid').innerHTML = cur.vignettes.map(v => `<img src="data:image/jpeg;base64,${v}">`).join('');
+  document.getElementById('info').textContent = `${cur.titre} · piste ${cur.id} · ${cur.equipe}`;
+  const p = document.getElementById('prop');
+  if (cur.propose_num){ p.style.display=''; p.textContent = `Le logiciel propose ${cur.propose_num} : c'est juste`; } else p.style.display='none';
+  document.getElementById('msg').textContent = cur.propose_num ? `Le logiciel pense que c'est le ${cur.propose_num}. Confirme ou tape le bon numéro.` : 'Le logiciel ne sait pas : tape le numéro si tu le lis.';
+  const n = document.getElementById('num'); n.value=''; n.focus();
+  busy = false;
+  fetchOne().then(d => { if (!next) next = d; });
+}
+async function send(val){
+  if (busy || !cur) return; busy = true;
+  val = String(val ?? '').trim(); if (!val) { busy=false; return; }
+  await fetch(`/tracking-3d/jobs/${cur.job}/joueuse-avis`, {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({id: cur.id, equipe: cur.equipe, numero: val, propose: cur.propose_num, source: 'utilisateur'})});
+  done++; if (cur.propose_num && val === String(cur.propose_num)) ok++;
+  document.getElementById('score').textContent = `${done} joueuses lues · propositions justes : ${ok}`;
+  if (next && next.job === cur.job && next.id === cur.id) next = null;
+  show();
+}
+document.getElementById('num').addEventListener('keydown', e => { if (e.key==='Enter') send(e.target.value); });
+document.addEventListener('keydown', e => { if (document.activeElement.id==='num') return; const m={i:'?',x:'x'}[e.key.toLowerCase()]; if (m) send(m); });
+show();
+</script></body></html>"""
+
+_NUM_RESERVED: dict = {}
+
+
+@router.get("/tracking-3d/numeros-verif", response_class=HTMLResponse)
+def numbers_page(request: Request, jobs: str, db: Session = Depends(get_db)):
+    """Page interactive : lire le numéro de chaque joueuse suivie (une ligne d'images = une piste)."""
+    user = _user(request, db)
+    ids = [int(x) for x in jobs.split(",") if x.strip().isdigit()]
+    for jid in ids:
+        _job(db, user, jid)
+    return HTMLResponse(_NUM_HTML.replace("__JOBS__", ",".join(map(str, ids))))
+
+
+@router.get("/tracking-3d/jobs/{job_id}/joueuse-suivante")
+def next_player(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """Prochaine joueuse suivie non lue (pistes les plus longues d'abord) : 10 vignettes du bonnet (JPEG base64)
+    et la proposition du lecteur appris s'il existe."""
+    import base64
+    import copy
+    import time as _t
+    import traceback
+    import cv2
+    from tracking3d import ball_learn, num_learn
+    job = _job(db, _user(request, db), job_id)
+    d = _dir(job)
+    try:
+        cfg = _config_from_params(json.loads(job.params_json or "{}"))
+        by = num_learn.player_rows(d)
+        done = num_learn.labels(d)
+        now = _t.time()
+        res = _NUM_RESERVED.setdefault(job_id, {})
+        for k in [k for k, v in res.items() if now - v > 300]:
+            res.pop(k)
+        order = [p for p in sorted(by, key=lambda p: -len(by[p])) if p not in done and p not in res and len(by[p]) >= 40]
+        if not order:
+            return Response(status_code=204)
+        pid = order[0]
+        res[pid] = now
+        track, k1, cfg2 = ball_learn.job_context(d, copy.deepcopy(cfg))
+        crops = num_learn.player_crops(d, _video_path(job), cfg2, by[pid], k=10, size=128, track=track, k1=k1)
+        team = "A" if by[pid][0]["equipe"] == cfg.team_a.name else "B"
+        prop = None
+        mp = Path(__file__).resolve().parent / "models" / "numeros_lecteur.npz"
+        if mp.exists() and crops:
+            try:
+                k_, conf = num_learn.NumberReader.load(mp).predict_player([c["img"] for c in crops], team=team)
+                prop = int(k_[1:]) if k_ else None
+            except Exception:  # noqa: BLE001
+                prop = None
+        vign = [base64.b64encode(cv2.imencode(".jpg", c["img"], [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tobytes()).decode()
+                for c in crops]
+        return {"id": pid, "joueuse": by[pid][0]["joueuse"], "equipe": by[pid][0]["equipe"], "titre": job.title or "",
+                "vignettes": vign, "propose_num": prop,
+                "crops": [{k: c[k] for k in ("frame", "u", "v", "r")} for c in crops]}
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=traceback.format_exc()[-1500:]) from exc
+
+
+@router.post("/tracking-3d/jobs/{job_id}/joueuse-avis")
+async def player_answer(job_id: int, request: Request, db: Session = Depends(get_db)):
+    from tracking3d import num_learn
+    job = _job(db, _user(request, db), job_id)
+    b = await request.json()
+    tok = str(b.get("numero", "")).strip()
+    num = int(tok) if tok.isdigit() else ("melange" if tok.lower() == "x" else None)
+    _NUM_RESERVED.get(job_id, {}).pop(str(b.get("id")), None)
+    return {"enregistres": num_learn.record(_dir(job), [{"id": str(b.get("id")), "equipe": b.get("equipe"), "numero": num,
+                                                         "propose": b.get("propose"), "source": b.get("source", "")}])}
+
+
 @router.get("/tracking-3d/fichier-modele/{nom}")
 def model_file(nom: str, request: Request, db: Session = Depends(get_db)):
     """Télécharge un fichier de models/ (jeux d'apprentissage) pour l'entraînement hors application."""
