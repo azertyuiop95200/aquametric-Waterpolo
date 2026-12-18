@@ -5600,6 +5600,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   fond opaque. Contrôlé dans Chromium (thèmes clair et sombre, tableau défilé de 120 px : nom toujours visible, 1 ligne).
   `tests/test_report_player_column_mobile_p3_637.py`.
 
+- [x] **P3-638** (passage 360) Tri des tableaux du rapport statistique inaccessible au clavier (en-têtes non
+  atteignables au Tab, sens non annoncé) et « – » (non mesuré) comparé comme du texte aux nombres (ordre incohérent).
+  FAIT : `analytics/report.py::SORT_JS` (tabIndex, Entrée / Espace, `aria-sort`, non mesuré toujours en fin de
+  tableau). `tests/test_report_sort_keyboard_p3_638.py` (2 tests dont 1 dans Chromium, sauté sans Playwright).
+
 ## Journal
 
 
@@ -11668,3 +11673,26 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   à défaut : même sonde sur un match multi-vidéos (2 fichiers dans `video_file`) et sur les pages après suivi vidéo
   terminé (`/suivi` avec calibration + statistiques spatiales) ; focus clavier visible (navigation au Tab) ;
   P3 colonne joueuse du tableau individuel à 360 px.
+
+### 2026-12-18 ~11:40–12:30 UTC (passage 360)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (7dc56e6) ; P1-530 (Render figé), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Pistes du passage 359 traitées : (1) focus clavier (Tab ×60 sur 12 pages, thèmes clair / sombre) : indicateur
+  visible partout (l'anneau « auto » de Chromium, gris #101010 en valeur calculée, est doublé de blanc à l'écran :
+  faux positif de contraste vérifié par capture) ; (2) sonde 360 / 900 / 1280 px × 2 thèmes sur un match importé en
+  2 fichiers vidéo (vidéo assemblée 40 s, liens « ▶ 00:29 » → bon instant de la partie 2) puis après suivi vidéo
+  terminé (vidéo synthétique avec joueuses et ballon) : aucun débordement, aucun contraste < 3 (faux positif connu :
+  boutons à fond en dégradé), aucune erreur JS.
+- Contrôle de justesse des mesures du suivi contre la vérité du banc → **P1-635** (longueur de terrain réglée fausse :
+  caméra déplacée de ~6 m, mesures ×1,2, sans avertissement → contrôlée et signalée, suivi des matchs ET tâche
+  Tracking 3D), **P3-636** (« joueurs suivies »), **P3-637** (colonne joueuse du tableau individuel à 360 px),
+  **P3-638** (tri des tableaux au clavier, « – » en fin de tri).
+- Tests : 11 ajoutés (échouent sans leur correctif, dont 1 de bout en bout sur vidéo synthétique sans simulation et 1
+  parcours web Tracking 3D) ; ciblés suivi / autocalib / rapport stats ×~60 fichiers : 261 passés ; Tracking 3D ×~40
+  fichiers : 196 passés ; accords masculin : 33 passés ; mobile / impression : 32 passés ; rapport statistique ×120 fichiers : 642 passés. CI GitHub complète sur
+  `agent/p1-635` et `agent/p360-suite` avant l'avance de main.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p
+  (y confirmer aussi les seuils de P1-635) ; à défaut : comparer les autres mesures du suivi (distances par équipe,
+  vitesses, bloc) à la vérité terrain du banc synthétique avec la BONNE longueur (25 m) — écarts encore non chiffrés
+  dans le rapport.
