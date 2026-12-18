@@ -716,7 +716,10 @@ COMPOSITE_TYPES = {
 }
 # P2-186 : « Shot on target » / « Tir cadré » codé comme TYPE : un tir, dont l'issue (but ou arrêt) doit venir de la colonne
 # issue. Sans issue, ou avec une issue non cadrée (hors cadre, contre, poteau), rejeté avec la raison — jamais deviné.
-FAILED_PENALTY_TYPES = {'penalty_rate', 'penalty_manque', 'penalty_non_marque', 'penalty_failed', 'failed_penalty'}
+FAILED_PENALTY_TYPES = {'penalty_rate', 'penalty_manque', 'penalty_non_marque', 'penalty_failed', 'failed_penalty',
+                        # P2-669 : « Rigore sbagliato », « Penalti fallado » (avant « type inconnu »)
+                        'rigore_sbagliato', 'rigore_fallito', 'rigore_mancato', 'penalti_fallado', 'penalti_errado',
+                        'penal_fallado'}
 # P2-396 : « Tir raté / manqué » codé comme TYPE : un tir non marqué, dont l'issue (arrêté, hors cadre, contré, poteau ?)
 # doit venir de la colonne issue ; sinon refusé avec la raison (avant : « type inconnu »). Jamais deviné.
 FAILED_SHOT_TYPES = {'tir_rate', 'tir_manque', 'tirs_rates', 'tirs_manques', 'tir_non_marque', 'tirs_non_marques'}
