@@ -1746,6 +1746,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   après l'ouverture de la page, qui lance ce calcul). `match_data` expose `position` par partie.
   `tests/test_local_match_remove_part_p2_608.py` (2 tests).
 
+- [x] **P2-627** (passage 358, FAIT — sonde Chromium 360 px des cellules hors écran) liste « Vos matchs » (`/matches`,
+  `templates/matches.html`) : tableau de 9 colonnes (largeur minimale 620 px) dans un cadre défilant sans indice → à
+  360 px seuls date, équipe, adversaire visibles ; score coupé (« 1 – »), statistiques, statut, Modifier / Supprimer hors
+  écran. FAIT : sous 700 px chaque match devient une carte (cellules en bloc, étiquettes « Score codé : »… par
+  `td:nth-child` en CSS, sans changer le balisage lu par les tests existants, `min-width:0`) ; ordinateur inchangé
+  (vérifié 1280 px). `tests/test_matches_list_mobile_p2_627.py` (1 test).
 - [x] **P2-626** (passage 358, FAIT — trouvé en relisant P2-625 à 360 px) tableau « Qualité des données et méthode »
   (et « Suivi vidéo ») du rapport statistique : valeurs alignées à droite et sans retour à la ligne ; une ligne longue
   (« 2, 3, 4 — score et statistiques partiels ») élargissait le tableau → à 360 px TOUTES les valeurs (événements codés,
