@@ -1746,10 +1746,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   après l'ouverture de la page, qui lance ce calcul). `match_data` expose `position` par partie.
   `tests/test_local_match_remove_part_p2_608.py` (2 tests).
 
-- [ ] **P1-620** EN COURS 2026-12-18 07:40 UTC (passage 355) `trajectoires.csv` / `ballon.csv` (Tracking 3D, match
-  local) servis bruts (`FileResponse`) alors que « equipe » / « joueuse » / « porteuse » sont des noms saisis.
-- [ ] **P3-619** EN COURS 2026-12-18 07:40 UTC (passage 355) variante Excel FR de `joueuses.csv` / `evenements.csv`
-  Tracking 3D (en test complet).
+- [x] **P1-620** (passage 355, FAIT, sécurité — sonde des téléchargements restants) `trajectoires.csv` / `ballon.csv`
+  (Tracking 3D) et `trajectoires.csv` du match local servis bruts (`FileResponse`) alors que « equipe » / « joueuse » /
+  « porteuse » sont des noms saisis (« =HYPERLINK(…) » exécuté à l'ouverture). FAIT : neutralisés à l'envoi
+  (`safe_csv_text`, « , »), fichier sur disque inchangé (relu par `match_chain`). Autres `FileResponse` vérifiés :
+  images / clips / vidéo seulement. Test `test_trajectory_and_ball_csv_downloads_are_neutralised` (échoue sans).
+- [x] **P3-619** (passage 355, FAIT — lacune du passage 354) `joueuses.csv` / `evenements.csv` Tracking 3D (« ; » +
+  point décimal, donnée brute relue par le calcul) illisibles dans Excel français. FAIT sans toucher au brut : variante
+  `/tracking-3d/jobs/{id}/files/{nom}.csv?excel=1` (`csv_safe.excel_fr_csv_text` : virgule pour les cellules
+  entièrement décimales, formules neutralisées), liens « joueuses (Excel) » / « evenements (Excel) » sur la page du
+  résultat. Tests `test_tracking3d_raw_csv_excel_variant_uses_decimal_comma` + lien vérifié dans
+  `test_web_flow_upload_calibrate_analyse_report` (échouent sans le correctif).
 - [x] **P1-618** (passage 355, FAIT, sécurité — reste de P1-617) `07_statistiques/feuille_totaux.csv` de l'export ZIP
   (feuille de totaux importée, réimportable) écrivait tel quel un nom importé « =HYPERLINK(…) ». FAIT : export
   neutralisé (`safe_csv_text`) ET `box_score.parse_files` retire l'apostrophe ajoutée (`unsafe_cell`) → réimport

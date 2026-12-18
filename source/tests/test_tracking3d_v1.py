@@ -169,6 +169,9 @@ def test_web_flow_upload_calibrate_analyse_report(web, tmp_path, monkeypatch):
     scene = client.get(f"/tracking-3d/jobs/{job_id}/files/scene3d.json")
     assert scene.status_code == 200 and scene.json()["frames"]
     assert client.get(f"/tracking-3d/jobs/{job_id}/files/joueuses.csv").status_code == 200
+    assert f'href="/tracking-3d/jobs/{job_id}/files/joueuses.csv?excel=1"' in rep.text   # P3-619
+    xl = client.get(f"/tracking-3d/jobs/{job_id}/files/joueuses.csv?excel=1")
+    assert xl.status_code == 200 and "_excel_job_" in xl.headers["content-disposition"]
     assert client.get(f"/tracking-3d/jobs/{job_id}/files/video_annotee_web.mp4").status_code == 200
     assert client.get(f"/tracking-3d/jobs/{job_id}/files/secret.txt").status_code == 404
 

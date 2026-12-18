@@ -114,3 +114,47 @@ def test_coding_csv_reimport_keeps_original_names():
                        data={"mode": "remplacer"}, follow_redirects=False).status_code == 303
     again = client.get(f"/matches/{mid}/statistiques.csv").text
     assert again == out                                      # aller-retour identique, pas d'apostrophe en double
+
+
+def test_tracking3d_raw_csv_excel_variant_uses_decimal_comma(monkeypatch, tmp_path):
+    """P3-619 : joueuses.csv / evenements.csv Tracking 3D (« ; » + point décimal) illisibles dans Excel français
+    (« 6.4 » lu comme une date) : variante `?excel=1` en virgule décimale, formules neutralisées ; le brut ne change pas."""
+    import tracking3d_routes as tr
+    raw = "\ufeffequipe;numero;distance_m;t\r\n=HYPERLINK(1);7;-12.5;1e3\r\nBleus 2.0;3;310.0;4\r\n"
+    res = tmp_path / "resultats"
+    res.mkdir()
+    (res / "joueuses.csv").write_text(raw, encoding="utf-8")
+    monkeypatch.setattr(tr, "_user", lambda request, db: object())
+    monkeypatch.setattr(tr, "_job", lambda db, user, job_id: SimpleNamespace(id=job_id))
+    monkeypatch.setattr(tr, "_dir", lambda job: tmp_path)
+    resp = tr.tracking_file(5, "joueuses.csv", request=None, db=None, excel=1)
+    assert resp.body.decode("utf-8").replace("\r\n", "\n") == ("\ufeffequipe;numero;distance_m;t\n'=HYPERLINK(1);7;-12,5;1e3\n"
+                                         "Bleus 2.0;3;310,0;4\n")
+    assert 'filename="joueuses_excel_job_5.csv"' in resp.headers["content-disposition"]
+    assert "-12.5" in tr.tracking_file(5, "joueuses.csv", request=None, db=None).body.decode("utf-8")
+    assert (res / "joueuses.csv").read_bytes() == raw.encode("utf-8")
+
+
+def test_trajectory_and_ball_csv_downloads_are_neutralised(monkeypatch, tmp_path):
+    """P1-620 : trajectoires.csv / ballon.csv (« , ») servis bruts alors que « equipe » / « joueuse » / « porteuse »
+    sont des noms saisis : « =HYPERLINK(…) » neutralisé à l'envoi (Tracking 3D et match local) ; nombres et disque intacts."""
+    import local_start_routes as ls
+    import tracking3d_routes as tr
+    raw = "frame,t_s,id,joueuse,equipe,x_m,y_m,z_m\n0,0.0,1,7,=HYPERLINK(1),-1.25,3.5,0.2\n"
+    res = tmp_path / "resultats"
+    res.mkdir()
+    for name in ("trajectoires.csv", "ballon.csv"):
+        (res / name).write_text(raw, encoding="utf-8")
+    monkeypatch.setattr(tr, "_user", lambda request, db: object())
+    monkeypatch.setattr(tr, "_job", lambda db, user, job_id: SimpleNamespace(id=job_id))
+    monkeypatch.setattr(tr, "_dir", lambda job: tmp_path)
+    for name in ("trajectoires.csv", "ballon.csv"):
+        body = tr.tracking_file(2, name, request=None, db=None).body.decode("utf-8")
+        assert ",'=HYPERLINK(1),-1.25," in body, name
+    monkeypatch.setattr(ls, "local_user", lambda request, db: object())
+    monkeypatch.setattr(ls, "_match_or_404", lambda db, user, match_id: SimpleNamespace(id=match_id))
+    monkeypatch.setattr(ls, "chain_dir", lambda m: res)
+    resp = ls.match_file(3, "trajectoires.csv", request=None, db=None)
+    assert ",'=HYPERLINK(1),-1.25," in resp.body.decode("utf-8")
+    assert 'filename="match_3_trajectoires.csv"' in resp.headers["content-disposition"]
+    assert (res / "trajectoires.csv").read_text(encoding="utf-8") == raw

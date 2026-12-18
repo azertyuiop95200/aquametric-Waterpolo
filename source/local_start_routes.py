@@ -818,6 +818,11 @@ def match_file(match_id: int, name: str, request: Request, db: Session = Depends
         return Response(content=safe_csv_text(path.read_text(encoding="utf-8"), ";"),
                         media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="match_{m.id}_{name}"'})
+    if name == "trajectoires.csv":  # P1-620 : noms d'équipes / joueuses saisis neutralisés (séparateur « , »)
+        from analytics.csv_safe import safe_csv_text
+        return Response(content=safe_csv_text(path.read_text(encoding="utf-8"), ","),
+                        media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="match_{m.id}_{name}"'})
     return FileResponse(path, media_type=CHAIN_FILES[name],
                         filename=f"match_{m.id}_{name}" if name.endswith((".csv", ".html", ".json")) else None)
 

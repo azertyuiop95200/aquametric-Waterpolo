@@ -749,6 +749,9 @@ def tracking_result(job_id: int, request: Request, db: Session = Depends(get_db)
         summary = json.loads((out / "resume.json").read_text(encoding="utf-8"))
     base = f"/tracking-3d/jobs/{job.id}/files/"
     files = {k: base + k for k in RESULT_FILES if tracking_done and (out / k).exists() and k.endswith((".csv", ".json"))}
+    for k in ("joueuses.csv", "evenements.csv"):  # P3-619 : version lisible par Excel français (virgule décimale)
+        if k in files:
+            files[f"{k[:-4]} (Excel)"] = base + k + "?excel=1"
     gemini = _gemini_state(run)
     fusion = _fusion_for(job, run) if (tracking_done or (gemini and gemini["completed"])) else None
     linked_match = _linked_match(db, user, job)
@@ -799,7 +802,7 @@ def tracking_fusion_json(job_id: int, request: Request, db: Session = Depends(ge
 
 
 @router.get("/tracking-3d/jobs/{job_id}/files/{name}")
-def tracking_file(job_id: int, name: str, request: Request, db: Session = Depends(get_db)):
+def tracking_file(job_id: int, name: str, request: Request, db: Session = Depends(get_db), excel: int = 0):
     user = _user(request, db)
     job = _job(db, user, job_id)
     if name not in RESULT_FILES:
@@ -810,8 +813,19 @@ def tracking_file(job_id: int, name: str, request: Request, db: Session = Depend
     if name in ("joueuses.csv", "evenements.csv"):
         # P1-616 : noms d'équipes saisis (« =HYPERLINK(…) ») jamais exécutés comme formules à l'ouverture (P1-163) ;
         # le fichier sur disque reste la donnée brute relue par le calcul.
-        from analytics.csv_safe import safe_csv_text
+        from analytics.csv_safe import excel_fr_csv_text, safe_csv_text
+        if excel:  # P3-619 : variante Excel français (virgule décimale), le brut reste téléchargeable tel quel
+            return Response(excel_fr_csv_text(path.read_text(encoding="utf-8"), ";"),
+                            media_type="text/csv; charset=utf-8",
+                            headers={"Content-Disposition":
+                                     f'attachment; filename="{name[:-4]}_excel_job_{job.id}.csv"'})
         return Response(safe_csv_text(path.read_text(encoding="utf-8"), ";"), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+    if name in ("trajectoires.csv", "ballon.csv"):
+        # P1-620 : « equipe » / « joueuse » / « porteuse » = noms saisis (« =HYPERLINK(…) ») : neutralisés à l'envoi
+        # comme P1-616 ; le fichier sur disque reste la donnée brute.
+        from analytics.csv_safe import safe_csv_text
+        return Response(safe_csv_text(path.read_text(encoding="utf-8"), ","), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{name}"'})
     # .html téléchargé (s'ouvre hors du site : ses scripts intégrés ne sont pas bloqués par la politique de sécurité)
     return FileResponse(path, media_type=RESULT_FILES[name],
