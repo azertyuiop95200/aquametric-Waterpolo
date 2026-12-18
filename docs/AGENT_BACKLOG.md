@@ -1746,6 +1746,36 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   après l'ouverture de la page, qui lance ce calcul). `match_data` expose `position` par partie.
   `tests/test_local_match_remove_part_p2_608.py` (2 tests).
 
+- [x] **P1-617** (passage 354, FAIT, sécurité — sonde « noms hostiles » sur l'application complète) Codage brut
+  `/matches/{id}/statistiques.csv` et `07_statistiques/evenements_codes.csv` de l'export ZIP : nom importé « =1+2 »
+  écrit tel quel (exception assumée de P1-163 : l'apostrophe aurait cassé l'aller-retour). FAIT : export neutralisé
+  (`safe_csv_text`, fins de ligne d'origine gardées) ET relecture qui retire l'apostrophe ajoutée
+  (`csv_safe.unsafe_cell` dans l'import `app_bridge` et dans `events.load_events`) → réimport du fichier exporté
+  identique (testé par appel web : export → réimport → export égal). HTML (page, rapport, `report.html`, codage,
+  tactique) : noms `<img onerror>` / `<svg onload>` / `<script>` tous échappés (vérifié, rien à corriger).
+  Reste : `07_statistiques/feuille_totaux.csv` (feuille de totaux importée, relue par `box_score`) toujours brute.
+  Tests `test_coding_csv_export_is_neutralised_and_round_trips`, `test_coding_csv_reimport_keeps_original_names`.
+- [x] **P1-616** (passage 354, FAIT, sécurité) Fichiers bruts `joueuses.csv` / `evenements.csv` téléchargés tels quels
+  (`/tracking-3d/jobs/{id}/files/…`, `/analyser/match/{id}/fichier/…`) : nom d'équipe saisi « =HYPERLINK(…) » exécuté
+  comme formule à l'ouverture. Neutraliser à l'écriture aurait changé la donnée brute relue par le calcul
+  (`tracking3d_routes`, `tactics.py`, `match_report.py`, `match_chain`) → FAIT à l'envoi :
+  `analytics.csv_safe.safe_csv_text` (BOM, séparateur, nombres conservés ; fichier sur disque inchangé).
+  `trajectoires.csv` / `ballon.csv` (numériques) servis tels quels. Tests `test_raw_csv_downloads_neutralise_team_names`,
+  `test_local_match_raw_csv_download_is_neutralised`.
+- [x] **P1-615** (passage 354, FAIT, sécurité — trouvé en traitant P3-614) Injection de formules (P1-163) encore possible
+  dans 4 CSV de l'export ZIP `/matches/{id}/analysis/export.zip` : `09_tactique/actions_detectees.csv`
+  (`services/tactics_link.actions_csv` : preuve / acteur / équipe = texte IA ou suivi), séquences
+  (`deep_analysis_sequences._csv_text`), contexte de recherche / effectifs (`analysis_research_context._csv` : noms et
+  notes venus de sources web), schémas de buts (`team_scoring_patterns._csv_text`). FAIT : `safe_dict` partout (nombres
+  négatifs intacts). Non touché : `match_chain._write` (résultats du logiciel local relus comme données brutes).
+  Tests `tests/test_tracking3d_fusion_csv_p3_614.py` (2 tests, échouent sans le correctif).
+- [x] **P3-614** (passage 354, FAIT — lacune du passage 353) `actions_fusionnees.csv` Tracking 3D et
+  `09_tactique/actions_detectees.csv` de l'export ZIP (« ; » + BOM = Excel français) écrivaient « 41.2 » → date ou
+  texte dans Excel FR. Tranché : ces deux fichiers ne sont relus par AUCUN code (vérifié par grep ; `fusion.json` reste
+  la donnée brute) → virgule décimale pour les flottants, comme P3-613. Le CSV brut `resultats/*.csv` du pipeline
+  (`tracking3d/pipeline.py`, relu par `tracking3d_routes`, `tactics.py`, `match_report.py`) garde le point.
+  Test `test_fusion_csv_uses_decimal_comma` (échoue sans le correctif).
+
 - [x] **P2-610** (passage 352, FAIT, logiciel local — piste du passage 351) `POST /analyser/match/ajouter` refusait
   l'ajout d'une partie pendant le calcul du match entier, qui démarre dès l'ouverture de la page du match : la carte
   « Ajouter une partie » était inutilisable juste après l'ouverture (même gêne que P2-608). FAIT : refus retiré (le calcul
@@ -2723,6 +2753,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   appliqué à `stats_export` (joueuses / équipes / périodes), `analysis_product._csv_text` (export ZIP),
   `local_start_routes.match_csv`, `tracking3d_routes.tracking_fusion_csv`. `tests/test_analytics_csv_safe.py`.
   Non appliqué : `/statistiques.csv` (codage brut, destiné à être réimporté tel quel — l'apostrophe casserait l'aller-retour).
+  → LEVÉ passage 354 (P1-617 : export neutralisé + apostrophe retirée à la relecture).
 - [x] **P1-162** (passage 64) Passes codées mais buts sans colonne joueur2 : « 0 passe décisive » pour toutes les joueuses
   (passes codées = passes déc. mesurées, P1-83) alors que la passe vers la buteuse juste avant le but était codée.
   `events.infer_assists` : passe réussie de la même équipe vers la buteuse, ≤ 5 s avant le but, même période, rien de
@@ -11406,3 +11437,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : vérifier à 390 px dans Chromium les autres pages du site (`/matches/new`, rapport `/analysis/result`,
   `/statistiques`) avec l'application complète ; trancher `fusion.csv`.
+
+
+### 2026-12-18 ~05:40–06:30 UTC (passage 354)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (2796983) ; « Verify live Render » toujours ROUGE (P1-530), PR #111
+  (P1-31) toujours ouverte, P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Pistes du passage 353 traitées : contrôle Chromium 390 px de l'application complète (inscription, lien YouTube,
+  import CSV) : `/dashboard`, `/matches/new`, `/matches/{id}`, `/analysis/result`, `/statistiques`, `/codage`,
+  `/analysis/browser-capture`, `/matches`, `/analysis-library`, `/teams` → `scrollWidth` 390 partout, aucune erreur JS
+  (seuls les iframes YouTube bloqués par le proxy de la session). Import de 2 CSV (dont une issue « rate ») : rejet
+  expliqué avec fichier + ligne, « Score partiel : période 2 sans aucun événement codé » — conforme. `fusion.csv`
+  tranché : **P3-614** (virgule décimale) ; trouvé en le faisant : **P1-615** (formules non neutralisées dans 4 CSV
+  de l'export ZIP), **P1-616** (`joueuses.csv` / `evenements.csv` bruts téléchargés sans neutralisation) ; sonde
+  noms hostiles (XSS / formules) sur l'application complète : HTML sain, **P1-617** (codage brut `statistiques.csv`).
+- Tests : 7 ajoutés (échouent sans leur correctif) ; ciblés Tracking 3D / tactique / codage / export : 132 passés ; suite complète locale
+  Python 3.12 (rapidocr ignoré) : 4 232 passés / 56 sautés (17 min 04).
+- Lacunes : `joueuses.csv` / `evenements.csv` bruts (« ; » + point décimal) restent la donnée brute : Excel FR les lit
+  mal, mais le logiciel local propose déjà des CSV « Excel » (P3-613) ; Tracking 3D n'a pas d'équivalent « Excel ».
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : `feuille_totaux.csv` (même traitement que P1-617, relecture `box_score`), CSV « Excel » (virgule
+  décimale) pour `joueuses.csv` Tracking 3D.

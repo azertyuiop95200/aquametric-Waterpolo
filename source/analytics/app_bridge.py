@@ -2366,6 +2366,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         fieldnames = [f for f in fieldnames if f != keeper_first_last[0]]
         header = _header_map(fieldnames, time_kind)
     records, refused_rows = _repeated_headers(list(reader), reader.fieldnames, skip + 2)
+    from analytics.csv_safe import unsafe_cell  # P1-617 : CSV exporté (formules neutralisées) réimporté à l'identique
+    records = [{k: unsafe_cell(v) for k, v in rec.items()} if isinstance(rec, dict) else rec for rec in records]
     if first_last:
         records = [{**rec, JOINED_NAME_COLUMN: join_first_last(rec.get(first_last[0]), rec.get(first_last[1]))}
                    for rec in records]

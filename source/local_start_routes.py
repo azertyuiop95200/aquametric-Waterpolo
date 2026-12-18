@@ -803,7 +803,7 @@ def detect_colors(job_id: int, request: Request, db: Session = Depends(get_db)):
 
 @router.get("/analyser/match/{match_id}/fichier/{name}")
 def match_file(match_id: int, name: str, request: Request, db: Session = Depends(get_db)):
-    from fastapi.responses import FileResponse
+    from fastapi.responses import FileResponse, Response
     user = local_user(request, db)
     m = _match_or_404(db, user, match_id)
     if name not in CHAIN_FILES:
@@ -811,6 +811,13 @@ def match_file(match_id: int, name: str, request: Request, db: Session = Depends
     path = chain_dir(m) / name
     if not path.exists():
         raise HTTPException(status_code=404, detail="Pas encore produit.")
+    if name in ("joueuses.csv", "evenements.csv"):
+        # P1-616 : noms d'équipes / joueuses saisis jamais exécutés comme formules à l'ouverture (P1-163) ; le fichier
+        # sur disque reste la donnée brute relue par le calcul.
+        from analytics.csv_safe import safe_csv_text
+        return Response(content=safe_csv_text(path.read_text(encoding="utf-8"), ";"),
+                        media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="match_{m.id}_{name}"'})
     return FileResponse(path, media_type=CHAIN_FILES[name],
                         filename=f"match_{m.id}_{name}" if name.endswith((".csv", ".html", ".json")) else None)
 

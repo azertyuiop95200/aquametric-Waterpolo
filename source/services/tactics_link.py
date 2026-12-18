@@ -98,9 +98,15 @@ def actions_csv(events: list[dict]) -> str:
     buf = io.StringIO()
     wr = csv.DictWriter(buf, fieldnames=ACTION_COLUMNS, delimiter=";", extrasaction="ignore")
     wr.writeheader()
+    from analytics.csv_safe import safe_dict
+
+    def cell(v):
+        # P3-614 : « ; » + BOM = Excel français, qui lit « 75.5 » comme une date ou du texte : virgule décimale.
+        return "" if v is None else format(v, "g").replace(".", ",") if isinstance(v, float) else v
     for e in events:
-        wr.writerow({k: ("" if e.get(k) is None else e.get(k)) for k in ACTION_COLUMNS}
-                    | {"source": SOURCE_LABELS.get(e.get("source"), e.get("source") or "")})
+        # P1-615 : preuve / acteur / équipe (texte IA ou suivi) jamais exécutés comme formules à l'ouverture (P1-163).
+        wr.writerow(safe_dict({k: cell(e.get(k)) for k in ACTION_COLUMNS}
+                              | {"source": SOURCE_LABELS.get(e.get("source"), e.get("source") or "")}))
     return buf.getvalue()
 
 

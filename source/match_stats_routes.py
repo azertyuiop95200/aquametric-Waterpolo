@@ -32,6 +32,7 @@ from analytics.app_bridge import (COLS, IGNORED_PREFIX, OVERLAP_MARK, MAX_IMPORT
                                   parse_venue, team_aliases,
                                   rows_to_csv, validate_payload)
 from html import escape
+from analytics.csv_safe import safe_csv_text
 from analytics import box_score
 from analytics import team_sheet as team_sheet_mod
 from analytics.cli import generate_report
@@ -940,7 +941,9 @@ def stats_csv(match_id: int, request: Request, db: Session = Depends(get_db)):
     _, match = _owned_match(match_id, request, db)
     coding = _coding(db, match.id)
     text = coding.csv_text if coding else rows_to_csv([])
-    return Response("﻿" + (text or ",".join(COLS) + "\n"), media_type="text/csv; charset=utf-8",
+    # P1-617 : noms / notes importés (« =HYPERLINK(…) ») jamais exécutés comme formules ; la réimport du fichier retire
+    # l'apostrophe ajoutée (aller-retour identique).
+    return Response("﻿" + safe_csv_text(text or ",".join(COLS) + "\n"), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="match_{match.id}_evenements.csv"'})
 
 
@@ -1015,7 +1018,8 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
         except Exception as exc:  # le reste de l'export reste utile ; l'échec est écrit, pas masqué
             notes.append(f"rapport_statistique.html : non généré ({type(exc).__name__}: {str(exc)[:200]}).")
         if coding and coding.event_count:
-            archive.writestr(f"{root}/07_statistiques/evenements_codes.csv", "\ufeff" + (coding.csv_text or ""))
+            archive.writestr(f"{root}/07_statistiques/evenements_codes.csv",
+                            "\ufeff" + safe_csv_text(coding.csv_text or ""))  # P1-617
             notes.append(f"evenements_codes.csv : {nb(int(coding.event_count), 'événement codé ou importé', 'événements codés ou importés')}, "
                          "réimportable via « Importer des fichiers de stats ».")
             from services.coding_timebase import notice_text

@@ -609,8 +609,9 @@ def _csv_text(headers, rows):
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=headers, extrasaction="ignore")
     writer.writeheader()
+    from analytics.csv_safe import safe_dict
     for row in rows:
-        writer.writerow(row)
+        writer.writerow(safe_dict(row))  # P1-615 : noms / notes (import, sources web, IA) jamais exécutés comme formules
     return buf.getvalue()
 
 

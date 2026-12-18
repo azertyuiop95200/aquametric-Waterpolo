@@ -783,7 +783,10 @@ def tracking_fusion_csv(job_id: int, request: Request, db: Session = Depends(get
     wr.writeheader()
     for r in fusion["events"]:
         # P1-163 : notes / preuves (texte IA) jamais exécutées comme formules à l'ouverture du CSV.
-        wr.writerow(safe_dict({**r, "source": {"both": "les deux", "tracking": "tracking", "gemini": "gemini"}[r["source"]]}))
+        # P3-614 : « ; » + BOM = Excel français, qui lit « 41.2 » comme une date ou du texte : virgule décimale
+        # (fusion.json garde les nombres bruts pour un usage programmatique).
+        row = {k: (format(v, "g").replace(".", ",") if isinstance(v, float) else v) for k, v in r.items()}
+        wr.writerow(safe_dict({**row, "source": {"both": "les deux", "tracking": "tracking", "gemini": "gemini"}[r["source"]]}))
     return Response("﻿" + buf.getvalue(), media_type="text/csv",
                     headers={"Content-Disposition": 'attachment; filename="actions_fusionnees.csv"'})
 
@@ -804,6 +807,12 @@ def tracking_file(job_id: int, name: str, request: Request, db: Session = Depend
     path = (_dir(job) / name) if name == "frame.jpg" else (_dir(job) / "resultats" / name)
     if not path.exists():
         raise HTTPException(status_code=404)
+    if name in ("joueuses.csv", "evenements.csv"):
+        # P1-616 : noms d'équipes saisis (« =HYPERLINK(…) ») jamais exécutés comme formules à l'ouverture (P1-163) ;
+        # le fichier sur disque reste la donnée brute relue par le calcul.
+        from analytics.csv_safe import safe_csv_text
+        return Response(safe_csv_text(path.read_text(encoding="utf-8"), ";"), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
     # .html téléchargé (s'ouvre hors du site : ses scripts intégrés ne sont pas bloqués par la politique de sécurité)
     return FileResponse(path, media_type=RESULT_FILES[name],
                         filename=name if name.endswith((".csv", ".html")) else None)

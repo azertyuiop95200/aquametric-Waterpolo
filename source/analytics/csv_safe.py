@@ -34,3 +34,24 @@ def safe_row(values):
 def safe_dict(row):
     """Dictionnaire de cellules neutralisées (ligne pour ``csv.DictWriter``)."""
     return {k: safe_cell(v) for k, v in row.items()}
+
+
+def safe_csv_text(text, delimiter=','):
+    """CSV complet réécrit avec ses cellules neutralisées (fichier brut produit par un calcul puis téléchargé tel quel :
+    noms d'équipes saisis par l'utilisatrice). BOM et séparateur conservés ; nombres inchangés."""
+    import csv
+    import io
+    bom = text.startswith('\ufeff')
+    out = io.StringIO()
+    writer = csv.writer(out, delimiter=delimiter, lineterminator='\r\n' if '\r\n' in text else '\n')
+    for row in csv.reader(io.StringIO(text[1:] if bom else text), delimiter=delimiter):
+        writer.writerow(safe_row(row))
+    return ('\ufeff' if bom else '') + out.getvalue()
+
+
+def unsafe_cell(value):
+    """Inverse de ``safe_cell`` à la RELECTURE d'un CSV exporté puis réimporté (P1-617) : « '=1+2 » redevient « =1+2 »
+    (aller-retour sans apostrophe ajoutée). Seule une apostrophe suivie d'un déclencheur de formule est retirée."""
+    if isinstance(value, str) and len(value) > 1 and value[0] == "'" and value[1] in _TRIGGERS:
+        return value[1:]
+    return value

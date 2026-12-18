@@ -31,6 +31,7 @@ import re
 from collections import Counter, defaultdict
 
 from analytics import advanced
+from analytics.csv_safe import unsafe_cell as _unsafe_cell
 from analytics.pool import Pool, SHOT_ZONES
 
 SUPERIORITY_SITUATIONS = {'superiorite', 'inferiorite'}
@@ -236,7 +237,8 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
     dialect = ';' if text.split('\n', 1)[0].count(';') > text.split('\n', 1)[0].count(',') else ','
     rows, errors = [], []
     for n, r in enumerate(csv.DictReader(io.StringIO(text), delimiter=dialect), start=2):
-        r = {k.strip().lower(): (v or '').strip() for k, v in r.items() if k}
+        # P1-617 : « '=1+2 » (cellule neutralisée à l'export, P1-163) relu « =1+2 »
+        r = {k.strip().lower(): _unsafe_cell((v or '').strip()) for k, v in r.items() if k}
         if re.sub(r'[\s\-]+', '_', r.get('periode', '').lower()) in SHOOTOUT_PERIOD_WORDS:
             r['periode'], r['situation'] = SHOOTOUT_PERIOD_NUMBER, SHOOTOUT
             r['chrono'] = r.get('chrono') or '0:00'
