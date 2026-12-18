@@ -469,8 +469,7 @@ def remove_part_from_match(match_id: int, request: Request, job_id: str = Form("
     """P2-608 : retire une partie du match (analyse ajoutée par erreur, autre match) SANS supprimer son analyse, qui
     reste dans Tracking 3D. La partie disparaît de la chronologie : les parties suivantes avancent d'autant (au contraire
     d'une analyse supprimée, P1-600, qui garde sa place). Une partie « supprimée » se retire par sa position.
-    Refus (en français, sur la page d'accueil) : dernière analyse du match (supprimer le match à la place), calcul du
-    match entier en cours."""
+    Refus (en français, sur la page d'accueil) : dernière analyse du match (supprimer le match à la place)."""
     from urllib.parse import quote
     user = local_user(request, db)
     m = _match_or_404(db, user, match_id)
@@ -492,11 +491,29 @@ def remove_part_from_match(match_id: int, request: Request, job_id: str = Form("
     if not any(not isinstance(e, dict) for e in rest):
         return refuse(f"C'est la dernière analyse du match « {m.title} » : supprimer le match à la place "
                       "(les analyses des fichiers sont gardées).")
-    if m.id in _CHAIN_RUNNING:
-        return refuse("Résultats du match entier en cours de calcul : réessayer dans quelques instants.")
+    # Pas de refus pendant le calcul du match entier : il porte sur l'ancienne liste (empreinte ``fichiers.json``
+    # différente), la page suivante relance le calcul dans le nouvel ordre une fois celui-ci terminé.
     m.job_ids_json = json.dumps(rest, ensure_ascii=False)
     db.commit()
     return RedirectResponse(f"/analyser/match/{m.id}", status_code=303)
+
+
+@router.post("/analyser/match/{match_id}/deplacer")
+def move_part_in_match(match_id: int, request: Request, position: int = Form(...), sens: str = Form(""),
+                       db: Session = Depends(get_db)):
+    """P2-609 : l'ordre des parties suit le nom des fichiers (P2-606), faux pour « match.mp4 », « match (1).mp4 »,
+    « IMG_0042.mp4 »… Monter / descendre une partie échange sa place avec la voisine ; la chronologie du match entier
+    (et ses résultats) est recalculée dans le nouvel ordre."""
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    entries = match_entries(m)
+    other = position - 1 if sens == "haut" else position + 1 if sens == "bas" else -1
+    if not (0 <= position < len(entries) and 0 <= other < len(entries)):
+        return RedirectResponse(f"/analyser/match/{m.id}", status_code=303)  # déjà en tête / en fin : rien à faire
+    entries[position], entries[other] = entries[other], entries[position]
+    m.job_ids_json = json.dumps(entries, ensure_ascii=False)
+    db.commit()
+    return RedirectResponse(f"/analyser/match/{m.id}#lmParts", status_code=303)
 
 
 def _match_or_404(db, user, match_id: int) -> LocalMatch:

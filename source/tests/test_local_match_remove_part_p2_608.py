@@ -61,3 +61,30 @@ def test_last_analysis_cannot_be_removed_and_deleted_part_by_position(local_web,
     r = client.post(f"/analyser/match/{mid}/retirer", data={"position": "0"}, follow_redirects=False)
     assert "Partie introuvable" in unquote(r.headers["location"])
     assert client.post("/analyser/match/999/retirer", data={"job_id": str(q2)}).status_code == 404
+
+
+def test_parts_can_be_reordered_and_timeline_follows(local_web, tmp_path):  # noqa: F811
+    """P2-609 : l'ordre des noms de fichiers n'est pas toujours celui du match : monter / descendre une partie."""
+    import tracking3d_routes as tr
+    client, factory, started = local_web
+    mid = _two_parts(client, tmp_path)
+    q1, q2 = started
+    _finish(factory, tr, q1, 1.0)
+    _finish(factory, tr, q2, 2.0)
+    with factory() as db:
+        d2 = db.get(tr.Tracking3DJob, q2).duration_s
+    page = client.get(f"/analyser/match/{mid}").text
+    card = page[page.index('id="lmParts"'):]
+    assert card.count(f'action="/analyser/match/{mid}/deplacer"') == 2  # Q1 « Descendre », Q2 « Monter »
+    r = client.post(f"/analyser/match/{mid}/deplacer", data={"position": "1", "sens": "haut"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith(f"/analyser/match/{mid}")
+    data = client.get(f"/analyser/match/{mid}/donnees.json").json()
+    assert [q["job_id"] for q in data["quarters"]] == [q2, q1]
+    # le tir de Q1 vient maintenant après toute la durée de Q2
+    by_part = {e["partie"]: e["t_match_s"] for e in data["timeline"]}
+    assert by_part == {"Q2": 2.0, "Q1": round(d2 + 1.0, 1)}
+    # hors limites / sens inconnu : rien ne bouge
+    for pos, sens in (("0", "haut"), ("1", "bas"), ("0", "x"), ("7", "bas")):
+        client.post(f"/analyser/match/{mid}/deplacer", data={"position": pos, "sens": sens})
+    assert [q["job_id"] for q in client.get(f"/analyser/match/{mid}/donnees.json").json()["quarters"]] == [q2, q1]
+    assert client.post("/analyser/match/999/deplacer", data={"position": "0", "sens": "bas"}).status_code == 404

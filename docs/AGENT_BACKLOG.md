@@ -1740,8 +1740,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   FAIT : `POST /analyser/match/{id}/retirer` (`local_start_routes.remove_part_from_match`, par `job_id`, ou par
   `position` pour une partie « supprimée » P1-600) ; la partie sort de la chronologie (les suivantes avancent), l'analyse
   reste ; carte « Parties du match » (`#lmParts`, confirmation) dès 2 parties ; refus en français : dernière analyse
-  (« supprimer le match à la place »), position invalide, calcul du match entier en cours ; double clic sans effet.
-  `match_data` expose `position` par partie. `tests/test_local_match_remove_part_p2_608.py` (2 tests).
+  (« supprimer le match à la place »), position invalide ; double clic sans effet. Pas de refus pendant le calcul du
+  match entier (passage 351, corrigé avant P2-609) : le calcul en cours porte sur l'ancienne liste, son empreinte
+  `fichiers.json` ne correspond plus et la page suivante relance le calcul (le refus rendait le bouton inutilisable juste
+  après l'ouverture de la page, qui lance ce calcul). `match_data` expose `position` par partie.
+  `tests/test_local_match_remove_part_p2_608.py` (2 tests).
+
+- [x] **P2-609** (passage 351, FAIT, logiciel local) L'ordre des parties d'un match local suivait seulement le nom des
+  fichiers (faux pour « match.mp4 », « match (1).mp4 », « IMG_0042.mp4 ») sans moyen de le corriger → chronologie et
+  résultats du match entier faux. FAIT : `POST /analyser/match/{id}/deplacer` (`position`, `sens=haut|bas`, échange avec
+  la voisine ; hors limites = rien) + boutons « Monter » / « Descendre » dans `#lmParts`. Test
+  `test_parts_can_be_reordered_and_timeline_follows` (le tir de la partie déplacée passe après toute la durée de l'autre).
 
 - [x] **P2-607** (passage 350, FAIT, logiciel local — symétrique de P2-606) Le rapport d'un match local
   (`/analyser/match/{id}`) ne proposait pas d'y ajouter une partie. FAIT : carte « Ajouter une partie »
@@ -11326,14 +11335,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   à défaut : retirer une partie d'un match local sans supprimer l'analyse (seule la suppression de l'analyse existe).
 
 
-### 2026-12-18 ~02:40–03:30 UTC (passage 351)
+### 2026-12-18 ~02:40–03:50 UTC (passage 351)
 - Audit : CI « AquaMetric V12.2 CI » de main VERTE (4d95ab6) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
   yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
 - Piste du passage 350 traitée : **P2-608** (retirer une partie d'un match local sans supprimer l'analyse, y compris une
-  partie « supprimée » P1-600 par sa position).
-- Tests : 2 ajoutés (échouent sans le correctif : route absente) ; ciblés logiciel local : 19 passés ; suite complète
-  locale Python 3.12 (rapidocr ignoré, Chromium non installé dans ce venv) : 4 219 passés / 56 sautés (15 min 34).
+  partie « supprimée » P1-600 par sa position), puis **P2-609** (monter / descendre une partie : ordre des noms de
+  fichiers parfois faux). Le refus « calcul en cours » de P2-608 rendait le bouton inutilisable juste après l'ouverture
+  de la page (vu par un test instable) : retiré, le calcul se relance seul dans le nouvel ordre.
+- Tests : 3 ajoutés (échouent sans le correctif : routes absentes) ; ciblés logiciel local : 19 passés ; suite complète
+  locale Python 3.12 (rapidocr ignoré, Chromium non installé dans ce venv) : 4 219 passés / 56 sautés (15 min 34) avant P2-608, 4 220 / 56 (15 min 49) avant P2-609.
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
-  à défaut : réordonner les parties d'un match local (ordre imposé par les noms de fichiers, faux si « match.mp4 »,
-  « match (1).mp4 »…).
+  à défaut : `POST /analyser/match/ajouter` refuse encore pendant le calcul du match entier (même gêne que P2-608, à
+  lever de la même façon) ; vérifier dans Chromium la carte « Parties du match ».

@@ -192,10 +192,11 @@
       <tr><td><b>{{ q.label }}</b>{% if q.status == 'deleted' %} <span class="muted">(analyse supprimée)</span>{% endif %}</td>
         <td><form method="post" action="/analyser/match/{{ match.id }}/retirer" style="display:inline" data-confirm="Retirer « {{ q.label }} » du match ? {% if q.job_id %}Son analyse reste dans Tracking 3D. {% endif %}Les parties suivantes avancent d'autant dans la chronologie du match." onsubmit="return confirm(this.dataset.confirm)">
           <input type="hidden" name="job_id" value="{{ q.job_id or '' }}"><input type="hidden" name="position" value="{{ q.position }}">
-          <button class="sec" type="submit">Retirer du match</button></form></td></tr>
+          <button class="sec" type="submit">Retirer du match</button></form>
+        {% for sens, txt, show in (('haut', 'Monter', not loop.first), ('bas', 'Descendre', not loop.last)) %}{% if show %}<form method="post" action="/analyser/match/{{ match.id }}/deplacer" style="display:inline"><input type="hidden" name="position" value="{{ q.position }}"><input type="hidden" name="sens" value="{{ sens }}"><button class="sec" type="submit">{{ txt }}</button></form>{% endif %}{% endfor %}</td></tr>
       {% endfor %}
     </table>
-    <p class="muted">Pour une analyse ajoutée par erreur ou qui appartient à un autre match : l'analyse n'est pas supprimée.</p>
+    <p class="muted">Retirer : pour une analyse ajoutée par erreur ou qui appartient à un autre match (l'analyse n'est pas supprimée). Monter / descendre : quand l'ordre des noms de fichiers n'est pas l'ordre du match ; la chronologie est recalculée.</p>
   </div>
   {% endif %}
 
