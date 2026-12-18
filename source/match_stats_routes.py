@@ -928,6 +928,8 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
            f'<a href="/matches/{match.id}/statistiques.csv">Exporter le CSV</a>'
            f'<a href="/matches/{match.id}/statistiques_equipes.csv">Tableur équipes</a>'
            f'<a href="/matches/{match.id}/statistiques_joueuses.csv">Tableur joueuses</a>'
+           f'<a href="/matches/{match.id}/statistiques_equipes.csv?excel=1">Tableur équipes (Excel FR)</a>'
+           f'<a href="/matches/{match.id}/statistiques_joueuses.csv?excel=1">Tableur joueuses (Excel FR)</a>'
            + (f'<a href="/matches/{match.id}/feuille_equipes.csv">Tableur équipes (feuille de totaux)</a>'
               if _box_rows(db, match) else '')
            + (f'<a href="/matches/{match.id}/tableau_equipes.csv">Tableau d\'équipes importé</a>'
@@ -947,22 +949,32 @@ def stats_csv(match_id: int, request: Request, db: Session = Depends(get_db)):
                     headers={"Content-Disposition": f'attachment; filename="match_{match.id}_evenements.csv"'})
 
 
+def _csv_download(text: str, filename: str, excel: int = 0) -> Response:
+    """CSV calculé (« , », point décimal) ; ``excel=1`` (P3-624) : variante Excel français (« ; » + virgule décimale,
+    BOM), sinon Excel FR range toute la ligne en colonne A et lit « 6.4 » comme une date. Le CSV standard reste le
+    format par défaut (LibreOffice, Sheets, réimport)."""
+    from analytics.csv_safe import excel_fr_csv_text
+    if excel:
+        return Response(excel_fr_csv_text(text, ",", ";"), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{filename[:-4]}_excel.csv"'})
+    return Response("\ufeff" + text, media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
 @router.get("/matches/{match_id}/statistiques_joueuses.csv")
-def stats_players_csv(match_id: int, request: Request, db: Session = Depends(get_db)):
+def stats_players_csv(match_id: int, request: Request, db: Session = Depends(get_db), excel: int = 0):
     """Statistiques individuelles calculées (tableur) ; cellule vide = non mesuré."""
     from analytics.stats_export import players_csv
     _, match = _owned_match(match_id, request, db)
-    return Response("\ufeff" + players_csv(computed_stats(db, match)), media_type="text/csv; charset=utf-8",
-                    headers={"Content-Disposition": f'attachment; filename="match_{match.id}_joueuses.csv"'})
+    return _csv_download(players_csv(computed_stats(db, match)), f"match_{match.id}_joueuses.csv", excel)
 
 
 @router.get("/matches/{match_id}/statistiques_equipes.csv")
-def stats_teams_csv(match_id: int, request: Request, db: Session = Depends(get_db)):
+def stats_teams_csv(match_id: int, request: Request, db: Session = Depends(get_db), excel: int = 0):
     """Indicateurs d'équipe calculés (tableur) ; cellule vide = non mesuré."""
     from analytics.stats_export import teams_csv
     _, match = _owned_match(match_id, request, db)
-    return Response("\ufeff" + teams_csv(computed_stats(db, match)), media_type="text/csv; charset=utf-8",
-                    headers={"Content-Disposition": f'attachment; filename="match_{match.id}_equipes.csv"'})
+    return _csv_download(teams_csv(computed_stats(db, match)), f"match_{match.id}_equipes.csv", excel)
 
 
 @router.get("/matches/{match_id}/tableau_equipes.csv")
@@ -978,22 +990,20 @@ def team_sheet_csv(match_id: int, request: Request, db: Session = Depends(get_db
 
 
 @router.get("/matches/{match_id}/feuille_equipes.csv")
-def box_teams_csv(match_id: int, request: Request, db: Session = Depends(get_db)):
+def box_teams_csv(match_id: int, request: Request, db: Session = Depends(get_db), excel: int = 0):
     """P2-325 : comparatif des équipes d'après la feuille de totaux importée (tableur) ; vide = colonne absente."""
     _, match = _owned_match(match_id, request, db)
     a, b = _names(match, _coding(db, match.id))
-    return Response("\ufeff" + box_score.teams_csv(_box_rows(db, match), {"A": a, "B": b}),
-                    media_type="text/csv; charset=utf-8",
-                    headers={"Content-Disposition": f'attachment; filename="match_{match.id}_feuille_equipes.csv"'})
+    return _csv_download(box_score.teams_csv(_box_rows(db, match), {"A": a, "B": b}),
+                         f"match_{match.id}_feuille_equipes.csv", excel)
 
 
 @router.get("/matches/{match_id}/statistiques_periodes.csv")
-def stats_periods_csv(match_id: int, request: Request, db: Session = Depends(get_db)):
+def stats_periods_csv(match_id: int, request: Request, db: Session = Depends(get_db), excel: int = 0):
     """Dynamique par période et par équipe (tableur) ; cellule vide = non mesuré."""
     from analytics.stats_export import periods_csv
     _, match = _owned_match(match_id, request, db)
-    return Response("\ufeff" + periods_csv(computed_stats(db, match)), media_type="text/csv; charset=utf-8",
-                    headers={"Content-Disposition": f'attachment; filename="match_{match.id}_periodes.csv"'})
+    return _csv_download(periods_csv(computed_stats(db, match)), f"match_{match.id}_periodes.csv", excel)
 
 
 def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):

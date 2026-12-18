@@ -57,17 +57,19 @@ def unsafe_cell(value):
     return value
 
 
-def excel_fr_csv_text(text, delimiter=';'):
+def excel_fr_csv_text(text, delimiter=';', out_delimiter=None):
     """P3-619 : variante « Excel français » d'un CSV brut à « ; » (point décimal) : formules neutralisées comme
     ``safe_csv_text`` ET nombres décimaux écrits avec une virgule (Excel FR lit « 6.4 » comme une date ou du texte).
-    Seules les cellules entièrement numériques changent ; le fichier brut (relu par le calcul) n'est pas modifié."""
+    Seules les cellules entièrement numériques changent ; le fichier brut (relu par le calcul) n'est pas modifié.
+    ``out_delimiter`` (P3-624) : séparateur écrit (« ; » pour un CSV source à « , » : Excel français range sinon toute
+    la ligne dans la colonne A)."""
     import csv
     import io
     import re
     decimal = re.compile(r'^[+-]?\d+\.\d+(?:[eE][+-]?\d+)?$')
     bom = text.startswith('\ufeff')
     out = io.StringIO()
-    writer = csv.writer(out, delimiter=delimiter, lineterminator='\r\n' if '\r\n' in text else '\n')
+    writer = csv.writer(out, delimiter=out_delimiter or delimiter, lineterminator='\r\n' if '\r\n' in text else '\n')
     for row in csv.reader(io.StringIO(text[1:] if bom else text), delimiter=delimiter):
         writer.writerow(safe_row([c.replace('.', ',') if decimal.match(c.strip()) else c for c in row]))
     return '\ufeff' + out.getvalue()

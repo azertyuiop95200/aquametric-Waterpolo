@@ -1746,6 +1746,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   après l'ouverture de la page, qui lance ce calcul). `match_data` expose `position` par partie.
   `tests/test_local_match_remove_part_p2_608.py` (2 tests).
 
+- [x] **P3-624** (passage 357, FAIT — même lacune que P3-619, côté match) les tableurs calculés du match
+  (`statistiques_joueuses.csv`, `statistiques_equipes.csv`, `statistiques_periodes.csv`, `feuille_equipes.csv` :
+  « , » + point décimal, format réimportable) s'ouvrent dans Excel français en une seule colonne A et « 56.7 » y devient
+  une date. FAIT sans changer le format par défaut : `?excel=1` sur ces 4 routes (`match_stats_routes._csv_download`,
+  `csv_safe.excel_fr_csv_text(text, ",", ";")` : « ; » + virgule décimale + BOM, formules neutralisées, fichier
+  `*_excel.csv`), liens « Tableur joueuses / équipes (Excel FR) » dans les menus Exporter (rapport principal et
+  rapport statistique). `tests/test_stats_csv_excel_fr_p3_624.py` (2 tests).
 - [x] **P2-623** (passage 357, FAIT — trouvé en traitant P2-622) titre d'une vignette de `cartes_equipes.png` /
   `cartes_chaleur.png` : un nom d'équipe long (> ~28 caractères pour 300 px) débordait sur le titre de la vignette
   voisine. FAIT : `render._fit_title` (police réduite jusqu'à 0,4 puis « ... »). Test `test_titre_long_tient_dans_sa_vignette`.

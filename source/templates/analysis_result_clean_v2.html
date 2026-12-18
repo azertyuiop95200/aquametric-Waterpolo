@@ -29,6 +29,8 @@
             <a id="statsSpreadsheets" href="/matches/{{match.id}}/statistiques_joueuses.csv">Tableur joueuses</a>
             <a href="/matches/{{match.id}}/statistiques_equipes.csv">Tableur équipes</a>
             <a href="/matches/{{match.id}}/statistiques_periodes.csv">Tableur par période</a>
+            <a href="/matches/{{match.id}}/statistiques_joueuses.csv?excel=1" title="Point-virgule et virgule décimale : s'ouvre directement dans Excel en français">Tableur joueuses (Excel FR)</a>
+            <a href="/matches/{{match.id}}/statistiques_equipes.csv?excel=1" title="Point-virgule et virgule décimale : s'ouvre directement dans Excel en français">Tableur équipes (Excel FR)</a>
             {% if match.video_url %}<a href="{{match.video_url}}" target="_blank" rel="noopener">Replay (vidéo source)</a>{% endif %}
             {% if local_mode %}<form method="post" action="/matches/{{match.id}}/station/send" id="stationSendForm"><button type="submit" class="menu-button">Envoyer au site en ligne (résultats, sans la vidéo)</button></form>{% endif %}
           </div>
