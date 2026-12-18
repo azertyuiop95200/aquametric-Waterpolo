@@ -561,6 +561,25 @@ def ram_status(request: Request, db: Session = Depends(get_db)):
             "minimum_pour_analyser_go": MIN_FREE_RAM_GB}
 
 
+@router.get("/tracking-3d/processus")
+def top_processes(request: Request, db: Session = Depends(get_db)):
+    """Programmes qui occupent le plus de mémoire vive (Mo, regroupés par nom) — lecture seule."""
+    _user(request, db)
+    if os.name != "nt":
+        return {"processus": []}
+    import subprocess
+    ps = ("Get-Process | Group-Object ProcessName | ForEach-Object { [pscustomobject]@{n=$_.Name;c=$_.Count;"
+          "mo=[math]::Round(($_.Group | Measure-Object WorkingSet64 -Sum).Sum/1MB)} } | Sort-Object mo -Descending"
+          " | Select-Object -First 15 | ConvertTo-Json -Compress")
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+                           capture_output=True, text=True, timeout=60)
+        rows = json.loads(r.stdout or "[]")
+    except Exception as exc:  # noqa: BLE001
+        return {"erreur": str(exc)[:200]}
+    return {"processus": [{"nom": x["n"], "nb": x["c"], "mo": x["mo"]} for x in (rows if isinstance(rows, list) else [rows])]}
+
+
 @router.get("/tracking-3d/jobs/{job_id}/calibration-info")
 def calib_info(job_id: int, request: Request, db: Session = Depends(get_db)):
     """La calibration enregistrée sera-t-elle réutilisée (sinon l'analyse la recalcule, ce qui coûte de la mémoire) ?"""
