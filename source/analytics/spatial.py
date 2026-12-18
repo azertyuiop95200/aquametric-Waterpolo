@@ -130,10 +130,24 @@ def _segments(a):
     return [a[lo:hi] for lo, hi in zip(bounds, bounds[1:])], int(cut.sum())
 
 
-def track_physics(tracks, smooth=5):
+SMOOTH_S = 1.0           # s : fenêtre de lissage des positions (en temps, quel que soit le pas d'analyse)
+
+
+def smooth_window(dt_s):
+    """P1-640 : nombre impair d'images couvrant ~``SMOOTH_S``. La fenêtre fixe de 5 images valait 1 s au pas 0,2 s
+    mais 2 s au pas 0,5 s de la page Suivi : les trajectoires étaient arrondies et les distances sous-estimées
+    (banc synthétique : -4,5 % sur 2 min, -7,7 % sur 24 s ; -2 % avec ~1 s)."""
+    if not dt_s or dt_s <= 0:
+        return 5
+    n = max(1, int(round(SMOOTH_S / dt_s)))
+    return n if n % 2 else n + 1
+
+
+def track_physics(tracks, smooth=None):
     """tracks : {track_id: {'team':, 'label': opt, 'points': [(t, x, y), ...]}} en mètres.
     Coupure aux sauts impossibles / trous (positions brutes), lissage par moyenne glissante dans chaque segment,
     rejet des vitesses impossibles, sprints >= 1 s (un sprint ne traverse pas une coupure).
+    ``smooth`` : taille de fenêtre imposée (images) ; absente = ~1 s selon le pas médian de la piste (P1-640).
     """
     out = {}
     for tid, tr in tracks.items():
@@ -142,11 +156,12 @@ def track_physics(tracks, smooth=5):
             continue
         a = np.asarray(pts, float)
         segs, cuts = _segments(a)
+        win = smooth or smooth_window(float(np.median(np.diff(a[:, 0]))))
         vs, dts, oks, rejets = [], [], [], cuts
         for seg in segs:
             if len(seg) < 2:
                 continue
-            k = min(smooth, len(seg))
+            k = min(win, len(seg))
             xs, ys = _smooth(seg[:, 1], k), _smooth(seg[:, 2], k)
             dt = np.diff(seg[:, 0]); dd = np.hypot(np.diff(xs), np.diff(ys))
             ok = (dt > 0) & (dt <= 1.0)
