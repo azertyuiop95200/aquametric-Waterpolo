@@ -17,6 +17,9 @@ def detect(frame, max_ball=12, max_heads=24):
     pink=cv2.inRange(hsv,(158,35,75),(179,255,255))
     dark=cv2.inRange(hsv,(0,0,0),(179,255,90))
     light=cv2.inRange(hsv,(0,0,130),(179,85,255))
+    # P1-644 : bord des visages désaturé par la compression (chrominance sous-échantillonnée) retiré du masque clair :
+    # il reliait deux bonnets blancs et leurs visages (paire perdue) et décalait le centre d'un bonnet blanc de 3 px.
+    light=cv2.bitwise_and(light,cv2.bitwise_not(cv2.bitwise_and(cv2.dilate(skin,np.ones((3,3),np.uint8)),cv2.inRange(hsv,(0,25,0),(179,255,255)))))
     red=cv2.bitwise_or(cv2.inRange(hsv,(0,100,65),(9,255,255)),cv2.inRange(hsv,(170,100,65),(179,255,255)))
     scale=h/720.; result=[]
     def region_ratio(mask,x,y,r):
