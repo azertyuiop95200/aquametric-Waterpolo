@@ -142,6 +142,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                 thr_ = 0.5 if len(cfg.ball.ranges) >= 2 else 0.35     # R40 : 0,5 gardé, 0,8 pour démarrer
                 balls_ = sorted((replace(b_, score=p_) for b_, p_ in zip(balls_, ps) if p_ >= thr_),
                                 key=lambda b_: -b_.score)[:4 if len(cfg.ball.ranges) >= 2 else None]
+                caps_ = Detector.drop_caps_on_ball(caps_, balls_)       # R48 : pas de bonnet sur le ballon
             except Exception:  # noqa: BLE001
                 pass
         if not balls_ and yolo is not None and cam_k is not None:

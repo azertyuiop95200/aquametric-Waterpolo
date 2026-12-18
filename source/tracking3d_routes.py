@@ -801,14 +801,27 @@ def _update(job_id, **fields):
         db.close()
 
 
+_CAP_LETTERS = {"blanc": "B", "noir": "N", "bleu": "Bl", "rouge": "R", "jaune": "J", "vert": "V", "orange": "O",
+                "rose": "Ro", "gris": "Gr", "violet": "Vi"}
+
+
+def _cap_letter(color):
+    return _CAP_LETTERS.get(str(color or "").lower(), str(color or "?")[:1].upper() or "?")
+
+
 def _config_from_params(params: dict):
     from tracking3d.config import ColorRange, Config, PoolConfig, TeamConfig
     cfg = Config()
     cfg.pool = PoolConfig(length=float(params.get("pool_length", 25)), width=float(params.get("pool_width", 20)))
-    cfg.team_a = TeamConfig(params.get("team_a_name") or "Équipe A", "P",
+    # R48 : joueuses nommées par la couleur du bonnet puis le numéro (B6 = bonnet blanc n°6, N6 = noir n°6,
+    # GB1 = gardienne de l'équipe blanche) ; P / D si les deux couleurs commencent par la même lettre
+    la, lb = _cap_letter(params.get("team_a_color", "blanc")), _cap_letter(params.get("team_b_color", "bleu"))
+    if la == lb:
+        la, lb = "P", "D"
+    cfg.team_a = TeamConfig(params.get("team_a_name") or "Équipe A", la,
                             ColorRange(CAP_COLORS[params.get("team_a_color", "blanc")]),
                             bool(params.get("team_a_defends_left", True)))
-    cfg.team_b = TeamConfig(params.get("team_b_name") or "Équipe B", "D",
+    cfg.team_b = TeamConfig(params.get("team_b_name") or "Équipe B", lb,
                             ColorRange(CAP_COLORS[params.get("team_b_color", "bleu")]),
                             not bool(params.get("team_a_defends_left", True)))
     cfg.ball = ColorRange(BALL_COLORS.get(params.get("ball_color", "jaune"), BALL_COLORS["jaune"]))
@@ -1626,7 +1639,15 @@ def players_check_image(job_id: int, request: Request, db: Session = Depends(get
             continue
         det = Detector(track.camera_at(fr / fps), cfg)
         det.cap_sorter = sorter
-        dets, _ = det.detect_raw(img)
+        dets, balls = det.detect_raw(img)
+        bs = ball_learn.load_sorter(ball_learn.choose_model(_dir(job), params.get("ball_color", "jaune")))
+        if balls and bs is not None:       # R48 : pas de bonnet sur le ballon (comme pendant l'analyse)
+            try:
+                from dataclasses import replace as _rep
+                ps = bs.score(img, balls, [ball_learn.ball_radius(det.cam, cfg, b) for b in balls])
+                dets = Detector.drop_caps_on_ball(dets, [_rep(b, score=p) for b, p in zip(balls, ps)])
+            except Exception:  # noqa: BLE001
+                pass
         s = 1280 / img.shape[1]
         small = cv2.resize(img, (1280, int(img.shape[0] * s)), interpolation=cv2.INTER_AREA)
         ok, jpg = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 88])

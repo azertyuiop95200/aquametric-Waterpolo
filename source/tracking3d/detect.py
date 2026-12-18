@@ -455,6 +455,20 @@ class Detector:
                             partial=multi)
         return dets, balls
 
+    @staticmethod
+    def drop_caps_on_ball(caps, balls, ball_thr=0.8, keep_cap=0.97):
+        """R48 : le ballon (blanc, rouge et bleu) ressemble à un bonnet. Un « bonnet » posé sur un ballon que le
+        tri du ballon reconnaît sûrement (≥ 0,8) est écarté, sauf si le tri des bonnets est quasi certain."""
+        sure = [b for b in balls if getattr(b, "score", 0) >= ball_thr]
+        if not sure:
+            return caps
+        out = []
+        for c in caps:
+            on_ball = any(np.hypot(c.u - b.u, c.v - b.v) < 1.5 * max(c.r_px, b.r_px) for b in sure)
+            if not on_ball or getattr(c, "score", 0) >= keep_cap:
+                out.append(c)
+        return out
+
     MAX_CAND = 1500
     CAP_R_SCALE = 0.75     # R44 : rayon apparent des bonnets mesuré à l'image ≈ 0,75 × rayon calculé
 
