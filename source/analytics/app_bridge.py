@@ -1696,6 +1696,15 @@ for _k in ('pfosten', 'latte', 'kapufa', 'paal', 'lattentreffer', 'pfostentreffe
     COMPOSITE_TYPES.setdefault(_k, ('tir', 'poteau', ''))
 for _k in ('kontra', 'kontratamadas', 'kontratamadasbol'):
     SITUATION_SYNONYMS.setdefault(_k, 'contre_attaque')
+# P2-674 : « Pogodak » / « Zgoditak » (but, croate / serbe / slovène, P2-452) lus en TYPE mais pas en ISSUE : « Peterac » +
+# « Pogodak » refusé (« penalty issue pogodak ») alors que « Peterac » + « Gol » est lu. Portugais (Brésil) : « Roubo de
+# bola » / « Bola roubada » (balle volée = interception, comme « Robo »), « Assistência » (passe décisive, comme
+# « Asistencia »). « Defesa » (arrêt ou défense ?), « Finalização », « Promašaj » (raté : arrêté ou hors cadre ?) non lus.
+for _k in ('pogodak', 'pogoci', 'zgoditak', 'zgoditek'):
+    ISSUE_SYNONYMS.setdefault(_k, 'but')
+for _k in ('roubo_de_bola', 'roubos_de_bola', 'bola_roubada', 'bolas_roubadas', 'roubo', 'roubos'):
+    TYPE_SYNONYMS.setdefault(_k, 'interception')
+ASSIST_TYPES.update({'assistencia', 'assistencias'})
 # P2-370 : penalty / exclusion « commis » ou « provoqué » écrits dans la langue de l'export (« Penalti cometido »,
 # « Rigore procurato », « Expulsión provocada », « Strafwurf herausgeholt »). Seuls les participes sans ambiguïté :
 # « recibido » (es) et « subito » (it) disent, selon les feuilles, la faute subie OU la sanction reçue -> jamais lus.
