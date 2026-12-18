@@ -1186,6 +1186,43 @@ async def number_board_answers(job_id: int, request: Request, db: Session = Depe
     return {"enregistres": ball_review.record_number_board(_dir(job), meta, body.get("lignes") or [])}
 
 
+@router.get("/tracking-3d/evaluer-numeros")
+def evaluate_numbers(request: Request, jobs: str, db: Session = Depends(get_db)):
+    """Compare les variantes de lecture du numéro aux numéros lus à la main (numeros_avis.jsonl)."""
+    import copy
+    import traceback
+    from collections import defaultdict
+    from tracking3d import ball_learn
+    from tracking3d.ball_review import _read
+    from tracking3d.ocr import read_number_variants
+    user = _user(request, db)
+    score = defaultdict(lambda: [0, 0, 0])      # juste, faux, rien
+    details = []
+    try:
+        for jid in [int(x) for x in jobs.split(",") if x.strip().isdigit()]:
+            job = _job(db, user, jid)
+            f = _dir(job) / "numeros_avis.jsonl"
+            if not f.exists():
+                continue
+            cfg = _config_from_params(json.loads(job.params_json or "{}"))
+            _, k1, _ = ball_learn.job_context(_dir(job), copy.deepcopy(cfg))
+            for line in f.read_text(encoding="utf-8").splitlines():
+                a = json.loads(line)
+                if not isinstance(a.get("numero"), int):
+                    continue
+                img, _, _ = _read(_video_path(job), a["frame"], k1)
+                if img is None:
+                    continue
+                res = read_number_variants(img, a["u"], a["v"], a["r"])
+                for k, r in res.items():
+                    score[k][0 if (r and r[0] == a["numero"]) else (1 if r else 2)] += 1
+                details.append({"job": jid, "frame": a["frame"], "vrai": a["numero"],
+                                "lu": {k: (r[0] if r else None) for k, r in res.items()}})
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=traceback.format_exc()[-1500:]) from exc
+    return {"score": {k: {"juste": v[0], "faux": v[1], "rien": v[2]} for k, v in score.items()}, "details": details}
+
+
 @router.get("/tracking-3d/fichier-modele/{nom}")
 def model_file(nom: str, request: Request, db: Session = Depends(get_db)):
     """Télécharge un fichier de models/ (jeux d'apprentissage) pour l'entraînement hors application."""

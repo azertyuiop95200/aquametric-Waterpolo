@@ -157,3 +157,42 @@ def _best(d, roster, best):
         if n in roster and (best is None or conf / 100.0 > best[1]):
             best = (n, conf / 100.0)
     return best
+
+
+def _crop(frame, u, v, half):
+    h, w = frame.shape[:2]
+    half = int(max(6, half))
+    x1, y1, x2, y2 = int(u) - half, int(v) - half, int(u) + half, int(v) + half
+    if x1 < 0 or y1 < 0 or x2 > w or y2 > h:
+        return None
+    return frame[y1:y2, x1:x2]
+
+
+def read_number_variants(frame, u, v, r_px, roster=range(1, 31)):
+    """R42 : essais de lecture du numéro (pour réglage sur les numéros lus à la main) : la méthode actuelle et des
+    variantes (cadre plus large, image grise agrandie sans seuillage, inversée, petites rotations). Renvoie
+    {variante: (numéro, confiance) ou None}."""
+    out = {"actuel": read_number(frame, u, v, r_px, "?", roster)}
+    eng = _rapid_engine()
+    for k in (1.0, 1.4, 1.8):
+        c = _crop(frame, u, v, k * r_px)
+        if c is None:
+            continue
+        g = cv2.cvtColor(c, cv2.COLOR_BGR2GRAY)
+        g = cv2.resize(g, None, fx=96.0 / g.shape[0], fy=96.0 / g.shape[0], interpolation=cv2.INTER_CUBIC)
+        g = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(4, 4)).apply(g)
+        for inv in (False, True):
+            gi = 255 - g if inv else g
+            best = None
+            for ang in (0, -20, 20, -40, 40):
+                if ang:
+                    M = cv2.getRotationMatrix2D((gi.shape[1] / 2, gi.shape[0] / 2), ang, 1.0)
+                    im = cv2.warpAffine(gi, M, (gi.shape[1], gi.shape[0]), borderMode=cv2.BORDER_REPLICATE)
+                else:
+                    im = gi
+                im = cv2.copyMakeBorder(im, 12, 12, 12, 12, cv2.BORDER_REPLICATE)
+                r = _rapid_read(im, roster) if eng is not None else None
+                if r is not None and (best is None or r[1] > best[1]):
+                    best = r
+            out[f"gris_{k}_{'inv' if inv else 'dir'}"] = best
+    return out
