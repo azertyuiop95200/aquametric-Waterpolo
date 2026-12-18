@@ -689,3 +689,52 @@ def make_detection_board(job_dir, video, cfg, n_frames=3, seed=None):
     board = np.vstack([np.vstack([r, np.full((4, r.shape[1], 3), 60, np.uint8)]) for r in rows])
     ok, buf = cv2.imencode(".jpg", board, [cv2.IMWRITE_JPEG_QUALITY, 88])
     return (buf.tobytes() if ok else None), meta
+
+
+def export_frames(job_dir, video, cfg, out_dir, n=6, seed=None, prefix="ex"):
+    """R44 : images entières du quart-temps pour mettre au point la détection hors du PC : image (JPEG),
+    masque de l'eau des bonnets, carte du rayon attendu d'un bonnet (px, grille de 16 px) et détections
+    actuelles. Un fichier .npz par image."""
+    import copy
+    import csv as _csv
+    from . import cap_learn
+    from .detect import Detector
+    track, k1, cfg = ball_learn.job_context(job_dir, copy.deepcopy(cfg))
+    res = Path(job_dir) / "resultats" / "trajectoires.csv"
+    frames = set()
+    if res.exists():
+        with open(res, encoding="utf-8") as f:
+            for r in _csv.DictReader(f):
+                frames.add(int(r["frame"]))
+    frames = sorted(frames)
+    rng = np.random.default_rng(seed)
+    pick = sorted(rng.choice(frames, size=min(n, len(frames)), replace=False)) if frames else []
+    sorter = cap_learn.load_sorter(job_dir)
+    names = []
+    for fr in pick:
+        img, fps, _ = _read(video, int(fr), k1)
+        if img is None:
+            continue
+        cam = track.camera_at(fr / fps)
+        det = Detector(cam, cfg)
+        spy = _Spy(sorter)
+        det.cap_sorter = spy
+        dets, _ = det.detect_raw(img)
+        H, W = img.shape[:2]
+        g = 16
+        rmap = np.full((H // g + 1, W // g + 1), np.nan, np.float32)
+        for i in range(rmap.shape[0]):
+            for j in range(rmap.shape[1]):
+                X = cam.backproject_to_height([j * g, i * g], cfg.cap_height_m)
+                if np.all(np.isfinite(X)) and -2 <= X[0] <= cfg.pool.length + 2 and -2 <= X[1] <= cfg.pool.width + 2:
+                    rmap[i, j] = float(cam.apparent_radius_px(X, cfg.cap_radius_m))
+        ok, jpg = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 95])
+        ok2, wpng = cv2.imencode(".png", det.cap_mask)
+        cand = np.array([[d.u, d.v, d.r_px, {"A": 0, "B": 1, "GK": 2}.get(d.cls, 3),
+                          -1 if c is None else {"A": 0, "B": 1, "GK": 2}[c], p] for d, (c, p) in spy.seen], np.float32)
+        name = f"{prefix}_{int(fr)}"
+        np.savez_compressed(Path(out_dir) / f"{name}.npz", jpg=np.frombuffer(jpg.tobytes(), np.uint8),
+                            water=np.frombuffer(wpng.tobytes(), np.uint8), rmap=rmap, grid=g, cand=cand,
+                            frame=int(fr), t=fr / fps)
+        names.append(name)
+    return names

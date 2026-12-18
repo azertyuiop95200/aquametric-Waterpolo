@@ -1038,6 +1038,23 @@ def ball_boards(job_id: int, request: Request, nb: int = 4, lignes: int = 6, cas
     return {"planches": made, "dossier": str(out)}
 
 
+@router.post("/tracking-3d/jobs/{job_id}/exporter-images")
+def export_images(job_id: int, request: Request, nb: int = 6, graine: int = 0, db: Session = Depends(get_db)):
+    """R44 : images entières + masque de l'eau + rayon attendu + détections actuelles (models/planches/*.npz)."""
+    import traceback
+    from tracking3d import ball_review
+    job = _job(db, _user(request, db), job_id)
+    params = json.loads(job.params_json or "{}")
+    out = Path(__file__).resolve().parent / "models" / "planches"
+    out.mkdir(parents=True, exist_ok=True)
+    try:
+        names = ball_review.export_frames(_dir(job), _video_path(job), _config_from_params(params), out,
+                                          n=min(max(nb, 1), 30), seed=graine + job_id * 7919, prefix=f"ex{job_id}")
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=traceback.format_exc()[-1500:]) from exc
+    return {"images": names}
+
+
 @router.post("/tracking-3d/jobs/{job_id}/planche-avis")
 async def ball_board_answers(job_id: int, request: Request, db: Session = Depends(get_db)):
     """{"planche": nom, "choix": [3, null, "?", 0, …]} : enregistre les choix d'une planche comme avis."""
