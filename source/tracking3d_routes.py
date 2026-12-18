@@ -1463,6 +1463,61 @@ async def player_answer(job_id: int, request: Request, db: Session = Depends(get
                                                          "propose": b.get("propose"), "source": b.get("source", "")}])}
 
 
+@router.post("/tracking-3d/jobs/{job_id}/planches-vues")
+def views_boards(job_id: int, request: Request, nb: int = 2, db: Session = Depends(get_db)):
+    """Planches des pistes au numéro connu : le relecteur indique les vues où le numéro se lit."""
+    import traceback
+    from tracking3d import num_learn
+    job = _job(db, _user(request, db), job_id)
+    params = json.loads(job.params_json or "{}")
+    out = Path(__file__).resolve().parent / "models" / "planches"
+    out.mkdir(parents=True, exist_ok=True)
+    made = []
+    try:
+        jpg, meta = num_learn.make_views_board(_dir(job), _video_path(job), _config_from_params(params),
+                                               n_players=6 * min(max(nb, 1), 4))
+        if jpg is not None:
+            # une seule image (plusieurs planches = plusieurs blocs de 6 lignes), méta commune
+            name = f"v{job_id}_{int(time.time())}"
+            (out / f"{name}.jpg").write_bytes(jpg)
+            (out / f"{name}.json").write_text(json.dumps(meta), encoding="utf-8")
+            made.append(name)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=traceback.format_exc()[-1500:]) from exc
+    return {"planches": made}
+
+
+@router.post("/tracking-3d/jobs/{job_id}/planche-vues-avis")
+async def views_board_answers(job_id: int, request: Request, db: Session = Depends(get_db)):
+    from tracking3d import num_learn
+    job = _job(db, _user(request, db), job_id)
+    body = await request.json()
+    name = "".join(ch for ch in str(body.get("planche", "")) if ch.isalnum() or ch in "_-")
+    f = Path(__file__).resolve().parent / "models" / "planches" / f"{name}.json"
+    if not f.exists():
+        raise HTTPException(status_code=404, detail="Planche inconnue.")
+    return {"enregistres": num_learn.record_views(_dir(job), json.loads(f.read_text(encoding="utf-8")),
+                                                  body.get("lignes") or [])}
+
+
+@router.post("/tracking-3d/exporter-vues")
+def export_views_route(request: Request, jobs: str, db: Session = Depends(get_db)):
+    """Exporte les vues étiquetées (models/numeros_vues.npz) pour l'entraînement du lecteur."""
+    import numpy as np
+    from tracking3d import num_learn
+    user = _user(request, db)
+    Xs, ys, gs = [], [], []
+    for jid in [int(x) for x in jobs.split(",") if x.strip().isdigit()]:
+        job = _job(db, user, jid)
+        X, y, g = num_learn.export_views(_dir(job), _video_path(job),
+                                         _config_from_params(json.loads(job.params_json or "{}")))
+        if len(y):
+            Xs.append(X); ys.append(y); gs.append(np.array([f"{jid}:{v}" for v in g]))
+    out = Path(__file__).resolve().parent / "models" / "numeros_vues.npz"
+    np.savez_compressed(out, X=np.concatenate(Xs), y=np.concatenate(ys), g=np.concatenate(gs))
+    return {"vues": int(sum(len(y) for y in ys)), "lisibles": int(sum((y > 0).sum() for y in ys))}
+
+
 @router.get("/tracking-3d/fichier-modele/{nom}")
 def model_file(nom: str, request: Request, db: Session = Depends(get_db)):
     """Télécharge un fichier de models/ (jeux d'apprentissage) pour l'entraînement hors application."""

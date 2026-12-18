@@ -221,3 +221,85 @@ def make_player_board(job_dir, video, cfg, n_players=6, k=10, offset=0, tile=96)
     board = np.vstack([np.vstack([r, np.full((4, r.shape[1], 3), 60, np.uint8)]) for r in rows])
     ok, buf = cv2.imencode(".jpg", board, [cv2.IMWRITE_JPEG_QUALITY, 92])
     return (buf.tobytes() if ok else None), meta
+
+
+# --- vues lisibles : pour les pistes dont le numéro est connu, quelles vues montrent vraiment le numéro --------
+def make_views_board(job_dir, video, cfg, n_players=6, k=10, tile=112):
+    import copy
+    track, k1, cfg2 = ball_learn.job_context(job_dir, copy.deepcopy(cfg))
+    by = player_rows(job_dir)
+    labs = labels(job_dir)
+    seen = {str(v["id"]) for v in views(job_dir)}
+    todo = [pid for pid, a in labs.items() if isinstance(a.get("numero"), int) and pid in by and pid not in seen]
+    rows, meta = [], []
+    for pid in todo[:n_players]:
+        crops = player_crops(job_dir, video, cfg2, by[pid], k=k, track=track, k1=k1, size=tile,
+                             rng=np.random.default_rng(len(seen) + len(meta)))
+        if not crops:
+            continue
+        tiles = []
+        for j, c in enumerate(crops):
+            t = c["img"].copy()
+            cv2.rectangle(t, (0, 0), (18, 16), (0, 0, 0), -1)
+            cv2.putText(t, str(j), (3, 13), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+            tiles.append(t)
+        tiles += [np.zeros((tile, tile, 3), np.uint8)] * (k - len(tiles))
+        lab = np.zeros((tile, 90, 3), np.uint8)
+        a = labs[pid]
+        cv2.putText(lab, "ABCDEFGH"[len(meta)], (4, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2)
+        cv2.putText(lab, f"n {a['numero']}", (4, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
+        cv2.putText(lab, str(a.get("equipe") or "")[:8], (4, 85), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (200, 200, 200), 1)
+        rows.append(np.hstack([lab] + tiles))
+        meta.append({"id": pid, "equipe": a.get("equipe"), "numero": a["numero"],
+                     "crops": [{k_: c[k_] for k_ in ("frame", "u", "v", "r")} for c in crops]})
+    if not rows:
+        return None, []
+    board = np.vstack([np.vstack([r, np.full((4, r.shape[1], 3), 60, np.uint8)]) for r in rows])
+    ok, buf = cv2.imencode(".jpg", board, [cv2.IMWRITE_JPEG_QUALITY, 92])
+    return (buf.tobytes() if ok else None), meta
+
+
+def views(job_dir):
+    f = Path(job_dir) / "numeros_vues.jsonl"
+    if not f.exists():
+        return []
+    return [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
+
+
+def record_views(job_dir, meta, answers):
+    """answers[i] : chaîne des indices des vues où le numéro se lit (« 0379 », « - » aucune, « x » piste fausse)."""
+    out = []
+    for m, ans in zip(meta, answers):
+        ans = str(ans or "").strip()
+        if ans == "x":
+            out.append({"id": m["id"], "piste_fausse": True})
+            continue
+        ok = {int(ch) for ch in ans if ch.isdigit()}
+        for j, c in enumerate(m["crops"]):
+            out.append(dict(c, id=m["id"], equipe=m["equipe"], numero=m["numero"] if j in ok else None))
+    with open(Path(job_dir) / "numeros_vues.jsonl", "a", encoding="utf-8") as f:
+        for r in out:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    return len(out)
+
+
+def export_views(job_dir, video, cfg, size=40, tight=1.2):
+    """Découpes serrées (tight × rayon) des vues étiquetées : (X, numéro ou 0 = illisible, groupe piste)."""
+    import copy
+    from .ball_review import _read
+    _, k1, _ = ball_learn.job_context(job_dir, copy.deepcopy(cfg))
+    X, y, g = [], [], []
+    for a in views(job_dir):
+        if a.get("piste_fausse"):
+            continue
+        img, _, _ = _read(video, a["frame"], k1)
+        if img is None:
+            continue
+        half = int(max(6, tight * a["r"]))
+        x0, y0 = int(a["u"]) - half, int(a["v"]) - half
+        if x0 < 0 or y0 < 0 or x0 + 2 * half > img.shape[1] or y0 + 2 * half > img.shape[0]:
+            continue
+        X.append(cv2.resize(img[y0:y0 + 2 * half, x0:x0 + 2 * half], (size, size), interpolation=cv2.INTER_AREA))
+        y.append(int(a["numero"]) if a.get("numero") else 0)
+        g.append(str(a["id"]))
+    return np.array(X, np.uint8), np.array(y), np.array(g)
