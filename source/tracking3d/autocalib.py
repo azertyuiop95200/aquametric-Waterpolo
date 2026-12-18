@@ -435,6 +435,40 @@ def _pose_from_rope(rays, P, up, w_up=3.0, near=None, w_near=1.0):
     return M, C, np.degrees(np.arccos(np.clip((d * rays).sum(1), -1, 1)))
 
 
+# P1-635 : longueurs de terrain essayées pour contrôler celle qui est réglée (longueurs usuelles parmi les 20–30 m
+# réglables dans « Coder le match », ``analytics.pool.parse_pool_length``). Une longueur fausse (catégorie par défaut 30 m dans un bassin de 25 m) donne une caméra déplacée
+# de plusieurs mètres et des distances, cartes et zones fausses, avec un écart de calibration qui reste petit.
+LENGTH_CANDIDATES_M = (20.0, 25.0, 30.0)
+# Mesuré sur le banc synthétique (bassin de 25 m) : 0,04° avec 25 m, 0,24° avec 30 m, 0,71° avec 20 m.
+LENGTH_SUSPECT_MIN_GAIN_DEG = 0.08
+LENGTH_SUSPECT_RATIO = 0.5
+
+
+def _length_check(solve, best, length):
+    """Compare l'ajustement de la ligne d'eau (sans bord proche, même base pour toutes) avec la longueur réglée et
+    les longueurs usuelles. Renvoie {"longueur_controle": {...}} et, si une autre longueur s'ajuste nettement mieux,
+    "longueur_suspecte_m" (jamais appliquée automatiquement : signalée à vérifier). {} si rien n'est mesurable."""
+    if best is None:
+        return {}
+    err_cfg = float(best[3].mean())
+    tried = {round(float(length), 1): round(err_cfg, 3)}
+    for cand in LENGTH_CANDIDATES_M:
+        if abs(cand - length) < 1.0:
+            continue
+        try:
+            alt = solve(None, length=cand)
+        except Exception:   # contrôle seulement : ne fait jamais échouer la calibration
+            alt = None
+        if alt is not None:
+            tried[cand] = round(float(alt[3].mean()), 3)
+    best_len = min(tried, key=tried.get)
+    out = {"longueur_controle": {"reglee_m": round(float(length), 1), "erreur_deg_par_longueur": tried}}
+    if (best_len != round(float(length), 1) and tried[best_len] <= LENGTH_SUSPECT_RATIO * err_cfg
+            and err_cfg - tried[best_len] >= LENGTH_SUSPECT_MIN_GAIN_DEG):
+        out["longueur_suspecte_m"] = best_len
+    return out
+
+
 def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step_s=0.4,
                    progress=None, log=lambda *a: None, per_pair=20, kf_every_s=2.0, block=120) -> CameraTrack:
     import time as _t
@@ -618,7 +652,7 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
             near = Dn[sel[np.linspace(0, len(sel) - 1, min(60, len(sel))).astype(int)]]
         log(f"bord proche : {int(on_n.sum())}/{len(Dn)} pixels alignés, étendue {span:.0f}°"
             + ("" if near is not None else " -> non utilisé"))
-    def _solve(near_rays):
+    def _solve(near_rays, length=length):
         best = None
         for zone in (5.0, 6.0):
             o = [(ext["rl"][0], 0.0), (ext["rl"][1], 2.0), (ext["yl"][0], 2.0), (ext["yl"][1], zone),
@@ -640,6 +674,7 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
         return best
 
     best = _solve(None)
+    length_check = _length_check(_solve, best, length)
     near_used = False
     if near is not None and best is not None:
         with_near = _solve(near)
@@ -671,6 +706,8 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
         "bord_proche": "utilisé" if near_used else "non visible ou incohérent",
         "methode": "automatique (décor + ligne d'eau du bord opposé" + (" + bord proche)" if near_used else ")"),
     }
+    if length_check:
+        quality.update(length_check)
     log(json.dumps(quality, ensure_ascii=False))
     prog(70, f"Calibration auto terminée (écart ~{quality['erreur_m_approx']} m sur le bord opposé)")
     tr = CameraTrack(np.array(times), rot, fs * (W / WORK_W), C, (W, Hh), quality)
@@ -737,6 +774,13 @@ class PiecewiseTrack:
                         "erreur_deg": worst("erreur_deg"),
                         "camera_m": [round(float(v), 1) for v in self.center],
                         "detail": [p.quality for p in self.pieces]}
+        # P1-635 : longueur suspecte seulement si la majorité des fenêtres contrôlées désigne la même
+        checked = [p.quality for p in self.pieces if p.quality.get("longueur_controle")]
+        sus = [q.get("longueur_suspecte_m") for q in checked]
+        if checked:
+            top = max(set(sus), key=sus.count)
+            if top is not None and sus.count(top) * 2 > len(checked):
+                self.quality["longueur_suspecte_m"] = top
         self._mid = np.array([(p.times[0] + p.times[-1]) / 2 for p in self.pieces])
 
     def piece_at(self, t):

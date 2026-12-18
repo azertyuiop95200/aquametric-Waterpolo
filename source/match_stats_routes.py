@@ -722,6 +722,8 @@ def build_stats_report(db: Session, match: Match) -> str:
     if tracking and tracking.get("longueur_m") and abs(float(tracking["longueur_m"]) - pool.length) > 0.01:
         banner += (f" Attention : le suivi vidéo a été calculé sur un terrain de {float(tracking['longueur_m']):g} m ; "
                    "relancez le suivi pour l'aligner sur la longueur actuelle.")
+    elif tracking and (tracking.get("quality") or {}).get("longueur_bassin"):
+        banner += " " + str(tracking["quality"]["longueur_bassin"])   # P1-635 : longueur réglée suspecte
     if not tracking:
         state_note = _tracking_state_note(db, match)
         if state_note:

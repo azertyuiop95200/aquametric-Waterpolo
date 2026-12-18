@@ -3347,6 +3347,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   sans aucun mouvement. FAIT : mouvement minimal exigé (`MIN_MOTION_FOR_MOMENT` = 0,01 ≈ 0,55 niveau de gris moyen) ;
   vidéo animée inchangée. `tests/test_static_video_no_activity_p1_378.py` (3 tests, 2 échouent sans le correctif).
 
+- [x] **P1-635 Longueur de terrain réglée fausse non détectée par le suivi vidéo** (passage 360) Sonde de bout en bout
+  (vidéo synthétique de bassin de 25 m avec joueuses et ballon, importée en 2 fichiers, catégorie « Men » → terrain
+  par défaut 30 m) : suivi « terminé », écart de calibration affiché 0,12 m, mais caméra retrouvée à y = -15 m / 8,4 m
+  de haut au lieu de -9 m / 7 m (×1,2 sur toute la longueur) → positions, distances, cartes, zones des 6 m faussées
+  sans aucun avertissement. Mesuré : la ligne d'eau du bord opposé s'ajuste à 0,04° avec 25 m, 0,24° avec 30 m,
+  0,71° avec 20 m. FAIT : `tracking3d/autocalib.py::_length_check` (ajustement refait sans bord proche pour 20 / 25 /
+  30 m, +~0 s mesuré ; `longueur_controle` + `longueur_suspecte_m` si une autre longueur ajuste ≤ 50 % de l'erreur et
+  gagne ≥ 0,08° ; majorité des fenêtres pour `PiecewiseTrack`), `services/tracking_setup.py::pool_length_note`
+  (majorité des parties d'une vidéo multi-fichiers), `tracking_routes.py` (message de l'état du suivi + qualité
+  `longueur_bassin`), `match_stats_routes.py` (bandeau du rapport statistique). SIGNALÉ seulement, jamais appliqué.
+  `tests/test_pool_length_check_p1_635.py` (6 tests dont 1 de bout en bout sur vidéo synthétique, sans simulation).
+  Reste : seuils à confirmer sur vraies vidéos 1080p (même condition que P0-10 (e)).
+
 ### P2 — exhaustivité
 
 - [x] **P2-383** (passage 248) Impression / « Enregistrer en PDF » (Ctrl+P) du rapport statistique et des pages de l'application : aucune feuille `@media print`. Sonde Chromium (PDF A4) : barres du comparatif et pastilles d'équipe absentes (fonds non imprimés), colonne « Données nécessaires » de la couverture coupée au bord droit (`td{white-space:nowrap}`), menus / liens d'export / navigation de sections imprimés, thème sombre du système appliqué au papier ; page résultat : lien « Aller au contenu », barre latérale, sélecteur de langue, champ fichier et boutons imprimés, texte clair du thème sombre. FAIT : `analytics/report.py::CSS` (thème clair forcé, nav masquée, cellules qui reviennent à la ligne, tableaux non défilants, `print-color-adjust:exact` sur barres / pastilles / SVG, pas de coupure dans une ligne / tuile / graphique), barre de liens de `/statistiques` marquée `noprint` ; `static/simple.css` (feuille d'impression commune : chrome de l'appli masqué, texte noir sur blanc). Écran inchangé. `tests/test_report_print_p2_383.py` (3 tests, échouent sans le correctif).

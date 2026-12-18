@@ -59,6 +59,30 @@ def team_split_note(quality: dict | None) -> str | None:
             + ". Les mesures par équipe du suivi vidéo (occupation, bloc, distances, marquage) ne sont pas exploitables.")
 
 
+def pool_length_note(cal: dict | None, length_m: float) -> str | None:
+    """P1-635 : avertissement si la ligne d'eau du bord opposé s'ajuste nettement mieux à une autre longueur de
+    terrain que celle réglée (calibration seule ou majorité des parties d'une vidéo en plusieurs fichiers)."""
+    cal = cal or {}
+    parts = cal.get("parties") or []
+    if parts:
+        sus = [p.get("longueur_suspecte_m") for p in parts]
+        top = max(set(sus), key=sus.count) if sus else None
+        suspect = top if top is not None and sus.count(top) * 2 > len(sus) else None
+    else:
+        suspect = cal.get("longueur_suspecte_m")
+    try:
+        suspect = float(suspect) if suspect is not None else None
+    except (TypeError, ValueError):
+        suspect = None
+    if suspect is None or abs(suspect - float(length_m)) < 1.0:
+        return None
+    fmt = lambda v: f"{v:g}".replace(".", ",")
+    return (f"Longueur du terrain à vérifier : la ligne d'eau du bord opposé correspond nettement mieux à un terrain "
+            f"de {fmt(suspect)} m qu'aux {fmt(float(length_m))} m réglés. Si le bassin mesure {fmt(suspect)} m, "
+            "corrigez la longueur dans « Coder le match » puis relancez le suivi : avec une longueur fausse, "
+            "positions, distances, cartes et zones sont faussées.")
+
+
 AUTO_CALIBRATION_NOTE = ("calibration automatique : « erreur_calibration_m » = écart d'ajustement sur la ligne d'eau du "
                          "bord opposé seulement ; côté caméra non contrôlé (jusqu'à ~0,8 m d'écart mesuré sur vidéo "
                          "synthétique) — positions et distances à ~1 m près, à vérifier")

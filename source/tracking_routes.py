@@ -266,7 +266,10 @@ def _run_tracking(match_id: int) -> None:
         if str(cal.get("methode") or "").startswith("automatique"):
             from services.tracking_setup import AUTO_CALIBRATION_NOTE
             data["quality"]["precision_calibration"] = AUTO_CALIBRATION_NOTE
-        from services.tracking_setup import team_split_note
+        from services.tracking_setup import pool_length_note, team_split_note
+        length_note = pool_length_note(cal, pool.length)
+        if length_note:
+            data["quality"]["longueur_bassin"] = length_note
         split = team_split_note(data["quality"])
         if split:
             data["quality"]["attribution_equipes"] = split
@@ -282,6 +285,8 @@ def _run_tracking(match_id: int) -> None:
                        f"(caméra), {q.get('moy_joueuses_par_image', 0):.1f} joueuses suivies par image en moyenne.")
         if split:
             row.message += " " + split
+        if length_note:
+            row.message += " " + length_note
         if q.get("parties_non_mesurees"):
             from services.accords import pl
             n_nm = q['parties_non_mesurees']
@@ -317,6 +322,8 @@ def _auto_calibration(video: Path, cal: dict, pool: Pool, info: dict, start_s: f
     err = quality.get("erreur_m_approx")
     out["erreur_m"] = round(float(err), 3) if isinstance(err, (int, float)) else None
     out["erreur_mesurable"] = False
+    if quality.get("longueur_suspecte_m"):          # P1-635 : signalé, jamais appliqué
+        out["longueur_suspecte_m"] = quality["longueur_suspecte_m"]
     return out
 
 
@@ -377,6 +384,7 @@ def _run_parts(db: Session, row: MatchTracking, video: Path, cal: dict, pool: Po
             res.setdefault("quality", {})["erreur_calibration_m"] = seg_cal.get("erreur_m")  # P1-340
             results.append((seg, res))
             per_part.append({"partie": seg["partie"], "erreur_m": seg_cal.get("erreur_m"),
+                             "longueur_suspecte_m": seg_cal.get("longueur_suspecte_m"),
                              "image_cle_s": seg_cal.get("image_cle_s"), "points": seg_cal.get("points")})
         except ValueError as exc:   # calibration ou suivi impossible sur cette partie : dit, pas deviné
             failures.append({**seg, "raison": str(exc)[:300]})
