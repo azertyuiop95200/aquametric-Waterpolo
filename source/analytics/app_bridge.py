@@ -760,7 +760,8 @@ SITUATION_SHOT_TYPES.update(SITUATION_ONLY_TYPES)
 SHOT_TECHNIQUE_TYPES = {
     **{k: 'lob' for k in ('lob', 'lobs', 'lob_shot', 'lobe', 'tir_lobe', 'tir_en_lob', 'lob_tir', 'tir_lob')},
     **{k: 'tir dévié' for k in ('tir_devie', 'deflected_shot', 'shot_deflected')},  # P2-396
-    **{k: 'revers' for k in ('backhand', 'backhand_shot', 'back_hand', 'revers', 'tir_en_revers', 'tir_revers')},
+    **{k: 'revers' for k in ('backhand', 'backhand_shot', 'back_hand', 'revers', 'tir_en_revers', 'tir_revers',
+                                  'tir_de_revers')},  # P2-663 : « But de revers »
     **{k: 'tir à rebond' for k in ('skip_shot', 'bounce_shot', 'tir_a_rebond', 'tir_rebond', 'tir_rebondi')},
     **{k: 'tir poussé' for k in ('push_shot', 'tir_pousse')},
     **{k: 'tir balayé' for k in ('sweep_shot', 'tir_balaye')},
@@ -3224,8 +3225,8 @@ def _type_without_brackets(type_value):
     head = _norm_name(re.split(r'[(\[]', raw, maxsplit=1)[0]).replace(' ', '_').strip('_')
     if _vocab(head, TYPE_SYNONYMS) == 'perte':
         return type_value  # « Perte (30 s) », « Turnover (30s) » : raison de la perte lue par P2-646, jamais effacée
-    if key and (key in TYPE_SYNONYMS or _known_type_word(key)):
-        return key
+    if key and (key in TYPE_SYNONYMS or _known_type_word(key) or _goal_as_shot_type(key)):
+        return key  # P2-663 : « But (revers) » = « But revers » (but qualifié, P2-402), comme « But (lob) »
     return type_value
 
 
