@@ -160,7 +160,7 @@ def _same_object(p,q,kind,w,h,scale):
         # rayon : un bord de visage ou une protection d'oreille est plus bas), de tailles voisines (même profondeur) et
         # assez écartés pour ne pas se recouvrir (≥ 1,7 rayon) ; tout autre cas reste fusionné comme avant.
         rp,rq=radius(p),radius(q);big=max(rp,rq)
-        return not (min(rp,rq)>=.6*big and abs(p['y']-q['y'])*h<.5*big and d>=1.7*big)
+        return not (min(rp,rq)>=.6*big and d>=1.7*big and (abs(p['y']-q['y'])*h<.5*big or abs(p['x']-q['x'])*w>=1.4*big))
     # P1-645 : « SOUS » = au moins un demi-rayon plus bas. Deux bonnets côte à côte à la même hauteur (défenseuse à
     # ~0,5 m sur le côté de l'attaquante, côté lointain du bassin : 13-17 px) n'étaient plus qu'un seul.
     return d<max(radius(p),radius(q)) or (p['y']-q['y'])*h>=.5*radius(q)

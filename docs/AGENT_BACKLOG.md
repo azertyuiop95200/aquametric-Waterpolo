@@ -3435,8 +3435,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   avant (bord de visage plus bas, protection d'oreille plus petite). Après : 3 cas sur 360 (JPEG 70, r = 5-7).
   Banc P2-307 (H.264) identique : rappel 0,993, fausses têtes 0,817 / image. Bout en bout : 7 joueuses A par image,
   distance de l'équipe ≥ 85 % de la vérité. `tests/test_same_colour_side_by_side_p1_649.py` (23 tests, 13 échouent
-  sans le correctif dont le bout en bout). Reste : bonnets presque superposés (< 1,7 rayon, une seule composante non
-  allongée) et décalés en hauteur (l'une un peu derrière l'autre en diagonale) toujours fusionnés.
+  sans le correctif dont le bout en bout).
+  SUITE (même passage) : coéquipière un peu DERRIÈRE et sur le côté (diagonale : dy = -0,6 à -1,5 r, dx ≥ r, centres
+  à 2,2 r - 17 px) : 69 cas sur 80 → 1 bonnet. Même règle étendue : décalage horizontal ≥ 1,4 rayon suffit aussi (un
+  bord de visage est SOUS le visage, à ≤ 1,3 rayon de côté : P1-639). Après : 6 / 80 ; côte à côte toujours 3 / 360 ;
+  banc P2-307 identique (rappel 0,993, fausses têtes 0,817) ; détection / suivi ×10 fichiers : 63 passés. Tests
+  diagonale ajoutés (8). Reste : bonnets presque superposés (< 1,7 rayon, une seule composante non allongée).
 - [x] **P1-645 Deux bonnets adverses côte à côte fusionnés en un** (passage 364) Sonde `detect` : paire A/B à la même
   profondeur, centres à 13-17 px (≈ 0,5 m au fond du bassin, 720p) → 1 seul bonnet (20 cas sur 198) : la règle de
   P1-642 « candidat SOUS le bonnet retenu = bord du visage » s'appliquait dès 0 px de décalage vertical. Bout en bout

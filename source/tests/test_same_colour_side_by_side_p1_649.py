@@ -45,7 +45,7 @@ def test_same_colour_side_by_side_are_two_caps(cap, quality, r, dx, dy):
 def test_lower_or_smaller_same_colour_blob_stays_merged(cap):
     """Une tache de même couleur plus BASSE (bord du visage) ou bien plus PETITE (protection d'oreille) près d'un bonnet
     n'est pas une 2e joueuse : un seul bonnet, comme avant."""
-    for extra in [((636, 422), 5), ((635, 414), 3), ((634, 418), 3)]:
+    for extra in [((628, 424), 4), ((635, 414), 3), ((634, 418), 3)]:
         img = np.zeros((H, W, 3), np.uint8)
         img[:] = WATER
         _player(img, 622, 414, 6, cap)
@@ -89,3 +89,14 @@ def test_tracking_counts_both_teammates_swimming_side_by_side(tmp_path):
     truth = sum(sv.ground_truth_distance(v) for (t, _k), v in gt.items() if t == 'A')
     ph = spatial.track_physics({i: t for i, t in tr['tracks'].items() if t['team'] == 'A'})
     assert sum(v['distance_m'] for v in ph.values()) > 0.85 * truth
+
+
+@pytest.mark.parametrize("cap", [DARK, LIGHT])
+@pytest.mark.parametrize("r,dx,dy", [(5, 10, -5), (6, 12, -6), (6, 14, -6), (7, 14, -4)])
+def test_same_colour_diagonal_pair_are_two_caps(cap, r, dx, dy):
+    """Coéquipière un peu DERRIÈRE et sur le côté (en diagonale, ~0,5-0,8 m) : deux bonnets, plus une seule joueuse."""
+    img = np.zeros((H, W, 3), np.uint8)
+    img[:] = WATER
+    for u, v in sorted([(622, 414), (622 + dx, 414 + dy)], key=lambda p: p[1]):
+        _player(img, u, v, r, cap)
+    assert len(_heads(img)) == 2
