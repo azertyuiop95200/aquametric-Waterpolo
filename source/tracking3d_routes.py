@@ -1549,8 +1549,8 @@ def next_player(job_id: int, request: Request, db: Session = Depends(get_db)):
         res = _NUM_RESERVED.setdefault(job_id, {})
         for k in [k for k, v in res.items() if now - v > 300]:
             res.pop(k)
-        # R45 : pas les gardiennes (1 ou 13, règle) ; d'abord les pistes d'une joueuse de l'effectif dont le numéro
-        # n'est pas encore connu (une joueuse = plusieurs pistes : on ne redemande pas une joueuse déjà lue)
+        # R45 : d'abord les pistes d'une joueuse de l'effectif dont le numéro n'est pas encore connu (une joueuse =
+        # plusieurs pistes : on ne redemande pas une joueuse déjà lue). Gardiennes : 1 ou 13 (remplacement possible)
         slot_of, slot_num = {}, {}
         eff = d / "resultats" / "effectif.json"
         if eff.exists():
@@ -1560,7 +1560,7 @@ def next_player(job_id: int, request: Request, db: Session = Depends(get_db)):
                     slot_of[str(q)] = lab
                     if isinstance(done.get(str(q), {}).get("numero"), int):
                         slot_num[lab] = True
-        cand = [p for p in by if p not in done and p not in res and len(by[p]) >= 40 and not by[p][0].get("gk")]
+        cand = [p for p in by if p not in done and p not in res and len(by[p]) >= 40]
         order = sorted(cand, key=lambda p: (slot_of.get(p) is None, slot_num.get(slot_of.get(p), False), -len(by[p])))
         if not order:
             return Response(status_code=204)

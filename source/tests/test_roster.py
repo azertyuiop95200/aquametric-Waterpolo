@@ -60,3 +60,17 @@ def test_number_owned_by_one_player():
     out, _ = consolidate(players, cfg, fps, n, numbers=nums, log=lambda *a: None)
     labels = [p["label"] for p in out.values()]
     assert len(labels) == len(set(labels))
+
+
+def test_goalkeeper_substitution_1_to_13():
+    fps, n = 5, 400
+    cfg = types.SimpleNamespace(team_a=types.SimpleNamespace(label="G", name="Granville"),
+                                team_b=types.SimpleNamespace(label="C", name="CNM"))
+    players = {}
+    for i, (a, b, num) in enumerate([(0, 90, 1), (100, 190, None), (210, 290, 13), (300, 399, None)], start=1):
+        tr = np.full((n, 2), np.nan); tr[a:b] = (1.0, 10.0)
+        players[i] = {"team": "A", "cls": "GK", "traj": tr, "pix": None, "track_ids": [i]}
+    nums = {"1": 1, "3": 13}
+    out, _ = consolidate(players, cfg, fps, n, numbers=nums, log=lambda *a: None)
+    lab = {p["label"]: p["pistes"] for p in out.values()}
+    assert lab == {"GG1": [1, 2], "GG13": [3, 4]}

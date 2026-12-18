@@ -166,6 +166,21 @@ def _duplicate(pc, slots):
     return False
 
 
+def _gk_groups(slot):
+    """Place de gardienne séparée par numéro (1 titulaire, 13 remplaçante). Un morceau non lu prend le numéro
+    du morceau lu le plus proche dans le temps (un changement de gardienne est rare) ; aucun lu : le 1."""
+    pcs = sorted(slot.pieces, key=lambda q: int(q["idx"][0]))
+    known = [(int(q["idx"][0]), int(q["idx"][-1]), q["gnum"]) for q in pcs if q.get("gnum") in GK_NUMBERS]
+    by = {}
+    for q in pcs:
+        num = q.get("gnum") if q.get("gnum") in GK_NUMBERS else None
+        if num is None and known:
+            a, b = int(q["idx"][0]), int(q["idx"][-1])
+            num = min(known, key=lambda t: max(t[0] - b, a - t[1], 0))[2]
+        by.setdefault(num if num is not None else 1, []).append(q)
+    return sorted(by.items())
+
+
 def consolidate(players, cfg, fps, n, numbers=None, log=print):
     """Ramène les pistes à un effectif de water-polo (au plus 6 de champ + 1 gardienne par équipe)."""
     teams = {"A": cfg.team_a, "B": cfg.team_b}
@@ -179,6 +194,10 @@ def consolidate(players, cfg, fps, n, numbers=None, log=print):
             # rangement dans l'ordre du temps (comme un suivi) : chaque morceau continue la place libre
             # dont la dernière position est la plus proche, joignable à la nage
             ps.sort(key=lambda p: int(p["idx"][0]))
+            if gk:
+                # une seule gardienne à la fois dans l'eau, mais elle peut être remplacée (1 <-> 13) : on range
+                # sans contrainte de numéro, puis on sépare la place par numéro lu (plus bas)
+                ps = [{**p, "gnum": p["num"], "num": None} for p in ps]
             slots = [_Slot(n) for _ in range(1 if gk else FIELD_SLOTS)]
             for pc in ps:
                 if _duplicate(pc, slots):
@@ -219,18 +238,26 @@ def consolidate(players, cfg, fps, n, numbers=None, log=print):
             for s in slots:
                 if not s.occ.any():
                     continue
-                gid += 1
-                k += 1
-                tr = np.full((n, 2), np.nan)
-                tr[s.occ] = s.xy[s.occ]
-                num = s.num if s.num is not None else (1 if gk else None)   # gardienne non lue : le 1 (titulaire)
-                if num is not None:
-                    label = f"G{tc.label}{num}" if gk else f"{tc.label}{num}"
-                else:
-                    label = f"{tc.label}?{k}"
-                out[gid] = {"cls": "GK" if gk else team, "team": team, "team_name": tc.name, "number": num,
-                            "label": label, "traj": tr, "pix": s.pix, "track_ids": s.track_ids,
-                            "pistes": sorted(s.pids, key=str)}
+                groups = _gk_groups(s) if gk else [(s.num, s.pieces)]
+                for num, pcs in groups:
+                    gid += 1
+                    k += 1
+                    tr = np.full((n, 2), np.nan)
+                    pix = None
+                    for q in pcs:
+                        tr[q["idx"]] = q["xy"]
+                        if q["pix"] is not None:
+                            if pix is None:
+                                pix = np.full((n, q["pix"].shape[1]), np.nan)
+                            pix[q["idx"]] = q["pix"]
+                    if num is not None:
+                        label = f"G{tc.label}{num}" if gk else f"{tc.label}{num}"
+                    else:
+                        label = f"{tc.label}?{k}"
+                    out[gid] = {"cls": "GK" if gk else team, "team": team, "team_name": tc.name, "number": num,
+                                "label": label, "traj": tr, "pix": pix,
+                                "track_ids": [t for q in pcs for t in q["track_ids"]],
+                                "pistes": sorted({q["pid"] for q in pcs}, key=str)}
     stats["joueuses"] = len(out)
     stats["composition"] = {p["label"]: [str(q) for q in p["pistes"]] for p in out.values()}
     log(f"      effectif : {stats['pistes']} pistes -> {stats['morceaux']} morceaux -> {stats['joueuses']} joueuses "
