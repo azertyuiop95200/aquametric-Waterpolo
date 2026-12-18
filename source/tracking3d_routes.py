@@ -1143,6 +1143,28 @@ def ball_boards(job_id: int, request: Request, nb: int = 4, lignes: int = 6, cas
     return {"planches": made, "dossier": str(out)}
 
 
+@router.post("/tracking-3d/jobs/{job_id}/exporter-avis-joueuses")
+def export_player_answers(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """Images entières des réponses de la page joueuses-verif (+ les réponses) vers models/planches, pour
+    réapprendre le tri des bonnets hors du PC."""
+    import traceback
+    from tracking3d import ball_review
+    job = _job(db, _user(request, db), job_id)
+    f = _dir(job) / "joueuses_avis.jsonl"
+    if not f.exists():
+        return {"images": []}
+    rows = [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
+    out = _boards_dir(keep=200)
+    params = json.loads(job.params_json or "{}")
+    try:
+        names = ball_review.export_frames(_dir(job), _video_path(job), _config_from_params(params), out,
+                                          prefix=f"av{job_id}", forced=[r["frame"] for r in rows])
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=traceback.format_exc()[-1500:]) from exc
+    (out / f"av{job_id}_reponses.json").write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+    return {"images": names, "reponses": len(rows)}
+
+
 @router.post("/tracking-3d/jobs/{job_id}/exporter-images")
 def export_images(job_id: int, request: Request, nb: int = 6, graine: int = 0, db: Session = Depends(get_db)):
     """R44 : images entières + masque de l'eau + rayon attendu + détections actuelles (models/planches/*.npz)."""

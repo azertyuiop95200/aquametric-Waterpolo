@@ -692,7 +692,7 @@ def make_detection_board(job_dir, video, cfg, n_frames=3, seed=None):
     return (buf.tobytes() if ok else None), meta
 
 
-def export_frames(job_dir, video, cfg, out_dir, n=6, seed=None, prefix="ex"):
+def export_frames(job_dir, video, cfg, out_dir, n=6, seed=None, prefix="ex", forced=None):
     """R44 : images entières du quart-temps pour mettre au point la détection hors du PC : image (JPEG),
     masque de l'eau des bonnets, carte du rayon attendu d'un bonnet (px, grille de 16 px) et détections
     actuelles. Un fichier .npz par image."""
@@ -710,6 +710,8 @@ def export_frames(job_dir, video, cfg, out_dir, n=6, seed=None, prefix="ex"):
     frames = sorted(frames)
     rng = np.random.default_rng(seed)
     pick = sorted(rng.choice(frames, size=min(n, len(frames)), replace=False)) if frames else []
+    if forced is not None:
+        pick = sorted(set(int(f) for f in forced))
     sorter = cap_learn.load_sorter(job_dir)
     names = []
     for fr in pick:
