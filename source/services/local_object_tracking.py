@@ -23,9 +23,14 @@ def detect(frame, max_ball=12, max_heads=24):
         x,y,r=int(x),int(y),max(3,int(r));roi=mask[max(0,y-r):min(h,y+r+1),max(0,x-r):min(w,x+r+1)]
         return float(np.mean(roi>0)) if roi.size else 0.
     for cls,mask in [('ball_candidate',pink),('cap_dark',dark),('cap_light',light),('cap_red',red)]:
-        n,_,stats,centres=cv2.connectedComponentsWithStats(mask,connectivity=8)
+        n,labels,stats,centres=cv2.connectedComponentsWithStats(mask,connectivity=8)
+        blobs=[]
         for i in range(1,n):
-            x,y,bw,bh,a=map(int,stats[i]);cx,cy=map(float,centres[i]);ball=cls=='ball_candidate'
+            blob=(*map(int,stats[i]),*map(float,centres[i]))
+            parts=[blob] if cls=='ball_candidate' else _split_touching_caps(labels,i,blob,scale,skin)
+            blobs.extend((*b,(cls,i) if len(parts)>1 else None) for b in parts)
+        for x,y,bw,bh,a,cx,cy,split in blobs:
+            ball=cls=='ball_candidate'
             if not ((5 if ball else 12)*scale**2<=a<=(600 if ball else 1250)*scale**2 and 2*scale<=bw<= (35 if ball else 52)*scale and 2*scale<=bh<=(35 if ball else 52)*scale):continue
             ratio=bw/bh;fill=a/(bw*bh)
             if not .48<=ratio<=2.1 or fill<.30:continue
@@ -37,7 +42,7 @@ def detect(frame, max_ball=12, max_heads=24):
             if wr<(.24 if ball else .27) or (not ball and sr<.045 and sb<.3*a):continue
             shape=min(ratio,1/ratio)*fill
             score=.50*shape+.35*wr+.15*(min(a/(120*scale**2),1) if ball else min(sr/.18,1))
-            result.append(dict(kind='ball' if ball else 'head',colour=cls,x=round(cx/w,6),y=round(cy/h,6),bbox=[round(x/w,6),round(y/h,6),round((x+bw)/w,6),round((y+bh)/h,6)],ranking_score=round(score,6),status='candidate'))
+            result.append(dict(kind='ball' if ball else 'head',colour=cls,x=round(cx/w,6),y=round(cy/h,6),bbox=[round(x/w,6),round(y/h,6),round((x+bw)/w,6),round((y+bh)/h,6)],ranking_score=round(score,6),status='candidate',_split=split))
     out=[]
     for kind,limit in [('ball',max_ball),('head',max_heads)]:
         kept=[]
@@ -46,11 +51,64 @@ def detect(frame, max_ball=12, max_heads=24):
             kept.append(p)
             if len(kept)>=limit:break
         if kind=='head':kept=_drop_chin_rims(kept,w,h)
-        out.extend(kept)
+        out.extend({k:v for k,v in p.items() if k!='_split'} for p in kept)
     return out
 
+def _split_touching_caps(labels,i,blob,scale,skin=None):
+    """P1-643 : deux bonnets de MÊME couleur qui se touchent (coéquipières l'une derrière l'autre, à moins de ~2 rayons
+    à l'image : ~0,6-0,9 m dans la profondeur) formaient UNE seule composante connexe, donc un seul bonnet au centre
+    des deux : 1 joueuse perdue (banc synthétique : 5 joueuses sur 6 par image, distance de l'équipe -20 %). Une
+    composante allongée (≥ 1,3 fois plus haute que large ou l'inverse) dont la carte de distance a DEUX sommets distants
+    d'au moins 1,2 rayon et séparés par un col (≤ 0,9 × le plus petit sommet : deux disques, pas une ellipse dont la
+    crête n'a qu'un sommet ; le liseré clair de compression autour des visages comble en partie le col) est coupée en
+    deux bonnets. Un
+    bonnet rond (même troué par son numéro, trous bouchés) n'est jamais coupé. Les deux morceaux restent des
+    candidats soumis aux mêmes contrôles (eau, visage) que tout bonnet. Sommets de moins de 3 px (720p) ignorés : un
+    numéro foncé (trait du « 7 ») n'est pas une paire de bonnets. Les deux disques doivent expliquer la forme (≥ 75 %
+    de recouvrement dans les deux sens) : une bande de flotteurs ou une structure hors bassin n'est pas coupée. Aucun
+    des deux disques ne doit contenir de peau (> 15 %) : un bonnet et le liseré clair autour de son visage ne font
+    pas deux bonnets."""
+    x,y,bw,bh,a,cx,cy=blob
+    if max(bw,bh)<1.3*min(bw,bh) or min(bw,bh)<4*scale:return [blob]
+    roi=(labels[y:y+bh,x:x+bw]==i).astype(np.uint8)
+    # Trous bouchés seulement s'ils sont petits (≤ 1/4 : numéro du bonnet) : un grand trou est un visage entouré d'un liseré
+    # clair (compression), qui ne doit pas devenir un 2e disque plein.
+    contours,hier=cv2.findContours(roi,cv2.RETR_CCOMP,cv2.CHAIN_APPROX_NONE)
+    filled=roi.copy()
+    for c,hh in zip(contours,hier[0]):
+        if hh[3]>=0 and cv2.contourArea(c)<.25*a:cv2.drawContours(filled,[c],-1,1,-1)
+    dt=cv2.distanceTransform(np.pad(filled,1),cv2.DIST_L2,5)[1:-1,1:-1]
+    peaks=np.argwhere((dt>=cv2.dilate(dt,np.ones((3,3),np.uint8)))&(dt>=2))
+    if len(peaks)<2:return [blob]
+    peaks=sorted(peaks,key=lambda p:-dt[p[0],p[1]])
+    p1=peaks[0];r1=float(dt[p1[0],p1[1]])
+    for p2 in peaks[1:]:
+        r2=float(dt[p2[0],p2[1]]);sep=hypot(*(p1-p2))
+        if sep<max(3.,1.2*r2) or r2<max(.6*r1,3*scale):continue
+        m=max(2,int(sep*2))
+        line=[dt[int(round(p1[0]+(p2[0]-p1[0])*k/m)),int(round(p1[1]+(p2[1]-p1[1])*k/m))] for k in range(m+1)]
+        if min(line)>.9*r2:continue
+        discs=np.zeros_like(filled)
+        for (py,px),r in [(p1,r1),(p2,r2)]:cv2.circle(discs,(int(px),int(py)),int(round(r)),1,-1)
+        both=float(np.count_nonzero(discs&filled))
+        if both<.75*np.count_nonzero(filled) or both<.75*np.count_nonzero(discs):return [blob]
+        if skin is not None:
+            sk=skin[y:y+bh,x:x+bw]>0
+            for (py,px),r in [(p1,r1),(p2,r2)]:
+                one=np.zeros_like(filled);cv2.circle(one,(int(px),int(py)),int(round(r)),1,-1)
+                if np.count_nonzero(sk&(one>0))>.15*np.count_nonzero(one):return [blob]
+        out=[]
+        for (py,px),r in [(p1,r1),(p2,r2)]:
+            R=int(round(r));d=int(round(2*r))
+            out.append((x+int(px)-R,y+int(py)-R,d,d,int(round(np.pi*r*r)),float(x+px),float(y+py)))
+        return out
+    return [blob]
+
 def _same_object(p,q,kind,w,h,scale):
-    """Doublon à supprimer ? Ballon : < 9 px (720p). Bonnets de MÊME couleur : < 17 px. P1-642 : deux bonnets de
+    """Doublon à supprimer ? Ballon : < 9 px (720p). Bonnets de MÊME couleur : < 17 px, sauf les deux bonnets issus
+    d'une même composante coupée par `_split_touching_caps` (P1-643), jamais refusionnés. (Un seuil en rayons au lieu
+    de 17 px a été essayé : le bord clair sous le visage, séparé du bonnet, redevenait une 2e tête : +0,5 fausse tête
+    par image sur le banc P2-307.) P1-642 : deux bonnets de
     couleurs DIFFÉRENTES (foncé / clair / rouge) à moins de 17 px étaient aussi fusionnés : l'adversaire collée à la
     pointe (défenseuse à ~0,6 m derrière l'attaquante, cas courant) disparaissait du suivi pendant tout le marquage
     (banc synthétique : 1 joueuse sur 6 jamais vue, distance de son équipe -23 %). Couleurs différentes = même objet
@@ -60,9 +118,10 @@ def _same_object(p,q,kind,w,h,scale):
     d=hypot((p['x']-q['x'])*w,(p['y']-q['y'])*h)
     if kind=='ball':return d<9*scale
     if d>=17*scale:return False
-    if p['colour']==q['colour']:return True
     def radius(o):
         x0,y0,x1,y1=o['bbox'];return max((x1-x0)*w,(y1-y0)*h)/2
+    if p['_split'] is not None and p['_split']==q['_split']:return False
+    if p['colour']==q['colour']:return True
     return d<max(radius(p),radius(q)) or p['y']>=q['y']
 
 def _drop_chin_rims(heads,w,h):
