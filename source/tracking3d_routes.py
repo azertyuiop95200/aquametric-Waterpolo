@@ -1423,10 +1423,16 @@ def next_player(job_id: int, request: Request, db: Session = Depends(get_db)):
         order = [p for p in sorted(by, key=lambda p: -len(by[p])) if p not in done and p not in res and len(by[p]) >= 40]
         if not order:
             return Response(status_code=204)
-        pid = order[0]
-        res[pid] = now
         track, k1, cfg2 = ball_learn.job_context(d, copy.deepcopy(cfg))
-        crops = num_learn.player_crops(d, _video_path(job), cfg2, by[pid], k=10, size=128, track=track, k1=k1)
+        crops, pid = [], None
+        for pid in order[:6]:                     # pistes sans vue exploitable (bord d'image) : on passe
+            res[pid] = now
+            crops = num_learn.player_crops(d, _video_path(job), cfg2, by[pid], k=10, size=128, track=track, k1=k1)
+            if len(crops) >= 3:
+                break
+            num_learn.record(d, [{"id": pid, "equipe": by[pid][0]["equipe"], "numero": None, "source": "sans_vue"}])
+        if len(crops) < 3:
+            return Response(status_code=204)
         team = "A" if by[pid][0]["equipe"] == cfg.team_a.name else "B"
         prop = None
         mp = Path(__file__).resolve().parent / "models" / "numeros_lecteur.npz"
