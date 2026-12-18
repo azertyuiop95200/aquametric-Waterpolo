@@ -571,7 +571,8 @@ def unknown_team_hint(value):
 # et la validation la rejette (ligne listée), rien n'est deviné.
 TYPE_SYNONYMS = {
     'shot': 'tir', 'tirs': 'tir', 'pass': 'passe', 'passes': 'passe', 'turnover': 'perte', 'balle_perdue': 'perte',
-    'steal': 'interception', 'block': 'contre', 'blocked_shot': 'contre', 'timeout': 'temps_mort',
+    'steal': 'interception', 'steal_ball': 'interception', 'ball_steal': 'interception',  # P2-656
+    'block': 'contre', 'blocked_shot': 'contre', 'timeout': 'temps_mort',
     'time_out': 'temps_mort', 'team_timeout': 'temps_mort', 'team_time_out': 'temps_mort',  # P2-646
     'timeout_(team)': 'temps_mort', 'time_out_(team)': 'temps_mort', 'time-out_(team)': 'temps_mort',  # P2-652
     # P2-652 : ballon emmené sous l'eau quand la joueuse est attaquée (faute ordinaire de l'attaquante, règles World
@@ -2929,6 +2930,33 @@ _TYPE_LINK_WORDS = {'en', 'in', 'de', 'di', 'del', 'della', 'al', 'au', 'on', 's
                    'dal', 'with', 'con', 'avec', 'the', 'le', 'la', 'el', 'il'}
 
 
+def _zone_after_shot(head, rest, row_issue):
+    """P2-656 : ZONE du tir écrite après le tir / le but (« Goal - Outside », « Shot - Outside - Saved », « Goal -
+    Perimeter », « Shot (Wing) - Missed ») -> tir de zone (« Outside Shot ») + issue. Seulement une zone déjà connue
+    (SHOT_ZONE_TYPES, forme « <zone> shot ») suivie d'une issue de tir connue (ou rien pour un but) ; issue
+    contradictoire avec la colonne = None (rien n'est réécrit). Sinon None."""
+    for n in range(len(rest), 0, -1):
+        zone = '_'.join(rest[:n]) + '_shot'
+        if zone not in SHOT_ZONE_TYPES:
+            continue
+        tail = [t for t in rest[n:] if t not in _TYPE_LINK_WORDS]
+        found = ''
+        if tail:
+            found = next((f for f, sit in _issue_situation_words(tail) if f and not sit), '')
+            if not found:
+                return None
+        if head == 'but':
+            if found not in ('', 'but'):
+                return None
+            found = 'but'
+        if found and row_issue and row_issue != found:
+            return None
+        if not found and row_issue and row_issue not in SHOT_ISSUES:
+            return None
+        return zone, found or row_issue  # sans issue : refus « tir (extérieur) sans issue » de la validation
+    return None
+
+
 def _type_with_issue(type_value, issue, situation=''):
     """P2-362 : tir et issue écrits dans la MÊME case de type (« Shot - Goal », « Shot (Goal) », « Tir : arrêt »,
     « Shot / Saved », « Penalty - Missed ») -> type + issue, seulement si la 1ʳᵉ partie est un tir (ou un penalty) et la
@@ -2977,6 +3005,9 @@ def _type_with_issue(type_value, issue, situation=''):
             continue
         if head != 'tir' and head != 'but' and head not in PENALTY_SHOT_TYPES:
             continue
+        zoned = _zone_after_shot(head, [t for t in tokens[cut:] if t], row_issue)
+        if zoned is not None:
+            return zoned[0], zoned[1], situation
         # P2-368 : mots de liaison entre les parties (« Gol en superioridad », « Tiro al palo », « Rete in superiorità »).
         rest = [t for t in tokens[cut:] if t not in _TYPE_LINK_WORDS]
         for found, sit in _issue_situation_words(rest):
