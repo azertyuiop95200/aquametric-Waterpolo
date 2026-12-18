@@ -1746,6 +1746,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   après l'ouverture de la page, qui lance ce calcul). `match_data` expose `position` par partie.
   `tests/test_local_match_remove_part_p2_608.py` (2 tests).
 
+- [x] **P2-628** (passage 358, FAIT — même sonde) `premium-product.js` enveloppe tout tableau dans `.aq-table-wrap` et
+  lui donne `.aq-table` (largeur minimale 720 px, pensée pour les grands tableaux) : à 360 px le petit tableau « Codage |
+  équipe A | équipe B » (`_coded_stats_notice.html`, pages `/matches/{id}/tactics` et `/report`) ne montrait QUE le
+  libellé « Buts / tirs (efficacité) », toutes les valeurs hors écran ; idem classement `/national-teams` (4 colonnes,
+  rendu serveur). FAIT : tableaux ≤ 4 colonnes → `.aq-table-narrow` (`min-width:0`), ajouté par le script et dans
+  `premium_national_teams.html` ; cache des fichiers statiques invalidé (`&r=20261218`, numéros de version lus par
+  les tests conservés). `tests/test_narrow_tables_mobile_p2_628.py` (2 tests).
 - [x] **P2-627** (passage 358, FAIT — sonde Chromium 360 px des cellules hors écran) liste « Vos matchs » (`/matches`,
   `templates/matches.html`) : tableau de 9 colonnes (largeur minimale 620 px) dans un cadre défilant sans indice → à
   360 px seuls date, équipe, adversaire visibles ; score coupé (« 1 – »), statistiques, statut, Modifier / Supprimer hors

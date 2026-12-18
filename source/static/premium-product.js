@@ -31,6 +31,8 @@
   document.querySelectorAll('table').forEach(table=>{
     if(table.closest('.aq-table-wrap,.wide,.table-scroll,.table-wrap')) return;
     const wrap=document.createElement('div');wrap.className='aq-table-wrap';table.parentNode.insertBefore(wrap,table);wrap.appendChild(table);table.classList.add('aq-table');
+    // P2-628 : la largeur minimale de 720 px (tableaux larges) cachait les colonnes de valeurs des petits tableaux à 360 px.
+    if(Math.max(0,...[...table.rows].slice(0,3).map(r=>r.cells.length))<=4) table.classList.add('aq-table-narrow');
   });
   const result=document.querySelector('.result-shell');
   if(result&&!document.getElementById('aq-result-nav')){
