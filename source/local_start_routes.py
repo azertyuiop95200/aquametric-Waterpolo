@@ -352,13 +352,7 @@ def _group_existing(request: Request, job_id: list[int], db: Session):
     # P3-602 : le rapport du match compte les actions « A » / « B » et les joueuses par nom d'équipe : une analyse
     # dont les équipes (noms ou couleurs de bonnets) diffèrent ou sont inversées serait attribuée à la mauvaise équipe.
     for j in jobs[1:]:
-        try:
-            pj = json.loads(j.params_json or "{}")
-        except ValueError:
-            pj = {}
-        same = ((j.team_a_name or "Équipe A"), (j.team_b_name or "Équipe B")) == (a, b) and all(
-            pj.get(k) == colors.get(k) for k in ("team_a_color", "team_b_color"))
-        if not same:
+        if not _same_teams(j, a, b, colors):
             raise HTTPException(status_code=400, detail=(
                 f"« {j.video_name or f'analyse {j.id}'} » n'a pas les mêmes équipes que « {jobs[0].video_name or f'analyse {jobs[0].id}'} » "
                 f"({j.team_a_name} – {j.team_b_name} au lieu de {a} – {b}, ou couleurs de bonnets différentes) : "
@@ -374,6 +368,84 @@ def _group_existing(request: Request, job_id: list[int], db: Session):
                    title=f"{(jobs[0].title or '').split(' · ')[0]} · {a} – {b}"[:200],
                    job_ids_json=json.dumps([j.id for j in jobs]), colors_json=json.dumps(colors, ensure_ascii=False))
     db.add(m)
+    db.commit()
+    return RedirectResponse(f"/analyser/match/{m.id}", status_code=303)
+
+
+def _same_teams(job, a: str, b: str, colors: dict) -> bool:
+    """Mêmes noms d'équipes (dans le même ordre) et mêmes couleurs de bonnets que la référence (P3-602)."""
+    try:
+        pj = json.loads(job.params_json or "{}")
+    except ValueError:
+        pj = {}
+    return ((job.team_a_name or "Équipe A"), (job.team_b_name or "Équipe B")) == (a, b) and all(
+        pj.get(k) == colors.get(k) for k in ("team_a_color", "team_b_color"))
+
+
+def addable_matches(db, owner_id: int, job) -> list:
+    """P2-606 : matchs locaux auxquels cette analyse peut être ajoutée (pas déjà dedans, analyse vidéo lancée)."""
+    if job.mode == "youtube" or not job.params_json:
+        return []
+    _schema(db)
+    return [m for m in db.scalars(select(LocalMatch).where(LocalMatch.owner_id == owner_id)
+                                  .order_by(LocalMatch.id.desc()).limit(50)).all()
+            if job.id not in match_entries(m)]
+
+
+@router.post("/analyser/match/ajouter")
+def add_job_to_match(request: Request, match_id: str = Form(""), job_id: int = Form(...),
+                     db: Session = Depends(get_db)):
+    """P2-606 : ajoute une analyse déjà lancée (ex. le 4ᵉ quart-temps importé à part) à un match existant, depuis la page
+    de l'analyse. La partie prend sa place dans l'ordre des noms de fichiers (Q3 avant Q4) ; les résultats du match entier
+    sont recalculés. Refus (en français, sur la page d'accueil) : autres équipes ou couleurs, même vidéo déjà dans le
+    match, analyse non lancée ou lien YouTube."""
+    from urllib.parse import quote
+    from services.video_parts import duplicate_message, duplicate_parts
+    user = local_user(request, db)
+    if not match_id.strip().isdigit():
+        return RedirectResponse("/analyser?erreur=" + quote("Choisir le match auquel ajouter cette analyse."),
+                                status_code=303)
+    m = _match_or_404(db, user, int(match_id))
+    job = db.get(Tracking3DJob, job_id)
+    if job is None or job.owner_id != user.id:
+        raise HTTPException(status_code=404, detail="Analyse introuvable.")
+
+    def refuse(msg: str):
+        return RedirectResponse("/analyser?erreur=" + quote(msg), status_code=303)
+
+    name = job.video_name or f"analyse {job.id}"
+    entries = match_entries(m)
+    if job.id in entries:  # double clic : rien à faire
+        return RedirectResponse(f"/analyser/match/{m.id}", status_code=303)
+    if job.mode == "youtube":
+        return refuse("Une analyse de lien YouTube ne peut pas être une partie d'un match local (aucune vidéo sur ce PC).")
+    if not job.params_json:
+        return refuse(f"« {name} » n'est pas encore lancée : lancer son analyse avant de l'ajouter au match.")
+    try:
+        colors = json.loads(m.colors_json or "{}")
+    except ValueError:
+        colors = {}
+    if not _same_teams(job, m.team_a_name, m.team_b_name, colors):
+        return refuse(f"« {name} » n'a pas les mêmes équipes que le match « {m.title} » ({job.team_a_name} – "
+                      f"{job.team_b_name} au lieu de {m.team_a_name} – {m.team_b_name}, ou couleurs de bonnets "
+                      "différentes) : relancer cette analyse avec les mêmes équipes avant de l'ajouter.")
+    live = [db.get(Tracking3DJob, e) for e in entries if not isinstance(e, dict)]
+    live = [j for j in live if j is not None and j.owner_id == user.id]
+    videos = [(tracking._video_path(j), j.video_name or f"analyse {j.id}") for j in live + [job]]
+    found = duplicate_parts([(v, n) for v, n in videos if v is not None])
+    if found:  # P1-295 : la même vidéo deux fois dans le match → durée et actions doublées
+        return refuse(duplicate_message(found))
+    if m.id in _CHAIN_RUNNING:
+        return refuse("Résultats du match entier en cours de calcul : réessayer dans quelques instants.")
+    key = natural_key(job.video_name or "")
+    pos = len(entries)
+    for k, e in enumerate(entries):
+        other = db.get(Tracking3DJob, e) if not isinstance(e, dict) else None
+        if other is not None and natural_key(other.video_name or "") > key:
+            pos = k
+            break
+    entries.insert(pos, job.id)
+    m.job_ids_json = json.dumps(entries, ensure_ascii=False)
     db.commit()
     return RedirectResponse(f"/analyser/match/{m.id}", status_code=303)
 

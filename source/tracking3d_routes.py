@@ -759,6 +759,7 @@ def tracking_result(job_id: int, request: Request, db: Session = Depends(get_db)
                    fusion=fusion, gemini=gemini, has_tracking=job.mode != "youtube", has_gemini=run is not None,
                    tracking_done=tracking_done, linked_match=linked_match,
                    local_matches=_local_matches(db, user, job.id),
+                   addable_local_matches=_addable_local_matches(db, user, job),
                    link_matches=[] if linked_match else _owned_matches(db, user, job.id),
                    scene_url=base + "scene3d.json" if tracking_done and (out / "scene3d.json").exists() else None,
                    files=files,
@@ -843,6 +844,17 @@ def _local_matches(db: Session, user, job_id: int) -> list:
     try:
         import local_start_routes as local
         return local.matches_with_job(db, user.id, job_id)
+    except Exception:  # noqa: BLE001 - application réduite sans mode local
+        return []
+
+
+def _addable_local_matches(db: Session, user, job) -> list:
+    """P2-606 : logiciel local seulement — matchs locaux auxquels ajouter cette analyse comme partie."""
+    if os.getenv("AQUAMETRIC_LOCAL", "0") != "1":
+        return []
+    try:
+        import local_start_routes as local
+        return local.addable_matches(db, user.id, job)
     except Exception:  # noqa: BLE001 - application réduite sans mode local
         return []
 

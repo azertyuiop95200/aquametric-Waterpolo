@@ -1734,6 +1734,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   buts du tableur = buts de la frise (300), stats gardienne : cadrés subis = arrêts + buts, Σ arrêts ≤ arrêts d'équipe,
   Σ buts encaissés ≤ buts adverses (800), avec prolongations et tirs au but.
 
+- [x] **P2-606** (passage 350, FAIT, logiciel local — piste du passage 349) La page d'une analyse Tracking 3D
+  (`/tracking-3d/jobs/{id}`) ne permettait pas d'ajouter l'analyse à un match local existant (ex. le Q4 importé après
+  coup) : seul un nouveau regroupement était possible. FAIT : `POST /analyser/match/ajouter` (`local_start_routes.
+  add_job_to_match`, champs `match_id`, `job_id`) insère la partie à sa place dans l'ordre naturel des noms de fichiers
+  (Q1 avant Q2, parties supprimées gardées à leur place) ; refus en français sur `/analyser` : aucun match choisi,
+  analyse non lancée, lien YouTube, équipes ou couleurs différentes (`_same_teams`, partagé avec P3-602), même vidéo
+  déjà dans le match (P1-295), chaîne en cours de calcul ; double clic sans effet ; 404 hors propriétaire. Page de
+  l'analyse (logiciel local seulement) : lien « Partie du match « … » » + formulaire « Ajouter à un match » (matchs qui ne
+  la contiennent pas). `tests/test_local_add_to_match_p2_606.py` (3, échouent sans le correctif).
+
 - [x] **P2-604** (passage 349, FAIT, logiciel local — lacune du passage 348) `/analyser/match/regrouper` n'avait aucun
   bouton : des quart-temps importés séparément ne pouvaient pas être réunis en un match sans appel manuel. FAIT : la
   carte « Mes analyses » de `/analyser` (`templates/local_start.html`) a des cases à cocher (analyses vidéo, pas YouTube,
