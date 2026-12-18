@@ -650,6 +650,7 @@ COMPOSITE_TYPES = {
     'tir_a_cote': ('tir', 'hors_cadre', ''), 'tir_dehors': ('tir', 'hors_cadre', ''),
     # P2-115 : catégories de buts des feuilles World Aquatics (« Action », « Extra », « 5m », « Centre », « Counter »).
     'action_goal': ('tir', 'but', 'jeu_place'), 'action_goals': ('tir', 'but', 'jeu_place'),
+    'drive_goal': ('tir', 'but', 'jeu_place'), 'drive_goals': ('tir', 'but', 'jeu_place'),  # P2-646
     'extra_player_goal': ('tir', 'but', 'superiorite'), 'extra_goal': ('tir', 'but', 'superiorite'),
     'extra_goals': ('tir', 'but', 'superiorite'), 'extra_player_goals': ('tir', 'but', 'superiorite'),
     '5m_goal': ('tir', 'but', 'penalty'), '5_m_goal': ('tir', 'but', 'penalty'), '5m_goals': ('tir', 'but', 'penalty'),
@@ -714,6 +715,9 @@ ON_TARGET_TYPES = {'shot_on_target', 'shots_on_target', 'on_target_shot', 'tir_c
 # tir, ou situation de la ligne contradictoire : rejeté avec la raison, jamais deviné.
 SITUATION_SHOT_TYPES = {
     **{k: 'jeu_place' for k in ('action_shot', 'action_shots', 'even_shot', 'tir_jeu_place', 'tir_en_jeu_place')},
+    # P2-646 : « Drive » (tir après une course vers le but en jeu à 6 contre 6, catégorie des feuilles FINA / World
+    # Aquatics à côté de « Action / Centre / Extra / 5m / Counter ») = tir en jeu placé.
+    **{k: 'jeu_place' for k in ('drive_shot', 'drive_shots', 'driving_shot')},
     **{k: 'superiorite' for k in ('extra_shot', 'extra_shots', 'extra_player_shot', 'extra_man_shot', 'man_up_shot',
                                   'power_play_shot', 'tir_en_superiorite', 'tir_superiorite')},
     **{k: 'inferiorite' for k in ('man_down_shot', 'tir_en_inferiorite', 'tir_inferiorite')},
@@ -2892,6 +2896,19 @@ def _type_with_issue(type_value, issue, situation=''):
     row_sit = _vocab(situation, SITUATION_SYNONYMS) if situation else ''
     for cut in range(1, len(tokens)):
         head = _vocab('_'.join(tokens[:cut]), TYPE_SYNONYMS)
+        if head in SITUATION_SHOT_TYPES and head not in PENALTY_SHOT_TYPES:
+            # P2-646 : tir QUALIFIÉ par sa situation et son issue dans la même case (feuilles de match World Aquatics :
+            # « Action Shot Missed », « Centre Shot Saved », « Extra Player Shot - Blocked ») -> type qualifié + issue ;
+            # la situation est ensuite posée (et sa contradiction refusée) par la règle P2-189. Issue de tir obligatoire.
+            rest = [t for t in tokens[cut:] if t not in _TYPE_LINK_WORDS]
+            sit_of_head = SITUATION_SHOT_TYPES[head]
+            for found, sit in _issue_situation_words(rest):
+                if not found or sit not in ('', sit_of_head):
+                    continue
+                if row_issue and row_issue != found:
+                    return type_value, issue, situation  # contradiction : jamais tranchée
+                return head, found, situation
+            continue
         if head != 'tir' and head != 'but' and head not in PENALTY_SHOT_TYPES:
             continue
         # P2-368 : mots de liaison entre les parties (« Gol en superioridad », « Tiro al palo », « Rete in superiorità »).
