@@ -11622,3 +11622,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : même sonde Chromium sur les pages avec analyse vidéo réelle (vidéo synthétique ffmpeg : résultat, suivi,
   Tracking 3D d'un match) et en thème clair ; P3 colonne joueuse du tableau individuel.
+
+
+### 2026-12-18 ~10:40–11:35 UTC (passage 359)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (7a75a80) ; P1-530 (Render figé), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Piste du passage 358 traitée : sonde Chromium (360 / 900 / 1280 px, thèmes clair ET sombre, débordement + contraste
+  texte/fond < 3) sur un match avec analyse vidéo réelle (vidéo synthétique `tests/synthetic_autocalib_video.py`
+  importée par `POST /matches`, analyse terminée), un match YouTube à 2 parties et ~28 pages du site :
+  **P2-629** (menu « Exporter ▾ » de la page résultat hors écran à 360 px), **P2-630** (liens bleu navigateur #00e sur
+  fond sombre, contraste 1,8–2,0, sur `/suivi`, `/codage`, `/statistiques` ; bouton « Lancer le suivi » 2,7).
+  Rien d'autre trouvé (aucune erreur JS ; rapport HTML téléchargé : fond clair, liens lisibles).
+- Tests : 4 ajoutés (échouent sans leur correctif) ; ciblés page résultat ×40 fichiers : 154 passés ; rapport stats /
+  codage / suivi ×179 fichiers : 849 passés ; CI GitHub complète verte sur `agent/p2-629` et `agent/p2-630` avant chaque
+  avance de main (suite locale complète non relancée : CI utilisée).
+- Faux positif connu de la sonde de contraste : fonds en `color-mix()` (valeur calculée `color(srgb 0..1)`), à ignorer.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : même sonde sur un match multi-vidéos (2 fichiers dans `video_file`) et sur les pages après suivi vidéo
+  terminé (`/suivi` avec calibration + statistiques spatiales) ; focus clavier visible (navigation au Tab) ;
+  P3 colonne joueuse du tableau individuel à 360 px.
