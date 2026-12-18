@@ -398,7 +398,10 @@ class Detector:
         cap_sorter = getattr(self, "cap_sorter", None)
         if cap_sorter is not None and getattr(cap_sorter, "gen", 1) >= 2:
             # R44 : tous les objets non-eau de la taille d'une tête sont candidats ; le tri appris décide
-            dets += self._caps_v2(full, hsv, cap_mask, x0, y0, cap_sorter)
+            try:
+                dets += self._caps_v2(full, hsv, cap_mask, x0, y0, cap_sorter)
+            except (cv2.error, MemoryError, ValueError):
+                pass                       # image inexploitable (caméra aberrante) : aucune joueuse plutôt qu'un échec
             return self._finish(dets, frame, full, hsv, cm, water, volume, x0, y0)
         mA = cm["A"] & cap_mask
         mB = cm["B"] & cap_mask
@@ -490,7 +493,8 @@ class Detector:
                     continue                      # dans l'eau seulement (panneaux, banc, arbitres exclus)
                 r = float(self.cam.apparent_radius_px(X, cfg.cap_radius_m)) * self.CAP_R_SCALE
                 dd = float(d[yy, xx])
-                if not np.isfinite(r) or r <= 2 or dd < 0.3 * r or dd > 2.2 * r:
+                # r > 150 px : caméra aberrante (premiers instants de Q2) -> vignette géante, « bad allocation »
+                if not np.isfinite(r) or r <= 2 or r > 150 or dd < 0.3 * r or dd > 2.2 * r:
                     continue
                 peaks.append((dd, u, vv, r, X))
         peaks.sort(key=lambda t: -t[0])

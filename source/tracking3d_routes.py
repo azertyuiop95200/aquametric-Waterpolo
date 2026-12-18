@@ -1420,6 +1420,105 @@ show();
 _NUM_RESERVED: dict = {}
 
 
+_DET_HTML = r"""<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Joueuses reconnues</title>
+<style>body{font-family:system-ui,sans-serif;margin:12px;background:#111;color:#eee}button{font-size:15px;margin:3px;padding:6px 12px;border-radius:6px;border:1px solid #666;background:#222;color:#eee;cursor:pointer}
+button.on{background:#2a6;border-color:#2a6}#c{max-width:100%;cursor:crosshair;border:1px solid #444}.score{font-size:18px;margin:6px 0}small{color:#aaa}</style></head><body>
+<h2>Joueuses reconnues par le logiciel</h2>
+<div><small>Cercle blanc = Granville, noir = CNM, rouge = gardienne. <b>Clique sur un cercle faux</b> (écume, bras, mauvaise équipe…) : il devient rouge barré.
+<b>Clique sur un bonnet oublié</b> après avoir choisi son équipe : une croix jaune apparaît. Puis « Valider ».</small></div>
+<div>Bonnet oublié : <button id="bA" class="on" onclick="pick('A')">Blanc (Granville)</button><button id="bB" onclick="pick('B')">Foncé (CNM)</button><button id="bG" onclick="pick('GK')">Gardienne</button>
+&nbsp; <button onclick="undo()">Annuler le dernier clic</button> <button onclick="send()" style="background:#264">Valider et image suivante</button></div>
+<div class="score" id="sc">Chargement…</div><canvas id="c"></canvas>
+<script>
+const JOB=__JOB__;let D=null,img=new Image(),team='A',miss=[],hist=[];const cv=document.getElementById('c'),cx=cv.getContext('2d');
+function pick(t){team=t;for(const [k,id] of [['A','bA'],['B','bB'],['GK','bG']])document.getElementById(id).className=k==t?'on':'';}
+function draw(){cx.drawImage(img,0,0);for(const d of D.dets){cx.lineWidth=3;cx.strokeStyle=d.cls=='GK'?'#f22':d.cls=='A'?'#fff':'#000';cx.beginPath();cx.arc(d.u,d.v,Math.max(8,d.r*1.3),0,7);cx.stroke();
+if(d.faux){cx.strokeStyle='#f00';cx.lineWidth=4;cx.beginPath();cx.moveTo(d.u-12,d.v-12);cx.lineTo(d.u+12,d.v+12);cx.stroke();}}
+for(const m of miss){cx.strokeStyle='#ff0';cx.lineWidth=3;cx.beginPath();cx.moveTo(m.u-10,m.v);cx.lineTo(m.u+10,m.v);cx.moveTo(m.u,m.v-10);cx.lineTo(m.u,m.v+10);cx.stroke();cx.fillStyle='#ff0';cx.font='13px sans-serif';cx.fillText(m.label=='GK'?'G':m.label,m.u+8,m.v-8);}}
+cv.onclick=e=>{const r=cv.getBoundingClientRect(),u=(e.clientX-r.left)*cv.width/r.width,v=(e.clientY-r.top)*cv.height/r.height;
+let hit=D.dets.find(d=>Math.hypot(d.u-u,d.v-v)<Math.max(10,d.r*1.4));if(hit){hit.faux=!hit.faux;hist.push(['d',hit]);}else{const m={u,v,label:team};miss.push(m);hist.push(['m',m]);}draw();};
+function undo(){const h=hist.pop();if(!h)return;if(h[0]=='d')h[1].faux=!h[1].faux;else miss.splice(miss.indexOf(h[1]),1);draw();}
+async function load(){document.getElementById('sc').textContent='Image suivante…';const r=await fetch('/tracking-3d/jobs/'+JOB+'/joueuses-image');if(!r.ok){document.getElementById('sc').textContent='Erreur '+r.status;return;}
+D=await r.json();miss=[];hist=[];img.onload=()=>{cv.width=img.width;cv.height=img.height;draw();show();};img.src='data:image/jpeg;base64,'+D.img;}
+function show(){const s=D.bilan;document.getElementById('sc').innerHTML=s.images?`Jusqu'ici (${s.images} images) : <b>${s.justes_pct}%</b> des cercles sont justes · <b>${s.trouves_pct}%</b> des bonnets visibles sont trouvés`:'Première image : vérifie chaque cercle, puis clique sur les bonnets oubliés.';}
+async function send(){const body={frame:D.frame,scale:D.scale,dets:D.dets.map(d=>({u:d.u,v:d.v,r:d.r,cls:d.cls,p:d.p,faux:!!d.faux})),oublies:miss};
+await fetch('/tracking-3d/jobs/'+JOB+'/joueuses-avis',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});load();}
+load();</script></body></html>"""
+
+
+@router.get("/tracking-3d/joueuses-verif", response_class=HTMLResponse)
+def players_check_page(request: Request, job: int, db: Session = Depends(get_db)):
+    """R44 : page de test de la reconnaissance des joueuses (cercles faux, bonnets oubliés)."""
+    _job(db, _user(request, db), job)
+    return HTMLResponse(_DET_HTML.replace("__JOB__", str(int(job))))
+
+
+def _players_check_score(job_dir):
+    f = Path(job_dir) / "joueuses_avis.jsonl"
+    ok = bad = miss = n = 0
+    if f.exists():
+        for line in f.read_text(encoding="utf-8").splitlines():
+            try:
+                a = json.loads(line)
+            except ValueError:
+                continue
+            n += 1
+            ok += sum(not d["faux"] for d in a["dets"])
+            bad += sum(bool(d["faux"]) for d in a["dets"])
+            miss += len(a["oublies"])
+    return {"images": n, "justes_pct": round(100 * ok / max(1, ok + bad)), "trouves_pct": round(100 * ok / max(1, ok + miss)),
+            "justes": ok, "faux": bad, "oublies": miss}
+
+
+@router.get("/tracking-3d/jobs/{job_id}/joueuses-image")
+def players_check_image(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """Une image du quart-temps au hasard et les bonnets reconnus (coordonnées à l'échelle de l'image envoyée)."""
+    import base64
+    import copy
+    import random
+    import cv2
+    from tracking3d import ball_learn, cap_learn
+    from tracking3d.ball_review import _read
+    from tracking3d.detect import Detector
+    job = _job(db, _user(request, db), job_id)
+    params = json.loads(job.params_json or "{}")
+    track, k1, cfg = ball_learn.job_context(_dir(job), copy.deepcopy(_config_from_params(params)))
+    _, fps, total = _read(_video_path(job), 0, k1)
+    sorter = cap_learn.load_sorter(_dir(job))
+    for _try in range(6):
+        fr = random.randint(int(0.02 * total), max(1, int(0.98 * total)))
+        img, _, _ = _read(_video_path(job), fr, k1)
+        if img is None:
+            continue
+        det = Detector(track.camera_at(fr / fps), cfg)
+        det.cap_sorter = sorter
+        dets, _ = det.detect_raw(img)
+        s = 1280 / img.shape[1]
+        small = cv2.resize(img, (1280, int(img.shape[0] * s)), interpolation=cv2.INTER_AREA)
+        ok, jpg = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 88])
+        return {"frame": fr, "scale": s, "img": base64.b64encode(jpg.tobytes()).decode(),
+                "dets": [{"u": d.u * s, "v": d.v * s, "r": d.r_px * s, "cls": d.cls, "p": round(float(d.score), 3)} for d in dets],
+                "bilan": _players_check_score(_dir(job))}
+    raise HTTPException(status_code=500, detail="Image illisible.")
+
+
+@router.post("/tracking-3d/jobs/{job_id}/joueuses-avis")
+async def players_check_answer(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """Réponses de la page de test : enregistrées (coordonnées ramenées à l'image d'origine) pour l'apprentissage."""
+    import time as _time
+    job = _job(db, _user(request, db), job_id)
+    b = await request.json()
+    s = float(b.get("scale") or 1.0)
+    row = {"frame": int(b["frame"]), "quand": _time.strftime("%Y-%m-%d %H:%M:%S"), "source": "utilisateur",
+           "dets": [{"u": d["u"] / s, "v": d["v"] / s, "r": d["r"] / s, "cls": d["cls"], "p": d.get("p"), "faux": bool(d.get("faux"))}
+                    for d in b.get("dets", [])],
+           "oublies": [{"u": m["u"] / s, "v": m["v"] / s, "label": m["label"]} for m in b.get("oublies", [])
+                       if m.get("label") in ("A", "B", "GK")]}
+    with open(_dir(job) / "joueuses_avis.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return _players_check_score(_dir(job))
+
+
 @router.get("/tracking-3d/numeros-verif", response_class=HTMLResponse)
 def numbers_page(request: Request, jobs: str, db: Session = Depends(get_db)):
     """Page interactive : lire le numéro de chaque joueuse suivie (une ligne d'images = une piste)."""
