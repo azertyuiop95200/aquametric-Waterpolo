@@ -143,6 +143,29 @@ def smooth_window(dt_s):
     return n if n % 2 else n + 1
 
 
+SUSTAINED_S = 1.0        # s : la vitesse max est la meilleure vitesse moyenne tenue sur au moins 1 s
+
+
+def _sustained_max(v, dt, ok):
+    """P1-641 : vitesse max = meilleure vitesse MOYENNE sur ≥ 1 s de pas valides consécutifs. Le maximum d'un seul pas
+    suivait surtout le bruit de détection (banc synthétique, vérité 0,73 m/s : 1,34 m/s avec 10 cm de bruit au pas
+    0,2 s, 1,78 avec 20 cm). Piste sans 1 s continue : maximum des pas valides (seule mesure disponible)."""
+    if not ok.any():
+        return None
+    best = None
+    n = len(v)
+    for i in range(n):
+        dist = dur = 0.0
+        for j in range(i, n):
+            if not ok[j]:
+                break
+            dist += v[j] * dt[j]; dur += dt[j]
+            if dur >= SUSTAINED_S - 1e-9:
+                best = max(best or 0.0, dist / dur)
+                break
+    return float(best) if best is not None else float(v[ok].max())
+
+
 def track_physics(tracks, smooth=None):
     """tracks : {track_id: {'team':, 'label': opt, 'points': [(t, x, y), ...]}} en mètres.
     Coupure aux sauts impossibles / trous (positions brutes), lissage par moyenne glissante dans chaque segment,
@@ -185,6 +208,6 @@ def track_physics(tracks, smooth=None):
         sprints += run >= 1.0
         out[tid] = dict(team=tr['team'], label=tr.get('label'), duree_s=dur, distance_m=dist,
                         vitesse_moy=dist / dur if dur else None,  # P1-94 : aucun pas valide = non mesuré, pas 0 m/s
-                        vitesse_max=float(v[ok].max()) if ok.any() else None,
+                        vitesse_max=_sustained_max(v, dt, ok),
                         sprints=int(sprints), bandes=bands, rejets=rejets)
     return out
