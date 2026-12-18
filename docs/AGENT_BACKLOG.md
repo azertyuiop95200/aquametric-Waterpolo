@@ -1751,7 +1751,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « , » + point décimal, format réimportable) s'ouvrent dans Excel français en une seule colonne A et « 56.7 » y devient
   une date. FAIT sans changer le format par défaut : `?excel=1` sur ces 4 routes (`match_stats_routes._csv_download`,
   `csv_safe.excel_fr_csv_text(text, ",", ";")` : « ; » + virgule décimale + BOM, formules neutralisées, fichier
-  `*_excel.csv`), liens « Tableur joueuses / équipes (Excel FR) » dans les menus Exporter (rapport principal et
+  `*_excel.csv`), liens « Tableur joueuses / équipes (Excel FR) » (libellé « (Excel FR) » repris sur la page Tracking 3D) dans les menus Exporter (rapport principal et
   rapport statistique) ; export ZIP : copies `07_statistiques/excel_fr/statistiques_{equipes,joueuses,periodes}.csv`
   (README le dit). `tests/test_stats_csv_excel_fr_p3_624.py` (3 tests).
 - [x] **P2-623** (passage 357, FAIT — trouvé en traitant P2-622) titre d'une vignette de `cartes_equipes.png` /
@@ -11538,3 +11538,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   à défaut : contrôle Chromium du lien « joueuses (Excel) » et du `rapport_tactique.html` téléchargé (séquences 3D
   rejouées après l'encodage `\u003c`) ; sonde des autres textes saisis dans les PNG / SVG des cartographies
   (`cartes_equipes.png`, légendes matplotlib).
+
+
+### 2026-12-18 ~08:40–09:20 UTC (passage 357)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (f7c7a30) ; P1-530 (Render figé), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Pistes du passage 356 traitées : contrôle Chromium du `rapport_tactique.html` (noms hostiles + accents) : 3 séquences
+  3D rejouables, aucune erreur JS, aucune balise injectée ; lien « joueuses (Excel) » : relu (BOM, « ; », virgule).
+  Sonde des textes saisis dans les PNG : **P2-622** (OpenCV 4 de production dessine « ?? » pour tout caractère
+  accentué : titres de TOUTES les cartes de chaleur illisibles ; invisible en local avec OpenCV 5), **P2-623** (titres
+  longs débordant sur la vignette voisine). Même lacune que P3-619 côté match : **P3-624** (tableurs statistiques du
+  match en variante Excel FR : routes `?excel=1`, menus, copies `excel_fr/` dans le ZIP).
+- Tests : 6 ajoutés (échouent sans leur correctif) ; ciblés (export ZIP ×25 fichiers, CSV, stats, Tracking 3D) :
+  173 + 96 + 38 passés ; CI GitHub complète verte sur chaque branche `agent/p2-622`, `agent/p3-624`, `agent/p3-624b`
+  avant chaque avance de main (suite locale complète non relancée : CI utilisée, OpenCV 4 comme la production).
+- Leçon : la session locale a OpenCV 5 (Unicode dans `putText`), la production / CI OpenCV 4.x : vérifier les rendus
+  d'image dans un venv `opencv-python-headless<5`.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : contrôle Chromium du menu Exporter à 360 px (2 entrées ajoutées) ; autres divergences de versions
+  locale / production (`pip freeze` local vs `requirements.txt`) pouvant masquer un défaut visible.
