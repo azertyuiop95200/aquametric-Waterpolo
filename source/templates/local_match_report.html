@@ -55,6 +55,7 @@
     <a class="sec" href="/analyser/match/{{ match.id }}/joueuses.csv">Joueuses (Excel / CSV)</a>
     <a class="sec" href="/analyser/match/{{ match.id }}/chronologie.csv">Chronologie (Excel / CSV)</a>
     <a class="sec" href="/analyser/match/{{ match.id }}/donnees.json">Données brutes (JSON)</a>
+    <form method="post" action="/analyser/match/{{ match.id }}/supprimer" id="lmDelete" style="display:inline" data-confirm="Supprimer le match « {{ match.title }} » (regroupement et résultats du match entier) ? Les analyses de chaque fichier restent dans Tracking 3D." onsubmit="return confirm(this.dataset.confirm)"><button class="sec" type="submit">Supprimer ce match</button></form>
   </div>
   {% endif %}
 

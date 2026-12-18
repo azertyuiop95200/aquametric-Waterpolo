@@ -1734,6 +1734,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   buts du tableur = buts de la frise (300), stats gardienne : cadrés subis = arrêts + buts, Σ arrêts ≤ arrêts d'équipe,
   Σ buts encaissés ≤ buts adverses (800), avec prolongations et tirs au but.
 
+- [x] **P3-603** (passage 348, FAIT, logiciel local — lacune notée plus haut dans ce passage) Aucun moyen de supprimer
+  un match local (regroupement de fichiers) : un match dont toutes les parties étaient supprimées restait dans « Mes
+  matchs ». FAIT : `POST /analyser/match/{id}/supprimer` (bouton « Supprimer ce match » + confirmation sur le rapport du
+  match) : retire le match et le dossier de ses résultats du match entier, garde les analyses de chaque fichier, et
+  détache `MatchTacticsLink.local_match_id` (un match du site rattaché retombe sur le 1er fichier — jamais sur un autre
+  match local qui réutiliserait le numéro) ; 409 pendant le calcul de la chaîne. `tests/test_local_match_delete_p3_603.py`.
+
 - [x] **P3-602** (passage 348, FAIT, logiciel local — route sans bouton dans l'interface, d'où P3)
   `POST /analyser/match/regrouper` regroupait des analyses lancées séparément sans vérifier leurs équipes : le rapport
   compte les actions « A » / « B » et les joueuses par nom d'équipe, donc une analyse aux équipes inversées ou aux noms
@@ -11238,11 +11245,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   sautées sans leur durée → actions des parties suivantes au mauvais instant, y compris dans la vidéo d'un match du site
   rattaché), **P3-602** (regroupement d'analyses aux équipes différentes ou inversées).
 - Tests : 6 ajoutés (tous échouent sans leur correctif) ; ciblés match local / chaîne / Tracking 3D : 27 + 15 passés ;
-  suite complète locale Python 3.12 + playwright : 4 234 passés / 29 sautés (13 min 31) avant le commit, relancée avec
-  P3-602 avant le push ; 2 fichiers rapidocr ignorés (environnement).
-- Lacunes : `/analyser/match/regrouper` n'a aucun bouton dans l'interface (API seule) ; un match local dont TOUTES les
-  parties sont supprimées reste listé dans « Mes matchs » (aucune suppression de match local n'existe — piste P3).
+  suite complète locale Python 3.12 + playwright : 4 235 passés / 29 sautés (13 min 44) avant le push de P1-600 / P1-601 /
+  P3-602, puis 4 236 avant celui de P3-603 (+1 test) ; 2 fichiers rapidocr ignorés (environnement).
+- Fait aussi : **P3-603** (suppression d'un match local, avec confirmation, rattachement P2-32 détaché).
+- Lacunes : `/analyser/match/regrouper` n'a aucun bouton dans l'interface (API seule).
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
-  à défaut : suppression d'un match local (avec confirmation, rattachement P2-32 retiré), et autres chronologies
-  cumulées (parties vidéo du site, parties YouTube) à recouper avec une partie manquante au milieu.
+  à défaut : autres chronologies cumulées (parties vidéo du site, parties YouTube) à recouper avec une partie manquante au milieu.

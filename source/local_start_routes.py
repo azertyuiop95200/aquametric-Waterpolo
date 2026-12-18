@@ -508,6 +508,32 @@ def match_data(db, m: LocalMatch) -> dict:
     return data
 
 
+@router.post("/analyser/match/{match_id}/supprimer")
+def delete_local_match(match_id: int, request: Request, db: Session = Depends(get_db)):
+    """P3-603 : retire le match (regroupement et résultats du match entier) ; les analyses de chaque fichier restent.
+    Un match du site rattaché à ce match entier retombe sur le 1er fichier (jamais sur un autre match local qui
+    réutiliserait le numéro)."""
+    from urllib.parse import quote
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    if m.id in _CHAIN_RUNNING:
+        raise HTTPException(status_code=409, detail="Résultats du match entier en cours de calcul : réessayer dans "
+                                                    "quelques instants.")
+    try:
+        from match_stats_models import MatchTacticsLink
+        for link in db.scalars(select(MatchTacticsLink).where(MatchTacticsLink.owner_id == user.id)).all():
+            if getattr(link, "local_match_id", None) == m.id:
+                link.local_match_id = None
+    except Exception:  # noqa: BLE001 - table absente (application réduite) : rien à détacher
+        pass
+    shutil.rmtree(chain_dir(m).parent, ignore_errors=True)
+    title = m.title
+    db.delete(m)
+    db.commit()
+    return RedirectResponse("/analyser?ok=" + quote(f"Match « {title} » supprimé (les analyses des fichiers sont "
+                                                    "gardées dans Tracking 3D)."), status_code=303)
+
+
 @router.get("/analyser/match/{match_id}", response_class=HTMLResponse)
 def match_report_page(match_id: int, request: Request, db: Session = Depends(get_db)):
     user = local_user(request, db)
