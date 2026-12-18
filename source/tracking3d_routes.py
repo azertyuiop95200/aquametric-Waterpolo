@@ -614,7 +614,12 @@ def resume_interrupted(db, owner_id: int) -> list[int]:
         job.status, job.progress = "queued", 0
         job.message = "Reprise après redémarrage du logiciel (calibration déjà faite réutilisée)"
         db.commit()
-        _submit_job(job.id)
+        try:
+            _submit_job(job.id)
+        except RuntimeError as exc:
+            job.message = f"Reprise impossible, à réessayer : {exc}"
+            db.commit()
+            continue
         out.append(job.id)
     return out
 
