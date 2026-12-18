@@ -2640,6 +2640,9 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if aliases and not clean['equipe'].strip():  # P2-367
             clean['equipe'], clean['type'] = _team_in_type(clean['type'], aliases)
         clean['type'], clean['situation'] = _type_situation(clean['type'], clean['situation'])
+        clean['type'], place = _exclusion_place(clean['type'])
+        if place:  # P2-651 : « Centre Exclusion », « Exclusion - Centre », « Field Exclusion » (catégories World Aquatics)
+            clean['note'] = (place + (' — ' + clean['note'] if clean['note'] else ''))[:200]
         type_cell, issue_cell = clean['type'], clean['issue']
         clean['type'], clean['issue'], clean['situation'] = _type_with_issue(  # P2-362 / P2-364
             clean['type'], clean['issue'], clean['situation'])
@@ -3096,6 +3099,34 @@ def _issue_situation_words(tokens):
             yield as_issue(first), as_situation(second)
         if as_situation(first) and as_issue(second):
             yield as_issue(second), as_situation(first)
+
+
+# P2-651 : LIEU de l'exclusion écrit avec elle dans la case type (feuilles World Aquatics : « Centre Exclusion », « Field
+# Exclusion », « Exclusion - Centre », « Counterattack Exclusion », « Centre Exclusion Drawn ») : l'exclusion est lue comme
+# sans ce mot (commise, ou obtenue si la forme l'est) et le lieu va dans la note — jamais dans la colonne situation (la
+# situation d'une exclusion n'est pas celle d'un tir).
+_EXCLUSION_PLACES = (('centre_forward', 'exclusion au centre'), ('center_forward', 'exclusion au centre'),
+                     ('centre', 'exclusion au centre'), ('center', 'exclusion au centre'),
+                     ('field', 'exclusion dans le champ'), ('counterattack', 'exclusion en contre-attaque'),
+                     ('counter_attack', 'exclusion en contre-attaque'), ('counter', 'exclusion en contre-attaque'))
+
+
+def _is_exclusion_word(key):
+    return bool(key) and (TYPE_SYNONYMS.get(key, key) == 'exclusion' or EARNED_TYPES.get(key) == 'exclusion')
+
+
+def _exclusion_place(type_value):
+    key = _norm_name(_TYPE_ISSUE_SEPARATORS.sub(' ', str(type_value or ''))).replace(' ', '_').strip('_')
+    while '__' in key:
+        key = key.replace('__', '_')
+    if not key or _is_exclusion_word(key) or key in TYPE_SYNONYMS or key in COMPOSITE_TYPES:
+        return type_value, ''
+    for word, label in _EXCLUSION_PLACES:
+        if key.startswith(word + '_') and _is_exclusion_word(key[len(word) + 1:]):
+            return key[len(word) + 1:], label
+        if key.endswith('_' + word) and _is_exclusion_word(key[:-len(word) - 1]):
+            return key[:-len(word) - 1], label
+    return type_value, ''
 
 
 def _type_situation(type_value, situation):
