@@ -70,13 +70,66 @@ _CACHE: dict = {}
 
 
 V2_PATH = Path(__file__).resolve().parent / "data" / "bonnets_tri_v2.npz"
+V3_PATH = Path(__file__).resolve().parent / "data" / "bonnets_tri_v3.npz"
+CTX_SCALE = 2.6       # R46 : 2e vignette, 2,6 rayons : la tête dans son entourage (maillot, écume, ballon, bord)
+
+
+class MLPSorter:
+    """R46 — tri des bonnets de 3e génération : petit réseau de neurones (une couche cachée, ReLU) sur les
+    caractéristiques de deux vignettes (la tête, puis la tête dans son entourage). Appris hors du PC
+    (scikit-learn) sur 20 images entières de Q2 GWP–CNM (12 pointées par Claude, 8 par l'utilisateur sur la
+    page joueuses-verif, corrigées par Claude) ; ici seulement l'inférence, en numpy.
+    Image retirée de l'apprentissage, seuil 0,6, une tête = une détection (2,5 rayons) : 83 % des bonnets
+    trouvés, 82 % des cercles justes, équipe juste 93 % (2e génération : 85 % / 49 %)."""
+
+    LABELS = ("-",) + tuple(CLASSES)
+
+    def __init__(self, mu, sd, W1, b1, W2, b2, thr=0.6):
+        self.mu, self.sd, self.W1, self.b1, self.W2, self.b2 = mu, sd, W1, b1, W2, b2
+        self.thr = {c: float(thr) for c in CLASSES}
+        self.gen = 3
+
+    def proba(self, F):
+        z = (F - self.mu) / self.sd
+        h = np.maximum(z @ self.W1 + self.b1, 0)
+        o = h @ self.W2 + self.b2
+        o = np.exp(o - o.max(1, keepdims=True))
+        return o / o.sum(1, keepdims=True)
+
+    def classify(self, img, dets):
+        out = [(None, 0.0)] * len(dets)
+        pa, pb, ok = [], [], []
+        for i, d in enumerate(dets):
+            r = max(4.0, float(d.r_px))
+            a = _patch(img, d.u, d.v, r * 1.15)
+            b = _patch(img, d.u, d.v, r * CTX_SCALE)
+            if a is not None and b is not None:
+                pa.append(a), pb.append(b), ok.append(i)
+        if not ok:
+            return out
+        P = self.proba(np.hstack([features(pa), features(pb)]))
+        for i, row in zip(ok, P):
+            j = 1 + int(np.argmax(row[1:]))
+            c = self.LABELS[j]
+            out[i] = (c, float(row[j])) if row[j] >= self.thr[c] else (None, float(row[j]))
+        return out
+
+    def save(self, path):
+        np.savez(path, kind=np.array("mlp"), mu=self.mu, sd=self.sd, W1=self.W1, b1=self.b1, W2=self.W2,
+                 b2=self.b2, thr=np.array(self.thr["A"]))
+
+    @classmethod
+    def load(cls, path):
+        z = np.load(path)
+        return cls(z["mu"], z["sd"], z["W1"], z["b1"], z["W2"], z["b2"], float(z["thr"]))
 
 
 def _load_cached(p):
     key = (str(p), p.stat().st_mtime)
     if key not in _CACHE:
         try:
-            _CACHE[key] = CapSorter.load(p)
+            z = np.load(p)
+            _CACHE[key] = MLPSorter.load(p) if "kind" in z.files else CapSorter.load(p)
         except Exception:  # noqa: BLE001
             _CACHE[key] = None
     return _CACHE[key]
@@ -92,10 +145,11 @@ def load_sorter(job_dir):
     if own is None:
         return None                 # match jamais étiqueté : détection couleur seule (le modèle R44 est appris
                                     # sur GWP–CNM, bonnets blancs / foncés)
-    if V2_PATH.exists():
-        v2 = _load_cached(V2_PATH)
-        if v2 is not None:
-            return v2
+    for path in (V3_PATH, V2_PATH):
+        if path.exists():
+            m = _load_cached(path)
+            if m is not None:
+                return m
     return own
 
 
