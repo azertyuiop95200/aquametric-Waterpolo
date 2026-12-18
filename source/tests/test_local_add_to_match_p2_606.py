@@ -76,3 +76,19 @@ def test_add_form_hidden_outside_local_software(local_web, tmp_path, monkeypatch
     _import(client, tmp_path, "Q2.mp4", 4)
     _import(client, tmp_path, "Q1.mp4", 3)
     assert 'id="t3dAddLocalMatch"' not in client.get(f"/tracking-3d/jobs/{started[1]}").text
+
+
+def test_match_report_offers_compatible_analyses_only(local_web, tmp_path, monkeypatch):  # noqa: F811
+    """P2-607 : le rapport du match propose les analyses compatibles (mêmes équipes) qui n'en font pas partie."""
+    client, factory, started = local_web
+    m1, _ = _import(client, tmp_path, "Q1.mp4", 3)
+    _import(client, tmp_path, "Q2.mp4", 4)
+    _import(client, tmp_path, "Q3.mp4", 5, team_a="Autre club")
+    q1_job, q2_job, q3_job = started
+    page = client.get(f"/analyser/match/{m1}").text
+    assert 'id="lmAddPart"' in page and 'action="/analyser/match/ajouter"' in page
+    assert f'<option value="{q2_job}">Q2.mp4</option>' in page
+    assert f'<option value="{q3_job}">' not in page and f'<option value="{q1_job}">' not in page
+    r = client.post("/analyser/match/ajouter", data={"match_id": str(m1), "job_id": q2_job}, follow_redirects=False)
+    assert r.headers["location"] == f"/analyser/match/{m1}"
+    assert 'id="lmAddPart"' not in client.get(f"/analyser/match/{m1}").text

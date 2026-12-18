@@ -184,6 +184,19 @@
   </div>
   {% endif %}
 
+  {% if addable %}
+  <div class="card" id="lmAddPart">
+    <h2>Ajouter une partie</h2>
+    <form method="post" action="/analyser/match/ajouter">
+      <input type="hidden" name="match_id" value="{{ match.id }}">
+      <label>Analyse déjà lancée, mêmes équipes et bonnets
+        <select name="job_id" required>{% for j in addable %}<option value="{{ j.id }}">{{ j.video_name or j.title or ('Analyse ' ~ j.id) }}</option>{% endfor %}</select></label>
+      <button class="sec" type="submit">Ajouter au match</button>
+    </form>
+    <p class="muted">La partie prend sa place dans l'ordre des noms de fichiers (Q3 avant Q4) ; les résultats du match entier sont recalculés.</p>
+  </div>
+  {% endif %}
+
   <div class="card">
     <h2>Réglages utilisés (automatiques)</h2>
     <p class="muted">

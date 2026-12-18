@@ -392,6 +392,19 @@ def addable_matches(db, owner_id: int, job) -> list:
             if job.id not in match_entries(m)]
 
 
+def addable_jobs(db, m: "LocalMatch") -> list:
+    """P2-607 : analyses vidéo lancées, aux mêmes équipes et couleurs, qui ne sont pas encore une partie du match."""
+    try:
+        colors = json.loads(m.colors_json or "{}")
+    except ValueError:
+        colors = {}
+    inside = set(e for e in match_entries(m) if not isinstance(e, dict))
+    rows = db.scalars(select(Tracking3DJob).where(Tracking3DJob.owner_id == m.owner_id)
+                      .order_by(Tracking3DJob.id.desc()).limit(60)).all()
+    return [j for j in rows if j.id not in inside and j.mode != "youtube" and j.params_json
+            and _same_teams(j, m.team_a_name, m.team_b_name, colors)]
+
+
 @router.post("/analyser/match/ajouter")
 def add_job_to_match(request: Request, match_id: str = Form(""), job_id: int = Form(...),
                      db: Session = Depends(get_db)):
@@ -632,7 +645,7 @@ def match_report_page(match_id: int, request: Request, db: Session = Depends(get
     user = local_user(request, db)
     m = _match_or_404(db, user, match_id)
     tracking.resume_interrupted(db, user.id)
-    return _render(request, "local_match_report.html", match=m, data=match_data(db, m),
+    return _render(request, "local_match_report.html", match=m, data=match_data(db, m), addable=addable_jobs(db, m),
                    color_labels=tracking.COLOR_LABELS, ball_labels=tracking.BALL_LABELS)
 
 

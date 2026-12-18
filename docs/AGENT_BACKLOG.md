@@ -1734,6 +1734,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   buts du tableur = buts de la frise (300), stats gardienne : cadrés subis = arrêts + buts, Σ arrêts ≤ arrêts d'équipe,
   Σ buts encaissés ≤ buts adverses (800), avec prolongations et tirs au but.
 
+- [x] **P2-607** (passage 350, FAIT, logiciel local — symétrique de P2-606) Le rapport d'un match local
+  (`/analyser/match/{id}`) ne proposait pas d'y ajouter une partie. FAIT : carte « Ajouter une partie »
+  (`templates/local_match_report.html`, `local_start_routes.addable_jobs`) listant seulement les analyses vidéo lancées,
+  aux mêmes équipes et couleurs, qui n'en font pas encore partie ; envoi vers `POST /analyser/match/ajouter`. Carte
+  absente quand rien n'est compatible. Test `test_match_report_offers_compatible_analyses_only`.
+
 - [x] **P2-606** (passage 350, FAIT, logiciel local — piste du passage 349) La page d'une analyse Tracking 3D
   (`/tracking-3d/jobs/{id}`) ne permettait pas d'ajouter l'analyse à un match local existant (ex. le Q4 importé après
   coup) : seul un nouveau regroupement était possible. FAIT : `POST /analyser/match/ajouter` (`local_start_routes.
@@ -11291,3 +11297,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : page d'une analyse Tracking 3D (`/tracking-3d/jobs/{id}`) — y proposer « Ajouter à un match » existant.
+
+
+### 2026-12-18 ~01:40–02:45 UTC (passage 350)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (acb98cc) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain. Le dépôt signale un déplacement vers
+  `azertyuiop95200/aquametric-Waterpolo` (majuscule) : le push sur l'ancienne adresse fonctionne (redirection).
+- Piste du passage 349 traitée : **P2-606** (page d'une analyse Tracking 3D : « Partie du match … » + « Ajouter à un
+  match » local existant, `POST /analyser/match/ajouter`), puis **P2-607** (symétrique : carte « Ajouter une partie » sur
+  le rapport du match local, analyses compatibles seulement).
+- Tests : 4 ajoutés (échouent sans leur correctif) ; ciblés logiciel local / Tracking 3D / doublons : 212 passés ;
+  suite complète locale Python 3.12 (rapidocr ignoré, Chromium non installé dans ce venv) : 4 216 passés / 56 sautés
+  (14 min 38) avant le push de P2-606, puis 4 217 passés / 56 sautés (14 min 27) avec P2-607 avant son push.
+- Lacunes : l'ajout d'une partie se fait par ordre naturel des noms ; une partie supprimée (placeholder P1-600) n'a pas
+  de nom de fichier, la nouvelle partie se place donc avant la première partie vivante de nom supérieur (placeholder
+  adjacent ambigu, laissé).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : retirer une partie d'un match local sans supprimer l'analyse (seule la suppression de l'analyse existe).
