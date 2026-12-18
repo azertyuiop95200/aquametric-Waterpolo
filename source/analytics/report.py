@@ -917,6 +917,12 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         # P2-209 : fins des 30 s comptées à part (non incluses dans « Pertes de balle »), affichées pour ne pas les perdre.
         i = next(k for k, r in enumerate(rows) if r[0] == 'Pertes de balle') + 1
         rows.insert(i, ('Fins des 30 s (hors pertes)', A.get('fins_30s', 0), B.get('fins_30s', 0), None))
+    if A.get('pertes_30s') or B.get('pertes_30s'):
+        # P2-661 : part des pertes codées comme dépassement des 30 s (lignes « perte » de raison fin_30s), déjà comprise
+        # dans « Pertes de balle » ; « – » pour une équipe sans aucune ligne « perte » (rien de mesuré).
+        i = next(k for k, r in enumerate(rows) if r[0] == 'Pertes de balle') + 1
+        rows.insert(i, ('dont dépassements des 30 s', A.get('pertes_30s', 0) if A.get('pertes_lignes') else None,
+                        B.get('pertes_30s', 0) if B.get('pertes_lignes') else None, None))
     # Une ligne dont le type d'événement n'est jamais codé dans le match affiche « – (non codé) », jamais 0 – 0.
     coded = set(S.get('types_codes') or [])
 

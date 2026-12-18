@@ -30,4 +30,4 @@ def test_situation_brackets_unchanged():
 def test_turnover_reason_in_brackets_is_kept():
     rows, errors = _merge("1,7:00,A,5,Turnover (30s),,\n1,6:00,A,5,Perte (30 s),,\n")
     assert errors == []
-    assert [(r['type'], r['issue'], r['note']) for r in rows] == [('perte', 'fin_30s', ''), ('perte', '', 'raison : 30 s')]
+    assert [(r['type'], r['issue'], r['note']) for r in rows] == [('perte', 'fin_30s', ''), ('perte', 'fin_30s', '')]  # P2-661 : même lecture

@@ -3556,6 +3556,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   une perte n'est jamais réécrite par cette règle). NB : « Turnover - 30s » (tiret) donne une perte SANS raison
   (synonyme `turnover_30s` ancien) alors que « Turnover (30s) » donne fin_30s — sans effet statistique, non corrigé.
   Numéros 657/658 évités : le passage 368 utilise P1-655 / P1-657 en parallèle.
+- [x] **P2-661** (passage 370) Raison « 30 s » d'une perte lue de trois façons selon l'écriture : fin_30s (« Turnover
+  (30s) », « Turnover - Shot clock »), note « raison : 30 s » (« Perte (30 s) », « Pérdida - 30 segundos »), PERDUE
+  (« Turnover - 30s », « Perte - 30 s », « Shot clock violation », « 30 secondes », « 30 sec violation » → « raison :
+  violation »). FAIT : `app_bridge._turnover_shot_clock` (après le vocabulaire, sur une perte) : issue ou, issue vide /
+  « violation », case type qui ne parle que des 30 s → fin_30s ; une autre raison n'est jamais remplacée. Rapport :
+  `events.compute` → `pertes_30s` (lignes perte de raison fin_30s, COMPRISES dans les pertes), ligne « dont dépassements
+  des 30 s » sous « Pertes de balle » (« – » pour une équipe sans ligne perte ; affichée seulement si > 0). Décision :
+  5 attendus mis à jour (`test_analytics_import_drawn_foul_issue`, `test_analytics_import_shot_wordings` ×2,
+  `test_turnover_one_word_reason_p2_650`, `test_type_brackets_p2_660`) : l'issue passe de '' / note à fin_30s, aucune
+  autre lecture changée. `tests/test_turnover_shot_clock_p2_661.py` (6, échouent sans le correctif). Reste : colonne
+  CSV `stats_export.TEAM_ROWS` non ajoutée (« Pertes de balle » y reste juste).
+- [x] **P2-662** (passage 370) « Parada », « Parata », « Parada portero » (arrêt), « Tiro - Exterior - Parado », « Gol -
+  Exterior », « Tiro da fuori » (zone extérieure), « Interception (balle) », « Temps mort (équipe) » refusés « type
+  inconnu ». FAIT : `SAVE_TYPES`, `SHOT_ZONE_TYPES` (extérieur : `exterior_shot`, `tiro_exterior`, `tiro_esterno`,
+  `tiro_da_fuori`…), synonymes français entre parenthèses. « Tiro - Fuera » reste hors cadre ; « Gol - Fuera » (zone ou
+  raté ?), « Tiro - Boya » / « 2 metros », « Contraataque » seul, « Perdita » laissés refusés (sens à établir).
+  `tests/test_es_it_fr_labels_p2_662.py` (4, échouent sans le correctif).
 
 - [x] **P2-383** (passage 248) Impression / « Enregistrer en PDF » (Ctrl+P) du rapport statistique et des pages de l'application : aucune feuille `@media print`. Sonde Chromium (PDF A4) : barres du comparatif et pastilles d'équipe absentes (fonds non imprimés), colonne « Données nécessaires » de la couverture coupée au bord droit (`td{white-space:nowrap}`), menus / liens d'export / navigation de sections imprimés, thème sombre du système appliqué au papier ; page résultat : lien « Aller au contenu », barre latérale, sélecteur de langue, champ fichier et boutons imprimés, texte clair du thème sombre. FAIT : `analytics/report.py::CSS` (thème clair forcé, nav masquée, cellules qui reviennent à la ligne, tableaux non défilants, `print-color-adjust:exact` sur barres / pastilles / SVG, pas de coupure dans une ligne / tuile / graphique), barre de liens de `/statistiques` marquée `noprint` ; `static/simple.css` (feuille d'impression commune : chrome de l'appli masqué, texte noir sur blanc). Écran inchangé. `tests/test_report_print_p2_383.py` (3 tests, échouent sans le correctif).
 - [x] **P2-323** (passage 207, lien YouTube / fichier + feuille de totaux seule) « Points clés » du rapport statistique : « Pas assez de données codées » au-dessus d'un comparatif rempli par la feuille. FAIT : `analytics/box_score.key_points` (meilleure(s) buteuse(s) d'une équipe seulement si TOUTES ses lignes donnent les buts ; réussite au tir seulement si toutes donnent buts et tirs ; source « feuille de totaux importée, sans chronologie » dite ; accord masculin) injecté par `match_stats_routes` quand le comparatif de la feuille est affiché (aucun codage). `tests/test_coverage_box_sheet_p1_348.py` (2 tests). Vérifié : sections de la feuille déjà accordées au masculin par `services/match_wording_middleware` (test de régression ajouté).

@@ -45,7 +45,7 @@ def test_english_export_words_p2_99():
                                    "1,8:00,A,1,Sprint won,,", "2,8:00,A,4,Swim off lost,,", "1,3:00,B,8,Shot on goal,Saved by GK,"])
     assert not errors, errors
     got = sorted((e['periode'], e['chrono'], e['equipe'], e['type'], e['issue'], e['joueur'], e['joueur2']) for e in parsed)
-    assert got == [(1, 180, 'B', 'tir', 'arret', '8', ''), (1, 250, 'A', 'perte', '', '5', ''),
+    assert got == [(1, 180, 'B', 'tir', 'arret', '8', ''), (1, 250, 'A', 'perte', 'fin_30s', '5', ''),
                    (1, 310, 'B', 'perte', '', '3', ''), (1, 370, 'B', 'penalty_concede', '', '', '7'),
                    (1, 480, 'A', 'sprint', '', '1', ''), (2, 480, 'B', 'sprint', '', '', '')]
 

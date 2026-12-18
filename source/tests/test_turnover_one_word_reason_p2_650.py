@@ -17,7 +17,7 @@ def test_one_word_reason_from_type_cell_goes_to_note_without_warning():
                                      "1,5:00,B,5,Turnover - Steal,,\n1,4:00,B,5,Turnover - Lost Ball,,\n")
     assert errors == []
     assert [(r['type'], r['issue'], r['note']) for r in rows] == [
-        ('perte', '', 'raison : contrafault'), ('perte', '', 'raison : violation'), ('perte', '', 'raison : steal'),
+        ('perte', '', 'raison : contrafault'), ('perte', 'fin_30s', ''), ('perte', '', 'raison : steal'),
         ('perte', '', '')]
     assert not any('issue non utilisée' in c for c in conflicts)
     assert all(not k.startswith('_raison') for r in rows for k in r)

@@ -74,7 +74,7 @@ def test_other_unambiguous_wordings():  # P2-187
     assert _one('Fast break goal')[0] == [('tir', 'but', 'contre_attaque')]
     assert _one('Goal from centre')[0] == [('tir', 'but', 'centre')]
     assert _one('Shot over')[0] == [('tir', 'hors_cadre', 'jeu_place')]
-    assert _one('Turnover 30s')[0] == [('perte', '', 'jeu_place')]
+    assert _one('Turnover 30s')[0] == [('perte', 'fin_30s', 'jeu_place')]  # P2-661
     assert _one('Steal won')[0] == [('interception', '', 'jeu_place')]
 
 
@@ -125,7 +125,7 @@ def test_more_club_and_export_wordings():  # P2-190
     assert _one('Shot', 'wide left')[0] == [('tir', 'hors_cadre', 'jeu_place')]
     assert _one('Shot', 'Blocked by defender')[0] == [('tir', 'contre', 'jeu_place')]
     assert _one('Faute de penalty')[0] == [('penalty_concede', '', 'jeu_place')]
-    assert _one('Perte de balle 30s')[0] == [('perte', '', 'jeu_place')]
+    assert _one('Perte de balle 30s')[0] == [('perte', 'fin_30s', 'jeu_place')]  # P2-661
     assert _one('Interception réussie')[0] == [('interception', '', 'jeu_place')]
 
 

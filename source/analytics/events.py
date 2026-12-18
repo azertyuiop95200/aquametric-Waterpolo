@@ -709,6 +709,9 @@ def compute(events, pool=None, team_names=None):
             # P2-209 (décision) : la fin des 30 s n'est PAS ajoutée aux pertes de balle (une perte = ballon perdu en jeu,
             # souvent codée deux fois : ligne « perte » + issue de possession) ; elle est comptée à part et affichée.
             fins_30s=sum(e['issue'] == 'fin_30s' for e in poss),
+            # P2-661 : lignes « perte » dont la raison est le dépassement des 30 s (« Shot clock violation », « Turnover -
+            # 30s ») : comptées DANS les pertes de balle (une ligne perte), détail affiché sous « Pertes de balle ».
+            pertes_30s=sum(1 for e in events if e['type'] == 'perte' and e['equipe'] == T and e['issue'] == 'fin_30s'),
             # P1-297 : une possession close par un but / tir / exclusion / penalty / fin des 30 s ne peut pas AUSSI être
             # perdue. Plus de pertes que de possessions pouvant finir par une perte (issue « perte » ou vide) = possessions
             # incomplètement codées : avant, « perd le ballon sur 100 % de ses possessions » à côté d'une seule possession

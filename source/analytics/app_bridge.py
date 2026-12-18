@@ -777,7 +777,12 @@ SHOT_ZONE_TYPES = {
                              'shot_from_point', 'shot_from_the_point')},
     **{k: 'extérieur' for k in ('tir_de_loin', 'tir_lointain', 'tir_exterieur', 'tir_de_l_exterieur',
                                   "tir_de_l'exterieur", 'outside_shot', 'perimeter_shot', 'long_shot', 'long_range_shot',
-                                  'distance_shot')},
+                                  'distance_shot',
+                                  # P2-662 : feuilles espagnoles / italiennes (« Tiro exterior », « Tiro - Exterior - Parado »,
+                                  # « Tiro da fuori ») ; « fuera » seul n'en est pas (« Tiro - Fuera » = hors cadre).
+                                  'exterior_shot', 'tiro_exterior', 'tiro_desde_el_exterior', 'tiro_desde_exterior',
+                                  'tiro_lejano', 'tiro_de_lejos', 'tiro_esterno', 'esterno_shot', 'tiro_da_fuori',
+                                  'tiro_dalla_distanza', 'tiro_da_lontano')},
     **{k: '2 m' for k in ('tir_a_2_m', 'tir_a_2m', 'tir_2m', 'tir_2_m', 'tir_des_2_m', 'tir_aux_2_m')},
 }
 # P2-91 : faute OBTENUE codée comme type (« Penalty obtenu », « Exclusion drawn ») = faute de l'AUTRE équipe, provoquée
@@ -969,6 +974,13 @@ COMPOSITE_TYPES.setdefault('fastbreak_goal', ('tir', 'but', 'contre_attaque'))
 SITUATION_SHOT_TYPES.setdefault('fastbreak_shot', 'contre_attaque')
 SITUATION_ONLY_TYPES.setdefault('fastbreak', 'contre_attaque')
 SITUATION_SHOT_TYPES.setdefault('fastbreak', 'contre_attaque')  # copie faite par SITUATION_SHOT_TYPES.update
+# P2-662 : complément français entre parenthèses (« Interception (balle) », « Temps mort (équipe) ») : lu comme
+# « Steal (Ball) » / « Timeout (Team) » (P2-660).
+for _k, _v in (('interception_balle', 'interception'), ('interception_ballon', 'interception'),
+               ('interception_de_balle', 'interception'), ('interception_du_ballon', 'interception'),
+               ('temps_mort_equipe', 'temps_mort'), ('temps_mort_d_equipe', 'temps_mort'),
+               ("temps_mort_d'equipe", 'temps_mort')):
+    TYPE_SYNONYMS.setdefault(_k, _v)
 for _k in ('defensive_exclusion', 'exclusion_defensive', 'defensive_ejection', 'ejection_defensive',
            'exclusion_en_defense', 'exclusion_defense'):
     TYPE_SYNONYMS.setdefault(_k, 'exclusion')
@@ -985,7 +997,10 @@ OFFENSIVE_EXCLUSION_TYPES = {'offensive_exclusion', 'offensive_ejection', 'offen
 # rejetée et listée.
 SAVE_TYPES = {'save', 'saves', 'arret', 'arrets', 'parade', 'parades', 'goalkeeper_save', 'gk_save', 'keeper_save',
               'arret_gardienne', 'arret_gardien', 'arret_du_gardien', 'arret_de_la_gardienne',
-              'goalie_save', 'goalie_saves'}  # P2-402
+              'goalie_save', 'goalie_saves',  # P2-402
+              # P2-662 : arrêt en espagnol / italien (« Parada », « Parada portero », « Parata »).
+              'parada', 'paradas', 'parada_portero', 'parada_del_portero', 'parada_de_portero', 'parata', 'parate',
+              'parata_portiere', 'parata_del_portiere'}
 # P2-107 : BUT ENCAISSÉ codé sur la ligne de l'équipe qui encaisse (« Goal against », souvent sur la ligne de la
 # gardienne) = but de l'AUTRE équipe, joueuse de la ligne en gardienne ; fusionné avec le but déjà codé au même instant
 # (même fichier ou autre fichier, comme les arrêts P2-94 / P1-140) au lieu de compter un second but.
@@ -2678,6 +2693,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)
         clean['situation'] = _vocab(clean['situation'], SITUATION_SYNONYMS)
+        if clean['type'] == 'perte':  # P2-661 : raison « 30 s » d'une perte toujours lue comme fin_30s
+            clean['issue'] = _turnover_shot_clock(type_cell, clean['issue'])
         if raw_type and not clean['type'] and not _PLACEHOLDER.fullmatch(raw_type) and not clean.get('_erreur'):
             # P3-405 : type écrit en symbole / émoji (« ⚽ », « ✓ ») : avant « type inconnu '' » (valeur effacée du message).
             clean['_erreur'] = (f"type illisible « {raw_type[:20]} » (symbole : écrire l'action en toutes lettres, "
@@ -2970,6 +2987,28 @@ def _zone_after_shot(head, rest, row_issue):
             return None
         return zone, found or row_issue  # sans issue : refus « tir (extérieur) sans issue » de la validation
     return None
+
+
+# P2-661 : dépassement des 30 s écrit dans la case type ou comme raison de la perte (« Turnover - 30s », « Perte (30 s) »,
+# « Pérdida - 30 segundos », « Shot clock violation », « 30 secondes ») : avant, la raison était lue comme fin_30s pour
+# certaines écritures (« Turnover (30s) »), gardée en note pour d'autres, perdue pour d'autres encore (« Turnover - 30s »).
+_SHOT_CLOCK_RE = re.compile(r'(?:^|_)(?:30_?(?:s|sec|secs|seconds?|secondes?|segundos?|secondi|sekunden)|shot_?clock'
+                            r'|possession_?time|temps_de_possession|fin_des_30_?s|fin_30_?s)(?:_|$)')
+
+
+def _turnover_shot_clock(type_cell, issue):
+    """Issue d'une PERTE : fin_30s quand la raison (issue) ou, issue vide, la case type ne parle que des 30 s ; sinon
+    l'issue est rendue telle quelle (une autre raison écrite n'est jamais remplacée)."""
+    issue = str(issue or '')
+    if issue == 'fin_30s':
+        return issue
+    norm = lambda v: _norm_name(_TYPE_ISSUE_SEPARATORS.sub(' ', str(v or ''))).replace(' ', '_')
+    if issue.strip() and _SHOT_CLOCK_RE.search(norm(issue)):
+        return 'fin_30s'
+    if norm(issue) in ('', 'violation', 'violations', 'expired', 'expiry', 'violacion', 'violazione') and \
+            _SHOT_CLOCK_RE.search(norm(type_cell)):
+        return 'fin_30s'  # « 30 sec violation » : « violation » redit le dépassement
+    return issue
 
 
 def _type_with_issue(type_value, issue, situation=''):
