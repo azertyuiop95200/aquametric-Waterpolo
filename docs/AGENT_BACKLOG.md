@@ -3514,9 +3514,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `_KEEPER_TYPE_DASH_SITUATION`) : situation après un tiret acceptée pour les SEULS types de la gardienne (`SAVE_TYPES`,
   `GOAL_AGAINST_TYPES`) → même lecture que la parenthèse (tir de l'équipe adverse, gardienne de la ligne ; sup / inf =
   refus P2-118). `tests/test_keeper_dash_situation_p2_654.py` (2 tests, échouent sans le correctif).
-- [ ] **P2-655** EN COURS 2026-12-18 20:45 UTC (passage 369) Lieu de la faute dans la case type : « Exclusion (Centre) » /
+- [x] **P2-655** (passage 369) Lieu de la faute dans la case type : « Exclusion (Centre) » /
   « Exclusion (Counterattack) » mettaient le lieu dans la SITUATION (incohérent avec P2-651 « Exclusion - Centre » → note) ;
   « Penalty Foul - Centre », « Centre Penalty Foul », « Penalty Drawn - Centre », « Counterattack Penalty Foul » refusés.
+  FAIT (`app_bridge._exclusion_place`, appelée AVANT `_type_situation`) : lieu en note (« exclusion au centre »,
+  « penalty concédé en contre-attaque »), situation intacte ; faute de penalty commise ou obtenue (`_is_penalty_foul_word`).
+  « Centre Penalty » / « Field Penalty » (penalty seul : tir ou faute ?) restent refusés ; « Exclusion (power play) » garde
+  sa situation. Situation d'une exclusion : aucun effet statistique (seules les possessions la transmettent aux tirs).
+  Attendu du test P2-651 « Exclusion (Centre) » mis à jour (note au lieu de situation, décision documentée).
+  `tests/test_foul_place_type_p2_655.py` (3 tests, 2 échouent sans le correctif).
 - [ ] **P2-656** EN COURS 2026-12-18 20:45 UTC (passage 369) Zone du tir après un tiret (« Goal - Outside », « Shot -
   Outside - Saved », « Goal - Perimeter ») et « Steal - Ball » / « Ball Steal » refusés « type inconnu ».
 

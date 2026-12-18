@@ -2647,8 +2647,10 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             swapped.append(1)
         if aliases and not clean['equipe'].strip():  # P2-367
             clean['equipe'], clean['type'] = _team_in_type(clean['type'], aliases)
-        clean['type'], clean['situation'] = _type_situation(clean['type'], clean['situation'])
+        # P2-655 : lieu de la faute lu AVANT la situation entre parenthèses (« Exclusion (Centre) » = « Exclusion - Centre »,
+        # lieu en note ; avant, « centre » / « contre-attaque » était posé comme situation de l'exclusion).
         clean['type'], place = _exclusion_place(clean['type'])
+        clean['type'], clean['situation'] = _type_situation(clean['type'], clean['situation'])
         if place:  # P2-651 : « Centre Exclusion », « Exclusion - Centre », « Field Exclusion » (catégories World Aquatics)
             clean['note'] = (place + (' — ' + clean['note'] if clean['note'] else ''))[:200]
         type_cell, issue_cell = clean['type'], clean['issue']
@@ -3124,17 +3126,26 @@ def _is_exclusion_word(key):
     return bool(key) and (TYPE_SYNONYMS.get(key, key) == 'exclusion' or EARNED_TYPES.get(key) == 'exclusion')
 
 
+def _is_penalty_foul_word(key):
+    """P2-655 : faute de penalty (commise ou obtenue) — jamais « penalty » seul (tir ou faute ? non tranché)."""
+    return bool(key) and (TYPE_SYNONYMS.get(key, key) == 'penalty_concede' or EARNED_TYPES.get(key) == 'penalty_concede')
+
+
 def _exclusion_place(type_value):
     key = _norm_name(_TYPE_ISSUE_SEPARATORS.sub(' ', str(type_value or ''))).replace(' ', '_').strip('_')
     while '__' in key:
         key = key.replace('__', '_')
     if not key or _is_exclusion_word(key) or key in TYPE_SYNONYMS or key in COMPOSITE_TYPES:
         return type_value, ''
+    if _is_penalty_foul_word(key):
+        return type_value, ''
     for word, label in _EXCLUSION_PLACES:
-        if key.startswith(word + '_') and _is_exclusion_word(key[len(word) + 1:]):
-            return key[len(word) + 1:], label
-        if key.endswith('_' + word) and _is_exclusion_word(key[:-len(word) - 1]):
-            return key[:-len(word) - 1], label
+        for rest in ((key[len(word) + 1:] if key.startswith(word + '_') else ''),
+                     (key[:-len(word) - 1] if key.endswith('_' + word) else '')):
+            if _is_exclusion_word(rest):
+                return rest, label
+            if _is_penalty_foul_word(rest):  # P2-655 : « Penalty Foul - Centre », « Centre Penalty Foul »
+                return rest, label.replace('exclusion', 'penalty concédé', 1)
     return type_value, ''
 
 

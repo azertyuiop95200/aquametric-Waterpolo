@@ -32,4 +32,5 @@ def test_shots_and_plain_exclusion_unchanged():
     rows, errors = _merge("1,7:00,A,5,Centre Goal,,\n1,6:00,A,5,Exclusion,,\n1,5:00,A,5,Exclusion (Centre),,\n")
     assert errors == []
     assert [(r['type'], r['issue'], r['situation'], r['note']) for r in rows] == [
-        ('tir', 'but', 'centre', ''), ('exclusion', '', 'jeu_place', ''), ('exclusion', '', 'centre', '')]
+        ('tir', 'but', 'centre', ''), ('exclusion', '', 'jeu_place', ''),
+        ('exclusion', '', 'jeu_place', 'exclusion au centre')]  # P2-655 : parenthèse = même lecture que le tiret
