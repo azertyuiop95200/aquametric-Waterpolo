@@ -78,6 +78,14 @@ def test_goalkeeper_substitution_1_to_13():
     assert lab == {"GG1": [1, 2], "GG13": [3, 4]}
 
 
+def _witness(n, fps, stop=(250, 300)):
+    """Une joueuse adverse toujours visible, immobile pendant l'arrêt de jeu (comme tout le monde)."""
+    t = np.arange(n) / fps
+    p = np.c_[15 + 3 * np.sin(t / 2), 8 + 2 * np.cos(t / 3)]
+    p[stop[0]:stop[1]] = p[stop[0]]
+    return {"team": "B", "cls": "B", "traj": p, "pix": None, "track_ids": [99]}
+
+
 def test_substitution_after_stoppage_keeps_identities():
     """Une place : la n°4 joue, arrêt de jeu (tout le monde immobile), la n°9 entre. Le numéro lu une fois
     vaut pour tout le suivi de la joueuse, même avant la lecture."""
@@ -92,7 +100,24 @@ def test_substitution_after_stoppage_keeps_identities():
     for i, (a, b, num) in enumerate(spans, start=1):
         tr = np.full((n, 2), np.nan); tr[a:b] = path[a:b]
         players[i] = {"team": "A", "cls": "A", "traj": tr, "pix": None, "track_ids": [i]}
+    players[99] = _witness(n, fps)
     out, st = consolidate(players, cfg, fps, n, numbers={"2": 4, "4": 9}, log=lambda *a: None)
-    lab = {p["label"]: p["pistes"] for p in out.values()}
+    lab = {p["label"]: p["pistes"] for p in out.values() if p["team"] == "A"}
     assert lab == {"G4": [1, 2], "G9": [3, 4]}, lab
     assert st["arrets_de_jeu"] >= 1
+
+
+def test_playing_time_counts_out_of_view_but_not_stoppages():
+    fps, n = 5, 600
+    cfg = types.SimpleNamespace(team_a=types.SimpleNamespace(label="G", name="Granville"),
+                                team_b=types.SimpleNamespace(label="C", name="CNM"))
+    t = np.arange(n) / fps
+    path = np.c_[10 + 3 * np.sin(t / 3), 10 + 3 * np.cos(t / 4)]
+    path[250:300] = path[250]                       # arrêt de jeu de 10 s
+    tr = np.full((n, 2), np.nan)
+    tr[0:100] = path[0:100]; tr[180:240] = path[180:240]; tr[320:599] = path[320:599]   # hors champ entre-temps
+    players = {1: {"team": "A", "cls": "A", "traj": tr, "pix": None, "track_ids": [1]}, 99: _witness(n, fps)}
+    out, _ = consolidate(players, cfg, fps, n, numbers={"1": 4}, log=lambda *a: None)
+    (p,) = [q for q in out.values() if q["team"] == "A"]
+    jeu_s = p["jeu"].sum() / fps
+    assert 100 < jeu_s < 115, jeu_s                 # 120 s moins l'arrêt (environ 10 s)

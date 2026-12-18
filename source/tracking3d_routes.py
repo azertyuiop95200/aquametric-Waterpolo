@@ -520,6 +520,7 @@ class StartPayload(BaseModel):
 
 
 MIN_FREE_RAM_GB = 2.0
+ECO_FREE_RAM_GB = 0.8
 
 
 def _ram_gb():
@@ -614,11 +615,12 @@ def tracking_start(job_id: int, payload: StartPayload, request: Request, db: Ses
     if payload.ball_color == "jaune" and "jaune" in (payload.team_a_color, payload.team_b_color):
         raise HTTPException(status_code=400, detail="Bonnets jaunes et ballon jaune se confondent : indiquer la vraie couleur du ballon.")
     free_gb = _free_ram_gb()
-    if free_gb is not None and free_gb < MIN_FREE_RAM_GB:
+    econome = free_gb is not None and ECO_FREE_RAM_GB <= free_gb < MIN_FREE_RAM_GB
+    if free_gb is not None and free_gb < MIN_FREE_RAM_GB and not econome:
         # R45 : sur le PC de l'utilisateur, une analyse lancée avec trop peu de mémoire vive a bloqué le
         # navigateur puis fait planter le PC (« MemoryError », « Could not allocate memory »)
         raise HTTPException(status_code=409, detail=(
-            f"Mémoire vive libre insuffisante : {free_gb:.1f} Go (il faut au moins {MIN_FREE_RAM_GB:.1f} Go). "
+            f"Mémoire vive libre insuffisante : {free_gb:.1f} Go (il faut au moins {ECO_FREE_RAM_GB:.1f} Go). "
             "Fermer des onglets ou des logiciels, puis relancer."))
     start = min(payload.start_s, max(0.0, job.duration_s - 1))
     end = payload.end_s if payload.end_s and payload.end_s > start else job.duration_s
@@ -628,12 +630,17 @@ def tracking_start(job_id: int, payload: StartPayload, request: Request, db: Ses
     job.team_b_name = _clean_name(payload.team_b_name, job.team_b_name)
     params = payload.model_dump()
     params.update(start_s=start, end_s=end, team_a_name=job.team_a_name, team_b_name=job.team_b_name)
+    if econome:
+        # R47 : mode économe (1 à 2 Go libres) : un seul fil de détection, calibration sans processus séparés,
+        # pas de lecture automatique des numéros. Plus lent, mais le PC reste utilisable.
+        params.update(econome=True, ocr=False)
     job.params_json = json.dumps(params)
     job.status, job.progress = "queued", 0
     job.message = f"En file d'attente (segment {start:.0f}–{end:.0f} s)"
     db.commit()
     _submit_job(job.id)
-    return {"ok": True, "status_url": f"/tracking-3d/jobs/{job.id}/status", "start_s": start, "end_s": end}
+    return {"ok": True, "status_url": f"/tracking-3d/jobs/{job.id}/status", "start_s": start, "end_s": end,
+            "econome": bool(econome)}
 
 
 @router.post("/tracking-3d/jobs/{job_id}/stop")
@@ -2033,6 +2040,13 @@ def _run_job_inner(job_id: int):
     t_job_start = __import__("time").time()
     try:
         cfg = _config_from_params(params)
+        if params.get("econome"):
+            cfg.detect_workers = 1
+            os.environ["AQUAMETRIC_CALIB_PROCESSES"] = "0"
+            os.environ["AQUAMETRIC_CALIB_WORKERS"] = "1"
+        else:
+            os.environ.pop("AQUAMETRIC_CALIB_PROCESSES", None)
+            os.environ.pop("AQUAMETRIC_CALIB_WORKERS", None)
         last = {"p": -1}
         eta_ref = {}
 

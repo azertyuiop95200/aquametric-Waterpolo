@@ -178,19 +178,21 @@ def _duplicate(pc, slots):
     return False
 
 
-def stoppages(players, fps, n, slow=0.35, min_s=4.0):
+def stoppages(players, fps, n, slow=0.35, min_s=4.0, with_still=False):
     """R47 : périodes de jeu. Un arrêt de jeu = au moins `min_s` secondes où les joueuses vues bougent à peine
-    (vitesse médiane < `slow` m/s) ou où personne n'est vu. Les remplacements se font aux arrêts : entre deux
+    (vitesse médiane < `slow` m/s). Les remplacements se font aux arrêts : entre deux
     arrêts, une place de l'effectif garde la même joueuse. Renvoie un numéro de période par image."""
     sp = np.full((max(1, len(players)), n), np.nan)
     for i, p in enumerate(players.values()):
         tr = np.asarray(p["traj"], float)
         v = np.hypot(*np.diff(tr, axis=0).T) * fps
         sp[i, 1:] = v
-    with np.errstate(all="ignore"):
+    import warnings
+    with warnings.catch_warnings(), np.errstate(all="ignore"):
+        warnings.simplefilter("ignore", RuntimeWarning)
         med = np.nanmedian(sp, axis=0)
     w = max(1, int(round(2 * fps)))
-    m = np.where(np.isfinite(med), med, 0.0)
+    m = np.where(np.isfinite(med), med, slow + 1.0)    # personne de vu : inconnu, on suppose le jeu en cours
     sm = np.convolve(m, np.ones(w) / w, mode="same")
     still = sm < slow
     seg = np.zeros(n, int)
@@ -200,6 +202,21 @@ def stoppages(players, fps, n, slow=0.35, min_s=4.0):
         if run == int(min_s * fps):
             k += 1
         seg[f] = k
+    if with_still:
+        # images d'arrêt (au moins min_s s d'immobilité) : le chronomètre est arrêté, pas du temps de jeu
+        stop = np.zeros(n, bool)
+        f = 0
+        while f < n:
+            if still[f]:
+                g = f
+                while g < n and still[g]:
+                    g += 1
+                if g - f >= int(min_s * fps):
+                    stop[f:g] = True
+                f = g
+            else:
+                f += 1
+        return seg, stop
     return seg
 
 
@@ -263,7 +280,7 @@ def _gk_groups(slot):
 def consolidate(players, cfg, fps, n, numbers=None, log=print):
     """Ramène les pistes à un effectif de water-polo (au plus 6 de champ + 1 gardienne par équipe)."""
     teams = {"A": cfg.team_a, "B": cfg.team_b}
-    seg = stoppages(players, fps, n)
+    seg, stop = stoppages(players, fps, n, with_still=True)
     pieces = split_pieces(players, fps, numbers)
     out, stats = {}, {"pistes": len(players), "morceaux": len(pieces), "doublons": 0, "fantomes": 0}
     gid = 0
@@ -335,7 +352,11 @@ def consolidate(players, cfg, fps, n, numbers=None, log=print):
                         label = f"G{tc.label}{num}" if gk else f"{tc.label}{num}"
                     else:
                         label = f"{tc.label}?{k}"
-                    out[gid] = {"cls": "GK" if gk else team, "team": team, "team_name": tc.name, "number": num,
+                    # R47 : temps de jeu = toutes les périodes de jeu entre la première et la dernière où la
+                    # joueuse est vue (hors champ = toujours dans l'eau ; on ne sort qu'aux arrêts), arrêts exclus
+                    ks = [int(seg[int(q["idx"][0])]) for q in pcs] + [int(seg[int(q["idx"][-1])]) for q in pcs]
+                    jeu = (seg >= min(ks)) & (seg <= max(ks)) & ~stop
+                    out[gid] = {"jeu": jeu, "cls": "GK" if gk else team, "team": team, "team_name": tc.name, "number": num,
                                 "label": label, "traj": tr, "pix": pix,
                                 "track_ids": [t for q in pcs for t in q["track_ids"]],
                                 "pistes": sorted({q["pid"] for q in pcs}, key=str)}

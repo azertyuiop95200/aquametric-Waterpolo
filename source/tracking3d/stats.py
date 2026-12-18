@@ -87,6 +87,8 @@ def player_stats(pid, info, cfg, fps, holder, attack_right_of_team):
     return {
         "joueuse": info["label"], "equipe": info["team_name"], "numero": info.get("number"),
         "temps_presence_s": round(present.sum() / fps, 1),
+        # R47 : temps de jeu (dans l'eau, y compris hors du champ de la caméra, arrêts de jeu exclus)
+        "temps_de_jeu_s": round(float(np.sum(info["jeu"])) / fps, 1) if info.get("jeu") is not None else None,
         "nb_sequences_presence": len(iv),
         "entrees_sorties": "; ".join(f"{s / fps:.1f}-{e / fps:.1f}s" for s, e in iv),
         "distance_m": round(dist, 1),
