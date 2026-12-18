@@ -1705,6 +1705,11 @@ for _k in ('pogodak', 'pogoci', 'zgoditak', 'zgoditek'):
 for _k in ('roubo_de_bola', 'roubos_de_bola', 'bola_roubada', 'bolas_roubadas', 'roubo', 'roubos'):
     TYPE_SYNONYMS.setdefault(_k, 'interception')
 ASSIST_TYPES.update({'assistencia', 'assistencias'})
+# P2-675 : grec « Κλέψιμο » / « Κλεψίματα » (balle volée = interception, comme « Steal ») et « Τελική πάσα » / « Ασίστ »
+# (passe décisive, comme « Assist ») refusés « type inconnu » alors que les autres mots grecs (P2-328) étaient lus.
+for _k in ('klepsimo', 'klepsimata'):
+    TYPE_SYNONYMS.setdefault(_k, 'interception')
+ASSIST_TYPES.update({'teliki_pasa', 'telikes_pases', 'asist'})
 # P2-370 : penalty / exclusion « commis » ou « provoqué » écrits dans la langue de l'export (« Penalti cometido »,
 # « Rigore procurato », « Expulsión provocada », « Strafwurf herausgeholt »). Seuls les participes sans ambiguïté :
 # « recibido » (es) et « subito » (it) disent, selon les feuilles, la faute subie OU la sanction reçue -> jamais lus.
