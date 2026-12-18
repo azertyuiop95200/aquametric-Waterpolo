@@ -3389,6 +3389,26 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   encore celui de devant qui disparaît (comme avant) — non observé sur le banc. Croisements A/B ou A/A en diagonale :
   justes avant et après (aucune erreur d'équipe). 3D du tir (`shot_context`) comparée à la vérité du banc : tireuse
   retrouvée à < 15 cm, distance, espace, options exacts (132 tirs, pas 0,2 et 0,5 s) — rien à corriger.
+- [x] **P1-643 Deux coéquipières l'une derrière l'autre comptées comme une seule** (passage 363) Banc
+  `synthetic_pool_video` rendu dans l'ordre de profondeur, paire de MÊME équipe à 0,6 m dans la profondeur pendant 8 s :
+  les deux bonnets (~1,5 rayon d'écart à l'image) formaient une seule composante connexe → un seul bonnet au milieu,
+  5 joueuses sur 6 par image, distance de l'équipe -20 % (foncés et clairs). FAIT :
+  `services/local_object_tracking._split_touching_caps` — composante allongée (≥ 1,3) dont la carte de distance a deux
+  sommets (≥ 3 px, distants ≥ 1,2 rayon, col ≤ 0,9 × sommet), expliquée à ≥ 75 % par les deux disques, sans peau
+  dans aucun des deux disques → deux bonnets (jamais refusionnés par `_same_object`). Après : 6 + 6 par image, distances
+  = référence du banc (paires foncée et claire, 0,6 et 0,9 m). Contrôles : banc P2-307 identique (rappel 0,978, fausses
+  têtes 1,38 / image) ; bonnet seul, ellipses 1,3–2 (horizontales et verticales) avec visage + JPEG : mêmes résultats
+  qu'avant. Essai écarté : seuil de fusion même couleur en rayons au lieu de 17 px (+0,5 fausse tête / image : bord
+  clair sous le visage). Limite restante : deux bonnets de même couleur SÉPARÉS mais à < 17 px (petits bonnets
+  lointains de 6 px de rayon à ~2,6 rayons) restent fusionnés, comme avant.
+- [ ] **P1-644 Paire de bonnets CLAIRS perdue sous compression JPEG forte** (passage 363, constaté, NON corrigé) Deux
+  joueuses à bonnet blanc l'une derrière l'autre (1,2 à 2,6 rayons d'écart), image JPEG qualité 70–85 : souvent 0
+  bonnet détecté (ni l'une ni l'autre), avant comme après P1-643 ; un bonnet blanc seul est vu. Cause probable : le
+  liseré clair (désaturé par le sous-échantillonnage de la chrominance) autour des visages relie les deux bonnets et
+  les visages en une forme qui échoue aux filtres (taille / remplissage / rapport). En MJPG (banc du suivi) le cas est
+  juste. Piste : retirer du masque « clair » les pixels voisins de la peau avant les composantes, ou ouvrir
+  (morphologie) le masque clair ; mesurer sur le banc P2-307 (rappel / fausses têtes) et sur une vraie vidéo H.264.
+  Critère : paire claire JPEG 70 → 2 bonnets pour r = 8–10 px, banc P2-307 inchangé.
 
 ### P2 — exhaustivité
 
@@ -11758,3 +11778,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : cartes de chaleur contre la vérité du banc ; paire collée dans l'autre sens (bonnet de derrière mieux
   classé) et paires de même couleur (deux bonnets foncés qui se touchent = une seule composante connexe).
+
+### 2026-12-18 ~14:40–15:45 UTC (passage 363)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (e2ffcf8 ; 20b8277 en cours au départ) ; P1-530 (Render figé), PR
+  #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Piste du passage 362 traitée : paires de même couleur → **P1-643** (deux coéquipières l'une derrière l'autre = un seul
+  bonnet, distance de l'équipe -20 %) corrigé ; constaté **P1-644** (paire de bonnets clairs perdue sous JPEG fort,
+  avant comme après, non corrigé). Paire collée « dans l'autre sens » (bonnet de derrière mieux classé) : non refaite.
+- Tests : 3 ajoutés (2 échouent sans le correctif, dont 1 de bout en bout sur vidéo synthétique) ; ciblés détection /
+  suivi / Tracking 3D / bancs ×79 fichiers : 332 passés ; CI GitHub complète sur `agent/p1-643` avant l'avance de main.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : P1-644 (masque « clair » nettoyé autour des visages, mesuré sur le banc P2-307) ; cartes de chaleur contre
+  la vérité du banc ; bonnets de même couleur séparés à < 17 px (petits bonnets lointains).
