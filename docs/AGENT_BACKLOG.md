@@ -3401,7 +3401,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   qu'avant. Essai écarté : seuil de fusion même couleur en rayons au lieu de 17 px (+0,5 fausse tête / image : bord
   clair sous le visage). Limite restante : deux bonnets de même couleur SÉPARÉS mais à < 17 px (petits bonnets
   lointains de 6 px de rayon à ~2,6 rayons) restent fusionnés, comme avant.
-- [ ] **P1-644 Paire de bonnets CLAIRS perdue sous compression JPEG forte** (passage 363, constaté, NON corrigé) Deux
+- [ ] **P1-644 Paire de bonnets CLAIRS perdue sous compression JPEG forte** EN COURS 2026-12-18 16:45 UTC (passage 365) (passage 363, constaté, NON corrigé) Deux
   joueuses à bonnet blanc l'une derrière l'autre (1,2 à 2,6 rayons d'écart), image JPEG qualité 70–85 : souvent 0
   bonnet détecté (ni l'une ni l'autre), avant comme après P1-643 ; un bonnet blanc seul est vu. Cause probable : le
   liseré clair (désaturé par le sous-échantillonnage de la chrominance) autour des visages relie les deux bonnets et
