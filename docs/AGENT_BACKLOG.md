@@ -11372,5 +11372,6 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Lacunes : carte « Parties du match » toujours pas vue dans Chromium (rendu serveur testé ; aucun JS propre).
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
-  à défaut : autres refus « en cours » qui bloquent un bouton juste après l'ouverture d'une page (Tracking 3D : décalage,
-  rattachement) ; P3-1 (fusion V6→V7 avec `live-browser-capture-e2e.yml` vert).
+  à défaut : P3-1 (fusion V6→V7 avec `live-browser-capture-e2e.yml` vert). Sonde faite sans écart : Tracking 3D
+  (décalage, rattachement à un match du site) n'a aucun refus « en cours » ; la suppression d'une analyse en cours reste
+  refusée à juste titre (bouton « Arrêter » disponible).
