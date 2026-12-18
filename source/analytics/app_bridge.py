@@ -963,6 +963,18 @@ TYPE_SYNONYMS.update({k: 'perte' for k in (
     '30_s', '30s', '30_sec', '30_secondes', '30_seconds', '30_second_violation', 'violation_30_s', 'violation_30_secondes',
     'violation_des_30_secondes', 'depassement_30_s', 'depassement_des_30_s', 'depassement_30_secondes',
     'depassement_des_30_secondes', 'shot_clock', 'shot_clock_expired', 'shot_clock_expiry')})
+# P2-659 : « Fastbreak » en un mot (feuilles US) = « Fast break » ; « Defensive Exclusion » = exclusion ordinaire (faute
+# de la défenseuse, cas par défaut) ; « Simultaneous Exclusion » = double exclusion (même refus expliqué).
+COMPOSITE_TYPES.setdefault('fastbreak_goal', ('tir', 'but', 'contre_attaque'))
+SITUATION_SHOT_TYPES.setdefault('fastbreak_shot', 'contre_attaque')
+SITUATION_ONLY_TYPES.setdefault('fastbreak', 'contre_attaque')
+SITUATION_SHOT_TYPES.setdefault('fastbreak', 'contre_attaque')  # copie faite par SITUATION_SHOT_TYPES.update
+for _k in ('defensive_exclusion', 'exclusion_defensive', 'defensive_ejection', 'ejection_defensive',
+           'exclusion_en_defense', 'exclusion_defense'):
+    TYPE_SYNONYMS.setdefault(_k, 'exclusion')
+for _k in ('simultaneous_exclusion', 'simultaneous_exclusions', 'exclusion_simultanee', 'exclusions_simultanees',
+           'simultaneous_ejection', 'simultaneous_ejections'):
+    UNCOUNTED_TYPES.setdefault(_k, UNCOUNTED_TYPES['double_exclusion'])
 OFFENSIVE_EXCLUSION_TYPES = {'offensive_exclusion', 'offensive_ejection', 'offensive_kick_out', 'exclusion_offensive',
                              'exclusion_en_attaque', 'exclusion_d_attaque', "exclusion_d'attaque"}
 # P2-94 : ARRÊT codé comme type (« Save », « Arrêt », « Parade ») sur la ligne de la GARDIENNE = tir ARRÊTÉ de l'AUTRE
@@ -2650,6 +2662,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['equipe'], clean['type'] = _team_in_type(clean['type'], aliases)
         # P2-655 : lieu de la faute lu AVANT la situation entre parenthèses (« Exclusion (Centre) » = « Exclusion - Centre »,
         # lieu en note ; avant, « centre » / « contre-attaque » était posé comme situation de l'exclusion).
+        clean['type'] = _type_without_brackets(clean['type'])
         clean['type'], place = _exclusion_place(clean['type'])
         clean['type'], clean['situation'] = _type_situation(clean['type'], clean['situation'])
         if place:  # P2-651 : « Centre Exclusion », « Exclusion - Centre », « Field Exclusion » (catégories World Aquatics)
@@ -2936,8 +2949,10 @@ def _zone_after_shot(head, rest, row_issue):
     (SHOT_ZONE_TYPES, forme « <zone> shot ») suivie d'une issue de tir connue (ou rien pour un but) ; issue
     contradictoire avec la colonne = None (rien n'est réécrit). Sinon None."""
     for n in range(len(rest), 0, -1):
-        zone = '_'.join(rest[:n]) + '_shot'
-        if zone not in SHOT_ZONE_TYPES:
+        words = rest[:n]
+        zone = '_'.join(words) + ('' if words[-1] == 'shot' else '_shot')
+        # P2-659 : technique aussi (« Goal - Lob », « Shot - Skip - Saved », « Goal - Backhand »)
+        if zone not in SHOT_ZONE_TYPES and zone not in SHOT_TECHNIQUE_TYPES:
             continue
         tail = [t for t in rest[n:] if t not in _TYPE_LINK_WORDS]
         found = ''
@@ -3155,6 +3170,24 @@ _EXCLUSION_PLACES = (('centre_forward', 'exclusion au centre'), ('center_forward
 
 def _is_exclusion_word(key):
     return bool(key) and (TYPE_SYNONYMS.get(key, key) == 'exclusion' or EARNED_TYPES.get(key) == 'exclusion')
+
+
+def _type_without_brackets(type_value):
+    """P2-660 : complément entre parenthèses qui, sans elles, forme un type DÉJÀ connu (« Sprint (Won) » = « Sprint
+    Won », « Steal (Ball) » = « Steal Ball », « Exclusion (Drawn) ») : lu comme ce type. Sinon rien n'est réécrit (les
+    règles situation / lieu / issue entre parenthèses s'appliquent ensuite)."""
+    raw = str(type_value or '')
+    if not re.search(r'[(\[]', raw):
+        return type_value
+    key = _norm_name(re.sub(r'[()\[\]]+', ' ', raw)).replace(' ', '_').strip('_')
+    while '__' in key:
+        key = key.replace('__', '_')
+    head = _norm_name(re.split(r'[(\[]', raw, 1)[0]).replace(' ', '_').strip('_')
+    if _vocab(head, TYPE_SYNONYMS) == 'perte':
+        return type_value  # « Perte (30 s) », « Turnover (30s) » : raison de la perte lue par P2-646, jamais effacée
+    if key and (key in TYPE_SYNONYMS or _known_type_word(key)):
+        return key
+    return type_value
 
 
 def _is_penalty_foul_word(key):
