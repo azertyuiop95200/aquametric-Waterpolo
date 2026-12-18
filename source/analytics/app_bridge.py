@@ -3057,6 +3057,12 @@ def _type_with_issue(type_value, issue, situation=''):
                 if row_issue and row_issue != found:
                     return type_value, issue, situation  # contradiction : jamais tranchée
                 return head, found, situation
+            ambiguous = _vocab('_'.join(rest), ISSUE_SYNONYMS) if rest else ''
+            if ambiguous in AMBIGUOUS_SHOT_ISSUES and not row_issue:
+                # P2-664 : « Tir (revers) - Raté », « Tir de revers raté » : avant « type inconnu », alors que « Tir -
+                # Raté » et « Tir (revers) » + issue « Raté » sont refusés AVEC la raison (arrêté ou hors cadre ?). L'issue
+                # ambiguë est rendue à sa colonne : la ligne reste refusée, motif dit (jamais devinée).
+                return head, ambiguous, situation
             continue
         if head != 'tir' and head != 'but' and head not in PENALTY_SHOT_TYPES:
             continue
