@@ -1223,6 +1223,52 @@ def evaluate_numbers(request: Request, jobs: str, db: Session = Depends(get_db))
     return {"score": {k: {"juste": v[0], "faux": v[1], "rien": v[2]} for k, v in score.items()}, "details": details}
 
 
+@router.post("/tracking-3d/jobs/{job_id}/planches-joueuses")
+def player_boards(job_id: int, request: Request, nb: int = 2, lignes: int = 6, cases: int = 10, debut: int = 0,
+                  db: Session = Depends(get_db)):
+    """Planches « une ligne = une joueuse suivie » pour lire son numéro (models/planches/)."""
+    import traceback
+    from tracking3d import num_learn
+    job = _job(db, _user(request, db), job_id)
+    params = json.loads(job.params_json or "{}")
+    out = Path(__file__).resolve().parent / "models" / "planches"
+    out.mkdir(parents=True, exist_ok=True)
+    made = []
+    try:
+        for i in range(min(max(nb, 1), 10)):
+            jpg, meta = num_learn.make_player_board(_dir(job), _video_path(job), _config_from_params(params),
+                                                    n_players=min(max(lignes, 1), 8), k=min(max(cases, 2), 14),
+                                                    offset=debut + i * lignes)
+            if jpg is None:
+                continue
+            name = f"p{job_id}_{debut + i * lignes}"
+            (out / f"{name}.jpg").write_bytes(jpg)
+            (out / f"{name}.json").write_text(json.dumps(meta), encoding="utf-8")
+            made.append(name)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=traceback.format_exc()[-1500:]) from exc
+    return {"planches": made}
+
+
+@router.post("/tracking-3d/jobs/{job_id}/planche-joueuses-avis")
+async def player_board_answers(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """{"planche": nom, "lignes": ["7", "?", "x", "12"]} : numéro lu pour chaque joueuse de la planche."""
+    from tracking3d import num_learn
+    job = _job(db, _user(request, db), job_id)
+    body = await request.json()
+    name = "".join(ch for ch in str(body.get("planche", "")) if ch.isalnum() or ch in "_-")
+    f = Path(__file__).resolve().parent / "models" / "planches" / f"{name}.json"
+    if not f.exists():
+        raise HTTPException(status_code=404, detail="Planche inconnue.")
+    meta = json.loads(f.read_text(encoding="utf-8"))
+    rows = []
+    for m, tok in zip(meta, body.get("lignes") or []):
+        tok = str(tok).strip()
+        num = int(tok) if tok.isdigit() else ("melange" if tok == "x" else None)
+        rows.append({"id": m["id"], "equipe": m["equipe"], "numero": num, "crops": m["crops"]})
+    return {"enregistres": num_learn.record(_dir(job), rows)}
+
+
 @router.get("/tracking-3d/fichier-modele/{nom}")
 def model_file(nom: str, request: Request, db: Session = Depends(get_db)):
     """Télécharge un fichier de models/ (jeux d'apprentissage) pour l'entraînement hors application."""

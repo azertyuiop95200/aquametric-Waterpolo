@@ -1,0 +1,205 @@
+"""R42 : numéros de bonnet par la méthode « suivre la joueuse, lire le numéro quand il est visible ».
+
+1. Pour chaque joueuse suivie (piste de trajectoires.csv), on découpe son bonnet à plusieurs moments de sa vie
+   (reprojection de sa position, rayon apparent du bonnet).
+2. Un relecteur (Claude ou une personne) lit le numéro sur la planche de la joueuse, là où il est visible : la
+   lecture vaut pour toute la piste.
+3. Ces vignettes, étiquetées par piste, entraînent un lecteur appris (équipe + numéro) ; sur une nouvelle piste,
+   on moyenne ses avis sur tous les passages : le numéro est attribué quand il est assez sûr, puis gardé pour
+   toute la suite du suivi.
+"""
+from __future__ import annotations
+
+import csv
+import json
+import time
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from . import ball_learn
+from .ball_learn import BallClassifier, features
+
+
+def player_rows(job_dir):
+    by = {}
+    with open(Path(job_dir) / "resultats" / "trajectoires.csv", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            by.setdefault(r["id"], []).append(r)
+    return by
+
+
+def player_crops(job_dir, video, cfg, rows, k=10, size=48, rng=None, track=None, k1=None):
+    """k découpes du bonnet d'une joueuse, réparties dans le temps, en privilégiant les gros bonnets."""
+    import copy
+    from .ball_review import _read
+    if track is None:
+        track, k1, cfg = ball_learn.job_context(job_dir, copy.deepcopy(cfg))
+    rng = rng or np.random.default_rng(0)
+    if not rows:
+        return []
+    idx = np.linspace(0, len(rows) - 1, num=min(len(rows), 4 * k)).astype(int)
+    cand = []
+    for i in idx:
+        r = rows[i]
+        fr = int(r["frame"])
+        t = float(r["t_s"])
+        cam = track.camera_at(t)
+        X = np.array([float(r["x_m"]), float(r["y_m"]), cfg.cap_height_m])
+        uv = cam.project(X.reshape(1, 3)).reshape(-1)
+        rad = float(cam.apparent_radius_px(X, cfg.cap_radius_m))
+        if np.all(np.isfinite(uv)) and np.isfinite(rad):
+            cand.append((rad, fr, float(uv[0]), float(uv[1])))
+    if not cand:
+        return []
+    cand.sort(key=lambda c: -c[0])
+    # les plus gros bonnets, mais étalés dans le temps
+    keep, used = [], []
+    for c in cand:
+        if all(abs(c[1] - u) > 30 for u in used):
+            keep.append(c)
+            used.append(c[1])
+        if len(keep) >= k:
+            break
+    out = []
+    for rad, fr, u, v in sorted(keep, key=lambda c: c[1]):
+        img, _, _ = _read(video, fr, k1)
+        if img is None:
+            continue
+        half = int(max(8, 1.7 * rad))
+        x0, y0 = int(u) - half, int(v) - half
+        if x0 < 0 or y0 < 0 or x0 + 2 * half > img.shape[1] or y0 + 2 * half > img.shape[0]:
+            continue
+        crop = cv2.resize(img[y0:y0 + 2 * half, x0:x0 + 2 * half], (size, size), interpolation=cv2.INTER_CUBIC)
+        out.append({"frame": fr, "u": u, "v": v, "r": rad, "img": crop})
+    return out
+
+
+def labels(job_dir):
+    f = Path(job_dir) / "numeros_joueuses.jsonl"
+    out = {}
+    if f.exists():
+        for line in f.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                a = json.loads(line)
+                out[str(a["id"])] = a
+    return out
+
+
+def record(job_dir, rows):
+    with open(Path(job_dir) / "numeros_joueuses.jsonl", "a", encoding="utf-8") as f:
+        for r in rows:
+            f.write(json.dumps(dict(r, quand=time.strftime("%Y-%m-%d %H:%M:%S")), ensure_ascii=False) + "\n")
+    return len(rows)
+
+
+def _small(imgs):
+    return np.array([cv2.resize(i, (ball_learn.PATCH, ball_learn.PATCH), interpolation=cv2.INTER_AREA) for i in imgs],
+                    np.uint8).reshape(-1, ball_learn.PATCH, ball_learn.PATCH, 3)
+
+
+class NumberReader:
+    """Un modèle « un contre tous » par identité (équipe+numéro). predict_player moyenne les probabilités."""
+
+    def __init__(self, models):
+        self.models = models          # {"B3": BallClassifier, …}
+
+    def proba(self, imgs):
+        F = features(_small(imgs))
+        keys = sorted(self.models)
+        P = np.stack([self.models[k].proba(F) for k in keys], 1)
+        return keys, P
+
+    def predict_player(self, imgs, team=None, min_conf=0.5, min_margin=1.5):
+        if not imgs:
+            return None, 0.0
+        keys, P = self.proba(imgs)
+        if team is not None:
+            sel = [i for i, k in enumerate(keys) if k[0] == team]
+            if not sel:
+                return None, 0.0
+            keys = [keys[i] for i in sel]
+            P = P[:, sel]
+        m = np.exp(np.log(np.clip(P, 1e-4, 1)).mean(0))       # moyenne géométrique sur les passages
+        m = m / m.sum()
+        o = np.argsort(-m)
+        best, second = m[o[0]], (m[o[1]] if len(o) > 1 else 1e-6)
+        if best >= min_conf / len(keys) * 2 and best / max(second, 1e-6) >= min_margin:
+            return keys[o[0]], float(best)
+        return None, float(best)
+
+    def save(self, path):
+        d = {}
+        for k, m in self.models.items():
+            d.update({f"{k}__w": m.w, f"{k}__b": m.b, f"{k}__mu": m.mu, f"{k}__sd": m.sd})
+        np.savez(path, **d)
+
+    @classmethod
+    def load(cls, path):
+        z = np.load(path)
+        keys = sorted({k.split("__")[0] for k in z.files})
+        return cls({k: BallClassifier(z[f"{k}__w"], float(z[f"{k}__b"]), z[f"{k}__mu"], z[f"{k}__sd"]) for k in keys})
+
+
+def train(samples):
+    """samples : liste de (vignette, identité « B3 », groupe joueuse)."""
+    X = _small([s[0] for s in samples])
+    y = np.array([s[1] for s in samples])
+    Xa = np.concatenate([X, X[:, :, ::-1]])           # retournement : le numéro se lit aussi en miroir de biais
+    ya = np.concatenate([y, y])
+    F = features(Xa)
+    models = {k: BallClassifier().fit(F, (ya == k).astype(int)) for k in sorted(set(y))}
+    return NumberReader(models)
+
+
+def leave_player_out(samples):
+    """Exactitude par joueuse : chaque joueuse retirée de l'apprentissage, puis reconnue sur ses vignettes."""
+    groups = sorted({s[2] for s in samples})
+    res = []
+    for g in groups:
+        tr = [s for s in samples if s[2] != g]
+        te = [s for s in samples if s[2] == g]
+        if len({s[1] for s in tr}) < 2 or te[0][1] not in {s[1] for s in tr}:
+            res.append((g, te[0][1], None, 0.0))       # identité jamais vue ailleurs : pas mesurable
+            continue
+        rd = train(tr)
+        pred, conf = rd.predict_player([s[0] for s in te], team=te[0][1][0])
+        res.append((g, te[0][1], pred, conf))
+    return res
+
+
+def make_player_board(job_dir, video, cfg, n_players=6, k=10, offset=0, tile=96):
+    """Planche « une ligne = une joueuse suivie » : k bonnets de la même piste à différents moments. Le relecteur
+    lit le numéro là où il est visible (vaut pour toute la piste), « ? » si jamais lisible, « x » si la piste
+    mélange plusieurs joueuses."""
+    import copy
+    track, k1, cfg2 = ball_learn.job_context(job_dir, copy.deepcopy(cfg))
+    by = player_rows(job_dir)
+    done = labels(job_dir)
+    order = sorted((pid for pid in by if pid not in done), key=lambda p: -len(by[p]))
+    order = order[offset:offset + n_players]
+    rows, meta = [], []
+    for pid in order:
+        r0 = by[pid]
+        crops = player_crops(job_dir, video, cfg2, r0, k=k, track=track, k1=k1)
+        if not crops:
+            continue
+        tiles = [cv2.resize(c["img"], (tile, tile), interpolation=cv2.INTER_CUBIC) for c in crops]
+        tiles += [np.zeros((tile, tile, 3), np.uint8)] * (k - len(tiles))
+        lab = np.zeros((tile, 110, 3), np.uint8)
+        name = (r0[0].get("joueuse") or "")[:8]
+        team = (r0[0].get("equipe") or "")[:9]
+        dur = len(r0)
+        cv2.putText(lab, "ABCDEFGHIJ"[len(meta)], (4, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2)
+        cv2.putText(lab, name, (4, 50), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 255, 255), 1)
+        cv2.putText(lab, team, (4, 70), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 255, 255), 1)
+        cv2.putText(lab, f"{dur} pts", (4, 88), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (200, 200, 200), 1)
+        rows.append(np.hstack([lab] + tiles))
+        meta.append({"id": pid, "joueuse": r0[0].get("joueuse"), "equipe": r0[0].get("equipe"),
+                     "crops": [{k_: c[k_] for k_ in ("frame", "u", "v", "r")} for c in crops]})
+    if not rows:
+        return None, []
+    board = np.vstack([np.vstack([r, np.full((4, r.shape[1], 3), 60, np.uint8)]) for r in rows])
+    ok, buf = cv2.imencode(".jpg", board, [cv2.IMWRITE_JPEG_QUALITY, 92])
+    return (buf.tobytes() if ok else None), meta
