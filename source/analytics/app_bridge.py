@@ -2906,6 +2906,7 @@ _TYPE_WITH_COUNTS = re.compile(r'^([A-Za-zÀ-ÿ][^\d]*?)[\s_-]+(\d\s*(?:x|v|vs|c
 _COUNTS_THEN_TYPE = re.compile(r'^(\d\s*(?:x|v|vs|c|on|contre|against)\s*\d)[\s_-]+([A-Za-zÀ-ÿ][^\d]*?)\s*$', re.I)
 
 
+_KEEPER_TYPE_DASH_SITUATION = re.compile(r'^(.+?)\s+[-–—]\s+([^-–—]+?)\s*$')
 _TYPE_CONNECTOR_END = re.compile(r'[\s_-]+(?:à|a|en|in|at|during|pendant)$', re.I)
 _TYPE_CONNECTOR_START = re.compile(r'^(?:à|a|en|in|at|during|pendant)\s+', re.I)
 _TYPE_ISSUE_SEPARATORS = re.compile(r'[:/|>()\[\].–—]+')
@@ -3149,8 +3150,15 @@ def _type_situation(type_value, situation):
         if not m:
             m = _COUNTS_THEN_TYPE.match(str(type_value or ''))
             if not m:
-                return type_value, situation
-            head, tail = m.group(2), m.group(1)  # P2-402 : « 6v5 Goal » = « Goal 6v5 »
+                # P2-654 : arrêt / but encaissé de la gardienne suivi de sa situation après un tiret (« Save - Penalty »,
+                # « GK Save - 5m », « Goal Against - Penalty ») : même lecture que « Save (Penalty) ». Limité aux types de
+                # la gardienne (« Exclusion - Centre » reste lue par P2-651, « Goal - Drive » par P2-364).
+                m = _KEEPER_TYPE_DASH_SITUATION.match(str(type_value or ''))
+                if not m or _vocab(m.group(1), TYPE_SYNONYMS) not in (SAVE_TYPES | GOAL_AGAINST_TYPES):
+                    return type_value, situation
+                head, tail = m.group(1), m.group(2)
+            else:
+                head, tail = m.group(2), m.group(1)  # P2-402 : « 6v5 Goal » = « Goal 6v5 »
         else:
             head, tail = m.group(1), m.group(2)
     else:
