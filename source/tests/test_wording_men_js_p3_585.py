@@ -37,6 +37,7 @@ EDGE = [
     "aucune passeuse codée", "première buteuse", "cette joueuse", "les joueuses seules", "joueuses-types", "sous-joueuse",
     "défenseuses", "partenaire libre", "une partenaire libre", "joueuses comptées", "Quelle joueuse ?", "",
     "émettrice / receveuse", "provocatrice de la faute", "fautives", "réceptrices", "joueuse2", "gardienneX",
+    "11.3 joueuses suivies par image en moyenne.", "la joueuse suivie",  # P3-636
 ]
 
 

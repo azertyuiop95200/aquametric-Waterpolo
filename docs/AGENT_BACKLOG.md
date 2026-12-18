@@ -5587,6 +5587,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `_slug` (partagé avec `analysis_product_routes._zip_root`, doublon supprimé) et `local_start_routes` → `Saint-Etienne`,
   noms toujours ASCII. `tests/test_export_names_accents_p3_528.py` (2 tests, échouent sans le correctif).
 
+- [x] **P3-636** (passage 360) État du suivi vidéo d'un match masculin : « 11.3 joueurs suivies par image » (participe
+  resté au féminin). FAIT : `suivie(s)` → `suivi(s)` après un nom accordé dans `analytics/wording.py::AFTER` et son port
+  `static/wording-men.js` (« Partie 1 : suivie » inchangé). `tests/test_wording_men_tracked_p3_636.py` + 2 cas ajoutés à
+  la comparaison Python / JS de `test_wording_men_js_p3_585.py`.
+
 ## Journal
 
 

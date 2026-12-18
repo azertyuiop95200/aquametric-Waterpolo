@@ -28,7 +28,7 @@
     ['libre', 'libre'], ['renseignée', 'renseigné'], ['attribuée', 'attribué'], ['la plus dangereuse', 'le plus dangereux'],
     ['comptée', 'compté'], ['comptées', 'comptés'], ['la même', 'le même'], ['exclues', 'exclus'],
     ['identifiées', 'identifiés'], ['codées', 'codés'], ['concernées', 'concernés'],
-    ['décisive', 'décisif'], ['décisives', 'décisifs']];
+    ['décisive', 'décisif'], ['décisives', 'décisifs'], ['suivie', 'suivi'], ['suivies', 'suivis']];
   var BEFORE_MAP = {}, AFTER_MAP = {};
   BEFORE.forEach(function (p) { BEFORE_MAP[p[0]] = p[1]; });
   AFTER.forEach(function (p) { AFTER_MAP[p[0]] = p[1]; });
