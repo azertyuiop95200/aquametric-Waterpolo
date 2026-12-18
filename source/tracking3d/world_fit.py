@@ -27,7 +27,7 @@ import os
 
 import numpy as np
 from scipy.optimize import least_squares
-from scipy.spatial.transform import Rotation as Rot
+from scipy.spatial.transform import Rotation as Rot, Slerp
 
 from .calib_check import WORK_W, _Frame, _outline, _residuals, edge_error, iou
 from .camera import Camera
@@ -1206,4 +1206,106 @@ def refine_keyframes(track, video, L, W, scale_w=1280, chunk=24, log=lambda *a: 
     track.quality["controle_eau"] = track.check
     log(f"affinage 1280 px : {n_better}/{n_done} images clés améliorées, écart médian "
         f"{np.median(errs):.2f} px (640), fiable {100 * ok:.1f} %")
+    return track
+
+
+def densify_keyframes(track, video, L, W, scale_w=1280, min_deg=0.6, min_dlogf=0.05, bad_score=4.0, depth=3,
+                      log=lambda *a: None, progress=None, budget_s=3600.0, stop=None):
+    """R49 : ajoute des images clés là où la caméra bouge vite. Les images clés (1 par seconde) étaient justes
+    mais, entre deux, la caméra zoomait et tournait (focale 3700 -> 5800 px en 1 s, Q2 vers 223,6 s) :
+    l'interpolation traçait la ligne de but 3 m à côté (test de l'utilisatrice). Pour chaque intervalle où la
+    caméra a bougé, on contrôle l'image du milieu ; si le calage interpolé est mauvais (bord + plots), on la
+    recale (recherche complète) et on l'ajoute comme image clé, puis on recommence sur chaque moitié."""
+    import time as _time
+    from .bench import marker_error
+    base = track.base
+    if not (hasattr(base, "rotvecs") and hasattr(base, "focals")) or len(base.times) != len(track.kt):
+        raise RuntimeError("densification : calibration par images clés (R36) attendue")
+    if np.any(np.abs(np.asarray(track.rotvecs)).sum(1) > 0) or np.any(np.asarray(track.logfs) != 0):
+        raise RuntimeError("densification : corrections relatives non nulles (non prévu)")
+    bq = (getattr(base, "quality", {}) or {}).get("bassin") or {}
+    margins = tuple(bq.get("marges_eau_m") or (0.0, 0.0, 0.0, 0.0))
+    goals = tuple(bq.get("lignes_de_but_m") or (0.0, float(L)))
+    cmap = bq.get("plots_appris")
+    k1 = float(bq.get("distorsion_k1") or 0.0)
+    C = np.asarray(base.center, float)
+    size = tuple(base.image_size)
+    w_, h_ = size
+    outline = _outline(L, W, SEG_STEP, margins)
+    k640 = 640.0 / scale_w
+    kts = {float(t): (np.asarray(r, float), float(f), float(e)) for t, r, f, e in
+           zip(base.times, base.rotvecs, base.focals, track.errs)}
+
+    def cam_of(R, f):
+        return Camera(np.array([[f, 0, w_ / 2], [0, f, h_ / 2], [0, 0, 1.0]]), R, -R @ C, size)
+
+    def interp(ta, tb, t):
+        ra, fa, _ = kts[ta]
+        rb, fb, _ = kts[tb]
+        a = (t - ta) / (tb - ta)
+        R = Slerp([0.0, 1.0], Rot.from_rotvec([ra, rb]))([a]).as_matrix()[0]
+        return R, float(np.exp((1 - a) * np.log(fa) + a * np.log(fb)))
+
+    times0 = sorted(kts)
+    todo = []
+    for ta, tb in zip(times0[:-1], times0[1:]):
+        ra, fa, _ = kts[ta]
+        rb, fb, _ = kts[tb]
+        ang = np.degrees(np.linalg.norm((Rot.from_rotvec(rb) * Rot.from_rotvec(ra).inv()).as_rotvec()))
+        if ang > min_deg or abs(np.log(fb / fa)) > min_dlogf:
+            todo.append((ta, tb, 0))
+    n_flag, n_checked, n_added = len(todo), 0, 0
+    log(f"densification : {n_flag} intervalles où la caméra bouge")
+    t0 = _time.time()
+    i_done = 0
+    while todo:
+        if _time.time() - t0 > budget_s or (stop is not None and stop()):
+            break
+        ta, tb, d = todo.pop(0)
+        if d == 0:
+            i_done += 1
+        tm = 0.5 * (ta + tb)
+        frs = sample_frames(video, [tm], scale_w=scale_w, k1=k1)
+        if not frs:
+            continue
+        _, fr, sc = frs[0]
+        tm = float(frs[0][0])
+        n_checked += 1
+        Ri, fi = interp(ta, tb, tm)
+        ci = cam_of(Ri, fi)
+        ei = edge_error(ci, fr, L, W, sc, margins)
+        mi = marker_error(ci, fr, sc, L, W, margins, goals, cmap=cmap)
+        si = _frame_score(ei, mi, fr)
+        if si > bad_score:
+            R, f, e, mk = _solve_frame(fr, sc, C, size, Ri, fi, L, W, outline, margins, goals, search=True,
+                                       f_ref=fi, cmap=cmap, exhaustive=True)
+            if R is not None and _frame_score(e, mk, fr) < si - 0.5:
+                kts[tm] = (Rot.from_matrix(R).as_rotvec(), float(f), float(e) * k640)
+                n_added += 1
+                if d + 1 < depth:
+                    todo[0:0] = [(ta, tm, d + 1), (tm, tb, d + 1)]
+        del frs, fr
+        if progress and n_checked % 5 == 0:
+            progress(int(100 * i_done / max(1, n_flag)),
+                     f"Images clés ajoutées : {n_added} ({i_done}/{n_flag} intervalles contrôlés)")
+    ts = np.array(sorted(kts), float)
+    base.times = ts
+    base.rotvecs = np.array([kts[t][0] for t in ts], float)
+    base.focals = np.array([kts[t][1] for t in ts], float)
+    if hasattr(base, "_slerp"):
+        del base._slerp
+    errs = np.array([kts[t][2] for t in ts], float)
+    track.kt = ts.copy()
+    track.times = base.times
+    track.rotvecs = np.zeros((len(ts), 3))
+    track.logfs = np.zeros(len(ts))
+    track.errs = errs
+    thr = float(track.check.get("seuil_px", REPAIR_MAX_PX))
+    track.ious = np.where(errs <= thr, 1.0, 0.0)
+    track.check = dict(track.check, densification={"intervalles_mobiles": n_flag, "controles": n_checked,
+                                                   "ajoutees": n_added, "images_cles": int(len(ts)),
+                                                   "termine": not todo,
+                                                   "duree_s": round(_time.time() - t0, 1)})
+    track.quality["controle_eau"] = track.check
+    log(f"densification : {n_added} images clés ajoutées ({n_checked} contrôles, {n_flag} intervalles mobiles)")
     return track

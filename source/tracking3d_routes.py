@@ -585,13 +585,13 @@ _REFINE = {}
 
 
 @router.post("/tracking-3d/jobs/{job_id}/affiner-calibration")
-def refine_calibration(job_id: int, request: Request, budget: int = 2400, complet: int = 0, db: Session = Depends(get_db)):
+def refine_calibration(job_id: int, request: Request, budget: int = 2400, complet: int = 0, densifier: int = 0, db: Session = Depends(get_db)):
     """R49 : affine la calibration enregistrée à 1280 px (bord de l'eau + plots), en tâche de fond, un seul fil.
     L'ancienne calibration est gardée dans camera_track_avant_affinage.json."""
     import shutil
     import threading
     from tracking3d.calib_check import load_track
-    from tracking3d.world_fit import refine_keyframes
+    from tracking3d.world_fit import densify_keyframes, refine_keyframes
     job = _job(db, _user(request, db), job_id)
     if _REFINE.get(job_id, {}).get("etat") == "en cours":
         return _REFINE[job_id]
@@ -611,9 +611,19 @@ def refine_calibration(job_id: int, request: Request, budget: int = 2400, comple
         try:
             saved = json.loads(tf.read_text(encoding="utf-8"))
             tr = load_track(saved)
-            bk = d / ("camera_track_avant_recalage.json" if complet else "camera_track_avant_affinage.json")
+            bk = d / ("camera_track_avant_densification.json" if densifier else
+                      "camera_track_avant_recalage.json" if complet else "camera_track_avant_affinage.json")
             if not bk.exists():
                 shutil.copyfile(tf, bk)
+            if densifier:
+                tr = densify_keyframes(tr, video, L, W, budget_s=float(budget),
+                                       progress=lambda p, m: st.update(progression=p, message=m),
+                                       log=lambda m: st.update(message=m))
+                out = tr.to_dict()
+                out.update({k: v for k, v in saved.items() if k not in out})
+                tf.write_text(json.dumps(out), encoding="utf-8")
+                st.update(etat="fini", progression=100, resultat=tr.check.get("densification"))
+                return
             tr = refine_keyframes(tr, video, L, W, budget_s=float(budget), exhaustive=bool(complet),
                                   progress=lambda p, m: st.update(progression=p, message=m),
                                   log=lambda m: st.update(message=m))
@@ -636,7 +646,7 @@ def refine_calibration_state(job_id: int, request: Request, db: Session = Depend
 
 @router.get("/tracking-3d/jobs/{job_id}/calage-essai")
 def calib_trial(job_id: int, request: Request, frame: int, k1: float = None, cx: float = None, cy: float = None,
-                cz: float = None, bouts: float = 0.0, complet: int = 0, db: Session = Depends(get_db)):
+                cz: float = None, bouts: float = 0.0, complet: int = 0, brut: int = 0, db: Session = Depends(get_db)):
     """R49 (diagnostic) : recale UNE image avec une déformation d'objectif (k1) et/ou une position de caméra
     données, et renvoie l'image redressée, les lignes du bassin et les écarts (bord de l'eau, plots)."""
     import base64
@@ -674,8 +684,20 @@ def calib_trial(job_id: int, request: Request, frame: int, k1: float = None, cx:
     _, fr, sc = frs[0]
     size = tuple(tr.image_size)
     outline = _outline(L, W, SEG_STEP, margins)
-    R, f, e, mk = _solve_frame(fr, sc, C, size, cam0.R, cam0.K[0, 0], L, W, outline, margins, goals, search=True,
-                               f_ref=cam0.K[0, 0], cmap=cmap, end_w=float(bouts), exhaustive=bool(complet))
+    if brut:
+        # calage ENREGISTRÉ (sans recalage) : pour comparer
+        from tracking3d.calib_check import edge_error
+        from tracking3d.bench import marker_error
+        from tracking3d.camera import Camera as _Cam
+        R, f = cam0.R, float(cam0.K[0, 0])
+        C = -cam0.R.T @ cam0.t
+        _c = _Cam(cam0.K, R, cam0.t, size)
+        e = edge_error(_c, fr, L, W, sc, margins)
+        mk = marker_error(_c, fr, sc, L, W, margins, goals, cmap=cmap)
+    else:
+        R, f, e, mk = _solve_frame(fr, sc, C, size, cam0.R, cam0.K[0, 0], L, W, outline, margins, goals,
+                                   search=True, f_ref=cam0.K[0, 0], cmap=cmap, end_w=float(bouts),
+                                   exhaustive=bool(complet))
     from tracking3d.camera import Camera
     w, h = size
     cam = Camera(np.array([[f, 0, w / 2], [0, f, h / 2], [0, 0, 1.0]]), R, -R @ C, size)
@@ -706,7 +728,17 @@ def calib_trial(job_id: int, request: Request, frame: int, k1: float = None, cx:
         from tracking3d.world_fit import undistort_image
         img = cv2.resize(undistort_image(raw, k1v), (fr.w, fr.h), interpolation=cv2.INTER_AREA)
     okj, jpg = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 85])
-    return {"k1": k1v, "centre": C.tolist(), "ecart_bord_px_1280": round(float(e), 2),
+    kt = np.asarray(getattr(tr, "kt", []), float)
+    near = []
+    if len(kt):
+        j = int(np.searchsorted(kt, t))
+        for i in range(max(0, j - 2), min(len(kt), j + 2)):
+            near.append([round(float(kt[i]), 2), round(float(tr.errs[i]), 2)])
+    return {"k1": k1v, "centre": C.tolist(), "t": t, "images_cles_proches": near,
+            "type": type(tr).__name__,
+            "corrections_non_nulles": int(((np.abs(np.asarray(getattr(tr, "rotvecs", np.zeros((0, 3))))).sum(1) > 0)
+                                           | (np.asarray(getattr(tr, "logfs", [])) != 0)).sum()) if hasattr(tr, "logfs") else None,
+            "centre_base": np.asarray(getattr(tr.base, "center", [0, 0, 0]), float).tolist() if hasattr(tr, "base") else None, "ecart_bord_px_1280": round(float(e), 2),
             "ecart_plots_m": None if mk is None else round(float(mk), 2), "focale": round(float(f), 1),
             "lignes": lines, "noms": names, "img": base64.b64encode(jpg.tobytes()).decode(),
             "bord_eau": edge_pts.tolist(),
@@ -1861,8 +1893,12 @@ def full_test_image(job_id: int, request: Request, frame: int = -1, db: Session 
     sorter = cap_learn.load_sorter(_dir(job))
     bs = ball_learn.load_sorter(ball_learn.choose_model(_dir(job), params.get("ball_color", "jaune")))
     L, W = cfg.pool.length, cfg.pool.width
-    g0, g1 = goal_lines(track, L)
-    xs = [0.0, L, g0, g1, g0 + 2, g0 + 5, g0 + 6, (g0 + g1) / 2, g1 - 6, g1 - 5, g1 - 2]
+    # R49 : dans le repère du terrain (GoalFrameTrack), x = 0 EST déjà la ligne de but : ne pas rajouter le
+    # décalage (les lignes étaient tracées 0,82 m trop loin) ; les bords de l'eau sont à -dx et Lw - dx
+    dx = float(getattr(track, "dx", 0.0))
+    Lw = float(params.get("pool_length", 25)) if dx else L
+    g0, g1 = (0.0, L) if dx else goal_lines(track, L)
+    xs = [-dx, Lw - dx, g0, g1, g0 + 2, g0 + 5, g0 + 6, (g0 + g1) / 2, g1 - 6, g1 - 5, g1 - 2]
     # R48 : identités du suivi (dernière analyse) : une joueuse dont le numéro a été lu une fois le porte à
     # chaque image où le suivi la retrouve
     import csv as _csv
@@ -1910,8 +1946,8 @@ def full_test_image(job_id: int, request: Request, frame: int = -1, db: Session 
         s = 1280 / img.shape[1]
         H, Wi = img.shape[:2]
         lines, names = [], []
-        segs = [[(x, 0.0), (x, W)] for x in xs] + [[(0.0, y), (L, y)] for y in (0.0, W)]
-        nm = ["bord 0", f"bord {L:g}", "but G", "but D", "2 m G", "5 m G", "6 m G", "milieu", "6 m D", "5 m D", "2 m D",
+        segs = [[(x, 0.0), (x, W)] for x in xs] + [[(-dx, y), (Lw - dx, y)] for y in (0.0, W)]
+        nm = ["bord 0", f"bord {Lw:g}", "but G", "but D", "2 m G", "5 m G", "6 m G", "milieu", "6 m D", "5 m D", "2 m D",
               "côté caméra", "côté opposé"]
         for k_, ((xa, ya), (xb, yb)) in enumerate(segs):
             pts = np.c_[np.linspace(xa, xb, 40), np.linspace(ya, yb, 40), np.zeros(40)]
