@@ -3597,7 +3597,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   connue, colonne issue vide → rendue à l'issue (refus « issue de tir … ambiguë (raison) ») ; « fallado » / « sbagliato »
   ajoutés à `AMBIGUOUS_SHOT_ISSUES` (« fallo » NON : faute en italien). « Tir 6c5 - Raté » + issue « Arrêté » reste
   refusé (type inconnu) alors que « Tir - Raté » + « Arrêté » est lu — non tranché. Attendu du test P2-664 assoupli sur
-  la forme du motif (« Tir en contre-attaque raté » reçoit maintenant le motif avec la raison).
+  la forme du motif (« Tir en contre-attaque raté » reçoit maintenant le motif avec la raison). Attendu de
+  `test_club_sheet_words_p2_396` (« Tir sauvé » : « type inconnu 'tir_sauve' ») renforcé : refus AVEC la raison (vu en CI).
   `tests/test_shot_ambiguous_in_type_p2_666.py` (9, 8 échouent sans le correctif).
 - [x] **P2-667** (passage 371) « Tir 6c5 - Raté » / « Tir (6c5) raté » / « Tir - Raté - CA » / « Shot - Missed or
   saved » + issue claire non-but (« Arrêté », « Hors cadre », « Poteau », « Saved ») refusés « type inconnu » alors que
@@ -12129,3 +12130,26 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : « Tir (revers) - Raté » (refus motivé comme « Tir - Raté ») ; « Gol - Fuera », « Tiro - Boya » / « 2 metros »,
   « Perdita » (sens à établir sur une vraie feuille) ; colonne « pertes aux 30 s » par joueuse ?
+
+### 2026-12-18 ~22:40–23:55 UTC (passage 371)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (c3cbedd ; dab9c5d verte en cours de passage). Aucun item marqué EN
+  COURS. P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Pistes du passage 370 + sonde de ~80 libellés (tir qualifié + issue ambiguë, espagnol / italien) via `merge_csv_files` →
+  **P2-664** (« Tir (revers) - Raté » : refus motivé au lieu de « type inconnu »), **P2-665** (revés, vaselina, rovescio,
+  pallonetto, « Gol de … » / « Rete di … »), **P2-666** (« Shot - Missed or saved », « Tir 6c5 - Raté », « Fallado » :
+  refus motivé), **P2-667** (« Tir 6c5 - Raté » + issue claire = tir + issue + situation, comme P2-396), **P2-668**
+  (Bloqueo, Stoppata, Sprint vinto, Larguero, Traversa, Palo, Asistencia, controfuga), **P2-669** (« Rigore sbagliato »,
+  « Penalti fallado »). Vérifié sans défaut : fautes obtenues espagnoles / italiennes (« Espulsione guadagnata »,
+  « Expulsión provocada », « Rigore procurato ») bien attribuées à l'équipe adverse (P2-370).
+- Bout en bout `/stats/import/new` (TestClient, 9 lignes mélangées) : score 2 – 0 juste, tirs 3 / 3, cadrés 100 % / 67 %,
+  contres 1 / 0, arrêts gardienne 2 / 1 (100 % / 33 %), passe décisive « Asistencia » rattachée au but, « lob » /
+  « revers » en note, « Missed or saved » refusé avec la raison.
+- Tests : 49 ajoutés (6 fichiers, chacun échoue sans son correctif) ; 1 attendu de mon P2-664 assoupli sur la forme du
+  motif (P2-666 donne le motif avec la raison) ; ciblés import / statistiques (305 fichiers) : 1 878 passés ; CI GitHub
+  complète sur `agent/p2-665` (main avancée) ; `agent/p2-668` ROUGE (1 / 4 437 : attendu « type inconnu 'tir_sauve' » de
+  P2-396, hors de ma sélection ciblée → renforcé en refus motivé, intégré au commit P2-666) ; puis `agent/p2-671`.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : « Tir 6c5 - Raté » + « Raté » / « But » (refus « type inconnu » au lieu du motif) ; « Espulsione subita »,
+  « Rigore subito », « Tiro respinto », « Blocco », « Gol - Fuera » (sens à établir sur une vraie feuille) ; feuilles
+  allemandes / néerlandaises / hongroises (« Tor », « Ausschluss », « Doelpunt », « Gól ») à sonder.
