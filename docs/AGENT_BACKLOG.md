@@ -11500,3 +11500,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : sonde des JSON téléchargés (`scene3d.json`, `tactique.json`, `actions_fusionnees.json` : sûrs pour Excel,
   vérifier qu'aucun n'est rendu en HTML sans échappement) ; contrôle Chromium du lien « joueuses (Excel) ».
+
+
+### 2026-12-18 ~07:40–08:25 UTC (passage 356)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (67cf3f0) ; P1-530 (Render figé), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Piste du passage 355 traitée (sonde des JSON / HTML téléchargés) : `scene3d.json`, `tactique.json`,
+  `actions_fusionnees.json` jamais rendus en HTML par le site ; trouvé **P1-621** : `rapport_tactique.html` (ouvert hors
+  du site, scripts actifs) insérait bruts les noms saisis (titres, tableaux, observations, SVG, bloc JSON des séquences
+  3D fermé par « </script> ») → échappés.
+- Tests : 1 ajouté (échoue sans le correctif) ; ciblés tactique : 12 passés ; suite complète locale Python 3.12 :
+  4 245 passés / 56 sautés / 4 échecs environnementaux attendus (rapidocr) (16 min 21).
+- Lacunes : les `rapport_tactique.html` déjà produits sur disque avant ce correctif restent non échappés jusqu'au
+  prochain calcul (régénération impossible sans les données `_viz`, retirées du JSON) — risque faible (noms saisis
+  par le propriétaire du match).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : contrôle Chromium du lien « joueuses (Excel) » et du `rapport_tactique.html` téléchargé (séquences 3D
+  rejouées après l'encodage `\u003c`) ; sonde des autres textes saisis dans les PNG / SVG des cartographies
+  (`cartes_equipes.png`, légendes matplotlib).
