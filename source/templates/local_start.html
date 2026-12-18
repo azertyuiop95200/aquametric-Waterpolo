@@ -97,7 +97,7 @@
     <table>
       <tr><th>Match</th><th>Fichiers</th><th></th></tr>
       {% for m in matches %}
-      <tr><td>{{ m.title }}</td><td>{{ (m.job_ids_json.count(',') + 1) if m.job_ids_json and m.job_ids_json != '[]' else 0 }}</td>
+      <tr><td>{{ m.title }}</td><td>{{ part_count(m) }}</td>
         <td><a href="/analyser/match/{{ m.id }}">Rapport du match</a></td></tr>
       {% endfor %}
     </table>

@@ -1734,6 +1734,34 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   buts du tableur = buts de la frise (300), stats gardienne : cadrés subis = arrêts + buts, Σ arrêts ≤ arrêts d'équipe,
   Σ buts encaissés ≤ buts adverses (800), avec prolongations et tirs au but.
 
+- [x] **P3-602** (passage 348, FAIT, logiciel local — route sans bouton dans l'interface, d'où P3)
+  `POST /analyser/match/regrouper` regroupait des analyses lancées séparément sans vérifier leurs équipes : le rapport
+  compte les actions « A » / « B » et les joueuses par nom d'équipe, donc une analyse aux équipes inversées ou aux noms
+  différents était attribuée à la mauvaise équipe (ou exclue des totaux sans un mot). FAIT : refus 400 nommant le
+  fichier en cause si noms ou couleurs de bonnets diffèrent de la 1re analyse. Test dans
+  `tests/test_local_match_chain_gaps_p1_601.py` (`test_grouping_refuses_analyses_with_other_teams`, échoue sans).
+
+- [x] **P1-601** (passage 348, FAIT, logiciel local / entrée 2 — trouvé en vérifiant la chronologie de P1-600)
+  Résultats du match entier (`match_chain.build`, appelé par `local_start_routes.ensure_chain`) : une partie en échec,
+  en cours ou supprimée était sautée SANS sa durée → les actions, trajectoires et ballon des parties suivantes reculaient
+  (Q3 placé juste après Q1). Écart avec la chronologie du rapport du match (`match_report.consolidate`, qui garde la
+  durée), et instants FAUX dans la vidéo d'un match du site rattaché au match local (P2-32 : `evenements.csv` de la
+  chaîne + décalage). FAIT : `ensure_chain` calcule le début de chaque partie terminée comme le rapport et le passe
+  (`start_s`) ; `build` s'y aligne ; `duree_s` du résumé reste le temps filmé analysé, `fin_s` ajouté ; tampon
+  `fichiers.json` versionné (`{"v": 2, …}`) → les chaînes déjà construites avec l'ancien calcul sont reconstruites.
+  `tests/test_local_match_chain_gaps_p1_601.py` (2, échouent sans le correctif).
+
+- [x] **P1-600** (passage 348, FAIT, logiciel local / entrée 2 multi-fichiers — piste du passage 347 « rattachements
+  orphelins après suppression ») Supprimer l'analyse Tracking 3D d'une partie (ex. Q1) d'un match local laissait son
+  numéro dans `LocalMatch.job_ids_json` : la partie disparaissait du rapport sans un mot, les parties suivantes RECULAIENT
+  dans la chronologie unique (offset cumulé sans sa durée), la confirmation ne citait pas le match, et une base qui
+  réutilise le numéro (SQLite, dernière ligne supprimée) intégrait en silence une AUTRE vidéo au match. FAIT :
+  `local_start_routes.forget_job` remplace le numéro par `{"supprimee": libellé, "duration_s": durée}` (appelé par
+  `tracking3d_routes.tracking_delete`) ; `match_data` affiche la partie « Supprimée » (exclue des totaux, avertissement,
+  durée gardée dans la chronologie) et ne lit jamais une analyse d'un autre propriétaire ; confirmation de suppression
+  nommant le match local ; nombre de fichiers de « Mes matchs » = `part_count` (l'ancien comptage de virgules).
+  `tests/test_local_match_deleted_part_p1_600.py` (3, échouent sans le correctif).
+
 - [x] **P1-598** (passage 347, FAIT, Tracking 3D — trouvé en cherchant les formulaires destructeurs sans confirmation)
   « Supprimer cette analyse » (page d'une tâche Tracking 3D) effaçait vidéo, résultats et fichiers SANS confirmation, même
   pour une analyse reprise dans le rapport d'un match ; et le rattachement au match (`MatchTacticsLink`) restait en base,
@@ -11199,3 +11227,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : autres pages Tracking 3D / match local (`local_start_routes`) — suppressions et relances sans confirmation,
   rattachements orphelins après suppression d'un match local.
+
+
+### 2026-12-17 ~23:40 – 2026-12-18 ~00:40 UTC (passage 348)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (97eefe3) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Piste du passage 347 (rattachements orphelins après suppression, match local) : **P1-600** (analyse d'une partie
+  supprimée : numéro orphelin dans le match local, partie disparue sans un mot, chronologie décalée, numéro réutilisable
+  par une autre vidéo). Trouvé en plus : **P1-601** (chaîne du match entier : parties en échec / en cours / supprimées
+  sautées sans leur durée → actions des parties suivantes au mauvais instant, y compris dans la vidéo d'un match du site
+  rattaché), **P3-602** (regroupement d'analyses aux équipes différentes ou inversées).
+- Tests : 6 ajoutés (tous échouent sans leur correctif) ; ciblés match local / chaîne / Tracking 3D : 27 + 15 passés ;
+  suite complète locale Python 3.12 + playwright : 4 234 passés / 29 sautés (13 min 31) avant le commit, relancée avec
+  P3-602 avant le push ; 2 fichiers rapidocr ignorés (environnement).
+- Lacunes : `/analyser/match/regrouper` n'a aucun bouton dans l'interface (API seule) ; un match local dont TOUTES les
+  parties sont supprimées reste listé dans « Mes matchs » (aucune suppression de match local n'existe — piste P3).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : suppression d'un match local (avec confirmation, rattachement P2-32 retiré), et autres chronologies
+  cumulées (parties vidéo du site, parties YouTube) à recouper avec une partie manquante au milieu.

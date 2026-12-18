@@ -758,6 +758,7 @@ def tracking_result(job_id: int, request: Request, db: Session = Depends(get_db)
     return _render(request, "tracking3d_result.html", user=user, job=job, demo=False, summary=summary,
                    fusion=fusion, gemini=gemini, has_tracking=job.mode != "youtube", has_gemini=run is not None,
                    tracking_done=tracking_done, linked_match=linked_match,
+                   local_matches=_local_matches(db, user, job.id),
                    link_matches=[] if linked_match else _owned_matches(db, user, job.id),
                    scene_url=base + "scene3d.json" if tracking_done and (out / "scene3d.json").exists() else None,
                    files=files,
@@ -818,6 +819,7 @@ def tracking_delete(job_id: int, request: Request, db: Session = Depends(get_db)
     if run:
         db.delete(run)
     _drop_match_links(db, user, job.id)
+    _drop_local_match_parts(db, user, job)
     db.delete(job)
     db.commit()
     return RedirectResponse("/tracking-3d", status_code=303)
@@ -833,6 +835,24 @@ def _drop_match_links(db: Session, user, job_id: int) -> None:
             if getattr(link, "local_match_id", None) is None:  # match local entier (P2-32) : chaîne propre, gardée
                 db.delete(link)
     except Exception:  # noqa: BLE001 - table absente (application réduite) : rien à retirer
+        pass
+
+
+def _local_matches(db: Session, user, job_id: int) -> list:
+    """Matchs locaux (plusieurs fichiers, P2-32) dont cette analyse est une partie ; [] si le module est absent."""
+    try:
+        import local_start_routes as local
+        return local.matches_with_job(db, user.id, job_id)
+    except Exception:  # noqa: BLE001 - application réduite sans mode local
+        return []
+
+
+def _drop_local_match_parts(db: Session, user, job) -> None:
+    """P1-600 : la partie supprimée reste nommée dans le match local (durée gardée), jamais un numéro orphelin."""
+    try:
+        import local_start_routes as local
+        local.forget_job(db, user.id, job)
+    except ImportError:
         pass
 
 

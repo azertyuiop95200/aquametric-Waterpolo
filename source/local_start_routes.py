@@ -228,7 +228,7 @@ def start_page(request: Request, db: Session = Depends(get_db), erreur: str = ""
     matches = db.scalars(select(LocalMatch).where(LocalMatch.owner_id == user.id)
                          .order_by(LocalMatch.id.desc()).limit(20)).all()
     return _render(request, "local_start.html", videos=find_videos(), jobs=jobs, matches=matches,
-                   folders=[str(f) for f in video_folders()], error=erreur, ok=ok)
+                   folders=[str(f) for f in video_folders()], error=erreur, ok=ok, part_count=part_count)
 
 
 def _import_one(db, user, src: Path, a: str, b: str):
@@ -335,6 +335,20 @@ def group_existing(request: Request, job_id: list[int] = Form([]), db: Session =
     a = jobs[0].team_a_name or "Équipe A"
     b = jobs[0].team_b_name or "Équipe B"
     colors = {k: params[k] for k in ("team_a_color", "team_b_color", "ball_color") if k in params}
+    # P3-602 : le rapport du match compte les actions « A » / « B » et les joueuses par nom d'équipe : une analyse
+    # dont les équipes (noms ou couleurs de bonnets) diffèrent ou sont inversées serait attribuée à la mauvaise équipe.
+    for j in jobs[1:]:
+        try:
+            pj = json.loads(j.params_json or "{}")
+        except ValueError:
+            pj = {}
+        same = ((j.team_a_name or "Équipe A"), (j.team_b_name or "Équipe B")) == (a, b) and all(
+            pj.get(k) == colors.get(k) for k in ("team_a_color", "team_b_color"))
+        if not same:
+            raise HTTPException(status_code=400, detail=(
+                f"« {j.video_name or f'analyse {j.id}'} » n'a pas les mêmes équipes que « {jobs[0].video_name or f'analyse {jobs[0].id}'} » "
+                f"({j.team_a_name} – {j.team_b_name} au lieu de {a} – {b}, ou couleurs de bonnets différentes) : "
+                "relancer cette analyse avec les mêmes équipes avant de regrouper."))
     m = LocalMatch(owner_id=user.id, team_a_name=a, team_b_name=b,
                    title=f"{(jobs[0].title or '').split(' · ')[0]} · {a} – {b}"[:200],
                    job_ids_json=json.dumps([j.id for j in jobs]), colors_json=json.dumps(colors, ensure_ascii=False))
@@ -365,18 +379,27 @@ def chain_dir(m: "LocalMatch") -> Path:
 def ensure_chain(m, jobs, quarters) -> dict:
     """Résultats du match entier (match_chain.build) : reconstruits en tâche de fond dès qu'un fichier de plus
     est terminé. Retourne l'état et le résumé (tactique, cartes) pour la page."""
-    done = [(q, j) for q, j in zip(quarters, jobs) if q["status"] == "done"]
+    from match_report import _f
+    done, off = [], 0.0
+    for q, j in zip(quarters, jobs):
+        ok = q["status"] == "done" and not isinstance(j, dict)
+        if ok:
+            done.append((q, j, round(off, 3)))
+        # P1-601 : même chronologie que le rapport (match_report.consolidate) : une partie en échec, en cours ou
+        # supprimée garde sa durée, sinon les actions des parties suivantes reculaient (et, rattachées à un match
+        # du site, tombaient au mauvais instant de sa vidéo).
+        off += _f(q.get("duration_s")) or (_f((q.get("resume") or {}).get("duree_s")) if ok else 0.0)
     d = chain_dir(m)
     stamp = d / "fichiers.json"
-    key = [j.id for _, j in done]
+    key = {"v": 2, "fichiers": [j.id for _, j, _ in done], "debuts_s": [st for _, _, st in done]} if done else []
     try:
         built = json.loads(stamp.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         built = None
     state = {"ready": built == key and bool(key), "building": m.id in _CHAIN_RUNNING, "files": {}}
     if key and built != key and m.id not in _CHAIN_RUNNING:
-        spec = [{"label": q["label"], "dir": str(_dir(j) / "resultats"), "duration_s": j.duration_s or 0.0}
-                for q, j in done]
+        spec = [{"label": q["label"], "dir": str(_dir(j) / "resultats"), "duration_s": j.duration_s or 0.0,
+                 "start_s": st} for q, j, st in done]
 
         def work(mid=m.id, a=m.team_a_name, b=m.team_b_name):
             from match_chain import build
@@ -407,18 +430,64 @@ def ensure_chain(m, jobs, quarters) -> dict:
     return state
 
 
+def match_entries(m: LocalMatch) -> list:
+    """Parties du match : numéro d'analyse, ou {"supprimee": libellé, "duration_s": durée} (P1-600)."""
+    try:
+        v = json.loads(m.job_ids_json or "[]")
+    except ValueError:
+        return []
+    return [e for e in v if isinstance(e, (int, dict)) and not isinstance(e, bool)] if isinstance(v, list) else []
+
+
+def matches_with_job(db, owner_id: int, job_id: int) -> list:
+    """Matchs locaux (du même propriétaire) dont l'analyse fait partie."""
+    _schema(db)
+    return [m for m in db.scalars(select(LocalMatch).where(LocalMatch.owner_id == owner_id)).all()
+            if job_id in match_entries(m)]
+
+
+def forget_job(db, owner_id: int, job) -> None:
+    """P1-600 : analyse supprimée → retirée des matchs locaux, remplacée par une partie « supprimée » qui garde son
+    libellé et sa durée. Sans cela le numéro restait dans le match : une base qui le réutilise (SQLite, dernière ligne
+    supprimée) intégrait en silence une AUTRE vidéo au match, et les parties suivantes reculaient dans la chronologie."""
+    for m in matches_with_job(db, owner_id, job.id):
+        entries = match_entries(m)
+        k = entries.index(job.id)
+        entries[k] = {"supprimee": _quarter_label(job, k), "duration_s": float(job.duration_s or 0.0)}
+        m.job_ids_json = json.dumps(entries, ensure_ascii=False)
+
+
+def part_count(m: LocalMatch) -> int:
+    return sum(1 for e in match_entries(m) if not isinstance(e, dict))
+
+
 def match_data(db, m: LocalMatch) -> dict:
     from match_report import consolidate, read_quarter
-    ids = json.loads(m.job_ids_json or "[]")
-    jobs = [db.get(Tracking3DJob, i) for i in ids]
-    jobs = [j for j in jobs if j is not None]
-    quarters = []
+    jobs = []
+    for e in match_entries(m):
+        if isinstance(e, dict):
+            jobs.append(e)
+        else:
+            job = db.get(Tracking3DJob, e)
+            if job is not None and job.owner_id == m.owner_id:
+                jobs.append(job)
+    quarters, deleted = [], []
     for i, job in enumerate(jobs):
+        if isinstance(job, dict):
+            label = str(job.get("supprimee") or f"Partie {i + 1}")[:40]
+            deleted.append(label)
+            quarters.append({"label": label, "status": "deleted", "progress": 0, "message": "Analyse supprimée",
+                             "resume": None, "events": [], "job_id": None,
+                             "duration_s": float(job.get("duration_s") or 0.0)})
+            continue
         resume, events = read_quarter(_dir(job) / "resultats") if job.status == "done" else (None, [])
         quarters.append({"label": _quarter_label(job, i), "status": job.status, "progress": job.progress or 0,
                          "message": job.message or "", "resume": resume, "events": events, "job_id": job.id,
                          "duration_s": job.duration_s or 0.0})
     data = consolidate(quarters, {"A": m.team_a_name, "B": m.team_b_name})
+    for label in deleted:
+        data["warnings"].append(f"{label} : analyse supprimée, exclue des totaux ; les parties suivantes gardent leur "
+                                "place dans la chronologie du match.")
     tactics = []
     for row, q, job in zip(data["quarters"], quarters, jobs):
         row["job_id"] = q["job_id"]
