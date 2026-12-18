@@ -619,3 +619,73 @@ def record_number_board(job_dir, meta, rows, source="claude"):
         for r in out:
             f.write(_json.dumps(r, ensure_ascii=False) + "\n")
     return len(out)
+
+
+class _Spy:
+    """Tri des bonnets qui mémorise ses décisions (planche d'audit de détection)."""
+
+    def __init__(self, inner):
+        self.inner, self.seen = inner, []
+
+    def classify(self, img, dets):
+        out = self.inner.classify(img, dets) if self.inner is not None else [(d.cls, 1.0) for d in dets]
+        self.seen += list(zip(dets, out))
+        return out
+
+
+def make_detection_board(job_dir, video, cfg, n_frames=3, seed=None):
+    """R44 : audit de la reconnaissance des joueuses, image entière. Pour chaque image :
+    point gris = candidat couleur rejeté par le tri appris, cercle = bonnet retenu (blanc A, noir B, rouge
+    gardienne), carré jaune = joueuse présente dans trajectoires.csv (après suivi et effectif).
+    Le relecteur compte les joueuses visibles, celles retenues et celles suivies."""
+    import copy
+    import csv as _csv
+    from . import cap_learn
+    from .detect import Detector
+    track, k1, cfg = ball_learn.job_context(job_dir, copy.deepcopy(cfg))
+    res = Path(job_dir) / "resultats" / "trajectoires.csv"
+    by = {}
+    if res.exists():
+        with open(res, encoding="utf-8") as f:
+            for r in _csv.DictReader(f):
+                by.setdefault(int(r["frame"]), []).append(r)
+    frames = sorted(by)
+    rng = np.random.default_rng(seed)
+    pick = sorted(rng.choice(frames, size=min(n_frames, len(frames)), replace=False)) if frames else []
+    rows, meta = [], []
+    sorter = cap_learn.load_sorter(job_dir)
+    for fr in pick:
+        img, fps, _ = _read(video, int(fr), k1)
+        if img is None:
+            continue
+        cam = track.camera_at(fr / fps)
+        det = Detector(cam, cfg)
+        spy = _Spy(sorter)
+        det.cap_sorter = spy
+        dets, _ = det.detect_raw(img)
+        s = 1280 / img.shape[1]
+        v = cv2.resize(img, (1280, int(img.shape[0] * s)), interpolation=cv2.INTER_AREA)
+        for d, (c, p) in spy.seen:
+            if c is None:
+                cv2.circle(v, (int(d.u * s), int(d.v * s)), 3, (160, 160, 160), -1, cv2.LINE_AA)
+        for d in dets:
+            col = (0, 0, 255) if d.cls == "GK" else ((255, 255, 255) if d.cls == "A" else (20, 20, 20))
+            cv2.circle(v, (int(d.u * s), int(d.v * s)), max(6, int(d.r_px * s * 1.3)), col, 2, cv2.LINE_AA)
+        for r in by.get(fr, []):
+            uv = cam.project(np.array([[float(r["x_m"]), float(r["y_m"]), cfg.cap_height_m]])).reshape(-1)
+            if np.all(np.isfinite(uv)):
+                u, vv = int(uv[0] * s), int(uv[1] * s)
+                cv2.rectangle(v, (u - 14, vv - 14), (u + 14, vv + 14), (0, 230, 255), 1, cv2.LINE_AA)
+        cv2.rectangle(v, (0, 0), (420, 18), (0, 0, 0), -1)
+        nA = sum(d.cls == "A" for d in dets); nB = sum(d.cls == "B" for d in dets); nG = sum(d.cls == "GK" for d in dets)
+        cv2.putText(v, f"{'ABCDEFGH'[len(meta)]} t={fr / fps:.1f}s  ret A{nA} B{nB} G{nG}  rejet {sum(c is None for _, (c, _) in spy.seen)}"
+                       f"  suivies {len(by.get(fr, []))}", (4, 13), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 1)
+        rows.append(v)
+        meta.append({"frame": int(fr), "retenus": {"A": nA, "B": nB, "GK": nG}, "suivies": len(by.get(fr, [])),
+                     "candidats": [{"u": float(d.u), "v": float(d.v), "r": float(d.r_px), "couleur": d.cls,
+                                    "tri": c, "p": round(float(p), 3)} for d, (c, p) in spy.seen]})
+    if not rows:
+        return None, []
+    board = np.vstack([np.vstack([r, np.full((4, r.shape[1], 3), 60, np.uint8)]) for r in rows])
+    ok, buf = cv2.imencode(".jpg", board, [cv2.IMWRITE_JPEG_QUALITY, 88])
+    return (buf.tobytes() if ok else None), meta

@@ -999,7 +999,7 @@ def set_ball_color(job_id: int, request: Request, c: str, db: Session = Depends(
 
 @router.post("/tracking-3d/jobs/{job_id}/planches")
 def ball_boards(job_id: int, request: Request, nb: int = 4, lignes: int = 6, cases: int = 10, graine: int = 0,
-                suivi: int = 0, joueuses: int = 0, db: Session = Depends(get_db)):
+                suivi: int = 0, joueuses: int = 0, detection: int = 0, db: Session = Depends(get_db)):
     """Génère nb planches d'étiquetage (lignes images × cases candidats) dans models/planches/ (JPEG + JSON)."""
     import traceback
     from tracking3d import ball_review
@@ -1010,7 +1010,11 @@ def ball_boards(job_id: int, request: Request, nb: int = 4, lignes: int = 6, cas
     made = []
     try:
         for i in range(min(max(nb, 1), 10)):
-            if joueuses:
+            if detection:
+                jpg, meta = ball_review.make_detection_board(_dir(job), _video_path(job), _config_from_params(params),
+                                                             n_frames=min(max(lignes, 1), 4),
+                                                             seed=graine * 1000 + i + job_id * 7919)
+            elif joueuses:
                 jpg, meta = ball_review.make_players_board(_dir(job), _video_path(job), _config_from_params(params),
                                                            n_frames=min(max(lignes, 1), 6),
                                                            seed=graine * 1000 + i + job_id * 7919)
@@ -1025,7 +1029,7 @@ def ball_boards(job_id: int, request: Request, nb: int = 4, lignes: int = 6, cas
                                                    ball_color=params.get("ball_color", "jaune"))
             if jpg is None:
                 continue
-            name = f"j{job_id}_{'p' if joueuses else 's' if suivi else 'g'}{graine}_{i}"
+            name = f"j{job_id}_{'d' if detection else 'p' if joueuses else 's' if suivi else 'g'}{graine}_{i}"
             (out / f"{name}.jpg").write_bytes(jpg)
             (out / f"{name}.json").write_text(json.dumps(meta), encoding="utf-8")
             made.append(name)
