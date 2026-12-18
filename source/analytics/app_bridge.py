@@ -573,6 +573,11 @@ TYPE_SYNONYMS = {
     'shot': 'tir', 'tirs': 'tir', 'pass': 'passe', 'passes': 'passe', 'turnover': 'perte', 'balle_perdue': 'perte',
     'steal': 'interception', 'block': 'contre', 'blocked_shot': 'contre', 'timeout': 'temps_mort',
     'time_out': 'temps_mort', 'team_timeout': 'temps_mort', 'team_time_out': 'temps_mort',  # P2-646
+    'timeout_(team)': 'temps_mort', 'time_out_(team)': 'temps_mort', 'time-out_(team)': 'temps_mort',  # P2-652
+    # P2-652 : ballon emmené sous l'eau quand la joueuse est attaquée (faute ordinaire de l'attaquante, règles World
+    # Aquatics : le ballon passe à l'adversaire) = perte de balle.
+    'ball_under': 'perte', 'ball_under_water': 'perte', 'ball_underwater': 'perte', "ballon_sous_l'eau": 'perte',
+    'ballon_sous_l_eau': 'perte', 'ballon_sous_leau': 'perte', 'ballon_sous_l’eau': 'perte',
     'exclusion_foul': 'exclusion', 'ordinary_foul': 'faute', 'foul': 'faute',
     'swim_off': 'sprint', 'sprint_gagne': 'sprint', 'penalty_foul': 'penalty_concede', 'penalty_concede': 'penalty_concede',
     # P2-50 : autres écritures courantes (pluriels d'export, anglais, français long). « goal » = « but » = tir réussi.
@@ -802,7 +807,7 @@ EARNED_TYPES = {
 BRUTALITY_TYPES = {'brutality', 'brutalite', 'brutal', 'exclusion_brutalite', 'brutality_foul'}
 # P2-648 : « Violent Action » (nom de la brutalité dans les règles World Aquatics depuis 2023 : exclusion pour le reste du
 # match avec remplaçante après 4 min + penalty) et formes composées qui nomment explicitement la brutalité / l'acte violent.
-BRUTALITY_TYPES |= {'violent_action', 'violent_actions', 'violent_act', 'brutality_exclusion', 'exclusion_brutality',
+BRUTALITY_TYPES |= {'violent_action_exclusion', 'violent_action', 'violent_actions', 'violent_act', 'brutality_exclusion', 'exclusion_brutality',
                     'exclusion_for_brutality', 'exclusion_with_substitution_brutality', 'ews_brutality',
                     'exclusion_with_substitution_violent_action', 'ews_violent_action', 'exclusion_violent_action'}
 # P1-139 : faute (exclusion, penalty concédé, faute ordinaire) dont la colonne issue dit qu'elle a été OBTENUE (« Drawn »,
@@ -1083,6 +1088,9 @@ SITUATION_SYNONYMS.update({
 # P2-402 : « CA » dans la colonne situation (feuilles de club françaises) = contre-attaque, comme en type (« Tir CA »,
 # « But CA », P2-396) ; avant : « situation inconnue 'ca' ». « Contre » seul (contre-attaque ou tir contré ?) reste refusé.
 SITUATION_SYNONYMS.update({'ca': 'contre_attaque', 'c_a': 'contre_attaque', 'c.a': 'contre_attaque'})
+# P2-652 : « Drive » (catégorie World Aquatics, P2-646) écrit APRÈS le tir / but (« Goal - Drive », « Shot - Drive -
+# Saved ») ou dans la colonne situation = jeu placé, comme « Drive Goal ».
+SITUATION_SYNONYMS.update({'drive': 'jeu_place', 'drives': 'jeu_place'})
 # P2-447 : « 6/5 » / « 5/6 » (barre oblique, comme « 6-5 » / « 6:5 »), « Even strength » / « Full strength » (= 6 contre 6),
 # « Direct free throw » (coup franc direct), « Numerical advantage / inferiority ». « Advantage » seul (règle de
 # l'avantage ?), « Set play » (jeu placé ou combinaison ?), « PP » restent refusés.
