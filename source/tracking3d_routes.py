@@ -1269,6 +1269,59 @@ async def player_board_answers(job_id: int, request: Request, db: Session = Depe
     return {"enregistres": num_learn.record(_dir(job), rows)}
 
 
+@router.post("/tracking-3d/apprendre-numeros")
+def learn_numbers(request: Request, jobs: str, par_joueuse: int = 30, db: Session = Depends(get_db)):
+    """Lecteur appris des numéros : vignettes des joueuses dont le numéro a été lu (numeros_joueuses.jsonl),
+    évaluation « joueuse retirée », puis modèle écrit dans models/numeros_lecteur.npz. Ensuite, numéro proposé
+    pour chaque joueuse non lue de ces fichiers."""
+    import copy
+    import traceback
+    import numpy as np
+    from tracking3d import ball_learn, num_learn
+    user = _user(request, db)
+    try:
+        samples, others = [], []
+        for jid in [int(x) for x in jobs.split(",") if x.strip().isdigit()]:
+            job = _job(db, user, jid)
+            cfg = _config_from_params(json.loads(job.params_json or "{}"))
+            track, k1, cfg2 = ball_learn.job_context(_dir(job), copy.deepcopy(cfg))
+            by = num_learn.player_rows(_dir(job))
+            labs = num_learn.labels(_dir(job))
+            for pid, a in labs.items():
+                if not isinstance(a.get("numero"), int) or pid not in by:
+                    continue
+                team = "A" if a.get("equipe") == cfg.team_a.name else "B"
+                for c in num_learn.player_crops(_dir(job), _video_path(job), cfg2, by[pid], k=par_joueuse,
+                                                track=track, k1=k1):
+                    samples.append((c["img"], f"{team}{a['numero']}", f"{jid}:{pid}"))
+            others.append((jid, job, cfg, cfg2, track, k1, by, labs))
+        if len({s[2] for s in samples}) < 4:
+            raise HTTPException(status_code=409, detail="Pas assez de joueuses lues.")
+        lpo = num_learn.leave_player_out(samples)
+        mes = [r for r in lpo if r[2] is not None or r[3] > 0]
+        ok = sum(1 for r in lpo if r[2] == r[1])
+        reader = num_learn.train(samples)
+        reader.save(Path(__file__).resolve().parent / "models" / "numeros_lecteur.npz")
+        props = []
+        for jid, job, cfg, cfg2, track, k1, by, labs in others:
+            for pid in sorted(by, key=lambda p: -len(by[p]))[:40]:
+                if pid in labs:
+                    continue
+                team = "A" if by[pid][0]["equipe"] == cfg.team_a.name else "B"
+                crops = num_learn.player_crops(_dir(job), _video_path(job), cfg2, by[pid], k=15, track=track, k1=k1)
+                pred, conf = reader.predict_player([c["img"] for c in crops], team=team)
+                props.append({"job": jid, "id": pid, "joueuse": by[pid][0]["joueuse"], "propose": pred,
+                              "conf": round(conf, 3)})
+        return {"vignettes": len(samples), "joueuses": len({s[2] for s in samples}),
+                "joueuse_retiree": {"justes": ok, "total": len(lpo),
+                                    "detail": [{"joueuse": r[0], "vrai": r[1], "lu": r[2], "conf": round(r[3], 3)} for r in lpo]},
+                "propositions": props}
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=traceback.format_exc()[-1500:]) from exc
+
+
 @router.get("/tracking-3d/fichier-modele/{nom}")
 def model_file(nom: str, request: Request, db: Session = Depends(get_db)):
     """Télécharge un fichier de models/ (jeux d'apprentissage) pour l'entraînement hors application."""

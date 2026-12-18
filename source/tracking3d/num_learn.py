@@ -126,7 +126,9 @@ class NumberReader:
         P = np.stack([self.models[k].proba(F) for k in keys], 1)
         return keys, P
 
-    def predict_player(self, imgs, team=None, min_conf=0.5, min_margin=1.5):
+    def predict_player(self, imgs, team=None, min_ratio=1.6):
+        """Numéro de la joueuse : moyenne des log-probabilités sur ses passages ; attribué si le meilleur
+        dépasse le second d'un facteur min_ratio (sinon None). Renvoie (identité, part du meilleur)."""
         if not imgs:
             return None, 0.0
         keys, P = self.proba(imgs)
@@ -136,11 +138,12 @@ class NumberReader:
                 return None, 0.0
             keys = [keys[i] for i in sel]
             P = P[:, sel]
-        m = np.exp(np.log(np.clip(P, 1e-4, 1)).mean(0))       # moyenne géométrique sur les passages
+        lg = np.log(np.clip(P, 1e-4, 1)).mean(0)
+        m = np.exp(lg - lg.max())
         m = m / m.sum()
         o = np.argsort(-m)
         best, second = m[o[0]], (m[o[1]] if len(o) > 1 else 1e-6)
-        if best >= min_conf / len(keys) * 2 and best / max(second, 1e-6) >= min_margin:
+        if best / max(second, 1e-6) >= min_ratio:
             return keys[o[0]], float(best)
         return None, float(best)
 
