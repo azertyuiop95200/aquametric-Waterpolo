@@ -32,3 +32,14 @@ def test_stats_export_menu_left_aligned_on_mobile_and_offers_excel_box_sheet():
     assert 'class="stats-export-menu"' in page
     assert f'/matches/{match_id}/feuille_equipes.csv?excel=1' in page
     assert 'Couverture des 12 familles' not in page or 'white-space:normal' in page
+
+
+def test_quality_table_values_visible_on_mobile():
+    """P2-626 : à 360 px les valeurs du tableau « Qualité des données » (alignées à droite, sans retour à la ligne,
+    tableau élargi par « 2, 3, 4 — score et statistiques partiels ») sortaient de l'écran : seuls les libellés restaient."""
+    css = report.CSS
+    assert "table.kv td{text-align:left;white-space:normal}" in css
+    import inspect
+    src = inspect.getsource(report)
+    assert '<h2>Qualité des données et méthode</h2><table class="kv">' in src
+    assert "<h3>Suivi vidéo</h3><table class=\"kv\">" in src

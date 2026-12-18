@@ -96,6 +96,7 @@ h2{font-size:18px;margin:0 0 4px}h3{font-size:15px;margin:16px 0 6px}.sub{color:
 .tile{border:1px solid var(--grid);border-radius:8px;padding:10px 12px}.tile .k{font-size:12px;color:var(--text2)}.tile .v{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums}
 table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}th,td{padding:6px 8px;border-bottom:1px solid var(--grid);text-align:right}
 th:first-child,td:first-child{text-align:left}td:not(:first-child){white-space:nowrap}th{color:var(--text2);font-weight:600;cursor:pointer;user-select:none}
+table.kv td{text-align:left;white-space:normal}table.kv td:first-child{width:45%}
 tr:hover td{background:color-mix(in srgb,var(--accent) 6%,transparent)}
 .insights li{margin:6px 0}.warn{border-left:3px solid #d28e05;padding:8px 12px;background:color-mix(in srgb,#f2a600 10%,transparent);border-radius:4px;font-size:13.5px}
 .cmp{display:grid;grid-template-columns:1fr 170px 1fr;align-items:center;gap:6px;font-size:13.5px;margin:3px 0}
@@ -1449,8 +1450,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         else '<p class="sub">Aucune incohérence détectée (3e faute personnelle, bonnets 1–14, buts doublés, possessions/tirs, tirs hors bassin).</p>'))
     tq = ''
     if tracking_quality:
-        tq = ('<h3>Suivi vidéo</h3><table><tbody>' + ''.join(f'<tr><td>{E(str(k))}</td><td>{E(str(v))}</td></tr>' for k, v in tracking_quality.items()) + '</tbody></table>')
-    secs.append('<section id="qualite"><h2>Qualité des données et méthode</h2><table><tbody>'
+        tq = ('<h3>Suivi vidéo</h3><table class="kv"><tbody>' + ''.join(f'<tr><td>{E(str(k))}</td><td>{E(str(v))}</td></tr>' for k, v in tracking_quality.items()) + '</tbody></table>')
+    secs.append('<section id="qualite"><h2>Qualité des données et méthode</h2><table class="kv"><tbody>'
                 f'<tr><td>Événements codés</td><td>{q["evenements"]}{" (hors séance de tirs au but)" if S.get("tirs_au_but") else ""}</td></tr><tr><td>Tirs localisés</td><td>{ratio_or_none(q["tirs_localises"], q["tirs"])}</td></tr>'
                 f'<tr><td>Tirs avec tireuse identifiée</td><td>{ratio_or_none(q["tirs_avec_tireuse"], q["tirs"])}</td></tr><tr><td>Possessions codées</td><td>{q["possessions_codees"]}</td></tr>'
                 + (f'<tr id="situationHeritee"><td>Tirs sans situation saisie, rattachés à la situation de leur possession '

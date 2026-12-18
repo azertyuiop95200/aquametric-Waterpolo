@@ -1746,6 +1746,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   après l'ouverture de la page, qui lance ce calcul). `match_data` expose `position` par partie.
   `tests/test_local_match_remove_part_p2_608.py` (2 tests).
 
+- [x] **P2-626** (passage 358, FAIT — trouvé en relisant P2-625 à 360 px) tableau « Qualité des données et méthode »
+  (et « Suivi vidéo ») du rapport statistique : valeurs alignées à droite et sans retour à la ligne ; une ligne longue
+  (« 2, 3, 4 — score et statistiques partiels ») élargissait le tableau → à 360 px TOUTES les valeurs (événements codés,
+  tirs localisés, possessions…) étaient hors écran, seuls les libellés visibles. FAIT : `table.kv` (valeurs à gauche, retour
+  à la ligne, libellés 45 %). Test `test_quality_table_values_visible_on_mobile`.
 - [x] **P2-625** (passage 358, FAIT — piste du passage 357, contrôle Chromium du menu Exporter à 360 px) page
   `/matches/{id}/statistiques` : (a) à 360 px le menu « Exporter » (`right:0`, déroulé sous un lien replié à gauche)
   sortait par la GAUCHE de l'écran (liens à x = −103 px : illisibles, vérifié Chromium) → `.stats-export-menu` calé à
