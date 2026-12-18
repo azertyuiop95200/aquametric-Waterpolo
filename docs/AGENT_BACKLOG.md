@@ -12076,3 +12076,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   à défaut : « Turnover - 30s » (tiret) sans raison fin_30s ; « Goal - 6m » / « Goal - Direct » (sens à établir sur une
   vraie feuille) ; libellés espagnols / italiens avec tiret (« Gol - Fuera », « Tiro - Exterior - Parado ») ; « Tir
   (revers) - Raté » ; « Interception (balle) », « Temps mort (équipe) » (complément français entre parenthèses).
+
+### 2026-12-18 ~21:40–22:40 UTC (passage 370)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (402d7bd, c3cbedd). Aucun item marqué EN COURS. P1-530 (Render), PR #111
+  (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde : ~90 libellés (raison « 30 s » d'une perte sous toutes ses écritures, espagnol / italien, compléments français
+  entre parenthèses) via `merge_csv_files` → **P2-661** (raison 30 s lue de trois façons, dont PERDUE pour « Turnover -
+  30s » / « Shot clock violation » : toujours fin_30s ; rapport et export « dont dépassements des 30 s »), **P2-662**
+  (« Parada », « Parata », « Tiro - Exterior - Parado », « Interception (balle) », « Temps mort (équipe) »), **P2-663**
+  (« But (revers) », « But de revers »). Bout en bout `/stats/import/new` (TestClient, 10 lignes) : score 1 – 1 juste,
+  pertes A 3 / B 1 dont 30 s A 2 / B 1, arrêts 2/3 = 67 %, zone « extérieur » au tableau des zones, « But revers » et
+  « raison : bad pass » dans les actions annotées.
+- Tests : 13 ajoutés (3 fichiers, échouent sans les correctifs) ; 5 attendus mis à jour (décision P2-661, issue '' / note →
+  fin_30s) ; ciblés import / statistiques / rapport / export (331 fichiers) : 1 991 passés ; suite complète locale
+  interrompue (machine à 2 cœurs, > 30 min) → CI GitHub complète sur `agent/p2-663` (contient les 3 items).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : « Tir (revers) - Raté » (refus motivé comme « Tir - Raté ») ; « Gol - Fuera », « Tiro - Boya » / « 2 metros »,
+  « Perdita » (sens à établir sur une vraie feuille) ; colonne « pertes aux 30 s » par joueuse ?
