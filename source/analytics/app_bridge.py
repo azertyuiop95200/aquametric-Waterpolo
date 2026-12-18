@@ -1585,6 +1585,17 @@ ISSUE_SYNONYMS.update({
     'rete': 'but', 'reti': 'but', 'traversa': 'poteau',
 })
 TYPE_SYNONYMS.update({'rete': 'but', 'reti': 'but'})  # P2-363
+# P2-668 : feuilles espagnoles / italiennes : contre de la défenseuse (« Bloqueo », « Stoppata », comme « Block »), sprint
+# gagné (« Sprint vinto / ganado », comme « Sprint won »), tir sur la barre / le poteau codé comme type (« Larguero »,
+# « Traversa », « Palo », comme « Crossbar »), passe décisive (« Asistencia », « Assistenza », comme « Assist »), issue
+# « bloccato » (= contré, comme « bloqueado ») et situation « controfuga » (= contre-attaque, comme « contropiede »).
+TYPE_SYNONYMS.update({k: 'contre' for k in ('bloqueo', 'bloqueos', 'stoppata', 'stoppate')})
+TYPE_SYNONYMS.update({k: 'sprint' for k in ('sprint_vinto', 'sprint_vinti', 'sprint_ganado', 'sprint_ganados')})
+COMPOSITE_TYPES.update({k: ('tir', 'poteau', '') for k in ('larguero', 'traversa', 'palo', 'tiro_al_larguero',
+                                                           'tiro_alla_traversa', 'tiro_al_poste')})
+ASSIST_TYPES.update({'asistencia', 'asistencias', 'assistenza', 'assistenze'})
+ISSUE_SYNONYMS.update({'bloccato': 'contre', 'bloccata': 'contre', 'larguero': 'poteau'})
+SITUATION_SYNONYMS.update({'controfuga': 'contre_attaque'})
 SITUATION_SYNONYMS.update({
     'superioridad': 'superiorite', 'inferioridad': 'inferiorite', 'contraataque': 'contre_attaque',
     'contra_ataque': 'contre_attaque', 'superiorita': 'superiorite', 'inferiorita': 'inferiorite',
@@ -2969,7 +2980,7 @@ def _known_type_word(key):
 _SHOOTOUT_TYPE_WORDS = {'shootout', 'shoot_out', 'penalty_shootout', 'penalty_shoot_out', 'pso', 'tirs_au_but',
                         'tir_au_but', 'tab'}
 _TYPE_LINK_WORDS = {'en', 'in', 'de', 'di', 'del', 'della', 'al', 'au', 'on', 'sur', 'par', 'from', 'im', 'su', 'da',
-                   'dal', 'with', 'con', 'avec', 'the', 'le', 'la', 'el', 'il'}
+                   'dal', 'with', 'con', 'avec', 'the', 'le', 'la', 'el', 'il', 'alla', 'allo'}  # P2-668 : « Tiro alla traversa »
 
 
 def _zone_after_shot(head, rest, row_issue):
