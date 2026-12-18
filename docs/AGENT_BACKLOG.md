@@ -3425,11 +3425,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   IDENTIQUES image par image (rappel 0,993, fausses têtes 0,82). `tests/test_light_pair_retry_p1_644.py` (3 tests, celui
   de la paire échoue sans la seconde chance). RESTE (critère complet non atteint) : k = 1,3 (bonnets presque superposés,
   3 cas r = 8-10) ; r = 6 relève de la fusion même couleur < 17 px (P1-643). Non vérifié sur vraie vidéo H.264.
-- [ ] **P1-649 Deux coéquipières CÔTE À CÔTE (bonnets de même couleur séparés à < 17 px) comptées comme une seule**
-  EN COURS 2026-12-18 19:50 UTC (passage 368) (passage 368, constaté) Sonde `detect` : paire de même couleur à la
+- [x] **P1-649 Deux coéquipières CÔTE À CÔTE (bonnets de même couleur séparés à < 17 px) comptées comme une seule**
+  (passage 368) Sonde `detect` : paire de même couleur à la
   même profondeur (dy = -2..2 px), r = 5-8 px, centres à 2,1 r - 17 px, foncée / claire, sans compression / JPEG 85 / 70 :
   202 cas sur 360 → 1 seul bonnet (toujours la fusion « même couleur < 17 px » de `_same_object`). Côté lointain du
-  bassin, deux coéquipières à ~0,5 m l'une de l'autre = une joueuse effacée du suivi.
+  bassin, deux coéquipières à ~0,5 m l'une de l'autre = une joueuse effacée du suivi (banc, paire A côte à côte à 0,5 m
+  pendant 8 s : 6 joueuses A par image sur 7). FAIT : `services/local_object_tracking._same_object` — même couleur =
+  deux bonnets si même hauteur (< ½ rayon), tailles voisines (≥ 0,6) et centres à ≥ 1,7 rayon ; sinon fusion comme
+  avant (bord de visage plus bas, protection d'oreille plus petite). Après : 3 cas sur 360 (JPEG 70, r = 5-7).
+  Banc P2-307 (H.264) identique : rappel 0,993, fausses têtes 0,817 / image. Bout en bout : 7 joueuses A par image,
+  distance de l'équipe ≥ 85 % de la vérité. `tests/test_same_colour_side_by_side_p1_649.py` (23 tests, 13 échouent
+  sans le correctif dont le bout en bout). Reste : bonnets presque superposés (< 1,7 rayon, une seule composante non
+  allongée) et décalés en hauteur (l'une un peu derrière l'autre en diagonale) toujours fusionnés.
 - [x] **P1-645 Deux bonnets adverses côte à côte fusionnés en un** (passage 364) Sonde `detect` : paire A/B à la même
   profondeur, centres à 13-17 px (≈ 0,5 m au fond du bassin, 720p) → 1 seul bonnet (20 cas sur 198) : la règle de
   P1-642 « candidat SOUS le bonnet retenu = bord du visage » s'appliquait dès 0 px de décalage vertical. Bout en bout
