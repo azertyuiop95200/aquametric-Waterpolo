@@ -3425,6 +3425,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   IDENTIQUES image par image (rappel 0,993, fausses têtes 0,82). `tests/test_light_pair_retry_p1_644.py` (3 tests, celui
   de la paire échoue sans la seconde chance). RESTE (critère complet non atteint) : k = 1,3 (bonnets presque superposés,
   3 cas r = 8-10) ; r = 6 relève de la fusion même couleur < 17 px (P1-643). Non vérifié sur vraie vidéo H.264.
+- [ ] **P1-649 Deux coéquipières CÔTE À CÔTE (bonnets de même couleur séparés à < 17 px) comptées comme une seule**
+  EN COURS 2026-12-18 19:50 UTC (passage 368) (passage 368, constaté) Sonde `detect` : paire de même couleur à la
+  même profondeur (dy = -2..2 px), r = 5-8 px, centres à 2,1 r - 17 px, foncée / claire, sans compression / JPEG 85 / 70 :
+  202 cas sur 360 → 1 seul bonnet (toujours la fusion « même couleur < 17 px » de `_same_object`). Côté lointain du
+  bassin, deux coéquipières à ~0,5 m l'une de l'autre = une joueuse effacée du suivi.
 - [x] **P1-645 Deux bonnets adverses côte à côte fusionnés en un** (passage 364) Sonde `detect` : paire A/B à la même
   profondeur, centres à 13-17 px (≈ 0,5 m au fond du bassin, 720p) → 1 seul bonnet (20 cas sur 198) : la règle de
   P1-642 « candidat SOUS le bonnet retenu = bord du visage » s'appliquait dès 0 px de décalage vertical. Bout en bout
