@@ -107,16 +107,27 @@
   {% if jobs %}
   <div class="card">
     <h2>Mes analyses</h2>
+    {% set groupable = jobs|selectattr("mode", "ne", "youtube")|list %}
+    <form method="post" action="/analyser/match/regrouper" id="regroup">
+    <input type="hidden" name="retour" value="1">
     <table>
-      <tr><th>Vidéo</th><th>État</th><th></th></tr>
+      <tr>{% if groupable|length > 1 %}<th></th>{% endif %}<th>Vidéo</th><th>État</th><th></th></tr>
       {% for j in jobs %}
       <tr>
+        {% if groupable|length > 1 %}<td>{% if j.mode != "youtube" %}<input type="checkbox" name="job_id" value="{{ j.id }}" aria-label="Regrouper {{ j.title }}">{% endif %}</td>{% endif %}
         <td>{{ j.title }}</td>
         <td>{{ {"uploaded":"Prête à lancer","calibrated":"Prête à lancer","queued":"En attente","running":"En cours " ~ (j.progress or 0) ~ " %","done":"Terminée","error":"Erreur"}.get(j.status, j.status) }}</td>
         <td><a href="/tracking-3d/jobs/{{ j.id }}{% if j.status in ('uploaded','calibrated') %}/calibrate{% endif %}">Ouvrir</a></td>
       </tr>
       {% endfor %}
     </table>
+    {% if groupable|length > 1 %}
+    <p class="hint">Vidéos d’un même match analysées séparément (ex. un fichier par quart-temps) : cochez-les puis
+      regroupez-les en un seul match. Elles sont rangées dans l’ordre de leurs noms de fichiers (Q1, Q2… Q10) et doivent
+      avoir les mêmes équipes.</p>
+    <p><button type="submit">Regrouper en un match</button></p>
+    {% endif %}
+    </form>
   </div>
   {% endif %}
 </main>

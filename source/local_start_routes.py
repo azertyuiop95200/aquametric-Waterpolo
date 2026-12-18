@@ -313,8 +313,22 @@ def launch_match(db, user, jobs, a: str, b: str, request: Request, title: str = 
 
 
 @router.post("/analyser/match/regrouper")
-def group_existing(request: Request, job_id: list[int] = Form([]), db: Session = Depends(get_db)):
-    """Regroupe des analyses déjà lancées (ex. les 4 quart-temps importés séparément) en un seul match."""
+def group_existing(request: Request, job_id: list[int] = Form([]), retour: str = Form(""),
+                   db: Session = Depends(get_db)):
+    """Regroupe des analyses déjà lancées (ex. les 4 quart-temps importés séparément) en un seul match.
+
+    P2-604 : formulaire « Regrouper en un match » de la page d'accueil (``retour=1``) : un refus revient sur la page
+    avec le message en français, au lieu d'une page d'erreur JSON ; l'appel direct garde son code 400."""
+    try:
+        return _group_existing(request, job_id, db)
+    except HTTPException as e:
+        if retour and e.status_code == 400:
+            from urllib.parse import quote
+            return RedirectResponse("/analyser?erreur=" + quote(str(e.detail)), status_code=303)
+        raise
+
+
+def _group_existing(request: Request, job_id: list[int], db: Session):
     user = local_user(request, db)
     _schema(db)
     jobs = [db.get(Tracking3DJob, i) for i in dict.fromkeys(job_id)]
@@ -349,6 +363,13 @@ def group_existing(request: Request, job_id: list[int] = Form([]), db: Session =
                 f"« {j.video_name or f'analyse {j.id}'} » n'a pas les mêmes équipes que « {jobs[0].video_name or f'analyse {jobs[0].id}'} » "
                 f"({j.team_a_name} – {j.team_b_name} au lieu de {a} – {b}, ou couleurs de bonnets différentes) : "
                 "relancer cette analyse avec les mêmes équipes avant de regrouper."))
+    # P3-605 : les mêmes analyses, dans le même ordre, forment déjà un match (double clic, formulaire renvoyé) :
+    # on l'ouvre au lieu d'en créer un double qui encombrerait « Mes matchs ».
+    wanted = [j.id for j in jobs]
+    for existing in db.scalars(select(LocalMatch).where(LocalMatch.owner_id == user.id)
+                               .order_by(LocalMatch.id)).all():
+        if match_entries(existing) == wanted:
+            return RedirectResponse(f"/analyser/match/{existing.id}", status_code=303)
     m = LocalMatch(owner_id=user.id, team_a_name=a, team_b_name=b,
                    title=f"{(jobs[0].title or '').split(' · ')[0]} · {a} – {b}"[:200],
                    job_ids_json=json.dumps([j.id for j in jobs]), colors_json=json.dumps(colors, ensure_ascii=False))

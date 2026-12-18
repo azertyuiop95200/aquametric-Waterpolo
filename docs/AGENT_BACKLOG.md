@@ -1734,6 +1734,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   buts du tableur = buts de la frise (300), stats gardienne : cadrés subis = arrêts + buts, Σ arrêts ≤ arrêts d'équipe,
   Σ buts encaissés ≤ buts adverses (800), avec prolongations et tirs au but.
 
+- [x] **P2-604** (passage 349, FAIT, logiciel local — lacune du passage 348) `/analyser/match/regrouper` n'avait aucun
+  bouton : des quart-temps importés séparément ne pouvaient pas être réunis en un match sans appel manuel. FAIT : la
+  carte « Mes analyses » de `/analyser` (`templates/local_start.html`) a des cases à cocher (analyses vidéo, pas YouTube,
+  dès qu'il y en a ≥ 2) et un bouton « Regrouper en un match » (champ caché `retour=1`) ; un refus (rien coché, même
+  vidéo deux fois, équipes différentes) revient sur la page avec le message en français au lieu d'un JSON ; l'appel
+  direct garde son 400. `tests/test_local_regroup_form_p2_604.py` (3).
+
+- [x] **P3-605** (passage 349, FAIT) Regrouper deux fois les mêmes analyses (double clic, formulaire renvoyé) créait un
+  match en double dans « Mes matchs ». FAIT : mêmes analyses dans le même ordre (après tri par nom) = ouverture du match
+  existant. Test `test_regrouping_same_analyses_twice_opens_existing_match`.
+
 - [x] **P3-603** (passage 348, FAIT, logiciel local — lacune notée plus haut dans ce passage) Aucun moyen de supprimer
   un match local (regroupement de fichiers) : un match dont toutes les parties étaient supprimées restait dans « Mes
   matchs ». FAIT : `POST /analyser/match/{id}/supprimer` (bouton « Supprimer ce match » + confirmation sur le rapport du
@@ -11252,3 +11263,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : autres chronologies cumulées (parties vidéo du site, parties YouTube) à recouper avec une partie manquante au milieu.
+
+
+### 2026-12-18 ~00:40–01:30 UTC (passage 349)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (ce06f4a) ; P1-530 (Render figé), PR #111 (P1-31), P1-534 (workflow
+  yt-dlp), P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Piste du passage 348 (chronologies cumulées avec une partie manquante au milieu) vérifiée SANS écart : parties vidéo du
+  site = un seul fichier concaténé (ajout / insertion / remplacement, aucune suppression de partie → pas de trou) ;
+  parties YouTube = décalage inconnu après une durée non relevée (`youtube_parts.offsets`), captures non calées exclues
+  de l'agrégat et des candidats (`capture_offset` → None).
+- Fait : **P2-604** (bouton « Regrouper en un match » sur `/analyser`, refus affichés en français), **P3-605** (pas de
+  match local en double quand on regroupe deux fois les mêmes analyses).
+- Tests : 4 ajoutés (échouent sans leur correctif) ; suite complète locale Python 3.12 : 4 212 passés / 56 sautés
+  (navigateur Chromium non disponible dans ce venv : tests Playwright sautés, aucun JS touché), 13 min 24, avec P2-604 ;
+  P3-605 (retour anticipé dans la même route) ajouté pendant l'exécution → 42 tests ciblés logiciel local / chaîne /
+  rattachement relancés, verts.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : page d'une analyse Tracking 3D (`/tracking-3d/jobs/{id}`) — y proposer « Ajouter à un match » existant.
