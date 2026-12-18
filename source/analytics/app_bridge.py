@@ -699,6 +699,10 @@ COMPOSITE_TYPES = {
     'wide': ('tir', 'hors_cadre', ''), 'shot_wide_of_goal': ('tir', 'hors_cadre', ''),
     'hit_the_post': ('tir', 'poteau', ''), 'shot_hit_the_post': ('tir', 'poteau', ''), 'hit_the_bar': ('tir', 'poteau', ''),
     'hit_the_crossbar': ('tir', 'poteau', ''), 'shot_hit_the_bar': ('tir', 'poteau', ''),
+    # P2-649 : issue de tir seule en TYPE, sans ambiguïté sur la joueuse de la ligne (la tireuse) : « Off target »,
+    # « Scored », « Bar » (même lecture que « Wide », « Missed », « Crossbar »). « Saved » / « Blocked » seuls restent
+    # refusés, avec la raison (UNCOUNTED_TYPES) : la joueuse de la ligne est-elle la tireuse ou la gardienne / défenseuse ?
+    'off_target': ('tir', 'hors_cadre', ''), 'scored': ('tir', 'but', ''), 'bar': ('tir', 'poteau', ''),
     # P2-445 : mêmes écritures en TYPE (bouton « Post/bar », « Rebound goal », « But sur rebond »).
     'post/bar': ('tir', 'poteau', ''), 'post_bar': ('tir', 'poteau', ''), 'poteau/barre': ('tir', 'poteau', ''),
     'rebound_goal': ('tir', 'but', ''), 'goal_rebound': ('tir', 'but', ''), 'goal_(rebound)': ('tir', 'but', ''),
@@ -890,6 +894,13 @@ UNCOUNTED_TYPES = {
         # P2-648 : inconduite écrite avec son exclusion ou sous sa forme réglementaire « disrespect » (World Aquatics).
         'exclusion_misconduct', 'exclusion_for_misconduct', 'misconduct_exclusion', 'exclusion_pour_inconduite',
         'disrespect', 'exclusion_disrespect', 'exclusion_for_disrespect')},
+    # P2-649 : issue « arrêté / contré » seule en type : jamais devinée (avant : « type inconnu »).
+    **{k: ("« saved » seul : tir arrêté de la joueuse de la ligne (tireuse) ou arrêt de la gardienne de la ligne ? jamais "
+           "deviné — coder « shot » issue « saved » pour la tireuse, ou « save » pour la gardienne") for k in (
+        'saved', 'shot_was_saved')},
+    **{k: ("« blocked » seul : tir contré de la joueuse de la ligne (tireuse) ou contre de la défenseuse de la ligne ? "
+           "jamais deviné — coder « shot » issue « blocked » pour la tireuse, ou « block » pour la défenseuse") for k in (
+        'blocked', 'shot_was_blocked')},
     # P2-360 : but contre son camp. L'équipe de la ligne est, selon les exports, celle de la joueuse qui a marqué contre son
     # camp OU celle qui bénéficie du but : jamais deviné (un but compté du mauvais côté fausse le score de deux buts).
     **{k: ("but contre son camp : l'équipe de la ligne est-elle celle qui a marqué contre son camp ou celle qui "
