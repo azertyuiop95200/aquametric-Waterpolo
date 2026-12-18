@@ -463,6 +463,42 @@ def add_job_to_match(request: Request, match_id: str = Form(""), job_id: int = F
     return RedirectResponse(f"/analyser/match/{m.id}", status_code=303)
 
 
+@router.post("/analyser/match/{match_id}/retirer")
+def remove_part_from_match(match_id: int, request: Request, job_id: str = Form(""), position: str = Form(""),
+                           db: Session = Depends(get_db)):
+    """P2-608 : retire une partie du match (analyse ajoutée par erreur, autre match) SANS supprimer son analyse, qui
+    reste dans Tracking 3D. La partie disparaît de la chronologie : les parties suivantes avancent d'autant (au contraire
+    d'une analyse supprimée, P1-600, qui garde sa place). Une partie « supprimée » se retire par sa position.
+    Refus (en français, sur la page d'accueil) : dernière analyse du match (supprimer le match à la place), calcul du
+    match entier en cours."""
+    from urllib.parse import quote
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    entries = match_entries(m)
+
+    def refuse(msg: str):
+        return RedirectResponse("/analyser?erreur=" + quote(msg), status_code=303)
+
+    k = None
+    if job_id.strip().isdigit():
+        if int(job_id) not in entries:  # déjà retirée (double clic) : rien à faire
+            return RedirectResponse(f"/analyser/match/{m.id}", status_code=303)
+        k = entries.index(int(job_id))
+    elif position.strip().isdigit() and int(position) < len(entries) and isinstance(entries[int(position)], dict):
+        k = int(position)
+    if k is None:
+        return refuse("Partie introuvable dans ce match : recharger la page du match.")
+    rest = entries[:k] + entries[k + 1:]
+    if not any(not isinstance(e, dict) for e in rest):
+        return refuse(f"C'est la dernière analyse du match « {m.title} » : supprimer le match à la place "
+                      "(les analyses des fichiers sont gardées).")
+    if m.id in _CHAIN_RUNNING:
+        return refuse("Résultats du match entier en cours de calcul : réessayer dans quelques instants.")
+    m.job_ids_json = json.dumps(rest, ensure_ascii=False)
+    db.commit()
+    return RedirectResponse(f"/analyser/match/{m.id}", status_code=303)
+
+
 def _match_or_404(db, user, match_id: int) -> LocalMatch:
     _schema(db)
     m = db.get(LocalMatch, match_id)
@@ -569,14 +605,16 @@ def part_count(m: LocalMatch) -> int:
 
 def match_data(db, m: LocalMatch) -> dict:
     from match_report import consolidate, read_quarter
-    jobs = []
-    for e in match_entries(m):
+    jobs, positions = [], []
+    for pos, e in enumerate(match_entries(m)):
         if isinstance(e, dict):
             jobs.append(e)
+            positions.append(pos)
         else:
             job = db.get(Tracking3DJob, e)
             if job is not None and job.owner_id == m.owner_id:
                 jobs.append(job)
+                positions.append(pos)
     quarters, deleted = [], []
     for i, job in enumerate(jobs):
         if isinstance(job, dict):
@@ -595,8 +633,9 @@ def match_data(db, m: LocalMatch) -> dict:
         data["warnings"].append(f"{label} : analyse supprimée, exclue des totaux ; les parties suivantes gardent leur "
                                 "place dans la chronologie du match.")
     tactics = []
-    for row, q, job in zip(data["quarters"], quarters, jobs):
+    for row, q, job, pos in zip(data["quarters"], quarters, jobs, positions):
         row["job_id"] = q["job_id"]
+        row["position"] = pos  # P2-608 : retirer une partie « supprimée » (sans numéro d'analyse)
         if q["status"] != "done":
             continue
         try:

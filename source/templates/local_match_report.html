@@ -184,6 +184,21 @@
   </div>
   {% endif %}
 
+  {% if data.quarters|length > 1 %}
+  <div class="card" id="lmParts">
+    <h2>Parties du match</h2>
+    <table>
+      {% for q in data.quarters %}
+      <tr><td><b>{{ q.label }}</b>{% if q.status == 'deleted' %} <span class="muted">(analyse supprimée)</span>{% endif %}</td>
+        <td><form method="post" action="/analyser/match/{{ match.id }}/retirer" style="display:inline" data-confirm="Retirer « {{ q.label }} » du match ? {% if q.job_id %}Son analyse reste dans Tracking 3D. {% endif %}Les parties suivantes avancent d'autant dans la chronologie du match." onsubmit="return confirm(this.dataset.confirm)">
+          <input type="hidden" name="job_id" value="{{ q.job_id or '' }}"><input type="hidden" name="position" value="{{ q.position }}">
+          <button class="sec" type="submit">Retirer du match</button></form></td></tr>
+      {% endfor %}
+    </table>
+    <p class="muted">Pour une analyse ajoutée par erreur ou qui appartient à un autre match : l'analyse n'est pas supprimée.</p>
+  </div>
+  {% endif %}
+
   {% if addable %}
   <div class="card" id="lmAddPart">
     <h2>Ajouter une partie</h2>
