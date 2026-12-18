@@ -12033,3 +12033,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p
   (y vérifier P1-644 / P1-657 sur de vrais bonnets avec protections d'oreille) ; à défaut : bonnets presque
   superposés (< 1,7 rayon, une seule composante ronde).
+
+### 2026-12-18 ~20:40–21:35 UTC (passage 369)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (75359e9). Passage 368 en cours sur P1-649 / P1-655 / P1-657
+  (détection, `agent/p1-649*`) : je n'ai pas touché à la détection ; numéros P2-657 / P2-658 évités (collision avec P1-657).
+- Sonde : ~110 libellés World Aquatics / US / français dans la case type via `merge_csv_files` → **P2-655** (lieu de la
+  faute entre parenthèses et sur la faute de penalty → note, plus jamais en situation), **P2-656** (zone du tir après un
+  tiret, « Steal - Ball »), **P2-659** (technique du tir après un tiret, « Fastbreak », exclusion défensive / simultanée),
+  **P2-660** (type connu avec complément entre parenthèses, « Sprint (Won) », « Exclusion (Drawn) »). Comparaison
+  avant / après sur 109 libellés : seule différence non voulue (raison de perte « Turnover (30s) » effacée) corrigée
+  avant push. Bout en bout `/stats/import/new` (TestClient, 12 lignes) : score 3 – 1 juste, notes « exclusion au centre »,
+  « penalty concédé au centre », « lob », « tir à rebond » affichées en « Précision codée », zone « extérieur » dans le
+  tableau des zones déclarées, double exclusion refusée avec sa raison.
+- Tests : 11 ajoutés (4 fichiers, chacun échoue sans son correctif) ; 1 attendu P2-651 mis à jour (décision P2-655) ;
+  ciblés import / statistiques : 2 002 passés ; suite complète locale : 4 371 passés (hors 12 tests OCR environnementaux) ;
+  CI GitHub verte sur `agent/p2-656` (P2-655 + P2-656).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : « Turnover - 30s » (tiret) sans raison fin_30s ; « Goal - 6m » / « Goal - Direct » (sens à établir sur une
+  vraie feuille) ; libellés espagnols / italiens avec tiret (« Gol - Fuera », « Tiro - Exterior - Parado ») ; « Tir
+  (revers) - Raté » ; « Interception (balle) », « Temps mort (équipe) » (complément français entre parenthèses).
