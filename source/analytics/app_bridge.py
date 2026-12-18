@@ -758,10 +758,16 @@ SITUATION_SHOT_TYPES.update(SITUATION_ONLY_TYPES)
 # l'issue vient de la colonne issue ; la technique est gardée dans la note. Sans issue de tir : rejeté avec la raison.
 # « Skip » / « Sweep » seuls (sans « shot ») ne sont pas traduits : sens trop large.
 SHOT_TECHNIQUE_TYPES = {
-    **{k: 'lob' for k in ('lob', 'lobs', 'lob_shot', 'lobe', 'tir_lobe', 'tir_en_lob', 'lob_tir', 'tir_lob')},
+    **{k: 'lob' for k in ('lob', 'lobs', 'lob_shot', 'lobe', 'tir_lobe', 'tir_en_lob', 'lob_tir', 'tir_lob',
+                          # P2-665 : feuilles espagnoles / italiennes (« Tiro de vaselina », « Vaselina », « Pallonetto »).
+                          'vaselina', 'tiro_vaselina', 'tiro_de_vaselina', 'tiro_en_vaselina', 'pallonetto',
+                          'tiro_a_pallonetto', 'tiro_pallonetto')},
     **{k: 'tir dévié' for k in ('tir_devie', 'deflected_shot', 'shot_deflected')},  # P2-396
     **{k: 'revers' for k in ('backhand', 'backhand_shot', 'back_hand', 'revers', 'tir_en_revers', 'tir_revers',
-                                  'tir_de_revers')},  # P2-663 : « But de revers »
+                                  'tir_de_revers',  # P2-663 : « But de revers »
+                                  # P2-665 : « Tiro de revés », « Tiro di rovescio », « Rovesciata »
+                                  'reves', 'tiro_de_reves', 'tiro_reves', 'tiro_en_reves', 'rovescio', 'rovesciata',
+                                  'tiro_di_rovescio', 'tiro_rovescio', 'tiro_a_rovesciata', 'tiro_in_rovesciata')},
     **{k: 'tir à rebond' for k in ('skip_shot', 'bounce_shot', 'tir_a_rebond', 'tir_rebond', 'tir_rebondi')},
     **{k: 'tir poussé' for k in ('push_shot', 'tir_pousse')},
     **{k: 'tir balayé' for k in ('sweep_shot', 'tir_balaye')},
@@ -3309,6 +3315,9 @@ def _goal_as_shot_type(type_value):
     candidates = []
     if key.startswith('but_'):
         candidates.append('tir_' + key[4:])
+    for prefix in ('gol_', 'rete_'):  # P2-665 : « Gol de vaselina », « Rete di rovescio » = « Tiro de vaselina »…
+        if key.startswith(prefix):
+            candidates.append('tiro_' + key[len(prefix):])
     if key.endswith('_goal'):
         candidates.append(key[:-5] + '_shot')
     for cand in candidates:
