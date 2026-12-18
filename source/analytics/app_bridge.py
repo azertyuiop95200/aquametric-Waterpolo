@@ -796,6 +796,11 @@ EARNED_TYPES = {
 # P2-92 : brutalité (règles World Aquatics : exclusion pour le reste du match + penalty pour l'adversaire) = DEUX
 # événements de la même équipe au même instant : exclusion et penalty concédé, chacun noté « brutalité ».
 BRUTALITY_TYPES = {'brutality', 'brutalite', 'brutal', 'exclusion_brutalite', 'brutality_foul'}
+# P2-648 : « Violent Action » (nom de la brutalité dans les règles World Aquatics depuis 2023 : exclusion pour le reste du
+# match avec remplaçante après 4 min + penalty) et formes composées qui nomment explicitement la brutalité / l'acte violent.
+BRUTALITY_TYPES |= {'violent_action', 'violent_actions', 'violent_act', 'brutality_exclusion', 'exclusion_brutality',
+                    'exclusion_for_brutality', 'exclusion_with_substitution_brutality', 'ews_brutality',
+                    'exclusion_with_substitution_violent_action', 'ews_violent_action', 'exclusion_violent_action'}
 # P1-139 : faute (exclusion, penalty concédé, faute ordinaire) dont la colonne issue dit qu'elle a été OBTENUE (« Drawn »,
 # « Earned », « Obtenue »…) : avant, l'issue était gardée telle quelle et la faute comptée COMMISE par l'équipe de la ligne
 # (exactement inversée). Traduite comme P2-91 : faute de l'autre équipe, joueuse de la ligne en provocatrice. Issue
@@ -849,16 +854,24 @@ COMMITTED_ISSUES = {'committed', 'commise', 'commis', 'commises', 'concede', 'co
 OFFENSIVE_FOUL_TYPES = {'offensive_foul', 'offensive_fouls', 'turnover_foul', 'turnover_fouls', 'faute_offensive',
                         'fautes_offensives', 'faute_d_attaque', "faute_d'attaque", 'faute_en_attaque',
                         'faute_attaquant', 'faute_attaquante', 'offensive_ordinary_foul'}
+# P2-648 : « Contra foul » / « contrafault » = nom réglementaire (World Aquatics) de la faute offensive.
+OFFENSIVE_FOUL_TYPES |= {'contra_foul', 'contra_fouls', 'contrafoul', 'contrafouls', 'contra_fault', 'contrafault',
+                         'offensive_contra_foul'}
 # P2-131 : exclusion avec remplacement (« EWS », règles World Aquatics : inconduite / acte violent pendant le jeu) = une
 # exclusion de l'équipe de la ligne (infériorité numérique) ; notée. « Misconduct » seul n'est PAS traduit (peut survenir
 # hors du jeu, sans infériorité).
 EWS_TYPES = {'exclusion_with_substitution', 'ews', 'exclusion_avec_remplacement', 'exclusion_avec_substitution',
              'exclusion_definitive_avec_remplacement'}
+# P2-648 : « Ejection with substitution » (vocabulaire américain : ejection = exclusion).
+EWS_TYPES |= {'ejection_with_substitution', 'exclusion_with_sub', 'ejection_with_sub'}
 # P2-133 : mots connus SANS statistique correspondante : rejetés avec la raison au lieu de « type inconnu ».
 UNCOUNTED_TYPES = {
     **{k: ("carton (avertissement ou expulsion d'un officiel / entraîneur) : non compté dans les statistiques de jeu — "
            "si une joueuse a été exclue, coder l'exclusion") for k in (
-        'yellow_card', 'red_card', 'card', 'cards', 'carton', 'carton_jaune', 'carton_rouge', 'cartons')},
+        'yellow_card', 'red_card', 'card', 'cards', 'carton', 'carton_jaune', 'carton_rouge', 'cartons',
+        # P2-648 : carton de l'entraîneur / du banc écrit en toutes lettres.
+        'coach_yellow_card', 'coach_red_card', 'yellow_card_coach', 'red_card_coach', 'head_coach_yellow_card',
+        'head_coach_red_card', 'bench_yellow_card', 'bench_red_card', 'official_yellow_card', 'official_red_card')},
     **{k: ("rebond : pas de statistique « rebond » (offensif ou défensif ?) — coder la possession qui suit, ou une "
            "interception si le ballon change d'équipe") for k in (
         'rebound', 'rebounds', 'rebond', 'rebonds', 'offensive_rebound', 'defensive_rebound', 'rebond_offensif',
@@ -872,7 +885,11 @@ UNCOUNTED_TYPES = {
         'recupero', 'recuperi', 'palla_recuperata', 'recuperacion', 'recuperaciones', 'balon_recuperado',
         'ballgewinn', 'ballgewinne', 'labdaszerzes')},
     **{k: ("inconduite : coder « exclusion with substitution » (EWS) si elle a eu lieu pendant le jeu (infériorité), "
-           "sinon elle n'entre pas dans les statistiques de jeu") for k in ('misconduct', 'inconduite')},
+           "sinon elle n'entre pas dans les statistiques de jeu") for k in (
+        'misconduct', 'inconduite',
+        # P2-648 : inconduite écrite avec son exclusion ou sous sa forme réglementaire « disrespect » (World Aquatics).
+        'exclusion_misconduct', 'exclusion_for_misconduct', 'misconduct_exclusion', 'exclusion_pour_inconduite',
+        'disrespect', 'exclusion_disrespect', 'exclusion_for_disrespect')},
     # P2-360 : but contre son camp. L'équipe de la ligne est, selon les exports, celle de la joueuse qui a marqué contre son
     # camp OU celle qui bénéficie du but : jamais deviné (un but compté du mauvais côté fausse le score de deux buts).
     **{k: ("but contre son camp : l'équipe de la ligne est-elle celle qui a marqué contre son camp ou celle qui "

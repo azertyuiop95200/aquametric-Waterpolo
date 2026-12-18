@@ -3458,6 +3458,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   tirs_au_but hors période 9 (« le but sort du score sans rien dire ») — faux : des codages légitimes écrivent la séance en
   période 4 (chrono 0:00) ou 5, et P1-266 signale déjà une séance codée avant la fin du match (11 tests existants le
   vérifient). `tests/test_shootout_outcome_type_p2_647.py` (2 tests).
+- [x] **P2-648** (passage 367, entrées 1/2 « fichier(s) de stats », vocabulaire réglementaire World Aquatics des
+  sanctions) Sonde de ~90 libellés anglophones de feuilles play-by-play dans la case type : refusés « type inconnu »
+  « Violent Action » (nom de la brutalité dans les règles WA depuis 2023), « Brutality Exclusion », « Exclusion with
+  substitution - Brutality », « Ejection with substitution », « Contra Foul » / « Contrafault » (nom réglementaire de la
+  faute offensive), cartons de l'entraîneur (« Coach Yellow card », « Yellow card - Coach ») et inconduite écrite avec son
+  exclusion (« Exclusion - Misconduct ») ou « Disrespect ». FAIT (`analytics/app_bridge.py`, ensembles `BRUTALITY_TYPES`,
+  `EWS_TYPES`, `OFFENSIVE_FOUL_TYPES`, `UNCOUNTED_TYPES`) : brutalité = exclusion + penalty concédé notés « brutalité »
+  (P2-92) ; EWS = exclusion notée ; contra foul = perte « faute offensive » (P2-98) ; cartons / inconduite = refus avec la
+  raison existante (jamais comptés). `tests/test_wa_sanction_vocabulary_p2_648.py` (5 tests, 4 échouent sans le
+  correctif). Restent refusés volontairement : « Exclusion with substitution (violent action) » (parenthèse lue comme
+  situation), « EWS 4 min » (acte violent avec ou sans penalty noté à part ?), codes à 2–3 lettres (« TO » = perte ou temps
+  mort ?), « 6m Shot » / « 6m Goal » (zone « 6 m » absente des zones déclarées), « Field Goal », « Saved » seul.
 
 - [x] **P2-383** (passage 248) Impression / « Enregistrer en PDF » (Ctrl+P) du rapport statistique et des pages de l'application : aucune feuille `@media print`. Sonde Chromium (PDF A4) : barres du comparatif et pastilles d'équipe absentes (fonds non imprimés), colonne « Données nécessaires » de la couverture coupée au bord droit (`td{white-space:nowrap}`), menus / liens d'export / navigation de sections imprimés, thème sombre du système appliqué au papier ; page résultat : lien « Aller au contenu », barre latérale, sélecteur de langue, champ fichier et boutons imprimés, texte clair du thème sombre. FAIT : `analytics/report.py::CSS` (thème clair forcé, nav masquée, cellules qui reviennent à la ligne, tableaux non défilants, `print-color-adjust:exact` sur barres / pastilles / SVG, pas de coupure dans une ligne / tuile / graphique), barre de liens de `/statistiques` marquée `noprint` ; `static/simple.css` (feuille d'impression commune : chrome de l'appli masqué, texte noir sur blanc). Écran inchangé. `tests/test_report_print_p2_383.py` (3 tests, échouent sans le correctif).
 - [x] **P2-323** (passage 207, lien YouTube / fichier + feuille de totaux seule) « Points clés » du rapport statistique : « Pas assez de données codées » au-dessus d'un comparatif rempli par la feuille. FAIT : `analytics/box_score.key_points` (meilleure(s) buteuse(s) d'une équipe seulement si TOUTES ses lignes donnent les buts ; réussite au tir seulement si toutes donnent buts et tirs ; source « feuille de totaux importée, sans chronologie » dite ; accord masculin) injecté par `match_stats_routes` quand le comparatif de la feuille est affiché (aucun codage). `tests/test_coverage_box_sheet_p1_348.py` (2 tests). Vérifié : sections de la feuille déjà accordées au masculin par `services/match_wording_middleware` (test de régression ajouté).
