@@ -23,8 +23,23 @@ from .ball_learn import BallClassifier, features
 
 
 def player_rows(job_dir):
+    """Positions OBSERVÉES de chaque joueuse (pas les trous comblés) : depuis etape_ballon.pkl (traj avant
+    remplissage) si présent, sinon trajectoires.csv."""
+    import pickle
+    res = Path(job_dir) / "resultats"
+    pk = res / "etape_ballon.pkl"
+    if pk.exists():
+        c = pickle.loads(pk.read_bytes())
+        f0, st, fs = c["f_start"], c["stride"], c["fps_src"]
+        by = {}
+        for pid, p in c["players"].items():
+            tr = p["traj"]
+            ok = np.flatnonzero(np.isfinite(tr[:, 0]))
+            by[str(pid)] = [{"frame": f0 + f * st, "t_s": (f0 + f * st) / fs, "x_m": tr[f, 0], "y_m": tr[f, 1],
+                             "joueuse": p["label"], "equipe": p["team_name"]} for f in ok]
+        return by
     by = {}
-    with open(Path(job_dir) / "resultats" / "trajectoires.csv", encoding="utf-8") as f:
+    with open(res / "trajectoires.csv", encoding="utf-8") as f:
         for r in csv.DictReader(f):
             by.setdefault(r["id"], []).append(r)
     return by
