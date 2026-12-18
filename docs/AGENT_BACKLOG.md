@@ -1746,6 +1746,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   après l'ouverture de la page, qui lance ce calcul). `match_data` expose `position` par partie.
   `tests/test_local_match_remove_part_p2_608.py` (2 tests).
 
+- [x] **P2-629** (passage 359, FAIT — sonde Chromium sur un match avec analyse vidéo réelle, vidéo synthétique) page
+  résultat à 360 px : le menu « Exporter ▾ » de l'en-tête (calé sur le bouton, largeur minimale 260 px) s'ouvrait de
+  184 à 444 px quand le bouton principal est court (« Coder le match », match sans statistiques) : liens rapport HTML,
+  ZIP, tableurs coupés à droite. FAIT : même règle que « Match ▾ » (P3-106) — déplié sous le bouton ≤ 700 px
+  (`analysis_result_clean_v2.html`). `tests/test_result_export_menu_mobile_p2_629.py` (2 tests, échouent sans correctif).
 - [x] **P2-628** (passage 358, FAIT — même sonde) `premium-product.js` enveloppe tout tableau dans `.aq-table-wrap` et
   lui donne `.aq-table` (largeur minimale 720 px, pensée pour les grands tableaux) : à 360 px le petit tableau « Codage |
   équipe A | équipe B » (`_coded_stats_notice.html`, pages `/matches/{id}/tactics` et `/report`) ne montrait QUE le

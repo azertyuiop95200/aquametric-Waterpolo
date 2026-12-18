@@ -35,7 +35,7 @@
             {% if local_mode %}<form method="post" action="/matches/{{match.id}}/station/send" id="stationSendForm"><button type="submit" class="menu-button">Envoyer au site en ligne (résultats, sans la vidéo)</button></form>{% endif %}
           </div>
         </details>
-        <style>@media(max-width:700px){ #matchMenu .menu-list{position:static;margin-top:6px;min-width:0;max-width:calc(100vw - 48px)}}</style>
+        <style>@media(max-width:700px){ #exportMenu .menu-list, #matchMenu .menu-list{position:static;margin-top:6px;min-width:0;max-width:calc(100vw - 48px)}}</style>
         <details class="menu" id="matchMenu"><summary class="btn secondary">Match ▾</summary>
           <div class="menu-list">
             <a href="/matches/{{match.id}}/modifier" data-edit-match-link>Modifier (adversaire, compétition, date)</a>
