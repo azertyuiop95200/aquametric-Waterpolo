@@ -40,90 +40,89 @@
   th { color:var(--muted); font-weight:600; border-top:0; }
   a { color:var(--accent); }
   .wait { display:none; color:var(--muted); margin-left:14px; }
+  .match { border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin-bottom:14px; background:#fff; }
+  .match h3 { margin:0 0 10px; font-size:18px; }
+  .qrow { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+  .q { border:1px solid var(--line); border-radius:10px; padding:8px 12px; min-width:150px; font-size:14px; }
+  .q b { font-size:16px; } .q .st { color:var(--muted); font-size:12px; display:block; margin:2px 0 6px; }
+  .q a { display:block; font-size:13px; text-decoration:none; margin-top:3px; }
+  .q.done { border-color:#9fd3ad; background:#f3fbf5; } .q.run { border-color:#9cc7ea; background:#f1f7fd; }
+  .actions a.btn { display:inline-block; background:var(--accent); color:#fff; padding:9px 16px; border-radius:9px; text-decoration:none; font-weight:600; margin-right:8px; }
+  details > summary { cursor:pointer; font-weight:700; font-size:17px; padding:4px 0; }
+  details.small > summary { font-size:14px; color:var(--muted); font-weight:600; }
+  .small-note { color:var(--muted); font-size:12px; }
 </style>
 </head>
 <body>
 <header>
   <b>AquaMetric</b>
-  <nav>
-    <a href="/analyser">Analyser un match</a>
-    <a href="/tracking-3d">Toutes les analyses</a>
-    <a href="/dashboard">Équipe &amp; statistiques</a>
-  </nav>
+  <nav><a href="/analyser">Mes matchs</a></nav>
 </header>
 <main>
-  <h1>Analyser un match</h1>
-  <p class="sub">Sélectionnez une ou plusieurs vidéos, puis lancez l’analyse en une seule fois. Les vidéos restent sur ce PC.</p>
-
   {% if error %}<div class="err">{{ error }}</div>{% endif %}
-  {% if ocr and not ocr[0] %}<div class="err">Lecture des numéros de bonnet indisponible sur ce PC ({{ ocr[1] }}). Sans elle, les statistiques restent par équipe, sans joueuse nommée. Installer <b>Tesseract-OCR</b> (version UB Mannheim, <a href="https://github.com/UB-Mannheim/tesseract/wiki">page officielle</a>) avec les options par défaut, puis relancer AquaMetric : il est trouvé automatiquement.</div>{% endif %}
   {% if ok %}<div class="err" style="background:#e8f5e9;color:#1b5e20;border-color:#b7dfb9">{{ ok }}</div>{% endif %}
 
-  <form method="post" action="/analyser/local" onsubmit="document.getElementById('wait').style.display='inline'">
-    <div class="card">
-      
-      <h2>Choisir la ou les vidéos du match</h2>
-      <p class="hint" style="margin-top:-6px">Cochez plusieurs fichiers pour déposer les 4 quart-temps d'un coup (Q1, Q2, Q3, Q4) : les analyses sont mises en file automatiquement.</p>
-      {% if videos %}
-      <div class="tools"><input type="text" id="flt" placeholder="Filtrer (ex. GWP CNM)" style="flex:1"><button type="button" onclick="selVisible(true)">Cocher les vidéos affichées</button><button type="button" onclick="selVisible(false)">Tout décocher</button></div>
-      <div class="list" id="vlist">
-        {% set ns = namespace(folder="") %}
-        {% for v in videos %}
-          {% if v.folder != ns.folder %}{% set ns.folder = v.folder %}<div class="folder">{{ v.folder }}</div>{% endif %}
-          <label class="vid">
-            <input type="checkbox" name="video_path" value="{{ v.path }}">
-            <span class="n">{{ v.name }}</span><span class="s">{{ v.size }}</span>
-          </label>
-        {% endfor %}
-      </div>
-      <p class="hint">Vidéos trouvées dans le Bureau, Vidéos et Téléchargements (et leurs sous-dossiers).</p>
-      {% else %}
-      <p class="hint">Aucune vidéo trouvée dans le Bureau, Vidéos ou Téléchargements.</p>
-      {% endif %}
-      <p class="lab" style="margin-top:16px">Ou coller les chemins complets (un par ligne) :</p>
-      <textarea name="other_path" rows="4" style="width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:14px" placeholder="C:\Users\...\Q1.mp4&#10;C:\Users\...\Q2.mp4"></textarea>
-      <p class="hint">Astuce : dans l'Explorateur, clic droit sur la vidéo → « Copier en tant que chemin d'accès ».</p>
-    </div>
+  <h1>Mes matchs</h1>
+  <p class="sub">Un match = ses 4 quart-temps. Tout se fait d'ici : rapport, vérification des buts et des actions.</p>
 
-    <div class="card">
-      <h2>Lancer</h2>
-      <button type="submit">Analyser les vidéos</button><span class="wait" id="wait">Préparation de la vidéo… (jusqu'à une minute pour un gros fichier)</span>
-      <p class="hint">L’analyse démarre sans écran de réglages : couleurs des bonnets et du ballon reconnues sur la vidéo, bassin 25 × 20 m, calibration automatique. Les fichiers sont analysés l’un après l’autre puis regroupés dans le rapport du match.</p>
+  {% for c in cards %}
+  <div class="match">
+    <h3>{{ c.title }}</h3>
+    <div class="qrow">
+      {% for q in c.quarters %}
+      <div class="q {{ 'done' if q.status == 'done' else ('run' if q.status in ('running','queued') else '') }}">
+        <b>{{ q.label }}</b>
+        <span class="st">{{ {"done":"analysé","running":"analyse en cours " ~ q.progress ~ " %","queued":"en attente","uploaded":"à analyser","calibrated":"à analyser","error":"erreur","stopped":"arrêté"}.get(q.status, q.status) }}</span>
+        {% if q.status == 'done' %}
+        <a href="/tracking-3d/buts-verif?job={{ q.id }}&periode={{ q.periode }}">Vérifier les buts</a>
+        <a href="/tracking-3d/actions-verif?job={{ q.id }}">Vérifier les actions</a>
+        {% endif %}
+      </div>
+      {% endfor %}
     </div>
+    <div class="actions"><a class="btn" href="/analyser/match/{{ c.id }}">Rapport du match</a></div>
+  </div>
+  {% else %}
+  <p class="sub">Aucun match analysé pour l'instant : commencez par « Nouveau match » ci-dessous.</p>
+  {% endfor %}
+
+  <form method="post" action="/analyser/local" onsubmit="document.getElementById('wait').style.display='inline'">
+  <details class="card" {% if not cards %}open{% endif %}>
+    <summary>Nouveau match : choisir les vidéos</summary>
+    <p class="hint">Cochez les 4 quart-temps (Q1 à Q4) : ils sont analysés l'un après l'autre et regroupés dans un seul rapport.</p>
+    {% if videos %}
+    <div class="tools"><input type="text" id="flt" placeholder="Rechercher (ex. GWP CNM)" style="flex:1"><button type="button" onclick="selVisible(true)">Cocher les vidéos affichées</button><button type="button" onclick="selVisible(false)">Tout décocher</button></div>
+    <div class="list" id="vlist">
+      {% for v in videos %}
+      <label class="vid{% if v.bytes < 1073741824 %} petite{% endif %}"{% if v.bytes < 1073741824 %} style="display:none"{% endif %}>
+        <input type="checkbox" name="video_path" value="{{ v.path }}">
+        <span class="n">{{ v.name }} <span class="small-note">· {{ v.short }}</span></span><span class="s">{{ v.size }}</span>
+      </label>
+      {% endfor %}
+    </div>
+    <p class="hint"><label><input type="checkbox" id="all" onchange="showAll(this.checked)"> Afficher aussi les petites vidéos (moins de 1 Go)</label> — {{ n_big }} vidéo(s) de match affichée(s).</p>
+    {% endif %}
+    <details class="small"><summary>Vidéo ailleurs sur le PC ?</summary>
+      <textarea name="other_path" rows="3" style="width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:14px" placeholder="Coller le chemin de la vidéo (clic droit → Copier en tant que chemin d'accès)"></textarea>
+    </details>
+    <p style="margin-top:14px"><button type="submit">Analyser</button><span class="wait" id="wait">Préparation de la vidéo… (jusqu'à une minute)</span></p>
+  </details>
   </form>
 
-  {% if matches %}
-  <div class="card">
-    <h2>Mes matchs</h2>
+  {% if old_cards or loose %}
+  <details class="small" style="margin-top:10px"><summary>Anciennes analyses ({{ old_cards|length + loose|length }})</summary>
     <table>
-      <tr><th>Match</th><th>Fichiers</th><th></th></tr>
-      {% for m in matches %}
-      <tr><td>{{ m.title }}</td><td>{{ (m.job_ids_json.count(',') + 1) if m.job_ids_json and m.job_ids_json != '[]' else 0 }}</td>
-        <td><a href="/analyser/match/{{ m.id }}">Rapport du match</a></td></tr>
-      {% endfor %}
+      {% for c in old_cards %}<tr><td>{{ c.title }}</td><td><a href="/analyser/match/{{ c.id }}">Rapport</a></td></tr>{% endfor %}
+      {% for j in loose %}<tr><td>{{ j.title }}</td><td><a href="/tracking-3d/jobs/{{ j.id }}">Ouvrir</a></td></tr>{% endfor %}
     </table>
-  </div>
-  {% endif %}
-
-  {% if jobs %}
-  <div class="card">
-    <h2>Mes analyses</h2>
-    <table>
-      <tr><th>Vidéo</th><th>État</th><th></th></tr>
-      {% for j in jobs %}
-      <tr>
-        <td>{{ j.title }}</td>
-        <td>{{ {"uploaded":"Prête à lancer","calibrated":"Prête à lancer","queued":"En attente","running":"En cours " ~ (j.progress or 0) ~ " %","done":"Terminée","error":"Erreur"}.get(j.status, j.status) }}</td>
-        <td><a href="/tracking-3d/jobs/{{ j.id }}{% if j.status in ('uploaded','calibrated') %}/calibrate{% endif %}">Ouvrir</a></td>
-      </tr>
-      {% endfor %}
-    </table>
-  </div>
+  </details>
   {% endif %}
 </main>
 <script>
   var flt = document.getElementById('flt');
-  function applyFilter(){ var q=(flt.value||'').toLowerCase(); document.querySelectorAll('#vlist label.vid').forEach(function(l){ var p=l.querySelector('input').value.toLowerCase(); l.style.display = (!q || p.indexOf(q)>=0) ? '' : 'none'; }); document.querySelectorAll('#vlist .folder').forEach(function(f){ f.style.display = (!q || f.textContent.toLowerCase().indexOf(q)>=0 || true) ? '' : 'none'; }); }
+  var showSmall = false;
+  function applyFilter(){ var q=(flt.value||'').toLowerCase(); document.querySelectorAll('#vlist label.vid').forEach(function(l){ var p=l.querySelector('input').value.toLowerCase(); var small=l.classList.contains('petite'); l.style.display = ((!q || p.indexOf(q)>=0) && (showSmall || !small || (q && p.indexOf(q)>=0))) ? '' : 'none'; }); }
+  function showAll(on){ showSmall=on; applyFilter(); }
   function selVisible(on){ document.querySelectorAll('#vlist label.vid').forEach(function(l){ if(l.style.display!=='none') l.querySelector('input').checked=on; }); }
   if (flt) flt.addEventListener('input', applyFilter);
 </script>

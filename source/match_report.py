@@ -196,6 +196,7 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                     teams[tn][ik] += 1
                     if ik == "buts":
                         row["par_equipe"][tn]["buts"] += 1
+            if key or e.get("type") in ("exclusion", "supériorité", "penalty (faute)", "temps mort"):
                 other = next((m for m in names if m != tn), None)
                 if e.get("type") == "tir" and e.get("issue") == "contré" and other in teams:
                     teams[other]["contres_realises"] += 1          # le contre compte pour la défense
@@ -215,7 +216,9 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                 tm = offset + max(0.0, _f(e.get("t_debut_s")) - t0)
                 timeline.append({"t_match_s": round(tm, 1), "partie": q["label"],
                                  "type": e.get("type") + (f" ({e.get('issue')})" if e.get("issue") else ""),
-                                 "equipe": tn, "de": who(e.get("de")), "vers": who(e.get("vers")),
+                                 "equipe": tn,
+                                 "de": (f"n°{e.get('numero_officiel')} {e.get('nom_officiel')}" if e.get("nom_officiel")
+                                        else who(e.get("de"))), "vers": who(e.get("vers")),
                                  "vitesse_kmh": e.get("vitesse_kmh") or ""})
         for p in r.get("joueuses") or []:
             tn = p.get("equipe")

@@ -147,7 +147,8 @@ def find_videos(max_depth: int = 5) -> list[dict]:
                 if size < MIN_VIDEO_BYTES or key in seen:
                     continue
                 seen.add(key)
-                found.append({"path": str(p), "name": f, "folder": str(cur_p),
+                found.append({"path": str(p), "name": f, "folder": str(cur_p), "bytes": size,
+                              "short": " › ".join(cur_p.parts[-2:]),
                               "size": f"{size / 1024 ** 3:.1f} Go" if size >= 1024 ** 3 else f"{size / 1024 ** 2:.0f} Mo"})
                 if len(found) >= MAX_LISTED:
                     break
@@ -202,7 +203,33 @@ def start_page(request: Request, db: Session = Depends(get_db), erreur: str = ""
         ocr = ocr_status()
     except Exception:  # noqa: BLE001
         ocr = None
-    return _render(request, "local_start.html", videos=find_videos(), jobs=jobs, matches=matches,
+    # R59 : page d'accueil unique — chaque match avec ses quart-temps et les actions utiles
+    import re as _re
+    jmap = {j.id: j for j in jobs}
+    cards, in_match = [], set()
+    for m in matches:
+        try:
+            ids = [int(x) for x in json.loads(m.job_ids_json or "[]")]
+        except (ValueError, TypeError):
+            ids = []
+        qs = []
+        for jid in ids:
+            j = jmap.get(jid) or db.get(Tracking3DJob, jid)
+            if j is None:
+                continue
+            in_match.add(jid)
+            mm = _re.search(r"\bQ(\d)", j.title or "")
+            qs.append({"id": j.id, "label": f"Q{mm.group(1)}" if mm else (j.title or f"vidéo {j.id}"),
+                       "periode": int(mm.group(1)) if mm else 1, "status": j.status, "progress": j.progress or 0})
+        qs.sort(key=lambda q: q["label"])
+        cards.append({"id": m.id, "title": m.title, "quarters": qs,
+                      "done": sum(q["status"] == "done" for q in qs), "running": any(q["status"] in ("running", "queued") for q in qs)})
+    useful = [c for c in cards if c["done"] or c["running"]]
+    old_cards = [c for c in cards if c not in useful]
+    loose = [j for j in jobs if j.id not in in_match and j.status in ("done", "running", "queued")]
+    vids = find_videos()
+    return _render(request, "local_start.html", videos=vids, n_big=sum(v["bytes"] >= 1024 ** 3 for v in vids),
+                   jobs=jobs, matches=matches, cards=useful, old_cards=old_cards, loose=loose,
                    folders=[str(f) for f in video_folders()], error=erreur, ok=ok, ocr=ocr)
 
 

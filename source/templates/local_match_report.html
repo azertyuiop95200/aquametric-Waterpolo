@@ -40,7 +40,7 @@
 </style>
 </head>
 <body>
-{% if not export %}<header><b>AquaMetric</b><a href="/analyser">← Analyser un match</a></header>{% endif %}
+{% if not export %}<header><b>AquaMetric</b><a href="/analyser">← Mes matchs</a></header>{% endif %}
 <main>
   <h1>{{ match.title }}</h1>
   <p class="sub">
@@ -61,9 +61,10 @@
     <a href="/analyser/match/{{ match.id }}/rapport.html">Télécharger le rapport du match</a>
     <a href="#" onclick="fetch('/analyser/match/{{ match.id }}/enregistrer-rapport',{method:'POST'}).then(r=>r.json()).then(j=>alert('Enregistré dans :\n'+j.fichiers.join('\n'))).catch(e=>alert('Échec : '+e));return false;">Enregistrer dans Téléchargements</a>
     <a class="sec" href="javascript:window.print()">Imprimer / PDF</a>
-    <a class="sec" href="/analyser/match/{{ match.id }}/joueuses.csv">Joueuses (Excel / CSV)</a>
-    <a class="sec" href="/analyser/match/{{ match.id }}/chronologie.csv">Chronologie (Excel / CSV)</a>
-    <a class="sec" href="/analyser/match/{{ match.id }}/donnees.json">Données brutes (JSON)</a>
+    <span class="muted" style="align-self:center;font-size:13px">Données :
+      <a href="/analyser/match/{{ match.id }}/joueuses.csv">joueuses</a> ·
+      <a href="/analyser/match/{{ match.id }}/chronologie.csv">chronologie</a> ·
+      <a href="/analyser/match/{{ match.id }}/donnees.json">brutes</a></span>
   </div>
   {% endif %}
 
@@ -76,11 +77,10 @@
   {% endif %}
 
   {% if data.warnings or data.colors.warnings %}
-  <div class="card">
-    <h2>Limites de cette analyse</h2>
+  <details class="card"><summary><b>Limites de cette analyse ({{ (data.colors.warnings or [])|length + data.warnings|length }})</b></summary>
     {% for w in data.colors.warnings or [] %}<div class="warn">{{ w }}</div>{% endfor %}
     {% for w in data.warnings %}<div class="warn">{{ w }}</div>{% endfor %}
-  </div>
+  </details>
   {% endif %}
 
   {% set ch = data.chain %}
@@ -199,6 +199,7 @@
     <p class="muted">Buts par quart-temps déduits de la vidéo (tir cadré puis remise en jeu au centre). Chaque quart-temps ouvre sa reconstitution 3D.</p>
   </div>
 
+  <details class="card"{% if export %} open{% endif %}><summary><b>Analyse tactique et cartographies</b> <span class="muted">(dynamique du jeu, constats tactiques, cartes de chaleur)</span></summary>
   {% set dyn = ch.dynamique %}
   {% if dyn and dyn.mesure %}
   {% set A = match.team_a_name %}{% set B = match.team_b_name %}
@@ -300,6 +301,8 @@
   </div>
   {% endif %}
 
+  </details>
+
   <div class="card">
     <h2>Chronologie des actions détectées</h2>
     {% if data.timeline %}
@@ -309,7 +312,7 @@
       <tr><th class="n">Temps</th><th>Quart</th><th>Action</th><th>Équipe</th><th>De</th><th>Vers</th><th class="n">Vitesse balle</th></tr>
       {% for e in data.timeline %}
       <tr><td class="n">{{ (e.t_match_s // 60)|int }}:{{ '%02d'|format((e.t_match_s % 60)|int) }}</td><td>{{ e.partie }}</td>
-        <td>{{ {'passe':'Passe','tir':'Tir','perte/interception':'Perte de balle'}.get(e.type, e.type) }}</td>
+        <td>{{ {'passe':'Passe','tir':'Tir','perte/interception':'Perte de balle','contre-attaque':'Contre-attaque','coup franc':'Coup franc','supériorité':'Supériorité 6 c 5','exclusion':'Exclusion'}.get(e.type, e.type) }}</td>
         <td>{{ e.equipe }}</td><td>{{ e.de }}</td><td>{{ e.vers }}</td><td class="n">{{ ((e.vitesse_kmh|float)|round|int ~ ' km/h') if e.vitesse_kmh else '' }}</td></tr>
       {% endfor %}
     </table></details>
@@ -317,6 +320,7 @@
     {% else %}<p class="muted">Pas encore d'action mesurée.</p>{% endif %}
   </div>
 
+  <details class="card"><summary><b>Détails techniques</b> <span class="muted">(avancement des fichiers, réglages automatiques)</span></summary>
   {% if not data.complete or data.warnings %}
   <div class="card">
     <h2>Avancement de l'analyse</h2>
@@ -341,6 +345,7 @@
       · bassin 25 × 20 m · calibration automatique, aucune mesure manuelle.
     </p>
   </div>
+  </details>
 </main>
 </body>
 </html>
