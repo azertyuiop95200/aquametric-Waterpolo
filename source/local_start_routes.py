@@ -184,7 +184,8 @@ def _probe(dest: Path, d: Path) -> dict:
     cap.release()
     if not ok:
         raise ValueError("Impossible d'extraire une image de la vidéo.")
-    cv2.imwrite(str(d / "frame.jpg"), frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
+    if not cv2.imwrite(str(d / "frame.jpg"), frame, [cv2.IMWRITE_JPEG_QUALITY, 90]):
+        raise ValueError("Impossible d’enregistrer l’image de référence.")
     return {"width": w, "height": h, "fps": float(fps), "duration_s": round(n / fps, 1) if fps else 0.0}
 
 
