@@ -337,7 +337,10 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
         teams[n]["carte_tirs_svg"] = shot_map_svg(shots[n], f"{n} : carte des tirs") if shots[n] else ""
         teams[n]["nb_tirs_cartographies"] = len(shots[n])
         teams[n]["legende_tirs"] = shot_legend(shots[n])
-    return {"synthese": synth, "rejetees": rejected, "joueuses_courtes": len(short),"teams": [dict(nom=n, **teams[n]) for n in names], "quarters": rows, "players": plist,
+    # R79 : score de la feuille officielle quand les buts en viennent (évite « score non mesuré » contradictoire)
+    feuille = any(str(e.get("source") or "") == "feuille de match" for q in quarters for e in (q.get("events") or []))
+    score_feuille = {n: int(teams[n].get("buts", 0)) for n in names} if feuille else None
+    return {"score_feuille": score_feuille, "synthese": synth, "rejetees": rejected, "joueuses_courtes": len(short),"teams": [dict(nom=n, **teams[n]) for n in names], "quarters": rows, "players": plist,
             "done": done, "total": len(quarters), "pending": pending, "analysed_min": round(analysed_s / 60, 1),
             "warnings": warnings, "complete": done == len(quarters),
             "timeline": sorted(timeline, key=lambda e: e["t_match_s"])}

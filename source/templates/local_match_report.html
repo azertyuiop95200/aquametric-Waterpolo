@@ -89,7 +89,11 @@
     {% if data.official %}{% set o = data.official %}
     <p style="font-size:22px;margin:4px 0"><b>{{ o.domicile }} {{ o.score_domicile }} – {{ o.score_exterieur }} {{ o.exterieur }}</b></p>
     <p class="muted">Score officiel FFN · {{ o.competition }} {{ o.saison }} · {{ o.date }}</p>
+    {% elif data.score_feuille %}
+    <p style="font-size:22px;margin:4px 0"><b>{% for t in data.teams %}{{ t.nom }} {{ data.score_feuille.get(t.nom, 0) }}{% if not loop.last %} – {% endif %}{% endfor %}</b></p>
+    <p class="muted">Score de la feuille de match officielle (FFN), calé sur la vidéo but par but. Par quart-temps : voir le tableau « Par quart-temps ».</p>
     {% endif %}
+    {% if not data.score_feuille %}
     {% set nbuts = (ch.score_estime or {}).values()|sum if ch.score_estime else 0 %}
     {% set dg = (ch.dynamique or {}) %}
     {% if ch.score_estime and nbuts == 0 and not data.official and dg.buts_probables %}
@@ -105,6 +109,7 @@
     <p{% if data.official %} class="muted"{% endif %}>Buts détectés dans la vidéo : {% for t in data.teams %}<b>{{ t.nom }} {{ ch.score_estime.get(t.nom, 0) }}</b>{% if not loop.last %} – {% endif %}{% endfor %}</p>
     <p class="muted">Un but est compté quand un tir cadré est suivi d'un arrêt de jeu puis d'une remise en jeu au centre par l'adversaire. Les buts non filmés ou sans remise en jeu visible manquent : {{ 'le score officiel fait foi.' if data.official else 'à confirmer avec la feuille de match.' }}</p>
     {% elif not data.official %}<p class="muted">Score disponible quand le match entier est analysé.</p>{% endif %}
+    {% endif %}
   </div>
 
   <div class="card">
@@ -237,10 +242,10 @@
       {{ row("Temps en attaque (min)", '%.1f'|format(ea.attaque_s / 60), '%.1f'|format(eb.attaque_s / 60)) }}
       {{ row("Récupérations du jeu (passage en attaque)", ea.transitions_gagnees, eb.transitions_gagnees) }}
       {{ row("Contre-attaques rapides (moins de 7 s)", ea.contre_attaques, eb.contre_attaques) }}
-      {{ row("Buts repérés par la remise en jeu au centre (minimum)", ea.buts_probables, eb.buts_probables) }}
+      {% if not data.score_feuille %}{{ row("Buts repérés par la remise en jeu au centre (minimum)", ea.buts_probables, eb.buts_probables) }}{% endif %}
       {{ row("Sprints de mise en jeu gagnés", ea.sprints_mise_en_jeu_gagnes, eb.sprints_mise_en_jeu_gagnes) }}
-      {{ row("Supériorités numériques probables (à vérifier)", ea.superiorites_candidates, eb.superiorites_candidates) }}
-      {{ row("Exclusions probables subies (coin de réintégration + supériorité adverse)", ea.exclusions_probables_subies, eb.exclusions_probables_subies) }}
+      {% if not data.score_feuille %}{{ row("Supériorités numériques probables (à vérifier)", ea.superiorites_candidates, eb.superiorites_candidates) }}{% endif %}
+      {% if not data.score_feuille %}{{ row("Exclusions probables subies (coin de réintégration + supériorité adverse)", ea.exclusions_probables_subies, eb.exclusions_probables_subies) }}{% endif %}
       {{ row("Attaque : temps avec une joueuse dans les 2 m", ea.zone_2m_pct_attaque, eb.zone_2m_pct_attaque, ' %') }}
       {{ row("Attaque : temps avec une joueuse dans les 5 m", ea.zone_5m_pct_attaque, eb.zone_5m_pct_attaque, ' %') }}
       {{ row("Largeur en attaque (m)", ea.forme.attaque.largeur, eb.forme.attaque.largeur) }}
@@ -265,12 +270,12 @@
       {% endfor %}
     </table>
     {% endif %}
-    {% if dyn.superiorites %}
+    {% if dyn.superiorites and not data.score_feuille %}
     <p class="muted">Supériorités numériques probables (une joueuse de plus dans la moitié où l'on joue pendant plus de 5 s ;
       souvent une exclusion, à vérifier à la vidéo) :
       {% for m_ in dyn.superiorites[:30] %}{{ m_.equipe }} à {{ '%d:%02d'|format(m_.debut_s // 60, m_.debut_s % 60) }} ({{ '%.0f'|format(m_.duree_s) }} s){{ ', ' if not loop.last else '.' }}{% endfor %}</p>
     {% endif %}
-    {% if dyn.buts_probables %}
+    {% if dyn.buts_probables and not data.score_feuille %}
     <p class="muted">Buts probables : {% for g in dyn.buts_probables %}{{ g.equipe }} à {{ '%d:%02d'|format(g.t_s // 60, g.t_s % 60) }}{{ ', ' if not loop.last else '.' }}{% endfor %}</p>
     {% endif %}
     {% if dyn.exclusions_probables %}
