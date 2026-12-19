@@ -88,7 +88,7 @@ def _clock(seconds) -> str:
 
 
 def _confidence(value) -> str:
-    return f"{float(value):.2f}" if isinstance(value, (int, float)) else "non renseignée"
+    return f"{float(value):.2f}".replace(".", ",") if isinstance(value, (int, float)) else "non renseignée"
 
 
 def actions_csv(events: list[dict]) -> str:

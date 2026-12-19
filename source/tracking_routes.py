@@ -282,7 +282,7 @@ def _run_tracking(match_id: int) -> None:
         q = data["quality"]
         row.status, row.progress, row.result_path = "done", 100, str(path)
         row.message = (f"Suivi terminé : {q.get('images', 0)} images, {q.get('images_perdues', 0)} perdues "
-                       f"(caméra), {q.get('moy_joueuses_par_image', 0):.1f} joueuses suivies par image en moyenne.")
+                       f"(caméra), {format(q.get('moy_joueuses_par_image', 0), '.1f').replace('.', ',')} joueuses suivies par image en moyenne.")
         if split:
             row.message += " " + split
         if length_note:

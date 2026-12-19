@@ -123,7 +123,7 @@ def unified_timeline(coded=None, verified=None, candidates=None, video_actions=N
                          match_time="", url=""))
     for a in video_actions or []:
         conf = a.get("confidence")
-        conf_text = f"confiance {float(conf):.2f}" if isinstance(conf, (int, float)) else ""
+        conf_text = "confiance " + f"{float(conf):.2f}".replace(".", ",") if isinstance(conf, (int, float)) else ""
         if not a.get("counted", True):
             conf_text = (conf_text + " · " if conf_text else "") + "non comptée (confiance faible)"
         rows.append(dict(second=_second(a.get("second")), source=SOURCE_CANDIDATE,

@@ -5731,9 +5731,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P3-696 Décimales à l'anglaise dans des textes vus par l'utilisateur** (passage 383, sonde /statistiques avec
   suivi vidéo) : info-bulle de la carte d'occupation « 0.6 % du temps » à côté de « 0,63 m/s » ; même défaut dans
   l'état par partie du suivi (« erreur 0.23 m »), le refus de repères incohérents, les messages d'assemblage vidéo
-  (« 12.5 s obtenues ») et les preuves du moteur tactique. FAIT : virgule partout (`analytics/report.heatmap_svg`,
-  `services/tracking_setup.py`, `services/video_parts.py`, `services/tactical_engine.py`) ;
-  `tests/test_french_decimals_p3_696.py` (2 tests), `test_auto_calibration_error_p1_340` mis au nouveau format.
+  (« 12.5 s obtenues »), les preuves du moteur tactique, le message de fin de suivi (« 11.9 joueuses suivies par
+  image »), la note « séparation 1.6 » des couleurs d'équipe et la confiance des actions détectées dans la chronologie
+  unifiée / la page Tracking 3D (« confiance 0.80 »). FAIT : virgule partout (`analytics/report.heatmap_svg`,
+  `services/tracking_setup.py`, `services/video_parts.py`, `services/tactical_engine.py`, `tracking_routes.py`,
+  `services/unified_timeline.py`, `services/tactics_link._confidence` — affichage seulement) ;
+  `tests/test_french_decimals_p3_696.py` (3 tests), `test_auto_calibration_error_p1_340`, `test_tracking_team_split_note`,
+  `test_analytics_tactics_link` mis au nouveau format (mêmes contrôles, virgule au lieu du point).
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes
   importées (et par des tests + `live-browser-capture-e2e.yml`) : pas supprimables sans aplatir la chaîne (gros chantier).
   `analysis_input_routes_v2.create_flexible_uploaded_match`/`create_flexible_url_analysis` masquées,

@@ -12,7 +12,7 @@ def test_well_separated_teams_need_no_warning():
 
 def test_low_separation_or_tiny_cluster_is_flagged():
     note = team_split_note({"separation_couleurs": 1.6, "tailles_clusters": [200, 190]})
-    assert note and "NON FIABLE" in note and "1.6" in note
+    assert note and "NON FIABLE" in note and "1,6" in note
     note = team_split_note({"separation_couleurs": 9.0, "tailles_clusters": [380, 20]})
     assert note and "5 %" in note
 

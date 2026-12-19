@@ -47,7 +47,7 @@ def team_split_note(quality: dict | None) -> str | None:
     except (TypeError, ValueError):
         sep = None
     if sep is not None and sep < MIN_TEAM_SEPARATION:
-        problems.append(f"couleurs de bonnet peu distinctes (séparation {sep:.1f}, fiable à partir de "
+        problems.append(f"couleurs de bonnet peu distinctes (séparation {f'{sep:.1f}'.replace('.', ',')}, fiable à partir de "
                         f"{MIN_TEAM_SEPARATION:g})")
     sizes = [int(x or 0) for x in (q.get("tailles_clusters") or [])[:2]]
     total = sum(sizes)

@@ -34,7 +34,7 @@ def test_actions_section_and_csv_are_candidates():
     html = actions_html(events, job_url="/tracking-3d/jobs/9")
     assert 'id="actionsAuto"' in html and "candidats à vérifier" in html and "jamais comptés" in html
     assert "1:15" in html and "0:20" in html and ">7<" in html and "indéterminée" in html
-    assert "non renseignée" in html and "0.80" in html and "&lt;longue&gt;" in html
+    assert "non renseignée" in html and "0,80" in html and "0.80" not in html and "&lt;longue&gt;" in html
     assert actions_html([], job_url="/j") == ""
     text = actions_csv(events)
     assert text.splitlines()[0].startswith("t_fichier;t_youtube;type") and ";Gemini;" in text and ";suivi;" in text
@@ -57,7 +57,7 @@ def test_offset_parsing_and_alignment_never_guessed():
     # même vidéo YouTube : temps YouTube uniquement (l'action sans temps YouTube reste non placée)
     same = timeline_rows(events, timeline_alignment(match_youtube_id="abc", job_youtube_id="abc"))
     assert [r["second"] for r in same] == [70.0, None]
-    assert same[0]["team"] == "Blancs (nom Tracking 3D)" and "confiance 0.80" in same[0]["detail"]
+    assert same[0]["team"] == "Blancs (nom Tracking 3D)" and "confiance 0,80" in same[0]["detail"]
     # décalage saisi : temps YouTube s'il existe, sinon temps du fichier ; instant négatif = non placé
     off = timeline_rows(events, timeline_alignment(offset_s=-15.0))
     assert [r["second"] for r in off] == [55.0, 5.0]
