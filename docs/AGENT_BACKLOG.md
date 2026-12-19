@@ -3468,7 +3468,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   2 % près) mais rapport « distance suivie » 36 m pour l'équipe B au lieu de 42 m : une piste à 11 points (une image
   manquée = trou de 2 s) était coupée par `analytics/spatial._segments` (trou > 1 s), le pas de 2 s rejeté, la piste
   tombait à 9 s < 10 s et sortait du total. FAIT : trou toléré = une image manquée quel que soit le pas
-  (`spatial.max_gap_s` : max(1 s, 2 × pas médian)) ; contrôle de vitesse inchangé sur ce pas ; pas 0,2 / 0,5 s
+  (`spatial.max_gap_s` : max(1 s, 2 × pas médian) si pas ≤ 1 s, sinon 1 s comme avant — P1-94) ; contrôle de vitesse
+  inchangé sur ce pas ; pas 0,2 / 0,5 s
   inchangés. Tests `tests/test_track_gap_step_p1_700.py` (4 tests, 2 échouent sans le correctif) et
   `tests/test_tracking_end_to_end_real_p1_700.py` (parcours import → suivi → rapport SANS simulation, ~45 s ; échoue
   sans le correctif : 36 m pour 42 m).
