@@ -3662,6 +3662,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   fin de la lecture, si le type reste inconnu, refus « case type « … » (issue X) contredit la colonne issue « Y » — à
   corriger ». Jamais tranché ; lectures cohérentes inchangées. `tests/test_type_cell_contradiction_p2_678.py` (12, 8
   échouent sans le correctif). Restent « type inconnu » : « Tir - Off » + issue (décision P2-667).
+- [x] **P2-685** (passage 375, suite de P2-684) Tableau de 5 colonnes rangé dans un `<details>` fermé au chargement :
+  cadre de largeur 0 → l'essai de P2-684 ne se faisait pas, 720 px gardés à l'ouverture. FAIT : écouteur `toggle`
+  (capture) dans `premium-product.js` : à la première ouverture, même essai (largeur naturelle gardée seulement si elle
+  tient). Chromium 390 px (tableau injecté) : court → 318 px ; nom long insécable → 720 px gardés (1273 px de contenu).
+  Test ajouté à `tests/test_video_parts_table_mobile_p2_684.py`.
 - [x] **P2-684** (passage 375, sonde Chromium iPhone 13 de la page résultat après analyse COMPLÈTE d'une vidéo importée
   en 2 fichiers) Le tableau « Vidéo assemblée à partir de 2 fichiers » (partie, fichier, début dans le rapport, durée,
   son = 5 colonnes) recevait la largeur minimale de 720 px des grands tableaux (`premium-product.js`, P2-628 ne
@@ -12316,16 +12321,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   partie 1 → alerte restée affichée → **P2-683** ; (2) page résultat après analyse COMPLÈTE d'une vidéo importée en
   2 fichiers ffmpeg (15 s + 12 s, `category=Men`) : rapport cohérent (27,0 s, candidats « à vérifier », KPI « — · non
   mesuré », doublon de fichier identique refusé avec sa raison) mais tableau des parties à 720 px → début / durée hors
-  écran → **P2-684**. `/suivi`, `/codage`, `/statistiques` du même match à 390 px : aucun débordement, aucune erreur
+  écran → **P2-684** (+ **P2-685** : même essai à la première ouverture d'un `<details>`). `/suivi`, `/codage`, `/statistiques` du même match à 390 px : aucun débordement, aucune erreur
   console (le menu Exporter fermé a une boîte hors écran mais `scrollWidth` = 390 : pas un défaut).
 - Vérifié sans défaut : colonne `pertes_30s` (P2-677) — un seul tableur joueurs (`analytics/stats_export.players_csv`),
   pas de variante « Excel FR » séparée : rien à faire.
-- Tests : 5 ajoutés (2 fichiers, échouent sans les correctifs), 1 clé de cache mise à jour ; ciblés YouTube / codage :
+- Tests : 6 ajoutés (2 fichiers, échouent sans les correctifs), 1 clé de cache mise à jour ; ciblés YouTube / codage :
   89 passés ; résultat / tableaux / parties vidéo (42 fichiers) : 224 passés ; suite locale complète lancée ; CI GitHub
-  sur `agent/p2-683` puis `agent/p2-684` (contient les 2 items).
+  sur `agent/p2-683`, `agent/p2-684` puis `agent/p2-685` (contient les 3 items + ce journal).
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : lignes refusées d'un import (ex. « rate » ambigu) corrigeables dans l'interface (pré-remplir une action du
   codage à l'instant de la ligne ?) plutôt que réimporter ; tableau « Distance renseignée » (3 colonnes, 318 px dans un
-  cadre de 280 px à 390 px) ; sonde Chromium des tableaux de 5 colonnes en `<details>` ouverts après chargement (restent
-  à 720 px : la mesure ne se fait qu'au chargement).
+  cadre de 280 px à 390 px).

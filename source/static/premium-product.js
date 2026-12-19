@@ -38,6 +38,11 @@
     // largeur naturelle ; gardé seulement si le tableau tient alors dans son cadre (sinon 720 px comme avant).
     else if(Math.max(0,...[...table.rows].slice(0,3).map(r=>r.cells.length))<=5&&wrap.clientWidth>0){table.classList.add('aq-table-narrow');if(table.scrollWidth>wrap.clientWidth+1)table.classList.remove('aq-table-narrow')}
   });
+  // P2-685 : même essai pour un tableau de 5 colonnes rangé dans un <details> fermé au chargement (cadre de largeur 0
+  // alors) : fait à la première ouverture.
+  document.addEventListener('toggle',ev=>{const d=ev.target;if(!d||!d.open||!d.querySelectorAll)return;
+    d.querySelectorAll('.aq-table-wrap>table.aq-table:not(.aq-table-narrow):not([data-aq-fit])').forEach(t=>{const w=t.parentElement;if(!w.clientWidth)return;t.dataset.aqFit='1';
+      if(Math.max(0,...[...t.rows].slice(0,3).map(r=>r.cells.length))!==5)return;t.classList.add('aq-table-narrow');if(t.scrollWidth>w.clientWidth+1)t.classList.remove('aq-table-narrow')})},true);
   const result=document.querySelector('.result-shell');
   if(result&&!document.getElementById('aq-result-nav')){
     const panels=[...result.querySelectorAll('.result-panel')];const nav=document.createElement('nav');nav.id='aq-result-nav';nav.className='aq-nav-pills';nav.setAttribute('aria-label','Navigation du dossier');

@@ -24,3 +24,11 @@ def test_video_part_file_name_can_wrap():
 def test_cache_key_bumped():
     base = (ROOT / "templates" / "base.html").read_text(encoding="utf-8")
     assert "premium-product.js?v=12.2.0.5&r=20261219" in base
+
+
+def test_five_column_table_in_closed_details_fitted_on_first_open():
+    """P2-685 : cadre de largeur 0 au chargement (<details> fermé) → essai fait à la première ouverture."""
+    js = (ROOT / "static" / "premium-product.js").read_text(encoding="utf-8")
+    assert "document.addEventListener('toggle',ev=>{const d=ev.target;if(!d||!d.open||!d.querySelectorAll)return;" in js
+    assert ".aq-table-wrap>table.aq-table:not(.aq-table-narrow):not([data-aq-fit])" in js
+    assert "if(t.scrollWidth>w.clientWidth+1)t.classList.remove('aq-table-narrow')})},true);" in js
