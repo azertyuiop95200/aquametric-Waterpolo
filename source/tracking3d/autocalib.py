@@ -161,8 +161,18 @@ def _reprojection_jacobian(x, n, I, J, PA, c, extra_rows):
     return csr_matrix((np.concatenate(v), (np.concatenate(r), np.concatenate(cl))), shape=(m, 4 * n))
 
 
-def _bundle(n, obs, size, f0, anchors=None, max_nfev=200):
-    """obs : [(i, j, pts_i, pts_j)] ; anchors : {i: (R, f)} valeurs imposées (raccord des blocs)."""
+# P2-709 : l'ajustement INITIAL (premier bloc, départs focale ×0,8 et ×1,25) s'arrêtait toujours à ``max_nfev`` (150)
+# avec la tolérance par défaut (1e-8) : la fin n'améliorait le coût que de ~0,01 % (957,7 -> 957,3), alors que
+# l'ajustement global ``_bundle_refine`` qui suit repart de cette solution et converge seul (~23 itérations).
+# Arrêt dès que le coût baisse de moins de 1e-5 en relatif : 150 -> ~40–70 évaluations, ~3 s de moins par plage de
+# 30 s, précision bassin mesurée sur vérité terrain inchangée aux variations d'échantillonnage près (journal, P2-709).
+BUNDLE_INIT_FTOL = 1e-5
+
+
+def _bundle(n, obs, size, f0, anchors=None, max_nfev=200, ftol=1e-8):
+    """obs : [(i, j, pts_i, pts_j)] ; anchors : {i: (R, f)} valeurs imposées (raccord des blocs).
+
+    ``ftol`` : tolérance relative d'arrêt sur le coût (celle de ``least_squares``), voir ``BUNDLE_INIT_FTOL``."""
     w, h = size
     c = np.array([w / 2, h / 2])
     K = np.array([[f0, 0, c[0]], [0, f0, c[1]], [0, 0, 1.0]])
@@ -206,7 +216,7 @@ def _bundle(n, obs, size, f0, anchors=None, max_nfev=200):
     lb[3::4] = np.log(0.3 * w); ub[3::4] = np.log(8 * w)
     x0[3::4] = np.clip(x0[3::4], lb[3::4] + 1e-3, ub[3::4] - 1e-3)
     sol = least_squares(res, x0, jac=jac, bounds=(lb, ub), loss='soft_l1', f_scale=1.5,
-                        x_scale='jac', max_nfev=max_nfev)
+                        x_scale='jac', max_nfev=max_nfev, ftol=ftol)
     Rs, fs = unpack(sol.x)
     err = np.linalg.norm(res(sol.x)[:len(PA) * 2].reshape(-1, 2), axis=1)
     return Rs, fs, err
@@ -704,7 +714,8 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
     nb0 = min(n, block)
     best = None
     for fi in (0.8, 1.25):
-        r = _bundle(nb0, [o for o in seq if o[1] < nb0], small_size, fi * WORK_W, None, max_nfev=150)
+        r = _bundle(nb0, [o for o in seq if o[1] < nb0], small_size, fi * WORK_W, None, max_nfev=150,
+                    ftol=BUNDLE_INIT_FTOL)
         if best is None or np.median(r[2]) < np.median(best[2]):
             best = r
     Rs = list(best[0]); fs = list(best[1])
