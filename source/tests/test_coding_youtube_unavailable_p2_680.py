@@ -40,3 +40,10 @@ def test_youtube_failures_are_explained():
     assert "l\\'instant vidéo (video_s) n\\'est pas enregistré (rien n\\'est deviné)" in page
     assert "a.href='https://www.youtube.com/watch?v='+encodeURIComponent(id)" in page
     assert "n.setAttribute('role','alert')" in page
+
+
+def test_late_player_clears_timeout_alert():
+    """Réseau lent : lecteur prêt après l'alerte des 15 s → alerte retirée, note d'origine rétablie."""
+    page = _coding_page()
+    assert "if(s)s.textContent='Vidéo YouTube du match chargée';ytRestore();showPart()" in page
+    assert "function ytRestore(){if(!ytFailed)return;ytFailed=false;" in page and "n.textContent=YT_NOTE" in page

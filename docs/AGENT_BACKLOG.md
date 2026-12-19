@@ -3677,7 +3677,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   script (`onerror`), lecteur pas prêt après 15 s, `onError` du lecteur → alerte (`role=alert`) avec la raison, la partie
   concernée, le lien « sur YouTube » et ce qui reste possible (codage au chrono ; video_s non enregistré, rien deviné ;
   fichier local). Vérifié Chromium : script bloqué (réel), lecteur simulé prêt / erreur 150 / 100. Rien ne change quand
-  le lecteur marche. `tests/test_coding_youtube_unavailable_p2_680.py` (2, échouent sans le correctif).
+  le lecteur marche ; lecteur prêt APRÈS l'alerte des 15 s (réseau lent, vérifié Chromium à 16,5 s) → alerte retirée.
+  `tests/test_coding_youtube_unavailable_p2_680.py` (3, échouent sans le correctif).
 - [x] **P2-679** (passage 374, sonde Chromium de `/statistiques` à 320–1280 px, piste du passage 373) Menu « Exporter » du
   rapport statistique : P2-625 l'avait calé à GAUCHE DU BOUTON sous 700 px ; à 390 px (iPhone courant) le bouton tombe en
   bout de 2ᵉ ligne (x = 272) → menu de 272 à 492 px : page défilante horizontalement, « Tableur équipes (Excel FR) »
