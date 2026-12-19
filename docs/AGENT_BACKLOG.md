@@ -3662,6 +3662,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   fin de la lecture, si le type reste inconnu, refus « case type « … » (issue X) contredit la colonne issue « Y » — à
   corriger ». Jamais tranché ; lectures cohérentes inchangées. `tests/test_type_cell_contradiction_p2_678.py` (12, 8
   échouent sans le correctif). Restent « type inconnu » : « Tir - Off » + issue (décision P2-667).
+- [x] **P2-683** (passage 375, constaté passage 374) Page de codage d'un match en plusieurs liens YouTube : partie 2
+  non intégrable (erreur 150) puis retour à la partie 1 lisible → l'alerte « Lecture YouTube impossible ici (partie 2) »
+  et le statut « Lecteur YouTube indisponible » restaient affichés. FAIT : `templates/match_coding.html` — `loadPart`
+  appelle `ytRestore()` (alerte retirée en changeant de partie ; si la nouvelle partie échoue, `onError` la réaffiche
+  avec son numéro), `onStateChange` lecture (1) → `ytRestore()`, `ytRestore` remet le statut « chargée » si le lecteur
+  est prêt. Vérifié Chromium 390 px avec un lecteur YouTube simulé (route `iframe_api`) : alerte partie 2 → retour
+  partie 1 = note d'origine ; aucune erreur console. `tests/test_coding_youtube_part_alert_p2_683.py` (2 tests,
+  échouent sans le correctif).
 - [x] **P2-681** (passage 374, sonde Chromium iPhone 13 de `/matches/new` : « Importer un fichier vidéo » avec 2 vidéos +
   1 CSV de stats, « Analyser sur téléphone ») L'import redirige vers `/statistiques?import=1` (pour montrer les lignes
   rejetées) mais rien n'y disait que l'analyse vidéo des 2 fichiers tournait encore : le rapport (« Pas assez de données

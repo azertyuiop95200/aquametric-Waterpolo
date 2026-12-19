@@ -116,7 +116,7 @@ function partOffset(i){let t=0;for(let k=0;k<i;k++){const d=PARTS[k].duration_s;
 function locate(t){for(let i=PARTS.length-1;i>=0;i--){const o=partOffset(i);if(isFinite(o)&&t>=o)return[i,t-o]}return[cur,t]}
 function showPart(){if(!multi)return;document.querySelectorAll('[data-part]').forEach(b=>b.classList.toggle('on',+b.dataset.part===cur));
  const o=partOffset(cur);const el=document.getElementById('ytPartInfo');if(el)el.textContent=isFinite(o)?'partie '+(cur+1)+' : début à '+fmt(o)+' de la chronologie':'partie '+(cur+1)+' : ouvrir d\'abord les parties précédentes pour caler la chronologie'}
-function loadPart(i,local){if(!yt||!yt.loadVideoById||i<0||i>=PARTS.length)return;cur=i;yt.loadVideoById({videoId:PARTS[i].video_id,startSeconds:Math.max(0,local||0)});showPart()}
+function loadPart(i,local){if(!yt||!yt.loadVideoById||i<0||i>=PARTS.length)return;ytRestore();cur=i;yt.loadVideoById({videoId:PARTS[i].video_id,startSeconds:Math.max(0,local||0)});showPart()}
 function notePartDuration(){if(!yt||!yt.getDuration)return;if(!PARTS.length&&YT_ID)PARTS.push({video_id:YT_ID,duration_s:null});if(!multi&&cur!==0)return;const d=yt.getDuration(),p=PARTS[cur];if(!p)return;if(!(d>0)||(p.duration_s&&Math.abs(p.duration_s-d)<1))return;
  p.duration_s=Math.round(d*1000)/1000;showPart();fetch('/api/matches/'+MID+'/youtube/parts/'+(cur+1)+'/duration',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({duration_s:p.duration_s})}).catch(()=>{})}
 const v={get currentTime(){if(!useYT)return vid.currentTime;const t=yt&&yt.getCurrentTime?yt.getCurrentTime():0;return multi?partOffset(cur)+t:t},
@@ -135,15 +135,17 @@ if(useYT){vid.style.display='none';setInterval(()=>{if(useYT&&yt){notePartDurati
  window.onYouTubeIframeAPIReady=()=>{yt=new YT.Player('yt',{width:'100%',videoId:YT_ID,playerVars:{playsinline:1,rel:0},
   events:{onReady:()=>{ytOk=true;const s=$('#ytStatus');if(s)s.textContent='Vidéo YouTube du match chargée';ytRestore();showPart()},
    onError:e=>{const c=e.data;ytProblem(c===101||c===150?"le propriétaire de la vidéo n'autorise pas sa lecture sur un autre site":c===100?'vidéo introuvable, privée ou supprimée':c===2?'lien YouTube invalide':c===5?'lecture impossible dans ce navigateur':'erreur YouTube '+c)},
-   onStateChange:e=>{if(multi&&e.data===0&&cur+1<PARTS.length)loadPart(cur+1,0)}}})};
+   onStateChange:e=>{if(e.data===1)ytRestore();if(multi&&e.data===0&&cur+1<PARTS.length)loadPart(cur+1,0)}}})};
  // P2-680 : lecteur bloqué (réseau, bloqueur de publicité, pare-feu de club / d'école) ou vidéo non intégrable (cas
  // fréquent des diffusions de match) : la page affichait « Vidéo YouTube du match chargée » sans aucun lecteur visible.
  // On le dit, avec la raison, le lien à ouvrir sur YouTube et ce qui reste possible ; video_s n'est jamais inventé.
  const tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';tag.onerror=()=>ytProblem('lecteur YouTube non chargé : réseau, bloqueur de publicité ou pare-feu');document.head.appendChild(tag);
  setTimeout(()=>{if(!ytOk&&!ytFailed)ytProblem('lecteur YouTube toujours pas prêt après 15 s : réseau, bloqueur de publicité ou pare-feu')},15000)}
 // Lecteur prêt après l'alerte des 15 s (réseau lent) : l'alerte est retirée, la note d'origine revient.
+// P2-683 : l'alerte d'une partie (ex. partie 2 non intégrable) est aussi retirée en changeant de partie ou dès que la
+// lecture démarre ; si la partie ouverte échoue à son tour, onError la réaffiche avec son numéro.
 const YT_NOTE=($('#ytNote')||{}).textContent||'';
-function ytRestore(){if(!ytFailed)return;ytFailed=false;const n=$('#ytNote');if(!n)return;n.textContent=YT_NOTE;n.removeAttribute('role');n.style.color=''}
+function ytRestore(){if(!ytFailed)return;ytFailed=false;const s=$('#ytStatus');if(s&&ytOk)s.textContent='Vidéo YouTube du match chargée';const n=$('#ytNote');if(!n)return;n.textContent=YT_NOTE;n.removeAttribute('role');n.style.color=''}
 function ytProblem(why){if(!useYT)return;ytFailed=true;const s=$('#ytStatus');if(s)s.textContent='Lecteur YouTube indisponible';const n=$('#ytNote');if(!n)return;
  const id=(PARTS[cur]&&PARTS[cur].video_id)||YT_ID;n.textContent='⚠ Lecture YouTube impossible ici'+(multi?' (partie '+(cur+1)+')':'')+' : '+why+'. Tant que le lecteur ne fonctionne pas, l\'instant vidéo (video_s) n\'est pas enregistré (rien n\'est deviné) ; le codage au chrono du tableau reste possible en regardant la vidéo ';
  const a=document.createElement('a');a.href='https://www.youtube.com/watch?v='+encodeURIComponent(id);a.target='_blank';a.rel='noopener';a.textContent='sur YouTube';n.append(a,', ou choisir le fichier vidéo du match sur cet appareil (champ ci-dessus).');
