@@ -471,7 +471,16 @@ def _coding_for_match(db, m):
         lab = _quarter_label(job, i)
         per = int(lab[1]) if lab.startswith("Q") else i + 1
         resume, events = read_quarter(_dir(job) / "resultats")
-        quarters.append((per, events, resume))
+        traj = None
+        try:      # R82c : positions des joueuses (possessions par le placement), lues une fois par fichier
+            import csv as _csv
+            tf = _dir(job) / "resultats" / "trajectoires.csv"
+            if tf.exists():
+                with open(tf, encoding="utf-8", newline="") as fh:
+                    traj = [r for r in _csv.DictReader(fh) if int(float(r.get("frame") or 0)) % 12 == 0]
+        except OSError:
+            traj = None
+        quarters.append((per, events, resume, traj))
     quarters.sort(key=lambda t: t[0])
     return match_coding(quarters, {"A": m.team_a_name, "B": m.team_b_name})
 

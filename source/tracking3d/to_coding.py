@@ -255,6 +255,94 @@ def enrich_quarter(periode, events, rows):
     return out
 
 
+def attack_phases(traj_rows, names, events, length=25.0, margin=2.0, min_s=3.0):
+    """R82c : possessions par le placement (le ballon n'est suivi qu'à moitié, les joueuses presque toujours).
+    Le centre du jeu (moyenne des joueuses de champ des deux équipes) dans une moitié dit qui attaque ; le sens
+    d'attaque de chaque équipe vient de ses tirs (cage visée). Renvoie [(t0, t1, équipe A/B)]."""
+    import numpy as np
+    # sens d'attaque : cage visée par les tirs de chaque équipe
+    side = {}
+    for T in ("A", "B"):
+        gx = [_f(e.get("cage_x_m")) for e in events if e.get("type") == "tir" and e.get("equipe") == T
+              and _f(e.get("cage_x_m")) is not None]
+        if gx:
+            side[T] = "droite" if np.median(gx) > length / 2 else "gauche"
+    if len(side) < 2:
+        if len(side) == 1:
+            T = next(iter(side))
+            side["B" if T == "A" else "A"] = "gauche" if side[T] == "droite" else "droite"
+        else:
+            return []
+    letter = {v: k for k, v in (names or {}).items()}
+    frames = {}
+    for r in traj_rows:
+        if str(r.get("joueuse") or "").startswith("G"):
+            continue
+        T = letter.get(r.get("equipe"))
+        t, x = _f(r.get("t_s")), _f(r.get("x_m"))
+        if T is None or t is None or x is None:
+            continue
+        frames.setdefault(round(t, 1), []).append(x)
+    if not frames:
+        return []
+    ts = sorted(frames)
+    lab = []
+    right_team = "A" if side["A"] == "droite" else "B"
+    left_team = "B" if right_team == "A" else "A"
+    for t in ts:
+        xs = frames[t]
+        if len(xs) < 6:
+            lab.append(None)
+            continue
+        m = float(np.mean(xs))
+        lab.append(right_team if m > length / 2 + margin else (left_team if m < length / 2 - margin else None))
+    # segments (on comble les trous courts : transition ou joueuses manquantes < 2 s)
+    phases, cur, t0, last = [], None, None, None
+    for t, l in zip(ts, lab):
+        if l is None:
+            continue
+        if l != cur:
+            if cur is not None and last - t0 >= min_s:
+                phases.append((t0, last, cur))
+            cur, t0 = l, t
+        last = t
+    if cur is not None and last - t0 >= min_s:
+        phases.append((t0, last, cur))
+    merged = []
+    for a, b, T in phases:
+        if merged and merged[-1][2] == T and a - merged[-1][1] < 4.0:
+            merged[-1] = (merged[-1][0], b, T)
+        else:
+            merged.append((a, b, T))
+    return merged
+
+
+def possessions_from_phases(periode, phases, events, gt):
+    """Une phase d'attaque = une possession ; son issue vient des événements de la phase (+ 2 s) :
+    but > penalty obtenu > exclusion obtenue > tir raté > perte (dernière phase : fin de période)."""
+    out = []
+    for i, (a, b, T) in enumerate(phases):
+        o = "B" if T == "A" else "A"
+        inside = [e for e in events if a - 1.0 <= _t(e) <= b + 2.0]
+        issue = "fin_periode" if i == len(phases) - 1 else "perte"
+        if any(e.get("type") == "tir" and e.get("issue") == "but" and e.get("equipe") == T for e in inside):
+            issue = "but"
+        elif any(e.get("type") == "penalty (faute)" and e.get("equipe") == o for e in inside):
+            issue = "penalty_obtenu"
+        elif any(e.get("type") == "exclusion" and e.get("equipe") == o for e in inside):
+            issue = "exclusion_obtenue"
+        elif any(e.get("type") == "tir" and e.get("equipe") == T for e in inside):
+            issue = "tir_rate"
+        sit = ""
+        if i > 0 and a - phases[i - 1][1] < 7.0 and phases[i - 1][2] == o and (b - a) < 12.0 \
+                and issue in ("but", "tir_rate", "exclusion_obtenue", "penalty_obtenu"):
+            sit = "contre_attaque"
+        out.append({"periode": periode, "chrono": _mmss(PERIOD_S - gt(a)), "equipe": T, "joueur": "",
+                    "type": "possession", "issue": issue, "situation": sit, "video_s": f"{a:.1f}",
+                    "note": "placement des joueuses (phase d'attaque)"})
+    return out
+
+
 def goalkeeper_rows(periode, resume, events, names):
     """Entrée / sortie des gardiennes (une seule par équipe dans l'eau) -> temps de jeu des gardiennes. Deux
     gardiennes vues dans le quart-temps : partage au prorata du temps vu ; la première est celle qui est créditée
@@ -297,11 +385,28 @@ def to_csv(rows):
 
 
 def match_coding(quarters, names=None):
-    """quarters : [(numéro de période, [événements], résumé)] -> texte CSV du codage complet."""
+    """quarters : [(numéro de période, [événements], résumé, trajectoires ou None)] -> texte CSV du codage complet.
+    Avec les trajectoires, les possessions viennent du placement des joueuses (phases d'attaque) et les pertes
+    « ballon » qui ne sont suivies d'aucune attaque adverse sont écartées (fausses pertes)."""
     rows = []
     for q in quarters:
         per, evs = q[0], q[1]
         resume = q[2] if len(q) > 2 else None
-        rows += enrich_quarter(per, evs, rows_from_quarter(per, evs))
+        traj = q[3] if len(q) > 3 else None
+        base = enrich_quarter(per, evs, rows_from_quarter(per, evs))
+        phases = attack_phases(traj, names, evs) if traj else []
+        if phases:
+            gt = clock_mapper(evs)
+            base = [r for r in base if r.get("type") != "possession"]
+            # perte confirmée seulement si l'adversaire attaque dans les 8 s
+            def confirmed(r):
+                t = _f(r.get("video_s"), 0.0)
+                o = "B" if r["equipe"] == "A" else "A"
+                return any(T == o and t - 2.0 <= a <= t + 8.0 or (T == o and a <= t <= b) for a, b, T in phases)
+            base = [r for r in base if not (r.get("type") in ("perte", "interception") or
+                                            (r.get("type") == "passe" and r.get("issue") == "ratee")) or
+                    confirmed(r if r.get("type") != "interception" else dict(r, equipe="B" if r["equipe"] == "A" else "A"))]
+            base += possessions_from_phases(per, phases, evs, gt)
+        rows += base
         rows += goalkeeper_rows(per, resume, evs, names)
     return to_csv(rows), rows
