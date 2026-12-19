@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
+import os
+
 import cv2
 import numpy as np
 
@@ -471,6 +473,7 @@ class Detector:
 
     MAX_CAND = 1500
     CAP_R_SCALE = 0.75     # R44 : rayon apparent des bonnets mesuré à l'image ≈ 0,75 × rayon calculé
+    HALF_RES_MIN_R = 10.0  # R50 : au-delà, recherche des candidats à demi-résolution
 
     def _caps_v2(self, full, hsv, cap_mask, x0, y0, sorter):
         """R44 : candidats bonnets = maxima de la transformée de distance de trois masques larges (clair peu
@@ -482,8 +485,6 @@ class Detector:
         P = getattr(self, "_prof", None)
         _t0 = _t.perf_counter()
         cfg = self.cfg
-        h, s_, v = cv2.split(hsv)
-        masks = (((s_ < 75) & (v > 95)), ((v < 115) & (s_ < 110)), (((h < 8) | (h > 165)) & (s_ > 90) & (v > 70)))
         r_mid = getattr(self, "_r_mid", None)
         if r_mid is None:
             try:
@@ -493,23 +494,39 @@ class Detector:
                 r_mid = 12.0
             r_mid = r_mid if np.isfinite(r_mid) and 2 < r_mid < 200 else 12.0
             self._r_mid = r_mid
-        k = int(max(5, r_mid)) | 1
+        # R50 : têtes assez grosses (rayon médian >= HALF_RES_MIN_R px) : recherche des candidats sur l'image
+        # réduite de moitié (4 fois moins de pixels), positions et épaisseurs ramenées en pleine résolution ; le
+        # tri appris et les vignettes de numéros restent en pleine résolution
+        sc = 2 if (r_mid >= self.HALF_RES_MIN_R and os.getenv("AQUAMETRIC_DEMI_RESOLUTION", "0") == "1") else 1
+        hsv_s, cm_s = hsv, cap_mask
+        if not hasattr(self, "_k2"):
+            self._k2 = np.ones((2, 2), np.uint8)
+        if sc > 1:
+            hh, ww = hsv.shape[:2]
+            hsv_s = cv2.resize(hsv, (ww // sc, hh // sc), interpolation=cv2.INTER_NEAREST)
+            cm_s = cv2.resize(cap_mask, (ww // sc, hh // sc), interpolation=cv2.INTER_NEAREST)
+        h, s_, v = cv2.split(hsv_s)
+        masks = (((s_ < 75) & (v > 95)), ((v < 115) & (s_ < 110)), (((h < 8) | (h > 165)) & (s_ > 90) & (v > 70)))
+        rm = r_mid / sc
+        k = int(max(5 if sc == 1 else 3, rm)) | 1
         ker = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
         L, W = cfg.pool.length, cfg.pool.width
         # R50 : calculs vectorisés (2000 pics par image : la boucle Python coûtait 200 ms, le dédoublonnage
         # par paires 300 ms sur le PC de l'utilisatrice). Mêmes règles qu'avant.
         P_d, P_u, P_v = [], [], []
         for m in masks:
-            m = cv2.morphologyEx(m.astype(np.uint8) * 255, cv2.MORPH_OPEN, self.kernel) & cap_mask
+            m = m.astype(np.uint8) * 255
+            m = cv2.morphologyEx(m, cv2.MORPH_OPEN, self.kernel if sc == 1 else self._k2)
+            m = m & cm_s
             if not cv2.countNonZero(m):
                 continue
             d = cv2.distanceTransform(m, cv2.DIST_L2, 3)
             mx = cv2.dilate(d, ker)
-            ys, xs = np.where((d >= mx - 1e-6) & (d > 0.25 * r_mid))
+            ys, xs = np.where((d >= mx - 1e-6) & (d > 0.25 * rm))
             if len(ys):
-                P_d.append(d[ys, xs].astype(float))
-                P_u.append(xs.astype(float) + x0)
-                P_v.append(ys.astype(float) + y0)
+                P_d.append(d[ys, xs].astype(float) * sc)
+                P_u.append(xs.astype(float) * sc + (sc - 1) / 2 + x0)
+                P_v.append(ys.astype(float) * sc + (sc - 1) / 2 + y0)
         _t1 = _t.perf_counter()
         if not P_d:
             return []

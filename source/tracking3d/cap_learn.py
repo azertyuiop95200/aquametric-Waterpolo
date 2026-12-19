@@ -7,6 +7,7 @@ planches de candidats ; un classifieur (mêmes descripteurs que le ballon) déci
 from __future__ import annotations
 
 import json
+import os
 import time
 from pathlib import Path
 
@@ -99,13 +100,30 @@ class MLPSorter:
 
     def classify(self, img, dets):
         out = [(None, 0.0)] * len(dets)
-        pa, pb, ok = [], [], []
+        pa, ok = [], []
         for i, d in enumerate(dets):
-            r = max(4.0, float(d.r_px))
-            a = _patch(img, d.u, d.v, r * 1.15)
-            b = _patch(img, d.u, d.v, r * CTX_SCALE)
-            if a is not None and b is not None:
-                pa.append(a), pb.append(b), ok.append(i)
+            a = _patch(img, d.u, d.v, max(4.0, float(d.r_px)) * 1.15)
+            if a is not None:
+                pa.append(a), ok.append(i)
+        if not ok:
+            return out
+        # R50 : premier tri très rapide (statistiques de couleur/contraste) : écarte ~68 % des candidats (reflets,
+        # lignes du fond) en gardant 99,4 % des vrais bonnets (validation par planche retirée, 48 planches) ;
+        # le tri précis ne voit plus que le reste
+        pre = load_prefilter()
+        if pre is not None:
+            keep = pre.keep(pa)
+            pa = [a for a, k in zip(pa, keep) if k]
+            ok = [i for i, k in zip(ok, keep) if k]
+            if not ok:
+                return out
+        pb, ok2, pa2 = [], [], []
+        for a, i in zip(pa, ok):
+            d = dets[i]
+            b = _patch(img, d.u, d.v, max(4.0, float(d.r_px)) * CTX_SCALE)
+            if b is not None:
+                pa2.append(a), pb.append(b), ok2.append(i)
+        pa, ok = pa2, ok2
         if not ok:
             return out
         P = self.proba(np.hstack([features(pa), features(pb)]))
@@ -218,3 +236,56 @@ def cross_validate(X, y, groups, k=5, thr=None):
         P = np.stack([s.models[c].proba(F) for c in CLASSES], 1)
         pred[te] = [CLASSES[int(np.argmax(r))] if r.max() >= s.thr[CLASSES[int(np.argmax(r))]] else "-" for r in P]
     return pred
+
+
+
+PREFILTER_PATH = Path(__file__).resolve().parent / "data" / "bonnets_prefiltre.npz"
+_PRE = {}
+
+
+def cheap_features(patches):
+    """R50 : 25 statistiques très rapides d'une vignette 32×32 (centre / anneau : saturation, luminosité, teinte,
+    contrastes, proportions de couleurs franches)."""
+    import cv2
+    from .ball_learn import _geom
+    P = np.asarray(patches, np.uint8).reshape(-1, 32, 32, 3)
+    n = len(P)
+    c, r = _geom()
+    hsv = cv2.cvtColor(P.reshape(n * 32, 32, 3), cv2.COLOR_BGR2HSV).reshape(n, 32, 32, 3).astype(np.float32)
+    g = P.astype(np.float32).mean(3)
+    out = []
+    for m in (c, r):
+        h = hsv[:, m]
+        out += [h[..., 1].mean(1) / 255, h[..., 2].mean(1) / 255, h[..., 1].std(1) / 255, h[..., 2].std(1) / 255,
+                np.cos(h[..., 0] / 90 * np.pi).mean(1), np.sin(h[..., 0] / 90 * np.pi).mean(1)]
+    gx = np.abs(np.diff(g, axis=2)).mean((1, 2)) / 255
+    gy = np.abs(np.diff(g, axis=1)).mean((1, 2)) / 255
+    out += [gx, gy, (g[:, c].mean(1) - g[:, r].mean(1)) / 255]
+    H, S, V = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    cols = [((H >= 155) | (H <= 6)) & (S >= 60) & (V >= 70), (S < 45) & (V >= 150), (V < 90),
+            (H >= 65) & (H <= 99) & (S >= 50), (H >= 5) & (H <= 20) & (S >= 40) & (V >= 90)]
+    for m in (c, r):
+        out += [cc[:, m].mean(1) for cc in cols]
+    return np.stack(out, 1).astype(np.float32)
+
+
+class Prefilter:
+    def __init__(self, z):
+        self.mu, self.sd = z["mu"], z["sd"]
+        self.W1, self.b1, self.W2, self.b2 = z["W1"], z["b1"], z["W2"], z["b2"]
+        self.thr = float(z["thr_logit"])
+
+    def keep(self, patches):
+        X = (cheap_features(patches) - self.mu) / self.sd
+        h = np.maximum(X @ self.W1 + self.b1, 0)
+        return (h @ self.W2 + self.b2).ravel() >= self.thr
+
+
+def load_prefilter():
+    if os.getenv("AQUAMETRIC_PREFILTRE", "1") == "0" or not PREFILTER_PATH.exists():
+        return None
+    key = PREFILTER_PATH.stat().st_mtime
+    if key not in _PRE:
+        _PRE.clear()
+        _PRE[key] = Prefilter(dict(np.load(PREFILTER_PATH)))
+    return _PRE[key]
