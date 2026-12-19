@@ -652,10 +652,35 @@ def _audio_goals(video, out, events, ball_xy, players, cfg, fps, start_s, log=pr
         events, hyps = official_events(events, ref, per, sw["sifflets_s"], sw.get("sirene_s"), ball_xy, players,
                                        cfg, fps, start_s=start_s, anchors=anchors)
         n_conf = apply_confirmed(hyps, players)
+        # R64 : numéros déduits de la feuille pour les identités suivies sans numéro lu (preuve dans le champ)
+        from .official_ids import deduce_numbers
+        from .reference import align_period
+        evs_p = [e for e in ref["evenements"] if e["periode"] == per]
+        Wa = [w - start_s for w in sw["sifflets_s"] if w >= start_s]
+        placed_p, _ = align_period(evs_p, Wa, (sw["sirene_s"] - start_s) if sw.get("sirene_s") else None,
+                                   ball_xy, players, cfg, fps)
+        t_p = [anchors[e["temps_jeu_s"]] - start_s if e["temps_jeu_s"] in anchors else pp["t_video_s"]
+               for e, pp in zip(evs_p, placed_p)]
+        deduced = deduce_numbers(evs_p, t_p, players, ball_xy, cfg, fps)
+        eff = ref.get("effectifs") or {}
+        for dd in deduced:
+            pl_ = players[dd["piste_id"]]
+            if pl_.get("number") is not None:
+                continue
+            tc = cfg.team_a if dd["equipe"] == "A" else cfg.team_b
+            pl_["number"] = dd["numero"]
+            pl_["label"] = f"{tc.label}{dd['numero']}"
+            pl_["numero_source"] = "déduit de la feuille officielle"
+            pl_["nom_officiel"] = (eff.get(dd["equipe"], {}).get("joueuses") or {}).get(str(dd["numero"]))
+        for p_ in players.values():
+            if p_.get("number") is not None and not p_.get("nom_officiel"):
+                p_["nom_officiel"] = (eff.get(p_.get("team"), {}).get("joueuses") or {}).get(str(p_["number"]))
+        hyps = hyps + deduced
         (Path(out) / "identites_officielles.json").write_text(json.dumps(hyps, ensure_ascii=False, indent=1, default=float),
                                                                encoding="utf-8")
         log(f"      feuille officielle, période {per} : {sum(h['statut'] == 'confirmée' for h in hyps)} identité(s) "
-            f"confirmée(s), {sum(h['statut'] == 'en suspens' for h in hyps)} en suspens ({n_conf} appliquée(s))")
+            f"confirmée(s), {sum(h['statut'] == 'déduite' for h in hyps)} déduite(s), "
+            f"{sum(h['statut'] == 'en suspens' for h in hyps)} en suspens ({n_conf} appliquée(s))")
     return events
 
 

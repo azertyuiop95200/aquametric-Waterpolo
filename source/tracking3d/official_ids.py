@@ -237,3 +237,79 @@ def official_events(events, ref, per, whistles_s, horn_s, ball_xy, players, cfg,
     events.sort(key=lambda ev: ev["frame_debut"])
     hyps = hypotheses(evs, times, players, ball_xy, cfg, fps)
     return events, hyps
+
+
+def _presence(tr, f):
+    return 0 <= f < len(tr) and np.isfinite(tr[f, 0])
+
+
+def deduce_numbers(evs, times, players, ball_xy, cfg, fps):
+    """R64 : numéros DÉDUITS de la feuille officielle pour les joueuses suivies sans numéro lu.
+
+    Logique : chaque joueuse qui marque ou est exclue dans la période était dans l'eau ; son numéro revient à
+    une identité de son équipe encore sans numéro (les numéros déjà lus sur les bonnets ne sont pas touchés).
+    Preuve demandée DANS LE CHAMP, sur l'image :
+      - but : l'identité est près du ballon (≤ 3 m : +2 ; ≤ 6 m : +1) autour du but (8 s avant à 3 s après,
+        le moment du but étant calé à ± 5 s) ;
+      - exclusion : elle part vers sa ligne de but et sort du suivi dans les 18 s (+2), ou s'en approche (+1) ;
+      - absente du suivi au moment de l'événement : −0,5 (le suivi est souvent interrompu, d'où une faible pénalité).
+    Affectation globale (une identité = un numéro, un numéro = une identité) ; gardée seulement si la preuve
+    atteint 2 (au moins un indice fort). Renvoie la liste des déductions."""
+    from scipy.optimize import linear_sum_assignment
+    from .rules import EXCLUSION_S
+    W = cfg.pool.width
+    out = []
+    for team in ("A", "B"):
+        have = {p.get("number") for p in players.values() if p.get("team") == team and p.get("number") is not None}
+        cands = [pid for pid, p in players.items() if p.get("team") == team and p.get("number") is None
+                 and p.get("cls") != "GK" and p.get("traj") is not None]
+        nums = sorted({e["numero"] for e in evs if e.get("equipe") == team and e.get("numero") is not None
+                       and e["type"].startswith(("but", "exclusion")) and e["numero"] not in have})
+        if not cands or not nums:
+            continue
+        S = np.zeros((len(cands), len(nums)))
+        why = {}
+        for ev, t in zip(evs, times):
+            if ev.get("equipe") != team or ev.get("numero") not in nums or t is None:
+                continue
+            j = nums.index(ev["numero"])
+            f = int(round(t * fps))
+            for i, pid in enumerate(cands):
+                tr = np.asarray(players[pid]["traj"], float)
+                if ev["type"].startswith("but"):
+                    # le moment du but est calé à ± 5 s : on regarde de 8 s avant à 3 s après
+                    a = max(0, f - int(8 * fps))
+                    seg, b = tr[a:f + int(3 * fps)], ball_xy[a:f + int(3 * fps)]
+                    m = min(len(seg), len(b))
+                    d = np.hypot(seg[:m, 0] - b[:m, 0], seg[:m, 1] - b[:m, 1]) if m else np.array([])
+                    d = d[np.isfinite(d)]
+                    if len(d) and d.min() <= 3.0:
+                        S[i, j] += 2; why.setdefault((i, j), []).append(f"près du ballon avant le but ({ev['chrono_restant']})")
+                    elif len(d) and d.min() <= 6.0:
+                        S[i, j] += 1
+                    elif not _presence(tr, f):
+                        S[i, j] -= 0.5
+                else:
+                    own = _own_goal_x(team, cfg)
+                    post = tr[f:f + int(EXCLUSION_S * fps)]
+                    okp = np.isfinite(post[:, 0]) if len(post) else np.array([], bool)
+                    if not _presence(tr, max(0, f - 5)) and not _presence(tr, f):
+                        S[i, j] -= 0.5
+                        continue
+                    if okp.sum() >= 3:
+                        idx = np.flatnonzero(okp)
+                        x_end = post[idx[-1], 0]
+                        lost = idx[-1] < len(post) - int(3 * fps)
+                        x0 = tr[f, 0] if _presence(tr, f) else post[idx[0], 0]
+                        gain = abs(x0 - own) - abs(x_end - own)
+                        if lost and gain > 3.0 and abs(x_end - own) < 6.0:
+                            S[i, j] += 2; why.setdefault((i, j), []).append(f"part vers sa ligne puis sort ({ev['chrono_restant']})")
+                        elif gain > 3.0:
+                            S[i, j] += 1
+        r, c = linear_sum_assignment(-S)
+        for i, j in zip(r, c):
+            if S[i, j] >= 2.0:
+                pid = cands[i]
+                out.append({"piste": players[pid].get("label"), "piste_id": pid, "equipe": team, "numero": nums[j],
+                            "preuve": "; ".join(why.get((i, j), [])), "score": float(S[i, j]), "statut": "déduite"})
+    return out
