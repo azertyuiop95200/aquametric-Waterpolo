@@ -213,7 +213,10 @@ def compute_possession(cam, cfg, ball2d, players, fps):
         # proximité image : le ballon tenu reste collé à la tête (quelques rayons de bonnet)
         dpx = np.hypot(PX[:, f, 0] - ball2d[f, 0], PX[:, f, 1] - ball2d[f, 1])
         rcap = np.where(np.isfinite(PX[:, f, 2]), PX[:, f, 2], 10)
-        ok = (d < cfg.possession_radius_m) & ((dpx < 5.0 * rcap) | ~np.isfinite(dpx))
+        # R52 : le test « près de la tête à l'image » comparait le ballon (caméra VIRTUELLE, fixe) aux bonnets
+        # (pixels de l'image réelle, caméra qui tourne) : faux dès que la caméra bouge -> possession rejetée
+        # (12 % du temps sur Q2). On ne garde que la distance au sol, avec une marge pour le bras tendu.
+        ok = d < max(cfg.possession_radius_m, 1.8)
         d = np.where(ok & np.isfinite(d), d, np.inf)
         if np.isfinite(d.min()):
             holder[f] = pids[int(np.argmin(d))]
