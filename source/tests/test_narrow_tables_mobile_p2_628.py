@@ -12,7 +12,7 @@ def test_small_tables_lose_the_720px_minimum():
     assert "r.cells.length))<=4) table.classList.add('aq-table-narrow')" in js
     assert ".aq-table.aq-table-narrow{min-width:0}" in css
     base = (ROOT / "templates" / "base.html").read_text(encoding="utf-8")
-    assert "premium-product.css?v=12.2.0&r=20261218" in base and "premium-product.js?v=12.2.0.5&r=20261218" in base
+    assert "premium-product.css?v=12.2.0&r=20261218" in base and "premium-product.js?v=12.2.0.5&r=20261219" in base
 
 
 def test_server_rendered_national_ranking_is_narrow():

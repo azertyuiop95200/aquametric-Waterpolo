@@ -3662,6 +3662,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   fin de la lecture, si le type reste inconnu, refus « case type « … » (issue X) contredit la colonne issue « Y » — à
   corriger ». Jamais tranché ; lectures cohérentes inchangées. `tests/test_type_cell_contradiction_p2_678.py` (12, 8
   échouent sans le correctif). Restent « type inconnu » : « Tir - Off » + issue (décision P2-667).
+- [x] **P2-684** (passage 375, sonde Chromium iPhone 13 de la page résultat après analyse COMPLÈTE d'une vidéo importée
+  en 2 fichiers) Le tableau « Vidéo assemblée à partir de 2 fichiers » (partie, fichier, début dans le rapport, durée,
+  son = 5 colonnes) recevait la largeur minimale de 720 px des grands tableaux (`premium-product.js`, P2-628 ne
+  relâchait que ≤ 4 colonnes) : début et durée hors écran à droite à 390 px, sans indice. FAIT : un tableau de 5
+  colonnes passe en largeur naturelle (`aq-table-narrow`) s'il tient alors dans son cadre, sinon 720 px comme avant
+  (cadre fermé dans un `<details>` = inchangé) ; nom de fichier coupable (`overflow-wrap:anywhere`) ; clé de cache
+  `r=20261219`. Chromium : tableau 756 → 354 px de bord droit (cadre 358), tout lisible. Reste du rapport cohérent
+  (27,0 s = 15 + 12 s, candidats « à vérifier », KPI « — · non mesuré »). `tests/test_video_parts_table_mobile_p2_684.py`
+  (3 tests, échouent sans le correctif) ; clé de cache mise à jour dans `test_narrow_tables_mobile_p2_628.py`.
 - [x] **P2-683** (passage 375, constaté passage 374) Page de codage d'un match en plusieurs liens YouTube : partie 2
   non intégrable (erreur 150) puis retour à la partie 1 lisible → l'alerte « Lecture YouTube impossible ici (partie 2) »
   et le statut « Lecteur YouTube indisponible » restaient affichés. FAIT : `templates/match_coding.html` — `loadPart`

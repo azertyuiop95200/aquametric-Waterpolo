@@ -33,6 +33,10 @@
     const wrap=document.createElement('div');wrap.className='aq-table-wrap';table.parentNode.insertBefore(wrap,table);wrap.appendChild(table);table.classList.add('aq-table');
     // P2-628 : la largeur minimale de 720 px (tableaux larges) cachait les colonnes de valeurs des petits tableaux à 360 px.
     if(Math.max(0,...[...table.rows].slice(0,3).map(r=>r.cells.length))<=4) table.classList.add('aq-table-narrow');
+    // P2-684 : tableau de 5 colonnes courtes (ex. parties d'une vidéo assemblée : partie, fichier, début, durée, son) :
+    // la largeur minimale de 720 px cachait le début et la durée hors écran à 390 px alors que tout tenait. Essai en
+    // largeur naturelle ; gardé seulement si le tableau tient alors dans son cadre (sinon 720 px comme avant).
+    else if(Math.max(0,...[...table.rows].slice(0,3).map(r=>r.cells.length))<=5&&wrap.clientWidth>0){table.classList.add('aq-table-narrow');if(table.scrollWidth>wrap.clientWidth+1)table.classList.remove('aq-table-narrow')}
   });
   const result=document.querySelector('.result-shell');
   if(result&&!document.getElementById('aq-result-nav')){
