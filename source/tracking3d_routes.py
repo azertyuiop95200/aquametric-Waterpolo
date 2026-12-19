@@ -792,6 +792,77 @@ def export_number_set(job_id: int, request: Request, size: int = 64, db: Session
     return {k: v for k, v in st.items() if k != "meta"}
 
 
+@router.post("/tracking-3d/jobs/{job_id}/exporter-bonnets-proches")
+def export_near_caps(job_id: int, request: Request, n: int = 400, rmin: float = 12.0, size: int = 64,
+                     db: Session = Depends(get_db)):
+    """R51 : vignettes des bonnets PROCHES de la caméra (rayon >= rmin px), sur n images réparties sur le
+    quart-temps : c'est là que le numéro est lisible. Sert à étiqueter (Claude / l'utilisatrice) et à entraîner le
+    lecteur. Un seul fil, tâche de fond ; écrit _donnees/bonnets_proches_job{id}.npz."""
+    import copy
+    import threading
+    import cv2
+    import numpy as np
+    from tracking3d import ball_learn, cap_learn
+    from tracking3d.ball_review import _read
+    from tracking3d.detect import Detector
+    job = _job(db, _user(request, db), job_id)
+    key = ("proches", job_id)
+    if _NUMEXP.get(key, {}).get("etat") == "en cours":
+        return _NUMEXP[key]
+    d = _dir(job)
+    params = json.loads(job.params_json or "{}")
+    video = _video_path(job)
+    st = _NUMEXP[key] = {"etat": "en cours", "fait": 0, "total": int(n)}
+    out_dir = Path(__file__).resolve().parent / "_donnees"
+    out_dir.mkdir(exist_ok=True)
+
+    def run():
+        try:
+            track, k1, cfg = ball_learn.job_context(d, copy.deepcopy(_config_from_params(params)))
+            sorter = cap_learn.load_sorter(d)
+            bs = ball_learn.load_sorter(ball_learn.choose_model(d, params.get("ball_color", "jaune")))
+            _, fps, total = _read(video, 0, k1)
+            X, M = [], []
+            for i, fr in enumerate(np.linspace(0.01 * total, 0.99 * total, int(n)).astype(int)):
+                st["fait"] = i + 1
+                img, _, _ = _read(video, int(fr), k1)
+                if img is None:
+                    continue
+                cam = track.camera_at(fr / fps)
+                det = Detector(cam, cfg)
+                det.cap_sorter = sorter
+                dets, balls = det.detect_raw(img)
+                if balls and bs is not None:
+                    from dataclasses import replace as _rep
+                    ps = bs.score(img, balls, [ball_learn.ball_radius(cam, cfg, b) for b in balls])
+                    dets = Detector.drop_caps_on_ball(dets, [_rep(b, score=p) for b, p in zip(balls, ps)])
+                H, W = img.shape[:2]
+                for dd in dets:
+                    r = float(dd.r_px)
+                    if r < rmin or float(dd.score) < 0.8:
+                        continue
+                    half = int(max(6, 2.2 * r))
+                    x0, y0 = int(dd.u) - half, int(dd.v) - half
+                    if x0 < 0 or y0 < 0 or x0 + 2 * half > W or y0 + 2 * half > H:
+                        continue
+                    X.append(cv2.resize(img[y0:y0 + 2 * half, x0:x0 + 2 * half], (size, size), interpolation=cv2.INTER_AREA))
+                    M.append([fr, dd.u, dd.v, r, {"A": 0, "B": 1, "GK": 2}.get(dd.cls, 3)])
+            np.savez_compressed(out_dir / f"bonnets_proches_job{job_id}.npz", X=np.array(X, np.uint8).reshape(-1, size, size, 3),
+                                meta=np.array(M, np.float32).reshape(-1, 5))
+            st.update(etat="fini", vignettes=len(X))
+        except Exception as exc:  # noqa: BLE001
+            st.update(etat="erreur", message=str(exc)[:400])
+
+    threading.Thread(target=run, daemon=True, name="t3d-bonnets-proches").start()
+    return st
+
+
+@router.get("/tracking-3d/jobs/{job_id}/exporter-bonnets-proches")
+def export_near_caps_state(job_id: int, request: Request, db: Session = Depends(get_db)):
+    _job(db, _user(request, db), job_id)
+    return _NUMEXP.get(("proches", job_id), {"etat": "aucun"})
+
+
 @router.get("/tracking-3d/jobs/{job_id}/exporter-numeros")
 def export_number_state(job_id: int, request: Request, db: Session = Depends(get_db)):
     _job(db, _user(request, db), job_id)
