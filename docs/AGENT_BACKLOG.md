@@ -12427,3 +12427,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : tableau joueuses `player-metrics-v122.js` (17 colonnes, piste « Distance renseignée » du passage 375) à
   sonder sur un match AVEC suivi vidéo (vidéo synthétique ffmpeg + analyse réelle).
+
+### 2026-12-19 ~06:40–07:10 UTC (passage 379)
+- Audit : CI de main en cours (897a1db, journal 378) au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111
+  (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- **Piste « Distance renseignée » / tableau 17 colonnes (passages 375–378) CLOSE sans correctif** : sonde Chromium
+  360 / 390 px d'un match à 13 joueuses et 130 événements attribués → `player-metrics-v122.js` ne s'affiche JAMAIS sur
+  la page résultat réelle : il s'ancre sur `.result-shell`, qui n'existe que dans l'ancien `analysis_result.html`
+  (route `analysis_product_routes.analysis_result`, masquée par `analysis_result_clean_v2`). Le script sort avant tout
+  `fetch` (coût : un fichier statique en cache). Non retiré : `tests/test_v122_final_performance_surface.py` et
+  `tests/test_player_metrics_v122.py` verrouillent ses marqueurs dans `base.html` (ne pas affaiblir des tests). Les
+  métriques joueuses vivent dans `/statistiques` (codage, ou événements vérifiés convertis via `_stats_source`).
+  Débordement de page à 360 / 390 px du résultat : aucun.
+- Sondes de justesse sans défaut (entrée 2, fichiers de stats) : .xlsx avec ligne de titre + ligne vide + ligne
+  « Total » (total rejeté et listé, 6 tirs / 1 exclusion → « supériorité adverse 0/1 », bilan d'exclusions juste) ;
+  penalties marqué / arrêté / hors cadre (% arrêts 67 % / 50 %, penalties concédés 2 / 1, arrêts par période 1/1,
+  0/1, 1/1, 0/0 : penalty hors cadre bien exclu) ; CSV cp1252 « ; » avec chronos `7'30''`, `6'05`, `5mn10`,
+  `4 min 02 s`, `0'45"` tous lus juste.
+- Tests : aucun code modifié (journal seul).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : sonde de l'entrée 1 de bout en bout avec vidéo synthétique ffmpeg + suivi (`/suivi`) à 360 px, ou import
+  JSON / XML Sportscode avec groupes inhabituels.
