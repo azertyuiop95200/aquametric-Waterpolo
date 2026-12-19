@@ -3570,7 +3570,7 @@ def reinforce_page(job_id: int, request: Request, db: Session = Depends(get_db))
 
 
 @router.get("/tracking-3d/jobs/{job_id}/renforcer/suivante")
-def reinforce_next(job_id: int, request: Request, db: Session = Depends(get_db)):
+def reinforce_next(job_id: int, request: Request, rang: int = 0, db: Session = Depends(get_db)):
     job = _job(db, _user(request, db), job_id)
     d = _dir(job)
     f = d / "resultats" / "chaines_a_etiqueter.json"
@@ -3588,7 +3588,7 @@ def reinforce_next(job_id: int, request: Request, db: Session = Depends(get_db))
             "etat_application": _RENF.get(job_id, {}).get("etat")}
     if not rest:
         return dict(head, fini=True)
-    t = rest[0]
+    t = rest[min(max(0, rang), len(rest) - 1)]
     return dict(head, fini=False, cle=_renf_key(t), chaine=t)
 
 
