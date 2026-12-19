@@ -245,6 +245,21 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                                  "de": (f"n°{e.get('numero_officiel')} {e.get('nom_officiel')}" if e.get("nom_officiel")
                                         else who(e.get("de"))), "vers": who(e.get("vers")),
                                  "vitesse_kmh": e.get("vitesse_kmh") or ""})
+        # R76 : gardienne. Une seule gardienne par équipe dans l'eau ; si une seule (1 ou 13) est vue dans le
+        # quart-temps, elle a joué tout le quart-temps (elle ne sort pas, même hors du champ de la caméra).
+        gk_seen = {}
+        for p in r.get("joueuses") or []:
+            if str(p.get("joueuse") or "").startswith("G") and p.get("numero") in (1, 13):
+                gk_seen.setdefault(p.get("equipe"), {}).setdefault(int(p["numero"]), 0.0)
+                gk_seen[p.get("equipe")][int(p["numero"])] += _f(p.get("temps_presence_s"))
+        for tn_, d_ in gk_seen.items():
+            tot_ = sum(d_.values()) or 1.0
+            for num_, pres_ in d_.items():
+                if tn_ in teams:
+                    ga = players.setdefault((tn_, num_), _new_player(tn_, num_))
+                    ga["gardienne"] = True
+                    # temps de jeu = chronomètre officiel (8 min par quart-temps), pas la durée de la vidéo
+                    ga["temps_jeu_s"] = ga.get("temps_jeu_s", 0.0) + 480.0 * pres_ / tot_
         for p in r.get("joueuses") or []:
             tn = p.get("equipe")
             if _f(p.get("temps_presence_s")) < MIN_TRACK_S:
@@ -303,6 +318,7 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                    key=lambda p: (names.index(p["equipe"]) if p["equipe"] in names else 9, p["numero"]))
     for p in plist:
         p["presence_min"] = round(p["presence_s"] / 60, 1)
+        p["temps_jeu_min"] = round(p["temps_jeu_s"] / 60, 1) if p.get("temps_jeu_s") else None
         p["distance_m"] = round(p["distance_m"])
         p["distance_par_min"] = round(p["distance_m"] / (p["presence_s"] / 60), 1) if p["presence_s"] > 30 else None
         p["suivi_incertain"] = p["vitesse_max_ms"] > MAX_SWIM_MS

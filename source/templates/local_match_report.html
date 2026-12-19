@@ -164,19 +164,20 @@
       reconnue au moment de l'action. Une action dont la joueuse n'est pas encore reconnue compte seulement dans la stat de son équipe.</p>
     {% if data.players %}
     <table>
-      <tr><th>Équipe</th><th class="n">N°</th><th>Nom</th><th class="n">Buts</th><th class="n">Tirs</th><th class="n">Passes</th><th class="n">Pertes</th><th class="n">Exclusions</th><th class="n">Fautes pén.</th><th class="n">Suivie</th><th class="n">Distance</th><th class="n">Vitesse max</th></tr>
+      <tr><th>Équipe</th><th class="n">N°</th><th>Nom</th><th class="n">Buts</th><th class="n">Tirs</th><th class="n">Passes</th><th class="n">Pertes</th><th class="n">Exclusions</th><th class="n">Fautes pén.</th><th class="n">Temps de jeu</th><th class="n">Suivie</th><th class="n">Distance</th><th class="n">Vitesse max</th></tr>
       {% for t in data.teams %}
       {% for p in data.players if p.equipe == t.nom %}
       <tr><td>{{ p.equipe }}</td><td class="n"><b>{{ p.numero }}</b></td><td>{{ p.nom or '' }}</td>
         <td class="n">{{ p.buts or '' }}</td><td class="n">{{ p.tirs or '' }}</td><td class="n">{{ p.passes or '' }}</td>
         <td class="n">{{ p.pertes or '' }}</td><td class="n">{{ p.exclusions or '' }}</td><td class="n">{{ p.fautes_penalty or '' }}</td>
+        <td class="n">{% if p.temps_jeu_min %}{{ p.temps_jeu_min }} min{% else %}<span class="muted" title="Temps de jeu des joueuses de champ pas encore mesuré (remplacements)">—</span>{% endif %}</td>
         <td class="n">{{ p.presence_min }} min</td><td class="n">{{ p.distance_m }} m</td>
         <td class="n">{% if p.suivi_incertain %}<span class="muted" title="Vitesse impossible à la nage : suivi interrompu ou confondu">incertain</span>{% else %}{{ '%.1f'|format(p.vitesse_max_ms) }} m/s{% endif %}</td></tr>
       {% endfor %}
       {% if t.non_attribue %}
       <tr class="muted"><td>{{ t.nom }}</td><td class="n">—</td><td><i>pas encore attribué à une joueuse</i></td>
         <td class="n">{{ t.non_attribue.buts or '' }}</td><td class="n">{{ t.non_attribue.tirs or '' }}</td><td class="n">{{ t.non_attribue.passes or '' }}</td>
-        <td class="n">{{ t.non_attribue.pertes or '' }}</td><td></td><td></td><td></td><td></td><td></td></tr>
+        <td class="n">{{ t.non_attribue.pertes or '' }}</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
       {% endif %}
       {% endfor %}
     </table>
