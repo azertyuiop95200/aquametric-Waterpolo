@@ -3751,6 +3751,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   calibration et contrôle de longueur identiques. Plafond `max_nfev` = 40 essayé : même précision sur 30 s, écarté
   (arrêt aveugle, sans critère de convergence). `tests/test_autocalib_bundle_init_ftol_p2_709.py` (2 tests, échouent
   sans le correctif).
+- [x] **P2-713** (passage 395, piste des passages 391–394) Calibration automatique : recherche de pose sur la ligne
+  d'eau (`_pose_from_rope` -> `_batched_lm`, ~1,8 s par plage de 30 s) : `einsum` non optimisé = 30 % du temps. FAIT :
+  `_rope_residuals` et les équations normales du LM groupé par `matmul` (BLAS) : résidus identiques à 1e-12 près,
+  même pose retenue ; 0,13 -> 0,08 s par appel (~0,7 s de moins par plage). Constat : ~17 départs sur 120 tournent
+  jusqu'à `max_iter` (200) alors que les 6 minima repris sont fixés dès ~30 itérations (banc) ; les arrêter plus tôt
+  n'est PAS sûr sans preuve (un départ encore actif peut descendre) -> non fait. `tests/test_autocalib_pose_matmul_p2_713.py`
+  (3 tests : résidus = ancien einsum, même pose sur 6 problèmes, coûts cohérents).
 - [x] **P2-711** (passage 394, piste des passages 391–393) Calibration automatique : `_bundle` / `_bundle_refine`
   passaient par `least_squares` (trf, bornes sur la focale) dont chaque pas était résolu par `lsmr` (~230 produits
   matrice-vecteur par pas, ~4,3 s par plage de 30 s). Essai écarté : desserrer `lsmr` (`atol`/`btol` 1e-4 ou
@@ -5626,6 +5633,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (7 tests). Reste : `detect` (~0,09 s / image) et `camera_motion._match` (~0,05 s / image) dominent désormais.
 
 ### P3 — nettoyage / optimisation
+- [x] **P3-712** (passage 395) Échec ponctuel en CI (passage 394) de `test_youtube_player_stall_p1_296::
+  test_un_lecteur_fige_30_s_ne_decale_pas_la_chronologie` (`stallPauseCount` 3 au lieu de 1) : analysé — le JS testé et
+  le harnais sont entièrement déterministes (horloge et minuteries simulées, aucun `Math.random` / `performance`),
+  64 exécutions concurrentes en local donnent toutes 1 ; même image CI (ubuntu-26.04) verte à la relance et sur les 11
+  autres exécutions récentes. Cause non trouvée. FAIT : le résultat complet (version de Node, stderr, journal d'état)
+  est joint aux assertions pour diagnostiquer une récidive. Ne pas affaiblir le test.
 
 - [x] **P3-690** (passage 378, sonde Chromium 360/390/414 px) Page « Coder le match » : le journal des actions (8 colonnes,
   boutons ▶ ✎ ✕ en dernière colonne) faisait 338 px dans un cadre de 336 px (390 px) et de 306 px (360 px) → défilement
@@ -12863,3 +12876,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : `_batched_lm` de `_pose_from_rope` (1,8 s / plage), `camera_motion._match` (à décider sur vraie vidéo).
+
+
+### 2026-12-19 ~22:40–23:20 UTC (passage 395)
+- Audit : CI de main en cours (2ae4e70) au départ, précédente verte. Aucun item marqué EN COURS. P1-530 (Render),
+  PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain ; P1-644 et P2-202 inchangés.
+- **P3-712** : échec ponctuel du test P1-296 analysé (déterministe, non reproduit) ; diagnostic joint aux assertions.
+- **P2-713** : recherche de pose sur la ligne d'eau par `matmul` (0,13 -> 0,08 s par appel, même pose).
+- Tests : 3 ajoutés ; ciblés calibration / tactique : 45 + 3 + 12 passés ; suite complète : CI GitHub sur `agent/p2-713`.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : arrêt anticipé PROUVÉ des départs du LM groupé (~17 / 120 vont à 200 itérations), `camera_motion._match`.

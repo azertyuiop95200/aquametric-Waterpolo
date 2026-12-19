@@ -575,14 +575,17 @@ def _rotvec_matrices(V):
 
 def _rope_residuals(X, rays, P, up, w_up, near, w_near):
     """Résidus de ``_pose_from_rope`` pour m jeux de paramètres (m, 6) à la fois -> (m, nres)."""
+    # P2-713 : produits groupés par ``matmul`` (BLAS) au lieu d'``einsum`` non optimisé — mêmes résidus aux
+    # arrondis près (~1e-16), ~2× moins de temps dans la recherche de pose.
     M = _rotvec_matrices(X[:, :3]); C = X[:, 3:]
-    d = np.einsum('mpj,mij->mpi', P[None] - C[:, None], M)
-    d = d / np.linalg.norm(d, axis=2, keepdims=True)
+    d = (P[None] - C[:, None]) @ M.transpose(0, 2, 1)
+    d = d / np.sqrt((d * d).sum(axis=2, keepdims=True))
     r = [(d - rays[None]).reshape(len(X), -1), w_up * (M[:, :, 2] - up[None])]
     if near is not None:
-        n = np.stack([np.zeros(len(X)), C[:, 2], -C[:, 1]], axis=1)
-        n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
-        r.append(w_near * np.einsum('qj,mj->mq', near, np.einsum('mij,mj->mi', M, n)))
+        n = np.zeros((len(X), 3))
+        n[:, 1], n[:, 2] = C[:, 2], -C[:, 1]
+        n = n / np.maximum(np.sqrt((n * n).sum(axis=1, keepdims=True)), 1e-9)
+        r.append(w_near * ((M @ n[:, :, None])[:, :, 0] @ near.T))
     return np.concatenate(r, axis=1)
 
 
@@ -611,14 +614,14 @@ def _batched_lm(X0, fun, max_iter=200, tol=1e-12):
         Xp = (Xa[:, None, :] + h[:, :, None] * eye[None]).reshape(-1, p)
         dx = ((Xa[:, None, :] + h[:, :, None] * eye[None]) - Xa[:, None, :])[:, range(p), range(p)]
         J = (fun(Xp).reshape(len(idx), p, -1) - Fa[:, None, :]) / dx[:, :, None]   # (k, p, n) = Jᵀ
-        A = np.einsum('kpn,kqn->kpq', J, J)
-        g = np.einsum('kpn,kn->kp', J, Fa)
+        A = J @ J.transpose(0, 2, 1)
+        g = (J @ Fa[:, :, None])[:, :, 0]
         D = np.maximum(A[:, range(p), range(p)], 1e-12)
         with np.errstate(all="ignore"):
             step = -np.linalg.solve(A + (lam[idx, None] * D)[:, :, None] * eye[None], g[:, :, None])[:, :, 0]
             Xn = Xa + step
             Fn = fun(Xn)
-            cn = 0.5 * np.einsum('mn,mn->m', Fn, Fn)
+            cn = 0.5 * (Fn * Fn).sum(axis=1)
         ok = np.isfinite(cn) & (cn < cost[idx])
         gain = np.where(ok, cost[idx] - cn, 0.0)
         good = idx[ok]
