@@ -960,7 +960,7 @@ def apply_numbers(players, numbers, cfg):
     return out
 
 
-def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None, effectif=True):
+def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None, effectif=True, reread=False):
     """R39 : rejoue seulement la partie ballon (suivi 2D, possession, vols, événements) à partir de
     etape_ballon.pkl. Réécrit ballon.csv et evenements.csv et met à jour les compteurs de resume.json.
     Les statistiques par joueuse (joueuses.csv) ne sont pas recalculées."""
@@ -980,7 +980,7 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None,
             if reads:
                 tid2pid = {t: pid for pid, p in players.items() for t in p.get("track_ids", [])}
                 reads = [dict(r, pid=tid2pid.get(r["track"])) for r in reads if tid2pid.get(r.get("track")) is not None]
-            elif cache.exists():
+            elif cache.exists() and not reread:
                 reads = json.loads(cache.read_text(encoding="utf-8"))
             else:
                 reads = _identity.reread(out.parent, players, f_start, stride, log=log)
