@@ -1089,7 +1089,7 @@ def _events_rows(d):
 
 @router.get("/tracking-3d/jobs/{job_id}/action-clip")
 def action_clip(job_id: int, request: Request, i: int = -1, k0: int = -1, k1: int = -1, n_img: int = 36,
-                db: Session = Depends(get_db)):
+                filtre: str = "", db: Session = Depends(get_db)):
     """R52 : courte séquence d'images autour d'une action candidate (passe, tir, perte…) pour la valider.
     i = -1 : la prochaine action pas encore jugée."""
     import base64
@@ -1111,6 +1111,11 @@ def action_clip(job_id: int, request: Request, i: int = -1, k0: int = -1, k1: in
     if i < 0:
         # tirs d'abord (les plus importants), puis le reste, dans l'ordre du temps
         order = sorted(range(len(rows)), key=lambda k: (rows[k].get("type") != "tir", float(rows[k].get("t_debut_s") or 0)))
+        if filtre:                     # R58 : juger un type d'action en priorité (contres, contre-fautes…)
+            def _hit(r):
+                txt = " ".join(str(r.get(c) or "") for c in ("type", "issue", "source")).lower()
+                return any(w.strip() and w.strip() in txt for w in filtre.lower().split(","))
+            order = [k for k in order if _hit(rows[k])]
         i = next((k for k in order if k not in done), -1)
         if i < 0:
             return {"fini": True, "bilan": _actions_score(d)}
@@ -1371,11 +1376,11 @@ Coup de sifflet : « faute (coup franc) » ou « exclusion » (joueuse sortie 20
 <div class="row"><button onclick="send()" style="background:#1a8a4a;color:#fff">Valider (Entrée)</button>
 <button onclick="load()">Passer</button></div><div id="sc"></div>
 <script>
-const JOB=__JOB__;let D=null,ti=0,timer=null,typ=null,iss=null,team=null;
+const JOB=__JOB__,FILTRE=__FILTRE__;let D=null,ti=0,timer=null,typ=null,iss=null,team=null;
 const TYPES=['passe','tir','perte/interception','contre-attaque','faute (coup franc)','contre-faute','hors-jeu 2 m','exclusion','penalty','rien (fausse action)'],ISS=['but','arrêt','hors cadre','contré','autre'];
 function mk(id,list,cb){const s=document.getElementById(id);s.innerHTML='';list.forEach(v=>{const b=document.createElement('button');b.textContent=v;b.onclick=()=>{cb(v);[...s.children].forEach(x=>x.classList.toggle('on',x===b));};s.appendChild(b);});}
 async function load(){clearInterval(timer);document.getElementById('info').textContent='Chargement…';
-const r=await fetch('/tracking-3d/jobs/'+JOB+'/action-clip');D=await r.json();
+const r=await fetch('/tracking-3d/jobs/'+JOB+'/action-clip?filtre='+encodeURIComponent(FILTRE));D=await r.json();
 if(D.fini){document.getElementById('info').textContent='Toutes les actions sont jugées.';score(D.bilan);return;}
 const a=D.action;typ=a.type;iss=a.issue||null;
 const EQ=D.equipes||{A:'A',B:'B'};team=a.equipe||null;
@@ -1393,10 +1398,11 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter')send();});load();
 
 
 @router.get("/tracking-3d/actions-verif", response_class=HTMLResponse)
-def actions_page(request: Request, job: int, db: Session = Depends(get_db)):
-    """R52 : page de validation des actions (passes, tirs et leur issue, pertes) sur de courtes séquences."""
+def actions_page(request: Request, job: int, filtre: str = "", db: Session = Depends(get_db)):
+    """R52 : page de validation des actions (passes, tirs et leur issue, pertes) sur de courtes séquences.
+    R58 : ?filtre=contré,contre-faute,hors-jeu… pour juger ces actions en priorité."""
     _job(db, _user(request, db), job)
-    return HTMLResponse(_ACTIONS_HTML.replace("__JOB__", str(int(job))))
+    return HTMLResponse(_ACTIONS_HTML.replace("__JOB__", str(int(job))).replace("__FILTRE__", json.dumps(filtre)))
 
 
 @router.get("/tracking-3d/jobs/{job_id}/calage-essai")

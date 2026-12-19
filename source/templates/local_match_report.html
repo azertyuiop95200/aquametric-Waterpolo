@@ -130,6 +130,9 @@
         <div class="kpi"><span>Pertes de balle (candidates)</span><b>{{ t.pertes }}</b></div>
         <div class="kpi"><span>Contre-attaques (ballon en zone d'attaque en moins de 5 s)</span><b>{{ t.contre_attaques_ballon or 0 }}</b></div>
         <div class="kpi"><span>Pertes sur contre-faute / hors-jeu 2 m (candidates)</span><b>{{ t.fautes_offensives or 0 }} / {{ t.hors_jeu_2m or 0 }}</b></div>
+        <div class="kpi"><span>Contres réalisés (tirs adverses contrés)</span><b>{{ t.contres_realises or 0 }}</b></div>
+        <div class="kpi"><span>Exclusions subies (feuille officielle)</span><b>{{ t.exclusions_subies or 0 }}</b></div>
+        <div class="kpi"><span>Supériorités 6 c 5 : converties / jouées</span><b>{{ t.superiorites_converties or 0 }} / {{ t.superiorites or 0 }}</b></div>
         <div class="kpi"><span>Coups francs joués (arrêts de jeu, candidats)</span><b>{{ t.coups_francs or 0 }}</b></div>
         {% set dphys = ((data.chain.dynamique or {}).get('equipes') or {}).get(t.nom, {}).get('physique') if data.chain.dynamique else none %}
         <div class="kpi"><span>Distance nagée, toute l'équipe</span><b>{{ '{:,}'.format(dphys.distance_m if dphys and dphys.distance_m is not none else t.distance_m).replace(',', ' ') }} m</b></div>

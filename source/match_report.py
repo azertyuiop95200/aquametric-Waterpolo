@@ -141,7 +141,8 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
     names = [team_names.get("A", "Équipe A"), team_names.get("B", "Équipe B")]
     teams = {n: {"possession_s": 0.0, "passes": 0, "tirs": 0, "pertes": 0, "distance_m": 0.0,
                  "pistes": 0, "identifiees": 0, "contre_attaques_ballon": 0, "coups_francs": 0,
-                 "fautes_offensives": 0, "hors_jeu_2m": 0, **{k: 0 for k in ISSUE_KEYS.values()}} for n in names}
+                 "fautes_offensives": 0, "hors_jeu_2m": 0,
+                 "contres_realises": 0, "exclusions_subies": 0, "superiorites": 0, "superiorites_converties": 0, **{k: 0 for k in ISSUE_KEYS.values()}} for n in names}
     shots: dict[str, list] = {n: [] for n in names}
     letter = {"A": names[0], "B": names[1]}
     players: dict[tuple, dict] = {}
@@ -195,6 +196,15 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                     teams[tn][ik] += 1
                     if ik == "buts":
                         row["par_equipe"][tn]["buts"] += 1
+                other = next((m for m in names if m != tn), None)
+                if e.get("type") == "tir" and e.get("issue") == "contré" and other in teams:
+                    teams[other]["contres_realises"] += 1          # le contre compte pour la défense
+                if e.get("type") == "exclusion" and tn in teams:
+                    teams[tn]["exclusions_subies"] += 1
+                if e.get("type") == "supériorité" and tn in teams:
+                    teams[tn]["superiorites"] += 1
+                    if str(e.get("issue") or "").startswith("convertie"):
+                        teams[tn]["superiorites_converties"] += 1
                 if e.get("source") == "faute offensive" and tn in teams:
                     teams[tn]["hors_jeu_2m" if e.get("issue") == "hors-jeu 2 m" else "fautes_offensives"] += 1
                 if e.get("type") == "tir" and tn in shots and e.get("x_depart_m") not in (None, ""):

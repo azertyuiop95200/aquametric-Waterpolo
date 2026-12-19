@@ -208,6 +208,26 @@ def official_events(events, ref, per, whistles_s, horn_s, ball_xy, players, cfg,
             other = "B" if e["equipe"] == "A" else "A"
             best.update(info, type=kind, equipe=e["equipe"], equipe_par="feuille de match (équipe sanctionnée)",
                         equipe_nom=noms.get(e["equipe"]), ballon_a=other if kind in ("exclusion", "penalty (faute)") else None)
+    # R58 : supériorité numérique (6 contre 5) après chaque exclusion : 20 s de jeu pour l'autre équipe
+    # (≈ 24 s de vidéo avec les arrêts courts), terminée plus tôt par un but. Convertie = but de l'équipe en
+    # supériorité pendant ce temps.
+    goals_t = sorted((t, e["equipe"]) for e, t in zip(evs, times) if e["type"].startswith("but"))
+    for e, t in zip(evs, times):
+        if not e["type"].startswith("exclusion"):
+            continue
+        adv = "B" if e["equipe"] == "A" else "A"
+        end = t + 20.0 * 1.2
+        res = "non convertie"
+        for gt, gteam in goals_t:
+            if t < gt <= end:
+                res = "convertie (but)" if gteam == adv else "but encaissé en supériorité"
+                end = gt
+                break
+        f0, f1 = int(round(t * fps)), int(round(end * fps))
+        events.append({"type": "supériorité", "frame_debut": f0, "frame_fin": f1, "t_debut_s": round(f0 / fps, 2),
+                       "duree_s": round(end - t, 1), "de": None, "vers": None, "equipe": adv, "issue": res,
+                       "equipe_par": "exclusion de l'adversaire (feuille de match)", "statut": "officiel",
+                       "source": "feuille de match", "numero_officiel": e.get("numero"), "nom_officiel": e.get("nom")})
     events.sort(key=lambda ev: ev["frame_debut"])
     hyps = hypotheses(evs, times, players, ball_xy, cfg, fps)
     return events, hyps
