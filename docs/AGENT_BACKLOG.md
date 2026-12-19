@@ -12326,8 +12326,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Vérifié sans défaut : colonne `pertes_30s` (P2-677) — un seul tableur joueurs (`analytics/stats_export.players_csv`),
   pas de variante « Excel FR » séparée : rien à faire.
 - Tests : 6 ajoutés (2 fichiers, échouent sans les correctifs), 1 clé de cache mise à jour ; ciblés YouTube / codage :
-  89 passés ; résultat / tableaux / parties vidéo (42 fichiers) : 224 passés ; suite locale complète lancée ; CI GitHub
-  sur `agent/p2-683`, `agent/p2-684` puis `agent/p2-685` (contient les 3 items + ce journal).
+  89 passés ; résultat / tableaux / parties vidéo (42 fichiers) : 224 passés ; suite locale complète : 4 548 passés,
+  4 échecs environnementaux attendus (rapidocr) ; CI GitHub verte
+  sur `agent/p2-683`, `agent/p2-684` puis `agent/p2-685` (contient les 3 items + ce journal) → main avancée
+  en fast-forward (7a49f83 puis 90deb3e).
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : lignes refusées d'un import (ex. « rate » ambigu) corrigeables dans l'interface (pré-remplir une action du
