@@ -465,8 +465,9 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     except Exception as exc:  # noqa: BLE001
         log(f"      (réunion par numéro impossible : {exc})")
     try:
-        from tracking3d.identity import fill_actors
-        log(f"      actions attribuées à la joueuse la plus proche du ballon (R69) : {fill_actors(events, players, fps)}")
+        from tracking3d.identity import credit_saves, fill_actors
+        log(f"      actions attribuées à la joueuse la plus proche du ballon (R80) : {fill_actors(events, players, fps, ball_xy=_bxy)}")
+        log(f"      arrêts crédités à la gardienne en poste (R80) : {credit_saves(events, players, cfg, fps)}")
     except Exception as exc:  # noqa: BLE001
         log(f"      (actions non attribuées : {exc})")
     for e in events:
@@ -483,6 +484,9 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                 e[role] = f"{pref}{(cfg.team_a if players[pid_]['team'] == 'A' else cfg.team_b).label}{int(a3[k3])}"
             else:
                 e[role] = players[pid_]["label"]
+        for role in ("arret_par", "contre_par"):        # R80 : gardienne qui arrête, défenseuse qui contre
+            if isinstance(e.get(role), (int, np.integer)) and e[role] in players:
+                e[role] = players[e[role]]["label"]
         e["t_debut_s"] = round(e["t_debut_s"] + start_s, 2)
 
     phases["ballon"] = round(time.time() - _tp, 1); _tp = time.time()
@@ -1035,8 +1039,9 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None,
     except Exception as exc:  # noqa: BLE001
         log(f"      (réunion par numéro impossible : {exc})")
     try:
-        from tracking3d.identity import fill_actors
-        log(f"      actions attribuées à la joueuse la plus proche du ballon (R69) : {fill_actors(events, players, fps)}")
+        from tracking3d.identity import credit_saves, fill_actors
+        log(f"      actions attribuées à la joueuse la plus proche du ballon (R80) : {fill_actors(events, players, fps, ball_xy=_bxy)}")
+        log(f"      arrêts crédités à la gardienne en poste (R80) : {credit_saves(events, players, cfg, fps)}")
     except Exception as exc:  # noqa: BLE001
         log(f"      (actions non attribuées : {exc})")
     for e in events:
@@ -1053,6 +1058,9 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None,
                 e[role] = f"{pref}{(cfg.team_a if players[pid_]['team'] == 'A' else cfg.team_b).label}{int(a3[k3])}"
             else:
                 e[role] = players[pid_]["label"]
+        for role in ("arret_par", "contre_par"):        # R80 : gardienne qui arrête, défenseuse qui contre
+            if isinstance(e.get(role), (int, np.integer)) and e[role] in players:
+                e[role] = players[e[role]]["label"]
         e["t_debut_s"] = round(e["t_debut_s"] + start_s, 2)
     _write_csv(out / "evenements.csv", events)
     with open(out / "ballon.csv", "w", newline="", encoding="utf-8") as fh:

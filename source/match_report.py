@@ -96,7 +96,8 @@ def shot_legend(shots: list) -> list:
 def _new_player(tn, num):
     return {"equipe": tn, "numero": int(num), "nom": "", "quarts": [], "presence_s": 0.0, "distance_m": 0.0,
             "vitesse_max_ms": 0.0, "sprints": 0, "possession_s": 0.0, "passes": 0, "tirs": 0, "pertes": 0,
-            "buts": 0, "exclusions": 0, "fautes_penalty": 0, "coups_francs": 0, "contre_attaques_ballon": 0}
+            "buts": 0, "exclusions": 0, "fautes_penalty": 0, "coups_francs": 0, "contre_attaques_ballon": 0,
+            "arrets": 0, "contres": 0, "jeu_vu_s": 0.0}
 
 
 def who(label: str) -> str:
@@ -238,6 +239,14 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                         pa["exclusions"] += 1
                     if e.get("type") == "penalty (faute)":
                         pa["fautes_penalty"] += 1
+                # R80 : arrêt crédité à la gardienne en poste, contre à la défenseuse (équipe qui défend)
+                if e.get("type") == "tir" and other in teams:
+                    for fld, kk in (("arret_par", "arrets"), ("contre_par", "contres")):
+                        lab2 = str(e.get(fld) or "")
+                        dg2 = "".join(ch for ch in lab2 if ch.isdigit())
+                        if dg2 and "?" not in lab2:
+                            pb = players.setdefault((other, int(dg2)), _new_player(other, int(dg2)))
+                            pb[kk] += 1
                 tm = offset + max(0.0, _f(e.get("t_debut_s")) - t0)
                 timeline.append({"t_match_s": round(tm, 1), "partie": q["label"],
                                  "type": e.get("type") + (f" ({e.get('issue')})" if e.get("issue") else ""),
@@ -287,6 +296,7 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
             agg["vitesse_max_ms"] = max(agg["vitesse_max_ms"], _f(p.get("vitesse_max_ms")))
             agg["sprints"] += int(_f(p.get("nb_sprints_>2ms")))
             agg["possession_s"] += _f(p.get("temps_possession_s"))
+            agg["jeu_vu_s"] += _f(p.get("temps_de_jeu_s"))
         if _f(r.get("ballon_detecte_pct"), 100) < 20:
             warnings.append(f"{q['label']} : ballon suivi sur {r.get('ballon_detecte_pct')} % du temps seulement : "
                             "passes, tirs et pertes sont des candidats à vérifier, pas des faits.")
@@ -315,13 +325,18 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
         t["possession_s"] = round(t["possession_s"], 1)
         t["distance_m"] = round(t["distance_m"])
     def _has_actions(p):
-        return any(p.get(k) for k in ("passes", "tirs", "pertes", "buts", "exclusions", "fautes_penalty", "coups_francs"))
+        return any(p.get(k) for k in ("passes", "tirs", "pertes", "buts", "exclusions", "fautes_penalty", "coups_francs",
+                                      "arrets", "contres"))
     short = [p for p in players.values() if p["presence_s"] < MIN_PRESENCE_S and not _has_actions(p)]
     plist = sorted((p for p in players.values() if p["presence_s"] >= MIN_PRESENCE_S or _has_actions(p)),
                    key=lambda p: (names.index(p["equipe"]) if p["equipe"] in names else 9, p["numero"]))
     for p in plist:
         p["presence_min"] = round(p["presence_s"] / 60, 1)
         p["temps_jeu_min"] = round(p["temps_jeu_s"] / 60, 1) if p.get("temps_jeu_s") else None
+        # R80 : joueuse de champ : temps dans l'eau entre sa première et sa dernière apparition identifiée de chaque
+        # quart-temps (arrêts de jeu exclus) : un minimum, tant que les remplacements ne sont pas lus
+        p["temps_jeu_min_au_moins"] = (round(min(p["jeu_vu_s"], 480.0 * len(set(p["quarts"]))) / 60, 1)
+                                       if not p.get("temps_jeu_s") and p.get("jeu_vu_s") else None)
         p["distance_m"] = round(p["distance_m"])
         p["distance_par_min"] = round(p["distance_m"] / (p["presence_s"] / 60), 1) if p["presence_s"] > 30 else None
         p["suivi_incertain"] = p["vitesse_max_ms"] > MAX_SWIM_MS

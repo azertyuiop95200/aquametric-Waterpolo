@@ -373,36 +373,67 @@ def reread(job_dir, players, f_start, stride, per_track=24, rmin=10.0, gap_k=6, 
     return reads
 
 
-ACTOR_TYPES = ("passe", "tir", "coup franc")
+ACTOR_TYPES = ("passe", "tir", "coup franc", "perte/interception")
 
 
-def fill_actors(events, players, fps, max_d=2.5):
-    """R69 : action sans joueuse attribuée (passe, tir, coup franc) : la joueuse de l'équipe de l'action la plus
-    proche du ballon au départ, si elle est à moins de `max_d` (reconstruction 3D). Renvoie le nombre complété."""
+def fill_actors(events, players, fps, max_d=2.5, ball_xy=None):
+    """R69/R80 : action sans joueuse attribuée (passe, tir, coup franc, perte) : la joueuse de l'équipe de l'action
+    la plus proche du ballon au départ (sur la demi-seconde qui précède : c'est elle qui l'avait en main), si elle
+    est à moins de `max_d`. Sans point de départ, la position du ballon reconstituée sert de repère."""
     k_done = 0
     for e in events:
         if e.get("de") is not None or e.get("type") not in ACTOR_TYPES or e.get("equipe") not in ("A", "B"):
             continue
-        x, y = e.get("x_depart_m"), e.get("y_depart_m")
-        if x is None or y is None or x == "" or not np.isfinite(float(x)):
-            continue
         k = int(round(float(e.get("t_debut_s", 0)) * fps))
+        x, y = e.get("x_depart_m"), e.get("y_depart_m")
+        if x in (None, "") or y in (None, "") or not np.isfinite(float(x)):
+            if ball_xy is None or not 0 <= k < len(ball_xy) or not np.isfinite(ball_xy[k, 0]):
+                continue
+            x, y = ball_xy[k]
+        x, y = float(x), float(y)
         best = None
+        win = range(k - int(0.6 * fps), k + 3)
         for pid, p in players.items():
             if p.get("team") != e["equipe"]:
                 continue
             tr = p["traj"]
-            for kk in (k, k - 1, k + 1, k - 2, k + 2, k - 3, k + 3):
+            for kk in win:
                 if 0 <= kk < len(tr) and np.isfinite(tr[kk, 0]):
-                    d = float(np.hypot(tr[kk, 0] - float(x), tr[kk, 1] - float(y)))
+                    d = float(np.hypot(tr[kk, 0] - x, tr[kk, 1] - y))
                     if d <= max_d and (best is None or d < best[0]):
                         best = (d, pid)
-                    break
         if best is not None:
             e["de"] = best[1]
             e["de_par"] = f"plus proche du ballon ({best[0]:.1f} m)"
             k_done += 1
     return k_done
+
+
+def credit_saves(events, players, cfg, fps):
+    """R80 : arrêt d'un tir crédité à la gardienne de l'équipe qui défend, celle qui est dans sa cage à ce moment
+    (une seule gardienne par équipe dans l'eau)."""
+    L = cfg.pool.length
+    own = {"A": 0.0 if cfg.team_a.defends_left_goal else L, "B": 0.0 if cfg.team_b.defends_left_goal else L}
+    n = 0
+    for e in events:
+        if e.get("type") != "tir" or e.get("issue") != "arrêt" or e.get("equipe") not in ("A", "B"):
+            continue
+        dfd = "B" if e["equipe"] == "A" else "A"
+        k = int(round(float(e.get("t_debut_s", 0)) * fps))
+        best = None
+        for pid, p in players.items():
+            if p.get("team") != dfd or p.get("cls") != "GK":
+                continue
+            tr = p["traj"]
+            for kk in range(k - int(3 * fps), k + int(3 * fps)):
+                if 0 <= kk < len(tr) and np.isfinite(tr[kk, 0]):
+                    d = abs(tr[kk, 0] - own[dfd]) + abs(kk - k) / fps
+                    if best is None or d < best[0]:
+                        best = (d, pid)
+        if best is not None:
+            e["arret_par"] = best[1]
+            n += 1
+    return n
 
 
 # ---------------------------------------------------------------------------------------------------------
