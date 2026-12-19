@@ -764,6 +764,7 @@ def derive_events(events, ball_xy, cfg, fps):
     return out
 
 
+POSS_MIN_S = 1.5          # R62 : une possession dure au moins 1,5 s (au contact, la plus proche change sans cesse)
 STOP_STILL_S = 2.0         # arrêt de jeu (coup franc) : ballon quasi immobile ≥ 2 s hors du centre
 STOP_STILL_M = 0.8
 CHAIN_S = 3.0              # deux actions à moins de 3 s s'enchaînent (même phase de jeu)
@@ -791,6 +792,103 @@ def _stoppages(ball_xy, cfg, fps):
                 f = g
                 continue
         f += 1
+    return out
+
+
+def _holder_timeline(players, ball_xy, fps, max_d=2.0):
+    """Équipe porteuse image par image (None si personne à ≤ max_d m), lissée (majorité sur 1 s)."""
+    n = len(ball_xy)
+    raw = np.zeros(n, np.int8)          # 0 = personne, 1 = A, 2 = B
+    best = np.full(n, np.inf)
+    for p in players.values():
+        tr = p.get("traj")
+        if tr is None or p.get("team") not in ("A", "B"):
+            continue
+        tr = np.asarray(tr, float)[:n]
+        d = np.hypot(tr[:, 0] - ball_xy[:len(tr), 0], tr[:, 1] - ball_xy[:len(tr), 1])
+        d = np.where(np.isfinite(d), d, np.inf)
+        m = (d < best[:len(tr)]) & (d <= max_d)
+        idx = np.flatnonzero(m)
+        best[idx] = d[idx]
+        raw[idx] = 1 if p["team"] == "A" else 2
+    w = max(3, int(fps))
+    out = np.zeros(n, np.int8)
+    for f in range(n):
+        seg = raw[max(0, f - w // 2):f + w // 2 + 1]
+        a, b = int((seg == 1).sum()), int((seg == 2).sum())
+        if a + b >= max(2, w // 3):
+            out[f] = 1 if a > b else (2 if b > a else 0)
+    return out
+
+
+def _possession_changes(events, players, ball_xy, cfg, fps):
+    L = cfg.pool.length
+    left_def = {"A": cfg.team_a.defends_left_goal, "B": cfg.team_b.defends_left_goal}
+    if ball_xy is None or not len(ball_xy):
+        return events
+    hold = _holder_timeline(players, ball_xy, fps)
+    n = len(hold)
+    out = list(events)
+    # segments de possession (on ignore les trous), puis on ne garde que les possessions d'au moins 1,5 s :
+    # au contact, la joueuse la plus proche du ballon change sans cesse d'équipe
+    segs = []
+    f = 0
+    while f < n:
+        h = int(hold[f])
+        if h == 0:
+            f += 1
+            continue
+        g = f
+        while g < n and int(hold[g]) in (0, h) and (int(hold[g]) == h or g - f < n):
+            if int(hold[g]) == 0:
+                k = g
+                while k < n and int(hold[k]) == 0:
+                    k += 1
+                if k - g > 2 * fps or k >= n or int(hold[k]) != h:
+                    break
+                g = k
+                continue
+            g += 1
+        segs.append([h, f, g])
+        f = g
+    keep = [sg for sg in segs if (sg[2] - sg[1]) >= POSS_MIN_S * fps]
+    merged = []
+    for sg in keep:
+        if merged and merged[-1][0] == sg[0]:
+            merged[-1][2] = sg[2]
+        else:
+            merged.append(list(sg))
+    for prev, cur in zip(merged[:-1], merged[1:]):
+        if cur[1] - prev[2] > 3 * fps:
+            continue                               # trop de temps sans porteuse : cause inconnue
+        last_f, f = prev[2] - 1, cur[1]
+        tb = "A" if prev[0] == 1 else "B"
+        explained = any(e.get("type") in ("coup franc", "tir", "perte/interception", "exclusion", "sprint")
+                        and e["frame_debut"] - 3 * fps <= f and last_f <= e.get("frame_fin", e["frame_debut"]) + 2 * fps
+                        for e in out)
+        if explained:
+            continue
+        xy = ball_xy[last_f]
+        if not np.isfinite(xy[0]):
+            ok = np.flatnonzero(np.isfinite(ball_xy[prev[1]:prev[2], 0]))
+            if not len(ok):
+                continue
+            last_f = prev[1] + int(ok[-1])
+            xy = ball_xy[last_f]
+        gx = L if left_def[tb] else 0.0                  # cage attaquée par l'équipe qui perd le ballon
+        near = abs(xy[0] - gx) <= 6.0
+        base = {"frame_debut": int(last_f), "frame_fin": int(f), "t_debut_s": round(last_f / fps, 2),
+                "duree_s": round((f - last_f) / fps, 2), "de": None, "vers": None, "equipe": tb,
+                "distance_m": None, "hauteur_max_m": None, "vitesse_kmh": None, "contre_par": None,
+                "distance_tir_m": round(float(abs(xy[0] - gx)), 1), "statut": "candidat à vérifier",
+                "erreur_reproj_px": None, "x_depart_m": round(float(xy[0]), 2), "y_depart_m": round(float(xy[1]), 2)}
+        if near:
+            out.append({**base, "type": "tir", "issue": "contré", "cadre": False, "cage_x_m": gx,
+                        "equipe_par": "porteuse avant le changement", "source": "changement de possession devant la cage"})
+        else:
+            out.append({**base, "type": "perte/interception", "issue": "interception", "cadre": None,
+                        "equipe_par": "porteuse avant le changement", "source": "changement de possession"})
+    out.sort(key=lambda e: e["frame_debut"])
     return out
 
 
@@ -851,13 +949,23 @@ def link_sequences(events, players, ball_xy, cfg, fps):
                         "source": "ballon tenu par la gardienne" if central else "ballon sorti près de la cage",
                         "cage_x_m": gx, "x_arrivee_m": round(x, 2), "y_arrivee_m": round(y, 2)})
             e["issue"] = "renvoi de la gardienne" if central else "renvoi (ballon sorti)"
+        elif tb and ta and tb == ta and abs(x - gx) <= 2.5 and abs(y - W_ / 2) > 4.0:
+            # R62 : corner = ballon sorti par la gardienne (ou une défenseuse) ; l'attaque le garde
+            out.append({**e, "type": "tir", "equipe": tb, "equipe_par": "avant l'arrêt", "cadre": True,
+                        "issue": "arrêt", "vers": None, "source": "corner (ballon dévié derrière la ligne)",
+                        "cage_x_m": gx, "x_arrivee_m": round(x, 2), "y_arrivee_m": round(y, 2)})
+            e["issue"] = "corner"
         elif tb and ta and tb != ta and abs(x - gx) <= 8.0:   # faute offensive : en zone d'attaque
-            e["issue"] = "contre-faute"
+            e["issue"] = "contre-faute ou balle coulée"
             e["perte_pour"] = tb
             out.append({**e, "type": "perte/interception", "equipe": tb, "equipe_par": "avant l'arrêt",
-                        "issue": e["issue"], "source": "faute offensive"})
+                        "issue": "contre-faute", "source": "faute offensive"})
         out.append(e)
     out.sort(key=lambda e: e["frame_debut"])
+    # R62 : chaque changement de possession a une cause. Porteuse = joueuse la plus proche du ballon (≤ 2 m),
+    # lissée sur 1 s ; à chaque passage d'une équipe à l'autre sans arrêt de jeu ni tir déjà vu autour :
+    # ballon à moins de 6 m de la cage attaquée = tir contré probable (la défense repart), sinon perte de balle.
+    out = _possession_changes(out, players, ball_xy, cfg, fps)
     # R55 : changements de possession (équipe différente d'une action à la suivante)
     prev = None
     for e in out:
