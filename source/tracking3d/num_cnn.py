@@ -178,6 +178,18 @@ class BestShots:
     def crops(self, tid):
         return [c for _, _, c in sorted(self.heaps.get(tid, []), key=lambda t: -t[0])]
 
+    def pooled(self, tids, k=24, gap=3):
+        """Meilleurs moments d'une JOUEUSE (plusieurs morceaux de piste recollés) : les k meilleurs, espacés."""
+        items = sorted((it for t in tids for it in self.heaps.get(t, [])), key=lambda it: -it[0])
+        out, used = [], []
+        for q, kk, c in items:
+            if all(abs(kk - u) >= gap for u in used):
+                out.append((kk, c))
+                used.append(kk)
+            if len(out) >= k:
+                break
+        return out
+
     def frames(self, tid):
         return sorted(k for _, k, _ in self.heaps.get(tid, []))
 

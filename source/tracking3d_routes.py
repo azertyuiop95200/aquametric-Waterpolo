@@ -920,7 +920,7 @@ def measure_numbers(job_id: int, request: Request, db: Session = Depends(get_db)
         except Exception:  # noqa: BLE001
             eff = {}
     rows = json.loads(lab.read_text(encoding="utf-8"))["vignettes"]
-    tot = ok = bad = none = team_bad = 0
+    tot = ok = bad = none = team_bad = nobody = 0
     per = {}
     for r in rows:
         if not r.get("lu") or r["lu"][0] not in "AB":
@@ -945,6 +945,7 @@ def measure_numbers(job_id: int, request: Request, db: Session = Depends(get_db)
         per[key][1] += 1
         if best is None:
             none += 1
+            nobody += 1
             continue
         p = best[2]
         num = p.get("number")
@@ -957,7 +958,18 @@ def measure_numbers(job_id: int, request: Request, db: Session = Depends(get_db)
         else:
             bad += 1
             team_bad += cls not in (want_team, "GK")
-    return {"instants_lisibles": tot, "numero_juste_pct": round(100 * ok / max(1, tot), 1),
+    mm = {}
+    mi = d / "resultats" / "meilleurs_moments" / "index.json"
+    if mi.exists():
+        idx = json.loads(mi.read_text(encoding="utf-8"))
+        mm = {"pistes_avec_moments": len(idx), "pistes_numerotees": sum(1 for x in idx if x.get("numero") is not None),
+              "marges": [x.get("marge") for x in sorted(idx, key=lambda x: -(x.get("marge") or 0))[:30]],
+              "lus_exemples": [[x.get("equipe"), x.get("numero"), x.get("lus")] for x in idx[:25]]}
+    nplayers = len(c["players"])
+    numbered = sum(1 for p in c["players"].values() if p.get("number") is not None)
+    return {"instants_lisibles": tot, "aucune_joueuse_suivie_a_cet_endroit": nobody, "joueuses": nplayers,
+            "joueuses_numerotees": numbered, "meilleurs_moments": mm,
+            "numero_juste_pct": round(100 * ok / max(1, tot), 1),
             "numero_faux_pct": round(100 * bad / max(1, tot), 1), "sans_numero_pct": round(100 * none / max(1, tot), 1),
             "precision_quand_numero_pct": round(100 * ok / max(1, ok + bad), 1), "equipe_fausse": team_bad,
             "par_numero": {k: f"{a}/{b}" for k, (a, b) in sorted(per.items())}}

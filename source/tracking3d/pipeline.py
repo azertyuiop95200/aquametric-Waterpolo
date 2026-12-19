@@ -26,6 +26,74 @@ from .track import (MultiTracker, stitch_tracks, merge_by_number, group_trajecto
                     split_on_number_change, assign_numbers, dedupe_groups)
 
 
+def _vote_numbers(groups, shots, num_reader, num_cnn, log, out, f_start, stride):
+    """Vote du numéro sur les meilleurs moments de chaque joueuse (groupe de morceaux), puis règles logiques :
+    effectif de l'équipe et pas deux joueuses de la même équipe avec le même numéro en même temps."""
+    from collections import Counter as _Counter
+    decisions = {}
+    pooled = {}
+    for gi, g in enumerate(groups):
+        tids = [id(t) for t in g]
+        pk = shots.pooled(tids)
+        if not pk:
+            continue
+        pooled[gi] = pk
+        cls = Counter_cls(g)
+        allowed = (1, 13) if cls == "GK" else tuple(range(1, 15))
+        num, marg, lus = num_reader.vote([c for _, c in pk], allowed)
+        decisions[gi] = {"cls": cls, "frames": {f[0] for t in g for f in t.frames}, "num": num, "marg": marg,
+                         "ranking": list(getattr(num_reader, "last_ranking", [])), "lus": lus}
+    roster = {}
+    for cls in ("A", "B"):
+        cnt = _Counter(d["num"] for d in decisions.values() if d["cls"] == cls and d["num"] is not None)
+        roster[cls] = tuple(sorted(n for n, c in cnt.items() if c >= 2))
+    for gi, d in decisions.items():
+        if d["num"] is None and d["cls"] in roster and len(roster[d["cls"]]) >= 3:
+            num, marg, _ = num_reader.vote([c for _, c in pooled[gi]], roster[d["cls"]])
+            if num is not None:
+                d.update(num=num, marg=marg, ranking=list(getattr(num_reader, "last_ranking", [])))
+    final = num_cnn.resolve_conflicts(decisions) if decisions else {}
+    n_dec = 0
+    for gi, num in final.items():
+        for t in groups[gi]:
+            t.numbers = [x for x in t.numbers if x[2] < 1.0]     # votes du lecteur remplacés par la décision
+        if num is None:
+            continue
+        n_dec += 1
+        frs = [kk for kk, _ in pooled[gi]]
+        for t in groups[gi]:
+            own = {f[0] for f in t.frames}
+            for kk in (frs if any(k in own for k in frs) else []):
+                if kk in own:
+                    t.numbers.append((kk, num, 1.0))
+            if not any(x[2] >= 1.0 for x in t.numbers) and t.frames:
+                t.numbers += [(t.frames[0][0], num, 1.0), (t.frames[-1][0], num, 1.0)]
+    log(f"      numéros (lecteur R51, vote par joueuse) : {n_dec}/{len(decisions)} joueuses avec meilleurs moments")
+    try:
+        import json as _json
+        mm = out / "meilleurs_moments"
+        mm.mkdir(exist_ok=True)
+        index = []
+        for gi, d in decisions.items():
+            name = f"joueuse_{gi}.jpg"
+            cv2.imwrite(str(mm / name), cv2.hconcat([c for _, c in pooled[gi][:8]]), [cv2.IMWRITE_JPEG_QUALITY, 85])
+            index.append({"groupe": gi, "pistes": [int(t.id) for t in groups[gi]], "equipe": d["cls"],
+                          "numero": final.get(gi), "marge": round(float(d["marg"]), 2), "lus": d["lus"],
+                          "images": [int(f_start + kk * stride) for kk, _ in pooled[gi]], "vignettes": name})
+        (mm / "index.json").write_text(_json.dumps(index, ensure_ascii=False), encoding="utf-8")
+    except Exception as exc:  # noqa: BLE001
+        log(f"      (meilleurs moments non enregistrés : {exc})")
+    return groups
+
+
+def Counter_cls(group):
+    from collections import Counter as _Counter
+    c = _Counter()
+    for t in group:
+        c[t.cls] += len(t.frames)
+    return c.most_common(1)[0][0] if c else None
+
+
 def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=True,
         ocr=True, identities=None, yolo=None, log=print, progress=None, ball_sorter=None):
     """progress(pct 0-100, message) : rappel optionnel pour suivre l'avancement (site web)."""
@@ -295,63 +363,6 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         if ocr_pool is not None:
             ocr_pool.shutdown(wait=True)
     n = k_last + 1
-    if shots is not None:
-        # R51 : numéro de chaque piste par vote sur ses meilleurs moments (lecteur appris + confusions mesurées) ;
-        # « incertain » -> aucun vote (pas de numéro plutôt qu'un faux)
-        n_dec = n_tr = 0
-        decisions = {}
-        for t in trk.tracks:
-            cr = shots.crops(id(t))
-            if not cr:
-                continue
-            n_tr += 1
-            allowed = (1, 13) if t.cls == "GK" else tuple(range(1, 15))
-            num, marg, _ = num_reader.vote(cr, allowed)
-            decisions[id(t)] = {"cls": t.cls, "frames": {f[0] for f in t.frames}, "num": num, "marg": marg,
-                                "ranking": list(getattr(num_reader, "last_ranking", [])), "track": t}
-        # règle logique 1 : l'effectif d'une équipe est petit et fixe. Les numéros sûrs (décidés sur 2 pistes au
-        # moins) forment l'effectif ; les pistes indécises sont revotées en ne considérant que ces numéros
-        from collections import Counter as _Counter
-        roster = {}
-        for cls in ("A", "B"):
-            cnt = _Counter(d["num"] for d in decisions.values() if d["cls"] == cls and d["num"] is not None)
-            roster[cls] = tuple(sorted(n for n, c in cnt.items() if c >= 2))
-        for tid, d in decisions.items():
-            if d["num"] is None and d["cls"] in roster and len(roster[d["cls"]]) >= 3:
-                num, marg, _ = num_reader.vote(shots.crops(tid), roster[d["cls"]])
-                if num is not None:
-                    d.update(num=num, marg=marg, ranking=list(getattr(num_reader, "last_ranking", [])))
-        # règle logique 2 : pas deux joueuses de la même équipe avec le même numéro au même moment
-        final = num_cnn.resolve_conflicts(decisions) if decisions else {}
-        for tid, num in final.items():
-            if num is not None:
-                n_dec += 1
-                t = decisions[tid]["track"]
-                for kk in shots.frames(tid):
-                    t.numbers.append((kk, num, 1.0))
-        log(f"      numéros (lecteur R51) : {n_dec}/{n_tr} pistes identifiées sur leurs meilleurs moments")
-        try:
-            # meilleurs moments gardés (JPEG) : vérification en un clic des joueuses « incertaines » et nouveaux
-            # exemples pour le lecteur
-            import json as _json
-            mm = out / "meilleurs_moments"
-            mm.mkdir(exist_ok=True)
-            index = []
-            for t in trk.tracks:
-                cr = shots.crops(id(t))
-                if not cr:
-                    continue
-                num, marg, lus = num_reader.vote(cr, (1, 13) if t.cls == "GK" else tuple(range(1, 15)))
-                strip = cv2.hconcat(cr[:8])
-                name = f"piste_{t.id}.jpg"
-                cv2.imwrite(str(mm / name), strip, [cv2.IMWRITE_JPEG_QUALITY, 85])
-                index.append({"piste": int(t.id), "equipe": t.cls, "numero": num, "marge": round(float(marg), 2),
-                              "lus": lus, "images": [int(f_start + kk * stride) for kk in shots.frames(id(t))],
-                              "vignettes": name})
-            (mm / "index.json").write_text(_json.dumps(index, ensure_ascii=False), encoding="utf-8")
-        except Exception as exc:  # noqa: BLE001
-            log(f"      (meilleurs moments non enregistrés : {exc})")
-        shots = None
     for t in trk.tracks:                  # votes OCR remis dans l'ordre des images
         t.numbers.sort(key=lambda x: x[0])
     cap.release()
@@ -361,7 +372,13 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     prog(80, "Identification des joueuses")
     log("[2/4] Recollage des fragments et identification")
     tracks = split_on_number_change(trk.finished_tracks(), trk, fps)
-    groups = merge_by_number(dedupe_groups(stitch_tracks(tracks, cfg, fps)))
+    groups = dedupe_groups(stitch_tracks(tracks, cfg, fps))
+    if shots is not None:
+        # R51 : numéro voté par JOUEUSE (morceaux de piste recollés) et non par morceau : sur Q2, 2 563 morceaux
+        # de piste pour ~14 joueuses — chacun n'avait que quelques vignettes, trop peu pour décider
+        groups = _vote_numbers(groups, shots, num_reader, num_cnn, log, out, f_start, stride)
+        shots = None
+    groups = merge_by_number(groups)
     players = _build_players(groups, cfg, fps, n, identities)
     log(f"      {len(tracks)} fragments -> {len(players)} joueuses identifiées "
         f"({sum(p['number'] is not None for p in players.values())} avec numéro lu ; {n_ocr} lectures OCR)")
