@@ -12181,3 +12181,28 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   à défaut : « Tir 6c5 - Raté » + « Raté » / « But » (refus « type inconnu » au lieu du motif) ; « Espulsione subita »,
   « Rigore subito », « Tiro respinto », « Blocco », « Gol - Fuera » (sens à établir sur une vraie feuille) ; feuilles
   allemandes / néerlandaises / hongroises (« Tor », « Ausschluss », « Doelpunt », « Gól ») à sonder.
+
+### 2026-12-18 ~23:40 – 2026-12-19 ~00:35 UTC (passage 372)
+- Audit : CI « AquaMetric V12.2 CI » de main verte (dab9c5d) ; passage 371 encore en cours au départ (P2-666…669 sur
+  `agent/p2-666…671`, CI en cours, journal 371 sur `agent/p2-671`, pas encore sur main) : mon premier numéro P2-666 est
+  entré en collision avec la branche `agent/p2-666` du passage 371 (push refusé, puis CI lancée par erreur sur leur branche
+  — annulée) → renuméroté P2-672 et rebasé sur `agent/p2-671` ; « Palo / Larguero / Traversa » retirés de mon correctif
+  (déjà faits par P2-668). Leçon : avant de choisir un numéro, lister `git ls-remote origin 'refs/heads/agent/*'`.
+- Sonde bout en bout `/stats/import/new` (TestClient, 2 fichiers Q1-Q2 / Q3-Q4, 14 lignes) : AUCUN défaut — score 4 – 3,
+  tirs 6 / 5, cadrés 83 % / 80 %, arrêts 25 % / 20 %, temps en tête 13:10 / 0:00 / égalité 18:50, plus longues
+  périodes sans marquer 14:40 / 13:00, tableaux par période, contrôle de cohérence « penalty sans faute codée » : tout
+  recalculé à la main et juste.
+- Traité : **P2-672** (fausse raison « de balon » / « de balle mauvaise passe » sur une perte ; perdita, balón perdido,
+  palla rubata, balón robado), **P2-673** (büntető, gestopt / gehouden, Pfosten / Latte / Kapufa / Paal seuls, kontra),
+  **P2-674** (Pogodak / Zgoditak en issue, Roubo de bola, Assistência), **P2-675** (grec Κλέψιμο, Τελική πάσα / Ασίστ).
+- Tests : 43 ajoutés (4 fichiers, 33 échouent sans les correctifs) ; ciblés import / statistiques (≈ 338 fichiers) :
+  1 992 passés ; CI GitHub complète VERTE sur `agent/p2-675` (contient aussi les commits du passage 371, eux-mêmes verts
+  sur `agent/p2-671`) → main avancée en fast-forward jusqu'à dcb79fc.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Constat : le vocabulaire des feuilles (fr, en, es, it, pt, de, nl, hu, hr, el, ru) est maintenant presque saturé —
+  sonde de ~100 libellés de 6 langues : 85 % déjà justes. Rendement décroissant : les prochains passages devraient
+  privilégier P0-10 (e) / P0-14 (b–d) dès qu'une vraie vidéo est disponible, ou des sondes de bout en bout (vidéo
+  synthétique multi-parties, Chromium) plutôt que de nouveaux libellés.
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : sens à établir sur une vraie feuille pour « Gol - Fuera », « Gol - Palo », « Tiro - Boya », « Defesa »,
+  « Promašaj », « Espulsione subita » ; colonne « pertes aux 30 s » par joueuse.
