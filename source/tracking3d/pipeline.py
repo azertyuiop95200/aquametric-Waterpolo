@@ -696,7 +696,7 @@ def _drop_goal_dead_time(events, fps, start_s=0.0):
             r = e.get("reprise_s")
             f1 = (float(r) - start_s + 10.0) * fps if r not in (None, "") else e["frame_debut"] + 30 * fps
             wins.append((e["frame_debut"] - 2 * fps, f1))
-    return [e for e in events if not (e.get("source") in deduced
+    return [e for e in events if not (e.get("source") in deduced and e.get("issue") != "but"
                                       and any(f0 <= e["frame_debut"] <= f1 for f0, f1 in wins))]
 
 
