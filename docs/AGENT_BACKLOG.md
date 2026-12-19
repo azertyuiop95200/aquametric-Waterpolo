@@ -3676,6 +3676,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   le 1er repère = toujours rejetée ; ordre incohérent ou mélange long / court = règle d'inclusion P2-139 inchangée ;
   libellé « Period » de l'action prioritaire. Fin illisible (`inf`) : jamais un repère (P1-293 intact).
   `tests/test_timeline_period_start_markers_p2_691.py` (5 tests, 4 échouent sans le correctif).
+- [x] **P2-693** (passage 381, sonde entrée 2 « JSON ») Export JSON dont les actions sont rangées par groupe
+  (`{"periods": [{"period": 1, "events": [...]}, ...]}`, ou `[{"team": "Lyon", "actions": [...]}]`) : tout le fichier
+  était refusé « colonnes obligatoires absentes : chrono, equipe, type » (le groupe lu comme une action). FAIT :
+  `analytics/json_events._ungroup` déplie un objet qui porte UNE liste d'actions sous une clé connue (`_LIST_KEYS`) ;
+  chaque action hérite des valeurs simples du groupe qu'elle n'écrit pas ; contradiction groupe / action (période 2
+  dans le groupe « période 1 ») → action rejetée et listée « groupe n° g, action n° n » ; deux listes d'actions dans un
+  groupe → groupe rejeté et listé ; un objet qui est lui-même une action (porte un type) n'est jamais déplié (pas de
+  doublement d'un but). 7 tests `tests/test_json_grouped_events_p2_693.py` (période, équipe, joueuse) (4 échouent sans le correctif).
 - [x] **P2-692** (passage 380, suite de P2-691) Timeline XML avec repères de période posés mais inutilisables (numéros
   dans le désordre par rapport au temps vidéo, ou segments qui ne contiennent aucune action) : le refus donnait la
   consigne générique « ajouter des groupes Period et Clock » comme si aucun repère n'existait. Le refus cite
@@ -12478,3 +12486,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : sonde entrée 1 avec vidéo synthétique + `/suivi` à 360 px.
+
+
+### 2026-12-19 ~08:40–09:20 UTC (passage 381)
+- Audit : CI de main verte (897a1db), 6b36cd5 en cours au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111
+  (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde entrée 2 (export JSON d'actions rangées par période / par équipe) : fichier entier refusé → **P2-693** traité.
+- Tests : 7 ajoutés ; ciblés JSON / références d'import : 56 passés ; suite complète : CI GitHub.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : autres formes d'export JSON (horodatage en
+  millisecondes `timestamp_ms`), sonde entrée 1 avec vidéo synthétique + `/suivi` à 360 px.

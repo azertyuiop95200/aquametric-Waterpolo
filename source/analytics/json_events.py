@@ -348,6 +348,62 @@ def _align_keys(flat, names):
                 line[target] = line.pop(key)
 
 
+def _canon(key):
+    from analytics.app_bridge import _header_map, _norm_name
+    key = str(key).strip()
+    return _header_map([key]).get(key) or _norm_name(key)
+
+
+def _ungroup(items, rejects=None):
+    """P2-693 : actions rangées par groupe (« periods: [{period: 1, events: [...]}, ...] », « quarters », « teams: [{team:
+    Lyon, actions: [...]}] »). Avant : le groupe était lu comme UNE action sans chrono ni type et tout le fichier refusé
+    « colonnes obligatoires absentes ». Un objet qui porte une liste d'actions sous une clé connue (events, actions…)
+    est déplié : chaque action hérite des valeurs simples du groupe (période, équipe) qu'elle n'écrit pas elle-même.
+    Une action qui écrit une autre valeur que son groupe (période 2 dans le groupe « période 1 ») est rejetée et listée
+    (jamais choisi) ; deux listes d'actions dans le même groupe : groupe rejeté et listé. Renvoie (objets, références)."""
+    out, labels, grouped = [], [], False
+    for g, item in enumerate(items, start=1):
+        keys = [] if not isinstance(item, dict) else [
+            k for k, v in item.items() if str(k).strip().lower() in _LIST_KEYS
+            and isinstance(v, list) and any(isinstance(x, dict) for x in v)]
+        if keys and any(_canon(k) == 'type' for k, v in item.items() if not isinstance(v, (list, dict))):
+            keys = []  # objet qui est lui-même une action (« type: shot, data: [{x, y}] ») : jamais déplié en actions
+        if not keys:
+            out.append(item)
+            labels.append(f'action n° {g}')
+            continue
+        grouped = True
+        if len(keys) > 1:
+            if rejects is not None:
+                rejects.append(f"groupe n° {g} : plusieurs listes d'actions ({', '.join(map(str, keys))[:60]}) — "
+                               f"ignoré, garder une seule liste par groupe dans l'export")
+            continue
+        shared = {k: v for k, v in item.items() if k != keys[0] and not isinstance(v, list)}
+        canon_shared = {_canon(k): (k, v) for k, v in shared.items()}
+        for n, child in enumerate(item[keys[0]], start=1):
+            label = f'groupe n° {g}, action n° {n}'
+            if isinstance(child, dict):
+                own = {_canon(k): v for k, v in child.items()}
+                merged, problem = dict(child), None
+                for role, (k, v) in canon_shared.items():
+                    if role not in own:
+                        merged[k] = v
+                    elif not isinstance(v, dict) and not isinstance(own[role], (dict, list)) and _scalar(own[role]) \
+                            and _scalar(v) and _scalar(own[role]).lower() != _scalar(v).lower():
+                        problem = (f"« {k} » du groupe ({_scalar(v)[:20]}) différent de celui de l'action "
+                                   f"({_scalar(own[role])[:20]})")
+                if problem:
+                    if rejects is not None:
+                        rejects.append(f"{label} : {problem} — ignorée, à corriger dans l'export")
+                    continue
+                child = merged
+            out.append(child)
+            labels.append(label)
+    if not grouped:
+        return items, labels
+    return out, labels
+
+
 def json_to_csv(raw, rejects=None, refs=None) -> str:
     """Export JSON -> texte CSV (une ligne par objet, dans l'ordre du fichier). ValueError si illisible ou vide.
 
@@ -365,18 +421,19 @@ def json_to_csv(raw, rejects=None, refs=None) -> str:
     except (ValueError, RecursionError) as exc:
         raise ValueError(f'JSON illisible ({str(exc)[:80]})') from None
     items = _find_list(doc)
+    items, labels = _ungroup(items, rejects)
     if len(items) > MAX_EVENTS:
         raise ValueError(f"trop d'actions dans le fichier JSON (max {MAX_EVENTS})")
     rows, header = [], []
     if rejects is not None:
         # P1-227 : une entrée de la liste qui n'est pas un objet (« "But du 7" », 12, [..]) était ignorée sans le dire ;
         # elle est listée (jamais interprétée : texte libre). Une entrée vide (null, "", []) reste ignorée.
-        for n, item in enumerate(items, start=1):
+        for n, item in zip(labels, items):
             if isinstance(item, dict) or item is None or item == '' or item == [] or item == {}:
                 continue
             shown = json.dumps(item, ensure_ascii=False)[:40]
-            rejects.append(f"action n° {n} : n'est pas un objet ({shown}) — ignorée, à corriger dans l'export")
-    flat = [(n, item, _flatten(item)) for n, item in enumerate(items, start=1) if isinstance(item, dict)]
+            rejects.append(f"{n} : n'est pas un objet ({shown}) — ignorée, à corriger dans l'export")
+    flat = [(n, item, _flatten(item)) for n, item in zip(labels, items) if isinstance(item, dict)]
     spelled = {}
     flat = [(n, item, _unify_spelling(line, clash, spelled)) for n, item, (line, clash) in flat]
     names = list(dict.fromkeys(k for _, _, (line, _) in flat for k in line if not isinstance(k, tuple)))
@@ -392,13 +449,13 @@ def json_to_csv(raw, rejects=None, refs=None) -> str:
         if clash:
             if rejects is not None:
                 why = f" : {clash[2]}" if len(clash) > 2 else ''
-                rejects.append(f"action n° {number} : plusieurs valeurs pour « {clash[0]} » "
+                rejects.append(f"{number} : plusieurs valeurs pour « {clash[0]} » "
                                f"({', '.join(clash[1])[:60]}){why} — à corriger dans l'export")
             continue
         problem = _apply_flags(item, line, sit_col, boolish) if has_flags else None
         if problem:
             if rejects is not None:
-                rejects.append(f"action n° {number} : {problem} — à corriger dans l'export")
+                rejects.append(f"{number} : {problem} — à corriger dans l'export")
             continue
         if not any(line.values()):
             continue
@@ -407,7 +464,7 @@ def json_to_csv(raw, rejects=None, refs=None) -> str:
                 header.append(key)
         rows.append(line)
         if refs is not None:
-            refs.append(f'action n° {number}')
+            refs.append(number)
     if not rows:
         raise ValueError("aucune action lisible dans ce fichier JSON")
     out = io.StringIO()
