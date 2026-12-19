@@ -403,3 +403,201 @@ def fill_actors(events, players, fps, max_d=2.5):
             e["de_par"] = f"plus proche du ballon ({best[0]:.1f} m)"
             k_done += 1
     return k_done
+
+
+# ---------------------------------------------------------------------------------------------------------
+# R70 : indices sûrs (réponses de l'utilisatrice, feuille de match) et effectif construit sur les chaînes
+# ---------------------------------------------------------------------------------------------------------
+
+W_USER = 3.0       # numéro donné par l'utilisatrice sur une ancre
+W_SHEET = 0.7       # feuille de match : indice d appoint (le calage du temps est à ± 5 s), départage seulement
+W_SHEET_WEAK = 0.4
+
+
+def _interp_pix(px, maxgap=8):
+    out = px.copy()
+    f = np.where(np.isfinite(px[:, 0]))[0]
+    for a, b in zip(f[:-1], f[1:]):
+        if 1 < b - a <= maxgap:
+            w = (np.arange(a + 1, b) - a) / (b - a)
+            out[a + 1:b] = px[a] + (px[b] - px[a]) * w[:, None]
+    return out
+
+
+def evidence_anchors(raw_labels, players, f_start, stride, names=None):
+    """Numéros donnés par l'utilisatrice (page « Numéros des joueuses ») : chaque ancre (image, u, v, r) est
+    rattachée à la piste dont le bonnet est à cet endroit sur l'image."""
+    names = names or {}
+    ids = [pid for pid, p in players.items() if p.get("pix") is not None]
+    if not ids:
+        return []
+    X = np.stack([_interp_pix(np.asarray(players[i]["pix"], float)[:, :2]) for i in ids])
+    n = X.shape[1]
+    out = []
+    for a in raw_labels.values():
+        num = a.get("numero")
+        if not isinstance(num, int):
+            continue
+        for fr, u, v, r in a.get("ancres") or []:
+            k = int(round((float(fr) - f_start) / stride))
+            if not 0 <= k < n:
+                continue
+            d = np.hypot(X[:, k, 0] - float(u), X[:, k, 1] - float(v))
+            if not np.isfinite(d).any():
+                continue
+            j = int(np.nanargmin(d))
+            if d[j] <= max(20.0, 1.5 * float(r)):
+                out.append({"k": k, "pid": ids[j], "numero": int(num), "poids": W_USER, "source": "utilisatrice"})
+    return out
+
+
+def evidence_official(hyps, players, ball_xy, cfg, fps, start_s=0.0):
+    """Feuille de match (buts, exclusions d'une analyse précédente, au temps vidéo calé) -> indices sur les pistes.
+    But : la joueuse de l'équipe la plus près du ballon de 8 s avant à 3 s après, nettement plus près que la
+    suivante. Exclusion : celle qui rejoint sa ligne de but au bord du bassin (zone de rentrée)."""
+    from .official_ids import _exclusion
+    out = []
+    for h in hyps or []:
+        t, num, team, typ = h.get("t_video_s"), h.get("numero"), h.get("equipe"), str(h.get("type", ""))
+        if t is None or not isinstance(num, int) or team not in ("A", "B"):
+            continue
+        f = int(round((float(t) - start_s) * fps))
+        if typ.startswith("but") and ball_xy is not None:
+            a, b = max(0, f - int(8 * fps)), min(len(ball_xy), f + int(3 * fps))
+            best = []
+            for pid, p in players.items():
+                if p.get("team") != team or p.get("cls") == "GK":
+                    continue
+                tr = np.asarray(p["traj"], float)[a:b]
+                d = np.hypot(tr[:, 0] - ball_xy[a:b, 0], tr[:, 1] - ball_xy[a:b, 1])
+                if np.isfinite(d).any():
+                    j = int(np.nanargmin(d))
+                    best.append((float(d[j]), a + j, pid))
+            best.sort()
+            if best and best[0][0] <= 2.0 and (len(best) == 1 or best[1][0] >= best[0][0] + 1.0):
+                out.append({"k": best[0][1], "pid": best[0][2], "numero": num, "poids": W_SHEET,
+                            "source": f"feuille : but {h.get('chrono', '')}"})
+        elif typ.startswith("exclusion"):
+            c = _exclusion({"equipe": team}, f / fps, players, cfg, fps)
+            if c is not None:
+                out.append({"k": max(0, f), "pid": c[2], "numero": num,
+                            "poids": W_SHEET if c[3] == "confirmée" else W_SHEET_WEAK,
+                            "source": f"feuille : exclusion {h.get('chrono', '')}"})
+    return out
+
+
+def build_roster(players, asg, cfg, fps, n, log=lambda *a: None):
+    """Effectif construit sur les chaînes numérotées : une joueuse par (équipe, numéro), faite des seuls
+    morceaux que le raisonnement 3D a numérotés. Le reste (temps sans numéro sûr) est rangé par l'ancien
+    regroupement en effectif, sans numéro (« ? »), sauf la gardienne réunie à la gardienne numérotée."""
+    import copy
+    from .roster import consolidate, stoppages
+    teams = {"A": cfg.team_a, "B": cfg.team_b}
+    _seg, stop = stoppages(players, fps, n, with_still=True)
+    num_players = {}
+    for pid, p in players.items():
+        arr = asg.get(pid)
+        if arr is None:
+            continue
+        tr = np.asarray(p["traj"], float)
+        for num in np.unique(arr[(arr > 0) & np.isfinite(tr[:, 0])]):
+            m = (arr == num) & np.isfinite(tr[:, 0])
+            gk = int(num) in GK_NUMBERS and p.get("cls") == "GK"
+            key = (p["team"], int(num), gk)
+            q = num_players.setdefault(key, {"traj": np.full((n, 2), np.nan), "pix": None, "track_ids": [], "pistes": set()})
+            q["traj"][m] = tr[m]
+            if p.get("pix") is not None:
+                if q["pix"] is None:
+                    q["pix"] = np.full((n, p["pix"].shape[1]), np.nan)
+                q["pix"][m] = p["pix"][m]
+            q["track_ids"] += list(p.get("track_ids", []))
+            q["pistes"].add(pid)
+    # reste : pistes privées des instants numérotés (et des doublons d'une joueuse numérotée)
+    rest = {}
+    for pid, p in players.items():
+        tr = np.asarray(p["traj"], float).copy()
+        arr = asg.get(pid)
+        if arr is not None:
+            tr[arr > 0] = np.nan
+        for (team, _num, _gk), q in num_players.items():
+            if team != p["team"]:
+                continue
+            d = np.hypot(q["traj"][:, 0] - tr[:, 0], q["traj"][:, 1] - tr[:, 1])
+            tr[np.isfinite(d) & (d < 1.0)] = np.nan
+        if np.isfinite(tr[:, 0]).sum() < 3:
+            continue
+        r = copy.copy(p)
+        r["traj"] = tr
+        r["number"] = None
+        if p.get("pix") is not None:
+            r["pix"] = np.where(np.isfinite(tr[:, :1]), p["pix"], np.nan)
+        rest[pid] = r
+    out, stats = consolidate(rest, cfg, fps, n, numbers={}, log=log) if rest else ({}, {})
+    final = {}
+    gid = 0
+    for (team, num, gk), q in sorted(num_players.items()):
+        gid += 1
+        tc = teams[team]
+        seen = np.isfinite(q["traj"][:, 0])
+        idx = np.flatnonzero(seen)
+        jeu = np.zeros(n, bool)
+        jeu[idx[0]:idx[-1] + 1] = True
+        final[gid] = {"jeu": jeu & ~stop, "cls": "GK" if gk else team, "team": team, "team_name": tc.name,
+                      "number": num, "label": f"G{tc.label}{num}" if gk else f"{tc.label}{num}", "traj": q["traj"],
+                      "pix": q["pix"], "track_ids": q["track_ids"], "pistes": sorted(q["pistes"], key=str),
+                      "source_numero": "raisonnement 3D"}
+    by_key = {(p["team"], p["number"], p["cls"] == "GK"): k for k, p in final.items()}
+    for p in out.values():
+        if p.get("cls") == "GK" and p.get("number") is not None and (p["team"], p["number"], True) in by_key:
+            g = final[by_key[(p["team"], p["number"], True)]]
+            m = np.isfinite(p["traj"][:, 0]) & ~np.isfinite(g["traj"][:, 0])
+            g["traj"][m] = p["traj"][m]
+            g["jeu"] = g["jeu"] | p.get("jeu", np.zeros(n, bool))
+            continue
+        if p.get("cls") != "GK":
+            p["number"] = None
+            p["label"] = f"{teams[p['team']].label}?{gid + 1}"
+        gid += 1
+        final[gid] = p
+    stats = dict(stats or {}, joueuses_numerotees_3d=len(num_players), joueuses=len(final))
+    log(f"      effectif R70 : {len(num_players)} joueuses numérotées par le raisonnement 3D, {len(final)} au total")
+    return final, stats
+
+
+def roster_3d(players, cfg, fps, n, reads, job_dir=None, results_dir=None, f_start=0, stride=1, start_s=0.0,
+              log=lambda *a: None):
+    """Tout le raisonnement : indices (lectures + utilisatrice + feuille), chaînes, effectif. Renvoie
+    (joueuses, stats) ou (None, None) s'il n'y a aucun indice."""
+    import json
+    from pathlib import Path
+    ev = list(reads or [])
+    n_user = n_sheet = 0
+    if job_dir is not None:
+        try:
+            from .num_learn import _raw_labels
+            ua = evidence_anchors(_raw_labels(job_dir), players, f_start, stride)
+            ev += ua
+            n_user = len(ua)
+        except Exception as exc:  # noqa: BLE001
+            log(f"      (réponses utilisatrice non lues : {exc})")
+    if results_dir is not None:
+        try:
+            rd = Path(results_dir)
+            hf, bf = rd / "identites_officielles.json", rd / "ballon_sol.npy"
+            if hf.exists() and bf.exists():
+                sh = evidence_official(json.loads(hf.read_text(encoding="utf-8")), players, np.load(bf), cfg, fps, start_s)
+                ev += sh
+                n_sheet = len(sh)
+        except Exception as exc:  # noqa: BLE001
+            log(f"      (feuille non utilisée pour les identités : {exc})")
+    if not ev:
+        return None, None
+    asg, inf = solve(players, fps, ev)
+    out, st = build_roster(players, asg, cfg, fps, n, log=log)
+    tot = sum(int(np.isfinite(p["traj"][:, 0]).sum()) for p in out.values())
+    lab = sum(int(np.isfinite(p["traj"][:, 0]).sum()) for p in out.values() if p.get("number"))
+    st.update(lectures=len(reads or []), reponses_utilisatrice=n_user, indices_feuille=n_sheet, chaines=inf["chaines"],
+              chaines_numerotees=inf["chaines_numerotees"], part_temps_numerote_pct=round(100 * lab / max(1, tot), 1))
+    log(f"      identités 3D (R70) : {len(reads or [])} lectures + {n_user} réponses + {n_sheet} indices feuille -> "
+        f"{inf['chaines_numerotees']}/{inf['chaines']} chaînes numérotées, {st['part_temps_numerote_pct']} % du temps suivi")
+    return out, st

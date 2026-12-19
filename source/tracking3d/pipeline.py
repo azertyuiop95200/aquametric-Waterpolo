@@ -417,27 +417,25 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
             _nums = {k: a.get("numero") for k, a in num_learn.labels(out.parent).items()}
         except Exception:  # noqa: BLE001
             _nums = None
-        _asg = None
-        try:   # R69 : numéros propagés par la reconstruction 3D (lectures ponctuelles + suivi + règles d'effectif)
+        _r70 = None
+        try:   # R70 : effectif construit sur le raisonnement 3D (lectures de bonnet + réponses + feuille)
             _reads = getattr(_vote_numbers, "reads", None) or []
             _tid2pid = {t: pid for pid, p in players.items() for t in p.get("track_ids", [])}
             _ev = [dict(r, pid=_tid2pid.get(r["track"])) for r in _reads if _tid2pid.get(r["track"]) is not None]
             (out / "lectures_numeros.json").write_text(json.dumps(_ev), encoding="utf-8")
-            if _ev:
-                from tracking3d import identity as _identity
-                _asg, _inf = _identity.solve(players, fps, _ev)
-                _orig = {pid: np.asarray(p["traj"], float).copy() for pid, p in players.items()}
-                log(f"      identités 3D (R69) : {len(_ev)} lectures, {_inf['chaines']} chaînes, "
-                    f"{_inf['chaines_numerotees']} numérotées")
-        except Exception as exc:  # noqa: BLE001
-            _asg = None
-            log(f"      (identités 3D non calculées : {exc})")
-        players, _roster = consolidate(players, cfg, fps, n, numbers=_nums, log=log)
-        (out / "effectif.json").write_text(json.dumps(_roster, ensure_ascii=False), encoding="utf-8")
-        if _asg is not None:
             from tracking3d import identity as _identity
-            _share = _identity.relabel(players, _asg, _orig, n)
-            log(f"      identités 3D (R69) : {100 * _share:.0f} % du temps suivi avec un numéro")
+            _auto_sides(players, cfg, lambda *a: None)
+            _p3, _r70 = _identity.roster_3d(players, cfg, fps, n, _ev, job_dir=out.parent, results_dir=out,
+                                            f_start=f_start, stride=stride, start_s=start_s, log=log)
+        except Exception as exc:  # noqa: BLE001
+            _r70 = None
+            log(f"      (identités 3D non calculées : {exc})")
+        if _r70 is not None:
+            players = _p3
+            (out / "effectif.json").write_text(json.dumps(_r70, ensure_ascii=False, default=str), encoding="utf-8")
+        else:
+            players, _roster = consolidate(players, cfg, fps, n, numbers=_nums, log=log)
+            (out / "effectif.json").write_text(json.dumps(_roster, ensure_ascii=False), encoding="utf-8")
     except Exception as exc:  # noqa: BLE001
         log(f"      (effectif non consolidé : {exc})")
     prog(84, "Ballon : possession et reconstruction 3D")
@@ -965,37 +963,36 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None,
     cfg, vcam, players, fps = c["cfg"], c["vcam"], c["players"], c["fps"]
     n, f_start, stride, fps_src, start_s = c["n"], c["f_start"], c["stride"], c["fps_src"], c["start_s"]
     roster = None
-    _asg = _orig = None
     _id3 = {}
-    try:   # R69 : identités par raisonnement 3D (lectures de bonnet enregistrées, sinon relues dans la vidéo)
-        from tracking3d import identity as _identity
-        cache = out / "lectures_numeros.json"
-        reads = c.get("lectures")
-        if reads:
-            tid2pid = {t: pid for pid, p in players.items() for t in p.get("track_ids", [])}
-            reads = [dict(r, pid=tid2pid.get(r["track"])) for r in reads if tid2pid.get(r.get("track")) is not None]
-        elif cache.exists():
-            reads = json.loads(cache.read_text(encoding="utf-8"))
-        else:
-            reads = _identity.reread(out.parent, players, f_start, stride, log=log)
-            cache.write_text(json.dumps(reads), encoding="utf-8")
-        if reads:
-            _asg, _inf = _identity.solve(players, fps, reads)
-            _orig = {pid: np.asarray(p["traj"], float).copy() for pid, p in players.items()}
-            _id3 = {"lectures": len(reads), "chaines": _inf["chaines"], "chaines_numerotees": _inf["chaines_numerotees"]}
-            log(f"      identités 3D (R69) : {len(reads)} lectures, {_inf['chaines']} chaînes, {_inf['chaines_numerotees']} numérotées")
-    except Exception as exc:  # noqa: BLE001
-        _asg = None
-        log(f"      (identités 3D non calculées : {exc})")
+    done3 = False
     if effectif:
+        try:   # R70 : effectif construit sur le raisonnement 3D (lectures enregistrées, sinon relues dans la vidéo)
+            from tracking3d import identity as _identity
+            cache = out / "lectures_numeros.json"
+            reads = c.get("lectures")
+            if reads:
+                tid2pid = {t: pid for pid, p in players.items() for t in p.get("track_ids", [])}
+                reads = [dict(r, pid=tid2pid.get(r["track"])) for r in reads if tid2pid.get(r.get("track")) is not None]
+            elif cache.exists():
+                reads = json.loads(cache.read_text(encoding="utf-8"))
+            else:
+                reads = _identity.reread(out.parent, players, f_start, stride, log=log)
+                cache.write_text(json.dumps(reads), encoding="utf-8")
+            _auto_sides(players, cfg, lambda *a: None)
+            p3, st3 = _identity.roster_3d(players, cfg, fps, n, reads, job_dir=out.parent, results_dir=out,
+                                          f_start=f_start, stride=stride, start_s=start_s, log=log)
+            if st3 is not None:
+                players, roster, done3 = p3, st3, True
+                _id3 = {k: st3.get(k) for k in ("lectures", "reponses_utilisatrice", "indices_feuille", "chaines",
+                                                 "chaines_numerotees", "part_temps_numerote_pct", "joueuses_numerotees_3d")}
+                (out / "effectif.json").write_text(json.dumps(roster, ensure_ascii=False, default=str), encoding="utf-8")
+        except Exception as exc:  # noqa: BLE001
+            log(f"      (identités 3D non calculées : {exc})")
+    if effectif and not done3:
         # R43 : au plus 6 de champ + 1 gardienne par équipe ; numéros lus pris en compte dans le rangement
         from tracking3d.roster import consolidate
         players, roster = consolidate(players, cfg, fps, n, numbers=numbers, log=log)
         (out / "effectif.json").write_text(json.dumps(roster, ensure_ascii=False), encoding="utf-8")
-        if _asg is not None:
-            _share = _identity.relabel(players, _asg, _orig, n)
-            _id3["part_temps_numerote_pct"] = round(100 * _share, 1)
-            log(f"      identités 3D (R69) : {100 * _share:.0f} % du temps suivi avec un numéro")
     elif numbers:
         n0 = len(players)
         players = apply_numbers(players, numbers, cfg)
