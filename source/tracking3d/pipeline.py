@@ -416,6 +416,10 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     _auto_sides(players, cfg, log)
     flights = list(flights) + ball_moves(vcam, cfg, ball2d, players, fps, flights)
     _bxy = ball_ground_xy(vcam, cfg, ball2d)
+    try:
+        np.save(out / "ballon_sol.npy", _bxy.astype(np.float32))      # R55 : calage du chrono officiel
+    except Exception:  # noqa: BLE001
+        pass
     events = classify_flights(flights, players, cfg, fps, ball_xy=_bxy)
     events = derive_events(events, _bxy, cfg, fps)
     events = link_sequences(events, players, _bxy, cfg, fps)
@@ -473,6 +477,8 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         "nb_buts": sum(e["type"] == "tir" and e.get("issue") == "but" for e in events),
         "nb_contre_attaques": sum(e["type"] == "contre-attaque" for e in events),
         "nb_coups_francs": sum(e["type"] == "coup franc" for e in events),
+        "sprint": next((e.get("equipe") for e in events if e["type"] == "sprint"), None),
+        "nb_changements_possession": sum(bool(e.get("changement_possession")) for e in events),
         "nb_fautes_offensives": sum(e.get("source") == "faute offensive" for e in events),
         "joueuses": rows,
         "durees_phases_s": phases,
@@ -728,6 +734,10 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None,
     _auto_sides(players, cfg, log)
     flights = list(flights) + ball_moves(vcam, cfg, ball2d, players, fps, flights)
     _bxy = ball_ground_xy(vcam, cfg, ball2d)
+    try:
+        np.save(out / "ballon_sol.npy", _bxy.astype(np.float32))      # R55 : calage du chrono officiel
+    except Exception:  # noqa: BLE001
+        pass
     events = classify_flights(flights, players, cfg, fps, ball_xy=_bxy)
     events = derive_events(events, _bxy, cfg, fps)
     events = link_sequences(events, players, _bxy, cfg, fps)
@@ -775,6 +785,8 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None,
         "nb_buts": sum(e["type"] == "tir" and e.get("issue") == "but" for e in events),
         "nb_contre_attaques": sum(e["type"] == "contre-attaque" for e in events),
         "nb_coups_francs": sum(e["type"] == "coup franc" for e in events),
+        "sprint": next((e.get("equipe") for e in events if e["type"] == "sprint"), None),
+        "nb_changements_possession": sum(bool(e.get("changement_possession")) for e in events),
         "nb_fautes_offensives": sum(e.get("source") == "faute offensive" for e in events),
         "possession_equipes": team_possession(holder, players, fps),
         "ballon_rejoue": time.strftime("%Y-%m-%d %H:%M:%S"),

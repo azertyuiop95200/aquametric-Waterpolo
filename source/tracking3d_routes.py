@@ -1088,7 +1088,7 @@ def _events_rows(d):
 
 
 @router.get("/tracking-3d/jobs/{job_id}/action-clip")
-def action_clip(job_id: int, request: Request, i: int = -1, k0: int = -1, k1: int = -1,
+def action_clip(job_id: int, request: Request, i: int = -1, k0: int = -1, k1: int = -1, n_img: int = 36,
                 db: Session = Depends(get_db)):
     """R52 : courte séquence d'images autour d'une action candidate (passe, tir, perte…) pour la valider.
     i = -1 : la prochaine action pas encore jugée."""
@@ -1121,14 +1121,18 @@ def action_clip(job_id: int, request: Request, i: int = -1, k0: int = -1, k1: in
     # R53 : 3 s de contexte avant et après (demande de l'utilisatrice), 30 images
     # R54 : ne pas couper en pleine action : la séquence couvre toute la phase de jeu (actions enchaînées
     # du même numéro de séquence), plus 3 s avant et 4 s après ; 36 images au plus
-    seq = e.get("sequence")
+    seq = e.get("sequence") if k0 < 0 else None
     if seq not in (None, ""):
         ends = [int(r.get("frame_fin") or 0) for r in rows if r.get("sequence") == seq]
         if ends:
             b = max(b, int(f0 + max(ends) * st))
-    b = min(b, a + int(20 * fs))
-    a0, b1 = max(0, a - int(3.0 * fs)), b + int(4.0 * fs)
-    frames = np.linspace(a0, b1, 36).astype(int)
+    if k0 >= 0:                                  # fenêtre exacte demandée (situations de référence)
+        a0, b1 = a, b
+        frames = np.linspace(a0, b1, max(6, min(int(n_img), 72))).astype(int)
+    else:
+        b = min(b, a + int(20 * fs))
+        a0, b1 = max(0, a - int(3.0 * fs)), b + int(4.0 * fs)
+        frames = np.linspace(a0, b1, 36).astype(int)
     from tracking3d.video import open_video
     cap = open_video(_video_path(job))
     imgs = []
@@ -1148,6 +1152,8 @@ def action_clip(job_id: int, request: Request, i: int = -1, k0: int = -1, k1: in
         imgs.append(base64.b64encode(cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()).decode())
     cap.release()
     return {"i": i, "total": len(rows), "jugees": len(done), "action": e, "images": imgs,
+            "frames_analyse": [round((int(fr) - f0) / st) for fr in frames[:len(imgs)]],
+            "t_video_s": [round(int(fr) / fs, 1) for fr in frames[:len(imgs)]],
             "equipes": {"A": job.team_a_name, "B": job.team_b_name}, "bilan": _actions_score(d)}
 
 
@@ -1204,6 +1210,99 @@ async def action_answer(job_id: int, request: Request, db: Session = Depends(get
     with open(_dir(job) / "actions_avis.jsonl", "a", encoding="utf-8") as f:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
     return _actions_score(_dir(job))
+
+
+@router.get("/tracking-3d/jobs/{job_id}/reference")
+def official_events(job_id: int, request: Request, periode: int = 1, db: Session = Depends(get_db)):
+    """R55 : événements de la feuille de match officielle (FFN) pour cette période, avec leur temps estimé dans
+    la vidéo (chrono de jeu reconstruit + ancrages donnés par l'utilisatrice)."""
+    import pickle
+    import numpy as np
+    from tracking3d.reference import load_reference, running_mask, video_times, period_start
+    job = _job(db, _user(request, db), job_id)
+    d = _dir(job)
+    f = d / "resultats" / "ballon_sol.npy"
+    if not f.exists():
+        raise HTTPException(status_code=409, detail="recalculer le ballon (rejouer-ballon) d'abord")
+    bxy = np.load(f).astype(float)
+    c = pickle.loads((d / "resultats" / "etape_ballon.pkl").read_bytes())
+    cfg, fps = c["cfg"], c["fps"]
+    ref = load_reference()
+    evs = [e for e in ref["evenements"] if e["periode"] == periode]
+    anchors_raw = [a for a in _jsonl(d / "reference_ancrages.jsonl") if a.get("periode") == periode and a.get("frame") is not None]
+    anchors = {}
+    for a in anchors_raw:                       # la dernière réponse pour un événement l'emporte
+        anchors[a["temps_jeu_s"]] = int(a["frame"])
+    f_take, f_whistle = period_start(bxy, cfg, fps)
+    run = running_mask(bxy, cfg, fps)
+    times = video_times(evs, run, fps, start_f=f_whistle, anchors=list(anchors.items()))
+    noms = {t: v["nom"] for t, v in (ref.get("effectifs") or {}).items()}
+    out = []
+    for e, t in zip(evs, times):
+        a = anchors.get(e["temps_jeu_s"])
+        out.append({**e, "t_video_s": round(a / fps, 1) if a is not None else t,
+                    "ancre": a is not None, "equipe_nom": {"A": job.team_a_name, "B": job.team_b_name}.get(e["equipe"])})
+    return {"periode": periode, "fps": fps, "debut_periode_s": round(f_whistle / fps, 1), "evenements": out,
+            "nb_ancrages": len(anchors), "equipes_officielles": noms}
+
+
+@router.post("/tracking-3d/jobs/{job_id}/reference-ancrage")
+async def official_anchor(job_id: int, request: Request, db: Session = Depends(get_db)):
+    import time as _time
+    job = _job(db, _user(request, db), job_id)
+    b = await request.json()
+    row = {"periode": int(b["periode"]), "temps_jeu_s": float(b["temps_jeu_s"]), "type": b.get("type"),
+           "frame": (int(b["frame"]) if b.get("frame") is not None else None), "statut": b.get("statut", "ici"),
+           "quand": _time.strftime("%Y-%m-%d %H:%M:%S")}
+    with open(_dir(job) / "reference_ancrages.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return {"ok": True}
+
+
+_BUTS_HTML = """<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Situations de but (feuille officielle)</title>
+<style>body{font-family:system-ui,sans-serif;margin:16px;background:#f4f7fa;color:#14212e;max-width:1100px}
+button{font-size:15px;margin:3px;padding:7px 12px;border-radius:6px;border:1px solid #9ab;background:#fff;cursor:pointer}
+button.on{background:#0a6ebd;color:#fff}.ev{padding:6px 8px;border-radius:6px;cursor:pointer;margin:2px 0}.ev:hover{background:#e3edf5}
+.ev.cur{background:#0a6ebd;color:#fff}.ok{color:#1a8a4a;font-weight:600}#strip{display:grid;grid-template-columns:repeat(6,1fr);gap:3px}
+#strip img{width:100%;border-radius:4px;cursor:pointer;border:3px solid transparent}#strip img.sel{border-color:#e63946}
+#big{width:100%;border-radius:6px}.muted{color:#5b6b7a}.grid{display:grid;grid-template-columns:300px 1fr;gap:16px}</style></head><body>
+<h2>Situations de but et d'exclusion — feuille de match officielle</h2>
+<p class="muted">Le chrono officiel ne tourne que pendant le jeu : le moment dans la vidéo est <b>estimé</b>. Regarde la séquence (30 s autour de l'estimation),
+clique sur l'image où le ballon entre dans la cage (ou où l'arbitre signale l'exclusion), puis « C'est ici ». Chaque point donné recale tous les autres événements.</p>
+<div class="grid"><div id="list">Chargement…</div>
+<div><div id="info" style="font-weight:600"></div><img id="big"><div id="tv" class="muted"></div>
+<div><button onclick="play()">▶ Lecture</button><button onclick="ici()" style="background:#1a8a4a;color:#fff">C'est ici</button>
+<button onclick="invisible()">Pas visible dans la vidéo</button><button onclick="shift(-25)">◀ 25 s plus tôt</button><button onclick="shift(25)">25 s plus tard ▶</button></div>
+<div id="strip"></div></div></div>
+<script>
+const JOB=__JOB__,PER=__PER__;let R=null,cur=null,C=null,sel=null,timer=null,off=0;
+async function loadRef(){R=await (await fetch(`/tracking-3d/jobs/${JOB}/reference?periode=${PER}`)).json();
+const L=document.getElementById('list');L.innerHTML=`<div class=muted>Période ${PER} · ${R.nb_ancrages} point(s) d'ancrage</div>`;
+R.evenements.forEach((e,k)=>{const d=document.createElement('div');d.className='ev'+(cur===k?' cur':'');
+d.innerHTML=`${e.chrono_restant} · <b>${e.type}</b> · ${e.equipe_nom||e.equipe} ${e.numero?'n°'+e.numero:''} ${e.nom} <span class=muted>(~${e.t_video_s}s)</span> ${e.ancre?'<span class=ok>✓</span>':''}`;
+d.onclick=()=>{cur=k;off=0;show();};L.appendChild(d);});}
+async function show(){clearInterval(timer);[...document.querySelectorAll('.ev')].forEach((x,k)=>x.classList.toggle('cur',k-1===cur));
+const e=R.evenements[cur];const t=e.t_video_s+off;const k0=Math.max(0,Math.round((t-20)*R.fps)),k1=Math.round((t+10)*R.fps);
+document.getElementById('info').textContent=`${e.chrono_restant} — ${e.type} ${e.equipe_nom||''} n°${e.numero||'-'} ${e.nom} · estimé à ${t.toFixed(1)} s de vidéo`;
+document.getElementById('strip').innerHTML='Chargement des images…';
+C=await (await fetch(`/tracking-3d/jobs/${JOB}/action-clip?k0=${k0}&k1=${k1}&n_img=60`)).json();sel=null;
+const S=document.getElementById('strip');S.innerHTML='';C.images.forEach((b,i)=>{const im=new Image();im.src='data:image/jpeg;base64,'+b;im.title=C.t_video_s[i]+' s';
+im.onclick=()=>{sel=i;clearInterval(timer);big(i);[...S.children].forEach((x,j)=>x.classList.toggle('sel',j===i));};S.appendChild(im);});big(0);}
+function big(i){document.getElementById('big').src='data:image/jpeg;base64,'+C.images[i];document.getElementById('tv').textContent='image '+(i+1)+'/'+C.images.length+' · '+C.t_video_s[i]+' s de vidéo';}
+function play(){clearInterval(timer);let i=0;timer=setInterval(()=>{big(i%C.images.length);i++;},250);}
+function shift(d){off+=d;show();}
+async function post(body){await fetch(`/tracking-3d/jobs/${JOB}/reference-ancrage`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}
+async function ici(){if(sel===null){alert('Clique d abord sur l image du but');return;}const e=R.evenements[cur];
+await post({periode:PER,temps_jeu_s:e.temps_jeu_s,type:e.type,frame:C.frames_analyse[sel],statut:'ici'});await loadRef();if(cur+1<R.evenements.length){cur++;off=0;show();}}
+async function invisible(){const e=R.evenements[cur];await post({periode:PER,temps_jeu_s:e.temps_jeu_s,type:e.type,frame:null,statut:'invisible'});if(cur+1<R.evenements.length){cur++;off=0;show();}}
+loadRef().then(()=>{cur=R.evenements.findIndex(e=>e.type.startsWith('but'));if(cur<0)cur=0;show();});
+</script></body></html>"""
+
+
+@router.get("/tracking-3d/buts-verif", response_class=HTMLResponse)
+def official_goals_page(request: Request, job: int, periode: int = 1, db: Session = Depends(get_db)):
+    _job(db, _user(request, db), job)
+    return HTMLResponse(_BUTS_HTML.replace("__JOB__", str(int(job))).replace("__PER__", str(int(periode))))
 
 
 _ACTIONS_HTML = """<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Vérifier les actions</title>

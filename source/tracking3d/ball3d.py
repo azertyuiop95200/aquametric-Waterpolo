@@ -800,6 +800,21 @@ def link_sequences(events, players, ball_xy, cfg, fps):
     left_def = {"A": cfg.team_a.defends_left_goal, "B": cfg.team_b.defends_left_goal}
     w = int(2.5 * fps)
     out = list(events)
+    # R55 : sprint de début de période — équipe de la première joueuse qui contrôle le ballon
+    from .reference import period_start
+    f_take, _f_whistle = period_start(ball_xy, cfg, fps)
+    if f_take is not None:
+        won = _team_context(players, ball_xy, f_take, f_take + int(4 * fps), max_d=3.0)
+        if won[0] is None or won[1] < 0.6:
+            t_, c_ = _team_near(players, ball_xy[f_take], f_take, max_d=4.0)
+            won = (t_, c_, 1)
+        out.append({"type": "sprint", "frame_debut": _f_whistle, "frame_fin": f_take,
+                    "t_debut_s": round(_f_whistle / fps, 2), "duree_s": round((f_take - _f_whistle) / fps, 2),
+                    "de": None, "vers": None, "equipe": won[0] if won[1] >= 0.6 else None,
+                    "distance_m": None, "hauteur_max_m": None, "vitesse_kmh": None, "cadre": None,
+                    "issue": "remporté", "contre_par": None, "equipe_par": "première porteuse du ballon",
+                    "distance_tir_m": None, "statut": "candidat à vérifier", "erreur_reproj_px": None,
+                    "source": "début de période"})
     for f0, f1, x, y in _stoppages(ball_xy, cfg, fps):
         before = _team_context(players, ball_xy, f0 - w, f0, max_d=2.0)
         after = _team_context(players, ball_xy, f1, f1 + w, max_d=2.0)
@@ -819,6 +834,14 @@ def link_sequences(events, players, ball_xy, cfg, fps):
                         "issue": e["issue"], "source": "faute offensive"})
         out.append(e)
     out.sort(key=lambda e: e["frame_debut"])
+    # R55 : changements de possession (équipe différente d'une action à la suivante)
+    prev = None
+    for e in out:
+        if e["type"] in ("passe", "tir", "perte/interception", "coup franc", "sprint", "contre-attaque") and e.get("equipe") in ("A", "B"):
+            holder = e["equipe"]                                       # équipe qui a le ballon au début de l'action
+            if prev is not None and prev != holder:
+                e["changement_possession"] = True
+            prev = ("B" if holder == "A" else "A") if e["type"] == "perte/interception" else holder
     # phases
     seq, last_end, last_cf = 0, -10**9, -10**9
     for e in out:
