@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import Column, DateTime, Integer, String, Text, select
 from sqlalchemy.orm import Session
 
@@ -458,6 +458,49 @@ def match_data(db, m: LocalMatch) -> dict:
     texts = [m.title or ""] + [(j.title or "") for j in jobs] + [(getattr(j, "original_name", "") or "") for j in jobs]
     data["official"] = official_score(db, texts)
     return data
+
+
+def _coding_for_match(db, m):
+    """R82 : codage du rapport complet tiré des 4 quart-temps analysés (+ feuille de match)."""
+    from match_report import read_quarter
+    from tracking3d.to_coding import match_coding
+    ids = json.loads(m.job_ids_json or "[]")
+    jobs = [j for j in (db.get(Tracking3DJob, i) for i in ids) if j is not None and j.status == "done"]
+    quarters = []
+    for i, job in enumerate(jobs):
+        lab = _quarter_label(job, i)
+        per = int(lab[1]) if lab.startswith("Q") else i + 1
+        _resume, events = read_quarter(_dir(job) / "resultats")
+        quarters.append((per, events))
+    quarters.sort(key=lambda t: t[0])
+    return match_coding(quarters)
+
+
+@router.get("/analyser/match/{match_id}/codage.csv")
+def match_coding_csv(match_id: int, request: Request, db: Session = Depends(get_db)):
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    text, _rows = _coding_for_match(db, m)
+    return Response(content=text, media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="codage_match_{m.id}.csv"'})
+
+
+@router.get("/analyser/match/{match_id}/rapport-complet", response_class=HTMLResponse)
+def match_full_report(match_id: int, request: Request, db: Session = Depends(get_db)):
+    """R82 : rapport complet (moteur statistique `analytics`) alimenté automatiquement par l'analyse vidéo."""
+    from analytics.cli import generate_report
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    text, rows = _coding_for_match(db, m)
+    n_feuille = sum(1 for r in rows if r.get("note") == "feuille")
+    banner = (f"Rapport alimenté automatiquement par l'analyse vidéo des quart-temps ({len(rows)} actions codées, "
+              f"dont {n_feuille} de la feuille de match officielle). Buts, exclusions et penalties viennent de la feuille ; "
+              "passes, tirs, pertes, arrêts et contres de la vidéo (candidats vérifiés en partie).")
+    html, errors = generate_report(text, team_names=(m.team_a_name, m.team_b_name), title=m.title or "Rapport de match",
+                                   banner=banner)
+    if errors:
+        html = html.replace("</body>", "<!-- lignes refusées : " + str(len(errors)) + " -->" + "</body>")
+    return HTMLResponse(html)
 
 
 @router.get("/analyser/match/{match_id}", response_class=HTMLResponse)
