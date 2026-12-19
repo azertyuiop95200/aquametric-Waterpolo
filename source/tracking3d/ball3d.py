@@ -795,11 +795,16 @@ def _stoppages(ball_xy, cfg, fps):
     return out
 
 
-def _holder_timeline(players, ball_xy, fps, max_d=2.0):
-    """Équipe porteuse image par image (None si personne à ≤ max_d m), lissée (majorité sur 1 s)."""
+def _holder_timeline(players, ball_xy, fps, max_d=2.0, cfg=None):
+    """Équipe porteuse image par image (0 = personne, 1 = A, 2 = B), lissée (majorité sur 1 s).
+
+    R65 (contrôle à l'image, Q2 226 s) : en attaque placée, la défenseuse colle à la porteuse ; la joueuse la
+    plus proche du ballon est alors souvent l'adversaire. Si les deux équipes ont une joueuse à moins de 1 m
+    d'écart l'une de l'autre autour du ballon, le ballon est donné à l'équipe qui ATTAQUE la moitié où il se
+    trouve (règle de jeu : on attaque dans la moitié adverse)."""
     n = len(ball_xy)
-    raw = np.zeros(n, np.int8)          # 0 = personne, 1 = A, 2 = B
-    best = np.full(n, np.inf)
+    dA = np.full(n, np.inf)
+    dB = np.full(n, np.inf)
     for p in players.values():
         tr = p.get("traj")
         if tr is None or p.get("team") not in ("A", "B"):
@@ -807,10 +812,20 @@ def _holder_timeline(players, ball_xy, fps, max_d=2.0):
         tr = np.asarray(tr, float)[:n]
         d = np.hypot(tr[:, 0] - ball_xy[:len(tr), 0], tr[:, 1] - ball_xy[:len(tr), 1])
         d = np.where(np.isfinite(d), d, np.inf)
-        m = (d < best[:len(tr)]) & (d <= max_d)
-        idx = np.flatnonzero(m)
-        best[idx] = d[idx]
-        raw[idx] = 1 if p["team"] == "A" else 2
+        tgt = dA if p["team"] == "A" else dB
+        tgt[:len(d)] = np.minimum(tgt[:len(d)], d)
+    raw = np.zeros(n, np.int8)
+    raw[(dA <= max_d) & (dA < dB)] = 1
+    raw[(dB <= max_d) & (dB <= dA)] = 2
+    if cfg is not None:
+        L = cfg.pool.length
+        a_attacks_left = not cfg.team_a.defends_left_goal          # A attaque la cage x = 0
+        with np.errstate(invalid="ignore"):
+            close = (dA <= max_d) & (dB <= max_d) & (np.abs(dA - dB) < 1.0)
+        x = ball_xy[:, 0]
+        in_left = np.isfinite(x) & (x < L / 2)
+        att = np.where(in_left, 1 if a_attacks_left else 2, 2 if a_attacks_left else 1).astype(np.int8)
+        raw[close & np.isfinite(x)] = att[close & np.isfinite(x)]
     w = max(3, int(fps))
     out = np.zeros(n, np.int8)
     for f in range(n):
@@ -826,7 +841,7 @@ def _possession_changes(events, players, ball_xy, cfg, fps):
     left_def = {"A": cfg.team_a.defends_left_goal, "B": cfg.team_b.defends_left_goal}
     if ball_xy is None or not len(ball_xy):
         return events
-    hold = _holder_timeline(players, ball_xy, fps)
+    hold = _holder_timeline(players, ball_xy, fps, cfg=cfg)
     n = len(hold)
     out = list(events)
     # segments de possession (on ignore les trous), puis on ne garde que les possessions d'au moins 1,5 s :

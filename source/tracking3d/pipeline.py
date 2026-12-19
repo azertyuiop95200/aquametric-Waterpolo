@@ -681,7 +681,23 @@ def _audio_goals(video, out, events, ball_xy, players, cfg, fps, start_s, log=pr
         log(f"      feuille officielle, période {per} : {sum(h['statut'] == 'confirmée' for h in hyps)} identité(s) "
             f"confirmée(s), {sum(h['statut'] == 'déduite' for h in hyps)} déduite(s), "
             f"{sum(h['statut'] == 'en suspens' for h in hyps)} en suspens ({n_conf} appliquée(s))")
+    events = _drop_goal_dead_time(events, fps, start_s)
     return events
+
+
+def _drop_goal_dead_time(events, fps, start_s=0.0):
+    """R65 : entre un but et la reprise au centre (et 10 s après), le ballon revient à l'équipe qui a encaissé :
+    ce n'est ni une perte de balle ni un contre ni un tir caché. Les candidats déduits de la possession tombant
+    dans cet intervalle sont retirés (vu sur Q2 : 3 « interceptions » autour de la reprise de 490,9 s)."""
+    deduced = ("changement de possession", "changement de possession devant la cage", "règle des 28 s")
+    wins = []
+    for e in events:
+        if e.get("type") == "tir" and e.get("issue") == "but":
+            r = e.get("reprise_s")
+            f1 = (float(r) - start_s + 10.0) * fps if r not in (None, "") else e["frame_debut"] + 30 * fps
+            wins.append((e["frame_debut"] - 2 * fps, f1))
+    return [e for e in events if not (e.get("source") in deduced
+                                      and any(f0 <= e["frame_debut"] <= f1 for f0, f1 in wins))]
 
 
 def _job_title(out):
