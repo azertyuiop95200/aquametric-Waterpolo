@@ -1113,12 +1113,21 @@ def action_clip(job_id: int, request: Request, i: int = -1, k0: int = -1, k1: in
         order = sorted(range(len(rows)), key=lambda k: (rows[k].get("type") != "tir", float(rows[k].get("t_debut_s") or 0)))
         if filtre:                     # R58 : juger un type d'action en priorité (contres, contre-fautes…)
             def _hit(r):
-                txt = " ".join(str(r.get(c) or "") for c in ("type", "issue", "source")).lower()
-                return any(w.strip() and w.strip() in txt for w in filtre.lower().split(","))
+                for w in filtre.lower().split(","):
+                    w = w.strip()
+                    if ":" in w:           # R81 : « tir:arrêt » = exactement ce type et cette issue
+                        t_, is_ = w.split(":", 1)
+                        if str(r.get("type") or "").lower() == t_ and str(r.get("issue") or "").lower() == is_:
+                            return True
+                    elif w and w in " ".join(str(r.get(c) or "") for c in ("type", "issue", "source")).lower():
+                        return True
+                return False
             order = [k for k in order if _hit(rows[k])]
         i = next((k for k in order if k not in done), -1)
         if i < 0:
             return {"fini": True, "bilan": _actions_score(d)}
+        if filtre:
+            sel_total, sel_done = len(order), sum(1 for k in order if k in done)
     e = rows[i]
     c = pickle.loads((d / "resultats" / "etape_ballon.pkl").read_bytes())
     f0, st, fs = c["f_start"], c["stride"], c["fps_src"]
@@ -1158,7 +1167,8 @@ def action_clip(job_id: int, request: Request, i: int = -1, k0: int = -1, k1: in
             cv2.rectangle(small, (0, 0), (small.shape[1] - 1, small.shape[0] - 1), (0, 200, 255), 4)
         imgs.append(base64.b64encode(cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()).decode())
     cap.release()
-    return {"i": i, "total": len(rows), "jugees": len(done), "action": e, "images": imgs,
+    fl = {"rang_filtre": sel_done + 1, "total_filtre": sel_total} if (filtre and k0 < 0 and i >= 0 and "sel_total" in locals()) else {}
+    return {**fl, "i": i, "total": len(rows), "jugees": len(done), "action": e, "images": imgs,
             "frames_analyse": [round((int(fr) - f0) / st) for fr in frames[:len(imgs)]],
             "t_video_s": [round(int(fr) / fs, 1) for fr in frames[:len(imgs)]],
             "equipes": {"A": job.team_a_name, "B": job.team_b_name}, "bilan": _actions_score(d)}
@@ -1430,10 +1440,10 @@ const TYPES=['passe','tir','perte/interception','contre-attaque','faute (coup fr
 function mk(id,list,cb){const s=document.getElementById(id);s.innerHTML='';list.forEach(v=>{const b=document.createElement('button');b.textContent=v;b.onclick=()=>{cb(v);[...s.children].forEach(x=>x.classList.toggle('on',x===b));};s.appendChild(b);});}
 async function load(){clearInterval(timer);document.getElementById('info').textContent='Chargement…';
 const r=await fetch('/tracking-3d/jobs/'+JOB+'/action-clip?filtre='+encodeURIComponent(FILTRE));D=await r.json();
-if(D.fini){document.getElementById('info').textContent='Toutes les actions sont jugées.';score(D.bilan);return;}
+if(D.fini){document.getElementById('info').textContent=FILTRE?'Toutes les actions de ce filtre sont jugées.':'Toutes les actions sont jugées.';score(D.bilan);return;}
 const a=D.action;typ=a.type;iss=a.issue||null;
 const EQ=D.equipes||{A:'A',B:'B'};team=a.equipe||null;
-document.getElementById('info').textContent=`Action ${D.i+1}/${D.total} — proposé : ${a.type}${a.issue?' ('+a.issue+')':''} · ${a.equipe?EQ[a.equipe]:'équipe ?'}${a.enchainement?' · '+a.enchainement:''} · ${a.vitesse_kmh?a.vitesse_kmh+' km/h · ':''}${a.t_debut_s}s`;
+document.getElementById('info').textContent=`${D.total_filtre?('À vérifier '+D.rang_filtre+'/'+D.total_filtre):('Action '+(D.i+1)+'/'+D.total)} — proposé : ${a.type}${a.issue?' ('+a.issue+')':''} · ${a.equipe?EQ[a.equipe]:'équipe ?'}${a.enchainement?' · '+a.enchainement:''} · ${a.vitesse_kmh?a.vitesse_kmh+' km/h · ':''}${a.t_debut_s}s`;
 const ts=document.getElementById('teams');ts.innerHTML='';[['A',EQ.A],['B',EQ.B],[null,'je ne sais pas']].forEach(([k,lab])=>{const b=document.createElement('button');b.textContent=lab;b.classList.toggle('on',k===team);b.onclick=()=>{team=k;[...ts.children].forEach(x=>x.classList.toggle('on',x===b));};ts.appendChild(b);});
 mk('types',TYPES,v=>typ=v);mk('issues',ISS,v=>iss=v);
 gk=null;const gr=document.getElementById('gkrow');const prop=a.arret_par||'';gr.style.display=(a.type==='tir'&&a.issue==='arrêt')?'':'none';
