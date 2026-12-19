@@ -840,8 +840,19 @@ def link_sequences(events, players, ball_xy, cfg, fps):
              "statut": "candidat à vérifier", "erreur_reproj_px": None, "source": "arrêt du ballon",
              "x_depart_m": round(x, 2), "y_depart_m": round(y, 2)}
         gx = L if (tb and left_def[tb]) else 0.0            # cage attaquée par l'équipe qui avait le ballon
-        if tb and ta and tb != ta and abs(x - gx) <= 8.0:   # faute offensive : en zone d'attaque
-            e["issue"] = "hors-jeu 2 m" if abs(x - gx) <= 2.5 else "contre-faute"
+        W_ = cfg.pool.width
+        if tb and ta and tb != ta and abs(x - gx) <= 3.0:
+            # R61 (avis : « hors-jeu 2 m » à 294,6 s était un tir arrêté) : ballon immobile tout près de la cage
+            # attaquée puis repris par la défense = la gardienne a le ballon (tir arrêté) ; dans un coin, près
+            # de la ligne de but = ballon sorti (tir hors cadre, renvoi). Le vrai hors-jeu des 2 m est rare.
+            central = abs(y - W_ / 2) <= 4.0
+            out.append({**e, "type": "tir", "equipe": tb, "equipe_par": "avant l'arrêt", "cadre": central,
+                        "issue": "arrêt" if central else "hors cadre", "vers": None,
+                        "source": "ballon tenu par la gardienne" if central else "ballon sorti près de la cage",
+                        "cage_x_m": gx, "x_arrivee_m": round(x, 2), "y_arrivee_m": round(y, 2)})
+            e["issue"] = "renvoi de la gardienne" if central else "renvoi (ballon sorti)"
+        elif tb and ta and tb != ta and abs(x - gx) <= 8.0:   # faute offensive : en zone d'attaque
+            e["issue"] = "contre-faute"
             e["perte_pour"] = tb
             out.append({**e, "type": "perte/interception", "equipe": tb, "equipe_par": "avant l'arrêt",
                         "issue": e["issue"], "source": "faute offensive"})
