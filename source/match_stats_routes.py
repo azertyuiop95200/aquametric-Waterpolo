@@ -922,13 +922,17 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
         import_html = ""
     menu = ("position:absolute;z-index:20;margin-top:6px;display:grid;gap:2px;padding:6px;border:1px solid #8884;"
             "border-radius:10px;background:var(--surface,Canvas);min-width:220px;max-width:calc(100vw - 32px);right:0")
-    nav = (f'<div class="noprint" style="font:14px system-ui;padding:10px 28px;display:flex;gap:18px;flex-wrap:wrap;align-items:center">'
+    nav = (f'<div class="noprint" style="position:relative;font:14px system-ui;padding:10px 28px;display:flex;gap:18px;'
+           f'flex-wrap:wrap;align-items:center">'
            f'<a href="/matches/{match.id}/analysis/result">← Retour au match</a>'
            f'<a href="/matches/{match.id}/codage">Coder le match</a>'
            f'<a href="/matches/{match.id}/suivi">Suivi vidéo (distances, cartes, 3D)</a>'
            # P2-625 : à 360 px le menu calé à droite (right:0) sortait par la gauche de l'écran (liens illisibles).
-           f'<style>@media(max-width:700px){{.stats-export-menu{{left:0!important;right:auto!important}}}}</style>'
-           f'<details style="position:relative"><summary style="cursor:pointer">Exporter ▾</summary>'
+           # P2-679 : calé à gauche du bouton, il sortait par la DROITE à 390 px (bouton en bout de ligne, x = 272 →
+           # menu jusqu'à 492 px, page défilante, liens coupés) → sur petit écran, menu calé sur la barre de liens.
+           f'<style>@media(max-width:700px){{.stats-export-details{{position:static!important}}'
+           f'.stats-export-menu{{left:28px!important;right:auto!important;max-width:calc(100vw - 56px)!important}}}}</style>'
+           f'<details class="stats-export-details" style="position:relative"><summary style="cursor:pointer">Exporter ▾</summary>'
            f'<div class="stats-export-menu" style="{menu}">'
            f'<a href="/matches/{match.id}/statistiques.csv">Exporter le CSV</a>'
            f'<a href="/matches/{match.id}/statistiques_equipes.csv">Tableur équipes</a>'

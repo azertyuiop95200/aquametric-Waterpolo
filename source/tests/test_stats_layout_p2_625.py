@@ -28,7 +28,12 @@ def test_stats_export_menu_left_aligned_on_mobile_and_offers_excel_box_sheet():
                     data={"team_name": "Granville", "category": "Women", "opponent": "Rivales"}, follow_redirects=False)
     match_id = int(r.headers["location"].split("/")[2])
     page = client.get(f"/matches/{match_id}/statistiques").text
-    assert "@media(max-width:700px){.stats-export-menu{left:0!important;right:auto!important}}" in page
+    # P2-679 : calé à gauche du BOUTON, le menu sortait par la droite à 390 px (bouton en bout de ligne) → sur petit
+    # écran il est calé sur la barre de liens (positionnée), jamais sur le bouton.
+    assert ("@media(max-width:700px){.stats-export-details{position:static!important}"
+            ".stats-export-menu{left:28px!important;right:auto!important;max-width:calc(100vw - 56px)!important}}") in page
+    assert '<div class="noprint" style="position:relative;' in page
+    assert '<details class="stats-export-details" style="position:relative">' in page
     assert 'class="stats-export-menu"' in page
     assert f'/matches/{match_id}/feuille_equipes.csv?excel=1' in page
     assert 'Couverture des 12 familles' not in page or 'white-space:normal' in page
