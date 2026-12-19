@@ -32,12 +32,22 @@ def _vote_numbers(groups, shots, num_reader, num_cnn, log, out, f_start, stride)
     from collections import Counter as _Counter
     decisions = {}
     pooled = {}
+    reads = []        # R69 : chaque lecture de bonnet (image, piste, numéro, confiance) pour le raisonnement 3D
     for gi, g in enumerate(groups):
         tids = [id(t) for t in g]
         pk = shots.pooled(tids)
         if not pk:
             continue
         pooled[gi] = pk
+        try:
+            _ans, _P = num_reader.answers([c for _, c in pk])
+            _own = {int(f[0]): t.id for t in g for f in t.frames}
+            for (kk, _c), a_, pr_ in zip(pk, _ans, _P):
+                lab = num_reader.classes[int(pr_.argmax())]
+                if lab != "x" and float(pr_.max()) >= 0.5:
+                    reads.append({"k": int(kk), "track": _own.get(int(kk)), "numero": int(lab), "poids": float(pr_.max())})
+        except Exception:  # noqa: BLE001
+            pass
         cls = Counter_cls(g)
         allowed = (1, 13) if cls == "GK" else tuple(range(1, 15))
         num, marg, lus = num_reader.vote([c for _, c in pk], allowed)
@@ -69,6 +79,7 @@ def _vote_numbers(groups, shots, num_reader, num_cnn, log, out, f_start, stride)
             if not any(x[2] >= 1.0 for x in t.numbers) and t.frames:
                 t.numbers += [(t.frames[0][0], num, 1.0), (t.frames[-1][0], num, 1.0)]
     log(f"      numéros (lecteur R51, vote par joueuse) : {n_dec}/{len(decisions)} joueuses avec meilleurs moments")
+    _vote_numbers.reads = reads
     try:
         import json as _json
         mm = out / "meilleurs_moments"
@@ -97,6 +108,7 @@ def Counter_cls(group):
 def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=True,
         ocr=True, identities=None, yolo=None, log=print, progress=None, ball_sorter=None):
     """progress(pct 0-100, message) : rappel optionnel pour suivre l'avancement (site web)."""
+    _vote_numbers.reads = []
     def prog(pct, msg):
         if progress:
             progress(int(pct), msg)
@@ -394,7 +406,8 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         import pickle as _pickle
         (out / "etape_ballon.pkl").write_bytes(_pickle.dumps({
             "ball_dets": ball_dets, "players": _copy.deepcopy(players), "vcam": vcam, "cfg": _copy.deepcopy(cfg),
-            "fps": fps, "fps_src": fps_src, "f_start": f_start, "stride": stride, "start_s": start_s, "n": n}))
+            "fps": fps, "fps_src": fps_src, "f_start": f_start, "stride": stride, "start_s": start_s, "n": n,
+            "lectures": getattr(_vote_numbers, "reads", None)}))
     except Exception as exc:  # noqa: BLE001
         log(f"      (étape ballon non sauvegardée : {exc})")
     try:
@@ -404,8 +417,39 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
             _nums = {k: a.get("numero") for k, a in num_learn.labels(out.parent).items()}
         except Exception:  # noqa: BLE001
             _nums = None
+        _asg = None
+        try:   # R69 : numéros propagés par la reconstruction 3D (lectures ponctuelles + suivi + règles d'effectif)
+            _reads = getattr(_vote_numbers, "reads", None) or []
+            _tid2pid = {t: pid for pid, p in players.items() for t in p.get("track_ids", [])}
+            _ev = [dict(r, pid=_tid2pid.get(r["track"])) for r in _reads if _tid2pid.get(r["track"]) is not None]
+            (out / "lectures_numeros.json").write_text(json.dumps(_ev), encoding="utf-8")
+            if _ev:
+                from tracking3d import identity as _identity
+                _asg, _inf = _identity.solve(players, fps, _ev)
+                _orig = {pid: np.asarray(p["traj"], float).copy() for pid, p in players.items()}
+                log(f"      identités 3D (R69) : {len(_ev)} lectures, {_inf['chaines']} chaînes, "
+                    f"{_inf['chaines_numerotees']} numérotées")
+        except Exception as exc:  # noqa: BLE001
+            _asg = None
+            log(f"      (identités 3D non calculées : {exc})")
         players, _roster = consolidate(players, cfg, fps, n, numbers=_nums, log=log)
         (out / "effectif.json").write_text(json.dumps(_roster, ensure_ascii=False), encoding="utf-8")
+        if _asg is not None:
+            # R69 : numéro de chaque instant repris de la piste d'origine (le regroupement en effectif mélange
+            # parfois deux joueuses ; le raisonnement 3D, lui, ne numérote que les morceaux sûrs)
+            n3 = 0
+            for p in players.values():
+                arr = np.zeros(n, int)
+                tr = p["traj"]
+                for opid in p.get("pistes", []):
+                    key = opid if opid in _orig else (int(opid) if str(opid).isdigit() and int(opid) in _orig else None)
+                    if key is None:
+                        continue
+                    same = np.isfinite(tr[:, 0]) & (np.abs(_orig[key][:, 0] - tr[:, 0]) < 1e-6) & (np.abs(_orig[key][:, 1] - tr[:, 1]) < 1e-6)
+                    arr[same] = _asg[key][same]
+                p["num3d"] = arr
+                n3 += int((arr > 0).sum())
+            log(f"      identités 3D (R69) : {n3 / max(1, sum(int(np.isfinite(p['traj'][:, 0]).sum()) for p in players.values())) * 100:.0f} % du temps suivi avec un numéro")
     except Exception as exc:  # noqa: BLE001
         log(f"      (effectif non consolidé : {exc})")
     prog(84, "Ballon : possession et reconstruction 3D")
@@ -428,8 +472,19 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     except Exception as exc:  # noqa: BLE001
         log(f"      (buts au son non lus : {exc})")
     for e in events:
-        e["de"] = players[e["de"]]["label"] if e["de"] is not None else None
-        e["vers"] = players[e["vers"]]["label"] if e["vers"] is not None else None
+        k3 = int(round(e.get("t_debut_s", 0) * fps))
+        for role in ("de", "vers"):
+            pid_ = e[role]
+            if pid_ is None:
+                continue
+            a3 = players[pid_].get("num3d")
+            if a3 is not None and 0 <= k3 < len(a3) and a3[k3] > 0:
+                # R69 : numéro déduit à cet instant par le raisonnement 3D (prime sur le regroupement en effectif)
+                pref = "G" if players[pid_].get("cls") == "GK" else ""
+                e[f"numero_{role}_3d"] = int(a3[k3])
+                e[role] = f"{pref}{(cfg.team_a if players[pid_]['team'] == 'A' else cfg.team_b).label}{int(a3[k3])}"
+            else:
+                e[role] = players[pid_]["label"]
         e["t_debut_s"] = round(e["t_debut_s"] + start_s, 2)
 
     phases["ballon"] = round(time.time() - _tp, 1); _tp = time.time()
@@ -950,8 +1005,19 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None,
     except Exception as exc:  # noqa: BLE001
         log(f"      (buts au son non lus : {exc})")
     for e in events:
-        e["de"] = players[e["de"]]["label"] if e["de"] is not None else None
-        e["vers"] = players[e["vers"]]["label"] if e["vers"] is not None else None
+        k3 = int(round(e.get("t_debut_s", 0) * fps))
+        for role in ("de", "vers"):
+            pid_ = e[role]
+            if pid_ is None:
+                continue
+            a3 = players[pid_].get("num3d")
+            if a3 is not None and 0 <= k3 < len(a3) and a3[k3] > 0:
+                # R69 : numéro déduit à cet instant par le raisonnement 3D (prime sur le regroupement en effectif)
+                pref = "G" if players[pid_].get("cls") == "GK" else ""
+                e[f"numero_{role}_3d"] = int(a3[k3])
+                e[role] = f"{pref}{(cfg.team_a if players[pid_]['team'] == 'A' else cfg.team_b).label}{int(a3[k3])}"
+            else:
+                e[role] = players[pid_]["label"]
         e["t_debut_s"] = round(e["t_debut_s"] + start_s, 2)
     _write_csv(out / "evenements.csv", events)
     with open(out / "ballon.csv", "w", newline="", encoding="utf-8") as fh:

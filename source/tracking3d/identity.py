@@ -1,0 +1,288 @@
+"""R69 : identités des joueuses par raisonnement sur la reconstruction 3D.
+
+Le lecteur de numéros ne lit un bonnet que de temps en temps (bonnet de face, assez grand, pas masqué), et
+il se trompe parfois. Le suivi 3D, lui, sait où est chaque joueuse à chaque instant, mais il se perd quand deux
+joueuses de la même équipe se croisent. On combine les deux, plus ce qu'on sait par ailleurs :
+
+1. Morceaux sûrs : chaque piste est coupée là où elle saute plus vite qu'une nageuse ne peut aller, et là où
+   une coéquipière passe à moins de `CONTACT_M` (risque d'échange d'identité au croisement).
+2. Liens : la fin d'un morceau est reliée au début du suivant le plus plausible (même équipe, joignable à la
+   nage, dans le prolongement du mouvement). Un lien n'est gardé que s'il est net : aucune autre possibilité
+   presque aussi bonne (sinon, au croisement, on ne sait pas qui est qui et on n'invente rien).
+3. Chaînes : les morceaux reliés forment une chaîne = une même joueuse. Chaque indice vote pour un numéro :
+   lectures du bonnet (pondérées par la confiance), feuille de match (buteuse ou exclue au bon endroit au bon
+   moment), réponses de l'utilisateur (prioritaires).
+4. Logique d'effectif : un numéro n'est porté que par une joueuse à la fois dans une équipe ; la gardienne
+   porte le 1 ou le 13 (le 1 si rien n'est lu) ; une joueuse de champ ne porte ni le 1 ni le 13.
+
+Sortie : pour chaque piste d'origine et chaque instant, le numéro déduit (ou rien) et sa preuve.
+"""
+from __future__ import annotations
+
+import numpy as np
+
+SWIM_MAX = 2.5       # m/s
+JUMP_TOL = 1.2       # m
+CONTACT_M = 0.6      # m : deux coéquipières plus proches que ça peuvent échanger leurs pistes
+LINK_GAP_S = 4.0     # s : trou maximal entre deux morceaux reliés
+LINK_MARGIN_M = 0.5  # m : un lien est net si l'alternative suivante coûte au moins ça de plus
+GK_NUMBERS = (1, 13)
+
+
+def _segments(traj, fps):
+    idx = np.where(np.isfinite(traj[:, 0]))[0]
+    if len(idx) == 0:
+        return []
+    cuts = [0]
+    for k in range(1, len(idx)):
+        dt = (idx[k] - idx[k - 1]) / fps
+        if float(np.hypot(*(traj[idx[k]] - traj[idx[k - 1]]))) > JUMP_TOL + SWIM_MAX * dt:
+            cuts.append(k)
+    cuts.append(len(idx))
+    return [idx[a:b] for a, b in zip(cuts[:-1], cuts[1:])]
+
+
+def build_pieces(players, fps, contact_m=CONTACT_M, min_len=2):
+    """Morceaux sûrs {id, pid, team, gk, idx (images), xy}."""
+    ids = list(players)
+    n = len(next(iter(players.values()))["traj"]) if players else 0
+    pieces = []
+    for team in ("A", "B"):
+        tids = [i for i in ids if players[i].get("team") == team]
+        if not tids:
+            continue
+        T = np.stack([np.asarray(players[i]["traj"], float) for i in tids])      # (m, n, 2)
+        for a, pid in enumerate(tids):
+            tr = T[a]
+            others = np.delete(T, a, axis=0)
+            if len(others):
+                d = np.hypot(others[:, :, 0] - tr[None, :, 0], others[:, :, 1] - tr[None, :, 1])
+                with np.errstate(all="ignore"):
+                    near = np.nanmin(np.where(np.isfinite(d), d, np.inf), axis=0) < contact_m
+            else:
+                near = np.zeros(n, bool)
+            gk = players[pid].get("cls") == "GK"
+            for seg in _segments(tr, fps):
+                # coupe au milieu de chaque contact (là où les deux sont au plus près)
+                cut_at = []
+                inside = near[seg]
+                k = 0
+                while k < len(seg):
+                    if inside[k]:
+                        j = k
+                        while j < len(seg) and inside[j]:
+                            j += 1
+                        cut_at.append((k + j) // 2)
+                        k = j
+                    else:
+                        k += 1
+                bounds = [0] + [c for c in cut_at if 0 < c < len(seg)] + [len(seg)]
+                for b0, b1 in zip(bounds[:-1], bounds[1:]):
+                    s = seg[b0:b1]
+                    if len(s) >= min_len:
+                        pieces.append({"id": len(pieces), "pid": pid, "team": team, "gk": gk, "idx": s, "xy": tr[s]})
+    return pieces
+
+
+def _end_state(pc, fps, at_end=True, win_s=1.0):
+    idx, xy = pc["idx"], pc["xy"]
+    w = max(2, int(win_s * fps))
+    if at_end:
+        sel = slice(max(0, len(idx) - w), len(idx))
+        f, p = int(idx[-1]), xy[-1]
+    else:
+        sel = slice(0, min(len(idx), w))
+        f, p = int(idx[0]), xy[0]
+    ii, pp = idx[sel], xy[sel]
+    v = np.zeros(2)
+    if len(ii) >= 2 and ii[-1] > ii[0]:
+        v = (pp[-1] - pp[0]) / ((ii[-1] - ii[0]) / fps)
+        sp = float(np.hypot(*v))
+        if sp > SWIM_MAX:
+            v *= SWIM_MAX / sp
+    return f, p, v
+
+
+def link_pieces(pieces, fps, gap_s=LINK_GAP_S, margin_m=LINK_MARGIN_M):
+    """Liens nets fin -> début entre morceaux de la même équipe (et même rôle gardienne / champ)."""
+    ends = {pc["id"]: _end_state(pc, fps, True) for pc in pieces}
+    starts = {pc["id"]: _end_state(pc, fps, False) for pc in pieces}
+    cand = []
+    by_group = {}
+    for pc in pieces:
+        by_group.setdefault((pc["team"], pc["gk"]), []).append(pc)
+    for grp in by_group.values():
+        grp_s = sorted(grp, key=lambda q: int(q["idx"][0]))
+        firsts = np.array([int(q["idx"][0]) for q in grp_s])
+        for a in grp:
+            fe, pe, ve = ends[a["id"]]
+            lo = np.searchsorted(firsts, fe + 1)
+            hi = np.searchsorted(firsts, fe + int(gap_s * fps) + 1)
+            for b in grp_s[lo:hi]:
+                if b["id"] == a["id"] or b["pid"] == a["pid"] and int(b["idx"][0]) <= fe:
+                    continue
+                fs, ps, vs = starts[b["id"]]
+                dt = (fs - fe) / fps
+                if dt <= 0:
+                    continue
+                d = float(np.hypot(*(ps - pe)))
+                if d > JUMP_TOL + SWIM_MAX * dt:
+                    continue
+                pred = pe + ve * min(dt, 1.5)
+                cost = float(np.hypot(*(ps - pred))) + 0.3 * dt
+                if b["pid"] == a["pid"]:
+                    cost *= 0.5            # même piste de suivi des deux côtés : le suivi l'avait déjà reliée
+                cand.append((cost, a["id"], b["id"]))
+    best_out, best_in = {}, {}
+    for c, a, b in cand:
+        best_out.setdefault(a, []).append((c, b))
+        best_in.setdefault(b, []).append((c, a))
+    for dct in (best_out, best_in):
+        for v in dct.values():
+            v.sort()
+    links = {}
+    used_in = set()
+    weak, weak_in = {}, set()
+    for c, a, b in sorted(cand):
+        if a not in weak and b not in weak_in and c < 2.0:
+            weak[a] = b              # meilleure suite plausible, même au croisement (lien « probable »)
+            weak_in.add(b)
+    for c, a, b in sorted(cand):
+        if a in links or b in used_in:
+            continue
+        alt_out = [x for x, bb in best_out[a] if bb != b and bb not in used_in]
+        alt_in = [x for x, aa in best_in[b] if aa != a and aa not in links]
+        if (alt_out and alt_out[0] < c + margin_m) or (alt_in and alt_in[0] < c + margin_m):
+            continue               # croisement : deux suites presque aussi plausibles, on ne tranche pas
+        links[a] = b
+        used_in.add(b)
+    link_pieces.weak = weak
+    return links
+
+
+def chains(pieces, links):
+    nxt = links
+    has_prev = set(links.values())
+    out = []
+    for pc in pieces:
+        if pc["id"] in has_prev:
+            continue
+        ch = [pc["id"]]
+        while ch[-1] in nxt:
+            ch.append(nxt[ch[-1]])
+        out.append(ch)
+    return out
+
+
+def solve(players, fps, evidence, min_weight=1.0, min_share=0.6, contact_m=CONTACT_M, margin_m=LINK_MARGIN_M, hops=4):
+    """evidence : liste de {k (image d'analyse), pid (piste) ou xy, team, numero, poids, source}.
+    Renvoie (assign, info) : assign[pid] = tableau (n,) de numéros (0 = inconnu) ; info = chaînes et preuves."""
+    pieces = build_pieces(players, fps, contact_m)
+    links = link_pieces(pieces, fps, margin_m=margin_m)
+    chs = chains(pieces, links)
+    pc_by = {pc["id"]: pc for pc in pieces}
+    # index (pid, k) -> pièce
+    owner = {}
+    for pc in pieces:
+        for k in pc["idx"]:
+            owner[(pc["pid"], int(k))] = pc["id"]
+    ch_of = {pid_: ci for ci, ch in enumerate(chs) for pid_ in ch}
+    votes = [dict() for _ in chs]
+    for ev in evidence:
+        num = ev.get("numero")
+        if not isinstance(num, (int, np.integer)):
+            continue
+        pcid = owner.get((ev.get("pid"), int(ev["k"])))
+        if pcid is None and ev.get("xy") is not None:
+            best = None
+            for pc in pieces:
+                if pc["team"] != ev.get("team"):
+                    continue
+                j = np.searchsorted(pc["idx"], int(ev["k"]))
+                if j < len(pc["idx"]) and pc["idx"][j] == int(ev["k"]):
+                    dd = float(np.hypot(*(pc["xy"][j] - ev["xy"])))
+                    if dd < ev.get("rayon_m", 1.5) and (best is None or dd < best[0]):
+                        best = (dd, pc["id"])
+            pcid = best[1] if best else None
+        if pcid is None:
+            continue
+        v = votes[ch_of[pcid]]
+        v[int(num)] = v.get(int(num), 0.0) + float(ev.get("poids", 1.0))
+    # décision par chaîne, avec les règles d'effectif
+    span = [(min(int(pc_by[p]["idx"][0]) for p in ch), max(int(pc_by[p]["idx"][-1]) for p in ch)) for ch in chs]
+    team_of = [pc_by[ch[0]]["team"] for ch in chs]
+    gk_of = [pc_by[ch[0]]["gk"] for ch in chs]
+    ranked = []
+    for ci, v in enumerate(votes):
+        allowed = {k: w for k, w in v.items() if (k in GK_NUMBERS) == gk_of[ci]}
+        tot = sum(allowed.values())
+        for num, w in sorted(allowed.items(), key=lambda t: -t[1]):
+            if w >= min_weight and w / max(tot, 1e-9) >= min_share:
+                ranked.append((w, ci, num))
+    ranked.sort(reverse=True)
+    label = [0] * len(chs)
+    taken = {}       # (team, num) -> liste d'intervalles occupés
+    for w, ci, num in ranked:
+        if label[ci]:
+            continue
+        a, b = span[ci]
+        occ = taken.setdefault((team_of[ci], num), [])
+        if any(not (b < a2 or b2 < a) for a2, b2 in occ):
+            continue                  # ce numéro est déjà dans l'eau ailleurs au même moment
+        label[ci] = num
+        occ.append((a, b))
+    # R69b : chaînes sans indice : le numéro passe par les liens « probables » (meilleure suite au croisement)
+    # jusqu'à `hops` chaînes plus loin, si les deux côtés ne se contredisent pas et que le numéro est libre
+    sure = list(label)
+    if hops:
+        weak = getattr(link_pieces, "weak", {})
+        last_of = {ch[-1]: ci for ci, ch in enumerate(chs)}
+        first_of = {ch[0]: ci for ci, ch in enumerate(chs)}
+        wprev = {b: a for a, b in weak.items()}
+
+        def walk(ci, fwd):
+            for h in range(hops):
+                pcid = chs[ci][-1] if fwd else chs[ci][0]
+                nb = weak.get(pcid) if fwd else wprev.get(pcid)
+                if nb is None:
+                    return None
+                ci = first_of.get(nb) if fwd else last_of.get(nb)
+                if ci is None:
+                    return None
+                if sure[ci]:
+                    return sure[ci]
+            return None
+        for ci in range(len(chs)):
+            if label[ci] or gk_of[ci]:
+                continue
+            f, b_ = walk(ci, True), walk(ci, False)
+            num = f if (f and (b_ is None or b_ == f)) else (b_ if (b_ and f is None) else None)
+            if not num:
+                continue
+            a, b = span[ci]
+            occ = taken.setdefault((team_of[ci], num), [])
+            if any(not (b < a2 or b2 < a) for a2, b2 in occ):
+                continue
+            label[ci] = num
+            occ.append((a, b))
+    # gardienne : 1 par défaut si rien n'est lu, et si le 1 n'est pas déjà porté au même moment
+    for ci in range(len(chs)):
+        if gk_of[ci] and not label[ci]:
+            a, b = span[ci]
+            occ = taken.setdefault((team_of[ci], 1), [])
+            if not any(not (b < a2 or b2 < a) for a2, b2 in occ):
+                label[ci] = 1
+                occ.append((a, b))
+    n = len(next(iter(players.values()))["traj"]) if players else 0
+    assign = {pid: np.zeros(n, int) for pid in players}
+    for ci, ch in enumerate(chs):
+        if not label[ci]:
+            continue
+        for p in ch:
+            pc = pc_by[p]
+            assign[pc["pid"]][pc["idx"]] = label[ci]
+    info = {"morceaux": len(pieces), "liens": len(links), "chaines": len(chs),
+            "chaines_numerotees": sum(1 for x in label if x),
+            "chaines_detail": [{"equipe": team_of[ci], "numero": label[ci] or None, "debut": span[ci][0],
+                                "fin": span[ci][1], "votes": votes[ci]} for ci in range(len(chs)) if votes[ci] or label[ci]]}
+    return assign, info
