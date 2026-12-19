@@ -286,3 +286,120 @@ def solve(players, fps, evidence, min_weight=1.0, min_share=0.6, contact_m=CONTA
             "chaines_detail": [{"equipe": team_of[ci], "numero": label[ci] or None, "debut": span[ci][0],
                                 "fin": span[ci][1], "votes": votes[ci]} for ci in range(len(chs)) if votes[ci] or label[ci]]}
     return assign, info
+
+
+def relabel(players_out, asg, orig, n):
+    """Après le regroupement en effectif : numéro de chaque instant repris de la piste d'origine (num3d).
+    Renvoie la part du temps suivi qui a un numéro."""
+    tot = lab = 0
+    for p in players_out.values():
+        arr = np.zeros(n, int)
+        tr = p["traj"]
+        for opid in p.get("pistes", []):
+            key = opid if opid in orig else (int(opid) if str(opid).isdigit() and int(opid) in orig else None)
+            if key is None:
+                continue
+            o = orig[key]
+            same = np.isfinite(tr[:, 0]) & (np.abs(o[:, 0] - tr[:, 0]) < 1e-6) & (np.abs(o[:, 1] - tr[:, 1]) < 1e-6)
+            arr[same] = asg[key][same]
+        p["num3d"] = arr
+        seen = np.isfinite(tr[:, 0])
+        tot += int(seen.sum())
+        lab += int((arr[seen] > 0).sum())
+    return lab / max(1, tot)
+
+
+def reread(job_dir, players, f_start, stride, per_track=8, rmin=11.0, gap_k=8, log=lambda *a: None):
+    """Relit les bonnets dans la vidéo pour une analyse déjà faite (étape sans lectures enregistrées) :
+    pour chaque piste, ses `per_track` plus gros bonnets espacés, lus par le lecteur de numéros.
+    Renvoie [{k, pid, numero, poids}]."""
+    import cv2
+    from pathlib import Path
+    from . import num_cnn
+    from .refine_ball import _context
+    from .video import open_video
+    from .world_fit import undistort_image
+    d = Path(job_dir)
+    video = next(d.glob("video.*"), None)
+    if video is None:
+        return []
+    _c, _track, k1 = _context(d)
+    reader = num_cnn.Reader.load()
+    wants = {}
+    for pid, p in players.items():
+        px = p.get("pix")
+        if px is None or px.shape[1] < 3:
+            continue
+        ok = np.where(np.isfinite(px[:, 0]) & (px[:, 2] >= rmin))[0]
+        chosen = []
+        for k in ok[np.argsort(-px[ok, 2])]:
+            if all(abs(int(k) - c) >= gap_k for c in chosen):
+                chosen.append(int(k))
+            if len(chosen) >= per_track:
+                break
+        for k in chosen:
+            wants.setdefault(k, []).append((pid, float(px[k, 0]), float(px[k, 1]), float(px[k, 2])))
+    cap = open_video(str(video))
+    reads = []
+    last = None
+    for i, k in enumerate(sorted(wants)):
+        f = int(f_start + k * stride)
+        if last is None or f < last or f - last > 30:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, f)
+        else:
+            for _ in range(f - last - 1):
+                cap.grab()
+        ok, fr = cap.read()
+        last = f
+        if not ok:
+            continue
+        fr = undistort_image(fr, k1)
+        crops, who = [], []
+        for pid, u, v, r in wants[k]:
+            cimg = num_cnn.crop(fr, u, v, r)
+            if cimg is not None:
+                crops.append(cimg)
+                who.append(pid)
+        if not crops:
+            continue
+        P = reader.proba(crops)
+        for pid, pr in zip(who, P):
+            lab = reader.classes[int(pr.argmax())]
+            if lab != "x" and float(pr.max()) >= 0.5:
+                reads.append({"k": int(k), "pid": pid, "numero": int(lab), "poids": float(pr.max())})
+        if i % 200 == 0:
+            log(f"      relecture des bonnets : {i}/{len(wants)} images")
+    cap.release()
+    return reads
+
+
+ACTOR_TYPES = ("passe", "tir", "coup franc")
+
+
+def fill_actors(events, players, fps, max_d=2.5):
+    """R69 : action sans joueuse attribuée (passe, tir, coup franc) : la joueuse de l'équipe de l'action la plus
+    proche du ballon au départ, si elle est à moins de `max_d` (reconstruction 3D). Renvoie le nombre complété."""
+    k_done = 0
+    for e in events:
+        if e.get("de") is not None or e.get("type") not in ACTOR_TYPES or e.get("equipe") not in ("A", "B"):
+            continue
+        x, y = e.get("x_depart_m"), e.get("y_depart_m")
+        if x is None or y is None or x == "" or not np.isfinite(float(x)):
+            continue
+        k = int(round(float(e.get("t_debut_s", 0)) * fps))
+        best = None
+        for pid, p in players.items():
+            if p.get("team") != e["equipe"]:
+                continue
+            tr = p["traj"]
+            for kk in (k, k - 1, k + 1, k - 2, k + 2, k - 3, k + 3):
+                if 0 <= kk < len(tr) and np.isfinite(tr[kk, 0]):
+                    d = float(np.hypot(tr[kk, 0] - float(x), tr[kk, 1] - float(y)))
+                    if d <= max_d and (best is None or d < best[0]):
+                        best = (d, pid)
+                    break
+        if best is not None:
+            e["de"] = best[1]
+            e["de_par"] = f"plus proche du ballon ({best[0]:.1f} m)"
+            k_done += 1
+    return k_done

@@ -435,21 +435,9 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         players, _roster = consolidate(players, cfg, fps, n, numbers=_nums, log=log)
         (out / "effectif.json").write_text(json.dumps(_roster, ensure_ascii=False), encoding="utf-8")
         if _asg is not None:
-            # R69 : numéro de chaque instant repris de la piste d'origine (le regroupement en effectif mélange
-            # parfois deux joueuses ; le raisonnement 3D, lui, ne numérote que les morceaux sûrs)
-            n3 = 0
-            for p in players.values():
-                arr = np.zeros(n, int)
-                tr = p["traj"]
-                for opid in p.get("pistes", []):
-                    key = opid if opid in _orig else (int(opid) if str(opid).isdigit() and int(opid) in _orig else None)
-                    if key is None:
-                        continue
-                    same = np.isfinite(tr[:, 0]) & (np.abs(_orig[key][:, 0] - tr[:, 0]) < 1e-6) & (np.abs(_orig[key][:, 1] - tr[:, 1]) < 1e-6)
-                    arr[same] = _asg[key][same]
-                p["num3d"] = arr
-                n3 += int((arr > 0).sum())
-            log(f"      identités 3D (R69) : {n3 / max(1, sum(int(np.isfinite(p['traj'][:, 0]).sum()) for p in players.values())) * 100:.0f} % du temps suivi avec un numéro")
+            from tracking3d import identity as _identity
+            _share = _identity.relabel(players, _asg, _orig, n)
+            log(f"      identités 3D (R69) : {100 * _share:.0f} % du temps suivi avec un numéro")
     except Exception as exc:  # noqa: BLE001
         log(f"      (effectif non consolidé : {exc})")
     prog(84, "Ballon : possession et reconstruction 3D")
@@ -471,6 +459,11 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         events = _audio_goals(Path(video), Path(out), events, _bxy, players, cfg, fps, float(start_s), log)
     except Exception as exc:  # noqa: BLE001
         log(f"      (buts au son non lus : {exc})")
+    try:
+        from tracking3d.identity import fill_actors
+        log(f"      actions attribuées à la joueuse la plus proche du ballon (R69) : {fill_actors(events, players, fps)}")
+    except Exception as exc:  # noqa: BLE001
+        log(f"      (actions non attribuées : {exc})")
     for e in events:
         k3 = int(round(e.get("t_debut_s", 0) * fps))
         for role in ("de", "vers"):
@@ -972,11 +965,37 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None,
     cfg, vcam, players, fps = c["cfg"], c["vcam"], c["players"], c["fps"]
     n, f_start, stride, fps_src, start_s = c["n"], c["f_start"], c["stride"], c["fps_src"], c["start_s"]
     roster = None
+    _asg = _orig = None
+    _id3 = {}
+    try:   # R69 : identités par raisonnement 3D (lectures de bonnet enregistrées, sinon relues dans la vidéo)
+        from tracking3d import identity as _identity
+        cache = out / "lectures_numeros.json"
+        reads = c.get("lectures")
+        if reads:
+            tid2pid = {t: pid for pid, p in players.items() for t in p.get("track_ids", [])}
+            reads = [dict(r, pid=tid2pid.get(r["track"])) for r in reads if tid2pid.get(r.get("track")) is not None]
+        elif cache.exists():
+            reads = json.loads(cache.read_text(encoding="utf-8"))
+        else:
+            reads = _identity.reread(out.parent, players, f_start, stride, log=log)
+            cache.write_text(json.dumps(reads), encoding="utf-8")
+        if reads:
+            _asg, _inf = _identity.solve(players, fps, reads)
+            _orig = {pid: np.asarray(p["traj"], float).copy() for pid, p in players.items()}
+            _id3 = {"lectures": len(reads), "chaines": _inf["chaines"], "chaines_numerotees": _inf["chaines_numerotees"]}
+            log(f"      identités 3D (R69) : {len(reads)} lectures, {_inf['chaines']} chaînes, {_inf['chaines_numerotees']} numérotées")
+    except Exception as exc:  # noqa: BLE001
+        _asg = None
+        log(f"      (identités 3D non calculées : {exc})")
     if effectif:
         # R43 : au plus 6 de champ + 1 gardienne par équipe ; numéros lus pris en compte dans le rangement
         from tracking3d.roster import consolidate
         players, roster = consolidate(players, cfg, fps, n, numbers=numbers, log=log)
         (out / "effectif.json").write_text(json.dumps(roster, ensure_ascii=False), encoding="utf-8")
+        if _asg is not None:
+            _share = _identity.relabel(players, _asg, _orig, n)
+            _id3["part_temps_numerote_pct"] = round(100 * _share, 1)
+            log(f"      identités 3D (R69) : {100 * _share:.0f} % du temps suivi avec un numéro")
     elif numbers:
         n0 = len(players)
         players = apply_numbers(players, numbers, cfg)
@@ -1004,6 +1023,11 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None,
             events = _audio_goals(_vid, Path(out), events, _bxy, players, cfg, fps, float(start_s), log)
     except Exception as exc:  # noqa: BLE001
         log(f"      (buts au son non lus : {exc})")
+    try:
+        from tracking3d.identity import fill_actors
+        log(f"      actions attribuées à la joueuse la plus proche du ballon (R69) : {fill_actors(events, players, fps)}")
+    except Exception as exc:  # noqa: BLE001
+        log(f"      (actions non attribuées : {exc})")
     for e in events:
         k3 = int(round(e.get("t_debut_s", 0) * fps))
         for role in ("de", "vers"):
@@ -1050,6 +1074,8 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None,
     res = out / "resume.json"
     summary = json.loads(res.read_text(encoding="utf-8")) if res.exists() else {}
     summary["joueuses"] = rows
+    summary["identites_3d"] = dict(_id3, actions_avec_joueuse=sum(1 for e in events if e.get("de")),
+                                   actions_numero_3d=sum(1 for e in events if e.get("numero_de_3d") or e.get("numero_vers_3d")))
     summary.update({
         "ballon_detecte_pct": round(100 * float(np.isfinite(ball2d[:, 0]).mean()), 1),
         "ballon_localise_pct": round(100 * float(np.isfinite(ball3d[:, 0]).mean()), 1),
