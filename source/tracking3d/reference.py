@@ -114,7 +114,7 @@ def _restart_score(players, cfg, fps, n, w_s):
     return abs(float(np.mean(left["A"])) - float(np.mean(left["B"])))
 
 
-def align_goals(whistles_s, goal_game_s, t_start, t_end, score_fn):
+def align_goals(whistles_s, goal_game_s, t_start, t_end, score_fn, goal_teams=None, detected=None):
     """Sifflet de REPRISE après chaque but (le chrono officiel repart à ce sifflet, au temps du but).
     Programmation dynamique : l'écart vidéo entre deux reprises = temps de jeu officiel + arrêts ; on attend
     ≈ 15 % d'arrêts courts + ≈ 20 s après le but, et on favorise les sifflets précédés d'une scène de
@@ -139,6 +139,13 @@ def align_goals(whistles_s, goal_game_s, t_start, t_end, score_fn):
                 if dead < GOAL_DEAD_MIN_S or dead > play * 0.8 + 45:
                     continue
                 cost = c + abs(dead - (play * (PLAY_STOP_RATIO - 1) + 20)) - 40 * sc[r]
+                # R60 : reprise reconnue par la détection des buts (scène de remise en jeu) : fort bonus si
+                # l'équipe qui a marqué est la même que sur la feuille, pénalité sinon (Q3 : 00:33 calé 49 s trop tôt)
+                if detected:
+                    d_ = next((t for rr, t in detected if abs(rr - r) <= 1.0), "absent")
+                    if d_ != "absent":
+                        same = goal_teams is None or d_ is None or d_ == goal_teams[k]
+                        cost += -60.0 if same else 60.0
                 if best is None or cost < best[2]:
                     best = (r, g, cost, path + [r])
             if best is not None:
@@ -169,8 +176,13 @@ def align_period(events, whistles_s, horn_s, ball_xy, players, cfg, fps):
     t_start = whistles_s[0] if whistles_s else 0.0
     t_end = horn_s if horn_s else min(n / fps, t_start + PERIOD_S * 1.5)
     goals = [e for e in events if e["type"].startswith("but")]
+    try:
+        det = [(g["reprise_s"], g["equipe"]) for g in detect_goals(whistles_s, ball_xy, players, cfg, fps, t_start=t_start)]
+    except Exception:  # noqa: BLE001
+        det = []
     restarts = align_goals(whistles_s, [e["temps_jeu_s"] for e in goals], t_start, t_end,
-                           lambda w: _restart_score(players, cfg, fps, n, w))
+                           lambda w: _restart_score(players, cfg, fps, n, w),
+                           goal_teams=[e["equipe"] for e in goals], detected=det)
     # points (temps de jeu, temps vidéo) : début, puis pour chaque but (moment du but, reprise)
     anchors = [(0.0, t_start)]
     prev_r = t_start

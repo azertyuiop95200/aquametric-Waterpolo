@@ -208,6 +208,11 @@ def official_events(events, ref, per, whistles_s, horn_s, ball_xy, players, cfg,
             other = "B" if e["equipe"] == "A" else "A"
             best.update(info, type=kind, equipe=e["equipe"], equipe_par="feuille de match (équipe sanctionnée)",
                         equipe_nom=noms.get(e["equipe"]), ballon_a=other if kind in ("exclusion", "penalty (faute)") else None)
+    # R60 : la feuille fait foi pour le nombre de buts : un « but » lu au son qui ne correspond à aucun but
+    # officiel redevient un tir cadré à vérifier
+    for ev in events:
+        if ev.get("type") == "tir" and ev.get("issue") == "but" and not ev.get("chrono_officiel"):
+            ev["issue"], ev["but_par"] = "cadré (issue à vérifier)", "but au son sans correspondance officielle"
     # R58 : supériorité numérique (6 contre 5) après chaque exclusion : 20 s de jeu pour l'autre équipe
     # (≈ 24 s de vidéo avec les arrêts courts), terminée plus tôt par un but. Convertie = but de l'équipe en
     # supériorité pendant ce temps.
