@@ -12345,3 +12345,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   à défaut : lignes refusées d'un import (ex. « rate » ambigu) corrigeables dans l'interface (pré-remplir une action du
   codage à l'instant de la ligne ?) plutôt que réimporter ; tableau « Distance renseignée » (3 colonnes, 318 px dans un
   cadre de 280 px à 390 px).
+
+### 2026-12-19 ~03:40–04:30 UTC (passage 376)
+- Audit : CI de main verte (29e24a5) ; 7a49f83 en CI. Passage 375 avait laissé `agent/p2-685` (CI verte à 03:4x) sans
+  avancer main → main avancée en fast-forward jusqu'à 90deb3e (P2-685 + journal 375). Aucun item marqué EN COURS.
+  P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Traité : **P2-686** (lignes rejetées du dernier import de stats rappelées sur `/statistiques` après rechargement,
+  au lieu de disparaître après le premier affichage ; fichier retiré avec le match).
+- Non traité : « tableau Distance renseignée 3 colonnes à 318 px dans 280 px » (piste 375) — tableau non retrouvé
+  sans reproduction (le libellé n'apparaît que dans une tuile `mini()` de `player-metrics-v122.js` et dans
+  `services/measurement_report.LABELS`) : le prochain passage doit préciser la page (sonde Chromium à 390 px).
+- Tests : 4 ajoutés (3 échouent sans le correctif) ; ciblés stats / import / suppression / codage (111 fichiers) :
+  597 passés, 22 ignorés ; CI GitHub sur `agent/p2-686`.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : corriger une ligne rejetée directement dans l'interface (pré-remplir une action du codage à l'instant de
+  la ligne) ; rappel des lignes rejetées aussi dans l'export HTML/ZIP du rapport ? (aujourd'hui `noprint`, page seulement).
