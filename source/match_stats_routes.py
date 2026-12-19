@@ -885,27 +885,51 @@ def _remember_import(match: Match, coding, summary: dict) -> dict:
     return summary
 
 
-def _last_import_html(match: Match, coding) -> str:
-    """Rappel persistant des lignes rejetées au dernier import (rien si aucune ligne rejetée)."""
+def _last_import_rejections(match: Match):
+    """(données du dernier import, nombre de lignes rejetées, raisons ≤ 20) ou None s'il n'y a rien à rappeler."""
     import json
     try:
         data = json.loads(_import_log_path(match).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return ""
+        return None
     if not isinstance(data, dict) or data.get("owner_id") != int(match.owner_id) \
             or data.get("team_id") != int(match.team_id or 0):
-        return ""
+        return None
     summary = data.get("summary") if isinstance(data.get("summary"), dict) else {}
-    count = int(summary.get("error_count") or 0)
-    errors = [str(e) for e in (summary.get("errors") or [])][:20]
+    try:
+        count = int(summary.get("error_count") or 0)
+    except (TypeError, ValueError):
+        return None
     if count <= 0:
+        return None
+    return data, count, [str(e) for e in (summary.get("errors") or [])][:20]
+
+
+def _last_import_text(match: Match) -> str:
+    """P2-688 : même rappel en une ligne de texte (README de l'export)."""
+    found = _last_import_rejections(match)
+    if not found:
         return ""
+    data, count, _ = found
+    return (f"Dernier import de stats ({data.get('at') or 'date inconnue'}) : "
+            f"{count} {pl(count, 'ligne ou fichier rejeté', 'lignes ou fichiers rejetés')}, "
+            f"{pl(count, 'non compté', 'non comptés')} dans ce rapport (raisons dans rapport_statistique.html).")
+
+
+def _last_import_html(match: Match, coding) -> str:
+    """Rappel persistant des lignes rejetées au dernier import (rien si aucune ligne rejetée).
+    P2-688 : plus « noprint » : un rapport imprimé ou exporté doit aussi dire que des lignes manquent (replié, seul le
+    résumé s'imprime)."""
+    found = _last_import_rejections(match)
+    if not found:
+        return ""
+    data, count, errors = found
     lines = "".join(f"<li>{escape(e)}</li>" for e in errors)
     more = count - len(errors)
     revision = int(getattr(coding, "revision", 0) or 0) if coding else 0
     changed = (' Le codage a été modifié depuis : vérifier si ces lignes ont été recodées.'
                if data.get("revision") != revision else '')
-    return (f'<details id="lastImportRejections" class="noprint" style="font:14px system-ui;margin:10px 28px;'
+    return (f'<details id="lastImportRejections" style="font:14px system-ui;margin:10px 28px;'
             f'padding:8px 14px;border-radius:10px;border:1px solid #f59e0b;background:rgba(245,158,11,.08)">'
             f'<summary style="cursor:pointer"><b>Dernier import ({escape(str(data.get("at") or ""))}) :</b> '
             f'{count} {pl(count, "ligne ou fichier rejeté", "lignes ou fichiers rejetés")}, '
@@ -1105,8 +1129,14 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
                  + ("(longueur réglée pour ce match)." if pool_length(db, match.id) else "(défaut de la catégorie)."))
     with zipfile.ZipFile(zip_buffer, "a", zipfile.ZIP_DEFLATED) as archive:
         try:
-            archive.writestr(f"{root}/07_statistiques/rapport_statistique.html", build_stats_report(db, match))
+            _report = build_stats_report(db, match)
+            _rejected = _last_import_html(match, coding)  # P2-688 : lignes rejetées au dernier import, non comptées
+            if _rejected:
+                _report = _report.replace("<body>", "<body>" + _rejected, 1)
+            archive.writestr(f"{root}/07_statistiques/rapport_statistique.html", _report)
             notes.append("rapport_statistique.html : rapport complet (identique à la page Statistiques).")
+            if _last_import_text(match):
+                notes.append(_last_import_text(match))
         except Exception as exc:  # le reste de l'export reste utile ; l'échec est écrit, pas masqué
             notes.append(f"rapport_statistique.html : non généré ({type(exc).__name__}: {str(exc)[:200]}).")
         if coding and coding.event_count:

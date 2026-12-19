@@ -3667,6 +3667,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (capture) dans `premium-product.js` : à la première ouverture, même essai (largeur naturelle gardée seulement si elle
   tient). Chromium 390 px (tableau injecté) : court → 318 px ; nom long insécable → 720 px gardés (1273 px de contenu).
   Test ajouté à `tests/test_video_parts_table_mobile_p2_684.py`.
+- [x] **P2-688** (passage 377, piste du passage 376) Le rappel des lignes rejetées au dernier import de stats (P2-686)
+  était `noprint` et absent de l'export ZIP : un rapport imprimé / PDF ou le `07_statistiques/rapport_statistique.html`
+  exporté ne disait pas que des lignes du fichier manquaient. FAIT : `match_stats_routes._last_import_rejections` (lecture
+  commune) + `_last_import_text` ; bloc `#lastImportRejections` imprimable (replié → seul le résumé « N lignes rejetées,
+  non comptées » s'imprime) ; `append_statistics_to_zip` insère le bloc dans le rapport exporté et une ligne dans
+  `07_statistiques/README.txt`. Rien sans ligne rejetée. `tests/test_stats_import_rejections_kept_p2_686.py` (+2, 1
+  échoue sans le correctif).
 - [x] **P1-687** (passage 377, échec intermittent noté au passage 376) Import d'un fichier illisible parfois refusé
   avec « ne contient que du son » : ffmpeg devine certains octets quelconques (≈ 1 fichier aléatoire de 4 Ko sur 4 000)
   comme du son `ea_cdata` « detected only with low score of 12, misdetection possible! » → message faux, et

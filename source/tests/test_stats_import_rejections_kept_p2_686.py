@@ -72,3 +72,37 @@ def test_other_account_never_sees_it_and_deleted_with_match():
     r = owner.post(f"/matches/{mid}/supprimer", data={"confirmation": "supprimer"}, follow_redirects=False)
     assert r.status_code in (302, 303), r.text
     assert not path.exists()
+
+
+def test_p2_688_reminder_printed_and_in_export_zip():
+    """P2-688 : le rappel était `noprint` et absent de l'export ZIP → rapport imprimé / exporté sans dire que des
+    lignes du fichier manquaient."""
+    import io
+    import zipfile
+    client = _client()
+    mid = _import(client, CSV_WITH_BAD)
+    page = client.get(f"/matches/{mid}/statistiques").text
+    start = page.index('id="lastImportRejections"')
+    tag = page[page.rindex("<details", 0, start):page.index(">", start)]
+    assert "noprint" not in tag
+    r = client.get(f"/matches/{mid}/analysis/export.zip")
+    assert r.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+        report = next(n for n in z.namelist() if n.endswith("07_statistiques/rapport_statistique.html"))
+        readme = next(n for n in z.namelist() if n.endswith("07_statistiques/README.txt"))
+        html = z.read(report).decode("utf-8")
+        notes = z.read(readme).decode("utf-8")
+    assert 'id="lastImportRejections"' in html and "danse" in html
+    assert "1 ligne ou fichier rejeté, non compté dans ce rapport" in notes
+
+
+def test_p2_688_no_reminder_in_zip_without_rejection():
+    import io
+    import zipfile
+    client = _client()
+    mid = _import(client, "periode,chrono,equipe,joueur,type,issue\n1,7:00,A,4,tir,but\n")
+    with zipfile.ZipFile(io.BytesIO(client.get(f"/matches/{mid}/analysis/export.zip").content)) as z:
+        readme = next(n for n in z.namelist() if n.endswith("07_statistiques/README.txt"))
+        html = next(n for n in z.namelist() if n.endswith("07_statistiques/rapport_statistique.html"))
+        assert "rejeté" not in z.read(readme).decode("utf-8")
+        assert 'id="lastImportRejections"' not in z.read(html).decode("utf-8")
