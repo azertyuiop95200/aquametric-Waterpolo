@@ -12597,3 +12597,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : accélérer `autocalib` (jacobienne analytique ou moins d'itérations), test de bout en bout sans
   simulation (vidéo 12 s, pas 1 s) maintenant que le suivi est rapide.
+
+
+### 2026-12-19 ~11:40–12:30 UTC (passage 384)
+- Audit : CI de main verte (0a89536) au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- **P2-699** (proposé au passage 383) : calibration automatique 34,4 s -> 23,6 s par plage, résultat identique au bit
+  près (résidus vectorisés + jacobienne groupée dans `_pose_from_rope`). CI VERTE sur `agent/p2-699` -> main.
+- Test de bout en bout SANS simulation proposé au passage 383 RÉALISÉ (vidéo 12 s, 12 joueuses, pas 1 s) : suivi juste
+  (positions ≤ 0,4 m, distance par piste à 2 %) mais rapport 36 m pour 42 m -> **P1-700** traité (une image manquée
+  coupait la piste) ; test permanent `tests/test_tracking_end_to_end_real_p1_700.py`.
+- Sonde entrée 2 (2 fichiers de 12 s, pas 1 s, sans simulation) : 84 / 85 m affichés pour 84 m de vérité, calibration
+  par partie 0,02 m, 12,0 joueuses par image : sans défaut.
+- Constaté, NON traité (bruit de mesure, libellé « à vérifier ») : vitesse max affichée 0,80–0,86 m/s pour 0,73 m/s
+  vraie au pas 1 s (pas de lissage à ce pas : fenêtre ~1 s = 1 image) ; une tenue sur 2 s ne ramène qu'à 0,76–0,82.
+- Tests : 8 ajoutés (3 fichiers) ; suite locale complète : 4 585 passés, 22 ignorés (rapidocr désélectionné).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : `_bundle` / `_bundle_refine` (~11 s restantes de calibration), lissage au pas 1 s pour la vitesse max.
