@@ -905,6 +905,47 @@ def _last_import_rejections(match: Match):
     return data, count, [str(e) for e in (summary.get("errors") or [])][:20]
 
 
+def _recode_query(row: dict) -> str:
+    """P2-689 : paramètres de pré-remplissage de la page de codage, seulement pour des valeurs sûres (rien n'est
+    deviné : période 1–5, chrono m:ss, équipe A/B, bonnet 1–14 ; le reste est laissé à saisir)."""
+    import re
+    from urllib.parse import urlencode
+    q = {}
+    per = str(row.get("periode") or "").strip()
+    if re.fullmatch(r"[1-5]", per):
+        q["periode"] = per
+    chrono = str(row.get("chrono") or "").strip()
+    if re.fullmatch(r"\d{1,2}:[0-5]\d", chrono):
+        q["chrono"] = chrono
+    team = str(row.get("equipe") or "").strip().upper()
+    if team in ("A", "B"):
+        q["equipe"] = team
+    cap = str(row.get("joueur") or "").strip()
+    if re.fullmatch(r"\d{1,2}", cap) and 1 <= int(cap) <= 14:
+        q["bonnet"] = str(int(cap))
+    q["ligne"] = str(row.get("error") or "")[:260]
+    return urlencode(q)
+
+
+def _recode_links_html(match: Match, recode) -> str:
+    if not isinstance(recode, list):
+        return ""
+    items = []
+    for row in recode[:20]:
+        if not isinstance(row, dict) or not row.get("error"):
+            continue
+        label = " ".join(x for x in (f'P{row.get("periode")}' if row.get("periode") else "", row.get("chrono") or "",
+                                     row.get("equipe") or "", f'#{row.get("joueur")}' if row.get("joueur") else "",
+                                     row.get("type") or "", row.get("issue") or "") if x)
+        items.append(f'<li><a href="/matches/{int(match.id)}/codage?{escape(_recode_query(row))}">'
+                     f'Coder à la main : {escape(label[:120] or str(row["error"])[:80])}</a></li>')
+    if not items:
+        return ""
+    return ('<p class="noprint" style="margin:6px 0 0"><b>Coder ces actions à la main</b> (page de codage '
+            'pré-remplie : période, chrono, équipe, bonnet ; l\'action reste à choisir) :</p>'
+            f'<ul class="noprint">{"".join(items)}</ul>')
+
+
 def _last_import_text(match: Match) -> str:
     """P2-688 : même rappel en une ligne de texte (README de l'export)."""
     found = _last_import_rejections(match)
@@ -924,6 +965,7 @@ def _last_import_html(match: Match, coding) -> str:
     if not found:
         return ""
     data, count, errors = found
+    recode_html = _recode_links_html(match, data.get("summary", {}).get("recode"))
     lines = "".join(f"<li>{escape(e)}</li>" for e in errors)
     more = count - len(errors)
     revision = int(getattr(coding, "revision", 0) or 0) if coding else 0
@@ -937,7 +979,7 @@ def _last_import_html(match: Match, coding) -> str:
             f'<p style="margin:6px 0 0">Corriger ces lignes dans le fichier puis le réimporter, ou les coder à la '
             f'main.{changed}</p>'
             f'{"<ul>" + lines + "</ul>" if lines else ""}'
-            + (f'<p>… et {nb(more, "autre", "autres")}.</p>' if more > 0 else '') + '</details>')
+            + (f'<p>… et {nb(more, "autre", "autres")}.</p>' if more > 0 else '') + recode_html + '</details>')
 
 
 def _import_counts(summary):
@@ -1012,7 +1054,7 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
                        + ((lambda n: f' Feuille de totaux : {n} {"joueuse enregistrée" if n < 2 else "joueuses enregistrées"}.')(int(summary.get("box_players", 0))) if summary.get("box_players") else '') +
                        (f' {escape(str(summary["team_sheet"]))}.' if summary.get("team_sheet") else '') +
                        f'{"<ul>" + lines + "</ul>" if lines else ""}{f"<p>… et {more_txt}.</p>" if more > 0 else ""}'
-                       f'{conflict_html}</div>')
+                       f'{conflict_html}{_recode_links_html(match, summary.get("recode"))}</div>')
     else:
         import_html = _last_import_html(match, _coding(db, match.id))
     menu = ("position:absolute;z-index:20;margin-top:6px;display:grid;gap:2px;padding:6px;border:1px solid #8884;"
@@ -1779,6 +1821,9 @@ async def coding_import(
     if mode == "ajouter" and coding and coding.csv_text:
         sources.insert(0, ("codage existant", coding.csv_text))
     conflicts: list[str] = []
+    from analytics.app_bridge import REJECTED_ROWS, rejected_row_for
+    raw_rows: dict = {}
+    _sink = REJECTED_ROWS.set(raw_rows)  # P2-689 : champs bruts des lignes rejetées (pré-remplir le codage)
     try:
         period_s, overtime_s = _period_settings(db, match.id)
         text, parsed, errors, duplicates = merge_csv_files(sources, conflicts=conflicts, aliases=aliases,
@@ -1791,6 +1836,13 @@ async def coding_import(
                                                            swapped_files=swap_names)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
+    finally:
+        REJECTED_ROWS.reset(_sink)
+    recode = []
+    for err in errors:
+        fields = rejected_row_for(err, raw_rows)
+        if fields and len(recode) < 20:
+            recode.append({"error": err[:260], **fields})
     errors = box_errors + errors
     if not parsed:
         detail = "Aucun événement valide dans le(s) fichier(s). " + " · ".join(errors[:5])
@@ -1827,7 +1879,8 @@ async def coding_import(
                                        "video_checks": [c[:260] for c in video_checks[:6]],
                                        "ignored_columns": [c[:400] for c in ignored_columns[:10]],
                                        "box_checks": [c[:400] for c in box_checks[:6]],
-                                       "box_warnings": [c[:500] for c in box_warnings[:4]]})
+                                       "box_warnings": [c[:500] for c in box_warnings[:4]],
+                                       "recode": recode})
     if "application/json" in (request.headers.get("accept") or ""):
         return {"ok": True, "evenements": len(parsed), "feuille_joueuses": len(box_rows), "doublons": duplicates,
                 "erreurs": errors[:50],

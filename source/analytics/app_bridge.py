@@ -8,6 +8,20 @@ import re
 
 from .translit import fold_ascii
 import io
+from contextvars import ContextVar
+
+# P2-689 : lignes brutes des lignes rejetées, pour proposer de les coder à la main (page de codage pré-remplie).
+# L'appelant pose un dict ; `_merge_rows` y range {« fichier, ligne N : » : champs bruts}. Aucun effet sinon.
+REJECTED_ROW_FIELDS = ('periode', 'chrono', 'equipe', 'joueur', 'type', 'issue')
+REJECTED_ROWS: ContextVar = ContextVar('aquametric_rejected_rows', default=None)
+
+
+def rejected_row_for(error: str, sink: dict | None):
+    """Champs bruts de la ligne d'un message de rejet « fichier, ligne N : … » (None si inconnue)."""
+    if not sink or not isinstance(error, str):
+        return None
+    head, sep, _ = error.partition(' : ')
+    return sink.get(head + ' :') if sep else None
 
 from analytics.events import NOT_CODED, cap_ref, ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, POSSESSION_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, load_events, missing_regular_periods, shootout_summary, split_shootout, drop_outside_positions
 from analytics.xlsx_import import is_workbook, is_xlsx, xlsx_sheets, xlsx_to_csv
@@ -4173,6 +4187,10 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
     # P1-376 : un penalty (situation tirée du type d'action) ne dit pas que la source code les situations de jeu.
     sit_open = not any(str(r.get('situation') or '').strip().lower() not in ('', 'penalty', SHOOTOUT)
                        for _, r in rows if not r.get('_erreur'))
+    sink = REJECTED_ROWS.get()
+    if sink is not None:
+        for n, r in rows:
+            sink.setdefault(f'{label}, ligne {n} :', {k: str(r.get(k) or '').strip()[:40] for k in REJECTED_ROW_FIELDS})
     for index, (n, row) in enumerate(rows):
         board = row.pop('_tableau', False)
         if row.pop('_penalty_nu', False) and bare_penalties is not None and row.get('_erreur'):

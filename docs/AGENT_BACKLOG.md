@@ -3667,6 +3667,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (capture) dans `premium-product.js` : à la première ouverture, même essai (largeur naturelle gardée seulement si elle
   tient). Chromium 390 px (tableau injecté) : court → 318 px ; nom long insécable → 720 px gardés (1273 px de contenu).
   Test ajouté à `tests/test_video_parts_table_mobile_p2_684.py`.
+- [x] **P2-689** (passage 377, piste des passages 375–376) Une ligne rejetée à l'import de stats ne pouvait être
+  corrigée qu'en modifiant le fichier puis en le réimportant. FAIT : `analytics/app_bridge.REJECTED_ROWS` (ContextVar,
+  aucun effet si non posé) ← `_merge_rows` range les champs bruts de chaque ligne ; `rejected_row_for(message, …)` ;
+  `coding_import` garde ≤ 20 `recode` dans le résumé ; `_recode_links_html` (bandeau immédiat + rappel
+  `#lastImportRejections`, `noprint`) → liens « Coder à la main : P1 6:00 B #5 danse but » vers
+  `/matches/{id}/codage?periode=&chrono=&equipe=&bonnet=&ligne=` ; seules des valeurs sûres sont reprises (période 1–5,
+  chrono m:ss, équipe A/B, bonnet 1–14), l'action reste à choisir ; `templates/match_coding.html` pré-remplit période,
+  chrono, équipe, bonnet et affiche la ligne rejetée dans `#msg`. Contrôlé dans Chromium (390 px : pas de débordement,
+  pré-remplissage correct, aucune erreur JS ; liens masqués à l'impression). `tests/test_stats_import_recode_link_p2_689.py` (3).
 - [x] **P2-688** (passage 377, piste du passage 376) Le rappel des lignes rejetées au dernier import de stats (P2-686)
   était `noprint` et absent de l'export ZIP : un rapport imprimé / PDF ou le `07_statistiques/rapport_statistique.html`
   exporté ne disait pas que des lignes du fichier manquaient. FAIT : `match_stats_routes._last_import_rejections` (lecture
