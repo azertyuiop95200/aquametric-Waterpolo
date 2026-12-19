@@ -12307,3 +12307,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   à défaut, sondes Chromium : page résultat après analyse COMPLÈTE d'une vidéo multi-fichiers à 390 px ; erreur YouTube
   sur une partie 2 après une partie 1 lisible (l'alerte reste affichée en revenant à la partie 1 : à affiner) ; refus
   « rate » ambigu : proposer de corriger la ligne dans l'interface plutôt que réimporter ?
+
+### 2026-12-19 ~02:40–03:30 UTC (passage 375)
+- Audit : CI « AquaMetric V12.2 CI » de main en cours au départ (29e24a5, journal 374 ; 3561d25 verte). Aucun item marqué
+  EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Pistes du passage 374 traitées par sondes Chromium (uvicorn local, iPhone 13 / 390 px) :
+  (1) codage YouTube multi-liens avec lecteur simulé (route `iframe_api`) : erreur 150 sur la partie 2 puis retour à la
+  partie 1 → alerte restée affichée → **P2-683** ; (2) page résultat après analyse COMPLÈTE d'une vidéo importée en
+  2 fichiers ffmpeg (15 s + 12 s, `category=Men`) : rapport cohérent (27,0 s, candidats « à vérifier », KPI « — · non
+  mesuré », doublon de fichier identique refusé avec sa raison) mais tableau des parties à 720 px → début / durée hors
+  écran → **P2-684**. `/suivi`, `/codage`, `/statistiques` du même match à 390 px : aucun débordement, aucune erreur
+  console (le menu Exporter fermé a une boîte hors écran mais `scrollWidth` = 390 : pas un défaut).
+- Vérifié sans défaut : colonne `pertes_30s` (P2-677) — un seul tableur joueurs (`analytics/stats_export.players_csv`),
+  pas de variante « Excel FR » séparée : rien à faire.
+- Tests : 5 ajoutés (2 fichiers, échouent sans les correctifs), 1 clé de cache mise à jour ; ciblés YouTube / codage :
+  89 passés ; résultat / tableaux / parties vidéo (42 fichiers) : 224 passés ; suite locale complète lancée ; CI GitHub
+  sur `agent/p2-683` puis `agent/p2-684` (contient les 2 items).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : lignes refusées d'un import (ex. « rate » ambigu) corrigeables dans l'interface (pré-remplir une action du
+  codage à l'instant de la ligne ?) plutôt que réimporter ; tableau « Distance renseignée » (3 colonnes, 318 px dans un
+  cadre de 280 px à 390 px) ; sonde Chromium des tableaux de 5 colonnes en `<details>` ouverts après chargement (restent
+  à 720 px : la mesure ne se fait qu'au chargement).
