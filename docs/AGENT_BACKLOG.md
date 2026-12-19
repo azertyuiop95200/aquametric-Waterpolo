@@ -3738,6 +3738,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `analytics/spatial.py::track_physics` : un pas > 1,5 × le pas médian compte dans la distance mais plus dans la vitesse
   max ni les sprints (`NOMINAL_STEP_FACTOR`). Sonde rejouée : 0,97 / 0,99 m/s, distances inchangées.
   Tests : `tests/test_max_speed_gap_step_p1_703.py` (3).
+- [x] **P2-709** (passage 392, suite de P2-708) Calibration automatique : l'ajustement INITIAL `_bundle` (premier
+  bloc, départs focale ×0,8 et ×1,25) s'arrêtait TOUJOURS à `max_nfev` = 150 (status 0, ~2,1 s par départ) : la fin
+  n'améliorait le coût que de ~0,01 % (957,7 -> 957,3), même en partant de la vraie focale, et `_bundle_refine` qui suit
+  repart de cette solution et converge seul (~23 itérations). NB : le profil du passage 392 (banc 30 s, 10 i/s) montre
+  `_pose_from_rope` à ~1,8 s seulement par plage (et non ~8 s), `_bundle` ~4–7 s = premier poste. FAIT :
+  `BUNDLE_INIT_FTOL` = 1e-5 (tolérance relative sur le coût) pour ce seul ajustement initial ; `_bundle_refine` garde 1e-8.
+  150 -> 43 / 67 évaluations. Banc vérité terrain (max erreur bassin bord opposé / proche, avant -> après) : 30 s zoom 0
+  0,113 / 0,119 -> 0,114 / 0,115 m (15,0 -> 13,2 s) ; zoom 0,5 0,219 / 0,179 -> 0,219 / 0,179 m (14,1 -> 12,8 s) ;
+  bassin 30 m 0,317 / 0,201 -> 0,317 / 0,199 m (13,6 -> 11,3 s) ; 60 s (blocs) zoom 0 0,126 / 0,165 -> 0,119 / 0,108 m ;
+  60 s zoom 0,5 0,223 / 0,192 -> 0,214 / 0,221 m (27,5 -> 24,2 s) — variations d'échantillonnage, sans biais ; écart de
+  calibration et contrôle de longueur identiques. Plafond `max_nfev` = 40 essayé : même précision sur 30 s, écarté
+  (arrêt aveugle, sans critère de convergence). `tests/test_autocalib_bundle_init_ftol_p2_709.py` (2 tests, échouent
+  sans le correctif).
 - [x] **P2-708** (passage 391, suite de P2-699 / P2-702) Calibration automatique : l'ajustement global
   (`_bundle` / `_bundle_refine`, ~7,4 s par plage de 30 s) dérivait par différences finies groupées
   (`jac_sparsity`). FAIT : jacobienne ANALYTIQUE creuse `tracking3d/autocalib._reprojection_jacobian` (dérivée du
@@ -12783,3 +12796,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : `_pose_from_rope` (~8 s restants par plage, reprise `least_squares` des 6 minima), `knnMatch` de la
   calibration (~2 s), `camera_motion._match` (~0,05 s / image, à décider sur vraie vidéo).
+
+
+### 2026-12-19 ~19:40–20:20 UTC (passage 392)
+- Audit : CI de main verte (a2a77c4) au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain ; P1-644 et P2-202 inchangés.
+- Profil réel de `auto_calibrate` (banc 30 s, 10 i/s, 19–21 s) : `_bundle` 4–7 s, `knnMatch` 2,7 s, `_pose_from_rope`
+  1,8 s, `_vertical_segments` 1,7 s -> **P2-709** : arrêt de l'ajustement initial à 1e-5 de baisse relative du coût
+  (~3 s de moins par plage, précision bassin inchangée sur 5 bancs vérité terrain).
+- Environnement : `pip install --break-system-packages -r source/requirements.txt` fonctionne (fastapi absent au départ).
+- Tests : 2 ajoutés ; ciblés calibration / suivi / 3D ; suite complète : CI GitHub VERTE sur `agent/p2-709` -> main.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : `knnMatch` de la calibration (~2,7 s / plage), `_vertical_segments` (~1,7 s), `camera_motion._match`.
