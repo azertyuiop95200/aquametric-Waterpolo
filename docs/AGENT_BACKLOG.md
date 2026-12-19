@@ -12409,3 +12409,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : tableau « Distance renseignée » (piste 375, page à préciser par sonde Chromium à 390 px d'un match avec
   suivi) ; autres usages de `os.urandom` comme « vidéo illisible » dans les tests (5 fichiers) désormais couverts par P1-687.
+
+### 2026-12-19 ~05:40–06:20 UTC (passage 378)
+- Audit : CI de main en cours (91047d9) au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sondes de justesse (TestClient, entrée 2 « plusieurs fichiers de stats ») sans défaut trouvé : 2 CSV P1-P2 / P3-P4
+  (score, tirs, cadrés, % arrêts = arrêts / (arrêts + buts), supériorités / infériorités, exports CSV équipes / joueuses /
+  périodes cohérents entre eux) ; issue « rate » refusée avec lien « Coder à la main » ; même fichier importé deux fois
+  → 12 doublons ignorés, score inchangé ; colonne « Time » ambiguë refusée avec explication ; but 10 s après une
+  exclusion adverse sans situation codée → « supériorité probable : situation à vérifier » (P1-113) ; tir codé
+  « superiorite » sans exclusion adverse → signalé. Sonde Chromium 360 / 390 px de /statistiques, /codage, résultat,
+  /matches/new, /modifier, /stats/import : plus aucun débordement de page.
+- Traité : **P3-690** (journal de « Coder le match » : défilement horizontal de 2 px à 390 px et 32 px à 360 px, boutons
+  ▶ ✎ ✕ coupés → marges de cellules réduites sous 420 px, contrôlé dans Chromium 306/306 et 336/336).
+- Tests : 1 ajouté ; ciblés codage (116) et mobiles codage : passés. CI GitHub VERTE sur `agent/p3-690` (cd0a415) → main avancée en fast-forward.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : tableau joueuses `player-metrics-v122.js` (17 colonnes, piste « Distance renseignée » du passage 375) à
+  sonder sur un match AVEC suivi vidéo (vidéo synthétique ffmpeg + analyse réelle).
