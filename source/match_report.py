@@ -228,7 +228,7 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                     pnum = int(dg) if dg and "?" not in lab else None
                 if tn in teams and pnum not in (None, ""):
                     pa = players.setdefault((tn, int(pnum)), _new_player(tn, int(pnum)))
-                    if e.get("nom_officiel"):
+                    if e.get("nom_officiel") and not pa.get("nom"):
                         pa["nom"] = e.get("nom_officiel")
                     if key:
                         pa[key] += 1
