@@ -96,7 +96,7 @@ def test_calibrate_track_and_report_end_to_end(tmp_path, monkeypatch):
     assert status["status"] == "done", status
     report = client.get(f"/matches/{match_id}/statistiques").text
     assert 'id="spatial"' in report and "distance suivie" in report and "Suivi vidéo calibré inclus" in report
-    assert "changement_de_cote" in report and "inconnu" in report     # mi-temps non renseignée : dit, pas deviné
+    assert "Changement de côté" in report and "inconnu" in report     # mi-temps non renseignée : dit, pas deviné
     assert "NON FIABLE" not in report                                   # bonnets bien distincts (P1-96)
     # P1-96 : couleurs d'équipe non séparées -> le rapport le dit au lieu de présenter des mesures par équipe.
     import json

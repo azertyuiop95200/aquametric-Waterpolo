@@ -396,7 +396,9 @@ def _run_parts(db: Session, row: MatchTracking, video: Path, cal: dict, pool: Po
     errs = [p["erreur_m"] for p in per_part if p.get("erreur_m") is not None]
     cal = {**cal, "methode": "automatique par partie", "parties": per_part,
            "erreur_m": max(errs) if errs else None,
-           "erreur_mesurable": all(len(p.get("points") or []) > 4 for p in per_part)}
+           # P1-698 : repères PROJETÉS depuis la caméra trouvée dans chaque partie (comme `_auto_calibration`) : leur
+           # écart ne mesure rien, même avec plus de 4 repères. Avant : « mesurable » affiché à tort en multi-fichiers.
+           "erreur_mesurable": False}
     row.calibration_json = json.dumps(cal)
     row.calibration_error_m = cal["erreur_m"]
     db.commit()

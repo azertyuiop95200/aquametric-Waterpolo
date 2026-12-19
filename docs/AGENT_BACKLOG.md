@@ -3462,6 +3462,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   531 tests de détection / suivi passés. `tests/test_detect_big_blob_speed_p1_695.py` (3 tests, 2 échouent sans le
   correctif). Reste : calibration automatique ~27 s par plage (moindres carrés `autocalib.py::res`, coût fixe).
 
+- [x] **P1-698 Vidéo en plusieurs fichiers : écart de calibration automatique présenté comme « mesurable »** (passage
+  383, sonde entrée 2 « deux fichiers vidéo -> /suivi/lancer » SANS simulation : 2 × 20 s, calibration automatique
+  par partie réussie, 12,0 joueuses par image, 147 m par équipe pour ~153 m de vérité). `_run_parts` déduisait
+  « mesurable » du nombre de repères (> 4) alors qu'ils sont PROJETÉS depuis la caméra trouvée (P1-340) : rapport
+  « erreur_calibration_mesurable True » contradictoire avec « côté caméra non contrôlé ». FAIT : toujours « non »
+  (`tracking_routes._run_parts`), comme une vidéo d'un seul fichier. Test dans
+  `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
+
 ### P2 — exhaustivité
 
 - [x] **P2-646** (passage 366, entrées 1/2 « fichier(s) de stats », feuille de match type World Aquatics / FINA) Sonde
@@ -5738,6 +5746,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `services/unified_timeline.py`, `services/tactics_link._confidence` — affichage seulement) ;
   `tests/test_french_decimals_p3_696.py` (3 tests), `test_auto_calibration_error_p1_340`, `test_tracking_team_split_note`,
   `test_analytics_tactics_link` mis au nouveau format (mêmes contrôles, virgule au lieu du point).
+- [x] **P3-697 Qualité du suivi vidéo affichée avec des clés internes** (passage 383, même sonde) : « images_perdues »,
+  « separation_couleurs 42.363 », « tailles_clusters [479, 481] », « erreur_calibration_mesurable True ». FAIT :
+  libellés français, oui / non, virgule, « 479 / 481 » (`analytics/report._tq_label` / `_tq_value`) ;
+  `tests/test_tracking_quality_labels_p3_697.py` ; `test_tracking_routes` cherche « Changement de côté » (même contrôle).
 - [ ] **P3-1** Code mort : `capture_turbo_routes_v4…v15` — VÉRIFIÉ passage 3 : chaîne d'héritage v4→v5→…→v16, toutes
   importées (et par des tests + `live-browser-capture-e2e.yml`) : pas supprimables sans aplatir la chaîne (gros chantier).
   `analysis_input_routes_v2.create_flexible_uploaded_match`/`create_flexible_url_analysis` masquées,

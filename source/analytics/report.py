@@ -165,6 +165,41 @@ def half_pool_svg(shots, pool, colour, w=360, S=None):
     return ''.join(out)
 
 
+# P3-697 : qualité du suivi vidéo affichée avec des libellés français et des valeurs lisibles (avant : clés internes
+# « images_perdues », « erreur_calibration_mesurable True », « separation_couleurs 42.363 », « tailles_clusters [479, 481] »).
+TRACKING_QUALITY_LABELS = {
+    'images': 'Images analysées', 'images_perdues': 'Images perdues (caméra non retrouvée)',
+    'objets_fixes_retires': 'Objets fixes retirés (non-joueuses immobiles)',
+    'erreur_calibration_m': 'Écart de calibration (m)',
+    'erreur_calibration_mesurable': 'Écart mesuré sur des repères indépendants',
+    'precision_calibration': 'Précision de la calibration',
+    'separation_couleurs': "Séparation des couleurs d'équipe",
+    'tailles_clusters': 'Têtes détectées par couleur de bonnet',
+    'moy_joueuses_par_image': 'Joueuses suivies par image (moyenne)',
+    'calibration_par_partie': 'Calibration par partie', 'correction_hauteur_tete': 'Correction de hauteur de tête',
+    'parties_non_mesurees': 'Parties de la vidéo non mesurées', 'equipes_entre_parties': "Équipes d'une partie à l'autre",
+    'changement_de_cote': 'Changement de côté', 'attribution_equipes': 'Attribution des équipes',
+    'longueur_bassin': 'Longueur du bassin',
+}
+
+
+def _tq_label(key):
+    k = str(key)
+    return TRACKING_QUALITY_LABELS.get(k) or (k.replace('_', ' ')[:1].upper() + k.replace('_', ' ')[1:])
+
+
+def _tq_value(key, v):
+    if isinstance(v, bool):
+        return 'oui' if v else 'non'
+    if v is None:
+        return 'non mesuré'
+    if isinstance(v, float):
+        return dec(v, 2 if str(key) == 'erreur_calibration_m' else 1)
+    if isinstance(v, (list, tuple)):
+        return ' / '.join(_tq_value(key, x) for x in v)
+    return str(v)
+
+
 def heatmap_svg(grid, pool, colour, w=520):
     ny, nx = grid.shape
     s = w / pool.length
@@ -1470,7 +1505,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         else '<p class="sub">Aucune incohérence détectée (3e faute personnelle, bonnets 1–14, buts doublés, possessions/tirs, tirs hors bassin).</p>'))
     tq = ''
     if tracking_quality:
-        tq = ('<h3>Suivi vidéo</h3><table class="kv"><tbody>' + ''.join(f'<tr><td>{E(str(k))}</td><td>{E(str(v))}</td></tr>' for k, v in tracking_quality.items()) + '</tbody></table>')
+        tq = ('<h3>Suivi vidéo</h3><table class="kv"><tbody>' + ''.join(f'<tr><td>{E(_tq_label(k))}</td><td>{E(_tq_value(k, v))}</td></tr>' for k, v in tracking_quality.items()) + '</tbody></table>')
     secs.append('<section id="qualite"><h2>Qualité des données et méthode</h2><table class="kv"><tbody>'
                 f'<tr><td>Événements codés</td><td>{q["evenements"]}{" (hors séance de tirs au but)" if S.get("tirs_au_but") else ""}</td></tr><tr><td>Tirs localisés</td><td>{ratio_or_none(q["tirs_localises"], q["tirs"])}</td></tr>'
                 f'<tr><td>Tirs avec tireuse identifiée</td><td>{ratio_or_none(q["tirs_avec_tireuse"], q["tirs"])}</td></tr><tr><td>Possessions codées</td><td>{q["possessions_codees"]}</td></tr>'
