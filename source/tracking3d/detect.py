@@ -371,8 +371,10 @@ class Detector:
         dets, balls = self.detect_raw(frame)
         return dets + self.filter_static(balls)
 
-    def detect_raw(self, frame):
-        """Détections d'une image, sans l'état temporel du ballon : utilisable en parallèle."""
+    def detect_raw(self, frame, hints=None):
+        """Détections d'une image, sans l'état temporel du ballon : utilisable en parallèle.
+        hints (R50) : liste (u, v, r) des joueuses déjà suivies : les bonnets ne sont alors cherchés qu'autour
+        d'elles (image « légère », entre deux images complètes) ; le ballon reste cherché partout."""
         cfg = self.cfg
         roi = getattr(self, "_roi", None) if self.yolo is None else None
         x0 = y0 = 0
@@ -401,7 +403,7 @@ class Detector:
         if cap_sorter is not None and getattr(cap_sorter, "gen", 1) >= 2:
             # R44 : tous les objets non-eau de la taille d'une tête sont candidats ; le tri appris décide
             try:
-                dets += self._caps_v2(full, hsv, cap_mask, x0, y0, cap_sorter)
+                dets += self._caps_v2(full, hsv, cap_mask, x0, y0, cap_sorter, hints=hints)
             except (cv2.error, MemoryError, ValueError):
                 pass                       # image inexploitable (caméra aberrante) : aucune joueuse plutôt qu'un échec
             return self._finish(dets, frame, full, hsv, cm, water, volume, x0, y0)
@@ -475,7 +477,7 @@ class Detector:
     CAP_R_SCALE = 0.75     # R44 : rayon apparent des bonnets mesuré à l'image ≈ 0,75 × rayon calculé
     HALF_RES_MIN_R = 10.0  # R50 : au-delà, recherche des candidats à demi-résolution
 
-    def _caps_v2(self, full, hsv, cap_mask, x0, y0, sorter):
+    def _caps_v2(self, full, hsv, cap_mask, x0, y0, sorter, hints=None):
         """R44 : candidats bonnets = maxima de la transformée de distance de trois masques larges (clair peu
         saturé, sombre, rouge) dans l'eau, à l'échelle d'une tête ; le tri appris (2e génération) classe.
         Mesuré sur 9 images entières de Q2 GWP–CNM (91 bonnets visibles, étiquetés par Claude, évaluation
@@ -505,6 +507,13 @@ class Detector:
             hh, ww = hsv.shape[:2]
             hsv_s = cv2.resize(hsv, (ww // sc, hh // sc), interpolation=cv2.INTER_NEAREST)
             cm_s = cv2.resize(cap_mask, (ww // sc, hh // sc), interpolation=cv2.INTER_NEAREST)
+        if hints is not None:
+            # R50 : image légère : seulement autour des joueuses suivies (disques de 4 rayons, 40 px au moins :
+            # une joueuse bouge de 0,4 m au plus en 0,2 s)
+            loc = np.zeros(cm_s.shape[:2], np.uint8)
+            for hu, hv, hr in hints:
+                cv2.circle(loc, (int((hu - x0) / sc), int((hv - y0) / sc)), int(max(40.0, 4.0 * hr) / sc), 255, -1)
+            cm_s = cm_s & loc
         h, s_, v = cv2.split(hsv_s)
         masks = (((s_ < 75) & (v > 95)), ((v < 115) & (s_ < 110)), (((h < 8) | (h > 165)) & (s_ > 90) & (v > 70)))
         rm = r_mid / sc

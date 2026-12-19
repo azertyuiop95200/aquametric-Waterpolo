@@ -86,6 +86,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     ball_world = _BallWorldFilter(cfg.pool.length, cfg.pool.width)
     t0 = time.time()
     n_ocr = 0
+    full_every = max(1, int(getattr(cfg, "full_every", 1)))
     shots = num_reader = None
     try:
         from tracking3d import num_cnn
@@ -132,13 +133,13 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
 
     local = threading.local()
 
-    def detect_job(frame, cam_k):
+    def detect_job(frame, cam_k, hints=None):
         d = getattr(local, "det", None)
         if d is None:
             d = local.det = det.clone()        # copie par fil : la caméra et les masques lui sont propres
         if cam_k is not None:
             d.set_camera_if_moved(cam_k)
-        caps_, balls_ = d.detect_raw(frame)
+        caps_, balls_ = d.detect_raw(frame, hints=hints)
         if balls_ and sorter is not None:
             # R38 : tri appris du ballon (vignettes du match, cf. ball_learn) : écarte plots, flotteurs et
             # publicités jaunes, et donne au vrai ballon (souvent tenu, à moitié caché) la meilleure note
@@ -210,7 +211,15 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                     fut0.set_result(([], []))
                     pending.append((k, frame, cam_k, fut0))
                     continue
-                pending.append((k, frame, cam_k, det_pool.submit(detect_job, frame, cam_k)))
+                hints = None
+                if full_every > 1 and k % full_every:
+                    # R50 : image légère — bonnets cherchés seulement autour des joueuses suivies (vues il y a
+                    # moins d'1 s) ; une image complète toutes les `full_every` pour les nouvelles venues
+                    hints = [(t.frames[-1][3], t.frames[-1][4], t.frames[-1][5]) for t in trk.tracks
+                             if not t.dead and t.frames and t.frames[-1][6] and k - t.frames[-1][0] <= fps]
+                    if len(hints) < 4:
+                        hints = None
+                pending.append((k, frame, cam_k, det_pool.submit(detect_job, frame, cam_k, hints)))
             if not pending:
                 break
             k, frame, cam_k, fut = pending.popleft()

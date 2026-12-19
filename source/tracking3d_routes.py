@@ -690,6 +690,12 @@ def speed_probe(job_id: int, request: Request, n: int = 12, db: Session = Depend
         t4 = _t.perf_counter()
         dets, balls = det.detect_raw(img)
         t5 = _t.perf_counter()
+        if len(dets) >= 4:
+            det.detect_raw(img, hints=[(x.u, x.v, x.r_px) for x in dets])
+            T["detection_legere"] = T.get("detection_legere", 0.0) + _t.perf_counter() - t5
+            nl = T.get("_nl", 0) + 1
+            T["_nl"] = nl
+        t5 = _t.perf_counter()
         if balls and bs is not None:
             bs.score(img, balls, [ball_learn.ball_radius(cam, cfg, b) for b in balls])
         t6 = _t.perf_counter()
@@ -703,7 +709,10 @@ def speed_probe(job_id: int, request: Request, n: int = 12, db: Session = Depend
         nd += len(dets)
     cap.release()
     m = max(1, n)
+    nl = T.pop("_nl", 0)
+    leg = T.pop("detection_legere", 0.0)
     per = {k: round(1000 * v / m, 1) for k, v in T.items()}
+    per["detection_legere"] = round(1000 * leg / max(1, nl), 1)
     work = per["lecture_suivante"] + per["redressement"] + per["camera"] + per["detection"] + per["tri_ballon"]
     det_parts = {k: (round(1000 * v / m, 1) if not k.startswith("n_") else round(v / m)) for k, v in prof.items()}
     return {"ms_par_image": per, "detail_detection": det_parts, "video": [W0, H0, round(fps, 2)], "images": n, "bonnets_moy": round(nd / m, 1),
@@ -884,6 +893,74 @@ def full_test_rows(job_id: int, request: Request, db: Session = Depends(get_db))
             except ValueError:
                 pass
     return {"reponses": rows, "bilan": _full_test_score(_dir(job))}
+
+
+@router.get("/tracking-3d/jobs/{job_id}/mesure-numeros")
+def measure_numbers(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """R51 : % de numéros justes, mesuré sur les vignettes lues par Claude (tracking3d/data/numeros_etiquettes_*.json) :
+    à chaque instant où une joueuse au numéro lisible est vue, la joueuse suivie à cet endroit porte-t-elle ce
+    numéro (et la bonne équipe) ? Donne aussi le détail par numéro et l'avis du lecteur sur chaque piste."""
+    import pickle
+    import numpy as np
+    job = _job(db, _user(request, db), job_id)
+    d = _dir(job)
+    pk = d / "resultats" / "etape_ballon.pkl"
+    lab = Path(__file__).resolve().parent / "tracking3d" / "data" / "numeros_etiquettes_q2.json"
+    if not pk.exists() or not lab.exists():
+        raise HTTPException(status_code=404, detail="analyse ou étiquettes absentes")
+    c = pickle.loads(pk.read_bytes())
+    f0, st = c["f_start"], c["stride"]
+    eff = {}
+    ef = d / "resultats" / "effectif.json"
+    if ef.exists():
+        try:
+            for p in json.loads(ef.read_text(encoding="utf-8")).get("joueuses", []):
+                for tid in p.get("track_ids", []) or []:
+                    eff[int(tid)] = p
+        except Exception:  # noqa: BLE001
+            eff = {}
+    rows = json.loads(lab.read_text(encoding="utf-8"))["vignettes"]
+    tot = ok = bad = none = team_bad = 0
+    per = {}
+    for r in rows:
+        if not r.get("lu") or r["lu"][0] not in "AB":
+            continue
+        k = int(round((r["frame"] - f0) / st))
+        best = None
+        for pid, p in c["players"].items():
+            P = p.get("pix")
+            if P is None:
+                continue
+            P = np.asarray(P, float)
+            # instant analysé le plus proche (analyse à 5 i/s : l'image étiquetée peut tomber entre deux)
+            for kk in (k, k - 1, k + 1):
+                if 0 <= kk < len(P) and np.isfinite(P[kk, 0]):
+                    dist = float(np.hypot(P[kk, 0] - r["u"], P[kk, 1] - r["v"]))
+                    if dist < 1.5 * max(r["r"], 8.0) and (best is None or dist < best[0]):
+                        best = (dist, pid, p)
+        tot += 1
+        want_team, want = r["lu"][0], int(r["lu"][1:])
+        key = r["lu"]
+        per.setdefault(key, [0, 0])
+        per[key][1] += 1
+        if best is None:
+            none += 1
+            continue
+        p = best[2]
+        num = p.get("number")
+        cls = p.get("cls")
+        if num is None:
+            none += 1
+        elif int(num) == want and (cls == want_team or cls == "GK"):
+            ok += 1
+            per[key][0] += 1
+        else:
+            bad += 1
+            team_bad += cls not in (want_team, "GK")
+    return {"instants_lisibles": tot, "numero_juste_pct": round(100 * ok / max(1, tot), 1),
+            "numero_faux_pct": round(100 * bad / max(1, tot), 1), "sans_numero_pct": round(100 * none / max(1, tot), 1),
+            "precision_quand_numero_pct": round(100 * ok / max(1, ok + bad), 1), "equipe_fausse": team_bad,
+            "par_numero": {k: f"{a}/{b}" for k, (a, b) in sorted(per.items())}}
 
 
 @router.get("/tracking-3d/jobs/{job_id}/calage-essai")
@@ -1243,7 +1320,10 @@ def _config_from_params(params: dict):
     # R50 : objectif « vitesse de lecture du match » (x1) sur le PC de l'utilisatrice : détection ≈ 440 ms par
     # image et par fil, 2 fils -> ~5 images analysées par seconde de match. Une joueuse bouge de 0,4 m au plus en
     # 0,2 s : le suivi relie sans peine. Réglable par analyse (analysis_fps).
-    cfg.analysis_fps = float(params.get("analysis_fps", 5.0))
+    # R50 : 6 images par seconde de match (ballon un peu plus suivi), dont 1 complète sur 3 : les 2 autres
+    # ne cherchent les bonnets qu'autour des joueuses déjà suivies (≈ 3 fois moins de calcul)
+    cfg.analysis_fps = float(params.get("analysis_fps", 6.0))
+    cfg.full_every = int(params.get("full_every", 3))
     return cfg
 
 
