@@ -1241,6 +1241,17 @@ def audio_diag(job_id: int, request: Request, db: Session = Depends(get_db)):
     return out
 
 
+@router.post("/tracking-3d/jobs/{job_id}/exporter-son")
+def export_audio(job_id: int, request: Request, sr: int = 16000, db: Session = Depends(get_db)):
+    """R56 (diagnostic) : piste son en mono 16 kHz (wav) dans _donnees/, pour étudier les coups de sifflet."""
+    from tracking3d.audio import extract_audio
+    job = _job(db, _user(request, db), job_id)
+    out = Path(__file__).resolve().parent / "_donnees" / f"son_job{job_id}.wav"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    n = extract_audio(_video_path(job), out, sr=sr)
+    return {"fichier": str(out), "echantillons": n, "octets": out.stat().st_size}
+
+
 @router.get("/tracking-3d/jobs/{job_id}/reference")
 def official_events(job_id: int, request: Request, periode: int = 1, db: Session = Depends(get_db)):
     """R55 : événements de la feuille de match officielle (FFN) pour cette période, avec leur temps estimé dans
