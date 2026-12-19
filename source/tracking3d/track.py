@@ -68,7 +68,17 @@ class MultiTracker:
         # incertitude croissante avec la distance caméra (fond de piscine)
         return 0.15 + 0.012 * d.r_dist if hasattr(d, "r_dist") else 0.25
 
-    def step(self, frame_idx, dets, cam_center=None):
+    def step(self, frame_idx, dets, cam_center=None, caps_measured=True):
+        if not caps_measured:
+            # R52 : image « ballon seul » : les bonnets n'y sont pas cherchés -> prédiction seulement (ni raté,
+            # ni nouvelle piste) ; la position prédite comble la trajectoire
+            for t in self.tracks:
+                if t.dead:
+                    continue
+                t.kf.predict()
+                if t.confirmed:
+                    t.frames.append((frame_idx, *t.kf.x[:2], np.nan, np.nan, np.nan, False))
+            return
         for cls in ("A", "B", "GK"):
             cd = [d for d in dets if d.cls == cls]
             ct = [t for t in self.tracks if t.cls == cls and not t.dead]

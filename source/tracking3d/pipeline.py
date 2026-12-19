@@ -155,6 +155,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     t0 = time.time()
     n_ocr = 0
     full_every = max(1, int(getattr(cfg, "full_every", 1)))
+    caps_every = max(1, int(getattr(cfg, "caps_every", 1)))      # R52 : bonnets 1 image sur n, ballon à chaque image
     shots = num_reader = None
     from tracking3d import num_cnn
     try:
@@ -280,7 +281,9 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                     pending.append((k, frame, cam_k, fut0))
                     continue
                 hints = None
-                if full_every > 1 and k % full_every:
+                if caps_every > 1 and k % caps_every:
+                    hints = "ballon"
+                elif full_every > 1 and k % full_every:
                     # R50 : image légère — bonnets cherchés seulement autour des joueuses suivies (vues il y a
                     # moins d'1 s) ; une image complète toutes les `full_every` pour les nouvelles venues
                     hints = [(t.frames[-1][3], t.frames[-1][4], t.frames[-1][5]) for t in trk.tracks
@@ -296,7 +299,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
             if cam_k is not None:
                 balls = ball_world.filter(balls, cam_k)
             dets = caps + balls
-            trk.step(k, dets)
+            trk.step(k, dets, caps_measured=not (caps_every > 1 and k % caps_every))
             if track is not None:
                 balls = [_to_virtual(d, cam_k, vcam) for d in balls]
             ball_dets.append(balls)

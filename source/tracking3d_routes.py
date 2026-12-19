@@ -690,6 +690,10 @@ def speed_probe(job_id: int, request: Request, n: int = 12, db: Session = Depend
         t4 = _t.perf_counter()
         dets, balls = det.detect_raw(img)
         t5 = _t.perf_counter()
+        tb = _t.perf_counter()
+        det.detect_raw(img, hints="ballon")
+        T["balle_seule"] = T.get("balle_seule", 0.0) + _t.perf_counter() - tb
+        t5 = _t.perf_counter()
         if len(dets) >= 4:
             det.detect_raw(img, hints=[(x.u, x.v, x.r_px) for x in dets])
             T["detection_legere"] = T.get("detection_legere", 0.0) + _t.perf_counter() - t5
@@ -1474,8 +1478,11 @@ def _config_from_params(params: dict):
     # 0,2 s : le suivi relie sans peine. Réglable par analyse (analysis_fps).
     # R50 : 6 images par seconde de match (ballon un peu plus suivi), dont 1 complète sur 3 : les 2 autres
     # ne cherchent les bonnets qu'autour des joueuses déjà suivies (≈ 3 fois moins de calcul)
-    cfg.analysis_fps = float(params.get("analysis_fps", 6.0))
-    cfg.full_every = int(params.get("full_every", 3))
+    # R52 : à 6 i/s le ballon n'était presque plus suivi (2 vols sur Q2, aucun tir) : 15 i/s pour le ballon,
+    # bonnets 1 image sur 3 (5 i/s), dont 1 complète sur 6 (2,5 i/s) et les autres autour des joueuses suivies
+    cfg.analysis_fps = float(params.get("analysis_fps", 15.0))
+    cfg.caps_every = int(params.get("caps_every", 3))
+    cfg.full_every = int(params.get("full_every", 6))
     return cfg
 
 

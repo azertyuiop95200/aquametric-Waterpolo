@@ -78,6 +78,7 @@ class Config:
     # vitesse (R27) : cadence d'analyse et parallélisme. 30 images/s suffisent au suivi (nage
     # <= 2,6 m/s : < 9 cm entre deux images) et aux vols de ballon (4 images = 0,13 s).
     analysis_fps: float = 30.0      # 0 = toutes les images de la vidéo
+    caps_every: int = 1             # R52 : bonnets cherchés 1 image sur n (les autres : ballon seul)
     full_every: int = 1             # R50 : 1 image complète sur n ; les autres : bonnets cherchés autour des joueuses suivies
     detect_workers: int = 0         # 0 = automatique (cœurs du processeur - 1, max 8)
     ocr_workers: int = 0            # 0 = automatique (moitié des cœurs, max 4)

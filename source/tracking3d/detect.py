@@ -400,6 +400,9 @@ class Detector:
             seg = self._segmenter = ColorSegmenter(cols)
         cm = seg.masks(hsv)
         cap_sorter = getattr(self, "cap_sorter", None)
+        if isinstance(hints, str) and hints == "ballon":
+            # R52 : image « ballon seul » (entre deux images de bonnets) : le ballon est cherché partout
+            return self._finish(dets, frame, full, hsv, cm, water, volume, x0, y0)
         if cap_sorter is not None and getattr(cap_sorter, "gen", 1) >= 2:
             # R44 : tous les objets non-eau de la taille d'une tête sont candidats ; le tri appris décide
             try:
