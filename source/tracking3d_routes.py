@@ -878,6 +878,84 @@ def export_near_caps_state(job_id: int, request: Request, db: Session = Depends(
     return _NUMEXP.get(("proches", job_id), {"etat": "aucun"})
 
 
+@router.post("/tracking-3d/jobs/{job_id}/exporter-ballons")
+def export_ball_set(job_id: int, request: Request, n: int = 160, top: int = 8, size: int = 64,
+                    db: Session = Depends(get_db)):
+    """R52 : jeu d'étiquetage du ballon : sur n images réparties sur le quart-temps, l'image réduite (1280 px) et
+    les `top` meilleurs candidats ballon (vignette pleine résolution, 2,5 rayons) avec leur note actuelle.
+    Écrit _donnees/ballons_job{id}.npz (tâche de fond, un seul fil)."""
+    import copy
+    import threading
+    import cv2
+    import numpy as np
+    from tracking3d import ball_learn, cap_learn
+    from tracking3d.ball_review import _read
+    from tracking3d.detect import Detector
+    job = _job(db, _user(request, db), job_id)
+    key = ("ballons", job_id)
+    if _NUMEXP.get(key, {}).get("etat") == "en cours":
+        return _NUMEXP[key]
+    d = _dir(job)
+    params = json.loads(job.params_json or "{}")
+    video = _video_path(job)
+    st = _NUMEXP[key] = {"etat": "en cours", "fait": 0, "total": int(n)}
+    out_dir = Path(__file__).resolve().parent / "_donnees"
+    out_dir.mkdir(exist_ok=True)
+
+    def run():
+        try:
+            track, k1, cfg = ball_learn.job_context(d, copy.deepcopy(_config_from_params(params)))
+            sorter = cap_learn.load_sorter(d)
+            bs = ball_learn.load_sorter(ball_learn.choose_model(d, params.get("ball_color", "jaune")))
+            _, fps, total = _read(video, 0, k1)
+            X, M, J = [], [], []
+            rng = np.random.default_rng(0)
+            frames = np.sort(rng.choice(np.arange(int(0.02 * total), int(0.98 * total)), int(n), replace=False))
+            for i, fr in enumerate(frames):
+                st["fait"] = i + 1
+                img, _, _ = _read(video, int(fr), k1)
+                if img is None:
+                    continue
+                cam = track.camera_at(fr / fps)
+                det = Detector(cam, cfg)
+                det.cap_sorter = sorter
+                _, balls = det.detect_raw(img, hints="ballon")
+                if not balls:
+                    sc = []
+                else:
+                    sc = bs.score(img, balls, [ball_learn.ball_radius(cam, cfg, b) for b in balls]) if bs is not None \
+                        else [0.0] * len(balls)
+                order = np.argsort(-np.asarray(sc))[:top] if len(sc) else []
+                H, W = img.shape[:2]
+                small = cv2.resize(img, (1280, int(H * 1280 / W)), interpolation=cv2.INTER_AREA)
+                J.append(np.frombuffer(cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes(), np.uint8))
+                for rank, j in enumerate(order):
+                    b = balls[int(j)]
+                    r = float(ball_learn.ball_radius(cam, cfg, b))
+                    half = int(max(8, 2.5 * r))
+                    x0, y0 = int(b.u) - half, int(b.v) - half
+                    pad = cv2.copyMakeBorder(img, half, half, half, half, cv2.BORDER_REFLECT)
+                    crop = pad[y0 + half:y0 + 3 * half, x0 + half:x0 + 3 * half]
+                    X.append(cv2.resize(crop, (size, size), interpolation=cv2.INTER_AREA if 2 * half > size else cv2.INTER_CUBIC))
+                    M.append([fr, b.u, b.v, r, float(sc[int(j)]), rank, len(J) - 1])
+            jp = np.empty(len(J), dtype=object)
+            jp[:] = J
+            np.savez_compressed(out_dir / f"ballons_job{job_id}.npz", X=np.array(X, np.uint8).reshape(-1, size, size, 3),
+                                meta=np.array(M, np.float32).reshape(-1, 7), jpg=jp, frames=np.array(frames))
+            st.update(etat="fini", vignettes=len(X), images=len(J))
+        except Exception as exc:  # noqa: BLE001
+            st.update(etat="erreur", message=str(exc)[:400])
+
+    threading.Thread(target=run, daemon=True, name="t3d-export-ballons").start()
+    return st
+
+
+@router.get("/tracking-3d/jobs/{job_id}/exporter-ballons")
+def export_ball_state(job_id: int, request: Request, db: Session = Depends(get_db)):
+    _job(db, _user(request, db), job_id)
+    return _NUMEXP.get(("ballons", job_id), {"etat": "aucun"})
+
+
 @router.get("/tracking-3d/jobs/{job_id}/exporter-numeros")
 def export_number_state(job_id: int, request: Request, db: Session = Depends(get_db)):
     _job(db, _user(request, db), job_id)
