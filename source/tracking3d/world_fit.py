@@ -1277,8 +1277,13 @@ def densify_keyframes(track, video, L, W, scale_w=1280, min_deg=0.6, min_dlogf=0
         mi = marker_error(ci, fr, sc, L, W, margins, goals, cmap=cmap)
         si = _frame_score(ei, mi, fr)
         if si > bad_score:
-            R, f, e, mk = _solve_frame(fr, sc, C, size, Ri, fi, L, W, outline, margins, goals, search=True,
-                                       f_ref=fi, cmap=cmap, exhaustive=True)
+            # rapide d'abord : un seul recalage depuis la caméra interpolée ; la recherche complète (≈ 10 fois
+            # plus lente) seulement si ce recalage ne suffit pas
+            R, f, e, mk = _solve_frame(fr, sc, C, size, Ri, fi, L, W, outline, margins, goals, search=False,
+                                       f_ref=fi, cmap=cmap)
+            if R is None or _frame_score(e, mk, fr) > bad_score:
+                R, f, e, mk = _solve_frame(fr, sc, C, size, Ri, fi, L, W, outline, margins, goals, search=True,
+                                           f_ref=fi, cmap=cmap, exhaustive=True)
             if R is not None and _frame_score(e, mk, fr) < si - 0.5:
                 kts[tm] = (Rot.from_matrix(R).as_rotvec(), float(f), float(e) * k640)
                 n_added += 1

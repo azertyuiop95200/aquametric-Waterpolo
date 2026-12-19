@@ -2478,6 +2478,18 @@ def _run_job_inner(job_id: int):
                     cam = keyframe_calibrate(video, cfg.pool.length, cfg.pool.width, geo, params["start_s"],
                                              params["end_s"],
                                              progress=lambda p, m: progress(int(min(p, 100) * 0.45), m))
+                    # R49 : partout où la caméra zoome ou tourne vite entre deux images clés, images clés
+                    # supplémentaires (valable pour tout match : contrôle sur le bord de l'eau et les plots,
+                    # aucun réglage propre à un quart-temps). Désactivable : AQUAMETRIC_DENSIFY=0
+                    if os.getenv("AQUAMETRIC_DENSIFY", "1") != "0":
+                        try:
+                            from tracking3d.world_fit import densify_keyframes
+                            dur = float(params["end_s"]) - float(params["start_s"])
+                            cam = densify_keyframes(cam, video, cfg.pool.length, cfg.pool.width,
+                                                    budget_s=max(600.0, 2.0 * dur),
+                                                    progress=lambda p, m: progress(45, m))
+                        except Exception:  # noqa: BLE001 - on garde le calage par seconde
+                            pass
                     saved = cam.to_dict()
                     saved["bassin"] = [cfg.pool.length, cfg.pool.width]
                     saved["version"] = CALIB_VERSION
