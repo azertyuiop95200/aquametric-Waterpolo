@@ -22,7 +22,6 @@ from dataclasses import dataclass, field
 import cv2
 import numpy as np
 from scipy.optimize import least_squares
-from scipy.sparse import lil_matrix
 from scipy.spatial.transform import Rotation as Rot
 from scipy.spatial.transform import Slerp
 
@@ -91,6 +90,77 @@ def _rotation_from_matches(pa, pb, K):
     return Rr
 
 
+def _skew(v):
+    """Matrices antisymétriques [v]x (m, 3, 3) de vecteurs (m, 3)."""
+    S = np.zeros(v.shape[:-1] + (3, 3))
+    S[..., 0, 1], S[..., 0, 2], S[..., 1, 2] = -v[..., 2], v[..., 1], -v[..., 0]
+    S[..., 1, 0], S[..., 2, 0], S[..., 2, 1] = v[..., 2], -v[..., 1], v[..., 0]
+    return S
+
+
+def _rotvec_derivatives(V, R):
+    """dR/dv_k (m, 3, 3, 3) des matrices R = exp([v]x) (m, 3, 3) — formule de Gallego et Yezzi (2015) :
+    dR/dv_k = (v_k [v]x + [v x (I - R) e_k]x) R / |v|², et [e_k]x quand v ≈ 0."""
+    V = np.asarray(V, float)
+    th2 = (V ** 2).sum(1)
+    E = np.eye(3)
+    out = np.empty((len(V), 3, 3, 3))
+    Sv = _skew(V)
+    small = th2 < 1e-16
+    for k in range(3):
+        w = np.cross(V, (E[None] - R)[:, :, k])
+        num = V[:, k, None, None] * Sv + _skew(w)
+        d = num @ R / np.where(small, 1.0, th2)[:, None, None]
+        d[small] = _skew(E[k])[None]
+        out[:, k] = d
+    return out
+
+
+def _reprojection_jacobian(x, n, I, J, PA, c, extra_rows):
+    """Jacobienne ANALYTIQUE (creuse) des résidus de reprojection de ``_bundle`` / ``_bundle_refine`` (P2-708).
+
+    Remplace les différences finies groupées de scipy (~la moitié du temps d'ajustement). Paramètres par image :
+    vecteur-rotation (3) puis log de la focale. ``extra_rows`` : [(ligne, colonne, valeur)] des résidus de contrainte
+    (linéaires) ajoutés après les 2·N résidus de reprojection."""
+    from scipy.sparse import csr_matrix
+    X = x.reshape(n, 4)
+    Rs = _rotvec_matrices(X[:, :3])
+    fs = np.exp(X[:, 3])
+    dR = _rotvec_derivatives(X[:, :3], Rs)
+    N = len(PA)
+    fI = fs[I][:, None]
+    fJ = fs[J][:, None]
+    u = (PA - c) / fI
+    da = np.column_stack([u, np.ones(N)])
+    RI, RJ = Rs[I], Rs[J]
+    d = np.einsum('nji,nj->ni', RI, da)                  # R_I^T da
+    q = np.einsum('nij,nj->ni', RJ, d)                   # R_J d
+    iz = 1.0 / q[:, 2]
+    # dp/dq (N, 2, 3)
+    A = np.zeros((N, 2, 3))
+    A[:, 0, 0] = A[:, 1, 1] = fJ[:, 0] * iz
+    A[:, 0, 2] = -fJ[:, 0] * q[:, 0] * iz ** 2
+    A[:, 1, 2] = -fJ[:, 0] * q[:, 1] * iz ** 2
+    cols = np.empty((N, 8), int)
+    vals = np.empty((N, 2, 8))
+    for k in range(3):
+        dd = np.einsum('nji,nj->ni', dR[I, k], da)
+        vals[:, :, k] = np.einsum('nab,nb->na', A, np.einsum('nij,nj->ni', RJ, dd))
+        vals[:, :, 4 + k] = np.einsum('nab,nb->na', A, np.einsum('nij,nj->ni', dR[J, k], d))
+        cols[:, k], cols[:, 4 + k] = 4 * I + k, 4 * J + k
+    dda = np.column_stack([-u, np.zeros(N)])
+    vals[:, :, 3] = np.einsum('nab,nb->na', A, np.einsum('nij,nj->ni', RJ, np.einsum('nji,nj->ni', RI, dda)))
+    vals[:, :, 7] = fJ * q[:, :2] * iz[:, None]
+    cols[:, 3], cols[:, 7] = 4 * I + 3, 4 * J + 3
+    rows = np.repeat(np.arange(2 * N).reshape(N, 2)[:, :, None], 8, axis=2)
+    r = [rows.ravel()]; cl = [np.broadcast_to(cols[:, None, :], (N, 2, 8)).ravel()]; v = [vals.ravel()]
+    if extra_rows:
+        e = np.asarray(extra_rows, float)
+        r.append(2 * N + e[:, 0].astype(int)); cl.append(e[:, 1].astype(int)); v.append(e[:, 2])
+    m = 2 * N + (int(max(e[0] for e in extra_rows)) + 1 if extra_rows else 0)
+    return csr_matrix((np.concatenate(v), (np.concatenate(r), np.concatenate(cl))), shape=(m, 4 * n))
+
+
 def _bundle(n, obs, size, f0, anchors=None, max_nfev=200):
     """obs : [(i, j, pts_i, pts_j)] ; anchors : {i: (R, f)} valeurs imposées (raccord des blocs)."""
     w, h = size
@@ -126,20 +196,16 @@ def _bundle(n, obs, size, f0, anchors=None, max_nfev=200):
         anc = np.concatenate([x[4 * i:4 * i + 3] for i in anc_idx]) - anc_val
         return np.concatenate([(p - PB).ravel(), 200 * anc])
 
-    m = len(PA) * 2 + 3 * len(anc_idx)
-    S = lil_matrix((m, n * 4), dtype=int)
-    rows = np.arange(len(PA))
-    for k in range(4):
-        for a in (I, J):
-            S[2 * rows, a * 4 + k] = 1
-            S[2 * rows + 1, a * 4 + k] = 1
-    for q, i in enumerate(anc_idx):
-        for k in range(3):
-            S[len(PA) * 2 + 3 * q + k, 4 * i + k] = 1
+    # P2-708 : jacobienne analytique (avant : différences finies groupées sur ``jac_sparsity``)
+    extra = [(3 * q + k, 4 * i + k, 200.0) for q, i in enumerate(anc_idx) for k in range(3)]
+
+    def jac(x):
+        return _reprojection_jacobian(x, n, I, J, PA, c, extra)
+
     lb = np.full(n * 4, -np.inf); ub = np.full(n * 4, np.inf)
     lb[3::4] = np.log(0.3 * w); ub[3::4] = np.log(8 * w)
     x0[3::4] = np.clip(x0[3::4], lb[3::4] + 1e-3, ub[3::4] - 1e-3)
-    sol = least_squares(res, x0, jac_sparsity=S, bounds=(lb, ub), loss='soft_l1', f_scale=1.5,
+    sol = least_squares(res, x0, jac=jac, bounds=(lb, ub), loss='soft_l1', f_scale=1.5,
                         x_scale='jac', max_nfev=max_nfev)
     Rs, fs = unpack(sol.x)
     err = np.linalg.norm(res(sol.x)[:len(PA) * 2].reshape(-1, 2), axis=1)
@@ -357,23 +423,18 @@ def _bundle_refine(n, obs, size, Rs, fs, max_nfev=60, zoom_w=30.0):
         # le zoom varie progressivement : continuité entre échantillons successifs
         return np.concatenate([(p - PB).ravel(), 200 * (x[:3] - a0), zoom_w * np.diff(lf)])
 
-    m = len(PA) * 2 + 3 + (n - 1)
-    S = lil_matrix((m, n * 4), dtype=int)
-    rows = np.arange(len(PA))
-    for k in range(4):
-        for a in (I, J):
-            S[2 * rows, a * 4 + k] = 1
-            S[2 * rows + 1, a * 4 + k] = 1
-    for k in range(3):
-        S[len(PA) * 2 + k, k] = 1
-    base = len(PA) * 2 + 3
+    # P2-708 : jacobienne analytique (avant : différences finies groupées sur ``jac_sparsity``)
+    extra = [(k, k, 200.0) for k in range(3)]
     for i in range(n - 1):
-        S[base + i, 4 * i + 3] = 1
-        S[base + i, 4 * (i + 1) + 3] = 1
+        extra += [(3 + i, 4 * i + 3, -zoom_w), (3 + i, 4 * (i + 1) + 3, zoom_w)]
+
+    def jac(x):
+        return _reprojection_jacobian(x, n, I, J, PA, c, extra)
+
     lb = np.full(n * 4, -np.inf); ub = np.full(n * 4, np.inf)
     lb[3::4] = np.log(0.3 * w); ub[3::4] = np.log(8 * w)
     x0[3::4] = np.clip(x0[3::4], lb[3::4] + 1e-3, ub[3::4] - 1e-3)
-    sol = least_squares(res, x0, jac_sparsity=S, bounds=(lb, ub), loss='soft_l1', f_scale=1.5,
+    sol = least_squares(res, x0, jac=jac, bounds=(lb, ub), loss='soft_l1', f_scale=1.5,
                         x_scale='jac', max_nfev=max_nfev)
     R_, f_ = unpack(sol.x)
     err = np.linalg.norm(res(sol.x)[:len(PA) * 2].reshape(-1, 2), axis=1)

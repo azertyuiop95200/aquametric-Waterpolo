@@ -3738,6 +3738,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `analytics/spatial.py::track_physics` : un pas > 1,5 × le pas médian compte dans la distance mais plus dans la vitesse
   max ni les sprints (`NOMINAL_STEP_FACTOR`). Sonde rejouée : 0,97 / 0,99 m/s, distances inchangées.
   Tests : `tests/test_max_speed_gap_step_p1_703.py` (3).
+- [x] **P2-708** (passage 391, suite de P2-699 / P2-702) Calibration automatique : l'ajustement global
+  (`_bundle` / `_bundle_refine`, ~7,4 s par plage de 30 s) dérivait par différences finies groupées
+  (`jac_sparsity`). FAIT : jacobienne ANALYTIQUE creuse `tracking3d/autocalib._reprojection_jacobian` (dérivée du
+  vecteur-rotation : formule de Gallego-Yezzi `_rotvec_derivatives`, vérifiée à 1e-8 près y compris en 0) ; écart aux
+  différences finies centrées ~2e-7 sur des valeurs ~600. Banc `synthetic_autocalib_video` 30 s : ajustement
+  7,4 s -> 4,9 s, plage 15,2 s -> 12,8 s ; précision bassin (vérité terrain) inchangée : bord opposé / proche
+  0,068 / 0,065 m -> 0,068 / 0,066 m (zoom 0), 0,137 / 0,092 -> 0,141 / 0,086 m (zoom 0,5) ; qualité rapportée
+  identique (0,03°, contrôle de longueur 0,703 / 0,267°). NB : le 2ᵉ `_bundle` de la plage s'arrête à `max_nfev`
+  (150) avant comme après (non convergé : 912 / 935 de coût), d'où des rotations intermédiaires qui diffèrent
+  jusqu'à 3,5° avant la reprise `_bundle_refine` qui les recolle. Reste : `lsmr` de scipy = ~80 % du temps
+  d'ajustement ; `tr_solver='exact'` (jacobienne dense) re-essayé avec la jacobienne analytique : 3× plus lent.
+  `tests/test_autocalib_analytic_jacobian_p2_708.py` (3 tests).
 - [x] **P2-702** (passage 386, suite de P2-699) Calibration automatique : `_pose_from_rope` faisait 120
   `least_squares` successifs par appel (16 appels par fenêtre : zones 5/6 m × sens × contrôle de longueur × bord
   proche), ~20 s par fenêtre de calibration quelle que soit sa durée (~10 min sur un match de 30 fenêtres). FAIT :
