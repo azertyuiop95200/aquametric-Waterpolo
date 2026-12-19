@@ -12492,8 +12492,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Audit : CI de main verte (897a1db), 6b36cd5 en cours au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111
   (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
 - Sonde entrée 2 (export JSON d'actions rangées par période / par équipe) : fichier entier refusé → **P2-693** traité.
-- Tests : 7 ajoutés ; ciblés JSON / références d'import : 56 passés ; suite complète : CI GitHub.
+- Sonde sans défaut : JSON avec `timestamp_ms` / `clock_seconds` (sens ambigu : temps vidéo ou chrono ?) → colonnes
+  listées « non lues » et actions rejetées « chrono manquant » (jamais deviné) ; `gameClock` « 6:30 » lu juste.
+- Tests : 7 ajoutés ; ciblés JSON / références d'import : 57 passés ; CI GitHub VERTE sur `agent/p2-693` → main avancée
+  en fast-forward.
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
-  à défaut : autres formes d'export JSON (horodatage en
-  millisecondes `timestamp_ms`), sonde entrée 1 avec vidéo synthétique + `/suivi` à 360 px.
+  à défaut : sonde entrée 1 avec vidéo synthétique + `/suivi` à 360 px.
