@@ -56,6 +56,31 @@ def zone_of(x, y, attack_right, cfg):
     return prof, lat
 
 
+SMOOTH_S = 1.5
+SWIM_MAX_MS = 2.5
+
+
+def _smooth_segments(t, ok, w):
+    """Moyenne glissante (fenêtre w images) séparément sur chaque séquence continue de positions valides."""
+    out = t.copy()
+    idx = np.flatnonzero(ok)
+    if not len(idx):
+        return out
+    cuts = np.flatnonzero(np.diff(idx) > 1)
+    for seg in np.split(idx, cuts + 1):
+        if len(seg) < 3:
+            continue
+        k = min(w, len(seg) | 1 if len(seg) % 2 else len(seg) - 1)
+        if k < 3:
+            continue
+        ker = np.ones(k) / k
+        for c in (0, 1):
+            x = t[seg, c]
+            pad = np.r_[np.full(k // 2, x[0]), x, np.full(k // 2, x[-1])]
+            out[seg, c] = np.convolve(pad, ker, mode="valid")
+    return out
+
+
 def player_stats(pid, info, cfg, fps, holder, attack_right_of_team):
     traj = info["traj"]
     iv = presence_intervals(traj, fps, cfg.stitch_max_gap_s)
@@ -64,12 +89,15 @@ def player_stats(pid, info, cfg, fps, holder, attack_right_of_team):
     for s, e in iv:
         present[s:e + 1] = True
     ok = present & np.isfinite(t[:, 0])
-    # vitesses
+    # R51 : distance sur la trajectoire LISSÉE (moyenne glissante d'1 s par séquence de présence). Sans lissage,
+    # le bruit de position (± 0,2 à 0,3 m d'une image à l'autre) s'additionnait : une gardienne presque
+    # immobile « nageait » 1 300 m et faisait 1 000 « sprints » par match (rapport GWP–CNM).
+    ts = _smooth_segments(t, ok, max(3, int(round(fps * SMOOTH_S)) | 1))
     v = np.full(len(t), np.nan)
-    dif = np.diff(t, axis=0) * fps
+    dif = np.diff(ts, axis=0) * fps
     sp = np.hypot(dif[:, 0], dif[:, 1])
     v[1:] = np.where(ok[1:] & ok[:-1], sp, np.nan)
-    v = np.where(v > 4.0, np.nan, v)      # aberrations (sauts d'association)
+    v = np.where(v > SWIM_MAX_MS, np.nan, v)   # au-delà de la vitesse de nage possible : saut de piste
     dist = float(np.nansum(v) / fps)
     team = info["team"]
     att_r = attack_right_of_team[team]
