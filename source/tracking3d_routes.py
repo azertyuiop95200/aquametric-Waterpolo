@@ -1135,9 +1135,11 @@ def action_clip(job_id: int, request: Request, i: int = -1, k0: int = -1, k1: in
         a0, b1 = a, b
         frames = np.linspace(a0, b1, max(6, min(int(n_img), 72))).astype(int)
     else:
+        # R66 (avis) : voir l'action qui mène au sifflet, le geste de l'arbitre et la reprise du jeu :
+        # 6 s avant, 8 s après, 48 images
         b = min(b, a + int(20 * fs))
-        a0, b1 = max(0, a - int(3.0 * fs)), b + int(4.0 * fs)
-        frames = np.linspace(a0, b1, 36).astype(int)
+        a0, b1 = max(0, a - int(6.0 * fs)), b + int(8.0 * fs)
+        frames = np.linspace(a0, b1, 48).astype(int)
     from tracking3d.video import open_video
     cap = open_video(_video_path(job))
     imgs = []
@@ -1369,7 +1371,8 @@ button.on{background:#0a6ebd;color:#fff}.row{margin:8px 0}#info{font-weight:600}
 <h2>Vérifier les actions détectées</h2>
 <p>La séquence passe en boucle ; le cadre orange = pendant l'action. Indique ce qui s'est vraiment passé, puis « Valider ».
 Coup de sifflet : « faute (coup franc) » ou « exclusion » (joueuse sortie 20 s).</p>
-<div id="info">Chargement…</div><img id="im"><div id="pos"></div>
+<div id="info">Chargement…</div><img id="im" onclick="togglePlay()" style="cursor:pointer" title="Cliquer pour mettre en pause"><div id="pos"></div>
+<div class="row"><button onclick="step(-1)">◀ image</button><button onclick="togglePlay()">⏯ pause / lecture</button><button onclick="step(1)">image ▶</button> <span class="muted" id="ttc"></span></div>
 <div class="row">Action réelle : <span id="types"></span></div>
 <div class="row">Équipe qui a le ballon : <span id="teams"></span></div>
 <div class="row">Issue du tir : <span id="issues"></span></div>
@@ -1377,7 +1380,7 @@ Coup de sifflet : « faute (coup franc) » ou « exclusion » (joueuse sortie 20
 <button onclick="load()">Passer</button></div><div id="sc"></div>
 <script>
 const JOB=__JOB__,FILTRE=__FILTRE__;let D=null,ti=0,timer=null,typ=null,iss=null,team=null;
-const TYPES=['passe','tir','perte/interception','contre-attaque','faute (coup franc)','contre-faute','hors-jeu 2 m','exclusion','penalty','rien (fausse action)'],ISS=['but','arrêt','hors cadre','contré','autre'];
+const TYPES=['passe','tir','perte/interception','contre-attaque','faute (coup franc)','contre-faute','balle coulée','corner','renvoi','hors-jeu 2 m','exclusion','penalty','rien (fausse action)'],ISS=['but','arrêt','hors cadre','contré','autre'];
 function mk(id,list,cb){const s=document.getElementById(id);s.innerHTML='';list.forEach(v=>{const b=document.createElement('button');b.textContent=v;b.onclick=()=>{cb(v);[...s.children].forEach(x=>x.classList.toggle('on',x===b));};s.appendChild(b);});}
 async function load(){clearInterval(timer);document.getElementById('info').textContent='Chargement…';
 const r=await fetch('/tracking-3d/jobs/'+JOB+'/action-clip?filtre='+encodeURIComponent(FILTRE));D=await r.json();
@@ -1389,7 +1392,11 @@ const ts=document.getElementById('teams');ts.innerHTML='';[['A',EQ.A],['B',EQ.B]
 mk('types',TYPES,v=>typ=v);mk('issues',ISS,v=>iss=v);
 [...document.getElementById('types').children].forEach(b=>b.classList.toggle('on',b.textContent===typ));
 [...document.getElementById('issues').children].forEach(b=>b.classList.toggle('on',b.textContent===iss));
-ti=0;timer=setInterval(()=>{document.getElementById('im').src='data:image/jpeg;base64,'+D.images[ti%D.images.length];ti++;},150);score(D.bilan);}
+ti=0;startPlay();score(D.bilan);}
+function show(){const k=((ti%D.images.length)+D.images.length)%D.images.length;document.getElementById('im').src='data:image/jpeg;base64,'+D.images[k];const tt=document.getElementById('ttc');if(tt&&D.t_video_s)tt.textContent=D.t_video_s[k]+' s de vidéo'+(D.action&&D.action.t_debut_s?' · action à '+D.action.t_debut_s+' s':'');}
+function startPlay(){clearInterval(timer);timer=setInterval(()=>{show();ti++;},300);}
+function togglePlay(){if(timer){clearInterval(timer);timer=null;}else startPlay();}
+function step(d){clearInterval(timer);timer=null;ti+=d;show();}
 function score(b){b=Object.assign({},b||{});const R=b._reel;delete b._reel;const QE=b._equipe;delete b._equipe;document.getElementById('sc').textContent=(R?'Réel : '+Object.entries(R).map(([k,v])=>k+' '+v).join(', ')+' · ':'')+Object.entries(b).map(([k,v])=>`${k} : ${v.justes_pct}% justes (${v.jugees})`+(v.issue_juste_pct!=null?`, issue juste ${v.issue_juste_pct}%`:'')).join(' · ')+(QE?` · équipe juste ${QE.justes_pct}% (${QE.jugees})`:'');}
 async function send(){if(!D||D.fini)return;await fetch('/tracking-3d/jobs/'+JOB+'/action-avis',{method:'POST',headers:{'Content-Type':'application/json'},
 body:JSON.stringify({i:D.i,type_reel:typ==='rien (fausse action)'?'rien':(typ==='faute (coup franc)'?'faute':typ),issue_reelle:typ==='tir'?iss:null,equipe_reelle:team})});load();}

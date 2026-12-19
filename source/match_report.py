@@ -17,6 +17,7 @@ import json
 from pathlib import Path
 
 EVENT_TYPES = {"passe": "passes", "tir": "tirs", "perte/interception": "pertes", "contre-attaque": "contre_attaques_ballon",
+               "coup de sifflet": "coups_francs",
                "coup franc": "coups_francs"}
 # R52 : issue d'un tir (candidats à vérifier) : but, arrêt de la gardienne, hors cadre, contré par une défenseuse
 ISSUE_KEYS = {"but": "buts", "arrêt": "tirs_arretes", "hors cadre": "tirs_hors_cadre", "contré": "tirs_contres"}

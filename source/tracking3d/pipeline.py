@@ -605,6 +605,7 @@ def _audio_goals(video, out, events, ball_xy, players, cfg, fps, start_s, log=pr
             if g.get("cage_x_m") is not None:
                 shot["cage_x_m"] = g["cage_x_m"]
             events.append(shot)
+        shot["reprise_frame"] = int(round(g["reprise_s"] * fps))
         shot.update({"issue": "but", "cadre": True, "equipe": g["equipe"], "equipe_par": "cage du but",
                      "but_par": "sifflet de reprise au centre", "reprise_s": round(g["reprise_s"] + start_s, 1)})
     events.sort(key=lambda e: e["frame_debut"])
@@ -682,6 +683,12 @@ def _audio_goals(video, out, events, ball_xy, players, cfg, fps, start_s, log=pr
             f"confirmée(s), {sum(h['statut'] == 'déduite' for h in hyps)} déduite(s), "
             f"{sum(h['statut'] == 'en suspens' for h in hyps)} en suspens ({n_conf} appliquée(s))")
     events = _drop_goal_dead_time(events, fps, start_s)
+    # R66 : décision de l'arbitre lue autour de chaque coup de sifflet (avant / sifflet / reprise)
+    from .whistles import classify as classify_whistles
+    from .ball3d import _holder_timeline
+    hold = _holder_timeline(players, ball_xy, fps, cfg=cfg)
+    events = classify_whistles(events, W, hold, ball_xy, cfg, fps)
+    log(f"      coups de sifflet lus : {sum(e.get('type') == 'coup de sifflet' for e in events)}")
     return events
 
 
