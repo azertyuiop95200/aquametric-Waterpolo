@@ -10,15 +10,16 @@ from tests.test_autocalib_analytic_jacobian_p2_708 import _problem
 
 
 def _count_nfev(monkeypatch):
+    """P2-711 : les ajustements passent par ``_robust_lm`` (plus par ``least_squares``) : même comptage."""
     calls = []
-    orig = ac.least_squares
+    orig = ac._robust_lm
 
-    def counting(*a, **k):
-        s = orig(*a, **k)
-        calls.append((k.get("ftol"), s.nfev))
-        return s
+    def counting(res, jac, x0, lb, ub, f_scale=1.5, max_nfev=200, ftol=1e-8, **k):
+        x, nfev = orig(res, jac, x0, lb, ub, f_scale, max_nfev, ftol, **k)
+        calls.append((ftol, nfev))
+        return x, nfev
 
-    monkeypatch.setattr(ac, "least_squares", counting)
+    monkeypatch.setattr(ac, "_robust_lm", counting)
     return calls
 
 

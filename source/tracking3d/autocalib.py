@@ -173,7 +173,7 @@ BUNDLE_INIT_FTOL = 1e-5
 def _bundle(n, obs, size, f0, anchors=None, max_nfev=200, ftol=1e-8):
     """obs : [(i, j, pts_i, pts_j)] ; anchors : {i: (R, f)} valeurs imposées (raccord des blocs).
 
-    ``ftol`` : tolérance relative d'arrêt sur le coût (celle de ``least_squares``), voir ``BUNDLE_INIT_FTOL``."""
+    ``ftol`` : tolérance relative d'arrêt sur le coût (même sens que dans ``least_squares``), voir ``BUNDLE_INIT_FTOL``."""
     w, h = size
     c = np.array([w / 2, h / 2])
     K = np.array([[f0, 0, c[0]], [0, f0, c[1]], [0, 0, 1.0]])
@@ -216,11 +216,68 @@ def _bundle(n, obs, size, f0, anchors=None, max_nfev=200, ftol=1e-8):
     lb = np.full(n * 4, -np.inf); ub = np.full(n * 4, np.inf)
     lb[3::4] = np.log(0.3 * w); ub[3::4] = np.log(8 * w)
     x0[3::4] = np.clip(x0[3::4], lb[3::4] + 1e-3, ub[3::4] - 1e-3)
-    sol = least_squares(res, x0, jac=jac, bounds=(lb, ub), loss='soft_l1', f_scale=1.5,
-                        x_scale='jac', max_nfev=max_nfev, ftol=ftol)
-    Rs, fs = unpack(sol.x)
-    err = np.linalg.norm(res(sol.x)[:len(PA) * 2].reshape(-1, 2), axis=1)
+    # P2-711 : pas résolus exactement (équations normales) au lieu de ``least_squares`` trf + lsmr
+    xs, _ = _robust_lm(res, jac, x0, lb, ub, 1.5, max_nfev, ftol)
+    Rs, fs = unpack(xs)
+    err = np.linalg.norm(res(xs)[:len(PA) * 2].reshape(-1, 2), axis=1)
     return Rs, fs, err
+
+
+def _robust_lm(res, jac, x0, lb, ub, f_scale=1.5, max_nfev=200, ftol=1e-8, xtol=1e-8):
+    """Levenberg-Marquardt robuste (perte « soft_l1 ») pour les ajustements de la calibration (P2-711).
+
+    ``least_squares`` (trf) résout chaque pas par ``lsmr`` (méthode itérative : ~230 produits matrice-vecteur par
+    pas) alors qu'il n'y a que 4 paramètres par image (~300) : ici le pas est résolu EXACTEMENT sur les équations
+    normales JᵀWJ (petite matrice dense, résolution directe), pondérées comme la perte soft_l1 (W = ρ'(z), z = (r/f_scale)²).
+    Bornes : paramètres actifs fixés, pas projeté sur [lb, ub]. Arrêt comme ``least_squares`` (``ftol`` relatif sur
+    le coût, ``xtol`` sur le pas). Renvoie (x, nfev)."""
+    x = np.clip(np.asarray(x0, float), lb, ub)
+    s2 = f_scale ** 2
+
+    def cost_of(r):
+        z = (r / f_scale) ** 2
+        return s2 * np.sum(np.sqrt(1.0 + z) - 1.0), 1.0 / np.sqrt(1.0 + z)
+
+    r = res(x); nfev = 1
+    cost, wgt = cost_of(r)
+    lam = 1e-3
+    while nfev < max_nfev:
+        Jm = jac(x)
+        Jw = Jm.multiply(wgt[:, None]).tocsr() if hasattr(Jm, "multiply") else Jm * wgt[:, None]
+        A = np.asarray((Jm.T @ Jw).todense() if hasattr(Jw, "todense") else Jm.T @ Jw)
+        g = np.asarray(Jw.T @ r).ravel()
+        D = np.maximum(np.diag(A), 1e-12)
+        # paramètres bloqués sur une borne que la descente pousserait à franchir : fixés pour ce pas
+        free = ~(((x <= lb) & (g > 0)) | ((x >= ub) & (g < 0)))
+        Af, gf, Df = A[np.ix_(free, free)], g[free], D[free]
+        improved = False
+        while nfev < max_nfev:
+            step = np.zeros_like(x)
+            try:
+                step[free] = -np.linalg.solve(Af + np.diag(lam * Df), gf)
+            except np.linalg.LinAlgError:
+                lam *= 4.0
+                if lam > 1e12:
+                    break
+                continue
+            xn = np.clip(x + step, lb, ub)
+            rn = res(xn); nfev += 1
+            cn, wn = cost_of(rn)
+            if np.isfinite(cn) and cn < cost:
+                dx = np.abs(xn - x).max(); dF = cost - cn
+                x, r, wgt = xn, rn, wn
+                prev, cost = cost, cn
+                lam = max(lam / 3.0, 1e-12)
+                improved = True
+                break
+            lam *= 4.0
+            if lam > 1e12:
+                break
+        if not improved:
+            break
+        if dF <= ftol * prev or dx <= xtol * (xtol + np.abs(x).max()):
+            break
+    return x, nfev
 
 
 # ----------------------------------------------------------------------------- repères
@@ -464,10 +521,10 @@ def _bundle_refine(n, obs, size, Rs, fs, max_nfev=60, zoom_w=30.0):
     lb = np.full(n * 4, -np.inf); ub = np.full(n * 4, np.inf)
     lb[3::4] = np.log(0.3 * w); ub[3::4] = np.log(8 * w)
     x0[3::4] = np.clip(x0[3::4], lb[3::4] + 1e-3, ub[3::4] - 1e-3)
-    sol = least_squares(res, x0, jac=jac, bounds=(lb, ub), loss='soft_l1', f_scale=1.5,
-                        x_scale='jac', max_nfev=max_nfev)
-    R_, f_ = unpack(sol.x)
-    err = np.linalg.norm(res(sol.x)[:len(PA) * 2].reshape(-1, 2), axis=1)
+    # P2-711 : pas résolus exactement (équations normales) au lieu de ``least_squares`` trf + lsmr
+    xs, _ = _robust_lm(res, jac, x0, lb, ub, 1.5, max_nfev)
+    R_, f_ = unpack(xs)
+    err = np.linalg.norm(res(xs)[:len(PA) * 2].reshape(-1, 2), axis=1)
     return R_, f_, err
 
 

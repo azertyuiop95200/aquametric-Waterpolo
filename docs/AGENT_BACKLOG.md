@@ -3751,6 +3751,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   calibration et contrôle de longueur identiques. Plafond `max_nfev` = 40 essayé : même précision sur 30 s, écarté
   (arrêt aveugle, sans critère de convergence). `tests/test_autocalib_bundle_init_ftol_p2_709.py` (2 tests, échouent
   sans le correctif).
+- [x] **P2-711** (passage 394, piste des passages 391–393) Calibration automatique : `_bundle` / `_bundle_refine`
+  passaient par `least_squares` (trf, bornes sur la focale) dont chaque pas était résolu par `lsmr` (~230 produits
+  matrice-vecteur par pas, ~4,3 s par plage de 30 s). Essai écarté : desserrer `lsmr` (`atol`/`btol` 1e-4 ou
+  `maxiter` 30) -> précision bassin ruinée (zoom 0,5 : bord proche 0,085 -> 2,5 à 11,7 m). FAIT :
+  `tracking3d/autocalib._robust_lm` (Levenberg-Marquardt robuste soft_l1, pas résolu EXACTEMENT sur les équations
+  normales JᵀWJ, ~300 paramètres ; paramètres bloqués sur une borne fixés ; arrêts `ftol` / `xtol` comme scipy). Coût
+  final égal ou plus bas (l'ancien s'arrêtait souvent à `max_nfev` : 157,94 -> 157,78). Banc vérité terrain 30 s (max
+  erreur bord opposé / proche, avant -> après) : zoom 0 0,068 / 0,065 -> 0,066 / 0,066 m (12,2 -> 9,6 s) ; zoom 0,5
+  0,141 / 0,085 -> 0,141 / 0,086 m (11,0 -> 8,7 s) ; graine 9 zoom 0,3 10 i/s 0,156 / 0,086 -> 0,155 / 0,095 m (11,0 ->
+  ~9 s) ; bassin 30 m réglé faux : même longueur suspecte signalée (30 m). `tests/test_autocalib_exact_steps_p2_711.py`
+  (4 tests : même minimum que scipy soft_l1, borne active, vraie caméra sans lsmr, coût ≤ ancien) ; le comptage
+  d'évaluations de P2-709 lit `_robust_lm` (mêmes assertions).
 - [x] **P2-710** (passage 393, piste des passages 391–392) Calibration automatique : repères des images clés plus
   rapides, résultat inchangé. Mesuré par image clé 1080p (banc) : `_vertical_segments` 88–93 ms (LSD sur toute l'image,
   eau comprise alors que le milieu du segment doit être dans le décor), `_rope_pixels` 17 ms (boucle Python par pixel),
@@ -12834,3 +12846,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : `_bundle` / `lsmr` (~4 s / plage), `camera_motion._match` (à décider sur vraie vidéo).
+
+
+### 2026-12-19 ~21:40–22:40 UTC (passage 394)
+- Audit : CI de main verte (f001748) au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain ; P1-644 et P2-202 inchangés ; P3-1 : gain faible (4 fichiers).
+- Profil `auto_calibrate` (banc 30 s) : `lsmr` 4,3 s, `knnMatch` 2,7 s, `_pose_from_rope` 1,9 s (dont `_batched_lm`
+  1,8 s ; reprise des 6 minima négligeable), `_vertical_segments` 1,4 s.
+- **P2-711** : `_bundle` / `_bundle_refine` par LM robuste à pas exacts (`_robust_lm`) : ~2,5–3 s de moins par plage de
+  30 s, précision bassin inchangée sur 4 bancs vérité terrain. Desserrer `lsmr` : écarté (précision ruinée, mesuré).
+- Tests : 4 ajoutés, 1 adapté (P2-709 : espion sur `_robust_lm`) ; ciblés calibration / tracking3d / suivi : 235 passés ;
+  suite complète : CI GitHub sur `agent/p2-711`.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : `_batched_lm` de `_pose_from_rope` (1,8 s / plage), `camera_motion._match` (à décider sur vraie vidéo).
