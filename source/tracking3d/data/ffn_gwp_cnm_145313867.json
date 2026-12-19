@@ -1,0 +1,515 @@
+{
+ "source": "https://waterpolo.ffnatation.fr/fr/tournament/1340059/match/145313867/live-scoring",
+ "match": "GRANVILLE WATERPOLO (A, bonnets blancs) – CERCLE DES NAGEURS DE MARSEILLE (B, bonnets noirs), Elite Féminine J17",
+ "score_final": {
+  "A": 9,
+  "B": 25
+ },
+ "chrono": "temps restant dans la période (8 min de jeu effectif)",
+ "evenements": [
+  {
+   "periode": 1,
+   "chrono_restant": "07:38",
+   "temps_jeu_s": 22,
+   "equipe": "A",
+   "numero": 11,
+   "nom": "Clara Maria DOROBANTU BROWN",
+   "type": "exclusion"
+  },
+  {
+   "periode": 1,
+   "chrono_restant": "07:35",
+   "temps_jeu_s": 25,
+   "equipe": "B",
+   "numero": 5,
+   "nom": "Erica HARDY",
+   "type": "but"
+  },
+  {
+   "periode": 1,
+   "chrono_restant": "07:23",
+   "temps_jeu_s": 37,
+   "equipe": "B",
+   "numero": 12,
+   "nom": "Lucy MISZEWSKI",
+   "type": "exclusion"
+  },
+  {
+   "periode": 1,
+   "chrono_restant": "06:15",
+   "temps_jeu_s": 105,
+   "equipe": "B",
+   "numero": 8,
+   "nom": "Verica BAKOC",
+   "type": "but"
+  },
+  {
+   "periode": 1,
+   "chrono_restant": "05:53",
+   "temps_jeu_s": 127,
+   "equipe": "A",
+   "numero": 5,
+   "nom": "Luce BERTHONNEAU",
+   "type": "exclusion"
+  },
+  {
+   "periode": 1,
+   "chrono_restant": "05:45",
+   "temps_jeu_s": 135,
+   "equipe": "A",
+   "numero": 3,
+   "nom": "Capucine PILLAIS",
+   "type": "faute penalty"
+  },
+  {
+   "periode": 1,
+   "chrono_restant": "05:44",
+   "temps_jeu_s": 136,
+   "equipe": "B",
+   "numero": 7,
+   "nom": "Lana DI FRAJA",
+   "type": "but penalty"
+  },
+  {
+   "periode": 1,
+   "chrono_restant": "05:18",
+   "temps_jeu_s": 162,
+   "equipe": "B",
+   "numero": 3,
+   "nom": "Lucinda MARSH",
+   "type": "but"
+  },
+  {
+   "periode": 1,
+   "chrono_restant": "04:25",
+   "temps_jeu_s": 215,
+   "equipe": "A",
+   "numero": 12,
+   "nom": "Hitomi PEZRES",
+   "type": "faute penalty"
+  },
+  {
+   "periode": 1,
+   "chrono_restant": "04:24",
+   "temps_jeu_s": 216,
+   "equipe": "B",
+   "numero": 8,
+   "nom": "Verica BAKOC",
+   "type": "but penalty"
+  },
+  {
+   "periode": 1,
+   "chrono_restant": "02:47",
+   "temps_jeu_s": 313,
+   "equipe": "B",
+   "numero": 8,
+   "nom": "Verica BAKOC",
+   "type": "but"
+  },
+  {
+   "periode": 1,
+   "chrono_restant": "00:55",
+   "temps_jeu_s": 425,
+   "equipe": "A",
+   "numero": 10,
+   "nom": "Mauranne COSNEFROY",
+   "type": "exclusion"
+  },
+  {
+   "periode": 1,
+   "chrono_restant": "00:45",
+   "temps_jeu_s": 435,
+   "equipe": "B",
+   "numero": 11,
+   "nom": "Raha PEIRAVANI",
+   "type": "but"
+  },
+  {
+   "periode": 2,
+   "chrono_restant": "07:49",
+   "temps_jeu_s": 11,
+   "equipe": "A",
+   "numero": 5,
+   "nom": "Luce BERTHONNEAU",
+   "type": "exclusion"
+  },
+  {
+   "periode": 2,
+   "chrono_restant": "06:43",
+   "temps_jeu_s": 77,
+   "equipe": "B",
+   "numero": 7,
+   "nom": "Lana DI FRAJA",
+   "type": "exclusion"
+  },
+  {
+   "periode": 2,
+   "chrono_restant": "05:01",
+   "temps_jeu_s": 179,
+   "equipe": "B",
+   "numero": 10,
+   "nom": "Yfke REIJMER",
+   "type": "exclusion"
+  },
+  {
+   "periode": 2,
+   "chrono_restant": "04:28",
+   "temps_jeu_s": 212,
+   "equipe": "A",
+   "numero": 10,
+   "nom": "Mauranne COSNEFROY",
+   "type": "but"
+  },
+  {
+   "periode": 2,
+   "chrono_restant": "03:24",
+   "temps_jeu_s": 276,
+   "equipe": "B",
+   "numero": 8,
+   "nom": "Verica BAKOC",
+   "type": "but"
+  },
+  {
+   "periode": 2,
+   "chrono_restant": "02:37",
+   "temps_jeu_s": 323,
+   "equipe": "B",
+   "numero": 8,
+   "nom": "Verica BAKOC",
+   "type": "but"
+  },
+  {
+   "periode": 2,
+   "chrono_restant": "02:28",
+   "temps_jeu_s": 332,
+   "equipe": "A",
+   "numero": 7,
+   "nom": "Veronika LAPINA",
+   "type": "but"
+  },
+  {
+   "periode": 2,
+   "chrono_restant": "02:14",
+   "temps_jeu_s": 346,
+   "equipe": "B",
+   "numero": 8,
+   "nom": "Verica BAKOC",
+   "type": "but"
+  },
+  {
+   "periode": 2,
+   "chrono_restant": "01:48",
+   "temps_jeu_s": 372,
+   "equipe": "A",
+   "numero": 7,
+   "nom": "Veronika LAPINA",
+   "type": "but"
+  },
+  {
+   "periode": 2,
+   "chrono_restant": "01:00",
+   "temps_jeu_s": 420,
+   "equipe": "A",
+   "numero": 7,
+   "nom": "Veronika LAPINA",
+   "type": "exclusion"
+  },
+  {
+   "periode": 2,
+   "chrono_restant": "00:53",
+   "temps_jeu_s": 427,
+   "equipe": "B",
+   "numero": 5,
+   "nom": "Erica HARDY",
+   "type": "but"
+  },
+  {
+   "periode": 2,
+   "chrono_restant": "00:23",
+   "temps_jeu_s": 457,
+   "equipe": "A",
+   "numero": null,
+   "nom": "Entraineur",
+   "type": "carton jaune"
+  },
+  {
+   "periode": 3,
+   "chrono_restant": "06:57",
+   "temps_jeu_s": 63,
+   "equipe": "A",
+   "numero": 7,
+   "nom": "Veronika LAPINA",
+   "type": "exclusion"
+  },
+  {
+   "periode": 3,
+   "chrono_restant": "06:51",
+   "temps_jeu_s": 69,
+   "equipe": "B",
+   "numero": 12,
+   "nom": "Lucy MISZEWSKI",
+   "type": "but"
+  },
+  {
+   "periode": 3,
+   "chrono_restant": "06:12",
+   "temps_jeu_s": 108,
+   "equipe": "B",
+   "numero": 8,
+   "nom": "Verica BAKOC",
+   "type": "but"
+  },
+  {
+   "periode": 3,
+   "chrono_restant": "05:47",
+   "temps_jeu_s": 133,
+   "equipe": "A",
+   "numero": 7,
+   "nom": "Veronika LAPINA",
+   "type": "but"
+  },
+  {
+   "periode": 3,
+   "chrono_restant": "04:42",
+   "temps_jeu_s": 198,
+   "equipe": "B",
+   "numero": 8,
+   "nom": "Verica BAKOC",
+   "type": "exclusion"
+  },
+  {
+   "periode": 3,
+   "chrono_restant": "04:39",
+   "temps_jeu_s": 201,
+   "equipe": "A",
+   "numero": null,
+   "nom": "Entraineur",
+   "type": "temps mort"
+  },
+  {
+   "periode": 3,
+   "chrono_restant": "04:19",
+   "temps_jeu_s": 221,
+   "equipe": "A",
+   "numero": 6,
+   "nom": "Emily AIKEMA",
+   "type": "faute penalty"
+  },
+  {
+   "periode": 3,
+   "chrono_restant": "03:40",
+   "temps_jeu_s": 260,
+   "equipe": "A",
+   "numero": 11,
+   "nom": "Clara Maria DOROBANTU BROWN",
+   "type": "faute penalty"
+  },
+  {
+   "periode": 3,
+   "chrono_restant": "03:38",
+   "temps_jeu_s": 262,
+   "equipe": "B",
+   "numero": 8,
+   "nom": "Verica BAKOC",
+   "type": "but penalty"
+  },
+  {
+   "periode": 3,
+   "chrono_restant": "02:42",
+   "temps_jeu_s": 318,
+   "equipe": "B",
+   "numero": 3,
+   "nom": "Lucinda MARSH",
+   "type": "but"
+  },
+  {
+   "periode": 3,
+   "chrono_restant": "02:22",
+   "temps_jeu_s": 338,
+   "equipe": "A",
+   "numero": 10,
+   "nom": "Mauranne COSNEFROY",
+   "type": "but"
+  },
+  {
+   "periode": 3,
+   "chrono_restant": "01:20",
+   "temps_jeu_s": 400,
+   "equipe": "B",
+   "numero": 12,
+   "nom": "Lucy MISZEWSKI",
+   "type": "but"
+  },
+  {
+   "periode": 3,
+   "chrono_restant": "00:33",
+   "temps_jeu_s": 447,
+   "equipe": "B",
+   "numero": 11,
+   "nom": "Raha PEIRAVANI",
+   "type": "but"
+  },
+  {
+   "periode": 4,
+   "chrono_restant": "07:45",
+   "temps_jeu_s": 15,
+   "equipe": "A",
+   "numero": 6,
+   "nom": "Emily AIKEMA",
+   "type": "faute penalty"
+  },
+  {
+   "periode": 4,
+   "chrono_restant": "07:43",
+   "temps_jeu_s": 17,
+   "equipe": "B",
+   "numero": 3,
+   "nom": "Lucinda MARSH",
+   "type": "but penalty"
+  },
+  {
+   "periode": 4,
+   "chrono_restant": "07:08",
+   "temps_jeu_s": 52,
+   "equipe": "B",
+   "numero": 5,
+   "nom": "Erica HARDY",
+   "type": "exclusion"
+  },
+  {
+   "periode": 4,
+   "chrono_restant": "06:58",
+   "temps_jeu_s": 62,
+   "equipe": "A",
+   "numero": 6,
+   "nom": "Emily AIKEMA",
+   "type": "but"
+  },
+  {
+   "periode": 4,
+   "chrono_restant": "06:24",
+   "temps_jeu_s": 96,
+   "equipe": "B",
+   "numero": 11,
+   "nom": "Raha PEIRAVANI",
+   "type": "exclusion"
+  },
+  {
+   "periode": 4,
+   "chrono_restant": "06:23",
+   "temps_jeu_s": 97,
+   "equipe": "A",
+   "numero": 11,
+   "nom": "Clara Maria DOROBANTU BROWN",
+   "type": "but"
+  },
+  {
+   "periode": 4,
+   "chrono_restant": "06:09",
+   "temps_jeu_s": 111,
+   "equipe": "A",
+   "numero": 7,
+   "nom": "Veronika LAPINA",
+   "type": "faute penalty"
+  },
+  {
+   "periode": 4,
+   "chrono_restant": "06:08",
+   "temps_jeu_s": 112,
+   "equipe": "B",
+   "numero": 7,
+   "nom": "Lana DI FRAJA",
+   "type": "but penalty"
+  },
+  {
+   "periode": 4,
+   "chrono_restant": "05:49",
+   "temps_jeu_s": 131,
+   "equipe": "A",
+   "numero": 2,
+   "nom": "Morgane LE BERRE",
+   "type": "faute penalty"
+  },
+  {
+   "periode": 4,
+   "chrono_restant": "05:47",
+   "temps_jeu_s": 133,
+   "equipe": "B",
+   "numero": 12,
+   "nom": "Lucy MISZEWSKI",
+   "type": "but penalty"
+  },
+  {
+   "periode": 4,
+   "chrono_restant": "05:21",
+   "temps_jeu_s": 159,
+   "equipe": "A",
+   "numero": 11,
+   "nom": "Clara Maria DOROBANTU BROWN",
+   "type": "but"
+  },
+  {
+   "periode": 4,
+   "chrono_restant": "04:18",
+   "temps_jeu_s": 222,
+   "equipe": "B",
+   "numero": 12,
+   "nom": "Lucy MISZEWSKI",
+   "type": "but"
+  },
+  {
+   "periode": 4,
+   "chrono_restant": "03:59",
+   "temps_jeu_s": 241,
+   "equipe": "B",
+   "numero": 9,
+   "nom": "Ema VERNOUX",
+   "type": "exclusion"
+  },
+  {
+   "periode": 4,
+   "chrono_restant": "02:57",
+   "temps_jeu_s": 303,
+   "equipe": "B",
+   "numero": 8,
+   "nom": "Verica BAKOC",
+   "type": "but"
+  },
+  {
+   "periode": 4,
+   "chrono_restant": "02:28",
+   "temps_jeu_s": 332,
+   "equipe": "B",
+   "numero": 8,
+   "nom": "Verica BAKOC",
+   "type": "but"
+  },
+  {
+   "periode": 4,
+   "chrono_restant": "00:55",
+   "temps_jeu_s": 425,
+   "equipe": "B",
+   "numero": 5,
+   "nom": "Erica HARDY",
+   "type": "but"
+  },
+  {
+   "periode": 4,
+   "chrono_restant": "00:41",
+   "temps_jeu_s": 439,
+   "equipe": "B",
+   "numero": 5,
+   "nom": "Erica HARDY",
+   "type": "but"
+  },
+  {
+   "periode": 4,
+   "chrono_restant": "00:01",
+   "temps_jeu_s": 479,
+   "equipe": "A",
+   "numero": 3,
+   "nom": "Capucine PILLAIS",
+   "type": "but"
+  }
+ ]
+}

@@ -44,37 +44,51 @@ SHOT_COLORS = {"but": ("#1a8a4a", "but"), "arrêt": ("#1f4e79", "arrêté"), "ho
 
 
 def shot_map_svg(shots: list, title: str) -> str:
-    """R53 : carte des tirs d'une équipe sur le bassin calibré (positions en mètres issues du calage caméra).
-    Tous les tirs sont ramenés vers la cage de droite (l'équipe change de côté à la mi-temps) ; un point par
-    tir, au point de départ, couleur = issue, trait vers le point où le ballon a fini."""
+    """R54 : carte des tirs lisible (demi-terrain d'attaque agrandi, cage en haut, comme une feuille de tirs).
+    Positions en mètres issues du calage caméra ; profondeur = distance à la ligne de but, largeur vue de
+    l'attaquante (les tirs vers la cage de gauche sont retournés). Un point par tir (couleur = issue), un trait
+    vers le point d'arrivée du ballon. Texte en grand : la figure reste lisible même réduite de moitié."""
     L, W = (float(v) for v in (shots[0].get("terrain") or [25.0, 20.0])[:2])
-    s_, ox, oy = 26.0, 14, 26
-    Wp, Hp = int(L * s_ + 2 * ox), int(W * s_ + oy + 30)
-    X = lambda x: ox + x * s_
-    Y = lambda y: oy + (W - y) * s_
-    el = [f'<svg viewBox="0 0 {Wp} {Hp}" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{title}">',
-          f'<text x="{Wp / 2}" y="16" font-size="14" text-anchor="middle" fill="#14212e">{title}</text>',
-          f'<rect x="{ox}" y="{oy}" width="{L * s_}" height="{W * s_}" fill="#e6f4f7" stroke="#9fb3c2"/>']
-    for x, col in ((2, "#e63946"), (5, "#c9a227"), (L / 2, "#9fb3c2"), (L - 5, "#c9a227"), (L - 2, "#e63946")):
-        el.append(f'<line x1="{X(x):.0f}" y1="{oy}" x2="{X(x):.0f}" y2="{oy + W * s_:.0f}" stroke="{col}" stroke-dasharray="4 3"/>')
-    el.append(f'<line x1="{X(L):.0f}" y1="{Y(W / 2 - 1.5):.0f}" x2="{X(L):.0f}" y2="{Y(W / 2 + 1.5):.0f}" stroke="#14212e" stroke-width="5"/>')
+    D = 12.0                                   # profondeur montrée (m)
+    s_, ox, oy = 32.0, 20, 84
+    Wp, Hp = int(W * s_ + 2 * ox), int(D * s_ + oy + 20)
+    X = lambda lat: ox + lat * s_
+    Y = lambda depth: oy + depth * s_
+    el = [f'<svg viewBox="0 0 {Wp} {Hp}" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{title}" '
+          f'style="font-family:system-ui,sans-serif">',
+          f'<text x="{Wp / 2}" y="30" font-size="26" font-weight="600" text-anchor="middle" fill="#14212e">{title}</text>',
+          f'<rect x="{ox}" y="{oy}" width="{W * s_}" height="{D * s_}" fill="#e6f4f7" stroke="#9fb3c2" stroke-width="2"/>']
+    for d, col, lab in ((2, "#e63946", "2 m"), (5, "#c9a227", "5 m"), (6, "#7a8b99", "6 m")):
+        el.append(f'<line x1="{ox}" y1="{Y(d):.0f}" x2="{ox + W * s_:.0f}" y2="{Y(d):.0f}" stroke="{col}" stroke-width="2" stroke-dasharray="8 6"/>'
+                  f'<text x="{ox + W * s_ - 6:.0f}" y="{Y(d) - 6:.0f}" font-size="18" text-anchor="end" fill="{col}">{lab}</text>')
+    gl, gr = X(W / 2 - 1.5), X(W / 2 + 1.5)
+    el.append(f'<rect x="{gl:.0f}" y="{oy - 14}" width="{gr - gl:.0f}" height="14" fill="none" stroke="#14212e" stroke-width="4"/>'
+              f'<text x="{Wp / 2}" y="{oy - 20}" font-size="18" text-anchor="middle" fill="#14212e">cage adverse</text>')
     for sh in shots:
-        x, y, xe, ye = sh["x"], sh["y"], sh["xe"], sh["ye"]
-        if sh.get("gx", L) < L / 2:                        # cage de gauche -> on retourne la carte
-            x, y, xe, ye = L - x, W - y, L - xe, W - ye
-        col, _ = SHOT_COLORS.get(sh["issue"], SHOT_COLORS[""])
-        x, y = min(max(x, 0), L), min(max(y, 0), W)
-        xe, ye = min(max(xe, 0), L), min(max(ye, 0), W)
-        el.append(f'<line x1="{X(x):.0f}" y1="{Y(y):.0f}" x2="{X(xe):.0f}" y2="{Y(ye):.0f}" stroke="{col}" stroke-width="2" stroke-opacity=".6"/>'
-                  f'<circle cx="{X(x):.0f}" cy="{Y(y):.0f}" r="6" fill="{col}" stroke="#fff" stroke-width="1.5">'
-                  f'<title>{sh.get("partie", "")} · {SHOT_COLORS.get(sh["issue"], SHOT_COLORS[""])[1]} · à {abs(L - x):.1f} m de la cage</title></circle>')
-    lx = ox
-    for key in ("but", "arrêt", "contré", "hors cadre", ""):
-        col, lab = SHOT_COLORS[key]
-        el.append(f'<circle cx="{lx + 6}" cy="{Hp - 9}" r="5" fill="{col}"/><text x="{lx + 15}" y="{Hp - 5}" font-size="11" fill="#14212e">{lab}</text>')
-        lx += 22 + 7 * len(lab)
-    el.append(f'<text x="{Wp - ox}" y="{Hp - 5}" font-size="10" text-anchor="end" fill="#5b6b7a">cage attaquée à droite · lignes 2 m / 5 m / milieu</text></svg>')
+        gx = sh.get("gx", L)
+        right = gx >= L / 2
+        dep0, lat0 = abs(gx - sh["x"]), (sh["y"] if right else W - sh["y"])
+        dep1, lat1 = abs(gx - sh["xe"]), (sh["ye"] if right else W - sh["ye"])
+        lat0, lat1 = W - lat0, W - lat1                   # vue de l'attaquante face à la cage
+        dep0, dep1 = min(max(dep0, 0), D), min(max(dep1, 0), D)
+        lat0, lat1 = min(max(lat0, 0), W), min(max(lat1, 0), W)
+        col, lab = SHOT_COLORS.get(sh["issue"], SHOT_COLORS[""])
+        el.append(f'<line x1="{X(lat0):.0f}" y1="{Y(dep0):.0f}" x2="{X(lat1):.0f}" y2="{Y(dep1):.0f}" stroke="{col}" stroke-width="3" stroke-opacity=".55"/>'
+                  f'<circle cx="{X(lat0):.0f}" cy="{Y(dep0):.0f}" r="11" fill="{col}" stroke="#fff" stroke-width="2.5">'
+                  f'<title>{sh.get("partie", "")} · {lab} · à {dep0:.1f} m de la cage</title></circle>')
+    el.append("</svg>")
     return "".join(el)
+
+
+def shot_legend(shots: list) -> list:
+    """Décompte par issue, pour la légende HTML sous la carte."""
+    out = []
+    for key in ("but", "arrêt", "contré", "hors cadre", ""):
+        n = sum((sh.get("issue") or "") == key for sh in shots)
+        if n:
+            col, lab = SHOT_COLORS[key]
+            out.append({"couleur": col, "libelle": lab, "n": n})
+    return out
 
 
 def who(label: str) -> str:
@@ -252,6 +266,7 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
     for n in names:
         teams[n]["carte_tirs_svg"] = shot_map_svg(shots[n], f"{n} : carte des tirs") if shots[n] else ""
         teams[n]["nb_tirs_cartographies"] = len(shots[n])
+        teams[n]["legende_tirs"] = shot_legend(shots[n])
     return {"synthese": synth, "rejetees": rejected, "joueuses_courtes": len(short),"teams": [dict(nom=n, **teams[n]) for n in names], "quarters": rows, "players": plist,
             "done": done, "total": len(quarters), "pending": pending, "analysed_min": round(analysed_s / 60, 1),
             "warnings": warnings, "complete": done == len(quarters),

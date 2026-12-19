@@ -129,7 +129,6 @@
         <div class="kpi"><span>arrêtés / hors cadre / contrés</span><b>{{ t.tirs_arretes or 0 }} / {{ t.tirs_hors_cadre or 0 }} / {{ t.tirs_contres or 0 }}</b></div>
         <div class="kpi"><span>Pertes de balle (candidates)</span><b>{{ t.pertes }}</b></div>
         <div class="kpi"><span>Contre-attaques (ballon en zone d'attaque en moins de 5 s)</span><b>{{ t.contre_attaques_ballon or 0 }}</b></div>
-        {% if t.carte_tirs_svg %}<figure style="margin:10px 0 0">{{ t.carte_tirs_svg|safe }}<figcaption class="muted" style="font-size:12px">{{ t.nb_tirs_cartographies }} tir(s) placés sur le bassin calibré, à vérifier à la vidéo.</figcaption></figure>{% endif %}
         {% set dphys = ((data.chain.dynamique or {}).get('equipes') or {}).get(t.nom, {}).get('physique') if data.chain.dynamique else none %}
         <div class="kpi"><span>Distance nagée, toute l'équipe</span><b>{{ '{:,}'.format(dphys.distance_m if dphys and dphys.distance_m is not none else t.distance_m).replace(',', ' ') }} m</b></div>
         <div class="kpi"><span>Joueuses reconnues par leur numéro (≥ 1 min)</span><b>{{ data.players|selectattr('equipe', 'equalto', t.nom)|list|length }}</b></div>
@@ -137,6 +136,22 @@
       {% endfor %}
     </div>
   </div>
+
+  {% if data.teams|selectattr('carte_tirs_svg')|list %}
+  <div class="card">
+    <h2>Carte des tirs</h2>
+    <p class="muted">Point de départ de chaque tir sur le bassin calibré (vue de la tireuse, cage en haut) ; le trait montre où le ballon a fini. Tirs détectés automatiquement : à vérifier à la vidéo.</p>
+    <div class="teams">
+      {% for t in data.teams %}
+      <figure style="margin:0">
+        {% if t.carte_tirs_svg %}{{ t.carte_tirs_svg|safe }}
+        <figcaption style="font-size:14px;margin-top:6px">{% for l in t.legende_tirs %}<span style="display:inline-block;margin-right:14px"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:{{ l.couleur }};vertical-align:-1px"></span> {{ l.libelle }} : <b>{{ l.n }}</b></span>{% endfor %}</figcaption>
+        {% else %}<p class="muted">{{ t.nom }} : aucun tir détecté.</p>{% endif %}
+      </figure>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
 
   <div class="card">
     <h2>Joueuses identifiées par leur numéro</h2>
