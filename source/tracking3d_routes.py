@@ -3617,6 +3617,57 @@ def reinforce_crop(job_id: int, request: Request, frame: int, u: float, v: float
     return Response(content=jpg.tobytes(), media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
 
 
+@router.get("/tracking-3d/jobs/{job_id}/renforcer/planche")
+def reinforce_sheet(job_id: int, request: Request, debut: int = 0, n: int = 6, db: Session = Depends(get_db)):
+    """Planche de lecture : n joueuses restantes (à partir de la debut-ième) × 4 vignettes, numérotées j.i."""
+    import copy
+    import cv2
+    import numpy as np
+    from tracking3d import ball_learn
+    from tracking3d.video import open_video
+    from tracking3d.world_fit import undistort_image
+    job = _job(db, _user(request, db), job_id)
+    d = _dir(job)
+    params = json.loads(job.params_json or "{}")
+    todo = json.loads((d / "resultats" / "chaines_a_etiqueter.json").read_text(encoding="utf-8"))
+    done = _renf_done(d)
+    rest = [t for t in todo if _renf_key(t) not in done][debut:debut + n]
+    _track, k1, _cfg = ball_learn.job_context(d, copy.deepcopy(_config_from_params(params)))
+    want = sorted({q[0] for t in rest for q in t["vignettes"]})
+    cap = open_video(str(_video_path(job)))
+    imgs = {}
+    for f in want:
+        cap.set(cv2.CAP_PROP_POS_FRAMES, int(f))
+        ok, img = cap.read()
+        if ok:
+            imgs[f] = undistort_image(img, k1)
+    cap.release()
+    S = 230
+    sheet = np.full((len(rest) * (S + 22) + 4, 4 * S + 120, 3), 255, np.uint8)
+    for j, t in enumerate(rest):
+        y0 = j * (S + 22)
+        cv2.putText(sheet, f"{j} {t['equipe']}{'G' if t.get('gardienne') else ''}", (4, y0 + S // 2),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 180), 2)
+        for i, (f, u, v, r) in enumerate(t["vignettes"]):
+            img = imgs.get(f)
+            if img is None:
+                continue
+            half = int(max(24, 3.2 * r))
+            H, W = img.shape[:2]
+            x0, yy0 = max(0, int(u) - half), max(0, int(v) - half)
+            c = img[yy0:min(H, int(v) + half), x0:min(W, int(u) + half)]
+            if c.size == 0:
+                continue
+            c = cv2.resize(c, (S, S), interpolation=cv2.INTER_CUBIC)
+            sx = S / max(1, min(W, int(u) + half) - x0)
+            cv2.circle(c, (int((u - x0) * sx), int((v - yy0) * sx)), int(1.6 * r * sx), (0, 255, 255), 1)
+            xo = 120 + i * S
+            sheet[y0:y0 + S, xo:xo + S] = c
+            cv2.putText(sheet, f"{j}.{i}", (xo + 3, y0 + S + 16), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 0), 1)
+    ok, jpg = cv2.imencode(".jpg", sheet, [cv2.IMWRITE_JPEG_QUALITY, 88])
+    return Response(content=jpg.tobytes(), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
 @router.post("/tracking-3d/jobs/{job_id}/renforcer/reponse")
 async def reinforce_answer(job_id: int, request: Request, db: Session = Depends(get_db)):
     """corps : {cle, equipe, reponses: [{frame,u,v,r, numero (int) | null (illisible) | "x" (pas une joueuse)}]}"""
