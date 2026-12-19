@@ -1259,6 +1259,43 @@ def export_audio(job_id: int, request: Request, sr: int = 16000, db: Session = D
     return {"fichier": str(out), "echantillons": n, "octets": out.stat().st_size}
 
 
+@router.post("/tracking-3d/jobs/{job_id}/ballon-fin")
+def refine_ball_route(job_id: int, request: Request, t: str = "", demi: float = 2.0, pas: int = 1,
+                      db: Session = Depends(get_db)):
+    """R67 (essai) : ballon relu à pleine cadence autour des instants t (s de vidéo, séparés par des virgules),
+    ± demi secondes. Renvoie, par fenêtre, la part d'images où le ballon est vu à 60 i/s et à 15 i/s, et le
+    trajet du ballon (x, y) sur le bassin."""
+    import pickle
+    import numpy as np
+    from tracking3d import ball_learn
+    from tracking3d.refine_ball import scan, ground_track
+    job = _job(db, _user(request, db), job_id)
+    if job.id in _ACTIVE:
+        raise HTTPException(status_code=409, detail="Une analyse est en cours sur cette vidéo.")
+    d = _dir(job)
+    params = json.loads(job.params_json or "{}")
+    ts = [float(x) for x in t.split(",") if x.strip()]
+    wins = [(max(0.0, x - demi), x + demi) for x in ts]
+    sp = ball_learn.choose_model(d, params.get("ball_color", "jaune"))
+    dets, fps_v = scan(d, _video_path(job), wins, step=max(1, int(pas)), sorter_path=sp)
+    c = pickle.loads((d / "resultats" / "etape_ballon.pkl").read_bytes())
+    xy = ground_track(dets, fps_v, max(1, int(pas)), c["cfg"], c["vcam"],
+                      start_min=0.8 if len(c["cfg"].ball.ranges) >= 2 else None)
+    bxy = np.load(d / "resultats" / "ballon_sol.npy")
+    fps_a, start_s = c["fps"], c["start_s"]
+    out = []
+    for (a, b), x in zip(wins, ts):
+        fr = [f for f in sorted(xy) if a * fps_v <= f <= b * fps_v]
+        seen = [bool(np.isfinite(xy[f][0])) for f in fr]
+        ka, kb = int((a - start_s) * fps_a), int((b - start_s) * fps_a)
+        seg = bxy[max(0, ka):max(0, kb)]
+        out.append({"t": x, "vu_60": round(100 * float(np.mean(seen)), 1) if seen else None,
+                    "vu_15": round(100 * float(np.isfinite(seg[:, 0]).mean()), 1) if len(seg) else None,
+                    "trajet": [[round(f / fps_v, 3), round(float(xy[f][0]), 2), round(float(xy[f][1]), 2)]
+                               for f in fr if np.isfinite(xy[f][0])]})
+    return {"fps_video": fps_v, "fenetres": out}
+
+
 @router.get("/tracking-3d/jobs/{job_id}/reference")
 def official_events(job_id: int, request: Request, periode: int = 1, db: Session = Depends(get_db)):
     """R56 : événements de la feuille de match officielle (FFN) pour cette période, placés dans la vidéo.
