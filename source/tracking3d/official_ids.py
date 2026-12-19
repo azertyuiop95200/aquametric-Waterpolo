@@ -213,15 +213,16 @@ def official_events(events, ref, per, whistles_s, horn_s, ball_xy, players, cfg,
     for ev in events:
         if ev.get("type") == "tir" and ev.get("issue") == "but" and not ev.get("chrono_officiel"):
             ev["issue"], ev["but_par"] = "cadré (issue à vérifier)", "but au son sans correspondance officielle"
-    # R58 : supériorité numérique (6 contre 5) après chaque exclusion : 20 s de jeu pour l'autre équipe
-    # (≈ 24 s de vidéo avec les arrêts courts), terminée plus tôt par un but. Convertie = but de l'équipe en
+    # R58/R63 : supériorité numérique (6 contre 5) après chaque exclusion : 18 s de jeu pour l'autre équipe
+    # (≈ 22 s de vidéo avec les arrêts courts), terminée plus tôt par un but. Convertie = but de l'équipe en
     # supériorité pendant ce temps.
     goals_t = sorted((t, e["equipe"]) for e, t in zip(evs, times) if e["type"].startswith("but"))
     for e, t in zip(evs, times):
         if not e["type"].startswith("exclusion"):
             continue
         adv = "B" if e["equipe"] == "A" else "A"
-        end = t + 20.0 * 1.2
+        from .rules import EXCLUSION_S, VIDEO_PER_PLAY_S
+        end = t + EXCLUSION_S * VIDEO_PER_PLAY_S        # R63 : exclusion de 18 s (règles 2025)
         res = "non convertie"
         for gt, gteam in goals_t:
             if t < gt <= end:

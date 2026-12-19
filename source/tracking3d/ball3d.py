@@ -858,6 +858,31 @@ def _possession_changes(events, players, ball_xy, cfg, fps):
             merged[-1][2] = sg[2]
         else:
             merged.append(list(sg))
+    # R63 (règle des 28 s) : une équipe ne peut pas garder le ballon plus de 28 s de jeu sans tirer. Une
+    # possession plus longue (en vidéo, arrêts compris) contient donc un tir non vu suivi d'un rebond récupéré
+    # ou d'un corner (temps remis à 18 s). On le place au passage du ballon le plus près de la cage attaquée.
+    from .rules import POSSESSION_S, VIDEO_PER_PLAY_S
+    lim = POSSESSION_S * VIDEO_PER_PLAY_S * fps
+    for h, a, b in merged:
+        if b - a <= lim:
+            continue
+        team = "A" if h == 1 else "B"
+        gx = L if left_def[team] else 0.0
+        xs = ball_xy[a:b, 0]
+        ok = np.flatnonzero(np.isfinite(xs))
+        if not len(ok):
+            continue
+        k = int(ok[np.argmin(np.abs(xs[ok] - gx))])
+        f = a + k
+        if any(e.get("type") in ("tir", "coup franc", "exclusion") and abs(e["frame_debut"] - f) <= 4 * fps for e in out):
+            continue
+        out.append({"type": "tir", "frame_debut": int(f), "frame_fin": int(f + fps), "t_debut_s": round(f / fps, 2),
+                    "duree_s": 1.0, "de": None, "vers": None, "equipe": team, "distance_m": None, "hauteur_max_m": None,
+                    "vitesse_kmh": None, "cadre": None, "issue": "rebond récupéré (temps remis à 18 s)",
+                    "contre_par": None, "equipe_par": "possession de plus de 28 s",
+                    "distance_tir_m": round(float(abs(xs[k] - gx)), 1), "statut": "candidat à vérifier",
+                    "erreur_reproj_px": None, "source": "règle des 28 s", "cage_x_m": gx,
+                    "x_depart_m": round(float(ball_xy[f, 0]), 2), "y_depart_m": round(float(ball_xy[f, 1]), 2)})
     for prev, cur in zip(merged[:-1], merged[1:]):
         if cur[1] - prev[2] > 3 * fps:
             continue                               # trop de temps sans porteuse : cause inconnue
