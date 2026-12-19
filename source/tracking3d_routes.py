@@ -644,6 +644,69 @@ def refine_calibration_state(job_id: int, request: Request, db: Session = Depend
     return _REFINE.get(job_id, {"etat": "aucun"})
 
 
+@router.get("/tracking-3d/jobs/{job_id}/mesure-vitesse")
+def speed_probe(job_id: int, request: Request, n: int = 12, db: Session = Depends(get_db)):
+    """R50 : temps de calcul par image de chaque étape de l'analyse, mesuré sur ce PC (objectif : analyser à la
+    vitesse de lecture, x1). Un seul fil, quelques images : sans risque pour la mémoire."""
+    import copy
+    import time as _t
+    import cv2
+    import numpy as np
+    from dataclasses import replace as _rep
+    from tracking3d import ball_learn, cap_learn
+    from tracking3d.detect import Detector
+    from tracking3d.video import open_video
+    from tracking3d.world_fit import undistort_image
+    job = _job(db, _user(request, db), job_id)
+    params = json.loads(job.params_json or "{}")
+    track, k1, cfg = ball_learn.job_context(_dir(job), copy.deepcopy(_config_from_params(params)))
+    sorter = cap_learn.load_sorter(_dir(job))
+    bs = ball_learn.load_sorter(ball_learn.choose_model(_dir(job), params.get("ball_color", "jaune")))
+    cap = open_video(_video_path(job))
+    fps = float(cap.get(5) or 25.0)
+    total = int(cap.get(7) or 0)
+    W0, H0 = int(cap.get(3)), int(cap.get(4))
+    T = {"seek_lecture": 0.0, "lecture_suivante": 0.0, "redressement": 0.0, "camera": 0.0, "detection": 0.0,
+         "tri_ballon": 0.0}
+    nb = nd = 0
+    for f in np.linspace(0.1 * total, 0.9 * total, n).astype(int):
+        t0 = _t.perf_counter()
+        cap.set(1, int(f))
+        ok, img = cap.read()
+        t1 = _t.perf_counter()
+        ok2, _ = cap.read()
+        t2 = _t.perf_counter()
+        if not ok:
+            continue
+        img = undistort_image(img, k1)
+        t3 = _t.perf_counter()
+        cam = track.camera_at(f / fps)
+        det = Detector(cam, cfg)
+        det.cap_sorter = sorter
+        t4 = _t.perf_counter()
+        dets, balls = det.detect_raw(img)
+        t5 = _t.perf_counter()
+        if balls and bs is not None:
+            bs.score(img, balls, [ball_learn.ball_radius(cam, cfg, b) for b in balls])
+        t6 = _t.perf_counter()
+        T["seek_lecture"] += t1 - t0
+        T["lecture_suivante"] += t2 - t1
+        T["redressement"] += t3 - t2
+        T["camera"] += t4 - t3
+        T["detection"] += t5 - t4
+        T["tri_ballon"] += t6 - t5
+        nb += len(balls)
+        nd += len(dets)
+    cap.release()
+    m = max(1, n)
+    per = {k: round(1000 * v / m, 1) for k, v in T.items()}
+    work = per["lecture_suivante"] + per["redressement"] + per["camera"] + per["detection"] + per["tri_ballon"]
+    return {"ms_par_image": per, "video": [W0, H0, round(fps, 2)], "images": n, "bonnets_moy": round(nd / m, 1),
+            "ballons_candidats_moy": round(nb / m, 1), "ms_traitement_image": round(work, 1),
+            "images_par_seconde_possibles": round(1000 / max(work, 1e-3), 2),
+            "lecture_seule_ips": round(1000 / max(per["lecture_suivante"], 1e-3), 1)}
+
+
 @router.get("/tracking-3d/jobs/{job_id}/calage-essai")
 def calib_trial(job_id: int, request: Request, frame: int, k1: float = None, cx: float = None, cy: float = None,
                 cz: float = None, bouts: float = 0.0, complet: int = 0, brut: int = 0, db: Session = Depends(get_db)):
