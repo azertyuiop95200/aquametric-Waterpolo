@@ -438,6 +438,52 @@ def _rope_residuals(X, rays, P, up, w_up, near, w_near):
     return np.concatenate(r, axis=1)
 
 
+# P2-702 : nombre de minima du Levenberg-Marquardt groupé repris par ``least_squares`` (le meilleur suffit en
+# pratique ; les suivants couvrent une caméra sous l'eau rejetée ou deux minima de coût très proche).
+POSE_POLISH_CANDIDATES = 6
+
+
+def _batched_lm(X0, fun, max_iter=200, tol=1e-12):
+    """Levenberg-Marquardt pour m départs à la fois : ``fun`` (m, p) -> résidus (m, n). Jacobienne par différences
+    finies au même pas que le « 2-point » de scipy, calculée en un appel groupé. Renvoie (X, coût = ½‖r‖²)."""
+    X = np.array(X0, float)
+    m, p = X.shape
+    eps_h = np.finfo(float).eps ** 0.5
+    F = fun(X)
+    cost = 0.5 * np.einsum('mn,mn->m', F, F)
+    lam = np.full(m, 1e-3)
+    active = np.isfinite(cost)
+    eye = np.eye(p)
+    for _ in range(max_iter):
+        idx = np.flatnonzero(active)
+        if not len(idx):
+            break
+        Xa, Fa = X[idx], F[idx]
+        h = eps_h * np.where(Xa >= 0, 1.0, -1.0) * np.maximum(1.0, np.abs(Xa))
+        Xp = (Xa[:, None, :] + h[:, :, None] * eye[None]).reshape(-1, p)
+        dx = ((Xa[:, None, :] + h[:, :, None] * eye[None]) - Xa[:, None, :])[:, range(p), range(p)]
+        J = (fun(Xp).reshape(len(idx), p, -1) - Fa[:, None, :]) / dx[:, :, None]   # (k, p, n) = Jᵀ
+        A = np.einsum('kpn,kqn->kpq', J, J)
+        g = np.einsum('kpn,kn->kp', J, Fa)
+        D = np.maximum(A[:, range(p), range(p)], 1e-12)
+        with np.errstate(all="ignore"):
+            step = -np.linalg.solve(A + (lam[idx, None] * D)[:, :, None] * eye[None], g[:, :, None])[:, :, 0]
+            Xn = Xa + step
+            Fn = fun(Xn)
+            cn = 0.5 * np.einsum('mn,mn->m', Fn, Fn)
+        ok = np.isfinite(cn) & (cn < cost[idx])
+        gain = np.where(ok, cost[idx] - cn, 0.0)
+        good = idx[ok]
+        X[good], F[good] = Xn[ok], Fn[ok]
+        lam[good] = np.maximum(lam[good] / 3.0, 1e-12)
+        lam[idx[~ok]] *= 4.0
+        conv = (ok & (gain <= tol * np.maximum(cost[idx], 1e-30))) | (lam[idx] > 1e12) \
+            | (np.abs(step).max(1) <= tol * (1.0 + np.abs(Xa).max(1)))
+        cost[good] = cn[ok]
+        active[idx[conv]] = False
+    return X, cost
+
+
 def _pose_from_rope(rays, P, up, w_up=3.0, near=None, w_near=1.0):
     """Rotation monde -> caméra de référence (M) et centre C : rayons de la ligne d'eau + verticale.
 
@@ -458,14 +504,21 @@ def _pose_from_rope(rays, P, up, w_up=3.0, near=None, w_near=1.0):
         dx = (X[1:] - p).diagonal()
         F = _rope_residuals(X, rays, P, up, w_up, near, w_near)
         return ((F[1:] - F[0]) / dx[:, None]).T
+    # P2-702 : les 120 départs sont ajustés ENSEMBLE (Levenberg-Marquardt groupé, un seul appel de résidus par
+    # itération pour tous les départs) au lieu de 120 ``least_squares`` successifs ; seuls les meilleurs minima
+    # sont ensuite repris par ``least_squares`` (mêmes critères d'arrêt qu'avant) -> même solution, ~10× plus vite.
+    X0 = np.array([np.r_[rv, C0] for rv in Rot.random(60, random_state=1).as_rotvec()
+                   for C0 in ([P[:, 0].mean(), -10, 6], [P[:, 0].mean(), -5, 4])])
+    X, cost = _batched_lm(X0, lambda X_: _rope_residuals(X_, rays, P, up, w_up, near, w_near))
     best = None
-    for rv in Rot.random(60, random_state=1).as_rotvec():
-        for C0 in ([P[:, 0].mean(), -10, 6], [P[:, 0].mean(), -5, 4]):
-            s = least_squares(res, np.r_[rv, C0], jac=jac)
-            if s.x[5] <= 0.5:
-                continue
-            if best is None or s.cost < best.cost:
-                best = s
+    order = np.argsort(cost)
+    above = [k for k in order if np.isfinite(cost[k]) and X[k, 5] > 0.5]     # caméra au-dessus de l'eau
+    for k in above[:POSE_POLISH_CANDIDATES]:
+        s = least_squares(res, X[k], jac=jac)
+        if s.x[5] <= 0.5:
+            continue
+        if best is None or s.cost < best.cost:
+            best = s
     if best is None:
         return None
     M = Rot.from_rotvec(best.x[:3]).as_matrix(); C = best.x[3:]

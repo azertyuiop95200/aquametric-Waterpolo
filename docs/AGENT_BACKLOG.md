@@ -3717,6 +3717,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   le 1er repère = toujours rejetée ; ordre incohérent ou mélange long / court = règle d'inclusion P2-139 inchangée ;
   libellé « Period » de l'action prioritaire. Fin illisible (`inf`) : jamais un repère (P1-293 intact).
   `tests/test_timeline_period_start_markers_p2_691.py` (5 tests, 4 échouent sans le correctif).
+- [x] **P2-702** (passage 386, suite de P2-699) Calibration automatique : `_pose_from_rope` faisait 120
+  `least_squares` successifs par appel (16 appels par fenêtre : zones 5/6 m × sens × contrôle de longueur × bord
+  proche), ~20 s par fenêtre de calibration quelle que soit sa durée (~10 min sur un match de 30 fenêtres). FAIT :
+  `tracking3d/autocalib._batched_lm` (Levenberg-Marquardt groupé : les 120 départs avancent ensemble, un seul appel de
+  résidus par itération) puis reprise par `least_squares` des 6 meilleurs minima caméra au-dessus de l'eau
+  (`POSE_POLISH_CANDIDATES`, mêmes critères d'arrêt qu'avant). Vérifié sur les 48 appels réels de 3 bancs
+  (`synthetic_autocalib_video` 30 s, zoom 0,5, bassin 30 m) : même décision gardée / rejetée partout, pose retenue à
+  ≤ 2e-5 m près ; qualité de calibration identique (écart 0,04°, contrôle de longueur 0,045 / 0,71 / 0,267°) ;
+  48 appels 60 s -> 3,8 s ; plage de 30 s 32 s -> 19 s. `tests/test_autocalib_batched_pose_p2_702.py` (3 tests,
+  comparaison à l'ancien calcul reproduit dans le test). Reste : `_bundle*` ~9 s, `knnMatch` ~2 s.
 - [x] **P2-699** (passage 384, suite de P1-695) Calibration automatique lente : ~34 s par plage de 30 s, dont ~27 s
   dans `tracking3d/autocalib.py::_pose_from_rope` (120 départs × 4 variantes × 4 solutions = 1 920 moindres carrés,
   ~290 000 évaluations : objet `Rotation` scipy + jacobienne numérique à 6 appels). FAIT : résidus vectorisés
@@ -12642,3 +12652,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : jacobienne analytique de `_bundle`, `knnMatch` (~9 s par plage).
+
+
+### 2026-12-19 ~13:40–14:25 UTC (passage 386)
+- Audit : CI de main verte (84b0636) au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Profil d'une plage de 30 s : `knnMatch` 2,3 s seulement (et non ~9 s) ; le poste dominant restait `_pose_from_rope`
+  (1 920 moindres carrés) -> **P2-702** traité : calibration 32 s -> 19 s par fenêtre, même résultat.
+- Tests : 3 ajoutés ; ciblés autocalib / suivi / tracking (303 passés) ; suite complète : CI GitHub.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : même regroupement pour `_bundle` (jacobienne creuse analytique), sonde de bout en bout entrée 2 vidéo
+  longue (≥ 2 fenêtres de calibration) pour mesurer le gain réel.
