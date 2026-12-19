@@ -3667,6 +3667,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (capture) dans `premium-product.js` : à la première ouverture, même essai (largeur naturelle gardée seulement si elle
   tient). Chromium 390 px (tableau injecté) : court → 318 px ; nom long insécable → 720 px gardés (1273 px de contenu).
   Test ajouté à `tests/test_video_parts_table_mobile_p2_684.py`.
+- [x] **P2-686** (passage 376, piste du passage 375 « lignes refusées d'un import ») Les lignes rejetées d'un import de
+  stats n'étaient listées qu'UNE fois (`request.session.pop("stats_import")` sur `/statistiques?import=1`) : au
+  rechargement ou au retour plus tard, le rapport ne disait plus que des lignes du fichier manquaient → statistiques
+  incomplètes sans le savoir. FAIT : `match_stats_routes._remember_import` écrit le résumé du dernier import dans
+  `UPLOAD_DIR/.stats_import/match_{id}.json` (propriétaire, équipe, révision du codage, date) ; `_last_import_html` →
+  bloc repliable `#lastImportRejections` « Dernier import (date) : N lignes rejetées, non comptées dans ce rapport »
+  + raisons (20 max) + « corriger le fichier et réimporter ou coder à la main » ; note « codage modifié depuis » si la
+  révision a changé ; rien sans ligne rejetée ni pour un autre compte ; non imprimé ; fichier retiré avec le match
+  (`services/match_deletion._file_candidates`). `tests/test_stats_import_rejections_kept_p2_686.py` (4, 3 échouent
+  sans le correctif). Reste possible : corriger une ligne rejetée directement dans l'interface (pré-remplir le codage).
 - [x] **P2-684** (passage 375, sonde Chromium iPhone 13 de la page résultat après analyse COMPLÈTE d'une vidéo importée
   en 2 fichiers) Le tableau « Vidéo assemblée à partir de 2 fichiers » (partie, fichier, début dans le rapport, durée,
   son = 5 colonnes) recevait la largeur minimale de 720 px des grands tableaux (`premium-product.js`, P2-628 ne
