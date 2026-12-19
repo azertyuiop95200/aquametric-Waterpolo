@@ -126,8 +126,10 @@ def max_gap_s(step_s):
     """P1-700 : trou toléré entre deux positions consécutives d'une piste. Au pas 1 s (« plus rapide », page Suivi),
     UNE seule image manquée faisait un trou de 2 s : la piste était coupée, le pas perdu, et une piste de 11 s passait
     sous 10 s et disparaissait de la « distance suivie » (sonde passage 384 : 36 m affichés pour 42 m suivis). Une image
-    manquée est tolérée quel que soit le pas (le contrôle de vitesse reste appliqué sur ce pas)."""
-    return max(GAP_S, 2.0 * float(step_s or 0.0)) + 1e-6
+    manquée est tolérée aux pas proposés (0,2 / 0,5 / 1 s ; le contrôle de vitesse reste appliqué sur ce pas). Une piste
+    dont les images sont RÉGULIÈREMENT espacées de plus d'1 s n'est pas « une image manquée » : 1 s, comme avant (P1-94)."""
+    step = float(step_s or 0.0)
+    return (max(GAP_S, 2.0 * step) if step <= GAP_S + 1e-6 else GAP_S) + 1e-6
 
 
 def _segments(a, max_gap=GAP_S):

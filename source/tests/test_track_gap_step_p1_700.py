@@ -33,6 +33,7 @@ def test_finer_steps_unchanged_two_second_hole_cut():
     assert spatial.max_gap_s(0.5) == pytest.approx(1.0, abs=1e-5)
     assert spatial.max_gap_s(0.2) == pytest.approx(1.0, abs=1e-5)
     assert spatial.max_gap_s(1.0) == pytest.approx(2.0, abs=1e-5)
+    assert spatial.max_gap_s(2.0) == pytest.approx(1.0, abs=1e-5)   # images espacées de 2 s : pas une image manquée
 
 
 def test_impossible_jump_across_the_tolerated_hole_still_rejected():
