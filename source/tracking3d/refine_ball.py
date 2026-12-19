@@ -154,3 +154,69 @@ def classify_window(traj, L, W, goal_half_w=1.5, fps=60.0):
         issue = "contré" if len(back) else "arrêt"
     return {"tir": True, "cage_x": g, "vitesse_ms": round(float(v), 1), "issue": issue,
             "t_tir": round(float(t[i]), 3), "distance_min_m": round(dmin, 2), "y_fin": round(yk, 2)}
+
+
+TOUCH_M = 1.5              # joueuse « au ballon » : à moins de 1,5 m
+
+
+def _nearest(players, k, xy, max_d=TOUCH_M):
+    """(distance, équipe, rôle) de la joueuse la plus proche du point xy à l'image d'analyse k."""
+    best = None
+    for p in players.values():
+        tr = p.get("traj")
+        if tr is None or p.get("team") not in ("A", "B"):
+            continue
+        for kk in (k, k - 1, k + 1, k - 2, k + 2):
+            if 0 <= kk < len(tr) and np.isfinite(tr[kk, 0]):
+                d = float(np.hypot(tr[kk, 0] - xy[0], tr[kk, 1] - xy[1]))
+                if d <= max_d and (best is None or d < best[0]):
+                    best = (d, p["team"], "GK" if p.get("cls") == "GK" else "champ")
+                break
+    return best
+
+
+def read_action(traj, players, cfg, fps_a, start_s, fps=60.0):
+    """R68 : lecture d'une fenêtre en croisant le trajet fin du ballon et les positions des joueuses.
+    - Tir (classify_window) puis, là où le ballon s'arrête ou repart : gardienne adverse au ballon = arrêt ;
+      défenseuse de champ = contré ; coéquipière de celle qui tire = passe (pas un tir).
+    - Sans tir vu : gardienne qui garde le ballon ≥ 0,5 s = arrêt (le tir était caché).
+    Renvoie la lecture complétée (« preuve » dit ce qui a décidé)."""
+    L, W = cfg.pool.length, cfg.pool.width
+    left_def = {"A": cfg.team_a.defends_left_goal, "B": cfg.team_b.defends_left_goal}
+    res = classify_window(traj, L, W, fps=fps)
+    P = np.array([p for p in traj if np.isfinite(p[1])], float)
+    if not len(P):
+        return res
+    kf = lambda t: int(round((t - start_s) * fps_a))
+    if res.get("tir"):
+        g = res["cage_x"]
+        attacker = "A" if (g == L) == bool(left_def["A"]) else "B"
+        defender = "B" if attacker == "A" else "A"
+        res["equipe"] = attacker
+        # point où le ballon s'arrête / repart : le plus près de la cage dans la seconde qui suit le tir
+        after = P[(P[:, 0] >= res["t_tir"]) & (P[:, 0] <= res["t_tir"] + 1.2)]
+        if len(after):
+            kmin = int(np.argmin(np.abs(after[:, 1] - g)))
+            te, xe, ye = after[kmin]
+            who = _nearest(players, kf(te), (xe, ye))
+            if who is not None:
+                d, team, role = who
+                if team == defender and role == "GK":
+                    res["issue"], res["preuve"] = "arrêt", f"gardienne au ballon ({d:.1f} m)"
+                elif team == defender:
+                    res["issue"], res["preuve"] = "contré", f"défenseuse au ballon ({d:.1f} m)"
+                elif res.get("issue") != "but":
+                    res["tir"], res["issue"], res["preuve"] = False, "passe", f"coéquipière au ballon ({d:.1f} m)"
+        return res
+    # pas de tir vu : la gardienne garde-t-elle le ballon ?
+    held = {}
+    for t, x, y in P:
+        who = _nearest(players, kf(t), (x, y), max_d=1.0)
+        if who is not None and who[2] == "GK":
+            held[who[1]] = held.get(who[1], 0) + 1
+    for team, nb in held.items():
+        if nb / fps >= 0.5:
+            attacker = "B" if team == "A" else "A"
+            return {"tir": True, "equipe": attacker, "issue": "arrêt", "preuve": f"gardienne garde le ballon {nb / fps:.1f} s",
+                    "cage_x": (L if left_def[attacker] else 0.0)}
+    return res

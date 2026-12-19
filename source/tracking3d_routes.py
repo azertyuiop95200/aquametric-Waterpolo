@@ -1283,6 +1283,8 @@ def refine_ball_route(job_id: int, request: Request, t: str = "", demi: float = 
                       start_min=0.8 if len(c["cfg"].ball.ranges) >= 2 else None)
     bxy = np.load(d / "resultats" / "ballon_sol.npy")
     fps_a, start_s = c["fps"], c["start_s"]
+    from tracking3d.pipeline import _auto_sides
+    _auto_sides(c["players"], c["cfg"])          # sens du jeu et gardiennes comme dans l'analyse
     out = []
     for (a, b), x in zip(wins, ts):
         fr = [f for f in sorted(xy) if a * fps_v <= f <= b * fps_v]
@@ -1291,7 +1293,8 @@ def refine_ball_route(job_id: int, request: Request, t: str = "", demi: float = 
         seg = bxy[max(0, ka):max(0, kb)]
         from tracking3d.refine_ball import classify_window
         tr_ = [[f / fps_v, float(xy[f][0]), float(xy[f][1])] for f in fr if np.isfinite(xy[f][0])]
-        out.append({"t": x, "lecture": classify_window(tr_, c["cfg"].pool.length, c["cfg"].pool.width, fps=fps_v),
+        from tracking3d.refine_ball import read_action
+        out.append({"t": x, "lecture": read_action(tr_, c["players"], c["cfg"], fps_a, start_s, fps=fps_v / max(1, int(pas))),
                     "vu_60": round(100 * float(np.mean(seen)), 1) if seen else None,
                     "vu_15": round(100 * float(np.isfinite(seg[:, 0]).mean()), 1) if len(seg) else None,
                     "trajet": [[round(f / fps_v, 3), round(float(xy[f][0]), 2), round(float(xy[f][1]), 2)]
