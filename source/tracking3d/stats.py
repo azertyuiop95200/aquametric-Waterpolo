@@ -114,6 +114,7 @@ def player_stats(pid, info, cfg, fps, holder, attack_right_of_team):
     poss = int(np.sum(holder == pid))
     return {
         "joueuse": info["label"], "equipe": info["team_name"], "numero": info.get("number"),
+        "nom": info.get("nom_officiel") or "",
         "temps_presence_s": round(present.sum() / fps, 1),
         # R47 : temps de jeu (dans l'eau, y compris hors du champ de la caméra, arrêts de jeu exclus)
         "temps_de_jeu_s": round(float(np.sum(info["jeu"])) / fps, 1) if info.get("jeu") is not None else None,

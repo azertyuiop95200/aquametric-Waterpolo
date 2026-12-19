@@ -65,7 +65,8 @@ def test_report_rejects_impossible_actions_and_explains_unmeasured_values():
     a, b = d["teams"]
     assert d["rejetees"] == 2 and a["passes"] == 0 and b["passes"] == 1 and a["tirs"] == 1
     assert a["possession_pct"] is None                     # 6 s de possession : non mesurée, pas « 63 % »
-    assert [p["numero"] for p in d["players"]] == [9] and d["players"][0]["suivi_incertain"]
+    # R75 : une joueuse qui a une action attribuée figure aussi dans le tableau par joueuse
+    assert [p["numero"] for p in d["players"]] == [7, 9] and d["players"][1]["suivi_incertain"]
     assert d["timeline"][0]["de"] == "?" and d["timeline"][0]["vers"] == "n°9"
     assert d["quarters"][1]["message"] == "erreur technique (mémoire), corrigée : à relancer"
     assert not any("OpenCV" in w or "alloc" in w for w in d["warnings"])

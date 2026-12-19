@@ -93,6 +93,12 @@ def shot_legend(shots: list) -> list:
     return out
 
 
+def _new_player(tn, num):
+    return {"equipe": tn, "numero": int(num), "nom": "", "quarts": [], "presence_s": 0.0, "distance_m": 0.0,
+            "vitesse_max_ms": 0.0, "sprints": 0, "possession_s": 0.0, "passes": 0, "tirs": 0, "pertes": 0,
+            "buts": 0, "exclusions": 0, "fautes_penalty": 0, "coups_francs": 0, "contre_attaques_ballon": 0}
+
+
 def who(label: str) -> str:
     """« D7 » -> « n°7 » ; « P?136 » (numéro non lu) -> « ? »."""
     label = (label or "").strip()
@@ -214,6 +220,24 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                                       "xe": _f(e.get("x_arrivee_m")), "ye": _f(e.get("y_arrivee_m")),
                                       "gx": _f(e.get("cage_x_m")), "issue": e.get("issue") or "",
                                       "partie": q["label"], "terrain": r.get("terrain_m") or [25.0, 20.0]})
+                # R75 : action attribuée à une joueuse de la feuille (numéro) ; sinon elle reste dans la stat d'équipe
+                pnum = e.get("numero_officiel") if e.get("type") in ("tir", "exclusion", "penalty (faute)") else None
+                if pnum in (None, ""):
+                    lab = str(e.get("de") or "")
+                    dg = "".join(ch for ch in lab if ch.isdigit())
+                    pnum = int(dg) if dg and "?" not in lab else None
+                if tn in teams and pnum not in (None, ""):
+                    pa = players.setdefault((tn, int(pnum)), _new_player(tn, int(pnum)))
+                    if e.get("nom_officiel"):
+                        pa["nom"] = e.get("nom_officiel")
+                    if key:
+                        pa[key] += 1
+                    if e.get("type") == "tir" and e.get("issue") == "but":
+                        pa["buts"] += 1
+                    if e.get("type") == "exclusion":
+                        pa["exclusions"] += 1
+                    if e.get("type") == "penalty (faute)":
+                        pa["fautes_penalty"] += 1
                 tm = offset + max(0.0, _f(e.get("t_debut_s")) - t0)
                 timeline.append({"t_match_s": round(tm, 1), "partie": q["label"],
                                  "type": e.get("type") + (f" ({e.get('issue')})" if e.get("issue") else ""),
@@ -236,9 +260,9 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
             if tn in teams:
                 teams[tn]["identifiees"] += 1
             key = (tn, int(num))
-            agg = players.setdefault(key, {"equipe": tn, "numero": int(num), "quarts": [], "presence_s": 0.0,
-                                           "distance_m": 0.0, "vitesse_max_ms": 0.0, "sprints": 0,
-                                           "possession_s": 0.0})
+            agg = players.setdefault(key, _new_player(tn, int(num)))
+            if p.get("nom"):
+                agg["nom"] = p.get("nom")
             agg["quarts"].append(q["label"])
             agg["presence_s"] += _f(p.get("temps_presence_s"))
             agg["distance_m"] += _f(p.get("distance_m"))
@@ -258,6 +282,10 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                             "statistiques de ce quart-temps portent sur le reste.")
         rows.append(row)
         offset += _f(q.get("duration_s")) or _f(r.get("duree_s"))
+    for tn, t in teams.items():           # R75 : part des actions pas encore attribuées à une joueuse
+        mine = [p for p in players.values() if p["equipe"] == tn]
+        t["non_attribue"] = {k: max(0, int(t.get(k, 0)) - sum(int(p.get(k, 0)) for p in mine))
+                             for k in ("passes", "tirs", "pertes", "buts")}
     poss_tot = sum(t["possession_s"] for t in teams.values()) or 0.0
     # R37 : la possession « mesurée » demande un ballon suivi une bonne partie du temps ; à 15–25 % elle ne
     # reflète que les moments où le ballon est visible (match GWP–CNM : 63/37 contre 50/50 au placement)
@@ -268,8 +296,10 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
         t["possession_pct"] = round(100 * t["possession_s"] / poss_tot, 1) if poss_tot >= MIN_POSSESSION_S else None
         t["possession_s"] = round(t["possession_s"], 1)
         t["distance_m"] = round(t["distance_m"])
-    short = [p for p in players.values() if p["presence_s"] < MIN_PRESENCE_S]
-    plist = sorted((p for p in players.values() if p["presence_s"] >= MIN_PRESENCE_S),
+    def _has_actions(p):
+        return any(p.get(k) for k in ("passes", "tirs", "pertes", "buts", "exclusions", "fautes_penalty", "coups_francs"))
+    short = [p for p in players.values() if p["presence_s"] < MIN_PRESENCE_S and not _has_actions(p)]
+    plist = sorted((p for p in players.values() if p["presence_s"] >= MIN_PRESENCE_S or _has_actions(p)),
                    key=lambda p: (names.index(p["equipe"]) if p["equipe"] in names else 9, p["numero"]))
     for p in plist:
         p["presence_min"] = round(p["presence_s"] / 60, 1)
