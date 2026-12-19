@@ -86,13 +86,17 @@ def _run(scenario: dict, js: str | None = None) -> dict:
     code = HARNESS.replace("__SCEN__", json.dumps(scenario)).replace("__JS__", js if js is not None else _quality_js())
     out = subprocess.run([NODE, "-e", code], capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
-    return json.loads(out.stdout.strip().splitlines()[-1])
+    res = json.loads(out.stdout.strip().splitlines()[-1])
+    # diagnostic d'un échec ponctuel vu une fois en CI (passage 394) : version de Node et sortie d'erreur
+    res["_node"] = subprocess.run([NODE, "--version"], capture_output=True, text=True).stdout.strip()
+    res["_stderr"] = out.stderr[-500:]
+    return res
 
 
 def test_un_lecteur_fige_30_s_ne_decale_pas_la_chronologie():
     res = _run({"segments": 1, "total_ms": 80_000, "stalls": [{"player": 0, "from": 10, "dur": 30}]})
-    assert res["stallPauseCount"] == 1
-    assert res["qualityPaused"] is False and res["recorder"] == "recording"
+    assert res["stallPauseCount"] == 1, res
+    assert res["qualityPaused"] is False and res["recorder"] == "recording", res
     # décalage borné par le délai de détection pendant le gel, et ~0 après la reprise (jamais 30 s)
     assert res["maxErr"] < 2.0, res
     assert abs(res["finalErr"][0]) < 0.3, res  # après la reprise : plus aucun décalage
