@@ -3462,7 +3462,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   531 tests de détection / suivi passés. `tests/test_detect_big_blob_speed_p1_695.py` (3 tests, 2 échouent sans le
   correctif). Reste : calibration automatique ~27 s par plage (moindres carrés `autocalib.py::res`, coût fixe).
 
-- [ ] **P1-706 Liaison des pistes : changement d'identité entre deux joueuses proches SANS image manquée** (EN COURS 2026-12-19 16:50 UTC, passage 389 ; lacune du passage 388) `analytics/pipeline.link_tracks` apparie au plus proche de la DERNIÈRE position (glouton), sans tenir compte de la direction de nage : deux joueuses qui se croisent à ~0,6 m échangent leurs pistes -> saut latéral compté dans la vitesse max. Piste : position prédite (vitesse sur ≥ 1 s, amortie) + appariement optimal. Critère : banc de croisements bruités, échanges d'identité nettement réduits, distances inchangées, tests du suivi verts.
+- [x] **P1-706 Liaison des pistes : changement d'identité entre deux joueuses proches SANS image manquée** (passage 389 ; lacune du passage 388) `analytics/pipeline.link_tracks` appariait au plus proche de la DERNIÈRE position (glouton « paire la plus proche d'abord »), sans direction de nage. FAIT : coût d'appariement = écart à la position PRÉDITE (`pipeline._predicted` : vitesse moyenne sur ~1 s, amortie ×0,7, plafonnée à 2 m/s ; un seul point = pas de vitesse inventée) et appariement optimal (`scipy.optimize.linear_sum_assignment`) ; la porte reste mesurée depuis la dernière position (inchangée). Banc pur (7 joueuses même équipe, bruit 10 cm, 20 × 120 s) : échanges d'identité 278 / 362 / 569 -> 138 / 122 / 188 aux pas 0,2 / 0,5 / 1 s (avec 8 % d'images manquées : 284 / 396 / 562 -> 153 / 156 / 232), même nombre de pistes. Sonde vidéo de bout en bout (import réel, 150 s, pas 0,5 s, mêmes détections reliées des deux façons) : échanges 15 -> 10, pistes 23 -> 21, distances 567 / 561 -> 569 / 564 m. `tests/test_link_tracks_crossing_p1_706.py` (3 tests ; croisement à 0,6 m, 40 tirages : 8 échanges avant, 0 après). CONSTAT (corrige l'hypothèse du passage 388) : sur cette sonde, la vitesse max 0,92 m/s (vérité 0,73) vient d'une piste SANS aucun changement d'identité : bruit de position de la détection (écart à la vérité jusqu'à 0,48 m), pas de la liaison ; libellé « à vérifier » déjà affiché. Piste : lissage plus long pour la seule vitesse max, ou rejet des positions à fort écart à la prédiction.
 
 - [x] **P1-705 Pas 0,5 s : changement d'identité pendant une image manquée étalé par le lissage dans la vitesse max**
   (passage 388, sonde entrée 1 de bout en bout SANS simulation, 300 s au pas 0,5 s : distances 1 139 / 1 118 m pour
@@ -12723,3 +12723,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : liaison des pistes au croisement de deux joueuses proches (coût de liaison tenant compte de la direction),
   `camera_motion._match` (appariement limité / sous-échantillonné).
+
+
+### 2026-12-19 ~16:40–17:35 UTC (passage 389)
+- Audit : CI de main en cours (2d6cc78, journal du passage 388) au départ, précédentes vertes. P1-530 (Render),
+  PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- **P1-706** (lacune du passage 388) : liaison des pistes par position prédite + appariement optimal ; échanges
+  d'identité ÷ 2 à 3 sur banc bruité, 15 -> 10 sur la sonde vidéo de bout en bout. La vitesse max 0,92 m/s de la sonde
+  ne venait PAS d'un échange (bruit de position) -> reste ouvert, voir P1-706.
+- Tests : 3 ajoutés ; ciblés suivi / pipeline / spatial / vitesse / bout en bout : 410 passés ; suite complète : CI
+  GitHub sur `agent/p1-706`.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : bruit de position dans la vitesse max (rejet des positions loin de la prédiction), `camera_motion._match`.

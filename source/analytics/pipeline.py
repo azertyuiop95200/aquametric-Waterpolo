@@ -226,14 +226,47 @@ def _frame_step(frames):
     return float(min(diffs)) if diffs else None
 
 
+PREDICT_BASE_S = 1.0     # vitesse de la piste estimée sur ~1 s (un écart de 1 pas multiplierait le bruit de position)
+PREDICT_DAMP = 0.7       # prédiction amortie : une joueuse ralentit ou tourne, le bruit de vitesse est atténué
+PREDICT_VMAX = 2.0       # m/s : au-delà, la vitesse estimée est du bruit ou un saut et elle est plafonnée
+
+
+def _predicted(points, t):
+    """Position attendue à l'instant ``t`` d'après la dernière position et la vitesse moyenne sur ~1 s (P1-706)."""
+    from math import hypot
+    t0, x, y = points[-1]
+    ref = None
+    for q in reversed(points[:-1]):
+        if t0 - q[0] >= PREDICT_BASE_S - 1e-6:
+            ref = q
+            break
+    if ref is None and len(points) >= 2:
+        ref = points[0]
+    if ref is None or t0 - ref[0] <= 1e-6:
+        return x, y
+    vx, vy = (x - ref[1]) / (t0 - ref[0]), (y - ref[2]) / (t0 - ref[0])
+    v = hypot(vx, vy)
+    if v > PREDICT_VMAX:
+        vx, vy = vx * PREDICT_VMAX / v, vy * PREDICT_VMAX / v
+    k = PREDICT_DAMP * (t - t0)
+    return x + k * vx, y + k * vy
+
+
 def link_tracks(frames, gate_m=1.2, max_gap_s=None, max_speed=3.0, step_s=None):
-    """Pistes anonymes par équipe, en mètres : appariement glouton global (paires les plus proches d'abord), une
-    piste survit à de courtes absences (≤ ``max_gap_s``, bonnet masqué une image ou équipe ambiguë) avec une porte
-    élargie de la distance nageable pendant l'absence. Les pistes ne sont PAS des identités de joueuses.
+    """Pistes anonymes par équipe, en mètres. Une piste survit à de courtes absences (≤ ``max_gap_s``, bonnet masqué
+    une image ou équipe ambiguë) avec une porte élargie de la distance nageable pendant l'absence. Les pistes ne sont
+    PAS des identités de joueuses.
 
     ``max_gap_s`` par défaut = max(0,6 s ; 2 pas d'échantillonnage) : au pas de 0,5 s utilisé par la page Suivi,
-    une absence fixe de 0,6 s ne tolérait AUCUNE image manquée (écart 1,0 s) et coupait les pistes (P1-106)."""
+    une absence fixe de 0,6 s ne tolérait AUCUNE image manquée (écart 1,0 s) et coupait les pistes (P1-106).
+
+    P1-706 : la porte reste mesurée depuis la dernière position, mais le coût d'appariement est l'écart à la position
+    PRÉDITE (direction de nage sur ~1 s, amortie) et l'appariement est optimal (somme des écarts minimale) au lieu du
+    glouton « paire la plus proche d'abord ». Deux joueuses qui se croisent à ~0,6 m n'échangent plus leurs pistes
+    aussi souvent (banc de croisements bruités : échanges ÷ 2 à 3), ce qui gonflait la vitesse max."""
     from math import hypot
+    import numpy as np
+    from scipy.optimize import linear_sum_assignment
     if max_gap_s is None:
         step = step_s or _frame_step(frames) or 0.2
         max_gap_s = max(0.6, 2 * step)
@@ -241,6 +274,7 @@ def link_tracks(frames, gate_m=1.2, max_gap_s=None, max_speed=3.0, step_s=None):
     for f in frames:
         t = f['t']
         active = {i: a for i, a in active.items() if 0 < t - a[0] <= max_gap_s + 1e-6}
+        pred = {i: _predicted(tracks[i]['points'], t) for i in active}
         pairs = []
         for j, p in enumerate(f['players']):
             for i, (t0, x, y, team) in active.items():
@@ -248,12 +282,20 @@ def link_tracks(frames, gate_m=1.2, max_gap_s=None, max_speed=3.0, step_s=None):
                     continue
                 d = hypot(p['x'] - x, p['y'] - y)
                 if d <= gate_m + max_speed * max(0.0, t - t0 - 0.2):
-                    pairs.append((d, j, i))
-        taken_p, taken_t, assign = set(), set(), {}
-        for d, j, i in sorted(pairs):
-            if j in taken_p or i in taken_t:
-                continue
-            taken_p.add(j); taken_t.add(i); assign[j] = i
+                    px, py = pred[i]
+                    pairs.append((hypot(p['x'] - px, p['y'] - py), j, i))
+        assign = {}
+        if pairs:
+            js = sorted({j for _, j, _ in pairs})
+            ids = sorted({i for _, _, i in pairs})
+            jx, ix = {j: k for k, j in enumerate(js)}, {i: k for k, i in enumerate(ids)}
+            big = 1e6
+            cost = np.full((len(js), len(ids)), big)
+            for d, j, i in pairs:
+                cost[jx[j], ix[i]] = d
+            for a, b in zip(*linear_sum_assignment(cost)):
+                if cost[a, b] < big:
+                    assign[js[a]] = ids[b]
         for j, p in enumerate(f['players']):
             i = assign.get(j)
             if i is None:
