@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 
 from .video import open_video
-from .ball3d import track_ball_2d, compute_possession, reconstruct_ball, classify_flights, ball_moves
+from .ball3d import track_ball_2d, compute_possession, reconstruct_ball, classify_flights, ball_moves, ball_ground_xy, derive_events
 from .camera import Camera
 from .config import Config
 from .detect import Detector
@@ -415,7 +415,9 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     ball3d, state, flights = reconstruct_ball(vcam, cfg, ball2d, holder, players, fps)
     _auto_sides(players, cfg, log)
     flights = list(flights) + ball_moves(vcam, cfg, ball2d, players, fps, flights)
-    events = classify_flights(flights, players, cfg, fps)
+    _bxy = ball_ground_xy(vcam, cfg, ball2d)
+    events = classify_flights(flights, players, cfg, fps, ball_xy=_bxy)
+    events = derive_events(events, _bxy, cfg, fps)
     for e in events:
         e["de"] = players[e["de"]]["label"] if e["de"] is not None else None
         e["vers"] = players[e["vers"]]["label"] if e["vers"] is not None else None
@@ -467,6 +469,8 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         "nb_passes": sum(e["type"] == "passe" for e in events),
         "nb_tirs": sum(e["type"] == "tir" for e in events),
         "nb_pertes": sum(e["type"] == "perte/interception" for e in events),
+        "nb_buts": sum(e["type"] == "tir" and e.get("issue") == "but" for e in events),
+        "nb_contre_attaques": sum(e["type"] == "contre-attaque" for e in events),
         "joueuses": rows,
         "durees_phases_s": phases,
     }
@@ -720,7 +724,9 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None,
     ball3d, state, flights = reconstruct_ball(vcam, cfg, ball2d, holder, players, fps)
     _auto_sides(players, cfg, log)
     flights = list(flights) + ball_moves(vcam, cfg, ball2d, players, fps, flights)
-    events = classify_flights(flights, players, cfg, fps)
+    _bxy = ball_ground_xy(vcam, cfg, ball2d)
+    events = classify_flights(flights, players, cfg, fps, ball_xy=_bxy)
+    events = derive_events(events, _bxy, cfg, fps)
     for e in events:
         e["de"] = players[e["de"]]["label"] if e["de"] is not None else None
         e["vers"] = players[e["vers"]]["label"] if e["vers"] is not None else None
@@ -762,6 +768,8 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None,
         "nb_passes": sum(e["type"] == "passe" for e in events),
         "nb_tirs": sum(e["type"] == "tir" for e in events),
         "nb_pertes": sum(e["type"] == "perte/interception" for e in events),
+        "nb_buts": sum(e["type"] == "tir" and e.get("issue") == "but" for e in events),
+        "nb_contre_attaques": sum(e["type"] == "contre-attaque" for e in events),
         "possession_equipes": team_possession(holder, players, fps),
         "ballon_rejoue": time.strftime("%Y-%m-%d %H:%M:%S"),
     })

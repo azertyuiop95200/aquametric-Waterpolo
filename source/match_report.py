@@ -16,7 +16,7 @@ import csv
 import json
 from pathlib import Path
 
-EVENT_TYPES = {"passe": "passes", "tir": "tirs", "perte/interception": "pertes"}
+EVENT_TYPES = {"passe": "passes", "tir": "tirs", "perte/interception": "pertes", "contre-attaque": "contre_attaques_ballon"}
 # R52 : issue d'un tir (candidats à vérifier) : but, arrêt de la gardienne, hors cadre, contré par une défenseuse
 ISSUE_KEYS = {"but": "buts", "arrêt": "tirs_arretes", "hors cadre": "tirs_hors_cadre", "contré": "tirs_contres"}
 # vitesses de balle possibles en water-polo (km/h) : au-delà, la trajectoire est un artefact de suivi
@@ -37,6 +37,44 @@ def event_ok(e: dict) -> bool:
         return False
     v = _f(e.get("vitesse_kmh"), 0.0)
     return v <= MAX_KMH.get(t, 110.0)
+
+
+SHOT_COLORS = {"but": ("#1a8a4a", "but"), "arrêt": ("#1f4e79", "arrêté"), "hors cadre": ("#8a96a3", "hors cadre"),
+               "contré": ("#d97706", "contré"), "": ("#d62828", "issue à vérifier")}
+
+
+def shot_map_svg(shots: list, title: str) -> str:
+    """R53 : carte des tirs d'une équipe sur le bassin calibré (positions en mètres issues du calage caméra).
+    Tous les tirs sont ramenés vers la cage de droite (l'équipe change de côté à la mi-temps) ; un point par
+    tir, au point de départ, couleur = issue, trait vers le point où le ballon a fini."""
+    L, W = (float(v) for v in (shots[0].get("terrain") or [25.0, 20.0])[:2])
+    s_, ox, oy = 26.0, 14, 26
+    Wp, Hp = int(L * s_ + 2 * ox), int(W * s_ + oy + 30)
+    X = lambda x: ox + x * s_
+    Y = lambda y: oy + (W - y) * s_
+    el = [f'<svg viewBox="0 0 {Wp} {Hp}" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{title}">',
+          f'<text x="{Wp / 2}" y="16" font-size="14" text-anchor="middle" fill="#14212e">{title}</text>',
+          f'<rect x="{ox}" y="{oy}" width="{L * s_}" height="{W * s_}" fill="#e6f4f7" stroke="#9fb3c2"/>']
+    for x, col in ((2, "#e63946"), (5, "#c9a227"), (L / 2, "#9fb3c2"), (L - 5, "#c9a227"), (L - 2, "#e63946")):
+        el.append(f'<line x1="{X(x):.0f}" y1="{oy}" x2="{X(x):.0f}" y2="{oy + W * s_:.0f}" stroke="{col}" stroke-dasharray="4 3"/>')
+    el.append(f'<line x1="{X(L):.0f}" y1="{Y(W / 2 - 1.5):.0f}" x2="{X(L):.0f}" y2="{Y(W / 2 + 1.5):.0f}" stroke="#14212e" stroke-width="5"/>')
+    for sh in shots:
+        x, y, xe, ye = sh["x"], sh["y"], sh["xe"], sh["ye"]
+        if sh.get("gx", L) < L / 2:                        # cage de gauche -> on retourne la carte
+            x, y, xe, ye = L - x, W - y, L - xe, W - ye
+        col, _ = SHOT_COLORS.get(sh["issue"], SHOT_COLORS[""])
+        x, y = min(max(x, 0), L), min(max(y, 0), W)
+        xe, ye = min(max(xe, 0), L), min(max(ye, 0), W)
+        el.append(f'<line x1="{X(x):.0f}" y1="{Y(y):.0f}" x2="{X(xe):.0f}" y2="{Y(ye):.0f}" stroke="{col}" stroke-width="2" stroke-opacity=".6"/>'
+                  f'<circle cx="{X(x):.0f}" cy="{Y(y):.0f}" r="6" fill="{col}" stroke="#fff" stroke-width="1.5">'
+                  f'<title>{sh.get("partie", "")} · {SHOT_COLORS.get(sh["issue"], SHOT_COLORS[""])[1]} · à {abs(L - x):.1f} m de la cage</title></circle>')
+    lx = ox
+    for key in ("but", "arrêt", "contré", "hors cadre", ""):
+        col, lab = SHOT_COLORS[key]
+        el.append(f'<circle cx="{lx + 6}" cy="{Hp - 9}" r="5" fill="{col}"/><text x="{lx + 15}" y="{Hp - 5}" font-size="11" fill="#14212e">{lab}</text>')
+        lx += 22 + 7 * len(lab)
+    el.append(f'<text x="{Wp - ox}" y="{Hp - 5}" font-size="10" text-anchor="end" fill="#5b6b7a">cage attaquée à droite · lignes 2 m / 5 m / milieu</text></svg>')
+    return "".join(el)
 
 
 def who(label: str) -> str:
@@ -87,7 +125,8 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
     team_names : {"A": nom, "B": nom}."""
     names = [team_names.get("A", "Équipe A"), team_names.get("B", "Équipe B")]
     teams = {n: {"possession_s": 0.0, "passes": 0, "tirs": 0, "pertes": 0, "distance_m": 0.0,
-                 "pistes": 0, "identifiees": 0, **{k: 0 for k in ISSUE_KEYS.values()}} for n in names}
+                 "pistes": 0, "identifiees": 0, "contre_attaques_ballon": 0, **{k: 0 for k in ISSUE_KEYS.values()}} for n in names}
+    shots: dict[str, list] = {n: [] for n in names}
     letter = {"A": names[0], "B": names[1]}
     players: dict[tuple, dict] = {}
     rows, warnings = [], []
@@ -106,7 +145,8 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                "erreur_m": cal.get("erreur_m_approx"),
                "fiable_pct": (cal.get("controle_eau") or {}).get("fiable_pct"),
                "non_mesurable_pct": (r or {}).get("images_non_mesurables_pct"), "passes": 0, "tirs": 0, "pertes": 0, "pistes": 0,
-               "numeros": 0, "par_equipe": {n: {"passes": 0, "tirs": 0, "pertes": 0, "possession_s": 0.0} for n in names}}
+               "contre_attaques_ballon": 0, "numeros": 0,
+               "par_equipe": {n: {"passes": 0, "tirs": 0, "pertes": 0, "contre_attaques_ballon": 0, "possession_s": 0.0} for n in names}}
         if not ok:
             if q.get("status") == "error":
                 row["message"] = plain_error(q.get("message", ""))
@@ -136,6 +176,11 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                 ik = ISSUE_KEYS.get(e.get("issue") or "")
                 if ik and tn in teams:
                     teams[tn][ik] += 1
+                if e.get("type") == "tir" and tn in shots and e.get("x_depart_m") not in (None, ""):
+                    shots[tn].append({"x": _f(e.get("x_depart_m")), "y": _f(e.get("y_depart_m")),
+                                      "xe": _f(e.get("x_arrivee_m")), "ye": _f(e.get("y_arrivee_m")),
+                                      "gx": _f(e.get("cage_x_m")), "issue": e.get("issue") or "",
+                                      "partie": q["label"], "terrain": r.get("terrain_m") or [25.0, 20.0]})
                 tm = offset + max(0.0, _f(e.get("t_debut_s")) - t0)
                 timeline.append({"t_match_s": round(tm, 1), "partie": q["label"],
                                  "type": e.get("type") + (f" ({e.get('issue')})" if e.get("issue") else ""),
@@ -204,6 +249,9 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
             poss_q = sum(v["possession_s"] for v in row["par_equipe"].values())
             row["possession_mesuree"] = poss_q >= MIN_POSSESSION_S / 4 and _f(row.get("ballon_pct"), 0) >= MIN_BALL_PCT
     synth = synthesis(names, teams, rows, plist, done, len(quarters), analysed_s, poss_tot, rejected)
+    for n in names:
+        teams[n]["carte_tirs_svg"] = shot_map_svg(shots[n], f"{n} : carte des tirs") if shots[n] else ""
+        teams[n]["nb_tirs_cartographies"] = len(shots[n])
     return {"synthese": synth, "rejetees": rejected, "joueuses_courtes": len(short),"teams": [dict(nom=n, **teams[n]) for n in names], "quarters": rows, "players": plist,
             "done": done, "total": len(quarters), "pending": pending, "analysed_min": round(analysed_s / 60, 1),
             "warnings": warnings, "complete": done == len(quarters),

@@ -8,11 +8,11 @@ def _players(n=60):
     tr = lambda x, y: np.tile([x, y], (n, 1)).astype(float)
     return {0: {"team": "A", "cls": "A", "traj": tr(16.0, 10.0)},
             1: {"team": "B", "cls": "GK", "traj": tr(24.5, 10.0)},
-            2: {"team": "B", "cls": "B", "traj": tr(17.5, 10.0)}}
+            2: {"team": "B", "cls": "B", "traj": tr(19.0, 10.0)}}
 
 
-def _flight(p0, v0, f_end, to=None):
-    return Flight(0, f_end, np.array(p0, float), np.array(v0, float), 1.0, from_player=0, to_player=to)
+def _flight(p0, v0, f_end, to=None, f0=0, frm=0):
+    return Flight(f0, f_end, np.array(p0, float), np.array(v0, float), 1.0, from_player=frm, to_player=to)
 
 
 def test_shot_outcomes():
@@ -24,8 +24,11 @@ def test_shot_outcomes():
     goal = _flight([16, W / 2, 1.0], [14, 0, 3.0], 9)                     # rentre dans le but
     saved = _flight([16, W / 2, 1.0], [14, 0, 1.0], 5, to=1)             # capté par la gardienne adverse
     wide = _flight([16, W / 2, 1.0], [14, 6, 3.0], 9)                     # à côté
-    block = _flight([16, W / 2, 1.0], [14, 0, 0.5], 1)                    # arrêté à 1,5 m par une défenseuse
-    ev = classify_flights([goal, saved, wide, block], pl, cfg, fps)
+    block = _flight([16, W / 2, 1.0], [14, 0, 0.5], 1, f0=0)               # stoppé à 2,7 m par une défenseuse…
+    block.f_start, block.f_end = 30, 32
+    rebound = _flight([18.7, W / 2, 0.5], [-8, 1, 0.5], 37, f0=33, frm=2)  # … qui le renvoie (rebond)
+    ev = classify_flights([goal, saved, wide, block, rebound], pl, cfg, fps)
+    assert len(ev) == 4                                                    # le rebond n'est pas une action à part
     issues = [e["issue"] for e in ev]
     assert issues[1] == "arrêt"
     assert issues[3] == "contré" and ev[3]["contre_par"] == 2

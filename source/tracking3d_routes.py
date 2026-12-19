@@ -1118,8 +1118,9 @@ def action_clip(job_id: int, request: Request, i: int = -1, k0: int = -1, k1: in
     c = pickle.loads((d / "resultats" / "etape_ballon.pkl").read_bytes())
     f0, st, fs = c["f_start"], c["stride"], c["fps_src"]
     a, b = int(f0 + int(e["frame_debut"]) * st), int(f0 + int(e["frame_fin"]) * st)
-    a0, b1 = max(0, a - int(0.8 * fs)), b + int(1.2 * fs)
-    frames = np.linspace(a0, b1, 14).astype(int)
+    # R53 : 3 s de contexte avant et après (demande de l'utilisatrice), 30 images
+    a0, b1 = max(0, a - int(3.0 * fs)), b + int(3.0 * fs)
+    frames = np.linspace(a0, b1, 30).astype(int)
     from tracking3d.video import open_video
     cap = open_video(_video_path(job))
     imgs = []
@@ -1133,7 +1134,7 @@ def action_clip(job_id: int, request: Request, i: int = -1, k0: int = -1, k1: in
         pos += 1
         if not ok:
             break
-        small = cv2.resize(img, (800, int(img.shape[0] * 800 / img.shape[1])), interpolation=cv2.INTER_AREA)
+        small = cv2.resize(img, (720, int(img.shape[0] * 720 / img.shape[1])), interpolation=cv2.INTER_AREA)
         if a <= fr <= b:
             cv2.rectangle(small, (0, 0), (small.shape[1] - 1, small.shape[0] - 1), (0, 200, 255), 4)
         imgs.append(base64.b64encode(cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()).decode())
@@ -1215,7 +1216,7 @@ document.getElementById('info').textContent=`Action ${D.i+1}/${D.total} — prop
 mk('types',TYPES,v=>typ=v);mk('issues',ISS,v=>iss=v);
 [...document.getElementById('types').children].forEach(b=>b.classList.toggle('on',b.textContent===typ));
 [...document.getElementById('issues').children].forEach(b=>b.classList.toggle('on',b.textContent===iss));
-ti=0;timer=setInterval(()=>{document.getElementById('im').src='data:image/jpeg;base64,'+D.images[ti%D.images.length];ti++;},180);score(D.bilan);}
+ti=0;timer=setInterval(()=>{document.getElementById('im').src='data:image/jpeg;base64,'+D.images[ti%D.images.length];ti++;},150);score(D.bilan);}
 function score(b){b=Object.assign({},b||{});const R=b._reel;delete b._reel;document.getElementById('sc').textContent=(R?'Réel : '+Object.entries(R).map(([k,v])=>k+' '+v).join(', ')+' · ':'')+Object.entries(b).map(([k,v])=>`${k} : ${v.justes_pct}% justes (${v.jugees})`+(v.issue_juste_pct!=null?`, issue juste ${v.issue_juste_pct}%`:'')).join(' · ');}
 async function send(){if(!D||D.fini)return;await fetch('/tracking-3d/jobs/'+JOB+'/action-avis',{method:'POST',headers:{'Content-Type':'application/json'},
 body:JSON.stringify({i:D.i,type_reel:typ==='rien (fausse action)'?'rien':(typ==='faute (coup franc)'?'faute':typ),issue_reelle:typ==='tir'?iss:null})});load();}

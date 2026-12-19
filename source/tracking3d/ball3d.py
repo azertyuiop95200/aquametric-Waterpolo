@@ -368,6 +368,15 @@ def reconstruct_ball(cam, cfg, ball2d, holder, players, fps):
     return ball3d, state, flights
 
 
+def ball_ground_xy(cam, cfg, ball2d):
+    """Position (x, y) du ballon sur le bassin, à hauteur de main, image par image (NaN si non vu)."""
+    out = np.full((len(ball2d), 2), np.nan)
+    ok = np.isfinite(ball2d[:, 0])
+    if ok.any():
+        out[ok] = cam.backproject_to_height(ball2d[ok, :2], cfg.hand_height_m)[:, :2]
+    return out
+
+
 def ball_moves(cam, cfg, ball2d, players, fps, flights=(), vmin=4.0, max_gap=3, min_d=3.0, max_d=25.0,
                attach_m=2.0):
     """R52 : mouvements du ballon lus DIRECTEMENT sur sa position (sans passer par la possession) : suite
@@ -453,6 +462,33 @@ def _team_near(players, xy, f, max_d=4.0):
     return t, w[t] / sum(w.values())
 
 
+def _team_context(players, ball_xy, f0, f1, max_d=2.0):
+    """R53 : équipe qui a le ballon sur la fenêtre [f0, f1] (2 à 3 s avant ou après une action) : à chaque
+    image où le ballon est localisé, la joueuse la plus proche (≤ max_d m) vote pour son équipe.
+    Renvoie (équipe, part des votes, nombre de votes)."""
+    if ball_xy is None:
+        return None, 0.0, 0
+    votes = {}
+    for f in range(max(0, f0), min(len(ball_xy), f1 + 1)):
+        xy = ball_xy[f]
+        if not np.isfinite(xy[0]):
+            continue
+        best = None
+        for p in players.values():
+            tr = p.get("traj")
+            if tr is None or f >= len(tr) or not np.isfinite(tr[f, 0]) or p.get("team") not in ("A", "B"):
+                continue
+            d = float(np.hypot(tr[f, 0] - xy[0], tr[f, 1] - xy[1]))
+            if d <= max_d and (best is None or d < best[0]):
+                best = (d, p["team"])
+        if best:
+            votes[best[1]] = votes.get(best[1], 0) + 1
+    if not votes:
+        return None, 0.0, 0
+    t = max(votes, key=votes.get)
+    return t, votes[t] / sum(votes.values()), sum(votes.values())
+
+
 def _closest_opponent(players, team, xy, f, max_d=1.5):
     """Joueuse de champ de l'équipe adverse la plus proche du point xy à l'image f (ou None au-delà de max_d)."""
     best = None
@@ -468,76 +504,154 @@ def _closest_opponent(players, team, xy, f, max_d=1.5):
     return None if best is None else best[1]
 
 
-def classify_flights(flights, players, cfg, fps):
-    """Passe / interception / tir (+ cadré).
+def _gk_near(players, team, xy, f, max_d, depth_tol=2.5):
+    """Gardienne de l'équipe `team` à moins de max_d m de xy à l'image f ? (tolérance × depth_tol en y)"""
+    for p in players.values():
+        if p.get("cls") != "GK" or p.get("team") != team or p.get("traj") is None:
+            continue
+        tr = p["traj"]
+        for ff in (f, f - 1, f + 1, f - 3, f + 3):
+            if 0 <= ff < len(tr) and np.isfinite(tr[ff, 0]):
+                # profondeur (y) mal mesurée depuis le bord : tolérance double en y
+                if abs(tr[ff, 0] - xy[0]) <= max_d and abs(tr[ff, 1] - xy[1]) <= depth_tol * max_d:
+                    return True
+                break
+    return False
 
-    Tir = vol lancé vers le but ATTAQUÉ par l'équipe de la tireuse, qui se termine à moins
-    de 2,5 m de ce but dans l'axe (ou dans les mains de la gardienne adverse)."""
+
+SHOT_MAX_D0_M = 10.0      # un tir part à moins de 10 m de la cage
+SHOT_MIN_KMH = 25.0
+SHOT_AIM_MARGIN_M = 3.0   # visée (cadré / hors cadre) ; la sélection d'un tir tolère 3 fois plus (profondeur imprécise)
+CONTEXT_S = 2.5          # fenêtre de contexte avant / après une action
+REBOUND_S = 1.0           # rebond (contre / parade) : le ballon repart en sens inverse dans la seconde
+
+
+def _aim(pos, gx):
+    """(vers la cage ?, distance départ, distance arrivée, ordonnée où la trajectoire coupe la ligne de but)."""
+    d0, d1 = abs(pos[0, 0] - gx), abs(pos[-1, 0] - gx)
+    dx, dy = pos[-1, 0] - pos[0, 0], pos[-1, 1] - pos[0, 1]
+    toward = d1 < d0 - 0.5 and abs(dx) > 1e-6
+    y_goal = pos[0, 1] + dy * (gx - pos[0, 0]) / dx if abs(dx) > 1e-6 else np.inf
+    return toward, d0, d1, y_goal
+
+
+def classify_flights(flights, players, cfg, fps, ball_xy=None):
+    """Passe / interception / tir (+ issue).
+
+    R53 (d'après les avis de l'utilisatrice sur Q2) : un TIR se reconnaît à la trajectoire du ballon, pas à
+    la joueuse la plus proche (souvent la défenseuse collée à la tireuse) :
+      - le ballon part à moins de 10 m d'une cage, vite (≥ 25 km/h), VERS elle, et sa droite coupe la ligne
+        de but à moins de 3 m des poteaux ;
+      - puis soit il repart en sens inverse dans la seconde (rebond : parade de la gardienne si elle est là
+        ou si le ballon a fini près de la ligne, sinon tir contré), soit il finit à moins de 2,5 m de la ligne
+        (but s'il l'a franchie entre les poteaux, arrêt s'il finit chez la gardienne, sinon hors cadre / cadré).
+    L'équipe du tir est celle qui attaque cette cage ; le rebond n'est pas compté comme une action à part."""
     L, W, gw = cfg.pool.length, cfg.pool.width, cfg.pool.goal_width
     left_def = {"A": cfg.team_a.defends_left_goal, "B": cfg.team_b.defends_left_goal}
+    attacker = {(L if left_def[t] else 0.0): t for t in ("A", "B")}      # cage -> équipe qui l'attaque
+    flights = sorted(flights, key=lambda f: f.f_start)
+    P = [fl.positions(fps) for fl in flights]
+    consumed = set()
     events = []
-    for fl in flights:
-        pos = fl.positions(fps)
+    for k, fl in enumerate(flights):
+        if k in consumed:
+            continue
+        pos = P[k]
+        # R53 : « passe » à soi-même ou de moins de 2 m = la joueuse garde le ballon, pas une action
+        # (sauf ballon frappé fort : un tir contré peut n'avancer que d'un mètre)
+        if fl.speed_kmh < SHOT_MIN_KMH and (float(np.hypot(*(pos[-1, :2] - pos[0, :2]))) < 2.0 or (
+                fl.from_player is not None and fl.from_player == fl.to_player)):
+            continue
         ta = players[fl.from_player]["team"] if fl.from_player is not None else None
         tb = players[fl.to_player]["team"] if fl.to_player is not None else None
-        # R53 : joueuse non identifiée -> au moins l'équipe, par les joueuses présentes autour du ballon
-        team_src = "joueuse"
+        team_src = "joueuse" if ta is not None else None
         if ta is None:
-            ta, c = _team_near(players, pos[0, :2], fl.f_start)
-            team_src = "voisinage" if ta is not None and c >= 0.6 else None
-            if team_src is None:
-                ta = None
+            ta_, c = _team_near(players, pos[0, :2], fl.f_start)
+            if ta_ is not None and c >= 0.6:
+                ta, team_src = ta_, "voisinage"
         if tb is None:
             tb_, c = _team_near(players, pos[-1, :2], fl.f_end)
             tb = tb_ if c >= 0.6 else None
-        kind = "vol"
-        on_target = False
-        is_shot = False
+        # R53 : au contact, une adversaire est souvent presque aussi près que la porteuse. On regarde donc qui
+        # avait le ballon pendant les 2,5 s AVANT et qui l'a pendant les 2,5 s APRÈS (demande de l'utilisatrice).
+        # Une extrémité est « sûre » si une équipe domine nettement ; sinon on garde l'hypothèse la plus
+        # fréquente en jeu : une passe (≈ 4 passes pour 1 perte).
+        w = int(round(CONTEXT_S * fps))
+        ca = _team_context(players, ball_xy, fl.f_start - w, fl.f_start)
+        cb = _team_context(players, ball_xy, fl.f_end, fl.f_end + w)
+        if ca[0] is not None and ca[1] >= 0.7 and ca[2] >= 3:
+            if ta != ca[0]:
+                ta, team_src = ca[0], "avant l'action"
+        if cb[0] is not None and cb[1] >= 0.7 and cb[2] >= 3:
+            tb = cb[0]
+        sure_a = ca[0] == ta and ca[1] >= 0.7 and ca[2] >= 3
+        sure_b = cb[0] == tb and cb[1] >= 0.7 and cb[2] >= 3
+        if ta is not None and tb is not None and ta != tb and not (sure_a and sure_b):
+            if sure_a or not sure_b:
+                tb = ta
+            else:
+                ta, team_src = tb, "après l'action"
+        kind, issue, blocker, on_target, is_shot, gx = "vol", None, None, False, False, None
         from_gk = fl.from_player is not None and players[fl.from_player]["cls"] == "GK"
-        if ta is not None and not from_gk:
-            gx = L if left_def[ta] else 0.0          # but attaqué
-            d0, d1 = abs(pos[0, 0] - gx), abs(pos[-1, 0] - gx)
-            to_gk = fl.to_player is not None and players[fl.to_player]["cls"] == "GK" and tb != ta
-            # R52 : un tir hors cadre finit à côté des poteaux : jusqu'à 4 m de part et d'autre, si la balle va vite
-            centred = abs(pos[-1, 1] - W / 2) < gw / 2 + (4.0 if fl.speed_kmh >= 30 else 1.5)
-            if d1 < d0 - 1.0 and ((d1 < 2.5 and centred) or to_gk):
-                is_shot = True
-                # point de passage au plan du but (extrapolé si la gardienne a capté avant)
-                vx = fl.v0[0]
-                if abs(vx) > 0.5:
-                    tt = (gx - fl.p0[0]) / vx
-                    if tt > 0:
-                        Pg = simulate(fl.p0, fl.v0, [tt])[0]
-                        on_target = abs(Pg[1] - W / 2) < gw / 2 and 0 <= Pg[2] < cfg.pool.goal_height + 0.1
-        issue = None
-        blocker = None
-        if not is_shot and ta is not None and not from_gk and fl.speed_kmh >= 35:
-            # R52 : tir CONTRÉ — balle frappée fort vers le but attaqué, arrêtée net bien avant (à > 2,5 m du but)
-            # au contact d'une défenseuse de champ adverse
-            gx = L if left_def[ta] else 0.0
-            d0, d1 = abs(pos[0, 0] - gx), abs(pos[-1, 0] - gx)
-            toward = (fl.v0[0] > 0) == (gx > pos[0, 0])
-            if toward and d0 < 12.0 and d1 >= 2.5:
-                blocker = _closest_opponent(players, ta, pos[-1, :2], fl.f_end, max_d=1.5)
-                if blocker is not None:
-                    is_shot = True
-                    issue = "contré"
+        if not from_gk and fl.speed_kmh >= SHOT_MIN_KMH:
+            for g in (0.0, L):
+                toward, d0, d1, yg = _aim(pos, g)
+                # R53 : la profondeur (y) est mal mesurée par une caméra de bord ; on exige donc surtout que le
+                # ballon avance VERS la cage (x) : au moins 1,5 m, et 40 % de son déplacement
+                dxa = abs(pos[-1, 0] - pos[0, 0])
+                dl = float(np.hypot(*(pos[-1, :2] - pos[0, :2]))) or 1.0
+                if not (toward and d0 <= SHOT_MAX_D0_M and dxa >= 1.5 and dxa / dl >= 0.4
+                        and abs(yg - W / 2) <= gw / 2 + 3 * SHOT_AIM_MARGIN_M):
+                    continue
+                att = attacker[g]
+                defd = "B" if att == "A" else "A"
+                # rebond : mouvement suivant qui repart en sens inverse dans la seconde
+                reb = None
+                for j in range(k + 1, len(flights)):
+                    gap = (flights[j].f_start - fl.f_end) / fps
+                    if gap > REBOUND_S:
+                        break
+                    if gap < -0.2:
+                        continue
+                    va, vb = pos[-1, :2] - pos[0, :2], P[j][-1, :2] - P[j][0, :2]
+                    nv = np.linalg.norm(va) * np.linalg.norm(vb)
+                    if nv > 0 and float(va @ vb) / nv < -0.3:
+                        reb = j
+                        break
+                in_mouth = abs(pos[-1, 1] - W / 2) < gw / 2
+                past = (pos[-1, 0] - g) * (1 if g > L / 2 else -1) > 0.1
+                at_gk = _gk_near(players, defd, pos[-1, :2], fl.f_end, 2.5) or (
+                    fl.to_player is not None and players[fl.to_player]["cls"] == "GK" and players[fl.to_player]["team"] == defd)
+                on_target = abs(yg - W / 2) < gw / 2
+                if past and in_mouth:
+                    issue = "but"
+                elif reb is not None:
+                    if at_gk or d1 <= 2.0:
+                        issue, on_target = "arrêt", True
+                    else:
+                        issue = "contré"
+                        blocker = _closest_opponent(players, att, pos[-1, :2], fl.f_end, max_d=2.0)
+                    consumed.add(reb)
+                elif d1 < 2.5 or (at_gk and d1 < 4.0):
+                    # sans rebond : la gardienne doit vraiment avoir le ballon (pas de tolérance en profondeur)
+                    if at_gk and (_gk_near(players, defd, pos[-1, :2], fl.f_end, 2.5, depth_tol=1.0) or (
+                            fl.to_player is not None and players[fl.to_player]["cls"] == "GK")):
+                        issue, on_target = "arrêt", True
+                    elif not on_target:
+                        issue = "hors cadre"
+                    else:
+                        issue = "cadré (issue à vérifier)"
+                else:
+                    continue
+                is_shot, gx = True, g
+                if ta != att:
+                    team_src = "direction du tir"
+                    ta = att
+                    if fl.from_player is not None and players[fl.from_player]["team"] != att:
+                        fl.from_player = None          # la plus proche était la défenseuse
+                break
         if is_shot:
             kind = "tir"
-            if issue is None:
-                gx = L if left_def[ta] else 0.0
-                past = (pos[-1, 0] - gx) * (1 if gx > L / 2 else -1) > 0.1      # au-delà de la ligne de but
-                in_mouth = abs(pos[-1, 1] - W / 2) < gw / 2
-                to_gk = fl.to_player is not None and players[fl.to_player]["cls"] == "GK" and tb != ta
-                if to_gk:
-                    issue = "arrêt"              # captée par la gardienne adverse : cadrée par définition
-                    on_target = True
-                elif not on_target:
-                    issue = "hors cadre"
-                elif past and in_mouth:
-                    issue = "but"
-                else:
-                    issue = "cadré (issue à vérifier)"
         elif ta is not None and tb is not None:
             kind = "passe" if ta == tb else "perte/interception"
         fl.kind = kind
@@ -549,8 +663,90 @@ def classify_flights(flights, players, cfg, fps):
             "distance_m": round(horiz, 1), "hauteur_max_m": round(float(pos[:, 2].max()), 2),
             "vitesse_kmh": round(fl.speed_kmh, 1), "cadre": bool(on_target) if kind == "tir" else None,
             "issue": issue, "contre_par": blocker, "equipe_par": team_src if ta is not None else None,
-            "distance_tir_m": round(float(abs(pos[0, 0] - (L if left_def[ta] else 0.0))), 1) if kind == "tir" and ta else None,
+            "distance_tir_m": round(float(abs(pos[0, 0] - gx)), 1) if kind == "tir" else None,
+            "x_depart_m": round(float(pos[0, 0]), 2), "y_depart_m": round(float(pos[0, 1]), 2),
+            "x_arrivee_m": round(float(pos[-1, 0]), 2), "y_arrivee_m": round(float(pos[-1, 1]), 2),
+            "cage_x_m": (round(float(gx), 2) if kind == "tir" else None),
             "statut": "candidat à vérifier",
             "erreur_reproj_px": round(fl.rms_px, 1), "source": fl.extra.get("source", "vol ajusté"),
         })
     return events
+
+
+RESTART_HALF_M = 2.0       # remise en jeu après un but : ballon immobile près de la ligne médiane
+RESTART_STILL_S = 1.5
+RESTART_WINDOW_S = (4.0, 45.0)
+COUNTER_MIN_M = 10.0       # contre-attaque : le ballon remonte d'au moins 10 m vers la cage adverse…
+COUNTER_MAX_S = 5.0        # … en moins de 5 s (une attaque ordinaire met 7 à 10 s pour s installer)
+COUNTER_ZONE_M = 7.0       # … jusqu'en zone d'attaque (à moins de 7 m de la cage adverse)
+
+
+def derive_events(events, ball_xy, cfg, fps):
+    """R53 : statistiques poussées du rapport complet, déduites des actions et du trajet du ballon.
+
+    - BUT : un tir suivi (4 à 45 s plus tard, sans autre tir entre-temps) d'un ballon immobile ≥ 1,5 s à
+      moins de 2 m de la ligne médiane = remise en jeu au centre, qui n'a lieu qu'après un but. L'issue du
+      tir devient « but » (equipe = équipe du tir) ; le tir garde sa trace (« but_par » = « remise au centre »).
+    - CONTRE-ATTAQUE : le ballon part de la zone défensive d'une équipe (à moins de 8 m de sa cage) et arrive
+      en moins de 5 s dans sa zone d'attaque (à moins de 7 m de la cage adverse), soit au moins 10 m de remontée.
+    Ajoute les contre-attaques à la liste (type « contre-attaque ») et la renvoie triée par instant."""
+    L = cfg.pool.length
+    left_def = {"A": cfg.team_a.defends_left_goal, "B": cfg.team_b.defends_left_goal}
+    if ball_xy is None or not len(ball_xy):
+        return events
+    n = len(ball_xy)
+    x = ball_xy[:, 0]
+    # ballon immobile au centre, par fenêtres
+    still_w = max(2, int(RESTART_STILL_S * fps))
+    near_c = np.isfinite(x) & (np.abs(x - L / 2) < RESTART_HALF_M)
+    shots = sorted((e for e in events if e["type"] == "tir"), key=lambda e: e["frame_debut"])
+    for i, e in enumerate(shots):
+        if e.get("issue") == "but":
+            continue
+        a = int(e["frame_fin"] + RESTART_WINDOW_S[0] * fps)
+        b = int(e["frame_fin"] + RESTART_WINDOW_S[1] * fps)
+        if i + 1 < len(shots):
+            b = min(b, int(shots[i + 1]["frame_debut"]))
+        b = min(b, n - still_w)
+        for f in range(max(0, a), b):
+            seg = slice(f, f + still_w)
+            if near_c[seg].sum() >= 0.7 * still_w:
+                xy = ball_xy[seg]
+                xy = xy[np.isfinite(xy[:, 0])]
+                if len(xy) >= 3 and float(np.ptp(xy[:, 0])) < 1.0 and float(np.ptp(xy[:, 1])) < 1.5:
+                    e["issue"], e["cadre"], e["but_par"] = "but", True, "remise au centre"
+                    break
+    # contre-attaques : lues sur le seul trajet du ballon (l'équipe d'une perte est souvent douteuse)
+    out = list(events)
+    attacker = {(L if left_def[t] else 0.0): t for t in ("A", "B")}
+    w = int(COUNTER_MAX_S * fps)
+    f = 0
+    while f < n - 1:
+        if not np.isfinite(x[f]):
+            f += 1
+            continue
+        hit = None
+        for g, team in attacker.items():
+            own = L - g                                     # cage défendue par `team`
+            if abs(x[f] - own) > 8.0:                       # départ dans sa zone défensive
+                continue
+            seg = x[f + 1:min(n, f + w)]
+            ok = np.isfinite(seg) & (np.abs(g - seg) <= abs(g - x[f]) - COUNTER_MIN_M) & (np.abs(g - seg) <= COUNTER_ZONE_M)
+            if ok.any():
+                hit = (team, f + 1 + int(np.argmax(ok)))
+                break
+        if hit is None:
+            f += 1
+            continue
+        team, f1 = hit
+        out.append({"type": "contre-attaque", "frame_debut": f, "frame_fin": f1,
+                    "t_debut_s": round(f / fps, 2), "duree_s": round((f1 - f) / fps, 2),
+                    "de": None, "vers": None, "equipe": team,
+                    "distance_m": round(abs(x[f1] - x[f]), 1), "hauteur_max_m": None, "vitesse_kmh": None,
+                    "cadre": None, "issue": None, "contre_par": None, "equipe_par": "sens de la remontée",
+                    "distance_tir_m": None, "statut": "candidat à vérifier", "erreur_reproj_px": None,
+                    "source": "trajet du ballon"})
+        f = f1 + int(10 * fps)                              # une contre-attaque à la fois
+    out.sort(key=lambda e: e["frame_debut"])
+    return out
+
