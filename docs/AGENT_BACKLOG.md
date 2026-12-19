@@ -12855,8 +12855,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   1,8 s ; reprise des 6 minima négligeable), `_vertical_segments` 1,4 s.
 - **P2-711** : `_bundle` / `_bundle_refine` par LM robuste à pas exacts (`_robust_lm`) : ~2,5–3 s de moins par plage de
   30 s, précision bassin inchangée sur 4 bancs vérité terrain. Desserrer `lsmr` : écarté (précision ruinée, mesuré).
-- Tests : 4 ajoutés, 1 adapté (P2-709 : espion sur `_robust_lm`) ; ciblés calibration / tracking3d / suivi : 235 passés ;
-  suite complète : CI GitHub sur `agent/p2-711`.
+- Tests : 4 ajoutés, 1 adapté (P2-709 : espion sur `_robust_lm`) ; ciblés calibration / tracking3d / suivi : 235 + 43
+  passés ; CI GitHub sur `agent/p2-711` : 1er essai 1 échec SANS RAPPORT (`test_youtube_player_stall_p1_296::
+  test_un_lecteur_fige_30_s_ne_decale_pas_la_chronologie`, `stallPauseCount` 3 au lieu de 1, essai lent de 19 min),
+  relance des tâches échouées VERTE -> main. Lacune notée : ce test JS (horloge simulée, Node) passe 30/30 en local
+  (Node 22) ; cause de l'échec ponctuel en CI inconnue (version de Node du runner ?) — à surveiller.
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : `_batched_lm` de `_pose_from_rope` (1,8 s / plage), `camera_motion._match` (à décider sur vraie vidéo).
