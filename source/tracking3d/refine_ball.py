@@ -175,6 +175,21 @@ def _nearest(players, k, xy, max_d=TOUCH_M):
     return best
 
 
+def _nearest_role(players, k, xy, team, role, max_d):
+    best = None
+    for p in players.values():
+        tr = p.get("traj")
+        if tr is None or p.get("team") != team or (("GK" if p.get("cls") == "GK" else "champ") != role):
+            continue
+        for kk in (k, k - 1, k + 1, k - 2, k + 2):
+            if 0 <= kk < len(tr) and np.isfinite(tr[kk, 0]):
+                d = float(np.hypot(tr[kk, 0] - xy[0], tr[kk, 1] - xy[1]))
+                if d <= max_d and (best is None or d < best):
+                    best = d
+                break
+    return best
+
+
 def read_action(traj, players, cfg, fps_a, start_s, fps=60.0):
     """R68 : lecture d'une fenêtre en croisant le trajet fin du ballon et les positions des joueuses.
     - Tir (classify_window) puis, là où le ballon s'arrête ou repart : gardienne adverse au ballon = arrêt ;
@@ -198,14 +213,17 @@ def read_action(traj, players, cfg, fps_a, start_s, fps=60.0):
         if len(after):
             kmin = int(np.argmin(np.abs(after[:, 1] - g)))
             te, xe, ye = after[kmin]
+            dline = abs(xe - g)
+            # près de la ligne, la gardienne prime (il y a toujours du monde devant la cage)
+            gk = _nearest_role(players, kf(te), (xe, ye), defender, "GK", 2.0)
             who = _nearest(players, kf(te), (xe, ye))
-            if who is not None:
+            if gk is not None and dline <= 3.0:
+                res["issue"], res["preuve"] = "arrêt", f"gardienne au ballon ({gk:.1f} m)"
+            elif who is not None and dline > 2.5:
                 d, team, role = who
-                if team == defender and role == "GK":
-                    res["issue"], res["preuve"] = "arrêt", f"gardienne au ballon ({d:.1f} m)"
-                elif team == defender:
-                    res["issue"], res["preuve"] = "contré", f"défenseuse au ballon ({d:.1f} m)"
-                elif res.get("issue") != "but":
+                if team == defender and role != "GK":
+                    res["issue"], res["preuve"] = "contré", f"défenseuse au ballon à {dline:.1f} m de la ligne ({d:.1f} m)"
+                elif team == attacker and dline > 4.0 and res.get("issue") != "but":
                     res["tir"], res["issue"], res["preuve"] = False, "passe", f"coéquipière au ballon ({d:.1f} m)"
         return res
     # pas de tir vu : la gardienne garde-t-elle le ballon ?
