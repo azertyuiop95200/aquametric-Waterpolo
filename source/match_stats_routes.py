@@ -80,6 +80,24 @@ def _rows(csv_text: str) -> list[dict]:
     return [dict(r) for r in csv.DictReader(io.StringIO(csv_text or ""))]
 
 
+def _video_running_notice(db: Session, match: Match) -> str:
+    """P2-681 : vidéo(s) + fichier(s) de stats importés ensemble (« Analyser sur téléphone » / « Importer et analyser ») :
+    l'import redirige vers ce rapport pour montrer les lignes rejetées, mais rien n'y disait que l'analyse vidéo
+    tournait encore — le rapport (« Pas assez de données codées ») semblait être tout le résultat. Avis + lien vers la
+    page du match, seulement pendant une analyse réellement en cours (même règle que le refus d'un 2ᵉ lancement)."""
+    try:
+        from video_action_routes import workflow_active
+        if not workflow_active(db, match.id):
+            return ""
+    except Exception:  # noqa: BLE001 — un avis facultatif ne doit jamais casser le rapport
+        return ""
+    return (f'<div id="videoAnalysisRunning" class="noprint" role="status" style="font:14px system-ui;margin:10px 28px;'
+            f'padding:10px 14px;border-radius:10px;border:1px solid #3b82f6;background:rgba(59,130,246,.08)">'
+            f'<b>Analyse vidéo en cours.</b> Ce rapport ne contient que les statistiques importées / codées ; les '
+            f'candidats repérés dans la vidéo (à vérifier) apparaîtront sur la page du match. '
+            f'<a href="/matches/{match.id}/analysis/result">Suivre l\'analyse vidéo</a></div>')
+
+
 def unsaved_coding_notice(db: Session, match: Match) -> str:
     """P2-525 : avis (caché par défaut) « codage non enregistré sur cet appareil » pour le rapport et la page résultat.
 
@@ -945,7 +963,8 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
            + (f'<a href="/matches/{match.id}/tableau_equipes.csv">Tableau d\'équipes importé</a>'
               if _team_sheet(db, match) else '') + '</div></details></div>')
     notice = unsaved_coding_notice(db, match).replace('margin:10px 0;', 'margin:10px 28px;', 1)  # P2-525
-    return HTMLResponse(html.replace("<body>", "<body>" + nav + notice + import_html, 1))
+    return HTMLResponse(html.replace("<body>", "<body>" + nav + notice + _video_running_notice(db, match)
+                                     + import_html, 1))
 
 
 @router.get("/matches/{match_id}/statistiques.csv")

@@ -3662,6 +3662,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   fin de la lecture, si le type reste inconnu, refus « case type « … » (issue X) contredit la colonne issue « Y » — à
   corriger ». Jamais tranché ; lectures cohérentes inchangées. `tests/test_type_cell_contradiction_p2_678.py` (12, 8
   échouent sans le correctif). Restent « type inconnu » : « Tir - Off » + issue (décision P2-667).
+- [x] **P2-681** (passage 374, sonde Chromium iPhone 13 de `/matches/new` : « Importer un fichier vidéo » avec 2 vidéos +
+  1 CSV de stats, « Analyser sur téléphone ») L'import redirige vers `/statistiques?import=1` (pour montrer les lignes
+  rejetées) mais rien n'y disait que l'analyse vidéo des 2 fichiers tournait encore : le rapport (« Pas assez de données
+  codées ») semblait être tout le résultat. FAIT : `match_stats_routes._video_running_notice` (même règle que le refus
+  d'un 2ᵉ lancement : `video_action_routes.workflow_active`) → avis « Analyse vidéo en cours… candidats (à vérifier) sur
+  la page du match » + lien « Suivre l'analyse vidéo », absent hors analyse, non imprimé. Vérifié Chromium.
+  `tests/test_stats_video_running_notice_p2_681.py` (2, 1 échoue sans le correctif).
 - [x] **P2-680** (passage 374, sonde Chromium de `/codage` d'un match enregistré par lien YouTube, réseau sans YouTube)
   Lecteur YouTube bloqué (réseau, bloqueur de publicité, pare-feu de club / d'école) ou vidéo non intégrable (erreurs
   101 / 150, fréquentes pour les diffusions de match ; 100 vidéo privée / supprimée) : la page affichait « Vidéo YouTube
