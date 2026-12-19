@@ -309,7 +309,7 @@ def relabel(players_out, asg, orig, n):
     return lab / max(1, tot)
 
 
-def reread(job_dir, players, f_start, stride, per_track=8, rmin=11.0, gap_k=8, log=lambda *a: None):
+def reread(job_dir, players, f_start, stride, per_track=24, rmin=10.0, gap_k=6, log=lambda *a: None):
     """Relit les bonnets dans la vidéo pour une analyse déjà faite (étape sans lectures enregistrées) :
     pour chaque piste, ses `per_track` plus gros bonnets espacés, lus par le lecteur de numéros.
     Renvoie [{k, pid, numero, poids}]."""
@@ -592,7 +592,7 @@ def roster_3d(players, cfg, fps, n, reads, job_dir=None, results_dir=None, f_sta
             log(f"      (feuille non utilisée pour les identités : {exc})")
     if not ev:
         return None, None
-    asg, inf = solve(players, fps, ev)
+    asg, inf = solve_map(players, fps, ev)       # R71b : association globale la plus probable + logique
     out, st = build_roster(players, asg, cfg, fps, n, log=log)
     tot = sum(int(np.isfinite(p["traj"][:, 0]).sum()) for p in out.values())
     lab = sum(int(np.isfinite(p["traj"][:, 0]).sum()) for p in out.values() if p.get("number"))
@@ -639,3 +639,273 @@ def merge_same_numbers(players, events, holder=None):
         if p.get("number") is not None and "?" in lab:
             p["label"] = f"{lab.split('?')[0]}{p['number']}"
     return len(remap)
+
+
+# ---------------------------------------------------------------------------------------------------------
+# R71 : identités par PROBABILITÉS sur tout le quart-temps (physique + lectures + logique d'effectif)
+# ---------------------------------------------------------------------------------------------------------
+#  - Physique : une nageuse garde son élan. Pour chaque fin de morceau, chaque suite possible reçoit une
+#    vraisemblance gaussienne : écart entre la position prédite (vitesse constante) et la position observée
+#    (incertitude qui grandit avec la durée du trou), et écart de vitesse avant / après (inertie).
+#    Normalisation dans les deux sens (une fin -> une suite, une suite <- une fin) : probabilité de chaque lien.
+#  - Lectures : P(lecture n | vraie k) = c si n = k, (1 - c) / 13 sinon (c = confiance du lecteur).
+#  - Propagation : croyance de chaque morceau sur les 14 numéros, échangée par les liens (pondérés par leur
+#    probabilité), jusqu'à stabilité (propagation de croyance sur le graphe des morceaux).
+#  - Logique : effectif de l'équipe (numéros lus au moins une fois), gardienne 1/13, champ ni 1 ni 13,
+#    un numéro par joueuse à un instant donné (attribution par ordre de certitude).
+
+SIGMA_POS0 = 0.6     # m : incertitude de position au raccord
+SIGMA_POS_DT = 0.8   # m/s : croissance de l'incertitude avec la durée du trou
+SIGMA_VEL = 0.9      # m/s : changement de vitesse plausible au raccord
+P_NO_LINK = 0.15     # probabilité qu'un morceau n'ait pas de suite (sortie du champ, perte du suivi)
+
+
+def _link_probs(pieces, fps, gap_s=LINK_GAP_S):
+    ends = {pc["id"]: _end_state(pc, fps, True) for pc in pieces}
+    starts = {pc["id"]: _end_state(pc, fps, False) for pc in pieces}
+    by_group = {}
+    for pc in pieces:
+        by_group.setdefault((pc["team"], pc["gk"]), []).append(pc)
+    rows = []
+    for grp in by_group.values():
+        grp_s = sorted(grp, key=lambda q: int(q["idx"][0]))
+        firsts = np.array([int(q["idx"][0]) for q in grp_s])
+        for a in grp:
+            fe, pe, ve = ends[a["id"]]
+            lo = np.searchsorted(firsts, fe + 1)
+            hi = np.searchsorted(firsts, fe + int(gap_s * fps) + 1)
+            for b in grp_s[lo:hi]:
+                if b["id"] == a["id"]:
+                    continue
+                fs, ps, vs = starts[b["id"]]
+                dt = (fs - fe) / fps
+                if dt <= 0 or float(np.hypot(*(ps - pe))) > JUMP_TOL + SWIM_MAX * dt:
+                    continue
+                pred = pe + ve * min(dt, 2.0)
+                sp = SIGMA_POS0 + SIGMA_POS_DT * dt
+                e2 = float(np.sum((ps - pred) ** 2)) / sp ** 2 + float(np.sum((vs - ve) ** 2)) / SIGMA_VEL ** 2
+                ll = -0.5 * e2 - 2 * np.log(sp) - 0.3 * dt
+                if b["pid"] == a["pid"]:
+                    ll += 1.0          # le suivi avait déjà relié ces deux morceaux
+                rows.append((a["id"], b["id"], ll))
+    if not rows:
+        return {}
+    A = np.array([r[0] for r in rows]); B = np.array([r[1] for r in rows]); L = np.array([r[2] for r in rows])
+    W = np.exp(L - L.max())
+    nolink = np.exp(np.log(P_NO_LINK) + np.median(L) - L.max())
+    # normalisation alternée (Sinkhorn) avec l'option « pas de suite » / « pas de précédent »
+    for _ in range(30):
+        so = np.zeros(max(A.max(), B.max()) + 1)
+        np.add.at(so, A, W)
+        W = W / (so[A] + nolink)
+        si = np.zeros_like(so)
+        np.add.at(si, B, W)
+        W = W / (si[B] + nolink)
+    return {(int(a), int(b)): float(w) for a, b, w in zip(A, B, W) if w > 0.02}
+
+
+def solve_prob(players, fps, evidence, contact_m=CONTACT_M, iters=40, damp=0.5, tau=0.6, log=lambda *a: None):
+    pieces = build_pieces(players, fps, contact_m)
+    links = _link_probs(pieces, fps)
+    K = 14
+    nums = np.arange(1, K + 1)
+    owner = {}
+    for pc in pieces:
+        for k in pc["idx"]:
+            owner[(pc["pid"], int(k))] = pc["id"]
+    npc = len(pieces)
+    ev_ll = np.zeros((npc, K))
+    seen_nums = {"A": {}, "B": {}}
+    for ev in evidence:
+        num = ev.get("numero")
+        if not isinstance(num, (int, np.integer)) or not 1 <= int(num) <= K:
+            continue
+        pcid = owner.get((ev.get("pid"), int(ev["k"])))
+        if pcid is None:
+            continue
+        c = min(0.97, max(0.2, float(ev.get("poids", 0.7))))
+        if c >= 0.97 or ev.get("source") == "utilisatrice":
+            c = 0.97
+        lik = np.full(K, (1 - c) / (K - 1))
+        lik[int(num) - 1] = c
+        ev_ll[pcid] += np.log(lik)
+        t = pieces[pcid]["team"]
+        seen_nums[t][int(num)] = seen_nums[t].get(int(num), 0) + c
+    # a priori d'effectif : numéros déjà lus dans l'équipe (les autres restent possibles mais rares)
+    prior = np.zeros((npc, K))
+    for pc in pieces:
+        s = seen_nums[pc["team"]]
+        p = np.array([s.get(int(n), 0.0) + 0.05 for n in nums])
+        allowed = np.isin(nums, GK_NUMBERS) if pc["gk"] else ~np.isin(nums, GK_NUMBERS)
+        p = np.where(allowed, p, 1e-6)
+        prior[pc["id"]] = np.log(p / p.sum())
+    nbr = [[] for _ in range(npc)]
+    for (a, b), w in links.items():
+        nbr[a].append((b, w))
+        nbr[b].append((a, w))
+    local = prior + ev_ll
+    bel = np.exp(local - local.max(1, keepdims=True))
+    bel /= bel.sum(1, keepdims=True)
+    msgs = {}
+    for _ in range(iters):
+        new = {}
+        for a in range(npc):
+            for b, w in nbr[a]:
+                # message a -> b : croyance de a sans le message venu de b, mélangée selon la probabilité du lien
+                la = local[a] + sum(np.log(msgs.get((c_, a), np.full(K, 1.0 / K)) * K) for c_, _ in nbr[a] if c_ != b)
+                pa = np.exp(la - la.max()); pa /= pa.sum()
+                m = w * pa + (1 - w) / K
+                old = msgs.get((a, b))
+                new[(a, b)] = m if old is None else damp * old + (1 - damp) * m
+        msgs = new
+    logb = local.copy()
+    for a in range(npc):
+        for b, _ in nbr[a]:
+            logb[a] += np.log(msgs[(b, a)] * K)
+    bel = np.exp(logb - logb.max(1, keepdims=True))
+    bel /= bel.sum(1, keepdims=True)
+    # logique : un numéro par joueuse à un instant ; attribution par ordre de certitude
+    order = sorted(range(npc), key=lambda i: -bel[i].max())
+    taken = {}
+    label = np.zeros(npc, int)
+    for i in order:
+        pc = pieces[i]
+        a0, b0 = int(pc["idx"][0]), int(pc["idx"][-1])
+        for j in np.argsort(-bel[i]):
+            if bel[i, j] < tau:
+                break
+            occ = taken.setdefault((pc["team"], int(nums[j])), [])
+            if any(not (b0 < x or y < a0) for x, y in occ):
+                continue
+            label[i] = int(nums[j])
+            occ.append((a0, b0))
+            break
+    n = len(next(iter(players.values()))["traj"]) if players else 0
+    assign = {pid: np.zeros(n, int) for pid in players}
+    for i, pc in enumerate(pieces):
+        if label[i]:
+            assign[pc["pid"]][pc["idx"]] = label[i]
+    info = {"morceaux": npc, "liens": len(links), "chaines": npc, "chaines_numerotees": int((label > 0).sum())}
+    return assign, info
+
+
+def solve_map(players, fps, evidence, contact_m=CONTACT_M, no_link_p=0.25, min_weight=1.0, min_share=0.6,
+              conflict_w=1.0, log=lambda *a: None):
+    """R71b : association la plus probable sur tout le quart-temps, puis logique.
+    1. Physique : probabilité de chaque raccord (élan conservé, incertitude croissante avec le trou) ;
+       association globale optimale (chaque fin a au plus une suite, chaque début au plus un précédent),
+       au lieu de décider croisement par croisement.
+    2. Probabilités : chaque chaîne vote pour un numéro (lectures pondérées par leur confiance).
+    3. Logique : si une chaîne porte deux numéros solidement lus, deux joueuses y sont mélangées : on la coupe
+       au raccord le moins probable entre les deux lectures, et on recommence. Puis un numéro par joueuse à un
+       instant, gardienne 1/13."""
+    from scipy.optimize import linear_sum_assignment
+    pieces = build_pieces(players, fps, contact_m)
+    lp = _link_probs(pieces, fps)
+    npc = len(pieces)
+    BIG = 1e6
+    C = np.full((2 * npc, 2 * npc), BIG)
+    for (a, b), w in lp.items():
+        C[a, b] = -np.log(max(w, 1e-6))
+    nl = -np.log(no_link_p)
+    C[np.arange(npc), npc + np.arange(npc)] = nl          # fin sans suite
+    C[npc + np.arange(npc), np.arange(npc)] = nl          # début sans précédent
+    C[npc:, npc:] = 0.0
+    r, c = linear_sum_assignment(C)
+    nxt, wlink = {}, {}
+    for a, b in zip(r, c):
+        if a < npc and b < npc and C[a, b] < BIG:
+            nxt[a] = b
+            wlink[(a, b)] = lp[(a, b)]
+    has_prev = set(nxt.values())
+    chs = []
+    for pc in pieces:
+        if pc["id"] in has_prev:
+            continue
+        ch = [pc["id"]]
+        while ch[-1] in nxt and len(ch) < 100000:
+            ch.append(nxt[ch[-1]])
+        chs.append(ch)
+    owner = {}
+    for pc in pieces:
+        for k in pc["idx"]:
+            owner[(pc["pid"], int(k))] = pc["id"]
+    ev_by = {}
+    for ev in evidence:
+        num = ev.get("numero")
+        if not isinstance(num, (int, np.integer)):
+            continue
+        pcid = owner.get((ev.get("pid"), int(ev["k"])))
+        if pcid is not None:
+            ev_by.setdefault(pcid, []).append((int(num), float(ev.get("poids", 1.0))))
+
+    def votes(ch):
+        v = {}
+        for p in ch:
+            for num, w in ev_by.get(p, []):
+                v[num] = v.get(num, 0.0) + w
+        return v
+    # logique : coupe des chaînes qui portent deux numéros solides
+    final, todo, n_split = [], list(chs), 0
+    while todo:
+        ch = todo.pop()
+        v = votes(ch)
+        strong = sorted([(w, k) for k, w in v.items() if w >= conflict_w], reverse=True)
+        if len(strong) < 2:
+            final.append(ch)
+            continue
+        k1, k2 = strong[0][1], strong[1][1]
+        pos = [(i, num) for i, p in enumerate(ch) for num, _ in ev_by.get(p, []) if num in (k1, k2)]
+        best = None
+        for (i, a), (j, b) in zip(pos[:-1], pos[1:]):
+            if a == b or j == i:
+                continue
+            for t in range(i, j):
+                w = wlink.get((ch[t], ch[t + 1]), 1.0)
+                if best is None or w < best[0]:
+                    best = (w, t)
+        if best is None:
+            final.append(ch)
+            continue
+        t = best[1]
+        todo += [ch[:t + 1], ch[t + 1:]]
+        n_split += 1
+    pc_by = {pc["id"]: pc for pc in pieces}
+    span = [(min(int(pc_by[p]["idx"][0]) for p in ch), max(int(pc_by[p]["idx"][-1]) for p in ch)) for ch in final]
+    team_of = [pc_by[ch[0]]["team"] for ch in final]
+    gk_of = [pc_by[ch[0]]["gk"] for ch in final]
+    ranked = []
+    for ci, ch in enumerate(final):
+        v = {k: w for k, w in votes(ch).items() if (k in GK_NUMBERS) == gk_of[ci]}
+        tot = sum(v.values())
+        for k, w in v.items():
+            if w >= min_weight and w / max(tot, 1e-9) >= min_share:
+                ranked.append((w, ci, k))
+    ranked.sort(reverse=True)
+    label = [0] * len(final)
+    taken = {}
+    for w, ci, k in ranked:
+        if label[ci]:
+            continue
+        a, b = span[ci]
+        occ = taken.setdefault((team_of[ci], k), [])
+        if any(not (b < x or y < a) for x, y in occ):
+            continue
+        label[ci] = k
+        occ.append((a, b))
+    for ci in range(len(final)):
+        if gk_of[ci] and not label[ci]:
+            a, b = span[ci]
+            occ = taken.setdefault((team_of[ci], 1), [])
+            if not any(not (b < x or y < a) for x, y in occ):
+                label[ci] = 1
+                occ.append((a, b))
+    n = len(next(iter(players.values()))["traj"]) if players else 0
+    assign = {pid: np.zeros(n, int) for pid in players}
+    for ci, ch in enumerate(final):
+        if label[ci]:
+            for p in ch:
+                assign[pc_by[p]["pid"]][pc_by[p]["idx"]] = label[ci]
+    info = {"morceaux": npc, "liens": len(nxt), "chaines": len(final), "chaines_numerotees": sum(1 for x in label if x),
+            "coupes_logiques": n_split}
+    return assign, info
