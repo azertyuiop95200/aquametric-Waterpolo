@@ -68,6 +68,12 @@ def classify(events, whistles_s, hold, ball_xy, cfg, fps):
             continue
         before = _team_at(hold, f - int(BEFORE_S * fps), f)
         after = _team_at(hold, f + int(AFTER_S[0] * fps), f + int(AFTER_S[1] * fps))
+        # R66 (contrôle à l'image, Q2 349 s et 457 s) : si l'équipe qui avait le ballon marque dans les 12 s,
+        # elle ne l'a pas perdu : la décision était en sa faveur (faute ordinaire de la défense)
+        if before and after and before != after and any(
+                e.get("type") == "tir" and e.get("issue") == "but" and e.get("equipe") == before
+                and 0 < e["frame_debut"] - f <= 12 * fps for e in events):
+            after = before
         pos = _ball_at(ball_xy, f - int(1.0 * fps), f + int(1.5 * fps))
         if before is None or after is None or pos is None:
             decision, team = "coup de sifflet (décision non lue)", after or before
