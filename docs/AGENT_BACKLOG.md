@@ -3462,6 +3462,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   531 tests de détection / suivi passés. `tests/test_detect_big_blob_speed_p1_695.py` (3 tests, 2 échouent sans le
   correctif). Reste : calibration automatique ~27 s par plage (moindres carrés `autocalib.py::res`, coût fixe).
 
+- [x] **P1-701 Pas d'analyse 1 s : « vitesse max » = un seul pas non lissé, dominé par le bruit** (passage 385, constaté
+  au passage 384 : 0,80–0,86 m/s affichés pour 0,73 m/s vrais). Au pas 1 s, la fenêtre de lissage (P1-640) vaut 1 image
+  et la tenue « ≥ 1 s » (P1-641) = 1 pas. Banc `synthetic_pool_video` 300 s, vérité 0,73 m/s : bruit 10 cm -> 1,21 m/s au
+  pas 1 s contre 0,94 / 0,97 aux pas 0,2 / 0,5 s ; 20 cm -> 1,69 contre 1,21 / 1,24. FAIT :
+  `analytics/spatial.sustained_s(step)` = max(1 s, 2 pas) pour un pas ≤ 1 s (2 s au pas 1 s ; inchangé aux pas 0,2 /
+  0,5 s et pour des images espacées de > 1 s) -> 0,96 / 1,43 m/s ; positions exactes 0,72 (inchangé) ; vrai sprint de
+  2 s à 2 m/s toujours mesuré 2,0. Libellé « tenue ≥ 1 s » toujours exact. Limite : un sprint d'1 s n'est pas mesurable
+  au pas 1 s (un seul échantillon = indiscernable du bruit). Test `tests/test_max_speed_step_1s_p1_701.py` (4 tests,
+  2 échouent sans le correctif).
+
 - [x] **P1-700 Pas d'analyse 1 s : une image manquée retirait toute une piste de la « distance suivie »** (passage
   384, sonde de bout en bout SANS simulation : `synthetic_autocalib_video` 12 s + 12 joueuses, import réel
   `POST /matches`, `/suivi/lancer` au pas 1 s). Suivi excellent (12 pistes, positions à ≤ 0,4 m, distance par piste à
@@ -3715,6 +3725,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   près sur le banc `synthetic_autocalib_video` 30 s) ; 34,4 s -> 23,6 s par plage. Test
   `tests/test_autocalib_speed_p2_699.py` (3 tests : rotation, résidus, même solution que l'ancien calcul). Reste :
   ~11 s dans `_bundle` / `_bundle_refine` (scipy trf + lsmr) et ~1 900 surcoûts fixes de `least_squares`.
+  Passage 385 : essai `tr_solver='exact'` (jacobienne creuse densifiée) dans `_bundle` / `_bundle_refine` -> PLUS LENT
+  (22,6 s contre 8,8 s) et focales différentes de 0,3 px : abandonné. Profil restant (plage 30 s, ~34 s) : 24 s
+  `_pose_from_rope`, ~9 s `_bundle*` (≈ moitié jacobienne numérique groupée, moitié lsmr), ~9 s `knnMatch` (237 paires).
+  Pistes : jacobienne analytique des reprojections (dérivée de rotvec), ou appariement FLANN / moins de descripteurs
+  (change les tirages RANSAC : vérifier la qualité sur le banc).
 
 - [x] **P2-694** (passage 382, sonde entrée 1 « vidéo + /suivi » de bout en bout, calibration automatique RÉELLE sur
   `tests/synthetic_autocalib_video.py`) Plage sans joueuse dans l'eau (temps mort, plan vide) : calibration réussie
@@ -12615,3 +12630,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : `_bundle` / `_bundle_refine` (~11 s restantes de calibration), lissage au pas 1 s pour la vitesse max.
+
+
+### 2026-12-19 ~12:40–13:30 UTC (passage 385)
+- Audit : CI de main en cours (f3573ba) au départ, précédentes vertes. Aucun item marqué EN COURS. P1-530 (Render),
+  PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- **P1-701** (constaté au passage 384) : vitesse max au pas 1 s tenue sur ≥ 2 pas ; banc bruit 10 cm 1,21 -> 0,96 m/s
+  (vérité 0,73, pas 0,5 s : 0,97). CI GitHub sur `agent/p1-701` puis main.
+- Essai sans suite (P2-699, reste) : solveur « exact » pour `_bundle` plus lent ×2,5 -> abandonné, profil noté.
+- Tests : 4 ajoutés ; ciblés pistes / lissage / sauts / trous : 17 passés ; suite complète : CI GitHub.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : jacobienne analytique de `_bundle`, `knnMatch` (~9 s par plage).
