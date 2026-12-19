@@ -169,6 +169,13 @@ def sustained_s(step_s):
     return max(SUSTAINED_S, 2.0 * step) if 0 < step <= 1.0 + 1e-6 else SUSTAINED_S
 
 
+# P1-703 : un pas qui enjambe une image manquée (toléré depuis P1-700) compte dans la distance, mais pas dans la vitesse
+# max ni les sprints. Sonde passage 387 (2 parties de 150 s, pas 1 s) : la piste anonyme passait d'une joueuse à sa
+# voisine pendant l'image manquée -> 2,5 m « en 2 s » = 1,25 m/s affichés pour 0,73 m/s vrais (l'autre équipe, mêmes
+# trajectoires : 0,97). Le pas reste au plus ``NOMINAL_STEP_FACTOR`` × le pas médian de la piste.
+NOMINAL_STEP_FACTOR = 1.5
+
+
 def _sustained_max(v, dt, ok, hold=None):
     """P1-641 : vitesse max = meilleure vitesse MOYENNE sur ≥ ``hold`` (1 s par défaut) de pas valides consécutifs. Le
     maximum d'un seul pas suivait surtout le bruit de détection (banc synthétique, vérité 0,73 m/s : 1,34 m/s avec 10 cm
@@ -226,8 +233,9 @@ def track_physics(tracks, smooth=None):
         ok = np.concatenate(oks) if oks else np.zeros(0, bool)
         dist = float((v * dt)[ok].sum()); dur = float(dt[ok].sum())
         bands = {name: float(dt[ok & (v >= lo) & (v < hi)].sum()) for lo, hi, name in SPEED_BANDS}
+        peak_ok = ok & (dt <= NOMINAL_STEP_FACTOR * step + 1e-6)
         sprints, run = 0, 0.0
-        for s, d, o in zip(v, dt, ok):
+        for s, d, o in zip(v, dt, peak_ok):
             if o and s >= SPRINT_SPEED:
                 run += d
             else:
@@ -235,6 +243,6 @@ def track_physics(tracks, smooth=None):
         sprints += run >= 1.0
         out[tid] = dict(team=tr['team'], label=tr.get('label'), duree_s=dur, distance_m=dist,
                         vitesse_moy=dist / dur if dur else None,  # P1-94 : aucun pas valide = non mesuré, pas 0 m/s
-                        vitesse_max=_sustained_max(v, dt, ok, sustained_s(step)),
+                        vitesse_max=_sustained_max(v, dt, peak_ok if peak_ok.any() else ok, sustained_s(step)),
                         sprints=int(sprints), bandes=bands, rejets=rejets)
     return out

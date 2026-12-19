@@ -3717,6 +3717,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   le 1er repère = toujours rejetée ; ordre incohérent ou mélange long / court = règle d'inclusion P2-139 inchangée ;
   libellé « Period » de l'action prioritaire. Fin illisible (`inf`) : jamais un repère (P1-293 intact).
   `tests/test_timeline_period_start_markers_p2_691.py` (5 tests, 4 échouent sans le correctif).
+- [x] **P1-703** (passage 387, sonde de bout en bout entrée 2 longue) Vitesse max gonflée par le pas qui enjambe une
+  image manquée. Sonde sans simulation : 2 fichiers de 150 s (≥ 2 fenêtres de calibration par partie), pas 1 s ->
+  calibration par partie 0,01 / 0,02 m, 11,9 joueuses par image, distances 1 149 / 1 140 m pour 1 139 m de vérité (juste),
+  suivi en 220 s ; MAIS vitesse max Adv 1,25 m/s contre 0,97 pour A (mêmes trajectoires, vérité 0,73) : piste anonyme
+  passée d'une joueuse à sa voisine pendant une image manquée (2,5 m « en 2 s »). Corrigé dans
+  `analytics/spatial.py::track_physics` : un pas > 1,5 × le pas médian compte dans la distance mais plus dans la vitesse
+  max ni les sprints (`NOMINAL_STEP_FACTOR`). Sonde rejouée : 0,97 / 0,99 m/s, distances inchangées.
+  Tests : `tests/test_max_speed_gap_step_p1_703.py` (3).
 - [x] **P2-702** (passage 386, suite de P2-699) Calibration automatique : `_pose_from_rope` faisait 120
   `least_squares` successifs par appel (16 appels par fenêtre : zones 5/6 m × sens × contrôle de longueur × bord
   proche), ~20 s par fenêtre de calibration quelle que soit sa durée (~10 min sur un match de 30 fenêtres). FAIT :
@@ -12664,3 +12672,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : même regroupement pour `_bundle` (jacobienne creuse analytique), sonde de bout en bout entrée 2 vidéo
   longue (≥ 2 fenêtres de calibration) pour mesurer le gain réel.
+
+
+### 2026-12-19 ~14:40–15:30 UTC (passage 387)
+- Audit : CI de main verte (d85213f) au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde de bout en bout proposée au passage 386 RÉALISÉE (entrée 2, 2 × 150 s, pas 1 s, sans simulation) : import,
+  calibration multi-fenêtres, distances justes (1 149 / 1 140 m pour 1 139 m) ; seul défaut : vitesse max -> **P1-703** traité.
+- Tests : 3 ajoutés ; ciblés suivi / spatial / tracking / rapport : 606 passés ; suite complète : CI GitHub.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : jacobienne creuse analytique de `_bundle`, sonde entrée 1 au pas 0,5 s sur vidéo longue (vitesse max /
+  sprints après P1-703).
