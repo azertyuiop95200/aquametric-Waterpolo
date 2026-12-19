@@ -12269,3 +12269,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   vraie feuille) ; colonne « pertes 30 s » aussi dans le tableur joueurs Excel FR (vérifier) ; sondes Chromium du
   rapport statistique à 390 px avec un tableau des joueuses large.
 
+
+### 2026-12-19 ~01:40–02:40 UTC (passage 374)
+- Audit : CI « AquaMetric V12.2 CI » de main VERTE (fcac990, puis a1d1cd5). Passage 373 encore en cours au départ
+  (P2-678 en CI sur `agent/p2-678`) : travail de ce passage posé sur sa branche, aucun item vocabulaire touché.
+  P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sondes Chromium (uvicorn local) plutôt que vocabulaire (constat du passage 372) : `/statistiques` à 320–1280 px (CSV
+  de 100 lignes, 26 joueuses), parcours YouTube (téléphone / ordinateur, 2 liens) `/codage`, capture, résultat,
+  formulaire `/matches/new` réel (iPhone 13 : 2 vidéos ffmpeg + 1 CSV ; 390 px : CSV seul). Chiffres du tableur équipes
+  recalculés à la main sur le CSV : justes (tirs « rate » refusés avec leur raison, P2-396).
+- Traité : **P2-679** (menu Exporter hors écran à droite à 390 px), **P2-680** (+ suite : page de codage YouTube —
+  lecteur bloqué / vidéo non intégrable 101-150 / privée 100 expliqués, plus « chargée » sans lecteur ; alerte retirée si
+  le lecteur arrive après 15 s), **P2-681** (avis « analyse vidéo en cours » sur `/statistiques` après import vidéos +
+  stats ensemble).
+- Tests : 6 ajoutés / 1 mis à jour (3 fichiers, échouent sans les correctifs) ; ciblés codage / YouTube / statistiques :
+  1 132 + 359 passés ; CI GitHub verte sur `agent/p2-679`, `agent/p2-680` puis `agent/p2-682` (contient P2-681 + suite P2-680) → main
+  avancée en fast-forward (4439d20, puis ce journal).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut, sondes Chromium : page résultat après analyse COMPLÈTE d'une vidéo multi-fichiers à 390 px ; erreur YouTube
+  sur une partie 2 après une partie 1 lisible (l'alerte reste affichée en revenant à la partie 1 : à affiner) ; refus
+  « rate » ambigu : proposer de corriger la ligne dans l'interface plutôt que réimporter ?
