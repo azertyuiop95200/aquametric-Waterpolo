@@ -1213,7 +1213,9 @@ async def action_answer(job_id: int, request: Request, db: Session = Depends(get
            "type_propose": e.get("type"), "issue_proposee": e.get("issue") or None,
            "type_reel": b.get("type_reel"), "issue_reelle": b.get("issue_reelle"), "note": b.get("note"),
            "equipe_proposee": e.get("equipe") or None, "equipe_reelle": b.get("equipe_reelle"),
-           "enchainement": e.get("enchainement") or None}
+           "enchainement": e.get("enchainement") or None,
+           # R81 : joueuse (gardienne qui arrête, auteure de l'action) proposée et réelle
+           "joueuse_proposee": e.get("arret_par") or e.get("de") or None, "joueuse_reelle": b.get("joueuse_reelle")}
     with open(_dir(job) / "actions_avis.jsonl", "a", encoding="utf-8") as f:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
     return _actions_score(_dir(job))
@@ -1419,10 +1421,11 @@ Coup de sifflet : « faute (coup franc) » ou « exclusion » (joueuse sortie 20
 <div class="row">Action réelle : <span id="types"></span></div>
 <div class="row">Équipe qui a le ballon : <span id="teams"></span></div>
 <div class="row">Issue du tir : <span id="issues"></span></div>
+<div class="row" id="gkrow" style="display:none">Gardienne qui arrête : <span id="gks"></span></div>
 <div class="row"><button onclick="send()" style="background:#1a8a4a;color:#fff">Valider (Entrée)</button>
 <button onclick="load()">Passer</button></div><div id="sc"></div>
 <script>
-const JOB=__JOB__,FILTRE=__FILTRE__;let D=null,ti=0,timer=null,typ=null,iss=null,team=null;
+const JOB=__JOB__,FILTRE=__FILTRE__;let D=null,ti=0,timer=null,typ=null,iss=null,team=null,gk=null;
 const TYPES=['passe','tir','perte/interception','contre-attaque','faute (coup franc)','contre-faute','balle coulée','corner','renvoi','hors-jeu 2 m','exclusion','penalty','rien (fausse action)'],ISS=['but','arrêt','hors cadre','contré','autre'];
 function mk(id,list,cb){const s=document.getElementById(id);s.innerHTML='';list.forEach(v=>{const b=document.createElement('button');b.textContent=v;b.onclick=()=>{cb(v);[...s.children].forEach(x=>x.classList.toggle('on',x===b));};s.appendChild(b);});}
 async function load(){clearInterval(timer);document.getElementById('info').textContent='Chargement…';
@@ -1433,6 +1436,9 @@ const EQ=D.equipes||{A:'A',B:'B'};team=a.equipe||null;
 document.getElementById('info').textContent=`Action ${D.i+1}/${D.total} — proposé : ${a.type}${a.issue?' ('+a.issue+')':''} · ${a.equipe?EQ[a.equipe]:'équipe ?'}${a.enchainement?' · '+a.enchainement:''} · ${a.vitesse_kmh?a.vitesse_kmh+' km/h · ':''}${a.t_debut_s}s`;
 const ts=document.getElementById('teams');ts.innerHTML='';[['A',EQ.A],['B',EQ.B],[null,'je ne sais pas']].forEach(([k,lab])=>{const b=document.createElement('button');b.textContent=lab;b.classList.toggle('on',k===team);b.onclick=()=>{team=k;[...ts.children].forEach(x=>x.classList.toggle('on',x===b));};ts.appendChild(b);});
 mk('types',TYPES,v=>typ=v);mk('issues',ISS,v=>iss=v);
+gk=null;const gr=document.getElementById('gkrow');const prop=a.arret_par||'';gr.style.display=(a.type==='tir'&&a.issue==='arrêt')?'':'none';
+if(a.type==='tir'&&a.issue==='arrêt'){const lab=(prop?('proposée : '+prop.replace(/^G?[A-Z]/,'n°')):'aucune proposée');const opts=[[prop||null,lab+' — juste'],['1','n°1'],['13','n°13'],['?','je ne sais pas']];
+const gs=document.getElementById('gks');gs.innerHTML='';opts.forEach(([k,l])=>{const b=document.createElement('button');b.textContent=l;b.onclick=()=>{gk=k;[...gs.children].forEach(x=>x.classList.toggle('on',x===b));};gs.appendChild(b);});}
 [...document.getElementById('types').children].forEach(b=>b.classList.toggle('on',b.textContent===typ));
 [...document.getElementById('issues').children].forEach(b=>b.classList.toggle('on',b.textContent===iss));
 ti=0;startPlay();score(D.bilan);}
@@ -1442,7 +1448,7 @@ function togglePlay(){if(timer){clearInterval(timer);timer=null;}else startPlay(
 function step(d){clearInterval(timer);timer=null;ti+=d;show();}
 function score(b){b=Object.assign({},b||{});const R=b._reel;delete b._reel;const QE=b._equipe;delete b._equipe;document.getElementById('sc').textContent=(R?'Réel : '+Object.entries(R).map(([k,v])=>k+' '+v).join(', ')+' · ':'')+Object.entries(b).map(([k,v])=>`${k} : ${v.justes_pct}% justes (${v.jugees})`+(v.issue_juste_pct!=null?`, issue juste ${v.issue_juste_pct}%`:'')).join(' · ')+(QE?` · équipe juste ${QE.justes_pct}% (${QE.jugees})`:'');}
 async function send(){if(!D||D.fini)return;await fetch('/tracking-3d/jobs/'+JOB+'/action-avis',{method:'POST',headers:{'Content-Type':'application/json'},
-body:JSON.stringify({i:D.i,type_reel:typ==='rien (fausse action)'?'rien':(typ==='faute (coup franc)'?'faute':typ),issue_reelle:typ==='tir'?iss:null,equipe_reelle:team})});load();}
+body:JSON.stringify({i:D.i,type_reel:typ==='rien (fausse action)'?'rien':(typ==='faute (coup franc)'?'faute':typ),issue_reelle:typ==='tir'?iss:null,equipe_reelle:team,joueuse_reelle:gk})});load();}
 document.addEventListener('keydown',e=>{if(e.key==='Enter')send();});load();
 </script></body></html>"""
 
