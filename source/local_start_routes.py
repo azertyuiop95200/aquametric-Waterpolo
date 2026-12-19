@@ -670,6 +670,37 @@ def match_report_download(match_id: int, request: Request, db: Session = Depends
     return resp
 
 
+@router.post("/analyser/match/{match_id}/enregistrer-rapport")
+def match_report_save(match_id: int, request: Request, db: Session = Depends(get_db)):
+    """R51 : la fenêtre du logiciel ne permet pas toujours de télécharger : le rapport complet (HTML autonome)
+    et les tableaux CSV sont écrits directement dans le dossier Téléchargements de l'ordinateur."""
+    import base64
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    data = match_data(db, m)
+    for key, name in (("img_equipes", "cartes_equipes.png"), ("img_joueuses", "cartes_joueuses.png")):
+        f = chain_dir(m) / name
+        data[key] = base64.b64encode(f.read_bytes()).decode() if f.exists() else ""
+    page = _render(request, "local_match_report.html", match=m, data=data, export=True,
+                   color_labels=tracking.COLOR_LABELS, ball_labels=tracking.BALL_LABELS).body
+    safe = re.sub(r"[^A-Za-z0-9_-]+", "_", m.title)[:60] or "match"
+    dl = Path.home() / "Downloads"
+    if not dl.exists():
+        dl = Path.home()
+    out = dl / f"rapport_{safe}.html"
+    out.write_bytes(page)
+    files = [str(out)]
+    for kind in ("joueuses", "chronologie"):
+        try:
+            r = match_csv(match_id, kind, request, db)
+            f = dl / f"{kind}_{safe}.csv"
+            f.write_bytes(r.body)
+            files.append(str(f))
+        except Exception:  # noqa: BLE001
+            pass
+    return {"ok": True, "fichiers": files}
+
+
 @router.get("/analyser/match/{match_id}/{kind}.csv")
 def match_csv(match_id: int, kind: str, request: Request, db: Session = Depends(get_db)):
     """Tableaux du match pour Excel : joueuses (identifiées par leur numéro) ou chronologie des actions."""

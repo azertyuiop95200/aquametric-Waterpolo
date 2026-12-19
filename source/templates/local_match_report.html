@@ -59,6 +59,7 @@
   {% if not export %}
   <div class="dl">
     <a href="/analyser/match/{{ match.id }}/rapport.html">Télécharger le rapport du match</a>
+    <a href="#" onclick="fetch('/analyser/match/{{ match.id }}/enregistrer-rapport',{method:'POST'}).then(r=>r.json()).then(j=>alert('Enregistré dans :\n'+j.fichiers.join('\n'))).catch(e=>alert('Échec : '+e));return false;">Enregistrer dans Téléchargements</a>
     <a class="sec" href="javascript:window.print()">Imprimer / PDF</a>
     <a class="sec" href="/analyser/match/{{ match.id }}/joueuses.csv">Joueuses (Excel / CSV)</a>
     <a class="sec" href="/analyser/match/{{ match.id }}/chronologie.csv">Chronologie (Excel / CSV)</a>
