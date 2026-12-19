@@ -1254,36 +1254,48 @@ def export_audio(job_id: int, request: Request, sr: int = 16000, db: Session = D
 
 @router.get("/tracking-3d/jobs/{job_id}/reference")
 def official_events(job_id: int, request: Request, periode: int = 1, db: Session = Depends(get_db)):
-    """R55 : événements de la feuille de match officielle (FFN) pour cette période, avec leur temps estimé dans
-    la vidéo (chrono de jeu reconstruit + ancrages donnés par l'utilisatrice)."""
+    """R56 : événements de la feuille de match officielle (FFN) pour cette période, placés dans la vidéo.
+    Le chrono officiel ne tourne que pendant le jeu : on le cale sur les coups de sifflet (piste son) — début de
+    période, sifflet de REPRISE après chaque but (le chrono repart au temps du but), sirène de fin — et sur le
+    ballon (moment du but = dernier passage devant une cage avant la reprise). Les points donnés par
+    l'utilisatrice (« c'est ici ») remplacent l'estimation de l'événement concerné."""
     import pickle
     import numpy as np
-    from tracking3d.reference import load_reference, running_mask, video_times, period_start
+    from tracking3d.audio import extract_audio, read_wav, whistles
+    from tracking3d.reference import load_reference, align_period
     job = _job(db, _user(request, db), job_id)
     d = _dir(job)
     f = d / "resultats" / "ballon_sol.npy"
     if not f.exists():
         raise HTTPException(status_code=409, detail="recalculer le ballon (rejouer-ballon) d'abord")
+    sf = d / "resultats" / "sifflets.json"
+    if not sf.exists():
+        wav = d / "resultats" / "son.wav"
+        if not wav.exists():
+            extract_audio(_video_path(job), wav, sr=16000)
+        x, sr = read_wav(wav)
+        W, horn = whistles(x, sr)
+        sf.write_text(json.dumps({"sifflets_s": W, "sirene_s": horn}), encoding="utf-8")
+    sw = json.loads(sf.read_text(encoding="utf-8"))
     bxy = np.load(f).astype(float)
     c = pickle.loads((d / "resultats" / "etape_ballon.pkl").read_bytes())
     cfg, fps = c["cfg"], c["fps"]
     ref = load_reference()
     evs = [e for e in ref["evenements"] if e["periode"] == periode]
-    anchors_raw = [a for a in _jsonl(d / "reference_ancrages.jsonl") if a.get("periode") == periode and a.get("frame") is not None]
+    placed, info = align_period(evs, sw["sifflets_s"], sw.get("sirene_s"), bxy, c["players"], cfg, fps)
     anchors = {}
-    for a in anchors_raw:                       # la dernière réponse pour un événement l'emporte
-        anchors[a["temps_jeu_s"]] = int(a["frame"])
-    f_take, f_whistle = period_start(bxy, cfg, fps)
-    run = running_mask(bxy, cfg, fps)
-    times = video_times(evs, run, fps, start_f=f_whistle, anchors=list(anchors.items()))
-    noms = {t: v["nom"] for t, v in (ref.get("effectifs") or {}).items()}
+    for a in _jsonl(d / "reference_ancrages.jsonl"):
+        if a.get("periode") == periode and a.get("frame") is not None:
+            anchors[a["temps_jeu_s"]] = int(a["frame"])
+    effectifs = ref.get("effectifs") or {}
     out = []
-    for e, t in zip(evs, times):
+    for e, p in zip(evs, placed):
         a = anchors.get(e["temps_jeu_s"])
-        out.append({**e, "t_video_s": round(a / fps, 1) if a is not None else t,
+        out.append({**e, **p, "t_video_s": round(a / fps, 1) if a is not None else p["t_video_s"],
                     "ancre": a is not None, "equipe_nom": {"A": job.team_a_name, "B": job.team_b_name}.get(e["equipe"])})
-    return {"periode": periode, "fps": fps, "debut_periode_s": round(f_whistle / fps, 1), "evenements": out,
-            "nb_ancrages": len(anchors), "equipes_officielles": noms}
+    return {"periode": periode, "fps": fps, "debut_periode_s": info["debut_s"], "fin_periode_s": info["fin_s"],
+            "nb_sifflets": info["nb_sifflets"], "evenements": out, "nb_ancrages": len(anchors),
+            "effectifs": effectifs}
 
 
 @router.post("/tracking-3d/jobs/{job_id}/reference-ancrage")
@@ -1307,7 +1319,7 @@ button.on{background:#0a6ebd;color:#fff}.ev{padding:6px 8px;border-radius:6px;cu
 #strip img{width:100%;border-radius:4px;cursor:pointer;border:3px solid transparent}#strip img.sel{border-color:#e63946}
 #big{width:100%;border-radius:6px}.muted{color:#5b6b7a}.grid{display:grid;grid-template-columns:300px 1fr;gap:16px}</style></head><body>
 <h2>Situations de but et d'exclusion — feuille de match officielle</h2>
-<p class="muted">Le chrono officiel ne tourne que pendant le jeu : le moment dans la vidéo est <b>estimé</b>. Regarde la séquence (30 s autour de l'estimation),
+<p class="muted">Le chrono officiel ne tourne que pendant le jeu : le moment dans la vidéo est <b>calé automatiquement</b>. Le placement vient des coups de sifflet (son de la vidéo) et du ballon. Regarde la séquence (12 s avant, 8 s après),
 clique sur l'image où le ballon entre dans la cage (ou où l'arbitre signale l'exclusion), puis « C'est ici ». Chaque point donné recale tous les autres événements.</p>
 <div class="grid"><div id="list">Chargement…</div>
 <div><div id="info" style="font-weight:600"></div><img id="big"><div id="tv" class="muted"></div>
@@ -1317,12 +1329,12 @@ clique sur l'image où le ballon entre dans la cage (ou où l'arbitre signale l'
 <script>
 const JOB=__JOB__,PER=__PER__;let R=null,cur=null,C=null,sel=null,timer=null,off=0;
 async function loadRef(){R=await (await fetch(`/tracking-3d/jobs/${JOB}/reference?periode=${PER}`)).json();
-const L=document.getElementById('list');L.innerHTML=`<div class=muted>Période ${PER} · ${R.nb_ancrages} point(s) d'ancrage</div>`;
+const L=document.getElementById('list');L.innerHTML=`<div class=muted>Période ${PER} · vidéo ${R.debut_periode_s}–${R.fin_periode_s} s · ${R.nb_sifflets} coups de sifflet entendus · ${R.nb_ancrages} point(s) corrigé(s)</div>`;
 R.evenements.forEach((e,k)=>{const d=document.createElement('div');d.className='ev'+(cur===k?' cur':'');
-d.innerHTML=`${e.chrono_restant} · <b>${e.type}</b> · ${e.equipe_nom||e.equipe} ${e.numero?'n°'+e.numero:''} ${e.nom} <span class=muted>(~${e.t_video_s}s)</span> ${e.ancre?'<span class=ok>✓</span>':''}`;
+d.innerHTML=`${e.chrono_restant} · <b>${e.type}</b> · ${e.equipe_nom||e.equipe} ${e.numero?'n°'+e.numero:''} ${e.nom} <span class=muted>(${e.t_video_s}s${e.reprise_s?' · reprise '+e.reprise_s+'s':''})</span> ${e.ancre?'<span class=ok>✓</span>':''}`;
 d.onclick=()=>{cur=k;off=0;show();};L.appendChild(d);});}
 async function show(){clearInterval(timer);[...document.querySelectorAll('.ev')].forEach((x,k)=>x.classList.toggle('cur',k===cur));
-const e=R.evenements[cur];const t=e.t_video_s+off;const k0=Math.max(0,Math.round((t-20)*R.fps)),k1=Math.round((t+10)*R.fps);
+const e=R.evenements[cur];const t=e.t_video_s+off;const k0=Math.max(0,Math.round((t-12)*R.fps)),k1=Math.round((t+8)*R.fps);
 document.getElementById('info').textContent=`${e.chrono_restant} — ${e.type} ${e.equipe_nom||''} n°${e.numero||'-'} ${e.nom} · estimé à ${t.toFixed(1)} s de vidéo`;
 document.getElementById('strip').innerHTML='Chargement des images…';
 C=await (await fetch(`/tracking-3d/jobs/${JOB}/action-clip?k0=${k0}&k1=${k1}&n_img=60`)).json();sel=null;

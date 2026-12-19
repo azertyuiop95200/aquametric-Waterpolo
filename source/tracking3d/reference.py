@@ -89,3 +89,116 @@ def period_start(ball_xy, cfg, fps, search_s=60.0):
                 f_take = f + int(np.argmax(far))
                 return f_take, max(0, f_take - int(3 * fps))
     return None, 0
+
+
+GOAL_DEAD_MIN_S = 8.0     # un but arrête le chrono au moins 8 s (retour au centre)
+PLAY_STOP_RATIO = 1.15    # entre deux reprises : ≈ 15 % d'arrêts courts (coups francs)
+
+
+def _restart_score(players, cfg, fps, n, w_s):
+    """Scène de remise en jeu juste avant un sifflet : les deux équipes chacune dans une moitié (0..1)."""
+    L = cfg.pool.length
+    a, b = int((w_s - 8) * fps), int((w_s - 0.5) * fps)
+    a, b = max(0, a), min(n, b)
+    if b <= a:
+        return 0.0
+    left = {"A": [], "B": []}
+    for p in players.values():
+        if p.get("team") not in ("A", "B") or p.get("cls") == "GK" or p.get("traj") is None:
+            continue
+        x = p["traj"][a:b, 0]
+        x = x[np.isfinite(x)]
+        left[p["team"]].extend((x < L / 2).tolist())
+    if len(left["A"]) < 10 or len(left["B"]) < 10:
+        return 0.0
+    return abs(float(np.mean(left["A"])) - float(np.mean(left["B"])))
+
+
+def align_goals(whistles_s, goal_game_s, t_start, t_end, score_fn):
+    """Sifflet de REPRISE après chaque but (le chrono officiel repart à ce sifflet, au temps du but).
+    Programmation dynamique : l'écart vidéo entre deux reprises = temps de jeu officiel + arrêts ; on attend
+    ≈ 15 % d'arrêts courts + ≈ 20 s après le but, et on favorise les sifflets précédés d'une scène de
+    remise en jeu (équipes séparées dans leur moitié). Renvoie une reprise (s) ou None par but."""
+    cands = [w for w in whistles_s if t_start + 5 < w < t_end - 1]
+    sc = {w: score_fn(w) for w in cands}
+    prev = [(t_start, 0.0, 0.0, [])]
+    for k, g in enumerate(goal_game_s):
+        cur = []
+        for r in cands + [None]:
+            best = None
+            for rv, rg, c, path in prev:
+                play = g - rg
+                if r is None:
+                    if k == len(goal_game_s) - 1:
+                        cand = (rv, g, c + 15.0, path + [None])
+                        best = cand if best is None or cand[2] < best[2] else best
+                    continue
+                if r <= rv:
+                    continue
+                dead = (r - rv) - play
+                if dead < GOAL_DEAD_MIN_S or dead > play * 0.8 + 45:
+                    continue
+                cost = c + abs(dead - (play * (PLAY_STOP_RATIO - 1) + 20)) - 40 * sc[r]
+                if best is None or cost < best[2]:
+                    best = (r, g, cost, path + [r])
+            if best is not None:
+                cur.append(best)
+        if not cur:
+            return [None] * len(goal_game_s)
+        prev = cur
+    return min(prev, key=lambda x: x[2])[3]
+
+
+def goal_moment(ball_xy, cfg, fps, restart_s, prev_restart_s):
+    """Moment du but ≈ dernier passage du ballon devant une cage (≤ 4,5 m) avant la reprise, moins 3 s
+    (la gardienne repêche le ballon après le but). Mesuré sur Q2 GWP–CNM : ± 5 s."""
+    L = cfg.pool.length
+    a = int(max(prev_restart_s + 3, restart_s - 50) * fps)
+    b = int((restart_s - 6) * fps)
+    x = ball_xy[a:b, 0]
+    idx = np.flatnonzero(np.isfinite(x) & ((x < 4.5) | (x > L - 4.5)))
+    if not len(idx):
+        return restart_s - 20.0
+    return (a + idx[-1]) / fps - 3.0
+
+
+def align_period(events, whistles_s, horn_s, ball_xy, players, cfg, fps):
+    """Temps vidéo (s) de chaque événement officiel d'une période, d'après les sifflets et le ballon.
+    Renvoie (liste de dicts {t_video_s, reprise_s?}, infos)."""
+    n = len(ball_xy)
+    t_start = whistles_s[0] if whistles_s else 0.0
+    t_end = horn_s if horn_s else min(n / fps, t_start + PERIOD_S * 1.5)
+    goals = [e for e in events if e["type"].startswith("but")]
+    restarts = align_goals(whistles_s, [e["temps_jeu_s"] for e in goals], t_start, t_end,
+                           lambda w: _restart_score(players, cfg, fps, n, w))
+    # points (temps de jeu, temps vidéo) : début, puis pour chaque but (moment du but, reprise)
+    anchors = [(0.0, t_start)]
+    prev_r = t_start
+    goal_v = {}
+    for e, r in zip(goals, restarts):
+        if r is None:
+            gv = prev_r + (e["temps_jeu_s"] - anchors[-1][0]) * PLAY_STOP_RATIO
+            goal_v[id(e)] = (gv, None)
+            continue
+        gv = goal_moment(ball_xy, cfg, fps, r, prev_r)
+        goal_v[id(e)] = (gv, r)
+        anchors.append((e["temps_jeu_s"], gv))
+        anchors.append((e["temps_jeu_s"] + 1e-3, r))
+        prev_r = r
+    anchors.append((PERIOD_S, t_end))
+    tg = np.array([a[0] for a in anchors])
+    tv = np.array([a[1] for a in anchors])
+    out = []
+    for e in events:
+        if id(e) in goal_v:
+            gv, r = goal_v[id(e)]
+            out.append({"t_video_s": round(float(gv), 1), "reprise_s": round(float(r), 1) if r else None})
+        else:
+            tv_e = float(np.interp(e["temps_jeu_s"], tg, tv))
+            # exclusion, penalty, temps mort… : toujours sur un coup de sifflet -> le plus proche à ± 6 s
+            near = [w for w in whistles_s if abs(w - tv_e) <= 6.0]
+            if near:
+                tv_e = min(near, key=lambda w: abs(w - tv_e))
+            out.append({"t_video_s": round(tv_e, 1), "reprise_s": None, "sur_sifflet": bool(near)})
+    return out, {"debut_s": round(t_start, 1), "fin_s": round(t_end, 1), "nb_sifflets": len(whistles_s),
+                 "reprises": [round(r, 1) if r else None for r in restarts]}
