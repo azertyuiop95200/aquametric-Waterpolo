@@ -592,7 +592,12 @@ def roster_3d(players, cfg, fps, n, reads, job_dir=None, results_dir=None, f_sta
             log(f"      (feuille non utilisée pour les identités : {exc})")
     if not ev:
         return None, None
-    asg, inf = solve_map(players, fps, ev)       # R71b : association globale la plus probable + logique
+    try:   # R72 : décision bayésienne avec la matrice de confusion mesurée du lecteur
+        from .num_cnn import Reader
+        _C = Reader.load().C
+    except Exception:  # noqa: BLE001
+        _C = None
+    asg, inf = solve_map(players, fps, ev, confusion=_C, post_min=0.8)   # R71b : association globale + logique
     out, st = build_roster(players, asg, cfg, fps, n, log=log)
     tot = sum(int(np.isfinite(p["traj"][:, 0]).sum()) for p in out.values())
     lab = sum(int(np.isfinite(p["traj"][:, 0]).sum()) for p in out.values() if p.get("number"))
@@ -790,7 +795,7 @@ def solve_prob(players, fps, evidence, contact_m=CONTACT_M, iters=40, damp=0.5, 
 
 
 def solve_map(players, fps, evidence, contact_m=CONTACT_M, no_link_p=0.25, min_weight=1.0, min_share=0.6,
-              conflict_w=1.0, log=lambda *a: None):
+              conflict_w=1.0, confusion=None, post_min=0.9, log=lambda *a: None):
     """R71b : association la plus probable sur tout le quart-temps, puis logique.
     1. Physique : probabilité de chaque raccord (élan conservé, incertitude croissante avec le trou) ;
        association globale optimale (chaque fin a au plus une suite, chaque début au plus un précédent),
@@ -875,12 +880,40 @@ def solve_map(players, fps, evidence, contact_m=CONTACT_M, no_link_p=0.25, min_w
     team_of = [pc_by[ch[0]]["team"] for ch in final]
     gk_of = [pc_by[ch[0]]["gk"] for ch in final]
     ranked = []
-    for ci, ch in enumerate(final):
-        v = {k: w for k, w in votes(ch).items() if (k in GK_NUMBERS) == gk_of[ci]}
-        tot = sum(v.values())
-        for k, w in v.items():
-            if w >= min_weight and w / max(tot, 1e-9) >= min_share:
-                ranked.append((w, ci, k))
+    if confusion is not None:
+        # R72 : décision bayésienne. P(lecture n | vraie k) = matrice de confusion mesurée du lecteur ;
+        # réponse de l'utilisatrice : quasi certaine. Postérieure sur les numéros permis (champ / gardienne).
+        Cm = np.asarray(confusion, float)[:14, :14] + 1e-3
+        Cm = Cm / Cm.sum(1, keepdims=True)
+        allowed_f = np.array([n not in GK_NUMBERS for n in range(1, 15)])
+        for ci, ch in enumerate(final):
+            ll = np.zeros(14)
+            nev = 0
+            for p in ch:
+                for num, w in ev_by.get(p, []):
+                    if not 1 <= num <= 14:
+                        continue
+                    nev += 1
+                    if w >= 2.5:                  # réponse de l'utilisatrice
+                        l = np.full(14, np.log(0.03 / 13)); l[num - 1] = np.log(0.97)
+                    else:
+                        l = np.log(Cm[:, num - 1]) * min(1.0, max(0.3, w))
+                    ll += l
+            if not nev:
+                continue
+            ok = ~allowed_f if gk_of[ci] else allowed_f
+            ll = np.where(ok, ll, -np.inf)
+            post = np.exp(ll - ll.max()); post /= post.sum()
+            k = int(post.argmax())
+            if post[k] >= post_min:
+                ranked.append((float(post[k]) + 0.01 * nev, ci, k + 1))
+    else:
+        for ci, ch in enumerate(final):
+            v = {k: w for k, w in votes(ch).items() if (k in GK_NUMBERS) == gk_of[ci]}
+            tot = sum(v.values())
+            for k, w in v.items():
+                if w >= min_weight and w / max(tot, 1e-9) >= min_share:
+                    ranked.append((w, ci, k))
     ranked.sort(reverse=True)
     label = [0] * len(final)
     taken = {}
