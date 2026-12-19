@@ -3462,6 +3462,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   531 tests de détection / suivi passés. `tests/test_detect_big_blob_speed_p1_695.py` (3 tests, 2 échouent sans le
   correctif). Reste : calibration automatique ~27 s par plage (moindres carrés `autocalib.py::res`, coût fixe).
 
+- [ ] **P1-706 Liaison des pistes : changement d'identité entre deux joueuses proches SANS image manquée** (EN COURS 2026-12-19 16:50 UTC, passage 389 ; lacune du passage 388) `analytics/pipeline.link_tracks` apparie au plus proche de la DERNIÈRE position (glouton), sans tenir compte de la direction de nage : deux joueuses qui se croisent à ~0,6 m échangent leurs pistes -> saut latéral compté dans la vitesse max. Piste : position prédite (vitesse sur ≥ 1 s, amortie) + appariement optimal. Critère : banc de croisements bruités, échanges d'identité nettement réduits, distances inchangées, tests du suivi verts.
+
 - [x] **P1-705 Pas 0,5 s : changement d'identité pendant une image manquée étalé par le lissage dans la vitesse max**
   (passage 388, sonde entrée 1 de bout en bout SANS simulation, 300 s au pas 0,5 s : distances 1 139 / 1 118 m pour
   1 151 m, mais vitesse max 0,96 / 1,05 m/s pour 0,73 m/s vrais). Les deux maxima : piste anonyme passant d'une joueuse
