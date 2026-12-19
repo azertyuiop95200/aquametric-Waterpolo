@@ -2710,7 +2710,10 @@ def _run_job_inner(job_id: int):
                 tr = load_track(saved)
                 if saved.get("bassin") == [cfg.pool.length, cfg.pool.width] and \
                         saved.get("version") == CALIB_VERSION and \
-                        tr.times[0] <= params["start_s"] + 2 and tr.times[-1] >= params["end_s"] - 2:
+                        tr.times[0] <= params["start_s"] + 15 and tr.times[-1] >= params["end_s"] - 15:
+                    # R51 : 15 s de tolérance — les dernières secondes de Q2 sont sans eau visible (aucune image
+                    # clé possible) ; avec 2 s, la calibration affinée (2 411 images clés) était jetée et tout
+                    # recalculé (≈ 1 h)
                     cam = tr
             except (ValueError, KeyError):
                 cam = None
