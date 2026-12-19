@@ -3469,7 +3469,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   manquée = trou de 2 s) était coupée par `analytics/spatial._segments` (trou > 1 s), le pas de 2 s rejeté, la piste
   tombait à 9 s < 10 s et sortait du total. FAIT : trou toléré = une image manquée quel que soit le pas
   (`spatial.max_gap_s` : max(1 s, 2 × pas médian)) ; contrôle de vitesse inchangé sur ce pas ; pas 0,2 / 0,5 s
-  inchangés. Test `tests/test_track_gap_step_p1_700.py` (4 tests, 2 échouent sans le correctif).
+  inchangés. Tests `tests/test_track_gap_step_p1_700.py` (4 tests, 2 échouent sans le correctif) et
+  `tests/test_tracking_end_to_end_real_p1_700.py` (parcours import → suivi → rapport SANS simulation, ~45 s ; échoue
+  sans le correctif : 36 m pour 42 m).
 
 - [x] **P1-698 Vidéo en plusieurs fichiers : écart de calibration automatique présenté comme « mesurable »** (passage
   383, sonde entrée 2 « deux fichiers vidéo -> /suivi/lancer » SANS simulation : 2 × 20 s, calibration automatique
