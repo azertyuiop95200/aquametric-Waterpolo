@@ -478,6 +478,9 @@ class Detector:
         Mesuré sur 9 images entières de Q2 GWP–CNM (91 bonnets visibles, étiquetés par Claude, évaluation
         image retirée) : 80 % des bonnets trouvés (ancienne détection couleur : 29 %), équipe juste 9 fois
         sur 10, ~3 fausses détections par image (écartées ensuite par le suivi et l'effectif)."""
+        import time as _t
+        P = getattr(self, "_prof", None)
+        _t0 = _t.perf_counter()
         cfg = self.cfg
         h, s_, v = cv2.split(hsv)
         masks = (((s_ < 75) & (v > 95)), ((v < 115) & (s_ < 110)), (((h < 8) | (h > 165)) & (s_ > 90) & (v > 70)))
@@ -493,7 +496,9 @@ class Detector:
         k = int(max(5, r_mid)) | 1
         ker = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
         L, W = cfg.pool.length, cfg.pool.width
-        peaks = []
+        # R50 : calculs vectorisés (2000 pics par image : la boucle Python coûtait 200 ms, le dédoublonnage
+        # par paires 300 ms sur le PC de l'utilisatrice). Mêmes règles qu'avant.
+        P_d, P_u, P_v = [], [], []
         for m in masks:
             m = cv2.morphologyEx(m.astype(np.uint8) * 255, cv2.MORPH_OPEN, self.kernel) & cap_mask
             if not cv2.countNonZero(m):
@@ -501,22 +506,48 @@ class Detector:
             d = cv2.distanceTransform(m, cv2.DIST_L2, 3)
             mx = cv2.dilate(d, ker)
             ys, xs = np.where((d >= mx - 1e-6) & (d > 0.25 * r_mid))
-            for yy, xx in zip(ys, xs):
-                u, vv = float(xx + x0), float(yy + y0)
-                X = self.cam.backproject_to_height([u, vv], cfg.cap_height_m)
-                if not np.all(np.isfinite(X)) or not (-0.5 <= X[0] <= L + 0.5 and 0.0 <= X[1] <= W + 0.3):
-                    continue                      # dans l'eau seulement (panneaux, banc, arbitres exclus)
-                r = float(self.cam.apparent_radius_px(X, cfg.cap_radius_m)) * self.CAP_R_SCALE
-                dd = float(d[yy, xx])
-                # r > 150 px : caméra aberrante (premiers instants de Q2) -> vignette géante, « bad allocation »
-                if not np.isfinite(r) or r <= 2 or r > 150 or dd < 0.3 * r or dd > 2.2 * r:
-                    continue
-                peaks.append((dd, u, vv, r, X))
-        peaks.sort(key=lambda t: -t[0])
+            if len(ys):
+                P_d.append(d[ys, xs].astype(float))
+                P_u.append(xs.astype(float) + x0)
+                P_v.append(ys.astype(float) + y0)
+        _t1 = _t.perf_counter()
+        if not P_d:
+            return []
+        dd_a, u_a, v_a = np.concatenate(P_d), np.concatenate(P_u), np.concatenate(P_v)
+        n_peaks = len(dd_a)
+        with np.errstate(all="ignore"):
+            X_a = self.cam.backproject_to_height(np.c_[u_a, v_a], cfg.cap_height_m)
+            r_a = self.cam.apparent_radius_px(X_a, cfg.cap_radius_m) * self.CAP_R_SCALE
+            ok = (np.all(np.isfinite(X_a), 1) & (X_a[:, 0] >= -0.5) & (X_a[:, 0] <= L + 0.5) & (X_a[:, 1] >= 0.0)
+                  & (X_a[:, 1] <= W + 0.3) & np.isfinite(r_a) & (r_a > 2) & (r_a <= 150)
+                  & (dd_a >= 0.3 * r_a) & (dd_a <= 2.2 * r_a))
+        idx = np.where(ok)[0]
+        idx = idx[np.argsort(-dd_a[idx], kind="stable")]
         cand = []
-        for dd, u, vv, r, X in peaks:
-            if all((u - c.u) ** 2 + (vv - c.v) ** 2 > (0.9 * r) ** 2 for c in cand):
-                cand.append(Detection("?", u, vv, r, dd / r, X))     # score provisoire : épaisseur / rayon
+        if len(idx):
+            # dédoublonnage glouton (le plus épais d'abord) par grille : un pic est gardé s'il n'y a aucun pic
+            # gardé à moins de 0,9 de SON rayon
+            g = float(max(1.0, 0.9 * r_a[idx].max()))
+            grid = {}
+            for i in idx:
+                u, vv, r = u_a[i], v_a[i], r_a[i]
+                cx, cy = int(u // g), int(vv // g)
+                lim = (0.9 * r) ** 2
+                hit = False
+                for gx in (cx - 1, cx, cx + 1):
+                    for gy in (cy - 1, cy, cy + 1):
+                        for (uu, vq) in grid.get((gx, gy), ()):
+                            if (u - uu) ** 2 + (vv - vq) ** 2 <= lim:
+                                hit = True
+                                break
+                        if hit:
+                            break
+                    if hit:
+                        break
+                if hit:
+                    continue
+                grid.setdefault((cx, cy), []).append((u, vv))
+                cand.append(Detection("?", float(u), float(vv), float(r), float(dd_a[i] / r), X_a[i].copy()))
         if not cand:
             return []
         # mémoire bornée (PC de l'utilisateur : « Could not allocate memory » avec plusieurs fils de détection) :
@@ -524,9 +555,15 @@ class Detector:
         if len(cand) > self.MAX_CAND:
             cand = sorted(cand, key=lambda c: abs(np.log(max(c.score, 1e-3) / 0.7)))
             cand = cand[:self.MAX_CAND]
+        _t2 = _t.perf_counter()
         res = []
         for i in range(0, len(cand), 96):
             res += sorter.classify(full, cand[i:i + 96])
+        if P is not None:
+            _t3 = _t.perf_counter()
+            for k_, v_ in (("pics", _t1 - _t0), ("dedoublonnage", _t2 - _t1), ("tri_appris", _t3 - _t2),
+                           ("n_pics", n_peaks), ("n_candidats", len(cand))):
+                P[k_] = P.get(k_, 0.0) + v_
         keep = [replace(d, cls=c, score=p) for d, (c, p) in zip(cand, res) if c is not None]
         out = []
         for d in sorted(keep, key=lambda d: -d.score):          # une tête = une détection, toutes équipes

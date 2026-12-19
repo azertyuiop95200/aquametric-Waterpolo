@@ -151,8 +151,9 @@ def _hist(vals, bins, hi):
     """Histogrammes normalisés ligne par ligne (vals : n × k entiers)."""
     idx = np.minimum((vals.astype(np.int32) * bins) // hi, bins - 1)
     n = len(vals)
-    out = np.zeros((n, bins), np.float32)
-    np.add.at(out, (np.repeat(np.arange(n), vals.shape[1]), idx.ravel()), 1.0)
+    # R50 : bincount (np.add.at était ~10 fois plus lent : la moitié du temps du tri des bonnets) ; même résultat
+    flat = (np.arange(n, dtype=np.int64)[:, None] * bins + idx).ravel()
+    out = np.bincount(flat, minlength=n * bins).reshape(n, bins).astype(np.float32)
     return out / vals.shape[1]
 
 

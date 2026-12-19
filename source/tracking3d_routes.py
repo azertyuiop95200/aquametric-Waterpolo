@@ -669,6 +669,7 @@ def speed_probe(job_id: int, request: Request, n: int = 12, db: Session = Depend
     T = {"seek_lecture": 0.0, "lecture_suivante": 0.0, "redressement": 0.0, "camera": 0.0, "detection": 0.0,
          "tri_ballon": 0.0}
     nb = nd = 0
+    prof = {}
     for f in np.linspace(0.1 * total, 0.9 * total, n).astype(int):
         t0 = _t.perf_counter()
         cap.set(1, int(f))
@@ -683,6 +684,7 @@ def speed_probe(job_id: int, request: Request, n: int = 12, db: Session = Depend
         cam = track.camera_at(f / fps)
         det = Detector(cam, cfg)
         det.cap_sorter = sorter
+        det._prof = prof
         t4 = _t.perf_counter()
         dets, balls = det.detect_raw(img)
         t5 = _t.perf_counter()
@@ -701,7 +703,8 @@ def speed_probe(job_id: int, request: Request, n: int = 12, db: Session = Depend
     m = max(1, n)
     per = {k: round(1000 * v / m, 1) for k, v in T.items()}
     work = per["lecture_suivante"] + per["redressement"] + per["camera"] + per["detection"] + per["tri_ballon"]
-    return {"ms_par_image": per, "video": [W0, H0, round(fps, 2)], "images": n, "bonnets_moy": round(nd / m, 1),
+    det_parts = {k: (round(1000 * v / m, 1) if not k.startswith("n_") else round(v / m)) for k, v in prof.items()}
+    return {"ms_par_image": per, "detail_detection": det_parts, "video": [W0, H0, round(fps, 2)], "images": n, "bonnets_moy": round(nd / m, 1),
             "ballons_candidats_moy": round(nb / m, 1), "ms_traitement_image": round(work, 1),
             "images_par_seconde_possibles": round(1000 / max(work, 1e-3), 2),
             "lecture_seule_ips": round(1000 / max(per["lecture_suivante"], 1e-3), 1)}
