@@ -116,7 +116,20 @@ def _smooth(v, k):
     return np.convolve(padded, np.ones(k) / k, 'valid')
 
 
-JUMP_TOL = 1.0           # m : marge de bruit de détection tolérée au-delà de MAX_SPEED*dt avant de couper la piste
+def _median3(v):
+    """P1-707 : médiane glissante sur 3 positions, avant la moyenne glissante. Une position aberrante isolée (tête mal
+    projetée, reflet, détection voisine sur une image) entrait pour 1/3 dans chaque moyenne de 3 positions et créait
+    un faux pic de vitesse tenu ~1 s. Sonde de bout en bout (import réel, 150 s, pas 0,5 s, vérité 0,73 m/s) : vitesse
+    max 0,84 / 0,92 -> 0,82 / 0,82 m/s, distances inchangées (564 / 564 -> 563 / 563 m pour 574). Une suite monotone
+    (nage en ligne droite, sprint) est laissée intacte par une médiane : les vrais sprints restent mesurés."""
+    v = np.asarray(v, float)
+    if len(v) < 3:
+        return v
+    p = np.pad(v, 1, mode='edge')
+    return np.median(np.stack([p[:-2], p[1:-1], p[2:]]), axis=0)
+
+
+JUMP_TOL = 1.0          # m : marge de bruit de détection tolérée au-delà de MAX_SPEED*dt avant de couper la piste
 
 
 GAP_S = 1.0              # s : trou toléré entre deux positions d'une piste (une image manquée au pas 0,5 s)
@@ -234,7 +247,7 @@ def track_physics(tracks, smooth=None):
             if len(seg) < 2:
                 continue
             k = min(win, len(seg))
-            xs, ys = _smooth(seg[:, 1], k), _smooth(seg[:, 2], k)
+            xs, ys = _smooth(_median3(seg[:, 1]), k), _smooth(_median3(seg[:, 2]), k)
             dt = np.diff(seg[:, 0]); dd = np.hypot(np.diff(xs), np.diff(ys))
             ok = (dt > 0) & (dt <= gap)
             v = np.where(ok, dd / np.where(dt > 0, dt, 1), 0)
