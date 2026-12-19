@@ -1281,7 +1281,7 @@ const L=document.getElementById('list');L.innerHTML=`<div class=muted>Période $
 R.evenements.forEach((e,k)=>{const d=document.createElement('div');d.className='ev'+(cur===k?' cur':'');
 d.innerHTML=`${e.chrono_restant} · <b>${e.type}</b> · ${e.equipe_nom||e.equipe} ${e.numero?'n°'+e.numero:''} ${e.nom} <span class=muted>(~${e.t_video_s}s)</span> ${e.ancre?'<span class=ok>✓</span>':''}`;
 d.onclick=()=>{cur=k;off=0;show();};L.appendChild(d);});}
-async function show(){clearInterval(timer);[...document.querySelectorAll('.ev')].forEach((x,k)=>x.classList.toggle('cur',k-1===cur));
+async function show(){clearInterval(timer);[...document.querySelectorAll('.ev')].forEach((x,k)=>x.classList.toggle('cur',k===cur));
 const e=R.evenements[cur];const t=e.t_video_s+off;const k0=Math.max(0,Math.round((t-20)*R.fps)),k1=Math.round((t+10)*R.fps);
 document.getElementById('info').textContent=`${e.chrono_restant} — ${e.type} ${e.equipe_nom||''} n°${e.numero||'-'} ${e.nom} · estimé à ${t.toFixed(1)} s de vidéo`;
 document.getElementById('strip').innerHTML='Chargement des images…';
