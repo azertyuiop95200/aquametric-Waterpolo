@@ -511,5 +511,47 @@
    "nom": "Capucine PILLAIS",
    "type": "but"
   }
- ]
+ ],
+ "effectifs": {
+  "A": {
+   "nom": "GRANVILLE WATERPOLO",
+   "bonnet": "blanc",
+   "joueuses": {
+    "1": "EDGERTON Rumina",
+    "2": "LE BERRE Morgane",
+    "3": "PILLAIS Capucine",
+    "4": "KUBAS Cléo",
+    "5": "BERTHONNEAU Luce",
+    "6": "AIKEMA Emily",
+    "7": "LAPINA Veronika",
+    "8": "DAN Sofia",
+    "9": "LETOURNEUR Clémence",
+    "10": "COSNEFROY Mauranne",
+    "11": "DOROBANTU BROWN Clara Maria",
+    "12": "PEZRES Hitomi",
+    "13": "HEQUIN Maëlle",
+    "14": "LAÎNÉ Amandine"
+   }
+  },
+  "B": {
+   "nom": "CERCLE DES NAGEURS DE MARSEILLE",
+   "bonnet": "noir",
+   "joueuses": {
+    "1": "BOUTROUILLE Fanny",
+    "2": "HENDERSON Samantha",
+    "3": "MARSH Lucinda",
+    "4": "MANUEL Eva",
+    "5": "HARDY Erica",
+    "6": "GIANA Charlotte",
+    "7": "DI FRAJA Lana",
+    "8": "BAKOC Verica",
+    "9": "VERNOUX Ema",
+    "10": "REIJMER Yfke",
+    "11": "PEIRAVANI Raha",
+    "12": "MISZEWSKI Lucy",
+    "13": "MIYAGAWA Hinano",
+    "14": "KARATEKIN Ela"
+   }
+  }
+ }
 }

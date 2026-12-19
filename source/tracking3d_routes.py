@@ -1119,8 +1119,16 @@ def action_clip(job_id: int, request: Request, i: int = -1, k0: int = -1, k1: in
     f0, st, fs = c["f_start"], c["stride"], c["fps_src"]
     a, b = int(f0 + int(e["frame_debut"]) * st), int(f0 + int(e["frame_fin"]) * st)
     # R53 : 3 s de contexte avant et après (demande de l'utilisatrice), 30 images
-    a0, b1 = max(0, a - int(3.0 * fs)), b + int(3.0 * fs)
-    frames = np.linspace(a0, b1, 30).astype(int)
+    # R54 : ne pas couper en pleine action : la séquence couvre toute la phase de jeu (actions enchaînées
+    # du même numéro de séquence), plus 3 s avant et 4 s après ; 36 images au plus
+    seq = e.get("sequence")
+    if seq not in (None, ""):
+        ends = [int(r.get("frame_fin") or 0) for r in rows if r.get("sequence") == seq]
+        if ends:
+            b = max(b, int(f0 + max(ends) * st))
+    b = min(b, a + int(20 * fs))
+    a0, b1 = max(0, a - int(3.0 * fs)), b + int(4.0 * fs)
+    frames = np.linspace(a0, b1, 36).astype(int)
     from tracking3d.video import open_video
     cap = open_video(_video_path(job))
     imgs = []
@@ -1140,7 +1148,7 @@ def action_clip(job_id: int, request: Request, i: int = -1, k0: int = -1, k1: in
         imgs.append(base64.b64encode(cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()).decode())
     cap.release()
     return {"i": i, "total": len(rows), "jugees": len(done), "action": e, "images": imgs,
-            "bilan": _actions_score(d)}
+            "equipes": {"A": job.team_a_name, "B": job.team_b_name}, "bilan": _actions_score(d)}
 
 
 def _jsonl(f):
@@ -1173,6 +1181,10 @@ def _actions_score(d):
         if x["issue_jugee"]:
             x["issue_juste_pct"] = round(100 * x["issue_juste"] / x["issue_jugee"])
     by["_reel"] = reels
+    tj = [a for a in _jsonl(d / "actions_avis.jsonl") if a.get("equipe_reelle") in ("A", "B")]
+    if tj:
+        by["_equipe"] = {"jugees": len(tj), "justes": sum(a.get("equipe_proposee") == a["equipe_reelle"] for a in tj)}
+        by["_equipe"]["justes_pct"] = round(100 * by["_equipe"]["justes"] / len(tj))
     return by
 
 
@@ -1186,7 +1198,9 @@ async def action_answer(job_id: int, request: Request, db: Session = Depends(get
     e = rows[i] if 0 <= i < len(rows) else {}
     row = {"i": i, "quand": _time.strftime("%Y-%m-%d %H:%M:%S"), "frame_debut": e.get("frame_debut"),
            "type_propose": e.get("type"), "issue_proposee": e.get("issue") or None,
-           "type_reel": b.get("type_reel"), "issue_reelle": b.get("issue_reelle"), "note": b.get("note")}
+           "type_reel": b.get("type_reel"), "issue_reelle": b.get("issue_reelle"), "note": b.get("note"),
+           "equipe_proposee": e.get("equipe") or None, "equipe_reelle": b.get("equipe_reelle"),
+           "enchainement": e.get("enchainement") or None}
     with open(_dir(job) / "actions_avis.jsonl", "a", encoding="utf-8") as f:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
     return _actions_score(_dir(job))
@@ -1201,25 +1215,28 @@ button.on{background:#0a6ebd;color:#fff}.row{margin:8px 0}#info{font-weight:600}
 Coup de sifflet : « faute (coup franc) » ou « exclusion » (joueuse sortie 20 s).</p>
 <div id="info">Chargement…</div><img id="im"><div id="pos"></div>
 <div class="row">Action réelle : <span id="types"></span></div>
+<div class="row">Équipe qui a le ballon : <span id="teams"></span></div>
 <div class="row">Issue du tir : <span id="issues"></span></div>
 <div class="row"><button onclick="send()" style="background:#1a8a4a;color:#fff">Valider (Entrée)</button>
 <button onclick="load()">Passer</button></div><div id="sc"></div>
 <script>
-const JOB=__JOB__;let D=null,ti=0,timer=null,typ=null,iss=null;
-const TYPES=['passe','tir','perte/interception','faute (coup franc)','exclusion','rien (fausse action)'],ISS=['but','arrêt','hors cadre','contré','autre'];
+const JOB=__JOB__;let D=null,ti=0,timer=null,typ=null,iss=null,team=null;
+const TYPES=['passe','tir','perte/interception','contre-attaque','faute (coup franc)','contre-faute','hors-jeu 2 m','exclusion','penalty','rien (fausse action)'],ISS=['but','arrêt','hors cadre','contré','autre'];
 function mk(id,list,cb){const s=document.getElementById(id);s.innerHTML='';list.forEach(v=>{const b=document.createElement('button');b.textContent=v;b.onclick=()=>{cb(v);[...s.children].forEach(x=>x.classList.toggle('on',x===b));};s.appendChild(b);});}
 async function load(){clearInterval(timer);document.getElementById('info').textContent='Chargement…';
 const r=await fetch('/tracking-3d/jobs/'+JOB+'/action-clip');D=await r.json();
 if(D.fini){document.getElementById('info').textContent='Toutes les actions sont jugées.';score(D.bilan);return;}
 const a=D.action;typ=a.type;iss=a.issue||null;
-document.getElementById('info').textContent=`Action ${D.i+1}/${D.total} — proposé : ${a.type}${a.issue?' ('+a.issue+')':''} · équipe ${a.equipe||'?'} · ${a.vitesse_kmh||'?'} km/h · ${a.t_debut_s}s`;
+const EQ=D.equipes||{A:'A',B:'B'};team=a.equipe||null;
+document.getElementById('info').textContent=`Action ${D.i+1}/${D.total} — proposé : ${a.type}${a.issue?' ('+a.issue+')':''} · ${a.equipe?EQ[a.equipe]:'équipe ?'}${a.enchainement?' · '+a.enchainement:''} · ${a.vitesse_kmh?a.vitesse_kmh+' km/h · ':''}${a.t_debut_s}s`;
+const ts=document.getElementById('teams');ts.innerHTML='';[['A',EQ.A],['B',EQ.B],[null,'je ne sais pas']].forEach(([k,lab])=>{const b=document.createElement('button');b.textContent=lab;b.classList.toggle('on',k===team);b.onclick=()=>{team=k;[...ts.children].forEach(x=>x.classList.toggle('on',x===b));};ts.appendChild(b);});
 mk('types',TYPES,v=>typ=v);mk('issues',ISS,v=>iss=v);
 [...document.getElementById('types').children].forEach(b=>b.classList.toggle('on',b.textContent===typ));
 [...document.getElementById('issues').children].forEach(b=>b.classList.toggle('on',b.textContent===iss));
 ti=0;timer=setInterval(()=>{document.getElementById('im').src='data:image/jpeg;base64,'+D.images[ti%D.images.length];ti++;},150);score(D.bilan);}
-function score(b){b=Object.assign({},b||{});const R=b._reel;delete b._reel;document.getElementById('sc').textContent=(R?'Réel : '+Object.entries(R).map(([k,v])=>k+' '+v).join(', ')+' · ':'')+Object.entries(b).map(([k,v])=>`${k} : ${v.justes_pct}% justes (${v.jugees})`+(v.issue_juste_pct!=null?`, issue juste ${v.issue_juste_pct}%`:'')).join(' · ');}
+function score(b){b=Object.assign({},b||{});const R=b._reel;delete b._reel;const QE=b._equipe;delete b._equipe;document.getElementById('sc').textContent=(R?'Réel : '+Object.entries(R).map(([k,v])=>k+' '+v).join(', ')+' · ':'')+Object.entries(b).map(([k,v])=>`${k} : ${v.justes_pct}% justes (${v.jugees})`+(v.issue_juste_pct!=null?`, issue juste ${v.issue_juste_pct}%`:'')).join(' · ')+(QE?` · équipe juste ${QE.justes_pct}% (${QE.jugees})`:'');}
 async function send(){if(!D||D.fini)return;await fetch('/tracking-3d/jobs/'+JOB+'/action-avis',{method:'POST',headers:{'Content-Type':'application/json'},
-body:JSON.stringify({i:D.i,type_reel:typ==='rien (fausse action)'?'rien':(typ==='faute (coup franc)'?'faute':typ),issue_reelle:typ==='tir'?iss:null})});load();}
+body:JSON.stringify({i:D.i,type_reel:typ==='rien (fausse action)'?'rien':(typ==='faute (coup franc)'?'faute':typ),issue_reelle:typ==='tir'?iss:null,equipe_reelle:team})});load();}
 document.addEventListener('keydown',e=>{if(e.key==='Enter')send();});load();
 </script></body></html>"""
 

@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 
 from .video import open_video
-from .ball3d import track_ball_2d, compute_possession, reconstruct_ball, classify_flights, ball_moves, ball_ground_xy, derive_events
+from .ball3d import track_ball_2d, compute_possession, reconstruct_ball, classify_flights, ball_moves, ball_ground_xy, derive_events, link_sequences
 from .camera import Camera
 from .config import Config
 from .detect import Detector
@@ -418,6 +418,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     _bxy = ball_ground_xy(vcam, cfg, ball2d)
     events = classify_flights(flights, players, cfg, fps, ball_xy=_bxy)
     events = derive_events(events, _bxy, cfg, fps)
+    events = link_sequences(events, players, _bxy, cfg, fps)
     for e in events:
         e["de"] = players[e["de"]]["label"] if e["de"] is not None else None
         e["vers"] = players[e["vers"]]["label"] if e["vers"] is not None else None
@@ -471,6 +472,8 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         "nb_pertes": sum(e["type"] == "perte/interception" for e in events),
         "nb_buts": sum(e["type"] == "tir" and e.get("issue") == "but" for e in events),
         "nb_contre_attaques": sum(e["type"] == "contre-attaque" for e in events),
+        "nb_coups_francs": sum(e["type"] == "coup franc" for e in events),
+        "nb_fautes_offensives": sum(e.get("source") == "faute offensive" for e in events),
         "joueuses": rows,
         "durees_phases_s": phases,
     }
@@ -727,6 +730,7 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None,
     _bxy = ball_ground_xy(vcam, cfg, ball2d)
     events = classify_flights(flights, players, cfg, fps, ball_xy=_bxy)
     events = derive_events(events, _bxy, cfg, fps)
+    events = link_sequences(events, players, _bxy, cfg, fps)
     for e in events:
         e["de"] = players[e["de"]]["label"] if e["de"] is not None else None
         e["vers"] = players[e["vers"]]["label"] if e["vers"] is not None else None
@@ -770,6 +774,8 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None,
         "nb_pertes": sum(e["type"] == "perte/interception" for e in events),
         "nb_buts": sum(e["type"] == "tir" and e.get("issue") == "but" for e in events),
         "nb_contre_attaques": sum(e["type"] == "contre-attaque" for e in events),
+        "nb_coups_francs": sum(e["type"] == "coup franc" for e in events),
+        "nb_fautes_offensives": sum(e.get("source") == "faute offensive" for e in events),
         "possession_equipes": team_possession(holder, players, fps),
         "ballon_rejoue": time.strftime("%Y-%m-%d %H:%M:%S"),
     })

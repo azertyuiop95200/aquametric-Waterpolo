@@ -16,7 +16,8 @@ import csv
 import json
 from pathlib import Path
 
-EVENT_TYPES = {"passe": "passes", "tir": "tirs", "perte/interception": "pertes", "contre-attaque": "contre_attaques_ballon"}
+EVENT_TYPES = {"passe": "passes", "tir": "tirs", "perte/interception": "pertes", "contre-attaque": "contre_attaques_ballon",
+               "coup franc": "coups_francs"}
 # R52 : issue d'un tir (candidats à vérifier) : but, arrêt de la gardienne, hors cadre, contré par une défenseuse
 ISSUE_KEYS = {"but": "buts", "arrêt": "tirs_arretes", "hors cadre": "tirs_hors_cadre", "contré": "tirs_contres"}
 # vitesses de balle possibles en water-polo (km/h) : au-delà, la trajectoire est un artefact de suivi
@@ -139,7 +140,8 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
     team_names : {"A": nom, "B": nom}."""
     names = [team_names.get("A", "Équipe A"), team_names.get("B", "Équipe B")]
     teams = {n: {"possession_s": 0.0, "passes": 0, "tirs": 0, "pertes": 0, "distance_m": 0.0,
-                 "pistes": 0, "identifiees": 0, "contre_attaques_ballon": 0, **{k: 0 for k in ISSUE_KEYS.values()}} for n in names}
+                 "pistes": 0, "identifiees": 0, "contre_attaques_ballon": 0, "coups_francs": 0,
+                 "fautes_offensives": 0, "hors_jeu_2m": 0, **{k: 0 for k in ISSUE_KEYS.values()}} for n in names}
     shots: dict[str, list] = {n: [] for n in names}
     letter = {"A": names[0], "B": names[1]}
     players: dict[tuple, dict] = {}
@@ -159,8 +161,9 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                "erreur_m": cal.get("erreur_m_approx"),
                "fiable_pct": (cal.get("controle_eau") or {}).get("fiable_pct"),
                "non_mesurable_pct": (r or {}).get("images_non_mesurables_pct"), "passes": 0, "tirs": 0, "pertes": 0, "pistes": 0,
-               "contre_attaques_ballon": 0, "numeros": 0,
-               "par_equipe": {n: {"passes": 0, "tirs": 0, "pertes": 0, "contre_attaques_ballon": 0, "possession_s": 0.0} for n in names}}
+               "contre_attaques_ballon": 0, "coups_francs": 0, "numeros": 0,
+               "par_equipe": {n: {"passes": 0, "tirs": 0, "pertes": 0, "contre_attaques_ballon": 0, "coups_francs": 0,
+                                  "possession_s": 0.0} for n in names}}
         if not ok:
             if q.get("status") == "error":
                 row["message"] = plain_error(q.get("message", ""))
@@ -190,6 +193,8 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                 ik = ISSUE_KEYS.get(e.get("issue") or "")
                 if ik and tn in teams:
                     teams[tn][ik] += 1
+                if e.get("source") == "faute offensive" and tn in teams:
+                    teams[tn]["hors_jeu_2m" if e.get("issue") == "hors-jeu 2 m" else "fautes_offensives"] += 1
                 if e.get("type") == "tir" and tn in shots and e.get("x_depart_m") not in (None, ""):
                     shots[tn].append({"x": _f(e.get("x_depart_m")), "y": _f(e.get("y_depart_m")),
                                       "xe": _f(e.get("x_arrivee_m")), "ye": _f(e.get("y_arrivee_m")),

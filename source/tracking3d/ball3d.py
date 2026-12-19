@@ -750,3 +750,107 @@ def derive_events(events, ball_xy, cfg, fps):
     out.sort(key=lambda e: e["frame_debut"])
     return out
 
+
+STOP_STILL_S = 2.0         # arrêt de jeu (coup franc) : ballon quasi immobile ≥ 2 s hors du centre
+STOP_STILL_M = 0.8
+CHAIN_S = 3.0              # deux actions à moins de 3 s s'enchaînent (même phase de jeu)
+
+
+def _stoppages(ball_xy, cfg, fps):
+    """Instants (f0, f1, x, y) où le ballon reste quasi immobile ≥ 1 s hors du rond central : coup franc,
+    faute, sortie de balle… (ballon tenu au-dessus de l'eau, le jeu reprend par une passe)."""
+    L = cfg.pool.length
+    n = len(ball_xy)
+    w = max(3, int(STOP_STILL_S * fps))
+    out, f = [], 0
+    while f < n - w:
+        seg = ball_xy[f:f + w]
+        ok = np.isfinite(seg[:, 0])
+        if ok.sum() >= 0.7 * w:
+            q = seg[ok]
+            if np.ptp(q[:, 0]) < STOP_STILL_M and np.ptp(q[:, 1]) < 1.5 * STOP_STILL_M:
+                g = f + w
+                c = np.median(q, 0)
+                while g < n and (not np.isfinite(ball_xy[g, 0]) or float(np.hypot(*(ball_xy[g] - c))) < STOP_STILL_M):
+                    g += 1
+                if abs(c[0] - L / 2) >= 2.0:
+                    out.append((f, g, float(c[0]), float(c[1])))
+                f = g
+                continue
+        f += 1
+    return out
+
+
+def link_sequences(events, players, ball_xy, cfg, fps):
+    """R54 : enchaînements (demande de l'utilisatrice : coup franc → passe → tir, passes pendant une
+    contre-attaque, contre-faute, règle des 2 m).
+
+    - Chaque arrêt de jeu (ballon immobile ≥ 1 s) devient un « coup franc » ; l'équipe qui le joue est celle
+      qui a le ballon juste après. Si c'est l'AUTRE équipe que celle qui l'avait avant : faute offensive
+      (« contre-faute ») ou, si le ballon était à moins de 2 m de la cage attaquée, hors-jeu des 2 m — compté
+      comme perte de balle pour l'équipe qui l'avait.
+    - Les actions à moins de 3 s l'une de l'autre sont une même « phase » (numéro de séquence) ; la première
+      action qui suit un coup franc est notée « après coup franc ».
+    - Une contre-attaque englobe les passes et le tir qui la suivent ; son équipe est celle de ces actions
+      (si elles sont sûres), sinon celle qui porte le ballon pendant la remontée, sinon le sens de la remontée.
+      Le tir qui la conclut est noté « sur contre-attaque »."""
+    if ball_xy is None or not len(ball_xy):
+        return events
+    L = cfg.pool.length
+    left_def = {"A": cfg.team_a.defends_left_goal, "B": cfg.team_b.defends_left_goal}
+    w = int(2.5 * fps)
+    out = list(events)
+    for f0, f1, x, y in _stoppages(ball_xy, cfg, fps):
+        before = _team_context(players, ball_xy, f0 - w, f0, max_d=2.0)
+        after = _team_context(players, ball_xy, f1, f1 + w, max_d=2.0)
+        tb = before[0] if before[1] >= 0.7 and before[2] >= 3 else None
+        ta = after[0] if after[1] >= 0.7 and after[2] >= 3 else None
+        e = {"type": "coup franc", "frame_debut": f0, "frame_fin": f1, "t_debut_s": round(f0 / fps, 2),
+             "duree_s": round((f1 - f0) / fps, 2), "de": None, "vers": None, "equipe": ta,
+             "distance_m": None, "hauteur_max_m": None, "vitesse_kmh": None, "cadre": None, "issue": None,
+             "contre_par": None, "equipe_par": "reprise du jeu" if ta else None, "distance_tir_m": None,
+             "statut": "candidat à vérifier", "erreur_reproj_px": None, "source": "arrêt du ballon",
+             "x_depart_m": round(x, 2), "y_depart_m": round(y, 2)}
+        gx = L if (tb and left_def[tb]) else 0.0            # cage attaquée par l'équipe qui avait le ballon
+        if tb and ta and tb != ta and abs(x - gx) <= 8.0:   # faute offensive : en zone d'attaque
+            e["issue"] = "hors-jeu 2 m" if abs(x - gx) <= 2.5 else "contre-faute"
+            e["perte_pour"] = tb
+            out.append({**e, "type": "perte/interception", "equipe": tb, "equipe_par": "avant l'arrêt",
+                        "issue": e["issue"], "source": "faute offensive"})
+        out.append(e)
+    out.sort(key=lambda e: e["frame_debut"])
+    # phases
+    seq, last_end, last_cf = 0, -10**9, -10**9
+    for e in out:
+        if e["frame_debut"] - last_end > CHAIN_S * fps or e["type"] == "coup franc":
+            seq += 1
+        e["sequence"] = seq
+        if e["type"] == "coup franc":
+            last_cf = e["frame_fin"]
+        elif e["type"] in ("passe", "tir") and 0 <= e["frame_debut"] - last_cf <= CHAIN_S * fps:
+            e["enchainement"] = "après coup franc"
+            last_cf = -10**9
+        last_end = max(last_end, e["frame_fin"])
+    # contre-attaques : actions incluses, équipe, tir de conclusion
+    for ca in (e for e in out if e["type"] == "contre-attaque"):
+        a, b = ca["frame_debut"], ca["frame_fin"] + int(CHAIN_S * fps)
+        inside = [e for e in out if e is not ca and a <= e["frame_debut"] <= b and e["type"] in ("passe", "tir")]
+        votes = {}
+        for e in inside:
+            if e.get("equipe") in ("A", "B") and e.get("equipe_par") in ("joueuse", "avant l'action", "direction du tir"):
+                votes[e["equipe"]] = votes.get(e["equipe"], 0) + 1
+        carrier = _team_context(players, ball_xy, a, ca["frame_fin"], max_d=2.0)
+        if votes:
+            ca["equipe"], ca["equipe_par"] = max(votes, key=votes.get), "actions de la contre-attaque"
+        elif carrier[0] and carrier[1] >= 0.7 and carrier[2] >= 5:
+            ca["equipe"], ca["equipe_par"] = carrier[0], "porteuse du ballon"
+        ca["frame_fin"] = max([ca["frame_fin"]] + [e["frame_fin"] for e in inside])
+        ca["duree_s"] = round((ca["frame_fin"] - a) / fps, 2)
+        ca["nb_passes"] = sum(e["type"] == "passe" for e in inside)
+        for e in inside:
+            e["enchainement"] = "pendant contre-attaque"
+            if e["type"] == "tir":
+                e["enchainement"] = "sur contre-attaque"
+                ca["issue"] = "terminée par un tir" + (f" ({e['issue']})" if e.get("issue") else "")
+    return out
+
