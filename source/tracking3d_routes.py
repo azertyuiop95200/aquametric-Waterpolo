@@ -1155,10 +1155,14 @@ def _actions_score(d):
         if t == "tir" and a.get("issue_reelle"):
             x["issue_jugee"] += 1
             x["issue_juste"] += a.get("issue_reelle") == a.get("issue_proposee")
+    reels = {}
+    for a in _jsonl(d / "actions_avis.jsonl"):
+        reels[a.get("type_reel") or "?"] = reels.get(a.get("type_reel") or "?", 0) + 1
     for x in by.values():
         x["justes_pct"] = round(100 * x["justes"] / max(1, x["jugees"]))
         if x["issue_jugee"]:
             x["issue_juste_pct"] = round(100 * x["issue_juste"] / x["issue_jugee"])
+    by["_reel"] = reels
     return by
 
 
@@ -1183,7 +1187,8 @@ _ACTIONS_HTML = """<!doctype html><html lang="fr"><head><meta charset="utf-8"><t
 img{max-width:100%;border-radius:6px}button{font-size:15px;margin:3px;padding:7px 12px;border-radius:6px;border:1px solid #9ab;background:#fff;cursor:pointer}
 button.on{background:#0a6ebd;color:#fff}.row{margin:8px 0}#info{font-weight:600}#sc{color:#5b6b7a}</style></head><body>
 <h2>Vérifier les actions détectées</h2>
-<p>La séquence passe en boucle ; le cadre orange = pendant l'action. Indique ce qui s'est vraiment passé, puis « Valider ».</p>
+<p>La séquence passe en boucle ; le cadre orange = pendant l'action. Indique ce qui s'est vraiment passé, puis « Valider ».
+Coup de sifflet : « faute (coup franc) » ou « exclusion » (joueuse sortie 20 s).</p>
 <div id="info">Chargement…</div><img id="im"><div id="pos"></div>
 <div class="row">Action réelle : <span id="types"></span></div>
 <div class="row">Issue du tir : <span id="issues"></span></div>
@@ -1191,7 +1196,7 @@ button.on{background:#0a6ebd;color:#fff}.row{margin:8px 0}#info{font-weight:600}
 <button onclick="load()">Passer</button></div><div id="sc"></div>
 <script>
 const JOB=__JOB__;let D=null,ti=0,timer=null,typ=null,iss=null;
-const TYPES=['passe','tir','perte/interception','rien (fausse action)'],ISS=['but','arrêt','hors cadre','contré','autre'];
+const TYPES=['passe','tir','perte/interception','faute (coup franc)','exclusion','rien (fausse action)'],ISS=['but','arrêt','hors cadre','contré','autre'];
 function mk(id,list,cb){const s=document.getElementById(id);s.innerHTML='';list.forEach(v=>{const b=document.createElement('button');b.textContent=v;b.onclick=()=>{cb(v);[...s.children].forEach(x=>x.classList.toggle('on',x===b));};s.appendChild(b);});}
 async function load(){clearInterval(timer);document.getElementById('info').textContent='Chargement…';
 const r=await fetch('/tracking-3d/jobs/'+JOB+'/action-clip');D=await r.json();
@@ -1202,9 +1207,9 @@ mk('types',TYPES,v=>typ=v);mk('issues',ISS,v=>iss=v);
 [...document.getElementById('types').children].forEach(b=>b.classList.toggle('on',b.textContent===typ));
 [...document.getElementById('issues').children].forEach(b=>b.classList.toggle('on',b.textContent===iss));
 ti=0;timer=setInterval(()=>{document.getElementById('im').src='data:image/jpeg;base64,'+D.images[ti%D.images.length];ti++;},180);score(D.bilan);}
-function score(b){document.getElementById('sc').textContent=Object.entries(b||{}).map(([k,v])=>`${k} : ${v.justes_pct}% justes (${v.jugees})`+(v.issue_juste_pct!=null?`, issue juste ${v.issue_juste_pct}%`:'')).join(' · ');}
+function score(b){b=Object.assign({},b||{});const R=b._reel;delete b._reel;document.getElementById('sc').textContent=(R?'Réel : '+Object.entries(R).map(([k,v])=>k+' '+v).join(', ')+' · ':'')+Object.entries(b).map(([k,v])=>`${k} : ${v.justes_pct}% justes (${v.jugees})`+(v.issue_juste_pct!=null?`, issue juste ${v.issue_juste_pct}%`:'')).join(' · ');}
 async function send(){if(!D||D.fini)return;await fetch('/tracking-3d/jobs/'+JOB+'/action-avis',{method:'POST',headers:{'Content-Type':'application/json'},
-body:JSON.stringify({i:D.i,type_reel:typ==='rien (fausse action)'?'rien':typ,issue_reelle:typ==='tir'?iss:null})});load();}
+body:JSON.stringify({i:D.i,type_reel:typ==='rien (fausse action)'?'rien':(typ==='faute (coup franc)'?'faute':typ),issue_reelle:typ==='tir'?iss:null})});load();}
 document.addEventListener('keydown',e=>{if(e.key==='Enter')send();});load();
 </script></body></html>"""
 
