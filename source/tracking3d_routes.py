@@ -3532,3 +3532,213 @@ def _run_gemini(job_id: int):
             db.commit()
     finally:
         db.close()
+
+
+# ---------------------------------------------------------------------------------------------------------
+# R73 : « Renforcer les numéros » — étiquetage actif. Les joueuses suivies longtemps sans numéro sûr d'abord ;
+# chaque bonnet nommé devient une réponse sûre (ancre) : le raisonnement 3D numérote toute sa chaîne de suivi
+# et la vignette sert à réentraîner le lecteur de numéros.
+# ---------------------------------------------------------------------------------------------------------
+
+_RENF = {}
+
+
+def _renf_done(d: Path) -> set:
+    f = d / "renforcer_reponses.jsonl"
+    out = set()
+    if f.exists():
+        for line in f.read_text(encoding="utf-8").splitlines():
+            try:
+                out.add(json.loads(line)["cle"])
+            except Exception:  # noqa: BLE001
+                pass
+    return out
+
+
+def _renf_key(t: dict) -> str:
+    return f"{t['equipe']}-{t['debut_frame']}-{t['fin_frame']}"
+
+
+@router.get("/tracking-3d/jobs/{job_id}/renforcer", response_class=HTMLResponse)
+def reinforce_page(job_id: int, request: Request, db: Session = Depends(get_db)):
+    job = _job(db, _user(request, db), job_id)
+    params = json.loads(job.params_json or "{}")
+    na, nb = params.get("team_a_name", "Équipe A"), params.get("team_b_name", "Équipe B")
+    html = _RENF_HTML.replace("__JOB__", str(job_id)).replace("__TITRE__", (job.title or f"Analyse {job_id}"))
+    html = html.replace("__NA__", na).replace("__NB__", nb)
+    return HTMLResponse(html)
+
+
+@router.get("/tracking-3d/jobs/{job_id}/renforcer/suivante")
+def reinforce_next(job_id: int, request: Request, db: Session = Depends(get_db)):
+    job = _job(db, _user(request, db), job_id)
+    d = _dir(job)
+    f = d / "resultats" / "chaines_a_etiqueter.json"
+    if not f.exists():
+        return {"fini": True, "raison": "Lancer « Appliquer mes réponses » une première fois pour préparer la liste."}
+    todo = json.loads(f.read_text(encoding="utf-8"))
+    done = _renf_done(d)
+    rest = [t for t in todo if _renf_key(t) not in done]
+    tot = sum(t["duree_s"] for t in todo) or 1.0
+    gain = sum(t["duree_s"] for t in todo if _renf_key(t) in done)
+    res = json.loads((d / "resultats" / "resume.json").read_text(encoding="utf-8")).get("identites_3d", {}) \
+        if (d / "resultats" / "resume.json").exists() else {}
+    head = {"restantes": len(rest), "repondues": len(todo) - len(rest), "temps_repondu_s": round(gain),
+            "temps_a_etiqueter_s": round(tot), "part_temps_numerote_pct": res.get("part_temps_numerote_pct"),
+            "etat_application": _RENF.get(job_id, {}).get("etat")}
+    if not rest:
+        return dict(head, fini=True)
+    t = rest[0]
+    return dict(head, fini=False, cle=_renf_key(t), chaine=t)
+
+
+@router.get("/tracking-3d/jobs/{job_id}/renforcer/vignette")
+def reinforce_crop(job_id: int, request: Request, frame: int, u: float, v: float, r: float,
+                   db: Session = Depends(get_db)):
+    import copy
+    import cv2
+    from tracking3d import ball_learn
+    from tracking3d.ball_review import _read
+    job = _job(db, _user(request, db), job_id)
+    params = json.loads(job.params_json or "{}")
+    _track, k1, _cfg = ball_learn.job_context(_dir(job), copy.deepcopy(_config_from_params(params)))
+    img, _, _ = _read(_video_path(job), int(frame), k1)
+    if img is None:
+        raise HTTPException(status_code=404, detail="Image illisible.")
+    half = int(max(24, 3.2 * r))
+    H, W = img.shape[:2]
+    x0, y0 = max(0, int(u) - half), max(0, int(v) - half)
+    x1, y1 = min(W, int(u) + half), min(H, int(v) + half)
+    c = img[y0:y1, x0:x1].copy()
+    c = cv2.resize(c, (240, int(240 * c.shape[0] / max(1, c.shape[1]))), interpolation=cv2.INTER_CUBIC)
+    s = 240 / max(1, x1 - x0)
+    cv2.circle(c, (int((u - x0) * s), int((v - y0) * s)), int(1.6 * r * s), (0, 255, 255), 1)
+    ok, jpg = cv2.imencode(".jpg", c, [cv2.IMWRITE_JPEG_QUALITY, 90])
+    return Response(content=jpg.tobytes(), media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
+
+
+@router.post("/tracking-3d/jobs/{job_id}/renforcer/reponse")
+async def reinforce_answer(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """corps : {cle, equipe, reponses: [{frame,u,v,r, numero (int) | null (illisible) | "x" (pas une joueuse)}]}"""
+    from tracking3d import num_learn
+    job = _job(db, _user(request, db), job_id)
+    d = _dir(job)
+    body = await request.json()
+    rows = []
+    for i, a in enumerate(body.get("reponses") or []):
+        num = a.get("numero")
+        if isinstance(num, int) and 1 <= num <= 14:
+            rows.append({"id": f"R73-{body.get('cle')}-{i}", "numero": num, "equipe": body.get("equipe"),
+                         "ancres": [[int(a["frame"]), float(a["u"]), float(a["v"]), float(a["r"])]], "source": "renforcer"})
+    if rows:
+        num_learn.record(d, rows)
+    with open(d / "renforcer_reponses.jsonl", "a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"cle": body.get("cle"), "reponses": body.get("reponses"),
+                             "quand": time.strftime("%Y-%m-%d %H:%M:%S")}, ensure_ascii=False) + "\n")
+    return {"enregistrees": len(rows)}
+
+
+@router.post("/tracking-3d/jobs/{job_id}/renforcer/appliquer")
+def reinforce_apply(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """Rejoue le quart-temps avec les réponses (lectures de bonnets déjà en cache : 1 à 2 minutes), en tâche de fond."""
+    import threading
+    from tracking3d.pipeline import replay_ball
+    job = _job(db, _user(request, db), job_id)
+    if _RENF.get(job_id, {}).get("etat") == "en cours":
+        return _RENF[job_id]
+    res = _dir(job) / "resultats"
+    try:
+        (_dir(job) / "titre.txt").write_text(job.title or "", encoding="utf-8")
+    except OSError:
+        pass
+    st = _RENF[job_id] = {"etat": "en cours"}
+
+    def work():
+        try:
+            replay_ball(res, log=lambda *a: None)
+            r = json.loads((res / "resume.json").read_text(encoding="utf-8")).get("identites_3d", {})
+            st.update(etat="fini", **{k: r.get(k) for k in ("part_temps_numerote_pct", "joueuses_numerotees_3d",
+                                                              "reponses_utilisatrice", "lectures")})
+        except Exception as exc:  # noqa: BLE001
+            st.update(etat="erreur", erreur=str(exc))
+    threading.Thread(target=work, daemon=True).start()
+    return st
+
+
+@router.get("/tracking-3d/jobs/{job_id}/renforcer/etat")
+def reinforce_state(job_id: int, request: Request, db: Session = Depends(get_db)):
+    _job(db, _user(request, db), job_id)
+    return _RENF.get(job_id, {"etat": "aucun"})
+
+
+_RENF_HTML = """<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Renforcer les numéros · __TITRE__</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#f4f6f8;color:#1b2430}
+header{background:#14365c;color:#fff;padding:12px 20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header a{color:#cfe3ff}
+main{max-width:1100px;margin:0 auto;padding:16px}
+.bar{display:flex;gap:18px;flex-wrap:wrap;background:#fff;border-radius:8px;padding:10px 14px;margin-bottom:12px}
+.bar b{font-size:1.15em}
+.card{background:#fff;border-radius:8px;padding:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.v{border:1px solid #d5dbe3;border-radius:6px;padding:6px;text-align:center}
+.v img{width:240px;max-width:100%;border-radius:4px;background:#ddd;min-height:160px}
+.v input{width:70px;font-size:1.4em;text-align:center;margin-top:6px}
+.v .alt{margin-top:4px;font-size:.85em}
+.v .alt button{font-size:.85em}
+button.go{font-size:1.1em;padding:8px 18px;background:#1d6fd6;color:#fff;border:0;border-radius:6px;cursor:pointer}
+button.sec{padding:6px 12px;border:1px solid #9aa7b6;background:#fff;border-radius:6px;cursor:pointer}
+.aide{color:#556;font-size:.92em;margin:6px 0 12px}
+.ok{color:#11803a}
+</style></head><body>
+<header><b>Renforcer les numéros</b><span>__TITRE__</span><a href="/">Mes matchs</a></header>
+<main>
+<div class="bar" id="bar">Chargement…</div>
+<div class="card" id="card"></div>
+<p class="aide">Une joueuse suivie sans numéro sûr, vue à 4 moments (cercle jaune = le bonnet suivi). Tape le numéro
+visible sur chaque vignette (Tab pour passer à la suivante, Entrée pour valider). Laisse vide si illisible, « x » si ce
+n'est pas une joueuse de cette équipe. Chaque numéro donné numérote toute la chaîne de suivi et apprend au lecteur.</p>
+<p><button class="sec" onclick="appliquer()">Appliquer mes réponses au rapport</button> <span id="app"></span></p>
+</main>
+<script>
+const J=__JOB__, NOMS={A:"__NA__",B:"__NB__"};
+let cur=null;
+async function suivante(){
+  const r=await (await fetch(`/tracking-3d/jobs/${J}/renforcer/suivante`)).json();
+  document.getElementById('bar').innerHTML=
+   `<span>Réponses : <b>${r.repondues??0}</b></span><span>Restantes : <b>${r.restantes??'–'}</b></span>`+
+   `<span>Temps de suivi couvert par tes réponses : <b>${Math.round((r.temps_repondu_s||0)/60)} min</b> sur ${Math.round((r.temps_a_etiqueter_s||0)/60)}</span>`+
+   `<span>Temps suivi avec un numéro (dernier calcul) : <b>${r.part_temps_numerote_pct??'–'} %</b></span>`;
+  const c=document.getElementById('card');
+  if(r.fini){cur=null;c.innerHTML=`<p class="ok"><b>Plus rien à étiqueter${r.raison?' : '+r.raison:''}.</b> Clique « Appliquer mes réponses ».</p>`;return}
+  cur=r; const t=r.chaine;
+  const lect=Object.keys(t.lectures||{}).length?(' · le lecteur hésite entre '+Object.keys(t.lectures).join(', ')):'';
+  c.innerHTML=`<p><b>${NOMS[t.equipe]||t.equipe}</b>${t.gardienne?' (gardienne)':''} · suivie ${Math.round(t.duree_s)} s sans numéro sûr${lect}</p>
+   <div class="grid">${t.vignettes.map((q,i)=>`<div class="v"><img src="/tracking-3d/jobs/${J}/renforcer/vignette?frame=${q[0]}&u=${q[1]}&v=${q[2]}&r=${q[3]}" alt="bonnet">
+   <div><input id="n${i}" inputmode="numeric" autocomplete="off" placeholder="n°"></div>
+   <div class="alt">image ${q[0]}</div></div>`).join('')}</div>
+   <p style="margin-top:12px"><button class="go" onclick="valider()">Valider (Entrée)</button>
+   <button class="sec" onclick="valider(true)">Passer (illisible)</button></p>`;
+  document.getElementById('n0').focus();
+  t.vignettes.forEach((q,i)=>document.getElementById('n'+i).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();valider()}}));
+}
+async function valider(skip){
+  if(!cur)return; const t=cur.chaine;
+  const rep=t.vignettes.map((q,i)=>{const s=skip?'':document.getElementById('n'+i).value.trim().toLowerCase();
+    return {frame:q[0],u:q[1],v:q[2],r:q[3],numero: s==='x'?'x':(/^\\d+$/.test(s)?parseInt(s):null)}});
+  await fetch(`/tracking-3d/jobs/${J}/renforcer/reponse`,{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({cle:cur.cle,equipe:t.equipe,reponses:rep})});
+  suivante();
+}
+async function appliquer(){
+  const a=document.getElementById('app'); a.textContent='Calcul en cours (1 à 2 minutes)…';
+  await fetch(`/tracking-3d/jobs/${J}/renforcer/appliquer`,{method:'POST'});
+  const tick=async()=>{const r=await (await fetch(`/tracking-3d/jobs/${J}/renforcer/etat`)).json();
+    if(r.etat==='en cours'){setTimeout(tick,4000);return}
+    a.innerHTML=r.etat==='fini'?`<span class="ok">Fait : ${r.part_temps_numerote_pct} % du temps suivi avec un numéro, ${r.joueuses_numerotees_3d} joueuses numérotées (${r.reponses_utilisatrice} réponses).</span>`:('Erreur : '+(r.erreur||''));
+    suivante()};
+  setTimeout(tick,4000);
+}
+suivante();
+</script></body></html>"""

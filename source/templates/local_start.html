@@ -76,6 +76,7 @@
         {% if q.status == 'done' %}
         <a href="/tracking-3d/buts-verif?job={{ q.id }}&periode={{ q.periode }}">Vérifier les buts</a>
         <a href="/tracking-3d/actions-verif?job={{ q.id }}">Vérifier les actions</a>
+        <a href="/tracking-3d/jobs/{{ q.id }}/renforcer">Renforcer les numéros</a>
         {% endif %}
       </div>
       {% endfor %}

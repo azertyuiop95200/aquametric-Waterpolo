@@ -599,6 +599,18 @@ def roster_3d(players, cfg, fps, n, reads, job_dir=None, results_dir=None, f_sta
         _C = None
     asg, inf = solve_map(players, fps, ev, confusion=_C, post_min=0.8)   # R71b : association globale + logique
     out, st = build_roster(players, asg, cfg, fps, n, log=log)
+    if results_dir is not None:
+        try:   # R73 : liste des joueuses à faire étiqueter (page « Renforcer les numéros »)
+            todo = []
+            for t in inf.get("a_etiqueter", []):
+                t = dict(t)
+                t["vignettes"] = [[int(f_start + k * stride), u, v, r] for k, u, v, r in t.pop("vignettes_k")]
+                t["debut_frame"] = int(f_start + t.pop("debut_k") * stride)
+                t["fin_frame"] = int(f_start + t.pop("fin_k") * stride)
+                todo.append(t)
+            Path(results_dir, "chaines_a_etiqueter.json").write_text(json.dumps(todo, ensure_ascii=False), encoding="utf-8")
+        except Exception as exc:  # noqa: BLE001
+            log(f"      (liste à étiqueter non écrite : {exc})")
     tot = sum(int(np.isfinite(p["traj"][:, 0]).sum()) for p in out.values())
     lab = sum(int(np.isfinite(p["traj"][:, 0]).sum()) for p in out.values() if p.get("number"))
     st.update(lectures=len(reads or []), reponses_utilisatrice=n_user, indices_feuille=n_sheet, chaines=inf["chaines"],
@@ -939,6 +951,37 @@ def solve_map(players, fps, evidence, contact_m=CONTACT_M, no_link_p=0.25, min_w
         if label[ci]:
             for p in ch:
                 assign[pc_by[p]["pid"]][pc_by[p]["idx"]] = label[ci]
+    # R73 : chaînes à faire étiqueter (sans numéro sûr, les plus longues d'abord : une réponse = toute la chaîne)
+    todo_ = []
+    for ci, ch in enumerate(final):
+        if label[ci]:
+            continue
+        dur = sum(len(pc_by[p]["idx"]) for p in ch) / fps
+        if dur < 3.0:
+            continue
+        cand = []
+        for p in ch:
+            pc = pc_by[p]
+            px = players[pc["pid"]].get("pix")
+            if px is None or px.shape[1] < 3:
+                continue
+            for k in pc["idx"]:
+                if np.isfinite(px[k, 0]) and px[k, 2] >= 9:
+                    cand.append((float(px[k, 2]), int(k), float(px[k, 0]), float(px[k, 1])))
+        cand.sort(reverse=True)
+        picks = []
+        for r_, k, u, v in cand:
+            if all(abs(k - q[0]) >= int(2 * fps) for q in picks):
+                picks.append((k, u, v, r_))
+            if len(picks) >= 4:
+                break
+        if not picks:
+            continue
+        v_ = votes(final[ci])
+        todo_.append({"chaine": ci, "equipe": team_of[ci], "gardienne": bool(gk_of[ci]), "duree_s": round(dur, 1),
+                      "debut_k": span[ci][0], "fin_k": span[ci][1], "vignettes_k": picks,
+                      "lectures": {str(k): round(w, 2) for k, w in sorted(v_.items(), key=lambda t: -t[1])[:3]}})
+    todo_.sort(key=lambda t: -t["duree_s"])
     info = {"morceaux": npc, "liens": len(nxt), "chaines": len(final), "chaines_numerotees": sum(1 for x in label if x),
-            "coupes_logiques": n_split}
+            "coupes_logiques": n_split, "a_etiqueter": todo_}
     return assign, info
