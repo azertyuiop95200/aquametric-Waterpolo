@@ -61,3 +61,12 @@ def test_best_shots_keeps_biggest_sharp_caps():
     assert bs.frames(7) == [1, 3, 5]
     bs.offer(8, 0, frame, 5, 5, 20)            # bonnet au bord de l'image : pas de vignette
     assert bs.crops(8) == []
+
+
+def test_same_team_same_time_cannot_share_number():
+    a = {"cls": "B", "frames": {1, 2, 3}, "num": 10, "marg": 9.0, "ranking": [(10, -1.0), (8, -9.0)]}
+    b = {"cls": "B", "frames": {2, 3, 4}, "num": 10, "marg": 4.0, "ranking": [(10, -2.0), (8, -6.0), (2, -12.0)]}
+    c = {"cls": "A", "frames": {2}, "num": 10, "marg": 5.0, "ranking": [(10, -1.0), (3, -8.0)]}
+    d = {"cls": "B", "frames": {50, 51}, "num": 10, "marg": 3.0, "ranking": [(10, -1.0), (2, -7.0)]}
+    out = num_cnn.resolve_conflicts({"a": a, "b": b, "c": c, "d": d})
+    assert out == {"a": 10, "b": 8, "c": 10, "d": 10}

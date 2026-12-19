@@ -119,9 +119,37 @@ class Reader:
         best = hyps[order[0]]
         marg = float(ll[order[0]] - (ll[order[1]] if len(order) > 1 else -1e9))
         lus = {self.classes[k]: int(v) for k, v in zip(*np.unique(obs[obs != self.x], return_counts=True))}
+        self.last_ranking = [(int(self.classes[hyps[i]]), float(ll[i])) for i in order]
         if marg < self.margin:
             return None, marg, lus
         return int(self.classes[best]), marg, lus
+
+
+def resolve_conflicts(decisions, margin=2.0):
+    """R51 (règle logique) : deux joueuses de la MÊME équipe présentes en même temps ne portent pas le même
+    numéro. decisions : {piste: dict(cls, frames=set, ranking=[(n, ll)…], num, marg)}. En cas de conflit, la
+    piste la plus sûre garde le numéro ; l'autre prend sa meilleure hypothèse suivante libre si elle reste nette
+    (marge >= margin), sinon aucun numéro. Renvoie {piste: numéro ou None}."""
+    out = {t: d["num"] for t, d in decisions.items()}
+    order = sorted(decisions, key=lambda t: -decisions[t]["marg"])
+    taken = []                                            # (cls, num, frames)
+    for t in order:
+        d = decisions[t]
+        if out[t] is None:
+            continue
+        rank = d.get("ranking") or [(out[t], 0.0)]
+        chosen = None
+        for i, (n, ll) in enumerate(rank):
+            nxt = rank[i + 1][1] if i + 1 < len(rank) else -1e9
+            if i > 0 and ll - nxt < margin:
+                break
+            if all(not (c == d["cls"] and m == n and len(f & d["frames"]) > 0) for c, m, f in taken):
+                chosen = n
+                break
+        out[t] = chosen
+        if chosen is not None:
+            taken.append((d["cls"], chosen, d["frames"]))
+    return out
 
 
 class BestShots:

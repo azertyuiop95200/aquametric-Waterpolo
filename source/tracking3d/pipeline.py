@@ -88,8 +88,8 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     n_ocr = 0
     full_every = max(1, int(getattr(cfg, "full_every", 1)))
     shots = num_reader = None
+    from tracking3d import num_cnn
     try:
-        from tracking3d import num_cnn
         if num_cnn.available() and getattr(cfg, "num_cnn", True):
             num_reader = num_cnn.Reader.load()
             shots = num_cnn.BestShots(k=16, rmin=11.0, gap=max(1, int(round(0.5 * fps))))
@@ -299,6 +299,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         # R51 : numéro de chaque piste par vote sur ses meilleurs moments (lecteur appris + confusions mesurées) ;
         # « incertain » -> aucun vote (pas de numéro plutôt qu'un faux)
         n_dec = n_tr = 0
+        decisions = {}
         for t in trk.tracks:
             cr = shots.crops(id(t))
             if not cr:
@@ -306,9 +307,27 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
             n_tr += 1
             allowed = (1, 13) if t.cls == "GK" else tuple(range(1, 15))
             num, marg, _ = num_reader.vote(cr, allowed)
+            decisions[id(t)] = {"cls": t.cls, "frames": {f[0] for f in t.frames}, "num": num, "marg": marg,
+                                "ranking": list(getattr(num_reader, "last_ranking", [])), "track": t}
+        # règle logique 1 : l'effectif d'une équipe est petit et fixe. Les numéros sûrs (décidés sur 2 pistes au
+        # moins) forment l'effectif ; les pistes indécises sont revotées en ne considérant que ces numéros
+        from collections import Counter as _Counter
+        roster = {}
+        for cls in ("A", "B"):
+            cnt = _Counter(d["num"] for d in decisions.values() if d["cls"] == cls and d["num"] is not None)
+            roster[cls] = tuple(sorted(n for n, c in cnt.items() if c >= 2))
+        for tid, d in decisions.items():
+            if d["num"] is None and d["cls"] in roster and len(roster[d["cls"]]) >= 3:
+                num, marg, _ = num_reader.vote(shots.crops(tid), roster[d["cls"]])
+                if num is not None:
+                    d.update(num=num, marg=marg, ranking=list(getattr(num_reader, "last_ranking", [])))
+        # règle logique 2 : pas deux joueuses de la même équipe avec le même numéro au même moment
+        final = num_cnn.resolve_conflicts(decisions) if decisions else {}
+        for tid, num in final.items():
             if num is not None:
                 n_dec += 1
-                for kk in shots.frames(id(t)):
+                t = decisions[tid]["track"]
+                for kk in shots.frames(tid):
                     t.numbers.append((kk, num, 1.0))
         log(f"      numéros (lecteur R51) : {n_dec}/{n_tr} pistes identifiées sur leurs meilleurs moments")
         try:
