@@ -31,15 +31,16 @@ WORK_W = 640                # largeur de travail pour le recalage
 
 
 # ----------------------------------------------------------------------------- masques
-def water_mask(bgr):
-    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+def water_mask(bgr, hsv=None):
+    if hsv is None:
+        hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
     m = cv2.inRange(hsv, (70, 60, 60), (100, 255, 255))
     return cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
 
 
-def background_mask(bgr):
-    """Tout ce qui est au-dessus du plan d'eau (décor fixe)."""
-    m = water_mask(bgr)
+def background_mask(bgr, wm=None):
+    """Tout ce qui est au-dessus du plan d'eau (décor fixe). `wm` : masque d'eau déjà calculé (évite de le refaire)."""
+    m = water_mask(bgr) if wm is None else wm
     h, _ = m.shape
     has = (m > 0).any(0)
     top = np.where(has, np.argmax(m > 0, axis=0), h)
@@ -229,11 +230,18 @@ def _rays(uv, R, f, c):
     return d / np.linalg.norm(d, axis=1, keepdims=True)
 
 
-def _vertical_segments(bgr, min_len):
-    m = background_mask(bgr)
-    g = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-    L = cv2.createLineSegmentDetector().detect(g)[0]
+def _vertical_segments(bgr, min_len, bg=None):
+    """Segments presque verticaux du décor (au-dessus de l'eau). P2-710 : le détecteur ne parcourt que les lignes
+    d'image qui contiennent du décor (+ une marge de 16 px) : l'eau, en bas de l'image, ne peut rien apporter (milieu du
+    segment exigé dans le décor) et coûtait jusqu'aux 2/3 du temps de détection."""
+    m = background_mask(bgr) if bg is None else bg
+    rows = np.flatnonzero(m.any(1))
     out = []
+    if len(rows) == 0:
+        return out
+    y_end = min(bgr.shape[0], int(rows[-1]) + 1 + 16)
+    g = cv2.cvtColor(bgr[:y_end], cv2.COLOR_BGR2GRAY)
+    L = cv2.createLineSegmentDetector().detect(g)[0]
     if L is None:
         return out
     for x1, y1, x2, y2 in L.reshape(-1, 4):
@@ -243,40 +251,52 @@ def _vertical_segments(bgr, min_len):
     return out
 
 
-def _rope_pixels(bgr):
+def _rope_pixels(bgr, hsv=None, wm=None):
     """Ligne d'eau du bord opposé : premier pixel rouge/jaune saturé en remontant depuis le haut
-    du plan d'eau (la goulotte entre l'eau et la ligne n'est pas « eau » pour le masque)."""
-    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
-    wm = water_mask(bgr)
+    du plan d'eau (la goulotte entre l'eau et la ligne n'est pas « eau » pour le masque).
+
+    P2-710 : même parcours (de y0 + 2 jusqu'à y0 - up, premier pixel qui convient) calculé pour toutes les colonnes
+    d'un coup au lieu d'une boucle Python par pixel ; `hsv` / `wm` déjà calculés sont réutilisés."""
+    if hsv is None:
+        hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+    if wm is None:
+        wm = water_mask(bgr, hsv)
     h, w = wm.shape
     has = (wm > 0).any(0)
     top = np.argmax(wm > 0, axis=0)
     step = max(1, w // 640)
     up = max(8, h // 24)
+    xs = np.arange(0, w, step)
+    xs = xs[has[xs]]
+    if len(xs) == 0:
+        return []
+    y0 = top[xs].astype(np.int64)
+    start = np.minimum(h - 1, y0 + 2)
+    stop = np.maximum(0, y0 - up)                     # dernière ligne examinée (incluse)
+    ys = start[:, None] - np.arange(up + 3)[None, :]  # up + 3 = longueur maximale du parcours
+    valid = ys >= stop[:, None]
+    px = hsv[np.clip(ys, 0, h - 1), xs[:, None]].astype(np.int16)
+    H, S, V = px[..., 0], px[..., 1], px[..., 2]
+    sat = (S >= 90) & (V >= 70)
+    red = sat & ((H <= 8) | (H >= 170))
+    yellow = sat & (H >= 18) & (H <= 35)
+    hit = valid & (red | yellow)
+    first = np.argmax(hit, axis=1)
     out = []
-    for x in range(0, w, step):
-        if not has[x]:
-            continue
-        y0 = int(top[x])
-        for y in range(min(h - 1, y0 + 2), max(0, y0 - up) - 1, -1):
-            H, S, V = hsv[y, x]
-            if S < 90 or V < 70:
-                continue
-            if H <= 8 or H >= 170:
-                out.append((x, y, 'red')); break
-            if 18 <= H <= 35:
-                out.append((x, y, 'yellow')); break
+    for c in np.flatnonzero(hit.any(1)):
+        j = first[c]
+        out.append((int(xs[c]), int(ys[c, j]), 'red' if red[c, j] else 'yellow'))
     return out
 
 
-def _near_edge_pixels(bgr):
+def _near_edge_pixels(bgr, wm=None):
     """Bord PROCHE du plan d'eau (côté caméra, y = 0) : dernier pixel d'eau de chaque colonne, seulement quand du
     non-eau le suit sur une bande franche et que ce n'est pas le bas de l'image (bord proche hors champ : rien).
 
     P2-309 : la ligne d'eau du bord opposé est une droite ; la pose ne la contraint pas en rotation autour d'elle-même
     (tangage), laissée à la verticale du décor (~0,4° d'erreur avec zoom -> côté caméra ~0,4 m). Le bord proche,
     droite parallèle connue (y = 0, z = 0), fixe ce tangage quand il est visible."""
-    wm = water_mask(bgr) > 0
+    wm = (water_mask(bgr) if wm is None else wm) > 0
     h, w = wm.shape
     step = max(1, w // 640)
     band = max(6, h // 48)
@@ -674,9 +694,12 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
             if idx % key_every == 0:
                 big = fr if W <= 1920 else cv2.resize(fr, (1920, int(Hh * 1920 / W)))
                 sc = big.shape[1] / WORK_W
-                segs = [(np.array(a) / sc, np.array(b) / sc) for a, b in _vertical_segments(big, 12 * big.shape[1] / 1280)]
-                rope = [((x / sc, y / sc), lab) for x, y, lab in _rope_pixels(big)]
-                near_px = [(x / sc, y / sc) for x, y in _near_edge_pixels(big)]
+                hsv_b = cv2.cvtColor(big, cv2.COLOR_BGR2HSV)       # P2-710 : HSV et masques calculés une fois
+                wm_b = water_mask(big, hsv_b)
+                segs = [(np.array(a) / sc, np.array(b) / sc)
+                        for a, b in _vertical_segments(big, 12 * big.shape[1] / 1280, background_mask(big, wm_b))]
+                rope = [((x / sc, y / sc), lab) for x, y, lab in _rope_pixels(big, hsv_b, wm_b)]
+                near_px = [(x / sc, y / sc) for x, y in _near_edge_pixels(big, wm_b)]
                 keys.append((idx, segs, rope, near_px))
             if idx % 25 == 0:
                 prog(1 + 9 * idx / n_expected, f"Calibration auto : lecture {idx}/{n_expected}")

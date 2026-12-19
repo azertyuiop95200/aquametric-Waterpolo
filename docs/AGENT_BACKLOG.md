@@ -3751,6 +3751,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   calibration et contrôle de longueur identiques. Plafond `max_nfev` = 40 essayé : même précision sur 30 s, écarté
   (arrêt aveugle, sans critère de convergence). `tests/test_autocalib_bundle_init_ftol_p2_709.py` (2 tests, échouent
   sans le correctif).
+- [x] **P2-710** (passage 393, piste des passages 391–392) Calibration automatique : repères des images clés plus
+  rapides, résultat inchangé. Mesuré par image clé 1080p (banc) : `_vertical_segments` 88–93 ms (LSD sur toute l'image,
+  eau comprise alors que le milieu du segment doit être dans le décor), `_rope_pixels` 17 ms (boucle Python par pixel),
+  HSV / masque d'eau recalculés 3 fois. FAIT : LSD limité aux lignes contenant du décor (+16 px) -> 65 ms (gain plus fort
+  quand les tribunes occupent peu de l'image) : 8 segments sur 10 711 diffèrent (bord de la zone parcourue) ;
+  `_rope_pixels` vectorisé, identique pixel pour pixel à l'ancienne boucle (17 -> 7 ms) ; HSV + masques calculés une
+  fois par image clé. Banc vérité terrain 30 s (max erreur bord opposé / proche, avant -> après) : zoom 0 0,104 / 0,124
+  -> 0,102 / 0,124 m (11,3 -> 10,9 s, vidéo 720p) ; zoom 0,5 0,184 / 0,163 -> 0,187 / 0,166 m (10,0 -> 9,8 s). Gain
+  attendu ~1,4 s par plage de 30 s en 1080p (38 images clés). `knnMatch` (~2,3 s / plage) examiné : déjà parallélisé
+  par OpenCV (20 ms avec 2 fils, 38 ms avec 1), tri Python négligeable (0,5 ms) -> pas de gain exact possible.
+  `tests/test_autocalib_keyframe_cues_p2_710.py` (5 tests : équivalence exacte avec l'ancienne boucle sur images du banc
+  et 12 scènes aléatoires, masques partagés identiques, segments conservés ≥ 99 %).
 - [x] **P2-708** (passage 391, suite de P2-699 / P2-702) Calibration automatique : l'ajustement global
   (`_bundle` / `_bundle_refine`, ~7,4 s par plage de 30 s) dérivait par différences finies groupées
   (`jac_sparsity`). FAIT : jacobienne ANALYTIQUE creuse `tracking3d/autocalib._reprojection_jacobian` (dérivée du
@@ -12809,3 +12821,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : `knnMatch` de la calibration (~2,7 s / plage), `_vertical_segments` (~1,7 s), `camera_motion._match`.
+
+
+### 2026-12-19 ~20:40–21:20 UTC (passage 393)
+- Audit : CI de main verte (e02f90d) au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain ; P1-644 et P2-202 inchangés.
+- **P2-710** : repères des images clés de la calibration automatique (LSD limité au décor, `_rope_pixels` vectorisé
+  à l'identique, HSV / masques partagés) ; précision bassin inchangée sur le banc vérité terrain. `knnMatch` : pas de
+  gain exact (déjà multi-fil dans OpenCV).
+- Tests : 5 ajoutés ; ciblés calibration / tracking3d / pipeline synthétique : 218 passés ; suite complète : CI GitHub sur
+  `agent/p2-710`.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : `_bundle` / `lsmr` (~4 s / plage), `camera_motion._match` (à décider sur vraie vidéo).
